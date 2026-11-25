@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
-import { describe, expect, it } from 'vitest';
-import { TWIST_ENGAGE, TwoFingerGesture, type Point } from './two-finger';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setTiltTuning, TWIST_ENGAGE, TwoFingerGesture, type Point } from './two-finger';
 
 /** Fingers side by side, 200 px apart. */
 const A = { x: 400, y: 500 };
@@ -18,6 +18,22 @@ function turned(p: Point, c: Point, angle: number): Point {
 }
 
 describe('TwoFingerGesture', () => {
+	afterEach(() => setTiltTuning(null));
+
+	it('tilts for a slide well off vertical, with one finger lagging', () => {
+		const g = new TwoFingerGesture();
+		g.begin(A, B, true);
+		// 35° off vertical, the second finger a fifth of the way along.
+		expect(g.move(shift(A, 7, -10), shift(B, 1.4, -2)).mode).toBe('tilt');
+	});
+
+	it('reads its thresholds from the tuning', () => {
+		setTiltTuning({ sidewaysDeg: 20 });
+		const g = new TwoFingerGesture();
+		g.begin(A, B, true);
+		expect(g.move(shift(A, 7, -10), shift(B, 7, -10)).mode).toBe('map');
+	});
+
 	it('holds off until a finger has gone past the slop', () => {
 		const g = new TwoFingerGesture();
 		g.begin(A, B, true);

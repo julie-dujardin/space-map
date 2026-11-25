@@ -14,6 +14,7 @@ import type {
 	AtmosphereQualityTier,
 	ResolvedAtmosphereTier
 } from '$lib/scene/objects/surface/atmosphere-quality';
+import type { TiltTuning } from '$lib/scene/camera/two-finger';
 
 /**
  * User-tunable display settings, persisted to localStorage. A module-level
@@ -73,6 +74,7 @@ interface SettingValues {
 	showSelfShadow: boolean;
 	viewMode: ViewMode;
 	maxPartsPerZone: number;
+	tiltTuning: Partial<TiltTuning>;
 }
 
 export type SettingKey = keyof SettingValues;
@@ -123,7 +125,9 @@ const SETTING_SPEC = {
 	showDisplacement: { default: true, persist: true },
 	showSelfShadow: { default: true, persist: true },
 	viewMode: { default: 'map', persist: true },
-	maxPartsPerZone: { default: 0, persist: true }
+	maxPartsPerZone: { default: 0, persist: true },
+	// Debug: the two-finger tilt thresholds over their defaults.
+	tiltTuning: { default: {}, persist: true }
 } as const satisfies { [K in SettingKey]: SettingSpec<K> };
 
 type PersistedKey = {
@@ -224,6 +228,7 @@ class SettingsState implements SceneSettings, SettingValues {
 	/** Debug cap on parts loaded per zone. 0 = unlimited. Only takes effect on
 	 *  the next page load — already-resident chunks aren't unloaded. */
 	maxPartsPerZone = $state<number>(SETTING_SPEC.maxPartsPerZone.default);
+	tiltTuning = $state<Partial<TiltTuning>>(SETTING_SPEC.tiltTuning.default);
 	#systemDark = $state(false);
 	#systemReducedMotion = $state(false);
 
@@ -384,6 +389,11 @@ class SettingsState implements SceneSettings, SettingValues {
 	/** A cap, so a fractional or negative request lands on the nearest real one. */
 	setMaxPartsPerZone(v: number) {
 		this.set('maxPartsPerZone', Math.max(0, Math.floor(v)));
+	}
+
+	/** Merge `patch` into the tilt thresholds; null goes back to the defaults. */
+	setTiltTuning(patch: Partial<TiltTuning> | null) {
+		this.set('tiltTuning', patch ? { ...this.tiltTuning, ...patch } : {});
 	}
 
 	/** The stored choice only; `switchLanguage` reloads the page into it. */

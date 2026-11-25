@@ -1,24 +1,39 @@
 import { MathUtils } from 'three';
 
-/** How far a finger goes, in CSS pixels, before a two-finger gesture is read
- *  as a tilt or as the map's own pinch and pan. */
-export const TWO_FINGER_SLOP = 10;
+/** The thresholds that tell a tilt from the map's own pinch and pan. */
+export interface TiltTuning {
+	/** How far a finger goes, in CSS pixels, before the gesture is read. */
+	slop: number;
+	/** Steepest the line between the fingers may stand for a tilt, in degrees
+	 *  from level: side by side, as a hand lies on a phone held upright. */
+	spreadDeg: number;
+	/** How far off straight up or down each finger may go and still be
+	 *  tilting, in degrees. */
+	sidewaysDeg: number;
+	/** The lesser finger's travel against the greater's for the two to move
+	 *  together: one finger held while the other sweeps is a pinch or a twist. */
+	together: number;
+}
 
-/** How far one finger goes, while the other has not moved at all, before the
- *  gesture is read without it: a pinch or twist about a finger held still. */
-const TWO_FINGER_ALONE = 3 * TWO_FINGER_SLOP;
+export const TILT_TUNING_DEFAULTS: Readonly<TiltTuning> = {
+	slop: 10,
+	spreadDeg: 50,
+	sidewaysDeg: 45,
+	together: 0.15
+};
 
-/** Steepest the line between the fingers may stand for a tilt: side by side,
- *  as a hand lies on a phone held upright. */
-const TILT_MAX_SPREAD_SLOPE = Math.tan(MathUtils.degToRad(40));
+/** The thresholds in effect, shared by every gesture; the debug menu tunes them. */
+export const tiltTuning: TiltTuning = { ...TILT_TUNING_DEFAULTS };
 
-/** How far a finger may stray sideways for each pixel it goes up or down, and
- *  still be tilting. */
-const TILT_MAX_SIDEWAYS = 0.5;
+/** Set the thresholds: `patch` over the defaults. */
+export function setTiltTuning(patch: Partial<TiltTuning> | null): void {
+	Object.assign(tiltTuning, TILT_TUNING_DEFAULTS, patch ?? {});
+}
 
-/** The lesser finger's travel against the greater's for the two to move
- *  together: one finger held while the other sweeps is a pinch or a twist. */
-const TILT_MIN_TOGETHER = 0.3;
+/** How far one finger goes, while the other has not moved at all, against the
+ *  slop, before the gesture is read without it: a pinch or twist about a
+ *  finger held still. */
+const ALONE_PER_SLOP = 3;
 
 /** Twist, in radians, before the heading starts to follow it, so a pinch does
  *  not turn the map by the wobble in it. */
@@ -109,15 +124,17 @@ export class TwoFingerGesture {
 		// The fingers report one at a time: until both have, the one that has
 		// looks like it moves alone.
 		const bothMoved = aTravel > 0 && bTravel > 0;
-		if (travel < (bothMoved ? TWO_FINGER_SLOP : TWO_FINGER_ALONE)) return 'undecided';
+		const t = tiltTuning;
+		if (travel < (bothMoved ? t.slop : t.slop * ALONE_PER_SLOP)) return 'undecided';
+		const spreadSlope = Math.tan(MathUtils.degToRad(t.spreadDeg));
+		const sideways = Math.tan(MathUtils.degToRad(t.sidewaysDeg));
 		const sideBySide =
-			Math.abs(this.b0.y - this.a0.y) <= Math.abs(this.b0.x - this.a0.x) * TILT_MAX_SPREAD_SLOPE;
+			Math.abs(this.b0.y - this.a0.y) <= Math.abs(this.b0.x - this.a0.x) * spreadSlope;
 		const vertical =
-			Math.abs(ax) <= Math.abs(ay) * TILT_MAX_SIDEWAYS &&
-			Math.abs(bx) <= Math.abs(by) * TILT_MAX_SIDEWAYS;
+			Math.abs(ax) <= Math.abs(ay) * sideways && Math.abs(bx) <= Math.abs(by) * sideways;
 		const together =
 			Math.sign(ay) === Math.sign(by) &&
-			Math.min(aTravel, bTravel) >= Math.max(aTravel, bTravel) * TILT_MIN_TOGETHER;
+			Math.min(aTravel, bTravel) >= Math.max(aTravel, bTravel) * t.together;
 		return sideBySide && vertical && together ? 'tilt' : 'map';
 	}
 }

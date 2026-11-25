@@ -16,6 +16,7 @@
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
 	import { dismissNotice, showNotice } from '$lib/state/notices';
+	import { setTiltTuning } from '$lib/scene/camera/two-finger';
 
 	const settings = getSettings();
 
@@ -39,6 +40,9 @@
 			import('./LightingDebugSliders.svelte').then((mod) => (LightingDebugSliders = mod.default));
 		}
 	});
+
+	// The debug menu's tilt tuning, kept across reloads.
+	$effect(() => setTiltTuning(settings.tiltTuning));
 
 	/** The map itself lives in the controller; this component gives it a box,
 	 *  keeps the URL in step with it, and draws the panels over it. */

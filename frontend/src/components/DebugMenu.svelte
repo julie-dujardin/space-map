@@ -14,6 +14,7 @@
 	} from '$lib/scene/objects/surface/atmosphere-quality';
 	import * as m from '$lib/paraglide/messages.js';
 	import type { PointingAxis, PointingSpec, PointingTarget } from '$lib/math/orientation';
+	import { TILT_TUNING_DEFAULTS, type TiltTuning } from '$lib/scene/camera/two-finger';
 
 	interface Props {
 		getRenderer: () => SceneRenderer | undefined;
@@ -260,6 +261,59 @@
 		settings.setAtmoQualityOverrides(patch);
 	}
 
+	interface TiltSlider {
+		key: keyof TiltTuning;
+		label: string;
+		/** Which way loosens it. */
+		hint: string;
+		min: number;
+		max: number;
+		step: number;
+		fmt: (v: number) => string;
+	}
+
+	const TILT_SLIDERS: TiltSlider[] = [
+		{
+			key: 'slop',
+			label: 'Decide after',
+			hint: 'travel before reading the gesture',
+			min: 2,
+			max: 40,
+			step: 1,
+			fmt: (v) => `${v} px`
+		},
+		{
+			key: 'sidewaysDeg',
+			label: 'Off vertical',
+			hint: '↑ looser',
+			min: 5,
+			max: 80,
+			step: 1,
+			fmt: (v) => `${v}°`
+		},
+		{
+			key: 'spreadDeg',
+			label: 'Finger slant',
+			hint: '↑ looser',
+			min: 10,
+			max: 85,
+			step: 1,
+			fmt: (v) => `${v}°`
+		},
+		{
+			key: 'together',
+			label: 'Move together',
+			hint: '↓ looser',
+			min: 0,
+			max: 1,
+			step: 0.05,
+			fmt: (v) => `${Math.round(v * 100)}%`
+		}
+	];
+
+	const tiltValue = (key: keyof TiltTuning): number =>
+		settings.tiltTuning[key] ?? TILT_TUNING_DEFAULTS[key];
+
 	const ATMO_TOGGLES: ToggleRow[] = QUALITY_FLAGS.map((f) => ({
 		label: f.label,
 		hint: f.hint,
@@ -282,7 +336,8 @@
 	class="absolute top-16 start-4 z-10
 		rounded-md bg-background/80 backdrop-blur-sm border border-border/60
 		px-3 py-2 text-[11px] font-mono leading-tight text-foreground/90
-		shadow-md max-w-[260px] select-text"
+		shadow-md max-w-[260px] select-text
+		max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain"
 	role="status"
 	aria-live="off"
 >
@@ -442,6 +497,37 @@
 		</label>
 		{#each ATMO_TOGGLES as row (row.label)}
 			{@render toggleRow(row)}
+		{/each}
+	</div>
+
+	<div class="mt-2 pt-2 border-t border-border/40 space-y-1">
+		<div class="flex items-center gap-2">
+			<span class="text-muted-foreground flex-1">Two-finger tilt</span>
+			<button
+				type="button"
+				class="px-1.5 py-0.5 rounded bg-background border border-border/60 hover:bg-accent
+					transition-colors cursor-pointer"
+				onclick={() => settings.setTiltTuning(null)}
+			>
+				reset
+			</button>
+		</div>
+		{#each TILT_SLIDERS as s (s.key)}
+			<label class="block" title={s.hint}>
+				<span class="flex items-center gap-2">
+					<span class="flex-1">{s.label} <span class="text-muted-foreground">{s.hint}</span></span>
+					<span class="tabular-nums">{s.fmt(tiltValue(s.key))}</span>
+				</span>
+				<input
+					type="range"
+					min={s.min}
+					max={s.max}
+					step={s.step}
+					class="w-full h-4"
+					value={tiltValue(s.key)}
+					oninput={(e) => settings.setTiltTuning({ [s.key]: Number(e.currentTarget.value) })}
+				/>
+			</label>
 		{/each}
 	</div>
 
