@@ -57,6 +57,10 @@ interface AtmosphereBody {
 	// Curated per-body from mission literature (see constants/atmosphere/
 	// aerosols.py for citations); extinction = scatter + absorption.
 	mie_scatter_per_km: [number, number, number];
+	// Scattering for the multiple-scatter ambient, only where it differs from
+	// mie_scatter_per_km (Mars dust): light scattered many times takes the
+	// single-scattering albedo once per bounce. Absent → mie_scatter_per_km.
+	mie_multi_scatter_per_km?: [number, number, number];
 	mie_absorption_per_km: [number, number, number];
 	mie_scale_height_km: number;
 	// Key into `phases`.

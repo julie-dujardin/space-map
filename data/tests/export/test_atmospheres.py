@@ -210,6 +210,11 @@ class TestPayload:
             ):
                 for v in entry[field]:
                     assert v >= 0.0 and math.isfinite(v), (object_id, field)
+            # Each bounce costs albedo, so the multiple-scatter column can only
+            # sit at or below the single-scatter one.
+            if (multi := entry.get("mie_multi_scatter_per_km")) is not None:
+                for m, s in zip(multi, entry["mie_scatter_per_km"], strict=True):
+                    assert 0.0 <= m <= s, object_id
             assert entry["rayleigh_scale_height_km"] > 0
             assert entry["mie_scale_height_km"] > 0
             assert entry["top_altitude_km"] > 0

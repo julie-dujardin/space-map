@@ -44,14 +44,34 @@ class Aerosol(NamedTuple):
     scale_height_km: float
     scatter_per_km: tuple[float, float, float]
     absorption_per_km: tuple[float, float, float]
+    # Scattering that feeds the renderer's multiple-scatter ambient, when it
+    # differs from the single-scatter column: light scattered many times takes
+    # the albedo once per bounce, which the one-bounce march cannot.
+    multi_scatter_per_km: tuple[float, float, float] | None = None
 
 
-# MSL engineering-camera fit (Chen-Chen et al. 2019, Icarus 330, 16;
-# implements Wolff et al. 2009 dust): w=0.743±0.106, g1=0.889±0.098,
-# g2=0.094±0.250 at 650 nm, overall g=0.687. Measured at red wavelengths
-# only; applied to all channels — the sky colour comes from the per-channel
-# albedo split below, not the phase.
-_MARS_DHG = {c: DoubleHenyeyGreenstein(0.743, 0.889, 0.094) for c in ("r", "g", "b")}
+# Red: the MSL engineering-camera fit (Chen-Chen et al. 2019, Icarus 330, 16;
+# implements Wolff et al. 2009 dust) at 650 nm, w=0.743±0.106, g1=0.889±0.098,
+# g2=0.094±0.250, overall g=0.687. Shorter wavelengths are more forward-peaked
+# (Tomasko et al. 1999, table 8: g = 0.777 at 443.6 nm, 0.677 at 670.8 nm):
+# the diffraction lobe narrows as λ/r, so 1 - g1 scales with λ, and the lobe
+# weight is set to reach the measured g (0.730 at 550 nm, interpolated). That
+# lobe is what turns the sky around a low Sun blue.
+_MARS_DHG_RED = DoubleHenyeyGreenstein(0.743, 0.889, 0.094)
+
+
+def _mars_dhg(wavelength_nm: float, g: float) -> DoubleHenyeyGreenstein:
+    red = _MARS_DHG_RED
+    g_forward = 1.0 - (1.0 - red.g_forward) * wavelength_nm / 650.0
+    weight = (g - red.g_back) / (g_forward - red.g_back)
+    return DoubleHenyeyGreenstein(weight, g_forward, red.g_back)
+
+
+_MARS_DHG = {
+    "r": _MARS_DHG_RED,
+    "g": _mars_dhg(550.0, 0.730),
+    "b": _mars_dhg(440.0, 0.777),
+}
 
 # Empirical stand-in for Tomasko et al. 2008's tabulated fractal-aggregate
 # phase functions (paywalled): strong forward peak + modest back lobe, blue
@@ -95,20 +115,23 @@ AEROSOLS: dict[str, Aerosol] = {
     # Mars dust, clear-season background: τ_ext ≈ 0.15 (low end of the
     # 0.15-0.4 clear-conditions range — higher picks storm-veil the surface
     # albedo features that define the disc) over an 11 km well-mixed column
-    # (Conrath 1975 profile ≈ gas scale height) → β_ext ≈ 0.014/km, flat
-    # across the visible (r_eff 1.6 µm » λ; Tomasko et al. 1999). Albedo
-    # split: ω(650) = 0.975 (Wolff et al. 2009 via Chen-Chen 2019); the
-    # green and blue values are the single-scattering albedo squared —
-    # ω(550) ≈ 0.80, ω(440) ≈ 0.62 (Wolff 2009, Tomasko 1999) — because the
-    # butterscotch sky is light scattered twice or more through the slant
-    # column and the march scatters it once. Calibrated on the Pathfinder
-    # sky: blue/red radiance ≈ 0.35-0.4, green/red ≈ 0.6 (Thomas et al.
-    # 1999, JGR 104, 8795). Extinction stays grey.
+    # (Conrath 1975 profile ≈ gas scale height) → β_ext ≈ 0.0136/km, grey
+    # across the visible (r_eff 1.6 µm » λ; Tomasko et al. 1999).
+    # Single-scattering albedo: ω(650) = 0.975 (Wolff et al. 2009 via
+    # Chen-Chen 2019), ω(443.6) = 0.755 (Tomasko 1999 table 8), ω(550) =
+    # 0.846 interpolated between Tomasko's 443.6 and 670.8 nm values. The
+    # butterscotch sky away from the Sun is light scattered several times
+    # (and off the red ground), so the multiple-scatter column is fitted to
+    # the Pathfinder sky instead: blue/red ≈ 0.4 from 90° out, green/red ≈ 0.6
+    # (Tomasko 1999 table 9 divided by the solar spectrum; Thomas et al.
+    # 1999, JGR 104, 8795). The march then follows table 9's rise toward the
+    # Sun: blue/red 0.56 at 20° as measured, 0.66 at 12° against 0.75.
     "mars_dust": Aerosol(
         phase="mars_dust",
         scale_height_km=11.0,
-        scatter_per_km=(0.0133, 0.0090, 0.0055),
-        absorption_per_km=(3.4e-4, 4.6e-3, 8.2e-3),
+        scatter_per_km=(0.0133, 0.0115, 0.0103),
+        absorption_per_km=(3.4e-4, 2.1e-3, 3.4e-3),
+        multi_scatter_per_km=(0.0133, 0.0065, 0.0025),
     ),
     # Venus upper haze above the ~70 km low-latitude cloud tops the texture
     # shows — the deck is latitude-dependent, so structure.py ships VIRA's

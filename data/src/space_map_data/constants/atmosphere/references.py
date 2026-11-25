@@ -198,7 +198,7 @@ ATMOSPHERE_REFERENCES: tuple[AtmosphereReference, ...] = (
     AtmosphereReference(
         "Tomasko et al. 1999 (JGR 104)",
         "https://doi.org/10.1029/1998JE900016",
-        "Mars dust particle size (Pathfinder)",
+        "Mars dust particle size, albedo and phase by wavelength (Pathfinder)",
     ),
     AtmosphereReference(
         "Chen-Chen et al. 2019 (Icarus 330)",

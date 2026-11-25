@@ -116,6 +116,8 @@ def build_atmospheres() -> dict:
                 for wl in RENDER_WAVELENGTHS_M.values()
             ],
         }
+        if aerosol.multi_scatter_per_km is not None:
+            entry["mie_multi_scatter_per_km"] = list(aerosol.multi_scatter_per_km)
         if body.tuning.realistic_sun_always:
             entry["realistic_sun_always"] = True
         if (ground_albedo := GROUND_BOUNCE_ALBEDOS.get(object_id)) is not None:
