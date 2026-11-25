@@ -83,6 +83,7 @@
 			...shipped,
 			rayleighScatterPerKm: scale3(shipped.rayleighScatterPerKm, 2 ** rayleighX),
 			mieScatterPerKm: scale3(shipped.mieScatterPerKm, 2 ** mieX),
+			mieMultiScatterPerKm: scale3(shipped.mieMultiScatterPerKm, 2 ** mieX),
 			mieAbsorptionPerKm: scale3(shipped.mieAbsorptionPerKm, 2 ** mieAbsX),
 			absorptionPerKm: scale3(shipped.absorptionPerKm, 2 ** absorberX),
 			rayleighScaleHeightKm: shipped.rayleighScaleHeightKm * 2 ** rayleighHX,

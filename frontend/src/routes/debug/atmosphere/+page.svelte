@@ -309,6 +309,7 @@
 		rayleighScatterPerKm: [0, 0, 0],
 		rayleighScaleHeightKm: 1,
 		mieScatterPerKm: [0, 0, 0],
+		mieMultiScatterPerKm: [0, 0, 0],
 		mieAbsorptionPerKm: [0, 0, 0],
 		mieScaleHeightKm: 1,
 		miePhase: new Array(384).fill(0),
@@ -338,6 +339,7 @@
 			topAltitudeKm: base.topAltitudeKm * 2 ** topX,
 			rayleighScatterPerKm: scale3(base.rayleighScatterPerKm, 2 ** rayleighX),
 			mieScatterPerKm: scale3(base.mieScatterPerKm, 2 ** mieX),
+			mieMultiScatterPerKm: scale3(base.mieMultiScatterPerKm, 2 ** mieX),
 			mieAbsorptionPerKm: scale3(base.mieAbsorptionPerKm, 2 ** mieAbsX),
 			absorptionPerKm: scale3(base.absorptionPerKm, 2 ** absorberX),
 			rayleighScaleHeightKm: base.rayleighScaleHeightKm * 2 ** rayleighHX,
@@ -976,8 +978,8 @@
 				<span class="val">{sunEl}°</span>
 
 				<span class="lbl" title="Multiplies shell + surface sunlight">Sun light</span>
-				<input type="range" min="-3" max="3" step="0.05" bind:value={sunScaleX} />
-				<span class="val">×{(2 ** sunScaleX).toFixed(2)}</span>
+				<input type="range" min="-8" max="3" step="0.05" bind:value={sunScaleX} />
+				<span class="val">×{(2 ** sunScaleX).toPrecision(2)}</span>
 
 				<span
 					class="lbl"

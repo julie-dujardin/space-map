@@ -24,6 +24,7 @@ const BASE: AtmosphereParams = {
 	rayleighScatterPerKm: [0, 0, 0],
 	rayleighScaleHeightKm: 8,
 	mieScatterPerKm: [0, 0, 0],
+	mieMultiScatterPerKm: [0, 0, 0],
 	mieAbsorptionPerKm: [0, 0, 0],
 	mieScaleHeightKm: 8,
 	miePhase: hgTable(0.7),
@@ -43,6 +44,7 @@ const EARTH: AtmosphereParams = {
 	rayleighScatterPerKm: [0.004848, 0.01149, 0.02871],
 	rayleighScaleHeightKm: 8.4,
 	mieScatterPerKm: [0.0513, 0.0694, 0.0952],
+	mieMultiScatterPerKm: [0.0513, 0.0694, 0.0952],
 	mieAbsorptionPerKm: [0.0056, 0.0056, 0.0056],
 	mieScaleHeightKm: 1.2,
 	miePhase: hgTable(0.75),
@@ -57,8 +59,9 @@ const MARS: AtmosphereParams = {
 	...BASE,
 	rayleighScatterPerKm: [0.000102, 0.0002427, 0.0006099],
 	rayleighScaleHeightKm: 11,
-	mieScatterPerKm: [0.0133, 0.009, 0.0055],
-	mieAbsorptionPerKm: [0.00034, 0.0046, 0.0082],
+	mieScatterPerKm: [0.0133, 0.0115, 0.0103],
+	mieMultiScatterPerKm: [0.0133, 0.0065, 0.0025],
+	mieAbsorptionPerKm: [0.00034, 0.0021, 0.0034],
 	mieScaleHeightKm: 11,
 	miePhase: hgTable(0.685)
 };
@@ -69,6 +72,7 @@ const PLUTO: AtmosphereParams = {
 	rayleighScatterPerKm: [3.28e-7, 7.762e-7, 1.936e-6],
 	rayleighScaleHeightKm: 24,
 	mieScatterPerKm: [0.00019, 0.00036, 0.0007],
+	mieMultiScatterPerKm: [0.00019, 0.00036, 0.0007],
 	mieAbsorptionPerKm: [5e-5, 5e-5, 5e-5],
 	mieScaleHeightKm: 50,
 	miePhase: hgTable(0.6)
@@ -140,7 +144,8 @@ describe('skyLightFraction', () => {
 		const tau = 1e-3;
 		const air = {
 			...BASE,
-			mieScatterPerKm: [tau / 8, tau / 8, tau / 8] as [number, number, number]
+			mieScatterPerKm: [tau / 8, tau / 8, tau / 8] as [number, number, number],
+			mieMultiScatterPerKm: [tau / 8, tau / 8, tau / 8] as [number, number, number]
 		};
 		// The forward hemisphere of the table, from a midpoint sum over θ.
 		const g = 0.7;

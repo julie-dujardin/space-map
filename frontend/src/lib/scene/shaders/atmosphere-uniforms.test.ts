@@ -21,6 +21,7 @@ const PARAMS: AtmosphereParams = {
 	rayleighScatterPerKm: [5.8e-3, 13.6e-3, 33.1e-3],
 	rayleighScaleHeightKm: 8.4,
 	mieScatterPerKm: [4e-3, 4e-3, 4e-3],
+	mieMultiScatterPerKm: [4e-3, 4e-3, 4e-3],
 	mieAbsorptionPerKm: [4e-4, 4e-4, 4e-4],
 	mieScaleHeightKm: 1.2,
 	miePhase: new Array(3 * 128).fill(1 / (4 * Math.PI)),

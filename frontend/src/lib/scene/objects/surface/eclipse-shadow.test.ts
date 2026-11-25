@@ -168,6 +168,7 @@ function air(overrides: Partial<AtmosphereParams> = {}): AtmosphereParams {
 		rayleighScatterPerKm: [0.004848, 0.01149, 0.02871],
 		rayleighScaleHeightKm: 8.4,
 		mieScatterPerKm: [0, 0, 0],
+		mieMultiScatterPerKm: [0, 0, 0],
 		mieAbsorptionPerKm: [0, 0, 0],
 		mieScaleHeightKm: 1.2,
 		miePhase: [],

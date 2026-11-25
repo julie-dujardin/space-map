@@ -210,6 +210,10 @@ export interface AtmosphereParams {
 	 *  aerosols (dust, tholins, H₂SO₄ droplets) are big enough to colour the
 	 *  scattered light, unlike the grey-Mie textbook shortcut. */
 	mieScatterPerKm: [number, number, number];
+	/** Mie scattering that feeds the multiple-scatter ambient, per km, (R, G, B).
+	 *  Below `mieScatterPerKm` where the aerosol absorbs: light scattered many
+	 *  times picks up the single-scattering albedo once per bounce. */
+	mieMultiScatterPerKm: [number, number, number];
 	/** Mie *absorption* at sea level, per km, for (R, G, B). Extinction =
 	 *  scattering + this. */
 	mieAbsorptionPerKm: [number, number, number];
@@ -355,6 +359,7 @@ const FRAGMENT_SHADER = `
 	uniform vec3 uRayleighScatter;   // β_R, per planet radius, (R,G,B)
 	uniform float uRayleighScaleHeight;
 	uniform vec3 uMieScatter;        // β_M scattering, per planet radius, (R,G,B)
+	uniform vec3 uMieMultiScatter;   // β_M feeding the multiple-scatter ambient
 	uniform vec3 uMieExtinction;     // β_M extinction, per planet radius, (R,G,B)
 	uniform float uMieScaleHeight;
 	// Layered Mie density LUT over [0, shell top] (Venus decks, Titan's
@@ -751,7 +756,7 @@ const FRAGMENT_SHADER = `
 			// the day/night gating.
 			float bounce = 1.0 + uGroundAlbedo * 0.5 * (dens.x + dens.y);
 			accumMS += viewT * wStep * exp(-odVert) * msSunT *
-				(uRayleighScatter * dStep.x + uMieScatter * dStep.y) *
+				(uRayleighScatter * dStep.x + uMieMultiScatter * dStep.y) *
 				(uMultiScatter * sunVis * bounce);
 
 			viewT *= stepT;
@@ -849,6 +854,8 @@ function setRadiusUniforms(
 	(u.uRayleighScatter.value as Vector3).set(toNorm(r[0]), toNorm(r[1]), toNorm(r[2]));
 	u.uRayleighScaleHeight.value = params.rayleighScaleHeightKm / planetRadiusKm;
 	(u.uMieScatter.value as Vector3).set(toNorm(ms[0]), toNorm(ms[1]), toNorm(ms[2]));
+	const mm = params.mieMultiScatterPerKm;
+	(u.uMieMultiScatter.value as Vector3).set(toNorm(mm[0]), toNorm(mm[1]), toNorm(mm[2]));
 	(u.uMieExtinction.value as Vector3).set(
 		toNorm(ms[0] + ma[0]),
 		toNorm(ms[1] + ma[1]),
@@ -908,6 +915,7 @@ export function buildAtmosphereNode(
 			uRayleighScatter: { value: new Vector3() },
 			uRayleighScaleHeight: { value: 0 },
 			uMieScatter: { value: new Vector3() },
+			uMieMultiScatter: { value: new Vector3() },
 			uMieExtinction: { value: new Vector3() },
 			uMieScaleHeight: { value: 0 },
 			uMiePhaseTex: { value: miePhaseTexture(params.miePhase) },

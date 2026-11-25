@@ -62,6 +62,7 @@ export function seasonalAtmosphereParams(base: AtmosphereParams, lsDeg: number):
 		...base,
 		rayleighScatterPerKm: scale3(base.rayleighScatterPerKm, pressureF),
 		mieScatterPerKm: scale3(base.mieScatterPerKm, mieF),
+		mieMultiScatterPerKm: scale3(base.mieMultiScatterPerKm, mieF),
 		mieAbsorptionPerKm: scale3(base.mieAbsorptionPerKm, mieF),
 		mieScaleHeightKm: dustH,
 		seasonal: undefined

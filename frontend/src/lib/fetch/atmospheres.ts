@@ -33,6 +33,8 @@ interface AtmosphereBodyEntry {
 	rayleigh_scatter_per_km: [number, number, number];
 	rayleigh_scale_height_km: number;
 	mie_scatter_per_km: [number, number, number];
+	/** Only where it differs from `mie_scatter_per_km`. */
+	mie_multi_scatter_per_km?: [number, number, number];
 	mie_absorption_per_km: [number, number, number];
 	mie_scale_height_km: number;
 	/** Key into the file's shared `phases` table — bodies with the same
@@ -142,6 +144,7 @@ export function loadAtmospheres(): Promise<void> {
 				rayleighScatterPerKm: entry.rayleigh_scatter_per_km,
 				rayleighScaleHeightKm: entry.rayleigh_scale_height_km,
 				mieScatterPerKm: entry.mie_scatter_per_km,
+				mieMultiScatterPerKm: entry.mie_multi_scatter_per_km ?? entry.mie_scatter_per_km,
 				mieAbsorptionPerKm: entry.mie_absorption_per_km,
 				mieScaleHeightKm: entry.mie_scale_height_km,
 				miePhase: phase,
