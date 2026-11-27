@@ -1,13 +1,13 @@
 """Export the catalogue light grid to `v1/glow/`, beside the star tree and the dust,
-with the model light the catalogue lacks and the light that is not starlight.
+with the model light of the whole Galaxy and the light that is not starlight.
 
 Each tier is two volume files of the grid and two of the model (an inner box about
 the Galactic centre and an outer one for the halo and the Magellanic Clouds), and,
 with an emission build, H-alpha near the Sun and the mean intensity J that dust
 scatters, in the extrasolar container; one table of far H II regions serves both
 tiers. `metadata.json` holds the rest under `model` and `emission`. One token covers
-all of them: the model's residual is defined against this grid, and the scattered
-light against this grid, this model and the nest, so they are never served apart.
+all of them: the scattered light is defined against this model and the nest, so
+they are never served apart.
 Sizes, extents and the emission's constants come from each build's `encoding.json`,
 so the metadata describes the files as they were encoded. The metadata holds no
 time, so a rerun on the same inputs gives the same bytes.
@@ -44,6 +44,9 @@ MODEL_BOXES = {"inner": 2, "outer": 3}
 # The emission's volumes, by texture index.
 EMISSION_VOLUMES = {"halpha": 4, "scatter": 5}
 REGIONS_PATH = "regions.bin.gz"
+# The layout of the metadata and its files, apart from the container's version: a
+# client refuses any other, so it never reads a model of another meaning.
+FORMAT = 2
 
 
 def volume_payload(bits: np.ndarray, texture: int, tier: str) -> bytes:
@@ -114,7 +117,7 @@ def _model_metadata(
         model["table"],
     )
     return {
-        "quantity": "max(0, model - catalogue) of all stars per voxel: summed R + G + B display flux density per pc^3, in flux of M = 0 at 10 pc, no dust; one channel, coloured by `colour`",
+        "quantity": "the model's light of all stars: summed R + G + B display flux density per pc^3, in flux of M = 0 at 10 pc, no dust; one channel, coloured by `colour`",
         "model": True,
         "texture_scale": encoding["scale"],
         "centre_pc": encoding["centre_pc"],
@@ -131,7 +134,8 @@ def _model_metadata(
             for tier in tiers
         },
         "colour": table,
-        "catalogue_fade_pc": encoding["catalogue_fade_pc"],
+        # The column the model was scaled to, so the two never come from two samples.
+        "fainter": calibration["column"]["fainter"],
         "far_side_arms": encoding["far_side"],
         "components": {
             "g_flux": calibration["flux"],
@@ -255,7 +259,7 @@ def _metadata(
     model, emission = inputs.model, inputs.emission
     sources = emission_credits.credits() if emission is not None else []
     return {
-        "format": container.VERSION,
+        "format": FORMAT,
         "token": token,
         "inputs": {"tree": raw["tree"], "dust": raw["nest"]},
         "distribution": inputs.distribution,
@@ -334,19 +338,19 @@ def export_glow(
 ) -> dict:
     """Write `root/v1/glow/` and return its metadata. Every export holds one lock.
 
-    The model goes with the grid when its build holds an encoding, and one from
-    another grid is refused. With no model build the grid goes alone, and a client
-    draws the catalogue only. The emission goes with the model when its build holds
-    an encoding; one made on another nest, grid or model, or from a changed source,
-    is refused. With no model the emission is left out. An `undecided` tier may not
-    reach the served root.
+    The model goes with the grid when its build holds an encoding, and one whose
+    calibration or colour table changed since is refused. With no model build the
+    grid goes alone, and a client draws no glow. The emission goes with the model
+    when its build holds an encoding; one made on another nest or model, or from a
+    changed source, is refused. With no model the emission is left out. An
+    `undecided` tier may not reach the served root.
     """
     with swap.locked(root):
         return _write(root, build_dir, model_dir, emission_dir)
 
 
 def read_emission(
-    emission_dir: Path, build_dir: Path, model_dir: Path, root: Path, model: dict | None
+    emission_dir: Path, model_dir: Path, root: Path, model: dict | None
 ) -> dict | None:
     """The emission's encoding and region table, or None with no build or no model:
     the scattered light is defined against the model's light."""
@@ -358,18 +362,18 @@ def read_emission(
             "glow: no model, so the emission in %s is not served", emission_dir
         )
         return None
-    encoding = emission_build.read_encoding(emission_dir, build_dir, model_dir, root)
+    encoding = emission_build.read_encoding(emission_dir, model_dir, root)
     with np.load(emission_dir / emission_build.REGIONS_TABLE) as table:
         return {"encoding": encoding, "regions": dict(table)}
 
 
-def read_model(model_dir: Path, build_dir: Path) -> dict | None:
+def read_model(model_dir: Path) -> dict | None:
     """The model's encoding, calibration and colour table, or None with no build."""
     if not (model_dir / model_build.ENCODING_FILE).exists():
         logger.warning("glow: no model build in %s, the grid goes alone", model_dir)
         return None
     try:
-        encoding = model_build.read_encoding(model_dir, build_dir)
+        encoding = model_build.read_encoding(model_dir)
     except model_build.StaleModel as e:
         raise swap.ExportRefused(str(e)) from e
     return {
@@ -381,8 +385,8 @@ def read_model(model_dir: Path, build_dir: Path) -> dict | None:
 
 def _write(root: Path, build_dir: Path, model_dir: Path, emission_dir: Path) -> dict:
     def read() -> Inputs:
-        model = read_model(model_dir, build_dir)
-        emission = read_emission(emission_dir, build_dir, model_dir, root, model)
+        model = read_model(model_dir)
+        emission = read_emission(emission_dir, model_dir, root, model)
         return Inputs(
             build.read_encoding(build_dir, root),
             form.make_table(np.load(build_dir / build.CURVE)),

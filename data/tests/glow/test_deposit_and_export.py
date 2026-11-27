@@ -455,7 +455,7 @@ class TestBuildSteps:
 
 
 def _model_build(directory, glow_dir) -> None:
-    """A model build of tiny boxes that belongs to the grid in `glow_dir`."""
+    """A model build of tiny boxes."""
     from space_map_data.dust.sources import file_digest
     from space_map_data.extrasolar.store import write_json
     from space_map_data.galaxy import build as model_build
@@ -464,16 +464,23 @@ def _model_build(directory, glow_dir) -> None:
     digests, shapes = {}, {}
     rng = np.random.default_rng(5)
     for box in model_build.BOXES:
-        for tier in model_build.CAT_TIERS:
+        for tier in model_build.TIERS:
             bits = rng.integers(0, 30000, (4, 3, 2)).astype(np.uint16)
             path = directory / model_build.bits_name(box, tier)
             np.save(path, bits)
             digests[path.name] = file_digest(path)
             shapes[path.name] = list(bits.shape)
     write_json(directory / model_build.TABLE_FILE, {"rgb": [[1 / 3] * 3]})
+    fainter = {"magnitudes": [-20.0, -19.5], "share": [[1.0] * 3, [0.5] * 3]}
+    write_json(directory / "column.json", {"fainter": fainter})
     write_json(
         directory / "calibration.json",
-        {"flux": {"bulge": 1.0}, "bp_rp": {"bulge": 1.1}, "fit": {"lian_scale": 0.75}},
+        {
+            "flux": {"bulge": 1.0},
+            "bp_rp": {"bulge": 1.1},
+            "fit": {"lian_scale": 0.75},
+            "column": {"fainter": fainter},
+        },
     )
     write_json(
         directory / model_build.ENCODING_FILE,
@@ -486,9 +493,7 @@ def _model_build(directory, glow_dir) -> None:
                 "inner": {"half_extent_pc": [400.0, 300.0, 200.0], "z_scale_pc": 50.0},
                 "outer": {"half_extent_pc": [900.0, 900.0, 900.0], "z_scale_pc": 0.0},
             },
-            "glow": model_build.glow_inputs(glow_dir),
             "far_side": 1.0,
-            "catalogue_fade_pc": [2000.0, 4000.0],
             "table": file_digest(directory / model_build.TABLE_FILE),
             "calibration": file_digest(directory / "calibration.json"),
         },
@@ -509,7 +514,9 @@ class TestExportWithModel:
         assert np.array_equal(
             payload.numpy("texels"), bits.transpose(2, 1, 0).reshape(-1)
         )
-        assert metadata["model"]["catalogue_fade_pc"] == [2000.0, 4000.0]
+        assert metadata["format"] == glow_export.FORMAT == 2
+        assert metadata["model"]["fainter"]["share"][1] == [0.5] * 3
+        assert "catalogue_fade_pc" not in metadata["model"]
         assert [c["key"] for c in metadata["credits"]] == list(PAPERS)
 
     def test_the_boxes_and_sizes_are_those_the_model_encoded(self, small, tmp_path):
@@ -533,14 +540,17 @@ class TestExportWithModel:
         with pytest.raises(swap.ExportRefused, match="calibration"):
             glow_export.export_glow(_root(tmp_path / "out"), small, model)
 
-    def test_a_model_of_another_grid_is_refused(self, small, tmp_path):
+    def test_the_fainter_table_is_the_one_the_model_was_scaled_by(
+        self, small, tmp_path
+    ):
+        """A column made after the calibration, and encoded alone, would hold
+        another sample than the model's scale."""
         model = tmp_path / "model"
         _model_build(model, small)
-        raw = json.loads((model / "encoding.json").read_text())
-        raw["glow"]["tree"] = "another"
-        (model / "encoding.json").write_text(json.dumps(raw))
-        with pytest.raises(swap.ExportRefused):
-            glow_export.export_glow(_root(tmp_path / "out"), small, model)
+        other = {"magnitudes": [-20.0, -19.5], "share": [[1.0] * 3, [0.1] * 3]}
+        (model / "column.json").write_text(json.dumps({"fainter": other}))
+        metadata = glow_export.export_glow(_root(tmp_path / "out"), small, model)
+        assert metadata["model"]["fainter"]["share"][1] == [0.5] * 3
 
 
 class TestExportCommand:
@@ -590,8 +600,8 @@ class TestExportCommand:
 
 
 def _emission_build(directory, glow_dir, model_dir, monkeypatch) -> None:
-    """A small emission build by the real writer, on the grid in `glow_dir` and the
-    model in `model_dir`: H-alpha of 4^3 voxels, J of 4 x 4 x 2, three regions."""
+    """A small emission build by the real writer, on the model in `model_dir`:
+    H-alpha of 4^3 voxels, J of 4 x 4 x 2, three regions."""
     from space_map_data.dust.sources import file_digest
     from space_map_data.emission import build as emission_build
     from space_map_data.emission import encode, sources
@@ -632,7 +642,7 @@ def _emission_build(directory, glow_dir, model_dir, monkeypatch) -> None:
         "factor_by_light": {"p50": 1.0},
         "finkbeiner": file_digest(sources.FINKBEINER_FILE),
     }
-    light = {"nest": "nest", "light": emission_build.light_inputs(glow_dir, model_dir)}
+    light = {"nest": "nest", "light": emission_build.light_inputs(model_dir)}
     shield = tuple(np.linspace(1.0, 0.6, 11))
     emission_build.write_encoding(
         directory, scale, light, found, np.ones((4, 4, 2)), shield

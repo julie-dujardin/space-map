@@ -1,9 +1,8 @@
 """Starlight scattered by dust, single scattering, as an isotropic emission term.
 
-The light that falls on a place is the glow's light with no cut: the catalogue grid
-at full depth, weighted by the catalogue's fade, plus the model's residual, through
-the nest (and the far volume past it). The render's scattered emission per channel c
-at a step is then
+The light that falls on a place is the glow's light with no cut, the model's,
+through the nest (and the far volume past it). The render's scattered emission per
+channel c at a step is then
 
     j_scat,c = albedo_c * kappa_c * J_c,   kappa_c = K_RGB,c * A0 density / 1.086
 
@@ -22,20 +21,16 @@ import numpy as np
 
 from space_map_data.dust.far import StoredFar
 from space_map_data.dust.march import linear_fetch
-from space_map_data.dust.nest import fade_out
 from space_map_data.dust.parallel import forked_stream
 from space_map_data.emission import project
 from space_map_data.galaxy import volumes
-from space_map_data.galaxy.residual import StoredResidual
-from space_map_data.glow import form, light, sky_map
-from space_map_data.glow.march import Textures
+from space_map_data.galaxy.light import StoredLight
+from space_map_data.glow import light, sky_map
 
 # Draine (2003) WD01 R_V = 3.1 at 612, 549 and 464 nm, the wavelengths of K_RGB.
 ALBEDO = np.array((0.6757, 0.6774, 0.6710))
 ASYMMETRY = np.array((0.5124, 0.5376, 0.5611))
 TAU_PER_MAG = 1.0 / 1.0857362047581294
-# The cut of the brightest edge of the grid: every star.
-FULL_DEPTH = -20.0
 # The model's inner box holds the disc and the dust; J lives on its layout.
 J_BOX = volumes.INNER_HIGH
 J_SIZES = {"high": (128, 128, 16), "low": (64, 64, 8)}
@@ -51,30 +46,15 @@ class Medium(Protocol):
 
 @dataclass
 class Field:
-    """What a ray reads: the glow's light at full depth, and the dust."""
+    """What a ray reads: the glow's light with no cut, and the dust."""
 
-    grid: Textures
-    model: StoredResidual
+    model: StoredLight
     nest: sky_map.Nest
     far: StoredFar
-    # The catalogue's fade from the Sun (pc), or None for weight 1.
-    fade: tuple[float, float] | None
-
-    def weight(self, points: np.ndarray) -> np.ndarray:
-        if self.fade is None:
-            return np.ones(len(points))
-        return fade_out(np.linalg.norm(points, axis=1), *self.fade)
 
     def light(self, points: np.ndarray) -> np.ndarray:
         """Flux density per pc^3 and channel, no dust, shape (n, 3)."""
-        out = self.model.read(points)
-        w = self.weight(points)
-        held = w > 0
-        if held.any():
-            values = self.grid.filtered(points[held])
-            cut = np.full(int(held.sum()), FULL_DEPTH)
-            out[held] += w[held, None] * form.read_values(values, cut, self.grid.table)
-        return out
+        return self.model.read(points)
 
     def dust(self, points: np.ndarray) -> np.ndarray:
         return project.dust(self.nest, self.far, points)

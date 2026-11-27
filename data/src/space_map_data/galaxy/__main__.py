@@ -7,20 +7,19 @@ import time
 import tomllib
 from pathlib import Path
 
-from space_map_data.galaxy import build, gates, geometry, residual
+from space_map_data.galaxy import build, gates, geometry
 from space_map_data.glow import build as glow_build
 from space_map_data.utils.paths import DATA_DIR
 
 STEPS = {
     "column": build.build_column,
     "calibrate": build.build_calibration,
-    "residual": build.build_residual,
+    "light": build.build_light,
     "encode": build.build_encoded,
     "gate-galaxy": gates.galaxy_gate,
-    "gate-excess": gates.excess_gate,
 }
 # These steps take workers.
-PARALLEL = {"bake": build.build_bake, "gate-forms": gates.form_gate}
+PARALLEL = {"bake": build.build_bake}
 
 
 def cli():
@@ -35,22 +34,7 @@ def cli():
         default=geometry.FAR_SIDE_ARMS,
         help="arm contrast past the Galactic centre; another value wants its own --build",
     )
-    parser.add_argument(
-        "--fade",
-        type=float,
-        nargs=2,
-        default=None,
-        metavar=("START_PC", "END_PC"),
-        help="fade the catalogue's weight to 0 over these distances from the Sun",
-    )
-    parser.add_argument(
-        "--no-fade", action="store_true", help="keep the catalogue at 1"
-    )
     args = parser.parse_args()
-    if args.fade is not None:
-        residual.CATALOGUE_FADE_PC = (args.fade[0], args.fade[1])
-    if args.no_fade:
-        residual.CATALOGUE_FADE_PC = None
     with open(DATA_DIR / "logging.toml", "rb") as f:
         logging.config.dictConfig(tomllib.load(f))
     logger = logging.getLogger("space_map_data.galaxy")

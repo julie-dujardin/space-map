@@ -21,7 +21,8 @@ from astropy import units as u
 from space_map_data.dust import gates as dust_gates
 from space_map_data.dust.parallel import forked_stream
 from space_map_data.galaxy import build as model_build
-from space_map_data.galaxy import calibrate, geometry, residual, volumes
+from space_map_data.galaxy import calibrate, geometry, volumes
+from space_map_data.galaxy import light as stored_light
 from space_map_data.galaxy.geometry import R0, Z0
 from space_map_data.galaxy.model import Model
 from space_map_data.glow import build, gates, light, march, sky_map
@@ -44,11 +45,15 @@ NGC891_FOV_ARCMIN = (18.23, 14.38)
 REFERENCES = OUT / "references"
 
 
-def _use_fade(model_dir: Path) -> None:
-    """The catalogue fade the model build was made with."""
-    raw = json.loads((model_dir / model_build.ENCODING_FILE).read_text())
-    fade = raw.get("catalogue_fade_pc")
-    residual.CATALOGUE_FADE_PC = tuple(fade) if fade else None
+def _fainter(model_dir: Path):
+    """The share of the model's light fainter than a cut, per channel."""
+    table = json.loads((model_dir / calibrate.COLUMN).read_text())["fainter"]
+    magnitudes, share = np.array(table["magnitudes"]), np.array(table["share"])
+
+    def at(cut: np.ndarray) -> np.ndarray:
+        return np.stack([np.interp(cut, magnitudes, share[:, c]) for c in range(3)], 1)
+
+    return at
 
 
 def _kpc(arcmin: float, mpc: float) -> float:
@@ -64,19 +69,15 @@ def join(
 
     band = np.load(GLOW / "band.npz")
     nest = sky_map.load_nest()
-    stored = residual.StoredResidual.load(model_dir, tier)
-    _use_fade(model_dir)
+    stored = stored_light.StoredLight.load(model_dir, tier)
+    fainter = _fainter(model_dir)
     tex = gates.textures(GLOW, "high")
     from space_map_data.glow import form
 
     def read(points: np.ndarray, cut: np.ndarray) -> np.ndarray:
-        out = stored.read(points)
-        if residual.CATALOGUE_FADE_PC is not None:
-            # The grid's glow, faded, in place of the band's unfaded glow.
-            weight = residual.catalogue_weight(np.linalg.norm(points, axis=1))
-            soft = form.read_values(tex.filtered(points), cut, tex.table, True)
-            out = out + soft * (weight - 1.0)[:, None]
-        return out
+        # The model's glow in place of the band's catalogue glow.
+        soft = form.read_values(tex.filtered(points), cut, tex.table, True)
+        return stored.read(points) * fainter(cut) - soft
 
     rays, _ = dust_gates.rays(DEPTH + 1)
     seen = march.march_all(
@@ -253,16 +254,13 @@ def looks(workers: int = 8, model_dir: Path = MODEL, tag: str = "") -> None:
     Image.MAX_IMAGE_PIXELS = None
     nest = sky_map.load_nest()
     model = Model.load(model_dir / calibrate.CALIBRATION)
-    stored = residual.StoredResidual.load(model_dir, "high")
-    grid = residual.CatalogueGrid.load(GLOW, "high")
-    _use_fade(model_dir)
+    stored = stored_light.StoredLight.load(model_dir, "high")
 
     def model_light(points):
         return model.rgb(*points.T)
 
     def render_light(points):
-        weight = residual.catalogue_weight(np.linalg.norm(points, axis=1))[:, None]
-        return grid.read(points) * weight + stored.read(points)
+        return stored.read(points)
 
     face = (
         _kpc(NGC6744_FOV_ARCMIN[0], NGC6744_MPC) * 1000,
@@ -336,13 +334,10 @@ def zoom(workers: int = 8, model_dir: Path = MODEL) -> None:
 
     nest = sky_map.load_nest()
     model = Model.load(model_dir / calibrate.CALIBRATION)
-    stored = residual.StoredResidual.load(model_dir, "high")
-    grid = residual.CatalogueGrid.load(GLOW, "high")
-    _use_fade(model_dir)
+    stored = stored_light.StoredLight.load(model_dir, "high")
 
     def render_light(points):
-        weight = residual.catalogue_weight(np.linalg.norm(points, axis=1))[:, None]
-        return grid.read(points) * weight + stored.read(points)
+        return stored.read(points)
 
     images = {}
     for kind, fn in (("model", lambda p: model.rgb(*p.T)), ("render", render_light)):
@@ -536,7 +531,7 @@ def maps(model_dir: Path = MODEL) -> None:
     import matplotlib.pyplot as plt
 
     box = volumes.TIERS["high"]["inner"]
-    stored = residual.StoredResidual.load(model_dir, "high")
+    stored = stored_light.StoredLight.load(model_dir, "high")
     table = stored.table
     n = 480
     X = np.linspace(-24000, 24000, n)
@@ -567,8 +562,8 @@ def maps(model_dir: Path = MODEL) -> None:
     ax.set_title("residual, face-on, no dust (centre at 0)", color="white")
     ax.tick_params(colors="white")
     ax = fig.add_subplot(grid_spec[0, 1])
-    rgb = table[: residual.TABLE_RADII * residual.TABLE_HEIGHTS].reshape(
-        residual.TABLE_HEIGHTS, residual.TABLE_RADII, 3
+    rgb = table[: stored_light.TABLE_RADII * stored_light.TABLE_HEIGHTS].reshape(
+        stored_light.TABLE_HEIGHTS, stored_light.TABLE_RADII, 3
     )
     ax.imshow(
         rgb / rgb.max(axis=-1, keepdims=True), aspect="auto", extent=(0, 30, 2, 0)

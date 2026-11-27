@@ -38,9 +38,7 @@ from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar.store import write_json
 from space_map_data.galaxy import build as model_build
 from space_map_data.galaxy import volumes
-from space_map_data.galaxy.residual import StoredResidual
-from space_map_data.glow import build as glow_build
-from space_map_data.glow import gates as glow_gates
+from space_map_data.galaxy.light import StoredLight
 from space_map_data.glow import sky_map
 from space_map_data.utils.paths import CACHE_DIR, TILES_DIR
 
@@ -293,31 +291,17 @@ def j_name(tier: str) -> str:
     return f"j.{tier}.npy"
 
 
-def light_inputs(
-    glow_dir: Path = glow_build.BUILD_DIR, model_dir: Path = model_build.BUILD_DIR
-) -> dict:
-    """What the scattered light was made from: the glow's grid and the model's
-    residual, as their builds record them."""
-    return {
-        "glow": model_build.glow_inputs(glow_dir),
-        "model": file_digest(model_dir / model_build.ENCODING_FILE),
-    }
+def light_inputs(model_dir: Path = model_build.BUILD_DIR) -> dict:
+    """What the scattered light was made from: the model's light, as its build
+    records it."""
+    return {"model": file_digest(model_dir / model_build.ENCODING_FILE)}
 
 
-def light_field(
-    glow_dir: Path = glow_build.BUILD_DIR, model_dir: Path = model_build.BUILD_DIR
-) -> scatter.Field:
+def light_field(model_dir: Path = model_build.BUILD_DIR) -> scatter.Field:
     """The glow's light with no cut, through the served nest."""
-    encoding = model_build.read_encoding(model_dir, glow_dir)
-    fade = encoding["catalogue_fade_pc"]
+    model_build.read_encoding(model_dir)
     nest, far = _served()
-    return scatter.Field(
-        glow_gates.textures(glow_dir, "high"),
-        StoredResidual.load(model_dir, "high"),
-        nest,
-        far,
-        tuple(fade) if fade is not None else None,
-    )
+    return scatter.Field(StoredLight.load(model_dir, "high"), nest, far)
 
 
 def j_box(tier: str) -> volumes.Box:
@@ -463,15 +447,12 @@ def write_encoding(
 
 
 def read_encoding(
-    out: Path,
-    glow_dir: Path = glow_build.BUILD_DIR,
-    model_dir: Path = model_build.BUILD_DIR,
-    root: Path = TILES_DIR,
+    out: Path, model_dir: Path = model_build.BUILD_DIR, root: Path = TILES_DIR
 ) -> dict:
     """The encoding. It refuses files it does not list, an emission made on another
-    nest or another glow or model build (H-alpha is scaled through that dust, and the
-    scattered light is defined against that light and dust), and one made from a
-    WISE catalogue or a Finkbeiner map that has changed since."""
+    nest or model build (H-alpha is scaled through that dust, and the scattered
+    light is defined against that light and dust), and one made from a WISE
+    catalogue or a Finkbeiner map that has changed since."""
     raw = json.loads((out / ENCODING_FILE).read_text())
     for name, digest in raw["digests"].items():
         if file_digest(out / name) != digest:
@@ -480,9 +461,9 @@ def read_encoding(
             )
     if raw["nest"] != nest_token(root):
         raise StaleEmission("the emission is from another nest: rebuild it from sun")
-    if raw["light"] != light_inputs(glow_dir, model_dir):
+    if raw["light"] != light_inputs(model_dir):
         raise StaleEmission(
-            "the scattered light is from another glow or model: run scatter encode"
+            "the scattered light is from another model: run scatter encode"
         )
     found = raw["sources"]
     _check(found, "wise", file_digest(sources.WISE_FILE), "regions scale encode")

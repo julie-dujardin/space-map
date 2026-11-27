@@ -2,7 +2,10 @@
 
 The face-on profile is Lian et al. 2024's, so its half-light radius is theirs. One
 factor scales everything that profile holds to the catalogue's own dereddened column
-at the Sun, where the tree is complete for the stars that carry the light. The halo
+at the Sun, where the tree is complete for the stars that carry the light. The
+column's few bright stars come from a wider cylinder (`FAINT_FROM_M0`), in its total
+as in the share fainter than a cut, so the model times that share is the column's
+light fainter than the cut. The halo
 and the Clouds keep their published light. Colours: the disc at the Sun takes the
 catalogue column's colour; young light and the thick disc take the colour of their
 stars in the catalogue; the radial colour of the disc and the bulge's colour follow
@@ -20,7 +23,7 @@ import numpy as np
 from space_map_data.galaxy import model, photometry, sources
 from space_map_data.galaxy.geometry import R0, Z0
 from space_map_data.galaxy.model import BAR_MASSES, NSC_MASS, NSD_MASS, Model
-from space_map_data.glow import colour, light
+from space_map_data.glow import colour, form, light
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +53,9 @@ HALO_REDDENING_BELOW = 0.2
 # Bothun & Thompson 1988: B - V corrected for foreground reddening.
 CLOUD_B_V = {"lmc": 0.56, "smc": 0.47}
 SAMPLE_CHUNK = 2_000_000
+# The column takes its few bright stars from the wide cylinder, and its faint ones
+# from itself: the wide cylinder misses them behind its dust.
+FAINT_FROM_M0 = 4.0
 
 
 @dataclass
@@ -66,11 +72,13 @@ def catalogue_column(sample_path: Path) -> dict:
     """Sums of the dereddened light of the glow build's sample near the Sun."""
     sample = np.load(sample_path, mmap_mode="r")
     picks = {
-        "column": Selection(),
         "share_all": Selection(),
         "share_young": Selection(),
         "thick": Selection(),
     }
+    bins = len(form.curve_points()) - 1
+    # R, G, B and G flux by curve bin.
+    by_bin = {"column": np.zeros((bins, 4)), "share_all": np.zeros((bins, 4))}
     for start in range(0, len(sample), SAMPLE_CHUNK):
         rows = np.asarray(sample[start : start + SAMPLE_CHUNK], np.float64)
         x, y, z, mag, bp_rp, column, weight = rows.T
@@ -94,17 +102,27 @@ def catalogue_column(sample_path: Path) -> dict:
             & (np.abs(z) > THICK_HEIGHTS_PC[0])
             & (np.abs(z) < THICK_HEIGHTS_PC[1]),
         }
-        for name, chosen in selections.items():
-            picks[name].add(flux_g[chosen], rgb[chosen], weight[chosen])
+        for name, pick in picks.items():
+            chosen = selections[name]
+            pick.add(flux_g[chosen], rgb[chosen], weight[chosen])
+        at = form.curve_bin(m0)
+        weighted = np.column_stack((rgb, flux_g)) * weight[:, None]
+        for name, hist in by_bin.items():
+            chosen = selections[name]
+            for c in range(4):
+                hist[:, c] += np.bincount(at[chosen], weighted[chosen, c], bins)
     area = np.pi * COLUMN_RADIUS_PC**2
-    rgb_column = picks["column"].rgb
+    wide = np.pi * SHARE_RADIUS_PC**2
+    column = spliced(by_bin["share_all"] / wide, by_bin["column"] / area)
+    rgb_column = column[:, :3].sum(axis=0)
     return {
-        "column_g_per_pc2": picks["column"].flux_g / area,
-        "column_rgb_per_pc2": (rgb_column / area).tolist(),
+        "column_g_per_pc2": float(column[:, 3].sum()),
+        "column_rgb_per_pc2": rgb_column.tolist(),
         "column_bp_rp": float(photometry.bp_rp_of_display(rgb_column)),
         "young_share_g": picks["share_young"].flux_g / picks["share_all"].flux_g,
         "young_bp_rp": float(photometry.bp_rp_of_display(picks["share_young"].rgb)),
         "thick_bp_rp": float(photometry.bp_rp_of_display(picks["thick"].rgb)),
+        "fainter": fainter_table(column[:, :3]),
         "selections": {
             "column_radius_pc": COLUMN_RADIUS_PC,
             "column_height_pc": COLUMN_HEIGHT_PC,
@@ -112,6 +130,33 @@ def catalogue_column(sample_path: Path) -> dict:
             "young": f"(BP-RP)0 < {YOUNG_BLUEST_BP_RP} and M0 < {YOUNG_FAINTEST_M0}, or M0 < {YOUNG_SUPERGIANT_M0}",
             "thick": f"cylinder {THICK_RADIUS_PC} pc, |z| {THICK_HEIGHTS_PC} pc",
         },
+    }
+
+
+def spliced(wide: np.ndarray, column: np.ndarray) -> np.ndarray:
+    """Light per pc^2 by curve bin: the wide cylinder's below `FAINT_FROM_M0`, the
+    column's from it."""
+    bright = form.curve_points()[:-1] < FAINT_FROM_M0
+    return np.where(bright[:, None], wide, column)
+
+
+def fainter_table(histogram: np.ndarray) -> dict:
+    """The share of the column's light per channel in stars fainter than a cut M,
+    each star weighted as the dots fade in (`form.soft_curve`), every
+    `form.TABLE_STEP`. `histogram` is the column's light by curve bin and channel."""
+    points = form.curve_points()
+    curve = form.fainter_curve(histogram)
+    soft = form.soft_curve(curve)
+    n = round((form.CURVE_HIGH - form.CURVE_LOW) / form.TABLE_STEP)
+    magnitudes = form.CURVE_LOW + form.TABLE_STEP * np.arange(n + 1)
+    share = np.stack(
+        [np.interp(magnitudes, points, soft[:, c] / curve[0, c]) for c in range(3)],
+        axis=1,
+    )
+    return {
+        "magnitudes": magnitudes.round(3).tolist(),
+        "share": share.round(6).tolist(),
+        "faint_from_m0": FAINT_FROM_M0,
     }
 
 

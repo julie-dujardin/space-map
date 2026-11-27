@@ -20,9 +20,9 @@ import numpy as np
 from space_map_data.dust.far import StoredFar
 from space_map_data.dust.parallel import forked_stream
 from space_map_data.galaxy import build as model_build
-from space_map_data.galaxy import residual
+from space_map_data.galaxy import light as stored_light
 from space_map_data.galaxy.geometry import R0, Z0
-from space_map_data.glow import build, light, sky_map
+from space_map_data.glow import light, sky_map
 from space_map_data.utils.paths import CACHE_DIR, TILES_DIR
 
 OUT = CACHE_DIR / "milky-way-3d"
@@ -89,17 +89,8 @@ def tone(image: np.ndarray, white: float) -> np.ndarray:
 
 
 def render_light():
-    raw = model_build.read_encoding(MODEL, build.BUILD_DIR)
-    fade = raw.get("catalogue_fade_pc")
-    residual.CATALOGUE_FADE_PC = tuple(fade) if fade else None
-    stored = residual.StoredResidual.load(MODEL, "high")
-    grid = residual.CatalogueGrid.load(build.BUILD_DIR, "high")
-
-    def read(points):
-        weight = residual.catalogue_weight(np.linalg.norm(points, axis=1))[:, None]
-        return grid.read(points) * weight + stored.read(points)
-
-    return read
+    model_build.read_encoding(MODEL)
+    return stored_light.StoredLight.load(MODEL, "high").read
 
 
 def dust_readers(root: Path):

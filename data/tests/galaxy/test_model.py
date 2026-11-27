@@ -11,14 +11,16 @@ from space_map_data.galaxy import (
     calibrate,
     clouds,
     geometry,
+    light,
     model,
     photometry,
-    residual,
     sources,
     volumes,
 )
 from space_map_data.galaxy.geometry import R0, Z0
 from space_map_data.galaxy.volumes import Box, block_mean
+from space_map_data.glow import colour
+from space_map_data.glow import light as glow_light
 
 
 class TestGeometry:
@@ -188,12 +190,81 @@ class TestColourTable:
     def test_weights_sum_to_one_and_rows_too(self):
         rng = np.random.default_rng(2)
         points = rng.uniform(-60000, 60000, (5000, 3)) + np.array([R0, 0, 0])
-        index, weight = residual.table_weights(points)
+        index, weight = light.table_weights(points)
         assert np.allclose(weight.sum(axis=1), 1.0)
-        assert index.max() < residual.TABLE_SIZE
+        assert index.max() < light.TABLE_SIZE
         rgb = rng.random((5000, 3))
-        table = residual.colour_table(points, rgb, rgb)
+        table = light.colour_table(points, rgb)
         assert np.allclose(table.sum(axis=1), 1.0)
+
+
+class TestFainterTable:
+    """The share of the column's light in stars fainter than a cut."""
+
+    @staticmethod
+    def table(bright, faint):
+        histogram = calibrate.spliced(np.asarray(bright), np.asarray(faint))
+        return calibrate.fainter_table(histogram)
+
+    def test_it_falls_from_all_the_light_to_none(self):
+        from space_map_data.glow import form
+
+        bins = len(form.curve_points()) - 1
+        light = np.zeros((bins, 3))
+        light[form.curve_bin(np.array([-2.0, 2.0, 6.0]))] = (1.0, 2.0, 3.0)
+        share = np.array(self.table(light, light)["share"])
+        magnitudes = np.array(self.table(light, light)["magnitudes"])
+        assert np.allclose(share[magnitudes <= -4], 1.0)
+        assert np.allclose(share[magnitudes >= 8], 0.0)
+        assert np.all(np.diff(share, axis=0) <= 1e-12)
+        # Half way between the stars at 2 and 6: one third of the light is fainter.
+        assert share[magnitudes == 4.0][0] == pytest.approx([1 / 3] * 3)
+
+    def test_the_faint_stars_come_from_the_column_and_the_bright_from_the_wide_one(
+        self,
+    ):
+        from space_map_data.glow import form
+
+        bins = len(form.curve_points()) - 1
+        bright, faint = np.zeros((bins, 3)), np.zeros((bins, 3))
+        at = form.curve_bin(np.array([0.0, 8.0]))
+        bright[at] = 1.0
+        faint[at] = 3.0
+        out = self.table(bright, faint)
+        share = np.array(out["share"])[np.array(out["magnitudes"]) == 4.0][0]
+        # The wide cylinder's star at 0 against the column's star at 8.
+        assert share == pytest.approx([0.75] * 3)
+        assert out["faint_from_m0"] == calibrate.FAINT_FROM_M0
+
+    def test_the_column_total_times_the_share_is_the_column_s_faint_light(
+        self, tmp_path
+    ):
+        """The model is scaled to the column's total, so that total must be the one
+        the share divides by. The column holds a bright star of its own, at another
+        density per pc^2 than the wide cylinder's bright stars."""
+        rows = [
+            # x, y, z, M, BP-RP, column, weight
+            (0.0, 100.0, 0.0, 0.0, 0.8, 0.0, 1.0),
+            (0.0, 200.0, 0.0, 8.0, 1.2, 0.0, 30.0),
+            (500.0, 0.0, 0.0, 0.0, -0.3, 0.0, 4.0),
+            (0.0, -800.0, 0.0, 8.0, 1.2, 0.0, 99.0),
+            # A thick-disc star, in neither cylinder.
+            (0.0, 0.0, 2200.0, 4.0, 1.0, 0.0, 1.0),
+        ]
+        path = tmp_path / "sample.npy"
+        np.save(path, np.array(rows, np.float32))
+        column = calibrate.catalogue_column(path)
+        fainter = column["fainter"]
+        share = np.array(fainter["share"])[np.array(fainter["magnitudes"]) == 6.0][0]
+        faint = np.array(column["column_rgb_per_pc2"]) * share
+        flux = glow_light.star_flux(
+            np.array([8.0]), colour.star_colours(np.array([1.2])), np.zeros(1)
+        )[0]
+        area = np.pi * calibrate.COLUMN_RADIUS_PC**2
+        assert faint == pytest.approx(30.0 * flux / area, rel=1e-5)
+        wide = np.pi * calibrate.SHARE_RADIUS_PC**2
+        g = (5.0 / wide) + 30.0 * 10.0**-3.2 / area
+        assert column["column_g_per_pc2"] == pytest.approx(g, rel=1e-5)
 
 
 class TestModelFile:
@@ -219,13 +290,6 @@ class TestRounding:
         assert np.all(np.isfinite(back))
 
 
-def _flat_light(points: np.ndarray) -> np.ndarray:
-    """Model RGB of 1 and each tier's catalogue RGB of 0.25 at every point."""
-    out = np.full((len(points), 3 + 3 * len(build.CAT_TIERS)), 0.25)
-    out[:, :3] = 1.0
-    return out
-
-
 class TestBuildRecords:
     """Each step of the model build refuses what another run wrote."""
 
@@ -244,21 +308,11 @@ class TestBuildRecords:
                 "low": {"inner": inner.halved(), "outer": outer.halved()},
             },
         )
-        monkeypatch.setattr(build, "Model", SimpleNamespace(load=lambda *_: None))
-        monkeypatch.setattr(
-            residual, "CatalogueGrid", SimpleNamespace(load=lambda *_: None)
-        )
-        monkeypatch.setattr(residual, "sampler", lambda *_: _flat_light)
+        flat = SimpleNamespace(rgb=lambda x, y, z: np.ones((len(x), 3)))
+        monkeypatch.setattr(build, "Model", SimpleNamespace(load=lambda *_: flat))
         (out / calibrate.CALIBRATION).write_text(json.dumps({"fit": 1}))
-        self.grid(glow, "first")
+        (out / calibrate.COLUMN).write_text(json.dumps({"column": 1}))
         return out, glow
-
-    @staticmethod
-    def grid(glow, token: str) -> None:
-        """A glow build's encoding, as `glow_inputs` reads it."""
-        (glow / "encoding.json").write_text(
-            json.dumps({"tree": token, "nest": "nest", "digests": {}})
-        )
 
     @staticmethod
     def steps(out, glow, *names: str) -> None:
@@ -270,39 +324,46 @@ class TestBuildRecords:
 
     def test_a_whole_run_reads_back_with_its_shapes_and_boxes(self, run):
         out, glow = run
-        self.steps(out, glow, "bake", "residual", "encoded")
-        raw = build.read_encoding(out, glow)
+        self.steps(out, glow, "bake", "light", "encoded")
+        raw = build.read_encoding(out)
         assert raw["shapes"]["bits.inner.low.npy"] == [2, 2, 2]
         assert raw["boxes"]["inner"] == {
             "half_extent_pc": [1000.0, 1000.0, 300.0],
             "z_scale_pc": 50.0,
         }
 
-    def test_a_new_grid_and_bake_refuse_the_old_residual(self, run):
+    def test_the_light_is_the_model_whole_in_both_tiers(self, run):
         out, glow = run
-        self.steps(out, glow, "bake", "residual", "encoded")
-        self.grid(glow, "second")
+        self.steps(out, glow, "bake", "light")
+        for tier in build.TIERS:
+            for box in build.BOXES:
+                assert np.allclose(np.load(out / build.light_name(box, tier)), 3.0)
+
+    def test_a_new_bake_refuses_the_old_light(self, run):
+        out, glow = run
+        self.steps(out, glow, "bake", "light", "encoded")
+        (out / calibrate.CALIBRATION).write_text(json.dumps({"fit": 2}))
         self.steps(out, glow, "bake")
         with pytest.raises(build.StaleModel, match="another bake"):
             self.steps(out, glow, "encoded")
 
     def test_a_bake_on_another_calibration_is_not_encoded(self, run):
         out, glow = run
-        self.steps(out, glow, "bake", "residual")
+        self.steps(out, glow, "bake", "light")
         (out / calibrate.CALIBRATION).write_text(json.dumps({"fit": 2}))
         with pytest.raises(build.StaleModel, match="calibration"):
             self.steps(out, glow, "encoded")
 
     def test_the_read_refuses_a_calibration_changed_since(self, run):
         out, glow = run
-        self.steps(out, glow, "bake", "residual", "encoded")
+        self.steps(out, glow, "bake", "light", "encoded")
         (out / calibrate.CALIBRATION).write_text(json.dumps({"fit": 2}))
         with pytest.raises(build.StaleModel, match="calibration"):
-            build.read_encoding(out, glow)
+            build.read_encoding(out)
 
-    def test_the_residual_refuses_a_bake_not_of_its_record(self, run):
+    def test_the_light_refuses_a_bake_not_of_its_record(self, run):
         out, glow = run
         self.steps(out, glow, "bake")
-        np.save(out / build.bake_name("inner"), np.zeros((4, 4, 4, 9), np.float32))
+        np.save(out / build.bake_name("inner"), np.zeros((4, 4, 4, 3), np.float32))
         with pytest.raises(build.StaleModel, match="bake"):
-            self.steps(out, glow, "residual")
+            self.steps(out, glow, "light")

@@ -1,6 +1,6 @@
 # Catalogue light grid (`v1/glow/`)
 
-The light of the Milky Way render tree as a 3D grid, so a client can draw as a glow the stars it does not draw as points, and the model light the catalogue lacks, so the glow holds the whole Galaxy. `space-map-glow` builds the grid from the exported tree and dust nest, `space-map-galaxy` builds the model against that grid, and `space-map-export --only glow` writes both. The files sit beside the star tree in the same stored export, under the same base URL, `PUBLIC_TILES_URL`. The model is smooth light from published structure, labelled as model: no mock stars.
+The model light of the whole Galaxy, so a client can draw as a glow the stars it does not draw as points, the same wherever the catalogue is deep or thin, and the light of the render tree as a 3D grid. `space-map-glow` builds the grid from the exported tree and dust nest, `space-map-galaxy` builds the model, scaled to the catalogue's column at the Sun, and `space-map-export --only glow` writes both. The files sit beside the star tree in the same stored export, under the same base URL, `PUBLIC_TILES_URL`. The model is smooth light from published structure, labelled as model: no mock stars.
 
 ## Directory structure
 
@@ -19,7 +19,7 @@ v1/glow/
   regions.bin.gz         the far H II regions, both tiers
 ```
 
-A build with no model writes the grid alone and no `model` key; a client then draws the catalogue only. A build with no emission writes no `emission` key and none of its files; the emission goes only with a model, since its scattered light takes the model's light.
+A build with no model writes the grid alone and no `model` key; a client then draws no glow. A build with no emission writes no `emission` key and none of its files; the emission goes only with a model, since its scattered light takes the model's light.
 
 ## Volume files
 
@@ -95,7 +95,7 @@ j    = L · rgb / (r + g + b of rgb) / texture_scale
 
 ## `metadata.json`
 
-- `format`: the container version. `token`: the token of all texture files, computed as for a table of the star tree.
+- `format`: `2`, the layout of this file and of the files it lists; a client refuses any other. `token`: the token of all texture files, computed as for a table of the star tree.
 - `inputs`: the tokens of the tree and the nest that the grid holds. There is no time in this file, so a rerun on the same inputs writes the same bytes.
 - `distribution`: the strictest tier of the tree, the nest and the emission's sources, with the meaning that it has on a texture ([textures.md](textures.md)). An `undecided` tier is never served: the export refuses it at the served root.
 - `quantity`, `frame`: as above. `texture_scale`: the factor in the textures, a power of two.
@@ -114,7 +114,9 @@ Every row of the tree, once. The Sun has no row: the app draws it on its own pat
 
 ## Model light (`model`)
 
-`j_glow = j_cat(fainter than M_cut) + residual`, where `residual = max(0, j_model - j_cat,total)`, voxel by voxel: the model's light less the light of all stars of this grid, where the model holds more. The residual has no cut: it holds stars the catalogue does not have, which never draw as points. One token covers grid and model, because the residual is defined against this grid.
+`j_glow = j_model · fainter(M_cut)`: the model's light of all stars, times the share of it in stars fainter than the cut. The model is smooth light of published structure, scaled to the catalogue's dereddened column at the Sun, the column `fainter` is made from, so at the Sun `j_model · fainter(M)` is the column's light fainter than `M`. It holds no catalogue star, so it is the same where the catalogue is deep and where it is thin.
+
+`fainter` is one table for the whole Galaxy, from the catalogue's column at the Sun: per channel, the light of the stars fainter than `M`, each weighted by `1 - fade` as `place_soft` is, over the light of all its stars. `magnitudes` are evenly spaced, `share` holds R, G and B for each; a client reads it linearly and holds the ends. In the column, stars brighter than `faint_from_m0` come from a cylinder of 1 kpc about the Sun, fainter ones from the 300 pc column itself, where the catalogue holds them all.
 
 The model has two boxes on nest axes, about `model.centre_pc`, the Galactic centre at (R0, 0, -z0). A sample reads the inner box where it holds the point, else the outer one, else nothing: one fetch.
 
@@ -136,11 +138,11 @@ w = 0.5 + 0.5 d.z / half.z                                      (outer)
 
 The colour comes from `model.colour`: `rgb` rows sum to 1. Rows `0 .. radii·heights - 1` are a grid in cylindrical radius from the centre (`radius_step_pc`, `radii` nodes from 0) and height from the plane (`height_step_pc`, `heights` nodes from 0), read bilinearly with both clamped, row `j·radii + i`. Past `reach_pc` from the centre (spherical) a row per shell holds instead: `radii·heights + k`, with `k` the number of `shells_pc` edges below the radius. The light times that row is `j` per channel.
 
-`model.far_side_arms` is the contrast of the young arms past the Galactic centre in this build: 1 draws the published geometry, 0 their mean over azimuth. `catalogue_fade_pc` is `null`, or the distances from the Sun over which a client fades the grid's light to 0, as the residual was built. `components` gives each component's G flux and BP - RP. `boxes` and `tiers` give the sizes and paths.
+`model.far_side_arms` is the contrast of the young arms past the Galactic centre in this build: 1 draws the published geometry, 0 their mean over azimuth. `components` gives each component's G flux and BP - RP. `boxes` and `tiers` give the sizes and paths. Past the far corner of the outer box from the Sun the model holds no light.
 
 ## Emission (`emission`)
 
-Light that is not starlight, in the unit of the model: R + G + B display flux density per pc³, in flux of M = 0 at 10 pc, with no dust. Every part is a model or an estimate scaled to an observed total, and is labelled `model`. One token covers it with the grid and the model, because the scattered light is defined against both and against the nest. An export refuses an emission build made on another nest, grid or model, or from a WISE catalogue or Finkbeiner map that has changed since, and leaves the emission out when it serves no model. Every value of this block comes from the emission build's `encoding.json`, so it describes the files as they were encoded.
+Light that is not starlight, in the unit of the model: R + G + B display flux density per pc³, in flux of M = 0 at 10 pc, with no dust. Every part is a model or an estimate scaled to an observed total, and is labelled `model`. One token covers it with the grid and the model, because the scattered light is defined against the model and the nest. An export refuses an emission build made on another nest or model, or from a WISE catalogue or Finkbeiner map that has changed since, and leaves the emission out when it serves no model. Every value of this block comes from the emission build's `encoding.json`, so it describes the files as they were encoded.
 
 **Lines.** H-alpha with [N II] 6584 at 0.25 of it and 6548 at a third of that, and H-beta at 1/2.87 (case B). Its colour is `emission.lines.colour` (rows sum to 1); the red channel holds the 656 nm lines and the green and blue channels H-beta, so each channel dims at its own line: transmission `10^(-0.4 · k_rgb[c] · A0)` with `emission.lines.k_rgb`, not the stars' `k_rgb`.
 
@@ -152,7 +154,7 @@ Light that is not starlight, in the unit of the model: R + G + B display flux de
 j_scat = albedo[c] · k_rgb[c] · density / 1.0857 · J · colour[c] · shield(density)
 ```
 
-with `density` the nest's A0 per pc at the step, `k_rgb` the stars' (`extinction.k_rgb`), `albedo` of `scatter.albedo`, and `J` the mean intensity of the glow's light with no cut, stored as R + G + B, in flux of M = 0 at 10 pc per pc² (so `j_scat` is in the glow's unit). It takes the stars' transmission. The box is the model's inner box (`centre_pc`, `half_extent_pc`, asinh height with `z_scale_pc`), so the model's texture coordinates serve: `high` 128 x 128 x 16, `low` 64 x 64 x 8. Kind `5`, texture `5`, one column `texels` of half-float bits times `form.texture_scale`; upload as `R16F`, `RED`, `HALF_FLOAT`, `LINEAR`, `CLAMP_TO_EDGE`; 0 outside the box.
+with `density` the nest's A0 per pc at the step, `k_rgb` the stars' (`extinction.k_rgb`), `albedo` of `scatter.albedo`, and `J` the mean intensity of the model's light with no cut, stored as R + G + B, in flux of M = 0 at 10 pc per pc² (so `j_scat` is in the glow's unit). It takes the stars' transmission. The box is the model's inner box (`centre_pc`, `half_extent_pc`, asinh height with `z_scale_pc`), so the model's texture coordinates serve: `high` 128 x 128 x 16, `low` 64 x 64 x 8. Kind `5`, texture `5`, one column `texels` of half-float bits times `form.texture_scale`; upload as `R16F`, `RED`, `HALF_FLOAT`, `LINEAR`, `CLAMP_TO_EDGE`; 0 outside the box.
 
 - `form.colour`: a table of `distances` x `radii` RGB rows (each sums to 1), `rgb[k][i]`. `i` is even in cylindrical radius from the Galactic centre, 0 to `r_max_pc`; `k` is even in `log(1 + d / d_scale_pc)` with `d` the distance from the Sun, 0 to `d_max_pc`; read bilinearly with both clamped, as an `RGBA16F` 2D texture of `radii` x `distances` would be.
 - `form.shield`: J inside dust over the grid's J, at `log10_density_nodes` (A0 mag/pc); linear between nodes, held past the ends. The grid's J is a voxel mean; dense dust shields itself from it.

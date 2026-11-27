@@ -148,23 +148,21 @@ def source_files(tmp_path, monkeypatch):
 
 
 class TestRefusals:
-    """The export refuses an emission build made on another nest, glow or model, or
-    from a changed source."""
+    """The export refuses an emission build made on another nest or model, or from a
+    changed source."""
 
     @pytest.fixture
     def built(self, tmp_path, monkeypatch, source_files):
         (tmp_path / "halpha.high.npy").write_bytes(b"codes")
         raw = {
             "nest": "nest-a",
-            "light": {"glow": "g", "model": "m"},
+            "light": {"model": "m"},
             "sources": source_files,
             "digests": {"halpha.high.npy": file_digest(tmp_path / "halpha.high.npy")},
         }
         (tmp_path / build.ENCODING_FILE).write_text(json.dumps(raw))
         monkeypatch.setattr(build, "nest_token", lambda root=None: "nest-a")
-        monkeypatch.setattr(
-            build, "light_inputs", lambda *args: {"glow": "g", "model": "m"}
-        )
+        monkeypatch.setattr(build, "light_inputs", lambda *args: {"model": "m"})
         return tmp_path
 
     def test_a_current_build_is_read(self, built):
@@ -175,9 +173,9 @@ class TestRefusals:
         with pytest.raises(build.StaleEmission, match="another nest"):
             build.read_encoding(built)
 
-    def test_another_glow_or_model_is_refused(self, built, monkeypatch):
-        monkeypatch.setattr(build, "light_inputs", lambda *args: {"glow": "x"})
-        with pytest.raises(build.StaleEmission, match="glow or model"):
+    def test_another_model_is_refused(self, built, monkeypatch):
+        monkeypatch.setattr(build, "light_inputs", lambda *args: {"model": "x"})
+        with pytest.raises(build.StaleEmission, match="another model"):
             build.read_encoding(built)
 
     def test_a_changed_file_is_refused(self, built):
@@ -198,7 +196,7 @@ class TestRefusals:
         from space_map_data.export import glow as glow_export
 
         with caplog.at_level(logging.WARNING):
-            assert glow_export.read_emission(built, built, built, built, None) is None
+            assert glow_export.read_emission(built, built, built, None) is None
         assert "no model" in caplog.text
 
 

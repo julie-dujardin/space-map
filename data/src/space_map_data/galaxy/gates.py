@@ -1,7 +1,5 @@
 """The gates of the model light. Each writes its numbers to `<build>/gates/`."""
 
-import gzip
-import itertools
 import json
 import logging
 from pathlib import Path
@@ -9,10 +7,9 @@ from pathlib import Path
 import numpy as np
 
 from space_map_data.extrasolar.store import write_json
-from space_map_data.galaxy import build, calibrate, model, photometry, residual, sources
+from space_map_data.galaxy import calibrate, model, photometry, sources
 from space_map_data.galaxy.geometry import R0
 from space_map_data.galaxy.model import Model
-from space_map_data.galaxy.volumes import TIERS, Box
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +24,6 @@ LIAN_REACH_PC = 17_000.0 * R0 / sources.LIAN_R0
 RING_STEP_PC = 50.0
 RING_REACH_PC = 30_000.0
 AZIMUTHS = 96
-EXCESS_SHARE = 0.5
 
 
 def _heights() -> np.ndarray:
@@ -136,7 +132,7 @@ def galaxy_gate(out: Path, glow_dir: Path, far_side: float) -> None:
         "r": lian_half_light(lian.r),
         "H": lian_half_light(lian.h),
     }
-    column = json.loads((out / calibrate.COLUMN).read_text())
+    column = json.loads((out / calibrate.CALIBRATION).read_text())["column"]
     parts = calibrate.model_column(m, (*model.DISC, *model.CENTRE, "halo"))
     model_g = sum(part["g"] for part in parts.values())
     model_rgb = sum(part["rgb"] for part in parts.values())
@@ -175,172 +171,3 @@ def galaxy_gate(out: Path, glow_dir: Path, far_side: float) -> None:
     }
     write_json(out / "gates" / "galaxy.json", result)
     logger.info("galaxy: R_half %s, M_V %.2f", half["G"], everything["M_V"])
-
-
-def _tint_bp(rgb: np.ndarray) -> np.ndarray:
-    return photometry.bp_rp_of_display(np.maximum(rgb, 1e-30))
-
-
-def form_gate(out: Path, glow_dir: Path, far_side: float, workers: int = 8) -> None:
-    """The stored form: one channel with colour from the table, against RGBA16F at
-    the same bytes. Errors against the residual of each voxel at full resolution."""
-    table = np.array(json.loads((out / build.TABLE_FILE).read_text())["rgb"])
-    box = TIERS["high"]["inner"]
-    baked = np.load(out / build.bake_name("inner"))
-    model_rgb, cat_rgb = baked[..., :3], baked[..., 3:6]
-    sigma = build.COMPARE_SIGMA["inner"]
-    light = build.residual_light(model_rgb, cat_rgb, box, sigma)
-    weight = light.reshape(-1)
-    centres = residual.voxel_centres(box)
-    truth_bp = _tint_bp(model_rgb.reshape(-1, 3))
-    single_bp = _tint_bp(residual.table_colour(table, centres))
-    used = weight > 0
-    w = weight[used] / weight[used].sum()
-    single_error = np.abs(single_bp - truth_bp)[used]
-    # RGBA16F at the same bytes: half the texels in x and y, each channel clamped.
-    half_xy = (
-        model_rgb.reshape(256, 2, 256, 2, 32, 3).mean(axis=(1, 3)),
-        cat_rgb.reshape(256, 2, 256, 2, 32, 3).mean(axis=(1, 3)),
-    )
-    half_box = Box(box.half, (256, 256, box.size[2]), box.z_scale)
-    rgba = np.stack(
-        [
-            half_xy[0][..., c]
-            * np.maximum(
-                1.0
-                - build.catalogue_ratio(
-                    half_xy[0][..., c], half_xy[1][..., c], half_box, (1.0, 1.0, sigma)
-                ),
-                0.0,
-            )
-            for c in range(3)
-        ],
-        axis=-1,
-    )
-    rgba_light = rgba.sum(-1)
-    up = np.repeat(np.repeat(rgba, 2, axis=0), 2, axis=1).reshape(-1, 3)
-    rgba_bp = _tint_bp(up)
-    clamped = (half_xy[0] < half_xy[1]).sum(-1)
-    partial = (clamped > 0) & (clamped < 3)
-    light_up = np.repeat(np.repeat(rgba_light, 2, axis=0), 2, axis=1).reshape(-1)
-    rgba_error = np.abs(rgba_bp - truth_bp)[used]
-    single_bits = np.load(out / build.bits_name("inner", "high"))
-    sizes = {
-        "single_r16f_mib": single_bits.nbytes / 2**20,
-        "single_r16f_gzip_mb": len(gzip.compress(single_bits.tobytes(), 6)) / 1e6,
-        "rgba16f_mib": rgba.size * 2 / 2**20 * 4 / 3,
-        "rgba16f_gzip_mb": len(
-            gzip.compress(
-                np.concatenate((rgba, rgba_light[..., None]), -1)
-                .astype(np.float16)
-                .tobytes(),
-                6,
-            )
-        )
-        / 1e6,
-    }
-    result = {
-        "single": {
-            "bp_rp_error_light_weighted_mean": float((w * single_error).sum()),
-            "bp_rp_error_p90": float(_weighted_quantile(single_error, w, 0.9)),
-            "light": 1.0,
-        },
-        "rgba_half_xy": {
-            "bp_rp_error_light_weighted_mean": float((w * rgba_error).sum()),
-            "bp_rp_error_p90": float(_weighted_quantile(rgba_error, w, 0.9)),
-            "light_over_single": float(rgba_light.sum() * 4 / weight.sum()),
-            "light_share_with_one_or_two_channels_clamped": float(
-                (rgba_light[partial].sum()) / max(rgba_light.sum(), 1e-30)
-            ),
-            "light_error_per_voxel_light_weighted": float(
-                (w * np.abs(light_up[used] - weight[used]) / weight[used]).sum()
-            ),
-        },
-        "sizes": sizes,
-    }
-    write_json(out / "gates" / "forms.json", result)
-    logger.info("forms: %s", result)
-
-
-def _weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
-    order = np.argsort(values)
-    cumulative = np.cumsum(weights[order])
-    return float(np.interp(q * cumulative[-1], cumulative, values[order]))
-
-
-def excess_gate(out: Path, glow_dir: Path, far_side: float) -> None:
-    """Gate 4: where the catalogue holds more light than the model by more than
-    `EXCESS_SHARE`, by direction and distance from the Sun."""
-    box = TIERS["high"]["inner"]
-    baked = np.load(out / build.bake_name("inner"))
-    # On the compare scale of the residual, so a voxel's few bright stars do not
-    # count as a region.
-    model_l = baked[..., :3].sum(-1)
-    ratio = build.catalogue_ratio(
-        model_l, baked[..., 3:6].sum(-1), box, build.COMPARE_SIGMA["inner"]
-    ).reshape(-1)
-    model_l = model_l.reshape(-1)
-    cat_l = model_l * ratio
-    volume = build.voxel_volumes(box).reshape(-1)
-    centres = residual.voxel_centres(box)
-    over = cat_l > (1 + EXCESS_SHARE) * model_l
-    excess = np.where(over, cat_l - model_l, 0.0) * volume
-    d = np.linalg.norm(centres, axis=1)
-    lon = np.degrees(np.arctan2(centres[:, 1], centres[:, 0])) % 360
-    lat = np.degrees(np.arcsin(np.clip(centres[:, 2] / np.maximum(d, 1e-9), -1, 1)))
-    cat_total = float((cat_l * volume).sum())
-    rows = []
-    shells = (0.0, 500.0, 1000.0, 2000.0, 3000.0, 5000.0, 8000.0, 12000.0, 40000.0)
-    for low, high in itertools.pairwise(shells):
-        sel = (d >= low) & (d < high)
-        rows.append(
-            {
-                "shell_pc": (low, high),
-                "excess_light": float(excess[sel].sum()),
-                "excess_share_of_catalogue": float(excess[sel].sum() / cat_total),
-                "catalogue_light": float((cat_l * volume)[sel].sum()),
-                "model_light": float((model_l * volume)[sel].sum()),
-                "voxels_over": int((over & sel).sum()),
-            }
-        )
-    # The strongest patches: 10 deg in l, 5 in b, by shell.
-    key = (
-        (lon // 10).astype(int) * 100 + ((lat + 90) // 5).astype(int)
-    ) * 100 + np.searchsorted(shells, d, side="right")
-    unique, inverse = np.unique(key, return_inverse=True)
-    sums = np.bincount(inverse, excess)
-    cat_in = np.bincount(inverse, cat_l * volume)
-    model_in = np.bincount(inverse, model_l * volume)
-    top = np.argsort(sums)[::-1][:25]
-    patches = []
-    for k in top:
-        if sums[k] <= 0:
-            break
-        code = int(unique[k])
-        shell = code % 100
-        lat_bin = (code // 100) % 100
-        lon_bin = code // 10000
-        patches.append(
-            {
-                "l_deg": (lon_bin * 10, lon_bin * 10 + 10),
-                "b_deg": (lat_bin * 5 - 90, lat_bin * 5 - 85),
-                "shell_pc": (shells[shell - 1], shells[min(shell, len(shells) - 1)]),
-                "excess_share_of_catalogue": float(sums[k] / cat_total),
-                "catalogue_over_model": float(cat_in[k] / max(model_in[k], 1e-30)),
-            }
-        )
-    result = {
-        "share": EXCESS_SHARE,
-        "excess_share_of_catalogue": float(excess.sum() / cat_total),
-        "catalogue_light_in_box": cat_total,
-        "model_light_in_box": float((model_l * volume).sum()),
-        "shells": rows,
-        "patches": patches,
-    }
-    write_json(out / "gates" / "excess.json", result)
-    np.save(
-        out / "gates" / "excess.inner.npy", excess.reshape(box.size).astype(np.float32)
-    )
-    logger.info(
-        "excess: %.3f of the catalogue's light", result["excess_share_of_catalogue"]
-    )
