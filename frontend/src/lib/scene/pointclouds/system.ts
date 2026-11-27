@@ -199,6 +199,8 @@ export class PointCloudSystem {
 	};
 	/** Planetary visibility multiplier applied alongside opacity and zone share. */
 	private fade = 1;
+	/** The visibility controller's overlay fade, as last applied. */
+	private overlayFade = 1;
 	/** Moon clouds need independent fades because zoom gates them outside zone changes. */
 	private readonly moonFades = new Map<string, SwitchFade>();
 
@@ -282,6 +284,10 @@ export class PointCloudSystem {
 	setFade(fade: number): void {
 		if (fade === this.fade) return;
 		this.fade = fade;
+		this.applyOpacityAll();
+	}
+
+	private applyOpacityAll(): void {
 		for (const kind of WORKER_CLOUD_KINDS) {
 			for (const pts of this.workerPoints[kind].values()) this.applyOpacity(pts);
 		}
@@ -298,12 +304,17 @@ export class PointCloudSystem {
 		(pts.material as PointsMaterial).opacity =
 			(pts.userData.opacity as number) *
 			this.fade *
+			this.overlayFade *
 			((pts.userData.share as number | undefined) ?? 1);
 	}
 
 	/** Applies zone shares after the visibility controller advances its fades. */
 	updateVisibility(dtMs: number): void {
 		const vis = this.ctx.visibility;
+		if (vis.overlayFade !== this.overlayFade) {
+			this.overlayFade = vis.overlayFade;
+			this.applyOpacityAll();
+		}
 		for (const [key, pts] of this.workerPoints.asteroid) {
 			this.setShare(pts, vis.asteroidGroupShare(parentIdFromSubkey(key)));
 		}

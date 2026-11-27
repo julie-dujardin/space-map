@@ -221,6 +221,7 @@ import { createUserLocationMarker, removeUserLocationMarker } from './user-locat
 import { updateUserLocationOcclusion } from './user-location/occlusion';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { jdToDate } from '$lib/time/jd';
+import { advanceFrameTime, frameNow, holdFrameTime } from './animation/frame-time';
 
 /** OrbitControls acts on `touches.ONE` only where it names a one-finger
  *  gesture; anything else leaves the state alone, which is how one finger comes
@@ -422,6 +423,8 @@ export class SceneRenderer {
 	};
 	/** JD at which per-frame body positions were last computed. */
 	private lastUpdatedJd = NaN;
+	/** The next pass places every body, though nothing it watches changed. */
+	private placeAgain = false;
 	/** The date the bodies are placed for, which trails the clock while no
 	 *  frame is drawn. NaN before the first one. */
 	get placedJd(): number {
@@ -486,6 +489,10 @@ export class SceneRenderer {
 	private tier: RenderTierPreset = currentRenderTier();
 	private rafId = 0;
 	private paused = false;
+	/** Frames come from {@link step}, not the RAF loop. */
+	private stepped = false;
+	/** Until the skybox's full faces are up, or have failed to come. */
+	private skyLoading = false;
 	/** Something fullscreen hides the canvas; see shouldRender. */
 	private covered = false;
 	/** The map is hidden on its way to the opening view: no one sees a fade. */
@@ -937,7 +944,7 @@ export class SceneRenderer {
 		// A fly already heading to this body is this transition: restarting it on
 		// every hover over the list reads as stutter, so it is left to land. The
 		// camera's mid-flight position says nothing anyway.
-		const flying = performance.now() - this.focus.focusStartTime < this.focus.focusDurationMs;
+		const flying = frameNow() - this.focus.focusStartTime < this.focus.focusDurationMs;
 		if (flying && this.previewFlyBodyId === frame.bodyId) return;
 		const pos = this.whereBody(body);
 		if (!pos) return;
@@ -1089,7 +1096,7 @@ export class SceneRenderer {
 				world[2] + camOffset[2]
 			];
 		}
-		if (performance.now() - f.focusStartTime >= f.focusDurationMs) f.focusTruePos = [...world];
+		if (frameNow() - f.focusStartTime >= f.focusDurationMs) f.focusTruePos = [...world];
 	}
 
 	/**
@@ -1319,10 +1326,10 @@ export class SceneRenderer {
 	}
 
 	private tick = (): void => {
-		this.rafId = requestAnimationFrame(this.tick);
+		if (!this.stepped) this.rafId = requestAnimationFrame(this.tick);
 		this.frameIndex++;
 
-		const nowMs = performance.now();
+		const nowMs = frameNow();
 		const frameDtMs = this.lastTickMs ? nowMs - this.lastTickMs : 0;
 		this.lastTickMs = nowMs;
 		this.controls.dampingFactor = frameDamping(
@@ -1433,7 +1440,7 @@ export class SceneRenderer {
 		// Deferred system-data unload so a reversed mid-fly doesn't thrash the GPU.
 		if (
 			this.systemData.hasPendingUnloads() &&
-			performance.now() - this.focus.focusStartTime >= this.focus.focusDurationMs
+			frameNow() - this.focus.focusStartTime >= this.focus.focusDurationMs
 		) {
 			this.systemData.drainPendingUnloads();
 		}
@@ -2951,6 +2958,7 @@ export class SceneRenderer {
 			(this.ctx.chebStore?.version ?? 0) +
 			(this.ctx.refresher?.wakes ?? 0);
 		if (
+			!this.placeAgain &&
 			this.clock.jd === this.lastUpdatedJd &&
 			systemId === this.lastUpdatedSystemId &&
 			seatKey === this.lastSeatConfigKey &&
@@ -2962,6 +2970,7 @@ export class SceneRenderer {
 		}
 		const seeked = this.clock.seeked || this.seekAwaitsData;
 		this.clock.seeked = false;
+		this.placeAgain = false;
 		this.lastUpdatedJd = this.clock.jd;
 		this.lastUpdatedSystemId = systemId;
 		this.lastSeatConfigKey = seatKey;
@@ -2988,7 +2997,7 @@ export class SceneRenderer {
 		// updatePositions itself and doesn't need this.
 		this.refreshTravelFocus();
 		// stepFocusAnimation handles repositionAll while animating.
-		const elapsed = performance.now() - this.focus.focusStartTime;
+		const elapsed = frameNow() - this.focus.focusStartTime;
 		if (elapsed >= this.focus.focusDurationMs) {
 			this.repositionBodies();
 			this.pointClouds.maybeRebase();
@@ -3378,13 +3387,14 @@ export class SceneRenderer {
 	}
 
 	private loadSky(): void {
+		this.skyLoading = true;
 		void loadSkybox(
 			this.scene,
 			this.renderer,
 			this.ctx,
 			() => this.disposed,
 			() => this.cubeSky.changed()
-		);
+		).finally(() => (this.skyLoading = false));
 	}
 
 	/** The skybox's cube for the glow past the join, drawn or kept aside. */
@@ -3524,7 +3534,53 @@ export class SceneRenderer {
 		if (!this.paused) return;
 		this.paused = false;
 		this.invalidate();
+		if (!this.stepped) this.tick();
+	}
+
+	/** @internal From now on a frame is drawn only here, `dtMs` of animation
+	 *  time after the one before, so a recording comes out evenly paced however
+	 *  long each frame takes to draw. */
+	step(dtMs: number): void {
+		if (!this.stepped) {
+			this.stepped = true;
+			holdFrameTime();
+			cancelAnimationFrame(this.rafId);
+			this.rafId = 0;
+		}
+		advanceFrameTime(dtMs);
 		this.tick();
+	}
+
+	/** @internal Place every body again on the next frame, though the date
+	 *  has not moved: a reader placed some of them at other dates. */
+	placeAllAgain(): void {
+		this.placeAgain = true;
+	}
+
+	/** @internal The camera's vertical field of view, in degrees. */
+	setFieldOfView(deg: number): void {
+		if (this.camera.fov === deg) return;
+		this.camera.fov = deg;
+		this.camera.updateProjectionMatrix();
+		this.invalidate();
+	}
+
+	/** @internal What the view still waits for, by name: empty once what it
+	 *  shows is in. A fade is not a wait. */
+	loadsPending(): string[] {
+		const out: string[] = [];
+		if (this.ctx.loading) out.push('context');
+		if (this.jumpJd !== null || this.seekAwaitsData) out.push('date');
+		if (this.focusLoads > 0) out.push('focus');
+		if (this.systemData.isLoading()) out.push('system');
+		if (this.ctx.bodies.minorStreaming) out.push('minor bodies');
+		if (this.pointClouds.hasPendingSceneAdds()) out.push('point clouds');
+		if (this.starfield.loadingData()) out.push('stars');
+		if (this.skyLoading) out.push('sky');
+		for (const bo of this.bodyObjects.values()) {
+			if (bo.group.visible && bodyLoading(bo)) out.push(bo.body.data.id);
+		}
+		return out;
 	}
 
 	/** Stop drawing under a fullscreen cover; the loop keeps ticking so the

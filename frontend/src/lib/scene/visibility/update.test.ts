@@ -85,7 +85,8 @@ function scene(objectType: ObjectType, starPoint = false) {
 			getPlanetVisibility: () => VISIBILITY.FULL,
 			getMoonVisibility: () => VISIBILITY.FULL,
 			fullRenderingShare: () => 1,
-			haloThresholdShare: (id: string, shown: boolean) => fades.haloShare(id, shown)
+			haloThresholdShare: (id: string, shown: boolean) => fades.haloShare(id, shown),
+			overlayFade: 1
 		},
 		getBody: () => bo.body
 	} as unknown as ContextManager;

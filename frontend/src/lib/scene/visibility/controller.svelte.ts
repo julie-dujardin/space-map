@@ -83,6 +83,9 @@ export class VisibilityController {
 	 *  reader's layers stay as they are, and so does what the open page is
 	 *  about. */
 	clearSky = false;
+	/** How much of the orbit lines and the small bodies' dots shows, 0 to 1:
+	 *  a recording fades them out across a cut in time, where they would jump. */
+	overlayFade = 1;
 	private readonly clearing = new SwitchFade(false);
 	private readonly thresholds = new VisibilityThresholdFades();
 	private share = 1;

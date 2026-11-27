@@ -614,6 +614,17 @@ export class StarfieldSystem {
 		return this.drawable;
 	}
 
+	/** True while stars or dust the view wants are still on their way. Unlike
+	 *  {@link busy}, a fade is not a wait: it ends only as time passes. */
+	loadingData(): boolean {
+		if (this.loading > 0 || this.dustRaysLeft) return true;
+		for (const node of this.nodes.values()) {
+			if (!node.wanted || this.retries.waiting(node.name)) continue;
+			if (!node.data || !node.points) return true;
+		}
+		return false;
+	}
+
 	/** True while a frame would change what draws. */
 	busy(): boolean {
 		// A preload draws nothing: each node that comes in asks for its own frame.

@@ -3,6 +3,7 @@ import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
 import type { Vec3 } from '$lib/scene/animation/math';
 import { angularDuration, UP_PACING } from '$lib/scene/animation/pacing';
 import { GALACTIC_REF_ID } from '$lib/state/north';
+import { frameNow } from '$lib/scene/animation/frame-time';
 import {
 	SCENE_UP,
 	bodyNorthVector,
@@ -44,7 +45,7 @@ export class CameraUpController {
 		this.refId = id;
 		this.plane = null;
 		this.startVec.copy(this.currentVec);
-		this.animStartTime = performance.now();
+		this.animStartTime = frameNow();
 		this.needsDurationCalc = true;
 	}
 
@@ -71,7 +72,7 @@ export class CameraUpController {
 			this.animDurationMs = angularDuration(angle, UP_PACING);
 		}
 
-		const elapsed = performance.now() - this.animStartTime;
+		const elapsed = frameNow() - this.animStartTime;
 		this.settled = elapsed >= this.animDurationMs;
 		if (this.settled) {
 			this.currentVec.copy(this.targetVec);

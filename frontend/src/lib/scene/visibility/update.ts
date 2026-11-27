@@ -684,7 +684,8 @@ export function updateBodyVisibility(
 			ctx.visibility.systemShareOf(bo.body) *
 			((line.userData.zoneShare as number | undefined) ?? 1) *
 			((line.userData.thresholdShare as number | undefined) ?? 1) *
-			((line.userData.haloShare as number | undefined) ?? 1);
+			((line.userData.haloShare as number | undefined) ?? 1) *
+			ctx.visibility.overlayFade;
 		mat.uniforms.uAlphaMultiplier.value = (isHovered ? 2 : isFocused ? 1.75 : 1.0) * share;
 		// Fade open trails (sats, probe buffers) to 0 at the tail; the floor is
 		// only for closed ellipses, whose far side would otherwise vanish.

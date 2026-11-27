@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { LookOrbitControls } from '$lib/scene/camera/look-controls';
 import type { Vec3 } from './math';
 import { f64dist, f64lerp, f64slerpArc } from './math';
+import { frameNow } from './frame-time';
 import {
 	angularDuration,
 	spatialDuration,
@@ -95,7 +96,7 @@ export function stepFocusAnimation(
 	repositionAll: () => void,
 	rebuildPointCloudBasis: () => void
 ): boolean {
-	const elapsed = performance.now() - state.focusStartTime;
+	const elapsed = frameNow() - state.focusStartTime;
 	// A zero duration (reduced-motion snap) settles on the first frame.
 	const t = state.focusDurationMs > 0 ? Math.min(elapsed / state.focusDurationMs, 1) : 1;
 	const isAnimating = t < 1;
@@ -243,7 +244,7 @@ export function prepareFocusTarget(
 ): void {
 	state.focusOriginWorld = [...state.focusTruePos];
 	state.focusTargetWorld = [...bodyPosition];
-	state.focusStartTime = performance.now();
+	state.focusStartTime = frameNow();
 	state.aim = null;
 	state.aimLooks = false;
 	state.aimPose = null;
@@ -377,7 +378,7 @@ export function prepareFlyToCamera(
 	];
 	state.focusOriginWorld = [...state.focusTruePos];
 	state.focusTargetWorld = [...state.focusTruePos];
-	state.focusStartTime = performance.now();
+	state.focusStartTime = frameNow();
 	state.leavesAim = state.aim !== null || looksAway(camera);
 	state.aim = null;
 	state.aimLooks = false;

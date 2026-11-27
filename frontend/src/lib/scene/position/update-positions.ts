@@ -8,6 +8,7 @@ import { refreshTrail, type TrailView } from '$lib/scene/objects/trail/refresh';
 import type { Placer } from './placer';
 import { Vector3 } from 'three';
 import { bodyQuaternion } from '$lib/math/orientation';
+import { frameNow } from '$lib/scene/animation/frame-time';
 
 const _turned = new Vector3();
 
@@ -92,7 +93,7 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 
 	// Lock the camera frame onto the focused body unless an animation drives it.
 	let anchorId: string | null = null;
-	const animating = performance.now() - focus.focusStartTime < focus.focusDurationMs;
+	const animating = frameNow() - focus.focusStartTime < focus.focusDurationMs;
 	if (focusedBody && !focusPos) {
 		// The focus stays on the body. The camera follows its nearest placed
 		// ancestor, so it does not freeze in world space.
