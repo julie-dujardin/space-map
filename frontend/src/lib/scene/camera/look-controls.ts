@@ -68,6 +68,8 @@ const _qTilt = new Quaternion();
 const _ray = new Vector3();
 const _from = new Vector3();
 const _to = new Vector3();
+/** Three's test of a moved camera, on squared scene units and on its turn. */
+const MOVED_EPS = 1e-6;
 const _anchor = new Vector3();
 const _hit = new Vector3();
 const _turnBack = new Quaternion();
@@ -165,6 +167,9 @@ export class LookOrbitControls extends OrbitControls {
 	northSettled = true;
 	/** How far, in radians, the last orbit step carried the camera round. */
 	private travel = 0;
+	/** The camera's pose at the last move the orbit reported. */
+	private readonly reportedAt = new Vector3();
+	private readonly reportedTurn = new Quaternion();
 	/** A tilt placed before there was ground to tilt over (a link opening
 	 *  while its body loads): it applies once there is, unless the reader
 	 *  moves first. */
@@ -403,12 +408,23 @@ export class LookOrbitControls extends OrbitControls {
 		const frame = this as unknown as OrbitFrame;
 		frame._quat.setFromUnitVectors(_up, _y);
 		frame._quatInverse.copy(frame._quat).invert();
-		const changed = super.update(deltaTime);
+		super.update(deltaTime);
 		cam.up.copy(_north);
 		// Not angleTo: its acos reads a still orbit as 1e-8 of travel.
 		_to.subVectors(cam.position, this.target);
 		this.travel = Math.atan2(_right.crossVectors(_from, _to).length(), _from.dot(_to));
-		return changed;
+		// Three's test of a move is in scene units, so far out its damping tail
+		// reads as moving for many seconds and the URL waits on it. This one
+		// scales with the distance past a unit, so it settles at the same turn
+		// as near a body. It is from the last pose reported, so a slow drag adds
+		// up, and of the camera itself, so a pan counts.
+		const still =
+			cam.position.distanceToSquared(this.reportedAt) <= MOVED_EPS * Math.max(_to.lengthSq(), 1) &&
+			8 * (1 - Math.abs(this.reportedTurn.dot(cam.quaternion))) <= MOVED_EPS;
+		if (still) return false;
+		this.reportedAt.copy(cam.position);
+		this.reportedTurn.copy(cam.quaternion);
+		return true;
 	}
 
 	/**
