@@ -18,6 +18,7 @@ import { SwitchFade } from '$lib/scene/visibility/switch-fade';
 import { GlowComposite, ViewRays } from '$lib/scene/glow/composite';
 import { SUN_EXPOSURE, joinShare, placeGain } from '$lib/scene/glow/exposure';
 import type { GlowFrame, SkyboxSource } from '$lib/scene/glow/glow-sky';
+import { CENTRE, LOOK_SOFTEN, lookGain, lookYoungGain, outsideness } from '$lib/scene/glow/look';
 import type { MilkyWayGlow } from '$lib/scene/glow/milky-way';
 import type { StarlessSky } from '$lib/scene/glow/starless';
 import {
@@ -32,51 +33,6 @@ import { DEFAULT_TUNING, LiteGalaxy, type LitePlan, type LiteTuning } from './li
 
 export interface LiteSkyPlan extends LitePlan {
 	size: LiteSize;
-}
-
-/** Saturation of the look, fully outside; inside it is 1. */
-export const LOOK_SATURATION = 1.6;
-/** The asinh curve's softening in the look. */
-export const LOOK_SOFTEN = 10;
-
-/**
- * How far outside the disc the camera is, 0 to 1: by height above the plane,
- * or by distance from the Galactic centre past the disc's edge. Inside the
- * disc the glow keeps the volume glow's exposure and colour, so the join with
- * the skybox holds and the band from inside reads as a band. Outside, the
- * look lifts the Galaxy as a processed photograph would. Like `placeGain`, it
- * follows the camera's place alone.
- */
-export function outsideness(at: Vec3): number {
-	return Math.max(aboveness(at), smooth(radiusFromCentre(at), OUTSIDE_RADIUS_PC));
-}
-
-/** As `outsideness`, by height above the plane alone: seen edge-on, the
- *  young layer lies inside the dust lane, and lifting it would draw a bright
- *  line where the lane is dark. */
-export function aboveness(at: Vec3): number {
-	return smooth(Math.abs(at[2] - CENTRE[2]), OUTSIDE_HEIGHT_PC);
-}
-
-function radiusFromCentre(at: Vec3): number {
-	return Math.hypot(at[0] - CENTRE[0], at[1] - CENTRE[1]);
-}
-
-function smooth(x: number, [a, b]: [number, number]): number {
-	const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-	return t * t * (3 - 2 * t);
-}
-export const OUTSIDE_HEIGHT_PC: [number, number] = [500, 4_000];
-export const OUTSIDE_RADIUS_PC: [number, number] = [15_000, 25_000];
-/** Gain (mag) of the look over the volume glow's exposure, fully outside. */
-export const LOOK_GAIN_MAG = 3.5;
-
-export function lookGain(at: Vec3): number {
-	return 10 ** (0.4 * LOOK_GAIN_MAG * outsideness(at));
-}
-
-export function lookSaturation(at: Vec3): number {
-	return 1 + (LOOK_SATURATION - 1) * outsideness(at);
 }
 
 /** Distances (pc) of the camera from the Sun over which the dust moves from
@@ -116,32 +72,20 @@ export function lookDustGain(at: Vec3): number {
 	return 1 + (LOOK_DUST_GAIN - 1) * outsideness(at);
 }
 
-/** The young arms and H II regions lifted outside, where they draw the
- *  spiral; inside, their thin layer would draw a line along the band. */
-export const LOOK_YOUNG_GAIN = 4;
-export const LOOK_HII_GAIN = 10;
-
-export function lookYoungGain(at: Vec3): [number, number] {
-	const o = aboveness(at);
-	return [1 + (LOOK_YOUNG_GAIN - 1) * o, 1 + (LOOK_HII_GAIN - 1) * o];
-}
-
 /** The procedural clumps and filaments, when the detail is on. */
 export const SCENE_DETAIL = 0.6;
 
-/** The tuning at a place (nest axes, pc). With `photo`, the look rises from
- *  the volume glow's inside the disc, so the join with the skybox holds, to
- *  a processed photograph's outside: an asinh stretch balanced on the disc at
- *  the Sun, more saturated, the spiral's young arms, H II regions and dust
- *  lifted. */
+/** The tuning at a place (nest axes, pc). With `photo`, the look by place
+ *  (`look.ts`), and outside the disc the spiral's young arms, H II regions
+ *  and dust lifted. */
 export function lookTuning(at: Vec3, photo: boolean, detail: boolean): LiteTuning {
 	const look: Vec3 = photo ? at : [0, 0, 0];
 	const [youngGain, hiiGain] = lookYoungGain(look);
 	return {
 		...DEFAULT_TUNING,
 		curve: photo ? outsideness(at) : 0,
+		lift: lookGain(look),
 		soften: LOOK_SOFTEN,
-		saturation: lookSaturation(look),
 		dustGain: lookDustGain(look),
 		youngGain,
 		hiiGain,
@@ -155,8 +99,6 @@ const FADE_MS = 800;
 const SKYBOX_FACE_TEXELS = 256;
 /** Share of the march past which the label says the view is model. */
 const LABEL_JOIN_SHARE = 0.25;
-/** The Galactic centre on nest axes (pc), as the model has it. */
-const CENTRE: Vec3 = [8277, 0, -21];
 /** Three's cube background flips x (`flipEnvMap`). */
 const FLIP_X = new Matrix3().set(-1, 0, 0, 0, 1, 0, 0, 0, 1);
 const _euler = new Euler();
@@ -219,7 +161,6 @@ export class LiteGalaxySky implements MilkyWayGlow {
 	setStyle(detail: boolean, photo: boolean): void {
 		this.detail = detail;
 		this.photo = photo;
-		if (this.galaxy) this.galaxy.inverseOutput = photo;
 		this.onChange();
 	}
 
@@ -235,7 +176,6 @@ export class LiteGalaxySky implements MilkyWayGlow {
 			new Matrix3().set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2])
 		);
 		this.galaxy = new LiteGalaxy(this.renderer, maps, this.plan);
-		this.galaxy.inverseOutput = this.photo;
 		const mesh = this.galaxy.composite;
 		mesh.name = 'lite-galaxy';
 		mesh.matrixAutoUpdate = false;
@@ -263,8 +203,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		const share = this.fade.share * frame.share;
 		const join = joinShare(Math.hypot(...this.at));
 		const marched = share * join;
-		const look: Vec3 = this.photo ? this.at : [0, 0, 0];
-		const exposure = SUN_EXPOSURE * this.gain * lookGain(look) * this.calibration;
+		const exposure = SUN_EXPOSURE * this.gain * this.calibration;
 		if (marched > 0) {
 			galaxy.rayAxes.copy(rays.axes);
 			galaxy.lens.copy(rays.lens);

@@ -9,6 +9,7 @@ import { fetchStoredMetadata } from '$lib/scene/dust/nest';
 import { checkEmission, fetchEmission, type EmissionVolume, type GlowEmission } from './emission';
 import { fetchFarDust, type FarDust } from './far-dust';
 import { cloudBoxes, type CloudBox } from './clouds';
+import { fetchGlowArms, type GlowArms } from './arms';
 import { checkModel, fetchModelVolume, type GlowModel, type ModelVolume } from './model';
 
 export const GLOW_FORMAT = 2;
@@ -37,6 +38,8 @@ export interface GlowVolume {
 	/** The dust past the nest's box, read where the model widens the first span. */
 	far: FarDust | null;
 	emission: EmissionVolume | null;
+	/** The young arms' map, for the look from outside the disc. */
+	arms: GlowArms | null;
 }
 
 /** The glow's metadata with its model, or null where this host has no model or
@@ -52,10 +55,11 @@ export async function fetchGlowMetadata(): Promise<GlowMetadata | null> {
 }
 
 export async function fetchGlowVolume(meta: GlowMetadata, tier: GlowTier): Promise<GlowVolume> {
-	const [model, far, emission] = await Promise.all([
+	const [model, far, emission, arms] = await Promise.all([
 		fetchModelVolume(meta.token, meta.model, tier),
 		fetchFarDust(tier),
-		meta.emission ? fetchEmission(meta.token, meta.emission, tier) : null
+		meta.emission ? fetchEmission(meta.token, meta.emission, tier) : null,
+		fetchGlowArms()
 	]);
-	return { model, clouds: cloudBoxes(meta.model, model), far, emission };
+	return { model, clouds: cloudBoxes(meta.model, model), far, emission, arms };
 }

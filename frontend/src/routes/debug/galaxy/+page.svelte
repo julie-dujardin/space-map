@@ -18,7 +18,7 @@
 	} from '$lib/scene/galaxy-lite/data';
 	import { LiteGalaxy, type LiteTuning } from '$lib/scene/galaxy-lite/lite-galaxy';
 	import { SUN_EXPOSURE, placeGain } from '$lib/scene/glow/exposure';
-	import { lookGain, lookTuning } from '$lib/scene/galaxy-lite/lite-sky';
+	import { lookTuning } from '$lib/scene/galaxy-lite/lite-sky';
 
 	const params = new URLSearchParams(location.search);
 	const vec = (key: string, fallback: number[]) =>
@@ -33,8 +33,8 @@
 	}[] = [
 		{ key: 'exp', min: -3, max: 3, step: 0.05 },
 		{ key: 'curve', min: 0, max: 1, step: 0.05 },
+		{ key: 'lift', min: 1, max: 30, step: 0.1 },
 		{ key: 'soften', min: 1, max: 100, step: 1 },
-		{ key: 'saturation', min: 0, max: 3, step: 0.05 },
 		{ key: 'dustGain', min: 0, max: 6, step: 0.05 },
 		{ key: 'youngGain', min: 0, max: 8, step: 0.05 },
 		{ key: 'hiiGain', min: 0, max: 50, step: 0.5 },
@@ -112,7 +112,6 @@
 					{ disc, bulge, volume, divisor: num('div', 2) },
 					params.has('bytes')
 				);
-				galaxy.inverseOutput = true;
 				galaxy.composite.material.toneMapped = true;
 				scene.add(galaxy.composite);
 				status = 'ready';
@@ -145,8 +144,7 @@
 				const c = galaxy.centre();
 				marchMs = marchMs * 0.9 + (performance.now() - t0) * 0.1;
 				if (c) centreSb = c.map((v) => v.toPrecision(3)).join(' ');
-				const gain = placeGain(at, [R0, 0, -21]) * (raw ? 1 : lookGain(at));
-				galaxy.show(SUN_EXPOSURE * gain * 10 ** values.exp, 1);
+				galaxy.show(SUN_EXPOSURE * placeGain(at, [R0, 0, -21]) * 10 ** values.exp, 1);
 			}
 			renderer.render(scene, camera);
 		};

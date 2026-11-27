@@ -52,8 +52,10 @@ import type { Vec3 } from '$lib/scene/dust/octahedral';
 import { passJitter, type StarDust } from '$lib/scene/dust/star-dust';
 import { GLOW_CUT_MAG } from '$lib/scene/starfield/band';
 import { SwitchFade } from '$lib/scene/visibility/switch-fade';
+import { ArmsTexture } from './arms';
 import { GlowComposite, ViewRays } from './composite';
 import { SUN_EXPOSURE, joinShare, placeGain } from './exposure';
+import { lookGain, lookYoungGain, outsideness } from './look';
 import type { StarlessSky } from './starless';
 import { ALL_PARTS, EmissionTextures, type EmissionParts, type EmissionRegions } from './emission';
 import {
@@ -226,6 +228,7 @@ export class GlowSky implements MilkyWayGlow {
 	private readonly cubeRays = { axes: new Matrix3(), lens: new Vector4() };
 	/** Gain by the camera's place, this frame. */
 	private placeGain = 1;
+	private arms: ArmsTexture | null = null;
 	private fade = new SwitchFade(false, FADE_MS);
 	private readonly sceneToTree = new Matrix4();
 	private readonly buffer = new Vector2();
@@ -298,7 +301,9 @@ export class GlowSky implements MilkyWayGlow {
 			this.model?.dispose();
 			this.far?.textures.dispose();
 			this.emission?.dispose();
+			this.arms?.dispose();
 		}
+		this.arms = null;
 		this.model = null;
 		this.far = null;
 		this.emission = null;
@@ -361,7 +366,7 @@ export class GlowSky implements MilkyWayGlow {
 	/** A throw here makes the load try again. So the fields change only once
 	 *  every texture is made, and a throw frees what it made. */
 	private received(meta: GlowMetadata, volume: GlowVolume): LoadPhase {
-		const { model, far, emission } = volume;
+		const { model, far, emission, arms } = volume;
 		const made: { dispose(): void }[] = [];
 		const keep = <T extends { dispose(): void }>(textures: T): T => {
 			made.push(textures);
@@ -381,6 +386,7 @@ export class GlowSky implements MilkyWayGlow {
 						entry: far.entry
 					}
 				: null;
+			this.arms = arms ? keep(new ArmsTexture(this.renderer, arms)) : null;
 			this.emission = lines;
 			this.regionRows = emission?.regions ?? null;
 			this.clouds = volume.clouds;
@@ -424,7 +430,8 @@ export class GlowSky implements MilkyWayGlow {
 			plan.sunSize,
 			plan.tier,
 			emission && meta.emission ? { meta: meta.emission, textures: emission, parts } : null,
-			this.clouds
+			this.clouds,
+			this.arms
 		);
 		const [a, b, c] = rotation;
 		const axes = new Matrix3().set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]);
@@ -549,6 +556,7 @@ export class GlowSky implements MilkyWayGlow {
 		rays.lens.toArray(this.lens);
 		subTexel(pass, plan.passes, this.offset);
 		const jitter = passJitter(pass, plan.passes);
+		march.young = lookYoungGain(this.origin)[0] - 1;
 		march.run(this.screen, this.origin, GLOW_CUT_MAG, jitter, 1 / (pass + 1), view);
 		this.passesMarched++;
 		this.marchedPose = pass === 0;
@@ -615,6 +623,7 @@ export class GlowSky implements MilkyWayGlow {
 		const columns = this.dust.columns ?? null;
 		const exposure = SUN_EXPOSURE * this.placeGain;
 		const marched = share * join;
+		composite.setLook(outsideness(this.at), lookGain(this.at));
 		if (marched > 0 && screen) composite.show(screen.external, exposure, marched);
 		else composite.hide();
 		// The sky from the Sun past the join, at the place's gain as the march.
@@ -638,7 +647,7 @@ export class GlowSky implements MilkyWayGlow {
 		const regions = share + inside;
 		if (this.regions && this.rays && columns && regions > 0) {
 			const pixel = (2 * this.rays.lens.y) / Math.max(frame.heightPx, 1);
-			this.regions.show(this.at, columns, exposure, regions, pixel);
+			this.regions.show(this.at, columns, exposure * lookGain(this.at), regions, pixel);
 		} else this.regions?.hide();
 	}
 

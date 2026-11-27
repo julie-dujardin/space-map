@@ -229,8 +229,8 @@
 			set: (v) => settings.setLiteMilkyWayDetail(v)
 		},
 		{
-			label: 'Lite Milky Way photo look',
-			hint: "(off: the volume glow's exposure and curve)",
+			label: 'Lite Milky Way look by place',
+			hint: '(off: the exposure and curve of inside the disc, everywhere)',
 			get: () => settings.liteMilkyWayPhoto,
 			set: (v) => settings.setLiteMilkyWayPhoto(v)
 		}

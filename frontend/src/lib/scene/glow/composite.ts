@@ -2,7 +2,8 @@
  * The glow on the screen. It draws first, like the skybox, and reads no depth,
  * so every solid thing draws over it on either depth path. `1 - exp(-g)` stays
  * under the bloom threshold, and composes with the stars' screen blending in
- * any order.
+ * any order. Outside the disc the march's glow takes the look by place
+ * (`look.ts`) in its stead.
  *
  * It reads one of three sources. The screen target of the march holds this
  * frame's rays at a part of the screen's resolution, and the composite scales
@@ -29,6 +30,7 @@ import {
 } from 'three';
 import { glslFloat } from '$lib/scene/dust/glsl';
 import { octUvGlsl } from '$lib/scene/dust/octahedral';
+import { LOOK_GLSL, LOOK_SOFTEN } from './look';
 
 /** What a composite reads: the screen target, an octahedral map of `size`, or
  *  the skybox's cube. */
@@ -96,10 +98,11 @@ uniform highp float uShare;
 varying highp vec3 vRay;
 varying highp vec2 vUv;
 ${source.kind === 'sky' ? octUvGlsl(source.size) : SCREEN_READ}
+${LOOK_GLSL}
 
 void main() {
 	highp vec3 glow = ${read} * uExposure;
-	gl_FragColor = vec4((1.0 - exp(-glow)) * uShare, 1.0);
+	gl_FragColor = vec4(lookShown(glow) * uShare, 1.0);
 }
 `;
 }
@@ -145,6 +148,9 @@ export class GlowComposite {
 				uShare: { value: 0 },
 				uLod: { value: 0 },
 				uIntensity: { value: 1 },
+				uCurve: { value: 0 },
+				uLift: { value: 1 },
+				uSoften: { value: LOOK_SOFTEN },
 				uRayAxes: { value: rays.axes },
 				uLens: { value: rays.lens }
 			},
@@ -181,6 +187,13 @@ export class GlowComposite {
 		uniforms.uLod.value = lod;
 		uniforms.uIntensity.value = intensity;
 		this.mesh.visible = true;
+	}
+
+	/** The look by place: the share of the curve's bend, and the gain. */
+	setLook(curve: number, lift: number): void {
+		const { uniforms } = this.mesh.material;
+		uniforms.uCurve.value = curve;
+		uniforms.uLift.value = lift;
 	}
 
 	dispose(): void {

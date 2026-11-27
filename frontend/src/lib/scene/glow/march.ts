@@ -48,6 +48,7 @@ import {
 	type EmissionTextures,
 	type GlowEmission
 } from './emission';
+import { armsGlsl, type ArmsTexture } from './arms';
 import type { CloudBox } from './clouds';
 import { glowDensityGlsl, type FarDustEntry } from './far-dust';
 import { BLUE_NOISE_SIZE, blueNoise } from './blue-noise';
@@ -75,6 +76,8 @@ export type MapKind = 'screen' | 'sky';
 /** What a program marches: everything, or the emission alone. */
 interface MarchLight {
 	stars: boolean;
+	/** The young arms' light lifts by place: with the stars' alone. */
+	arms: boolean;
 	parts: EmissionParts;
 	emission: GlowEmission | null;
 }
@@ -219,7 +222,10 @@ highp vec2 boxSpan(highp vec3 o, highp vec3 d, highp vec3 lo, highp vec3 hi) {
  * `twin`, the dust is the mean of two reads half a step apart. The reads take
  * the level of the nest that fits their spacing (`glowDensityGlsl`).
  */
-function stepGlsl({ stars, parts }: MarchLight, twin: boolean): { density: string; light: string } {
+function stepGlsl(
+	{ stars, arms, parts }: MarchLight,
+	twin: boolean
+): { density: string; light: string } {
 	const read = twin
 		? '0.5 * (glowDensity(p, 0.5 * ds) + glowDensity(uOrigin + d * (near + e * twin - scale), 0.5 * ds))'
 		: 'glowDensity(p, ds)';
@@ -227,6 +233,7 @@ function stepGlsl({ stars, parts }: MarchLight, twin: boolean): { density: strin
 			float rise = rho * ds;`;
 	const terms = [
 		...(stars ? ['glowLight(p, cut)'] : []),
+		...(arms ? ['armsLight(p, d, ds) * fainter(cut)'] : []),
 		...(parts.scatter ? ['scatteredLight(p, rho)'] : [])
 	];
 	const lines = parts.halpha ? 'sum += lineLight(p, column, rise, ds);' : '';
@@ -246,7 +253,8 @@ function fragmentShader(
 	far: FarDustEntry | null,
 	marched: MarchLight,
 	tier: GlowTier,
-	clouds: readonly CloudBox[]
+	clouds: readonly CloudBox[],
+	arms: ArmsTexture | null
 ): string {
 	const levels = nest.levels;
 	const twin = kind === 'screen';
@@ -265,6 +273,7 @@ ${DUST_RAY_GLSL}
 ${spanGlsl(meta.model)}
 ${glowDensityGlsl(levels, far)}
 ${modelGlsl(meta.model)}
+${marched.arms && arms ? armsGlsl(arms.arms) : ''}
 ${emission}
 ${cloud.functions}
 
@@ -334,6 +343,7 @@ class MarchProgram {
 	readonly uLens: WebGLUniformLocation | null;
 	readonly uTexel: WebGLUniformLocation | null;
 	readonly uSubTexel: WebGLUniformLocation | null;
+	readonly uYoung: WebGLUniformLocation | null;
 
 	constructor(renderer: WebGLRenderer, fragment: string, samplers: string[], meta: GlowMetadata) {
 		const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -345,6 +355,7 @@ class MarchProgram {
 		this.uLens = this.pass.uniform('uLens');
 		this.uTexel = this.pass.uniform('uTexel');
 		this.uSubTexel = this.pass.uniform('uSubTexel');
+		this.uYoung = this.pass.uniform('uYoung');
 		this.pass.samplers(samplers);
 		gl.uniform3fv(this.pass.uniform('uModelColour'), modelColours(meta.model));
 		gl.uniform3fv(this.pass.uniform('uFainter'), modelFainter(meta.model));
@@ -393,6 +404,8 @@ export class GlowMarch {
 	private readonly alone: MarchProgram | null;
 	private readonly textures: { target: number; texture: WebGLTexture }[];
 	private readonly noise: WebGLTexture;
+	/** Gain of the young arms' light over the model's own, by place. */
+	young = 0;
 
 	constructor(
 		private readonly renderer: WebGLRenderer,
@@ -404,7 +417,8 @@ export class GlowMarch {
 		sunSize: number,
 		tier: GlowTier,
 		emission: MarchEmission | null = null,
-		clouds: readonly CloudBox[] = []
+		clouds: readonly CloudBox[] = [],
+		arms: ArmsTexture | null = null
 	) {
 		const gl = renderer.getContext() as WebGL2RenderingContext;
 		this.noise = noiseTexture(renderer);
@@ -415,6 +429,7 @@ export class GlowMarch {
 			'uModelOuter',
 			...(far ? ['uFar'] : []),
 			...emissionSamplers(parts),
+			...(arms ? ['uArms'] : []),
 			'uNoise'
 		];
 		const volume = (texture: WebGLTexture) => ({ target: gl.TEXTURE_3D, texture });
@@ -423,11 +438,12 @@ export class GlowMarch {
 			...model.textures.map(volume),
 			...(far?.textures.textures ?? []).map(volume),
 			...(emission ? emission.textures.bindings(parts, gl) : []),
+			...(arms ? [{ target: gl.TEXTURE_2D, texture: arms.texture }] : []),
 			{ target: gl.TEXTURE_2D, texture: this.noise }
 		];
 		const made: MarchProgram[] = [];
 		const program = (kind: MapKind, size: number, stars: boolean) => {
-			const light = { stars, parts, emission: emission?.meta ?? null };
+			const light = { stars, arms: stars && !!arms, parts, emission: emission?.meta ?? null };
 			const fragment = fragmentShader(
 				nest,
 				meta,
@@ -437,7 +453,8 @@ export class GlowMarch {
 				far?.entry ?? null,
 				light,
 				tier,
-				clouds
+				clouds,
+				arms
 			);
 			const marched = new MarchProgram(renderer, fragment, samplers, meta);
 			made.push(marched);
@@ -484,6 +501,7 @@ export class GlowMarch {
 				gl.uniform3f(program.uOrigin, origin[0], origin[1], origin[2]);
 				gl.uniform1f(program.uCut, cut);
 				gl.uniform1f(program.uJitter, jitter);
+				gl.uniform1f(program.uYoung, this.young);
 				if (view) {
 					gl.uniformMatrix3fv(program.uRayAxes, false, view.axes);
 					gl.uniform4f(program.uLens, ...view.lens);

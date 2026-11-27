@@ -28,7 +28,7 @@ import {
 	WebGLRenderTarget,
 	type WebGLRenderer
 } from 'three';
-import { BLOOM_THRESHOLD } from '$lib/scene/lighting';
+import { LOOK_GLSL, LOOK_SOFTEN } from '$lib/scene/glow/look';
 import { uploadLiteMaps, type LiteMaps } from './data';
 import { detailNoise } from './noise';
 import { BYTE_FLOOR, BYTE_SPAN, LITE_VERTEX, liteFragment, type LiteSteps } from './shader';
@@ -54,12 +54,12 @@ export interface LiteTuning {
 	volumeDust: number;
 	/** Where the disc's steps stop growing in proportion to distance (pc). */
 	spacing: number;
-	/** Share of the photo look: 0 is the volume glow's `1 - e^-x`, 1 an asinh
-	 *  stretch that keeps colour, balanced on the disc at the Sun. */
+	/** Share of the curve's bend (`look.ts`): 0 is the glow's `1 - e^-x`. */
 	curve: number;
-	/** The asinh curve's softening: higher holds a brighter core. */
+	/** The look's gain. */
+	lift: number;
+	/** The curve's bend at a share of 1: higher holds a brighter centre. */
 	soften: number;
-	saturation: number;
 }
 
 export const DEFAULT_TUNING: LiteTuning = {
@@ -74,79 +74,20 @@ export const DEFAULT_TUNING: LiteTuning = {
 	volumeDust: 1,
 	spacing: 100,
 	curve: 0,
-	soften: 8,
-	saturation: 1
+	lift: 1,
+	soften: LOOK_SOFTEN
 };
-
-/** Exposure of the photo look over the plain one. It writes display values,
- *  which the scene's output turns back to linear light, so its faint end is
- *  darker; this brings the band to the plain look's. */
-export const PHOTO_CALIBRATION = 10;
 
 const COMPOSITE_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uMap;
 uniform float uExposure;
 uniform float uShare;
-uniform float uCurve;
-uniform float uSoften;
-uniform float uSaturation;
-uniform vec3 uWhite;
-// The scene's output applies ACES and then sRGB to what this writes, so a
-// curve made for the display goes through both inverses first.
-uniform float uInverseOutput;
 uniform float uByteTarget;
 const float BYTE_FLOOR = ${BYTE_FLOOR};
 const float BYTE_SPAN = ${BYTE_SPAN.toFixed(4)};
-const float PHOTO_CALIBRATION = ${PHOTO_CALIBRATION.toFixed(1)};
-// The glow stays under the bloom's threshold: only the Sun blooms. A white
-// reaches it at this display value; capping there, before the inverse, keeps
-// the hue, and the luma cap after it catches saturated colours.
-const float DISPLAY_CAP = 0.88;
-const float LUMA_CAP = ${BLOOM_THRESHOLD.toFixed(3)};
-const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 varying highp vec2 vUv;
-
-vec3 srgbToLinear(vec3 c) {
-	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
-}
-
-// The inverse of three's ACESFilmicToneMapping, so display values come out
-// of the scene's output as they are.
-vec3 inverseAces(vec3 d) {
-	const mat3 OUT_INV = mat3(
-		vec3(0.643038, 0.059269, 0.005962),
-		vec3(0.311187, 0.931436, 0.063929),
-		vec3(0.045775, 0.009295, 0.930118)
-	);
-	const mat3 IN_INV = mat3(
-		vec3(1.764741, -0.147028, -0.036337),
-		vec3(-0.675778, 1.160252, -0.162436),
-		vec3(-0.088963, -0.013224, 1.198773)
-	);
-	vec3 y = clamp(OUT_INV * d, 0.0, 0.8);
-	vec3 a = 1.0 - 0.983729 * y;
-	vec3 b = 0.0245786 - 0.4329510 * y;
-	vec3 c = -(0.000090537 + 0.238081 * y);
-	vec3 v = (-b + sqrt(max(b * b - 4.0 * a * c, 0.0))) / (2.0 * a);
-	return max(IN_INV * v, 0.0) * 0.6;
-}
-
-vec3 saturated(vec3 c) {
-	c = max(mix(vec3(dot(c, LUMA)), c, uSaturation), 0.0);
-	return c / max(1.0, max(c.r, max(c.g, c.b)));
-}
-
-// Lupton et al. 2004: one stretch for all channels, by their mean.
-vec3 photo(vec3 g) {
-	g *= PHOTO_CALIBRATION / uWhite;
-	float i = (g.r + g.g + g.b) / 3.0 + 1e-9;
-	vec3 c = g * asinh(uSoften * i) / (uSoften * i);
-	c = saturated(c / max(1.0, max(c.r, max(c.g, c.b))));
-	if (uInverseOutput < 0.5) return c;
-	c = inverseAces(srgbToLinear(c * min(1.0, DISPLAY_CAP / max(c.r, max(c.g, c.b)))));
-	return c * min(1.0, LUMA_CAP / max(dot(c, LUMA), 1e-9));
-}
+${LOOK_GLSL}
 
 void main() {
 	vec2 texel = 1.0 / vec2(textureSize(uMap, 0));
@@ -162,9 +103,7 @@ void main() {
 	vec3 m = sum / w;
 	if (uByteTarget > 0.5) m = BYTE_FLOOR * (exp2(m * BYTE_SPAN) - 1.0);
 	vec3 g = max(m * uExposure, 0.0);
-	vec3 plain = uCurve < 1.0 ? saturated(1.0 - exp(-g)) : vec3(0.0);
-	vec3 c = uCurve > 0.0 ? mix(plain, photo(g), uCurve) : plain;
-	gl_FragColor = vec4(c * uShare, 1.0);
+	gl_FragColor = vec4(lookShown(g) * uShare, 1.0);
 	// No-ops in the scene, which tone maps in its output pass; the debug page
 	// draws to the screen and turns them on.
 	#include <tonemapping_fragment>
@@ -189,16 +128,6 @@ function triangle(): BufferGeometry {
 	return g;
 }
 
-/** The thin disc's colour at the Sun's radius, as the white of the photo
- *  look's balance, with its mean 1 so the balance keeps brightness. */
-function whiteOf(maps: LiteMaps): Vector3 {
-	const lut = maps.meta.thin_colour_lut;
-	const at = (maps.meta.shape.r0_pc / maps.meta.half_pc) * (lut.length - 1);
-	const c = lut[Math.round(at)];
-	const mean = (c[0] + c[1] + c[2]) / 3;
-	return new Vector3(c[0] / mean, c[1] / mean, c[2] / mean);
-}
-
 /** Before every opaque object, as the skybox: the material is opaque, so it
  *  sorts with them, and the bodies drawn after it hide the Galaxy. */
 const RENDER_ORDER = -1e6;
@@ -217,11 +146,6 @@ export class LiteGalaxy {
 	private readonly byteTarget: boolean;
 	private readonly noise = detailNoise();
 	tuning: LiteTuning = { ...DEFAULT_TUNING };
-	/** The scene's output tone maps and encodes what the composite writes. */
-	set inverseOutput(on: boolean) {
-		this.composite.material.uniforms.uInverseOutput.value = on ? 1 : 0;
-	}
-
 	constructor(
 		private readonly renderer: WebGLRenderer,
 		private readonly maps: LiteMaps,
@@ -273,10 +197,8 @@ export class LiteGalaxy {
 					uExposure: { value: 1 },
 					uShare: { value: 1 },
 					uCurve: { value: 0 },
-					uSoften: { value: 8 },
-					uSaturation: { value: 1 },
-					uWhite: { value: whiteOf(maps) },
-					uInverseOutput: { value: 0 },
+					uLift: { value: 1 },
+					uSoften: { value: LOOK_SOFTEN },
 					uByteTarget: { value: this.byteTarget ? 1 : 0 }
 				},
 				vertexShader: COMPOSITE_VERTEX,
@@ -399,8 +321,8 @@ export class LiteGalaxy {
 		u.uExposure.value = exposure;
 		u.uShare.value = share;
 		u.uCurve.value = this.tuning.curve;
+		u.uLift.value = this.tuning.lift;
 		u.uSoften.value = this.tuning.soften;
-		u.uSaturation.value = this.tuning.saturation;
 		this.composite.visible = share > 0;
 	}
 

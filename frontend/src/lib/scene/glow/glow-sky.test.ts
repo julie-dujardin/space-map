@@ -19,6 +19,7 @@ import type { StarDust } from '$lib/scene/dust/star-dust';
 import type { Vec3 } from '$lib/scene/dust/octahedral';
 import { GLOW_CUT_MAG } from '$lib/scene/starfield/band';
 import { SUN_EXPOSURE, joinShare, placeGain } from './exposure';
+import { LOOK_YOUNG_GAIN, lookGain } from './look';
 import { GlowSky, stepDown, type GlowFrame, type GlowPlan, type SkyboxSource } from './glow-sky';
 import { StarlessSky } from './starless';
 
@@ -40,6 +41,11 @@ const gl = vi.hoisted(() => ({
 	composites: [] as { share: number; exposure: number; map: unknown; lod: number }[][],
 	/** The share the far regions showed, and the parts each march was built for. */
 	regions: [] as number[],
+	/** The share of the curve's bend and the gain each frame's look took, and
+	 *  each run's lift of the young arms. */
+	curves: [] as number[],
+	lifts: [] as number[],
+	young: [] as number[],
 	parts: [] as unknown[],
 	/** The steps each march was built for. */
 	steps: [] as unknown[],
@@ -120,6 +126,7 @@ vi.mock('./march', async (importActual) => ({
 			gl.live.add(this);
 		}
 		emissionAlone = false;
+		young = 0;
 		run(
 			target: { width: number; height: number },
 			origin: Vec3,
@@ -128,6 +135,7 @@ vi.mock('./march', async (importActual) => ({
 			weight: number,
 			view: { offset: readonly number[] } | null
 		) {
+			if (view) gl.young.push(this.young);
 			gl.runs.push({
 				origin: [...origin] as Vec3,
 				cut,
@@ -156,6 +164,10 @@ vi.mock('./composite', async (importActual) => ({
 			this.shown.push({ share, exposure, map, lod });
 		}
 		hide() {}
+		setLook(curve: number, lift: number) {
+			gl.curves.push(curve);
+			gl.lifts.push(lift);
+		}
 		dispose() {
 			gl.live.delete(this);
 		}
@@ -203,6 +215,7 @@ vi.mock('./volume', async (importActual) => ({
 			model: { inner: box, outer: box },
 			clouds: [],
 			far: null,
+			arms: null,
 			emission: net.emission
 				? { halpha: {}, scatter: {}, regions: { light: new Float32Array(3) } }
 				: null,
@@ -680,6 +693,17 @@ describe('exposure', () => {
 			const shown = gl.composites[0].at(-1)!;
 			expect(shown.exposure).toBeCloseTo(SUN_EXPOSURE * placeGain(at, CENTRE), 12);
 		}
+	});
+
+	it('takes the look from outside the disc, and none of it inside', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		expect([gl.curves.at(-1), gl.lifts.at(-1)]).toEqual([0, 1]);
+		expect(gl.young.at(-1)).toBe(0);
+		settle(glow, [0, 0, 8000]);
+		expect([gl.curves.at(-1), gl.lifts.at(-1)]).toEqual([1, lookGain([0, 0, 8000])]);
+		expect(gl.young.at(-1)).toBe(LOOK_YOUNG_GAIN - 1);
 	});
 
 	it('gives the dots the gain it draws with, and none where no glow can draw', async () => {

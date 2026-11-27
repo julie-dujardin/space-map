@@ -1,9 +1,9 @@
 /**
  * The far H II regions as sprites: each a Gaussian ball of its size, its light
  * intrinsic, dimmed by the dust from the camera to it at the lines' K. They are
- * surface brightness, so they draw through the glow's exposure and its curve:
- * screen blending of `1 - exp(-x)` adds in linear light before the curve, as if
- * they were in the map. They read nothing that loads but the dust's column map,
+ * surface brightness, so they draw through the glow's exposure, with the look's
+ * gain (`look.ts`), and its curve: screen blending of `1 - exp(-x)` adds in
+ * linear light before the curve, as if they were in the map. They read nothing that loads but the dust's column map,
  * so they hold still while stars load, and with nothing moving no frame draws.
  *
  * A sprite is at least a pixel wide, so a far region keeps its light. It fades

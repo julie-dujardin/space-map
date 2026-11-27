@@ -1,36 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
 	LOOK_GAIN_MAG,
-	LOOK_SATURATION,
 	aboveness,
 	lookGain,
-	lookSaturation,
-	lookTuning,
 	lookYoungGain,
-	modelDustShare,
-	outsideness,
-	volumeDustShare
-} from './lite-sky';
+	outsideness
+} from '$lib/scene/glow/look';
+import { lookTuning, modelDustShare, volumeDustShare } from './lite-sky';
 
 describe('the look by place', () => {
 	it('is none at the Sun, so the join with the skybox holds', () => {
 		expect(outsideness([0, 0, 0])).toBe(0);
 		expect(lookGain([0, 0, 0])).toBe(1);
-		expect(lookSaturation([0, 0, 0])).toBe(1);
 		expect(lookYoungGain([0, 0, 0])).toEqual([1, 1]);
 	});
 
-	it("is the volume glow's at the Sun: plain curve, no balance, no lift", () => {
+	it("is the volume glow's at the Sun: plain curve, no lift", () => {
 		const sun = lookTuning([0, 0, 0], true, true);
 		expect(sun.curve).toBe(0);
-		expect([sun.saturation, sun.dustGain, sun.youngGain, sun.hiiGain]).toEqual([1, 1, 1, 1]);
+		expect([sun.lift, sun.dustGain, sun.youngGain, sun.hiiGain]).toEqual([1, 1, 1, 1]);
 		expect(lookTuning([8277, 0, 40_000], true, true).curve).toBe(1);
 	});
 
 	it('is plain everywhere without the photo look', () => {
 		const far = lookTuning([8277, 0, 40_000], false, true);
 		expect(far.curve).toBe(0);
-		expect([far.saturation, far.dustGain, far.youngGain, far.hiiGain]).toEqual([1, 1, 1, 1]);
+		expect([far.lift, far.dustGain, far.youngGain, far.hiiGain]).toEqual([1, 1, 1, 1]);
 		expect(far.modelDust).toBe(1);
 	});
 
@@ -38,7 +33,6 @@ describe('the look by place', () => {
 		expect(outsideness([8277, 0, 40_000])).toBe(1);
 		expect(outsideness([8277, -40_000, 0])).toBe(1);
 		expect(lookGain([8277, 0, 40_000])).toBeCloseTo(10 ** (0.4 * LOOK_GAIN_MAG));
-		expect(lookSaturation([8277, -40_000, 0])).toBe(LOOK_SATURATION);
 	});
 
 	it('lifts the young layer only from above, never edge-on', () => {
