@@ -120,7 +120,7 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starBytes: 400 * MB,
 		starFetches: 6,
 		dust: { mode: 'map', nest: 'high', passes: 8 },
-		glow: { tier: 'high', divisor: 2, steps: 96, passes: 8, sunSize: 512 },
+		glow: { tier: 'high', divisor: 2, steps: 192, passes: 8, sunSize: 512 },
 		lite: { size: 2048, disc: 64, bulge: 32, volume: 48, divisor: 2 }
 	}
 };

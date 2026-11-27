@@ -42,15 +42,18 @@ void main() {
 }
 `;
 
-/** One branch for each level, fine to coarse. A sample reads the finest level
- *  that holds it. */
+/** GLSL of level `i`'s density at `p`, which the level holds. */
+export function levelReadGlsl(level: LevelShape, i: number): string {
+	const half = glslVec3(level.half);
+	return `${glslFloat(level.floor)} * (exp(textureLod(uLevel${i}, (p + ${half}) / (2.0 * ${half}), 0.0).r * ${glslFloat(level.span)}) - 1.0)`;
+}
+
+/** One branch for each level. A sample reads the finest level that holds it. */
 export function densityGlsl(levels: readonly LevelShape[]): string {
-	const branches = levels.map((level, i) => {
-		const read = `uLevel${i}`;
-		const half = glslVec3(level.half);
-		const decode = `${glslFloat(level.floor)} * (exp(textureLod(${read}, (p + ${half}) / (2.0 * ${half}), 0.0).r * ${glslFloat(level.span)}) - 1.0)`;
-		return `if (all(lessThanEqual(a, ${half}))) return ${decode};`;
-	});
+	const branches = levels.map(
+		(level, i) =>
+			`if (all(lessThanEqual(a, ${glslVec3(level.half)}))) return ${levelReadGlsl(level, i)};`
+	);
 	return /* glsl */ `
 highp float density(highp vec3 p) {
 	highp vec3 a = abs(p);

@@ -34,7 +34,6 @@ import { K_G, K_RGB, MAG_LN } from '$lib/scene/dust/extinction';
 import { DUST_BOX, DUST_RAY_GLSL } from '$lib/scene/dust/layout';
 import {
 	FullscreenPass,
-	densityGlsl,
 	type NestTextures,
 	type PassTarget,
 	type VolumeTextures
@@ -217,13 +216,13 @@ highp vec2 boxSpan(highp vec3 o, highp vec3 d, highp vec3 lo, highp vec3 hi) {
 
 /**
  * The lines of a step of the first span that read and add its light. With
- * `twin`, the dust is the mean of two reads half a step apart, so a step much
- * longer than a cell of the nest does not leave grain in the dust.
+ * `twin`, the dust is the mean of two reads half a step apart. The reads take
+ * the level of the nest that fits their spacing (`glowDensityGlsl`).
  */
 function stepGlsl({ stars, parts }: MarchLight, twin: boolean): { density: string; light: string } {
 	const read = twin
-		? '0.5 * (glowDensity(p) + glowDensity(uOrigin + d * (near + e * twin - scale)))'
-		: 'glowDensity(p)';
+		? '0.5 * (glowDensity(p, 0.5 * ds) + glowDensity(uOrigin + d * (near + e * twin - scale), 0.5 * ds))'
+		: 'glowDensity(p, ds)';
 	const density = `float rho = ${read};
 			float rise = rho * ds;`;
 	const terms = [
@@ -264,7 +263,6 @@ layout(location = 0) out highp vec4 outLight;
 ${directionGlsl(kind, size)}
 ${DUST_RAY_GLSL}
 ${spanGlsl(meta.model)}
-${densityGlsl(levels)}
 ${glowDensityGlsl(levels, far)}
 ${modelGlsl(meta.model)}
 ${emission}

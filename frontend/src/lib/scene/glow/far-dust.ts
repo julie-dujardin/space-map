@@ -7,7 +7,7 @@
 
 import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
 import { fetchExtrasolarFile } from '$lib/fetch/extrasolar/files';
-import type { LevelShape } from '$lib/scene/dust/march';
+import { levelReadGlsl, type LevelShape } from '$lib/scene/dust/march';
 import {
 	NestFormatError,
 	fetchNestMetadata,
@@ -57,15 +57,54 @@ export async function fetchFarDust(tier: NestTier): Promise<FarDust> {
 	return { entry, size: file.size, codes };
 }
 
+/** Spacing of the reads along the ray, in cells of a level, past which they
+ *  move to the next coarser level, all of the way at twice that. A coarser cell
+ *  holds the mean of the finer ones, so a step much longer than a cloud takes
+ *  its share of it, not all or none, which flickers as the camera moves. */
+export const READS_PER_CELL = 4;
+
 /**
- * GLSL of `glowDensity(p)`: the nest's density where a level holds `p`, else the
- * far dust's. Without far dust it is the nest's alone.
+ * GLSL of `glowDensity(p, spacing)`: the nest's density where a level holds `p`,
+ * else the far dust's, from the finest level whose cells are not much finer
+ * than `spacing` (pc), the distance between reads along the ray. Without far
+ * dust it is the nest's alone.
  */
 export function glowDensityGlsl(levels: readonly LevelShape[], far: FarDustEntry | null): string {
-	if (!far) return 'highp float glowDensity(highp vec3 p) { return density(p); }';
-	const inNest = levels
-		.map((level) => `all(lessThanEqual(a, ${glslVec3(level.half)}))`)
-		.join(' || ');
+	const reads = levels
+		.map((level, i) => {
+			const cell = Math.max(...level.half.map((h, k) => (2 * h) / level.size[k]));
+			// A level keeps all of a point no coarser one holds.
+			const coarser = levels
+				.slice(0, i)
+				.map((c) => `all(lessThanEqual(a, ${glslVec3(c.half)}))`)
+				.join(' || ');
+			const keep =
+				i === 0
+					? '1.0'
+					: `${coarser} ? 1.0 - smoothstep(${glslFloat(READS_PER_CELL * cell)}, ${glslFloat(2 * READS_PER_CELL * cell)}, spacing) : 1.0`;
+			return `if (rest > 0.0 && all(lessThanEqual(a, ${glslVec3(level.half)}))) {
+		float w = ${keep};
+		if (w > 0.0) v += rest * w * ${levelReadGlsl(level, i)};
+		rest *= 1.0 - w;
+	}`;
+		})
+		.reverse()
+		.join('\n\t');
+	const tail = far ? 'if (rest > 0.0) v += rest * farDensity(p);' : '';
+	return /* glsl */ `
+${far ? farDensityGlsl(far) : ''}
+highp float glowDensity(highp vec3 p, float spacing) {
+	highp vec3 a = abs(p);
+	float v = 0.0;
+	float rest = 1.0;
+	${reads}
+	${tail}
+	return v;
+}
+`;
+}
+
+function farDensityGlsl(far: FarDustEntry): string {
 	const [hx, hy, hz] = far.half_extent_pc;
 	const w =
 		far.z_map === 'asinh'
@@ -73,9 +112,7 @@ export function glowDensityGlsl(levels: readonly LevelShape[], far: FarDustEntry
 			: `g.z * ${glslFloat(0.5 / hz)}`;
 	return /* glsl */ `
 uniform highp sampler3D uFar;
-highp float glowDensity(highp vec3 p) {
-	highp vec3 a = abs(p);
-	if (${inNest}) return density(p);
+highp float farDensity(highp vec3 p) {
 	highp vec3 g = p - ${glslVec3(far.centre_pc)};
 	if (any(greaterThan(abs(g), ${glslVec3(far.half_extent_pc)}))) return 0.0;
 	highp vec3 uvw = vec3(g.x * ${glslFloat(0.5 / hx)}, g.y * ${glslFloat(0.5 / hy)}, ${w}) + 0.5;
