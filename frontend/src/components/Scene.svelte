@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { kmToScene } from '#lib/math/units.ts';
 	import { navEndOf, parseUrl, urlTypeFromId } from '#lib/state/url.ts';
-	import { UrlType, isOverView } from '#lib/state/view.ts';
+	import { UrlType, isOverView, type MapViewState } from '#lib/state/view.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
 	import { dateToJD, jdToDate } from '#lib/time/jd.ts';
@@ -87,6 +87,42 @@
 	const getRenderer = (): SceneRenderer | undefined => map.renderer ?? undefined;
 
 	let isNavigatingBack = false;
+
+	// Kit sets `page.state` of a popped entry after an await, with a new object on
+	// each pop. This effect applies the view when Kit sets it.
+	$effect(() => {
+		const state = page.state;
+		if (!appState.awaitingPopState) return;
+		untrack(() => applyPopState(state.view ?? parseUrl()));
+	});
+
+	function applyPopState(popped: MapViewState | null) {
+		const oldId = appState.view.id;
+		const view = appState.syncFromPopState(popped);
+		if (!view || view.id === oldId) return;
+		// Back to the entry's own date, then to the object: `goTo` moves the
+		// clock again only when the object has no place at that date.
+		if (!view.isNow) clock.jumpTo(dateToJD(view.date));
+		else if (!clock.live) clock.now();
+		isNavigatingBack = true;
+		void map
+			.goTo(view.id, {
+				camera: 'cut',
+				// A trip owns its dates: the clock stays on the entry's.
+				clock: view.type === UrlType.Nav ? 'keep' : 'snap',
+				view: () => ({
+					distance: view.zoom,
+					latitude: view.latitude,
+					longitude: view.longitude,
+					angles: { pitch: view.pitch, bearing: view.bearing }
+				})
+			})
+			// Under a page over the view the entry's name is the page's.
+			.then((arrival) => onArrival?.(arrival, view.id, isOverView(view) ? undefined : view.name))
+			.finally(() => {
+				isNavigatingBack = false;
+			});
+	}
 
 	onMount(() => {
 		// Listeners first: mounting builds the renderer, which settles the opening
@@ -174,34 +210,10 @@
 			appState.setDate(jdToDate(clock.jd), clock.live);
 		}, 500);
 
-		const onPopState = () => {
-			const popped = page.state.view ?? parseUrl();
-			if (!popped) return;
-			const oldId = appState.view.id;
-			const view = appState.syncFromPopState(popped);
-			if (view.id === oldId) return;
-			// Back to the entry's own date, then to the object: `goTo` moves the
-			// clock again only when the object has no place at that date.
-			if (!view.isNow) clock.jumpTo(dateToJD(view.date));
-			else if (!clock.live) clock.now();
-			isNavigatingBack = true;
-			void map
-				.goTo(view.id, {
-					camera: 'cut',
-					// A trip owns its dates: the clock stays on the entry's.
-					clock: view.type === UrlType.Nav ? 'keep' : 'snap',
-					view: () => ({
-						distance: view.zoom,
-						latitude: view.latitude,
-						longitude: view.longitude,
-						angles: { pitch: view.pitch, bearing: view.bearing }
-					})
-				})
-				// Under a page over the view the entry's name is the page's.
-				.then((arrival) => onArrival?.(arrival, view.id, isOverView(view) ? undefined : view.name))
-				.finally(() => {
-					isNavigatingBack = false;
-				});
+		const onPopState = (event: PopStateEvent) => {
+			// Kit sets no `page.state` for an entry that it did not write.
+			if (event.state === null) return;
+			appState.awaitPopState();
 		};
 		window.addEventListener('popstate', onPopState);
 

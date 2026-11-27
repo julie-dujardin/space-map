@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({ PUBLIC_MEILI_URL: '' }));
 const urls = vi.hoisted(() => ({ tilesUrl: '' }));
-vi.mock('$env/dynamic/public', () => ({ env }));
+// Getters, so a test can change a value after the import.
+vi.mock('$app/env/public', () => ({
+	get PUBLIC_MEILI_URL() {
+		return env.PUBLIC_MEILI_URL;
+	}
+}));
 vi.mock('#lib/host.ts', () => ({
 	host: () => ({
 		dataUrl: 'https://data.example',

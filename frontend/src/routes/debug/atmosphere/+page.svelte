@@ -781,8 +781,8 @@
 		composer.render();
 	}
 
-	// Keep the URL in sync with the tunable state, debounced so a drag doesn't
-	// spam history; gated by `ready` so it can't clobber the incoming URL.
+	// Debounced so a drag does not fill history; `ready` keeps the incoming URL.
+	// replaceState, because a shallow `goto` aborts a link navigation in flight.
 	let urlTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
 		const search = serializeSearch();

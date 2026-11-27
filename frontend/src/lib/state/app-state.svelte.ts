@@ -1,3 +1,5 @@
+// A shallow `goto` takes Kit's navigation token and aborts a link navigation in
+// flight. pushState and replaceState do not take the token.
 import { pushState as sveltePushState, replaceState as svelteReplaceState } from '$app/navigation';
 import {
 	DEFAULT_VIEW,
@@ -81,6 +83,8 @@ export class AppState {
 	 *  that carried it would open there in place of a framing of its target. */
 	private cameraKnown: boolean;
 
+	private popHeld = false;
+
 	constructor(initial: MapViewState, opts?: { ownsUrl?: boolean }) {
 		this.view = initial;
 		this.ownsUrl = opts?.ownsUrl ?? true;
@@ -97,14 +101,27 @@ export class AppState {
 		this.ownsUrl = false;
 	}
 
+	/** Hold URL writes until {@link syncFromPopState}. The browser is on
+	 *  another history entry, and a write now puts the old view on it. */
+	awaitPopState() {
+		clearTimeout(this.dateTimer);
+		this.dateTimer = undefined;
+		this.popHeld = true;
+	}
+
+	/** True from {@link awaitPopState} to {@link syncFromPopState}. */
+	get awaitingPopState(): boolean {
+		return this.popHeld;
+	}
+
 	private replaceNow() {
 		clearTimeout(this.dateTimer);
 		this.dateTimer = undefined;
-		if (!this.ownsUrl) return;
+		if (!this.ownsUrl || this.popHeld) return;
 		const url = serializeUrl(this.view) + this.searchSuffix;
 		// $state.snapshot unwraps the reactive proxy — history.state must be
 		// structured-cloneable, and proxies aren't.
-		svelteReplaceState(url, { view: $state.snapshot(this.view) });
+		void svelteReplaceState(url, { view: $state.snapshot(this.view) });
 	}
 
 	private pushNow() {
@@ -112,9 +129,9 @@ export class AppState {
 		this.dateTimer = undefined;
 		// Navigation starts a fresh entry — search doesn't carry across it.
 		this.searchSuffix = '';
-		if (!this.ownsUrl) return;
+		if (!this.ownsUrl || this.popHeld) return;
 		const url = serializeUrl(this.view);
-		sveltePushState(url, { view: $state.snapshot(this.view) });
+		void sveltePushState(url, { view: $state.snapshot(this.view) });
 	}
 
 	/** Mirror the live search panel state into the URL (replaceState, immediate).
@@ -373,8 +390,11 @@ export class AppState {
 	}
 
 	/** Take the view of a history entry, or of a re-parse, and return it whole.
-	 *  An entry that an older build saved lacks the fields added since. */
-	syncFromPopState(popped: MapViewState): MapViewState {
+	 *  An entry that an older build saved lacks the fields added since. Null
+	 *  keeps the view. Either way the URL writes start again. */
+	syncFromPopState(popped: MapViewState | null): MapViewState | null {
+		this.popHeld = false;
+		if (!popped) return null;
 		const view = { ...DEFAULT_VIEW, ...popped };
 		this.view = view;
 		return view;

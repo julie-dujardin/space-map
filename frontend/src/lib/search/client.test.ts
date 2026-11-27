@@ -1,8 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$env/dynamic/public', () => ({ env: {} }));
+const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
+// Getters, so a test can change a value after the import.
+vi.mock('$app/env/public', () => ({
+	get PUBLIC_MEILI_URL() {
+		return env.PUBLIC_MEILI_URL;
+	},
+	get PUBLIC_MEILI_SEARCH_KEY() {
+		return env.PUBLIC_MEILI_SEARCH_KEY;
+	},
+	PUBLIC_TURNSTILE_SITEKEY: undefined
+}));
 
-import { env } from '$env/dynamic/public';
 import { configureHost } from '#lib/host.ts';
 import {
 	isExtrasolarHit,

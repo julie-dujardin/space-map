@@ -4,7 +4,7 @@
 
 import type { Meilisearch } from 'meilisearch';
 import { toast } from 'svelte-sonner';
-import { env } from '$env/dynamic/public';
+import { PUBLIC_MEILI_SEARCH_KEY, PUBLIC_MEILI_URL } from '$app/env/public';
 import * as m from '#lib/paraglide/messages.js';
 import type { Locale } from '#lib/paraglide/runtime.js';
 import { startProof } from './proof.svelte';
@@ -210,7 +210,7 @@ async function mint(): Promise<string> {
 
 /** `PUBLIC_MEILI_SEARCH_KEY` when the deployment has one, else a key from the endpoint. */
 function searchKey(): string | Promise<string> {
-	if (env.PUBLIC_MEILI_SEARCH_KEY) return env.PUBLIC_MEILI_SEARCH_KEY;
+	if (PUBLIC_MEILI_SEARCH_KEY) return PUBLIC_MEILI_SEARCH_KEY;
 	if (minted && Date.now() < minted.until) return minted.key;
 	// Checked here, outside the request: a call during the hold must not restart it.
 	if (!minting && Date.now() - mintFailedAt < KEY_RETRY_MS) {
@@ -235,7 +235,7 @@ async function getClient(): Promise<Meilisearch | null> {
 	const apiKey = await searchKey();
 	if (client?.key !== apiKey) {
 		const { Meilisearch } = await import('meilisearch');
-		client = { key: apiKey, meili: new Meilisearch({ host: env.PUBLIC_MEILI_URL, apiKey }) };
+		client = { key: apiKey, meili: new Meilisearch({ host: PUBLIC_MEILI_URL!, apiKey }) };
 	}
 	if (!probed) {
 		probed = true;
@@ -244,7 +244,7 @@ async function getClient(): Promise<Meilisearch | null> {
 		client.meili
 			.index(INDEX)
 			.search('', { limit: 0 })
-			.catch((e) => warnOnce(`${env.PUBLIC_MEILI_URL} unreachable — ${e}`));
+			.catch((e) => warnOnce(`${PUBLIC_MEILI_URL} unreachable — ${e}`));
 	}
 	return client.meili;
 }
@@ -252,7 +252,7 @@ async function getClient(): Promise<Meilisearch | null> {
 /** Enablement is a pure env check — no client instantiation, so callers stay
  *  synchronous and the SDK isn't pulled in just to render the disabled state. */
 export function isSearchEnabled(): boolean {
-	const enabled = Boolean(env.PUBLIC_MEILI_URL);
+	const enabled = Boolean(PUBLIC_MEILI_URL);
 	// Runtime vars, so a build that passed CI still ships search dark.
 	if (!enabled) warnOnce('PUBLIC_MEILI_URL is unset');
 	return enabled;

@@ -50,8 +50,7 @@ jobs:
       - name: Install dependencies
         run: cd frontend && pnpm install --frozen-lockfile
 
-      # PUBLIC_* env is runtime-only ($env/dynamic/public), set on the Worker
-      # in the CF dashboard.
+      # The Worker reads its env at run time (src/env.ts), from the dashboard.
       - name: Build
         run: cd frontend && pnpm build
 
@@ -66,8 +65,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: frontend
-          # Before 4.42.1, a version upload drops the dashboard variables.
-          wranglerVersion: '4.148.0'
+          # With no wranglerVersion, the action runs the wrangler of the lockfile.
           command: deploy
 
       - name: Verify deployment

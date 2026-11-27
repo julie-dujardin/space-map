@@ -1,7 +1,21 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({}) as Record<string, string | undefined>);
-vi.mock('$env/dynamic/private', () => ({ env }));
+// Getters, so a test can change a value after the import.
+vi.mock('$app/env/private', () => ({
+	get MEILI_SEARCH_KEY() {
+		return env.MEILI_SEARCH_KEY;
+	},
+	get MEILI_SEARCH_KEY_UID() {
+		return env.MEILI_SEARCH_KEY_UID;
+	},
+	get TURNSTILE_SECRET() {
+		return env.TURNSTILE_SECRET;
+	},
+	get TURNSTILE_REQUIRE() {
+		return env.TURNSTILE_REQUIRE;
+	}
+}));
 
 import { POST } from './+server';
 

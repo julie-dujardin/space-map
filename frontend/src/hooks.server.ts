@@ -1,5 +1,5 @@
-import { sequence } from '@sveltejs/kit/hooks';
-import type { Handle, ServerInit } from '@sveltejs/kit';
+import { env } from 'cloudflare:workers';
+import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
 import { configureHost } from '#lib/host.ts';
 import { KIT_HOST } from '#lib/state/kit-host.ts';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
@@ -13,7 +13,7 @@ export const init: ServerInit = () => {
 
 // The build puts the SEO page records into the Worker's static assets.
 const handleSeoPages: Handle = ({ event, resolve }) => {
-	const assets = event.platform?.env.ASSETS;
+	const assets = env.ASSETS;
 	if (assets) configureSeoPages((path) => assets.fetch(new URL(path, event.url)));
 	return resolve(event);
 };
@@ -22,18 +22,18 @@ const handleSeoPages: Handle = ({ event, resolve }) => {
 // shell so the server-rendered <html> ships the right lang/dir. Without this
 // RTL users get an LTR first paint and crawlers see the wrong language.
 const handleParaglide: Handle = ({ event, resolve }) =>
-	paraglideMiddleware(event.request, ({ request, locale }) => {
-		event.request = request;
-		return resolve(event, {
+	// No locale strategy reads the URL, so paraglide's copy of the request is the same.
+	paraglideMiddleware(event.request, ({ locale }) =>
+		resolve(event, {
 			transformPageChunk: ({ html }) =>
 				html
 					.replace('%paraglide.lang%', locale)
 					.replace('%paraglide.dir%', getTextDirection(locale))
-		});
-	});
+		})
+	);
 
-// Cloudflare Pages applies _headers only to static assets, so worker-rendered
-// HTML needs its security headers set here. frame-ancestors ships via kit.csp.
+// The _headers file applies to static assets only, so the pages that the Worker
+// renders get their security headers here. The CSP option sends frame-ancestors.
 const handleHeaders: Handle = async ({ event, resolve }) => {
 	const response = await resolve(event);
 	response.headers.set('X-Frame-Options', 'DENY');

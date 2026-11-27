@@ -161,11 +161,7 @@
 	 *  trips, so the choice rides in the query rather than in a new history
 	 *  entry for every craft tried. */
 	function pickCraft(id: string | null): void {
-		void goto(pageHref(map.originId, data.hidden, data.extra, id), {
-			replaceState: true,
-			noScroll: true,
-			keepFocus: true
-		});
+		void goto(pageHref(map.originId, data.hidden, data.extra, id), { replace: true, reset: false });
 	}
 
 	function pickOrigin(event: Event): void {

@@ -13,7 +13,11 @@ vi.mock('$app/paths', () => ({
 import { bodyHref, planetHref, searchHitHref } from './page-href';
 import { toHit } from '#lib/search/client.ts';
 
-vi.mock('$env/dynamic/public', () => ({ env: {} }));
+vi.mock('$app/env/public', () => ({
+	PUBLIC_MEILI_URL: undefined,
+	PUBLIC_MEILI_SEARCH_KEY: undefined,
+	PUBLIC_TURNSTILE_SITEKEY: undefined
+}));
 
 describe('the page of a planet', () => {
 	it('is /x/<host>/b/<n>/<name>', () => {
