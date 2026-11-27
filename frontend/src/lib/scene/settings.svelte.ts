@@ -48,6 +48,13 @@ export interface SceneSettings {
 	highAmbient: boolean;
 	realisticLighting: boolean;
 	overexposeRings: boolean;
+	/** The light Milky Way everywhere, not only where the volume glow cannot
+	 *  draw. Debug only. */
+	liteMilkyWay?: boolean;
+	/** The light Milky Way's procedural clumps and filaments. Debug only. */
+	liteMilkyWayDetail?: boolean;
+	/** The light Milky Way's look by place, as a processed photograph. Debug only. */
+	liteMilkyWayPhoto?: boolean;
 	showShapeMesh: boolean;
 	showSurfaceTexture: boolean;
 	showDisplacement: boolean;
@@ -122,6 +129,9 @@ export function defaultSceneSettings(): SceneSettings {
 		highAmbient: false,
 		realisticLighting: false,
 		overexposeRings: false,
+		liteMilkyWay: false,
+		liteMilkyWayDetail: true,
+		liteMilkyWayPhoto: true,
 		showShapeMesh: true,
 		showSurfaceTexture: true,
 		showDisplacement: true,

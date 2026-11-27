@@ -7,10 +7,8 @@ import { AnyPixelFormat } from 'three';
 import { Color } from 'three';
 import { ColorSpace } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CubeTexture } from 'three';
 import { DataArrayTexture } from 'three';
 import { DataTexture } from 'three';
-import { Euler } from 'three';
 import { Group } from 'three';
 import { InstancedMesh } from 'three';
 import { IUniform } from 'three';
@@ -1275,6 +1273,9 @@ export interface SceneSettings {
 	constellationCulture?: string;
 	// (undocumented)
 	highAmbient: boolean;
+	liteMilkyWay?: boolean;
+	liteMilkyWayDetail?: boolean;
+	liteMilkyWayPhoto?: boolean;
 	// (undocumented)
 	maxPartsPerZone: number;
 	// (undocumented)

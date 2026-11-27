@@ -63,6 +63,7 @@ import {
 	currentRenderTier,
 	dustPlan,
 	glowPlan,
+	litePlan,
 	renderPixelRatio,
 	starBudget,
 	type RenderTierPreset
@@ -70,6 +71,8 @@ import {
 import { ConstellationSystem } from './constellations/constellations';
 import { StarDust } from './dust/star-dust';
 import { GlowSky, type SkyboxSource } from './glow/glow-sky';
+import type { MilkyWayGlow } from './glow/milky-way';
+import { LiteGalaxySky } from './galaxy-lite/lite-sky';
 import { StarlessSky } from './glow/starless';
 import { StarfieldSystem } from './starfield/starfield';
 import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
@@ -498,6 +501,10 @@ export class SceneRenderer {
 	private fpsSampleHead = 0;
 	/** The sky while it does not draw (see updateSky). */
 	private stashedSky: Scene['background'] = null;
+	/** The light Milky Way everywhere, its detail and its look (debug switches). */
+	private liteForced = false;
+	private liteDetail = true;
+	private litePhoto = true;
 	/** Whether the planetary system draws (`system-fade.ts`), and its fade. */
 	private systemOn = true;
 	/** False while a map mounted before its data waits for its opening view:
@@ -652,15 +659,7 @@ export class SceneRenderer {
 			this.invalidate,
 			this.pointClouds.pickRegistry,
 			dust,
-			new GlowSky(
-				this.renderer,
-				this.scene,
-				glowPlan(),
-				dust,
-				this.invalidate,
-				() => this.skyboxSource(),
-				new StarlessSky(loadStarlessSky, this.invalidate)
-			)
+			this.makeGlow(dust)
 		);
 		this.constellations = new ConstellationSystem(
 			ctx,
@@ -3452,6 +3451,49 @@ export class SceneRenderer {
 		this.haloDebug.setVisible(visible);
 	}
 
+	/**
+	 * The Milky Way's renderer: the volume glow where the tier can hold it, the
+	 * light one where it cannot or when the debug switch asks for it. A switch
+	 * disposes the one that drew.
+	 */
+	private makeGlow(dust: StarDust | null): MilkyWayGlow | null {
+		const plan = glowPlan();
+		if (plan && !this.liteForced && dust) {
+			return new GlowSky(
+				this.renderer,
+				this.scene,
+				plan,
+				dust,
+				this.invalidate,
+				() => this.skyboxSource(),
+				new StarlessSky(loadStarlessSky, this.invalidate)
+			);
+		}
+		const lite = new LiteGalaxySky(
+			this.renderer,
+			this.scene,
+			litePlan(),
+			this.invalidate,
+			() => this.skyboxSource(),
+			new StarlessSky(loadStarlessSky, this.invalidate)
+		);
+		lite.setStyle(this.liteDetail, this.litePhoto);
+		return lite;
+	}
+
+	setLiteMilkyWay(forced: boolean, detail: boolean, photo: boolean): void {
+		const changed = forced !== this.liteForced;
+		this.liteForced = forced;
+		this.liteDetail = detail;
+		this.litePhoto = photo;
+		const glow = this.starfield?.glow;
+		if (glow instanceof LiteGalaxySky) glow.setStyle(detail, photo);
+		if (!changed || !this.starfield) return;
+		glow?.dispose();
+		this.starfield.glow = this.makeGlow(this.starfield.dust);
+		this.invalidate();
+	}
+
 	/** Drop a "you are here" pin at lat/lon on Earth; re-pins if already set. */
 	setUserLocation(latitude: number, longitude: number): void {
 		const earth = this.bodyObjects.get(EARTH_ID);
@@ -3536,7 +3578,14 @@ export class SceneRenderer {
 		this.pointClouds.setPointBudget(this.tier.pointBudget);
 		this.starfield.setBudget(starBudget());
 		this.starfield.dust?.setPlan(dustPlan());
-		this.starfield.glow?.setPlan(glowPlan());
+		const glow = this.starfield.glow;
+		const plan = glowPlan();
+		if (glow instanceof GlowSky && plan) glow.setPlan(plan);
+		else if (glow instanceof LiteGalaxySky) glow.setPlan(litePlan());
+		if (glow instanceof GlowSky !== (!!plan && !this.liteForced)) {
+			glow?.dispose();
+			this.starfield.glow = this.makeGlow(this.starfield.dust);
+		}
 	}
 
 	resize(width: number, height: number): void {

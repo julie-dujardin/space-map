@@ -66,6 +66,7 @@ import {
 import type { CloudBox } from './clouds';
 import type { FarDustEntry } from './far-dust';
 import { GlowMarch, subTexel, type MarchView } from './march';
+import type { MilkyWayGlow } from './milky-way';
 import { GlowRegions } from './regions';
 
 /** How a device draws the glow. */
@@ -171,7 +172,7 @@ export function stepDown(plan: GlowPlan, rung: number): GlowPlan {
 	};
 }
 
-export class GlowSky {
+export class GlowSky implements MilkyWayGlow {
 	private enabled = true;
 	/** The tier's plan, and the plan that draws: the tier's, stepped down on a
 	 *  slow device. */

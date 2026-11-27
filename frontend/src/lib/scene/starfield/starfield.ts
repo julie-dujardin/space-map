@@ -68,7 +68,7 @@ import { dustBounds } from '$lib/scene/dust/extinction';
 import type { StarDust } from '$lib/scene/dust/star-dust';
 import type { NodeSample } from '$lib/scene/dust/node-shift';
 import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
-import type { GlowSky } from '$lib/scene/glow/glow-sky';
+import type { MilkyWayGlow } from '$lib/scene/glow/milky-way';
 import {
 	BASE_LIMIT_MAG,
 	PREFETCH_AU,
@@ -325,8 +325,9 @@ export class StarfieldSystem {
 		private readonly pickRegistry: PickRegistry,
 		/** Dust in front of the stars. Null draws them as the catalogue has them. */
 		readonly dust: StarDust | null = null,
-		/** The light of the stars not drawn. Null draws none. */
-		readonly glow: GlowSky | null = null
+		/** The light of the stars not drawn. Null draws none. The renderer
+		 *  swaps it when the debug switch picks the other renderer. */
+		public glow: MilkyWayGlow | null = null
 	) {
 		this.group.name = 'starfield';
 		this.exactGroup.name = 'starfield-exact';

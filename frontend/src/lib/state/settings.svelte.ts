@@ -67,6 +67,9 @@ interface SettingValues {
 	showStarfield: boolean;
 	realisticLighting: boolean;
 	overexposeRings: boolean;
+	liteMilkyWay: boolean;
+	liteMilkyWayDetail: boolean;
+	liteMilkyWayPhoto: boolean;
 	showShapeMesh: boolean;
 	showSurfaceTexture: boolean;
 	showDisplacement: boolean;
@@ -118,6 +121,9 @@ const SETTING_SPEC = {
 	realisticLighting: { default: false, persist: true },
 	// The physical picture is the one the map opens on.
 	overexposeRings: { default: false, persist: false },
+	liteMilkyWay: { default: false, persist: true },
+	liteMilkyWayDetail: { default: true, persist: true },
+	liteMilkyWayPhoto: { default: true, persist: true },
 	showShapeMesh: { default: true, persist: true },
 	showSurfaceTexture: { default: true, persist: true },
 	showDisplacement: { default: true, persist: true },
@@ -215,6 +221,9 @@ class SettingsState implements SceneSettings, SettingValues {
 	 *  physical intensity scale — Jupiter/Uranus/Neptune's rings are otherwise
 	 *  (correctly) near-invisible. */
 	overexposeRings = $state<boolean>(SETTING_SPEC.overexposeRings.default);
+	liteMilkyWay = $state<boolean>(SETTING_SPEC.liteMilkyWay.default);
+	liteMilkyWayDetail = $state<boolean>(SETTING_SPEC.liteMilkyWayDetail.default);
+	liteMilkyWayPhoto = $state<boolean>(SETTING_SPEC.liteMilkyWayPhoto.default);
 	/** Debug body-layer toggles: peel back the focused body's render stack to
 	 *  isolate a layer (e.g. shape mesh off → textured triaxial sphere). */
 	showShapeMesh = $state<boolean>(SETTING_SPEC.showShapeMesh.default);
@@ -357,6 +366,18 @@ class SettingsState implements SceneSettings, SettingValues {
 
 	setOverexposeRings(v: boolean) {
 		this.set('overexposeRings', v);
+	}
+
+	setLiteMilkyWay(v: boolean) {
+		this.set('liteMilkyWay', v);
+	}
+
+	setLiteMilkyWayDetail(v: boolean) {
+		this.set('liteMilkyWayDetail', v);
+	}
+
+	setLiteMilkyWayPhoto(v: boolean) {
+		this.set('liteMilkyWayPhoto', v);
 	}
 
 	setShowShapeMesh(v: boolean) {

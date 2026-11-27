@@ -215,6 +215,24 @@
 			hint: '(full stored dynamic range)',
 			get: () => settings.overexposeRings,
 			set: (v) => settings.setOverexposeRings(v)
+		},
+		{
+			label: 'Lite Milky Way',
+			hint: '(2D maps; always on the low tier)',
+			get: () => settings.liteMilkyWay,
+			set: (v) => settings.setLiteMilkyWay(v)
+		},
+		{
+			label: 'Lite Milky Way detail',
+			hint: '(procedural clumps and filaments)',
+			get: () => settings.liteMilkyWayDetail,
+			set: (v) => settings.setLiteMilkyWayDetail(v)
+		},
+		{
+			label: 'Lite Milky Way photo look',
+			hint: "(off: the volume glow's exposure and curve)",
+			get: () => settings.liteMilkyWayPhoto,
+			set: (v) => settings.setLiteMilkyWayPhoto(v)
 		}
 	];
 

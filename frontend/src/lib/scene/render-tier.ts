@@ -1,6 +1,7 @@
 import { isCoarsePointer, isLowEndDevice } from '$lib/device';
 import type { DustPlan } from '$lib/scene/dust/star-dust';
 import type { GlowPlan } from '$lib/scene/glow/glow-sky';
+import type { LiteSkyPlan } from '$lib/scene/galaxy-lite/lite-sky';
 import { sceneSettings } from '$lib/scene/settings.svelte';
 
 /**
@@ -54,6 +55,9 @@ export interface RenderTierPreset {
 	/** How the light of the stars not drawn reaches the sky. It needs the GPU
 	 *  nest, so a tier with none goes without. */
 	glow: GlowPlan | null;
+	/** The light Milky Way: the size of its maps, the steps of its march and
+	 *  its target's divisor. */
+	lite: LiteSkyPlan;
 }
 
 const MB = 1024 * 1024;
@@ -76,7 +80,8 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starBytes: 80 * MB,
 		starFetches: 3,
 		dust: { mode: 'node', nest: 'low', passes: 1 },
-		glow: null
+		glow: null,
+		lite: { size: 1024, disc: 24, bulge: 12, volume: 24, divisor: 4 }
 	},
 	medium: {
 		maxPixelRatio: 1.5,
@@ -95,7 +100,8 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starBytes: 160 * MB,
 		starFetches: 4,
 		dust: { mode: 'map', nest: 'low', passes: 4 },
-		glow: { tier: 'low', divisor: 4, steps: 32, passes: 4, sunSize: 256 }
+		glow: { tier: 'low', divisor: 4, steps: 32, passes: 4, sunSize: 256 },
+		lite: { size: 1024, disc: 40, bulge: 20, volume: 32, divisor: 3 }
 	},
 	high: {
 		maxPixelRatio: 2,
@@ -114,7 +120,8 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starBytes: 400 * MB,
 		starFetches: 6,
 		dust: { mode: 'map', nest: 'high', passes: 8 },
-		glow: { tier: 'high', divisor: 2, steps: 96, passes: 8, sunSize: 512 }
+		glow: { tier: 'high', divisor: 2, steps: 96, passes: 8, sunSize: 512 },
+		lite: { size: 2048, disc: 64, bulge: 32, volume: 48, divisor: 2 }
 	}
 };
 
@@ -172,6 +179,11 @@ export function starBudget(): { points: number; bytes: number; fetches: number }
 /** How stars read the dust: the fill tier, and no sky map where memory is short. */
 export function dustPlan(): DustPlan {
 	return isLowEndDevice() ? RENDER_TIER_PRESETS.low.dust : currentRenderTier().dust;
+}
+
+/** The light Milky Way's plan: the low tier's where memory is short. */
+export function litePlan(): LiteSkyPlan {
+	return isLowEndDevice() ? RENDER_TIER_PRESETS.low.lite : currentRenderTier().lite;
 }
 
 /** The glow's plan, as the dust's: no glow where memory is short. */
