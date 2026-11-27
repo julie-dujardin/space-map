@@ -550,6 +550,36 @@ describe('the starfield walk', () => {
 		system.dispose();
 	});
 
+	it('lets the dust and the glow load past the Kuiper belt, with a preload', async () => {
+		buildTree(new Array(8).fill(10));
+		const at = (au: number) => {
+			const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+			camera.position.set(10 * au, 0, 0);
+			camera.updateMatrixWorld();
+			return camera;
+		};
+		const loads = async (preload: boolean, au: number) => {
+			const glow = fakeGlow(1);
+			const update = vi.spyOn(glow, 'update');
+			const system = new StarfieldSystem(
+				fakeCtx(),
+				new Scene(),
+				{ points: 1e6, bytes: 1e9, fetches: 8, preload },
+				() => {},
+				new PickRegistry(),
+				null,
+				glow
+			);
+			await settle(system, at(au), [0, 0, 0]);
+			system.dispose();
+			return update.mock.lastCall?.[0].active;
+		};
+		expect(await loads(true, 40)).toBe(false);
+		expect(await loads(true, 60)).toBe(true);
+		// With no preload the tree is not in before the band, and the glow hears nothing.
+		expect(await loads(false, 60)).toBeUndefined();
+	});
+
 	it('takes the sky past the band, and stops loading back inside it', async () => {
 		buildTree([10, 500, 10, 10, 10, 10, 10, 1000]);
 		const { camera, focus } = setup();

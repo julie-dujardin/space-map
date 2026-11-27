@@ -281,9 +281,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 
 	busy(): boolean {
 		const { phase } = this.load;
-		return (
-			phase === 'loading' || phase === 'uploading' || this.fade.fading || !!this.starless?.loading
-		);
+		return phase === 'uploading' || this.fade.fading || !!this.starless?.loading;
 	}
 
 	/** Free the GPU objects. A lost context took them already. */

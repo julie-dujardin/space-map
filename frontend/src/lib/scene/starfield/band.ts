@@ -1,7 +1,10 @@
 /** Switches to catalogue stars before skybox parallax becomes visible. */
 
-/** The whole walk, the dust and the glow start loading here, before the switch. */
+/** The whole walk starts loading here, before the switch. */
 export const PREFETCH_AU = 500;
+/** The dust and the glow start loading here where a preload is asked for:
+ *  past the Kuiper belt's outer edge, a camera is likely on its way out. */
+export const MILKY_WAY_PREFETCH_AU = 50;
 /** Delays unloading to prevent churn near the prefetch boundary. */
 export const RELEASE_AU = 400;
 /** Limit magnitude with the camera near its target, as the skybox draws it. */

@@ -23,9 +23,10 @@
  *
  * Inside the solar system the skybox is the sky. The starfield loads the
  * naked-eye sky there once the boot is over, so the stars are in when the
- * camera leaves. Past a distance from the barycentre the whole walk loads, and
- * past a farther one the skybox fades out (`band.ts`): it is the sky seen from
- * the Sun. The stars take the sky there, and each node fades in as it comes.
+ * camera leaves, and past the Kuiper belt the dust and the glow load too.
+ * Past a distance from the barycentre the whole walk loads, and past a
+ * farther one the skybox fades out (`band.ts`): it is the sky seen from the
+ * Sun. The stars take the sky there, and each node fades in as it comes.
  *
  * Loaded nodes stay in a cache with a byte budget. The node wanted least
  * recently goes first. Each drawn node is one `Points` in tree coordinates
@@ -72,6 +73,7 @@ import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
 import type { MilkyWayGlow } from '$lib/scene/glow/milky-way';
 import {
 	BASE_LIMIT_MAG,
+	MILKY_WAY_PREFETCH_AU,
 	PREFETCH_AU,
 	RELEASE_AU,
 	boxDrawMag,
@@ -304,6 +306,8 @@ export class StarfieldSystem {
 	private active = false;
 	/** The walk ran in the last frame. */
 	private walking = false;
+	/** The camera is far enough out for the dust and the glow to load. */
+	private milkyWay = false;
 	/** The camera is out of the solar system. */
 	private outside = false;
 	/** The skybox leaves with this fade, whether the stars are in or not. */
@@ -644,12 +648,13 @@ export class StarfieldSystem {
 		const wz = camera.position.z + focus[2];
 		const au = Math.hypot(wx, wy, wz) / AU_SCALE;
 		const switchAu = Math.max(au, camera.position.length() / AU_SCALE);
+		this.outside = starsTakeSky(switchAu, this.outside);
 		if (!this.active && au > PREFETCH_AU) this.active = true;
 		else if (this.active && au < RELEASE_AU) this.stopLoading();
+		this.milkyWay = this.whole || (this.budget.preload === true && au > MILKY_WAY_PREFETCH_AU);
 		if (this.loads) this.start();
 
 		const shown = this.ctx.layers.isVisible('starfield');
-		this.outside = starsTakeSky(switchAu, this.outside);
 		if (this.walking && !this.loads) this.dropWalk();
 		this.walking = this.loads;
 		this.outsideFade.step(this.outside, dtMs);
@@ -677,7 +682,7 @@ export class StarfieldSystem {
 		this.glowLimit = glowLimitMag(glowGain ?? 1);
 
 		const due = this.dirty || nowMs - this.lastSelectMs >= SELECT_EVERY_MS;
-		if (this.loads && !this.stale && due) this.select(cam, nowMs);
+		if (this.loads && due) this.select(cam, nowMs);
 
 		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / LIMIT_EASE_MS) : 1;
 		this.drawnLimit += (this.allowedLimit - this.drawnLimit) * ease;
@@ -699,7 +704,7 @@ export class StarfieldSystem {
 			at: cam,
 			treeToScene: this.matrix,
 			treeScale: PC_SCENE,
-			active: this.active,
+			active: this.milkyWay,
 			drawing: shown && this.root !== null,
 			share: gain * skyShare,
 			skybox: this.ctx.layers.isVisible('stars') ? gain * this.skyboxShare() : 0,
@@ -727,7 +732,7 @@ export class StarfieldSystem {
 	private updateDust(cam: Vec3, drawing: boolean, nowMs: number, dtMs: number): void {
 		const dust = this.dust;
 		if (!dust) return;
-		dust.update(cam, this.active, drawing, nowMs, dtMs);
+		dust.update(cam, this.milkyWay, drawing, nowMs, dtMs);
 		dust.apply(this.uniforms);
 		if (dust.nodeMode) {
 			this.runDustRays(dust);
@@ -870,8 +875,6 @@ export class StarfieldSystem {
 	 *  is asked for. */
 	private stopLoading(): void {
 		this.active = false;
-		if (this.bootTimer !== null) clearTimeout(this.bootTimer);
-		this.bootTimer = null;
 		this.markDirty();
 	}
 
@@ -895,9 +898,12 @@ export class StarfieldSystem {
 			eagerMinorsDone,
 			new Promise<void>((resolve) => (this.endBootWait = resolve))
 		]);
-		if (this.active) {
+		if (this.whole) {
 			if (this.ctx.visibility.systemShare === 0) this.endBootWait?.();
 			else this.bootTimer ??= setTimeout(() => this.endBootWait?.(), BOOT_GATE_MS);
+		} else if (this.bootTimer !== null) {
+			clearTimeout(this.bootTimer);
+			this.bootTimer = null;
 		}
 		if (this.metadataLoading || this.retries.waiting(METADATA)) return;
 		this.metadataLoading = true;
@@ -1014,7 +1020,8 @@ export class StarfieldSystem {
 
 		const fetches = this.whole ? this.budget.fetches : PRELOAD_FETCHES;
 		for (const node of wanted) {
-			if (this.loading >= fetches) break;
+			// Files of a newer export than the tab's metadata: the walk still shrinks, and loads no more.
+			if (this.stale || this.loading >= fetches) break;
 			if (node.state === 'idle' && !this.retries.waiting(node.name)) this.load(node);
 		}
 		for (const node of this.nodes.values()) {
