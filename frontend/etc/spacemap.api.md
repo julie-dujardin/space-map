@@ -1273,7 +1273,6 @@ export interface SceneSettings {
 	atmosphereQuality: AtmosphereQualityTier;
 	clearSky?: boolean;
 	constellationCulture?: string;
-	glowCoarseReads?: boolean;
 	// (undocumented)
 	highAmbient: boolean;
 	// (undocumented)

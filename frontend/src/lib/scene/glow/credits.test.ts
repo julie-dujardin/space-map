@@ -3,7 +3,7 @@ import { configureHost } from '$lib/host';
 import { inSceneCredits } from '$lib/fetch/extrasolar/files';
 import { nestCredits, type NestCredit, type NestMetadata } from '$lib/scene/dust/nest';
 import { eachSourceOnce, fetchGlowCredits, glowCredits } from './credits';
-import { fetchGlowMetadata } from './grid';
+import { GLOW_FORMAT, fetchGlowMetadata } from './volume';
 
 const paper = (key: string, citation: string, license: string | null = null): NestCredit => ({
 	key,
@@ -18,7 +18,7 @@ const shape = paper('reid-2019', 'Reid et al. 2019, arXiv:1910.03357');
 const model = paper('lian-2024', 'Lian et al. 2024, arXiv:2406.05604');
 const dataset = paper('lvdb', 'Pace 2025, OJAp 8, 142', 'CC0 1.0');
 const META = {
-	format: 1,
+	format: GLOW_FORMAT,
 	token: '0123456789abcdef',
 	distribution: 'open',
 	credits: [shape, model, dataset]
@@ -90,7 +90,7 @@ describe('fetchGlowCredits', () => {
 	});
 
 	it('is empty with a warning for a format it cannot read', async () => {
-		serve(200, { ...META, format: 2 });
+		serve(200, { ...META, format: GLOW_FORMAT + 1 });
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		expect(await fetchGlowCredits()).toEqual([]);
 		expect(warn).toHaveBeenCalledOnce();

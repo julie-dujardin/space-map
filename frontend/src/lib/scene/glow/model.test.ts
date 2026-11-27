@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
 import { NestFormatError } from '$lib/scene/dust/nest';
-import { checkModel, fetchModelVolume, modelColours, modelGlsl, type GlowModel } from './model';
+import {
+	checkModel,
+	fainterAxis,
+	fetchModelVolume,
+	modelColours,
+	modelFainter,
+	modelGlsl,
+	modelReach,
+	type GlowModel
+} from './model';
 import { glslFloat } from '$lib/scene/dust/glsl';
 
 const fetchFile = vi.hoisted(() => vi.fn());
@@ -44,14 +53,26 @@ const MODEL: GlowModel = {
 		shells_pc: [45000, 55000],
 		rgb: rows(65)
 	},
-	catalogue_fade_pc: [2000, 4000],
+	fainter: {
+		magnitudes: [-20, -19.5, -19],
+		share: [
+			[1, 1, 1],
+			[0.9, 0.95, 0.99],
+			[0.5, 0.6, 0.7]
+		]
+	},
 	far_side_arms: 1
 };
 
 describe('the model block', () => {
 	it('is read when it is whole', () => {
 		expect(() => checkModel(MODEL)).not.toThrow();
-		expect(() => checkModel({ ...MODEL, catalogue_fade_pc: null })).not.toThrow();
+	});
+
+	it('is a format error, not a TypeError, without its fainter table', () => {
+		const without: Partial<GlowModel> = { ...MODEL };
+		delete without.fainter;
+		expect(() => checkModel(without as GlowModel)).toThrow(NestFormatError);
 	});
 
 	it('is a format error when the march could not read it', () => {
@@ -61,7 +82,17 @@ describe('the model block', () => {
 		expect(() => checkModel({ ...MODEL, boxes: { ...MODEL.boxes, inner } })).toThrow(
 			NestFormatError
 		);
-		expect(() => checkModel({ ...MODEL, catalogue_fade_pc: [4000, 2000] })).toThrow(
+		const fainter = { ...MODEL.fainter, share: MODEL.fainter.share.slice(1) };
+		expect(() => checkModel({ ...MODEL, fainter })).toThrow(NestFormatError);
+		const short = {
+			...MODEL.fainter,
+			share: [
+				[1, 1, 1],
+				[0.9, 0.95],
+				[0.5, 0.6, 0.7]
+			]
+		};
+		expect(() => checkModel({ ...MODEL, fainter: short as GlowModel['fainter'] })).toThrow(
 			NestFormatError
 		);
 		expect(() => checkModel({ ...MODEL, texture_scale: 0 })).toThrow(NestFormatError);
@@ -69,7 +100,7 @@ describe('the model block', () => {
 });
 
 describe('the model volumes', () => {
-	it('come under the glow prefix and the grid’s token, one per box', async () => {
+	it('come under the glow prefix and the glow’s token, one per box', async () => {
 		fetchFile.mockImplementation(async (path: string) => ({
 			kind: KIND_VOLUME,
 			uint16: () => new Uint16Array(path.includes('inner') ? 32 : 8)
@@ -92,21 +123,36 @@ describe('the model volumes', () => {
 	});
 });
 
-describe('the march’s model code', () => {
-	it('is a weight of 1 and no light without a model, so the march draws as before', () => {
-		const glsl = modelGlsl(null, 128);
-		expect(glsl).toContain('float catalogueWeight(highp vec3 p) { return 1.0; }');
-		expect(glsl).toContain('vec3 modelLight(highp vec3 p) { return vec3(0.0); }');
-		expect(glsl).not.toContain('sampler3D');
+describe('the fainter table', () => {
+	it('has its first magnitude and its step as its axis', () => {
+		expect(fainterAxis(MODEL.fainter)).toEqual({ first: -20, step: 0.5 });
+		const axis = fainterAxis({ ...MODEL.fainter, magnitudes: [-5, -4.9, -4.8] });
+		expect(axis.first).toBe(-5);
+		expect(axis.step).toBeCloseTo(0.1, 12);
 	});
 
-	it('reads the boxes as the format says, on the grid’s scale', () => {
-		const glsl = modelGlsl(MODEL, 128);
+	it('is a format error when its magnitudes are not evenly spaced, or are one', () => {
+		expect(() => fainterAxis({ ...MODEL.fainter, magnitudes: [-20, -19.5, -18.5] })).toThrow(
+			NestFormatError
+		);
+		expect(() => fainterAxis({ ...MODEL.fainter, magnitudes: [-20] })).toThrow(NestFormatError);
+	});
+
+	it('packs one vec3 a row', () => {
+		expect(Array.from(modelFainter(MODEL))).toEqual(
+			[1, 1, 1, 0.9, 0.95, 0.99, 0.5, 0.6, 0.7].map((x) => Math.fround(x))
+		);
+	});
+});
+
+describe('the march’s model code', () => {
+	it('reads the boxes as the format says, in flux per pc³', () => {
+		const glsl = modelGlsl(MODEL);
 		expect(glsl).toContain('uniform vec3 uModelColour[65];');
 		// The inner box maps height through asinh, the outer one linearly.
 		expect(glsl).toContain(`asinh(g.z / 150.0) * ${glslFloat(0.5 / Math.asinh(20))}`);
 		expect(glsl).toContain(`g.z * ${glslFloat(0.5 / 64000)}`);
-		expect(glsl).toContain(`L * ${glslFloat(128 / 16384)} * modelColour(g)`);
+		expect(glsl).toContain(`L * ${glslFloat(1 / 16384)} * modelColour(g)`);
 		// The shells past the reach: two edges, rows 62 to 64.
 		expect(glsl.match(/k \+= r >= /g)).toHaveLength(2);
 		expect(glsl).toContain('uModelColour[62 + k]');
@@ -115,14 +161,19 @@ describe('the march’s model code', () => {
 		expect(glsl).not.toMatch(/\?[^;]*textureLod/);
 	});
 
-	it('fades the catalogue over the distances of the block, or not at all', () => {
-		expect(modelGlsl(MODEL, 128)).toContain('(length(p) - 2000.0) * 0.0005');
-		expect(modelGlsl({ ...MODEL, catalogue_fade_pc: null }, 128)).toMatch(
-			/catalogueWeight\(highp vec3 p\) \{\s*return 1\.0;/
-		);
+	it('reads the fainter share at a cut between two rows, held at the ends', () => {
+		const glsl = modelGlsl(MODEL);
+		expect(glsl).toContain('uniform vec3 uFainter[3];');
+		expect(glsl).toContain('clamp((cut + 20.0) * 2.0, 0.0, 1.999)');
 	});
 
 	it('packs the colour table as one vec3 a row', () => {
 		expect(modelColours(MODEL)).toHaveLength(65 * 3);
+	});
+});
+
+describe('the model’s reach', () => {
+	it('is the far corner of the outer box from the Sun', () => {
+		expect(modelReach(MODEL)).toBeCloseTo(Math.hypot(72277, 64000, 64021), 6);
 	});
 });

@@ -1,14 +1,14 @@
 /**
- * The march that draws the glow. A ray holds its column of dust as it goes, so
- * the cut changes along it: a star's light is in the glow where the star, seen
- * through that dust, is under the limit. Model light adds the light the
- * catalogue lacks, so the whole Galaxy draws from any place.
+ * The march that draws the glow: the model's light of the whole Galaxy
+ * (`model.ts`), seen through the dust. A ray holds its column of dust as it
+ * goes, so the cut changes along it: a star's light is in the glow where the
+ * star, seen through that dust, is under the limit.
  *
  * A ray has two spans. The first is inside the box of the dust and of the
  * model's inner box, and its steps restart at the entry, so a view from outside
  * spends them on the disc. One step's light takes the integral of the dust
  * across the step (Hillaire 2016), so brightness does not depend on step
- * length. The second is the rest of the ray out to the reach of the grid, where
+ * length. The second is the rest of the ray out to the model's reach, where
  * the halo is. It has no dust of its own, so it needs few steps. Its steps grow
  * with distance, so the Magellanic Clouds have boxes (`clouds.ts`) where a ray
  * takes steps of its own, and the second span skips them.
@@ -16,12 +16,6 @@
  * Light that is not starlight (`emission.ts`) adds in the first span, where the
  * dust is: H-alpha at the lines' own K, and starlight that dust scatters at the
  * stars'.
- *
- * A sample reads the light grid at the width of what it stands for across the
- * Sun's line of sight: the part of its step across it and its texel, to a few
- * texels. Where that is wider than a cell of the grid, it reads a coarse copy
- * (`prefilter.ts`), so a small bright cell does not come and go between poses.
- * Elsewhere it reads the grid itself.
  *
  * Two kinds of target. The screen target holds one ray per texel from the
  * camera, so the glow is a function of the camera's pose alone. Its jitter is
@@ -45,9 +39,8 @@ import {
 	type PassTarget,
 	type VolumeTextures
 } from '$lib/scene/dust/march';
-import { octDirectionGlsl, octUvGlsl, type Vec3 } from '$lib/scene/dust/octahedral';
-import type { GlowGridTier, GlowMetadata, GlowTierEntry } from './grid';
-import { glowCurve, tableAxis } from './grid';
+import { octDirectionGlsl, type Vec3 } from '$lib/scene/dust/octahedral';
+import type { GlowMetadata, GlowTier } from './volume';
 import {
 	NO_PARTS,
 	emissionGlsl,
@@ -58,8 +51,8 @@ import {
 } from './emission';
 import type { CloudBox } from './clouds';
 import { glowDensityGlsl, type FarDustEntry } from './far-dust';
-import { modelColours, modelGlsl, type GlowModel } from './model';
-import { coarseUniforms, type CoarseLayout } from './prefilter';
+import { BLUE_NOISE_SIZE, blueNoise } from './blue-noise';
+import { modelColours, modelFainter, modelGlsl, modelReach, type GlowModel } from './model';
 import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
 
 /** Flux per sr from flux per pc³ along a ray in pc: (10 pc)². */
@@ -73,13 +66,6 @@ export const OUTER_STEPS = 16;
 export function cloudSteps(steps: number): number {
 	return Math.max(Math.round(steps / 3), 8);
 }
-/**
- * Most width of a read of the grid, in texels of the target. A read averages
- * as far across the ray as along it. Wider, it moves light out of the dust
- * lane and lifts the plane's light over it. Narrower, the steps near the Sun
- * flicker again.
- */
-const READ_TEXELS = 4;
 /** Least scale (pc) of the outer span's steps. A camera far outside, as in a
  *  Magellanic Cloud, has light about it, so the steps start fine there too. */
 const OUTER_SCALE_PC = 100;
@@ -99,8 +85,7 @@ function directionGlsl(kind: MapKind, size: number): string {
 		return `${octDirectionGlsl(size)}
 uniform float uJitter;
 vec3 rayDirection() { return dustOctDirection(gl_FragCoord.xy / ${size.toFixed(1)}); }
-float rayJitter() { return uJitter; }
-float pixelAngle(vec3 d) { return 0.0; }`;
+float rayJitter() { return uJitter; }`;
 	}
 	return /* glsl */ `
 uniform highp mat3 uRayAxes;
@@ -108,34 +93,25 @@ uniform highp vec4 uLens;
 uniform highp vec2 uTexel;
 uniform highp vec2 uSubTexel;
 uniform float uJitter;
+uniform highp sampler2D uNoise;
 vec3 rayDirection() {
 	highp vec2 q = (gl_FragCoord.xy + uSubTexel) * uTexel * 2.0 - 1.0;
 	return normalize(uRayAxes * vec3((q + uLens.zw) * uLens.xy, -1.0));
 }
-// The jitter is fixed per texel, so a pose always gives the same pixels: a float
-// hash (Hoskins 2014, "Hash without Sine"), white noise with no lines, plus the
-// pass's offset. So pass 0 alone is close to the mean of all passes over a
-// view, and the composite blurs out the rest. A uint hash converts to float
-// wrong on some drivers.
+// The jitter is fixed per texel, so a pose always gives the same pixels: a
+// tile of blue noise (blue-noise.ts) plus the pass's offset.
 float rayJitter() {
-	highp vec3 p = fract(vec3(floor(gl_FragCoord.xyx)) * 0.1031);
-	p += dot(p, p.yzx + 33.33);
-	return fract((p.x + p.y) * p.z + uJitter);
-}
-// The angle of a texel of the target along the ray d.
-float pixelAngle(vec3 d) {
-	return 2.0 * uLens.y * uTexel.y * max(-dot(d, uRayAxes[2]), 0.0);
+	ivec2 p = ivec2(gl_FragCoord.xy) & ${BLUE_NOISE_SIZE - 1};
+	return fract(texelFetch(uNoise, p, 0).r + uJitter);
 }`;
 }
 
 /**
- * GLSL of `glowSpan`, where a ray is in the first span. With a model it is the
- * box that holds the dust's and the model's inner box, so the model's disc past
- * the dust box gets the fine steps too. Without one it is the dust's box.
+ * GLSL of `glowSpan`, where a ray is in the first span: the box that holds the
+ * dust's and the model's inner box, so the model's disc past the dust box gets
+ * the fine steps too.
  */
-function spanGlsl(model: GlowModel | null): string {
-	if (!model)
-		return 'highp vec2 glowSpan(highp vec3 o, highp vec3 d) { return dustBoxSpan(o, d); }';
+function spanGlsl(model: GlowModel): string {
 	const { centre_pc: c, boxes } = model;
 	const half = boxes.inner.half_extent_pc;
 	const lo = [0, 1, 2].map((i) => Math.min(-DUST_BOX[i], c[i] - half[i]));
@@ -151,7 +127,7 @@ highp vec2 glowSpan(highp vec3 o, highp vec3 d) {
 }`;
 }
 
-/** The rest of the ray past the first span, out to the grid's reach. The emission
+/** The rest of the ray past the first span, out to the model's reach. The emission
  *  alone has none: it is all where the dust is. */
 function outerSpanGlsl(clouds: number): string {
 	return /* glsl */ `
@@ -175,7 +151,7 @@ function outerSpanGlsl(clouds: number): string {
 			float cut = uCut - ${MODULUS_LN} * log(max(s, 1e-3) / 10.0) - ${K_G.toFixed(3)} * (behind ? column : 0.0);
 			if (!inCloud(p, ${clouds})) {
 				vec3 gain = (behind ? seen : vec3(1.0)) * e * lnq;
-				sum += glowLight(p, cut, modelLight(p), d, s * pixel, e * lnq) * gain;
+				sum += glowLight(p, cut) * gain;
 			}
 			e *= q;
 		}
@@ -228,7 +204,7 @@ highp vec2 boxSpan(highp vec3 o, highp vec3 d, highp vec3 lo, highp vec3 hi) {
 					bool behind = hit && s >= far;
 					float cut = uCut - ${MODULUS_LN} * log(max(s, 1e-3) / 10.0) - ${K_G.toFixed(3)} * (behind ? column : 0.0);
 					vec3 gain = (behind ? seen : vec3(1.0)) * e * lnq;
-					sum += glowLight(p, cut, modelLight(p), d, s * pixel, e * lnq) * gain;
+					sum += glowLight(p, cut) * gain;
 				}
 				e *= q;
 			}
@@ -239,153 +215,71 @@ highp vec2 boxSpan(highp vec3 o, highp vec3 d, highp vec3 lo, highp vec3 hi) {
 	return { functions, march };
 }
 
-/** The lines of a step of the first span that read and add its light. */
-function stepGlsl({ stars, parts }: MarchLight): { density: string; light: string } {
-	const density = parts.scatter
-		? `float rho = glowDensity(p);
-			float rise = rho * ds;`
-		: 'float rise = glowDensity(p) * ds;';
-	const scattered = parts.scatter ? 'scatteredLight(p, rho)' : '';
-	const model = stars
-		? `modelLight(p)${scattered ? ` + ${scattered}` : ''}`
-		: scattered || 'vec3(0.0)';
+/**
+ * The lines of a step of the first span that read and add its light. With
+ * `twin`, the dust is the mean of two reads half a step apart, so a step much
+ * longer than a cell of the nest does not leave grain in the dust.
+ */
+function stepGlsl({ stars, parts }: MarchLight, twin: boolean): { density: string; light: string } {
+	const read = twin
+		? '0.5 * (glowDensity(p) + glowDensity(uOrigin + d * (near + e * twin - scale)))'
+		: 'glowDensity(p)';
+	const density = `float rho = ${read};
+			float rise = rho * ds;`;
+	const terms = [
+		...(stars ? ['glowLight(p, cut)'] : []),
+		...(parts.scatter ? ['scatteredLight(p, rho)'] : [])
+	];
 	const lines = parts.halpha ? 'sum += lineLight(p, column, rise, ds);' : '';
 	return {
 		density,
-		light: `vec3 model = ${model};
-			vec3 gain = seen * mean * ds;
-			${stars ? 'sum += glowLight(p, cut, model, d, s * pixel, ds) * gain;' : 'sum += model * gain;'}
+		light: `${terms.length ? `sum += (${terms.join(' + ')}) * seen * mean * ds;` : ''}
 			${lines}`
 	};
-}
-
-/**
- * GLSL that sets `a` and `b`, the grid's two texels at `uvw`, read at the width
- * that the sample at p stands for, squared (`wide2`, pc²). Level 0 is the grid
- * itself, and level k is coarse copy k, with about 2^k times its cell. A read
- * between two levels mixes them, and the tint takes the weight of the light it
- * is the tint of. Without copies it reads the grid.
- */
-function gridReadGlsl(coarse: CoarseLayout | null, size: number): string {
-	const fine = /* glsl */ `a = textureLod(uA, uvw, 0.0);
-		b = textureLod(uB, uvw, 0.0);`;
-	if (!coarse) return fine;
-	const top = coarse.levels.length;
-	// A cell is c (|x| + |y| + |z|)^1.5 / r^1.5 radians wide, c = 2 / (size - 2),
-	// so (width / (r × cell))² is wide2 · r / (c² (|x| + |y| + |z|)³).
-	return /* glsl */ `
-	float l1 = dot(abs(p), vec3(1.0));
-	float over = wide2 * r;
-	float cell = ${glslFloat((2 / (size - 2)) ** 2)} * l1 * l1 * l1;
-	float level = 0.0;
-	if (uCoarseOn && over > cell) level = 0.5 * log2(over / cell);
-	if (level < 1.0) {
-		${fine}
-	}
-	if (level > 0.0) {
-		float at = min(level, ${top.toFixed(1)});
-		int k = int(at);
-		float f = at - float(k);
-		vec4 box = uCoarse[min(k, ${top - 1})];
-		vec3 above = vec3(uvw.xy * box.xy + box.zw, uvw.z);
-		vec4 ua = textureLod(uCoarseA, above, 0.0);
-		vec4 ub = textureLod(uCoarseB, above, 0.0);
-		if (k > 0) {
-			box = uCoarse[k - 1];
-			vec3 below = vec3(uvw.xy * box.xy + box.zw, uvw.z);
-			a = textureLod(uCoarseA, below, 0.0);
-			b = textureLod(uCoarseB, below, 0.0);
-		}
-		float wa = a.a * (1.0 - f);
-		float wu = ua.a * f;
-		float tint = wa + wu > 0.0 ? (wa * b.a + wu * ub.a) / (wa + wu) : mix(b.a, ub.a, f);
-		a = mix(a, ua, f);
-		b = vec4(mix(b.xyz, ub.xyz, f), tint);
-	}`;
 }
 
 function fragmentShader(
 	nest: NestTextures,
 	meta: GlowMetadata,
-	entry: GlowTierEntry,
 	steps: number,
 	kind: MapKind,
 	size: number,
 	far: FarDustEntry | null,
 	marched: MarchLight,
-	tier: GlowGridTier,
-	clouds: readonly CloudBox[],
-	coarse: CoarseLayout | null
+	tier: GlowTier,
+	clouds: readonly CloudBox[]
 ): string {
-	const entries = meta.table.place_soft.length;
 	const levels = nest.levels;
-	const reach = entry.reach_pc;
-	const table = tableAxis(meta);
-	const step = stepGlsl(marched);
-	const emission = marched.emission
-		? emissionGlsl(marched.emission, marched.parts, tier, meta.texture_scale)
-		: '';
+	const twin = kind === 'screen';
+	const step = stepGlsl(marched, twin);
+	const emission = marched.emission ? emissionGlsl(marched.emission, marched.parts, tier) : '';
 	const cloud = cloudGlsl(marched.stars ? clouds : [], cloudSteps(steps));
 	return /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler3D;
 ${levels.map((_, i) => `uniform sampler3D uLevel${i};`).join('\n')}
-uniform sampler3D uA;
-uniform sampler3D uB;
-${coarse ? `uniform sampler3D uCoarseA;\nuniform sampler3D uCoarseB;\nuniform vec4 uCoarse[${coarse.levels.length}];\nuniform bool uCoarseOn;` : ''}
-uniform vec4 uCurve[${entries}];
 uniform vec3 uOrigin;
 uniform float uCut;
 layout(location = 0) out highp vec4 outLight;
 ${directionGlsl(kind, size)}
 ${DUST_RAY_GLSL}
-${spanGlsl(meta.model ?? null)}
+${spanGlsl(meta.model)}
 ${densityGlsl(levels)}
 ${glowDensityGlsl(levels, far)}
-${octUvGlsl(entry.size, 'gridUv')}
-${modelGlsl(meta.model ?? null, meta.texture_scale)}
+${modelGlsl(meta.model)}
 ${emission}
 ${cloud.functions}
 
-// Flux per pc^3 and channel at p, of the stars fainter than cut, read at the
-// width across the Sun's line of sight whose square is wide2 (pc²).
-vec3 light(vec3 p, float cut, float wide2) {
-	float r = length(p);
-	vec3 uvw = vec3(gridUv(p / max(r, 1e-9)), log(1.0 + r / ${glslFloat(entry.scale_pc)}) / ${glslFloat(Math.log1p(entry.reach_pc / entry.scale_pc))});
-	vec4 a = vec4(0.0);
-	vec4 b = vec4(0.0);
-	${gridReadGlsl(coarse, entry.size)}
-	float at = clamp((cut + ${glslFloat(-table.first)}) * ${glslFloat(1 / table.step)}, 0.0, ${(entries - 1.001).toFixed(3)});
-	int i = int(at);
-	vec4 t = mix(uCurve[i], uCurve[i + 1], at - float(i));
-	float L = dot(a, max(1.0 - abs(t.x - vec4(0.0, 1.0, 2.0, 3.0)), 0.0))
-		+ dot(b.xyz, max(1.0 - abs(t.x - vec3(4.0, 5.0, 6.0)), 0.0));
-	float tint = clamp(b.a, 1e-3, 1.0 - 1e-3);
-	vec3 rgb = t.yzw * vec3((1.0 - tint) / ${glslFloat(1 - meta.neutral_tint)}, 1.0, tint / ${glslFloat(meta.neutral_tint)});
-	return rgb * L / (rgb.r + rgb.g + rgb.b);
+// Flux per pc^3 and channel at p, of the stars fainter than the absolute
+// magnitude cut.
+vec3 glowLight(vec3 p, float cut) {
+	return modelLight(p) * fainter(cut);
 }
 
-// The catalogue's light fades out with distance from the Sun, so its fetches
-// run only where it holds some. A sample on the ray d stands for its step ds
-// and its texel, texel pc wide. Across the Sun's line of sight that is the part
-// of each across it, in quadrature. A read is as wide across the ray as along
-// it, so its width stops at ${READ_TEXELS} texels.
-vec3 glowLight(vec3 p, float cut, vec3 model, vec3 d, float texel, float ds) {
-	float w = catalogueWeight(p);
-	vec3 j = model;
-	if (w > 0.0) {
-		float r2 = max(dot(p, p), 1e-18);
-		float on = dot(d, p);
-		float wide2 = (ds * ds * max(r2 - on * on, 0.0) + texel * texel * on * on) / r2;
-		j += w * light(p, cut, clamp(wide2, texel * texel, ${(READ_TEXELS ** 2).toFixed(1)} * texel * texel));
-	}
-	return j;
-}
-
-// Where a ray is inside the reach of the grid, a sphere about the Sun.
+// Where a ray is inside the model's reach, a sphere about the Sun.
 vec2 reachSpan(vec3 o, vec3 d) {
 	float b = dot(o, d);
-	float c = dot(o, o) - ${glslFloat(reach * reach)};
+	float c = dot(o, o) - ${glslFloat(modelReach(meta.model) ** 2)};
 	float h = b * b - c;
 	if (h <= 0.0) return vec2(0.0);
 	h = sqrt(h);
@@ -395,7 +289,6 @@ vec2 reachSpan(vec3 o, vec3 d) {
 void main() {
 	vec3 d = rayDirection();
 	float jitter = rayJitter();
-	float pixel = pixelAngle(d);
 	vec2 span = glowSpan(uOrigin, d);
 	float near = span.x;
 	float far = span.y;
@@ -409,6 +302,7 @@ void main() {
 		float q = exp(lnq);
 		// e is s + scale, so ds = e * lnq for each step of the log.
 		float e = scale * exp(jitter * lnq);
+		${twin ? 'float twin = exp((jitter < 0.5 ? 0.5 : -0.5) * lnq);' : ''}
 		for (int i = 0; i < ${steps}; i++) {
 			float s = near + e - scale;
 			vec3 p = uOrigin + d * s;
@@ -427,7 +321,7 @@ void main() {
 	}
 	${marched.stars ? outerSpanGlsl(clouds.length) : ''}
 	${cloud.march}
-	outLight = vec4(sum * ${glslFloat(AT_TEN_PC / meta.texture_scale)}, 0.0);
+	outLight = vec4(sum * ${glslFloat(AT_TEN_PC)}, 0.0);
 }
 `;
 }
@@ -442,15 +336,8 @@ class MarchProgram {
 	readonly uLens: WebGLUniformLocation | null;
 	readonly uTexel: WebGLUniformLocation | null;
 	readonly uSubTexel: WebGLUniformLocation | null;
-	readonly uCoarseOn: WebGLUniformLocation | null;
 
-	constructor(
-		renderer: WebGLRenderer,
-		fragment: string,
-		samplers: string[],
-		meta: GlowMetadata,
-		coarse: Float32Array | null
-	) {
+	constructor(renderer: WebGLRenderer, fragment: string, samplers: string[], meta: GlowMetadata) {
 		const gl = renderer.getContext() as WebGL2RenderingContext;
 		this.pass = new FullscreenPass(renderer, fragment);
 		this.uOrigin = this.pass.uniform('uOrigin');
@@ -460,11 +347,9 @@ class MarchProgram {
 		this.uLens = this.pass.uniform('uLens');
 		this.uTexel = this.pass.uniform('uTexel');
 		this.uSubTexel = this.pass.uniform('uSubTexel');
-		this.uCoarseOn = coarse ? this.pass.uniform('uCoarseOn') : null;
 		this.pass.samplers(samplers);
-		gl.uniform4fv(this.pass.uniform('uCurve'), glowCurve(meta));
-		if (meta.model) gl.uniform3fv(this.pass.uniform('uModelColour'), modelColours(meta.model));
-		if (coarse) gl.uniform4fv(this.pass.uniform('uCoarse'), coarse);
+		gl.uniform3fv(this.pass.uniform('uModelColour'), modelColours(meta.model));
+		gl.uniform3fv(this.pass.uniform('uFainter'), modelFainter(meta.model));
 	}
 }
 
@@ -509,61 +394,54 @@ export class GlowMarch {
 	/** The emission alone, for the sky map at the Sun inside the solar system. */
 	private readonly alone: MarchProgram | null;
 	private readonly textures: { target: number; texture: WebGLTexture }[];
-	/** Debug: off, every sample reads the grid itself. */
-	coarseReads = true;
+	private readonly noise: WebGLTexture;
 
 	constructor(
 		private readonly renderer: WebGLRenderer,
 		nest: NestTextures,
-		grid: VolumeTextures,
-		model: VolumeTextures | null,
+		model: VolumeTextures,
 		far: { textures: VolumeTextures; entry: FarDustEntry } | null,
 		meta: GlowMetadata,
-		entry: GlowTierEntry,
 		steps: { screen: number; sky: number },
 		sunSize: number,
-		tier: GlowGridTier,
+		tier: GlowTier,
 		emission: MarchEmission | null = null,
-		clouds: readonly CloudBox[] = [],
-		coarse: CoarseLayout | null = null
+		clouds: readonly CloudBox[] = []
 	) {
 		const gl = renderer.getContext() as WebGL2RenderingContext;
+		this.noise = noiseTexture(renderer);
 		const parts = emission?.parts ?? NO_PARTS;
 		const samplers = [
 			...nest.levels.map((_, i) => `uLevel${i}`),
-			'uA',
-			'uB',
-			...(coarse ? ['uCoarseA', 'uCoarseB'] : []),
-			...(model ? ['uModelInner', 'uModelOuter'] : []),
+			'uModelInner',
+			'uModelOuter',
 			...(far ? ['uFar'] : []),
-			...emissionSamplers(parts)
+			...emissionSamplers(parts),
+			'uNoise'
 		];
 		const volume = (texture: WebGLTexture) => ({ target: gl.TEXTURE_3D, texture });
 		this.textures = [
 			...nest.textures.map(volume),
-			...grid.textures.map(volume),
-			...(model?.textures ?? []).map(volume),
+			...model.textures.map(volume),
 			...(far?.textures.textures ?? []).map(volume),
-			...(emission ? emission.textures.bindings(parts, gl) : [])
+			...(emission ? emission.textures.bindings(parts, gl) : []),
+			{ target: gl.TEXTURE_2D, texture: this.noise }
 		];
-		const boxes = coarse && coarseUniforms(coarse, entry.size);
 		const made: MarchProgram[] = [];
 		const program = (kind: MapKind, size: number, stars: boolean) => {
 			const light = { stars, parts, emission: emission?.meta ?? null };
 			const fragment = fragmentShader(
 				nest,
 				meta,
-				entry,
 				kind === 'screen' ? steps.screen : steps.sky,
 				kind,
 				size,
 				far?.entry ?? null,
 				light,
 				tier,
-				clouds,
-				coarse
+				clouds
 			);
-			const marched = new MarchProgram(renderer, fragment, samplers, meta, boxes);
+			const marched = new MarchProgram(renderer, fragment, samplers, meta);
 			made.push(marched);
 			return marched;
 		};
@@ -572,6 +450,7 @@ export class GlowMarch {
 			this.alone = parts.halpha || parts.scatter ? program('sky', sunSize, false) : null;
 		} catch (err) {
 			for (const p of made) p.pass.dispose();
+			gl.deleteTexture(this.noise);
 			throw err;
 		}
 	}
@@ -607,7 +486,6 @@ export class GlowMarch {
 				gl.uniform3f(program.uOrigin, origin[0], origin[1], origin[2]);
 				gl.uniform1f(program.uCut, cut);
 				gl.uniform1f(program.uJitter, jitter);
-				if (program.uCoarseOn) gl.uniform1i(program.uCoarseOn, this.coarseReads ? 1 : 0);
 				if (view) {
 					gl.uniformMatrix3fv(program.uRayAxes, false, view.axes);
 					gl.uniform4f(program.uLens, ...view.lens);
@@ -622,5 +500,31 @@ export class GlowMarch {
 	dispose(): void {
 		this.screen.pass.dispose();
 		this.alone?.pass.dispose();
+		this.renderer.getContext().deleteTexture(this.noise);
 	}
+}
+
+/** The jitter's tile as a float texture, read texel by texel. */
+function noiseTexture(renderer: WebGLRenderer): WebGLTexture {
+	const gl = renderer.getContext() as WebGL2RenderingContext;
+	const texture = gl.createTexture();
+	renderer.state.bindTexture(gl.TEXTURE_2D, texture);
+	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+	gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.R32F,
+		BLUE_NOISE_SIZE,
+		BLUE_NOISE_SIZE,
+		0,
+		gl.RED,
+		gl.FLOAT,
+		blueNoise()
+	);
+	for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+		gl.texParameteri(gl.TEXTURE_2D, name, gl.NEAREST);
+	renderer.state.unbindTexture();
+	return texture;
 }

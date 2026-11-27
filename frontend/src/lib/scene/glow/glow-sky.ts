@@ -1,10 +1,11 @@
 /**
  * The light of the stars that do not draw as points, on the sky.
  *
- * The tree draws the stars to a limit. The rest of its light is in a grid
- * (`grid.ts`). Each frame that the camera moves, a march through that grid and
- * the dust draws the view from the camera into a target at a part of the
- * screen's resolution, and the composite scales it up. So the glow is a
+ * The tree draws the stars to a limit. The light of the stars fainter than it
+ * is the model's (`model.ts`), the same wherever the catalogue is deep or
+ * thin. Each frame that the camera moves, a march through the model and the
+ * dust draws the view from the camera into a target at a part of the screen's
+ * resolution, and the composite scales it up. So the glow is a
  * function of the camera's pose alone, and it shows the pose of the frame it
  * draws in. At rest a few more passes, each with another fixed jitter and
  * another fixed place in the texel, blend in, and then it does no work.
@@ -12,9 +13,6 @@
  * Its cut and its exposure are fixed by the camera's place, never by the drawn
  * limit, the nodes that load or the sky, so the glow holds still while they
  * change.
- *
- * Model light (`model.ts`) adds the light the catalogue lacks, so the whole
- * Galaxy draws from any place.
  *
  * Light that is not starlight (`emission.ts`) is in the march. Inside the solar
  * system the skybox is the sky, and it holds none of it, so a map of the
@@ -61,19 +59,18 @@ import { ALL_PARTS, EmissionTextures, type EmissionParts, type EmissionRegions }
 import {
 	fetchGlowMetadata,
 	fetchGlowVolume,
-	type GlowGridTier,
 	type GlowMetadata,
+	type GlowTier,
 	type GlowVolume
-} from './grid';
+} from './volume';
 import type { CloudBox } from './clouds';
 import type { FarDustEntry } from './far-dust';
-import type { CoarseLayout } from './prefilter';
 import { GlowMarch, subTexel, type MarchView } from './march';
 import { GlowRegions } from './regions';
 
 /** How a device draws the glow. */
 export interface GlowPlan {
-	grid: GlowGridTier;
+	tier: GlowTier;
 	/** The screen target is the view in CSS pixels over this, on each side. */
 	divisor: number;
 	/** Steps of a ray's first span. */
@@ -87,8 +84,6 @@ export interface GlowPlan {
 /** What the starfield knows of this frame. */
 export interface GlowFrame {
 	camera: PerspectiveCamera;
-	/** Token of the tree that draws. */
-	tree: string | null;
 	/** Camera, in tree coordinates. */
 	at: Vec3;
 	/** Tree positions to the scene, column-major, with the scale of the tree. */
@@ -120,9 +115,9 @@ const SUN_STEPS = 48;
 /** Texels on a face of the sky's cube as the glow reads it: 0.35 degrees
  *  each, wider than the parallax of the bright stars near the join. */
 const SKYBOX_FACE_TEXELS = 256;
-/** Share of the march past which the label says the view is model: the model
- *  holds 0.321 of the glow's light at the Sun, and the label needs 0.25. */
-const LABEL_JOIN_SHARE = 0.25 / 0.321;
+/** Share of the march past which the label says the view is model: the label
+ *  needs 0.25 of the glow, and the march's glow is all model. */
+const LABEL_JOIN_SHARE = 0.25;
 
 /** The skybox as the glow reads it past the join. */
 export interface SkyboxSource {
@@ -143,11 +138,15 @@ const FLIP_X = new Matrix3().set(-1, 0, 0, 0, 1, 0, 0, 0, 1);
  *  to nest axes and the lens. */
 const POSE_LENGTH = 3 + 9 + 4;
 /**
- * A move of the camera under this share of the finest cell of the dust is no
- * new pose. The march cannot show it, and with the focus on a body the camera
- * moves with time: it would start again at pass 0 in each frame.
+ * A move of the camera under this share of the finest cell of the dust, or a
+ * change of its axes or lens under `POSE_TURN`, is no new pose. The march cannot
+ * show it, and with the focus on a body the camera moves with time and its axes
+ * by rounding: the target would start again at pass 0 in each frame and never
+ * settle, and a frame that happened to round the same would blend in a pass.
  */
 const POSE_SHIFT_CELLS = 1e-4;
+/** Radians: far under a texel of any target. */
+const POSE_TURN = 1e-7;
 
 /** The median frame (ms) after a march of a new pose over which a device is
  *  too slow for its plan. */
@@ -186,15 +185,11 @@ export class GlowSky {
 	/** The last frame marched a new pose: this frame's length is its cost. */
 	private marchedPose = false;
 	private readonly load: GpuLoad<GlowMetadata, GlowVolume>;
-	private grid: VolumeTextures | null = null;
 	private model: VolumeTextures | null = null;
 	private emission: EmissionTextures | null = null;
 	private regionRows: EmissionRegions | null = null;
 	/** Boxes of the Magellanic Clouds, where the march takes steps of its own. */
 	private clouds: CloudBox[] = [];
-	/** The coarse copies of the grid, the last two textures of `grid`. */
-	private coarse: CoarseLayout | null = null;
-	private coarseReads = true;
 	/** The parts of the emission that draw: all of them, but in the gates. */
 	private parts: EmissionParts = ALL_PARTS;
 	/** The emission alone from the Sun, over the skybox, and its passes. */
@@ -235,7 +230,8 @@ export class GlowSky {
 	private readonly buffer = new Vector2();
 	/** The camera on nest axes, this frame. */
 	private at: Vec3 = [0, 0, 0];
-	/** The grid's inputs were checked against what draws, once a session. */
+	/** The nest the emission was made through was checked against the one that
+	 *  draws, once a session. */
 	private inputsChecked = false;
 	private passesMarched = 0;
 	/** For the gates: the passes at rest stop after this many. */
@@ -255,7 +251,7 @@ export class GlowSky {
 		this.load = new GpuLoad(
 			renderer,
 			'glow',
-			'the grid',
+			'the model',
 			{
 				metadata: fetchGlowMetadata,
 				received: (meta, volume) => this.received(meta, volume),
@@ -272,15 +268,15 @@ export class GlowSky {
 		this.usePlan(plan && stepDown(plan, this.rung));
 	}
 
-	/** On the same grid tier the grid stays, and only what is built on it is made
+	/** On the same tier the data stays, and only what is built on it is made
 	 *  again. A new divisor needs only a new target, which the next march makes. */
 	private usePlan(plan: GlowPlan | null): void {
 		const old = this.plan;
 		this.plan = plan;
 		const built =
 			plan?.steps === old?.steps && plan?.passes === old?.passes && plan?.sunSize === old?.sunSize;
-		if (plan?.grid === old?.grid && built) return;
-		if (plan?.grid !== old?.grid || this.renderer.getContext().isContextLost()) {
+		if (plan?.tier === old?.tier && built) return;
+		if (plan?.tier !== old?.tier || this.renderer.getContext().isContextLost()) {
 			this.load.restart(true);
 		} else if (this.load.phase === 'ready') {
 			this.rebuild();
@@ -298,20 +294,18 @@ export class GlowSky {
 	private release(live: boolean): void {
 		this.releaseBuild(live);
 		if (live) {
-			this.grid?.dispose();
 			this.model?.dispose();
 			this.far?.textures.dispose();
 			this.emission?.dispose();
 		}
-		this.grid = this.model = null;
+		this.model = null;
 		this.far = null;
 		this.emission = null;
 		this.regionRows = null;
 		this.clouds = [];
-		this.coarse = null;
 	}
 
-	/** Free what the build made on the grid. */
+	/** Free what the build made on the data. */
 	private releaseBuild(live: boolean): void {
 		if (live) {
 			this.screen?.dispose();
@@ -328,8 +322,8 @@ export class GlowSky {
 		this.sunEmission = this.inside = this.regions = null;
 	}
 
-	/** Build the march, the targets and the composites again on the grid as it
-	 *  is. The grid does not depend on the dust's nest or on the plan's shape. */
+	/** Build the march, the targets and the composites again on the data as it
+	 *  is. The data does not depend on the dust's nest or on the plan's shape. */
 	private rebuild(): void {
 		this.releaseBuild(true);
 		this.reset();
@@ -346,16 +340,6 @@ export class GlowSky {
 		this.onChange();
 	}
 
-	/** Debug menu: off, the march reads the grid itself at every width, as
-	 *  it did before the coarse copies. The pose is marched again. */
-	setCoarseReads(on: boolean): void {
-		if (on === this.coarseReads) return;
-		this.coarseReads = on;
-		if (this.march) this.march.coarseReads = on;
-		this.reset();
-		this.onChange();
-	}
-
 	/** For the gate scripts: march no more than `passes` passes of a pose, so
 	 *  pass 0 alone can be read at rest. The pose is marched again. */
 	limitPasses(passes: number): void {
@@ -365,7 +349,7 @@ export class GlowSky {
 	}
 
 	/** For the gate scripts: the parts of the emission that draw. The march is
-	 *  built again on the grid as it is. With none, the glow draws as on a host
+	 *  built again on the data as it is. With none, the glow draws as on a host
 	 *  with no emission. */
 	setEmission(parts: EmissionParts): void {
 		this.parts = { ...parts };
@@ -376,31 +360,18 @@ export class GlowSky {
 	/** A throw here makes the load try again. So the fields change only once
 	 *  every texture is made, and a throw frees what it made. */
 	private received(meta: GlowMetadata, volume: GlowVolume): LoadPhase {
-		const { size, shells } = volume.entry;
-		const { model, far, emission, coarse } = volume;
+		const { model, far, emission } = volume;
 		const made: { dispose(): void }[] = [];
 		const keep = <T extends { dispose(): void }>(textures: T): T => {
 			made.push(textures);
 			return textures;
 		};
 		try {
-			const textures = [volume.a, volume.b].map((data) => ({
-				size: [size, size, shells] as Vec3,
-				data
-			}));
-			if (coarse) {
-				const { width, height } = coarse.layout;
-				for (const data of [coarse.a, coarse.b])
-					textures.push({ size: [width, height, shells], data });
-			}
-			const grid = keep(new VolumeTextures(this.renderer, textures, 'rgba16f'));
+			const boxes = keep(new VolumeTextures(this.renderer, [model.inner, model.outer], 'r16f'));
 			const lines =
 				emission && meta.emission
 					? keep(new EmissionTextures(this.renderer, emission, meta.emission))
 					: null;
-			const boxes = model
-				? keep(new VolumeTextures(this.renderer, [model.inner, model.outer], 'r16f'))
-				: null;
 			const farDust = far
 				? {
 						textures: keep(
@@ -409,11 +380,9 @@ export class GlowSky {
 						entry: far.entry
 					}
 				: null;
-			this.grid = grid;
 			this.emission = lines;
 			this.regionRows = emission?.regions ?? null;
 			this.clouds = volume.clouds;
-			this.coarse = coarse?.layout ?? null;
 			this.model = boxes;
 			this.far = farDust;
 		} catch (err) {
@@ -423,7 +392,7 @@ export class GlowSky {
 		return 'uploading';
 	}
 
-	/** The grid, then the model, the far dust and the emission, a few slices a frame. */
+	/** The model, then the far dust and the emission, a few slices a frame. */
 	private uploads(volumes: (VolumeTextures | EmissionTextures | null | undefined)[]) {
 		const all = volumes.filter((v): v is VolumeTextures | EmissionTextures => !!v);
 		return {
@@ -438,7 +407,7 @@ export class GlowSky {
 
 	private build(
 		nest: NestTextures,
-		grid: VolumeTextures,
+		model: VolumeTextures,
 		plan: GlowPlan,
 		meta: GlowMetadata,
 		rotation: Mat3Rows
@@ -447,19 +416,15 @@ export class GlowSky {
 		this.march = new GlowMarch(
 			renderer,
 			nest,
-			grid,
-			this.model,
+			model,
 			this.far,
 			meta,
-			meta.tiers[plan.grid],
 			{ screen: plan.steps, sky: SUN_STEPS },
 			plan.sunSize,
-			plan.grid,
+			plan.tier,
 			emission && meta.emission ? { meta: meta.emission, textures: emission, parts } : null,
-			this.clouds,
-			this.coarse
+			this.clouds
 		);
-		this.march.coarseReads = this.coarseReads;
 		const [a, b, c] = rotation;
 		const axes = new Matrix3().set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]);
 		this.rays = new ViewRays(axes);
@@ -479,42 +444,39 @@ export class GlowSky {
 		this.nest = nest;
 	}
 
-	/** The export made the grid from a tree and a nest. Others still draw: a
+	/** The export made the emission through a nest. Another still draws: a
 	 *  Milky Way a little stale is better than none. */
-	private checkInputs(meta: GlowMetadata, tree: string | null): void {
+	private checkInputs(meta: GlowMetadata): void {
 		if (this.inputsChecked) return;
 		this.inputsChecked = true;
-		const { inputs } = meta;
 		const nest = this.dust.token;
-		if (inputs.tree === tree && inputs.dust === nest) return;
-		console.warn(
-			`[glow] the grid is of tree ${inputs.tree} and nest ${inputs.dust}; this page draws tree ${tree} and nest ${nest}`
-		);
+		if (meta.inputs.dust === nest) return;
+		console.warn(`[glow] the glow is of nest ${meta.inputs.dust}; this page draws nest ${nest}`);
 	}
 
 	/** Per drawn frame, after the dust has updated and the camera has its pose. */
 	update(frame: GlowFrame): void {
 		if (this.marchedPose) this.judge(frame.dtMs);
 		this.marchedPose = false;
-		const { load, plan, grid } = this;
+		const { load, plan, model } = this;
 		const nest = this.dust.marchNest;
 		if (this.nest && this.nest !== nest) this.rebuild();
 		if (load.phase === 'idle' && frame.active && plan && nest) {
-			load.start((meta) => fetchGlowVolume(meta, plan.grid));
+			load.start((meta) => fetchGlowVolume(meta, plan.tier));
 		}
 		const { meta } = load;
 		const rotation = this.dust.frame?.rotation_to_icrs;
-		if (load.phase === 'uploading' && grid && nest && plan && meta && rotation) {
-			this.checkInputs(meta, frame.tree);
+		if (load.phase === 'uploading' && model && nest && plan && meta && rotation) {
+			this.checkInputs(meta);
 			load.upload(
-				this.uploads([grid, this.model, this.far?.textures, this.emission]),
-				() => this.build(nest, grid, plan, meta, rotation),
+				this.uploads([model, this.far?.textures, this.emission]),
+				() => this.build(nest, model, plan, meta, rotation),
 				noGlow
 			);
 		}
-		if (load.phase !== 'ready' || !rotation || !plan) return;
+		if (load.phase !== 'ready' || !rotation || !plan || !meta) return;
 		this.at = treeToNest(rotation, frame.at);
-		this.placeGain = placeGain(this.at, meta?.model?.centre_pc ?? null);
+		this.placeGain = placeGain(this.at, meta.model.centre_pc);
 		this.setSceneToTree(frame);
 		this.rays?.set(frame.camera, this.sceneToTree);
 		if (this.enabled) this.marchSun(plan);
@@ -599,11 +561,11 @@ export class GlowSky {
 		let same =
 			this.posed &&
 			Math.hypot(at[0] - pose[0], at[1] - pose[1], at[2] - pose[2]) <= this.poseShift &&
-			x === pose[12] &&
-			y === pose[13] &&
-			z === pose[14] &&
-			w === pose[15];
-		for (let i = 0; same && i < 9; i++) same = axes[i] === pose[3 + i];
+			Math.abs(x - pose[12]) <= POSE_TURN &&
+			Math.abs(y - pose[13]) <= POSE_TURN &&
+			Math.abs(z - pose[14]) <= POSE_TURN &&
+			Math.abs(w - pose[15]) <= POSE_TURN;
+		for (let i = 0; same && i < 9; i++) same = Math.abs(axes[i] - pose[3 + i]) <= POSE_TURN;
 		if (same) return true;
 		pose.set(at);
 		pose.set(axes, 3);
@@ -698,7 +660,6 @@ export class GlowSky {
 	get modelInView(): boolean {
 		return (
 			this.load.phase === 'ready' &&
-			!!this.load.meta?.model &&
 			this.fade.share > 0 &&
 			joinShare(Math.hypot(...this.at)) >= LABEL_JOIN_SHARE
 		);
@@ -716,7 +677,7 @@ export class GlowSky {
 		const rotation = this.dust.frame?.rotation_to_icrs;
 		const { meta } = this.load;
 		if (!rotation || !meta) return 1;
-		return placeGain(treeToNest(rotation, at), meta.model?.centre_pc ?? null);
+		return placeGain(treeToNest(rotation, at), meta.model.centre_pc);
 	}
 
 	/** True while a frame would change what draws. */

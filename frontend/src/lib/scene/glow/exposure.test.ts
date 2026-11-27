@@ -10,6 +10,7 @@ import {
 	JOIN_FULL_PC,
 	OUTSIDE_GAIN_MAG,
 	PLACE_GAIN_MAG,
+	discGain,
 	joinShare,
 	placeGain
 } from './exposure';
@@ -34,13 +35,13 @@ describe('placeGain', () => {
 	});
 
 	it('rises with distance in the plane to the band’s gain deep in the disc', () => {
-		expect(mag(placeGain([-1, 0, 0], null))).toBeCloseTo(PLACE_GAIN_MAG * joinShare(1), 6);
-		expect(mag(placeGain([-JOIN_FULL_PC, 0, 0], null))).toBeCloseTo(PLACE_GAIN_MAG, 6);
-		expect(mag(placeGain([-100, 0, 10], null))).toBeGreaterThan(PLACE_GAIN_MAG - 0.02);
-		expect(mag(placeGain([-1000, 300, 100], null))).toBeGreaterThan(PLACE_GAIN_MAG - 0.01);
+		expect(mag(discGain([-1, 0, 0]))).toBeCloseTo(PLACE_GAIN_MAG * joinShare(1), 6);
+		expect(mag(discGain([-JOIN_FULL_PC, 0, 0]))).toBeCloseTo(PLACE_GAIN_MAG, 6);
+		expect(mag(discGain([-100, 0, 10]))).toBeGreaterThan(PLACE_GAIN_MAG - 0.02);
+		expect(mag(discGain([-1000, 300, 100]))).toBeGreaterThan(PLACE_GAIN_MAG - 0.01);
 		let last = 1;
 		for (let d = 1e-3; d < 2e4; d *= 1.2) {
-			const gain = placeGain([d, 0, 0], null);
+			const gain = discGain([d, 0, 0]);
 			expect(gain).toBeGreaterThanOrEqual(last);
 			expect(mag(gain)).toBeLessThanOrEqual(PLACE_GAIN_MAG + 1e-12);
 			last = gain;
@@ -53,19 +54,19 @@ describe('placeGain', () => {
 		let last = 0;
 		for (let d = join; d < 2 * JOIN_FULL_PC; d *= 1.05) {
 			const j = joinShare(d);
-			const sky = placeGain([d, 0, 0], null) * (j * ratio + 1 - j);
+			const sky = discGain([d, 0, 0]) * (j * ratio + 1 - j);
 			expect(sky).toBeGreaterThanOrEqual(last);
 			last = sky;
 		}
 	});
 
 	it('falls with height above the plane in the disc', () => {
-		expect(placeGain([0, 0, 8000], null)).toBeLessThan(1.4);
-		expect(placeGain([0, 0, -8000], null)).toBe(placeGain([0, 0, 8000], null));
+		expect(discGain([0, 0, 8000])).toBeLessThan(1.4);
+		expect(discGain([0, 0, -8000])).toBe(discGain([0, 0, 8000]));
 	});
 
 	it('rises with the distance from the Galactic centre past the Sun’s, and falls nearer it', () => {
-		const centre = (at: Vec3) => placeGain(at, CENTRE) / placeGain(at, null);
+		const centre = (at: Vec3) => placeGain(at, CENTRE) / discGain(at);
 		// Within the disc the part far outside is 1, so this is the centre's part.
 		expect(centre(fromCentre(12_000, [-1, 0, 0]))).toBeCloseTo(
 			(12_000 / Math.hypot(...CENTRE)) ** CENTRE_FAR_POWER,
@@ -93,7 +94,7 @@ describe('placeGain', () => {
 		const full = outside(FAR_FULL_PC);
 		// The disc's part, a few percent at 30 kpc above it, is all that changes.
 		expect(Math.abs(mag(outside(1e5) / full))).toBeLessThan(0.03);
-		expect(mag(full / placeGain(fromCentre(FAR_FULL_PC, [0, 0, 1]), null))).toBeCloseTo(
+		expect(mag(full / discGain(fromCentre(FAR_FULL_PC, [0, 0, 1])))).toBeCloseTo(
 			OUTSIDE_GAIN_MAG + mag(FAR_FULL_PC / Math.hypot(...CENTRE)),
 			3
 		);
@@ -108,14 +109,11 @@ describe('placeGain', () => {
 		}
 	});
 
-	it('takes the Galactic centre from the model, and has the disc’s gain alone without one', () => {
+	it('takes the Galactic centre from the model, beside the disc’s part', () => {
 		const moved: Vec3 = [CENTRE[0] + 5_000, CENTRE[1] - 2_000, CENTRE[2]];
 		const at: Vec3 = [-3_000, 22_000, 400];
 		expect(placeGain(at, CENTRE)).not.toBeCloseTo(placeGain(at, moved), 3);
-		expect(placeGain(at, null)).toBeCloseTo(
-			10 ** ((0.4 * PLACE_GAIN_MAG) / (1 + (400 / 4_000) ** 2)),
-			5
-		);
+		expect(discGain(at)).toBeCloseTo(10 ** ((0.4 * PLACE_GAIN_MAG) / (1 + (400 / 4_000) ** 2)), 5);
 	});
 });
 

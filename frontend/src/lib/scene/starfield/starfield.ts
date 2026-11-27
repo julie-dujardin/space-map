@@ -684,7 +684,6 @@ export class StarfieldSystem {
 		this.updateDust(cam, drawing, nowMs, dtMs);
 		this.glow?.update({
 			camera,
-			tree: this.tree?.token ?? null,
 			at: cam,
 			treeToScene: this.matrix,
 			treeScale: PC_SCENE,

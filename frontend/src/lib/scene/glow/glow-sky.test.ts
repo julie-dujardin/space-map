@@ -60,7 +60,7 @@ const net = vi.hoisted(() => ({
 	metadata: null as (() => Promise<unknown>) | null,
 	volumes: 0,
 	emission: false,
-	/** More of the glow's data, as the model. */
+	/** More of the glow's data, as the far dust. */
 	extra: {} as Record<string, unknown>
 }));
 
@@ -113,8 +113,8 @@ vi.mock('./march', async (importActual) => ({
 			// On a lost context the march does not link.
 			if (gl.failMarch) throw new Error('dust march: link failed');
 			gl.marches++;
-			gl.steps.push(args[7]);
-			const emission = args[10] as { parts: { halpha: boolean; scatter: boolean } } | null;
+			gl.steps.push(args[5]);
+			const emission = args[8] as { parts: { halpha: boolean; scatter: boolean } } | null;
 			gl.parts.push(emission?.parts ?? null);
 			this.emissionAlone = !!emission && (emission.parts.halpha || emission.parts.scatter);
 			gl.live.add(this);
@@ -193,15 +193,16 @@ vi.mock('./regions', () => ({
 	}
 }));
 
-vi.mock('./grid', async (importActual) => ({
-	...(await importActual<typeof import('./grid')>()),
+vi.mock('./volume', async (importActual) => ({
+	...(await importActual<typeof import('./volume')>()),
 	fetchGlowMetadata: () => net.metadata!(),
 	fetchGlowVolume: async () => {
 		net.volumes++;
+		const box = { size: [2, 2, 2], data: new Uint16Array(8) };
 		return {
-			entry: { size: 2, shells: 2 },
-			a: new Uint16Array(32),
-			b: new Uint16Array(32),
+			model: { inner: box, outer: box },
+			clouds: [],
+			far: null,
 			emission: net.emission
 				? { halpha: {}, scatter: {}, regions: { light: new Float32Array(3) } }
 				: null,
@@ -210,19 +211,18 @@ vi.mock('./grid', async (importActual) => ({
 	}
 }));
 
-const TREE = 'tree-token';
 const NEST = 'nest-token';
+const CENTRE: Vec3 = [8_277, 0, -21];
 const META = {
 	format: 1,
 	token: 'abc',
-	inputs: { tree: TREE, dust: NEST },
+	inputs: { dust: NEST },
 	distribution: 'open',
-	tiers: { high: {}, low: {} }
+	model: { centre_pc: CENTRE }
 };
-const PLAN: GlowPlan = { grid: 'high', divisor: 2, steps: 32, passes: 4, sunSize: 64 };
+const PLAN: GlowPlan = { tier: 'high', divisor: 2, steps: 32, passes: 4, sunSize: 64 };
 /** The finest cell of the fake nest is 2 pc. */
 const nest = () => ({ levels: [{ half: [250, 250, 250], size: [250, 250, 250] }] });
-const CENTRE: Vec3 = [8_277, 0, -21];
 /** Past the join, where the stars draw. */
 const OUT: Vec3 = [100, 0, 10];
 
@@ -279,7 +279,6 @@ function frame(at: Vec3, extra: Partial<GlowFrame> = {}): GlowFrame {
 	clock += 16;
 	return {
 		camera,
-		tree: TREE,
 		at,
 		treeToScene: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
 		treeScale: 1,
@@ -364,7 +363,7 @@ describe('loading', () => {
 		expect(glow.stats().phase).toBe('idle');
 		dust.marchNest = nest();
 		await ready(glow);
-		// The grid, the march and the composites of the march and the skybox; the
+		// The model, the march and the composites of the march and the skybox; the
 		// screen target comes with the first pose.
 		expect(gl.live.size).toBe(4);
 		expect(net.volumes).toBe(1);
@@ -379,7 +378,7 @@ describe('loading', () => {
 		expect(net.volumes).toBe(0);
 	});
 
-	it('draws nothing, and is not busy, where the host has no grid', async () => {
+	it('draws nothing, and is not busy, where the host has no model', async () => {
 		net.metadata = async () => null;
 		const glow = make();
 		glow.update(frame([0, 0, 0]));
@@ -400,9 +399,9 @@ describe('loading', () => {
 });
 
 describe('a load whose textures fail', () => {
-	it('frees the grid when the model does not upload, so the retry holds one grid', async () => {
-		const box = { size: [2, 2, 2], data: new Uint16Array(8) };
-		net.extra = { model: { inner: box, outer: box } };
+	it('frees the model when the far dust does not upload, so the retry holds one model', async () => {
+		const entry = { floor: 1e-6, top: 1, half_extent_pc: [1, 1, 1], centre_pc: [0, 0, 0] };
+		net.extra = { far: { entry, size: [2, 2, 2], codes: new Uint8Array(8) } };
 		gl.failVolumeAt = 2;
 		const volumes = () => [...gl.live].filter((o) => 'volume' in o).length;
 		const glow = make();
@@ -539,6 +538,22 @@ describe('the march from the camera', () => {
 		expect(screenRuns().at(-1)).toMatchObject({ weight: 1, origin: [100 + 3e-4, 0, 10] });
 	});
 
+	it('takes axes that differ by rounding as the same pose, so the passes settle', async () => {
+		const glow = make();
+		await ready(glow);
+		// A camera that follows a body: its axes change in the last bits each frame.
+		for (let i = 0; i < 20; i++) {
+			turn(i % 2 ? 1e-15 : 0);
+			glow.update(frame(OUT));
+		}
+		expect(screenRuns().map((run) => run.weight)).toEqual([1, 1 / 2, 1 / 3, 1 / 4]);
+		// A turn of a texel is a new pose.
+		turn(1e-3);
+		glow.update(frame(OUT));
+		expect(screenRuns().at(-1)).toMatchObject({ weight: 1 });
+		turn(0);
+	});
+
 	it('sizes the target from CSS pixels, so a pixel ratio of 2 marches as many rays as 1', async () => {
 		gl.pixelRatio = 2;
 		const glow = make();
@@ -649,7 +664,7 @@ describe('a slow device', () => {
 		const glow = make();
 		await ready(glow);
 		fly(glow, 31, 40, 0);
-		glow.setPlan({ ...PLAN, grid: 'low', divisor: 4 });
+		glow.setPlan({ ...PLAN, tier: 'low', divisor: 4 });
 		await ready(glow);
 		glow.update(frame(OUT));
 		expect(screenRuns().at(-1)?.size).toEqual([200, 113]);
@@ -658,7 +673,6 @@ describe('a slow device', () => {
 
 describe('exposure', () => {
 	it('is the Sun’s times the gain by place, and nothing else', async () => {
-		net.metadata = async () => ({ ...META, model: { centre_pc: CENTRE } });
 		const glow = make();
 		await ready(glow);
 		for (const at of [OUT, [0, 0, 8000], [8_277, 30_000, -21]] as Vec3[]) {
@@ -669,7 +683,6 @@ describe('exposure', () => {
 	});
 
 	it('gives the dots the gain it draws with, and none where no glow can draw', async () => {
-		net.metadata = async () => ({ ...META, model: { centre_pc: CENTRE } });
 		const glow = make();
 		expect(glow.dotsGain(OUT)).toBe(1);
 		await ready(glow);
@@ -688,7 +701,6 @@ describe('exposure', () => {
 
 describe('the label', () => {
 	it('says the view is model while the glow of a model shows', async () => {
-		net.metadata = async () => ({ ...META, model: { centre_pc: CENTRE } });
 		const glow = make();
 		await ready(glow);
 		settle(glow, [0, 0, 0], { drawing: false, share: 0 });
@@ -700,8 +712,10 @@ describe('the label', () => {
 	});
 
 	it('never says so on a host with no model', async () => {
+		net.metadata = async () => null;
 		const glow = make();
-		await ready(glow);
+		glow.update(frame(OUT));
+		await vi.advanceTimersByTimeAsync(0);
 		settle(glow, OUT);
 		expect(glow.modelInView).toBe(false);
 	});
@@ -712,7 +726,7 @@ describe('plan changes', () => {
 		const glow = make();
 		await ready(glow);
 		settle(glow, OUT);
-		glow.setPlan({ ...PLAN, grid: 'low', divisor: 4 });
+		glow.setPlan({ ...PLAN, tier: 'low', divisor: 4 });
 		expect(gl.live.size).toBe(0);
 		await ready(glow);
 		settle(glow, OUT);
@@ -724,7 +738,7 @@ describe('plan changes', () => {
 		expect(glow.busy()).toBe(false);
 	});
 
-	it('keeps the grid on a change of divisor, steps or passes, and builds the rest again', async () => {
+	it('keeps the model on a change of divisor, steps or passes, and builds the rest again', async () => {
 		const glow = make();
 		await ready(glow);
 		settle(glow, OUT);
@@ -763,7 +777,7 @@ describe('plan changes', () => {
 		expect(screenRuns()).toHaveLength(PLAN.passes);
 	});
 
-	it('keeps the grid when the dust’s nest changes under it, and builds the rest again', async () => {
+	it('keeps the model when the dust’s nest changes under it, and builds the rest again', async () => {
 		const glow = make();
 		await ready(glow);
 		settle(glow, OUT);
@@ -773,13 +787,13 @@ describe('plan changes', () => {
 		await ready(glow);
 		settle(glow, OUT);
 		expect(gl.live.size).toBe(5);
-		// Only the grid is from before, and it was not asked for again.
+		// Only the model is from before, and it was not asked for again.
 		expect([...gl.live].filter((object) => before.has(object))).toHaveLength(1);
 		expect(net.volumes).toBe(1);
 		expect(gl.marches).toBe(2);
 	});
 
-	it('waits with the grid while the dust has no nest on the GPU', async () => {
+	it('waits with the model while the dust has no nest on the GPU', async () => {
 		const glow = make();
 		await ready(glow);
 		dust.marchNest = null;
@@ -828,24 +842,24 @@ describe('plan changes', () => {
 	});
 });
 
-describe('the inputs of the grid', () => {
+describe('the nest of the glow', () => {
 	const stale = () =>
-		warn.mock.calls.filter((call) => String(call[0]).includes('the grid is of')).length;
+		warn.mock.calls.filter((call) => String(call[0]).includes('the glow is of')).length;
 
-	it('draw with no warning when they are the tree and the nest that draw', async () => {
+	it('draws with no warning when it is the nest that draws', async () => {
 		const glow = make();
 		await ready(glow);
 		expect(stale()).toBe(0);
 	});
 
-	it('still draw from another tree or nest, with one warning a session', async () => {
+	it('still draws from another nest, with one warning a session', async () => {
 		dust.token = 'another-nest';
 		const glow = make();
 		await ready(glow);
 		settle(glow, OUT);
 		expect(gl.composites[0].length).toBeGreaterThan(0);
 		expect(stale()).toBe(1);
-		glow.setPlan({ ...PLAN, grid: 'low' });
+		glow.setPlan({ ...PLAN, tier: 'low' });
 		await ready(glow);
 		expect(stale()).toBe(1);
 	});
@@ -1003,7 +1017,7 @@ describe('light that is not starlight', () => {
 		settle(glow, OUT, { skybox: 0 });
 		expect(gl.parts.at(-1)).toEqual({ halpha: false, scatter: false, regions: false });
 		expect(gl.runs.some((run) => !run.screen)).toBe(false);
-		// The grid, the emission's textures, the march, the composites of the
+		// The model, the emission's textures, the march, the composites of the
 		// march and the skybox and the target; no map of the emission alone, no
 		// composite for it, no regions.
 		expect(gl.live.size).toBe(6);

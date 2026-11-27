@@ -1,18 +1,20 @@
 /**
  * Model light of the whole Galaxy (`docs/export-format/glow.md`, "Model light"):
- * the light the catalogue lacks, smooth and with no stars. It sits in two boxes
- * about the Galactic centre, one R16F channel coloured by a table, so a sample
- * reads it with one fetch.
+ * smooth light of the expected stars, with no stars of its own. It sits in two
+ * boxes about the Galactic centre, one R16F channel coloured by a table, so a
+ * sample reads it with one fetch.
  *
- * The catalogue's grid fades out with distance from the Sun as the residual was
- * built, so from far away the glow is the model alone.
+ * The stars brighter than the cut draw as dots, so the glow takes the share of
+ * the light in stars fainter than it, from the catalogue's column at the Sun.
+ * That share is the same everywhere, so where the catalogue is deep and where
+ * it is thin the glow is the same.
  */
 
 import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
 import { fetchExtrasolarFile } from '$lib/fetch/extrasolar/files';
 import { NestFormatError } from '$lib/scene/dust/nest';
 import type { Vec3 } from '$lib/scene/dust/octahedral';
-import type { GlowGridTier } from './grid';
+import type { GlowTier } from './volume';
 import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
 
 export interface ModelBox {
@@ -37,15 +39,21 @@ export interface ModelColour {
 	rgb: [number, number, number][];
 }
 
+/** Share of the light per channel in stars fainter than each magnitude, which
+ *  are evenly spaced. */
+export interface ModelFainter {
+	magnitudes: number[];
+	share: [number, number, number][];
+}
+
 export interface GlowModel {
 	model: boolean;
 	texture_scale: number;
 	centre_pc: Vec3;
 	boxes: { inner: ModelBox; outer: ModelBox };
-	tiers: Record<GlowGridTier, { inner: ModelFile; outer: ModelFile }>;
+	tiers: Record<GlowTier, { inner: ModelFile; outer: ModelFile }>;
 	colour: ModelColour;
-	/** Distances from the Sun over which the grid's light fades to 0. */
-	catalogue_fade_pc: [number, number] | null;
+	fainter: ModelFainter;
 	far_side_arms: number;
 }
 
@@ -58,12 +66,35 @@ export interface ModelVolume {
 const isSize = (v: unknown): boolean =>
 	Array.isArray(v) && v.length === 3 && v.every((x) => Number.isInteger(x) && x > 0);
 
+/** The first magnitude of the fainter table and its step. The march finds an
+ *  entry from its index, so the magnitudes must be evenly spaced. */
+export function fainterAxis(fainter: ModelFainter): { first: number; step: number } {
+	const m = fainter.magnitudes;
+	const first = m[0];
+	const step = (m[m.length - 1] - first) / (m.length - 1);
+	if (!(step > 0) || m.some((x, i) => Math.abs(x - (first + i * step)) > 1e-6 * step)) {
+		throw new NestFormatError('glow metadata.json: the fainter table is not evenly spaced');
+	}
+	return { first, step };
+}
+
 /** A block the march cannot read is a format error, so the load ends there. */
 export function checkModel(model: GlowModel): void {
 	const fail = (what: string) => {
 		throw new NestFormatError(`glow metadata.json: model ${what}`);
 	};
-	const { colour, boxes, tiers, catalogue_fade_pc: fade } = model;
+	const { colour, boxes, tiers } = model;
+	// A missing table must end the load, not throw a TypeError that is retried.
+	const fainter = model.fainter as Partial<ModelFainter> | undefined;
+	const isRow = (row: unknown) => Array.isArray(row) && row.length === 3;
+	if (
+		!Array.isArray(fainter?.magnitudes) ||
+		!Array.isArray(fainter.share) ||
+		fainter.share.length !== fainter.magnitudes.length ||
+		!fainter.share.every(isRow)
+	) {
+		fail('fainter');
+	}
 	if (!(model.texture_scale > 0)) fail('texture_scale');
 	if (colour.radii < 2 || colour.heights < 2) fail('colour grid');
 	if (colour.rgb.length !== colour.radii * colour.heights + colour.shells_pc.length + 1) {
@@ -76,7 +107,7 @@ export function checkModel(model: GlowModel): void {
 	for (const tier of Object.values(tiers)) {
 		if (!isSize(tier.inner.size) || !isSize(tier.outer.size)) fail('size');
 	}
-	if (fade && !(fade[1] > fade[0])) fail('catalogue_fade_pc');
+	fainterAxis(model.fainter);
 }
 
 async function fetchBox(token: string, file: ModelFile): Promise<Uint16Array> {
@@ -96,7 +127,7 @@ async function fetchBox(token: string, file: ModelFile): Promise<Uint16Array> {
 export async function fetchModelVolume(
 	token: string,
 	model: GlowModel,
-	tier: GlowGridTier
+	tier: GlowTier
 ): Promise<ModelVolume> {
 	const { inner, outer } = model.tiers[tier];
 	const [a, b] = await Promise.all([fetchBox(token, inner), fetchBox(token, outer)]);
@@ -106,6 +137,18 @@ export async function fetchModelVolume(
 /** The colour table as the march's uniform. */
 export function modelColours(model: GlowModel): Float32Array {
 	return new Float32Array(model.colour.rgb.flat());
+}
+
+/** Distance (pc) from the Sun to the far corner of the outer box: past it the
+ *  model holds no light. */
+export function modelReach(model: GlowModel): number {
+	const half = model.boxes.outer.half_extent_pc;
+	return Math.hypot(...model.centre_pc.map((c, i) => Math.abs(c) + half[i]));
+}
+
+/** The fainter table as the march's uniform. */
+export function modelFainter(model: GlowModel): Float32Array {
+	return new Float32Array(model.fainter.share.flat());
 }
 
 /** Texture coordinate of `g` (pc from the centre) in a box, as GLSL. */
@@ -119,36 +162,24 @@ function boxUvw(box: ModelBox): string {
 }
 
 /**
- * GLSL of `catalogueWeight(p)`, the share of the grid's light at `p` (pc from
- * the Sun), and `modelLight(p)`, the model's light there per channel, on the
- * grid's scale `gridScale`. Without a model the weight is 1 and the light 0, so
- * the march draws as before.
+ * GLSL of `modelLight(p)`, the model's light at p (pc from the Sun) per
+ * channel, and `fainter(cut)`, the share of it per channel in stars fainter
+ * than the absolute magnitude `cut`.
  */
-export function modelGlsl(model: GlowModel | null, gridScale: number): string {
-	if (!model) {
-		return /* glsl */ `
-float catalogueWeight(highp vec3 p) { return 1.0; }
-vec3 modelLight(highp vec3 p) { return vec3(0.0); }
-`;
-	}
-	const { colour, boxes, catalogue_fade_pc: fade } = model;
+export function modelGlsl(model: GlowModel): string {
+	const { colour, boxes, fainter } = model;
 	const { radii, heights } = colour;
 	const plane = radii * heights;
 	const shells = colour.shells_pc
 		.map((edge) => `k += r >= ${glslFloat(edge)} ? 1 : 0;`)
 		.join('\n\t\t');
-	const weight = fade
-		? `float t = clamp((length(p) - ${glslFloat(fade[0])}) * ${glslFloat(1 / (fade[1] - fade[0]))}, 0.0, 1.0);
-	return 1.0 - t * t * (3.0 - 2.0 * t);`
-		: 'return 1.0;';
+	const axis = fainterAxis(fainter);
+	const entries = fainter.magnitudes.length;
 	return /* glsl */ `
 uniform highp sampler3D uModelInner;
 uniform highp sampler3D uModelOuter;
 uniform vec3 uModelColour[${colour.rgb.length}];
-
-float catalogueWeight(highp vec3 p) {
-	${weight}
-}
+uniform vec3 uFainter[${entries}];
 
 vec3 modelColour(highp vec3 g) {
 	float r = length(g);
@@ -166,7 +197,7 @@ vec3 modelColour(highp vec3 g) {
 	return mix(low, high, fract(b));
 }
 
-// The model's light at p per channel, on the grid's scale.
+// The model's light at p per channel: flux of M = 0 at 10 pc per pc^3.
 vec3 modelLight(highp vec3 p) {
 	highp vec3 g = p - ${glslVec3(model.centre_pc)};
 	highp vec3 a = abs(g);
@@ -176,7 +207,13 @@ vec3 modelLight(highp vec3 p) {
 	} else if (all(lessThanEqual(a, ${glslVec3(boxes.outer.half_extent_pc)}))) {
 		L = textureLod(uModelOuter, ${boxUvw(boxes.outer)}, 0.0).r;
 	}
-	return L * ${glslFloat(gridScale / model.texture_scale)} * modelColour(g);
+	return L * ${glslFloat(1 / model.texture_scale)} * modelColour(g);
+}
+
+vec3 fainter(float cut) {
+	float at = clamp((cut + ${glslFloat(-axis.first)}) * ${glslFloat(1 / axis.step)}, 0.0, ${(entries - 1.001).toFixed(3)});
+	int i = int(at);
+	return mix(uFainter[i], uFainter[i + 1], at - float(i));
 }
 `;
 }

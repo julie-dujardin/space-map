@@ -10,10 +10,9 @@
  * one brightness at any window height, while a dot takes more of a small window.
  *
  * Inside the disc the dots grow brighter as more stars draw. A gain by place
- * keeps the band readable among them there. With a model, the gain also
- * follows the distance to the Galactic centre, as the sky's mean brightness
- * falls with it, and grows far outside the Galaxy. So the model's Galaxy holds
- * the view. Away from the Sun the dots take this exposure too (`band.ts`), so
+ * keeps the band readable among them there. The gain also follows the distance
+ * to the Galactic centre, as the sky's mean brightness falls with it, and grows
+ * far outside the Galaxy. So the model's Galaxy holds the view. Away from the Sun the dots take this exposure too (`band.ts`), so
  * a dot draws the light the glow would give its star.
  */
 
@@ -84,29 +83,32 @@ export const CENTRE_NEAR_POWER = 0.5;
 export const CENTRE_LEAST_GAIN = 0.25;
 
 /**
- * Gain over the Sun's exposure from the camera's place `at` (pc from the Sun, on
- * nest axes, so z is height above the plane). It is 1 at the join and inside
+ * The part of the gain by place from the disc alone, at `at` (pc from the Sun,
+ * on nest axes, so z is height above the plane). It is 1 at the join and inside
  * it, so the join does not move, and it has no step past it.
  *
  * It rises with the march's share (`joinShare`). Toward the inner Galaxy the
  * march holds less light than the sky from the Sun (0.41 of it toward the
  * centre), so a gain that rose later would let the sky dim and then brighten
  * on a zoom out. Rising together, the frame only brightens.
- *
- * With a model, `centre` is its Galactic centre, and two more parts act: the
- * distance to the centre, so the gain falls toward the centre and rises away
- * from it, and a part far outside the Galaxy. Without a model it is null, and
- * the catalogue's glow, a ball about the Sun, takes the gain in the disc only.
  */
-export function placeGain(at: Vec3, centre: Vec3 | null): number {
+export function discGain(at: Vec3): number {
 	const rise = joinShare(Math.hypot(at[0], at[1], at[2]));
 	const up = at[2] / PLACE_HEIGHT_PC;
-	const disc = 10 ** (0.4 * ((PLACE_GAIN_MAG * rise) / (1 + up * up)));
-	if (!centre) return disc;
+	return 10 ** (0.4 * ((PLACE_GAIN_MAG * rise) / (1 + up * up)));
+}
+
+/**
+ * Gain over the Sun's exposure from the camera's place `at` (as `discGain`),
+ * with `centre` the model's Galactic centre. Beside the disc's part it falls
+ * toward the centre and rises away from it, and rises far outside the Galaxy.
+ */
+export function placeGain(at: Vec3, centre: Vec3): number {
+	const rise = joinShare(Math.hypot(at[0], at[1], at[2]));
 	const outside = 10 ** (0.4 * OUTSIDE_GAIN_MAG * outsideShare(at, centre));
 	const fromCentre = Math.hypot(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]);
 	const ratio = Math.min(fromCentre, FAR_FULL_PC) / Math.hypot(centre[0], centre[1], centre[2]);
 	const power = ratio >= 1 ? CENTRE_FAR_POWER : CENTRE_NEAR_POWER;
 	const byCentre = Math.max(ratio ** power, CENTRE_LEAST_GAIN) ** rise;
-	return disc * outside * byCentre;
+	return discGain(at) * outside * byCentre;
 }

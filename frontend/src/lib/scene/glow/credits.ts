@@ -11,7 +11,7 @@ import {
 	type NestCredit,
 	type NestMetadata
 } from '$lib/scene/dust/nest';
-import { GLOW_FORMAT } from './grid';
+import { GLOW_FORMAT } from './volume';
 
 interface GlowCreditsMetadata {
 	format: number;

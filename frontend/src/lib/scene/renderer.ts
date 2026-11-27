@@ -3452,10 +3452,6 @@ export class SceneRenderer {
 		this.haloDebug.setVisible(visible);
 	}
 
-	setGlowCoarseReads(on: boolean): void {
-		this.starfield.glow?.setCoarseReads(on);
-	}
-
 	/** Drop a "you are here" pin at lat/lon on Earth; re-pins if already set. */
 	setUserLocation(latitude: number, longitude: number): void {
 		const earth = this.bodyObjects.get(EARTH_ID);

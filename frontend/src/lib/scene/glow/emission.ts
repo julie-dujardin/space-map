@@ -14,7 +14,7 @@ import { K_RGB, MAG_LN } from '$lib/scene/dust/extinction';
 import { VolumeTextures } from '$lib/scene/dust/march';
 import { NestFormatError } from '$lib/scene/dust/nest';
 import type { Vec3 } from '$lib/scene/dust/octahedral';
-import type { GlowGridTier } from './grid';
+import type { GlowTier } from './volume';
 import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
 
 export interface EmissionFile {
@@ -28,7 +28,7 @@ export interface GlowEmission {
 	halpha: {
 		model: boolean;
 		half_extent_pc: Vec3;
-		tiers: Record<GlowGridTier, EmissionFile & { floor: number; top: number }>;
+		tiers: Record<GlowTier, EmissionFile & { floor: number; top: number }>;
 	};
 	scatter: {
 		model: boolean;
@@ -52,7 +52,7 @@ export interface GlowEmission {
 				rgb: Vec3[][];
 			};
 		};
-		tiers: Record<GlowGridTier, EmissionFile>;
+		tiers: Record<GlowTier, EmissionFile>;
 	};
 	regions: { path: string; bytes: number; rows: number };
 }
@@ -152,7 +152,7 @@ async function fetchRegions(token: string, emission: GlowEmission): Promise<Emis
 export async function fetchEmission(
 	token: string,
 	emission: GlowEmission,
-	tier: GlowGridTier
+	tier: GlowTier
 ): Promise<EmissionVolume> {
 	const h = emission.halpha.tiers[tier];
 	const s = emission.scatter.tiers[tier];
@@ -184,8 +184,8 @@ export function lineDepth(emission: GlowEmission): Vec3 {
 }
 
 /**
- * GLSL of the march's emission terms, on the grid's scale `gridScale`, for the
- * parts that draw:
+ * GLSL of the march's emission terms, in flux of M = 0 at 10 pc per pc^3, for
+ * the parts that draw:
  * - `scatteredLight(p, rho)`: starlight scattered by dust of density `rho`
  *   (A0 mag/pc) at `p`, per channel. It takes the stars' transmission.
  * - `lineLight(p, column, rise, ds)`: H-alpha's light of a step of `ds` pc at
@@ -193,12 +193,7 @@ export function lineDepth(emission: GlowEmission): Vec3 {
  *   lines' K.
  * Each reads its texture only where it can be non-zero, inside an `if`.
  */
-export function emissionGlsl(
-	emission: GlowEmission,
-	parts: EmissionParts,
-	tier: GlowGridTier,
-	gridScale: number
-): string {
+export function emissionGlsl(emission: GlowEmission, parts: EmissionParts, tier: GlowTier): string {
 	const out: string[] = [];
 	if (parts.halpha) {
 		const { half_extent_pc: half, tiers } = emission.halpha;
@@ -209,7 +204,7 @@ uniform highp sampler3D uHalpha;
 vec3 lineLight(highp vec3 p, highp float column, highp float rise, highp float ds) {
 	if (any(greaterThan(abs(p), ${glslVec3(half)}))) return vec3(0.0);
 	float code = textureLod(uHalpha, p * ${glslVec3(half.map((h) => 0.5 / h))} + 0.5, 0.0).r;
-	vec3 j = ${glslFloat(floor * gridScale)} * (exp(code * ${glslFloat(Math.log1p(top / floor))}) - 1.0) * ${glslVec3(emission.lines.colour)};
+	vec3 j = ${glslFloat(floor)} * (exp(code * ${glslFloat(Math.log1p(top / floor))}) - 1.0) * ${glslVec3(emission.lines.colour)};
 	vec3 depth = rise * ${glslVec3(depth)};
 	// The mean of the light through the step. A thin step needs the series.
 	vec3 mean = rise > 0.01 ? (1.0 - exp(-depth)) / depth : 1.0 - 0.5 * depth;
@@ -228,9 +223,7 @@ vec3 lineLight(highp vec3 p, highp float column, highp float rise, highp float d
 		const step = (nodes[nodes.length - 1] - nodes[0]) / (nodes.length - 1);
 		const factors = shield.factor.map(glslFloat).join(', ');
 		// Albedo, the stars' K and tau per mag, and J's scale, as one factor.
-		const k = s.albedo.map(
-			(a, c) => a * K_RGB[c] * s.tau_per_mag * (gridScale / s.form.texture_scale)
-		);
+		const k = s.albedo.map((a, c) => a * K_RGB[c] * s.tau_per_mag * (1 / s.form.texture_scale));
 		out.push(/* glsl */ `
 uniform highp sampler3D uScatterJ;
 uniform highp sampler2D uScatterColour;

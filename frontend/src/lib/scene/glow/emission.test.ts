@@ -109,43 +109,42 @@ describe('the march’s emission terms', () => {
 	});
 
 	it('read H-alpha with the floor and top of the tier, and J only where there is dust', () => {
-		const high = emissionGlsl(block(), ALL_PARTS, 'high', 128);
-		const low = emissionGlsl(block(), ALL_PARTS, 'low', 128);
+		const high = emissionGlsl(block(), ALL_PARTS, 'high');
+		const low = emissionGlsl(block(), ALL_PARTS, 'low');
 		expect(high).toContain('lineLight');
 		expect(high).toContain('scatteredLight');
 		expect(high).toContain('if (rho <= 0.0) return vec3(0.0);');
-		expect(high).toContain(glslFloat(9.6e-10 * 128));
-		expect(low).toContain(glslFloat(9.5e-10 * 128));
+		expect(high).toContain(glslFloat(9.6e-10));
+		expect(low).toContain(glslFloat(9.5e-10));
 		expect(high).toContain(glslFloat(Math.log1p(0.02295 / 9.6e-10)));
 	});
 
-	it('keep the decode factor of H-alpha on a small grid scale', () => {
-		const text = emissionGlsl(block(), ALL_PARTS, 'high', 1 / 16);
+	it('keep the decode factor of H-alpha, small as it is', () => {
+		const text = emissionGlsl(block(), ALL_PARTS, 'high');
 		const factor = /vec3 j = (\S+) \*/.exec(text)![1];
-		expect(Number(factor)).toBeGreaterThan(0);
-		expect(Math.fround(Number(factor))).toBe(Math.fround(9.6e-10 / 16));
+		expect(Math.fround(Number(factor))).toBe(Math.fround(9.6e-10));
 	});
 
 	it('keep every fetch inside an if, never in a ternary', () => {
-		const text = emissionGlsl(block(), ALL_PARTS, 'high', 128);
+		const text = emissionGlsl(block(), ALL_PARTS, 'high');
 		for (const line of text.split('\n').filter((l) => l.includes('texture'))) {
 			expect(line).not.toContain('?');
 		}
 	});
 
 	it('hold nothing, and read no texture, for parts that are off', () => {
-		expect(emissionGlsl(block(), NO_PARTS, 'high', 128)).toBe('');
+		expect(emissionGlsl(block(), NO_PARTS, 'high')).toBe('');
 		expect(emissionSamplers(NO_PARTS)).toEqual([]);
 		const halpha = { halpha: true, scatter: false, regions: true };
-		expect(emissionGlsl(block(), halpha, 'high', 128)).not.toContain('uScatterJ');
+		expect(emissionGlsl(block(), halpha, 'high')).not.toContain('uScatterJ');
 		expect(emissionSamplers(halpha)).toEqual(['uHalpha']);
 		expect(emissionSamplers(ALL_PARTS)).toEqual(['uHalpha', 'uScatterJ', 'uScatterColour']);
 	});
 
-	it('scale J by the albedo, the stars’ K and tau per mag, on the grid’s scale', () => {
+	it('scale J by the albedo, the stars’ K and tau per mag, out of its texture scale', () => {
 		const e = block();
-		const text = emissionGlsl(e, { halpha: false, scatter: true, regions: false }, 'high', 128);
-		const k = e.scatter.albedo[0] * 0.863 * e.scatter.tau_per_mag * (128 / 512);
+		const text = emissionGlsl(e, { halpha: false, scatter: true, regions: false }, 'high');
+		const k = (e.scatter.albedo[0] * 0.863 * e.scatter.tau_per_mag) / 512;
 		expect(text).toContain(glslFloat(k));
 	});
 });
