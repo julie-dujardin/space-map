@@ -1,10 +1,10 @@
-import { ObjectType, isAsteroid, type PositionedBody } from '$lib/types/objects';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { bodyDataFromGlobal, pageOnlyBodyData } from '$lib/fetch/objects/global-body';
-import { fetchLabels, type LabelMap } from '$lib/fetch/position/labels';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { SSB_ID } from '$lib/constants';
+import { ObjectType, isAsteroid, type PositionedBody } from '#lib/types/objects.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { bodyDataFromGlobal, pageOnlyBodyData } from '#lib/fetch/objects/global-body.ts';
+import { fetchLabels, type LabelMap } from '#lib/fetch/position/labels.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { SSB_ID } from '#lib/constants.ts';
 
 /**
  * Bodies to add so that `targetId` is in the scene, built from the __global__

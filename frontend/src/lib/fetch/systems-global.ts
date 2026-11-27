@@ -6,8 +6,8 @@
  * pair with each body's `nut_prec` to give its pole and spin.
  */
 
-import { naifId } from '$lib/constants';
-import type { NutPrec, NutPrecSums } from '$lib/math/orientation';
+import { naifId } from '#lib/constants.ts';
+import type { NutPrec, NutPrecSums } from '#lib/math/orientation.ts';
 import { dataBase } from './data-base';
 import { fetchWithTimeout } from './fetch-timeout';
 import { untilOnline } from './online';

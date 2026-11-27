@@ -2,8 +2,8 @@
  *  past it. */
 
 import type { Snippet } from 'svelte';
-import { DRAWER_TABS, type DrawerTab } from '$lib/state/view';
-import type { GlobalObjectData, InteriorBlock } from '$lib/fetch/objects/object-data';
+import { DRAWER_TABS, type DrawerTab } from '#lib/state/view.ts';
+import type { GlobalObjectData, InteriorBlock } from '#lib/fetch/objects/object-data.ts';
 
 /** One entry of the drawer's ordered tab table — the single source for the
  *  bar's triggers, the gallery shelf links, the panel bodies and a promoted

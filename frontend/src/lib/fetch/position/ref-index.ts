@@ -1,4 +1,4 @@
-import type { ObjectKey } from '$lib/fetch/position/object-key';
+import type { ObjectKey } from '#lib/fetch/position/object-key.ts';
 
 const INITIAL_SLOTS = 1 << 12;
 /** Linear probing stays cheap below this; a probe re-derives its key from

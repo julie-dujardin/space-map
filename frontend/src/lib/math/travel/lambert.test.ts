@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import { elementsToState } from './state';
 import { solveLambert, transferArc, type LambertArc } from './lambert';
 import { GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';

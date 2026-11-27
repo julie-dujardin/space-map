@@ -6,7 +6,7 @@
  * it actually carries. Everything the budget does not reach is drawn greyed.
  */
 
-import { canAeroAssist, type Vehicle } from '$lib/math/travel';
+import { canAeroAssist, type Vehicle } from '#lib/math/travel/index.ts';
 import type { Tree, TreeRow } from './subway-tree';
 
 export interface Reach {

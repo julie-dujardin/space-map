@@ -7,9 +7,9 @@ import {
 	Scene,
 	SphereGeometry
 } from 'three';
-import { resolveBodyColor } from '$lib/body-color';
-import { MINOR_PROMOTED_IDS, SUN_TEFF } from '$lib/constants';
-import { kmToScene } from '$lib/math/units';
+import { resolveBodyColor } from '#lib/body-color.ts';
+import { MINOR_PROMOTED_IDS, SUN_TEFF } from '#lib/constants.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import {
 	ObjectType,
 	effectiveRadiusKm,
@@ -17,14 +17,14 @@ import {
 	isDiscless,
 	isNaturalBody,
 	type PositionedBody
-} from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
+} from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import { createLabel, getLabelVariant, hasLargeLabel } from '../../label/factory';
-import { host } from '$lib/host';
+import { host } from '#lib/host.ts';
 import { attachCanvasForwarders } from '../../label/forward';
 import { buildStarExtras, makeStarSurfaceMaterial, type StarExtras } from '../sun';
 import { photosphereColour, starCssColour } from '../../starfield/colour';
-import { getAtmosphereParams } from '$lib/fetch/atmospheres';
+import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { buildAtmosphereNode, type AtmosphereNode } from '../surface/atmosphere';
 import { attachEclipseShadowToBody, type EclipseSelfUniforms } from '../surface/eclipse-shadow';
 import { attachCameraRelative } from '../surface/camera-relative';

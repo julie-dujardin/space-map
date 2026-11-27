@@ -4,10 +4,15 @@
 	// flip, which unmounts this component — the resize re-pin lives there too,
 	// so a height change during a desktop interlude still repairs it.
 	import { Drawer as Vaul } from 'vaul-svelte';
-	import * as Tabs from '$lib/components/ui/tabs/index.js';
-	import { DRAWER_TOP_GAP_PX, SHEET_COLLAPSED_PX, topSnapPx, trackSheetCover } from '$lib/drawer';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import {
+		DRAWER_TOP_GAP_PX,
+		SHEET_COLLAPSED_PX,
+		topSnapPx,
+		trackSheetCover
+	} from '#lib/drawer.ts';
 	import { getContext, type Snippet } from 'svelte';
-	import type { MapCover } from '$lib/state/map-cover.svelte';
+	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
 
 	interface Props {
 		inert: boolean;

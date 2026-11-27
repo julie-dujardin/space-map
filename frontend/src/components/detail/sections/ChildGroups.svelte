@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { ChildGroupEntry } from '$lib/fetch/groups/details';
-	import { CATEGORY_SLUG_PREFIX, type GroupType } from '$lib/fetch/groups/registry';
-	import { groupTypeLabelPlural, categoryLabel } from '$lib/format/group';
-	import { classNameFromSlug, orbitClassLabel } from '$lib/charts/orbit-zones';
+	import type { ChildGroupEntry } from '#lib/fetch/groups/details.ts';
+	import { CATEGORY_SLUG_PREFIX, type GroupType } from '#lib/fetch/groups/registry.ts';
+	import { groupTypeLabelPlural, categoryLabel } from '#lib/format/group.ts';
+	import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 	import ZoneChip from './kit/ZoneChip.svelte';
 
 	interface Props {

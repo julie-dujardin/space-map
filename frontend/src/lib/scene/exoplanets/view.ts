@@ -5,9 +5,9 @@
  * orbits would show as lines.
  */
 
-import { AU_SCALE } from '$lib/math/units';
-import { cartesianToSpherical } from '$lib/math/spherical';
-import type { Vec3 } from '$lib/scene/animation/math';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { cartesianToSpherical } from '#lib/math/spherical.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 /** Camera distance of a link, in outer orbits. */
 export const FRAME_OUTER_ORBITS = 4;

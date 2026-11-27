@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EARTH_OBLIQUITY_DEG } from '$lib/math/units';
+import { EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
 import { temeToEcliptic, temeToEclipticMatrix } from './teme';
 
 /** Rx(ε₀) · pmat76ᵀ · numat(obl80, nut80)ᵀ · R3(−Δψ·cos ε) from pyerfa, with the

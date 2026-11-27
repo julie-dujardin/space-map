@@ -10,7 +10,7 @@
  * every layer drawn through it.
  */
 
-import { CAP_EDGE, MAP, NORTH, chartColumns, type Chart } from '$lib/scene/lod/tile-window';
+import { CAP_EDGE, MAP, NORTH, chartColumns, type Chart } from '#lib/scene/lod/tile-window.ts';
 import type { Projection } from './projection';
 import { chartFraction } from './tile-plan';
 import type { Viewport } from './view';

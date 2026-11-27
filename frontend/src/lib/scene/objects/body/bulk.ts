@@ -1,15 +1,15 @@
 import { type CanvasTexture, type Points, type PointsMaterial, type Scene } from 'three';
-import { resolveBodyColor } from '$lib/body-color';
-import { BODY_COLORS } from '$lib/constants';
-import { ObjectType, isExtrasolar, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { resolveBodyColor } from '#lib/body-color.ts';
+import { BODY_COLORS } from '#lib/constants.ts';
+import { ObjectType, isExtrasolar, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { BodyObjects } from '../../types';
 import { asteroidPointSize, makePointCloud } from '../pointcloud';
 import { makeTrail } from '../trail/builder';
 import { isMeshUpgradable } from './lifecycle';
-import { partitionForWorkers } from '$lib/math/orbit/partition';
-import { drawnSpacecraft } from '$lib/scene/layers';
+import { partitionForWorkers } from '#lib/math/orbit/partition.ts';
+import { drawnSpacecraft } from '#lib/scene/layers.ts';
 
 function excludePromoted(
 	bodies: Iterable<PositionedBody>,

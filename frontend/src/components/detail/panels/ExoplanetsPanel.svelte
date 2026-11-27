@@ -7,13 +7,13 @@
 	import SourcesFooter from '../sections/SourcesFooter.svelte';
 	import MemberList from '../members/MemberList.svelte';
 	import { untrack } from 'svelte';
-	import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-	import { fetchExtrasolarMetadata, type ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
-	import { planetCatalogueCredits } from '$lib/credits/star-sources';
-	import type { GroupDetailData } from '$lib/fetch/groups/details';
+	import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { fetchExtrasolarMetadata, type ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+	import { planetCatalogueCredits } from '#lib/credits/star-sources.ts';
+	import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
 	import type { MembersState } from '../state/members-state.svelte';
 	import type { LineupHero } from '../charts/lineup-hero.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		detail: GroupDetailData;

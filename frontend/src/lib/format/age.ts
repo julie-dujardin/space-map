@@ -1,7 +1,7 @@
 /** Times before present: geologists' symbols for a row, words for its tooltip. */
 
-import * as m from '$lib/paraglide/messages.js';
-import type { Measurement } from '$lib/fetch/objects/object-data';
+import * as m from '#lib/paraglide/messages.js';
+import type { Measurement } from '#lib/fetch/objects/object-data.ts';
 import { ltrIsolate } from './bidi';
 import { sigFigures, type PartsOf } from './quantities';
 

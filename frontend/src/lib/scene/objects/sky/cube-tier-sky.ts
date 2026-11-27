@@ -6,12 +6,12 @@
  */
 
 import { WebGLRenderer, type CubeTexture } from 'three';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import type { SkyboxMetadata } from '$lib/fetch/metadata';
-import { CubeSkySource, texelsPerPixel } from '$lib/star-chart/cube-sky';
-import type { ChartFrame } from '$lib/star-chart/frame';
-import type { Pixels, SkySource } from '$lib/star-chart/sky';
-import { webgl2Canvas } from '$lib/star-chart/webgl';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import type { SkyboxMetadata } from '#lib/fetch/metadata.ts';
+import { CubeSkySource, texelsPerPixel } from '#lib/star-chart/cube-sky.ts';
+import type { ChartFrame } from '#lib/star-chart/frame.ts';
+import type { Pixels, SkySource } from '#lib/star-chart/sky.ts';
+import { webgl2Canvas } from '#lib/star-chart/webgl.ts';
 import { loadSkyboxTier, skyboxTiers } from './skybox';
 
 /** Under this many cube texels per painted pixel, the next tier is loaded. */

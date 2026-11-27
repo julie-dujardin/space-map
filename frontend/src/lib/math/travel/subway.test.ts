@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import { GM_SUN_KM3_S2 } from './constants';
 import { buildSubwayMap, stationId, type SubwayBodies, type SubwayBody } from './subway';

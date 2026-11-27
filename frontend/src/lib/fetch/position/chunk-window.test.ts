@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { ChunkWindow } from '$lib/fetch/position/chunk-window';
+import { ChunkWindow } from '#lib/fetch/position/chunk-window.ts';
 
 interface TestParams {
 	chunks: number;

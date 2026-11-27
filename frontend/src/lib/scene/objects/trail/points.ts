@@ -1,4 +1,4 @@
-import type { PositionedBody } from '$lib/types/objects';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 export const NUM_TRAIL_POINTS = 512;
 

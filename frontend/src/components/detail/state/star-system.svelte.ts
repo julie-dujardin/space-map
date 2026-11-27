@@ -2,13 +2,13 @@
  *  loads apart from the rest, as the breadcrumb needs only that. */
 
 import { untrack } from 'svelte';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
-import { planetCatalogue } from '$lib/fetch/extrasolar/planets';
-import { isStarSystem, systemRoot } from '$lib/fetch/extrasolar/systems';
-import { CAT_PLANETARY_SYSTEMS, CAT_STAR_SYSTEMS } from '$lib/fetch/groups/registry';
-import { fetchPageName } from '$lib/state/page-name';
-import { loadStarSystem, type StarSystem } from '$lib/state/star-system';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { planetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
+import { isStarSystem, systemRoot } from '#lib/fetch/extrasolar/systems.ts';
+import { CAT_PLANETARY_SYSTEMS, CAT_STAR_SYSTEMS } from '#lib/fetch/groups/registry.ts';
+import { fetchPageName } from '#lib/state/page-name.ts';
+import { loadStarSystem, type StarSystem } from '#lib/state/star-system.ts';
 
 /** The IAU class of a planet: a brown dwarf makes no planetary system. */
 const PLANET_CLASS = 'planet';

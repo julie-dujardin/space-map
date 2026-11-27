@@ -6,9 +6,9 @@
  * table-2 row, which gives the distance where it has one.
  */
 
-import { starDistance, type MetadataRow, type TableRow } from '$lib/fetch/extrasolar/lookup';
-import type { Planet } from '$lib/fetch/extrasolar/planets';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
+import { starDistance, type MetadataRow, type TableRow } from '#lib/fetch/extrasolar/lookup.ts';
+import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { bpRpFromTeff } from './colour';
 import { icrsToTree, treeToScene, type Vec3 } from './tree';
 

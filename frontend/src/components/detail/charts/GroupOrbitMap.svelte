@@ -1,9 +1,9 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import type { GlobalGroupData } from '$lib/fetch/groups/details';
-	import { fetchGroupIndex, type GroupIndex } from '$lib/fetch/groups/registry';
-	import { fetchOrbitSamples } from '$lib/fetch/groups/orbit-samples';
-	import { fetchSatOrbitSamples } from '$lib/fetch/groups/sat-orbit-samples';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { GlobalGroupData } from '#lib/fetch/groups/details.ts';
+	import { fetchGroupIndex, type GroupIndex } from '#lib/fetch/groups/registry.ts';
+	import { fetchOrbitSamples } from '#lib/fetch/groups/orbit-samples.ts';
+	import { fetchSatOrbitSamples } from '#lib/fetch/groups/sat-orbit-samples.ts';
 	import {
 		plotTypeForSlug,
 		scatterIncOnlySlugs,
@@ -12,10 +12,10 @@
 		type OrbitSample,
 		type EarthOrbitSample,
 		type PlotType
-	} from '$lib/charts/orbit-zones';
+	} from '#lib/charts/orbit-zones.ts';
 	import { getContext } from 'svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import OrbitClassScatter from './OrbitClassScatter.svelte';
 	import EarthOrbitScatter from './EarthOrbitScatter.svelte';
 	import SeeAllLink from '../members/SeeAllLink.svelte';

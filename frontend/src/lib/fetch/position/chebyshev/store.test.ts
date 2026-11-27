@@ -3,10 +3,10 @@ import type { ChebyshevBody } from './parse';
 import type { FetchedChebyshev } from './fetch';
 
 const { fetchChebyshev } = vi.hoisted(() => ({ fetchChebyshev: vi.fn() }));
-vi.mock('$lib/fetch/position/chebyshev/fetch', () => ({ fetchChebyshev }));
+vi.mock('#lib/fetch/position/chebyshev/fetch.ts', () => ({ fetchChebyshev }));
 
 import { ChebyshevStore, type ChebyshevZoneParams } from './store';
-import { tdbToUtc } from '$lib/time/jd';
+import { tdbToUtc } from '#lib/time/jd.ts';
 
 const START = 2305447.5; // 1600-01-01
 const CHUNK = 1826.25;

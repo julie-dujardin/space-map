@@ -1,12 +1,12 @@
 import { MeshStandardMaterial, type Scene, type Texture, type TextureLoader } from 'three';
-import { kmToScene } from '$lib/math/units';
-import { isExoplanet, isExtrasolar, type PositionedBody } from '$lib/types/objects';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { getLocale, host, pickTexture } from '$lib/host';
-import { starPageName } from '$lib/fetch/extrasolar/star-name';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { kmToScene } from '#lib/math/units.ts';
+import { isExoplanet, isExtrasolar, type PositionedBody } from '#lib/types/objects.ts';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { getLocale, host, pickTexture } from '#lib/host.ts';
+import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { getLabelVariant, hasLargeLabel, setLabelName } from '../../label/factory';
 import { syncAtmosphereEllipsoid } from '../surface/atmosphere';
 import { attachRingBundles } from '../surface/ring-attach';
@@ -18,7 +18,7 @@ import { isModelBearing } from './model';
 import type { BodyObjects } from '../../types';
 import { applyBodyOrientation } from './orientation-apply';
 import { loadSiblingLayer, unloadSiblingLayer } from './sibling-layers';
-import { jdToDate } from '$lib/time/jd';
+import { jdToDate } from '#lib/time/jd.ts';
 
 /** Ordered tier names: lower → higher resolution. Index = rank. */
 export const TIER_NAMES = ['low', 'medium', 'high'] as const;

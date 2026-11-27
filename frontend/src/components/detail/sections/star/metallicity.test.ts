@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { astrometricOrbit, homeRow, type TableRow } from '$lib/fetch/extrasolar/lookup';
-import { pointSourceRecord } from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { ColumnSpec } from '$lib/fetch/extrasolar/__fixtures__/writer';
-import { absoluteG, photometricBpRp } from '$lib/scene/starfield/record';
+import { astrometricOrbit, homeRow, type TableRow } from '#lib/fetch/extrasolar/lookup.ts';
+import { pointSourceRecord } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import { absoluteG, photometricBpRp } from '#lib/scene/starfield/record.ts';
 import { chooseMetallicity, starKind } from './metallicity';
 
 /** The text without its bidi isolates and with plain spaces. */

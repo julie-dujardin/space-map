@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EARTH, JUPITER, MARS, MOON, VENUS } from '$lib/math/travel/test-fixtures';
+import { EARTH, JUPITER, MARS, MOON, VENUS } from '#lib/math/travel/test-fixtures.ts';
 import {
 	buildInterstellarCruiseRoute,
 	buildInterstellarTorchRoute,
@@ -7,11 +7,11 @@ import {
 	type Route,
 	type SystemEnd,
 	type TravelBody
-} from '$lib/math/travel';
-import { LIGHT_YEAR_KM } from '$lib/math/units';
-import { AU_KM } from '$lib/math/units';
-import type { BodyData } from '$lib/types/objects';
-import { ObjectType } from '$lib/types/objects';
+} from '#lib/math/travel/index.ts';
+import { LIGHT_YEAR_KM } from '#lib/math/units.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import type { BodyData } from '#lib/types/objects.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 import {
 	altitudeScale,
 	choicePriceKms,

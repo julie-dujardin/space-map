@@ -7,14 +7,14 @@
  * decodes. The build sets the codes for that order.
  */
 
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
-import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
 import {
 	extrasolarAllowed,
 	fetchExtrasolarFile,
 	type ExtrasolarCredit
-} from '$lib/fetch/extrasolar/files';
-import { tilesBase } from '$lib/fetch/data-base';
+} from '#lib/fetch/extrasolar/files.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
 import { DUST_NEAR_PC, rayThroughBox, type RaySpan } from './layout';
 import type { Vec3 } from './octahedral';
 

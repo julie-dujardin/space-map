@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { G0_M_S2, GM_SUN_KM3_S2 } from '$lib/math/travel/constants';
-import { AU_KM, LIGHT_YEAR_KM } from '$lib/math/units';
-import { LAST_DATE_JD } from '$lib/time/jd';
-import { EARTH, J2000, JUPITER, MARS, SATURN } from '$lib/math/travel/test-fixtures';
+import { G0_M_S2, GM_SUN_KM3_S2 } from '#lib/math/travel/constants.ts';
+import { AU_KM, LIGHT_YEAR_KM } from '#lib/math/units.ts';
+import { LAST_DATE_JD } from '#lib/time/jd.ts';
+import { EARTH, J2000, JUPITER, MARS, SATURN } from '#lib/math/travel/test-fixtures.ts';
 import {
 	arrivalCampaignDays,
 	buildAssistRoute,
@@ -12,7 +12,7 @@ import {
 	type SystemEnd,
 	type TravelBody,
 	type Vehicle
-} from '$lib/math/travel';
+} from '#lib/math/travel/index.ts';
 import {
 	crossingDeadlineJd,
 	interstellarRequestKey,

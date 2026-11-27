@@ -1,7 +1,7 @@
 import { env } from '$env/dynamic/public';
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
-import type { HostOverrides } from '$lib/host';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import type { HostOverrides } from '#lib/host.ts';
 
 // Images are their own export project, so they follow the data origin only
 // when nothing names theirs; unset, the production origins in the host

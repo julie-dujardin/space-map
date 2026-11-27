@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import { locales } from '$lib/paraglide/runtime';
+import { locales } from '#lib/paraglide/runtime.js';
 
 type Variant = { declarations?: string[]; selectors: string[]; match: Record<string, string> };
 

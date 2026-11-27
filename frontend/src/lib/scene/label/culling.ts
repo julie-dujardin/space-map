@@ -1,8 +1,8 @@
 import { Vector3, type PerspectiveCamera } from 'three';
-import { ObjectType } from '$lib/types/objects';
-import { ndcZVisible } from '$lib/scene/setup/depth-mode';
-import { VISIBILITY } from '$lib/scene/visibility/thresholds';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { ObjectType } from '#lib/types/objects.ts';
+import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { VISIBILITY } from '#lib/scene/visibility/thresholds.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { poolSlot } from '../pool';
 import type { Vec3 } from '../animation/math';
 import {

@@ -15,7 +15,7 @@
  * buys the arrival, not the departure.
  */
 
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import { sphereOfInfluenceKm } from './body';
 import { endTurn } from './passage-node';

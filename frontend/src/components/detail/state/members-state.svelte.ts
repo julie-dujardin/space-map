@@ -3,19 +3,19 @@
  *  overview strip each feeds. */
 
 import { STRIP_CAPACITY } from '../members/MemberStrip.svelte';
-import { CAT_PROBES, CAT_SATELLITES, fetchGroupIndex } from '$lib/fetch/groups/registry';
+import { CAT_PROBES, CAT_SATELLITES, fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
 import {
 	localizeLink,
 	type NotableMemberEntry,
 	type ObjectDetailData
-} from '$lib/fetch/objects/object-data';
-import type { GroupDetailData } from '$lib/fetch/groups/details';
+} from '#lib/fetch/objects/object-data.ts';
+import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
 import { systemMemberNames } from '../members/member-link';
-import type { AppState } from '$lib/state/app-state.svelte';
-import type { CategoryConfig } from '$lib/state/category-config';
-import { groupHref, tabHref } from '$lib/state/focus-link';
-import { localizeTargets, targetVisits, type TargetVisit } from '$lib/probes/target-list';
-import * as m from '$lib/paraglide/messages.js';
+import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { CategoryConfig } from '#lib/state/category-config.ts';
+import { groupHref, tabHref } from '#lib/state/focus-link.ts';
+import { localizeTargets, targetVisits, type TargetVisit } from '#lib/probes/target-list.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 export interface MembersStateDeps {
 	isGroupMode: () => boolean;

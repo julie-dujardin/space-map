@@ -6,20 +6,20 @@
  * the materialized-on-click body trace the identical orbit.
  */
 
-import type { LabelMap } from '$lib/fetch/position/labels';
-import { buildSatrec, type SGP4Inputs } from '$lib/math/orbit/sgp4';
+import type { LabelMap } from '#lib/fetch/position/labels.ts';
+import { buildSatrec, type SGP4Inputs } from '#lib/math/orbit/sgp4.ts';
 import type { SatRec } from 'satellite.js';
-import { AU_KM } from '$lib/math/units';
-import { Scale } from '$lib/fetch/position/format';
-import { ObjectType, type BodyData } from '$lib/types/objects';
-import type { ObjectKey } from '$lib/fetch/position/object-key';
+import { AU_KM } from '#lib/math/units.ts';
+import { Scale } from '#lib/fetch/position/format.ts';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
+import type { ObjectKey } from '#lib/fetch/position/object-key.ts';
 import {
 	rowId,
 	type ElementColumns,
 	type KeplerianColumns,
 	type ParabolicColumns,
 	type SGP4Columns
-} from '$lib/fetch/position/elements/parse';
+} from '#lib/fetch/position/elements/parse.ts';
 import {
 	KIND_KEPLER,
 	KIND_PARABOLIC,
@@ -27,7 +27,7 @@ import {
 	KIND_SKIP,
 	writeCommonRow,
 	type OrbitColumns
-} from '$lib/math/orbit/soa';
+} from '#lib/math/orbit/soa.ts';
 
 /**
  * Resolve a label to a non-empty name or null. The labels file ships

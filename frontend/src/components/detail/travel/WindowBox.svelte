@@ -8,15 +8,15 @@
   date: only a transfer waits for one.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import { getContext } from 'svelte';
-	import type { TravelPanelState } from '$lib/travel/panel.svelte';
-	import type { Hazard } from '$lib/travel/hazards';
-	import { formatJulianDate } from '$lib/format/date';
-	import type { RouteOption } from '$lib/travel/trip';
-	import { tripRouteHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	import type { TravelPanelState } from '#lib/travel/panel.svelte.ts';
+	import type { Hazard } from '#lib/travel/hazards.ts';
+	import { formatJulianDate } from '#lib/format/date.ts';
+	import type { RouteOption } from '#lib/travel/trip.ts';
+	import { tripRouteHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import PorkchopChart from './PorkchopChart.svelte';
 	import RouteRowBody from './RouteRowBody.svelte';
 	import { blockedText } from './route-blocked';

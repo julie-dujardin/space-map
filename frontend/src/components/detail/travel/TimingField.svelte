@@ -11,19 +11,19 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { onMount } from 'svelte';
 	import { type DateValue } from '@internationalized/date';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { Calendar } from '$lib/components/ui/calendar';
-	import { loadPickerRange, pickerRange } from '$lib/time/picker-range.svelte';
-	import { formatJulianDate } from '$lib/format/date';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { TimeMode } from '$lib/travel/trip';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Calendar } from '#lib/components/ui/calendar/index.ts';
+	import { loadPickerRange, pickerRange } from '#lib/time/picker-range.svelte.ts';
+	import { formatJulianDate } from '#lib/format/date.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { TimeMode } from '#lib/travel/trip.ts';
 	import { jdToCalendarDate, pickerBounds } from '../../time/clock-pickers';
-	import { dateToJD, jdToDate } from '$lib/time/jd';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import { localeWithCalendar } from '$lib/time/calendars';
-	import { fromPickerDate } from '$lib/time/calendars/picker';
+	import { dateToJD, jdToDate } from '#lib/time/jd.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import { localeWithCalendar } from '#lib/time/calendars/index.ts';
+	import { fromPickerDate } from '#lib/time/calendars/picker.ts';
 
 	interface Props {
 		mode: TimeMode;

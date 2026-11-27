@@ -1,8 +1,8 @@
 import type { CalendarDate, DateValue } from '@internationalized/date';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
-import { formatDecimalTime, type CalendarId } from '$lib/time/calendars';
-import { extendedYear, fromPickerDate, toPickerDate } from '$lib/time/calendars/picker';
-import { dateToJD, jdToDate } from '$lib/time/jd';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import { formatDecimalTime, type CalendarId } from '#lib/time/calendars/index.ts';
+import { extendedYear, fromPickerDate, toPickerDate } from '#lib/time/calendars/picker.ts';
+import { dateToJD, jdToDate } from '#lib/time/jd.ts';
 
 /** The local day of the clock's `jd`, in the picker's calendar. */
 export function jdToCalendarDate(jd: number, calendar: CalendarId = 'gregory'): CalendarDate {

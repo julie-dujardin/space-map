@@ -28,7 +28,7 @@ vi.mock('$app/state', () => ({ page: { params: {}, url: new URL('http://x/') } }
 
 import { AppState, DATE_THROTTLE_MS } from './app-state.svelte';
 import { navEndOf } from './url';
-import { DEFAULT_TRIP } from '$lib/travel/trip';
+import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
 import { isOverView, pageOf, type MapViewState } from './view';
 
 const initialView: MapViewState = {

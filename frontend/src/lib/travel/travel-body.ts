@@ -11,24 +11,24 @@
  */
 
 import { Vector3 } from 'three';
-import { naifId } from '$lib/constants';
-import type { BodyData } from '$lib/types/objects';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { getAtmosphereParams } from '$lib/fetch/atmospheres';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { getGmKm3s2, nutPrecFor } from '$lib/fetch/systems-global';
-import { bodyQuaternion, type NutPrec, type Orientation } from '$lib/math/orientation';
-import { dateToJD } from '$lib/time/jd';
+import { naifId } from '#lib/constants.ts';
+import type { BodyData } from '#lib/types/objects.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { getGmKm3s2, nutPrecFor } from '#lib/fetch/systems-global.ts';
+import { bodyQuaternion, type NutPrec, type Orientation } from '#lib/math/orientation.ts';
+import { dateToJD } from '#lib/time/jd.ts';
 import {
 	estimateMu,
 	GM_SUN_KM3_S2,
 	muFromElements,
 	type TravelBody,
 	type Well
-} from '$lib/math/travel';
-import { AU_KM } from '$lib/math/units';
-import { systemOf } from '$lib/state/nav-end';
-import type { Vec3 } from '$lib/math/travel/vec3';
+} from '#lib/math/travel/index.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { systemOf } from '#lib/state/nav-end.ts';
+import type { Vec3 } from '#lib/math/travel/vec3.ts';
 
 const DEG2RAD = Math.PI / 180;
 const SEC_PER_DAY = 86400;

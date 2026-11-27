@@ -1,5 +1,5 @@
 import { Color, DoubleSide, ShaderMaterial, Vector2, Vector3 } from 'three';
-import { CAMERA_NEAR } from '$lib/scene/setup/camera-near';
+import { CAMERA_NEAR } from '#lib/scene/setup/camera-near.ts';
 
 // Trails read as the body's halo colour under ACES; scale down so they're a
 // darker shade, not a match. Planned trajectories pass their own scale — they

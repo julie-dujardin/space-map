@@ -27,9 +27,9 @@ import {
 	CAT_MAGNETIC_FIELDS,
 	CAT_TIDAL_HEATING,
 	CAT_RADIATION
-} from '$lib/fetch/groups/registry';
-import type { Focusable } from '$lib/state/focusable';
-import type { DrawerTab } from '$lib/state/view';
+} from '#lib/fetch/groups/registry.ts';
+import type { Focusable } from '#lib/state/focusable.ts';
+import type { DrawerTab } from '#lib/state/view.ts';
 
 export interface CategoryConfig {
 	/** Every star. It lists the best-known ones and charts the families. */

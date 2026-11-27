@@ -1,4 +1,4 @@
-import { fetchActivity, type ActivityFile } from '$lib/fetch/activity';
+import { fetchActivity, type ActivityFile } from '#lib/fetch/activity.ts';
 
 /**
  * The live contact feed as a signal: null until it lands, then the file, and

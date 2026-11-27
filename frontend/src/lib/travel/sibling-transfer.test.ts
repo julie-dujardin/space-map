@@ -26,11 +26,11 @@ import {
 	type EndOrbit,
 	type RouteOptions,
 	type TravelBody
-} from '$lib/math/travel';
-import { EUROPA, IO, JUPITER, MARS, EARTH } from '$lib/math/travel/test-fixtures';
-import { AU_KM, SOLAR_RADIUS_KM } from '$lib/math/units';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { ObjectType, type BodyData } from '$lib/types/objects';
+} from '#lib/math/travel/index.ts';
+import { EUROPA, IO, JUPITER, MARS, EARTH } from '#lib/math/travel/test-fixtures.ts';
+import { AU_KM, SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
 import { extrasolarTravelBody, type ExtrasolarEnd } from './extrasolar-end';
 import { routeHazards } from './hazards';
 import { orbitChoices, type OrbitFacts } from './orbits';

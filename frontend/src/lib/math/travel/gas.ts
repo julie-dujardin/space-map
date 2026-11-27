@@ -17,7 +17,7 @@
  *   the dose.
  */
 
-import { SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+import { SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import type { RapidityRate } from './interstellar';
 
 /**

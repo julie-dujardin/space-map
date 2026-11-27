@@ -7,7 +7,7 @@
 -->
 <script lang="ts" generics="T extends string">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import * as Popover from '$lib/components/ui/popover/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
 
 	interface Props {
 		options: readonly { value: T; label: string }[];

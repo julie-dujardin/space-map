@@ -23,10 +23,10 @@
  */
 
 import { error, redirect } from '@sveltejs/kit';
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/host';
-import { dataBase, imagesBase, tilesBase } from '$lib/fetch/data-base';
-import { extractEmbeddedImageMetadata, smallestRasterVariant } from '$lib/fetch/objects/images';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/host.ts';
+import { dataBase, imagesBase, tilesBase } from '#lib/fetch/data-base.ts';
+import { extractEmbeddedImageMetadata, smallestRasterVariant } from '#lib/fetch/objects/images.ts';
 import {
 	FEATURE_BUNDLES,
 	GROUP_BUNDLES,
@@ -35,43 +35,43 @@ import {
 	type BundleMetadata,
 	type BundlePair,
 	type BundlePairDescriptor
-} from '$lib/fetch/bundle-pair';
-import { heroImage } from '$lib/fetch/objects/galleries';
-import { diameterKmFromH } from '$lib/math/h-magnitude';
-import { formatKm } from '$lib/format/distance';
-import { localName } from '$lib/format/name';
+} from '#lib/fetch/bundle-pair.ts';
+import { heroImage } from '#lib/fetch/objects/galleries.ts';
+import { diameterKmFromH } from '#lib/math/h-magnitude.ts';
+import { formatKm } from '#lib/format/distance.ts';
+import { localName } from '#lib/format/name.ts';
 import type {
 	EntityRef,
 	GlobalObjectData,
 	LocalizedObjectData,
 	ObjectImage
-} from '$lib/fetch/objects/object-data';
-import type { GlobalGroupData, LocalizedGroupData } from '$lib/fetch/groups/details';
+} from '#lib/fetch/objects/object-data.ts';
+import type { GlobalGroupData, LocalizedGroupData } from '#lib/fetch/groups/details.ts';
 import {
 	featureBucketKey,
 	type FeatureGlobalData,
 	type FeatureLocalizedData
-} from '$lib/fetch/nomenclature/details';
-import { nameFeatures } from '$lib/fetch/nomenclature/fetch';
-import { parseNomenclature } from '$lib/fetch/nomenclature/parse';
-import { gunzip, gunzipJson } from '$lib/fetch/gz';
-import { bodyHref, featureHref, groupHref, planetHref } from '$lib/state/page-href';
-import { groupPageName, objectPageName } from '$lib/state/page-name';
-import { Container } from '$lib/fetch/extrasolar/container';
+} from '#lib/fetch/nomenclature/details.ts';
+import { nameFeatures } from '#lib/fetch/nomenclature/fetch.ts';
+import { parseNomenclature } from '#lib/fetch/nomenclature/parse.ts';
+import { gunzip, gunzipJson } from '#lib/fetch/gz.ts';
+import { bodyHref, featureHref, groupHref, planetHref } from '#lib/state/page-href.ts';
+import { groupPageName, objectPageName } from '#lib/state/page-name.ts';
+import { Container } from '#lib/fetch/extrasolar/container.ts';
 import {
 	EXTRASOLAR_FORMAT,
 	ExtrasolarStaleError,
 	extrasolarAllowed,
 	extrasolarPath,
 	type ExtrasolarMetadata
-} from '$lib/fetch/extrasolar/files';
-import { findFigure, figurePageName } from '$lib/fetch/extrasolar/figures';
-import { extrasolarObjectId, planetObjectId } from '$lib/fetch/extrasolar/ids';
-import type { SkyCultureFile } from '$lib/fetch/extrasolar/skycultures';
-import { SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import { ExtrasolarLookup } from '$lib/fetch/extrasolar/lookup';
-import { isGalaxy } from '$lib/fetch/extrasolar/galaxies';
-import { PlanetCatalogue } from '$lib/fetch/extrasolar/planets';
+} from '#lib/fetch/extrasolar/files.ts';
+import { findFigure, figurePageName } from '#lib/fetch/extrasolar/figures.ts';
+import { extrasolarObjectId, planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import type { SkyCultureFile } from '#lib/fetch/extrasolar/skycultures.ts';
+import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import { ExtrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
+import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { PlanetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
 
 /** Localized shapes share this description source (object + group bundles).
  *  `description` is the CC0 Wikidata short description — the Wikipedia extract

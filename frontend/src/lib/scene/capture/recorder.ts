@@ -4,12 +4,12 @@
  * it, and takes the screenshot; nothing here runs in real time.
  */
 
-import type { SpaceMap } from '$lib/scene/space-map.svelte';
-import type { SceneRenderer } from '$lib/scene/renderer';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { sceneToEcliptic } from '$lib/scene/extensions/camera';
-import { jdToDate } from '$lib/time/jd';
-import { getSettings } from '$lib/state/settings.svelte';
+import type { SpaceMap } from '#lib/scene/space-map.svelte.ts';
+import type { SceneRenderer } from '#lib/scene/renderer.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { sceneToEcliptic } from '#lib/scene/extensions/camera.ts';
+import { jdToDate } from '#lib/time/jd.ts';
+import { getSettings } from '#lib/state/settings.svelte.ts';
 import type { Scenario, Shot } from './scenario';
 import { makeSky } from './sky';
 import { add, length, sub, type ScenePose } from './path';

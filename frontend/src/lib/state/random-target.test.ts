@@ -15,9 +15,9 @@ import {
 	CAT_SATELLITES,
 	CAT_SOLAR_SYSTEM,
 	CAT_STRUCTURE_ACTIVITY
-} from '$lib/fetch/groups/registry';
-import type { GroupDetailData } from '$lib/fetch/groups/details';
-import type { GroupMemberPage } from '$lib/search/client';
+} from '#lib/fetch/groups/registry.ts';
+import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
+import type { GroupMemberPage } from '#lib/search/client.ts';
 import { MEMBER_ATTEMPTS, randomTarget, randomTargetPath } from './random-target';
 
 vi.mock('$app/paths', () => ({
@@ -77,12 +77,12 @@ const [COLLECTIONS, PLANETS, MOONS, ASTEROIDS, SATELLITES] = SLOTS;
 
 const INDEX = { [CAT_SOLAR_SYSTEM]: {}, [CAT_PLANETS]: {}, 'const-starlink': {} };
 
-vi.mock('$lib/fetch/groups/registry', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/fetch/groups/registry')>()),
+vi.mock('#lib/fetch/groups/registry.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/groups/registry.ts')>()),
 	fetchGroupIndex: () => Promise.resolve(INDEX)
 }));
 
-vi.mock('$lib/fetch/groups/details', () => ({
+vi.mock('#lib/fetch/groups/details.ts', () => ({
 	fetchGroupDetail: (slug: string) => Promise.resolve(groups[slug])
 }));
 
@@ -91,7 +91,7 @@ let lastQuery: { slug: string; offset: number } | null = null;
 let memberIds: string[] = [];
 /** The index gives no answer: no key, or no server. */
 let indexDown = false;
-vi.mock('$lib/search/client', () => ({
+vi.mock('#lib/search/client.ts', () => ({
 	MAX_TOTAL_HITS: 1000,
 	isSearchEnabled: () => true,
 	localizedName: (hit: { name: string }) => hit.name,
@@ -112,7 +112,7 @@ const PLACED = 26297087;
 const UNPLACED = 20014192;
 let planetIndex: { file: { hosts: object[] } } | null = null;
 const planetClass: Record<string, string> = {};
-vi.mock('$lib/fetch/extrasolar/planets', () => ({
+vi.mock('#lib/fetch/extrasolar/planets.ts', () => ({
 	planetCatalogue: {
 		index: () => Promise.resolve(planetIndex),
 		planet: (host: number, n: number) =>
@@ -135,8 +135,8 @@ const uncovered: Record<string, object> = {
 	'spkid-1': { type: 'moon' }
 };
 
-vi.mock('$lib/fetch/objects/object-data', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/fetch/objects/object-data')>()),
+vi.mock('#lib/fetch/objects/object-data.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/objects/object-data.ts')>()),
 	fetchObjectDetail: (id: string) =>
 		Promise.resolve({ global: uncovered[id] ?? COVERED, localized: null })
 }));

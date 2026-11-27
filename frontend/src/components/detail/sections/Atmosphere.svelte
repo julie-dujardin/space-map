@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-	import { atmosphereNote, atmosphereTypeName } from '$lib/charts/atmosphere-layers';
-	import { structureLink } from '$lib/charts/structure-link';
-	import { tabHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { formatPressure, pressureLevelLabel, formatEarthRatio } from '$lib/format/pressure';
-	import { ucfirst } from '$lib/format/quantities';
-	import { ltrIsolate } from '$lib/format/bidi';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { atmosphereNote, atmosphereTypeName } from '#lib/charts/atmosphere-layers.ts';
+	import { structureLink } from '#lib/charts/structure-link.ts';
+	import { tabHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { formatPressure, pressureLevelLabel, formatEarthRatio } from '#lib/format/pressure.ts';
+	import { ucfirst } from '#lib/format/quantities.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import AtmosphereComposition from './kit/AtmosphereComposition.svelte';

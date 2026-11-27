@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseChebyshevPayload } from './parse';
 import { chebyshevPositionKm } from './propagate';
-import { tdbToUtc } from '$lib/time/jd';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import {
 	CHEBYSHEV_BODY_HEADER_SIZE,
 	CHEBYSHEV_FLAG_FLOAT64_COEFFS,
@@ -10,7 +10,7 @@ import {
 	IdType,
 	MAGIC,
 	VERSION
-} from '$lib/fetch/position/format';
+} from '#lib/fetch/position/format.ts';
 
 interface SegmentSpec {
 	startJd: number;

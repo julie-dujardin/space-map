@@ -7,12 +7,12 @@
  */
 
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { dataBase } from '$lib/fetch/data-base';
-import type { ProbeAttitude } from '$lib/fetch/objects/object-data';
-import { equatorialToScene } from '$lib/math/units';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import type { ProbeAttitude } from '#lib/fetch/objects/object-data.ts';
+import { equatorialToScene } from '#lib/math/units.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { parseAttitudeChunk, type AttitudeChunk } from './parse';
-import { utcToTdb } from '$lib/time/jd';
+import { utcToTdb } from '#lib/time/jd.ts';
 
 const SECONDS_PER_DAY = 86400;
 

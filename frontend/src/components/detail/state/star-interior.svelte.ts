@@ -2,13 +2,13 @@
  *  Structure tab draws from it, and the credits of that block. */
 
 import { untrack } from 'svelte';
-import { fetchStarInterior, type StarInterior } from '$lib/fetch/extrasolar/interior';
-import { POINT_SOURCE_SLUG, homeRow, type ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
-import { isStarSystem } from '$lib/fetch/extrasolar/systems';
-import type { GlobalObjectData, InteriorBlock } from '$lib/fetch/objects/object-data';
-import { starInteriorBlock } from '$lib/charts/star-interior';
-import { starRadiusKm, starTeff } from '$lib/scene/starfield/record';
-import { starInteriorCredits, type StarCredit } from '$lib/credits/star-sources';
+import { fetchStarInterior, type StarInterior } from '#lib/fetch/extrasolar/interior.ts';
+import { POINT_SOURCE_SLUG, homeRow, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { isStarSystem } from '#lib/fetch/extrasolar/systems.ts';
+import type { GlobalObjectData, InteriorBlock } from '#lib/fetch/objects/object-data.ts';
+import { starInteriorBlock } from '#lib/charts/star-interior.ts';
+import { starRadiusKm, starTeff } from '#lib/scene/starfield/record.ts';
+import { starInteriorCredits, type StarCredit } from '#lib/credits/star-sources.ts';
 
 /** What the Structure tab of a star needs. */
 export interface StarStructure {

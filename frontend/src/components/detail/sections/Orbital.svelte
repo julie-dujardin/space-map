@@ -1,45 +1,45 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import Link from './kit/Link.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { archiveLabel, archiveUrl } from '$lib/credits/archive-labels';
-	import { orbitArchiveOf } from '$lib/scene/state/orbit-sources';
-	import type { GlobalObjectData, LocalizedObjectData } from '$lib/fetch/objects/object-data';
-	import { ObjectType, type OrbitalElements, type PositionedBody } from '$lib/types/objects';
+	import * as m from '#lib/paraglide/messages.js';
+	import { archiveLabel, archiveUrl } from '#lib/credits/archive-labels.ts';
+	import { orbitArchiveOf } from '#lib/scene/state/orbit-sources.ts';
+	import type { GlobalObjectData, LocalizedObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { ObjectType, type OrbitalElements, type PositionedBody } from '#lib/types/objects.ts';
 	import {
 		OrbitalSource,
 		PROBE_METHOD_CHEBYSHEV,
 		PROBE_METHOD_KEPLER_DRIFT,
 		PROBE_METHOD_KEPLER_PURE,
 		PROBE_METHOD_UNCOVERABLE
-	} from '$lib/fetch/position/format';
+	} from '#lib/fetch/position/format.ts';
 	import {
 		findSubChunkIndex,
 		isLandedAt,
 		jdToEt,
 		landedOpenEnded,
 		landedPositionAt
-	} from '$lib/fetch/position/probes/propagate';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import { rotationPeriodDays } from '$lib/fetch/objects/physical';
+	} from '#lib/fetch/position/probes/propagate.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { rotationPeriodDays } from '#lib/fetch/objects/physical.ts';
 	import {
 		formatArcseconds,
 		formatDegrees,
 		formatNumber,
 		formatQuantity
-	} from '$lib/format/quantities';
-	import { formatDistance } from '$lib/format/distance';
-	import { formatDuration } from '$lib/format/duration';
-	import { DAYS_PER_YEAR } from '$lib/time/jd';
-	import { formatIsoDate, formatJulianDate, formatJulianDateRelative } from '$lib/format/date';
-	import { currentStateFromElements } from '$lib/math/orbit/state';
-	import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-	import { sgp4PositionScene, sgp4State } from '$lib/math/orbit/sgp4';
-	import { bodyQuaternion } from '$lib/math/orientation';
-	import { cartesianToSpherical } from '$lib/math/spherical';
-	import { AU_KM } from '$lib/math/units';
-	import { classifyEarthOrbit, orbitClassLabel } from '$lib/charts/orbit-zones';
-	import type { EntityRef } from '$lib/fetch/objects/object-data';
+	} from '#lib/format/quantities.ts';
+	import { formatDistance } from '#lib/format/distance.ts';
+	import { formatDuration } from '#lib/format/duration.ts';
+	import { DAYS_PER_YEAR } from '#lib/time/jd.ts';
+	import { formatIsoDate, formatJulianDate, formatJulianDateRelative } from '#lib/format/date.ts';
+	import { currentStateFromElements } from '#lib/math/orbit/state.ts';
+	import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+	import { sgp4PositionScene, sgp4State } from '#lib/math/orbit/sgp4.ts';
+	import { bodyQuaternion } from '#lib/math/orientation.ts';
+	import { cartesianToSpherical } from '#lib/math/spherical.ts';
+	import { AU_KM } from '#lib/math/units.ts';
+	import { classifyEarthOrbit, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
+	import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import EntityLinks from './kit/EntityLinks.svelte';

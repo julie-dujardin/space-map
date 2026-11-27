@@ -25,11 +25,11 @@ import {
 	type Scene,
 	type Texture
 } from 'three';
-import { DUST_COLUMN_GLSL } from '$lib/scene/dust/lookup';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { ViewRays } from './composite';
 import { lineDepth, type EmissionRegions, type GlowEmission } from './emission';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
 /** Flux from flux at 10 pc: (10 pc)². */
 const AT_TEN_PC = 100;

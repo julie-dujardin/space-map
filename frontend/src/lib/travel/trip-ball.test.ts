@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AU_KM } from '$lib/math/units';
-import type { BodyData } from '$lib/types/objects';
-import { ObjectType } from '$lib/types/objects';
+import { AU_KM } from '#lib/math/units.ts';
+import type { BodyData } from '#lib/types/objects.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 import { starRingKm, tripBall } from './trip-ball';
 import { DEFAULT_TRIP, type TripEnd, type TripState } from './trip';
 

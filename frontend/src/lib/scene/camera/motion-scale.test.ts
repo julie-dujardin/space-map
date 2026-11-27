@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { kmToScene } from '$lib/math/units';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import { DAMPING_FRAME_MS, cameraMotionScale, frameDamping, orbitDamping } from './motion-scale';
 
 const FOCUS: [number, number, number] = [0, 0, 0];

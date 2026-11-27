@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { getContext, type Snippet } from 'svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { groupClick, groupHref } from '$lib/state/focus-link';
-	import { fetchGroupDetail } from '$lib/fetch/groups/details';
-	import { pickImageUrl } from '$lib/fetch/objects/images';
-	import { heroImage } from '$lib/fetch/objects/galleries';
-	import type { DrawerTab } from '$lib/state/view';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { pickImageUrl } from '#lib/fetch/objects/images.ts';
+	import { heroImage } from '#lib/fetch/objects/galleries.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
 	import CrossRefCard from './CrossRefCard.svelte';
 
 	interface Props {

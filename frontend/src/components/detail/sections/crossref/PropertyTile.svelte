@@ -11,15 +11,15 @@
 	 * bundle is the one the page already fetched and `fetchGroupDetail`
 	 * memoizes by URL.
 	 */
-	import { fetchGroupDetail } from '$lib/fetch/groups/details';
-	import { CAT_STRUCTURE_ACTIVITY, CAT_VOLCANISM } from '$lib/fetch/groups/registry';
-	import { categoryLabel } from '$lib/format/group';
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-	import { formatCompactNumber, joinParts } from '$lib/format/quantities';
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { categoryConfig, PROPERTY_ACCENT } from '$lib/state/category-config';
-	import type { DrawerTab } from '$lib/state/view';
-	import * as m from '$lib/paraglide/messages.js';
+	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { CAT_STRUCTURE_ACTIVITY, CAT_VOLCANISM } from '#lib/fetch/groups/registry.ts';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+	import { formatCompactNumber, joinParts } from '#lib/format/quantities.ts';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { categoryConfig, PROPERTY_ACCENT } from '#lib/state/category-config.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import AtmosphereBandBar from '../../charts/AtmosphereBandBar.svelte';
 	import BodyCutaway from '../../charts/BodyCutaway.svelte';
 	import GroupTile from './GroupTile.svelte';

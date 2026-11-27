@@ -20,8 +20,8 @@ import {
 	scale,
 	sub,
 	type Vec3 as TravelVec3
-} from '$lib/math/travel/vec3';
-import type { Vec3 } from '$lib/scene/animation/math';
+} from '#lib/math/travel/vec3.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 /** Share of the narrower half field of view at which a new vantage sees the
  *  origin, when the open part of the screen allows it. */

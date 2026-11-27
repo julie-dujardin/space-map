@@ -1,12 +1,12 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { withoutRefs } from '$lib/format/entity-refs';
+	import * as m from '#lib/paraglide/messages.js';
+	import { withoutRefs } from '#lib/format/entity-refs.ts';
 	import type {
 		EntityRef,
 		GlobalObjectData,
 		LocalizedObjectData
-	} from '$lib/fetch/objects/object-data';
-	import { earliestDate, formatIsoDate, sameYearDate } from '$lib/format/date';
+	} from '#lib/fetch/objects/object-data.ts';
+	import { earliestDate, formatIsoDate, sameYearDate } from '#lib/format/date.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import EntityLinks from './kit/EntityLinks.svelte';

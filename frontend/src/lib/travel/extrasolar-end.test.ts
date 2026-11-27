@@ -1,22 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HAS_EXPORT, diskSource } from '$lib/fetch/extrasolar/__fixtures__/export';
+import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
 import {
 	ExtrasolarLookup,
 	extrasolarLookup,
 	type ExtrasolarRecord,
 	type StarRadius
-} from '$lib/fetch/extrasolar/lookup';
-import { loadSystemNodes, type SystemNode } from '$lib/fetch/extrasolar/systems';
-import { PlanetIndex, planetCatalogue, type PlanetSystem } from '$lib/fetch/extrasolar/planets';
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { loadSystemNodes, type SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import { PlanetIndex, planetCatalogue, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 import {
 	pointSourceRecord,
 	resolvedSystemRecord,
 	systemRow,
 	tableRow
-} from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { ColumnSpec } from '$lib/fetch/extrasolar/__fixtures__/writer';
-import { elementsOffset } from '$lib/math/orbit/offset';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import { elementsOffset } from '#lib/math/orbit/offset.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
 import {
 	GM_SUN_KM3_S2,
 	buildInterstellarCruiseRoute,
@@ -27,22 +27,22 @@ import {
 	sub,
 	type Route,
 	type Vec3
-} from '$lib/math/travel';
-import { heldLine } from '$lib/math/travel/interstellar';
-import { AU_KM, AU_SCALE, SOLAR_RADIUS_KM } from '$lib/math/units';
-import { hostScene, makePlanetBodies } from '$lib/scene/exoplanets/bodies';
+} from '#lib/math/travel/index.ts';
+import { heldLine } from '#lib/math/travel/interstellar.ts';
+import { AU_KM, AU_SCALE, SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { hostScene, makePlanetBodies } from '#lib/scene/exoplanets/bodies.ts';
 import {
 	ALPHA_CEN,
 	INDEX,
 	elements,
 	host,
 	planet
-} from '$lib/scene/exoplanets/__fixtures__/system';
-import { sceneToEcliptic } from '$lib/scene/extensions/camera';
-import { makeStarBody } from '$lib/scene/focus/star-focus';
-import { galaxyRecord } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import { PC_AU } from '$lib/scene/starfield/tree';
-import type { PositionedBody } from '$lib/types/objects';
+} from '#lib/scene/exoplanets/__fixtures__/system.ts';
+import { sceneToEcliptic } from '#lib/scene/extensions/camera.ts';
+import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { PC_AU } from '#lib/scene/starfield/tree.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 import {
 	extrasolarEndAtRest,
 	extrasolarEndOf,
@@ -54,8 +54,8 @@ import {
 } from './extrasolar-end';
 import { orbitChoices, orbitFacts, hasGround } from './orbits';
 
-vi.mock('$lib/fetch/extrasolar/systems', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/fetch/extrasolar/systems')>();
+vi.mock('#lib/fetch/extrasolar/systems.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/fetch/extrasolar/systems.ts')>();
 	return { ...real, loadSystemNodes: vi.fn(real.loadSystemNodes) };
 });
 

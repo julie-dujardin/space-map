@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Planet, PlanetSystem } from '$lib/fetch/extrasolar/planets';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { elementsOffset } from '$lib/math/orbit/offset';
-import { AU_SCALE } from '$lib/math/units';
-import { J2000_JD } from '$lib/time/jd';
-import { isDiscless, ObjectType } from '$lib/types/objects';
+import type { Planet, PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { elementsOffset } from '#lib/math/orbit/offset.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { J2000_JD } from '#lib/time/jd.ts';
+import { isDiscless, ObjectType } from '#lib/types/objects.ts';
 import { NO_ORBIT_AU, NO_ORBIT_FACTOR, makePlanetBodies, outerOrbitAU } from './bodies';
 import { ALPHA_CEN, elements, host, planet } from './__fixtures__/system';
 

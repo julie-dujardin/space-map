@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { familyLabel, groupTypeLabel } from '$lib/format/group';
-	import type { FamilyLink, FamilyType } from '$lib/fetch/extrasolar/families';
+	import * as m from '#lib/paraglide/messages.js';
+	import { familyLabel, groupTypeLabel } from '#lib/format/group.ts';
+	import type { FamilyLink, FamilyType } from '#lib/fetch/extrasolar/families.ts';
 	import GroupTile from './GroupTile.svelte';
 
 	interface Props {

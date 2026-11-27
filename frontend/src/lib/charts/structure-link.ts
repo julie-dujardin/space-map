@@ -7,7 +7,7 @@
  * reason enough for the other's section to point at it.
  */
 
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { atmosphereProfile } from './atmosphere-cross-section';
 
 export interface StructureLink {

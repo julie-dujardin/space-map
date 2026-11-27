@@ -4,10 +4,10 @@
  * cache-forever and shared across every visit to a /g/<slug> page.
  */
 
-import { versionedUrl } from '$lib/fetch/data-base';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
-import { memoizedGzJson } from '$lib/fetch/gz';
-import { fetchMetadata } from '$lib/fetch/metadata';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
+import { fetchMetadata } from '#lib/fetch/metadata.ts';
 
 export type EarthMembership = Record<string, string[]>;
 

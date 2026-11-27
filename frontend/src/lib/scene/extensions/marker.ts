@@ -7,8 +7,8 @@
 
 import { Group } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { attachCanvasForwarders } from '$lib/scene/label/forward';
-import type { Vec3 } from '$lib/scene/animation/math';
+import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { anchorNormal, resolveAnchor, type Anchor } from './anchor';
 import type { Extension, ExtensionFrame } from './registry';
 

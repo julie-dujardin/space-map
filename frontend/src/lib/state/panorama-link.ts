@@ -1,6 +1,6 @@
 import { resolve } from '$app/paths';
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { panoramaAt } from '$lib/panorama/traverse';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import { panoramaAt } from '#lib/panorama/traverse.ts';
 import { urlTypeFromId, urlTypeToIdPrefix } from './view';
 
 /** `/view/<type>/<id>` for the body, plus the panorama when one is named. */

@@ -3,7 +3,7 @@
 	 *  backdrop for the Surface tab, which opens on the same texture under its
 	 *  chart grid. */
 
-	import { versionedUrl } from '$lib/fetch/data-base';
+	import { versionedUrl } from '#lib/fetch/data-base.ts';
 
 	interface Props {
 		bodyId: string;

@@ -5,7 +5,7 @@
  * the public API hands out this view of it instead.
  */
 
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 
 /** Object kinds a host can act on. The asteroid sub-types collapse into
  *  `asteroid`, whose dynamical family is {@link Body.orbitClass}. */

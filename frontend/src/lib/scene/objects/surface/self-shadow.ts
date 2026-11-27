@@ -29,8 +29,8 @@ import {
 	SUN_DISC_GLSL,
 	reliefTilesGlsl
 } from './relief-tiles';
-import { reliefShadowSteps } from '$lib/scene/render-tier';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { reliefShadowSteps } from '#lib/scene/render-tier.ts';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 
 /** Self-shadow march sample count. */
 const STEPS = 32;

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { groupTypeLabel, categoryLabel } from '$lib/format/group';
-	import { CAT_SOLAR_SYSTEM } from '$lib/fetch/groups/registry';
-	import { solarSystemTab } from '$lib/state/category-config';
+	import { groupTypeLabel, categoryLabel } from '#lib/format/group.ts';
+	import { CAT_SOLAR_SYSTEM } from '#lib/fetch/groups/registry.ts';
+	import { solarSystemTab } from '#lib/state/category-config.ts';
 	import GroupTile from './GroupTile.svelte';
 	import SolarSystemMap from '../../charts/SolarSystemMap.svelte';
 

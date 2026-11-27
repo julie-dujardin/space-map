@@ -15,22 +15,22 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import type { ImageryCredit, ModelCredit } from '$lib/scene/state/credits.svelte';
-	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '$lib/credits/imagery-layers';
-	import { orientationCredits } from '$lib/credits/orientation-sources';
-	import { archiveLabel, archiveUrl } from '$lib/credits/archive-labels';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import type { ImageryCredit, ModelCredit } from '#lib/scene/state/credits.svelte.ts';
+	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
+	import { orientationCredits } from '#lib/credits/orientation-sources.ts';
+	import { archiveLabel, archiveUrl } from '#lib/credits/archive-labels.ts';
 	import {
 		creditedOrbitArchives,
 		focusedModelCredit,
 		scopedCredits
-	} from '$lib/scene/state/attribution';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { applyFocus, serializeUrl, urlTypeFromId } from '$lib/state/url';
-	import { GITHUB_REPO_URL } from '$lib/constants';
-	import * as m from '$lib/paraglide/messages.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
+	} from '#lib/scene/state/attribution.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { applyFocus, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
+	import { GITHUB_REPO_URL } from '#lib/constants.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 
 	interface Props {
 		/** Given by a page whose credits are not the scene's: these sections

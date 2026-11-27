@@ -4,15 +4,15 @@ import {
 	MILKY_WAY_COLUMNS,
 	MILKY_WAY_ENTRY,
 	galaxyRecord
-} from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import { catalogueCounts, galaxyRow } from '$lib/fetch/extrasolar/galaxies';
+} from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { catalogueCounts, galaxyRow } from '#lib/fetch/extrasolar/galaxies.ts';
 import {
 	CAT_PLANETARY_SYSTEMS,
 	CAT_SOLAR_SYSTEM,
 	CAT_STARS,
 	CAT_STAR_SYSTEMS
-} from '$lib/fetch/groups/registry';
-import { getLocale, overwriteGetLocale } from '$lib/paraglide/runtime.js';
+} from '#lib/fetch/groups/registry.ts';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import type { StarSection } from '../star/star-rows';
 import { HOME_GALAXY_TILES, galaxySections, galaxyStats, galaxyWorks } from './galaxy-rows';
 

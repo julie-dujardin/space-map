@@ -5,16 +5,16 @@
 	 * overview is in view.
 	 */
 	import { untrack } from 'svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatNumber } from '$lib/format/quantities';
-	import { fetchPlanetPlot, type PlanetPlotFile } from '$lib/fetch/groups/planet-plot';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { fetchPlanetPlot, type PlanetPlotFile } from '#lib/fetch/groups/planet-plot.ts';
 	import {
 		planetPlotPoints,
 		PLANET_PLOT_COLORS,
 		type PlanetPlotKind
-	} from '$lib/charts/planet-plot';
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
+	} from '#lib/charts/planet-plot.ts';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import PlanetScatter from './PlanetScatter.svelte';
 
 	interface Props {

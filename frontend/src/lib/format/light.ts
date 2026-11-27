@@ -1,4 +1,4 @@
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { earthRatio, joinParts, scientificParts, type Parts } from './quantities';
 
 /** IAU nominal solar luminosity (2015 Resolution B3). */

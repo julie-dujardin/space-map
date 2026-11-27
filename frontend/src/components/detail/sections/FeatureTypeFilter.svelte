@@ -5,12 +5,12 @@
 	 *  one body's own handful of types. */
 
 	import { untrack } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { bodyFeatureTypeCounts } from '$lib/search/client';
-	import { featureTypeSlug } from '$lib/fetch/groups/registry';
-	import { featureTypeLabel } from '$lib/format/feature-type';
-	import { formatCompactNumber } from '$lib/format/quantities';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { bodyFeatureTypeCounts } from '#lib/search/client.ts';
+	import { featureTypeSlug } from '#lib/fetch/groups/registry.ts';
+	import { featureTypeLabel } from '#lib/format/feature-type.ts';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
 
 	interface Props {
 		bodyId: string;

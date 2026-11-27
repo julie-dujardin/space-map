@@ -8,7 +8,7 @@
  * embed never fetches it.
  */
 
-import type { InteriorBlock } from '$lib/fetch/objects/object-data';
+import type { InteriorBlock } from '#lib/fetch/objects/object-data.ts';
 import { extrasolarLookup, type ExtrasolarLookup, type TableRow } from './lookup';
 
 export const INTERIOR_SLUG = 'interior';

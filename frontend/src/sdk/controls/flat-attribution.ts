@@ -4,9 +4,9 @@
  * the clouds off takes EUMETSAT off the line with them.
  */
 
-import type { FlatMap } from '$lib/flatmap/flat-map';
-import { host } from '$lib/host';
-import type { Control, ControlPosition } from '$lib/scene/controls';
+import type { FlatMap } from '#lib/flatmap/flat-map.ts';
+import { host } from '#lib/host.ts';
+import type { Control, ControlPosition } from '#lib/scene/controls.ts';
 import { bar, fillGroup, group, link, CREDITS_URL, HOME_URL } from './attribution-bar';
 import './attribution.css';
 

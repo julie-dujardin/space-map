@@ -1,10 +1,10 @@
 <!-- An extrasolar object's values, grouped by meaning. -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { tabHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { tabHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 	import Section from '../kit/Section.svelte';
 	import TemperatureScale from '../kit/TemperatureScale.svelte';
 	import StarRowList from './StarRowList.svelte';

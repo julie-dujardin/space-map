@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ltrIsolate, quantityIsolate } from '$lib/format/bidi';
+import { ltrIsolate, quantityIsolate } from '#lib/format/bidi.ts';
 import {
 	DUST_MASS_KG_M3,
 	grainMassKg,
 	largestGrainRadiusM,
 	MEASURED_GRAIN_RADIUS_M
-} from '$lib/math/travel/dust';
-import { gasKineticMeV } from '$lib/math/travel/gas';
-import { radiationShield } from '$lib/math/travel/shield';
-import { LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
-import { getLocale, overwriteGetLocale } from '$lib/paraglide/runtime.js';
+} from '#lib/math/travel/dust.ts';
+import { gasKineticMeV } from '#lib/math/travel/gas.ts';
+import { radiationShield } from '#lib/math/travel/shield.ts';
+import { LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import type { Hazard, HazardKind } from './hazards';
 import {
 	gasReading,

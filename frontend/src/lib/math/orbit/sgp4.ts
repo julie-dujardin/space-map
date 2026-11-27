@@ -5,7 +5,7 @@
  */
 
 import { json2satrec, sgp4, type SatRec, SatRecError, type OMMJsonObject } from 'satellite.js';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
 import { temeToEcliptic } from './teme';
 /** 1970-01-01 00:00:00 UTC as a Julian Date. */
 const JD_UNIX_EPOCH = 2440587.5;

@@ -9,7 +9,7 @@
  * every body whose paper picked a different R.
  */
 
-import type { InteriorLayer } from '$lib/fetch/objects/object-data';
+import type { InteriorLayer } from '#lib/fetch/objects/object-data.ts';
 
 export interface InteriorBand {
 	layer: InteriorLayer;

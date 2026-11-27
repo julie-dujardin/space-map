@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CAT_DWARF_PLANETS, CAT_MOONS, CAT_PLANETS } from '$lib/fetch/groups/registry';
+import { CAT_DWARF_PLANETS, CAT_MOONS, CAT_PLANETS } from '#lib/fetch/groups/registry.ts';
 import { categoryConfig, solarSystemTab } from './category-config';
 
 describe('solarSystemTab', () => {

@@ -1,6 +1,6 @@
 /** Uses apparent size so the switch is resolution-independent. */
 
-import { AU_SCALE } from '$lib/math/units';
+import { AU_SCALE } from '#lib/math/units.ts';
 
 /** Neptune defines the visible planetary system's radius. */
 const SYSTEM_RADIUS_AU = 30.07;

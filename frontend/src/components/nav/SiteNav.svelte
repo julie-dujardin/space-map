@@ -9,7 +9,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import OverlayMenuButton from '../OverlayMenuButton.svelte';
 	import SettingsMenu from '../settings/SettingsMenu.svelte';
 	import SiteMark from './SiteMark.svelte';
@@ -25,9 +25,9 @@
 		type NavPage,
 		type SiteLink
 	} from './site';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { cn } from '$lib/utils.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { cn } from '#lib/utils.js';
 
 	interface Props {
 		current?: NavPage;

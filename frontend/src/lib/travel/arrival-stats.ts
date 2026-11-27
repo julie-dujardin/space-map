@@ -3,7 +3,7 @@
  * how long a message takes, and what it would cost to leave again.
  */
 
-import { SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+import { SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import {
 	departureCost,
 	type EndOrbit,
@@ -12,7 +12,7 @@ import {
 	sub,
 	type Route,
 	type TravelBody
-} from '$lib/math/travel';
+} from '#lib/math/travel/index.ts';
 
 /** One-way light time between the two ends at arrival, seconds. Inside the
  *  solar system it uses the positions on the arrival date, because the Sun can

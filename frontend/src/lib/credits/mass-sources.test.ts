@@ -1,7 +1,7 @@
 /** A body's mass is credited to the source the export took it from. */
 
 import { describe, expect, it } from 'vitest';
-import type { BodyMassFields, BodyMassSource } from '$lib/fetch/objects/object-data';
+import type { BodyMassFields, BodyMassSource } from '#lib/fetch/objects/object-data.ts';
 import { massCredit, massCredits } from './mass-sources';
 
 const mass = (source: BodyMassSource, fields: BodyMassFields = {}): BodyMassFields => ({

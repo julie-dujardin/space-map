@@ -5,9 +5,9 @@
 	 * The level rides in the footnote rather than on each row, because it is
 	 * what stops the four giants' identical 0.1 bar from reading as a surface.
 	 */
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { formatPressure, pressureLevelLabel } from '$lib/format/pressure';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { formatPressure, pressureLevelLabel } from '#lib/format/pressure.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import ValuePerBodyChart from './ValuePerBodyChart.svelte';
 
 	interface Props {

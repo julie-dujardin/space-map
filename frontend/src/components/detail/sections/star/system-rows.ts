@@ -4,27 +4,27 @@
  * rows are what is true of its point.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	POINT_SOURCE_SLUG,
 	astrometricOrbit,
 	type ExtrasolarRecord,
 	type StarRadius
-} from '$lib/fetch/extrasolar/lookup';
+} from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	pairMembers,
 	type HeldStarValues,
 	type PairOrbit,
 	type SystemMember,
 	type SystemNode
-} from '$lib/fetch/extrasolar/systems';
-import type { EntityRef } from '$lib/fetch/objects/object-data';
-import { ltrIsolate } from '$lib/format/bidi';
-import { formatDeclination, formatRightAscension } from '$lib/format/star';
-import { formatMass, massComparison, SOLAR_MASS_KG } from '$lib/format/mass';
-import { formatUnit, joinParts, sigFigures } from '$lib/format/quantities';
-import { formatTemperature } from '$lib/format/temperature';
-import { systemRows, type StarSystem, type SystemRow } from '$lib/state/star-system';
+} from '#lib/fetch/extrasolar/systems.ts';
+import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
+import { formatMass, massComparison, SOLAR_MASS_KG } from '#lib/format/mass.ts';
+import { formatUnit, joinParts, sigFigures } from '#lib/format/quantities.ts';
+import { formatTemperature } from '#lib/format/temperature.ts';
+import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { formatJulianDay, formatPeriod } from '../planet/planet-rows';
 import {

@@ -1,7 +1,7 @@
 <!-- Reload with feedback: the button disables and a bar runs until the page goes. -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { startPageReload } from '$lib/reload';
+	import * as m from '#lib/paraglide/messages.js';
+	import { startPageReload } from '#lib/reload.ts';
 	import LoadingBar from './LoadingBar.svelte';
 
 	let reloading = $state(false);

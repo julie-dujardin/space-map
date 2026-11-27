@@ -2,13 +2,13 @@
 	import { Drawer as Vaul } from 'vaul-svelte';
 	import ClockIcon from '@lucide/svelte/icons/clock';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import * as Popover from '$lib/components/ui/popover';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { DRAWER_TOP_GAP_PX } from '$lib/drawer';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { DRAWER_TOP_GAP_PX } from '#lib/drawer.ts';
 	import TimeMenu from './TimeMenu.svelte';
 
 	interface Props {

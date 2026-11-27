@@ -3,9 +3,9 @@ import {
 	CAT_MOONS,
 	CAT_DWARF_PLANETS,
 	CLASS_SLUG_PREFIX
-} from '$lib/fetch/groups/registry';
-import * as m from '$lib/paraglide/messages.js';
-import { EARTH_MASS_KG, SOLAR_MASS_KG } from '$lib/format/mass';
+} from '#lib/fetch/groups/registry.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { EARTH_MASS_KG, SOLAR_MASS_KG } from '#lib/format/mass.ts';
 
 // Solar-system mass inventory: Menichella (2026), Table 3 (Earth masses; lo/hi
 // are the 16th/84th percentiles). Literature estimates, not in the body DB.

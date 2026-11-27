@@ -26,14 +26,14 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { formatIsoDate } from '$lib/format/date';
-	import { safeHttpUrl } from '$lib/utils';
-	import type { ShelfLink } from '$lib/fetch/objects/galleries';
-	import { isModifiedClick } from '$lib/modified-click';
-	import type { ObjectImage } from '$lib/fetch/objects/object-data';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { safeHttpUrl } from '#lib/utils.ts';
+	import type { ShelfLink } from '#lib/fetch/objects/galleries.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import type { ObjectImage } from '#lib/fetch/objects/object-data.ts';
 
 	interface Props {
 		image: ObjectImage | null;

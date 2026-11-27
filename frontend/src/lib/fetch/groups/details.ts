@@ -3,22 +3,22 @@
  * hash-bucketing scheme as object bundles (sha256-first-4-bytes % N).
  */
 
-import { getLocale } from '$lib/host';
+import { getLocale } from '#lib/host.ts';
 import {
 	fetchBundlePair,
 	GROUP_BUNDLES,
 	prefetchBundlePair,
 	type BundlePair
-} from '$lib/fetch/bundle-pair';
+} from '#lib/fetch/bundle-pair.ts';
 import type {
 	CitedWork,
 	EntityRef,
 	ImageGalleryData,
 	NotableMemberEntry,
 	ObjectImage
-} from '$lib/fetch/objects/object-data';
-import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
-import type { StarChartPicture } from '$lib/fetch/objects/galleries';
+} from '#lib/fetch/objects/object-data.ts';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+import type { StarChartPicture } from '#lib/fetch/objects/galleries.ts';
 import type { GroupCategory, GroupType, OrganizationRole, SatelliteCategory } from './registry';
 
 export type { NotableMemberEntry };

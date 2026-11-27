@@ -6,7 +6,7 @@
  * its paper, from the star's object entry.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	extrasolarAllowed,
 	fetchExtrasolarMetadata,
@@ -16,8 +16,8 @@ import {
 	MIST_PAGE,
 	type ExtrasolarCredit,
 	type ExtrasolarMetadata
-} from '$lib/fetch/extrasolar/files';
-import { CURATED_TIER, INTERIOR_SLUG, type StarInterior } from '$lib/fetch/extrasolar/interior';
+} from '#lib/fetch/extrasolar/files.ts';
+import { CURATED_TIER, INTERIOR_SLUG, type StarInterior } from '#lib/fetch/extrasolar/interior.ts';
 import {
 	LITERATURE,
 	STAR_SYSTEMS,
@@ -28,11 +28,11 @@ import {
 	type ExtrasolarRecord,
 	type StarDistance,
 	type TableRow
-} from '$lib/fetch/extrasolar/lookup';
-import type { Planet } from '$lib/fetch/extrasolar/planets';
-import type { SystemCitation, SystemNode } from '$lib/fetch/extrasolar/systems';
-import type { GlobalObjectData, ValueReference } from '$lib/fetch/objects/object-data';
-import { starMass } from '$lib/scene/starfield/record';
+} from '#lib/fetch/extrasolar/lookup.ts';
+import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+import type { SystemCitation, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import type { GlobalObjectData, ValueReference } from '#lib/fetch/objects/object-data.ts';
+import { starMass } from '#lib/scene/starfield/record.ts';
 import {
 	REFERENCE_SECTIONS,
 	type Credits,

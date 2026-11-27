@@ -1,14 +1,14 @@
 import { Vector3, Vector4 } from 'three';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { isDrawn, type BodyObjects } from '$lib/scene/types';
-import { ObjectType } from '$lib/types/objects';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { isDrawn, type BodyObjects } from '#lib/scene/types.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 import {
 	atmosphereLeak,
 	cullOccludersFor,
 	getEclipseSceneUniforms,
 	getOccluderPool
-} from '$lib/scene/objects/surface/eclipse-shadow';
-import { SUN_ID } from '$lib/constants';
+} from '#lib/scene/objects/surface/eclipse-shadow.ts';
+import { SUN_ID } from '#lib/constants.ts';
 
 const FOCUS = new Vector3();
 

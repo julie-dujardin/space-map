@@ -8,19 +8,19 @@
 	 * `layer-appearance.ts`. The composition bars below use the categorical
 	 * palette instead, since telling materials apart is their whole job.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import {
 		bandPath,
 		type InteriorBand,
 		type InteriorCrossSection
-	} from '$lib/charts/interior-cross-section';
+	} from '#lib/charts/interior-cross-section.ts';
 	import {
 		bandColor,
 		type PlasmaRange,
 		type TemperatureBracket
-	} from '$lib/charts/layer-appearance';
-	import { layerName, thicknessText } from '$lib/charts/interior-layers';
-	import type { AtmosphereStructure } from '$lib/fetch/objects/object-data';
+	} from '#lib/charts/layer-appearance.ts';
+	import { layerName, thicknessText } from '#lib/charts/interior-layers.ts';
+	import type { AtmosphereStructure } from '#lib/fetch/objects/object-data.ts';
 	import {
 		FRAME_W as W,
 		FRAME_H as H,
@@ -30,10 +30,10 @@
 		remeasure,
 		spreadRows,
 		stackedRows
-	} from '$lib/charts/label-fit';
-	import { formatKm } from '$lib/format/distance';
-	import { formatKelvinRange } from '$lib/format/temperature';
-	import { ltrIsolate } from '$lib/format/bidi';
+	} from '#lib/charts/label-fit.ts';
+	import { formatKm } from '#lib/format/distance.ts';
+	import { formatKelvinRange } from '#lib/format/temperature.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
 
 	interface Props {
 		section: InteriorCrossSection;

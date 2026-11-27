@@ -9,21 +9,21 @@
   inside a card the width of the drawer that opened it.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
-	import * as Popover from '$lib/components/ui/popover/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { Slider } from '$lib/components/ui/slider/index.js';
-	import { formatHeight } from '$lib/format/distance';
-	import { formatDuration } from '$lib/format/duration';
-	import { formatDvBrief } from '$lib/travel/format';
-	import type { EndpointMode } from '$lib/travel/trip';
-	import { altitudeScale, type OrbitChoice, type OrbitGroup } from '$lib/travel/orbits';
-	import type { TravelEndpointPick } from '$lib/travel/endpoint';
-	import type { LaunchPad } from '$lib/travel/launch-pad';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { Slider } from '#lib/components/ui/slider/index.js';
+	import { formatHeight } from '#lib/format/distance.ts';
+	import { formatDuration } from '#lib/format/duration.ts';
+	import { formatDvBrief } from '#lib/travel/format.ts';
+	import type { EndpointMode } from '#lib/travel/trip.ts';
+	import { altitudeScale, type OrbitChoice, type OrbitGroup } from '#lib/travel/orbits.ts';
+	import type { TravelEndpointPick } from '#lib/travel/endpoint.ts';
+	import type { LaunchPad } from '#lib/travel/launch-pad.ts';
 	import EndpointSearch from './EndpointSearch.svelte';
 	import FullscreenPicker from './FullscreenPicker.svelte';
 	import { argPeriReadout, endpointModeLabel, planeLabel, planeReadout } from './endpoint-labels';

@@ -1,6 +1,6 @@
-import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
-import * as m from '$lib/paraglide/messages.js';
-import { STELLARIUM_TEAM } from '$lib/scene/state/attribution';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { STELLARIUM_TEAM } from '#lib/scene/state/attribution.ts';
 import type { Source } from './SourcesFooter.svelte';
 
 /** A culture's credit as a row of the sources footer. */

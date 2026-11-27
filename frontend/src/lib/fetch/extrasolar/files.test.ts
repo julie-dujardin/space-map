@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import {
 	ExtrasolarStaleError,
 	ExtrasolarStatusError,

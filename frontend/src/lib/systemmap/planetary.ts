@@ -4,9 +4,9 @@
  * keeps moon-against-moon true, the comparison the map is about.
  */
 
-import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-import type { PlanetarySystemsMapEntry } from '$lib/fetch/groups/planetary-systems-map';
-import { visibleSpan, type RingStripProfile } from '$lib/rings/strip';
+import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+import type { PlanetarySystemsMapEntry } from '#lib/fetch/groups/planetary-systems-map.ts';
+import { visibleSpan, type RingStripProfile } from '#lib/rings/strip.ts';
 import type { MapBand, MapCloud, MapLink, MapText, SystemMapModel } from './model';
 
 export interface SystemMoon {

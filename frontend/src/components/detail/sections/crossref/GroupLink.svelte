@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { CLASS_SLUG_PREFIX, orbitClassLabel } from '$lib/charts/orbit-zones';
+	import * as m from '#lib/paraglide/messages.js';
+	import { CLASS_SLUG_PREFIX, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 	import GroupTile from './GroupTile.svelte';
 
 	interface Props {

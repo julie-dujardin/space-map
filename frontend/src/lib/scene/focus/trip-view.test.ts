@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import {
 	ballVantage,
 	narrowHalfFov,

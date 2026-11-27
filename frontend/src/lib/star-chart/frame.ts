@@ -7,7 +7,7 @@
  * radian at the centre of the frame.
  */
 
-import { cross, dot, normalize, type Vec3 } from '$lib/math/travel/vec3';
+import { cross, dot, normalize, type Vec3 } from '#lib/math/travel/vec3.ts';
 
 export interface ChartFrame {
 	/** To the west, which is the right of the picture. */

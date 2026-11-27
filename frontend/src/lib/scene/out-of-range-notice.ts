@@ -1,6 +1,6 @@
-import { unixMsToJD } from '$lib/time/jd';
+import { unixMsToJD } from '#lib/time/jd.ts';
 import type { CoverageEdge, NoticeSink, UncoveredBodies } from './notice';
-import type { DateCoverage } from '$lib/fetch/metadata';
+import type { DateCoverage } from '#lib/fetch/metadata.ts';
 
 /** Where the date is against a body's spans: past the first or the last, or
  *  in a hole between two. */

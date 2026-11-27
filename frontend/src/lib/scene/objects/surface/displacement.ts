@@ -12,12 +12,12 @@ import {
 	UnsignedByteType,
 	type WebGLRenderer
 } from 'three';
-import { tileUrl, tilesBase, versionedUrl } from '$lib/fetch/data-base';
-import { textureAllowed } from '$lib/host';
-import { kmToScene } from '$lib/math/units';
-import { loadHeightTile } from '$lib/scene/relief/client';
+import { tileUrl, tilesBase, versionedUrl } from '#lib/fetch/data-base.ts';
+import { textureAllowed } from '#lib/host.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { loadHeightTile } from '#lib/scene/relief/client.ts';
 import { attachSelfShadowToBody } from './self-shadow';
-import type { BodyObjects, TextureBundleMeta, TilesBlock } from '$lib/scene/types';
+import type { BodyObjects, TextureBundleMeta, TilesBlock } from '#lib/scene/types.ts';
 
 /**
  * Per-body displacement metadata. `scale_km`/`bias_km` map each texel to

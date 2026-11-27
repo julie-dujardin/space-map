@@ -1,10 +1,10 @@
 import { Group, PointLight } from 'three';
 import { describe, expect, it } from 'vitest';
-import { SUN_ID } from '$lib/constants';
-import type { BodyObjects } from '$lib/scene/types';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { SUN_LIGHT_COLOUR } from '$lib/scene/lighting';
-import { starLightColour } from '$lib/scene/starfield/colour';
+import { SUN_ID } from '#lib/constants.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
+import { starLightColour } from '#lib/scene/starfield/colour.ts';
 import { StarLight } from './star-light';
 
 /** The scene's one light sits on the star of the drawn planets, in its colour. */

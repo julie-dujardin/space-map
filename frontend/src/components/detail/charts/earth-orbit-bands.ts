@@ -9,8 +9,8 @@
  * scatter plot on their own pages, which plots what actually separates them.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { formatKmRange } from '$lib/format/distance';
+import * as m from '#lib/paraglide/messages.js';
+import { formatKmRange } from '#lib/format/distance.ts';
 import {
 	CLASS_SLUG_PREFIX,
 	GEO_ALT_KM,
@@ -18,8 +18,8 @@ import {
 	orbitClassLabel,
 	orbitClassShortLabel,
 	type EarthOrbitSample
-} from '$lib/charts/orbit-zones';
-import type { MapBand, MapCloud } from '$lib/systemmap/model';
+} from '#lib/charts/orbit-zones.ts';
+import type { MapBand, MapCloud } from '#lib/systemmap/model.ts';
 
 /** The system map only draws these bands for Earth. */
 export const EARTH_ID = 'naif-399';

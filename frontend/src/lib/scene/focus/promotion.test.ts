@@ -1,28 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { EARTH_ID } from '$lib/constants';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { EARTH_ID } from '#lib/constants.ts';
 import { PromotionRegistry, type PromotionDeps } from './promotion';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PointCloudSystem } from '$lib/scene/pointclouds/system';
-import { MinorBucket } from '$lib/fetch/position/minor-columns';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PointCloudSystem } from '#lib/scene/pointclouds/system.ts';
+import { MinorBucket } from '#lib/fetch/position/minor-columns.ts';
 
-vi.mock('$lib/fetch/position/labels', () => ({ fetchLabels: () => Promise.resolve(new Map()) }));
+vi.mock('#lib/fetch/position/labels.ts', () => ({ fetchLabels: () => Promise.resolve(new Map()) }));
 
-vi.mock('$lib/scene/objects/body/lifecycle', () => ({
+vi.mock('#lib/scene/objects/body/lifecycle.ts', () => ({
 	buildMajorBodies: (bodies: PositionedBody[], ...rest: unknown[]) => {
 		const bodyObjects = rest[3] as Map<string, unknown>;
 		for (const b of bodies) bodyObjects.set(b.data.id, { body: b });
 	},
 	disposeMaterial: () => {}
 }));
-vi.mock('$lib/scene/objects/body/bulk', () => ({ buildTrails: () => {} }));
-vi.mock('$lib/scene/objects/body/textures', () => ({
+vi.mock('#lib/scene/objects/body/bulk.ts', () => ({ buildTrails: () => {} }));
+vi.mock('#lib/scene/objects/body/textures.ts', () => ({
 	loadBodyLabel: () => {},
 	unloadBodyTexture: () => {}
 }));
-vi.mock('$lib/scene/objects/body/model', () => ({ unloadBodyModel: () => {} }));
-vi.mock('$lib/scene/objects/surface/nomenclature', () => ({ disposeNomenclatureLabels: () => {} }));
+vi.mock('#lib/scene/objects/body/model.ts', () => ({ unloadBodyModel: () => {} }));
+vi.mock('#lib/scene/objects/surface/nomenclature.ts', () => ({
+	disposeNomenclatureLabels: () => {}
+}));
 
 // Earth-sat emphasis ramps off members valid at sim time; scrubbing across a
 // snapshot's validity window loads no data, so the registry must recount on

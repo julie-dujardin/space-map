@@ -1,5 +1,5 @@
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import {
 	formatCompactNumber,
 	formatQuantity,
@@ -10,7 +10,7 @@ import {
 	sigFigures,
 	type Parts
 } from './quantities';
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 
 type DistanceUnit = 'astronomical_unit' | 'kilometre';
 

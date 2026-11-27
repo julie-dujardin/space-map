@@ -3,9 +3,9 @@
  * pages. Fetched once and cached (~1k objects, ~30 KB gzipped).
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
-import type { OrbitSample } from '$lib/charts/orbit-zones';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
+import type { OrbitSample } from '#lib/charts/orbit-zones.ts';
 
 interface OrbitSamplesFile {
 	samples: OrbitSample[];

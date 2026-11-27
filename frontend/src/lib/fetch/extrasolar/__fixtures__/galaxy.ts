@@ -8,7 +8,11 @@
 import { KIND_TILE } from '../container';
 import type { ExtrasolarMetadata } from '../files';
 import { REDSHIFT_SLUG, type ExtrasolarRecord } from '../lookup';
-import type { GalaxyFact, GlobalObjectData, ValueReference } from '$lib/fetch/objects/object-data';
+import type {
+	GalaxyFact,
+	GlobalObjectData,
+	ValueReference
+} from '#lib/fetch/objects/object-data.ts';
 import { tableRow } from './record';
 import { idOf, metadataTile, split, table, type SyntheticExport } from './synthetic';
 import { encode, tileInfoBytes, type ColumnSpec } from './writer';

@@ -5,17 +5,17 @@
  * as values. Tier 3 has no centre values.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	ASSUMED_SOLAR,
 	CURATED_TIER,
 	ROUGH_TIER,
 	type StarInterior
-} from '$lib/fetch/extrasolar/interior';
-import type { InteriorBlock } from '$lib/fetch/objects/object-data';
-import { ltrIsolate } from '$lib/format/bidi';
-import { densityComparison } from '$lib/format/density';
-import { formatSpan, joinParts, percentParts, quantityParts } from '$lib/format/quantities';
+} from '#lib/fetch/extrasolar/interior.ts';
+import type { InteriorBlock } from '#lib/fetch/objects/object-data.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { densityComparison } from '#lib/format/density.ts';
+import { formatSpan, joinParts, percentParts, quantityParts } from '#lib/format/quantities.ts';
 import { centreTemperature, row, rows, type StarRowEntry } from './star-rows';
 
 const STAGE_NAME: Record<string, () => string> = {

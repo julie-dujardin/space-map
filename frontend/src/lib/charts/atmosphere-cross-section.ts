@@ -11,7 +11,7 @@
  * rather than convenient.
  */
 
-import type { AtmosphereLayer, AtmosphereStructure } from '$lib/fetch/objects/object-data';
+import type { AtmosphereLayer, AtmosphereStructure } from '#lib/fetch/objects/object-data.ts';
 
 /** Too thin to draw against the layers below. Kept in sync with
  *  `tests/export/test_atmosphere_facts.py`, which asserts every body still has

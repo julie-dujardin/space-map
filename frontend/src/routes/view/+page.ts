@@ -5,10 +5,10 @@
  * `[type]/[id]` route under SSR (same reason as the credits page).
  */
 
-import { fetchObjectDetail, isViewable } from '$lib/fetch/objects/object-data';
-import { traverseCrewNames, traversesOf, type Traverse } from '$lib/panorama/traverses';
-import { fetchPanoramaIndex } from '$lib/fetch/panoramas';
-import { meanRadiusKm } from '$lib/fetch/objects/physical';
+import { fetchObjectDetail, isViewable } from '#lib/fetch/objects/object-data.ts';
+import { traverseCrewNames, traversesOf, type Traverse } from '#lib/panorama/traverses.ts';
+import { fetchPanoramaIndex } from '#lib/fetch/panoramas.ts';
+import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
 import type { PageLoad } from './$types';
 
 export const ssr = false;

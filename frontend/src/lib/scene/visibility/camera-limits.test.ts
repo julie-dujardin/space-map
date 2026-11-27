@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { kmToScene, sceneToKm } from '$lib/math/units';
-import { barycenterPrimaryId, collisionParentId } from '$lib/scene/state/bodies.svelte';
-import { cartesianToSpherical, sphericalToCartesian } from '$lib/math/spherical';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { kmToScene, sceneToKm } from '#lib/math/units.ts';
+import { barycenterPrimaryId, collisionParentId } from '#lib/scene/state/bodies.svelte.ts';
+import { cartesianToSpherical, sphericalToCartesian } from '#lib/math/spherical.ts';
 import {
 	clampCameraOutsideBody,
 	clampCameraToLimits,
@@ -13,7 +13,7 @@ import {
 	surfaceClearanceKm,
 	type SurfaceClampContext
 } from './camera-limits';
-import type { BodyObjects } from '$lib/scene/types';
+import type { BodyObjects } from '#lib/scene/types.ts';
 
 function mkBody(
 	data: Partial<BodyData> & Pick<BodyData, 'id'>,
@@ -382,7 +382,7 @@ describe('clampCameraToLimits', () => {
 	});
 });
 
-vi.mock('$lib/scene/objects/surface/tile-overlay', () => ({ tilesDrawable: () => true }));
+vi.mock('#lib/scene/objects/surface/tile-overlay.ts', () => ({ tilesDrawable: () => true }));
 
 function tiled(radiusKm: number, maxLevel: number, patchLevel?: number): BodyObjects {
 	const tiles = {

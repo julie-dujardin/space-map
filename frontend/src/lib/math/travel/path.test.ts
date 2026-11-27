@@ -27,7 +27,7 @@ import { elementsToState } from './state';
 import { hohmannTransferDays, nextTransferWindows } from './windows';
 import { G0_M_S2, GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import * as travelConstants from './constants';
-import { AU_KM, LIGHT_YEAR_KM } from '$lib/math/units';
+import { AU_KM, LIGHT_YEAR_KM } from '#lib/math/units.ts';
 import { sphereOfInfluenceKm } from './body';
 import { aeroPassRadiusKm, parkingOrbit, parkingRadiusKm, type EndOrbit } from './maneuvers';
 import { add, cross, dot, norm, normalize, scale, sub, type Vec3 } from './vec3';

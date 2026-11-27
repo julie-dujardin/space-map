@@ -3,7 +3,7 @@
  * number of seconds, and what the map shows meanwhile.
  */
 
-import type { MapLayerId } from '$lib/scene/layers';
+import type { MapLayerId } from '#lib/scene/layers.ts';
 import type { ScenePose } from './path';
 import type { Sky } from './sky';
 

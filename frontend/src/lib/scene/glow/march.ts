@@ -30,15 +30,15 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { K_G, K_RGB, MAG_LN } from '$lib/scene/dust/extinction';
-import { DUST_BOX, DUST_RAY_GLSL } from '$lib/scene/dust/layout';
+import { K_G, K_RGB, MAG_LN } from '#lib/scene/dust/extinction.ts';
+import { DUST_BOX, DUST_RAY_GLSL } from '#lib/scene/dust/layout.ts';
 import {
 	FullscreenPass,
 	type NestTextures,
 	type PassTarget,
 	type VolumeTextures
-} from '$lib/scene/dust/march';
-import { octDirectionGlsl, type Vec3 } from '$lib/scene/dust/octahedral';
+} from '#lib/scene/dust/march.ts';
+import { octDirectionGlsl, type Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowMetadata, GlowTier } from './volume';
 import {
 	NO_PARTS,
@@ -53,7 +53,7 @@ import type { CloudBox } from './clouds';
 import { glowDensityGlsl, type FarDustEntry } from './far-dust';
 import { BLUE_NOISE_SIZE, blueNoise } from './blue-noise';
 import { modelColours, modelFainter, modelGlsl, modelReach, type GlowModel } from './model';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
 /** Flux per sr from flux per pc³ along a ray in pc: (10 pc)². */
 const AT_TEN_PC = 100;

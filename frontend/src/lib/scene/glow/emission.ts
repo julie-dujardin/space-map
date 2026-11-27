@@ -8,14 +8,14 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { KIND_TABLE, KIND_VOLUME } from '$lib/fetch/extrasolar/container';
-import { fetchExtrasolarFile } from '$lib/fetch/extrasolar/files';
-import { K_RGB, MAG_LN } from '$lib/scene/dust/extinction';
-import { VolumeTextures } from '$lib/scene/dust/march';
-import { NestFormatError } from '$lib/scene/dust/nest';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import { KIND_TABLE, KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
+import { fetchExtrasolarFile } from '#lib/fetch/extrasolar/files.ts';
+import { K_RGB, MAG_LN } from '#lib/scene/dust/extinction.ts';
+import { VolumeTextures } from '#lib/scene/dust/march.ts';
+import { NestFormatError } from '#lib/scene/dust/nest.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowTier } from './volume';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
 export interface EmissionFile {
 	size: Vec3;

@@ -4,15 +4,15 @@
 -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import Link from '../sections/kit/Link.svelte';
 	import Section from '../sections/kit/Section.svelte';
 	import PlanetRows from './PlanetRows.svelte';
-	import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-	import { targetClick, targetHref } from '$lib/state/focus-link';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
-	import type { SystemHost } from '$lib/state/star-system';
+	import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import type { SystemHost } from '#lib/state/star-system.ts';
 
 	interface Props {
 		hosts: SystemHost[];

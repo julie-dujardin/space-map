@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { groupClick, groupHref } from '$lib/state/focus-link';
-	import { formatCompactNumber } from '$lib/format/quantities';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
 
 	interface Props {
 		slug: string;

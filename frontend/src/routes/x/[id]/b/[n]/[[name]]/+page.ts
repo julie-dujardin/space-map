@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
-import { browser } from '$app/environment';
-import { planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-import { tilesBase } from '$lib/fetch/data-base';
-import { extrasolarSeo, loadPlanetSeo } from '$lib/seo/meta';
-import { planetHref } from '$lib/state/page-href';
-import { planetIdOfRoute } from '$lib/state/view';
+import { browser } from '$app/env';
+import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { extrasolarSeo, loadPlanetSeo } from '#lib/seo/meta.ts';
+import { planetHref } from '#lib/state/page-href.ts';
+import { planetIdOfRoute } from '#lib/state/view.ts';
 import type { PageLoad } from './$types';
 
 // A route of its own: a nested `[type]/[id]/b/[n]` would also match `/b/399/b/1`.

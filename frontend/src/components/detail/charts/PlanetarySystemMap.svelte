@@ -5,19 +5,19 @@
 	import { getContext, untrack } from 'svelte';
 	import SystemMap from './SystemMap.svelte';
 	import { siteMapText } from './system-map-text';
-	import type { MapBand } from '$lib/systemmap/model';
+	import type { MapBand } from '#lib/systemmap/model.ts';
 	import {
 		planetarySystemModel,
 		visibleRings,
 		type PlanetarySystemMapData
-	} from '$lib/systemmap/planetary';
-	import { loadRingStrips, type RingStripProfile } from '$lib/rings/strip';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusHref, focusClick, groupClick, groupHref } from '$lib/state/focus-link';
-	import { fetchSatOrbitSamples } from '$lib/fetch/groups/sat-orbit-samples';
-	import type { EarthOrbitSample } from '$lib/charts/orbit-zones';
+	} from '#lib/systemmap/planetary.ts';
+	import { loadRingStrips, type RingStripProfile } from '#lib/rings/strip.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusHref, focusClick, groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import { fetchSatOrbitSamples } from '#lib/fetch/groups/sat-orbit-samples.ts';
+	import type { EarthOrbitSample } from '#lib/charts/orbit-zones.ts';
 	import { EARTH_ID, earthOrbitBands, earthOrbitCloud } from './earth-orbit-bands';
 
 	interface Props {

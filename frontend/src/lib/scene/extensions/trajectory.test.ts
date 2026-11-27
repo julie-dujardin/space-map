@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { sgp4PositionTEME } from '$lib/math/orbit/sgp4';
-import { temeToEcliptic } from '$lib/math/orbit/teme';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { sgp4PositionTEME } from '#lib/math/orbit/sgp4.ts';
+import { temeToEcliptic } from '#lib/math/orbit/teme.ts';
 import { twoline2satrec } from 'satellite.js';
-import type { OrbitalElements } from '$lib/types/objects';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 import { resolveAnchor } from './anchor';
 import { elements, fixed, interpolateSamples, kmToAu, samples, tle } from './trajectory';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 /** A stand-in for the map's data layer with one body at the origin, so a
  *  trajectory's own offset is what the anchor resolves to. */

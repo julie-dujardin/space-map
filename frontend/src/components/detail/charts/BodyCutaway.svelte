@@ -29,9 +29,9 @@
 	 * collection page names the bodies and the Structure tab has the rest. It
 	 * keeps every rule the full cutaway draws by, so the two never disagree.
 	 */
-	import { crossSection, type InteriorBand } from '$lib/charts/interior-cross-section';
-	import { bandColor } from '$lib/charts/layer-appearance';
-	import type { InteriorLayer } from '$lib/fetch/objects/object-data';
+	import { crossSection, type InteriorBand } from '#lib/charts/interior-cross-section.ts';
+	import { bandColor } from '#lib/charts/layer-appearance.ts';
+	import type { InteriorLayer } from '#lib/fetch/objects/object-data.ts';
 
 	interface Props {
 		layers: InteriorLayer[];

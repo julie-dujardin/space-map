@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SceneRenderer } from '$lib/scene/renderer';
+	import type { SceneRenderer } from '#lib/scene/renderer.ts';
 	import { onMount } from 'svelte';
 
 	interface Props {

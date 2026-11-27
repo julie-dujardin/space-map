@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SUN_LIGHT_INTENSITY } from '$lib/scene/lighting';
+import { SUN_LIGHT_INTENSITY } from '#lib/scene/lighting.ts';
 import { lambertSpherePhase, SHINE_FLOOR } from './planetshine';
 import {
 	forwardWeight,

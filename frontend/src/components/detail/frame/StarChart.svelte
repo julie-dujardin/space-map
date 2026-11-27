@@ -1,15 +1,15 @@
 <!-- The chart of a figure of a sky culture: the sky behind it, its lines, and
-     the names of its stars as links. Drawn from `$lib/star-chart`. -->
+     the names of its stars as links. Drawn from `#lib/star-chart`. -->
 <script lang="ts">
 	import { getContext, onDestroy, untrack } from 'svelte';
-	import type { LoadedChart } from '$lib/fetch/extrasolar/figures';
-	import { CHART_PICTURE, type StarChartPicture } from '$lib/fetch/objects/galleries';
-	import { RetryBackoff } from '$lib/fetch/retry-backoff';
-	import * as m from '$lib/paraglide/messages.js';
-	import { constellationCreditName } from '$lib/scene/state/attribution';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import type { ChartCredits, SkyboxCredit } from '$lib/scene/state/credits.svelte';
-	import type { LabelBox } from '$lib/star-chart/labels';
+	import type { LoadedChart } from '#lib/fetch/extrasolar/figures.ts';
+	import { CHART_PICTURE, type StarChartPicture } from '#lib/fetch/objects/galleries.ts';
+	import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import { constellationCreditName } from '#lib/scene/state/attribution.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import type { ChartCredits, SkyboxCredit } from '#lib/scene/state/credits.svelte.ts';
+	import type { LabelBox } from '#lib/star-chart/labels.ts';
 	import {
 		chartPoints,
 		chooseFrame,
@@ -23,13 +23,13 @@
 		STAND_IN_RING_PX,
 		type ChartNames,
 		type ChartPoints
-	} from '$lib/star-chart/overlay';
-	import { ChartPainter } from '$lib/star-chart/painter';
-	import type { ChartSky } from '$lib/star-chart/sky';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { focusClick, focusHref, imageHref } from '$lib/state/focus-link';
-	import type { FocusObject } from '$lib/state/focusable';
+	} from '#lib/star-chart/overlay.ts';
+	import { ChartPainter } from '#lib/star-chart/painter.ts';
+	import type { ChartSky } from '#lib/star-chart/sky.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { focusClick, focusHref, imageHref } from '#lib/state/focus-link.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
 	import type { DrawnCredit } from '../../image-viewer/ImageViewerCaption.svelte';
 
 	interface Props {

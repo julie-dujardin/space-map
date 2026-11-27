@@ -10,8 +10,8 @@
  * on every page load, and the kernel is a chunk only the planner pulls in.
  */
 
-import { dateToJD, jdToDate } from '$lib/time/jd';
-import type { AeroAssist, RouteProfile } from '$lib/math/travel';
+import { dateToJD, jdToDate } from '#lib/time/jd.ts';
+import type { AeroAssist, RouteProfile } from '#lib/math/travel/index.ts';
 
 /**
  * How a trip meets a body at one end: the ground, one of the orbits that body

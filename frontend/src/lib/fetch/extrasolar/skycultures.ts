@@ -4,7 +4,7 @@
  * culture, whose `token` field is the `skycultures` token of `metadata.json`.
  */
 
-import { DEFAULT_SKY_CULTURE } from '$lib/constants';
+import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
 import {
 	extrasolarAllowed,
 	extrasolarPath,

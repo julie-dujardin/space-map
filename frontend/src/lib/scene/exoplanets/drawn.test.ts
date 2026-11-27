@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Planet } from '$lib/fetch/extrasolar/planets';
-import { sceneSettings } from '$lib/scene/settings.svelte';
+import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import { drawnPlanet, drawnPlanetIds, planetDraws } from './drawn';
 import { elements, planet } from './__fixtures__/system';
 

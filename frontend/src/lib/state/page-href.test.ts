@@ -11,7 +11,7 @@ vi.mock('$app/paths', () => ({
 }));
 
 import { bodyHref, planetHref, searchHitHref } from './page-href';
-import { toHit } from '$lib/search/client';
+import { toHit } from '#lib/search/client.ts';
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 

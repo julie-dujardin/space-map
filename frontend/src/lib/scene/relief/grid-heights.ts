@@ -18,8 +18,8 @@ import {
 	chartColumns,
 	chartPoint,
 	chartRows
-} from '$lib/scene/lod/tile-window';
-import type { GridAxis } from '$lib/scene/lod/terrain-grid';
+} from '#lib/scene/lod/tile-window.ts';
+import type { GridAxis } from '#lib/scene/lod/terrain-grid.ts';
 
 /** sin of the latitude past which a vertex reads its pole's cap. */
 const CAP_SIN = Math.sin((60 * Math.PI) / 180);

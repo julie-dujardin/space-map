@@ -11,11 +11,11 @@
  * stream the renderer draws the probe with. See `EphemerisSamples`.
  */
 
-import type { EphemerisSamples } from '$lib/math/travel';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
-import { probeStateKm } from '$lib/fetch/position/probes/propagate';
-import { getGmKm3s2 } from '$lib/fetch/systems-global';
-import { SECONDS_PER_DAY } from '$lib/time/jd';
+import type { EphemerisSamples } from '#lib/math/travel/index.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import { probeStateKm } from '#lib/fetch/position/probes/propagate.ts';
+import { getGmKm3s2 } from '#lib/fetch/systems-global.ts';
+import { SECONDS_PER_DAY } from '#lib/time/jd.ts';
 
 /**
  * How far ahead to measure, and how finely.

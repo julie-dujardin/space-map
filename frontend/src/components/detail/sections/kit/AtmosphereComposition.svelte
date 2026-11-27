@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { AtmosphereBlock } from '$lib/fetch/objects/object-data';
+	import type { AtmosphereBlock } from '#lib/fetch/objects/object-data.ts';
 
 	type Composition = NonNullable<AtmosphereBlock['composition']>;
 
@@ -19,8 +19,8 @@
 	 * Overview's Atmosphere section and by the Structure tab, so the shares can
 	 * never read differently across the two.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import { speciesEntries } from '$lib/charts/atmosphere-species';
+	import * as m from '#lib/paraglide/messages.js';
+	import { speciesEntries } from '#lib/charts/atmosphere-species.ts';
 	import CompositionBar from './CompositionBar.svelte';
 
 	interface Props {

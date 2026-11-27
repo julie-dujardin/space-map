@@ -6,11 +6,11 @@
  * composition bar's materials use, so the prose stays translatable.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { ltrIsolate } from '$lib/format/bidi';
-import { named } from '$lib/charts/vocabulary';
-import { formatKm, formatKmRangeRounded } from '$lib/format/distance';
-import type { InteriorBand } from '$lib/charts/interior-cross-section';
+import * as m from '#lib/paraglide/messages.js';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { named } from '#lib/charts/vocabulary.ts';
+import { formatKm, formatKmRangeRounded } from '#lib/format/distance.ts';
+import type { InteriorBand } from '#lib/charts/interior-cross-section.ts';
 
 const LAYER_NAME: Record<string, () => string> = {
 	crust: m.interior_layer_crust,

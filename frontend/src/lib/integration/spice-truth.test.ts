@@ -19,10 +19,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { OrbitalElements } from '$lib/types/objects';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
-import { tdbToUtc } from '$lib/time/jd';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import fixture from './spice-truth.fixtures.json';
 
 interface FixtureSample {

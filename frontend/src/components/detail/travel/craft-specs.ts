@@ -4,18 +4,23 @@
  * foot with everything else.
  */
 
-import { crewCapacity, maxPayloadKgForRoute, type Route, type Vehicle } from '$lib/math/travel';
-import { formatDurationNarrow } from '$lib/format/duration';
+import {
+	crewCapacity,
+	maxPayloadKgForRoute,
+	type Route,
+	type Vehicle
+} from '#lib/math/travel/index.ts';
+import { formatDurationNarrow } from '#lib/format/duration.ts';
 import {
 	formatCompactCurrency,
 	formatNumber,
 	formatQuantity,
 	joinParts,
 	ucfirst
-} from '$lib/format/quantities';
-import { formatAcceleration, formatDv } from '$lib/travel/format';
-import { sourceCitation, type SourceCitation } from '$lib/travel/vehicles';
-import * as m from '$lib/paraglide/messages.js';
+} from '#lib/format/quantities.ts';
+import { formatAcceleration, formatDv } from '#lib/travel/format.ts';
+import { sourceCitation, type SourceCitation } from '#lib/travel/vehicles.ts';
+import * as m from '#lib/paraglide/messages.js';
 import { vehiclePowerLabel, vehiclePropulsionLabel, vehicleStatusLabel } from './vehicle-labels';
 
 export interface CraftSpec {

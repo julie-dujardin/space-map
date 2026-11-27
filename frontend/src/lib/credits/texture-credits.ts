@@ -7,7 +7,7 @@
  * Read off the aggregated `credits.json` that also feeds /credits, fetched
  * once per session and keyed by object id per layer.
  */
-import { dataBase } from '$lib/fetch/data-base';
+import { dataBase } from '#lib/fetch/data-base.ts';
 
 export interface TextureSource {
 	/** Author/host shown as the credit label (e.g. "Steve Albers", "NASA"). */

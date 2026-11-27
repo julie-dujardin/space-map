@@ -12,14 +12,14 @@
  * clipped to the T_J < 2 strip they actually occupy in the catalog.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	CAT_ASTEROIDS,
 	CAT_COMETS,
 	CAT_DEBRIS,
 	CAT_SATELLITES,
 	CAT_SPACECRAFT
-} from '$lib/fetch/groups/registry';
+} from '#lib/fetch/groups/registry.ts';
 
 export type PlotType = 'a-q' | 'q-e' | 'a-T' | 'peri-apo';
 

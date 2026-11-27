@@ -1,24 +1,24 @@
 <script lang="ts">
 	import Link from './kit/Link.svelte';
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import type {
 		GlobalObjectData,
 		LocalizedObjectData,
 		EntityRef
-	} from '$lib/fetch/objects/object-data';
-	import { formatIsoDate } from '$lib/format/date';
-	import { formatCurrency, formatNumber } from '$lib/format/quantities';
+	} from '#lib/fetch/objects/object-data.ts';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { formatCurrency, formatNumber } from '#lib/format/quantities.ts';
 	import {
 		countryFlag,
 		formatCountry,
 		formatOpsStatus,
 		formatProbeState,
 		probeState
-	} from '$lib/format/satellite';
-	import { sameRef } from '$lib/format/entity-refs';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { groupClick, groupHref } from '$lib/state/focus-link';
+	} from '#lib/format/satellite.ts';
+	import { sameRef } from '#lib/format/entity-refs.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import EntityLinks from './kit/EntityLinks.svelte';

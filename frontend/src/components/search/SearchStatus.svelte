@@ -4,8 +4,8 @@
   build, or a query that matched nothing.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	// Varied bar widths so skeleton rows read as real text, not a grid.
 	const SKELETON_ROWS = [82, 64, 73, 58, 78, 67, 71, 60];

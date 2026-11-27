@@ -4,10 +4,10 @@
 	 *  families.py). Family rows don't link anywhere — there are no family
 	 *  pages yet; the chips are the navigation. */
 
-	import * as m from '$lib/paraglide/messages.js';
-	import type { ChildGroupEntry, FeatureFamily } from '$lib/fetch/groups/details';
-	import { formatCompactNumber } from '$lib/format/quantities';
-	import { groupTypeLabelPlural } from '$lib/format/group';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ChildGroupEntry, FeatureFamily } from '#lib/fetch/groups/details.ts';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import { groupTypeLabelPlural } from '#lib/format/group.ts';
 	import ZoneChip from './kit/ZoneChip.svelte';
 
 	interface Props {

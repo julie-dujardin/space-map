@@ -1,12 +1,12 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import SitePage from '../../components/nav/SitePage.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import { locales } from '$lib/paraglide/runtime';
-	import { SDK_NPM_URL, SPACEGUESSER_URL } from '$lib/constants';
-	import { streamed } from '$lib/state/streamed.svelte';
-	import { groupHref } from '$lib/state/page-href';
-	import { categoryLabel } from '$lib/format/group';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { locales } from '#lib/paraglide/runtime.js';
+	import { SDK_NPM_URL, SPACEGUESSER_URL } from '#lib/constants.ts';
+	import { streamed } from '#lib/state/streamed.svelte.ts';
+	import { groupHref } from '#lib/state/page-href.ts';
+	import { categoryLabel } from '#lib/format/group.ts';
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
@@ -18,8 +18,8 @@
 		CAT_SPACECRAFT,
 		CAT_STRUCTURE_ACTIVITY,
 		CAT_SURFACE_FEATURES
-	} from '$lib/fetch/groups/registry';
-	import { roundCount, shortCount, type AboutFigures } from '$lib/about/about-figures';
+	} from '#lib/fetch/groups/registry.ts';
+	import { roundCount, shortCount, type AboutFigures } from '#lib/about/about-figures.ts';
 
 	interface Props {
 		data: { figures: Promise<AboutFigures> };

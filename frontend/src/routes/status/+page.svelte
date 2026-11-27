@@ -1,10 +1,10 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import SitePending from '../../components/nav/SitePending.svelte';
 	import StatusReport from '../../components/status/StatusReport.svelte';
-	import { streamed } from '$lib/state/streamed.svelte';
-	import type { Status } from '$lib/status/status-payload';
+	import { streamed } from '#lib/state/streamed.svelte.ts';
+	import type { Status } from '#lib/status/status-payload.ts';
 
 	interface Props {
 		data: { status: Promise<Status> };

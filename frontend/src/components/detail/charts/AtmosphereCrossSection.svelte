@@ -10,9 +10,9 @@
 	 * Labelled bottom to top, not as one reading — the data describes each layer
 	 * by its top, and "troposphere 245 K" would contradict Venus's 737 K surface.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AtmosphereBand, AtmosphereProfile } from '$lib/charts/atmosphere-cross-section';
-	import { atmosphereLayerName } from '$lib/charts/atmosphere-layers';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AtmosphereBand, AtmosphereProfile } from '#lib/charts/atmosphere-cross-section.ts';
+	import { atmosphereLayerName } from '#lib/charts/atmosphere-layers.ts';
 	import {
 		FRAME_W as W,
 		FRAME_H as H,
@@ -22,12 +22,12 @@
 		remeasure,
 		spreadRows,
 		stackedRows
-	} from '$lib/charts/label-fit';
-	import { formatKm, formatKmRange } from '$lib/format/distance';
-	import { formatPressure, formatPressureSpan } from '$lib/format/pressure';
-	import { formatKelvin, formatKelvinRange, formatKelvinSpan } from '$lib/format/temperature';
-	import { ltrIsolate } from '$lib/format/bidi';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	} from '#lib/charts/label-fit.ts';
+	import { formatKm, formatKmRange } from '#lib/format/distance.ts';
+	import { formatPressure, formatPressureSpan } from '#lib/format/pressure.ts';
+	import { formatKelvin, formatKelvinRange, formatKelvinSpan } from '#lib/format/temperature.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 
 	interface Props {
 		profile: AtmosphereProfile;

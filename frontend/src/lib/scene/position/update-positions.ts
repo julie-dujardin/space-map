@@ -1,14 +1,14 @@
-import { ObjectType, type PositionedBody, type Unplaced } from '$lib/types/objects';
-import type { BodyObjects } from '$lib/scene/types';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { FocusState } from '$lib/scene/animation/focus';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { OutOfRangeNotifier } from '$lib/scene/out-of-range-notice';
-import { refreshTrail, type TrailView } from '$lib/scene/objects/trail/refresh';
+import { ObjectType, type PositionedBody, type Unplaced } from '#lib/types/objects.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { FocusState } from '#lib/scene/animation/focus.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { OutOfRangeNotifier } from '#lib/scene/out-of-range-notice.ts';
+import { refreshTrail, type TrailView } from '#lib/scene/objects/trail/refresh.ts';
 import type { Placer } from './placer';
 import { Vector3 } from 'three';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { frameNow } from '$lib/scene/animation/frame-time';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { frameNow } from '#lib/scene/animation/frame-time.ts';
 
 const _turned = new Vector3();
 

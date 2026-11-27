@@ -12,7 +12,7 @@
  */
 
 import { imageToRaster, type RasterImage } from './raster';
-import { opaqueWebpBlob } from '$lib/fetch/webp-opaque';
+import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 
 /** The memory a picture uses, in bytes. */
 function bitmapBytes(width: number, height: number): number {

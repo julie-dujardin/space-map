@@ -3,7 +3,7 @@
  * over the years the rover drove rather than clustered on its best week.
  */
 
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
 
 /** Colour reads as a photograph of the place; a grayscale sweep reads as
  *  instrument data, so it only wins on much wider coverage. */

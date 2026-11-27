@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { nestedStepLevel, planNestedGrid } from '$lib/scene/lod/terrain-grid';
-import { MAP, NORTH } from '$lib/scene/lod/tile-window';
+import { nestedStepLevel, planNestedGrid } from '#lib/scene/lod/terrain-grid.ts';
+import { MAP, NORTH } from '#lib/scene/lod/tile-window.ts';
 import { gridHeights, gridTiles, tileKey, tileOfKey } from './grid-heights';
 
 const MAX_LEVEL = 6;

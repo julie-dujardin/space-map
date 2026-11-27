@@ -14,9 +14,9 @@
  * named for a shape it can only hold in one plane.
  */
 
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { ObjectType, type BodyData } from '$lib/types/objects';
-import type { AeroAssist, EndOrbit, Route, TravelBody } from '$lib/math/travel';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
+import type { AeroAssist, EndOrbit, Route, TravelBody } from '#lib/math/travel/index.ts';
 import {
 	arrivalCost,
 	crossingAero,
@@ -27,9 +27,9 @@ import {
 	rapidityOfSpeed,
 	STAR_REACH_KM,
 	starPassKms
-} from '$lib/math/travel';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { systemOf } from '$lib/state/nav-end';
+} from '#lib/math/travel/index.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { systemOf } from '#lib/state/nav-end.ts';
 import { DEFAULT_CUSTOM_ALT_KM, type EndpointMode } from './trip';
 
 const HOURS_PER_DAY = 24;

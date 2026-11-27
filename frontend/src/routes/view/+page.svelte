@@ -4,11 +4,11 @@
   traverse.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import GalleryPending from '../../components/panorama/GalleryPending.svelte';
 	import PanoramaGallery from '../../components/panorama/PanoramaGallery.svelte';
-	import { streamed } from '$lib/state/streamed.svelte';
+	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import type { GalleryData } from './+page';
 
 	interface Props {

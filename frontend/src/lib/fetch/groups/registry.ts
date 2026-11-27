@@ -4,8 +4,8 @@
  * without paying for the per-group detail bundle.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 
 export type GroupType =
 	| 'constellation'
@@ -111,7 +111,7 @@ export const CAT_TIDAL_HEATING = `${CATEGORY_SLUG_PREFIX}tidal-heating`;
 export const CAT_RADIATION = `${CATEGORY_SLUG_PREFIX}radiation`;
 
 /** Slug suffix → flag bit mask. Mirrors `ELEMENTS_FLAG_*` in
- *  `$lib/fetch/position/elements/parse.ts`. */
+ *  `#lib/fetch/position/elements/parse.ts`. */
 export const SMALL_BODY_FLAG_MASK = {
 	neo: 0x01,
 	pha: 0x02

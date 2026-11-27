@@ -1,34 +1,34 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-	import { meanRadiusKm, rotationPeriodDays } from '$lib/fetch/objects/physical';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { meanRadiusKm, rotationPeriodDays } from '#lib/fetch/objects/physical.ts';
 	import {
 		ObjectType,
 		isNaturalBodyType,
 		type OrbitalElements,
 		type PositionedBody
-	} from '$lib/types/objects';
-	import { OrbitalSource } from '$lib/fetch/position/format';
-	import { isLandedAt, probeStateKm } from '$lib/fetch/position/probes/propagate';
-	import { resolveProbePrimary } from '$lib/fetch/position/probes/primary';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import { isTopLevelParent } from '$lib/scene/state/bodies.svelte';
-	import { currentStateFromElements } from '$lib/math/orbit/state';
-	import { diameterKmFromH } from '$lib/math/h-magnitude';
-	import { sgp4State } from '$lib/math/orbit/sgp4';
-	import { AU_KM, AU_SCALE, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
-	import { EARTH_ID, dominantPlanetId } from '$lib/constants';
-	import { SECONDS_PER_DAY } from '$lib/time/jd';
-	import { formatDistance } from '$lib/format/distance';
-	import { formatDuration } from '$lib/format/duration';
-	import { formatQuantity } from '$lib/format/quantities';
+	} from '#lib/types/objects.ts';
+	import { OrbitalSource } from '#lib/fetch/position/format.ts';
+	import { isLandedAt, probeStateKm } from '#lib/fetch/position/probes/propagate.ts';
+	import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { isTopLevelParent } from '#lib/scene/state/bodies.svelte.ts';
+	import { currentStateFromElements } from '#lib/math/orbit/state.ts';
+	import { diameterKmFromH } from '#lib/math/h-magnitude.ts';
+	import { sgp4State } from '#lib/math/orbit/sgp4.ts';
+	import { AU_KM, AU_SCALE, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
+	import { EARTH_ID, dominantPlanetId } from '#lib/constants.ts';
+	import { SECONDS_PER_DAY } from '#lib/time/jd.ts';
+	import { formatDistance } from '#lib/format/distance.ts';
+	import { formatDuration } from '#lib/format/duration.ts';
+	import { formatQuantity } from '#lib/format/quantities.ts';
 	import { massRow, nominalNote } from './kit/body-rows';
-	import { formatProbeState, probeState, type ProbeState } from '$lib/format/satellite';
-	import { describeLastContact, formatLastContact } from '$lib/format/contact';
-	import { activityFeed } from '$lib/state/activity.svelte';
+	import { formatProbeState, probeState, type ProbeState } from '#lib/format/satellite.ts';
+	import { describeLastContact, formatLastContact } from '#lib/format/contact.ts';
+	import { activityFeed } from '#lib/state/activity.svelte.ts';
 
 	const ctx = getContext<ContextManager>('ctx');
 

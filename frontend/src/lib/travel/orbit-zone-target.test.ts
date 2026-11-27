@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EARTH } from '$lib/math/travel/test-fixtures';
-import { CLASS_SLUG_PREFIX, classifyEarthOrbit } from '$lib/charts/orbit-zones';
+import { EARTH } from '#lib/math/travel/test-fixtures.ts';
+import { CLASS_SLUG_PREFIX, classifyEarthOrbit } from '#lib/charts/orbit-zones.ts';
 import { orbitChoices, type OrbitFacts } from './orbits';
 import { ZONE_TARGETS, orbitZoneTarget, type OrbitZoneTarget } from './orbit-zone-target';
 

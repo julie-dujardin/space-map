@@ -6,7 +6,7 @@
 <script lang="ts">
 	import { Drawer as Vaul } from 'vaul-svelte';
 	import type { Snippet } from 'svelte';
-	import { topSnapPx } from '$lib/drawer';
+	import { topSnapPx } from '#lib/drawer.ts';
 
 	interface Props {
 		/** Names the sheet. */

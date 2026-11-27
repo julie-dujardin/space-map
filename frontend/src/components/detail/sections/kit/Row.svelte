@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { ucfirst } from '$lib/format/quantities';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { ucfirst } from '#lib/format/quantities.ts';
 	import type { Snippet } from 'svelte';
 
 	interface Props {

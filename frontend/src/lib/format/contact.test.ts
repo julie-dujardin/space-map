@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/paraglide/runtime.js', async (original) => ({
+vi.mock('#lib/paraglide/runtime.js', async (original) => ({
 	...(await original<object>()),
 	getLocale: () => 'en-US'
 }));
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { describeLastContact, formatLastContact } from './contact';
 
 describe('formatLastContact', () => {

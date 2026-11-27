@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Popover as PopoverPrimitive } from 'bits-ui';
 	import PopoverPortal from './popover-portal.svelte';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils.js';
 	import type { ComponentProps } from 'svelte';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 
 	let {
 		ref = $bindable(null),

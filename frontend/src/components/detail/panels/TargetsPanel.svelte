@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ProbeTargets from '../sections/ProbeTargets.svelte';
-	import type { TargetVisit } from '$lib/probes/target-list';
+	import type { TargetVisit } from '#lib/probes/target-list.ts';
 
 	interface Props {
 		visits: TargetVisit[];

@@ -47,8 +47,8 @@ import {
 	Vector3,
 	Vector4
 } from 'three';
-import { SUN_LIGHT_COLOUR, SUN_LIGHT_INTENSITY } from '$lib/scene/lighting';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { SUN_LIGHT_COLOUR, SUN_LIGHT_INTENSITY } from '#lib/scene/lighting.ts';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 
 /** Tint of the unlit face, from Björn Jónsson's notes. */
 export const UNLIT_TINT: readonly [number, number, number] = [1.0, 0.97075, 0.952];

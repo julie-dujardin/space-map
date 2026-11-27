@@ -1,5 +1,5 @@
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { ObjectType, isAsteroid, isMajorBody, type PositionedBody } from '$lib/types/objects';
+import { ObjectType, isAsteroid, isMajorBody, type PositionedBody } from '#lib/types/objects.ts';
 import { onLinkTap } from '../objects/tap-not-drag';
 import type { BodyObjects } from '../types';
 import { syncLabelAria } from './annotations';

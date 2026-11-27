@@ -2,7 +2,7 @@
 	// When this system's moons were found — the Moons collection's timeline asked
 	// of one system. Same chart and same heading pattern the collection pages use.
 	import YearHistogramChart from '../charts/YearHistogramChart.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		histogram: Record<string, number>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalize, type Vec3 } from '$lib/math/travel/vec3';
+import { normalize, type Vec3 } from '#lib/math/travel/vec3.ts';
 import {
 	centreScaleDeg,
 	directionAt,

@@ -6,8 +6,8 @@
  * groups stay a single bucket on a name-hashed worker.
  */
 
-import type { PositionedBody } from '$lib/types/objects';
-import { yieldToMain } from '$lib/yield';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import { yieldToMain } from '#lib/yield.ts';
 
 /**
  * Minimum bodies per bucket for splitting to be worth its overhead. Below

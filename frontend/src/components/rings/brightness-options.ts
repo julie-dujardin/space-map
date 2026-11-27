@@ -8,7 +8,7 @@
 
 import SunDimIcon from '@lucide/svelte/icons/sun-dim';
 import SunIcon from '@lucide/svelte/icons/sun';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import type { PillOption } from '../map-pill/pill-option';
 
 export function ringBrightnessOptions(): PillOption<boolean>[] {

@@ -1,14 +1,14 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import type {
 		TemperaturePart,
 		TemperatureReading,
 		Temperatures
-	} from '$lib/fetch/objects/object-data';
-	import { ucfirst } from '$lib/format/quantities';
-	import { formatTemperature } from '$lib/format/temperature';
-	import { gradientStops, regimeFor, scalePosition } from '$lib/math/temperature-scale';
+	} from '#lib/fetch/objects/object-data.ts';
+	import { ucfirst } from '#lib/format/quantities.ts';
+	import { formatTemperature } from '#lib/format/temperature.ts';
+	import { gradientStops, regimeFor, scalePosition } from '#lib/math/temperature-scale.ts';
 
 	interface Props {
 		temperatures: Temperatures;

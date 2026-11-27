@@ -9,12 +9,12 @@
  * catalogue reads from its record.
  */
 
-import { extrasolarIdOf, isStarObjectId } from '$lib/fetch/extrasolar/ids';
-import { extrasolarLookup } from '$lib/fetch/extrasolar/lookup';
-import { bodyDataFromGlobal, pageOnlyBodyData } from '$lib/fetch/objects/global-body';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { makeStarBody } from '$lib/scene/focus/star-focus';
-import type { Focusable } from '$lib/state/focusable';
+import { extrasolarIdOf, isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
+import { bodyDataFromGlobal, pageOnlyBodyData } from '#lib/fetch/objects/global-body.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import type { Focusable } from '#lib/state/focusable.ts';
 import { rocketBySlug } from './rockets';
 
 /** The drawer's body and group variants — the shapes this page focuses. */

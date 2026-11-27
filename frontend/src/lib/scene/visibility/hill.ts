@@ -1,8 +1,8 @@
-import type { BodyData } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
-import { getGmKm3s2 } from '$lib/fetch/systems-global';
-import { GM_SUN_KM3_S2 } from '$lib/math/travel/constants';
-import { isTopLevelParent } from '$lib/scene/state/bodies.svelte';
+import type { BodyData } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { getGmKm3s2 } from '#lib/fetch/systems-global.ts';
+import { GM_SUN_KM3_S2 } from '#lib/math/travel/constants.ts';
+import { isTopLevelParent } from '#lib/scene/state/bodies.svelte.ts';
 
 /** Hill radius (AU) of a system root about the Sun, from its heliocentric
  *  orbit. A barycenter root (`naif-N`) borrows its planet's GM (`N99`). */

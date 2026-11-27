@@ -6,9 +6,9 @@ import {
 	GM_SUN_KM3_S2,
 	type SystemEnd,
 	type TravelBody
-} from '$lib/math/travel';
-import { EARTH_BARYCENTRIC, J2000, MOON_BARYCENTRIC } from '$lib/math/travel/test-fixtures';
-import { LIGHT_YEAR_KM } from '$lib/math/units';
+} from '#lib/math/travel/index.ts';
+import { EARTH_BARYCENTRIC, J2000, MOON_BARYCENTRIC } from '#lib/math/travel/test-fixtures.ts';
+import { LIGHT_YEAR_KM } from '#lib/math/units.ts';
 import { arrivalSpeedKms } from './arrival-stats';
 
 /** A red dwarf and a planet of it, on a circle of 0.03 au. */

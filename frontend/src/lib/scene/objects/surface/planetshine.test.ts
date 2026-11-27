@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Color } from 'three';
-import { SUN_LIGHT_COLOUR } from '$lib/scene/lighting';
+import { SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
 import {
 	lambertSpherePhase,
 	makePlanetshineUniforms,

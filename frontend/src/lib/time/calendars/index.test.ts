@@ -8,7 +8,7 @@ import {
 	jdnToUtcNoon,
 	julianToJdn
 } from './day-number';
-import { FIRST_DATE_JD, jdToDate } from '$lib/time/jd';
+import { FIRST_DATE_JD, jdToDate } from '#lib/time/jd.ts';
 
 const utc = (y: number, m: number, d: number, h = 12) => {
 	const date = new Date(Date.UTC(2000, 0, 1, h));

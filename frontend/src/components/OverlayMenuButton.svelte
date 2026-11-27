@@ -2,9 +2,9 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Dialog } from 'bits-ui';
 	import { getContext, hasContext, type Component, type Snippet } from 'svelte';
-	import type { MapCover } from '$lib/state/map-cover.svelte';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		title: string;

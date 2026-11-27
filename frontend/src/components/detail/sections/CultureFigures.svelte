@@ -2,12 +2,12 @@
 	import PaginatedMemberList from '../members/PaginatedMemberList.svelte';
 	import { cultureSource } from './culture-credits';
 	import type { Source } from './SourcesFooter.svelte';
-	import { fetchSkyCulture, labelOf } from '$lib/fetch/extrasolar/skycultures';
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { CAT_CONSTELLATIONS, SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { categoryLabel } from '$lib/format/group';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import { fetchSkyCulture, labelOf } from '#lib/fetch/extrasolar/skycultures.ts';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { CAT_CONSTELLATIONS, SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	interface Props {
 		/** The key of the culture of this page. */

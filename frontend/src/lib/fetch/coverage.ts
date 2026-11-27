@@ -5,9 +5,9 @@
  * files hold.
  */
 
-import { fetchMetadata, isDateSegmented, lastCoveredMs, zoneLayers } from '$lib/fetch/metadata';
-import { fetchObjectDetail, type GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { tdbToUtc, unixMsToJD } from '$lib/time/jd';
+import { fetchMetadata, isDateSegmented, lastCoveredMs, zoneLayers } from '#lib/fetch/metadata.ts';
+import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { tdbToUtc, unixMsToJD } from '#lib/time/jd.ts';
 import { EXTRASOLAR_PREFIX, isStarObjectId, planetOfObjectId } from './extrasolar/ids';
 import { extrasolarLookup, hasDistance } from './extrasolar/lookup';
 import { planetCatalogue } from './extrasolar/planets';

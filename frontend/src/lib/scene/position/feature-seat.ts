@@ -1,9 +1,9 @@
 import { Vector3 } from 'three';
-import type { FeatureAnchor, PositionedBody } from '$lib/types/objects';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { kmToScene } from '$lib/math/units';
-import type { BodyObjects } from '$lib/scene/types';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { FeatureAnchor, PositionedBody } from '#lib/types/objects.ts';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { bodyFixedUnit, renderedSeatAt } from './rendered-surface';
 
 const DEG2RAD = Math.PI / 180;

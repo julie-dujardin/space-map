@@ -3,14 +3,14 @@
  * to be a family — the row pages, so it can run as long as the family does.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { fetchBundlePair, GROUP_BUNDLES } from '$lib/fetch/bundle-pair';
-import type { GlobalGroupData } from '$lib/fetch/groups/details';
-import { getLocale } from '$lib/host';
-import { ObjectType, type BodyData } from '$lib/types/objects';
+import * as m from '#lib/paraglide/messages.js';
+import { fetchBundlePair, GROUP_BUNDLES } from '#lib/fetch/bundle-pair.ts';
+import type { GlobalGroupData } from '#lib/fetch/groups/details.ts';
+import { getLocale } from '#lib/host.ts';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
 import { buildLineup, starGeometryFromMember } from '../../components/detail/charts/lineup';
-import { isStarObjectId } from '$lib/fetch/extrasolar/ids';
-import { drawnPlanetIds } from '$lib/scene/exoplanets/drawn';
+import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { drawnPlanetIds } from '#lib/scene/exoplanets/drawn.ts';
 import { resolveObject } from './geometry';
 import { ROCKETS } from './rockets';
 

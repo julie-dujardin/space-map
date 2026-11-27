@@ -8,18 +8,18 @@
  * its own moons, with the Sun at the root.
  */
 
-import type { BodyData } from '$lib/types/objects';
-import { fetchObjectDetail, type ObjectDetailData } from '$lib/fetch/objects/object-data';
-import { meanRadiusKm } from '$lib/fetch/objects/physical';
-import { fetchSolarSystemMap } from '$lib/fetch/groups/solar-system-map';
-import { loadAtmospheres } from '$lib/fetch/atmospheres';
-import { loadSystemsGlobal } from '$lib/fetch/systems-global';
-import { GM_SUN_KM3_S2, type TravelBody } from '$lib/math/travel';
-import type { SubwayBodies, SubwayBody } from '$lib/math/travel/subway';
-import { AU_KM } from '$lib/math/units';
-import { BODY_COLORS, naifId, planetSystemId, SUN_ID } from '$lib/constants';
-import { fetchLabels, type LabelMap } from '$lib/fetch/position/labels';
-import { resolveBodyColor } from '$lib/body-color';
+import type { BodyData } from '#lib/types/objects.ts';
+import { fetchObjectDetail, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+import { fetchSolarSystemMap } from '#lib/fetch/groups/solar-system-map.ts';
+import { loadAtmospheres } from '#lib/fetch/atmospheres.ts';
+import { loadSystemsGlobal } from '#lib/fetch/systems-global.ts';
+import { GM_SUN_KM3_S2, type TravelBody } from '#lib/math/travel/index.ts';
+import type { SubwayBodies, SubwayBody } from '#lib/math/travel/subway.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { BODY_COLORS, naifId, planetSystemId, SUN_ID } from '#lib/constants.ts';
+import { fetchLabels, type LabelMap } from '#lib/fetch/position/labels.ts';
+import { resolveBodyColor } from '#lib/body-color.ts';
 import { hasGround, maxRadiusKm, synchronousRadiusKm } from './orbits';
 import { resolveTripBodies } from './resolve';
 import {

@@ -7,16 +7,16 @@
 	 * what the grey block means on the Overview should not have to relearn it on
 	 * a layer card.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { foldTrace, MIN_TRACE, type CompositionEntry } from '$lib/charts/composition-bar';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { foldTrace, MIN_TRACE, type CompositionEntry } from '#lib/charts/composition-bar.ts';
 	import {
 		formatBound,
 		formatPercent,
 		formatShare,
 		percentParts,
 		spanFields
-	} from '$lib/format/quantities';
+	} from '#lib/format/quantities.ts';
 
 	interface Props {
 		entries: CompositionEntry[];

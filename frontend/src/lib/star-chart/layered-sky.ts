@@ -6,7 +6,7 @@
  * the coarse sky.
  */
 
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import type { ChartFrame } from './frame';
 import type { ChartSky, Pixels, SkySource } from './sky';
 

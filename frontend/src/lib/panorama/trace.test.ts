@@ -1,9 +1,9 @@
 import { Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { AU_KM, AU_SCALE, kmToScene } from '$lib/math/units';
-import { surfaceDirection } from '$lib/scene/extensions/anchor';
-import type { ExtensionFrame } from '$lib/scene/extensions/registry';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import { AU_KM, AU_SCALE, kmToScene } from '#lib/math/units.ts';
+import { surfaceDirection } from '#lib/scene/extensions/anchor.ts';
+import type { ExtensionFrame } from '#lib/scene/extensions/registry.ts';
 import { hitOnScreen, TraverseTrace } from './trace';
 
 describe('hitOnScreen', () => {

@@ -5,7 +5,7 @@
  * the map. A hint says so whenever the plain gesture is tried.
  */
 
-import { host } from '$lib/host';
+import { host } from '#lib/host.ts';
 import './cooperative.css';
 
 /** How long the hint stays up after the last blocked gesture. */

@@ -1,10 +1,10 @@
 import { sequence } from '@sveltejs/kit/hooks';
 import type { Handle, ServerInit } from '@sveltejs/kit';
-import { configureHost } from '$lib/host';
-import { KIT_HOST } from '$lib/state/kit-host';
-import { paraglideMiddleware } from '$lib/paraglide/server';
-import { getTextDirection } from '$lib/paraglide/runtime';
-import { configureSeoPages } from '$lib/seo/meta';
+import { configureHost } from '#lib/host.ts';
+import { KIT_HOST } from '#lib/state/kit-host.ts';
+import { paraglideMiddleware } from '#lib/paraglide/server.js';
+import { getTextDirection } from '#lib/paraglide/runtime.js';
+import { configureSeoPages } from '#lib/seo/meta.ts';
 
 // Data origins and language for the core's server-side callers (SEO meta).
 export const init: ServerInit = () => {

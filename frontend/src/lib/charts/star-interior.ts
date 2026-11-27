@@ -11,9 +11,9 @@
  * throughout is one convective zone.
  */
 
-import type { InteriorBlock, InteriorLayer } from '$lib/fetch/objects/object-data';
-import type { Fitted, StarInterior } from '$lib/fetch/extrasolar/interior';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
+import type { InteriorBlock, InteriorLayer } from '#lib/fetch/objects/object-data.ts';
+import type { Fitted, StarInterior } from '#lib/fetch/extrasolar/interior.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 
 const PLASMA = 'plasma';
 

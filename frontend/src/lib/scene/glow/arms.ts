@@ -7,12 +7,12 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { tilesBase } from '$lib/fetch/data-base';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { LITE_PREFIX, fetchLiteMetadata } from '$lib/scene/galaxy-lite/data';
-import { decodePng } from '$lib/scene/galaxy-lite/png';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { LITE_PREFIX, fetchLiteMetadata } from '#lib/scene/galaxy-lite/data.ts';
+import { decodePng } from '#lib/scene/galaxy-lite/png.ts';
 
 /** The map's size: its texels are 39 pc, under the arms' width. */
 const MAP_SIZE = '1024';

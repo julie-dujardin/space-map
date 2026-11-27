@@ -16,7 +16,7 @@
  */
 
 import { Box3, Group, Vector3, type Object3D, type PerspectiveCamera } from 'three';
-import { kmToScene } from '$lib/math/units';
+import { kmToScene } from '#lib/math/units.ts';
 import { resolveAnchor, type Anchor } from './anchor';
 import { LabelExtension } from './label';
 import type { Extension, ExtensionFrame, ExtensionRegistry } from './registry';

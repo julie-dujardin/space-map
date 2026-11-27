@@ -18,33 +18,33 @@ import {
 	type Scene
 } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import {
 	fetchSkyCulture,
 	labelOf,
 	type LoadedSkyCulture,
 	type SkyCultureFile
-} from '$lib/fetch/extrasolar/skycultures';
-import { SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import { DEFAULT_SKY_CULTURE } from '$lib/constants';
-import { getLocale, host } from '$lib/host';
+} from '#lib/fetch/extrasolar/skycultures.ts';
+import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
+import { getLocale, host } from '#lib/host.ts';
 import {
 	acceptedBodyLabelRects,
 	dimmedHaloRects,
 	isScreenOccluded,
 	type AcceptedRect
-} from '$lib/scene/label/culling';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import { attachCanvasForwarders } from '$lib/scene/label/forward';
-import { onLinkTap } from '$lib/scene/objects/tap-not-drag';
-import { clampToFarGlsl } from '$lib/scene/setup/depth-mode';
-import { constellationsWanted, sceneSettings, type PageSky } from '$lib/scene/settings.svelte';
-import { STAR_RENDER_ORDER } from '$lib/scene/starfield/starfield';
-import { sceneToTree, treeMatrixElements, treeToScene } from '$lib/scene/starfield/tree';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import { liveScreenOccluders } from '$lib/scene/visibility/update';
-import '$lib/scene/label/label.css';
+} from '#lib/scene/label/culling.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
+import { onLinkTap } from '#lib/scene/objects/tap-not-drag.ts';
+import { clampToFarGlsl } from '#lib/scene/setup/depth-mode.ts';
+import { constellationsWanted, sceneSettings, type PageSky } from '#lib/scene/settings.svelte.ts';
+import { STAR_RENDER_ORDER } from '#lib/scene/starfield/starfield.ts';
+import { sceneToTree, treeMatrixElements, treeToScene } from '#lib/scene/starfield/tree.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { liveScreenOccluders } from '#lib/scene/visibility/update.ts';
+import '#lib/scene/label/label.css';
 
 const LINE_COLOUR = new Color(0.16, 0.24, 0.38);
 /** Added on top of the lines of a hovered label's figure. */

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { listedTorchArcs, type TorchArc } from './torch-arcs';
-import type { Route } from '$lib/math/travel';
+import type { Route } from '#lib/math/travel/index.ts';
 import type { TorchOption } from './trip';
 
 /** An arc as the list judges it: a name and a price. */

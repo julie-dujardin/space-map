@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
-import { dateToJD, jdToDate, tdbToUtc, utcToTdb } from '$lib/time/jd';
+import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { dateToJD, jdToDate, tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
 import { distanceKm, offsetKm, subsolarPoint, sunlight, sunPlaceKm } from './ephemeris';
 
 const AU_KM = 149597870.7;
@@ -37,16 +37,16 @@ const CATALOGUE: Record<string, object> = {
 	loop: orbit('loop', 1, 0)
 };
 
-vi.mock('$lib/fetch/metadata', async (original) => ({
-	...(await original<typeof import('$lib/fetch/metadata')>()),
+vi.mock('#lib/fetch/metadata.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/metadata.ts')>()),
 	fetchMetadata: () => Promise.resolve({ position: { zones: {} } })
 }));
-vi.mock('$lib/fetch/systems-global', async (original) => ({
-	...(await original<typeof import('$lib/fetch/systems-global')>()),
+vi.mock('#lib/fetch/systems-global.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/systems-global.ts')>()),
 	loadSystemsGlobal: () => Promise.resolve()
 }));
-vi.mock('$lib/fetch/objects/object-data', async (original) => ({
-	...(await original<typeof import('$lib/fetch/objects/object-data')>()),
+vi.mock('#lib/fetch/objects/object-data.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/objects/object-data.ts')>()),
 	fetchObjectDetail: (id: string) =>
 		Promise.resolve({ global: CATALOGUE[id] ?? null, localized: null } as ObjectDetailData)
 }));

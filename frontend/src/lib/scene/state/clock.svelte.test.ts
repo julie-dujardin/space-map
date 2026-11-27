@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FIRST_DATE_JD, LAST_DATE_JD } from '$lib/time/jd';
+import { FIRST_DATE_JD, LAST_DATE_JD } from '#lib/time/jd.ts';
 import { SimClock } from './clock.svelte';
 
 const BASE = 2460000;

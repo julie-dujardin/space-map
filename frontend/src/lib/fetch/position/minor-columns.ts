@@ -8,17 +8,17 @@
  */
 
 import { Color } from 'three';
-import { rowId, rowKey, type ElementColumns } from '$lib/fetch/position/elements/parse';
-import { idToKey, keyToId, NO_KEY, type ObjectKey } from '$lib/fetch/position/object-key';
-import type { LabelMap } from '$lib/fetch/position/labels';
-import type { PositionedBody } from '$lib/types/objects';
-import { materializeBodyData, fillOrbitColumnRow } from '$lib/fetch/position/elements/row';
-import { allocColumns, type OrbitColumns } from '$lib/math/orbit/soa';
-import { resolveBodyColor } from '$lib/body-color';
-import { MIN_BODIES_PER_BUCKET, hashString } from '$lib/math/orbit/partition';
-import { yieldToMain } from '$lib/yield';
-import { tdbToUtc } from '$lib/time/jd';
-import { RefIndex } from '$lib/fetch/position/ref-index';
+import { rowId, rowKey, type ElementColumns } from '#lib/fetch/position/elements/parse.ts';
+import { idToKey, keyToId, NO_KEY, type ObjectKey } from '#lib/fetch/position/object-key.ts';
+import type { LabelMap } from '#lib/fetch/position/labels.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import { materializeBodyData, fillOrbitColumnRow } from '#lib/fetch/position/elements/row.ts';
+import { allocColumns, type OrbitColumns } from '#lib/math/orbit/soa.ts';
+import { resolveBodyColor } from '#lib/body-color.ts';
+import { MIN_BODIES_PER_BUCKET, hashString } from '#lib/math/orbit/partition.ts';
+import { yieldToMain } from '#lib/yield.ts';
+import { tdbToUtc } from '#lib/time/jd.ts';
+import { RefIndex } from '#lib/fetch/position/ref-index.ts';
 
 /** One worker-bound subgroup: the SoA to solve (KIND_SKIP rows included —
  *  `writePositions` packs survivors to the front), plus per-vertex `colors`

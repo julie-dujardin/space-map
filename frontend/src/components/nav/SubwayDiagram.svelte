@@ -8,7 +8,7 @@
   says what it would take.
 -->
 <script lang="ts">
-	import type { Drawing } from '$lib/travel/subway-draw';
+	import type { Drawing } from '#lib/travel/subway-draw.ts';
 
 	interface Props {
 		drawing: Drawing;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SkyCultureFile } from '$lib/fetch/extrasolar/skycultures';
+import type { SkyCultureFile } from '#lib/fetch/extrasolar/skycultures.ts';
 import { figureChart, figurePlaced } from './figure';
 
 const file = {

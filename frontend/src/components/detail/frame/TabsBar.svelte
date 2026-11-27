@@ -1,11 +1,11 @@
 <script lang="ts">
 	// The drawer's tab bar. The tab table and the budget/promotion deriveds
 	// stay in the drawer, which owns the URL they scrub.
-	import * as Tabs from '$lib/components/ui/tabs/index.js';
-	import { Badge } from '$lib/components/ui/badge/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import TabsSkeleton from './skeleton/TabsSkeleton.svelte';
-	import { formatCompactNumber } from '$lib/format/quantities';
-	import type { DrawerTab } from '$lib/state/view';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
 	import type { TabItem } from '../tab-visibility';
 
 	interface Props {

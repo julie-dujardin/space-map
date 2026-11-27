@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CAT_DWARF_PLANETS } from '$lib/fetch/groups/registry';
+	import { CAT_DWARF_PLANETS } from '#lib/fetch/groups/registry.ts';
 	import BodyCategoryTile from './BodyCategoryTile.svelte';
 	import GroupLink from './GroupLink.svelte';
 	import SystemTile from './SystemTile.svelte';

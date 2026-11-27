@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Object3D, PerspectiveCamera, Vector2 } from 'three';
-import { ObjectType } from '$lib/types/objects';
+import { ObjectType } from '#lib/types/objects.ts';
 import type { ContextManager } from '../state/context-manager.svelte';
 import type { BodyObjects } from '../types';
 import { cullOverlappingLabels } from './culling';

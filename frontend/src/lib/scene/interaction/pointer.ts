@@ -8,11 +8,11 @@ import {
 	type PerspectiveCamera,
 	type Points
 } from 'three';
-import type { PositionedBody } from '$lib/types/objects';
-import type { FocusState } from '$lib/scene/animation/focus';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
-import { attachedModelRoots } from '$lib/scene/objects/body/model';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { FocusState } from '#lib/scene/animation/focus.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import { attachedModelRoots } from '#lib/scene/objects/body/model.ts';
 import {
 	isCoarsePointer,
 	pickMoonDot,

@@ -4,7 +4,7 @@
   where the content lands and the fill-in is not read as a second reflow.
 -->
 <script lang="ts">
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	interface Props {
 		/** The summary line under the title; pages without one leave it off. */

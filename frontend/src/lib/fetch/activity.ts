@@ -6,7 +6,7 @@
  * nothing is known, which is not the same as silence.
  */
 
-import { host } from '$lib/host';
+import { host } from '#lib/host.ts';
 import { fetchWithTimeout } from './fetch-timeout';
 
 export type ActivityNetwork = 'dsn' | 'dsn-bot' | 'estrack';

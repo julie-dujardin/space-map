@@ -13,18 +13,18 @@
  * dates away from the clock — see {@link ProbeStore.warmAt}.
  */
 
-import { fetchProbes, type FetchedProbes } from '$lib/fetch/position/probes/fetch';
+import { fetchProbes, type FetchedProbes } from '#lib/fetch/position/probes/fetch.ts';
 import {
 	findSubChunkIndex,
 	isLandedAt,
 	jdToEt,
 	probePositionKm,
 	probePositionScene
-} from '$lib/fetch/position/probes/propagate';
-import type { Probe } from '$lib/fetch/position/probes/parse';
-import { chunkIndexForJd } from '$lib/fetch/metadata';
-import type { PassengerGraft } from '$lib/fetch/position/probes/passenger';
-import { ChunkWindow, chunkKey } from '$lib/fetch/position/chunk-window';
+} from '#lib/fetch/position/probes/propagate.ts';
+import type { Probe } from '#lib/fetch/position/probes/parse.ts';
+import { chunkIndexForJd } from '#lib/fetch/metadata.ts';
+import type { PassengerGraft } from '#lib/fetch/position/probes/passenger.ts';
+import { ChunkWindow, chunkKey } from '#lib/fetch/position/chunk-window.ts';
 
 /** How many off-clock chunks to keep. A trip refines against two or three dates
  *  and each may pull one chunk per zone, so this holds a whole refinement. */

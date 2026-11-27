@@ -5,9 +5,9 @@
  * that renders as a member has to read as one when it is clicked.
  */
 
-import { ObjectType, sbdbOrbitClass } from '$lib/types/objects';
-import { isTopLevelParent, type BodyIndex } from '$lib/scene/state/bodies.svelte';
-import { smallBodyCategory, type SmallBodyFilter } from '$lib/fetch/groups/registry';
+import { ObjectType, sbdbOrbitClass } from '#lib/types/objects.ts';
+import { isTopLevelParent, type BodyIndex } from '#lib/scene/state/bodies.svelte.ts';
+import { smallBodyCategory, type SmallBodyFilter } from '#lib/fetch/groups/registry.ts';
 
 export const SMALL_BODY_ZONE_PREFIX = 'small_bodies/';
 

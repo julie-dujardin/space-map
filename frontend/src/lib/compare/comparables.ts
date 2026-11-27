@@ -8,8 +8,8 @@
  * from each model bundle, so adding one is a manifest entry and a name.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { fetchModelIndex } from '$lib/fetch/models';
+import * as m from '#lib/paraglide/messages.js';
+import { fetchModelIndex } from '#lib/fetch/models.ts';
 import { craftHeightRatio, flatHeightRatio } from '../../components/detail/charts/lineup-fit';
 
 export interface Comparable {

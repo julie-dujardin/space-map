@@ -7,11 +7,11 @@
  * the writer can pick today.
  */
 
-import type { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
-import { chebyshevStateKm } from '$lib/fetch/position/chebyshev/propagate';
-import type { Probe } from '$lib/fetch/position/probes/parse';
-import { IdType } from '$lib/fetch/position/format';
-import { getGmKm3s2 } from '$lib/fetch/systems-global';
+import type { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
+import { chebyshevStateKm } from '#lib/fetch/position/chebyshev/propagate.ts';
+import type { Probe } from '#lib/fetch/position/probes/parse.ts';
+import { IdType } from '#lib/fetch/position/format.ts';
+import { getGmKm3s2 } from '#lib/fetch/systems-global.ts';
 
 /** Fit-center body state expressed in the zone's fit-center frame
  *  (ECLIPJ2000, km / km·day⁻¹). */

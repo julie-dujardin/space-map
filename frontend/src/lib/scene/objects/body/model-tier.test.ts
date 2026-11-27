@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group } from 'three';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import {
 	allowedTier,
 	cheapTier,
@@ -21,8 +21,8 @@ import {
 	type ModelTierExport
 } from './model';
 
-vi.mock('$lib/fetch/data-base', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/fetch/data-base')>()),
+vi.mock('#lib/fetch/data-base.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/data-base.ts')>()),
 	versionedUrl: (path: string) => path
 }));
 

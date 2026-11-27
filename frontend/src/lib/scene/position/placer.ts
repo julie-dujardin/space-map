@@ -1,6 +1,11 @@
 import { Quaternion, type Vector3 } from 'three';
-import { isExtrasolar, isMajorBody, type PositionedBody, type Unplaced } from '$lib/types/objects';
-import { kmToScene } from '$lib/math/units';
+import {
+	isExtrasolar,
+	isMajorBody,
+	type PositionedBody,
+	type Unplaced
+} from '#lib/types/objects.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import {
 	applyOrientation,
 	applyPointing,
@@ -9,32 +14,32 @@ import {
 	landedHeadingAt,
 	turnToHeading,
 	type PointingSpec
-} from '$lib/math/orientation';
-import { isModelBearing } from '$lib/scene/objects/body/model';
-import { EARTH_ID, SSB_ID, SUN_ID } from '$lib/constants';
-import { classifyLagrange } from '$lib/math/orbit/lagrange';
-import { elementsOffset, existsAt } from '$lib/math/orbit/offset';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { isLandedAt, probePositionKm } from '$lib/fetch/position/probes/propagate';
-import { resolveProbePrimary } from '$lib/fetch/position/probes/primary';
+} from '#lib/math/orientation.ts';
+import { isModelBearing } from '#lib/scene/objects/body/model.ts';
+import { EARTH_ID, SSB_ID, SUN_ID } from '#lib/constants.ts';
+import { classifyLagrange } from '#lib/math/orbit/lagrange.ts';
+import { elementsOffset, existsAt } from '#lib/math/orbit/offset.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { isLandedAt, probePositionKm } from '#lib/fetch/position/probes/propagate.ts';
+import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
 import {
 	buildParentGatedSampler,
 	deriveProbeTrailParams,
 	extendProbeTrailBuffer,
 	populateProbeTrailBuffer
-} from '$lib/fetch/position/probes/trail';
-import { probeOsculatingElements } from '$lib/fetch/position/probes/elements';
-import { planRideMarkers } from '$lib/fetch/position/probes/passenger';
-import { ADAPTIVE_MIN_STEP_FACTOR } from '$lib/fetch/position/trail-buffer';
-import type { BodyObjects } from '$lib/scene/types';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { UncoveredPass, type EdgeSide } from '$lib/scene/out-of-range-notice';
+} from '#lib/fetch/position/probes/trail.ts';
+import { probeOsculatingElements } from '#lib/fetch/position/probes/elements.ts';
+import { planRideMarkers } from '#lib/fetch/position/probes/passenger.ts';
+import { ADAPTIVE_MIN_STEP_FACTOR } from '#lib/fetch/position/trail-buffer.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { UncoveredPass, type EdgeSide } from '#lib/scene/out-of-range-notice.ts';
 import { renderLandedProbe } from './landed-probe';
-import { posePlanet } from '$lib/scene/exoplanets/pose';
-import { setSpacecraftGlyph } from '$lib/scene/label/factory';
-import { setLabelAnnotation } from '$lib/scene/label/annotations';
-import { host } from '$lib/host';
+import { posePlanet } from '#lib/scene/exoplanets/pose.ts';
+import { setSpacecraftGlyph } from '#lib/scene/label/factory.ts';
+import { setLabelAnnotation } from '#lib/scene/label/annotations.ts';
+import { host } from '#lib/host.ts';
 import type { PositionDiagnostics } from './diagnostics';
 import { SSB_POSITION, setOrbitCenter, setPlaced, setTrailAnchor, setUnplaced } from './placement';
 

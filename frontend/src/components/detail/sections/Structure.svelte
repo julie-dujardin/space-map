@@ -19,15 +19,19 @@
 	 * built from its Interior row, its effective temperature and its own rows.
 	 */
 	import type { Snippet } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import type {
 		GlobalObjectData,
 		InteriorBlock,
 		LocalizedObjectData
-	} from '$lib/fetch/objects/object-data';
-	import { crossSection, layerRows, type InteriorBand } from '$lib/charts/interior-cross-section';
-	import { atmosphereProfile, drawableTopKm } from '$lib/charts/atmosphere-cross-section';
-	import { atmosphereNoteBesideChart, atmosphereTypeName } from '$lib/charts/atmosphere-layers';
+	} from '#lib/fetch/objects/object-data.ts';
+	import {
+		crossSection,
+		layerRows,
+		type InteriorBand
+	} from '#lib/charts/interior-cross-section.ts';
+	import { atmosphereProfile, drawableTopKm } from '#lib/charts/atmosphere-cross-section.ts';
+	import { atmosphereNoteBesideChart, atmosphereTypeName } from '#lib/charts/atmosphere-layers.ts';
 	import {
 		bandColor,
 		coreBracket,
@@ -35,8 +39,8 @@
 		surfaceBracket,
 		skyRgb,
 		type PlasmaRange
-	} from '$lib/charts/layer-appearance';
-	import { ucfirst } from '$lib/format/quantities';
+	} from '#lib/charts/layer-appearance.ts';
+	import { ucfirst } from '#lib/format/quantities.ts';
 	import Section from './kit/Section.svelte';
 	import Surface from './Surface.svelte';
 	import Row from './kit/Row.svelte';

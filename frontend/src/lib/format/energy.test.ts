@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getLocale, overwriteGetLocale } from '$lib/paraglide/runtime.js';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { ltrIsolate } from './bidi';
 import { formatJoules, formatJoulesWithTnt, jouleParts, tntParts } from './energy';
 

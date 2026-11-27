@@ -10,12 +10,12 @@
 	 * than in kilometres alone: 1,100 km says nothing until you know it is
 	 * thirteen primary radii out and a fortieth of the way to escaping.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-	import { formatKm } from '$lib/format/distance';
-	import { formatDuration } from '$lib/format/duration';
-	import { formatNumber } from '$lib/format/quantities';
-	import { massReading } from '$lib/format/mass';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { formatKm } from '#lib/format/distance.ts';
+	import { formatDuration } from '#lib/format/duration.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { massReading } from '#lib/format/mass.ts';
 	import { binarySystemMass, binarySystemMassNote } from './kit/body-rows';
 
 	const CONFIDENCE_LABEL: Record<string, () => string> = {

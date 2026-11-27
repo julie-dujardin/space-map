@@ -6,7 +6,7 @@
 	import StarRowList from '../sections/star/StarRowList.svelte';
 	import { starInteriorRows } from '../sections/star/interior-rows';
 	import type { StarStructure } from '../state/star-interior.svelte';
-	import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
+	import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
 
 	interface Props {
 		data: ObjectDetailData | null;

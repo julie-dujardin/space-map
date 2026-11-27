@@ -1,15 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
-import { loadSystemsGlobal } from '$lib/fetch/systems-global';
-import type { BodyData } from '$lib/types/objects';
-import { ObjectType } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
+import { loadSystemsGlobal } from '#lib/fetch/systems-global.ts';
+import type { BodyData } from '#lib/types/objects.ts';
+import { ObjectType } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import {
 	elementsToState,
 	GM_SUN_KM3_S2,
 	muFromElements,
 	parkingAltitudeKm
-} from '$lib/math/travel';
-import { AU_KM } from '$lib/math/units';
+} from '#lib/math/travel/index.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import {
 	heliocentricAncestor,
 	lookupIn,
@@ -20,7 +20,7 @@ import {
 	unplannedEnds,
 	wellsAbove
 } from './travel-body';
-import { systemOf } from '$lib/state/nav-end';
+import { systemOf } from '#lib/state/nav-end.ts';
 
 /** Minimal body row; only the fields the adapter reads are meaningful. */
 function body(id: string, parentId: string, over: Partial<BodyData> = {}): BodyData {

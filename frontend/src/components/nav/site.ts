@@ -1,7 +1,7 @@
 /** What the site row and its phone menu share, so both list the same pages on
  *  the same column. */
-import * as m from '$lib/paraglide/messages.js';
-import { GITHUB_REPO_URL, SDK_NPM_URL, SPACEGUESSER_URL } from '$lib/constants';
+import * as m from '#lib/paraglide/messages.js';
+import { GITHUB_REPO_URL, SDK_NPM_URL, SPACEGUESSER_URL } from '#lib/constants.ts';
 
 /** The column every page in the site shares — the row and the page body sit
  *  on it, so a heading keeps its place from page to page. */

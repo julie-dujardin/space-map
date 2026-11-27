@@ -19,7 +19,7 @@ import {
 	patchOfTile,
 	type Chart,
 	type PatchRange
-} from '$lib/scene/lod/tile-window';
+} from '#lib/scene/lod/tile-window.ts';
 
 const DEG = Math.PI / 180;
 

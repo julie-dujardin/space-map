@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import { inSceneCredits } from '$lib/fetch/extrasolar/files';
-import { nestCredits, type NestCredit, type NestMetadata } from '$lib/scene/dust/nest';
+import { configureHost } from '#lib/host.ts';
+import { inSceneCredits } from '#lib/fetch/extrasolar/files.ts';
+import { nestCredits, type NestCredit, type NestMetadata } from '#lib/scene/dust/nest.ts';
 import { eachSourceOnce, fetchGlowCredits, glowCredits } from './credits';
 import { GLOW_FORMAT, fetchGlowMetadata } from './volume';
 

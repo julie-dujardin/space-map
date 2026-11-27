@@ -1,8 +1,8 @@
 /** Names for the steps of a route, in one place so the ladder, the step list and
  *  the timeline cannot drift apart. */
 
-import * as m from '$lib/paraglide/messages.js';
-import type { TimelineKind } from '$lib/travel/timeline';
+import * as m from '#lib/paraglide/messages.js';
+import type { TimelineKind } from '#lib/travel/timeline.ts';
 
 export function legLabel(kind: TimelineKind): string {
 	switch (kind) {

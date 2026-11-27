@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 // the test is that the right one is picked.
 
 import { coverageGaps, eventStripItems } from './event-timeline';
-import type { ProbeEvent } from '$lib/fetch/objects/object-data';
+import type { ProbeEvent } from '#lib/fetch/objects/object-data.ts';
 
 const LAUNCH: ProbeEvent = {
 	type: 'launch',

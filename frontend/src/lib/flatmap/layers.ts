@@ -7,7 +7,7 @@
  * which.
  */
 
-import { fetchBodyNomenclature } from '$lib/fetch/nomenclature/fetch';
+import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { graticule, pathFor, worldOutline } from './geometry';
 import type { BundleMeta } from './sources';
 import type { Viewport } from './view';

@@ -13,10 +13,10 @@
 	 * field. Fewer than three cards is normal, not a gap; filler for the empty
 	 * slot was tried and cut.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
-	import type { GlobalObjectData, Measurement } from '$lib/fetch/objects/object-data';
+	import type { GlobalObjectData, Measurement } from '#lib/fetch/objects/object-data.ts';
 	import {
 		fieldKindLabel,
 		fieldParts,
@@ -28,25 +28,25 @@
 		qualifier,
 		statusLabel,
 		volcanismKindLabel
-	} from '$lib/format/activity';
+	} from '#lib/format/activity.ts';
 	import {
 		formatEarthRatio,
 		formatPressure,
 		pressureLevelLabel,
 		pressureLevelTooltip
-	} from '$lib/format/pressure';
+	} from '#lib/format/pressure.ts';
 	import {
 		accelMs2,
 		formatGees,
 		formatMs2,
 		gravityLabel,
 		gravityTooltip
-	} from '$lib/format/gravity';
+	} from '#lib/format/gravity.ts';
 	import { nominalNote } from './kit/body-rows';
-	import { meanRadiusKm } from '$lib/fetch/objects/physical';
-	import { ucfirst } from '$lib/format/quantities';
-	import { ltrIsolate } from '$lib/format/bidi';
-	import { G_KM3_KG_S2 } from '$lib/math/travel/constants';
+	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+	import { ucfirst } from '#lib/format/quantities.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
+	import { G_KM3_KG_S2 } from '#lib/math/travel/constants.ts';
 
 	interface Props {
 		global: GlobalObjectData | null;

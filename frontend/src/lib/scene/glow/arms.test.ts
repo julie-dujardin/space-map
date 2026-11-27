@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 import { armsGlsl, type GlowArms } from './arms';
 
 const ARMS: GlowArms = {

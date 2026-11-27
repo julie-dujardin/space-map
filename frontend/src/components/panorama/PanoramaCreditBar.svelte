@@ -3,10 +3,10 @@
   archive record it came from, and what the traverse minimap is drawn from.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-	import type { LayerCredit } from '$lib/flatmap/layers';
-	import { safeHttpUrl } from '$lib/utils';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+	import type { LayerCredit } from '#lib/flatmap/layers.ts';
+	import { safeHttpUrl } from '#lib/utils.ts';
 	import AttributionBar, { type AttributionChip } from '../attribution/AttributionBar.svelte';
 	import type { CreditSection } from '../attribution/AttributionPopover.svelte';
 

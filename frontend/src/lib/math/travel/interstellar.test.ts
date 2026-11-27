@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { clockJd } from '$lib/math/orbit/position';
-import { DAYS_PER_YEAR, tdbToUtc } from '$lib/time/jd';
-import { AU_KM, LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+import { clockJd } from '#lib/math/orbit/position.ts';
+import { DAYS_PER_YEAR, tdbToUtc } from '#lib/time/jd.ts';
+import { AU_KM, LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import { G0_M_S2, GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import {
 	buildInterstellarCruiseRoute,

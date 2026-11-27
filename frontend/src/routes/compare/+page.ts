@@ -11,8 +11,8 @@
  * with the `[type]/[id]` route under SSR (same reason as the credits page).
  */
 
-import { DEFAULT_PRESET, presetBySlug } from '$lib/compare/presets';
-import { rocketBySlug } from '$lib/compare/rockets';
+import { DEFAULT_PRESET, presetBySlug } from '#lib/compare/presets.ts';
+import { rocketBySlug } from '#lib/compare/rockets.ts';
 import type { PageLoad } from './$types';
 
 export const ssr = false;

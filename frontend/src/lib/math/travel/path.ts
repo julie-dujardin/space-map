@@ -9,7 +9,7 @@
  * `anchorId` (see {@link TrajectoryFrame}).
  */
 
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import { sphereOfInfluenceKm, type TravelBody } from './body';
 import { CAPTURE_APOAPSIS_RADII, GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import { solveFlyby } from './flyby';

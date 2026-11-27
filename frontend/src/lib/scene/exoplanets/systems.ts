@@ -7,19 +7,19 @@
  * system at their exact places.
  */
 
-import { ExtrasolarStaleError } from '$lib/fetch/extrasolar/files';
-import { extrasolarIdOf, extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { PromotionRegistry } from '$lib/scene/focus/promotion';
-import { HIDDEN_ROWS } from '$lib/scene/starfield/material';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
+import { extrasolarIdOf, extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
+import { HIDDEN_ROWS } from '#lib/scene/starfield/material.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import {
 	isExoplanet,
 	isExtrasolar,
 	type PositionedBody,
 	type StarAnchor
-} from '$lib/types/objects';
+} from '#lib/types/objects.ts';
 import { SystemFades } from './fades';
 import { FocusedStarSystem } from './star-system';
 

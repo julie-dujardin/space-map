@@ -47,9 +47,9 @@ import {
 	type SystemEnd,
 	type TravelBody,
 	type Vehicle
-} from '$lib/math/travel';
+} from '#lib/math/travel/index.ts';
 import { untrack } from 'svelte';
-import { LAST_DATE_JD } from '$lib/time/jd';
+import { LAST_DATE_JD } from '#lib/time/jd.ts';
 import { ensureVehicles, vehicleCatalogue } from './vehicles';
 import { earliestDepartJd, searchWindow, tripDeadlineJd } from './search-window';
 import { listedTorchArcs, TORCH_PRESETS, type TorchArc } from './torch-arcs';

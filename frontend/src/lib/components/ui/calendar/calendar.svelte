@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { Calendar as CalendarPrimitive } from 'bits-ui';
 	import * as Calendar from './index.js';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils.js';
 	import type { ButtonVariant } from '../button/button.svelte';
 	import { isEqualMonth, type DateValue } from '@internationalized/date';
 	import type { Snippet } from 'svelte';
-	import { calendarDateFormat, FRENCH_REPUBLICAN, JULIAN } from '$lib/time/calendars';
-	import { pickerDateToUtcNoon } from '$lib/time/calendars/picker';
+	import { calendarDateFormat, FRENCH_REPUBLICAN, JULIAN } from '#lib/time/calendars/index.ts';
+	import { pickerDateToUtcNoon } from '#lib/time/calendars/picker.ts';
 	import CalendarDecades from './calendar-decades.svelte';
 
 	let {
@@ -38,7 +38,7 @@
 		/** Names the year field of the `dropdown-inline` caption. */
 		yearSearchLabel?: string;
 		/** The calendar the `dropdown-inline` caption names months and years in
-		 *  (an Intl id, or one of `$lib/time/calendars`'). The grid follows the
+		 *  (an Intl id, or one of `#lib/time/calendars`'). The grid follows the
 		 *  value's own calendar. */
 		calendar?: string;
 	} = $props();

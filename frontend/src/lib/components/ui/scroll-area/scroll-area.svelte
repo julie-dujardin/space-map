@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { ScrollArea as ScrollAreaPrimitive } from 'bits-ui';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { Scrollbar } from './index.js';
-	import { cn, type WithoutChild } from '$lib/utils.js';
+	import { cn, type WithoutChild } from '#lib/utils.js';
 
 	let {
 		ref = $bindable(null),

@@ -9,15 +9,15 @@ import {
 	pairOrbit,
 	systemNodeOf,
 	threeStars
-} from '$lib/fetch/extrasolar/__fixtures__/system-node';
+} from '#lib/fetch/extrasolar/__fixtures__/system-node.ts';
 import {
 	SURFACE_STARS,
 	pointSourceRecord,
 	resolvedSystemRecord,
 	valueColumns
-} from '$lib/fetch/extrasolar/__fixtures__/record';
-import { systemRows, type StarSystem } from '$lib/state/star-system';
-import type { ExtrasolarRecord, StarRadius } from '$lib/fetch/extrasolar/lookup';
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { systemRows, type StarSystem } from '#lib/state/star-system.ts';
+import type { ExtrasolarRecord, StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import { memberFigures, systemSections, systemStats } from './system-rows';
 import type { StarRowEntry, StarSection } from './star-rows';
 

@@ -5,7 +5,7 @@
  * the way the other panels write a published width.
  */
 
-import { getLocale } from '$lib/paraglide/runtime.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { ltrIsolate } from './bidi';
 import {
 	errorDecimals,

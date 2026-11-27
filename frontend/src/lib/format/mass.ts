@@ -1,5 +1,5 @@
-import * as m from '$lib/paraglide/messages.js';
-import { EARTH_RADIUS_KM, JUPITER_RADIUS_KM, SOLAR_RADIUS_KM } from '$lib/math/units';
+import * as m from '#lib/paraglide/messages.js';
+import { EARTH_RADIUS_KM, JUPITER_RADIUS_KM, SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import {
 	atParity,
 	earthRatio,

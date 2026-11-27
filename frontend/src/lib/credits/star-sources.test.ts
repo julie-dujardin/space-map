@@ -4,34 +4,34 @@ import {
 	isInteriorCredit,
 	type ExtrasolarCredit,
 	type ExtrasolarMetadata
-} from '$lib/fetch/extrasolar/files';
-import { configureHost } from '$lib/host';
-import type { StarInterior } from '$lib/fetch/extrasolar/interior';
+} from '#lib/fetch/extrasolar/files.ts';
+import { configureHost } from '#lib/host.ts';
+import type { StarInterior } from '#lib/fetch/extrasolar/interior.ts';
 import {
 	ExtrasolarLookup,
 	type ExtrasolarRecord,
 	type StarRadius,
 	type StarRadiusSource
-} from '$lib/fetch/extrasolar/lookup';
+} from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	HAS_EXPORT,
 	diskSource,
 	exportMetadata,
 	readExportJson,
 	systemKeyOf
-} from '$lib/fetch/extrasolar/__fixtures__/export';
+} from '#lib/fetch/extrasolar/__fixtures__/export.ts';
 import {
 	SURFACE_STARS,
 	pointSourceRecord,
 	valueColumns
-} from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { PlanetSystem } from '$lib/fetch/extrasolar/planets';
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 import {
 	heldValues,
 	member,
 	pairOrbit,
 	systemNodeOf
-} from '$lib/fetch/extrasolar/__fixtures__/system-node';
+} from '#lib/fetch/extrasolar/__fixtures__/system-node.ts';
 import {
 	CREDIT_PAGES,
 	citationCredits,

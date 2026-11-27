@@ -6,8 +6,8 @@
  * token of `metadata.json`.
  */
 
-import { LruPromiseCache } from '$lib/fetch/position/cache';
-import type { SurfaceMaps } from '$lib/scene/objects/body/system';
+import { LruPromiseCache } from '#lib/fetch/position/cache.ts';
+import type { SurfaceMaps } from '#lib/scene/objects/body/system.ts';
 import {
 	extrasolarAllowed,
 	extrasolarPath,

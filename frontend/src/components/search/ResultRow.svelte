@@ -2,18 +2,18 @@
 	import { getContext } from 'svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import LayersIcon from '@lucide/svelte/icons/layers';
-	import { formatCompactNumber } from '$lib/format/quantities';
-	import { groupHitPage, type SearchHit } from '$lib/search/client';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import { groupHitPage, type SearchHit } from '#lib/search/client.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import {
 		applyFeature,
 		applyFocus,
 		applyGroup,
 		serializeUrl,
 		urlTypeFromId
-	} from '$lib/state/url';
-	import { searchHitHref } from '$lib/state/page-href';
-	import { isModifiedClick } from '$lib/modified-click';
+	} from '#lib/state/url.ts';
+	import { searchHitHref } from '#lib/state/page-href.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 
 	type Props = {
 		hit: SearchHit;

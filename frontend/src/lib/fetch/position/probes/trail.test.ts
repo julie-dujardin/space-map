@@ -6,8 +6,8 @@ import {
 	extendProbeTrailBuffer,
 	frameFitPreference
 } from './trail';
-import { TrailBuffer } from '$lib/fetch/position/trail-buffer';
-import type { OrbitalElements } from '$lib/types/objects';
+import { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 
 type Vec3 = [number, number, number];
 

@@ -5,10 +5,10 @@
  * on screen. A hole inside the coverage stops it too.
  */
 
-import { coverageOf, type CoverageWindow } from '$lib/fetch/coverage';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import type { PositionedBody } from '$lib/types/objects';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
+import { coverageOf, type CoverageWindow } from '#lib/fetch/coverage.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 import type { NoticeSink } from './notice';
 
 /** Pull the stop inward by this much (JD days, ≈86 ms) so the snap lands

@@ -18,8 +18,8 @@
  */
 
 import type { MeshStandardMaterial, Vector3 } from 'three';
-import { getAtmosphereParams } from '$lib/fetch/atmospheres';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
 
 /** Polynomial of the lunar part in the phase angle, in degrees. From McEwen

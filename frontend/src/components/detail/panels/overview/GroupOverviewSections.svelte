@@ -24,10 +24,10 @@
 		classNameFromSlug,
 		orbitClassLabel,
 		scatterZoneSlugs
-	} from '$lib/charts/orbit-zones';
+	} from '#lib/charts/orbit-zones.ts';
 	import { byRegion } from '../../../layers/sky-culture-list';
 	import type { Source } from '../../sections/SourcesFooter.svelte';
-	import { fetchPickableCultures } from '$lib/fetch/extrasolar/skycultures';
+	import { fetchPickableCultures } from '#lib/fetch/extrasolar/skycultures.ts';
 	import {
 		CAT_CONSTELLATIONS,
 		CAT_SATELLITES,
@@ -35,14 +35,14 @@
 		CAT_STARS,
 		CAT_STRUCTURE_ACTIVITY,
 		SKY_CULTURE_SLUG_PREFIX
-	} from '$lib/fetch/groups/registry';
-	import { EARTH_ID } from '$lib/constants';
-	import { PROPERTY_ACCENT, type CategoryConfig } from '$lib/state/category-config';
-	import type { FeatureFamily, GroupDetailData } from '$lib/fetch/groups/details';
+	} from '#lib/fetch/groups/registry.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
+	import { PROPERTY_ACCENT, type CategoryConfig } from '#lib/state/category-config.ts';
+	import type { FeatureFamily, GroupDetailData } from '#lib/fetch/groups/details.ts';
 	import type { MembersState } from '../../state/members-state.svelte';
-	import { groupTypeLabelPlural } from '$lib/format/group';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import { groupTypeLabelPlural } from '#lib/format/group.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	interface Props {
 		slug: string;

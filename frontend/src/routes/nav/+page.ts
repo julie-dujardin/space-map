@@ -11,16 +11,16 @@
  */
 
 import { error } from '@sveltejs/kit';
-import { EARTH_ID } from '$lib/constants';
-import { buildSubwayMap, type SubwayMap } from '$lib/math/travel/subway';
-import { isBodyId } from '$lib/state/nav-end';
+import { EARTH_ID } from '#lib/constants.ts';
+import { buildSubwayMap, type SubwayMap } from '#lib/math/travel/subway.ts';
+import { isBodyId } from '#lib/state/nav-end.ts';
 import {
 	defaultSubwayTargets,
 	fetchSubwayCatalogue,
 	groupBySystem,
 	sortByDistance,
 	type SubwaySystem
-} from '$lib/travel/subway-bodies';
+} from '#lib/travel/subway-bodies.ts';
 import type { PageLoad } from './$types';
 
 export const ssr = false;

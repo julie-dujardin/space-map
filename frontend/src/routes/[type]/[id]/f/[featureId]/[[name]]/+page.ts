@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
-import { browser } from '$app/environment';
-import { featureHref } from '$lib/state/page-href';
-import { FEATURE_ROUTE_TYPES, featureIdOfRoute, objectIdOfRoute } from '$lib/state/view';
-import { catalogueSeo, loadFeatureSeo } from '$lib/seo/meta';
+import { browser } from '$app/env';
+import { featureHref } from '#lib/state/page-href.ts';
+import { FEATURE_ROUTE_TYPES, featureIdOfRoute, objectIdOfRoute } from '#lib/state/view.ts';
+import { catalogueSeo, loadFeatureSeo } from '#lib/seo/meta.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, url }) => {

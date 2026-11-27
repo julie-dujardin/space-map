@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { parseElementsPayload, type KeplerianColumns } from './parse';
 import { fillOrbitColumnRow, materializeBodyData } from './row';
-import { allocColumns, KIND_KEPLER } from '$lib/math/orbit/soa';
+import { allocColumns, KIND_KEPLER } from '#lib/math/orbit/soa.ts';
 import {
 	HEADER_SIZE,
 	MAGIC,
@@ -12,7 +12,7 @@ import {
 	SUBFORMAT_KEPLERIAN,
 	OrbitalSource,
 	IdType
-} from '$lib/fetch/position/format';
+} from '#lib/fetch/position/format.ts';
 
 const align8 = (n: number): number => (n + 7) & ~7;
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { groupTypeLabel } from '$lib/format/group';
+	import { groupTypeLabel } from '#lib/format/group.ts';
 	import GroupTile from './GroupTile.svelte';
 
 	interface Props {

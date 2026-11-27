@@ -1,21 +1,21 @@
 <script lang="ts">
 	import Link from './kit/Link.svelte';
 	import { getContext, untrack } from 'svelte';
-	import type { NomenclatureFeature } from '$lib/fetch/nomenclature/fetch';
-	import { localizeFeatures, type FeatureDetailData } from '$lib/fetch/nomenclature/details';
-	import { formatDegrees, formatQuantity } from '$lib/format/quantities';
-	import { formatApprovalDate } from '$lib/format/date';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
+	import { localizeFeatures, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+	import { formatDegrees, formatQuantity } from '#lib/format/quantities.ts';
+	import { formatApprovalDate } from '#lib/format/date.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import EntityLinks from './kit/EntityLinks.svelte';
-	import { featureTypeSlug } from '$lib/fetch/groups/registry';
-	import { featureTypeDescription, featureTypeLabel } from '$lib/format/feature-type';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { applyFocus, serializeUrl, urlTypeFromId } from '$lib/state/url';
-	import { groupClick, groupHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
+	import { featureTypeSlug } from '#lib/fetch/groups/registry.ts';
+	import { featureTypeDescription, featureTypeLabel } from '#lib/format/feature-type.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { applyFocus, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
+	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 
 	const appState = getContext<AppState | undefined>('appState');
 

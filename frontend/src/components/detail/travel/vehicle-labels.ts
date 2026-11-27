@@ -18,11 +18,11 @@ import {
 	type Route,
 	type Vehicle,
 	type VehicleStatus
-} from '$lib/math/travel';
-import { localName, vehicleNaming } from '$lib/travel/vehicles';
-import { formatAcceleration, formatDv } from '$lib/travel/format';
-import { formatQuantity } from '$lib/format/quantities';
-import * as m from '$lib/paraglide/messages.js';
+} from '#lib/math/travel/index.ts';
+import { localName, vehicleNaming } from '#lib/travel/vehicles.ts';
+import { formatAcceleration, formatDv } from '#lib/travel/format.ts';
+import { formatQuantity } from '#lib/format/quantities.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 const VARIANT_MESSAGES: Record<string, () => string> = {
 	expendable: m.spacecraft_variant_expendable,

@@ -6,13 +6,13 @@
 	 * edge-on, the same drawing the Structure tab makes at tile size; the row
 	 * carries the one figure the page ranks by.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import { getContext } from 'svelte';
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
 	import AtmosphereBandBar from '../charts/AtmosphereBandBar.svelte';
 	import BodyCutaway from '../charts/BodyCutaway.svelte';
 

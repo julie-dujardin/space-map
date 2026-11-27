@@ -19,7 +19,7 @@ import {
 	Vector4,
 	type WebGLRenderer
 } from 'three';
-import { tileUrl } from '$lib/fetch/data-base';
+import { tileUrl } from '#lib/fetch/data-base.ts';
 import {
 	CAP_EDGE,
 	CHART_FOLDER,
@@ -42,8 +42,8 @@ import {
 	tileVersion,
 	windowChain,
 	windowHome
-} from '$lib/scene/lod/tile-window';
-import type { TilesBlock } from '$lib/scene/types';
+} from '#lib/scene/lod/tile-window.ts';
+import type { TilesBlock } from '#lib/scene/types.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
 
 /**

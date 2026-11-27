@@ -3,14 +3,14 @@
  * they face and where the Sun stands, and searches over dates for a moment.
  */
 
-import { bodyQuaternion } from '$lib/math/orientation';
-import { kmToScene } from '$lib/math/units';
-import { effectiveRadiusKm } from '$lib/types/objects';
-import { dateToJD } from '$lib/time/jd';
-import { SUN_ID } from '$lib/constants';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { rotateByQuaternion, surfaceDirection } from '$lib/scene/extensions/anchor';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { effectiveRadiusKm } from '#lib/types/objects.ts';
+import { dateToJD } from '#lib/time/jd.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { rotateByQuaternion, surfaceDirection } from '#lib/scene/extensions/anchor.ts';
 import { cross, dot, normalize, scale, sub } from './path';
 
 const RAD = Math.PI / 180;

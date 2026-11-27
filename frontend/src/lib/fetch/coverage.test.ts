@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GlobalObjectData, ObjectDetailData } from '$lib/fetch/objects/object-data';
-import { tdbToUtc } from '$lib/time/jd';
+import type { GlobalObjectData, ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import { canBePlaced, coverageOf, nearestCoveredJd, type CoverageWindow } from './coverage';
 
 const detail = vi.hoisted(() => ({ global: null as unknown }));
-vi.mock('$lib/fetch/objects/object-data', () => ({
+vi.mock('#lib/fetch/objects/object-data.ts', () => ({
 	fetchObjectDetail: () => Promise.resolve(detail as ObjectDetailData)
 }));
-vi.mock('$lib/fetch/metadata', () => ({
+vi.mock('#lib/fetch/metadata.ts', () => ({
 	fetchMetadata: () => Promise.resolve({ position: { zones: {} } }),
 	isDateSegmented: () => false,
 	lastCoveredMs: () => 0,

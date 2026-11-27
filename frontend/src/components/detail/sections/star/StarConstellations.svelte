@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { byRegion } from '../../../layers/sky-culture-list';
 	import { datasetSources } from '../culture-credits';
 	import type { Source } from '../SourcesFooter.svelte';
@@ -11,11 +11,11 @@
 		labelOf,
 		type SkyCultureEntry,
 		type StarFigure
-	} from '$lib/fetch/extrasolar/skycultures';
-	import { CAT_CONSTELLATIONS, SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { categoryLabel } from '$lib/format/group';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { groupClick, groupHref } from '$lib/state/focus-link';
+	} from '#lib/fetch/extrasolar/skycultures.ts';
+	import { CAT_CONSTELLATIONS, SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
 
 	interface Props {
 		/** The extrasolar ID of the star. */

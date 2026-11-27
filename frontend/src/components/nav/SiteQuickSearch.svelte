@@ -7,11 +7,11 @@
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as m from '$lib/paraglide/messages.js';
-	import { isSearchEnabled } from '$lib/search/client';
-	import { QuickSearch } from '$lib/search/quick.svelte';
-	import { isSearchShortcut, searchShortcutLabel } from '$lib/search/shortcut';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { isSearchEnabled } from '#lib/search/client.ts';
+	import { QuickSearch } from '#lib/search/quick.svelte.ts';
+	import { isSearchShortcut, searchShortcutLabel } from '#lib/search/shortcut.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import SearchProof from '../search/SearchProof.svelte';
 	import { SITE_COLUMN, SITE_GUTTER } from './site';
 

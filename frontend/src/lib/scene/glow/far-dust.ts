@@ -5,17 +5,17 @@
  * no level of the nest holds the point, so nothing seen from the Sun changes.
  */
 
-import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
-import { fetchExtrasolarFile } from '$lib/fetch/extrasolar/files';
-import { levelReadGlsl, type LevelShape } from '$lib/scene/dust/march';
+import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
+import { fetchExtrasolarFile } from '#lib/fetch/extrasolar/files.ts';
+import { levelReadGlsl, type LevelShape } from '#lib/scene/dust/march.ts';
 import {
 	NestFormatError,
 	fetchNestMetadata,
 	type NestFarEntry,
 	type NestTier
-} from '$lib/scene/dust/nest';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+} from '#lib/scene/dust/nest.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
 export type FarDustEntry = NestFarEntry;
 

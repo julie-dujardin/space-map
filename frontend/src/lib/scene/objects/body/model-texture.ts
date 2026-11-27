@@ -7,7 +7,7 @@ import {
 	type Texture
 } from 'three';
 import { tintBaseColor } from './texture-tint';
-import { tagShaderModifier } from '$lib/scene/shaders/program-cache-key';
+import { tagShaderModifier } from '#lib/scene/shaders/program-cache-key.ts';
 import { MAX_ANISOTROPY } from '../surface/anisotropy';
 
 /**

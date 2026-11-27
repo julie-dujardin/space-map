@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Link from './kit/Link.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { GlobalObjectData, LocalizedObjectData } from '$lib/fetch/objects/object-data';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { GlobalObjectData, LocalizedObjectData } from '#lib/fetch/objects/object-data.ts';
 	import Row from './kit/Row.svelte';
 
 	export interface LinkIdentifier {

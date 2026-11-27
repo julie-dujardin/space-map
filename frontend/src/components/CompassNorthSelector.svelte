@@ -1,13 +1,13 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
-	import * as Popover from '$lib/components/ui/popover';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import EarthIcon from '@lucide/svelte/icons/earth';
 	import OrbitIcon from '@lucide/svelte/icons/orbit';
 	import SatelliteIcon from '@lucide/svelte/icons/satellite';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
-	import type { NorthChoice } from '$lib/scene/camera/north-reference';
-	import { GALACTIC_REF_ID } from '$lib/state/north';
+	import type { NorthChoice } from '#lib/scene/camera/north-reference.ts';
+	import { GALACTIC_REF_ID } from '#lib/state/north.ts';
 
 	interface Props {
 		choices: NorthChoice[];

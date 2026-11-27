@@ -7,12 +7,12 @@
  */
 
 import { Group, Mesh, type ShaderMaterial } from 'three';
-import { kmToScene } from '$lib/math/units';
+import { kmToScene } from '#lib/math/units.ts';
 import {
 	buildFatLineFromThin,
 	writeFatTrailVertices,
 	writeLineDistances
-} from '$lib/scene/objects/trail/geometry';
+} from '#lib/scene/objects/trail/geometry.ts';
 import { resolveAnchor, type Anchor, type OffsetKm } from './anchor';
 import { SeenLine, parseDash } from './screen';
 import type { Extension, ExtensionFrame } from './registry';

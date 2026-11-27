@@ -12,7 +12,7 @@
 	 * Fewer than two matches falls back to the meta node, which is never a lie
 	 * — every body with anything on this tab belongs under it.
 	 */
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 	import {
 		CAT_ATMOSPHERES,
 		CAT_MAGNETIC_FIELDS,
@@ -22,7 +22,7 @@
 		CAT_TECTONICS,
 		CAT_TIDAL_HEATING,
 		CAT_VOLCANISM
-	} from '$lib/fetch/groups/registry';
+	} from '#lib/fetch/groups/registry.ts';
 	import PropertyTile from './PropertyTile.svelte';
 
 	interface Props {

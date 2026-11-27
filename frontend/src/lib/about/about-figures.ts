@@ -2,7 +2,7 @@
  *  the panorama index. */
 
 import type { AboutData, ObjectKind } from './data-payload';
-import type { PanoramaBodySummary } from '$lib/fetch/panoramas';
+import type { PanoramaBodySummary } from '#lib/fetch/panoramas.ts';
 
 export interface AboutFigures {
 	generatedAt: string;

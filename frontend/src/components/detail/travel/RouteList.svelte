@@ -10,14 +10,14 @@
 -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import type { OfferedRoute, TravelPanelState } from '$lib/travel/panel.svelte';
-	import { routesIn, type RouteFamily } from '$lib/travel/route-families';
-	import type { RouteOption } from '$lib/travel/trip';
-	import type { Hazard } from '$lib/travel/hazards';
+	import type { OfferedRoute, TravelPanelState } from '#lib/travel/panel.svelte.ts';
+	import { routesIn, type RouteFamily } from '#lib/travel/route-families.ts';
+	import type { RouteOption } from '#lib/travel/trip.ts';
+	import type { Hazard } from '#lib/travel/hazards.ts';
 	import { blockedText } from './route-blocked';
-	import { tripRouteHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	import { tripRouteHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import RouteRowBody from './RouteRowBody.svelte';
 	import CruiseBox from './CruiseBox.svelte';
 	import WindowBox from './WindowBox.svelte';

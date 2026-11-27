@@ -7,7 +7,7 @@
  */
 
 import type { Snippet } from 'svelte';
-import type { LoadedChart } from '$lib/fetch/extrasolar/figures';
+import type { LoadedChart } from '#lib/fetch/extrasolar/figures.ts';
 import { imageLabel } from './images';
 import type { ImageGalleryData, ObjectImage } from './object-data';
 

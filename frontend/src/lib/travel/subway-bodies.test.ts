@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ObjectType, type BodyData } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import { subwayBodies } from './subway-bodies';
 
 /** Minimal catalogue row; only what the adapter reads is meaningful. */

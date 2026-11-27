@@ -12,14 +12,14 @@
  * qualifier is usually the finding: a bound and a measurement would otherwise
  * draw identically, and Titan's magnetic moment has only ever been a bound.
  */
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import type {
 	ActivityBlock,
 	MagneticField,
 	Measurement,
 	Volcanism
-} from '$lib/fetch/objects/object-data';
+} from '#lib/fetch/objects/object-data.ts';
 import { spellAge } from './age';
 import {
 	angleParts,

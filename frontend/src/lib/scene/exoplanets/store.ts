@@ -12,20 +12,20 @@ import {
 	extrasolarObjectId,
 	planetObjectId,
 	planetOfObjectId
-} from '$lib/fetch/extrasolar/ids';
+} from '#lib/fetch/extrasolar/ids.ts';
 import {
 	planetCatalogue,
 	type PlanetCatalogue,
 	type PlanetIndex,
 	type PlanetIndexHost,
 	type PlanetSystem
-} from '$lib/fetch/extrasolar/planets';
-import type { ExtrasolarLookupResult } from '$lib/fetch/extrasolar/lookup';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { systemRoot } from '$lib/fetch/extrasolar/systems';
-import { ensureExtrasolarBody } from '$lib/scene/setup/extrasolar';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody, StarAnchor } from '$lib/types/objects';
+} from '#lib/fetch/extrasolar/planets.ts';
+import type { ExtrasolarLookupResult } from '#lib/fetch/extrasolar/lookup.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { systemRoot } from '#lib/fetch/extrasolar/systems.ts';
+import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody, StarAnchor } from '#lib/types/objects.ts';
 import {
 	NO_ORBIT_AU,
 	hostScene,

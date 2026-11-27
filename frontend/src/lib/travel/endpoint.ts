@@ -7,7 +7,7 @@
  * mode: there is no way to arrive at a named crater except by landing there.
  */
 
-import type { NavPlace } from '$lib/state/view';
+import type { NavPlace } from '#lib/state/view.ts';
 
 /** What the endpoint picker hands back when a search result is chosen. */
 export interface TravelEndpointPick {

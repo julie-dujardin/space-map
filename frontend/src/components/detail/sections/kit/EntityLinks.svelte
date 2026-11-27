@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import Link from './Link.svelte';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import type { EntityRef } from '$lib/fetch/objects/object-data';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
-	import { targetClick, targetHref, type LinkTarget } from '$lib/state/focus-link';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import { targetClick, targetHref, type LinkTarget } from '#lib/state/focus-link.ts';
 
 	interface Props {
 		entities: EntityRef[];

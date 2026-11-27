@@ -6,11 +6,11 @@
 	 * same two cut-open worlds here as it does on its own page and in a body's
 	 * Structure-tab crossrefs; everything else keeps its lead image.
 	 */
-	import type { ChildGroupEntry } from '$lib/fetch/groups/details';
-	import { CATEGORY_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { categoryLabel } from '$lib/format/group';
-	import { classNameFromSlug, orbitClassLabel } from '$lib/charts/orbit-zones';
-	import { solarSystemTab } from '$lib/state/category-config';
+	import type { ChildGroupEntry } from '#lib/fetch/groups/details.ts';
+	import { CATEGORY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
+	import { solarSystemTab } from '#lib/state/category-config.ts';
 	import PropertyTile from './PropertyTile.svelte';
 
 	interface Props {

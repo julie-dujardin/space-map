@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import { siGithub } from 'simple-icons';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import { attributionChips, type OrbitArchiveLabels } from '$lib/scene/state/attribution';
-	import { GITHUB_REPO_URL } from '$lib/constants';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Popover from '$lib/components/ui/popover';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { attributionChips, type OrbitArchiveLabels } from '#lib/scene/state/attribution.ts';
+	import { GITHUB_REPO_URL } from '#lib/constants.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import AttributionPopover, { type CreditSection } from './AttributionPopover.svelte';
 
 	export interface AttributionChip {

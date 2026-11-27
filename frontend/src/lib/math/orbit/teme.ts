@@ -8,8 +8,8 @@
  * drops sum to less than 0.1″, which is 20 m at geostationary distance.
  */
 
-import { EARTH_OBLIQUITY_DEG } from '$lib/math/units';
-import { J2000_JD } from '$lib/time/jd';
+import { EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
+import { J2000_JD } from '#lib/time/jd.ts';
 
 type Mat3 = [number, number, number, number, number, number, number, number, number];
 

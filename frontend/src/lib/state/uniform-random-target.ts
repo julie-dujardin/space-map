@@ -12,20 +12,20 @@
  * like, and at 1.6 M tickets there won't be one.
  */
 
-import { fetchGzipBundle } from '$lib/fetch/bundle-cache';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { fetchGroupDetail } from '$lib/fetch/groups/details';
+import { fetchGzipBundle } from '#lib/fetch/bundle-cache.ts';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
 import {
 	fetchGroupIndex,
 	CAT_SOLAR_SYSTEM,
 	CAT_SURFACE_FEATURES,
 	type GroupIndex
-} from '$lib/fetch/groups/registry';
-import { categoryLabel } from '$lib/format/group';
-import { fetchMetadata } from '$lib/fetch/metadata';
-import { fetchBodyNomenclature } from '$lib/fetch/nomenclature/fetch';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { getLocale, type Locale } from '$lib/paraglide/runtime.js';
+} from '#lib/fetch/groups/registry.ts';
+import { categoryLabel } from '#lib/format/group.ts';
+import { fetchMetadata } from '#lib/fetch/metadata.ts';
+import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
 import type { RandomTarget } from './random-target';
 
 function randomIndex(n: number): number {

@@ -4,7 +4,7 @@
  * as a component so the embeddable core can carry it.
  */
 
-import { createScrub } from '$lib/charts/scrub';
+import { createScrub } from '#lib/charts/scrub.ts';
 import {
 	BAND_H,
 	BAND_Y,

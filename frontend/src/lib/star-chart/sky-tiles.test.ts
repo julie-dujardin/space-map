@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Vec3 } from '$lib/math/travel/vec3';
-import { MAP, NORTH, SOUTH } from '$lib/scene/lod/tile-window';
-import { stepOfLevel } from '$lib/flatmap/tile-plan';
+import type { Vec3 } from '#lib/math/travel/vec3.ts';
+import { MAP, NORTH, SOUTH } from '#lib/scene/lod/tile-window.ts';
+import { stepOfLevel } from '#lib/flatmap/tile-plan.ts';
 import { figureAspect, fillFrame, fitFrame } from './frame';
 import { PAINT_RATIO, PEAK_SHARE, paintRatio } from './sky';
 import {

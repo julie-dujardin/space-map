@@ -9,13 +9,13 @@
  */
 
 import { Group, Mesh, Scene, Vector3, type ShaderMaterial } from 'three';
-import { buildFatLineFromThin, writeFatTrailVertices } from '$lib/scene/objects/trail/geometry';
-import { eclipticToScene } from '$lib/math/travel/state';
+import { buildFatLineFromThin, writeFatTrailVertices } from '#lib/scene/objects/trail/geometry.ts';
+import { eclipticToScene } from '#lib/math/travel/state.ts';
 // Type-only: the kernel is a chunk only /nav should pull in, and this overlay
 // is held by the renderer from the first frame.
-import type { Vec3 as TravelVec3 } from '$lib/math/travel/vec3';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { ARC_COLORS } from '$lib/travel/arc-colors';
+import type { Vec3 as TravelVec3 } from '#lib/math/travel/vec3.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { ARC_COLORS } from '#lib/travel/arc-colors.ts';
 
 /** One end's ring, as the panel hands it to the map. */
 export interface OrbitPreview {

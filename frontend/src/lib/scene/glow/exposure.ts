@@ -16,9 +16,9 @@
  * a dot draws the light the glow would give its star.
  */
 
-import { AU_KM, KM_PER_PC } from '$lib/math/units';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { BASE_LIMIT_MAG, STARS_IN_AU } from '$lib/scene/starfield/band';
+import { AU_KM, KM_PER_PC } from '#lib/math/units.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { BASE_LIMIT_MAG, STARS_IN_AU } from '#lib/scene/starfield/band.ts';
 
 /** Linear light of a star at the limit: core 0.06, over a dot of 0.975 px². */
 export const LIGHT_AT_LIMIT = 0.0585;

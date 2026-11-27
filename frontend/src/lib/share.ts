@@ -1,5 +1,5 @@
 import { toast } from 'svelte-sonner';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /** Hand the page's URL to the native share sheet, or to the clipboard where
  *  there is none. */

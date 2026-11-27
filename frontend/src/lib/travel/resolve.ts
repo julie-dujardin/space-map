@@ -10,10 +10,10 @@
  * export (see `extrasolar-end.ts`).
  */
 
-import type { BodyData } from '$lib/types/objects';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { bodyDataFromGlobal } from '$lib/fetch/objects/global-body';
+import type { BodyData } from '#lib/types/objects.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { bodyDataFromGlobal } from '#lib/fetch/objects/global-body.ts';
 import type { ExtrasolarEnd } from './extrasolar-end';
 import { isHeliocentricRoot } from './travel-body';
 

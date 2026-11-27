@@ -4,16 +4,16 @@
 -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import Section from '../sections/kit/Section.svelte';
 	import MemberRow from './MemberRow.svelte';
 	import PlanetRows from './PlanetRows.svelte';
-	import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-	import type { PlanetSystem } from '$lib/fetch/extrasolar/planets';
-	import { localName } from '$lib/format/name';
-	import { targetClick, targetHref, type LinkTarget } from '$lib/state/focus-link';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
+	import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+	import { localName } from '#lib/format/name.ts';
+	import { targetClick, targetHref, type LinkTarget } from '#lib/state/focus-link.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 
 	interface Props {
 		system: PlanetSystem;

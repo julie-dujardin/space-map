@@ -9,8 +9,8 @@
  * present. Use the map for both.
  */
 
-import { SSB_ID, SUN_ID } from '$lib/constants';
-import type { LonLat } from '$lib/flatmap/geometry';
+import { SSB_ID, SUN_ID } from '#lib/constants.ts';
+import type { LonLat } from '#lib/flatmap/geometry.ts';
 import {
 	chebyshevZoneParams,
 	chunkIndexForJd,
@@ -18,22 +18,22 @@ import {
 	flatZoom,
 	isChunkIndexed,
 	type Metadata
-} from '$lib/fetch/metadata';
-import { bodyDataFromGlobal } from '$lib/fetch/objects/global-body';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { chebyshevPositionScene } from '$lib/fetch/position/chebyshev/propagate';
-import { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
-import { fetchElements } from '$lib/fetch/position/chunk';
-import { rowId } from '$lib/fetch/position/elements/parse';
-import { materializeBodyData } from '$lib/fetch/position/elements/row';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { loadSystemsGlobal, nutPrecFor } from '$lib/fetch/systems-global';
-import { orbitalElementsToPositionJD, parabolicToPositionJD } from '$lib/math/orbit/position';
-import { withinValidity } from '$lib/math/orbit/offset';
-import { sgp4PositionScene } from '$lib/math/orbit/sgp4';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { dateToJD, J2000_JD } from '$lib/time/jd';
-import type { BodyData } from '$lib/types/objects';
+} from '#lib/fetch/metadata.ts';
+import { bodyDataFromGlobal } from '#lib/fetch/objects/global-body.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { chebyshevPositionScene } from '#lib/fetch/position/chebyshev/propagate.ts';
+import { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
+import { fetchElements } from '#lib/fetch/position/chunk.ts';
+import { rowId } from '#lib/fetch/position/elements/parse.ts';
+import { materializeBodyData } from '#lib/fetch/position/elements/row.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { loadSystemsGlobal, nutPrecFor } from '#lib/fetch/systems-global.ts';
+import { orbitalElementsToPositionJD, parabolicToPositionJD } from '#lib/math/orbit/position.ts';
+import { withinValidity } from '#lib/math/orbit/offset.ts';
+import { sgp4PositionScene } from '#lib/math/orbit/sgp4.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { dateToJD, J2000_JD } from '#lib/time/jd.ts';
+import type { BodyData } from '#lib/types/objects.ts';
 import { placeAnchor, type Anchor, type AnchorBody, type OffsetKm } from './anchor';
 import { sceneToEcliptic } from './camera';
 import { subsolarAt, sunlightAt, type Ball } from './measure';

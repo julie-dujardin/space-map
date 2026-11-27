@@ -4,8 +4,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CAT_SOLAR_SYSTEM, CAT_SURFACE_FEATURES } from '$lib/fetch/groups/registry';
-import type { GroupDetailData } from '$lib/fetch/groups/details';
+import { CAT_SOLAR_SYSTEM, CAT_SURFACE_FEATURES } from '#lib/fetch/groups/registry.ts';
+import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
 import { uniformRandomTarget } from './uniform-random-target';
 
 /** Round counts, so a ticket value names the pool it falls in: objects hold
@@ -20,21 +20,21 @@ const FEATURES = 0.7;
 const COLLECTIONS = 0.9;
 
 let indexFails = false;
-vi.mock('$lib/fetch/groups/registry', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/fetch/groups/registry')>()),
+vi.mock('#lib/fetch/groups/registry.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/groups/registry.ts')>()),
 	fetchGroupIndex: () =>
 		indexFails ? Promise.reject(new Error('offline')) : Promise.resolve(INDEX)
 }));
 
-vi.mock('$lib/fetch/metadata', () => ({
+vi.mock('#lib/fetch/metadata.ts', () => ({
 	fetchMetadata: () =>
 		Promise.resolve({ object_bundles: { global: 4 }, feature_bundles: { global: 2 } })
 }));
 
-vi.mock('$lib/fetch/data-base', () => ({ versionedUrl: (path: string) => path }));
+vi.mock('#lib/fetch/data-base.ts', () => ({ versionedUrl: (path: string) => path }));
 
 const fetched: string[] = [];
-vi.mock('$lib/fetch/bundle-cache', () => ({
+vi.mock('#lib/fetch/bundle-cache.ts', () => ({
 	fetchGzipBundle: (url: string) => {
 		fetched.push(url);
 		return Promise.resolve(
@@ -45,14 +45,14 @@ vi.mock('$lib/fetch/bundle-cache', () => ({
 	}
 }));
 
-vi.mock('$lib/fetch/groups/details', () => ({
+vi.mock('#lib/fetch/groups/details.ts', () => ({
 	fetchGroupDetail: (slug: string) =>
 		Promise.resolve({
 			localized: { name: slug === 'const-starlink' ? 'Starlink' : slug }
 		} as GroupDetailData)
 }));
 
-vi.mock('$lib/fetch/nomenclature/fetch', () => ({
+vi.mock('#lib/fetch/nomenclature/fetch.ts', () => ({
 	fetchBodyNomenclature: () => Promise.resolve([{ featureId: 34, name: 'Adivar' }])
 }));
 

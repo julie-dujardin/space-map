@@ -1,10 +1,10 @@
 <script lang="ts">
 	/** How much material each ring system holds. */
 
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { joinParts } from '$lib/format/quantities';
-	import { formatRingMass } from '$lib/rings/stats';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { joinParts } from '#lib/format/quantities.ts';
+	import { formatRingMass } from '#lib/rings/stats.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import CountPerBodyChart, { type CountPerBodyEntry } from './CountPerBodyChart.svelte';
 
 	interface Props {

@@ -4,11 +4,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Fitted, StarInterior } from '$lib/fetch/extrasolar/interior';
-import type { InteriorBlock } from '$lib/fetch/objects/object-data';
+import type { Fitted, StarInterior } from '#lib/fetch/extrasolar/interior.ts';
+import type { InteriorBlock } from '#lib/fetch/objects/object-data.ts';
 import { crossSection } from './interior-cross-section';
 import { starInteriorBlock } from './star-interior';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 
 const R = 1_000_000;
 const NONE: Fitted = { value: null, range: null };

@@ -10,10 +10,10 @@
 	 * useless anyway — the Sun's core runs 15.5 million K against a 5772 K
 	 * photosphere.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import { NO_SURFACE_BODY_IDS } from '$lib/constants';
-	import { isNaturalBodyType } from '$lib/types/objects';
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+	import * as m from '#lib/paraglide/messages.js';
+	import { NO_SURFACE_BODY_IDS } from '#lib/constants.ts';
+	import { isNaturalBodyType } from '#lib/types/objects.ts';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 	import {
 		formatMeasuredQuantity,
 		formatNumber,
@@ -22,13 +22,13 @@
 		formatUnit,
 		joinParts,
 		powerOfTen
-	} from '$lib/format/quantities';
-	import { cancerRiskPerYear, formatDoseRate, timeToLethalDose } from '$lib/format/radiation';
-	import { ltrIsolate } from '$lib/format/bidi';
-	import { accelMs2, formatGees, formatMs2, gravityLabel } from '$lib/format/gravity';
-	import { meanRadiusKm } from '$lib/fetch/objects/physical';
-	import { luminosityComparison } from '$lib/format/light';
-	import { diameterKmFromH, BRIGHT_ALBEDO, DARK_ALBEDO } from '$lib/math/h-magnitude';
+	} from '#lib/format/quantities.ts';
+	import { cancerRiskPerYear, formatDoseRate, timeToLethalDose } from '#lib/format/radiation.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
+	import { accelMs2, formatGees, formatMs2, gravityLabel } from '#lib/format/gravity.ts';
+	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+	import { luminosityComparison } from '#lib/format/light.ts';
+	import { diameterKmFromH, BRIGHT_ALBEDO, DARK_ALBEDO } from '#lib/math/h-magnitude.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import TemperatureScale from './kit/TemperatureScale.svelte';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP, NORTH, SOUTH } from '$lib/scene/lod/tile-window';
+import { MAP, NORTH, SOUTH } from '#lib/scene/lod/tile-window.ts';
 import { createProjection, type ProjectionId, type ProjectionOptions } from './projection';
 import { InverseLookup, compositeLayers, type DetailRaster, type RasterImage } from './raster';
 import { chartFraction } from './tile-plan';

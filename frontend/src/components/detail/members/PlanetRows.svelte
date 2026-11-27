@@ -2,14 +2,14 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import MemberRow from './MemberRow.svelte';
-	import { planetObjectId } from '$lib/fetch/extrasolar/ids';
-	import type { Planet } from '$lib/fetch/extrasolar/planets';
-	import { formatUnit, sigFigures } from '$lib/format/quantities';
-	import { localName } from '$lib/format/name';
+	import { planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+	import { formatUnit, sigFigures } from '#lib/format/quantities.ts';
+	import { localName } from '#lib/format/name.ts';
 	import { formatDays } from '../sections/planet/planet-rows';
-	import { targetClick, targetHref } from '$lib/state/focus-link';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
+	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 
 	interface Props {
 		planets: readonly Planet[];

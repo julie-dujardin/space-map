@@ -4,7 +4,7 @@
  * needs 2D textures only and so draws on phones.
  */
 
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowFrame } from './glow-sky';
 
 export interface MilkyWayGlow {

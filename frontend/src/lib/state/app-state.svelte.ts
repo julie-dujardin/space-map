@@ -24,9 +24,9 @@ import {
 	type GroupOpen,
 	type NavEnd
 } from './url';
-import type { ShelfPicture } from '$lib/fetch/objects/galleries';
-import { serializeSearchSuffix, type SearchUrlState } from '$lib/search/url';
-import { serializeTripSuffix, type TripState } from '$lib/travel/trip';
+import type { ShelfPicture } from '#lib/fetch/objects/galleries.ts';
+import { serializeSearchSuffix, type SearchUrlState } from '#lib/search/url.ts';
+import { serializeTripSuffix, type TripState } from '#lib/travel/trip.ts';
 
 // The sim clock ticks ~2×/s, so its URL writes are throttled (trailing).
 // Everything else writes immediately — camera settles, focus changes and search

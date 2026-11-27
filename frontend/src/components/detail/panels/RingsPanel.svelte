@@ -4,10 +4,10 @@
 	import BodyCategoryTile from '../sections/crossref/BodyCategoryTile.svelte';
 	import SystemTile from '../sections/crossref/SystemTile.svelte';
 	import SourcesFooter from '../sections/SourcesFooter.svelte';
-	import { CAT_RING_SYSTEMS } from '$lib/fetch/groups/registry';
-	import { ObjectType, type PositionedBody } from '$lib/types/objects';
-	import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
+	import { CAT_RING_SYSTEMS } from '#lib/fetch/groups/registry.ts';
+	import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+	import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import type { PlanetarySystemState } from '../charts/planetary-system.svelte';
 
 	interface Props {

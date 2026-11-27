@@ -1,7 +1,7 @@
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_SCALE, EARTH_OBLIQUITY_DEG } from '$lib/math/units';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_SCALE, EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
 import { solveKepler, solveKeplerHyperbolic, solveBarker } from './solvers';
-import { dateToJD, tdbToUtc, utcToTdb } from '$lib/time/jd';
+import { dateToJD, tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
 
 const DEG2RAD = Math.PI / 180;
 const COS_EPS = Math.cos(EARTH_OBLIQUITY_DEG * DEG2RAD);

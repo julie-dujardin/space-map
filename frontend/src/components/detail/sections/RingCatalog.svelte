@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { LocalizedRingFeature, RingFeature } from '$lib/fetch/objects/object-data';
-	import type { PositionedBody } from '$lib/types/objects';
-	import { ObjectType } from '$lib/types/objects';
-	import { chebyshevPositionKm } from '$lib/fetch/position/chebyshev/propagate';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { LocalizedRingFeature, RingFeature } from '#lib/fetch/objects/object-data.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
+	import { ObjectType } from '#lib/types/objects.ts';
+	import { chebyshevPositionKm } from '#lib/fetch/position/chebyshev/propagate.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import {
 		buildRows,
 		childSummary,
@@ -16,19 +16,19 @@
 		rootSlugs,
 		tauOpacity,
 		type RingRow
-	} from '$lib/rings/catalog';
-	import { loadRingStrips, sampleProfiles, type RingStripProfile } from '$lib/rings/strip';
-	import { formatNumber, formatQuantity } from '$lib/format/quantities';
-	import { AU_KM } from '$lib/math/units';
-	import { TYPE_COLOR_MOON } from '$lib/constants';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { serializeUrl } from '$lib/state/url';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { resolveBodyColor } from '$lib/body-color';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+	} from '#lib/rings/catalog.ts';
+	import { loadRingStrips, sampleProfiles, type RingStripProfile } from '#lib/rings/strip.ts';
+	import { formatNumber, formatQuantity } from '#lib/format/quantities.ts';
+	import { AU_KM } from '#lib/math/units.ts';
+	import { TYPE_COLOR_MOON } from '#lib/constants.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { serializeUrl } from '#lib/state/url.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { resolveBodyColor } from '#lib/body-color.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import ObjectDescription from './ObjectDescription.svelte';
 
 	interface Props {

@@ -2,11 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { BackSide, Color, FrontSide, Group, type Material, Vector3 } from 'three';
 
 import { updateAtmosphereShaders } from './atmosphere-uniforms';
-import { SUN_ID } from '$lib/constants';
-import { makeStarSurfaceMaterial, starViewTintUniforms } from '$lib/scene/objects/sun';
-import { buildAtmosphereNode, type AtmosphereParams } from '$lib/scene/objects/surface/atmosphere';
-import { ATMOSPHERE_QUALITY_PRESETS } from '$lib/scene/objects/surface/atmosphere-quality';
-import type { BodyObjects } from '$lib/scene/types';
+import { SUN_ID } from '#lib/constants.ts';
+import { makeStarSurfaceMaterial, starViewTintUniforms } from '#lib/scene/objects/sun.ts';
+import {
+	buildAtmosphereNode,
+	type AtmosphereParams
+} from '#lib/scene/objects/surface/atmosphere.ts';
+import { ATMOSPHERE_QUALITY_PRESETS } from '#lib/scene/objects/surface/atmosphere-quality.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 
 /**
  * The scene origin is the focus, so a camera close to the focus is close to

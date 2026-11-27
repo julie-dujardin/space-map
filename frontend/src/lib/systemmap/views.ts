@@ -4,16 +4,19 @@
  * instead of leading anywhere: where a pick goes is the host's to decide.
  */
 
-import { BODY_COLORS, DEFAULT_BODY_COLOR, SSB_ID, SUN_ID } from '$lib/constants';
-import { AU_KM } from '$lib/math/units';
+import { BODY_COLORS, DEFAULT_BODY_COLOR, SSB_ID, SUN_ID } from '#lib/constants.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import type {
 	PlanetarySystemsMapEntry,
 	PlanetarySystemsMapFile
-} from '$lib/fetch/groups/planetary-systems-map';
-import type { SolarSystemMapFile, SolarSystemMapObject } from '$lib/fetch/groups/solar-system-map';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { localName } from '$lib/format/name';
-import type { RingStripProfile } from '$lib/rings/strip';
+} from '#lib/fetch/groups/planetary-systems-map.ts';
+import type {
+	SolarSystemMapFile,
+	SolarSystemMapObject
+} from '#lib/fetch/groups/solar-system-map.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { localName } from '#lib/format/name.ts';
+import type { RingStripProfile } from '#lib/rings/strip.ts';
 import type { MapBand, MapBody, MapLink, MapSatellite, MapText, SystemMapModel } from './model';
 import { planetarySystemModel, systemFromMapEntry, visibleRings } from './planetary';
 import {

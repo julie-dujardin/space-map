@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { crossSection, bandPath, layerRows } from './interior-cross-section';
 import { atmosphereProfile, drawableTopKm } from './atmosphere-cross-section';
 import { spreadLabels } from './label-fit';
-import type { InteriorLayer, AtmosphereStructure } from '$lib/fetch/objects/object-data';
+import type { InteriorLayer, AtmosphereStructure } from '#lib/fetch/objects/object-data.ts';
 
 /** Europa, as the pipeline ships it. */
 const EUROPA: InteriorLayer[] = [

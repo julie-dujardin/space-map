@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { layerSpans } from './layer-appearance';
-import type { InteriorLayer } from '$lib/fetch/objects/object-data';
+import type { InteriorLayer } from '#lib/fetch/objects/object-data.ts';
 
 function layer(role: string, temperature?: Partial<InteriorLayer>): InteriorLayer {
 	return { role, outer_radius_km: 1, composition: [], ...temperature };

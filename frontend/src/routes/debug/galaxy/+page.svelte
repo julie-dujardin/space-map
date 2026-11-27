@@ -15,10 +15,10 @@
 		fetchLiteMaps,
 		fetchLiteMetadata,
 		type LiteSize
-	} from '$lib/scene/galaxy-lite/data';
-	import { LiteGalaxy, type LiteTuning } from '$lib/scene/galaxy-lite/lite-galaxy';
-	import { SUN_EXPOSURE, placeGain } from '$lib/scene/glow/exposure';
-	import { lookTuning } from '$lib/scene/galaxy-lite/lite-sky';
+	} from '#lib/scene/galaxy-lite/data.ts';
+	import { LiteGalaxy, type LiteTuning } from '#lib/scene/galaxy-lite/lite-galaxy.ts';
+	import { SUN_EXPOSURE, placeGain } from '#lib/scene/glow/exposure.ts';
+	import { lookTuning } from '#lib/scene/galaxy-lite/lite-sky.ts';
 
 	const params = new URLSearchParams(location.search);
 	const vec = (key: string, fallback: number[]) =>

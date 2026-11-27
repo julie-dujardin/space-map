@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import { equatorialTiltDeg, estimateMu, escapeSpeed, sphereOfInfluenceKm } from './body';
 import { GM_SUN_KM3_S2 } from './constants';
 import { EARTH, MARS, MOON } from './test-fixtures';

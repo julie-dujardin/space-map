@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { EARTH_ID } from '$lib/constants';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { EARTH_ID } from '#lib/constants.ts';
 import { bodyLayer, drawnSpacecraft, LayerSet, MAP_LAYERS, zoneLayer } from './layers';
 
 /**

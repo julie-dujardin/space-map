@@ -11,8 +11,8 @@
  * collection is only how it was found — see `NavPlace`.
  */
 
-import { fetchGroupDetail } from '$lib/fetch/groups/details';
-import type { GcatSite } from '$lib/fetch/groups/details';
+import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+import type { GcatSite } from '#lib/fetch/groups/details.ts';
 
 /** Slug prefix of the launch-site collections. */
 export const LAUNCH_SITE_SLUG_PREFIX = 'site-';

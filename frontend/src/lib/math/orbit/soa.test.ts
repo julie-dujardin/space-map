@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { BodyData, PositionedBody } from '$lib/types/objects';
-import { tdbToUtc, utcToTdb } from '$lib/time/jd';
+import type { BodyData, PositionedBody } from '#lib/types/objects.ts';
+import { tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
 import { allocColumns, packBodiesSliced, writePositions, KIND_KEPLER } from './soa';
 
 const J2000_JD = 2451545.0;

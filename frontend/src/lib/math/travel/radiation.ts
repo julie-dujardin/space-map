@@ -23,7 +23,7 @@
  * that of August 1972.
  */
 
-import { DAYS_PER_YEAR, J2000_JD } from '$lib/time/jd';
+import { DAYS_PER_YEAR, J2000_JD } from '#lib/time/jd.ts';
 import { SEC_PER_DAY } from './constants';
 import type { RapidityRate } from './interstellar';
 

@@ -11,19 +11,19 @@ import {
 } from './lineup';
 import { STRIP_CAPACITY } from '../members/MemberStrip.svelte';
 import type { LineupBody } from './BodyLineup.svelte';
-import { rowQualifier } from '$lib/credits/imagery-layers';
-import { catalogueSizeCredit } from '$lib/credits/size-sources';
-import { loadTextureCredits, type TextureSource } from '$lib/credits/texture-credits';
-import { tilesBase } from '$lib/fetch/data-base';
-import { isExtrasolarObjectId, planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-import { drawnPlanetIds } from '$lib/scene/exoplanets/drawn';
+import { rowQualifier } from '#lib/credits/imagery-layers.ts';
+import { catalogueSizeCredit } from '#lib/credits/size-sources.ts';
+import { loadTextureCredits, type TextureSource } from '#lib/credits/texture-credits.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { isExtrasolarObjectId, planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { drawnPlanetIds } from '#lib/scene/exoplanets/drawn.ts';
 import { lineupModelCredits } from './lineup-model-credits.svelte';
-import { lineupDrawsShapeModel } from '$lib/scene/objects/body/shape-model-policy';
-import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-import type { CategoryConfig } from '$lib/state/category-config';
-import { ROCKETS, rocketBodies, rocketsCompareHref, rocketsOf } from '$lib/compare/rockets';
+import { lineupDrawsShapeModel } from '#lib/scene/objects/body/shape-model-policy.ts';
+import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+import type { CategoryConfig } from '#lib/state/category-config.ts';
+import { ROCKETS, rocketBodies, rocketsCompareHref, rocketsOf } from '#lib/compare/rockets.ts';
 import type { Source as CitedSource } from '../sections/SourcesFooter.svelte';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 // Stars span too much for one scale: a page holds five, none more than this
 // many times smaller than its largest, so each stays a disc.

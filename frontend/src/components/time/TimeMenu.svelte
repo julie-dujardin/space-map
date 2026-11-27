@@ -3,18 +3,18 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import RewindIcon from '@lucide/svelte/icons/rewind';
-	import { Calendar } from '$lib/components/ui/calendar';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
+	import { Calendar } from '#lib/components/ui/calendar/index.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { type DateValue } from '@internationalized/date';
-	import { formatJulianDateTime } from '$lib/format/date';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import { TIME_DATE_OPTS, TIME_SCALES } from '$lib/time/time-scales';
-	import { loadPickerRange, pickerRange } from '$lib/time/picker-range.svelte';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
+	import { formatJulianDateTime } from '#lib/format/date.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { TIME_DATE_OPTS, TIME_SCALES } from '#lib/time/time-scales.ts';
+	import { loadPickerRange, pickerRange } from '#lib/time/picker-range.svelte.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import { onMount, untrack } from 'svelte';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import { localeWithCalendar } from '$lib/time/calendars';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import { localeWithCalendar } from '#lib/time/calendars/index.ts';
 	import { applyDateToClock, jdToCalendarDate, pickerBounds } from './clock-pickers';
 	import ClockTimeInput from './ClockTimeInput.svelte';
 

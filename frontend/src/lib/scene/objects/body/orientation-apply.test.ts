@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadSystemsGlobal } from '$lib/fetch/systems-global';
-import type { PositionedBody } from '$lib/types/objects';
+import { loadSystemsGlobal } from '#lib/fetch/systems-global.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 import { applyBodyOrientation } from './orientation-apply';
 
 const MIMAS_SPIN = {

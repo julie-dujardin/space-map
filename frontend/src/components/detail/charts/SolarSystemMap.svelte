@@ -3,16 +3,16 @@
 	import { getContext, untrack } from 'svelte';
 	import SystemMap from './SystemMap.svelte';
 	import { siteMapText } from './system-map-text';
-	import { solarSystemModel } from '$lib/systemmap/solar';
-	import { localName } from '$lib/format/name';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref, groupClick, groupHref } from '$lib/state/focus-link';
+	import { solarSystemModel } from '#lib/systemmap/solar.ts';
+	import { localName } from '#lib/format/name.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import {
 		fetchSolarSystemMap,
 		type SolarSystemMapFile,
 		type SolarSystemMapObject
-	} from '$lib/fetch/groups/solar-system-map';
+	} from '#lib/fetch/groups/solar-system-map.ts';
 
 	interface Props {
 		ariaLabel: string;

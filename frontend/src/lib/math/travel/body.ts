@@ -4,8 +4,8 @@
  * and so the maths never reaches back into the fetch layer.
  */
 
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import { ASSUMED_DENSITY_KG_M3, G_KM3_KG_S2, SEC_PER_DAY } from './constants';
 import { dot, norm, type Vec3 } from './vec3';
 

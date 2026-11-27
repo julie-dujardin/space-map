@@ -6,10 +6,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const lowEnd = vi.hoisted(() => ({ value: false }));
-vi.mock('$lib/device', () => ({ isLowEndDevice: () => lowEnd.value }));
+vi.mock('#lib/device.ts', () => ({ isLowEndDevice: () => lowEnd.value }));
 
 import { lineupDrawsShapeModel, shapeModelSkipReason } from './shape-model-policy';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 function body(g: Partial<GlobalObjectData>): GlobalObjectData {
 	return { id: 'naif-2000001', type: 'asteroid', ...g } as GlobalObjectData;

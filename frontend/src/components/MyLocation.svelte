@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { kmToScene } from '$lib/math/units';
-	import * as m from '$lib/paraglide/messages.js';
+	import { kmToScene } from '#lib/math/units.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import LocateFixedIcon from '@lucide/svelte/icons/locate-fixed';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import { toast } from 'svelte-sonner';

@@ -1,10 +1,14 @@
 /** A probe's own surface panoramas: the traverse it drove, taken from the body
  *  it drove on. */
 
-import { fetchPanoramaIndex } from '$lib/fetch/panoramas';
-import { fetchObjectDetail, isViewable, type PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { meanRadiusKm } from '$lib/fetch/objects/physical';
-import { panoramaHighlights } from '$lib/panorama/highlights';
+import { fetchPanoramaIndex } from '#lib/fetch/panoramas.ts';
+import {
+	fetchObjectDetail,
+	isViewable,
+	type PanoramaEntry
+} from '#lib/fetch/objects/object-data.ts';
+import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+import { panoramaHighlights } from '#lib/panorama/highlights.ts';
 
 /** What the Surface tab shows of one probe: enough of the traverse to draw it,
  *  and the handful of panoramas that stand for it. */

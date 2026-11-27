@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
-	import SeoHead from '$lib/seo/SeoHead.svelte';
+	import { browser } from '$app/env';
+	import SeoHead from '#lib/seo/SeoHead.svelte';
 	import MapPageLoader from '../../../../components/MapPageLoader.svelte';
 
 	let { data } = $props();

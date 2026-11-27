@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import type { BodyObjects, TilesBlock } from '$lib/scene/types';
+import { configureHost } from '#lib/host.ts';
+import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import { surfaceTilesEnabled, tilesServe } from './tile-overlay';
 
 function body(tiles: Partial<TilesBlock> = {}, overlay?: { dead: boolean }): BodyObjects {

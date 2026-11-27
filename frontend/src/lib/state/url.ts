@@ -10,14 +10,14 @@ import {
 	isFamilySlug,
 	SKY_CULTURE_SLUG_PREFIX,
 	SMALL_BODY_FLAG_SLUG_PREFIX
-} from '$lib/fetch/groups/registry';
-import { CHART_PICTURE, type ShelfPicture } from '$lib/fetch/objects/galleries';
-import { SAT_ORBIT_ZONES } from '$lib/charts/orbit-zones';
-import { isLagrangeClass } from '$lib/math/orbit/lagrange';
-import { DEFAULT_TRIP, parseTrip, serializeTripSuffix, type TripState } from '$lib/travel/trip';
-import { EARTH_ID, SUN_ID } from '$lib/constants';
-import { SUN_VIEW_ZOOM } from '$lib/scene/framing';
-import type { PageSky } from '$lib/scene/settings.svelte';
+} from '#lib/fetch/groups/registry.ts';
+import { CHART_PICTURE, type ShelfPicture } from '#lib/fetch/objects/galleries.ts';
+import { SAT_ORBIT_ZONES } from '#lib/charts/orbit-zones.ts';
+import { isLagrangeClass } from '#lib/math/orbit/lagrange.ts';
+import { DEFAULT_TRIP, parseTrip, serializeTripSuffix, type TripState } from '#lib/travel/trip.ts';
+import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
+import { SUN_VIEW_ZOOM } from '#lib/scene/framing.ts';
+import type { PageSky } from '#lib/scene/settings.svelte.ts';
 import { parseNorth } from './north';
 import { formatNavEnd, isBodyId, NAV_UNSET, parseNavEnd } from './nav-end';
 import { bodyHref, featureHref, groupHref } from './page-href';

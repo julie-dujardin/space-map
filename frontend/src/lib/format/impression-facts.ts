@@ -4,9 +4,9 @@
  * them.
  */
 
-import type { Planet, PlanetHost } from '$lib/fetch/extrasolar/planets';
-import { getLocale } from '$lib/host';
-import * as m from '$lib/paraglide/messages.js';
+import type { Planet, PlanetHost } from '#lib/fetch/extrasolar/planets.ts';
+import { getLocale } from '#lib/host.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 export type ImpressionFact = 'size' | 'mass' | 'molecules' | 'distance' | 'brightness';
 

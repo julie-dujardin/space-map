@@ -8,8 +8,8 @@ import {
 	SpriteMaterial,
 	Vector3
 } from 'three';
-import { planckianRgb } from '$lib/scene/starfield/colour';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
+import { planckianRgb } from '#lib/scene/starfield/colour.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 
 /** What a star's disc is drawn from. */
 export interface Photosphere {

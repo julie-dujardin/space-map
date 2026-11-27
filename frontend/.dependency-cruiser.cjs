@@ -11,7 +11,7 @@ module.exports = {
 			from: { path: '^src/(lib/(scene|math|fetch)|sdk)/', pathNot: '\\.test\\.ts$' },
 			to: {
 				path:
-					'^\\$app/|^\\$env/|(^\\$lib|^src/lib)/paraglide/|^src/lib/components/|^src/components/|\\.svelte$|' +
+					'^\\$app/|^\\$env/|(^#lib|^src/lib)/paraglide/|^src/lib/components/|^src/components/|\\.svelte$|' +
 					'node_modules/(svelte-sonner|bits-ui|layercake|d3-[a-z]+|photoswipe|meilisearch|tailwind-merge|clsx|@lucide/svelte|vaul-svelte)/',
 				reachable: true
 			}
@@ -22,9 +22,7 @@ module.exports = {
 		exclude: { path: '\\.test\\.ts$' },
 		// Runtime reachability only: type-only imports vanish at build.
 		tsPreCompilationDeps: false,
-		// Kit declares `$lib` in its generated tsconfig without a baseUrl, which
-		// the tsconfig-paths resolver anchors to the wrong directory.
-		tsConfig: { fileName: 'tsconfig.depcruise.json' },
+		tsConfig: { fileName: 'tsconfig.json' },
 		enhancedResolveOptions: {
 			exportsFields: ['exports'],
 			conditionNames: ['import', 'browser', 'default'],

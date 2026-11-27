@@ -2,11 +2,11 @@
  *  and the keys that walk them from the field. Nothing goes to the URL. */
 
 import { tick, untrack } from 'svelte';
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
-import { fetchGroupIndex } from '$lib/fetch/groups/registry';
-import { featureTypeLabel } from '$lib/format/feature-type';
-import { searchHitHref } from '$lib/state/page-href';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
+import { featureTypeLabel } from '#lib/format/feature-type.ts';
+import { searchHitHref } from '#lib/state/page-href.ts';
 import { fetchObjectNames, search, type SearchHit } from './client';
 import { hitName, secondaryText } from './format';
 

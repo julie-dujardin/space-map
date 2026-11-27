@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import type { ChartSky } from '$lib/star-chart/sky';
+import { configureHost } from '#lib/host.ts';
+import type { ChartSky } from '#lib/star-chart/sky.ts';
 
 const made = vi.hoisted(() => ({ cubes: [] as { disposed: boolean }[], released: 0 }));
 
-vi.mock('$lib/fetch/metadata', () => ({
+vi.mock('#lib/fetch/metadata.ts', () => ({
 	fetchMetadata: async () => ({ skybox: { tier_face_size: {} } })
 }));
 vi.mock('./cube-tier-sky', () => ({
@@ -20,7 +20,7 @@ vi.mock('./cube-tier-sky', () => ({
 		}
 	}
 }));
-vi.mock('$lib/star-chart/tile-sky', () => ({
+vi.mock('#lib/star-chart/tile-sky.ts', () => ({
 	TileSkySource: class {},
 	releaseTilePainter: () => made.released++
 }));

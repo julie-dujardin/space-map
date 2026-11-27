@@ -5,7 +5,7 @@
  * catalogue is deep and where it is thin.
  */
 
-import { fetchStoredMetadata } from '$lib/scene/dust/nest';
+import { fetchStoredMetadata } from '#lib/scene/dust/nest.ts';
 import { checkEmission, fetchEmission, type EmissionVolume, type GlowEmission } from './emission';
 import { fetchFarDust, type FarDust } from './far-dust';
 import { cloudBoxes, type CloudBox } from './clouds';

@@ -5,18 +5,18 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import type { ChebyshevBody } from '$lib/fetch/position/chebyshev/parse';
-import type { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { AU_KM, kmToScene } from '$lib/math/units';
-import { jdToDate, utcToTdb } from '$lib/time/jd';
-import { ObjectType } from '$lib/types/objects';
+import type { ChebyshevBody } from '#lib/fetch/position/chebyshev/parse.ts';
+import type { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { AU_KM, kmToScene } from '#lib/math/units.ts';
+import { jdToDate, utcToTdb } from '#lib/time/jd.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 
 const SUN_GM = 132712440041.94;
 const EARTH_MOON_GM = 403503.2355;
 const JOVIAN_SYSTEM_GM = 126712764.1;
 
-vi.mock('$lib/fetch/systems-global', () => ({
+vi.mock('#lib/fetch/systems-global.ts', () => ({
 	getGmKm3s2: (naif: number) =>
 		naif === 0 || naif === 10
 			? SUN_GM

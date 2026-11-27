@@ -6,7 +6,7 @@ const INDEX_SUFFIX = '/paraglide/messages/_index.js';
  * Client-only rewrite of paraglide's `locale-modules` index so a page ships
  * one locale instead of twelve. The generated dispatchers import every
  * locale module statically; this drops the non-base imports and routes those
- * branches through the registry that `$lib/i18n/locale-messages` fills with a
+ * branches through the registry that `#lib/i18n/locale-messages.ts` fills with a
  * dynamic import before hydration. The server build keeps the static imports.
  */
 export function paraglideLocaleSplit(baseLocale: string): Plugin {
@@ -40,7 +40,7 @@ export function splitIndex(code: string, baseLocale: string): string {
 		);
 	}
 	return (
-		`import { loadedLocaleMessages as __lm } from "$lib/i18n/locale-messages"\n` +
+		`import { loadedLocaleMessages as __lm } from "#lib/i18n/locale-messages.ts"\n` +
 		`const __msg = (name) => (inputs = {}, options = {}) => {\n` +
 		`\tconst locale = experimentalStaticLocale ?? options.locale ?? getLocale()\n` +
 		`\tif (locale !== "${baseLocale}") { const other = __lm[locale]?.[name]; if (other) return other(inputs) }\n` +

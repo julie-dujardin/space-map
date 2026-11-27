@@ -1,10 +1,10 @@
 import { Color, type MeshStandardMaterial, type Texture } from 'three';
-import type { BodyObjects } from '$lib/scene/types';
-import { SUN_ID } from '$lib/constants';
-import { SUN_LIGHT_INTENSITY, sunIrradianceFactor } from '$lib/scene/lighting';
-import { shinerAlbedo } from '$lib/scene/objects/body/surface-albedo';
-import { meanMapColor } from '$lib/scene/objects/body/texture-tint';
-import { selectShiners, type Shiner } from '$lib/scene/objects/surface/planetshine';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import { SUN_LIGHT_INTENSITY, sunIrradianceFactor } from '#lib/scene/lighting.ts';
+import { shinerAlbedo } from '#lib/scene/objects/body/surface-albedo.ts';
+import { meanMapColor } from '#lib/scene/objects/body/texture-tint.ts';
+import { selectShiners, type Shiner } from '#lib/scene/objects/surface/planetshine.ts';
 
 const _shiners: Shiner[] = [];
 

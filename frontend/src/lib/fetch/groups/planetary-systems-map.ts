@@ -4,8 +4,8 @@
  * only holds the active system's moons. Fetched once and cached.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
 
 export interface PlanetarySystemsMapMoon {
 	id: string;

@@ -1,9 +1,9 @@
 /** Names for the trajectories on offer, in one place so the list and the
  *  trajectory read off it cannot drift apart. */
 
-import * as m from '$lib/paraglide/messages.js';
-import type { RouteFamily } from '$lib/travel/route-families';
-import type { RouteOption } from '$lib/travel/trip';
+import * as m from '#lib/paraglide/messages.js';
+import type { RouteFamily } from '#lib/travel/route-families.ts';
+import type { RouteOption } from '#lib/travel/trip.ts';
 
 export function routeLabel(profile: RouteOption): string {
 	switch (profile) {

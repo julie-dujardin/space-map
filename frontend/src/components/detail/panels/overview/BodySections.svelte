@@ -8,8 +8,8 @@
 	import BinarySystem from '../../sections/BinarySystem.svelte';
 	import Discovery from '../../sections/Discovery.svelte';
 	import Mission from '../../sections/Mission.svelte';
-	import type { OrbitalElements, PositionedBody } from '$lib/types/objects';
-	import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
+	import type { OrbitalElements, PositionedBody } from '#lib/types/objects.ts';
+	import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
 
 	interface Props {
 		body: PositionedBody;

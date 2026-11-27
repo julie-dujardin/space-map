@@ -9,12 +9,12 @@
  */
 
 import { Vector3 } from 'three';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { bodyFixedUnit } from '$lib/scene/position/rendered-surface';
-import { effectiveRadiusKm, type BodyData } from '$lib/types/objects';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { nutPrecFor } from '$lib/fetch/systems-global';
-import type { Vec3 } from '$lib/math/travel/vec3';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { bodyFixedUnit } from '#lib/scene/position/rendered-surface.ts';
+import { effectiveRadiusKm, type BodyData } from '#lib/types/objects.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { nutPrecFor } from '#lib/fetch/systems-global.ts';
+import type { Vec3 } from '#lib/math/travel/vec3.ts';
 
 const DEG2RAD = Math.PI / 180;
 

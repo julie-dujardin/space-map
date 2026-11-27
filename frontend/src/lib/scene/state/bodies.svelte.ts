@@ -5,11 +5,11 @@ import {
 	isExtrasolar,
 	type BodyData,
 	type PositionedBody
-} from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { MinorBucket } from '$lib/fetch/position/minor-columns';
-import type { LabelMap } from '$lib/fetch/position/labels';
-import { EARTH_ID, SSB_ID, SUN_ID, dominantPlanetId } from '$lib/constants';
+} from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { MinorBucket } from '#lib/fetch/position/minor-columns.ts';
+import type { LabelMap } from '#lib/fetch/position/labels.ts';
+import { EARTH_ID, SSB_ID, SUN_ID, dominantPlanetId } from '#lib/constants.ts';
 
 /** True if parentId is a top-level parent (SSB or Sun), not a planetary system. */
 export function isTopLevelParent(parentId: string): boolean {

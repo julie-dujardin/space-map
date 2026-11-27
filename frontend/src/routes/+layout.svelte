@@ -1,10 +1,10 @@
 <script lang="ts">
 	import '../app.css';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
-	import Sonner from '$lib/components/ui/sonner/sonner.svelte';
-	import LiveAnnouncer from '$lib/a11y/LiveAnnouncer.svelte';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+	import Sonner from '#lib/components/ui/sonner/sonner.svelte';
+	import LiveAnnouncer from '#lib/a11y/LiveAnnouncer.svelte';
 	import SearchProof from '../components/search/SearchProof.svelte';
-	import { getSettings } from '$lib/state/settings.svelte';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
 
 	let { children } = $props();
 	const settings = getSettings();

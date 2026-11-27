@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-	import * as m from '$lib/paraglide/messages.js';
-	import { categoryLabel } from '$lib/format/group';
-	import { groupClick, groupHref } from '$lib/state/focus-link';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 
 	interface Props {
 		/** The category this section is a sample of. */

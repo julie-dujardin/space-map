@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
 import { panoramaHighlights } from './highlights';
 
 function entry(id: string, time: string, sphere: number, color = 'grayscale'): PanoramaEntry {

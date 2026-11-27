@@ -14,7 +14,7 @@
  * so `currentColor` stands for "the trunk's colour" throughout.
  */
 
-import type { StationKind } from '$lib/math/travel/subway';
+import type { StationKind } from '#lib/math/travel/subway.ts';
 import type { Reach } from './subway-reach';
 import type { Tree, TreeLeg, TreeRow, TreeStop, TreeTotals } from './subway-tree';
 

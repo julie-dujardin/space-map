@@ -8,20 +8,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, Mesh, MeshStandardMaterial, Quaternion, Scene, SphereGeometry } from 'three';
-import { bodyQuaternion } from '$lib/math/orientation';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import type { BodyObjects } from '../../types';
 import { loadBodyModel, modelLoader, unloadBodyModel } from './model';
 
 const detail = vi.hoisted(() => ({ global: null as Record<string, unknown> | null }));
 
-vi.mock('$lib/fetch/objects/object-data', () => ({
+vi.mock('#lib/fetch/objects/object-data.ts', () => ({
 	fetchObjectDetail: () => Promise.resolve({ global: detail.global, localized: null })
 }));
 
-vi.mock('$lib/fetch/data-base', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/fetch/data-base')>()),
+vi.mock('#lib/fetch/data-base.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/data-base.ts')>()),
 	versionedUrl: (path: string) => path
 }));
 

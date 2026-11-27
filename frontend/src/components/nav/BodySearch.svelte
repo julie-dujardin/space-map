@@ -7,17 +7,17 @@
 	import { untrack, type Snippet } from 'svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		fetchObjectNames,
 		localizedName,
 		searchBodies,
 		type ObjectHit
-	} from '$lib/search/client';
-	import { secondaryText } from '$lib/search/format';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { isCoarsePointer } from '$lib/device';
+	} from '#lib/search/client.ts';
+	import { secondaryText } from '#lib/search/format.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { isCoarsePointer } from '#lib/device.ts';
 	import SearchProof from '../search/SearchProof.svelte';
 
 	interface Props {

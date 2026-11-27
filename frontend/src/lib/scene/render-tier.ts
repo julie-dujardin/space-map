@@ -1,9 +1,9 @@
-import { isCoarsePointer, isLowEndDevice } from '$lib/device';
-import type { StarfieldBudget } from '$lib/scene/starfield/starfield';
-import type { DustPlan } from '$lib/scene/dust/star-dust';
-import type { GlowPlan } from '$lib/scene/glow/glow-sky';
-import type { LiteSkyPlan } from '$lib/scene/galaxy-lite/lite-sky';
-import { sceneSettings } from '$lib/scene/settings.svelte';
+import { isCoarsePointer, isLowEndDevice } from '#lib/device.ts';
+import type { StarfieldBudget } from '#lib/scene/starfield/starfield.ts';
+import type { DustPlan } from '#lib/scene/dust/star-dust.ts';
+import type { GlowPlan } from '#lib/scene/glow/glow-sky.ts';
+import type { LiteSkyPlan } from '#lib/scene/galaxy-lite/lite-sky.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 
 /**
  * GPU class for the fill-bound render knobs. The boot atmosphere calibration

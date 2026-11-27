@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataUtils } from 'three';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { MAX_CLOUDS, cloudBoxes } from './clouds';
 import type { GlowModel, ModelVolume } from './model';
 

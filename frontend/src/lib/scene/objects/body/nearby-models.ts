@@ -1,4 +1,4 @@
-import { isDrawn, type BodyObjects } from '$lib/scene/types';
+import { isDrawn, type BodyObjects } from '#lib/scene/types.ts';
 import { isModelBearing } from './model';
 
 /** A craft's model loads once it would span this many pixels, and goes again

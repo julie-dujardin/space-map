@@ -1,4 +1,4 @@
-import type { OrbitalElements } from '$lib/types/objects';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 import { orbitalToThreeJS } from './position';
 import { sgp4PositionScene } from './sgp4';
 import type { SatRec } from 'satellite.js';

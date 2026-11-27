@@ -7,7 +7,7 @@
  * and these two names never vary; the /credits page lists them in full under
  * object metadata.
  */
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 interface TaxonomySource {
 	label: () => string;

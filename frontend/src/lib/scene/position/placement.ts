@@ -1,4 +1,4 @@
-import type { OrbitalElements, PositionedBody, Unplaced } from '$lib/types/objects';
+import type { OrbitalElements, PositionedBody, Unplaced } from '#lib/types/objects.ts';
 
 type Vec3 = [number, number, number];
 type Writable = { -readonly [K in keyof PositionedBody]: PositionedBody[K] };

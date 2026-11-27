@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { Quaternion } from 'three';
 import { AttitudeTrack } from './track';
 import type { AttitudeChunk } from './parse';
-import type { ProbeAttitude } from '$lib/fetch/objects/object-data';
-import { tdbToUtc } from '$lib/time/jd';
+import type { ProbeAttitude } from '#lib/fetch/objects/object-data.ts';
+import { tdbToUtc } from '#lib/time/jd.ts';
 
 const START = 2460000;
 const END = START + 100;

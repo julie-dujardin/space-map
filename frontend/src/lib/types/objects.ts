@@ -1,18 +1,18 @@
 import type { SatRec } from 'satellite.js';
-import type { SGP4Inputs } from '$lib/math/orbit/sgp4';
+import type { SGP4Inputs } from '#lib/math/orbit/sgp4.ts';
 import type { Quaternion } from 'three';
-import { OrbitalSource, type OrbitArchive } from '$lib/fetch/position/format';
+import { OrbitalSource, type OrbitArchive } from '#lib/fetch/position/format.ts';
 import type {
 	LandedHeading,
 	NutPrec,
 	NutPrecSums,
 	Orientation,
 	PointingSpec
-} from '$lib/math/orientation';
-import type { AttitudeTrack } from '$lib/fetch/attitude/track';
-import type { TrailBuffer } from '$lib/fetch/position/trail-buffer';
-import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
-import type { Planet, PlanetHost } from '$lib/fetch/extrasolar/planets';
+} from '#lib/math/orientation.ts';
+import type { AttitudeTrack } from '#lib/fetch/attitude/track.ts';
+import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
+import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import type { Planet, PlanetHost } from '#lib/fetch/extrasolar/planets.ts';
 
 export interface OrbitalElements {
 	a: number; // semi-major axis (AU)

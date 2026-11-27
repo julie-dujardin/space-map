@@ -3,7 +3,7 @@
  * astronomical: 0 is 1 BC.
  */
 
-import { jdToDate } from '$lib/time/jd';
+import { jdToDate } from '#lib/time/jd.ts';
 
 export interface YearMonthDay {
 	year: number;

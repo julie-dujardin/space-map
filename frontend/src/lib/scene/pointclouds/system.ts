@@ -8,23 +8,23 @@ import {
 	type PointsMaterial,
 	type Scene
 } from 'three';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { AU_SCALE, kmToScene } from '$lib/math/units';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { FocusState } from '$lib/scene/animation/focus';
-import type { BodyObjects } from '$lib/scene/types';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { OrbitWorkerPool } from '$lib/math/orbit/pool';
-import { KIND_KEPLER, KIND_SKIP, type OrbitColumns } from '$lib/math/orbit/soa';
-import { partitionForWorkersSliced, parentIdFromSubkey } from '$lib/math/orbit/partition';
-import { idToKey, keySetOf, NO_KEY } from '$lib/fetch/position/object-key';
-import { buildPointClouds } from '$lib/scene/objects/body/bulk';
-import { asteroidPointSize, makePointCloudFromBuffer } from '$lib/scene/objects/pointcloud';
-import { resolveBodyColor } from '$lib/body-color';
-import { EARTH_ID, SUN_ID } from '$lib/constants';
-import { PickRegistry } from '$lib/scene/interaction/pick-registry';
-import { drawnSpacecraft } from '$lib/scene/layers';
-import { SwitchFade, WITHIN_SYSTEM_SWITCH_FADE_MS } from '$lib/scene/visibility/switch-fade';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { FocusState } from '#lib/scene/animation/focus.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { OrbitWorkerPool } from '#lib/math/orbit/pool.ts';
+import { KIND_KEPLER, KIND_SKIP, type OrbitColumns } from '#lib/math/orbit/soa.ts';
+import { partitionForWorkersSliced, parentIdFromSubkey } from '#lib/math/orbit/partition.ts';
+import { idToKey, keySetOf, NO_KEY } from '#lib/fetch/position/object-key.ts';
+import { buildPointClouds } from '#lib/scene/objects/body/bulk.ts';
+import { asteroidPointSize, makePointCloudFromBuffer } from '#lib/scene/objects/pointcloud.ts';
+import { resolveBodyColor } from '#lib/body-color.ts';
+import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
+import { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
+import { drawnSpacecraft } from '#lib/scene/layers.ts';
+import { SwitchFade, WITHIN_SYSTEM_SWITCH_FADE_MS } from '#lib/scene/visibility/switch-fade.ts';
 
 const REBASE_THRESHOLD_AU = 0.01;
 

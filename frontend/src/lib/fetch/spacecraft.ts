@@ -11,8 +11,8 @@
  * fallbacks rather than failing the load.
  */
 
-import type { DepartureMode, Vehicle } from '$lib/math/travel';
-import { getLocale } from '$lib/host';
+import type { DepartureMode, Vehicle } from '#lib/math/travel/index.ts';
+import { getLocale } from '#lib/host.ts';
 import { dataBase } from './data-base';
 import { fetchWithTimeout } from './fetch-timeout';
 

@@ -12,7 +12,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
-	import { pickedThumbnailUrl, type PickedThumbnail } from '$lib/fetch/objects/images';
+	import { pickedThumbnailUrl, type PickedThumbnail } from '#lib/fetch/objects/images.ts';
 
 	interface Props extends HTMLAttributes<HTMLElement> {
 		name: string;

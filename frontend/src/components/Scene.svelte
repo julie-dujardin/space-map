@@ -1,22 +1,22 @@
 <script lang="ts">
 	import { onMount, getContext, untrack } from 'svelte';
-	import type { SceneRenderer } from '$lib/scene/renderer';
-	import type { Arrival, SpaceMap } from '$lib/scene/space-map.svelte';
-	import { calibrationUi } from '$lib/scene/perf/calibration-state.svelte';
-	import type { PositionedBody } from '$lib/types/objects';
+	import type { SceneRenderer } from '#lib/scene/renderer.ts';
+	import type { Arrival, SpaceMap } from '#lib/scene/space-map.svelte.ts';
+	import { calibrationUi } from '#lib/scene/perf/calibration-state.svelte.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
 	import { page } from '$app/state';
-	import { kmToScene } from '$lib/math/units';
-	import { navEndOf, parseUrl, urlTypeFromId } from '$lib/state/url';
-	import { UrlType, isOverView } from '$lib/state/view';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { MapCover } from '$lib/state/map-cover.svelte';
-	import { dateToJD, jdToDate } from '$lib/time/jd';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import { kmToScene } from '#lib/math/units.ts';
+	import { navEndOf, parseUrl, urlTypeFromId } from '#lib/state/url.ts';
+	import { UrlType, isOverView } from '#lib/state/view.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
+	import { dateToJD, jdToDate } from '#lib/time/jd.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
-	import { dismissNotice, showNotice } from '$lib/state/notices';
-	import { setTiltTuning } from '$lib/scene/camera/two-finger';
+	import { dismissNotice, showNotice } from '#lib/state/notices.ts';
+	import { setTiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 	const settings = getSettings();
 

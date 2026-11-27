@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import { Container, KIND_SPLIT, KIND_TILE } from './container';
 import { extrasolarAllowed, type ExtrasolarTable } from './files';
 import { INTERIOR_SLUG, fetchStarInterior } from './interior';

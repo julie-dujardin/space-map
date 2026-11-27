@@ -4,13 +4,13 @@
   resolved.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import TraverseCards from './TraverseCards.svelte';
 	import MapCredits from './MapCredits.svelte';
-	import { panoramaHref } from '$lib/state/panorama-link';
-	import { getLocale } from '$lib/paraglide/runtime';
+	import { panoramaHref } from '#lib/state/panorama-link.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { GalleryData } from '../../routes/view/+page';
-	import type { LayerCredit } from '$lib/flatmap/layers';
+	import type { LayerCredit } from '#lib/flatmap/layers.ts';
 
 	interface Props {
 		gallery: GalleryData;

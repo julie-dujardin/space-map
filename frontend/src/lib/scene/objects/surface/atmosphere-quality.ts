@@ -1,5 +1,5 @@
-import { isCoarsePointer, isLowEndDevice } from '$lib/device';
-import { sceneSettings } from '$lib/scene/settings.svelte';
+import { isCoarsePointer, isLowEndDevice } from '#lib/device.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 
 /**
  * Quality knobs for the atmosphere shells. Ray march cost is

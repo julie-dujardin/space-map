@@ -5,20 +5,20 @@
  * binary each carry their own planets.
  */
 
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { extrasolarObjectId, planetObjectId } from '$lib/fetch/extrasolar/ids';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { extrasolarObjectId, planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type {
 	Planet,
 	PlanetElements,
 	PlanetIndexHost,
 	PlanetSystem
-} from '$lib/fetch/extrasolar/planets';
-import { localName } from '$lib/format/name';
-import { treeToScene } from '$lib/scene/starfield/tree';
+} from '#lib/fetch/extrasolar/planets.ts';
+import { localName } from '#lib/format/name.ts';
+import { treeToScene } from '#lib/scene/starfield/tree.ts';
 import { planetDraws, planetRadiusKm } from './drawn';
 import { lunarWeightScaleOf } from './photometry';
-import { J2000_JD } from '$lib/time/jd';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
+import { J2000_JD } from '#lib/time/jd.ts';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
 
 /** The span (AU) of a host none of whose planets has a semi-major axis. */
 export const NO_ORBIT_AU = 1;

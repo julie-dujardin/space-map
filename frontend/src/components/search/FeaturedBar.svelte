@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import { resolve } from '$app/paths';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { focusHref, groupHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { randomTarget } from '$lib/state/random-target';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { focusHref, groupHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { randomTarget } from '#lib/state/random-target.ts';
 
 	// Curated shortcuts beside the search bar / detail sidebar. Objects fly the
 	// camera; groups open the /g view. The random draw leads the row: it is the

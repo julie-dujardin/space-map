@@ -3,7 +3,7 @@
  * Mirror of `data/src/space_map_data/export/status.py`.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /** One download provider's freshness record. Dates are absent until the
  *  provider has run once, so the page can say a source never has. */

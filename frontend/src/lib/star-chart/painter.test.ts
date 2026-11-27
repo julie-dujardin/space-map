@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LoadedChart } from '$lib/fetch/extrasolar/figures';
-import { normalize, type Vec3 } from '$lib/math/travel/vec3';
+import type { LoadedChart } from '#lib/fetch/extrasolar/figures.ts';
+import { normalize, type Vec3 } from '#lib/math/travel/vec3.ts';
 import type { FigureChart } from './figure';
 import { fitFrame, project, type ChartFrame } from './frame';
 import { chartPoints, type ChartNames } from './overlay';

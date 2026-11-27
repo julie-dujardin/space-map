@@ -6,8 +6,8 @@ import type { ProbeZoneParams } from './position/probes/store';
 import { dataBase, setDataVersions } from './data-base';
 import { fetchWithTimeout } from './fetch-timeout';
 import { sha256 } from './sha256';
-import type { TilesBlock } from '$lib/scene/types';
-import { utcToTdb } from '$lib/time/jd';
+import type { TilesBlock } from '#lib/scene/types.ts';
+import { utcToTdb } from '#lib/time/jd.ts';
 
 /**
  * Bucket counts for hash-bucketed object detail bundles. `global` counts

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CAT_MOONS } from '$lib/fetch/groups/registry';
+	import { CAT_MOONS } from '#lib/fetch/groups/registry.ts';
 	import BodyCategoryTile from './BodyCategoryTile.svelte';
 	import BodyTile from './BodyTile.svelte';
 	import SystemTile from './SystemTile.svelte';

@@ -2,7 +2,7 @@
 	// The tab bar's placeholder. Which tabs an object has is only known with its
 	// payload, and a bar that appears late shoves the whole panel down, so the
 	// row holds its 40px from the start.
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
 <div class="pt-2" aria-hidden="true">

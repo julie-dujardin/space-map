@@ -18,15 +18,15 @@
  */
 
 import { describe, it } from 'vitest';
-import type { OrbitalElements } from '$lib/types/objects';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
-import { TrailBuffer, ADAPTIVE_MIN_STEP_FACTOR } from '$lib/fetch/position/trail-buffer';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
+import { TrailBuffer, ADAPTIVE_MIN_STEP_FACTOR } from '#lib/fetch/position/trail-buffer.ts';
 import {
 	deriveProbeTrailParams,
 	backfillTrailFromSampler,
 	extendProbeTrailBuffer
-} from '$lib/fetch/position/probes/trail';
+} from '#lib/fetch/position/probes/trail.ts';
 
 type Vec3 = [number, number, number];
 type Sampler = (t: number) => Vec3 | null;

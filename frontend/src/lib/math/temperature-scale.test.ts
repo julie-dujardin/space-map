@@ -4,7 +4,7 @@ import {
 	regimeFor,
 	scalePosition,
 	HABITABLE_RANGE_K
-} from '$lib/math/temperature-scale';
+} from '#lib/math/temperature-scale.ts';
 
 describe('regimeFor', () => {
 	it('keeps every solar-system surface on the planetary scale', () => {

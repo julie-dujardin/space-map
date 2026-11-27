@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { CAT_ASTEROIDS, CAT_COMETS, CAT_DWARF_PLANETS } from '$lib/fetch/groups/registry';
-	import { isCometClass } from '$lib/charts/orbit-zones';
+	import { CAT_ASTEROIDS, CAT_COMETS, CAT_DWARF_PLANETS } from '#lib/fetch/groups/registry.ts';
+	import { isCometClass } from '#lib/charts/orbit-zones.ts';
 	import BodyCategoryTile from './BodyCategoryTile.svelte';
 
 	interface Props {

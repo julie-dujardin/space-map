@@ -5,12 +5,12 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 
 const details = new Map<string, ObjectDetailData>();
 
-vi.mock('$lib/fetch/objects/object-data', () => ({
+vi.mock('#lib/fetch/objects/object-data.ts', () => ({
 	fetchObjectDetail: async (id: string) => details.get(id) ?? { global: null, localized: null }
 }));
 

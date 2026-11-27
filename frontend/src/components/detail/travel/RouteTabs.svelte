@@ -9,10 +9,10 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
-	import * as Tabs from '$lib/components/ui/tabs/index.js';
-	import type { RouteFamily, RouteTab } from '$lib/travel/route-families';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import type { RouteFamily, RouteTab } from '#lib/travel/route-families.ts';
 	import { familyLabel } from './route-labels';
 
 	interface Props {

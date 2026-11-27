@@ -1,7 +1,7 @@
 import { Line, Mesh, Vector3 } from 'three';
-import { isOpenOrbit, sgp4Curve } from '$lib/math/orbit/curves';
-import { ObjectType, isAsteroid, type PositionedBody } from '$lib/types/objects';
-import type { TrailBuffer } from '$lib/fetch/position/trail-buffer';
+import { isOpenOrbit, sgp4Curve } from '#lib/math/orbit/curves.ts';
+import { ObjectType, isAsteroid, type PositionedBody } from '#lib/types/objects.ts';
+import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
 import {
 	NUM_TRAIL_POINTS,
 	PARTIAL_TRAIL_REACH,
@@ -10,8 +10,8 @@ import {
 } from './points';
 import { buildFatLineFromThin, buildThinLineFromArrays, makeEmptyTrail } from './geometry';
 import type { SampleTransform } from './lagrange-frame';
-import { dateToJD } from '$lib/time/jd';
-import { renderPixelRatio } from '$lib/scene/render-tier';
+import { dateToJD } from '#lib/time/jd.ts';
+import { renderPixelRatio } from '#lib/scene/render-tier.ts';
 
 /** From this pixel ratio a width-1 trail takes the fat path. A GL line is one
  *  device pixel wide. The low tier caps the ratio below this, so its weak

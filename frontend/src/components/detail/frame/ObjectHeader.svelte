@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import ImagesIcon from '@lucide/svelte/icons/images';
-	import { Badge } from '$lib/components/ui/badge/index.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { GlobalObjectData, LocalizedObjectData } from '$lib/fetch/objects/object-data';
-	import { pickImageUrl } from '$lib/fetch/objects/images';
-	import { formatCategory, formatObjectType } from '$lib/format/satellite';
-	import { formatNumber } from '$lib/format/quantities';
-	import { objectTypeLabel } from '$lib/format/object-type';
-	import { isModifiedClick } from '$lib/modified-click';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { GlobalObjectData, LocalizedObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { pickImageUrl } from '#lib/fetch/objects/images.ts';
+	import { formatCategory, formatObjectType } from '#lib/format/satellite.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { objectTypeLabel } from '#lib/format/object-type.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 
 	interface Props {
 		global: GlobalObjectData | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSceneCredits } from '$lib/fetch/extrasolar/files';
+import { inSceneCredits } from '#lib/fetch/extrasolar/files.ts';
 import {
 	columnBetween,
 	densityAt,

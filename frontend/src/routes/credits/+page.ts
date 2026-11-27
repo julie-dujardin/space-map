@@ -3,8 +3,8 @@
  * this route stays a plain static page (crawlable, shareable), independent of the 3D map.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import type { Credits } from '$lib/credits/credits-payload';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import type { Credits } from '#lib/credits/credits-payload.ts';
 
 // No SEO value, and its loader fetches `/data` (which collides with the
 // [type]/[id] route under SSR), so this stays client-rendered.

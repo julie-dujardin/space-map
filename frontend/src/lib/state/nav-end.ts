@@ -7,13 +7,13 @@
  * re-exports what is here.
  */
 
-import { SUN_ID } from '$lib/constants';
+import { SUN_ID } from '#lib/constants.ts';
 import {
 	extrasolarIdOf,
 	extrasolarObjectId,
 	isExtrasolarObjectId,
 	planetOfObjectId
-} from '$lib/fetch/extrasolar/ids';
+} from '#lib/fetch/extrasolar/ids.ts';
 import { isIdNumber, type NavPlace } from './view';
 
 /** Path segment for an end of a trip that has not been chosen. The two ends are

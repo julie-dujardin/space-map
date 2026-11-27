@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { LayerCake, Svg, Html } from 'layercake';
 	import { scaleBand } from 'd3-scale';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatNumber } from '$lib/format/quantities';
-	import Bars from '$lib/charts/Bars.svelte';
-	import AxisX from '$lib/charts/AxisX.svelte';
-	import BarHover from '$lib/charts/BarHover.svelte';
-	import HoverTooltip from '$lib/charts/HoverTooltip.svelte';
-	import OverlayLine from '$lib/charts/OverlayLine.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import Bars from '#lib/charts/Bars.svelte';
+	import AxisX from '#lib/charts/AxisX.svelte';
+	import BarHover from '#lib/charts/BarHover.svelte';
+	import HoverTooltip from '#lib/charts/HoverTooltip.svelte';
+	import OverlayLine from '#lib/charts/OverlayLine.svelte';
 
 	type Kind = 'launch' | 'discovery' | 'naming';
 	interface Props {

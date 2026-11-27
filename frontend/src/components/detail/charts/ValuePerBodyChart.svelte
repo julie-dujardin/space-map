@@ -5,8 +5,8 @@
 	 * the largest would flatten most of the set; unmeasured members go in a
 	 * footnote instead of an empty row.
 	 */
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import CountPerBodyChart, { type CountPerBodyEntry } from './CountPerBodyChart.svelte';
 
 	interface Props {

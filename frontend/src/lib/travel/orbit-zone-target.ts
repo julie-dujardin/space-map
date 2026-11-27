@@ -15,7 +15,7 @@
  * VHEO begins at — and the Lagrange points, which are not orbits about Earth.
  */
 
-import { CLASS_SLUG_PREFIX, GEO_ALT_KM } from '$lib/charts/orbit-zones';
+import { CLASS_SLUG_PREFIX, GEO_ALT_KM } from '#lib/charts/orbit-zones.ts';
 import type { EndpointMode } from './trip';
 
 /** How a zone is arrived at: the mode, and for `custom` the two altitudes that

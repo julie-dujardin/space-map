@@ -12,18 +12,22 @@
 
 	import { getContext, untrack } from 'svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { quadHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { versionedUrl } from '$lib/fetch/data-base';
-	import { formatCompactNumber } from '$lib/format/quantities';
-	import { fetchBodyNomenclature } from '$lib/fetch/nomenclature/fetch';
-	import type { Quadrangle } from '$lib/fetch/nomenclature/quadrangles';
-	import { boxOutline, boxRing, densify, pathFor, splitRing } from '$lib/flatmap/geometry';
-	import { createProjection, projectionAspect, type ProjectionId } from '$lib/flatmap/projection';
-	import { drawStill } from '$lib/flatmap/raster';
-	import { Viewport } from '$lib/flatmap/view';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { quadHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { versionedUrl } from '#lib/fetch/data-base.ts';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
+	import type { Quadrangle } from '#lib/fetch/nomenclature/quadrangles.ts';
+	import { boxOutline, boxRing, densify, pathFor, splitRing } from '#lib/flatmap/geometry.ts';
+	import {
+		createProjection,
+		projectionAspect,
+		type ProjectionId
+	} from '#lib/flatmap/projection.ts';
+	import { drawStill } from '#lib/flatmap/raster.ts';
+	import { Viewport } from '#lib/flatmap/view.ts';
 
 	interface Props {
 		bodyId: string;

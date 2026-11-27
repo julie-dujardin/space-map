@@ -10,8 +10,8 @@
  * environment's `kind` rather than the size of the number.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { CANCER_RISK_PER_SV, LETHAL_DOSE_GY } from '$lib/math/travel';
+import * as m from '#lib/paraglide/messages.js';
+import { CANCER_RISK_PER_SV, LETHAL_DOSE_GY } from '#lib/math/travel/index.ts';
 import { formatDuration } from './duration';
 import { formatPercent, formatTinyPercent, joinParts, sigFigures, type Parts } from './quantities';
 

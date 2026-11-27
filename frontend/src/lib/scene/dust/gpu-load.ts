@@ -6,8 +6,8 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { ExtrasolarStaleError } from '$lib/fetch/extrasolar/files';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
+import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { NestFormatError } from './nest';
 
 export type LoadPhase = 'idle' | 'loading' | 'uploading' | 'ready' | 'none';

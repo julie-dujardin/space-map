@@ -11,10 +11,10 @@ import {
 	type PairOrbit,
 	type SystemMember,
 	type SystemNode
-} from '$lib/fetch/extrasolar/systems';
-import { muFromElements } from '$lib/math/travel/body';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { OrbitalElements } from '$lib/types/objects';
+} from '#lib/fetch/extrasolar/systems.ts';
+import { muFromElements } from '#lib/math/travel/body.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 
 /** A wider pair stays at its catalogue places. No clock shows it move, and
  *  the record's place is better than the place from such an orbit. */

@@ -9,8 +9,8 @@ import type {
 	AtmosphereDeepColumn,
 	AtmosphereParams,
 	AtmosphereSeasonalTable
-} from '$lib/scene/objects/surface/atmosphere';
-import { SUN_LIGHT_COLOUR } from '$lib/scene/lighting';
+} from '#lib/scene/objects/surface/atmosphere.ts';
+import { SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
 import { dataBase } from './data-base';
 import { fetchWithTimeout } from './fetch-timeout';
 

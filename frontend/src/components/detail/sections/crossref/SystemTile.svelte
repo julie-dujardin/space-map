@@ -7,12 +7,12 @@
 
 	import CrossRefCard from './CrossRefCard.svelte';
 	import PlanetarySystemMap from '../../charts/PlanetarySystemMap.svelte';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
 	import { getContext } from 'svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import type { PlanetarySystemMapData } from '$lib/systemmap/planetary';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import type { PlanetarySystemMapData } from '#lib/systemmap/planetary.ts';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		/** The system's barycenter id — the page this opens. */

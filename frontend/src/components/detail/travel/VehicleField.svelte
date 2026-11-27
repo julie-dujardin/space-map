@@ -13,16 +13,16 @@
   width of a drawer is a keyhole.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { foldForSearch } from '$lib/format/fold';
+	import * as m from '#lib/paraglide/messages.js';
+	import { foldForSearch } from '#lib/format/fold.ts';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RocketIcon from '@lucide/svelte/icons/rocket';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as Popover from '$lib/components/ui/popover/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import {
 		canDepartFrom,
 		crewCapacity,
@@ -30,15 +30,15 @@
 		type Manifest,
 		type Route,
 		type Vehicle
-	} from '$lib/math/travel';
+	} from '#lib/math/travel/index.ts';
 	import {
 		departureNote,
 		vehicleDescription,
 		vehicleName,
 		vehicleStatsParts
 	} from './vehicle-labels';
-	import { isCoarsePointer } from '$lib/device';
-	import { formatNumber } from '$lib/format/quantities';
+	import { isCoarsePointer } from '#lib/device.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
 	import VehicleMeta from './VehicleMeta.svelte';
 	import FullscreenPicker from './FullscreenPicker.svelte';
 

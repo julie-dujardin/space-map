@@ -3,13 +3,13 @@
  * domain, moons stacked on their planet, the belts as bands.
  */
 
-import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-import { AU_KM } from '$lib/math/units';
+import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import type {
 	SolarSystemMapBelt,
 	SolarSystemMapFile,
 	SolarSystemMapObject
-} from '$lib/fetch/groups/solar-system-map';
+} from '#lib/fetch/groups/solar-system-map.ts';
 import type { MapBand, MapBody, MapLink, MapSatellite, MapText, SystemMapModel } from './model';
 
 /** Radius px per km, tuned so Jupiter reads at ~16 px. Shared with the Sun,

@@ -5,7 +5,7 @@
  * but what happens once a bundle is in hand is identical.
  */
 import type { Material, MeshStandardMaterial, Scene } from 'three';
-import { kmToScene } from '$lib/math/units';
+import { kmToScene } from '#lib/math/units.ts';
 import type { BodyObjects } from '../../types';
 import type { ContextManager } from '../../state/context-manager.svelte';
 import { attachRingShadowToAtmosphere } from './atmosphere';

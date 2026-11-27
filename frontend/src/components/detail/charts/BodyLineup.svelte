@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { DisplacementMeta } from '$lib/scene/objects/surface/displacement';
+	import type { DisplacementMeta } from '#lib/scene/objects/surface/displacement.ts';
 	import type { Photosphere } from './lineup-star';
 
 	/** One body in the lineup. Geometry is supplied by the caller (planet/moon
@@ -97,9 +97,9 @@
 		frameDamping,
 		orbitDamping,
 		orthoRotateSpeed
-	} from '$lib/scene/camera/motion-scale';
-	import { sceneSettings } from '$lib/scene/settings.svelte';
-	import { starCssColour } from '$lib/scene/starfield/colour';
+	} from '#lib/scene/camera/motion-scale.ts';
+	import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+	import { starCssColour } from '#lib/scene/starfield/colour.ts';
 	import { SilhouetteGlow } from './lineup-silhouette';
 	import {
 		addLineupStarHalo,
@@ -117,48 +117,48 @@
 		modelTierCredit,
 		shapeModelCredit,
 		tierSpanRatio
-	} from '$lib/scene/objects/body/model';
+	} from '#lib/scene/objects/body/model.ts';
 	import { lineupModelCredits } from './lineup-model-credits.svelte';
-	import { lineupDrawsShapeModel } from '$lib/scene/objects/body/shape-model-policy';
+	import { lineupDrawsShapeModel } from '#lib/scene/objects/body/shape-model-policy.ts';
 	import {
 		attachDisplacementMap,
 		bilinearHeightTexel
-	} from '$lib/scene/objects/surface/displacement';
+	} from '#lib/scene/objects/surface/displacement.ts';
 	import {
 		attachSelfShadowToBody,
 		type SelfShadowUniforms
-	} from '$lib/scene/objects/surface/self-shadow';
+	} from '#lib/scene/objects/surface/self-shadow.ts';
 	import {
 		attachSurfacePhotometry,
 		makePhotometryUniforms
-	} from '$lib/scene/objects/surface/photometry';
+	} from '#lib/scene/objects/surface/photometry.ts';
 	import {
 		applyShapeModelMaterial,
 		makeShapeModelMaterial,
 		setShapeModelMap,
 		setSurfaceMap
-	} from '$lib/scene/objects/body/model-texture';
-	import { untexturedSurfaceColour } from '$lib/scene/objects/body/surface-albedo';
+	} from '#lib/scene/objects/body/model-texture.ts';
+	import { untexturedSurfaceColour } from '#lib/scene/objects/body/surface-albedo.ts';
 	import {
 		cloudRadiusRatio,
 		disposeCloudNode,
 		loadCloudNode,
 		type CloudMeta,
 		type CloudNode
-	} from '$lib/scene/objects/surface/clouds';
-	import { getAtmosphereParams, loadAtmospheres } from '$lib/fetch/atmospheres';
-	import { makeEnvMap } from '$lib/scene/lighting';
-	import { frameMapQuaternion } from '$lib/math/orientation';
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-	import { dataBase, versionedUrl } from '$lib/fetch/data-base';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusHref } from '$lib/state/focus-link';
-	import { bodyHref } from '$lib/state/page-href';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { createScrub, DRAG_SLOP, SWIPE_PX } from '$lib/charts/scrub';
-	import { formatSizeKm } from '$lib/format/distance';
-	import { sizeComparison } from '$lib/format/mass';
+	} from '#lib/scene/objects/surface/clouds.ts';
+	import { getAtmosphereParams, loadAtmospheres } from '#lib/fetch/atmospheres.ts';
+	import { makeEnvMap } from '#lib/scene/lighting.ts';
+	import { frameMapQuaternion } from '#lib/math/orientation.ts';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+	import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusHref } from '#lib/state/focus-link.ts';
+	import { bodyHref } from '#lib/state/page-href.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { createScrub, DRAG_SLOP, SWIPE_PX } from '#lib/charts/scrub.ts';
+	import { formatSizeKm } from '#lib/format/distance.ts';
+	import { sizeComparison } from '#lib/format/mass.ts';
 	import {
 		ASIDE_END_PAD,
 		BOX_GAP,
@@ -178,8 +178,8 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import { resolve } from '$app/paths';
-	import * as m from '$lib/paraglide/messages.js';
-	import { loadTextureCredits } from '$lib/credits/texture-credits';
+	import * as m from '#lib/paraglide/messages.js';
+	import { loadTextureCredits } from '#lib/credits/texture-credits.ts';
 
 	/** The strip height a drawer row uses. */
 	const DEFAULT_HEIGHT = 204;

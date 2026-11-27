@@ -15,20 +15,20 @@ import {
 	type ShaderMaterial,
 	type SphereGeometry
 } from 'three';
-import { kmToScene } from '$lib/math/units';
+import { kmToScene } from '#lib/math/units.ts';
 import { glowLimitMag, targetLimitMag } from './band';
 import { photosphereColour } from './colour';
 import { FOCUS_FLOOR_MAG, NO_FLOOR, makeStarMaterial, starUniforms } from './material';
-import { Container } from '$lib/fetch/extrasolar/container';
-import type { ExtrasolarMetadata, ExtrasolarTree } from '$lib/fetch/extrasolar/files';
-import { LayerSet } from '$lib/scene/layers';
-import { PickRegistry } from '$lib/scene/interaction/pick-registry';
-import { encode } from '$lib/fetch/extrasolar/__fixtures__/writer';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { StarAnchor } from '$lib/types/objects';
-import { dustBounds } from '$lib/scene/dust/extinction';
-import type { StarDust } from '$lib/scene/dust/star-dust';
-import type { GlowSky } from '$lib/scene/glow/glow-sky';
+import { Container } from '#lib/fetch/extrasolar/container.ts';
+import type { ExtrasolarMetadata, ExtrasolarTree } from '#lib/fetch/extrasolar/files.ts';
+import { LayerSet } from '#lib/scene/layers.ts';
+import { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
+import { encode } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { StarAnchor } from '#lib/types/objects.ts';
+import { dustBounds } from '#lib/scene/dust/extinction.ts';
+import type { StarDust } from '#lib/scene/dust/star-dust.ts';
+import type { GlowSky } from '#lib/scene/glow/glow-sky.ts';
 import { PC_SCENE, treeToScene, type Vec3 } from './tree';
 
 const TOKEN = '0123456789abcdef';
@@ -135,17 +135,17 @@ const tree: ExtrasolarTree = {
 
 /** The boot's eager minor bodies: in, unless a test holds them. */
 let minorsGate: Promise<void> = Promise.resolve();
-vi.mock('$lib/scene/setup/load-gates', () => ({
+vi.mock('#lib/scene/setup/load-gates.ts', () => ({
 	get eagerMinorsDone() {
 		return minorsGate;
 	}
 }));
-vi.mock('$lib/fetch/data-base', async (importActual) => ({
-	...(await importActual<typeof import('$lib/fetch/data-base')>()),
+vi.mock('#lib/fetch/data-base.ts', async (importActual) => ({
+	...(await importActual<typeof import('#lib/fetch/data-base.ts')>()),
 	tilesBase: () => base
 }));
-vi.mock('$lib/fetch/extrasolar/files', async (importActual) => {
-	const actual = await importActual<typeof import('$lib/fetch/extrasolar/files')>();
+vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => {
+	const actual = await importActual<typeof import('#lib/fetch/extrasolar/files.ts')>();
 	return {
 		...actual,
 		extrasolarAllowed: () => allow,

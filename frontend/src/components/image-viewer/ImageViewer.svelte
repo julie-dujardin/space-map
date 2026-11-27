@@ -2,24 +2,24 @@
 	import { getAllContexts, getContext, mount, onDestroy, unmount, untrack } from 'svelte';
 	import 'photoswipe/style.css';
 	import type PhotoSwipeT from 'photoswipe';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { ObjectImage } from '$lib/fetch/objects/object-data';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ObjectImage } from '#lib/fetch/objects/object-data.ts';
 	import {
 		fetchImageMetadata,
 		imageMetadataText,
 		variantUrl,
 		type ImageMetadata
-	} from '$lib/fetch/objects/images';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	} from '#lib/fetch/objects/images.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import {
 		CHART_PICTURE,
 		pictureSlide,
 		slidePicture,
 		type ShelfLink,
 		type StarChartPicture
-	} from '$lib/fetch/objects/galleries';
-	import { detailPanelPx } from '$lib/drawer';
-	import type { LabelBox } from '$lib/star-chart/labels';
+	} from '#lib/fetch/objects/galleries.ts';
+	import { detailPanelPx } from '#lib/drawer.ts';
+	import type { LabelBox } from '#lib/star-chart/labels.ts';
 	import StarChart from '../detail/frame/StarChart.svelte';
 	import ImageViewerCaption, {
 		type Attribution,

@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-	import { buildRows, kindSummary, rootSlugs, type RingRow } from '$lib/rings/catalog';
-	import { ringBarWindow } from '$lib/rings/overview-bar';
-	import { formatRingMass } from '$lib/rings/stats';
-	import { formatKm } from '$lib/format/distance';
-	import { joinParts } from '$lib/format/quantities';
-	import { tabHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import type { PositionedBody } from '$lib/types/objects';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { buildRows, kindSummary, rootSlugs, type RingRow } from '#lib/rings/catalog.ts';
+	import { ringBarWindow } from '#lib/rings/overview-bar.ts';
+	import { formatRingMass } from '#lib/rings/stats.ts';
+	import { formatKm } from '#lib/format/distance.ts';
+	import { joinParts } from '#lib/format/quantities.ts';
+	import { tabHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import RingOverviewBar from '../charts/RingOverviewBar.svelte';

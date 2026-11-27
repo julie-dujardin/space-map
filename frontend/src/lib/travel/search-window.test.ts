@@ -7,8 +7,12 @@ import {
 	MARS,
 	MOON,
 	PARABOLIC_COMET
-} from '$lib/math/travel/test-fixtures';
-import { crossingTimeDays, hohmannTransferDays, synodicPeriodDays } from '$lib/math/travel';
+} from '#lib/math/travel/test-fixtures.ts';
+import {
+	crossingTimeDays,
+	hohmannTransferDays,
+	synodicPeriodDays
+} from '#lib/math/travel/index.ts';
 import { searchWindow } from './search-window';
 
 const NOW = 2461000;

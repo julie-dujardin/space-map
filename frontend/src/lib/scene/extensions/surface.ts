@@ -20,15 +20,15 @@ import {
 	type Quaternion,
 	type ShaderMaterial
 } from 'three';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { kmToScene } from '$lib/math/units';
-import { effectiveRadiusKm } from '$lib/types/objects';
-import { densify, type Interpolation, type LonLat } from '$lib/flatmap/geometry';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { effectiveRadiusKm } from '#lib/types/objects.ts';
+import { densify, type Interpolation, type LonLat } from '#lib/flatmap/geometry.ts';
 import {
 	buildFatLineFromThin,
 	writeFatTrailVertices,
 	writeLineDistances
-} from '$lib/scene/objects/trail/geometry';
+} from '#lib/scene/objects/trail/geometry.ts';
 import { bodyCentre, GroundDirections, rotateByQuaternion, surfaceDirection } from './anchor';
 import { parseDash, screenLengths } from './screen';
 import { meanDirection, slerpDirection } from './geometry';

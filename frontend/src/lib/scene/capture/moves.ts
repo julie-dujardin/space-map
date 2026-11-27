@@ -3,8 +3,8 @@
  * views.
  */
 
-import { kmToScene } from '$lib/math/units';
-import type { Vec3 } from '$lib/scene/animation/math';
+import { kmToScene } from '#lib/math/units.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import {
 	add,
 	carry,

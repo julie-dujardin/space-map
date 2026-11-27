@@ -12,8 +12,8 @@
  * layer back on therefore shows nothing: its data was never downloaded.
  */
 
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { EARTH_ID } from '$lib/constants';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { EARTH_ID } from '#lib/constants.ts';
 
 /** Every layer, in the order a switcher should offer them: the objects first,
  *  then the chrome drawn around them. */

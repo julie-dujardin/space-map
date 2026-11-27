@@ -5,12 +5,12 @@
  * exist and turns them into URLs and credits.
  */
 
-import { dataBase, versionedUrl } from '$lib/fetch/data-base';
-import { fetchObjectDetail, type GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { pickTexture, type TextureDistribution } from '$lib/host';
-import { cloudFrameForJd } from '$lib/scene/objects/surface/clouds';
-import { textureFrameForJd } from '$lib/scene/objects/body/textures';
-import type { TilesBlock } from '$lib/scene/types';
+import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
+import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { pickTexture, type TextureDistribution } from '#lib/host.ts';
+import { cloudFrameForJd } from '#lib/scene/objects/surface/clouds.ts';
+import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
+import type { TilesBlock } from '#lib/scene/types.ts';
 
 /** What every texture bundle in the export says about itself. */
 export interface BundleMeta {

@@ -10,12 +10,17 @@
  * opens the travel panel needs it.
  */
 
-import { loadSpacecraft, allVehicles, sourceCitation, vehicleNaming } from '$lib/fetch/spacecraft';
-import type { Vehicle } from '$lib/math/travel';
-import * as m from '$lib/paraglide/messages.js';
+import {
+	loadSpacecraft,
+	allVehicles,
+	sourceCitation,
+	vehicleNaming
+} from '#lib/fetch/spacecraft.ts';
+import type { Vehicle } from '#lib/math/travel/index.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 export { sourceCitation, vehicleNaming };
-export type { SourceCitation, VehicleNaming } from '$lib/fetch/spacecraft';
+export type { SourceCitation, VehicleNaming } from '#lib/fetch/spacecraft.ts';
 
 /** Fetch the catalogue if it is not already in memory. Safe to call repeatedly. */
 export function ensureVehicles(): Promise<void> {

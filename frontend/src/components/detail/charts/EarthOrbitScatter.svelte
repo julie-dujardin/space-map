@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { scaleLog } from 'd3-scale';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import {
 		SAT_ORBIT_ZONES,
 		FOCUS_COLORS,
@@ -10,10 +10,10 @@
 		orbitClassLabel,
 		type EarthOrbitSample,
 		type OrbitZone
-	} from '$lib/charts/orbit-zones';
-	import { pointInZone, polyPath, zonePopulation } from '$lib/charts/zone-geometry';
-	import { createScrub } from '$lib/charts/scrub';
-	import { scatterTooltipLeft, SCATTER_TOOLTIP_MAX_W } from '$lib/charts/scatter-tooltip';
+	} from '#lib/charts/orbit-zones.ts';
+	import { pointInZone, polyPath, zonePopulation } from '#lib/charts/zone-geometry.ts';
+	import { createScrub } from '#lib/charts/scrub.ts';
+	import { scatterTooltipLeft, SCATTER_TOOLTIP_MAX_W } from '#lib/charts/scatter-tooltip.ts';
 	import ScatterAxes from './ScatterAxes.svelte';
 
 	interface Props {

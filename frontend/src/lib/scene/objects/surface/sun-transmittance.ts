@@ -46,7 +46,7 @@ import {
 	TERRAIN_DIP_KM
 } from './atmosphere';
 import { type EclipseSelfUniforms, getEclipseSceneUniforms } from './eclipse-shadow';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 
 /** Kept under the shell's LIGHT_STEPS — the surface patch runs over full-screen landed terrain. */
 const FRAGMENT_STEPS = 6;

@@ -12,7 +12,7 @@ import {
 	HEADER_SIZE,
 	IdType,
 	buildObjectId
-} from '$lib/fetch/position/format';
+} from '#lib/fetch/position/format.ts';
 
 export interface ChebyshevBody {
 	/** Full Object ID (`<prefix>-<numeric>`). Pluto and perturber asteroids ride

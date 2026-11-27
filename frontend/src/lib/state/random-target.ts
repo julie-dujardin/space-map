@@ -22,14 +22,14 @@
  * drawable as collections.
  */
 
-import { getLocale, type Locale } from '$lib/paraglide/runtime.js';
-import { planetCatalogue } from '$lib/fetch/extrasolar/planets';
-import { planetObjectId } from '$lib/fetch/extrasolar/ids';
+import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
+import { planetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
+import { planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import {
 	fetchGroupDetail,
 	type ChildGroupEntry,
 	type GroupDetailData
-} from '$lib/fetch/groups/details';
+} from '#lib/fetch/groups/details.ts';
 import {
 	fetchGroupIndex,
 	CAT_DEBRIS,
@@ -40,22 +40,22 @@ import {
 	CAT_SATELLITES,
 	CAT_SOLAR_SYSTEM,
 	CAT_STRUCTURE_ACTIVITY
-} from '$lib/fetch/groups/registry';
-import { categoryLabel } from '$lib/format/group';
-import { localName } from '$lib/format/name';
-import { canBePlaced } from '$lib/fetch/coverage';
+} from '#lib/fetch/groups/registry.ts';
+import { categoryLabel } from '#lib/format/group.ts';
+import { localName } from '#lib/format/name.ts';
+import { canBePlaced } from '#lib/fetch/coverage.ts';
 import {
 	fetchObjectDetail,
 	memberEntryKey,
 	type NotableMemberEntry
-} from '$lib/fetch/objects/object-data';
+} from '#lib/fetch/objects/object-data.ts';
 import {
 	isSearchEnabled,
 	localizedName,
 	searchGroupMembers,
 	MAX_TOTAL_HITS,
 	type MemberHit
-} from '$lib/search/client';
+} from '#lib/search/client.ts';
 import { uniformRandomTarget } from './uniform-random-target';
 import { bodyHref, featureHref, groupHref } from './page-href';
 

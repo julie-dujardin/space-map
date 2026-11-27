@@ -2,7 +2,7 @@
 	/** The Ring Systems page's membership: one tile per ringed body, in the
 	 *  catalogue's order (the four giants outward, then the small bodies). */
 
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import RingSystemTile from './RingSystemTile.svelte';
 
 	interface Props {

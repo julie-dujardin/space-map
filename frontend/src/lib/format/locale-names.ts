@@ -1,4 +1,4 @@
-import type { Locale } from '$lib/paraglide/runtime.js';
+import type { Locale } from '#lib/paraglide/runtime.js';
 
 /** Each language in its own name, so that a reader finds theirs. */
 export const LOCALE_NAMES: Record<Locale, string> = {

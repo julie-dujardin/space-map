@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { sphericalToCartesian } from '$lib/math/spherical';
-import { AU_SCALE } from '$lib/math/units';
-import type { Vec3 } from '$lib/scene/animation/math';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { sphericalToCartesian } from '#lib/math/spherical.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { FRAME_ELEVATION_DEG, frameDirection, orbitNormal, systemView } from './view';
 
 /** A link frames its system from 45° above the plane, at four outer orbits. */

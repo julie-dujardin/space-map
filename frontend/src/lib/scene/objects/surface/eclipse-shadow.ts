@@ -14,7 +14,7 @@
  */
 
 import { type MeshStandardMaterial, Vector3, Vector4 } from 'three';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { AtmosphereParams } from './atmosphere';
 
 /** Length of each occluder list, of a receiver and of the scene set. The

@@ -3,10 +3,10 @@
  * one date.
  */
 
-import { kmToScene } from '$lib/math/units';
-import { eclipticToScene } from '$lib/math/travel/state';
-import { SUN_ID } from '$lib/constants';
-import type { Vec3 } from '$lib/scene/animation/math';
+import { kmToScene } from '#lib/math/units.ts';
+import { eclipticToScene } from '#lib/math/travel/state.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { add, cross, dot, normalize, scale, sub, type ScenePose } from './path';
 import type { View } from './scenario';
 import type { Sky } from './sky';

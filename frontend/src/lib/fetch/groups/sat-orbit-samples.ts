@@ -3,9 +3,9 @@
  * pages (LEO, MEO, …). Fetched once and cached.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
-import type { EarthOrbitSample } from '$lib/charts/orbit-zones';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
+import type { EarthOrbitSample } from '#lib/charts/orbit-zones.ts';
 
 interface SatOrbitSamplesFile {
 	samples: EarthOrbitSample[];

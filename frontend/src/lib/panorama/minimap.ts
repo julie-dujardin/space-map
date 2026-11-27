@@ -3,9 +3,9 @@
  * view as a wedge on the ground, and a frame that holds the whole traverse.
  */
 
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-import type { LonLat } from '$lib/flatmap/geometry';
-import { dateToJD } from '$lib/time/jd';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import type { LonLat } from '#lib/flatmap/geometry.ts';
+import { dateToJD } from '#lib/time/jd.ts';
 
 const DEG = Math.PI / 180;
 

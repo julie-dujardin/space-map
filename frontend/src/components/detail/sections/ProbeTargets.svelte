@@ -6,10 +6,10 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import MemberRow from '../members/MemberRow.svelte';
-	import type { TargetVisit } from '$lib/probes/target-list';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
+	import type { TargetVisit } from '#lib/probes/target-list.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
 
 	interface Props {
 		visits: TargetVisit[];

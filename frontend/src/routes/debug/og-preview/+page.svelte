@@ -27,7 +27,7 @@
 		{ path: '/e/31601', tier: 'drop', note: 'credit image, no artist → no image' },
 		{ path: '/b/999999999', tier: 'minimal', note: 'unknown id → minimal fallback' },
 		// No Wikidata description → description auto-built from exported data.
-		// One card per root template branch (see $lib/seo/meta.ts).
+		// One card per root template branch (see #lib/seo/meta.ts).
 		{ path: '/s/3376041', tier: 'auto', note: 'near-Earth asteroid — H-estimated size' },
 		{ path: '/s/20826946', tier: 'auto', note: 'near-Earth asteroid — spectral type' },
 		{ path: '/s/20244979', tier: 'auto', note: 'main-belt asteroid — measured diameter' },

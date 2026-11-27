@@ -5,26 +5,26 @@
  * an estimate.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import type {
 	BoundedValue,
 	CatalogueCounts,
 	GalaxyGroup,
 	GalaxyRow
-} from '$lib/fetch/extrasolar/galaxies';
+} from '#lib/fetch/extrasolar/galaxies.ts';
 import {
 	CAT_PLANETARY_SYSTEMS,
 	CAT_SOLAR_SYSTEM,
 	CAT_STARS,
 	CAT_STAR_SYSTEMS
-} from '$lib/fetch/groups/registry';
+} from '#lib/fetch/groups/registry.ts';
 import type {
 	EntityRef,
 	GalaxyFact,
 	GlobalObjectData,
 	ValueReference
-} from '$lib/fetch/objects/object-data';
-import { ltrIsolate } from '$lib/format/bidi';
+} from '#lib/fetch/objects/object-data.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	compactParts,
 	formatAtLeast,
@@ -37,8 +37,8 @@ import {
 	scientificNotation,
 	sigFigures,
 	type Parts
-} from '$lib/format/quantities';
-import { formatDeclination, formatRightAscension, withBounds } from '$lib/format/star';
+} from '#lib/format/quantities.ts';
+import { formatDeclination, formatRightAscension, withBounds } from '#lib/format/star.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
 	PC_LY,

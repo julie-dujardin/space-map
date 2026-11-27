@@ -10,12 +10,12 @@
  * stops propagating.
  */
 
-import { SUN_ID, EARTH_ID } from '$lib/constants';
-import { AU_KM } from '$lib/math/units';
-import { elementsToState } from '$lib/math/travel/state';
-import { sgp4PositionTEME } from '$lib/math/orbit/sgp4';
-import { temeToEcliptic } from '$lib/math/orbit/teme';
-import type { OrbitalElements } from '$lib/types/objects';
+import { SUN_ID, EARTH_ID } from '#lib/constants.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { elementsToState } from '#lib/math/travel/state.ts';
+import { sgp4PositionTEME } from '#lib/math/orbit/sgp4.ts';
+import { temeToEcliptic } from '#lib/math/orbit/teme.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 import { twoline2satrec, SatRecError } from 'satellite.js';
 import type { Anchor, InertialAnchor, OffsetKm } from './anchor';
 

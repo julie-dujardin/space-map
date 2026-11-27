@@ -2,20 +2,20 @@
  *  a host `PositionedBody`; the group variant has no body — it only filters
  *  what renders. */
 
-import { classNameFromSlug, FLAG_SLUG_PREFIX, orbitClassLabel } from '$lib/charts/orbit-zones';
+import { classNameFromSlug, FLAG_SLUG_PREFIX, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 import {
 	FEATURE_TYPE_SLUG_PREFIX,
 	figureKey,
 	isFamilySlug,
 	SKY_CULTURE_SLUG_PREFIX
-} from '$lib/fetch/groups/registry';
-import { categoryLabel, familyLabel } from '$lib/format/group';
-import { localName } from '$lib/format/name';
-import type { NomenclatureFeature } from '$lib/fetch/nomenclature/fetch';
-import type { PlanetAnchor, PositionedBody } from '$lib/types/objects';
-import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
+} from '#lib/fetch/groups/registry.ts';
+import { categoryLabel, familyLabel } from '#lib/format/group.ts';
+import { localName } from '#lib/format/name.ts';
+import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
+import type { PlanetAnchor, PositionedBody } from '#lib/types/objects.ts';
+import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { pageOf, type DrawerTab, type MapViewState } from './view';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 export type Focusable =
 	| { kind: 'body'; body: PositionedBody }

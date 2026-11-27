@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Slider as SliderPrimitive } from 'bits-ui';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 
 	let {
 		ref = $bindable(null),

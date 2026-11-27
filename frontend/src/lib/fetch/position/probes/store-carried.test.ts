@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { ProbeStore, type ProbeZoneParams } from '$lib/fetch/position/probes/store';
-import type { Probe } from '$lib/fetch/position/probes/parse';
-import type { FetchedProbes } from '$lib/fetch/position/probes/fetch';
-import { jdToEt } from '$lib/fetch/position/probes/propagate';
+import { ProbeStore, type ProbeZoneParams } from '#lib/fetch/position/probes/store.ts';
+import type { Probe } from '#lib/fetch/position/probes/parse.ts';
+import type { FetchedProbes } from '#lib/fetch/position/probes/fetch.ts';
+import { jdToEt } from '#lib/fetch/position/probes/propagate.ts';
 
 const ZONE = 'probes/interplanetary';
 const START_JD = 2450000;

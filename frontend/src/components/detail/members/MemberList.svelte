@@ -2,15 +2,15 @@
 	import { getContext } from 'svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
 	import { entryFigures, memberDisplayName } from './member-link';
-	import { targetClick, targetHref } from '$lib/state/focus-link';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
+	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 	import {
 		memberEntryKey,
 		type NotableMemberEntry,
 		type ProbeVisitKind
-	} from '$lib/fetch/objects/object-data';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/fetch/objects/object-data.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		members: NotableMemberEntry[];

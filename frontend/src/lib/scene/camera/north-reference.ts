@@ -1,17 +1,17 @@
 import { Vector3 } from 'three';
-import type { PositionedBody } from '$lib/types/objects';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { EARTH_OBLIQUITY_DEG } from '$lib/math/units';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { isModelBearing } from '$lib/scene/objects/body/model';
-import { SSB_ID, dominantPlanetId } from '$lib/constants';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { BODY_REF, GALACTIC_REF_ID, parentRef, parentSteps } from '$lib/state/north';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { isModelBearing } from '#lib/scene/objects/body/model.ts';
+import { SSB_ID, dominantPlanetId } from '#lib/constants.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { BODY_REF, GALACTIC_REF_ID, parentRef, parentSteps } from '#lib/state/north.ts';
 
 /**
  * Camera "north" reference. `id === null` → ecliptic Y; `GALACTIC_REF_ID` →
  * galactic pole; `plane` → the orbital plane of an extrasolar system; else a
- * body id (`name` its label). `probe` picks model-up instead of the IAU pole. `ref` is how the URL names it (see `$lib/state/north`);
+ * body id (`name` its label). `probe` picks model-up instead of the IAU pole. `ref` is how the URL names it (see `#lib/state/north.ts`);
  * null for the planetary system, the default.
  */
 export interface NorthChoice {

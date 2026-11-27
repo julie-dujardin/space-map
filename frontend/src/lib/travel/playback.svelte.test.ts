@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TripPlayback } from './playback.svelte';
-import { SimClock } from '$lib/scene/state/clock.svelte';
-import { LAST_DATE_JD } from '$lib/time/jd';
-import type { LegKind } from '$lib/math/travel';
+import { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import { LAST_DATE_JD } from '#lib/time/jd.ts';
+import type { LegKind } from '#lib/math/travel/index.ts';
 import type { TimelineEntry } from './timeline';
 
 const BASE = 2460000;

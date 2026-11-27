@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import {
 	crossingTimeDays,

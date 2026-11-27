@@ -7,7 +7,7 @@
 	 * Half the object blurb's truncation: this opens a section rather than
 	 * being one, and a full lead would push the chart off the panel.
 	 */
-	import type { TopicPage } from '$lib/fetch/objects/object-data';
+	import type { TopicPage } from '#lib/fetch/objects/object-data.ts';
 	import ObjectDescription from '../ObjectDescription.svelte';
 
 	interface Props {

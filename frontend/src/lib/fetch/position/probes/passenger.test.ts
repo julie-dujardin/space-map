@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { planRideMarkers } from '$lib/fetch/position/probes/passenger';
-import type { Ride } from '$lib/fetch/position/probes/store';
+import { planRideMarkers } from '#lib/fetch/position/probes/passenger.ts';
+import type { Ride } from '#lib/fetch/position/probes/store.ts';
 
 const RIDE: Ride = {
 	passengerId: 'probe-200',

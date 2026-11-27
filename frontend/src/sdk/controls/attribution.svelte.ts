@@ -5,10 +5,10 @@
  * terms the data ships under require it.
  */
 
-import { host } from '$lib/host';
-import type { Control, ControlPosition } from '$lib/scene/controls';
-import type { SpaceMap } from '$lib/scene/space-map.svelte';
-import { attributionChips } from '$lib/scene/state/attribution';
+import { host } from '#lib/host.ts';
+import type { Control, ControlPosition } from '#lib/scene/controls.ts';
+import type { SpaceMap } from '#lib/scene/space-map.svelte.ts';
+import { attributionChips } from '#lib/scene/state/attribution.ts';
 import { bar, fillGroup, group, link, CREDITS_URL, HOME_URL } from './attribution-bar';
 import './attribution.css';
 

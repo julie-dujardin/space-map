@@ -5,13 +5,13 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { ObjectType, type BodyData } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
 
 /** Bundles the fake catalogue can serve, keyed by object id. */
 const bundles = new Map<string, { parent: string; a: number }>();
 
-vi.mock('$lib/fetch/objects/object-data', () => ({
+vi.mock('#lib/fetch/objects/object-data.ts', () => ({
 	fetchObjectDetail: (id: string) => {
 		const entry = bundles.get(id);
 		if (!entry) return Promise.reject(new Error(`no bundle for ${id}`));

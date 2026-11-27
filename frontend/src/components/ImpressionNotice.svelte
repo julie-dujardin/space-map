@@ -1,16 +1,16 @@
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import PaletteIcon from '@lucide/svelte/icons/palette';
-	import * as Alert from '$lib/components/ui/alert/index.js';
-	import * as Collapsible from '$lib/components/ui/collapsible/index.js';
-	import { planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-	import { planetCatalogue } from '$lib/fetch/extrasolar/planets';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
+	import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { planetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
 	import {
 		impressionFacts,
 		impressionText,
 		type ImpressionFact
-	} from '$lib/format/impression-facts';
-	import * as m from '$lib/paraglide/messages.js';
+	} from '#lib/format/impression-facts.ts';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/** The warning while a sphere in view wears an artist's impression. It
 	 *  speaks of the body `id`, and lists what its record measures. */

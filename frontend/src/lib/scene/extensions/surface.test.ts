@@ -5,11 +5,11 @@ import {
 	type InterleavedBufferAttribute,
 	type Mesh
 } from 'three';
-import { AU_SCALE } from '$lib/math/units';
+import { AU_SCALE } from '#lib/math/units.ts';
 import { SurfaceShapeExtension } from './surface';
 import type { ExtensionFrame } from './registry';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 const AU_KM = 149597870.7;
 const RADIUS_KM = 1000;

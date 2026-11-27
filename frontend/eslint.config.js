@@ -4,16 +4,18 @@ import svelte from 'eslint-plugin-svelte';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
+// Groups are gitignore patterns, where a leading `#` starts a comment.
+
 /** Core code cannot depend on the host app. */
 const HOST_APP = {
-	group: ['$app/*', '$env/*', '$lib/paraglide/*', '$lib/components/*', 'svelte-sonner'],
+	group: ['$app/*', '$env/*', '\\#lib/paraglide/*', '\\#lib/components/*', 'svelte-sonner'],
 	allowTypeImports: true,
-	message: 'core code cannot depend on the host app — go through $lib/host'
+	message: 'core code cannot depend on the host app — go through #lib/host'
 };
 
 /** Only the position module writes the place of a body. */
 const PLACEMENT_WRITERS = {
-	group: ['**/position/placement', '$lib/scene/position/placement'],
+	group: ['**/position/placement', '\\#lib/scene/position/placement.ts'],
 	importNames: ['setPlaced', 'setUnplaced', 'setOrbitCenter', 'setTrailAnchor'],
 	message: 'Only lib/scene/position writes the place of a body: ask ctx.place().'
 };

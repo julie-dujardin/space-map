@@ -10,12 +10,17 @@ import {
 	Vector4,
 	type WebGLRenderer
 } from 'three';
-import { tilesBase } from '$lib/fetch/data-base';
-import { textureAllowed } from '$lib/host';
-import { CAP_EDGE, FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '$lib/scene/lod/tile-window';
-import { loadHeightTile } from '$lib/scene/relief/client';
-import { maxReliefWindows, reliefShadowSteps } from '$lib/scene/render-tier';
-import type { BodyObjects, TilesBlock } from '$lib/scene/types';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { textureAllowed } from '#lib/host.ts';
+import {
+	CAP_EDGE,
+	FIRST_TILE_LEVEL,
+	WINDOW_TILES,
+	neededLevel
+} from '#lib/scene/lod/tile-window.ts';
+import { loadHeightTile } from '#lib/scene/relief/client.ts';
+import { maxReliefWindows, reliefShadowSteps } from '#lib/scene/render-tier.ts';
+import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
 	MAX_DRAWN,
 	TILE_CHAIN_GLSL,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectionTypeLabel } from '$lib/format/group';
+import { collectionTypeLabel } from '#lib/format/group.ts';
 import { COLLECTION_SECTIONS } from './tree';
 
 describe('COLLECTION_SECTIONS', () => {

@@ -21,25 +21,25 @@ import {
 	extrasolarObjectId,
 	planetObjectId,
 	planetOfObjectId
-} from '$lib/fetch/extrasolar/ids';
+} from '#lib/fetch/extrasolar/ids.ts';
 import {
 	extrasolarLookup,
 	homeRow,
 	systemPrimary,
 	type ExtrasolarRecord
-} from '$lib/fetch/extrasolar/lookup';
-import { planetCatalogue, type Planet } from '$lib/fetch/extrasolar/planets';
-import { loadSystemNodes, systemRoot, type SystemNode } from '$lib/fetch/extrasolar/systems';
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { planetCatalogue, type Planet } from '#lib/fetch/extrasolar/planets.ts';
+import { loadSystemNodes, systemRoot, type SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import {
 	GM_SUN_KM3_S2,
 	type SystemEnd,
 	type TravelBody,
 	type Vec3,
 	type Well
-} from '$lib/math/travel';
-import { JUPITER_RADIUS_KM, SOLAR_RADIUS_KM } from '$lib/math/units';
-import { sceneToEcliptic } from '$lib/scene/extensions/camera';
-import { hostScene, makePlanetBodies } from '$lib/scene/exoplanets/bodies';
+} from '#lib/math/travel/index.ts';
+import { JUPITER_RADIUS_KM, SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { sceneToEcliptic } from '#lib/scene/extensions/camera.ts';
+import { hostScene, makePlanetBodies } from '#lib/scene/exoplanets/bodies.ts';
 import {
 	carryingOrbits,
 	drawnPairs,
@@ -47,18 +47,18 @@ import {
 	memberMu,
 	nodePlace,
 	placeNodes
-} from '$lib/scene/exoplanets/pair-orbits';
-import { makeStarBody } from '$lib/scene/focus/star-focus';
-import { isGalaxy } from '$lib/fetch/extrasolar/galaxies';
-import { starMass, starRadiusKm, type StarMass } from '$lib/scene/starfield/record';
+} from '#lib/scene/exoplanets/pair-orbits.ts';
+import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { starMass, starRadiusKm, type StarMass } from '#lib/scene/starfield/record.ts';
 import type {
 	BodyData,
 	OrbitalElements,
 	PlanetAnchor,
 	PositionedBody,
 	StarAnchor
-} from '$lib/types/objects';
-import { systemOf } from '$lib/state/nav-end';
+} from '#lib/types/objects.ts';
+import { systemOf } from '#lib/state/nav-end.ts';
 import { hillRadiusAboutKm } from './travel-body';
 
 /** How a mass or a radius is known. `minimum` is the mass times the sine of the

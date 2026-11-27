@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three';
-import type { LookOrbitControls } from '$lib/scene/camera/look-controls';
+import type { LookOrbitControls } from '#lib/scene/camera/look-controls.ts';
 import type { Vec3 } from './math';
 import { f64dist, f64lerp, f64slerpArc } from './math';
 import { frameNow } from './frame-time';

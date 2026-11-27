@@ -13,13 +13,13 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import MoveRightIcon from '@lucide/svelte/icons/move-right';
-	import type { BodyData } from '$lib/types/objects';
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-	import { formatJulianDate } from '$lib/format/date';
+	import type { BodyData } from '#lib/types/objects.ts';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { formatJulianDate } from '#lib/format/date.ts';
 	import {
 		buildTrajectoryPath,
 		canDepartFrom,
@@ -42,10 +42,10 @@
 		type TrajectoryPath,
 		type TravelBody,
 		type Vec3
-	} from '$lib/math/travel';
-	import { sunPlaceKm } from '$lib/scene/extensions/ephemeris';
-	import type { OrbitPreview } from '$lib/scene/objects/travel/orbit-preview';
-	import { jdToDate, LAST_DATE_JD } from '$lib/time/jd';
+	} from '#lib/math/travel/index.ts';
+	import { sunPlaceKm } from '#lib/scene/extensions/ephemeris.ts';
+	import type { OrbitPreview } from '#lib/scene/objects/travel/orbit-preview.ts';
+	import { jdToDate, LAST_DATE_JD } from '#lib/time/jd.ts';
 	import {
 		aeroPressurePa,
 		lookupIn,
@@ -55,7 +55,7 @@
 		transferPlan,
 		wellsAbove,
 		type TransferPlan
-	} from '$lib/travel/travel-body';
+	} from '#lib/travel/travel-body.ts';
 	import {
 		crossingDeadlineJd,
 		interstellarRequestKey,
@@ -64,8 +64,8 @@
 		type BlockReason,
 		type InterstellarRequest,
 		type SolveRequest
-	} from '$lib/travel/panel.svelte';
-	import { ASSIST_BODY_IDS } from '$lib/travel/assist-bodies';
+	} from '#lib/travel/panel.svelte.ts';
+	import { ASSIST_BODY_IDS } from '#lib/travel/assist-bodies.ts';
 	import {
 		ORIGIN_MODES,
 		serializeTripSuffix,
@@ -74,16 +74,16 @@
 		type TimeMode,
 		type TripRole,
 		type TripState
-	} from '$lib/travel/trip';
-	import type { EndSite, TravelEndpointPick } from '$lib/travel/endpoint';
+	} from '#lib/travel/trip.ts';
+	import type { EndSite, TravelEndpointPick } from '#lib/travel/endpoint.ts';
 	import {
 		extrasolarTravelBody,
 		systemEndOf,
 		type ExtrasolarEnd
-	} from '$lib/travel/extrasolar-end';
-	import type { LaunchPad } from '$lib/travel/launch-pad';
-	import { surfaceSiteAt } from '$lib/travel/surface-site';
-	import { fetchBodyNomenclature } from '$lib/fetch/nomenclature/fetch';
+	} from '#lib/travel/extrasolar-end.ts';
+	import type { LaunchPad } from '#lib/travel/launch-pad.ts';
+	import { surfaceSiteAt } from '#lib/travel/surface-site.ts';
+	import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 	import {
 		choicePriceKms,
 		hasGround,
@@ -93,13 +93,18 @@
 		orbitFacts,
 		settledMode,
 		type OrbitChoice
-	} from '$lib/travel/orbits';
-	import { activeFamily, familyOf, routeTabs, type RouteFamily } from '$lib/travel/route-families';
-	import { buildTimeline, type DrawnDates, type Timeline } from '$lib/travel/timeline';
-	import { routeHazards, type Hazard } from '$lib/travel/hazards';
-	import type { LabelledPath } from '$lib/travel/labelled-path';
-	import { formatAcceleration, formatTripDate } from '$lib/travel/format';
-	import { Button } from '$lib/components/ui/button/index.js';
+	} from '#lib/travel/orbits.ts';
+	import {
+		activeFamily,
+		familyOf,
+		routeTabs,
+		type RouteFamily
+	} from '#lib/travel/route-families.ts';
+	import { buildTimeline, type DrawnDates, type Timeline } from '#lib/travel/timeline.ts';
+	import { routeHazards, type Hazard } from '#lib/travel/hazards.ts';
+	import type { LabelledPath } from '#lib/travel/labelled-path.ts';
+	import { formatAcceleration, formatTripDate } from '#lib/travel/format.ts';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import InlineMenu from './InlineMenu.svelte';
 	import VehicleField from './VehicleField.svelte';
 	import TimingField from './TimingField.svelte';

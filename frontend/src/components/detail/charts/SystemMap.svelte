@@ -1,8 +1,8 @@
 <script lang="ts">
 	// The system map in the site's own colours; the chart itself is the core's.
 	import type { Attachment } from 'svelte/attachments';
-	import { SystemMapChart } from '$lib/systemmap/chart';
-	import type { SystemMapModel } from '$lib/systemmap/model';
+	import { SystemMapChart } from '#lib/systemmap/chart.ts';
+	import type { SystemMapModel } from '#lib/systemmap/model.ts';
 
 	interface Props {
 		model: SystemMapModel;

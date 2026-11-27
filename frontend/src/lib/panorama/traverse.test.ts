@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
 import { bearingDeg, findPanorama, groundDistanceM, neighboursOf, panoramaAt } from './traverse';
 
 const MARS_RADIUS_KM = 3389.5;

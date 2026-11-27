@@ -5,8 +5,8 @@
  * feature list.
  */
 
-import { fetchGzipBundle } from '$lib/fetch/bundle-cache';
-import { versionedUrl } from '$lib/fetch/data-base';
+import { fetchGzipBundle } from '#lib/fetch/bundle-cache.ts';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
 
 /** One chart area. Longitudes are east-positive; a cell straddling the prime
  *  meridian has `lon_min + lon_span > 360`. */

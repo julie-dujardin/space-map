@@ -4,10 +4,10 @@
  * likes, frame by frame, and hand it back afterwards.
  */
 
-import { AU_KM, AU_SCALE } from '$lib/math/units';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
 import { resolveAnchor, type Anchor, type OffsetKm } from './anchor';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 
 /** Where the camera is and what it looks at. */
 export interface CameraPose {

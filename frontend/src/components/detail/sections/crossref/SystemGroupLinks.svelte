@@ -3,13 +3,13 @@
 	// itself, then the pages its own contents live on — the moon list and the ring
 	// catalogue, both hosted on the primary. The barycenter carries none of them.
 	// A system too small for a moon list tiles its moons one by one instead.
-	import { CAT_SATELLITE_SYSTEMS } from '$lib/fetch/groups/registry';
+	import { CAT_SATELLITE_SYSTEMS } from '#lib/fetch/groups/registry.ts';
 	import BodyCategoryTile from './BodyCategoryTile.svelte';
 	import BodyTile from './BodyTile.svelte';
 	import RingSystemTile from './RingSystemTile.svelte';
 	import MoonDiscRow from '../../charts/MoonDiscRow.svelte';
 	import type { LineupBody } from '../../charts/BodyLineup.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		/** The system's primary — its own page, and the host of every part below. */

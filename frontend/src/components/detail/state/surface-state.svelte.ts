@@ -4,21 +4,21 @@
 
 import { untrack } from 'svelte';
 import { STRIP_CAPACITY } from '../members/MemberStrip.svelte';
-import { tabHref } from '$lib/state/focus-link';
+import { tabHref } from '#lib/state/focus-link.ts';
 import type { OverviewStrip } from './members-state.svelte';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	fetchBodyQuadrangles,
 	fetchQuadrangleText,
 	type Quadrangle,
 	type QuadrangleText
-} from '$lib/fetch/nomenclature/quadrangles';
-import { featureTypeSlug } from '$lib/fetch/groups/registry';
-import { featureTypeLabel } from '$lib/format/feature-type';
-import { getLocale } from '$lib/paraglide/runtime.js';
-import type { NotableMemberEntry, ObjectDetailData } from '$lib/fetch/objects/object-data';
-import type { AppState } from '$lib/state/app-state.svelte';
-import type { Focusable } from '$lib/state/focusable';
+} from '#lib/fetch/nomenclature/quadrangles.ts';
+import { featureTypeSlug } from '#lib/fetch/groups/registry.ts';
+import { featureTypeLabel } from '#lib/format/feature-type.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import type { NotableMemberEntry, ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { Focusable } from '#lib/state/focusable.ts';
 
 type FocusedFeature = Extract<Focusable, { kind: 'feature' }>['feature'];
 

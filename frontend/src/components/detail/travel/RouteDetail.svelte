@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import Link from '../sections/kit/Link.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import RocketIcon from '@lucide/svelte/icons/rocket';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
@@ -30,12 +30,12 @@
 		routeShipDays,
 		type Route,
 		type TravelBody
-	} from '$lib/math/travel';
-	import type { TimelineKind } from '$lib/travel/timeline';
-	import { arrivalSpeedKms, returnDvKms, signalDelaySeconds } from '$lib/travel/arrival-stats';
-	import { formatJulianDate } from '$lib/format/date';
-	import { formatKm } from '$lib/format/distance';
-	import { formatDurationNarrow, SECONDS_PER_DAY } from '$lib/format/duration';
+	} from '#lib/math/travel/index.ts';
+	import type { TimelineKind } from '#lib/travel/timeline.ts';
+	import { arrivalSpeedKms, returnDvKms, signalDelaySeconds } from '#lib/travel/arrival-stats.ts';
+	import { formatJulianDate } from '#lib/format/date.ts';
+	import { formatKm } from '#lib/format/distance.ts';
+	import { formatDurationNarrow, SECONDS_PER_DAY } from '#lib/format/duration.ts';
 	import {
 		accelerationParts,
 		dvParts,
@@ -50,10 +50,10 @@
 		lightPercent,
 		lightYearParts,
 		shipDuration
-	} from '$lib/travel/format';
-	import { formatDegrees, formatNumber } from '$lib/format/quantities';
-	import type { TravelPanelState } from '$lib/travel/panel.svelte';
-	import { adjustForVehicle, crossingShield, type Hazard } from '$lib/travel/hazards';
+	} from '#lib/travel/format.ts';
+	import { formatDegrees, formatNumber } from '#lib/format/quantities.ts';
+	import type { TravelPanelState } from '#lib/travel/panel.svelte.ts';
+	import { adjustForVehicle, crossingShield, type Hazard } from '#lib/travel/hazards.ts';
 	import {
 		hazardCampaign,
 		hazardCraftNote,
@@ -61,12 +61,12 @@
 		hazardName,
 		hazardValue,
 		shieldRows
-	} from '$lib/travel/hazard-labels';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+	} from '#lib/travel/hazard-labels.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import CraftSpecs from './CraftSpecs.svelte';
 	import DeltaVLadder from './DeltaVLadder.svelte';
 	import { craftSpecs, craftSpecSources } from './craft-specs';
-	import { radiationSources } from '$lib/credits/radiation-sources';
+	import { radiationSources } from '#lib/credits/radiation-sources.ts';
 	import { legLabel } from './leg-labels';
 	import { hazardIcon, HAZARD_TEXT } from './hazard-style';
 

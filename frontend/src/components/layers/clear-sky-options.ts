@@ -2,7 +2,7 @@
 
 import SatelliteIcon from '@lucide/svelte/icons/satellite';
 import SparklesIcon from '@lucide/svelte/icons/sparkles';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import type { PillOption } from '../map-pill/pill-option';
 
 export function clearSkyOptions(): PillOption<boolean>[] {

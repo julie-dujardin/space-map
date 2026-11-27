@@ -7,11 +7,11 @@
  * no files; a 404 here still degrades to an empty array.
  */
 
-import { getLocale } from '$lib/host';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { gunzip } from '$lib/fetch/gz';
-import { fetchMetadata } from '$lib/fetch/metadata';
-import { parseNomenclature, type NomenclatureRecord } from '$lib/fetch/nomenclature/parse';
+import { getLocale } from '#lib/host.ts';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { gunzip } from '#lib/fetch/gz.ts';
+import { fetchMetadata } from '#lib/fetch/metadata.ts';
+import { parseNomenclature, type NomenclatureRecord } from '#lib/fetch/nomenclature/parse.ts';
 
 export interface NomenclatureFeature extends NomenclatureRecord {
 	name: string;

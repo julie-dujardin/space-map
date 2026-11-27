@@ -3,11 +3,11 @@
   the mission, each one a way into the viewer at that spot.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { panoramaPreviewUrl } from '$lib/fetch/panoramas';
-	import { formatIsoDate } from '$lib/format/date';
-	import { panoramaHref } from '$lib/state/panorama-link';
-	import { traverseYears } from '$lib/panorama/traverses';
+	import * as m from '#lib/paraglide/messages.js';
+	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { panoramaHref } from '#lib/state/panorama-link.ts';
+	import { traverseYears } from '#lib/panorama/traverses.ts';
 	import type { Traverse } from '../state/traverse-state.svelte';
 
 	interface Props {

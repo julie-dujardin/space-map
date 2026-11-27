@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import { patchCredits, tileCredit } from './tile-credit';
 
 const map = { source: 'https://example.org/map', organisation: 'USGS', attribution: 'Map' };

@@ -11,8 +11,8 @@
  * is planned for whenever the reader likes.
  */
 
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
-import { landedOpenEnded, landedPositionAt } from '$lib/fetch/position/probes/propagate';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import { landedOpenEnded, landedPositionAt } from '#lib/fetch/position/probes/propagate.ts';
 
 /** Where a landed probe is: the body it is on, and where on it. */
 export interface LandedEnd {

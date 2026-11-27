@@ -1,7 +1,7 @@
-import * as m from '$lib/paraglide/messages.js';
-import { formatDistance } from '$lib/format/distance';
-import { AU_KM } from '$lib/math/units';
-import type { MapText } from '$lib/systemmap/model';
+import * as m from '#lib/paraglide/messages.js';
+import { formatDistance } from '#lib/format/distance.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import type { MapText } from '#lib/systemmap/model.ts';
 
 /** The system map's own words, in the site's language and number formats. */
 export function siteMapText(): MapText {

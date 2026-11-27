@@ -3,10 +3,10 @@
  * ride inside the binary's per-body header — no sidecar fetch.
  */
 
-import { parsePosition } from '$lib/fetch/position/parse';
-import { chunkedUrl } from '$lib/fetch/position/format';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
-import type { ChebyshevBody, ChebyshevChunk } from '$lib/fetch/position/chebyshev/parse';
+import { parsePosition } from '#lib/fetch/position/parse.ts';
+import { chunkedUrl } from '#lib/fetch/position/format.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import type { ChebyshevBody, ChebyshevChunk } from '#lib/fetch/position/chebyshev/parse.ts';
 
 async function fetchGzBuffer(url: string, priority: RequestPriority): Promise<ArrayBuffer> {
 	const res = await fetchWithTimeout(url, { priority });

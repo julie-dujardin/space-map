@@ -5,9 +5,9 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { BufferGeometry, Points, PointsMaterial, Scene, type CanvasTexture } from 'three';
-import { EARTH_ID } from '$lib/constants';
-import type { FocusState } from '$lib/scene/animation/focus';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { EARTH_ID } from '#lib/constants.ts';
+import type { FocusState } from '#lib/scene/animation/focus.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 
 const ZONE = 'small_bodies/tno';
 
@@ -17,14 +17,14 @@ let built: {
 	moonPoints: Map<string, Points>;
 };
 
-vi.mock('$lib/math/orbit/pool', () => ({
+vi.mock('#lib/math/orbit/pool.ts', () => ({
 	OrbitWorkerPool: class {
 		workerCount = 2;
 		setResultHandler(): void {}
 		destroy(): void {}
 	}
 }));
-vi.mock('$lib/scene/objects/body/bulk', () => ({ buildPointClouds: () => built }));
+vi.mock('#lib/scene/objects/body/bulk.ts', () => ({ buildPointClouds: () => built }));
 
 const { PointCloudSystem } = await import('./system');
 

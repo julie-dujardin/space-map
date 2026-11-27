@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const env = vi.hoisted(() => ({ PUBLIC_MEILI_URL: '' }));
 const urls = vi.hoisted(() => ({ tilesUrl: '' }));
 vi.mock('$env/dynamic/public', () => ({ env }));
-vi.mock('$lib/host', () => ({
+vi.mock('#lib/host.ts', () => ({
 	host: () => ({
 		dataUrl: 'https://data.example',
 		liveUrl: 'https://live.example',
 		tilesUrl: urls.tilesUrl
 	})
 }));
-vi.mock('$lib/paraglide/messages.js', () => ({
+vi.mock('#lib/paraglide/messages.js', () => ({
 	status_service_search: () => 'Search',
 	status_service_live: () => 'Spacecraft tracking',
 	status_service_tiles: () => 'Surface tiles'

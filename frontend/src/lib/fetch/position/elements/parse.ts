@@ -11,8 +11,8 @@ import {
 	SUBFORMAT_PARABOLIC,
 	SUBFORMAT_SGP4,
 	buildObjectId
-} from '$lib/fetch/position/format';
-import { objectKey, type ObjectKey } from '$lib/fetch/position/object-key';
+} from '#lib/fetch/position/format.ts';
+import { objectKey, type ObjectKey } from '#lib/fetch/position/object-key.ts';
 
 /**
  * File-level validity window (JD TDB). Propagation is only defined inside

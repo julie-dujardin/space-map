@@ -10,12 +10,12 @@
  * it is thin the glow is the same.
  */
 
-import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
-import { fetchExtrasolarFile } from '$lib/fetch/extrasolar/files';
-import { NestFormatError } from '$lib/scene/dust/nest';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
+import { fetchExtrasolarFile } from '#lib/fetch/extrasolar/files.ts';
+import { NestFormatError } from '#lib/scene/dust/nest.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowTier } from './volume';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
 export interface ModelBox {
 	half_extent_pc: Vec3;

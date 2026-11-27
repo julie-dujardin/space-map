@@ -3,11 +3,11 @@
  * stat cards that show them. A system mass, and the density over it, say they
  * are the system's: a reader would take them for the body's.
  */
-import * as m from '$lib/paraglide/messages.js';
-import type { GlobalObjectData, QuantityWithUnit } from '$lib/fetch/objects/object-data';
-import { densityComparison } from '$lib/format/density';
-import { formatMass, massComparison } from '$lib/format/mass';
-import { formatDensity } from '$lib/format/quantities';
+import * as m from '#lib/paraglide/messages.js';
+import type { GlobalObjectData, QuantityWithUnit } from '#lib/fetch/objects/object-data.ts';
+import { densityComparison } from '#lib/format/density.ts';
+import { formatMass, massComparison } from '#lib/format/mass.ts';
+import { formatDensity } from '#lib/format/quantities.ts';
 
 export interface BodyValueRow {
 	label: string;

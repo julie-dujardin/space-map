@@ -6,9 +6,9 @@
  * set; `m` marks a body as *minor* (collapsed halo by default).
  */
 
-import { getLocale } from '$lib/host';
-import { labelsUrl } from '$lib/fetch/position/format';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
+import { getLocale } from '#lib/host.ts';
+import { labelsUrl } from '#lib/fetch/position/format.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 
 /** ASCII Unit Separator — delimiter between fields in label files. */
 const US = '\x1f';

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { ELLIPTIC_ORBITS, EMB, CATALINA_HYP } from './test-helpers';
 
 import { orbitalElementsToPosition, orbitalElementsToPositionJD } from './position';
-import { AU_KM, kmToScene } from '$lib/math/units';
-import { tdbToUtc } from '$lib/time/jd';
+import { AU_KM, kmToScene } from '#lib/math/units.ts';
+import { tdbToUtc } from '#lib/time/jd.ts';
 
 const AU_SCALE = 10;
 

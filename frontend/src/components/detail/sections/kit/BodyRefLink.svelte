@@ -10,10 +10,10 @@
 	 */
 	import { getContext } from 'svelte';
 	import Link from './Link.svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
 
 	interface Props {
 		/** Backend object id, e.g. `naif-599`. */

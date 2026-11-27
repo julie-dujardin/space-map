@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { OrbitalSource, type OrbitArchive } from '$lib/fetch/position/format';
+import { OrbitalSource, type OrbitArchive } from '#lib/fetch/position/format.ts';
 import type { ContextManager } from './context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
+import type { PositionedBody } from '#lib/types/objects.ts';
 import { CreditsStore } from './credits.svelte';
 import {
 	attributionChips,

@@ -1,10 +1,10 @@
 import { WebGLRenderer } from 'three';
-import { cappedPixelRatio } from '$lib/device';
-import { sceneSettings } from '$lib/scene/settings.svelte';
+import { cappedPixelRatio } from '#lib/device.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import {
 	heuristicAtmosphereTier,
 	type ResolvedAtmosphereTier
-} from '$lib/scene/objects/surface/atmosphere-quality';
+} from '#lib/scene/objects/surface/atmosphere-quality.ts';
 import {
 	gpuLabel,
 	pickTier,

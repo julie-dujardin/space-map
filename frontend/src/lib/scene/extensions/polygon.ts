@@ -10,7 +10,7 @@
  */
 
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, type ShaderMaterial } from 'three';
-import { kmToScene } from '$lib/math/units';
+import { kmToScene } from '#lib/math/units.ts';
 import { resolveAnchor, type Anchor, type OffsetKm } from './anchor';
 import { triangulate } from './geometry';
 import { makeAreaMaterial } from './material';

@@ -9,7 +9,7 @@ import {
 	untexturedSurfaceColour
 } from './surface-albedo';
 
-vi.mock('$lib/fetch/atmospheres', () => ({
+vi.mock('#lib/fetch/atmospheres.ts', () => ({
 	getAtmosphereParams: (id: string) =>
 		({ 'naif-499': {}, 'naif-606': { deepColumn: {} } })[id as 'naif-499' | 'naif-606']
 }));

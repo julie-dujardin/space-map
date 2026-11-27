@@ -12,22 +12,22 @@
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MoveRightIcon from '@lucide/svelte/icons/move-right';
-	import { formatJulianDate } from '$lib/format/date';
-	import { formatDurationNarrow } from '$lib/format/duration';
-	import { formatNumber } from '$lib/format/quantities';
+	import { formatJulianDate } from '#lib/format/date.ts';
+	import { formatDurationNarrow } from '#lib/format/duration.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
 	import {
 		formatAcceleration,
 		formatDvBrief,
 		formatTripDate,
 		shipDuration
-	} from '$lib/travel/format';
-	import { routeDurationDays, routeShipDays, type Route } from '$lib/math/travel';
-	import type { Hazard } from '$lib/travel/hazards';
-	import { hazardChip } from '$lib/travel/hazard-labels';
-	import type { RouteOption } from '$lib/travel/trip';
+	} from '#lib/travel/format.ts';
+	import { routeDurationDays, routeShipDays, type Route } from '#lib/math/travel/index.ts';
+	import type { Hazard } from '#lib/travel/hazards.ts';
+	import { hazardChip } from '#lib/travel/hazard-labels.ts';
+	import type { RouteOption } from '#lib/travel/trip.ts';
 	import { routeLabel } from './route-labels';
 	import { routeMark } from './route-tier';
 	import type { Blocked } from './route-blocked';

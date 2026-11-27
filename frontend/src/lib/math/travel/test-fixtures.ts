@@ -7,8 +7,8 @@
  * which is well inside what a Δv estimate needs.
  */
 
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import { GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 

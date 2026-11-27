@@ -3,7 +3,7 @@
  * sidebar, which shows the size and the mass of one body, the lineup footer,
  * which draws the sizes of its members, and the mass chart.
  */
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { archiveLabel, archiveUrl } from './archive-labels';
 import { PROVIDERS, type ProviderKey } from './providers';
 

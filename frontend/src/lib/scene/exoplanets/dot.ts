@@ -10,7 +10,7 @@ import {
 	Points,
 	PointsMaterial
 } from 'three';
-import { POINT_CLOUD_RENDER_ORDER } from '$lib/scene/objects/pointcloud';
+import { POINT_CLOUD_RENDER_ORDER } from '#lib/scene/objects/pointcloud.ts';
 
 /** Diameter of the dot, device px. */
 const DOT_PX = 4;

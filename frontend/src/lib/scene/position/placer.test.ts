@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { J2000_JD, jdToEt } from '$lib/time/jd';
-import type { Probe } from '$lib/fetch/position/probes/parse';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { J2000_JD, jdToEt } from '#lib/time/jd.ts';
+import type { Probe } from '#lib/fetch/position/probes/parse.ts';
 import { PositionDiagnostics } from './diagnostics';
 import { Placer } from './placer';
 

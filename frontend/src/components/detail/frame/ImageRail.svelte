@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { ObjectImage } from '$lib/fetch/objects/object-data';
-	import { imageSrcset, smallestVariantUrl } from '$lib/fetch/objects/images';
-	import { formatNumber } from '$lib/format/quantities';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { galleryHref, imageHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ObjectImage } from '#lib/fetch/objects/object-data.ts';
+	import { imageSrcset, smallestVariantUrl } from '#lib/fetch/objects/images.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { galleryHref, imageHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 	import Section from '../sections/kit/Section.svelte';
-	import type { StarChartPicture } from '$lib/fetch/objects/galleries';
+	import type { StarChartPicture } from '#lib/fetch/objects/galleries.ts';
 	import StarChart from './StarChart.svelte';
 
 	interface Props {

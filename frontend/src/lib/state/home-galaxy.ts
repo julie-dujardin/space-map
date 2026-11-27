@@ -1,10 +1,10 @@
 /** The galaxy that holds the Sun, as the page that the Solar System, a star
  *  system and a lone star climb to. */
 
-import { tilesBase } from '$lib/fetch/data-base';
-import { homeGalaxyId } from '$lib/fetch/extrasolar/galaxies';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { getLocale } from '$lib/host';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { getLocale } from '#lib/host.ts';
 import type { GalaxyPage } from './breadcrumb';
 import { fetchPageName } from './page-name';
 

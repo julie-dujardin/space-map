@@ -9,11 +9,11 @@
   bands in smooth data.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import type { PorkchopGrid, Route } from '$lib/math/travel';
-	import { formatJulianDate } from '$lib/format/date';
-	import { gradient, sample, type ColormapName } from '$lib/travel/colormap';
-	import { formatDurationNarrow } from '$lib/format/duration';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { PorkchopGrid, Route } from '#lib/math/travel/index.ts';
+	import { formatJulianDate } from '#lib/format/date.ts';
+	import { gradient, sample, type ColormapName } from '#lib/travel/colormap.ts';
+	import { formatDurationNarrow } from '#lib/format/duration.ts';
 
 	/** A trajectory the field has a point for: where it sits, and what it is
 	 *  called. `id` is what the map knows it by, so hovering one lights the other. */

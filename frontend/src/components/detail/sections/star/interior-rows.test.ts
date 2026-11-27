@@ -4,9 +4,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Fitted, StarInterior } from '$lib/fetch/extrasolar/interior';
-import { starInteriorBlock } from '$lib/charts/star-interior';
-import { layerName } from '$lib/charts/interior-layers';
+import type { Fitted, StarInterior } from '#lib/fetch/extrasolar/interior.ts';
+import { starInteriorBlock } from '#lib/charts/star-interior.ts';
+import { layerName } from '#lib/charts/interior-layers.ts';
 import { modelRow, starInteriorRows } from './interior-rows';
 
 const NONE: Fitted = { value: null, range: null };
