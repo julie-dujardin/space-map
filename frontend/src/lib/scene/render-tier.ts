@@ -1,4 +1,5 @@
 import { isCoarsePointer, isLowEndDevice } from '$lib/device';
+import type { StarfieldBudget } from '$lib/scene/starfield/starfield';
 import type { DustPlan } from '$lib/scene/dust/star-dust';
 import type { GlowPlan } from '$lib/scene/glow/glow-sky';
 import type { LiteSkyPlan } from '$lib/scene/galaxy-lite/lite-sky';
@@ -170,10 +171,15 @@ export function renderPixelRatio(): number {
 
 /** What the starfield may hold: the fill tier, and a smaller cache where
  *  memory is short. */
-export function starBudget(): { points: number; bytes: number; fetches: number } {
+export function starBudget(): StarfieldBudget {
 	const tier = currentRenderTier();
 	const bytes = isLowEndDevice() ? Math.min(tier.starBytes, 64 * MB) : tier.starBytes;
-	return { points: tier.starPoints, bytes, fetches: tier.starFetches };
+	return {
+		points: tier.starPoints,
+		bytes,
+		fetches: tier.starFetches,
+		preload: !isLowEndDevice()
+	};
 }
 
 /** How stars read the dust: the fill tier, and no sky map where memory is short. */

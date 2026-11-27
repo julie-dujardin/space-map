@@ -1,6 +1,6 @@
 /** Switches to catalogue stars before skybox parallax becomes visible. */
 
-/** Starts loading early so nearby nodes are ready before the switch. */
+/** The whole walk, the dust and the glow start loading here, before the switch. */
 export const PREFETCH_AU = 500;
 /** Delays unloading to prevent churn near the prefetch boundary. */
 export const RELEASE_AU = 400;

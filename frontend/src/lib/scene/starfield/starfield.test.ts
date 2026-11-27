@@ -453,6 +453,103 @@ describe('the starfield walk', () => {
 		expect(system.busy()).toBe(false);
 	});
 
+	it('loads the naked-eye boxes inside the solar system when asked to', async () => {
+		// Child 7 shows at 7.46 from the Sun, child 6 (range 2000 pc) at 5.44.
+		buildTree([10, 10, 10, 10, 10, 10, 2000, 1000]);
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+		camera.position.set(10, 0, 0);
+		camera.updateMatrixWorld();
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8, preload: true },
+			() => {},
+			new PickRegistry()
+		);
+		await settle(system, camera, [0, 0, 0]);
+		expect(new Set(fetched)).toEqual(new Set(['r', 'r0', 'r6']));
+		expect(system.availability()).toBe('yes');
+		// The skybox is still the sky, and the scene may rest.
+		expect(system.share()).toBe(0);
+		expect(system.skyboxShare()).toBe(1);
+		expect(system.busy()).toBe(false);
+
+		// Past the band the rest of the walk loads, and the preload is in already.
+		const out = setup();
+		await settle(system, out.camera, out.focus);
+		expect(new Set(fetched)).toEqual(new Set(['r', 'r0', 'r6', 'r7']));
+		expect(system.share()).toBeGreaterThan(0.99);
+
+		// Back inside, the preload stays ready to draw.
+		await settle(system, camera, [0, 0, 0]);
+		expect(system.share()).toBe(0);
+		expect(system.stats().drawnNodes).toBe(3);
+		system.dispose();
+	});
+
+	it('waits for the minor bodies before a preload, however long', async () => {
+		vi.useFakeTimers();
+		buildTree(new Array(8).fill(10));
+		minorsGate = new Promise(() => {});
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+		camera.position.set(10, 0, 0);
+		camera.updateMatrixWorld();
+		const open = (systemShare: number) =>
+			new StarfieldSystem(
+				fakeCtx(systemShare),
+				new Scene(),
+				{ points: 1e6, bytes: 1e9, fetches: 8, preload: true },
+				() => {},
+				new PickRegistry()
+			);
+		const system = open(1);
+		system.update(camera, [0, 0, 0], 1, 1, 1000);
+		await vi.advanceTimersByTimeAsync(60_000);
+		system.update(camera, [0, 0, 0], 1, 1, 61_000);
+		expect(metadataCalls).toBe(0);
+
+		// A short trip out and back does not end the wait.
+		const out = setup();
+		system.update(out.camera, out.focus, 1, 1, 61_200);
+		system.update(camera, [0, 0, 0], 1, 1, 61_400);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(metadataCalls).toBe(0);
+
+		// Out of the solar system the stars are the view: the wait ends.
+		system.update(out.camera, out.focus, 1, 1, 122_000);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(metadataCalls).toBe(1);
+		system.dispose();
+
+		// A view not open yet shows no solar system either, and still waits.
+		const closed = open(0);
+		closed.update(camera, [0, 0, 0], 1, 1, 1000);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(metadataCalls).toBe(1);
+		closed.dispose();
+	});
+
+	it('takes the sky before its nodes are in, and draws each as it comes', async () => {
+		buildTree([10, 500, 10, 10, 10, 10, 10, 1000]);
+		let release = () => {};
+		nodeGate = new Promise((resolve) => (release = resolve));
+		const { camera, focus } = setup();
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		await settle(system, camera, focus);
+		expect(system.stats().cachedNodes).toBe(0);
+		expect(system.share()).toBeGreaterThan(0.99);
+		release();
+		await settle(system, camera, focus);
+		expect(system.stats().drawnNodes).toBe(3);
+		system.dispose();
+	});
+
 	it('takes the sky past the band, and stops loading back inside it', async () => {
 		buildTree([10, 500, 10, 10, 10, 10, 10, 1000]);
 		const { camera, focus } = setup();
@@ -965,8 +1062,6 @@ describe('the starfield walk', () => {
 		]);
 		await settle(system, camera, focus);
 		expect(system.stats().cachedNodes).toBe(0);
-		expect(system.share()).toBe(0);
-		expect(system.group.visible).toBe(false);
 		expect(system.exactShare()).toBeGreaterThan(0.99);
 		expect(system.exactGroup.visible).toBe(true);
 		expect(system.pickDraws().map((d) => d.points.userData.exactStar)).toEqual([7]);

@@ -21,10 +21,11 @@
  * catalogue's light, so only the stars bright enough at that exposure draw,
  * and the walk fetches only the boxes that hold them.
  *
- * Inside the solar system the skybox is the sky and the starfield loads
- * nothing. Past a distance from the barycentre it loads, and past a farther
- * one the skybox fades out (`band.ts`): it is the sky seen from the Sun. The
- * stars fade in once the nodes they want are in, and only where they can draw.
+ * Inside the solar system the skybox is the sky. The starfield loads the
+ * naked-eye sky there once the boot is over, so the stars are in when the
+ * camera leaves. Past a distance from the barycentre the whole walk loads, and
+ * past a farther one the skybox fades out (`band.ts`): it is the sky seen from
+ * the Sun. The stars take the sky there, and each node fades in as it comes.
  *
  * Loaded nodes stay in a cache with a byte budget. The node wanted least
  * recently goes first. Each drawn node is one `Points` in tree coordinates
@@ -123,8 +124,13 @@ const NODE_FADE_MS = 400;
 const SELECT_EVERY_MS = 100;
 /** Most nodes uploaded in one frame. */
 const ADDS_PER_FRAME = 4;
-/** Longest wait for the boot's minor bodies before the first node loads. */
+/** Longest wait for the boot's minor bodies, out of the solar system. */
 const BOOT_GATE_MS = 10_000;
+/** Inside the solar system the walk stops at this magnitude: the boxes under
+ *  it hold 99% of the stars the Sun's sky draws, in half the bytes. */
+const PRELOAD_LIMIT_MAG = 6.5;
+/** Node fetches at once inside the solar system, where they are not the view. */
+const PRELOAD_FETCHES = 2;
 /** A magnitude no star reaches, for an exact star with none. */
 const NO_MAGNITUDE = 99;
 /** Time (ms) one frame may spend on CPU rays through the dust. */
@@ -142,6 +148,8 @@ export interface StarfieldBudget {
 	bytes: number;
 	/** Node fetches at once. */
 	fetches: number;
+	/** Load the naked-eye sky inside the solar system, ahead of the switch. */
+	preload?: boolean;
 }
 
 /** A drawn node, for picking and focusing. Its `Points` draws the rows of its
@@ -277,6 +285,8 @@ export class StarfieldSystem {
 	private drawable: StarfieldAvailability;
 	private metadataLoading = false;
 	private bootGate: Promise<void> | null = null;
+	private endBootWait: (() => void) | null = null;
+	private bootTimer: ReturnType<typeof setTimeout> | null = null;
 	private stale = false;
 	private disposed = false;
 	private dirty = true;
@@ -290,10 +300,10 @@ export class StarfieldSystem {
 	/** The dots' share of the glow's exposure, and their limit at it, this frame. */
 	private glowExposure = 0;
 	private glowLimit = BASE_LIMIT_MAG;
-	/** The camera is far enough from the barycentre for the starfield to load. */
+	/** The camera is far enough from the barycentre for the whole walk to load. */
 	private active = false;
-	/** The nodes wanted since loading started have come in. */
-	private ready = false;
+	/** The walk ran in the last frame. */
+	private walking = false;
 	/** The camera is out of the solar system. */
 	private outside = false;
 	/** The skybox leaves with this fade, whether the stars are in or not. */
@@ -597,8 +607,9 @@ export class StarfieldSystem {
 
 	/** True while a frame would change what draws. */
 	busy(): boolean {
-		if (this.loading > 0 || this.dustRaysLeft || this.dust?.busy() || this.glow?.busy())
-			return true;
+		// A preload draws nothing: each node that comes in asks for its own frame.
+		if ((this.loading > 0 && this.whole) || this.dustRaysLeft) return true;
+		if (this.dust?.busy() || this.glow?.busy()) return true;
 		if (this.sky.fading || this.exactFade.fading || this.outsideFade.fading) return true;
 		if (this.drawn.size === 0) return false;
 		if (Math.abs(this.drawnLimit - this.allowedLimit) > 0.01) return true;
@@ -635,12 +646,14 @@ export class StarfieldSystem {
 		const switchAu = Math.max(au, camera.position.length() / AU_SCALE);
 		if (!this.active && au > PREFETCH_AU) this.active = true;
 		else if (this.active && au < RELEASE_AU) this.stopLoading();
-		if (this.active) this.start();
+		if (this.loads) this.start();
 
 		const shown = this.ctx.layers.isVisible('starfield');
 		this.outside = starsTakeSky(switchAu, this.outside);
+		if (this.walking && !this.loads) this.dropWalk();
+		this.walking = this.loads;
 		this.outsideFade.step(this.outside, dtMs);
-		this.sky.step(shown && this.ready && this.root !== null && this.outside, dtMs);
+		this.sky.step(shown && this.root !== null && this.outside, dtMs);
 		this.exactFade.step(shown && this.root !== null && this.outside, dtMs);
 		const skyShare = this.sky.share;
 		this.group.visible = shown && this.root !== null && skyShare > 0;
@@ -664,9 +677,7 @@ export class StarfieldSystem {
 		this.glowLimit = glowLimitMag(glowGain ?? 1);
 
 		const due = this.dirty || nowMs - this.lastSelectMs >= SELECT_EVERY_MS;
-		if (this.active && !this.stale && due) {
-			this.select(cam, nowMs);
-		}
+		if (this.loads && !this.stale && due) this.select(cam, nowMs);
 
 		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / LIMIT_EASE_MS) : 1;
 		this.drawnLimit += (this.allowedLimit - this.drawnLimit) * ease;
@@ -830,6 +841,7 @@ export class StarfieldSystem {
 
 	dispose(): void {
 		this.disposed = true;
+		if (this.bootTimer !== null) clearTimeout(this.bootTimer);
 		for (const node of this.nodes.values()) {
 			node.abort?.abort();
 			this.undraw(node);
@@ -844,11 +856,28 @@ export class StarfieldSystem {
 		this.exactGroup.removeFromParent();
 	}
 
-	/** Back in the solar system: load nothing more, and let every node fade out.
-	 *  The loaded ones stay in the cache. */
+	/** Inside the solar system too, where a preload is asked for. */
+	private get loads(): boolean {
+		return this.whole || this.budget.preload === true;
+	}
+
+	/** The whole walk loads: the stars are, or are about to be, the sky. */
+	private get whole(): boolean {
+		return this.active || this.outside;
+	}
+
+	/** Back in the solar system: the walk goes back to the preload, where one
+	 *  is asked for. */
 	private stopLoading(): void {
 		this.active = false;
-		this.ready = false;
+		if (this.bootTimer !== null) clearTimeout(this.bootTimer);
+		this.bootTimer = null;
+		this.markDirty();
+	}
+
+	/** Nothing loads any more: every node fades out. The loaded ones stay in
+	 *  the cache. */
+	private dropWalk(): void {
 		for (const node of this.nodes.values()) {
 			node.wanted = false;
 			node.abort?.abort();
@@ -859,18 +888,19 @@ export class StarfieldSystem {
 	/** Fetch the tree's metadata while the answer is unknown. A failed fetch
 	 *  gives no answer, and is tried again after a wait. */
 	private start(): void {
-		if (this.drawable !== 'unknown' || this.metadataLoading) return;
-		if (this.retries.waiting(METADATA)) return;
-		this.metadataLoading = true;
+		if (this.drawable !== 'unknown') return;
 		// The boot's minor bodies go first while they draw. Out of the solar
-		// system, the stars are what the view waits for.
-		this.bootGate ??=
-			this.ctx.visibility.systemShare === 0
-				? Promise.resolve()
-				: Promise.race([
-						eagerMinorsDone,
-						new Promise<void>((resolve) => setTimeout(resolve, BOOT_GATE_MS))
-					]);
+		// system the stars are what the view waits for, so the wait has an end.
+		this.bootGate ??= Promise.race([
+			eagerMinorsDone,
+			new Promise<void>((resolve) => (this.endBootWait = resolve))
+		]);
+		if (this.active) {
+			if (this.ctx.visibility.systemShare === 0) this.endBootWait?.();
+			else this.bootTimer ??= setTimeout(() => this.endBootWait?.(), BOOT_GATE_MS);
+		}
+		if (this.metadataLoading || this.retries.waiting(METADATA)) return;
+		this.metadataLoading = true;
 		void (async () => {
 			await this.bootGate;
 			const meta = await fetchExtrasolarMetadata();
@@ -961,9 +991,10 @@ export class StarfieldSystem {
 		heap.push(root);
 		let points = 0;
 		let allowed = this.targetLimit;
+		const reach = this.whole ? this.targetLimit : Math.min(this.targetLimit, PRELOAD_LIMIT_MAG);
 		const wanted: StarNode[] = [];
 		for (let node = heap.pop(); node; node = heap.pop()) {
-			if (node.magnitude > this.targetLimit) break;
+			if (node.magnitude > reach) break;
 			// Rows are known once a node is in; until then a full node is assumed.
 			const rows = node.data?.container.rows ?? tree.node_rows;
 			if (points + rows > this.budget.points && node.magnitude > MUST_LOAD_MAG) {
@@ -980,15 +1011,15 @@ export class StarfieldSystem {
 			}
 		}
 		this.allowedLimit = allowed;
-		if (wanted.every((node) => node.data || this.retries.waiting(node.name))) this.ready = true;
 
+		const fetches = this.whole ? this.budget.fetches : PRELOAD_FETCHES;
 		for (const node of wanted) {
-			if (this.loading >= this.budget.fetches) break;
+			if (this.loading >= fetches) break;
 			if (node.state === 'idle' && !this.retries.waiting(node.name)) this.load(node);
 		}
 		for (const node of this.nodes.values()) {
 			if (node.state !== 'loading' || node.wanted) continue;
-			if (node.magnitude > allowed + ABORT_MARGIN_MAG || !node.parent?.wanted) {
+			if (node.magnitude > Math.min(allowed, reach) + ABORT_MARGIN_MAG || !node.parent?.wanted) {
 				node.abort?.abort();
 			}
 		}
@@ -1005,7 +1036,8 @@ export class StarfieldSystem {
 		node.abort = abort;
 		fetchExtrasolarFile(extrasolarPath(tree.node, { name: node.name }), tree.token, {
 			signal: abort.signal,
-			priority: 'low'
+			// Out of the solar system the nodes are the view, and go before the dust and the glow.
+			priority: this.whole ? 'auto' : 'low'
 		})
 			.then((container) => {
 				if (this.disposed) return;
@@ -1120,7 +1152,8 @@ export class StarfieldSystem {
 	/** Step the fades, add the nodes that came in, cull the drawn ones to the
 	 *  view and take out the ones that faded away. */
 	private applyFades(dtMs: number, camera: PerspectiveCamera, focus: Vec3): void {
-		const step = dtMs / NODE_FADE_MS;
+		// A hidden node has no fade to show, and one would hold the loop awake.
+		const step = this.group.visible ? dtMs / NODE_FADE_MS : 1;
 		let adds = 0;
 		const view = new ViewCone(camera);
 		for (const node of [...this.drawn]) {
