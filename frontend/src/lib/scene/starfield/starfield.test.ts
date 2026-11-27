@@ -580,6 +580,44 @@ describe('the starfield walk', () => {
 		expect(await loads(false, 60)).toBeUndefined();
 	});
 
+	it('raises the limit no higher than the boxes that are in', async () => {
+		// 100 pc from the Sun, where the zoom's target is 17.5. No child holds
+		// the camera, and the nearest ones, 800 pc away, show at 11.02.
+		buildTree([0, 100, 100, 100, 100, 100, 100, 100]);
+		let releaseRoot = () => {};
+		let releaseChildren = () => {};
+		nodeGate = new Promise((resolve) => (releaseRoot = resolve));
+		const at = treeToScene(100, 0, 0, { x: 0, y: 0, z: 0 });
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const focus: Vec3 = [at.x, at.y, at.z];
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		await settle(system, camera, focus);
+		expect(system.stats().targetLimit).toBeCloseTo(17.5, 2);
+		// The root is on its way: a limit at the target would draw its stars far too bright.
+		expect(system.stats().limit).toBeLessThanOrEqual(7.5);
+
+		nodeGate = new Promise((resolve) => (releaseChildren = resolve));
+		releaseRoot();
+		await settle(system, camera, focus);
+		await settle(system, camera, focus);
+		expect(system.stats().cachedNodes).toBe(1);
+		expect(system.stats().limit).toBeCloseTo(6.5 + 5 * Math.log10(8), 1);
+
+		releaseChildren();
+		await settle(system, camera, focus);
+		await settle(system, camera, focus);
+		expect(system.stats().limit).toBeCloseTo(17.5, 1);
+		system.dispose();
+	});
+
 	it('takes the sky past the band, and stops loading back inside it', async () => {
 		buildTree([10, 500, 10, 10, 10, 10, 10, 1000]);
 		const { camera, focus } = setup();

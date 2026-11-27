@@ -12,7 +12,10 @@
  * the point budget is full. The first box that the budget leaves out sets the
  * drawn limit to its magnitude. Thus that box holds no star bright enough to
  * show, and nothing pops in when it loads later. A box that can hold a very
- * bright star loads whatever the budget.
+ * bright star loads whatever the budget. While boxes are still on their way
+ * the limit rises no higher than the brightest of them, so a sky that loads
+ * does not flash brighter than it will be. A limit already higher stays: to
+ * lower it would dim the whole sky on each zoom in.
  *
  * The limit increases with the camera's distance from the barycentre, as an
  * exposure does. Near the Sun the sky stays as light as the skybox it takes
@@ -118,8 +121,10 @@ const NO_CREDITS: readonly ExtrasolarCredit[] = [];
 const MUST_LOAD_MAG = 1;
 /** A node's magnitude past the limit at which its load is dropped. */
 const ABORT_MARGIN_MAG = 1;
-/** Time constant of the drawn limit's approach to its target. */
-const LIMIT_EASE_MS = 300;
+/** Time constant of the drawn limit's rise to its target. */
+const LIMIT_RISE_MS = 300;
+/** Time constant of its fall: shorter, as a limit too high draws every star too bright. */
+const LIMIT_FALL_MS = 100;
 /** Time for a node to fade in or out. */
 const NODE_FADE_MS = 400;
 /** Least time between two selections when nothing changed. */
@@ -684,7 +689,8 @@ export class StarfieldSystem {
 		const due = this.dirty || nowMs - this.lastSelectMs >= SELECT_EVERY_MS;
 		if (this.loads && due) this.select(cam, nowMs);
 
-		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / LIMIT_EASE_MS) : 1;
+		const easeMs = this.allowedLimit < this.drawnLimit ? LIMIT_FALL_MS : LIMIT_RISE_MS;
+		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / easeMs) : 1;
 		this.drawnLimit += (this.allowedLimit - this.drawnLimit) * ease;
 		this.uniforms.uLimit.value = dotLimit(this.drawnLimit, this.glowExposure, this.glowLimit);
 		this.uniforms.uGain.value = gain * skyShare;
@@ -999,6 +1005,9 @@ export class StarfieldSystem {
 		let allowed = this.targetLimit;
 		const reach = this.whole ? this.targetLimit : Math.min(this.targetLimit, PRELOAD_LIMIT_MAG);
 		const wanted: StarNode[] = [];
+		// The brightest box still on its way. None is, once the export is stale.
+		let coming = Infinity;
+		const loadable = (node: StarNode) => !this.stale && !this.retries.waiting(node.name);
 		for (let node = heap.pop(); node; node = heap.pop()) {
 			if (node.magnitude > reach) break;
 			// Rows are known once a node is in; until then a full node is assumed.
@@ -1011,12 +1020,15 @@ export class StarfieldSystem {
 			node.wanted = true;
 			node.lastWantedMs = nowMs;
 			wanted.push(node);
+			if (!node.data && coming === Infinity && loadable(node)) coming = node.magnitude;
 			for (const child of node.children) {
 				child.magnitude = magnitude(child);
 				heap.push(child);
 			}
 		}
-		this.allowedLimit = allowed;
+		// The rows under a box are known once it is in, so the budget's cut comes
+		// late. Until then the limit rises no higher than the boxes that are in.
+		this.allowedLimit = Math.min(allowed, Math.max(coming, this.allowedLimit));
 
 		const fetches = this.whole ? this.budget.fetches : PRELOAD_FETCHES;
 		for (const node of wanted) {
