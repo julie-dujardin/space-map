@@ -842,9 +842,7 @@ export class SceneRenderer {
 			// Inside another star's planetary system the other stars are its sky,
 			// as the skybox is in the solar system: they take no clicks.
 			() =>
-				this.starSelectEnabled &&
-				this.bodySelectEnabled &&
-				this.ctx.visibility.planetarySystemShare() === 0
+				this.starSelectEnabled && this.bodySelectEnabled && this.ctx.visibility.insideShare === 0
 					? this.starfield.pickDraws()
 					: [],
 			(pickId) => this.pickStar(pickId)

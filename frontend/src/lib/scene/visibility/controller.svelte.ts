@@ -102,6 +102,10 @@ export class VisibilityController {
 	/** The share of each planetary system of another star that draws, by its
 	 *  host's scene id. Set by the renderer each frame. */
 	systemShares: ReadonlyMap<string, number> = new Map();
+	/** The largest share of a planetary system or a drawn orbit of another star;
+	 *  0 when none draws. Inside one, the other stars are its sky. Set by the
+	 *  renderer each frame. */
+	insideShare = 0;
 	/** The share of the centre of each star system in view that shows, by its
 	 *  scene id. A centre has no threshold, as the Sun has none. A node that a
 	 *  star takes over has 0, also when it is the focus. Set by the renderer each
@@ -374,23 +378,26 @@ export class VisibilityController {
 		return vis;
 	}
 
-	/** The largest share of a planetary system of another star that draws; 0
-	 *  when none does. Inside one, the other stars are its sky. */
-	planetarySystemShare(): number {
-		let largest = 0;
-		for (const share of this.systemShares.values()) largest = Math.max(largest, share);
-		return largest;
-	}
-
 	/** The share of the planetary system that `body` is in: its star's for a
 	 *  planet of another star, its own for a star on a drawn orbit, else the
-	 *  Sun's. A pinned planet of another star shows without its system, as a
-	 *  focused star does: from outside, no other name marks it. */
+	 *  Sun's. A pinned planet or star of another system and a system's centre
+	 *  show without their system, as a focused star does: from outside, no
+	 *  other name marks them. */
 	systemShareOf(body: PositionedBody): number {
-		if (isExtrasolar(body)) return this.systemShares.get(body.data.id) ?? 0;
+		const { id } = body.data;
+		if (isExtrasolar(body)) {
+			const share = this.systemShares.get(id) ?? 0;
+			const held = this.pinned.has(id) || this.isCentre(id);
+			return held ? Math.max(share, this.exactStarShare) : share;
+		}
 		if (!isExoplanet(body)) return this.systemShare;
 		const share = this.systemShares.get(body.data.parentId) ?? 0;
 		return this.pinned.has(body.data.id) ? Math.max(share, this.exactStarShare) : share;
+	}
+
+	/** The centre of a system in view has no threshold, as the Sun has none. */
+	private isCentre(id: string): boolean {
+		return this.systemCentres.get(id) === 1;
 	}
 
 	/** The share of a star of another system that its halo and name show with.
@@ -413,9 +420,11 @@ export class VisibilityController {
 		return this.pinned.has(id);
 	}
 
-	/** {@link ratioVisibility}, except that a pinned body is never let drop out:
-	 *  neither its distance nor a hidden layer takes its halo and orbit away. */
+	/** {@link ratioVisibility}, except that a pinned body and a system's centre
+	 *  are never let drop out: neither its distance nor a hidden layer takes its
+	 *  halo and orbit away. */
 	getPlanetVisibility(body: PositionedBody, camDistThreeJS: number): VISIBILITY {
+		if (isExtrasolar(body) && this.isCentre(body.data.id)) return VISIBILITY.FULL;
 		// Only the star is left: a pin does not keep a body of its system either.
 		if (this.systemShareOf(body) === 0 && body.data.objectType !== ObjectType.STAR) {
 			return VISIBILITY.HIDE;

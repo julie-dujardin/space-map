@@ -112,7 +112,7 @@ export function updateBodyVisibility(
 	let impressionDist = Infinity;
 	const hideOrbits = !layers.isVisible('orbits');
 	const systemShare = ctx.visibility.systemShare;
-	const insideShare = ctx.visibility.planetarySystemShare();
+	const insideShare = ctx.visibility.insideShare;
 	const showNomenclature = layers.isVisible('nomenclature');
 	const fovRad = (camera.fov * Math.PI) / 180;
 	const screenW = renderer.domElement.clientWidth;

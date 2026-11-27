@@ -11,10 +11,12 @@
  *
  * The body of the root is the centre of the system, as the Sun is the centre of
  * the solar system. It carries the halo and name of the system while the focus
- * is in the system, with no threshold of its own. A star on the barycentre of
- * the pair that a node frames takes over the node: the star carries the halo,
- * and the node draws none, also on its own page. A held star that hosts
- * planets takes over its point the same way, and draws in its stead.
+ * is in the system, with no threshold of its own. Every other point on no
+ * drawn orbit takes the tiers of a planet, by its distance from the centre. A
+ * star on the barycentre of the pair that a node frames takes over the node:
+ * the star carries the halo, and the node draws none, also on its own page. A
+ * held star that hosts planets takes over its point the same way, and draws in
+ * its stead.
  */
 
 import { ExtrasolarStaleError } from '$lib/fetch/extrasolar/files';
@@ -107,12 +109,15 @@ export async function loadStarSystem(root: number): Promise<StarSystemPlan> {
 	return { root, nodes, points, pairs, heldHosts: new Map(), keptLight: new Map(), ids };
 }
 
-/** The points of a system on no drawn orbit, or their held hosts, but for the
- *  one on its centre and those whose own stars draw. A taken point stays
- *  taken in its host. */
+/** The points of a system on no drawn orbit, or their held hosts, but for
+ *  those on its centre. A point whose own pair draws is one of them: its pair
+ *  is too tight to show from afar. */
 function wideStars({ root, nodes, pairs, points, heldHosts }: StarSystemPlan): number[] {
-	const taken = new Set(pairs.flatMap(({ node, first, second }) => [node.id, first, second]));
-	taken.add(haloCarrier(root, nodes, pairs));
+	const taken = new Set(pairs.flatMap(({ first, second }) => [first, second]));
+	const framed = framedPair(root, nodes, pairs);
+	for (const id of [root, haloCarrier(root, nodes, pairs), framed?.node.id]) {
+		if (id !== undefined) taken.add(id);
+	}
 	return points.filter((id) => !taken.has(id)).map((id) => heldHosts.get(id) ?? id);
 }
 
@@ -302,14 +307,33 @@ export class FocusedStarSystem {
 	get shares(): ReadonlyMap<string, number> {
 		const shares = new Map<string, number>();
 		for (const id of this.wide) shares.set(extrasolarObjectId(id), 1);
-		for (const { pairs } of this.drawn.values()) {
+		for (const { plan, pairs } of this.drawn.values()) {
 			for (const { pair, fade } of pairs) {
 				if (fade.share === 0) continue;
 				shares.set(extrasolarObjectId(pair.first), fade.share);
 				shares.set(extrasolarObjectId(pair.second), fade.share);
+				// A star that takes over a wide node shares its place, so one halo
+				// hands over to the other.
+				const node = extrasolarObjectId(pair.node.id);
+				const { nodes, pairs: all, heldHosts } = plan;
+				const taken = haloCarrier(pair.node.id, nodes, all, heldHosts) !== pair.node.id;
+				if (taken && this.wide.includes(pair.node.id)) {
+					if (fade.share < 1) shares.set(node, 1 - fade.share);
+					else shares.delete(node);
+				}
 			}
 		}
 		return shares;
+	}
+
+	/** The largest share of a drawn orbit. A star on no orbit shows from far
+	 *  outside its system, so it does not make the sky that system's. */
+	get orbitShare(): number {
+		let largest = 0;
+		for (const { pairs } of this.drawn.values()) {
+			for (const { fade } of pairs) largest = Math.max(largest, fade.share);
+		}
+		return largest;
 	}
 
 	/** The share of the centre of each system in view that shows, by object ID:

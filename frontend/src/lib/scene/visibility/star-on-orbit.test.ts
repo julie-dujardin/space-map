@@ -97,6 +97,24 @@ describe('a star on a drawn orbit', () => {
 		expect(visibility.getPlanetVisibility(body, atRatio(1, 2))).toBe(VISIBILITY.HIDE);
 	});
 
+	it('keeps its halo at any distance as the centre of its system, as the Sun', () => {
+		const visibility = controller(0);
+		visibility.exactStarShare = 1;
+		visibility.systemCentres = new Map([[STAR, 1]]);
+		const body = star(2);
+		expect(visibility.getPlanetVisibility(body, atRatio(1e6, 2))).toBe(VISIBILITY.FULL);
+		expect(visibility.systemShareOf(body)).toBe(1);
+		visibility.systemCentres = new Map([[STAR, 0]]);
+		expect(visibility.getPlanetVisibility(body, atRatio(1e6, 2))).toBe(VISIBILITY.HIDE);
+	});
+
+	it('shows without its system while pinned, as a pinned planet', () => {
+		const visibility = controller(0);
+		visibility.exactStarShare = 1;
+		visibility.setPinned([STAR]);
+		expect(visibility.getPlanetVisibility(star(2), atRatio(1e6, 2))).toBe(VISIBILITY.FULL);
+	});
+
 	it('does not read as a body with no semi-major axis', () => {
 		const warn = vi.spyOn(console, 'warn');
 		controller().getPlanetVisibility(star(2), atRatio(1, 2));

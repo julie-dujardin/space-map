@@ -143,6 +143,7 @@ export class ExoplanetSystems {
 			byId.set(id, Math.max(share, byId.get(id) ?? 0));
 		}
 		this.ctx.visibility.systemShares = byId;
+		this.ctx.visibility.insideShare = Math.max(0, ...hosts.values(), this.starSystem.orbitShare);
 		this.ctx.visibility.systemCentres = this.starSystem.centres;
 	}
 

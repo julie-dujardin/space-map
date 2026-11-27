@@ -678,6 +678,80 @@ describe('a star on no drawn orbit', () => {
 		expect(system.shares.size).toBe(0);
 	});
 
+	/** A centre star 21 and, 300 away, the point 30 of a tight pair of 31 and
+	 *  32, as Acrab and β2 Sco. */
+	function subSystemScene(barycentre: number) {
+		const star = (id: number) => ({ id, kind: 'star', gMag: null, vMag: null, mass: null });
+		const root = {
+			id: ROOT,
+			point: false,
+			depth: 0,
+			primary: 21,
+			distance: 10,
+			orbit: null,
+			members: [star(21), { ...star(30), kind: 'system' }]
+		} as unknown as SystemNode;
+		const sub = {
+			id: 30,
+			point: true,
+			depth: 1,
+			primary: 31,
+			distance: 10,
+			orbit: orbit({ barycentre }),
+			members: [star(31), star(32)]
+		} as unknown as SystemNode;
+		const nodes = new Map([
+			[ROOT, root],
+			[30, sub]
+		]);
+		const a = body(21, [0, 0, 0]);
+		const point = body(30, [0, 300, 0]);
+		const plan = planOf(nodes, [21, 30]);
+		const bodies = [body(ROOT, [0, 0, 0]), a, point, body(31, [0, 300, 0]), body(32, [0, 301, 0])];
+		return { a, point, ctx: scene(bodies, plan).ctx };
+	}
+
+	async function subSystem(barycentre: number) {
+		const { a, point, ctx } = subSystemScene(barycentre);
+		const system = new FocusedStarSystem(ctx, () => {});
+		system.update(frame(a, 1e12));
+		await landed();
+		system.update(frame(a, 1e12));
+		return { point, system };
+	}
+
+	it('leaves the other stars their halos and clicks while no orbit draws', async () => {
+		const { a, point, ctx } = subSystemScene(0.25);
+		const promotion = { syncSystemBodies: () => {} } as unknown as PromotionRegistry;
+		const systems = new ExoplanetSystems(ctx, promotion, () => {});
+		systems.update(frame(a, 1e12));
+		await landed();
+		systems.update(frame(a, 1e12));
+		expect(ctx.visibility.systemShares.get('x-30')).toBe(1);
+		expect(ctx.visibility.insideShare).toBe(0);
+		for (let i = 0; i < 10; i++) systems.update(frame(point, 100));
+		expect(ctx.visibility.insideShare).toBe(1);
+	});
+
+	it('is the point of a pair too tight to show, by its distance from the centre', async () => {
+		const { point, system } = await subSystem(0.25);
+		expect(point.extrasolar!.pairAxis).toBeCloseTo(30, 9);
+		expect([...system.shares]).toEqual([['x-30', 1]]);
+		for (let i = 0; i < 10; i++) system.update(frame(point, 100));
+		expect([...system.shares.keys()].sort()).toEqual(['x-30', 'x-31', 'x-32']);
+	});
+
+	it('hands the halo of its point to the star on its barycentre', async () => {
+		const { point, system } = await subSystem(0);
+		system.update(frame(point, 100));
+		const half = system.shares.get('x-31')!;
+		expect(half).toBeGreaterThan(0);
+		expect(system.shares.get('x-30')).toBeCloseTo(1 - half, 12);
+		for (let i = 0; i < 10; i++) system.update(frame(point, 100));
+		expect(system.shares.has('x-30')).toBe(false);
+		expect(system.shares.get('x-31')).toBe(1);
+	});
+
 	it('is never the host of a point on a drawn orbit', async () => {
 		const members = [21, 22].map((id) => ({
 			id,
