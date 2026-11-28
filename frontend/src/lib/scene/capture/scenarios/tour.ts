@@ -96,14 +96,11 @@ const CANYON_SECONDS = 18;
 // How much of the canyon the camera flies before it climbs out to Phobos.
 const CANYON_PART = 0.45;
 
-// The cut lands early enough that the clock can cross the main belt at
-// `BELT_RATE` and still reach Pan on time.
-const CUT = jdOf('2014-10-25T00:00:00Z');
+// From the cut through the main belt the clock runs at a week a second, so
+// that the asteroids move from the moment they show.
 const BELT_RATE = 7 * 86400;
-// Seconds after the cut by which the clock is up to `BELT_RATE`.
-const BELT_RAMP = 2.5;
-// Mars to Saturn in mid-November 2014, on ecliptic J2000 axes, 2° from the
-// way from Mars at the cut to Saturn at the pass. The Sun stands 72-88° off
+// Mars to Saturn in mid-November 2014, on ecliptic J2000 axes, a few degrees
+// from the way from Mars at the cut to Saturn at the pass. The Sun stands 72-88° off
 // it, out of the frame.
 const TO_SATURN_ECLIPTIC: Vec3 = [-0.67338, -0.73813, 0.04154];
 // Pan just short of Saturn's dusk terminator, where the way in from Mars runs
@@ -399,12 +396,18 @@ const scenario: Scenario = {
 		// Saturn's way is 149° from straight up over Ius, nearly through Mars:
 		// out past Mars's side, the view turning once from Mars to that way,
 		// so that Mars slides out of the frame before the cut.
-		const atCut = () => CUT;
+		// Set when the clock is: the cut's date, counted back from Pan's pass.
+		let cutJd = NaN;
+		const atCut = () => cutJd;
 		const outward = departing(400000, beyondPhobos, wayOut(skyAt, ARRIVE, 120), TO_SATURN);
 		// After the cut, whose dates are years before the tour's start, held
-		// where Mars was at it: the clock races off.
-		const leaving = pinned(outward, skyAt, atCut);
-		const away: View = (sky) => (sky.jd < ARRIVE - 365 ? leaving(sky) : outward(sky));
+		// where Mars was at it: the clock races Mars off at a week a second.
+		const heldAfterCut = (view: View): View => {
+			const held = pinned(view, skyAt, atCut);
+			return (sky) => (sky.jd < ARRIVE - 365 ? held(sky) : view(sky));
+		};
+		const leavingPhobos = heldAfterCut(beyondPhobos);
+		const away = heldAfterCut(outward);
 
 		const legs: Leg[] = [
 			{
@@ -467,7 +470,7 @@ const scenario: Scenario = {
 				seconds: 6,
 				// Turned from Phobos's view by 70% of the way: the cut late in
 				// the leg moves Phobos, but nothing in view.
-				move: flight(beyondPhobos, away, { upBy: 0.6, ahead: false, turnBy: 0.7 })
+				move: flight(leavingPhobos, away, { upBy: 0.6, ahead: false, turnBy: 0.7 })
 			}
 		];
 		// Along with Pan just above the rings, then down through the Encke gap
@@ -650,21 +653,25 @@ const scenario: Scenario = {
 		const NH_SETTLE = 2.5;
 		const SETTLE_RATE = 1800;
 		const settleJd = NH_CLOSEST - nhBefore - daysOver(SETTLE_RATE, PLUTO_RATE, NH_SETTLE);
-		// From the cut to the rings, up to `BELT_RATE` soon after the cut and
-		// held there through the main belt; the climb to it makes up what the
-		// cut's date leaves over.
+		// From the cut at `BELT_RATE` through the main belt, then slowing into
+		// the rings: the cut's date is what that leaves before Pan's pass.
 		const afterCut = (): Piece[] => {
 			const ringJd = PAN_PASS.at - panBefore;
-			if (clean)
-				return [{ x0: cutAt, x1: ringStart, jd0: CUT, jd1: ringJd, r0: 120, r1: RING_RATE }];
-			const fastX = cutAt + BELT_RAMP;
-			const outX = x('to saturn');
+			const outX = clean ? cutAt : x('to saturn');
 			const outJd = ringJd - daysOver(BELT_RATE, RING_RATE, ringStart - outX);
-			const fastJd = outJd - daysOver(BELT_RATE, BELT_RATE, outX - fastX);
+			cutJd = outJd - daysOver(BELT_RATE, BELT_RATE, outX - cutAt);
+			const slowing = {
+				x0: outX,
+				x1: ringStart,
+				jd0: outJd,
+				jd1: ringJd,
+				r0: BELT_RATE,
+				r1: RING_RATE
+			};
+			if (clean) return [slowing];
 			return [
-				{ x0: cutAt, x1: fastX, jd0: CUT, jd1: fastJd, r0: 120, r1: BELT_RATE },
-				{ x0: fastX, x1: outX, jd0: fastJd, jd1: outJd, r0: BELT_RATE, r1: BELT_RATE },
-				{ x0: outX, x1: ringStart, jd0: outJd, jd1: ringJd, r0: BELT_RATE, r1: RING_RATE }
+				{ x0: cutAt, x1: outX, jd0: cutJd, jd1: outJd, r0: BELT_RATE, r1: BELT_RATE },
+				slowing
 			];
 		};
 		const pieces: Piece[] = [
@@ -766,9 +773,10 @@ const scenario: Scenario = {
 					if (s < x('lift') + 3) return CURIOSITY;
 					if (s < phobosStart + 5) return MARS;
 					// The new focus at the cut itself, while labels and lines are faded
-					// out: what it brings in comes in unseen, and fades in after.
+					// out: what it brings in comes in unseen, and fades in after. Pan,
+					// not Saturn, so that its shape model is in for the pass.
 					if (s < cutAt) return PHOBOS;
-					if (s < nhStart - 2) return SATURN;
+					if (s < nhStart - 2) return PAN;
 					if (s < outStart + 6) return NEW_HORIZONS;
 					return SUN_ID;
 				},
