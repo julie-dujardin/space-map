@@ -58,6 +58,21 @@ const MAX_AGE_MS = 5 * 60_000;
 
 let cached: { at: number; promise: Promise<ActivityFile | null> } | null = null;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The feed comes from a separately deployed poller, which can lag the site
+ *  or write a broken file: a missing table reads as empty, so a page never
+ *  fails on it. */
+function readActivity(body: unknown): ActivityFile | null {
+	if (!isRecord(body)) return null;
+	return {
+		...(body as unknown as ActivityFile),
+		objects: isRecord(body.objects) ? (body.objects as ActivityFile['objects']) : {},
+		history: isRecord(body.history) ? (body.history as ActivityFile['history']) : {}
+	};
+}
+
 /** The feed, refetched once it is a few minutes old. Null when unreachable:
  *  the panel then shows the status without a contact time. */
 export function fetchActivity(): Promise<ActivityFile | null> {
@@ -70,7 +85,9 @@ export function fetchActivity(): Promise<ActivityFile | null> {
 				console.warn(`activity: fetch failed (${r.status})`);
 				return null;
 			}
-			return (await r.json()) as ActivityFile;
+			const file = readActivity(await r.json());
+			if (!file) console.warn('activity: not a feed file');
+			return file;
 		} catch (e) {
 			console.warn('activity: fetch failed', e);
 			return null;
