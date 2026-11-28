@@ -15,7 +15,7 @@
 	import { formatKm } from '#lib/format/distance.ts';
 	import { formatDuration } from '#lib/format/duration.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
-	import { massReading } from '#lib/format/readings.ts';
+	import { massReading, type Reading } from '#lib/format/readings.ts';
 	import { binarySystemMass, binarySystemMassNote } from './kit/body-rows';
 
 	const CONFIDENCE_LABEL: Record<string, () => string> = {
@@ -49,7 +49,7 @@
 		 *  has, and the section stands. */
 		get: (g: GlobalObjectData) => unknown;
 		/** The figure, formatted; undefined leaves the row out. */
-		value: (g: GlobalObjectData) => string | undefined;
+		value: (g: GlobalObjectData) => Reading | undefined;
 		/** The word after a figure that is not a measurement. */
 		note?: (g: GlobalObjectData) => string | undefined;
 	}
@@ -58,7 +58,7 @@
 		label: () => string,
 		tooltip: () => string,
 		get: (g: GlobalObjectData) => T | null | undefined,
-		format: (published: T, g: GlobalObjectData) => string | undefined
+		format: (published: T, g: GlobalObjectData) => string | Reading | undefined
 	): BinaryRow {
 		return {
 			label,
@@ -66,7 +66,9 @@
 			get,
 			value: (g) => {
 				const published = get(g);
-				return published == null ? undefined : format(published, g);
+				if (published == null) return undefined;
+				const shown = format(published, g);
+				return typeof shown === 'string' ? { value: shown } : shown;
 			}
 		};
 	}
@@ -133,11 +135,8 @@
 			(hours) => formatDuration(hours / 24)
 		),
 		{
-			...row(
-				m.binary_system_mass,
-				m.tooltip_binary_system_mass,
-				binarySystemMass,
-				(mass) => massReading(mass).value
+			...row(m.binary_system_mass, m.tooltip_binary_system_mass, binarySystemMass, (mass) =>
+				massReading(mass)
 			),
 			note: binarySystemMassNote
 		}
@@ -162,8 +161,8 @@
 	let rows = $derived.by(() => {
 		const g = global;
 		if (!g) return [];
-		return ROWS.map((entry) => ({ entry, value: entry.value(g), note: entry.note?.(g) })).filter(
-			(rendered) => rendered.value !== undefined
+		return ROWS.map((entry) => ({ entry, reading: entry.value(g), note: entry.note?.(g) })).filter(
+			(rendered) => rendered.reading !== undefined
 		);
 	});
 
@@ -177,8 +176,14 @@
 
 {#if hasContent}
 	<Section title={m.binary_system()}>
-		{#each rows as { entry, value, note }, i (i)}
-			<Row label={entry.label()} tooltip={entry.tooltip()} {value} {note} />
+		{#each rows as { entry, reading, note }, i (i)}
+			<Row
+				label={entry.label()}
+				tooltip={entry.tooltip()}
+				value={reading?.value}
+				valueTooltip={reading?.tooltip}
+				{note}
+			/>
 		{/each}
 		{#if page}
 			<Row label={m.binary_catalogue_entry()}>

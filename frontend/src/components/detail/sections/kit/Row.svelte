@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { ucfirst } from '#lib/format/quantities.ts';
+	import Hinted from './Hinted.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -37,22 +37,9 @@
 	let shownLabel = $derived(labelIsName ? label : ucfirst(label));
 </script>
 
-{#snippet hinted(text: string, hint: string)}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<span class="cursor-help decoration-dotted underline underline-offset-2" {...props}>
-					{text}
-				</span>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{hint}</Tooltip.Content>
-	</Tooltip.Root>
-{/snippet}
-
 <dt class="text-muted-foreground">
 	{#if tooltip}
-		{@render hinted(shownLabel, tooltip)}
+		<Hinted text={shownLabel} hint={tooltip} />
 	{:else}
 		{shownLabel}
 	{/if}
@@ -61,7 +48,7 @@
 	{#if children}
 		{@render children()}
 	{:else if valueTooltip && value}
-		{@render hinted(value, valueTooltip)}
+		<Hinted text={value} hint={valueTooltip} />
 	{:else}
 		{value}
 	{/if}

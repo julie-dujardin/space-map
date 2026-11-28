@@ -19,8 +19,6 @@
 		degreeParts,
 		dipoleMomentNote,
 		fieldKindLabel,
-		fieldParts,
-		fieldStrengthNote,
 		massRateParts,
 		measurement,
 		momentParts,
@@ -32,6 +30,7 @@
 	import { ageParts } from '#lib/format/age.ts';
 	import { kmParts } from '#lib/format/distance.ts';
 	import { isolatedQuantity } from '#lib/format/quantities.ts';
+	import { fieldReading, type Reading } from '#lib/format/readings.ts';
 
 	interface ActivityRow {
 		/** Reads the whole block, so a row that names its own subject can decide
@@ -42,8 +41,23 @@
 		/** What this particular figure is: its qualifier, what it comes to
 		 *  against Earth, how long ago it is in words. */
 		note?: (a: ActivityBlock) => string | undefined;
+		/** What the quantity is, for the label. */
+		definition?: (a: ActivityBlock) => string | undefined;
 		/** The one row whose value is another body, rendered as a link to it. */
 		ref?: (a: ActivityBlock) => string | undefined;
+	}
+
+	/** A row whose figure has the reading of its kind. */
+	function read(
+		label: () => string,
+		reading: (a: ActivityBlock) => Reading | undefined
+	): ActivityRow {
+		return {
+			label,
+			value: (a) => reading(a)?.value,
+			note: (a) => reading(a)?.tooltip,
+			definition: (a) => reading(a)?.definition
+		};
 	}
 
 	/** A row stating one published measurement. */
@@ -132,12 +146,10 @@
 			label: m.activity_magnetic_field,
 			value: (a) => (a.magnetism ? fieldKindLabel(a.magnetism.kind) : undefined)
 		},
-		measured(
-			m.activity_surface_field,
-			(a) => a.magnetism?.surface_field_t,
-			fieldParts,
-			fieldStrengthNote
-		),
+		read(m.activity_surface_field, (a) => {
+			const field = a.magnetism?.surface_field_t;
+			return field ? fieldReading(field) : undefined;
+		}),
 		measured(
 			m.activity_dipole_moment,
 			(a) => a.magnetism?.dipole_moment_a_m2,
@@ -176,6 +188,11 @@
 			<BodyRefLink id={ref} />
 		</Row>
 	{:else if value !== undefined}
-		<Row label={row.label(activity)} valueTooltip={row.note?.(activity)} {value} />
+		<Row
+			label={row.label(activity)}
+			tooltip={row.definition?.(activity)}
+			valueTooltip={row.note?.(activity)}
+			{value}
+		/>
 	{/if}
 {/each}

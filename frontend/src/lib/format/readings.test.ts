@@ -95,6 +95,12 @@ describe('a mass', () => {
 		expect(plain(massReading({ value: 10.66, unit: 'exagram' }).value)).toBe('1.07×10¹⁶ kg');
 	});
 
+	it('keeps the text of a published unit with no factor', () => {
+		expect(massReading({ value: 2, unit: 'unknown_unit' }, { text: '≈ 2' })).toEqual({
+			value: '≈ 2'
+		});
+	});
+
 	it('compares a figure that its source writes, with its errors', () => {
 		const e = EARTH_MASS_KG;
 		const reading = massReading(1.055 * e, {

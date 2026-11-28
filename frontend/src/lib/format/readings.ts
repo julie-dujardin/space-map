@@ -109,7 +109,8 @@ export function massReading(
 ): Reading {
 	if (typeof mass !== 'number') {
 		const kg = massKg(mass);
-		return kg === null ? { value: formatQuantity(mass) } : massReading(kg, { text, self });
+		if (kg === null) return { value: text ?? formatQuantity(mass) };
+		return massReading(kg, { text, upperError, lowerError, self });
 	}
 	return {
 		value: text ?? formatMass(mass),

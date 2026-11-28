@@ -7,7 +7,6 @@ import { formatPressure } from '#lib/format/pressure.ts';
 import { formatDoseRate } from '#lib/format/radiation.ts';
 import {
 	fieldKindLabel,
-	fieldParts,
 	powerParts,
 	statusLabel,
 	tectonicStyleLabel,
@@ -15,13 +14,17 @@ import {
 	volcanismLabel
 } from '#lib/format/activity.ts';
 import { ucfirst } from '#lib/format/quantities.ts';
+import { fieldReading, pressureReading, type Reading } from '#lib/format/readings.ts';
 import { oceanVolume } from '../../charts/OceanVolumeChart.svelte';
 import * as m from '#lib/paraglide/messages.js';
 
 /** What each page reads off a member's activity. Keyed by property so a new
  *  collection has to name its own figure instead of falling through blank; the
  *  three pages handled above read the member's own fields, not its activity. */
-const ACTIVITY_FIGURE: Record<PropertyKind, (activity: MemberActivity) => string | undefined> = {
+const ACTIVITY_FIGURE: Record<
+	PropertyKind,
+	(activity: MemberActivity) => Reading | string | undefined
+> = {
 	atmospheres: () => undefined,
 	oceans: () => undefined,
 	radiation: () => undefined,
@@ -35,9 +38,21 @@ const ACTIVITY_FIGURE: Record<PropertyKind, (activity: MemberActivity) => string
 export function propertyFigure(
 	member: NotableMemberEntry,
 	property: PropertyKind | null
-): string | undefined {
+): Reading | undefined {
+	const figure = memberFigure(member, property);
+	if (typeof figure !== 'string') return figure;
+	return figure ? { value: figure } : undefined;
+}
+
+function memberFigure(
+	member: NotableMemberEntry,
+	property: PropertyKind | null
+): Reading | string | undefined {
 	if (member.ocean) return oceanVolume(member.ocean.volume_km3);
-	if (member.atmosphere_pressure) return formatPressure(member.atmosphere_pressure.pa);
+	const pressure = member.atmosphere_pressure;
+	// A pressure with no figure shows as unknown.
+	if (pressure)
+		return formatPressure(pressure.pa) ? pressureReading(pressure, { card: true }) : undefined;
 	if (property === 'radiation') return radiation(member.radiation);
 	const activity = member.activity;
 	if (!activity || !property) return undefined;
@@ -46,12 +61,11 @@ export function propertyFigure(
 
 /** The field a reader could stand on the body and measure, or — where nobody
  *  has — what kind of field it is at all. */
-function magnetism(field: MemberActivity['magnetism']): string | undefined {
+function magnetism(field: MemberActivity['magnetism']): Reading | string | undefined {
 	if (!field) return undefined;
 	if (field.surface_field_t == null) return ucfirst(fieldKindLabel(field.kind));
-	const reading = fieldParts(field.surface_field_t);
-	const text = `${reading.value} ${reading.unit}`;
-	return field.surface_field_t_upper_limit ? `< ${text}` : text;
+	const upper_limit = field.surface_field_t_upper_limit;
+	return fieldReading({ value: field.surface_field_t, upper_limit }, { card: true });
 }
 
 /** How the crust behaves, qualified where nobody has watched it do so —

@@ -25,6 +25,7 @@
 	import { formatDistance } from '#lib/format/distance.ts';
 	import { formatDuration } from '#lib/format/duration.ts';
 	import { formatQuantity } from '#lib/format/quantities.ts';
+	import { diameterReading } from '#lib/format/readings.ts';
 	import { massRow, nominalNote } from './kit/body-rows';
 	import { formatProbeState, probeState, type ProbeState } from '#lib/format/satellite.ts';
 	import { describeLastContact, formatLastContact } from '#lib/format/contact.ts';
@@ -179,23 +180,23 @@
 		// pictures. A triaxial body shows its mean; the Physical panel has the axes.
 		const radiusKm = meanRadiusKm(global);
 		const mass = massRow(global);
+		const size = { card: true, planet: global?.type !== 'star', self: global?.id };
 		if (radiusKm != null)
 			out.push({
 				label: m.diameter(),
-				value: formatQuantity({ value: radiusKm * 2, unit: 'kilometre' }, true),
+				...diameterReading(radiusKm * 2, size),
 				note: nominalNote(global?.radii_nominal)
 			});
-		else if (sbdb?.H != null)
+		else if (sbdb?.H != null) {
 			// No measured size: the H-magnitude estimate, as in the Physical panel.
+			const km = diameterKmFromH(sbdb.H, sbdb.albedo || undefined);
+			const { value, tooltip } = diameterReading(km, size);
 			out.push({
 				label: m.diameter(),
-				value: formatQuantity(
-					{ value: diameterKmFromH(sbdb.H, sbdb.albedo ?? undefined), unit: 'kilometre' },
-					true
-				),
-				tooltip: m.tooltip_diameter_estimated()
+				value,
+				tooltip: [m.tooltip_diameter_estimated(), tooltip].filter(Boolean).join(' — ')
 			});
-		else if (mass)
+		} else if (mass)
 			out.push({
 				label: mass.label,
 				value: mass.value,

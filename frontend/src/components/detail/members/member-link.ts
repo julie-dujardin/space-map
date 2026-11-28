@@ -5,7 +5,7 @@
  */
 import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 import type { LocalizedGroupData } from '#lib/fetch/groups/details.ts';
-import { formatQuantity } from '#lib/format/quantities.ts';
+import { diameterReading, type Reading } from '#lib/format/readings.ts';
 
 /** The row's label: the locale's override, else the exported English name.
  *  Keyed the way the export writes the map — group slug, then feature, then id,
@@ -39,15 +39,16 @@ export function systemMemberNames(
 	);
 }
 
-/** The right-hand column of a member row, as text. */
+/** The right-hand column of a member row. */
 export interface MemberFigures {
-	diameter?: string;
+	diameter?: Reading;
 	year?: string;
 }
 
-/** A diameter as the member lists write it. */
-export function formatDiameterKm(km: number): string {
-	return formatQuantity({ value: km, unit: 'kilometre' }, true);
+/** A diameter as the member lists write it, of the body `self`. A list mixes
+ *  stars and planets, so it reads on the ladder of the lineup beside it. */
+export function memberDiameter(km: number, self?: string): Reading {
+	return diameterReading(km, { card: true, self });
 }
 
 /** The entry's diameter in km. With no diameter, twice the mean of its radii. */
@@ -67,7 +68,7 @@ export function yearOf(date?: string): string | undefined {
 export function entryFigures(entry: NotableMemberEntry): MemberFigures {
 	const km = entryDiameterKm(entry);
 	return {
-		diameter: km === undefined ? undefined : formatDiameterKm(km),
+		diameter: km === undefined ? undefined : memberDiameter(km, entry.id),
 		year: yearOf(entry.first_obs)
 	};
 }

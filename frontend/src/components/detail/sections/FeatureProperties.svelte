@@ -4,6 +4,7 @@
 	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 	import { localizeFeatures, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
 	import { formatDegrees, formatQuantity } from '#lib/format/quantities.ts';
+	import { diameterReading, type Reading } from '#lib/format/readings.ts';
 	import { formatApprovalDate } from '#lib/format/date.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -38,14 +39,12 @@
 	let contains = $derived(localizeFeatures(glb?.contains ?? [], loc));
 	let satelliteFeatures = $derived(localizeFeatures(glb?.satellite_features ?? [], loc));
 
-	let diameterText = $derived.by(() => {
+	// IAU diameters span small craters in metres to maria of thousands of km.
+	let diameter = $derived.by<Reading | null>(() => {
 		if (!feature.diameterM || feature.diameterM <= 0) return null;
-		// IAU diameters span metres (small craters) to thousands of km (maria),
-		// so flip to km once the value is sub-precise in metres.
-		if (feature.diameterM >= 1000) {
-			return formatQuantity({ value: feature.diameterM / 1000, unit: 'kilometre' });
-		}
-		return formatQuantity({ value: feature.diameterM, unit: 'metre' });
+		if (feature.diameterM >= 1000)
+			return diameterReading(feature.diameterM / 1000, { planet: true });
+		return { value: formatQuantity({ value: feature.diameterM, unit: 'metre' }) };
 	});
 	let coordsText = $derived(`${formatDegrees(feature.lat)}, ${formatDegrees(feature.lon)}`);
 
@@ -70,12 +69,13 @@
 		'VA',
 		'VI'
 	]);
-	let sizeRow = $derived.by(() => {
+	let sizeRow = $derived.by<(Reading & { label: string }) | null>(() => {
 		if (LINEAR_TYPES.has(feature.typeCode)) {
-			const value = wd?.length ? formatQuantity(wd.length) : diameterText;
+			// A length is not a body size, so it has no comparison.
+			const value = wd?.length ? formatQuantity(wd.length) : diameter?.value;
 			return value ? { label: m.property_name_length(), value } : null;
 		}
-		return diameterText ? { label: m.diameter(), value: diameterText } : null;
+		return diameter ? { label: m.diameter(), ...diameter } : null;
 	});
 
 	// The type row links to that type's collection page. The slug comes from the
@@ -157,7 +157,7 @@
 	</Row>
 	<Row label={m.coordinates()} value={coordsText} />
 	{#if sizeRow}
-		<Row label={sizeRow.label} value={sizeRow.value} />
+		<Row label={sizeRow.label} value={sizeRow.value} valueTooltip={sizeRow.tooltip} />
 	{/if}
 	{#if wd?.vertical_depth}
 		<Row label={m.feature_depth()} value={formatQuantity(wd.vertical_depth)} />

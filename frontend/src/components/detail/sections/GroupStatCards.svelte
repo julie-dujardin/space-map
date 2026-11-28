@@ -34,24 +34,31 @@
 	import { applyFeature, serializeUrl } from '#lib/state/url.ts';
 	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
-	import { formatCompactKm, formatDistance } from '#lib/format/distance.ts';
+	import { formatDistance } from '#lib/format/distance.ts';
+	// A ring system's width is a length, not the size of a body.
+	// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+	import { formatCompactKm } from '#lib/format/distance.ts';
 	import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 	import { EARTH_RADIUS_KM } from '#lib/math/units.ts';
 	import { EARTH_ID } from '#lib/constants.ts';
 	import { earthOceans, oceanVolume } from '../charts/OceanVolumeChart.svelte';
-	import { fieldParts, powerParts } from '#lib/format/activity.ts';
+	import { powerParts } from '#lib/format/activity.ts';
 	import { formatDoseRate } from '#lib/format/radiation.ts';
 	import {
 		asPercent,
-		formatCompactNumber,
 		formatDegrees,
 		formatNumber,
 		formatQuantity,
 		formatShare,
 		formatUnit,
-		earthRatio,
 		joinParts
 	} from '#lib/format/quantities.ts';
+	import {
+		countReading,
+		diameterReading,
+		fieldReading,
+		type Reading
+	} from '#lib/format/readings.ts';
 
 	interface Props {
 		global: GlobalGroupData | null;
@@ -112,12 +119,15 @@
 		return { label, value: formatNumber(n), tooltip };
 	}
 
-	/** A star count: tens of millions do not fit a card in full, so the card
-	 *  shows the compact figure and the tooltip the exact one. */
+	/** A star count. Tens of millions do not fit a card in full. */
 	function stars(label: string, n: number | undefined): Stat | null {
 		if (!n) return null;
-		if (n < 1e6) return { label, value: formatNumber(n) };
-		return { label, value: formatCompactNumber(n), tooltip: formatNumber(n) };
+		return { label, ...countReading(n) };
+	}
+
+	/** A card's tooltip: the body it names, then what its figure comes to. */
+	function named(name: string, reading: Reading): string {
+		return reading.tooltip ? `${name} — ${reading.tooltip}` : name;
 	}
 
 	/** The Stars page: the share of stars with a family, catalogued or estimated. */
@@ -139,10 +149,14 @@
 	function largestStar(g: GlobalGroupData): Stat | null {
 		const largest = g.largest_star;
 		if (!largest || !appState) return null;
+		const reading = diameterReading(2 * largest.radius_sun * SOLAR_RADIUS_KM, {
+			compact: true,
+			self: largest.primary_id
+		});
 		return {
 			label: m.group_stat_largest(),
-			value: formatCompactKm(2 * largest.radius_sun * SOLAR_RADIUS_KM),
-			tooltip: `${bodyName(largest)} — ${m.tooltip_star_vs_sun({ ratio: formatNumber(Math.round(largest.radius_sun)) })}`,
+			value: reading.value,
+			tooltip: named(bodyName(largest), reading),
 			...planetLink(largest)
 		};
 	}
@@ -200,10 +214,15 @@
 				? largest.primary_id
 				: `${largest.primary_type}-${largest.primary_id}`;
 		const name = bodyName({ name: largest.name, primary_id: bodyId });
+		const reading = diameterReading(largest.diameter_km, {
+			card: true,
+			planet: true,
+			self: bodyId
+		});
 		return {
 			label: m.group_stat_largest(),
-			value: formatQuantity({ value: largest.diameter_km, unit: 'kilometre' }, true),
-			tooltip: name,
+			value: reading.value,
+			tooltip: named(name, reading),
 			href: focusHref(appState, bodyId, name),
 			onClick: focusClick(focusObject, bodyId, name)
 		};
@@ -222,14 +241,15 @@
 	function largestPlanet(g: GlobalGroupData): Stat | null {
 		const largest = g.largest_planet;
 		if (!largest || !appState) return null;
-		const vsEarth = earthRatio(largest.radius_earth);
+		const reading = diameterReading(2 * largest.radius_earth * EARTH_RADIUS_KM, {
+			card: true,
+			planet: true,
+			self: largest.primary_id
+		});
 		return {
 			label: m.group_stat_largest(),
-			value: formatQuantity(
-				{ value: 2 * largest.radius_earth * EARTH_RADIUS_KM, unit: 'kilometre' },
-				true
-			),
-			tooltip: vsEarth ? `${bodyName(largest)} — ${vsEarth}` : bodyName(largest),
+			value: reading.value,
+			tooltip: named(bodyName(largest), reading),
 			...planetLink(largest)
 		};
 	}
@@ -282,21 +302,22 @@
 		};
 	}
 
-	/** The body a card points at, with the tab that shows what it is about. */
+	/** The body a card points at, with the tab that shows what it is about.
+	 *  The tooltip gives what a terse label stands for, the body's name, then
+	 *  what the figure comes to. */
 	function bodyCard(
 		label: string,
-		value: string,
+		value: string | Reading,
 		ref: { name: string; primary_id: string } | undefined,
-		tab: 'structure',
-		/** What a terse label stands for, ahead of the body's name. */
-		lead?: string
+		tab: 'structure'
 	): Stat | null {
 		if (!ref || !appState) return null;
 		const name = bodyName(ref);
+		const reading = typeof value === 'string' ? { value } : value;
 		return {
 			label,
-			value,
-			tooltip: lead ? `${lead} — ${name}` : name,
+			value: reading.value,
+			tooltip: [reading.definition, name, reading.tooltip].filter(Boolean).join(' — '),
 			href: focusHref(appState, ref.primary_id, name, tab),
 			onClick: focusClick(focusObject, ref.primary_id, name, { tab })
 		};
@@ -390,10 +411,9 @@
 	function strongestField(g: GlobalGroupData): Stat | null {
 		const strongest = g.strongest_field;
 		if (!strongest) return null;
-		const field = fieldParts(strongest.tesla);
 		return bodyCard(
 			m.group_stat_strongest(),
-			`${field.value} ${field.unit}`,
+			fieldReading({ value: strongest.tesla }),
 			strongest,
 			'structure'
 		);
@@ -404,11 +424,18 @@
 		if (!tilted) return null;
 		return bodyCard(
 			m.group_stat_most_tilted(),
-			formatDegrees(tilted.degrees),
+			{ value: formatDegrees(tilted.degrees), definition: m.tooltip_group_stat_most_tilted() },
 			tilted,
-			'structure',
-			m.tooltip_group_stat_most_tilted()
+			'structure'
 		);
+	}
+
+	/** As `largestFeature`, with its comparison. */
+	function medianDiameter(g: GlobalGroupData): Stat | null {
+		const median = g.median_diameter_km;
+		if (median == null) return null;
+		const reading = diameterReading(median, { card: true, planet: true });
+		return { label: m.group_stat_median_diameter(), ...reading };
 	}
 
 	function largestFeature(g: GlobalGroupData): Stat | null {
@@ -417,10 +444,11 @@
 		const bodyId = `${largest.primary_type}-${largest.primary_id}`;
 		const featureId = parseInt(largest.secondary_id, 10);
 		const name = localized?.largest_feature_name ?? largest.name;
+		const reading = diameterReading(largest.diameter_km, { card: true, planet: true });
 		return {
 			label: m.group_stat_largest(),
-			value: formatQuantity({ value: largest.diameter_km, unit: 'kilometre' }, true),
-			tooltip: name,
+			value: reading.value,
+			tooltip: named(name, reading),
 			href: serializeUrl(applyFeature(appState.view, { bodyId, featureId, featureName: name })),
 			onClick: (e) => openFeature(bodyId, featureId, name, e)
 		};
@@ -612,11 +640,7 @@
 					distance(m.group_stat_moid(), g.median_moid_au, m.tooltip_group_stat_moid())
 				];
 			case 'feature_type':
-				return [
-					members(g, m.group_stat_features()),
-					largestFeature(g),
-					km(m.group_stat_median_diameter(), g.median_diameter_km)
-				];
+				return [members(g, m.group_stat_features()), largestFeature(g), medianDiameter(g)];
 			case 'mission':
 				return [
 					members(g, m.group_stat_craft()),

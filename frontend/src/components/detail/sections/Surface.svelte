@@ -23,11 +23,10 @@
 		joinParts,
 		powerOfTen
 	} from '#lib/format/quantities.ts';
+	import { diameterReading, gravityReading, luminosityReading } from '#lib/format/readings.ts';
 	import { cancerRiskPerYear, formatDoseRate, timeToLethalDose } from '#lib/format/radiation.ts';
-	import { ltrIsolate } from '#lib/format/bidi.ts';
-	import { accelMs2, formatGees, formatMs2, gravityLabel } from '#lib/format/gravity.ts';
+	import { gravityLabel } from '#lib/format/gravity.ts';
 	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
-	import { luminosityComparison } from '#lib/format/light.ts';
 	import { diameterKmFromH, BRIGHT_ALBEDO, DARK_ALBEDO } from '#lib/math/h-magnitude.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
@@ -46,25 +45,27 @@
 	// Body rows are for bodies only — a craft's dimensions belong to the
 	// Spacecraft section.
 	let natural = $derived(isNaturalBodyType(global?.type));
+	let planet = $derived(global?.type !== 'star');
+	let self = $derived(global?.id);
 
-	// {a, b} are the equatorial radii (X, Y); c is along the spin axis, shown
-	// doubled — the section quotes diameters everywhere, one convention. Most
-	// bodies have rotational symmetry (a==b) so the equatorial side collapses
-	// to a single value; truly triaxial bodies (Pan, Phobos, ...) keep both.
+	// {a, b} are the equatorial radii (X, Y) and c is along the spin axis. The
+	// section gives diameters. A triaxial body (Pan, Phobos) keeps both
+	// equatorial axes and reads against their mean.
 	let diameterRows = $derived.by(() => {
 		if (!radii) return null;
 		const { a, b, c } = radii;
-		const unit = formatUnit('kilometre');
-		const km = (value: string) => joinParts({ value, unit });
-		if (a === b && b === c) {
-			return [{ label: m.diameter(), value: km(formatNumber(2 * a)) }];
-		}
-		const equatorial = km(
-			a === b ? formatNumber(2 * a) : `${formatNumber(2 * a)} × ${formatNumber(2 * b)}`
-		);
+		const size = (km: number, text?: string) => diameterReading(km, { text, planet, self });
+		if (a === b && b === c) return [{ label: m.diameter(), ...size(2 * a) }];
+		const text =
+			a === b
+				? undefined
+				: joinParts({
+						value: `${formatNumber(2 * a)} × ${formatNumber(2 * b)}`,
+						unit: formatUnit('kilometre')
+					});
 		return [
-			{ label: m.equatorial_diameter(), value: equatorial },
-			{ label: m.polar_diameter(), value: km(formatNumber(2 * c)) }
+			{ label: m.equatorial_diameter(), ...size(a + b, text) },
+			{ label: m.polar_diameter(), ...size(2 * c) }
 		];
 	});
 
@@ -185,13 +186,16 @@
 		{#if natural}
 			{#if diameterRows}
 				{#each diameterRows as row (row.label)}
-					<Row label={row.label} value={row.value} note={nominalNote(global?.radii_nominal)} />
+					<Row
+						label={row.label}
+						value={row.value}
+						valueTooltip={row.tooltip}
+						note={nominalNote(global?.radii_nominal)}
+					/>
 				{/each}
 			{:else if sbdb?.diameter}
-				<Row
-					label={m.diameter()}
-					value={formatQuantity({ value: sbdb.diameter, unit: 'kilometre' })}
-				/>
+				{@const reading = diameterReading(sbdb.diameter, { planet, self })}
+				<Row label={m.diameter()} value={reading.value} valueTooltip={reading.tooltip} />
 			{:else}
 				{#if wd?.length}
 					<Row label={m.property_name_length()} value={formatQuantity(wd.length)} />
@@ -209,12 +213,19 @@
 					unit: formatUnit('kilometre', true)
 				})}
 				{@const range = estimatedDiameterKm.range}
+				{@const reading = diameterReading(estimatedDiameterKm.nominal, {
+					text: range
+						? formatReadingSpan(km(estimatedDiameterKm.nominal), km(range[0]), km(range[1]))
+						: joinParts(km(estimatedDiameterKm.nominal)),
+					planet,
+					self
+				})}
 				<Row
 					label={m.diameter()}
-					value={range
-						? formatReadingSpan(km(estimatedDiameterKm.nominal), km(range[0]), km(range[1]))
-						: joinParts(km(estimatedDiameterKm.nominal))}
-					valueTooltip={m.tooltip_diameter_estimated()}
+					value={reading.value}
+					valueTooltip={[m.tooltip_diameter_estimated(), reading.tooltip]
+						.filter(Boolean)
+						.join(' — ')}
 				/>
 			{/if}
 			{#if surfaceAreaKm2 != null}
@@ -224,13 +235,13 @@
 				/>
 			{/if}
 			{#if wd?.surface_gravity}
-				{@const ms2 = accelMs2(wd.surface_gravity)}
-				<!-- Gees, like the stat card: what standing there feels like. The
-				     SI reading rides on the value. -->
+				{@const reading = gravityReading(wd.surface_gravity, global?.atmosphere?.pressure?.level)}
+				<!-- Gees, like the stat card: what standing there feels like. -->
 				<Row
 					label={gravityLabel(global)}
-					value={ms2 === null ? formatQuantity(wd.surface_gravity) : ltrIsolate(formatGees(ms2))}
-					valueTooltip={ms2 === null ? undefined : ltrIsolate(formatMs2(ms2))}
+					tooltip={reading.definition}
+					value={reading.value}
+					valueTooltip={reading.tooltip}
 				/>
 			{/if}
 			{#if wd?.population}
@@ -238,16 +249,19 @@
 			{/if}
 		{/if}
 		{#if luminosity != null}
-			<Row
-				label={m.star_stat_luminosity()}
-				tooltip={m.tooltip_luminosity()}
-				value={formatMeasuredQuantity({
+			{@const reading = luminosityReading(luminosity, {
+				text: formatMeasuredQuantity({
 					value: luminosity,
 					unit: m.symbol_watt(),
 					maxSignificantDigits: 3,
 					power: powerOfTen(luminosity, 3)
-				})}
-				valueTooltip={luminosityComparison(luminosity)}
+				})
+			})}
+			<Row
+				label={m.star_stat_luminosity()}
+				tooltip={m.tooltip_luminosity()}
+				value={reading.value}
+				valueTooltip={reading.tooltip}
 			/>
 		{/if}
 		{#if dose != null}

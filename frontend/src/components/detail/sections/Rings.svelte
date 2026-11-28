@@ -5,9 +5,8 @@
 	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 	import { buildRows, kindSummary, rootSlugs, type RingRow } from '#lib/rings/catalog.ts';
 	import { ringBarWindow } from '#lib/rings/overview-bar.ts';
-	import { formatRingMass } from '#lib/rings/stats.ts';
+	import { ringMassReading } from '#lib/rings/stats.ts';
 	import { formatKm } from '#lib/format/distance.ts';
-	import { joinParts } from '#lib/format/quantities.ts';
 	import { tabHref } from '#lib/state/focus-link.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
@@ -43,7 +42,7 @@
 	let win = $derived(features ? ringBarWindow(features) : null);
 	// The one system-wide figure worth repeating outside the Rings tab: the
 	// span and the named rings are the chart beside it, but the mass is not.
-	let mass = $derived(global?.ring_stats?.mass ? formatRingMass(global.ring_stats.mass) : null);
+	let mass = $derived(global?.ring_stats?.mass ? ringMassReading(global.ring_stats.mass) : null);
 
 	let ringsHref = $derived(tabHref(appState, 'rings'));
 	function openRings(e: MouseEvent) {
@@ -79,9 +78,7 @@
 		<Row label={m.rings_width()} value={formatKm(extent.outer - extent.inner)} />
 		<Row label={m.rings_sections()} value={kindSummary(rows, roots)} />
 		{#if mass}
-			<!-- The ± hangs off the figure, not the label: it qualifies that number
-			     rather than what the row is about. -->
-			<Row label={m.property_name_mass()} value={joinParts(mass)} valueTooltip={mass.note} />
+			<Row label={m.property_name_mass()} value={mass.value} valueTooltip={mass.tooltip} />
 		{/if}
 	</Section>
 {/if}

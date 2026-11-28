@@ -387,12 +387,14 @@
 			<Row
 				label={m.perigee()}
 				value={formatQuantity({ value: celestrak.perigee, unit: 'kilometre' }, true)}
+				tooltip={m.tooltip_perigee()}
 			/>
 		{/if}
 		{#if showApogeePerigee && celestrak?.apogee != null}
 			<Row
 				label={m.apogee()}
 				value={formatQuantity({ value: celestrak.apogee, unit: 'kilometre' }, true)}
+				tooltip={m.tooltip_apogee()}
 			/>
 		{/if}
 		{#if orbit?.tp != null}

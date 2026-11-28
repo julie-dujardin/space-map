@@ -4,6 +4,7 @@
   target list so the row look lives in one place.
 -->
 <script module lang="ts">
+	import Hinted from '../sections/kit/Hinted.svelte';
 	import type { MemberFigures } from './member-link';
 
 	export { memberFigures };
@@ -45,8 +46,10 @@
 <!-- The right-hand column of a plain member row. With `dash`, a row with no
      figure shows a dash. A list passes false when no row has a figure. -->
 {#snippet memberFigures(row: MemberFigures, dash: boolean)}
-	{#if row.diameter}
-		<span>{row.diameter}</span>
+	{#if row.diameter?.tooltip}
+		<Hinted text={row.diameter.value} hint={row.diameter.tooltip} inLink />
+	{:else if row.diameter}
+		<span>{row.diameter.value}</span>
 	{/if}
 	{#if row.year}
 		<span class="text-muted-foreground">{row.year}</span>

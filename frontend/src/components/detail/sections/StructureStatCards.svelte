@@ -19,8 +19,6 @@
 	import type { GlobalObjectData, Measurement } from '#lib/fetch/objects/object-data.ts';
 	import {
 		fieldKindLabel,
-		fieldParts,
-		fieldStrengthNote,
 		headline,
 		measurement,
 		type PartsOf,
@@ -29,23 +27,12 @@
 		statusLabel,
 		volcanismKindLabel
 	} from '#lib/format/activity.ts';
-	import {
-		formatEarthRatio,
-		formatPressure,
-		pressureLevelLabel,
-		pressureLevelTooltip
-	} from '#lib/format/pressure.ts';
-	import {
-		accelMs2,
-		formatGees,
-		formatMs2,
-		gravityLabel,
-		gravityTooltip
-	} from '#lib/format/gravity.ts';
+	import { pressureLevelLabel } from '#lib/format/pressure.ts';
+	import { accelMs2, gravityLabel } from '#lib/format/gravity.ts';
+	import { fieldReading, gravityReading, pressureReading } from '#lib/format/readings.ts';
 	import { nominalNote } from './kit/body-rows';
 	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
 	import { ucfirst } from '#lib/format/quantities.ts';
-	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { G_KM3_KG_S2 } from '#lib/math/travel/constants.ts';
 
 	interface Props {
@@ -67,8 +54,7 @@
 		const nominal = publishedMs2 === null && nominalInputs;
 		return {
 			label: gravityLabel(global),
-			value: ltrIsolate(formatGees(ms2)),
-			tooltip: `${gravityTooltip(global)} — ${ltrIsolate(formatMs2(ms2))}`,
+			...gravityReading(ms2, global?.atmosphere?.pressure?.level, { card: true }),
 			note: nominalNote(nominal)
 		};
 	});
@@ -91,12 +77,7 @@
 		if (!pressure) return null;
 		return {
 			label: pressureLevelLabel(pressure.level),
-			value: ltrIsolate(
-				`${pressure.qualifier === 'upper_limit' ? '<' : '≈'} ${formatPressure(pressure.pa)}`
-			),
-			tooltip: [pressureLevelTooltip(pressure.level), formatEarthRatio(pressure.pa)]
-				.filter(Boolean)
-				.join(' — ')
+			...pressureReading(pressure, { card: true })
 		};
 	});
 
@@ -136,15 +117,8 @@
 		// What kind of field it is stays in the row below — the card carries the
 		// strength, and its tooltip the published width and the Earth comparison.
 		const field = magnetism && magnetism.kind !== 'none' ? magnetism.surface_field_t : undefined;
-		if (magnetism && field) {
-			return {
-				label: m.activity_magnetic_field(),
-				...reading(field, fieldParts, {
-					lead: m.tooltip_magnetic_field_strength(),
-					note: fieldStrengthNote(field)
-				})
-			};
-		}
+		if (magnetism && field)
+			return { label: m.activity_magnetic_field(), ...fieldReading(field, { card: true }) };
 
 		// The kind on the label and the rung under it, so the card never reads
 		// "Volcanism: Volcanism" the way a row once did. Both vocabularies are

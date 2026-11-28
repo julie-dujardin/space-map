@@ -20,6 +20,26 @@ const PLACEMENT_WRITERS = {
 	message: 'Only lib/scene/position writes the place of a body: ask ctx.place().'
 };
 
+/** A value of a kind with a reading shows the tooltip of its kind. */
+const READING_PARTS = [
+	['mass', ['formatMass', 'formatMassRange', 'massComparison', 'sizeComparison']],
+	['distance', ['formatCompactKm']],
+	['density', ['densityComparison']],
+	['light', ['formatLuminosity', 'luminosityComparison']],
+	['age', ['formedAgo']],
+	['gravity', ['formatGees', 'formatMs2']],
+	['pressure', ['pressureLevelTooltip', 'formatEarthRatio']],
+	['activity', ['fieldStrengthNote']]
+].map(([module, importNames]) => ({
+	group: [`\\#lib/format/${module}`, `**/format/${module}`].flatMap((path) => [
+		path,
+		`${path}.ts`,
+		`${path}.js`
+	]),
+	importNames,
+	message: 'Show this value with its reading from #lib/format/readings.'
+}));
+
 export default ts.config(
 	js.configs.recommended,
 	...ts.configs.recommended,
@@ -94,6 +114,23 @@ export default ts.config(
 			'@typescript-eslint/no-restricted-imports': [
 				'error',
 				{ patterns: [HOST_APP, PLACEMENT_WRITERS] }
+			]
+		}
+	},
+	{
+		// A panel shows a value with the reading of its kind. The charts label
+		// their hover points from the raw parts.
+		files: ['src/components/detail/**'],
+		ignores: [
+			'**/*.test.ts',
+			'src/components/detail/charts/BodyLineup.svelte',
+			'src/components/detail/charts/PlanetMassChart.svelte',
+			'src/components/detail/charts/SolarSystemMassChart.svelte'
+		],
+		rules: {
+			'@typescript-eslint/no-restricted-imports': [
+				'error',
+				{ patterns: [PLACEMENT_WRITERS, ...READING_PARTS] }
 			]
 		}
 	},

@@ -10,8 +10,7 @@
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
 	import type { RingStats } from '#lib/fetch/objects/object-data.ts';
-	import { joinParts } from '#lib/format/quantities.ts';
-	import { formatRingMass } from '#lib/rings/stats.ts';
+	import { ringMassReading } from '#lib/rings/stats.ts';
 	import { formatKm, formatKmRange } from '#lib/format/distance.ts';
 
 	interface Props {
@@ -21,8 +20,7 @@
 
 	let massStat = $derived.by<Stat | null>(() => {
 		if (!stats?.mass) return null;
-		const { note, ...parts } = formatRingMass(stats.mass);
-		return { label: m.property_name_mass(), value: joinParts(parts), tooltip: note };
+		return { label: m.property_name_mass(), ...ringMassReading(stats.mass) };
 	});
 
 	let thicknessStat = $derived.by<Stat | null>(() => {

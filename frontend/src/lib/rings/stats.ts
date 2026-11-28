@@ -13,6 +13,7 @@ import {
 	powerUnit,
 	type Parts
 } from '#lib/format/quantities.ts';
+import { massReading, type Reading } from '#lib/format/readings.ts';
 
 /** Mass with the hedges its source published, in kilograms and a power of
  *  ten as every body's is ("1.54×10¹⁹ kg"). `note` carries only the
@@ -44,4 +45,14 @@ export function formatRingMass(mass: RingMass): Parts & { note?: string } {
 			? joinParts({ value: `± ${inUnit(mass.uncertainty_kg)}`, ...unit })
 			: undefined;
 	return { value, ...unit, note };
+}
+
+/** The mass with its published ± and its comparison in the tooltip. A bound
+ *  or a range has no comparison. */
+export function ringMassReading(mass: RingMass): Reading {
+	const { note, ...parts } = formatRingMass(mass);
+	const single = !mass.upper_limit && mass.high_kg === undefined;
+	const { value, tooltip } = massReading(mass.low_kg, { text: joinParts(parts) });
+	const notes = [note, single ? tooltip : undefined].filter(Boolean);
+	return { value, tooltip: notes.length ? notes.join(' — ') : undefined };
 }

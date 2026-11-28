@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { systemMemberNames } from './member-link';
+import { entryFigures, systemMemberNames } from './member-link';
 
 describe('systemMemberNames', () => {
 	const members = [
@@ -28,5 +28,20 @@ describe('systemMemberNames', () => {
 			'naif-5': 'Юпитер',
 			'naif-4': 'Mars'
 		});
+	});
+});
+
+const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+
+describe('entryFigures', () => {
+	it('gives a diameter its comparison', () => {
+		const { diameter } = entryFigures({ name: 'Ganymede', diameter_km: 5268.2 });
+		expect(diameter?.value).toBe('5,268 km');
+		expect(diameter?.tooltip?.replace(ISOLATES, '')).toBe("41% of Earth's");
+	});
+
+	it('gives a body too small for the ladder its diameter alone', () => {
+		const { diameter } = entryFigures({ name: 'Dactyl', diameter_km: 1.4 });
+		expect(diameter).toEqual({ value: '1.4 km', tooltip: undefined });
 	});
 });

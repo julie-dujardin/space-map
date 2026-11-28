@@ -9,11 +9,13 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getContext } from 'svelte';
 	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import type { Reading } from '#lib/format/readings.ts';
 	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusObject } from '#lib/state/focusable.ts';
 	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
 	import AtmosphereBandBar from '../charts/AtmosphereBandBar.svelte';
+	import Hinted from './kit/Hinted.svelte';
 	import BodyCutaway from '../charts/BodyCutaway.svelte';
 
 	interface Props {
@@ -23,7 +25,7 @@
 		/** Interior roles this page is about; a thin one gets a drawn floor. */
 		accent?: ReadonlySet<string>;
 		/** The reading under the name — whatever the page ranks by. */
-		figure: (member: NotableMemberEntry) => string | undefined;
+		figure: (member: NotableMemberEntry) => Reading | undefined;
 	}
 	let { members, names, accent, figure }: Props = $props();
 
@@ -68,7 +70,13 @@
 					<div class="min-w-0">
 						<div class="truncate text-sm leading-tight">{name}</div>
 						{#if reading}
-							<div class="text-muted-foreground text-xs tabular-nums">{reading}</div>
+							<div class="text-muted-foreground text-xs tabular-nums">
+								{#if reading.tooltip}
+									<Hinted text={reading.value} hint={reading.tooltip} inLink />
+								{:else}
+									{reading.value}
+								{/if}
+							</div>
 						{:else}
 							<div class="text-muted-subtle text-xs">{m.unknown()}</div>
 						{/if}

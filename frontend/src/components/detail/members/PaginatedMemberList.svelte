@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
-	import { entryDiameterKm, formatDiameterKm, yearOf, type MemberFigures } from './member-link';
+	import { entryDiameterKm, memberDiameter, yearOf, type MemberFigures } from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
 
 	import * as m from '#lib/paraglide/messages.js';
@@ -148,7 +148,11 @@
 	let figures = $derived(
 		rows.map(
 			(r): MemberFigures => ({
-				diameter: r.diameter_km == null ? undefined : formatDiameterKm(r.diameter_km),
+				// A feature row's id is its host body's.
+				diameter:
+					r.diameter_km == null
+						? undefined
+						: memberDiameter(r.diameter_km, r.feature_id == null ? r.id : undefined),
 				year: r.year
 			})
 		)

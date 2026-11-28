@@ -31,10 +31,6 @@ export function gravityLabel(global: GlobalObjectData | null): string {
 	return ((level && GRAVITY_LABEL[level]) || m.gravity_surface)();
 }
 
-export function gravityTooltip(global: GlobalObjectData | null): string {
-	return gravityLevelTooltip(pressureLevel(global));
-}
-
 /** The level a gravity is quoted at, in words. */
 export function gravityLevelTooltip(level: string | undefined): string {
 	return ((level && GRAVITY_TOOLTIP[level]) || m.tooltip_gravity_surface)();

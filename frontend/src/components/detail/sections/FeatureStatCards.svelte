@@ -5,6 +5,7 @@
 	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 	import type { FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
 	import { formatQuantity } from '#lib/format/quantities.ts';
+	import { diameterReading } from '#lib/format/readings.ts';
 
 	interface Props {
 		feature: NomenclatureFeature;
@@ -23,11 +24,10 @@
 			out.push({
 				label: m.diameter(),
 				// The gazetteer spans metre-wide landing stones to 11 000 km rift
-				// systems; metres stop meaning anything past a kilometre.
-				value:
-					diameterM >= 1000
-						? formatQuantity({ value: diameterM / 1000, unit: 'kilometre' }, true)
-						: formatQuantity({ value: diameterM, unit: 'metre' }, true)
+				// systems. Past a kilometre, metres say nothing.
+				...(diameterM >= 1000
+					? diameterReading(diameterM / 1000, { card: true, planet: true })
+					: { value: formatQuantity({ value: diameterM, unit: 'metre' }, true) })
 			});
 
 		const wd = detail?.global?.wikidata;
