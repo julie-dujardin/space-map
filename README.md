@@ -2,7 +2,7 @@
 
 Space Map is a real-time, real-scale, fully continuous map of the solar system & milky way, mapping 182m objects and 16k surface features.
 
-[![inner-system](docs/images/inner-system.png)](https://spacemap.co/)
+https://github.com/user-attachments/assets/46561103-cdfc-477d-8223-541ee3aa1c13
 
 | [![Artemis 2](docs/images/artemis-2.png)](https://spacemap.co/p/121737217/Artemis%20II?at=2026-04-06T22:22:33.709Z,1.5,-14.75,2.9412e-8) | [![Mars](docs/images/mars.png)](https://spacemap.co/b/499/Mars?at=2026-06-03T05:09:05.427Z,-9.72405,91.33456,0.00093713) |
 |:-:|:-:|
