@@ -12,3 +12,4 @@
 | nix | [![nix](nix.png)](https://spacemap.co/b/902/Nix?at=2026-10-28T18:59:23.404Z,-9.91278,-105.83276,0.000025125) |
 | inner-system | [![inner-system](inner-system.png)](https://spacemap.co/) |
 | outer-system | [![outer-system](outer-system.png)](https://spacemap.co/b/10?at=now,46.20563,-166.76342,927.46) |
+| tour | [tour.mp4](tour.mp4): from Curiosity's arm to outside the Milky Way, rendered with `frontend/scripts/render-video.mjs tour` |
