@@ -4,6 +4,9 @@ vi.mock('#lib/paraglide/runtime.js', () => ({ getLocale: () => 'en-US' }));
 
 import {
 	compactParts,
+	compactRounds,
+	earthRatio,
+	earthRatioSpan,
 	formatCompactCurrency,
 	formatCatalogueQuantity,
 	formatCurrency,
@@ -29,6 +32,46 @@ describe('compactParts', () => {
 
 	it('leaves a number with no word as one figure', () => {
 		expect(compactParts(950)).toEqual({ value: '950', unit: '' });
+	});
+
+	it('spells the word out when long', () => {
+		expect(compactParts(1e11, { long: true })).toEqual({
+			value: '100',
+			unit: 'billion',
+			tight: false
+		});
+	});
+
+	it('says when the figure rounds the number', () => {
+		expect(compactRounds(1e11)).toBe(false);
+		expect(compactRounds(180_622_691)).toBe(true);
+	});
+});
+
+describe('a large multiple', () => {
+	const SUN = {
+		times: ({ value, spelled }: { value: string; spelled: string }) =>
+			spelled === 'yes' ? `${value} times the Sun` : `${value}× the Sun`,
+		percent: () => ''
+	};
+
+	it('takes a scale word from a million', () => {
+		expect(plain(earthRatio(999_000, { words: SUN })!)).toBe('999,000× the Sun');
+		expect(plain(earthRatio(999_999, { words: SUN })!)).toBe('1 million times the Sun');
+		expect(plain(earthRatio(4.297e6, { words: SUN })!)).toBe('4.3 million times the Sun');
+	});
+
+	it('gives its errors on the scale of the value', () => {
+		const ratio = (value: number, upper: number, lower: number) =>
+			plain(earthRatio(value, { words: SUN, upperError: upper, lowerError: lower })!);
+		expect(ratio(1.08e12, 0.2e12, 0.14e12)).toBe('1.08 (0.94–1.28) trillion times the Sun');
+		expect(ratio(1.4e9, 0.4e9, 0.4e9)).toBe('(1.40 ± 0.40) billion times the Sun');
+	});
+
+	it('spans on the scale of its high end', () => {
+		expect(plain(earthRatioSpan(5e8, 2e9, { words: SUN })!)).toBe('0.5–2 billion times the Sun');
+		expect(plain(earthRatioSpan(2, 3, { words: SUN })!)).toBe('2–3× the Sun');
+		expect(earthRatioSpan(0.5, 3, { words: SUN })).toBeNull();
 	});
 });
 

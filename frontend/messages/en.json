@@ -53,28 +53,107 @@
 	"activity_surface_field": "Magnetic field strength",
 	"activity_dipole_moment": "Magnetic dipole moment",
 	"earth_percent": "{value} of Earth's",
-	"earth_times": "{value}× Earth",
-	"jupiter_times": "{value}× Jupiter",
+	"earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times Earth", "spelled=*": "{value}× Earth" }
+		}
+	],
+	"jupiter_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times Jupiter", "spelled=*": "{value}× Jupiter" }
+		}
+	],
 	"jupiter_percent": "{value} of Jupiter's",
-	"sun_times": "{value}× the Sun",
+	"sun_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times the Sun", "spelled=*": "{value}× the Sun" }
+		}
+	],
 	"sun_percent": "{value} of the Sun's",
+	"moon_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times the Moon", "spelled=*": "{value}× the Moon" }
+		}
+	],
+	"moon_percent": "{value} of the Moon's",
+	"sun_temperature_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} times the Sun's temperature",
+				"spelled=*": "{value}× the Sun's temperature"
+			}
+		}
+	],
+	"sun_temperature_percent": "{value} of the Sun's temperature",
 	"metallicity_more_heavy_elements": "{value}× more heavy elements than the Sun",
 	"metallicity_less_heavy_elements": "{value}× less heavy elements than the Sun",
 	"metallicity_solar_heavy_elements": "As rich in heavy elements as the Sun",
 	"metallicity_more_iron": "{value}× more iron than the Sun",
 	"metallicity_less_iron": "{value}× less iron than the Sun",
 	"metallicity_solar_iron": "As rich in iron as the Sun",
-	"density_times_air": "{value}× sea-level air",
+	"density_times_air": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} times sea-level air",
+				"spelled=*": "{value}× sea-level air"
+			}
+		}
+	],
 	"density_percent_air": "{value} of sea-level air",
-	"density_times_water": "{value}× water",
+	"density_times_water": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times water", "spelled=*": "{value}× water" }
+		}
+	],
 	"density_percent_water": "{value} of water",
-	"density_times_rock": "{value}× crustal rock",
+	"density_times_rock": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times crustal rock", "spelled=*": "{value}× crustal rock" }
+		}
+	],
 	"density_percent_rock": "{value} of crustal rock",
-	"density_times_iron": "{value}× iron",
+	"density_times_iron": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times iron", "spelled=*": "{value}× iron" }
+		}
+	],
 	"density_percent_iron": "{value} of iron",
-	"density_times_tungsten": "{value}× tungsten",
+	"density_times_tungsten": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} times tungsten", "spelled=*": "{value}× tungsten" }
+		}
+	],
 	"density_percent_tungsten": "{value} of tungsten",
-	"density_times_nucleus": "{value}× an atomic nucleus",
+	"density_times_nucleus": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} times an atomic nucleus",
+				"spelled=*": "{value}× an atomic nucleus"
+			}
+		}
+	],
 	"density_percent_nucleus": "{value} of an atomic nucleus",
 	"activity_dipole_tilt": "Magnetic axis tilt",
 	"symbol_degree": "°",
@@ -84,6 +163,7 @@
 	"activity_age_million_years": "{value} million years ago",
 	"activity_age_thousand_years": "{value} thousand years ago",
 	"age_formed": "Formed {ago}",
+	"age_formed_galaxy": "Formed {ago}",
 	"age_under_billion_years": "Less than {value} billion years ago",
 	"age_under_million_years": "Less than {value} million years ago",
 	"age_under_thousand_years": "Less than {value} thousand years ago",
@@ -377,7 +457,16 @@
 	"group_ring_mass_unknown": "No published estimate for {names}.",
 	"group_ocean_volume_title": "Water per world",
 	"group_ocean_standing_note": "Some of these oceans are inferred rather than detected.",
-	"ocean_earth_times": "{value}× Earth's ocean",
+	"ocean_earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} times Earth's ocean",
+				"spelled=*": "{value}× Earth's ocean"
+			}
+		}
+	],
 	"ocean_earth_percent": "{value} of Earth's ocean",
 	"group_atmosphere_pressure_title": "Pressure per world",
 	"group_atmosphere_pressure_levels": "Quoted at: {levels}.",
@@ -1556,6 +1645,7 @@
 	"network_dsn": "NASA Deep Space Network",
 	"network_estrack": "ESA ESTRACK",
 	"tooltip_orbital_speed": "Current speed along the orbit",
+	"tooltip_mean_orbital_speed": "Average speed over one full orbit",
 	"tooltip_gravity_surface": "Gravity at the surface",
 	"tooltip_gravity_cloud_top": "Gravity at the cloud tops",
 	"tooltip_gravity_photosphere": "Gravity at the photosphere",
@@ -1801,6 +1891,16 @@
 	"symbol_milliarcsecond_per_year": "mas/yr",
 	"symbol_solar_mass_per_year": "M☉/yr",
 	"symbol_light_year": "ly",
+	"spelled_light_years": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "light-year",
+				"countPlural=other": "light-years"
+			}
+		}
+	],
 	"symbol_solar_mass": "M☉",
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",

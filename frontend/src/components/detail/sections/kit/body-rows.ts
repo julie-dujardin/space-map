@@ -5,9 +5,7 @@
  */
 import * as m from '#lib/paraglide/messages.js';
 import type { GlobalObjectData, QuantityWithUnit } from '#lib/fetch/objects/object-data.ts';
-import { densityComparison } from '#lib/format/density.ts';
-import { formatMass, massComparison } from '#lib/format/mass.ts';
-import { formatDensity } from '#lib/format/quantities.ts';
+import { densityReading, massReading } from '#lib/format/readings.ts';
 
 export interface BodyValueRow {
 	label: string;
@@ -29,11 +27,12 @@ export function massRow(global: GlobalObjectData | null): BodyValueRow | null {
 	const kg = global?.mass_kg;
 	if (kg == null) return null;
 	const system = global?.mass_system === true;
+	const { value, tooltip } = massReading(kg, { self: global?.id });
 	return {
 		label: system ? m.binary_system_mass() : m.property_name_mass(),
 		tooltip: system ? m.tooltip_system_mass() : undefined,
-		value: formatMass(kg),
-		valueTooltip: massComparison(kg),
+		value,
+		valueTooltip: tooltip,
 		note: nominalNote(global?.mass_nominal)
 	};
 }
@@ -57,11 +56,12 @@ export function densityRow(global: GlobalObjectData | null): BodyValueRow | null
 	const density = global?.mean_density_g_cm3;
 	if (density == null) return null;
 	const system = global?.mass_system === true;
+	const { value, tooltip } = densityReading(density);
 	return {
 		label: system ? m.system_density() : m.property_name_density(),
 		tooltip: system ? m.tooltip_system_density() : undefined,
-		value: formatDensity(density),
-		valueTooltip: densityComparison(density),
+		value,
+		valueTooltip: tooltip,
 		note: nominalNote(global?.mean_density_nominal)
 	};
 }

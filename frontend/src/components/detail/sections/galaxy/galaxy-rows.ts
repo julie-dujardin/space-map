@@ -27,6 +27,8 @@ import type {
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	compactParts,
+	compactRounds,
+	errorDecimals,
 	formatAtLeast,
 	formatMeasuredQuantity,
 	formatNumber,
@@ -38,7 +40,19 @@ import {
 	sigFigures,
 	type Parts
 } from '#lib/format/quantities.ts';
-import { formatDeclination, formatRightAscension, withBounds } from '#lib/format/star.ts';
+import {
+	ageReading,
+	COMPACT_COUNT,
+	lightYearsReading,
+	solarMassReading,
+	type Reading
+} from '#lib/format/readings.ts';
+import {
+	boundErrors,
+	formatDeclination,
+	formatRightAscension,
+	withBounds
+} from '#lib/format/star.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
 	PC_LY,
@@ -105,17 +119,27 @@ function published(unit: string, power = false): Quantity {
 	};
 }
 
-/** A length that its paper gives in parsecs, in light years. */
-function lightYears(): Quantity {
-	const { ly } = units();
-	const figure = (pc: number): Parts => ({ value: sigFigures(pc * PC_LY), unit: ly });
+/** A length that its paper gives in parsecs, in light years, in `unit`. */
+function lightYears(unit: string): Quantity {
+	const figure = (pc: number): Parts => ({ value: sigFigures(pc * PC_LY), unit });
 	return {
 		figure,
 		reading: ({ value, lower, upper }) =>
 			lower === null || upper === null
 				? isolatedQuantity(figure(value))
-				: withBounds(value * PC_LY, lower * PC_LY, upper * PC_LY, ly, true)
+				: withBounds(value * PC_LY, lower * PC_LY, upper * PC_LY, unit, true)
 	};
+}
+
+/** Light years of `pc` at the digits that `lightYears` writes them, for the
+ *  plural of the unit. A value with bounds rounds at the decimals of its
+ *  smaller error. */
+function shownLightYears(pc: number, lower: number | null = null, upper: number | null = null) {
+	const ly = pc * PC_LY;
+	const errors = lower !== null && upper !== null && boundErrors(ly, lower * PC_LY, upper * PC_LY);
+	if (!errors) return Number(ly.toPrecision(3));
+	const scale = 10 ** errorDecimals(Math.min(errors.upperError, errors.lowerError), true);
+	return Math.round(ly * scale) / scale;
 }
 
 /** A number of objects, written out. */
@@ -129,86 +153,119 @@ function count(): Quantity {
 	};
 }
 
-/** A number of objects too large to write out: "100B". */
-function compactCount(): Quantity {
-	return { figure: compactParts, reading: ({ value }) => isolatedQuantity(compactParts(value)) };
+/** A number of objects too large to write out: "100B", or "100 billion" when
+ *  `long`. */
+function compactCount(long = false): Quantity {
+	const figure = (value: number) => compactParts(value, { long });
+	return { figure, reading: ({ value }) => isolatedQuantity(figure(value)) };
 }
 
-/** The value of a fact: a value with its bounds, a range, or a lower limit. */
-function factValue(fact: GalaxyFact, quantity: Quantity): string | null {
-	const { value, lower, upper } = fact;
+/** A fact in a given quantity. */
+type Written = (quantity: Quantity) => string;
+
+/** How a fact is written: a value with its bounds, a range, or a lower limit.
+ *  Null for a fact with neither a value nor a lower bound. */
+function written({ value, lower, upper }: GalaxyFact): Written | null {
 	if (value !== undefined) {
-		return quantity.reading({ value, lower: lower ?? null, upper: upper ?? null });
+		return (quantity) => quantity.reading({ value, lower: lower ?? null, upper: upper ?? null });
 	}
 	if (lower === undefined) return null;
-	if (upper === undefined) return formatAtLeast(isolatedQuantity(quantity.figure(lower)));
-	return formatSpan(quantity.figure(lower), quantity.figure(upper));
+	if (upper === undefined) {
+		return (quantity) => formatAtLeast(isolatedQuantity(quantity.figure(lower)));
+	}
+	return (quantity) => formatSpan(quantity.figure(lower), quantity.figure(upper));
 }
+
+/** The value of a fact and its tooltip. */
+type FactReading = (write: Written, fact: GalaxyFact) => Reading;
 
 interface FactRow {
 	name: string;
 	label: () => string;
-	quantity: () => Quantity;
+	reading: FactReading;
 }
 
 const solarMass = () => published(m.symbol_solar_mass(), true);
-const perStar = () => published('');
+
+const plain =
+	(quantity: () => Quantity): FactReading =>
+	(write) => ({ value: write(quantity()) });
+const age: FactReading = (write) => ageReading((unit) => write(published(unit)), { galaxy: true });
+/** The plural of the unit follows the value, else the end of the range. */
+const length: FactReading = (write, { value, lower, upper }) =>
+	lightYearsReading(
+		value === undefined ? shownLightYears((upper ?? lower)!) : shownLightYears(value, lower, upper),
+		(unit) => write(lightYears(unit))
+	);
+const mass: FactReading = (write, fact) => solarMassReading(write(solarMass()), fact);
+/** A count as `countReading` writes it. The value or the end of its range
+ *  sets the threshold. The tooltip also writes the count out where the
+ *  compact form drops its bounds, or rounds a count that is not an estimate. */
+const manyObjects: FactReading = (write, { value, lower, upper, estimate }) => {
+	if ((value ?? upper ?? lower!) < COMPACT_COUNT) return { value: write(count()) };
+	const bounded = value !== undefined && lower != null && upper != null;
+	const rounded = [value, lower, upper].some((n) => n != null && compactRounds(n));
+	const exact = bounded || (rounded && !estimate) ? write(count()) : undefined;
+	const compact = write(compactCount());
+	const spelled = write(compactCount(true));
+	if (spelled === compact) return { value: compact, tooltip: exact };
+	return { value: compact, tooltip: exact ? `${spelled} — ${exact}` : spelled };
+};
+const perStar = plain(() => published(''));
 
 /** The facts of each section, in row order. A fact that the entry lacks has no row. */
 const FACT_ROWS: Record<string, FactRow[]> = {
-	classification: [
-		{ name: 'age', label: m.star_row_age, quantity: () => published(units().gigayear) }
-	],
+	classification: [{ name: 'age', label: m.star_row_age, reading: age }],
 	structure: [
-		{ name: 'half_light_radius', label: m.galaxy_row_half_light_radius, quantity: lightYears },
-		{ name: 'scale_length', label: m.galaxy_row_scale_length, quantity: lightYears },
+		{ name: 'half_light_radius', label: m.galaxy_row_half_light_radius, reading: length },
+		{ name: 'scale_length', label: m.galaxy_row_scale_length, reading: length },
 		{
 			name: 'thin_disc_scale_height',
 			label: m.galaxy_row_thin_disc_scale_height,
-			quantity: lightYears
+			reading: length
 		},
 		{
 			name: 'thick_disc_scale_height',
 			label: m.galaxy_row_thick_disc_scale_height,
-			quantity: lightYears
+			reading: length
 		},
-		{ name: 'disc_radius', label: m.galaxy_row_disc_radius, quantity: lightYears },
-		{ name: 'bar_half_length', label: m.galaxy_row_bar_half_length, quantity: lightYears }
+		{ name: 'disc_radius', label: m.galaxy_row_disc_radius, reading: length },
+		{ name: 'bar_half_length', label: m.galaxy_row_bar_half_length, reading: length }
 	],
 	mass: [
-		{ name: 'stellar_halo_mass', label: m.galaxy_row_stellar_halo_mass, quantity: solarMass },
-		{ name: 'black_hole_mass', label: m.galaxy_row_black_hole_mass, quantity: solarMass }
+		{ name: 'stellar_halo_mass', label: m.galaxy_row_stellar_halo_mass, reading: mass },
+		{ name: 'black_hole_mass', label: m.galaxy_row_black_hole_mass, reading: mass }
 	],
 	rotation: [
 		{
 			name: 'circular_speed',
 			label: m.galaxy_row_circular_speed,
-			quantity: () => published(units().kms)
+			reading: plain(() => published(units().kms))
 		},
 		{
 			name: 'orbital_period',
 			label: m.galaxy_row_orbital_period,
-			quantity: () => published(m.symbol_megaannum())
+			reading: plain(() => published(m.symbol_megaannum()))
 		}
 	],
-	stars: [{ name: 'star_count', label: m.group_stat_stars, quantity: compactCount }],
+	stars: [{ name: 'star_count', label: m.group_stat_stars, reading: manyObjects }],
 	population: [
 		{
 			name: 'supernova_rate',
 			label: m.galaxy_row_supernova_rate,
-			quantity: () => published(m.galaxy_unit_per_century())
+			reading: plain(() => published(m.galaxy_unit_per_century()))
 		},
-		{ name: 'planets_per_star', label: m.galaxy_row_planets_per_star, quantity: perStar },
+		{ name: 'planets_per_star', label: m.galaxy_row_planets_per_star, reading: perStar },
 		{
 			name: 'free_floating_planets_per_star',
 			label: m.galaxy_row_free_floating_planets_per_star,
-			quantity: perStar
+			reading: perStar
 		},
-		{ name: 'planet_count', label: m.group_stat_planets, quantity: compactCount }
+		{ name: 'planet_count', label: m.group_stat_planets, reading: manyObjects }
 	],
 	companions: [
-		{ name: 'globular_clusters', label: m.galaxy_row_globular_clusters, quantity: count },
-		{ name: 'satellite_galaxies', label: m.galaxy_row_satellite_galaxies, quantity: count }
+		{ name: 'globular_clusters', label: m.galaxy_row_globular_clusters, reading: plain(count) },
+		{ name: 'satellite_galaxies', label: m.galaxy_row_satellite_galaxies, reading: plain(count) }
 	]
 };
 
@@ -220,12 +277,12 @@ interface CitedRow {
 
 function factRow(spec: FactRow, entry: GalaxyEntry | null): CitedRow | null {
 	const fact = entry?.facts?.[spec.name];
-	const value = fact && factValue(fact, spec.quantity());
-	if (!fact || !value) return null;
+	const write = fact && written(fact);
+	if (!fact || !write) return null;
 	return {
 		row: {
 			label: spec.label(),
-			value,
+			...spec.reading(write, fact),
 			note: fact.estimate ? m.exoplanet_estimated() : undefined
 		},
 		works: fact.references
@@ -236,20 +293,23 @@ function factRows(section: string, entry: GalaxyEntry | null): (CitedRow | null)
 	return FACT_ROWS[section].map((spec) => factRow(spec, entry));
 }
 
-/** A row of a value of the Redshift row, with the works of its column group. */
+/** A row of a value of the Redshift row, with the works of its column group.
+ *  A string is a value with no tooltip. */
 function groupRow(
 	label: string,
-	value: string | null,
+	reading: Reading | string | null,
 	group: GalaxyGroup,
 	entry: GalaxyEntry | null
 ): CitedRow | null {
-	if (value === null) return null;
+	if (reading === null) return null;
 	const works = entry?.references?.[group] ?? [];
-	return { row: { label, value }, works };
+	const row = typeof reading === 'string' ? { label, value: reading } : { label, ...reading };
+	return { row, works };
 }
 
-function reading(value: BoundedValue | null, quantity: Quantity): string | null {
-	return value && quantity.reading(value);
+/** A mass of the Redshift row in solar masses. */
+function massValue(value: BoundedValue | null): Reading | null {
+	return value && solarMassReading(solarMass().reading(value), value);
 }
 
 interface CitedSection {
@@ -262,6 +322,7 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 	const type = row?.morphologicalType;
 	const { ra, dec } = row ?? { ra: null, dec: null };
 	const place = ra !== null && dec !== null;
+	const distance = row?.distance;
 	const rate = published(m.symbol_solar_mass_per_year());
 	return [
 		{
@@ -277,15 +338,10 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 			key: 'mass',
 			title: m.star_stat_mass(),
 			rows: [
-				groupRow(
-					m.galaxy_row_total_mass(),
-					reading(row?.totalMass ?? null, solarMass()),
-					'total_mass',
-					entry
-				),
+				groupRow(m.galaxy_row_total_mass(), massValue(row?.totalMass ?? null), 'total_mass', entry),
 				groupRow(
 					m.galaxy_row_stellar_mass(),
-					reading(row?.stellarMass ?? null, solarMass()),
+					massValue(row?.stellarMass ?? null),
 					'stellar_mass',
 					entry
 				),
@@ -300,7 +356,7 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 				...factRows('stars', entry),
 				groupRow(
 					m.galaxy_row_star_formation_rate(),
-					reading(row?.starFormationRate ?? null, rate),
+					row?.starFormationRate ? rate.reading(row.starFormationRate) : null,
 					'star_formation_rate',
 					entry
 				),
@@ -328,7 +384,12 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 					: null,
 				groupRow(
 					m.galaxy_row_centre_distance(),
-					reading(row?.distance ?? null, lightYears()),
+					distance
+						? lightYearsReading(
+								shownLightYears(distance.value, distance.lower, distance.upper),
+								(unit) => lightYears(unit).reading(distance)
+							)
+						: null,
 					'distance',
 					entry
 				)
@@ -388,29 +449,31 @@ export function galaxyWorks(row: GalaxyRow | null, entry: GalaxyEntry | null): V
 }
 
 /** The width of the disc: twice its radius, a limit when the radius is one. */
-function discDiameter(radius: GalaxyFact): string | null {
-	const { figure } = lightYears();
-	if (radius.value !== undefined) return isolatedQuantity(figure(2 * radius.value));
-	if (radius.lower === undefined || radius.upper !== undefined) return null;
-	return formatAtLeast(isolatedQuantity(figure(2 * radius.lower)));
+function discDiameter({ value, lower, upper }: GalaxyFact): Reading | null {
+	const radius = value ?? (upper === undefined ? lower : undefined);
+	if (radius === undefined) return null;
+	return lightYearsReading(shownLightYears(2 * radius), (unit) => {
+		const figure = isolatedQuantity(lightYears(unit).figure(2 * radius));
+		return value === undefined ? formatAtLeast(figure) : figure;
+	});
 }
 
 /** The cards, one row: how many stars, how wide, its type. */
 export function galaxyStats(row: GalaxyRow | null, entry: GalaxyEntry | null): Stat[][] {
 	const stars = entry?.facts?.star_count;
-	const count = stars && factValue(stars, compactCount());
+	const writeStars = stars && written(stars);
 	const radius = entry?.facts?.disc_radius;
 	const diameter = radius && discDiameter(radius);
 	const type = row?.morphologicalType;
 	const cards: (Stat | null)[] = [
-		stars && count
+		stars && writeStars
 			? {
 					label: m.group_stat_stars(),
-					value: count,
+					...manyObjects(writeStars, stars),
 					note: stars.estimate ? m.exoplanet_estimated() : undefined
 				}
 			: null,
-		diameter ? { label: m.diameter(), value: diameter } : null,
+		diameter ? { label: m.diameter(), ...diameter } : null,
 		type ? { label: m.galaxy_stat_type(), value: ltrIsolate(type) } : null
 	];
 	const shown = cards.filter((card): card is Stat => card !== null);

@@ -21,9 +21,9 @@ import {
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
-import { formatMass, massComparison, SOLAR_MASS_KG } from '#lib/format/mass.ts';
+import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
 import { formatUnit, joinParts, sigFigures } from '#lib/format/quantities.ts';
-import { formatTemperature } from '#lib/format/temperature.ts';
+import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { formatJulianDay, formatPeriod } from '../planet/planet-rows';
@@ -90,10 +90,7 @@ function heldStarStats(
 	const code = spectralType(star.spectralType);
 	const nature =
 		star.teff !== null
-			? {
-					label: m.star_stat_temperature(),
-					value: formatTemperature({ value: star.teff, unit: 'kelvin' })
-				}
+			? { label: m.star_stat_temperature(), ...starTemperatureReading(star.teff) }
 			: code
 				? { label: m.star_stat_spectral_type(), value: code }
 				: null;
@@ -251,12 +248,11 @@ function heldStarSections(
 	radius: StarRadius | null,
 	system: StarSystem | null
 ): StarSection[] {
-	const kg = star.mass === null ? null : star.mass * SOLAR_MASS_KG;
 	const diameter = diameterRow(radius, null, star.hostRadiusError);
 	const mass =
-		kg === null
+		star.mass === null
 			? null
-			: { label: m.star_stat_mass(), value: formatMass(kg), tooltip: massComparison(kg) };
+			: { label: m.star_stat_mass(), ...massReading(star.mass * SOLAR_MASS_KG) };
 	const type = row(m.star_stat_spectral_type(), spectralType(star.spectralType));
 	return [
 		{ key: 'orbit', title: m.orbit(), rows: pairRows(node, system) },

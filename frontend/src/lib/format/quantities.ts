@@ -261,20 +261,38 @@ export function formatArcseconds(arcseconds: number): string {
 /** Locale-aware compact notation ("1.34M"), ~3 significant digits. */
 export function formatCompactNumber(n: number): string {
 	if (!Number.isFinite(n)) return String(n);
-	return new Intl.NumberFormat(getLocale(), {
-		notation: 'compact',
-		maximumSignificantDigits: 3
-	}).format(n);
+	return compactFormat(n, false).format(n);
 }
 
-/** A compact number as its figure and its magnitude word, "100" and "B". A
- *  span then says the word once, and the word sets the direction of the span. */
-export function compactParts(n: number): Parts {
-	if (!Number.isFinite(n)) return { value: String(n), unit: '' };
-	const parts = new Intl.NumberFormat(getLocale(), {
+function compactFormat(n: number, long: boolean, numberingSystem?: string): Intl.NumberFormat {
+	return new Intl.NumberFormat(long ? scaleWordLocale() : getLocale(), {
 		notation: 'compact',
-		maximumSignificantDigits: 3
-	}).formatToParts(n);
+		compactDisplay: long ? 'long' : 'short',
+		maximumSignificantDigits: 3,
+		numberingSystem
+	});
+}
+
+/** The pt messages are European Portuguese. Intl 'pt' is Brazilian and uses
+ *  the short scale, where "trilhão" is 10¹². */
+function scaleWordLocale(): string {
+	const locale = getLocale();
+	return locale === 'pt' ? 'pt-PT' : locale;
+}
+
+/** Bidi marks that Intl puts around a he or ar figure. The isolates of the
+ *  caller set the direction, and a mark inside them reorders a span. */
+const BIDI_MARKS = /[\u200e\u200f\u061c]/g;
+
+/** A compact number as its figure and its magnitude word, "100" and "B", or
+ *  "billion" when `long`. A span then says the word once, and the word sets
+ *  the direction of the span. */
+export function compactParts(n: number, { long = false }: { long?: boolean } = {}): Parts {
+	if (!Number.isFinite(n)) return { value: String(n), unit: '' };
+	const parts = compactFormat(n, long)
+		.formatToParts(n)
+		.map((part) => ({ ...part, value: part.value.replaceAll(BIDI_MARKS, '') }))
+		.filter((part) => part.value);
 	const text = (from: number, to?: number) =>
 		parts
 			.slice(from, to)
@@ -285,6 +303,25 @@ export function compactParts(n: number): Parts {
 	if (word !== parts.length - 1) return { value: text(0), unit: '' };
 	const spaced = parts[word - 1]?.type === 'literal';
 	return { value: text(0, spaced ? word - 1 : word), unit: parts[word].value, tight: !spaced };
+}
+
+/** Whether the compact form of `n` rounds it. */
+export function compactRounds(n: number): boolean {
+	return Number(n.toPrecision(3)) !== n;
+}
+
+/** The long scale word of `n` and the power of ten that it stands for: 4.3
+ *  million is 4.3 and 10⁶ in English, 430 and 10⁴ in Japanese. Null where the
+ *  locale writes `n` with no word. */
+function scaleWord(n: number): (Omit<Parts, 'value'> & { power: number }) | null {
+	const { unit, tight } = compactParts(n, { long: true });
+	if (!unit) return null;
+	const figure = compactFormat(n, true, 'latn')
+		.formatToParts(n)
+		.filter((part) => ['integer', 'decimal', 'fraction'].includes(part.type))
+		.map((part) => (part.type === 'decimal' ? '.' : part.value))
+		.join('');
+	return { unit, tight, power: Math.round(Math.log10(n / Number(figure))) };
 }
 
 /** An exported quantity as a figure and its label, for spans and stat tiles. */
@@ -429,12 +466,6 @@ export function formatCatalogueQuantity(
 	});
 }
 
-/** A density in g/cm³: water is 1, so the number says rock or ice at a
- *  glance. The figure is isolated from its unit. */
-export function formatDensity(gCm3: number): string {
-	return isolatedQuantity(quantityParts({ value: gCm3, unit: 'gram_per_cubic_centimetre' }));
-}
-
 export function formatCurrency(q: { value: number; currency: string }): string {
 	return new Intl.NumberFormat(getLocale(), {
 		style: 'currency',
@@ -493,22 +524,20 @@ export function scientificNotation(value: number, digits = 2): string {
 }
 
 /**
- * How anything reads against Earth's, and the only ruler most of these
- * quantities have: **a multiple at or above parity, a percentage below it**.
+ * A ratio against Earth: a multiple at or above parity, a percentage below it.
+ * Above parity a percentage is hard to read ("9,070% of Earth's"). Below it a
+ * multiple puts two multiplication signs in one string ("1.1×10⁻⁵× Earth").
  *
- * One rule for every field rather than a choice per call site. Above parity a
- * percentage stops helping ("9,070% of Earth's" for Venus); below it a bare
- * fraction is the harder read, and "1.1×10⁻⁵× Earth" puts two multiplication
- * signs in one string doing different jobs.
- *
- * Null at parity — Earth learns nothing from being compared with itself, and
- * the tolerance is there because it never lands on exactly 1: its own mass is
- * quoted 5.972×10²⁴ kg against the 5.9722×10²⁴ the ratio divides by, which
- * printed "1× Earth".
+ * Null at parity, within rounding, because a comparison of Earth with itself
+ * says nothing. A multiple from a million takes a scale word, "1.08 trillion".
  */
 export function earthRatioParts(ratio: number): EarthRatio | null {
 	if (atParity(ratio)) return null;
-	if (ratio >= 1) return { multiple: ltrIsolate(sigFigures(ratio, MULTIPLE_DIGITS)) };
+	if (ratio >= 1) {
+		const scale = multipleScale(ratio);
+		const figure = sigFigures(ratio / 10 ** (scale?.power ?? 0), MULTIPLE_DIGITS);
+		return { multiple: withScale(figure, scale) };
+	}
 	// Under a hundredth of a percent Intl spells out a row of leading zeros, and
 	// Mercury's exosphere is 5×10⁻¹³ of Earth's pressure.
 	const text =
@@ -519,6 +548,19 @@ export function earthRatioParts(ratio: number): EarthRatio | null {
 const MULTIPLE_DIGITS = 3;
 const PERCENT_DIGITS = 2;
 const TINY_RATIO = 1e-4;
+const SPELLED_MULTIPLE = 1e6;
+
+type Scale = ReturnType<typeof scaleWord>;
+
+/** The scale word of a multiple from a million, at the figures it shows. */
+function multipleScale(ratio: number): Scale {
+	return Number(ratio.toPrecision(MULTIPLE_DIGITS)) < SPELLED_MULTIPLE ? null : scaleWord(ratio);
+}
+
+/** The figures of a multiple, then its scale word. */
+function withScale(figures: string, scale: Scale): string {
+	return scale ? isolatedQuantity({ value: figures, ...scale }) : ltrIsolate(figures);
+}
 
 /** Within rounding of 1 at `digits` significant figures, where a comparison
  *  says nothing. */
@@ -528,20 +570,27 @@ export function atParity(ratio: number, digits = MULTIPLE_DIGITS): boolean {
 
 export type EarthRatio = { multiple: string } | { percent: string };
 
-/** The words around a ratio: "{value}× Earth", "{value} of Earth's". */
+/** The words around a ratio: "{value}× Earth", "{value} of Earth's". A value
+ *  that ends in a scale word is `spelled` and reads "{value} times Earth". */
 export interface RatioWords {
-	times: (inputs: { value: string }) => string;
+	times: (inputs: { value: string; spelled: Spelled }) => string;
 	percent: (inputs: { value: string }) => string;
+}
+
+type Spelled = 'yes' | 'no';
+
+function spelledBy(scale: Scale): Spelled {
+	return scale ? 'yes' : 'no';
 }
 
 const EARTH_WORDS: RatioWords = { times: m.earth_times, percent: m.earth_percent };
 
 /**
- * The wording that goes with it — "14× Earth", "0.63% of Earth's" — against
- * Earth unless another body's words are given. With errors, at the digits of
- * the reading without them: "(1.06 ± 0.06)× Earth", the multiple bracketing
- * its errors as it applies to them too. A comparison is a feel for the size,
- * so errors finer than its last digit are left out.
+ * A ratio in words, against Earth or the body of `words`: "14× Earth",
+ * "0.63% of Earth's". Errors take the digits of the value: "(1.06 ± 0.06)×
+ * Earth". A scale word follows the errors: "1.08 (0.94–1.28) trillion times
+ * the Sun". Errors finer than the last digit are left out, because a
+ * comparison gives only a feel for the size.
  */
 export function earthRatio(
 	ratio: number,
@@ -554,7 +603,8 @@ export function earthRatio(
 	const parts = earthRatioParts(ratio);
 	if (!parts) return null;
 	const percent = 'percent' in parts;
-	const scale = percent ? 100 : 1;
+	const spelled = percent ? null : multipleScale(ratio);
+	const scale = percent ? 100 : 10 ** -(spelled?.power ?? 0);
 	const digits = percent ? PERCENT_DIGITS : MULTIPLE_DIGITS;
 	// From the rounded figure: 9.996 reads "10", one decimal fewer than 9.99.
 	const decimals = digits - 1 - powerOfTen(ratio * scale, digits);
@@ -564,7 +614,7 @@ export function earthRatio(
 	if (ratio < TINY_RATIO || !errors.some((e) => Math.round(e * 10 ** decimals) !== 0)) {
 		return percent
 			? words.percent({ value: parts.percent })
-			: words.times({ value: parts.multiple });
+			: words.times({ value: parts.multiple, spelled: spelledBy(spelled) });
 	}
 	const figure = formatMeasuredQuantity({
 		value: ratio * scale,
@@ -574,5 +624,28 @@ export function earthRatio(
 		publishedDecimals: Math.min(decimals, errorDecimals(Math.min(...errors), true)),
 		...(percent ? { unit: percentParts(0).unit, tight: true } : { group: true })
 	});
-	return percent ? words.percent({ value: figure }) : words.times({ value: figure });
+	if (percent) return words.percent({ value: figure });
+	return words.times({
+		value: spelled ? withScale(figure, spelled) : figure,
+		spelled: spelledBy(spelled)
+	});
+}
+
+/** A span of multiples in the words of `earthRatio`, on the scale of its
+ *  high end: "0.94–1.28 trillion times the Sun". One figure where the ends
+ *  round alike. Null under parity. */
+export function earthRatioSpan(
+	low: number,
+	high: number,
+	{ words = EARTH_WORDS }: { words?: RatioWords } = {}
+): string | null {
+	if (low < 1) return null;
+	const scale = multipleScale(high);
+	const [a, b] = [low, high].map((ratio) =>
+		sigFigures(ratio / 10 ** (scale?.power ?? 0), MULTIPLE_DIGITS)
+	);
+	return words.times({
+		value: withScale(a === b ? a : `${a}${SPAN_DASH}${b}`, scale),
+		spelled: spelledBy(scale)
+	});
 }

@@ -7,7 +7,7 @@ export const SOLAR_LUMINOSITY_W = 3.828e26;
  *  catalogues' unit of a planet's insolation. */
 export const EARTH_IRRADIANCE_W_M2 = 1361;
 
-const SUN_WORDS = { times: m.sun_times, percent: m.sun_percent };
+export const SUN_WORDS = { times: m.sun_times, percent: m.sun_percent };
 
 /** A star's power on the power of ten of its value, as masses read: red
  *  dwarfs and supergiants are twelve of them apart. */

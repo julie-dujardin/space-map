@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DENSITY_LADDER, densityComparison, nearestRung } from './density';
 
-const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const ISOLATES = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
 const compare = (gcm3: number | [number, number]) => densityComparison(gcm3)?.replace(ISOLATES, '');
 
 describe('the density ladder', () => {
@@ -35,5 +35,9 @@ describe('the density ladder', () => {
 		expect(compare([150, 160])).toBe('7.79–8.31× tungsten');
 		expect(compare([0.5, 0.6])).toBe('50%–60% of water');
 		expect(compare([0.9, 1.1])).toBeUndefined();
+	});
+
+	it('says the scale word of a span once', () => {
+		expect(compare([2.3e7, 5.8e7])).toBe('1.19–3.01\u00a0million times tungsten');
 	});
 });

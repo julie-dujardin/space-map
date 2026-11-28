@@ -1,14 +1,20 @@
 import * as m from '#lib/paraglide/messages.js';
-import { EARTH_RADIUS_KM, JUPITER_RADIUS_KM, SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
+import {
+	EARTH_RADIUS_KM,
+	JUPITER_RADIUS_KM,
+	MOON_RADIUS_KM,
+	SOLAR_RADIUS_KM
+} from '#lib/math/units.ts';
 import {
 	atParity,
 	earthRatio,
 	formatMeasuredQuantity,
-	formatQuantity,
 	formatSpan,
 	formatUnit,
 	isolatedQuantity,
 	powerOfTen,
+	type RatioWords,
 	scientificParts,
 	type MeasuredQuantity
 } from './quantities';
@@ -18,6 +24,9 @@ export const EARTH_MASS_KG = 5.9722e24;
 /** IAU nominal Jupiter and solar masses (2015 Resolution B3 GM over G). */
 export const JUPITER_MASS_KG = 1.89813e27;
 export const SOLAR_MASS_KG = 1.98841e30;
+/** Earth over the Moon's mass ratio from the IAU 2009 System of Astronomical
+ *  Constants (Luzum et al. 2011). */
+export const MOON_MASS_KG = EARTH_MASS_KG / 81.3005678;
 
 // The SI gram prefixes on the backend's mass ladder (export/quantities.py).
 const MASS_UNITS: { unit: string; kg: number }[] = [
@@ -61,17 +70,6 @@ export function formatMass(kg: number): string {
 	return isolatedQuantity(massParts(kg));
 }
 
-/** An exported mass in kilograms, and what it comes to against the Sun,
- *  Jupiter or Earth. A unit with no factor keeps its own. */
-export function massReading(q: { value: number; unit: string }): {
-	value: string;
-	tooltip?: string;
-} {
-	const kg = massKg(q);
-	if (kg === null) return { value: formatQuantity(q) };
-	return { value: formatMass(kg), tooltip: massComparison(kg) };
-}
-
 export function formatMassRange(loKg: number, hiKg: number): string {
 	return formatSpan(massParts(loKg), massParts(hiKg));
 }
@@ -85,47 +83,122 @@ export function formatMeasuredMass(q: Omit<MeasuredQuantity, 'unit' | 'power' | 
 	});
 }
 
-/** The radii `sizeComparison` reads a body's against, as `REFERENCES` does.
- *  Radii span less than masses: a white dwarf is an Earth, not 13% of Jupiter. */
-const SIZE_REFERENCES = [
-	{ km: SOLAR_RADIUS_KM, floor: 0.1, times: m.sun_times, percent: m.sun_percent },
-	{ km: JUPITER_RADIUS_KM, floor: 0.5, times: m.jupiter_times, percent: m.jupiter_percent },
-	{ km: EARTH_RADIUS_KM, floor: 0.01, times: m.earth_times, percent: m.earth_percent }
-];
-
-/** What a radius comes to against the Sun, Jupiter or Earth, by the rule of
- *  `massComparison`. A ratio of radii is the ratio of the diameters too. */
-export function sizeComparison(radiusKm: number): string | undefined {
-	const ref = SIZE_REFERENCES.find((r) => radiusKm / r.km >= r.floor && !atParity(radiusKm / r.km));
-	return ref && (earthRatio(radiusKm / ref.km, { words: ref }) ?? undefined);
+/** A body a figure is read against, and the share of it from which the
+ *  figure says something about the body. */
+interface Rung extends RatioWords {
+	/** The object id of the body. */
+	id: string;
+	ref: number;
+	floor: number;
+	/** Takes only figures under the floor of the rung above. */
+	under?: boolean;
 }
 
-/** The masses a body's is read against, largest first, and the share of each
- *  from which the figure says something about the body. Earth, the last,
- *  holds down to a hundredth: the Moon. */
-const REFERENCES = [
-	{ kg: SOLAR_MASS_KG, floor: 0.1, times: m.sun_times, percent: m.sun_percent },
-	{ kg: JUPITER_MASS_KG, floor: 0.1, times: m.jupiter_times, percent: m.jupiter_percent },
-	{ kg: EARTH_MASS_KG, floor: 0.01, times: m.earth_times, percent: m.earth_percent }
+/** The body a figure is of, so that it is not read against itself. */
+export interface Subject {
+	/** Its object id. */
+	self?: string;
+}
+
+/** The first rung of a ladder, largest first, whose floor a figure reaches.
+ *  At parity or on the body itself the next rung down gives the comparison,
+ *  so Jupiter reads "318× Earth". The Moon is an `under` rung, so Earth has
+ *  none. */
+function rungFor(figure: number, ladder: readonly Rung[], self?: string): Rung | undefined {
+	return ladder.find((rung, i) => {
+		const ratio = figure / rung.ref;
+		if (ratio < rung.floor || atParity(ratio) || rung.id === self) return false;
+		const above = ladder[i - 1];
+		return !rung.under || figure / above.ref < above.floor;
+	});
+}
+
+const MOON_ID = 'naif-301';
+const JUPITER_ID = 'naif-599';
+
+const MOON_SIZE: Rung = {
+	id: MOON_ID,
+	ref: MOON_RADIUS_KM,
+	floor: 0.01,
+	times: m.moon_times,
+	percent: m.moon_percent,
+	under: true
+};
+
+/** The radii a planet's is read against. Radii span less than masses, so the
+ *  Jupiter floor is higher. The Moon holds down to a body 35 km across. */
+const PLANET_SIZES: readonly Rung[] = [
+	{
+		id: JUPITER_ID,
+		ref: JUPITER_RADIUS_KM,
+		floor: 0.5,
+		times: m.jupiter_times,
+		percent: m.jupiter_percent
+	},
+	{
+		id: EARTH_ID,
+		ref: EARTH_RADIUS_KM,
+		floor: 0.1,
+		times: m.earth_times,
+		percent: m.earth_percent
+	},
+	MOON_SIZE
 ];
 
-/**
- * What a mass comes to against the Sun, Jupiter or Earth, with its errors.
- * Parity is no comparison, so the next reference down makes it: Jupiter is
- * "318× Earth". Undefined under a hundredth of Earth's, where none helps.
- */
+/** The radii a star's is read against. A white dwarf reads against Earth. */
+const SIZES: readonly Rung[] = [
+	{ id: SUN_ID, ref: SOLAR_RADIUS_KM, floor: 0.1, times: m.sun_times, percent: m.sun_percent },
+	...PLANET_SIZES
+];
+
+/** What a radius comes to against the Sun, Jupiter, Earth or the Moon. A
+ *  `planet` never reads against the Sun. A ratio of radii is the ratio of the
+ *  diameters too. */
+export function sizeComparison(
+	radiusKm: number,
+	{ planet = false, self }: { planet?: boolean } & Subject = {}
+): string | undefined {
+	const rung = rungFor(radiusKm, planet ? PLANET_SIZES : SIZES, self);
+	return rung && (earthRatio(radiusKm / rung.ref, { words: rung }) ?? undefined);
+}
+
+/** The masses a body's is read against. The Moon holds down to a
+ *  ten-thousandth, which includes Saturn's rings. */
+const MASSES: readonly Rung[] = [
+	{ id: SUN_ID, ref: SOLAR_MASS_KG, floor: 0.1, times: m.sun_times, percent: m.sun_percent },
+	{
+		id: JUPITER_ID,
+		ref: JUPITER_MASS_KG,
+		floor: 0.1,
+		times: m.jupiter_times,
+		percent: m.jupiter_percent
+	},
+	{ id: EARTH_ID, ref: EARTH_MASS_KG, floor: 0.01, times: m.earth_times, percent: m.earth_percent },
+	{
+		id: MOON_ID,
+		ref: MOON_MASS_KG,
+		floor: 1e-4,
+		times: m.moon_times,
+		percent: m.moon_percent,
+		under: true
+	}
+];
+
+/** What a mass comes to against the Sun, Jupiter, Earth or the Moon, with its
+ *  errors. Undefined under a ten-thousandth of the Moon's. */
 export function massComparison(
 	kg: number,
 	upperError: number | null = null,
-	lowerError: number | null = null
+	lowerError: number | null = null,
+	{ self }: Subject = {}
 ): string | undefined {
-	const ref = REFERENCES.find((r) => kg / r.kg >= r.floor && !atParity(kg / r.kg));
-	if (!ref) return undefined;
+	const rung = rungFor(kg, MASSES, self);
+	if (!rung) return undefined;
 	return (
-		earthRatio(kg / ref.kg, {
-			words: ref,
-			upperError: upperError && upperError / ref.kg,
-			lowerError: lowerError && lowerError / ref.kg
+		earthRatio(kg / rung.ref, {
+			words: rung,
+			upperError: upperError && upperError / rung.ref,
+			lowerError: lowerError && lowerError / rung.ref
 		}) ?? undefined
 	);
 }

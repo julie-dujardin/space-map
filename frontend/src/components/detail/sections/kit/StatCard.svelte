@@ -7,9 +7,9 @@
 	export interface Stat {
 		label: string;
 		value: string;
-		/** What this particular number is: what it comes to against Earth, which
-		 *  survey it belongs to, whether it is a bound. Anchored on the value,
-		 *  never the label — the label means the same thing on every card. */
+		/** The tooltip of the value. It says what the number comes to, which
+		 *  survey gives it, or that it is a bound. A card has no label tooltip,
+		 *  so a fixed definition of the quantity can also go here. */
 		tooltip?: string;
 		/** Only where the colour carries meaning: state, hazard, outcome. */
 		dot?: string;

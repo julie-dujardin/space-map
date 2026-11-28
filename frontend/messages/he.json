@@ -58,6 +58,10 @@
 	"jupiter_percent": "{value} מזה של צדק",
 	"sun_times": "פי {value} מהשמש",
 	"sun_percent": "{value} מזה של השמש",
+	"moon_times": "פי {value} מהירח",
+	"moon_percent": "{value} מזה של הירח",
+	"sun_temperature_times": "פי {value} מטמפרטורת השמש",
+	"sun_temperature_percent": "{value} מטמפרטורת השמש",
 	"metallicity_more_heavy_elements": "פי {value} יותר יסודות כבדים מהשמש",
 	"metallicity_less_heavy_elements": "פי {value} פחות יסודות כבדים מהשמש",
 	"metallicity_solar_heavy_elements": "אותה כמות יסודות כבדים כמו בשמש",
@@ -84,6 +88,7 @@
 	"activity_age_million_years": "לפני {value} מיליון שנה",
 	"activity_age_thousand_years": "לפני {value} אלף שנה",
 	"age_formed": "נוצר {ago}",
+	"age_formed_galaxy": "נוצרה {ago}",
 	"age_under_billion_years": "לפני פחות מ־{value} מיליארד שנה",
 	"age_under_million_years": "לפני פחות מ־{value} מיליון שנה",
 	"age_under_thousand_years": "לפני פחות מ־{value} אלף שנה",
@@ -1423,6 +1428,7 @@
 	"tooltip_last_contact_month": "נעקב על ידי {network} ב{month}",
 	"tooltip_last_contact_record": "האות האחרון התקבל: {date}, לפי רישומי המשימה",
 	"tooltip_orbital_speed": "המהירות הנוכחית לאורך המסלול",
+	"tooltip_mean_orbital_speed": "מהירות ממוצעת לאורך מסלול שלם",
 	"tooltip_gravity_surface": "כבידה על פני השטח",
 	"tooltip_gravity_cloud_top": "כבידה בראשי העננים",
 	"tooltip_gravity_photosphere": "כבידה בפוטוספירה",
@@ -1665,6 +1671,18 @@
 	"symbol_milliarcsecond_per_year": "mas/שנה",
 	"symbol_solar_mass_per_year": "M☉/שנה",
 	"symbol_light_year": "שנות אור",
+	"spelled_light_years": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "שנת אור",
+				"countPlural=two": "שנות אור",
+				"countPlural=many": "שנות אור",
+				"countPlural=other": "שנות אור"
+			}
+		}
+	],
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",
 	"source_gaia_dr3_nss_name": "פתרון המסלול של Gaia DR3",
@@ -2016,7 +2034,16 @@
 	"group_ring_mass_unknown": "אין אומדן שפורסם עבור {names}.",
 	"group_ocean_volume_title": "מים לכל עולם",
 	"group_ocean_standing_note": "חלק מהאוקיינוסים כאן מוסקים ולא זוהו.",
-	"ocean_earth_times": "{value}× האוקיינוס של כדור הארץ",
+	"ocean_earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "פי {value} מהאוקיינוס של כדור הארץ",
+				"spelled=*": "{value}× האוקיינוס של כדור הארץ"
+			}
+		}
+	],
 	"ocean_earth_percent": "{value} מהאוקיינוס של כדור הארץ",
 	"group_atmosphere_pressure_title": "לחץ לכל עולם",
 	"group_atmosphere_pressure_levels": "נמדד ב־{levels}.",

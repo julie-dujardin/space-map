@@ -53,28 +53,113 @@
 	"activity_surface_field": "Intensité du champ magnétique",
 	"activity_dipole_moment": "Moment dipolaire magnétique",
 	"earth_percent": "{value} de celui de la Terre",
-	"earth_times": "{value}× la Terre",
-	"jupiter_times": "{value}× Jupiter",
+	"earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} de fois la Terre", "spelled=*": "{value}× la Terre" }
+		}
+	],
+	"jupiter_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} de fois Jupiter", "spelled=*": "{value}× Jupiter" }
+		}
+	],
 	"jupiter_percent": "{value} de celui de Jupiter",
-	"sun_times": "{value}× le Soleil",
+	"sun_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} de fois le Soleil", "spelled=*": "{value}× le Soleil" }
+		}
+	],
 	"sun_percent": "{value} de celui du Soleil",
+	"moon_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} de fois la Lune", "spelled=*": "{value}× la Lune" }
+		}
+	],
+	"moon_percent": "{value} de celui de la Lune",
+	"sun_temperature_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} de fois la température du Soleil",
+				"spelled=*": "{value}× la température du Soleil"
+			}
+		}
+	],
+	"sun_temperature_percent": "{value} de la température du Soleil",
 	"metallicity_more_heavy_elements": "{value}× plus d'éléments lourds que le Soleil",
 	"metallicity_less_heavy_elements": "{value}× moins d'éléments lourds que le Soleil",
 	"metallicity_solar_heavy_elements": "Aussi riche en éléments lourds que le Soleil",
 	"metallicity_more_iron": "{value}× plus de fer que le Soleil",
 	"metallicity_less_iron": "{value}× moins de fer que le Soleil",
 	"metallicity_solar_iron": "Aussi riche en fer que le Soleil",
-	"density_times_air": "{value}× l'air au niveau de la mer",
+	"density_times_air": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} de fois l'air au niveau de la mer",
+				"spelled=*": "{value}× l'air au niveau de la mer"
+			}
+		}
+	],
 	"density_percent_air": "{value} de l'air au niveau de la mer",
-	"density_times_water": "{value}× l'eau",
+	"density_times_water": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} de fois l'eau", "spelled=*": "{value}× l'eau" }
+		}
+	],
 	"density_percent_water": "{value} de l'eau",
-	"density_times_rock": "{value}× la roche de la croûte",
+	"density_times_rock": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} de fois la roche de la croûte",
+				"spelled=*": "{value}× la roche de la croûte"
+			}
+		}
+	],
 	"density_percent_rock": "{value} de la roche de la croûte",
-	"density_times_iron": "{value}× le fer",
+	"density_times_iron": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} de fois le fer", "spelled=*": "{value}× le fer" }
+		}
+	],
 	"density_percent_iron": "{value} du fer",
-	"density_times_tungsten": "{value}× le tungstène",
+	"density_times_tungsten": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} de fois le tungstène",
+				"spelled=*": "{value}× le tungstène"
+			}
+		}
+	],
 	"density_percent_tungsten": "{value} du tungstène",
-	"density_times_nucleus": "{value}× un noyau atomique",
+	"density_times_nucleus": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} de fois un noyau atomique",
+				"spelled=*": "{value}× un noyau atomique"
+			}
+		}
+	],
 	"density_percent_nucleus": "{value} d'un noyau atomique",
 	"activity_dipole_tilt": "Inclinaison de l’axe magnétique",
 	"symbol_degree": "°",
@@ -84,6 +169,7 @@
 	"activity_age_million_years": "il y a {value} millions d'années",
 	"activity_age_thousand_years": "il y a {value} milliers d'années",
 	"age_formed": "Formée {ago}",
+	"age_formed_galaxy": "Formée {ago}",
 	"age_under_billion_years": "Il y a moins de {value} milliards d'années",
 	"age_under_million_years": "Il y a moins de {value} millions d'années",
 	"age_under_thousand_years": "Il y a moins de {value} milliers d'années",
@@ -591,7 +677,16 @@
 	"group_ring_mass_unknown": "Aucune estimation publiée pour {names}.",
 	"group_ocean_volume_title": "Eau par monde",
 	"group_ocean_standing_note": "Certains de ces océans sont déduits plutôt que détectés.",
-	"ocean_earth_times": "{value}× l'océan terrestre",
+	"ocean_earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} de fois l'océan terrestre",
+				"spelled=*": "{value}× l'océan terrestre"
+			}
+		}
+	],
 	"ocean_earth_percent": "{value} de l'océan terrestre",
 	"group_atmosphere_pressure_title": "Pression par monde",
 	"group_atmosphere_pressure_levels": "Mesurée à : {levels}.",
@@ -1525,6 +1620,7 @@
 	"tooltip_last_contact_month": "Suivi par {network} en {month}",
 	"tooltip_last_contact_record": "Dernier signal reçu : {date}, d’après les archives de la mission",
 	"tooltip_orbital_speed": "Vitesse actuelle le long de l'orbite",
+	"tooltip_mean_orbital_speed": "Vitesse moyenne sur une orbite complète",
 	"tooltip_gravity_surface": "Gravité à la surface",
 	"tooltip_gravity_cloud_top": "Gravité au sommet des nuages",
 	"tooltip_gravity_photosphere": "Gravité à la photosphère",
@@ -1765,6 +1861,17 @@
 	"symbol_milliarcsecond_per_year": "mas/an",
 	"symbol_solar_mass_per_year": "M☉/an",
 	"symbol_light_year": "al",
+	"spelled_light_years": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "année-lumière",
+				"countPlural=many": "années-lumière",
+				"countPlural=other": "années-lumière"
+			}
+		}
+	],
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",
 	"source_gaia_dr3_nss_name": "Gaia DR3 (solution orbitale)",

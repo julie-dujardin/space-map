@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { earthRatioParts, joinParts, scientificNotation } from '#lib/format/quantities.ts';
+	import { earthRatio, joinParts, scientificNotation } from '#lib/format/quantities.ts';
 	import * as m from '#lib/paraglide/messages.js';
 
 	/**
@@ -12,17 +12,12 @@
 		return joinParts({ value: scientificNotation(km3), unit: m.symbol_cubic_kilometre() });
 	}
 
-	/**
-	 * Volume against Earth's ocean, for the tooltip. Null at parity — Earth's own
-	 * row gets none, since it's the ruler here, not the subject, and "1×
-	 * Earth's ocean" tells nobody anything.
-	 */
+	/** Volume against Earth's ocean, for the tooltip. Null at parity, as Earth's
+	 *  ocean is the ruler of the chart. */
 	export function earthOceans(ratio: number): string | null {
-		const parts = earthRatioParts(ratio);
-		if (!parts) return null;
-		return 'multiple' in parts
-			? m.ocean_earth_times({ value: parts.multiple })
-			: m.ocean_earth_percent({ value: parts.percent });
+		return earthRatio(ratio, {
+			words: { times: m.ocean_earth_times, percent: m.ocean_earth_percent }
+		});
 	}
 </script>
 

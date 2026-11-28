@@ -23,14 +23,14 @@ import {
 	sigFigures
 } from '#lib/format/quantities.ts';
 import { formatTemperature, formatTemperatureRange } from '#lib/format/temperature.ts';
-import {
-	formatMass,
-	formatMeasuredMass,
-	JUPITER_MASS_KG,
-	massComparison
-} from '#lib/format/mass.ts';
+import { formatMeasuredMass, JUPITER_MASS_KG } from '#lib/format/mass.ts';
 import { EARTH_IRRADIANCE_W_M2, irradianceUnit } from '#lib/format/light.ts';
-import { densityComparison } from '#lib/format/density.ts';
+import {
+	densityReading,
+	diameterReading,
+	massReading,
+	type Reading
+} from '#lib/format/readings.ts';
 import {
 	earliestDate,
 	formatIsoDate,
@@ -60,7 +60,7 @@ export interface PlanetRow {
 	value: string;
 	/** What this value is: assumed, estimated, computed. */
 	note?: string;
-	/** What it comes to against the Sun, Jupiter or Earth. */
+	/** What the value comes to against a body or a material that a reader knows. */
 	tooltip?: string;
 	/** What the quantity is, on the label. */
 	definition?: string;
@@ -153,6 +153,11 @@ function bounded(planet: Planet, name: string, out: string): string {
 	return limitOn(side, out);
 }
 
+/** The tooltip of a limit is a limit too. */
+function boundedTooltip(planet: Planet, name: string, reading: Reading): Reading {
+	return { ...reading, tooltip: reading.tooltip && bounded(planet, name, reading.tooltip) };
+}
+
 /** The word that says how a value was had, when it was not measured. */
 function qualifier(planet: Planet, name: string): string | undefined {
 	if (planet.assumed.includes(name)) return m.exoplanet_assumed();
@@ -167,6 +172,11 @@ function row(
 	extra: Omit<PlanetRow, 'label' | 'value'> = {}
 ): PlanetRow | null {
 	return value ? { label, value, ...extra } : null;
+}
+
+/** A row with what its quantity is, on the label. */
+function defined(entry: PlanetRow | null, definition: string): PlanetRow | null {
+	return entry && { ...entry, definition };
 }
 
 /** A value row, with its qualifier. */
@@ -185,8 +195,10 @@ function densityRow(planet: Planet, unit: Unit): PlanetRow | null {
 	const entry = valueRow(planet, m.exoplanet_row_density(), 'density', unit);
 	const density = num(planet, 'density');
 	if (!entry || density === null) return entry;
-	const comparison = densityComparison(density);
-	return { ...entry, tooltip: comparison && bounded(planet, 'density', comparison) };
+	return {
+		...entry,
+		...boundedTooltip(planet, 'density', densityReading(density, { text: entry.value }))
+	};
 }
 
 function rows(entries: (PlanetRow | null)[]): PlanetRow[] {
@@ -287,10 +299,9 @@ function massKindNote(planet: Planet): string | undefined {
 	return undefined;
 }
 
-/** A mass in kilograms, from the catalogue's Jupiter masses, and what it
- *  comes to against the Sun, Jupiter or Earth. A card rounds it; a row gives
- *  its errors. */
-function planetMass(planet: Planet, card = false): { value: string; tooltip?: string } | null {
+/** A mass in kilograms, from the catalogue's Jupiter masses, with its
+ *  comparison in the tooltip. A card rounds it. A row gives its errors. */
+function planetMass(planet: Planet, card = false): Reading | null {
 	const raw = num(planet, 'mass');
 	if (raw === null) return null;
 	const kg = raw * JUPITER_MASS_KG;
@@ -299,8 +310,8 @@ function planetMass(planet: Planet, card = false): { value: string; tooltip?: st
 		return value === null ? null : value * JUPITER_MASS_KG;
 	};
 	const [upperError, lowerError] = [error('upper'), error('lower')];
-	const value = card
-		? formatMass(kg)
+	const text = card
+		? undefined
 		: formatMeasuredMass({
 				value: kg,
 				upperError,
@@ -309,11 +320,11 @@ function planetMass(planet: Planet, card = false): { value: string; tooltip?: st
 				maxSignificantDigits: digitsOf(planet, 'mass'),
 				roundLargeErrors: true
 			});
-	const comparison = massComparison(kg, upperError, lowerError);
-	return {
-		value: bounded(planet, 'mass', value),
-		tooltip: comparison && bounded(planet, 'mass', comparison)
-	};
+	const reading = massReading(kg, { text, upperError, lowerError });
+	return boundedTooltip(planet, 'mass', {
+		...reading,
+		value: bounded(planet, 'mass', reading.value)
+	});
 }
 
 /** The starlight on the planet in W/m², from the catalogue's multiples of
@@ -339,13 +350,16 @@ function insolationRow(planet: Planet): PlanetRow | null {
 
 /** A diameter in km, as the Solar System's sizes read, at the figures the
  *  catalogue gives in Jupiter radii. */
-function diameterKm(planet: Planet, digits?: number): string | null {
+function planetDiameter(planet: Planet, digits?: number): Reading | null {
 	const raw = num(planet, 'radius');
 	if (raw === null) return null;
 	const unit = units().km;
-	const scale = 2 * JUPITER_RADIUS_KM;
-	if (digits === undefined) return measured(planet, 'radius', unit, scale);
-	return bounded(planet, 'radius', joinParts({ value: sigFigures(raw * scale, digits), ...unit }));
+	const km = raw * 2 * JUPITER_RADIUS_KM;
+	const text =
+		digits === undefined
+			? measured(planet, 'radius', unit, 2 * JUPITER_RADIUS_KM)!
+			: bounded(planet, 'radius', joinParts({ value: sigFigures(km, digits), ...unit }));
+	return boundedTooltip(planet, 'radius', diameterReading(km, { text, planet: true }));
 }
 
 /** Ramanujan's ellipse circumference, as a ratio to its semi-major axis. */
@@ -379,7 +393,7 @@ function speedBound(planet: Planet): '<' | '>' | '' | null {
 export function planetStats(planet: Planet): Stat[][] {
 	const u = units();
 	const mass = planetMass(planet, true);
-	const diameter = diameterKm(planet, ROUNDED);
+	const diameter = planetDiameter(planet, ROUNDED);
 	const period = num(planet, 'period');
 	const a = num(planet, 'semi_major_axis');
 	const eccentricity = num(planet, 'eccentricity');
@@ -397,18 +411,9 @@ export function planetStats(planet: Planet): Stat[][] {
 			: null;
 	const preferred: (Stat | null)[] = [
 		diameter
-			? {
-					label: m.diameter(),
-					value: diameter,
-					note: qualifier(planet, 'radius')
-				}
+			? { label: m.diameter(), ...diameter, note: qualifier(planet, 'radius') }
 			: mass
-				? {
-						label: m.exoplanet_mass(),
-						value: mass.value,
-						note: massKindNote(planet),
-						tooltip: mass.tooltip
-					}
+				? { label: m.exoplanet_mass(), ...mass, note: massKindNote(planet) }
 				: null,
 		orbitalSpeed !== null
 			? {
@@ -419,7 +424,8 @@ export function planetStats(planet: Planet): Stat[][] {
 							value: sigFigures(orbitalSpeed, ROUNDED),
 							unit: formatUnit('kilometre_per_second', true)
 						})
-					)
+					),
+					tooltip: m.tooltip_mean_orbital_speed()
 				}
 			: null,
 		planet.status && planet.status !== 'confirmed'
@@ -433,7 +439,8 @@ export function planetStats(planet: Planet): Stat[][] {
 						'semi_major_axis',
 						joinParts({ value: sigFigures(a, ROUNDED), ...u.au })
 					),
-					note: qualifier(planet, 'semi_major_axis')
+					note: qualifier(planet, 'semi_major_axis'),
+					tooltip: m.tooltip_semi_major_axis()
 				}
 			: null
 	];
@@ -451,7 +458,8 @@ export function planetStats(planet: Planet): Stat[][] {
 			? {
 					label: m.orbital_period(),
 					value: bounded(planet, 'period', formatPeriod(period)),
-					note: qualifier(planet, 'period')
+					note: qualifier(planet, 'period'),
+					tooltip: m.tooltip_orbital_period()
 				}
 			: null
 	];
@@ -563,10 +571,13 @@ export function planetSections(
 
 	// TODO: Revisit time systems and map-fit caveats when the export owns their presentation.
 	const orbit = rows([
-		valueRow(planet, m.orbital_period(), 'period', u.day),
+		defined(valueRow(planet, m.orbital_period(), 'period', u.day), m.tooltip_orbital_period()),
 		valueRow(planet, m.eccentricity(), 'eccentricity'),
 		valueRow(planet, m.inclination(), 'inclination', u.degree),
-		valueRow(planet, m.semi_major_axis(), 'semi_major_axis', u.au),
+		defined(
+			valueRow(planet, m.semi_major_axis(), 'semi_major_axis', u.au),
+			m.tooltip_semi_major_axis()
+		),
 		valueRow(planet, m.exoplanet_row_omega(), 'omega', u.degree),
 		valueRow(planet, m.exoplanet_row_node(), 'node', u.degree),
 		valueRow(planet, m.exoplanet_row_node_inclination(), 'node_inclination', u.degree),
@@ -578,26 +589,13 @@ export function planetSections(
 	]);
 
 	const mass = planetMass(planet);
-	const diameter = diameterKm(planet);
+	const diameter = planetDiameter(planet);
 	const physical = rows([
-		mass
-			? {
-					label: m.exoplanet_mass(),
-					value: mass.value,
-					note: massKindNote(planet),
-					tooltip: mass.tooltip
-				}
-			: null,
+		mass ? { label: m.exoplanet_mass(), ...mass, note: massKindNote(planet) } : null,
 		num(planet, 'mass') === null && planet.mass_ratio !== null
 			? row(m.exoplanet_row_mass_ratio(), scientificNotation(planet.mass_ratio, 2))
 			: null,
-		diameter
-			? {
-					label: m.diameter(),
-					value: diameter,
-					note: qualifier(planet, 'radius')
-				}
-			: null,
+		diameter ? { label: m.diameter(), ...diameter, note: qualifier(planet, 'radius') } : null,
 		densityRow(planet, u.density),
 		row(m.exoplanet_row_equilibrium_temperature(), temperature(planet, 'equilibrium_temperature'), {
 			note: qualifier(planet, 'equilibrium_temperature')

@@ -20,6 +20,7 @@ import { HOME_GALAXY_TILES, galaxySections, galaxyStats, galaxyWorks } from './g
 const CONTROLS = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
 const plain = (s: string) => s.replace(CONTROLS, '').replace(NO_BREAK, ' ');
+const BIDI_MARKS = new RegExp('[\\u200e\\u200f\\u061c]');
 
 const row = () => galaxyRow(galaxyRecord());
 const counts = () => catalogueCounts(ABOUT_KINDS);
@@ -105,7 +106,59 @@ describe('the sections of a galaxy', () => {
 		try {
 			const all = sections();
 			expect(rowsOf(all, 'population')[0][1]).toBe('100–200 Mrd.');
+			const stars = all.flatMap((s) => s.rows).find((r) => r.label === 'Sterne');
+			expect(plain(stars!.tooltip!)).toBe('100–200 Milliarden');
 			expect(rowsOf(all, 'catalogue')[0][1]).toBe('180.622.691');
+		} finally {
+			overwriteGetLocale(base);
+		}
+	});
+
+	it('write a Hebrew span with no bidi marks, in logical order', () => {
+		const base = getLocale;
+		overwriteGetLocale(() => 'he');
+		try {
+			const stars = sections().find((s) => s.key === 'population')!.rows[0];
+			expect(plain(stars.value)).toBe('100–200B');
+			expect(plain(stars.tooltip!)).toBe('100–200 מיליארד');
+			expect(stars.value + stars.tooltip).not.toMatch(BIDI_MARKS);
+		} finally {
+			overwriteGetLocale(base);
+		}
+	});
+
+	it('give only the exact count where the value already spells the word', () => {
+		const base = getLocale;
+		overwriteGetLocale(() => 'ja');
+		try {
+			const stars = sections().find((s) => s.key === 'population')!.rows[0];
+			expect([plain(stars.value), stars.tooltip]).toEqual(['1000–2000億', undefined]);
+		} finally {
+			overwriteGetLocale(base);
+		}
+	});
+
+	it.each([
+		['ru', '≥ 84 800 световых лет'],
+		['pl', '≥ 84 800 lat świetlnych']
+	] as const)('take the plural of a light year from the figure shown in %s', (locale, text) => {
+		const base = getLocale;
+		overwriteGetLocale(() => locale);
+		try {
+			const radius = sections().find((s) => s.key === 'structure')!.rows[4];
+			expect(plain(radius.tooltip!)).toBe(text);
+		} finally {
+			overwriteGetLocale(base);
+		}
+	});
+
+	it('write the scale words of a Portuguese mass on the long scale, as its age', () => {
+		const base = getLocale;
+		overwriteGetLocale(() => 'pt');
+		try {
+			const tooltips = sections().flatMap((s) => s.rows.map((r) => r.tooltip && plain(r.tooltip)));
+			expect(tooltips).toContain('Formou-se há 13 mil milhões de anos');
+			expect(tooltips).toContain('1,08 (0,94–1,28) biliões de vezes o Sol');
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -114,7 +167,23 @@ describe('the sections of a galaxy', () => {
 	it('name no source on a value: the works are in the footer', () => {
 		const rows = sections().flatMap((s) => s.rows);
 		expect(rows.length).toBeGreaterThan(20);
-		expect(rows.filter((r) => r.tooltip !== undefined)).toEqual([]);
+		const tooltips = rows.filter((r) => r.tooltip !== undefined);
+		expect(tooltips.map((r) => [r.label, plain(r.tooltip!)])).toEqual([
+			['Age', 'Formed 13 billion years ago'],
+			['Half-light radius', '18,800 ± 1,200 light-years'],
+			['Disc scale length', '8,610 ± 420 light-years'],
+			['Thin disc scale height', '980 ± 200 light-years'],
+			['Thick disc scale height', '2,940 ± 590 light-years'],
+			['Disc radius', '≥ 84,800 light-years'],
+			['Bar half-length', '16,310 ± 650 light-years'],
+			['Total mass', '1.08 (0.94–1.28) trillion times the Sun'],
+			['Stellar mass', '50.4 (45.2–54.7) billion times the Sun'],
+			['Stellar halo mass', '(1.40 ± 0.40) billion times the Sun'],
+			['Central black hole mass', '(4.30 ± 0.01) million times the Sun'],
+			['Stars', '100–200 billion'],
+			['Planets', '80–500 billion'],
+			['Distance to the centre', '27,000 ± 110 light-years']
+		]);
 	});
 
 	it('keep the figure of a lower limit left to right beside a unit in Arabic letters', () => {
@@ -228,6 +297,22 @@ describe('the works of a galaxy', () => {
 	});
 });
 
+describe('the age tooltip of a galaxy', () => {
+	it.each([
+		['ar', 'تشكّلت'],
+		['he', 'נוצרה']
+	] as const)('agrees with a feminine galaxy in %s', (locale, formed) => {
+		const base = getLocale;
+		overwriteGetLocale(() => locale);
+		try {
+			const age = sections()[0].rows.find((r) => r.tooltip !== undefined);
+			expect(age?.tooltip).toContain(formed);
+		} finally {
+			overwriteGetLocale(base);
+		}
+	});
+});
+
 describe('the cards of a galaxy', () => {
 	it('are one row of three: its stars as an estimate, its width and its type', () => {
 		const rows = galaxyStats(row(), MILKY_WAY_ENTRY);
@@ -238,13 +323,32 @@ describe('the cards of a galaxy', () => {
 				['Type', 'SAB(rs)bc', undefined]
 			]
 		]);
-		expect(rows.flat().filter((card) => card.tooltip !== undefined)).toEqual([]);
+		expect(rows.flat().map((card) => card.tooltip && plain(card.tooltip))).toEqual([
+			'100–200 billion',
+			'≥ 170,000 light-years',
+			undefined
+		]);
 	});
 
 	it('give a measured radius twice over, with no limit sign', () => {
 		const entry = { facts: { disc_radius: { value: 26000, references: [] } } };
 		const [[diameter]] = galaxyStats(null, entry);
 		expect(plain(diameter.value)).toBe('170,000 ly');
+	});
+
+	it('write out a count that the compact form rounds, unless it is an estimate', () => {
+		const stars = (estimate?: true) => {
+			const entry = { facts: { star_count: { value: 123_456_789, estimate, references: [] } } };
+			return plain(galaxyStats(null, entry)[0][0].tooltip!);
+		};
+		expect(stars()).toBe('123 million — 123,456,789');
+		expect(stars(true)).toBe('123 million');
+	});
+
+	it('write out a count under a million, with no tooltip', () => {
+		const entry = { facts: { star_count: { value: 450000, references: [] } } };
+		const [[stars]] = galaxyStats(null, entry);
+		expect([plain(stars.value), stars.tooltip]).toEqual(['450,000', undefined]);
 	});
 
 	it('keep each figure left to right beside a unit in Arabic letters', () => {

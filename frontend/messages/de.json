@@ -53,28 +53,107 @@
 	"activity_surface_field": "Magnetfeldstärke an der Oberfläche",
 	"activity_dipole_moment": "Magnetisches Dipolmoment",
 	"earth_percent": "{value} der Erde",
-	"earth_times": "{value}× Erde",
-	"jupiter_times": "{value}× Jupiter",
+	"earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal die Erde", "spelled=*": "{value}× Erde" }
+		}
+	],
+	"jupiter_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal Jupiter", "spelled=*": "{value}× Jupiter" }
+		}
+	],
 	"jupiter_percent": "{value} des Jupiters",
-	"sun_times": "{value}× Sonne",
+	"sun_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal die Sonne", "spelled=*": "{value}× Sonne" }
+		}
+	],
 	"sun_percent": "{value} der Sonne",
+	"moon_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal den Mond", "spelled=*": "{value}× Mond" }
+		}
+	],
+	"moon_percent": "{value} des Mondes",
+	"sun_temperature_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} Mal die Temperatur der Sonne",
+				"spelled=*": "{value}× die Temperatur der Sonne"
+			}
+		}
+	],
+	"sun_temperature_percent": "{value} der Temperatur der Sonne",
 	"metallicity_more_heavy_elements": "{value}× mehr schwere Elemente als die Sonne",
 	"metallicity_less_heavy_elements": "{value}× weniger schwere Elemente als die Sonne",
 	"metallicity_solar_heavy_elements": "So reich an schweren Elementen wie die Sonne",
 	"metallicity_more_iron": "{value}× mehr Eisen als die Sonne",
 	"metallicity_less_iron": "{value}× weniger Eisen als die Sonne",
 	"metallicity_solar_iron": "So reich an Eisen wie die Sonne",
-	"density_times_air": "{value}× Luft auf Meereshöhe",
+	"density_times_air": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} Mal Luft auf Meereshöhe",
+				"spelled=*": "{value}× Luft auf Meereshöhe"
+			}
+		}
+	],
 	"density_percent_air": "{value} von Luft auf Meereshöhe",
-	"density_times_water": "{value}× Wasser",
+	"density_times_water": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal Wasser", "spelled=*": "{value}× Wasser" }
+		}
+	],
 	"density_percent_water": "{value} von Wasser",
-	"density_times_rock": "{value}× Krustengestein",
+	"density_times_rock": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} Mal Krustengestein",
+				"spelled=*": "{value}× Krustengestein"
+			}
+		}
+	],
 	"density_percent_rock": "{value} von Krustengestein",
-	"density_times_iron": "{value}× Eisen",
+	"density_times_iron": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal Eisen", "spelled=*": "{value}× Eisen" }
+		}
+	],
 	"density_percent_iron": "{value} von Eisen",
-	"density_times_tungsten": "{value}× Wolfram",
+	"density_times_tungsten": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal Wolfram", "spelled=*": "{value}× Wolfram" }
+		}
+	],
 	"density_percent_tungsten": "{value} von Wolfram",
-	"density_times_nucleus": "{value}× ein Atomkern",
+	"density_times_nucleus": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} Mal einen Atomkern", "spelled=*": "{value}× ein Atomkern" }
+		}
+	],
 	"density_percent_nucleus": "{value} eines Atomkerns",
 	"activity_dipole_tilt": "Neigung der Magnetachse",
 	"symbol_degree": "°",
@@ -84,6 +163,7 @@
 	"activity_age_million_years": "vor {value} Millionen Jahren",
 	"activity_age_thousand_years": "vor {value} Tausend Jahren",
 	"age_formed": "Entstanden {ago}",
+	"age_formed_galaxy": "Entstanden {ago}",
 	"age_under_billion_years": "Vor weniger als {value} Milliarden Jahren",
 	"age_under_million_years": "Vor weniger als {value} Millionen Jahren",
 	"age_under_thousand_years": "Vor weniger als {value} Tausend Jahren",
@@ -1379,6 +1459,7 @@
 	"tooltip_last_contact_month": "Verfolgt von {network} im {month}",
 	"tooltip_last_contact_record": "Letztes Signal empfangen: {date}, laut Missionsunterlagen",
 	"tooltip_orbital_speed": "Aktuelle Geschwindigkeit entlang der Bahn",
+	"tooltip_mean_orbital_speed": "Mittlere Geschwindigkeit über eine ganze Bahn",
 	"tooltip_gravity_surface": "Schwerkraft an der Oberfläche",
 	"tooltip_gravity_cloud_top": "Schwerkraft an der Wolkenobergrenze",
 	"tooltip_gravity_photosphere": "Schwerkraft an der Photosphäre",
@@ -1617,6 +1698,16 @@
 	"symbol_milliarcsecond_per_year": "mas/a",
 	"symbol_solar_mass_per_year": "M☉/a",
 	"symbol_light_year": "Lj",
+	"spelled_light_years": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Lichtjahr",
+				"countPlural=other": "Lichtjahre"
+			}
+		}
+	],
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",
 	"source_gaia_dr3_nss_name": "Gaia DR3 (Bahnlösung)",
@@ -1964,7 +2055,16 @@
 	"group_ring_mass_unknown": "Keine veröffentlichte Schätzung für {names}.",
 	"group_ocean_volume_title": "Wasser je Welt",
 	"group_ocean_standing_note": "Einige dieser Ozeane sind erschlossen, nicht nachgewiesen.",
-	"ocean_earth_times": "{value}× der Ozean der Erde",
+	"ocean_earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} Mal den Ozean der Erde",
+				"spelled=*": "{value}× der Ozean der Erde"
+			}
+		}
+	],
 	"ocean_earth_percent": "{value} des Ozeans der Erde",
 	"group_atmosphere_pressure_title": "Druck je Welt",
 	"group_atmosphere_pressure_levels": "Angegeben auf: {levels}.",

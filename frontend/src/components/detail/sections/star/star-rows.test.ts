@@ -47,9 +47,9 @@ describe("a star's distance", () => {
 			phot_g_mean_mag: 12
 		});
 		const cards = starStats(star).flat();
-		expect(cards.map((s) => [s.label, plain(s.value), s.tooltip])).toEqual([
+		expect(cards.map((s) => [s.label, plain(s.value), s.tooltip && plain(s.tooltip)])).toEqual([
 			['Distance', '20,400 ly', UNCERTAIN],
-			['Temperature', expect.any(String), undefined]
+			['Temperature', expect.any(String), "87% of the Sun's temperature"]
 		]);
 		const rows = position(star);
 		const distance = rows.find((r) => r.label === 'Distance');

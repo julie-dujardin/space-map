@@ -64,7 +64,9 @@ export function spellAge({ value, range, upper_limit }: Measurement): string {
 }
 
 /** "Formed 13.28 (11.93–13.50) billion years ago". `figure` is the age and its
- *  bounds as the row writes them, in Ga. */
-export function formedAgo(figure: string): string {
-	return m.age_formed({ ago: LADDER[0].words({ value: ltrIsolate(figure) }) });
+ *  bounds as the row writes them, in Ga. A `galaxy` takes its own words, for
+ *  grammatical gender. */
+export function formedAgo(figure: string, { galaxy }: { galaxy?: boolean } = {}): string {
+	const ago = LADDER[0].words({ value: ltrIsolate(figure) });
+	return galaxy ? m.age_formed_galaxy({ ago }) : m.age_formed({ ago });
 }

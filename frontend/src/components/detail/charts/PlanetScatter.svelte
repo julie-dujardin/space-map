@@ -154,7 +154,7 @@
 	let tipName = $derived(hit?.kind === 'solar' ? solar[hit.index]?.name : undefined);
 
 	function vsEarth(ratio: number): string {
-		return m.earth_times({ value: ltrIsolate(sigFigures(ratio)) });
+		return m.earth_times({ value: ltrIsolate(sigFigures(ratio)), spelled: 'no' });
 	}
 
 	/** The rows of the tooltip, label and value, in axis order. */

@@ -32,7 +32,6 @@ import {
 	withError
 } from '#lib/format/star.ts';
 import {
-	fixed,
 	formatCatalogueQuantity,
 	formatMeasuredQuantity,
 	formatUnit,
@@ -41,18 +40,24 @@ import {
 	sigFigures
 } from '#lib/format/quantities.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
-import { formatCompactKm } from '#lib/format/distance.ts';
 import {
 	formatKelvin,
 	formatKelvinRange,
 	formatTemperature,
 	formatTemperatureRange
 } from '#lib/format/temperature.ts';
-import { formatMass, massComparison, SOLAR_MASS_KG, sizeComparison } from '#lib/format/mass.ts';
-import { formatLuminosity, luminosityComparison, SOLAR_LUMINOSITY_W } from '#lib/format/light.ts';
-import { formatGees, formatMs2 } from '#lib/format/gravity.ts';
-import { formedAgo } from '#lib/format/age.ts';
-import { densityComparison } from '#lib/format/density.ts';
+import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
+import { SOLAR_LUMINOSITY_W } from '#lib/format/light.ts';
+import {
+	ageReading,
+	densityReading,
+	diameterReading,
+	gravityReading,
+	luminosityReading,
+	massReading,
+	starTemperatureReading,
+	type Reading
+} from '#lib/format/readings.ts';
 import { metallicityComparison } from '#lib/format/metallicity.ts';
 import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { G0_M_S2 } from '#lib/math/travel/constants.ts';
@@ -289,26 +294,28 @@ export function diameterRow(
 			: formatMeasuredQuantity({ value: solar * scale, unit: km, maxSignificantDigits: 3 });
 	return {
 		label: source === 'gaia-dr3-gspphot' ? m.star_row_diameter_photometric() : m.diameter(),
-		value,
-		tooltip: sizeComparison(solar * SOLAR_RADIUS_KM)
+		...diameterReading(solar * scale, { text: value })
 	};
 }
 
 /** A quantity in solar units, in SI on the power of ten of its value, and the
- *  comparison of that SI value and its errors. */
+ *  reading of that SI value and its errors. */
 interface SolarQuantity {
 	label: () => string;
 	definition?: () => string;
 	unit: () => string;
 	perSolar: number;
-	compare: (si: number, upperError: number | null, lowerError: number | null) => string | undefined;
+	read: (
+		si: number,
+		options: { text: string; upperError: number | null; lowerError: number | null }
+	) => Reading;
 }
 
 const SOLAR_MASS: SolarQuantity = {
 	label: m.star_stat_mass,
 	unit: () => formatUnit('kilogram', true),
 	perSolar: SOLAR_MASS_KG,
-	compare: massComparison
+	read: massReading
 };
 
 const SOLAR_LUMINOSITY: SolarQuantity = {
@@ -316,12 +323,12 @@ const SOLAR_LUMINOSITY: SolarQuantity = {
 	definition: m.tooltip_luminosity,
 	unit: m.symbol_watt,
 	perSolar: SOLAR_LUMINOSITY_W,
-	compare: luminosityComparison
+	read: luminosityReading
 };
 
-/** A value in solar units, in SI, with what it comes to against the Sun (or
- *  Jupiter or Earth, for a mass). Its `_lower` and `_upper` columns bound it.
- *  A `catalogue` value keeps the figures that the planet catalogue gives. */
+/** A value in solar units, in SI, with its comparison in the tooltip. Its
+ *  `_lower` and `_upper` columns bound it. A `catalogue` value keeps the
+ *  figures that the planet catalogue gives. */
 function solarRow(
 	ps: TableRow,
 	quantity: SolarQuantity,
@@ -343,7 +350,11 @@ function solarRow(
 		error === undefined ? null : error * quantity.perSolar;
 	return {
 		...row!,
-		tooltip: quantity.compare(si, inSi(errors?.upperError), inSi(errors?.lowerError)),
+		...quantity.read(si, {
+			text: row!.value,
+			upperError: inSi(errors?.upperError),
+			lowerError: inSi(errors?.lowerError)
+		}),
 		definition: quantity.definition?.()
 	};
 }
@@ -367,18 +378,14 @@ function metallicityRows(ps: TableRow, orbit: TableRow | null, dex: string): Sta
 }
 
 /** An age in Gyr with its bounds, and when the star formed. */
-function ageRow(ps: TableRow, name: string, u: ReturnType<typeof units>): StarRowEntry | null {
-	const entry = bounded(ps, m.star_row_age(), name, u.gigayear);
+function ageRow(ps: TableRow, name: string): StarRowEntry | null {
 	const gyr = ps.number(name);
-	if (!entry || gyr === null) return entry;
-	const lower = ps.number(`${name}_lower`);
-	const upper = ps.number(`${name}_upper`);
-	// With no bounds, the row shows two decimals of a Ga.
-	const figure =
-		lower === null || upper === null || !(upper > lower)
-			? fixed(gyr, 2)
-			: withBounds(gyr, lower, upper);
-	return { ...entry, tooltip: formedAgo(figure) };
+	if (gyr === null) return null;
+	const [lower, upper] = [ps.number(`${name}_lower`), ps.number(`${name}_upper`)];
+	return {
+		label: m.star_row_age(),
+		...ageReading((unit) => withBounds(gyr, lower, upper, unit))
+	};
 }
 
 /** A planet catalogue's age of its host in Gyr, and when the star formed. */
@@ -387,8 +394,7 @@ export function hostAgeRow(age: number | null): StarRowEntry | null {
 	if (gyr === null) return null;
 	return {
 		label: m.star_row_age(),
-		value: cataloguedValue(gyr, null, m.symbol_gigaannum(), 1),
-		tooltip: formedAgo(formatMeasuredQuantity({ value: gyr }))
+		...ageReading((unit) => cataloguedValue(gyr, null, unit, 1))
 	};
 }
 
@@ -443,7 +449,7 @@ function flameRows(ps: TableRow, u: ReturnType<typeof units>, run: FlameRun): Fl
 	const fit = flameFitHolds(ps, run);
 	const stage = ps.number(column('evolstage'));
 	return {
-		age: fit ? ageRow(ps, column('age'), u) : null,
+		age: fit ? ageRow(ps, column('age')) : null,
 		stage:
 			fit && stage !== null ? row(m.star_row_evolutionary_stage(), evolutionaryStage(stage)) : null,
 		redshift: bounded(ps, m.star_row_gravitational_redshift(), column('gravredshift'), u.kms)
@@ -520,17 +526,14 @@ export function gravityRow(
 	upper: number | null = null
 ): StarRowEntry | null {
 	if (logg === null) return null;
-	const ms2 = 10 ** logg / CM_PER_M;
 	const gees = (log: number) => 10 ** log / CM_PER_M / G0_M_S2;
+	const text =
+		lower === null || upper === null
+			? undefined
+			: withBounds(gees(logg), gees(lower), gees(upper), m.symbol_standard_gravity(), true);
 	return {
 		label: m.gravity_photosphere(),
-		definition: m.tooltip_gravity_photosphere(),
-		value: ltrIsolate(
-			lower === null || upper === null
-				? formatGees(ms2)
-				: withBounds(gees(logg), gees(lower), gees(upper), m.symbol_standard_gravity(), true)
-		),
-		tooltip: ltrIsolate(formatMs2(ms2))
+		...gravityReading(10 ** logg / CM_PER_M, 'photosphere', { text })
 	};
 }
 
@@ -591,16 +594,13 @@ export function meanDensityRow(mass: number | null, radius: number | null): Star
 	if (mass === null || radius === null || !(radius > 0)) return null;
 	const density = (mass / radius ** 3) * SOLAR_MEAN_DENSITY;
 	const plain = density >= PLAIN_DENSITY[0] && density < PLAIN_DENSITY[1];
-	return {
-		label: m.property_name_density(),
-		value: formatMeasuredQuantity({
-			value: density,
-			unit: formatUnit('gram_per_cubic_centimetre', true),
-			maxSignificantDigits: 3,
-			power: plain ? undefined : powerOfTen(density, 3)
-		}),
-		tooltip: densityComparison(density)
-	};
+	const text = formatMeasuredQuantity({
+		value: density,
+		unit: formatUnit('gram_per_cubic_centimetre', true),
+		maxSignificantDigits: 3,
+		power: plain ? undefined : powerOfTen(density, 3)
+	});
+	return { label: m.property_name_density(), ...densityReading(density, { text }) };
 }
 
 /** Distance group sources as sure as a 5σ parallax: a distance chosen from a
@@ -643,15 +643,13 @@ export function pointDistanceStat(ps: TableRow, orbit: TableRow | null): Stat | 
 export function diameterStat(radius: number): Stat {
 	return {
 		label: m.diameter(),
-		value: formatCompactKm(2 * radius * SOLAR_RADIUS_KM),
-		tooltip: sizeComparison(radius * SOLAR_RADIUS_KM)
+		...diameterReading(2 * radius * SOLAR_RADIUS_KM, { compact: true })
 	};
 }
 
 /** The mass card of a star of `mass` solar masses. */
 export function massStat(mass: number): Stat {
-	const kg = mass * SOLAR_MASS_KG;
-	return { label: m.star_stat_mass(), value: formatMass(kg), tooltip: massComparison(kg) };
+	return { label: m.star_stat_mass(), ...massReading(mass * SOLAR_MASS_KG) };
 }
 
 /** The three most useful available facts. */
@@ -670,7 +668,7 @@ export function starStats(record: ExtrasolarRecord): Stat[][] {
 	if (teff !== null) {
 		out.push({
 			label: m.star_stat_temperature(),
-			value: formatTemperature({ value: teff, unit: 'kelvin' }),
+			...starTemperatureReading(teff),
 			note: estimatedTeff(ps) ? m.exoplanet_estimated() : undefined
 		});
 	} else if (spType) {
@@ -680,8 +678,7 @@ export function starStats(record: ExtrasolarRecord): Stat[][] {
 	if (out.length < 3 && luminosity !== null) {
 		out.push({
 			label: m.star_stat_luminosity(),
-			value: formatLuminosity(luminosity * SOLAR_LUMINOSITY_W),
-			tooltip: luminosityComparison(luminosity * SOLAR_LUMINOSITY_W),
+			...luminosityReading(luminosity * SOLAR_LUMINOSITY_W),
 			note: estimatedLuminosity(ps) ? m.exoplanet_estimated() : undefined
 		});
 	}

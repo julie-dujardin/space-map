@@ -14,7 +14,7 @@ import {
 } from '#lib/fetch/extrasolar/interior.ts';
 import type { InteriorBlock } from '#lib/fetch/objects/object-data.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
-import { densityComparison } from '#lib/format/density.ts';
+import { densityReading } from '#lib/format/readings.ts';
 import { formatSpan, joinParts, percentParts, quantityParts } from '#lib/format/quantities.ts';
 import { centreTemperature, row, rows, type StarRowEntry } from './star-rows';
 
@@ -60,23 +60,19 @@ function fractionText(block: InteriorBlock, material: string): string | null {
 	return entry?.share === undefined ? null : ltrIsolate(joinParts(percentParts(entry.share, 3)));
 }
 
-function densityText(
-	value: number | undefined,
-	range: [number, number] | undefined
-): string | null {
+function densityText(gcm3: number | [number, number]): string {
 	const parts = (v: number) => quantityParts({ value: v, unit: DENSITY_UNIT }, true);
-	if (range) return ltrIsolate(formatSpan(parts(range[0]), parts(range[1])));
-	return value === undefined ? null : ltrIsolate(joinParts(parts(value)));
+	if (typeof gcm3 === 'number') return ltrIsolate(joinParts(parts(gcm3)));
+	return ltrIsolate(formatSpan(parts(gcm3[0]), parts(gcm3[1])));
 }
 
 function centreDensityRow(block: InteriorBlock): StarRowEntry | null {
-	const value = block.centre_density_g_cm3;
-	const range = block.centre_density_range_g_cm3;
-	const entry = row(m.star_interior_centre_density(), densityText(value, range));
-	const compared = range ?? value;
-	return entry && compared !== undefined
-		? { ...entry, tooltip: densityComparison(compared) }
-		: entry;
+	const gcm3 = block.centre_density_range_g_cm3 ?? block.centre_density_g_cm3;
+	if (gcm3 === undefined) return null;
+	return {
+		label: m.star_interior_centre_density(),
+		...densityReading(gcm3, { text: densityText(gcm3) })
+	};
 }
 
 export function starInteriorRows(interior: StarInterior, block: InteriorBlock): StarRowEntry[] {

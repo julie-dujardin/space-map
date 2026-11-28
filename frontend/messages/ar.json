@@ -53,28 +53,104 @@
 	"activity_surface_field": "شدة المجال المغناطيسي",
 	"activity_dipole_moment": "العزم ثنائي القطب المغناطيسي",
 	"earth_percent": "{value} من قيمة الأرض",
-	"earth_times": "{value}× الأرض",
-	"jupiter_times": "{value}× المشتري",
+	"earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف الأرض", "spelled=*": "{value}× الأرض" }
+		}
+	],
+	"jupiter_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف المشتري", "spelled=*": "{value}× المشتري" }
+		}
+	],
 	"jupiter_percent": "{value} من قيمة المشتري",
-	"sun_times": "{value}× الشمس",
+	"sun_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف الشمس", "spelled=*": "{value}× الشمس" }
+		}
+	],
 	"sun_percent": "{value} من قيمة الشمس",
+	"moon_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف القمر", "spelled=*": "{value}× القمر" }
+		}
+	],
+	"moon_percent": "{value} من قيمة القمر",
+	"sun_temperature_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف حرارة الشمس", "spelled=*": "{value}× حرارة الشمس" }
+		}
+	],
+	"sun_temperature_percent": "{value} من حرارة الشمس",
 	"metallicity_more_heavy_elements": "عناصر ثقيلة أكثر بـ{value}× من الشمس",
 	"metallicity_less_heavy_elements": "عناصر ثقيلة أقل بـ{value}× من الشمس",
 	"metallicity_solar_heavy_elements": "نسبة العناصر الثقيلة نفسها في الشمس",
 	"metallicity_more_iron": "حديد أكثر بـ{value}× من الشمس",
 	"metallicity_less_iron": "حديد أقل بـ{value}× من الشمس",
 	"metallicity_solar_iron": "نسبة الحديد نفسها في الشمس",
-	"density_times_air": "{value}× هواء مستوى سطح البحر",
+	"density_times_air": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} ضعف هواء مستوى سطح البحر",
+				"spelled=*": "{value}× هواء مستوى سطح البحر"
+			}
+		}
+	],
 	"density_percent_air": "{value} من كثافة هواء مستوى سطح البحر",
-	"density_times_water": "{value}× الماء",
+	"density_times_water": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف الماء", "spelled=*": "{value}× الماء" }
+		}
+	],
 	"density_percent_water": "{value} من كثافة الماء",
-	"density_times_rock": "{value}× صخور القشرة الأرضية",
+	"density_times_rock": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} ضعف صخور القشرة الأرضية",
+				"spelled=*": "{value}× صخور القشرة الأرضية"
+			}
+		}
+	],
 	"density_percent_rock": "{value} من كثافة صخور القشرة الأرضية",
-	"density_times_iron": "{value}× الحديد",
+	"density_times_iron": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف الحديد", "spelled=*": "{value}× الحديد" }
+		}
+	],
 	"density_percent_iron": "{value} من كثافة الحديد",
-	"density_times_tungsten": "{value}× التنغستن",
+	"density_times_tungsten": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف التنغستن", "spelled=*": "{value}× التنغستن" }
+		}
+	],
 	"density_percent_tungsten": "{value} من كثافة التنغستن",
-	"density_times_nucleus": "{value}× نواة الذرة",
+	"density_times_nucleus": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف نواة الذرة", "spelled=*": "{value}× نواة الذرة" }
+		}
+	],
 	"density_percent_nucleus": "{value} من كثافة نواة الذرة",
 	"activity_dipole_tilt": "ميل المحور المغناطيسي",
 	"symbol_degree": "°",
@@ -84,6 +160,7 @@
 	"activity_age_million_years": "قبل {value} مليون سنة",
 	"activity_age_thousand_years": "قبل {value} ألف سنة",
 	"age_formed": "تشكّل {ago}",
+	"age_formed_galaxy": "تشكّلت {ago}",
 	"age_under_billion_years": "قبل أقل من {value} مليار سنة",
 	"age_under_million_years": "قبل أقل من {value} مليون سنة",
 	"age_under_thousand_years": "قبل أقل من {value} ألف سنة",
@@ -1483,6 +1560,7 @@
 	"tooltip_last_contact_month": "تتبّعته {network} في {month}",
 	"tooltip_last_contact_record": "آخر إشارة استُقبلت: {date}، وفق سجلات البعثة",
 	"tooltip_orbital_speed": "السرعة الحالية على طول المدار",
+	"tooltip_mean_orbital_speed": "متوسط السرعة على مدار كامل",
 	"tooltip_gravity_surface": "الجاذبية عند السطح",
 	"tooltip_gravity_cloud_top": "الجاذبية عند قمم السحب",
 	"tooltip_gravity_photosphere": "الجاذبية عند الغلاف الضوئي",
@@ -1732,6 +1810,20 @@
 	"symbol_milliarcsecond_per_year": "‎mas/yr‎",
 	"symbol_solar_mass_per_year": "‎M☉/yr‎",
 	"symbol_light_year": "سنة ضوئية",
+	"spelled_light_years": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "سنة ضوئية",
+				"countPlural=one": "سنة ضوئية",
+				"countPlural=two": "سنتان ضوئيتان",
+				"countPlural=few": "سنوات ضوئية",
+				"countPlural=many": "سنة ضوئية",
+				"countPlural=other": "سنة ضوئية"
+			}
+		}
+	],
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "‎dex‎",
 	"source_gaia_dr3_nss_name": "الحل المداري في Gaia DR3",
@@ -2026,7 +2118,13 @@
 	"group_ring_mass_unknown": "لا يوجد تقدير منشور لـ {names}.",
 	"group_ocean_volume_title": "الماء لكل عالم",
 	"group_ocean_standing_note": "بعض هذه المحيطات مستنتجة وليست مرصودة.",
-	"ocean_earth_times": "{value}× محيط الأرض",
+	"ocean_earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "{value} ضعف محيط الأرض", "spelled=*": "{value}× محيط الأرض" }
+		}
+	],
 	"ocean_earth_percent": "{value} من محيط الأرض",
 	"group_atmosphere_pressure_title": "الضغط لكل عالم",
 	"group_atmosphere_pressure_levels": "مقيسة عند: {levels}.",

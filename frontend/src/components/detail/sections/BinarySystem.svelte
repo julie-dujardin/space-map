@@ -15,7 +15,7 @@
 	import { formatKm } from '#lib/format/distance.ts';
 	import { formatDuration } from '#lib/format/duration.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
-	import { massReading } from '#lib/format/mass.ts';
+	import { massReading } from '#lib/format/readings.ts';
 	import { binarySystemMass, binarySystemMassNote } from './kit/body-rows';
 
 	const CONFIDENCE_LABEL: Record<string, () => string> = {

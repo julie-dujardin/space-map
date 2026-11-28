@@ -73,6 +73,22 @@ describe("a planet's panel", () => {
 		]);
 	});
 
+	it('says what its orbital cards and rows give', () => {
+		const tooltips = planetStats(hot)
+			.flat()
+			.map((s) => [s.label, s.tooltip && plain(s.tooltip)]);
+		expect(tooltips).toEqual([
+			['Diameter', '1.38× Jupiter'],
+			['Mean orbital speed', 'Average speed over one full orbit'],
+			['Distance from star', 'Half the longest diameter of the orbital ellipse']
+		]);
+		const orbit = planetSections(anchor(hot)).find((s) => s.key === 'orbit')!.rows;
+		expect(orbit.filter((r) => r.definition).map((r) => [r.label, r.definition])).toEqual([
+			['Orbital period', 'Time to complete one full orbit'],
+			['Semi-major axis', 'Half the longest diameter of the orbital ellipse']
+		]);
+	});
+
 	it('uses the circumference of an eccentric orbit for its mean speed', () => {
 		const eccentric = planet(5, 9, elements(0.05, { e: 0.8 }), {
 			period: 3.52474859,
@@ -133,7 +149,7 @@ describe("a planet's panel", () => {
 			['Diameter', '13,100 km', 'estimated'],
 			['Class', 'Planet', undefined]
 		]);
-		expect(planetStats(small)[0][0].tooltip).toBeUndefined();
+		expect(plain(planetStats(small)[0][0].tooltip!)).toBe('1.02× Earth');
 		// The published digits carry over to kilograms.
 		expect(rowsOf(anchor(small)).physical.Mass).toBe('6.3007×10²⁴ kg [minimum (m sin i)]');
 		expect(rowsOf(anchor(small)).physical.Diameter).toBe('13,100 km [estimated]');

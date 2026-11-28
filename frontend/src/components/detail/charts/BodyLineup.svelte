@@ -1902,7 +1902,7 @@
 			{/if}
 			<div class="text-muted-foreground text-xs tabular-nums">
 				{hovered.craft ? m.lineup_span() : m.diameter()}: {(bandRatio &&
-					sizeComparison(hovered.radiusKm)) ||
+					sizeComparison(hovered.radiusKm, { self: hovered.id })) ||
 					sizeText(hovered)}
 			</div>
 			{#if hovered.sizeEstimated}

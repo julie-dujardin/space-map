@@ -53,28 +53,113 @@
 	"activity_surface_field": "Напряжённость магнитного поля",
 	"activity_dipole_moment": "Магнитный дипольный момент",
 	"earth_percent": "{value} земного",
-	"earth_times": "{value}× Земли",
-	"jupiter_times": "{value}× Юпитера",
+	"earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "в {value} раз больше Земли", "spelled=*": "{value}× Земли" }
+		}
+	],
+	"jupiter_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "в {value} раз больше Юпитера", "spelled=*": "{value}× Юпитера" }
+		}
+	],
 	"jupiter_percent": "{value} от Юпитера",
-	"sun_times": "{value}× Солнца",
+	"sun_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "в {value} раз больше Солнца", "spelled=*": "{value}× Солнца" }
+		}
+	],
 	"sun_percent": "{value} от Солнца",
+	"moon_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "в {value} раз больше Луны", "spelled=*": "{value}× Луны" }
+		}
+	],
+	"moon_percent": "{value} лунного",
+	"sun_temperature_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз выше температуры Солнца",
+				"spelled=*": "{value}× температуры Солнца"
+			}
+		}
+	],
+	"sun_temperature_percent": "{value} температуры Солнца",
 	"metallicity_more_heavy_elements": "{value}× больше тяжёлых элементов, чем у Солнца",
 	"metallicity_less_heavy_elements": "{value}× меньше тяжёлых элементов, чем у Солнца",
 	"metallicity_solar_heavy_elements": "Столько же тяжёлых элементов, сколько у Солнца",
 	"metallicity_more_iron": "{value}× больше железа, чем у Солнца",
 	"metallicity_less_iron": "{value}× меньше железа, чем у Солнца",
 	"metallicity_solar_iron": "Столько же железа, сколько у Солнца",
-	"density_times_air": "{value}× воздуха на уровне моря",
+	"density_times_air": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз плотнее воздуха на уровне моря",
+				"spelled=*": "{value}× воздуха на уровне моря"
+			}
+		}
+	],
 	"density_percent_air": "{value} от воздуха на уровне моря",
-	"density_times_water": "{value}× воды",
+	"density_times_water": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "в {value} раз плотнее воды", "spelled=*": "{value}× воды" }
+		}
+	],
 	"density_percent_water": "{value} от воды",
-	"density_times_rock": "{value}× земной коры",
+	"density_times_rock": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз плотнее земной коры",
+				"spelled=*": "{value}× земной коры"
+			}
+		}
+	],
 	"density_percent_rock": "{value} от земной коры",
-	"density_times_iron": "{value}× железа",
+	"density_times_iron": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": { "spelled=yes": "в {value} раз плотнее железа", "spelled=*": "{value}× железа" }
+		}
+	],
 	"density_percent_iron": "{value} от железа",
-	"density_times_tungsten": "{value}× вольфрама",
+	"density_times_tungsten": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз плотнее вольфрама",
+				"spelled=*": "{value}× вольфрама"
+			}
+		}
+	],
 	"density_percent_tungsten": "{value} от вольфрама",
-	"density_times_nucleus": "{value}× атомного ядра",
+	"density_times_nucleus": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз плотнее атомного ядра",
+				"spelled=*": "{value}× атомного ядра"
+			}
+		}
+	],
 	"density_percent_nucleus": "{value} от атомного ядра",
 	"activity_dipole_tilt": "Наклон магнитной оси",
 	"symbol_degree": "°",
@@ -84,6 +169,7 @@
 	"activity_age_million_years": "{value} млн лет назад",
 	"activity_age_thousand_years": "{value} тыс. лет назад",
 	"age_formed": "Образовалась {ago}",
+	"age_formed_galaxy": "Образовалась {ago}",
 	"age_under_billion_years": "Менее {value} млрд лет назад",
 	"age_under_million_years": "Менее {value} млн лет назад",
 	"age_under_thousand_years": "Менее {value} тыс. лет назад",
@@ -1436,6 +1522,7 @@
 	"tooltip_last_contact_month": "Отслеживался {network} в {month}",
 	"tooltip_last_contact_record": "Последний сигнал получен: {date}, по данным миссии",
 	"tooltip_orbital_speed": "Текущая скорость вдоль орбиты",
+	"tooltip_mean_orbital_speed": "Средняя скорость за полный оборот по орбите",
 	"tooltip_gravity_surface": "Гравитация на поверхности",
 	"tooltip_gravity_cloud_top": "Гравитация на уровне облаков",
 	"tooltip_gravity_photosphere": "Гравитация в фотосфере",
@@ -1678,6 +1765,18 @@
 	"symbol_milliarcsecond_per_year": "мсд/год",
 	"symbol_solar_mass_per_year": "M☉/год",
 	"symbol_light_year": "св. г.",
+	"spelled_light_years": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "световой год",
+				"countPlural=few": "световых года",
+				"countPlural=many": "световых лет",
+				"countPlural=other": "светового года"
+			}
+		}
+	],
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",
 	"source_gaia_dr3_nss_name": "орбитальное решение Gaia DR3",
@@ -1971,7 +2070,16 @@
 	"group_ring_mass_unknown": "Для {names} нет опубликованной оценки.",
 	"group_ocean_volume_title": "Вода по мирам",
 	"group_ocean_standing_note": "Некоторые из этих океанов выведены из моделей, а не обнаружены.",
-	"ocean_earth_times": "{value}× океан Земли",
+	"ocean_earth_times": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз больше океана Земли",
+				"spelled=*": "{value}× океана Земли"
+			}
+		}
+	],
 	"ocean_earth_percent": "{value} океана Земли",
 	"group_atmosphere_pressure_title": "Давление по мирам",
 	"group_atmosphere_pressure_levels": "Приведено на уровне: {levels}.",

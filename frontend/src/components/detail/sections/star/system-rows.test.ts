@@ -185,6 +185,7 @@ describe('a held star', () => {
 	it('shows its own values on its cards', () => {
 		const [cards] = systemStats(record, held, 0);
 		expect(cards.map((c) => c.label)).toEqual(['Diameter', 'Distance', 'Temperature']);
+		expect(plain(cards[2].tooltip!)).toMatch(/of the Sun's temperature$/);
 	});
 
 	it("says that its distance is its star system's on its row", () => {

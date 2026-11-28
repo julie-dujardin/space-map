@@ -10,6 +10,8 @@ export const SOLAR_RADIUS_KM = 695_700;
 export const JUPITER_RADIUS_KM = 71_492;
 /** IAU nominal Earth equatorial radius in km: the R⊕ of the planet catalogues. */
 export const EARTH_RADIUS_KM = 6_378.1;
+/** Mean radius of the Moon in km (IAU WGCCRE). */
+export const MOON_RADIUS_KM = 1_737.4;
 /** Speed of light in km/s */
 export const SPEED_OF_LIGHT_KM_S = 299_792.458;
 /** IAU light-year: the distance light travels in a Julian year, km. */
