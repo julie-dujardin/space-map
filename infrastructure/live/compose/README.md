@@ -8,8 +8,9 @@ Two containers, deployed via docker-compose:
 - `deploy` ships that tree to the Workers static-assets project
   `space-map-live`, served at `live.spacemap.co`.
 
-The deploy script, `wrangler.jsonc` and `_headers` are inlined in the compose
-`configs`, so no host file is needed. Every minute the script copies the tree,
+The deploy script, `wrangler.jsonc` and `_headers` sit next to the compose file
+and are bind-mounted, so the stack runs from a checkout of this repository.
+Every minute the script copies the tree,
 and deploys the copy when it differs from the last deploy that passed its
 check. The check fetches `v1/activity.json` from `live.spacemap.co` and
 compares it with the uploaded copy. A failed deploy is tried again 10 minutes
