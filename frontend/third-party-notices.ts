@@ -20,16 +20,12 @@ function stylesheetPackages(stylesheet: string): string[] {
  *  stylesheets' imports, so a dependency landing in the build brings its
  *  notice along unasked. */
 export function thirdPartyNotices(stylesheets: string[] = []): Plugin {
-	let server = false;
 	return {
 		name: 'third-party-notices',
-		configResolved(config) {
-			server = Boolean(config.build.ssr);
-		},
 		generateBundle(_options, bundle) {
-			// The server build ships nothing to a reader, and a second output
-			// format carries the same packages as the first.
-			if (server || bundle[NOTICES]) return;
+			// The server ships nothing to a reader, and a second output format
+			// carries the same packages as the first.
+			if (this.environment.config.consumer !== 'client' || bundle[NOTICES]) return;
 			const roots = new Set(stylesheets.flatMap(stylesheetPackages));
 			for (const item of Object.values(bundle)) {
 				if (item.type !== 'chunk') continue;

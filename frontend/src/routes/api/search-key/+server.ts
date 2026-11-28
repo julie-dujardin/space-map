@@ -1,6 +1,11 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { generateTenantToken } from 'meilisearch/token';
-import { env } from '$env/dynamic/private';
+import {
+	MEILI_SEARCH_KEY,
+	MEILI_SEARCH_KEY_UID,
+	TURNSTILE_REQUIRE,
+	TURNSTILE_SECRET
+} from '$app/env/private';
 import { checkProof, requiredActions } from '#lib/server/turnstile.ts';
 import type { RequestHandler } from './$types';
 
@@ -23,7 +28,6 @@ function misconfigured(reason: string): never {
  * `TURNSTILE_REQUIRE` without the secret is a fault: no proof can be checked.
  */
 export const POST: RequestHandler = async ({ request, fetch }) => {
-	const { MEILI_SEARCH_KEY, MEILI_SEARCH_KEY_UID, TURNSTILE_SECRET, TURNSTILE_REQUIRE } = env;
 	if (!MEILI_SEARCH_KEY || !MEILI_SEARCH_KEY_UID) {
 		misconfigured('MEILI_SEARCH_KEY or MEILI_SEARCH_KEY_UID is unset');
 	}
@@ -48,5 +52,5 @@ export const POST: RequestHandler = async ({ request, fetch }) => {
 		apiKeyUid: MEILI_SEARCH_KEY_UID,
 		expiresAt: new Date(Date.now() + TTL_S * 1000)
 	});
-	return json({ key, ttl: TTL_S }, { headers: { 'Cache-Control': 'no-store' } });
+	return Response.json({ key, ttl: TTL_S }, { headers: { 'Cache-Control': 'no-store' } });
 };

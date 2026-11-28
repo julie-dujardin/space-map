@@ -483,12 +483,44 @@ describe('AppState.syncFromPopState', () => {
 		expect(replaceStateSpy).not.toHaveBeenCalled();
 	});
 
+	it('holds every URL write from awaitPopState until the popped view is in', () => {
+		const s = new AppState({ ...initialView });
+		s.setDate(new Date('2030-06-01T00:00:00Z'), false);
+		s.awaitPopState();
+		s.setCamera({ latitude: 30, longitude: -60, zoom: 5 });
+		s.setFocus({ type: 'b', id: 'naif-499', name: 'Mars' });
+		s.setDate(new Date('2031-06-01T00:00:00Z'), false);
+		vi.advanceTimersByTime(DATE_THROTTLE_MS);
+		expect(pushStateSpy).not.toHaveBeenCalled();
+		expect(replaceStateSpy).not.toHaveBeenCalled();
+
+		expect(s.awaitingPopState).toBe(true);
+
+		s.syncFromPopState({ ...initialView, id: 'naif-399', name: 'Earth' });
+		expect(s.awaitingPopState).toBe(false);
+		expect(replaceStateSpy).not.toHaveBeenCalled();
+		s.setCamera({ latitude: 10, longitude: 20, zoom: 5 });
+		expect(replaceStateSpy).toHaveBeenCalledOnce();
+		const [url, state] = replaceStateSpy.mock.calls[0];
+		expect(url).toMatch(/^\/b\/399\/Earth/);
+		expect(state.view.id).toBe('naif-399');
+	});
+
+	it('writes again after a pop with no view, and keeps the view', () => {
+		const s = new AppState({ ...initialView });
+		s.awaitPopState();
+		expect(s.syncFromPopState(null)).toBeNull();
+		expect(s.view.id).toBe('naif-10');
+		s.setCamera({ latitude: 10, longitude: 20, zoom: 5 });
+		expect(replaceStateSpy).toHaveBeenCalledOnce();
+	});
+
 	it('reads an entry of a build with no `pageId` as a plain page', () => {
 		const s = new AppState({ ...initialView });
 		const saved: Partial<MapViewState> = { ...initialView, id: 'x-20593262', name: 'Vega' };
 		delete saved.pageId;
 		const view = s.syncFromPopState(saved as MapViewState);
-		expect(view.pageId).toBeNull();
+		expect(view?.pageId).toBeNull();
 		expect(s.view.pageId).toBeNull();
 		expect(pageOf(s.view)).toEqual({ kind: 'object', id: 'x-20593262' });
 		expect(isOverView(s.view)).toBe(false);

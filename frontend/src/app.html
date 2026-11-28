@@ -14,10 +14,9 @@
 		<meta name="sm:data-url" content="%sveltekit.env.PUBLIC_DATA_URL%" />
 		<meta name="sm:images-url" content="%sveltekit.env.PUBLIC_IMAGES_URL%" />
 		<script>
-			// Early resource hints for the data origin, mirroring DATA_BASE
-			// ($lib/fetch/data-base) so the metadata + systems-global fetches can
-			// overlap the JS bundle download and warm the cross-origin connection.
-			// NOTE: editing this script changes its CSP hash — update svelte.config.js.
+			// Resource hints for the data origin of DATA_BASE (src/lib/fetch/data-base.ts).
+			// The first two fetches then overlap the download of the bundle.
+			// vite.config.ts pins the CSP hash of this script. An edit changes the hash.
 			(function () {
 				try {
 					var meta = document.querySelector('meta[name="sm:data-url"]');

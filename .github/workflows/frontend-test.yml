@@ -29,12 +29,7 @@ jobs:
         run: cd frontend && pnpm install --frozen-lockfile
 
       - name: Type-check
-        # $env/static types only generate when these PUBLIC_ vars are defined
-        # (empty ok); paraglide messages are compiled in the step below.
-        env:
-          PUBLIC_DATA_URL: ${{ vars.PUBLIC_DATA_URL }}
-          PUBLIC_MEILI_URL: ${{ vars.PUBLIC_MEILI_URL }}
-          PUBLIC_MEILI_SEARCH_KEY: ${{ vars.PUBLIC_MEILI_SEARCH_KEY }}
+        # The check imports the paraglide messages, so they are compiled first.
         run: |
           cd frontend
           npx paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide

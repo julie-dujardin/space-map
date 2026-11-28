@@ -2,7 +2,7 @@
  *  token. Cloudflare makes it and the endpoint checks it. */
 
 import { toast } from 'svelte-sonner';
-import { env } from '$env/dynamic/public';
+import { PUBLIC_TURNSTILE_SITEKEY } from '$app/env/public';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
@@ -191,7 +191,7 @@ export interface ProofRun {
  * the endpoint does not require.
  */
 export async function startProof(): Promise<ProofRun | null> {
-	const sitekey = env.PUBLIC_TURNSTILE_SITEKEY;
+	const sitekey = PUBLIC_TURNSTILE_SITEKEY;
 	if (!sitekey) return null;
 	await tabShown();
 	const api = await load().catch(() => null);

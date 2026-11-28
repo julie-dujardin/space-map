@@ -106,7 +106,7 @@ export function serializeSearchSuffix(s: SearchUrlState | null | undefined): str
 
 /** Parse search state back out of a URL's query params, or null when no search
  *  is encoded. Unknown facet tokens / sorts are ignored, not errors. */
-export function parseSearchSuffix(params: URLSearchParams): SearchUrlState | null {
+export function parseSearchSuffix(params: Pick<URLSearchParams, 'get'>): SearchUrlState | null {
 	const filters: CatalogFilters = {};
 	const f = params.get('f');
 	if (f) {

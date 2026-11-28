@@ -306,7 +306,7 @@ interface EndKeys {
 
 /** One end as a link names it. */
 function parseEnd(
-	params: URLSearchParams,
+	params: Pick<URLSearchParams, 'get'>,
 	keys: EndKeys,
 	allowed: readonly EndpointMode[],
 	fallback: EndpointMode
@@ -373,7 +373,7 @@ function parseFraction(raw: string | null): number {
 /** Read a trip's terms out of a URL's query params. Unknown values fall back
  *  to their default rather than failing the load — a trip with one stale term
  *  is still a trip. */
-export function parseTrip(params: URLSearchParams): TripState {
+export function parseTrip(params: Pick<URLSearchParams, 'get'>): TripState {
 	const profile = params.get('route') as RouteOption | null;
 	const aero = params.get('aero') as AeroAssist | null;
 	return {

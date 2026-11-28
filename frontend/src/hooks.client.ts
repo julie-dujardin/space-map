@@ -1,4 +1,4 @@
-import type { ClientInit, HandleClientError } from '@sveltejs/kit';
+import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { configureHost } from '#lib/host.ts';
 import { KIT_HOST } from '#lib/state/kit-host.ts';
@@ -13,10 +13,9 @@ export const init: ClientInit = () => {
 	setSceneSettings(getSettings());
 };
 
-// SvelteKit-caught errors; the returned shape becomes `page.error` for +error.svelte.
-export const handleError: HandleClientError = ({ error, message }) => {
-	console.error('[sveltekit]', error);
-	return { message: message || 'Something went wrong.' };
+// Errors from `error()` are expected, so they stay out of the log.
+export const handleError: HandleClientError = ({ kind, error }) => {
+	if (kind !== 'app') console.error('[sveltekit]', error);
 };
 
 // Paraglide re-reads document.cookie on every getLocale() call, and the time

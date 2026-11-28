@@ -373,11 +373,7 @@
 	}
 
 	function go(ids: readonly string[], open: string | null): void {
-		goto(compareHref(ids, open), {
-			replaceState: true,
-			noScroll: true,
-			keepFocus: true
-		});
+		goto(compareHref(ids, open), { replace: true, reset: false });
 	}
 
 	function setIds(ids: readonly string[]): void {

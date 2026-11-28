@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
 const origin = (process.argv[2] ?? 'https://static.spacemap.co').replace(/\/$/, '');
-const out = fileURLToPath(new URL('../.svelte-kit/cloudflare/_seo/', import.meta.url));
+const out = fileURLToPath(new URL('../.svelte-kit/cloudflare/client/_seo/', import.meta.url));
 
 async function get(path) {
 	const res = await fetch(`${origin}${path}`);

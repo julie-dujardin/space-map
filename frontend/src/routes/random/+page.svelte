@@ -14,7 +14,7 @@
 			if (left) return;
 			// Nothing drawn means the data tree never answered; the default view is
 			// where a reader with no destination belongs.
-			await goto(target ? randomTargetPath(target) : '/', { replaceState: true });
+			await goto(target ? randomTargetPath(target) : '/', { replace: true });
 		})();
 		return () => (left = true);
 	});

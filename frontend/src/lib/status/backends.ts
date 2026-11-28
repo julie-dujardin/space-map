@@ -4,7 +4,7 @@
  * the network of the reader cannot reach the service.
  */
 
-import { env } from '$env/dynamic/public';
+import { PUBLIC_MEILI_URL } from '$app/env/public';
 import type { AboutData } from '#lib/about/data-payload.ts';
 import { dataBase, tileRoot, tilesBase } from '#lib/fetch/data-base.ts';
 import { host } from '#lib/host.ts';
@@ -21,7 +21,7 @@ export interface Backend {
  *  deployment turns them off. */
 export function backends(): Backend[] {
 	const out: Backend[] = [];
-	const search = env.PUBLIC_MEILI_URL?.replace(/\/$/, '');
+	const search = PUBLIC_MEILI_URL?.replace(/\/$/, '');
 	if (search) {
 		out.push({ id: 'search', label: m.status_service_search, url: () => `${search}/health` });
 	}

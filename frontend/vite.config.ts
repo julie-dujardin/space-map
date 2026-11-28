@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
@@ -10,18 +11,23 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { join, normalize, resolve, sep } from 'node:path';
 import { parseEnv } from 'node:util';
 
-// The dev proxy rewrites PUBLIC_*_URL in process.env, and vite restarts this
-// config in-process when .env or this file changes. Stash what the first load
-// saw so a restart does not read its own rewrite back as the configured origin
-// and silently fall back to the local export.
+// Vite restarts this config in-process when .env or this file changes. By then
+// process.env holds the proxy's rewrites and the adapter's copy of .env, so a
+// restart reads the shell's values from this stash of the first load.
 const STASH = 'SM_DEV_PROXY_ORIGINAL_ENV';
 const REWRITTEN = ['PUBLIC_DATA_URL', 'PUBLIC_IMAGES_URL', 'PUBLIC_LIVE_URL'] as const;
+const STASHED = [...REWRITTEN, 'DATA_SERVER_URL', 'LIVE_DIR'];
 const stashed: Record<string, string | null> = JSON.parse(process.env[STASH] ?? '{}');
 
 // satellite.js's optional WASM runtime: nothing calls it, and bundled it is a
 // 310 kB chunk with a top-level await.
 const noWasm = fileURLToPath(new URL('./src/lib/math/orbit/no-wasm.ts', import.meta.url));
 const appStyles = fileURLToPath(new URL('./src/app.css', import.meta.url));
+
+// Cloudflare serves the Turnstile script and its frame from here only.
+const TURNSTILE = 'https://challenges.cloudflare.com';
+// Cloudflare Web Analytics: performance metrics reporting.
+const WEB_ANALYTICS = 'https://static.cloudflareinsights.com';
 
 export default defineConfig(({ command, mode }) => {
 	// Vite's own loadEnv lets process.env shadow the .env files; parse them off
@@ -63,13 +69,31 @@ export default defineConfig(({ command, mode }) => {
 
 	// Only the dev server has a proxy to point at; a build must bake the real
 	// origins into the bundle or every fetch 404s once deployed.
+	const rewrites: Record<(typeof REWRITTEN)[number], string | undefined> = {
+		PUBLIC_DATA_URL: isRemoteDataUrl ? '/data' : undefined,
+		PUBLIC_IMAGES_URL: isRemoteImagesUrl ? '/images' : undefined,
+		PUBLIC_LIVE_URL: isRemoteLiveUrl || configuredLiveUrl === undefined ? '/live' : undefined
+	};
 	if (command === 'serve') {
-		const originals = Object.fromEntries(REWRITTEN.map((k) => [k, process.env[k] ?? null]));
+		const originals = Object.fromEntries(STASHED.map((k) => [k, process.env[k] ?? null]));
 		process.env[STASH] = JSON.stringify({ ...originals, ...stashed });
-		if (isRemoteDataUrl) process.env.PUBLIC_DATA_URL = '/data';
-		if (isRemoteImagesUrl) process.env.PUBLIC_IMAGES_URL = '/images';
-		if (isRemoteLiveUrl || configuredLiveUrl === undefined) process.env.PUBLIC_LIVE_URL = '/live';
 	}
+	// SvelteKit reads process.env after the config hooks. This hook runs after the
+	// adapter's sync of .env, which can delete a rewrite or keep a stale one.
+	const rewriteEnv: Plugin = {
+		name: 'space-map-dev-proxy-env',
+		apply: 'serve',
+		config: {
+			order: 'post',
+			handler() {
+				for (const key of REWRITTEN) {
+					const value = rewrites[key] ?? envVar(key);
+					if (value === undefined) delete process.env[key];
+					else process.env[key] = value;
+				}
+			}
+		}
+	};
 
 	return {
 		resolve: {
@@ -87,7 +111,51 @@ export default defineConfig(({ command, mode }) => {
 			format: 'es'
 		},
 		plugins: [
-			sveltekit(),
+			sveltekit({
+				// The adapter's Cloudflare plugin refuses the resolve options that Vitest sets.
+				adapter: process.env.VITEST ? undefined : adapter(),
+				// SvelteKit sends the CSP as a header on the pages that it renders. The
+				// other security headers are set in hooks.server.ts.
+				csp: {
+					mode: 'hash',
+					directives: {
+						'default-src': ['self'],
+						'frame-ancestors': ['none'],
+						// SvelteKit hashes its own inline script. The two scripts in app.html
+						// are pinned here. They read the env from a meta, so their hashes do
+						// not change with it. Edit a script and you must update its hash.
+						// wasm-unsafe-eval is for Three.js.
+						'script-src': [
+							'self',
+							'wasm-unsafe-eval',
+							TURNSTILE,
+							WEB_ANALYTICS,
+							'sha256-mg6IYqmA0xC7I2Z4xXIVtigfGr/JSY1F9ljnfL/z9xQ=',
+							'sha256-3GkLjh8hUINKAQM1DYGLTD5hrwnZc1a0cFwUcKJaKSs='
+						],
+						// Svelte and Tailwind write inline styles. Styles do not run code.
+						'style-src': ['self', 'unsafe-inline'],
+						'img-src': ['self', 'data:', 'blob:', 'https:'],
+						'font-src': ['self', 'data:'],
+						// `https:` covers the production endpoints without their host names.
+						// blob: is GLTFLoader fetching embedded textures. The dev server adds
+						// Vite HMR and Meili on any port, because a worktree can run its own.
+						'connect-src': [
+							'self',
+							'https:',
+							'blob:',
+							...(command === 'serve'
+								? (['http://127.0.0.1:*', 'http://localhost:*', 'ws:', 'wss:'] as const)
+								: [])
+						],
+						'worker-src': ['self', 'blob:'],
+						'frame-src': [TURNSTILE],
+						'object-src': ['none'],
+						'base-uri': ['self']
+					}
+				}
+			}),
+			rewriteEnv,
 			tailwindcss(),
 			paraglideVitePlugin({
 				project: './project.inlang',

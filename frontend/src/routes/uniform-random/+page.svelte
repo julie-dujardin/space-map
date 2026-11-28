@@ -11,7 +11,7 @@
 		void (async () => {
 			const target = await uniformRandomTarget();
 			if (left) return;
-			await goto(target ? randomTargetPath(target) : '/', { replaceState: true });
+			await goto(target ? randomTargetPath(target) : '/', { replace: true });
 		})();
 		return () => (left = true);
 	});
