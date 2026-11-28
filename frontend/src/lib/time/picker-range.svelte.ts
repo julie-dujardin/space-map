@@ -1,6 +1,6 @@
 import { CalendarDate } from '@internationalized/date';
-import { chebyshevZoneParams, fetchMetadata, type Metadata } from '$lib/fetch/metadata';
-import { jdToDate, tdbToUtc } from '$lib/time/jd';
+import { chebyshevZoneParams, fetchMetadata, type Metadata } from '#lib/fetch/metadata.ts';
+import { jdToDate, tdbToUtc } from '#lib/time/jd.ts';
 
 interface Range {
 	min: CalendarDate;

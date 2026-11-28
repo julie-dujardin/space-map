@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ObjectType } from '$lib/types/objects';
-import type { BodyObjects } from '$lib/scene/types';
+import { ObjectType } from '#lib/types/objects.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 import { NEARBY_MAX, NearbyModels } from './nearby-models';
 
 const PX_PER_RAD = 1000;

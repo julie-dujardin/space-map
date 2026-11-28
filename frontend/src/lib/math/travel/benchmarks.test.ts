@@ -16,11 +16,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { PairOrbit } from '$lib/fetch/extrasolar/systems';
-import { AU_KM, LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
-import { pairElements } from '$lib/scene/exoplanets/pair-orbits';
-import { radiusFromMassEarth } from '$lib/travel/extrasolar-end';
-import type { OrbitalElements } from '$lib/types/objects';
+import type { PairOrbit } from '#lib/fetch/extrasolar/systems.ts';
+import { AU_KM, LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
+import { pairElements } from '#lib/scene/exoplanets/pair-orbits.ts';
+import { radiusFromMassEarth } from '#lib/travel/extrasolar-end.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 import { findAssistRoute } from './assist';
 import { escapeSpeed, muFromElements, sphereOfInfluenceKm, type TravelBody } from './body';
 import { GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';

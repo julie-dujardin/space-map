@@ -1,10 +1,10 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import SitePending from '../../components/nav/SitePending.svelte';
 	import { SITE_GUTTER } from '../../components/nav/site';
 	import SubwayMapPage from '../../components/nav/SubwayMapPage.svelte';
-	import { streamed } from '$lib/state/streamed.svelte';
+	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import type { SubwayPageData } from './+page';
 
 	interface Props {

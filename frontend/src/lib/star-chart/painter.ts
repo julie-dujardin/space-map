@@ -6,7 +6,7 @@
  * The shell gives the inputs and draws the lines and names itself.
  */
 
-import type { LoadedChart } from '$lib/fetch/extrasolar/figures';
+import type { LoadedChart } from '#lib/fetch/extrasolar/figures.ts';
 import type { ChartFrame } from './frame';
 import { findNames, noNames, SETTLE_MS, type ChartNames, type ChartPoints } from './overlay';
 import { halved, PAINT_RATIO, paintRatio, type ChartSky, type Pixels } from './sky';

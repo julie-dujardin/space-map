@@ -6,7 +6,7 @@
  * each site picks what it prints instead.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /**
  * `fallback` fixes the return type per site: the key itself, an empty string,

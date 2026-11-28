@@ -12,7 +12,7 @@
  * 5,700 K is white-hot under a light theme too.
  */
 
-import type { InteriorLayer, TemperatureReading } from '$lib/fetch/objects/object-data';
+import type { InteriorLayer, TemperatureReading } from '#lib/fetch/objects/object-data.ts';
 
 type RGB = [number, number, number];
 

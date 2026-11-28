@@ -1,4 +1,4 @@
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import {
 	CAT_ASTEROIDS,
 	CAT_ATMOSPHERES,
@@ -29,7 +29,7 @@ import {
 	type GroupType,
 	type OrganizationRole,
 	type SatelliteCategory
-} from '$lib/fetch/groups/registry';
+} from '#lib/fetch/groups/registry.ts';
 
 /** Singular and plural label per group type. `one` sometimes points at an
  *  object-detail field/link key instead of a `group_type_*` one, so badge and

@@ -6,7 +6,11 @@ import {
 	type WebGLRenderer
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { eyeToLogDepthGlsl, isReversedDepth, logDepthToEyeGlsl } from '$lib/scene/setup/depth-mode';
+import {
+	eyeToLogDepthGlsl,
+	isReversedDepth,
+	logDepthToEyeGlsl
+} from '#lib/scene/setup/depth-mode.ts';
 
 const VERTEX_SHADER = /* glsl */ `
 void main() {

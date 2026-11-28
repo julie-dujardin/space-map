@@ -12,7 +12,7 @@ import {
 import type { EmissionRegions, GlowEmission } from './emission';
 import { ViewRays } from './composite';
 import { GlowRegions } from './regions';
-import { glslFloat } from '$lib/scene/dust/glsl';
+import { glslFloat } from '#lib/scene/dust/glsl.ts';
 
 const EMISSION = {
 	lines: { colour: [0.793347, 0.071671, 0.134982], k_rgb: [0.7954, 1.2237, 1.2237] }

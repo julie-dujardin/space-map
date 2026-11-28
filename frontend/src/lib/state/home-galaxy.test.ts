@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import { GALAXY, galaxyExport } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
+import { configureHost } from '#lib/host.ts';
+import { GALAXY, galaxyExport } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
 import { fetchHomeGalaxy } from './home-galaxy';
 import { fetchPageName } from './page-name';
 

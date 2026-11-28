@@ -17,7 +17,7 @@ import {
 	qualifier
 } from './activity';
 import { ageParts } from './age';
-import type { ActivityBlock } from '$lib/fetch/objects/object-data';
+import type { ActivityBlock } from '#lib/fetch/objects/object-data.ts';
 
 /** The string as a reader sees it, with no isolates or word joiners and with
  *  plain spaces. */

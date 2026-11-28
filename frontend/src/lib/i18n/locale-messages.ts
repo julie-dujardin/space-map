@@ -1,4 +1,4 @@
-import { baseLocale, type Locale } from '$lib/paraglide/runtime';
+import { baseLocale, type Locale } from '#lib/paraglide/runtime.js';
 
 type MessageModule = Record<string, (inputs?: object) => string>;
 
@@ -7,7 +7,7 @@ type MessageModule = Record<string, (inputs?: object) => string>;
  *  ships the base locale only. */
 export const loadedLocaleMessages: Partial<Record<Locale, MessageModule>> = {};
 
-const loaders = import.meta.glob<MessageModule>(['$lib/paraglide/messages/*.js', '!**/_index.js']);
+const loaders = import.meta.glob<MessageModule>(['#lib/paraglide/messages/*.js', '!**/_index.js']);
 
 /** Fetch one locale's messages; must land before anything renders in it. */
 export async function loadLocaleMessages(locale: Locale): Promise<void> {

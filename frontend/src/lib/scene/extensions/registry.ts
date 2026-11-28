@@ -5,8 +5,8 @@
  */
 
 import { Group, type PerspectiveCamera } from 'three';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 
 export interface ExtensionFrame {
 	jd: number;

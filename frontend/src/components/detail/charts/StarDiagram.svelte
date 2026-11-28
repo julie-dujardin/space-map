@@ -4,16 +4,16 @@
 
 	import { getContext, untrack } from 'svelte';
 	import { scaleLinear } from 'd3-scale';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { STAR_FAMILY_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { fetchStarPlot, type StarPlotFile } from '$lib/fetch/groups/star-plot';
-	import { familyLabel } from '$lib/format/group';
-	import { formatNumber } from '$lib/format/quantities';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
-	import type { FocusObject } from '$lib/state/focusable';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { STAR_FAMILY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { fetchStarPlot, type StarPlotFile } from '#lib/fetch/groups/star-plot.ts';
+	import { familyLabel } from '#lib/format/group.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
 	import ScatterAxes from './ScatterAxes.svelte';
 
 	interface Props {

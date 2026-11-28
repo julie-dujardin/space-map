@@ -1,9 +1,9 @@
 import type { PerspectiveCamera, Vector2, Vector3 } from 'three';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { extrasolarIdOf } from '$lib/fetch/extrasolar/ids';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ndcZVisible } from '$lib/scene/setup/depth-mode';
-import { VISIBILITY } from '$lib/scene/visibility/thresholds';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { extrasolarIdOf } from '#lib/fetch/extrasolar/ids.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { VISIBILITY } from '#lib/scene/visibility/thresholds.ts';
 import type { Vec3 } from '../animation/math';
 
 /** A finger or a pen, which covers more of the screen than a cursor. */

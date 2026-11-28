@@ -2,7 +2,7 @@
  * km, km/s and km³/s², with time in Julian days — the units the export's
  * gravitational parameters already use. */
 
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 
 /** IAU 2015 heliocentric gravitational constant, km³/s². */
 export const GM_SUN_KM3_S2 = 1.32712440018e11;

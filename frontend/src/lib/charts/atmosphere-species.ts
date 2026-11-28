@@ -8,8 +8,8 @@
  * violet on Jupiter and on Saturn.
  */
 
-import type { CompositionEntry } from '$lib/charts/composition-bar';
-import { named, namedByKey } from '$lib/charts/vocabulary';
+import type { CompositionEntry } from '#lib/charts/composition-bar.ts';
+import { named, namedByKey } from '#lib/charts/vocabulary.ts';
 
 /**
  * Every gas the composition data can name. Each has its own `--gas-<formula>`

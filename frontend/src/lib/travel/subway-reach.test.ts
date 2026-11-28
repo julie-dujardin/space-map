@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Vehicle } from '$lib/math/travel';
+import type { Vehicle } from '#lib/math/travel/index.ts';
 import { craftBudgetKms, craftReach } from './subway-reach';
 import type { Tree, TreeRow } from './subway-tree';
 

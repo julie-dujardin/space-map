@@ -5,15 +5,15 @@
  *  star system and a lone star climb to the galaxy that holds the Sun, where
  *  the export names one. Several roots have no crumb at all. */
 
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { localizeLink, type ObjectDetailData } from '$lib/fetch/objects/object-data';
-import { localName } from '$lib/format/name';
-import type { GlobalGroupData } from '$lib/fetch/groups/details';
-import { ObjectType } from '$lib/types/objects';
-import { dominantPlanetId } from '$lib/constants';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { isGalaxy } from '$lib/fetch/extrasolar/galaxies';
-import { systemRoot } from '$lib/fetch/extrasolar/systems';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { localizeLink, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { localName } from '#lib/format/name.ts';
+import type { GlobalGroupData } from '#lib/fetch/groups/details.ts';
+import { ObjectType } from '#lib/types/objects.ts';
+import { dominantPlanetId } from '#lib/constants.ts';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { systemRoot } from '#lib/fetch/extrasolar/systems.ts';
 import {
 	CATEGORY_SLUG_PREFIX,
 	CAT_ASTEROIDS,
@@ -36,9 +36,9 @@ import {
 	FEATURE_TYPE_SLUG_PREFIX,
 	isFamilySlug,
 	SKY_CULTURE_SLUG_PREFIX
-} from '$lib/fetch/groups/registry';
-import { categoryLabel, familyLabel } from '$lib/format/group';
-import { classifyEarthOrbit, classNameFromSlug, orbitClassLabel } from '$lib/charts/orbit-zones';
+} from '#lib/fetch/groups/registry.ts';
+import { categoryLabel, familyLabel } from '#lib/format/group.ts';
+import { classifyEarthOrbit, classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 import { isPropertyCollection } from './category-config';
 import type { Focusable } from './focusable';
 import { urlTypeFromId } from './url';

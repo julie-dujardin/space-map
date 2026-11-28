@@ -2,16 +2,16 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { isCoarsePointer } from '$lib/device';
-	import { cultureName, type SkyCultureEntry } from '$lib/fetch/extrasolar/skycultures';
-	import { formatNumber } from '$lib/format/quantities';
-	import { SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { groupHref } from '$lib/state/focus-link';
-	import * as m from '$lib/paraglide/messages.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { isCoarsePointer } from '#lib/device.ts';
+	import { cultureName, type SkyCultureEntry } from '#lib/fetch/extrasolar/skycultures.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { groupHref } from '#lib/state/focus-link.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import InlineMenu from '../detail/travel/InlineMenu.svelte';
 	import SearchBox from '../detail/travel/SearchBox.svelte';
 	import BackPill from '../search/BackPill.svelte';

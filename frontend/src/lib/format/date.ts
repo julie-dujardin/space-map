@@ -1,11 +1,11 @@
-import { getLocale } from '$lib/paraglide/runtime.js';
-import { getSettings } from '$lib/state/settings.svelte';
-import { jdToDate } from '$lib/time/jd';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { getSettings } from '#lib/state/settings.svelte.ts';
+import { jdToDate } from '#lib/time/jd.ts';
 import {
 	calendarDateFormat,
 	formatDecimalTime,
 	type CalendarDateFormat
-} from '$lib/time/calendars';
+} from '#lib/time/calendars/index.ts';
 
 function pad(n: number, width = 2): string {
 	const s = String(Math.abs(n));

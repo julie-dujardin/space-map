@@ -1,23 +1,23 @@
-import { getLocale, textureAllowed, type TextureDistribution } from '$lib/host';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import type { StarRadiusSource } from '$lib/fetch/extrasolar/lookup';
-import type { Coverage } from '$lib/fetch/metadata';
+import { getLocale, textureAllowed, type TextureDistribution } from '#lib/host.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import type { StarRadiusSource } from '#lib/fetch/extrasolar/lookup.ts';
+import type { Coverage } from '#lib/fetch/metadata.ts';
 import {
 	fetchBundlePair,
 	OBJECT_BUNDLES,
 	prefetchBundlePair,
 	type BundlePair
-} from '$lib/fetch/bundle-pair';
-import type { PickedThumbnail } from '$lib/fetch/objects/images';
-import { markUtSpin, type NutPrecSums, type PointingSpec } from '$lib/math/orientation';
-import type { DisplacementMeta } from '$lib/scene/objects/surface/displacement';
-import type { TilesBlock } from '$lib/scene/types';
-import type { RingMeta } from '$lib/scene/objects/surface/rings';
+} from '#lib/fetch/bundle-pair.ts';
+import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
+import { markUtSpin, type NutPrecSums, type PointingSpec } from '#lib/math/orientation.ts';
+import type { DisplacementMeta } from '#lib/scene/objects/surface/displacement.ts';
+import type { TilesBlock } from '#lib/scene/types.ts';
+import type { RingMeta } from '#lib/scene/objects/surface/rings.ts';
 import type {
 	MeasuredShapeSource,
 	OrientationReference,
 	OrientationSource
-} from '$lib/credits/orientation-sources';
+} from '#lib/credits/orientation-sources.ts';
 
 // --- Global object data (non-localized) ---
 
@@ -656,7 +656,7 @@ export interface GlobalObjectData extends BodyMassFields {
 	 *  Wikidata `discovery_date` only when its year agrees with this. */
 	discovery_year?: number;
 	/** Archive id (e.g. `"naif"`, `"esa"`, `"naif-pds3"`); resolves to a
-	 *  label via `$lib/credits/archive-labels`. */
+	 *  label via `#lib/credits/archive-labels.ts`. */
 	ephemeris_source?: string;
 	/** Median position error in km, present only where the trajectory was
 	 *  derived from published elements rather than tracked. Its absence means
@@ -1086,7 +1086,7 @@ export interface InteriorBlock {
 	taxonomy_scheme?: string;
 	/** Estimate route: who to credit for the class letter, as ids rather than
 	 *  citations — 171,000 asteroids carry this. Resolved by
-	 *  `$lib/credits/taxonomy-sources`. */
+	 *  `#lib/credits/taxonomy-sources.ts`. */
 	taxonomy_sources?: string[];
 	/** "subsurface_ocean", "hydrated_rock", … — only the ocean note gets a
 	 *  sentence; the rest is provenance metadata. */

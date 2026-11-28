@@ -3,23 +3,23 @@
   draws before this does, so it takes the payload already resolved.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { archiveLabel, archiveRole } from '$lib/credits/archive-labels';
-	import { TAXONOMY_SOURCES } from '$lib/credits/taxonomy-sources';
-	import { GITHUB_REPO_URL, THIRD_PARTY_NOTICES_URL } from '$lib/constants';
+	import * as m from '#lib/paraglide/messages.js';
+	import { archiveLabel, archiveRole } from '#lib/credits/archive-labels.ts';
+	import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
+	import { GITHUB_REPO_URL, THIRD_PARTY_NOTICES_URL } from '#lib/constants.ts';
 	import {
 		REFERENCE_SECTIONS,
 		type BodyCredit,
 		type Credits,
 		type Reference,
 		type ReferenceSection
-	} from '$lib/credits/credits-payload';
-	import { referenceRows, starPaperReferences } from '$lib/credits/star-sources';
-	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '$lib/credits/imagery-layers';
-	import { patchCredits, tileCredit } from '$lib/credits/tile-credit';
+	} from '#lib/credits/credits-payload.ts';
+	import { referenceRows, starPaperReferences } from '#lib/credits/star-sources.ts';
+	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
+	import { patchCredits, tileCredit } from '#lib/credits/tile-credit.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
-	import { isPaperCredit, type ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
-	import { getLocale } from '$lib/host';
+	import { isPaperCredit, type ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+	import { getLocale } from '#lib/host.ts';
 
 	interface Props {
 		credits: Credits;

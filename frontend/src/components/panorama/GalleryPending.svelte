@@ -4,7 +4,7 @@
   card's own map and caption, so the fill-in is not read as a second reflow.
 -->
 <script lang="ts">
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
 <div aria-hidden="true">

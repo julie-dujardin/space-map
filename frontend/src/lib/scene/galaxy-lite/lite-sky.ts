@@ -11,16 +11,16 @@
  */
 
 import { Euler, Matrix3, Matrix4, Vector2, type Scene, type WebGLRenderer } from 'three';
-import { GpuLoad, type LoadPhase } from '$lib/scene/dust/gpu-load';
-import { treeToNest, type Mat3Rows } from '$lib/scene/dust/nest';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import { GlowComposite, ViewRays } from '$lib/scene/glow/composite';
-import { SUN_EXPOSURE, joinShare, placeGain } from '$lib/scene/glow/exposure';
-import type { GlowFrame, SkyboxSource } from '$lib/scene/glow/glow-sky';
-import { CENTRE, LOOK_SOFTEN, lookGain, lookYoungGain, outsideness } from '$lib/scene/glow/look';
-import type { MilkyWayGlow } from '$lib/scene/glow/milky-way';
-import type { StarlessSky } from '$lib/scene/glow/starless';
+import { GpuLoad, type LoadPhase } from '#lib/scene/dust/gpu-load.ts';
+import { treeToNest, type Mat3Rows } from '#lib/scene/dust/nest.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { GlowComposite, ViewRays } from '#lib/scene/glow/composite.ts';
+import { SUN_EXPOSURE, joinShare, placeGain } from '#lib/scene/glow/exposure.ts';
+import type { GlowFrame, SkyboxSource } from '#lib/scene/glow/glow-sky.ts';
+import { CENTRE, LOOK_SOFTEN, lookGain, lookYoungGain, outsideness } from '#lib/scene/glow/look.ts';
+import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
+import type { StarlessSky } from '#lib/scene/glow/starless.ts';
 import {
 	disposeLiteMaps,
 	fetchLiteMaps,

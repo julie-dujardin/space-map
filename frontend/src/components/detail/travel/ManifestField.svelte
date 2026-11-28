@@ -9,13 +9,13 @@
   itself stays typeable for the trips that don't.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import type { ManifestFit } from '$lib/math/travel';
-	import { formatNumber, formatQuantity, formatUnit } from '$lib/format/quantities';
+	import type { ManifestFit } from '#lib/math/travel/index.ts';
+	import { formatNumber, formatQuantity, formatUnit } from '#lib/format/quantities.ts';
 
 	interface Props {
 		passengers: number;

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import * as m from '$lib/paraglide/messages.js';
-	import { randomTargetPath } from '$lib/state/random-target';
-	import { uniformRandomTarget } from '$lib/state/uniform-random-target';
+	import * as m from '#lib/paraglide/messages.js';
+	import { randomTargetPath } from '#lib/state/random-target.ts';
+	import { uniformRandomTarget } from '#lib/state/uniform-random-target.ts';
 
 	// Drawn from the page rather than `load`, for the same reason as /random.
 	onMount(() => {

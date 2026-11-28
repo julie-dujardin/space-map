@@ -8,9 +8,9 @@
  * frame does not decode them again.
  */
 
-import { tileUrl } from '$lib/fetch/data-base';
-import { CHART_FOLDER, type Chart, tileVersion } from '$lib/scene/lod/tile-window';
-import type { TilesBlock } from '$lib/scene/types';
+import { tileUrl } from '#lib/fetch/data-base.ts';
+import { CHART_FOLDER, type Chart, tileVersion } from '#lib/scene/lod/tile-window.ts';
+import type { TilesBlock } from '#lib/scene/types.ts';
 import type { DetailCanvas, DetailRaster } from './raster';
 import { acquireBitmap, releaseBitmap } from './texture-cache';
 import { covers, windowTiles, type WindowSpec } from './tile-plan';

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { CAT_PLANETS, CAT_SOLAR_SYSTEM, fetchGroupIndex } from '$lib/fetch/groups/registry';
-	import { solarPlanetFamilyLinks, type FamilyLink } from '$lib/fetch/extrasolar/families';
+	import { CAT_PLANETS, CAT_SOLAR_SYSTEM, fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
+	import { solarPlanetFamilyLinks, type FamilyLink } from '#lib/fetch/extrasolar/families.ts';
 	import BodyCategoryTile from './BodyCategoryTile.svelte';
 	import FamilyTile from './FamilyTile.svelte';
 	import SystemTile from './SystemTile.svelte';

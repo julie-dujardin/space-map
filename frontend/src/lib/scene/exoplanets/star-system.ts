@@ -19,28 +19,28 @@
  * its stead.
  */
 
-import { ExtrasolarStaleError } from '$lib/fetch/extrasolar/files';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { homeRow } from '$lib/fetch/extrasolar/lookup';
-import type { PlanetIndex } from '$lib/fetch/extrasolar/planets';
+import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { homeRow } from '#lib/fetch/extrasolar/lookup.ts';
+import type { PlanetIndex } from '#lib/fetch/extrasolar/planets.ts';
 import {
 	loadSystemNodes,
 	systemPointIds,
 	systemRoot,
 	type HeldStarValues,
 	type SystemNode
-} from '$lib/fetch/extrasolar/systems';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import { AU_SCALE } from '$lib/math/units';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { putOnOrbit, takeOffOrbit } from '$lib/scene/position/placement';
-import { ensureExtrasolarBody } from '$lib/scene/setup/extrasolar';
-import { bpRpFromTeff, starCssColour } from '$lib/scene/starfield/colour';
-import { colourBv, gEstimate, starRadiusKm } from '$lib/scene/starfield/record';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import { pxPerRad, systemShown } from '$lib/scene/visibility/system-fade';
-import type { PositionedBody, StarAnchor } from '$lib/types/objects';
+} from '#lib/fetch/extrasolar/systems.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { putOnOrbit, takeOffOrbit } from '#lib/scene/position/placement.ts';
+import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
+import { bpRpFromTeff, starCssColour } from '#lib/scene/starfield/colour.ts';
+import { colourBv, gEstimate, starRadiusKm } from '#lib/scene/starfield/record.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { pxPerRad, systemShown } from '#lib/scene/visibility/system-fade.ts';
+import type { PositionedBody, StarAnchor } from '#lib/types/objects.ts';
 import {
 	drawnPairs,
 	framedPair,

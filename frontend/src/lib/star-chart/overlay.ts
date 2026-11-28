@@ -4,7 +4,7 @@
  * both draw from this.
  */
 
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { ChartStar, FigureChart } from './figure';
 import { figureAspect, fillFrame, fitFrame, project, type ChartFrame } from './frame';
 import { placeNames, type LabelBox, type Segment } from './labels';

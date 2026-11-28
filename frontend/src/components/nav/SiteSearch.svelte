@@ -5,11 +5,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { isSearchEnabled, localizedName } from '$lib/search/client';
-	import { searchHitHref } from '$lib/state/page-href';
-	import * as Sheet from '$lib/components/ui/sheet/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { isSearchEnabled, localizedName } from '#lib/search/client.ts';
+	import { searchHitHref } from '#lib/state/page-href.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import SearchBar from '../search/SearchBar.svelte';
 
 	let open = $state(false);

@@ -1,7 +1,7 @@
-import { EXTRASOLAR_PREFIX, extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { extrasolarLookup, type ExtrasolarLookupResult } from '$lib/fetch/extrasolar/lookup';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { makeStarBody } from '$lib/scene/focus/star-focus';
+import { EXTRASOLAR_PREFIX, extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { extrasolarLookup, type ExtrasolarLookupResult } from '#lib/fetch/extrasolar/lookup.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
 
 /**
  * Look up the extrasolar object `objectId` (`x-<id>`) and keep its body in

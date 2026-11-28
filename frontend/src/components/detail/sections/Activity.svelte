@@ -11,8 +11,8 @@
 	 * Heat flux is left out as a restatement of heat output; Io's Love numbers
 	 * and resonances are orbit facts, not interior ones.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import type { ActivityBlock, Measurement } from '$lib/fetch/objects/object-data';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { ActivityBlock, Measurement } from '#lib/fetch/objects/object-data.ts';
 	import {
 		activitySummary,
 		ageNote,
@@ -28,10 +28,10 @@
 		powerParts,
 		qualifier,
 		volumeRateParts
-	} from '$lib/format/activity';
-	import { ageParts } from '$lib/format/age';
-	import { kmParts } from '$lib/format/distance';
-	import { isolatedQuantity } from '$lib/format/quantities';
+	} from '#lib/format/activity.ts';
+	import { ageParts } from '#lib/format/age.ts';
+	import { kmParts } from '#lib/format/distance.ts';
+	import { isolatedQuantity } from '#lib/format/quantities.ts';
 
 	interface ActivityRow {
 		/** Reads the whole block, so a row that names its own subject can decide

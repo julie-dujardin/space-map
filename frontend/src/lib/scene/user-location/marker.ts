@@ -4,7 +4,7 @@ import './marker.css';
 
 const RAD = Math.PI / 180;
 
-/** Local-frame unit offset for lat/lon, matching `$lib/math/spherical.ts`:
+/** Local-frame unit offset for lat/lon, matching `#lib/math/spherical.ts`:
  *  lat=0/lon=0 on +X, longitude increasing east (-Z). */
 function bodyLocalUnitVector(latitude: number, longitude: number): [number, number, number] {
 	const latR = latitude * RAD;

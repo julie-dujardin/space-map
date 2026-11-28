@@ -8,9 +8,9 @@
  * client's module-singleton caches.
  */
 
-import { fetchMetadata, hashBucket } from '$lib/fetch/metadata';
-import { fetchGzipBundle } from '$lib/fetch/bundle-cache';
-import { dataBase, versionedUrl } from '$lib/fetch/data-base';
+import { fetchMetadata, hashBucket } from '#lib/fetch/metadata.ts';
+import { fetchGzipBundle } from '#lib/fetch/bundle-cache.ts';
+import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
 
 /** The `metadata.json` fields a bundle pair reads; `Metadata` satisfies it. */
 export interface BundleMetadata {

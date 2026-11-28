@@ -5,11 +5,11 @@ import {
 	type Texture,
 	type TextureLoader
 } from 'three';
-import { versionedUrl } from '$lib/fetch/data-base';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
-import type { TextureBundleMeta } from '$lib/scene/types';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
+import type { TextureBundleMeta } from '#lib/scene/types.ts';
 
 /** Brightness multiplier on unlit-side emissive: Black Marble is bright enough that cities would read as a second lit hemisphere at 1.0. */
 const NIGHT_INTENSITY = 0.2;

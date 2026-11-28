@@ -28,8 +28,8 @@ import {
 	type Scene,
 	type Texture
 } from 'three';
-import { glslFloat } from '$lib/scene/dust/glsl';
-import { octUvGlsl } from '$lib/scene/dust/octahedral';
+import { glslFloat } from '#lib/scene/dust/glsl.ts';
+import { octUvGlsl } from '#lib/scene/dust/octahedral.ts';
 import { LOOK_GLSL, LOOK_SOFTEN } from './look';
 
 /** What a composite reads: the screen target, an octahedral map of `size`, or

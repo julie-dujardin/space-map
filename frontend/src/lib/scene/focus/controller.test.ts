@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { sphericalToCartesian } from '$lib/math/spherical';
-import { sceneToKm } from '$lib/math/units';
-import { LEVEL_LOOK, LookOrbitControls } from '$lib/scene/camera/look-controls';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { BodyObjects } from '$lib/scene/types';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { sphericalToCartesian } from '#lib/math/spherical.ts';
+import { sceneToKm } from '#lib/math/units.ts';
+import { LEVEL_LOOK, LookOrbitControls } from '#lib/scene/camera/look-controls.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 import { FocusController, viewOverSite, type FocusDeps } from './controller';
 import type { PromotionDeps } from './promotion';
 
@@ -21,24 +21,26 @@ vi.mock('./promotion', () => ({
 		emitUserPromotedCount() {}
 	}
 }));
-vi.mock('$lib/scene/objects/body/lifecycle', () => ({
+vi.mock('#lib/scene/objects/body/lifecycle.ts', () => ({
 	downgradeBodyMesh: () => {},
 	isMeshUpgradable: () => false,
 	upgradeBodyMesh: () => {}
 }));
-vi.mock('$lib/scene/objects/body/model', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/scene/objects/body/model')>()),
+vi.mock('#lib/scene/objects/body/model.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/scene/objects/body/model.ts')>()),
 	unloadBodyModel: () => {}
 }));
-vi.mock('$lib/scene/objects/surface/nomenclature', () => ({ disposeNomenclatureLabels: () => {} }));
-vi.mock('$lib/scene/objects/body/bulk', () => ({ buildTrails: () => {} }));
-vi.mock('$lib/scene/settings.svelte', () => ({
+vi.mock('#lib/scene/objects/surface/nomenclature.ts', () => ({
+	disposeNomenclatureLabels: () => {}
+}));
+vi.mock('#lib/scene/objects/body/bulk.ts', () => ({ buildTrails: () => {} }));
+vi.mock('#lib/scene/settings.svelte.ts', () => ({
 	sceneSettings: () => ({ resolvedReducedMotion: false })
 }));
-vi.mock('$lib/scene/position/rendered-surface', () => ({ surfaceDataEpoch: () => 0 }));
-vi.mock('$lib/scene/visibility/camera-limits', () => ({ minCameraDistance: () => 0.01 }));
-vi.mock('$lib/fetch/position/probes/propagate', () => ({ isLandedAt: () => landed.now }));
-vi.mock('$lib/math/orientation', () => ({
+vi.mock('#lib/scene/position/rendered-surface.ts', () => ({ surfaceDataEpoch: () => 0 }));
+vi.mock('#lib/scene/visibility/camera-limits.ts', () => ({ minCameraDistance: () => 0.01 }));
+vi.mock('#lib/fetch/position/probes/propagate.ts', () => ({ isLandedAt: () => landed.now }));
+vi.mock('#lib/math/orientation.ts', () => ({
 	bodyQuaternion: () => new Quaternion(...SPIN)
 }));
 

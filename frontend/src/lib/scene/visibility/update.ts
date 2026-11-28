@@ -1,11 +1,11 @@
-import { sceneSettings } from '$lib/scene/settings.svelte';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import { Quaternion, Vector3 } from 'three';
 import type { PerspectiveCamera, PointsMaterial, ShaderMaterial, WebGLRenderer } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { ObjectType, isExoplanet, isExtrasolar, isMajorBody } from '$lib/types/objects';
-import { sceneToKm } from '$lib/math/units';
-import { isGalaxy } from '$lib/fetch/extrasolar/galaxies';
-import { host } from '$lib/host';
+import { ObjectType, isExoplanet, isExtrasolar, isMajorBody } from '#lib/types/objects.ts';
+import { sceneToKm } from '#lib/math/units.ts';
+import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { host } from '#lib/host.ts';
 import { setLabelAnnotation } from '../label/annotations';
 import {
 	ellipsoidCameraAxes,
@@ -14,8 +14,8 @@ import {
 	setEllipsoidOccluder
 } from './ellipsoid';
 import { VISIBILITY } from './thresholds';
-import { barycenterPrimaryId } from '$lib/scene/state/bodies.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { barycenterPrimaryId } from '#lib/scene/state/bodies.svelte.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import {
 	applyLabelDisplay,
 	keepsCloseLabel,
@@ -37,7 +37,7 @@ import {
 import { f64dist, type Vec3 } from '../animation/math';
 import { behindGround } from './horizon';
 import { reliefRadiiKm } from './camera-limits';
-import { AU_SCALE, kmToScene } from '$lib/math/units';
+import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
 import { modelUnitScene, type OccluderSphere } from '../objects/body/model';
 import { updateStarTransition } from '../objects/sun';
 import { PC_SCENE } from '../starfield/tree';

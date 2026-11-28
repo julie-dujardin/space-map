@@ -7,9 +7,9 @@
  * bundles the repeated pieces: the href for each kind of target, the
  * modified-click test, and the click handler that focuses + flies the camera.
  */
-import type { ShelfPicture } from '$lib/fetch/objects/galleries';
-import type { RouteOption, TripState } from '$lib/travel/trip';
-import { isModifiedClick } from '$lib/modified-click';
+import type { ShelfPicture } from '#lib/fetch/objects/galleries.ts';
+import type { RouteOption, TripState } from '#lib/travel/trip.ts';
+import { isModifiedClick } from '#lib/modified-click.ts';
 import type { AppState } from './app-state.svelte';
 import type { FocusFeature, FocusObject } from './focusable';
 import type { DrawerTab } from './view';

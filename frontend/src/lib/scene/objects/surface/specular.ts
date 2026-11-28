@@ -1,7 +1,7 @@
 import { type MeshStandardMaterial, type Texture, type TextureLoader } from 'three';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
-import type { TextureBundleMeta } from '$lib/scene/types';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
+import type { TextureBundleMeta } from '#lib/scene/types.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
 
 /**

@@ -1,7 +1,7 @@
 import type { LayoutLoad } from './$types';
-import { browser } from '$app/environment';
-import { getLocale } from '$lib/paraglide/runtime';
-import { loadLocaleMessages } from '$lib/i18n/locale-messages';
+import { browser } from '$app/env';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { loadLocaleMessages } from '#lib/i18n/locale-messages.ts';
 
 // SSR is on so crawlers get real <head> meta; the WebGL app itself still mounts
 // client-only (pages gate it behind `browser`). Prerendering stays off — pages

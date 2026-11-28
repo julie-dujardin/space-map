@@ -1,24 +1,24 @@
 import type { PerspectiveCamera, TextureLoader, WebGLRenderer } from 'three';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { BodyObjects } from '$lib/scene/types';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 import {
 	loadBodyTextureTier,
 	textureFrameForJd,
 	tierRank,
 	highestAvailableTier
-} from '$lib/scene/objects/body/textures';
-import { cloudFrameForJd, loadCloudTexture } from '$lib/scene/objects/surface/clouds';
+} from '#lib/scene/objects/body/textures.ts';
+import { cloudFrameForJd, loadCloudTexture } from '#lib/scene/objects/surface/clouds.ts';
 import {
 	PYRAMID_TIER,
 	pyramidHeightsServe,
 	swapDisplacementTier
-} from '$lib/scene/objects/surface/displacement';
-import { reliefTilesServe, updateReliefTiles } from '$lib/scene/objects/surface/relief-tiles';
-import { chainSettled } from '$lib/scene/objects/surface/tile-chain';
-import { tilesServe, updateTileOverlay } from '$lib/scene/objects/surface/tile-overlay';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import { maxTextureTier } from '$lib/scene/render-tier';
-import type { BodyAppearances } from '$lib/scene/objects/body/appearance';
+} from '#lib/scene/objects/surface/displacement.ts';
+import { reliefTilesServe, updateReliefTiles } from '#lib/scene/objects/surface/relief-tiles.ts';
+import { chainSettled } from '#lib/scene/objects/surface/tile-chain.ts';
+import { tilesServe, updateTileOverlay } from '#lib/scene/objects/surface/tile-overlay.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import { maxTextureTier } from '#lib/scene/render-tier.ts';
+import type { BodyAppearances } from '#lib/scene/objects/body/appearance.ts';
 import { terrainSettled } from './terrain-window';
 
 /** DEM tier by altitude (in body radii from the center, like `altitudeRadii`),

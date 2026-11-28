@@ -7,15 +7,15 @@ import {
 	type PerspectiveCamera,
 	Vector3
 } from 'three';
-import { tileRoot } from '$lib/fetch/data-base';
-import { kmToScene } from '$lib/math/units';
-import { setDisplacementScale } from '$lib/scene/objects/surface/displacement';
-import { reliefTilesAvailable } from '$lib/scene/objects/surface/relief-tiles';
-import { buildTerrainGrid } from '$lib/scene/relief/client';
-import { currentRenderTier } from '$lib/scene/render-tier';
-import { effectiveRadiusKm } from '$lib/types/objects';
-import type { BodyObjects, TilesBlock } from '$lib/scene/types';
-import { gridChart } from '$lib/scene/relief/grid-heights';
+import { tileRoot } from '#lib/fetch/data-base.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { setDisplacementScale } from '#lib/scene/objects/surface/displacement.ts';
+import { reliefTilesAvailable } from '#lib/scene/objects/surface/relief-tiles.ts';
+import { buildTerrainGrid } from '#lib/scene/relief/client.ts';
+import { currentRenderTier } from '#lib/scene/render-tier.ts';
+import { effectiveRadiusKm } from '#lib/types/objects.ts';
+import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
+import { gridChart } from '#lib/scene/relief/grid-heights.ts';
 import { chartPoint, deepestLevel } from './tile-window';
 import {
 	BASE_WIDTH_PX,

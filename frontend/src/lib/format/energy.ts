@@ -6,7 +6,7 @@
  * for example кДж in Russian.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { ltrIsolate } from './bidi';
 import { joinPartsNoBreak, sigFigures, type Parts } from './quantities';
 

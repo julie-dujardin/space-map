@@ -5,8 +5,8 @@
  * Fetched once and cached (tiny — a few dozen objects).
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
 
 export interface SolarSystemMapObject {
 	/** Object.id — routing/focus id and localized-name key. */

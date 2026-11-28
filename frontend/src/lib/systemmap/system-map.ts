@@ -7,12 +7,12 @@
 import {
 	fetchPlanetarySystemsMap,
 	type PlanetarySystemsMapFile
-} from '$lib/fetch/groups/planetary-systems-map';
-import { fetchSolarSystemMap } from '$lib/fetch/groups/solar-system-map';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { host } from '$lib/host';
-import { AU_KM } from '$lib/math/units';
-import { loadRingStrips } from '$lib/rings/strip';
+} from '#lib/fetch/groups/planetary-systems-map.ts';
+import { fetchSolarSystemMap } from '#lib/fetch/groups/solar-system-map.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { host } from '#lib/host.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { loadRingStrips } from '#lib/rings/strip.ts';
 import { SystemMapChart } from './chart';
 import {
 	buildSolarView,

@@ -1,19 +1,19 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import Link from './kit/Link.svelte';
-	import { PROVIDERS, type ProviderKey } from '$lib/credits/providers';
-	import { archiveLabel, archiveRole, archiveUrl } from '$lib/credits/archive-labels';
+	import { PROVIDERS, type ProviderKey } from '#lib/credits/providers.ts';
+	import { archiveLabel, archiveRole, archiveUrl } from '#lib/credits/archive-labels.ts';
 	import {
 		measuredShapeCredit,
 		orientationCredits,
 		type OrientationCreditEntry,
 		type OrientationReference,
 		type OrientationSource
-	} from '$lib/credits/orientation-sources';
-	import { massCredit } from '$lib/credits/mass-sources';
-	import { catalogueSizeCredit } from '$lib/credits/size-sources';
-	import { TAXONOMY_SOURCES } from '$lib/credits/taxonomy-sources';
-	import type { CitedWork, GlobalObjectData } from '$lib/fetch/objects/object-data';
+	} from '#lib/credits/orientation-sources.ts';
+	import { massCredit } from '#lib/credits/mass-sources.ts';
+	import { catalogueSizeCredit } from '#lib/credits/size-sources.ts';
+	import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
+	import type { CitedWork, GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 	export interface Source {
 		key: string;
@@ -210,7 +210,7 @@
 		for (const source of global?.activity?.sources ?? []) addWork(source);
 
 		// Where the class itself came from. Ids, not citations — see
-		// `$lib/credits/taxonomy-sources`.
+		// `#lib/credits/taxonomy-sources.ts`.
 		for (const id of global?.interior?.taxonomy_sources ?? []) {
 			const source = TAXONOMY_SOURCES[id];
 			if (source) add(id, source.label(), source.url, source.role());

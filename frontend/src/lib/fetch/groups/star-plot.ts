@@ -4,8 +4,8 @@
  * once, when the chart first shows.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
 
 export interface StarPlotPoint {
 	id: string;

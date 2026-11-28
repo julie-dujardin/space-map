@@ -6,9 +6,9 @@
  */
 
 import { Matrix4, Vector3, type Object3D } from 'three';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { Planet } from '$lib/fetch/extrasolar/planets';
-import type { BodyData } from '$lib/types/objects';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+import type { BodyData } from '#lib/types/objects.ts';
 import { orbitNormal } from './view';
 
 const DEG = Math.PI / 180;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CalendarDate } from '@internationalized/date';
-import type { Metadata } from '$lib/fetch/metadata';
+import type { Metadata } from '#lib/fetch/metadata.ts';
 import { dateToJD, utcToTdb } from './jd';
 import { daysIn, pickerRangeOf } from './picker-range.svelte';
 

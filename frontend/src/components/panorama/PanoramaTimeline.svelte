@@ -4,16 +4,16 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import TimelineStrip from '../timeline/TimelineStrip.svelte';
-	import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-	import { panoramaPreviewUrl } from '$lib/fetch/panoramas';
-	import { formatIsoDate } from '$lib/format/date';
-	import { entryJd } from '$lib/panorama/minimap';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { stepEntryIndex } from '$lib/timeline/axis';
-	import type { StripItem } from '$lib/timeline/strip';
-	import { TripPlayback } from '$lib/travel/playback.svelte';
+	import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { entryJd } from '#lib/panorama/minimap.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { stepEntryIndex } from '#lib/timeline/axis.ts';
+	import type { StripItem } from '#lib/timeline/strip.ts';
+	import { TripPlayback } from '#lib/travel/playback.svelte.ts';
 
 	interface Props {
 		entries: readonly PanoramaEntry[];

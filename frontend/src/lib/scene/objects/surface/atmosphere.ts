@@ -13,7 +13,7 @@
  * theory — that spectral asymmetry, not the Rayleigh column, is what makes
  * Mars butterscotch, Titan orange and Venus sulfur-pale.
  *
- * Per-body parameters arrive via `$lib/fetch/atmospheres`; this module only
+ * Per-body parameters arrive via `#lib/fetch/atmospheres.ts`; this module only
  * defines the parameter shape and the shader that consumes it.
  *
  * Oblate bodies: the mesh stays a sphere sized to the equatorial radius (a
@@ -56,7 +56,7 @@ import {
 	currentAtmosphereConfig,
 	type AtmosphereQualityConfig
 } from './atmosphere-quality';
-import { logDepthToEyeGlsl } from '$lib/scene/setup/depth-mode';
+import { logDepthToEyeGlsl } from '#lib/scene/setup/depth-mode.ts';
 import { ECLIPSE_FACTOR_GLSL, getEclipseSceneUniforms, MAX_OCCLUDERS } from './eclipse-shadow';
 import { RING_SHADOW_GLSL, type PlanetRingShadowUniforms } from './rings';
 

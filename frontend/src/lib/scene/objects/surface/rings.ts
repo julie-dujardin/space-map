@@ -34,10 +34,10 @@ import {
 	Vector2,
 	Vector3
 } from 'three';
-import { SUN_LIGHT_COLOUR } from '$lib/scene/lighting';
-import { kmToScene } from '$lib/math/units';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { tagShaderModifier } from '$lib/scene/shaders/program-cache-key';
+import { SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { tagShaderModifier } from '#lib/scene/shaders/program-cache-key.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
 import {
 	FORWARD_TINT_BIAS,

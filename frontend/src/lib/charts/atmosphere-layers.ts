@@ -3,8 +3,8 @@
  * single boundary, and the one that qualifies the whole envelope.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { named } from '$lib/charts/vocabulary';
+import * as m from '#lib/paraglide/messages.js';
+import { named } from '#lib/charts/vocabulary.ts';
 
 const LAYER_NAME: Record<string, () => string> = {
 	boundary_layer: m.atmosphere_layer_boundary_layer,

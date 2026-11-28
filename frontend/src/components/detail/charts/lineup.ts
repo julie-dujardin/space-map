@@ -1,8 +1,12 @@
-import { SUN_ID, SUN_TEFF } from '$lib/constants';
-import { isExtrasolarObjectId, isStarObjectId, planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-import type { NotableMemberEntry } from '$lib/fetch/groups/details';
-import { lunarWeightScaleOf } from '$lib/scene/exoplanets/photometry';
-import { teffFromBpRp } from '$lib/scene/starfield/colour';
+import { SUN_ID, SUN_TEFF } from '#lib/constants.ts';
+import {
+	isExtrasolarObjectId,
+	isStarObjectId,
+	planetOfObjectId
+} from '#lib/fetch/extrasolar/ids.ts';
+import type { NotableMemberEntry } from '#lib/fetch/groups/details.ts';
+import { lunarWeightScaleOf } from '#lib/scene/exoplanets/photometry.ts';
+import { teffFromBpRp } from '#lib/scene/starfield/colour.ts';
 import type { LineupBody } from './BodyLineup.svelte';
 
 /** The body-class-specific part of a LineupBody: geometry plus optional flat

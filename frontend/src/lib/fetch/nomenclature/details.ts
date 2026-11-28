@@ -6,19 +6,19 @@
  * `data/src/space_map_data/export/nomenclature/writer.py`.
  */
 
-import { getLocale } from '$lib/host';
+import { getLocale } from '#lib/host.ts';
 import {
 	fetchBundlePair,
 	FEATURE_BUNDLES,
 	prefetchBundlePair,
 	type BundlePair
-} from '$lib/fetch/bundle-pair';
+} from '#lib/fetch/bundle-pair.ts';
 import type {
 	CurrencyQuantity,
 	EntityRef,
 	ObjectImage,
 	QuantityWithUnit
-} from '$lib/fetch/objects/object-data';
+} from '#lib/fetch/objects/object-data.ts';
 
 /** Global per-feature payload. Mirrors `_build_detail_global` on the writer. */
 export interface FeatureGlobalData {

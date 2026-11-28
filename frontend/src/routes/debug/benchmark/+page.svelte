@@ -14,14 +14,14 @@
 		runAdaptiveAtmosphereBenchmark,
 		type BenchmarkProgress,
 		type BenchmarkReport
-	} from '$lib/scene/perf/atmosphere-benchmark';
+	} from '#lib/scene/perf/atmosphere-benchmark.ts';
 	import {
 		ATMOSPHERE_QUALITY_PRESETS,
 		heuristicAtmosphereTier,
 		resolveAtmosphereTier
-	} from '$lib/scene/objects/surface/atmosphere-quality';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import { cappedPixelRatio } from '$lib/device';
+	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import { cappedPixelRatio } from '#lib/device.ts';
 
 	let canvas: HTMLCanvasElement;
 	let renderer: WebGLRenderer | null = null;

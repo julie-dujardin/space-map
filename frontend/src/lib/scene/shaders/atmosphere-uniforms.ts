@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
-import type { BodyObjects } from '$lib/scene/types';
-import { SUN_ID } from '$lib/constants';
-import { getAtmosphereParams, getSunLimbAlpha } from '$lib/fetch/atmospheres';
-import { SUN_LIGHT_INTENSITY, sunIrradianceFactor } from '$lib/scene/lighting';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import { getAtmosphereParams, getSunLimbAlpha } from '#lib/fetch/atmospheres.ts';
+import { SUN_LIGHT_INTENSITY, sunIrradianceFactor } from '#lib/scene/lighting.ts';
 import {
 	applyAtmosphereParams,
 	applyAtmosphereQuality,
@@ -10,18 +10,18 @@ import {
 	deckBlendWeight,
 	inDeepColumn,
 	type AtmosphereParams
-} from '$lib/scene/objects/surface/atmosphere';
-import type { AtmosphereQualityConfig } from '$lib/scene/objects/surface/atmosphere-quality';
-import { seasonalParamsForJd } from '$lib/scene/objects/surface/atmosphere-season';
-import { cullOccludersFor } from '$lib/scene/objects/surface/eclipse-shadow';
+} from '#lib/scene/objects/surface/atmosphere.ts';
+import type { AtmosphereQualityConfig } from '#lib/scene/objects/surface/atmosphere-quality.ts';
+import { seasonalParamsForJd } from '#lib/scene/objects/surface/atmosphere-season.ts';
+import { cullOccludersFor } from '#lib/scene/objects/surface/eclipse-shadow.ts';
 import {
 	bindViewTint,
 	setSunTransmittanceEnabled,
 	sunPathTransmittance,
 	syncSunTransmittanceUniforms,
 	tentColumnAboveKm
-} from '$lib/scene/objects/surface/sun-transmittance';
-import { setStarLimbAlpha, starViewTintUniforms } from '$lib/scene/objects/sun';
+} from '#lib/scene/objects/surface/sun-transmittance.ts';
+import { setStarLimbAlpha, starViewTintUniforms } from '#lib/scene/objects/sun.ts';
 import type { Material, Vector4 } from 'three';
 
 const spinAxis = new Vector3();

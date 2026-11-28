@@ -5,8 +5,8 @@
  *
  * Mirrors the sibling-bundle shape in `data/src/space_map_data/export/credits.py`.
  */
-import * as m from '$lib/paraglide/messages.js';
-import type { TextureDistribution } from '$lib/host';
+import * as m from '#lib/paraglide/messages.js';
+import type { TextureDistribution } from '#lib/host.ts';
 
 export type ImageryLayer =
 	| 'surface'
@@ -59,7 +59,7 @@ export interface CreditFields {
 	organisation: string;
 	license?: string;
 	/** Who may serve this layer, absent where anyone may — see
-	 *  `textureAllowed` in `$lib/host`. Only surface maps carry one today. */
+	 *  `textureAllowed` in `#lib/host.ts`. Only surface maps carry one today. */
 	distribution?: TextureDistribution;
 	attribution?: string;
 	description?: string;

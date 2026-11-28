@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { generateTenantToken } from 'meilisearch/token';
 import { env } from '$env/dynamic/private';
-import { checkProof, requiredActions } from '$lib/server/turnstile';
+import { checkProof, requiredActions } from '#lib/server/turnstile.ts';
 import type { RequestHandler } from './$types';
 
 /** A key lasts this long. A visitor makes one proof for each key. */

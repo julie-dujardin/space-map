@@ -3,7 +3,7 @@
  * on ecliptic J2000 axes, the same numbers a host hands to a polyline, so a
  * ring made here can be edited and passed back.
  *
- * The flat map's cousins of these live in `$lib/flatmap/geometry`, where a
+ * The flat map's cousins of these live in `#lib/flatmap/geometry.ts`, where a
  * shape is longitude and latitude and the answer is an SVG path.
  */
 

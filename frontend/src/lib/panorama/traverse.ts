@@ -3,8 +3,8 @@
  * neighbours it steps to, and the ground-track bearing and distance to each.
  */
 
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { angularDistance, type LonLat } from '$lib/flatmap/geometry';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import { angularDistance, type LonLat } from '#lib/flatmap/geometry.ts';
 
 /** The product id, which names one panorama and no other. A stop held for
  *  days leaves several mosaics sharing a time and a place, so the time and

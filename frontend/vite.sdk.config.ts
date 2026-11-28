@@ -151,7 +151,6 @@ export default defineConfig(({ mode }) => {
 		],
 		resolve: {
 			alias: {
-				$lib: here('./src/lib'),
 				'#wasm-single-thread': noWasm,
 				'#wasm-multi-thread': noWasm
 			}

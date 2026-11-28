@@ -7,8 +7,8 @@
  * date.
  */
 
-import type { TrajectoryPath } from '$lib/math/travel/path';
-import type { TimelineKind } from '$lib/travel/timeline';
+import type { TrajectoryPath } from '#lib/math/travel/path.ts';
+import type { TimelineKind } from '#lib/travel/timeline.ts';
 
 /** One end of a trip, as a label: where, and when the craft is there. */
 export interface PathEndLabel {

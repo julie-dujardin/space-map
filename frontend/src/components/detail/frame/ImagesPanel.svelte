@@ -4,14 +4,14 @@
 		shelfCount,
 		type Gallery,
 		type ShelfLink
-	} from '$lib/fetch/objects/galleries';
-	import type { ObjectImage } from '$lib/fetch/objects/object-data';
+	} from '#lib/fetch/objects/galleries.ts';
+	import type { ObjectImage } from '#lib/fetch/objects/object-data.ts';
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatNumber } from '$lib/format/quantities';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { galleryHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { galleryHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 	import Section from '../sections/kit/Section.svelte';
 	import CrossRefCard from '../sections/crossref/CrossRefCard.svelte';
 	import ImageGallery from './ImageGallery.svelte';

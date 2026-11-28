@@ -5,10 +5,10 @@
 	 *  Wikidata leads on the figures it has, since a claim is sourced and dated;
 	 *  GCAT answers for the rest of the catalogue, which is most of it, and for
 	 *  the readings Wikidata does not keep at all (dry mass, deployed span). */
-	import * as m from '$lib/paraglide/messages.js';
-	import type { GlobalObjectData, QuantityWithUnit } from '$lib/fetch/objects/object-data';
-	import { formatQuantity } from '$lib/format/quantities';
-	import { massKg } from '$lib/format/mass';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { GlobalObjectData, QuantityWithUnit } from '#lib/fetch/objects/object-data.ts';
+	import { formatQuantity } from '#lib/format/quantities.ts';
+	import { massKg } from '#lib/format/mass.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 

@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera } from 'three';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
-import type { FocusState } from '$lib/scene/animation/focus';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import type { FocusState } from '#lib/scene/animation/focus.ts';
 import type { GpuPickPass } from './gpu-pick';
 import type { PickRegistry } from './pick-registry';
 import { PointerInteraction } from './pointer';
 
 // The model loaders are not part of a click.
-vi.mock('$lib/scene/objects/body/model', () => ({ attachedModelRoots: new Set() }));
+vi.mock('#lib/scene/objects/body/model.ts', () => ({ attachedModelRoots: new Set() }));
 
 /** Pointer events on an empty scene. Each pick that reaches the GPU pass logs
  *  its radius. */

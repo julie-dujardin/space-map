@@ -1,6 +1,6 @@
 <script lang="ts" module>
-	import { earthRatioParts, joinParts, scientificNotation } from '$lib/format/quantities';
-	import * as m from '$lib/paraglide/messages.js';
+	import { earthRatioParts, joinParts, scientificNotation } from '#lib/format/quantities.ts';
+	import * as m from '#lib/paraglide/messages.js';
 
 	/**
 	 * Water volume, in the unit it was measured in. Its own symbol rather than a
@@ -27,8 +27,8 @@
 </script>
 
 <script lang="ts">
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { evidenceName, standingName } from '$lib/charts/interior-layers';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { evidenceName, standingName } from '#lib/charts/interior-layers.ts';
 	import ValuePerBodyChart from './ValuePerBodyChart.svelte';
 
 	interface Props {

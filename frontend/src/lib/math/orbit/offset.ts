@@ -1,11 +1,11 @@
-import { ObjectType, isMajorBody, type BodyData, type Unplaced } from '$lib/types/objects';
+import { ObjectType, isMajorBody, type BodyData, type Unplaced } from '#lib/types/objects.ts';
 import {
 	elementsJd,
 	orbitalElementsToPositionJD,
 	parabolicToPositionJD
-} from '$lib/math/orbit/position';
-import { sgp4PositionScene } from '$lib/math/orbit/sgp4';
-import { J2000_JD } from '$lib/time/jd';
+} from '#lib/math/orbit/position.ts';
+import { sgp4PositionScene } from '#lib/math/orbit/sgp4.ts';
+import { J2000_JD } from '#lib/time/jd.ts';
 
 type Vec3 = [number, number, number];
 

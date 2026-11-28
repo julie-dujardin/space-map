@@ -5,9 +5,9 @@
  * control, so an embed credits exactly what the site does.
  */
 
-import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
-import { SUN_ID } from '$lib/constants';
-import type { OrbitArchive } from '$lib/fetch/position/format';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import type { OrbitArchive } from '#lib/fetch/position/format.ts';
 import type { ContextManager } from './context-manager.svelte';
 import { WHOLE_SCENE, type ModelCredit } from './credits.svelte';
 import { ORBIT_ARCHIVE_ORDER, ORBIT_ARCHIVE_ORGANISATIONS } from './orbit-sources';

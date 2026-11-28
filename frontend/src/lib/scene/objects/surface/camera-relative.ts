@@ -1,5 +1,5 @@
 import { type Material, Matrix4, type Mesh, type MeshStandardMaterial, Vector3 } from 'three';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 
 /**
  * Draws a body's surface from an anchor at the camera.

@@ -1,5 +1,5 @@
-import type { PositionedBody } from '$lib/types/objects';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import OrbitWorker from './worker?worker';
 import { packBodiesSliced, columnsTransferList, type OrbitColumns } from './soa';
 

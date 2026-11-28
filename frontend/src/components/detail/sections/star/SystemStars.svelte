@@ -5,15 +5,15 @@
 -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import MemberRow from '../../members/MemberRow.svelte';
 	import Section from '../kit/Section.svelte';
-	import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-	import type { SystemNode } from '$lib/fetch/extrasolar/systems';
-	import { targetClick, targetHref } from '$lib/state/focus-link';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
-	import { systemRows, type StarSystem } from '$lib/state/star-system';
+	import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import { systemRows, type StarSystem } from '#lib/state/star-system.ts';
 	import { memberFigures } from './system-rows';
 
 	interface Props {

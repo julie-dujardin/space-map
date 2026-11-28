@@ -14,8 +14,8 @@ import {
 	SpriteMaterial,
 	Vector3
 } from 'three';
-import { SUN_LIGHT_COLOUR, SUN_LIGHT_INTENSITY } from '$lib/scene/lighting';
-import { dustBounds } from '$lib/scene/dust/extinction';
+import { SUN_LIGHT_COLOUR, SUN_LIGHT_INTENSITY } from '#lib/scene/lighting.ts';
+import { dustBounds } from '#lib/scene/dust/extinction.ts';
 import { SUN_BP_RP, starColours } from '../starfield/colour';
 import { makeStarMaterial, starUniforms } from '../starfield/material';
 import { POINT_CLOUD_RENDER_ORDER } from './pointcloud';

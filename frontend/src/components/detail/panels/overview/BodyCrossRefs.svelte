@@ -11,19 +11,19 @@
 	import { STRIP_CAPACITY } from '../../members/MemberStrip.svelte';
 	import SatCrossRefs from '../../sections/SatCrossRefs.svelte';
 	import FamilyTile from '../../sections/crossref/FamilyTile.svelte';
-	import { fetchExtrasolarMetadata, type ExtrasolarMetadata } from '$lib/fetch/extrasolar/files';
-	import { familiesOf, familyLinks, type FamilyLink } from '$lib/fetch/extrasolar/families';
-	import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
-	import type { Planet } from '$lib/fetch/extrasolar/planets';
-	import { isStarSystem } from '$lib/fetch/extrasolar/systems';
-	import { CAT_SOLAR_SYSTEM, STAR_FAMILY_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { ObjectType, type OrbitalElements, type PositionedBody } from '$lib/types/objects';
-	import { moonHost } from '$lib/state/breadcrumb';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
+	import { fetchExtrasolarMetadata, type ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
+	import { familiesOf, familyLinks, type FamilyLink } from '#lib/fetch/extrasolar/families.ts';
+	import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+	import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+	import { isStarSystem } from '#lib/fetch/extrasolar/systems.ts';
+	import { CAT_SOLAR_SYSTEM, STAR_FAMILY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { ObjectType, type OrbitalElements, type PositionedBody } from '#lib/types/objects.ts';
+	import { moonHost } from '#lib/state/breadcrumb.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
 	import type { MembersState } from '../../state/members-state.svelte';
 	import type { PlanetarySystemState } from '../../charts/planetary-system.svelte';
-	import type { Focusable } from '$lib/state/focusable';
+	import type { Focusable } from '#lib/state/focusable.ts';
 
 	type FocusedFeature = Extract<Focusable, { kind: 'feature' }>['feature'];
 

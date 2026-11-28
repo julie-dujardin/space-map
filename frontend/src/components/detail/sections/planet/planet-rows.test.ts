@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { elements, host, planet } from '$lib/scene/exoplanets/__fixtures__/system';
-import { HAS_EXPORT, readExportJson, systemKeyOf } from '$lib/fetch/extrasolar/__fixtures__/export';
-import type { Planet, PlanetSystem } from '$lib/fetch/extrasolar/planets';
-import type { PlanetAnchor } from '$lib/types/objects';
+import { elements, host, planet } from '#lib/scene/exoplanets/__fixtures__/system.ts';
+import {
+	HAS_EXPORT,
+	readExportJson,
+	systemKeyOf
+} from '#lib/fetch/extrasolar/__fixtures__/export.ts';
+import type { Planet, PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import type { PlanetAnchor } from '#lib/types/objects.ts';
 import {
 	archiveOverview,
 	discoveryMethodLabel,

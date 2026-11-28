@@ -1,8 +1,8 @@
 /** The colour a stretch of trajectory is drawn in, in one place so the arc on
  *  the map and the bar under it cannot say different things about the same leg. */
 
-import type { PathArcKind } from '$lib/math/travel/path';
-import type { TimelineKind } from '$lib/travel/timeline';
+import type { PathArcKind } from '#lib/math/travel/path.ts';
+import type { TimelineKind } from '#lib/travel/timeline.ts';
 
 export const ARC_COLORS: Record<PathArcKind, string> = {
 	cruise: '#7fdbff',

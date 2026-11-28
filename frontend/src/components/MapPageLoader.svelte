@@ -3,8 +3,8 @@
   so the server emits only the head and the shell.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { importWithRetry } from '$lib/lazy-import';
+	import * as m from '#lib/paraglide/messages.js';
+	import { importWithRetry } from '#lib/lazy-import.ts';
 	import ReloadButton from './ReloadButton.svelte';
 
 	/** The first attempt failed; a retry may still load it. */

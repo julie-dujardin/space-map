@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type SmallBodyFlagName } from '$lib/fetch/groups/registry';
+	import { type SmallBodyFlagName } from '#lib/fetch/groups/registry.ts';
 	import GroupLink from './GroupLink.svelte';
 	import FlagGroupLink from './FlagGroupLink.svelte';
 

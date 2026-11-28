@@ -5,10 +5,10 @@
  * whose planets have no orbit counts as {@link NO_ORBIT_AU} across.
  */
 
-import type { PlanetIndex } from '$lib/fetch/extrasolar/planets';
-import { treeToScene, type Vec3 } from '$lib/scene/starfield/tree';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import { systemShown } from '$lib/scene/visibility/system-fade';
+import type { PlanetIndex } from '#lib/fetch/extrasolar/planets.ts';
+import { treeToScene, type Vec3 } from '#lib/scene/starfield/tree.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { systemShown } from '#lib/scene/visibility/system-fade.ts';
 import { NO_ORBIT_AU } from './bodies';
 
 export interface SystemStep {

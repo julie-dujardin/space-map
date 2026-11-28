@@ -12,7 +12,7 @@
  * attribution popover, which credits the elements the renderer spins bodies by
  * unless they come from a paper.
  */
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /** A fit published as a named work, so the record carries its own citation.
  *  Tags a pole and, separately, an ellipsoid — often from different papers. */

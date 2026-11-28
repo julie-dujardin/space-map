@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { cloudFrameForJd, type CloudCoverage } from './clouds';
-import { dateToJD } from '$lib/time/jd';
+import { dateToJD } from '#lib/time/jd.ts';
 
 /**
  * A frame is the start of the span it covers, not a sample point: it holds

@@ -1,8 +1,8 @@
 import type { WebGLRenderer } from 'three';
-import type { PositionedBody } from '$lib/types/objects';
-import type { BodyObjects } from '$lib/scene/types';
-import type { OrbitWorkerPool } from '$lib/math/orbit/pool';
-import { AU_SCALE } from '$lib/math/units';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { OrbitWorkerPool } from '#lib/math/orbit/pool.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
 
 export interface DebugStats {
 	fps: number;

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { PlotType } from '$lib/charts/orbit-zones';
+	import type { PlotType } from '#lib/charts/orbit-zones.ts';
 
 	// Last shown plot, recorded at module level because the chart briefly
 	// unmounts during group navigation. Lets a click on a COM zone keep the
@@ -9,9 +9,9 @@
 
 <script lang="ts">
 	import { scaleLinear, scaleLog } from 'd3-scale';
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatNumber } from '$lib/format/quantities';
-	import { localName } from '$lib/format/name';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { localName } from '#lib/format/name.ts';
 	import {
 		ORBIT_ZONES,
 		PLANET_A_REFS,
@@ -28,10 +28,10 @@
 		tisserand,
 		type OrbitSample,
 		type OrbitZone
-	} from '$lib/charts/orbit-zones';
-	import { pointInZone, polyPath, zonePopulation } from '$lib/charts/zone-geometry';
-	import { createScrub } from '$lib/charts/scrub';
-	import { scatterTooltipLeft, SCATTER_TOOLTIP_MAX_W } from '$lib/charts/scatter-tooltip';
+	} from '#lib/charts/orbit-zones.ts';
+	import { pointInZone, polyPath, zonePopulation } from '#lib/charts/zone-geometry.ts';
+	import { createScrub } from '#lib/charts/scrub.ts';
+	import { scatterTooltipLeft, SCATTER_TOOLTIP_MAX_W } from '#lib/charts/scatter-tooltip.ts';
 	import ScatterAxes from './ScatterAxes.svelte';
 
 	interface Props {

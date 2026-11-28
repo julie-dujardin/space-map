@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { Container } from '$lib/fetch/extrasolar/container';
-import { TableRow, type ExtrasolarRecord, type StarRadius } from '$lib/fetch/extrasolar/lookup';
-import type { ExtrasolarTable } from '$lib/fetch/extrasolar/files';
-import { encode } from '$lib/fetch/extrasolar/__fixtures__/writer';
-import { pointSourceRecord, tableRow } from '$lib/fetch/extrasolar/__fixtures__/record';
-import { galaxyRecord } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import { sphericalToCartesian } from '$lib/math/spherical';
-import { galacticNorthVector } from '$lib/scene/camera/north-reference';
-import { FRAME_ELEVATION_DEG } from '$lib/scene/exoplanets/view';
-import { CAMERA_MAX_DISTANCE } from '$lib/scene/setup/three-boot';
-import { PC_SCENE } from '$lib/scene/starfield/tree';
+import { Container } from '#lib/fetch/extrasolar/container.ts';
+import { TableRow, type ExtrasolarRecord, type StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
+import type { ExtrasolarTable } from '#lib/fetch/extrasolar/files.ts';
+import { encode } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import { pointSourceRecord, tableRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { sphericalToCartesian } from '#lib/math/spherical.ts';
+import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
+import { FRAME_ELEVATION_DEG } from '#lib/scene/exoplanets/view.ts';
+import { CAMERA_MAX_DISTANCE } from '#lib/scene/setup/three-boot.ts';
+import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
 import {
 	GALAXY_VIEW_DISTANCE,
 	STAR_VIEW_DISTANCE,

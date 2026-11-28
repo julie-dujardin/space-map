@@ -11,7 +11,7 @@
  * Giants and reddened stars get the temperature of a dwarf of their colour.
  */
 
-import { SUN_TEFF } from '$lib/constants';
+import { SUN_TEFF } from '#lib/constants.ts';
 
 /** (BP−RP, Teff in K), B9V to M8.5V. M9V and M9.5V are left out: their
  *  colours are bluer than M8.5V's, and the relation must be monotonic. */

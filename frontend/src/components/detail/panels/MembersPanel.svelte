@@ -3,8 +3,8 @@
 	import SourcesFooter from '../sections/SourcesFooter.svelte';
 	import type { MembersState } from '../state/members-state.svelte';
 	import type { LineupHero } from '../charts/lineup-hero.svelte';
-	import type { GroupDetailData } from '$lib/fetch/groups/details';
-	import type { PositionedBody } from '$lib/types/objects';
+	import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
 
 	interface Props {
 		isGroupMode: boolean;

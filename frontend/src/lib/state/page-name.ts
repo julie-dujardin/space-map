@@ -5,13 +5,13 @@
  * is the URL the page writes, and the one the sitemap lists.
  */
 
-import { fetchFigureName } from '$lib/fetch/extrasolar/figures';
-import { fetchGroupDetail } from '$lib/fetch/groups/details';
-import { CATEGORY_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import { fetchBodyNomenclature } from '$lib/fetch/nomenclature/fetch';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { categoryLabel } from '$lib/format/group';
-import { localName } from '$lib/format/name';
+import { fetchFigureName } from '#lib/fetch/extrasolar/figures.ts';
+import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+import { CATEGORY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { categoryLabel } from '#lib/format/group.ts';
+import { localName } from '#lib/format/name.ts';
 import { groupSlugLabel } from './focusable';
 import {
 	EXTRASOLAR_PREFIX,
@@ -19,10 +19,10 @@ import {
 	isStarObjectId,
 	planetObjectId,
 	planetOfObjectId
-} from '$lib/fetch/extrasolar/ids';
-import { extrasolarLookup } from '$lib/fetch/extrasolar/lookup';
-import { planetCatalogue } from '$lib/fetch/extrasolar/planets';
-import { starPageName } from '$lib/fetch/extrasolar/star-name';
+} from '#lib/fetch/extrasolar/ids.ts';
+import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
+import { planetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
+import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
 
 /** An object's bundles, as far as its name goes. */
 interface NamedPair {

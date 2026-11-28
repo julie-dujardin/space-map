@@ -34,9 +34,9 @@ import {
 	parseUrl,
 	serializeUrl
 } from './url';
-import { CHART_PICTURE } from '$lib/fetch/objects/galleries';
-import { DEFAULT_TRIP } from '$lib/travel/trip';
-import { figureKey } from '$lib/fetch/groups/registry';
+import { CHART_PICTURE } from '#lib/fetch/objects/galleries.ts';
+import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
+import { figureKey } from '#lib/fetch/groups/registry.ts';
 import { viewPageKey } from './focusable';
 import { isOverView, pageOf, type MapViewState } from './view';
 

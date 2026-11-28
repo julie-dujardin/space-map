@@ -4,9 +4,9 @@
  * name its stars. It cannot be turned off; the terms of those works require it.
  */
 
-import { host } from '$lib/host';
-import type { Control, ControlPosition } from '$lib/scene/controls';
-import type { StarChart, StarChartCredit } from '$lib/star-chart/star-chart';
+import { host } from '#lib/host.ts';
+import type { Control, ControlPosition } from '#lib/scene/controls.ts';
+import type { StarChart, StarChartCredit } from '#lib/star-chart/star-chart.ts';
 import { bar, fillGroup, group, link, CREDITS_URL, HOME_URL } from './attribution-bar';
 import './attribution.css';
 

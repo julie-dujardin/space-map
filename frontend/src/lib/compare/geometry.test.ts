@@ -1,14 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ExtrasolarLookup, extrasolarLookup, type StarRadius } from '$lib/fetch/extrasolar/lookup';
+import {
+	ExtrasolarLookup,
+	extrasolarLookup,
+	type StarRadius
+} from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	pointSourceRecord,
 	systemRow,
 	valueColumns
-} from '$lib/fetch/extrasolar/__fixtures__/record';
-import { own } from '$lib/fetch/extrasolar/__fixtures__/export';
-import { BINARY, HELD, STAR, syntheticExport } from '$lib/fetch/extrasolar/__fixtures__/synthetic';
-import { Container } from '$lib/fetch/extrasolar/container';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { own } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
+import {
+	BINARY,
+	HELD,
+	STAR,
+	syntheticExport
+} from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
+import { Container } from '#lib/fetch/extrasolar/container.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { resolveObject, sizeText, type CompareObject } from './geometry';
 
 afterEach(() => vi.restoreAllMocks());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT_YEAR_KM } from '$lib/math/units';
+import { LIGHT_YEAR_KM } from '#lib/math/units.ts';
 import {
 	DUST_MASS_KG_M3,
 	grainMassKg,

@@ -6,7 +6,7 @@
  * stops firing as soon as the pointer leaves an element this small.
  */
 
-import { isModifiedClick } from '$lib/modified-click';
+import { isModifiedClick } from '#lib/modified-click.ts';
 
 /** How far the pointer may travel and still count as a tap. */
 const TAP_SLOP_PX = 3;

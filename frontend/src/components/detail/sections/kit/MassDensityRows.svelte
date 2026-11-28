@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 	/** For a host section that would otherwise not render at all. */
 	export function hasMassDensity(global: GlobalObjectData | null): boolean {

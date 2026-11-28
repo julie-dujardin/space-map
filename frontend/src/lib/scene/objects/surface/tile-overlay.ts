@@ -8,13 +8,13 @@ import {
 	type Vector3,
 	type WebGLRenderer
 } from 'three';
-import { tilesBase } from '$lib/fetch/data-base';
-import { opaqueWebpBlob } from '$lib/fetch/webp-opaque';
-import { textureAllowed } from '$lib/host';
-import { FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '$lib/scene/lod/tile-window';
-import { maxTileWindows } from '$lib/scene/render-tier';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
-import type { BodyObjects, TilesBlock } from '$lib/scene/types';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
+import { textureAllowed } from '#lib/host.ts';
+import { FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '#lib/scene/lod/tile-window.ts';
+import { maxTileWindows } from '#lib/scene/render-tier.ts';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
+import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
 	MAX_DRAWN,
 	TILE_CHAIN_GLSL,

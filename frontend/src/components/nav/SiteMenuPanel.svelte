@@ -12,8 +12,8 @@
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Component } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Sheet from '$lib/components/ui/sheet/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import SettingsMenu, { type SettingsScope } from '../settings/SettingsMenu.svelte';
 	import SiteMark from './SiteMark.svelte';
 	import {

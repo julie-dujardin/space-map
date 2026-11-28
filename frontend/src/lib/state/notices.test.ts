@@ -11,7 +11,7 @@ const { toast } = vi.hoisted(() => ({
 vi.mock('svelte-sonner', () => ({ toast }));
 
 import { UNPLACED_TOAST, dismissNotice, showNotice } from './notices';
-import type { UncoveredBodies } from '$lib/scene/notice';
+import type { UncoveredBodies } from '#lib/scene/notice.ts';
 
 const quiet = {
 	topic: 'out-of-range' as const,

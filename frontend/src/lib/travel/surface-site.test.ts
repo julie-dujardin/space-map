@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { surfaceSiteAt } from './surface-site';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { bodyFixedUnit } from '$lib/scene/position/rendered-surface';
-import { eclipticToScene } from '$lib/math/travel/state';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
-import type { BodyData } from '$lib/types/objects';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { bodyFixedUnit } from '#lib/scene/position/rendered-surface.ts';
+import { eclipticToScene } from '#lib/math/travel/state.ts';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
+import type { BodyData } from '#lib/types/objects.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 /** The site callback against the renderer's own maths, so the drawn descent and
  *  the rendered feature label cannot disagree about where the ground is. */

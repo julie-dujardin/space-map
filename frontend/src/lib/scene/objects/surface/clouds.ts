@@ -5,9 +5,9 @@
  */
 import { Mesh, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, Texture } from 'three';
 
-import { versionedUrl } from '$lib/fetch/data-base';
-import { jdToDate } from '$lib/time/jd';
-import type { TextureBundleMeta } from '$lib/scene/types';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { jdToDate } from '#lib/time/jd.ts';
+import type { TextureBundleMeta } from '#lib/scene/types.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
 import type { AtmosphereParams } from './atmosphere';
 

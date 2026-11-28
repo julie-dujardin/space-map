@@ -5,10 +5,10 @@
 import type { Meilisearch } from 'meilisearch';
 import { toast } from 'svelte-sonner';
 import { env } from '$env/dynamic/public';
-import * as m from '$lib/paraglide/messages.js';
-import type { Locale } from '$lib/paraglide/runtime.js';
+import * as m from '#lib/paraglide/messages.js';
+import type { Locale } from '#lib/paraglide/runtime.js';
 import { startProof } from './proof.svelte';
-import { pickedThumbnailUrl, type PickedThumbnail } from '$lib/fetch/objects/images';
+import { pickedThumbnailUrl, type PickedThumbnail } from '#lib/fetch/objects/images.ts';
 import {
 	CAT_PLANETARY_SYSTEMS,
 	CAT_PLANETS,
@@ -19,9 +19,9 @@ import {
 	FEATURE_TYPE_SLUG_PREFIX,
 	featureTypeCode,
 	isFamilySlug
-} from '$lib/fetch/groups/registry';
-import { SUN_ID } from '$lib/constants';
-import { tilesBase } from '$lib/fetch/data-base';
+} from '#lib/fetch/groups/registry.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
 
 /** Pre-resolved thumbnail descriptor written by the search indexer.
  *  Already narrowed to a single emitted variant — the frontend doesn't pick

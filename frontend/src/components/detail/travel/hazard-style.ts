@@ -11,8 +11,8 @@ import OrbitIcon from '@lucide/svelte/icons/orbit';
 import DnaOffIcon from '@lucide/svelte/icons/dna-off';
 import CloudHailIcon from '@lucide/svelte/icons/cloud-hail';
 import AtomIcon from '@lucide/svelte/icons/atom';
-import { lethalDoseFraction } from '$lib/math/travel';
-import type { Hazard, HazardKind, HazardSeverity } from '$lib/travel/hazards';
+import { lethalDoseFraction } from '#lib/math/travel/index.ts';
+import type { Hazard, HazardKind, HazardSeverity } from '#lib/travel/hazards.ts';
 
 export const HAZARD_ICONS: Record<HazardKind, typeof FlameIcon> = {
 	'solar-heat': FlameIcon,
@@ -54,7 +54,7 @@ export function hazardIcon(hazard: Hazard): typeof FlameIcon {
 /**
  * Mid-palette, not themed tokens: the design system has no semantic warning
  * colour, and these three must stay distinguishable from each other and legible
- * on either ground. The map's own colours live in `$lib/travel/hazard-colors`;
+ * on either ground. The map's own colours live in `#lib/travel/hazard-colors.ts`;
  * here it's the panel agreeing with itself.
  */
 export const HAZARD_TEXT: Record<HazardSeverity, string> = {

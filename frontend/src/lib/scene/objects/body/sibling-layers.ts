@@ -4,12 +4,12 @@
  * and each layer declares only what is its own.
  */
 import { type Mesh, type MeshStandardMaterial, type TextureLoader } from 'three';
-import { isLowEndDevice } from '$lib/device';
-import { kmToScene } from '$lib/math/units';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { BodyObjects, TextureBundleMeta } from '$lib/scene/types';
-import { effectiveRadiusKm } from '$lib/types/objects';
+import { isLowEndDevice } from '#lib/device.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { BodyObjects, TextureBundleMeta } from '#lib/scene/types.ts';
+import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import {
 	CLOUD_RADIUS_OFFSET,
 	cloudFrameForJd,

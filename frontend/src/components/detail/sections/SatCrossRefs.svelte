@@ -1,28 +1,28 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import {
 		localizeLink,
 		type EntityRef,
 		type FragmentOf,
 		type GlobalObjectData,
 		type LocalizedObjectData
-	} from '$lib/fetch/objects/object-data';
-	import type { OrbitalElements, PositionedBody } from '$lib/types/objects';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { OrbitalSource } from '$lib/fetch/position/format';
-	import { focusClick, focusHref, groupClick, groupHref } from '$lib/state/focus-link';
+	} from '#lib/fetch/objects/object-data.ts';
+	import type { OrbitalElements, PositionedBody } from '#lib/types/objects.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { OrbitalSource } from '#lib/fetch/position/format.ts';
+	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import {
 		CLASS_SLUG_PREFIX,
 		classifyEarthOrbit,
 		orbitClassLabel,
 		orbitClassShortLabel
-	} from '$lib/charts/orbit-zones';
-	import { LAGRANGE_CLASS_NAMES } from '$lib/math/orbit/lagrange';
-	import { fetchEarthMembership } from '$lib/fetch/groups/membership';
-	import { fetchGroupDetail } from '$lib/fetch/groups/details';
-	import { pickImageUrl } from '$lib/fetch/objects/images';
+	} from '#lib/charts/orbit-zones.ts';
+	import { LAGRANGE_CLASS_NAMES } from '#lib/math/orbit/lagrange.ts';
+	import { fetchEarthMembership } from '#lib/fetch/groups/membership.ts';
+	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { pickImageUrl } from '#lib/fetch/objects/images.ts';
 	import CrossRefCard from './crossref/CrossRefCard.svelte';
 
 	interface Props {

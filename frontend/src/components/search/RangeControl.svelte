@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { hasBound, type RangeBound } from '$lib/search/client';
-	import { type RangeDef, toPos, fromPos } from '$lib/search/ranges';
+	import * as m from '#lib/paraglide/messages.js';
+	import { hasBound, type RangeBound } from '#lib/search/client.ts';
+	import { type RangeDef, toPos, fromPos } from '#lib/search/ranges.ts';
 
 	let {
 		def,

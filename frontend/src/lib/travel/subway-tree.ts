@@ -7,7 +7,7 @@
  * orientations the page needs can share it.
  */
 
-import type { StationKind, SubwayEdge, SubwayMap, SubwayRoute } from '$lib/math/travel/subway';
+import type { StationKind, SubwayEdge, SubwayMap, SubwayRoute } from '#lib/math/travel/subway.ts';
 import type { EndpointMode } from './trip';
 
 export interface TreeStop {

@@ -25,7 +25,7 @@ import {
 	radialFactor,
 	solarCycleFactor
 } from './radiation';
-import { DAYS_PER_YEAR, J2000_JD } from '$lib/time/jd';
+import { DAYS_PER_YEAR, J2000_JD } from '#lib/time/jd.ts';
 
 /**
  * Jupiter, and the two spacecraft that have flown through its belts and had

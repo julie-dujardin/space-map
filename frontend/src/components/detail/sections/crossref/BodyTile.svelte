@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { getContext, type Snippet } from 'svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import type { DrawerTab } from '$lib/state/view';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
-	import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-	import { pickImageUrl } from '$lib/fetch/objects/images';
-	import { objectTypeLabel } from '$lib/format/object-type';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
+	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+	import { pickImageUrl } from '#lib/fetch/objects/images.ts';
+	import { objectTypeLabel } from '#lib/format/object-type.ts';
 	import CrossRefCard from './CrossRefCard.svelte';
 
 	interface Props {

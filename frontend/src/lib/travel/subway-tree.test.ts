@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stationId, type SubwayMap } from '$lib/math/travel/subway';
+import { stationId, type SubwayMap } from '#lib/math/travel/subway.ts';
 import { buildTree } from './subway-tree';
 
 /** A map from Earth with the Moon (bound), Jupiter with Europa hanging off

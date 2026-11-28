@@ -1,6 +1,6 @@
-import * as m from '$lib/paraglide/messages.js';
-import type { ActivityEntry, ActivityNetwork, HistoryEntry } from '$lib/fetch/activity';
-import { dateToJD, unixMsToJD } from '$lib/time/jd';
+import * as m from '#lib/paraglide/messages.js';
+import type { ActivityEntry, ActivityNetwork, HistoryEntry } from '#lib/fetch/activity.ts';
+import { dateToJD, unixMsToJD } from '#lib/time/jd.ts';
 import { formatIsoDate, formatJulianDateRelative, formatJulianDateTime } from './date';
 
 // The bot reads the same antennas as the DSN feed, so it carries its name.

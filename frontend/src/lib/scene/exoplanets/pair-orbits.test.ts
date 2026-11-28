@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { PairOrbit, SystemMember, SystemNode } from '$lib/fetch/extrasolar/systems';
-import { ExtrasolarLookup } from '$lib/fetch/extrasolar/lookup';
-import { HAS_EXPORT, diskSource } from '$lib/fetch/extrasolar/__fixtures__/export';
-import { loadSystemNodes } from '$lib/fetch/extrasolar/systems';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { GM_SUN_KM3_S2 } from '$lib/math/travel/constants';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { OrbitalElements } from '$lib/types/objects';
+import type { PairOrbit, SystemMember, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import { ExtrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
+import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
+import { loadSystemNodes } from '#lib/fetch/extrasolar/systems.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { GM_SUN_KM3_S2 } from '#lib/math/travel/constants.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 import {
 	barycentreOf,
 	carryingOrbits,

@@ -3,58 +3,61 @@
 	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Scene from './Scene.svelte';
-	import { lockPageZoom } from '$lib/page-zoom';
-	import { SpaceMap, lookOf, type Arrival } from '$lib/scene/space-map.svelte';
-	import { formatJulianDate } from '$lib/format/date';
+	import { lockPageZoom } from '#lib/page-zoom.ts';
+	import { SpaceMap, lookOf, type Arrival } from '#lib/scene/space-map.svelte.ts';
+	import { formatJulianDate } from '#lib/format/date.ts';
 	import {
 		effectiveRadiusKm,
 		isDiscless,
 		ObjectType,
 		type FeatureAnchor,
 		type PositionedBody
-	} from '$lib/types/objects';
-	import { featureStandoff } from '$lib/scene/objects/surface/nomenclature';
-	import { minCameraDistance } from '$lib/scene/visibility/camera-limits';
-	import { DEFAULT_VIEW, UrlType, isOverView, pageOf } from '$lib/state/view';
-	import { UNPLACED_TOAST } from '$lib/state/notices';
+	} from '#lib/types/objects.ts';
+	import { featureStandoff } from '#lib/scene/objects/surface/nomenclature.ts';
+	import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
+	import { DEFAULT_VIEW, UrlType, isOverView, pageOf } from '#lib/state/view.ts';
+	import { UNPLACED_TOAST } from '#lib/state/notices.ts';
 	import {
 		DEFAULT_FRAMING_LAT,
 		DEFAULT_FRAMING_LON,
 		DEFAULT_VIEW_ELEVATION_DEG,
 		SUN_VIEW_ZOOM
-	} from '$lib/scene/framing';
-	import { EARTH_ID, SUN_ID, dominantPlanetId } from '$lib/constants';
-	import { createAppState } from '$lib/state/app-state.svelte';
-	import { MapCover } from '$lib/state/map-cover.svelte';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import { fetchBodyNomenclature, type NomenclatureFeature } from '$lib/fetch/nomenclature/fetch';
+	} from '#lib/scene/framing.ts';
+	import { EARTH_ID, SUN_ID, dominantPlanetId } from '#lib/constants.ts';
+	import { createAppState } from '#lib/state/app-state.svelte.ts';
+	import { MapCover } from '#lib/state/map-cover.svelte.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import {
+		fetchBodyNomenclature,
+		type NomenclatureFeature
+	} from '#lib/fetch/nomenclature/fetch.ts';
 	import {
 		viewPageKey,
 		type Focusable,
 		type FocusFeature,
 		type FocusObject
-	} from '$lib/state/focusable';
-	import type { LabelledPath, PathStep } from '$lib/travel/labelled-path';
-	import { craftPositionAt } from '$lib/math/travel/path-sample';
+	} from '#lib/state/focusable.ts';
+	import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
+	import { craftPositionAt } from '#lib/math/travel/path-sample.ts';
 	import { legLabel } from './detail/travel/leg-labels';
-	import type { TrajectoryFrame } from '$lib/math/travel';
+	import type { TrajectoryFrame } from '#lib/math/travel/index.ts';
 	import SegmentedPill from './map-pill/SegmentedPill.svelte';
 	import { frameOptions } from './travel-frame/frame-options';
 	import { ringBrightnessOptions } from './rings/brightness-options';
 	import { clearSkyOptions } from './layers/clear-sky-options';
-	import { constellationsWanted } from '$lib/scene/settings.svelte';
-	import type { Hazard } from '$lib/travel/hazards';
-	import { labelHazards } from '$lib/travel/hazard-labels';
-	import { formatTripDate } from '$lib/travel/format';
-	import type { Timeline, TimelineEntry, TimelineFocus } from '$lib/travel/timeline';
-	import { SHEET_COLLAPSED_PX, TRIP_SHEET_MID, detailPanelPx } from '$lib/drawer';
-	import { prefetchObjectDetail } from '$lib/fetch/objects/object-data';
-	import { prefetchFeatureDetail } from '$lib/fetch/nomenclature/details';
-	import { prefetchGroupDetail } from '$lib/fetch/groups/details';
-	import { extrasolarAlias, fetchPageName, type PageSubject } from '$lib/state/page-name';
-	import { systemOf } from '$lib/state/nav-end';
-	import { starRingKm, tripBall } from '$lib/travel/trip-ball';
-	import type { ScreenInsets } from '$lib/scene/focus/trip-view';
+	import { constellationsWanted } from '#lib/scene/settings.svelte.ts';
+	import type { Hazard } from '#lib/travel/hazards.ts';
+	import { labelHazards } from '#lib/travel/hazard-labels.ts';
+	import { formatTripDate } from '#lib/travel/format.ts';
+	import type { Timeline, TimelineEntry, TimelineFocus } from '#lib/travel/timeline.ts';
+	import { SHEET_COLLAPSED_PX, TRIP_SHEET_MID, detailPanelPx } from '#lib/drawer.ts';
+	import { prefetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+	import { prefetchFeatureDetail } from '#lib/fetch/nomenclature/details.ts';
+	import { prefetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { extrasolarAlias, fetchPageName, type PageSubject } from '#lib/state/page-name.ts';
+	import { systemOf } from '#lib/state/nav-end.ts';
+	import { starRingKm, tripBall } from '#lib/travel/trip-ball.ts';
+	import type { ScreenInsets } from '#lib/scene/focus/trip-view.ts';
 	// Not lazy: the placeholder's whole job is to be on screen before the drawer
 	// chunk is.
 	import DrawerSkeleton from './detail/DrawerSkeleton.svelte';
@@ -106,7 +109,7 @@
 		getNorthChoices,
 		northRefHolds,
 		resolveNorthChoice
-	} from '$lib/scene/camera/north-reference';
+	} from '#lib/scene/camera/north-reference.ts';
 	import AttributionBar from './attribution/AttributionBar.svelte';
 	import TimeControls from './time/TimeControls.svelte';
 	import ImpressionNotice from './ImpressionNotice.svelte';
@@ -118,29 +121,29 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SearchBar from './search/SearchBar.svelte';
 	import FeaturedBar from './search/FeaturedBar.svelte';
-	import { groupHitPage, isSearchEnabled, localizedName } from '$lib/search/client';
-	import { onOpenSearch } from '$lib/search/proof.svelte';
-	import { parseSearchSuffix } from '$lib/search/url';
-	import { isSearchShortcut } from '$lib/search/shortcut';
-	import { coverageOf } from '$lib/fetch/coverage';
-	import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-	import { watchDataVersion } from '$lib/fetch/version-check';
-	import { fetchGroupDetail } from '$lib/fetch/groups/details';
-	import { MISSION_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-	import { isModelBearing } from '$lib/scene/objects/body/model';
-	import { pageSkyOf, urlTypeFromId } from '$lib/state/url';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import { loadProgress } from '$lib/scene/state/load-progress.svelte';
-	import { calibrationUi } from '$lib/scene/perf/calibration-state.svelte';
+	import { groupHitPage, isSearchEnabled, localizedName } from '#lib/search/client.ts';
+	import { onOpenSearch } from '#lib/search/proof.svelte.ts';
+	import { parseSearchSuffix } from '#lib/search/url.ts';
+	import { isSearchShortcut } from '#lib/search/shortcut.ts';
+	import { coverageOf } from '#lib/fetch/coverage.ts';
+	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+	import { watchDataVersion } from '#lib/fetch/version-check.ts';
+	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { MISSION_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { isModelBearing } from '#lib/scene/objects/body/model.ts';
+	import { pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { loadProgress } from '#lib/scene/state/load-progress.svelte.ts';
+	import { calibrationUi } from '#lib/scene/perf/calibration-state.svelte.ts';
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
-	import { lazyImport } from '$lib/lazy-import';
-	import { kmToScene, sceneToKm } from '$lib/math/units';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { jdToDate } from '$lib/time/jd';
-	import { isExtrasolarObjectId, isStarObjectId } from '$lib/fetch/extrasolar/ids';
-	import { extrasolarView } from '$lib/scene/focus/star-focus';
+	import { lazyImport } from '#lib/lazy-import.ts';
+	import { kmToScene, sceneToKm } from '#lib/math/units.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { jdToDate } from '#lib/time/jd.ts';
+	import { isExtrasolarObjectId, isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { extrasolarView } from '#lib/scene/focus/star-focus.ts';
 
 	const searchEnabled = isSearchEnabled();
 	/** A link to a search opens on the search, with no panel for the body behind it. */

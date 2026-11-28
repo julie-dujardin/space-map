@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 
 const TIMEOUT_MS = 1000;
 const encode = (text: string) => new TextEncoder().encode(text);

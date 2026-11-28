@@ -2,13 +2,13 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { untrack, tick, onMount } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { capitalize } from '$lib/search/format';
-	import { formatCompactNumber } from '$lib/format/quantities';
-	import type { SearchModel } from '$lib/search/model.svelte';
-	import type { FilterNode, FilterLeaf } from '$lib/search/tree';
-	import { rangeDef } from '$lib/search/ranges';
-	import { hasBound } from '$lib/search/client';
+	import * as m from '#lib/paraglide/messages.js';
+	import { capitalize } from '#lib/search/format.ts';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import type { SearchModel } from '#lib/search/model.svelte.ts';
+	import type { FilterNode, FilterLeaf } from '#lib/search/tree.ts';
+	import { rangeDef } from '#lib/search/ranges.ts';
+	import { hasBound } from '#lib/search/client.ts';
 	import BackPill from './BackPill.svelte';
 	import RangeControl from './RangeControl.svelte';
 

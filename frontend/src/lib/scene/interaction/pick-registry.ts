@@ -1,4 +1,4 @@
-import { keyToId, type ObjectKey } from '$lib/fetch/position/object-key';
+import { keyToId, type ObjectKey } from '#lib/fetch/position/object-key.ts';
 
 /** A row of a range whose owner names its object. */
 export interface PickRow {

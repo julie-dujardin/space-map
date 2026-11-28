@@ -1,7 +1,7 @@
 /** The colour a named trajectory is drawn in. Its row, its mark on the
  *  launch-window field and its dot on the cruise slider all use it. */
 
-import type { RouteOption } from '$lib/travel/trip';
+import type { RouteOption } from '#lib/travel/trip.ts';
 
 /** Where a named trajectory sits on the trade between time and Δv. Both
  *  families offer the same three points, so both use the same three colours. */

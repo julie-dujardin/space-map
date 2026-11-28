@@ -3,10 +3,10 @@
 	 *  than at the inner edge, so the rings sit where they really are and the gap
 	 *  between planet and rings is drawn to the same scale as the rings. */
 
-	import type { RingFeature } from '$lib/fetch/objects/object-data';
-	import { loadRingStrips } from '$lib/rings/strip';
-	import { paintRingBar } from '$lib/rings/strip-bar';
-	import type { RingBarWindow } from '$lib/rings/overview-bar';
+	import type { RingFeature } from '#lib/fetch/objects/object-data.ts';
+	import { loadRingStrips } from '#lib/rings/strip.ts';
+	import { paintRingBar } from '#lib/rings/strip-bar.ts';
+	import type { RingBarWindow } from '#lib/rings/overview-bar.ts';
 
 	interface Props {
 		features: Record<string, RingFeature>;

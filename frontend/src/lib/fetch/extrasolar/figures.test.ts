@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as details from '$lib/fetch/groups/details';
-import { configureHost } from '$lib/host';
+import * as details from '#lib/fetch/groups/details.ts';
+import { configureHost } from '#lib/host.ts';
 import * as files from './files';
 import {
 	fetchFigureChart,

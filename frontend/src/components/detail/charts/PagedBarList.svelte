@@ -3,7 +3,7 @@
 	 *  launch sites, constellations. The label cell is a snippet because each
 	 *  list links its rows differently (group route, Wikipedia, or neither). */
 
-	import { formatNumber } from '$lib/format/quantities';
+	import { formatNumber } from '#lib/format/quantities.ts';
 	import ChartPager from './ChartPager.svelte';
 	import type { Snippet } from 'svelte';
 

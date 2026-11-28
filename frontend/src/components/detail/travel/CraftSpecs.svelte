@@ -4,10 +4,10 @@
   the ladder and arrival checks below.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { CraftSpec } from './craft-specs';
 	import { vehicleName } from './vehicle-labels';
-	import type { Vehicle } from '$lib/math/travel';
+	import type { Vehicle } from '#lib/math/travel/index.ts';
 
 	interface Props {
 		vehicle: Vehicle;

@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
-import { NestFormatError, type NestFarEntry } from '$lib/scene/dust/nest';
+import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
+import { NestFormatError, type NestFarEntry } from '#lib/scene/dust/nest.ts';
 import { READS_PER_CELL, fetchFarDust, glowDensityGlsl } from './far-dust';
-import { glslFloat, glslVec3 } from '$lib/scene/dust/glsl';
+import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
 const net = vi.hoisted(() => ({ meta: null as unknown, file: vi.fn() }));
 
-vi.mock('$lib/scene/dust/nest', async (importActual) => ({
-	...(await importActual<typeof import('$lib/scene/dust/nest')>()),
+vi.mock('#lib/scene/dust/nest.ts', async (importActual) => ({
+	...(await importActual<typeof import('#lib/scene/dust/nest.ts')>()),
 	fetchNestMetadata: async () => net.meta
 }));
-vi.mock('$lib/fetch/extrasolar/files', async (importActual) => ({
-	...(await importActual<typeof import('$lib/fetch/extrasolar/files')>()),
+vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => ({
+	...(await importActual<typeof import('#lib/fetch/extrasolar/files.ts')>()),
 	fetchExtrasolarFile: net.file
 }));
 

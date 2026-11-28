@@ -37,8 +37,8 @@
 		deepColumnTransmittance,
 		inDeepColumn,
 		disposeAtmosphereNode
-	} from '$lib/scene/objects/surface/atmosphere';
-	import { getAtmosphereParams, loadAtmospheres } from '$lib/fetch/atmospheres';
+	} from '#lib/scene/objects/surface/atmosphere.ts';
+	import { getAtmosphereParams, loadAtmospheres } from '#lib/fetch/atmospheres.ts';
 	import {
 		ATMOSPHERE_QUALITY_PRESETS,
 		QUALITY_FLAGS,
@@ -46,33 +46,33 @@
 		type AtmosphereQualityConfig,
 		type AtmosphereQualityPush,
 		type ResolvedAtmosphereTier
-	} from '$lib/scene/objects/surface/atmosphere-quality';
+	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
 	import {
 		marsSolarLongitudeDeg,
 		seasonalAtmosphereParams
-	} from '$lib/scene/objects/surface/atmosphere-season';
-	import { getSettings } from '$lib/state/settings.svelte';
+	} from '#lib/scene/objects/surface/atmosphere-season.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
 	import { replaceState } from '$app/navigation';
-	import { fetchMetadata } from '$lib/fetch/metadata';
-	import { versionedUrl } from '$lib/fetch/data-base';
-	import { AU_KM } from '$lib/math/units';
-	import { AMBIENT_INTENSITY, BLOOM_THRESHOLD, SUN_LIGHT_INTENSITY } from '$lib/scene/lighting';
-	import { installBloomHighPass } from '$lib/scene/setup/bloom-high-pass';
-	import { installOutputDither } from '$lib/scene/setup/output-dither';
-	import { loadSkybox, SKYBOX_BASE_ROTATION } from '$lib/scene/objects/sky/skybox';
+	import { fetchMetadata } from '#lib/fetch/metadata.ts';
+	import { versionedUrl } from '#lib/fetch/data-base.ts';
+	import { AU_KM } from '#lib/math/units.ts';
+	import { AMBIENT_INTENSITY, BLOOM_THRESHOLD, SUN_LIGHT_INTENSITY } from '#lib/scene/lighting.ts';
+	import { installBloomHighPass } from '#lib/scene/setup/bloom-high-pass.ts';
+	import { installOutputDither } from '#lib/scene/setup/output-dither.ts';
+	import { loadSkybox, SKYBOX_BASE_ROTATION } from '#lib/scene/objects/sky/skybox.ts';
 	import {
 		DEEP_SKY_EXPOSURE,
 		refractionLiftRad,
 		skyboxDimFactor
-	} from '$lib/scene/shaders/atmosphere-uniforms';
+	} from '#lib/scene/shaders/atmosphere-uniforms.ts';
 	import {
 		attachEclipseShadowToBody,
 		getEclipseSceneUniforms
-	} from '$lib/scene/objects/surface/eclipse-shadow';
+	} from '#lib/scene/objects/surface/eclipse-shadow.ts';
 	import {
 		attachSurfacePhotometry,
 		makePhotometryUniforms
-	} from '$lib/scene/objects/surface/photometry';
+	} from '#lib/scene/objects/surface/photometry.ts';
 	import {
 		attachSunTransmittanceToBody,
 		attachViewTintToMaterial,
@@ -82,7 +82,7 @@
 		syncSunTransmittanceUniforms,
 		type SunTransmittanceUniforms,
 		type ViewTintUniforms
-	} from '$lib/scene/objects/surface/sun-transmittance';
+	} from '#lib/scene/objects/surface/sun-transmittance.ts';
 
 	interface BodyDef {
 		id: string;

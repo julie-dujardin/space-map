@@ -81,7 +81,7 @@ export async function writeSdkTypes(outDir: string): Promise<void> {
 					newlineKind: 'lf',
 					compiler: {
 						overrideTsconfig: {
-							compilerOptions: { ...compilerOptions, paths: { '$lib/*': [`${scratch}/lib/*`] } },
+							compilerOptions: { ...compilerOptions, paths: { '#lib/*': [`${scratch}/lib/*`] } },
 							files: [entry, ambient],
 							include: []
 						}

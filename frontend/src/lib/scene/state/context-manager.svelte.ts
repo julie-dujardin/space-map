@@ -1,22 +1,26 @@
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { CreditsStore } from '$lib/scene/state/credits.svelte';
-import { BodyIndex } from '$lib/scene/state/bodies.svelte';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { CreditsStore } from '#lib/scene/state/credits.svelte.ts';
+import { BodyIndex } from '#lib/scene/state/bodies.svelte.ts';
 import {
 	ALL_PROBES,
 	VisibilityController,
 	type ProbePage
-} from '$lib/scene/visibility/controller.svelte';
-import { matchesSmallBodyFilter } from '$lib/scene/visibility/small-body-filter';
-import type { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
-import type { ZoneRefresher } from '$lib/scene/zone-refresher';
-import type { Placer } from '$lib/scene/position/placer';
-import { loadScene } from '$lib/scene/setup/scene-load';
-import { ensureExtrasolarBody } from '$lib/scene/setup/extrasolar';
-import { ExoplanetStore } from '$lib/scene/exoplanets/store';
-import { extrasolarIdOf, isExtrasolarObjectId, planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-import { fetchEarthGroupMembers } from '$lib/fetch/groups/membership';
-import { fetchGroupDetail } from '$lib/fetch/groups/details';
+} from '#lib/scene/visibility/controller.svelte.ts';
+import { matchesSmallBodyFilter } from '#lib/scene/visibility/small-body-filter.ts';
+import type { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import type { ZoneRefresher } from '#lib/scene/zone-refresher.ts';
+import type { Placer } from '#lib/scene/position/placer.ts';
+import { loadScene } from '#lib/scene/setup/scene-load.ts';
+import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
+import { ExoplanetStore } from '#lib/scene/exoplanets/store.ts';
+import {
+	extrasolarIdOf,
+	isExtrasolarObjectId,
+	planetOfObjectId
+} from '#lib/fetch/extrasolar/ids.ts';
+import { fetchEarthGroupMembers } from '#lib/fetch/groups/membership.ts';
+import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
 import {
 	CAT_ASTEROIDS,
 	CAT_COMETS,
@@ -32,12 +36,12 @@ import {
 	type GroupCategory,
 	type SmallBodyFilter,
 	type SmallBodyFlagName
-} from '$lib/fetch/groups/registry';
-import { LayerSet } from '$lib/scene/layers';
-import { openChartSky } from '$lib/scene/objects/sky/chart-sky';
-import { EARTH_ID } from '$lib/constants';
+} from '#lib/fetch/groups/registry.ts';
+import { LayerSet } from '#lib/scene/layers.ts';
+import { openChartSky } from '#lib/scene/objects/sky/chart-sky.ts';
+import { EARTH_ID } from '#lib/constants.ts';
 
-export type { SmallBodyFilter } from '$lib/fetch/groups/registry';
+export type { SmallBodyFilter } from '#lib/fetch/groups/registry.ts';
 
 /** Earth-zone object types each category page keeps. Singletons so
  *  `applyGroupFilter` can compare them by identity. */

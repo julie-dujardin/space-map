@@ -1,13 +1,13 @@
 <script lang="ts">
-	import type { NotableMemberEntry } from '$lib/fetch/groups/details';
+	import type { NotableMemberEntry } from '#lib/fetch/groups/details.ts';
 	import { getContext } from 'svelte';
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
-	import { asPercent, formatNumber, joinParts } from '$lib/format/quantities';
-	import { formatMass, massComparison } from '$lib/format/mass';
-	import * as m from '$lib/paraglide/messages.js';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
+	import { asPercent, formatNumber, joinParts } from '#lib/format/quantities.ts';
+	import { formatMass, massComparison } from '#lib/format/mass.ts';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		members: NotableMemberEntry[];

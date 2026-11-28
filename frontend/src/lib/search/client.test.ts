@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
 
 import { env } from '$env/dynamic/public';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import {
 	isExtrasolarHit,
 	planetHostName,

@@ -10,10 +10,10 @@
 	import type { TransitionConfig } from 'svelte/transition';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import { shareUrl } from '$lib/share';
-	import * as m from '$lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { shareUrl } from '#lib/share.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import HeroSkeleton from './frame/skeleton/HeroSkeleton.svelte';
 	import PanelSkeleton from './frame/skeleton/PanelSkeleton.svelte';
 	import TabsSkeleton from './frame/skeleton/TabsSkeleton.svelte';

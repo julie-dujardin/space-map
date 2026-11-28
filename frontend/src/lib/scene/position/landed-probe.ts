@@ -1,13 +1,13 @@
 import { Vector3 } from 'three';
-import type { BodyData } from '$lib/types/objects';
-import type { LandedRecord, Probe } from '$lib/fetch/position/probes/parse';
-import { landedOpenEnded, landedPositionAt } from '$lib/fetch/position/probes/propagate';
-import { kmToScene } from '$lib/math/units';
-import { bodyQuaternion } from '$lib/math/orientation';
+import type { BodyData } from '#lib/types/objects.ts';
+import type { LandedRecord, Probe } from '#lib/fetch/position/probes/parse.ts';
+import { landedOpenEnded, landedPositionAt } from '#lib/fetch/position/probes/propagate.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
 import { renderedSeatAt } from './rendered-surface';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { BodyObjects } from '$lib/scene/types';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 /** Last resolved seat per probe, held across frames where surface data is
  *  still loading, so the probe doesn't pop onto the mean-radius sphere. */

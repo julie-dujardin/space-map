@@ -5,20 +5,20 @@
   so the reader can recover.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import { getContext } from 'svelte';
-	import { Slider } from '$lib/components/ui/slider/index.js';
-	import { formatDurationNarrow } from '$lib/format/duration';
-	import { formatPercent } from '$lib/format/quantities';
-	import type { TravelPanelState } from '$lib/travel/panel.svelte';
-	import type { Hazard } from '$lib/travel/hazards';
-	import type { RouteOption } from '$lib/travel/trip';
-	import { tripRouteHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import type { AppState } from '$lib/state/app-state.svelte';
+	import { Slider } from '#lib/components/ui/slider/index.js';
+	import { formatDurationNarrow } from '#lib/format/duration.ts';
+	import { formatPercent } from '#lib/format/quantities.ts';
+	import type { TravelPanelState } from '#lib/travel/panel.svelte.ts';
+	import type { Hazard } from '#lib/travel/hazards.ts';
+	import type { RouteOption } from '#lib/travel/trip.ts';
+	import { tripRouteHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import RouteRowBody from './RouteRowBody.svelte';
 	import { blockedText } from './route-blocked';
-	import { TORCH_PRESETS } from '$lib/travel/torch-arcs';
+	import { TORCH_PRESETS } from '#lib/travel/torch-arcs.ts';
 	import { routeMark } from './route-tier';
 
 	const appState = getContext<AppState | undefined>('appState');

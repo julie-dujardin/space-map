@@ -1,8 +1,8 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import { cn } from '$lib/utils.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import { cn } from '#lib/utils.js';
 	import {
 		applyDayFractionToClock,
 		applyTimeToClock,

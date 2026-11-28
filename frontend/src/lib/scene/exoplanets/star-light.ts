@@ -6,10 +6,10 @@
  */
 
 import { PointLight } from 'three';
-import { SUN_ID } from '$lib/constants';
-import { SUN_LIGHT_COLOUR } from '$lib/scene/lighting';
-import { starLightColour } from '$lib/scene/starfield/colour';
-import type { BodyObjects } from '$lib/scene/types';
+import { SUN_ID } from '#lib/constants.ts';
+import { SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
+import { starLightColour } from '#lib/scene/starfield/colour.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 
 export class StarLight {
 	private light: PointLight | undefined;

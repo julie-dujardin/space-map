@@ -1,4 +1,4 @@
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 // The asteroid zones all collapse to one label: the zone is shown elsewhere.
 const TYPE_NAME: Record<string, () => string> = {

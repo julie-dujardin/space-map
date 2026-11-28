@@ -10,7 +10,7 @@
  *  Only the top 60 origins are charted, so only those carry a key; anything
  *  else falls back to the IAU's English. */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 const messages = m as unknown as Record<string, (() => string) | undefined>;
 

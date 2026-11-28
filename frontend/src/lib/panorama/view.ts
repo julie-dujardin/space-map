@@ -30,10 +30,14 @@ import {
 	Vector3,
 	WebGLRenderer
 } from 'three';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { fetchObjectDetail, isViewable, type PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { meanRadiusKm } from '$lib/fetch/objects/physical';
-import { ControlHost, type Control, type ControlPosition } from '$lib/scene/controls';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import {
+	fetchObjectDetail,
+	isViewable,
+	type PanoramaEntry
+} from '#lib/fetch/objects/object-data.ts';
+import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+import { ControlHost, type Control, type ControlPosition } from '#lib/scene/controls.ts';
 import { gyroAvailability, requestGyroPermission } from './gyro';
 import { aimAtCoverage, coverageMask } from './coverage';
 import { hasHeading } from './minimap';

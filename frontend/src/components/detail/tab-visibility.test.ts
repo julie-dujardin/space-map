@@ -6,8 +6,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DRAWER_TABS, type DrawerTab } from '$lib/state/view';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+import { DRAWER_TABS, type DrawerTab } from '#lib/state/view.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { promoteTabs, structureTabPresent } from './tab-visibility';
 
 const PLANETS_PAGE: DrawerTab[] = ['overview', 'solar-system', 'exoplanets', 'images', 'members'];

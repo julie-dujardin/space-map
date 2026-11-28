@@ -3,17 +3,17 @@ import { Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 
 import { collectOccluders, updateEclipseUniforms } from './eclipse-uniforms';
 import { updatePlanetshineUniforms } from './planetshine-uniforms';
-import { SUN_ID } from '$lib/constants';
+import { SUN_ID } from '#lib/constants.ts';
 import {
 	evaluateEclipseFactor,
 	getEclipseSceneUniforms,
 	makeEclipseSelfUniforms,
 	MAX_OCCLUDERS
-} from '$lib/scene/objects/surface/eclipse-shadow';
-import { makePlanetshineUniforms } from '$lib/scene/objects/surface/planetshine';
-import type { BodyObjects } from '$lib/scene/types';
-import { ObjectType } from '$lib/types/objects';
-import type { Vec3 } from '$lib/scene/animation/math';
+} from '#lib/scene/objects/surface/eclipse-shadow.ts';
+import { makePlanetshineUniforms } from '#lib/scene/objects/surface/planetshine.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { ObjectType } from '#lib/types/objects.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 /**
  * A scene with more drawn bodies than one occluder list holds. Saturn is at

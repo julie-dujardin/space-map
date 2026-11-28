@@ -14,16 +14,16 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { formatJulianDate } from '$lib/format/date';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { axisTicks, entryIndexAt, type AxisTick, type TimelineSpan } from '$lib/timeline/axis';
-	import { calendarDateFormat, formatDecimalTime } from '$lib/time/calendars';
-	import type { StripItem } from '$lib/timeline/strip';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { formatJulianDate } from '#lib/format/date.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { axisTicks, entryIndexAt, type AxisTick, type TimelineSpan } from '#lib/timeline/axis.ts';
+	import { calendarDateFormat, formatDecimalTime } from '#lib/time/calendars/index.ts';
+	import type { StripItem } from '#lib/timeline/strip.ts';
 
 	interface Props {
 		items: readonly StripItem[];

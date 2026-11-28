@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('$lib/paraglide/runtime.js', () => ({ getLocale: () => 'en-US' }));
+vi.mock('#lib/paraglide/runtime.js', () => ({ getLocale: () => 'en-US' }));
 
 import { formatIsoDate, formatIsoDateShort, formatIsoRelative, formatJulianDate } from './date';
 

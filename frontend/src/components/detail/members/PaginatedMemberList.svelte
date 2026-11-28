@@ -2,13 +2,13 @@
 	import { getContext, untrack } from 'svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
 	import { entryDiameterKm, formatDiameterKm, yearOf, type MemberFigures } from './member-link';
-	import { targetClick, targetHref } from '$lib/state/focus-link';
+	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import { memberEntryKey, type NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import type { PickedThumbnail } from '$lib/fetch/objects/images';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 	import {
 		isSearchEnabled,
 		localizedName,
@@ -17,10 +17,10 @@
 		searchGroupMembers,
 		type GroupMemberPage,
 		type MemberHit
-	} from '$lib/search/client';
-	import { inceptionYear } from '$lib/search/format';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
+	} from '#lib/search/client.ts';
+	import { inceptionYear } from '#lib/search/format.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 
 	/** A group's members (by slug), a body's moons / surface features (by id), or
 	 *  a list that the page holds whole in `fallback`, shown a page at a time. */

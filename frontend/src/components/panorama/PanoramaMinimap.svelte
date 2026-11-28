@@ -9,12 +9,12 @@
 	import { fade } from 'svelte/transition';
 	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import Minimize2Icon from '@lucide/svelte/icons/minimize-2';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-	import { FlatMap } from '$lib/flatmap/flat-map';
-	import type { FlatMarker, FlatShape } from '$lib/flatmap/overlay';
-	import type { LayerCredit } from '$lib/flatmap/layers';
-	import { formatKm } from '$lib/format/distance';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+	import { FlatMap } from '#lib/flatmap/flat-map.ts';
+	import type { FlatMarker, FlatShape } from '#lib/flatmap/overlay.ts';
+	import type { LayerCredit } from '#lib/flatmap/layers.ts';
+	import { formatKm } from '#lib/format/distance.ts';
 	import {
 		hasExtent,
 		hasHeading,
@@ -23,7 +23,7 @@
 		splitPath,
 		traverseFrame,
 		viewWedge
-	} from '$lib/panorama/minimap';
+	} from '#lib/panorama/minimap.ts';
 
 	interface Props {
 		bodyId: string;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { speciesEntries, formatFormula } from './atmosphere-species';
-import { formatPressure, formatEarthRatio, EARTH_SEA_LEVEL_PA } from '$lib/format/pressure';
+import { formatPressure, formatEarthRatio, EARTH_SEA_LEVEL_PA } from '#lib/format/pressure.ts';
 
 describe('speciesEntries', () => {
 	// Isotopes are the only formulas whose variable name is not just the

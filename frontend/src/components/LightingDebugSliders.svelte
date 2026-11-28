@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { SceneRenderer } from '$lib/scene/renderer';
-	import type { AtmosphereParams } from '$lib/scene/objects/surface/atmosphere';
-	import { getSettings } from '$lib/state/settings.svelte';
+	import type { SceneRenderer } from '#lib/scene/renderer.ts';
+	import type { AtmosphereParams } from '#lib/scene/objects/surface/atmosphere.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
 
 	interface Props {
 		getRenderer: () => SceneRenderer | undefined;

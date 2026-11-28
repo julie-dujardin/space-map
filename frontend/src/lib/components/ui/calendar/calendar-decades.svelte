@@ -3,14 +3,14 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import type { DateValue } from '@internationalized/date';
 	import { tick } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
-	import { buttonVariants } from '$lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import type { ClassValue } from 'clsx';
-	import { cn } from '$lib/utils.js';
-	import { calendarDateFormat, FRENCH_REPUBLICAN } from '$lib/time/calendars';
-	import { pickerDateToUtcNoon, toPickerDate } from '$lib/time/calendars/picker';
-	import { decadeDayNames } from '$lib/time/calendars/republican';
+	import { cn } from '#lib/utils.js';
+	import { calendarDateFormat, FRENCH_REPUBLICAN } from '#lib/time/calendars/index.ts';
+	import { pickerDateToUtcNoon, toPickerDate } from '#lib/time/calendars/picker.ts';
+	import { decadeDayNames } from '#lib/time/calendars/republican.ts';
 	import CalendarMonthSelectInline from './calendar-month-select-inline.svelte';
 	import CalendarYearSelectInline from './calendar-year-select-inline.svelte';
 

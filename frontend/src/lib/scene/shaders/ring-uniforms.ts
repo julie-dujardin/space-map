@@ -1,18 +1,18 @@
 import { type Color, type MeshStandardMaterial, Quaternion, type Vector2, Vector3 } from 'three';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { BodyObjects } from '$lib/scene/types';
-import { SUN_ID } from '$lib/constants';
-import { sunIrradianceFactor } from '$lib/scene/lighting';
-import { kmToScene } from '$lib/math/units';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import { sunIrradianceFactor } from '#lib/scene/lighting.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import {
 	RING_MIN_VISIBLE_ALPHA,
 	RING_THICKNESS_LAYERS_MAX
-} from '$lib/scene/objects/surface/rings';
+} from '#lib/scene/objects/surface/rings.ts';
 import {
 	fillPlanetLight,
 	ringshinePatches,
 	writeRingshine
-} from '$lib/scene/objects/surface/ring-light';
+} from '#lib/scene/objects/surface/ring-light.ts';
 import { shineAlbedo } from './planetshine-uniforms';
 
 // IAU nominal solar radius; over the ring-planet distance this gives the

@@ -3,11 +3,11 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-	import { SORTS } from '$lib/search/model.svelte';
-	import type { SearchModel } from '$lib/search/model.svelte';
-	import type { SortId } from '$lib/search/client';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { SORTS } from '#lib/search/model.svelte.ts';
+	import type { SearchModel } from '#lib/search/model.svelte.ts';
+	import type { SortId } from '#lib/search/client.ts';
 
 	let { model }: { model: SearchModel } = $props();
 

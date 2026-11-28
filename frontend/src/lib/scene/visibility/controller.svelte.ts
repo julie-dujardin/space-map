@@ -5,20 +5,20 @@ import {
 	ObjectType,
 	ZONE_A_RANGE,
 	type PositionedBody
-} from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
-import { BodyIndex, isTopLevelParent } from '$lib/scene/state/bodies.svelte';
-import { EARTH_ID, SSB_ID, SUN_ID } from '$lib/constants';
-import { f64dist } from '$lib/scene/animation/math';
-import { hillRadiusAU } from '$lib/scene/visibility/hill';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
-import { smallBodyCategory, type SmallBodyFilter } from '$lib/fetch/groups/registry';
-import { bodyLayer, LayerSet } from '$lib/scene/layers';
+} from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
+import { BodyIndex, isTopLevelParent } from '#lib/scene/state/bodies.svelte.ts';
+import { EARTH_ID, SSB_ID, SUN_ID } from '#lib/constants.ts';
+import { f64dist } from '#lib/scene/animation/math.ts';
+import { hillRadiusAU } from '#lib/scene/visibility/hill.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import { smallBodyCategory, type SmallBodyFilter } from '#lib/fetch/groups/registry.ts';
+import { bodyLayer, LayerSet } from '#lib/scene/layers.ts';
 import {
 	matchesSmallBodyFilter,
 	SMALL_BODY_ZONE_PREFIX
-} from '$lib/scene/visibility/small-body-filter';
+} from '#lib/scene/visibility/small-body-filter.ts';
 import {
 	VISIBILITY,
 	REFERENCE_VIEWPORT_HEIGHT,
@@ -30,10 +30,10 @@ import {
 	FOCUS_HIDE_MOON_MULTIPLIER,
 	MOONLESS_SYSTEM_HILL_FRACTION,
 	computeVisibilityFromRatio
-} from '$lib/scene/visibility/thresholds';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import { ZoneFades } from '$lib/scene/visibility/zone-fade';
-import { VisibilityThresholdFades } from '$lib/scene/visibility/threshold-fade';
+} from '#lib/scene/visibility/thresholds.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { ZoneFades } from '#lib/scene/visibility/zone-fade.ts';
+import { VisibilityThresholdFades } from '#lib/scene/visibility/threshold-fade.ts';
 
 /** The probes the open page is about: all, a mission's, or none. */
 export const ALL_PROBES = 'all';

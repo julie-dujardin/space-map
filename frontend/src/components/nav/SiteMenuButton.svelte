@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import MenuIcon from '@lucide/svelte/icons/menu';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import OverlayMenuButton from '../OverlayMenuButton.svelte';
 	import SiteMenuPanel from './SiteMenuPanel.svelte';
 	import type { SettingsScope } from '../settings/SettingsMenu.svelte';

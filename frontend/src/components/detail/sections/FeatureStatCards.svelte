@@ -1,10 +1,10 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
-	import type { NomenclatureFeature } from '$lib/fetch/nomenclature/fetch';
-	import type { FeatureDetailData } from '$lib/fetch/nomenclature/details';
-	import { formatQuantity } from '$lib/format/quantities';
+	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
+	import type { FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+	import { formatQuantity } from '#lib/format/quantities.ts';
 
 	interface Props {
 		feature: NomenclatureFeature;

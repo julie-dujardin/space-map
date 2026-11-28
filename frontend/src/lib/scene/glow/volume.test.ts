@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
-import { NestFormatError } from '$lib/scene/dust/nest';
+import { configureHost } from '#lib/host.ts';
+import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
+import { NestFormatError } from '#lib/scene/dust/nest.ts';
 import type { GlowModel } from './model';
 import { GLOW_FORMAT, fetchGlowMetadata, fetchGlowVolume, type GlowMetadata } from './volume';
 
 const fetchFile = vi.hoisted(() => vi.fn());
 const fetchFar = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/fetch/extrasolar/files', async (importActual) => ({
-	...(await importActual<typeof import('$lib/fetch/extrasolar/files')>()),
+vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => ({
+	...(await importActual<typeof import('#lib/fetch/extrasolar/files.ts')>()),
 	fetchExtrasolarFile: fetchFile
 }));
 

@@ -16,18 +16,18 @@ import {
 	FEATURES_GALLERY,
 	MOONS_GALLERY,
 	RINGS_GALLERY
-} from '$lib/fetch/objects/galleries';
-import { fetchObjectDetail, type ObjectDetailData } from '$lib/fetch/objects/object-data';
-import { pickImageUrl } from '$lib/fetch/objects/images';
-import type { GroupDetailData } from '$lib/fetch/groups/details';
-import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-import type { AppState } from '$lib/state/app-state.svelte';
-import type { FocusFeature, FocusObject } from '$lib/state/focusable';
-import { focusHref, tabHref } from '$lib/state/focus-link';
-import { applyFeature, serializeUrl } from '$lib/state/url';
+} from '#lib/fetch/objects/galleries.ts';
+import { fetchObjectDetail, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { pickImageUrl } from '#lib/fetch/objects/images.ts';
+import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
+import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+import { focusHref, tabHref } from '#lib/state/focus-link.ts';
+import { applyFeature, serializeUrl } from '#lib/state/url.ts';
 import { SHELF_TABS } from '../tab-visibility';
-import type { DrawerTab } from '$lib/state/view';
-import * as m from '$lib/paraglide/messages.js';
+import type { DrawerTab } from '#lib/state/view.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 /** Titles for the shelves the exporter names by kind rather than by subject. */
 const SHELF_TITLES: Record<string, () => string> = {

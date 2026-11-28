@@ -6,8 +6,8 @@
  * disc's. Light within a segment comes through part of the segment's own dust.
  */
 
-import { glslFloat as f, glslVec3 } from '$lib/scene/dust/glsl';
-import { K_RGB } from '$lib/scene/dust/extinction';
+import { glslFloat as f, glslVec3 } from '#lib/scene/dust/glsl.ts';
+import { K_RGB } from '#lib/scene/dust/extinction.ts';
 import type { LiteMaps } from './data';
 
 /** Flux per sr from flux per pc³ along a ray in pc: (10 pc)². */

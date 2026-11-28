@@ -4,11 +4,11 @@
 	 * Uses the same `CompositionBar` and palette as the Overview, so a
 	 * layer's rock is coloured the same in both panels.
 	 */
-	import * as m from '$lib/paraglide/messages.js';
-	import type { InteriorLayer } from '$lib/fetch/objects/object-data';
-	import type { InteriorBand } from '$lib/charts/interior-cross-section';
-	import type { CompositionEntry } from '$lib/charts/composition-bar';
-	import type { TemperatureBracket } from '$lib/charts/layer-appearance';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { InteriorLayer } from '#lib/fetch/objects/object-data.ts';
+	import type { InteriorBand } from '#lib/charts/interior-cross-section.ts';
+	import type { CompositionEntry } from '#lib/charts/composition-bar.ts';
+	import type { TemperatureBracket } from '#lib/charts/layer-appearance.ts';
 	import {
 		evidenceName,
 		layerName,
@@ -17,8 +17,8 @@
 		rockName,
 		standingName,
 		stateName
-	} from '$lib/charts/interior-layers';
-	import { materialEntries, detailEntries, materialName } from '$lib/charts/interior-materials';
+	} from '#lib/charts/interior-layers.ts';
+	import { materialEntries, detailEntries, materialName } from '#lib/charts/interior-materials.ts';
 	import {
 		formatPercent,
 		joinParts,
@@ -26,10 +26,10 @@
 		spanFields,
 		ucfirst,
 		type Parts
-	} from '$lib/format/quantities';
-	import { formatKmRange } from '$lib/format/distance';
-	import { formatKelvinRange } from '$lib/format/temperature';
-	import { ltrIsolate } from '$lib/format/bidi';
+	} from '#lib/format/quantities.ts';
+	import { formatKmRange } from '#lib/format/distance.ts';
+	import { formatKelvinRange } from '#lib/format/temperature.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import CompositionBar from '../sections/kit/CompositionBar.svelte';
 
 	interface Props {

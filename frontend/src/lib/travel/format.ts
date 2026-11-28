@@ -2,13 +2,13 @@
  * How the travel panel writes its own quantities: Δv, acceleration, speed,
  * dose, trip dates, and the two clocks of a trip between stars. The rounding
  * rules are here, so that tests can check them. General durations are in
- * `$lib/format/duration`.
+ * `#lib/format/duration.ts`.
  */
 
-import { ltrIsolate } from '$lib/format/bidi';
-import { formatJulianDate } from '$lib/format/date';
-import { formatHeight, formatHeightRange } from '$lib/format/distance';
-import { formatDurationNarrow, formatSignedDuration } from '$lib/format/duration';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { formatJulianDate } from '#lib/format/date.ts';
+import { formatHeight, formatHeightRange } from '#lib/format/distance.ts';
+import { formatDurationNarrow, formatSignedDuration } from '#lib/format/duration.ts';
 import {
 	digitsUnderHundred,
 	fixed,
@@ -17,13 +17,13 @@ import {
 	scientificNotation,
 	sigFigures,
 	type Parts
-} from '$lib/format/quantities';
-import { sievertParts } from '$lib/format/radiation';
-import { G0_M_S2 } from '$lib/math/travel/constants';
-import type { EndOrbit } from '$lib/math/travel/maneuvers';
-import { LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
-import * as m from '$lib/paraglide/messages.js';
-import { jdToDate } from '$lib/time/jd';
+} from '#lib/format/quantities.ts';
+import { sievertParts } from '#lib/format/radiation.ts';
+import { G0_M_S2 } from '#lib/math/travel/constants.ts';
+import type { EndOrbit } from '#lib/math/travel/maneuvers.ts';
+import { LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { jdToDate } from '#lib/time/jd.ts';
 
 /** A torch drive's budget runs to six figures of km/s, which fits nowhere it
  *  is printed; from here the unit climbs to Mm/s. */

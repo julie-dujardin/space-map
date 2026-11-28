@@ -1,6 +1,6 @@
 import { toast } from 'svelte-sonner';
-import * as m from '$lib/paraglide/messages.js';
-import { untilOnline } from '$lib/fetch/online';
+import * as m from '#lib/paraglide/messages.js';
+import { untilOnline } from '#lib/fetch/online.ts';
 
 const RETRY_DELAY_MS = 1_000;
 const TOAST_ID = 'chunk-load-failed';

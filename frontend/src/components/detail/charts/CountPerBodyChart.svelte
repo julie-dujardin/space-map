@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { formatNumber } from '$lib/format/quantities';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { formatNumber } from '#lib/format/quantities.ts';
 	import ChartPager from './ChartPager.svelte';
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref, groupClick, groupHref } from '$lib/state/focus-link';
-	import type { DrawerTab } from '$lib/state/view';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
 
 	/** One tally per row — moons per planet, features per body, names per origin.
 	 *  Rows with no `primary_id` (naming origins) have nowhere to go, so they

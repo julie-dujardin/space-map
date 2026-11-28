@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 
 const { live, fetchObjectDetail } = vi.hoisted(() => ({
 	live: vi.fn(),
 	fetchObjectDetail: vi.fn()
 }));
-vi.mock('$lib/fetch/extrasolar/lookup', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/fetch/extrasolar/lookup')>()),
+vi.mock('#lib/fetch/extrasolar/lookup.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/extrasolar/lookup.ts')>()),
 	extrasolarLookup: { live }
 }));
-vi.mock('$lib/fetch/objects/object-data', () => ({ fetchObjectDetail }));
+vi.mock('#lib/fetch/objects/object-data.ts', () => ({ fetchObjectDetail }));
 
 // The page's planet files: the α Cen system and its index.
-vi.mock('$lib/fetch/extrasolar/planets', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/fetch/extrasolar/planets')>();
-	const { ALPHA_CEN, INDEX, planet } = await import('$lib/scene/exoplanets/__fixtures__/system');
+vi.mock('#lib/fetch/extrasolar/planets.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/fetch/extrasolar/planets.ts')>();
+	const { ALPHA_CEN, INDEX, planet } = await import('#lib/scene/exoplanets/__fixtures__/system.ts');
 	const pulsar = {
 		token: INDEX.token,
 		system: 1091633172,
@@ -46,8 +46,8 @@ vi.mock('$lib/fetch/extrasolar/planets', async (importOriginal) => {
 });
 
 import { extrasolarAlias, fetchPageName, groupPageName, objectPageName } from './page-name';
-import { MERGED_HOST } from '$lib/scene/exoplanets/__fixtures__/system';
-import { resolvedSystemRecord } from '$lib/fetch/extrasolar/__fixtures__/record';
+import { MERGED_HOST } from '#lib/scene/exoplanets/__fixtures__/system.ts';
+import { resolvedSystemRecord } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 
 const pair = (global: string | undefined, localized?: string) => ({
 	global: global === undefined ? null : { name: global },

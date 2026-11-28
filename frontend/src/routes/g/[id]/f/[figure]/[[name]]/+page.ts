@@ -1,9 +1,9 @@
 import { error } from '@sveltejs/kit';
-import { browser } from '$app/environment';
-import { tilesBase } from '$lib/fetch/data-base';
-import { catalogueSeo, loadFigureSeo } from '$lib/seo/meta';
-import { groupHref } from '$lib/state/page-href';
-import { figureOfRoute } from '$lib/state/view';
+import { browser } from '$app/env';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { catalogueSeo, loadFigureSeo } from '#lib/seo/meta.ts';
+import { groupHref } from '#lib/state/page-href.ts';
+import { figureOfRoute } from '#lib/state/view.ts';
 import type { PageLoad } from './$types';
 
 // A route of its own: the feature route's segment is a number, and a body's.

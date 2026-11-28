@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { configureHost } from '$lib/host';
-import type { PlanetarySystemsMapFile } from '$lib/fetch/groups/planetary-systems-map';
-import type { SolarSystemMapFile, SolarSystemMapObject } from '$lib/fetch/groups/solar-system-map';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import type { RingStripProfile } from '$lib/rings/strip';
+import { configureHost } from '#lib/host.ts';
+import type { PlanetarySystemsMapFile } from '#lib/fetch/groups/planetary-systems-map.ts';
+import type {
+	SolarSystemMapFile,
+	SolarSystemMapObject
+} from '#lib/fetch/groups/solar-system-map.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import type { RingStripProfile } from '#lib/rings/strip.ts';
 import {
 	buildSolarView,
 	buildSystemView,

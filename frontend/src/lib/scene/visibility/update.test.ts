@@ -13,10 +13,10 @@ import {
 	Vector3,
 	type WebGLRenderer
 } from 'three';
-import { ObjectType } from '$lib/types/objects';
-import { galaxyRecord } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import { pointSourceRecord } from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
+import { ObjectType } from '#lib/types/objects.ts';
+import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { pointSourceRecord } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { makeStarBody } from '../focus/star-focus';
 import type { BodyObjects } from '../types';
 import type { ContextManager } from '../state/context-manager.svelte';

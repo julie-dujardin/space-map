@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NestFormatError } from '$lib/scene/dust/nest';
+import { NestFormatError } from '#lib/scene/dust/nest.ts';
 import {
 	ALL_PARTS,
 	NO_PARTS,
@@ -10,7 +10,7 @@ import {
 	scatterColours,
 	type GlowEmission
 } from './emission';
-import { glslFloat } from '$lib/scene/dust/glsl';
+import { glslFloat } from '#lib/scene/dust/glsl.ts';
 
 /** The emission block as the export writes it, with a small colour table. */
 function block(): GlowEmission {

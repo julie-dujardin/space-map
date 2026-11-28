@@ -11,9 +11,9 @@ import {
 	turnToHeading,
 	type Orientation
 } from './orientation';
-import { EARTH_ID } from '$lib/constants';
-import { J2000_JD, dateToJD, utcToTdb } from '$lib/time/jd';
-import { EARTH_OBLIQUITY_DEG, equatorialToScene } from '$lib/math/units';
+import { EARTH_ID } from '#lib/constants.ts';
+import { J2000_JD, dateToJD, utcToTdb } from '#lib/time/jd.ts';
+import { EARTH_OBLIQUITY_DEG, equatorialToScene } from '#lib/math/units.ts';
 
 /** World direction the body's local `axis` ends up aiming after `q`. */
 function aimed(q: Quaternion, axis: [number, number, number]): Vector3 {

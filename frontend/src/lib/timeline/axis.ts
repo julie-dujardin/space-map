@@ -7,10 +7,10 @@
  * either subject.
  */
 
-import { dateToJD, jdToDate, LAST_DATE_JD } from '$lib/time/jd';
-import { GREGORIAN_STRUCTURED, type CalendarId } from '$lib/time/calendars';
-import { scannerFor } from '$lib/time/calendars/scan';
-import { dateToJdn, jdnToLocalMidnight } from '$lib/time/calendars/day-number';
+import { dateToJD, jdToDate, LAST_DATE_JD } from '#lib/time/jd.ts';
+import { GREGORIAN_STRUCTURED, type CalendarId } from '#lib/time/calendars/index.ts';
+import { scannerFor } from '#lib/time/calendars/scan.ts';
+import { dateToJdn, jdnToLocalMidnight } from '#lib/time/calendars/day-number.ts';
 
 /** A stretch of time on the strip. An instant has `endJd === startJd`. */
 export interface TimelineSpan {

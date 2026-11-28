@@ -11,9 +11,9 @@
  * is built by the same path as any other probe.
  */
 
-import type { CarriedFrom } from '$lib/fetch/metadata';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import type { Ride } from '$lib/fetch/position/probes/store';
+import type { CarriedFrom } from '#lib/fetch/metadata.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import type { Ride } from '#lib/fetch/position/probes/store.ts';
 
 export interface PassengerGraft {
 	/** Object id of the passenger, e.g. `probe-89915392`. */

@@ -1,9 +1,9 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from 'three';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { angularDuration, UP_PACING } from '$lib/scene/animation/pacing';
-import { GALACTIC_REF_ID } from '$lib/state/north';
-import { frameNow } from '$lib/scene/animation/frame-time';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { angularDuration, UP_PACING } from '#lib/scene/animation/pacing.ts';
+import { GALACTIC_REF_ID } from '#lib/state/north.ts';
+import { frameNow } from '#lib/scene/animation/frame-time.ts';
 import {
 	SCENE_UP,
 	bodyNorthVector,

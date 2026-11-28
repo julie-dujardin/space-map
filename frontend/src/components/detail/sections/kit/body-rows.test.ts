@@ -1,9 +1,9 @@
 /** A body's mass and density rows show the export's pick, with its marks. */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { getLocale, overwriteGetLocale } from '$lib/paraglide/runtime.js';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { ltrIsolate, quantityIsolate } from '$lib/format/bidi';
+import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { ltrIsolate, quantityIsolate } from '#lib/format/bidi.ts';
 import {
 	binarySystemMass,
 	binarySystemMassNote,

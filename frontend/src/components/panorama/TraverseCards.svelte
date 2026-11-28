@@ -8,11 +8,11 @@
   Both sit on the wide column, so the grid runs up to four cards a row.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { panoramaPreviewUrl } from '$lib/fetch/panoramas';
-	import { panoramaHref } from '$lib/state/panorama-link';
-	import { traverseYears, type Traverse } from '$lib/panorama/traverses';
-	import type { LayerCredit } from '$lib/flatmap/layers';
+	import * as m from '#lib/paraglide/messages.js';
+	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { panoramaHref } from '#lib/state/panorama-link.ts';
+	import { traverseYears, type Traverse } from '#lib/panorama/traverses.ts';
+	import type { LayerCredit } from '#lib/flatmap/layers.ts';
 	import PanoramaMinimap from './PanoramaMinimap.svelte';
 
 	interface Props {

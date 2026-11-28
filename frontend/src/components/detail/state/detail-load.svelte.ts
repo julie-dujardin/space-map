@@ -2,14 +2,14 @@
  *  focusable takes, with stale-load guards. */
 
 import { untrack } from 'svelte';
-import { fetchObjectDetail, type ObjectDetailData } from '$lib/fetch/objects/object-data';
-import { extrasolarObjectId, planetObjectId } from '$lib/fetch/extrasolar/ids';
-import { fetchFeatureDetail, type FeatureDetailData } from '$lib/fetch/nomenclature/details';
-import { fetchFigureDetail } from '$lib/fetch/extrasolar/figures';
-import { fetchGroupDetail, type GroupDetailData } from '$lib/fetch/groups/details';
-import { figureKey } from '$lib/fetch/groups/registry';
-import type { Focusable } from '$lib/state/focusable';
-import { featureDetailToObjectData, groupDetailToObjectData } from '$lib/state/detail-adapters';
+import { fetchObjectDetail, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { extrasolarObjectId, planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { fetchFeatureDetail, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+import { fetchFigureDetail } from '#lib/fetch/extrasolar/figures.ts';
+import { fetchGroupDetail, type GroupDetailData } from '#lib/fetch/groups/details.ts';
+import { figureKey } from '#lib/fetch/groups/registry.ts';
+import type { Focusable } from '#lib/state/focusable.ts';
+import { featureDetailToObjectData, groupDetailToObjectData } from '#lib/state/detail-adapters.ts';
 
 export interface DetailLoadDeps {
 	focusable: () => Focusable;

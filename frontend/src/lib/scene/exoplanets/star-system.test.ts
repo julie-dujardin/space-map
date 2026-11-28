@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { HeldStarValues, PairOrbit, SystemNode } from '$lib/fetch/extrasolar/systems';
-import { SYSTEM_SLUG, type ExtrasolarRecord, type StarRadius } from '$lib/fetch/extrasolar/lookup';
-import { systemRow } from '$lib/fetch/extrasolar/__fixtures__/record';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
-import { bpRpFromTeff } from '$lib/scene/starfield/colour';
-import type { PromotionRegistry } from '$lib/scene/focus/promotion';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
+import type { HeldStarValues, PairOrbit, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import {
+	SYSTEM_SLUG,
+	type ExtrasolarRecord,
+	type StarRadius
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { bpRpFromTeff } from '#lib/scene/starfield/colour.ts';
+import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import { drawnPairs } from './pair-orbits';
 import {
 	FocusedStarSystem,
@@ -17,13 +21,13 @@ import {
 import { ExoplanetStore } from './store';
 import { ExoplanetSystems, type SystemsFrame } from './systems';
 
-vi.mock('$lib/scene/setup/extrasolar', () => ({
+vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 	ensureExtrasolarBody: vi.fn(async () => ({ kind: 'missing' }))
 }));
 
 const rows = vi.hoisted(() => ({ nodes: [] as unknown[] }));
-vi.mock('$lib/fetch/extrasolar/systems', async (original) => ({
-	...(await original<typeof import('$lib/fetch/extrasolar/systems')>()),
+vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/extrasolar/systems.ts')>()),
 	loadSystemNodes: vi.fn(async () => rows.nodes)
 }));
 

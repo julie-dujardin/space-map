@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AU_KM, KM_PER_PC } from '$lib/math/units';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { STARS_IN_AU } from '$lib/scene/starfield/band';
+import { AU_KM, KM_PER_PC } from '#lib/math/units.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { STARS_IN_AU } from '#lib/scene/starfield/band.ts';
 import {
 	CENTRE_FAR_POWER,
 	CENTRE_LEAST_GAIN,

@@ -6,14 +6,14 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { fetchStarCatalogueCredits } from '$lib/credits/star-sources';
-	import { loadLayerCredits, type TextureSource } from '$lib/credits/texture-credits';
-	import { rowQualifier, type ImageryLayer } from '$lib/credits/imagery-layers';
+	import * as m from '#lib/paraglide/messages.js';
+	import { fetchStarCatalogueCredits } from '#lib/credits/star-sources.ts';
+	import { loadLayerCredits, type TextureSource } from '#lib/credits/texture-credits.ts';
+	import { rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
 	import { lineupModelCredits } from '../detail/charts/lineup-model-credits.svelte';
-	import { lineupDrawsShapeModel } from '$lib/scene/objects/body/shape-model-policy';
-	import { isStarObjectId } from '$lib/fetch/extrasolar/ids';
-	import { inSceneCredits, type ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
+	import { lineupDrawsShapeModel } from '#lib/scene/objects/body/shape-model-policy.ts';
+	import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { inSceneCredits, type ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 	import type { LineupBody } from '../detail/charts/BodyLineup.svelte';
 	import AttributionBar, { type AttributionChip } from '../attribution/AttributionBar.svelte';
 	import type { CreditRow, CreditSection } from '../attribution/AttributionPopover.svelte';

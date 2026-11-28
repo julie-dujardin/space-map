@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HAS_EXPORT, exportMetadata, readExportJson } from './__fixtures__/export';
-import { ALPHA_CEN, INDEX, MERGED_HOST } from '$lib/scene/exoplanets/__fixtures__/system';
+import { ALPHA_CEN, INDEX, MERGED_HOST } from '#lib/scene/exoplanets/__fixtures__/system.ts';
 import type { ExtrasolarMetadata, ExtrasolarPlanets } from './files';
 import { ExtrasolarStaleError } from './files';
 import {

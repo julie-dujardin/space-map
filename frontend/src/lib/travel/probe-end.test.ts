@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { LandedRecord, Probe } from '$lib/fetch/position/probes/parse';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
+import type { LandedRecord, Probe } from '#lib/fetch/position/probes/parse.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
 import { landedEnd } from './probe-end';
 
 const J2000_ET = 0;

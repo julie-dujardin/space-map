@@ -7,7 +7,7 @@ import {
 	Points,
 	PointsMaterial
 } from 'three';
-import type { PositionedBody } from '$lib/types/objects';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 const F32_MAX = 3.4028235e38;
 

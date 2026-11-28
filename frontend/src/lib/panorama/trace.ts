@@ -22,17 +22,17 @@ import {
 	ShaderMaterial,
 	Vector3
 } from 'three';
-import type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { kmToScene } from '$lib/math/units';
+import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import {
 	GroundDirections,
 	rotateByQuaternion,
 	surfaceDirection
-} from '$lib/scene/extensions/anchor';
-import type { Extension, ExtensionFrame } from '$lib/scene/extensions/registry';
-import { MIN_BODY_SCREEN_RADIUS_PX } from '$lib/scene/objects/surface/nomenclature';
-import { effectiveRadiusKm } from '$lib/types/objects';
+} from '#lib/scene/extensions/anchor.ts';
+import type { Extension, ExtensionFrame } from '#lib/scene/extensions/registry.ts';
+import { MIN_BODY_SCREEN_RADIUS_PX } from '#lib/scene/objects/surface/nomenclature.ts';
+import { effectiveRadiusKm } from '#lib/types/objects.ts';
 
 /** Height above the body's mean radius, km, under a place. */
 export type GroundKm = (entry: PanoramaEntry) => number;

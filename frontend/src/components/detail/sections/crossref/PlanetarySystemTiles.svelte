@@ -3,12 +3,12 @@
 	 *  each drawn as its own map — the same picture the system page heroes. */
 
 	import { untrack } from 'svelte';
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import {
 		fetchPlanetarySystemsMap,
 		type PlanetarySystemsMapFile
-	} from '$lib/fetch/groups/planetary-systems-map';
-	import { systemFromMapEntry } from '$lib/systemmap/planetary';
+	} from '#lib/fetch/groups/planetary-systems-map.ts';
+	import { systemFromMapEntry } from '#lib/systemmap/planetary.ts';
 	import SystemTile from './SystemTile.svelte';
 
 	interface Props {

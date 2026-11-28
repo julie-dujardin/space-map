@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { WebGLRenderer } from 'three';
-import { starUniforms } from '$lib/scene/starfield/material';
+import { starUniforms } from '#lib/scene/starfield/material.ts';
 import type { NestLevel, NestMetadata, NestTier } from './nest';
 import { NestFormatError } from './nest';
 import type { Vec3 } from './octahedral';

@@ -5,9 +5,9 @@
  * paint.
  */
 
-import { tileUrl } from '$lib/fetch/data-base';
-import { acquireBitmap, releaseBitmap } from '$lib/flatmap/texture-cache';
-import { CAP_EDGE, MAP, NORTH, chartColumns, chartRows } from '$lib/scene/lod/tile-window';
+import { tileUrl } from '#lib/fetch/data-base.ts';
+import { acquireBitmap, releaseBitmap } from '#lib/flatmap/texture-cache.ts';
+import { CAP_EDGE, MAP, NORTH, chartColumns, chartRows } from '#lib/scene/lod/tile-window.ts';
 import type { ChartFrame } from './frame';
 import { CHART_GLSL, rayUniforms, type Pixels, type SkySource } from './sky';
 import { planSky, planYields, type SkyPlan, type SkyPyramid } from './sky-tiles';

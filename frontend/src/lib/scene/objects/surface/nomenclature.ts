@@ -13,19 +13,19 @@
  * {@link DEFAULT_FEATURE_DIAMETER_RADII}.
  */
 
-import { behindGround } from '$lib/scene/visibility/horizon';
+import { behindGround } from '#lib/scene/visibility/horizon.ts';
 import { Group, Quaternion, Vector3, type Camera, type Object3D, type SphereGeometry } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { fetchBodyNomenclature } from '$lib/fetch/nomenclature/fetch';
-import { effectiveRadiusKm } from '$lib/types/objects';
-import { attachCanvasForwarders } from '$lib/scene/label/forward';
-import { bodyFixedUnit, displacementsKmAt } from '$lib/scene/position/rendered-surface';
-import { kmToScene } from '$lib/math/units';
-import { acceptedBodyLabelRects } from '$lib/scene/label/culling';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
+import { effectiveRadiusKm } from '#lib/types/objects.ts';
+import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
+import { bodyFixedUnit, displacementsKmAt } from '#lib/scene/position/rendered-surface.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { acceptedBodyLabelRects } from '#lib/scene/label/culling.ts';
 import { castModelRadius, modelUnitScene } from '../body/model';
 import { onTapNotDrag } from '../tap-not-drag';
-import type { BodyObjects } from '$lib/scene/types';
+import type { BodyObjects } from '#lib/scene/types.ts';
 
 const DEG2RAD = Math.PI / 180;
 

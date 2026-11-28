@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import MapPinXIcon from '@lucide/svelte/icons/map-pin-x';
 	import { toast } from 'svelte-sonner';
 

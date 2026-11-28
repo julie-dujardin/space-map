@@ -7,18 +7,18 @@
  * chebyshev sample is degenerate.
  */
 
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM, KM3_S2_TO_AU3_DAY2, KM_DAY_TO_AU_DAY } from '$lib/math/units';
-import { stateVectorToElements } from '$lib/math/orbit/state';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM, KM3_S2_TO_AU3_DAY2, KM_DAY_TO_AU_DAY } from '#lib/math/units.ts';
+import { stateVectorToElements } from '#lib/math/orbit/state.ts';
 import {
 	PROBE_METHOD_CHEBYSHEV,
 	PROBE_METHOD_KEPLER_DRIFT,
 	PROBE_METHOD_KEPLER_PURE,
 	PROBE_METHOD_UNCOVERABLE
-} from '$lib/fetch/position/format';
-import type { KeplerDriftElts, KeplerPureElts, Probe } from '$lib/fetch/position/probes/parse';
-import { findSubChunkIndex, jdToEt, probeStateKm } from '$lib/fetch/position/probes/propagate';
-import { SECONDS_PER_DAY, etToTdbJd, utcToTdb } from '$lib/time/jd';
+} from '#lib/fetch/position/format.ts';
+import type { KeplerDriftElts, KeplerPureElts, Probe } from '#lib/fetch/position/probes/parse.ts';
+import { findSubChunkIndex, jdToEt, probeStateKm } from '#lib/fetch/position/probes/propagate.ts';
+import { SECONDS_PER_DAY, etToTdbJd, utcToTdb } from '#lib/time/jd.ts';
 
 const RAD2DEG = 180 / Math.PI;
 

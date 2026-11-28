@@ -5,7 +5,7 @@
  * it stops instead of trying to represent the full extent.
  */
 
-import type { RingFeature } from '$lib/fetch/objects/object-data';
+import type { RingFeature } from '#lib/fetch/objects/object-data.ts';
 import { span } from './catalog';
 
 export interface RingBarWindow {

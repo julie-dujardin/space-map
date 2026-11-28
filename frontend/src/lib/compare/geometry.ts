@@ -11,31 +11,31 @@
  * has no bundle to draw from: its catalogue record gives its size and colour.
  */
 
-import { SUN_ID, SUN_TEFF } from '$lib/constants';
-import { extrasolarIdOf, isStarObjectId, planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-import { formatSizeKm } from '$lib/format/distance';
-import { localName } from '$lib/format/name';
-import { drawnPlanet, planetRadiusKm } from '$lib/scene/exoplanets/drawn';
-import { lunarWeightScaleOf } from '$lib/scene/exoplanets/photometry';
+import { SUN_ID, SUN_TEFF } from '#lib/constants.ts';
+import { extrasolarIdOf, isStarObjectId, planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { formatSizeKm } from '#lib/format/distance.ts';
+import { localName } from '#lib/format/name.ts';
+import { drawnPlanet, planetRadiusKm } from '#lib/scene/exoplanets/drawn.ts';
+import { lunarWeightScaleOf } from '#lib/scene/exoplanets/photometry.ts';
 import {
 	extrasolarLookup,
 	POINT_SOURCE_SLUG,
 	systemPrimary,
 	type ExtrasolarRecord
-} from '$lib/fetch/extrasolar/lookup';
-import { starPageName } from '$lib/fetch/extrasolar/star-name';
-import { systemNode } from '$lib/fetch/extrasolar/systems';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { starCssColour, teffFromBpRp } from '$lib/scene/starfield/colour';
-import { photometricBpRp, starRadiusKm, starTeff } from '$lib/scene/starfield/record';
-import { loadSystemsGlobal, nutPrecFor } from '$lib/fetch/systems-global';
-import { iauAngles } from '$lib/math/orientation';
-import { dateToJD } from '$lib/time/jd';
-import { fetchModelIndex, type ModelIndexEntry } from '$lib/fetch/models';
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
+import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { starCssColour, teffFromBpRp } from '#lib/scene/starfield/colour.ts';
+import { photometricBpRp, starRadiusKm, starTeff } from '#lib/scene/starfield/record.ts';
+import { loadSystemsGlobal, nutPrecFor } from '#lib/fetch/systems-global.ts';
+import { iauAngles } from '#lib/math/orientation.ts';
+import { dateToJD } from '#lib/time/jd.ts';
+import { fetchModelIndex, type ModelIndexEntry } from '#lib/fetch/models.ts';
 import type { LineupBody } from '../../components/detail/charts/BodyLineup.svelte';
 import { craftWidthRatio } from '../../components/detail/charts/lineup-fit';
 import { RENDER_HINTS } from '../../components/detail/charts/lineup';
-import { groupHref } from '$lib/state/page-href';
+import { groupHref } from '#lib/state/page-href.ts';
 import { rocketBodies, rocketBySlug } from './rockets';
 
 /** An object the reader has put in the comparison. */

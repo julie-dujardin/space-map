@@ -14,9 +14,9 @@
 	 * follows: a lethal dose in minutes for the belts, added lifetime cancer
 	 * risk for the surfaces.
 	 */
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { cancerRiskPerYear, formatDoseRate, timeToLethalDose } from '$lib/format/radiation';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { cancerRiskPerYear, formatDoseRate, timeToLethalDose } from '#lib/format/radiation.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import ValuePerBodyChart from './ValuePerBodyChart.svelte';
 
 	interface Props {

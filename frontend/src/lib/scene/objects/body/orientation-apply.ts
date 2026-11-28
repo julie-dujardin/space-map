@@ -1,8 +1,8 @@
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { nutPrecAwaited, nutPrecFor } from '$lib/fetch/systems-global';
-import type { NutPrecSums } from '$lib/math/orientation';
-import type { PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { nutPrecAwaited, nutPrecFor } from '#lib/fetch/systems-global.ts';
+import type { NutPrecSums } from '#lib/math/orientation.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 type Orientation = NonNullable<GlobalObjectData['orientation']>;
 

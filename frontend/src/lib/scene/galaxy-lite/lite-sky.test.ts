@@ -5,7 +5,7 @@ import {
 	lookGain,
 	lookYoungGain,
 	outsideness
-} from '$lib/scene/glow/look';
+} from '#lib/scene/glow/look.ts';
 import { lookTuning, modelDustShare, volumeDustShare } from './lite-sky';
 
 describe('the look by place', () => {

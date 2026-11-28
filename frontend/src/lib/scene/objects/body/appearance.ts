@@ -12,7 +12,7 @@
  */
 
 import { SRGBColorSpace, type MeshStandardMaterial, type Texture, type TextureLoader } from 'three';
-import type { BodyObjects } from '$lib/scene/types';
+import type { BodyObjects } from '#lib/scene/types.ts';
 import { MAX_ANISOTROPY } from '../surface/anisotropy';
 import { attachEmissiveTexture, detachEmissiveTexture } from '../surface/night-lights';
 import { mountCloudSphere } from '../surface/clouds';

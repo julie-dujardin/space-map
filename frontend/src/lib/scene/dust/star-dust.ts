@@ -20,9 +20,9 @@
  * `low` nest. The `low` nest also finds the nearest dust for the refresh rule.
  */
 
-import type { StarUniforms } from '$lib/scene/starfield/material';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import { inSceneCredits, type ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
+import type { StarUniforms } from '#lib/scene/starfield/material.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { inSceneCredits, type ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import type { Texture, WebGLRenderer } from 'three';
 import { GpuLoad, type LoadPhase } from './gpu-load';
 import { DUST_MAP_LAYERS, DUST_MAP_SIZE } from './layout';

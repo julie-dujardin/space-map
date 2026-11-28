@@ -26,38 +26,38 @@ import {
 	type ShaderMaterial
 } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { attachCanvasForwarders } from '$lib/scene/label/forward';
-import { onTapNotDrag } from '$lib/scene/objects/tap-not-drag';
+import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
+import { onTapNotDrag } from '#lib/scene/objects/tap-not-drag.ts';
 import {
 	acceptedBodyLabelRects,
 	isScreenOccluded,
 	reserveLabelRects,
 	type AcceptedRect
-} from '$lib/scene/label/culling';
-import { liveScreenOccluders } from '$lib/scene/visibility/update';
-import { ndcZVisible } from '$lib/scene/setup/depth-mode';
-import { HALO_RADIUS_PX } from '$lib/scene/types';
-import '$lib/scene/label/label.css';
+} from '#lib/scene/label/culling.ts';
+import { liveScreenOccluders } from '#lib/scene/visibility/update.ts';
+import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { HALO_RADIUS_PX } from '#lib/scene/types.ts';
+import '#lib/scene/label/label.css';
 // Deep imports, not the kernel's index: the index re-exports Lambert, the
 // porkchop and the vehicle catalogue — a chunk only `/nav` should pull in,
 // and this overlay is held by the renderer from the first frame. `path.ts`
 // is types-only for the same reason; built-path reads live in `path-sample`.
-import type { EndOrbitPath, PathArc, TrajectoryPath } from '$lib/math/travel/path';
-import type { Vec3 as TravelVec3 } from '$lib/math/travel/vec3';
-import type { PathEndLabel, PathStep, LabelledPath } from '$lib/travel/labelled-path';
-import { craftPositionAt, crossingWindow } from '$lib/math/travel/path-sample';
-import { eclipticToScene } from '$lib/math/travel/state';
-import { kmToScene } from '$lib/math/units';
-import { buildFatLineFromThin, writeFatTrailVertices } from '$lib/scene/objects/trail/geometry';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { EndOrbitPath, PathArc, TrajectoryPath } from '#lib/math/travel/path.ts';
+import type { Vec3 as TravelVec3 } from '#lib/math/travel/vec3.ts';
+import type { PathEndLabel, PathStep, LabelledPath } from '#lib/travel/labelled-path.ts';
+import { craftPositionAt, crossingWindow } from '#lib/math/travel/path-sample.ts';
+import { eclipticToScene } from '#lib/math/travel/state.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { buildFatLineFromThin, writeFatTrailVertices } from '#lib/scene/objects/trail/geometry.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 // A coast is the plan itself; a drive held all the way is a different kind of
 // flying and reads warm to say so. Shared with the timeline under the map.
-import { ARC_COLORS } from '$lib/travel/arc-colors';
-import { HAZARD_COLORS } from '$lib/travel/hazard-colors';
-import { systemOf } from '$lib/state/nav-end';
+import { ARC_COLORS } from '#lib/travel/arc-colors.ts';
+import { HAZARD_COLORS } from '#lib/travel/hazard-colors.ts';
+import { systemOf } from '#lib/state/nav-end.ts';
 // Type only: `hazards.ts` reaches the trajectory kernel, and this module is held
 // by the renderer from the first frame.
-import type { HazardSeverity, LabelledHazard } from '$lib/travel/hazards';
+import type { HazardSeverity, LabelledHazard } from '#lib/travel/hazards.ts';
 import './hazards.css';
 
 /** Wide enough to read against a trail crossing it, not so wide it hides one. */

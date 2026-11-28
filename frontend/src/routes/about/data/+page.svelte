@@ -1,10 +1,10 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import SitePage from '../../../components/nav/SitePage.svelte';
 	import SitePending from '../../../components/nav/SitePending.svelte';
 	import DataReport from '../../../components/about/DataReport.svelte';
-	import { streamed } from '$lib/state/streamed.svelte';
-	import type { AboutData } from '$lib/about/data-payload';
+	import { streamed } from '#lib/state/streamed.svelte.ts';
+	import type { AboutData } from '#lib/about/data-payload.ts';
 
 	interface Props {
 		data: { report: Promise<AboutData>; references: Promise<number> };

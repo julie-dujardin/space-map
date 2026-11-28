@@ -10,10 +10,10 @@
  */
 
 import type { ExtrasolarSkyCultures } from './skycultures';
-import { textureAllowed } from '$lib/host';
-import { gunzip, gunzipJson } from '$lib/fetch/gz';
-import { tilesBase } from '$lib/fetch/data-base';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
+import { textureAllowed } from '#lib/host.ts';
+import { gunzip, gunzipJson } from '#lib/fetch/gz.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import { Container, type ColumnType } from './container';
 
 export const EXTRASOLAR_FORMAT = 1;

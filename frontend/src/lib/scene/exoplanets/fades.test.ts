@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PlanetIndex } from '$lib/fetch/extrasolar/planets';
-import { treeToScene } from '$lib/scene/starfield/tree';
-import { SYSTEM_SWITCH_FADE_MS } from '$lib/scene/visibility/switch-fade';
-import { systemShownWithin } from '$lib/scene/visibility/system-fade';
-import type { Vec3 } from '$lib/scene/animation/math';
+import { PlanetIndex } from '#lib/fetch/extrasolar/planets.ts';
+import { treeToScene } from '#lib/scene/starfield/tree.ts';
+import { SYSTEM_SWITCH_FADE_MS } from '#lib/scene/visibility/switch-fade.ts';
+import { systemShownWithin } from '#lib/scene/visibility/system-fade.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { NO_ORBIT_AU } from './bodies';
 import { SystemFades, type SystemStep } from './fades';
 import { INDEX } from './__fixtures__/system';

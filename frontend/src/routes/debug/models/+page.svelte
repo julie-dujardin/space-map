@@ -28,12 +28,12 @@
 		type ModelBundleMeta,
 		type ModelTier,
 		type ModelTierExport
-	} from '$lib/scene/objects/body/model';
-	import { makeEnvMap } from '$lib/scene/lighting';
-	import { frameMapQuaternion } from '$lib/math/orientation';
-	import { fetchMetadata } from '$lib/fetch/metadata';
-	import { versionedUrl } from '$lib/fetch/data-base';
-	import { bodyHref } from '$lib/state/page-href';
+	} from '#lib/scene/objects/body/model.ts';
+	import { makeEnvMap } from '#lib/scene/lighting.ts';
+	import { frameMapQuaternion } from '#lib/math/orientation.ts';
+	import { fetchMetadata } from '#lib/fetch/metadata.ts';
+	import { versionedUrl } from '#lib/fetch/data-base.ts';
+	import { bodyHref } from '#lib/state/page-href.ts';
 
 	interface IndexObject {
 		id: string;

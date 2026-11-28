@@ -4,13 +4,13 @@
  * and the nest, which credit themselves.
  */
 
-import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import {
 	fetchStoredMetadata,
 	nestCredits,
 	type NestCredit,
 	type NestMetadata
-} from '$lib/scene/dust/nest';
+} from '#lib/scene/dust/nest.ts';
 import { GLOW_FORMAT } from './volume';
 
 interface GlowCreditsMetadata {

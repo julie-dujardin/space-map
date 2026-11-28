@@ -1,10 +1,10 @@
 /** The mode names. The picker and the trajectory use this file. */
 
-import * as m from '$lib/paraglide/messages.js';
-import { formatHeight } from '$lib/format/distance';
-import { angleParts, fixed, formatDegrees, joinParts } from '$lib/format/quantities';
-import type { LaunchPad } from '$lib/travel/launch-pad';
-import type { EndpointMode } from '$lib/travel/trip';
+import * as m from '#lib/paraglide/messages.js';
+import { formatHeight } from '#lib/format/distance.ts';
+import { angleParts, fixed, formatDegrees, joinParts } from '#lib/format/quantities.ts';
+import type { LaunchPad } from '#lib/travel/launch-pad.ts';
+import type { EndpointMode } from '#lib/travel/trip.ts';
 
 const LABELS: Record<EndpointMode, () => string> = {
 	surface: () => m.travel_mode_surface(),

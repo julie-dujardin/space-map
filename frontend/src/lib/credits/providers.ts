@@ -2,7 +2,7 @@
  * The catalogues and databases that the object panel and the data page credit
  * by key.
  */
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 export interface Provider {
 	/** The provider's general link. A page that knows a more exact one — an

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import * as m from '$lib/paraglide/messages.js';
-	import { randomTarget, randomTargetPath } from '$lib/state/random-target';
+	import * as m from '#lib/paraglide/messages.js';
+	import { randomTarget, randomTargetPath } from '#lib/state/random-target.ts';
 
 	// Drawn from the page rather than `load`: the walk goes through the client
 	// fetch layer, which SvelteKit flags when a `load` uses it. Replacing the

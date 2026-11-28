@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('$lib/paraglide/messages.js', () => ({
+vi.mock('#lib/paraglide/messages.js', () => ({
 	status_section_orbits: () => 'Orbits and catalogues',
 	status_section_ephemerides: () => 'Ephemerides',
 	status_section_reference: () => 'Reference data',

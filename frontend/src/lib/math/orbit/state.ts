@@ -1,5 +1,5 @@
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import { elementsJd } from './position';
 import { solveBarker, solveKepler, solveKeplerHyperbolic } from './solvers';
 

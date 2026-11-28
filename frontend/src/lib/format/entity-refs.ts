@@ -1,4 +1,4 @@
-import type { EntityRef } from '$lib/fetch/objects/object-data';
+import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 
 /** Two refs name the same thing when they share a Wikipedia article, or, with
  *  no article to compare, a name. */

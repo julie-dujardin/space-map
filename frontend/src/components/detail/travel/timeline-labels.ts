@@ -1,13 +1,13 @@
 /** The line under a timeline entry's name. The name itself is the leg's, from
  *  `leg-labels`, so the timeline and the Δv ladder cannot drift apart. */
 
-import { ltrIsolate } from '$lib/format/bidi';
-import { formatKm } from '$lib/format/distance';
-import { formatDurationNarrow } from '$lib/format/duration';
-import * as m from '$lib/paraglide/messages.js';
-import { formatDegrees } from '$lib/format/quantities';
-import { formatDv, formatEndOrbit, shipDuration } from '$lib/travel/format';
-import type { TimelineEntry } from '$lib/travel/timeline';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { formatKm } from '#lib/format/distance.ts';
+import { formatDurationNarrow } from '#lib/format/duration.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { formatDegrees } from '#lib/format/quantities.ts';
+import { formatDv, formatEndOrbit, shipDuration } from '#lib/travel/format.ts';
+import type { TimelineEntry } from '#lib/travel/timeline.ts';
 
 /** Where it happens, what it costs, and how long it takes on each clock.
  *  Figures are isolated LTR because they sit inline with words. Without this,

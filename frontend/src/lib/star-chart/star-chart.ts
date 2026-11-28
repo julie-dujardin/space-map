@@ -8,15 +8,15 @@
  * frame places all three.
  */
 
-import { fetchFigureChart, type LoadedChart } from '$lib/fetch/extrasolar/figures';
-import { fetchMetadata } from '$lib/fetch/metadata';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import { host } from '$lib/host';
-import { holdChartSky } from '$lib/scene/objects/sky/chart-sky';
-import { ControlHost, type Control, type ControlPosition } from '$lib/scene/controls';
-import type { SpaceMap } from '$lib/scene/space-map.svelte';
-import { constellationCreditName } from '$lib/scene/state/attribution';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
+import { fetchFigureChart, type LoadedChart } from '#lib/fetch/extrasolar/figures.ts';
+import { fetchMetadata } from '#lib/fetch/metadata.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import { host } from '#lib/host.ts';
+import { holdChartSky } from '#lib/scene/objects/sky/chart-sky.ts';
+import { ControlHost, type Control, type ControlPosition } from '#lib/scene/controls.ts';
+import type { SpaceMap } from '#lib/scene/space-map.svelte.ts';
+import { constellationCreditName } from '#lib/scene/state/attribution.ts';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { project, type ChartFrame } from './frame';
 import type { LabelBox } from './labels';
 import {

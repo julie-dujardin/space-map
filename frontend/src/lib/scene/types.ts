@@ -1,7 +1,7 @@
 import type { Group, Line, Mesh, Object3D, Points, Sprite, Texture } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import type { CreditFields } from '$lib/credits/imagery-layers';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import type { CreditFields } from '#lib/credits/imagery-layers.ts';
 import type { LabelAnnotation } from './label/annotations';
 import type { RingNode } from './objects/surface/rings';
 import type { CloudNode } from './objects/surface/clouds';

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseElementsPayload, type KeplerianColumns, type ParabolicColumns } from './parse';
-import { parsePosition } from '$lib/fetch/position/parse';
+import { parsePosition } from '#lib/fetch/position/parse.ts';
 import {
 	FORMAT_CHEBYSHEV,
 	FORMAT_ELEMENTS,
@@ -10,9 +10,9 @@ import {
 	SUBFORMAT_KEPLERIAN,
 	SUBFORMAT_PARABOLIC,
 	VERSION
-} from '$lib/fetch/position/format';
-import { ObjectType } from '$lib/types/objects';
-import fixtures from '$lib/math/orbit/elements.fixtures.json';
+} from '#lib/fetch/position/format.ts';
+import { ObjectType } from '#lib/types/objects.ts';
+import fixtures from '#lib/math/orbit/elements.fixtures.json';
 
 function align8(n: number): number {
 	return (n + 7) & ~7;

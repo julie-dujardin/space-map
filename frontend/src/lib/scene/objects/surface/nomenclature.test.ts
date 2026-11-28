@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Group, Object3D, PerspectiveCamera } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { kmToScene } from '$lib/math/units';
-import type { BodyObjects } from '$lib/scene/types';
+import { kmToScene } from '#lib/math/units.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 import { updateNomenclatureVisibility } from './nomenclature';
 
 const R_KM = 3389.5;

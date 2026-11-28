@@ -1,13 +1,13 @@
 import { toast } from 'svelte-sonner';
-import * as m from '$lib/paraglide/messages.js';
-import { formatJulianDate } from '$lib/format/date';
-import { getLocale } from '$lib/paraglide/runtime.js';
+import * as m from '#lib/paraglide/messages.js';
+import { formatJulianDate } from '#lib/format/date.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import type {
 	ArtistImpressionNotice,
 	Notice,
 	OutOfRangeNotice,
 	UncoveredBodies
-} from '$lib/scene/notice';
+} from '#lib/scene/notice.ts';
 
 /** Names shown in full on a line; past this many, the rest are counted. */
 const NAMES_SHOWN = 3;

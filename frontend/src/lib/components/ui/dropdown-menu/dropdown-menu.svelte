@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 
 	let {
 		open = $bindable(false),

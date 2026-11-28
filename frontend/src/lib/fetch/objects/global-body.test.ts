@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { J2000_JD } from '$lib/time/jd';
-import { ObjectType } from '$lib/types/objects';
+import { J2000_JD } from '#lib/time/jd.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 import { bodyDataFromGlobal, pageOnlyBodyData } from './global-body';
 import type { ObjectDetailData } from './object-data';
 

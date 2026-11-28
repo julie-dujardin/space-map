@@ -2,11 +2,11 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import type { Snippet } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { Switch } from '$lib/components/ui/switch/index.js';
-	import { getLocale, locales, type Locale } from '$lib/paraglide/runtime.js';
-	import { LOCALE_NAMES } from '$lib/format/locale-names';
+	import * as m from '#lib/paraglide/messages.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { getLocale, locales, type Locale } from '#lib/paraglide/runtime.js';
+	import { LOCALE_NAMES } from '#lib/format/locale-names.ts';
 	import {
 		getSettings,
 		type Clock,
@@ -14,15 +14,15 @@
 		type PanoramaGyro,
 		type ReducedMotion,
 		type Theme
-	} from '$lib/state/settings.svelte';
-	import { gyroAvailability } from '$lib/panorama/gyro';
+	} from '#lib/state/settings.svelte.ts';
+	import { gyroAvailability } from '#lib/panorama/gyro.ts';
 	import {
 		resolveAtmosphereTier,
 		type AtmosphereQualityTier
-	} from '$lib/scene/objects/surface/atmosphere-quality';
-	import { recalibrateAtmosphere } from '$lib/scene/perf/atmosphere-calibration';
-	import { switchLanguage } from '$lib/state/language';
-	import { calendarName, offeredCalendars, type CalendarId } from '$lib/time/calendars';
+	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
+	import { recalibrateAtmosphere } from '#lib/scene/perf/atmosphere-calibration.ts';
+	import { switchLanguage } from '#lib/state/language.ts';
+	import { calendarName, offeredCalendars, type CalendarId } from '#lib/time/calendars/index.ts';
 
 	/** Graphics and the debug overlay only change what the 3D scene draws, so the
 	 *  map alone carries them; the date formatters are reached from anything that

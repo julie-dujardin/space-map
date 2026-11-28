@@ -1,4 +1,4 @@
-import { dateToJD, FIRST_DATE_JD, jdToDate, LAST_DATE_JD, MS_PER_DAY } from '$lib/time/jd';
+import { dateToJD, FIRST_DATE_JD, jdToDate, LAST_DATE_JD, MS_PER_DAY } from '#lib/time/jd.ts';
 
 /** How long a scrub has to hold still to count as come to rest. */
 const SETTLE_MS = 400;

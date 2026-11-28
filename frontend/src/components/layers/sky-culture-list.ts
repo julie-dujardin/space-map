@@ -1,12 +1,12 @@
-import { DEFAULT_SKY_CULTURE } from '$lib/constants';
-import { cultureName, type SkyCultureEntry } from '$lib/fetch/extrasolar/skycultures';
-import { foldForSearch } from '$lib/format/fold';
-import { SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import * as m from '$lib/paraglide/messages.js';
-import type { AppState } from '$lib/state/app-state.svelte';
-import type { getSettings } from '$lib/state/settings.svelte';
-import { pageSkyOf } from '$lib/state/url';
-import { UrlType } from '$lib/state/view';
+import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
+import { cultureName, type SkyCultureEntry } from '#lib/fetch/extrasolar/skycultures.ts';
+import { foldForSearch } from '#lib/format/fold.ts';
+import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import * as m from '#lib/paraglide/messages.js';
+import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { getSettings } from '#lib/state/settings.svelte.ts';
+import { pageSkyOf } from '#lib/state/url.ts';
+import { UrlType } from '#lib/state/view.ts';
 
 /** The picker's region groups in their order: the keys of
  *  ``SKY_CULTURE_REGIONS`` in ``data/constants/stars/cultures.py``. */

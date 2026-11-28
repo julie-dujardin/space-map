@@ -4,18 +4,18 @@
  * the members of the nodes, in member order.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { planetCatalogue, type Planet, type PlanetSystem } from '$lib/fetch/extrasolar/planets';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { LITERATURE, type StarRadius } from '$lib/fetch/extrasolar/lookup';
+import * as m from '#lib/paraglide/messages.js';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { planetCatalogue, type Planet, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { LITERATURE, type StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	loadSystemNodes,
 	measuresPoint,
 	type HeldStarValues,
 	type SystemMember,
 	type SystemNode
-} from '$lib/fetch/extrasolar/systems';
+} from '#lib/fetch/extrasolar/systems.ts';
 import { fetchPageName } from './page-name';
 
 export interface StarSystem {

@@ -1,10 +1,10 @@
-import type { OrbitalSource, OrbitArchive } from '$lib/fetch/position/format';
+import type { OrbitalSource, OrbitArchive } from '#lib/fetch/position/format.ts';
 import { orbitArchiveOf, orbitSourceInfo } from './orbit-sources';
-import type { OrientationReference, OrientationSource } from '$lib/credits/orientation-sources';
-import type { CreditFields, ImageryLayer } from '$lib/credits/imagery-layers';
-import { patchCredits, tileCredit, type TiledMap } from '$lib/credits/tile-credit';
-import type { PositionedBody } from '$lib/types/objects';
-import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
+import type { OrientationReference, OrientationSource } from '#lib/credits/orientation-sources.ts';
+import type { CreditFields, ImageryLayer } from '#lib/credits/imagery-layers.ts';
+import { patchCredits, tileCredit, type TiledMap } from '#lib/credits/tile-credit.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 
 /** The scope of an orbit archive that no one system holds. */
 export const WHOLE_SCENE = 'whole-scene';

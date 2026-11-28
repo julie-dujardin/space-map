@@ -1,16 +1,16 @@
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
-import { classNameFromSlug, orbitClassLabel } from '$lib/charts/orbit-zones';
-import { CATEGORY_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import { featureTypeLabel } from '$lib/format/feature-type';
-import { categoryLabel, groupNameMessage } from '$lib/format/group';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
+import { CATEGORY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import { featureTypeLabel } from '#lib/format/feature-type.ts';
+import { categoryLabel, groupNameMessage } from '#lib/format/group.ts';
 import {
 	localizedDescription,
 	localizedName,
 	planetHostName,
 	type GroupHit,
 	type SearchHit
-} from '$lib/search/client';
+} from '#lib/search/client.ts';
 
 const messages = m as unknown as Record<
 	string,

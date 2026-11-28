@@ -1,7 +1,7 @@
 /** A star's most useful values, grouped by meaning. */
 
-import * as m from '$lib/paraglide/messages.js';
-import type { CrossId } from '$lib/fetch/extrasolar/container';
+import * as m from '#lib/paraglide/messages.js';
+import type { CrossId } from '#lib/fetch/extrasolar/container.ts';
 import {
 	astrometricOrbit,
 	distanceParallax,
@@ -14,15 +14,15 @@ import {
 	type StarRadius,
 	type StarRadiusSource,
 	type TableRow
-} from '$lib/fetch/extrasolar/lookup';
-import { PC_AU } from '$lib/scene/starfield/tree';
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import {
 	flameFitHolds,
 	isCompact,
 	starMass,
 	starTeff,
 	type FlameRun
-} from '$lib/scene/starfield/record';
+} from '#lib/scene/starfield/record.ts';
 import {
 	boundErrors,
 	formatDeclination,
@@ -30,7 +30,7 @@ import {
 	plusMinus,
 	withBounds,
 	withError
-} from '$lib/format/star';
+} from '#lib/format/star.ts';
 import {
 	fixed,
 	formatCatalogueQuantity,
@@ -39,28 +39,28 @@ import {
 	joinParts,
 	powerOfTen,
 	sigFigures
-} from '$lib/format/quantities';
-import { ltrIsolate } from '$lib/format/bidi';
-import { formatCompactKm } from '$lib/format/distance';
+} from '#lib/format/quantities.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { formatCompactKm } from '#lib/format/distance.ts';
 import {
 	formatKelvin,
 	formatKelvinRange,
 	formatTemperature,
 	formatTemperatureRange
-} from '$lib/format/temperature';
-import { formatMass, massComparison, SOLAR_MASS_KG, sizeComparison } from '$lib/format/mass';
-import { formatLuminosity, luminosityComparison, SOLAR_LUMINOSITY_W } from '$lib/format/light';
-import { formatGees, formatMs2 } from '$lib/format/gravity';
-import { formedAgo } from '$lib/format/age';
-import { densityComparison } from '$lib/format/density';
-import { metallicityComparison } from '$lib/format/metallicity';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
-import { G0_M_S2 } from '$lib/math/travel/constants';
-import { ROUGH_TIER } from '$lib/fetch/extrasolar/interior';
+} from '#lib/format/temperature.ts';
+import { formatMass, massComparison, SOLAR_MASS_KG, sizeComparison } from '#lib/format/mass.ts';
+import { formatLuminosity, luminosityComparison, SOLAR_LUMINOSITY_W } from '#lib/format/light.ts';
+import { formatGees, formatMs2 } from '#lib/format/gravity.ts';
+import { formedAgo } from '#lib/format/age.ts';
+import { densityComparison } from '#lib/format/density.ts';
+import { metallicityComparison } from '#lib/format/metallicity.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { G0_M_S2 } from '#lib/math/travel/constants.ts';
+import { ROUGH_TIER } from '#lib/fetch/extrasolar/interior.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { chooseMetallicity, type MetallicityQuantity } from './metallicity';
-import type { EntityRef, InteriorBlock, Temperatures } from '$lib/fetch/objects/object-data';
-import type { SystemNode } from '$lib/fetch/extrasolar/systems';
+import type { EntityRef, InteriorBlock, Temperatures } from '#lib/fetch/objects/object-data.ts';
+import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { StarStructure } from '../../state/star-interior.svelte';
 
 /** Light years in one parsec. */

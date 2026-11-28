@@ -1,4 +1,4 @@
-import { dataBase, getDataVersions } from '$lib/fetch/data-base';
+import { dataBase, getDataVersions } from '#lib/fetch/data-base.ts';
 
 /** A stalled check would hold off every later one. */
 const CHECK_TIMEOUT_MS = 15_000;

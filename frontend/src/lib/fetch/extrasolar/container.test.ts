@@ -14,7 +14,7 @@ import {
 	nodeInfo,
 	tileInfo
 } from './container';
-import { gunzip } from '$lib/fetch/gz';
+import { gunzip } from '#lib/fetch/gz.ts';
 import expected from './__fixtures__/expected.json';
 
 type Expected = { type: string; values: unknown[] };

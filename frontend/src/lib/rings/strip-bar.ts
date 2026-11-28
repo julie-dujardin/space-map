@@ -8,7 +8,7 @@
  * sixth of the bar, the E ring the rest.
  */
 
-import type { RingFeature } from '$lib/fetch/objects/object-data';
+import type { RingFeature } from '#lib/fetch/objects/object-data.ts';
 import { opacity, span, tauOpacity } from './catalog';
 import { sampleProfiles, type RingStripProfile } from './strip';
 

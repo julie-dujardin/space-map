@@ -5,7 +5,7 @@
  */
 import { Matrix4, Vector3, type Camera, type Object3D } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { ndcZVisible } from '$lib/scene/setup/depth-mode';
+import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
 
 type CacheEntry = {
 	tx: number;

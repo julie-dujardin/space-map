@@ -7,9 +7,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
-import { isDrawn, type BodyObjects } from '$lib/scene/types';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import { isDrawn, type BodyObjects } from '#lib/scene/types.ts';
 
 const MIMAS_SPIN = {
 	pole_ra_0: 40.66,
@@ -26,7 +26,7 @@ const SATURN_ANGLES = [
 ];
 
 type Apply = typeof import('./orientation-apply');
-type SystemsGlobal = typeof import('$lib/fetch/systems-global');
+type SystemsGlobal = typeof import('#lib/fetch/systems-global.ts');
 
 let apply: Apply;
 let systems: SystemsGlobal;
@@ -55,7 +55,7 @@ async function globalJsonIsNotThere() {
 beforeEach(async () => {
 	vi.resetModules();
 	apply = await import('./orientation-apply');
-	systems = await import('$lib/fetch/systems-global');
+	systems = await import('#lib/fetch/systems-global.ts');
 });
 
 afterEach(() => {

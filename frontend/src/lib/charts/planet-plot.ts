@@ -7,8 +7,8 @@
  * relation itself as a false curve. They are counted, not drawn.
  */
 
-import type { PlanetPlotFile, PlanetPlotFlag } from '$lib/fetch/groups/planet-plot';
-import { superscript } from '$lib/format/quantities';
+import type { PlanetPlotFile, PlanetPlotFlag } from '#lib/fetch/groups/planet-plot.ts';
+import { superscript } from '#lib/format/quantities.ts';
 
 /** The two kinds of exoplanet point. Validated as a pair against the light
  *  and the dark surface; they differ in shape too, a dot and a ring. */

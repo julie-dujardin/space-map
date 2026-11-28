@@ -1,8 +1,8 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { BodyObjects } from '$lib/scene/types';
-import { EARTH_ID } from '$lib/constants';
-import { behindGround } from '$lib/scene/visibility/horizon';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { EARTH_ID } from '#lib/constants.ts';
+import { behindGround } from '#lib/scene/visibility/horizon.ts';
 
 const _tmp = new Vector3();
 

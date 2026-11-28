@@ -8,10 +8,10 @@
  * to be drawn.
  */
 
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM, AU_SCALE, EARTH_OBLIQUITY_DEG } from '$lib/math/units';
-import { elementsJd, propagateOrbitAngles } from '$lib/math/orbit/position';
-import { solveBarker, solveKepler, solveKeplerHyperbolic } from '$lib/math/orbit/solvers';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM, AU_SCALE, EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
+import { elementsJd, propagateOrbitAngles } from '#lib/math/orbit/position.ts';
+import { solveBarker, solveKepler, solveKeplerHyperbolic } from '#lib/math/orbit/solvers.ts';
 import { GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import type { Vec3 } from './vec3';
 

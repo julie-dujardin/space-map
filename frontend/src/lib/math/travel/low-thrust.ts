@@ -28,7 +28,7 @@
  *   just as a chemical mission waits for its window.
  */
 
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import { CAPTURE_APOAPSIS_RADII, GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import {

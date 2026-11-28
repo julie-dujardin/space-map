@@ -6,12 +6,12 @@
  * has no pyramid.
  */
 
-import { tilesBase } from '$lib/fetch/data-base';
-import { fetchMetadata } from '$lib/fetch/metadata';
-import type { CreditsStore } from '$lib/scene/state/credits.svelte';
-import { LayeredSky } from '$lib/star-chart/layered-sky';
-import type { ChartSky } from '$lib/star-chart/sky';
-import { releaseTilePainter, TileSkySource } from '$lib/star-chart/tile-sky';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { fetchMetadata } from '#lib/fetch/metadata.ts';
+import type { CreditsStore } from '#lib/scene/state/credits.svelte.ts';
+import { LayeredSky } from '#lib/star-chart/layered-sky.ts';
+import type { ChartSky } from '#lib/star-chart/sky.ts';
+import { releaseTilePainter, TileSkySource } from '#lib/star-chart/tile-sky.ts';
 import { CubeTierSky } from './cube-tier-sky';
 
 export function openChartSky(credits: CreditsStore): LayeredSky {

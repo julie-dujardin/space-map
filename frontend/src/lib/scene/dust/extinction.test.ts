@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { starColours } from '$lib/scene/starfield/colour';
+import { starColours } from '#lib/scene/starfield/colour.ts';
 import {
 	BLUE_END,
 	BOUND_MAX,

@@ -9,12 +9,12 @@
  */
 
 import type { Quaternion } from 'three';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { kmToScene } from '$lib/math/units';
-import { eclipticToScene } from '$lib/math/travel/state';
-import { effectiveRadiusKm, type PositionedBody } from '$lib/types/objects';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { eclipticToScene } from '#lib/math/travel/state.ts';
+import { effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 
 /** Kilometres on ecliptic J2000 axes, x toward the equinox and z toward the
  *  ecliptic north pole. */

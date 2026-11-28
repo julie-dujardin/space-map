@@ -21,9 +21,9 @@ import {
 	type IUniform,
 	type Texture
 } from 'three';
-import { BOUND_MAX, DUST_COLOUR_GLSL, K_G } from '$lib/scene/dust/extinction';
-import { DUST_COLUMN_GLSL } from '$lib/scene/dust/lookup';
-import { clampToFarGlsl, isReversedDepth } from '$lib/scene/setup/depth-mode';
+import { BOUND_MAX, DUST_COLOUR_GLSL, K_G } from '#lib/scene/dust/extinction.ts';
+import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
+import { clampToFarGlsl, isReversedDepth } from '#lib/scene/setup/depth-mode.ts';
 import { PC_SCENE } from './tree';
 
 /** Uniforms every node shares; a node adds its own fade. */

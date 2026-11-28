@@ -3,8 +3,8 @@
  * Three.js / ContextManager imports — it reads one JSON and renders it.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import type { Status } from '$lib/status/status-payload';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import type { Status } from '#lib/status/status-payload.ts';
 
 // No SEO value, and its loader fetches `/data` (which collides with the
 // [type]/[id] route under SSR), so this stays client-rendered.

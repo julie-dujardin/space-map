@@ -5,10 +5,10 @@
 <script lang="ts">
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import { getContext, hasContext } from 'svelte';
-	import type { MapCover } from '$lib/state/map-cover.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Sheet from '$lib/components/ui/sheet/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
+	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import type { SettingsScope } from '../settings/SettingsMenu.svelte';
 	import SiteMenuPanel from './SiteMenuPanel.svelte';
 	import type { NavPage } from './site';

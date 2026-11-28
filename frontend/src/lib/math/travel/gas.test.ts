@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+import { SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import { G0_M_S2, SEC_PER_DAY } from './constants';
 import {
 	GAS_DOSE,

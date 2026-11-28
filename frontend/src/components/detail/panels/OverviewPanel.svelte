@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import MapIcon from '@lucide/svelte/icons/map';
 	import PanelSkeleton from '../frame/skeleton/PanelSkeleton.svelte';
 	import GroupStatCards from '../sections/GroupStatCards.svelte';
@@ -16,19 +16,19 @@
 	import SystemDiscovery from '../sections/SystemDiscovery.svelte';
 	import BodySections from './overview/BodySections.svelte';
 	import GroupOverviewSections from './overview/GroupOverviewSections.svelte';
-	import { MASS_INVENTORY_URL } from '$lib/data/solar-system-mass';
-	import { OrbitalSource } from '$lib/fetch/position/format';
-	import type { CategoryConfig } from '$lib/state/category-config';
-	import type { Focusable } from '$lib/state/focusable';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import type { PositionedBody } from '$lib/types/objects';
+	import { MASS_INVENTORY_URL } from '#lib/data/solar-system-mass.ts';
+	import { OrbitalSource } from '#lib/fetch/position/format.ts';
+	import type { CategoryConfig } from '#lib/state/category-config.ts';
+	import type { Focusable } from '#lib/state/focusable.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
 	import type { DetailLoad } from '../state/detail-load.svelte';
 	import type { MembersState } from '../state/members-state.svelte';
 	import type { SurfaceState } from '../state/surface-state.svelte';
 	import type { LineupHero } from '../charts/lineup-hero.svelte';
 	import type { PlanetarySystemState } from '../charts/planetary-system.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import StatCardRow from '../sections/kit/StatCardRow.svelte';
 	import StarSections from '../sections/star/StarSections.svelte';
 	import StarConstellations from '../sections/star/StarConstellations.svelte';
@@ -63,29 +63,29 @@
 		planetCatalogueCredits,
 		planetCredits,
 		starCredits
-	} from '$lib/credits/star-sources';
-	import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
+	} from '#lib/credits/star-sources.ts';
+	import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 	import {
 		extrasolarAllowed,
 		fetchExtrasolarMetadata,
 		type ExtrasolarMetadata
-	} from '$lib/fetch/extrasolar/files';
+	} from '#lib/fetch/extrasolar/files.ts';
 	import {
 		catalogueCounts,
 		galaxyRow,
 		isGalaxy,
 		type CatalogueCounts
-	} from '$lib/fetch/extrasolar/galaxies';
-	import { fetchAboutData } from '$lib/about/data-payload';
-	import { planetCatalogue, type PlanetSystem } from '$lib/fetch/extrasolar/planets';
-	import { systemNode } from '$lib/fetch/extrasolar/systems';
+	} from '#lib/fetch/extrasolar/galaxies.ts';
+	import { fetchAboutData } from '#lib/about/data-payload.ts';
+	import { planetCatalogue, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+	import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
 	import {
 		radiusPaperPoint,
 		nodePlanetCount,
 		systemHosts,
 		type StarSystem
-	} from '$lib/state/star-system';
-	import type { PlanetAnchor } from '$lib/types/objects';
+	} from '#lib/state/star-system.ts';
+	import type { PlanetAnchor } from '#lib/types/objects.ts';
 	import type { StarStructure } from '../state/star-interior.svelte';
 
 	type FocusFeatureEntry = Extract<Focusable, { kind: 'feature' }>['feature'];

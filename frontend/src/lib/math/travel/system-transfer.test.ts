@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import { SEC_PER_DAY } from './constants';
 import { EARTH_BARYCENTRIC, MOON_BARYCENTRIC, J2000 } from './test-fixtures';
 import type { TravelBody } from './body';

@@ -11,7 +11,7 @@
  */
 
 import { DataUtils } from 'three';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowModel, ModelVolume } from './model';
 
 /** A box on nest axes (pc from the Sun). */

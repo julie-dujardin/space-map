@@ -16,10 +16,10 @@
 -->
 <script lang="ts">
 	import { getContext, hasContext, type Snippet } from 'svelte';
-	import type { MapCover } from '$lib/state/map-cover.svelte';
+	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
 	import { Portal } from 'bits-ui';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		title: string;

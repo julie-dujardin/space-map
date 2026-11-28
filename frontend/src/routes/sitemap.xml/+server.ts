@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { proxySitemap } from '$lib/seo/sitemap';
+import { proxySitemap } from '#lib/seo/sitemap.ts';
 
 export const prerender = false;
 

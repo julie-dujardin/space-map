@@ -8,8 +8,8 @@
  */
 
 import { resolve } from '$app/paths';
-import { groupHitPage, type SearchHit } from '$lib/search/client';
-import { planetOfObjectId } from '$lib/fetch/extrasolar/ids';
+import { groupHitPage, type SearchHit } from '#lib/search/client.ts';
+import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { UrlType, urlTypeFromId, urlTypeToIdPrefix } from './view';
 
 function nameSegment(name: string): string | undefined {

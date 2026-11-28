@@ -3,7 +3,7 @@
  * stars: AB and C, with planets on B and on C.
  */
 
-import type { StarSystem } from '$lib/state/star-system';
+import type { StarSystem } from '#lib/state/star-system.ts';
 import type { Planet } from '../planets';
 import type { HeldStarValues, PairOrbit, SystemMember, SystemNode } from '../systems';
 

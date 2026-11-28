@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
-import { AU_SCALE } from '$lib/math/units';
+import { AU_SCALE } from '#lib/math/units.ts';
 import {
 	bodyCentre,
 	GroundDirections,
@@ -8,10 +8,10 @@ import {
 	rotateByQuaternion,
 	surfaceDirection
 } from './anchor';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import type { PositionedBody } from '$lib/types/objects';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 const AU_KM = 149597870.7;
 

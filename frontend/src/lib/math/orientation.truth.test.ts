@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { bodyQuaternion, type NutPrec, type Orientation } from './orientation';
 import { equatorialToScene } from './units';
-import { tdbToUtc } from '$lib/time/jd';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import fixture from './orientation.truth.fixtures.json';
 
 interface Sample {

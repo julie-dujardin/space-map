@@ -37,9 +37,9 @@
  * impulsive model cannot show one.
  */
 
-import { clockJd, elementsJd } from '$lib/math/orbit/position';
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+import { clockJd, elementsJd } from '#lib/math/orbit/position.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import { COAST_SPAN } from './brachistochrone';
 import { SEC_PER_DAY, STAR_REACH_KM } from './constants';

@@ -8,8 +8,8 @@ import {
 	type ExtrasolarSkyCultures
 } from './skycultures';
 
-vi.mock('$lib/host', async (original) => ({
-	...(await original<typeof import('$lib/host')>()),
+vi.mock('#lib/host.ts', async (original) => ({
+	...(await original<typeof import('#lib/host.ts')>()),
 	textureAllowed: (tier: string) => tier === 'open'
 }));
 

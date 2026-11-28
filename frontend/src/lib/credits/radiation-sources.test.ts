@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Hazard, HazardKind } from '$lib/travel/hazards';
+import type { Hazard, HazardKind } from '#lib/travel/hazards.ts';
 import { radiationSources } from './radiation-sources';
 
 function hazard(kind: HazardKind, extra: Partial<Hazard> = {}): Hazard {

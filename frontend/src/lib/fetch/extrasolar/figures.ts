@@ -5,11 +5,11 @@
  * its text and pictures from that group's data, and its stars stay its own.
  */
 
-import { getLocale } from '$lib/host';
-import { fetchLocalizedEntry, OBJECT_BUNDLES } from '$lib/fetch/bundle-pair';
-import { fetchGroupDetail, type GroupDetailData } from '$lib/fetch/groups/details';
-import { figureKey, SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
+import { getLocale } from '#lib/host.ts';
+import { fetchLocalizedEntry, OBJECT_BUNDLES } from '#lib/fetch/bundle-pair.ts';
+import { fetchGroupDetail, type GroupDetailData } from '#lib/fetch/groups/details.ts';
+import { figureKey, SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 import { extrasolarObjectId } from './ids';
 import { extrasolarLookup } from './lookup';
 import {
@@ -17,7 +17,7 @@ import {
 	figurePlaced,
 	type ChartStar,
 	type FigureChart
-} from '$lib/star-chart/figure';
+} from '#lib/star-chart/figure.ts';
 import {
 	extrasolarAllowed,
 	extrasolarPermanent,

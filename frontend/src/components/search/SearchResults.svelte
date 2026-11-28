@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { thumbnailUrl, type SearchHit } from '$lib/search/client';
-	import { inceptionYear, optionDomId } from '$lib/search/format';
-	import { formatNumber } from '$lib/format/quantities';
-	import { CHUNK, type SearchModel } from '$lib/search/model.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { thumbnailUrl, type SearchHit } from '#lib/search/client.ts';
+	import { inceptionYear, optionDomId } from '#lib/search/format.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { CHUNK, type SearchModel } from '#lib/search/model.svelte.ts';
 	import ResultRow from './ResultRow.svelte';
 	import SearchStatus from './SearchStatus.svelte';
 

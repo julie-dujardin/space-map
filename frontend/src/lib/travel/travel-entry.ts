@@ -2,13 +2,13 @@
  *  to plan at all. Shared by the header button and the overview action row so
  *  both appear on exactly the same objects. */
 
-import { EARTH_ID } from '$lib/constants';
-import { navHref } from '$lib/state/focus-link';
-import { extrasolarEndAtRest, extrasolarTravelBody } from '$lib/travel/extrasolar-end';
-import { transferPlan } from '$lib/travel/travel-body';
-import type { AppState } from '$lib/state/app-state.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { BodyData } from '$lib/types/objects';
+import { EARTH_ID } from '#lib/constants.ts';
+import { navHref } from '#lib/state/focus-link.ts';
+import { extrasolarEndAtRest, extrasolarTravelBody } from '#lib/travel/extrasolar-end.ts';
+import { transferPlan } from '#lib/travel/travel-body.ts';
+import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { BodyData } from '#lib/types/objects.ts';
 
 export interface TravelEntry {
 	href: string;

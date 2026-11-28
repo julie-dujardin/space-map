@@ -8,8 +8,8 @@
  * catalogued but never rendered).
  */
 
-import { versionedUrl } from '$lib/fetch/data-base';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 
 export interface RingStripProfile {
 	inner: number;

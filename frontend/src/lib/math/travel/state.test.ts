@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import type { OrbitalElements } from '$lib/types/objects';
-import { AU_KM } from '$lib/math/units';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
+import type { OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
 import { elementsToState, eclipticToScene } from './state';
 import { GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import { dot, norm } from './vec3';

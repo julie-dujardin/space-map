@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import type { ObjectImage } from '$lib/fetch/objects/object-data';
-	import { imageSrcset, smallestVariantUrl } from '$lib/fetch/objects/images';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { imageHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import type { StarChartPicture } from '$lib/fetch/objects/galleries';
+	import type { ObjectImage } from '#lib/fetch/objects/object-data.ts';
+	import { imageSrcset, smallestVariantUrl } from '#lib/fetch/objects/images.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { imageHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import type { StarChartPicture } from '#lib/fetch/objects/galleries.ts';
 	import StarChart from './StarChart.svelte';
 
 	interface Props {

@@ -1,4 +1,4 @@
-import { loadProgress } from '$lib/scene/state/load-progress.svelte';
+import { loadProgress } from '#lib/scene/state/load-progress.svelte.ts';
 
 /** Longest silence a boot data fetch may have, before its headers or between
  *  two pieces of its body. A stall, not a total: a large chunk on a slow link

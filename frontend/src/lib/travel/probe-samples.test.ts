@@ -4,19 +4,19 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import type { Probe } from '$lib/fetch/position/probes/parse';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
+import type { Probe } from '#lib/fetch/position/probes/parse.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
 
 const EARTH_MU = 398600.4355;
 const DAY_S = 86400;
 
-vi.mock('$lib/fetch/systems-global', () => ({
+vi.mock('#lib/fetch/systems-global.ts', () => ({
 	getGmKm3s2: (naif: number) => (naif === 399 ? EARTH_MU : undefined)
 }));
 
 // A body sitting 1.45 million km out and drifting at 1 km/day along y — enough
 // to tell the units apart, since the kernel wants km/s.
-vi.mock('$lib/fetch/position/probes/propagate', () => ({
+vi.mock('#lib/fetch/position/probes/propagate.ts', () => ({
 	probeStateKm: (_probe: Probe, jd: number) => ({
 		position: [1447500, jd - 2451545, 0],
 		velocity: [0, 1, 0]

@@ -1,14 +1,14 @@
 import type { DirectionalLight, PointLight, Vector3 } from 'three';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { BodyObjects } from '$lib/scene/types';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { AU_SCALE } from '$lib/math/units';
-import { SUN_ID } from '$lib/constants';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { SUN_ID } from '#lib/constants.ts';
 import {
 	applySunPointLightMode,
 	SUN_LIGHT_INTENSITY,
 	sunIrradianceFactor
-} from '$lib/scene/lighting';
+} from '#lib/scene/lighting.ts';
 
 const LIGHT_DIST = 10;
 

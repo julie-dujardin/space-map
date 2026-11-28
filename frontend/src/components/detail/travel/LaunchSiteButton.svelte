@@ -9,13 +9,13 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import NavigationIcon from '@lucide/svelte/icons/navigation';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { EARTH_ID } from '$lib/constants';
-	import { navHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { busiestPad, fetchLaunchPads, type LaunchPad } from '$lib/travel/launch-pad';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
+	import { navHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { busiestPad, fetchLaunchPads, type LaunchPad } from '#lib/travel/launch-pad.ts';
 
 	interface Props {
 		/** The `site-` collection this page is. */

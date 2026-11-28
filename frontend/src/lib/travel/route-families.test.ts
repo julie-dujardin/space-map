@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Route } from '$lib/math/travel';
+import type { Route } from '#lib/math/travel/index.ts';
 import type { OfferedRoute } from './panel.svelte';
 import type { RouteOption } from './trip';
 import { activeFamily, familyOf, routeTabs, routesIn } from './route-families';

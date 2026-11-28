@@ -4,13 +4,13 @@
  * body. The functions that take a scene answer for the date of the last frame.
  */
 
-import { SUN_ID } from '$lib/constants';
-import { bodyQuaternion } from '$lib/math/orientation';
-import { cartesianToSpherical } from '$lib/math/spherical';
-import type { LonLat } from '$lib/flatmap/geometry';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { sunInView } from '$lib/scene/objects/surface/eclipse-shadow';
+import { SUN_ID } from '#lib/constants.ts';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
+import { cartesianToSpherical } from '#lib/math/spherical.ts';
+import type { LonLat } from '#lib/flatmap/geometry.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { sunInView } from '#lib/scene/objects/surface/eclipse-shadow.ts';
 import {
 	bodyCentre,
 	isSurface,

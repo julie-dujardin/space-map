@@ -45,13 +45,13 @@ import {
 	type Scene,
 	type WebGLRenderer
 } from 'three';
-import { GpuLoad, type LoadPhase } from '$lib/scene/dust/gpu-load';
-import { FloatTarget, SkyMap, VolumeTextures, type NestTextures } from '$lib/scene/dust/march';
-import { treeToNest, type Mat3Rows } from '$lib/scene/dust/nest';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { passJitter, type StarDust } from '$lib/scene/dust/star-dust';
-import { GLOW_CUT_MAG } from '$lib/scene/starfield/band';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
+import { GpuLoad, type LoadPhase } from '#lib/scene/dust/gpu-load.ts';
+import { FloatTarget, SkyMap, VolumeTextures, type NestTextures } from '#lib/scene/dust/march.ts';
+import { treeToNest, type Mat3Rows } from '#lib/scene/dust/nest.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { passJitter, type StarDust } from '#lib/scene/dust/star-dust.ts';
+import { GLOW_CUT_MAG } from '#lib/scene/starfield/band.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
 import { ArmsTexture } from './arms';
 import { GlowComposite, ViewRays } from './composite';
 import { SUN_EXPOSURE, joinShare, placeGain } from './exposure';

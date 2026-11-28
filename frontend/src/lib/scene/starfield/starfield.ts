@@ -52,7 +52,7 @@ import {
 	type Scene,
 	type ShaderMaterial
 } from 'three';
-import { Container, nodeInfo, type NodeInfo } from '$lib/fetch/extrasolar/container';
+import { Container, nodeInfo, type NodeInfo } from '#lib/fetch/extrasolar/container.ts';
 import {
 	ExtrasolarStaleError,
 	extrasolarAllowed,
@@ -62,18 +62,18 @@ import {
 	inSceneCredits,
 	type ExtrasolarCredit,
 	type ExtrasolarTree
-} from '$lib/fetch/extrasolar/files';
-import { tilesBase } from '$lib/fetch/data-base';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import { eagerMinorsDone } from '$lib/scene/setup/load-gates';
-import { SwitchFade } from '$lib/scene/visibility/switch-fade';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { AU_SCALE, kmToScene } from '$lib/math/units';
-import { dustBounds } from '$lib/scene/dust/extinction';
-import type { StarDust } from '$lib/scene/dust/star-dust';
-import type { NodeSample } from '$lib/scene/dust/node-shift';
+} from '#lib/fetch/extrasolar/files.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import { eagerMinorsDone } from '#lib/scene/setup/load-gates.ts';
+import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
+import { dustBounds } from '#lib/scene/dust/extinction.ts';
+import type { StarDust } from '#lib/scene/dust/star-dust.ts';
+import type { NodeSample } from '#lib/scene/dust/node-shift.ts';
 import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
-import type { MilkyWayGlow } from '$lib/scene/glow/milky-way';
+import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
 import {
 	BASE_LIMIT_MAG,
 	MILKY_WAY_PREFETCH_AU,
@@ -94,9 +94,9 @@ import {
 	makeStarPickMaterial,
 	starUniforms
 } from './material';
-import type { PickDraw } from '$lib/scene/interaction/gpu-pick';
-import type { PickRegistry } from '$lib/scene/interaction/pick-registry';
-import type { StarAnchor } from '$lib/types/objects';
+import type { PickDraw } from '#lib/scene/interaction/gpu-pick.ts';
+import type { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
+import type { StarAnchor } from '#lib/types/objects.ts';
 import {
 	PC_SCENE,
 	boxDistance,

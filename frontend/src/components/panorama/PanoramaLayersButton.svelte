@@ -1,7 +1,7 @@
 <script lang="ts">
 	import LayersIcon from '@lucide/svelte/icons/layers';
-	import * as m from '$lib/paraglide/messages.js';
-	import { Switch } from '$lib/components/ui/switch';
+	import * as m from '#lib/paraglide/messages.js';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import OverlayMenuButton from '../OverlayMenuButton.svelte';
 
 	interface Props {

@@ -13,16 +13,16 @@
 import {
 	ADAPTIVE_MAX_STEP_FACTOR,
 	ADAPTIVE_MIN_STEP_FACTOR
-} from '$lib/fetch/position/trail-buffer';
-import { AU_SCALE } from '$lib/math/units';
-import { orbitalElementsToPositionJD } from '$lib/math/orbit/position';
-import { resolveProbePrimary } from '$lib/fetch/position/probes/primary';
-import { probeStateElements } from '$lib/fetch/position/probes/elements';
-import { probePositionScene } from '$lib/fetch/position/probes/propagate';
-import type { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
-import type { TrailBuffer } from '$lib/fetch/position/trail-buffer';
-import type { OrbitalElements } from '$lib/types/objects';
+} from '#lib/fetch/position/trail-buffer.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
+import { probeStateElements } from '#lib/fetch/position/probes/elements.ts';
+import { probePositionScene } from '#lib/fetch/position/probes/propagate.ts';
+import type { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
+import type { OrbitalElements } from '#lib/types/objects.ts';
 
 type Vec3 = [number, number, number];
 

@@ -9,8 +9,8 @@ import {
 	TYPE_COLOR_PROBE,
 	TYPE_COLOR_SATELLITE,
 	TYPE_COLOR_STAR
-} from '$lib/constants';
-import { isAsteroid, ObjectType, type BodyData } from '$lib/types/objects';
+} from '#lib/constants.ts';
+import { isAsteroid, ObjectType, type BodyData } from '#lib/types/objects.ts';
 
 /**
  * Resolve a display color for a body.

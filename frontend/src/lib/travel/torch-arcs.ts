@@ -6,7 +6,7 @@
  * way: named points on the coast span, plus a slider for the rest of it.
  */
 
-import type { Route } from '$lib/math/travel';
+import type { Route } from '#lib/math/travel/index.ts';
 import type { TorchOption } from './trip';
 
 export interface TorchArc {

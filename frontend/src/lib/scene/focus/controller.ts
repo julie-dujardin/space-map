@@ -12,43 +12,43 @@ import {
 	isExoplanet,
 	isExtrasolar,
 	type PositionedBody
-} from '$lib/types/objects';
-import { kmToScene } from '$lib/math/units';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { cartesianToSpherical, offsetFacing, sphericalToCartesian } from '$lib/math/spherical';
-import type { BodyObjects, Callbacks, CameraView } from '$lib/scene/types';
+} from '#lib/types/objects.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { cartesianToSpherical, offsetFacing, sphericalToCartesian } from '#lib/math/spherical.ts';
+import type { BodyObjects, Callbacks, CameraView } from '#lib/scene/types.ts';
 import {
 	LEVEL_LOOK,
 	type LookAngles,
 	type LookOrbitControls
-} from '$lib/scene/camera/look-controls';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
+} from '#lib/scene/camera/look-controls.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 import {
 	downgradeBodyMesh,
 	isMeshUpgradable,
 	upgradeBodyMesh
-} from '$lib/scene/objects/body/lifecycle';
-import { isModelBearing, unloadBodyModel } from '$lib/scene/objects/body/model';
-import { disposeNomenclatureLabels } from '$lib/scene/objects/surface/nomenclature';
-import { buildTrails } from '$lib/scene/objects/body/bulk';
-import { minCameraDistance } from '$lib/scene/visibility/camera-limits';
+} from '#lib/scene/objects/body/lifecycle.ts';
+import { isModelBearing, unloadBodyModel } from '#lib/scene/objects/body/model.ts';
+import { disposeNomenclatureLabels } from '#lib/scene/objects/surface/nomenclature.ts';
+import { buildTrails } from '#lib/scene/objects/body/bulk.ts';
+import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
 import {
 	FOCUS_DURATION_MS,
 	prepareAim,
 	prepareFlyToCamera,
 	prepareFocusTarget,
 	type FocusState
-} from '$lib/scene/animation/focus';
-import { f64dist, type Vec3 } from '$lib/scene/animation/math';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import type { PointCloudSystem } from '$lib/scene/pointclouds/system';
-import type { SystemDataLoader } from '$lib/scene/system-data/loader';
+} from '#lib/scene/animation/focus.ts';
+import { f64dist, type Vec3 } from '#lib/scene/animation/math.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import type { PointCloudSystem } from '#lib/scene/pointclouds/system.ts';
+import type { SystemDataLoader } from '#lib/scene/system-data/loader.ts';
 import { PromotionRegistry, type PromotionDeps } from './promotion';
-import { angularDuration, FOCUS_ROT_PACING } from '$lib/scene/animation/pacing';
-import { surfaceDataEpoch } from '$lib/scene/position/rendered-surface';
-import { isLandedAt } from '$lib/fetch/position/probes/propagate';
-import { bodyQuaternion } from '$lib/math/orientation';
+import { angularDuration, FOCUS_ROT_PACING } from '#lib/scene/animation/pacing.ts';
+import { surfaceDataEpoch } from '#lib/scene/position/rendered-surface.ts';
+import { isLandedAt } from '#lib/fetch/position/probes/propagate.ts';
+import { bodyQuaternion } from '#lib/math/orientation.ts';
 
 /** A point of a body's ground in its own axes: degrees, and its distance from
  *  the body's centre in scene units. */

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { FragmentOf } from '$lib/fetch/objects/object-data';
-	import { pickedThumbnailUrl, pickImageUrl } from '$lib/fetch/objects/images';
-	import { fetchGroupDetail } from '$lib/fetch/groups/details';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref, groupClick, groupHref } from '$lib/state/focus-link';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { FragmentOf } from '#lib/fetch/objects/object-data.ts';
+	import { pickedThumbnailUrl, pickImageUrl } from '#lib/fetch/objects/images.ts';
+	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import CrossRefCard from './crossref/CrossRefCard.svelte';
 
 	interface Props {

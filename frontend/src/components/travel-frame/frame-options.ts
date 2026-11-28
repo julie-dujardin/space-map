@@ -7,8 +7,8 @@
 
 import SunIcon from '@lucide/svelte/icons/sun';
 import GlobeIcon from '@lucide/svelte/icons/globe';
-import * as m from '$lib/paraglide/messages.js';
-import type { TrajectoryFrame } from '$lib/math/travel';
+import * as m from '#lib/paraglide/messages.js';
+import type { TrajectoryFrame } from '#lib/math/travel/index.ts';
 import type { PillOption } from '../map-pill/pill-option';
 
 /** Interplanetary first: it is the frame the crossing itself is in, and the one

@@ -1,14 +1,14 @@
 import type { Scene, TextureLoader, WebGLRenderer } from 'three';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import type { BodyObjects } from '$lib/scene/types';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 import {
 	loadPlanetMaps,
 	loadSystemData,
 	unloadSystemTextures
-} from '$lib/scene/objects/body/system';
-import { isTopLevelParent } from '$lib/scene/state/bodies.svelte';
+} from '#lib/scene/objects/body/system.ts';
+import { isTopLevelParent } from '#lib/scene/state/bodies.svelte.ts';
 
 /** Tracks which system's textures + orientation are resident, plus a
  *  deferred-unload queue so a reversing focus-fly doesn't thrash the GPU.

@@ -1,9 +1,9 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
-import { effectiveRadiusKm, type PositionedBody } from '$lib/types/objects';
-import { kmToScene } from '$lib/math/units';
-import { isModelBearing } from '$lib/scene/objects/body/model';
-import type { Vec3 } from '$lib/scene/animation/math';
-import { surfaceClearanceKm } from '$lib/scene/visibility/camera-limits';
+import { effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { isModelBearing } from '#lib/scene/objects/body/model.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { surfaceClearanceKm } from '#lib/scene/visibility/camera-limits.ts';
 
 /** Floor on {@link MotionScale.translate} where no focused surface sets one:
  *  the surface clamp can seat the camera on the ground, where an unfloored

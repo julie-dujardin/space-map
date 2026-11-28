@@ -23,14 +23,14 @@
 	import ListIcon from '@lucide/svelte/icons/list';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import SiteNav from '../../components/nav/SiteNav.svelte';
 	import DrawerSkeleton from '../../components/detail/DrawerSkeleton.svelte';
 	import CompareMenu, { type ListedObject } from '../../components/compare/CompareMenu.svelte';
 	import CompareCreditBar from '../../components/compare/CompareCreditBar.svelte';
 	import BodyLineup, { type LineupBody } from '../../components/detail/charts/BodyLineup.svelte';
-	import { bandsBySize, screensOf } from '$lib/compare/pages';
+	import { bandsBySize, screensOf } from '#lib/compare/pages.ts';
 	import {
 		labelWidth,
 		screenFit,
@@ -39,25 +39,34 @@
 		VPAD,
 		type FitBody
 	} from '../../components/detail/charts/lineup-fit';
-	import { lineupBody, resolveObject, sizeText, type CompareObject } from '$lib/compare/geometry';
-	import { presetOn, type ComparePreset } from '$lib/compare/presets';
-	import { isStarObjectId } from '$lib/fetch/extrasolar/ids';
-	import type { ObjectHit } from '$lib/search/client';
-	import { formatQuantity } from '$lib/format/quantities';
-	import { formatKm } from '$lib/format/distance';
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
-	import { bodyHref, groupHref } from '$lib/state/page-href';
-	import { compareFocusable, type CompareFocus } from '$lib/compare/detail';
-	import { AppState } from '$lib/state/app-state.svelte';
-	import { MapCover } from '$lib/state/map-cover.svelte';
-	import { SimClock } from '$lib/scene/state/clock.svelte';
-	import { dateToJD } from '$lib/time/jd';
-	import { DEFAULT_VIEW, urlTypeFromId } from '$lib/state/view';
-	import type { SizeScreen } from '$lib/compare/pages';
-	import { loadComparables, pickComparable, type SizedComparable } from '$lib/compare/comparables';
-	import { rocketBySlug } from '$lib/compare/rockets';
-	import { prefetchCraftModel } from '$lib/scene/objects/body/model';
-	import { lazyImport } from '$lib/lazy-import';
+	import {
+		lineupBody,
+		resolveObject,
+		sizeText,
+		type CompareObject
+	} from '#lib/compare/geometry.ts';
+	import { presetOn, type ComparePreset } from '#lib/compare/presets.ts';
+	import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import type { ObjectHit } from '#lib/search/client.ts';
+	import { formatQuantity } from '#lib/format/quantities.ts';
+	import { formatKm } from '#lib/format/distance.ts';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
+	import { bodyHref, groupHref } from '#lib/state/page-href.ts';
+	import { compareFocusable, type CompareFocus } from '#lib/compare/detail.ts';
+	import { AppState } from '#lib/state/app-state.svelte.ts';
+	import { MapCover } from '#lib/state/map-cover.svelte.ts';
+	import { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { dateToJD } from '#lib/time/jd.ts';
+	import { DEFAULT_VIEW, urlTypeFromId } from '#lib/state/view.ts';
+	import type { SizeScreen } from '#lib/compare/pages.ts';
+	import {
+		loadComparables,
+		pickComparable,
+		type SizedComparable
+	} from '#lib/compare/comparables.ts';
+	import { rocketBySlug } from '#lib/compare/rockets.ts';
+	import { prefetchCraftModel } from '#lib/scene/objects/body/model.ts';
+	import { lazyImport } from '#lib/lazy-import.ts';
 
 	let { data } = $props();
 

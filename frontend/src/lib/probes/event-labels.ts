@@ -6,9 +6,9 @@
  * event cannot be two things in one session.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { formatIsoDate } from '$lib/format/date';
-import type { ProbeEvent } from '$lib/fetch/objects/object-data';
+import * as m from '#lib/paraglide/messages.js';
+import { formatIsoDate } from '#lib/format/date.ts';
+import type { ProbeEvent } from '#lib/fetch/objects/object-data.ts';
 
 const TYPE_LABELS: Record<string, () => string> = {
 	launch: m.probe_event_launch,

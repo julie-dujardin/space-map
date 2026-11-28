@@ -25,14 +25,14 @@ import {
 	Vector3,
 	type WebGLRenderer
 } from 'three';
-import type { ThrottledCSS2DRenderer } from '$lib/scene/label/throttled-renderer';
-import type { LabelledPath, PathStep } from '$lib/travel/labelled-path';
-import type { LabelledHazard } from '$lib/travel/hazards';
+import type { ThrottledCSS2DRenderer } from '#lib/scene/label/throttled-renderer.ts';
+import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
+import type { LabelledHazard } from '#lib/travel/hazards.ts';
 import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LEVEL_LOOK, LookOrbitControls, type LookAngles } from './camera/look-controls';
-import { cartesianToSpherical, sphericalToCartesian } from '$lib/math/spherical';
-import { OrbitalSource } from '$lib/fetch/position/format';
+import { cartesianToSpherical, sphericalToCartesian } from '#lib/math/spherical.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import {
 	DEFAULT_FOCUS_ID,
 	DEFAULT_FRAMING_LAT,
@@ -44,14 +44,14 @@ import {
 	ObjectType,
 	type FeatureAnchor,
 	type PositionedBody
-} from '$lib/types/objects';
+} from '#lib/types/objects.ts';
 import { featureSeat } from './position/feature-seat';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
-import { AU_SCALE, kmToScene, sceneToKm } from '$lib/math/units';
-import { f64dist } from '$lib/scene/animation/math';
-import { TRAVEL_SYSTEM_PREFETCH_MULTIPLIER } from '$lib/scene/visibility/thresholds';
-import { EARTH_ID, SUN_ID } from '$lib/constants';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import { AU_SCALE, kmToScene, sceneToKm } from '#lib/math/units.ts';
+import { f64dist } from '#lib/scene/animation/math.ts';
+import { TRAVEL_SYSTEM_PREFETCH_MULTIPLIER } from '#lib/scene/visibility/thresholds.ts';
+import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
 import {
 	bootThree,
 	CAMERA_FAR_DEFAULT,
@@ -75,8 +75,8 @@ import type { MilkyWayGlow } from './glow/milky-way';
 import { LiteGalaxySky } from './galaxy-lite/lite-sky';
 import { StarlessSky } from './glow/starless';
 import { StarfieldSystem } from './starfield/starfield';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { ExoplanetSystems } from '$lib/scene/exoplanets/systems';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { ExoplanetSystems } from '#lib/scene/exoplanets/systems.ts';
 import { systemShown } from './visibility/system-fade';
 import { SwitchFade } from './visibility/switch-fade';
 import { PointerInteraction } from './interaction/pointer';
@@ -90,7 +90,7 @@ import {
 } from './objects/body/lifecycle';
 import { NearbyModels } from './objects/body/nearby-models';
 import { applyStarTint } from './objects/sun';
-import { getAtmosphereParams } from '$lib/fetch/atmospheres';
+import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { applyAtmosphereParams, type AtmosphereParams } from './objects/surface/atmosphere';
 import { AtmosphereDepthPass } from './objects/surface/atmosphere-depth';
 import {
@@ -99,9 +99,9 @@ import {
 } from './objects/surface/atmosphere-quality';
 import { loadBodyTexture, unloadBodyTexture } from './objects/body/textures';
 import { joinAwaitedNutation } from './objects/body/orientation-apply';
-import { onSystemsGlobalSettled } from '$lib/fetch/systems-global';
+import { onSystemsGlobalSettled } from '#lib/fetch/systems-global.ts';
 import { BodyAppearances, type BodyAppearance } from './objects/body/appearance';
-import { applyOrientation, bodyQuaternion } from '$lib/math/orientation';
+import { applyOrientation, bodyQuaternion } from '#lib/math/orientation.ts';
 import {
 	isModelBearing,
 	loadBodyModel,
@@ -123,15 +123,15 @@ import {
 	makeEnvMap,
 	sunIrradianceFactor
 } from './lighting';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import type { PointingSpec } from '$lib/math/orientation';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import type { PointingSpec } from '#lib/math/orientation.ts';
 import { attachNomenclatureLabels, setActiveFeatureLabel } from './objects/surface/nomenclature';
 import { buildTrails } from './objects/body/bulk';
 import { makeCircleTexture } from './objects/pointcloud';
 import { SystemDataLoader } from './system-data/loader';
 import { loadSkybox, loadStarlessSky } from './objects/sky/skybox';
 import { SkyboxAdjuster } from './debug/skybox-adjust';
-import { CubeSkySource } from '$lib/star-chart/cube-sky';
+import { CubeSkySource } from '#lib/star-chart/cube-sky.ts';
 import { SkyDebugMarkers } from './debug/sky-markers';
 import { HaloDebugOverlay } from './debug/halo-overlay';
 import { collectDebugStats, type DebugStats } from './debug/stats';
@@ -142,8 +142,8 @@ import { TravelPathOverlay } from './objects/travel/path-overlay';
 import { OrbitPreviewOverlay, type OrbitPreview } from './objects/travel/orbit-preview';
 // Deep import for the same reason the overlay uses one: the kernel's index also
 // re-exports Lambert, the porkchop and the vehicle catalogue.
-import { eclipticToScene } from '$lib/math/travel/state';
-import type { TrailBuffer } from '$lib/fetch/position/trail-buffer';
+import { eclipticToScene } from '#lib/math/travel/state.ts';
+import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
 import { labelScreenRect } from './label/culling';
 import { updatePositions, refreshDeferredTrails } from './position/update-positions';
 import { Placer, turnBody } from './position/placer';
@@ -190,8 +190,8 @@ import { OutOfRangeNotifier } from './out-of-range-notice';
 import { ImpressionNotifier } from './impression-notice';
 import { ExtensionRegistry } from './extensions/registry';
 import { resolvePose, type CameraPose } from './extensions/camera';
-import { passengerFor } from '$lib/fetch/position/probes/passenger';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
+import { passengerFor } from '#lib/fetch/position/probes/passenger.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import {
 	LANDED_KEEP_AWAY_KM,
 	POINT_MIN_DISTANCE,
@@ -220,7 +220,7 @@ import { updateBodyVisibility } from './visibility/update';
 import { createUserLocationMarker, removeUserLocationMarker } from './user-location/marker';
 import { updateUserLocationOcclusion } from './user-location/occlusion';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { jdToDate } from '$lib/time/jd';
+import { jdToDate } from '#lib/time/jd.ts';
 import { advanceFrameTime, frameNow, holdFrameTime } from './animation/frame-time';
 
 /** OrbitControls acts on `touches.ONE` only where it names a one-finger

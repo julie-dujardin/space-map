@@ -14,7 +14,7 @@
  */
 
 import { Color, type Texture } from 'three';
-import { getAtmosphereParams } from '$lib/fetch/atmospheres';
+import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { lunarLambertWeight } from '../surface/photometry';
 import { meanMapColor } from './texture-tint';
 

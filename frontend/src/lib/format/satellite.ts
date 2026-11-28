@@ -1,7 +1,7 @@
-import type { SatelliteCategory } from '$lib/fetch/groups/registry';
-import type { ProbeEventStatus } from '$lib/fetch/objects/object-data';
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
+import type { SatelliteCategory } from '#lib/fetch/groups/registry.ts';
+import type { ProbeEventStatus } from '#lib/fetch/objects/object-data.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 // OpsStatus enum values from data/.../constants/earth_sats/satcat.py
 const OPS_STATUS_NAME: Record<string, () => string> = {

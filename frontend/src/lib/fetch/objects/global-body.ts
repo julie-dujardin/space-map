@@ -5,12 +5,12 @@
  * chunk lands, and for a body the scene never loads at all.
  */
 
-import { ObjectType, type BodyData } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { buildSatrec, type SGP4Inputs } from '$lib/math/orbit/sgp4';
-import { J2000_JD } from '$lib/time/jd';
-import { canBePlaced } from '$lib/fetch/coverage';
-import { AU_KM } from '$lib/math/units';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { buildSatrec, type SGP4Inputs } from '#lib/math/orbit/sgp4.ts';
+import { J2000_JD } from '#lib/time/jd.ts';
+import { canBePlaced } from '#lib/fetch/coverage.ts';
+import { AU_KM } from '#lib/math/units.ts';
 import type { ObjectDetailData } from './object-data';
 
 /** Map a GlobalObjectData.type string (e.g. "asteroid_main_belt") to the ObjectType enum. */

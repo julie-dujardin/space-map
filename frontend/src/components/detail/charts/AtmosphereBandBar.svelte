@@ -3,9 +3,9 @@
 	 *  scale — the tile backdrop for the Structure tab, in the layers and the
 	 *  sky colour its cross-section uses. */
 
-	import { atmosphereProfile } from '$lib/charts/atmosphere-cross-section';
-	import { skyRgb } from '$lib/charts/layer-appearance';
-	import type { AtmosphereStructure } from '$lib/fetch/objects/object-data';
+	import { atmosphereProfile } from '#lib/charts/atmosphere-cross-section.ts';
+	import { skyRgb } from '#lib/charts/layer-appearance.ts';
+	import type { AtmosphereStructure } from '#lib/fetch/objects/object-data.ts';
 
 	interface Props {
 		/** The vertical stack, where anyone has named its boundaries. */

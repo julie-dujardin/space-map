@@ -4,7 +4,7 @@
  * that a close view keeps its precision while that body moves.
  */
 
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 export interface ScenePose {
 	/** The body the vectors are measured from. */

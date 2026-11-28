@@ -2,9 +2,9 @@
 	/** A body's rings drawn edge-on across the full width, with no axis and no
 	 *  labels — the tile backdrop for a system nobody has photographed. */
 
-	import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-	import { loadRingStrips } from '$lib/rings/strip';
-	import { paintRingBar } from '$lib/rings/strip-bar';
+	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+	import { loadRingStrips } from '#lib/rings/strip.ts';
+	import { paintRingBar } from '#lib/rings/strip-bar.ts';
 
 	interface Props {
 		bodyId: string;

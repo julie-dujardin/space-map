@@ -5,8 +5,8 @@
  *  `data/.../export/localization.py` from the type's Wikidata entity, with the
  *  in-repo IAU constants backfilling the four codes that have no entity. */
 
-import * as m from '$lib/paraglide/messages.js';
-import { FEATURE_TYPE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
+import * as m from '#lib/paraglide/messages.js';
+import { FEATURE_TYPE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 
 // Generated keys, looked up dynamically.
 const messages = m as unknown as Record<string, (() => string) | undefined>;

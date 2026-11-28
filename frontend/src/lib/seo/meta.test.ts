@@ -15,7 +15,7 @@ vi.mock('$app/paths', () => ({
 			.replace('/[[name]]', params.name ? `/${params.name}` : '')
 }));
 
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import {
 	catalogueSeo,
 	configureSeoPages,
@@ -27,18 +27,23 @@ import {
 	loadStarSeo,
 	minimalSeo
 } from './meta';
-import { ALPHA_CEN, INDEX, MERGED_HOST, planet } from '$lib/scene/exoplanets/__fixtures__/system';
-import type { PlanetSystem } from '$lib/fetch/extrasolar/planets';
+import {
+	ALPHA_CEN,
+	INDEX,
+	MERGED_HOST,
+	planet
+} from '#lib/scene/exoplanets/__fixtures__/system.ts';
+import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 import {
 	ALIAS,
 	RETIRED,
 	SECOND,
 	STAR,
 	syntheticExport
-} from '$lib/fetch/extrasolar/__fixtures__/synthetic';
+} from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 
-import { GALAXY, galaxyExport } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import * as m from '$lib/paraglide/messages.js';
+import { GALAXY, galaxyExport } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 const ORIGIN = 'https://spacemap.test';
 /** A request for the page: the name in it is not the export's. */

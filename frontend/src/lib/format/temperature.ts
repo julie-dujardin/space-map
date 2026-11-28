@@ -1,4 +1,4 @@
-import { getLocale } from '$lib/paraglide/runtime.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { ltrIsolate } from './bidi';
 import {
 	formatCompactNumber,

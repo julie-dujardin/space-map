@@ -16,13 +16,13 @@
 	import MountainIcon from '@lucide/svelte/icons/mountain';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import { ZoomInIcon, ZoomOutIcon } from '@lucide/svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { PositionedBody } from '$lib/types/objects';
-	import { compareSeed } from '$lib/compare/presets';
-	import { panoramaHref } from '$lib/state/panorama-link';
-	import { TripEntry } from '$lib/travel/trip-entry.svelte';
-	import { isModifiedClick } from '$lib/modified-click';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
+	import { compareSeed } from '#lib/compare/presets.ts';
+	import { panoramaHref } from '#lib/state/panorama-link.ts';
+	import { TripEntry } from '#lib/travel/trip-entry.svelte.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 
 	interface Props {
 		/** The object the panel is about. */

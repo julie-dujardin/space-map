@@ -14,24 +14,24 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Badge } from '$lib/components/ui/badge/index.js';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { Switch } from '$lib/components/ui/switch/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import { tilesBase } from '$lib/fetch/data-base';
-	import { isSearchEnabled, searchDrawable, type ObjectHit } from '$lib/search/client';
-	import { getLocale } from '$lib/host';
-	import { typeLabel } from '$lib/search/format';
-	import { formatKm } from '$lib/format/distance';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { tilesBase } from '#lib/fetch/data-base.ts';
+	import { isSearchEnabled, searchDrawable, type ObjectHit } from '#lib/search/client.ts';
+	import { getLocale } from '#lib/host.ts';
+	import { typeLabel } from '#lib/search/format.ts';
+	import { formatKm } from '#lib/format/distance.ts';
 	import {
 		comparePresetGroups,
 		loadImpressionsPreset,
 		loadStarsPreset,
 		presetOn,
 		type ComparePreset
-	} from '$lib/compare/presets';
-	import { isModifiedClick } from '$lib/modified-click';
+	} from '#lib/compare/presets.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
 	import SearchStatus from '../search/SearchStatus.svelte';
 	import SearchProof from '../search/SearchProof.svelte';
 

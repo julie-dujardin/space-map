@@ -5,12 +5,12 @@
  * route between two stars.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { formatNumber, formatQuantity } from '$lib/format/quantities';
-import { formatDvBrief } from '$lib/travel/format';
-import { jdToDate, LAST_DATE_JD } from '$lib/time/jd';
-import type { InterstellarRefusal, Route } from '$lib/math/travel';
-import type { TravelPanelState } from '$lib/travel/panel.svelte';
+import * as m from '#lib/paraglide/messages.js';
+import { formatNumber, formatQuantity } from '#lib/format/quantities.ts';
+import { formatDvBrief } from '#lib/travel/format.ts';
+import { jdToDate, LAST_DATE_JD } from '#lib/time/jd.ts';
+import type { InterstellarRefusal, Route } from '#lib/math/travel/index.ts';
+import type { TravelPanelState } from '#lib/travel/panel.svelte.ts';
 import { departureNote } from './vehicle-labels';
 
 export interface Blocked {

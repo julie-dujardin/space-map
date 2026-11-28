@@ -3,9 +3,9 @@
  * `focus-link`, since the three lists carry the same group / feature / body
  * split every other drawer link does.
  */
-import { memberEntryKey, type NotableMemberEntry } from '$lib/fetch/objects/object-data';
-import type { LocalizedGroupData } from '$lib/fetch/groups/details';
-import { formatQuantity } from '$lib/format/quantities';
+import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+import type { LocalizedGroupData } from '#lib/fetch/groups/details.ts';
+import { formatQuantity } from '#lib/format/quantities.ts';
 
 /** The row's label: the locale's override, else the exported English name.
  *  Keyed the way the export writes the map — group slug, then feature, then id,

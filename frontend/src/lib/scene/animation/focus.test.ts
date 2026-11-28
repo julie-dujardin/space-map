@@ -1,5 +1,5 @@
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import type { LookOrbitControls } from '$lib/scene/camera/look-controls';
+import type { LookOrbitControls } from '#lib/scene/camera/look-controls.ts';
 import { describe, expect, it } from 'vitest';
 import {
 	prepareAim,

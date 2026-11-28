@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { SceneRenderer } from '$lib/scene/renderer';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { getSettings } from '$lib/state/settings.svelte';
+	import type { SceneRenderer } from '#lib/scene/renderer.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
 	import {
 		currentAtmosphereConfig,
 		QUALITY_FLAGS,
 		resolveAtmosphereTier,
 		type AtmosphereQualityConfig,
 		type AtmosphereQualityFlag
-	} from '$lib/scene/objects/surface/atmosphere-quality';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { PointingAxis, PointingSpec, PointingTarget } from '$lib/math/orientation';
-	import { TILT_TUNING_DEFAULTS, type TiltTuning } from '$lib/scene/camera/two-finger';
+	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { PointingAxis, PointingSpec, PointingTarget } from '#lib/math/orientation.ts';
+	import { TILT_TUNING_DEFAULTS, type TiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 	interface Props {
 		getRenderer: () => SceneRenderer | undefined;

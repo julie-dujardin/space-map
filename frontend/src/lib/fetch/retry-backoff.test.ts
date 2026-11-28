@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 
 /** No jitter: `random` at its midpoint. */
 const steady = (onDue?: (key: string) => void) => new RetryBackoff<string>(onDue, () => 0.5);

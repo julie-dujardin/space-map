@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { AU_SCALE } from '$lib/math/units';
-import { BodyIndex } from '$lib/scene/state/bodies.svelte';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { BodyIndex } from '#lib/scene/state/bodies.svelte.ts';
 import { VisibilityController } from './controller.svelte';
 import { VISIBILITY } from './thresholds';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
 
 /**
  * Probe visibility splits on whether the probe is captured, not on whether it's

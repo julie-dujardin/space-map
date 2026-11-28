@@ -1,16 +1,16 @@
 import { error } from '@sveltejs/kit';
-import { browser } from '$app/environment';
-import { bodyHref, groupHref } from '$lib/state/page-href';
-import { BODY_ROUTE_TYPES, UrlType, objectIdOfRoute } from '$lib/state/view';
+import { browser } from '$app/env';
+import { bodyHref, groupHref } from '#lib/state/page-href.ts';
+import { BODY_ROUTE_TYPES, UrlType, objectIdOfRoute } from '#lib/state/view.ts';
 import {
 	catalogueSeo,
 	extrasolarSeo,
 	loadGroupSeo,
 	loadObjectSeo,
 	loadStarSeo
-} from '$lib/seo/meta';
-import { tilesBase } from '$lib/fetch/data-base';
-import { SKY_CONSTELLATION_SLUG_PREFIX } from '$lib/fetch/groups/registry';
+} from '#lib/seo/meta.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { SKY_CONSTELLATION_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, url }) => {

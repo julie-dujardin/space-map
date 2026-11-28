@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AU_SCALE } from '$lib/math/units';
+import { AU_SCALE } from '#lib/math/units.ts';
 import { anchorDistanceKm, anchorOffsetKm, subsolarPoint, sunlightAt, type Ball } from './measure';
 import { resolveAnchor } from './anchor';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 const AU_KM = 149597870.7;
 const JD = 2461300.5;

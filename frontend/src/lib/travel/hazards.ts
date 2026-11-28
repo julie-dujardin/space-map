@@ -49,11 +49,11 @@ import {
 	type TravelBody,
 	type Vec3,
 	type Vehicle
-} from '$lib/math/travel';
-import { SEC_PER_DAY } from '$lib/math/travel/constants';
-import { crossingWindow } from '$lib/math/travel/path-sample';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { AU_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+} from '#lib/math/travel/index.ts';
+import { SEC_PER_DAY } from '#lib/math/travel/constants.ts';
+import { crossingWindow } from '#lib/math/travel/path-sample.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { AU_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import { sunsAt } from './sunlight';
 
 export type HazardKind =

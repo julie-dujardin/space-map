@@ -6,7 +6,7 @@ import type {
 	PlanetHost,
 	PlanetIndexFile,
 	PlanetSystem
-} from '$lib/fetch/extrasolar/planets';
+} from '#lib/fetch/extrasolar/planets.ts';
 
 export function host(id: number, planets: number[]): PlanetHost {
 	return {

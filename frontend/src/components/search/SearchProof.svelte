@@ -1,8 +1,8 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { ClassValue } from 'svelte/elements';
-	import * as m from '$lib/paraglide/messages.js';
-	import { dismissProof, proofSlot, proofState } from '$lib/search/proof.svelte';
+	import * as m from '#lib/paraglide/messages.js';
+	import { dismissProof, proofSlot, proofState } from '#lib/search/proof.svelte.ts';
 
 	type Props = {
 		/** A card over the page, for a page with no search box to hold the widget. */

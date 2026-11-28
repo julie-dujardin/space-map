@@ -3,8 +3,8 @@
   and asks again each minute.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { backends, probe } from '$lib/status/backends';
+	import * as m from '#lib/paraglide/messages.js';
+	import { backends, probe } from '#lib/status/backends.ts';
 
 	const REFRESH_MS = 60_000;
 	const EM_DASH = '—';

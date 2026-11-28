@@ -1,24 +1,24 @@
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { pointOf } from '$lib/fetch/extrasolar/systems';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { pointOf } from '#lib/fetch/extrasolar/systems.ts';
 import {
 	SYSTEM_SLUG,
 	astrometricOrbit,
 	homeRow,
 	type ExtrasolarRecord
-} from '$lib/fetch/extrasolar/lookup';
-import { isGalaxy } from '$lib/fetch/extrasolar/galaxies';
-import { galacticNorthVector } from '$lib/scene/camera/north-reference';
-import { planeView } from '$lib/scene/exoplanets/view';
-import { PC_SCENE } from '$lib/scene/starfield/tree';
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
+import { planeView } from '#lib/scene/exoplanets/view.ts';
+import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
 import {
 	drawnAbsoluteG,
 	renderBpRp,
 	starPlace,
 	starRadiusKm,
 	starTeff
-} from '$lib/scene/starfield/record';
+} from '#lib/scene/starfield/record.ts';
 
 /** The camera's distance from a star it frames, scene units: 1,000 AU. A
  *  star there outshines the sky around it, and its neighbours stay a sky. */

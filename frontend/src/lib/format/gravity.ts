@@ -1,6 +1,6 @@
-import * as m from '$lib/paraglide/messages.js';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
-import { G0_M_S2 } from '$lib/math/travel/constants';
+import * as m from '#lib/paraglide/messages.js';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { G0_M_S2 } from '#lib/math/travel/constants.ts';
 import { formatUnit, joinParts, scientificNotation, sigFigures } from './quantities';
 
 // The two rungs the export's Wikidata acceleration ladder actually emits.

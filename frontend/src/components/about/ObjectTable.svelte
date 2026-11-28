@@ -4,15 +4,15 @@
   sources.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import { resolve } from '$app/paths';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { getLocale, locales } from '$lib/paraglide/runtime.js';
-	import { formatBytes } from '$lib/format/bytes';
-	import { categoryLabel } from '$lib/format/group';
-	import { LOCALE_NAMES } from '$lib/format/locale-names';
-	import { formatPercent, ucfirst } from '$lib/format/quantities';
-	import { sourceLinks } from '$lib/about/object-sources';
+	import { getLocale, locales } from '#lib/paraglide/runtime.js';
+	import { formatBytes } from '#lib/format/bytes.ts';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import { LOCALE_NAMES } from '#lib/format/locale-names.ts';
+	import { formatPercent, ucfirst } from '#lib/format/quantities.ts';
+	import { sourceLinks } from '#lib/about/object-sources.ts';
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
@@ -25,9 +25,9 @@
 		CAT_SATELLITES,
 		CAT_STARS,
 		CAT_SURFACE_FEATURES
-	} from '$lib/fetch/groups/registry';
-	import { groupHref } from '$lib/state/page-href';
-	import type { ObjectKind } from '$lib/about/data-payload';
+	} from '#lib/fetch/groups/registry.ts';
+	import { groupHref } from '#lib/state/page-href.ts';
+	import type { ObjectKind } from '#lib/about/data-payload.ts';
 
 	interface Props {
 		kinds: ObjectKind[];

@@ -12,16 +12,16 @@ import {
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { fetchObjectDetail, type ProbeEvent } from '$lib/fetch/objects/object-data';
-import { createAttitudeTrack } from '$lib/fetch/attitude/track';
-import { versionedUrl } from '$lib/fetch/data-base';
-import { textureAllowed } from '$lib/host';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, effectiveRadiusKm, type PositionedBody } from '$lib/types/objects';
-import { kmToScene, sceneToKm } from '$lib/math/units';
-import { applyOrientation, frameMapQuaternion, type LandedHeading } from '$lib/math/orientation';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import { OrbitalSource } from '$lib/fetch/position/format';
+import { fetchObjectDetail, type ProbeEvent } from '#lib/fetch/objects/object-data.ts';
+import { createAttitudeTrack } from '#lib/fetch/attitude/track.ts';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { textureAllowed } from '#lib/host.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
+import { kmToScene, sceneToKm } from '#lib/math/units.ts';
+import { applyOrientation, frameMapQuaternion, type LandedHeading } from '#lib/math/orientation.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import type { BodyObjects } from '../../types';
 import { setLabelAnnotation } from '../../label/annotations';
 import { applyShapeModelMaterial, makeShapeModelMaterial, setShapeModelMap } from './model-texture';
@@ -56,7 +56,7 @@ export type ModelTier = 'low' | 'high';
 export interface ModelTierExport {
 	credit: ModelCredit;
 	/** Who may serve this mesh, on the textures' ladder (`textureAllowed` in
-	 *  `$lib/host`). Absent is anyone. */
+	 *  `#lib/host.ts`). Absent is anyone. */
 	distribution?: string;
 	/** This mesh's real longest dimension (m), for sizing it against scene
 	 *  units. Per tier because the two tiers can be different meshes. */

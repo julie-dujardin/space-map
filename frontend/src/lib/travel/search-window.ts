@@ -14,7 +14,7 @@ import type {
 	EndOrbit,
 	PorkchopOptions,
 	TravelBody
-} from '$lib/math/travel';
+} from '#lib/math/travel/index.ts';
 import {
 	fastestArcDays,
 	hohmannArcDays,
@@ -23,7 +23,7 @@ import {
 	synodicPeriodDays,
 	systemArcBounds,
 	transferScale
-} from '$lib/math/travel';
+} from '#lib/math/travel/index.ts';
 import type { TimeMode } from './trip';
 
 /** Beyond this the grid is too coarse to resolve a window; slow pairs get capped. */

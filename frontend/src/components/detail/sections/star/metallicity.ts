@@ -8,9 +8,9 @@
  * display, so they live here and not in the export.
  */
 
-import type { TableRow } from '$lib/fetch/extrasolar/lookup';
-import { plusMinus, withBounds } from '$lib/format/star';
-import { absoluteG, isCompact, photometricBpRp } from '$lib/scene/starfield/record';
+import type { TableRow } from '#lib/fetch/extrasolar/lookup.ts';
+import { plusMinus, withBounds } from '#lib/format/star.ts';
+import { absoluteG, isCompact, photometricBpRp } from '#lib/scene/starfield/record.ts';
 
 /** The XP [M/H] holds below this observed BP − RP, the outer limit of Andrae,
  *  Rix & Chandra 2023 (Sect. 3.5). Above 1.5 it runs about 0.15 dex low, but

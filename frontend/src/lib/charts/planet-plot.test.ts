@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { PlanetPlotFile } from '$lib/fetch/groups/planet-plot';
+import type { PlanetPlotFile } from '#lib/fetch/groups/planet-plot.ts';
 import {
 	logDomain,
 	logExtent,

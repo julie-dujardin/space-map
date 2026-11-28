@@ -2,10 +2,10 @@
  *  shape, so the drawer's header/description/links sections consume one type
  *  regardless of what's focused. */
 
-import type { ObjectDetailData } from '$lib/fetch/objects/object-data';
-import type { FeatureDetailData } from '$lib/fetch/nomenclature/details';
-import type { GroupDetailData } from '$lib/fetch/groups/details';
-import { groupPageName } from '$lib/state/page-name';
+import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import type { FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
+import { groupPageName } from '#lib/state/page-name.ts';
 
 export function featureDetailToObjectData(
 	detail: FeatureDetailData,

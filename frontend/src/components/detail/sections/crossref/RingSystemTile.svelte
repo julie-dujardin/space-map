@@ -6,9 +6,9 @@
 	 *  see `TILE_PICTURE` — the ring plane stands in, drawn from the same
 	 *  profiles the chart uses. */
 
-	import * as m from '$lib/paraglide/messages.js';
-	import { fetchObjectDetail, type GlobalObjectData } from '$lib/fetch/objects/object-data';
-	import { pickImageUrl } from '$lib/fetch/objects/images';
+	import * as m from '#lib/paraglide/messages.js';
+	import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+	import { pickImageUrl } from '#lib/fetch/objects/images.ts';
 	import RingStripBar from '../../charts/RingStripBar.svelte';
 	import BodyTile from './BodyTile.svelte';
 

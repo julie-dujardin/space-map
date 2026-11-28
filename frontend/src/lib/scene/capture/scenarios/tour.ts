@@ -7,10 +7,10 @@
  * 78° up over Ius Chasma at sunset and Pan over Saturn's dusk side.
  */
 
-import { AU_KM, kmToScene } from '$lib/math/units';
-import { SUN_ID } from '$lib/constants';
-import type { Vec3 } from '$lib/scene/animation/math';
-import type { MapLayerId } from '$lib/scene/layers';
+import { AU_KM, kmToScene } from '#lib/math/units.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
+import type { MapLayerId } from '#lib/scene/layers.ts';
 import { daysOver, pieceClock, type Piece } from '../clock';
 import { flight, keyed, solarTrack, through, travel, type SolarTrackParams } from '../moves';
 import {

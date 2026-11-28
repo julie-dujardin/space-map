@@ -1,10 +1,10 @@
 /** A body's panorama coverage as the galleries draw it: one traverse per craft,
  *  carrying only the stops a reader can open. */
 
-import { fetchObjectDetail, type PanoramaEntry } from '$lib/fetch/objects/object-data';
-import { fetchPanoramaIndex, type PanoramaBodySummary } from '$lib/fetch/panoramas';
-import * as m from '$lib/paraglide/messages.js';
-import { capitalize } from '$lib/search/format';
+import { fetchObjectDetail, type PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import { fetchPanoramaIndex, type PanoramaBodySummary } from '#lib/fetch/panoramas.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { capitalize } from '#lib/search/format.ts';
 
 export interface Traverse {
 	mission: string;

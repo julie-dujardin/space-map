@@ -7,9 +7,15 @@
  * serves it as it is.
  */
 
-import { chartFraction, levelForStep, planWindows, stepOfLevel } from '$lib/flatmap/tile-plan';
-import type { Vec3 } from '$lib/math/travel/vec3';
-import { CHART_FOLDER, MAP, chartColumns, chartRows, type Chart } from '$lib/scene/lod/tile-window';
+import { chartFraction, levelForStep, planWindows, stepOfLevel } from '#lib/flatmap/tile-plan.ts';
+import type { Vec3 } from '#lib/math/travel/vec3.ts';
+import {
+	CHART_FOLDER,
+	MAP,
+	chartColumns,
+	chartRows,
+	type Chart
+} from '#lib/scene/lod/tile-window.ts';
 import { centreScaleDeg, directionAt, project, type ChartFrame } from './frame';
 import { PEAK_SHARE, tapsPerSide } from './sky';
 

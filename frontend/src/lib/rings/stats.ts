@@ -3,7 +3,7 @@
  * them: the Rings tab's stat cards and the Overview section's rows.
  */
 
-import type { RingMass } from '$lib/fetch/objects/object-data';
+import type { RingMass } from '#lib/fetch/objects/object-data.ts';
 import {
 	formatBound,
 	formatNumber,
@@ -12,7 +12,7 @@ import {
 	powerOfTen,
 	powerUnit,
 	type Parts
-} from '$lib/format/quantities';
+} from '#lib/format/quantities.ts';
 
 /** Mass with the hedges its source published, in kilograms and a power of
  *  ten as every body's is ("1.54×10¹⁹ kg"). `note` carries only the

@@ -17,21 +17,29 @@
  * Distances are kilometres and angles are degrees throughout.
  */
 
-import { configureHost, host, type CoreMessages, type HostOverrides } from '$lib/host';
-import type { Control } from '$lib/scene/controls';
-import { SpaceMap, type SpaceMapOptions, type MapEvents } from '$lib/scene/space-map.svelte';
-import { atmosphereBootSettled } from '$lib/scene/perf/atmosphere-calibration';
-import { defaultSceneSettings } from '$lib/scene/settings.svelte';
-import { dateToJD, jdToDate } from '$lib/time/jd';
-import { FlatMap, type FlatMapEvents, type FlatMapOptions } from '$lib/flatmap/flat-map';
+import { configureHost, host, type CoreMessages, type HostOverrides } from '#lib/host.ts';
+import type { Control } from '#lib/scene/controls.ts';
+import { SpaceMap, type SpaceMapOptions, type MapEvents } from '#lib/scene/space-map.svelte.ts';
+import { atmosphereBootSettled } from '#lib/scene/perf/atmosphere-calibration.ts';
+import { defaultSceneSettings } from '#lib/scene/settings.svelte.ts';
+import { dateToJD, jdToDate } from '#lib/time/jd.ts';
+import { FlatMap, type FlatMapEvents, type FlatMapOptions } from '#lib/flatmap/flat-map.ts';
 import {
 	PanoramaView,
 	type PanoramaViewEvents,
 	type PanoramaViewOptions
-} from '$lib/panorama/view';
-import { SystemMap, type SystemMapEvents, type SystemMapOptions } from '$lib/systemmap/system-map';
-import { StarChart, type StarChartEvents, type StarChartOptions } from '$lib/star-chart/star-chart';
-import { StarChartError } from '$lib/fetch/extrasolar/figures';
+} from '#lib/panorama/view.ts';
+import {
+	SystemMap,
+	type SystemMapEvents,
+	type SystemMapOptions
+} from '#lib/systemmap/system-map.ts';
+import {
+	StarChart,
+	type StarChartEvents,
+	type StarChartOptions
+} from '#lib/star-chart/star-chart.ts';
+import { StarChartError } from '#lib/fetch/extrasolar/figures.ts';
 import { AttributionControl } from './controls/attribution.svelte';
 import { FlatAttributionControl } from './controls/flat-attribution';
 import { PanoramaAttributionControl } from './controls/panorama-attribution';
@@ -420,48 +428,53 @@ export type {
 	MapEvents,
 	MapGesture,
 	SpaceMapOptions
-} from '$lib/scene/space-map.svelte';
-export { GestureHandler } from '$lib/interaction/gesture';
-export { MAP_LAYERS } from '$lib/scene/layers';
-export type { MapLayerId } from '$lib/scene/layers';
-export type { Body, BodyType, OrbitClass } from '$lib/scene/body-view';
-export type { SimClock } from '$lib/scene/state/clock.svelte';
-export type { Control, ControlPosition } from '$lib/scene/controls';
-export type { PageSky, SceneSettings } from '$lib/scene/settings.svelte';
-export type { Anchor, InertialAnchor, OffsetKm, SurfaceAnchor } from '$lib/scene/extensions/anchor';
-export type { Marker, MarkerOptions } from '$lib/scene/extensions/marker';
-export type { CameraHold, CameraPose } from '$lib/scene/extensions/camera';
-export type { Polyline, PolylineOptions } from '$lib/scene/extensions/polyline';
-export type { Polygon, PolygonOptions } from '$lib/scene/extensions/polygon';
-export type { Circle, CircleOptions } from '$lib/scene/extensions/circle';
-export type { Label, LabelOptions } from '$lib/scene/extensions/label';
-export type { Icon, IconOptions } from '$lib/scene/extensions/icon';
+} from '#lib/scene/space-map.svelte.ts';
+export { GestureHandler } from '#lib/interaction/gesture.ts';
+export { MAP_LAYERS } from '#lib/scene/layers.ts';
+export type { MapLayerId } from '#lib/scene/layers.ts';
+export type { Body, BodyType, OrbitClass } from '#lib/scene/body-view.ts';
+export type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+export type { Control, ControlPosition } from '#lib/scene/controls.ts';
+export type { PageSky, SceneSettings } from '#lib/scene/settings.svelte.ts';
+export type {
+	Anchor,
+	InertialAnchor,
+	OffsetKm,
+	SurfaceAnchor
+} from '#lib/scene/extensions/anchor.ts';
+export type { Marker, MarkerOptions } from '#lib/scene/extensions/marker.ts';
+export type { CameraHold, CameraPose } from '#lib/scene/extensions/camera.ts';
+export type { Polyline, PolylineOptions } from '#lib/scene/extensions/polyline.ts';
+export type { Polygon, PolygonOptions } from '#lib/scene/extensions/polygon.ts';
+export type { Circle, CircleOptions } from '#lib/scene/extensions/circle.ts';
+export type { Label, LabelOptions } from '#lib/scene/extensions/label.ts';
+export type { Icon, IconOptions } from '#lib/scene/extensions/icon.ts';
 export type {
 	SurfaceCircleOptions,
 	SurfacePolygonOptions,
 	SurfacePolylineOptions,
 	SurfaceShape,
 	SurfaceShapeOptions
-} from '$lib/scene/extensions/surface';
-export type { Shape, ShapeStyle } from '$lib/scene/extensions/style';
+} from '#lib/scene/extensions/surface.ts';
+export type { Shape, ShapeStyle } from '#lib/scene/extensions/style.ts';
 export type {
 	MapObject,
 	MapObjectModel,
 	MapObjectOptions,
 	MapObjects
-} from '$lib/scene/extensions/objects';
-export { elements, fixed, kmToAu, samples, tle } from '$lib/scene/extensions/trajectory';
+} from '#lib/scene/extensions/objects.ts';
+export { elements, fixed, kmToAu, samples, tle } from '#lib/scene/extensions/trajectory.ts';
 export type {
 	ElementsOptions,
 	SamplesOptions,
 	TrajectorySample
-} from '$lib/scene/extensions/trajectory';
-export type { OrbitalElements } from '$lib/types/objects';
-export type { BodyAppearance } from '$lib/scene/objects/body/appearance';
-export { circlePoints, planeBasis } from '$lib/scene/extensions/geometry';
-export type { CirclePointsOptions } from '$lib/scene/extensions/geometry';
+} from '#lib/scene/extensions/trajectory.ts';
+export type { OrbitalElements } from '#lib/types/objects.ts';
+export type { BodyAppearance } from '#lib/scene/objects/body/appearance.ts';
+export { circlePoints, planeBasis } from '#lib/scene/extensions/geometry.ts';
+export type { CirclePointsOptions } from '#lib/scene/extensions/geometry.ts';
 // The map's measures without a map, at a date of the page's choosing.
-export { distanceKm, offsetKm, subsolarPoint, sunlight } from '$lib/scene/extensions/ephemeris';
+export { distanceKm, offsetKm, subsolarPoint, sunlight } from '#lib/scene/extensions/ephemeris.ts';
 export type {
 	CoverageEdge,
 	ArtistImpressionNotice,
@@ -470,7 +483,7 @@ export type {
 	NoticeTopic,
 	OutOfRangeNotice,
 	UncoveredBodies
-} from '$lib/scene/notice';
+} from '#lib/scene/notice.ts';
 
 // -- the flat map -------------------------------------------------------------
 export type {
@@ -478,14 +491,19 @@ export type {
 	FlatMapGesture,
 	FlatMapOptions,
 	FlatViewState
-} from '$lib/flatmap/flat-map';
-export type { Extent, Projection, ProjectionId, ProjectionOptions } from '$lib/flatmap/projection';
-export { createProjection, PROJECTION_IDS, projectionAspect } from '$lib/flatmap/projection';
-export type { Interpolation, LonLat } from '$lib/flatmap/geometry';
-export { boxRing, graticule, pathFor, smallCircle } from '$lib/flatmap/geometry';
-export { Viewport } from '$lib/flatmap/view';
-export type { FlatMapLimits, ViewState } from '$lib/flatmap/view';
-export type { Layer, LayerCredit, LayerInfo, VectorLayer } from '$lib/flatmap/layers';
+} from '#lib/flatmap/flat-map.ts';
+export type {
+	Extent,
+	Projection,
+	ProjectionId,
+	ProjectionOptions
+} from '#lib/flatmap/projection.ts';
+export { createProjection, PROJECTION_IDS, projectionAspect } from '#lib/flatmap/projection.ts';
+export type { Interpolation, LonLat } from '#lib/flatmap/geometry.ts';
+export { boxRing, graticule, pathFor, smallCircle } from '#lib/flatmap/geometry.ts';
+export { Viewport } from '#lib/flatmap/view.ts';
+export type { FlatMapLimits, ViewState } from '#lib/flatmap/view.ts';
+export type { Layer, LayerCredit, LayerInfo, VectorLayer } from '#lib/flatmap/layers.ts';
 // The flat map's shapes are named apart from the scene's: a host can hold both
 // maps on one page, and `Marker` there is an element pinned in three
 // dimensions, not a dot on a surface. Where the two maps draw the same thing,
@@ -499,7 +517,7 @@ export type {
 	PolygonOptions as FlatPolygonOptions,
 	PolylineOptions as FlatPolylineOptions,
 	ShapeStyle as FlatShapeStyle
-} from '$lib/flatmap/overlay';
+} from '#lib/flatmap/overlay.ts';
 
 // -- the panoramas ------------------------------------------------------------
 export type {
@@ -509,28 +527,28 @@ export type {
 	PanoramaViewOptions,
 	PanoramaViewState,
 	ScreenAnchor
-} from '$lib/panorama/view';
-export type { PanoramaEntry } from '$lib/fetch/objects/object-data';
-export { fetchPanoramaIndex, fetchPanoramas } from '$lib/fetch/panoramas';
-export { isViewable } from '$lib/fetch/objects/object-data';
-export type { PanoramaBodySummary, PanoramaMissionSummary } from '$lib/fetch/panoramas';
-export type { Neighbour, Neighbours } from '$lib/panorama/traverse';
+} from '#lib/panorama/view.ts';
+export type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+export { fetchPanoramaIndex, fetchPanoramas } from '#lib/fetch/panoramas.ts';
+export { isViewable } from '#lib/fetch/objects/object-data.ts';
+export type { PanoramaBodySummary, PanoramaMissionSummary } from '#lib/fetch/panoramas.ts';
+export type { Neighbour, Neighbours } from '#lib/panorama/traverse.ts';
 export {
 	bearingDeg,
 	findPanorama,
 	groundDistanceM,
 	neighboursOf,
 	panoramaAt
-} from '$lib/panorama/traverse';
+} from '#lib/panorama/traverse.ts';
 
 // -- the system map -----------------------------------------------------------
-export type { SystemMapEvents, SystemMapOptions } from '$lib/systemmap/system-map';
+export type { SystemMapEvents, SystemMapOptions } from '#lib/systemmap/system-map.ts';
 export type {
 	SystemMapPlace,
 	SystemMapTarget,
 	SystemMapView,
 	SystemMapZone
-} from '$lib/systemmap/views';
+} from '#lib/systemmap/views.ts';
 
 // -- the star chart -----------------------------------------------------------
 export type {
@@ -542,10 +560,10 @@ export type {
 	StarChartOverlay,
 	StarChartStandIn,
 	StarChartStar
-} from '$lib/star-chart/star-chart';
-export { projectStarChart } from '$lib/star-chart/star-chart';
-export type { ChartFrame as StarChartFrame } from '$lib/star-chart/frame';
-export type { StarChartErrorReason } from '$lib/fetch/extrasolar/figures';
+} from '#lib/star-chart/star-chart.ts';
+export { projectStarChart } from '#lib/star-chart/star-chart.ts';
+export type { ChartFrame as StarChartFrame } from '#lib/star-chart/frame.ts';
+export type { StarChartErrorReason } from '#lib/fetch/extrasolar/figures.ts';
 
 // -- the host seam ------------------------------------------------------------
-export type { CoreMessages, Host, HostOverrides } from '$lib/host';
+export type { CoreMessages, Host, HostOverrides } from '#lib/host.ts';

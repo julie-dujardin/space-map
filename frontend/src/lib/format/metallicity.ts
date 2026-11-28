@@ -1,6 +1,6 @@
 /** A metallicity in dex against the Sun's, as a multiple either way. */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { ltrIsolate } from './bidi';
 import { atParity, sigFigures } from './quantities';
 

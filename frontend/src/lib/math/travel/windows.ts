@@ -6,7 +6,7 @@
  * like Mars gets windows that drift and vary in cost the way real ones do.
  */
 
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 import type { TravelBody } from './body';
 import { GM_SUN_KM3_S2, SEC_PER_DAY } from './constants';
 import { elementsToState } from './state';

@@ -10,8 +10,8 @@
  * event.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import type { EntityRef, ProbeEvent } from '$lib/fetch/objects/object-data';
+import * as m from '#lib/paraglide/messages.js';
+import type { EntityRef, ProbeEvent } from '#lib/fetch/objects/object-data.ts';
 import { eventDay, eventLabel, flybyPurposeLabel, formatIsoDay } from './event-labels';
 
 export interface ActivityLine {

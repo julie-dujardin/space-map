@@ -10,23 +10,23 @@
 -->
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import {
 		fetchObjectDetail,
 		isViewable,
 		type PanoramaEntry
-	} from '$lib/fetch/objects/object-data';
-	import { panoramaPreviewUrl } from '$lib/fetch/panoramas';
-	import { formatIsoDate } from '$lib/format/date';
-	import { capitalize } from '$lib/search/format';
-	import type { SpaceMap } from '$lib/scene/space-map.svelte';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import { effectiveRadiusKm, type PositionedBody } from '$lib/types/objects';
-	import { OrbitalSource } from '$lib/fetch/position/format';
-	import { TraverseTrace } from '$lib/panorama/trace';
-	import { crewName } from '$lib/panorama/traverses';
-	import { panoramaHref } from '$lib/state/panorama-link';
-	import { getSettings } from '$lib/state/settings.svelte';
+	} from '#lib/fetch/objects/object-data.ts';
+	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { capitalize } from '#lib/search/format.ts';
+	import type { SpaceMap } from '#lib/scene/space-map.svelte.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
+	import { OrbitalSource } from '#lib/fetch/position/format.ts';
+	import { TraverseTrace } from '#lib/panorama/trace.ts';
+	import { crewName } from '#lib/panorama/traverses.ts';
+	import { panoramaHref } from '#lib/state/panorama-link.ts';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
 
 	interface Props {
 		map: SpaceMap;

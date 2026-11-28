@@ -5,10 +5,10 @@
  */
 
 import { env } from '$env/dynamic/public';
-import type { AboutData } from '$lib/about/data-payload';
-import { dataBase, tileRoot, tilesBase } from '$lib/fetch/data-base';
-import { host } from '$lib/host';
-import * as m from '$lib/paraglide/messages.js';
+import type { AboutData } from '#lib/about/data-payload.ts';
+import { dataBase, tileRoot, tilesBase } from '#lib/fetch/data-base.ts';
+import { host } from '#lib/host.ts';
+import * as m from '#lib/paraglide/messages.js';
 
 export interface Backend {
 	id: string;

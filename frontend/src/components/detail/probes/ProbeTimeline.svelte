@@ -9,15 +9,15 @@
   craft to draw at.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import TimelineStrip from '../../timeline/TimelineStrip.svelte';
-	import { fetchObjectDetail, type ProbeEvents } from '$lib/fetch/objects/object-data';
-	import type { Coverage } from '$lib/fetch/metadata';
-	import { coverageGaps, eventStripItems } from '$lib/probes/event-timeline';
-	import { localizeTargets } from '$lib/probes/target-list';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { stepEntryIndex } from '$lib/timeline/axis';
-	import { TripPlayback } from '$lib/travel/playback.svelte';
+	import { fetchObjectDetail, type ProbeEvents } from '#lib/fetch/objects/object-data.ts';
+	import type { Coverage } from '#lib/fetch/metadata.ts';
+	import { coverageGaps, eventStripItems } from '#lib/probes/event-timeline.ts';
+	import { localizeTargets } from '#lib/probes/target-list.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { stepEntryIndex } from '#lib/timeline/axis.ts';
+	import { TripPlayback } from '#lib/travel/playback.svelte.ts';
 
 	interface Props {
 		/** The focused probe's object id. */

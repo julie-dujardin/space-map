@@ -13,8 +13,8 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget
 } from 'three';
-import type { BodyObjects } from '$lib/scene/types';
-import { isReversedDepth } from '$lib/scene/setup/depth-mode';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import { isReversedDepth } from '#lib/scene/setup/depth-mode.ts';
 import { shareCameraRelative } from './camera-relative';
 
 /**

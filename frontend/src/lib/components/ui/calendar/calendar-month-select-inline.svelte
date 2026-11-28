@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { DateFormatter, type DateValue } from '@internationalized/date';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { cn } from '$lib/utils.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area';
+	import { cn } from '#lib/utils.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.ts';
 	import { centreInList } from './centre-in-list';
-	import { calendarDateFormat } from '$lib/time/calendars';
-	import { pickerDateToUtcNoon } from '$lib/time/calendars/picker';
+	import { calendarDateFormat } from '#lib/time/calendars/index.ts';
+	import { pickerDateToUtcNoon } from '#lib/time/calendars/picker.ts';
 	import { tick } from 'svelte';
 
 	type MonthFormat = Intl.DateTimeFormatOptions['month'] | ((month: number) => string);

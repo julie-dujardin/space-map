@@ -7,11 +7,11 @@
  * hazard *types* from it so the map isn't dragged into the trajectory kernel.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { ltrIsolate, quantityIsolate } from '$lib/format/bidi';
-import { lengthParts, smallLengthParts } from '$lib/format/distance';
-import { formatDurationNarrow, SECONDS_PER_DAY } from '$lib/format/duration';
-import { formatJoules, formatJoulesWithTnt } from '$lib/format/energy';
+import * as m from '#lib/paraglide/messages.js';
+import { ltrIsolate, quantityIsolate } from '#lib/format/bidi.ts';
+import { lengthParts, smallLengthParts } from '#lib/format/distance.ts';
+import { formatDurationNarrow, SECONDS_PER_DAY } from '#lib/format/duration.ts';
+import { formatJoules, formatJoulesWithTnt } from '#lib/format/energy.ts';
 import {
 	asPercent,
 	fixed,
@@ -21,17 +21,21 @@ import {
 	percentParts,
 	sigFigures,
 	spanFields
-} from '$lib/format/quantities';
-import { formatKelvin } from '$lib/format/temperature';
-// Leaf modules, not the `$lib/math/travel` barrel. This file is on the map's
+} from '#lib/format/quantities.ts';
+import { formatKelvin } from '#lib/format/temperature.ts';
+// Leaf modules, not the `#lib/math/travel` barrel. This file is on the map's
 // chunk, and the barrel brings the trajectory solvers with it.
-import { MEASURED_GRAIN_RADIUS_M } from '$lib/math/travel/dust';
+import { MEASURED_GRAIN_RADIUS_M } from '#lib/math/travel/dust.ts';
 import {
 	BELT_MODEL_UNCERTAINTY_FACTOR,
 	cancerRiskFraction,
 	lethalDoseFraction
-} from '$lib/math/travel/radiation';
-import { CONCRETE_CAP_M, ISS_DOSE_SV_PER_DAY, type RadiationShield } from '$lib/math/travel/shield';
+} from '#lib/math/travel/radiation.ts';
+import {
+	CONCRETE_CAP_M,
+	ISS_DOSE_SV_PER_DAY,
+	type RadiationShield
+} from '#lib/math/travel/shield.ts';
 import type { AdjustedHazard, Hazard, HazardKind, LabelledHazard } from './hazards';
 import { equilibriumTempK } from './sunlight';
 import { formatDv, formatDvBrief, formatGray, formatSievert } from './format';

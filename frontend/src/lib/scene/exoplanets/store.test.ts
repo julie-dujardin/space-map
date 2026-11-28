@@ -3,17 +3,17 @@ import {
 	PlanetCatalogue,
 	type PlanetIndexFile,
 	type PlanetSystem
-} from '$lib/fetch/extrasolar/planets';
-import type { ExtrasolarMetadata } from '$lib/fetch/extrasolar/files';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { sphericalToCartesian } from '$lib/math/spherical';
-import { AU_SCALE } from '$lib/math/units';
-import type { PromotionRegistry } from '$lib/scene/focus/promotion';
-import { ensureExtrasolarBody } from '$lib/scene/setup/extrasolar';
-import { treeToScene } from '$lib/scene/starfield/tree';
-import { BodyIndex } from '$lib/scene/state/bodies.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
+} from '#lib/fetch/extrasolar/planets.ts';
+import type { ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { sphericalToCartesian } from '#lib/math/spherical.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
+import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
+import { treeToScene } from '#lib/scene/starfield/tree.ts';
+import { BodyIndex } from '#lib/scene/state/bodies.svelte.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import { ExoplanetStore } from './store';
 import { ExoplanetSystems } from './systems';
 import { FRAME_ELEVATION_DEG, frameDirection, orbitNormal } from './view';
@@ -30,7 +30,7 @@ const PAIR = 3 * 2 ** 24 + 5;
 const PAIR_A = 2 ** 24 + 9;
 const PAIR_PLACE: [number, number, number] = [10, -20, 30];
 
-vi.mock('$lib/scene/setup/extrasolar', () => ({
+vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 	// A star body at a fixed place, as the record lookup makes it.
 	ensureExtrasolarBody: vi.fn(async (ctx: ContextManager, objectId: string) => {
 		const id = Number(objectId.slice(2));

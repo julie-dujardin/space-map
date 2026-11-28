@@ -5,8 +5,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		fetchGroupCatalog,
 		catalogCount,
@@ -24,7 +24,7 @@
 		type RangeFacet,
 		type RangeBound,
 		hasBound
-	} from '$lib/search/client';
+	} from '#lib/search/client.ts';
 	import {
 		capitalize,
 		groupName,
@@ -32,17 +32,17 @@
 		optionDomId,
 		secondaryText,
 		typeLabel
-	} from '$lib/search/format';
-	import { formatCompactNumber, joinParts } from '$lib/format/quantities';
-	import { announce } from '$lib/a11y/announcer.svelte';
-	import { RANGE_DEFS, rangeDef } from '$lib/search/ranges';
-	import { SearchModel, type FilterToken } from '$lib/search/model.svelte';
-	import { parseSearchSuffix } from '$lib/search/url';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { COLLECTION_SECTIONS, type FilterNode, type FilterLeaf } from '$lib/search/tree';
-	import { categoryLabel, collectionTypeLabel, groupTypeLabelPlural } from '$lib/format/group';
-	import { ltrIsolate } from '$lib/format/bidi';
-	import { classNameFromSlug } from '$lib/charts/orbit-zones';
+	} from '#lib/search/format.ts';
+	import { formatCompactNumber, joinParts } from '#lib/format/quantities.ts';
+	import { announce } from '#lib/a11y/announcer.svelte.ts';
+	import { RANGE_DEFS, rangeDef } from '#lib/search/ranges.ts';
+	import { SearchModel, type FilterToken } from '#lib/search/model.svelte.ts';
+	import { parseSearchSuffix } from '#lib/search/url.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { COLLECTION_SECTIONS, type FilterNode, type FilterLeaf } from '#lib/search/tree.ts';
+	import { categoryLabel, collectionTypeLabel, groupTypeLabelPlural } from '#lib/format/group.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
+	import { classNameFromSlug } from '#lib/charts/orbit-zones.ts';
 	import {
 		CAT_PLANETARY_SYSTEMS,
 		CAT_PLANETS,
@@ -50,18 +50,18 @@
 		CAT_STARS,
 		CAT_STAR_SYSTEMS,
 		fetchGroupIndex
-	} from '$lib/fetch/groups/registry';
-	import { featureTypeLabel as featureTypeName } from '$lib/format/feature-type';
+	} from '#lib/fetch/groups/registry.ts';
+	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
 	import {
 		smallBodyCategory,
 		CAT_PROBES,
 		CAT_SATELLITES,
 		CAT_SURFACE_FEATURES,
 		type GroupType
-	} from '$lib/fetch/groups/registry';
-	import { fetchGroupDetail, type FeatureFamily } from '$lib/fetch/groups/details';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	} from '#lib/fetch/groups/registry.ts';
+	import { fetchGroupDetail, type FeatureFamily } from '#lib/fetch/groups/details.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import SortMenu from './SortMenu.svelte';
 	import FilterDrill from './FilterDrill.svelte';
 	import SearchResults from './SearchResults.svelte';

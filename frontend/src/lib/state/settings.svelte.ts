@@ -1,20 +1,20 @@
-import type { Locale } from '$lib/paraglide/runtime.js';
-import { DEFAULT_SKY_CULTURE } from '$lib/constants';
+import type { Locale } from '#lib/paraglide/runtime.js';
+import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
 import {
 	browserCalendar,
 	FRENCH_REPUBLICAN,
 	isKnownCalendar,
 	type CalendarId
-} from '$lib/time/calendars';
-import { getLocale } from '$lib/host';
-import type { PageSky, SceneSettings } from '$lib/scene/settings.svelte';
+} from '#lib/time/calendars/index.ts';
+import { getLocale } from '#lib/host.ts';
+import type { PageSky, SceneSettings } from '#lib/scene/settings.svelte.ts';
 import type {
 	AtmosphereCalibration,
 	AtmosphereQualityConfig,
 	AtmosphereQualityTier,
 	ResolvedAtmosphereTier
-} from '$lib/scene/objects/surface/atmosphere-quality';
-import type { TiltTuning } from '$lib/scene/camera/two-finger';
+} from '#lib/scene/objects/surface/atmosphere-quality.ts';
+import type { TiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 /**
  * User-tunable display settings, persisted to localStorage. A module-level

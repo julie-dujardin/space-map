@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildRoute, type RouteOptions } from '$lib/math/travel';
-import { EARTH, J2000, MARS } from '$lib/math/travel/test-fixtures';
-import type { TransferFrame } from '$lib/travel/travel-body';
+import { buildRoute, type RouteOptions } from '#lib/math/travel/index.ts';
+import { EARTH, J2000, MARS } from '#lib/math/travel/test-fixtures.ts';
+import type { TransferFrame } from '#lib/travel/travel-body.ts';
 import { hazardKey, routeKey, timelineKey } from './route-keys';
 
 const FRAME: TransferFrame = { orbit: 'heliocentric' };

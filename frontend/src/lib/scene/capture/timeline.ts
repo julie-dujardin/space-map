@@ -6,7 +6,7 @@
 import type { Move } from './scenario';
 import type { Sky } from './sky';
 import { add, cross, dot, length, normalize, scale, sub, type ScenePose } from './path';
-import type { Vec3 } from '$lib/scene/animation/math';
+import type { Vec3 } from '#lib/scene/animation/math.ts';
 
 export interface Leg {
 	name: string;

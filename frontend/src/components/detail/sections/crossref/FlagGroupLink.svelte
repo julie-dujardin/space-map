@@ -1,6 +1,9 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { SMALL_BODY_FLAG_SLUG_PREFIX, type SmallBodyFlagName } from '$lib/fetch/groups/registry';
+	import * as m from '#lib/paraglide/messages.js';
+	import {
+		SMALL_BODY_FLAG_SLUG_PREFIX,
+		type SmallBodyFlagName
+	} from '#lib/fetch/groups/registry.ts';
 	import GroupTile from './GroupTile.svelte';
 
 	interface Props {

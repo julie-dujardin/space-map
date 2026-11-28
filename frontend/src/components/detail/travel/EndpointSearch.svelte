@@ -6,23 +6,23 @@
 <script lang="ts">
 	import { getContext, untrack } from 'svelte';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
-	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		fetchObjectNames,
 		isSearchEnabled,
 		localizedName,
 		searchEndpoints,
 		type EndpointHit
-	} from '$lib/search/client';
-	import { secondaryText } from '$lib/search/format';
-	import { fetchGroupIndex } from '$lib/fetch/groups/registry';
-	import { featureTypeLabel as featureTypeName } from '$lib/format/feature-type';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import { EARTH_ID } from '$lib/constants';
-	import { isCoarsePointer } from '$lib/device';
-	import type { TravelEndpointPick } from '$lib/travel/endpoint';
+	} from '#lib/search/client.ts';
+	import { secondaryText } from '#lib/search/format.ts';
+	import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
+	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
+	import { isCoarsePointer } from '#lib/device.ts';
+	import type { TravelEndpointPick } from '#lib/travel/endpoint.ts';
 	import SearchProof from '../../search/SearchProof.svelte';
 	import SearchBox from './SearchBox.svelte';
 

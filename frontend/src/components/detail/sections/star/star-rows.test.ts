@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { ExtrasolarLookup, type ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
-import { HAS_EXPORT, diskSource } from '$lib/fetch/extrasolar/__fixtures__/export';
+import { ExtrasolarLookup, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
 import {
 	SURFACE_STARS,
 	pointSourceRecord,
 	valueColumns
-} from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { StarInterior } from '$lib/fetch/extrasolar/interior';
-import type { InteriorBlock } from '$lib/fetch/objects/object-data';
-import type { ColumnSpec } from '$lib/fetch/extrasolar/__fixtures__/writer';
-import type { StarRadius } from '$lib/fetch/extrasolar/lookup';
-import { STAR } from '$lib/fetch/extrasolar/__fixtures__/synthetic';
-import { galaxyRecord } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import { ltrIsolate } from '$lib/format/bidi';
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { StarInterior } from '#lib/fetch/extrasolar/interior.ts';
+import type { InteriorBlock } from '#lib/fetch/objects/object-data.ts';
+import type { ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import type { StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
+import { STAR } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
+import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	meanDensityRow,
 	starAliases,

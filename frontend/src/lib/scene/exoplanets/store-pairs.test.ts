@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SystemNode } from '$lib/fetch/extrasolar/systems';
-import { systemRow } from '$lib/fetch/extrasolar/__fixtures__/record';
-import { SYSTEM_SLUG } from '$lib/fetch/extrasolar/lookup';
-import { AU_SCALE } from '$lib/math/units';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { PlanetCatalogue, type PlanetSystem } from '$lib/fetch/extrasolar/planets';
-import type { ExtrasolarMetadata } from '$lib/fetch/extrasolar/files';
-import type { ExtrasolarLookupResult } from '$lib/fetch/extrasolar/lookup';
-import { ensureExtrasolarBody } from '$lib/scene/setup/extrasolar';
+import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { SYSTEM_SLUG } from '#lib/fetch/extrasolar/lookup.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { PlanetCatalogue, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import type { ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
+import type { ExtrasolarLookupResult } from '#lib/fetch/extrasolar/lookup.ts';
+import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
 import { ExoplanetStore } from './store';
 import { FRAME_OUTER_ORBITS } from './view';
 import { elements, host, planet } from './__fixtures__/system';
@@ -27,14 +27,14 @@ const PLACES = new Map<number, [number, number, number]>([
 
 const nodes = vi.hoisted(() => ({ rows: [] as unknown[], loads: 0 }));
 
-vi.mock('$lib/fetch/extrasolar/systems', async (original) => ({
-	...(await original<typeof import('$lib/fetch/extrasolar/systems')>()),
+vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/extrasolar/systems.ts')>()),
 	loadSystemNodes: async () => {
 		nodes.loads++;
 		return nodes.rows;
 	}
 }));
-vi.mock('$lib/scene/setup/extrasolar', () => ({
+vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 	ensureExtrasolarBody: vi.fn(async () => ({ kind: 'missing' }))
 }));
 

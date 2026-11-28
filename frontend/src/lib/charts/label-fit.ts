@@ -3,7 +3,7 @@
  * apart, whether a label's name and its reading can share a line, and the
  * mirrored frame for an RTL reader.
  */
-import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
+import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 
 /** The cross-section frame. Its label sizes are viewBox units: narrower than
  *  the drawer's content width, so they never render smaller than they say. */

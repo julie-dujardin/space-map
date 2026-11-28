@@ -1,4 +1,4 @@
-import { getLocale } from '$lib/host';
+import { getLocale } from '#lib/host.ts';
 
 /** A record that the export names in every language: the global name, and the
  *  names in the languages where they differ from it. */

@@ -7,7 +7,7 @@ import {
 	PLANET_FAMILY_SLUG_PREFIX,
 	STAR_FAMILY_SLUG_PREFIX,
 	type GroupIndex
-} from '$lib/fetch/groups/registry';
+} from '#lib/fetch/groups/registry.ts';
 import type { ExtrasolarFamily } from './files';
 
 export type FamilyType = 'star_family' | 'planet_family';

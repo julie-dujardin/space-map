@@ -32,8 +32,8 @@ import {
 	SYSTEM_INTERVAL_SIZE,
 	buildObjectId,
 	type OrbitArchive
-} from '$lib/fetch/position/format';
-import { SECONDS_PER_DAY, tdbJdToEt } from '$lib/time/jd';
+} from '#lib/fetch/position/format.ts';
+import { SECONDS_PER_DAY, tdbJdToEt } from '#lib/time/jd.ts';
 
 /** Kepler-pure / Kepler-drift element block (units match the writer). */
 export interface KeplerPureElts {

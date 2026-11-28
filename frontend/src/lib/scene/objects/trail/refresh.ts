@@ -1,8 +1,8 @@
 import type { Line, Mesh, Vector3 } from 'three';
-import { orbitalElementsToCurve, sgp4Curve } from '$lib/math/orbit/curves';
-import { propagateOrbitAngles } from '$lib/math/orbit/position';
-import type { PositionedBody } from '$lib/types/objects';
-import type { TrailBuffer } from '$lib/fetch/position/trail-buffer';
+import { orbitalElementsToCurve, sgp4Curve } from '#lib/math/orbit/curves.ts';
+import { propagateOrbitAngles } from '#lib/math/orbit/position.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
 import { NUM_TRAIL_POINTS, buildTrailPoints } from './points';
 import { commitTrail, getTrailWorkingArrays, writeFatTrailVertices } from './geometry';
 import { bufferTrailReach, writeBufferVerticesWithLiveHead } from './builder';

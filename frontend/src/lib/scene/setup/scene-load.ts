@@ -1,10 +1,10 @@
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { ChunkLoader } from '$lib/fetch/position/chunk';
-import { fetchLabels } from '$lib/fetch/position/labels';
-import type { ElementColumns } from '$lib/fetch/position/elements/parse';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { loadAtmospheres } from '$lib/fetch/atmospheres';
-import { loadSystemsGlobal } from '$lib/fetch/systems-global';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { ChunkLoader } from '#lib/fetch/position/chunk.ts';
+import { fetchLabels } from '#lib/fetch/position/labels.ts';
+import type { ElementColumns } from '#lib/fetch/position/elements/parse.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { loadAtmospheres } from '#lib/fetch/atmospheres.ts';
+import { loadSystemsGlobal } from '#lib/fetch/systems-global.ts';
 import {
 	chebyshevZoneParams,
 	chunkIndexForJd,
@@ -20,22 +20,22 @@ import {
 	snapshotDate,
 	zoneLayers,
 	type Metadata
-} from '$lib/fetch/metadata';
-import { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
-import { ProbeStore } from '$lib/fetch/position/probes/store';
-import { ZoneRefresher } from '$lib/scene/zone-refresher';
-import { prefetchSkyboxTiers } from '$lib/scene/objects/sky/skybox';
-import { readLandingBodySpin } from '$lib/scene/objects/body/system';
-import { markEagerMinorsDone } from '$lib/scene/setup/load-gates';
-import { isLowEndDevice } from '$lib/device';
-import { createPlaceholderBody, routePlaceholders } from '$lib/scene/setup/placeholder';
-import { passengerFor, type PassengerGraft } from '$lib/fetch/position/probes/passenger';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { LayerSet } from '$lib/scene/layers';
-import { sceneSettings } from '$lib/scene/settings.svelte';
-import { loadProgress } from '$lib/scene/state/load-progress.svelte';
-import { dateToJD } from '$lib/time/jd';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
+} from '#lib/fetch/metadata.ts';
+import { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
+import { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import { ZoneRefresher } from '#lib/scene/zone-refresher.ts';
+import { prefetchSkyboxTiers } from '#lib/scene/objects/sky/skybox.ts';
+import { readLandingBodySpin } from '#lib/scene/objects/body/system.ts';
+import { markEagerMinorsDone } from '#lib/scene/setup/load-gates.ts';
+import { isLowEndDevice } from '#lib/device.ts';
+import { createPlaceholderBody, routePlaceholders } from '#lib/scene/setup/placeholder.ts';
+import { passengerFor, type PassengerGraft } from '#lib/fetch/position/probes/passenger.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { LayerSet } from '#lib/scene/layers.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import { loadProgress } from '#lib/scene/state/load-progress.svelte.ts';
+import { dateToJD } from '#lib/time/jd.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 
 interface MinorChunkArg {
 	zone: string;

@@ -5,12 +5,12 @@
  * `export/extrasolar/census.py`, which uses the catalogue keys of the star
  * panels.
  */
-import * as m from '$lib/paraglide/messages.js';
-import { archiveLabel, archiveUrl } from '$lib/credits/archive-labels';
-import { orientationCredits } from '$lib/credits/orientation-sources';
-import { starSourceName } from '$lib/credits/star-sources';
-import { PROVIDERS, type ProviderKey } from '$lib/credits/providers';
-import { TAXONOMY_SOURCES } from '$lib/credits/taxonomy-sources';
+import * as m from '#lib/paraglide/messages.js';
+import { archiveLabel, archiveUrl } from '#lib/credits/archive-labels.ts';
+import { orientationCredits } from '#lib/credits/orientation-sources.ts';
+import { starSourceName } from '#lib/credits/star-sources.ts';
+import { PROVIDERS, type ProviderKey } from '#lib/credits/providers.ts';
+import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
 
 export interface SourceLink {
 	label: string;

@@ -15,7 +15,7 @@ import {
 } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
-import { EARTH_OBLIQUITY_DEG } from '$lib/math/units';
+import { EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
 
 const DEG2RAD = Math.PI / 180;
 const OBL_RAD = EARTH_OBLIQUITY_DEG * DEG2RAD;

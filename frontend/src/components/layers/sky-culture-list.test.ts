@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cultureName, type SkyCultureEntry } from '$lib/fetch/extrasolar/skycultures';
-import { UrlType, DEFAULT_VIEW } from '$lib/state/view';
+import { cultureName, type SkyCultureEntry } from '#lib/fetch/extrasolar/skycultures.ts';
+import { UrlType, DEFAULT_VIEW } from '#lib/state/view.ts';
 import { byRegion, matchCulture, orderCultures, pickCulture } from './sky-culture-list';
 
 const entry = (key: string, name: string, group: string, figures: number, labels = {}) =>

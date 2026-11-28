@@ -3,8 +3,8 @@
   author, with the wording their terms ask for.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import type { LayerCredit } from '$lib/flatmap/layers';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { LayerCredit } from '#lib/flatmap/layers.ts';
 	import Link from '../detail/sections/kit/Link.svelte';
 
 	interface Props {

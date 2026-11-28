@@ -10,8 +10,8 @@
  * about how a chunk is queried stays theirs.
  */
 
-import { chunkIndexForJd, type ChunkRange } from '$lib/fetch/metadata';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
+import { chunkIndexForJd, type ChunkRange } from '#lib/fetch/metadata.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 
 const NEIGHBOR_WINDOW = 1;
 

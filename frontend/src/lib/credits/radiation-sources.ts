@@ -12,11 +12,11 @@
  * Titles are English in every locale, as are the spacecraft citations.
  */
 
-import { SUN_ID } from '$lib/constants';
-import { systemOf } from '$lib/state/nav-end';
-import { gasReading } from '$lib/travel/hazard-labels';
-import type { Hazard } from '$lib/travel/hazards';
-import type { SourceCitation } from '$lib/travel/vehicles';
+import { SUN_ID } from '#lib/constants.ts';
+import { systemOf } from '#lib/state/nav-end.ts';
+import { gasReading } from '#lib/travel/hazard-labels.ts';
+import type { Hazard } from '#lib/travel/hazards.ts';
+import type { SourceCitation } from '#lib/travel/vehicles.ts';
 
 /** The rate at 1 au. The rate past the heliopause is a multiple of it. */
 const CRUISE_DOSE: SourceCitation = {

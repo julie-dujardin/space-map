@@ -6,7 +6,7 @@
  * computed.
  */
 
-import { tdbToUtc } from '$lib/time/jd';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import { jdnToGregorian } from './day-number';
 
 /** Gregorian year whose September equinox opens an I. */

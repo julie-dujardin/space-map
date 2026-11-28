@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { nodeInfo, type Container, type NodeInfo } from '$lib/fetch/extrasolar/container';
-import { ExtrasolarLookup, astrometricOrbit, homeRow } from '$lib/fetch/extrasolar/lookup';
+import { nodeInfo, type Container, type NodeInfo } from '#lib/fetch/extrasolar/container.ts';
+import { ExtrasolarLookup, astrometricOrbit, homeRow } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	HAS_EXPORT,
 	diskSource,
 	readExportFile,
 	readExportJson
-} from '$lib/fetch/extrasolar/__fixtures__/export';
-import { pointSourceRow } from '$lib/fetch/extrasolar/__fixtures__/synthetic';
-import { pointSourceRecord, valueColumns } from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { PlanetHost, PlanetIndexFile, PlanetSystem } from '$lib/fetch/extrasolar/planets';
-import { SOLAR_RADIUS_KM } from '$lib/math/units';
+} from '#lib/fetch/extrasolar/__fixtures__/export.ts';
+import { pointSourceRow } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
+import { pointSourceRecord, valueColumns } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { PlanetHost, PlanetIndexFile, PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { bpRpFromTeff } from './colour';
 import {
 	absoluteG,
@@ -25,7 +25,7 @@ import {
 	starRadiusKm,
 	starTeff
 } from './record';
-import { planet } from '$lib/scene/exoplanets/__fixtures__/system';
+import { planet } from '#lib/scene/exoplanets/__fixtures__/system.ts';
 import { findStarRow } from './starfield';
 import type { Vec3 } from './tree';
 

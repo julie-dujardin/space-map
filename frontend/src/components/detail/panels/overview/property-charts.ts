@@ -2,16 +2,16 @@
  *  by property so a new collection cannot reach the overview without one. */
 
 import type { Component, ComponentProps } from 'svelte';
-import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-import type { PropertyKind } from '$lib/state/category-config';
-import { fieldParts, powerParts } from '$lib/format/activity';
+import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+import type { PropertyKind } from '#lib/state/category-config.ts';
+import { fieldParts, powerParts } from '#lib/format/activity.ts';
 import AtmospherePressureChart from '../../charts/AtmospherePressureChart.svelte';
 import OceanVolumeChart from '../../charts/OceanVolumeChart.svelte';
 import RadiationDoseChart from '../../charts/RadiationDoseChart.svelte';
 import TectonicStyleChart from '../../charts/TectonicStyleChart.svelte';
 import ValuePerBodyChart from '../../charts/ValuePerBodyChart.svelte';
 import VolcanismStatusChart from '../../charts/VolcanismStatusChart.svelte';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /** The members every one of these charts plots, and the names to label them
  *  with — the two charts that only tally their members ignore the names. */

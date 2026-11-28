@@ -8,10 +8,10 @@
 	 * Rows carry no `primary_id` and render unlinked: a style is a set of
 	 * bodies, not a body.
 	 */
-	import type { NotableMemberEntry } from '$lib/fetch/objects/object-data';
-	import { tectonicStyleLabel } from '$lib/format/activity';
-	import { ucfirst } from '$lib/format/quantities';
-	import * as m from '$lib/paraglide/messages.js';
+	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
+	import { tectonicStyleLabel } from '#lib/format/activity.ts';
+	import { ucfirst } from '#lib/format/quantities.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import CountPerBodyChart, { type CountPerBodyEntry } from './CountPerBodyChart.svelte';
 
 	interface Props {

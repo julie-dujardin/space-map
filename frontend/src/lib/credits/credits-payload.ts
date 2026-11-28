@@ -4,7 +4,7 @@
  * SvelteKit's own page options.
  */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import type { CreditFields } from './imagery-layers';
 
 /** One credited work behind a body's imagery. The layer it belongs to is the

@@ -10,13 +10,13 @@
  * (`<prefix>-<numeric>`).
  */
 
-import { fetchChebyshev, type FetchedChebyshev } from '$lib/fetch/position/chebyshev/fetch';
-import { chebyshevPositionScene } from '$lib/fetch/position/chebyshev/propagate';
-import type { ChebyshevBody } from '$lib/fetch/position/chebyshev/parse';
-import { chunkIndexForJd } from '$lib/fetch/metadata';
-import { ChunkWindow, chunkKey } from '$lib/fetch/position/chunk-window';
-import type { CoverageWindow } from '$lib/fetch/coverage';
-import { tdbToUtc, utcToTdb } from '$lib/time/jd';
+import { fetchChebyshev, type FetchedChebyshev } from '#lib/fetch/position/chebyshev/fetch.ts';
+import { chebyshevPositionScene } from '#lib/fetch/position/chebyshev/propagate.ts';
+import type { ChebyshevBody } from '#lib/fetch/position/chebyshev/parse.ts';
+import { chunkIndexForJd } from '#lib/fetch/metadata.ts';
+import { ChunkWindow, chunkKey } from '#lib/fetch/position/chunk-window.ts';
+import type { CoverageWindow } from '#lib/fetch/coverage.ts';
+import { tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
 
 /** The date of `spans` nearest `tdb`, a little inside so it falls in a chunk
  *  that holds the body. */

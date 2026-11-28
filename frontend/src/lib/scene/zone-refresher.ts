@@ -11,7 +11,7 @@
  * starts to `MIN_LOAD_INTERVAL_MS` against fast clock drag.
  */
 
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import {
 	chunkIndexForJd,
 	dateCoverage,
@@ -24,17 +24,17 @@ import {
 	type DateCoverage,
 	type DateSegmentedZoom,
 	type Metadata
-} from '$lib/fetch/metadata';
-import { ChunkLoader } from '$lib/fetch/position/chunk';
-import { RetryBackoff } from '$lib/fetch/retry-backoff';
-import { dataVersionChanged } from '$lib/fetch/version-check';
-import { dateToJD, jdToDate } from '$lib/time/jd';
-import { fetchLabels } from '$lib/fetch/position/labels';
-import { passengerFor } from '$lib/fetch/position/probes/passenger';
-import { ensureTargetStreamed } from '$lib/scene/setup/placeholder';
-import { readLandingBodySpin } from '$lib/scene/objects/body/system';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { sceneSettings } from '$lib/scene/settings.svelte';
+} from '#lib/fetch/metadata.ts';
+import { ChunkLoader } from '#lib/fetch/position/chunk.ts';
+import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import { dataVersionChanged } from '#lib/fetch/version-check.ts';
+import { dateToJD, jdToDate } from '#lib/time/jd.ts';
+import { fetchLabels } from '#lib/fetch/position/labels.ts';
+import { passengerFor } from '#lib/fetch/position/probes/passenger.ts';
+import { ensureTargetStreamed } from '#lib/scene/setup/placeholder.ts';
+import { readLandingBodySpin } from '#lib/scene/objects/body/system.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 
 const MIN_LOAD_INTERVAL_MS = 2000;
 

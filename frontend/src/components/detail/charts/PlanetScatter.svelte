@@ -5,9 +5,15 @@
 	 */
 	import { getContext } from 'svelte';
 	import { scaleLog } from 'd3-scale';
-	import * as m from '$lib/paraglide/messages.js';
-	import { ltrIsolate } from '$lib/format/bidi';
-	import { formatNumber, formatUnit, joinParts, sigFigures, ucfirst } from '$lib/format/quantities';
+	import * as m from '#lib/paraglide/messages.js';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
+	import {
+		formatNumber,
+		formatUnit,
+		joinParts,
+		sigFigures,
+		ucfirst
+	} from '#lib/format/quantities.ts';
 	import {
 		logDomain,
 		logExtent,
@@ -18,12 +24,12 @@
 		type PlanetPlotKind,
 		type PlanetPlotPoints,
 		type PlotPoint
-	} from '$lib/charts/planet-plot';
-	import { createScrub } from '$lib/charts/scrub';
-	import { scatterTooltipLeft, SCATTER_TOOLTIP_MAX_W } from '$lib/charts/scatter-tooltip';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import { focusClick, focusHref } from '$lib/state/focus-link';
+	} from '#lib/charts/planet-plot.ts';
+	import { createScrub } from '#lib/charts/scrub.ts';
+	import { scatterTooltipLeft, SCATTER_TOOLTIP_MAX_W } from '#lib/charts/scatter-tooltip.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
 	import ScatterAxes from './ScatterAxes.svelte';
 
 	interface Props {

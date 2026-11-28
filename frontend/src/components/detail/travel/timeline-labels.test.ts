@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
-import type { TimelineEntry } from '$lib/travel/timeline';
+import { SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
+import type { TimelineEntry } from '#lib/travel/timeline.ts';
 import { entryDetail } from './timeline-labels';
 
 /** The first burn of a flat-out trip to Proxima at 1 g. */

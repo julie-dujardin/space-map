@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { busiestPad, isLaunchSiteSlug, padAt, padsOf } from './launch-pad';
-import type { GcatSite } from '$lib/fetch/groups/details';
+import type { GcatSite } from '#lib/fetch/groups/details.ts';
 
 /** The Eastern Range as the export describes it: one collection, three places,
  *  each with its own pads — which is the case a single pin would misrepresent. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseProbesPayload } from './parse';
 import { isLandedAt, landedPositionAt, probePositionKm } from './propagate';
-import { tdbToUtc } from '$lib/time/jd';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import {
 	FORMAT_PROBES,
 	HEADER_SIZE,
@@ -18,7 +18,7 @@ import {
 	PROBE_METHOD_UNCOVERABLE,
 	SUBCHUNK_HEADER_SIZE,
 	VERSION
-} from '$lib/fetch/position/format';
+} from '#lib/fetch/position/format.ts';
 
 interface SubChunkSpec {
 	method: number;

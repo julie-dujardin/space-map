@@ -4,8 +4,8 @@
 	import PaginatedMemberList from '../members/PaginatedMemberList.svelte';
 	import SourcesFooter from '../sections/SourcesFooter.svelte';
 	import type { SurfaceState } from '../state/surface-state.svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { PositionedBody } from '$lib/types/objects';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
 
 	interface Props {
 		body: PositionedBody | null;

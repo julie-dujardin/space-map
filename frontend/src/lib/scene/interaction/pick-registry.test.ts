@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { NO_KEY, objectKey } from '$lib/fetch/position/object-key';
+import { NO_KEY, objectKey } from '#lib/fetch/position/object-key.ts';
 import { PickRegistry } from './pick-registry';
 
 describe('PickRegistry', () => {

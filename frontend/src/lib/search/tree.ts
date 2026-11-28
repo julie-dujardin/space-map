@@ -10,7 +10,7 @@ import {
 	CAT_STARS,
 	CAT_SURFACE_FEATURES,
 	type GroupType
-} from '$lib/fetch/groups/registry';
+} from '#lib/fetch/groups/registry.ts';
 import type { ArrayFacet, BoolFacet, RangeFacet } from './model.svelte';
 
 /** A toggleable filter option. An array leaf may carry several raw values (a

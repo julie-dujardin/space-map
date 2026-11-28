@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MapLayerId } from '$lib/scene/layers';
+import type { MapLayerId } from '#lib/scene/layers.ts';
 import { constellationsAsked, constellationsWanted } from './settings.svelte';
 
 const page = { culture: 'modern', figure: null, opening: false, hidden: false };

@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import Rotate3dIcon from '@lucide/svelte/icons/rotate-3d';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		active: boolean;

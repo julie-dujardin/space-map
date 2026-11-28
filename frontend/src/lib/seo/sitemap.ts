@@ -1,4 +1,4 @@
-import { dataBase } from '$lib/fetch/data-base';
+import { dataBase } from '#lib/fetch/data-base.ts';
 
 /**
  * A file of the export-built sitemap, served from the app origin so every

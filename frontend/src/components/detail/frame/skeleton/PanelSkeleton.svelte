@@ -4,7 +4,7 @@
 	// about this tall wherever it is from), the cross-reference cards and one
 	// section. A skeleton whose blocks sit elsewhere reads as a second reflow
 	// when the real content replaces it.
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
 <div class="flex flex-col gap-4" aria-hidden="true">

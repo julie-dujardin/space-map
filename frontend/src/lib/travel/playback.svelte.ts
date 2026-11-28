@@ -11,8 +11,8 @@
  * of playback should hand it back untouched.
  */
 
-import type { SimClock } from '$lib/scene/state/clock.svelte';
-import { entryIndexAt, type TimelineSpan } from '$lib/timeline/axis';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import { entryIndexAt, type TimelineSpan } from '#lib/timeline/axis.ts';
 
 /** Real seconds the whole trip takes, before the per-phase floor. */
 const TRIP_SECONDS = 12;

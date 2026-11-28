@@ -3,8 +3,8 @@
  * the detail sidebar, which shows the mass of one body, and the Planets page's
  * mass chart, which draws the masses of the planets.
  */
-import * as m from '$lib/paraglide/messages.js';
-import type { BodyMassFields } from '$lib/fetch/objects/object-data';
+import * as m from '#lib/paraglide/messages.js';
+import type { BodyMassFields } from '#lib/fetch/objects/object-data.ts';
 import { orientationCredits } from './orientation-sources';
 import { catalogueCredit, type SizeCredit } from './size-sources';
 

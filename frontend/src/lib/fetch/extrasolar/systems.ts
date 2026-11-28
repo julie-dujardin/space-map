@@ -5,7 +5,7 @@
  */
 
 import type { CrossId } from './container';
-import type { ValueReference } from '$lib/fetch/objects/object-data';
+import type { ValueReference } from '#lib/fetch/objects/object-data.ts';
 import {
 	LITERATURE,
 	POINT_SOURCE_SLUG,

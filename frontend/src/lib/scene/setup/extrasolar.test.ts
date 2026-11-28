@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 import { ensureExtrasolarBody } from './extrasolar';
 
 const { lookup, makeStarBody } = vi.hoisted(() => ({
@@ -10,8 +10,8 @@ const { lookup, makeStarBody } = vi.hoisted(() => ({
 		extrasolar: { record }
 	}))
 }));
-vi.mock('$lib/fetch/extrasolar/lookup', () => ({ extrasolarLookup: { lookup } }));
-vi.mock('$lib/scene/focus/star-focus', () => ({ makeStarBody }));
+vi.mock('#lib/fetch/extrasolar/lookup.ts', () => ({ extrasolarLookup: { lookup } }));
+vi.mock('#lib/scene/focus/star-focus.ts', () => ({ makeStarBody }));
 
 describe('ensureExtrasolarBody', () => {
 	it('keeps one body for a star asked for twice at once', async () => {

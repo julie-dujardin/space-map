@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Mesh, MeshBasicMaterial, PerspectiveCamera, SphereGeometry } from 'three';
-import { AU_KM, AU_SCALE } from '$lib/math/units';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
 import { MapObjectExtension } from './objects';
 import { samples } from './trajectory';
 import type { ExtensionFrame } from './registry';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 
 /** A stand-in data layer with one body, so an object's own offset is what it
  *  is drawn at. */

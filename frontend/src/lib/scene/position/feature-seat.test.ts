@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PositionedBody } from '$lib/types/objects';
-import { kmToScene } from '$lib/math/units';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import { featureSeat } from './feature-seat';
 
 const host = { data: { id: 'naif-499', radiusKm: 3389 } } as unknown as PositionedBody;

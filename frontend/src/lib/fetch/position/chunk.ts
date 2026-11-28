@@ -1,43 +1,43 @@
-import { fetchLabels, type LabelMap } from '$lib/fetch/position/labels';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
+import { fetchLabels, type LabelMap } from '#lib/fetch/position/labels.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import {
 	type KeplerianColumns,
 	type ParabolicColumns,
 	type SGP4Columns,
 	type ElementColumns
-} from '$lib/fetch/position/elements/parse';
+} from '#lib/fetch/position/elements/parse.ts';
 import {
 	pickLabel,
 	pickIsMinor,
 	keplerianToBody,
 	parabolicToBody,
 	sgp4ToBody
-} from '$lib/fetch/position/elements/row';
-import { LruPromiseCache } from '$lib/fetch/position/cache';
-import { isMajorBody } from '$lib/types/objects';
-import { ObjectType } from '$lib/types/objects';
-import { yieldToMain } from '$lib/yield';
-import { OrbitalSource, chunkedPartedUrl, partedUrl } from '$lib/fetch/position/format';
-import { parsePosition } from '$lib/fetch/position/parse';
-import { type BodyData, type PositionedBody, type OrbitalElements } from '$lib/types/objects';
-import { AU_KM, AU_SCALE, KM3_S2_TO_AU3_DAY2, KM_DAY_TO_AU_DAY } from '$lib/math/units';
-import type { ChebyshevStore } from '$lib/fetch/position/chebyshev/store';
+} from '#lib/fetch/position/elements/row.ts';
+import { LruPromiseCache } from '#lib/fetch/position/cache.ts';
+import { isMajorBody } from '#lib/types/objects.ts';
+import { ObjectType } from '#lib/types/objects.ts';
+import { yieldToMain } from '#lib/yield.ts';
+import { OrbitalSource, chunkedPartedUrl, partedUrl } from '#lib/fetch/position/format.ts';
+import { parsePosition } from '#lib/fetch/position/parse.ts';
+import { type BodyData, type PositionedBody, type OrbitalElements } from '#lib/types/objects.ts';
+import { AU_KM, AU_SCALE, KM3_S2_TO_AU3_DAY2, KM_DAY_TO_AU_DAY } from '#lib/math/units.ts';
+import type { ChebyshevStore } from '#lib/fetch/position/chebyshev/store.ts';
 import {
 	chebyshevPositionScene,
 	chebyshevStateKm,
 	nearestCoveredJd
-} from '$lib/fetch/position/chebyshev/propagate';
-import type { ChebyshevBody } from '$lib/fetch/position/chebyshev/parse';
-import type { ProbeStore } from '$lib/fetch/position/probes/store';
-import { probeOsculatingElements } from '$lib/fetch/position/probes/elements';
-import { resolveProbePrimary } from '$lib/fetch/position/probes/primary';
-import { deriveProbeTrailParams } from '$lib/fetch/position/probes/trail';
-import { SUN_ID } from '$lib/constants';
-import { stateVectorToElements } from '$lib/math/orbit/state';
-import { getGmKm3s2 } from '$lib/fetch/systems-global';
-import { TrailBuffer } from '$lib/fetch/position/trail-buffer';
-import { NUM_TRAIL_POINTS } from '$lib/scene/objects/trail/points';
-import { dateToJD, utcToTdb } from '$lib/time/jd';
+} from '#lib/fetch/position/chebyshev/propagate.ts';
+import type { ChebyshevBody } from '#lib/fetch/position/chebyshev/parse.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
+import { probeOsculatingElements } from '#lib/fetch/position/probes/elements.ts';
+import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
+import { deriveProbeTrailParams } from '#lib/fetch/position/probes/trail.ts';
+import { SUN_ID } from '#lib/constants.ts';
+import { stateVectorToElements } from '#lib/math/orbit/state.ts';
+import { getGmKm3s2 } from '#lib/fetch/systems-global.ts';
+import { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
+import { NUM_TRAIL_POINTS } from '#lib/scene/objects/trail/points.ts';
+import { dateToJD, utcToTdb } from '#lib/time/jd.ts';
 
 /** NAIF ids of the two heliocentric origins, as the binary carries them. */
 const SSB_NAIF_ID = 0;

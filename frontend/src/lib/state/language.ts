@@ -1,5 +1,5 @@
-import { cookieName, setLocale } from '$lib/paraglide/runtime.js';
-import { getSettings, type LanguageChoice } from '$lib/state/settings.svelte';
+import { cookieName, setLocale } from '#lib/paraglide/runtime.js';
+import { getSettings, type LanguageChoice } from '#lib/state/settings.svelte.ts';
 
 /** Store the choice, then let paraglide reload the page into it. 'auto' drops
  *  the cookie so preferredLanguage takes over again on the next load. */

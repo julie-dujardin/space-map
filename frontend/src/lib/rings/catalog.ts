@@ -1,6 +1,6 @@
-import type { RingFeature, RingFeatureKind } from '$lib/fetch/objects/object-data';
-import * as m from '$lib/paraglide/messages.js';
-import { formatBound } from '$lib/format/quantities';
+import type { RingFeature, RingFeatureKind } from '#lib/fetch/objects/object-data.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { formatBound } from '#lib/format/quantities.ts';
 
 /** A feature plus the parts of its geometry the panel derives once. */
 export interface RingRow {

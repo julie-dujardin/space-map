@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/paraglide/messages.js', () => ({
+vi.mock('#lib/paraglide/messages.js', () => ({
 	source_iau_wgccre_short: () => 'IAU WGCCRE',
 	source_iau_wgccre_name: () => 'IAU Working Group on Cartographic Coordinates',
 	source_iau_wgccre_role: () => 'rotation & radii',

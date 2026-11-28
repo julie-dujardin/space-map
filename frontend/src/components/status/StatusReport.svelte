@@ -4,16 +4,16 @@
   resolved.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatIsoDate, formatIsoDateShort, formatIsoRelative } from '$lib/format/date';
-	import { getLocale } from '$lib/host';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatIsoDate, formatIsoDateShort, formatIsoRelative } from '#lib/format/date.ts';
+	import { getLocale } from '#lib/host.ts';
 	import {
 		freshness,
 		sections,
 		tally,
 		type Status,
 		type StatusSource
-	} from '$lib/status/status-payload';
+	} from '#lib/status/status-payload.ts';
 	import BackendStatus from './BackendStatus.svelte';
 
 	interface Props {

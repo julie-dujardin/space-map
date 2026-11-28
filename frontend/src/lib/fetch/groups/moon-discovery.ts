@@ -5,8 +5,8 @@
  * Fetched once and cached (a few hundred short histograms).
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
 
 /** Host id (`naif-5`, or an asteroid's `spkid-…`) → year → count. */
 export type MoonDiscoveryFile = Record<string, Record<string, number>>;

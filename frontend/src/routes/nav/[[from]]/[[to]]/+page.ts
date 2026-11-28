@@ -1,9 +1,9 @@
 import { error } from '@sveltejs/kit';
-import { browser } from '$app/environment';
-import { tilesBase } from '$lib/fetch/data-base';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import { minimalSeo } from '$lib/seo/meta';
-import { NAV_UNSET, parseNavEnd } from '$lib/state/nav-end';
+import { browser } from '$app/env';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { minimalSeo } from '#lib/seo/meta.ts';
+import { NAV_UNSET, parseNavEnd } from '#lib/state/nav-end.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, url }) => {

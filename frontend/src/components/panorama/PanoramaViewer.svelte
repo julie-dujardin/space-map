@@ -11,40 +11,40 @@
 	import { page } from '$app/state';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import {
 		fetchObjectDetail,
 		isViewable,
 		type ObjectDetailData
-	} from '$lib/fetch/objects/object-data';
-	import { meanRadiusKm } from '$lib/fetch/objects/physical';
-	import { formatIsoDate } from '$lib/format/date';
-	import { formatKm } from '$lib/format/distance';
-	import { formatNumber } from '$lib/format/quantities';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	} from '#lib/fetch/objects/object-data.ts';
+	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { formatKm } from '#lib/format/distance.ts';
+	import { formatNumber } from '#lib/format/quantities.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		findPanorama,
 		panoramaAt,
 		type Neighbour,
 		type Neighbours
-	} from '$lib/panorama/traverse';
-	import { capitalize } from '$lib/search/format';
-	import { shareUrl } from '$lib/share';
-	import { panoramaHref } from '$lib/state/panorama-link';
-	import { bodyHref } from '$lib/state/page-href';
-	import { serializeUrl } from '$lib/state/url';
-	import { DEFAULT_VIEW } from '$lib/state/view';
-	import { urlTypeFromId } from '$lib/state/view';
-	import { kmToScene } from '$lib/math/units';
-	import { SimClock } from '$lib/scene/state/clock.svelte';
+	} from '#lib/panorama/traverse.ts';
+	import { capitalize } from '#lib/search/format.ts';
+	import { shareUrl } from '#lib/share.ts';
+	import { panoramaHref } from '#lib/state/panorama-link.ts';
+	import { bodyHref } from '#lib/state/page-href.ts';
+	import { serializeUrl } from '#lib/state/url.ts';
+	import { DEFAULT_VIEW } from '#lib/state/view.ts';
+	import { urlTypeFromId } from '#lib/state/view.ts';
+	import { kmToScene } from '#lib/math/units.ts';
+	import { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import { fly } from 'svelte/transition';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import { entryJd } from '$lib/panorama/minimap';
-	import { bodyTraverses, crewName } from '$lib/panorama/traverses';
-	import { gyroAvailability } from '$lib/panorama/gyro';
-	import { PanoramaView, type ArrowKey, type ScreenAnchor } from '$lib/panorama/view';
-	import { lockPageZoom } from '$lib/page-zoom';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import { entryJd } from '#lib/panorama/minimap.ts';
+	import { bodyTraverses, crewName } from '#lib/panorama/traverses.ts';
+	import { gyroAvailability } from '#lib/panorama/gyro.ts';
+	import { PanoramaView, type ArrowKey, type ScreenAnchor } from '#lib/panorama/view.ts';
+	import { lockPageZoom } from '#lib/page-zoom.ts';
 	import PanoramaMinimap from './PanoramaMinimap.svelte';
 	import TraverseCards from './TraverseCards.svelte';
 	import MapCredits from './MapCredits.svelte';
@@ -54,7 +54,7 @@
 	import SitePage from '../nav/SitePage.svelte';
 	import PanoramaGyroButton from './PanoramaGyroButton.svelte';
 	import PanoramaLayersButton from './PanoramaLayersButton.svelte';
-	import type { LayerCredit } from '$lib/flatmap/layers';
+	import type { LayerCredit } from '#lib/flatmap/layers.ts';
 
 	interface Props {
 		bodyId: string;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SkyboxMetadata } from '$lib/fetch/metadata';
-import { fitFrame } from '$lib/star-chart/frame';
+import type { SkyboxMetadata } from '#lib/fetch/metadata.ts';
+import { fitFrame } from '#lib/star-chart/frame.ts';
 
 const loads = vi.hoisted(() => ({
 	answers: [] as ((ok: boolean) => void)[],
@@ -15,8 +15,8 @@ vi.mock('three', () => ({
 		forceContextLoss(): void {}
 	}
 }));
-vi.mock('$lib/star-chart/webgl', () => ({ webgl2Canvas: () => ({ canvas: {}, gl: {} }) }));
-vi.mock('$lib/star-chart/cube-sky', () => ({
+vi.mock('#lib/star-chart/webgl.ts', () => ({ webgl2Canvas: () => ({ canvas: {}, gl: {} }) }));
+vi.mock('#lib/star-chart/cube-sky.ts', () => ({
 	texelsPerPixel: () => 1,
 	CubeSkySource: class {
 		constructor(

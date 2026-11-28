@@ -1,6 +1,6 @@
 /** The name of a star's page, for the page and for its label in the scene. */
 
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { extrasolarObjectId } from './ids';
 import { extrasolarLookup, systemPrimary, type ExtrasolarRecord } from './lookup';
 

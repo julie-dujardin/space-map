@@ -3,10 +3,10 @@
  * map.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { fetchAboutData, type AboutData } from '$lib/about/data-payload';
-import type { Credits } from '$lib/credits/credits-payload';
-import { fetchStarCatalogueCredits, referenceCount } from '$lib/credits/star-sources';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { fetchAboutData, type AboutData } from '#lib/about/data-payload.ts';
+import type { Credits } from '#lib/credits/credits-payload.ts';
+import { fetchStarCatalogueCredits, referenceCount } from '#lib/credits/star-sources.ts';
 
 // On the server, a fetch of `/data` collides with the [type]/[id] route.
 export const ssr = false;

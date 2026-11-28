@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SkyCultureFigure, SkyCultureFile } from '$lib/fetch/extrasolar/skycultures';
-import { labelOf } from '$lib/fetch/extrasolar/skycultures';
+import type { SkyCultureFigure, SkyCultureFile } from '#lib/fetch/extrasolar/skycultures.ts';
+import { labelOf } from '#lib/fetch/extrasolar/skycultures.ts';
 import { constellationShape, cullLabels, pageAimDue, type LabelBox } from './constellations';
 
 const FILE: SkyCultureFile = {

@@ -1,22 +1,22 @@
 <script lang="ts">
 	import { getContext, untrack, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { isDiscless, ObjectType } from '$lib/types/objects';
-	import * as Tabs from '$lib/components/ui/tabs/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { isDiscless, ObjectType } from '#lib/types/objects.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import { ZoomInIcon, ZoomOutIcon } from '@lucide/svelte';
-	import { shareUrl } from '$lib/share';
-	import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { minCameraDistance } from '$lib/scene/visibility/camera-limits';
+	import { shareUrl } from '#lib/share.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
 	import RingStripBar from './charts/RingStripBar.svelte';
 	import AtmosphereBandBar from './charts/AtmosphereBandBar.svelte';
 	import MoonDiscRow from './charts/MoonDiscRow.svelte';
 	import SurfaceMapBar from './charts/SurfaceMapBar.svelte';
 	import MobileSheet from './frame/MobileSheet.svelte';
-	import { DRAWER_MQ, topSnapPx } from '$lib/drawer';
+	import { DRAWER_MQ, topSnapPx } from '#lib/drawer.ts';
 	import { DetailLoad } from './state/detail-load.svelte';
 	import TabsBar from './frame/TabsBar.svelte';
 	import ActiveHero from './panels/ActiveHero.svelte';
@@ -33,8 +33,8 @@
 	import StructurePanel from './panels/StructurePanel.svelte';
 	import TargetsPanel from './panels/TargetsPanel.svelte';
 	import TraversePanel from './panels/TraversePanel.svelte';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { DrawerTab } from '$lib/state/view';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
 	import {
 		type Focusable,
 		focusableFallbackName,
@@ -42,16 +42,16 @@
 		type FocusFeature,
 		type FocusObject,
 		viewPageKey
-	} from '$lib/state/focusable';
+	} from '#lib/state/focusable.ts';
 	import DrawerTitle from './frame/DrawerTitle.svelte';
 	import TravelButton from './travel/TravelButton.svelte';
 	import LaunchSiteButton from './travel/LaunchSiteButton.svelte';
 	import OrbitZoneButton from './travel/OrbitZoneButton.svelte';
-	import { isLaunchSiteSlug } from '$lib/travel/launch-pad';
-	import { orbitZoneTarget } from '$lib/travel/orbit-zone-target';
-	import { parentCrumb, type Crumb, type GalaxyPage } from '$lib/state/breadcrumb';
-	import { fetchHomeGalaxy } from '$lib/state/home-galaxy';
-	import { figureKey } from '$lib/fetch/groups/registry';
+	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
+	import { orbitZoneTarget } from '#lib/travel/orbit-zone-target.ts';
+	import { parentCrumb, type Crumb, type GalaxyPage } from '#lib/state/breadcrumb.ts';
+	import { fetchHomeGalaxy } from '#lib/state/home-galaxy.ts';
+	import { figureKey } from '#lib/fetch/groups/registry.ts';
 	import ImageViewer from '../image-viewer/ImageViewer.svelte';
 	import ImagesPanel from './frame/ImagesPanel.svelte';
 	import {
@@ -59,18 +59,18 @@
 		FEATURES_GALLERY,
 		MOONS_GALLERY,
 		RINGS_GALLERY
-	} from '$lib/fetch/objects/galleries';
+	} from '#lib/fetch/objects/galleries.ts';
 	import MemberList from './members/MemberList.svelte';
 	import TopicSummary from './sections/kit/TopicSummary.svelte';
 	import SourcesFooter from './sections/SourcesFooter.svelte';
 	import { promoteTabs, structureTabPresent, tabList, type TabTable } from './tab-visibility';
-	import * as m from '$lib/paraglide/messages.js';
-	import { categoryConfig } from '$lib/state/category-config';
+	import * as m from '#lib/paraglide/messages.js';
+	import { categoryConfig } from '#lib/state/category-config.ts';
 	import { LineupHero } from './charts/lineup-hero.svelte';
 	import { PlanetarySystemState } from './charts/planetary-system.svelte';
 	import { StarSystemLoad } from './state/star-system.svelte';
 	import { StarInteriorLoad } from './state/star-interior.svelte';
-	import { isGalaxy } from '$lib/fetch/extrasolar/galaxies';
+	import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
 	import { MembersState } from './state/members-state.svelte';
 	import { buildLineup, geometryFromMember } from './charts/lineup';
 	import { starClassLabel } from './sections/star/star-rows';

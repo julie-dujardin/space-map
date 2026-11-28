@@ -10,27 +10,27 @@
  * system streams in.
  */
 
-import { AU_KM } from '$lib/math/units';
-import { iauAngles } from '$lib/math/orientation';
-import { nutPrecFor } from '$lib/fetch/systems-global';
-import { dateToJD } from '$lib/time/jd';
-import { BODY_COLORS, DEFAULT_BODY_COLOR, dominantPlanetId } from '$lib/constants';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
-import { resolveBodyColor } from '$lib/body-color';
+import { AU_KM } from '#lib/math/units.ts';
+import { iauAngles } from '#lib/math/orientation.ts';
+import { nutPrecFor } from '#lib/fetch/systems-global.ts';
+import { dateToJD } from '#lib/time/jd.ts';
+import { BODY_COLORS, DEFAULT_BODY_COLOR, dominantPlanetId } from '#lib/constants.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { resolveBodyColor } from '#lib/body-color.ts';
 import { buildLineup, geometryFromMember } from './lineup';
-import { fetchMoonDiscovery, type MoonDiscoveryFile } from '$lib/fetch/groups/moon-discovery';
+import { fetchMoonDiscovery, type MoonDiscoveryFile } from '#lib/fetch/groups/moon-discovery.ts';
 import {
 	type PlanetarySystemMapData,
 	type SystemMoon,
 	type SystemRings
-} from '$lib/systemmap/planetary';
+} from '#lib/systemmap/planetary.ts';
 import type { LineupBody } from './BodyLineup.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import {
 	fetchObjectDetail,
 	type GlobalObjectData,
 	type ObjectDetailData
-} from '$lib/fetch/objects/object-data';
+} from '#lib/fetch/objects/object-data.ts';
 
 export interface PlanetarySystem extends PlanetarySystemMapData {
 	planet: PositionedBody;

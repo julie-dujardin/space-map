@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusObject } from '$lib/state/focusable';
-	import type { Crumb } from '$lib/state/breadcrumb';
-	import { applyFocus, applyGroup, applyTab, serializeUrl, urlTypeFromId } from '$lib/state/url';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusObject } from '#lib/state/focusable.ts';
+	import type { Crumb } from '#lib/state/breadcrumb.ts';
+	import { applyFocus, applyGroup, applyTab, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
 
 	interface Props {
 		crumb: Crumb | null;

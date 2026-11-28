@@ -6,13 +6,13 @@
 	 * body with nothing for a slot leaves it out.
 	 */
 
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
-	import type { RingStats } from '$lib/fetch/objects/object-data';
-	import { joinParts } from '$lib/format/quantities';
-	import { formatRingMass } from '$lib/rings/stats';
-	import { formatKm, formatKmRange } from '$lib/format/distance';
+	import type { RingStats } from '#lib/fetch/objects/object-data.ts';
+	import { joinParts } from '#lib/format/quantities.ts';
+	import { formatRingMass } from '#lib/rings/stats.ts';
+	import { formatKm, formatKmRange } from '#lib/format/distance.ts';
 
 	interface Props {
 		stats: RingStats | undefined;

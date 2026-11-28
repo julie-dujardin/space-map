@@ -1,12 +1,12 @@
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import {
 	bilinearHeightTexel,
 	fetchHeightBitmap,
 	readHeightRows,
 	displacementTierUrl,
 	type DisplacementMeta
-} from '$lib/scene/objects/surface/displacement';
-import type { BodyObjects } from '$lib/scene/types';
+} from '#lib/scene/objects/surface/displacement.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
 
 /** Grid a body's mesh currently renders: a uniform `SphereGeometry`, or the
  *  close-zoom terrain window's explicit row/column angles. `riseKm` is set on

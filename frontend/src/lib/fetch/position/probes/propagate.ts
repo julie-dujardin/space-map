@@ -8,14 +8,14 @@
  * `mu` (km³/s²) is the zone's fit center, via `getGmKm3s2(fit_center_naif_id)`.
  */
 
-import { kmToScene } from '$lib/math/units';
-import { solveKepler } from '$lib/math/orbit/solvers';
+import { kmToScene } from '#lib/math/units.ts';
+import { solveKepler } from '#lib/math/orbit/solvers.ts';
 import {
 	PROBE_METHOD_CHEBYSHEV,
 	PROBE_METHOD_KEPLER_DRIFT,
 	PROBE_METHOD_KEPLER_PURE,
 	PROBE_METHOD_UNCOVERABLE
-} from '$lib/fetch/position/format';
+} from '#lib/fetch/position/format.ts';
 import type {
 	ChebyshevSub,
 	KeplerDriftElts,
@@ -23,8 +23,8 @@ import type {
 	LandedRecord,
 	Probe,
 	SubChunk
-} from '$lib/fetch/position/probes/parse';
-import { SECONDS_PER_DAY, jdToEt } from '$lib/time/jd';
+} from '#lib/fetch/position/probes/parse.ts';
+import { SECONDS_PER_DAY, jdToEt } from '#lib/time/jd.ts';
 
 export { jdToEt };
 

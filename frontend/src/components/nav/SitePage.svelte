@@ -6,7 +6,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import SiteNav from './SiteNav.svelte';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { SITE_COLUMN, SITE_GUTTER, type NavPage } from './site';
 
 	interface Props {

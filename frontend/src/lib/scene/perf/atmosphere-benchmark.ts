@@ -15,11 +15,11 @@ import {
 	type AtmosphereParams,
 	buildAtmosphereNode,
 	disposeAtmosphereNode
-} from '$lib/scene/objects/surface/atmosphere';
+} from '#lib/scene/objects/surface/atmosphere.ts';
 import {
 	ATMOSPHERE_QUALITY_PRESETS,
 	type ResolvedAtmosphereTier
-} from '$lib/scene/objects/surface/atmosphere-quality';
+} from '#lib/scene/objects/surface/atmosphere-quality.ts';
 
 /**
  * Measures what atmosphere quality tiers actually cost on this device by

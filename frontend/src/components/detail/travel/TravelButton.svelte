@@ -7,12 +7,12 @@
 <script lang="ts">
 	import NavigationIcon from '@lucide/svelte/icons/navigation';
 	import { getContext } from 'svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import * as m from '$lib/paraglide/messages.js';
-	import type { BodyData } from '$lib/types/objects';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { TripEntry } from '$lib/travel/trip-entry.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import type { BodyData } from '#lib/types/objects.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { TripEntry } from '#lib/travel/trip-entry.svelte.ts';
 
 	interface Props {
 		/** The body of the panel. */

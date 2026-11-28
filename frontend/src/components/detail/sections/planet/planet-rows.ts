@@ -5,11 +5,11 @@
  * estimated, computed or a limit says so.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
-import type { Planet } from '$lib/fetch/extrasolar/planets';
-import { localName } from '$lib/format/name';
-import type { EntityRef } from '$lib/fetch/objects/object-data';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+import { localName } from '#lib/format/name.ts';
+import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import {
 	earthRatio,
 	errorDecimals,
@@ -21,24 +21,29 @@ import {
 	joinParts,
 	scientificNotation,
 	sigFigures
-} from '$lib/format/quantities';
-import { formatTemperature, formatTemperatureRange } from '$lib/format/temperature';
-import { formatMass, formatMeasuredMass, JUPITER_MASS_KG, massComparison } from '$lib/format/mass';
-import { EARTH_IRRADIANCE_W_M2, irradianceUnit } from '$lib/format/light';
-import { densityComparison } from '$lib/format/density';
+} from '#lib/format/quantities.ts';
+import { formatTemperature, formatTemperatureRange } from '#lib/format/temperature.ts';
+import {
+	formatMass,
+	formatMeasuredMass,
+	JUPITER_MASS_KG,
+	massComparison
+} from '#lib/format/mass.ts';
+import { EARTH_IRRADIANCE_W_M2, irradianceUnit } from '#lib/format/light.ts';
+import { densityComparison } from '#lib/format/density.ts';
 import {
 	earliestDate,
 	formatIsoDate,
 	formatJulianDate,
 	parseIsoDate,
 	sameYearDate
-} from '$lib/format/date';
-import { ltrIsolate } from '$lib/format/bidi';
-import { starSourceName } from '$lib/credits/star-sources';
-import type { PlanetAnchor } from '$lib/types/objects';
+} from '#lib/format/date.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
+import { starSourceName } from '#lib/credits/star-sources.ts';
+import type { PlanetAnchor } from '#lib/types/objects.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { AU_KM, JUPITER_RADIUS_KM } from '$lib/math/units';
-import { SECONDS_PER_DAY } from '$lib/time/jd';
+import { AU_KM, JUPITER_RADIUS_KM } from '#lib/math/units.ts';
+import { SECONDS_PER_DAY } from '#lib/time/jd.ts';
 
 /** A card shows a period of at least this many days in years. */
 const PERIOD_YEARS_FROM = 1000;

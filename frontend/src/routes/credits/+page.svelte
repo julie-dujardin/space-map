@@ -1,15 +1,15 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import SitePending from '../../components/nav/SitePending.svelte';
 	import CreditList from '../../components/credits/CreditList.svelte';
-	import { streamed } from '$lib/state/streamed.svelte';
-	import type { Credits } from '$lib/credits/credits-payload';
-	import type { ExtrasolarCredit } from '$lib/fetch/extrasolar/files';
-	import { fetchStarCatalogueCredits } from '$lib/credits/star-sources';
-	import { fetchDeepSkyCredits } from '$lib/fetch/extrasolar/skycultures';
-	import { fetchNestCredits } from '$lib/scene/dust/nest';
-	import { eachSourceOnce, fetchGlowCredits } from '$lib/scene/glow/credits';
+	import { streamed } from '#lib/state/streamed.svelte.ts';
+	import type { Credits } from '#lib/credits/credits-payload.ts';
+	import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+	import { fetchStarCatalogueCredits } from '#lib/credits/star-sources.ts';
+	import { fetchDeepSkyCredits } from '#lib/fetch/extrasolar/skycultures.ts';
+	import { fetchNestCredits } from '#lib/scene/dust/nest.ts';
+	import { eachSourceOnce, fetchGlowCredits } from '#lib/scene/glow/credits.ts';
 
 	interface Props {
 		data: { credits: Promise<Credits> };

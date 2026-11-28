@@ -4,8 +4,8 @@
  * once, when the chart first shows.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { memoizedGzJson } from '$lib/fetch/gz';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { memoizedGzJson } from '#lib/fetch/gz.ts';
 
 /** 0 measured (a true mass), 1 minimum mass, 2 estimated; null with no value. */
 export type PlanetPlotFlag = 0 | 1 | 2 | null;

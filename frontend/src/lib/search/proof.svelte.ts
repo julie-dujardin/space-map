@@ -3,8 +3,8 @@
 
 import { toast } from 'svelte-sonner';
 import { env } from '$env/dynamic/public';
-import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 
 /** Cloudflare serves the script from this address only. */
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';

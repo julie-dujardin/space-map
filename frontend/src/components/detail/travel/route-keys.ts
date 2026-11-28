@@ -9,9 +9,9 @@
  * trip's.
  */
 
-import { routeEndJd, type EndOrbit, type Route, type TravelBody } from '$lib/math/travel';
-import type { DrawnDates } from '$lib/travel/timeline';
-import type { TransferFrame } from '$lib/travel/travel-body';
+import { routeEndJd, type EndOrbit, type Route, type TravelBody } from '#lib/math/travel/index.ts';
+import type { DrawnDates } from '#lib/travel/timeline.ts';
+import type { TransferFrame } from '#lib/travel/travel-body.ts';
 
 /** The orbit an end was priced at, as a key fragment. A free plane writes
  *  nothing, so every key minted before planes existed still matches. */

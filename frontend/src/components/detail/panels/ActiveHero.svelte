@@ -11,25 +11,29 @@
 	import BodyLineup from '../charts/BodyLineup.svelte';
 	import SolarSystemMap from '../charts/SolarSystemMap.svelte';
 	import PlanetarySystemMap from '../charts/PlanetarySystemMap.svelte';
-	import { groupTypeLabel, organizationRoleLabel, satelliteCategoryLabel } from '$lib/format/group';
+	import {
+		groupTypeLabel,
+		organizationRoleLabel,
+		satelliteCategoryLabel
+	} from '#lib/format/group.ts';
 	import {
 		ATMOSPHERE_GALLERY,
 		EXOPLANETS_GALLERY,
 		MAIN_GALLERY,
 		RINGS_GALLERY
-	} from '$lib/fetch/objects/galleries';
-	import { imageHref, tabHref } from '$lib/state/focus-link';
-	import type { CategoryConfig } from '$lib/state/category-config';
-	import type { PositionedBody } from '$lib/types/objects';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { DrawerTab } from '$lib/state/view';
+	} from '#lib/fetch/objects/galleries.ts';
+	import { imageHref, tabHref } from '#lib/state/focus-link.ts';
+	import type { CategoryConfig } from '#lib/state/category-config.ts';
+	import type { PositionedBody } from '#lib/types/objects.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { DrawerTab } from '#lib/state/view.ts';
 	import type { DetailLoad } from '../state/detail-load.svelte';
 	import type { GalleryState } from '../state/gallery-state.svelte';
 	import type { SurfaceState } from '../state/surface-state.svelte';
 	import type { TraverseState } from '../state/traverse-state.svelte';
 	import type { LineupHero } from '../charts/lineup-hero.svelte';
 	import type { PlanetarySystemState } from '../charts/planetary-system.svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 
 	interface Props {
 		body: PositionedBody | null;

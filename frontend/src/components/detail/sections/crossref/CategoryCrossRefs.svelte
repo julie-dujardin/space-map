@@ -17,7 +17,7 @@
 		CAT_STARS,
 		CAT_STRUCTURE_ACTIVITY,
 		CAT_SURFACE_FEATURES
-	} from '$lib/fetch/groups/registry';
+	} from '#lib/fetch/groups/registry.ts';
 	import BodyCategoryTile from './BodyCategoryTile.svelte';
 
 	interface Props {

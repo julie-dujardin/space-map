@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { archiveLabel, archiveUrl } from '$lib/credits/archive-labels';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { archiveLabel, archiveUrl } from '#lib/credits/archive-labels.ts';
 import { ORBIT_ARCHIVE_ORGANISATIONS, ORBIT_SOURCES, type NamedOrbitSource } from './orbit-sources';
 
 const SOURCES = Object.keys(ORBIT_SOURCES).map(Number) as NamedOrbitSource[];

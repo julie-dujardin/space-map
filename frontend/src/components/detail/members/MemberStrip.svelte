@@ -6,16 +6,16 @@
 
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-	import { memberEntryKey, type NotableMemberEntry } from '$lib/fetch/objects/object-data';
+	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import { memberDisplayName } from './member-link';
-	import { targetClick, targetHref } from '$lib/state/focus-link';
-	import { pickedThumbnailUrl } from '$lib/fetch/objects/images';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { formatCompactNumber } from '$lib/format/quantities';
+	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
+	import { pickedThumbnailUrl } from '#lib/fetch/objects/images.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { formatCompactNumber } from '#lib/format/quantities.ts';
 
 	interface Props {
 		members: NotableMemberEntry[];

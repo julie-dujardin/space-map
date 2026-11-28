@@ -4,16 +4,16 @@
   component takes the payload already resolved.
 -->
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages.js';
-	import { formatIsoDate } from '$lib/format/date';
-	import { formatBytes } from '$lib/format/bytes';
-	import { ltrIsolate } from '$lib/format/bidi';
-	import { formatNumber, formatQuantity, formatUnit, ucfirst } from '$lib/format/quantities';
-	import { getLocale } from '$lib/host';
-	import { layerLabel } from '$lib/credits/imagery-layers';
-	import { COMPARABLES } from '$lib/compare/comparables';
-	import { rocketBySlug, rocketsCompareHref } from '$lib/compare/rockets';
-	import { bodyHref } from '$lib/state/page-href';
+	import * as m from '#lib/paraglide/messages.js';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { formatBytes } from '#lib/format/bytes.ts';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
+	import { formatNumber, formatQuantity, formatUnit, ucfirst } from '#lib/format/quantities.ts';
+	import { getLocale } from '#lib/host.ts';
+	import { layerLabel } from '#lib/credits/imagery-layers.ts';
+	import { COMPARABLES } from '#lib/compare/comparables.ts';
+	import { rocketBySlug, rocketsCompareHref } from '#lib/compare/rockets.ts';
+	import { bodyHref } from '#lib/state/page-href.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import ObjectTable from './ObjectTable.svelte';
 	import {
@@ -35,7 +35,7 @@
 		type ShapeModel,
 		type World,
 		type WorldMap
-	} from '$lib/about/data-payload';
+	} from '#lib/about/data-payload.ts';
 
 	interface Props {
 		data: AboutData;

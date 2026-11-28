@@ -14,8 +14,8 @@
  * that can't embed (SVG/WebM, oversize payloads) ship the sidecar instead.
  */
 
-import { getLocale } from '$lib/host';
-import { versionedImageUrl } from '$lib/fetch/data-base';
+import { getLocale } from '#lib/host.ts';
+import { versionedImageUrl } from '#lib/fetch/data-base.ts';
 import type { ImageVariants, ObjectImage } from './object-data';
 
 const BUCKET_DIMS = { s: 512, m: 1024, xl: 4096 } as const;

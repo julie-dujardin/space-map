@@ -1,4 +1,4 @@
-import { host } from '$lib/host';
+import { host } from '#lib/host.ts';
 import { tilePath } from './tile-path';
 
 /** Root of the data export, as the host configured it. */

@@ -12,7 +12,7 @@
  * with the skybox holds. Like `placeGain`, it follows the camera's place alone.
  */
 
-import type { Vec3 } from '$lib/scene/dust/octahedral';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 
 /** The Galactic centre on nest axes (pc), as the model has it. */
 export const CENTRE: Vec3 = [8277, 0, -21];

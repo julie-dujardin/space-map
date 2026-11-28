@@ -14,7 +14,7 @@ vi.mock('$app/state', () => ({
 }));
 
 import { targetHref } from './focus-link';
-import { DEFAULT_TRIP } from '$lib/travel/trip';
+import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
 import type { AppState } from './app-state.svelte';
 import type { MapViewState } from './view';
 

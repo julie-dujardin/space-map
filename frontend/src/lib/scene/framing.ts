@@ -1,4 +1,4 @@
-import { EARTH_ID } from '$lib/constants';
+import { EARTH_ID } from '#lib/constants.ts';
 
 /** Default vantage angle for a body framed with no explicit camera (search, click, group). */
 export const DEFAULT_FRAMING_LAT = 45;

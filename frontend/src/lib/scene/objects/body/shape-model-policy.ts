@@ -1,5 +1,5 @@
-import { isLowEndDevice } from '$lib/device';
-import type { GlobalObjectData } from '$lib/fetch/objects/object-data';
+import { isLowEndDevice } from '#lib/device.ts';
+import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 /** Bodies whose shape model should render despite a DEM. By default the DEM's
  *  textured relief beats an untextured mesh (Ceres/Vesta vs lightcurve blobs);

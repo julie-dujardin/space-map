@@ -1,6 +1,6 @@
 /** A density against the nearest of a few materials a reader knows. */
 
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 import { ltrIsolate } from './bidi';
 import { earthRatio, earthRatioParts, type RatioWords } from './quantities';
 

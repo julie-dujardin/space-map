@@ -9,10 +9,10 @@
  * heavy_elements} — so those are the sets the palette was separated across.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import { formatFormula } from '$lib/charts/atmosphere-species';
-import { named, namedByKey } from '$lib/charts/vocabulary';
-import type { CompositionEntry } from '$lib/charts/composition-bar';
+import * as m from '#lib/paraglide/messages.js';
+import { formatFormula } from '#lib/charts/atmosphere-species.ts';
+import { named, namedByKey } from '#lib/charts/vocabulary.ts';
+import type { CompositionEntry } from '#lib/charts/composition-bar.ts';
 
 /** Every material the pipeline can emit; see `constants/interior/schema.py`. */
 const KNOWN_MATERIALS = new Set([

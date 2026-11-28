@@ -10,18 +10,18 @@
 -->
 <script lang="ts">
 	import MoveRightIcon from '@lucide/svelte/icons/move-right';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import TimelineStrip from '../../timeline/TimelineStrip.svelte';
-	import { pathViewpoint, type TrajectoryPath } from '$lib/math/travel/path';
-	import { craftPositionAt } from '$lib/math/travel/path-sample';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { stepEntryIndex } from '$lib/timeline/axis';
-	import type { StripItem } from '$lib/timeline/strip';
-	import { PHASE_COLORS } from '$lib/travel/arc-colors';
-	import { formatTripDate } from '$lib/travel/format';
-	import { TripPlayback } from '$lib/travel/playback.svelte';
-	import type { TimelineEntry, TimelineFocus } from '$lib/travel/timeline';
-	import type { TripRole } from '$lib/travel/trip';
+	import { pathViewpoint, type TrajectoryPath } from '#lib/math/travel/path.ts';
+	import { craftPositionAt } from '#lib/math/travel/path-sample.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { stepEntryIndex } from '#lib/timeline/axis.ts';
+	import type { StripItem } from '#lib/timeline/strip.ts';
+	import { PHASE_COLORS } from '#lib/travel/arc-colors.ts';
+	import { formatTripDate } from '#lib/travel/format.ts';
+	import { TripPlayback } from '#lib/travel/playback.svelte.ts';
+	import type { TimelineEntry, TimelineFocus } from '#lib/travel/timeline.ts';
+	import type { TripRole } from '#lib/travel/trip.ts';
 	import { legLabel } from './leg-labels';
 	import { entryDetail } from './timeline-labels';
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { calendarFields, FRENCH_REPUBLICAN } from '$lib/time/calendars';
-import { dateToJdn } from '$lib/time/calendars/day-number';
-import { dateToJD } from '$lib/time/jd';
+import { calendarFields, FRENCH_REPUBLICAN } from '#lib/time/calendars/index.ts';
+import { dateToJdn } from '#lib/time/calendars/day-number.ts';
+import { dateToJD } from '#lib/time/jd.ts';
 import { axisTicks } from './axis';
 
 const jd = (y: number, m: number, d: number) => dateToJD(new Date(y, m - 1, d));

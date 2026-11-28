@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import * as m from '$lib/paraglide/messages.js';
+	import * as m from '#lib/paraglide/messages.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
-	import { Switch } from '$lib/components/ui/switch';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import {
 		cultureName,
 		fetchPickableCultures,
 		pickedCulture,
 		type SkyCultureEntry
-	} from '$lib/fetch/extrasolar/skycultures';
-	import { quantityIsolate } from '$lib/format/bidi';
-	import { getLocale } from '$lib/paraglide/runtime.js';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import { constellationsAsked } from '$lib/scene/settings.svelte';
-	import { getSettings, type ViewMode } from '$lib/state/settings.svelte';
+	} from '#lib/fetch/extrasolar/skycultures.ts';
+	import { quantityIsolate } from '#lib/format/bidi.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { constellationsAsked } from '#lib/scene/settings.svelte.ts';
+	import { getSettings, type ViewMode } from '#lib/state/settings.svelte.ts';
 	import { pickCulture } from './sky-culture-list';
 	import SkyCulturePage from './SkyCulturePage.svelte';
 

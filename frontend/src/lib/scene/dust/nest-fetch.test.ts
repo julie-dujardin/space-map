@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import { KIND_VOLUME } from '$lib/fetch/extrasolar/container';
-import { ExtrasolarStaleError } from '$lib/fetch/extrasolar/files';
+import { configureHost } from '#lib/host.ts';
+import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
+import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
 import { NestFormatError, fetchNestLevels, fetchNestMetadata, type NestMetadata } from './nest';
 
 const fetchFile = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/fetch/extrasolar/files', async (importActual) => ({
-	...(await importActual<typeof import('$lib/fetch/extrasolar/files')>()),
+vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => ({
+	...(await importActual<typeof import('#lib/fetch/extrasolar/files.ts')>()),
 	fetchExtrasolarFile: fetchFile
 }));
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Line } from 'three';
-import type { PositionedBody } from '$lib/types/objects';
-import { ObjectType } from '$lib/types/objects';
-import { buildSatrec, sgp4PositionScene } from '$lib/math/orbit/sgp4';
+import type { PositionedBody } from '#lib/types/objects.ts';
+import { ObjectType } from '#lib/types/objects.ts';
+import { buildSatrec, sgp4PositionScene } from '#lib/math/orbit/sgp4.ts';
 import { makeTrail } from './builder';
 import { NUM_TRAIL_POINTS } from './points';
 import { refreshTrail } from './refresh';

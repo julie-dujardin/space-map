@@ -5,8 +5,8 @@
   rests on colour alone.
 -->
 <script lang="ts">
-	import type { RouteLeg } from '$lib/math/travel';
-	import { formatDv } from '$lib/travel/format';
+	import type { RouteLeg } from '#lib/math/travel/index.ts';
+	import { formatDv } from '#lib/travel/format.ts';
 	import { legLabel } from './leg-labels';
 
 	interface Props {

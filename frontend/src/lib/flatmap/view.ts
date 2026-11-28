@@ -5,7 +5,7 @@
  * watch a mutable transform.
  */
 
-import { clampLongitude } from '$lib/math/spherical';
+import { clampLongitude } from '#lib/math/spherical.ts';
 import type { Extent, Projection } from './projection';
 
 export interface ViewState {

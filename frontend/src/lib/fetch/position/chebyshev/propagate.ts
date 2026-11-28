@@ -6,9 +6,9 @@
  * to the Three.js basis the rest of the scene uses.
  */
 
-import { kmToScene } from '$lib/math/units';
-import { tdbToUtc, utcToTdb } from '$lib/time/jd';
-import type { ChebyshevBody } from '$lib/fetch/position/chebyshev/parse';
+import { kmToScene } from '#lib/math/units.ts';
+import { tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
+import type { ChebyshevBody } from '#lib/fetch/position/chebyshev/parse.ts';
 
 /**
  * Largest `i` with `starts[i] <= jd < ends[i]`, or -1 if `jd` falls outside the
@@ -91,7 +91,7 @@ export function chebyshevPositionKm(
  * Parent-relative position in Three.js scene units.
  *
  * Scene convention: ecliptic X→X, ecliptic Z (north)→Y, ecliptic Y→−Z; matches
- * the orbital-elements path in [$lib/math/orbit/position.ts].
+ * the orbital-elements path in [#lib/math/orbit/position.ts].
  */
 export function chebyshevPositionScene(
 	body: ChebyshevBody,

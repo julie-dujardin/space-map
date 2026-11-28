@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildTimeline } from './timeline';
-import { axisTicks, entryIndexAt, stepEntryIndex } from '$lib/timeline/axis';
+import { axisTicks, entryIndexAt, stepEntryIndex } from '#lib/timeline/axis.ts';
 import { legSeconds } from './playback.svelte';
 import {
 	buildAssistRoute,
@@ -12,11 +12,11 @@ import {
 	nextTransferWindows,
 	type Route,
 	type SystemEnd
-} from '$lib/math/travel';
-import { G0_M_S2, GM_SUN_KM3_S2 } from '$lib/math/travel/constants';
-import { EARTH, J2000, JUPITER, MARS, VENUS } from '$lib/math/travel/test-fixtures';
-import { LIGHT_YEAR_KM } from '$lib/math/units';
-import { dateToJD } from '$lib/time/jd';
+} from '#lib/math/travel/index.ts';
+import { G0_M_S2, GM_SUN_KM3_S2 } from '#lib/math/travel/constants.ts';
+import { EARTH, J2000, JUPITER, MARS, VENUS } from '#lib/math/travel/test-fixtures.ts';
+import { LIGHT_YEAR_KM } from '#lib/math/units.ts';
+import { dateToJD } from '#lib/time/jd.ts';
 
 const MARS_WINDOW = nextTransferWindows(EARTH, MARS, J2000, 1)[0];
 const MARS_TOF = hohmannTransferDays(EARTH, MARS)!;

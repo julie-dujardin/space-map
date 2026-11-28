@@ -24,7 +24,7 @@ import {
 } from './files';
 import { FIRST_TABLE, LAST_TABLE, cellOf, parseExtrasolarId, tableOf } from './ids';
 import { SplitTree, findId } from './split';
-import { LruPromiseCache } from '$lib/fetch/position/cache';
+import { LruPromiseCache } from '#lib/fetch/position/cache.ts';
 
 export const METADATA_SLUG = 'metadata';
 

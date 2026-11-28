@@ -1,8 +1,8 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import { equatorialToScene } from '$lib/math/units';
-import { J2000_JD, tdbToUtc, utcToTdb } from '$lib/time/jd';
-import { EARTH_ID } from '$lib/constants';
+import { equatorialToScene } from '#lib/math/units.ts';
+import { J2000_JD, tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
+import { EARTH_ID } from '#lib/constants.ts';
 
 const DEG2RAD = Math.PI / 180;
 

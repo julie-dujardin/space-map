@@ -1,10 +1,10 @@
 /** The reading under each member's name on a Structure & Activity collection
  *  page: whatever that page ranks by. */
 
-import type { NotableMemberEntry, MemberActivity } from '$lib/fetch/objects/object-data';
-import type { PropertyKind } from '$lib/state/category-config';
-import { formatPressure } from '$lib/format/pressure';
-import { formatDoseRate } from '$lib/format/radiation';
+import type { NotableMemberEntry, MemberActivity } from '#lib/fetch/objects/object-data.ts';
+import type { PropertyKind } from '#lib/state/category-config.ts';
+import { formatPressure } from '#lib/format/pressure.ts';
+import { formatDoseRate } from '#lib/format/radiation.ts';
 import {
 	fieldKindLabel,
 	fieldParts,
@@ -13,10 +13,10 @@ import {
 	tectonicStyleLabel,
 	tidalRoleLabel,
 	volcanismLabel
-} from '$lib/format/activity';
-import { ucfirst } from '$lib/format/quantities';
+} from '#lib/format/activity.ts';
+import { ucfirst } from '#lib/format/quantities.ts';
 import { oceanVolume } from '../../charts/OceanVolumeChart.svelte';
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 /** What each page reads off a member's activity. Keyed by property so a new
  *  collection has to name its own figure instead of falling through blank; the

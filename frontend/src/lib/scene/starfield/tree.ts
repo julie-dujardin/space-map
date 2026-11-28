@@ -7,7 +7,7 @@
  * visible from farthest away; its children hold the rest.
  */
 
-import { AU_SCALE, equatorialToScene, sceneToEquatorial, type Vec3Like } from '$lib/math/units';
+import { AU_SCALE, equatorialToScene, sceneToEquatorial, type Vec3Like } from '#lib/math/units.ts';
 
 /** Astronomical units in one parsec. */
 export const PC_AU = 648_000 / Math.PI;

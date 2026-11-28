@@ -20,13 +20,13 @@ import {
 	type SystemEnd,
 	type TravelBody,
 	type Vehicle
-} from '$lib/math/travel';
-import { G0_M_S2, GM_SUN_KM3_S2 } from '$lib/math/travel/constants';
-import { AU_KM, LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '$lib/math/units';
+} from '#lib/math/travel/index.ts';
+import { G0_M_S2, GM_SUN_KM3_S2 } from '#lib/math/travel/constants.ts';
+import { AU_KM, LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import { signalDelaySeconds } from './arrival-stats';
-import { craftPositionAt } from '$lib/math/travel/path-sample';
-import { hohmannTransferDays, nextTransferWindows } from '$lib/math/travel/windows';
-import { findAssistRoute } from '$lib/math/travel/assist';
+import { craftPositionAt } from '#lib/math/travel/path-sample.ts';
+import { hohmannTransferDays, nextTransferWindows } from '#lib/math/travel/windows.ts';
+import { findAssistRoute } from '#lib/math/travel/assist.ts';
 import {
 	EARTH,
 	J2000,
@@ -38,7 +38,7 @@ import {
 	MOON,
 	SATURN,
 	VENUS
-} from '$lib/math/travel/test-fixtures';
+} from '#lib/math/travel/test-fixtures.ts';
 import {
 	adjustForVehicle,
 	crossingShield,

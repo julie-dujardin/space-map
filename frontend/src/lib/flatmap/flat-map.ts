@@ -10,11 +10,11 @@
  * place is.
  */
 
-import { tileCredit, patchCredits } from '$lib/credits/tile-credit';
-import { tilesBase } from '$lib/fetch/data-base';
-import { host, textureAllowed, type CoreMessages } from '$lib/host';
-import { textureFrameForJd } from '$lib/scene/objects/body/textures';
-import { dateToJD } from '$lib/time/jd';
+import { tileCredit, patchCredits } from '#lib/credits/tile-credit.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { host, textureAllowed, type CoreMessages } from '#lib/host.ts';
+import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
+import { dateToJD } from '#lib/time/jd.ts';
 import {
 	creditOf,
 	graticuleLayer,
@@ -72,9 +72,9 @@ import {
 	type FlatMapLimits,
 	type ViewState
 } from './view';
-import { ControlHost, type Control, type ControlPosition } from '$lib/scene/controls';
-import { CooperativeGestures } from '$lib/interaction/cooperative';
-import { GestureHandler, gestureStart } from '$lib/interaction/gesture';
+import { ControlHost, type Control, type ControlPosition } from '#lib/scene/controls.ts';
+import { CooperativeGestures } from '#lib/interaction/cooperative.ts';
+import { GestureHandler, gestureStart } from '#lib/interaction/gesture.ts';
 import { angularDistance, type LonLat } from './geometry';
 import './flat-map.css';
 

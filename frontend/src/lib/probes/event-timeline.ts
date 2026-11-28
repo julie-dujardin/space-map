@@ -9,11 +9,11 @@
  * a kernel covers the year.
  */
 
-import * as m from '$lib/paraglide/messages.js';
-import type { Coverage } from '$lib/fetch/metadata';
-import type { ProbeEvent } from '$lib/fetch/objects/object-data';
-import type { TimelineSpan } from '$lib/timeline/axis';
-import type { StripItem } from '$lib/timeline/strip';
+import * as m from '#lib/paraglide/messages.js';
+import type { Coverage } from '#lib/fetch/metadata.ts';
+import type { ProbeEvent } from '#lib/fetch/objects/object-data.ts';
+import type { TimelineSpan } from '#lib/timeline/axis.ts';
+import type { StripItem } from '#lib/timeline/strip.ts';
 import { eventDay, eventLabel, eventPlace, flybyPurposeLabel } from './event-labels';
 
 /** The spans the craft can be drawn in. An open side is infinite. */

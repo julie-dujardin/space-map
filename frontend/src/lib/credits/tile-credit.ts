@@ -1,5 +1,5 @@
-import { tilesBase } from '$lib/fetch/data-base';
-import { textureAllowed } from '$lib/host';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { textureAllowed } from '#lib/host.ts';
 import type { CreditFields } from './imagery-layers';
 
 /** A surface map with the credit of its tile pyramid and of the pyramid's patches. */

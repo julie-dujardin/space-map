@@ -5,23 +5,23 @@ import {
 	isExoplanet,
 	isExtrasolar,
 	type PositionedBody
-} from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { fetchLabels } from '$lib/fetch/position/labels';
-import { EARTH_ID, MINOR_PROMOTED_IDS } from '$lib/constants';
-import type { BodyObjects } from '$lib/scene/types';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { SmallBodyFilter } from '$lib/fetch/groups/registry';
-import type { SimClock } from '$lib/scene/state/clock.svelte';
-import { buildMajorBodies, disposeMaterial } from '$lib/scene/objects/body/lifecycle';
-import { buildTrails } from '$lib/scene/objects/body/bulk';
-import { loadBodyLabel, unloadBodyTexture } from '$lib/scene/objects/body/textures';
-import { unloadSiblingLayers } from '$lib/scene/objects/body/sibling-layers';
-import { unloadBodyModel } from '$lib/scene/objects/body/model';
-import { disposeNomenclatureLabels } from '$lib/scene/objects/surface/nomenclature';
-import type { PointCloudSystem } from '$lib/scene/pointclouds/system';
-import { clockJd } from '$lib/math/orbit/position';
-import { withinValidity } from '$lib/math/orbit/offset';
+} from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { fetchLabels } from '#lib/fetch/position/labels.ts';
+import { EARTH_ID, MINOR_PROMOTED_IDS } from '#lib/constants.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { SmallBodyFilter } from '#lib/fetch/groups/registry.ts';
+import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+import { buildMajorBodies, disposeMaterial } from '#lib/scene/objects/body/lifecycle.ts';
+import { buildTrails } from '#lib/scene/objects/body/bulk.ts';
+import { loadBodyLabel, unloadBodyTexture } from '#lib/scene/objects/body/textures.ts';
+import { unloadSiblingLayers } from '#lib/scene/objects/body/sibling-layers.ts';
+import { unloadBodyModel } from '#lib/scene/objects/body/model.ts';
+import { disposeNomenclatureLabels } from '#lib/scene/objects/surface/nomenclature.ts';
+import type { PointCloudSystem } from '#lib/scene/pointclouds/system.ts';
+import { clockJd } from '#lib/math/orbit/position.ts';
+import { withinValidity } from '#lib/math/orbit/offset.ts';
 
 /** Sparse-cloud emphasis: `half` (<50 members) renders halo-only, `full` (<20)
  *  full sphere + trail, `none` plain dots. Counts bodies observable at sim jd,

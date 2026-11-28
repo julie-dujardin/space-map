@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ObjectType, type BodyData, type PositionedBody } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { AU_SCALE } from '$lib/math/units';
-import { BodyIndex } from '$lib/scene/state/bodies.svelte';
-import { LayerSet } from '$lib/scene/layers';
+import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { BodyIndex } from '#lib/scene/state/bodies.svelte.ts';
+import { LayerSet } from '#lib/scene/layers.ts';
 import { VisibilityController } from './controller.svelte';
 import { VISIBILITY } from './thresholds';
 import {

@@ -16,10 +16,10 @@ import {
 	RedFormat,
 	type WebGLRenderer
 } from 'three';
-import { gunzip } from '$lib/fetch/gz';
-import { tilesBase } from '$lib/fetch/data-base';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
-import { fetchStoredMetadata } from '$lib/scene/dust/nest';
+import { gunzip } from '#lib/fetch/gz.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { fetchStoredMetadata } from '#lib/scene/dust/nest.ts';
 import { LINEAR_CODEC, logCodec, mipChain } from './mips';
 import { decodePng } from './png';
 

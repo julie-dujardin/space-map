@@ -4,10 +4,10 @@
  * and cannot be turned off; the archives' terms require it.
  */
 
-import { host } from '$lib/host';
-import type { PanoramaView } from '$lib/panorama/view';
-import { safeHttpUrl } from '$lib/safe-url';
-import type { Control, ControlPosition } from '$lib/scene/controls';
+import { host } from '#lib/host.ts';
+import type { PanoramaView } from '#lib/panorama/view.ts';
+import { safeHttpUrl } from '#lib/safe-url.ts';
+import type { Control, ControlPosition } from '#lib/scene/controls.ts';
 import { bar, group, link, CREDITS_URL, HOME_URL } from './attribution-bar';
 import './attribution.css';
 

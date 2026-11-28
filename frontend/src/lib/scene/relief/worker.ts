@@ -9,9 +9,14 @@
  * the grid's vertices read, so those megabytes never reach the main thread.
  */
 
-import { tilePath } from '$lib/fetch/tile-path';
-import { type GridAxis, buildGridArrays } from '$lib/scene/lod/terrain-grid';
-import { CHART_FOLDER, type Chart, type PatchRange, patchOfTile } from '$lib/scene/lod/tile-window';
+import { tilePath } from '#lib/fetch/tile-path.ts';
+import { type GridAxis, buildGridArrays } from '#lib/scene/lod/terrain-grid.ts';
+import {
+	CHART_FOLDER,
+	type Chart,
+	type PatchRange,
+	patchOfTile
+} from '#lib/scene/lod/tile-window.ts';
 import { gridHeights, gridTiles, tileOfKey } from './grid-heights';
 import { heightValues, packHeightBytes, packHeightValues } from './heights';
 

@@ -2,10 +2,10 @@
  *  the overview action row so both appear on exactly the same objects. */
 
 import { getContext } from 'svelte';
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
-import type { AppState } from '$lib/state/app-state.svelte';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import type { BodyData } from '$lib/types/objects';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import type { BodyData } from '#lib/types/objects.ts';
 import { extrasolarTripTarget, travelEntry, type TravelEntry } from './travel-entry';
 
 export class TripEntry {

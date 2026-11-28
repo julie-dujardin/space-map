@@ -3,21 +3,21 @@
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import RewindIcon from '@lucide/svelte/icons/rewind';
-	import type { SimClock } from '$lib/scene/state/clock.svelte';
-	import { formatJulianDateTime } from '$lib/format/date';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime.js';
-	import { getSettings } from '$lib/state/settings.svelte';
-	import * as m from '$lib/paraglide/messages.js';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Calendar } from '$lib/components/ui/calendar';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import { formatJulianDateTime } from '#lib/format/date.ts';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import * as m from '#lib/paraglide/messages.js';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Calendar } from '#lib/components/ui/calendar/index.ts';
 	import { type DateValue } from '@internationalized/date';
 	import { onMount, untrack } from 'svelte';
-	import { TIME_SCALES, TIME_DATE_OPTS } from '$lib/time/time-scales';
-	import { loadPickerRange, pickerRange } from '$lib/time/picker-range.svelte';
-	import { localeWithCalendar } from '$lib/time/calendars';
+	import { TIME_SCALES, TIME_DATE_OPTS } from '#lib/time/time-scales.ts';
+	import { loadPickerRange, pickerRange } from '#lib/time/picker-range.svelte.ts';
+	import { localeWithCalendar } from '#lib/time/calendars/index.ts';
 	import { applyDateToClock, jdToCalendarDate, pickerBounds } from './clock-pickers';
 	import ClockTimeInput from './ClockTimeInput.svelte';
-	import { dateToJD, jdToDate } from '$lib/time/jd';
+	import { dateToJD, jdToDate } from '#lib/time/jd.ts';
 
 	interface Props {
 		clock: SimClock;

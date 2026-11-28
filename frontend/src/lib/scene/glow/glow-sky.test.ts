@@ -15,9 +15,9 @@ import {
 	type Vector2,
 	type WebGLRenderer
 } from 'three';
-import type { StarDust } from '$lib/scene/dust/star-dust';
-import type { Vec3 } from '$lib/scene/dust/octahedral';
-import { GLOW_CUT_MAG } from '$lib/scene/starfield/band';
+import type { StarDust } from '#lib/scene/dust/star-dust.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import { GLOW_CUT_MAG } from '#lib/scene/starfield/band.ts';
 import { SUN_EXPOSURE, joinShare, placeGain } from './exposure';
 import { LOOK_YOUNG_GAIN, lookGain } from './look';
 import { GlowSky, stepDown, type GlowFrame, type GlowPlan, type SkyboxSource } from './glow-sky';
@@ -70,7 +70,7 @@ const net = vi.hoisted(() => ({
 	extra: {} as Record<string, unknown>
 }));
 
-vi.mock('$lib/scene/dust/march', () => {
+vi.mock('#lib/scene/dust/march.ts', () => {
 	class FloatTarget {
 		external = {};
 		constructor(

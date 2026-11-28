@@ -16,16 +16,16 @@
  * accordingly (ignored for non-probes payloads).
  */
 
-import { parseChebyshevPayload, type ChebyshevChunk } from '$lib/fetch/position/chebyshev/parse';
-import { parseElementsPayload, type ElementColumns } from '$lib/fetch/position/elements/parse';
+import { parseChebyshevPayload, type ChebyshevChunk } from '#lib/fetch/position/chebyshev/parse.ts';
+import { parseElementsPayload, type ElementColumns } from '#lib/fetch/position/elements/parse.ts';
 import {
 	FORMAT_CHEBYSHEV,
 	FORMAT_ELEMENTS,
 	FORMAT_PROBES,
 	MAGIC,
 	VERSION
-} from '$lib/fetch/position/format';
-import { parseProbesPayload, type ProbeChunk } from '$lib/fetch/position/probes/parse';
+} from '#lib/fetch/position/format.ts';
+import { parseProbesPayload, type ProbeChunk } from '#lib/fetch/position/probes/parse.ts';
 
 export type PositionPayload =
 	| { kind: 'elements'; columns: ElementColumns }

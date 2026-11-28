@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SYSTEM_SLUG, type ExtrasolarRecord, type TableRow } from '$lib/fetch/extrasolar/lookup';
-import { systemRow } from '$lib/fetch/extrasolar/__fixtures__/record';
-import type { PromotionRegistry } from '$lib/scene/focus/promotion';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, type PositionedBody, type StarAnchor } from '$lib/types/objects';
+import { SYSTEM_SLUG, type ExtrasolarRecord, type TableRow } from '#lib/fetch/extrasolar/lookup.ts';
+import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, type PositionedBody, type StarAnchor } from '#lib/types/objects.ts';
 import { ExoplanetSystems, EXACT_STARS, type SystemsFrame } from './systems';
 
 const load = vi.hoisted(() => ({

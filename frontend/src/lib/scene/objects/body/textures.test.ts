@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureHost } from '$lib/host';
-import { ObjectType } from '$lib/types/objects';
+import { configureHost } from '#lib/host.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 import type { BodyObjects } from '../../types';
 import { loadBodyLabel } from './textures';
 
@@ -10,7 +10,7 @@ const { starPageName, setLabelName } = vi.hoisted(() => ({
 	starPageName: vi.fn(),
 	setLabelName: vi.fn()
 }));
-vi.mock('$lib/fetch/extrasolar/star-name', () => ({ starPageName }));
+vi.mock('#lib/fetch/extrasolar/star-name.ts', () => ({ starPageName }));
 vi.mock('../../label/factory', () => ({
 	getLabelVariant: () => 'major',
 	hasLargeLabel: () => true,

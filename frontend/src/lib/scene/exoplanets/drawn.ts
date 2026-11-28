@@ -5,11 +5,15 @@
  * leaves out is left out by all.
  */
 
-import { loadTextureCredits } from '$lib/credits/texture-credits';
-import { planetOfObjectId } from '$lib/fetch/extrasolar/ids';
-import { planetCatalogue, type Planet, type PlanetCatalogue } from '$lib/fetch/extrasolar/planets';
-import { JUPITER_RADIUS_KM } from '$lib/math/units';
-import { drawsSurfaceMap } from '$lib/scene/objects/body/system';
+import { loadTextureCredits } from '#lib/credits/texture-credits.ts';
+import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import {
+	planetCatalogue,
+	type Planet,
+	type PlanetCatalogue
+} from '#lib/fetch/extrasolar/planets.ts';
+import { JUPITER_RADIUS_KM } from '#lib/math/units.ts';
+import { drawsSurfaceMap } from '#lib/scene/objects/body/system.ts';
 
 type Catalogue = Pick<PlanetCatalogue, 'planet'>;
 

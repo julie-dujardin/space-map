@@ -3,8 +3,8 @@
  * Mirror of `data/src/space_map_data/export/about_data.py`.
  */
 
-import { dataBase } from '$lib/fetch/data-base';
-import { LITERATURE, STAR_SYSTEMS } from '$lib/fetch/extrasolar/lookup';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { LITERATURE, STAR_SYSTEMS } from '#lib/fetch/extrasolar/lookup.ts';
 
 export type MapLayer = 'surface' | 'clouds' | 'night' | 'specular' | 'topography';
 

@@ -6,11 +6,11 @@
  * stay inside the capture ellipse.
  */
 
-import { SUN_ID } from '$lib/constants';
-import { CAPTURE_APOAPSIS_RADII } from '$lib/math/travel/constants';
-import { AU_KM } from '$lib/math/units';
-import { systemOf } from '$lib/state/nav-end';
-import type { BodyData } from '$lib/types/objects';
+import { SUN_ID } from '#lib/constants.ts';
+import { CAPTURE_APOAPSIS_RADII } from '#lib/math/travel/constants.ts';
+import { AU_KM } from '#lib/math/units.ts';
+import { systemOf } from '#lib/state/nav-end.ts';
+import type { BodyData } from '#lib/types/objects.ts';
 import type { TripEnd, TripState } from './trip';
 
 /** A ball that holds a whole trip. */

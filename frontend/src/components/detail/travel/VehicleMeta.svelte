@@ -3,7 +3,7 @@
   shared between the picker's rows and the closed field showing the choice.
 -->
 <script lang="ts">
-	import type { Manifest, Route, Vehicle } from '$lib/math/travel';
+	import type { Manifest, Route, Vehicle } from '#lib/math/travel/index.ts';
 	import { vehicleDescription, vehicleStatsParts } from './vehicle-labels';
 
 	interface Props {

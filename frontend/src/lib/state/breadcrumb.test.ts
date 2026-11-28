@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { configureHost } from '$lib/host';
+import { configureHost } from '#lib/host.ts';
 import { PROPERTY_COLLECTION_SLUGS } from './category-config';
 import { parentCrumb, type GalaxyPage } from './breadcrumb';
 import {
@@ -26,13 +26,16 @@ import {
 	CAT_STAR_SYSTEMS,
 	CAT_STRUCTURE_ACTIVITY,
 	CAT_SURFACE_FEATURES
-} from '$lib/fetch/groups/registry';
-import { ObjectType } from '$lib/types/objects';
+} from '#lib/fetch/groups/registry.ts';
+import { ObjectType } from '#lib/types/objects.ts';
 import type { Focusable } from './focusable';
-import { ALPHA_CEN } from '$lib/scene/exoplanets/__fixtures__/system';
-import { GALAXY, galaxyRecord } from '$lib/fetch/extrasolar/__fixtures__/galaxy';
-import type { ExtrasolarRecord } from '$lib/fetch/extrasolar/lookup';
-import { pointSourceRecord, resolvedSystemRecord } from '$lib/fetch/extrasolar/__fixtures__/record';
+import { ALPHA_CEN } from '#lib/scene/exoplanets/__fixtures__/system.ts';
+import { GALAXY, galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import {
+	pointSourceRecord,
+	resolvedSystemRecord
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 
 const MOON = { data: { id: 'naif-301', name: 'Moon' } } as never;
 

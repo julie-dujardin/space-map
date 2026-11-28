@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProbeEvent } from '$lib/fetch/objects/object-data';
+import type { ProbeEvent } from '#lib/fetch/objects/object-data.ts';
 import { localizeTargets, targetVisits } from './target-list';
 
 let jd = 2450000;

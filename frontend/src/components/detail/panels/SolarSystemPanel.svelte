@@ -7,9 +7,9 @@
 	import SourcesFooter from '../sections/SourcesFooter.svelte';
 	import MemberList from '../members/MemberList.svelte';
 	import PlanetMassChart from '../charts/PlanetMassChart.svelte';
-	import { categoryLabel } from '$lib/format/group';
-	import { massCredits } from '$lib/credits/mass-sources';
-	import type { GlobalGroupData, LocalizedGroupData } from '$lib/fetch/groups/details';
+	import { categoryLabel } from '#lib/format/group.ts';
+	import { massCredits } from '#lib/credits/mass-sources.ts';
+	import type { GlobalGroupData, LocalizedGroupData } from '#lib/fetch/groups/details.ts';
 	import type { MembersState } from '../state/members-state.svelte';
 	import type { LineupHero } from '../charts/lineup-hero.svelte';
 

@@ -9,8 +9,8 @@ import {
 	unmatchedName,
 	type SkyCultureFigure,
 	type SkyCultureFile
-} from '$lib/fetch/extrasolar/skycultures';
-import { normalize, type Vec3 } from '$lib/math/travel/vec3';
+} from '#lib/fetch/extrasolar/skycultures.ts';
+import { normalize, type Vec3 } from '#lib/math/travel/vec3.ts';
 
 export interface ChartStar {
 	/** Extrasolar ID. */

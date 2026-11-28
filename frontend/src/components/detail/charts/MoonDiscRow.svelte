@@ -3,7 +3,7 @@
 	 *  them. The tile is 80 px tall — a WebGL context, textures and shape models
 	 *  all buy detail nothing at that size can show. */
 
-	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '$lib/constants';
+	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
 	import type { LineupBody } from './BodyLineup.svelte';
 
 	interface Props {

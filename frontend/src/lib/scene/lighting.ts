@@ -1,8 +1,8 @@
 import { PMREMGenerator, type PointLight, type Texture, type WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SUN_TEFF } from '$lib/constants';
-import { AU_SCALE } from '$lib/math/units';
-import { starLightColour } from '$lib/scene/starfield/colour';
+import { SUN_TEFF } from '#lib/constants.ts';
+import { AU_SCALE } from '#lib/math/units.ts';
+import { starLightColour } from '#lib/scene/starfield/colour.ts';
 
 /** Ambient fill so no surface is pure black. Shared by the main and model scenes. */
 export const AMBIENT_INTENSITY = 0.01;

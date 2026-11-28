@@ -1,12 +1,12 @@
 import { type Scene, SphereGeometry, type TextureLoader } from 'three';
-import { kmToScene } from '$lib/math/units';
-import { effectiveRadiusKm, ObjectType, type PositionedBody } from '$lib/types/objects';
-import { applyOrientation, markUtSpin, type NutPrecSums } from '$lib/math/orientation';
-import { fetchObjectDetail } from '$lib/fetch/objects/object-data';
-import { dataBase } from '$lib/fetch/data-base';
-import { fetchWithTimeout } from '$lib/fetch/fetch-timeout';
-import { pickTexture, type TextureDistribution } from '$lib/host';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
+import { kmToScene } from '#lib/math/units.ts';
+import { effectiveRadiusKm, ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { applyOrientation, markUtSpin, type NutPrecSums } from '#lib/math/orientation.ts';
+import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { dataBase } from '#lib/fetch/data-base.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { pickTexture, type TextureDistribution } from '#lib/host.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { disposeRingNode, type RingMeta } from '../surface/rings';
 import { attachRingBundles } from '../surface/ring-attach';
 import { disposeNomenclatureLabels } from '../surface/nomenclature';
@@ -18,7 +18,7 @@ import {
 	type SiblingLoadEnv,
 	unloadSiblingLayers
 } from './sibling-layers';
-import { extrasolarObjectId } from '$lib/fetch/extrasolar/ids';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import {
 	applyRadiiToMesh,
 	applySurfaceColour,

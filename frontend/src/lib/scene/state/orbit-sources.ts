@@ -7,7 +7,7 @@
  * Core-side, so the names here are the untranslated fallback; the app passes
  * its own through `attributionChips`.
  */
-import { OrbitalSource, type OrbitArchive } from '$lib/fetch/position/format';
+import { OrbitalSource, type OrbitArchive } from '#lib/fetch/position/format.ts';
 
 /** Every source but the sentinel for files that predate the provenance byte. */
 export type NamedOrbitSource = Exclude<OrbitalSource, OrbitalSource.UNKNOWN>;

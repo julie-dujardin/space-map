@@ -1,5 +1,5 @@
-import { DEFAULT_SKY_CULTURE } from '$lib/constants';
-import type { MapLayerId } from '$lib/scene/layers';
+import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
+import type { MapLayerId } from '#lib/scene/layers.ts';
 import type {
 	AtmosphereCalibration,
 	AtmosphereQualityConfig,

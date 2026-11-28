@@ -9,8 +9,8 @@
  */
 
 import { resolve } from '$app/paths';
-import * as m from '$lib/paraglide/messages.js';
-import { fetchModelIndex } from '$lib/fetch/models';
+import * as m from '#lib/paraglide/messages.js';
+import { fetchModelIndex } from '#lib/fetch/models.ts';
 import type { LineupBody } from '../../components/detail/charts/BodyLineup.svelte';
 import { craftWidthRatio } from '../../components/detail/charts/lineup-fit';
 

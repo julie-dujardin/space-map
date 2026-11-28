@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { ObjectType, type PositionedBody } from '$lib/types/objects';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import {
 	PLANE_REF_PREFIX,
 	defaultNorthChoice,

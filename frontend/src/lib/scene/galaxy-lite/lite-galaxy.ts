@@ -28,7 +28,7 @@ import {
 	WebGLRenderTarget,
 	type WebGLRenderer
 } from 'three';
-import { LOOK_GLSL, LOOK_SOFTEN } from '$lib/scene/glow/look';
+import { LOOK_GLSL, LOOK_SOFTEN } from '#lib/scene/glow/look.ts';
 import { uploadLiteMaps, type LiteMaps } from './data';
 import { detailNoise } from './noise';
 import { BYTE_FLOOR, BYTE_SPAN, LITE_VERTEX, liteFragment, type LiteSteps } from './shader';

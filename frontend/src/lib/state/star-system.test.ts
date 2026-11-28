@@ -9,8 +9,8 @@ import {
 	member,
 	systemNodeOf,
 	threeStars
-} from '$lib/fetch/extrasolar/__fixtures__/system-node';
-import type { Planet, PlanetSystem } from '$lib/fetch/extrasolar/planets';
+} from '#lib/fetch/extrasolar/__fixtures__/system-node.ts';
+import type { Planet, PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 
 const { loadSystemNodes, fetchPageName, index, system } = vi.hoisted(() => ({
 	loadSystemNodes: vi.fn(),
@@ -18,12 +18,12 @@ const { loadSystemNodes, fetchPageName, index, system } = vi.hoisted(() => ({
 	index: vi.fn(),
 	system: vi.fn()
 }));
-vi.mock('$lib/fetch/extrasolar/systems', async (original) => ({
-	...(await original<typeof import('$lib/fetch/extrasolar/systems')>()),
+vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/extrasolar/systems.ts')>()),
 	loadSystemNodes
 }));
 vi.mock('./page-name', () => ({ fetchPageName }));
-vi.mock('$lib/fetch/extrasolar/planets', () => ({ planetCatalogue: { index, system } }));
+vi.mock('#lib/fetch/extrasolar/planets.ts', () => ({ planetCatalogue: { index, system } }));
 
 import {
 	loadStarSystem,

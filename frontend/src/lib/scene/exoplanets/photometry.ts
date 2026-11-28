@@ -1,4 +1,4 @@
-import { isExtrasolarObjectId } from '$lib/fetch/extrasolar/ids';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 
 /** The lunar-Lambert weight scale a body draws with in the scene, a lineup and
  *  /compare: its published fit, else none. A planet of another star has an

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { probeOsculatingElements } from './elements';
-import { utcToTdb } from '$lib/time/jd';
+import { utcToTdb } from '#lib/time/jd.ts';
 import {
 	PROBE_METHOD_CHEBYSHEV,
 	PROBE_METHOD_KEPLER_DRIFT,
 	PROBE_METHOD_KEPLER_PURE,
 	PROBE_METHOD_UNCOVERABLE
-} from '$lib/fetch/position/format';
+} from '#lib/fetch/position/format.ts';
 import type { Probe, SubChunk } from './parse';
-import { AU_KM } from '$lib/math/units';
+import { AU_KM } from '#lib/math/units.ts';
 
 const JD_J2000 = 2451545.0;
 const SECONDS_PER_DAY = 86400;

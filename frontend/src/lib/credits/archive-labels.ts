@@ -3,7 +3,7 @@
  * `global.ephemeris_source` and `credits.ephemeris_archives`. Mirror of
  * `EPHEMERIS_ARCHIVES` in `data/src/space_map_data/export/ephemeris.py`.
  */
-import * as m from '$lib/paraglide/messages.js';
+import * as m from '#lib/paraglide/messages.js';
 
 interface Archive {
 	label: () => string;

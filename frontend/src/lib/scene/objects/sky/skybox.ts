@@ -15,12 +15,12 @@ import {
 	type WebGLRenderer
 } from 'three';
 
-import { versionedUrl } from '$lib/fetch/data-base';
-import { eagerMinorsDone } from '$lib/scene/setup/load-gates';
-import { fetchMetadata, type SkyboxMetadata } from '$lib/fetch/metadata';
-import { EARTH_OBLIQUITY_DEG } from '$lib/math/units';
-import type { ContextManager } from '$lib/scene/state/context-manager.svelte';
-import { currentRenderTier } from '$lib/scene/render-tier';
+import { versionedUrl } from '#lib/fetch/data-base.ts';
+import { eagerMinorsDone } from '#lib/scene/setup/load-gates.ts';
+import { fetchMetadata, type SkyboxMetadata } from '#lib/fetch/metadata.ts';
+import { EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
+import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+import { currentRenderTier } from '#lib/scene/render-tier.ts';
 
 const DEG2RAD = Math.PI / 180;
 const OBLIQUITY_RAD = EARTH_OBLIQUITY_DEG * DEG2RAD;

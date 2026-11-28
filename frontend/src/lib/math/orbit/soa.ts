@@ -1,11 +1,11 @@
 import { solveKepler, solveKeplerHyperbolic, solveBarker } from './solvers';
-import { AU_SCALE, AU_KM, EARTH_OBLIQUITY_DEG } from '$lib/math/units';
-import type { PositionedBody } from '$lib/types/objects';
+import { AU_SCALE, AU_KM, EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 import { sgp4, SatRecError, type SatRec } from 'satellite.js';
 import { buildSatrec } from './sgp4';
 import { temeToEclipticMatrix } from './teme';
-import { yieldToMain } from '$lib/yield';
-import { J2000_JD, utcToTdb } from '$lib/time/jd';
+import { yieldToMain } from '#lib/yield.ts';
+import { J2000_JD, utcToTdb } from '#lib/time/jd.ts';
 import { clockJd } from './position';
 
 const DEG2RAD = Math.PI / 180;

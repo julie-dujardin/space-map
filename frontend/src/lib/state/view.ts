@@ -3,16 +3,16 @@ import {
 	DEFAULT_FRAMING_LAT,
 	DEFAULT_FRAMING_LON,
 	DEFAULT_ZOOM
-} from '$lib/scene/framing';
-import { DEFAULT_TRIP, type TripState } from '$lib/travel/trip';
+} from '#lib/scene/framing.ts';
+import { DEFAULT_TRIP, type TripState } from '#lib/travel/trip.ts';
 import {
 	EXTRASOLAR_PREFIX,
 	isExtrasolarObjectId,
 	parseExtrasolarId,
 	planetOfObjectId
-} from '$lib/fetch/extrasolar/ids';
-import { SKY_CULTURE_SLUG_PREFIX } from '$lib/fetch/groups/registry';
-import type { ShelfPicture } from '$lib/fetch/objects/galleries';
+} from '#lib/fetch/extrasolar/ids.ts';
+import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import type { ShelfPicture } from '#lib/fetch/objects/galleries.ts';
 
 /** URL path discriminator. Body types map 1:1 to ID prefix; Feature is a
  *  sub-selection on top of a body and uses a nested route shape
@@ -218,7 +218,7 @@ export interface MapViewState {
 	navToPlace: NavPlace | null;
 	/** What the trip asks for beyond its two ends — how it meets each one, when
 	 *  it goes, what flies it, what it carries, which trajectory is being read.
-	 *  Its own codec; see `$lib/travel/trip`. DEFAULT_TRIP off `/nav`. */
+	 *  Its own codec; see `#lib/travel/trip`. DEFAULT_TRIP off `/nav`. */
 	trip: TripState;
 	/** The camera's north, as `NorthChoice.ref` names it: relative to the
 	 *  subject the path names (`body`, `feature`, an ancestor by its steps up as

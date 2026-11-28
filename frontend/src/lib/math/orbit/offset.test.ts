@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ObjectType, type BodyData } from '$lib/types/objects';
-import { OrbitalSource } from '$lib/fetch/position/format';
-import { J2000_JD } from '$lib/time/jd';
+import { ObjectType, type BodyData } from '#lib/types/objects.ts';
+import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { J2000_JD } from '#lib/time/jd.ts';
 import type { SGP4Inputs } from './sgp4';
 import { elementsOffset, existsAt } from './offset';
 

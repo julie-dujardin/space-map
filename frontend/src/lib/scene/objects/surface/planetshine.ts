@@ -14,8 +14,8 @@
  */
 
 import { type Color, type MeshStandardMaterial, Vector3, Vector4 } from 'three';
-import { SUN_LIGHT_COLOUR } from '$lib/scene/lighting';
-import { chainShaderHook } from '$lib/scene/shaders/program-cache-key';
+import { SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
+import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 
 /** Shiners per receiver. A moon has one planet. The second slot is for a large neighbour. */
 export const MAX_SHINERS = 2;

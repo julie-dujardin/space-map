@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import { sortNames } from '$lib/format/name';
-	import * as m from '$lib/paraglide/messages.js';
+	import { sortNames } from '#lib/format/name.ts';
+	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat, StatSize } from './kit/StatCard.svelte';
-	import type { GlobalGroupData, LocalizedGroupData } from '$lib/fetch/groups/details';
+	import type { GlobalGroupData, LocalizedGroupData } from '#lib/fetch/groups/details.ts';
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
@@ -28,19 +28,19 @@
 		CAT_MAGNETIC_FIELDS,
 		CAT_TIDAL_HEATING,
 		CAT_RADIATION
-	} from '$lib/fetch/groups/registry';
-	import type { AppState } from '$lib/state/app-state.svelte';
-	import type { FocusFeature, FocusObject } from '$lib/state/focusable';
-	import { applyFeature, serializeUrl } from '$lib/state/url';
-	import { focusClick, focusHref, groupClick, groupHref } from '$lib/state/focus-link';
-	import { isModifiedClick } from '$lib/modified-click';
-	import { formatCompactKm, formatDistance } from '$lib/format/distance';
-	import { SOLAR_RADIUS_KM } from '$lib/math/units';
-	import { EARTH_RADIUS_KM } from '$lib/math/units';
-	import { EARTH_ID } from '$lib/constants';
+	} from '#lib/fetch/groups/registry.ts';
+	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import { applyFeature, serializeUrl } from '#lib/state/url.ts';
+	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
+	import { isModifiedClick } from '#lib/modified-click.ts';
+	import { formatCompactKm, formatDistance } from '#lib/format/distance.ts';
+	import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+	import { EARTH_RADIUS_KM } from '#lib/math/units.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
 	import { earthOceans, oceanVolume } from '../charts/OceanVolumeChart.svelte';
-	import { fieldParts, powerParts } from '$lib/format/activity';
-	import { formatDoseRate } from '$lib/format/radiation';
+	import { fieldParts, powerParts } from '#lib/format/activity.ts';
+	import { formatDoseRate } from '#lib/format/radiation.ts';
 	import {
 		asPercent,
 		formatCompactNumber,
@@ -51,7 +51,7 @@
 		formatUnit,
 		earthRatio,
 		joinParts
-	} from '$lib/format/quantities';
+	} from '#lib/format/quantities.ts';
 
 	interface Props {
 		global: GlobalGroupData | null;
