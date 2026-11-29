@@ -13,4 +13,5 @@ overrides:
   source-map-js@>=1.0.0 <1.2.2: ^1.2.2
 
 patchedDependencies:
+  svelte: patches/svelte.patch
   vaul-svelte: patches/vaul-svelte.patch
