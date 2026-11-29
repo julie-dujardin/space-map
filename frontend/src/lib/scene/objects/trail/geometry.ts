@@ -5,8 +5,7 @@ import {
 	InstancedInterleavedBuffer,
 	InterleavedBufferAttribute,
 	Line,
-	Mesh,
-	ShaderMaterial
+	Mesh
 } from 'three';
 import { makeFatTrailMaterial, makeTrailMaterial } from './material';
 import { writeTrailAlphas } from './points';
@@ -102,8 +101,9 @@ export function writeFatTrailVertices(
 export function makeEmptyTrail(): Line | Mesh {
 	const geometry = new BufferGeometry();
 	geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(6), 3));
-	const material = new ShaderMaterial({ transparent: true });
-	const line = new Line(geometry, material);
+	geometry.setDrawRange(0, 0);
+	// The frame loop writes trail uniforms on any visible trail, this one too.
+	const line = new Line(geometry, makeTrailMaterial('#ffffff'));
 	// Vertices are written focus-relative; the object itself never moves.
 	line.matrixAutoUpdate = false;
 	line.visible = false;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { InstancedBufferGeometry, InterleavedBufferAttribute } from 'three';
+import type { InstancedBufferGeometry, InterleavedBufferAttribute, ShaderMaterial } from 'three';
 import {
 	buildFatLineFromThin,
 	commitTrail,
+	makeEmptyTrail,
 	writeFatTrailVertices,
 	writeLineDistances
 } from './geometry';
@@ -94,5 +95,17 @@ describe('fat line geometry', () => {
 		const start = attribute(geometry, 'distStart');
 		expect(attribute(geometry, 'distEnd').offset).toBe(1);
 		expect([...start.data.array]).toEqual([0, 10, 20, 30]);
+	});
+});
+
+describe('empty trail', () => {
+	// A satellite with no orbit at the date (Mir after re-entry) gets one; once
+	// focused it is visible, and the frame loop writes its uniforms.
+	it('carries the trail uniforms and draws nothing', () => {
+		const line = makeEmptyTrail();
+		const material = line.material as ShaderMaterial;
+		expect(material.uniforms.uCenterOffset.value).toBeDefined();
+		expect(material.uniforms.uAlphaMultiplier).toBeDefined();
+		expect(line.geometry.drawRange.count).toBe(0);
 	});
 });
