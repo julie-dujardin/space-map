@@ -1,7 +1,7 @@
 /**
  * Always-loaded systems metadata from `/data/v1/systems/global.json`. The
  * per-system `systems/naif-{N}.json` files load later. It holds the GM per NAIF
- * id (km³/s², with the Sun's GM for the SSB) for trail-buffer period estimates,
+ * id (km³/s², with the Sun's GM for the SSB) for probe propagation and trail spans,
  * and the IAU nutation/precession angles per planetary-system owner. The angles
  * pair with each body's `nut_prec` to give its pole and spin.
  */

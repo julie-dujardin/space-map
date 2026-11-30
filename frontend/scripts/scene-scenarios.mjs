@@ -494,18 +494,37 @@ const RESTORE_SETTINGS = `(() => {
 	else localStorage.setItem('space-map-settings', before);
 })()`;
 
-/** Runs in the page: whether the trail of `id` is drawn from the samples it
- *  should be, within a metre of the body where the clock has it. */
-const trailOnItsSampler = (id) => `(async () => {
-	const { buildParentGatedSampler } = await import('/src/lib/fetch/position/probes/trail.ts');
-	const ctx = window.__smCtx, r = window.__smRenderer, body = ctx.getBody('${id}');
-	const parent = body.data.parentId, centre = ctx.getBody(parent).position;
-	const head = body.trailAnchor ?? body.position;
-	const at = buildParentGatedSampler(ctx.probeStore, ctx.chebStore, '${id}', parent)(r.placedJd);
-	const offKm = at
-		? Math.hypot(...[0, 1, 2].map((k) => at[k] - (head[k] - centre[k]))) * ${KM}
+/** In the page: point `i` of a trail line where the material draws it,
+ *  relative to the basis: its own turn by `uPerAge` times its age about
+ *  `uPivot`, turned by `uTurn` (a Lagrange trail's frame), then moved by the
+ *  drift. */
+const TRAIL_POINT = `(line, pts, i) => {
+	const u = line.material.uniforms ?? {};
+	const t = u.uTurn?.value.elements ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
+	const ud = line.userData;
+	const ages = ud.isFatLine ? ud.thinTurnAges : line.geometry.getAttribute('turnAge')?.array;
+	let [x, y, z] = [pts[3 * i], pts[3 * i + 1], pts[3 * i + 2]];
+	const a = (u.uPerAge?.value ?? 0) * (ages?.[i] ?? 0), p = u.uPivot?.value;
+	if (a !== 0 && p) {
+		const s = Math.sin(a), cm = -2 * Math.sin(a / 2) ** 2, qx = x + p.x, qz = z + p.z;
+		[x, z] = [x + cm * qx + s * qz, z - s * qx + cm * qz];
+	}
+	const d = ud.drift;
+	return [0, 1, 2].map((k) => t[k] * x + t[k + 3] * y + t[k + 6] * z + [d.x, d.y, d.z][k]);
+}`;
+
+/** Runs in the page: the frame the trail of `id` is drawn round, and how far
+ *  its drawn head is from the body, km. */
+const trailOnItsBody = (id) => `(() => {
+	const r = window.__smRenderer, body = window.__smCtx.getBody('${id}');
+	const line = r.bodyObjects.get('${id}').trail, ud = line.userData, st = ud.probeLine;
+	const pts = ud.isFatLine ? ud.thinPositions : line.geometry.getAttribute('position').array;
+	const basis = r.focus.focusTruePos, at = body.position;
+	const drawn = (${TRAIL_POINT})(line, pts, 0);
+	const offKm = st?.count > 0
+		? Math.hypot(...[0, 1, 2].map((k) => drawn[k] - (at[k] - basis[k]))) * ${KM}
 		: null;
-	return { parent, offKm };
+	return { parent: body.data.parentId, offKm };
 })()`;
 
 /** How far out on screen from the body the trail is looked at, CSS px: the
@@ -518,7 +537,7 @@ const TRAIL_REACHES_PX = [60, 120, 240, 480];
  * each: the angle on screen at which the drawn line leaves the body, worked
  * out from its points in float64; the most device pixels across it is lit at
  * any of the reaches on screen, and whether one of those lies on a segment
- * running on behind the camera; and the time of the trail's newest sample.
+ * running on behind the camera.
  */
 const trailLeaving = (id, ms) => `(async () => {
 	const r = window.__smRenderer, cam = r.camera, canvas = r.renderer.domElement;
@@ -530,8 +549,10 @@ const trailLeaving = (id, ms) => `(async () => {
 	const g = copy.getContext('2d', { willReadFrequently: true });
 	const frames = [];
 	// Point i on the camera's axes, then on screen in device px.
+	const point = ${TRAIL_POINT};
 	const view = (p, i) => {
-		const e = cam.matrixWorldInverse.elements, [x, y, z] = [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+		const e = cam.matrixWorldInverse.elements;
+		const [x, y, z] = point(line, p, i);
 		return [0, 1, 2].map((k) => e[k] * x + e[k + 4] * y + e[k + 8] * z + e[k + 12]);
 	};
 	const screen = (v) => {
@@ -611,8 +632,7 @@ const trailLeaving = (id, ms) => `(async () => {
 			reaches[0] && {
 				angle: reaches[0].angle,
 				width: widths.includes(null) ? null : Math.max(...widths),
-				crossing: looked.some((p) => p.crossing),
-				newest: line.userData.trailBuffer.newestJd
+				crossing: looked.some((p) => p.crossing)
 			}
 		);
 	};
@@ -943,12 +963,12 @@ const SCENARIOS = {
 				`(({ playing, timeScale }) => ({ playing, timeScale }))(window.__smRenderer.clock)`
 			);
 			check(f, clock.playing && clock.timeScale === 1, `clock ${JSON.stringify(clock)}`);
-			const sampler = await tab.eval(trailOnItsSampler(TIANWEN_LANDER));
-			check(f, sampler.parent === 'naif-499', `the trail is drawn round ${sampler.parent}`);
+			const head = await tab.eval(trailOnItsBody(TIANWEN_LANDER));
+			check(f, head.parent === 'naif-499', `the trail is drawn round ${head.parent}`);
 			check(
 				f,
-				sampler.offKm !== null && sampler.offKm < 1e-3,
-				`the trail's samples are ${sampler.offKm} km off the lander`
+				head.offKm !== null && head.offKm < 1e-3,
+				`the trail's head is ${head.offKm} km off the lander`
 			);
 			const fat = await tab.eval(
 				`window.__smRenderer.bodyObjects.get('${TIANWEN_LANDER}').trail.userData.isFatLine === true`
@@ -962,10 +982,8 @@ const SCENARIOS = {
 				seen.length > 30 && seen.length === watch.frames.length,
 				`the trail left the body on screen in ${seen.length} of ${watch.frames.length} frames`
 			);
-			// Without these the watch saw neither fault: the swing comes as the
-			// newest sample is replaced, the widening on a segment through the camera.
-			const samples = new Set(seen.map((s) => s.newest)).size;
-			check(f, samples >= 3, `the trail's newest sample changed ${samples - 1} times`);
+			// Without this the watch could not see the widening, which comes on a
+			// segment through the camera.
 			check(
 				f,
 				seen.some((s) => s.crossing),

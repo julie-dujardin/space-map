@@ -10,7 +10,7 @@ import type {
 	PointingSpec
 } from '#lib/math/orientation.ts';
 import type { AttitudeTrack } from '#lib/fetch/attitude/track.ts';
-import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
+import type { ProbeTrail } from '#lib/fetch/position/probes/trail.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import type { Planet, PlanetHost } from '#lib/fetch/extrasolar/planets.ts';
 
@@ -182,15 +182,17 @@ export interface PositionedBody {
 	trailAnchor?: [number, number, number];
 	/** Elements of the body at `jd`, from the ephemeris. The trail asks again as
 	 *  the date moves. Null when a record, a GM or an orbit is missing at that
-	 *  date: the caller keeps the elements it has. */
-	rederiveElements?: (jd: number) => OrbitalElements | null;
-	/**
-	 * Past-position ring buffer for probes whose chunk has any chebyshev sub-chunk
-	 * (single-Kepler trails are wrong during flyby/capture). Buffer holds
-	 * fit-center-relative samples; renderer adds the parent position at draw.
-	 * Takes precedence over `orbitElements` in the trail builder.
-	 */
-	trailBuffer?: TrailBuffer;
+	 *  date: the caller keeps the elements it has. `planner`: read as the trip
+	 *  planner does, which for a probe also sees the chunks it pinned. */
+	rederiveElements?: (jd: number, planner?: boolean) => OrbitalElements | null;
+	/** A probe's trail, sampled from its ephemeris when drawn. Takes
+	 *  precedence over `orbitElements` in the trail builder. */
+	probeTrail?: ProbeTrail;
+	/** ET of touchdown while a probe stands on a body. */
+	landedFromEt?: number;
+	/** Radius of `orbitCenterId`'s body in scene units, for a probe trail; 0
+	 *  when it has none. */
+	orbitCenterRadius?: number;
 	/** Probe sits at Sun–Earth L1/L2 this frame, so its Earth-relative trail
 	 *  is a halo loop: drawn co-rotating with the Sun–Earth line and sized to
 	 *  one halo period instead of the geocentric osculating orbit. */

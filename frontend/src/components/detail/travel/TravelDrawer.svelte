@@ -182,14 +182,14 @@
 		const store = ctx?.probeStore;
 		if (store && id.startsWith('probe-')) {
 			await store.warmAt(jd);
-			const there = store.probeWithCenter(id, jd);
+			const there = store.probeForPlanner(id, jd);
 			if (!there) {
 				console.debug(
 					`[travel] ${id} has no fit covering the trip's own dates — keeping the last.`
 				);
 				return null;
 			}
-			const here = store.probeWithCenter(id, nowJd);
+			const here = store.probeForPlanner(id, nowJd);
 			if (here && here.fitCenterNaifId !== there.fitCenterNaifId) {
 				console.debug(
 					`[travel] ${id} goes round naif-${there.fitCenterNaifId} by then, not this trip.`
@@ -197,7 +197,8 @@
 				return null;
 			}
 		}
-		const elements = rederive(jd);
+		// The planner's read: the date's chunk may be one only it still holds.
+		const elements = rederive(jd, true);
 		return elements ? { ...found.data, ...elements } : null;
 	}
 

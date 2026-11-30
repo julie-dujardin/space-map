@@ -20,17 +20,9 @@ import { EARTH_ID, SSB_ID, SUN_ID } from '#lib/constants.ts';
 import { classifyLagrange } from '#lib/math/orbit/lagrange.ts';
 import { elementsOffset, existsAt } from '#lib/math/orbit/offset.ts';
 import { OrbitalSource } from '#lib/fetch/position/format.ts';
-import { isLandedAt, probePositionKm } from '#lib/fetch/position/probes/propagate.ts';
+import { isLandedAt, jdToEt, probeSubPositionKm } from '#lib/fetch/position/probes/propagate.ts';
 import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
-import {
-	buildParentGatedSampler,
-	deriveProbeTrailParams,
-	extendProbeTrailBuffer,
-	populateProbeTrailBuffer
-} from '#lib/fetch/position/probes/trail.ts';
-import { probeOsculatingElements } from '#lib/fetch/position/probes/elements.ts';
 import { planRideMarkers } from '#lib/fetch/position/probes/passenger.ts';
-import { ADAPTIVE_MIN_STEP_FACTOR } from '#lib/fetch/position/trail-buffer.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
@@ -59,11 +51,6 @@ function fixedPlace(body: PositionedBody): Vec3 | null {
 	const at = body.extrasolar?.scene;
 	return at ? setPlaced(body, at[0], at[1], at[2]) : setUnplaced(body, 'never');
 }
-
-/** Module-scope scratch for adaptive trail chord-error sampling. JS is single-
- *  threaded and the buffer is consumed within one probe iteration, so reusing
- *  one allocation across all probes per frame is safe and avoids GC churn. */
-const newestPosScratch: [number, number, number] = [0, 0, 0];
 
 /** Scratch for the focused probe's attitude quaternion (one body per frame). */
 const attitudeQuat = new Quaternion();
@@ -181,6 +168,12 @@ export class Placer {
 		if (id === SSB_ID) return SSB_POSITION;
 		const body = this.ctx.getBody(id) ?? this.bodyObjects.get(id)?.body;
 		return body ? this.place(body, jd) : null;
+	}
+
+	/** Radius of the body `id` in scene units; 0 when it has none. */
+	private radiusOf(id: string): number {
+		const km = (this.ctx.getBody(id) ?? this.bodyObjects.get(id)?.body)?.data.radiusKm;
+		return km !== undefined && km !== null && km > 0 ? kmToScene(km) : 0;
 	}
 
 	/** Frame-loop entry. A hidden probe or minor body keeps its last place on
@@ -347,6 +340,7 @@ export class Placer {
 		const centerId = body.orbitCenterId;
 		if (centerId !== undefined) {
 			setOrbitCenter(body, centerId === d.parentId ? parentPos : this.at(centerId, jd));
+			if (body.probeTrail) body.orbitCenterRadius = this.radiusOf(centerId);
 		}
 		if (body.trailAnchorId !== undefined) {
 			const anchor = this.at(body.trailAnchorId, jd);
@@ -412,10 +406,8 @@ export class Placer {
 		const zonePref = activeSysId
 			? (fitCenterNaif: number) => ctx.bodies.isInSystem(`naif-${fitCenterNaif}`, activeSysId)
 			: undefined;
-		// Probes dispatch per sub-chunk inside the store. Fit center is the
-		// zone's `fit_center_naif_id` — NOT d.parentId (which lags by a frame
-		// at cross-zone transitions). Re-resolve per frame, then flip parentId
-		// so trail geometry and trail-anchor writes follow the new parent.
+		// The record that answers at `jd` sets the frame, every frame: the
+		// parent can change between two dates.
 		const located = ctx.probeStore?.probeWithCenter(d.id, jd, zonePref) ?? null;
 		if (!located) {
 			// A chunk that is still to come can hold the craft.
@@ -433,8 +425,6 @@ export class Placer {
 		// applying its IAU orientation. Skip the flying-fit path entirely.
 		const probeLanded = located.probe.landed;
 		if (probeLanded && isLandedAt(located.probe, jd)) {
-			// Captured before `renderLandedProbe` re-parents the craft.
-			const flyingFrameId = d.parentId;
 			const landedRender = renderLandedProbe(
 				d,
 				located.probe,
@@ -448,12 +438,8 @@ export class Placer {
 				return setUnplaced(body, this.under(`naif-${probeLanded.bodyNaifId}`));
 			}
 			diagnostics.clear('probe-unavailable', d.id);
-			// A craft that lands on a body other than the one its flying fits
-			// were against — Huygens fitted on Saturn, standing on Titan —
-			// leaves a buffer full of offsets from the wrong origin. Drawn
-			// against the new one they rule a line from the landing site out
-			// to the old frame, so the descent trail ends at touchdown.
-			if (flyingFrameId !== d.parentId) body.trailBuffer?.clear();
+			// The trail ends at touchdown, in the frame of the body it stands on.
+			body.landedFromEt = probeLanded.startEt;
 			if (bo) {
 				const crashed = probeLanded.isDestroyed;
 				if (!bo.isLanded) {
@@ -468,6 +454,9 @@ export class Placer {
 			if (!pos) return null;
 			body.orbitCenterId = d.parentId;
 			setOrbitCenter(body, landedRender.parentPos);
+			if (body.probeTrail) body.orbitCenterRadius = this.radiusOf(d.parentId);
+			const oc = bo?.trail?.userData.orbitCenter as Vector3 | undefined;
+			oc?.set(landedRender.parentPos[0], landedRender.parentPos[1], landedRender.parentPos[2]);
 			// Stand the lander on the terrain slope (seat facet's normal); radial
 			// nadir until the seat resolves, then turn it to its stated heading.
 			// Camera-north stays radial either way (bodyNorthVector), only the
@@ -508,9 +497,13 @@ export class Placer {
 			);
 			return null;
 		}
+		// The record the trail draws from at this date: the same rule picks the
+		// head and every sample behind it.
 		const probeParentKey = primary.id;
-		const primaryMu = primary.muKm3S2;
-		const probeOffsetKm = probePositionKm(located.probe, jd, primaryMu);
+		const et = jdToEt(jd);
+		const fix = ctx.probeStore?.probeInFrame(d.id, et, probeParentKey) ?? null;
+		const probeOffsetKm =
+			fix && probeSubPositionKm(fix.record.probe, fix.subIdx, et, fix.record.mu);
 		if (!probeOffsetKm) {
 			setUnplaced(body, 'no-data');
 			diagnostics.warnOnce(
@@ -545,43 +538,9 @@ export class Placer {
 				[kmToScene(probeOffsetKm[0]), kmToScene(probeOffsetKm[2]), -kmToScene(probeOffsetKm[1])],
 				[sunPos[0] - earthPos[0], sunPos[1] - earthPos[1], sunPos[2] - earthPos[2]]
 			) !== null;
-		const lagrangeChanged = lagrangeTrail !== (body.lagrangeTrail ?? false);
 		body.lagrangeTrail = lagrangeTrail;
-		// Reseed the trail buffer (when present) before flipping parentId,
-		// so the back-population samples against the OLD parent's frame are
-		// dropped and the new frame starts fresh. Sampling params must be
-		// re-derived in the NEW frame first: reusing cruise-scale stepDays/
-		// epsilon for a planet-frame flyby walks the encounter in segments
-		// several Jupiter radii long (visibly spiky trail), and the reverse
-		// truncates a heliocentric trail to one chunk window. Skip on
-		// first-ever resolve (initial parentId was set by processProbes
-		// against the same parent) — only the live mid-play flip needs a clear.
-		// A Lagrange arrival or departure reseeds the same way: the halo
-		// span and the osculating span are different walks.
-		const probeParentChanged = d.parentId !== probeParentKey;
-		if ((probeParentChanged || lagrangeChanged) && body.trailBuffer && ctx.probeStore) {
-			const buf = body.trailBuffer;
-			buf.clear();
-			buf.needsPopulate = false;
-			const freshElements = probeOsculatingElements(located.probe, jd, primaryMu);
-			const params = deriveProbeTrailParams(
-				freshElements,
-				d.validityEnd - d.validityStart,
-				buf.capacity,
-				lagrangeTrail,
-				probeParentKey === SUN_ID
-			);
-			buf.reconfigure(params.stepDays, params.epsilonScene, params.spanDays, params.lengthShare);
-			populateProbeTrailBuffer(
-				buf,
-				ctx.probeStore,
-				ctx.chebStore ?? null,
-				d.id,
-				probeParentKey,
-				jd
-			);
-		}
-		if (probeParentChanged) d.parentId = probeParentKey;
+		body.landedFromEt = undefined;
+		d.parentId = probeParentKey;
 		// The fit center must be placed first: without it the probe would land
 		// at the scene origin, which reads as a jump to the barycentre.
 		const probeParentPos = this.at(probeParentKey, jd);
@@ -603,74 +562,6 @@ export class Placer {
 		const x = parentPos[0] + probeOffsetX;
 		const y = parentPos[1] + probeOffsetY;
 		const z = parentPos[2] + probeOffsetZ;
-		// Trail-buffer maintenance. A backwards jump or a gap > one full span
-		// invalidates the samples — reseed via back-populate. Otherwise extend
-		// forward from the newest sample with the same chord-error subdivision as
-		// the back-fill, so a fast periapsis pass (a large arc per frame at high
-		// time-speed) densifies instead of drawing one long facet per frame.
-		const tb = body.trailBuffer;
-		// The load-time back-fill is owed until the trail first shows.
-		if (tb?.needsPopulate && bo?.trail?.visible && ctx.probeStore) {
-			tb.needsPopulate = false;
-			tb.clear();
-			populateProbeTrailBuffer(tb, ctx.probeStore, ctx.chebStore ?? null, d.id, probeParentKey, jd);
-		}
-		if (tb) {
-			const last = tb.newestJd;
-			const dt = jd - last;
-			const span = tb.stepDays * tb.capacity;
-			// A backward jump or a gap wider than one buffered period invalidates
-			// the samples. A tight orbit trips this every frame above ~day/s, so a
-			// full per-period reseed would run continuously for every probe.
-			const discontinuity = isFinite(last) && (dt < 0 || dt > span);
-			if (discontinuity && (d.id === this.focusedId || tb.lengthShare > 0) && ctx.probeStore) {
-				// Rebuild one accurate osculating period ending on the body, so a
-				// close-up stays smooth even when a frame skips many orbits. The
-				// focused probe only, and escape trails: theirs span years, so only a
-				// jump or reverse play trips this, and a restart on the body would
-				// leave them empty. Re-derive params — the orbit may have changed
-				// across the jump.
-				tb.clear();
-				const jumpElements = probeOsculatingElements(located.probe, jd, primaryMu);
-				const params = deriveProbeTrailParams(
-					jumpElements,
-					d.validityEnd - d.validityStart,
-					tb.capacity,
-					lagrangeTrail,
-					probeParentKey === SUN_ID
-				);
-				tb.reconfigure(params.stepDays, params.epsilonScene, params.spanDays, params.lengthShare);
-				populateProbeTrailBuffer(
-					tb,
-					ctx.probeStore,
-					ctx.chebStore ?? null,
-					d.id,
-					probeParentKey,
-					jd
-				);
-			} else if (discontinuity) {
-				// Unfocused: the orbit is sub-pixel at the speeds that trip this, so the
-				// per-period reseed is wasted work. Drop the stale samples (an orbit-wide
-				// facet would otherwise spike) and restart on the body.
-				tb.clear();
-				tb.append(jd, probeOffsetX, probeOffsetY, probeOffsetZ);
-			} else if (!isFinite(last)) {
-				tb.append(jd, probeOffsetX, probeOffsetY, probeOffsetZ);
-			} else if (isFinite(tb.epsilonScene)) {
-				const minStep = tb.stepDays * ADAPTIVE_MIN_STEP_FACTOR;
-				if (dt >= minStep && ctx.probeStore && tb.readNewestPos(newestPosScratch)) {
-					extendProbeTrailBuffer(
-						tb,
-						buildParentGatedSampler(ctx.probeStore, ctx.chebStore ?? null, d.id, probeParentKey),
-						last,
-						[newestPosScratch[0], newestPosScratch[1], newestPosScratch[2]],
-						jd
-					);
-				}
-			} else if (dt >= tb.stepDays) {
-				tb.append(jd, probeOffsetX, probeOffsetY, probeOffsetZ);
-			}
-		}
 		body.orbitCenterId = d.parentId;
 		return this.finish(body, bo, x, y, z, parentPos, jd);
 	}

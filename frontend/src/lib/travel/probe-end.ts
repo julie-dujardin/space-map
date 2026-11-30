@@ -32,7 +32,7 @@ export function landedEnd(
 	jd: number
 ): LandedEnd | null {
 	if (!store || !id.startsWith('probe-')) return null;
-	const probe = store.probeWithCenter(id, jd)?.probe;
+	const probe = store.probeForPlanner(id, jd)?.probe;
 	if (!probe?.landed || !landedOpenEnded(probe)) return null;
 	const site = landedPositionAt(probe.landed, jd, true);
 	if (!site) return null;

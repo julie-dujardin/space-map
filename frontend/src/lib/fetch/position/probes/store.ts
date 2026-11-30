@@ -22,6 +22,10 @@ import {
 	probePositionScene
 } from '#lib/fetch/position/probes/propagate.ts';
 import type { Probe } from '#lib/fetch/position/probes/parse.ts';
+import { IdType, PROBE_METHOD_UNCOVERABLE } from '#lib/fetch/position/format.ts';
+import { getGmKm3s2 } from '#lib/fetch/systems-global.ts';
+import { resolveProbePrimary, spkidPrimary } from '#lib/fetch/position/probes/primary.ts';
+import { SECONDS_PER_DAY, etToTdbJd, tdbJdToEt, tdbToUtc } from '#lib/time/jd.ts';
 import { chunkIndexForJd } from '#lib/fetch/metadata.ts';
 import type { PassengerGraft } from '#lib/fetch/position/probes/passenger.ts';
 import { ChunkWindow, chunkKey } from '#lib/fetch/position/chunk-window.ts';
@@ -30,9 +34,17 @@ import { ChunkWindow, chunkKey } from '#lib/fetch/position/chunk-window.ts';
  *  and each may pull one chunk per zone, so this holds a whole refinement. */
 const WARMED_CHUNKS = 24;
 
-/** How near a chunk's start a trail walk that ran out of data must stop for
- *  {@link ProbeStore.unloadedBefore} to blame the chunk before. */
-const CHUNK_EDGE_DAYS = 1;
+/** Set `key` in `map`, the oldest out past {@link WARMED_CHUNKS}: a planner
+ *  asks about a handful of dates and then stops, and nothing here is on the
+ *  render path to miss them. */
+function capped<V>(map: Map<string, V>, key: string, value: V): void {
+	map.set(key, value);
+	while (map.size > WARMED_CHUNKS) {
+		const oldest = map.keys().next().value;
+		if (oldest === undefined) break;
+		map.delete(oldest);
+	}
+}
 
 /** Per-zone params from `metadata.position.zones[zone]`. `fit_center_naif_id`
  *  is the body each probe's position is relative to, handed back to callers
@@ -101,6 +113,76 @@ interface ProbeLocation {
 	params: ProbeZoneParams;
 }
 
+/** A record of a probe fit against a given frame body. */
+export interface FrameRecord {
+	probe: Probe;
+	/** GM of the frame body, km³/s². */
+	mu: number;
+	/** Precedence where records overlap: lower wins. */
+	rank: number;
+	/** ET range the record may answer for. A carrier's record answers only
+	 *  over the ride. */
+	fromEt: number;
+	toEt: number;
+	/** Chunk length of the record's zone, seconds. */
+	chunkS: number;
+	zone: string;
+}
+
+/** The record that answers for a probe at a date in a frame. */
+export interface FrameFix {
+	record: FrameRecord;
+	subIdx: number;
+}
+
+/** A held record with the chunk it came from. */
+interface HeldRecord extends FrameRecord {
+	params: ProbeZoneParams;
+	idx: number;
+	/** NAIF id of the frame body, whose GM is `mu`. */
+	naifId: number;
+	/** The SPK id stamp the GM was read by, which tries two keys; absent for
+	 *  a NAIF id. */
+	spkid?: number;
+}
+
+interface FramedEntry {
+	records: HeldRecord[];
+	/** Fit centres asked about, and whether each was usable. */
+	fitCenters: Map<string, boolean>;
+	/** Frame bodies with no GM yet. */
+	missingGm: HeldRecord[];
+}
+
+/** The GM of a record's frame body, read as it was when the record was
+ *  held. */
+function gmOf(r: HeldRecord): number {
+	return r.spkid !== undefined ? spkidPrimary(r.spkid).muKm3S2 : (getGmKm3s2(r.naifId) ?? 0);
+}
+
+/** The record has coverage in `[fromEt, toEt]`, within its own range, in a
+ *  chunk that holds part of it. */
+function inRange(r: HeldRecord, fromEt: number, toEt: number): boolean {
+	const lo = Math.max(fromEt, r.fromEt);
+	const hi = Math.min(toEt, r.toEt);
+	if (lo > hi) return false;
+	const first = Number.isFinite(lo) ? chunkIndexForEt(r.params, lo) : 0;
+	if (r.idx < first || r.idx > chunkIndexForEt(r.params, hi)) return false;
+	const { subStartEt, subEndEt } = r.probe;
+	return subEndEt[subEndEt.length - 1] > lo && subStartEt[0] <= hi;
+}
+
+/** Chunk index of `zone` whose dates hold ET `et`, outside the zone's
+ *  chunks for a date outside it. */
+function chunkAtEt(params: ProbeZoneParams, et: number): number {
+	return Math.floor((etToTdbJd(et) - params.start_jd) / params.chunk_days);
+}
+
+/** Chunk index of `zone` holding ET `et`, or its nearest chunk. */
+function chunkIndexForEt(params: ProbeZoneParams, et: number): number {
+	return Math.max(0, Math.min(params.chunks - 1, chunkAtEt(params, et)));
+}
+
 export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	/** Whether a record's stamped fit-center body can currently be composed
 	 *  against (chebyshev-tracked or live in the scene). Records whose fit
@@ -114,8 +196,45 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	/** Chunks held for dates away from the clock, keyed by {@link chunkKey} —
 	 *  see {@link warmAt}. */
 	private readonly warmed = new Map<string, FetchedProbes>();
+	/** Chunks the window had or loaded when {@link warmAt} asked, kept for the
+	 *  planner apart from {@link warmed}: they do not take its far dates'
+	 *  places, and only the planner's reads see them ({@link probeForPlanner}).
+	 *  The scene reads what the window keeps of them, so what the planner
+	 *  asked never changes where a craft is drawn or whether it is. */
+	private readonly pinned = new Map<string, FetchedProbes>();
+	/** Keys of window loads a {@link warmAt} waits on. */
+	private readonly warmWaits = new Set<string>();
+	/** The loads {@link warmAt} started itself, which keep what they bring. */
+	private readonly warmJobs = new WeakSet<Promise<void>>();
 	/** Passenger object id → the ride it is on. See {@link registerCarried}. */
 	private readonly carried = new Map<string, PassengerGraft>();
+	/** Bumped when the warmed chunks or the rides change. */
+	private heldGen = 0;
+	/** Held records per `objectId|frameKey`, for {@link framedRecords}. */
+	private readonly framed = new Map<string, FramedEntry>();
+	/** Generation the entries of {@link framed} were built at. */
+	private framedGen = NaN;
+	/** {@link frameZones} per frame key and head zone. */
+	private readonly zonesByFrame = new Map<string, string[]>();
+	/** Chunk ranges of a {@link holdTrail}, with and without the slack,
+	 *  reused. */
+	private readonly holdRanges = new Map<string, [number, number]>();
+	private readonly readRanges = new Map<string, [number, number]>();
+	/** Per owner, the chunk ranges its last {@link holdTrail} asked for, with
+	 *  and without the slack, and the resident set and rides it saw: a trail
+	 *  asks every frame, mostly for the same. */
+	private readonly lastHolds = new Map<
+		string,
+		{
+			asked: Map<string, [number, number]>;
+			read: Map<string, [number, number]>;
+			version: number;
+			gen: number;
+		}
+	>();
+	/** Ids with rows in each chunk seen, by {@link chunkKey}: a chunk that
+	 *  has none of a trail's craft is not held for it once it has been read. */
+	private readonly idsByChunk = new Map<string, ReadonlySet<string>>();
 	zoneCenter(zone: string): number | undefined {
 		return this.zoneParams.get(zone)?.fit_center_naif_id;
 	}
@@ -138,19 +257,39 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	/** Load whatever covers `jd` for the trip planner, off to one side. The
 	 *  window above belongs to the clock (one date, drops the rest); a planner
 	 *  query years away would evict the clock's own chunks, so these are kept
-	 *  apart and capped instead. */
+	 *  apart and capped instead. A load is shared with the window, so one the
+	 *  window comes to want while it is in flight lands in both. A chunk the
+	 *  window has, or loads for it, the planner keeps too ({@link pinned}):
+	 *  the window may drop it before the planner reads. */
 	async warmAt(jd: number): Promise<void> {
 		const jobs: Promise<void>[] = [];
 		for (const [zone, params] of this.zoneParams) {
 			const idx = chunkIndexForJd(params, jd);
 			if (idx < 0 || idx >= params.chunks) continue;
 			if (!isPresent(params.present, idx)) continue;
-			if (this.isResident(zone, idx)) continue;
 			const key = chunkKey(zone, idx);
 			if (this.warmed.has(key)) continue;
-			jobs.push(
-				this.inflight.get(key) ?? this.track(key, this.fetchAndWarm(key, zone, idx, params))
-			);
+			const resident = this.chunks.get(zone)?.get(idx);
+			if (resident) {
+				this.pin(key, resident);
+				continue;
+			}
+			if (this.pinned.has(key)) {
+				this.pin(key, this.pinned.get(key)!);
+				continue;
+			}
+			const shared = this.inflight.get(key);
+			if (shared && !this.warmJobs.has(shared)) {
+				this.warmWaits.add(key);
+				const settled = () => this.warmWaits.delete(key);
+				shared.then(settled, settled);
+			}
+			let job = shared;
+			if (!job) {
+				job = this.track(key, this.fetchAndWarm(key, zone, idx, params));
+				this.warmJobs.add(job);
+			}
+			jobs.push(job);
 		}
 		await Promise.all(jobs);
 	}
@@ -161,15 +300,32 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 		chunkIdx: number,
 		params: ProbeZoneParams
 	): Promise<void> {
-		const chunk = await fetchProbes(zone, chunkIdx, params.float64_coeffs, 'low');
-		this.warmed.set(key, chunk);
-		// Oldest out: a planner asks about a handful of dates and then stops, and
-		// nothing here is on the render path to miss them.
-		while (this.warmed.size > WARMED_CHUNKS) {
-			const oldest = this.warmed.keys().next().value;
-			if (oldest === undefined) break;
-			this.warmed.delete(oldest);
-		}
+		const chunk = await this.fetchChunk(zone, params, chunkIdx, 'low');
+		this.adopt(zone, chunkIdx, chunk);
+		this.keepWarm(key, chunk);
+	}
+
+	protected landed(zone: string, chunkIdx: number, chunk: FetchedProbes): void {
+		const key = chunkKey(zone, chunkIdx);
+		if (this.warmWaits.delete(key)) this.pin(key, chunk);
+	}
+
+	private keepWarm(key: string, chunk: FetchedProbes): void {
+		capped(this.warmed, key, chunk);
+		this.heldGen++;
+	}
+
+	private pin(key: string, chunk: FetchedProbes): void {
+		this.pinned.delete(key);
+		capped(this.pinned, key, chunk);
+	}
+
+	/** The chunk at `idx` of `zone` for a query: the window's, the planner's
+	 *  far-date loads, and for the planner (`planner`) the copies it pinned. */
+	private chunkFor(zone: string, idx: number, planner = false): FetchedProbes | undefined {
+		const key = chunkKey(zone, idx);
+		const held = this.chunks.get(zone)?.get(idx) ?? this.warmed.get(key);
+		return held ?? (planner ? this.pinned.get(key) : undefined);
 	}
 
 	private fitCenterCovered(probe: Probe): boolean {
@@ -190,8 +346,7 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 		const preferred = new Set<string>();
 		for (const [zone, params] of this.zoneParams) {
 			const chunkIdx = chunkIndexForJd(params, jd);
-			const chunk =
-				this.chunks.get(zone)?.get(chunkIdx) ?? this.warmed.get(chunkKey(zone, chunkIdx));
+			const chunk = this.chunkFor(zone, chunkIdx);
 			if (!chunk) continue;
 			const zonePreferred = isPreferred?.(params.fit_center_naif_id) ?? false;
 			for (let i = 0; i < chunk.probes.length; i++) {
@@ -249,6 +404,7 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	 */
 	registerCarried(passenger: PassengerGraft): void {
 		this.carried.set(passenger.id, passenger);
+		this.heldGen++;
 	}
 
 	/**
@@ -295,12 +451,13 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	private resolve(
 		objectId: string,
 		jd: number,
-		isPreferred?: (fitCenterNaif: number) => boolean
+		isPreferred?: (fitCenterNaif: number) => boolean,
+		planner = false
 	): ProbeLocation | null {
-		const own = this.resolveOwn(objectId, jd, isPreferred);
+		const own = this.resolveOwn(objectId, jd, isPreferred, planner);
 		if (own) return own;
 		const carrier = this.carrierAt(objectId, jd);
-		return carrier ? this.resolveOwn(carrier, jd, isPreferred) : null;
+		return carrier ? this.resolveOwn(carrier, jd, isPreferred, planner) : null;
 	}
 
 	/** Iterate zones in metadata order, returning the first record for
@@ -312,14 +469,14 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	private resolveOwn(
 		objectId: string,
 		jd: number,
-		isPreferred?: (fitCenterNaif: number) => boolean
+		isPreferred?: (fitCenterNaif: number) => boolean,
+		planner = false
 	): ProbeLocation | null {
 		const et = jdToEt(jd);
 		let firstMatch: ProbeLocation | null = null;
 		for (const [zone, params] of this.zoneParams) {
 			const chunkIdx = chunkIndexForJd(params, jd);
-			const chunk =
-				this.chunks.get(zone)?.get(chunkIdx) ?? this.warmed.get(chunkKey(zone, chunkIdx));
+			const chunk = this.chunkFor(zone, chunkIdx, planner);
 			if (!chunk) continue;
 			for (const i of rowsFor(chunk, objectId)) {
 				const probe = chunk.probes[i];
@@ -339,6 +496,313 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 		return firstMatch;
 	}
 
+	/**
+	 * Records of `objectId` fit against `frameKey` in the chunks held now (the
+	 * clock's window and the planner's), with any coverage in `[fromEt, toEt]`,
+	 * best first. This is the one rule the placer and the trail both pick
+	 * records by: own records by zone in metadata order, then row; a carrier's
+	 * records after them, over the ride only.
+	 */
+	framedRecords(objectId: string, frameKey: string, fromEt: number, toEt: number): FrameRecord[] {
+		return this.framedAll(objectId, frameKey).filter((r) => inRange(r, fromEt, toEt));
+	}
+
+	/** {@link framedRecords} over every date: one list, the same object while
+	 *  what it is built from holds, so a caller can key a cache on it. */
+	framedHeld(objectId: string, frameKey: string): readonly FrameRecord[] {
+		return this.framedAll(objectId, frameKey);
+	}
+
+	/**
+	 * Hold the chunks of each zone over the ET range a trail reads there,
+	 * past the clock's window. `owner` names the trail and its craft;
+	 * `releaseChunks(owner)` drops the hold. A chunk known to hold no row of
+	 * the craft (or of its carrier) is left out, at an end of a range or inside
+	 * it: a stretch with no data asks for every zone of the frame, and most of
+	 * them never had the craft.
+	 *
+	 * Where a range reaches past the clock's window, an end that moves inwards
+	 * keeps the chunk it leaves until the range has moved
+	 * {@link HOLD_SLACK_SHARE} of a chunk past it, so a clock scrubbed over the
+	 * date where the window's start crosses a chunk edge does not fetch and
+	 * drop that chunk on every pass. The chunk lies outside what the trail
+	 * reads, so what it draws is the same either way, and no frame waits for
+	 * it. A range inside the clock's window (a Sun-frame trail's) keeps
+	 * nothing past it.
+	 */
+	holdTrail(owner: string, spans: ReadonlyMap<string, readonly [number, number]>): void {
+		const asked = this.holdRanges;
+		const read = this.readRanges;
+		asked.clear();
+		read.clear();
+		const last = this.lastHolds.get(owner);
+		for (const [zone, [fromEt, toEt]] of spans) {
+			const params = this.zoneParams.get(zone);
+			if (!params) continue;
+			let lo = chunkIndexForEt(params, fromEt);
+			let hi = chunkIndexForEt(params, toEt);
+			read.set(zone, [lo, hi]);
+			const had = last?.asked.get(zone);
+			const shrinks = had !== undefined && (had[0] < lo || had[1] > hi);
+			if (shrinks && (!this.inClockWindow(zone, lo) || !this.inClockWindow(zone, hi))) {
+				const slack = HOLD_SLACK_SHARE * params.chunk_days * SECONDS_PER_DAY;
+				if (had![0] < lo) lo = Math.max(had![0], chunkIndexForEt(params, fromEt - slack));
+				if (had![1] > hi) hi = Math.min(had![1], chunkIndexForEt(params, toEt + slack));
+			}
+			asked.set(zone, [lo, hi]);
+		}
+		// Which chunks hold no row of the craft changes only when a chunk comes
+		// or goes, or a ride (which adds the carrier's rows) or a warmed chunk
+		// does.
+		if (
+			last &&
+			last.version === this.version &&
+			last.gen === this.heldGen &&
+			sameRanges(last.asked, asked) &&
+			sameRanges(last.read, read)
+		) {
+			return;
+		}
+		const carrier = this.carried.get(owner)?.carriedFrom.object_id;
+		const lacks = (zone: string, idx: number) => {
+			const ids = this.idsOf(zone, idx);
+			return ids !== undefined && !ids.has(owner) && !(carrier && ids.has(carrier));
+		};
+		const ranges = new Map<string, [number, number]>();
+		const skips = new Map<string, Set<number>>();
+		const loose = new Map<string, Set<number>>();
+		for (const [zone, [first, final]] of asked) {
+			let lo = first;
+			let hi = final;
+			while (lo <= hi && lacks(zone, lo)) lo++;
+			while (hi >= lo && lacks(zone, hi)) hi--;
+			if (lo > hi) continue;
+			ranges.set(zone, [lo, hi]);
+			let skip: Set<number> | undefined;
+			for (let idx = lo + 1; idx < hi; idx++) {
+				if (lacks(zone, idx)) (skip ??= new Set()).add(idx);
+			}
+			if (skip) skips.set(zone, skip);
+			// What the slack keeps, the trail does not read.
+			const [rLo, rHi] = read.get(zone)!;
+			let slack: Set<number> | undefined;
+			for (let idx = lo; idx <= hi; idx++) {
+				if (idx < rLo || idx > rHi) (slack ??= new Set()).add(idx);
+			}
+			if (slack) loose.set(zone, slack);
+		}
+		this.holdChunks(owner, ranges, skips, loose);
+		this.lastHolds.set(owner, {
+			asked: copyRanges(asked),
+			read: copyRanges(read),
+			version: this.version,
+			gen: this.heldGen
+		});
+	}
+
+	releaseChunks(owner: string): void {
+		this.lastHolds.delete(owner);
+		super.releaseChunks(owner);
+	}
+
+	/** Ids with rows in chunk `idx` of `zone`, once a chunk of it has been
+	 *  read; a chunk the manifest lacks has none. */
+	private idsOf(zone: string, idx: number): ReadonlySet<string> | undefined {
+		const key = chunkKey(zone, idx);
+		let ids = this.idsByChunk.get(key);
+		if (ids) return ids;
+		const params = this.zoneParams.get(zone);
+		const chunk = this.chunkFor(zone, idx);
+		if (chunk) ids = new Set(chunk.ids);
+		else if (params && !this.isLoadable(params, idx)) ids = NO_IDS;
+		else return undefined;
+		this.idsByChunk.set(key, ids);
+		return ids;
+	}
+
+	/** Zones that may hold a record of a probe in the frame of `frameKey`,
+	 *  whether or not a chunk of it is held: those fit against the frame body,
+	 *  and those fit against the same body as `headZone`, where a record is
+	 *  stamped to the frame as the head's is (Vesta in both Sun-centred zones). */
+	frameZones(frameKey: string, headZone: string): readonly string[] {
+		const key = `${frameKey}|${headZone}`;
+		let zones = this.zonesByFrame.get(key);
+		if (!zones) {
+			zones = [];
+			const center = this.zoneParams.get(headZone)?.fit_center_naif_id;
+			for (const [zone, params] of this.zoneParams) {
+				const c = params.fit_center_naif_id;
+				if (`naif-${c}` === frameKey || c === center) zones.push(zone);
+			}
+			this.zonesByFrame.set(key, zones);
+		}
+		return zones;
+	}
+
+	/** Of `zones`, those whose chunk at `et` is still to come, with its ET
+	 *  start: a date no held record answers may be answered once it is in. */
+	pendingAt(zones: readonly string[], et: number): PendingChunk[] {
+		const out: PendingChunk[] = [];
+		for (const zone of zones) {
+			const params = this.zoneParams.get(zone);
+			if (!params) continue;
+			// Unclamped: a date outside the zone's chunks has none to come.
+			const idx = chunkAtEt(params, et);
+			if (this.chunkFor(zone, idx) || !this.toCome(zone, idx)) continue;
+			out.push({ zone, fromEt: tdbJdToEt(params.start_jd + idx * params.chunk_days) });
+		}
+		return out;
+	}
+
+	/**
+	 * The latest date in `[fromEt, toEt]` where `objectId` (or its carrier, over
+	 * the ride) has a record not fit against `frameKey`, and its zone: where
+	 * the craft has no data in the frame, that tells a craft elsewhere from a
+	 * hole in its data. Reads the held chunks only.
+	 */
+	lastElsewhere(
+		objectId: string,
+		frameKey: string,
+		fromEt: number,
+		toEt: number
+	): { et: number; zone: string } | null {
+		const inFrame = new Set(this.framedAll(objectId, frameKey).map((r) => r.probe));
+		const ride = this.carried.get(objectId)?.carriedFrom;
+		const ids: [string, number, number][] = [[objectId, -Infinity, Infinity]];
+		if (ride) {
+			ids.push([ride.object_id, jdToEt(ride.start_jd), jdToEt(ride.end_jd + DETACH_GRACE_DAYS)]);
+		}
+		let best: { et: number; zone: string } | null = null;
+		for (const [zone, params] of this.zoneParams) {
+			const lo = Math.max(0, chunkIndexForEt(params, fromEt));
+			const hi = Math.min(params.chunks - 1, chunkIndexForEt(params, toEt));
+			for (let idx = lo; idx <= hi; idx++) {
+				const chunk = this.chunkFor(zone, idx);
+				if (!chunk) continue;
+				for (const [id, rideFrom, rideTo] of ids) {
+					const top = Math.min(toEt, rideTo);
+					for (const row of rowsFor(chunk, id)) {
+						const probe = chunk.probes[row];
+						if (inFrame.has(probe)) continue;
+						const at = latestCovered(probe, top);
+						if (at >= Math.max(fromEt, rideFrom) && !(best && best.et >= at))
+							best = { et: at, zone };
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	/** The record and sub-chunk that answer for `objectId` at `et` in
+	 *  `frameKey`, by the rule of {@link framedRecords}. */
+	probeInFrame(objectId: string, et: number, frameKey: string): FrameFix | null {
+		for (const record of this.framedAll(objectId, frameKey)) {
+			if (et < record.fromEt || et >= record.toEt || !inRange(record, et, et)) continue;
+			const subIdx = findSubChunkIndex(record.probe, et);
+			if (subIdx >= 0) return { record, subIdx };
+		}
+		return null;
+	}
+
+	/** Every held record of `objectId` in `frameKey`, best first. Kept until
+	 *  the held chunks, the rides, a fit centre's usability or a missing GM
+	 *  change. */
+	private framedAll(objectId: string, frameKey: string): HeldRecord[] {
+		const gen = this.version + this.heldGen;
+		if (gen !== this.framedGen) {
+			this.framed.clear();
+			this.framedGen = gen;
+		}
+		const key = `${objectId}|${frameKey}`;
+		const hit = this.framed.get(key);
+		if (hit && this.stillHolds(hit)) return hit.records;
+		const entry: FramedEntry = { records: [], fitCenters: new Map(), missingGm: [] };
+		this.collectFramed(objectId, frameKey, 0, -Infinity, Infinity, entry);
+		const ride = this.carried.get(objectId)?.carriedFrom;
+		if (ride) {
+			const rideFrom = jdToEt(ride.start_jd);
+			const rideTo = jdToEt(ride.end_jd + DETACH_GRACE_DAYS);
+			this.collectFramed(ride.object_id, frameKey, 1e9, rideFrom, rideTo, entry);
+		}
+		entry.records.sort((a, b) => a.rank - b.rank);
+		for (const r of entry.records) if (r.mu === 0) entry.missingGm.push(r);
+		this.framed.set(key, entry);
+		return entry.records;
+	}
+
+	private stillHolds(entry: FramedEntry): boolean {
+		for (const [id, usable] of entry.fitCenters) {
+			if ((this.fitCenterUsable?.(id) ?? true) !== usable) return false;
+		}
+		for (const r of entry.missingGm) if (gmOf(r) > 0) return false;
+		return true;
+	}
+
+	private collectFramed(
+		objectId: string,
+		frameKey: string,
+		rankBase: number,
+		validFrom: number,
+		validTo: number,
+		entry: FramedEntry
+	): void {
+		let zoneNo = 0;
+		for (const [zone, params] of this.zoneParams) {
+			zoneNo++;
+			for (const idx of this.heldIndices(zone)) {
+				const chunk = this.chunks.get(zone)?.get(idx) ?? this.warmed.get(chunkKey(zone, idx));
+				if (!chunk) continue;
+				const rows = rowsFor(chunk, objectId);
+				for (let r = 0; r < rows.length; r++) {
+					const probe = chunk.probes[rows[r]];
+					const fc = probe.fitCenter?.id;
+					if (fc && this.fitCenterUsable) {
+						const usable = this.fitCenterUsable(fc);
+						entry.fitCenters.set(fc, usable);
+						if (!usable) break;
+					}
+					if (probe.subStartEt.length === 0) continue;
+					const jd = tdbToUtc(etToTdbJd(probe.subStartEt[0]));
+					const primary = resolveProbePrimary(
+						probe,
+						jd,
+						params.fit_center_naif_id,
+						null,
+						(id) => id === frameKey
+					);
+					if (primary?.id !== frameKey) continue;
+					entry.records.push({
+						probe,
+						mu: primary.muKm3S2,
+						rank: rankBase + (zoneNo * 1e4 + idx) * 64 + r,
+						fromEt: validFrom,
+						toEt: validTo,
+						chunkS: params.chunk_days * SECONDS_PER_DAY,
+						zone,
+						params,
+						idx,
+						naifId: primary.naifId,
+						spkid:
+							fc === primary.id && probe.fitCenter?.idType === IdType.SPKID
+								? probe.fitCenter.idValue
+								: undefined
+					});
+				}
+			}
+		}
+	}
+
+	/** Indices of the held chunks of `zone`. */
+	private heldIndices(zone: string): Set<number> {
+		const out = new Set<number>(this.chunks.get(zone)?.keys() ?? []);
+		const prefix = chunkKey(zone, 0).slice(0, -1);
+		for (const key of this.warmed.keys()) {
+			if (key.startsWith(prefix)) out.add(Number(key.slice(prefix.length)));
+		}
+		return out;
+	}
+
 	/** Stamped fit-center id of the record that would win for `objectId` at
 	 *  `jd` were its body placeable, or null (no record / no stamp). Ungated
 	 *  on purpose: it tells the scene which body to promote so the precise
@@ -354,8 +818,7 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 		const et = jdToEt(jd);
 		for (const [zone, params] of this.zoneParams) {
 			const chunkIdx = chunkIndexForJd(params, jd);
-			const chunk =
-				this.chunks.get(zone)?.get(chunkIdx) ?? this.warmed.get(chunkKey(zone, chunkIdx));
+			const chunk = this.chunkFor(zone, chunkIdx);
 			if (!chunk) continue;
 			for (const i of rowsFor(chunk, objectId)) {
 				const probe = chunk.probes[i];
@@ -397,24 +860,12 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 		return { probe: loc.probe, fitCenterNaifId: loc.params.fit_center_naif_id };
 	}
 
-	/** True when the record of `objectId` at `jd` starts a loaded chunk whose
-	 *  zone has an earlier chunk that is not loaded: what lies before `jd` is
-	 *  unknown here, not absent. */
-	unloadedBefore(
-		objectId: string,
-		jd: number,
-		isPreferred?: (fitCenterNaif: number) => boolean
-	): boolean {
-		const loc = this.resolve(objectId, jd, isPreferred);
-		if (!loc) return false;
-		const idx = chunkIndexForJd(loc.params, jd);
-		const before = chunkIndexForJd(loc.params, jd - CHUNK_EDGE_DAYS);
-		return (
-			before < idx &&
-			this.isLoadable(loc.params, before) &&
-			!this.isResident(loc.zone, before) &&
-			!this.warmed.has(chunkKey(loc.zone, before))
-		);
+	/** {@link probeWithCenter} for the trip planner, which also reads the
+	 *  chunks it pinned: the window may have dropped them since it asked. */
+	probeForPlanner(objectId: string, jd: number): { probe: Probe; fitCenterNaifId: number } | null {
+		const loc = this.resolve(objectId, jd, undefined, true);
+		if (!loc) return null;
+		return { probe: loc.probe, fitCenterNaifId: loc.params.fit_center_naif_id };
 	}
 
 	/** Parent-relative probe position in km at `jd`, with `mu` (km³/s²) of the
@@ -445,9 +896,10 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 
 	/**
 	 * Planetary-system barycenter NAIF the probe is inside, or `null` for
-	 * heliocentric cruise / unknown. Interplanetary chunk's `systemIntervals`
-	 * wins first; a miss means pure cruise. Falls back to walking planet zones
-	 * for probes only present there, deriving the barycenter as
+	 * heliocentric cruise / unknown. An interplanetary record covering `jd`
+	 * decides by its `systemIntervals`, a miss meaning cruise. Where none
+	 * covers it (an orbiter past the end of its cruise record, in the chunk of
+	 * its arrival year), the planet zones decide, the barycenter being
 	 * `floor(fit_center_naif_id / 100)` (199→1, 499→4, …).
 	 */
 	containingSystemAt(probeId: string, jd: number): number | null {
@@ -469,7 +921,7 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 					for (const iv of probe.systemIntervals) {
 						if (et >= iv.startEt && et < iv.endEt) return iv.systemNaifId;
 					}
-					return null;
+					if (findSubChunkIndex(probe, et) >= 0) return null;
 				}
 			}
 		}
@@ -511,11 +963,64 @@ export class ProbeStore extends ChunkWindow<FetchedProbes, ProbeZoneParams> {
 	}
 }
 
+/** The latest date at or before `et` that `probe`'s sub-chunks with a place
+ *  to give cover, or -Infinity: an uncoverable one is a hole there too. */
+function latestCovered(probe: Probe, et: number): number {
+	const { subStartEt: starts, subEndEt: ends } = probe;
+	const subs = probe.subChunks;
+	for (let i = ends.length - 1; i >= 0; i--) {
+		if (starts[i] > et || subs[i].method === PROBE_METHOD_UNCOVERABLE) continue;
+		return Math.min(et, ends[i]);
+	}
+	return -Infinity;
+}
+
+/** A chunk still to come ({@link ProbeStore.pendingAt}). */
+export interface PendingChunk {
+	zone: string;
+	fromEt: number;
+}
+
+/** The best record of `records` (sorted by rank) whose sub-chunks cover `et`. */
+export function pickFrameFix(records: readonly FrameRecord[], et: number): FrameFix | null {
+	for (const record of records) {
+		if (et < record.fromEt || et >= record.toEt) continue;
+		const subIdx = findSubChunkIndex(record.probe, et);
+		if (subIdx >= 0) return { record, subIdx };
+	}
+	return null;
+}
+
+function sameRanges(
+	a: ReadonlyMap<string, readonly [number, number]>,
+	b: ReadonlyMap<string, readonly [number, number]>
+): boolean {
+	if (a.size !== b.size) return false;
+	for (const [zone, r] of b) {
+		const q = a.get(zone);
+		if (!q || q[0] !== r[0] || q[1] !== r[1]) return false;
+	}
+	return true;
+}
+
+function copyRanges(
+	m: ReadonlyMap<string, readonly [number, number]>
+): Map<string, [number, number]> {
+	const out = new Map<string, [number, number]>();
+	for (const [zone, [a, b]] of m) out.set(zone, [a, b]);
+	return out;
+}
+
+/** Share of a zone's chunk a hold's end keeps the chunk it moved off for
+ *  ({@link ProbeStore.holdTrail}). */
+const HOLD_SLACK_SHARE = 1 / 16;
+
 /** Heliocentric catch-all zone. Its records carry the `systemIntervals`
  *  annotation that drives flyby focus + visibility. */
 const INTERPLANETARY_ZONE = 'probes/interplanetary';
 
 const NO_ROWS: readonly number[] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
 /** Per-chunk id → rows index, built on first use. A probe can hold several
  *  records in one chunk, so callers walk the rows in file order. */
 const rowIndex = new WeakMap<FetchedProbes, Map<string, number[]>>();

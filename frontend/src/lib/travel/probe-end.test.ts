@@ -27,7 +27,7 @@ function record(over: Partial<LandedRecord> = {}): LandedRecord {
 /** A store holding one probe, however it is asked for. */
 function storeOf(probe: Probe | null): ProbeStore {
 	return {
-		probeWithCenter: () => (probe ? { probe, fitCenterNaifId: 499 } : null)
+		probeForPlanner: () => (probe ? { probe, fitCenterNaifId: 499 } : null)
 	} as unknown as ProbeStore;
 }
 

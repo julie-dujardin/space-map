@@ -81,8 +81,9 @@ export interface ProbePrimary {
 /** NAIF id + GM for a fit-center header. Legacy numbered asteroids ship
  *  `spkid = naif + 18e6`, but extended-range NAIF ids (Didymos 20065803)
  *  collide with that window, so the legacy key is tried first and the raw
- *  value is the fallback. Comets share one numbering. */
-function spkidPrimary(idValue: number): { naifId: number; muKm3S2: number } {
+ *  value is the fallback. Comets share one numbering. With no GM under
+ *  either key, the raw value comes back; asking again with it tries both. */
+export function spkidPrimary(idValue: number): { naifId: number; muKm3S2: number } {
 	const legacy = idValue - 18_000_000;
 	if (legacy >= 2_000_000 && legacy <= 2_999_999) {
 		const mu = getGmKm3s2(legacy);

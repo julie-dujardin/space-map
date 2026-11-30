@@ -78,6 +78,9 @@ function segmentLength(posArr: Float32Array, k: number): number {
 
 /** Share of its length a partial trail spans: the rest only shows on focus. */
 export const PARTIAL_TRAIL_REACH = 1 / 3;
+/** Alpha at the body of the whole trail, and of the partial one. */
+export const FULL_TRAIL_ALPHA = 0.55;
+export const PARTIAL_TRAIL_ALPHA = 0.35;
 
 /**
  * Fill `fullArr` with the fade of the whole trail and `trailArr` with the fade
@@ -86,6 +89,9 @@ export const PARTIAL_TRAIL_REACH = 1 / 3;
  * An open curve is measured by length, because its vertices can be few and
  * unevenly spaced, and it fades to 0 at its tip. A closed curve is measured by
  * vertex and fades to a floor, so that the loop seam stays hidden.
+ *
+ * `hidden` marks vertices drawn with no alpha: the two ends of a gap. The
+ * segments into them add no length.
  */
 export function writeTrailAlphas(
 	fullArr: Float32Array,
@@ -93,21 +99,24 @@ export function writeTrailAlphas(
 	posArr: Float32Array,
 	isOpenCurve: boolean,
 	useTrail: boolean,
-	reach = PARTIAL_TRAIL_REACH
+	reach = PARTIAL_TRAIL_REACH,
+	hidden?: Uint8Array
 ): void {
-	const fullMax = 0.55;
+	const fullMax = FULL_TRAIL_ALPHA;
 	const fullMin = isOpenCurve ? 0 : fullMax / 3;
-	const trailMax = 0.35;
+	const trailMax = PARTIAL_TRAIL_ALPHA;
 	const last = fullArr.length - 1;
 	// `fullArr` holds the distance from the body until the ramps replace it.
 	fullArr[0] = 0;
 	for (let k = 1; k <= last; k++) {
-		fullArr[k] = fullArr[k - 1] + (isOpenCurve ? segmentLength(posArr, k) : 1);
+		const step = hidden?.[k] ? 0 : isOpenCurve ? segmentLength(posArr, k) : 1;
+		fullArr[k] = fullArr[k - 1] + step;
 	}
 	const end = fullArr[last];
 	for (let k = 0; k <= last; k++) {
 		const share = end > 0 ? fullArr[k] / end : 0;
 		fullArr[k] = fullMax - share * (fullMax - fullMin);
 		trailArr[k] = useTrail ? trailMax * Math.max(0, 1 - share / reach) : fullArr[k];
+		if (hidden?.[k]) fullArr[k] = trailArr[k] = 0;
 	}
 }

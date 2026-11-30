@@ -136,16 +136,21 @@ import { SkyDebugMarkers } from './debug/sky-markers';
 import { HaloDebugOverlay } from './debug/halo-overlay';
 import { collectDebugStats, type DebugStats } from './debug/stats';
 import { PointCloudSystem, type CloudViewInfo } from './pointclouds/system';
-import { rebaseTrailLocals, refreshBufferTrail, type TrailView } from './objects/trail/refresh';
+import { rebaseTrailLocals, type TrailView } from './objects/trail/refresh';
+import { rebaseProbeTrail } from './objects/trail/probe-line';
 import { setTrailResolution } from './objects/trail/material';
 import { TravelPathOverlay } from './objects/travel/path-overlay';
 import { OrbitPreviewOverlay, type OrbitPreview } from './objects/travel/orbit-preview';
 // Deep import for the same reason the overlay uses one: the kernel's index also
 // re-exports Lambert, the porkchop and the vehicle catalogue.
 import { eclipticToScene } from '#lib/math/travel/state.ts';
-import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
 import { labelScreenRect } from './label/culling';
-import { updatePositions, refreshDeferredTrails } from './position/update-positions';
+import {
+	updatePositions,
+	refreshDeferredTrails,
+	probeGivenUp,
+	probeLoadsPending
+} from './position/update-positions';
 import { Placer, turnBody } from './position/placer';
 import { SSB_POSITION } from './position/placement';
 import { PositionDiagnostics } from './position/diagnostics';
@@ -1311,9 +1316,8 @@ export class SceneRenderer {
 			// New lines have visible=false until updateBodyVisibility flips them
 			// later this frame, so don't gate on .visible — they still need rebase.
 			if (!line) continue;
-			const trailBuffer = line.userData.trailBuffer as TrailBuffer | undefined;
-			if (trailBuffer) {
-				refreshBufferTrail(bo.body, line, trailBuffer, basis, this.sceneJd);
+			if (line.userData.probeLine) {
+				rebaseProbeTrail(bo.body, line, basis);
 				continue;
 			}
 			const localPositions = line.userData.trailLocalPositions as
@@ -3580,7 +3584,14 @@ export class SceneRenderer {
 		for (const bo of this.bodyObjects.values()) {
 			if (bo.group.visible && bodyLoading(bo)) out.push(bo.body.data.id);
 		}
+		out.push(...probeLoadsPending(this.ctx.probeStore, this.bodyObjects));
 		return out;
+	}
+
+	/** @internal What the view is drawn without because its loads failed and
+	 *  were given up on; not waited for. */
+	loadsGivenUp(): string[] {
+		return probeGivenUp(this.ctx.probeStore, this.bodyObjects);
 	}
 
 	/** Stop drawing under a fullscreen cover; the loop keeps ticking so the

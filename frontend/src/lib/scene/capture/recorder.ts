@@ -21,6 +21,9 @@ export interface FrameReport {
 	ms: number;
 	/** What was still loading when the frame gave up waiting. */
 	unloaded: string[];
+	/** What it is drawn without because its loads failed: a later try may
+	 *  still bring it. The same from frame to frame until one does. */
+	givenUp: string[];
 }
 
 interface Hooks {
@@ -127,7 +130,14 @@ export class Recorder {
 			this.hud.textContent = hudText(jd, (shot.jd(t + 1 / count) - jd) * 86400 * this.fps);
 		renderer.step(1000 / this.fps);
 		const unloaded = await this.settle(started);
-		return { shot: shot.label?.(t) ?? shot.name, jd, ms: performance.now() - started, unloaded };
+		const givenUp = renderer.loadsGivenUp();
+		return {
+			shot: shot.label?.(t) ?? shot.name,
+			jd,
+			ms: performance.now() - started,
+			unloaded,
+			givenUp
+		};
 	}
 
 	/** Give the focus, and the detail that goes with it, to `id`. The cut is

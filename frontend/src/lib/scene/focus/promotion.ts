@@ -541,6 +541,8 @@ export class PromotionRegistry {
 				bo.trail.geometry.dispose();
 				disposeMaterial(bo.trail.material);
 			}
+			// Nothing refreshes a torn-down trail again to release its chunks.
+			bo.body.probeTrail?.drop();
 			if (bo.planetDot) {
 				bo.planetDot.geometry.dispose();
 				disposeMaterial(bo.planetDot.material);

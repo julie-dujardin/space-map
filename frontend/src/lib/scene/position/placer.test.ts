@@ -4,6 +4,7 @@ import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { J2000_JD, jdToEt } from '#lib/time/jd.ts';
 import type { Probe } from '#lib/fetch/position/probes/parse.ts';
+import { kmToScene } from '#lib/math/units.ts';
 import { PositionDiagnostics } from './diagnostics';
 import { Placer } from './placer';
 
@@ -471,6 +472,15 @@ describe('a lander', () => {
 		const pos = placer.place(lander, JD);
 		expect(pos).not.toBeNull();
 		expect(lander.data.parentId).toBe('naif-499');
+	});
+
+	it('gives its trail the radius of the body it stands on, whatever frame it flew in', () => {
+		const { mars, lander, placer } = scene();
+		mars.orientation = SPIN;
+		lander.probeTrail = {} as PositionedBody['probeTrail'];
+		lander.orbitCenterRadius = kmToScene(695700);
+		placer.place(lander, JD);
+		expect(lander.orbitCenterRadius).toBe(kmToScene(3389.5));
 	});
 });
 

@@ -1,5 +1,6 @@
-import { Color, DoubleSide, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { Color, DoubleSide, Matrix3, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { CAMERA_NEAR } from '#lib/scene/setup/camera-near.ts';
+import { FULL_TRAIL_ALPHA, PARTIAL_TRAIL_ALPHA } from './points';
 
 // Trails read as the body's halo colour under ACES; scale down so they're a
 // darker shade, not a match. Planned trajectories pass their own scale — they
@@ -19,6 +20,61 @@ export function setTrailResolution(width: number, height: number): void {
 	TRAIL_RESOLUTION.set(width, height);
 }
 
+/**
+ * A vertex's own turn about the frame body, before `uTurn`: `uPerAge` times
+ * its age, about the y axis. A trail part way into the frame co-rotating with
+ * the Sun–Earth line turns each vertex by its share of the line's turn since
+ * the vertex's date. Vertices are written against `uPivot`, the turn's
+ * error is the pivot's rounding times the angle, and (cos a − 1) is read
+ * from sin(a/2) so a small angle keeps its digits.
+ */
+const AGE_TURN = `
+	uniform float uPerAge;
+	uniform vec3 uPivot;
+	vec3 ageTurned(vec3 p, float age) {
+		float a = uPerAge * age;
+		if (a == 0.0) return p;
+		float s = sin(a);
+		float h = sin(0.5 * a);
+		float cm = -2.0 * h * h;
+		vec3 q = p + uPivot;
+		return p + vec3(cm * q.x + s * q.z, 0.0, -s * q.x + cm * q.z);
+	}
+`;
+
+/**
+ * With `ALONG_FADE`, the two alpha attributes of a point are its length along
+ * the drawn line and whether it is drawn (0 for the ends of a gap), and the
+ * fade is read from `uAlong`: the length at the body, at the tip, and the
+ * share of the trail the partial one reaches. A line whose ends move while
+ * the rest holds (a probe trail) then fades as one written whole would, with
+ * two uniforms a frame.
+ */
+const ALONG_FADE = `
+	#ifdef ALONG_FADE
+	uniform vec3 uAlong;
+	vec2 alongAlphas(vec2 point) {
+		float share = clamp((point.x - uAlong.x) / max(uAlong.y - uAlong.x, 1e-30), 0.0, 1.0);
+		return point.y * vec2(
+			${PARTIAL_TRAIL_ALPHA.toFixed(4)} * max(0.0, 1.0 - share / uAlong.z),
+			${FULL_TRAIL_ALPHA.toFixed(4)} * (1.0 - share)
+		);
+	}
+	#else
+	vec2 alongAlphas(vec2 point) {
+		return point;
+	}
+	#endif
+`;
+
+/** Fade `material` by {@link ALONG_FADE}: its line's ends move while the rest
+ *  holds. */
+export function fadeAlong(material: ShaderMaterial): void {
+	material.defines = { ...material.defines, ALONG_FADE: '' };
+	material.uniforms.uAlong = { value: new Vector3(0, 1, 1) };
+	material.needsUpdate = true;
+}
+
 export function makeTrailMaterial(color: string, brightness = TRAIL_DIM): ShaderMaterial {
 	return new ShaderMaterial({
 		transparent: true,
@@ -27,6 +83,9 @@ export function makeTrailMaterial(color: string, brightness = TRAIL_DIM): Shader
 		uniforms: {
 			uColor: { value: overlayColor(color, brightness) },
 			uCenterOffset: { value: new Vector3() },
+			uTurn: { value: new Matrix3() },
+			uPerAge: { value: 0.0 },
+			uPivot: { value: new Vector3() },
 			uAlphaMultiplier: { value: 1.0 },
 			uAlphaMin: { value: 0.0 },
 			uShowFull: { value: 0.0 }
@@ -35,13 +94,18 @@ export function makeTrailMaterial(color: string, brightness = TRAIL_DIM): Shader
 			#include <common>
 			#include <logdepthbuf_pars_vertex>
 			uniform vec3 uCenterOffset;
+			uniform mat3 uTurn;
 			uniform float uShowFull;
 			attribute float trailAlpha;
 			attribute float fullAlpha;
+			attribute float turnAge;
 			varying float vAlpha;
+			${AGE_TURN}
+			${ALONG_FADE}
 			void main() {
-				vAlpha = mix(trailAlpha, fullAlpha, uShowFull);
-				vec3 relPos = position + uCenterOffset;
+				vec2 alphas = alongAlphas(vec2(trailAlpha, fullAlpha));
+				vAlpha = mix(alphas.x, alphas.y, uShowFull);
+				vec3 relPos = uTurn * ageTurned(position, turnAge) + uCenterOffset;
 				gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * relPos, 1.0);
 				#include <logdepthbuf_vertex>
 			}
@@ -65,8 +129,9 @@ export function makeTrailMaterial(color: string, brightness = TRAIL_DIM): Shader
  *  still clips what shows. */
 const TRIM_DEPTH = CAMERA_NEAR / 2;
 /** How far ahead such an end is cut back to, as a share of the camera's
- *  distance from the basis: some ten times the float32 rounding of a vertex
- *  there, and near enough that a line passing the camera runs off the screen. */
+ *  distance from the origin the vertices are written against: some ten times
+ *  the float32 rounding of a vertex there, and near enough that a line passing
+ *  the camera runs off the screen. */
 const TRIM_SHARE = 1e-6;
 /** Farthest a mitred corner reaches from the line's middle, in half widths,
  *  before it is bevelled instead: SVG's default. */
@@ -95,6 +160,9 @@ export function makeFatTrailMaterial(
 		uniforms: {
 			uColor: { value: overlayColor(color, brightness) },
 			uCenterOffset: { value: new Vector3() },
+			uTurn: { value: new Matrix3() },
+			uPerAge: { value: 0.0 },
+			uPivot: { value: new Vector3() },
 			uAlphaMultiplier: { value: 1.0 },
 			uAlphaMin: { value: 0.0 },
 			uShowFull: { value: 0.0 },
@@ -107,6 +175,7 @@ export function makeFatTrailMaterial(
 			#include <common>
 			#include <logdepthbuf_pars_vertex>
 			uniform vec3 uCenterOffset;
+			uniform mat3 uTurn;
 			uniform float uShowFull;
 			uniform float uLineWidth;
 			uniform vec2 uResolution;
@@ -116,6 +185,10 @@ export function makeFatTrailMaterial(
 			attribute vec3 segStart;
 			attribute vec3 segEnd;
 			attribute vec3 segNext;
+			attribute float turnPrev;
+			attribute float turnStart;
+			attribute float turnEnd;
+			attribute float turnNext;
 			attribute vec2 alphaStart;
 			attribute vec2 alphaEnd;
 			varying float vAlpha;
@@ -125,8 +198,10 @@ export function makeFatTrailMaterial(
 			varying float vDistW;
 			varying float vW;
 			#endif
+			${AGE_TURN}
+			${ALONG_FADE}
 			vec3 toView(vec3 point) {
-				return mat3(viewMatrix) * (point + uCenterOffset);
+				return mat3(viewMatrix) * (uTurn * point + uCenterOffset);
 			}
 			vec2 toPx(vec3 view) {
 				vec4 clip = projectionMatrix * vec4(view, 1.0);
@@ -195,8 +270,12 @@ export function makeFatTrailMaterial(
 				return mitred ? mitredAt(-inner * mitre, own) : square;
 			}
 			void main() {
-				vec3 a = toView(segStart);
-				vec3 b = toView(segEnd);
+				vec3 pPrev = ageTurned(segPrev, turnPrev);
+				vec3 pStart = ageTurned(segStart, turnStart);
+				vec3 pEnd = ageTurned(segEnd, turnEnd);
+				vec3 pNext = ageTurned(segNext, turnNext);
+				vec3 a = toView(pStart);
+				vec3 b = toView(pEnd);
 				float aheadA = -a.z;
 				float aheadB = -b.z;
 				float front = max(aheadA, aheadB);
@@ -223,18 +302,20 @@ export function makeFatTrailMaterial(
 				// The turn this corner sits on, read in the line's direction: only
 				// with all three of its points ahead of the camera, so that both
 				// segments at the turn agree on it.
-				bool joins = cutA == 0.0 && cutB == 0.0 && -toView(atEnd ? segNext : segPrev).z >= uTrim.x;
+				bool joins = cutA == 0.0 && cutB == 0.0 && -toView(atEnd ? pNext : pPrev).z >= uTrim.x;
 				vec3 din = own;
 				vec3 dout = own;
 				if (joins) {
-					if (atEnd) turnAt(segStart, segEnd, segNext, din, dout);
-					else turnAt(segPrev, segStart, segEnd, din, dout);
+					if (atEnd) turnAt(pStart, pEnd, pNext, din, dout);
+					else turnAt(pPrev, pStart, pEnd, din, dout);
 					own = atEnd ? din : dout;
 				}
 				vec3 offset = cornerAt(din, dout, own.xy, joins);
 				vec4 clip = projectionMatrix * vec4(atEnd ? b : a, 1.0);
 				gl_Position = vec4((clip.xy / clip.w + offset.xy * 2.0 / uResolution) * clip.w, clip.zw);
-				vec2 alphas = atEnd ? mix(alphaEnd, alphaStart, cutB) : mix(alphaStart, alphaEnd, cutA);
+				vec2 aStart = alongAlphas(alphaStart);
+				vec2 aEnd = alongAlphas(alphaEnd);
+				vec2 alphas = atEnd ? mix(aEnd, aStart, cutB) : mix(aStart, aEnd, cutA);
 				vAlpha = mix(alphas.x, alphas.y, uShowFull);
 				#ifdef DASHED
 				// Carried times w and divided back out per fragment, which undoes

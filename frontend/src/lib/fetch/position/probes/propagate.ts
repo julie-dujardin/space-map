@@ -176,7 +176,24 @@ function evalSubChunk(
 	}
 }
 
-/** Parent-relative probe position in km at `jd` (TDB). Null when no sub-chunk
+/** Parent-relative probe position in km at `et` in sub-chunk `idx`, which
+ *  need not cover `et`: each side of a sub-chunk edge is read in its own fit. */
+export function probeSubPositionKm(
+	probe: Probe,
+	idx: number,
+	et: number,
+	muKm3S2: number
+): [number, number, number] | null {
+	return evalSubChunk(
+		probe.subChunks[idx],
+		probe.subStartEt[idx],
+		probe.subEndEt[idx],
+		et,
+		muKm3S2
+	);
+}
+
+/** Parent-relative probe position in km at `jd` (UTC). Null when no sub-chunk
  *  covers `jd`, it's uncoverable, or the fit is non-finite. `muKm3S2` is the
  *  fit center's GM — pass 0 to explicitly disable Kepler-pure evaluation. */
 export function probePositionKm(
@@ -187,25 +204,22 @@ export function probePositionKm(
 	const et = jdToEt(jd);
 	const idx = findSubChunkIndex(probe, et);
 	if (idx < 0) return null;
-	return evalSubChunk(
-		probe.subChunks[idx],
-		probe.subStartEt[idx],
-		probe.subEndEt[idx],
-		et,
-		muKm3S2
-	);
+	return probeSubPositionKm(probe, idx, et, muKm3S2);
 }
 
-/** Parent-relative probe position in Three.js scene units. Same axis swap as
- *  the chebyshev path: ecliptic X→X, ecliptic Z→Y, ecliptic Y→−Z. */
+/** Scene units from ECLIPJ2000 km: ecliptic X→X, Z→Y, Y→−Z. */
+export function kmToScenePosition(km: [number, number, number]): [number, number, number] {
+	return [kmToScene(km[0]), kmToScene(km[2]), -kmToScene(km[1])];
+}
+
+/** Parent-relative probe position in Three.js scene units. */
 export function probePositionScene(
 	probe: Probe,
 	jd: number,
 	muKm3S2: number
 ): [number, number, number] | null {
 	const km = probePositionKm(probe, jd, muKm3S2);
-	if (km === null) return null;
-	return [kmToScene(km[0]), kmToScene(km[2]), -kmToScene(km[1])];
+	return km && kmToScenePosition(km);
 }
 
 /**
@@ -263,49 +277,44 @@ export function landedPositionAt(
 }
 
 const VELOCITY_FD_HALF_WINDOW_S = 30;
-const VELOCITY_FD_HALF_WINDOW_JD = VELOCITY_FD_HALF_WINDOW_S / SECONDS_PER_DAY;
 
 /**
- * Parent-relative probe state (km, km/day) at `jd` via finite difference of
- * {@link probePositionKm}, method-agnostic across sub-chunk types. Velocity
- * units match {@link chebyshevStateKm}.
- *
- * Prefers a centered FD; falls back to one-sided forward/backward FD at a
- * coverage edge where one side of the window falls outside any sub-chunk
- * (e.g. NH's first sub-chunk snapped to where its kernel opens). Returns null
- * only when the center sample misses, or both sides miss (a sub-chunk shorter
- * than the FD window — shouldn't happen given the writer's 7-day minimum).
+ * Parent-relative probe state (km, km/day) at `et` in sub-chunk `idx`, by a
+ * finite difference that stays inside that sub-chunk. A difference across an
+ * edge would read the jump between two fits as speed.
  */
+export function probeSubStateKm(
+	probe: Probe,
+	idx: number,
+	et: number,
+	muKm3S2: number
+): { position: [number, number, number]; velocity: [number, number, number] } | null {
+	const center = probeSubPositionKm(probe, idx, et, muKm3S2);
+	if (center === null) return null;
+	const start = probe.subStartEt[idx];
+	const end = probe.subEndEt[idx];
+	const h = Math.min(VELOCITY_FD_HALF_WINDOW_S, (end - start) / 4);
+	const lo = Math.max(start, et - h);
+	const hi = Math.min(end, et + h);
+	if (!(hi > lo)) return null;
+	const a = probeSubPositionKm(probe, idx, hi, muKm3S2);
+	const b = probeSubPositionKm(probe, idx, lo, muKm3S2);
+	if (a === null || b === null) return null;
+	const k = SECONDS_PER_DAY / (hi - lo);
+	return {
+		position: center,
+		velocity: [(a[0] - b[0]) * k, (a[1] - b[1]) * k, (a[2] - b[2]) * k]
+	};
+}
+
+/** Parent-relative probe state (km, km/day) at `jd` (UTC), for any sub-chunk
+ *  method. Velocity units match {@link chebyshevStateKm}. */
 export function probeStateKm(
 	probe: Probe,
 	jd: number,
 	muKm3S2: number
 ): { position: [number, number, number]; velocity: [number, number, number] } | null {
-	const center = probePositionKm(probe, jd, muKm3S2);
-	if (center === null) return null;
-	const dt = VELOCITY_FD_HALF_WINDOW_JD;
-	const plus = probePositionKm(probe, jd + dt, muKm3S2);
-	const minus = probePositionKm(probe, jd - dt, muKm3S2);
-	let a: [number, number, number];
-	let b: [number, number, number];
-	let invDt: number;
-	if (plus !== null && minus !== null) {
-		a = plus;
-		b = minus;
-		invDt = 1 / (2 * dt);
-	} else if (plus !== null) {
-		a = plus;
-		b = center;
-		invDt = 1 / dt;
-	} else if (minus !== null) {
-		a = center;
-		b = minus;
-		invDt = 1 / dt;
-	} else {
-		return null;
-	}
-	return {
-		position: center,
-		velocity: [(a[0] - b[0]) * invDt, (a[1] - b[1]) * invDt, (a[2] - b[2]) * invDt]
-	};
+	const et = jdToEt(jd);
+	const idx = findSubChunkIndex(probe, et);
+	return idx < 0 ? null : probeSubStateKm(probe, idx, et, muKm3S2);
 }

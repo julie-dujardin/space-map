@@ -5,10 +5,12 @@ import type { FocusState } from '#lib/scene/animation/focus.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { OutOfRangeNotifier } from '#lib/scene/out-of-range-notice.ts';
 import { refreshTrail, type TrailView } from '#lib/scene/objects/trail/refresh.ts';
+import { probeTrailStale } from '#lib/scene/objects/trail/probe-line.ts';
 import type { Placer } from './placer';
 import { Vector3 } from 'three';
 import { bodyQuaternion } from '#lib/math/orientation.ts';
 import { frameNow } from '#lib/scene/animation/frame-time.ts';
+import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
 
 const _turned = new Vector3();
 
@@ -140,11 +142,13 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 	// would shift trails by focus-velocity * dt. Invisible lines defer to
 	// {@link refreshDeferredTrails} to avoid GPU uploads for off-screen trails.
 	const basis = focus.focusTruePos;
+	const now = frameNow();
 	for (const bo of bodyObjects.values()) {
 		const line = bo.trail;
 		if (!line) continue;
 		if (!line.visible) {
 			line.userData.refreshDeferred = true;
+			bo.body.probeTrail?.release(now);
 			continue;
 		}
 		refreshTrail(bo.body, line, basis, jd, trailView);
@@ -160,10 +164,11 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 }
 
 /**
- * Refresh trails marked `refreshDeferred` by {@link updatePositions} —
- * i.e. lines that were invisible last frame but just got flipped visible by
- * `updateBodyVisibility`. Without this they'd render against a stale basis
- * for one frame.
+ * Refresh the visible trails that {@link updatePositions} skipped while they
+ * were hidden, so none renders against a stale basis for a frame. Also
+ * refresh each probe trail whose camera moved since its last refresh: a
+ * paused clock runs no position pass. A probe trail is told here too whether
+ * it is hidden or shown, as nothing else runs while paused.
  */
 export function refreshDeferredTrails(
 	bodyObjects: Map<string, BodyObjects>,
@@ -172,12 +177,52 @@ export function refreshDeferredTrails(
 	trailView?: TrailView
 ): void {
 	const basis = focus.focusTruePos;
+	const now = frameNow();
 	for (const bo of bodyObjects.values()) {
 		const line = bo.trail;
-		if (!line || !line.visible || !line.userData.refreshDeferred) continue;
+		if (!line) continue;
+		if (!line.visible) {
+			bo.body.probeTrail?.release(now);
+			continue;
+		}
+		bo.body.probeTrail?.shown();
+		if (!line.userData.refreshDeferred && !probeTrailStale(bo.body, line, basis, jd, trailView)) {
+			continue;
+		}
 		refreshTrail(bo.body, line, basis, jd, trailView);
 		line.userData.refreshDeferred = false;
 	}
+}
+
+/**
+ * What of the probes a frame that waits for its data still waits for: a
+ * chunk the store keeps that is still to come (the clock's, a shown trail's),
+ * and each shown trail that has not read the chunks that came since its last
+ * window. Such a trail asks for more on its next one: it holds what its
+ * window reads, which it knows only once the chunks before are in.
+ */
+export function probeLoadsPending(
+	store: ProbeStore | null | undefined,
+	bodyObjects: Map<string, BodyObjects>
+): string[] {
+	const out: string[] = [];
+	const shown = (owner: string) => bodyObjects.get(owner)?.trail?.visible === true;
+	if (store?.loadsPending(shown)) out.push('probe chunks');
+	for (const bo of bodyObjects.values()) {
+		if (bo.trail?.visible && bo.body.probeTrail?.awaiting()) out.push(`${bo.body.data.id} trail`);
+	}
+	return out;
+}
+
+/** Chunks the probes' frames are drawn without: given up on after failing,
+ *  though a later try may bring them. Not waited for. */
+export function probeGivenUp(
+	store: ProbeStore | null | undefined,
+	bodyObjects: Map<string, BodyObjects>
+): string[] {
+	if (!store) return [];
+	const shown = (owner: string) => bodyObjects.get(owner)?.trail?.visible === true;
+	return store.givenUp(shown).map((key) => `probe chunk ${key}`);
 }
 
 function setVec(out: Vec3, v: Readonly<Vec3>): void {

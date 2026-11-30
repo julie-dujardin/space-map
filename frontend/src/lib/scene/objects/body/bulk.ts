@@ -59,16 +59,14 @@ export function buildTrails(
 		} else if (!bo.mesh && !bo.focusUpgraded && isMeshUpgradable(body)) {
 			continue;
 		}
-		// Probes with null elements at processProbes time (GMs not yet landed)
-		// carry a rederive callback — retry it here so the trail self-heals once
-		// GMs populate. Needed because refreshTrail only runs once `bo.trail` exists.
+		// A probe built before its GM loaded has no elements yet: derive them now.
 		if (!body.orbitElements && body.rederiveElements && jd !== undefined) {
 			const fresh = body.rederiveElements(jd);
 			if (fresh) body.orbitElements = fresh;
 		}
-		// Skip bodies with no trail source. Buffer-backed probes have no
-		// `orbitElements` — the buffer takes over the trail entirely.
-		if (!body.orbitElements && !body.trailBuffer) continue;
+		// Skip bodies with no trail source. A probe trail needs no
+		// `orbitElements`: it reads the ephemeris.
+		if (!body.orbitElements && !body.probeTrail) continue;
 		const color = resolveBodyColor(body.data);
 		const line = makeTrail(body, color, basisPos, jd, trailWidthFor(body));
 		scene.add(line);

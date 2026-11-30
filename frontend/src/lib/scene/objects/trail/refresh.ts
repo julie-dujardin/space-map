@@ -2,11 +2,9 @@ import type { Line, Mesh, Vector3 } from 'three';
 import { orbitalElementsToCurve, sgp4Curve } from '#lib/math/orbit/curves.ts';
 import { propagateOrbitAngles } from '#lib/math/orbit/position.ts';
 import type { PositionedBody } from '#lib/types/objects.ts';
-import type { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
 import { NUM_TRAIL_POINTS, buildTrailPoints } from './points';
 import { commitTrail, getTrailWorkingArrays, writeFatTrailVertices } from './geometry';
-import { bufferTrailReach, writeBufferVerticesWithLiveHead } from './builder';
-import { lagrangeSampleTransform } from './lagrange-frame';
+import { refreshProbeTrail } from './probe-line';
 
 // Re-render the precessing-elements curve when accumulated drift on Ω or ω
 // exceeds this many degrees. At 0.01° the chord offset stays sub-body-radius
@@ -109,59 +107,6 @@ function recordRewrite(
 }
 
 /**
- * Rewrite a buffer-backed trail's vertex buffer from its current contents.
- * Unlike the Kepler/SGP4 path there's no cached vertex list to rebase — the
- * ring buffer is the source of truth, so this just re-reads it with the new basis.
- */
-export function refreshBufferTrail(
-	body: PositionedBody,
-	line: Line | Mesh,
-	buffer: TrailBuffer,
-	basisPos: [number, number, number],
-	jd: number,
-	view?: TrailView
-): void {
-	const ud = line.userData;
-	const useTrail = ud.useTrail as boolean;
-	const oc = ud.orbitCenter as Vector3;
-	const head = body.trailAnchor ?? body.position;
-	if (!head) return;
-	const offX = oc.x - basisPos[0];
-	const offY = oc.y - basisPos[1];
-	const offZ = oc.z - basisPos[2];
-	const headX = head[0] - oc.x;
-	const headY = head[1] - oc.y;
-	const headZ = head[2] - oc.z;
-	// A Lagrange-frame trail is re-sampled from jd every frame, so it never
-	// takes the gate.
-	const version = body.lagrangeTrail ? NaN : buffer.newestJd + buffer.count * 1e-9;
-	if (withinTolerance(ud, version, offX, offY, offZ, headX, headY, headZ, view)) return;
-	const { posArr, trailArr, fullArr } = getTrailWorkingArrays(line);
-	const lagrange = body.lagrangeTrail ? lagrangeSampleTransform(jd) : null;
-	const total = writeBufferVerticesWithLiveHead(
-		body,
-		buffer,
-		posArr,
-		oc.x,
-		oc.y,
-		oc.z,
-		basisPos,
-		lagrange ?? undefined
-	);
-	commitTrail(
-		line,
-		posArr,
-		trailArr,
-		fullArr,
-		total,
-		true,
-		useTrail,
-		bufferTrailReach(body, buffer)
-	);
-	recordRewrite(ud, version, offX, offY, offZ, headX, headY, headZ, posArr, total, view);
-}
-
-/**
  * Rewrite a trail's vertex buffer from cached orbit-local positions and a
  * fresh basis offset, without a curve recompute — used by the focus-change
  * path, which rebases every line before the next render without advancing jd.
@@ -204,12 +149,8 @@ export function refreshTrail(
 	jd: number,
 	view?: TrailView
 ): void {
-	// Trail-buffer path: copy `updatePositions`'s live samples into the vertex
-	// buffer, shifted by (orbitCenter − basis). Must run before the early-return
-	// on missing `sourceCurve` — there's no curve cache to fall back on.
-	const trailBuffer = line.userData.trailBuffer as TrailBuffer | undefined;
-	if (trailBuffer) {
-		refreshBufferTrail(body, line, trailBuffer, basisPos, jd, view);
+	if (line.userData.probeLine) {
+		refreshProbeTrail(body, line, basisPos, jd, view);
 		return;
 	}
 

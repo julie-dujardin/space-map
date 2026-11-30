@@ -234,6 +234,17 @@ describe('persistent star promotion', () => {
 		expect(deps.onUserPromotedChange).toHaveBeenLastCalledWith(1);
 	});
 
+	it('lets go of the chunks a torn-down probe trail holds', async () => {
+		const { registry } = buildRegistry(WINDOW_START + 1);
+		await Promise.resolve();
+		const probe = mkBody({ id: 'probe-1' });
+		const drop = vi.fn();
+		probe.probeTrail = { drop } as unknown as PositionedBody['probeTrail'];
+		registry.ensureBodyObjects(probe);
+		registry.clearUserPromoted();
+		expect(drop).toHaveBeenCalledTimes(1);
+	});
+
 	it('keeps a landed probe in view and the body it stands on', async () => {
 		const { registry, deps } = buildRegistry(WINDOW_START + 1);
 		await Promise.resolve();

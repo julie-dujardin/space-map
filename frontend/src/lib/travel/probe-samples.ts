@@ -66,13 +66,13 @@ export async function probeSamples(
 	const r: [number, number, number][] = [];
 	const v: [number, number, number][] = [];
 	for (let jd = fromJd; jd <= toJd; jd += STEP_DAYS) {
-		let located = store.probeWithCenter(id, jd);
+		let located = store.probeForPlanner(id, jd);
 		// The store keeps a fixed number of off-clock chunks, so one warmed above
 		// can have been dropped by the time the loop reaches it — ask again before
 		// believing coverage has run out.
 		if (!located) {
 			await store.warmAt(jd);
-			located = store.probeWithCenter(id, jd);
+			located = store.probeForPlanner(id, jd);
 		}
 		// Coverage ending is where the series ends, the honest answer. So is a
 		// probe that goes round something else by then: that is not this trip.

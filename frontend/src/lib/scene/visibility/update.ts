@@ -499,7 +499,7 @@ export function updateBodyVisibility(
 		// Tight-far regime: a Sun-centred trail would render cut off at the
 		// collapsed far plane — hide it. Judged by orbit centre, not parentId:
 		// Earth's trail is heliocentric though its data parent is the unrendered
-		// EMB. Buffer trails carry no orbitCenter and are left alone.
+		// EMB.
 		if (suppressHeliocentricTrails && trail?.visible) {
 			const oc = trail.userData.orbitCenter as Vector3 | undefined;
 			if (oc && oc.distanceToSquared(_focusV3.set(fp[0], fp[1], fp[2])) > HELIO_CENTER_DIST_SQ) {
@@ -670,13 +670,14 @@ export function updateBodyVisibility(
 		const line = bo.trail;
 		if (!line?.visible) continue;
 		const mat = line.material as ShaderMaterial;
-		// Trail vertices are written focus-relative (by refreshTrail
-		// every frame), so offset is simply −cam — tiny, keeping (vertex + offset)
-		// precise in Float32 even for meter-scale viewing of distant bodies.
+		// Trail vertices are written near the camera (focus-relative, or a probe
+		// trail's own origin, which `drift` places), so the offset stays small
+		// and (vertex + offset) precise in float32.
+		const drift = line.userData.drift as Vector3 | undefined;
 		mat.uniforms.uCenterOffset.value.set(
-			-camera.position.x,
-			-camera.position.y,
-			-camera.position.z
+			(drift?.x ?? 0) - camera.position.x,
+			(drift?.y ?? 0) - camera.position.y,
+			(drift?.z ?? 0) - camera.position.z
 		);
 		const isFocused = ctx.visibility.inFocus(bo.body.data.id);
 		const isHovered = hoveredBodyIds.has(bo.body.data.id);
@@ -687,7 +688,7 @@ export function updateBodyVisibility(
 			((line.userData.haloShare as number | undefined) ?? 1) *
 			ctx.visibility.overlayFade;
 		mat.uniforms.uAlphaMultiplier.value = (isHovered ? 2 : isFocused ? 1.75 : 1.0) * share;
-		// Fade open trails (sats, probe buffers) to 0 at the tail; the floor is
+		// Fade open trails (sats, probes) to 0 at the tail; the floor is
 		// only for closed ellipses, whose far side would otherwise vanish.
 		const isClosed = line.userData.isOpenCurve === false;
 		mat.uniforms.uAlphaMin.value = isFocused && isClosed ? 0.15 * share : 0.0;

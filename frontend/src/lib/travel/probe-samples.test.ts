@@ -31,7 +31,7 @@ const NOW = 2451545;
 function storeOf(coverEndJd: number, fitCenterNaifId = 399): ProbeStore {
 	return {
 		warmAt: async () => {},
-		probeWithCenter: (_id: string, jd: number) =>
+		probeForPlanner: (_id: string, jd: number) =>
 			jd <= coverEndJd ? { probe: {} as Probe, fitCenterNaifId } : null
 	} as unknown as ProbeStore;
 }

@@ -1487,7 +1487,7 @@ export class SpaceMap {
 	setBodyAppearance(id: string, appearance: BodyAppearance): this;
 	setCovered(covered: boolean): void;
 	// @internal
-	setFocusTarget(body: PositionedBody, camPos?: Vec3): void;
+	setFocusTarget(body: PositionedBody, camPos?: Vec3_2): void;
 	setLayerVisible(id: MapLayerId, visible: boolean): this;
 	setLimits(limits: CameraLimits): this;
 	// (undocumented)
@@ -1634,13 +1634,13 @@ export interface StarChartEvents {
 
 // @public (undocumented)
 export interface StarChartFrame {
-	forward: Vec3_2;
+	forward: Vec3_3;
 	halfHeight: number;
 	// (undocumented)
 	height: number;
-	right: Vec3_2;
+	right: Vec3_3;
 	// (undocumented)
-	up: Vec3_2;
+	up: Vec3_3;
 	width: number;
 }
 

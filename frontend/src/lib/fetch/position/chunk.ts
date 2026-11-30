@@ -31,12 +31,9 @@ import type { ChebyshevBody } from '#lib/fetch/position/chebyshev/parse.ts';
 import type { ProbeStore } from '#lib/fetch/position/probes/store.ts';
 import { probeOsculatingElements } from '#lib/fetch/position/probes/elements.ts';
 import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
-import { deriveProbeTrailParams } from '#lib/fetch/position/probes/trail.ts';
-import { SUN_ID } from '#lib/constants.ts';
+import { ProbeTrail } from '#lib/fetch/position/probes/trail.ts';
 import { stateVectorToElements } from '#lib/math/orbit/state.ts';
 import { getGmKm3s2 } from '#lib/fetch/systems-global.ts';
-import { TrailBuffer } from '#lib/fetch/position/trail-buffer.ts';
-import { NUM_TRAIL_POINTS } from '#lib/scene/objects/trail/points.ts';
 import { dateToJD, utcToTdb } from '#lib/time/jd.ts';
 
 /** NAIF ids of the two heliocentric origins, as the binary carries them. */
@@ -144,14 +141,6 @@ export class ChunkLoader {
 	/** Barycenter elements used for planet orbit drawing. `processChebyshev`
 	 *  populates first (so `process` sees them when resolving planet parents). */
 	barycenters = new Map<string, OrbitalElements>();
-	/**
-	 * Past-position ring buffers for probes with at least one chebyshev
-	 * sub-chunk. Keyed by probe.id, tagged with the current parent key so a
-	 * zone crossing (parent flip) clears stale OLD-frame entries. Owned here
-	 * so trail history survives chunk-load passes.
-	 */
-	private readonly probeBuffers = new Map<string, { buffer: TrailBuffer; parentKey: string }>();
-
 	constructor(private readonly cheb: ChebyshevStore | null) {}
 
 	/**
@@ -322,12 +311,8 @@ export class ChunkLoader {
 	 * body and its GM, needed to evaluate Kepler-pure sub-chunks. The placement
 	 * pass gives the probes their places.
 	 *
-	 * Trail handling splits per probe: pure-Kepler probes carry an osculating
-	 * snapshot (`orbitElements` + `rederiveElements`) that `refreshTrail`
-	 * re-snapshots across sub-chunk boundaries. A probe with any chebyshev
-	 * sub-chunk instead gets a `TrailBuffer` of past positions — an osculating
-	 * ellipse misrepresents a flyby/capture/depart maneuver, so the real path
-	 * is polylined instead.
+	 * Every probe gets a {@link ProbeTrail}, which draws its trail from the
+	 * ephemeris. Its osculating elements are for the detail panel only.
 	 *
 	 * `validityStart/End` come from the chunk's header bounds, so the renderer
 	 * can hide a probe whose chunk isn't loaded rather than render stale data.
@@ -341,7 +326,7 @@ export class ChunkLoader {
 		// order (interplanetary first); the per-frame propagator flips parentId later.
 		// `id` is the probe's own, except for a craft riding another: the record
 		// is then the carrier's, and everything identity-keyed below — label,
-		// trail buffer, re-derive — belongs to the passenger.
+		// trail, re-derive — belongs to the passenger.
 		for (const { id, probe, zoneCenterNaifId, startJd, endJd } of probeStore.probesAt(jd)) {
 			if (!id) continue;
 			if (zoneCenterNaifId === undefined) undefinedCenterProbes.add(id);
@@ -390,8 +375,10 @@ export class ChunkLoader {
 			// orbit), and a late GM table self-heals on the next re-derive.
 			const ownId = id;
 			const cheb = this.cheb;
-			const rederiveElements = (newJd: number): OrbitalElements | null => {
-				const located = probeStore.probeWithCenter(ownId, newJd);
+			const rederiveElements = (newJd: number, planner = false): OrbitalElements | null => {
+				const located = planner
+					? probeStore.probeForPlanner(ownId, newJd)
+					: probeStore.probeWithCenter(ownId, newJd);
 				if (!located) return null;
 				const fresh = resolveProbePrimary(
 					located.probe,
@@ -406,52 +393,13 @@ export class ChunkLoader {
 				if (!fresh) return null;
 				return probeOsculatingElements(located.probe, newJd, fresh.muKm3S2);
 			};
-			// Every probe polylines its real past positions rather than an
-			// osculating-ellipse curve: the ellipse is wrong during non-Kepler phases
-			// (flyby, capture burn), and even for a clean Kepler orbit its 512 points
-			// span the whole loop, so a focused close-up quantises the head into a
-			// visible kink. The buffer's live head sits exactly on the body and
-			// densifies near it instead. Spans one osculating period, falling back to
-			// the chunk window when elements are unavailable (mu=0 at first paint).
-			let trailBuffer: TrailBuffer | undefined;
-			{
-				const { stepDays, epsilonScene, spanDays, lengthShare } = deriveProbeTrailParams(
-					elements,
-					endJd - startJd,
-					NUM_TRAIL_POINTS,
-					false,
-					primaryKey === SUN_ID
-				);
-				const cached = this.probeBuffers.get(id);
-				if (cached && cached.parentKey === primaryKey) {
-					trailBuffer = cached.buffer;
-					// Heal a boot-time uniform buffer (elements unavailable at first
-					// paint → Infinity) once elements resolve, without dropping the
-					// accumulated samples.
-					if (!isFinite(trailBuffer.epsilonScene) && isFinite(epsilonScene)) {
-						trailBuffer.reconfigure(stepDays, epsilonScene, spanDays, lengthShare);
-					}
-				} else {
-					trailBuffer = new TrailBuffer(
-						NUM_TRAIL_POINTS,
-						stepDays,
-						epsilonScene,
-						spanDays,
-						lengthShare
-					);
-					trailBuffer.needsPopulate = true;
-					this.probeBuffers.set(id, { buffer: trailBuffer, parentKey: primaryKey });
-				}
-			}
 			result.push({
 				data,
 				position: null,
-				// Kept even when the buffer drives the trail: the detail panel reads
-				// these for its orbital-elements section (the trail path ignores them).
 				orbitElements: elements ?? undefined,
 				orbitCenterId: primaryKey,
 				rederiveElements,
-				trailBuffer
+				probeTrail: new ProbeTrail(id, probeStore)
 			});
 		}
 		// Surface every silent-drop path so a missing probe isn't just invisible.

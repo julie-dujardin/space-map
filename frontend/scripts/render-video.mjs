@@ -273,6 +273,8 @@ for (let i = Math.max(0, first - Math.round(Number(opt.preroll) * fps)); i < fir
 const began = Date.now();
 // Where the time goes, in ms summed over the frames since the last progress line.
 const spent = { frames: 0, frame: 0, shot: 0, write: 0 };
+// Loads given up on, as last reported: a change is told once, not every frame.
+let lacking = '';
 const shotParams =
 	opt.shot === 'png'
 		? { format: 'png', optimizeForSpeed: true }
@@ -295,6 +297,13 @@ for (let i = first; i < last; i++) {
 			await new Promise((r) => ffmpeg.stdin.once('drain', r));
 		}
 		spent.write += performance.now() - t0;
+	}
+	const lacks = report.givenUp.join(', ');
+	if (lacks !== lacking) {
+		console.error(
+			`${i}/${last} ${lacks ? `drawn without ${lacks} (given up)` : 'given-up loads back'}`
+		);
+		lacking = lacks;
 	}
 	const slow =
 		report.unloaded.length > 0 ? ` gave up waiting on ${report.unloaded.join(', ')}` : '';
