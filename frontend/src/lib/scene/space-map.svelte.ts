@@ -1149,8 +1149,9 @@ export class SpaceMap {
 		renderer.focusOnBody(id);
 		windows ??= await coverage();
 		if (windows.length > 0) {
-			// The export says it has a place at some date, and it has none here.
-			if (options.clock !== 'keep') {
+			// The export gives it a place at this date and it has none. A fast clock
+			// can run past a coverage edge while the data loads, which is no fault.
+			if (options.clock !== 'keep' && nearestCoveredJd(windows, this.clock.jd) === this.clock.jd) {
 				console.error(
 					`[map] goTo ${id}: no place at jd ${this.clock.jd} (${body.unplaced}), inside its coverage`
 				);
