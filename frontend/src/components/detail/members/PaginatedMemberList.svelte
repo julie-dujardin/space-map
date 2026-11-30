@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext, untrack } from 'svelte';
+	import { getContext, onDestroy, untrack } from 'svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
 	import { entryDiameterKm, memberDiameter, yearOf, type MemberFigures } from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
@@ -198,6 +198,12 @@
 		});
 	});
 
+	// A page that lands after the list is gone is dropped unread.
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
+
 	async function loadInitial(key: string, targetPages: number) {
 		const src = untrack(() => source);
 		if (src.kind === 'list') return;
@@ -214,7 +220,7 @@
 		}
 		// A newer source may have superseded this request. Search holds only some
 		// of the stars, so a page can bake more of them than search has.
-		if (key === sourceKey && page.estimatedTotalHits > rows.length) {
+		if (!destroyed && key === sourceKey && page.estimatedTotalHits > rows.length) {
 			rows = page.hits.map((h) => hitRow(h, locale));
 			total = page.estimatedTotalHits;
 			searchBacked = true;
@@ -240,7 +246,7 @@
 			loading = false;
 			return;
 		}
-		if (key === sourceKey) {
+		if (!destroyed && key === sourceKey) {
 			rows = [...rows, ...page.hits.map((h) => hitRow(h, locale))];
 			total = page.estimatedTotalHits;
 			// Mirror depth into the URL so a share/reload lands here.
