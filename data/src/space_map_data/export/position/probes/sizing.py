@@ -1,23 +1,32 @@
 """Per-chunk sizing for probe trajectories.
 
-For each (probe, zone, chunk) the pipeline picks one of two formats:
-Method-C Kepler (cheap, constant-size: osculating a/e/i + linearly-drifting
-Ω/ω/M), or Chebyshev (accurate: per-sub-interval polynomial coefficients,
-same packing as `download/providers/objects/chebyshev.py`, cost scaling
-with the coarsest sub-interval that keeps max error below the zone's
-accuracy threshold).
+Each sub-chunk gets one of two formats. Method-C Kepler is a set of orbital
+elements with linear rates: it is small and has a fixed size. Chebyshev is a
+set of polynomial segments with the packing of
+`download/providers/objects/chebyshev.py`: its cost grows as its segments get
+shorter. Kepler is used where it meets the zone threshold, so a probe changes
+format over time: Kepler in cruise and in steady orbit, Chebyshev across
+flybys, landings and maneuvers.
 
-The decision is per-chunk so a probe naturally switches methods over time:
-Kepler during cruise/steady orbit, Chebyshev across flybys, EDLs, and
-maneuver-heavy windows.
+A short-period orbiter stays on Kepler over its threshold, because Chebyshev
+needs many segments per orbit. Each Kepler sub-chunk meets its threshold at
+both ends unless SPICE has a gap in it, so the step between adjacent
+sub-chunks stays within two thresholds.
+
+Those thresholds are hundreds of km, more than a low periapsis altitude, so a
+fit that meets them can still pass under the surface. A periapsis gate moves
+such a sub-chunk to finer Chebyshev segments.
 """
 
+import dataclasses
+import itertools
 import logging
 import math
 from dataclasses import dataclass, field
 
 import numpy as np
 import spiceypy
+from scipy.optimize import least_squares
 
 from space_map_data.probes.zones import Zone, threshold_for
 from space_map_data.utils.time import S_PER_DAY
@@ -43,9 +52,8 @@ INTLEN_SWEEP_DAYS: tuple[float, ...] = (
 )
 CHEBYSHEV_DEGREE = 11
 
-# Method tags. Pure = snapshot Kepler (6 elements, no drift). Drift =
-# snapshot + linearly-fit Ω̇/ω̇/Ṁ (9 elements). The export side uses
-# different payload sizes per method.
+# Method tags. Pure: elements at one epoch, mean motion from `mu`. Drift:
+# elements with linear rates for Ω, ω and M. Each has its own payload size.
 METHOD_KEPLER_PURE = "kepler_pure"
 METHOD_KEPLER_DRIFT = "kepler_drift"
 METHOD_CHEBYSHEV = "chebyshev"
@@ -272,11 +280,18 @@ def _kepler_max_err_km(
     fit_center_naif_id: int,
     eval_ets: np.ndarray,
 ) -> float:
-    """Compare fit against SPICE truth at `eval_ets`, return max km error."""
+    """Compare fit against SPICE truth at `eval_ets`, return max km error.
+
+    An end that SPICE cannot serve fails the check: the end error bounds the
+    step to the next sub-chunk.
+    """
     max_err = 0.0
-    for et in eval_ets:
+    last = len(eval_ets) - 1
+    for idx, et in enumerate(eval_ets):
         truth = _safe_spkezr(naif_id, float(et), "ECLIPJ2000", fit_center_naif_id)
         if truth is None:
+            if idx in (0, last):
+                return float("inf")
             continue
         fitted = _kepler_state_at(elts, float(et))
         if fitted is None:
@@ -284,6 +299,286 @@ def _kepler_max_err_km(
         err = float(np.linalg.norm(fitted - truth[0][:3]))
         max_err = max(max_err, err)
     return max_err
+
+
+def _conic_positions(
+    a: float,
+    e: float,
+    i: float,
+    om: np.ndarray,
+    w: np.ndarray,
+    m: np.ndarray,
+) -> np.ndarray:
+    """Elliptic Kepler positions (km), shape (N, 3). Same math as the
+    frontend's `keplerOrbitalPositionKm`."""
+    big_e = np.asarray(m, dtype=np.float64).copy()
+    for _ in range(50):
+        d_e = (big_e - e * np.sin(big_e) - m) / (1 - e * np.cos(big_e))
+        big_e -= np.clip(d_e, -1.0, 1.0)
+        if float(np.max(np.abs(d_e))) < 1e-12:
+            break
+    cos_e = np.cos(big_e)
+    x_orb = a * (cos_e - e)
+    y_orb = a * math.sqrt(1 - e * e) * np.sin(big_e)
+    cw, sw = np.cos(w), np.sin(w)
+    co, so = np.cos(om), np.sin(om)
+    ci, si = math.cos(i), math.sin(i)
+    x = (co * cw - so * sw * ci) * x_orb + (-co * sw - so * cw * ci) * y_orb
+    y = (so * cw + co * sw * ci) * x_orb + (-so * sw + co * cw * ci) * y_orb
+    z = sw * si * x_orb + cw * si * y_orb
+    return np.stack([x, y, z], axis=-1)
+
+
+def _kepler_positions(elts: dict, ets: np.ndarray) -> np.ndarray:
+    """Positions (km) of a Method-C variant at `ets`, as the frontend
+    evaluates the shipped record."""
+    dt = np.asarray(ets, dtype=np.float64) - elts["t_mid"]
+    a = elts["a_km"]
+    if elts.get("mode") == "drift":
+        m = elts["m0"] + elts["n_mean_rad_s"] * dt
+    else:
+        m = elts["m0"] + math.sqrt(elts["mu"] / a**3) * dt
+    return _conic_positions(
+        a,
+        elts["e"],
+        elts["i_rad"],
+        elts["om0"] + elts["om_dot"] * dt,
+        elts["w0"] + elts["w_dot"] * dt,
+        m,
+    )
+
+
+# Least-squares fit samples: per orbit, and bounds per sub-chunk. The cap
+# keeps 32 per orbit for a 1.5 h orbit over a 7-day sub-chunk.
+_LSQ_SAMPLES_PER_ORBIT = 32
+_LSQ_MIN_SAMPLES = 64
+_LSQ_MAX_SAMPLES = 4096
+# A forced Kepler record may exceed its threshold inside the sub-chunk by at
+# most this factor. Past it, a maneuver or a bad fit is likely.
+_FORCED_MAX_ERR_FACTOR = 2.0
+# Weak prior on the two precession rates, as a fraction of `a`. It holds a
+# rate near zero only where the data cannot see it (e → 0 or i → 0).
+_LSQ_RATE_PRIOR = 1e-3
+
+
+def _equinoctial_to_drift(x: np.ndarray, mu: float, t_anchor: float) -> dict | None:
+    """Map the solver vector to a `kepler_drift` variant, or None if not elliptic.
+
+    `x` = (a, h, k, p, q, λ0, λ̇, ϖ̇, Ω̇): h, k = e·(sin, cos)ϖ;
+    p, q = tan(i/2)·(sin, cos)Ω; λ = M + ω + Ω.
+    """
+    a, h, k, p, q, lam0, lam_dot, varpi_dot, om_dot = (float(v) for v in x)
+    e = math.hypot(h, k)
+    if not (a > 0 and e < 1):
+        return None
+    om0 = math.atan2(p, q)
+    varpi0 = math.atan2(h, k)
+    return {
+        "a_km": a,
+        "e": e,
+        "i_rad": 2.0 * math.atan(math.hypot(p, q)),
+        "om0": om0 % (2 * math.pi),
+        "w0": (varpi0 - om0) % (2 * math.pi),
+        "m0": (lam0 - varpi0) % (2 * math.pi),
+        "om_dot": om_dot,
+        "w_dot": varpi_dot - om_dot,
+        "n_mean_rad_s": lam_dot - varpi_dot,
+        "mu": mu,
+        "t_mid": t_anchor,
+        "mode": "drift",
+    }
+
+
+def _fit_lsq_kepler(
+    ets: np.ndarray, states: np.ndarray, mu: float, t_anchor: float
+) -> dict | None:
+    """Fit a `kepler_drift` variant to SPICE positions by least squares.
+
+    The solver works in equinoctial elements with linear rates for the mean
+    longitude, the periapsis longitude and the node. These stay regular at
+    e → 0 and i → 0, where ω and M are not defined one by one. The mean
+    motion is free of `a`, so it absorbs the J2 change of the mean motion.
+    Returns None when the seed or the result is not an ellipse.
+    """
+    lams: list[float] = []
+    lam_ts: list[float] = []
+    seed: tuple | None = None
+    seed_dt = float("inf")
+    for et, st in zip(ets, states, strict=True):
+        try:
+            rp, ecc, inc, lnode, argp, m0, _, _ = spiceypy.oscelt(st, float(et), mu)
+        except spiceypy.exceptions.SpiceyError:
+            continue
+        if ecc >= 1.0 or rp <= 0:
+            continue
+        lams.append(lnode + argp + m0)
+        lam_ts.append(float(et) - t_anchor)
+        if abs(float(et) - t_anchor) < seed_dt:
+            seed_dt = abs(float(et) - t_anchor)
+            seed = (rp / (1 - ecc), ecc, inc, lnode, argp)
+    if seed is None or len(lams) < 0.5 * len(ets):
+        return None
+    lam_dot0, lam0 = np.polyfit(np.asarray(lam_ts), np.unwrap(np.asarray(lams)), 1)
+    a0, e0, i0, om0, w0 = seed
+    tan_half_i = math.tan(0.5 * i0)
+    x0 = np.array(
+        [
+            a0,
+            e0 * math.sin(om0 + w0),
+            e0 * math.cos(om0 + w0),
+            tan_half_i * math.sin(om0),
+            tan_half_i * math.cos(om0),
+            lam0,
+            lam_dot0,
+            0.0,
+            0.0,
+        ]
+    )
+    truth = states[:, :3]
+    dt = ets - t_anchor
+    prior_scale = _LSQ_RATE_PRIOR * a0 * 0.5 * float(ets[-1] - ets[0])
+
+    def residuals(x: np.ndarray) -> np.ndarray:
+        a, h, k, p, q, lam, lam_dot, varpi_dot, om_dot = x
+        e = min(math.hypot(h, k), 0.999999)
+        om = math.atan2(p, q) + om_dot * dt
+        varpi = math.atan2(h, k) + varpi_dot * dt
+        pos = _conic_positions(
+            abs(a),
+            e,
+            2.0 * math.atan(math.hypot(p, q)),
+            om,
+            varpi - om,
+            lam + lam_dot * dt - varpi,
+        )
+        prior = prior_scale * np.array([varpi_dot, om_dot])
+        return np.concatenate([(pos - truth).ravel(), prior])
+
+    try:
+        sol = least_squares(residuals, x0, method="lm", x_scale="jac")
+    except ValueError, FloatingPointError:
+        return None
+    return _equinoctial_to_drift(sol.x, mu, t_anchor)
+
+
+def _sample_truth(
+    naif_id: int, fit_center_naif_id: int, ets: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """SPICE states at `ets`, dropping the epochs SPICE cannot serve."""
+    kept_ets: list[float] = []
+    kept: list[np.ndarray] = []
+    for et in ets:
+        s = _safe_spkezr(naif_id, float(et), "ECLIPJ2000", fit_center_naif_id)
+        if s is not None:
+            kept_ets.append(float(et))
+            kept.append(s[0])
+    return np.asarray(kept_ets), np.asarray(kept).reshape(-1, 6)
+
+
+@dataclass(frozen=True)
+class _DenseCheck:
+    """Error of one Kepler record on a dense grid over its sub-chunk."""
+
+    max_err_km: float
+    edge_err_km: float  # worst of the two outermost served epochs
+
+
+def _dense_check(elts: dict, ets: np.ndarray, truth: np.ndarray) -> _DenseCheck:
+    err = np.linalg.norm(_kepler_positions(elts, ets) - truth[:, :3], axis=1)
+    if not np.all(np.isfinite(err)):
+        return _DenseCheck(float("inf"), float("inf"))
+    return _DenseCheck(float(err.max()), max(float(err[0]), float(err[-1])))
+
+
+def _short_period_candidates(
+    naif_id: int,
+    fit_center_naif_id: int,
+    mu: float,
+    sub_t_start: float,
+    sub_t_end: float,
+    period_s: float,
+    variants: list[dict],
+) -> list[tuple[dict, _DenseCheck]]:
+    """The Method-C variants and a least-squares fit, each with its dense check.
+
+    The check grid sits between the fit epochs and adds both sub-chunk ends,
+    so the fit does not grade itself on its own samples. Where SPICE cannot
+    serve an end, the nearest served epoch stands in for it: the next
+    sub-chunk has no data there either. Empty when SPICE serves too little.
+    """
+    n = int(
+        np.clip(
+            math.ceil(_LSQ_SAMPLES_PER_ORBIT * (sub_t_end - sub_t_start) / period_s),
+            _LSQ_MIN_SAMPLES,
+            _LSQ_MAX_SAMPLES,
+        )
+    )
+    grid = np.linspace(sub_t_start, sub_t_end, n)
+    fit_ets, fit_states = _sample_truth(naif_id, fit_center_naif_id, grid)
+    check_grid = np.concatenate(
+        [[sub_t_start], 0.5 * (grid[:-1] + grid[1:]), [sub_t_end]]
+    )
+    check_ets, check_states = _sample_truth(naif_id, fit_center_naif_id, check_grid)
+    if len(fit_ets) < max(10, n // 2) or len(check_ets) < 2:
+        return []
+    candidates = list(variants)
+    lsq = _fit_lsq_kepler(fit_ets, fit_states, mu, 0.5 * (sub_t_start + sub_t_end))
+    if lsq is not None:
+        candidates.append(lsq)
+    return [(c, _dense_check(c, check_ets, check_states)) for c in candidates]
+
+
+def _fit_positions(fit: SubChunkFit, ets: np.ndarray) -> np.ndarray:
+    """Positions (km) of one sub-chunk fit at `ets`, as the frontend
+    evaluates it; NaN for a sub-chunk with no trajectory."""
+    ets = np.asarray(ets, dtype=np.float64)
+    if fit.method in (METHOD_KEPLER_PURE, METHOD_KEPLER_DRIFT):
+        assert fit.kepler_elts is not None
+        return _kepler_positions(fit.kepler_elts, ets)
+    if fit.method != METHOD_CHEBYSHEV:
+        return np.full((len(ets), 3), np.nan)
+    assert fit.chebyshev_coeffs is not None
+    coeffs = fit.chebyshev_coeffs
+    n_seg = coeffs.shape[0]
+    seg_dt = (fit.t_end_et - fit.t_start_et) / n_seg
+    seg = np.clip(np.floor((ets - fit.t_start_et) / seg_dt), 0, n_seg - 1).astype(int)
+    tau = 2.0 * (ets - (fit.t_start_et + seg * seg_dt)) / seg_dt - 1.0
+    out = np.empty((len(ets), 3))
+    for s in np.unique(seg):
+        in_seg = seg == s
+        for ax in range(3):
+            out[in_seg, ax] = np.polynomial.chebyshev.chebval(
+                tau[in_seg], coeffs[s, ax]
+            )
+    return out
+
+
+def sub_chunk_position_km(fit: SubChunkFit, et: float) -> np.ndarray | None:
+    """Position (km) of one sub-chunk fit at `et`, as the frontend evaluates it."""
+    pos = _fit_positions(fit, np.array([et]))[0]
+    return pos if np.all(np.isfinite(pos)) else None
+
+
+def boundary_jump_bound_km(zone: Zone) -> float:
+    """Largest step the sizing allows between adjacent sub-chunks in `zone`.
+
+    Each Kepler sub-chunk meets its threshold at both ends and Chebyshev
+    interpolates its ends, so a step is at most the sum of two thresholds.
+    """
+    return 2.0 * max(zone.accuracy_threshold_km, zone.short_orbit_threshold_km)
+
+
+def max_boundary_jump_km(sub_chunks: list[SubChunkFit]) -> float:
+    """Largest position step between adjacent sub-chunks at their shared edge."""
+    worst = 0.0
+    for left, right in itertools.pairwise(sub_chunks):
+        if abs(left.t_end_et - right.t_start_et) > 1e-3:
+            continue
+        p_left = sub_chunk_position_km(left, left.t_end_et)
+        p_right = sub_chunk_position_km(right, right.t_start_et)
+        if p_left is not None and p_right is not None:
+            worst = max(worst, float(np.linalg.norm(p_left - p_right)))
+    return worst
 
 
 _fit_center_radius_cache: dict[int, float | None] = {}
@@ -404,15 +699,41 @@ def _fit_sub_chunk(
     sub_t_end: float,
     base_threshold_km: float,
 ) -> SubChunkFit:
-    """Pick Kepler vs Chebyshev for one sub-chunk and capture the fit data.
+    """Pick Kepler or Chebyshev for one sub-chunk and capture the fit data.
 
-    Tries both Method-C variants (pure, drift-fitted) and keeps whichever
-    has lower max-err; falls to the Chebyshev sweep if Kepler exceeds the
-    (possibly relaxed) threshold. `base_threshold_km` is the zone default,
-    relaxed to `zone.short_orbit_threshold_km` when the fitted orbital
-    period is below the zone's short-orbit cutoff — a phase-shift visible
-    at deep zoom but invisible at the typical planet-system view.
+    The Method-C variant with the lower error is kept when it meets the
+    threshold. A short-period orbiter gets the looser
+    `zone.short_orbit_threshold_km`: its phase error shows only at deep zoom.
+    Where the zone forces Kepler for such an orbiter, a record that fails the
+    threshold can still ship if its ends meet it. Else the sub-chunk goes to
+    Chebyshev. The periapsis gate then catches a fit that cuts far under a
+    low pass, or under the surface on any pass.
     """
+    fit, threshold_km, period_s = _fit_sub_chunk_to_threshold(
+        naif_id,
+        zone,
+        fit_center_naif_id,
+        mu,
+        sub_t_start,
+        sub_t_end,
+        base_threshold_km,
+    )
+    return _periapsis_gate(
+        naif_id, zone, fit_center_naif_id, mu, fit, threshold_km, period_s
+    )
+
+
+def _fit_sub_chunk_to_threshold(
+    naif_id: int,
+    zone: Zone,
+    fit_center_naif_id: int,
+    mu: float,
+    sub_t_start: float,
+    sub_t_end: float,
+    base_threshold_km: float,
+) -> tuple[SubChunkFit, float, float | None]:
+    """The fit, the threshold it was held to, and the period that bounds its
+    Chebyshev segments (None for the plain sweep)."""
     sub_s = sub_t_end - sub_t_start
     sub_mid = 0.5 * (sub_t_start + sub_t_end)
     cheb_bytes_per_seg = _chebyshev_bytes_per_segment(zone.float64_coeffs)
@@ -423,7 +744,7 @@ def _fit_sub_chunk(
             mid_state is not None
             and float(np.linalg.norm(mid_state[0][:3])) > zone.kepler_max_center_dist_km
         ):
-            return _fit_chebyshev_only(
+            fit = _fit_chebyshev_only(
                 naif_id,
                 fit_center_naif_id,
                 sub_t_start,
@@ -432,6 +753,7 @@ def _fit_sub_chunk(
                 cheb_bytes_per_seg,
                 kepler_err=float("inf"),
             )
+            return fit, base_threshold_km, None
 
     # Fit window: default ±2 days, narrowed for short-period orbits — for a
     # 2-hour lunar orbiter, a wide window averages over dozens of
@@ -502,39 +824,38 @@ def _fit_sub_chunk(
                 if is_short_period
                 else base_threshold_km
             )
-            # For short-period orbiters, Chebyshev's degree-11 polynomial
-            # spans multiple orbital cycles per segment at any affordable
-            # byte budget and would alias, putting the probe below the
-            # surface — pin to the lower-residual Kepler variant instead;
-            # accuracy_threshold is advisory in this regime.
-            if kepler_err <= threshold_km or (
-                is_short_period and zone.short_orbit_forces_kepler
-            ):
-                method = (
-                    METHOD_KEPLER_DRIFT
-                    if best_v[0].get("mode") == "drift"
-                    else METHOD_KEPLER_PURE
+            forced = is_short_period and zone.short_orbit_forces_kepler
+            if kepler_err <= threshold_km:
+                fit = _kepler_sub_chunk(
+                    best_v[0],
+                    zone,
+                    sub_t_start,
+                    sub_t_end,
+                    kepler_err,
+                    f"{best_v[0]['mode']} thresh={threshold_km:.0f}km",
                 )
-                detail = (
-                    f"{best_v[0]['mode']} thresh={threshold_km:.0f}km"
-                    if kepler_err <= threshold_km
-                    else f"{best_v[0]['mode']} short-period-forced (err {kepler_err:.0f}km)"
+                return fit, threshold_km, period_s if forced else None
+            if forced:
+                fit = _forced_short_period(
+                    naif_id,
+                    zone,
+                    fit_center_naif_id,
+                    mu,
+                    sub_t_start,
+                    sub_t_end,
+                    period_s,
+                    variants,
+                    best_v,
+                    threshold_km,
+                    cheb_bytes_per_seg,
                 )
-                return SubChunkFit(
-                    method=method,
-                    t_start_et=sub_t_start,
-                    t_end_et=sub_t_end,
-                    bytes=_kepler_bytes(method, zone.float64_coeffs),
-                    max_err_km=kepler_err,
-                    detail=detail,
-                    kepler_elts=best_v[0],
-                )
+                return fit, threshold_km, period_s
         else:
             threshold_km = base_threshold_km
     else:
         threshold_km = base_threshold_km
 
-    return _fit_chebyshev_only(
+    fit = _fit_chebyshev_only(
         naif_id,
         fit_center_naif_id,
         sub_t_start,
@@ -543,6 +864,129 @@ def _fit_sub_chunk(
         cheb_bytes_per_seg,
         kepler_err,
     )
+    return fit, threshold_km, None
+
+
+def _kepler_sub_chunk(
+    elts: dict,
+    zone: Zone,
+    sub_t_start: float,
+    sub_t_end: float,
+    max_err_km: float,
+    detail: str,
+) -> SubChunkFit:
+    method = METHOD_KEPLER_DRIFT if elts.get("mode") == "drift" else METHOD_KEPLER_PURE
+    return SubChunkFit(
+        method=method,
+        t_start_et=sub_t_start,
+        t_end_et=sub_t_end,
+        bytes=_kepler_bytes(method, zone.float64_coeffs),
+        max_err_km=max_err_km,
+        detail=detail,
+        kepler_elts=elts,
+    )
+
+
+def _forced_short_period(
+    naif_id: int,
+    zone: Zone,
+    fit_center_naif_id: int,
+    mu: float,
+    sub_t_start: float,
+    sub_t_end: float,
+    period_s: float,
+    variants: list[dict],
+    best_v: tuple[dict, float],
+    threshold_km: float,
+    cheb_bytes_per_seg: int,
+) -> SubChunkFit:
+    """Fit for a short-period sub-chunk whose Method-C error is over threshold.
+
+    A Kepler record ships when its ends meet the threshold, which bounds the
+    step at each boundary, and its interior error stays within
+    `_FORCED_MAX_ERR_FACTOR` thresholds. Else Chebyshev takes the sub-chunk.
+    Where Chebyshev cannot cover it, the best Kepler record ships, so the
+    probe stays visible.
+    """
+    checked = _short_period_candidates(
+        naif_id, fit_center_naif_id, mu, sub_t_start, sub_t_end, period_s, variants
+    )
+    passing = [
+        (elts, check)
+        for elts, check in checked
+        if check.edge_err_km <= threshold_km
+        and check.max_err_km <= _FORCED_MAX_ERR_FACTOR * threshold_km
+    ]
+    if passing:
+        elts, check = min(passing, key=lambda pair: pair[1].max_err_km)
+        kind = "snapshot" if any(elts is v for v in variants) else "lsq"
+        return _kepler_sub_chunk(
+            elts,
+            zone,
+            sub_t_start,
+            sub_t_end,
+            check.max_err_km,
+            f"{elts['mode']} {kind} short-period-forced "
+            f"(err {check.max_err_km:.0f}km, edge {check.edge_err_km:.0f}km)",
+        )
+
+    cheb = _fit_chebyshev_only(
+        naif_id,
+        fit_center_naif_id,
+        sub_t_start,
+        sub_t_end,
+        threshold_km,
+        cheb_bytes_per_seg,
+        best_v[1],
+        period_s=period_s,
+    )
+    best = min(checked, key=lambda pair: pair[1].max_err_km, default=None)
+    logger.info(
+        "naif=%d et=%.0f: short-period Kepler fails its gate (%s, threshold %.0f km)"
+        " -> %s %s",
+        naif_id,
+        sub_t_start,
+        f"err {best[1].max_err_km:.0f} km, edge {best[1].edge_err_km:.0f} km"
+        if best is not None
+        else "SPICE serves too few epochs",
+        threshold_km,
+        cheb.method,
+        cheb.detail,
+    )
+    if cheb.method != METHOD_UNCOVERABLE:
+        return cheb
+    if best is not None:
+        elts, err = best[0], best[1].max_err_km
+    else:
+        elts, err = best_v
+    return _kepler_sub_chunk(
+        elts,
+        zone,
+        sub_t_start,
+        sub_t_end,
+        err,
+        f"{elts['mode']} short-period-forced fallback (err {err:.0f}km)",
+    )
+
+
+# Residual samples per orbit for an escalated short-period sub-chunk, and
+# their maximum per sub-chunk.
+_CHEB_EVAL_PER_ORBIT = 16
+_CHEB_MAX_EVAL = 4096
+
+
+def _chebyshev_sweep(
+    sub_s: float, period_s: float | None
+) -> tuple[tuple[float, ...], int]:
+    """Intlens to try (days, coarsest first) and residual samples per fit."""
+    if period_s is None or 2.0 * period_s < INTLEN_SWEEP_DAYS[-1] * S_PER_DAY:
+        return INTLEN_SWEEP_DAYS, 40
+    sweep = tuple(d for d in INTLEN_SWEEP_DAYS if d * S_PER_DAY <= 2.0 * period_s)
+    n_eval = min(
+        _CHEB_MAX_EVAL,
+        max(40, math.ceil(_CHEB_EVAL_PER_ORBIT * sub_s / period_s) + 1),
+    )
+    return sweep, n_eval
 
 
 def _fit_chebyshev_only(
@@ -553,18 +997,30 @@ def _fit_chebyshev_only(
     threshold_km: float,
     cheb_bytes_per_seg: int,
     kepler_err: float,
+    period_s: float | None = None,
 ) -> SubChunkFit:
-    """Chebyshev intlen sweep for one sub-chunk. Try coarsest first; keep
-    the first whose max residual is below threshold, else the lowest-error
-    one."""
+    """Chebyshev fit of one sub-chunk at the coarsest segment length that
+    meets `threshold_km`, else the most accurate one: bytes grow with the
+    segment count.
+
+    With `period_s`, segments span at most two orbits, all a degree-11
+    polynomial can follow, and the residual check samples every orbit. A
+    period under half the finest segment comes from broken elements, not an
+    orbit, so it gets the plain sweep.
+    """
     sub_s = sub_t_end - sub_t_start
+    sweep, n_eval = _chebyshev_sweep(sub_s, period_s)
     best_under: tuple[float, float, np.ndarray] | None = None
     best_over: tuple[float, float, np.ndarray] | None = None
-    for intlen_d in INTLEN_SWEEP_DAYS:
-        intlen_s = intlen_d * S_PER_DAY
-        seg_s = min(intlen_s, sub_s)
+    prev_n_segments = 0
+    for intlen_d in sweep:
+        seg_s = min(intlen_d * S_PER_DAY, sub_s)
+        n_segments = _chebyshev_sub_interval_count(seg_s, sub_s)
+        if n_segments == prev_n_segments:
+            continue
+        prev_n_segments = n_segments
         result = _fit_chebyshev_subchunk(
-            naif_id, fit_center_naif_id, sub_t_start, sub_t_end, seg_s
+            naif_id, fit_center_naif_id, sub_t_start, sub_t_end, seg_s, n_eval
         )
         if result is None:
             return SubChunkFit(
@@ -607,6 +1063,422 @@ def _fit_chebyshev_only(
         detail=detail,
         chebyshev_intlen_s=intlen_d * S_PER_DAY,
         chebyshev_coeffs=coeffs,
+    )
+
+
+# Periapsis gate. A truth pass under this altitude is held to a fraction of
+# it; any higher pass only has to stay above the surface.
+_PERI_LOW_PASS_KM = 500.0
+# The fraction, and a floor: a few km on a grazing pass is the source's own
+# noise.
+_PERI_GATE_ALT_FRACTION = 0.5
+_PERI_GATE_FLOOR_KM = 5.0
+# A fit can sit this much farther off between its check samples than its
+# measured error, so passes that high are checked too.
+_PERI_ERR_MARGIN_KM = 500.0
+# Osculating periapses wander with perturbations, and the scan samples a pass
+# a quarter of its timescale apart; this margin keeps a pass near the band.
+_PERI_SCAN_SLACK_KM = 500.0
+_PERI_COARSE_SAMPLES = 33
+_PERI_SCAN_MAX_SAMPLES = 2048
+_PERI_REFINE_STEP_S = 10.0
+# Each pass is checked this far either side of its lowest scan sample, so a
+# fit whose own periapsis lags still shows its lowest point.
+_PERI_HALF_WINDOW_S = 1200.0
+
+
+@dataclass(frozen=True)
+class _Surface:
+    """The fit centre's RADII ellipsoid, which the gate measures altitude
+    from: on Mars or Earth a polar pass reads ~20 km low against the largest
+    radius, and on Jupiter or Saturn ~5,000 km."""
+
+    radii_km: tuple[float, float, float]
+    frame: str | None  # body-fixed frame; None for a sphere
+
+    @property
+    def max_km(self) -> float:
+        return max(self.radii_km)
+
+    def rotations(self, ets: np.ndarray) -> np.ndarray | None:
+        if self.frame is None:
+            return None
+        return np.array(
+            [spiceypy.pxform("ECLIPJ2000", self.frame, float(et)) for et in ets]
+        )
+
+    def altitudes_km(self, pos: np.ndarray, rot: np.ndarray | None) -> np.ndarray:
+        """Height of each position over the surface point below it."""
+        r = np.linalg.norm(pos, axis=1)
+        if rot is None:
+            return r - self.radii_km[0]
+        u = np.einsum("nij,nj->ni", rot, pos) / r[:, None]
+        return r - 1.0 / np.sqrt(((u / np.asarray(self.radii_km)) ** 2).sum(axis=1))
+
+
+_gate_surface_cache: dict[int, _Surface | None] = {}
+
+
+def _gate_surface(center_naif_id: int) -> _Surface | None:
+    """Surface of a planet or moon fit centre, None for any other.
+
+    Small bodies hold a 0.5 km threshold, and the Sun has no low passes. The
+    Moon and Venus have spherical RADII. A body whose orientation the pool
+    lacks falls back to its smallest radius: no surface point is lower, so a
+    real pass is never taken for a source fault.
+    """
+    if center_naif_id in _gate_surface_cache:
+        return _gate_surface_cache[center_naif_id]
+    surface = None
+    if 100 < center_naif_id < 1000:
+        try:
+            a, b, c = spiceypy.bodvrd(str(center_naif_id), "RADII", 3)[1]
+            radii = (float(a), float(b), float(c))
+        except spiceypy.exceptions.SpiceyError:
+            radii = None
+        if radii is not None:
+            surface = _Surface(radii, None)
+            if max(radii) > min(radii):
+                try:
+                    frame = spiceypy.cidfrm(center_naif_id)[1]
+                    spiceypy.pxform("ECLIPJ2000", frame, 0.0)
+                    surface = _Surface(radii, frame)
+                except spiceypy.exceptions.SpiceyError:
+                    r_min = min(radii)
+                    surface = _Surface((r_min, r_min, r_min), None)
+    _gate_surface_cache[center_naif_id] = surface
+    return surface
+
+
+def _periapsis_band_km(zone: Zone, fit: SubChunkFit) -> float:
+    """Truth altitude under which this fit's error could take it below the
+    surface. It takes the zone's widest threshold, not the one the fit held,
+    so a recheck of a cached fit gets the same band."""
+    err = math.inf if math.isnan(fit.max_err_km) else fit.max_err_km
+    return (
+        max(
+            _PERI_LOW_PASS_KM,
+            zone.accuracy_threshold_km,
+            zone.short_orbit_threshold_km,
+            err,
+        )
+        + _PERI_ERR_MARGIN_KM
+    )
+
+
+@dataclass(frozen=True)
+class _PeriWindow:
+    """One pass: the epochs it is checked on, the truth's lowest altitude
+    among them, and the body's orientation there (None for a sphere)."""
+
+    ets: np.ndarray
+    alt_true_km: float
+    rot: np.ndarray | None
+
+
+def _pass_centres(
+    ets: np.ndarray,
+    r: np.ndarray,
+    below_r: float,
+    half_s: float,
+    taken: list[float],
+) -> list[float]:
+    """Epochs of the local minima of `r` under `below_r`, lowest first, each
+    more than `half_s` from the others and from `taken`.
+
+    On a noisy near-circular orbit nearly every sample is a minimum, so this
+    leaves one every `half_s`: ~36 windows per half-day sub-chunk, most of
+    the gate's CPU.
+    """
+    left = np.r_[True, r[1:] <= r[:-1]]
+    right = np.r_[r[:-1] <= r[1:], True]
+    minima = np.flatnonzero(left & right & (r < below_r))
+    centres: list[float] = []
+    for i in minima[np.argsort(r[minima], kind="stable")]:
+        et = float(ets[i])
+        if all(abs(et - c) > half_s for c in [*taken, *centres]):
+            centres.append(et)
+    return centres
+
+
+@dataclass(frozen=True)
+class _PeriScan:
+    """Truth over one sub-chunk near a body, shared by every candidate fit."""
+
+    t0: float
+    t1: float
+    scan_ets: np.ndarray
+    step_s: float
+    refine_s: float
+    truth_centres: list[float]
+    truth_windows: list[_PeriWindow]
+
+
+def _periapsis_scan(
+    naif_id: int,
+    fit_center_naif_id: int,
+    mu: float,
+    surface: _Surface,
+    band_km: float,
+    t0: float,
+    t1: float,
+) -> _PeriScan | None:
+    """The truth's passes under `band_km`, or None, after a coarse look,
+    when the truth stays far above it."""
+    coarse_ets, coarse = _sample_truth(
+        naif_id, fit_center_naif_id, np.linspace(t0, t1, _PERI_COARSE_SAMPLES)
+    )
+    reach_r = surface.max_km + band_km + _PERI_SCAN_SLACK_KM
+    lowest = math.inf
+    tau = math.inf  # periapsis passage timescale, rp / v_p
+    for et, st in zip(coarse_ets, coarse, strict=True):
+        r = float(np.linalg.norm(st[:3]))
+        rp, tau_here = r, r / max(float(np.linalg.norm(st[3:])), 1e-9)
+        try:
+            elts = spiceypy.oscelt(st, float(et), mu)
+        except spiceypy.exceptions.SpiceyError:
+            elts = None
+        if elts is not None and elts[0] > 0:
+            rp = float(elts[0])
+            tau_here = rp / math.sqrt(mu * (1.0 + float(elts[1])) / rp)
+        lowest = min(lowest, r, rp)
+        tau = min(tau, tau_here)
+    if lowest > reach_r:
+        return None
+
+    sub_s = t1 - t0
+    step = min(
+        max(0.25 * tau, _PERI_REFINE_STEP_S, sub_s / _PERI_SCAN_MAX_SAMPLES),
+        sub_s / (_PERI_COARSE_SAMPLES - 1),
+    )
+    scan_ets, scan = _sample_truth(
+        naif_id, fit_center_naif_id, np.append(np.arange(t0, t1, step), t1)
+    )
+    if len(scan_ets) == 0:
+        return None
+    centres = _pass_centres(
+        scan_ets,
+        np.linalg.norm(scan[:, :3], axis=1),
+        reach_r,
+        max(_PERI_HALF_WINDOW_S, 2.0 * step),
+        [],
+    )
+    found = _PeriScan(
+        t0, t1, scan_ets, step, max(_PERI_REFINE_STEP_S, 0.01 * tau), centres, []
+    )
+    windows = [
+        _truth_window(naif_id, fit_center_naif_id, surface, found, c) for c in centres
+    ]
+    return dataclasses.replace(
+        found, truth_windows=[w for w in windows if w is not None]
+    )
+
+
+def _truth_window(
+    naif_id: int,
+    fit_center_naif_id: int,
+    surface: _Surface,
+    scan: _PeriScan,
+    centre: float,
+) -> _PeriWindow | None:
+    """The pass around `centre`, or None when the truth there goes under the
+    surface: a source fault no fit can mend. Truth and fit are compared on
+    the same epochs, so a fit that follows the truth passes."""
+    half_s = max(_PERI_HALF_WINDOW_S, 2.0 * scan.step_s)
+    lo, hi = max(scan.t0, centre - half_s), min(scan.t1, centre + half_s)
+    ets, truth = _sample_truth(
+        naif_id, fit_center_naif_id, np.append(np.arange(lo, hi, scan.refine_s), hi)
+    )
+    if len(truth) == 0:
+        return None
+    rot = surface.rotations(ets)
+    alt_true = float(surface.altitudes_km(truth[:, :3], rot).min())
+    if alt_true < 0.0:
+        return None
+    return _PeriWindow(ets, alt_true, rot)
+
+
+def _periapsis_windows(
+    naif_id: int,
+    fit_center_naif_id: int,
+    surface: _Surface,
+    scan: _PeriScan,
+    fit: SubChunkFit,
+) -> list[_PeriWindow]:
+    """The truth's passes, plus the fit's own low points away from them: a
+    fit can dip where the truth does not."""
+    centres = _pass_centres(
+        scan.scan_ets,
+        np.nan_to_num(
+            np.linalg.norm(_fit_positions(fit, scan.scan_ets), axis=1), nan=np.inf
+        ),
+        surface.max_km + _PERI_LOW_PASS_KM + _PERI_SCAN_SLACK_KM,
+        max(_PERI_HALF_WINDOW_S, 2.0 * scan.step_s),
+        scan.truth_centres,
+    )
+    windows = list(scan.truth_windows)
+    for centre in centres:
+        w = _truth_window(naif_id, fit_center_naif_id, surface, scan, centre)
+        if w is not None:
+            windows.append(w)
+    return windows
+
+
+def _periapsis_need_km(alt_true_km: float) -> float:
+    """Lowest altitude a fit may reach on a pass whose truth is this high."""
+    if alt_true_km > _PERI_LOW_PASS_KM:
+        return 0.0
+    return min(_PERI_GATE_ALT_FRACTION * alt_true_km, alt_true_km - _PERI_GATE_FLOOR_KM)
+
+
+def _periapsis_shortfall_km(
+    fit: SubChunkFit, windows: list[_PeriWindow], surface: _Surface
+) -> float:
+    """How far the fit's lowest altitude sits under what the gate needs, at
+    the worst pass; 0 when it passes everywhere."""
+    worst = 0.0
+    for w in windows:
+        alt_fit = float(
+            np.nanmin(surface.altitudes_km(_fit_positions(fit, w.ets), w.rot))
+        )
+        worst = max(worst, _periapsis_need_km(w.alt_true_km) - alt_fit)
+    return worst
+
+
+@dataclass(frozen=True)
+class _PeriCheck:
+    """The gate's verdict on one fit, with the truth it was judged on."""
+
+    scan: _PeriScan
+    surface: _Surface
+    windows: list[_PeriWindow]
+    shortfall_km: float
+
+
+def _periapsis_check(
+    naif_id: int,
+    zone: Zone,
+    fit_center_naif_id: int,
+    mu: float,
+    fit: SubChunkFit,
+) -> _PeriCheck | None:
+    """The gate's check of one fit; None when it has no pass to check."""
+    surface = _gate_surface(fit_center_naif_id)
+    if surface is None:
+        return None
+    scan = _periapsis_scan(
+        naif_id,
+        fit_center_naif_id,
+        mu,
+        surface,
+        _periapsis_band_km(zone, fit),
+        fit.t_start_et,
+        fit.t_end_et,
+    )
+    if scan is None:
+        return None
+    windows = _periapsis_windows(naif_id, fit_center_naif_id, surface, scan, fit)
+    return _PeriCheck(
+        scan, surface, windows, _periapsis_shortfall_km(fit, windows, surface)
+    )
+
+
+def _periapsis_gate(
+    naif_id: int,
+    zone: Zone,
+    fit_center_naif_id: int,
+    mu: float,
+    fit: SubChunkFit,
+    threshold_km: float,
+    period_s: float | None,
+) -> SubChunkFit:
+    """Move a fit that passes far under the truth, or under the surface
+    while the truth is above it, to finer Chebyshev until it passes.
+
+    The thresholds allow hundreds of km, more than a low periapsis altitude.
+    A candidate also keeps the fit's own error bound. When no finer length
+    passes, the candidate closest to passing ships, so the probe stays
+    visible, and a warning names why.
+    """
+    if fit.method == METHOD_UNCOVERABLE:
+        return fit
+    check = _periapsis_check(naif_id, zone, fit_center_naif_id, mu, fit)
+    if check is None or check.shortfall_km <= 0.0:
+        return fit
+
+    sub_s = fit.t_end_et - fit.t_start_et
+    sweep, n_eval = _chebyshev_sweep(sub_s, period_s)
+    limit_km = (
+        max(threshold_km, fit.max_err_km)
+        if math.isfinite(fit.max_err_km)
+        else threshold_km
+    )
+    prev_n_segments = (
+        fit.chebyshev_coeffs.shape[0] if fit.chebyshev_coeffs is not None else 0
+    )
+    best, best_shortfall = fit, check.shortfall_km
+    misses: dict[str, int] = {
+        "still low (source step or spike)": 0,
+        "over the error bound": 0,
+        "not served by SPICE": 0,
+    }
+    for intlen_d in sweep:
+        seg_s = min(intlen_d * S_PER_DAY, sub_s)
+        n_segments = _chebyshev_sub_interval_count(seg_s, sub_s)
+        if n_segments <= prev_n_segments:
+            continue
+        prev_n_segments = n_segments
+        result = _fit_chebyshev_subchunk(
+            naif_id, fit_center_naif_id, fit.t_start_et, fit.t_end_et, seg_s, n_eval
+        )
+        if result is None:
+            misses["not served by SPICE"] += 1
+            continue
+        coeffs, err = result
+        if err > limit_km:
+            misses["over the error bound"] += 1
+            continue
+        candidate = SubChunkFit(
+            method=METHOD_CHEBYSHEV,
+            t_start_et=fit.t_start_et,
+            t_end_et=fit.t_end_et,
+            bytes=coeffs.shape[0] * _chebyshev_bytes_per_segment(zone.float64_coeffs),
+            max_err_km=err,
+            detail=f"intlen={intlen_d}d peri-gate (was {fit.detail})",
+            chebyshev_intlen_s=intlen_d * S_PER_DAY,
+            chebyshev_coeffs=coeffs,
+        )
+        cand_shortfall = _periapsis_shortfall_km(
+            candidate,
+            _periapsis_windows(
+                naif_id, fit_center_naif_id, check.surface, check.scan, candidate
+            ),
+            check.surface,
+        )
+        if cand_shortfall <= 0.0:
+            logger.info(
+                "naif=%d et=%.0f: periapsis %.0f km too low -> chebyshev intlen=%sd",
+                naif_id,
+                fit.t_start_et,
+                check.shortfall_km,
+                intlen_d,
+            )
+            return candidate
+        misses["still low (source step or spike)"] += 1
+        if cand_shortfall < best_shortfall:
+            best, best_shortfall = candidate, cand_shortfall
+    logger.warning(
+        "naif=%d et=%.0f: periapsis still %.0f km too low, no finer fit passes"
+        " (%s); shipping %s",
+        naif_id,
+        fit.t_start_et,
+        best_shortfall,
+        ", ".join(f"{n} {why}" for why, n in misses.items() if n)
+        or "no finer segment length",
+        best.detail,
+    )
+    return dataclasses.replace(
+        best, detail=f"{best.detail} peri-gate failed ({best_shortfall:.0f}km low)"
     )
 
 

@@ -61,11 +61,10 @@ class Zone:
     between them — while Chebyshev handles the smooth approach arc."""
 
     short_orbit_forces_kepler: bool = True
-    """Pin short-period orbiters to Kepler even over threshold. Right for
-    planet zones (Chebyshev aliases across a 30-day chunk at any affordable
-    byte budget), wrong for small-bodies: its 1-day sub-chunks sweep down
-    to 259 s segments, which resolve Dawn's 4.3 h LAMO cleanly, while
-    forced Kepler shipped ~500 km errors around a 460 km body."""
+    """Keep short-period orbiters on Kepler over threshold, when both
+    sub-chunk ends still meet it. Chebyshev needs many segments per orbit
+    there. Off for small-bodies: there short segments are affordable, and
+    a Kepler error can be larger than the body."""
 
     reject_subsurface_kepler: bool = False
     """Drop Kepler variants whose periapsis sits inside the fit-center body.

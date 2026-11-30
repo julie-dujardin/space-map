@@ -25,7 +25,7 @@ from space_map_data.export.position.format import (
     pack_subchunk_record,
     pack_system_interval,
 )
-from space_map_data.export.position.probes import sidecar
+from space_map_data.export.position.probes import fit_cache, sidecar
 from space_map_data.export.position.probes.landed import LandedFit
 from space_map_data.export.position.probes.plan import (
     ChunkProbeRecord,
@@ -46,6 +46,8 @@ from space_map_data.export.position.probes.sizing import (
 )
 from space_map_data.export.position.probes.sizing import (
     SubChunkFit,
+    boundary_jump_bound_km,
+    max_boundary_jump_km,
 )
 from space_map_data.probes.zones import ALL_ZONES, Zone
 from space_map_data.utils.time import S_PER_DAY, jd_to_et
@@ -170,6 +172,38 @@ def _pad_flying_grid(
     return first_offset, padded
 
 
+def _boundary_jump_km(
+    rec: ChunkProbeRecord,
+    flying: list[SubChunkFit],
+    previous: ChunkProbeRecord | None,
+) -> float:
+    """Largest step between adjacent sub-chunks of `flying`, and from the last
+    sub-chunk of the previous chunk's record when both share a fit center."""
+    subs = list(flying)
+    if (
+        previous is not None
+        and previous.flying
+        and (previous.fit_center_id_value, previous.fit_center_id_type)
+        == (rec.fit_center_id_value, rec.fit_center_id_type)
+    ):
+        subs.insert(0, max(previous.flying, key=lambda f: f.t_end_et))
+    return max_boundary_jump_km(subs)
+
+
+def _previous_record(
+    probe_id: int,
+    zone_key: str,
+    chunk_idx: int,
+    by_zone_chunk: dict[str, dict[int, list[ChunkProbeRecord]]],
+) -> ChunkProbeRecord | None:
+    """The probe's record in the chunk before `chunk_idx`, from this pass or
+    from the fit cache."""
+    for rec in by_zone_chunk.get(zone_key, {}).get(chunk_idx - 1, []):
+        if rec.probe_id == probe_id:
+            return rec
+    return fit_cache.load(probe_id, zone_key, chunk_idx - 1)
+
+
 def _to_ranges(indices: list[int]) -> list[list[int]]:
     """Collapse a sorted list of unique ints into inclusive-inclusive ranges
     `[[start, end], ...]`. Lets the manifest declare every chunk index a probe
@@ -234,6 +268,7 @@ def write_pass(
         n_emit = 0
         n_skip = 0
         total_bytes = 0
+        jump_bound_km = boundary_jump_bound_km(zone)
         for chunk_idx in sorted(all_chunks):
             binary_path = zone_out / f"{chunk_idx}.bin.gz"
             sidecar_path = sidecar.mirror_path(zone_out / f"{chunk_idx}.meta.json")
@@ -275,6 +310,20 @@ def write_pass(
                     padded_flying[0] if padded_flying else rec.first_offset
                 )
                 flying = padded_flying[1] if padded_flying else rec.flying
+                previous = _previous_record(
+                    rec.probe_id, zone_key, chunk_idx, by_zone_chunk
+                )
+                jump_km = _boundary_jump_km(rec, flying, previous)
+                if jump_km > jump_bound_km:
+                    logger.warning(
+                        "probes/%s/%d: probe %d steps %.0f km at a sub-chunk "
+                        "boundary, over the %.0f km bound",
+                        zone_key,
+                        chunk_idx,
+                        rec.probe_id,
+                        jump_km,
+                        jump_bound_km,
+                    )
                 fc_value, fc_type = (fit_center_recode or {}).get(
                     (rec.fit_center_id_value, rec.fit_center_id_type),
                     (rec.fit_center_id_value, rec.fit_center_id_type),
