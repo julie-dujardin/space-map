@@ -11,7 +11,7 @@ import type { NutPrec, NutPrecSums } from '#lib/math/orientation.ts';
 import { dataBase } from './data-base';
 import { fetchWithTimeout } from './fetch-timeout';
 import { untilOnline } from './online';
-import { RetryBackoff } from './retry-backoff';
+import { RetryBackoff, StatusError, isLasting } from './retry-backoff';
 
 type NutPrecPhases = Pick<NutPrec, 'angles' | 'phaseDegree'>;
 
@@ -27,27 +27,11 @@ const listeners = new Set<() => void>();
 const RETRY_KEY = 'global';
 const retry = new RetryBackoff<typeof RETRY_KEY>(() => void askAgain());
 
-/** A load answered with an error status. */
-class StatusError extends Error {
-	constructor(readonly status: number) {
-		super(`systems/global.json: ${status}`);
-	}
-}
-
-/** An answer that asking again will not change: the file is not there to be
- *  had. A timeout or a request turned away for now is asked for again. */
-const permanent = (e: unknown) =>
-	e instanceof StatusError &&
-	e.status >= 400 &&
-	e.status < 500 &&
-	e.status !== 408 &&
-	e.status !== 429;
-
 export function loadSystemsGlobal(): Promise<void> {
 	if (loadPromise) return loadPromise;
 	const p = (async () => {
 		const r = await fetchWithTimeout(`${dataBase()}/v1/systems/global.json`);
-		if (!r.ok) throw new StatusError(r.status);
+		if (!r.ok) throw new StatusError(r.status, `systems/global.json: ${r.status}`);
 		const raw = (await r.json()) as {
 			gm?: Record<string, number>;
 			nut_prec_angles?: Record<string, number[]>;
@@ -75,7 +59,7 @@ export function loadSystemsGlobal(): Promise<void> {
 			// caller fetches again: the GMs and nutation angles would be missing
 			// all session.
 			if (loadPromise === p) loadPromise = null;
-			if (!permanent(e)) {
+			if (!isLasting(e)) {
 				retry.fail(RETRY_KEY);
 				return;
 			}

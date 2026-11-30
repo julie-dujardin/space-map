@@ -14,6 +14,7 @@
 import { parsePosition } from '#lib/fetch/position/parse.ts';
 import { chunkedUrl } from '#lib/fetch/position/format.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { StatusError } from '#lib/fetch/retry-backoff.ts';
 import type { ProbeChunk } from '#lib/fetch/position/probes/parse.ts';
 
 export interface FetchedProbes extends ProbeChunk {
@@ -31,7 +32,7 @@ export async function fetchProbes(
 ): Promise<FetchedProbes> {
 	const url = chunkedUrl(zone, null, chunk);
 	const res = await fetchWithTimeout(url, { priority });
-	if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
+	if (!res.ok) throw new StatusError(res.status, `Failed to fetch ${url}: ${res.status}`);
 	const ds = new DecompressionStream('gzip');
 	const buffer = await new Response(res.body!.pipeThrough(ds)).arrayBuffer();
 	const parsed = parsePosition(buffer, { probesFloat64: float64Coeffs });

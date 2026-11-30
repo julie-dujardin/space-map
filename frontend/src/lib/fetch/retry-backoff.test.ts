@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
+import { RetryBackoff, StatusError, isLasting } from '#lib/fetch/retry-backoff.ts';
 
 /** No jitter: `random` at its midpoint. */
 const steady = (onDue?: (key: string) => void) => new RetryBackoff<string>(onDue, () => 0.5);
@@ -14,6 +14,30 @@ describe('RetryBackoff', () => {
 
 	it('lets a key load until it fails', () => {
 		expect(steady().waiting('a')).toBe(false);
+	});
+
+	it('gives a key up after three failures in a row, till a load succeeds', () => {
+		const backoff = steady();
+		backoff.fail('a');
+		backoff.fail('a');
+		expect(backoff.gaveUp('a'), 'two').toBe(false);
+		backoff.fail('a');
+		expect(backoff.gaveUp('a'), 'three').toBe(true);
+		vi.advanceTimersByTime(60_000);
+		expect(backoff.waiting('a')).toBe(false);
+		expect(backoff.gaveUp('a'), 'after the wait').toBe(true);
+		backoff.clear('a');
+		expect(backoff.gaveUp('a')).toBe(false);
+	});
+
+	it('gives a key up at once on a lasting answer', () => {
+		const backoff = steady();
+		backoff.fail('a', isLasting(new StatusError(404, 'Not Found')));
+		expect(backoff.gaveUp('a')).toBe(true);
+		backoff.fail('b', isLasting(new StatusError(503, 'Unavailable')));
+		expect(backoff.gaveUp('b')).toBe(false);
+		backoff.fail('c', isLasting(new TypeError('Failed to fetch')));
+		expect(backoff.gaveUp('c')).toBe(false);
 	});
 
 	it('holds a failed key for the delay, and tells when it ends', () => {
@@ -57,6 +81,25 @@ describe('RetryBackoff', () => {
 		backoff.fail('a');
 		vi.advanceTimersByTime(2000);
 		expect(backoff.waiting('a')).toBe(false);
+	});
+
+	it('forgets a failure nothing asks again for a minute past its wait', () => {
+		const backoff = steady();
+		backoff.fail('a', true);
+		vi.advanceTimersByTime(2000);
+		expect(backoff.gaveUp('a'), 'just past the wait').toBe(true);
+		vi.advanceTimersByTime(59_999);
+		expect(backoff.gaveUp('a'), 'within the minute').toBe(true);
+		vi.advanceTimersByTime(1);
+		expect(backoff.gaveUp('a'), 'after it').toBe(false);
+		expect(backoff.size).toBe(0);
+		// A failure again inside the minute keeps the count going.
+		backoff.fail('b');
+		vi.advanceTimersByTime(2000 + 30_000);
+		backoff.fail('b');
+		vi.advanceTimersByTime(4000 + 30_000);
+		backoff.fail('b');
+		expect(backoff.gaveUp('b')).toBe(true);
 	});
 
 	it('spreads the delay by a quarter either way', () => {
