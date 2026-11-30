@@ -87,8 +87,9 @@ class HorizonsSyntheticDownloader(Downloader):
         for naif_id, name, cospar in tqdm(
             candidates, desc="Horizons synth", unit="craft"
         ):
+            agency_iv = agency_coverage.get(naif_id, [])
             try:
-                fetch_one(self.client, naif_id)
+                fetch_one(self.client, naif_id, exclude=agency_iv)
             except RuntimeError as exc:
                 logger.warning("naif %d fetch failed: %s", naif_id, exc)
                 failed.append((naif_id, name, f"fetch: {exc}"))
@@ -106,7 +107,6 @@ class HorizonsSyntheticDownloader(Downloader):
                 skipped.append((naif_id, name, f"build: {exc}"))
                 continue
             spk_path = SYNTH_KERNELS_DIR / f"{naif_id}.bsp"
-            agency_iv = agency_coverage.get(naif_id, [])
             if agency_iv:
                 synth_iv = spk_coverage(spk_path, naif_id)
                 if synth_iv and intervals_overlap(synth_iv, agency_iv):

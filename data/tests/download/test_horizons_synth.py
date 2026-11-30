@@ -273,6 +273,14 @@ class TestIdentifyRefinementWindows:
     # Single-body stub Hill table — value is irrelevant for window-logic tests
     # since the proximity check below uses a body at (0,0,0) or 1e20 km away.
     _STUB_HILL: ClassVar[dict[int, float]] = {199: 1.0e6}
+    # No GM for the stub body, so no orbit sets a step: proximity alone.
+    _TABLES: ClassVar[dict] = {
+        "hill_table": _STUB_HILL,
+        "gm_table": {},
+        "radius_table": {},
+    }
+    _HERE: ClassVar[np.ndarray] = np.zeros(6)
+    _FAR: ClassVar[np.ndarray] = np.array([1e20, 0, 0, 0, 0, 0])
 
     def _make_samples(self, n: int, day_step: float = 7.0) -> list[horizons_api.Sample]:
         """N samples spaced `day_step` apart starting at ET 0."""
@@ -283,14 +291,13 @@ class TestIdentifyRefinementWindows:
 
     def test_no_proximity_no_windows(self):
         samples = self._make_samples(20)
-        # Stub `get_body_pos` returns a body 10^20 km away — always far.
-        far_away = np.array([1e20, 0, 0])
+        # Stub `get_body_state` returns a body 10^20 km away — always far.
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_pos=lambda _b, _t: far_away,
+            get_body_state=lambda _b, _t: self._FAR,
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
-            hill_table=self._STUB_HILL,
+            **self._TABLES,
         )
         assert windows == []
 
@@ -298,17 +305,17 @@ class TestIdentifyRefinementWindows:
         samples = self._make_samples(20)
 
         # Body coincides with spacecraft at sample 10 only.
-        def get_body_pos(_b, et):
+        def get_body_state(_b, et):
             if et == samples[10].et:
-                return np.array([0.0, 0.0, 0.0])
-            return np.array([1e20, 0.0, 0.0])
+                return self._HERE
+            return self._FAR
 
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_pos=get_body_pos,
+            get_body_state=get_body_state,
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
-            hill_table=self._STUB_HILL,
+            **self._TABLES,
         )
         assert len(windows) == 1
 
@@ -316,18 +323,18 @@ class TestIdentifyRefinementWindows:
         samples = self._make_samples(30)
 
         # Body close at samples 5..7 and 20..22.
-        def get_body_pos(_b, et):
+        def get_body_state(_b, et):
             for idx in (5, 6, 7, 20, 21, 22):
                 if et == samples[idx].et:
-                    return np.array([0.0, 0.0, 0.0])
-            return np.array([1e20, 0.0, 0.0])
+                    return self._HERE
+            return self._FAR
 
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_pos=get_body_pos,
+            get_body_state=get_body_state,
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
-            hill_table=self._STUB_HILL,
+            **self._TABLES,
         )
         assert len(windows) == 2
 
@@ -335,20 +342,168 @@ class TestIdentifyRefinementWindows:
         # First sample sits at coverage start; padding must clamp, not underflow.
         samples = self._make_samples(5)
 
-        def get_body_pos(_b, et):
+        def get_body_state(_b, et):
             if et == samples[0].et:
-                return np.array([0.0, 0.0, 0.0])
-            return np.array([1e20, 0.0, 0.0])
+                return self._HERE
+            return self._FAR
 
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_pos=get_body_pos,
+            get_body_state=get_body_state,
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
-            hill_table=self._STUB_HILL,
+            **self._TABLES,
         )
         # Start must be on or after 2000-01-02 (coverage_start + 1d margin).
         assert windows[0][0] >= "2000-01-02"
+
+
+class TestOrbitStepMin:
+    """Step sized to one radian of sweep at periapsis."""
+
+    _CERES_MU = 62.63
+
+    def _periapsis_state(self, rp: float, ra: float, mu: float) -> np.ndarray:
+        a = (rp + ra) / 2
+        vp = np.sqrt(mu * (2 / rp - 1 / a))
+        return np.array([rp, 0, 0, 0, vp, 0])
+
+    def test_dawn_last_orbit_takes_a_sub_20_minute_step(self):
+        # 541 x 4463 km from Ceres' centre: about 20 min per radian at periapsis.
+        state = self._periapsis_state(541.0, 4463.0, self._CERES_MU)
+        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) == 15
+
+    def test_any_point_of_the_orbit_gives_the_same_step(self):
+        mu = self._CERES_MU
+        rp, ra = 541.0, 4463.0
+        a = (rp + ra) / 2
+        va = np.sqrt(mu * (2 / ra - 1 / a))
+        apoapsis = np.array([-ra, 0, 0, 0, -va, 0])
+        assert refine._orbit_step_min(apoapsis, mu, 446.0) == 15
+
+    def test_wide_orbit_keeps_the_default_step(self):
+        state = self._periapsis_state(13_000.0, 14_000.0, self._CERES_MU)
+        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) == 60
+
+    def test_unbound_craft_has_no_orbit(self):
+        state = np.array([1000.0, 0, 0, 0, 1.0, 0])
+        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) is None
+
+    def test_periapsis_under_the_surface_has_no_orbit(self):
+        # Sitting on the surface: radial distance at the radius, almost no speed.
+        state = np.array([470.0, 0, 0, 0, 0.05, 0])
+        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) is None
+
+
+class TestRefinementSteps:
+    """Windows split where an orbit about the innermost body needs a finer step."""
+
+    _MU = 62.63
+    _HILL = 2.0e5
+    _TABLES: ClassVar[dict] = {
+        "hill_table": {2000001: _HILL},
+        "gm_table": {2000001: _MU},
+        "radius_table": {2000001: 446.0},
+    }
+
+    def _samples(self, n: int) -> list[horizons_api.Sample]:
+        return [
+            horizons_api.Sample(et=i * 7 * 86400.0, state=(0, 0, 0, 0, 0, 0))
+            for i in range(n)
+        ]
+
+    def _orbit_rel(self) -> np.ndarray:
+        a = (541.0 + 4463.0) / 2
+        vp = np.sqrt(self._MU * (2 / 541.0 - 1 / a))
+        return np.array([541.0, 0, 0, 0, vp, 0])
+
+    def _approach_rel(self) -> np.ndarray:
+        # Inside 5 Hill radii, outside one: refined at the default step.
+        return np.array([3 * self._HILL, 0, 0, 0, 0, 0])
+
+    def _getter(self, samples, rel_at):
+        """Body state such that the craft (at the origin) sits at `rel_at(i)`."""
+        index = {s.et: i for i, s in enumerate(samples)}
+        return lambda _b, et: -rel_at(index[et])
+
+    def _windows(self, samples, rel_at, **kw):
+        return refine._identify_refinement_windows(
+            samples,
+            get_body_state=self._getter(samples, rel_at),
+            coverage_start_iso="2000-01-01",
+            coverage_end_iso="2010-01-01",
+            **self._TABLES,
+            **kw,
+        )
+
+    def test_orbit_stretch_gets_its_own_finer_window(self):
+        samples = self._samples(30)
+        windows = self._windows(
+            samples,
+            lambda i: self._orbit_rel() if 10 <= i < 20 else self._approach_rel(),
+        )
+        assert [w[2] for w in windows] == [60, 15, 60]
+
+    def test_short_gap_in_an_orbit_does_not_split_it(self):
+        samples = self._samples(30)
+        windows = self._windows(
+            samples,
+            lambda i: self._approach_rel() if i in (14, 15) else self._orbit_rel(),
+        )
+        assert [w[2] for w in windows] == [15]
+
+    def test_fixed_step_covers_the_whole_run(self):
+        samples = self._samples(30)
+        windows = self._windows(
+            samples,
+            lambda i: self._orbit_rel() if 10 <= i < 20 else self._approach_rel(),
+            fixed_step_min=1,
+        )
+        assert [w[2] for w in windows] == [1]
+
+    def test_agency_coverage_is_cut_out(self):
+        # The pieces reach into the cut by less than a day each, so together
+        # they still cover everything outside it.
+        samples = self._samples(30)
+        cut = (60.75 * 86400.0, 120.75 * 86400.0)  # 2000-03-02 06:00 → 05-01 06:00
+        windows = self._windows(samples, lambda _i: self._orbit_rel(), exclude=[cut])
+        assert windows[0][1] == "2000-03-03"
+        assert windows[1][0] == "2000-05-01"
+        assert [w[2] for w in windows] == [15, 15]
+
+
+class TestFetchVectorsChunked:
+    """A Horizons refusal must not be cached as an empty stretch."""
+
+    def _client(self, text: str) -> MagicMock:
+        client = MagicMock(spec=httpx.Client)
+        resp = MagicMock()
+        resp.text = text
+        resp.raise_for_status.return_value = None
+        client.get.return_value = resp
+        return client
+
+    def test_line_limit_refusal_raises(self):
+        refusal = "Projected output length (~131953) exceeds 90024 line max -- change step-size"
+        with pytest.raises(RuntimeError, match="no samples"):
+            horizons_api._fetch_vectors_chunked(
+                self._client(refusal), -116609, "1986-02-21", "1986-02-22", "1 h"
+            )
+
+    def test_samples_pass_through(self):
+        text = horizons_api._fetch_vectors_chunked(
+            self._client(_SAMPLE_CSV), -1, "2025-01-01", "2025-01-02", "1 d"
+        )
+        assert len(horizons_api._parse_chunks(text)) == 2
+
+
+class TestSliceSamples:
+    def test_keeps_only_rows_inside_the_dates(self):
+        text = horizons_api._slice_samples(_TWO_CHUNK_CSV, "2025-01-02", "2025-01-03")
+        ets = [s.et for s in horizons_api._parse_chunks(text)]
+        assert ets == [
+            pytest.approx((jd - 2451545.0) * 86400.0) for jd in (2460677.5, 2460678.5)
+        ]
 
 
 class TestComputeMajorBodyHillKm:

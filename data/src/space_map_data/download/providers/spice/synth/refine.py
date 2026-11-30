@@ -2,12 +2,13 @@
 
 import csv
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import spiceypy
 
+from space_map_data.probes.small_bodies import SMALL_BODY_TARGET_NAIF_IDS
 from space_map_data.utils.paths import DERIVED_POSITION_DIR, SOURCES_POSITION_DIR
 from space_map_data.utils.time import et_to_jd
 
@@ -15,23 +16,13 @@ from .horizons_api import Sample, _jd_to_iso
 
 logger = logging.getLogger(__name__)
 
-REFINE_STEP = "1 h"
+REFINE_STEP_MIN = 60
 
-# Probes whose orbital period inside a major body's Hill sphere is comparable
-# to or shorter than `REFINE_STEP`. SPK Type 13 uses degree-7 Hermite
-# interpolation across (typically) 8 consecutive samples — at 1-hour cadence
-# that polynomial spans 8 hours, which for a ~2-hour lunar orbiter covers
-# 4 orbital cycles. The polynomial can't represent that, so spkpos between
-# samples returns ~hundreds-of-km errors with samples dipping below the
-# Moon's surface. Bumping these probes to 1-minute cadence keeps the
-# polynomial span at ~8 minutes (well under one orbit) so Hermite is clean.
-#
-# Only includes probes for which we don't have an agency-published SPK and
-# whose lunar / planetary orbit is dense enough to alias. Membership checked
-# in `_refine_step_for`.
+# 1-minute samples whatever the orbit rule says: low lunar orbiters whose
+# steps were set before it, and descents it cannot size, since a trajectory
+# with its periapsis under the surface is not an orbit to it.
 TIGHT_REFINE_NAIF_IDS: frozenset[int] = frozenset(
     {
-        # Lunar low orbiters (~2h period)
         -86,  # Chandrayaan-1
         -152,  # Chandrayaan-2 Orbiter
         -153,  # Chandrayaan-2 Lander (descent)
@@ -39,25 +30,53 @@ TIGHT_REFINE_NAIF_IDS: frozenset[int] = frozenset(
         -158,  # Chandrayaan-3 Lander (descent)
         -169,  # Chandrayaan-3 Propulsion Module
         -240,  # SLIM (lunar low orbit + landing)
-        # Mars cruise/landing with periapsis ~36min
-        -530,  # Mars Pathfinder
-        # Earth-LEO satellites with multi-decade coverage are deferred for
-        # now — their 1-h SPK cadence aliases the same way, but they render
-        # close enough to Earth that the 1-h-Hermite jitter isn't visible at
-        # the zoom levels we care about, and a full 1-min refetch is multi-
-        # hour per probe. Re-add (-163 WISE, -127424 Aqua, -128376 Aura,
-        # -128485 Swift, etc.) once the writer can handle very-long-coverage
-        # tight refines incrementally.
+        -530,  # Mars Pathfinder (entry, descent, landing)
     }
 )
 
+# Steps Horizons is asked for, coarsest first. Hermite-7 between samples stays
+# within a kilometre while one step sweeps at most a radian at periapsis: on
+# LRO's real orbit 15 min gives 0.05 km and 1 h 127 km; Dawn's last Ceres
+# orbit gives 0.4 km at 20 min and 42 km at 1 h.
+_STEP_LADDER_MIN: tuple[int, ...] = (60, 30, 20, 15, 10, 5, 2, 1)
 
-def _refine_step_for(naif_id: int) -> str:
-    """Refinement cadence for `naif_id`. 1-minute for fast-period orbits
-    flagged in `TIGHT_REFINE_NAIF_IDS`, else the default `REFINE_STEP`."""
-    if naif_id in TIGHT_REFINE_NAIF_IDS:
-        return "1 m"
-    return REFINE_STEP
+# Earth orbits keep the default step: decades of 10-minute samples for each
+# LEO satellite cost far more than their error at Earth zoom is worth.
+_STEP_EXEMPT_BODIES: frozenset[int] = frozenset({10, 399})
+
+
+def step_tag(step_min: int) -> str:
+    """Horizons STEP_SIZE for a step in minutes."""
+    return f"{step_min // 60} h" if step_min % 60 == 0 else f"{step_min} m"
+
+
+def step_min_of_tag(tag: str) -> int:
+    """Minutes in a cached cadence tag such as `1h`, `20m` or `7d`."""
+    n, unit = int(tag[:-1]), tag[-1]
+    return n * {"m": 1, "h": 60, "d": 1440}[unit]
+
+
+def _orbit_step_min(
+    rel_state: np.ndarray, mu: float, min_radius_km: float
+) -> int | None:
+    """Largest ladder step that sweeps at most a radian at this orbit's periapsis.
+
+    None when the craft is not on an orbit about the body: unbound, or with a
+    periapsis under the surface (landed, landing or impacting).
+    """
+    r_vec, v_vec = rel_state[:3], rel_state[3:]
+    r = float(np.linalg.norm(r_vec))
+    energy = 0.5 * float(np.dot(v_vec, v_vec)) - mu / r
+    if energy >= 0:
+        return None
+    a = -mu / (2 * energy)
+    h = float(np.linalg.norm(np.cross(r_vec, v_vec)))
+    ecc = float(np.sqrt(max(0.0, 1 - h * h / (mu * a))))
+    rp = a * (1 - ecc)
+    if rp < min_radius_km:
+        return None
+    sweep_min = rp * rp / h / 60  # rp / vp, with vp = h / rp
+    return next((m for m in _STEP_LADDER_MIN if m <= sweep_min), _STEP_LADDER_MIN[-1])
 
 
 def _coarse_step_for(span_days: int) -> str:
@@ -72,7 +91,7 @@ def _coarse_step_for(span_days: int) -> str:
     return "7 d"
 
 
-# Within this many Hill radii of any major body → refine to REFINE_STEP.
+# Within this many Hill radii of a body → refine.
 REFINE_HILL_FACTOR = 5.0
 # Pad each refinement window so the approach and departure tails are
 # resampled at the tight cadence too (avoids sharp 7d→1h transitions).
@@ -158,64 +177,187 @@ def compute_major_body_hill_km() -> dict[int, float]:
     return out
 
 
+def _radius_table_km() -> dict[int, float]:
+    """Smallest triaxial radius per body (km); a barycentre takes its planet's."""
+    out: dict[int, float] = {}
+    with (DERIVED_POSITION_DIR / "tables" / "radii.csv").open(newline="") as f:
+        for row in csv.DictReader(f):
+            naif = int(row["naif_id"])
+            r = min(
+                float(row[k]) for k in ("radius_a_km", "radius_b_km", "radius_c_km")
+            )
+            out[naif] = r
+            if 199 <= naif <= 999 and naif % 100 == 99:
+                out.setdefault(naif // 100, r)
+    return out
+
+
+def compute_small_body_hill_km() -> dict[int, float]:
+    """Hill radii (km) of the probe-visited small bodies that have a GM and a
+    furnished ephemeris; the rest are left out. Caller runs `_furnish_planets`."""
+    gm = _gm_table_km3_s2()
+    et = spiceypy.utc2et("2020-01-01T00:00:00")
+    out: dict[int, float] = {}
+    for naif in SMALL_BODY_TARGET_NAIF_IDS:
+        if naif not in gm:
+            continue
+        try:
+            state, _ = spiceypy.spkezr(str(naif), et, "J2000", "NONE", "10")
+        except spiceypy.exceptions.SpiceyError:
+            continue
+        elts = spiceypy.oscelt(state, et, gm[10])
+        a = elts[0] / (1 - elts[1])
+        out[naif] = a * (gm[naif] / (3 * gm[10])) ** (1 / 3)
+    return out
+
+
 def _identify_refinement_windows(
     samples: list[Sample],
-    get_body_pos,
+    get_body_state,
     *,
     coverage_start_iso: str,
     coverage_end_iso: str,
     hill_table: dict[int, float],
-) -> list[tuple[str, str]]:
-    """Coarse samples + per-body Hill-radius proximity check → 1h windows.
+    gm_table: dict[int, float],
+    radius_table: dict[int, float],
+    exclude: list[tuple[float, float]] | None = None,
+    fixed_step_min: int | None = None,
+) -> list[tuple[str, str, int]]:
+    """Coarse samples → `(start, end, step_min)` refinement windows.
 
-    `get_body_pos(naif_id, et)` returns the body's SSB-relative position (km).
-    Returned (start, end) iso pairs are clamped to the spacecraft's coverage
-    window minus a 1-day margin so Horizons doesn't reject the fetch as
-    out-of-coverage.
+    A sample within `REFINE_HILL_FACTOR` Hill radii of a body is refined. A
+    stretch in orbit about the innermost body whose Hill sphere holds it gets
+    its own window, at the finest step that orbit needs anywhere in the
+    stretch; the rest of the run around it keeps the default step.
+    `fixed_step_min` instead sets one step for whole runs. `exclude`
+    (agency-SPK coverage) is cut out, since the synth never serves it.
+
+    `get_body_state(naif_id, et)` returns the body's SSB-relative state (km, km/s).
+    Windows are clamped to the coverage minus a 1-day margin so Horizons
+    doesn't reject the fetch as out-of-coverage.
     """
     if not samples:
         return []
     cov_start = datetime.fromisoformat(coverage_start_iso).date() + timedelta(days=1)
     cov_end = datetime.fromisoformat(coverage_end_iso).date() - timedelta(days=1)
+    by_size = sorted(hill_table, key=hill_table.__getitem__)
     n = len(samples)
-    near = np.zeros(n, dtype=bool)
+    near = [False] * n
+    orbit_body: list[int | None] = [None] * n
+    orbit_step: list[int] = [REFINE_STEP_MIN] * n
     for i, s in enumerate(samples):
-        spc = np.asarray(s.state[:3])
-        for body_id, hill_km in hill_table.items():
+        spc = np.asarray(s.state)
+        innermost_seen = False
+        for body_id in by_size:
             try:
-                body_pos = np.asarray(get_body_pos(body_id, s.et))
+                rel = spc - np.asarray(get_body_state(body_id, s.et))
             except spiceypy.exceptions.SpiceyError:
                 continue
-            if np.linalg.norm(spc - body_pos) < REFINE_HILL_FACTOR * hill_km:
-                near[i] = True
+            d = float(np.linalg.norm(rel[:3]))
+            if d >= REFINE_HILL_FACTOR * hill_table[body_id]:
+                continue
+            near[i] = True
+            if fixed_step_min is not None:
                 break
+            if innermost_seen or d >= hill_table[body_id]:
+                continue
+            innermost_seen = True
+            if body_id in _STEP_EXEMPT_BODIES or body_id not in gm_table:
+                continue
+            step = _orbit_step_min(
+                rel, gm_table[body_id], radius_table.get(body_id, 0.0)
+            )
+            if step is not None:
+                orbit_body[i], orbit_step[i] = body_id, step
+    _close_orbit_gaps(orbit_body, near)
 
-    windows: list[tuple[str, str]] = []
+    windows: list[tuple[str, str, int]] = []
     i = 0
     while i < n:
         if not near[i]:
             i += 1
             continue
         j = i
-        while j < n and near[j]:
+        while j < n and near[j] and orbit_body[j] == orbit_body[i]:
             j += 1
+        if fixed_step_min is not None:
+            step = fixed_step_min
+        else:
+            step = (
+                min(orbit_step[i:j]) if orbit_body[i] is not None else REFINE_STEP_MIN
+            )
         a_jd = et_to_jd(samples[i].et) - REFINE_PAD_DAYS
         b_jd = et_to_jd(samples[j - 1].et) + REFINE_PAD_DAYS
         a = max(cov_start, datetime.fromisoformat(_jd_to_iso(a_jd)).date())
         b = min(cov_end, datetime.fromisoformat(_jd_to_iso(b_jd)).date())
-        if a < b:
-            windows.append((a.isoformat(), b.isoformat()))
+        windows.extend(
+            (pa.isoformat(), pb.isoformat(), step)
+            for pa, pb in _subtract_et(a, b, exclude or [])
+        )
         i = j
     return windows
 
 
+# A gap of up to this many coarse samples between two on an orbit about the
+# same body is part of that orbit: the apoapsis of a wide orbit (CAPSTONE's
+# near-rectilinear halo) leaves the Hill sphere at every pass, and splitting
+# there would make a window per revolution.
+_ORBIT_GAP_SAMPLES = 8
+
+
+def _close_orbit_gaps(orbit_body: list[int | None], near: list[bool]) -> None:
+    """Give short orbit-less gaps between two samples about one body that body."""
+    last: int | None = None
+    for i, body in enumerate(orbit_body):
+        if body is None:
+            continue
+        if (
+            last is not None
+            and orbit_body[last] == body
+            and 1 < i - last <= _ORBIT_GAP_SAMPLES + 1
+            and all(near[last:i])
+        ):
+            for k in range(last + 1, i):
+                orbit_body[k] = body
+        last = i
+
+
+def _subtract_et(
+    a: date, b: date, exclude: list[tuple[float, float]]
+) -> list[tuple[date, date]]:
+    """`[a, b]` minus the ET intervals, rounded outward to whole days so the
+    pieces still cover everything outside `exclude`."""
+    pieces = [(a, b)]
+    for ex_a, ex_b in exclude:
+        lo = datetime.fromisoformat(_jd_to_iso(et_to_jd(ex_a))).date() + timedelta(
+            days=1
+        )
+        hi = datetime.fromisoformat(_jd_to_iso(et_to_jd(ex_b))).date()
+        if lo > hi:
+            continue
+        kept: list[tuple[date, date]] = []
+        for pa, pb in pieces:
+            if hi <= pa or lo >= pb:
+                kept.append((pa, pb))
+                continue
+            if pa < lo:
+                kept.append((pa, lo))
+            if hi < pb:
+                kept.append((hi, pb))
+        pieces = kept
+    return [(pa, pb) for pa, pb in pieces if pa < pb]
+
+
 def _furnish_planets() -> list[Path]:
-    """Furnish lsk + de440 so spkpos can return planet positions. Returns the
-    paths so the caller can `spiceypy.unload` them when done."""
+    """Furnish lsk, de440 and the generic small-body SPKs so spkezr can place
+    every body a craft may orbit. Returns the paths so the caller can
+    `spiceypy.unload` them when done."""
     kernels_root = SOURCES_POSITION_DIR / "spice-kernels"
     paths = [
         kernels_root / "lsk" / "naif0012.tls",
         kernels_root / "spk" / "planets" / "de440.bsp",
+        *sorted((kernels_root / "spk" / "asteroids").glob("*.bsp")),
+        *sorted((kernels_root / "spk" / "small-bodies").glob("*.bsp")),
     ]
     for p in paths:
         spiceypy.furnsh(str(p))

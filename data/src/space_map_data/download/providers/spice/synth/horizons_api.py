@@ -160,6 +160,8 @@ def _fetch_vectors_chunked(
 
     The concatenated text has multiple $$SOE/$$EOE blocks; parse it with
     `_parse_chunks`, not `_parse_horizons_csv` (which reads only the first).
+    A slice Horizons answers without samples (a refusal such as "exceeds 90024
+    line max") raises, so it is never cached as an empty stretch.
     """
     if chunk_days is None:
         chunk_days = _chunk_days_for_step(step)
@@ -169,15 +171,19 @@ def _fetch_vectors_chunked(
     cur = start
     while cur < stop:
         nxt = min(stop, cur + timedelta(days=chunk_days))
-        pieces.append(
-            fetch_vectors(
-                client,
-                naif_id,
-                cur.isoformat(sep=" ", timespec="seconds"),
-                nxt.isoformat(sep=" ", timespec="seconds"),
-                step,
-            )
+        text = fetch_vectors(
+            client,
+            naif_id,
+            cur.isoformat(sep=" ", timespec="seconds"),
+            nxt.isoformat(sep=" ", timespec="seconds"),
+            step,
         )
+        if "$$SOE" not in text:
+            raise RuntimeError(
+                f"naif {naif_id}: no samples for {cur}..{nxt} @ {step}: "
+                f"...{text[-300:].strip()!r}"
+            )
+        pieces.append(text)
         cur = nxt
     return "\n".join(pieces)
 
@@ -193,6 +199,25 @@ def _parse_chunks(text: str) -> list[Sample]:
             out.append(s)
             last_et = s.et
     return out
+
+
+def _slice_samples(text: str, start_iso: str, end_iso: str) -> str:
+    """The samples of a cached CSV between two ISO dates, as one $$SOE block."""
+    lo = _iso_to_jd(start_iso)
+    hi = _iso_to_jd(end_iso)
+    rows = [
+        line
+        for block in re.findall(r"\$\$SOE\s*\n(.*?)\n\$\$EOE", text, re.DOTALL)
+        for line in block.splitlines()
+        if lo <= float(line.split(",", 1)[0]) <= hi
+    ]
+    return "$$SOE\n" + "\n".join(rows) + "\n$$EOE\n"
+
+
+def _iso_to_jd(iso: str) -> float:
+    """ISO date or datetime (UTC, ±69s) → JD."""
+    dt = datetime.fromisoformat(iso).replace(tzinfo=UTC)
+    return 2451545.0 + (dt - _J2000_DATE).total_seconds() / 86400.0
 
 
 _NO_EPHEM_PRIOR_RE = re.compile(

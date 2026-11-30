@@ -9,6 +9,7 @@ import spiceypy
 
 from .horizons_api import Sample, _parse_chunks
 from .layout import SYNTH_CACHE_ROOT, SYNTH_KERNELS_DIR
+from .refine import step_min_of_tag
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +76,8 @@ def _sample_runs(
 def build_one(naif_id: int, exclude: list[tuple[float, float]] | None = None) -> Path:
     """Assemble cached CSVs into a single multi-segment SPK13.
 
-    Coarse segment first, then refined — SPICE's last-matching-segment-wins
-    means overlapping epochs inside a refinement window resolve to 1h data.
+    Coarse segment first, then refined from coarsest to finest step — SPICE's
+    last-matching-segment-wins lets the finest data cover each epoch.
     `exclude` carves out ET intervals (agency-SPK coverage) so the synth only
     claims the complement; raises if nothing survives.
 
@@ -107,7 +108,7 @@ def build_one(naif_id: int, exclude: list[tuple[float, float]] | None = None) ->
     try:
         coarse_samples = _parse_chunks((cache_dir / meta["coarse"]["file"]).read_text())
         written += write_runs(coarse_samples, f"coarse_{meta['revised']}")
-        for r in meta["refined"]:
+        for r in sorted(meta["refined"], key=lambda r: -step_min_of_tag(r["cadence"])):
             # `_parse_chunks` handles multi-block CSVs from `_fetch_vectors_chunked`
             # (for tight-cadence refines too big to fit in one request) while still
             # working on legacy single-block 1-h CSVs.
