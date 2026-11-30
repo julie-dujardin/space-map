@@ -5,14 +5,22 @@
 	import DataReport from '../../../components/about/DataReport.svelte';
 	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import type { AboutData } from '#lib/about/data-payload.ts';
+	import type { Credits } from '#lib/credits/credits-payload.ts';
+	import { fetchStarCatalogueCredits, referenceCount } from '#lib/credits/star-sources.ts';
 
 	interface Props {
-		data: { report: Promise<AboutData>; references: Promise<number> };
+		data: { report: Promise<AboutData>; credits: Promise<Credits> };
 	}
 
 	let { data }: Props = $props();
 	const report = streamed<AboutData>(() => data.report);
-	const references = streamed<number>(() => data.references);
+	// The star metadata is cached for the whole app, so it is not fetched in the load.
+	const counted = $derived(
+		Promise.all([data.credits, fetchStarCatalogueCredits()]).then(([credits, stars]) =>
+			referenceCount(credits, stars)
+		)
+	);
+	const references = streamed<number>(() => counted);
 </script>
 
 <svelte:head>
