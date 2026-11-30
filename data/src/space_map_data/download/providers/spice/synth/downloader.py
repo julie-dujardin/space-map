@@ -88,15 +88,16 @@ class HorizonsSyntheticDownloader(Downloader):
             candidates, desc="Horizons synth", unit="craft"
         ):
             agency_iv = agency_coverage.get(naif_id, [])
+            spk_path = SYNTH_KERNELS_DIR / f"{naif_id}.bsp"
             try:
                 fetch_one(self.client, naif_id, exclude=agency_iv)
-            except RuntimeError as exc:
+            except (RuntimeError, httpx.HTTPError) as exc:
                 logger.warning("naif %d fetch failed: %s", naif_id, exc)
                 failed.append((naif_id, name, f"fetch: {exc}"))
-                continue
-            except httpx.HTTPError as exc:
-                logger.warning("naif %d HTTP error: %s", naif_id, exc)
-                failed.append((naif_id, name, f"http: {exc}"))
+                # Its last good kernel stays served until a run fetches it.
+                if spk_path.exists():
+                    succeeded[naif_id] = name
+                    cospars[naif_id] = cospar
                 continue
             try:
                 build_one(naif_id)
@@ -106,7 +107,6 @@ class HorizonsSyntheticDownloader(Downloader):
                 logger.warning("naif %d build failed: %s", naif_id, exc)
                 skipped.append((naif_id, name, f"build: {exc}"))
                 continue
-            spk_path = SYNTH_KERNELS_DIR / f"{naif_id}.bsp"
             if agency_iv:
                 synth_iv = spk_coverage(spk_path, naif_id)
                 if synth_iv and intervals_overlap(synth_iv, agency_iv):

@@ -9,6 +9,7 @@ import numpy as np
 import spiceypy
 
 from space_map_data.probes.small_bodies import SMALL_BODY_TARGET_NAIF_IDS
+from space_map_data.utils.naif import naif_id_from_spk
 from space_map_data.utils.paths import DERIVED_POSITION_DIR, SOURCES_POSITION_DIR
 from space_map_data.utils.time import et_to_jd
 
@@ -18,9 +19,8 @@ logger = logging.getLogger(__name__)
 
 REFINE_STEP_MIN = 60
 
-# 1-minute samples whatever the orbit rule says: low lunar orbiters whose
-# steps were set before it, and descents it cannot size, since a trajectory
-# with its periapsis under the surface is not an orbit to it.
+# 1-minute samples whatever the orbit rule says: descents it cannot size (a
+# periapsis under the surface is not an orbit to it) and low lunar orbiters.
 TIGHT_REFINE_NAIF_IDS: frozenset[int] = frozenset(
     {
         -86,  # Chandrayaan-1
@@ -34,10 +34,10 @@ TIGHT_REFINE_NAIF_IDS: frozenset[int] = frozenset(
     }
 )
 
-# Steps Horizons is asked for, coarsest first. Hermite-7 between samples stays
-# within a kilometre while one step sweeps at most a radian at periapsis: on
-# LRO's real orbit 15 min gives 0.05 km and 1 h 127 km; Dawn's last Ceres
-# orbit gives 0.4 km at 20 min and 42 km at 1 h.
+# Steps Horizons is asked for, coarsest first. At most a radian of sweep per
+# step at periapsis keeps Hermite-7 between samples to a fraction of the orbit's
+# size: LRO 0.05 km at 15 min (127 km at 1 h), Dawn at Ceres 0.4 km at 20 min
+# (42 km at 1 h), Venus Express about 1 km.
 _STEP_LADDER_MIN: tuple[int, ...] = (60, 30, 20, 15, 10, 5, 2, 1)
 
 # Earth orbits keep the default step: decades of 10-minute samples for each
@@ -83,7 +83,7 @@ def _coarse_step_for(span_days: int) -> str:
     """Pick a coarse-pass cadence that yields ≥ degree+1=8 samples while
     keeping the response small for long-lived spacecraft. Voyager-class
     decades-long missions get 7d; ~year missions get 1d; sub-2-month
-    missions go straight to 1h and skip the refinement pass entirely."""
+    missions go straight to 1h and refine only orbits that need finer."""
     if span_days <= 60:
         return "1 h"
     if span_days <= 365:
@@ -192,23 +192,42 @@ def _radius_table_km() -> dict[int, float]:
     return out
 
 
-def compute_small_body_hill_km() -> dict[int, float]:
-    """Hill radii (km) of the probe-visited small bodies that have a GM and a
-    furnished ephemeris; the rest are left out. Caller runs `_furnish_planets`."""
+def compute_small_body_tables(
+    kernel_paths: list[Path],
+) -> tuple[dict[int, float], dict[int, float], dict[int, float]]:
+    """Hill radius, GM and smallest radius (km) of each probe-visited small body
+    with a GM and an ephemeris among `kernel_paths`, keyed by ephemeris id.
+
+    Each Hill radius is taken inside that body's own kernel coverage: a comet
+    kernel may cover only its encounter years. The GM and radius tables key
+    numbered asteroids by Horizons id (2_000_000 + n) where the targets use
+    the SPK id (20_000_000 + n).
+    """
+    targets = set(SMALL_BODY_TARGET_NAIF_IDS)
+    coverage: dict[int, tuple[float, float]] = {}
+    for path in kernel_paths:
+        for obj in spiceypy.spkobj(str(path)):
+            if obj in targets and obj not in coverage:
+                window = spiceypy.spkcov(str(path), obj)
+                coverage[obj] = spiceypy.wnfetd(window, 0)
     gm = _gm_table_km3_s2()
-    et = spiceypy.utc2et("2020-01-01T00:00:00")
-    out: dict[int, float] = {}
+    radius = _radius_table_km()
+    hill: dict[int, float] = {}
+    gms: dict[int, float] = {}
+    radii: dict[int, float] = {}
     for naif in SMALL_BODY_TARGET_NAIF_IDS:
-        if naif not in gm:
+        table_id = naif_id_from_spk(naif) or naif
+        if table_id not in gm or naif not in coverage:
             continue
-        try:
-            state, _ = spiceypy.spkezr(str(naif), et, "J2000", "NONE", "10")
-        except spiceypy.exceptions.SpiceyError:
-            continue
+        et = sum(coverage[naif]) / 2
+        state, _ = spiceypy.spkezr(str(naif), et, "J2000", "NONE", "10")
         elts = spiceypy.oscelt(state, et, gm[10])
         a = elts[0] / (1 - elts[1])
-        out[naif] = a * (gm[naif] / (3 * gm[10])) ** (1 / 3)
-    return out
+        hill[naif] = a * (gm[table_id] / (3 * gm[10])) ** (1 / 3)
+        gms[naif] = gm[table_id]
+        if table_id in radius:
+            radii[naif] = radius[table_id]
+    return hill, gms, radii
 
 
 def _identify_refinement_windows(
@@ -269,7 +288,7 @@ def _identify_refinement_windows(
             )
             if step is not None:
                 orbit_body[i], orbit_step[i] = body_id, step
-    _close_orbit_gaps(orbit_body, near)
+    _close_orbit_gaps(orbit_body, near, [s.et for s in samples])
 
     windows: list[tuple[str, str, int]] = []
     i = 0
@@ -289,23 +308,43 @@ def _identify_refinement_windows(
         a_jd = et_to_jd(samples[i].et) - REFINE_PAD_DAYS
         b_jd = et_to_jd(samples[j - 1].et) + REFINE_PAD_DAYS
         a = max(cov_start, datetime.fromisoformat(_jd_to_iso(a_jd)).date())
-        b = min(cov_end, datetime.fromisoformat(_jd_to_iso(b_jd)).date())
+        b = datetime.fromisoformat(_jd_to_iso(b_jd)).date()
+        if orbit_body[i] is not None:
+            # Rounded up, so the orbit's last day is not left to a coarser step.
+            b += timedelta(days=1)
+        b = min(cov_end, b)
         windows.extend(
             (pa.isoformat(), pb.isoformat(), step)
             for pa, pb in _subtract_et(a, b, exclude or [])
         )
         i = j
-    return windows
+    return _merge_windows(windows)
 
 
-# A gap of up to this many coarse samples between two on an orbit about the
-# same body is part of that orbit: the apoapsis of a wide orbit (CAPSTONE's
+def _merge_windows(
+    windows: list[tuple[str, str, int]],
+) -> list[tuple[str, str, int]]:
+    """Join windows of one step that overlap or touch, so no stretch is fetched
+    twice; two runs about different bodies can need the same step."""
+    merged: list[tuple[str, str, int]] = []
+    for a, b, step in sorted(windows, key=lambda w: (w[2], w[0])):
+        if merged and merged[-1][2] == step and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]), step)
+        else:
+            merged.append((a, b, step))
+    return sorted(merged)
+
+
+# A gap of up to this long between two samples on an orbit about the same
+# body is part of that orbit: the apoapsis of a wide orbit (CAPSTONE's
 # near-rectilinear halo) leaves the Hill sphere at every pass, and splitting
 # there would make a window per revolution.
-_ORBIT_GAP_SAMPLES = 8
+_ORBIT_GAP_S = 56 * 86400.0
 
 
-def _close_orbit_gaps(orbit_body: list[int | None], near: list[bool]) -> None:
+def _close_orbit_gaps(
+    orbit_body: list[int | None], near: list[bool], ets: list[float]
+) -> None:
     """Give short orbit-less gaps between two samples about one body that body."""
     last: int | None = None
     for i, body in enumerate(orbit_body):
@@ -314,7 +353,8 @@ def _close_orbit_gaps(orbit_body: list[int | None], near: list[bool]) -> None:
         if (
             last is not None
             and orbit_body[last] == body
-            and 1 < i - last <= _ORBIT_GAP_SAMPLES + 1
+            and i - last > 1
+            and ets[i] - ets[last] <= _ORBIT_GAP_S
             and all(near[last:i])
         ):
             for k in range(last + 1, i):
@@ -348,6 +388,17 @@ def _subtract_et(
     return [(pa, pb) for pa, pb in pieces if pa < pb]
 
 
+def small_body_kernels() -> list[Path]:
+    """The generic small-body SPKs; some carry an upper-case `.BSP`."""
+    kernels_root = SOURCES_POSITION_DIR / "spice-kernels" / "spk"
+    return sorted(
+        p
+        for d in ("asteroids", "small-bodies")
+        for p in (kernels_root / d).iterdir()
+        if p.suffix.lower() == ".bsp"
+    )
+
+
 def _furnish_planets() -> list[Path]:
     """Furnish lsk, de440 and the generic small-body SPKs so spkezr can place
     every body a craft may orbit. Returns the paths so the caller can
@@ -356,8 +407,7 @@ def _furnish_planets() -> list[Path]:
     paths = [
         kernels_root / "lsk" / "naif0012.tls",
         kernels_root / "spk" / "planets" / "de440.bsp",
-        *sorted((kernels_root / "spk" / "asteroids").glob("*.bsp")),
-        *sorted((kernels_root / "spk" / "small-bodies").glob("*.bsp")),
+        *small_body_kernels(),
     ]
     for p in paths:
         spiceypy.furnsh(str(p))

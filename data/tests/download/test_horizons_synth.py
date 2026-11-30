@@ -837,3 +837,162 @@ class TestStripKindQualifier:
 
     def test_keeps_a_name_with_no_bracket(self):
         assert index.strip_kind_qualifier("New Horizons") == "New Horizons"
+
+
+class TestMergeWindows:
+    def test_same_step_overlaps_join(self):
+        windows = [("2020-01-01", "2020-02-01", 60), ("2020-01-20", "2020-03-01", 60)]
+        assert refine._merge_windows(windows) == [("2020-01-01", "2020-03-01", 60)]
+
+    def test_identical_windows_collapse(self):
+        w = ("2020-01-01", "2020-02-01", 15)
+        assert refine._merge_windows([w, w]) == [w]
+
+    def test_different_steps_stay_apart(self):
+        windows = [("2020-01-01", "2020-02-01", 60), ("2020-01-20", "2020-03-01", 15)]
+        assert refine._merge_windows(windows) == windows
+
+
+class TestSmallBodyTables:
+    """Small bodies are placed inside their own kernels, under their table ids."""
+
+    @pytest.fixture(autouse=True)
+    def _spice(self):
+        from space_map_data.utils.paths import DERIVED_POSITION_DIR
+
+        if not (DERIVED_POSITION_DIR / "tables" / "gm.csv").exists():
+            pytest.skip("position tables not downloaded")
+        paths = refine._furnish_planets()
+        yield
+        import spiceypy
+
+        for p in paths:
+            spiceypy.unload(str(p))
+
+    def test_comet_and_spk_numbered_asteroid_get_a_hill_radius(self):
+        hill, gm, radius = refine.compute_small_body_tables(refine.small_body_kernels())
+        # 67P's kernel (upper-case .BSP) covers 2014-2017 only; Didymos is
+        # listed by SPK id 20065803, tabled as 2065803.
+        for naif in (1000012, 20065803, 2000001):
+            assert hill[naif] > 0
+            assert gm[naif] > 0
+            assert radius[naif] > 0
+
+
+def _rows(start_jd: float, n: int, step_days: float) -> str:
+    lines = [
+        f"{start_jd + i * step_days:.9f}, A.D. x, 1.0, 2.0, 3.0, 0.1, 0.2, 0.3,"
+        for i in range(n)
+    ]
+    return "$$SOE\n" + "\n".join(lines) + "\n$$EOE\n"
+
+
+class TestFetchOneCache:
+    """Window reuse, slicing, refetch of holes, and when files are deleted."""
+
+    _JD_2020 = 2458849.5  # 2020-01-01 00:00
+
+    @pytest.fixture
+    def env(self, tmp_path, monkeypatch):
+        from space_map_data.download.providers.spice.synth import cache
+
+        monkeypatch.setattr(cache, "SYNTH_CACHE_ROOT", tmp_path)
+        monkeypatch.setattr(
+            cache,
+            "fetch_obj_data",
+            lambda _c, _n: horizons_api.HorizonsObj(name="Craft", revised="R1", raw=""),
+        )
+        fetched: list[tuple[str, str, str]] = []
+
+        def fake_fetch(_c, _n, ws, we, step):
+            fetched.append((ws, we, step))
+            days = (np.datetime64(we) - np.datetime64(ws)).astype(int)
+            per_day = 24 if step == "1 h" else 1440 // int(step.split()[0])
+            return _rows(
+                self._JD_2020
+                + (np.datetime64(ws) - np.datetime64("2020-01-01")).astype(int),
+                days * per_day + 1,
+                1 / per_day,
+            )
+
+        monkeypatch.setattr(cache, "_fetch_vectors_chunked", fake_fetch)
+        plan: list[tuple[str, str, int]] = []
+        monkeypatch.setattr(cache, "plan_refinement", lambda *_a: list(plan))
+        d = tmp_path / "-1"
+        d.mkdir()
+        (d / "coarse.csv").write_text(_rows(self._JD_2020, 10, 7))
+        return cache, d, fetched, plan
+
+    def _meta(self, d, refined):
+        import orjson
+
+        (d / "meta.json").write_bytes(
+            orjson.dumps(
+                {
+                    "revised": "R1",
+                    "window_start": "2020-01-01",
+                    "window_end": "2020-03-11",
+                    "coarse": {"file": "coarse.csv", "cadence": "7d", "count": 10},
+                    "refined": refined,
+                }
+            )
+        )
+
+    def _entry(self, d, ws, we, tag, count):
+        fn = f"refine_{ws}_{we}_{tag}.csv"
+        start = self._JD_2020 + (
+            np.datetime64(ws) - np.datetime64("2020-01-01")
+        ).astype(int)
+        (d / fn).write_text(_rows(start, count, 1 / 24))
+        return {"start": ws, "end": we, "cadence": tag, "file": fn, "count": count}
+
+    def test_complete_window_is_reused(self, env):
+        cache, d, fetched, plan = env
+        self._meta(d, [self._entry(d, "2020-01-02", "2020-01-05", "1h", 73)])
+        plan.append(("2020-01-02", "2020-01-05", 60))
+        cache.fetch_one(MagicMock(), -1)
+        assert fetched == []
+
+    def test_window_with_a_hole_is_fetched_again(self, env):
+        cache, d, fetched, plan = env
+        self._meta(d, [self._entry(d, "2020-01-02", "2020-01-05", "1h", 40)])
+        plan.append(("2020-01-02", "2020-01-05", 60))
+        meta = cache.fetch_one(MagicMock(), -1)
+        assert fetched == [("2020-01-02", "2020-01-05", "1 h")]
+        assert meta["refined"][0]["count"] == 73
+
+    def test_cut_window_is_sliced_and_the_old_file_goes(self, env):
+        cache, d, fetched, plan = env
+        old = self._entry(d, "2020-01-02", "2020-01-10", "1h", 193)
+        self._meta(d, [old])
+        plan.append(("2020-01-03", "2020-01-06", 60))
+        meta = cache.fetch_one(MagicMock(), -1)
+        assert fetched == []
+        assert meta["refined"][0]["count"] == 73
+        assert not (d / old["file"]).exists()
+        assert (d / meta["refined"][0]["file"]).exists()
+
+    def test_failed_fetch_leaves_meta_and_files(self, env, monkeypatch):
+        cache, d, _fetched, plan = env
+        old = self._entry(d, "2020-01-02", "2020-01-05", "1h", 73)
+        self._meta(d, [old])
+        before = (d / "meta.json").read_bytes()
+        plan.append(("2020-01-02", "2020-01-05", 15))
+
+        def boom(*_a):
+            raise RuntimeError("refused")
+
+        monkeypatch.setattr(cache, "_fetch_vectors_chunked", boom)
+        with pytest.raises(RuntimeError):
+            cache.fetch_one(MagicMock(), -1)
+        assert (d / "meta.json").read_bytes() == before
+        assert (d / old["file"]).exists()
+
+    def test_window_left_by_an_interrupted_run_is_kept(self, env):
+        cache, d, fetched, plan = env
+        self._meta(d, [])
+        orphan = self._entry(d, "2020-01-02", "2020-01-05", "1h", 73)
+        plan.append(("2020-01-02", "2020-01-05", 60))
+        meta = cache.fetch_one(MagicMock(), -1)
+        assert fetched == []
+        assert meta["refined"][0]["file"] == orphan["file"]

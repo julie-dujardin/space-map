@@ -27,6 +27,7 @@ import spiceypy
 
 from space_map_data.download.providers.spice.synth import SYNTH_KERNELS_DIR
 from space_map_data.download.providers.spice.synth.cache import fetch_one
+from space_map_data.download.providers.spice.synth.index import agency_naif_coverage
 from space_map_data.download.providers.spice.synth.spk import build_one
 from space_map_data.utils.paths import DOWNLOAD_DIR
 
@@ -133,7 +134,11 @@ def _ensure_synth(client: httpx.Client, naif: int) -> str:
     if spk.exists():
         return str(spk)
     print(f"  (no cached SPK for {naif}; fetching from Horizons...)")
-    fetch_one(client, naif)
+    fetch_one(
+        client,
+        naif,
+        exclude=agency_naif_coverage(exclude_mission="HORIZONS-SYNTH").get(naif, []),
+    )
     return str(build_one(naif))
 
 

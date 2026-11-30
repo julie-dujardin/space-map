@@ -25,7 +25,8 @@ from .refine import (
     _identify_refinement_windows,
     _radius_table_km,
     compute_major_body_hill_km,
-    compute_small_body_hill_km,
+    compute_small_body_tables,
+    small_body_kernels,
     step_min_of_tag,
     step_tag,
 )
@@ -53,6 +54,9 @@ def plan_refinement(
     """
     furnished = _furnish_planets()
     try:
+        small_hill, small_gm, small_radius = compute_small_body_tables(
+            small_body_kernels()
+        )
 
         def get_state(body_id: int, et: float) -> np.ndarray:
             state, _ = spiceypy.spkezr(str(body_id), et, "J2000", "NONE", "0")
@@ -63,9 +67,9 @@ def plan_refinement(
             get_state,
             coverage_start_iso=win_start,
             coverage_end_iso=win_end,
-            hill_table=compute_major_body_hill_km() | compute_small_body_hill_km(),
-            gm_table=_gm_table_km3_s2(),
-            radius_table=_radius_table_km(),
+            hill_table=compute_major_body_hill_km() | small_hill,
+            gm_table=_gm_table_km3_s2() | small_gm,
+            radius_table=_radius_table_km() | small_radius,
             exclude=exclude,
             fixed_step_min=1 if naif_id in TIGHT_REFINE_NAIF_IDS else None,
         )
@@ -103,8 +107,16 @@ def fetch_one(
     obj = fetch_obj_data(client, naif_id)
     logger.debug("naif %d → %s (revised %s)", naif_id, obj.name, obj.revised)
 
-    prev = orjson.loads(meta_path.read_bytes()) if meta_path.exists() else None
-    reuse_coarse = not force and prev is not None and prev.get("revised") == obj.revised
+    prev = (
+        None
+        if force or not meta_path.exists()
+        else orjson.loads(meta_path.read_bytes())
+    )
+    reuse_coarse = (
+        prev is not None
+        and prev.get("revised") == obj.revised
+        and (cache_dir / prev["coarse"]["file"]).exists()
+    )
     if reuse_coarse:
         win_start, win_end = prev["window_start"], prev["window_end"]
         coarse_name = prev["coarse"]["file"]
@@ -140,37 +152,52 @@ def fetch_one(
         naif_id, coarse_samples, coarse_tag, win_start, win_end, exclude or []
     )
     cached = (
-        {(r["start"], r["end"], r["cadence"]): r for r in prev["refined"]}
+        {
+            (r["start"], r["end"], r["cadence"]): r
+            for r in prev["refined"]
+            if _is_complete(r["count"], r["start"], r["end"], r["cadence"])
+            and (cache_dir / r["file"]).exists()
+        }
         if reuse_coarse
         else {}
     )
     wanted = [(ws, we, step_tag(m).replace(" ", "")) for ws, we, m in windows]
-    if reuse_coarse and set(wanted) == set(cached):
+    if (
+        reuse_coarse
+        and set(wanted) == set(cached)
+        and len(cached) == len(prev["refined"])
+    ):
         logger.debug("naif %d: cache up to date (revised %s)", naif_id, obj.revised)
         return prev
 
     refine_meta: list[dict] = []
-    for (ws, we, tag), (_, _, step_min) in zip(wanted, windows, strict=True):
+    for ws, we, tag in wanted:
         if (ws, we, tag) in cached:
             refine_meta.append(cached[(ws, we, tag)])
             continue
         fn = f"refine_{ws}_{we}_{tag}.csv"
-        # A window cut from a cached one at the same step (an agency kernel
-        # now covering part of it) is sliced from it rather than fetched.
-        outer = next(
-            (
-                r
-                for (cs, ce, ctag), r in cached.items()
-                if ctag == tag and cs <= ws and we <= ce and r["count"]
-            ),
-            None,
-        )
-        if outer is not None:
-            text = _slice_samples((cache_dir / outer["file"]).read_text(), ws, we)
-        else:
-            logger.debug("naif %d: refining %s..%s @ %s", naif_id, ws, we, tag)
-            text = _fetch_vectors_chunked(client, naif_id, ws, we, step_tag(step_min))
-        (cache_dir / fn).write_text(text)
+        path = cache_dir / fn
+        # A window an interrupted run finished is kept rather than fetched again.
+        text = path.read_text() if path.exists() else ""
+        if not _is_complete(len(_parse_chunks(text)), ws, we, tag):
+            # A window cut from a cached one at the same step (an agency kernel
+            # now covering part of it) is sliced from it rather than fetched.
+            outer = next(
+                (
+                    r
+                    for (cs, ce, ctag), r in cached.items()
+                    if ctag == tag and cs <= ws and we <= ce
+                ),
+                None,
+            )
+            if outer is not None:
+                text = _slice_samples((cache_dir / outer["file"]).read_text(), ws, we)
+            else:
+                logger.debug("naif %d: refining %s..%s @ %s", naif_id, ws, we, tag)
+                text = _fetch_vectors_chunked(
+                    client, naif_id, ws, we, step_tag(step_min_of_tag(tag))
+                )
+            path.write_text(text)
         refine_meta.append(
             {
                 "start": ws,
@@ -180,11 +207,6 @@ def fetch_one(
                 "count": len(_parse_chunks(text)),
             }
         )
-    kept_files = {coarse_name} | {r["file"] for r in refine_meta}
-    if prev is not None:
-        for name in [prev["coarse"]["file"], *(r["file"] for r in prev["refined"])]:
-            if name not in kept_files:
-                (cache_dir / name).unlink(missing_ok=True)
 
     meta = {
         "naif_id": naif_id,
@@ -201,4 +223,19 @@ def fetch_one(
         "refined": refine_meta,
     }
     meta_path.write_bytes(orjson.dumps(meta, option=orjson.OPT_INDENT_2))
+    # Only once meta.json no longer names them, so an interrupted run never
+    # leaves it pointing at a deleted file.
+    kept_files = {coarse_name} | {r["file"] for r in refine_meta}
+    for path in [*cache_dir.glob("coarse_*.csv"), *cache_dir.glob("refine_*.csv")]:
+        if path.name not in kept_files:
+            path.unlink()
     return meta
+
+
+def _is_complete(count: int, start_iso: str, end_iso: str, tag: str) -> bool:
+    """Whether a window holds (nearly) every sample its step gives it; a short
+    one has a hole Horizons left, and is fetched again."""
+    span_min = (
+        datetime.fromisoformat(end_iso) - datetime.fromisoformat(start_iso)
+    ).total_seconds() / 60
+    return count >= 0.99 * (span_min / step_min_of_tag(tag) + 1)
