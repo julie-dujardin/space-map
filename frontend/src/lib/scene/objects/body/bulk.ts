@@ -5,7 +5,7 @@ import { ObjectType, isExtrasolar, type PositionedBody } from '#lib/types/object
 import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { BodyObjects } from '../../types';
-import { asteroidPointSize, makePointCloud } from '../pointcloud';
+import { asteroidPointSize, makePointCloud, setMoonPositions } from '../pointcloud';
 import { makeTrail } from '../trail/builder';
 import { isMeshUpgradable } from './lifecycle';
 import { partitionForWorkers } from '#lib/math/orbit/partition.ts';
@@ -147,6 +147,7 @@ export function buildPointClouds(
 	}
 	for (const [parentId, moons] of moonsByParent) {
 		const pts = makePointCloud(moons, circleTexture, resolveBodyColor(moons[0].data), basisPos);
+		setMoonPositions(pts, moons, basisPos);
 		const mat = pts.material as PointsMaterial;
 		// Opaque pass + alpha-tested cutout: lets the depth test occlude the dot
 		// behind its own mesh once close enough to fill the sprite footprint —

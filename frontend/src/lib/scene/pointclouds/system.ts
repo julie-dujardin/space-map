@@ -1,7 +1,6 @@
 import {
 	BufferAttribute,
 	Color,
-	Float32BufferAttribute,
 	Points,
 	type BufferGeometry,
 	type CanvasTexture,
@@ -19,7 +18,11 @@ import { KIND_KEPLER, KIND_SKIP, type OrbitColumns } from '#lib/math/orbit/soa.t
 import { partitionForWorkersSliced, parentIdFromSubkey } from '#lib/math/orbit/partition.ts';
 import { idToKey, keySetOf, NO_KEY } from '#lib/fetch/position/object-key.ts';
 import { buildPointClouds } from '#lib/scene/objects/body/bulk.ts';
-import { asteroidPointSize, makePointCloudFromBuffer } from '#lib/scene/objects/pointcloud.ts';
+import {
+	asteroidPointSize,
+	makePointCloudFromBuffer,
+	setMoonPositions
+} from '#lib/scene/objects/pointcloud.ts';
 import { resolveBodyColor } from '#lib/body-color.ts';
 import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
 import { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
@@ -1018,8 +1021,7 @@ export class PointCloudSystem {
 			const n = Math.min(moons.length, arr.length / 3);
 			for (let i = 0; i < n; i++) {
 				// A moon with no place (undiscovered, or outside its data) has no
-				// dot: a NaN vertex isn't rasterized, and these Points have
-				// frustumCulled = false so NaN can't poison the bounding sphere.
+				// dot, see setMoonPositions.
 				const at = moons[i].position;
 				arr[i * 3] = at ? at[0] - bx : NaN;
 				arr[i * 3 + 1] = at ? at[1] - by : NaN;
@@ -1030,18 +1032,9 @@ export class PointCloudSystem {
 	}
 
 	private rebuildMoons(): void {
-		const basis = this.basisPos;
 		for (const [parentId, moons] of this.moonsByParent()) {
 			const existing = this.moonPoints.get(parentId);
-			if (!existing) continue;
-			const positions = new Float32Array(moons.length * 3);
-			for (let i = 0; i < moons.length; i++) {
-				const at = moons[i].position;
-				positions[i * 3] = at ? at[0] - basis[0] : NaN;
-				positions[i * 3 + 1] = at ? at[1] - basis[1] : NaN;
-				positions[i * 3 + 2] = at ? at[2] - basis[2] : NaN;
-			}
-			existing.geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+			if (existing) setMoonPositions(existing, moons, this.basisPos);
 		}
 	}
 

@@ -64,7 +64,9 @@
 			radiusKm={body.radiusKm}
 			hasMap={body.hasMap}
 			traverses={body.traverses}
-			onCredits={(layers) => (mapCredits[body.id] = layers)}
+			onCredits={(layers) => {
+				mapCredits[body.id] = layers;
+			}}
 		/>
 	</section>
 {/each}

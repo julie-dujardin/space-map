@@ -5,7 +5,9 @@ import {
 	Color,
 	Float32BufferAttribute,
 	Points,
-	PointsMaterial
+	PointsMaterial,
+	Sphere,
+	Vector3
 } from 'three';
 import type { PositionedBody } from '#lib/types/objects.ts';
 
@@ -92,6 +94,29 @@ export function makePointCloud(
 	points.frustumCulled = false; // visibility managed by context-manager thresholds
 	points.renderOrder = POINT_CLOUD_RENDER_ORDER;
 	return points;
+}
+
+/**
+ * A moon group's dots, one per moon in list order so the per-frame write can
+ * index them by moon. A moon with no place is a NaN vertex, which draws
+ * nothing. three still sizes a transparent-sorted or raycast geometry from
+ * its vertices, and NaN would poison that, so the sphere is fixed and spans
+ * everything.
+ */
+export function setMoonPositions(
+	points: Points,
+	moons: PositionedBody[],
+	basisPos: readonly [number, number, number]
+): void {
+	const positions = new Float32Array(moons.length * 3);
+	for (let i = 0; i < moons.length; i++) {
+		const at = moons[i].position;
+		positions[i * 3] = at ? at[0] - basisPos[0] : NaN;
+		positions[i * 3 + 1] = at ? at[1] - basisPos[1] : NaN;
+		positions[i * 3 + 2] = at ? at[2] - basisPos[2] : NaN;
+	}
+	points.geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+	points.geometry.boundingSphere = new Sphere(new Vector3(), Infinity);
 }
 
 /**
