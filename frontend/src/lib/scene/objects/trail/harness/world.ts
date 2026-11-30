@@ -4,6 +4,9 @@
  * moons stand on analytic offsets served through a stub ephemeris. The probe
  * store serves seeded chunks, and a test can hold a chunk to make it arrive
  * late.
+ *
+ * The world does not build probe trails itself: the adapter in
+ * `probe-trail-harness.ts` does.
  */
 
 import { ProbeStore, type ProbeZoneParams } from '#lib/fetch/position/probes/store.ts';
