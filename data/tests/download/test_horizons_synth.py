@@ -1,5 +1,6 @@
 """Unit tests for the Horizons synthetic-SPK download helpers."""
 
+import json
 from typing import ClassVar
 from unittest.mock import MagicMock
 
@@ -837,6 +838,40 @@ class TestStripKindQualifier:
 
     def test_keeps_a_name_with_no_bracket(self):
         assert index.strip_kind_qualifier("New Horizons") == "New Horizons"
+
+
+class TestWriteIndex:
+    """The synth index rewrite and the entries other providers own."""
+
+    def test_keeps_other_providers_entries(self, tmp_path, monkeypatch):
+        """An extrap entry survives the rewrite, while a stale synth entry and one
+        whose file is gone do not."""
+        monkeypatch.setattr(index, "SYNTH_KERNELS_DIR", tmp_path)
+        monkeypatch.setattr(index, "SYNTH_CACHE_ROOT", tmp_path / "cache")
+        monkeypatch.setattr(index, "spk_coverage", lambda _p, _n: [(0.0, 1.0)])
+        for name in ("-6.bsp", "-6-extrap.bsp"):
+            (tmp_path / name).write_bytes(b"x")
+        extrap = {
+            "name": "-6-extrap.bsp",
+            "propagation": {"state_hash": "abc"},
+            "size_bytes": 1,
+            "targets": [-6],
+        }
+        old = {
+            "files": [
+                {"name": "-5.bsp", "targets": [-5]},
+                extrap,
+                {"name": "-7-extrap.bsp", "targets": [-7]},
+            ],
+        }
+        (tmp_path / "_index.json").write_text(json.dumps(old))
+
+        index._write_index({-6: "Craft"})
+
+        idx = json.loads((tmp_path / "_index.json").read_text())
+        assert [f["name"] for f in idx["files"]] == ["-6-extrap.bsp", "-6.bsp"]
+        assert idx["files"][0] == extrap
+        assert idx["targets"] == {"-6": ["-6-extrap.bsp", "-6.bsp"]}
 
 
 class TestMergeWindows:

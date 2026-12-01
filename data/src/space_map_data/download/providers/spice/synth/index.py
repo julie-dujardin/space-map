@@ -42,6 +42,10 @@ _NAME_DROP_PATTERNS: tuple[re.Pattern, ...] = tuple(
 # COSPAR designator format printed in the MB list's "Designation" column.
 _COSPAR_RE = re.compile(r"^\d{4}-\d{3}[A-Z]+$")
 
+# The kernels this downloader writes; anything else in the folder is another
+# provider's.
+_SYNTH_KERNEL_RE = re.compile(r"-?\d+\.bsp")
+
 _KIND_TAG_RE = re.compile(r"\s*\(spacecraft\)\s*$", re.IGNORECASE)
 _UNCLOSED_BRACKET_RE = re.compile(r"\s*\([^()]*$")
 
@@ -255,10 +259,26 @@ def _write_index(
     MB list's `cospar`, which is how a kernel reaches the probe it belongs to
     when that probe was registered from the events database under a synthetic
     NAIF of its own.
+
+    Entries for kernels other providers write here (the propagation
+    extrapolations) are kept: they would drop out of every export until that
+    provider ran again.
     """
     SYNTH_KERNELS_DIR.mkdir(parents=True, exist_ok=True)
-    files = []
+    index_path = SYNTH_KERNELS_DIR / "_index.json"
+    files: list[dict] = []
     targets: dict[str, list[str]] = {}
+    if index_path.exists():
+        for entry in json.loads(index_path.read_text()).get("files", []):
+            name = entry["name"]
+            if (
+                _SYNTH_KERNEL_RE.fullmatch(name)
+                or not (SYNTH_KERNELS_DIR / name).exists()
+            ):
+                continue
+            files.append(entry)
+            for naif in entry.get("targets", []):
+                targets.setdefault(str(naif), []).append(name)
     targets_coverage: dict[str, list[list[float]]] = {}
     for naif_id, name in sorted(coverage.items()):
         spk = SYNTH_KERNELS_DIR / f"{naif_id}.bsp"
@@ -281,15 +301,15 @@ def _write_index(
                 "revised": revised,
             }
         )
-        targets[str(naif_id)] = [spk.name]
+        targets[str(naif_id)] = sorted([*targets.get(str(naif_id), []), spk.name])
         targets_coverage[str(naif_id)] = [list(iv) for iv in spk_coverage(spk, naif_id)]
-    (SYNTH_KERNELS_DIR / "_index.json").write_text(
+    index_path.write_text(
         json.dumps(
             {
                 "server": "JPL-Horizons-synth",
                 "mission": "HORIZONS-SYNTH",
                 "spk_url": HORIZONS_URL,
-                "files": files,
+                "files": sorted(files, key=lambda f: f["name"]),
                 "targets": targets,
                 "targets_coverage": targets_coverage,
             },
