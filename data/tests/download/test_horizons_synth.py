@@ -270,6 +270,11 @@ class TestDetectWindow:
         assert end.startswith("2026-04-10")
 
 
+def _batch(get_body_state):
+    """A per-epoch body-state stub as the batch getter the window finder calls."""
+    return lambda body, ets: np.array([get_body_state(body, et) for et in ets])
+
+
 class TestIdentifyRefinementWindows:
     # Single-body stub Hill table — value is irrelevant for window-logic tests
     # since the proximity check below uses a body at (0,0,0) or 1e20 km away.
@@ -295,7 +300,7 @@ class TestIdentifyRefinementWindows:
         # Stub `get_body_state` returns a body 10^20 km away — always far.
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_state=lambda _b, _t: self._FAR,
+            get_body_states=_batch(lambda _b, _t: self._FAR),
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
             **self._TABLES,
@@ -313,7 +318,7 @@ class TestIdentifyRefinementWindows:
 
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_state=get_body_state,
+            get_body_states=_batch(get_body_state),
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
             **self._TABLES,
@@ -332,7 +337,7 @@ class TestIdentifyRefinementWindows:
 
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_state=get_body_state,
+            get_body_states=_batch(get_body_state),
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
             **self._TABLES,
@@ -350,7 +355,7 @@ class TestIdentifyRefinementWindows:
 
         windows = refine._identify_refinement_windows(
             samples,
-            get_body_state=get_body_state,
+            get_body_states=_batch(get_body_state),
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
             **self._TABLES,
@@ -359,10 +364,13 @@ class TestIdentifyRefinementWindows:
         assert windows[0][0] >= "2000-01-02"
 
 
-class TestOrbitStepMin:
-    """Step sized to one radian of sweep at periapsis."""
+class TestOrbitSteps:
+    """Step sized to one radian of sweep at periapsis; 0 where none applies."""
 
     _CERES_MU = 62.63
+
+    def _step(self, state, mu, radius, **kw) -> int:
+        return int(refine._orbit_steps(state[None, :], mu, radius, **kw)[0][0])
 
     def _periapsis_state(self, rp: float, ra: float, mu: float) -> np.ndarray:
         a = (rp + ra) / 2
@@ -372,7 +380,7 @@ class TestOrbitStepMin:
     def test_dawn_last_orbit_takes_a_sub_20_minute_step(self):
         # 541 x 4463 km from Ceres' centre: about 20 min per radian at periapsis.
         state = self._periapsis_state(541.0, 4463.0, self._CERES_MU)
-        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) == 15
+        assert self._step(state, self._CERES_MU, 446.0) == 15
 
     def test_any_point_of_the_orbit_gives_the_same_step(self):
         mu = self._CERES_MU
@@ -380,20 +388,61 @@ class TestOrbitStepMin:
         a = (rp + ra) / 2
         va = np.sqrt(mu * (2 / ra - 1 / a))
         apoapsis = np.array([-ra, 0, 0, 0, -va, 0])
-        assert refine._orbit_step_min(apoapsis, mu, 446.0) == 15
+        assert self._step(apoapsis, mu, 446.0) == 15
 
     def test_wide_orbit_keeps_the_default_step(self):
         state = self._periapsis_state(13_000.0, 14_000.0, self._CERES_MU)
-        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) == 60
+        assert self._step(state, self._CERES_MU, 446.0) == 60
 
-    def test_unbound_craft_has_no_orbit(self):
+    def test_sharp_flyby_is_sized_like_an_orbit(self):
+        # At periapsis, 1000 km out at 1 km/s: bent by ~8°, 17 min per radian.
         state = np.array([1000.0, 0, 0, 0, 1.0, 0])
-        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) is None
+        assert self._step(state, self._CERES_MU, 446.0) == 15
+
+    def test_flyby_the_body_barely_bends_keeps_the_default_step(self):
+        # Rosetta past Lutetia: 3170 km at 15 km/s, bent by metres.
+        state = np.array([3170.0, 0, 0, 0, 15.0, 0])
+        assert self._step(state, 1.7, 49.0) == 0
+
+    def test_flybys_only_skips_orbits(self):
+        mu = 398_600.4
+        orbit = self._periapsis_state(6_800.0, 7_000.0, mu)
+        flyby = np.array([7_400.0, 0, 0, 0, 13.0, 0])
+        assert self._step(orbit, mu, 6_357.0, flybys_only=True) == 0
+        assert self._step(flyby, mu, 6_357.0, flybys_only=True) == 5
 
     def test_periapsis_under_the_surface_has_no_orbit(self):
         # Sitting on the surface: radial distance at the radius, almost no speed.
         state = np.array([470.0, 0, 0, 0, 0.05, 0])
-        assert refine._orbit_step_min(state, self._CERES_MU, 446.0) is None
+        assert self._step(state, self._CERES_MU, 446.0) == 0
+
+
+class TestRelativeStates:
+    """The daily screen before hourly body lookups."""
+
+    _ETS: ClassVar[np.ndarray] = np.arange(49) * 3600.0  # two days, hourly
+
+    def test_pass_between_two_marks_is_kept(self):
+        # Through the craft at hour 12, 10 km/s: 432 000 km off at each mark.
+        craft = np.zeros((49, 6))
+
+        def body_at(ets):
+            return np.array([[10.0 * (t - 43200), 0, 0, 10.0, 0, 0] for t in ets])
+
+        rel = refine._relative_states(craft, self._ETS, body_at, 1000.0, 0.0)
+        assert np.linalg.norm(rel[12, :3]) == pytest.approx(0.0)
+
+    def test_body_out_of_reach_is_only_placed_at_the_marks(self):
+        craft = np.zeros((49, 6))
+        asked: list[float] = []
+
+        def body_at(ets):
+            asked.extend(ets)
+            return np.tile([1e9, 0, 0, 0, 0, 0], (len(ets), 1))
+
+        rel = refine._relative_states(craft, self._ETS, body_at, 1000.0, 0.0)
+        assert asked == [0.0, 86400.0, 172800.0]
+        assert np.isnan(rel[1:24]).all()
 
 
 class TestRefinementSteps:
@@ -430,7 +479,7 @@ class TestRefinementSteps:
     def _windows(self, samples, rel_at, **kw):
         return refine._identify_refinement_windows(
             samples,
-            get_body_state=self._getter(samples, rel_at),
+            get_body_states=_batch(self._getter(samples, rel_at)),
             coverage_start_iso="2000-01-01",
             coverage_end_iso="2010-01-01",
             **self._TABLES,
@@ -444,6 +493,22 @@ class TestRefinementSteps:
             lambda i: self._orbit_rel() if 10 <= i < 20 else self._approach_rel(),
         )
         assert [w[2] for w in windows] == [60, 15, 60]
+
+    def test_arrival_does_not_set_the_orbit_step(self):
+        # A steep hyperbolic arrival, then the orbit: the orbit keeps its 15 min.
+        samples = self._samples(30)
+        arrival = np.array([600.0, 0, 0, 0, 1.0, 0])
+        windows = self._windows(
+            samples,
+            lambda i: (
+                arrival
+                if i == 9
+                else self._orbit_rel()
+                if i > 9
+                else self._approach_rel()
+            ),
+        )
+        assert sorted(w[2] for w in windows) == [10, 15, 60]
 
     def test_short_gap_in_an_orbit_does_not_split_it(self):
         samples = self._samples(30)
@@ -883,6 +948,10 @@ class TestMergeWindows:
         w = ("2020-01-01", "2020-02-01", 15)
         assert refine._merge_windows([w, w]) == [w]
 
+    def test_window_inside_a_finer_one_goes(self):
+        windows = [("2020-01-01", "2020-03-01", 5), ("2020-01-20", "2020-02-01", 15)]
+        assert refine._merge_windows(windows) == [windows[0]]
+
     def test_different_steps_stay_apart(self):
         windows = [("2020-01-01", "2020-02-01", 60), ("2020-01-20", "2020-03-01", 15)]
         assert refine._merge_windows(windows) == windows
@@ -905,7 +974,9 @@ class TestSmallBodyTables:
             spiceypy.unload(str(p))
 
     def test_comet_and_spk_numbered_asteroid_get_a_hill_radius(self):
-        hill, gm, radius = refine.compute_small_body_tables(refine.small_body_kernels())
+        hill, gm, radius = refine.compute_small_body_tables(
+            refine.small_body_coverage(refine.small_body_kernels())
+        )
         # 67P's kernel (upper-case .BSP) covers 2014-2017 only; Didymos is
         # listed by SPK id 20065803, tabled as 2065803.
         for naif in (1000012, 20065803, 2000001):
@@ -952,7 +1023,13 @@ class TestFetchOneCache:
 
         monkeypatch.setattr(cache, "_fetch_vectors_chunked", fake_fetch)
         plan: list[tuple[str, str, int]] = []
-        monkeypatch.setattr(cache, "plan_refinement", lambda *_a: list(plan))
+        monkeypatch.setattr(
+            cache,
+            "plan_refinement",
+            lambda _n, _runs, tag, *_a, **_k: [
+                w for w in plan if w[2] < refine.step_min_of_tag(tag)
+            ],
+        )
         d = tmp_path / "-1"
         d.mkdir()
         (d / "coarse.csv").write_text(_rows(self._JD_2020, 10, 7))
@@ -985,6 +1062,30 @@ class TestFetchOneCache:
         cache, d, fetched, plan = env
         self._meta(d, [self._entry(d, "2020-01-02", "2020-01-05", "1h", 73)])
         plan.append(("2020-01-02", "2020-01-05", 60))
+        cache.fetch_one(MagicMock(), -1)
+        assert fetched == []
+
+    def test_flyby_found_in_the_hourly_samples_gets_its_own_window(
+        self, env, monkeypatch
+    ):
+        cache, d, fetched, _plan = env
+        self._meta(d, [])
+        flyby = ("2020-01-03", "2020-01-04", 5)
+
+        def fake_plan(_n, runs, tag, *_a, **_k):
+            if tag == "7d":
+                return [("2020-01-02", "2020-01-05", 60)]
+            assert len(runs) == 1 and len(runs[0]) == 73
+            return [flyby]
+
+        monkeypatch.setattr(cache, "plan_refinement", fake_plan)
+        meta = cache.fetch_one(MagicMock(), -1)
+        assert fetched == [
+            ("2020-01-02", "2020-01-05", "1 h"),
+            ("2020-01-03", "2020-01-04", "5 m"),
+        ]
+        assert [r["cadence"] for r in meta["refined"]] == ["1h", "5m"]
+        fetched.clear()
         cache.fetch_one(MagicMock(), -1)
         assert fetched == []
 

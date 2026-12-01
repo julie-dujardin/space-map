@@ -18,14 +18,17 @@ from .horizons_api import (
 )
 from .layout import SYNTH_CACHE_ROOT
 from .refine import (
+    REFINE_STEP_MIN,
     TIGHT_REFINE_NAIF_IDS,
     _coarse_step_for,
     _furnish_planets,
     _gm_table_km3_s2,
     _identify_refinement_windows,
+    _merge_windows,
     _radius_table_km,
     compute_major_body_hill_km,
     compute_small_body_tables,
+    small_body_coverage,
     small_body_kernels,
     step_min_of_tag,
     step_tag,
@@ -41,43 +44,60 @@ def _fs_token(window_iso: str) -> str:
 
 def plan_refinement(
     naif_id: int,
-    coarse_samples: list[Sample],
-    coarse_tag: str,
+    sample_runs: list[list[Sample]],
+    sample_tag: str,
     win_start: str,
     win_end: str,
     exclude: list[tuple[float, float]],
+    *,
+    orbits_only: bool = False,
 ) -> list[tuple[str, str, int]]:
-    """Refinement windows `(start, end, step_min)` for a craft's coarse samples.
+    """Refinement windows `(start, end, step_min)` for runs of a craft's samples
+    at one step, each run read on its own.
 
-    Only windows finer than the coarse step are kept; a TIGHT craft takes
-    1-minute steps throughout.
+    Only windows finer than that step are kept; a TIGHT craft takes 1-minute
+    steps throughout.
     """
     furnished = _furnish_planets()
     try:
-        small_hill, small_gm, small_radius = compute_small_body_tables(
-            small_body_kernels()
-        )
+        coverage = small_body_coverage(small_body_kernels())
+        small_hill, small_gm, small_radius = compute_small_body_tables(coverage)
 
-        def get_state(body_id: int, et: float) -> np.ndarray:
-            state, _ = spiceypy.spkezr(str(body_id), et, "J2000", "NONE", "0")
-            return state
+        def get_states(body_id: int, ets: np.ndarray) -> np.ndarray:
+            out = np.full((len(ets), 6), np.nan)
+            a, b = coverage.get(body_id, (-np.inf, np.inf))
+            covered = (ets >= a) & (ets <= b)
+            if covered.any():
+                states, _ = spiceypy.spkezr(
+                    str(body_id), ets[covered], "J2000", "NONE", "0"
+                )
+                out[covered] = states
+            return out
 
-        windows = _identify_refinement_windows(
-            coarse_samples,
-            get_state,
-            coverage_start_iso=win_start,
-            coverage_end_iso=win_end,
-            hill_table=compute_major_body_hill_km() | small_hill,
-            gm_table=_gm_table_km3_s2() | small_gm,
-            radius_table=_radius_table_km() | small_radius,
-            exclude=exclude,
-            fixed_step_min=1 if naif_id in TIGHT_REFINE_NAIF_IDS else None,
-        )
+        hill = compute_major_body_hill_km() | small_hill
+        gm = _gm_table_km3_s2() | small_gm
+        radius = _radius_table_km() | small_radius
+        windows = [
+            w
+            for samples in sample_runs
+            for w in _identify_refinement_windows(
+                samples,
+                get_states,
+                coverage_start_iso=win_start,
+                coverage_end_iso=win_end,
+                hill_table=hill,
+                gm_table=gm,
+                radius_table=radius,
+                exclude=exclude,
+                fixed_step_min=1 if naif_id in TIGHT_REFINE_NAIF_IDS else None,
+                orbits_only=orbits_only,
+            )
+        ]
     finally:
         for p in furnished:
             spiceypy.unload(str(p))
-    coarse_min = step_min_of_tag(coarse_tag)
-    return [w for w in windows if w[2] < coarse_min]
+    sample_min = step_min_of_tag(sample_tag)
+    return _merge_windows([w for w in windows if w[2] < sample_min])
 
 
 def fetch_one(
@@ -148,9 +168,6 @@ def fetch_one(
         coarse_samples = _parse_chunks(coarse_text)
     logger.debug("naif %d: coarse %d samples", naif_id, len(coarse_samples))
 
-    windows = plan_refinement(
-        naif_id, coarse_samples, coarse_tag, win_start, win_end, exclude or []
-    )
     cached = (
         {
             (r["start"], r["end"], r["cadence"]): r
@@ -161,20 +178,14 @@ def fetch_one(
         if reuse_coarse
         else {}
     )
-    wanted = [(ws, we, step_tag(m).replace(" ", "")) for ws, we, m in windows]
-    if (
-        reuse_coarse
-        and set(wanted) == set(cached)
-        and len(cached) == len(prev["refined"])
-    ):
-        logger.debug("naif %d: cache up to date (revised %s)", naif_id, obj.revised)
-        return prev
 
-    refine_meta: list[dict] = []
-    for ws, we, tag in wanted:
+    def resolve(window: tuple[str, str, int]) -> tuple[dict, str]:
+        """A window's meta entry and samples, from the cache or Horizons."""
+        ws, we, step_min = window
+        tag = step_tag(step_min).replace(" ", "")
         if (ws, we, tag) in cached:
-            refine_meta.append(cached[(ws, we, tag)])
-            continue
+            entry = cached[(ws, we, tag)]
+            return entry, (cache_dir / entry["file"]).read_text()
         fn = f"refine_{ws}_{we}_{tag}.csv"
         path = cache_dir / fn
         # A window an interrupted run finished is kept rather than fetched again.
@@ -198,15 +209,41 @@ def fetch_one(
                     client, naif_id, ws, we, step_tag(step_min_of_tag(tag))
                 )
             path.write_text(text)
-        refine_meta.append(
-            {
-                "start": ws,
-                "end": we,
-                "cadence": tag,
-                "file": fn,
-                "count": len(_parse_chunks(text)),
-            }
+        entry = {
+            "start": ws,
+            "end": we,
+            "cadence": tag,
+            "file": fn,
+            "count": len(_parse_chunks(text)),
+        }
+        return entry, text
+
+    # A flyby is too brief for the coarse samples to catch inside the body's
+    # Hill sphere; the hourly samples around it do, and size its own step.
+    windows = plan_refinement(
+        naif_id, [coarse_samples], coarse_tag, win_start, win_end, exclude or []
+    )
+    hourly = [resolve(w) for w in windows if w[2] == REFINE_STEP_MIN]
+    finer = _merge_windows(
+        [w for w in windows if w[2] < REFINE_STEP_MIN]
+        + plan_refinement(
+            naif_id,
+            [_parse_chunks(text) for _, text in hourly],
+            step_tag(REFINE_STEP_MIN).replace(" ", ""),
+            win_start,
+            win_end,
+            exclude or [],
+            orbits_only=True,
         )
+    )
+    refine_meta = [entry for entry, _ in hourly] + [resolve(w)[0] for w in finer]
+    if (
+        reuse_coarse
+        and {(r["start"], r["end"], r["cadence"]) for r in refine_meta} == set(cached)
+        and len(cached) == len(prev["refined"])
+    ):
+        logger.debug("naif %d: cache up to date (revised %s)", naif_id, obj.revised)
+        return prev
 
     meta = {
         "naif_id": naif_id,

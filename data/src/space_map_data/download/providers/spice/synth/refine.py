@@ -41,8 +41,13 @@ TIGHT_REFINE_NAIF_IDS: frozenset[int] = frozenset(
 _STEP_LADDER_MIN: tuple[int, ...] = (60, 30, 20, 15, 10, 5, 2, 1)
 
 # Earth orbits keep the default step: decades of 10-minute samples for each
-# LEO satellite cost far more than their error at Earth zoom is worth.
-_STEP_EXEMPT_BODIES: frozenset[int] = frozenset({10, 399})
+# LEO satellite cost far more than their error at Earth zoom is worth. Earth
+# flybys and departures are still sized.
+_BOUND_EXEMPT_BODIES: frozenset[int] = frozenset({399})
+
+# A flyby bending the path by less than this leaves nothing for a finer step to
+# resolve: an asteroid flyby is a straight line to Hermite at any step.
+_FLYBY_MIN_BEND_KM = 1.0
 
 
 def step_tag(step_min: int) -> str:
@@ -56,27 +61,34 @@ def step_min_of_tag(tag: str) -> int:
     return n * {"m": 1, "h": 60, "d": 1440}[unit]
 
 
-def _orbit_step_min(
-    rel_state: np.ndarray, mu: float, min_radius_km: float
-) -> int | None:
-    """Largest ladder step that sweeps at most a radian at this orbit's periapsis.
+def _orbit_steps(
+    rel: np.ndarray, mu: float, min_radius_km: float, *, flybys_only: bool = False
+) -> tuple[np.ndarray, np.ndarray]:
+    """Per row of body-relative states, the largest ladder step that sweeps at
+    most a radian at the periapsis of the craft's conic, an orbit or a flyby,
+    and whether it is a flyby.
 
-    None when the craft is not on an orbit about the body: unbound, or with a
-    periapsis under the surface (landed, landing or impacting).
+    Step 0 with a periapsis under the surface (landed, landing or impacting),
+    for a flyby the body barely bends, and for an orbit when `flybys_only`.
     """
-    r_vec, v_vec = rel_state[:3], rel_state[3:]
-    r = float(np.linalg.norm(r_vec))
-    energy = 0.5 * float(np.dot(v_vec, v_vec)) - mu / r
-    if energy >= 0:
-        return None
-    a = -mu / (2 * energy)
-    h = float(np.linalg.norm(np.cross(r_vec, v_vec)))
-    ecc = float(np.sqrt(max(0.0, 1 - h * h / (mu * a))))
-    rp = a * (1 - ecc)
-    if rp < min_radius_km:
-        return None
-    sweep_min = rp * rp / h / 60  # rp / vp, with vp = h / rp
-    return next((m for m in _STEP_LADDER_MIN if m <= sweep_min), _STEP_LADDER_MIN[-1])
+    r_vec, v_vec = rel[:, :3], rel[:, 3:]
+    r = np.linalg.norm(r_vec, axis=1)
+    energy = 0.5 * np.einsum("ij,ij->i", v_vec, v_vec) - mu / r
+    h = np.linalg.norm(np.cross(r_vec, v_vec), axis=1)
+    ecc = np.sqrt(np.maximum(0.0, 1 + 2 * energy * h * h / (mu * mu)))
+    rp = h * h / (mu * (1 + ecc))
+    flyby = ecc >= 1
+    bend_km = rp * 2 * np.arcsin(1 / np.maximum(ecc, 1))
+    ok = (
+        (h > 0)
+        & (rp >= min_radius_km)
+        & np.where(flyby, bend_km >= _FLYBY_MIN_BEND_KM, not flybys_only)
+    )
+    sweep_min = np.where(ok, rp * rp / np.where(ok, h, 1) / 60, 0)  # rp / vp
+    ladder = np.array(_STEP_LADDER_MIN)
+    fits = ladder[None, :] <= sweep_min[:, None]
+    steps = np.where(fits.any(axis=1), ladder[fits.argmax(axis=1)], ladder[-1])
+    return np.where(ok, steps, 0), flyby
 
 
 def _coarse_step_for(span_days: int) -> str:
@@ -192,17 +204,8 @@ def _radius_table_km() -> dict[int, float]:
     return out
 
 
-def compute_small_body_tables(
-    kernel_paths: list[Path],
-) -> tuple[dict[int, float], dict[int, float], dict[int, float]]:
-    """Hill radius, GM and smallest radius (km) of each probe-visited small body
-    with a GM and an ephemeris among `kernel_paths`, keyed by ephemeris id.
-
-    Each Hill radius is taken inside that body's own kernel coverage: a comet
-    kernel may cover only its encounter years. The GM and radius tables key
-    numbered asteroids by Horizons id (2_000_000 + n) where the targets use
-    the SPK id (20_000_000 + n).
-    """
+def small_body_coverage(kernel_paths: list[Path]) -> dict[int, tuple[float, float]]:
+    """First ET interval of each probe-visited small body among `kernel_paths`."""
     targets = set(SMALL_BODY_TARGET_NAIF_IDS)
     coverage: dict[int, tuple[float, float]] = {}
     for path in kernel_paths:
@@ -210,6 +213,20 @@ def compute_small_body_tables(
             if obj in targets and obj not in coverage:
                 window = spiceypy.spkcov(str(path), obj)
                 coverage[obj] = spiceypy.wnfetd(window, 0)
+    return coverage
+
+
+def compute_small_body_tables(
+    coverage: dict[int, tuple[float, float]],
+) -> tuple[dict[int, float], dict[int, float], dict[int, float]]:
+    """Hill radius, GM and smallest radius (km) of each small body with a GM and
+    an ephemeris in `coverage`, keyed by ephemeris id.
+
+    Each Hill radius is taken inside that body's own kernel coverage: a comet
+    kernel may cover only its encounter years. The GM and radius tables key
+    numbered asteroids by Horizons id (2_000_000 + n) where the targets use
+    the SPK id (20_000_000 + n).
+    """
     gm = _gm_table_km3_s2()
     radius = _radius_table_km()
     hill: dict[int, float] = {}
@@ -230,9 +247,45 @@ def compute_small_body_tables(
     return hill, gms, radii
 
 
+# Bodies are first placed once a day; the stretches between two of those that
+# cannot come within reach are never sampled finer. Relative speed is bounded by
+# 1.5 times the larger of its two ends plus the body's escape speed.
+_SCREEN_S = 86400.0
+_SCREEN_SPEED_MARGIN = 1.5
+
+
+def _relative_states(
+    craft: np.ndarray,
+    ets: np.ndarray,
+    body_states_at,
+    reach_km: float,
+    escape_km_s: float,
+) -> np.ndarray:
+    """Craft states relative to the body; NaN where it is surely beyond reach or
+    the body has no ephemeris."""
+    n = len(ets)
+    marks = np.unique(
+        np.append(np.searchsorted(ets, np.arange(ets[0], ets[-1], _SCREEN_S)), n - 1)
+    )
+    rel = np.full((n, 6), np.nan)
+    rel[marks] = craft[marks] - body_states_at(ets[marks])
+    d = np.linalg.norm(rel[marks, :3], axis=1)
+    v = np.linalg.norm(rel[marks, 3:], axis=1)
+    bound = _SCREEN_SPEED_MARGIN * np.maximum(v[:-1], v[1:]) + escape_km_s
+    closest = (d[:-1] + d[1:] - bound * np.diff(ets[marks])) / 2
+    # With no ephemeris at one end the stretch is not ruled out; at both, it is.
+    reachable = ~(closest >= reach_km) & ~(np.isnan(d[:-1]) & np.isnan(d[1:]))
+    todo = np.zeros(n, dtype=bool)
+    for a, b in zip(marks[:-1][reachable], marks[1:][reachable], strict=True):
+        todo[a + 1 : b] = True
+    if todo.any():
+        rel[todo] = craft[todo] - body_states_at(ets[todo])
+    return rel
+
+
 def _identify_refinement_windows(
     samples: list[Sample],
-    get_body_state,
+    get_body_states,
     *,
     coverage_start_iso: str,
     coverage_end_iso: str,
@@ -241,54 +294,77 @@ def _identify_refinement_windows(
     radius_table: dict[int, float],
     exclude: list[tuple[float, float]] | None = None,
     fixed_step_min: int | None = None,
+    orbits_only: bool = False,
 ) -> list[tuple[str, str, int]]:
-    """Coarse samples → `(start, end, step_min)` refinement windows.
+    """Samples → `(start, end, step_min)` refinement windows.
 
     A sample within `REFINE_HILL_FACTOR` Hill radii of a body is refined. A
-    stretch in orbit about the innermost body whose Hill sphere holds it gets
-    its own window, at the finest step that orbit needs anywhere in the
-    stretch; the rest of the run around it keeps the default step.
-    `fixed_step_min` instead sets one step for whole runs. `exclude`
-    (agency-SPK coverage) is cut out, since the synth never serves it.
+    stretch in orbit about, or flying by, the innermost body whose Hill sphere
+    holds it gets its own window, at the finest step that conic needs anywhere
+    in the stretch; the rest of the run around it keeps the default step.
+    `fixed_step_min` instead sets one step for whole runs. `orbits_only` reads
+    only Hill spheres of bodies that size a step, for a second look at samples
+    already refined. `exclude` (agency-SPK coverage) is cut out, since the
+    synth never serves it.
 
-    `get_body_state(naif_id, et)` returns the body's SSB-relative state (km, km/s).
-    Windows are clamped to the coverage minus a 1-day margin so Horizons
-    doesn't reject the fetch as out-of-coverage.
+    `get_body_states(naif_id, ets)` returns the body's SSB-relative states (km,
+    km/s), NaN rows where it has no ephemeris. Windows are clamped to the
+    coverage minus a 1-day margin so Horizons doesn't reject the fetch as
+    out-of-coverage.
     """
     if not samples:
         return []
     cov_start = datetime.fromisoformat(coverage_start_iso).date() + timedelta(days=1)
     cov_end = datetime.fromisoformat(coverage_end_iso).date() - timedelta(days=1)
-    by_size = sorted(hill_table, key=hill_table.__getitem__)
+    ets = np.array([s.et for s in samples])
+    craft = np.array([s.state for s in samples], dtype=float)
     n = len(samples)
-    near = [False] * n
-    orbit_body: list[int | None] = [None] * n
+    near = np.zeros(n, dtype=bool)
+    claimed = np.zeros(n, dtype=bool)
+    # (body, flyby): an arrival is its own run, so its finer step does not
+    # carry into the years of orbit after it.
+    orbit_body: list[tuple[int, bool] | None] = [None] * n
     orbit_step: list[int] = [REFINE_STEP_MIN] * n
-    for i, s in enumerate(samples):
-        spc = np.asarray(s.state)
-        innermost_seen = False
-        for body_id in by_size:
-            try:
-                rel = spc - np.asarray(get_body_state(body_id, s.et))
-            except spiceypy.exceptions.SpiceyError:
-                continue
-            d = float(np.linalg.norm(rel[:3]))
-            if d >= REFINE_HILL_FACTOR * hill_table[body_id]:
-                continue
-            near[i] = True
-            if fixed_step_min is not None:
-                break
-            if innermost_seen or d >= hill_table[body_id]:
-                continue
-            innermost_seen = True
-            if body_id in _STEP_EXEMPT_BODIES or body_id not in gm_table:
-                continue
-            step = _orbit_step_min(
-                rel, gm_table[body_id], radius_table.get(body_id, 0.0)
-            )
-            if step is not None:
-                orbit_body[i], orbit_step[i] = body_id, step
-    _close_orbit_gaps(orbit_body, near, [s.et for s in samples])
+    factor = 1.0 if orbits_only else REFINE_HILL_FACTOR
+    for body_id in sorted(hill_table, key=hill_table.__getitem__):
+        # About the Sun the conic is the whole cruise, not a pass to size.
+        sizes = body_id != 10 and body_id in gm_table
+        if orbits_only and not sizes:
+            continue
+        hill = hill_table[body_id]
+        radius = radius_table.get(body_id, 0.0)
+        gm = gm_table.get(body_id)
+        escape = np.sqrt(2 * gm / radius) if gm and radius else 0.0
+        rel = _relative_states(
+            craft,
+            ets,
+            lambda t, b=body_id: get_body_states(b, t),
+            factor * hill,
+            escape,
+        )
+        with np.errstate(invalid="ignore"):
+            d = np.linalg.norm(rel[:, :3], axis=1)
+            near |= d < factor * hill
+            inside = (d < hill) & ~claimed
+        if fixed_step_min is not None:
+            continue
+        claimed |= inside
+        if not sizes or not inside.any():
+            continue
+        idx = np.flatnonzero(inside)
+        steps, flyby = _orbit_steps(
+            rel[idx],
+            gm_table[body_id],
+            radius,
+            flybys_only=body_id in _BOUND_EXEMPT_BODIES,
+        )
+        sized = steps > 0
+        for i, step, is_flyby in zip(
+            idx[sized], steps[sized], flyby[sized], strict=True
+        ):
+            orbit_body[i] = (body_id, bool(is_flyby))
+            orbit_step[i] = int(step)
+    _close_orbit_gaps(orbit_body, near.tolist(), ets.tolist())
 
     windows: list[tuple[str, str, int]] = []
     i = 0
@@ -324,15 +400,20 @@ def _identify_refinement_windows(
 def _merge_windows(
     windows: list[tuple[str, str, int]],
 ) -> list[tuple[str, str, int]]:
-    """Join windows of one step that overlap or touch, so no stretch is fetched
-    twice; two runs about different bodies can need the same step."""
+    """Join windows of one step that overlap or touch, and drop any inside a
+    finer one, so no stretch is fetched twice; two runs about different bodies
+    can need the same step."""
     merged: list[tuple[str, str, int]] = []
     for a, b, step in sorted(windows, key=lambda w: (w[2], w[0])):
         if merged and merged[-1][2] == step and a <= merged[-1][1]:
             merged[-1] = (merged[-1][0], max(b, merged[-1][1]), step)
         else:
             merged.append((a, b, step))
-    return sorted(merged)
+    return sorted(
+        (a, b, step)
+        for a, b, step in merged
+        if not any(fs < step and fa <= a and b <= fb for fa, fb, fs in merged)
+    )
 
 
 # A gap of up to this long between two samples on an orbit about the same
@@ -343,7 +424,7 @@ _ORBIT_GAP_S = 56 * 86400.0
 
 
 def _close_orbit_gaps(
-    orbit_body: list[int | None], near: list[bool], ets: list[float]
+    orbit_body: list[tuple[int, bool] | None], near: list[bool], ets: list[float]
 ) -> None:
     """Give short orbit-less gaps between two samples about one body that body."""
     last: int | None = None
