@@ -38,8 +38,8 @@ import multiprocessing
 import shutil
 import time
 from collections import Counter
-from collections.abc import Callable, Generator, Iterable
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Callable, Generator
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -93,6 +93,10 @@ METADATA_FILE = "metadata.json"
 FAMILIES_FILE = "families.json"
 # The `v1` of the main export, whose texture bundles hold the planets' maps.
 TEXTURES_ROOT = EXPORT_DIR / "v1"
+# A worker holds the rows of a whole region, and the dense regions of the
+# Galactic plane sit side by side: eight of them at once outgrow the machine.
+# A Point source tile job, the heaviest, peaks at about 2.3 kB a row.
+ROWS_IN_FLIGHT = 8_000_000
 
 
 def families_file(root: Path) -> Path:
@@ -384,28 +388,67 @@ def _pool(workers: int) -> Generator[ProcessPoolExecutor | None]:
         yield pool
 
 
+def _released[J, R](task: Callable[[J], R], job: J) -> R:
+    """`task(job)`, then the Arrow memory that it freed back to the system:
+    Arrow's pool keeps it, and a worker would hold the peak of its largest job."""
+    try:
+        return task(job)
+    finally:
+        pa.default_memory_pool().release_unused()
+
+
 def _run[J, R](
-    workers: int, task: Callable[[J], R], jobs: list[J], label: str
+    workers: int,
+    task: Callable[[J], R],
+    jobs: list[J],
+    label: str,
+    rows: list[int] | None = None,
 ) -> list[R]:
-    """`task` over `jobs` in worker processes, results in job order."""
+    """`task` over `jobs` in worker processes, results in job order. `rows`
+    gives the rows that each job holds: the jobs that run together hold at
+    most ROWS_IN_FLIGHT, or are one job."""
     started = time.monotonic()
-    results = []
+    weights = rows or [0] * len(jobs)
+    results: dict[int, R] = {}
+    step = max(1, len(jobs) // 10)
+
+    def finish(index: int, result: R) -> None:
+        results[index] = result
+        if len(results) % step == 0 or len(results) == len(jobs):
+            logger.info(
+                "%s: %d of %d, %.0f s",
+                label,
+                len(results),
+                len(jobs),
+                time.monotonic() - started,
+            )
+
     with _pool(workers) as pool:
-        mapped: Iterable[R] = (
-            map(task, jobs) if pool is None else pool.map(task, jobs, chunksize=1)
-        )
-        step = max(1, len(jobs) // 10)
-        for done, result in enumerate(mapped, 1):
-            results.append(result)
-            if done % step == 0 or done == len(jobs):
-                logger.info(
-                    "%s: %d of %d, %.0f s",
-                    label,
-                    done,
-                    len(jobs),
-                    time.monotonic() - started,
-                )
-    return results
+        if pool is None:
+            for index, job in enumerate(jobs):
+                finish(index, task(job))
+        else:
+            running: dict[Future, int] = {}
+            held = 0
+
+            def wait_one() -> None:
+                nonlocal held
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in done:
+                    index = running.pop(future)
+                    held -= weights[index]
+                    finish(index, future.result())
+
+            for index, job in enumerate(jobs):
+                while running and (
+                    len(running) == workers or held + weights[index] > ROWS_IN_FLIGHT
+                ):
+                    wait_one()
+                running[pool.submit(partial(_released, task), job)] = index
+                held += weights[index]
+            while running:
+                wait_one()
+    return [results[index] for index in range(len(jobs))]
 
 
 def _previous(layout: Layout) -> tuple[dict | None, Split | None]:
@@ -513,7 +556,9 @@ def _build_tables(
             )
             for unit, found, ids in zip(units, unit_refs, unit_names, strict=True)
         ]
-        built = _run(workers, tiles.build_unit, unit_jobs, f"{slug}: tiles")
+        by_region = counts.reshape(REGION_COUNT, -1).sum(axis=1)
+        unit_rows = [int(by_region[list(unit.regions)].sum()) for unit in units]
+        built = _run(workers, tiles.build_unit, unit_jobs, f"{slug}: tiles", unit_rows)
         files = [split_file]
         rows = dropped = 0
         for result in built:
@@ -555,8 +600,11 @@ def _build_tree(
     scratch = layout.scratch
     regions = registry.table_regions(POINT_SOURCE.slug)
     jobs = [render.RowsJob(registry, r, scratch, hidden, surface_dir) for r in regions]
+    rows = registry.table_rows(POINT_SOURCE.slug)
     counts: Counter = Counter()
-    for _, region_counts in _run(workers, render.region_rows, jobs, "render rows"):
+    for _, region_counts in _run(
+        workers, render.region_rows, jobs, "render rows", [rows[r] for r in regions]
+    ):
         counts.update(region_counts)
     for reason, count in counts.items():
         logger.info("render rows: %s %d", reason, count)
@@ -815,7 +863,7 @@ def _export(
             interior_dir,
             surface_dir,
             families_dir,
-            lambda task, jobs, label: _run(workers, task, jobs, label),
+            partial(_run, workers),
         )
         problems = Problems()
         built, family_stars, names = _build_tables(

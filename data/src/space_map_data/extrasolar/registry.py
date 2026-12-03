@@ -434,6 +434,17 @@ class Registry:
             return []
         return sorted(int(path.stem) for path in directory.glob("*.parquet"))
 
+    def table_rows(self, slug: str) -> dict[int, int]:
+        """The number of rows of each region of the current table, from the
+        file footers."""
+        directory = self.table_dir(slug)
+        if directory is None:
+            return {}
+        return {
+            region: pq.ParquetFile(region_file(directory, region)).metadata.num_rows
+            for region in self.table_regions(slug)
+        }
+
     def regions(self) -> list[int]:
         """The regions that hold rows in any current table: the only ones a
         pass over the tables needs to visit."""

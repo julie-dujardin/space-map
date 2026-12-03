@@ -391,7 +391,8 @@ def region_rows(job: RegionJob) -> Counter:
     return counts
 
 
-type Runner = Callable[[Callable, list, str], list]
+# A task, its jobs, a label for the log and the rows of each job.
+type Runner = Callable[[Callable, list, str, list[int]], list]
 
 
 def write_rows(
@@ -413,8 +414,10 @@ def write_rows(
         RegionJob(registry, region, out, surface_out, families_out, stars, tables_dir)
         for region in sorted(regions)
     ]
+    rows = registry.table_rows(POINT_SOURCE.slug)
+    weights = [rows.get(job.region, 0) for job in jobs]
     counts: Counter = Counter()
-    for found in run(region_rows, jobs, "interior rows"):
+    for found in run(region_rows, jobs, "interior rows", weights):
         counts.update(found)
     for reason, n in sorted(counts.items()):
         logger.info("interior rows: %s %d", reason, n)
