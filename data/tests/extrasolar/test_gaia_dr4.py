@@ -603,6 +603,23 @@ class TestReferencedDr3Ids:
         assert old[D1] not in superseded
         assert old[D2] not in superseded
 
+    def test_only_live_unreached_ids_are_superseded(self, dr4, tmp_path):
+        root = tmp_path / "registry"
+        old = self.dr3_registry(root)
+        with IngestRun.start(root, root / "backup", *DR3_ERA_TABLES) as run:
+            run.add(DR3_ERA, [dr3_rows(run, (D1, D2, D4))])
+            run.add(HIPPARCOS, [hip_row(run)])
+            run.commit(max_retired=1)
+        assert self.status(Registry(root), old[D5]) == "retired"
+        rows, _ = read(dr4)
+        with IngestRun.start(root, root / "backup") as run:
+            run.add(GAIA_DR4, [rows])
+            run.add(HIPPARCOS, [hip_row(run)])
+            assert run._superseded is not None
+            # D2 has two probable DR4 matches; D5 retired before the switch.
+            assert run._superseded.tolist() == [old[D2]]
+            run.abort()
+
     def test_weak_matches_keep_their_ids_by_a_distance_row(self, dr4, tmp_path):
         root = tmp_path / "registry"
         old = self.dr3_registry(root)

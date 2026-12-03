@@ -875,12 +875,15 @@ class IngestRun:
                 reached.append(here[here > 0])
                 at = find_sorted(keys, here)
                 reached_roots.append(roots[at[at >= 0]])
-        reached = np.unique(np.concatenate(reached))
         # An ID that a second claim of a row joined to its object is reached
         # too, such as the Hipparcos ID of a Gaia star.
         of_roots = np.isin(roots, np.concatenate(reached_roots))
-        kept = np.union1d(reached, keys[of_roots])
-        kept = kept[kept > 0]
+        reached.append(keys[of_roots & (keys > 0)])
+        # Sorted in place with its repeats: np.unique of ~180 M IDs peaks at
+        # ~11 GB and leaves ~8 GB of the process heap behind.
+        kept = np.concatenate(reached)
+        del reached
+        kept.sort()
         wanted = pa.array([f"{c}/{r}" for c, r in sorted(replaced)])
         found = [np.zeros(0, np.int64)]
         for region in self.registry.part_regions("xids"):
@@ -894,13 +897,12 @@ class IngestRun:
             ids = np.unique(xids["id"].filter(home).to_numpy())
             # A survivor of a merge that another catalogue minted stays.
             own = ids[self.registry.live_end(ids) == ids]
-            found.append(own[find_sorted(kept, own) < 0])
-        superseded = np.unique(np.concatenate(found))
-        live = superseded[
-            ~self.registry.id_states(
-                np.unique(key_region(superseded)).tolist()
-            ).has_status(superseded, RETIRED)
-        ]
+            left = own[find_sorted(kept, own) < 0]
+            # The states of the regions at hand only: those of every region
+            # peak at ~23 GB.
+            states = self.registry.id_states(np.unique(key_region(left)).tolist())
+            found.append(left[~states.has_status(left, RETIRED)])
+        live = np.unique(np.concatenate(found))
         self._superseded = live
         self._cache.clear()
         self._cache_rows = 0
