@@ -629,6 +629,110 @@ class TestMatching:
         assert id_of(root, NAMES, "b-name") == gaia_id
 
 
+class TestClaimedKeys:
+    """The keys that rows of a pass take by a claim."""
+
+    def test_rows_of_keys_in_several_regions(self):
+        minted = [ids.encode(serial, 1, cell) for serial, cell in ((1, 5), (2, CELL))]
+        pending = engine.pending_key(0, 7, np.array([0, 3])).tolist()
+        keys = [minted[0], pending[0], minted[1], pending[1]]
+        claimed = engine._Claimed()
+        claimed.add(np.array(keys[:2]), np.array([10, 11]))
+        claimed.add(np.array(keys[2:]), np.array([12, 13]))
+        other = [ids.encode(3, 1, CELL), *engine.pending_key(0, 7, np.array([1]))]
+        found = claimed.rows(np.array([*keys, *other]))
+        assert len(claimed) == 4 and found.tolist() == [10, 11, 12, 13, -1, -1]
+        claimed.clear()
+        assert len(claimed) == 0 and claimed.rows(np.array(keys)).tolist() == [-1] * 4
+
+    def test_a_conflict_names_the_row_of_another_region(self, root, backup):
+        (ra_a, dec_a), (ra_b, dec_b) = straddle(100)
+        gaia = gaia_rows([{"id": 1, "ra": ra_a, "dec": dec_a, "mag": 3.0}])
+        both = [claim("gaia", "dr3", 1)]
+        hip = hip_rows(
+            [
+                {"id": 5, "ra": ra_a, "dec": dec_a, "mag": 3.0, "claims": both},
+                {"id": 6, "ra": ra_b, "dec": dec_b, "mag": 3.0, "claims": both},
+            ]
+        )
+        region_b = int(sky.region_of(sky.cells(np.array([ra_b]), np.array([dec_b])))[0])
+        first, second = (5, 6) if 100 < region_b else (6, 5)
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(GAIA, [gaia])
+            run.add(HIP, [hip])
+            assert [text.split(" → ")[0] for text in run.conflicts] == [
+                f"hip/2007/{second} claims gaia/dr3/1"
+            ]
+            assert run.conflicts[0].endswith(
+                f"which hip/2007/{first} took in this pass"
+            )
+            run.commit()
+        assert id_of(root, HIP, first) == id_of(root, GAIA, 1) != 0
+
+    def test_the_pass_frees_them(self, root, backup):
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            hip = hip_rows([star(5, 100, mag=3.0, claims=[claim("gaia", "dr3", 1)])])
+            assert run.add(HIP, [hip])["by_claim"] == 1
+            assert len(run.passes[1].claimed) == 0
+            run.commit()
+
+
+class TestAnIdFollowsItsStar:
+    """ID R was minted for DR3 star 2. HIP 7 sits on it and claims DR3 star 1,
+    its close companion, which the first ingest left out. At the switch to
+    DR4, the row that claims star 2 keeps R, whatever the order of the rows;
+    the row of star 1 gets an ID of its own."""
+
+    def switch(self, root, backup, ingest, strong: dict, weak: dict) -> tuple:
+        hip = hip_rows([{**strong, "id": 7, "claims": [claim("gaia", "dr3", 1)]}])
+        ingest([(GAIA_SUBSET, gaia_rows([{**strong, "id": 2}])), (HIP, hip)])
+        id_ = id_of(root, GAIA, 2)
+        assert id_ != 0 and id_of(root, GAIA, 1) == id_ == id_of(root, HIP, 7)
+        strong["claims"] = [claim("gaia", "dr3", 2)]
+        weak["claims"] = [claim("gaia", "dr3", 1), claim("hip", "2007", 7)]
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(GAIA_NEXT, [gaia_rows([weak, strong])])
+            counts = run.add(HIP, [hip])
+            conflicts = list(run.conflicts)
+            run.commit()
+        assert counts["by_id"] == 1
+        return id_, conflicts
+
+    def check(self, root, id_, conflicts, strong: int, weak: int) -> None:
+        assert id_of(root, GAIA_NEXT, strong) == id_ == id_of(root, HIP, 7)
+        assert id_of(root, GAIA_NEXT, weak) not in (0, id_)
+        assert conflicts == [
+            f"gaia/dr4/{weak} claims {text} → {id_}, which gaia/dr4/{strong}"
+            " claims by the id that minted it"
+            for text in ("gaia/dr3/1", "hip/2007/7")
+        ]
+
+    @pytest.mark.parametrize(("strong", "weak"), [(20, 10), (10, 20)])
+    def test_in_one_region(self, root, backup, ingest, strong, weak):
+        id_, conflicts = self.switch(
+            root,
+            backup,
+            ingest,
+            star(strong, mag=5.0),
+            star(weak, 0.5, mag=6.0),
+        )
+        self.check(root, id_, conflicts, strong, weak)
+
+    @pytest.mark.parametrize("swap", [False, True])
+    def test_across_a_region_edge(self, root, backup, ingest, swap):
+        places = straddle(100)
+        (ra_s, dec_s), (ra_w, dec_w) = places[::-1] if swap else places
+        id_, conflicts = self.switch(
+            root,
+            backup,
+            ingest,
+            {"id": 20, "ra": ra_s, "dec": dec_s, "mag": 5.0},
+            {"id": 10, "ra": ra_w, "dec": dec_w, "mag": 6.0},
+        )
+        self.check(root, id_, conflicts, 20, 10)
+
+
 class TestMerges:
     """A duplicate found later: the older ID survives, then the lower number."""
 

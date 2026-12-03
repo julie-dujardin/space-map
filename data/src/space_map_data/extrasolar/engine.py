@@ -44,7 +44,9 @@ claims, and the ingest logs each one.
 
 A source can supersede an older release of its catalogue, such as Gaia DR4
 of DR3. Its rows claim the old ids of the stars they match with certainty.
-Its passes run first. At the first ingest that runs the new source, a
+An ID follows the star it was minted for: a claim of the old id that minted
+it outranks a claim of its other ids, whatever the row order. Its passes run
+first. At the first ingest that runs the new source, a
 registry ID that the old release minted and whose object no row of these
 passes reached is then superseded: no id, claim or position of a later pass
 reaches it, the old release's own pass included, so it has no row and
@@ -251,6 +253,8 @@ VIEW_XIDS = pa.schema(
         ("catalogue_id", pa.string()),
         (KEY, pa.int64()),
         ("order", pa.int64()),
+        # True where this id minted its ID.
+        ("mint", pa.bool_()),
     ]
 )
 INHERITED = pa.schema(
@@ -370,6 +374,51 @@ def _candidates(table: pa.Table) -> pa.Table:
     return pa.table(columns, schema=CANDIDATES).take(np.argsort(fine, kind="stable"))
 
 
+class _Claimed:
+    """Keys that rows of a pass took by a claim, each with its row as
+    (region << _ROW_BITS | sorted row).
+
+    A switch of Gaia releases claims ~180 M keys, so they are sorted arrays
+    by key region: 16 bytes a key.
+    """
+
+    def __init__(self) -> None:
+        self._keys: dict[int, np.ndarray] = {}
+        self._rows: dict[int, np.ndarray] = {}
+
+    def __len__(self) -> int:
+        return sum(keys.size for keys in self._keys.values())
+
+    def add(self, keys: np.ndarray, rows: np.ndarray) -> None:
+        """Add keys that it does not hold yet."""
+        keys, rows = np.asarray(keys, np.int64), np.asarray(rows, np.int64)
+        regions = key_region(keys)
+        for region in np.unique(regions).tolist():
+            here = regions == region
+            empty = np.zeros(0, np.int64)
+            all_keys = np.concatenate([self._keys.get(region, empty), keys[here]])
+            all_rows = np.concatenate([self._rows.get(region, empty), rows[here]])
+            order = np.argsort(all_keys)
+            self._keys[region], self._rows[region] = all_keys[order], all_rows[order]
+
+    def rows(self, keys: np.ndarray) -> np.ndarray:
+        """The row that took each key, -1 where none did."""
+        keys = np.asarray(keys, np.int64)
+        found = np.full(keys.size, -1, np.int64)
+        regions = key_region(keys)
+        for region in np.unique(regions).tolist():
+            if region in self._keys:
+                here = np.flatnonzero(regions == region)
+                found[here] = map_sorted(
+                    self._keys[region], self._rows[region], keys[here], -1
+                )
+        return found
+
+    def clear(self) -> None:
+        self._keys.clear()
+        self._rows.clear()
+
+
 @dataclass(frozen=True)
 class Source:
     """A catalogue release that feeds the registry and the tables."""
@@ -413,7 +462,7 @@ class PassState:
     batches: int = 0
     counts: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     # Keys that a row of this pass took by a claim, with that row.
-    claimed: dict[int, str] = field(default_factory=dict)
+    claimed: _Claimed = field(default_factory=lambda: _Claimed())
     # The row of a source of labels that took or moved each key, by (key,
     # claim) of each of its claims of it.
     took: dict[tuple[int, str], str] = field(default_factory=dict)
@@ -428,6 +477,13 @@ class PassState:
     pair_rows: list[np.ndarray] = field(default_factory=list)
     pair_keys: list[np.ndarray] = field(default_factory=list)
     pair_scores: list[np.ndarray] = field(default_factory=list)
+
+
+def _row_name(source: Source, row_id: str | None) -> str:
+    # A row of a distance catalogue has no id of its own.
+    if row_id is None:
+        return f"a row of {source.catalogue}/{source.release}"
+    return f"{source.catalogue}/{source.release}/{row_id}"
 
 
 @dataclass
@@ -805,17 +861,24 @@ class IngestRun:
         if not replaced:
             self._superseded = np.zeros(0, np.int64)
             return
-        reached = [np.zeros(0, np.int64)]
+        joined = self._join()[0]
+        keys = np.fromiter(joined, np.int64, len(joined))
+        order = np.argsort(keys)
+        keys = keys[order]
+        roots = np.fromiter(joined.values(), np.int64, len(joined))[order]
+        # Per region, only the minted IDs and the roots of joined keys: a
+        # switch of Gaia releases reaches ~270 M keys.
+        reached, reached_roots = [np.zeros(0, np.int64)], [np.zeros(0, np.int64)]
         for state in self.passes:
             for region in state.regions:
-                reached.append(self._read_keys(state.number, region))
+                here = np.unique(self._read_keys(state.number, region))
+                reached.append(here[here > 0])
+                at = find_sorted(keys, here)
+                reached_roots.append(roots[at[at >= 0]])
         reached = np.unique(np.concatenate(reached))
         # An ID that a second claim of a row joined to its object is reached
         # too, such as the Hipparcos ID of a Gaia star.
-        roots = np.unique(self._object_root(reached))
-        joined = self._join()[0]
-        keys = np.fromiter(joined, np.int64, len(joined))
-        of_roots = np.isin(np.fromiter(joined.values(), np.int64, len(joined)), roots)
+        of_roots = np.isin(roots, np.concatenate(reached_roots))
         kept = np.union1d(reached, keys[of_roots])
         kept = kept[kept > 0]
         wanted = pa.array([f"{c}/{r}" for c, r in sorted(replaced)])
@@ -831,7 +894,7 @@ class IngestRun:
             ids = np.unique(xids["id"].filter(home).to_numpy())
             # A survivor of a merge that another catalogue minted stays.
             own = ids[self.registry.live_end(ids) == ids]
-            found.append(own[~np.isin(own, kept)])
+            found.append(own[find_sorted(kept, own) < 0])
         superseded = np.unique(np.concatenate(found))
         live = superseded[
             ~self.registry.id_states(
@@ -983,7 +1046,7 @@ class IngestRun:
             if entry is None:
                 xids = registry.read_xids(
                     region,
-                    ["catalogue", "release", "catalogue_id", "id", "ingest"],
+                    ["catalogue", "release", "catalogue_id", "id", "ingest", "link"],
                     rebuild=True,
                 )
                 keys = registry.live_end(xids["id"].to_numpy())
@@ -994,6 +1057,7 @@ class IngestRun:
                         xids["catalogue_id"],
                         pa.array(keys, pa.int64()),
                         xids["ingest"].cast(pa.int64()),
+                        pc.equal(xids["link"], MINT).fill_null(False),
                     ],
                     schema=VIEW_XIDS,
                 )
@@ -1042,9 +1106,14 @@ class IngestRun:
                 for base in earlier
                 for path in sorted((base / "xids" / f"{region:03d}").glob("*.parquet"))
             ]
-            xids = read_parquet(files, RUN_XIDS, VIEW_XIDS.names[:4])
-            xids = xids.append_column(
-                "order", pa.array(np.full(xids.num_rows, self.ingest), pa.int64())
+            xids = read_parquet(files, RUN_XIDS, [*VIEW_XIDS.names[:4], "link"])
+            xids = pa.table(
+                [
+                    *xids.columns[:4],
+                    pa.array(np.full(xids.num_rows, self.ingest), pa.int64()),
+                    pc.equal(xids["link"], MINT).fill_null(False),
+                ],
+                schema=VIEW_XIDS,
             )
             entry = (xids, None)
             self._run_cache_rows += xids.num_rows
@@ -1396,18 +1465,30 @@ class IngestRun:
             hit[lost] = 0
             usable[lost] = False
 
+        claim_texts = pc.binary_join_element_wise(catalogue, release, claimed_id, "/")
         # No old link of a source that is not permanent holds.
         holders: set[int] = set()
+        outranked: dict[int, str] = {}
         if view is not None:
             targets = np.unique(hit[hit != 0])
-            held = view.with_keys(targets).holds([own], targets)
-            holders = set(targets[held].tolist())
+            near = view.with_keys(targets)
+            holders = set(targets[near.holds([own], targets)].tolist())
+            if source.supersedes:
+                outranked = self._outranked(state, near, parent, hit, claim_texts, keys)
         starts = np.flatnonzero(np.r_[True, parent[1:] != parent[:-1]])
         ends = np.r_[starts[1:], parent.size]
         row_ids = rows["catalogue_id"].take(parent[starts]).to_pylist()
-        texts = pc.binary_join_element_wise(
-            catalogue, release, claimed_id, "/"
-        ).to_pylist()
+        texts = claim_texts.to_pylist()
+        before = state.claimed.rows(hit)
+        # The keys that rows of this region take, by sorted row.
+        here: dict[int, int] = {}
+
+        def taker(c: int) -> str:
+            target = int(hit[c])
+            if target in here:
+                return _row_name(source, rows["catalogue_id"][here[target]].as_py())
+            return self._claimant(state, int(before[c]))
+
         moves = source.labels and source.permanent
         # Only the claims of a minting row in the source's own catalogue move:
         # those of other catalogues name objects that are not the source's.
@@ -1422,12 +1503,7 @@ class IngestRun:
         for start, end, row_id in zip(starts, ends, row_ids):
             at = int(parent[start])
             own_key = int(keys[at])
-            # A row of a distance catalogue has no id of its own.
-            name = (
-                f"a row of {source.catalogue}/{source.release}"
-                if row_id is None
-                else f"{source.catalogue}/{source.release}/{row_id}"
-            )
+            name = _row_name(source, row_id)
             # A rejected link is a conflict. It never joins two objects.
             links: dict[int, str] = {}
             # The claims of each object that another row took, if they can
@@ -1437,13 +1513,19 @@ class IngestRun:
                 target = int(hit[c])
                 if not target or target == own_key or target in links:
                     continue
-                if target in state.claimed:
+                if c in outranked:
+                    self._conflict(
+                        f"{name} claims {texts[c]} → {target}, which"
+                        f" {outranked[c]} claims by the id that minted it"
+                    )
+                    state.counts["outranked"] += 1
+                elif target in here or before[c] >= 0:
                     if movable[c]:
                         taken[target].setdefault(texts[c], c)
                         continue
                     self._conflict(
                         f"{name} claims {texts[c]} → {target}, which"
-                        f" {state.claimed[target]} took in this pass"
+                        f" {taker(c)} took in this pass"
                     )
                 elif target in holders:
                     self._conflict(
@@ -1471,7 +1553,7 @@ class IngestRun:
                     else:
                         self._move(
                             f"{name} claims {text} → {target}, which"
-                            f" {state.claimed[target]} took in this pass"
+                            f" {taker(by_text[text])} took in this pass"
                         )
                         state.took[target, text] = name
                 if not sharing:
@@ -1486,7 +1568,7 @@ class IngestRun:
                 if mints[at] and primary < 0:
                     self.mintable_joins.add(primary)
             for target in links:
-                state.claimed[target] = name
+                here[target] = at
             if moves:
                 state.took.update(
                     ((int(hit[c]), texts[c]), name)
@@ -1507,6 +1589,10 @@ class IngestRun:
                     self._union(
                         view, primary, target, None if source.labels else own, evidence
                     )
+        state.claimed.add(
+            np.fromiter(here, np.int64, len(here)),
+            (region << _ROW_BITS) | np.fromiter(here.values(), np.int64, len(here)),
+        )
 
         def of(at: np.ndarray) -> pa.Table | None:
             if not at.size:
@@ -1526,6 +1612,89 @@ class IngestRun:
             return claim_hit, None, None
         missed = np.flatnonzero((hit == 0) & usable)
         return claim_hit, of(missed), of(np.array(moved, np.int64))
+
+    def _outranked(
+        self,
+        state: PassState,
+        near: _View,
+        parent: np.ndarray,
+        hit: np.ndarray,
+        texts: pa.Array,
+        keys: np.ndarray,
+    ) -> dict[int, str]:
+        """The claims that a claim of another row of the pass outranks, with
+        that row's name.
+
+        An ID follows the star it was minted for: a claim of the id of a
+        superseded release that minted an ID outranks a claim of its other
+        ids, whatever the row order.
+        """
+        source = state.source
+        minting = near.xids.filter(near.xids["mint"])
+        released = pc.binary_join_element_wise(
+            minting["catalogue"], minting["release"], "/"
+        )
+        old = pa.array([f"{c}/{r}" for c, r in source.supersedes], pa.string())
+        minting = minting.filter(pc.is_in(released, value_set=old))
+        if not minting.num_rows:
+            return {}
+        minted = pc.binary_join_element_wise(
+            minting["catalogue"], minting["release"], minting["catalogue_id"], "/"
+        )
+        strong = pc.is_in(texts, value_set=minted).fill_null(False)
+        strong = strong.to_numpy(zero_copy_only=False)
+        mint_keys = minting[KEY].to_numpy()
+        # Only claims of other objects can link: see `_claims`.
+        maybe = np.isin(hit, mint_keys) & ~strong & (hit != keys[parent])
+        weak: list[int] = []
+        for c in np.flatnonzero(maybe).tolist():
+            lo, hi = (
+                np.searchsorted(parent, parent[c], side="left"),
+                np.searchsorted(parent, parent[c], side="right"),
+            )
+            if not (strong[lo:hi] & (hit[lo:hi] == hit[c])).any():
+                weak.append(c)
+        if not weak:
+            return {}
+        texts_of: dict[int, list[str]] = defaultdict(list)
+        for key, text in zip(mint_keys.tolist(), minted.to_pylist()):
+            texts_of[key].append(text)
+        wanted = {text for c in weak for text in texts_of[int(hit[c])]}
+        # A row whose claim reaches the ID's xids sits in their neighbourhood.
+        regions = {
+            neighbour
+            for region in np.unique(key_region(hit[weak])).tolist()
+            for neighbour in self._hood(region)
+        } & state.regions
+        by: dict[str, str] = {}
+        for region in sorted(regions):
+            rows = self._staged(state.number, region, ["catalogue_id", "claims"])
+            claims = rows["claims"].combine_chunks()
+            flat = pc.list_flatten(claims)
+            named = pc.binary_join_element_wise(
+                flat.field("catalogue"),
+                flat.field("release"),
+                flat.field("catalogue_id"),
+                "/",
+            )
+            at = pc.is_in(named, value_set=pa.array(sorted(wanted), pa.string()))
+            at = np.flatnonzero(at.fill_null(False).to_numpy(zero_copy_only=False))
+            row_ids = rows["catalogue_id"].take(pc.list_parent_indices(claims).take(at))
+            for text, row_id in zip(named.take(at).to_pylist(), row_ids.to_pylist()):
+                by.setdefault(text, _row_name(source, row_id))
+        found = {}
+        for c in weak:
+            claimants = [by[t] for t in texts_of[int(hit[c])] if t in by]
+            if claimants:
+                found[c] = claimants[0]
+        return found
+
+    def _claimant(self, state: PassState, row: int) -> str:
+        """The name of a row of the pass, given as (region << _ROW_BITS |
+        sorted row)."""
+        rows, _ = self._match_rows(state.number, row >> _ROW_BITS, ["catalogue_id"])
+        row_id = rows["catalogue_id"][row & ((1 << _ROW_BITS) - 1)].as_py()
+        return _row_name(state.source, row_id)
 
     def _cited(self, claim: str) -> str:
         work = self.citations.get(claim)
@@ -1682,7 +1851,7 @@ class IngestRun:
         own = (source.catalogue, source.release)
         keep = ~(
             near.holds([own, *self._claim_only(source)], pair_keys)
-            | np.isin(pair_keys, np.array(list(state.claimed), np.int64))
+            | (state.claimed.rows(pair_keys) >= 0)
         )
         if misses is not None:
             missed_row = misses["row"].to_numpy()
@@ -1816,6 +1985,9 @@ class IngestRun:
         """Assign the position pairs of the pass, and record the claimed ids."""
         if state.pair_rows:
             self._assign_pairs(state)
+        # The pass state stays for the commit, and these hold a key per row.
+        state.claimed.clear()
+        state.took.clear()
         source = state.source
         for region in sorted(state.regions):
             paths = [
@@ -1858,7 +2030,7 @@ class IngestRun:
         keys = np.concatenate(state.pair_keys)
         scores = np.concatenate(state.pair_scores)
         all_refs = np.unique(refs)
-        keep = ~np.isin(keys, list(state.claimed))
+        keep = state.claimed.rows(keys) < 0
         refs, keys, scores = refs[keep], keys[keep], scores[keep]
         kept = assign(refs, keys, scores)
         order = np.argsort(refs[kept])
