@@ -926,7 +926,7 @@ class Drawer:
             self._add(self.point_node[int(key)], item, False)
             if row["nss_solution_type"] in ASTROMETRIC:
                 case = "a relative orbit" if item.a_au else "a photocentre only"
-                self.counts[f"Gaia DR3 astrometric orbits on a pair: {case}"] += 1
+                self.counts[f"Gaia astrometric orbits on a pair: {case}"] += 1
 
     # Orbits
 

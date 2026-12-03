@@ -29,8 +29,8 @@ from space_map_data.extrasolar.sources.gaia import (
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
 from tests.extrasolar.conftest import table_rows
 from tests.extrasolar.test_distances import cds_file, readme
+from tests.extrasolar.test_gaia_orbits import solution, solutions
 from tests.extrasolar.test_stars import (
-    NO_ORBITS,
     REGION,
     dr4_reader,
     dr4_star,
@@ -127,19 +127,18 @@ def dr4(tmp_path: Path) -> Path:
             }
         ),
     )
-    nss = {"source_id": [E, F], "parallax": [20.0, 1.0], "parallax_error": [0.5, 0.5]}
-    nss |= {name: [1.0, 1.0] for name in ("pmra", "pmra_error", "pmdec", "pmdec_error")}
+    motion = {name: 1.0 for name in ("pmra", "pmra_error", "pmdec", "pmdec_error")}
     write_region(
         root / "nss_two_body_orbit",
         f"NssTwoBodyOrbit_{REGION}.parquet",
-        pa.table(
-            {
-                k: pa.array(v, pa.int64() if k == "source_id" else pa.float64())
-                for k, v in nss.items()
-            }
+        solutions(
+            [
+                solution(E, "Orbital", parallax=20.0, parallax_error=0.5, **motion),
+                solution(F, "SB1", parallax=1.0, parallax_error=0.5, **motion),
+            ]
         ),
     )
-    for table in (*gaia.AP_TABLES, "nss_acceleration_astro"):
+    for table in (*gaia.AP_TABLES, "nss_acceleration_astro", "nss_masses"):
         empty_table(root / table)
     return tmp_path
 
@@ -148,7 +147,6 @@ def reader(tmp_path: Path, best: BestNeighbours = NO_BEST) -> GaiaReader:
     return GaiaReader(
         best,
         dr4_dir=tmp_path / "gdr4",
-        orbits=NO_ORBITS,
         workers=2,
     )
 
@@ -270,7 +268,7 @@ class TestReader:
             gaia.SOURCE_TABLE,
             gaia.NEIGHBOURHOOD_TABLE,
             *gaia.AP_TABLES,
-            *gaia.NSS_TABLES,
+            *gaia.NSS_READ,
         ):
             (directory / table).mkdir(parents=True, exist_ok=True)
             metadata = directory / table / "metadata.json"

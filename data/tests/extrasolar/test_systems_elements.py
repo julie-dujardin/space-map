@@ -8,7 +8,6 @@ import pyarrow.compute as pc
 import pytest
 
 from space_map_data.constants.stars import binaries
-from space_map_data.extrasolar import frame
 from space_map_data.extrasolar.systems import elements, orbits
 from tests.download.orbit_catalogue_files import MSC_LINES
 from tests.extrasolar.systems_fakes import (
@@ -161,19 +160,8 @@ class TestConventions:
         item = elements.catalogue_elements(row)
         assert item is not None and item.arg_periastron == row["arg_periastron"]
 
-    def test_thiele_innes_both_ways(self):
-        a0, i, node, omega = 3.0, 60.0, 30.0, 100.0
-        p, q = frame.orbit_axes(i, node, omega)
-        # North and east of P and Q, times a0: A, B and F, G.
-        a, b, f, g = a0 * p[0], a0 * p[1], a0 * q[0], a0 * q[1]
-        assert elements.thiele_innes(a, b, f, g) == pytest.approx((a0, i, node, omega))
-
     def test_a_photocentre_needs_the_flux_ratio(self):
-        orbit = KEPLER_16_GAIA | {
-            "nss_solution_type": "Orbital",
-            "c_thiele_innes": None,
-            "h_thiele_innes": None,
-        }
+        orbit = KEPLER_16_GAIA | {"nss_solution_type": "Orbital"}
         without = elements.gaia_elements(orbit | {"fluxratio": None}, 0)
         assert without is not None
         assert without.arg_periastron is None and without.a_au is None
@@ -182,8 +170,7 @@ class TestConventions:
         with_flux = elements.gaia_elements(orbit, 0)
         assert with_flux is not None and with_flux.a_au is not None
         gaia = KEPLER_16_GAIA
-        a, b, f, g = (gaia[f"{name}_thiele_innes"] for name in "abfg")
-        a0, _, _, omega = elements.thiele_innes(a, b, f, g)
+        a0, omega = gaia["semi_major_axis"], gaia["arg_periastron"]
         share = gaia["m2"] / (gaia["m1"] + gaia["m2"])
         light = gaia["fluxratio"] / (1 + gaia["fluxratio"])
         assert with_flux.a_au == pytest.approx(a0 / (share - light) / 13.19352913)
@@ -195,3 +182,87 @@ class TestConventions:
         )
         assert item is not None
         assert item.inclination is None and item.arg_periastron == 190.0
+
+
+# A Gaia DR4 orbit row with round Campbell elements.
+DR4_ORBIT = KEPLER_16_GAIA | {
+    "nss_solution_type": "Orbital",
+    "semi_major_axis": 3.0,
+    "inclination": 60.0,
+    "pos_ascending_node": 30.0,
+    "arg_periastron": 100.0,
+    "t_periastron": 10.0,
+}
+
+
+class TestGaiaDr4:
+    """Gaia orbits: the Campbell elements and the J2017.5 periastron times."""
+
+    def test_an_orbital_solution_takes_its_campbell_elements(self):
+        item = elements.gaia_elements(DR4_ORBIT | {"fluxratio": None}, 0)
+        assert item is not None
+        assert (item.inclination, item.node) == (60.0, 30.0)
+        assert not item.node_ascending and item.arg_periastron is None
+
+    def test_the_velocities_fix_the_ascending_node(self):
+        orbit = DR4_ORBIT | {"nss_solution_type": "AstroSpectroSB1"}
+        item = elements.gaia_elements(orbit, 0)
+        assert item is not None and item.node_ascending and item.omega_fixed
+        assert item.node == 30.0
+        # The published ω is the primary's.
+        assert item.arg_periastron == 280.0
+
+    def test_the_photocentre_gives_the_relative_orbit(self):
+        item = elements.gaia_elements(DR4_ORBIT, 0)
+        assert item is not None
+        gaia = KEPLER_16_GAIA
+        share = gaia["m2"] / (gaia["m1"] + gaia["m2"])
+        light = gaia["fluxratio"] / (1 + gaia["fluxratio"])
+        parallax = gaia["parallax_nss"]
+        assert item.a_au == pytest.approx(3.0 / (share - light) / parallax)
+        assert item.arg_periastron == 280.0
+
+    def test_the_angles_are_normalised(self):
+        orbit = DR4_ORBIT | {"nss_solution_type": "AstroSpectroSB1"}
+        item = elements.gaia_elements(orbit | {"arg_periastron": -40.0}, 0)
+        assert item is not None and item.node == 30.0
+        # The primary's -40° is the secondary's 140°.
+        assert item.arg_periastron == pytest.approx(140.0)
+        found = elements.campbell(orbit | {"arg_periastron": -40.0})
+        assert found is not None and found[3] == 320.0
+
+    def test_a_node_without_velocities_folds_with_omega(self):
+        found = elements.campbell(
+            DR4_ORBIT | {"pos_ascending_node": 250.0, "arg_periastron": -40.0}
+        )
+        assert found is not None
+        assert found[2:] == (70.0, 140.0, False)
+
+    def test_esinw_and_ecosw_give_e_and_omega(self):
+        orbit = DR4_ORBIT | {
+            "nss_solution_type": "EclipsingBinary",
+            "eccentricity": None,
+            "arg_periastron": None,
+            "esinw": 0.3,
+            "ecosw": -0.4,
+        }
+        item = elements.gaia_elements(orbit, 0)
+        assert item is not None
+        assert item.eccentricity == pytest.approx(0.5)
+        omega = math.degrees(math.atan2(0.3, -0.4))
+        # Gaia's ω is the primary's; the drawn one is the secondary's.
+        assert item.arg_periastron == pytest.approx((omega + 180) % 360)
+        assert "esinw" in elements.GAIA_ELEMENTS
+
+    def test_a_vimo_axis_is_the_variable_star(self):
+        item = elements.gaia_elements(DR4_ORBIT | {"nss_solution_type": "VIMO"}, 0)
+        assert item is not None and item.inclination == 60.0
+        assert item.a_au is None and item.arg_periastron is None
+
+    def test_no_campbell_elements_no_orbit(self):
+        assert elements.gaia_elements(DR4_ORBIT | {"semi_major_axis": None}, 0) is None
+
+    def test_the_periastron_counts_from_j2017_5(self):
+        item = elements.gaia_elements(DR4_ORBIT, 0)
+        assert item is not None
+        assert item.epoch == pytest.approx(2_457_936.875 + 10.0)

@@ -88,6 +88,7 @@ from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SIMBAD_HIP
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.systems.ingest import (
+    SYSTEM_ORBIT_COLUMNS,
     add_systems,
     check_inputs,
     read_inputs,
@@ -170,7 +171,7 @@ def ingest(
     best = best.with_pairs(
         simbad.handed_neighbours(simbad_list, handed, _hip_best(best))
     )
-    reader = GaiaReader(best, workers=workers)
+    reader = GaiaReader(best, workers=workers, orbit_columns=SYSTEM_ORBIT_COLUMNS)
     regions = reader.regions(limit)
     ranges = None if limit is None else [region_range(r) for r in regions]
     hip_stars = hipparcos.read_stars()

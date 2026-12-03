@@ -12,10 +12,10 @@ their match positions are at `sky.GAIA_EPOCH`.
 A DR4 row and a DR3 star are one star when `dr3_neighbourhood` pairs them with
 certainty (see `Neighbourhood`). The DR4 row then claims the DR3 id, so the
 star keeps its ID. The DR3 id is a link: it gives the Hipparcos best
-neighbour, the catalogues held as `SourceTable`s and the DR3 orbits of table
-2. No other DR3 value joins a DR4 row. A positionable DR4 star mints when it
-passes `dr4_quality`. Stars that fail stay as rows that mint only when
-another catalogue claims them.
+neighbour and the catalogues held as `SourceTable`s. No other DR3 value joins
+a DR4 row. A DR4 row takes its DR4 orbit of table 2 (`gaia_orbits`). A
+positionable DR4 star mints when it passes `dr4_quality`. Stars that fail stay
+as rows that mint only when another catalogue claims them.
 
 GAIA_DR3_NAMED gives the Gaia DR3 rows of the SIMBAD stars and the planet
 hosts that no positionable DR4 row claims. They also get the DR3 fidelity,
@@ -37,6 +37,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pyarrow as pa
@@ -57,7 +58,11 @@ from space_map_data.download.providers.stars import (
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.sources import gaia_orbits
-from space_map_data.extrasolar.sources.gaia_orbits import Orbits, part_paths
+from space_map_data.extrasolar.sources.gaia_orbits import (
+    Orbits,
+    merge_reports,
+    part_paths,
+)
 from space_map_data.extrasolar.tables import CROSS_ID, POINT_SOURCE
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
@@ -93,6 +98,8 @@ SOURCE_TABLE = gaia_source.BASE_TABLE
 NEIGHBOURHOOD_TABLE = "dr3_neighbourhood"
 AP_TABLES = ("ap_xp", "ap_rvs", "ap_hot", "ap_emission")
 NSS_TABLES = gaia_source.NSS_ORIGINS_WITHOUT_PARALLAX
+# The NSS tables that the ingest reads.
+NSS_READ = (*NSS_TABLES, gaia_orbits.MASSES_TABLE)
 DR3_SOURCE_DIR = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH
 FIDELITY_DIR = gaia_bulk.OUT_DIR / gaia_fidelity.TABLE_PATH
 GOLDEN_SAMPLE_DIR = gaia_bulk.OUT_DIR / gaia_oba_golden_sample.TABLE_PATH
@@ -238,7 +245,7 @@ def check_downloads(directory: Path = DR4_DIR) -> None:
     when an AP or NSS table was reduced from other `gaia_source` files. A
     missing region would retire the IDs of its stars for good."""
     metadata = {}
-    for table in (SOURCE_TABLE, NEIGHBOURHOOD_TABLE, *AP_TABLES, *NSS_TABLES):
+    for table in (SOURCE_TABLE, NEIGHBOURHOOD_TABLE, *AP_TABLES, *NSS_READ):
         path = directory / table / "metadata.json"
         metadata[table] = json.loads(path.read_text()) if path.exists() else {}
         if metadata[table].get("complete") is not True:
@@ -246,7 +253,7 @@ def check_downloads(directory: Path = DR4_DIR) -> None:
                 f"{directory / table}: no complete download; download {table} first"
             )
     digest = gaia_source.current_stars_digest(directory / SOURCE_TABLE)
-    for table in (*AP_TABLES, *NSS_TABLES):
+    for table in (*AP_TABLES, *NSS_READ):
         if metadata[table].get("stars_digest") != digest:
             raise FileNotFoundError(
                 f"{directory / table}: reduced from other gaia_source files;"
@@ -775,7 +782,7 @@ def engine_rows(
         *ASTROPHYSICAL_COLUMNS,
         *FLAME_SPEC_COLUMNS,
         *GSPSPEC_CALIBRATED,
-        *gaia_orbits.COLUMNS,
+        *(gaia_orbits.COLUMNS if release == GAIA_DR4.release else ()),
         *(DR3_VALUE_COLUMNS if release == DR3[1] else ()),
     )
     columns |= {name: stars[name] for name in names}
@@ -869,6 +876,22 @@ def _ap_rows(path: Path | None, names: Sequence[str]) -> pa.Table:
     return pa.schema([("source_id", pa.int64()), *fields]).empty_table()
 
 
+class RegionRead(NamedTuple):
+    """The pass rows of a DR4 region and what the batches collect of it."""
+
+    rows: pa.Table
+    counts: Counter
+    # The DR3 sources that its positionable rows claim, sorted.
+    claimed: np.ndarray
+    # The subset of `claimed` whose row fails `dr4_quality`.
+    failing: np.ndarray
+    # The DR3 sources that its rows without a 5σ parallax claim, sorted.
+    weak: np.ndarray
+    orbit_report: dict
+    # Its orbits, with `source_id` and `GaiaReader.orbit_columns`.
+    orbits: pa.Table
+
+
 @dataclass
 class GaiaReader:
     """Reads the Gaia DR4 regions on a thread pool and counts what it gives."""
@@ -877,15 +900,14 @@ class GaiaReader:
     dr4_dir: Path = DR4_DIR
     fidelity_dir: Path = FIDELITY_DIR
     golden_sample_dir: Path = GOLDEN_SAMPLE_DIR
-    orbit_dir: Path = gaia_orbits.ORBIT_DIR
-    masses_dir: Path = gaia_orbits.MASSES_DIR
     # The catalogues that join by DR3 source_id from memory.
     joined: tuple[SourceTable, ...] = ()
     workers: int = 8
     counts: dict[str, int] = field(default_factory=dict)
-    orbits: Orbits | None = None
     golden_sample: GoldenSample | None = None
     orbit_report: dict = field(default_factory=dict)
+    # The table-2 columns that `system_orbits` gives.
+    orbit_columns: tuple[str, ...] = ()
     # The DR3 sources that a positionable DR4 row claims, sorted; None until
     # `batches` ends.
     claimed: np.ndarray | None = None
@@ -894,6 +916,9 @@ class GaiaReader:
     # The DR3 sources that a certain DR4 match without a 5σ parallax claims,
     # sorted.
     weak: np.ndarray | None = None
+    # The orbits of the regions read, with `orbit_columns`; None until
+    # `batches` ends.
+    orbits: pa.Table | None = None
 
     def table_files(self, table: str) -> dict[str, Path]:
         return region_files(self.dr4_dir / table, table)
@@ -935,28 +960,27 @@ class GaiaReader:
             raise RuntimeError("the DR4 regions are not read yet")
         return find_sorted(self.weak, np.asarray(dr3_ids, np.int64)) >= 0
 
-    def read_orbits(self) -> Orbits:
+    def system_orbits(self) -> pa.Table:
+        """The orbits of the star systems: the DR4 orbits of the regions read,
+        with `dr4_source_id` and `orbit_columns`."""
         if self.orbits is None:
-            self.orbits = Orbits.read(self.orbit_dir, self.masses_dir)
-        return self.orbits
+            raise RuntimeError("the DR4 regions are not read yet")
+        return self.orbits.rename_columns(["dr4_source_id", *self.orbit_columns])
 
     def read_golden_sample(self) -> GoldenSample:
         if self.golden_sample is None:
             self.golden_sample = GoldenSample.read(self.golden_sample_dir)
         return self.golden_sample
 
-    def dr3_joins(
-        self, stars: pa.Table, joined: list[pa.Table], orbits: Orbits
-    ) -> pa.Table:
-        """`stars` with the catalogues and orbits that key on their
-        `dr3_source_id`.
+    def dr3_joins(self, stars: pa.Table, joined: list[pa.Table]) -> pa.Table:
+        """`stars` with the catalogues that key on their `dr3_source_id`.
 
         `joined` holds the rows of each table of `self.joined`, in that order.
         """
         key = "dr3_source_id"
         for table, rows in zip(self.joined, joined, strict=True):
             stars = join_rows(stars, rows, table.columns, key)
-        return orbits.join(stars, key)
+        return stars
 
     def pass_rows(
         self,
@@ -966,10 +990,9 @@ class GaiaReader:
         flame_spec: pa.Table,
         xgboost: pa.Table,
         joined: list[pa.Table],
-        orbits: Orbits,
     ) -> pa.Table:
         """Pass rows of Gaia DR3 `stars` with their DR3 companion rows, the
-        golden sample flag, the catalogues and the orbits joined.
+        golden sample flag and the catalogues joined.
 
         `joined` holds the rows of each table of `self.joined`, in that order.
         """
@@ -986,7 +1009,7 @@ class GaiaReader:
         stars = join_rows(stars, xgboost, XGBOOST_COLUMNS)
         golden = self.read_golden_sample().flags(stars["source_id"])
         stars = stars.append_column(GOLDEN_SAMPLE, golden)
-        stars = self.dr3_joins(stars, joined, orbits)
+        stars = self.dr3_joins(stars, joined)
         mint = ~fails_cut(stars, np.zeros(stars.num_rows, bool))
         return engine_rows(stars, self.best, mint, DR3[1])
 
@@ -1000,7 +1023,6 @@ class GaiaReader:
             _no_rows(FLAME_SPEC_COLUMNS),
             _no_rows(XGBOOST_COLUMNS),
             [table.rows for table in self.joined],
-            self.read_orbits(),
         )
         return never_mint(rows)
 
@@ -1010,26 +1032,28 @@ class GaiaReader:
         path: Path,
         files: dict[str, dict[str, Path]],
         neighbourhood: Neighbourhood,
-        orbits: Orbits,
-    ) -> tuple[pa.Table, Counter, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """The pass rows of one DR4 region, its counts, the DR3 sources of its
-        rows with an orbit, the DR3 sources that its positionable rows claim,
-        those whose row fails `dr4_quality`, and those that its rows without a
-        5σ parallax claim, all three sorted.
+    ) -> RegionRead:
+        """The pass rows of one DR4 region and what the batches collect of it.
 
         `files` holds the region files of the AP and NSS tables.
         """
         stars = pq.read_table(path, columns=list(SOURCE_COLUMNS))
+        orbit_path = files[gaia_orbits.ORBIT_TABLE].get(region)
+        masses_path = files[gaia_orbits.MASSES_TABLE].get(region)
+        orbit_rows = None if orbit_path is None else pq.read_table(orbit_path)
         solutions = {
-            table: rows
+            table: rows.select(["source_id", *NSS_ASTROMETRY])
             for table in NSS_TABLES
             if (
-                rows := _optional(
-                    files[table].get(region), ["source_id", *NSS_ASTROMETRY]
-                )
+                rows := orbit_rows
+                if table == gaia_orbits.ORBIT_TABLE
+                else _optional(files[table].get(region), ["source_id", *NSS_ASTROMETRY])
             )
             is not None
         }
+        orbits = Orbits.region(
+            orbit_rows, None if masses_path is None else pq.read_table(masses_path)
+        )
         holes = pc.sum(pc.is_null(stars["parallax"])).as_py() or 0
         stars, filled = fill_nss(stars, solutions)
         pairs, counts = neighbourhood.certain(region)
@@ -1045,18 +1069,17 @@ class GaiaReader:
         }
         stars = dr4_stars(stars, parameters, pairs)
         ids = stars["dr3_source_id"].drop_null().to_numpy()
-        stars = self.dr3_joins(
-            stars, [table.part(ids) for table in self.joined], orbits
-        )
+        stars = self.dr3_joins(stars, [table.part(ids) for table in self.joined])
+        stars = orbits.join(stars)
         passes = dr4_quality(stars)
         mint = positioned & passes
         rows = engine_rows(stars, self.best, mint, GAIA_DR4.release)
         dr3_ids = stars["dr3_source_id"].fill_null(0).to_numpy()
         claims = positioned & (dr3_ids > 0)
         claimed = np.sort(dr3_ids[claims])
-        failing = np.sort(dr3_ids[claims & ~passes])
-        weak = np.sort(dr3_ids[~positioned & (dr3_ids > 0)])
-        orbit = stars["solution_id"].is_valid().to_numpy(zero_copy_only=False)
+        report = merge_reports(
+            orbits.report(stars["source_id"].to_numpy()), orbits.counts
+        )
         counts.update(
             rows=rows.num_rows,
             claims_hip=int((self.best.hip_of(dr3_ids) != 0).sum()),
@@ -1066,41 +1089,48 @@ class GaiaReader:
             certain_unpositionable=int((~positioned).sum()),
             dr4_cut_flagged=int((positioned & ~passes).sum()),
         )
-        return rows, counts, dr3_ids[orbit], claimed, failing, weak
+        return RegionRead(
+            rows,
+            counts,
+            claimed,
+            np.sort(dr3_ids[claims & ~passes]),
+            np.sort(dr3_ids[~positioned & (dr3_ids > 0)]),
+            report,
+            orbits.rows.select(["source_id", *self.orbit_columns]),
+        )
 
     def batches(self, regions: dict[str, Path]) -> Iterator[pa.Table]:
         """The pass rows of `regions`, one table per region."""
-        files = {table: self.table_files(table) for table in (*AP_TABLES, *NSS_TABLES)}
+        files = {table: self.table_files(table) for table in (*AP_TABLES, *NSS_READ)}
         neighbourhood = Neighbourhood.read(
             self.dr4_dir / NEIGHBOURHOOD_TABLE, self.workers
         )
-        orbits = self.read_orbits()
         joined = [table.columns[0] for table in self.joined]
         counts: Counter = Counter()
-        orbit_ids = []
         claimed = [np.zeros(0, np.int64)]
         failing = [np.zeros(0, np.int64)]
         weak = [np.zeros(0, np.int64)]
+        orbits = [Orbits.empty().rows.select(["source_id", *self.orbit_columns])]
+        orbit_report: dict = {}
         with ThreadPoolExecutor(self.workers) as pool:
 
-            def read(
-                item: tuple[str, Path],
-            ) -> tuple[
-                pa.Table, Counter, np.ndarray, np.ndarray, np.ndarray, np.ndarray
-            ]:
-                return self.read_region(*item, files, neighbourhood, orbits)
+            def read(item: tuple[str, Path]) -> RegionRead:
+                return self.read_region(*item, files, neighbourhood)
 
             work = _ordered(pool, read, regions.items(), 2 * self.workers)
-            for rows, found, with_orbit, positioned, flagged, unpositioned in work:
-                claimed.append(positioned)
-                failing.append(flagged)
-                weak.append(unpositioned)
+            for found in work:
+                rows = found.rows
+                claimed.append(found.claimed)
+                failing.append(found.failing)
+                weak.append(found.weak)
+                orbits.append(found.orbits)
+                orbit_report = merge_reports(orbit_report, found.orbit_report)
                 counts["regions"] += 1
-                counts.update(found)
+                counts.update(found.counts)
                 counts["flagged"] += (
                     rows.num_rows
                     - (pc.sum(rows["mint"]).as_py() or 0)
-                    - found["certain_unpositionable"]
+                    - found.counts["certain_unpositionable"]
                 )
                 # The rule the download keeps a row by.
                 flame_spec = reduce(
@@ -1112,7 +1142,6 @@ class GaiaReader:
                 counts["flagged_orbits"] += (
                     pc.sum(pc.and_(orbit, pc.invert(rows["mint"]))).as_py() or 0
                 )
-                orbit_ids.append(with_orbit)
                 for name in joined:
                     counts[name] += rows.num_rows - rows[name].null_count
                 if counts["regions"] % 100 == 0:
@@ -1124,8 +1153,7 @@ class GaiaReader:
         self.claimed = np.sort(np.concatenate(claimed))
         self.failing = np.sort(np.concatenate(failing))
         self.weak = np.sort(np.concatenate(weak))
+        self.orbits = pa.concat_tables(orbits)
         logger.info("Gaia DR4: %s", self.counts)
-        self.orbit_report = orbits.report(
-            np.concatenate([np.zeros(0, np.int64), *orbit_ids]),
-            Regions.of(regions).dr3_ranges(regions),
-        )
+        self.orbit_report = orbit_report
+        gaia_orbits.log_report(orbit_report)

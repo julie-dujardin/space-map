@@ -231,14 +231,14 @@ const SIMBAD_PARALLAX = 'simbad-parallax';
 const GAIA_ASTROMETRY = new Set(['gaia-dr3', 'gaia-dr3-named']);
 
 export const BINARY_ORBIT_SLUG = 'binary-orbit';
-/** Orbit solutions that fit the light centre's motion on the sky, with a
- *  parallax of their own. */
+/** Gaia DR4 orbit solutions that fit the light centre's motion on the sky,
+ *  with a parallax of their own. The same set as the data pipeline's
+ *  `gaia_orbits.ASTROMETRIC`. */
 const ASTROMETRIC_SOLUTIONS = new Set([
+	'AstroSpectroSB2',
 	'AstroSpectroSB1',
-	'OrbitalTargetedSearchValidated',
-	'OrbitalAlternativeValidated',
 	'Orbital',
-	'OrbitalTargetedSearch',
+	'VIMO',
 	'OrbitalAlternative'
 ]);
 

@@ -30,7 +30,6 @@ from tests.extrasolar.conftest import offset, table_rows
 from tests.extrasolar.test_stars import (
     DEC,
     NO_GOLDEN_SAMPLE,
-    NO_ORBITS,
     RA,
     at,
     dms,
@@ -87,10 +86,8 @@ def named_rows(
     joined: tuple[gaia.SourceTable, ...] = (),
     golden_sample: gaia.GoldenSample = NO_GOLDEN_SAMPLE,
 ) -> pa.Table:
-    """The pass rows of `read_named` rows, with no best neighbours or orbits."""
-    reader = gaia.GaiaReader(
-        NO_BEST, joined=joined, orbits=NO_ORBITS, golden_sample=golden_sample
-    )
+    """The pass rows of `read_named` rows, with no best neighbours."""
+    reader = gaia.GaiaReader(NO_BEST, joined=joined, golden_sample=golden_sample)
     return reader.named_rows(named)
 
 

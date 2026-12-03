@@ -216,7 +216,6 @@ def read_gaia_rows(
         _read_typed(inputs.flame_spec, gaia.FLAME_SPEC_COLUMNS),
         _read_typed(inputs.xgboost, gaia.XGBOOST_COLUMNS),
         [table.rows for table in reader.joined],
-        reader.read_orbits(),
     )
     # Each row gets an ID only when a host row claims it.
     return gaia.never_mint(rows), counts

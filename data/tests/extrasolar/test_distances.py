@@ -505,7 +505,8 @@ class TestNamedStars:
         rows = named_rows(gaia.read_named(tmp_path), (apogee,))
         assert rows["apogee_id"].to_pylist() == ["2M1"]
         assert rows["mh_xgboost"].to_pylist() == [None]
-        assert rows["parallax_nss"].to_pylist() == [None]
+        # A DR3 row takes no orbit. Table 2 holds DR4 orbits only.
+        assert "parallax_nss" not in rows.column_names
 
 
 class TestDistancePasses:

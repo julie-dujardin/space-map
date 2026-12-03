@@ -277,21 +277,21 @@ def wds_component(
 
 
 KEPLER_16 = ("gaia", "dr3", "2133476355197071616")
-# The Gaia DR3 AstroSpectroSB1 orbit of Kepler-16 and its masses.
+# The Gaia DR3 AstroSpectroSB1 orbit of Kepler-16 and its masses, as a DR4
+# row: Campbell elements from its Thiele-Innes A, B, F, G, C, H, and the
+# periastron from J2017.5.
 KEPLER_16_GAIA: dict[str, Any] = {
     "solution_id": 4338096422163308546,
     "nss_solution_type": "AstroSpectroSB1",
     "period": 41.101635778608454,
-    "t_periastron": 19.559,
+    "t_periastron": -528.316,
     "eccentricity": 0.22660081,
-    "arg_periastron": None,
-    "inclination": None,
-    "a_thiele_innes": -0.08021833,
-    "b_thiele_innes": -0.05619175,
-    "f_thiele_innes": 0.60016268,
-    "g_thiele_innes": 0.08003139,
-    "c_thiele_innes": -0.04790195,
-    "h_thiele_innes": -0.00602591,
+    "arg_periastron": 261.78455338,
+    "esinw": None,
+    "ecosw": None,
+    "inclination": 85.81559212,
+    "pos_ascending_node": 8.19912789,
+    "semi_major_axis": 0.61171926,
     "parallax_nss": 13.19352913,
     "semi_amplitude_primary": None,
     "semi_amplitude_secondary": None,

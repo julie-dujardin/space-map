@@ -255,7 +255,8 @@ describe('the distance of a binary star', () => {
 	];
 
 	it('takes the parallax of an astrometric orbit solution', () => {
-		for (const type of ['Orbital', 'AstroSpectroSB1', 'OrbitalTargetedSearchValidated']) {
+		const types = ['Orbital', 'OrbitalAlternative', 'AstroSpectroSB1', 'AstroSpectroSB2', 'VIMO'];
+		for (const type of types) {
 			const record = pointSourceRecord(single(10, 0.125), [], orbit(type, 12.5, 0.0625));
 			const solution = astrometricOrbit(record);
 			expect(solution, type).not.toBeNull();
@@ -271,6 +272,13 @@ describe('the distance of a binary star', () => {
 	it('keeps the single-star parallax for another solution or a weak orbit parallax', () => {
 		const spectroscopic = pointSourceRecord(single(10, 0.125), [], orbit('SB1', 12.5, 0.0625));
 		expect(astrometricOrbit(spectroscopic)).toBeNull();
+		// The export keeps no DR4 OrbitalPoorlyConstrained orbit.
+		const poor = pointSourceRecord(
+			single(10, 0.125),
+			[],
+			orbit('OrbitalPoorlyConstrained', 12.5, 0.0625)
+		);
+		expect(astrometricOrbit(poor)).toBeNull();
 		const weak = pointSourceRecord(single(10, 0.125), [], orbit('Orbital', 0.5, 0.125));
 		expect(distanceParallax(homeRow(weak)!, astrometricOrbit(weak))).toEqual({
 			parallax: 10,

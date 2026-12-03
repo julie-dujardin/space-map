@@ -133,9 +133,6 @@ from space_map_data.download.providers.stars.gaia_ap import (
     GaiaApRvsDownloader,
     GaiaApXpDownloader,
 )
-from space_map_data.download.providers.stars.gaia_binary_masses import (
-    GaiaBinaryMassesDownloader,
-)
 from space_map_data.download.providers.stars.gaia_cross_match import (
     GaiaCrossMatchDownloader,
 )
@@ -162,9 +159,6 @@ from space_map_data.download.providers.stars.gaia_oba_golden_sample import (
     GaiaOBAGoldenSampleDownloader,
 )
 from space_map_data.download.providers.stars.gaia_source import GaiaSourceDownloader
-from space_map_data.download.providers.stars.gaia_two_body_orbit import (
-    GaiaTwoBodyOrbitDownloader,
-)
 from space_map_data.download.providers.stars.gcvs_simbad import GcvsSimbadDownloader
 from space_map_data.download.providers.stars.iau_names import IAUStarNamesDownloader
 from space_map_data.download.providers.stars.msc import MSCDownloader
@@ -262,8 +256,6 @@ PROVIDERS_CLASSES = [
     GaiaNssMultiplicityDownloader,
     GaiaFidelityDownloader,
     GaiaCrossMatchDownloader,
-    GaiaTwoBodyOrbitDownloader,
-    GaiaBinaryMassesDownloader,
     GaiaOBAGoldenSampleDownloader,
     CDSStarCataloguesDownloader,
     StellarParameterCataloguesDownloader,

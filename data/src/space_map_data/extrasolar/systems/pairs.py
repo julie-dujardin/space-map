@@ -1,13 +1,13 @@
-"""The pair sources: El-Badry, Rix & Heintz 2021 and the Gaia DR3 orbits.
+"""The pair sources: El-Badry, Rix & Heintz 2021 and the Gaia DR4 orbits.
 
-Each row of a pair source is one pair of two Gaia DR3 stars, so its normal
-form is one table of pairs (PAIRS), not of nodes. A pair of El-Badry is two
-Gaia sources, so two points. A Gaia orbit is one source, so one point that
-holds both stars, and its companion has no id.
+Each row of a pair source is one pair, so its normal form is one table of
+pairs (PAIRS), not of nodes. A pair of El-Badry is two Gaia DR3 sources, so
+two points. A Gaia orbit is one source, so one point that holds both stars,
+and its companion has no id.
 
 `key1` and `key2` hold the objects of the stars when the caller knows them
-(a Gaia orbit row of table 2 has the ID of its star). Else they are 0, and
-the builder resolves `gaia1` and `gaia2`.
+(the key of a Gaia orbit's star). Else they are 0, and the builder resolves
+`gaia1` and `gaia2`.
 """
 
 import logging
@@ -166,16 +166,17 @@ def _family_known(types: pa.Array) -> pa.Array:
 
 
 def orbit_pairs(rows: pa.Table) -> pa.Table:
-    """PAIRS from Gaia orbit rows: `source_id` or `key`, and ORBIT_COLUMNS.
+    """PAIRS from Gaia orbit rows: `dr4_source_id` or `key`, and
+    ORBIT_COLUMNS.
 
-    The rows of gaia_orbits.Orbits have `source_id`; the rows of table 2
-    have the ID of the star as `key`.
+    The ingest's rows have the DR4 id, which the run resolves to a key. The
+    rows of table 2 have the ID of the star as `key`.
     """
     n = rows.num_rows
     names = rows.schema.names
-    gaia = (
-        _column(rows, "source_id", pa.int64())
-        if "source_id" in names
+    dr4 = (
+        _column(rows, "dr4_source_id", pa.int64())
+        if "dr4_source_id" in names
         else _nulls(n, pa.int64())
     )
     key = (
@@ -183,13 +184,13 @@ def orbit_pairs(rows: pa.Table) -> pa.Table:
         if "key" in names
         else pa.array(np.zeros(n, np.int64))
     )
-    system = pc.if_else(gaia.is_valid(), gaia.cast(pa.string()), key.cast(pa.string()))
+    system = pc.if_else(dr4.is_valid(), dr4.cast(pa.string()), key.cast(pa.string()))
     types = _column(rows, "nss_solution_type", pa.string())
     return pa.table(
         {
             "source": pa.array(np.full(n, GAIA_ORBITS, object), pa.string()),
             "system": system,
-            "gaia1": gaia,
+            "gaia1": _nulls(n, pa.int64()),
             "gaia2": _nulls(n, pa.int64()),
             "key1": key,
             "key2": pa.array(np.zeros(n, np.int64)),

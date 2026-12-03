@@ -67,7 +67,7 @@ from space_map_data.extrasolar.registry import (
     latest_index,
 )
 from space_map_data.extrasolar.sources.distances import cluster_members
-from space_map_data.extrasolar.sources.gaia import GaiaReader
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4, GaiaReader
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
 from space_map_data.extrasolar.systems import assemble
 from space_map_data.extrasolar.systems.assemble import ENTRY, HELD, Systems
@@ -178,6 +178,9 @@ HELD_CLASS = "star"
 EXAMPLES = 20
 # The catalogues beside Gaia DR3 that the builder looks up.
 LINKED = tuple(pair for pair in OBJECT_CATALOGUES if pair != GAIA_DR3)
+GAIA_DR4_LINKS = (GAIA_DR4.catalogue, GAIA_DR4.release)
+# The table-2 columns of an orbit that the systems read.
+SYSTEM_ORBIT_COLUMNS = tuple(dict.fromkeys((*ORBIT_COLUMNS, *GAIA_ELEMENTS)))
 
 # The Point source columns that the facts read.
 FACT_COLUMNS = frozenset(
@@ -253,12 +256,20 @@ class RunResolver:
     of its row in an exoplanet catalogue.
     """
 
-    def __init__(self, run: IngestRun, complete: bool) -> None:
+    def __init__(
+        self, run: IngestRun, complete: bool, dr4_ids: np.ndarray | None = None
+    ) -> None:
         self.run = run
         self.complete = complete
         self.counts: Counter = Counter()
         self._links_dir = run.staging / "systems-links"
         self._others: dict[tuple[str, str], tuple[pa.Array, np.ndarray]] | None = None
+        # The Gaia DR4 ids that `dr4_keys` answers, then their links: sorted
+        # ids and their objects.
+        self._dr4_wanted = np.unique(
+            np.zeros(0, np.int64) if dr4_ids is None else dr4_ids
+        )
+        self._dr4 = (np.zeros(0, np.int64), np.zeros(0, np.int64))
         self._unminted: np.ndarray | None = None
         # The ids that the lookups gave, then the own ids of the facts' rows.
         self._found: list[tuple[str, str, pa.Array, np.ndarray]] = []
@@ -338,7 +349,7 @@ class RunResolver:
         """The ids of each LINKED catalogue with their objects, oldest first.
 
         The first call also writes the sorted Gaia DR3 ids of each region with
-        their objects.
+        their objects, and keeps the links of the wanted Gaia DR4 ids.
         """
         if self._others is not None:
             return self._others
@@ -350,8 +361,24 @@ class RunResolver:
             .append_column("key", pa.array([], pa.int64()))
         ]
         gaia_ids = 0
+        dr4_ids, dr4_keys = [np.zeros(0, np.int64)], [np.zeros(0, np.int64)]
+        kinds = [
+            GAIA_DR3,
+            *LINKED,
+            *([GAIA_DR4_LINKS] if self._dr4_wanted.size else []),
+        ]
         for region in self._regions():
-            links = self.run.links(region, [GAIA_DR3, *LINKED])
+            links = self.run.links(region, kinds)
+            dr4 = pc.and_(
+                pc.equal(links["catalogue"], GAIA_DR4_LINKS[0]),
+                pc.equal(links["release"], GAIA_DR4_LINKS[1]),
+            )
+            found = links.filter(dr4)
+            ids = found["catalogue_id"].cast(pa.int64()).to_numpy()
+            hit = find_sorted(self._dr4_wanted, ids) >= 0
+            dr4_ids.append(ids[hit])
+            dr4_keys.append(found["key"].to_numpy()[hit])
+            links = links.filter(pc.invert(dr4))
             gaia = pc.and_(
                 pc.equal(links["catalogue"], GAIA_DR3[0]),
                 pc.equal(links["release"], GAIA_DR3[1]),
@@ -366,6 +393,7 @@ class RunResolver:
             np.save(self._gaia_path(region), np.stack([ids[last], keys[last]]))
             gaia_ids += int(last.sum())
             parts.append(links.filter(pc.invert(gaia)).cast(parts[0].schema))
+        self._dr4 = _latest(np.concatenate(dr4_ids), np.concatenate(dr4_keys))
         others = pa.concat_tables(parts)
         self._others = {}
         for catalogue, release in LINKED:
@@ -380,12 +408,26 @@ class RunResolver:
                 picked["key"].to_numpy(),
             )
         logger.info(
-            "systems: links of gaia/dr3 %d, %s in %.0f s",
+            "systems: links of gaia/dr3 %d, gaia/dr4 %d, %s in %.0f s",
             gaia_ids,
+            self._dr4[0].size,
             {f"{c}/{r}": len(v[1]) for (c, r), v in self._others.items()},
             time.monotonic() - started,
         )
         return self._others
+
+    def dr4_keys(self, ids: np.ndarray) -> np.ndarray:
+        """The run's key of each of the Gaia DR4 `ids` given at the start, 0
+        where none."""
+        ids = np.asarray(ids, np.int64)
+        if not ids.size:
+            return np.zeros(0, np.int64)
+        self._links()
+        known, keys = self._dr4
+        at = find_sorted(known, ids)
+        out = np.zeros(ids.size, np.int64)
+        out[at >= 0] = keys[at[at >= 0]]
+        return out
 
     def _gaia_path(self, region: int) -> Path:
         return self._links_dir / f"{region:03d}.npy"
@@ -1788,6 +1830,21 @@ def check_inputs(directories: Iterable[Path] = INPUT_DIRS) -> None:
             )
 
 
+def _latest(ids: np.ndarray, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The sorted unique `ids` with the key of the latest link of each."""
+    order = np.argsort(ids, kind="stable")
+    ids, keys = ids[order], keys[order]
+    last = np.r_[ids[1:] != ids[:-1], True] if ids.size else ids.astype(bool)
+    return ids[last], keys[last]
+
+
+def gaia_orbit_inputs(gaia: pa.Table) -> tuple[pa.Table, np.ndarray]:
+    """The PAIRS of `GaiaReader.system_orbits` rows, and the DR4 id of each
+    row."""
+    dr4 = gaia["dr4_source_id"].to_numpy()
+    return orbit_pairs(gaia.select(["dr4_source_id", *ORBIT_COLUMNS])), dr4
+
+
 def read_inputs(
     run: IngestRun,
     simbad_list: SimbadList,
@@ -1797,8 +1854,8 @@ def read_inputs(
 ) -> tuple[Inputs, SimbadIndex]:
     """The tree sources, the Gaia orbits and the planets of the run."""
     index = SimbadIndex.build(simbad_list)
-    gaia = reader.read_orbits().rows
-    orbits = gaia.select(["source_id", *ORBIT_COLUMNS])
+    gaia = reader.system_orbits()
+    orbits, orbit_dr4_ids = gaia_orbit_inputs(gaia)
     catalogue_orbits, catalogue_stars = read_orbits()
     inputs = Inputs(
         msc=read_msc(),
@@ -1810,7 +1867,8 @@ def read_inputs(
         ),
         wds=WdsCatalogue.read(),
         el_badry=read_el_badry(),
-        orbits=orbit_pairs(orbits),
+        orbits=orbits,
+        orbit_dr4_ids=orbit_dr4_ids,
         planets=run_planets(run, prepared, hub),
         clusters=cluster_members(),
         orbit_elements=gaia.select(list(GAIA_ELEMENTS)),
@@ -1841,7 +1899,8 @@ def add_systems(
     `inputs.planets` are the planet records in order, with run keys as hosts.
     """
     started = time.monotonic()
-    resolver = RunResolver(run, complete)
+    dr4_ids = inputs.orbit_dr4_ids
+    resolver = RunResolver(run, complete, dr4_ids)
     planets = (
         inputs.planets if inputs.planets is not None else PLANETS_INPUT.empty_table()
     )
@@ -1849,6 +1908,14 @@ def add_systems(
     hosts = resolver.objects(planets["host"].to_numpy())
     planets = planets.set_column(at, "host", pa.array(hosts, pa.int64()))
     inputs = replace(inputs, planets=planets)
+    if inputs.orbits is not None:
+        at = inputs.orbits.schema.get_field_index("key1")
+        keys = inputs.orbits["key1"].to_numpy()
+        if dr4_ids is not None:
+            keys = resolver.dr4_keys(dr4_ids)
+        keys = resolver.objects(keys)
+        orbits = inputs.orbits.set_column(at, "key1", pa.array(keys, pa.int64()))
+        inputs = replace(inputs, orbits=orbits)
     systems = build(inputs, resolver)
     drawn = draw(systems, inputs, resolver)
     built = time.monotonic()

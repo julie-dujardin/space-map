@@ -43,8 +43,6 @@ from tests.extrasolar.conftest import (
     table_rows,
 )
 from tests.extrasolar.exoplanet_files import Downloads, archive_planet, eu_planet
-from tests.extrasolar.test_gaia_orbits import build as build_orbits
-from tests.extrasolar.test_gaia_orbits import solution
 from tests.extrasolar.test_simbad import star as simbad_star
 from tests.extrasolar.test_simbad import write_simbad
 from tests.extrasolar.test_stars import (
@@ -59,8 +57,6 @@ from tests.extrasolar.test_stars import (
 RA, DEC = centre(4_000_777)
 OEC_TABLE = ("open_exoplanet_catalogue", "systems")
 NO_NEIGHBOURS = BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64))
-# An orbit of the unpositionable host source 202.
-HOST_ORBITS = build_orbits([solution(202, "SB1")])
 HOST_GOLDEN_SAMPLE = gaia.GoldenSample(np.array([202], np.int64))
 
 
@@ -358,9 +354,7 @@ def ingest(
     oids=None,
 ):
     with IngestRun.start(root, backup) as run:
-        reader = gaia.GaiaReader(
-            NO_NEIGHBOURS, orbits=HOST_ORBITS, golden_sample=HOST_GOLDEN_SAMPLE
-        )
+        reader = gaia.GaiaReader(NO_NEIGHBOURS, golden_sample=HOST_GOLDEN_SAMPLE)
         stars = gaia_pass() if stars is None else stars
         run.add(GAIA_DR4, [stars], complete)
         reader.claimed = dr3_claims(stars)
@@ -544,8 +538,8 @@ class TestExoplanetIngest:
         assert point[beta]["oba_golden_sample_source"] == GAIA_DR3_NAMED.name
         assert point[gamma]["radius_gspphot"] is None
         assert point[gamma]["mh_xgboost"] is None
-        [orbit] = table_rows(root, "binary-orbit").to_pylist()
-        assert (orbit["id"], orbit["nss_solution_type"]) == (beta, "SB1")
+        # A Gaia DR3 row takes no orbit. Table 2 holds DR4 orbits only.
+        assert not table_rows(root, "binary-orbit").num_rows
         assert point[lens]["astrometry_source"] == ARCHIVE
         assert point[lens]["host_star_source"] == ARCHIVE
         assert point[gamma]["ruwe"] == pytest.approx(2 * gaia.MAX_RUWE)
@@ -1209,9 +1203,7 @@ class TestWgsnStarNames:
     def test_route(self, root, backup, tmp_path, wgsn, left):
         inputs = downloads().write(tmp_path / "in")
         with IngestRun.start(root, backup) as run:
-            reader = gaia.GaiaReader(
-                NO_NEIGHBOURS, orbits=HOST_ORBITS, golden_sample=HOST_GOLDEN_SAMPLE
-            )
+            reader = gaia.GaiaReader(NO_NEIGHBOURS, golden_sample=HOST_GOLDEN_SAMPLE)
             reader.claimed = dr3_claims(gaia_pass())
             read = exoplanets.read(reader, inputs)
             prepared = exoplanets.prepare(read, run, {}, inputs, wgsn)

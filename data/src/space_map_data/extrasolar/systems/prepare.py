@@ -169,6 +169,8 @@ class Inputs:
     refuted: frozenset[tuple[str, str, str]] = frozenset()
     el_badry: pa.Table | None = None
     orbits: pa.Table | None = None
+    # The Gaia DR4 id of each row of `orbits`. The resolver gives its key.
+    orbit_dr4_ids: np.ndarray | None = None
     # PLANETS_INPUT rows.
     planets: pa.Table | None = None
     # The members of the star clusters: `source_id`, `cluster`.

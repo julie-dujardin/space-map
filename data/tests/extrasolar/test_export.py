@@ -329,6 +329,8 @@ class TestExport:
         sb1 = {
             "nss_solution_type": "SB1",
             "corr_vec": [],
+            "mass_function": [0.125, float("nan")],
+            "n_significant_periods": [12, 0],
             "orbit_source": "gaia-dr4",
         }
         stars = random_stars(40, seed=21, around=(100, 20))
@@ -340,7 +342,9 @@ class TestExport:
         assert entry["max_rows"] == 2 and entry["distribution"] == "non-commercial"
         assert entry["split"] == "binary-orbit/split.bin.gz"
         types = {c["name"]: c["type"] for c in entry["columns"]}
-        assert types["corr_vec"] == "float32_list"
+        assert types["corr_vec"] == types["mass_function"] == "float32_list"
+        assert types["n_significant_periods"] == "list"
+        assert types["n_significant_periods.item"] == "int32"
         assert types["flags"] == types["solution_id"] == "uint64"
         assert types["nss_solution_type"] == types["orbit_source"] == "dict"
         assert report["tables"]["binary-orbit"]["files"] == entry["tiles"] >= 12
@@ -356,7 +360,11 @@ class TestExport:
         assert row["ra_nss"] == 101.25 and found.rows["point-source"]["ra"] != 101.25
         spectroscopic = reader.lookup(str(built.ids[7]))
         assert spectroscopic is not None
-        assert spectroscopic.rows["binary-orbit"]["corr_vec"] == []
+        sb1_row = spectroscopic.rows["binary-orbit"]
+        assert sb1_row["corr_vec"] == []
+        assert sb1_row["mass_function"][0] == 0.125
+        assert np.isnan(sb1_row["mass_function"][1])
+        assert sb1_row["n_significant_periods"] == [12, 0]
         plain = reader.lookup(str(built.ids[0]))
         assert plain is not None and set(plain.rows) == {"point-source"}
         assert plain.metadata["mask"] == 2

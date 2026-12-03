@@ -12,17 +12,19 @@ Whose ω each source gives:
   at the measured position angle, 158 at 180° from it. The MSC's `known`
   tells its visual orbits (`orbits.msc_orbits`).
 - the other orbits of the MSC, from velocities, eclipses or light time, and
-  SBX and the spectroscopic orbits of Gaia DR3: the primary's.
+  SBX and the spectroscopic orbits of Gaia: the primary's.
 - a paper: as its `arg_periastron_of` says. A paper that does not say gives
   the primary's: Kepler-34 and -35 then have their primary eclipse at
   ω + ν = 90°, and Kepler-16 has the ω of its Gaia orbit.
 - OEC: the secondary's with a node (a visual orbit), else the primary's.
-- a Gaia DR3 astrometric orbit: the photocentre's. The photocentre is at
+- a Gaia astrometric orbit: the photocentre's. The photocentre is at
   −(B − β) times the secondary's offset, with B = m2 / (m1 + m2) and β the
   secondary's share of the light. Its i and Ω are the secondary's. Its ω
   and a give the secondary's only with both masses and the flux ratio. An
-  AstroSpectroSB1 orbit has the primary's ω from its velocities, which also
-  fix the ascending node.
+  AstroSpectroSB1 or SB2 orbit has the primary's ω from its velocities,
+  which also fix the ascending node. Gaia DR4 gives the Campbell elements a,
+  i, Ω and ω. A VIMO orbit's a is the variable star's, so its ω and a stay
+  unknown.
 
 The secondary's ω is the primary's + 180°. A secondary in front of the
 primary, at the primary eclipse, is at ω + ν = 270°. The mean anomaly at the
@@ -38,7 +40,13 @@ from space_map_data.constants.stars import binaries
 from space_map_data.download.providers.stars import orb6
 from space_map_data.extrasolar.exoplanets.catalogues import OEC
 from space_map_data.extrasolar.frame import mean_anomaly_from_true
-from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC, ECLIPSING
+from space_map_data.extrasolar.sources.gaia_orbits import (
+    ASTRO_SPECTRO,
+    ASTROMETRIC,
+    ECLIPSING,
+    REFERENCE_JD,
+    VIMO,
+)
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS, VISUAL_ORBIT
 from space_map_data.extrasolar.systems.orbits import (
     LITERATURE,
@@ -50,15 +58,12 @@ from space_map_data.extrasolar.systems.orbits import (
 
 # Where the mean anomaly at the epoch comes from.
 PERIASTRON, ECLIPSE, OSCULATING = "periastron", "eclipse", "osculating"
-# Gaia DR3 times of periastron are days from J2016.0.
-GAIA_EPOCH = 2_457_389.0
-ASTRO_SPECTRO = "AstroSpectroSB1"
 # A secondary in front of the primary is at this ω + ν.
 IN_FRONT = 270.0
 # ω of a circular orbit, which draws the same for any value.
 CIRCULAR_OMEGA = 90.0
 ECLIPSE_EVENTS = frozenset({binaries.PRIMARY_ECLIPSE, binaries.CONJUNCTION, TRANSIT})
-# The columns of a Gaia DR3 orbit that `gaia_elements` reads.
+# The columns of a Gaia orbit that `gaia_elements` reads.
 GAIA_ELEMENTS = (
     "solution_id",
     "nss_solution_type",
@@ -66,8 +71,11 @@ GAIA_ELEMENTS = (
     "t_periastron",
     "eccentricity",
     "arg_periastron",
+    "esinw",
+    "ecosw",
     "inclination",
-    *(f"{name}_thiele_innes" for name in "abfgch"),
+    "pos_ascending_node",
+    "semi_major_axis",
     "parallax_nss",
     "semi_amplitude_primary",
     "semi_amplitude_secondary",
@@ -234,33 +242,36 @@ def catalogue_elements(row: dict) -> Elements | None:
     )
 
 
-def thiele_innes(
-    a: float, b: float, f: float, g: float
-) -> tuple[float, float, float, float]:
-    """a0 (the unit of A), i, Ω and ω in degrees from the Thiele-Innes A, B,
-    F and G, with Ω in [0°, 180°)."""
-    u = (a * a + b * b + f * f + g * g) / 2
-    v = a * g - b * f
-    a0 = math.sqrt(u + math.sqrt(max(0.0, (u + v) * (u - v))))
-    inclination = math.degrees(math.acos(max(-1.0, min(1.0, v / (a0 * a0)))))
-    plus = math.atan2(b - f, a + g)
-    minus = math.atan2(-b - f, a - g)
-    omega = math.degrees((plus + minus) / 2)
-    node = math.degrees((plus - minus) / 2)
-    if not 0 <= node % 360 < 180:
+def campbell(row: dict) -> tuple[float, float, float, float, bool] | None:
+    """a0, i, Ω and ω of a Gaia astrometric orbit row, and whether Ω is the
+    ascending node; None when an element is missing. Without velocities Ω is
+    the node in [0°, 180°)."""
+    values = (
+        row["semi_major_axis"],
+        row["inclination"],
+        row["pos_ascending_node"],
+        row["arg_periastron"],
+    )
+    if None in values:
+        return None
+    a0, inclination, node, omega = values
+    ascending = row["nss_solution_type"] in ASTRO_SPECTRO
+    if not ascending and not 0 <= node % 360 < 180:
         node, omega = node + 180, omega + 180
-    return a0, inclination, node % 360, omega % 360
+    return a0, inclination, node % 360, omega % 360, ascending
 
 
 def gaia_elements(row: dict, at: int) -> Elements | None:
-    """The relative orbit of a Gaia DR3 orbit row (GAIA_ELEMENTS), None
-    without a period. `at` is its row."""
+    """The relative orbit of a Gaia orbit row (GAIA_ELEMENTS), None without
+    a period. `at` is its row."""
     kind = row["nss_solution_type"]
     if not row["period"]:
         return None
+    row = _e_omega(row)
     m1, m2 = row["m1"], row["m2"]
     both = m1 is not None and m2 is not None and m1 + m2 > 0
-    epoch = None if row["t_periastron"] is None else GAIA_EPOCH + row["t_periastron"]
+    t_periastron = row["t_periastron"]
+    epoch = None if t_periastron is None else REFERENCE_JD + t_periastron
     item = Elements(
         source=GAIA_ORBITS,
         row=at,
@@ -283,27 +294,19 @@ def gaia_elements(row: dict, at: int) -> Elements | None:
         mass2=m2 if both else None,
     )
     if kind in ASTROMETRIC:
-        a, b, f, g = (row[f"{name}_thiele_innes"] for name in "abfg")
-        if None in (a, b, f, g):
+        elements = campbell(row)
+        if elements is None:
             return None
-        a0, inclination, node, omega = thiele_innes(a, b, f, g)
+        a0, inclination, node, omega, ascending = elements
         item = item._replace(inclination=inclination, node=node)
-        if kind == ASTRO_SPECTRO and row["c_thiele_innes"] is not None:
-            velocity = math.degrees(
-                math.atan2(row["c_thiele_innes"], row["h_thiele_innes"])
-            )
-            if abs((omega - velocity + 180) % 360 - 180) > 90:
-                node, omega = (node + 180) % 360, (omega + 180) % 360
+        if ascending:
             item = item._replace(
-                node=node,
-                node_ascending=True,
-                arg_periastron=_turn(omega),
-                omega_fixed=True,
+                node_ascending=True, arg_periastron=_turn(omega), omega_fixed=True
             )
         flux = row["fluxratio"]
-        if both and flux is not None:
+        if both and flux is not None and kind != VIMO:
             share, light = m2 / (m1 + m2), flux / (1 + flux)
-            if share != light and kind != ASTRO_SPECTRO:
+            if share != light and kind not in ASTRO_SPECTRO:
                 item = item._replace(
                     arg_periastron=omega if light > share else _turn(omega)
                 )
@@ -319,3 +322,16 @@ def gaia_elements(row: dict, at: int) -> Elements | None:
         )
     e, omega, assumed = _circular(row["eccentricity"], item.arg_periastron)
     return item._replace(eccentricity=e, arg_periastron=omega, assumed=assumed)
+
+
+def _e_omega(row: dict) -> dict:
+    """`row` with e and ω from esinw and ecosw where they are null. DR4
+    eclipsing models fit those."""
+    sin, cos = row["esinw"], row["ecosw"]
+    if sin is None or cos is None:
+        return row
+    derived = {
+        "eccentricity": math.hypot(sin, cos),
+        "arg_periastron": math.degrees(math.atan2(sin, cos)) % 360,
+    }
+    return row | {name: value for name, value in derived.items() if row[name] is None}

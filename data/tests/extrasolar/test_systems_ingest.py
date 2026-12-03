@@ -33,7 +33,11 @@ from space_map_data.extrasolar.systems.distance import BASIS
 from space_map_data.extrasolar.systems.msc import msc_nodes
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import msc_orbits
-from space_map_data.extrasolar.systems.pairs import el_badry_pairs, orbit_pairs
+from space_map_data.extrasolar.systems.pairs import (
+    ORBIT_COLUMNS,
+    el_badry_pairs,
+    orbit_pairs,
+)
 from space_map_data.extrasolar.systems.parallax import IN_CLUSTER
 from space_map_data.extrasolar.systems.planets import PLANETS_INPUT
 from space_map_data.extrasolar.systems.prepare import Inputs
@@ -42,6 +46,7 @@ from space_map_data.extrasolar.systems.registry import SOURCE_LEVEL, SOURCE_PIXE
 from space_map_data.extrasolar.systems.report import target_keys
 from space_map_data.extrasolar.systems.simbad import SimbadIndex, read_simbad
 from space_map_data.extrasolar.tables import (
+    BINARY_ORBIT,
     CROSS_ID,
     METADATA,
     POINT_SOURCE,
@@ -153,6 +158,7 @@ def inputs(
     wds_components: dict = WDS_COMPONENTS,
     el_badry: pa.Table | None = None,
     orbits: pa.Table | None = None,
+    orbit_dr4_ids: np.ndarray | None = None,
     catalogue_orbits: pa.Table | None = None,
     spectral_types: tuple[str | None, str | None] = ("G2V", "K1V"),
     msc_rows: tuple[list[dict], list[dict]] = ([], []),
@@ -200,6 +206,7 @@ def inputs(
             wds=wds_catalogue(wds_systems, wds_components),
             el_badry=el_badry,
             orbits=orbits,
+            orbit_dr4_ids=orbit_dr4_ids,
             planets=planets,
             catalogue_orbits=catalogue_orbits,
             clusters=clusters,
@@ -930,7 +937,7 @@ def with_unminted() -> dict:
     orbits = orbit_pairs(
         pa.table(
             {
-                "source_id": [GAIA["orbit"]],
+                "dr4_source_id": [GAIA["orbit"]],
                 "nss_solution_type": ["SB1"],
                 "period": [10.0],
                 "eccentricity": [0.1],
@@ -947,6 +954,7 @@ def with_unminted() -> dict:
         "wds_components": components,
         "el_badry": el_badry,
         "orbits": orbits,
+        "orbit_dr4_ids": np.array([GAIA["orbit"]], np.int64),
     }
 
 
@@ -1731,7 +1739,7 @@ class TestNodeClass:
         orbits = orbit_pairs(
             pa.table(
                 {
-                    "source_id": [CLASSED_GAIA[n] for n in held],
+                    "dr4_source_id": [CLASSED_GAIA[n] for n in held],
                     "nss_solution_type": ["SB1"] * 3,
                     "period": [10.0] * 3,
                     "eccentricity": [0.1] * 3,
@@ -1768,6 +1776,7 @@ class TestNodeClass:
                 (ARCHIVE_SOURCE, class_rows(ARCHIVE_SOURCE, {"pulsar": "pulsar"})),
             ),
             orbits=orbits,
+            orbit_dr4_ids=np.array([CLASSED_GAIA[n] for n in held], np.int64),
             el_badry=el_badry_pairs(pa.table(pair)),
         )
         registry = Registry(root)
@@ -1903,3 +1912,54 @@ class TestPairOrbits:
         others = [row for row in system if row["id"] != ab["id"]]
         assert all(row["orbit"] is None for row in others)
         assert "drawn: orbits 1" in report
+
+
+class TestDr4Orbits:
+    """A DR4 orbit reaches its star by the run's key of its DR4 id."""
+
+    def test_the_resolver_gives_the_keys_of_dr4_ids(self, tmp_path):
+        known, other = GAIA["minted"], GAIA["pair"]
+        ids = np.array([other, known, known], np.int64)
+        with IngestRun.start(tmp_path / "registry", tmp_path / "backup") as run:
+            run.add(GAIA_DR4, [gaia_rows(run, {known: GAIA_ROWS["minted"]})])
+            rows = run.row_keys(GAIA_DR4.name)
+            resolver = systems_ingest.RunResolver(run, True, ids)
+            keys = resolver.dr4_keys(ids)
+            assert systems_ingest.RunResolver(run, True).dr4_keys(ids[:0]).size == 0
+        assert keys.tolist() == [0, *rows["key"].to_pylist() * 2]
+
+    def test_full_size_dr4_ids_stay_exact(self):
+        # float64 rounds this id.
+        big = 6917528443525529729
+        gaia = pa.table(
+            {
+                "dr4_source_id": pa.array([7, big], pa.int64()),
+                **{
+                    name: pa.nulls(2, BINARY_ORBIT.schema.field(name).type)
+                    for name in ORBIT_COLUMNS
+                },
+            }
+        )
+        pairs, dr4_ids = systems_ingest.gaia_orbit_inputs(gaia)
+        assert dr4_ids.tolist() == [7, big]
+        assert pairs["system"].to_pylist() == ["7", str(big)]
+
+    def test_a_dr4_orbit_names_its_system_by_its_dr4_id(self):
+        pairs = orbit_pairs(
+            pa.table(
+                {
+                    "dr4_source_id": pa.array([9, None], pa.int64()),
+                    "key": pa.array([0, 123], pa.int64()),
+                    "nss_solution_type": ["Orbital", "SB1"],
+                    "period": [20.0, 10.0],
+                    "eccentricity": [0.2, 0.1],
+                    "m1": [None, 1.0],
+                    "m2": [None, 0.5],
+                }
+            )
+        )
+        # A table-2 row has the ID of its star as `key`.
+        assert pairs["system"].to_pylist() == ["9", "123"]
+        assert pairs["gaia1"].to_pylist() == [None, None]
+        assert pairs["key1"].to_pylist() == [0, 123]
+        assert pairs["known"].to_pylist()[0] == "astrometric orbit"

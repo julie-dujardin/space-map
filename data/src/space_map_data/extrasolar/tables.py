@@ -739,11 +739,17 @@ NSS_ASTROMETRY = {
     for name in (base, f"{base}_error")
 }
 
-# One Gaia DR3 orbit solution per star (nss_two_body_orbit) and the masses of
-# its two stars (binary_masses), with the published names and units: angles in
-# deg, times in d, Thiele-Innes A, B, F, G in mas and C, H in AU. `corr_vec` is
-# the published correlation vector with its NaN entries. A value is float32
-# when float32 rounding stays under 1% of each published error, else float64.
+# One Gaia DR4 orbit solution per star (nss_two_body_orbit) and the masses of
+# its two stars (nss_masses). Some columns keep their DR3 names
+# (gaia_orbits.PUBLISHED). Units as published: angles in deg, times in d
+# (t_periastron and the eclipse times from J2017.5), semi-major axis and
+# Thiele-Innes A, B, F, G in mas. `corr_vec` is the published correlation
+# vector with its NaN entries. `mass_function`, `n_significant_periods` and
+# `highest_peaks_ratio` are the published two-value arrays: the first value is
+# for the first model of the radial velocities, the second for the model of its
+# residuals (DR4 documentation 11.5.7). The second is NaN or 0 when there is no
+# second model. A value is float32 when float32 rounding stays under 1% of each
+# published error, else float64.
 BINARY_ORBIT = TableDef(
     number=2,
     slug="binary-orbit",
@@ -753,6 +759,8 @@ BINARY_ORBIT = TableDef(
             (
                 pa.field("solution_id", pa.uint64()),
                 pa.field("nss_solution_type", pa.string()),
+                pa.field("original_solution_types", pa.list_(pa.string())),
+                pa.field("subtype", pa.string()),
                 pa.field(NSS_ASTROMETRY["ra"], pa.float64()),
                 pa.field(NSS_ASTROMETRY["ra_error"], pa.float32()),
                 pa.field(NSS_ASTROMETRY["dec"], pa.float64()),
@@ -772,7 +780,7 @@ BINARY_ORBIT = TableDef(
                     ),
                     *(
                         f"{element}_thiele_innes{suffix}"
-                        for element in "abfgch"
+                        for element in "abfg"
                         for suffix in ("", "_error")
                     ),
                 ),
@@ -801,6 +809,10 @@ BINARY_ORBIT = TableDef(
                     "inclination_error",
                     "arg_periastron",
                     "arg_periastron_error",
+                    "pos_ascending_node",
+                    "pos_ascending_node_error",
+                    "semi_major_axis",
+                    "semi_major_axis_error",
                 ),
                 pa.field("temperature_ratio", pa.float64()),
                 pa.field("temperature_ratio_error", pa.float32()),
@@ -840,12 +852,52 @@ BINARY_ORBIT = TableDef(
                     "ecl_dur_primary",
                     "ecl_dur_secondary",
                     "g_luminosity_ratio",
-                    "input_period_error",
                     "g_rank",
                     "astrometric_jitter",
+                    "astrometric_jitter_error",
+                    "bic",
+                    "ref_flux_g",
+                    "tuwe",
+                    "rv_used_in_astrometry",
+                    *(
+                        f"velocity_scan_angle_{term}{suffix}"
+                        for term in ("sine1", "cosine1", "sine2", "cosine2")
+                        for suffix in ("", "_error")
+                    ),
+                    "f_statistics",
+                    "sb2_orth_corr_coeff",
+                    "bootstrap_probability",
+                    *(
+                        f"temperature_{side}{suffix}"
+                        for side in ("primary", "secondary")
+                        for suffix in ("", "_error")
+                    ),
+                    "bp_rank",
+                    "rp_rank",
+                    "flux_factor_cms_vim_error",
+                    "esinw_error",
+                    "ecosw_error",
                 ),
+                *_fields(
+                    pa.float64(),
+                    "flux_factor_cms_vim",
+                    "largest_gap_in_phase",
+                    "esinw",
+                    "ecosw",
+                ),
+                pa.field("tuwe_uncertainty_rescaled", pa.bool_()),
+                pa.field("rv_used", pa.int16()),
+                *_fields(
+                    pa.int32(),
+                    "n_sucessive_empty_bins",
+                    "n_edge_observations",
+                ),
+                *_fields(
+                    pa.list_(pa.float32()), "mass_function", "highest_peaks_ratio"
+                ),
+                pa.field("n_significant_periods", pa.list_(pa.int32())),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # Masses in solar masses, bounds at the 16th and 84th percentiles. The
         # flux ratio is the secondary over the primary in G.
@@ -859,10 +911,13 @@ BINARY_ORBIT = TableDef(
                         for name in ("m1", "m2", "fluxratio")
                         for bound in ("", "_lower", "_upper")
                     ),
+                    "exoplanet_candidate_hrd_proba",
+                    "lowmass_candidate_hrd_proba",
                 ),
                 *_fields(pa.string(), "combination_method", "m1_ref", "flag"),
+                pa.field("mass_correlations", pa.list_(pa.float32())),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
     ),
 )

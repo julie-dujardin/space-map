@@ -74,7 +74,9 @@ from space_map_data.utils.paths import (
 )
 from tests.extrasolar.conftest import centre, offset, table_rows
 from tests.extrasolar.test_gaia_orbits import build as build_orbits
+from tests.extrasolar.test_gaia_orbits import masses as orbit_masses
 from tests.extrasolar.test_gaia_orbits import solution
+from tests.extrasolar.test_gaia_orbits import solutions as orbit_solutions
 
 RA, DEC = centre(6_000_321)
 # In the order of the distance group.
@@ -91,9 +93,6 @@ DISTANCE_SOURCES = (
 
 def at(arcsec: float, angle: float = 0.0) -> tuple[float, float]:
     return offset(RA, DEC, arcsec, angle)
-
-
-NO_ORBITS = build_orbits([])
 
 
 def dr4_rows(stars: pa.Table, best: BestNeighbours) -> pa.Table:
@@ -278,7 +277,7 @@ def write_dr4(
             }
         ),
     )
-    for table in (*gaia.AP_TABLES, *gaia.NSS_TABLES):
+    for table in (*gaia.AP_TABLES, *gaia.NSS_READ):
         if tables and table in tables:
             write_region(root / table, f"{table}_{REGION}.parquet", tables[table])
         else:
@@ -292,7 +291,6 @@ def dr4_reader(directory: Path, **values: Any) -> gaia.GaiaReader:
         BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
         dr4_dir=directory / "gdr4",
         fidelity_dir=directory,
-        orbits=NO_ORBITS,
         golden_sample=NO_GOLDEN_SAMPLE,
         workers=1,
     )
@@ -572,7 +570,6 @@ class TestGaiaRows:
             gaia._no_rows(gaia.FLAME_SPEC_COLUMNS),
             xgboost([(3, -1.25, True), (1, 0.125, False)]),
             [],
-            NO_ORBITS,
         )
         assert rows["mh_xgboost"].to_pylist() == [0.125, None, -1.25]
         assert rows["in_vetted_rgb_sample"].to_pylist() == [False, None, True]
@@ -584,30 +581,92 @@ class TestGaiaRows:
             reader.read_golden_sample()
 
     def test_orbit_join_and_counts(self, tmp_path):
-        orbits = build_orbits(
-            [
-                solution(3, "Orbital", parallax=10.5),
-                solution(3, "SB1"),
-                solution(2, "SB1"),
-                # Not among the stars.
-                solution(4, "EclipsingBinary"),
-            ]
-        )
+        orbits = [
+            solution(13, "Orbital", parallax=10.5),
+            solution(13, "SB1"),
+            solution(12, "SB1"),
+            # Not among the stars.
+            solution(19, "EclipsingBinary"),
+        ]
         write_dr4(
             tmp_path,
             [dr4_star(11, RA, DEC, 5.0), dr4_star(12, RA, DEC, 5.0, ruwe=2.0)]
             + [dr4_star(13, RA, DEC, 5.0)],
             {11: 1, 12: 2, 13: 3},
+            tables={"nss_two_body_orbit": orbit_solutions(orbits)},
         )
-        reader = dr4_reader(tmp_path, orbits=orbits)
+        reader = dr4_reader(tmp_path)
         [rows] = list(reader.batches(reader.regions()))
         assert rows["nss_solution_type"].to_pylist() == [None, "SB1", "Orbital"]
         assert rows["parallax_nss"].to_pylist() == [None, None, 10.5]
         assert rows["parallax"].to_pylist() == [10.0] * 3
         assert (reader.counts["orbits"], reader.counts["flagged_orbits"]) == (2, 1)
-        assert reader.orbit_report["joined"] == 2
-        assert reader.orbit_report["left_out_by_pair"] == {"Orbital over SB1": 1}
-        assert reader.orbit_report["outside"] == 1
+        report = reader.orbit_report
+        assert report["joined"] == 2
+        assert report["left_out_by_pair"] == {"Orbital over SB1": 1}
+        assert report["outside"] == 1
+
+    def test_only_dr4_orbits_join(self, tmp_path):
+        orbits = [
+            solution(11, "Orbital", parallax=12.5),
+            solution(13, "SB1"),
+            solution(13, "Pulsation"),
+            solution(14, "Pulsation"),
+            # Not among the stars.
+            solution(19, "EclipsingBinary"),
+            # Its astrometry fills the star's hole, its orbit shows nowhere.
+            solution(
+                15,
+                "OrbitalPoorlyConstrained",
+                ra=RA,
+                dec=DEC,
+                parallax=8.0,
+                parallax_error=0.125,
+                pmra=1.0,
+                pmdec=1.0,
+            ),
+        ]
+        write_dr4(
+            tmp_path,
+            [
+                *(dr4_star(10 + i, RA, DEC, 5.0) for i in (1, 2, 3, 4)),
+                dr4_star(
+                    15,
+                    RA,
+                    DEC,
+                    5.0,
+                    parallax=None,
+                    astrometry_origin="nss_two_body_orbit",
+                ),
+            ],
+            {11: 1, 12: 2, 13: 3, 14: 4, 15: 5},
+            tables={
+                "nss_two_body_orbit": orbit_solutions(orbits),
+                "nss_masses": orbit_masses([(11, "ORBITAL_M1", 0.75)]),
+            },
+        )
+        reader = dr4_reader(tmp_path, orbit_columns=("nss_solution_type",))
+        [rows] = list(reader.batches(reader.regions()))
+        # Star 12 has a DR3 match and no DR4 solution, so it has no orbit.
+        assert rows["nss_solution_type"].to_pylist() == [
+            "Orbital",
+            None,
+            "SB1",
+            None,
+            None,
+        ]
+        assert rows["parallax_nss"].to_pylist() == [12.5, None, None, None, None]
+        assert rows["parallax"].to_pylist()[4] == 8.0
+        assert rows["m1"].to_pylist() == [0.75, None, None, None, None]
+        assert "orbit_release" not in rows.column_names
+        assert (reader.counts["orbits"], reader.counts["nss_filled"]) == (2, 1)
+        report = reader.orbit_report
+        assert (report["joined"], report["outside"], report["not_binary"]) == (2, 1, 2)
+        assert report["poorly_constrained"] == 1
+        assert report["left_out_by_pair"] == {}
+        systems = reader.system_orbits()
+        assert systems.column_names == ["dr4_source_id", "nss_solution_type"]
+        assert systems["dr4_source_id"].to_pylist() == [11, 13, 19]
 
 
 class TestHipparcos:
