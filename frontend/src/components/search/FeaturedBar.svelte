@@ -26,6 +26,7 @@
 		{ kind: 'object', id: 'norad_satcat-25544', label: m.featured_iss() },
 		{ kind: 'group', slug: 'class-MBA', label: m.featured_main_belt() },
 		{ kind: 'object', id: 'naif-499', label: m.featured_mars() },
+		{ kind: 'object', id: 'x-27424668', label: m.featured_proxima() },
 		{ kind: 'group', slug: 'const-starlink', label: m.featured_starlink() },
 		{ kind: 'object', id: 'probe-121737217', label: m.featured_artemis_2() }
 	];
