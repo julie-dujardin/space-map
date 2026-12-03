@@ -141,7 +141,8 @@ NODES = pa.schema(
         ("stars", pa.int32()),
         ("class", pa.string()),
         ("primary", pa.int64()),
-        # J2016.0 ICRS of the primary point, and the node's distance in pc.
+        # ICRS of the primary point at sky.GAIA_EPOCH, and the node's distance
+        # in pc.
         ("ra", pa.float64()),
         ("dec", pa.float64()),
         ("distance", pa.float64()),

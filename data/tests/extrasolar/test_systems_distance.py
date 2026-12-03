@@ -80,7 +80,7 @@ class Star:
     vote: float | None
     error: float | None
     rank: int | None = PARALLAX
-    source: str | None = "gaia-dr3"
+    source: str | None = "gaia-dr4"
 
     @property
     def parsecs(self) -> float:
@@ -468,7 +468,7 @@ class TestBasis:
         assert basis(shared) == {
             "distance_method": "system-parallax",
             "distance_paper": 0,
-            "distance_sources": ["gaia-dr3", "reyle-2021"],
+            "distance_sources": ["gaia-dr4", "reyle-2021"],
         }
         assert methods(shared) == {"system-parallax"}
 
@@ -477,7 +477,7 @@ class TestBasis:
         assert basis(shared) == {
             "distance_method": "system-flagged",
             "distance_paper": 0,
-            "distance_sources": ["gaia-dr3"],
+            "distance_sources": ["gaia-dr4"],
         }
         assert methods(shared) == {"system-flagged"}
 
@@ -520,7 +520,7 @@ class TestBasis:
 
     def test_only_the_root_has_one(self):
         shared = tree({1: (0, [CAPELLA, 2]), 2: (1, [CAPELLA_H, CAPELLA_L])})
-        assert basis(shared)["distance_sources"] == ["gaia-dr3", "hipparcos-2007"]
+        assert basis(shared)["distance_sources"] == ["gaia-dr4", "hipparcos-2007"]
         assert basis(shared, 1) == NO_BASIS
 
     def test_a_system_with_no_place_has_none(self):
@@ -533,7 +533,7 @@ class TestBasis:
 
 
 def point_row(**values) -> dict:
-    return {"id": 1, "astrometry_source": "gaia-dr3", **values}
+    return {"id": 1, "astrometry_source": "gaia-dr4", **values}
 
 
 def votes(rows: list[dict], orbits: pa.Table | None = None) -> pa.Table:
@@ -563,12 +563,19 @@ def votes(rows: list[dict], orbits: pa.Table | None = None) -> pa.Table:
 
 class TestVotes:
     def test_a_gaia_error_counts_by_its_ruwe(self):
-        row = point_row(parallax=374.49, parallax_error=0.231, ruwe=2.42)
+        # A DR3 row with a good fidelity: on a DR4 row this RUWE fails the cut.
+        row = point_row(
+            astrometry_source="gaia-dr3-named",
+            parallax=374.49,
+            parallax_error=0.231,
+            ruwe=2.42,
+            fidelity_v2=1.0,
+        )
         found = votes([row]).to_pylist()[0]
         assert found["vote"] == pytest.approx(374.49, rel=1e-5)
         assert found["vote_error"] == pytest.approx(0.231 * 2.42, rel=1e-5)
         assert found["vote_rank"] == PARALLAX
-        assert found["vote_source"] == "gaia-dr3"
+        assert found["vote_source"] == "gaia-dr3-named"
 
     def test_a_hipparcos_error_stands(self):
         row = point_row(
@@ -582,8 +589,14 @@ class TestVotes:
         assert found["vote_source"] == "hipparcos-2007"
 
     def test_an_orbit_parallax_stands_for_the_parallax(self):
-        """HIP 14384, as the render tree places it."""
-        row = point_row(parallax=7.3775, parallax_error=0.1190, ruwe=7.017)
+        """HIP 14384, as the render tree places it: its RUWE fails the DR4
+        cut, and Hipparcos saw it."""
+        row = point_row(
+            parallax=7.3775,
+            parallax_error=0.1190,
+            ruwe=7.017,
+            hipparcos_photometry_source="hipparcos-2007",
+        )
         orbits = pa.table(
             {
                 "id": pa.array([1], pa.int64()),
@@ -617,20 +630,21 @@ class TestVotes:
         assert found["vote_source"] == "reyle-2021"
 
     def test_a_flagged_parallax_ranks_over_a_prior(self):
-        """Gaja, whose fidelity is 0.188. Hipparcos saw it."""
+        """Gaja, whose RUWE fails the DR4 cut. Hipparcos saw it."""
         row = point_row(
             parallax=8.231,
             parallax_error=0.405,
             ruwe=2.79,
-            fidelity_v2=0.188,
             hipparcos_photometry_source="hipparcos-2007",
         )
         found = votes([row]).to_pylist()[0]
         assert found["vote_rank"] == SUSPECT
-        assert found["vote_source"] == "gaia-dr3"
+        assert found["vote_source"] == "gaia-dr4"
 
     def test_a_prior_ranks_last(self):
+        # A DR4 row has a 5σ parallax: a weak one is a named star's.
         row = point_row(
+            astrometry_source="gaia-dr3-named",
             distance=10597.5,
             distance_lower=8000.0,
             distance_upper=13000.0,
@@ -705,7 +719,7 @@ class TestVotes:
 
 
 def rows_of(**values) -> pa.Table:
-    row = {"id": 1, "astrometry_source": "gaia-dr3"} | values
+    row = {"id": 1, "astrometry_source": "gaia-dr4"} | values
     return with_orbit_parallax(
         pa.Table.from_pylist([row], schema=POINT_SOURCE.schema), None
     )
@@ -716,7 +730,12 @@ A_SYSTEM = {
     "distance_source": STAR_SYSTEMS,
     "distance_method": "system-parallax",
 }
-A_PARALLAX = {"parallax": 74.952, "parallax_error": 0.019}
+A_PARALLAX = {
+    "parallax": 74.952,
+    "parallax_error": 0.019,
+    "ruwe": 1.11,
+    "unreliable_astrometry": False,
+}
 
 
 class TestPlacement:
@@ -739,8 +758,7 @@ class TestPlacement:
     def test_a_flagged_star_of_a_system_is_placed(self):
         table = rows_of(
             **A_SYSTEM,
-            **A_PARALLAX,
-            fidelity_v2=0.1,
+            **(A_PARALLAX | {"ruwe": 2.0}),
             hipparcos_photometry_source="hipparcos-2007",
         )
         where = placement(table)

@@ -14,8 +14,8 @@ from space_map_data.extrasolar.exoplanets.names import WgsnName
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import gaia, hipparcos, names, simbad
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3,
     GAIA_DR3_NAMED,
+    GAIA_DR4,
     BestNeighbours,
 )
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS, HIPPARCOS_1997
@@ -34,6 +34,8 @@ from tests.extrasolar.test_stars import (
     RA,
     at,
     dms,
+    dr4_rows,
+    failing,
     fidelity,
     gaia_star,
     gaia_stars,
@@ -535,10 +537,10 @@ class TestSimbadList:
         listed = SimbadList.read(directory)
         rows, _ = simbad.engine_rows(listed, listed.handed(), set(), {}, {})
         moved = (rows["match_dec"][0].as_py() - DEC) * 3600
-        assert moved == pytest.approx(16.0, rel=1e-3)
+        assert moved == pytest.approx(17.5, rel=1e-3)
         assert rows["match_ra"][1].as_py() == pytest.approx(RA)
         assert rows["match_error"].to_pylist() == pytest.approx(
-            [np.hypot(10, 16) / 1000, 1.0]
+            [np.hypot(10, 17.5) / 1000, 1.0]
         )
         expected = hipparcos.g_estimate(
             np.array([0.42]), np.array([1.85]), np.array([np.nan])
@@ -649,9 +651,7 @@ class TestSimbadIngest:
                 gaia_star(6, *p[8], 2.6),
             ]
         )
-        gaia_rows = gaia.engine_rows(
-            gaia.join_fidelity(stored, fidelity([(2, 0.2)])), NO_BEST
-        )
+        gaia_rows = dr4_rows(failing(stored, [2]), NO_BEST)
         named = gaia.join_fidelity(
             gaia_stars(
                 [
@@ -722,7 +722,7 @@ class TestSimbadIngest:
             simbad=simbad.iau_rows(stars, stars.handed(), simbad_rows),
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [gaia_rows])
+            run.add(GAIA_DR4, [gaia_rows])
             run.add(GAIA_DR3_NAMED, [rows_named])
             run.add(HIPPARCOS, [hip])
             run.add(HIPPARCOS_1997, [rough])
@@ -768,7 +768,7 @@ class TestSimbadIngest:
         assert meta[alone]["name"] == "WR 104"
         assert point[gaia_id(11)]["astrometry_source"] == "gaia-dr3-named"
         assert point[gaia_id(11)]["gaia_photometry_source"] == "gaia-dr3-named"
-        assert point[gaia_id(4)]["astrometry_source"] == "gaia-dr3"
+        assert point[gaia_id(4)]["astrometry_source"] == "gaia-dr4"
         assert point[alone]["astrometry_source"] == "simbad"
         assert point[alone]["epoch"] == 2000.0
         assert point[alone]["simbad_v_mag"] == 13.0
@@ -784,7 +784,7 @@ class TestSimbadIngest:
         root = tmp_path / "root"
         a, b = at(60), offset(*at(60), 3, 90)
         stored = gaia_stars([gaia_star(1, *a, 6.0), gaia_star(2, *b, 6.2)])
-        gaia_rows = gaia.engine_rows(gaia.join_fidelity(stored, fidelity([])), NO_BEST)
+        gaia_rows = dr4_rows(stored, NO_BEST)
         # No best neighbour: HIP 50 matches Gaia 2 by position.
         hip, _ = hipparcos.engine_rows(
             hip_stars([{"hip": 50, "ra": b[0], "dec": b[1], "v_mag": 6.2}]), NO_BEST
@@ -802,7 +802,7 @@ class TestSimbadIngest:
             listed, listed.handed(), set(), {}, {}
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [gaia_rows])
+            run.add(GAIA_DR4, [gaia_rows])
             run.add(HIPPARCOS, [hip])
             run.add(SIMBAD, [simbad_rows])
             run.add(SIMBAD_HIP, [simbad_hip_rows])
@@ -832,7 +832,7 @@ class TestStarsWithoutMagnitude:
                 gaia_star(3, *p[3], 14.0),
             ]
         )
-        gaia_rows = gaia.engine_rows(gaia.join_fidelity(stored, fidelity([])), NO_BEST)
+        gaia_rows = dr4_rows(stored, NO_BEST)
         directory = write_simbad(
             tmp_path / "simbad",
             [
@@ -849,7 +849,7 @@ class TestStarsWithoutMagnitude:
         assert rows["match_kind"].to_pylist() == ["star", simbad.UNSEEN, "star"]
         root = tmp_path / "root"
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [gaia_rows])
+            run.add(GAIA_DR4, [gaia_rows])
             run.add(SIMBAD, [rows])
             run.commit()
         registry = Registry(root)

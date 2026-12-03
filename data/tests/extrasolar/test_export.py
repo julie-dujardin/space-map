@@ -31,7 +31,9 @@ from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar import families, ids, placement, sky, surface
 from space_map_data.extrasolar.interiors import inputs
 from space_map_data.extrasolar.registry import Registry, RegistryBusy
-from space_map_data.extrasolar.sources.hipparcos import g_estimate, propagate
+from space_map_data.extrasolar.sky import propagate
+from space_map_data.extrasolar.sources.gaia import MAX_RUWE
+from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.tables import (
     METADATA,
     POINT_SOURCE,
@@ -70,15 +72,15 @@ def _special() -> list[dict]:
     return [
         star(10.0, 5.0, 2.0, gaia=False, snr=3),  # no 5σ parallax
         star(11.0, 5.0, 50.0, gaia=False, v_i=1.0, name="Hipparcos only"),
-        star(12.0, 5.0, 20.0, fidelity=0.2),  # flagged, not rendered
-        star(13.0, 5.0, 20.0, fidelity=0.2, hipparcos=True),  # flagged, matched
-        star(14.0, 5.0, 20.0, fidelity=None),
+        star(12.0, 5.0, 20.0, flagged=True),  # flagged, not rendered
+        star(13.0, 5.0, 20.0, flagged=True, hipparcos=True),  # flagged, matched
+        star(14.0, 5.0, 20.0),
         star(15.0, 5.0, 20.0, g=None),  # no magnitude
         star(16.0, 5.0, 2.0, snr=3, distance=800.0),  # placed by the group
         star(17.0, 5.0, 20.0, distance=900.0),  # the parallax wins
-        star(18.0, 5.0, 20.0, fidelity=0.2, simbad=True, distance=300.0),
-        star(19.0, 5.0, 20.0, fidelity=0.2, simbad=True),  # flagged parallax
-        star(20.0, 5.0, 20.0, fidelity=0.2, distance=300.0),  # not rendered
+        star(18.0, 5.0, 20.0, flagged=True, simbad=True, distance=300.0),
+        star(19.0, 5.0, 20.0, flagged=True, simbad=True),  # flagged parallax
+        star(20.0, 5.0, 20.0, flagged=True, distance=300.0),  # not rendered
         star(21.0, 5.0, 30.0, gaia=False, simbad=True),  # SIMBAD at J2000
         star(22.0, 5.0, 30.0, g=None, simbad=True),  # G from SIMBAD V and B - V
     ]
@@ -94,7 +96,7 @@ def _files(root):
 
 def _placed_by_group(row: dict) -> bool:
     positioned = row["parallax"] / row["parallax_error"] > 5
-    flagged = (row.get("fidelity_v2") or 1) < 0.5
+    flagged = (row.get("ruwe") or 0) > MAX_RUWE
     return row.get("distance") is not None and (flagged or not positioned)
 
 
@@ -129,7 +131,7 @@ class TestExport:
             "radius_gspphot_lower": 0.18,
             "radius_gspphot_upper": 0.22,
             "teff_gspphot": 3000.0,
-            "gspphot_source": "gaia-dr3",
+            "gspphot_source": "gaia-dr4",
             "radius_flame": 0.21,
             "lum_flame": 0.0031,
             "mass_flame": 0.25,
@@ -137,7 +139,7 @@ class TestExport:
             "age_flame": 8.5,
             "evolstage_flame": 105,
             "flags_flame": "00",
-            "flame_source": "gaia-dr3",
+            "flame_source": "gaia-dr4",
         }
         built = write_registry(
             tmp_path / "reg", [star(10.0, 5.0) | physical, star(11.0, 5.0)]
@@ -283,7 +285,7 @@ class TestExport:
             hit = reader.find_render(id_, tuple(position))
             positioned = row["parallax"] / row["parallax_error"] > 5
             seen = (
-                (row.get("fidelity_v2") or 1) >= 0.5
+                not (row.get("ruwe") or 0) > MAX_RUWE
                 or "hp_mag" in row
                 or "simbad_photometry_source" in row
             )
@@ -321,13 +323,13 @@ class TestExport:
             "corr_vec": [0.5, float("nan"), -0.25],
             "m1": 1.25,
             "combination_method": "Orbital+M1",
-            "orbit_source": "gaia-dr3",
-            "masses_source": "gaia-dr3",
+            "orbit_source": "gaia-dr4",
+            "masses_source": "gaia-dr4",
         }
         sb1 = {
             "nss_solution_type": "SB1",
             "corr_vec": [],
-            "orbit_source": "gaia-dr3",
+            "orbit_source": "gaia-dr4",
         }
         stars = random_stars(40, seed=21, around=(100, 20))
         built = write_registry(tmp_path / "reg", stars, orbits={3: orbit, 7: sb1})
@@ -367,7 +369,7 @@ class TestExport:
                 "nss_solution_type": kind,
                 "parallax_nss": parallax,
                 "parallax_nss_error": error,
-                "orbit_source": "gaia-dr3",
+                "orbit_source": "gaia-dr4",
             }
 
         orbits = {
@@ -1105,7 +1107,7 @@ class TestRenderRows:
         assert _distances(rows) == pytest.approx({1: 50.0, 2: 800.0})
         assert counts["placed by parallax"] == 1
         assert counts["placed by hunt-reffert-2024"] == 1
-        assert counts["dropped: no distance, gaia-dr3 astrometry"] == 1
+        assert counts["dropped: no distance, gaia-dr4 astrometry"] == 1
         assert counts["rendered"] == 2
 
     def test_the_system_comes_before_the_parallax(self):
@@ -1140,24 +1142,24 @@ class TestRenderRows:
         rows, counts = render.render_rows(
             _point_rows(
                 [
-                    star(10.0, 5.0, 20.0, fidelity=0.2, simbad=True, distance=300.0),
-                    star(11.0, 5.0, 20.0, fidelity=0.2, simbad=True),
-                    star(12.0, 5.0, 20.0, fidelity=0.2, hipparcos=True),
-                    star(13.0, 5.0, 20.0, fidelity=0.2, distance=300.0),
-                    star(14.0, 5.0, 2.0, snr=3, fidelity=0.2, simbad=True),
+                    star(10.0, 5.0, 20.0, flagged=True, simbad=True, distance=300.0),
+                    star(11.0, 5.0, 20.0, flagged=True, simbad=True),
+                    star(12.0, 5.0, 20.0, flagged=True, hipparcos=True),
+                    star(13.0, 5.0, 20.0, flagged=True, distance=300.0),
+                    star(14.0, 5.0, 2.0, snr=3, flagged=True, simbad=True),
                 ]
             )
         )
         assert _distances(rows) == pytest.approx({1: 300.0, 2: 50.0, 3: 50.0})
         assert counts["placed by hunt-reffert-2024"] == 1
         assert counts[f"placed by {render.SUSPECT_PARALLAX}"] == 2
-        assert counts["fidelity under 0.5, kept for a SIMBAD match"] == 2
-        assert counts["fidelity under 0.5, kept for a Hipparcos match"] == 1
+        assert counts["flagged as spurious, kept for a SIMBAD match"] == 2
+        assert counts["flagged as spurious, kept for a Hipparcos match"] == 1
         assert (
-            counts["dropped: flagged by fidelity, no Hipparcos, SIMBAD or planet match"]
+            counts["dropped: flagged as spurious, no Hipparcos, SIMBAD or planet match"]
             == 1
         )
-        assert counts["dropped: no distance, gaia-dr3 astrometry"] == 1
+        assert counts["dropped: no distance, gaia-dr4 astrometry"] == 1
 
     def test_the_fidelity_rates_only_gaia_astrometry(self):
         named = {"fidelity_v2": 0.2, "fidelity_source": "gaia-dr3-named"}
@@ -1166,27 +1168,28 @@ class TestRenderRows:
                 [
                     # Hipparcos astrometry, with the fidelity of a named Gaia row.
                     star(10.0, 5.0, 20.0, gaia=False, distance=900.0) | named,
-                    star(11.0, 5.0, 20.0, fidelity=0.2)
-                    | {"astrometry_source": "gaia-dr3-named"},
+                    star(11.0, 5.0, 20.0)
+                    | {"astrometry_source": "gaia-dr3-named"}
+                    | named,
                 ]
             )
         )
         assert _distances(rows) == pytest.approx({1: 50.0})
         assert counts["placed by parallax"] == 1
         assert (
-            counts["dropped: flagged by fidelity, no Hipparcos, SIMBAD or planet match"]
+            counts["dropped: flagged as spurious, no Hipparcos, SIMBAD or planet match"]
             == 1
         )
 
     def test_a_distance_from_a_paper_places_a_flagged_star(self):
         paper = {"distance_source": "literature", "distance_method": "expansion"}
-        flagged = star(10.0, 5.0, 2.0, snr=3, fidelity=0.2, distance=2350.0)
+        flagged = star(10.0, 5.0, 2.0, snr=3, flagged=True, distance=2350.0)
         rows, counts = render.render_rows(_point_rows([flagged | paper]))
         assert _distances(rows) == pytest.approx({1: 2350.0})
         assert counts["placed by literature"] == 1
-        assert counts["fidelity under 0.5, kept for a literature distance"] == 1
+        assert counts["flagged as spurious, kept for a literature distance"] == 1
         assert (
-            counts["dropped: flagged by fidelity, no Hipparcos, SIMBAD or planet match"]
+            counts["dropped: flagged as spurious, no Hipparcos, SIMBAD or planet match"]
             == 0
         )
 
@@ -1203,8 +1206,8 @@ class TestRenderRows:
             _point_rows(
                 [
                     star(10.0, 5.0, 20.0),
-                    star(11.0, 5.0, 20.0, fidelity=0.2, simbad=True),
-                    star(12.0, 5.0, 20.0, fidelity=0.2, simbad=True, distance=300.0),
+                    star(11.0, 5.0, 20.0, flagged=True, simbad=True),
+                    star(12.0, 5.0, 20.0, flagged=True, simbad=True, distance=300.0),
                     # The single-star parallax decides whether a parallax holds.
                     star(13.0, 5.0, 2.0, snr=3),
                 ],
@@ -1213,13 +1216,13 @@ class TestRenderRows:
         )
         assert _distances(rows) == pytest.approx({1: 40.0, 2: 40.0, 3: 300.0})
         assert counts["distance from an orbit solution"] == 2
-        assert counts["dropped: no distance, gaia-dr3 astrometry"] == 1
+        assert counts["dropped: no distance, gaia-dr4 astrometry"] == 1
 
     def test_the_absolute_magnitude_takes_the_distance_used(self):
         rows, _ = render.render_rows(
             _point_rows(
                 [
-                    star(10.0, 5.0, 20.0, g=8.0, fidelity=0.2, simbad=True),
+                    star(10.0, 5.0, 20.0, g=8.0, flagged=True, simbad=True),
                     star(11.0, 5.0, 2.0, g=8.0, snr=3, distance=800.0),
                 ]
             )

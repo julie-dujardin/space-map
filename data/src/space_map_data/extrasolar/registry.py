@@ -26,8 +26,9 @@ Parts, each sorted by cell and then ID inside a region file:
   ingest. The links of a source that the ingest log marks as not permanent
   hold until the next ingest, which makes them again. Read xids with
   `read_xids`, which leaves out the links that no longer hold.
-- positions: the J2016.0 ICRS position, proper motion, magnitude, position
-  error, size and kind of each minted ID, for matching.
+- positions: the ICRS position at the ingest's `epoch` (sky.GAIA_EPOCH),
+  proper motion, magnitude, position error, size and kind of each minted ID,
+  for matching. The latest record of an ID is its position.
 - planets: (host, number) and the catalogue ids of a planet, filed by the
   cell of its host. The exoplanet ingest writes it.
 - the ingest log: the manifest's `ingests`, with each ingest's merges in its
@@ -60,7 +61,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from space_map_data.extrasolar.ids import CELL_MASK, cell_of
-from space_map_data.extrasolar.sky import REGION_LEVEL, region_of
+from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_LEVEL, region_of
 from space_map_data.extrasolar.store import (
     copy_synced,
     read_parquet,
@@ -320,8 +321,17 @@ class Registry:
         latest = records.take(np.sort(ids.size - 1 - last))
         if states is None:
             states = self.id_states([region])
-        live = states.has_status(latest["id"].to_numpy(), LIVE)
-        return latest.filter(pa.array(live))
+        live = latest.filter(pa.array(states.has_status(latest["id"].to_numpy(), LIVE)))
+        # Matching compares positions at one epoch.
+        epochs = {entry["ingest"]: entry.get("epoch") for entry in self.ingests}
+        for ingest in pc.unique(live["ingest"]).to_pylist():
+            if epochs.get(ingest) != GAIA_EPOCH:
+                raise RegistryError(
+                    f"region {region} has positions of ingest {ingest} at epoch"
+                    f" {epochs.get(ingest)}, not {GAIA_EPOCH}: run"
+                    " data/scripts/migrate_registry_epoch_2017_5.py"
+                )
+        return live
 
     def aliases(self) -> dict[int, int]:
         """Every alias in the registry: loser → survivor as recorded."""

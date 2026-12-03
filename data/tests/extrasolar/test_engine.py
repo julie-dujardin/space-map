@@ -37,6 +37,9 @@ from tests.extrasolar.conftest import (
 CELL = 5_000_123
 RA, DEC = centre(CELL)
 GAIA_SUBSET = Source("gaia", "gaia", "dr3", home=1, kind="star", subset=True)
+GAIA_NEXT = Source(
+    "gaia", "gaia", "dr4", home=1, kind="star", supersedes=(("gaia", "dr3"),)
+)
 
 
 def near(arcsec: float, angle: float = 0.0) -> tuple[float, float]:
@@ -474,6 +477,37 @@ class TestMatching:
         assert id_of(root, names, "free") == 0
         assert id_of(root, names, "claimed") == id_of(root, GAIA, 2) != 0
         assert id_of(root, names, "hip only") == hip
+
+    def test_a_release_that_supersedes_a_claim_only_one_is_claim_only(
+        self, root, ingest
+    ):
+        names = Source(
+            "names",
+            "iau",
+            "wgsn",
+            home=1,
+            matcher=PositionMatcher(),
+            claim_only=(("gaia", "dr3"),),
+        )
+        ingest(
+            [
+                (GAIA_NEXT, gaia_rows([star(1, mag=5.0)])),
+                (
+                    names,
+                    name_rows(
+                        [{"id": "free", "ra": near(0.1)[0], "dec": near(0.1)[1]}]
+                    ),
+                ),
+            ]
+        )
+        assert id_of(root, GAIA_NEXT, 1) != 0
+        assert id_of(root, names, "free") == 0
+
+    def test_a_superseding_source_runs_first(self, root, backup):
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(HIP, [hip_rows([star(7)])])
+            with pytest.raises(ValueError, match="runs before every other pass"):
+                run.add(GAIA_NEXT, [gaia_rows([star(1)])])
 
     def test_a_row_never_matches_an_object_it_excludes(self, root, backup):
         """Row 7 sits on star 1 but excludes it, so it takes star 2."""

@@ -258,7 +258,7 @@ class TestPositionFileBytes:
 
 
 CENSUS: dict[str, dict] = {
-    "star": {"count": 3, "size_bytes": 300, "sources": {"gaia-dr3": 3}},
+    "star": {"count": 3, "size_bytes": 300, "sources": {"gaia-dr4": 3}},
     "star_system": {"count": 1, "size_bytes": 30, "sources": {"star-systems": 1}},
     "planet": {
         "count": 2,
@@ -417,7 +417,7 @@ class TestObjectRows:
 
     def test_sources(self, rows):
         assert _sources(rows["star"]) == {
-            "gaia-dr3": 3,
+            "gaia-dr4": 3,
             "wikidata": 1,
             "commons": 1,
             "wikipedia": 1,

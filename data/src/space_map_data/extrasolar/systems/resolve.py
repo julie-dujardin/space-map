@@ -31,6 +31,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.extrasolar.sources.gaia import GAIA_DR3_NAMED, GAIA_DR4
 from space_map_data.extrasolar.systems.nodes import (
     GAIA_DR3,
     HD,
@@ -48,7 +49,7 @@ from space_map_data.utils.arrays import find_sorted
 FACTS = pa.schema(
     [
         ("key", pa.int64()),
-        # ICRS at J2016.0, deg, and mas/yr.
+        # ICRS at sky.GAIA_EPOCH, deg, and mas/yr.
         ("ra", pa.float64()),
         ("dec", pa.float64()),
         ("pmra", pa.float32()),
@@ -98,7 +99,7 @@ MATCH = pa.schema(
 # 5σ parallax that fidelity flags: poor, but a measure, so it beats a prior.
 # OTHER holds a distance from a prior or a group of stars.
 PAPER, PARALLAX, SUSPECT, OTHER = 0, 1, 2, 3
-GAIA_ASTROMETRY = frozenset({"gaia-dr3", "gaia-dr3-named"})
+GAIA_ASTROMETRY = frozenset({GAIA_DR4.name, GAIA_DR3_NAMED.name})
 HIPPARCOS_ASTROMETRY = frozenset({"hipparcos-2007", "hipparcos-1997"})
 OWN_ASTROMETRY = GAIA_ASTROMETRY | HIPPARCOS_ASTROMETRY
 

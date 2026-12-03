@@ -333,8 +333,7 @@ def _dwarf(**more) -> dict:
     return {
         "parallax": 100.0,
         "parallax_error": 1.0,
-        "astrometry_source": "gaia-dr3",
-        "fidelity_v2": 1.0,
+        "astrometry_source": "gaia-dr4",
         "phot_g_mean_mag": 5.0,
         "phot_bp_mean_mag": 5.4,
         "phot_rp_mean_mag": 4.6,
@@ -360,7 +359,7 @@ class TestTiers:
         found = self._read(
             _dwarf(feh_pastel=0.1),
             _dwarf(mh_xgboost=0.1),
-            _dwarf(feh_pastel=0.1, ruwe=2.0),
+            _dwarf(feh_pastel=0.1, non_single_star=1),
             _dwarf(),
         )
         assert found.tier.tolist() == [1, 2, 3, 3]
@@ -394,11 +393,12 @@ class TestTiers:
         assert found.tier.tolist() == [2]
 
     def test_a_suspect_parallax_keeps_tier_3_only(self):
-        """Placement step 6: a Gaia row of low fidelity that Hipparcos saw."""
-        suspect = {"fidelity_v2": 0.2, "hipparcos_photometry_source": "hipparcos-2007"}
+        """Placement step 6: a Gaia row that fails the DR4 cut and that
+        Hipparcos saw."""
+        suspect = {"ruwe": 2.0, "hipparcos_photometry_source": "hipparcos-2007"}
         found = self._read(
             _dwarf(feh_pastel=0.1, **suspect),
-            _dwarf(feh_pastel=0.1, fidelity_v2=0.2),
+            _dwarf(feh_pastel=0.1, ruwe=2.0),
         )
         assert placement.placement(_point_rows(_dwarf(**suspect))).by_suspect[0]
         assert found.tier.tolist() == [3, inputs.NO_TIER]

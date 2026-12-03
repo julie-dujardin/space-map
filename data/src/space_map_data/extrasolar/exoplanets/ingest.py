@@ -17,10 +17,10 @@ record drawn as its star is no planet of the point, so it does not count.
 `read` raises for a stale entry of `planet_hosts`, before anything is written.
 `add_passes` raises for a key of `planet_hosts` that its row does not reach.
 
-The Gaia rows of the hosts go to the gaia-dr3-named pass, whose astrometry
-ranks below Hipparcos. A host with a HIP number and an unpositionable DR3
-source that is not the best neighbour of a Hipparcos star claims its HIP
-number: its Gaia row would make a second star.
+The Gaia DR3 rows of the hosts that no positionable DR4 row claims go to the
+gaia-dr3-named pass, whose astrometry ranks below Hipparcos. A host with a
+HIP number and such a source that is not the best neighbour of a Hipparcos
+star claims its HIP number: its Gaia row would make a second star.
 """
 
 import logging
@@ -156,7 +156,8 @@ class Prepared:
 
 
 def unpositionable_ids(inputs: Inputs) -> set[int]:
-    """The DR3 ids of the hosts' Gaia sources without a 5σ parallax."""
+    """The DR3 ids of the hosts' Gaia sources that DR3 has without a 5σ
+    parallax: the rows of `inputs.gaia_source`."""
     table = pcsv.read_csv(
         inputs.gaia_source,
         convert_options=pcsv.ConvertOptions(
@@ -201,7 +202,10 @@ def read_gaia_rows(
         )
     source_id = stars["source_id"].to_numpy()
     hipparcos = np.isin(source_id, reader.best.source_id)
-    claimed = np.isin(source_id, np.array(sorted(wanted), np.int64))
+    # A source that a positionable DR4 row claims is stored by DR4.
+    claimed = np.isin(source_id, np.array(sorted(wanted), np.int64)) & ~(
+        reader.positioned(source_id)
+    )
     counts["unpositionable Gaia sources of hosts"] = int(claimed.sum())
     counts["of which a Hipparcos star holds"] = int((claimed & hipparcos).sum())
     stars = stars.filter(pa.array(claimed))
@@ -231,8 +235,9 @@ class Read:
     # The identities before the twin search.
     stars: Stars
     orbits: dict[int, list[table.SkyOrbit]]
-    # DR3 ids of the hosts' sources without a 5σ parallax, and of those that
-    # are no Hipparcos best neighbour.
+    # DR3 ids of the hosts' sources with a row of DR3 without a 5σ parallax,
+    # and of the hosts' sources that are no Hipparcos best neighbour; both
+    # without those that a positionable DR4 row claims.
     sources: set[int]
     unpositionable: set[int]
     # The rows of the gaia-dr3-named pass, and the DR3 ids they are for.
@@ -263,12 +268,14 @@ def read(reader: GaiaReader, inputs: Inputs = DEFAULT_INPUTS) -> Read:
     records, _ = _records(
         join_planets(cats, stars, systems, hub), stars, systems, orbits
     )
-    sources = unpositionable_ids(inputs)
-    unpositionable = sources - set(reader.best.source_id.tolist())
-    wanted = _wanted(
-        [stars.identities[i] for i in {record.star for record in records}],
-        unpositionable,
-    )
+    host_identities = [stars.identities[i] for i in {r.star for r in records}]
+    in_dr3 = unpositionable_ids(inputs)
+    found = in_dr3 | {i.gaia_dr3 for i in host_identities}
+    found = np.array(sorted(i for i in found if i), np.int64)
+    found = set(found[~reader.positioned(found)].tolist())
+    sources = found & in_dr3
+    unpositionable = found - set(reader.best.source_id.tolist())
+    wanted = _wanted(host_identities, unpositionable)
     gaia_rows, gaia_counts = read_gaia_rows(inputs, wanted, reader)
     return Read(
         cats,
@@ -1192,7 +1199,7 @@ class PlanetsExtension:
                         kind = "Gaia, no 5σ parallax"
                     elif source in GAIA_SOURCES:
                         kind = (
-                            "Gaia, flagged by fidelity" if where.flagged[at] else "Gaia"
+                            "Gaia, flagged as spurious" if where.flagged[at] else "Gaia"
                         )
                     elif source in BY_NAME:
                         kind = f"literature star, {source}"
@@ -1206,7 +1213,7 @@ class PlanetsExtension:
                 elif where.by_catalogue[at]:
                     placed["catalogue distance"] += 1
                 elif where.by_suspect[at]:
-                    placed["5σ parallax, fidelity under 0.5"] += 1
+                    placed["5σ parallax, flagged as spurious"] += 1
                 else:
                     placed["no distance"] += 1
                     no_distance.append(f"{row['id']} {names.get(row['id'], '')}")
@@ -1222,7 +1229,7 @@ class PlanetsExtension:
 
 HOST_COLUMNS = ["id", *COLUMNS]
 # The Gaia passes, the chunk rows and the rows outside the chunks.
-GAIA_SOURCES = (gaia.GAIA_DR3.name, gaia.GAIA_DR3_NAMED.name)
+GAIA_SOURCES = (gaia.GAIA_DR4.name, gaia.GAIA_DR3_NAMED.name)
 
 
 def doubles(planets: pa.Table) -> list[str]:

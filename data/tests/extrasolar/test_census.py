@@ -28,7 +28,7 @@ def _registry(root, held: bool = False) -> Built:
         meta[1] |= {"name_source": "wikidata"}
         meta[2] |= {"name_source": "simbad"}
 
-    orbit = {"nss_solution_type": "Orbital", "orbit_source": "gaia-dr3"}
+    orbit = {"nss_solution_type": "Orbital", "orbit_source": "gaia-dr4"}
     return write_registry(
         root,
         [
@@ -36,7 +36,7 @@ def _registry(root, held: bool = False) -> Built:
             star(10.001, 10.0),
             star(200.0, -40.0, gaia=False, simbad=True),
         ],
-        orbits={0: orbit | {"masses_source": "gaia-dr3"}},
+        orbits={0: orbit | {"masses_source": "gaia-dr4"}},
         systems=[
             Node((("star", 0, "A"), ("star", 1, "B"))),
             Node(
@@ -62,10 +62,10 @@ class TestSourceKey:
         assert census.source_key("bailer-jones-2021", "distance") == "bailer-jones-2021"
 
     def test_a_group_of_its_own_catalogue(self):
-        assert census.source_key("gaia-dr3", "apogee") == "apogee-dr17"
+        assert census.source_key("gaia-dr4", "apogee") == "apogee-dr17"
         assert census.source_key("hipparcos-2007", "pastel") == "pastel-2020"
-        assert census.source_key("gaia-dr3", "fidelity") == "rybizki-2022"
-        assert census.source_key("gaia-dr3", "masses") == "gaia-dr3-nss"
+        assert census.source_key("gaia-dr3-named", "fidelity") == "rybizki-2022"
+        assert census.source_key("gaia-dr4", "masses") == "gaia-dr3-nss"
         assert census.source_key("simbad", "atnf") == "atnf-psrcat"
 
     def test_a_planet_orbit_is_its_pass(self):
@@ -96,14 +96,13 @@ class TestCensus:
 
     def test_star_sources(self, objects):
         assert objects["star"]["sources"] == {
-            "gaia-dr3": 2,
-            "rybizki-2022": 2,
+            "gaia-dr4": 2,
             "gaia-dr3-nss": 1,
             "hipparcos-2007": 1,
         }
 
     def test_most_objects_first(self, objects):
-        assert list(objects["star"]["sources"])[:2] == ["gaia-dr3", "rybizki-2022"]
+        assert list(objects["star"]["sources"])[:2] == ["gaia-dr4", "gaia-dr3-nss"]
 
     def test_system_and_planet_sources(self, objects):
         assert objects["star_system"]["sources"] == {"star-systems": 2, "simbad": 1}
@@ -132,7 +131,7 @@ class TestServedCensus:
             "planet": 1,
             "galaxy": 1,
         }
-        assert objects["star"]["sources"]["gaia-dr3"] == 2
+        assert objects["star"]["sources"]["gaia-dr4"] == 2
         files = [
             path
             for path in root.rglob("*")

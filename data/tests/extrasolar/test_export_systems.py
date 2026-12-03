@@ -88,7 +88,7 @@ SYSTEMS = [
         label="AB-C",
         name="Alpha Centauri",
         qid="Q1",
-        basis=Basis("system-parallax", ("gaia-dr3",)),
+        basis=Basis("system-parallax", ("gaia-dr4",)),
     ),
     Node((("entry", None, "Aa"), ("entry", None, "Ab")), point=3),
     Node(
@@ -275,7 +275,7 @@ class TestSystemTiles:
 
         system = root.rows["system"]
         assert system["distance_method"] == "system-parallax"
-        assert system["distance_sources"] == ["gaia-dr3"]
+        assert system["distance_sources"] == ["gaia-dr4"]
         assert system["distance_paper"] is None
         assert inner.rows["system"]["distance_method"] is None
         assert inner.rows["system"]["distance_sources"] is None

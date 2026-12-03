@@ -16,7 +16,7 @@ from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import apogee, gaia, hipparcos, lamost, pastel
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3,
+    GAIA_DR4,
     BestNeighbours,
     SourceTable,
 )
@@ -25,16 +25,11 @@ from space_map_data.extrasolar.sources.pastel import SimbadObject
 from space_map_data.extrasolar.tables import POINT_SOURCE
 from tests.extrasolar.conftest import offset, table_rows
 from tests.extrasolar.test_stars import (
-    NO_GOLDEN_SAMPLE,
-    NO_ORBITS,
-    astrophysical,
     at,
-    fidelity,
-    flame_spec,
-    gaia_star,
-    gaia_stars,
+    dr4_reader,
+    dr4_star,
     hip_stars,
-    xgboost,
+    write_dr4,
 )
 
 # A chunk name that covers every level-8 pixel.
@@ -647,7 +642,7 @@ def catalogue_rows(
 class TestJoins:
     """The catalogues join the Gaia rows by source_id, PASTEL also by HIP."""
 
-    def test_a_chunk_takes_the_rows_of_its_own_pixels(self):
+    def test_a_part_takes_the_rows_of_its_sources(self):
         low = 1 << gaia_dr3.PIXEL_SHIFT
         table = SourceTable.of(
             catalogue_rows(
@@ -658,12 +653,12 @@ class TestJoins:
             apogee.COLUMNS,
         )
 
-        def ids(name: str) -> list[str]:
-            return table.part(Path(name))["apogee_id"].to_pylist()
+        def ids(*sources: int) -> list[str]:
+            return table.part(np.array(sources, np.int64))["apogee_id"].to_pylist()
 
-        assert ids("GaiaSource_000001-000002.parquet") == ["a", "b"]
-        assert ids("GaiaSource_000003-000003.parquet") == ["c"]
-        assert ids("GaiaSource_000004-000009.parquet") == []
+        assert ids(low + 5, 7, low + 2, low + 5) == ["a", "b"]
+        assert ids(3 * low + 1) == ["c"]
+        assert ids() == []
 
     def test_a_source_with_two_rows_fails(self):
         with pytest.raises(ValueError, match="two rows"):
@@ -696,27 +691,14 @@ class TestJoins:
                 lamost.COLUMNS,
             ),
         )
-        reader = gaia.GaiaReader(
-            best,
-            source_dir=tmp_path,
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            joined=joined,
-            orbits=NO_ORBITS,
-            golden_sample=NO_GOLDEN_SAMPLE,
+        # DR4 star 100 + k is the certain match of DR3 star k.
+        write_dr4(
+            tmp_path,
+            [dr4_star(100 + k, *p[k], 5.0 + k) for k in (1, 2, 3)],
+            {101: 1, 102: 2, 103: 3},
         )
-        path = tmp_path / ALL_SKY
-        stars = gaia_stars([gaia_star(k, *p[k], 5.0 + k) for k in (1, 2, 3)])
-        pq.write_table(stars.select(gaia.COLUMNS), path)
-        pq.write_table(
-            fidelity([(1, 0.9), (2, 0.9), (3, 0.9)]), reader.fidelity_path(path)
-        )
-        pq.write_table(astrophysical([]), reader.astrophysical_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        pq.write_table(xgboost([]), reader.xgboost_path(path))
-        gaia_rows = list(reader.batches([path]))
+        reader = dr4_reader(tmp_path, best=best, joined=joined)
+        gaia_rows = list(reader.batches(reader.regions()))
         assert {k: reader.counts[k] for k in ("pastel_designation", "apogee_id")} == {
             "pastel_designation": 1,
             "apogee_id": 1,
@@ -746,7 +728,7 @@ class TestJoins:
         )
         root = tmp_path / "root"
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, gaia_rows)
+            run.add(GAIA_DR4, gaia_rows)
             run.add(HIPPARCOS, [hip])
             result = run.commit()
         assert result.entry["counts"]["minted"] == 4
@@ -762,16 +744,16 @@ class TestJoins:
         assert len(point) == 4
         assert point[first]["pastel_designation"] == "HD 100"
         assert point[first]["feh_pastel"] == pytest.approx(-0.3)
-        assert point[first]["pastel_source"] == GAIA_DR3.name
+        assert point[first]["pastel_source"] == GAIA_DR4.name
         assert point[first]["feh_xhip"] == pytest.approx(-0.4)
         assert point[first]["xhip_metallicity_source"] == HIPPARCOS.name
         assert point[second]["lamost_id"] == "J2"
         assert point[second]["mh_lamost"] == pytest.approx(0.2)
-        assert point[second]["lamost_source"] == GAIA_DR3.name
+        assert point[second]["lamost_source"] == GAIA_DR4.name
         assert point[second]["apogee_id"] is None
         assert point[third]["apogee_id"] == "2M3"
         assert point[third]["mh_apogee"] == pytest.approx(0.5)
-        assert point[third]["apogee_source"] == GAIA_DR3.name
+        assert point[third]["apogee_source"] == GAIA_DR4.name
         assert point[fourth]["pastel_designation"] == "HD 400"
         assert point[fourth]["feh_pastel"] == pytest.approx(-0.7)
         assert point[fourth]["pastel_source"] == HIPPARCOS.name

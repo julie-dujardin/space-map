@@ -5,6 +5,7 @@ import gzip
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import astropy.units as u
 import numpy as np
@@ -18,7 +19,7 @@ from space_map_data.download.cds import README
 from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.download.providers.stars.wikidata_stars import StarItem
 from space_map_data.export.objects.stars import read_extrasolar_objects
-from space_map_data.extrasolar import stars
+from space_map_data.extrasolar import sky, stars
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets.sources import SOURCES as EXOPLANET_SOURCES
 from space_map_data.extrasolar.registry import Registry, RegistryError
@@ -45,8 +46,8 @@ from space_map_data.extrasolar.sources.distances import (
     ULTRACOOLSHEET,
 )
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3,
     GAIA_DR3_NAMED,
+    GAIA_DR4,
     BestNeighbours,
 )
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
@@ -65,6 +66,7 @@ from space_map_data.extrasolar.tables import (
     WIKIDATA_CATALOGUE_NUMBER,
 )
 from space_map_data.ingest import __main__ as ingest_cli
+from space_map_data.utils.arrays import floats
 from space_map_data.utils.paths import (
     DERIVED_SKYCULTURES_DIR,
     REGISTRY_BACKUP_DIR,
@@ -92,6 +94,34 @@ def at(arcsec: float, angle: float = 0.0) -> tuple[float, float]:
 
 
 NO_ORBITS = build_orbits([])
+
+
+def dr4_rows(stars: pa.Table, best: BestNeighbours) -> pa.Table:
+    """GAIA_DR4 pass rows of `stars`, each the certain match of the DR3 star
+    of the same id, at sky.GAIA_EPOCH. A row mints when it is positionable
+    and passes the DR4 cut."""
+    n = stars.num_rows
+    stars = (
+        stars.append_column("dr3_source_id", stars["source_id"])
+        .append_column("epoch", pa.array(np.full(n, sky.GAIA_EPOCH)))
+        .append_column("unreliable_astrometry", pa.nulls(n, pa.bool_()))
+    )
+    mint = gaia.positionable(stars) & gaia.dr4_quality(stars)
+    return gaia.engine_rows(stars, best, mint, GAIA_DR4.release)
+
+
+def failing(stars: pa.Table, ids: list[int]) -> pa.Table:
+    """`stars` with a RUWE over the DR4 cut for the stars `ids`."""
+    flagged = np.isin(stars["source_id"].to_numpy(), ids)
+    ruwe = np.where(flagged, 2 * gaia.MAX_RUWE, floats(stars, "ruwe"))
+    kind = stars.schema.field("ruwe").type
+    return stars.set_column(
+        stars.schema.get_field_index("ruwe"),
+        "ruwe",
+        pa.array(ruwe, kind, from_pandas=True),
+    )
+
+
 NO_GOLDEN_SAMPLE = gaia.GoldenSample(np.zeros(0, np.int64))
 
 
@@ -141,15 +171,6 @@ def fidelity(rows: list[tuple[int, float]]) -> pa.Table:
     )
 
 
-def astrophysical(ids: list[int], **values: list) -> pa.Table:
-    """An astrophysical parameters chunk; the columns not given are null."""
-    columns = {"source_id": pa.array(ids, pa.int64())}
-    for name in gaia.ASTROPHYSICAL_COLUMNS:
-        kind = POINT_SOURCE.schema.field(name).type
-        columns[name] = pa.array(values.get(name, [None] * len(ids)), kind)
-    return pa.table(columns)
-
-
 def xgboost(rows: list[tuple[int, float, bool]]) -> pa.Table:
     """XGBoost rows: source_id, [M/H] and the vetted flag; the rest are null."""
     columns = {"source_id": pa.array([r[0] for r in rows], pa.int64())}
@@ -161,13 +182,121 @@ def xgboost(rows: list[tuple[int, float, bool]]) -> pa.Table:
     return pa.table(columns)
 
 
-def flame_spec(ids: list[int], **values: list) -> pa.Table:
-    """A chunk of FLAME on GSP-Spec; the columns not given are null."""
-    columns = {"source_id": pa.array(ids, pa.int64())}
-    for name in gaia.FLAME_SPEC_COLUMNS:
-        kind = POINT_SOURCE.schema.field(name).type
-        columns[name] = pa.array(values.get(name, [None] * len(ids)), kind)
+# A DR4 region, and the DR3 chunk name of its level-8 pixels.
+REGION = "000"
+DR3_CHUNK = "000000-004095"
+# Types of the DR4 gaia_source columns that no stored column has.
+DR4_TYPES = {
+    "ref_epoch": pa.float64(),
+    "astrometry_origin": pa.string(),
+    "unreliable_astrometry": pa.bool_(),
+    "astrometric_params": pa.int16(),
+    "has_xp": pa.bool_(),
+}
+
+
+def dr4_star(source_id: int, ra: float, dec: float, g: float, **values) -> dict:
+    """A DR4 gaia_source row of a star with its own 5σ astrometry."""
+    return {
+        **gaia_star(source_id, ra, dec, g),
+        "ref_epoch": sky.GAIA_EPOCH,
+        "ruwe": 1.0,
+        "unreliable_astrometry": False,
+        "astrometry_origin": "gaia_source",
+        **values,
+    }
+
+
+def gaia_source(rows: list[dict]) -> pa.Table:
+    """A DR4 gaia_source file of the columns that the ingest reads."""
+    stored = {v: k for k, v in gaia.DR4_NAMES.items()}
+    columns = {}
+    for name in gaia.SOURCE_COLUMNS:
+        kind = (
+            pa.int64()
+            if name == "source_id"
+            else DR4_TYPES.get(name)
+            or POINT_SOURCE.schema.field(stored.get(name, name)).type
+        )
+        columns[name] = pa.array([row.get(name) for row in rows], kind)
     return pa.table(columns)
+
+
+def parameters(table: str, ids: list[int], **values: list) -> pa.Table:
+    """A file of the DR4 parameter table `table`, by DR4 names; the columns
+    not given are null. `values` are by stored names."""
+    columns = {"source_id": pa.array(ids, pa.int64())}
+    for name in gaia.AP_COLUMNS[table]:
+        kind = POINT_SOURCE.schema.field(name).type
+        upstream = gaia.DR4_NAMES.get(name, name)
+        columns[upstream] = pa.array(values.get(name, [None] * len(ids)), kind)
+    return pa.table(columns)
+
+
+def write_region(directory: Path, name: str, table: pa.Table) -> None:
+    """A region file of a DR4 table, listed as its provider lists it."""
+    directory.mkdir(parents=True, exist_ok=True)
+    pq.write_table(table, directory / name)
+    path = directory / "_files.json"
+    listing = json.loads(path.read_text()) if path.exists() else {}
+    listing[name] = [0, ""]
+    path.write_text(json.dumps(listing))
+
+
+def empty_table(directory: Path) -> None:
+    """A DR4 table without a file."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "_files.json").write_text("{}")
+
+
+def write_dr4(
+    directory: Path,
+    stars: list[dict] | None,
+    matches: dict[int, int] | None = None,
+    tables: dict[str, pa.Table] | None = None,
+) -> None:
+    """The DR4 downloads of REGION below `directory`/gdr4.
+
+    `matches` gives the certain DR3 match of DR4 stars, `tables` the AP and
+    NSS files; the tables not given have none. None for `stars` writes no
+    gaia_source file.
+    """
+    root = directory / "gdr4"
+    if stars is not None:
+        write_region(
+            root / "gaia_source", f"GaiaSource_{REGION}.parquet", gaia_source(stars)
+        )
+    pairs = matches or {}
+    write_region(
+        root / "dr3_neighbourhood",
+        f"Dr3Neighbourhood_{REGION}.parquet",
+        pa.table(
+            {
+                "source_id": pa.array(list(pairs), pa.int64()),
+                "dr3_source_id": pa.array(list(pairs.values()), pa.int64()),
+                "probable_match": pa.array([True] * len(pairs), pa.bool_()),
+            }
+        ),
+    )
+    for table in (*gaia.AP_TABLES, *gaia.NSS_TABLES):
+        if tables and table in tables:
+            write_region(root / table, f"{table}_{REGION}.parquet", tables[table])
+        else:
+            empty_table(root / table)
+
+
+def dr4_reader(directory: Path, **values: Any) -> gaia.GaiaReader:
+    """A reader of the `write_dr4` files below `directory`; `values` replace
+    its fields."""
+    reader = gaia.GaiaReader(
+        BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
+        dr4_dir=directory / "gdr4",
+        fidelity_dir=directory,
+        orbits=NO_ORBITS,
+        golden_sample=NO_GOLDEN_SAMPLE,
+        workers=1,
+    )
+    return dataclasses.replace(reader, **values)
 
 
 def hip_stars(rows: list[dict]) -> pa.Table:
@@ -267,7 +396,7 @@ class TestTables:
             for group in table.groups:
                 places = {demotion.place for demotion in group.demoted}
                 assert set(group.sources) - places <= {
-                    GAIA_DR3.name,
+                    GAIA_DR4.name,
                     GAIA_DR3_NAMED.name,
                     HIPPARCOS.name,
                     HIPPARCOS_1997.name,
@@ -296,7 +425,7 @@ class TestTables:
             HIPPARCOS.name,
             HIPPARCOS_1997.name,
             WIKIDATA_CATALOGUE_NUMBER,
-            GAIA_DR3.name,
+            GAIA_DR4.name,
             GAIA_DR3_NAMED.name,
         )
 
@@ -322,7 +451,7 @@ class TestTables:
         assert hipparcos.HIP_JOINED_COLUMNS == (*pastel.COLUMNS, *gcvs.COLUMNS)
         for name in ("pastel", "gcvs"):
             assert groups[name].sources == (
-                GAIA_DR3.name,
+                GAIA_DR4.name,
                 GAIA_DR3_NAMED.name,
                 HIPPARCOS.name,
                 HIPPARCOS_1997.name,
@@ -332,57 +461,44 @@ class TestTables:
 
 
 class TestGaiaRows:
-    """The fidelity join, the mint flags and the Hipparcos claims."""
+    """The DR4 cut, the mint flags and the Hipparcos claims."""
 
-    def test_fidelity_join_and_mint_flags(self):
+    def test_dr4_cut_and_mint_flags(self):
         table = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (1, 2, 3)])
-        # Fidelity rows in another order; star 2 has none.
-        joined = gaia.join_fidelity(table, fidelity([(3, 0.2), (1, 0.9)]))
-        rows = gaia.engine_rows(
-            joined, BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64))
+        rows = dr4_rows(
+            failing(table, [3]),
+            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
         )
-        assert rows["fidelity_v2"].to_pylist() == pytest.approx([0.9, None, 0.2])
+        assert not set(gaia.DR3_VALUE_COLUMNS) & set(rows.column_names)
         assert rows["mint"].to_pylist() == [True, True, False]
         assert rows["catalogue_id"].to_pylist() == ["1", "2", "3"]
-        assert rows["name"].to_pylist()[0] == "Gaia DR3 1"
-        assert rows["epoch"].to_pylist() == [2016.0] * 3
+        assert rows["name"].to_pylist()[0] == "Gaia DR4 1"
+        assert rows["epoch"].to_pylist() == [2017.5] * 3
         assert rows["match_error"].to_pylist()[0] == pytest.approx(5e-5)
 
     def test_a_best_neighbour_claims_its_hip_number(self):
         table = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (7, 8)])
         best = BestNeighbours(np.array([5, 8]), np.array([41, 42]))
-        rows = gaia.engine_rows(gaia.join_fidelity(table, fidelity([])), best)
+        rows = dr4_rows(table, best)
+        dr3 = [
+            {"catalogue": "gaia", "release": "dr3", "catalogue_id": str(i)}
+            for i in (7, 8)
+        ]
         assert rows["claims"].to_pylist() == [
-            None,
-            [{"catalogue": "hip", "release": "2007", "catalogue_id": "42"}],
+            [dr3[0]],
+            [dr3[1], {"catalogue": "hip", "release": "2007", "catalogue_id": "42"}],
         ]
 
     def test_pixel_ranges(self):
         assert gaia_dr3.pixel_range("GaiaSource_000012-003111.parquet") == (12, 3111)
         assert gaia_dr3.pixel_range("GaiaSource_000000-000001.csv.gz") == (0, 1)
-        pixel = int(gaia.sky.cells(np.array([RA]), np.array([DEC]), 8)[0])
+        pixel = int(gaia.sky.cells(np.array([RA]), np.array([DEC]), 12)[0])
         inside = gaia.in_ranges(
-            np.array([RA]), np.array([DEC]), [(0, 1), (pixel, pixel)]
+            np.array([RA]), np.array([DEC]), [(0, 1), (pixel, pixel + 1)]
         )
         assert inside.tolist() == [True]
 
     def test_parameter_join_preserves_order_missing_values_and_bounds(self, tmp_path):
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            source_dir=tmp_path,
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            orbits=NO_ORBITS,
-            golden_sample=NO_GOLDEN_SAMPLE,
-        )
-        path = tmp_path / "GaiaSource_000001-000002.parquet"
-        stars = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (1, 2, 3)])
-        pq.write_table(stars.select(gaia.COLUMNS), path)
-        pq.write_table(
-            fidelity([(1, 0.9), (2, 0.9), (3, 0.9)]), reader.fidelity_path(path)
-        )
         given = {
             "radius_gspphot": [0.2, 2.0],
             "radius_gspphot_lower": [0.1, 1.8],
@@ -392,11 +508,17 @@ class TestGaiaRows:
             "evolstage_flame": [None, 512],
             "flags_flame": ["20", "10"],
         }
-        pq.write_table(astrophysical([3, 1], **given), reader.astrophysical_path(path))
         spec = {"mass_flame_spec": [1.1], "flags_flame_spec": ["0"]}
-        pq.write_table(flame_spec([2], **spec), reader.flame_spec_path(path))
-        pq.write_table(xgboost([]), reader.xgboost_path(path))
-        (rows,) = reader.batches([path])
+        write_dr4(
+            tmp_path,
+            [dr4_star(i, RA, DEC, 5.0) for i in (1, 2, 3)],
+            tables={
+                "ap_xp": parameters("ap_xp", [3, 1], **given),
+                "ap_rvs": parameters("ap_rvs", [2], **spec),
+            },
+        )
+        reader = dr4_reader(tmp_path)
+        (rows,) = reader.batches(reader.regions())
         assert rows["catalogue_id"].to_pylist() == ["1", "2", "3"]
         for name, (third, first) in given.items():
             expected = [first, None, third]
@@ -408,53 +530,27 @@ class TestGaiaRows:
         assert rows["flags_flame_spec"].to_pylist() == [None, "0", None]
         assert reader.counts["flame_spec"] == 1
 
-    def test_missing_radius_chunk_fails_before_reading(self, tmp_path):
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            orbits=NO_ORBITS,
-            golden_sample=NO_GOLDEN_SAMPLE,
-        )
-        path = tmp_path / "GaiaSource_000001-000002.parquet"
-        pq.write_table(fidelity([]), reader.fidelity_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        pq.write_table(xgboost([]), reader.xgboost_path(path))
-        with pytest.raises(
-            FileNotFoundError, match="no astrophysical parameters chunk"
-        ):
-            list(reader.batches([path]))
+    def test_a_missing_parameter_table_fails_before_reading(self, tmp_path):
+        write_dr4(tmp_path, None)
+        (tmp_path / "gdr4" / "ap_xp" / "_files.json").unlink()
+        reader = dr4_reader(tmp_path)
+        missing = {REGION: tmp_path / "missing.parquet"}
+        with pytest.raises(FileNotFoundError, match="download ap_xp first"):
+            list(reader.batches(missing))
 
-    def test_xgboost_join_keeps_stars_without_a_row(self, tmp_path):
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            source_dir=tmp_path,
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            orbits=NO_ORBITS,
-            golden_sample=NO_GOLDEN_SAMPLE,
+    def test_no_dr3_value_joins_a_dr4_row(self, tmp_path):
+        # DR4 star 10 + k is the certain match of DR3 star k.
+        write_dr4(
+            tmp_path,
+            [dr4_star(10 + i, RA, DEC, 5.0) for i in (1, 2, 3)],
+            {11: 1, 12: 2, 13: 3},
         )
-        path = tmp_path / "GaiaSource_000001-000002.parquet"
-        stars = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (1, 2, 3)])
-        pq.write_table(stars.select(gaia.COLUMNS), path)
-        pq.write_table(
-            fidelity([(1, 0.9), (2, 0.9), (3, 0.9)]), reader.fidelity_path(path)
-        )
-        pq.write_table(astrophysical([]), reader.astrophysical_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        pq.write_table(
-            xgboost([(3, -1.25, True), (1, 0.125, False)]), reader.xgboost_path(path)
-        )
-        [rows] = list(reader.batches([path]))
-        assert rows["mh_xgboost"].to_pylist() == [0.125, None, -1.25]
-        assert rows["in_vetted_rgb_sample"].to_pylist() == [False, None, True]
-        assert reader.counts["xgboost"] == 2
+        reader = dr4_reader(tmp_path, golden_sample=None, golden_sample_dir=tmp_path)
+        [rows] = list(reader.batches(reader.regions()))
+        assert not set(gaia.DR3_VALUE_COLUMNS) & set(rows.column_names)
+        assert rows["mint"].to_pylist() == [True] * 3
 
-    def test_golden_sample_flags_every_star(self, tmp_path):
+    def test_dr3_rows_join_xgboost_and_the_golden_sample(self, tmp_path):
         """Also the stars without an XGBoost row."""
         golden = tmp_path / "golden"
         golden.mkdir()
@@ -467,46 +563,25 @@ class TestGaiaRows:
             ),
             golden / "GoldSampleObaStars.parquet",
         )
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            source_dir=tmp_path,
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            golden_sample_dir=golden,
-            orbits=NO_ORBITS,
-        )
-        path = tmp_path / "GaiaSource_000001-000002.parquet"
+        reader = dr4_reader(tmp_path, golden_sample=None, golden_sample_dir=golden)
         stars = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (1, 2, 3)])
-        pq.write_table(stars.select(gaia.COLUMNS), path)
-        pq.write_table(
-            fidelity([(1, 0.9), (2, 0.9), (3, 0.9)]), reader.fidelity_path(path)
+        rows = reader.pass_rows(
+            stars.select(list(gaia.COLUMNS)),
+            fidelity([]),
+            gaia._no_rows(gaia.ASTROPHYSICAL_COLUMNS),
+            gaia._no_rows(gaia.FLAME_SPEC_COLUMNS),
+            xgboost([(3, -1.25, True), (1, 0.125, False)]),
+            [],
+            NO_ORBITS,
         )
-        pq.write_table(astrophysical([]), reader.astrophysical_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        pq.write_table(xgboost([(3, -1.25, False)]), reader.xgboost_path(path))
-        [rows] = list(reader.batches([path]))
+        assert rows["mh_xgboost"].to_pylist() == [0.125, None, -1.25]
+        assert rows["in_vetted_rgb_sample"].to_pylist() == [False, None, True]
         assert rows["in_oba_golden_sample"].to_pylist() == [False, True, True]
-        assert reader.counts["oba_golden_sample"] == 2
 
-    def test_missing_golden_sample_fails_before_reading(self, tmp_path):
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            golden_sample_dir=tmp_path,
-            orbits=NO_ORBITS,
-        )
-        path = tmp_path / "GaiaSource_000001-000002.parquet"
-        pq.write_table(fidelity([]), reader.fidelity_path(path))
-        pq.write_table(astrophysical([]), reader.astrophysical_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        pq.write_table(xgboost([]), reader.xgboost_path(path))
+    def test_a_missing_golden_sample_fails(self, tmp_path):
+        reader = dr4_reader(tmp_path, golden_sample=None, golden_sample_dir=tmp_path)
         with pytest.raises(FileNotFoundError, match="GoldSampleObaStars"):
-            list(reader.batches([path]))
+            reader.read_golden_sample()
 
     def test_orbit_join_and_counts(self, tmp_path):
         orbits = build_orbits(
@@ -518,26 +593,14 @@ class TestGaiaRows:
                 solution(4, "EclipsingBinary"),
             ]
         )
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            source_dir=tmp_path,
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            orbits=orbits,
-            golden_sample=NO_GOLDEN_SAMPLE,
+        write_dr4(
+            tmp_path,
+            [dr4_star(11, RA, DEC, 5.0), dr4_star(12, RA, DEC, 5.0, ruwe=2.0)]
+            + [dr4_star(13, RA, DEC, 5.0)],
+            {11: 1, 12: 2, 13: 3},
         )
-        path = tmp_path / "GaiaSource_000000-000002.parquet"
-        stars = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (1, 2, 3)])
-        pq.write_table(stars.select(gaia.COLUMNS), path)
-        pq.write_table(
-            fidelity([(1, 0.9), (2, 0.2), (3, 0.9)]), reader.fidelity_path(path)
-        )
-        pq.write_table(astrophysical([]), reader.astrophysical_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        pq.write_table(xgboost([]), reader.xgboost_path(path))
-        [rows] = list(reader.batches([path]))
+        reader = dr4_reader(tmp_path, orbits=orbits)
+        [rows] = list(reader.batches(reader.regions()))
         assert rows["nss_solution_type"].to_pylist() == [None, "SB1", "Orbital"]
         assert rows["parallax_nss"].to_pylist() == [None, None, 10.5]
         assert rows["parallax"].to_pylist() == [10.0] * 3
@@ -545,23 +608,6 @@ class TestGaiaRows:
         assert reader.orbit_report["joined"] == 2
         assert reader.orbit_report["left_out_by_pair"] == {"Orbital over SB1": 1}
         assert reader.orbit_report["outside"] == 1
-
-    def test_missing_xgboost_chunk_fails_before_reading(self, tmp_path):
-        reader = gaia.GaiaReader(
-            BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
-            fidelity_dir=tmp_path,
-            astrophysical_dir=tmp_path,
-            flame_spec_dir=tmp_path,
-            xgboost_dir=tmp_path,
-            orbits=NO_ORBITS,
-            golden_sample=NO_GOLDEN_SAMPLE,
-        )
-        path = tmp_path / "GaiaSource_000001-000002.parquet"
-        pq.write_table(fidelity([]), reader.fidelity_path(path))
-        pq.write_table(astrophysical([]), reader.astrophysical_path(path))
-        pq.write_table(flame_spec([]), reader.flame_spec_path(path))
-        with pytest.raises(FileNotFoundError, match="no XGBoost parameters chunk"):
-            list(reader.batches([path]))
 
 
 class TestHipparcos:
@@ -572,7 +618,7 @@ class TestHipparcos:
         dec = np.array([4.69, 89.9, -60.0, 0.0])
         pmra = np.array([-797.8, 5000.0, -3775.4, 0.0])
         pmdec = np.array([10326.9, -2000.0, 769.3, 1000.0])
-        moved_ra, moved_dec = hipparcos.propagate(ra, dec, pmra, pmdec, 24.75)
+        moved_ra, moved_dec = sky.propagate(ra, dec, pmra, pmdec, 24.75)
         start = SkyCoord(
             ra=ra * u.deg,
             dec=dec * u.deg,
@@ -670,7 +716,7 @@ class TestHipparcos:
         )
         assert rows["match_mag"].to_pylist()[3] is None
         moved = rows["match_dec"].to_pylist()[3] - DEC
-        assert moved * 3600 == pytest.approx(24.75, rel=1e-3)
+        assert moved * 3600 == pytest.approx(26.25, rel=1e-3)
 
     def test_the_gcvs_rows_join_by_hip_number(self):
         table = hip_stars(
@@ -1102,12 +1148,9 @@ class TestStarIngest:
             ]
         )
         best = BestNeighbours(np.array([1, 2, 99]), np.array([10, 20, 40]))
-        flags = fidelity(
-            [(1, 0.9), (2, 0.2), (3, 0.9), (4, 0.3), (6, 0.9), (7, 0.9), (8, 0.9)]
-        )
         orbits = build_orbits([solution(3, "Orbital", parallax=10.25)])
         table = orbits.join(table.drop_columns(list(gaia_orbits.COLUMNS)))
-        gaia_rows = gaia.engine_rows(gaia.join_fidelity(table, flags), best)
+        gaia_rows = dr4_rows(failing(table, [2, 4]), best)
         far = at(900)
         hip, rough = hipparcos.engine_rows(
             hip_stars(
@@ -1194,7 +1237,7 @@ class TestStarIngest:
             {**wikidata.hd_positions(hip), **wikidata.hd_positions(rough)},
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [gaia_rows])
+            run.add(GAIA_DR4, [gaia_rows])
             run.add(HIPPARCOS, [hip])
             run.add(HIPPARCOS_1997, [rough])
             run.add(IAU_WGSN, [name_rows])
@@ -1257,15 +1300,15 @@ class TestStarIngest:
         assert meta[hip_60]["class"] == "star"
         assert meta[hip_80]["name"] == "Delta"
         flagged = point[gaia_id(2)]
-        assert flagged["astrometry_source"] == "gaia-dr3"
-        assert flagged["fidelity_v2"] == pytest.approx(0.2)
-        assert flagged["v_mag"] == 6.0 and flagged["epoch"] == 2016.0
-        assert point[gaia_id(5)]["fidelity_v2"] is None
+        assert flagged["astrometry_source"] == "gaia-dr4"
+        assert flagged["ruwe"] == pytest.approx(2 * gaia.MAX_RUWE)
+        assert flagged["fidelity_v2"] is None
+        assert flagged["v_mag"] == 6.0 and flagged["epoch"] == sky.GAIA_EPOCH
         alone = point[hip_60]
         assert alone["astrometry_source"] == "hipparcos-2007"
         assert alone["epoch"] == 1991.25 and alone["phot_g_mean_mag"] is None
         matched = point[gaia_id(7)]
-        assert matched["astrometry_source"] == "gaia-dr3"
+        assert matched["astrometry_source"] == "gaia-dr4"
         assert matched["hipparcos_photometry_source"] == "hipparcos-1997"
         rough = point[hip_80]
         assert rough["astrometry_source"] == "hipparcos-1997"
@@ -1277,13 +1320,13 @@ class TestStarIngest:
         [orbit] = table_rows(root, "binary-orbit").to_pylist()
         assert orbit["id"] == gaia_id(3)
         assert orbit["nss_solution_type"] == "Orbital"
-        assert orbit["parallax_nss"] == 10.25 and orbit["orbit_source"] == "gaia-dr3"
+        assert orbit["parallax_nss"] == 10.25 and orbit["orbit_source"] == "gaia-dr4"
         assert orbit["corr_vec"][0] == 0.5 and orbit["masses_source"] is None
 
         summary = stars.summary(registry, names.read_names(names_path), 0)
         assert "point-source rows: 9" in summary
         assert "binary-orbit rows: 1" in summary
-        assert "Hipparcos stars without a Gaia DR3 row: 2" in summary
+        assert "Hipparcos stars without a Gaia row: 2" in summary
         assert "IAU names: 3 placed, 1 unplaced\n  Gamma" in summary
         assert not any(row["object"] for row in meta.values())
 
@@ -1469,7 +1512,7 @@ class TestIngestTarget:
             ingest_cli, "ingest_db", lambda *args: found["db"].append(args)
         )
 
-        def fake_ingest(root, backup, limit):
+        def fake_ingest(root, backup, limit, max_retired=None):
             found["stars"].append((root, backup, limit))
             found["order"].append("extrasolar")
             return IngestResult(1, {}, "the report\n"), "the summary\n"

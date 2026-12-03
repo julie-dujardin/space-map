@@ -1,12 +1,14 @@
-"""The star ingest: Gaia DR3, Hipparcos, SIMBAD, the IAU star names, the
+"""The star ingest: Gaia, Hipparcos, SIMBAD, the IAU star names, the
 exoplanet catalogues with their planets, the distance catalogues, the
 literature table, the star systems, the galaxy list, then Wikidata.
 
 Gaia goes first, so a star that Gaia measured has its home and its cell from
-Gaia. Gaia DR3 is two passes: the positionable stars of the chunks, then the
-rows that the chunks leave out for want of a 5σ parallax, of the SIMBAD stars
-and the planet hosts. Both get the same joins, and the rows carry the binary
-orbits of table 2. A Hipparcos star takes its Gaia best neighbour, unless
+Gaia. Gaia is two passes: the positionable stars of the DR4 regions, then the
+Gaia DR3 rows of the SIMBAD stars and the planet hosts that no positionable
+DR4 row claims. Both join the catalogues and the binary orbits of table 2 by
+the DR3 id. GAIA_DR4 supersedes DR3: at the first ingest that runs it,
+a DR3 ID that the DR4 pass does not reach retires, so that ingest needs
+`max_retired`. A Hipparcos star takes its Gaia best neighbour, unless
 SIMBAD gives that source to another star. A system's Hipparcos star with no
 best neighbour takes the Gaia source of the primary that SIMBAD hands its
 number to. Hipparcos is two passes: the new reduction, then the entries of
@@ -23,8 +25,8 @@ The metallicity catalogues (PASTEL, APOGEE DR17, the LAMOST DR10 M dwarfs)
 and the class catalogues (GCVS, SPICY, ATNF) are no pass. Their rows join the
 rows of a pass: the Gaia rows by source_id, PASTEL and the GCVS also the
 Hipparcos rows by HIP number, and ATNF only the SIMBAD rows by oid. `limit`
-reads only the first Gaia chunks that hold that many stars, and the Hipparcos
-stars and names in the same pixels. The galaxy list is no part of a pixel, so
+reads only the first Gaia regions that hold that many stars, and the
+Hipparcos stars and names in the same pixels. The galaxy list is no part of a pixel, so
 it is read whole. Such an ingest is partial: it retires nothing, but it still
 rebuilds the tables from what it read. It never goes to REGISTRY_ROOT, because
 every later ingest keeps the IDs that it mints.
@@ -43,8 +45,11 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from space_map_data.download.providers.stars import wikidata_stars
-from space_map_data.download.providers.stars.gaia_dr3 import pixel_range
+from space_map_data.download.providers.stars import (
+    gaia_dr3,
+    gaia_source,
+    wikidata_stars,
+)
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
@@ -67,12 +72,16 @@ from space_map_data.extrasolar.sources import (
     wikidata,
 )
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3,
+    DR3_SOURCE_DIR,
     GAIA_DR3_NAMED,
+    GAIA_DR4,
     BestNeighbours,
     GaiaReader,
+    Regions,
     SourceTable,
+    check_downloads,
     in_ranges,
+    region_range,
 )
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS, HIPPARCOS_1997
 from space_map_data.extrasolar.sources.names import IAU_WGSN
@@ -110,14 +119,35 @@ def _hip_best(best: BestNeighbours) -> dict[str, str]:
     return {str(hip): str(gaia) for hip, gaia in best.source_of().items()}
 
 
+def _dr3_chunks(regions: list[str] | None) -> list[Path]:
+    """The gaia_dr3_source chunks, or those that overlap `regions`."""
+    paths = sorted(DR3_SOURCE_DIR.glob(f"{gaia_dr3.CHUNK_PREFIX}*.parquet"))
+    if regions is None:
+        return paths
+    wanted = Regions.of(regions).dr3_ranges(regions)
+    return [
+        path
+        for path in paths
+        if any(
+            low <= gaia_dr3.pixel_range(path.name)[1]
+            and gaia_dr3.pixel_range(path.name)[0] <= high
+            for low, high in wanted
+        )
+    ]
+
+
 def ingest(
     root: Path = REGISTRY_ROOT,
     backup_root: Path = REGISTRY_BACKUP_DIR,
     limit: int | None = None,
     workers: int = READ_WORKERS,
     exoplanet_inputs: exoplanets.Inputs = exoplanets.DEFAULT_INPUTS,
+    max_retired: int | None = None,
 ) -> tuple[IngestResult, str]:
-    """Run the star ingest; returns its result and a summary of the stars."""
+    """Run the star ingest; returns its result and a summary of the stars.
+
+    `max_retired` overrides the cap of IDs that the ingest may retire.
+    """
     if limit is not None:
         if root.resolve() == REGISTRY_ROOT.resolve():
             raise RegistryError(
@@ -130,6 +160,9 @@ def ingest(
                 " its tables from part of the input: use another root"
             )
     check_inputs()
+    # A partial ingest retires nothing, so it may read part of a download.
+    if limit is None:
+        check_downloads()
     simbad_list = simbad.SimbadList.read()
     handed = simbad_list.handed()
     best = BestNeighbours.read()
@@ -138,12 +171,14 @@ def ingest(
         simbad.handed_neighbours(simbad_list, handed, _hip_best(best))
     )
     reader = GaiaReader(best, workers=workers)
-    chunks = reader.chunks(limit)
-    ranges = None if limit is None else [pixel_range(path.name) for path in chunks]
+    regions = reader.regions(limit)
+    ranges = None if limit is None else [region_range(r) for r in regions]
     hip_stars = hipparcos.read_stars()
     # PASTEL needs astrometry. The 1997 entries that hip2 drops have none.
     astrometric = hip_stars.filter(pc.is_valid(hip_stars["ra_rad"]))
-    pastel_stars = pastel.read_stars(chunks, astrometric, best, workers)
+    # PASTEL finds its Gaia stars among the DR3 positionable stars.
+    dr3_chunks = _dr3_chunks(None if limit is None else list(regions))
+    pastel_stars = pastel.read_stars(dr3_chunks, astrometric, best, workers)
     by_gaia = pc.greater(pastel_stars["source_id"], 0)
     reader = replace(
         reader,
@@ -219,22 +254,37 @@ def ingest(
     simbad_hip_rows = _keep(simbad_hip_rows, ranges)
     item_rows = _keep(item_rows, ranges)
     named = gaia.read_named()
-    named_rows = _keep(reader.named_rows(named), ranges)
+    simbad_gaia = np.unique(
+        np.array(
+            [int(o.gaia) for o in simbad_list.objects.values() if o.gaia is not None],
+            np.int64,
+        )
+    )
+    if ranges is not None:
+        pixel = simbad_gaia >> gaia_source.PIXEL_SHIFT
+        simbad_gaia = simbad_gaia[
+            np.any([(pixel >= low) & (pixel < high) for low, high in ranges], axis=0)
+        ]
     # A partial ingest expects only the names in its pixels.
     name_ids = (
         names.read_names() if ranges is None else name_rows["catalogue_id"].to_pylist()
     )
     if ranges is not None:
         logger.info(
-            "partial ingest: %d Gaia chunks, %d Hipparcos stars, %d names,"
+            "partial ingest: %d Gaia regions, %d Hipparcos stars, %d names,"
             " %d Wikidata items",
-            len(chunks),
+            len(regions),
             stars.num_rows + rough.num_rows,
             name_rows.num_rows,
             item_rows.num_rows,
         )
     complete = limit is None
     with IngestRun.start(root, backup_root) as run:
+        run.add(GAIA_DR4, reader.batches(regions), complete)
+        # The DR3 stars that a positionable DR4 row claims are stored by DR4.
+        # The named, host and distance rows reach the others.
+        named = gaia.unclaimed_named(named, reader, simbad_gaia)
+        named_rows = _keep(reader.named_rows(named), ranges)
         read = exoplanets.read(reader, exoplanet_inputs)
         read.gaia_rows = _keep(read.gaia_rows, ranges)
         # The Gaia row of a host has its astrophysical parameters, so it wins.
@@ -245,7 +295,10 @@ def ingest(
         stored = distances.StoredGaia(
             np.concatenate(
                 [named["source_id"].to_numpy(), np.array(hosts.to_pylist(), np.int64)]
-            )
+            ),
+            reader.positioned,
+            reader.flagged,
+            reader.weakly_claimed,
         )
         distance_rows = [
             (source, _keep(rows, ranges))
@@ -270,7 +323,6 @@ def ingest(
                 ),
             )
         ]
-        run.add(GAIA_DR3, reader.batches(chunks), complete)
         run.add(GAIA_DR3_NAMED, [named_rows, read.gaia_rows], complete)
         run.add(HIPPARCOS, [stars], complete)
         run.add(HIPPARCOS_1997, [rough], complete)
@@ -320,7 +372,12 @@ def ingest(
         # A source that is not permanent comes after the permanent sources.
         run.add(WIKIDATA, [item_rows], complete)
         run.add(jmdc.JMDC, [_keep(jmdc.engine_rows(hd_positions), ranges)], complete)
-        result = run.commit()
+        if max_retired is not None:
+            logger.warning(
+                "the cap of IDs to retire is %d for this ingest, by override",
+                max_retired,
+            )
+        result = run.commit(max_retired)
     return result, summary(Registry(root), name_ids, item_rows.num_rows)
 
 
@@ -414,7 +471,7 @@ def summary(registry: Registry, name_ids: list[str], items: int) -> str:
         f"  {name}: {count:,}" for name, count in distances_by_source.most_common()
     ]
     hp = np.concatenate([np.zeros(0)] + [found for _, found, _ in point])
-    lines += ["", f"Hipparcos stars without a Gaia DR3 row: {hp.size:,}"]
+    lines += ["", f"Hipparcos stars without a Gaia row: {hp.size:,}"]
     edges = (-np.inf, *MAGNITUDE_BINS, np.inf)
     for low, high in pairwise(edges):
         count = int(((hp >= low) & (hp < high)).sum())

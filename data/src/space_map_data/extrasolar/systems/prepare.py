@@ -48,9 +48,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.extrasolar.exoplanets.iau import drawn_as_star, seen
-from space_map_data.extrasolar.sky import position_angle
+from space_map_data.extrasolar.sky import GAIA_EPOCH, position_angle, to_gaia_epoch
 from space_map_data.extrasolar.sky import separation as sky_separation
-from space_map_data.extrasolar.sources.hipparcos import to_gaia_epoch
 from space_map_data.extrasolar.systems.merge import SetTable
 from space_map_data.extrasolar.systems.msc import (
     MSC_MATCHER,
@@ -152,8 +151,8 @@ ID_OFF = "id off its WDS id"
 # alone is wrong because WDS places can be rough.
 ID_ARCSEC = 600.0
 OWN_PLACE_ARCSEC = 60.0
-# From J2000 to Gaia's J2016.
-YEARS_TO_GAIA = 16.0
+# From J2000 to the Gaia epoch.
+YEARS_TO_GAIA = GAIA_EPOCH - 2000.0
 _WDS_ID = re.compile(r"(\d\d)(\d\d\d)([+-])(\d\d)(\d\d)")
 
 

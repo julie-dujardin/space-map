@@ -45,16 +45,16 @@ SPECTRAL_COLUMNS = (
     "phot_bp_mean_mag",
     "phot_rp_mean_mag",
     "classprob_dsc_combmod_whitedwarf",
-)
-FLAME_RUNS = ("_spec", "")
-COLUMNS = (
-    "id",
-    *dict.fromkeys((*SPECTRAL_COLUMNS, *OTYPES, *CANDIDATE_OTYPES)),
     "parallax",
     "parallax_error",
     "distance",
     "host_distance",
     "phot_g_mean_mag",
+)
+FLAME_RUNS = ("_spec", "")
+COLUMNS = (
+    "id",
+    *dict.fromkeys((*SPECTRAL_COLUMNS, *OTYPES, *CANDIDATE_OTYPES)),
     "spectraltype_esphs",
     "flags_esphs",
     "in_oba_golden_sample",

@@ -5,6 +5,7 @@ import pytest
 from space_map_data.extrasolar.ids import encode
 from space_map_data.extrasolar.match import Pairs, PositionMatcher, assign
 from space_map_data.extrasolar.tables import (
+    POINT_SOURCE,
     ColumnGroup,
     TableDef,
     merge_by_source_order,
@@ -37,6 +38,34 @@ class TestMerge:
         assert merged["hp"].to_pylist() == [8.0, 9.0]
         assert merged["hip_photometry_source"].to_pylist() == ["hip", "hip"]
         assert merged.schema.names == POINT.schema.names
+
+    @pytest.mark.parametrize(
+        ("dr4_parallax", "hipparcos", "expected"),
+        [
+            (10.0, True, "gaia-dr4"),
+            (2.0, True, "hipparcos-2007"),
+            (None, True, "hipparcos-2007"),
+            (2.0, False, "gaia-dr4"),
+        ],
+    )
+    def test_a_weak_dr4_parallax_ranks_below_hipparcos(
+        self, dr4_parallax, hipparcos, expected
+    ):
+        star = encode(0, 1, 5)
+        found = [
+            {"source": "gaia-dr4", "parallax": dr4_parallax, "parallax_error": 1.0},
+            {"source": "hipparcos-2007", "parallax": 8.0, "parallax_error": 0.5},
+        ][: 2 if hipparcos else 1]
+        columns = {"id": [star] * len(found), "source": [r["source"] for r in found]}
+        for group in POINT_SOURCE.groups:
+            for field in group.columns:
+                values = [
+                    r.get(field.name, 1.0 if field.name in ("ra", "dec") else None)
+                    for r in found
+                ]
+                columns[field.name] = pa.array(values, field.type)
+        merged = merge_by_source_order(POINT_SOURCE, pa.table(columns))
+        assert merged["astrometry_source"].to_pylist() == [expected]
 
     def test_a_source_outside_the_order_is_ignored(self):
         rows = pa.table(

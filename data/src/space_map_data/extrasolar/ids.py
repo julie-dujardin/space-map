@@ -3,7 +3,9 @@
     id = serial·2^29 + table·2^24 + cell
 
 - cell (bits 0–23): the HEALPix level-10 nested cell (ICRS) of the position at
-  J2016.0 when the ID was minted, 0 to 12,582,911. It is never recomputed.
+  the Gaia epoch of the ingest that minted the ID (J2016.0 for the IDs of
+  Gaia DR3 ingests, J2017.5 from Gaia DR4), 0 to 12,582,911. It is never
+  recomputed.
 - table (bits 24–28): the home table, 1 to 30. 0 is never given, so no ID is 0.
   31 is kept to widen the field later.
 - serial (bits 29 and up): the order of minting within its table and cell, from

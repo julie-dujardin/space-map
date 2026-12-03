@@ -81,15 +81,20 @@ logger = logging.getLogger(__name__)
 # A Gaia DR3 source_id holds its level-12 HEALPix pixel above this bit.
 SOURCE_PIXEL_SHIFT = 35
 SOURCE_LEVEL = 12
-POINT_COLUMNS = [
-    "id",
-    *COLUMNS,
-    "pmra_error",
-    "pmdec_error",
-    *families.SPECTRAL_COLUMNS,
-    "non_single_star",
-    "ruwe",
-]
+# A column named twice makes the read table's column ambiguous.
+POINT_COLUMNS = list(
+    dict.fromkeys(
+        [
+            "id",
+            *COLUMNS,
+            "pmra_error",
+            "pmdec_error",
+            *families.SPECTRAL_COLUMNS,
+            "non_single_star",
+            "ruwe",
+        ]
+    )
+)
 
 
 def gaia_keys(
@@ -98,9 +103,9 @@ def gaia_keys(
     """The key of each Gaia DR3 source_id, 0 where none.
 
     `region_ids` gives the sorted source_ids of a region and their keys. An
-    id goes to the region of its HEALPix cell. An ID's cell comes from the
-    J2016.0 position and can be the next cell over, so a miss on a region's
-    border looks in the next region.
+    id goes to the region of its HEALPix cell. An ID's cell comes from its
+    position at its minting epoch and can be the next cell over, so a miss on
+    a region's border looks in the next region.
     """
     keys = np.zeros(values.size, np.int64)
     cell = values >> (SOURCE_PIXEL_SHIFT + 2 * (SOURCE_LEVEL - CELL_LEVEL))

@@ -6,6 +6,7 @@ from typing import cast
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from space_map_data.constants.stars.planet_hosts import HOSTS, STARS
@@ -25,8 +26,8 @@ from space_map_data.extrasolar.exoplanets.table import default_node
 from space_map_data.extrasolar.registry import ALIAS, Registry
 from space_map_data.extrasolar.sources import gaia, hipparcos, simbad
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3,
     GAIA_DR3_NAMED,
+    GAIA_DR4,
     BestNeighbours,
 )
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
@@ -46,7 +47,14 @@ from tests.extrasolar.test_gaia_orbits import build as build_orbits
 from tests.extrasolar.test_gaia_orbits import solution
 from tests.extrasolar.test_simbad import star as simbad_star
 from tests.extrasolar.test_simbad import write_simbad
-from tests.extrasolar.test_stars import fidelity, gaia_star, gaia_stars, hip_stars
+from tests.extrasolar.test_stars import (
+    dr4_rows,
+    failing,
+    fidelity,
+    gaia_star,
+    gaia_stars,
+    hip_stars,
+)
 
 RA, DEC = centre(4_000_777)
 OEC_TABLE = ("open_exoplanet_catalogue", "systems")
@@ -302,6 +310,25 @@ def downloads() -> Downloads:
     return files
 
 
+def dr3_claims(rows: pa.Table) -> np.ndarray:
+    """The DR3 ids that the minting rows of a DR4 pass claim, sorted, as
+    `GaiaReader.claimed` holds them."""
+    return np.unique(
+        np.array(
+            [
+                int(claim["catalogue_id"])
+                for claims, mint in zip(
+                    rows["claims"].to_pylist(), rows["mint"].to_pylist()
+                )
+                if mint
+                for claim in claims or []
+                if (claim["catalogue"], claim["release"]) == ("gaia", "dr3")
+            ],
+            np.int64,
+        )
+    )
+
+
 def gaia_pass(*more: dict) -> pa.Table:
     zeta = gaia_star(606, *ZETA, 11.0) | {
         "phot_bp_mean_mag": 11.4,
@@ -317,9 +344,7 @@ def gaia_pass(*more: dict) -> pa.Table:
             *more,
         ]
     )
-    return gaia.engine_rows(
-        gaia.join_fidelity(stars, fidelity([(101, 0.9), (303, 0.2)])), NO_NEIGHBOURS
-    )
+    return dr4_rows(failing(stars, [303]), NO_NEIGHBOURS)
 
 
 def ingest(
@@ -336,8 +361,10 @@ def ingest(
         reader = gaia.GaiaReader(
             NO_NEIGHBOURS, orbits=HOST_ORBITS, golden_sample=HOST_GOLDEN_SAMPLE
         )
+        stars = gaia_pass() if stars is None else stars
+        run.add(GAIA_DR4, [stars], complete)
+        reader.claimed = dr3_claims(stars)
         read = exoplanets.read(reader, inputs)
-        run.add(GAIA_DR3, [gaia_pass() if stars is None else stars], complete)
         run.add(GAIA_DR3_NAMED, [read.gaia_rows], complete)
         if simbad_rows is not None:
             run.add(SIMBAD, [simbad_rows], complete)
@@ -521,7 +548,7 @@ class TestExoplanetIngest:
         assert (orbit["id"], orbit["nss_solution_type"]) == (beta, "SB1")
         assert point[lens]["astrometry_source"] == ARCHIVE
         assert point[lens]["host_star_source"] == ARCHIVE
-        assert point[gamma]["fidelity_v2"] == pytest.approx(0.2)
+        assert point[gamma]["ruwe"] == pytest.approx(2 * gaia.MAX_RUWE)
         assert point[gamma]["host_star_source"] == EU
 
         planets = {
@@ -1099,7 +1126,7 @@ class TestStarsFromPapers:
         assert int(registry.lookup(EU, "catalog", ["2MASS J1315-2649"])[0]) == point
         rows = table_rows(root, "point-source").to_pylist()
         row = next(r for r in rows if r["id"] == point)
-        assert row["astrometry_source"] == GAIA_DR3.name
+        assert row["astrometry_source"] == GAIA_DR4.name
         assert row["host_distance"] == 19
         assert not [r for r in rows if r["dec"] and abs(r["dec"] - 26.83) < 0.01]
         again, _ = ingest(root, backup, files.write(tmp_path / "two"), stars=stars)
@@ -1185,6 +1212,7 @@ class TestWgsnStarNames:
             reader = gaia.GaiaReader(
                 NO_NEIGHBOURS, orbits=HOST_ORBITS, golden_sample=HOST_GOLDEN_SAMPLE
             )
+            reader.claimed = dr3_claims(gaia_pass())
             read = exoplanets.read(reader, inputs)
             prepared = exoplanets.prepare(read, run, {}, inputs, wgsn)
         host_names = {
@@ -1219,7 +1247,7 @@ class TestTwins:
                 sunlike(6, *at(60, 180)),
             ]
         )
-        return gaia.engine_rows(gaia.join_fidelity(stars, fidelity([])), NO_NEIGHBOURS)
+        return dr4_rows(stars, NO_NEIGHBOURS)
 
     def target(self, key, centre, arcsec, **values) -> twins.Target:
         ra, dec = offset(*centre, arcsec, 45)
@@ -1238,7 +1266,7 @@ class TestTwins:
 
     def test_checks_in_a_first_ingest(self, root, backup):
         with IngestRun.start(root, backup) as run:
-            run.add(GAIA_DR3, [self.rows()])
+            run.add(GAIA_DR4, [self.rows()])
             found = twins.find(run, self.targets())
         assert set(found.twins) == {1}
         twin = found.twins[1]
@@ -1255,11 +1283,11 @@ class TestTwins:
 
     def test_the_next_ingest_finds_the_same_twins(self, root, backup):
         with IngestRun.start(root, backup) as run:
-            run.add(GAIA_DR3, [self.rows()])
+            run.add(GAIA_DR4, [self.rows()])
             first = twins.find(run, self.targets())
             run.commit()
         with IngestRun.start(root, backup) as run:
-            run.add(GAIA_DR3, [self.rows()])
+            run.add(GAIA_DR4, [self.rows()])
             again = twins.find(run, self.targets())
         assert again.twins == first.twins
         assert again.counts == first.counts
@@ -1282,11 +1310,54 @@ class TestTwins:
             table, BestNeighbours(np.array([1]), np.array([77]))
         )
         with IngestRun.start(root, backup) as run:
-            run.add(GAIA_DR3, [self.rows()])
+            run.add(GAIA_DR4, [self.rows()])
             run.add(HIPPARCOS, [hip])
             found = twins.find(run, self.targets()[:1])
         assert found.counts["stars within 5″: 1"] == 1
         assert found.twins[1].claim == ("gaia", "dr3", "1")
+
+    def test_a_star_that_dr3_minted_is_a_candidate(self, root, backup):
+        """Its registry position keeps the DR3 pass as its source."""
+        stars = gaia_stars([sunlike(1, *at(0))])
+        stars = (
+            stars.append_column("dr3_source_id", stars["source_id"])
+            .append_column("epoch", pa.array([2016.0]))
+            .append_column("unreliable_astrometry", pa.nulls(1, pa.bool_()))
+        )
+        stars = gaia.join_fidelity(stars, fidelity([]))
+        rows = gaia.engine_rows(stars, NO_NEIGHBOURS, np.ones(1, bool), "dr3")
+        with IngestRun.start(root, backup) as run:
+            run.add(GAIA_DR3_NAMED, [rows])
+            run.commit()
+        # The positions of a DR3-era registry name the pass that minted them.
+        registry = Registry(root)
+        for region in registry.part_regions("positions"):
+            for path in registry.part_files("positions", region):
+                positions = pq.read_table(path)
+                at_source = positions.schema.get_field_index("source")
+                pq.write_table(
+                    positions.set_column(
+                        at_source,
+                        "source",
+                        pa.array([gaia.DR3_PASS] * positions.num_rows),
+                    ),
+                    path,
+                )
+        with IngestRun.start(root, backup) as run:
+            run.add(GAIA_DR4, [self.rows()])
+            found = twins.find(run, self.targets()[:1])
+        assert found.twins[1].claim == ("gaia", "dr3", "1")
+
+    def test_a_dr4_star_without_a_certain_match_gives_its_dr4_id(self, root, backup):
+        rows = self.rows()
+        at = rows.schema.get_field_index("claims")
+        rows = rows.set_column(
+            at, "claims", pa.nulls(rows.num_rows, rows.schema.field(at).type)
+        )
+        with IngestRun.start(root, backup) as run:
+            run.add(GAIA_DR4, [rows])
+            found = twins.find(run, self.targets()[:1])
+        assert found.twins[1].claim == ("gaia", "dr4", "1")
 
     def test_a_root_in_two_regions_is_one_candidate(self, monkeypatch):
         monkeypatch.setattr(
@@ -1302,7 +1373,7 @@ class TestTwins:
 
         class Run:
             def objects(self, region):
-                source = GAIA_DR3.name if region == 1 else HIPPARCOS.name
+                source = GAIA_DR4.name if region == 1 else HIPPARCOS.name
                 return pa.table(
                     {
                         "key": [7],
@@ -1315,7 +1386,7 @@ class TestTwins:
         nearby = twins._nearby(
             cast(IngestRun, Run()), [twins.Target(1, "T1", 0.0, 0.0)]
         )
-        assert nearby == {1: [(7, 0.0, GAIA_DR3.name)]}
+        assert nearby == {1: [(7, 0.0, GAIA_DR4.name)]}
 
     def test_a_held_or_wanted_star_is_no_twin(self, root, backup):
         both = [
@@ -1323,7 +1394,7 @@ class TestTwins:
             self.target(2, at(0), 1.0, v_mag=11.0),
         ]
         with IngestRun.start(root, backup) as run:
-            run.add(GAIA_DR3, [self.rows()])
+            run.add(GAIA_DR4, [self.rows()])
             assert twins.find(run, both).twins == {}
             held = twins.find(run, both[:1], {("gaia", "dr3", "1")})
         assert held.refused == ["T1 → gaia/dr3/1 (0.50″): another host holds it"]

@@ -72,7 +72,7 @@ def fact(
     ra: float,
     dec: float,
     mag: float,
-    astrometry: str = "gaia-dr3",
+    astrometry: str = "gaia-dr4",
     parallax: float | None = None,
     distance: float | None = None,
     **values,

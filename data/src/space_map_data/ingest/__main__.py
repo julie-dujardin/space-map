@@ -93,6 +93,13 @@ def cli():
         help="extrasolar: where the registry backs up after the ingest"
         f" (default: {REGISTRY_BACKUP_DIR} for the default root)",
     )
+    parser.add_argument(
+        "--max-retired",
+        type=int,
+        help="extrasolar: the most IDs that the ingest may retire, instead of"
+        " 1%% of the live IDs. The first Gaia DR4 ingest needs it, as every DR3"
+        " ID without a certain DR4 match retires",
+    )
     args = parser.parse_args()
 
     with open(DATA_DIR / "logging.toml", "rb") as f:
@@ -110,7 +117,9 @@ def cli():
         backup = args.backup_root or (
             REGISTRY_BACKUP_DIR if default_root else args.registry_root / "backup"
         )
-        result, summary = stars.ingest(args.registry_root, backup, args.limit)
+        result, summary = stars.ingest(
+            args.registry_root, backup, args.limit, max_retired=args.max_retired
+        )
         print(result.report)
         print(summary)
     # The matched cultures hold the IDs of one registry ingest, so each

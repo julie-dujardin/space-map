@@ -67,9 +67,7 @@ from space_map_data.extrasolar.exoplanets.catalogues import (
 )
 from space_map_data.extrasolar.exoplanets.simbad import Simbad
 from space_map_data.extrasolar.exoplanets.sources import BY_NAME
-from space_map_data.extrasolar.sky import separation
-from space_map_data.extrasolar.sources.gaia import EPOCH as GAIA_EPOCH
-from space_map_data.extrasolar.sources.hipparcos import propagate
+from space_map_data.extrasolar.sky import GAIA_EPOCH, propagate, separation
 from space_map_data.extrasolar.tables import CROSS_ID
 
 logger = logging.getLogger(__name__)
@@ -468,7 +466,7 @@ def group_systems(stars: Stars, links: Iterable[tuple[int, int]] = ()) -> System
 
 
 def reference_position(identity: Identity) -> tuple[float, float] | None:
-    """The J2016.0 position of the first member with one."""
+    """The position at GAIA_EPOCH of the first member with one."""
     for catalogue in CATALOGUES:
         star = identity.members.get(catalogue)
         if star is None or star.ra is None or star.dec is None:

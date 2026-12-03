@@ -1,33 +1,41 @@
-"""Gaia DR3 positions, fidelity, GSP-Phot radii, both FLAME runs, GSP-Spec, ESP-HS,
-class tags, XP metallicities, the golden sample of OBA stars and binary orbits.
+"""Gaia DR4 stars and the Gaia DR3 rows of named stars.
 
-The companion tables join by source_id. Low-fidelity stars mint only when
-matched by another catalogue. A star without a companion row stays, with null
-values for that table. The golden sample of OBA stars is a complete list, so
-every Gaia row is true or false for it. GSP-Spec gets the calibrations of
-Recio-Blanco et al. 2023 (A&A 674, A29); its flag chain stays as published,
-for the reader's cut. The spectroscopic catalogues (PASTEL, APOGEE, LAMOST)
-and the class catalogues (GCVS, SPICY) also join by source_id, as
-`SourceTable`s held in memory. Each of their source modules finds the Gaia
-DR3 id of a row. The orbits and masses fill table 2 (`gaia_orbits`).
+The DR4 rows are the positionable stars of DR4 `gaia_source`, and the
+certain matches of DR3 stars without a 5σ parallax, which never mint: an old
+ID stays only when another pass references the star. A DR4 known issue
+leaves some rows without a parallax: they take the astrometry of their NSS
+solution, and then the 5σ cut applies. The DR4 parameter tables (ap_xp,
+ap_rvs with ap_chem, ap_hot and ap_emission) join by DR4 source_id, under the
+names of the DR3 columns. Rows keep their positions at their own `ref_epoch`;
+their match positions are at `sky.GAIA_EPOCH`.
 
-GAIA_DR3_NAMED gives the Gaia rows that gaia_source leaves out for want of a
-5σ parallax: the SIMBAD stars and the planet hosts. They get the joins of the
-chunk rows. They never mint: a minting catalogue that claims one gives it an
-ID.
+A DR4 row and a DR3 star are one star when `dr3_neighbourhood` pairs them with
+certainty (see `Neighbourhood`). The DR4 row then claims the DR3 id, so the
+star keeps its ID. The DR3 id is a link: it gives the Hipparcos best
+neighbour, the catalogues held as `SourceTable`s and the DR3 orbits of table
+2. No other DR3 value joins a DR4 row. A positionable DR4 star mints when it
+passes `dr4_quality`. Stars that fail stay as rows that mint only when
+another catalogue claims them.
+
+GAIA_DR3_NAMED gives the Gaia DR3 rows of the SIMBAD stars and the planet
+hosts that no positionable DR4 row claims. They also get the DR3 fidelity,
+XP metallicities and OBA golden sample. They never mint: a minting catalogue
+that claims one gives it an ID.
 
 Licence: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC. Fidelity: Rybizki et al.
 2022, MNRAS 510, 2597. XP metallicities: Andrae, Rix & Chandra 2023, ApJS 267,
 8, CC BY 4.0. Golden sample of OBA stars: Gaia Collaboration, Creevey et al.
-2023, A&A 674, A39.
+2023, A&A 674, A39. GSP-Spec calibrations of the DR3 rows: Recio-Blanco et
+al. 2023, A&A 674, A29.
 """
 
+import json
 import logging
-from collections import deque
-from collections.abc import Callable, Iterable, Iterator
+from collections import Counter, deque
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
-from functools import partial, reduce
+from functools import reduce
 from pathlib import Path
 
 import numpy as np
@@ -37,15 +45,14 @@ import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 
 from space_map_data.download.providers.stars import (
-    gaia_astrophysical_parameters,
     gaia_bulk,
     gaia_cross_match,
     gaia_dr3,
+    gaia_dr4,
     gaia_fidelity,
-    gaia_flame_spec,
     gaia_named,
     gaia_oba_golden_sample,
-    gaia_xp_metallicity,
+    gaia_source,
 )
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
@@ -56,27 +63,38 @@ from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
 logger = logging.getLogger(__name__)
 
-# Only the positionable stars are stored. A best neighbour can be a duplicate
-# source without a 5σ parallax, beside the stored source of the same star.
-GAIA_DR3 = Source(
-    name="gaia-dr3", catalogue="gaia", release="dr3", home=1, kind="star", subset=True
+DR3 = ("gaia", "dr3")
+HIP = ("hip", "2007")
+# Only the positionable stars are stored. A row with a 5σ parallax can be a
+# duplicate of a stored star that another catalogue names.
+GAIA_DR4 = Source(
+    name="gaia-dr4",
+    catalogue="gaia",
+    release="dr4",
+    home=1,
+    kind="star",
+    subset=True,
+    supersedes=(DR3,),
 )
-# The catalogue and release of GAIA_DR3. No id is in both passes.
+# The pass that minted the DR3-era IDs. Their registry positions keep it as
+# their source.
+DR3_PASS = "gaia-dr3"
 GAIA_DR3_NAMED = Source(
     name="gaia-dr3-named",
-    catalogue="gaia",
-    release="dr3",
+    catalogue=DR3[0],
+    release=DR3[1],
     home=1,
     kind="star",
     subset=True,
 )
-HIP = ("hip", "2007")
 
-SOURCE_DIR = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH
+DR4_DIR = gaia_bulk.OUT_DIR / gaia_dr4.RELEASE
+SOURCE_TABLE = gaia_source.BASE_TABLE
+NEIGHBOURHOOD_TABLE = "dr3_neighbourhood"
+AP_TABLES = ("ap_xp", "ap_rvs", "ap_hot", "ap_emission")
+NSS_TABLES = gaia_source.NSS_ORIGINS_WITHOUT_PARALLAX
+DR3_SOURCE_DIR = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH
 FIDELITY_DIR = gaia_bulk.OUT_DIR / gaia_fidelity.TABLE_PATH
-ASTROPHYSICAL_DIR = gaia_bulk.OUT_DIR / gaia_astrophysical_parameters.TABLE_PATH
-FLAME_SPEC_DIR = gaia_bulk.OUT_DIR / gaia_flame_spec.TABLE_PATH
-XGBOOST_DIR = gaia_bulk.OUT_DIR / gaia_xp_metallicity.TABLE_PATH
 GOLDEN_SAMPLE_DIR = gaia_bulk.OUT_DIR / gaia_oba_golden_sample.TABLE_PATH
 BEST_NEIGHBOUR = (
     gaia_bulk.OUT_DIR
@@ -85,9 +103,13 @@ BEST_NEIGHBOUR = (
     / "Hipparcos2BestNeighbour.csv.gz"
 )
 
-EPOCH = 2016.0
+# The reference epoch of Gaia DR3 positions.
+DR3_EPOCH = 2016.0
 MIN_FIDELITY = 0.5
-# parallax_over_error is parallax / parallax_error, so it is not kept.
+# The interim cut of `dr4_quality`.
+MAX_RUWE = 1.4
+# The stored columns of a Gaia row, by their DR3 names. parallax_over_error
+# is parallax / parallax_error, so it is not kept.
 COLUMNS = tuple(name for name in gaia_dr3.COLUMNS if name != "parallax_over_error")
 FIDELITY_COLUMNS = ("fidelity_v2", "norm_dg")
 GSPSPEC_COLUMNS = (
@@ -101,6 +123,7 @@ GSPSPEC_COLUMNS = (
 FLAME_COLUMNS = tuple(POINT_SOURCE.group("flame").names)
 FLAME_SPEC_COLUMNS = tuple(POINT_SOURCE.group("flame_spec").names)
 ESPHS_COLUMNS = tuple(POINT_SOURCE.group("esphs").names)
+GSPPHOT_COLUMNS = tuple(POINT_SOURCE.group("gspphot").names)
 ASTROPHYSICAL_COLUMNS = (
     "radius_gspphot",
     "radius_gspphot_lower",
@@ -122,10 +145,10 @@ FEH_CALIBRATION = (0.3699, -0.0680, 0.0028, -0.0004)
 FEH_LOGG_RANGE = (1.01, 4.85)
 # Characters of flags_gspspec, from 0: extrapol, FeUpLim, FeUncer (Table 2).
 EXTRAPOL, FE_UPPER_LIMIT, FE_UNCERTAINTY = 7, 27, 28
-XGBOOST_COLUMNS = tuple(
-    name for name in gaia_xp_metallicity.SCHEMA.names if name != "source_id"
-)
+XGBOOST_COLUMNS = tuple(POINT_SOURCE.group("xgboost").names)
 (GOLDEN_SAMPLE,) = POINT_SOURCE.group("oba_golden_sample").names
+# The DR3 values that only the GAIA_DR3_NAMED rows carry.
+DR3_VALUE_COLUMNS = (*FIDELITY_COLUMNS, *XGBOOST_COLUMNS, GOLDEN_SAMPLE)
 # Groups whose values join from a `SourceTable`; null where none does.
 JOINED_GROUPS = ("pastel", "apogee", "lamost", "gcvs", "spicy")
 JOINED_COLUMNS = tuple(
@@ -134,6 +157,235 @@ JOINED_COLUMNS = tuple(
     if group.name in JOINED_GROUPS
     for field in group.columns
 )
+
+# Stored columns that DR4 names otherwise, by stored name.
+DR4_NAMES = {
+    "astrometric_params_solved": "astrometric_params",
+    "has_xp_continuous": "has_xp",
+    "has_xp_sampled": "has_xp",
+    "mh_gspspec_calibrated": "mh_gspspec_calib",
+    "classlabel_espels_flag": "flags_espels_classlabel",
+}
+# Stored columns that no DR4 table gives. DR4's own spectral type
+# (`spectraltype_espels`) and calibrated [Fe/H] need their flags read first.
+DR4_NULL = (
+    "phot_bp_rp_excess_factor",
+    "astrometric_excess_noise_sig",
+    "duplicated_source",
+    "classprob_dsc_combmod_whitedwarf",
+    "spectraltype_esphs",
+    "feh_gspspec_calibrated",
+)
+# The stored columns that each DR4 parameter table gives.
+AP_COLUMNS = {
+    "ap_xp": (*GSPPHOT_COLUMNS, *FLAME_COLUMNS),
+    "ap_rvs": (*GSPSPEC_COLUMNS, "mh_gspspec_calibrated", *FLAME_SPEC_COLUMNS),
+    "ap_hot": (*ESPHS_COLUMNS, "flags_esphs"),
+    "ap_emission": ("classlabel_espels", "classlabel_espels_flag"),
+}
+_FROM_AP = {name for names in AP_COLUMNS.values() for name in names}
+# The DR4 gaia_source columns that the ingest reads.
+SOURCE_COLUMNS = tuple(
+    dict.fromkeys(
+        [
+            *(
+                DR4_NAMES.get(name, name)
+                for name in COLUMNS
+                if name not in _FROM_AP and name not in DR4_NULL
+            ),
+            "ref_epoch",
+            "astrometry_origin",
+            "unreliable_astrometry",
+        ]
+    )
+)
+# The astrometry that an NSS solution gives a row without a parallax.
+NSS_ASTROMETRY = (
+    "parallax",
+    "parallax_error",
+    "pmra",
+    "pmra_error",
+    "pmdec",
+    "pmdec_error",
+)
+NEIGHBOUR_COLUMNS = ["source_id", "dr3_source_id", "probable_match"]
+
+
+def region_range(region: str) -> tuple[int, int]:
+    """The level-12 pixels of a DR4 region, as a half-open range.
+
+    The name is the base pixel in hex, then one digit 0-3 per level.
+    """
+    value = int(region[0], 16)
+    for digit in region[1:]:
+        value = 4 * value + int(digit)
+    shift = 2 * (gaia_source.PIXEL_LEVEL - (len(region) - 1))
+    return value << shift, (value + 1) << shift
+
+
+def region_files(directory: Path, table: str) -> dict[str, Path]:
+    """The file of each region that a DR4 provider wrote, in pixel order."""
+    listing = directory / "_files.json"
+    if not listing.exists():
+        raise FileNotFoundError(f"{listing} is missing: download {table} first")
+    names = gaia_dr4.by_region(table, json.loads(listing.read_text()))
+    ordered = sorted(names, key=lambda region: region_range(region)[0])
+    return {region: directory / names[region] for region in ordered}
+
+
+def check_downloads(directory: Path = DR4_DIR) -> None:
+    """Fail when a DR4 table that the ingest reads is not fully downloaded, or
+    when an AP or NSS table was reduced from other `gaia_source` files. A
+    missing region would retire the IDs of its stars for good."""
+    metadata = {}
+    for table in (SOURCE_TABLE, NEIGHBOURHOOD_TABLE, *AP_TABLES, *NSS_TABLES):
+        path = directory / table / "metadata.json"
+        metadata[table] = json.loads(path.read_text()) if path.exists() else {}
+        if metadata[table].get("complete") is not True:
+            raise FileNotFoundError(
+                f"{directory / table}: no complete download; download {table} first"
+            )
+    digest = gaia_source.current_stars_digest(directory / SOURCE_TABLE)
+    for table in (*AP_TABLES, *NSS_TABLES):
+        if metadata[table].get("stars_digest") != digest:
+            raise FileNotFoundError(
+                f"{directory / table}: reduced from other gaia_source files;"
+                f" download {table} again"
+            )
+
+
+@dataclass(frozen=True)
+class Regions:
+    """The level-12 pixel ranges of DR4 regions, for a lookup by pixel."""
+
+    names: list[str]
+    starts: np.ndarray
+    ends: np.ndarray
+
+    @classmethod
+    def of(cls, names: Iterable[str]) -> Regions:
+        names = sorted(names, key=lambda region: region_range(region)[0])
+        ranges = np.array([region_range(n) for n in names], np.int64).reshape(-1, 2)
+        return cls(names, ranges[:, 0], ranges[:, 1])
+
+    def index(self, source_id: np.ndarray) -> np.ndarray:
+        """The index of the region of each source's pixel, -1 where none."""
+        pixel = np.asarray(source_id, np.int64) >> gaia_source.PIXEL_SHIFT
+        at = np.searchsorted(self.starts, pixel, "right") - 1
+        inside = (at >= 0) & (pixel < self.ends[np.maximum(at, 0)])
+        return np.where(inside, at, -1)
+
+    def dr3_ranges(self, regions: Iterable[str]) -> list[tuple[int, int]]:
+        """The closed level-8 pixel ranges of `regions`, as DR3 chunks name them."""
+        shift = 2 * (gaia_source.PIXEL_LEVEL - gaia_dr3.PIXEL_LEVEL)
+        found = []
+        for region in regions:
+            low, high = region_range(region)
+            found.append((low >> shift, (high >> shift) - 1))
+        return found
+
+
+def _counts(values: np.ndarray) -> np.ndarray:
+    """How often each value occurs in `values`, for each element."""
+    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)
+    return counts[inverse]
+
+
+def _probable(path: Path) -> pa.Table:
+    rows = pq.read_table(path, columns=NEIGHBOUR_COLUMNS)
+    return rows.filter(rows["probable_match"].fill_null(False))
+
+
+@dataclass(frozen=True)
+class Neighbourhood:
+    """The certain DR3 match of each DR4 source, from `dr3_neighbourhood`.
+
+    A pair is certain when it is a probable match, its DR4 source has no other
+    probable match, and its DR3 source has no other probable match in the
+    whole table. The file of a region holds the pairs of its DR4 sources.
+    The other probable matches of a DR3 source are in the file of the region
+    of its DR3 pixel, or are listed in `split`.
+    """
+
+    files: dict[str, Path]
+    # The DR3 sources with probable matches in more than one region file.
+    split: np.ndarray
+
+    @classmethod
+    def read(cls, directory: Path, workers: int = 8) -> Neighbourhood:
+        files = region_files(directory, NEIGHBOURHOOD_TABLE)
+        regions = Regions.of(files)
+        with ThreadPoolExecutor(workers) as pool:
+            away = list(
+                pool.map(lambda item: _away(item[0], item[1], regions), files.items())
+            )
+        ids = np.concatenate([np.zeros(0, np.int64), *away])
+        unique, counts = np.unique(ids, return_counts=True)
+        home = regions.index(unique)
+        total = counts.copy()
+        wanted = {at: unique[home == at] for at in np.unique(home[home >= 0]).tolist()}
+
+        def count_home(at: int) -> tuple[np.ndarray, np.ndarray]:
+            rows = _probable(files[regions.names[at]])
+            found = rows["dr3_source_id"].filter(
+                pc.is_in(rows["dr3_source_id"], pa.array(wanted[at]))
+            )
+            return np.unique(found.to_numpy(), return_counts=True)
+
+        with ThreadPoolExecutor(workers) as pool:
+            for found, n in pool.map(count_home, wanted):
+                total[find_sorted(unique, found)] += n
+        split = unique[total > 1]
+        logger.info(
+            "DR3 neighbourhood: %d region files, %d DR3 sources matched across"
+            " regions, %d of them with two matches",
+            len(files),
+            unique.size,
+            split.size,
+        )
+        return cls(files, split)
+
+    def certain(self, region: str) -> tuple[pa.Table, Counter]:
+        """The certain pairs of the DR4 sources of `region`: `source_id`,
+        `dr3_source_id`. Also the counts of the region's probable pairs."""
+        path = self.files.get(region)
+        if path is None:
+            raise FileNotFoundError(
+                f"dr3_neighbourhood has no file for region {region}"
+            )
+        rows = _probable(path)
+        dr4 = rows["source_id"].to_numpy()
+        dr3 = rows["dr3_source_id"].to_numpy()
+        one_dr4 = _counts(dr4) == 1
+        one_dr3 = (_counts(dr3) == 1) & (find_sorted(self.split, dr3) < 0)
+        counts = Counter(
+            pairs=dr4.size,
+            dr4_with_two=int(np.unique(dr4[~one_dr4]).size),
+            dr3_with_two=int(np.unique(dr3[~one_dr3]).size),
+        )
+        keep = one_dr4 & one_dr3
+        pairs = pa.table({"source_id": dr4[keep], "dr3_source_id": dr3[keep]})
+        return pairs, counts
+
+
+def _away(region: str, path: Path, regions: Regions) -> np.ndarray:
+    """The DR3 sources of a region file's probable pairs whose DR3 pixel is
+    in another region.
+
+    The certain match counts the pairs of a DR4 source in its own region
+    file only, so a DR4 source of another region fails.
+    """
+    rows = _probable(path)
+    mine = regions.names.index(region)
+    dr4 = rows["source_id"].to_numpy()
+    stray = dr4[regions.index(dr4) != mine]
+    if stray.size:
+        raise ValueError(
+            f"{path}: {stray.size} DR4 sources outside region {region},"
+            f" such as {stray[0]}"
+        )
+    dr3 = rows["dr3_source_id"].to_numpy()
+    return dr3[regions.index(dr3) != mine]
 
 
 @dataclass(frozen=True)
@@ -207,30 +459,37 @@ class GoldenSample:
         return pa.array(find_sorted(self.source_id, source_id.to_numpy()) >= 0)
 
 
-def single_claims(catalogue: str, release: str, ids: np.ndarray) -> pa.Array:
-    """A list of one claim for each row with an id, null where the id is 0."""
-    has = ids != 0
+def id_claims(claims: Sequence[tuple[str, str, np.ndarray]]) -> pa.Array:
+    """A list of claims for each row, one for each (catalogue, release, ids)
+    whose id is not 0. Null where a row has none."""
+    has = np.stack([ids != 0 for _, _, ids in claims], axis=1)
+    row, at = np.nonzero(has)
+    ids = np.stack([ids for _, _, ids in claims], axis=1)[row, at]
     values = pa.StructArray.from_arrays(
         [
-            pa.array(np.full(int(has.sum()), catalogue), pa.string()),
-            pa.array(np.full(int(has.sum()), release), pa.string()),
-            pc.cast(pa.array(ids[has]), pa.string()),
+            pa.array(np.array([c for c, _, _ in claims])[at], pa.string()),
+            pa.array(np.array([r for _, r, _ in claims])[at], pa.string()),
+            pc.cast(pa.array(ids, pa.int64()), pa.string()),
         ],
         fields=list(CROSS_ID),
     )
-    offsets = pa.array(np.r_[0, np.cumsum(has)].astype(np.int32))
+    count = has.sum(axis=1)
+    offsets = pa.array(np.r_[0, np.cumsum(count)].astype(np.int32))
     return pa.ListArray.from_arrays(
-        offsets, values, type=pa.list_(CROSS_ID), mask=pa.array(~has)
+        offsets, values, type=pa.list_(CROSS_ID), mask=pa.array(count == 0)
     )
 
 
-def join_rows(stars: pa.Table, rows: pa.Table, names: Iterable[str]) -> pa.Table:
-    """`stars` with the columns `names` of the row of the same source.
+def join_rows(
+    stars: pa.Table, rows: pa.Table, names: Iterable[str], key: str = "source_id"
+) -> pa.Table:
+    """`stars` with the columns `names` of the row whose source_id is the
+    star's `key`.
 
     A star without a row stays, with null values: no default may stand in for
     a missing radius or metallicity.
     """
-    at = pc.index_in(stars["source_id"], value_set=rows["source_id"])
+    at = pc.index_in(stars[key], value_set=rows["source_id"])
     for name in names:
         stars = stars.append_column(name, rows[name].take(at))
     return stars
@@ -238,6 +497,128 @@ def join_rows(stars: pa.Table, rows: pa.Table, names: Iterable[str]) -> pa.Table
 
 def join_fidelity(stars: pa.Table, fidelity: pa.Table) -> pa.Table:
     return join_rows(stars, fidelity, FIDELITY_COLUMNS)
+
+
+def dr4_quality(stars: pa.Table) -> np.ndarray:
+    """Whether each DR4 star passes the cut against spurious stars:
+    astrometry not flagged unreliable and RUWE at most MAX_RUWE. A weak
+    parallax is no sign of a spurious star. A DR4 fidelity catalogue would
+    replace this cut.
+
+    A null RUWE passes: DR4 computes none for NSS, crowded-field and
+    two-parameter astrometry, so it says nothing about the fit.
+    """
+    unreliable = (
+        stars["unreliable_astrometry"].fill_null(False).to_numpy(zero_copy_only=False)
+    )
+    return ~unreliable & ~(floats(stars, "ruwe") > MAX_RUWE)
+
+
+def fails_cut(stars: pa.Table, dr4: np.ndarray) -> np.ndarray:
+    """Whether each Gaia row fails the cut against spurious stars: a DR4 row
+    by `dr4_quality`, a DR3 row by its fidelity. `dr4` marks the DR4 rows."""
+    return np.where(
+        dr4, ~dr4_quality(stars), floats(stars, "fidelity_v2") < MIN_FIDELITY
+    )
+
+
+def first_solutions(rows: pa.Table) -> pa.Table:
+    """One NSS solution per source: the one with the smallest parallax error."""
+    rows = rows.filter(pc.is_valid(rows["parallax"]))
+    order = pc.sort_indices(
+        rows, sort_keys=[("source_id", "ascending"), ("parallax_error", "ascending")]
+    )
+    rows = rows.take(order)
+    ids = rows["source_id"].to_numpy()
+    first = np.r_[True, ids[1:] != ids[:-1]] if ids.size else np.zeros(0, bool)
+    return rows.filter(pa.array(first))
+
+
+def fill_nss(stars: pa.Table, solutions: dict[str, pa.Table]) -> tuple[pa.Table, int]:
+    """`stars` with the astrometry of their NSS solution where a DR4 known
+    issue left none, and the number of rows filled.
+
+    `solutions` holds the rows of each NSS table that `astrometry_origin`
+    names.
+    """
+    origin = stars["astrometry_origin"]
+    filled = 0
+    for table, rows in solutions.items():
+        rows = first_solutions(rows)
+        hole = pc.and_(
+            pc.equal(origin, table).fill_null(False), pc.is_null(stars["parallax"])
+        )
+        at = pc.index_in(stars["source_id"], value_set=rows["source_id"])
+        take = pc.and_(hole, pc.is_valid(at))
+        filled += pc.sum(take).as_py() or 0
+        for name in NSS_ASTROMETRY:
+            values = rows[name].take(at).cast(stars.schema.field(name).type)
+            stars = stars.set_column(
+                stars.schema.get_field_index(name),
+                name,
+                pc.if_else(take, values, stars[name]),
+            )
+    return stars, filled
+
+
+def positionable(stars: pa.Table) -> np.ndarray:
+    """Whether each row has a parallax over MIN_PARALLAX_OVER_ERROR times its
+    error."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        over_error = floats(stars, "parallax") / floats(stars, "parallax_error")
+    return over_error > gaia_bulk.MIN_PARALLAX_OVER_ERROR
+
+
+def dr4_stars(
+    stars: pa.Table, parameters: dict[str, pa.Table], pairs: pa.Table
+) -> pa.Table:
+    """DR4 gaia_source rows as stored columns, with the DR4 parameters and
+    `dr3_source_id`, the certain DR3 match or null.
+
+    `parameters` holds the rows of each of AP_TABLES, by DR4 names.
+    """
+    n = stars.num_rows
+    columns: dict[str, pa.ChunkedArray | pa.Array] = {}
+    for name in COLUMNS:
+        if name in DR4_NULL:
+            columns[name] = pa.nulls(n, POINT_SOURCE.schema.field(name).type)
+        elif name not in _FROM_AP:
+            columns[name] = stars[DR4_NAMES.get(name, name)]
+    for table, names in AP_COLUMNS.items():
+        rows = parameters[table]
+        at = pc.index_in(stars["source_id"], value_set=rows["source_id"])
+        for name in names:
+            columns[name] = rows[DR4_NAMES.get(name, name)].take(at)
+    for name in DR4_NULL:
+        columns.setdefault(name, pa.nulls(n, POINT_SOURCE.schema.field(name).type))
+    at = pc.index_in(stars["source_id"], value_set=pairs["source_id"])
+    columns["dr3_source_id"] = pairs["dr3_source_id"].take(at)
+    columns["epoch"] = stars["ref_epoch"]
+    columns["unreliable_astrometry"] = stars["unreliable_astrometry"]
+    return pa.table(columns)
+
+
+def gaia_epoch_positions(
+    stars: pa.Table, epoch: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """ra and dec in degrees moved from `epoch` to sky.GAIA_EPOCH, and the
+    position error there in arcsec."""
+    pmra, pmdec = floats(stars, "pmra"), floats(stars, "pmdec")
+    ra, dec = sky.to_gaia_epoch(
+        floats(stars, "ra"), floats(stars, "dec"), pmra, pmdec, epoch
+    )
+    years = sky.GAIA_EPOCH - epoch
+    error = np.hypot(
+        np.hypot(
+            floats(stars, "ra_error"),
+            years * np.nan_to_num(floats(stars, "pmra_error")),
+        ),
+        np.hypot(
+            floats(stars, "dec_error"),
+            years * np.nan_to_num(floats(stars, "pmdec_error")),
+        ),
+    )
+    return ra, dec, error / 1000
 
 
 def _flag(flags: pa.ChunkedArray, at: int) -> np.ndarray:
@@ -294,7 +675,7 @@ def joined_columns(stars: pa.Table, names: Iterable[str]) -> dict[str, pa.Array]
 
 @dataclass(frozen=True)
 class SourceTable:
-    """Rows of one catalogue keyed by Gaia DR3 source_id, for the chunk joins."""
+    """Rows of one catalogue keyed by Gaia DR3 source_id, for the joins."""
 
     rows: pa.Table
     columns: tuple[str, ...]
@@ -307,49 +688,97 @@ class SourceTable:
             raise ValueError("a source_id has two rows")
         return cls(rows, tuple(columns))
 
-    def part(self, path: Path) -> pa.Table:
-        """The rows of the sources in one gaia_source chunk."""
-        low, high = gaia_dr3.pixel_range(path.name)
-        ids = self.rows["source_id"].to_numpy()
-        start = np.searchsorted(ids, low << gaia_dr3.PIXEL_SHIFT)
-        end = np.searchsorted(ids, (high + 1) << gaia_dr3.PIXEL_SHIFT)
-        return self.rows.slice(start, end - start)
+    def part(self, source_id: np.ndarray) -> pa.Table:
+        """The rows of these DR3 sources."""
+        at = find_sorted(self.rows["source_id"].to_numpy(), source_id)
+        return self.rows.take(pa.array(np.unique(at[at >= 0])))
 
 
-def engine_rows(stars: pa.Table, best: BestNeighbours) -> pa.Table:
-    """Pass rows with the companion columns and the Hipparcos claims."""
-    source_id = stars["source_id"].to_numpy()
+@dataclass(frozen=True)
+class Dr3Chunks:
+    """A DR3-keyed table in one file per gaia_dr3_source chunk."""
+
+    paths: list[Path]
+    # The closed level-8 pixel range of each file.
+    low: np.ndarray
+    high: np.ndarray
+
+    @classmethod
+    def of(cls, directory: Path, prefix: str) -> Dr3Chunks:
+        paths = sorted(directory.glob(f"{prefix}*.parquet"))
+        ranges = np.array(
+            [gaia_dr3.pixel_range(p.name) for p in paths], np.int64
+        ).reshape(-1, 2)
+        order = np.argsort(ranges[:, 0])
+        return cls([paths[i] for i in order], ranges[order, 0], ranges[order, 1])
+
+    def rows(
+        self, source_id: np.ndarray, columns: Sequence[str], workers: int = 1
+    ) -> pa.Table:
+        """The rows of these DR3 sources, from the files of their pixels."""
+        if not self.paths:
+            return _no_rows(columns)
+        pixel = source_id >> gaia_dr3.PIXEL_SHIFT
+        at = np.searchsorted(self.low, pixel, "right") - 1
+        inside = (at >= 0) & (pixel <= self.high[np.maximum(at, 0)])
+        wanted = pa.array(source_id)
+
+        def read(index: int) -> pa.Table:
+            found = pq.read_table(self.paths[index], columns=["source_id", *columns])
+            return found.filter(pc.is_in(found["source_id"], wanted))
+
+        with ThreadPoolExecutor(workers) as pool:
+            parts = list(pool.map(read, np.unique(at[inside]).tolist()))
+        if not parts:
+            return _no_rows(columns)
+        return pa.concat_tables(parts)
+
+
+def _no_rows(names: Iterable[str]) -> pa.Table:
+    """A companion table with no rows."""
+    fields = [POINT_SOURCE.schema.field(name) for name in names]
+    return pa.schema([pa.field("source_id", pa.int64()), *fields]).empty_table()
+
+
+def engine_rows(
+    stars: pa.Table, best: BestNeighbours, mint: np.ndarray, release: str
+) -> pa.Table:
+    """Pass rows of joined Gaia rows of `release`, with their claims.
+
+    A DR4 row claims its certain DR3 match. A row claims the Hipparcos star
+    whose best neighbour is its DR3 source.
+    """
     ids = pc.cast(stars["source_id"], pa.string())
-    error = np.hypot(
-        stars["ra_error"].to_numpy(zero_copy_only=False),
-        stars["dec_error"].to_numpy(zero_copy_only=False),
-    )
-    n = stars.num_rows
+    dr3 = stars["dr3_source_id"].fill_null(0).to_numpy()
+    epoch = floats(stars, "epoch")
+    ra, dec, error = gaia_epoch_positions(stars, epoch)
+    claims = [(*HIP, best.hip_of(dr3))]
+    if release != DR3[1]:
+        claims.insert(0, (*DR3, dr3))
     columns = {
         "catalogue_id": ids,
-        # A star without a fidelity row is kept.
-        "mint": pc.fill_null(
-            pc.greater_equal(stars["fidelity_v2"], MIN_FIDELITY), True
-        ),
-        "match_ra": stars["ra"],
-        "match_dec": stars["dec"],
+        "mint": pa.array(mint),
+        "match_ra": pa.array(ra),
+        "match_dec": pa.array(dec),
         "match_pmra": stars["pmra"],
         "match_pmdec": stars["pmdec"],
         "match_mag": stars["phot_g_mean_mag"],
-        "match_error": pa.array(error / 1000, pa.float32()),
-        "claims": single_claims(*HIP, best.hip_of(source_id)),
-        "epoch": pa.array(np.full(n, EPOCH, np.float32)),
-        "name": pc.binary_join_element_wise("Gaia DR3", ids, " "),
-        "class": pa.array(np.full(n, "star"), pa.string()),
+        "match_error": pa.array(error, pa.float32()),
+        "claims": id_claims(claims),
+        "epoch": pa.array(epoch, pa.float32()),
+        "name": pc.binary_join_element_wise(f"Gaia {release.upper()}", ids, " "),
+        "class": pa.array(np.full(stars.num_rows, "star"), pa.string()),
     }
-    columns |= {name: stars[name] for name in COLUMNS if name != "source_id"}
-    columns |= {name: stars[name] for name in FIDELITY_COLUMNS}
-    columns |= {name: stars[name] for name in ASTROPHYSICAL_COLUMNS}
-    columns |= {name: stars[name] for name in FLAME_SPEC_COLUMNS}
-    columns |= {name: stars[name] for name in GSPSPEC_CALIBRATED}
-    columns |= {name: stars[name] for name in XGBOOST_COLUMNS}
-    columns[GOLDEN_SAMPLE] = stars[GOLDEN_SAMPLE]
-    columns |= {name: stars[name] for name in gaia_orbits.COLUMNS}
+    names = (
+        *COLUMNS[1:],
+        "unreliable_astrometry",
+        *ASTROPHYSICAL_COLUMNS,
+        *FLAME_SPEC_COLUMNS,
+        *GSPSPEC_CALIBRATED,
+        *gaia_orbits.COLUMNS,
+        *(DR3_VALUE_COLUMNS if release == DR3[1] else ()),
+    )
+    columns |= {name: stars[name] for name in names}
     columns |= joined_columns(stars, JOINED_COLUMNS)
     return pa.table(columns)
 
@@ -361,26 +790,50 @@ def read_named(directory: Path = gaia_named.OUT_DIR) -> pa.Table:
     return join_rows(stars, fidelity, FIDELITY_COLUMNS)
 
 
+def unclaimed_named(
+    named: pa.Table,
+    reader: GaiaReader,
+    simbad_ids: np.ndarray,
+    source_dir: Path = DR3_SOURCE_DIR,
+) -> pa.Table:
+    """The DR3 rows of the SIMBAD stars that no positionable DR4 row claims:
+    the `read_named` rows, and the positionable DR3 rows of the other ids.
+
+    `simbad_ids` are the DR3 ids of the SIMBAD stars that the ingest reads.
+    """
+    simbad_ids = np.asarray(simbad_ids, np.int64)
+    ids = simbad_ids[
+        ~reader.positioned(simbad_ids)
+        & ~np.isin(simbad_ids, named["source_id"].to_numpy())
+    ]
+    stars = Dr3Chunks.of(source_dir, gaia_dr3.CHUNK_PREFIX).rows(
+        ids, COLUMNS[1:], reader.workers
+    )
+    fidelity = Dr3Chunks.of(reader.fidelity_dir, gaia_fidelity.CHUNK_PREFIX).rows(
+        stars["source_id"].to_numpy(), FIDELITY_COLUMNS, reader.workers
+    )
+    stars = join_rows(stars, fidelity, FIDELITY_COLUMNS)
+    named = pa.concat_tables(
+        [named, stars.select(named.column_names).cast(named.schema)]
+    )
+    claimed = reader.positioned(named["source_id"].to_numpy())
+    return named.filter(pa.array(~claimed))
+
+
 def never_mint(rows: pa.Table) -> pa.Table:
     """Pass rows that get an ID only when a minting catalogue claims them."""
     mint = pa.array(np.zeros(rows.num_rows, bool))
     return rows.set_column(rows.schema.get_field_index("mint"), "mint", mint)
 
 
-def _no_rows(names: Iterable[str]) -> pa.Table:
-    """A companion table with no rows."""
-    fields = [POINT_SOURCE.schema.field(name) for name in names]
-    return pa.schema([pa.field("source_id", pa.int64()), *fields]).empty_table()
-
-
 def in_ranges(
     ra: np.ndarray, dec: np.ndarray, ranges: list[tuple[int, int]]
 ) -> np.ndarray:
-    """Whether each position is in one of the closed level-8 pixel ranges."""
-    pixel = sky.cells(ra, dec, gaia_dr3.PIXEL_LEVEL)
+    """Whether each position is in one of the half-open level-12 pixel ranges."""
+    pixel = sky.cells(ra, dec, gaia_source.PIXEL_LEVEL)
     inside = np.zeros(pixel.size, bool)
     for low, high in ranges:
-        inside |= (pixel >= low) & (pixel <= high)
+        inside |= (pixel >= low) & (pixel < high)
     return inside
 
 
@@ -402,64 +855,108 @@ def _ordered[T, R](
             future.cancel()
 
 
+def _optional(path: Path | None, columns: Sequence[str]) -> pa.Table | None:
+    return None if path is None else pq.read_table(path, columns=list(columns))
+
+
+def _ap_rows(path: Path | None, names: Sequence[str]) -> pa.Table:
+    """The rows of a DR4 parameter table for stored columns `names`, by DR4
+    names. A region without a file has no rows."""
+    upstream = ["source_id", *(DR4_NAMES.get(n, n) for n in names)]
+    if path is not None:
+        return pq.read_table(path, columns=upstream)
+    fields = [(DR4_NAMES.get(n, n), POINT_SOURCE.schema.field(n).type) for n in names]
+    return pa.schema([("source_id", pa.int64()), *fields]).empty_table()
+
+
 @dataclass
 class GaiaReader:
-    """Reads the Gaia chunks on a thread pool and counts what it gives."""
+    """Reads the Gaia DR4 regions on a thread pool and counts what it gives."""
 
     best: BestNeighbours
-    source_dir: Path = SOURCE_DIR
+    dr4_dir: Path = DR4_DIR
     fidelity_dir: Path = FIDELITY_DIR
-    astrophysical_dir: Path = ASTROPHYSICAL_DIR
-    flame_spec_dir: Path = FLAME_SPEC_DIR
-    xgboost_dir: Path = XGBOOST_DIR
     golden_sample_dir: Path = GOLDEN_SAMPLE_DIR
     orbit_dir: Path = gaia_orbits.ORBIT_DIR
     masses_dir: Path = gaia_orbits.MASSES_DIR
-    # The catalogues that join by source_id from memory.
+    # The catalogues that join by DR3 source_id from memory.
     joined: tuple[SourceTable, ...] = ()
     workers: int = 8
     counts: dict[str, int] = field(default_factory=dict)
     orbits: Orbits | None = None
     golden_sample: GoldenSample | None = None
     orbit_report: dict = field(default_factory=dict)
+    # The DR3 sources that a positionable DR4 row claims, sorted; None until
+    # `batches` ends.
+    claimed: np.ndarray | None = None
+    # The subset of `claimed` whose DR4 row fails `dr4_quality`.
+    failing: np.ndarray | None = None
+    # The DR3 sources that a certain DR4 match without a 5σ parallax claims,
+    # sorted.
+    weak: np.ndarray | None = None
 
-    def chunks(self, limit: int | None = None) -> list[Path]:
-        """Every chunk in pixel order, or the first ones that hold `limit` rows."""
-        paths = sorted(self.source_dir.glob(f"{gaia_dr3.CHUNK_PREFIX}*.parquet"))
-        if not paths:
-            raise FileNotFoundError(f"no Gaia chunks in {self.source_dir}")
+    def table_files(self, table: str) -> dict[str, Path]:
+        return region_files(self.dr4_dir / table, table)
+
+    def regions(self, limit: int | None = None) -> dict[str, Path]:
+        """The gaia_source file of each region in pixel order, or of the first
+        regions that hold `limit` rows."""
+        files = self.table_files(SOURCE_TABLE)
+        if not files:
+            raise FileNotFoundError(f"no Gaia DR4 regions in {self.dr4_dir}")
         if limit is None:
-            return paths
-        picked, rows = [], 0
-        for path in paths:
-            picked.append(path)
+            return files
+        picked, rows = {}, 0
+        for region, path in files.items():
+            picked[region] = path
             rows += pq.ParquetFile(path).metadata.num_rows
             if rows >= limit:
                 break
         return picked
 
-    def fidelity_path(self, path: Path) -> Path:
-        name = path.name.replace(gaia_dr3.CHUNK_PREFIX, gaia_fidelity.CHUNK_PREFIX)
-        return self.fidelity_dir / name
+    def positioned(self, dr3_ids: np.ndarray) -> np.ndarray:
+        """Whether a positionable DR4 row claims each DR3 source: the ingest
+        stores it by DR4."""
+        if self.claimed is None:
+            raise RuntimeError("the DR4 regions are not read yet")
+        return find_sorted(self.claimed, np.asarray(dr3_ids, np.int64)) >= 0
 
-    def read_chunk(self, path: Path, orbits: Orbits) -> pa.Table:
-        stars = pq.read_table(path, columns=list(COLUMNS))
-        fidelity = pq.read_table(
-            self.fidelity_path(path), columns=["source_id", *FIDELITY_COLUMNS]
-        )
-        parameters = pq.read_table(
-            self.astrophysical_path(path), columns=["source_id", *ASTROPHYSICAL_COLUMNS]
-        )
-        flame_spec = pq.read_table(
-            self.flame_spec_path(path), columns=["source_id", *FLAME_SPEC_COLUMNS]
-        )
-        xgboost = pq.read_table(
-            self.xgboost_path(path), columns=["source_id", *XGBOOST_COLUMNS]
-        )
-        joined = [table.part(path) for table in self.joined]
-        return self.pass_rows(
-            stars, fidelity, parameters, flame_spec, xgboost, joined, orbits
-        )
+    def flagged(self, dr3_ids: np.ndarray) -> np.ndarray:
+        """Whether a positionable DR4 row that fails `dr4_quality` claims each
+        DR3 source."""
+        if self.failing is None:
+            raise RuntimeError("the DR4 regions are not read yet")
+        return find_sorted(self.failing, np.asarray(dr3_ids, np.int64)) >= 0
+
+    def weakly_claimed(self, dr3_ids: np.ndarray) -> np.ndarray:
+        """Whether a certain DR4 match without a 5σ parallax claims each DR3
+        source."""
+        if self.weak is None:
+            raise RuntimeError("the DR4 regions are not read yet")
+        return find_sorted(self.weak, np.asarray(dr3_ids, np.int64)) >= 0
+
+    def read_orbits(self) -> Orbits:
+        if self.orbits is None:
+            self.orbits = Orbits.read(self.orbit_dir, self.masses_dir)
+        return self.orbits
+
+    def read_golden_sample(self) -> GoldenSample:
+        if self.golden_sample is None:
+            self.golden_sample = GoldenSample.read(self.golden_sample_dir)
+        return self.golden_sample
+
+    def dr3_joins(
+        self, stars: pa.Table, joined: list[pa.Table], orbits: Orbits
+    ) -> pa.Table:
+        """`stars` with the catalogues and orbits that key on their
+        `dr3_source_id`.
+
+        `joined` holds the rows of each table of `self.joined`, in that order.
+        """
+        key = "dr3_source_id"
+        for table, rows in zip(self.joined, joined, strict=True):
+            stars = join_rows(stars, rows, table.columns, key)
+        return orbits.join(stars, key)
 
     def pass_rows(
         self,
@@ -471,22 +968,27 @@ class GaiaReader:
         joined: list[pa.Table],
         orbits: Orbits,
     ) -> pa.Table:
-        """Pass rows of `stars` with the companion rows, the golden sample flag
-        and the orbits joined.
+        """Pass rows of Gaia DR3 `stars` with their DR3 companion rows, the
+        golden sample flag, the catalogues and the orbits joined.
 
         `joined` holds the rows of each table of `self.joined`, in that order.
-        Gaia rows that are not in the chunks also come through here, so they
-        get the same columns.
         """
-        stars = join_rows(stars, fidelity, FIDELITY_COLUMNS)
+        stars = stars.append_column("dr3_source_id", stars["source_id"])
+        stars = stars.append_column(
+            "epoch", pa.array(np.full(stars.num_rows, DR3_EPOCH))
+        )
         stars = calibrate_gspspec(join_rows(stars, parameters, ASTROPHYSICAL_COLUMNS))
         stars = join_rows(stars, flame_spec, FLAME_SPEC_COLUMNS)
+        stars = stars.append_column(
+            "unreliable_astrometry", pa.nulls(stars.num_rows, pa.bool_())
+        )
+        stars = join_rows(stars, fidelity, FIDELITY_COLUMNS)
         stars = join_rows(stars, xgboost, XGBOOST_COLUMNS)
         golden = self.read_golden_sample().flags(stars["source_id"])
         stars = stars.append_column(GOLDEN_SAMPLE, golden)
-        for table, rows in zip(self.joined, joined, strict=True):
-            stars = join_rows(stars, rows, table.columns)
-        return engine_rows(orbits.join(stars), self.best)
+        stars = self.dr3_joins(stars, joined, orbits)
+        mint = ~fails_cut(stars, np.zeros(stars.num_rows, bool))
+        return engine_rows(stars, self.best, mint, DR3[1])
 
     def named_rows(self, named: pa.Table) -> pa.Table:
         """Pass rows of the `read_named` rows. The download has no
@@ -502,81 +1004,104 @@ class GaiaReader:
         )
         return never_mint(rows)
 
-    def read_orbits(self) -> Orbits:
-        if self.orbits is None:
-            self.orbits = Orbits.read(self.orbit_dir, self.masses_dir)
-        return self.orbits
+    def read_region(
+        self,
+        region: str,
+        path: Path,
+        files: dict[str, dict[str, Path]],
+        neighbourhood: Neighbourhood,
+        orbits: Orbits,
+    ) -> tuple[pa.Table, Counter, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """The pass rows of one DR4 region, its counts, the DR3 sources of its
+        rows with an orbit, the DR3 sources that its positionable rows claim,
+        those whose row fails `dr4_quality`, and those that its rows without a
+        5σ parallax claim, all three sorted.
 
-    def read_golden_sample(self) -> GoldenSample:
-        if self.golden_sample is None:
-            self.golden_sample = GoldenSample.read(self.golden_sample_dir)
-        return self.golden_sample
-
-    def astrophysical_path(self, path: Path) -> Path:
-        name = path.name.replace(
-            gaia_dr3.CHUNK_PREFIX, gaia_astrophysical_parameters.CHUNK_PREFIX
-        )
-        return self.astrophysical_dir / name
-
-    def flame_spec_path(self, path: Path) -> Path:
-        name = path.name.replace(gaia_dr3.CHUNK_PREFIX, gaia_flame_spec.CHUNK_PREFIX)
-        return self.flame_spec_dir / name
-
-    def xgboost_path(self, path: Path) -> Path:
-        name = path.name.replace(
-            gaia_dr3.CHUNK_PREFIX, gaia_xp_metallicity.CHUNK_PREFIX
-        )
-        return self.xgboost_dir / name
-
-    def batches(self, chunks: list[Path]) -> Iterator[pa.Table]:
-        """The pass rows of `chunks`, one table per chunk."""
-        companions = (
-            ("fidelity", self.fidelity_path),
-            ("astrophysical parameters", self.astrophysical_path),
-            ("FLAME on GSP-Spec", self.flame_spec_path),
-            ("XGBoost parameters", self.xgboost_path),
-        )
-        for kind, companion in companions:
-            missing = [p for p in chunks if not companion(p).exists()]
-            if missing:
-                raise FileNotFoundError(
-                    f"{len(missing)} Gaia chunks have no {kind} chunk, first"
-                    f" {companion(missing[0])}"
+        `files` holds the region files of the AP and NSS tables.
+        """
+        stars = pq.read_table(path, columns=list(SOURCE_COLUMNS))
+        solutions = {
+            table: rows
+            for table in NSS_TABLES
+            if (
+                rows := _optional(
+                    files[table].get(region), ["source_id", *NSS_ASTROMETRY]
                 )
+            )
+            is not None
+        }
+        holes = pc.sum(pc.is_null(stars["parallax"])).as_py() or 0
+        stars, filled = fill_nss(stars, solutions)
+        pairs, counts = neighbourhood.certain(region)
+        # A certain match without a 5σ parallax still claims its DR3 id, so
+        # that another pass can keep the ID of a star it references.
+        positioned = positionable(stars)
+        matched = pc.is_in(stars["source_id"], value_set=pairs["source_id"])
+        kept = positioned | matched.to_numpy(zero_copy_only=False)
+        stars, positioned = stars.filter(pa.array(kept)), positioned[kept]
+        parameters = {
+            table: _ap_rows(files[table].get(region), names)
+            for table, names in AP_COLUMNS.items()
+        }
+        stars = dr4_stars(stars, parameters, pairs)
+        ids = stars["dr3_source_id"].drop_null().to_numpy()
+        stars = self.dr3_joins(
+            stars, [table.part(ids) for table in self.joined], orbits
+        )
+        passes = dr4_quality(stars)
+        mint = positioned & passes
+        rows = engine_rows(stars, self.best, mint, GAIA_DR4.release)
+        dr3_ids = stars["dr3_source_id"].fill_null(0).to_numpy()
+        claims = positioned & (dr3_ids > 0)
+        claimed = np.sort(dr3_ids[claims])
+        failing = np.sort(dr3_ids[claims & ~passes])
+        weak = np.sort(dr3_ids[~positioned & (dr3_ids > 0)])
+        orbit = stars["solution_id"].is_valid().to_numpy(zero_copy_only=False)
+        counts.update(
+            rows=rows.num_rows,
+            claims_hip=int((self.best.hip_of(dr3_ids) != 0).sum()),
+            nss_holes=holes,
+            nss_filled=filled,
+            certain=ids.size,
+            certain_unpositionable=int((~positioned).sum()),
+            dr4_cut_flagged=int((positioned & ~passes).sum()),
+        )
+        return rows, counts, dr3_ids[orbit], claimed, failing, weak
+
+    def batches(self, regions: dict[str, Path]) -> Iterator[pa.Table]:
+        """The pass rows of `regions`, one table per region."""
+        files = {table: self.table_files(table) for table in (*AP_TABLES, *NSS_TABLES)}
+        neighbourhood = Neighbourhood.read(
+            self.dr4_dir / NEIGHBOURHOOD_TABLE, self.workers
+        )
         orbits = self.read_orbits()
-        # The threads share it, so it is read before they start.
-        self.read_golden_sample()
         joined = [table.columns[0] for table in self.joined]
-        counts = dict.fromkeys(
-            (
-                "chunks",
-                "rows",
-                "flagged",
-                "without_fidelity",
-                "claims",
-                "xgboost",
-                "oba_golden_sample",
-                "flame_spec",
-                "orbits",
-                "flagged_orbits",
-            ),
-            0,
-        ) | dict.fromkeys(joined, 0)
+        counts: Counter = Counter()
         orbit_ids = []
+        claimed = [np.zeros(0, np.int64)]
+        failing = [np.zeros(0, np.int64)]
+        weak = [np.zeros(0, np.int64)]
         with ThreadPoolExecutor(self.workers) as pool:
-            read = partial(self.read_chunk, orbits=orbits)
-            for rows in _ordered(pool, read, chunks, 2 * self.workers):
-                counts["chunks"] += 1
-                counts["rows"] += rows.num_rows
-                counts["flagged"] += rows.num_rows - pc.sum(rows["mint"]).as_py()
-                without = pc.is_null(rows["fidelity_v2"])
-                if pc.any(without).as_py():
-                    ids = rows["catalogue_id"].filter(without).to_pylist()
-                    logger.warning("Gaia DR3 stars without a fidelity row: %s", ids)
-                    counts["without_fidelity"] += len(ids)
-                counts["claims"] += rows.num_rows - rows["claims"].null_count
-                counts["xgboost"] += rows.num_rows - rows["mh_xgboost"].null_count
-                counts["oba_golden_sample"] += pc.sum(rows[GOLDEN_SAMPLE]).as_py() or 0
+
+            def read(
+                item: tuple[str, Path],
+            ) -> tuple[
+                pa.Table, Counter, np.ndarray, np.ndarray, np.ndarray, np.ndarray
+            ]:
+                return self.read_region(*item, files, neighbourhood, orbits)
+
+            work = _ordered(pool, read, regions.items(), 2 * self.workers)
+            for rows, found, with_orbit, positioned, flagged, unpositioned in work:
+                claimed.append(positioned)
+                failing.append(flagged)
+                weak.append(unpositioned)
+                counts["regions"] += 1
+                counts.update(found)
+                counts["flagged"] += (
+                    rows.num_rows
+                    - (pc.sum(rows["mint"]).as_py() or 0)
+                    - found["certain_unpositionable"]
+                )
                 # The rule the download keeps a row by.
                 flame_spec = reduce(
                     pc.or_, (rows[name].is_valid() for name in FLAME_SPEC_COLUMNS)
@@ -587,38 +1112,20 @@ class GaiaReader:
                 counts["flagged_orbits"] += (
                     pc.sum(pc.and_(orbit, pc.invert(rows["mint"]))).as_py() or 0
                 )
-                orbit_ids.append(
-                    pc.cast(rows["catalogue_id"].filter(orbit), pa.int64()).to_numpy()
-                )
+                orbit_ids.append(with_orbit)
                 for name in joined:
                     counts[name] += rows.num_rows - rows[name].null_count
-                if counts["chunks"] % 200 == 0:
+                if counts["regions"] % 100 == 0:
                     logger.info(
-                        "Gaia: %d/%d chunks read", counts["chunks"], len(chunks)
+                        "Gaia: %d/%d regions read", counts["regions"], len(regions)
                     )
                 yield rows
         self.counts = {key: int(value) for key, value in counts.items()}
-        logger.info(
-            "Gaia: %d rows, %d flagged as spurious (mint false), %d without a"
-            " fidelity row, %d claim a Hipparcos number, %d have an XP metallicity,"
-            " %d are in the OBA golden sample, %d have FLAME on GSP-Spec, %d an"
-            " orbit (%d of them flagged)",
-            self.counts["rows"],
-            self.counts["flagged"],
-            self.counts["without_fidelity"],
-            self.counts["claims"],
-            self.counts["xgboost"],
-            self.counts["oba_golden_sample"],
-            self.counts["flame_spec"],
-            self.counts["orbits"],
-            self.counts["flagged_orbits"],
-        )
+        self.claimed = np.sort(np.concatenate(claimed))
+        self.failing = np.sort(np.concatenate(failing))
+        self.weak = np.sort(np.concatenate(weak))
+        logger.info("Gaia DR4: %s", self.counts)
         self.orbit_report = orbits.report(
             np.concatenate([np.zeros(0, np.int64), *orbit_ids]),
-            [gaia_dr3.pixel_range(path.name) for path in chunks],
+            Regions.of(regions).dr3_ranges(regions),
         )
-        if joined:
-            logger.info(
-                "Gaia: rows with a joined value: %s",
-                {name: self.counts[name] for name in joined},
-            )

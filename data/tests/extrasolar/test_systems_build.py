@@ -1482,7 +1482,7 @@ class TestPlanets:
             {("hip", "2007", "1"): 90, ("simbad", "oid", "7"): 92},
             [
                 fact(90, 10.0, 0.0, 9.0, parallax=10.0),
-                on_a_circle(92, 90.0, astrometry="gaia-dr3", parallax=11.0),
+                on_a_circle(92, 90.0, astrometry="gaia-dr4", parallax=11.0),
             ],
         )
         found = record(90, "planet", mass=0.01, discovery_method="Transit")
@@ -1986,7 +1986,7 @@ class TestParallaxVeto:
         self,
         parallax: float,
         known: list[str] | None = None,
-        astrometry: str = "gaia-dr3",
+        astrometry: str = "gaia-dr4",
     ) -> Reduced:
         table = wds_tree(
             [

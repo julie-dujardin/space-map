@@ -198,9 +198,10 @@ class Orbits:
     def source_id(self) -> np.ndarray:
         return self.rows["source_id"].to_numpy()
 
-    def join(self, stars: pa.Table) -> pa.Table:
-        """`stars` with the columns of table 2, null where a star has none."""
-        at = find_sorted(self.source_id, stars["source_id"].to_numpy())
+    def join(self, stars: pa.Table, key: str = "source_id") -> pa.Table:
+        """`stars` with the columns of table 2 of the DR3 source in `key`, null
+        where a star has none."""
+        at = find_sorted(self.source_id, stars[key].fill_null(0).to_numpy())
         index = pa.array(at, mask=at < 0)
         for name in COLUMNS:
             stars = stars.append_column(name, self.rows[name].take(index))

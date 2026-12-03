@@ -1,7 +1,7 @@
 """One ingest run: catalogue rows in, committed IDs and tables out.
 
     with IngestRun.start() as run:
-        run.add(GAIA_DR3, gaia_batches)
+        run.add(GAIA_DR4, gaia_batches)
         run.add(HIPPARCOS, hipparcos_batches)
         result = run.commit()
 
@@ -26,7 +26,8 @@ registry and the earlier passes, the neighbouring regions included:
    whole pass are assigned together, so the result does not depend on the
    order of the regions. A row that claims an id nobody holds, or one that
    moves to it, does not match an object that holds another id of that
-   catalogue, unless the source of that catalogue is a subset. The claimed
+   catalogue, unless the source of that catalogue is a subset or a source
+   supersedes that release. The claimed
    id then joins the matched object.
    A source can name catalogues that its rows reach only by a claim; its
    rows never match an object that holds an id of one. A row never matches
@@ -40,6 +41,16 @@ position and never joins objects. Its links hold until the next ingest, which
 makes them again from its rows and ignores the old ones. Of its rows that
 claim one object, the first in input order keeps it. The others lose their
 claims, and the ingest logs each one.
+
+A source can supersede an older release of its catalogue, such as Gaia DR4
+of DR3. Its rows claim the old ids of the stars they match with certainty.
+Its passes run first. At the first ingest that runs the new source, a
+registry ID that the old release minted and whose object no row of these
+passes reached is then superseded: no id, claim or position of a later pass
+reaches it, the old release's own pass included, so it has no row and
+retires. A row of the new source that never mints keeps an old ID only when
+a row of another pass reaches it too: the old ID is stored or referenced
+like a new one.
 
 A row that links two objects joins them. Each join is logged with its
 evidence and shown in the report. The evidence names the work of a claim in
@@ -134,14 +145,14 @@ MATCH_FIELDS = (
     pa.field("catalogue_id", pa.string()),
     # False: the row gets an ID only when a minting row joins its object.
     pa.field("mint", pa.bool_()),
-    # ICRS at J2016.0, in degrees.
+    # ICRS at sky.GAIA_EPOCH, in degrees.
     pa.field("match_ra", pa.float64()),
     pa.field("match_dec", pa.float64()),
     # mas/yr.
     pa.field("match_pmra", pa.float32()),
     pa.field("match_pmdec", pa.float32()),
     pa.field("match_mag", pa.float32()),
-    # Position error at J2016.0 and radius of the extent, in arcsec.
+    # Position error at sky.GAIA_EPOCH and radius of the extent, in arcsec.
     pa.field("match_error", pa.float32()),
     pa.field("match_size", pa.float32()),
     # The type for matching. Null takes the kind of the source.
@@ -379,11 +390,15 @@ class Source:
     # object holds can name a stored object under another id.
     subset: bool = False
     # Catalogue releases that its rows reach only by a claim: a row with a
-    # counterpart there claims it, so a row without a claim has none.
+    # counterpart there claims it, so a row without a claim has none. A
+    # release of the run that supersedes one of them counts too.
     claim_only: tuple[tuple[str, str], ...] = ()
     # True: the catalogue id of a row only names the row in the run. It links
     # nothing, and the registry does not keep it. The claims link the rows.
     labels: bool = False
+    # Catalogue releases that this source replaces. Its rows keep an old ID
+    # only by a claim of an id of one of them. See `IngestRun.add`.
+    supersedes: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass
@@ -640,6 +655,9 @@ class IngestRun:
         self._writer = None
         self._committed = False
         self._done = False
+        # Registry IDs that a superseding source left, sorted; None until the
+        # passes of the superseding sources and their old releases end.
+        self._superseded: np.ndarray | None = None
 
     @classmethod
     def start(
@@ -730,6 +748,13 @@ class IngestRun:
             raise ValueError(
                 f"{source.name} is permanent and comes after a source that is not"
             )
+        # The superseded IDs settle before the first pass that supersedes nothing.
+        if source.supersedes and any(not s.supersedes for s in self.sources.values()):
+            raise ValueError(
+                f"{source.name} supersedes a release, so it runs before every"
+                " other pass"
+            )
+        self._settle_superseded(source)
         self.sources[source.name] = source
         state = PassState(
             len(self.passes), source, complete, self._source_fields(source)
@@ -746,6 +771,83 @@ class IngestRun:
         self._finish_pass(state)
         logger.info("%s: %s", source.name, dict(state.counts))
         return dict(state.counts)
+
+    def _replaced(self) -> set[tuple[str, str]]:
+        """The releases that a source of the run supersedes at this ingest:
+        no earlier ingest ran that source."""
+        ran = {
+            (source["catalogue"], source["release"])
+            for entry in self.registry.ingests
+            for source in entry["sources"]
+        }
+        return {
+            pair
+            for s in self.sources.values()
+            if (s.catalogue, s.release) not in ran
+            for pair in s.supersedes
+        }
+
+    def _claim_only(self, source: Source) -> list[tuple[str, str]]:
+        """The `claim_only` releases of a source, with the releases of the
+        run that supersede them."""
+        found = set(source.claim_only)
+        for other in self.sources.values():
+            if found & set(other.supersedes):
+                found.add((other.catalogue, other.release))
+        return sorted(found)
+
+    def _settle_superseded(self, source: Source) -> None:
+        """Before the first pass that supersedes nothing, find the registry IDs
+        that a superseded release minted and that no superseding row reached."""
+        if self._superseded is not None or not self.passes or source.supersedes:
+            return
+        replaced = self._replaced()
+        if not replaced:
+            self._superseded = np.zeros(0, np.int64)
+            return
+        reached = [np.zeros(0, np.int64)]
+        for state in self.passes:
+            for region in state.regions:
+                reached.append(self._read_keys(state.number, region))
+        reached = np.unique(np.concatenate(reached))
+        # An ID that a second claim of a row joined to its object is reached
+        # too, such as the Hipparcos ID of a Gaia star.
+        roots = np.unique(self._object_root(reached))
+        joined = self._join()[0]
+        keys = np.fromiter(joined, np.int64, len(joined))
+        of_roots = np.isin(np.fromiter(joined.values(), np.int64, len(joined)), roots)
+        kept = np.union1d(reached, keys[of_roots])
+        kept = kept[kept > 0]
+        wanted = pa.array([f"{c}/{r}" for c, r in sorted(replaced)])
+        found = [np.zeros(0, np.int64)]
+        for region in self.registry.part_regions("xids"):
+            xids = self.registry.read_xids(
+                region, ["catalogue", "release", "id", "link"], rebuild=True
+            )
+            named = pc.binary_join_element_wise(xids["catalogue"], xids["release"], "/")
+            # An ID that another catalogue minted only holds a claim of an old
+            # id, and stays.
+            home = pc.and_(pc.is_in(named, wanted), pc.equal(xids["link"], MINT))
+            ids = np.unique(xids["id"].filter(home).to_numpy())
+            # A survivor of a merge that another catalogue minted stays.
+            own = ids[self.registry.live_end(ids) == ids]
+            found.append(own[~np.isin(own, kept)])
+        superseded = np.unique(np.concatenate(found))
+        live = superseded[
+            ~self.registry.id_states(
+                np.unique(key_region(superseded)).tolist()
+            ).has_status(superseded, RETIRED)
+        ]
+        self._superseded = live
+        self._cache.clear()
+        self._cache_rows = 0
+        logger.warning(
+            "%d live IDs that %s minted were not reached by a row of the passes"
+            " that supersede it: they are superseded and retire. First ones: %s",
+            live.size,
+            sorted(f"{c}/{r}" for c, r in replaced),
+            live[:REPORT_EXAMPLES].tolist(),
+        )
 
     def _source_fields(self, source: Source) -> list[pa.Field]:
         """The table columns that the rows of `source` carry."""
@@ -898,7 +1000,7 @@ class IngestRun:
                 entry = (view_xids, None, self._dead(keys, region, states))
                 self._cache_rows += view_xids.num_rows
             if matching:
-                positions = registry.positions(region, states)
+                positions = self._live_positions(region, states)
                 candidates = _candidates(positions.rename_columns({"id": KEY}))
                 entry = (entry[0], candidates, entry[2])
                 self._cache_rows += candidates.num_rows
@@ -913,7 +1015,19 @@ class IngestRun:
         regions = np.unique(key_region(keys)).tolist()
         if regions != [region]:
             states = self.registry.id_states(regions)
-        return keys[states.has_status(keys, RETIRED)]
+        dead = states.has_status(keys, RETIRED)
+        if self._superseded is not None:
+            dead |= find_sorted(self._superseded, keys) >= 0
+        return keys[dead]
+
+    def _live_positions(self, region: int, states: IdStates | None = None) -> pa.Table:
+        """The registry positions of the live IDs of `region` that are not
+        superseded."""
+        positions = self.registry.positions(region, states)
+        if self._superseded is None:
+            return positions
+        gone = find_sorted(self._superseded, positions["id"].to_numpy()) >= 0
+        return positions.filter(pa.array(~gone))
 
     def _run_region(
         self, state: PassState, region: int, matching: bool
@@ -981,7 +1095,7 @@ class IngestRun:
         `source`, the source of the position. A key joined to another counts
         as that object, with the position of its first row here."""
         columns = [KEY, "ra", "dec", "source"]
-        registry = self.registry.positions(region)
+        registry = self._live_positions(region)
         parts = [registry.select(["id", *columns[1:]]).rename_columns(columns)]
         for state in self.passes:
             directory = self._pass_dir(state.number) / "pending" / f"{region:03d}"
@@ -998,7 +1112,7 @@ class IngestRun:
     ) -> dict[str, pa.Table]:
         """The staged rows of each pass so far that link to these objects, by
         source: `key` (as `objects` gives it), `catalogue_id`, and the
-        `columns` that the source carries."""
+        `columns` that the source carries or that are match columns."""
         wanted = np.unique(self._object_root(keys))
         regions = sorted(
             {
@@ -1009,7 +1123,11 @@ class IngestRun:
         )
         found: dict[str, pa.Table] = {}
         for state in self.passes:
-            carried = [f.name for f in state.fields if f.name in columns]
+            carried = [
+                name
+                for name in (*MATCH_NAMES, *(f.name for f in state.fields))
+                if name in columns and name != "catalogue_id"
+            ]
             parts = []
             for region in regions:
                 if region not in state.regions:
@@ -1116,9 +1234,9 @@ class IngestRun:
         return dict(found)
 
     def positions(self, keys: np.ndarray) -> pa.Table:
-        """The position of each object: `key`, `ra`, `dec` (J2016.0), `pmra`,
-        `pmdec`, `mag`. A minted ID has its registry position, a new object
-        the position of the row that made it."""
+        """The position of each object: `key`, `ra`, `dec`, `pmra`, `pmdec`,
+        `mag`. A minted ID has its registry position, at `sky.GAIA_EPOCH`. A
+        new object has the position of the row that made it."""
         columns = [KEY, "ra", "dec", "pmra", "pmdec", "mag"]
         schema = pa.schema([PENDING.field(name) for name in columns])
         keys = np.unique(np.asarray(keys, np.int64))
@@ -1563,7 +1681,7 @@ class IngestRun:
         near = view.with_keys(pair_keys)
         own = (source.catalogue, source.release)
         keep = ~(
-            near.holds([own, *source.claim_only], pair_keys)
+            near.holds([own, *self._claim_only(source)], pair_keys)
             | np.isin(pair_keys, np.array(list(state.claimed), np.int64))
         )
         if misses is not None:
@@ -1573,6 +1691,9 @@ class IngestRun:
             subsets = {
                 (s.catalogue, s.release) for s in self.sources.values() if s.subset
             }
+            # A superseding source holds the old release's ids of its certain
+            # matches only.
+            subsets.update(p for s in self.sources.values() for p in s.supersedes)
             for catalogue, release in sorted(set(zip(catalogues, releases)) - subsets):
                 picked = [
                     c == catalogue and r == release
@@ -1836,6 +1957,12 @@ class IngestRun:
             retired += built.retired.tolist()
             for name, rows in built.row_ids.items():
                 self._row_ids[name].append(rows)
+        if totals["unreferenced"]:
+            logger.warning(
+                "%d IDs were reached only by rows of a superseding source that"
+                " never mint, and retire",
+                totals["unreferenced"],
+            )
         if not complete and totals["without_data"]:
             logger.warning(
                 "partial ingest: %d live IDs have no row and are not retired",
@@ -1884,6 +2011,7 @@ class IngestRun:
             "commit": commit,
             "dirty": dirty,
             "complete": complete,
+            "epoch": sky.GAIA_EPOCH,
             "sources": [
                 {
                     "source": state.source.name,
@@ -2259,6 +2387,40 @@ class IngestRun:
                 found[state.source.name] = pa.concat_tables(parts)
         return found
 
+    def _without_unreferenced(
+        self, rows_of: dict[str, pa.Table]
+    ) -> tuple[dict[str, pa.Table], np.ndarray]:
+        """`rows_of` without the rows of the registry IDs that only rows of a
+        superseding source that never mint reach at the switch, and those IDs.
+
+        Such a row claims an old id so that another pass can keep its ID, as
+        a row that never mints gets a new ID only by a minting row.
+        """
+        replaced = self._replaced()
+        switching = {
+            name
+            for name, source in self.sources.items()
+            if set(source.supersedes) & replaced
+        }
+        weak = [np.zeros(0, np.int64)]
+        others = [np.zeros(0, np.int64)]
+        for name, rows in rows_of.items():
+            keys = rows[KEY].to_numpy()
+            if name in switching:
+                mints = _bools(rows, "mint")
+                weak.append(keys[~mints])
+                others.append(keys[mints])
+            else:
+                others.append(keys)
+        alone = np.setdiff1d(np.concatenate(weak), np.concatenate(others))
+        alone = alone[alone > 0]
+        if not alone.size:
+            return rows_of, alone
+        return {
+            name: rows.filter(pa.array(~np.isin(rows[KEY].to_numpy(), alone)))
+            for name, rows in rows_of.items()
+        }, alone
+
     def _merge_tables(self, rows_of: dict[str, pa.Table]) -> dict[str, pa.Table]:
         """Each table's rows of `region`, merged by source order, by kept key."""
         merged: dict[str, pa.Table] = {}
@@ -2287,6 +2449,8 @@ class IngestRun:
         counts = {"live_before": old_live.size}
 
         rows_of = self._region_rows(region)
+        rows_of, unreferenced = self._without_unreferenced(rows_of)
+        counts["unreferenced"] = unreferenced.size
         merged = self._merge_tables(rows_of)
         wanted = {name for e in self.extensions for name in e.sources}
         extension_rows = {

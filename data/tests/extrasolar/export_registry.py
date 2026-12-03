@@ -25,6 +25,7 @@ from space_map_data.extrasolar.registry import (
     ingest_name,
     sort_by_cell,
 )
+from space_map_data.extrasolar.sources.gaia import MAX_RUWE
 from space_map_data.extrasolar.store import region_file
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
@@ -50,7 +51,7 @@ def star(
     *,
     hipparcos: bool = False,
     gaia: bool = True,
-    fidelity: float | None = 1.0,
+    flagged: bool = False,
     snr: float = 50.0,
     v_i: float | None = None,
     name: str | None = None,
@@ -59,9 +60,10 @@ def star(
 ) -> dict:
     """A Point source row. `simbad` adds SIMBAD photometry, with `g` as its
     G. A row without `gaia` takes its astrometry from SIMBAD when `simbad`,
-    else it is a Hipparcos-only star. `distance` fills the distance group."""
+    else it is a Hipparcos-only star. A `flagged` Gaia row fails the DR4 cut.
+    `distance` fills the distance group."""
     if gaia:
-        epoch, astrometry = 2016.0, "gaia-dr3"
+        epoch, astrometry = 2016.0, "gaia-dr4"
     elif simbad:
         epoch, astrometry = 2000.0, "simbad"
     else:
@@ -81,9 +83,9 @@ def star(
             "phot_g_mean_mag": g,
             "phot_bp_mean_mag": None if g is None else g + 0.5,
             "phot_rp_mean_mag": None if g is None else g - 0.4,
-            "gaia_photometry_source": "gaia-dr3",
-            "fidelity_v2": fidelity,
-            "fidelity_source": "gaia-dr3",
+            "gaia_photometry_source": "gaia-dr4",
+            "ruwe": 2 * MAX_RUWE if flagged else 1.0,
+            "unreliable_astrometry": False,
         }
     if hipparcos or not (gaia or simbad):
         row |= {
@@ -547,9 +549,9 @@ def write_registry(
             {
                 "id": id_,
                 "name": row["_name"] or f"Star {id_}",
-                "name_source": "gaia-dr3",
+                "name_source": "gaia-dr4",
                 "class": "star",
-                "class_source": "gaia-dr3",
+                "class_source": "gaia-dr4",
                 "cross_ids": [
                     {
                         "catalogue": "gaia",

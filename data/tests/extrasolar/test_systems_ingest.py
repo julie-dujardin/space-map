@@ -23,7 +23,7 @@ from space_map_data.extrasolar.placement import placement
 from space_map_data.extrasolar.registry import IdStates, Registry
 from space_map_data.extrasolar.sources import wikidata
 from space_map_data.extrasolar.sources.distances import REYLE_2021
-from space_map_data.extrasolar.sources.gaia import GAIA_DR3
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
 from space_map_data.extrasolar.sources.literature import LITERATURE
 from space_map_data.extrasolar.sources.simbad import SIMBAD, UNSEEN, SimbadList
@@ -225,19 +225,23 @@ def ingest(
 ) -> tuple[systems_ingest.SystemsExtension, str]:
     """An ingest of `stars`, with a P-type planet of `host`, the SIMBAD rows
     `simbad` (oid → ra, dec, V), the Gaia DR3 rows `gaia`, the rows of
-    `passes` and, after the systems, the Wikidata `items`. `item_simbad`
+    `passes` (a superseding source first) and, after the systems, the Wikidata `items`. `item_simbad`
     stands in for the SIMBAD list of the items. `record` replaces values of
     the planet, `record_qid` is its item, about a star, and `planet_qids`
     are its items as a planet. `more` goes to `inputs`."""
     with IngestRun.start(root, root / "backup") as run:
         if gaia:
-            run.add(GAIA_DR3, [gaia_rows(run, gaia)])
+            run.add(GAIA_DR4, [gaia_rows(run, gaia)])
+        for source, rows in passes:
+            if source.supersedes:
+                run.add(source, [rows(run)])
         run.add(HIPPARCOS, [hipparcos_rows(run, stars)])
         run.add(REYLE_2021, [reyle_rows(run)])
         if simbad:
             run.add(SIMBAD, [simbad_rows(run, simbad)])
         for source, rows in passes:
-            run.add(source, [rows(run)])
+            if not source.supersedes:
+                run.add(source, [rows(run)])
         hip = run.row_keys(HIPPARCOS.name)
         key_of = dict(zip(hip["catalogue_id"].to_pylist(), hip["key"].to_pylist()))
         planets = pa.table(
@@ -284,16 +288,17 @@ def ingest(
 
 
 def gaia_rows(run: IngestRun, sources: dict) -> pa.Table:
-    """Gaia DR3 rows of source_id → ra, dec, G, parallax and fidelity. A row
-    under the fidelity cut does not mint."""
+    """Gaia DR4 rows of source_id → ra, dec, G, parallax and a quality score.
+    A row with a score under 0.5 fails the DR4 cut by its RUWE, so it does not
+    mint."""
     ids = [str(source) for source in sources]
-    ra, dec, mag, plx, fidelity = (list(v) for v in zip(*sources.values()))
+    ra, dec, mag, plx, score = (list(v) for v in zip(*sources.values()))
     return rows_for(
         run,
-        GAIA_DR3,
+        GAIA_DR4,
         {
             "catalogue_id": ids,
-            "mint": [f >= 0.5 for f in fidelity],
+            "mint": [f >= 0.5 for f in score],
             "match_ra": ra,
             "match_dec": dec,
             "match_mag": mag,
@@ -302,10 +307,15 @@ def gaia_rows(run: IngestRun, sources: dict) -> pa.Table:
             "dec": dec,
             "parallax": plx,
             "parallax_error": [0.1] * len(ids),
-            "fidelity_v2": fidelity,
-            "epoch": [2016.0] * len(ids),
+            "ruwe": [1.0 if f >= 0.5 else 2.0 for f in score],
+            "epoch": [2017.5] * len(ids),
             "class": ["star"] * len(ids),
-            "name": [f"Gaia DR3 {source}" for source in ids],
+            "name": [f"Gaia DR4 {source}" for source in ids],
+            # Each row is the certain match of the DR3 star of its id.
+            "claims": [
+                [{"catalogue": "gaia", "release": "dr3", "catalogue_id": source}]
+                for source in ids
+            ],
         },
     )
 
@@ -708,7 +718,7 @@ class TestSharedDistance:
             ra, dec = [60.0, 60.002], [10.0, 10.0]
             return rows_for(
                 run,
-                GAIA_DR3,
+                GAIA_DR4,
                 {
                     "catalogue_id": [str(first), str(second)],
                     "mint": [True, True],
@@ -720,9 +730,13 @@ class TestSharedDistance:
                     "dec": dec,
                     "parallax": [10.0, 10.4],
                     "parallax_error": [0.1, 0.1],
-                    "fidelity_v2": [0.9, 0.9],
-                    "epoch": [2016.0, 2016.0],
+                    "epoch": [2017.5, 2017.5],
                     "class": ["star", "star"],
+                    # The certain matches of the El-Badry pair's DR3 stars.
+                    "claims": [
+                        [{"catalogue": "gaia", "release": "dr3", "catalogue_id": i}]
+                        for i in (str(first), str(second))
+                    ],
                     "nss_solution_type": ["Orbital", None],
                     "parallax_nss": [10.5, None],
                     "parallax_nss_error": [0.1, None],
@@ -749,13 +763,13 @@ class TestSharedDistance:
             )
         )
         registry, rows = self.ingested(
-            tmp_path, passes=((GAIA_DR3, gaia_orbit_rows),), el_badry=pair
+            tmp_path, passes=((GAIA_DR4, gaia_orbit_rows),), el_badry=pair
         )
         ids = registry.lookup("gaia", "dr3", [str(first), str(second)]).tolist()
         for found in ids:
             assert rows[found]["distance"] == pytest.approx(1000 / 10.45, abs=0.01)
         root = self.root(registry, ids[0])
-        assert root["distance_sources"] == [GAIA_DR3.name, GAIA_ORBITS]
+        assert root["distance_sources"] == [GAIA_ORBITS, GAIA_DR4.name]
 
 
 class TestHostInNoTree:
@@ -777,7 +791,7 @@ def source_id(ra: float, dec: float, n: int) -> int:
     return (pixel << SOURCE_PIXEL_SHIFT) + n
 
 
-# Gaia DR3 rows: ra, dec, G, parallax, fidelity. A row under the fidelity cut
+# Gaia rows: ra, dec, G, parallax, quality score. A row with a score under 0.5
 # does not mint, and no minting row here claims it.
 GAIA_ROWS = {
     # An El-Badry pair of a minted source and one that is not.
@@ -1077,11 +1091,11 @@ class TestUnmintedKeys:
     def test_a_minting_row_joins_one(self, tmp_path):
         with IngestRun.start(tmp_path / "registry", tmp_path / "backup") as run:
             names = ("pair", "orbit")
-            run.add(GAIA_DR3, [gaia_rows(run, {GAIA[n]: GAIA_ROWS[n] for n in names})])
+            run.add(GAIA_DR4, [gaia_rows(run, {GAIA[n]: GAIA_ROWS[n] for n in names})])
             # A Hipparcos star on the first source joins it.
             star = {"3001": (*GAIA_ROWS["pair"][:4], 0.2)}
             run.add(HIPPARCOS, [hipparcos_rows(run, star)])
-            rows = run.row_keys(GAIA_DR3.name)
+            rows = run.row_keys(GAIA_DR4.name)
             key = dict(zip(rows["catalogue_id"].to_pylist(), rows["key"].to_pylist()))
             assert run.unminted().tolist() == [key[str(GAIA["orbit"])]]
 
@@ -1444,14 +1458,14 @@ class TestClassOrder:
         rows = [
             ("nasa-exoplanet-archive", "star"),
             ("simbad", "white dwarf"),
-            ("gaia-dr3", "star"),
+            ("gaia-dr4", "star"),
         ]
         assert self.merged(rows) == ("white dwarf", "simbad")
 
     def test_a_pulsar_that_holds_two_stars_is_a_binary_star(self):
         rows = [
             ("nasa-exoplanet-archive", "pulsar"),
-            ("gaia-dr3", "star"),
+            ("gaia-dr4", "star"),
             ("star-systems", "binary star"),
         ]
         assert self.merged(rows) == ("binary star", "star-systems")
@@ -1486,7 +1500,7 @@ class TestNameOrder:
         assert self.merged(rows) == ("68 Cas", "wikidata")
 
     def test_a_catalogue_number_of_wikidata_beats_only_the_gaia_id(self):
-        gaia = ("gaia-dr3", "Gaia DR3 4472832130942575872")
+        gaia = ("gaia-dr4", "Gaia DR4 4472832130942575872")
         for label in ("HD 33643", "BD+47 612", "2MASS J05321406+8246044"):
             rows = [("wikidata", label), ("hipparcos-2007", "HIP 24323"), gaia]
             assert self.merged(rows) == ("HIP 24323", "hipparcos-2007")
@@ -1669,7 +1683,7 @@ class TestWikidataClaims:
         assert conftest.id_of(root, notes, "n") == second
 
 
-# Gaia DR3 points: ra, dec, G, parallax, fidelity. The first three hold two
+# Gaia points: ra, dec, G, parallax, quality score. The first three hold two
 # stars by a Gaia orbit. The lone white dwarf has a companion of its own.
 CLASSED = {
     "brown dwarfs": (120.0, -20.0, 17.0, 40.0, 0.9),

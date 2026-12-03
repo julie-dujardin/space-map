@@ -101,11 +101,11 @@ class TestList:
         assert galaxy_qids() == {"Q321"}
         assert galaxy.holds_sun
 
-    def test_its_point_is_sgr_a_at_j2016(self):
-        # Xu et al. 2022 at 2020.0, moved back four years.
+    def test_its_point_is_sgr_a_at_the_gaia_epoch(self):
+        # Xu et al. 2022 at 2020.0, moved back two and a half years.
         ra, dec = galaxies.position(GALAXIES[MILKY_WAY])
-        assert ra == pytest.approx(266.4168076, abs=1e-7)
-        assert dec == pytest.approx(-29.0078390, abs=1e-7)
+        assert ra == pytest.approx(266.4168061, abs=1e-7)
+        assert dec == pytest.approx(-29.0078413, abs=1e-7)
 
     def test_its_distance_is_r0(self):
         distance = GALAXIES[MILKY_WAY].distance
@@ -269,8 +269,10 @@ class TestKind:
 class TestRows:
     """The rows of the pass."""
 
-    def test_the_point_is_at_j2016(self):
-        assert galaxies.position(SPIRAL) == pytest.approx((100.0 + 0.16 / 3600, 0.0))
+    def test_the_point_is_at_the_gaia_epoch(self):
+        assert galaxies.position(SPIRAL) == pytest.approx(
+            (100.0 + 0.175 / 3600, 0.0), abs=1e-9
+        )
         assert galaxies.position(BARE) == pytest.approx((200.0, -30.0))
 
     def test_values(self):

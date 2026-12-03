@@ -6,11 +6,11 @@ number come from the catalogue of 1997 (I/239), and the Bayer or Flamsteed
 designation and the iron abundance [Fe/H] from XHIP (Anderson & Francis 2012,
 V/137D).
 
-A star matches Gaia DR3 by its best neighbour first: the Gaia row claims the
-HIP number, and the Hipparcos row claims the DR3 id. The DR3 id is then kept
-even when that source is not stored. A star without a best neighbour, or
-whose HIP number SIMBAD gives to another Gaia source, matches by position at
-J2016.0 and by an estimate of G from V and B-V.
+A star matches Gaia by its DR3 best neighbour first: the Gaia row whose DR3
+source that is claims the HIP number, and the Hipparcos row claims the DR3 id.
+The DR3 id is then kept even when that source is not stored. A star without a
+best neighbour, or whose HIP number SIMBAD gives to another Gaia source,
+matches by position at sky.GAIA_EPOCH and by an estimate of G from V and B-V.
 
 The new reduction drops the 263 entries of 1997 that have no astrometric
 solution, most of them in double or multiple systems. HIPPARCOS_1997 gives
@@ -30,7 +30,7 @@ from space_map_data.download.cds import README, read_fixed_width
 from space_map_data.download.providers.stars import cds as cds_stars
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.match import PositionMatcher
-from space_map_data.extrasolar.sources.gaia import EPOCH as GAIA_EPOCH
+from space_map_data.extrasolar.sky import GAIA_EPOCH, propagate
 from space_map_data.extrasolar.sources.gaia import (
     JOINED_GROUPS,
     BestNeighbours,
@@ -206,54 +206,6 @@ _LETTER = re.compile(r"[A-Za-z]\d?")
 _VARIABLE = re.compile(r"[A-Z]{1,2}|V\d{3,4}")
 
 
-def propagate(
-    ra: np.ndarray,
-    dec: np.ndarray,
-    pmra: np.ndarray,
-    pmdec: np.ndarray,
-    years: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Positions in degrees moved by proper motion over `years`.
-
-    `pmra` is on ra·cos dec, in mas/yr. The motion is straight at constant
-    speed with no radial velocity, which is exact for the direction.
-    """
-    ra, dec = np.radians(ra), np.radians(dec)
-    position = np.stack(
-        [np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)]
-    )
-    east = np.stack([-np.sin(ra), np.cos(ra), np.zeros_like(ra)])
-    north = np.stack(
-        [-np.sin(dec) * np.cos(ra), -np.sin(dec) * np.sin(ra), np.cos(dec)]
-    )
-    rate = np.radians(1 / 3.6e6) * years
-    moved = position + rate * (pmra * east + pmdec * north)
-    moved /= np.linalg.norm(moved, axis=0)
-    return (
-        np.degrees(np.arctan2(moved[1], moved[0])) % 360,
-        np.degrees(np.arcsin(np.clip(moved[2], -1, 1))),
-    )
-
-
-def to_gaia_epoch(
-    ra: np.ndarray,
-    dec: np.ndarray,
-    pmra: np.ndarray,
-    pmdec: np.ndarray,
-    epoch: float | np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Positions at `epoch` moved to the Gaia epoch. A position without a
-    proper motion stays."""
-    years = GAIA_EPOCH - np.broadcast_to(np.asarray(epoch, np.float64), ra.shape)
-    ra, dec = ra.copy(), dec.copy()
-    moving = np.isfinite(pmra) & np.isfinite(pmdec) & (years != 0)
-    if moving.any():
-        ra[moving], dec[moving] = propagate(
-            ra[moving], dec[moving], pmra[moving], pmdec[moving], years[moving]
-        )
-    return ra, dec
-
-
 def g_estimate(v: np.ndarray, b_v: np.ndarray, hp: np.ndarray) -> np.ndarray:
     """Gaia G from Johnson V and B − V, else from Hp. NaN where neither."""
     x = np.clip(b_v, *B_V_RANGE)
@@ -398,7 +350,7 @@ def engine_rows(
         np.where(rough, 0, floats(stars, "pmdec")),
         years,
     )
-    # The position error at J2016.0 grows with the proper-motion error.
+    # The position error at GAIA_EPOCH grows with the proper-motion error.
     error = np.hypot(
         np.hypot(floats(stars, "ra_error"), years * floats(stars, "pmra_error")),
         np.hypot(floats(stars, "dec_error"), years * floats(stars, "pmdec_error")),

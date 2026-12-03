@@ -29,12 +29,16 @@ EU = "exoplanet-eu"
 OEC = "open-exoplanet-catalogue"
 
 
+# The epoch of the positions of HostStar, in Julian years.
+EPOCH = 2016.0
+
+
 class HostStar(NamedTuple):
     # An id of the star that stays the same between ingests.
     key: StarKey
     # Its name in the host rows.
     name: str
-    # J2016.0, deg. The engine looks for a claim only near the claiming row.
+    # At EPOCH, deg. The engine looks for a claim only near the claiming row.
     ra: float
     dec: float
 

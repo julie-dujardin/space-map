@@ -223,8 +223,7 @@ def _with_key(star: Star, host: HostStar, paper: str) -> Star:
         star,
         ra=host.ra,
         dec=host.dec,
-        # The table gives J2016.0, so the position takes no proper motion.
-        epoch=None,
+        epoch=planet_hosts.EPOCH,
         gaia_dr3=int(value) if source == "gaia" else None,
         oid=value if source == "simbad" else None,
         listed=host.key,

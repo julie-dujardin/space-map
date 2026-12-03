@@ -186,7 +186,7 @@ class TestApplyPapers:
         found = self.cited(
             planet(EU, "S b", "S"), stars_={(EU, "S"): host(GAIA_STAR)}
         ).stars["S"]
-        assert (found.ra, found.dec, found.epoch) == (10.0, 20.0, None)
+        assert (found.ra, found.dec, found.epoch) == (10.0, 20.0, 2016.0)
         assert (found.gaia_dr3, found.listed) == (77, GAIA_STAR.key)
         assert found.name == "S"
 
@@ -201,7 +201,7 @@ class TestApplyPapers:
         found = catalogue(EU, [star(EU, "T A", values=values)], rows)
         new = apply_papers(found, {(EU, "S Bb"): host(GAIA_STAR)}, {}, {}).stars["T A"]
         assert (new.gaia_dr3, new.listed, new.papers) == (77, GAIA_STAR.key, (XUAN,))
-        assert (new.ra, new.dec, new.epoch) == (10.0, 20.0, None)
+        assert (new.ra, new.dec, new.epoch) == (10.0, 20.0, 2016.0)
         assert new.values == values
 
     def test_a_row_on_the_star_of_its_entry_says_the_entry_can_go(self):

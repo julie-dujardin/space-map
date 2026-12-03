@@ -307,7 +307,8 @@ def label_name(item: StarItem) -> str | None:
 
 
 def hd_positions(hipparcos_rows: pa.Table) -> dict[str, tuple[float, float]]:
-    """The J2016.0 position of each HD number that a Hipparcos row claims."""
+    """The sky.GAIA_EPOCH position of each HD number that a Hipparcos row
+    claims."""
     claims = hipparcos_rows["claims"].combine_chunks()
     flat = pc.list_flatten(claims)
     parent = pc.list_parent_indices(claims).to_numpy()

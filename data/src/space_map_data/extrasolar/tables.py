@@ -12,12 +12,14 @@ never mints. A data table has a number from 1 to 30, the `table` field of the
 IDs it mints. To add a table, define it here and add it to TABLES.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.download.providers.stars.gaia_bulk import MIN_PARALLAX_OVER_ERROR
 from space_map_data.extrasolar.ids import CELL_MASK, FIRST_TABLE, LAST_TABLE
 
 ID_FIELD = pa.field("id", pa.int64(), nullable=False)
@@ -30,11 +32,25 @@ class Demotion:
     order of a group, because they say less than its other values."""
 
     source: str
-    # An RE2 pattern that these values of the group's first column match.
-    pattern: str
+    # Whether each row of the group holds such values; null counts as false.
+    matches: Callable[[pa.Table], pa.ChunkedArray]
     # The name in the group's sources at whose place they rank. No source
     # has this name.
     place: str
+
+
+def first_column_matches(
+    column: str, pattern: str
+) -> Callable[[pa.Table], pa.ChunkedArray]:
+    """A `Demotion.matches` for the rows whose `column` matches an RE2 pattern."""
+    return lambda rows: pc.match_substring_regex(rows[column], pattern)
+
+
+def without_parallax(rows: pa.Table) -> pa.ChunkedArray:
+    """Whether each row has no parallax over MIN_PARALLAX_OVER_ERROR times its
+    error."""
+    over = pc.divide(rows["parallax"], rows["parallax_error"])
+    return pc.invert(pc.greater(over, MIN_PARALLAX_OVER_ERROR).fill_null(False))
 
 
 @dataclass(frozen=True)
@@ -111,7 +127,7 @@ def _flame(run: str) -> tuple[pa.Field, ...]:
     and 84th percentiles: radius in nominal solar radii, luminosity in nominal
     solar luminosities, mass in solar masses, age in Gyr, gravitational
     redshift in km/s, the bolometric correction in mag. The stage and the
-    flags are as published."""
+    flags are as published; DR4 gives the stage as a float."""
     return (
         *_fields(
             pa.float32(),
@@ -122,7 +138,7 @@ def _flame(run: str) -> tuple[pa.Field, ...]:
             ),
             f"bc_flame{run}",
         ),
-        pa.field(f"evolstage_flame{run}", pa.int16()),
+        pa.field(f"evolstage_flame{run}", pa.float32()),
         pa.field(f"flags_flame{run}", pa.string()),
     )
 
@@ -162,16 +178,19 @@ CATALOGUE_NUMBER = (
 )
 # The place of a Wikidata label that is a catalogue number.
 WIKIDATA_CATALOGUE_NUMBER = "wikidata-catalogue-number"
+# The place of DR4 astrometry without a 5σ parallax. Hipparcos gives a
+# better parallax for these stars.
+GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 
 # The name is the IAU proper name, because the IAU names the stars. Else a
 # planet host takes the name of its exoplanet catalogues, because its
 # planets' designations come from them. Other stars take the Wikidata label,
 # else a Bayer or Flamsteed designation, a WR number, a GCVS name, an HD or
 # HIP number, a SIMBAD NAME, SIMBAD's main identifier, a Wikidata label that
-# is a catalogue number or the Gaia DR3 number, in that order. Each source
+# is a catalogue number or the Gaia number, in that order. Each source
 # gives its best one. SIMBAD comes before Hipparcos because it knows more
 # designations. A catalogue number from Wikidata ("2MASS J0532+8246") beats
-# only the Gaia DR3 number, which is the last resort. A resolved system takes
+# only the Gaia number, which is the last resort. A resolved system takes
 # the Wikidata label, else the name of its trees. A galaxy takes its name in
 # the galaxy list.
 # A node of a star system is a "binary star" or a "multiple star", also when
@@ -195,11 +214,15 @@ METADATA = TableDef(
                 "hipparcos-2007",
                 "hipparcos-1997",
                 WIKIDATA_CATALOGUE_NUMBER,
-                "gaia-dr3",
+                "gaia-dr4",
                 "gaia-dr3-named",
             ),
             demoted=(
-                Demotion("wikidata", CATALOGUE_NUMBER, WIKIDATA_CATALOGUE_NUMBER),
+                Demotion(
+                    "wikidata",
+                    first_column_matches("name", CATALOGUE_NUMBER),
+                    WIKIDATA_CATALOGUE_NUMBER,
+                ),
             ),
         ),
         ColumnGroup(
@@ -210,7 +233,7 @@ METADATA = TableDef(
                 GALAXY_LITERATURE,
                 *EXOPLANET_SOURCES,
                 "simbad",
-                "gaia-dr3",
+                "gaia-dr4",
                 "hipparcos-2007",
                 "hipparcos-1997",
                 "gaia-dr3-named",
@@ -237,16 +260,18 @@ GALAXY_CATALOGUE = "galaxy"
 # object files, which is built from that catalogue.
 OBJECT_CATALOGUES = frozenset({"wikidata", "literature", GALAXY_CATALOGUE})
 
-# Every Gaia DR3 field of the positionable stars with its error or range, and
+# Every Gaia field of the positionable stars with its error or range, and
 # the Hipparcos astrometry and photometry. A group that one catalogue fills
-# keeps that catalogue's names. The Gaia rows also carry the astrometric
-# fidelity of Rybizki et al. 2022, the XP metallicities of Andrae et al. 2023
-# and the Gaia DR3 golden sample of OBA stars. The groups after them hold
+# keeps that catalogue's names; the Gaia groups keep the DR3 names, and a
+# DR3 column that DR4 does not give is null in a DR4 row. Only the
+# gaia-dr3-named rows carry the astrometric fidelity of Rybizki et al. 2022,
+# XP metallicities of Andrae et al. 2023 and golden sample of OBA stars,
+# which are DR3 values. The groups after them hold
 # metallicities from spectra, then classes, one catalogue each. These
 # catalogues join at each ingest, so they hold no catalogue id in the
 # registry. Most join the Gaia rows by source_id. PASTEL and the GCVS also
 # join the Hipparcos rows by HIP number, and the ATNF pulsars join the SIMBAD
-# rows by oid. gaia-dr3-named are the Gaia rows of SIMBAD stars and planet
+# rows by oid. gaia-dr3-named are the Gaia DR3 rows of SIMBAD stars and planet
 # hosts without a 5σ parallax, so their astrometry ranks below Hipparcos.
 POINT_SOURCE = TableDef(
     number=1,
@@ -274,13 +299,15 @@ POINT_SOURCE = TableDef(
                 ),
             ),
             (
-                "gaia-dr3",
+                "gaia-dr4",
                 "hipparcos-2007",
+                GAIA_WEAK_ASTROMETRY,
                 "gaia-dr3-named",
                 *EXOPLANET_SOURCES,
                 "simbad",
                 "hipparcos-1997",
             ),
+            demoted=(Demotion("gaia-dr4", without_parallax, GAIA_WEAK_ASTROMETRY),),
         ),
         # A distance in pc from a paper, a SIMBAD parallax or a distance
         # catalogue, with bounds and their percentiles where published.
@@ -330,7 +357,7 @@ POINT_SOURCE = TableDef(
                 ),
                 pa.field("phot_variable_flag", pa.string()),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # From the Hipparcos catalogue of 1997 (I/239): magnitudes in mag,
         # sp_type as published.
@@ -381,7 +408,7 @@ POINT_SOURCE = TableDef(
                     "grvs_mag_error",
                 ),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # Lower and upper are the 16th and 84th percentiles.
         ColumnGroup(
@@ -406,15 +433,14 @@ POINT_SOURCE = TableDef(
                 ),
                 pa.field("libname_gspphot", pa.string()),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
-        # ESP-HS, for the stars that ESP-ELS tags O, B or A and that are
-        # brighter than G = 17.65: Teff in K and log g in log(cm/s²), with a
-        # solar composition.
+        # ESP-HS of the hot stars, from DR4 `ap_hot`: Teff in K and log g in
+        # log(cm/s²).
         ColumnGroup(
             "esphs",
             _fields(pa.float32(), "teff_esphs", "logg_esphs"),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # What a star's size was measured at, above the model radii. A paper's
         # radius in solar radii, and JMDC's angular diameter in mas, which the
@@ -454,9 +480,9 @@ POINT_SOURCE = TableDef(
             ("literature",),
         ),
         # FLAME, from the GSP-Phot temperature and the G luminosity.
-        ColumnGroup("flame", _flame(""), ("gaia-dr3", "gaia-dr3-named")),
+        ColumnGroup("flame", _flame(""), ("gaia-dr4", "gaia-dr3-named")),
         # FLAME again, from the GSP-Spec parameters of the RVS spectra.
-        ColumnGroup("flame_spec", _flame("_spec"), ("gaia-dr3", "gaia-dr3-named")),
+        ColumnGroup("flame_spec", _flame("_spec"), ("gaia-dr4", "gaia-dr3-named")),
         # Table 1 of Andrae et al. 2023, with no quality cut: [M/H] in dex,
         # Teff in K, log g in log(cm/s²), CatWISE W1 and W2 in Vega mag.
         # `in_vetted_rgb_sample` marks their vetted Table 2.
@@ -473,7 +499,7 @@ POINT_SOURCE = TableDef(
                 ),
                 *_fields(pa.bool_(), "in_training_sample", "in_vetted_rgb_sample"),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr3-named",),
         ),
         # GSP-Spec from the RVS spectra, with the calibrations of
         # Recio-Blanco et al. 2023: [M/H] and [Fe/M] in dex, log g in
@@ -493,7 +519,7 @@ POINT_SOURCE = TableDef(
                 ),
                 pa.field("flags_gspspec", pa.string()),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # XHIP [Fe/H] (Anderson & Francis 2012). Quality A and B are
         # calibrated, C is not.
@@ -518,7 +544,7 @@ POINT_SOURCE = TableDef(
                 pa.field("feh_pastel_count", pa.int16()),
                 pa.field("pastel_bibcodes", pa.string()),
             ),
-            ("gaia-dr3", "gaia-dr3-named", "hipparcos-2007", "hipparcos-1997"),
+            ("gaia-dr4", "gaia-dr3-named", "hipparcos-2007", "hipparcos-1997"),
         ),
         # APOGEE DR17: the APOGEE id and the named ASPCAP values, [M/H] and
         # [Fe/H] in dex, Teff in K, log g in log(cm/s²), with their errors,
@@ -537,7 +563,7 @@ POINT_SOURCE = TableDef(
                     "snr_apogee",
                 ),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # The LAMOST DR10 M dwarfs of Zhang et al. 2025, from the spectrum
         # with the best S/N in i: its LAMOST designation, [M/H] in dex, Teff
@@ -559,14 +585,14 @@ POINT_SOURCE = TableDef(
                 pa.field("activity_lamost", pa.bool_()),
                 pa.field("vbflag_lamost", pa.int8()),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # GCVS 5.1: the designation in SIMBAD's spelling and the variability
         # type as published.
         ColumnGroup(
             "gcvs",
             _fields(pa.string(), "gcvs_name", "vartype_gcvs"),
-            ("gaia-dr3", "gaia-dr3-named", "hipparcos-2007", "hipparcos-1997"),
+            ("gaia-dr4", "gaia-dr3-named", "hipparcos-2007", "hipparcos-1997"),
         ),
         # SPICY (Kuhn et al. 2021): the SPICY number, the YSO class as
         # published and the spectral index of the SED that gives the class.
@@ -577,7 +603,7 @@ POINT_SOURCE = TableDef(
                 pa.field("class_spicy", pa.string()),
                 pa.field("alpha_spicy", pa.float32()),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # The ATNF Pulsar Catalogue: the J name and the type as published. A
         # type is codes between commas, each with an optional reference in
@@ -591,7 +617,8 @@ POINT_SOURCE = TableDef(
             "astrometric_quality",
             (
                 pa.field("ruwe", pa.float32()),
-                pa.field("astrometric_params_solved", pa.int8()),
+                # DR4 adds bits for acceleration and NSS models, up to 6175.
+                pa.field("astrometric_params_solved", pa.int16()),
                 *_fields(
                     pa.float32(),
                     "astrometric_excess_noise",
@@ -602,8 +629,9 @@ POINT_SOURCE = TableDef(
                 pa.field("ipd_gof_harmonic_amplitude", pa.float32()),
                 pa.field("duplicated_source", pa.bool_()),
                 *_fields(pa.float32(), "nu_eff_used_in_astrometry", "pseudocolour"),
+                pa.field("unreliable_astrometry", pa.bool_()),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # The class tags of Gaia DR3 as published: the spectral type tag of
         # ESP-ELS (`spectraltype_esphs`) with its quality in the second digit
@@ -628,14 +656,14 @@ POINT_SOURCE = TableDef(
                     "classlabel_espels_flag",
                 ),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # True for a star of the Gaia DR3 golden sample of OBA stars
         # (Creevey et al. 2023), false for every other Gaia DR3 star.
         ColumnGroup(
             "oba_golden_sample",
             (pa.field("in_oba_golden_sample", pa.bool_()),),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr3-named",),
         ),
         ColumnGroup(
             "gaia_products",
@@ -647,13 +675,13 @@ POINT_SOURCE = TableDef(
                 "has_epoch_photometry",
                 "has_epoch_rv",
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # Under 0.5 marks a likely spurious astrometric solution.
         ColumnGroup(
             "fidelity",
             _fields(pa.float32(), "fidelity_v2", "norm_dg"),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr3-named",),
         ),
         # The star as an exoplanet catalogue gives it: its name there, the
         # distance (pc) with its larger error, V, G and K magnitudes, its
@@ -817,7 +845,7 @@ BINARY_ORBIT = TableDef(
                     "astrometric_jitter",
                 ),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
         # Masses in solar masses, bounds at the 16th and 84th percentiles. The
         # flux ratio is the secondary over the primary in G.
@@ -834,7 +862,7 @@ BINARY_ORBIT = TableDef(
                 ),
                 *_fields(pa.string(), "combination_method", "m1_ref", "flag"),
             ),
-            ("gaia-dr3", "gaia-dr3-named"),
+            ("gaia-dr4", "gaia-dr3-named"),
         ),
     ),
 )
@@ -974,8 +1002,8 @@ SYSTEM_NODE = pa.struct(
 # of its own. A point keeps its ID. A resolved system and a held star have an
 # ID of this table, with the cell of the position of the primary point of
 # their node. `depth` is 0 at the root, and `stars` counts the stars below the
-# node: 1 for a held star only. `ra` and `dec` are the J2016.0 ICRS position
-# of the primary point, in deg. `label` holds the component letters ("AB",
+# node: 1 for a held star only. `ra` and `dec` are the ICRS position of the
+# primary point at sky.GAIA_EPOCH, in deg. `label` holds the component letters ("AB",
 # "Ab"), `spectral_type` the composite type of the stars, `evidence` the
 # source that shows that a point holds several stars, `sources` the trees
 # that list the node, first in source order. The links to other IDs come once
@@ -1025,7 +1053,8 @@ def _bounded(name: str) -> tuple[pa.Field, ...]:
 
 
 # A galaxy. Its point is one chosen place inside it: the Milky Way's is
-# Sgr A*. `ra` and `dec` are the ICRS position of the point at J2016.0, in deg.
+# Sgr A*. `ra` and `dec` are the ICRS position of the point at
+# sky.GAIA_EPOCH, in deg.
 # `distance` is from the Sun to the point, in pc, with its 1σ bounds.
 # `distance_method`: `dynamical` (the orbits of stars about the central black
 # hole, in angle and in velocity). `morphological_type` is the revised Hubble
@@ -1098,8 +1127,7 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
             rank[pc.equal(sources, name).to_numpy(zero_copy_only=False)] = position
         for demotion in group.demoted:
             matches = pc.and_(
-                pc.equal(sources, demotion.source),
-                pc.match_substring_regex(rows[group.names[0]], demotion.pattern),
+                pc.equal(sources, demotion.source), demotion.matches(rows)
             ).fill_null(False)
             rank[matches.to_numpy(zero_copy_only=False)] = group.sources.index(
                 demotion.place

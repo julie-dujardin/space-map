@@ -3,6 +3,7 @@ fixture holds the values of the registry and the catalogues."""
 
 import math
 
+import numpy as np
 import pyarrow.compute as pc
 
 from space_map_data.extrasolar import sky
@@ -55,7 +56,7 @@ def real(
         key,
         *place,
         mag,
-        "gaia-dr3",
+        "gaia-dr4",
         parallax[0],
         distance,
         parallax_error=parallax[1],
@@ -369,7 +370,7 @@ class TestFarMembers:
 
 class TestCapellaL:
     """`match_rows` takes the MSC's epoch: at J2000 Capella L is 7.2″ from where
-    Gaia sees it at J2016, past the 1.5″ of the match."""
+    Gaia sees it at J2016.0, past the 1.5″ of the match."""
 
     def test_the_row_moves_to_the_epoch_of_the_match(self):
         w = "05167+4600"
@@ -391,11 +392,16 @@ class TestCapellaL:
         found: list[list] = [[] for _ in range(msc.num_rows)]
         rows = match_rows(msc, found, MSC_ID)
         row = rows.filter(pc.equal(rows["catalogue_id"], f"{w} L"))
+        # Where Gaia DR3 sees it at J2016.0, moved to the match epoch.
+        ra, dec = sky.propagate(
+            np.array([79.350146]),
+            np.array([45.836842]),
+            np.array([54.0]),
+            np.array([-416.9]),
+            sky.GAIA_EPOCH - 2016.0,
+        )
         apart = sky.separation(
-            row["match_ra"][0].as_py(),
-            row["match_dec"][0].as_py(),
-            79.350146,
-            45.836842,
+            row["match_ra"][0].as_py(), row["match_dec"][0].as_py(), ra[0], dec[0]
         )
         assert float(apart) < 0.1
 

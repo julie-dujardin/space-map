@@ -27,9 +27,10 @@ matches by position could take it.
   of at least 0.5, and its cluster is open, globular or too far to classify.
   A star in two such clusters takes the one with the higher probability. It
   takes a row only where the render does not place it by its own parallax:
-  it is a named row, which has no 5σ parallax, or its fidelity_v2 is under
-  0.5. No licence is stated; the article is CC BY 4.0, and the values derive
-  from Gaia.
+  it is a named row, which has no 5σ parallax, its certain DR4 match has no
+  5σ parallax, or its DR4 row fails the cut against spurious stars. The
+  positions are at J2016.0, with proper motions. No licence is stated; the
+  article is CC BY 4.0, and the values derive from Gaia.
 - MAGELLANIC_CLOUDS: the distance of the host cloud, LMC 49.59 kpc
   (Pietrzyński et al. 2019, Nature 567, 200) and SMC 62.44 kpc (Graczyk et
   al. 2020, ApJ 904, 13), for the gaia_named rows that pass the selection of
@@ -48,8 +49,7 @@ matches by position could take it.
 import csv
 import gzip
 import logging
-from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,16 +62,14 @@ from space_map_data.download.cds import README, byte_by_byte, read_fixed_width
 from space_map_data.download.providers.stars import (
     bailer_jones,
     gaia_bulk,
-    gaia_dr3,
-    gaia_fidelity,
     ultracoolsheet,
 )
 from space_map_data.download.providers.stars import cds as cds_stars
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.match import PositionMatcher
-from space_map_data.extrasolar.sources import gaia
-from space_map_data.extrasolar.sources.hipparcos import claim_lists, to_gaia_epoch
+from space_map_data.extrasolar.sky import to_gaia_epoch
+from space_map_data.extrasolar.sources.hipparcos import claim_lists
 from space_map_data.extrasolar.sources.simbad import SimbadList
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
@@ -159,63 +157,24 @@ CLOUDS = (
 MAX_G = 20.5
 # χ² of the 99% region for two degrees of freedom.
 MAX_PM_CHI2 = 9.21
-# Threads that read the Gaia chunks.
-READ_WORKERS = 8
-
-
-def _chunk_rows(
-    ids: np.ndarray, directory: Path, prefix: str, column: str | None = None
-) -> tuple[np.ndarray, np.ndarray]:
-    """Whether the chunks `prefix`<pixels>.parquet of `directory` have a row
-    of each Gaia DR3 id, and its float `column`, NaN where none."""
-    paths = sorted(directory.glob(f"{prefix}*.parquet"))
-    high = np.array([gaia_dr3.pixel_range(p.name)[1] for p in paths], np.int64)
-    chunk = np.searchsorted(high, ids >> gaia_dr3.PIXEL_SHIFT)
-    order = np.argsort(chunk, kind="stable")
-    bounds = np.searchsorted(chunk[order], np.arange(len(paths) + 1))
-    found = np.zeros(ids.size, bool)
-    values = np.full(ids.size, np.nan)
-    names = ["source_id"] if column is None else ["source_id", column]
-
-    def read(index: int) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-        at = order[bounds[index] : bounds[index + 1]]
-        table = pq.read_table(paths[index], columns=names)
-        row = pc.index_in(pa.array(ids[at]), value_set=table["source_id"])
-        has = row.is_valid().to_numpy(zero_copy_only=False)
-        if column is None:
-            return at, has, None
-        value = pc.cast(table[column].take(row), pa.float64())
-        return at, has, value.to_numpy(zero_copy_only=False)
-
-    wanted = [i for i in range(len(paths)) if bounds[i] < bounds[i + 1]]
-    with ThreadPoolExecutor(READ_WORKERS) as pool:
-        for at, has, value in pool.map(read, wanted):
-            found[at] = has
-            if value is not None:
-                values[at] = value
-    return found, values
 
 
 @dataclass(frozen=True)
 class StoredGaia:
-    """The Gaia DR3 stars that the ingest stores: the positionable download
+    """The Gaia DR3 stars that the ingest stores: those that a DR4 row claims,
     and the named rows."""
 
     named: np.ndarray
-    source_dir: Path = gaia.SOURCE_DIR
-    fidelity_dir: Path = gaia.FIDELITY_DIR
+    # Whether a positionable DR4 row claims each DR3 id.
+    positioned: Callable[[np.ndarray], np.ndarray]
+    # Whether that DR4 row fails the cut against spurious stars.
+    flagged: Callable[[np.ndarray], np.ndarray]
+    # Whether a certain DR4 match without a 5σ parallax claims each DR3 id.
+    weak: Callable[[np.ndarray], np.ndarray]
 
     def holds(self, ids: np.ndarray) -> np.ndarray:
         """Whether the ingest stores each id."""
-        found, _ = _chunk_rows(ids, self.source_dir, gaia_dr3.CHUNK_PREFIX)
-        return found | np.isin(ids, self.named)
-
-    def flagged(self, ids: np.ndarray) -> np.ndarray:
-        """Whether each id is positionable with a fidelity under MIN_FIDELITY."""
-        _, fidelity = _chunk_rows(
-            ids, self.fidelity_dir, gaia_fidelity.CHUNK_PREFIX, "fidelity_v2"
-        )
-        return fidelity < gaia.MIN_FIDELITY
+        return self.positioned(ids) | self.weak(ids) | np.isin(ids, self.named)
 
 
 def stored_claims(rows: pa.Table, stored: StoredGaia, name: str) -> pa.Table:
@@ -259,7 +218,8 @@ def rows(
     upper_percentile: float | np.ndarray | None = None,
     distance_required: bool = True,
 ) -> pa.Table:
-    """Pass rows: a position at J2016.0, at most one claim, and a distance."""
+    """Pass rows: a position at sky.GAIA_EPOCH, at most one claim, and a
+    distance."""
     n = len(claims)
     nan = np.full(n, np.nan)
 
@@ -486,7 +446,7 @@ def cluster_rows(stored: StoredGaia, directory: Path = HUNT_REFFERT_DIR) -> pa.T
         )
         if kind in CLUSTER_TYPES and mid is not None
     }
-    names = ("Name", "GaiaDR3", "Prob", "RAdeg", "DEdeg")
+    names = ("Name", "GaiaDR3", "Prob", "RAdeg", "DEdeg", "pmRA", "pmDE")
     picked: dict[str, list] = {name: [] for name in names}
     for value in _members(directory, readme, names):
         if value["Name"] not in kept or float(value["Prob"]) < MIN_MEMBERSHIP:
@@ -500,7 +460,9 @@ def cluster_rows(stored: StoredGaia, directory: Path = HUNT_REFFERT_DIR) -> pa.T
     best = np.sort(order[np.unique(source_id[order], return_index=True)[1]])
     named = np.isin(source_id[best], stored.named)
     placed = named.copy()
-    placed[~named] = stored.flagged(source_id[best[~named]])
+    others = source_id[best[~named]]
+    # A member without a trusted 5σ parallax takes the cluster's distance.
+    placed[~named] = stored.flagged(others) | stored.weak(others)
     at = best[placed]
     bounds = np.array([kept[picked["Name"][i]] for i in at], np.float64)
     bounds = bounds.reshape(-1, 3)
@@ -511,9 +473,14 @@ def cluster_rows(stored: StoredGaia, directory: Path = HUNT_REFFERT_DIR) -> pa.T
         best.size,
         int(named.sum()),
     )
+    column = {name: np.array(picked[name], np.float64)[at] for name in names[3:]}
+    # The members' DR3 positions are at J2016.0.
+    ra, dec = to_gaia_epoch(
+        column["RAdeg"], column["DEdeg"], column["pmRA"], column["pmDE"], 2016.0
+    )
     return rows(
-        np.array(picked["RAdeg"], np.float64)[at],
-        np.array(picked["DEdeg"], np.float64)[at],
+        ra,
+        dec,
         [(*GAIA_DR3, str(source_id[i])) for i in at],
         bounds[:, 1],
         bounds[:, 0],

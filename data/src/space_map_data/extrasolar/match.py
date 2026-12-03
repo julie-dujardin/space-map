@@ -36,7 +36,7 @@ EXCLUSIVE_KINDS = (SYSTEM_KIND, GALAXY_KIND)
 class Pairs:
     """Candidate pairs. Errors, sizes and magnitudes are NaN where unknown."""
 
-    # Arcsec between the two positions at J2016.0.
+    # Arcsec between the two positions at sky.GAIA_EPOCH.
     separation: np.ndarray
     row_error: np.ndarray
     row_size: np.ndarray

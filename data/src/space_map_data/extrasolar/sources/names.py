@@ -119,8 +119,8 @@ def engine_rows(
 ) -> pa.Table:
     """The pass rows of the names, one per name with a position.
 
-    A name that claims a HIP number takes the J2016.0 position of that star
-    from `hip_positions`: the claim is looked up near the row, and the list
+    A name that claims a HIP number takes the sky.GAIA_EPOCH position of that
+    star from `hip_positions`: the claim is looked up near the row, and the list
     has wrong positions. `simbad` gives the SIMBAD row of a name.
     """
     entries = json.loads(path.read_text())

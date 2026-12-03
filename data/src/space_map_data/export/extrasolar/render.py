@@ -21,15 +21,15 @@ range, the largest first, then by ID.
 A star renders at the distance that `extrasolar.placement` gives it: a
 distance from a paper, the distance of its star system, a trusted 5σ parallax,
 the distance group, the distance of a planet host's exoplanet catalogue, then a
-5σ parallax with fidelity under 0.5. The ingest report uses the same rule. The
-parallax of an astrometric
-orbit solution in table 2, where it is over 5 times its error, stands for the
-parallax where a parallax places a star, and for the catalogue distance of a
-planet host: the orbit fit takes out the motion of the light centre. The
-single-star parallax of Point source still decides whether a parallax places
-the star. A planet host with no magnitude takes HOST_PLACEHOLDER_MAG, so every
-placed host has a row. A star that a planet record also is and that is drawn
-as that planet (`planets.hidden_stars`) has none.
+5σ parallax that fails the cut against spurious stars. The ingest report uses
+the same rule. The parallax of an astrometric orbit solution in table 2, where
+it is over 5 times its error, stands for the parallax where a parallax places
+a star, and for the catalogue distance of a planet host: the orbit fit takes
+out the motion of the light centre. The single-star parallax of Point source
+still decides whether a parallax places the star. A planet host with no
+magnitude takes HOST_PLACEHOLDER_MAG, so every placed host has a row. A star
+that a planet record also is and that is drawn as that planet
+(`planets.hidden_stars`) has none.
 
 The build works in three steps with scratch files on disk: render rows per
 region, the node of each row from the whole sky, then the node files in
@@ -50,7 +50,8 @@ from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.container import Column, Written
 from space_map_data.extrasolar import placement
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.sources.hipparcos import g_estimate, propagate
+from space_map_data.extrasolar.sky import propagate
+from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.store import with_computed
 from space_map_data.extrasolar.tables import BINARY_ORBIT, POINT_SOURCE
 from space_map_data.utils.arrays import floats
@@ -198,6 +199,8 @@ COLUMNS = (
     "phot_rp_mean_mag",
     "v_i",
     "fidelity_v2",
+    "ruwe",
+    "unreliable_astrometry",
     "astrometry_source",
     "hipparcos_photometry_source",
     "simbad_photometry_source",
@@ -351,7 +354,7 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     hipparcos = _valid(table, "hipparcos_photometry_source")
     simbad = _valid(table, "simbad_photometry_source")
     host = _valid(table, "host_star_source")
-    counts["dropped: flagged by fidelity, no Hipparcos, SIMBAD or planet match"] = int(
+    counts["dropped: flagged as spurious, no Hipparcos, SIMBAD or planet match"] = int(
         (~where.seen & ~placed).sum()
     )
     for name, n in Counter(astrometry[where.seen & ~placed].tolist()).items():
@@ -402,7 +405,7 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
         counts[f"placed by {name}"] = n
     counts["distance from an orbit solution"] = int((orbit & inside).sum())
     for name, n in Counter(kept_for[inside[flagged]].tolist()).items():
-        counts[f"fidelity under 0.5, kept for {name}"] = n
+        counts[f"flagged as spurious, kept for {name}"] = n
     counts[f"moved to J{EPOCH}"] = int((moving & inside).sum())
     counts["not moved, no proper motion"] = int((off_epoch & ~moving & inside).sum())
     # Index 0 is a host with no magnitude, index 1 Gaia G: neither is counted.

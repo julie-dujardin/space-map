@@ -130,6 +130,8 @@ POINT_COLUMNS = [
     "parallax",
     "parallax_error",
     "fidelity_v2",
+    "ruwe",
+    "unreliable_astrometry",
     "astrometry_source",
     "hipparcos_photometry_source",
     "simbad_photometry_source",

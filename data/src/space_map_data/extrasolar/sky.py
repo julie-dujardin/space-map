@@ -1,4 +1,4 @@
-"""HEALPix cells, sky regions and disc searches, all nested and ICRS.
+"""HEALPix cells, sky regions, disc searches and proper motion, all ICRS.
 
 A cell is a level-10 HEALPix cell, the cell of an ID. A region is a level-3
 cell, the unit in which the registry and the tables are stored and processed.
@@ -29,6 +29,10 @@ LEVEL0_SIZE = np.degrees(np.sqrt(4 * np.pi / 12))
 # point's cell and its neighbours. Random probes first leave the 3×3 block at
 # 0.65–0.7, near the poles and the base-pixel corners included.
 COVER = 0.5
+# The epoch of every match position, in Julian years: the reference epoch of
+# the Gaia release that the ingest reads. A new ID takes its cell from the
+# position at this epoch. Old IDs keep their cells.
+GAIA_EPOCH = 2017.5
 # Matching searches cells of this level, about 3.2″ wide, so a disc of a few
 # arcsec sees few candidates in the densest star fields.
 MATCH_LEVEL = 16
@@ -141,3 +145,51 @@ def regions_of_ranges(
     for a, b in set(zip(first.tolist(), last.tolist())):
         found.update(range(a, b + 1))
     return sorted(found)
+
+
+def propagate(
+    ra: np.ndarray,
+    dec: np.ndarray,
+    pmra: np.ndarray,
+    pmdec: np.ndarray,
+    years: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Positions in degrees moved by proper motion over `years`.
+
+    `pmra` is on ra·cos dec, in mas/yr. The motion is straight at constant
+    speed with no radial velocity, which is exact for the direction.
+    """
+    ra, dec = np.radians(ra), np.radians(dec)
+    position = np.stack(
+        [np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)]
+    )
+    east = np.stack([-np.sin(ra), np.cos(ra), np.zeros_like(ra)])
+    north = np.stack(
+        [-np.sin(dec) * np.cos(ra), -np.sin(dec) * np.sin(ra), np.cos(dec)]
+    )
+    rate = np.radians(1 / 3.6e6) * years
+    moved = position + rate * (pmra * east + pmdec * north)
+    moved /= np.linalg.norm(moved, axis=0)
+    return (
+        np.degrees(np.arctan2(moved[1], moved[0])) % 360,
+        np.degrees(np.arcsin(np.clip(moved[2], -1, 1))),
+    )
+
+
+def to_gaia_epoch(
+    ra: np.ndarray,
+    dec: np.ndarray,
+    pmra: np.ndarray,
+    pmdec: np.ndarray,
+    epoch: float | np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Positions at `epoch` moved to the Gaia epoch. A position without a
+    proper motion stays."""
+    years = GAIA_EPOCH - np.broadcast_to(np.asarray(epoch, np.float64), ra.shape)
+    ra, dec = ra.copy(), dec.copy()
+    moving = np.isfinite(pmra) & np.isfinite(pmdec) & (years != 0)
+    if moving.any():
+        ra[moving], dec[moving] = propagate(
+            ra[moving], dec[moving], pmra[moving], pmdec[moving], years[moving]
+        )
+    return ra, dec

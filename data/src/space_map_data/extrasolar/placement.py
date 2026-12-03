@@ -12,8 +12,8 @@ A row takes its distance from the first of these that it has:
 4. the distance group;
 5. for a planet host, the distance of its exoplanet catalogue;
 6. a 5σ parallax of a flagged row.
-A row is flagged when its astrometry comes from Gaia and its `fidelity_v2` is
-under 0.5. A Hipparcos or SIMBAD parallax has no fidelity. A flagged row
+A row is flagged when its astrometry comes from Gaia and fails
+`gaia.fails_cut`. A Hipparcos or SIMBAD parallax is never flagged. A flagged row
 renders only when Hipparcos, SIMBAD or an exoplanet catalogue saw it, or by
 step 1. Its parallax is suspect, so it comes last, also when Hipparcos or
 SIMBAD saw the row. Other rows have no place.
@@ -31,9 +31,9 @@ import pyarrow.compute as pc
 
 from space_map_data.extrasolar.sources.distances import SIMBAD_PARALLAX
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3,
     GAIA_DR3_NAMED,
-    MIN_FIDELITY,
+    GAIA_DR4,
+    fails_cut,
 )
 from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC
 from space_map_data.extrasolar.sources.literature import LITERATURE
@@ -45,13 +45,15 @@ MIN_PARALLAX_SNR = 5.0
 MEASURED_PARALLAX = "parallax"
 # How many times more precise than a Gaia parallax a group must be to win.
 GAIA_MARGIN = 2.0
-# The astrometry sources that the fidelity rates.
-GAIA_ASTROMETRY = (GAIA_DR3.name, GAIA_DR3_NAMED.name)
+# The astrometry sources that the cut against spurious stars rates.
+GAIA_ASTROMETRY = (GAIA_DR4.name, GAIA_DR3_NAMED.name)
 # The Point source columns that `placement` reads.
 COLUMNS = (
     "parallax",
     "parallax_error",
     "fidelity_v2",
+    "ruwe",
+    "unreliable_astrometry",
     "astrometry_source",
     "hipparcos_photometry_source",
     "simbad_photometry_source",
@@ -81,7 +83,7 @@ class Placement(NamedTuple):
 
     # A parallax above 5σ, trusted or not.
     positioned: np.ndarray
-    # Gaia astrometry with a fidelity under 0.5.
+    # Gaia astrometry that fails the cut against spurious stars.
     flagged: np.ndarray
     # Not flagged, or seen by Hipparcos, SIMBAD or an exoplanet catalogue.
     seen: np.ndarray
@@ -112,8 +114,8 @@ def placement(table: pa.Table) -> Placement:
     snr = _floats(table, "parallax") / _floats(table, "parallax_error")
     positioned = snr > MIN_PARALLAX_SNR
     astrometry = table["astrometry_source"].to_numpy(zero_copy_only=False)
-    flagged = np.isin(astrometry, GAIA_ASTROMETRY) & (
-        _floats(table, "fidelity_v2") < MIN_FIDELITY
+    flagged = np.isin(astrometry, GAIA_ASTROMETRY) & fails_cut(
+        table, astrometry == GAIA_DR4.name
     )
     seen = (
         ~flagged

@@ -133,9 +133,6 @@ from space_map_data.download.providers.stars.gaia_ap import (
     GaiaApRvsDownloader,
     GaiaApXpDownloader,
 )
-from space_map_data.download.providers.stars.gaia_astrophysical_parameters import (
-    GaiaAstrophysicalParametersDownloader,
-)
 from space_map_data.download.providers.stars.gaia_binary_masses import (
     GaiaBinaryMassesDownloader,
 )
@@ -150,9 +147,6 @@ from space_map_data.download.providers.stars.gaia_dr3_source import (
 )
 from space_map_data.download.providers.stars.gaia_fidelity import (
     GaiaFidelityDownloader,
-)
-from space_map_data.download.providers.stars.gaia_flame_spec import (
-    GaiaFlameSpecDownloader,
 )
 from space_map_data.download.providers.stars.gaia_named import (
     GaiaNamedStarsDownloader,
@@ -170,9 +164,6 @@ from space_map_data.download.providers.stars.gaia_oba_golden_sample import (
 from space_map_data.download.providers.stars.gaia_source import GaiaSourceDownloader
 from space_map_data.download.providers.stars.gaia_two_body_orbit import (
     GaiaTwoBodyOrbitDownloader,
-)
-from space_map_data.download.providers.stars.gaia_xp_metallicity import (
-    GaiaXpMetallicityDownloader,
 )
 from space_map_data.download.providers.stars.gcvs_simbad import GcvsSimbadDownloader
 from space_map_data.download.providers.stars.iau_names import IAUStarNamesDownloader
@@ -254,10 +245,9 @@ PROVIDERS_CLASSES = [
     ESA3DDownloader,
     BodyShapesDownloader,
     DAMITDownloader,
-    # Ordered: gaia_source, the astrophysical parameters, FLAME on GSP-Spec,
-    # the fidelity and the XP metallicities read the chunks gaia_dr3_source
-    # writes, gaia_source the neighbourhood files, and the parameter and NSS
-    # tables keep the stars gaia_source wrote.
+    # Ordered: the fidelity reads the chunks gaia_dr3_source writes,
+    # gaia_source the neighbourhood files, and the parameter and NSS tables
+    # keep the stars gaia_source wrote.
     GaiaDr3SourceDownloader,
     GaiaDr3NeighbourhoodDownloader,
     GaiaSourceDownloader,
@@ -270,10 +260,7 @@ PROVIDERS_CLASSES = [
     GaiaNssMassesDownloader,
     GaiaNssResolvedPairDownloader,
     GaiaNssMultiplicityDownloader,
-    GaiaAstrophysicalParametersDownloader,
-    GaiaFlameSpecDownloader,
     GaiaFidelityDownloader,
-    GaiaXpMetallicityDownloader,
     GaiaCrossMatchDownloader,
     GaiaTwoBodyOrbitDownloader,
     GaiaBinaryMassesDownloader,

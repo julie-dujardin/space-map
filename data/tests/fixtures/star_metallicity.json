@@ -6,7 +6,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"phot_bp_mean_mag": 5.4,
@@ -30,7 +30,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"phot_bp_mean_mag": 5.4,
@@ -56,7 +56,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"phot_bp_mean_mag": 5.4,
@@ -87,7 +87,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"phot_bp_mean_mag": 5.4,
@@ -111,7 +111,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"phot_bp_mean_mag": 5.4,
@@ -134,7 +134,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 0.5,
 				"phot_bp_mean_mag": 1.1,
@@ -161,7 +161,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 0.5,
 				"phot_bp_mean_mag": 1.85,
@@ -183,7 +183,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 9.0,
 				"phot_bp_mean_mag": 10.1,
@@ -207,7 +207,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 9.0,
 				"phot_bp_mean_mag": 10.1,
@@ -231,7 +231,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 9.0,
 				"phot_bp_mean_mag": 10.1,
@@ -255,7 +255,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 10.0,
 				"phot_bp_mean_mag": 11.4,
@@ -279,7 +279,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 1.0,
 				"phot_bp_mean_mag": 1.05,
@@ -303,7 +303,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 1.0,
 				"phot_bp_mean_mag": 1.05,
@@ -347,7 +347,7 @@
 			"row": {
 				"parallax": null,
 				"parallax_error": null,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"phot_bp_mean_mag": 5.4,
@@ -369,7 +369,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 5.0,
 				"teff_gspphot": 5800.0,
@@ -390,7 +390,7 @@
 			"row": {
 				"parallax": 0.1,
 				"parallax_error": 0.01,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 18.0,
 				"phot_bp_mean_mag": 18.6,
@@ -414,7 +414,7 @@
 			"row": {
 				"parallax": 100.0,
 				"parallax_error": 0.1,
-				"astrometry_source": "gaia-dr3",
+				"astrometry_source": "gaia-dr4",
 				"fidelity_v2": 1.0,
 				"phot_g_mean_mag": 12.0,
 				"phot_bp_mean_mag": 12.3,

@@ -4,8 +4,8 @@ A row holds one galaxy of the list (`constants/galaxies/literature.py`). It
 mints: no catalogue here holds these galaxies. Its id is the key of its
 entry, which never changes, so each ingest finds the galaxy that an earlier
 one minted. A row never matches by position, and its kind agrees only with
-itself, so no star at its point joins it. The point of a galaxy is at
-J2016.0, as every position of the registry.
+itself, so no star at its point joins it. The point of a galaxy is at the
+Gaia epoch, as the rows of the stars it is matched among.
 
 The Wikidata item of a galaxy is a row of the Wikidata pass (`with_items`).
 It claims the galaxy by its key, as the item of a star claims its star.
@@ -31,7 +31,7 @@ from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.match import GALAXY_KIND
 from space_map_data.extrasolar.measured_radius import KM_PER_PC
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.sources.hipparcos import to_gaia_epoch
+from space_map_data.extrasolar.sky import to_gaia_epoch
 from space_map_data.extrasolar.tables import (
     CROSS_ID,
     GALAXY_CATALOGUE,
@@ -91,7 +91,7 @@ ITEM_SCHEMA = pa.schema(
 
 
 def position(galaxy: Galaxy) -> tuple[float, float]:
-    """The point of the galaxy at J2016.0: ICRS, deg."""
+    """The point of the galaxy at the Gaia epoch: ICRS, deg."""
     given = galaxy.position
     ra, dec = to_gaia_epoch(
         np.array([given.ra]),

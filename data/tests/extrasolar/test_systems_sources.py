@@ -387,10 +387,10 @@ class TestResolution:
     """What the data of a point can split, and when two points agree."""
 
     def test_gaia_splits_wide_pairs(self):
-        assert resolves("gaia-dr3", 5.4, 1.0) is True
-        assert resolves("gaia-dr3", 0.2, 0.0) is False
-        assert resolves("gaia-dr3", 1.0, 5.0) is False
-        assert resolves("gaia-dr3", None, 1.0) is None
+        assert resolves("gaia-dr4", 5.4, 1.0) is True
+        assert resolves("gaia-dr4", 0.2, 0.0) is False
+        assert resolves("gaia-dr4", 1.0, 5.0) is False
+        assert resolves("gaia-dr4", None, 1.0) is None
 
     def test_hipparcos_holds_close_pairs(self):
         assert resolves("hipparcos-2007", 4.0, 0.3) is False

@@ -245,9 +245,9 @@ class RunResolver:
     each object that the builder holds, which the object's row of the
     star-systems pass claims.
 
-    An object that the commit does not mint, such as a Gaia DR3 source under
-    the fidelity cut that no minting row claims, has no ID to draw or to
-    link. So the resolver gives no object for it, and the builder makes its
+    An object that the commit does not mint, such as a Gaia DR4 row that
+    fails `dr4_quality` and that no minting row claims, has no ID to draw or
+    to link. So the resolver gives no object for it, and the builder makes its
     star an entry. Each key that it gives has a claim. A key of a lookup has
     the id that the lookup asked for, and a planet host has at least the id
     of its row in an exoplanet catalogue.

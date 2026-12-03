@@ -224,7 +224,7 @@ def candidates(
     the same candidate.
     """
     ra, dec = floats(stars, "ra"), floats(stars, "dec")
-    hip_ra, hip_dec = hipparcos.propagate(
+    hip_ra, hip_dec = sky.propagate(
         np.degrees(floats(hip_stars, "ra_rad")),
         np.degrees(floats(hip_stars, "dec_rad")),
         floats(hip_stars, "pmra"),
@@ -260,12 +260,12 @@ def candidates(
                 "phot_rp_mean_mag",
             ],
         )
-        moved_ra, moved_dec = hipparcos.propagate(
+        moved_ra, moved_dec = sky.propagate(
             floats(found, "ra"),
             floats(found, "dec"),
             np.nan_to_num(floats(found, "pmra")),
             np.nan_to_num(floats(found, "pmdec")),
-            EPOCH - gaia.EPOCH,
+            EPOCH - gaia.DR3_EPOCH,
         )
         a, b, d = _pairs(ra[at], dec[at], moved_ra, moved_dec)
         v = photometry.v_from_gaia(
@@ -323,7 +323,7 @@ def place(
     }
     hip_at = {int(n): k for k, n in enumerate(hip_numbers.tolist())}
     hip_source = best.source_of()
-    hip_ra, hip_dec = hipparcos.propagate(
+    hip_ra, hip_dec = sky.propagate(
         np.degrees(floats(hip_stars, "ra_rad")),
         np.degrees(floats(hip_stars, "dec_rad")),
         floats(hip_stars, "pmra"),

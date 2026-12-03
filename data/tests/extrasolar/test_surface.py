@@ -47,8 +47,7 @@ def _flame_star(**more) -> dict:
     return {
         "parallax": 100.0,
         "parallax_error": 0.1,
-        "astrometry_source": "gaia-dr3",
-        "fidelity_v2": 1.0,
+        "astrometry_source": "gaia-dr4",
         "phot_g_mean_mag": 5.0,
         "phot_bp_mean_mag": 5.4,
         "phot_rp_mean_mag": 4.6,
@@ -70,8 +69,7 @@ def _proxima() -> dict:
     return {
         "parallax": 768.07,
         "parallax_error": 0.05,
-        "astrometry_source": "gaia-dr3",
-        "fidelity_v2": 1.0,
+        "astrometry_source": "gaia-dr4",
         "phot_g_mean_mag": 8.98,
         "phot_bp_mean_mag": 11.38,
         "phot_rp_mean_mag": 7.58,
@@ -124,8 +122,7 @@ def _white_dwarf(**more) -> dict:
     return {
         "parallax": 199.69,
         "parallax_error": 0.05,
-        "astrometry_source": "gaia-dr3",
-        "fidelity_v2": 1.0,
+        "astrometry_source": "gaia-dr4",
         "phot_g_mean_mag": 9.54,
         "phot_bp_mean_mag": 9.41,
         "phot_rp_mean_mag": 9.60,
@@ -341,8 +338,7 @@ class TestRoutes:
         far = {
             "parallax": 5.0,
             "parallax_error": 0.1,
-            "astrometry_source": "gaia-dr3",
-            "fidelity_v2": 1.0,
+            "astrometry_source": "gaia-dr4",
             "azero_gspphot": 0.3,
         }
         gaia = {"phot_g_mean_mag": 5.5, "phot_bp_mean_mag": 5.9}
@@ -374,7 +370,7 @@ class TestRoutes:
         (row,) = _values({"astrometry_source": "simbad", "simbad_v_mag": 7.0})
         assert (row["apparent_v"], row["absolute_v"]) == (pytest.approx(7.0), None)
         assert row["extinction_source"] == inputs.UNKNOWN
-        (row,) = _values({"parallax": 100.0, "astrometry_source": "gaia-dr3"})
+        (row,) = _values({"parallax": 100.0, "astrometry_source": "gaia-dr4"})
         assert row["extinction_source"] is None
 
     def test_the_panel_and_the_fit_agree(self):

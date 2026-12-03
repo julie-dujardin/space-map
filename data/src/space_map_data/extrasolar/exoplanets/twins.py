@@ -5,8 +5,9 @@ magnitude for the position match in most cases, so it would become a second
 star beside its Gaia or Hipparcos twin. A twin is the only star within
 `RADIUS` of the host, positioned by Gaia or Hipparcos, whose parallax
 agrees with the catalogue's parallax or distance and whose magnitude agrees
-with the catalogue's G, V or K. The host then claims the twin's DR3 id or
-HIP number. As in the position match, a twin farther than `NEAR` needs an
+with the catalogue's G, V or K. The host then claims the twin's DR3 id, else
+its HIP number, else its DR4 id: other hosts hold DR3 ids and HIP numbers, and
+a DR4 star holds the DR3 id of its certain match. As in the position match, a twin farther than `NEAR` needs an
 agreeing magnitude. So does a twin of a companion star (B, C, …): catalogues
 often give it the position and parallax of its primary.
 
@@ -27,7 +28,12 @@ import pyarrow.compute as pc
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.interiors import photometry
-from space_map_data.extrasolar.sources.gaia import GAIA_DR3, GAIA_DR3_NAMED
+from space_map_data.extrasolar.sources.gaia import (
+    DR3,
+    DR3_PASS,
+    GAIA_DR3_NAMED,
+    GAIA_DR4,
+)
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS, HIPPARCOS_1997
 from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.simbad import SIMBAD
@@ -44,12 +50,15 @@ MAG_TOLERANCE = 0.5
 G_MINUS_V = (photometry.RIELLO_G_MINUS_V, photometry.RIELLO_COLOURS)
 G_MINUS_K = ((-0.0981, 2.089, -0.1579), (-0.5, 2.5))
 
-TWIN_SOURCES = (GAIA_DR3.name, GAIA_DR3_NAMED.name, HIPPARCOS.name)
+# The sources of the registry positions, which keep the source that minted
+# them: DR3_PASS for a star that DR4 kept.
+TWIN_SOURCES = (GAIA_DR4.name, DR3_PASS, GAIA_DR3_NAMED.name, HIPPARCOS.name)
 # Stars that count as candidates but are never twins.
 OTHER_SOURCES = (IAU_WGSN.name, SIMBAD.name, HIPPARCOS_1997.name)
 CLAIMS = (
-    (GAIA_DR3.catalogue, GAIA_DR3.release),
+    DR3,
     (HIPPARCOS.catalogue, HIPPARCOS.release),
+    (GAIA_DR4.catalogue, GAIA_DR4.release),
 )
 COLUMNS = [
     "parallax",
@@ -65,7 +74,7 @@ type Claim = tuple[str, str, str]
 
 @dataclass(frozen=True)
 class Target:
-    """A host to find a twin for, with its J2016.0 position."""
+    """A host to find a twin for, with its position at sky.GAIA_EPOCH."""
 
     key: int
     name: str
@@ -224,14 +233,17 @@ def _candidates(
     run: IngestRun, keys: set[int]
 ) -> tuple[dict[int, dict], dict[int, Claim]]:
     """The Point source values of these stars, merged by source order as the
-    table merges them, and the DR3 id or HIP number each holds, DR3 first."""
+    table merges them, and the id of CLAIMS each holds, the first of CLAIMS
+    first. A row of a superseding release holds the ids it claims of the
+    release it supersedes."""
     rows: dict[int, dict] = {}
     claims: dict[int, Claim] = {}
     if not keys:
         return rows, claims
     groups = [group for group in POINT_SOURCE.groups if set(group.names) & set(COLUMNS)]
     found = run.pass_rows(
-        np.array(sorted(keys), np.int64), [n for g in groups for n in g.names]
+        np.array(sorted(keys), np.int64),
+        [*(n for g in groups for n in g.names), "claims"],
     )
     by_source = {
         name: {row["key"]: row for row in reversed(table.to_pylist())}
@@ -254,10 +266,16 @@ def _candidates(
             rows[key] = row
     for pair in reversed(CLAIMS):
         for name, source in run.sources.items():
-            if (source.catalogue, source.release) != pair:
+            own = (source.catalogue, source.release) == pair
+            if not own and pair not in source.supersedes:
                 continue
             for key, candidate in by_source.get(name, {}).items():
-                claims[key] = (*pair, candidate["catalogue_id"])
+                if own:
+                    claims[key] = (*pair, candidate["catalogue_id"])
+                    continue
+                for claim in candidate.get("claims") or ():
+                    if (claim["catalogue"], claim["release"]) == pair:
+                        claims[key] = (*pair, claim["catalogue_id"])
     return rows, claims
 
 

@@ -8,7 +8,10 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.match import Pairs
+from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4, BestNeighbours
 from space_map_data.extrasolar.systems.build import build
 from space_map_data.extrasolar.systems.msc import (
     MSC_MATCHER,
@@ -45,6 +48,8 @@ from tests.extrasolar.systems_fakes import (
     wds_component,
     wds_pair,
 )
+from tests.extrasolar.test_stars import dr4_rows, gaia_stars
+from tests.extrasolar.test_stars import gaia_star as stored_star
 
 A, B, C, D = 201, 202, 203, 204
 
@@ -501,7 +506,7 @@ def gaia_star(
         key,
         *place,
         10.0,
-        "gaia-dr3",
+        "gaia-dr4",
         parallax,
         parallax_error=error,
         ruwe=ruwe,
@@ -634,7 +639,7 @@ class TestRuinedParallax:
         )
         point = pa.Table.from_pylist(
             [
-                {"id": A, "astrometry_source": "gaia-dr3", "ruwe": 2.0},
+                {"id": A, "astrometry_source": "gaia-dr4", "ruwe": 2.0},
                 {"id": B, "astrometry_source": "hipparcos-2007", "ruwe": 2.0},
             ],
             schema=POINT_SOURCE.schema,
@@ -648,3 +653,18 @@ class TestRuinedParallax:
         )
         found = point_facts(positions, point, meta, None)
         assert found["ruwe"].to_pylist() == [2.0, None]
+
+    def test_facts_of_a_committed_star(self, root, backup):
+        """The resolver reads its columns from the registry's Point source
+        table."""
+        stars = gaia_stars([stored_star(1, 10.0, 20.0, 10.0) | {"ruwe": 1.3}])
+        no_best = BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64))
+        rows = dr4_rows(stars, no_best)
+        with IngestRun.start(root, backup) as run:
+            run.add(GAIA_DR4, [rows])
+            run.commit()
+        registry = Registry(root)
+        key = int(registry.lookup("gaia", "dr4", ["1"])[0])
+        found = RegistryResolver(registry).facts(np.array([key]))
+        assert found["key"].to_pylist() == [key]
+        assert found["ruwe"].to_pylist() == [pytest.approx(1.3)]

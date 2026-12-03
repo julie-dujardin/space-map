@@ -89,7 +89,7 @@ class TestGroupKind:
 
     def test_a_gaia_point_is_the_primary(self):
         """A Gaia source is one star, even when its magnitude fits the members."""
-        own = fact(OWN, 10.0, 10.0, 9.19, "gaia-dr3", parallax=5.0)
+        own = fact(OWN, 10.0, 10.0, 9.19, "gaia-dr4", parallax=5.0)
         assert [
             kind for kind, _ in group_events(reduce_group(own, self.a, self.b))
         ] == [PRIMARY]
@@ -155,7 +155,7 @@ class TestGroupKind:
         a = fact(A, 10.0, 10.0 + 19.7 / 3600, 10.66, parallax=5.54)
         kind, evidence = group_kind(facts(own).get(OWN), [facts(a).get(A)])
         assert kind == PRIMARY
-        assert evidence == "gaia-dr3 8.87 mag, its members 10.66 mag together"
+        assert evidence == "gaia-dr4 8.87 mag, its members 10.66 mag together"
 
     def test_a_member_with_no_magnitude(self):
         own = fact(OWN, 10.0, 10.0, 9.22, "hipparcos-1997")

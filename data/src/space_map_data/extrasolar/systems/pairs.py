@@ -45,7 +45,7 @@ PAIRS = pa.schema(
         ("key2", pa.int64()),
         # Both stars are in one point.
         ("point", pa.bool_()),
-        # J2016.0 ICRS in degrees, mas, G mag.
+        # ICRS at sky.GAIA_EPOCH in degrees, mas, G mag.
         ("ra1", pa.float64()),
         ("dec1", pa.float64()),
         ("ra2", pa.float64()),

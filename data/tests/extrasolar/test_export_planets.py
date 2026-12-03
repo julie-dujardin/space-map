@@ -554,7 +554,7 @@ class TestHostsInTheTree:
         solution = {
             "nss_solution_type": "Orbital",
             "parallax_nss_error": 0.1,
-            "orbit_source": "gaia-dr3",
+            "orbit_source": "gaia-dr4",
         }
         orbit_rows = {
             0: solution | {"parallax_nss": 40.0},

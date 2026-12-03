@@ -23,14 +23,21 @@ from space_map_data.extrasolar.sources.distances import (
     ULTRACOOLSHEET,
     StoredGaia,
 )
-from space_map_data.extrasolar.sources.gaia import GAIA_DR3, GAIA_DR3_NAMED
+from space_map_data.extrasolar.sources.gaia import GAIA_DR3_NAMED, GAIA_DR4
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
 from space_map_data.extrasolar.sources.simbad import SimbadList
 from space_map_data.extrasolar.tables import POINT_SOURCE
 from tests.extrasolar.conftest import table_rows
 from tests.extrasolar.test_simbad import NO_BEST, named_rows, write_simbad
 from tests.extrasolar.test_simbad import star as simbad_star
-from tests.extrasolar.test_stars import at, fidelity, gaia_star, gaia_stars, hip_stars
+from tests.extrasolar.test_stars import (
+    at,
+    dr4_rows,
+    fidelity,
+    gaia_star,
+    gaia_stars,
+    hip_stars,
+)
 
 RULE = "-" * 80
 
@@ -86,26 +93,24 @@ def readme(directory: Path, *sections: str) -> None:
 
 
 def stored_gaia(
-    directory: Path,
-    fidelity: dict[int, float],
-    named: tuple[int, ...] = (),
-    pixels: str = "000000-786431",
+    claimed: dict[int, bool], named: tuple[int, ...] = (), weak: tuple[int, ...] = ()
 ) -> StoredGaia:
-    """A StoredGaia whose positionable download is the stars of `fidelity`,
-    in one chunk."""
-    source, flags = directory / "gaia_source", directory / "fidelity"
-    source.mkdir(exist_ok=True)
-    flags.mkdir(exist_ok=True)
-    ids = pa.array(list(fidelity), pa.int64())
-    pq.write_table(
-        pa.table({"source_id": ids}), source / f"GaiaSource_{pixels}.parquet"
-    )
-    values = pa.array(list(fidelity.values()), pa.float32())
-    pq.write_table(
-        pa.table({"source_id": ids, "fidelity_v2": values}),
-        flags / f"Fidelity_{pixels}.parquet",
-    )
-    return StoredGaia(np.array(named, np.int64), source, flags)
+    """A StoredGaia whose positionable DR4 rows claim the DR3 stars of
+    `claimed`, each with whether its DR4 row fails the cut. DR4 rows without a
+    5σ parallax claim those of `weak`."""
+    ids = np.array(list(claimed), np.int64)
+    failing = ids[list(claimed.values())] if claimed else ids
+
+    def positioned(dr3_ids: np.ndarray) -> np.ndarray:
+        return np.isin(dr3_ids, ids)
+
+    def flagged(dr3_ids: np.ndarray) -> np.ndarray:
+        return np.isin(dr3_ids, failing)
+
+    def weakly_claimed(dr3_ids: np.ndarray) -> np.ndarray:
+        return np.isin(dr3_ids, np.array(weak, np.int64))
+
+    return StoredGaia(np.array(named, np.int64), positioned, flagged, weakly_claimed)
 
 
 REYLE_FIELDS = [
@@ -240,7 +245,7 @@ class TestRows:
             ],
         )
         readme(tmp_path, section)
-        stored = stored_gaia(tmp_path, {5353626573555863424: 1.0})
+        stored = stored_gaia({5353626573555863424: False})
         rows = distances.reyle_rows(stored, tmp_path)
         claims = [c and c[0]["catalogue_id"] for c in rows["claims"].to_pylist()]
         assert claims == ["5353626573555863424", "55203", None]
@@ -251,7 +256,7 @@ class TestRows:
         mags = rows["match_mag"].to_pylist()
         assert mags[0] is None and mags[1:] == pytest.approx([3.6, 4.6])
         moved = (rows["match_dec"][1].as_py() - dec) * 3600
-        assert moved == pytest.approx(16.0, rel=1e-3)
+        assert moved == pytest.approx(17.5, rel=1e-3)
         assert rows["catalogue_id"].null_count == 3
         assert not any(rows["mint"].to_pylist())
 
@@ -278,7 +283,7 @@ class TestRows:
             f"N,77,{ra},{dec},null,null,40.0,2.0,dist_plx_formula,null",
         ]
         (tmp_path / ultracoolsheet.MAIN_FILE).write_text("\n".join(lines) + "\n")
-        stored = stored_gaia(tmp_path, {}, named=(5353626573555863424,))
+        stored = stored_gaia({}, named=(5353626573555863424,))
         rows = distances.ultracool_rows(stored, tmp_path)
         assert [c and c[0]["catalogue_id"] for c in rows["claims"].to_pylist()] == [
             "5353626573555863424",
@@ -288,7 +293,7 @@ class TestRows:
         assert rows["distance_lower"].to_pylist() == pytest.approx([1.9976, 17.5])
         assert rows["distance_upper"].to_pylist() == pytest.approx([1.9984, 23.5])
         moved = (rows["match_dec"][1].as_py() - dec) * 3600
-        assert moved == pytest.approx(16.0, rel=1e-3)
+        assert moved == pytest.approx(17.5, rel=1e-3)
 
     def test_clusters(self, tmp_path):
         ra, dec = at(10)
@@ -333,6 +338,8 @@ class TestRows:
             "Prob": 0.9,
             "RAdeg": ra,
             "DEdeg": dec,
+            "pmRA": 0.0,
+            "pmDE": 0.0,
         }
         members = cds_file(
             tmp_path,
@@ -345,12 +352,15 @@ class TestRows:
                 ("Prob", "F20.18"),
                 ("RAdeg", "F24.20"),
                 ("DEdeg", "E22.16"),
+                ("pmRA", "E23.17"),
+                ("pmDE", "E23.17"),
             ],
             [
-                member | {"GaiaDR3": 1},
+                # Moves 1.5 yr at 1000 mas/yr to J2017.5.
+                member | {"GaiaDR3": 1, "pmDE": 1000.0},
                 # A 5σ parallax places it.
                 member | {"GaiaDR3": 2},
-                # A 5σ parallax that our fidelity flags.
+                # A 5σ parallax that fails the DR4 cut.
                 member | {"GaiaDR3": 3},
                 member | {"GaiaDR3": 4, "Prob": 0.3},
                 # In the tidal radius only: a globular cluster has no Jacobi one.
@@ -359,27 +369,32 @@ class TestRows:
                 member | {"GaiaDR3": 7, "Name": "Moving_1"},
                 # The ingest does not store it.
                 member | {"GaiaDR3": 8},
+                # Its certain DR4 match has no 5σ parallax.
+                member | {"GaiaDR3": 10},
                 # In two clusters: the more probable one wins.
                 member | {"GaiaDR3": 9, "Prob": 0.6},
                 member | {"GaiaDR3": 9, "Name": "NGC_1", "Prob": 0.8},
             ],
         )
         readme(tmp_path, clusters, members)
-        stored = stored_gaia(tmp_path, {2: 0.9, 3: 0.1}, named=(1, 4, 5, 6, 7, 9))
+        stored = stored_gaia({2: False, 3: True}, named=(1, 4, 5, 6, 7, 9), weak=(10,))
         rows = distances.cluster_rows(stored, tmp_path)
         assert [c[0]["catalogue_id"] for c in rows["claims"].to_pylist()] == [
             "1",
             "3",
             "5",
+            "10",
             "9",
         ]
-        assert rows["distance"].to_pylist() == pytest.approx([2297.0] * 3 + [1000.0])
+        assert rows["distance"].to_pylist() == pytest.approx([2297.0] * 4 + [1000.0])
         assert rows["distance_lower"].to_pylist() == pytest.approx(
-            [2290.0] * 3 + [990.0]
+            [2290.0] * 4 + [990.0]
         )
-        assert rows["distance_lower_percentile"].to_pylist() == [16.0] * 4
-        assert rows["distance_upper_percentile"].to_pylist() == [84.0] * 4
-        assert rows["distance_method"].to_pylist() == ["cluster"] * 4
+        assert rows["distance_lower_percentile"].to_pylist() == [16.0] * 5
+        assert rows["distance_upper_percentile"].to_pylist() == [84.0] * 5
+        assert rows["distance_method"].to_pylist() == ["cluster"] * 5
+        moved = (rows["match_dec"].to_numpy() - dec) * 3600
+        assert moved == pytest.approx([1.5, 0.0, 0.0, 0.0, 0.0], abs=1e-6)
 
 
 class TestClusterMembers:
@@ -441,16 +456,14 @@ class TestClusterMembers:
 
 
 class TestStoredGaia:
-    """The Gaia DR3 stars that the ingest stores, read chunk by chunk."""
+    """The Gaia DR3 stars that the ingest stores: those a DR4 row claims, and
+    the named ones."""
 
-    def test_each_id_is_read_from_its_chunk(self, tmp_path):
-        far = (3 << 43) + 5
-        stored_gaia(tmp_path, {10: 0.2}, pixels="000000-000001")
-        stored = stored_gaia(tmp_path, {far: 0.9}, named=(12,), pixels="000002-000005")
-        beyond = 9 << 43
-        ids = np.array([far, 11, beyond, 10, 12], np.int64)
-        assert stored.holds(ids).tolist() == [True, False, False, True, True]
-        assert stored.flagged(ids).tolist() == [False, False, False, True, False]
+    def test_holds_claimed_weakly_claimed_and_named_ids(self):
+        stored = stored_gaia({10: False, 11: True}, named=(12,), weak=(14,))
+        ids = np.array([10, 11, 13, 12, 14], np.int64)
+        assert stored.holds(ids).tolist() == [True, True, False, True, True]
+        assert stored.flagged(ids).tolist() == [False, True, False, False, False]
 
 
 def named_stars(rows: list[dict]) -> pa.Table:
@@ -502,12 +515,8 @@ class TestDistancePasses:
         root = tmp_path / "root"
         lmc = CLOUDS[1]
         p = {key: at(60 * key) for key in range(1, 6)}
-        stored = gaia.engine_rows(
-            gaia.join_fidelity(
-                gaia_stars([gaia_star(1, *p[1], 5.0), gaia_star(2, *p[2], 6.0)]),
-                fidelity([]),
-            ),
-            NO_BEST,
+        stored = dr4_rows(
+            gaia_stars([gaia_star(1, *p[1], 5.0), gaia_star(2, *p[2], 6.0)]), NO_BEST
         )
         named = named_stars(
             [
@@ -575,11 +584,11 @@ class TestDistancePasses:
             np.array([np.nan, 5.0, np.nan]),
             0.3,
         )
-        held = stored_gaia(tmp_path, {1: 1.0, 2: 1.0}, named=(11, 12))
+        held = stored_gaia({1: False, 2: False}, named=(11, 12))
         reyle = distances.stored_claims(reyle, held, REYLE_2021.name)
         assert reyle.num_rows == 2
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [stored])
+            run.add(GAIA_DR4, [stored])
             run.add(GAIA_DR3_NAMED, [rows_named])
             run.add(HIPPARCOS, [hip])
             run.add(REYLE_2021, [reyle])

@@ -23,8 +23,8 @@ type names several stars, so a system that has one gives no type.
 A row with a Gaia DR3 id claims it. A row without one claims its HIP number.
 A row claims its HD number only when no Hipparcos star has that number:
 Hipparcos and SIMBAD put the HD numbers of a close pair on different stars. A
-row with no link matches by position at J2016.0 and by an estimate of G, else
-it is a new object.
+row with no link matches by position at sky.GAIA_EPOCH and by an estimate of
+G, else it is a new object.
 
 SIMBAD_HIP is a second pass. Its rows are the rows with a Gaia DR3 id and a
 HIP number, and they claim the HIP number. In the first pass that claim could
@@ -78,12 +78,8 @@ from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.exoplanets.simbad import CLASSES, PULSAR
 from space_map_data.extrasolar.match import PositionMatcher
-from space_map_data.extrasolar.sources.gaia import EPOCH as GAIA_EPOCH
-from space_map_data.extrasolar.sources.hipparcos import (
-    claim_lists,
-    g_estimate,
-    to_gaia_epoch,
-)
+from space_map_data.extrasolar.sky import to_gaia_epoch
+from space_map_data.extrasolar.sources.hipparcos import claim_lists, g_estimate
 from space_map_data.extrasolar.tables import POINT_SOURCE
 
 logger = logging.getLogger(__name__)
@@ -873,7 +869,7 @@ def engine_rows(
         names.append(star_name(found.identifiers, found.main_id, given[at]))
     logger.info("SIMBAD: HIP claims left out: %s", dict(dropped))
     # mas at J2000, grown by the proper-motion error over the epochs.
-    years = GAIA_EPOCH - EPOCH
+    years = sky.GAIA_EPOCH - EPOCH
     error = np.hypot(column("coo_err_maj"), years * np.nan_to_num(column("pm_err_maj")))
     error = np.where(np.isfinite(error), error / 1000, DEFAULT_ERROR)
     mag = column("G")
@@ -1021,7 +1017,7 @@ class IauRow(NamedTuple):
 def iau_rows(
     stars: SimbadList, handed: dict[int, dict[str, str]], rows: pa.Table
 ) -> dict[str, IauRow]:
-    """The row of each IAU name's object, with its position at J2016.0.
+    """The row of each IAU name's object, with its position at sky.GAIA_EPOCH.
     `handed` is `stars.handed()`."""
     at = {oid: i for i, oid in enumerate(rows["catalogue_id"].to_pylist())}
     ra, dec = rows["match_ra"].to_pylist(), rows["match_dec"].to_pylist()

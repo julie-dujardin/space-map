@@ -25,15 +25,15 @@ from space_map_data.download.providers.stars.wikidata_stars import (
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.sources import distances, gaia, jmdc, literature
+from space_map_data.extrasolar.sources import distances, jmdc, literature
 from space_map_data.extrasolar.sources.distances import REYLE_2021
-from space_map_data.extrasolar.sources.gaia import GAIA_DR3
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.hipparcos import claim_lists
 from space_map_data.extrasolar.sources.literature import LITERATURE
 from space_map_data.extrasolar.tables import POINT_SOURCE
 from tests.extrasolar.conftest import table_rows
 from tests.extrasolar.test_simbad import NO_BEST
-from tests.extrasolar.test_stars import at, fidelity, gaia_star, gaia_stars
+from tests.extrasolar.test_stars import at, dr4_rows, gaia_star, gaia_stars
 
 METHODS = {
     "parallax",
@@ -356,10 +356,7 @@ class TestPass:
         root = tmp_path / "root"
         p1 = at(0)
         source = gaia_id(*p1, 1)
-        stored = gaia.engine_rows(
-            gaia.join_fidelity(gaia_stars([gaia_star(source, *p1, 5.0)]), fidelity([])),
-            NO_BEST,
-        )
+        stored = dr4_rows(gaia_stars([gaia_star(source, *p1, 5.0)]), NO_BEST)
         key = ("gaia", "dr3", str(source))
         rows = literature.engine_rows(
             {},
@@ -382,7 +379,7 @@ class TestPass:
             6, "claims", claim_lists([[key]])
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [stored])
+            run.add(GAIA_DR4, [stored])
             run.add(REYLE_2021, [reyle])
             run.add(LITERATURE, [rows])
             run.add(jmdc.JMDC, [diameters])
@@ -407,10 +404,7 @@ class TestPass:
         root = tmp_path / "root"
         p1 = at(0)
         source = gaia_id(*p1, 1)
-        stored = gaia.engine_rows(
-            gaia.join_fidelity(gaia_stars([gaia_star(source, *p1, 8.5)]), fidelity([])),
-            NO_BEST,
-        )
+        stored = dr4_rows(gaia_stars([gaia_star(source, *p1, 8.5)]), NO_BEST)
         key = ("gaia", "dr3", str(source))
         rows = literature.engine_rows(
             {},
@@ -425,7 +419,7 @@ class TestPass:
             },
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [stored])
+            run.add(GAIA_DR4, [stored])
             run.add(LITERATURE, [rows])
             run.commit()
         star = int(Registry(root).lookup("gaia", "dr3", [str(source)])[0])
@@ -445,12 +439,8 @@ class TestPass:
         root = tmp_path / "root"
         p1, p2 = at(0), at(120)
         source = gaia_id(*p1, 1)
-        stored = gaia.engine_rows(
-            gaia.join_fidelity(
-                gaia_stars([gaia_star(source, *p1, 5.0), gaia_star(2, *p2, 6.0)]),
-                fidelity([]),
-            ),
-            NO_BEST,
+        stored = dr4_rows(
+            gaia_stars([gaia_star(source, *p1, 5.0), gaia_star(2, *p2, 6.0)]), NO_BEST
         )
         key = ("gaia", "dr3", str(source))
         rows = literature.engine_rows(
@@ -472,7 +462,7 @@ class TestPass:
             ["parallax"],
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3, [stored])
+            run.add(GAIA_DR4, [stored])
             run.add(REYLE_2021, [reyle])
             run.add(LITERATURE, [rows])
             result = run.commit()

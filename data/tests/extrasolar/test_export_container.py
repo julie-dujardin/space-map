@@ -32,7 +32,7 @@ def _sample() -> list[Column]:
         Column("ok", "bool", pa.array([True, None, False])),
         Column("mask", "uint32", pa.array([2, 0, 4294967295], pa.uint32())),
         Column("name", "string", pa.array(["α Cen", None, ""])),
-        Column("source", "dict", pa.array(["gaia-dr3", "hipparcos-2007", None])),
+        Column("source", "dict", pa.array(["gaia-dr4", "hipparcos-2007", None])),
         Column("cross_ids", "cross_ids", cross),
         Column("flags", "uint64", pa.array([2**57 + 64, None, 2**64 - 1], pa.uint64())),
         Column(

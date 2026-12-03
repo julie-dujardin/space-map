@@ -15,7 +15,9 @@ class TestTargetOrder:
         monkeypatch.setattr(
             ingest_cli.stars,
             "ingest",
-            lambda *_: calls.append("extrasolar") or (SimpleNamespace(report=""), ""),
+            lambda *_, **__: (
+                calls.append("extrasolar") or (SimpleNamespace(report=""), "")
+            ),
         )
         monkeypatch.setattr(
             ingest_cli.skycultures, "ingest", lambda *_: calls.append("skycultures")

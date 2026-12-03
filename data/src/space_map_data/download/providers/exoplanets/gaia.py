@@ -12,12 +12,11 @@ Reads the Gaia ids that the NASA archive and SIMBAD give. Writes:
                               others.
 - fidelity.csv                the astrometric fidelity of those rows
 - astrophysical_parameters.csv  the GSP-Phot radii, ESP-HS, FLAME and GSP-Spec
-                              values of those rows, as the bulk Gaia ingest
-                              reads them
+                              values of those rows
 - flame_spec.csv              FLAME's run on GSP-Spec for those rows
 - xgboost.csv                 the XP metallicities of those rows (Andrae, Rix
-                              & Chandra 2023), with the vetted red-giant flag
-                              of the bulk download
+                              & Chandra 2023), with their vetted red-giant
+                              flag
 
 Licence: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC.
 https://www.cosmos.esa.int/web/gaia-users/license
@@ -46,12 +45,12 @@ from space_map_data.download.providers.stars import (
     gaia_bulk,
     gaia_dr3,
     gaia_fidelity,
-    gaia_xp_metallicity,
 )
-from space_map_data.download.providers.stars.gaia_flame_spec import (
+from space_map_data.extrasolar.sources.gaia import (
+    ASTROPHYSICAL_COLUMNS,
     FLAME_SPEC_COLUMNS,
+    XGBOOST_COLUMNS,
 )
-from space_map_data.extrasolar.sources.gaia import ASTROPHYSICAL_COLUMNS
 from space_map_data.utils.paths import SOURCES_EXOPLANETS_DIR
 
 logger = logging.getLogger(__name__)
@@ -96,15 +95,18 @@ _FLAME_SPEC = (
     " from TAP_UPLOAD.sent as s"
     " join gaiadr3.astrophysical_parameters_supp as a on a.source_id = s.id"
 )
+# Table 2 of Andrae et al. 2023 gives only this flag.
+VETTED = "in_vetted_rgb_sample"
+XGBOOST_TABLE_COLUMNS = ["source_id", *(c for c in XGBOOST_COLUMNS if c != VETTED)]
 # The archive has no CASE, so the flag comes as the id of the joined row.
 _XGBOOST = (
-    f"select {', '.join(f'x.{c}' for c in gaia_xp_metallicity.TABLE_COLUMNS)},"
+    f"select {', '.join(f'x.{c}' for c in XGBOOST_TABLE_COLUMNS)},"
     " v.source_id as vetted_id"
     " from TAP_UPLOAD.sent as s"
     " join external.xgboost_table1 as x on x.source_id = s.id"
     " left outer join external.xgboost_table2 as v on v.source_id = x.source_id"
 )
-XGBOOST_HEADER = [*gaia_xp_metallicity.TABLE_COLUMNS, gaia_xp_metallicity.VETTED]
+XGBOOST_HEADER = [*XGBOOST_TABLE_COLUMNS, VETTED]
 SOURCE_FILE = "gaia_source.csv"
 FIDELITY_FILE = "fidelity.csv"
 ASTROPHYSICAL_FILE = "astrophysical_parameters.csv"
@@ -119,9 +121,9 @@ def _header(path: Path) -> list[str]:
 
 
 def xgboost_rows(header: list[str], rows: list[list[str]]) -> list[list[str]]:
-    """The rows with the vetted flag, as the bulk chunks hold them."""
+    """The rows with the vetted flag as a column."""
     vetted = header.index("vetted_id")
-    width = len(gaia_xp_metallicity.TABLE_COLUMNS)
+    width = len(XGBOOST_TABLE_COLUMNS)
     return [[*row[:width], str(bool(row[vetted])).lower()] for row in rows]
 
 
