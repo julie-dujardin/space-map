@@ -26,7 +26,12 @@ from space_map_data.extrasolar.sources.distances import REYLE_2021
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
 from space_map_data.extrasolar.sources.literature import LITERATURE
-from space_map_data.extrasolar.sources.simbad import SIMBAD, UNSEEN, SimbadList
+from space_map_data.extrasolar.sources.simbad import (
+    SIMBAD,
+    UNSEEN,
+    SimbadList,
+    SimbadObject,
+)
 from space_map_data.extrasolar.systems import assemble, drawn
 from space_map_data.extrasolar.systems import ingest as systems_ingest
 from space_map_data.extrasolar.systems.distance import BASIS
@@ -163,6 +168,7 @@ def inputs(
     spectral_types: tuple[str | None, str | None] = ("G2V", "K1V"),
     msc_rows: tuple[list[dict], list[dict]] = ([], []),
     clusters: pa.Table | None = None,
+    simbad_more: tuple[list[SimbadObject], list[tuple[int, int]]] = ([], []),
 ) -> tuple[Inputs, SimbadIndex]:
     comp = [
         *msc_rows[0],
@@ -195,8 +201,9 @@ def inputs(
             simbad_object(1, "* alf Cen", 219.9, -60.83, otype="SB*"),
             simbad_object(2, "* alf Cen A", 219.902, -60.834, v=0.01, hip="71683"),
             simbad_object(3, "* alf Cen B", 219.896, -60.8375, v=1.33, hip="71681"),
+            *simbad_more[0],
         ],
-        [(1, 2), (1, 3)],
+        [(1, 2), (1, 3), *simbad_more[1]],
     )
     return (
         Inputs(
@@ -1091,6 +1098,43 @@ class TestUnmintedInBothPasses:
         assert c["kind"] == "entry"
         assert not export_systems.Systems.of(system).check()
         assert "rows with no ID 0\n" in report
+
+
+# A SIMBAD pair with no parallax, so no shared distance is a value of a star.
+SIMBAD_PAIR = (
+    [
+        simbad_object(20, "HD 900", 50.0, 20.0, otype="**"),
+        simbad_object(21, "HD 900 A", 50.0, 20.0, v=8.0),
+        simbad_object(22, "HD 900 B", 50.002, 20.0, v=9.0),
+    ],
+    [(20, 21), (20, 22)],
+)
+
+
+class TestStarWhoseIdRetires:
+    """A SIMBAD star that the next ingest has no row for. The builder reaches
+    its ID through the registry's link, and the commit retires it: the star
+    is an entry. The DR4 switch gave Cl* NGC 3603 BLW A1 no ID this way."""
+
+    def test_it_is_an_entry(self, tmp_path):
+        root = tmp_path / "registry"
+        rows = {"21": (50.0, 20.0, 8.0), "22": (50.002, 20.0, 9.0)}
+        ingest(root, simbad=rows, simbad_more=SIMBAD_PAIR)
+        _, report = ingest(
+            root, simbad={"22": rows["22"]}, simbad_more=SIMBAD_PAIR, max_retired=1
+        )
+        registry = Registry(root)
+        a, b = registry.lookup("simbad", "oid", ["21", "22"]).tolist()
+        assert a == 0
+        system = table(registry, SYSTEM.slug)
+        node = node_of(system, b)
+        assert [(m["letter"], m["kind"], m["id"]) for m in node["members"]] == [
+            ("A", "entry", None),
+            ("B", "star", b),
+        ]
+        assert ("simbad", "oid", "21") in entry_ids(node["members"][0])
+        assert not export_systems.Systems.of(system).check()
+        assert "stars and points with no ID, entries instead: 1\n" in report
 
 
 class TestUnmintedKeys:

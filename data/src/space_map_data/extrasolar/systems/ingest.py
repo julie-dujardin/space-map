@@ -20,7 +20,9 @@
    of its node. It claims its node's anchor and its tag in the node.
 3. `SystemsExtension` sets the links between IDs at the commit, when every
    ID is minted: `parent`, `root`, `primary`, `distance_paper`, `members`
-   and `tree` of System, and `system` of Metadata. It sets `distance` on
+   and `tree` of System, and `system` of Metadata. A member star or point
+   whose row gets no ID is an entry, such as a registry ID whose rows carry
+   no value and that this commit retires. It sets `distance` on
    every System row, what a root's shared distance rests on, `orbit` on the
    pairs, with the assumed node of the planets where an orbit has none, and
    `star` on the held stars. It gives the planets
@@ -1473,7 +1475,7 @@ class SystemsExtension:
         held = plan.drawn.held if plan.drawn is not None else None
         with_held, members = _with_held(nodes, members, held, held_ids, node_id)
         orphans = int((held_ids > 0).sum()) - (with_held.num_rows - nodes.num_rows)
-        system = _system_patch(with_held, members)
+        system, lost = _system_patch(with_held, members)
         system, drawn_counts = self._drawn_columns(system, with_held, held_ids, node_id)
         metadata = _metadata_patch(with_held, points)
         records = list(self.plan.hosts)
@@ -1515,6 +1517,7 @@ class SystemsExtension:
             "kept": int(np.isin(resolved, previous).sum()),
             "gone": int((~np.isin(previous, np.r_[resolved, minted_held])).sum()),
             "no id": int((node_ids == 0).sum() + (point_ids == 0).sum()),
+            "members with no ID": lost,
             "held minted": int((~np.isin(minted_held, previous)).sum()),
             "held kept": int(np.isin(minted_held, previous).sum()),
             "held stars whose node has no ID": orphans,
@@ -1541,6 +1544,7 @@ class SystemsExtension:
             f"System rows: {system.num_rows:,}; Metadata `system` on"
             f" {metadata.num_rows:,} IDs; rows with no ID {counts['no id']:,}"
         )
+        lines.append(f"stars and points with no ID, entries instead: {lost:,}")
         lines += [f"drawn: {k} {v:,}" for k, v in sorted(drawn_counts.items())]
         lines += [f"pass: {k} {v:,}" for k, v in sorted(plan.counts.items())]
         lines += _engine_lines(self.run)
@@ -1722,8 +1726,9 @@ def _grouped(keys: np.ndarray, by: np.ndarray, values: pa.StructArray) -> pa.Arr
     return pa.ListArray.from_arrays(pa.array(offsets), values.take(pa.array(order)))
 
 
-def _system_patch(nodes: pa.Table, members: pa.Table) -> pa.Table:
-    """The links of each System row."""
+def _system_patch(nodes: pa.Table, members: pa.Table) -> tuple[pa.Table, int]:
+    """The links of each System row, and the number of its members that are
+    entries for having no ID."""
     nodes = nodes.filter(pc.greater(nodes["node"], 0))
     nodes = nodes.take(pc.sort_indices(nodes["node"]))
     ids = nodes["node"].to_numpy()
@@ -1738,9 +1743,17 @@ def _system_patch(nodes: pa.Table, members: pa.Table) -> pa.Table:
         members["member"].to_numpy(),
         members["key"].to_numpy(),
     )
+    # The builder foresees which new objects the commit mints, not which old
+    # IDs it retires.
+    lost = (kind != ENTRY) & (member_id == 0)
+    kind = np.where(lost, ENTRY, kind)
+    members = members.set_column(
+        members.schema.get_field_index("kind"), "kind", pa.array(kind, pa.string())
+    )
+    lost_count = int(np.isin(members["node"].to_numpy()[lost], ids).sum())
     struct = pa.StructArray.from_arrays(
         [
-            pa.array(member_id, pa.int64(), mask=(kind == ENTRY) | (member_id == 0)),
+            pa.array(member_id, pa.int64(), mask=kind == ENTRY),
             *(
                 members[name].combine_chunks().cast(SYSTEM_MEMBER.field(name).type)
                 for name in SYSTEM_MEMBER.names[1:]
@@ -1767,7 +1780,7 @@ def _system_patch(nodes: pa.Table, members: pa.Table) -> pa.Table:
     trees = pc.if_else(pa.array(is_root), trees, pa.nulls(len(ids), trees.type))
     primary = nodes["primary"].to_numpy()
     paper = nodes["distance_paper"].to_numpy()
-    return pa.table(
+    patch = pa.table(
         {
             "id": pa.array(ids, pa.int64()),
             "parent": pa.array(parent, pa.int64(), mask=parent == 0),
@@ -1781,6 +1794,7 @@ def _system_patch(nodes: pa.Table, members: pa.Table) -> pa.Table:
             "tree": trees,
         }
     )
+    return patch, lost_count
 
 
 def _metadata_patch(nodes: pa.Table, points: pa.Table) -> pa.Table:
