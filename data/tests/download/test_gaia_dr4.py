@@ -1096,6 +1096,18 @@ def test_a_bare_angle_bracket_in_a_description_is_text():
 
 
 def test_dr4_providers_run_only_when_named():
-    assert {"gaia_source", "gaia_dr3_neighbourhood"} == EXPLICIT_ONLY
+    assert {
+        "gaia_source",
+        "gaia_dr3_neighbourhood",
+        "gaia_ap_xp",
+        "gaia_ap_rvs",
+        "gaia_ap_hot",
+        "gaia_ap_emission",
+        "gaia_nss_two_body_orbit",
+        "gaia_nss_acceleration_astro",
+        "gaia_nss_masses",
+        "gaia_nss_resolved_pair",
+        "gaia_nss_multiplicity",
+    } == EXPLICIT_ONLY
     assert EXPLICIT_ONLY <= SOURCES.keys()
     assert not EXPLICIT_ONLY & set(ALL_SOURCES)

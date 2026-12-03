@@ -127,6 +127,12 @@ from space_map_data.download.providers.stars.cds import CDSStarCataloguesDownloa
 from space_map_data.download.providers.stars.el_badry import (
     ElBadryBinariesDownloader,
 )
+from space_map_data.download.providers.stars.gaia_ap import (
+    GaiaApEmissionDownloader,
+    GaiaApHotDownloader,
+    GaiaApRvsDownloader,
+    GaiaApXpDownloader,
+)
 from space_map_data.download.providers.stars.gaia_astrophysical_parameters import (
     GaiaAstrophysicalParametersDownloader,
 )
@@ -150,6 +156,13 @@ from space_map_data.download.providers.stars.gaia_flame_spec import (
 )
 from space_map_data.download.providers.stars.gaia_named import (
     GaiaNamedStarsDownloader,
+)
+from space_map_data.download.providers.stars.gaia_nss import (
+    GaiaNssAccelerationAstroDownloader,
+    GaiaNssMassesDownloader,
+    GaiaNssMultiplicityDownloader,
+    GaiaNssResolvedPairDownloader,
+    GaiaNssTwoBodyOrbitDownloader,
 )
 from space_map_data.download.providers.stars.gaia_oba_golden_sample import (
     GaiaOBAGoldenSampleDownloader,
@@ -243,10 +256,20 @@ PROVIDERS_CLASSES = [
     DAMITDownloader,
     # Ordered: gaia_source, the astrophysical parameters, FLAME on GSP-Spec,
     # the fidelity and the XP metallicities read the chunks gaia_dr3_source
-    # writes, and gaia_source the neighbourhood files.
+    # writes, gaia_source the neighbourhood files, and the parameter and NSS
+    # tables keep the stars gaia_source wrote.
     GaiaDr3SourceDownloader,
     GaiaDr3NeighbourhoodDownloader,
     GaiaSourceDownloader,
+    GaiaApXpDownloader,
+    GaiaApRvsDownloader,
+    GaiaApHotDownloader,
+    GaiaApEmissionDownloader,
+    GaiaNssTwoBodyOrbitDownloader,
+    GaiaNssAccelerationAstroDownloader,
+    GaiaNssMassesDownloader,
+    GaiaNssResolvedPairDownloader,
+    GaiaNssMultiplicityDownloader,
     GaiaAstrophysicalParametersDownloader,
     GaiaFlameSpecDownloader,
     GaiaFidelityDownloader,
@@ -302,10 +325,24 @@ PROVIDERS_CLASSES = [
 ]
 SOURCES: dict[str, type[Downloader]] = {cls.name: cls for cls in PROVIDERS_CLASSES}
 
-# Run only when named with --sources: the DR4 pull is about 630 GB, so it
-# starts by hand once its run is planned, never from a default or scheduled run.
+# Run only when named with --sources: the DR4 pull is about 1 TB of upstream
+# files, so it starts by hand once its run is planned, never from a default or
+# scheduled run.
 EXPLICIT_ONLY: frozenset[str] = frozenset(
-    {GaiaSourceDownloader.name, GaiaDr3NeighbourhoodDownloader.name}
+    cls.name
+    for cls in (
+        GaiaSourceDownloader,
+        GaiaDr3NeighbourhoodDownloader,
+        GaiaApXpDownloader,
+        GaiaApRvsDownloader,
+        GaiaApHotDownloader,
+        GaiaApEmissionDownloader,
+        GaiaNssTwoBodyOrbitDownloader,
+        GaiaNssAccelerationAstroDownloader,
+        GaiaNssMassesDownloader,
+        GaiaNssResolvedPairDownloader,
+        GaiaNssMultiplicityDownloader,
+    )
 )
 # The sources of a run that names none.
 ALL_SOURCES = [name for name in SOURCES if name not in EXPLICIT_ONLY]
@@ -341,7 +378,11 @@ def download(
     but does not stop the loop.
     """
     DOWNLOAD_DIR.mkdir(exist_ok=True)
-    selected = list(ALL_SOURCES) if sources is None else sources
+    # In PROVIDERS_CLASSES order, so a provider runs after the ones it reads.
+    order = list(SOURCES)
+    selected = (
+        list(ALL_SOURCES) if sources is None else sorted(sources, key=order.index)
+    )
 
     config = load_config()
     user_agent = config["download"]["user_agent"]

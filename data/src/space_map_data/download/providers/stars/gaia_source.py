@@ -21,6 +21,9 @@ one of our IDs, and a certain match lets that ID survive a weak DR4 parallax.
 A region waits for its neighbourhood file, and the run needs `gaia_dr3_source`
 complete.
 
+`KeptStarsDownloader` is the base of the providers that keep the rows of
+another DR4 table for the stars kept here.
+
 Writes, below sources/stars/gaia/gdr4/:
 - <base>/<base>_<region>.parquet   the kept rows of one region
 - <base>/columns.json     type, unit and description of each column
@@ -33,10 +36,16 @@ Licence: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC.
 https://www.cosmos.esa.int/web/gaia-users/license
 """
 
+import hashlib
 import json
 import logging
+from collections import defaultdict
+from collections.abc import Container
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import reduce
 from pathlib import Path
+from typing import Any
 
 import httpx
 import numpy as np
@@ -63,6 +72,7 @@ from space_map_data.download.providers.stars.gaia_dr4 import (
     RegionTableDownloader,
     by_region,
     fetch_release_notes,
+    region_of,
 )
 
 logger = logging.getLogger(__name__)
@@ -262,6 +272,19 @@ def select_positionable(
     }
 
 
+def star_selection() -> dict[str, object]:
+    """The settings that decide which stars `gaia_source` keeps."""
+    return {
+        "min_parallax_over_error": MIN_PARALLAX_OVER_ERROR,
+        "nss_origins_without_parallax": list(NSS_ORIGINS_WITHOUT_PARALLAX),
+        "dr3_matches": DR3_MATCHES,
+    }
+
+
+def is_star_selection(record: dict) -> bool:
+    return {key: record.get(key) for key in star_selection()} == star_selection()
+
+
 class GaiaSourceDownloader(RegionTableDownloader):
     name = PROVIDERS.GAIA_SOURCE
     table_path = TABLE_PATH
@@ -294,19 +317,10 @@ class GaiaSourceDownloader(RegionTableDownloader):
         return super().waits(chunk) or companion is None or not companion.exists()
 
     def selection(self) -> dict[str, object]:
-        return super().selection() | {
-            "min_parallax_over_error": MIN_PARALLAX_OVER_ERROR,
-            "nss_origins_without_parallax": NSS_ORIGINS_WITHOUT_PARALLAX,
-            "dr3_matches": DR3_MATCHES,
-        }
+        return super().selection() | star_selection()
 
     def is_current(self, stats: dict) -> bool:
-        return (
-            stats["min_parallax_over_error"] == MIN_PARALLAX_OVER_ERROR
-            and stats["nss_origins_without_parallax"]
-            == list(NSS_ORIGINS_WITHOUT_PARALLAX)
-            and stats.get("dr3_matches") == DR3_MATCHES
-        )
+        return is_star_selection(stats)
 
     def download(self, limit: int | None = None, **kwargs: object) -> None:
         fetch_release_notes(self.client, gaia_bulk.OUT_DIR / RELEASE)
@@ -324,3 +338,255 @@ def neighbourhood_files() -> dict[str, Path]:
         region: directory / name
         for region, name in by_region("dr3_neighbourhood", names).items()
     }
+
+
+# A source_id holds the nested level-12 HEALPix pixel of its source above bit 35.
+PIXEL_SHIFT = 35
+PIXEL_LEVEL = 12
+
+
+def stars_dir() -> Path:
+    return gaia_bulk.OUT_DIR / TABLE_PATH
+
+
+def star_files(directory: Path | None = None) -> dict[str, Path]:
+    """The file that `gaia_source` writes for each region, in `directory` or
+    in `stars_dir()`."""
+    directory = directory or stars_dir()
+    listing = directory / "_files.json"
+    if not listing.exists():
+        raise DownloadError(f"{listing} is missing: run gaia_source first")
+    names = json.loads(listing.read_text())
+    return {
+        region: directory / name
+        for region, name in by_region(BASE_TABLE, names).items()
+    }
+
+
+def star_records(files: dict[str, Path]) -> dict[str, dict]:
+    """The record of each `gaia_source` file on disk, by region."""
+    present = {region: path for region, path in files.items() if path.exists()}
+    with ThreadPoolExecutor(32) as pool:
+        records = pool.map(gaia_bulk.read_chunk_record, present.values())
+    return {region: record for region, (_, record) in zip(present, records)}
+
+
+def stars_complete() -> bool:
+    metadata = stars_dir() / "metadata.json"
+    return (
+        metadata.exists() and json.loads(metadata.read_text()).get("complete") is True
+    )
+
+
+def stars_upstream(record: dict) -> dict[str, object]:
+    """The upstream file of a `gaia_source` region, from its record."""
+    return {"md5": record["md5"], "size": record["size"]}
+
+
+def stars_digest(records: dict[str, dict]) -> str:
+    """A hash of the upstream file of each `gaia_source` region on disk."""
+    upstream = {region: stars_upstream(record) for region, record in records.items()}
+    return hashlib.sha256(json.dumps(upstream, sort_keys=True).encode()).hexdigest()
+
+
+def current_stars_digest(directory: Path | None = None) -> str:
+    """`stars_digest` of the `gaia_source` files on disk, in `directory` or in
+    `stars_dir()`. A KeptStars table is current when its metadata holds it."""
+    return stars_digest(star_records(star_files(directory)))
+
+
+def read_stars(path: Path) -> tuple[pa.Array, dict]:
+    """The source ids of a region that `gaia_source` wrote, and its record."""
+    stars = pq.read_table(path, columns=["source_id"])
+    record = json.loads(stars.schema.metadata[gaia_bulk.STATS_KEY])
+    return stars["source_id"].combine_chunks(), record
+
+
+def region_of_source(source_id: int, regions: Container[str]) -> str | None:
+    """The region of `regions` that holds a source, None if none does."""
+    pixel = source_id >> PIXEL_SHIFT
+    name = f"{pixel >> 2 * PIXEL_LEVEL:X}"
+    for level in range(1, PIXEL_LEVEL + 1):
+        name += str(pixel >> 2 * (PIXEL_LEVEL - level) & 3)
+        if name in regions:
+            return name
+    return None
+
+
+def stars_elsewhere(
+    ids: pa.ChunkedArray, stars: pa.Array, region: str, files: dict[str, Path]
+) -> tuple[pa.Array, dict[str, object]]:
+    """The `ids` that `gaia_source` kept in a region other than `region`.
+
+    Also the upstream file of each region read, None for one not written yet.
+    """
+    others: dict[str, list[int]] = defaultdict(list)
+    outside = ids.filter(pc.invert(pc.is_in(ids, value_set=stars)))
+    for source_id in pc.unique(outside).drop_null().to_pylist():
+        other = region_of_source(source_id, files)
+        if other is not None and other != region:
+            others[other].append(source_id)
+    found = [pa.array([], pa.int64())]
+    upstream: dict[str, object] = {}
+    for other, candidates in others.items():
+        if not files[other].exists():
+            upstream[other] = None
+            continue
+        kept, record = read_stars(files[other])
+        upstream[other] = stars_upstream(record)
+        array = pa.array(candidates, pa.int64())
+        found.append(array.filter(pc.is_in(array, value_set=kept)))
+    return pa.concat_arrays(found), upstream
+
+
+def keep_rows_of_stars(
+    table: pa.Table, job: ChunkJob, secondary: str | None = None
+) -> tuple[pa.Table, dict[str, Any]]:
+    """Keep the rows whose source_id names a star of the region.
+
+    With `secondary`, a row also stays when that column names a star that
+    `gaia_source` kept in any region.
+    """
+    assert job.companion is not None
+    region = region_of(job.companion.relative_to(stars_dir()).as_posix())
+    stars, record = read_stars(job.companion)
+    upstream: dict[str, object] = {region: stars_upstream(record)}
+    value_sets = {"source_id": stars}
+    elsewhere = None
+    if secondary is not None:
+        elsewhere, read = stars_elsewhere(table[secondary], stars, region, star_files())
+        upstream |= read
+        value_sets[secondary] = pa.concat_arrays([stars, elsewhere])
+    kept = table.filter(
+        reduce(
+            pc.or_,
+            (pc.is_in(table[key], value_set=ids) for key, ids in value_sets.items()),
+        )
+    )
+    found = pa.concat_arrays([kept[key].combine_chunks() for key in value_sets])
+    with_row = pc.sum(pc.is_in(stars, value_set=found)).as_py() or 0
+    stats: dict[str, Any] = {
+        "stars": len(stars),
+        "stars_without_row": len(stars) - with_row,
+        "stars_upstream": upstream,
+        **{key: record[key] for key in star_selection()},
+    }
+    if elsewhere is not None:
+        stats["stars_elsewhere"] = len(elsewhere)
+    return kept, stats
+
+
+def select_kept_stars(table: pa.Table, job: ChunkJob) -> tuple[pa.Table, dict]:
+    return keep_rows_of_stars(table, job)
+
+
+class KeptStarsDownloader(RegionTableDownloader):
+    """Reduce a DR4 table to the rows of the stars that `gaia_source` kept.
+
+    A region reads the file of the same region that `gaia_source` wrote, and
+    waits until that file is there. It records the star selection and the
+    upstream file of each `gaia_source` file it read, and is reduced again
+    when one of them changes. The table is complete only for the
+    `gaia_source` files it was reduced from.
+
+    ESA's CDN may have no file for an empty region. So without a full
+    `_MD5SUM.txt`, its listing is also final when `gaia_source` is complete
+    and the table lists the same files as at the previous run. The DZA
+    manifest names every region.
+    """
+
+    count_keys = ("stars", "stars_without_row")
+    select = staticmethod(select_kept_stars)
+
+    def __init__(self, client: httpx.Client) -> None:
+        super().__init__(client)
+        self.stars: dict[str, Path] = {}
+        # The record of each gaia_source file on disk, by region.
+        self.star_records: dict[str, dict] = {}
+        # The listing of the previous run, None before the first.
+        self.previous_files: dict[str, list] | None = None
+
+    def list_chunks(self) -> dict[str, str]:
+        self.stars = star_files()
+        self.star_records = star_records(self.stars)
+        other = [r for r in self.star_records.values() if not is_star_selection(r)]
+        if other:
+            raise DownloadError(
+                f"{len(other)} gaia_source regions are from another star "
+                "selection: run gaia_source first"
+            )
+        listing = self.out_dir / "_files.json"
+        if listing.exists():
+            self.previous_files = json.loads(listing.read_text())
+        return super().list_chunks()
+
+    def listing_is_final(self) -> bool:
+        if super().listing_is_final():
+            return True
+        listed = {name: [f.size, f.md5] for name, f in self.files.items()}
+        return (
+            self.manifest is None and stars_complete() and listed == self.previous_files
+        )
+
+    def companion(self, chunk: str) -> Path | None:
+        return self.stars.get(self.region[chunk])
+
+    def waits(self, chunk: str) -> bool:
+        return super().waits(chunk) or self.region[chunk] not in self.star_records
+
+    def selection(self) -> dict[str, object]:
+        return super().selection() | {"stars": TABLE_PATH, **star_selection()}
+
+    def is_current(self, stats: dict) -> bool:
+        return is_star_selection(stats)
+
+    def is_complete(self, limit: int | None) -> bool:
+        if not super().is_complete(limit) or not (stars_dir() / "_files.json").exists():
+            return False
+        recorded = json.loads(self.metadata_file.read_text()).get("stars_digest")
+        return recorded == current_stars_digest()
+
+    def _upstream(self, region: str) -> dict[str, object] | None:
+        record = self.star_records.get(region)
+        return None if record is None else stars_upstream(record)
+
+    def _written(self, chunks: list[str], names: list[str]) -> dict[str, dict]:
+        current: dict[str, dict] = {}
+        for chunk, stats in super()._written(chunks, names).items():
+            if self.waits(chunk):
+                continue
+            read = stats["stars_upstream"]
+            if all(self._upstream(region) == read[region] for region in read):
+                current[chunk] = stats
+            else:
+                logger.info(
+                    "%s: gaia_source rewrote a region it read, reducing again", chunk
+                )
+        return current
+
+    def _save_metadata(
+        self,
+        url: str,
+        record_count: int,
+        *,
+        complete: bool | None = None,
+        **extra: object,
+    ) -> None:
+        super()._save_metadata(
+            url,
+            record_count,
+            complete=complete,
+            stars_digest=stars_digest(self.star_records),
+            **extra,
+        )
+
+    def download(self, limit: int | None = None, **kwargs: object) -> None:
+        super().download(limit, **kwargs)
+        waiting = sorted(
+            region for region in self.region.values() if region not in self.star_records
+        )
+        if waiting:
+            raise DownloadError(
+                f"{len(waiting)} regions wait for their gaia_source file "
+                f"({', '.join(waiting[:10])}); a later run reduces them"
+            )
