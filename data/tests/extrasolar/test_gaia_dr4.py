@@ -2,11 +2,13 @@
 first DR4 ingest on a registry that DR3 filled."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import astropy.units as u
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 from cdshealpix import nested
@@ -15,18 +17,19 @@ from space_map_data.download.providers.stars import ultracoolsheet
 from space_map_data.download.providers.stars.gaia_bulk import STATS_KEY
 from space_map_data.download.providers.stars.gaia_source import current_stars_digest
 from space_map_data.extrasolar import sky
-from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.exoplanets.sources import ARCHIVE_SOURCE
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.registry import Registry, RegistryError
-from space_map_data.extrasolar.sources import distances, gaia
-from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3_NAMED,
-    GAIA_DR4,
-    BestNeighbours,
-    GaiaReader,
-)
+from space_map_data.extrasolar.sources import distances, gaia, wikidata
+from space_map_data.extrasolar.sources.distances import ULTRACOOLSHEET
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4, BestNeighbours, GaiaReader
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
+from space_map_data.extrasolar.sources.simbad import SIMBAD
+from space_map_data.extrasolar.sources.wikidata import WIKIDATA
+from space_map_data.extrasolar.systems.ingest import RunResolver
+from space_map_data.extrasolar.systems.registry import RegistryResolver
+from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE, TABLES, TableDef
 from tests.extrasolar.conftest import table_rows
 from tests.extrasolar.test_distances import cds_file, readme
 from tests.extrasolar.test_gaia_orbits import solution, solutions
@@ -36,8 +39,6 @@ from tests.extrasolar.test_stars import (
     dr4_star,
     empty_table,
     gaia_source,
-    gaia_star,
-    gaia_stars,
     parameters,
     write_dr4,
     write_region,
@@ -45,6 +46,32 @@ from tests.extrasolar.test_stars import (
 from tests.extrasolar.test_systems_ingest import rows_for
 
 NO_BEST = BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64))
+# The pass that minted a registry before DR4. No table lists it any more, so
+# DR3_ERA_TABLES give it astrometry and a class: a row mints only with data.
+DR3_ERA = Source(
+    name=gaia.DR3_PASS,
+    catalogue="gaia",
+    release="dr3",
+    home=1,
+    kind="star",
+    subset=True,
+)
+
+
+def with_dr3_era(table: TableDef, group: str) -> TableDef:
+    return replace(
+        table,
+        groups=tuple(
+            replace(g, sources=(*g.sources, DR3_ERA.name)) if g.name == group else g
+            for g in table.groups
+        ),
+    )
+
+
+DR3_ERA_TABLES = (
+    (with_dr3_era(POINT_SOURCE, "astrometry"), *TABLES[1:]),
+    with_dr3_era(METADATA, "class"),
+)
 
 
 def place(pixel: int) -> tuple[float, float]:
@@ -161,20 +188,24 @@ def by_id(rows: pa.Table) -> dict[int, dict]:
     return {int(row["catalogue_id"]): row for row in rows.to_pylist()}
 
 
+def dr3_rows(run: IngestRun, ids: tuple[int, ...]) -> pa.Table:
+    """Minting rows of DR3_ERA for the DR3 stars `ids`."""
+    rows = [point(d >> 35) for d in ids]
+    return rows_for(
+        run,
+        DR3_ERA,
+        {
+            "catalogue_id": [str(d) for d in ids],
+            "mint": [True] * len(ids),
+            **{key: [v for row in rows for v in row[key]] for key in rows[0]},
+        },
+    )
+
+
 def dr3_ingest(root: Path) -> dict[int, int]:
     """A first ingest of the DR3 stars D1 and D2; returns their IDs."""
-    stars = gaia_stars([gaia_star(d, *place(d >> 35), 10.0) for d in (D1, D2)])
-    stars = (
-        stars.append_column("dr3_source_id", stars["source_id"])
-        .append_column("epoch", pa.array([2016.0, 2016.0]))
-        .append_column("unreliable_astrometry", pa.nulls(2, pa.bool_()))
-    )
-    stars = gaia.join_rows(
-        stars, gaia._no_rows(gaia.FIDELITY_COLUMNS), gaia.FIDELITY_COLUMNS
-    )
-    rows = gaia.engine_rows(stars, NO_BEST, np.ones(2, bool), "dr3")
-    with IngestRun.start(root, root / "backup") as run:
-        run.add(GAIA_DR3_NAMED, [rows])
+    with IngestRun.start(root, root / "backup", *DR3_ERA_TABLES) as run:
+        run.add(DR3_ERA, [dr3_rows(run, (D1, D2))])
         run.commit()
     found = Registry(root).lookup("gaia", "dr3", [str(D1), str(D2)])
     return {D1: int(found[0]), D2: int(found[1])}
@@ -198,7 +229,8 @@ class TestReader:
 
     def test_the_dr4_cut_decides_and_no_dr3_value_carries(self, dr4):
         rows, found = read(dr4)
-        assert not set(gaia.DR3_VALUE_COLUMNS) & set(rows.column_names)
+        dr3_values = {"fidelity_v2", "mh_xgboost", "in_oba_golden_sample"}
+        assert not dr3_values & set(rows.column_names)
         rows = by_id(rows)
         assert rows[A]["mint"] is True and rows[C]["mint"] is True
         assert rows[G]["mint"] is False
@@ -214,7 +246,6 @@ class TestReader:
                 "ruwe": [1.0, 1.0, 1.0, 1.5, 1.0, None, None],
                 "parallax": [10.0, 10.0, 10.0, 10.0, 1.0, 10.0, 10.0],
                 "parallax_error": [0.1, 0.1, 0.1, 0.1, 0.5, 0.1, 0.1],
-                "fidelity_v2": pa.array([0.9] * 7, pa.float32()),
             }
         )
         # A weak parallax passes: it is no sign of a spurious star.
@@ -227,11 +258,6 @@ class TestReader:
             True,
             True,
         ]
-        # A DR4 row ignores a fidelity; a DR3 row has no other cut.
-        assert gaia.fails_cut(stars, np.ones(7, bool)).tolist() == [
-            not passes for passes in gaia.dr4_quality(stars).tolist()
-        ]
-        assert gaia.fails_cut(stars, np.zeros(7, bool)).tolist() == [False] * 7
 
     def test_an_nss_solution_fills_a_missing_parallax(self, dr4):
         rows, found = read(dr4)
@@ -311,6 +337,35 @@ class TestReader:
         pq.write_table(pa.concat_tables([rows, stray.cast(rows.schema)]), path)
         with pytest.raises(ValueError, match="outside region"):
             read(dr4)
+
+
+class TestNamedDr4Rows:
+    """The DR4 rows of SIMBAD stars from gaia_named."""
+
+    def test_join_the_pass_where_the_regions_lack_them(self, dr4):
+        found = reader(dr4)
+        x, d7 = source(5650, 20), source(5650, 7)
+        stars = gaia_source(
+            [
+                dr4_star(x, *place(5650), 10.0, parallax=1.0, parallax_error=0.5),
+                dr4_row(W1, parallax=1.0, parallax_error=0.5),
+            ]
+        )
+        stars = stars.select(list(gaia.SOURCE_COLUMNS))
+        found.named_dr4 = stars.append_column(
+            "dr3_source_id", pa.array([d7, D4], pa.int64())
+        )
+        rows = pa.concat_tables(list(found.batches(found.regions())))
+        ids = rows["catalogue_id"].to_pylist()
+        assert ids.count(str(W1)) == 1
+        row = by_id(rows)[x]
+        assert row["mint"] is False
+        assert row["claims"] == claim_of("gaia", "dr3", d7)[0]
+        assert row["name"] == f"Gaia DR4 {x}"
+        assert (found.counts["named_added"], found.counts["named_in_regions"]) == (1, 1)
+        # A named row is no positionable claim, but it keeps its DR3 id.
+        assert found.positioned(np.array([d7])).tolist() == [False]
+        assert found.weakly_claimed(np.array([d7])).tolist() == [True]
 
 
 class TestStoredTypes:
@@ -459,20 +514,6 @@ def hip_row(run: IngestRun) -> pa.Table:
     )
 
 
-def dr3_rows(ids: tuple[int, ...], mint: bool) -> pa.Table:
-    stars = gaia_stars([gaia_star(d, *place(d >> 35), 10.0) for d in ids])
-    n = len(ids)
-    stars = (
-        stars.append_column("dr3_source_id", stars["source_id"])
-        .append_column("epoch", pa.array([2016.0] * n))
-        .append_column("unreliable_astrometry", pa.nulls(n, pa.bool_()))
-    )
-    stars = gaia.join_rows(
-        stars, gaia._no_rows(gaia.FIDELITY_COLUMNS), gaia.FIDELITY_COLUMNS
-    )
-    return gaia.engine_rows(stars, NO_BEST, np.full(n, mint), "dr3")
-
-
 class TestReferencedDr3Ids:
     """The first DR4 ingest on a registry of DR3 IDs that other catalogues
     reference."""
@@ -480,8 +521,8 @@ class TestReferencedDr3Ids:
     def dr3_registry(self, root: Path) -> dict[object, int]:
         """DR3 IDs of D1, D2, D4 and D5, and a Hipparcos ID that claims the
         DR3 id D6, which no row stores."""
-        with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3_NAMED, [dr3_rows((D1, D2, D4, D5), True)])
+        with IngestRun.start(root, root / "backup", *DR3_ERA_TABLES) as run:
+            run.add(DR3_ERA, [dr3_rows(run, (D1, D2, D4, D5))])
             run.add(HIPPARCOS, [hip_row(run)])
             run.commit()
         registry = Registry(root)
@@ -493,8 +534,6 @@ class TestReferencedDr3Ids:
         rows, _ = read(dr4)
         with IngestRun.start(root, root / "backup") as run:
             run.add(GAIA_DR4, [rows])
-            # D2 is a named star that DR4 splits in two.
-            run.add(GAIA_DR3_NAMED, [gaia.never_mint(dr3_rows((D2,), False))])
             run.add(HIPPARCOS, [hip_row(run)])
             # A planet host that names D4.
             host = rows_for(
@@ -662,18 +701,18 @@ class TestReferencedDr3Ids:
             values = {"catalogue_id": [HIP_OLD], "mint": [True], "claims": claims}
             return rows_for(run, HIPPARCOS, values | point(5800))
 
-        with IngestRun.start(root, root / "backup") as run:
+        with IngestRun.start(root, root / "backup", *DR3_ERA_TABLES) as run:
             run.add(HIPPARCOS, [hip(run, [None])])
             run.commit()
         (survivor,) = Registry(root).lookup("hip", "2007", [HIP_OLD])
-        with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3_NAMED, [dr3_rows((D7,), True)])
+        with IngestRun.start(root, root / "backup", *DR3_ERA_TABLES) as run:
+            run.add(DR3_ERA, [dr3_rows(run, (D7,))])
             run.add(HIPPARCOS, [hip(run, [None])])
             run.commit()
         (loser,) = Registry(root).lookup("gaia", "dr3", [str(D7)])
         # HIP 66 claims D7: the older Hipparcos ID survives the merge.
-        with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR3_NAMED, [dr3_rows((D7,), True)])
+        with IngestRun.start(root, root / "backup", *DR3_ERA_TABLES) as run:
+            run.add(DR3_ERA, [dr3_rows(run, (D7,))])
             run.add(HIPPARCOS, [hip(run, claim_of("gaia", "dr3", D7))])
             run.commit()
         registry = Registry(root)
@@ -688,3 +727,84 @@ class TestReferencedDr3Ids:
         registry = Registry(root)
         assert self.status(registry, survivor) == "live"
         assert registry.lookup("hip", "2007", [HIP_OLD]).tolist() == [survivor]
+
+
+class TestThirdPartyDr3Ids:
+    """Catalogue rows that name a star by its Gaia DR3 id reach it after the
+    switch to DR4: D1 through its positionable certain match A, D4 through
+    the weak certain match W1, which their references keep alive. W1 comes
+    from its region, or from the named and host rows when the region lacks it."""
+
+    CLAIMS = (
+        (SIMBAD, "simbad-1", D1),
+        (SIMBAD, "simbad-4", D4),
+        (ARCHIVE_SOURCE, "host-4", D4),
+        (ULTRACOOLSHEET, "ucs-1", D1),
+        (WIKIDATA, "Q1", D1),
+    )
+
+    def ingest(
+        self, dr4: Path, root: Path, named: bool
+    ) -> tuple[Registry, dict[str, list], int]:
+        gaia_reader = reader(dr4)
+        if named:
+            path = dr4 / "gdr4" / "gaia_source" / f"GaiaSource_{REGION}.parquet"
+            stars = pq.read_table(path)
+            pq.write_table(stars.filter(pc.not_equal(stars["source_id"], W1)), path)
+            weak = gaia_source([dr4_row(W1, parallax=1.0, parallax_error=0.5)])
+            gaia_reader.named_dr4 = weak.append_column(
+                "dr3_source_id", pa.array([D4], pa.int64())
+            )
+        rows = pa.concat_tables(list(gaia_reader.batches(gaia_reader.regions())))
+        found: dict[str, list] = {}
+        with IngestRun.start(root, root / "backup") as run:
+            run.add(GAIA_DR4, [rows])
+            for source in dict.fromkeys(s for s, _, _ in self.CLAIMS):
+                batch = [
+                    rows_for(
+                        run,
+                        source,
+                        {
+                            "catalogue_id": [name],
+                            "mint": [source.permanent and not source.claim_only],
+                            "claims": claim_of("gaia", "dr3", dr3),
+                            **point(dr3 >> 35),
+                        },
+                    )
+                    for s, name, dr3 in self.CLAIMS
+                    if s == source
+                ]
+                run.add(source, [pa.concat_tables(batch)])
+            # Wikidata looks its claims up in the run's links.
+            wanted = [("gaia", "dr3", str(d)) for d in (D1, D4)]
+            spots = pa.table(
+                {
+                    "match_ra": [place(d >> 35)[0] for d in (D1, D4)],
+                    "match_dec": [place(d >> 35)[1] for d in (D1, D4)],
+                }
+            )
+            keys = wikidata._keys(run, spots, wanted)
+            found["wikidata"] = [keys.get(claim, 0) for claim in wanted]
+            # WDS and El-Badry components resolve through the systems resolver.
+            ids = pa.array([D1, D4], pa.int64())
+            found["run"] = RunResolver(run, True).keys("gaia", "dr3", ids).tolist()
+            run.commit(max_retired=10)
+        registry = Registry(root)
+        found["registry"] = RegistryResolver(registry).keys("gaia", "dr3", ids).tolist()
+        return registry, found, gaia_reader.counts.get("named_added", 0)
+
+    @pytest.mark.parametrize("named", [False, True])
+    def test_every_path_reaches_the_kept_ids(self, dr4, tmp_path, named):
+        root = tmp_path / "registry"
+        old = TestReferencedDr3Ids().dr3_registry(root)
+        registry, found, added = self.ingest(dr4, root, named)
+        assert added == int(named)
+        expected = [old[D1], old[D4]]
+        assert found == {"wikidata": expected, "run": expected, "registry": expected}
+        assert registry.lookup("gaia", "dr3", [str(D1), str(D4)]).tolist() == expected
+        assert registry.lookup("gaia", "dr4", [str(A), str(W1)]).tolist() == expected
+        for source, name, dr3 in self.CLAIMS:
+            if source.claim_only:
+                continue
+            (key,) = registry.lookup(source.catalogue, source.release, [name])
+            assert key == old[dr3], name

@@ -57,14 +57,12 @@ def _serial(task, jobs, _label):
 
 class TestSourceKey:
     def test_another_pass_is_its_catalogue(self):
-        assert census.source_key("gaia-dr3-named", "astrometry") == "gaia-dr3"
         assert census.source_key("simbad-hip", "simbad_photometry") == "simbad"
-        assert census.source_key("bailer-jones-2021", "distance") == "bailer-jones-2021"
+        assert census.source_key("reyle-2021", "distance") == "reyle-2021"
 
     def test_a_group_of_its_own_catalogue(self):
         assert census.source_key("gaia-dr4", "apogee") == "apogee-dr17"
         assert census.source_key("hipparcos-2007", "pastel") == "pastel-2020"
-        assert census.source_key("gaia-dr3-named", "fidelity") == "rybizki-2022"
         assert census.source_key("gaia-dr4", "masses") == "gaia-dr3-nss"
         assert census.source_key("simbad", "atnf") == "atnf-psrcat"
 

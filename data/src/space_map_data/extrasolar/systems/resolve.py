@@ -31,7 +31,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from space_map_data.extrasolar.sources.gaia import GAIA_DR3_NAMED, GAIA_DR4
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.systems.nodes import (
     GAIA_DR3,
     HD,
@@ -96,10 +96,11 @@ MATCH = pa.schema(
 )
 # The ranks of a vote for a system's distance, best first. PARALLAX holds a
 # measured parallax, of the star's own or of its distance group. SUSPECT holds a
-# 5σ parallax that fidelity flags: poor, but a measure, so it beats a prior.
+# 5σ parallax that the cut against spurious stars flags: poor, but a measure,
+# so it beats a prior.
 # OTHER holds a distance from a prior or a group of stars.
 PAPER, PARALLAX, SUSPECT, OTHER = 0, 1, 2, 3
-GAIA_ASTROMETRY = frozenset({GAIA_DR4.name, GAIA_DR3_NAMED.name})
+GAIA_ASTROMETRY = frozenset({GAIA_DR4.name})
 HIPPARCOS_ASTROMETRY = frozenset({"hipparcos-2007", "hipparcos-1997"})
 OWN_ASTROMETRY = GAIA_ASTROMETRY | HIPPARCOS_ASTROMETRY
 

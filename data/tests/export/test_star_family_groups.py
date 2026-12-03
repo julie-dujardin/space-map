@@ -93,6 +93,9 @@ class TestBuild:
                 star(11.0, 5.0, g=7.0, simbad=True) | {"simbad_sp_type": "K2V"},
                 star(12.0, 5.0, g=8.0, simbad=True) | {"simbad_sp_type": "K5V"},
                 star(13.0, 5.0) | dwarf,
+                star(14.0, 5.0)
+                | dwarf
+                | {"spectraltype_espels": "K", "flags_espels_spectraltype": "2"},
             ],
         )
         out = tmp_path / "space-map-extrasolar"
@@ -104,9 +107,11 @@ class TestBuild:
         groups = star_family.build_star_family_groups(
             [], ObjectNames(_entities({}), session), out
         )
-        assert groups.member_counts["star-k-type-main-sequence"] == 3
-        assert groups.member_counts["star-main-sequence"] == 4
+        assert groups.member_counts["star-k-type-main-sequence"] == 4
+        assert groups.member_counts["star-main-sequence"] == 5
         stats = groups.extra_stats["star-main-sequence"]
+        assert (stats.published_star_count, stats.estimated_star_count) == (3, 2)
+        stats = groups.extra_stats["star-k-type-main-sequence"]
         assert (stats.published_star_count, stats.estimated_star_count) == (3, 1)
         assert set(groups.member_counts) == {
             "cat-stars",
@@ -119,14 +124,14 @@ class TestBuild:
     def test_the_stars_page_counts_every_star(self, served, session):
         _, out = served
         metadata = json.loads((out / "v1" / "x" / "metadata.json").read_text())
-        metadata["objects"]["star"]["count"] = 6
+        metadata["objects"]["star"]["count"] = 7
         (out / "v1" / "x" / "metadata.json").write_text(json.dumps(metadata))
         groups = star_family.build_star_family_groups(
             [], ObjectNames(_entities({}), session), out
         )
-        assert groups.member_counts["cat-stars"] == 6
+        assert groups.member_counts["cat-stars"] == 7
         stats = groups.extra_stats["cat-stars"]
-        assert (stats.published_star_count, stats.estimated_star_count) == (3, 1)
+        assert (stats.published_star_count, stats.estimated_star_count) == (3, 2)
 
     @pytest.mark.parametrize(
         ("size", "error", "radius"),
@@ -268,8 +273,8 @@ class TestBuild:
         assert groups.notable_members["cat-stars"][0] == g_type[0]
         assert groups.member_counts["star-g-type-main-sequence"] == 1
         assert groups.extra_stats["star-g-type-main-sequence"].published_star_count == 1
-        assert groups.member_counts["star-main-sequence"] == 5
-        assert groups.member_counts["cat-stars"] == 5
+        assert groups.member_counts["star-main-sequence"] == 6
+        assert groups.member_counts["cat-stars"] == 6
         assert groups.extra_stats["cat-stars"].published_star_count == 4
 
     def test_the_brightest_stars_fill_the_list(self, served, session):

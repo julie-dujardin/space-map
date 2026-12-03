@@ -63,10 +63,11 @@ from space_map_data.extrasolar.exoplanets.iau import (
 )
 from space_map_data.extrasolar.exoplanets.join import Joined
 from space_map_data.extrasolar.exoplanets.sources import BY_NAME
+from space_map_data.extrasolar.sources.gaia_orbits import ASTRO_SPECTRO, SOLUTION_ORDER
 from space_map_data.extrasolar.tables import CROSS_ID, ColumnGroup
 
 SLUG = "planets"
-GAIA = "gaia-dr3"
+GAIA = "gaia-dr4"
 IAU_NAMES = "iau-nameexoworlds"
 
 # Days in a year of Kepler's third law with masses in solar masses: 2π/k,
@@ -180,9 +181,12 @@ def schema() -> pa.Schema:
 SCHEMA = schema()
 
 
+_SOLUTION_RANK = {name: k for k, name in enumerate(SOLUTION_ORDER)}
+
+
 @dataclass(frozen=True)
 class SkyOrbit:
-    """A Gaia DR3 two-body orbit with its node and inclination."""
+    """A Gaia DR4 two-body orbit with its node and inclination."""
 
     source_id: int
     solution: str
@@ -191,49 +195,28 @@ class SkyOrbit:
     inclination: float
 
 
-def campbell(
-    a: float, b: float, f: float, g: float
-) -> tuple[float, float, float, float]:
-    """Semi-major axis, inclination, ω and Ω from Thiele–Innes A, B, F, G.
-
-    Angles in degrees. An astrometric orbit cannot tell Ω from Ω + 180° and ω
-    from ω + 180°, so Ω is taken in [0°, 180°).
-    """
-    u = (a * a + b * b + f * f + g * g) / 2
-    v = a * g - b * f
-    axis = math.sqrt(u + math.sqrt(max(u * u - v * v, 0.0)))
-    plus = math.atan2(b - f, a + g)
-    minus = math.atan2(-b - f, a - g)
-    omega, node = (plus + minus) / 2, (plus - minus) / 2
-    if node < 0:
-        node, omega = node + math.pi, omega + math.pi
-    elif node >= math.pi:
-        node, omega = node - math.pi, omega - math.pi
-    inclination = math.acos(max(-1.0, min(1.0, v / axis**2)))
-    return (
-        axis,
-        math.degrees(inclination),
-        math.degrees(omega) % 360,
-        math.degrees(node),
-    )
-
-
 def read_sky_orbits(path: Path) -> dict[int, list[SkyOrbit]]:
-    """The Gaia DR3 orbits with Thiele–Innes elements, by source."""
+    """The Gaia DR4 orbits with Campbell elements, by the DR3 id of their
+    source.
+
+    Without velocities an astrometric orbit cannot tell Ω from Ω + 180°, so
+    Ω is then taken in [0°, 180°).
+    """
     found: dict[int, list[SkyOrbit]] = defaultdict(list)
     with path.open(newline="") as fh:
         for row in csv.DictReader(fh):
-            elements = [row[f"{n}_thiele_innes"] for n in "abfg"]
-            if not all(elements) or not row["period"]:
+            if not (row["inclination"] and row["pos_ascending_node"] and row["period"]):
                 continue
-            _, inclination, _, node = campbell(*map(float, elements))
-            found[int(row["source_id"])].append(
+            node = float(row["pos_ascending_node"]) % 360
+            if row["solution_type"] not in ASTRO_SPECTRO:
+                node %= 180
+            found[int(row["dr3_source_id"])].append(
                 SkyOrbit(
-                    int(row["source_id"]),
-                    row["nss_solution_type"],
+                    int(row["dr3_source_id"]),
+                    row["solution_type"],
                     float(row["period"]),
                     node,
-                    inclination,
+                    float(row["inclination"]),
                 )
             )
     return dict(found)
@@ -349,12 +332,16 @@ def merge(
         values["orbit_source"] = row.catalogue
 
     period = record.get("period")
-    gaia = [
-        o
-        for o in orbits
-        if period is not None
-        and abs(o.period - period) / max(o.period, period) < NSS_PERIOD_TOLERANCE
-    ]
+    # The best solution first, by the order of the stars' orbits.
+    gaia = sorted(
+        (
+            o
+            for o in orbits
+            if period is not None
+            and abs(o.period - period) / max(o.period, period) < NSS_PERIOD_TOLERANCE
+        ),
+        key=lambda o: _SOLUTION_RANK.get(o.solution, len(_SOLUTION_RANK)),
+    )
     oec = joined.rows.get(OEC)
     if gaia:
         orbit = gaia[0]

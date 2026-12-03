@@ -6,12 +6,11 @@ import pyarrow as pa
 
 from space_map_data.extrasolar.placement import COLUMNS, placement
 
-GAIA, NAMED, ARCHIVE = "gaia-dr4", "gaia-dr3-named", "nasa-exoplanet-archive"
+GAIA, ARCHIVE = "gaia-dr4", "nasa-exoplanet-archive"
 HIPPARCOS, SIMBAD = "hipparcos-2007", "simbad"
 NUMBERS = {
     "parallax",
     "parallax_error",
-    "fidelity_v2",
     "ruwe",
     "distance",
     "distance_lower",
@@ -40,8 +39,8 @@ def table(**columns: Sequence) -> pa.Table:
 
 def test_the_steps_in_order():
     rows = [
-        # (astrometry, parallax, error, RUWE of a DR4 row or fidelity of a
-        #  DR3 row, Hipparcos, SIMBAD, host distance, distance, distance source)
+        # (astrometry, parallax, error, RUWE, Hipparcos, SIMBAD, host distance,
+        #  distance, distance source)
         (GAIA, 10.0, 0.1, 1.0, None, None, None, None, None),
         # A flagged host at its catalogue distance.
         (GAIA, 10.0, 0.1, 2.0, None, None, 50.0, None, None),
@@ -53,7 +52,8 @@ def test_the_steps_in_order():
         (GAIA, 1.0, 1.0, 2.0, None, None, None, None, None),
         # A flagged star that no other catalogue saw.
         (GAIA, 10.0, 0.1, 2.0, None, None, None, None, None),
-        (NAMED, 1.0, 1.0, 0.9, None, None, None, 200.0, "bailer-jones-2021"),
+        # A weak DR4 row in a cluster.
+        (GAIA, 1.0, 1.0, 1.0, None, None, None, 200.0, "hunt-reffert-2024"),
         # A distance from a paper comes before a good parallax.
         (GAIA, 10.0, 0.1, 1.0, None, None, None, 300.0, "literature"),
         # The distance group comes before the catalogue distance.
@@ -65,10 +65,7 @@ def test_the_steps_in_order():
             astrometry_source=columns[0],
             parallax=columns[1],
             parallax_error=columns[2],
-            fidelity_v2=[
-                q if a == NAMED else None for a, q in zip(columns[0], columns[3])
-            ],
-            ruwe=[q if a == GAIA else None for a, q in zip(columns[0], columns[3])],
+            ruwe=columns[3],
             unreliable_astrometry=[False if a == GAIA else None for a in columns[0]],
             hipparcos_photometry_source=columns[4],
             simbad_photometry_source=columns[5],
@@ -109,20 +106,6 @@ def test_the_steps_in_order():
     assert (~found.placed).nonzero()[0].tolist() == [5, 6]
 
 
-def test_a_dr4_row_ignores_a_fidelity():
-    found = placement(
-        table(
-            astrometry_source=[GAIA, NAMED],
-            parallax=[10.0, 10.0],
-            parallax_error=[0.1, 0.1],
-            fidelity_v2=[0.2, 0.2],
-            ruwe=[1.0, 1.0],
-            unreliable_astrometry=[False, None],
-        )
-    )
-    assert found.flagged.tolist() == [False, True]
-
-
 def test_a_more_precise_measured_parallax_in_the_group_wins():
     rows = [
         # (astrometry, parallax, error, distance, lower, upper, source, method)
@@ -135,8 +118,8 @@ def test_a_more_precise_measured_parallax_in_the_group_wins():
         (SIMBAD, 10.0, 0.15, 100.0, 99.0, 101.0, "ultracoolsheet", "parallax"),
         # SIMBAD's parallax is Gaia DR2's.
         (HIPPARCOS, 10.0, 0.5, 100.0, 99.0, 101.0, "simbad-parallax", "parallax"),
-        # A distance from a prior or from a cluster stays below the parallax.
-        (GAIA, 10.0, 0.5, 100.0, 99.0, 101.0, "bailer-jones-2021", "geometric"),
+        # A distance from photometry or from a cluster stays below the parallax.
+        (GAIA, 10.0, 0.5, 100.0, 99.0, 101.0, "ultracoolsheet", "photometric"),
         (GAIA, 10.0, 0.5, 100.0, 99.0, 101.0, "hunt-reffert-2024", "cluster"),
         # Without both bounds, the group's error is unknown.
         (GAIA, 10.0, 0.5, 100.0, None, 101.0, "ultracoolsheet", "parallax"),
@@ -147,7 +130,6 @@ def test_a_more_precise_measured_parallax_in_the_group_wins():
             astrometry_source=columns[0],
             parallax=columns[1],
             parallax_error=columns[2],
-            fidelity_v2=[0.9] * len(rows),
             distance=columns[3],
             distance_lower=columns[4],
             distance_upper=columns[5],

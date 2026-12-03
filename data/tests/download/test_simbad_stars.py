@@ -3,6 +3,7 @@
 import csv
 import json
 import logging
+import os
 import re
 
 import httpx
@@ -10,13 +11,13 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from space_map_data.download.downloader import DownloadError
+from space_map_data.download.downloader import DownloadError, DownloadSkipped
 from space_map_data.download.providers.exoplanets import tap
 from space_map_data.download.providers.stars import (
     gaia_bulk,
     gaia_dr3,
-    gaia_fidelity,
     gaia_named,
+    gaia_tap,
     iau_names,
     simbad_stars,
 )
@@ -29,6 +30,7 @@ from space_map_data.download.providers.stars.simbad_stars import (
     simbad_bayer,
     star_types,
 )
+from tests.download.test_gaia_tap import Jobs
 
 OTYPEDEF = (
     "otype,path,label\n"
@@ -280,13 +282,35 @@ class TestTapRowLimit:
 GAIA_COLUMNS = [{"name": name, "datatype": "float64"} for name in gaia_dr3.COLUMNS] + [
     {"name": "source_id", "datatype": "int64"}
 ]
+DR4_NAMES = (*gaia_named.DR4_SOURCE_COLUMNS, *gaia_named.DR4_FLAG_COLUMNS)
+DR4_STRINGS = {n for n in DR4_NAMES if n.endswith("_origin")} | {"phot_variable_flag"}
+DR4_COLUMNS = [
+    {
+        "name": name,
+        "datatype": "int64"
+        if name == "source_id"
+        else "string"
+        if name in DR4_STRINGS
+        else "float64",
+    }
+    for name in DR4_NAMES
+]
 # The archive's rows without a 5σ parallax, by source_id.
 ARCHIVE = {11: "1.5", 17: ""}
 FIDELITY = {11: "0.2,-1.0"}
+# Probable DR3 -> DR4 pairs: 11 matches 111 for sure; 12 has two DR4
+# matches; 117 has a second DR3 match, 18.
+PAIRS = [(11, 111), (12, 112), (12, 113), (17, 117), (18, 117)]
+DR4_ARCHIVE = {111: "2.0"}
+
+
+def csv_rows(header: list[str], found: list[dict[str, str]]) -> str:
+    lines = [",".join(values.get(name, "") for name in header) for values in found]
+    return "\n".join([",".join(header), *lines]) + "\n"
 
 
 class TestGaiaNamedStarsDownloader:
-    """The Gaia rows of the listed stars that gaia_source leaves out."""
+    """The Gaia rows of the listed stars that the bulk downloads leave out."""
 
     @pytest.fixture
     def downloader(self, tmp_path, monkeypatch):
@@ -294,15 +318,11 @@ class TestGaiaNamedStarsDownloader:
         ident.write_text(
             "oidref,id\n1,Gaia DR3 11\n2,Gaia DR3 12\n7,Gaia DR3 17\n1,HIP 27989\n"
         )
-        columns = tmp_path / "columns.json"
-        # source_id comes last so that its own type wins.
-        declared = {c["name"]: c for c in GAIA_COLUMNS}
-        for name in ("phot_variable_flag", "libname_gspphot"):
-            declared[name] = {"name": name, "datatype": "string"}
-        columns.write_text(json.dumps(list(declared.values())))
+        dr4_columns = tmp_path / "dr4_columns.json"
+        dr4_columns.write_text(json.dumps(DR4_COLUMNS))
         monkeypatch.setattr(gaia_named, "IDENT_FILE", ident)
-        monkeypatch.setattr(gaia_named, "COLUMNS_FILE", columns)
-        monkeypatch.setattr(GaiaNamedStarsDownloader, "inputs", (ident, columns))
+        monkeypatch.setattr(gaia_named, "DR4_COLUMNS_FILE", dr4_columns)
+        monkeypatch.setattr(GaiaNamedStarsDownloader, "inputs", (ident, dr4_columns))
         monkeypatch.setattr(gaia_named, "OUT_DIR", tmp_path / "named")
         monkeypatch.setattr(gaia_bulk, "OUT_DIR", tmp_path)
         self.asked: list[list[int]] = []
@@ -312,50 +332,63 @@ class TestGaiaNamedStarsDownloader:
             body = request.content
             ids = [int(i) for i in re.findall(rb"<TD>(\d+)</TD>", body)]
             self.asked.append(ids)
-            if b"gaiaedr3_spurious" in body:
-                rows = [f"{i},{FIDELITY[i]}" for i in ids if i in FIDELITY]
-                text = "source_id,fidelity_v2,norm_dg\n" + "".join(
-                    f"{row}\n" for row in rows
+            if b"on n.dr3_source_id = u.source_id" in body:
+                lines = [f"{d3},{d4}\n" for d3, d4 in PAIRS if d3 in ids]
+                if self.cut:
+                    # A cut answer that holds one of the two pairs of 12.
+                    self.cut, lines = False, [x for x in lines if x != "12,113\n"]
+                return httpx.Response(
+                    200, text="source_id,dr4_source_id\n" + "".join(lines)
                 )
-                return httpx.Response(200, text=text)
+            if b"on n.source_id = u.source_id" in body:
+                lines = [f"{d4},{d3}\n" for d3, d4 in PAIRS if d4 in ids]
+                return httpx.Response(
+                    200, text="source_id,dr3_source_id\n" + "".join(lines)
+                )
             assert b"parallax_over_error is null" in body
-            found = [i for i in ids if i in ARCHIVE]
-            if self.cut:
-                self.cut, found = False, found[:1]
-            header = ",".join(gaia_dr3.COLUMNS)
-            lines = []
-            for i in found:
-                values = {name: "" for name in gaia_dr3.COLUMNS}
-                values |= {"source_id": str(i), "parallax": ARCHIVE[i]}
-                lines.append(",".join(values[name] for name in gaia_dr3.COLUMNS))
-            return httpx.Response(200, text="\n".join([header, *lines]) + "\n")
+            assert b"gaiadr4.all_source_flags" in body
+            found = [
+                {"source_id": str(i), "parallax": DR4_ARCHIVE[i]}
+                for i in ids
+                if i in DR4_ARCHIVE
+            ]
+            return httpx.Response(200, text=csv_rows(list(DR4_NAMES), found))
 
-        client = httpx.Client(transport=httpx.MockTransport(handler))
+        client = httpx.Client(transport=httpx.MockTransport(Jobs(handler)))
         return GaiaNamedStarsDownloader(client)
 
-    def test_writes_the_rows_and_their_fidelity(self, downloader):
-        downloader.download()
-        rows = pq.read_table(gaia_named.OUT_DIR / gaia_named.SOURCE_FILE)
-        assert rows["source_id"].to_pylist() == [11, 17]
-        assert rows["parallax"].to_pylist() == [1.5, None]
-        assert rows.schema.field("source_id").type == pa.int64()
-        assert rows.schema.field("libname_gspphot").type == pa.string()
-        fidelity = pq.read_table(gaia_named.OUT_DIR / gaia_named.FIDELITY_FILE)
-        assert fidelity.to_pydict() == {
-            "source_id": [11],
-            "fidelity_v2": pytest.approx([0.2]),
-            "norm_dg": pytest.approx([-1.0]),
-        }
-        meta = json.loads(downloader.metadata_file.read_text())
-        assert (meta["record_count"], meta["ids_sent"]) == (2, 3)
-        # A complete answer is not asked again.
-        assert self.asked == [[11, 12, 17], [11, 17]]
+    def test_skips_before_the_dr4_gaia_source_download(self, downloader):
+        gaia_named.DR4_COLUMNS_FILE.unlink()
+        with pytest.raises(DownloadSkipped, match="run gaia_source by hand"):
+            downloader.download()
+        assert self.asked == []
 
-    def test_a_cut_answer_is_completed(self, downloader, monkeypatch):
-        # One row is an answer at the row limit.
-        monkeypatch.setattr(gaia_fidelity, "DEFAULT_ROWS", 1)
+    def test_writes_the_dr4_rows_of_certain_matches(self, downloader):
+        downloader.download()
+        rows = pq.read_table(gaia_named.OUT_DIR / gaia_named.DR4_FILE)
+        found = rows.select(["source_id", "dr3_source_id", "parallax"]).to_pylist()
+        assert found == [{"source_id": 111, "dr3_source_id": 11, "parallax": 2.0}]
+        assert rows.schema.field("astrometry_origin").type == pa.string()
+        meta = json.loads(downloader.metadata_file.read_text())
+        assert (meta["ids_sent"], meta["certain_dr4_matches"]) == (3, 1)
+        assert meta["dr4_rows"] == 1
+        # A complete answer is not asked again.
+        assert self.asked == [[11, 12, 17], [111, 112, 113, 117], [111]]
+
+    def test_a_missing_column_forces_a_run(self, downloader):
+        downloader.download()
+        for path in downloader.inputs:
+            os.utime(path, (0, 0))
+        assert downloader.is_complete(None)
+        path = gaia_named.OUT_DIR / gaia_named.DR4_FILE
+        pq.write_table(pq.read_table(path).drop_columns("dr3_source_id"), path)
+        assert not downloader.is_complete(None)
+
+    def test_a_cut_pair_answer_is_asked_again_in_halves(self, downloader, monkeypatch):
+        """An id with one of its two pairs in a cut answer must not look single."""
+        monkeypatch.setattr(gaia_tap, "DEFAULT_ROWS", 3)
         self.cut = True
         downloader.download()
-        rows = pq.read_table(gaia_named.OUT_DIR / gaia_named.SOURCE_FILE)
-        assert sorted(rows["source_id"].to_pylist()) == [11, 17]
-        assert self.asked[:3] == [[11, 12, 17], [12, 17], [12]]
+        meta = json.loads(downloader.metadata_file.read_text())
+        assert meta["certain_dr4_matches"] == 1
+        assert self.asked[:3] == [[11, 12, 17], [11], [12, 17]]

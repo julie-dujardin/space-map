@@ -38,7 +38,6 @@ from space_map_data.extrasolar.sources import (
     wikidata,
 )
 from space_map_data.extrasolar.sources.distances import (
-    BAILER_JONES_2021,
     HUNT_REFFERT_2024,
     MAGELLANIC_CLOUDS,
     REYLE_2021,
@@ -46,7 +45,6 @@ from space_map_data.extrasolar.sources.distances import (
     ULTRACOOLSHEET,
 )
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3_NAMED,
     GAIA_DR4,
     BestNeighbours,
 )
@@ -87,7 +85,6 @@ DISTANCE_SOURCES = (
     ULTRACOOLSHEET,
     HUNT_REFFERT_2024,
     MAGELLANIC_CLOUDS,
-    BAILER_JONES_2021,
 )
 
 
@@ -106,7 +103,7 @@ def dr4_rows(stars: pa.Table, best: BestNeighbours) -> pa.Table:
         .append_column("unreliable_astrometry", pa.nulls(n, pa.bool_()))
     )
     mint = gaia.positionable(stars) & gaia.dr4_quality(stars)
-    return gaia.engine_rows(stars, best, mint, GAIA_DR4.release)
+    return gaia.engine_rows(stars, best, mint)
 
 
 def failing(stars: pa.Table, ids: list[int]) -> pa.Table:
@@ -121,9 +118,6 @@ def failing(stars: pa.Table, ids: list[int]) -> pa.Table:
     )
 
 
-NO_GOLDEN_SAMPLE = gaia.GoldenSample(np.zeros(0, np.int64))
-
-
 def gaia_stars(rows: list[dict]) -> pa.Table:
     """Gaia rows with every downloaded and joined column; the others are null."""
     columns = {}
@@ -132,8 +126,6 @@ def gaia_stars(rows: list[dict]) -> pa.Table:
         *gaia.ASTROPHYSICAL_COLUMNS,
         *gaia.FLAME_SPEC_COLUMNS,
         *gaia.GSPSPEC_CALIBRATED,
-        *gaia.XGBOOST_COLUMNS,
-        gaia.GOLDEN_SAMPLE,
     ):
         kind = (
             pa.int64() if name == "source_id" else POINT_SOURCE.schema.field(name).type
@@ -158,27 +150,6 @@ def gaia_star(source_id: int, ra: float, dec: float, g: float) -> dict:
         "pmdec": 0.0,
         "phot_g_mean_mag": g,
     }
-
-
-def fidelity(rows: list[tuple[int, float]]) -> pa.Table:
-    return pa.table(
-        {
-            "source_id": pa.array([r[0] for r in rows], pa.int64()),
-            "fidelity_v2": pa.array([r[1] for r in rows], pa.float32()),
-            "norm_dg": pa.array([0.0] * len(rows), pa.float32()),
-        }
-    )
-
-
-def xgboost(rows: list[tuple[int, float, bool]]) -> pa.Table:
-    """XGBoost rows: source_id, [M/H] and the vetted flag; the rest are null."""
-    columns = {"source_id": pa.array([r[0] for r in rows], pa.int64())}
-    for name in gaia.XGBOOST_COLUMNS:
-        kind = POINT_SOURCE.schema.field(name).type
-        columns[name] = pa.nulls(len(rows), kind)
-    columns["mh_xgboost"] = pa.array([r[1] for r in rows], pa.float32())
-    columns["in_vetted_rgb_sample"] = pa.array([r[2] for r in rows])
-    return pa.table(columns)
 
 
 # A DR4 region, and the DR3 chunk name of its level-8 pixels.
@@ -221,6 +192,25 @@ def gaia_source(rows: list[dict]) -> pa.Table:
     return pa.table(columns)
 
 
+GOOD_FLAGS = "0" * 58
+# One ap_rvs row of a giant in the DR4 Medium Quality sample of GSP-Spec.
+HELD_SPEC = {
+    "flags_gspspec": GOOD_FLAGS,
+    "mh_gspspec": -0.45,
+    "fem_gspspec": 0.1,
+    "teff_gspspec_calib": 4800.0,
+    "teff_gspspec_lower_calib": 4750.0,
+    "teff_gspspec_upper_calib": 4850.0,
+    "logg_gspspec_calib": 2.5,
+    "logg_gspspec_lower_calib": 2.4,
+    "logg_gspspec_upper_calib": 2.6,
+    "mh_gspspec_calib": -0.5,
+    "mh_gspspec_lower_calib": -0.55,
+    "mh_gspspec_upper_calib": -0.45,
+    "fem_gspspec_calib": 0.25,
+}
+
+
 def parameters(table: str, ids: list[int], **values: list) -> pa.Table:
     """A file of the DR4 parameter table `table`, by DR4 names; the columns
     not given are null. `values` are by stored names."""
@@ -229,6 +219,8 @@ def parameters(table: str, ids: list[int], **values: list) -> pa.Table:
         kind = POINT_SOURCE.schema.field(name).type
         upstream = gaia.DR4_NAMES.get(name, name)
         columns[upstream] = pa.array(values.get(name, [None] * len(ids)), kind)
+    for name in gaia.AP_EXTRA.get(table, ()):
+        columns[name] = pa.array(values.get(name, [None] * len(ids)), pa.float32())
     return pa.table(columns)
 
 
@@ -290,8 +282,6 @@ def dr4_reader(directory: Path, **values: Any) -> gaia.GaiaReader:
     reader = gaia.GaiaReader(
         BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
         dr4_dir=directory / "gdr4",
-        fidelity_dir=directory,
-        golden_sample=NO_GOLDEN_SAMPLE,
         workers=1,
     )
     return dataclasses.replace(reader, **values)
@@ -387,7 +377,7 @@ class TestTables:
         stored = set(POINT_SOURCE.schema.names)
         dropped = set(gaia_dr3.COLUMNS) - stored
         assert dropped == {"source_id", "parallax_over_error"}
-        assert {"fidelity_v2", "norm_dg", "epoch"} <= stored
+        assert "epoch" in stored
 
     def test_the_sources_feed_their_groups(self):
         for table in (*TABLES, METADATA):
@@ -395,7 +385,6 @@ class TestTables:
                 places = {demotion.place for demotion in group.demoted}
                 assert set(group.sources) - places <= {
                     GAIA_DR4.name,
-                    GAIA_DR3_NAMED.name,
                     HIPPARCOS.name,
                     HIPPARCOS_1997.name,
                     SIMBAD.name,
@@ -424,7 +413,6 @@ class TestTables:
             HIPPARCOS_1997.name,
             WIKIDATA_CATALOGUE_NUMBER,
             GAIA_DR4.name,
-            GAIA_DR3_NAMED.name,
         )
 
     def test_the_joined_catalogues_fill_their_groups(self):
@@ -450,7 +438,6 @@ class TestTables:
         for name in ("pastel", "gcvs"):
             assert groups[name].sources == (
                 GAIA_DR4.name,
-                GAIA_DR3_NAMED.name,
                 HIPPARCOS.name,
                 HIPPARCOS_1997.name,
             )
@@ -467,7 +454,7 @@ class TestGaiaRows:
             failing(table, [3]),
             BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64)),
         )
-        assert not set(gaia.DR3_VALUE_COLUMNS) & set(rows.column_names)
+        assert not {"fidelity_v2", "mh_xgboost"} & set(rows.column_names)
         assert rows["mint"].to_pylist() == [True, True, False]
         assert rows["catalogue_id"].to_pylist() == ["1", "2", "3"]
         assert rows["name"].to_pylist()[0] == "Gaia DR4 1"
@@ -528,6 +515,54 @@ class TestGaiaRows:
         assert rows["flags_flame_spec"].to_pylist() == [None, "0", None]
         assert reader.counts["flame_spec"] == 1
 
+    def test_dr4_calibrated_values_follow_the_dr4_cut(self, tmp_path):
+        """The DR4 Medium Quality cut on a 58-character DR4 flag chain."""
+
+        def flag(at: int, value: str) -> str:
+            return GOOD_FLAGS[:at] + value + GOOD_FLAGS[at + 1 :]
+
+        cases = [
+            ({}, -0.25, -0.5),
+            # extrapol 1 holds for [M/H]; [Fe/H] needs 0.
+            ({"flags_gspspec": flag(7, "1")}, None, -0.5),
+            # FeUpLim.
+            ({"flags_gspspec": flag(30, "1")}, None, -0.5),
+            # The uncalibrated [Fe/M] is null.
+            ({"fem_gspspec": None}, None, -0.5),
+            # The uncalibrated [M/H] is null: no [M/H], so no [Fe/H].
+            ({"mh_gspspec": None}, None, None),
+            # validVbroad is not read.
+            ({"flags_gspspec": flag(12, "9")}, -0.25, -0.5),
+            ({"flags_gspspec": flag(7, "3")}, None, None),
+            ({"flags_gspspec": flag(6, "4")}, None, None),
+            ({"flags_gspspec": flag(10, "9")}, None, None),
+            # Mflag.
+            ({"flags_gspspec": flag(14, "3")}, None, None),
+            ({"flags_gspspec": None}, None, None),
+            # A cool dwarf.
+            ({"teff_gspspec_calib": 3700.0, "logg_gspspec_calib": 4.5}, None, None),
+            ({"mh_gspspec_upper_calib": 0.0}, None, None),
+            ({"teff_gspspec_lower_calib": 4000.0}, None, None),
+        ]
+        ids = list(range(1, len(cases) + 1))
+        spec = {
+            name: [case.get(name, value) for case, _, _ in cases]
+            for name, value in HELD_SPEC.items()
+        }
+        write_dr4(
+            tmp_path,
+            [dr4_star(i, RA, DEC, 5.0) for i in ids],
+            tables={"ap_rvs": parameters("ap_rvs", ids, **spec)},
+        )
+        reader = dr4_reader(tmp_path)
+        (rows,) = reader.batches(reader.regions())
+        assert rows["feh_gspspec_calibrated"].to_pylist() == pytest.approx(
+            [feh for _, feh, _ in cases]
+        )
+        assert rows["mh_gspspec_calibrated"].to_pylist() == pytest.approx(
+            [mh for _, _, mh in cases]
+        )
+
     def test_a_missing_parameter_table_fails_before_reading(self, tmp_path):
         write_dr4(tmp_path, None)
         (tmp_path / "gdr4" / "ap_xp" / "_files.json").unlink()
@@ -543,42 +578,10 @@ class TestGaiaRows:
             [dr4_star(10 + i, RA, DEC, 5.0) for i in (1, 2, 3)],
             {11: 1, 12: 2, 13: 3},
         )
-        reader = dr4_reader(tmp_path, golden_sample=None, golden_sample_dir=tmp_path)
+        reader = dr4_reader(tmp_path)
         [rows] = list(reader.batches(reader.regions()))
-        assert not set(gaia.DR3_VALUE_COLUMNS) & set(rows.column_names)
+        assert not {"fidelity_v2", "mh_xgboost"} & set(rows.column_names)
         assert rows["mint"].to_pylist() == [True] * 3
-
-    def test_dr3_rows_join_xgboost_and_the_golden_sample(self, tmp_path):
-        """Also the stars without an XGBoost row."""
-        golden = tmp_path / "golden"
-        golden.mkdir()
-        pq.write_table(
-            pa.table(
-                {
-                    "source_id": pa.array([9, 2, 3], pa.int64()),
-                    "vtan_flag": pa.array([0, 1, 0], pa.int32()),
-                }
-            ),
-            golden / "GoldSampleObaStars.parquet",
-        )
-        reader = dr4_reader(tmp_path, golden_sample=None, golden_sample_dir=golden)
-        stars = gaia_stars([gaia_star(i, RA, DEC, 5.0) for i in (1, 2, 3)])
-        rows = reader.pass_rows(
-            stars.select(list(gaia.COLUMNS)),
-            fidelity([]),
-            gaia._no_rows(gaia.ASTROPHYSICAL_COLUMNS),
-            gaia._no_rows(gaia.FLAME_SPEC_COLUMNS),
-            xgboost([(3, -1.25, True), (1, 0.125, False)]),
-            [],
-        )
-        assert rows["mh_xgboost"].to_pylist() == [0.125, None, -1.25]
-        assert rows["in_vetted_rgb_sample"].to_pylist() == [False, None, True]
-        assert rows["in_oba_golden_sample"].to_pylist() == [False, True, True]
-
-    def test_a_missing_golden_sample_fails(self, tmp_path):
-        reader = dr4_reader(tmp_path, golden_sample=None, golden_sample_dir=tmp_path)
-        with pytest.raises(FileNotFoundError, match="GoldSampleObaStars"):
-            reader.read_golden_sample()
 
     def test_orbit_join_and_counts(self, tmp_path):
         orbits = [
@@ -1361,7 +1364,6 @@ class TestStarIngest:
         flagged = point[gaia_id(2)]
         assert flagged["astrometry_source"] == "gaia-dr4"
         assert flagged["ruwe"] == pytest.approx(2 * gaia.MAX_RUWE)
-        assert flagged["fidelity_v2"] is None
         assert flagged["v_mag"] == 6.0 and flagged["epoch"] == sky.GAIA_EPOCH
         alone = point[hip_60]
         assert alone["astrometry_source"] == "hipparcos-2007"

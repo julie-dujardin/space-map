@@ -108,17 +108,18 @@ YY_GEM = Star(1092142212, 113.654977, 31.869063, 66.311, 0.024)
 HD_284659 = Star(553914580, 70.550801, 22.942293, 8.170, 0.032)
 # Fidelity 0.188.
 GAJA = Star(17043668, 70.561262, 22.956827, 8.231, 1.128, SUSPECT)
-# Fidelity flags A, at RUWE 10.7. B's parallax is -0.3 mas, so it has only a prior.
+# The DR4 cut flags A, at RUWE 10.7. B's parallax is -0.3 mas: a cluster distance
+# places it.
 HD_58763A = Star(27000555, 111.548464, -20.402652, 4.747421, 1.602605, SUSPECT)
 HD_58763B = Star(
-    563871467, 111.548555, -20.402771, 0.21494, 0.122228, OTHER, "bailer-jones-2021"
+    563871467, 111.548555, -20.402771, 0.21494, 0.122228, OTHER, "hunt-reffert-2024"
 )
-# Each has only a prior: A's Hipparcos parallax and B's are under 5σ.
+# A's Hipparcos parallax and B's are under 5σ: a cluster distance places each.
 HD_56727A = Star(
-    22109363, 109.362129, -18.720472, 0.231341, 0.063228, OTHER, "bailer-jones-2021"
+    22109363, 109.362129, -18.720472, 0.231341, 0.063228, OTHER, "hunt-reffert-2024"
 )
 HD_56727B = Star(
-    558980275, 109.362257, -18.719691, 0.167285, 0.076832, OTHER, "bailer-jones-2021"
+    558980275, 109.362257, -18.719691, 0.167285, 0.076832, OTHER, "hunt-reffert-2024"
 )
 HD_139477 = Star(19693541, 233.83505, 60.08627, 51.22219, 0.01711)
 LP_99_392 = Star(19693552, 233.85854, 60.08471, 51.34618, 0.01929)
@@ -359,13 +360,12 @@ class TestRanks:
         assert shared.nodes[0] == pytest.approx(mean(other, GAJA))
         assert shared.counts[SYSTEMS_BY_SUSPECT] == 1
 
-    def test_a_flagged_parallax_outranks_a_prior(self):
-        """A prior from a parallax of -0.3 mas put HD 58763A at 4,147 pc."""
+    def test_a_flagged_parallax_outranks_a_group_distance(self):
         shared = tree({1: (0, [HD_58763A, HD_58763B])})
         assert shared.nodes[0] == pytest.approx(HD_58763A.parsecs)
         assert shared.counts[POINTS_OUTRANKED] == 0
 
-    def test_a_system_of_priors_still_takes_a_distance(self):
+    def test_a_system_of_group_distances_still_takes_a_distance(self):
         shared = tree({1: (0, [HD_56727A, HD_56727B])})
         assert shared.nodes[0] == pytest.approx(mean(HD_56727A, HD_56727B))
         assert shared.counts[SYSTEMS_BY_OTHER] == 1
@@ -472,7 +472,7 @@ class TestBasis:
         }
         assert methods(shared) == {"system-parallax"}
 
-    def test_flagged_parallaxes_leave_out_a_prior(self):
+    def test_flagged_parallaxes_leave_out_a_group_distance(self):
         shared = tree({1: (0, [HD_58763A, HD_58763B])})
         assert basis(shared) == {
             "distance_method": "system-flagged",
@@ -486,7 +486,7 @@ class TestBasis:
         assert basis(shared) == {
             "distance_method": "system-estimate",
             "distance_paper": 0,
-            "distance_sources": ["bailer-jones-2021"],
+            "distance_sources": ["hunt-reffert-2024"],
         }
         assert methods(shared) == {"system-estimate"}
 
@@ -563,19 +563,20 @@ def votes(rows: list[dict], orbits: pa.Table | None = None) -> pa.Table:
 
 class TestVotes:
     def test_a_gaia_error_counts_by_its_ruwe(self):
-        # A DR3 row with a good fidelity: on a DR4 row this RUWE fails the cut.
+        # The RUWE that fails the DR4 cut also inflates the error. Hipparcos
+        # saw the star, so its suspect parallax renders.
         row = point_row(
-            astrometry_source="gaia-dr3-named",
+            astrometry_source="gaia-dr4",
+            hipparcos_photometry_source="hipparcos-2007",
             parallax=374.49,
             parallax_error=0.231,
             ruwe=2.42,
-            fidelity_v2=1.0,
         )
         found = votes([row]).to_pylist()[0]
         assert found["vote"] == pytest.approx(374.49, rel=1e-5)
         assert found["vote_error"] == pytest.approx(0.231 * 2.42, rel=1e-5)
-        assert found["vote_rank"] == PARALLAX
-        assert found["vote_source"] == "gaia-dr3-named"
+        assert found["vote_rank"] == SUSPECT
+        assert found["vote_source"] == "gaia-dr4"
 
     def test_a_hipparcos_error_stands(self):
         row = point_row(
@@ -629,7 +630,7 @@ class TestVotes:
         assert found["vote_rank"] == PARALLAX
         assert found["vote_source"] == "reyle-2021"
 
-    def test_a_flagged_parallax_ranks_over_a_prior(self):
+    def test_a_flagged_parallax_ranks_over_a_group_distance(self):
         """Gaja, whose RUWE fails the DR4 cut. Hipparcos saw it."""
         row = point_row(
             parallax=8.231,
@@ -641,21 +642,20 @@ class TestVotes:
         assert found["vote_rank"] == SUSPECT
         assert found["vote_source"] == "gaia-dr4"
 
-    def test_a_prior_ranks_last(self):
-        # A DR4 row has a 5σ parallax: a weak one is a named star's.
+    def test_a_group_distance_ranks_last(self):
+        # A weak DR4 parallax, with the distance of the star's cluster.
         row = point_row(
-            astrometry_source="gaia-dr3-named",
             distance=10597.5,
             distance_lower=8000.0,
             distance_upper=13000.0,
-            distance_source="bailer-jones-2021",
-            distance_method="geometric",
+            distance_source="hunt-reffert-2024",
+            distance_method="cluster",
             parallax=-0.541,
             parallax_error=0.150,
         )
         found = votes([row]).to_pylist()[0]
         assert found["vote_rank"] == OTHER
-        assert found["vote_source"] == "bailer-jones-2021"
+        assert found["vote_source"] == "hunt-reffert-2024"
 
     def test_a_distance_with_no_error_counts_as_all_error(self):
         row = point_row(
@@ -693,7 +693,6 @@ class TestVotes:
     def test_a_committed_system_distance_is_no_fact(self):
         """Castor B in a registry: its distance is the last ingest's result."""
         row = point_row(
-            astrometry_source="gaia-dr3-named",
             distance=15.5958,
             distance_source=STAR_SYSTEMS,
             distance_method="system-parallax",
@@ -772,7 +771,7 @@ class TestPlacement:
         columns = {f.name: f for f in POINT_SOURCE.group("distance").columns}
         rows = pa.Table.from_pylist(
             [
-                {"id": 1, SOURCE_COLUMN: "bailer-jones-2021", "distance": 10.0},
+                {"id": 1, SOURCE_COLUMN: "hunt-reffert-2024", "distance": 10.0},
                 {"id": 1, SOURCE_COLUMN: "simbad-parallax", "distance": 11.0},
                 {"id": 1, SOURCE_COLUMN: STAR_SYSTEMS, "distance": 12.0},
                 {"id": 2, SOURCE_COLUMN: STAR_SYSTEMS, "distance": 12.0},

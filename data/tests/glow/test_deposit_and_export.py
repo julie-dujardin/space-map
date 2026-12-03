@@ -14,7 +14,7 @@ from space_map_data.export import glow as glow_export
 from space_map_data.export import swap
 from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.render import NODE_INFO
-from space_map_data.extrasolar.placement import GAIA_ASTROMETRY
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.galaxy.credits import PAPERS
 from space_map_data.glow import build, deposit, duplicates, form, gates, sky_map, tree
 from space_map_data.glow.grid import SkyGrid
@@ -127,13 +127,13 @@ class TestDuplicates:
                 asked.append((slug, region, columns))
                 return pa.table(
                     {
-                        "id": [1, 2, 3],
-                        "astrometry_source": [*GAIA_ASTROMETRY, "hipparcos"],
+                        "id": [1, 2],
+                        "astrometry_source": [GAIA_DR4.name, "hipparcos"],
                     }
                 )
 
         monkeypatch.setattr(duplicates, "_registry", Held())
-        assert duplicates._other_ids(7).tolist() == [3]
+        assert duplicates._other_ids(7).tolist() == [2]
         assert asked == [("point-source", 7, ["id", "astrometry_source"])]
 
 

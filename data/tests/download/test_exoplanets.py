@@ -14,10 +14,12 @@ from typing import ClassVar
 from urllib.parse import unquote_plus
 
 import httpx
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from space_map_data.constants.providers import PROVIDERS
-from space_map_data.download.downloader import DownloadError
+from space_map_data.download.downloader import DownloadError, DownloadSkipped
 from space_map_data.download.providers.exoplanets import (
     exoplanet_eu,
     gaia,
@@ -58,11 +60,15 @@ from space_map_data.download.providers.exoplanets.simbad import (
     log_coverage,
 )
 from space_map_data.download.providers.exoplanets.tap import (
+    tap_async,
     tap_join,
     tap_sync,
     tap_to_file,
     votable,
 )
+from space_map_data.download.providers.stars import gaia_named
+from space_map_data.extrasolar.sources.gaia import ap_schema
+from space_map_data.utils.paths import SOURCES_EXOPLANETS_DIR
 
 _URL = "https://tap.test/sync"
 _VOTABLE_NS = {"v": "http://www.ivoa.net/xml/VOTable/v1.3"}
@@ -70,6 +76,10 @@ _TAP_ERROR = (
     '<?xml version="1.0"?><VOTABLE><RESOURCE type="results">'
     '<INFO name="QUERY_STATUS" value="ERROR">\nTable nope is not available.\n</INFO>'
     "</RESOURCE></VOTABLE>"
+)
+_TAP_UPLOAD_FAULT = _TAP_ERROR.replace(
+    "Table nope is not available.",
+    "Can't overwrite cause with esavo.tap.upload.exceptions.UploadDBException",
 )
 _OEC = b"""<systems><system><name>Kepler-16</name>
 <binary><name>Kepler-16 (AB)</name>
@@ -79,6 +89,8 @@ _OEC = b"""<systems><system><name>Kepler-16</name>
 </binary></system>
 <system><name>Sun</name><binary><star><name>Sun</name></star></binary></system>
 </systems>"""
+from tests.download.test_gaia_tap import Jobs
+from tests.download.test_simbad_stars import DR4_COLUMNS, DR4_NAMES, csv_rows
 
 
 def _client(handler) -> httpx.Client:
@@ -103,6 +115,7 @@ def _read(path: Path) -> list[list[str]]:
 @pytest.fixture(autouse=True)
 def no_retry_pause(monkeypatch):
     monkeypatch.setattr(tap, "RETRY_PAUSE_SECONDS", 0)
+    monkeypatch.setattr(tap, "POLL_FIRST_SECONDS", 0)
 
 
 class TestVotable:
@@ -191,6 +204,55 @@ class TestTapSync:
             pytest.raises(DownloadError, match="did not answer: no answer"),
         ):
             tap_sync(client, _URL, "q")
+
+    def test_a_fault_of_the_service_is_sent_again(self):
+        answers = [_TAP_UPLOAD_FAULT, "count\n3\n"]
+        with _client(lambda _: httpx.Response(200, text=answers.pop(0))) as client:
+            assert tap_sync(client, _URL, "q") == "count\n3\n"
+        assert answers == []
+
+
+class TestTapAsync:
+    """A query runs as a job, which is deleted however it ends."""
+
+    _ASYNC = "https://tap.test/async"
+
+    def test_returns_the_csv_body(self):
+        service = Jobs(
+            lambda _: httpx.Response(200, text="count\n3\n"),
+            waiting=("QUEUED", "EXECUTING"),
+        )
+        with _client(service) as client:
+            assert tap_async(client, self._ASYNC, "q", upload=b"<V/>") == "count\n3\n"
+        assert service.deleted == service.jobs == [f"{self._ASYNC}/0"]
+
+    def test_a_failed_job_raises_with_the_reason(self):
+        service = Jobs(lambda _: httpx.Response(200, text=_TAP_ERROR))
+        with (
+            _client(service) as client,
+            pytest.raises(DownloadError, match="Table nope is not available"),
+        ):
+            tap_async(client, self._ASYNC, "q")
+        assert service.deleted == service.jobs == [f"{self._ASYNC}/0"]
+
+    def test_a_fault_of_the_service_is_sent_again(self):
+        answers = [_TAP_UPLOAD_FAULT, "count\n3\n"]
+        service = Jobs(lambda _: httpx.Response(200, text=answers.pop(0)))
+        with _client(service) as client:
+            assert tap_async(client, self._ASYNC, "q") == "count\n3\n"
+        assert service.deleted == service.jobs == [f"{self._ASYNC}/{n}" for n in (0, 1)]
+
+    def test_a_job_past_its_deadline_raises(self, monkeypatch):
+        monkeypatch.setattr(tap, "JOB_SECONDS", 0)
+        service = Jobs(
+            lambda _: httpx.Response(200, text="count\n3\n"), waiting=("QUEUED",)
+        )
+        with (
+            _client(service) as client,
+            pytest.raises(DownloadError, match="still QUEUED"),
+        ):
+            tap_async(client, self._ASYNC, "q")
+        assert service.deleted == service.jobs
 
 
 class TestTapToFile:
@@ -472,9 +534,11 @@ class TestInputReader:
         monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (tmp_path / "ids.csv",))
         downloader = ExoplanetGaiaDownloader(_answer(200, ""))
         (tmp_path / "ids.csv").write_text("Gaia DR3 5")
-        for name in gaia.FILES:
-            (out / name).write_text("source_id\n")
-        (out / gaia.ASTROPHYSICAL_FILE).write_text(",".join(ASTROPHYSICAL_HEADER))
+        (out / gaia.ORBIT_FILE).write_text("source_id\n")
+        names = {gaia.SOURCE_FILE: gaia_named.SOURCE_COLUMNS}
+        names |= {gaia.AP_FILES[t]: ap_schema(t).names for t in gaia.AP_FILES}
+        for name, columns in names.items():
+            pq.write_table(pa.table({c: pa.nulls(0) for c in columns}), out / name)
         downloader._save_metadata(_URL, 1, complete=True)
         return downloader
 
@@ -646,139 +710,129 @@ class TestGaiaIds:
         assert dr3 == [5, 20]
 
 
-# The astrophysical parameters as the archive answers them for one source.
-ASTROPHYSICAL_HEADER = ["source_id", *gaia.ASTROPHYSICAL_COLUMNS]
-ASTROPHYSICAL_ROW = [
-    "6",
-    "1.1",
-    "1.0",
-    "1.2",
-    *[""] * (len(gaia.ASTROPHYSICAL_COLUMNS) - 3),
-]
-
-
 class TestGaiaDownload:
-    """The orbit table holds each solution once, under the table's header."""
+    """DR2 ids chain to DR3, DR3 ids to their certain DR4 match."""
 
     queries: ClassVar[dict[str, list[str]]] = {}
 
     @classmethod
     def _handler(cls, request: httpx.Request) -> httpx.Response:
         query, sent = _sent(request)
-        orbits = "source_id,nss_solution_type\n"
         if "dr2_neighbourhood" in query:
             body = "dr2_source_id,dr3_source_id\n" + "".join(f"{i},6\n" for i in sent)
-        elif "external.xgboost_table1" in query:
-            cls.queries["xgboost"] = sent
-            body = (
-                "source_id,mh_xgboost,teff_xgboost,logg_xgboost,catwise_w1,catwise_w2,"
-                "in_training_sample,vetted_id\n"
-                "6,-0.2,5700.0,4.4,9.1,9.2,false,6\n"
-            )
-        elif "gaiadr3.astrophysical_parameters_supp" in query:
-            cls.queries["flame_spec"] = sent
-            body = "source_id,mass_flame_spec,flags_flame_spec\n6,1.1,0\n"
-        elif "gaiadr3.astrophysical_parameters" in query:
-            cls.queries["astrophysical_parameters"] = sent
-            body = f"{','.join(ASTROPHYSICAL_HEADER)}\n{','.join(ASTROPHYSICAL_ROW)}\n"
-        elif "gaiadr3.gaia_source" in query:
+        elif "on n.dr3_source_id = u.source_id" in query:
+            cls.queries["by_dr3"] = sent
+            body = "source_id,dr4_source_id\n5,105\n6,106\n"
+        elif "on n.source_id = u.source_id" in query:
+            body = "source_id,dr3_source_id\n105,5\n106,6\n"
+        elif "gaiadr4.nss_two_body_orbit as o" in query:
+            assert "'OrbitalPoorlyConstrained'" in query and "not in" in query
+            body = "source_id,solution_type\n105,SB1\n"
+        elif "gaiadr4.vari_planetary_transit" in query:
+            body = "source_id\n8\n"
+        elif "gaiadr4.gaia_source" in query:
             cls.queries["gaia_source"] = sent
             assert "parallax_over_error <= 5.0" in query
-            body = "source_id,parallax_over_error\n6,1.5\n"
-        elif "gaiaedr3_spurious" in query:
-            cls.queries["fidelity"] = sent
-            body = "source_id,fidelity_v2,norm_dg\n6,0.7,0.1\n"
-        elif "nss_two_body_orbit as o" in query:
-            body = orbits + "5,OrbitalTargetedSearch\n5,SB1\n"
-        elif "nss_solution_type like" in query:
-            body = (
-                orbits + "5,OrbitalTargetedSearch\n6,OrbitalTargetedSearchValidated\n"
-            )
+            body = csv_rows(list(DR4_NAMES), [{"source_id": "106", "parallax": "0.5"}])
         else:
-            body = "source_id\n8\n"
+            [table] = [t for t in gaia.AP_FILES if f"gaiadr4.{t} as a" in query]
+            cls.queries[table] = sent
+            if table == "ap_rvs":
+                assert "left outer join gaiadr4.ap_chem as c" in query
+                assert "c.fem_gspspec_calib" in query
+            names = ap_schema(table).names
+            body = ",".join(names) + "\n106" + "," * (len(names) - 1) + "\n"
         return httpx.Response(200, text=body)
 
-    def test_download(self, monkeypatch, tmp_path):
+    def _downloader(self, monkeypatch, tmp_path) -> ExoplanetGaiaDownloader:
         ids = tmp_path / "ids.csv"
         ids.write_text("1,HD 1|Gaia DR3 5|Gaia DR2 10\n")
+        columns = tmp_path / "dr4_columns.json"
+        columns.write_text(json.dumps(DR4_COLUMNS))
         monkeypatch.setattr(gaia, "OUT_DIR", tmp_path / "gaia")
-        monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (ids,))
+        monkeypatch.setattr(gaia_named, "DR4_COLUMNS_FILE", columns)
+        monkeypatch.setattr(ExoplanetGaiaDownloader, "id_files", (ids,))
+        monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (ids, columns))
+        return ExoplanetGaiaDownloader(_client(Jobs(self._handler)))
 
-        ExoplanetGaiaDownloader(_client(self._handler)).download()
+    def test_download(self, monkeypatch, tmp_path):
+        self._downloader(monkeypatch, tmp_path).download()
 
         out = tmp_path / "gaia"
         assert _read(out / "dr2_neighbourhood.csv") == [
             ["dr2_source_id", "dr3_source_id"],
             ["10", "6"],
         ]
-        # The DR3 ids and the DR3 neighbours of the DR2 ids.
+        # The DR3 ids and the DR3 neighbours of the DR2 ids; the weak DR4 rows.
         assert self.queries == {
-            "gaia_source": ["5", "6"],
-            "fidelity": ["6"],
-            "astrophysical_parameters": ["6"],
-            "flame_spec": ["6"],
-            "xgboost": ["6"],
+            "by_dr3": ["5", "6"],
+            "gaia_source": ["105", "106"],
+            **{table: ["106"] for table in gaia.AP_FILES},
         }
-        assert _read(out / gaia.SOURCE_FILE) == [
-            ["source_id", "parallax_over_error"],
-            ["6", "1.5"],
+        rows = pq.read_table(out / gaia.SOURCE_FILE)
+        assert rows.select(["source_id", "dr3_source_id"]).to_pylist() == [
+            {"source_id": 106, "dr3_source_id": 6}
         ]
-        assert _read(out / gaia.FIDELITY_FILE) == [
-            ["source_id", "fidelity_v2", "norm_dg"],
-            ["6", "0.7", "0.1"],
-        ]
-        assert _read(out / gaia.ASTROPHYSICAL_FILE) == [
-            ASTROPHYSICAL_HEADER,
-            ASTROPHYSICAL_ROW,
-        ]
-        assert _read(out / gaia.FLAME_SPEC_FILE) == [
-            ["source_id", "mass_flame_spec", "flags_flame_spec"],
-            ["6", "1.1", "0"],
-        ]
-        # The id of the joined row becomes the flag.
-        assert _read(out / gaia.XGBOOST_FILE) == [
-            gaia.XGBOOST_HEADER,
-            ["6", "-0.2", "5700.0", "4.4", "9.1", "9.2", "false", "true"],
-        ]
-        assert _read(out / "nss_two_body_orbit.csv") == [
-            ["source_id", "nss_solution_type"],
-            ["5", "OrbitalTargetedSearch"],
-            ["5", "SB1"],
-            ["6", "OrbitalTargetedSearchValidated"],
+        for name in gaia.AP_FILES.values():
+            assert pq.read_table(out / name)["source_id"].to_pylist() == [106]
+        assert _read(out / gaia.ORBIT_FILE) == [
+            ["source_id", "solution_type", "dr3_source_id"],
+            ["105", "SB1", "5"],
         ]
         assert _read(out / "vari_planetary_transit.csv") == [["source_id"], ["8"]]
 
+    def test_writes_apart_from_the_dr3_files(self):
+        """Older checkouts read DR3 files of the same names in `gaia/`."""
+        assert gaia.OUT_DIR.relative_to(SOURCES_EXOPLANETS_DIR) == Path("gaia", "gdr4")
+
+    def test_skips_before_the_dr4_gaia_source_download(self, monkeypatch, tmp_path):
+        downloader = self._downloader(monkeypatch, tmp_path)
+        gaia_named.DR4_COLUMNS_FILE.unlink()
+        with pytest.raises(DownloadSkipped, match="run gaia_source by hand"):
+            downloader.download()
+        assert not any((tmp_path / "gaia").iterdir())
+
     def test_a_missing_file_forces_a_run(self, monkeypatch, tmp_path):
-        ids = tmp_path / "ids.csv"
-        ids.write_text("1,HD 1|Gaia DR3 5|Gaia DR2 10\n")
-        monkeypatch.setattr(gaia, "OUT_DIR", tmp_path / "gaia")
-        monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (ids,))
-        downloader = ExoplanetGaiaDownloader(_client(self._handler))
+        downloader = self._downloader(monkeypatch, tmp_path)
         downloader.download()
-        os.utime(ids, (0, 0))
+        for path in downloader.inputs:
+            os.utime(path, (0, 0))
         assert downloader.is_complete(None)
-        (tmp_path / "gaia" / gaia.ASTROPHYSICAL_FILE).unlink()
+        (tmp_path / "gaia" / gaia.AP_FILES["ap_xp"]).unlink()
         assert not downloader.is_complete(None)
 
-    def test_a_missing_astrophysical_column_forces_a_run(self, monkeypatch, tmp_path):
-        ids = tmp_path / "ids.csv"
-        ids.write_text("1,HD 1|Gaia DR3 5|Gaia DR2 10\n")
-        monkeypatch.setattr(gaia, "OUT_DIR", tmp_path / "gaia")
-        monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (ids,))
-        downloader = ExoplanetGaiaDownloader(_client(self._handler))
+    @pytest.mark.parametrize("name", [gaia.SOURCE_FILE, gaia.AP_FILES["ap_rvs"]])
+    def test_a_missing_column_forces_a_run(self, monkeypatch, tmp_path, name):
+        downloader = self._downloader(monkeypatch, tmp_path)
         downloader.download()
-        os.utime(ids, (0, 0))
-        file = tmp_path / "gaia" / gaia.ASTROPHYSICAL_FILE
-        file.write_text("source_id,radius_gspphot\n6,1.1\n")
+        for path in downloader.inputs:
+            os.utime(path, (0, 0))
+        path = tmp_path / "gaia" / name
+        rows = pq.read_table(path)
+        pq.write_table(rows.drop_columns(rows.column_names[-1]), path)
         assert not downloader.is_complete(None)
+
+    def test_no_certain_match_writes_an_empty_orbit_file(self, monkeypatch, tmp_path):
+        downloader = self._downloader(monkeypatch, tmp_path)
+        none = pa.table({"source_id": pa.array([], pa.int64())})
+        none = none.append_column("dr3_source_id", pa.array([], pa.int64()))
+        monkeypatch.setattr(gaia_named, "certain_matches", lambda *_: none)
+        downloader.download()
+        assert _read(tmp_path / "gaia" / gaia.ORBIT_FILE) == [
+            ["source_id", "dr3_source_id"]
+        ]
+
+    def test_a_transit_answer_at_the_row_limit_fails(self, monkeypatch, tmp_path):
+        downloader = self._downloader(monkeypatch, tmp_path)
+        monkeypatch.setattr(gaia, "TRANSIT_MAX_ROWS", 1)
+        with pytest.raises(DownloadError, match="reached 1 rows"):
+            downloader.download()
 
     def test_input_without_a_gaia_id_raises(self, monkeypatch, tmp_path):
-        ids = tmp_path / "ids.csv"
-        ids.write_text("1,HD 1|TIC 3\n")
-        monkeypatch.setattr(gaia, "OUT_DIR", tmp_path / "gaia")
-        monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (ids,))
+        downloader = self._downloader(monkeypatch, tmp_path)
+        downloader.id_files[0].write_text("1,HD 1|TIC 3\n")
         with pytest.raises(DownloadError, match="No id to send"):
-            ExoplanetGaiaDownloader(_client(self._handler)).download()
+            downloader.download()
 
 
 def _xlsx(rows: list[list[str]]) -> bytes:

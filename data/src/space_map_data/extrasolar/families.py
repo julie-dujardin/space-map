@@ -44,7 +44,8 @@ SPECTRAL_COLUMNS = (
     "simbad_system_otype",
     "phot_bp_mean_mag",
     "phot_rp_mean_mag",
-    "classprob_dsc_combmod_whitedwarf",
+    "spectraltype_espels",
+    "flags_espels_spectraltype",
     "parallax",
     "parallax_error",
     "distance",
@@ -55,17 +56,10 @@ FLAME_RUNS = ("_spec", "")
 COLUMNS = (
     "id",
     *dict.fromkeys((*SPECTRAL_COLUMNS, *OTYPES, *CANDIDATE_OTYPES)),
-    "spectraltype_esphs",
-    "flags_esphs",
-    "in_oba_golden_sample",
     "classlabel_espels",
     "teff_esphs",
     "logg_esphs",
-    *(
-        f"{name}_flame{run}"
-        for run in FLAME_RUNS
-        for name in ("evolstage", "mass", "flags")
-    ),
+    *(f"{name}_flame{run}" for run in FLAME_RUNS for name in ("evolstage", "mass")),
     "vartype_gcvs",
     "class_spicy",
     "type_atnf",
@@ -354,20 +348,19 @@ def _numbers(rows: pa.Table, name: str) -> np.ndarray:
 
 
 def _flame_stage(rows: pa.Table) -> np.ndarray:
-    """The FLAME stage code of each row, from the first run whose fit holds."""
+    """The FLAME stage code of each row, from the first run whose fit holds.
+
+    The flag digits gate nothing: "a non-zero flag does not mean that the
+    result is bad or should be discarded" (Gaia DR4 documentation,
+    Sect. 16.3.5.7). A digit D that removes a value leaves it null.
+    """
     bounds = np.array([bound for bound, _ in rules.FLAME_STAGES])
     codes = np.array([STAGE_CODE[stage] for _, stage in rules.FLAME_STAGES])
     out = np.zeros(rows.num_rows, np.int64)
     for run in reversed(FLAME_RUNS):
         stage = _numbers(rows, f"evolstage_flame{run}")
         mass = _numbers(rows, f"mass_flame{run}")
-        giant = pc.equal(
-            pc.utf8_slice_codeunits(rows[f"flags_flame{run}"], 0, 1), "1"
-        ).fill_null(False)
-        giant = giant.to_numpy(zero_copy_only=False)
-        low, high = rules.FLAME_GIANT_MASS
-        holds = ~np.isnan(mass) & (~giant | ((mass >= low) & (mass <= high)))
-        holds &= stage >= rules.FLAME_MIN_STAGE
+        holds = ~np.isnan(mass) & (stage >= rules.FLAME_MIN_STAGE)
         at = np.minimum(np.searchsorted(bounds, stage, side="right"), bounds.size - 1)
         out = np.where(holds, codes[at], out)
     return out
@@ -382,20 +375,22 @@ def _colour(rows: pa.Table) -> np.ndarray:
     return _numbers(rows, "phot_bp_mean_mag") - _numbers(rows, "phot_rp_mean_mag")
 
 
-def _dsc_white_dwarf(rows: pa.Table, *, unplaced: bool = False) -> np.ndarray:
-    """The rows that Gaia's DSC finds a white dwarf, below the white-dwarf
-    line (`_absolute_g`). A row with no absolute G counts as `unplaced`."""
+def _gaia_white_dwarf(rows: pa.Table, *, unplaced: bool = False) -> np.ndarray:
+    """The rows that ESP-ELS tags a white dwarf, below the white-dwarf line
+    (`_absolute_g`). A row with no absolute G counts as `unplaced`."""
     line = rules.WHITE_DWARF_INTERCEPT + rules.WHITE_DWARF_SLOPE * _colour(rows)
     absolute = _absolute_g(rows)
     below = np.where(np.isnan(absolute), unplaced, absolute > line)
-    found = _numbers(rows, "classprob_dsc_combmod_whitedwarf")
-    return below & (found > rules.MIN_WHITE_DWARF_PROBABILITY)
+    tagged = _isin(rows["spectraltype_espels"], frozenset({rules.WHITE_DWARF_TAG}))
+    return (
+        below & tagged & _isin(rows["flags_espels_spectraltype"], rules.ESP_QUALITIES)
+    )
 
 
 def _red(rows: pa.Table) -> np.ndarray:
     """The rows that Gaia finds red and not a white dwarf. With no distance
-    the line cannot rule DSC out, so DSC alone keeps the white dwarf."""
-    return (_colour(rows) > rules.SYSTEM_WHITE_DWARF_MAX_BP_RP) & ~_dsc_white_dwarf(
+    the line cannot rule ESP-ELS out, so its tag alone keeps the white dwarf."""
+    return (_colour(rows) > rules.SYSTEM_WHITE_DWARF_MAX_BP_RP) & ~_gaia_white_dwarf(
         rows, unplaced=True
     )
 
@@ -448,19 +443,15 @@ def _esphs_stage(
 
 def _esp_letter(rows: pa.Table) -> np.ndarray:
     """The letter code of each ESP-ELS tag whose quality holds."""
-    quality = pc.utf8_slice_codeunits(rows["flags_esphs"], 1, 2).fill_null("")
-    keys = pc.binary_join_element_wise(rows["spectraltype_esphs"], quality, "/")
+    quality = rows["flags_espels_spectraltype"].fill_null("")
+    keys = pc.binary_join_element_wise(rows["spectraltype_espels"], quality, "/")
 
     def code(key: str) -> tuple[int]:
         tag, digit = key.split("/")
         letter, holds = rules.ESP_LETTERS.get(tag, (None, frozenset()))
         return (LETTER_CODE[letter] if letter is not None and digit in holds else 0,)
 
-    codes = _by_value(keys, code, (0,))[:, 0].astype(np.int64)
-    golden = rows["in_oba_golden_sample"].fill_null(False)
-    golden = golden.to_numpy(zero_copy_only=False)
-    needs = np.isin(codes, [LETTER_CODE[letter] for letter in rules.GOLDEN_LETTERS])
-    return np.where(needs & ~golden, 0, codes)
+    return _by_value(keys, code, (0,))[:, 0].astype(np.int64)
 
 
 # A bit for each object type of a conflict rule.
@@ -613,7 +604,7 @@ def masks(
     fixed |= np.where(mk_letter > 0, rules.LETTER, 0)
     fixed |= np.where(stage_known > 0, rules.STAGE, 0)
     els = _masks(rows["classlabel_espels"], rules.ELS_FAMILIES)
-    white_dwarf = _dsc_white_dwarf(rows)
+    white_dwarf = _gaia_white_dwarf(rows)
     spicy = _masks(rows["class_spicy"], rules.SPICY_FAMILIES)
     labels = np.zeros(n, np.uint64)
     # Of two labels that state the same, the first in this order counts.

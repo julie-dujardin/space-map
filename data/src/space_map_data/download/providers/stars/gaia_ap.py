@@ -79,7 +79,11 @@ AP_XP_COLUMNS = (
 GSPSPEC_COLUMNS = (
     *_bounded("mh_gspspec", "logg_gspspec"),
     # The calibrated bounds are named `<name>_lower_calib`.
-    *(f"{name}_gspspec{bound}_calib" for name in ("mh", "logg") for bound in BOUNDS),
+    *(
+        f"{name}_gspspec{bound}_calib"
+        for name in ("teff", "logg", "mh")
+        for bound in BOUNDS
+    ),
     "flags_gspspec",
 )
 AP_RVS_COLUMNS = ("source_id", *GSPSPEC_COLUMNS, *flame("_spec"))

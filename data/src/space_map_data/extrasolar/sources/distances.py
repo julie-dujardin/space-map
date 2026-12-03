@@ -27,23 +27,23 @@ matches by position could take it.
   of at least 0.5, and its cluster is open, globular or too far to classify.
   A star in two such clusters takes the one with the higher probability. It
   takes a row only where the render does not place it by its own parallax:
-  it is a named row, which has no 5σ parallax, its certain DR4 match has no
-  5σ parallax, or its DR4 row fails the cut against spurious stars. The
+  it is a weak named row, which has no 5σ parallax, its certain DR4 match has
+  no 5σ parallax, or its DR4 row fails the cut against spurious stars. The
   positions are at J2016.0, with proper motions. No licence is stated; the
   article is CC BY 4.0, and the values derive from Gaia.
 - MAGELLANIC_CLOUDS: the distance of the host cloud, LMC 49.59 kpc
   (Pietrzyński et al. 2019, Nature 567, 200) and SMC 62.44 kpc (Graczyk et
-  al. 2020, ApJ 904, 13), for the gaia_named rows that pass the selection of
+  al. 2020, ApJ 904, 13), for the weak named rows that pass the selection of
   Gaia Collaboration, Luri et al. 2021 (A&A 649, A7). Their proper-motion
   ellipse is fitted to the full Gaia data; here it is the mean and spread of
   their clean samples, with no correlation. The bounds are the error of the
   cloud's distance, not the depth of the cloud.
-- BAILER_JONES_2021: the geometric distance of Bailer-Jones et al. 2021,
-  AJ 161, 147, for the gaia_named rows. The values derive from Gaia, CC BY-NC
-  3.0 IGO.
-- SIMBAD_PARALLAX: the parallax that SIMBAD gives a gaia_named row, where it
+- SIMBAD_PARALLAX: the parallax that SIMBAD gives a weak named row, where it
   is 5σ. Such a row has no 5σ Gaia parallax, so this one is another
   measurement. ODbL, as SIMBAD.
+
+The weak named rows are the DR4 rows without a 5σ parallax of the SIMBAD stars
+and planet hosts (`gaia.unclaimed`), keyed by their DR3 id.
 """
 
 import csv
@@ -56,15 +56,10 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.parquet as pq
 
 from space_map_data.download.cds import README, byte_by_byte, read_fixed_width
-from space_map_data.download.providers.stars import (
-    bailer_jones,
-    gaia_bulk,
-    ultracoolsheet,
-)
 from space_map_data.download.providers.stars import cds as cds_stars
+from space_map_data.download.providers.stars import gaia_bulk, ultracoolsheet
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.match import PositionMatcher
@@ -107,9 +102,6 @@ HUNT_REFFERT_2024 = Source(
 )
 MAGELLANIC_CLOUDS = Source(
     name="magellanic-clouds", catalogue="magellanic-clouds", release="2021", home=1
-)
-BAILER_JONES_2021 = Source(
-    name="bailer-jones-2021", catalogue="bailer-jones", release="2021", home=1
 )
 SIMBAD_PARALLAX = Source(
     name="simbad-parallax", catalogue="simbad", release="parallax", home=1
@@ -162,7 +154,7 @@ MAX_PM_CHI2 = 9.21
 @dataclass(frozen=True)
 class StoredGaia:
     """The Gaia DR3 stars that the ingest stores: those that a DR4 row claims,
-    and the named rows."""
+    and the weak named rows."""
 
     named: np.ndarray
     # Whether a positionable DR4 row claims each DR3 id.
@@ -538,7 +530,7 @@ def _named_column(stars: pa.Table, name: str) -> np.ndarray:
 
 
 def magellanic_rows(named: pa.Table) -> pa.Table:
-    """The rows of the gaia_named stars that belong to a Magellanic Cloud."""
+    """The rows of the weak named stars that belong to a Magellanic Cloud."""
     ra, dec = _named_column(named, "ra"), _named_column(named, "dec")
     found = cloud_of(
         ra,
@@ -570,29 +562,8 @@ def magellanic_rows(named: pa.Table) -> pa.Table:
     )
 
 
-def bailer_jones_rows(
-    named: pa.Table, path: Path = bailer_jones.OUT_DIR / bailer_jones.OUT_FILE
-) -> pa.Table:
-    """The geometric distances of the gaia_named stars, at their positions."""
-    found = pq.read_table(path)
-    at = pc.index_in(found["source_id"], value_set=named["source_id"])
-    found = found.filter(pc.is_valid(at))
-    at = at.drop_null()
-    return rows(
-        named["ra"].take(at).to_numpy(),
-        named["dec"].take(at).to_numpy(),
-        [(*GAIA_DR3, str(i)) for i in found["source_id"].to_pylist()],
-        found["r_med_geo"].to_numpy(zero_copy_only=False),
-        found["r_lo_geo"].to_numpy(zero_copy_only=False),
-        found["r_hi_geo"].to_numpy(zero_copy_only=False),
-        ["geometric"] * found.num_rows,
-        lower_percentile=16,
-        upper_percentile=84,
-    )
-
-
 def simbad_parallax_rows(stars: SimbadList, named: pa.Table) -> pa.Table:
-    """The 5σ SIMBAD parallaxes of the gaia_named stars, at their positions.
+    """The 5σ SIMBAD parallaxes of the weak named stars, at their positions.
     Of two objects with one Gaia DR3 id, the smaller relative error wins."""
     at = {source_id: i for i, source_id in enumerate(named["source_id"].to_pylist())}
     best: dict[int, tuple[float, float]] = {}

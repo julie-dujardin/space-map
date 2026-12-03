@@ -328,6 +328,10 @@ def _point_rows(*stars: dict, binary: tuple[int, ...] = ()) -> pa.Table:
     )
 
 
+# The ESP-ELS tag of a white dwarf.
+WD_TAG = {"spectraltype_espels": "WD", "flags_espels_spectraltype": "1"}
+
+
 def _dwarf(**more) -> dict:
     """A single FGK dwarf at 10 pc: BP − RP 0.8, absolute G 5, parallax 1%."""
     return {
@@ -339,7 +343,6 @@ def _dwarf(**more) -> dict:
         "phot_rp_mean_mag": 4.6,
         "ruwe": 1.0,
         "non_single_star": 0,
-        "in_oba_golden_sample": False,
         "teff_gspphot": 5704.0,
         "teff_gspphot_lower": 5650.0,
         "teff_gspphot_upper": 5760.0,
@@ -358,14 +361,14 @@ class TestTiers:
     def test_the_four_tiers(self):
         found = self._read(
             _dwarf(feh_pastel=0.1),
-            _dwarf(mh_xgboost=0.1),
+            _dwarf(feh_pastel=0.1, parallax_error=15.0),
             _dwarf(feh_pastel=0.1, non_single_star=1),
             _dwarf(),
         )
         assert found.tier.tolist() == [1, 2, 3, 3]
         assert found.chosen.feh_source.tolist() == [
             metallicity.PASTEL,
-            metallicity.XP,
+            metallicity.PASTEL,
             metallicity.PASTEL,
             inputs.ASSUMED_SOLAR,
         ]
@@ -403,14 +406,34 @@ class TestTiers:
         assert placement.placement(_point_rows(_dwarf(**suspect))).by_suspect[0]
         assert found.tier.tolist() == [3, inputs.NO_TIER]
 
-    def test_gspphot_metallicity_counts_as_none(self):
-        found = self._read(_dwarf(mh_gspphot=-0.3))
-        assert found.tier.tolist() == [3]
-        assert found.chosen.feh_source.tolist() == [inputs.ASSUMED_SOLAR]
+    def test_gspphot_metallicity_gives_tier_2_at_most(self):
+        """DR4 calls it usable, with systematic offsets of about 0.25 dex."""
+        found = self._read(
+            _dwarf(mh_gspphot=-0.3, mh_gspphot_lower=-0.35, mh_gspphot_upper=-0.25),
+            _dwarf(mh_gspphot=-0.3, mh_gspphot_lower=-0.9, mh_gspphot_upper=0.3),
+        )
+        assert found.tier.tolist() == [2, 2]
+        assert found.chosen.feh_source.tolist() == [metallicity.GSPPHOT] * 2
+        assert found.chosen.feh.tolist() == pytest.approx([-0.3, -0.3])
+        assert found.chosen.sigma_feh.tolist() == pytest.approx(
+            [inputs.GSPPHOT_SIGMA, 0.6]
+        )
+
+    def test_an_oba_star_has_a_wider_gspphot_floor(self):
+        hot = {"phot_bp_mean_mag": 5.05, "phot_rp_mean_mag": 4.95}
+        found = self._read(
+            _dwarf(
+                mh_gspphot=-0.3, mh_gspphot_lower=-0.35, mh_gspphot_upper=-0.25, **hot
+            )
+        )
+        assert found.chosen.feh_source.tolist() == [metallicity.GSPPHOT]
+        assert found.chosen.sigma_feh.tolist() == pytest.approx(
+            [inputs.OBA_GSPPHOT_SIGMA]
+        )
 
     def test_stars_with_no_tier(self):
         found = self._read(
-            _dwarf(classprob_dsc_combmod_whitedwarf=0.9, phot_g_mean_mag=12.0),
+            _dwarf(**WD_TAG, phot_g_mean_mag=12.0),
             _dwarf(spicy_id=5),
             _dwarf(simbad_otype="TT*"),
             _dwarf(
@@ -432,7 +455,7 @@ class TestTiers:
 
     def test_a_white_dwarf_lies_below_the_main_sequence(self):
         found = self._read(
-            _dwarf(classprob_dsc_combmod_whitedwarf=0.9),
+            _dwarf(**WD_TAG),
             _dwarf(simbad_otype="WD*"),
             _dwarf(simbad_otype="Psr"),
         )
@@ -644,19 +667,12 @@ class TestFallbacks:
     def test_the_teff_order(self):
         no_gaia = {"teff_gspphot": None}
         found = self._read(
-            _dwarf(
-                teff_xgboost=5600.0,
-                teff_apogee=5650.0,
-                teff_apogee_error=50.0,
-                **no_gaia,
-            ),
-            _dwarf(teff_xgboost=5600.0, **no_gaia),
+            _dwarf(teff_apogee=5650.0, teff_apogee_error=50.0, **no_gaia),
             _dwarf(**no_gaia, b_v=0.665, b_v_error=0.005),
-            _dwarf(teff_xgboost=5600.0),
+            _dwarf(teff_apogee=5650.0, teff_apogee_error=50.0),
         )
         assert found.chosen.teff_source.tolist() == [
             inputs.APOGEE,
-            inputs.XP,
             photometry.CASAGRANDE_2010,
             inputs.GSPPHOT,
         ]
@@ -759,8 +775,15 @@ class TestMetallicity:
             metallicity.PASTEL,
         )
 
-    def test_an_oba_star_takes_spectra_of_hot_stars_only(self):
-        assert self._choose(metallicity.OBA, mh_xgboost=0.1)[1] is None
+    def test_an_oba_star_takes_gspphot_only_below_g_16(self):
+        """DR4 validates the GSP-Phot [M/H] of hot stars only for G < 16."""
+
+        def source(g: float | None) -> str | None:
+            return self._choose(metallicity.OBA, mh_gspphot=0.1, phot_g_mean_mag=g)[1]
+
+        assert source(15.9) == metallicity.GSPPHOT
+        assert source(16.0) is None
+        assert source(None) is None
         assert self._choose(metallicity.OBA, feh_xhip=0.1, feh_xhip_quality="B")[1] == (
             metallicity.XHIP
         )
@@ -771,20 +794,15 @@ class TestMetallicity:
         assert quiet[1] == metallicity.LAMOST
         assert active[1] is None
 
-    def test_gspspec_holds_on_the_medium_cut(self):
-        good = "0" * 6 + "3" + "0" * 34
-        bad = "0" * 12 + "1" + "0" * 28
-        values = {
-            "mh_gspspec": 0.0,
-            "mh_gspspec_calibrated": 0.05,
-            "fem_gspspec": 0.0,
-            "feh_gspspec_calibrated": 0.08,
-        }
-        assert self._choose(metallicity.GIANT, flags_gspspec=good, **values) == (
+    def test_gspspec_takes_the_calibrated_values_that_the_ingest_kept(self):
+        """The ingest drops a calibrated value that fails the DR4 cut."""
+        raw = {"mh_gspspec": 0.0, "fem_gspspec": 0.0}
+        kept = {"mh_gspspec_calibrated": 0.05, "feh_gspspec_calibrated": 0.08}
+        assert self._choose(metallicity.GIANT, **raw, **kept) == (
             pytest.approx(0.08),
             metallicity.GSPSPEC,
         )
-        assert self._choose(metallicity.GIANT, flags_gspspec=bad, **values)[1] is None
+        assert self._choose(metallicity.GIANT, **raw)[1] is None
 
 
 # The stars of the panel's rules, which metallicity.test.ts reads too.
@@ -925,7 +943,7 @@ class TestTable:
         "point, why",
         [
             (
-                _dwarf(classprob_dsc_combmod_whitedwarf=0.9, phot_g_mean_mag=12.0),
+                _dwarf(**WD_TAG, phot_g_mean_mag=12.0),
                 inputs.COMPACT_STAR,
             ),
             (_dwarf(simbad_otype="TT*"), "young stellar object"),

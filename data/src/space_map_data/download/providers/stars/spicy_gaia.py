@@ -27,6 +27,7 @@ from space_map_data.download.providers.exoplanets.gaia import (
 )
 from space_map_data.download.providers.exoplanets.inputs import InputReader
 from space_map_data.download.providers.exoplanets.tap import tap_join, write_csv
+from space_map_data.download.providers.stars import gaia_tap
 from space_map_data.extrasolar.sources.spicy import NEIGHBOURHOOD, read_candidates
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
@@ -47,6 +48,7 @@ class SpicyGaiaDownloader(InputReader):
 
     def download(self, limit: int | None = None, **kwargs: object) -> None:
         self.require_inputs()
+        gaia_tap.login(self.client)
         ids = read_candidates()["dr2"]
         dr2 = sorted({int(value) for value in ids[ids > 0]})
         logger.info("Sending %d SPICY Gaia DR2 ids to the Gaia archive...", len(dr2))

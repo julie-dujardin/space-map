@@ -105,6 +105,13 @@ def _no_wikidata_downloads(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _anonymous_gaia_archive(monkeypatch):
+    """Keep a Gaia account of the environment out of the mocked TAP calls."""
+    monkeypatch.delenv("GAIA_USER", raising=False)
+    monkeypatch.delenv("GAIA_PASSWORD", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_stamp_memo(tmp_path, monkeypatch):
     """Keep content-stamp digests of test files out of the real CACHE_DIR memo."""
     from space_map_data.utils import content_stamp

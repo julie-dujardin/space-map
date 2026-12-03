@@ -1,7 +1,7 @@
 """The exoplanet part of the extrasolar ingest.
 
-`read` comes before the star passes: it reads the catalogues and the Gaia DR3
-rows of the hosts that no positionable Gaia row holds. `prepare` comes after
+`read_host_dr4` comes before the Gaia pass: the weak DR4 rows of the hosts
+join it. `read` comes after it and reads the catalogues. `prepare` comes after
 the star passes, so the hosts without ids find their twins among the stars of
 this ingest too. It joins the stars and planets, classes the planets and
 builds the host rows of each catalogue. `add_passes` runs the three catalogue
@@ -17,10 +17,9 @@ record drawn as its star is no planet of the point, so it does not count.
 `read` raises for a stale entry of `planet_hosts`, before anything is written.
 `add_passes` raises for a key of `planet_hosts` that its row does not reach.
 
-The Gaia DR3 rows of the hosts that no positionable DR4 row claims go to the
-gaia-dr3-named pass, whose astrometry ranks below Hipparcos. A host with a
-HIP number and such a source that is not the best neighbour of a Hipparcos
-star claims its HIP number: its Gaia row would make a second star.
+A host with a HIP number and a DR3 source that no positionable DR4 row
+claims and that is not the best neighbour of a Hipparcos star claims its HIP
+number: its Gaia row would make a second star.
 """
 
 import logging
@@ -34,7 +33,6 @@ from typing import Protocol
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 
 from space_map_data.download.providers.exoplanets import gaia as gaia_provider
@@ -99,11 +97,8 @@ class Inputs:
     simbad: Path = simbad.SIMBAD_DIR
     neighbourhood: Path = hosts.NEIGHBOURHOOD
     orbits: Path = gaia_provider.OUT_DIR / "nss_two_body_orbit.csv"
+    # The DR4 parameter files sit beside it.
     gaia_source: Path = gaia_provider.OUT_DIR / gaia_provider.SOURCE_FILE
-    fidelity: Path = gaia_provider.OUT_DIR / gaia_provider.FIDELITY_FILE
-    astrophysical: Path = gaia_provider.OUT_DIR / gaia_provider.ASTROPHYSICAL_FILE
-    flame_spec: Path = gaia_provider.OUT_DIR / gaia_provider.FLAME_SPEC_FILE
-    xgboost: Path = gaia_provider.OUT_DIR / gaia_provider.XGBOOST_FILE
     names: Path = names.NAMES_FILE
     wikidata: Path = wikidata_provider.ITEMS_FILE
 
@@ -132,8 +127,6 @@ class Prepared:
     named: names.Named
     # Source name → host rows.
     host_rows: dict[str, pa.Table]
-    gaia_rows: pa.Table
-    gaia_counts: Counter
     hosts: list[int]
     # Names in the IAU lists, and their star names that the IAU WGSN pass
     # places instead.
@@ -142,8 +135,6 @@ class Prepared:
     twins: TwinSearch
     # Hosts that claim their HIP number for an unpositionable DR3 source.
     by_hip: list[str]
-    # Unpositionable DR3 ids of hosts that `read` did not read a row for.
-    unread: list[int]
     # The Wikidata items of planets, which link to them at the commit.
     items: list[wikidata_provider.ExoplanetItem]
     # Hosts that claim their SIMBAD object.
@@ -155,70 +146,19 @@ class Prepared:
         return [self.host_rows[source]]
 
 
-def unpositionable_ids(inputs: Inputs) -> set[int]:
-    """The DR3 ids of the hosts' Gaia sources that DR3 has without a 5σ
-    parallax: the rows of `inputs.gaia_source`."""
-    table = pcsv.read_csv(
-        inputs.gaia_source,
-        convert_options=pcsv.ConvertOptions(
-            include_columns=["source_id"], column_types={"source_id": pa.int64()}
-        ),
+def read_host_dr4(inputs: Inputs) -> tuple[pa.Table, dict[str, pa.Table]]:
+    """The weak DR4 rows of the hosts' certain matches, with `dr3_source_id`,
+    and the rows of each DR4 parameter table for them."""
+    stars = pq.read_table(
+        inputs.gaia_source, columns=[*gaia.SOURCE_COLUMNS, "dr3_source_id"]
     )
-    return set(table["source_id"].to_pylist())
-
-
-def _convert(types: dict[str, pa.DataType]) -> pcsv.ConvertOptions:
-    # An empty cell is no value, also in a text column, as in the bulk chunks:
-    # an empty string would fill its column group.
-    return pcsv.ConvertOptions(
-        column_types={"source_id": pa.int64(), **types},
-        null_values=[""],
-        strings_can_be_null=True,
-    )
-
-
-def _read_typed(path: Path, names: tuple[str, ...]) -> pa.Table:
-    """A companion CSV with the Point source type of each column in `names`."""
-    types = {name: POINT_SOURCE.schema.field(name).type for name in names}
-    return pcsv.read_csv(path, convert_options=_convert(types))
-
-
-def read_gaia_rows(
-    inputs: Inputs, wanted: set[int], reader: GaiaReader
-) -> tuple[pa.Table, Counter]:
-    """Gaia pass rows of the unpositionable sources that a host claims.
-
-    The rows get the joins of the chunk rows, so a column that a companion
-    file has no row for stays null.
-    """
-    counts: Counter = Counter()
-    strings = {name: pa.string() for name in ("phot_variable_flag", "libname_gspphot")}
-    stars = pcsv.read_csv(inputs.gaia_source, convert_options=_convert(strings))
-    # A column that the CSV leaves empty reads as nulls without a type.
-    for name in gaia.COLUMNS[1:]:
-        at = stars.schema.get_field_index(name)
-        stars = stars.set_column(
-            at, name, stars[name].cast(POINT_SOURCE.schema.field(name).type)
+    parameters = {
+        table: pq.read_table(
+            inputs.gaia_source.parent / name, columns=gaia.ap_schema(table).names
         )
-    source_id = stars["source_id"].to_numpy()
-    hipparcos = np.isin(source_id, reader.best.source_id)
-    # A source that a positionable DR4 row claims is stored by DR4.
-    claimed = np.isin(source_id, np.array(sorted(wanted), np.int64)) & ~(
-        reader.positioned(source_id)
-    )
-    counts["unpositionable Gaia sources of hosts"] = int(claimed.sum())
-    counts["of which a Hipparcos star holds"] = int((claimed & hipparcos).sum())
-    stars = stars.filter(pa.array(claimed))
-    rows = reader.pass_rows(
-        stars,
-        _read_typed(inputs.fidelity, gaia.FIDELITY_COLUMNS),
-        _read_typed(inputs.astrophysical, gaia.ASTROPHYSICAL_COLUMNS),
-        _read_typed(inputs.flame_spec, gaia.FLAME_SPEC_COLUMNS),
-        _read_typed(inputs.xgboost, gaia.XGBOOST_COLUMNS),
-        [table.rows for table in reader.joined],
-    )
-    # Each row gets an ID only when a host row claims it.
-    return gaia.never_mint(rows), counts
+        for table, name in gaia_provider.AP_FILES.items()
+    }
+    return stars, parameters
 
 
 DEFAULT_INPUTS = Inputs()
@@ -234,24 +174,17 @@ class Read:
     # The identities before the twin search.
     stars: Stars
     orbits: dict[int, list[table.SkyOrbit]]
-    # DR3 ids of the hosts' sources with a row of DR3 without a 5σ parallax,
-    # and of the hosts' sources that are no Hipparcos best neighbour; both
-    # without those that a positionable DR4 row claims.
-    sources: set[int]
+    # DR3 ids of the hosts' sources that no positionable DR4 row claims and
+    # that are no Hipparcos best neighbour.
     unpositionable: set[int]
-    # The rows of the gaia-dr3-named pass, and the DR3 ids they are for.
-    gaia_rows: pa.Table
-    gaia_counts: Counter
-    wanted: set[int]
 
 
 def read(reader: GaiaReader, inputs: Inputs = DEFAULT_INPUTS) -> Read:
-    """Read the catalogues, and the Gaia rows of the hosts' unpositionable
-    sources.
+    """Read the catalogues, and find the hosts' unpositionable DR3 sources.
 
-    `reader` joins the Gaia rows as it joins its chunks. The hosts are those
-    before the twin search: a twin joins a star without ids to one with ids,
-    so it adds no DR3 id. `prepare` lists any that it adds.
+    `reader` has read the DR4 regions. The hosts are those before the twin
+    search: a twin joins a star without ids to one with ids, so it adds no DR3
+    id.
     """
     cats = [
         catalogues.read_archive(inputs.archive),
@@ -268,38 +201,11 @@ def read(reader: GaiaReader, inputs: Inputs = DEFAULT_INPUTS) -> Read:
         join_planets(cats, stars, systems, hub), stars, systems, orbits
     )
     host_identities = [stars.identities[i] for i in {r.star for r in records}]
-    in_dr3 = unpositionable_ids(inputs)
-    found = in_dr3 | {i.gaia_dr3 for i in host_identities}
-    found = np.array(sorted(i for i in found if i), np.int64)
+    found = np.array(sorted({i.gaia_dr3 for i in host_identities if i.gaia_dr3}))
+    found = found.astype(np.int64)
     found = set(found[~reader.positioned(found)].tolist())
-    sources = found & in_dr3
     unpositionable = found - set(reader.best.source_id.tolist())
-    wanted = _wanted(host_identities, unpositionable)
-    gaia_rows, gaia_counts = read_gaia_rows(inputs, wanted, reader)
-    return Read(
-        cats,
-        hub,
-        neighbours,
-        stars,
-        orbits,
-        sources,
-        unpositionable,
-        gaia_rows,
-        gaia_counts,
-        wanted,
-    )
-
-
-def _wanted(
-    host_identities: list[hosts.Identity], unpositionable: set[int]
-) -> set[int]:
-    """The DR3 ids of hosts that their Gaia row places: a host with a HIP
-    number and an unpositionable source claims the HIP number instead."""
-    return {
-        i.gaia_dr3
-        for i in host_identities
-        if i.gaia_dr3 and not (i.hip and i.gaia_dr3 in unpositionable)
-    }
+    return Read(cats, hub, neighbours, stars, orbits, unpositionable)
 
 
 def _records(
@@ -420,23 +326,16 @@ def prepare(
         )
         for source in SOURCES
     }
-    unread = sorted(
-        (_wanted(host_identities, read.unpositionable) - read.wanted) & read.sources
-    )
-    for dr3 in unread:
-        logger.warning("exoplanets: no Gaia row read for the host source %d", dr3)
     if inputs.wikidata.exists():
         items = wikidata_provider.read_items(inputs.wikidata)
     else:
         items = []
         logger.warning("exoplanets: no Wikidata items at %s", inputs.wikidata)
     logger.info(
-        "exoplanets: %d planets around %d stars, %d Gaia rows for unpositionable"
-        " hosts, %d hosts by their HIP number, %d by their SIMBAD object, %d twins"
-        " and %d joins of %d stars without ids",
+        "exoplanets: %d planets around %d stars, %d hosts by their HIP number,"
+        " %d by their SIMBAD object, %d twins and %d joins of %d stars without ids",
         len(records),
         len(host_list),
-        read.gaia_rows.num_rows,
         len(by_hip),
         len(by_simbad),
         len(search.claims),
@@ -452,14 +351,11 @@ def prepare(
         excluded,
         named,
         host_rows,
-        read.gaia_rows,
-        read.gaia_counts,
         host_list,
         sum(len(system) for system in iau_names),
         len(named.wgsn),
         search,
         by_hip,
-        unread,
         items,
         by_simbad,
     )
@@ -1020,14 +916,6 @@ class PlanetsExtension:
             + ", ".join(f"{k} {v:,}" for k, v in claims.most_common()),
             f"  with an ID: {len(identity_id):,}",
         ]
-        gaia_counts = prepared.gaia_counts
-        lines.append(
-            "  unpositionable Gaia sources of hosts:"
-            f" {gaia_counts['unpositionable Gaia sources of hosts']:,}, of which"
-            f" {gaia_counts['of which a Hipparcos star holds']:,} a Hipparcos star"
-            " holds; Gaia rows added: "
-            f"{prepared.gaia_rows.num_rows:,}"
-        )
         search = prepared.twins
         found = search.found
         lines.append(
@@ -1060,12 +948,6 @@ class PlanetsExtension:
         lines += _listed(
             "check: host rows with no astrometry whose claim linked no object",
             prepared.missed_claims,
-            limit=None,
-        )
-        lines += _listed(
-            "check: unpositionable host sources that the twin search added, with no"
-            " Gaia row",
-            [f"Gaia DR3 {dr3}" for dr3 in prepared.unread],
             limit=None,
         )
         lines += _listed(
@@ -1227,8 +1109,7 @@ class PlanetsExtension:
 
 
 HOST_COLUMNS = ["id", *COLUMNS]
-# The Gaia passes, the chunk rows and the rows outside the chunks.
-GAIA_SOURCES = (gaia.GAIA_DR4.name, gaia.GAIA_DR3_NAMED.name)
+GAIA_SOURCES = (gaia.GAIA_DR4.name,)
 
 
 def doubles(planets: pa.Table) -> list[str]:

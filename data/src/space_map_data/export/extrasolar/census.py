@@ -53,7 +53,6 @@ _SHARED_TABLES = (METADATA.slug, SYSTEM.slug)
 # Another pass of a catalogue counts as that catalogue. The galaxy list holds
 # values from papers, as the literature table does.
 _CATALOGUE_OF_PASS = {
-    "gaia-dr3-named": "gaia-dr3",
     "simbad-hip": "simbad",
     "simbad-parallax": "simbad",
     GALAXY_LITERATURE: "literature",
@@ -61,7 +60,6 @@ _CATALOGUE_OF_PASS = {
 # Groups of the star tables that a pass carries for a catalogue of their own,
 # which the star panels credit apart.
 _CATALOGUE_OF_GROUP = {
-    "xgboost": "andrae-2023",
     "pastel": "pastel-2020",
     "paper_radius": "literature",
     "apogee": "apogee-dr17",
@@ -70,7 +68,6 @@ _CATALOGUE_OF_GROUP = {
     "spicy": "spicy",
     "atnf": "atnf-psrcat",
     "xhip_metallicity": "xhip",
-    "fidelity": "rybizki-2022",
     "orbit": "gaia-dr3-nss",
     "masses": "gaia-dr3-nss",
 }

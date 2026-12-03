@@ -39,15 +39,15 @@ def classify(*stars: dict, classes: list[str] | None = None):
     return [names(m) for m in published], [names(m) for m in estimated]
 
 
-GIANT_FLAME = {"evolstage_flame": 600, "mass_flame": 1.5, "flags_flame": "10"}
-DWARF_FLAME = {"evolstage_flame": 250, "mass_flame": 1.0, "flags_flame": "00"}
+GIANT_FLAME = {"evolstage_flame": 600, "mass_flame": 1.5, "flags_flame": "0000"}
+DWARF_FLAME = {"evolstage_flame": 250, "mass_flame": 1.0, "flags_flame": "0000"}
 DWARF_ESPHS = {"teff_esphs": 15_000, "logg_esphs": 4.0}
 GIANT_ESPHS = {"teff_esphs": 15_000, "logg_esphs": 3.2}
-# A DSC white dwarf at 10 pc with M_G 13, below the white-dwarf line for any
-# BP − RP under 2.3.
+# An ESP-ELS white dwarf at 10 pc with M_G 13, below the white-dwarf line for
+# any BP − RP under 2.3.
 BLUE = {"phot_bp_mean_mag": 13.0, "phot_rp_mean_mag": 13.0}
-DSC_WHITE_DWARF = {
-    "classprob_dsc_combmod_whitedwarf": 0.9,
+WD_TAG = {"spectraltype_espels": "WD", "flags_espels_spectraltype": "1"}
+ESP_WHITE_DWARF = WD_TAG | {
     "parallax": 100.0,
     "parallax_error": 1.0,
     "phot_g_mean_mag": 13.0,
@@ -164,8 +164,8 @@ class TestPublished:
         blue = {"phot_bp_mean_mag": 15.0, "phot_rp_mean_mag": 14.8}
         system = {"simbad_system_sp_type": "DA2.4", "sp_type": "M1V"}
         published, _ = classify(
-            system | red | {"classprob_dsc_combmod_whitedwarf": 0.0},
-            system | red | DSC_WHITE_DWARF,
+            system | red | WD_TAG | {"flags_espels_spectraltype": "5"},
+            system | red | ESP_WHITE_DWARF,
             system | blue,
             {"simbad_system_otype": "WD*"} | red,
         )
@@ -173,11 +173,12 @@ class TestPublished:
         assert published[1] == published[2] == {"white-dwarf", "dwarf"}
         assert published[3] == set()
 
-    def test_with_no_distance_dsc_alone_keeps_the_systems_white_dwarf(self):
-        """The white-dwarf line needs an absolute G, so it cannot rule DSC out."""
+    def test_with_no_distance_the_tag_alone_keeps_the_systems_white_dwarf(self):
+        """The white-dwarf line needs an absolute G, so it cannot rule the tag
+        out."""
         red = {"phot_bp_mean_mag": 15.0, "phot_rp_mean_mag": 13.2}
         system = {"simbad_system_sp_type": "DA2.4", "sp_type": "M1V"}
-        no_distance = {"classprob_dsc_combmod_whitedwarf": 0.9, "phot_g_mean_mag": 14}
+        no_distance = WD_TAG | {"phot_g_mean_mag": 14}
         published, _ = classify(system | red | no_distance)
         assert published[0] == {"white-dwarf", "dwarf"}
 
@@ -226,7 +227,11 @@ class TestPublished:
 
     def test_an_object_type_red_giant_has_the_giant_stage(self):
         published, estimated = classify(
-            {"simbad_otype": "RG*", "spectraltype_esphs": "K", "flags_esphs": "02000"}
+            {
+                "simbad_otype": "RG*",
+                "spectraltype_espels": "K",
+                "flags_espels_spectraltype": "2",
+            }
             | DWARF_FLAME
         )
         assert published[0] == {"red-giant", "giant"}
@@ -325,7 +330,7 @@ class TestPublished:
         red = {"phot_bp_mean_mag": 15.0, "phot_rp_mean_mag": 13.2}
         _, estimated = classify(
             {"simbad_otype": "WD?"} | red,
-            {"simbad_otype": "WD?"} | red | DSC_WHITE_DWARF,
+            {"simbad_otype": "WD?"} | red | ESP_WHITE_DWARF,
         )
         assert "white-dwarf" not in estimated[0]
         assert "white-dwarf" in estimated[1]
@@ -520,14 +525,18 @@ class TestEstimated:
 
     def test_letter_and_stage_from_gaia(self):
         published, estimated = classify(
-            {"spectraltype_esphs": "K", "flags_esphs": "02000"} | DWARF_FLAME
+            {"spectraltype_espels": "K", "flags_espels_spectraltype": "2"} | DWARF_FLAME
         )
         assert published[0] == set()
         assert estimated[0] == {"k-type-main-sequence", "main-sequence", "dwarf"}
 
     def test_published_letter_with_an_estimated_stage(self):
         published, estimated = classify(
-            {"sp_type": "K0", "spectraltype_esphs": "M", "flags_esphs": "01000"}
+            {
+                "sp_type": "K0",
+                "spectraltype_espels": "M",
+                "flags_espels_spectraltype": "1",
+            }
             | DWARF_FLAME
         )
         assert published[0] == set()
@@ -535,7 +544,11 @@ class TestEstimated:
 
     def test_a_published_stage_stops_the_estimates(self):
         published, estimated = classify(
-            {"sp_type": "K2III", "spectraltype_esphs": "G", "flags_esphs": "01000"}
+            {
+                "sp_type": "K2III",
+                "spectraltype_espels": "G",
+                "flags_espels_spectraltype": "1",
+            }
             | DWARF_FLAME
         )
         assert published[0] == {"giant", "red-giant"}
@@ -545,9 +558,8 @@ class TestEstimated:
         _, estimated = classify(
             {
                 "simbad_otype": "WD*",
-                "spectraltype_esphs": "A",
-                "flags_esphs": "01000",
-                "in_oba_golden_sample": True,
+                "spectraltype_espels": "A",
+                "flags_espels_spectraltype": "1",
             }
             | DWARF_FLAME
         )
@@ -555,26 +567,37 @@ class TestEstimated:
 
     def test_a_published_variable_does_not_stop_them(self):
         published, estimated = classify(
-            {"simbad_otype": "EB*", "spectraltype_esphs": "G", "flags_esphs": "03000"}
+            {
+                "simbad_otype": "EB*",
+                "spectraltype_espels": "G",
+                "flags_espels_spectraltype": "3",
+            }
             | DWARF_FLAME
         )
         assert published[0] == {"variable-star"}
         assert estimated[0] == {"g-type-main-sequence", "main-sequence", "dwarf"}
 
-    def test_hot_letters_need_the_golden_sample(self):
-        star = {"spectraltype_esphs": "B", "flags_esphs": "01000"} | DWARF_FLAME
-        star |= DWARF_ESPHS
-        _, estimated = classify(star, star | {"in_oba_golden_sample": True})
+    def test_a_tag_set_from_gspphot_does_not_count(self):
+        """Quality 7 is not an ESP-ELS class."""
+        star = {"spectraltype_espels": "G", "flags_espels_spectraltype": "7"}
+        _, estimated = classify(star | DWARF_FLAME)
         assert estimated[0] == {"main-sequence", "dwarf"}
-        assert estimated[1] == {"b-type-main-sequence", "main-sequence", "dwarf"}
+
+    def test_hot_tags_do_not_count(self):
+        """DR4 confuses O tags with B tags, and faint B tags are often cool stars."""
+        star = {
+            "spectraltype_espels": "B",
+            "flags_espels_spectraltype": "1",
+        } | DWARF_FLAME
+        _, estimated = classify(star | DWARF_ESPHS)
+        assert estimated[0] == {"main-sequence", "dwarf"}
 
     def test_o_and_b_stages_come_from_esphs(self):
-        hot = {"in_oba_golden_sample": True, "flags_esphs": "01000"} | DWARF_FLAME
         published, estimated = classify(
-            hot | {"spectraltype_esphs": "B"} | GIANT_ESPHS,
-            hot | {"spectraltype_esphs": "O", "teff_esphs": 35_000, "logg_esphs": 4},
-            hot | {"spectraltype_esphs": "B"},
-            hot | {"spectraltype_esphs": "A"} | GIANT_ESPHS,
+            {"sp_type": "B5"} | DWARF_FLAME | GIANT_ESPHS,
+            {"sp_type": "O7", "teff_esphs": 35_000, "logg_esphs": 4} | DWARF_FLAME,
+            {"sp_type": "B5"} | DWARF_FLAME,
+            {"sp_type": "A0"} | DWARF_FLAME | GIANT_ESPHS,
             {"sp_type": "B5"} | DWARF_ESPHS,
         )
         assert estimated[0] == {"blue-giant", "giant"}
@@ -642,14 +665,17 @@ class TestEstimated:
         assert families._emission_lines(text) == (emission,)
 
     def test_tag_quality(self):
-        hot = {"in_oba_golden_sample": True}
         _, estimated = classify(
-            {"spectraltype_esphs": "K", "flags_esphs": "09000"} | DWARF_FLAME,
-            {"spectraltype_esphs": "CSTAR", "flags_esphs": "05000"},
-            {"spectraltype_esphs": "CSTAR", "flags_esphs": "00000"},
-            {"spectraltype_esphs": "K", "flags_esphs": "05000"} | DWARF_FLAME,
-            {"spectraltype_esphs": "K", "flags_esphs": "04000"} | DWARF_FLAME,
-            {"spectraltype_esphs": "B", "flags_esphs": "02000"} | hot | DWARF_FLAME,
+            {"spectraltype_espels": "K", "flags_espels_spectraltype": "6"}
+            | DWARF_FLAME,
+            {"spectraltype_espels": "AGBC", "flags_espels_spectraltype": "5"},
+            {"spectraltype_espels": "AGBC", "flags_espels_spectraltype": "0"},
+            {"spectraltype_espels": "K", "flags_espels_spectraltype": "5"}
+            | DWARF_FLAME,
+            {"spectraltype_espels": "K", "flags_espels_spectraltype": "4"}
+            | DWARF_FLAME,
+            {"spectraltype_espels": "B", "flags_espels_spectraltype": "2"}
+            | DWARF_FLAME,
         )
         assert estimated[0] == {"main-sequence", "dwarf"}
         assert estimated[1] == set()
@@ -664,59 +690,69 @@ class TestEstimated:
             | {
                 "evolstage_flame_spec": 450,
                 "mass_flame_spec": 1.2,
-                "flags_flame_spec": "0",
+                "flags_flame_spec": "0000",
             }
         )
         assert estimated[0] == {"subgiant"}
 
-    def test_a_flame_giant_needs_a_mass_gaia_trusts(self):
+    def test_a_flame_stage_needs_a_mass(self):
         _, estimated = classify(
             GIANT_FLAME,
             GIANT_FLAME | {"mass_flame": 3.0},
-            {"evolstage_flame": 250, "flags_flame": "20"},
+            {"evolstage_flame": 250, "flags_flame": "0002"},
+            GIANT_FLAME | {"evolstage_flame": 490, "mass_flame": 3.0},
         )
         assert estimated[0] == {"giant"}
-        assert estimated[1] == set()
+        assert estimated[1] == {"giant"}
         assert estimated[2] == set()
+        assert estimated[3] == {"giant"}
+
+    def test_the_flame_flag_digits_gate_nothing(self):
+        """DR4 digit A is the quality of the input data, not a giant mark."""
+        _, estimated = classify(
+            DWARF_FLAME | {"mass_flame": 3.0, "flags_flame": "1000"},
+            GIANT_FLAME | {"flags_flame": "3130"},
+        )
+        assert estimated[0] == {"main-sequence", "dwarf"}
+        assert estimated[1] == {"giant"}
 
     def test_an_estimated_letter_joins_an_object_type_stage(self):
         published, estimated = classify(
-            {"simbad_otype": "MS*", "spectraltype_esphs": "K", "flags_esphs": "02000"}
+            {
+                "simbad_otype": "MS*",
+                "spectraltype_espels": "K",
+                "flags_espels_spectraltype": "2",
+            }
         )
         assert published[0] == {"main-sequence", "dwarf"}
         assert estimated[0] == {"k-type-main-sequence"}
 
     def test_red_giant_from_letter_and_stage(self):
         _, estimated = classify(
-            {"spectraltype_esphs": "M", "flags_esphs": "02000"} | GIANT_FLAME
+            {"spectraltype_espels": "M", "flags_espels_spectraltype": "2"} | GIANT_FLAME
         )
         assert estimated[0] == {"red-giant", "giant"}
 
-    def test_white_dwarf_from_dsc(self):
+    def test_white_dwarf_from_the_esp_els_tag(self):
         _, estimated = classify(
-            {
-                "spectraltype_esphs": "A",
-                "flags_esphs": "01000",
-                "in_oba_golden_sample": True,
-            }
-            | DSC_WHITE_DWARF
-            | BLUE
-            | DWARF_FLAME,
-            DSC_WHITE_DWARF | BLUE | {"sp_type": "G2V"},
+            ESP_WHITE_DWARF | BLUE | DWARF_FLAME,
+            ESP_WHITE_DWARF | BLUE | {"sp_type": "G2V"},
         )
         assert estimated[0] == {"white-dwarf", "dwarf"}
         assert estimated[1] == set()
 
-    def test_a_dsc_white_dwarf_lies_below_the_white_dwarf_line(self):
-        """DSC also finds hot subdwarfs and O and B stars white dwarfs."""
+    def test_a_tagged_white_dwarf_lies_below_the_white_dwarf_line(self):
+        """ESP-ELS also tags hot subdwarfs WD."""
         _, estimated = classify(
-            DSC_WHITE_DWARF | BLUE,
-            DSC_WHITE_DWARF | BLUE | {"phot_g_mean_mag": 4.0},
-            {"classprob_dsc_combmod_whitedwarf": 0.9} | BLUE,
+            ESP_WHITE_DWARF | BLUE,
+            ESP_WHITE_DWARF | BLUE | {"phot_g_mean_mag": 4.0},
+            WD_TAG | BLUE,
+            ESP_WHITE_DWARF | BLUE | {"flags_espels_spectraltype": "5"},
         )
         assert "white-dwarf" in estimated[0]
         assert "white-dwarf" not in estimated[1]
         assert "white-dwarf" not in estimated[2]
+        assert "white-dwarf" not in estimated[3]
 
     def test_emission_line_classes(self):
         published, estimated = classify(

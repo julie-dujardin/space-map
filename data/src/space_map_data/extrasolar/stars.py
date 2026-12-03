@@ -3,10 +3,9 @@ exoplanet catalogues with their planets, the distance catalogues, the
 literature table, the star systems, the galaxy list, then Wikidata.
 
 Gaia goes first, so a star that Gaia measured has its home and its cell from
-Gaia. Gaia is two passes: the positionable stars of the DR4 regions, then the
-Gaia DR3 rows of the SIMBAD stars and the planet hosts that no positionable
-DR4 row claims. Both join the catalogues and the binary orbits of table 2 by
-the DR3 id. GAIA_DR4 supersedes DR3: at the first ingest that runs it,
+Gaia. The Gaia pass reads the DR4 regions, then the weak DR4 rows of the
+SIMBAD stars and the planet hosts that the regions lack. Its rows join the
+catalogues by their DR3 id. GAIA_DR4 supersedes DR3: at the first ingest that runs it,
 a DR3 ID that the DR4 pass does not reach retires, so that ingest needs
 `max_retired`. A Hipparcos star takes its Gaia best neighbour, unless
 SIMBAD gives that source to another star. A system's Hipparcos star with no
@@ -47,7 +46,6 @@ import pyarrow.parquet as pq
 
 from space_map_data.download.providers.stars import (
     gaia_dr3,
-    gaia_source,
     wikidata_stars,
 )
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
@@ -73,7 +71,6 @@ from space_map_data.extrasolar.sources import (
 )
 from space_map_data.extrasolar.sources.gaia import (
     DR3_SOURCE_DIR,
-    GAIA_DR3_NAMED,
     GAIA_DR4,
     BestNeighbours,
     GaiaReader,
@@ -254,18 +251,8 @@ def ingest(
     simbad_rows, name_rows = _keep(simbad_rows, ranges), _keep(name_rows, ranges)
     simbad_hip_rows = _keep(simbad_hip_rows, ranges)
     item_rows = _keep(item_rows, ranges)
-    named = gaia.read_named()
-    simbad_gaia = np.unique(
-        np.array(
-            [int(o.gaia) for o in simbad_list.objects.values() if o.gaia is not None],
-            np.int64,
-        )
-    )
-    if ranges is not None:
-        pixel = simbad_gaia >> gaia_source.PIXEL_SHIFT
-        simbad_gaia = simbad_gaia[
-            np.any([(pixel >= low) & (pixel < high) for low, high in ranges], axis=0)
-        ]
+    host_dr4, reader.named_parameters = exoplanets.read_host_dr4(exoplanet_inputs)
+    reader.named_dr4 = gaia.weak_rows(gaia.read_named_dr4(), host_dr4)
     # A partial ingest expects only the names in its pixels.
     name_ids = (
         names.read_names() if ranges is None else name_rows["catalogue_id"].to_pylist()
@@ -282,21 +269,11 @@ def ingest(
     complete = limit is None
     with IngestRun.start(root, backup_root) as run:
         run.add(GAIA_DR4, reader.batches(regions), complete)
-        # The DR3 stars that a positionable DR4 row claims are stored by DR4.
-        # The named, host and distance rows reach the others.
-        named = gaia.unclaimed_named(named, reader, simbad_gaia)
-        named_rows = _keep(reader.named_rows(named), ranges)
         read = exoplanets.read(reader, exoplanet_inputs)
-        read.gaia_rows = _keep(read.gaia_rows, ranges)
-        # The Gaia row of a host has its astrophysical parameters, so it wins.
-        hosts = read.gaia_rows["catalogue_id"]
-        named_rows = named_rows.filter(
-            pc.invert(pc.is_in(named_rows["catalogue_id"], value_set=hosts))
-        )
+        # The weak DR4 rows that no positionable DR4 row claims, by DR3 id.
+        named = gaia.unclaimed(reader)
         stored = distances.StoredGaia(
-            np.concatenate(
-                [named["source_id"].to_numpy(), np.array(hosts.to_pylist(), np.int64)]
-            ),
+            named["source_id"].to_numpy(),
             reader.positioned,
             reader.flagged,
             reader.weakly_claimed,
@@ -308,7 +285,6 @@ def ingest(
                 (distances.ULTRACOOLSHEET, distances.ultracool_rows(stored)),
                 (distances.HUNT_REFFERT_2024, distances.cluster_rows(stored)),
                 (distances.MAGELLANIC_CLOUDS, distances.magellanic_rows(named)),
-                (distances.BAILER_JONES_2021, distances.bailer_jones_rows(named)),
                 (
                     literature.LITERATURE,
                     literature.engine_rows(
@@ -324,7 +300,6 @@ def ingest(
                 ),
             )
         ]
-        run.add(GAIA_DR3_NAMED, [named_rows, read.gaia_rows], complete)
         run.add(HIPPARCOS, [stars], complete)
         run.add(HIPPARCOS_1997, [rough], complete)
         run.add(SIMBAD, [simbad_rows], complete)

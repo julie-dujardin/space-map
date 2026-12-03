@@ -16,13 +16,7 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
-import {
-	flameFitHolds,
-	isCompact,
-	starMass,
-	starTeff,
-	type FlameRun
-} from '#lib/scene/starfield/record.ts';
+import { isCompact, starMass, starTeff, type FlameRun } from '#lib/scene/starfield/record.ts';
 import {
 	boundErrors,
 	formatDeclination,
@@ -429,8 +423,8 @@ export function spectralType(code: string | null): string | null {
 	return code ? ltrIsolate(code) : null;
 }
 
-/** FLAME's phase index on the BaSTI tracks (Creevey et al. 2023, Sect. 4.4).
- *  Gaia flags nearly every star at 490 as a giant. */
+/** The name of FLAME's stage on the BaSTI tracks. The DR4 data model gives
+ *  "490 = base of the red giant branch (RGB)". */
 function evolutionaryStage(index: number): string {
 	if (index < 390) return m.star_stage_main_sequence();
 	if (index < 420) return m.star_stage_turn_off();
@@ -441,12 +435,13 @@ function evolutionaryStage(index: number): string {
 type FlameRows = Record<'age' | 'stage' | 'redshift', StarRowEntry | null>;
 
 /** The rows of one FLAME run; none for a compact star, which FLAME fits as a
- *  normal star. A mass that does not hold takes its age and stage with it.
+ *  normal star. The age and the stage come from the mass's fit, so a run
+ *  with no mass shows neither.
  *  The mass row is {@link massRow}, the diameter row {@link diameterRow}. */
 function flameRows(ps: TableRow, u: ReturnType<typeof units>, run: FlameRun): FlameRows {
 	if (isCompact(ps)) return { age: null, stage: null, redshift: null };
 	const column = (name: string) => `${name}_flame${run}`;
-	const fit = flameFitHolds(ps, run);
+	const fit = ps.number(column('mass')) !== null;
 	const stage = ps.number(column('evolstage'));
 	return {
 		age: fit ? ageRow(ps, column('age')) : null,

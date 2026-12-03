@@ -1,4 +1,5 @@
-"""Synchronous TAP queries, with an optional uploaded table.
+"""TAP queries, synchronous or as asynchronous jobs, with an optional
+uploaded table.
 
 A query reads the uploaded table as `TAP_UPLOAD.sent`. The table has one
 column.
@@ -23,7 +24,8 @@ logger = logging.getLogger(__name__)
 _UPLOAD_NAME = "sent"
 # The largest table starts to arrive after about 25 s.
 TIMEOUT_SECONDS = 180.0
-# A service sometimes accepts a query and never answers it.
+# A service sometimes accepts a query and never answers it, or fails it on a
+# fault of its own.
 ATTEMPTS = 3
 RETRY_PAUSE_SECONDS = 20.0
 _FIELDS = {
@@ -33,12 +35,23 @@ _FIELDS = {
 _ERROR_RE = re.compile(
     r'<INFO name="QUERY_STATUS" value="ERROR">(.*?)</INFO>', re.DOTALL
 )
+# Server faults that a query passes when sent again.
+_TRANSIENT_RE = re.compile(r"UploadDBException")
+_TOO_LARGE_RE = re.compile(r"Out of memory")
+# A job may wait in a queue before it runs.
+JOB_SECONDS = 2 * 3600.0
+POLL_FIRST_SECONDS = 1.0
+POLL_MAX_SECONDS = 15.0
 
 Rows = tuple[list[str], list[list[str]]]
 
 
 class _Busy(Exception):
-    """The service refused the query for now. The query can be sent again."""
+    """The service cannot answer the query now. It can be sent again."""
+
+
+class TooLarge(DownloadError):
+    """The service ran out of memory on the query. A smaller one may pass."""
 
 
 def votable(
@@ -61,12 +74,28 @@ def _form(query: str, max_rows: int | None = None) -> dict[str, str]:
     return form
 
 
+def _query(
+    query: str, upload: bytes | None, max_rows: int | None
+) -> tuple[dict[str, str], dict[str, tuple[str, bytes, str]] | None]:
+    """The form fields and the uploaded file of one query."""
+    data = _form(query, max_rows)
+    if upload is None:
+        return data, None
+    data["UPLOAD"] = f"{_UPLOAD_NAME},param:{_UPLOAD_NAME}"
+    return data, {_UPLOAD_NAME: ("sent.xml", upload, "application/x-votable+xml")}
+
+
 def _check(url: str, status: int, body: str) -> None:
     """Raise if the answer is not a CSV table."""
     # A TAP service answers a failed query with a VOTable, whatever the format.
     error = _ERROR_RE.search(body)
     if error:
-        raise DownloadError(f"TAP query failed at {url}: {error.group(1).strip()}")
+        message = error.group(1).strip()
+        if _TRANSIENT_RE.search(message):
+            raise _Busy(message)
+        if _TOO_LARGE_RE.search(message):
+            raise TooLarge(f"TAP query failed at {url}: {message}")
+        raise DownloadError(f"TAP query failed at {url}: {message}")
     if status == 429 or status >= 500:
         raise _Busy(f"HTTP {status}")
     if status >= 400 or body.lstrip().startswith("<"):
@@ -107,11 +136,7 @@ def tap_sync(
 
     Without `max_rows`, a service can cut the answer at its default limit.
     """
-    data = _form(query, max_rows)
-    files = None
-    if upload is not None:
-        data["UPLOAD"] = f"{_UPLOAD_NAME},param:{_UPLOAD_NAME}"
-        files = {_UPLOAD_NAME: ("sent.xml", upload, "application/x-votable+xml")}
+    data, files = _query(query, upload, max_rows)
 
     def send() -> str:
         response = client.post(url, data=data, files=files, timeout=TIMEOUT_SECONDS)
@@ -119,6 +144,77 @@ def tap_sync(
         return response.text
 
     return _with_retry(url, send)
+
+
+def tap_async(
+    client: httpx.Client,
+    url: str,
+    query: str,
+    *,
+    upload: bytes | None = None,
+    max_rows: int | None = None,
+) -> str:
+    """Run one ADQL query as a job of the asynchronous endpoint `url` and
+    return the CSV body. The job is deleted afterwards.
+
+    A job may run far longer than a sync query. Without `max_rows`, a service
+    can cut the answer at its default limit.
+    """
+    data, files = _query(query, upload, max_rows)
+    data["PHASE"] = "RUN"
+
+    def send() -> str:
+        response = client.post(
+            url,
+            data=data,
+            files=files,
+            timeout=TIMEOUT_SECONDS,
+            follow_redirects=False,
+        )
+        location = response.headers.get("location")
+        if not location:
+            _check(url, response.status_code, response.text)
+            raise DownloadError(f"TAP service at {url} started no job: {response}")
+        job = str(response.url.join(location))
+        try:
+            return _job_result(client, job)
+        finally:
+            _delete_job(client, job)
+
+    return _with_retry(url, send)
+
+
+def _job_result(client: httpx.Client, job: str) -> str:
+    """Wait for `job` to end. Return its result or raise its error."""
+    deadline = time.monotonic() + JOB_SECONDS
+    pause = POLL_FIRST_SECONDS
+    while True:
+        response = client.get(f"{job}/phase", timeout=TIMEOUT_SECONDS)
+        _check(job, response.status_code, response.text)
+        phase = response.text.strip()
+        if phase in ("COMPLETED", "ERROR", "ABORTED"):
+            break
+        if time.monotonic() + pause > deadline:
+            raise DownloadError(f"TAP job {job} is still {phase} after {JOB_SECONDS} s")
+        time.sleep(pause)
+        pause = min(pause * 1.5, POLL_MAX_SECONDS)
+    if phase == "COMPLETED":
+        result = client.get(f"{job}/results/result", timeout=TIMEOUT_SECONDS)
+        _check(job, result.status_code, result.text)
+        return result.text
+    if phase == "ABORTED":
+        raise _Busy(f"job {job} was aborted")
+    error = client.get(f"{job}/error", timeout=TIMEOUT_SECONDS)
+    _check(job, error.status_code, error.text)
+    raise DownloadError(f"TAP job {job} failed: {error.text[:300]}")
+
+
+def _delete_job(client: httpx.Client, job: str) -> None:
+    # A job kept on the service counts against the account's quota.
+    try:
+        client.delete(job, timeout=TIMEOUT_SECONDS, follow_redirects=False)
+    except httpx.TransportError as exc:
+        logger.warning("Could not delete TAP job %s: %s", job, exc)
 
 
 def tap_to_file(client: httpx.Client, url: str, query: str, path: Path) -> None:

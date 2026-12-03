@@ -5,16 +5,14 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 
 from space_map_data.download.cds import README
-from space_map_data.download.providers.stars import gaia_named, ultracoolsheet
+from space_map_data.download.providers.stars import ultracoolsheet
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import distances, gaia, hipparcos
 from space_map_data.extrasolar.sources.distances import (
-    BAILER_JONES_2021,
     CLOUDS,
     HUNT_REFFERT_2024,
     MAGELLANIC_CLOUDS,
@@ -23,17 +21,16 @@ from space_map_data.extrasolar.sources.distances import (
     ULTRACOOLSHEET,
     StoredGaia,
 )
-from space_map_data.extrasolar.sources.gaia import GAIA_DR3_NAMED, GAIA_DR4
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
 from space_map_data.extrasolar.sources.simbad import SimbadList
 from space_map_data.extrasolar.tables import POINT_SOURCE
 from tests.extrasolar.conftest import table_rows
-from tests.extrasolar.test_simbad import NO_BEST, named_rows, write_simbad
+from tests.extrasolar.test_simbad import NO_BEST, write_simbad
 from tests.extrasolar.test_simbad import star as simbad_star
 from tests.extrasolar.test_stars import (
     at,
     dr4_rows,
-    fidelity,
     gaia_star,
     gaia_stars,
     hip_stars,
@@ -467,46 +464,8 @@ class TestStoredGaia:
 
 
 def named_stars(rows: list[dict]) -> pa.Table:
-    return gaia.join_fidelity(gaia_stars(rows), fidelity([]))
-
-
-class TestNamedStars:
-    """The gaia_named rows as the ingest reads them."""
-
-    def test_read_named_has_null_radii(self, tmp_path):
-        stars = gaia_stars([gaia_star(11, *at(0), 9.0)]).select(list(gaia.COLUMNS))
-        pq.write_table(stars, tmp_path / gaia_named.SOURCE_FILE)
-        pq.write_table(fidelity([(11, 0.9)]), tmp_path / gaia_named.FIDELITY_FILE)
-        rows = named_rows(gaia.read_named(tmp_path))
-        for name in gaia.ASTROPHYSICAL_COLUMNS:
-            assert rows[name].null_count == 1
-        assert rows["fidelity_v2"].to_pylist() == [pytest.approx(0.9)]
-        assert rows["mint"].to_pylist() == [False]
-
-    def test_read_named_has_the_golden_sample_flag(self, tmp_path):
-        ids = (11, 12)
-        stars = gaia_stars([gaia_star(i, *at(i), 9.0) for i in ids])
-        pq.write_table(
-            stars.select(list(gaia.COLUMNS)), tmp_path / gaia_named.SOURCE_FILE
-        )
-        pq.write_table(fidelity([]), tmp_path / gaia_named.FIDELITY_FILE)
-        golden = gaia.GoldenSample(np.array([12], np.int64))
-        rows = named_rows(gaia.read_named(tmp_path), golden_sample=golden)
-        assert rows["in_oba_golden_sample"].to_pylist() == [False, True]
-
-    def test_read_named_joins_the_source_tables(self, tmp_path):
-        stars = gaia_stars([gaia_star(11, *at(0), 9.0)]).select(list(gaia.COLUMNS))
-        pq.write_table(stars, tmp_path / gaia_named.SOURCE_FILE)
-        pq.write_table(fidelity([(11, 0.9)]), tmp_path / gaia_named.FIDELITY_FILE)
-        apogee = gaia.SourceTable.of(
-            pa.table({"source_id": pa.array([11], pa.int64()), "apogee_id": ["2M1"]}),
-            ("apogee_id",),
-        )
-        rows = named_rows(gaia.read_named(tmp_path), (apogee,))
-        assert rows["apogee_id"].to_pylist() == ["2M1"]
-        assert rows["mh_xgboost"].to_pylist() == [None]
-        # A DR3 row takes no orbit. Table 2 holds DR4 orbits only.
-        assert "parallax_nss" not in rows.column_names
+    """Weak named rows as `gaia.unclaimed` gives them, keyed by DR3 id."""
+    return gaia_stars(rows)
 
 
 class TestDistancePasses:
@@ -522,12 +481,12 @@ class TestDistancePasses:
         named = named_stars(
             [
                 gaia_star(11, *p[3], 9.0) | {"parallax": 0.1, "parallax_error": 0.2},
-                # In the LMC, and in the Bailer-Jones table.
+                # In the LMC.
                 gaia_star(12, lmc.ra, lmc.dec, 12.0)
                 | {"parallax": 0.0, "parallax_error": 0.05, "pmra": 1.7, "pmdec": 0.3},
             ]
         )
-        rows_named = named_rows(named)
+        rows_named = gaia.never_mint(dr4_rows(named, NO_BEST))
         # A SIMBAD-like minting row joins each named star.
         hip, _ = hipparcos.engine_rows(
             hip_stars(
@@ -538,23 +497,6 @@ class TestDistancePasses:
             ),
             NO_BEST,
         )
-        bj = tmp_path / "bj.parquet"
-        pq.write_table(
-            pa.table(
-                {
-                    "source_id": pa.array([11, 12, 99], pa.int64()),
-                    "r_med_geo": pa.array([3000.0, 20000.0, 5.0], pa.float32()),
-                    "r_lo_geo": pa.array([2000.0, 15000.0, 4.0], pa.float32()),
-                    "r_hi_geo": pa.array([5000.0, 30000.0, 6.0], pa.float32()),
-                    "flag": ["10033"] * 3,
-                }
-            ),
-            bj,
-        )
-        rows_bj = distances.bailer_jones_rows(named, bj)
-        assert rows_bj.num_rows == 2
-        assert rows_bj["distance_lower_percentile"].to_pylist() == [16.0, 16.0]
-        assert rows_bj["distance_upper_percentile"].to_pylist() == [84.0, 84.0]
         simbad_list = SimbadList.read(
             write_simbad(
                 tmp_path / "simbad",
@@ -589,14 +531,12 @@ class TestDistancePasses:
         reyle = distances.stored_claims(reyle, held, REYLE_2021.name)
         assert reyle.num_rows == 2
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR4, [stored])
-            run.add(GAIA_DR3_NAMED, [rows_named])
+            run.add(GAIA_DR4, [stored, rows_named])
             run.add(HIPPARCOS, [hip])
             run.add(REYLE_2021, [reyle])
             run.add(ULTRACOOLSHEET, [reyle.slice(0, 0)])
             run.add(HUNT_REFFERT_2024, [reyle.slice(0, 0)])
             run.add(MAGELLANIC_CLOUDS, [distances.magellanic_rows(named)])
-            run.add(BAILER_JONES_2021, [rows_bj])
             run.add(SIMBAD_PARALLAX, [rows_simbad])
             result = run.commit()
         assert result.entry["counts"]["minted"] == 4

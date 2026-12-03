@@ -359,18 +359,19 @@ describe.skipIf(!HAS_EXPORT)('ExtrasolarLookup on the real export', () => {
 });
 
 describe("a star's distance, by the render tree's rule", () => {
-	const from = (values: Record<string, number | string>) => {
+	const from = (values: Record<string, number | string | boolean>) => {
 		const distance = starDistance(pointSourceRow(values), null);
 		return distance && [distance.from, distance.pc, distance.source];
 	};
 	const parallax = { parallax: 10, parallax_error: 0.1 };
 	const group = { distance: 50, distance_source: 'hunt-reffert-2024' };
-	const suspect = { astrometry_source: 'gaia-dr3', fidelity_v2: 0.1 };
+	const suspect = { astrometry_source: 'gaia-dr4', ruwe: 2 };
 	const flagged = { ...suspect, simbad_photometry_source: 'simbad' };
 
 	it('takes a trusted 5σ parallax before the group', () => {
 		expect(from({ ...parallax, ...group })).toEqual(['parallax', 100, null]);
-		expect(from({ ...parallax, ...group, fidelity_v2: 0.5 })).toEqual(['parallax', 100, null]);
+		const passes = { astrometry_source: 'gaia-dr4', ruwe: 1.4, unreliable_astrometry: false };
+		expect(from({ ...parallax, ...group, ...passes })).toEqual(['parallax', 100, null]);
 	});
 
 	it("takes a measured parallax in the group that is more precise than the row's", () => {
@@ -393,7 +394,7 @@ describe("a star's distance, by the render tree's rule", () => {
 
 	it('takes the group over a Gaia parallax only when it is twice as precise', () => {
 		const reyle = { distance: 50, distance_source: 'reyle-2021', distance_method: 'parallax' };
-		const gaia = { ...parallax, astrometry_source: 'gaia-dr3' };
+		const gaia = { ...parallax, astrometry_source: 'gaia-dr4' };
 		const tight = { distance_lower: 49.8, distance_upper: 50.2 };
 		const close = { distance_lower: 49.6, distance_upper: 50.4 };
 		expect(from({ ...gaia, ...reyle, ...tight })?.[0]).toBe('group');
@@ -451,12 +452,14 @@ describe("a star's distance, by the render tree's rule", () => {
 		expect(distance).toMatchObject({ lowerPercentile: 2.5, upperPercentile: 97.5 });
 	});
 
-	it('takes the group before a parallax under 0.5 fidelity, then the parallax', () => {
+	it('takes the group before a flagged parallax, then the parallax', () => {
 		expect(from({ ...parallax, ...group, ...flagged })).toEqual(['group', 50, 'hunt-reffert-2024']);
 		expect(from({ ...parallax, ...flagged })).toEqual(['suspect parallax', 100, null]);
+		const unreliable = { ...flagged, ruwe: 1, unreliable_astrometry: true };
+		expect(from({ ...parallax, ...unreliable })).toEqual(['suspect parallax', 100, null]);
 	});
 
-	it('gives no distance under 0.5 fidelity without a Hipparcos, SIMBAD or planet match', () => {
+	it('gives a flagged row no distance without a Hipparcos, SIMBAD or planet match', () => {
 		expect(from({ ...parallax, ...group, ...suspect })).toBeNull();
 		const hipparcos = { ...suspect, hipparcos_photometry_source: 'hipparcos-2007' };
 		expect(from({ ...parallax, ...hipparcos })?.[0]).toBe('suspect parallax');
@@ -465,7 +468,7 @@ describe("a star's distance, by the render tree's rule", () => {
 	});
 
 	it('flags only a Gaia parallax', () => {
-		const hipparcos = { astrometry_source: 'hipparcos-2007', fidelity_v2: 0.1 };
+		const hipparcos = { astrometry_source: 'hipparcos-2007', ruwe: 2 };
 		expect(from({ ...parallax, ...group, ...hipparcos })).toEqual(['parallax', 100, null]);
 	});
 

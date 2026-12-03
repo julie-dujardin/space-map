@@ -198,7 +198,6 @@ COLUMNS = (
     "phot_bp_mean_mag",
     "phot_rp_mean_mag",
     "v_i",
-    "fidelity_v2",
     "ruwe",
     "unreliable_astrometry",
     "astrometry_source",

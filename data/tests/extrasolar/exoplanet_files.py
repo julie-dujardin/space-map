@@ -7,14 +7,14 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pyarrow as pa
+
+from space_map_data.download.providers.exoplanets import gaia as gaia_provider
 from space_map_data.download.providers.exoplanets import wikidata
-from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.extrasolar.exoplanets.ingest import Inputs
-from space_map_data.extrasolar.sources.gaia import (
-    ASTROPHYSICAL_COLUMNS,
-    FLAME_SPEC_COLUMNS,
-    XGBOOST_COLUMNS,
-)
+from space_map_data.extrasolar.sources.gaia import ap_schema
+from space_map_data.utils.files import write_parquet
+from tests.extrasolar.test_stars import gaia_source
 
 ARCHIVE_COLUMNS = (
     "objectid",
@@ -85,11 +85,10 @@ class Downloads:
     simbad_links: list[tuple[str, str]] = field(default_factory=list)
     neighbours: list[dict] = field(default_factory=list)
     orbits: list[dict] = field(default_factory=list)
+    # Weak DR4 rows (`dr4_star`) with their `dr3_source_id`.
     gaia_sources: list[dict] = field(default_factory=list)
-    fidelity: list[dict] = field(default_factory=list)
-    astrophysical: list[dict] = field(default_factory=list)
-    flame_spec: list[dict] = field(default_factory=list)
-    xgboost: list[dict] = field(default_factory=list)
+    # DR4 parameter tables (`test_stars.parameters`); the others have no rows.
+    parameters: dict[str, pa.Table] = field(default_factory=dict)
     names: list[dict] = field(default_factory=list)
     # Wikidata items as (QID, archive names, exoplanet.eu pages, articles);
     # none is about a star.
@@ -175,38 +174,30 @@ class Downloads:
                 self.orbits,
                 (
                     "source_id",
-                    "nss_solution_type",
+                    "solution_type",
                     "period",
-                    "a_thiele_innes",
-                    "b_thiele_innes",
-                    "f_thiele_innes",
-                    "g_thiele_innes",
+                    "inclination",
+                    "pos_ascending_node",
+                    "dr3_source_id",
                 ),
             ),
-            gaia_source=write_csv(
-                root / "gaia_source.csv", self.gaia_sources, gaia_dr3.COLUMNS
-            ),
-            fidelity=write_csv(
-                root / "fidelity.csv",
-                self.fidelity,
-                ("source_id", "fidelity_v2", "norm_dg"),
-            ),
-            astrophysical=write_csv(
-                root / "astrophysical_parameters.csv",
-                self.astrophysical,
-                ("source_id", *ASTROPHYSICAL_COLUMNS),
-            ),
-            flame_spec=write_csv(
-                root / "flame_spec.csv",
-                self.flame_spec,
-                ("source_id", *FLAME_SPEC_COLUMNS),
-            ),
-            xgboost=write_csv(
-                root / "xgboost.csv", self.xgboost, ("source_id", *XGBOOST_COLUMNS)
-            ),
+            gaia_source=self._write_gaia(root / "gaia"),
             names=names,
             wikidata=items,
         )
+
+    def _write_gaia(self, directory: Path) -> Path:
+        """The weak DR4 rows and the parameter files beside them."""
+        sources = gaia_source(self.gaia_sources).append_column(
+            "dr3_source_id",
+            pa.array([row["dr3_source_id"] for row in self.gaia_sources], pa.int64()),
+        )
+        path = directory / gaia_provider.SOURCE_FILE
+        write_parquet(sources, path)
+        for table, name in gaia_provider.AP_FILES.items():
+            rows = self.parameters.get(table, ap_schema(table).empty_table())
+            write_parquet(rows, directory / name)
+        return path
 
 
 def archive_planet(

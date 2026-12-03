@@ -25,11 +25,7 @@ from space_map_data.extrasolar.exoplanets.names import WgsnName
 from space_map_data.extrasolar.exoplanets.table import default_node
 from space_map_data.extrasolar.registry import ALIAS, Registry
 from space_map_data.extrasolar.sources import gaia, hipparcos, simbad
-from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3_NAMED,
-    GAIA_DR4,
-    BestNeighbours,
-)
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4, BestNeighbours
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
 from space_map_data.extrasolar.tables import HOST_VALUES
@@ -46,18 +42,19 @@ from tests.extrasolar.exoplanet_files import Downloads, archive_planet, eu_plane
 from tests.extrasolar.test_simbad import star as simbad_star
 from tests.extrasolar.test_simbad import write_simbad
 from tests.extrasolar.test_stars import (
+    HELD_SPEC,
     dr4_rows,
+    dr4_star,
     failing,
-    fidelity,
     gaia_star,
     gaia_stars,
     hip_stars,
+    parameters,
 )
 
 RA, DEC = centre(4_000_777)
 OEC_TABLE = ("open_exoplanet_catalogue", "systems")
 NO_NEIGHBOURS = BestNeighbours(np.zeros(0, np.int64), np.zeros(0, np.int64))
-HOST_GOLDEN_SAMPLE = gaia.GoldenSample(np.array([202], np.int64))
 
 
 def at(arcsec: float, angle: float = 0.0) -> tuple[float, float]:
@@ -140,6 +137,8 @@ class TestExtension:
 
 DELTA_A, DELTA_B = at(240, 45), at(250, 45)
 ZETA = at(300, 135)
+# The DR4 id of the certain match of Beta (Gaia DR3 202).
+BETA_DR4 = 2202
 PULSAR = at(420, 60)
 
 
@@ -258,35 +257,40 @@ def downloads() -> Downloads:
     ]
     files.simbad_basic = {"33": ("Gamma", "*")}
     files.simbad_ids = {"33": ["Gaia DR3 303", "NAME Gamma"]}
+    # Beta's certain DR4 match, without a 5σ parallax.
     files.gaia_sources = [
-        {
-            "source_id": 202,
-            "ra": beta[0],
-            "dec": beta[1],
-            "ra_error": 0.5,
-            "dec_error": 0.5,
-            "parallax": 0.2,
-            "parallax_error": 0.3,
-            "parallax_over_error": 0.67,
-            "phot_g_mean_mag": 15.0,
-        }
+        dr4_star(
+            BETA_DR4,
+            *beta,
+            15.0,
+            ra_error=0.5,
+            dec_error=0.5,
+            parallax=0.2,
+            parallax_error=0.3,
+            dr3_source_id=202,
+        )
     ]
-    files.fidelity = [{"source_id": 202, "fidelity_v2": 0.8, "norm_dg": 0.0}]
-    files.astrophysical = [
-        {
-            "source_id": 202,
-            "radius_gspphot": 1.1,
-            "radius_gspphot_lower": 1.0,
-            "radius_gspphot_upper": 1.2,
-            "mh_gspspec": 0.1,
-            "fem_gspspec": 0.05,
-            "logg_gspspec": 4.4,
-            "flags_gspspec": "0" * 41,
-        }
-    ]
-    files.xgboost = [
-        {"source_id": 202, "mh_xgboost": -0.3, "in_vetted_rgb_sample": "false"}
-    ]
+    files.parameters = {
+        "ap_xp": parameters(
+            "ap_xp",
+            [BETA_DR4],
+            radius_gspphot=[1.1],
+            radius_gspphot_lower=[1.0],
+            radius_gspphot_upper=[1.2],
+        ),
+        "ap_rvs": parameters(
+            "ap_rvs",
+            [BETA_DR4],
+            **{name: [value] for name, value in HELD_SPEC.items()}
+            | {
+                "mh_gspspec": [0.1],
+                "fem_gspspec": [0.05],
+                "logg_gspspec": [4.4],
+                "mh_gspspec_calib": [0.12],
+                "fem_gspspec_calib": [0.06],
+            },
+        ),
+    }
     files.names = [
         {
             "edition": 2019,
@@ -354,12 +358,13 @@ def ingest(
     oids=None,
 ):
     with IngestRun.start(root, backup) as run:
-        reader = gaia.GaiaReader(NO_NEIGHBOURS, golden_sample=HOST_GOLDEN_SAMPLE)
+        reader = gaia.GaiaReader(NO_NEIGHBOURS)
         stars = gaia_pass() if stars is None else stars
-        run.add(GAIA_DR4, [stars], complete)
+        # The hosts' weak DR4 rows join the pass, as `stars.ingest` adds them.
+        host_dr4, reader.named_parameters = exoplanets.read_host_dr4(inputs)
+        run.add(GAIA_DR4, [stars, reader.named_dr4_rows(host_dr4)], complete)
         reader.claimed = dr3_claims(stars)
         read = exoplanets.read(reader, inputs)
-        run.add(GAIA_DR3_NAMED, [read.gaia_rows], complete)
         if simbad_rows is not None:
             run.add(SIMBAD, [simbad_rows], complete)
             if oids is None:
@@ -524,20 +529,15 @@ class TestExoplanetIngest:
         assert meta[alpha]["name"] == "Prima"
         assert meta[beta]["name"] == "Beta"
         assert meta[lens]["name"] == "OGLE-2020-BLG-7L"
-        assert point[beta]["astrometry_source"] == GAIA_DR3_NAMED.name
+        assert point[beta]["astrometry_source"] == GAIA_DR4.name
         assert point[beta]["host_distance"] == 300
         assert point[beta]["radius_gspphot"] == pytest.approx(1.1)
-        # An empty cell of the companion files is no value, also in a text column.
         assert point[beta]["libname_gspphot"] is None
         assert point[beta]["flame_source"] is None
         assert point[beta]["flame_spec_source"] is None
-        assert point[beta]["feh_gspspec_calibrated"] is not None
-        assert point[beta]["mh_xgboost"] == pytest.approx(-0.3)
-        assert point[beta]["in_vetted_rgb_sample"] is False
-        assert point[beta]["in_oba_golden_sample"] is True
-        assert point[beta]["oba_golden_sample_source"] == GAIA_DR3_NAMED.name
+        assert point[beta]["mh_gspspec_calibrated"] == pytest.approx(0.12)
+        assert point[beta]["feh_gspspec_calibrated"] == pytest.approx(0.18)
         assert point[gamma]["radius_gspphot"] is None
-        assert point[gamma]["mh_xgboost"] is None
         # A Gaia DR3 row takes no orbit. Table 2 holds DR4 orbits only.
         assert not table_rows(root, "binary-orbit").num_rows
         assert point[lens]["astrometry_source"] == ARCHIVE
@@ -1203,7 +1203,7 @@ class TestWgsnStarNames:
     def test_route(self, root, backup, tmp_path, wgsn, left):
         inputs = downloads().write(tmp_path / "in")
         with IngestRun.start(root, backup) as run:
-            reader = gaia.GaiaReader(NO_NEIGHBOURS, golden_sample=HOST_GOLDEN_SAMPLE)
+            reader = gaia.GaiaReader(NO_NEIGHBOURS)
             reader.claimed = dr3_claims(gaia_pass())
             read = exoplanets.read(reader, inputs)
             prepared = exoplanets.prepare(read, run, {}, inputs, wgsn)
@@ -1308,18 +1308,12 @@ class TestTwins:
         assert found.counts["stars within 5″: 1"] == 1
         assert found.twins[1].claim == ("gaia", "dr3", "1")
 
-    def test_a_star_that_dr3_minted_is_a_candidate(self, root, backup):
+    @pytest.mark.parametrize("source", [gaia.DR3_PASS, gaia.DR3_NAMED_PASS])
+    def test_a_star_that_dr3_minted_is_a_candidate(self, root, backup, source):
         """Its registry position keeps the DR3 pass as its source."""
-        stars = gaia_stars([sunlike(1, *at(0))])
-        stars = (
-            stars.append_column("dr3_source_id", stars["source_id"])
-            .append_column("epoch", pa.array([2016.0]))
-            .append_column("unreliable_astrometry", pa.nulls(1, pa.bool_()))
-        )
-        stars = gaia.join_fidelity(stars, fidelity([]))
-        rows = gaia.engine_rows(stars, NO_NEIGHBOURS, np.ones(1, bool), "dr3")
+        rows = dr4_rows(gaia_stars([sunlike(1, *at(0))]), NO_NEIGHBOURS)
         with IngestRun.start(root, backup) as run:
-            run.add(GAIA_DR3_NAMED, [rows])
+            run.add(GAIA_DR4, [rows])
             run.commit()
         # The positions of a DR3-era registry name the pass that minted them.
         registry = Registry(root)
@@ -1331,7 +1325,7 @@ class TestTwins:
                     positions.set_column(
                         at_source,
                         "source",
-                        pa.array([gaia.DR3_PASS] * positions.num_rows),
+                        pa.array([source] * positions.num_rows),
                     ),
                     path,
                 )

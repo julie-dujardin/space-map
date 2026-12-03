@@ -40,22 +40,9 @@ export function starTeff(row: TableRow): number | null {
 	return positiveNumber(row, 'teff');
 }
 
-/** Gaia's validation trusts the FLAME mass of a giant only in this range, in
- *  solar masses (Creevey et al. 2023, A&A 674, A26, Sect. 8). */
-const GIANT_MASS_RANGE: [number, number] = [1, 2];
-
 /** FLAME's run on the GSP-Phot parameters (`''`) or on the GSP-Spec ones
  *  (`'_spec'`), as its column names end. */
 export type FlameRun = '' | '_spec';
-
-/** Whether FLAME fitted a mass that holds. The age and the stage come from the
- *  same fit, so they stand or fall with it. A giant's first flag digit is 1. */
-export function flameFitHolds(row: TableRow, run: FlameRun = ''): boolean {
-	const mass = row.number(`mass_flame${run}`);
-	if (mass === null) return false;
-	if (row.text(`flags_flame${run}`)?.[0] !== '1') return true;
-	return mass >= GIANT_MASS_RANGE[0] && mass <= GIANT_MASS_RANGE[1];
-}
 
 /** The column that gives a star's mass. */
 export type StarMassSource =
@@ -72,20 +59,20 @@ export interface StarMass {
 
 /**
  * The mass of a star. Every view of a star uses this function. A paper's mass
- * comes first, then FLAME's where its fit holds and the star is not
- * compact, then the mass that the catalogue of a planet host gives, then the
- * mass of the star in the fits of `planet`. `row` is the Point source row of
- * the star.
+ * comes first, then FLAME's where the star is not compact, then the mass that
+ * the catalogue of a planet host gives, then the mass of the star in the fits
+ * of `planet`. `row` is the Point source row of the star. The FLAME flag
+ * digits gate nothing: "a non-zero flag does not mean that the result is bad
+ * or should be discarded" (Gaia DR4 documentation, Sect. 16.3.5.7).
  */
 export function starMass(row: TableRow | null, planet: Planet | null = null): StarMass | null {
 	const paper = row && positiveNumber(row, 'mass_literature');
 	if (paper) return { solar: paper, source: 'mass_literature' };
-	const flame = row !== null && !isCompact(row);
-	if (flame && flameFitHolds(row)) {
-		return { solar: row.number('mass_flame')!, source: 'mass_flame' };
-	}
-	if (flame && flameFitHolds(row, '_spec')) {
-		return { solar: row.number('mass_flame_spec')!, source: 'mass_flame_spec' };
+	if (row !== null && !isCompact(row)) {
+		for (const source of ['mass_flame', 'mass_flame_spec'] as const) {
+			const solar = row.number(source);
+			if (solar !== null) return { solar, source };
+		}
 	}
 	const host = row && positiveNumber(row, 'host_mass');
 	if (host) return { solar: host, source: 'host_mass' };

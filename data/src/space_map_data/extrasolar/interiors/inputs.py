@@ -14,8 +14,8 @@ with no width counts as none. A paper value with no error has no width. The
 catalogue's Teff has no published width, so its width is 0.
 
 Gaia saturates on the brightest stars, so other routes follow, best first:
-- Teff: a spectroscopic or XP Teff that holds for the star's kind, then a
-  Teff from B − V (`photometry`);
+- Teff: a spectroscopic Teff that holds for the star's kind, then a Teff
+  from B − V (`photometry`);
 - L: from a measured radius and the Teff, from the radius that a paper's mass
   and log g give and the Teff, then from V, the distance and a bolometric
   correction.
@@ -33,10 +33,10 @@ The tier says how far the result can be trusted:
   non-single-star solution;
 - 2: a star that is single or of unknown multiplicity (no RUWE, as for a
   Hipparcos star), its distance known to 25%, its metallicity from a
-  spectrum or from Gaia XP;
-- 3: every other star, with solar metallicity assumed where it has none from
-  a spectrum or XP. GSP-Phot's [M/H] counts as none: its paper calls it
-  biased.
+  spectrum or from GSP-Phot. DR4 calls GSP-Phot's XP [M/H] usable, with
+  systematic offsets, so its width is at least GSPPHOT_SIGMA, or
+  OBA_GSPPHOT_SIGMA for an O, B or A star;
+- 3: every other star, with solar metallicity assumed where it has none.
 A Teff from B − V or an L from a bolometric correction keeps a star out of
 tier 1. GSP-Phot's Teff and FLAME's L correct for extinction, and these two
 routes do not. So they ignore it for a star within NEAR_PC or brighter than
@@ -82,10 +82,14 @@ SPECTRA = frozenset(
         metallicity.LAMOST,
     }
 )
-# The `feh_source` of a star with no metallicity from a spectrum or XP. Its
-# [Fe/H] is solar, with SOLAR_SIGMA as its width.
+# The `feh_source` of a star with no metallicity. Its [Fe/H] is solar, with
+# SOLAR_SIGMA as its width.
 ASSUMED_SOLAR = "assumed-solar"
 SOLAR_SIGMA = 0.25
+# DR4 validates the GSP-Phot [M/H] of cool stars to 0.25 dex down to G 16.
+GSPPHOT_SIGMA = 0.25
+# DR4 validates the GSP-Phot [M/H] of hot stars to 0.3 dex for G < 16.
+OBA_GSPPHOT_SIGMA = 0.3
 
 # The values of `teff_source` and `luminosity_source`.
 PAPER = LITERATURE.name
@@ -94,7 +98,6 @@ HOST = "host-star"
 APOGEE = metallicity.APOGEE
 LAMOST = metallicity.LAMOST
 ESPHS = "gaia-dr3-esphs"
-XP = metallicity.XP
 FLAME = "gaia-dr3-flame"
 FLAME_SPEC = "gaia-dr3-flame-spec"
 RADIUS = "radius"
@@ -105,8 +108,6 @@ FROM_COLOUR = frozenset({photometry.CASAGRANDE_2010, photometry.FLOWER_1996})
 # Fouesneau et al. 2023 find ESP-HS's Teff off the literature by about 300 K
 # for A stars and 500 to 2000 K for B stars. This width in dex is about 7%.
 ESPHS_SIGMA = 0.03
-# The precision of the XP Teff (Andrae et al. 2023), K.
-XP_TEFF_SIGMA = 50.0
 # Flower 1996 gives no scatter. These are the rms of the relation within
 # NEAR_PC (dex): against APOGEE DR17 for 163 giants, and against ESP-HS for
 # 96 hot stars.
@@ -173,7 +174,6 @@ COLUMNS = tuple(
             "teff_lamost",
             "teff_lamost_error",
             "teff_esphs",
-            "teff_xgboost",
             "host_v_mag",
             "hipparcos_photometry_source",
             "simbad_photometry_source",
@@ -292,9 +292,9 @@ def extinction(
 
 
 def _measured_teff(table: pa.Table, kind: np.ndarray) -> list[Found]:
-    """The spectroscopic and XP Teffs, each where it holds for the star's
-    kind. APOGEE and XP are not for hot stars, LAMOST holds M dwarfs only and
-    ESP-HS hot stars only."""
+    """The spectroscopic Teffs, each where it holds for the star's kind.
+    APOGEE is not for hot stars, LAMOST holds M dwarfs only and ESP-HS hot
+    stars only."""
     cool = np.isin(
         kind, [metallicity.FGK_DWARF, metallicity.GIANT, metallicity.M_DWARF]
     )
@@ -302,7 +302,6 @@ def _measured_teff(table: pa.Table, kind: np.ndarray) -> list[Found]:
     hot = kind == metallicity.OBA
     apogee, lamost = floats(table, "teff_apogee"), floats(table, "teff_lamost")
     esphs = floats(table, "teff_esphs")
-    xp = np.where(metallicity.xp_holds(table), floats(table, "teff_xgboost"), np.nan)
     return [
         (
             APOGEE,
@@ -315,7 +314,6 @@ def _measured_teff(table: pa.Table, kind: np.ndarray) -> list[Found]:
             _dex(lamost, floats(table, "teff_lamost_error")),
         ),
         (ESPHS, np.where(hot, esphs, np.nan), np.full(esphs.size, ESPHS_SIGMA)),
-        (XP, np.where(cool, xp, np.nan), _dex(xp, XP_TEFF_SIGMA)),
     ]
 
 
@@ -469,8 +467,11 @@ def choose(table: pa.Table) -> Chosen:
     compact = excluded == COMPACT_STAR
     kind = np.where(compact, metallicity.COMPACT, metallicity.star_kind(bp_rp, abs_g))
     feh, sigma_feh, source = metallicity.choose(table, kind)
-    assumed = ~np.isin(source, [*SPECTRA, metallicity.XP])
+    gspphot = source == GSPPHOT
+    assumed = ~np.isin(source, list(SPECTRA)) & ~gspphot
     feh = np.where(assumed, 0.0, feh)
+    floor = np.where(kind == metallicity.OBA, OBA_GSPPHOT_SIGMA, GSPPHOT_SIGMA)
+    sigma_feh = np.where(gspphot, np.fmax(sigma_feh, floor), sigma_feh)
     sigma_feh = np.where(assumed, SOLAR_SIGMA, sigma_feh)
     feh_source = np.where(assumed, ASSUMED_SOLAR, source)
     binary = table[BINARY_POINT].to_numpy(zero_copy_only=False)

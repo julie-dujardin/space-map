@@ -288,9 +288,7 @@ export function starCredits(
 			row.text('gspspec_source')
 		)
 			pages.add('gaia');
-		if (row.text('fidelity_source')) pages.add('fidelity');
 		if (row.text('orbit_source')) pages.add('gaia').add('orbits');
-		if (oneStar && row.text('xgboost_source')) pages.add('xpMetallicity');
 		// PASTEL, the GCVS and ATNF join by SIMBAD ids, LAMOST by its M-star catalogue.
 		if (row.text('pastel_source')) pages.add('pastel').add('simbad');
 		if (row.text('apogee_source')) pages.add('apogee');

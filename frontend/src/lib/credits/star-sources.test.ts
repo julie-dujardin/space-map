@@ -75,32 +75,6 @@ describe('star sources', () => {
 		expect(starSourceName('unknown')).toBe('unknown');
 	});
 
-	it('credits the XP metallicities where the record has them', () => {
-		const credit = {
-			name: 'Metallicities from Gaia XP spectra',
-			organisation: 'Andrae, Rix & Chandra 2023',
-			source: 'https://doi.org/10.5281/zenodo.7945154',
-			license: 'CC BY 4.0'
-		};
-		const record = pointSourceRecord(
-			[{ name: 'xgboost_source', type: 'dict', values: ['gaia-dr3'] }],
-			[credit]
-		);
-		expect(starCredits(record)).toEqual([
-			{
-				key: credit.source,
-				label: credit.name,
-				url: credit.source,
-				note: 'Andrae, Rix & Chandra 2023 · CC BY 4.0'
-			}
-		]);
-		const without = pointSourceRecord(
-			[{ name: 'xgboost_source', type: 'dict', values: [null] }],
-			[credit]
-		);
-		expect(starCredits(without)).toEqual([]);
-	});
-
 	it('credits Gaia and the orbit paper where the record has an orbit', () => {
 		const gaia = {
 			name: 'Gaia Data Release 3',
@@ -450,7 +424,6 @@ describe.skipIf(!HAS_EXPORT)('star credits from the real export', () => {
 		// Hipparcos V and the values of its exoplanet catalogue.
 		expect(await labels(27424668)).toEqual([
 			'Gaia Data Release 3',
-			'Astrometric fidelity of Gaia EDR3',
 			'The PASTEL catalogue, 2020 version (B/pastel)',
 			'SIMBAD astronomical database',
 			'General Catalogue of Variable Stars, GCVS 5.1',
@@ -461,7 +434,6 @@ describe.skipIf(!HAS_EXPORT)('star credits from the real export', () => {
 		// A faint Gaia star: its V is converted from G and BP − RP.
 		expect(await labels(7544072308)).toEqual([
 			'Gaia Data Release 3',
-			'Astrometric fidelity of Gaia EDR3',
 			'Gaia Early Data Release 3: Photometric content and validation'
 		]);
 	});
@@ -505,7 +477,7 @@ describe('the credits of a star system', () => {
 		['ORB6', 'https://www.astro.gsu.edu/wds/orb6.html'],
 		['SBX', 'https://astro.ulb.ac.be/sbx/'],
 		['El-Badry', 'https://doi.org/10.5281/zenodo.4435257'],
-		['Metallicity', 'https://doi.org/10.5281/zenodo.7945154']
+		['XHIP', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/V/137D']
 	].map(([name, source]) => ({ name, source, organisation: '', license: null }) as never);
 	const record = (columns: Record<string, string>, node = false) => {
 		const star = pointSourceRecord(valueColumns(columns), credits);
@@ -528,8 +500,8 @@ describe('the credits of a star system', () => {
 	});
 
 	it('leaves out a metallicity on a node, which shows none', () => {
-		const columns = { xgboost_source: 'andrae-2023' };
-		expect(starCredits(record(columns)).map((c) => c.label)).toEqual(['Metallicity']);
+		const columns = { xhip_metallicity_source: 'xhip' };
+		expect(starCredits(record(columns)).map((c) => c.label)).toEqual(['XHIP']);
 		expect(starCredits(record(columns, true))).toEqual([]);
 	});
 

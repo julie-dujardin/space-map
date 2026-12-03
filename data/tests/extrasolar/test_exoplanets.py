@@ -1,7 +1,6 @@
 """Tests for the exoplanet catalogues, host stars, the join, classes and names."""
 
 import gzip
-import math
 import zlib
 from collections import Counter
 
@@ -814,25 +813,32 @@ def joined_planet(*rows: Planet) -> Joined:
 class TestTable:
     """Groups by source order, defaults and flags."""
 
-    def test_campbell_round_trip(self):
-        a, i, w, node = 2.0, math.radians(60), math.radians(40), math.radians(110)
-        cos_w, sin_w, cos_o, sin_o = (
-            math.cos(w),
-            math.sin(w),
-            math.cos(node),
-            math.sin(node),
+    def test_sky_orbits(self, tmp_path):
+        """DR4 orbits by the DR3 id of their source. Without velocities Ω is
+        taken in [0°, 180°)."""
+        header = (
+            "source_id",
+            "solution_type",
+            "period",
+            "inclination",
+            "pos_ascending_node",
+            "dr3_source_id",
         )
-        elements = (
-            a * (cos_w * cos_o - sin_w * sin_o * math.cos(i)),
-            a * (cos_w * sin_o + sin_w * cos_o * math.cos(i)),
-            a * (-sin_w * cos_o - cos_w * sin_o * math.cos(i)),
-            a * (-sin_w * sin_o + cos_w * cos_o * math.cos(i)),
+        rows = [
+            (11, "Orbital", 10.0, 60.0, 290.0, 1),
+            (11, "AstroSpectroSB1", 10.0, 60.0, 290.0, 1),
+            # No inclination: no sky orbit.
+            (12, "Orbital", 5.0, None, 30.0, 2),
+        ]
+        path = write_csv(
+            tmp_path / "orbits.csv", [dict(zip(header, row)) for row in rows], header
         )
-        axis, inclination, omega, found = table.campbell(*elements)
-        assert axis == pytest.approx(2.0)
-        assert inclination == pytest.approx(60)
-        # Ω in [0°, 180°): 110° stays, ω keeps 40°.
-        assert found == pytest.approx(110) and omega == pytest.approx(40)
+        assert table.read_sky_orbits(path) == {
+            1: [
+                table.SkyOrbit(1, "Orbital", 10.0, 110.0, 60.0),
+                table.SkyOrbit(1, "AstroSpectroSB1", 10.0, 290.0, 60.0),
+            ]
+        }
 
     def test_groups_and_mass_order(self):
         archive = planet(
@@ -861,9 +867,13 @@ class TestTable:
             molecules=("H2O",),
         )
         oec = planet(OEC, "S b", "S", 10.0, values={"node": Measure(45.0)})
-        orbit = table.SkyOrbit(1, "Orbital", 10.3, 120.0, 80.0)
+        # The best solution wins, whatever the order of the file.
+        orbits = [
+            table.SkyOrbit(1, "OrbitalAlternative", 10.3, 200.0, 70.0),
+            table.SkyOrbit(1, "Orbital", 10.3, 120.0, 80.0),
+        ]
         record = table.merge(
-            joined_planet(archive, eu, oec), 0, 0, 0, [orbit], None, ("S",)
+            joined_planet(archive, eu, oec), 0, 0, 0, orbits, None, ("S",)
         )
         values = record.values
         # The orbit group comes whole from the archive: no ω from exoplanet.eu.
@@ -871,7 +881,8 @@ class TestTable:
         assert (values["mass"], values["mass_source"]) == (0.8, EU)
         assert values["mass_kind"] == catalogues.TRUE_MASS
         assert (values["radius"], values["radius_source"]) == (1.0, ARCHIVE)
-        assert (values["node"], values["sky_source"]) == (120.0, "gaia-dr3")
+        assert (values["node"], values["sky_source"]) == (120.0, "gaia-dr4")
+        assert values["node_solution"] == "Orbital"
         assert values["molecules"] == ["H2O"]
         assert values["class"] == iau.PLANET and values["class_basis"] == iau.TRUE
         assert record.estimated == set()

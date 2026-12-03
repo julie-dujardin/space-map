@@ -214,8 +214,9 @@ const DEFAULT_LIMITS: LookupLimits = { tiles: 32, results: 64 };
 
 /** A parallax under this many times its error gives no distance. */
 const MIN_PARALLAX_SNR = 5;
-/** A Gaia row under this astrometric fidelity has a suspect parallax. */
-const MIN_FIDELITY = 0.5;
+/** A Gaia DR4 row over this RUWE has a suspect parallax: the data pipeline's
+ *  interim cut, `gaia.MAX_RUWE`, until a DR4 fidelity catalogue. */
+const MAX_RUWE = 1.4;
 /** The source of the values that the literature table gives. */
 export const LITERATURE = 'literature';
 /** The source of the values of a star's system, as its tree and its shared distance. */
@@ -227,8 +228,8 @@ const GAIA_MARGIN = 2;
 /** SIMBAD's parallax, which on a row with its own is Gaia DR2's. */
 const SIMBAD_PARALLAX = 'simbad-parallax';
 
-/** The astrometry sources that the fidelity rates. */
-const GAIA_ASTROMETRY = new Set(['gaia-dr3', 'gaia-dr3-named']);
+/** The Gaia astrometry source, which the cut and GAIA_MARGIN apply to. */
+const GAIA_ASTROMETRY = 'gaia-dr4';
 
 export const BINARY_ORBIT_SLUG = 'binary-orbit';
 /** Gaia DR4 orbit solutions that fit the light centre's motion on the sky,
@@ -285,8 +286,8 @@ export interface StarDistance {
 	upper: number | null;
 	lowerPercentile: number | null;
 	upperPercentile: number | null;
-	/** `suspect parallax`: a 5σ Gaia parallax with an astrometric fidelity
-	 *  under 0.5. `catalogue`: a planet host's distance in its exoplanet
+	/** `suspect parallax`: a 5σ Gaia parallax that fails the cut against
+	 *  spurious stars. `catalogue`: a planet host's distance in its exoplanet
 	 *  catalogue. */
 	from: 'parallax' | 'suspect parallax' | 'group' | 'catalogue';
 	/** The catalogue of a distance from the distance group or of a planet host. */
@@ -315,7 +316,8 @@ function fromParallax(used: DistanceParallax, from: StarDistance['from']): StarD
  * distance of its star system, a 5σ parallax that is not flagged and that no
  * more precise measured parallax in the group beats, the distance group, a
  * planet host's catalogue distance, then a flagged 5σ parallax. A row is
- * flagged when its Gaia astrometry has a fidelity under 0.5. A flagged row has
+ * flagged when its Gaia astrometry is marked unreliable or has a RUWE over
+ * MAX_RUWE (the pipeline's `gaia.dr4_quality`). A flagged row has
  * a distance only from a paper or its system, or when Hipparcos, SIMBAD or an
  * exoplanet catalogue saw it. `orbit` is the record's `astrometricOrbit`, whose
  * 5σ parallax stands for the row's.
@@ -325,11 +327,10 @@ export function starDistance(row: TableRow, orbit: TableRow | null): StarDistanc
 	// A paper's distance is chosen on purpose. Parallax noise puts the stars of a
 	// system further apart in depth than the system is wide.
 	if (group?.source === LITERATURE || group?.source === STAR_SYSTEMS) return group;
-	const fidelity = row.number('fidelity_v2');
+	const ruwe = row.number('ruwe');
 	const flagged =
-		GAIA_ASTROMETRY.has(row.text('astrometry_source') ?? '') &&
-		fidelity !== null &&
-		fidelity < MIN_FIDELITY;
+		row.text('astrometry_source') === GAIA_ASTROMETRY &&
+		(row.flag('unreliable_astrometry') === true || (ruwe !== null && ruwe > MAX_RUWE));
 	const used = distanceParallax(row, orbit);
 	if (used && !flagged && !(group && betterThanParallax(row, group))) {
 		return fromParallax(used, 'parallax');
@@ -357,7 +358,7 @@ function betterThanParallax(row: TableRow, group: StarDistance): boolean {
 	if (group.lower === null || group.upper === null || parallax === null || error === null) {
 		return false;
 	}
-	const margin = GAIA_ASTROMETRY.has(row.text('astrometry_source') ?? '') ? GAIA_MARGIN : 1;
+	const margin = row.text('astrometry_source') === GAIA_ASTROMETRY ? GAIA_MARGIN : 1;
 	return (margin * (group.upper - group.lower)) / (2 * group.pc) < error / parallax;
 }
 

@@ -72,12 +72,12 @@ describe("a star's distance", () => {
 		expect(rows.find((r) => r.label === 'Distance source')).toBeUndefined();
 	});
 
-	it('marks a parallax under 0.5 fidelity, where the group has no value', () => {
+	it('marks a flagged parallax, where the group has no value', () => {
 		const star = record({
 			parallax: 10,
 			parallax_error: 0.1,
-			astrometry_source: 'gaia-dr3',
-			fidelity_v2: 0.1,
+			astrometry_source: 'gaia-dr4',
+			ruwe: 2,
 			hipparcos_photometry_source: 'hipparcos-2007'
 		});
 		const distance = position(star).find((r) => r.label === 'Distance');
@@ -375,24 +375,13 @@ describe('the metallicity row', () => {
 		{ name: 'mh_gspphot_lower', type: 'float32', values: [-0.9] },
 		{ name: 'mh_gspphot_upper', type: 'float32', values: [-0.7] }
 	];
-	/** A G star of the main sequence, inside every cut of Andrae et al. 2023. */
-	const star = {
-		mh_xgboost: -0.256,
-		phot_g_mean_mag: 12,
-		phot_bp_mean_mag: 12.4,
-		phot_rp_mean_mag: 11.5,
-		in_vetted_rgb_sample: false,
-		in_oba_golden_sample: false
-	};
+	/** A G star of the main sequence. */
+	const star = { phot_g_mean_mag: 12, phot_bp_mean_mag: 12.4, phot_rp_mean_mag: 11.5 };
 	type Star = { [K in keyof typeof star]: (typeof star)[K] | null };
 	const columns = (values: Partial<Star>): ColumnSpec[] => [
 		...gspphot,
 		...Object.entries({ ...star, ...values }).map(
-			([name, value]): ColumnSpec => ({
-				name,
-				type: typeof star[name as keyof typeof star] === 'boolean' ? 'bool' : 'float32',
-				values: [value]
-			})
+			([name, value]): ColumnSpec => ({ name, type: 'float32', values: [value] })
 		)
 	];
 	const parameter = (r: ExtrasolarRecord, label: string) =>
@@ -405,40 +394,16 @@ describe('the metallicity row', () => {
 	const source = (values: Partial<Star> = {}) =>
 		parameter(pointSourceRecord(columns(values)), 'Metallicity source');
 	const shown = (values: Partial<Star> = {}) => metallicity(pointSourceRecord(columns(values)));
-	const XP = '-0.26 dex';
 	const GSP_PHOT = '-0.80 ± 0.10 dex';
 
-	it('shows the XP value inside the cuts', () => {
-		expect(shown()).toBe(XP);
-		expect(shown({ phot_g_mean_mag: 17.65 })).toBe(XP);
-	});
-
-	it('falls back to GSP-Phot outside the colour range', () => {
-		expect(shown({ phot_bp_mean_mag: 11.9 })).toBe(GSP_PHOT);
-		expect(shown({ phot_bp_mean_mag: 14.0 })).toBe(GSP_PHOT);
+	it("shows GSP-Phot's XP value without a spectrum", () => {
+		expect(shown()).toBe(GSP_PHOT);
 		expect(shown({ phot_bp_mean_mag: null })).toBe(GSP_PHOT);
-	});
-
-	it('falls back for a faint star, an OBA star or no OBA flag', () => {
-		expect(shown({ phot_g_mean_mag: 17.7 })).toBe(GSP_PHOT);
-		expect(shown({ in_oba_golden_sample: true })).toBe(GSP_PHOT);
-		expect(shown({ in_oba_golden_sample: null })).toBe(GSP_PHOT);
-	});
-
-	it('trusts a vetted red giant outside the colour range', () => {
-		expect(shown({ phot_bp_mean_mag: 14.6, in_vetted_rgb_sample: true })).toBe(XP);
+		expect(metallicity(pointSourceRecord(gspphot))).toBe(GSP_PHOT);
 	});
 
 	it('leaves the source to the credits', () => {
 		expect(source()).toBe('');
-		expect(source({ in_oba_golden_sample: true })).toBe('');
-		expect(source({ mh_xgboost: null })).toBe('');
-	});
-
-	it('falls back without an XP value', () => {
-		expect(shown({ mh_xgboost: null })).toBe(GSP_PHOT);
-		// An export from before the XP columns.
-		expect(metallicity(pointSourceRecord(gspphot))).toBe(GSP_PHOT);
 	});
 
 	it('names the quantity of the value it shows', () => {
@@ -843,17 +808,14 @@ describe("a star's sections", () => {
 		expect(shown).toEqual({ key: 'interior', title: 'Interior', rows: [], structure: true });
 	});
 
-	it("drops a giant's mass, age and stage outside 1 to 2 solar masses", () => {
-		const giant = { ...flame, mass_flame: 3, evolstage_flame: 600, flags_flame: '10' };
-		expect(section(giant, 'classification')).toEqual({});
-		expect(section(giant, 'interior')).toEqual({});
-		expect(cards(giant)[0]).toEqual(['Diameter', '1.25M km']);
-		const kept = section({ ...giant, mass_flame: 1.5, flags_flame: '11' }, 'classification');
-		expect(kept['Evolutionary stage']).toBe('Red giant');
+	it("keep a giant's mass, age and stage at any mass", () => {
+		const giant = { ...flame, mass_flame: 3, evolstage_flame: 600, flags_flame: '1010' };
+		expect(section(giant, 'classification')['Evolutionary stage']).toBe('Red giant');
+		expect(section(giant, 'interior').Mass).toMatch(/^5\.97×10³⁰ kg/);
 	});
 
 	it("show a paper's mass before FLAME's, with its bounds", () => {
-		const giant = { ...flame, mass_flame: 3, flags_flame: '10', mass_literature: 17.8 };
+		const giant = { ...flame, mass_flame: 3, evolstage_flame: 600, mass_literature: 17.8 };
 		expect(section(giant, 'interior').Mass).toBe('3.54×10³¹ kg');
 		expect(plain(entry(giant, 'interior', 'Mass')!.tooltip!)).toBe('17.8× the Sun');
 		// A 1σ error of 0.06, as the export writes it.
@@ -876,17 +838,19 @@ describe("a star's sections", () => {
 		[490, 'Red giant']
 	])('names stage %i %s', (stage, name) => {
 		expect(
-			section({ ...flame, evolstage_flame: stage }, 'classification')['Evolutionary stage']
+			section({ ...flame, mass_flame: 1.5, evolstage_flame: stage }, 'classification')[
+				'Evolutionary stage'
+			]
 		).toBe(name);
 	});
 
-	it('use the spectroscopic fit as a fallback, with the same giant rule', () => {
+	it('use the spectroscopic fit as a fallback', () => {
 		const spec = {
 			radius_flame_spec: 0.95,
 			mass_flame_spec: 0.97,
 			age_flame_spec: 3.9,
 			evolstage_flame_spec: 300,
-			flags_flame_spec: '0'
+			flags_flame_spec: '0000'
 		};
 		expect(section(spec, 'surface')).toEqual({ Diameter: '1,320,000 km' });
 		expect(section(spec, 'interior').Mass).toBe('1.93×10³⁰ kg');
@@ -894,13 +858,10 @@ describe("a star's sections", () => {
 			'Evolutionary stage': 'Main sequence',
 			Age: '3.90 Ga'
 		});
-		const giant = { ...spec, mass_flame_spec: 2.5, flags_flame_spec: '1' };
-		expect(section(giant, 'interior').Mass).toBeUndefined();
-		expect(section(giant, 'classification').Age).toBeUndefined();
 	});
 
 	it('show no stage where FLAME fitted no mass', () => {
-		const noMass = { ...flame, mass_flame: null, age_flame: null, flags_flame: '20' };
+		const noMass = { ...flame, mass_flame: null, age_flame: null, flags_flame: '0003' };
 		expect(section(noMass, 'classification')['Evolutionary stage']).toBeUndefined();
 	});
 

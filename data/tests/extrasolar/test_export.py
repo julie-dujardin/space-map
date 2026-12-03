@@ -159,7 +159,7 @@ class TestExport:
 
     def test_families_of_each_star(self, tmp_path, out):
         dwarf = {"evolstage_flame": 250, "mass_flame": 1.0, "flags_flame": "00"}
-        gaia_tag = {"spectraltype_esphs": "G", "flags_esphs": "01000"}
+        gaia_tag = {"spectraltype_espels": "G", "flags_espels_spectraltype": "1"}
         built = write_registry(
             tmp_path / "reg",
             [
@@ -678,7 +678,7 @@ class TestSystemFamilies:
     @pytest.fixture
     def exported(self, tmp_path, out):
         giant = {"simbad_sp_type": "K0III", "simbad_otype": "RG*"}
-        gaia_tag = {"spectraltype_esphs": "G", "flags_esphs": "01000"}
+        gaia_tag = {"spectraltype_espels": "G", "flags_espels_spectraltype": "1"}
         dwarf = {"evolstage_flame": 250, "mass_flame": 1.0, "flags_flame": "00"}
         built = write_registry(
             tmp_path / "reg",
@@ -1169,16 +1169,14 @@ class TestRenderRows:
         )
         assert counts["dropped: no distance, gaia-dr4 astrometry"] == 1
 
-    def test_the_fidelity_rates_only_gaia_astrometry(self):
-        named = {"fidelity_v2": 0.2, "fidelity_source": "gaia-dr3-named"}
+    def test_the_dr4_cut_rates_only_gaia_astrometry(self):
+        failing = {"ruwe": 2 * MAX_RUWE, "unreliable_astrometry": True}
         rows, counts = render.render_rows(
             _point_rows(
                 [
-                    # Hipparcos astrometry, with the fidelity of a named Gaia row.
-                    star(10.0, 5.0, 20.0, gaia=False, distance=900.0) | named,
-                    star(11.0, 5.0, 20.0)
-                    | {"astrometry_source": "gaia-dr3-named"}
-                    | named,
+                    # Hipparcos astrometry, with the values of a failing Gaia row.
+                    star(10.0, 5.0, 20.0, gaia=False, distance=900.0) | failing,
+                    star(11.0, 5.0, 20.0) | failing,
                 ]
             )
         )

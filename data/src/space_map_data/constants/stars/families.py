@@ -384,38 +384,39 @@ SPICY_FAMILIES: dict[str, tuple[str, ...]] = {
     "FS": ("protostar",),
 }
 SUBDWARF_PREFIXES = frozenset({"sd", "esd", "usd"})
-# DSC-Combmod probability above which a star is an estimated white dwarf,
-# when it lies below the line M_G = WHITE_DWARF_INTERCEPT + WHITE_DWARF_SLOPE
-# (BP − RP), between the main sequence and the white dwarfs. DSC gives a high
-# probability to hot subdwarfs and bright O and B stars too.
-MIN_WHITE_DWARF_PROBABILITY = 0.5
+# The ESP-ELS tag of an estimated white dwarf, with the tag qualities that it
+# needs. The star must also lie below the line M_G = WHITE_DWARF_INTERCEPT +
+# WHITE_DWARF_SLOPE (BP − RP), between the main sequence and the white
+# dwarfs. ESP-ELS also tags hot subdwarfs as WD (DR4 documentation, Sect.
+# 16.4.3.3). The DR4 data model advises caution for qualities 5 and 6.
+WHITE_DWARF_TAG = "WD"
+ESP_QUALITIES = frozenset("1234")
 WHITE_DWARF_INTERCEPT = 5.0
 WHITE_DWARF_SLOPE = 3.5
 # A paper's log g above this makes a published white dwarf. Main-sequence
 # stars and giants are below 5, and the white dwarfs of O'Brien et al. 2024
 # above 6.7.
 WHITE_DWARF_LOGG = 6.5
-# ESP-ELS spectral type tags, with the tag qualities (second digit of
-# flags_esphs, 1 best to 5) that each needs. Against catalogued MK letters,
-# quality 1 agrees for 72-96% of the stars and quality 5 for 33-53%; an O or
-# B tag above quality 1 is often a white dwarf. 0 marks the carbon stars that
-# the validation confirmed. O, B and A also need the OBA golden sample.
+# ESP-ELS spectral type tags, with the tag qualities
+# (`flags_espels_spectraltype`, 1 best to 6) that each needs. Quality 0 marks
+# the golden sample of carbon stars. Quality 7 marks a tag that post-processing
+# set from a GSP-Phot Teff over 7,500 K. It is not an ESP-ELS class, so no tag
+# takes it. O, B and A tags do not count: DR4 confuses O tags with B tags, and
+# most B tags fainter than G 15 are cooler than 7,000 K (DR4 documentation,
+# Sect. 16.4.3.3).
 ESP_LETTERS: dict[str, tuple[str, frozenset[str]]] = {
-    **{letter: (letter, frozenset("1")) for letter in "OB"},
-    **{letter: (letter, frozenset("1234")) for letter in "AFGKM"},
-    "CSTAR": ("C", frozenset("0")),
+    **{letter: (letter, ESP_QUALITIES) for letter in "FGKM"},
+    "AGBC": ("C", frozenset("0")),
 }
-GOLDEN_LETTERS = frozenset("OBA")
-# FLAME phase index on the BaSTI tracks: main sequence up to the end of the
-# turn-off, then subgiant, then giant (Creevey et al. 2023, Sect. 4.4).
+# The upper bound of each stage on FLAME's BaSTI evolutionary stage. The DR4
+# data model (ap_xp, evolstage_flame) gives "420 = central hydrogen mass
+# fraction = 0.00" and "490 = base of the red giant branch (RGB)".
 FLAME_STAGES: tuple[tuple[int, str], ...] = (
     (420, "main-sequence"),
     (490, "subgiant"),
     (10_000, "giant"),
 )
 FLAME_MIN_STAGE = 100
-# Gaia trusts the mass of a FLAME giant only in this range (solar masses).
-FLAME_GIANT_MASS = (1.0, 2.0)
 # ESP-HS gives the stage of an O or B star. FLAME has models up to 10 M☉
 # only, and its GSP-Phot temperature is too low for hot stars (Gaia DR3
 # documentation, Sects. 11.3.6 and 11.3.8).

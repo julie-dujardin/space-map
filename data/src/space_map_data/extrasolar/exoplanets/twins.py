@@ -30,8 +30,8 @@ from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.interiors import photometry
 from space_map_data.extrasolar.sources.gaia import (
     DR3,
+    DR3_NAMED_PASS,
     DR3_PASS,
-    GAIA_DR3_NAMED,
     GAIA_DR4,
 )
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS, HIPPARCOS_1997
@@ -51,8 +51,8 @@ G_MINUS_V = (photometry.RIELLO_G_MINUS_V, photometry.RIELLO_COLOURS)
 G_MINUS_K = ((-0.0981, 2.089, -0.1579), (-0.5, 2.5))
 
 # The sources of the registry positions, which keep the source that minted
-# them: DR3_PASS for a star that DR4 kept.
-TWIN_SOURCES = (GAIA_DR4.name, DR3_PASS, GAIA_DR3_NAMED.name, HIPPARCOS.name)
+# them: the DR3 passes for a star that DR4 kept.
+TWIN_SOURCES = (GAIA_DR4.name, DR3_PASS, DR3_NAMED_PASS, HIPPARCOS.name)
 # Stars that count as candidates but are never twins.
 OTHER_SOURCES = (IAU_WGSN.name, SIMBAD.name, HIPPARCOS_1997.name)
 CLAIMS = (

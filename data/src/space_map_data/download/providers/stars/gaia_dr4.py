@@ -52,7 +52,7 @@ import pyarrow.parquet as pq
 
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.exoplanets.tap import tap_rows, tap_sync
-from space_map_data.download.providers.stars import gaia_bulk
+from space_map_data.download.providers.stars import gaia_bulk, gaia_tap
 from space_map_data.download.providers.stars.gaia_bulk import (
     ATTEMPTS,
     BULK_URL,
@@ -89,7 +89,7 @@ DZA_SIZE_SLACK = GIB // 1000
 STREAM_BYTES = 1 << 20
 # Enough for the tar headers before the first member.
 TAR_HEADER_BYTES = 1 << 16
-TAP_URL = "https://gea.esac.esa.int/tap-server/tap/sync"
+TAP_URL = gaia_tap.TAP_URL
 TAP_SCHEMA = "gaiadr4"
 # A source_id holds its level-12 HEALPix pixel above this bit.
 SOURCE_ID_SHIFT = 35
@@ -670,6 +670,7 @@ def read_tap(
     where = (
         f"FROM {TAP_SCHEMA}.{table} WHERE source_id >= {first} AND source_id < {end}"
     )
+    gaia_tap.login(client)
     _, ((counted,),) = tap_rows(client, TAP_URL, f"SELECT COUNT(*) {where}")
     count = int(counted)
     body = tap_sync(

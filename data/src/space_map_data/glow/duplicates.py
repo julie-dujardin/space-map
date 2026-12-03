@@ -16,9 +16,9 @@ from scipy.spatial import KDTree
 
 from space_map_data.dust.parallel import forked_stream
 from space_map_data.dust.resample import points_pixels
-from space_map_data.extrasolar.placement import GAIA_ASTROMETRY
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import REGION_COUNT
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.glow import tree
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ def _other_ids(region: int) -> np.ndarray:
     if table is None:
         return np.zeros(0, np.int64)
     source = table["astrometry_source"].to_numpy(zero_copy_only=False)
-    return table["id"].to_numpy()[~np.isin(source.astype(str), GAIA_ASTROMETRY)]
+    return table["id"].to_numpy()[source.astype(str) != GAIA_DR4.name]
 
 
 def _apparent(mag: np.ndarray, position: np.ndarray) -> np.ndarray:

@@ -66,8 +66,8 @@ class TestGroupKind:
     """The kind of the point of HIP 111293 beside BD+53 2911 A and B, and of
     other points beside their members."""
 
-    a = fact(A, 10.0, 10.0 + FAR, 9.92, "gaia-dr3-named")
-    b = fact(B, 10.0, 10.0 + FAR + 0.6 / 3600, 9.96, "gaia-dr3-named")
+    a = fact(A, 10.0, 10.0 + FAR, 9.92, "gaia-dr4")
+    b = fact(B, 10.0, 10.0 + FAR + 0.6 / 3600, 9.96, "gaia-dr4")
 
     def test_combined_light(self):
         """Hipparcos 1997 puts HIP 111293 116″ from the stars. Its light is

@@ -215,7 +215,6 @@ METADATA = TableDef(
                 "hipparcos-1997",
                 WIKIDATA_CATALOGUE_NUMBER,
                 "gaia-dr4",
-                "gaia-dr3-named",
             ),
             demoted=(
                 Demotion(
@@ -236,7 +235,6 @@ METADATA = TableDef(
                 "gaia-dr4",
                 "hipparcos-2007",
                 "hipparcos-1997",
-                "gaia-dr3-named",
             ),
             generic=frozenset({"star"}),
         ),
@@ -262,17 +260,13 @@ OBJECT_CATALOGUES = frozenset({"wikidata", "literature", GALAXY_CATALOGUE})
 
 # Every Gaia field of the positionable stars with its error or range, and
 # the Hipparcos astrometry and photometry. A group that one catalogue fills
-# keeps that catalogue's names; the Gaia groups keep the DR3 names, and a
-# DR3 column that DR4 does not give is null in a DR4 row. Only the
-# gaia-dr3-named rows carry the astrometric fidelity of Rybizki et al. 2022,
-# XP metallicities of Andrae et al. 2023 and golden sample of OBA stars,
-# which are DR3 values. The groups after them hold
+# keeps that catalogue's names. The Gaia groups keep the DR3 names, and a DR3
+# column that DR4 does not give is null. The groups after them hold
 # metallicities from spectra, then classes, one catalogue each. These
 # catalogues join at each ingest, so they hold no catalogue id in the
-# registry. Most join the Gaia rows by source_id. PASTEL and the GCVS also
-# join the Hipparcos rows by HIP number, and the ATNF pulsars join the SIMBAD
-# rows by oid. gaia-dr3-named are the Gaia DR3 rows of SIMBAD stars and planet
-# hosts without a 5σ parallax, so their astrometry ranks below Hipparcos.
+# registry. Most join the Gaia rows by DR3 source_id. PASTEL and the GCVS
+# also join the Hipparcos rows by HIP number, and the ATNF pulsars join the
+# SIMBAD rows by oid.
 POINT_SOURCE = TableDef(
     number=1,
     slug="point-source",
@@ -302,7 +296,6 @@ POINT_SOURCE = TableDef(
                 "gaia-dr4",
                 "hipparcos-2007",
                 GAIA_WEAK_ASTROMETRY,
-                "gaia-dr3-named",
                 *EXOPLANET_SOURCES,
                 "simbad",
                 "hipparcos-1997",
@@ -339,7 +332,6 @@ POINT_SOURCE = TableDef(
                 "ultracoolsheet",
                 "hunt-reffert-2024",
                 "magellanic-clouds",
-                "bailer-jones-2021",
             ),
         ),
         ColumnGroup(
@@ -357,7 +349,7 @@ POINT_SOURCE = TableDef(
                 ),
                 pa.field("phot_variable_flag", pa.string()),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # From the Hipparcos catalogue of 1997 (I/239): magnitudes in mag,
         # sp_type as published.
@@ -408,7 +400,7 @@ POINT_SOURCE = TableDef(
                     "grvs_mag_error",
                 ),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # Lower and upper are the 16th and 84th percentiles.
         ColumnGroup(
@@ -433,14 +425,14 @@ POINT_SOURCE = TableDef(
                 ),
                 pa.field("libname_gspphot", pa.string()),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # ESP-HS of the hot stars, from DR4 `ap_hot`: Teff in K and log g in
         # log(cm/s²).
         ColumnGroup(
             "esphs",
             _fields(pa.float32(), "teff_esphs", "logg_esphs"),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # What a star's size was measured at, above the model radii. A paper's
         # radius in solar radii, and JMDC's angular diameter in mas, which the
@@ -480,30 +472,13 @@ POINT_SOURCE = TableDef(
             ("literature",),
         ),
         # FLAME, from the GSP-Phot temperature and the G luminosity.
-        ColumnGroup("flame", _flame(""), ("gaia-dr4", "gaia-dr3-named")),
+        ColumnGroup("flame", _flame(""), ("gaia-dr4",)),
         # FLAME again, from the GSP-Spec parameters of the RVS spectra.
-        ColumnGroup("flame_spec", _flame("_spec"), ("gaia-dr4", "gaia-dr3-named")),
-        # Table 1 of Andrae et al. 2023, with no quality cut: [M/H] in dex,
-        # Teff in K, log g in log(cm/s²), CatWISE W1 and W2 in Vega mag.
-        # `in_vetted_rgb_sample` marks their vetted Table 2.
-        ColumnGroup(
-            "xgboost",
-            (
-                *_fields(
-                    pa.float32(),
-                    "mh_xgboost",
-                    "teff_xgboost",
-                    "logg_xgboost",
-                    "catwise_w1",
-                    "catwise_w2",
-                ),
-                *_fields(pa.bool_(), "in_training_sample", "in_vetted_rgb_sample"),
-            ),
-            ("gaia-dr3-named",),
-        ),
-        # GSP-Spec from the RVS spectra, with the calibrations of
-        # Recio-Blanco et al. 2023: [M/H] and [Fe/M] in dex, log g in
-        # log(cm/s²), and the 41-character flag chain as published.
+        ColumnGroup("flame_spec", _flame("_spec"), ("gaia-dr4",)),
+        # GSP-Spec from the RVS spectra: [M/H] and [Fe/M] in dex, log g in
+        # log(cm/s²), and the 58-character DR4 flag chain as published. The
+        # calibrated [M/H] and [Fe/H] are DR4's, kept only where
+        # `gaia.gspspec_holds`.
         ColumnGroup(
             "gspspec",
             (
@@ -519,7 +494,7 @@ POINT_SOURCE = TableDef(
                 ),
                 pa.field("flags_gspspec", pa.string()),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # XHIP [Fe/H] (Anderson & Francis 2012). Quality A and B are
         # calibrated, C is not.
@@ -544,7 +519,7 @@ POINT_SOURCE = TableDef(
                 pa.field("feh_pastel_count", pa.int16()),
                 pa.field("pastel_bibcodes", pa.string()),
             ),
-            ("gaia-dr4", "gaia-dr3-named", "hipparcos-2007", "hipparcos-1997"),
+            ("gaia-dr4", "hipparcos-2007", "hipparcos-1997"),
         ),
         # APOGEE DR17: the APOGEE id and the named ASPCAP values, [M/H] and
         # [Fe/H] in dex, Teff in K, log g in log(cm/s²), with their errors,
@@ -563,7 +538,7 @@ POINT_SOURCE = TableDef(
                     "snr_apogee",
                 ),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # The LAMOST DR10 M dwarfs of Zhang et al. 2025, from the spectrum
         # with the best S/N in i: its LAMOST designation, [M/H] in dex, Teff
@@ -585,14 +560,14 @@ POINT_SOURCE = TableDef(
                 pa.field("activity_lamost", pa.bool_()),
                 pa.field("vbflag_lamost", pa.int8()),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # GCVS 5.1: the designation in SIMBAD's spelling and the variability
         # type as published.
         ColumnGroup(
             "gcvs",
             _fields(pa.string(), "gcvs_name", "vartype_gcvs"),
-            ("gaia-dr4", "gaia-dr3-named", "hipparcos-2007", "hipparcos-1997"),
+            ("gaia-dr4", "hipparcos-2007", "hipparcos-1997"),
         ),
         # SPICY (Kuhn et al. 2021): the SPICY number, the YSO class as
         # published and the spectral index of the SED that gives the class.
@@ -603,7 +578,7 @@ POINT_SOURCE = TableDef(
                 pa.field("class_spicy", pa.string()),
                 pa.field("alpha_spicy", pa.float32()),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
         # The ATNF Pulsar Catalogue: the J name and the type as published. A
         # type is codes between commas, each with an optional reference in
@@ -631,11 +606,12 @@ POINT_SOURCE = TableDef(
                 *_fields(pa.float32(), "nu_eff_used_in_astrometry", "pseudocolour"),
                 pa.field("unreliable_astrometry", pa.bool_()),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
+            ("gaia-dr4",),
         ),
-        # The class tags of Gaia DR3 as published: the spectral type tag of
-        # ESP-ELS (`spectraltype_esphs`) with its quality in the second digit
-        # of `flags_esphs`, and the emission-line class with its flag.
+        # The class tags of Gaia DR4 as published: the spectral type tag of
+        # ESP-ELS with its quality (1 best to 6, 0 for a golden carbon star,
+        # 7 for a tag set from a GSP-Phot Teff over 7,500 K), the ESP-HS
+        # flags, and the emission-line class with its flag.
         ColumnGroup(
             "gaia_classification",
             (
@@ -646,24 +622,17 @@ POINT_SOURCE = TableDef(
                     "classprob_dsc_combmod_quasar",
                     "classprob_dsc_combmod_galaxy",
                     "classprob_dsc_combmod_star",
-                    "classprob_dsc_combmod_whitedwarf",
                 ),
                 *_fields(
                     pa.string(),
-                    "spectraltype_esphs",
+                    "spectraltype_espels",
+                    "flags_espels_spectraltype",
                     "flags_esphs",
                     "classlabel_espels",
                     "classlabel_espels_flag",
                 ),
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
-        ),
-        # True for a star of the Gaia DR3 golden sample of OBA stars
-        # (Creevey et al. 2023), false for every other Gaia DR3 star.
-        ColumnGroup(
-            "oba_golden_sample",
-            (pa.field("in_oba_golden_sample", pa.bool_()),),
-            ("gaia-dr3-named",),
+            ("gaia-dr4",),
         ),
         ColumnGroup(
             "gaia_products",
@@ -675,13 +644,7 @@ POINT_SOURCE = TableDef(
                 "has_epoch_photometry",
                 "has_epoch_rv",
             ),
-            ("gaia-dr4", "gaia-dr3-named"),
-        ),
-        # Under 0.5 marks a likely spurious astrometric solution.
-        ColumnGroup(
-            "fidelity",
-            _fields(pa.float32(), "fidelity_v2", "norm_dg"),
-            ("gaia-dr3-named",),
+            ("gaia-dr4",),
         ),
         # The star as an exoplanet catalogue gives it: its name there, the
         # distance (pc) with its larger error, V, G and K magnitudes, its

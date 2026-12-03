@@ -14,7 +14,6 @@ from space_map_data.extrasolar.exoplanets.names import WgsnName
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import gaia, hipparcos, names, simbad
 from space_map_data.extrasolar.sources.gaia import (
-    GAIA_DR3_NAMED,
     GAIA_DR4,
     BestNeighbours,
 )
@@ -29,13 +28,11 @@ from space_map_data.extrasolar.sources.simbad import (
 from tests.extrasolar.conftest import offset, table_rows
 from tests.extrasolar.test_stars import (
     DEC,
-    NO_GOLDEN_SAMPLE,
     RA,
     at,
     dms,
     dr4_rows,
     failing,
-    fidelity,
     gaia_star,
     gaia_stars,
     hip_stars,
@@ -79,16 +76,6 @@ OTYPEDEF = (
     ("BD?", 1, "* > BD*"),
     ("PM*", 0, "* > PM*"),
 )
-
-
-def named_rows(
-    named: pa.Table,
-    joined: tuple[gaia.SourceTable, ...] = (),
-    golden_sample: gaia.GoldenSample = NO_GOLDEN_SAMPLE,
-) -> pa.Table:
-    """The pass rows of `read_named` rows, with no best neighbours."""
-    reader = gaia.GaiaReader(NO_BEST, joined=joined, golden_sample=golden_sample)
-    return reader.named_rows(named)
 
 
 def _write(path: Path, header: list[str], rows: list[list[object]]) -> None:
@@ -548,20 +535,6 @@ class TestSimbadList:
         assert rows["simbad_sp_type"].to_pylist() == ["M1-2Ia-Iab", None]
 
 
-class TestNamedGaiaRows:
-    """The named rows never mint."""
-
-    def test_mint(self):
-        named = gaia.join_fidelity(
-            gaia_stars([gaia_star(11, RA, DEC, 5.4), gaia_star(13, *at(100), 7.0)]),
-            fidelity([(11, 0.9)]),
-        )
-        rows = named_rows(named)
-        assert rows["catalogue_id"].to_pylist() == ["11", "13"]
-        assert rows["mint"].to_pylist() == [False, False]
-        assert rows["fidelity_v2"].to_pylist() == pytest.approx([0.9, None])
-
-
 class TestIauNames:
     """A name without a HIP claim claims its SIMBAD row, one name per row."""
 
@@ -649,20 +622,18 @@ class TestSimbadIngest:
             ]
         )
         gaia_rows = dr4_rows(failing(stored, [2]), NO_BEST)
-        named = gaia.join_fidelity(
-            gaia_stars(
-                [
-                    # No 5σ parallax.
-                    gaia_star(11, *p[5], 3.0) | {"parallax": None},
-                    # No SIMBAD star claims it.
-                    gaia_star(12, *p[7], 9.0) | {"parallax": 0.1},
-                    # The companion of Gaia 6, and the best neighbour of HIP 60.
-                    gaia_star(16, *offset(*p[8], 0.6, 0), 7.8) | {"parallax": None},
-                ]
-            ),
-            fidelity([]),
+        # Weak DR4 rows of SIMBAD stars, which never mint.
+        named = gaia_stars(
+            [
+                # No 5σ parallax.
+                gaia_star(11, *p[5], 3.0) | {"parallax": None},
+                # No SIMBAD star claims it.
+                gaia_star(12, *p[7], 9.0) | {"parallax": 0.1},
+                # The companion of Gaia 6, and the best neighbour of HIP 60.
+                gaia_star(16, *offset(*p[8], 0.6, 0), 7.8) | {"parallax": None},
+            ]
         )
-        rows_named = named_rows(named)
+        rows_named = gaia.never_mint(dr4_rows(named, NO_BEST))
         hip, rough = hipparcos.engine_rows(
             hip_stars(
                 [
@@ -719,8 +690,7 @@ class TestSimbadIngest:
             simbad=simbad.iau_rows(stars, stars.handed(), simbad_rows),
         )
         with IngestRun.start(root, root / "backup") as run:
-            run.add(GAIA_DR4, [gaia_rows])
-            run.add(GAIA_DR3_NAMED, [rows_named])
+            run.add(GAIA_DR4, [gaia_rows, rows_named])
             run.add(HIPPARCOS, [hip])
             run.add(HIPPARCOS_1997, [rough])
             run.add(SIMBAD, [simbad_rows])
@@ -763,8 +733,8 @@ class TestSimbadIngest:
         assert meta[gaia_id(4)]["name"] == "94 Aquarii"
         assert meta[gaia_id(11)]["name"] == "Dilmun"
         assert meta[alone]["name"] == "WR 104"
-        assert point[gaia_id(11)]["astrometry_source"] == "gaia-dr3-named"
-        assert point[gaia_id(11)]["gaia_photometry_source"] == "gaia-dr3-named"
+        assert point[gaia_id(11)]["astrometry_source"] == "gaia-dr4"
+        assert point[gaia_id(11)]["gaia_photometry_source"] == "gaia-dr4"
         assert point[gaia_id(4)]["astrometry_source"] == "gaia-dr4"
         assert point[alone]["astrometry_source"] == "simbad"
         assert point[alone]["epoch"] == 2000.0
@@ -774,7 +744,8 @@ class TestSimbadIngest:
         assert point[gaia_id(1)]["simbad_v_mag"] is None
         assert point[gaia_id(1)]["simbad_otype"] == "*"
         assert point[gaia_id(1)]["simbad_photometry_source"] == "simbad"
-        assert result.entry["sources"][1]["rows"] == 3
+        dr4 = result.entry["sources"][0]
+        assert (dr4["source"], dr4["rows"]) == ("gaia-dr4", 5 + 3)
         assert counts["unminted"] == 1
 
     def test_a_hip_claim_never_takes_another_rows_star(self, tmp_path):

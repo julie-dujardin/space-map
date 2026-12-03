@@ -12,18 +12,8 @@ import type { TableRow } from '#lib/fetch/extrasolar/lookup.ts';
 import { plusMinus, withBounds } from '#lib/format/star.ts';
 import { absoluteG, isCompact, photometricBpRp } from '#lib/scene/starfield/record.ts';
 
-/** The XP [M/H] holds below this observed BP − RP, the outer limit of Andrae,
- *  Rix & Chandra 2023 (Sect. 3.5). Above 1.5 it runs about 0.15 dex low, but
- *  it still beats GSP-Phot there. */
-export const XP_MAX_COLOUR = 2.5;
-/** GSP-Phot [M/H] for an O, B or A star: it is off by +0.5 dex against
- *  PASTEL, with a scatter of 0.6 dex, so it stays hidden. */
-export const SHOW_GSPPHOT_FOR_OBA = false;
-
-/** Observed BP − RP above which Andrae et al. find the XP [M/H] unbiased, and
- *  the G past which they advise removal (Sect. 3.5 and 4.3). */
-const XP_MIN_COLOUR = 0.5;
-const XP_MAX_G = 17.65;
+/** DR4 validates the GSP-Phot [M/H] of hot stars to 0.3 dex only for G < 16. */
+export const OBA_GSPPHOT_MAX_G = 16;
 
 /** BP − RP of an F0 and an M0 dwarf. */
 const OBA_MAX_COLOUR = 0.4;
@@ -46,32 +36,6 @@ export function starKind(ps: TableRow, orbit: TableRow | null): StarKind | null 
 	if (colour < OBA_MAX_COLOUR) return 'oba';
 	if (mag < GIANT_SLOPE * colour + GIANT_INTERCEPT) return 'giant';
 	return colour < M_DWARF_MIN_COLOUR ? 'fgkDwarf' : 'mDwarf';
-}
-
-/** Where the XP [M/H] holds: their vetted red giants always (Sect. 4.2);
- *  otherwise inside the colour range and G limit, and not an OBA star of the
- *  Gaia golden sample, the list they name for that cut (Sect. 3.7 and 4.3). */
-function xpHolds(ps: TableRow): boolean {
-	if (ps.flag('in_vetted_rgb_sample')) return true;
-	if (ps.flag('in_oba_golden_sample') !== false) return false;
-	const g = ps.number('phot_g_mean_mag');
-	const bp = ps.number('phot_bp_mean_mag');
-	const rp = ps.number('phot_rp_mean_mag');
-	if (g === null || bp === null || rp === null || g > XP_MAX_G) return false;
-	return bp - rp > XP_MIN_COLOUR && bp - rp < XP_MAX_COLOUR;
-}
-
-/** The medium-quality cut of Recio-Blanco et al. 2023 (Sect. 9.1.1) on the
- *  first 13 GSP-Spec flags: each at most 1, but fluxNoise (7th) at most 3 and
- *  KMgiantPar (13th) 0. */
-function gspspecHolds(ps: TableRow): boolean {
-	const flags = ps.text('flags_gspspec');
-	if (flags === null || flags.length < 13) return false;
-	for (let i = 0; i < 13; i++) {
-		const limit = i === 6 ? 3 : i === 12 ? 0 : 1;
-		if (!(Number(flags[i]) <= limit)) return false;
-	}
-	return true;
 }
 
 /** `value` with its bounds moved by `shift`, as a calibration moves them. */
@@ -156,17 +120,18 @@ const GSPSPEC_MH: MetallicitySource = {
 	value: (ps, dex) => {
 		const mh = ps.number('mh_gspspec_calibrated');
 		const raw = ps.number('mh_gspspec');
-		if (mh === null || raw === null || !gspspecHolds(ps)) return null;
+		if (mh === null || raw === null) return null;
 		return metallicity('mh', mh, (value) => shifted(ps, value, raw, 'mh_gspspec', dex));
 	}
 };
 const GSPSPEC: MetallicitySource = {
-	// [Fe/H] where its calibration holds, with the range of [Fe/M]; else [M/H].
+	// [Fe/H] with the range of [Fe/M], else [M/H]. The export keeps a
+	// calibrated value only where it passes the DR4 quality cut.
 	source: 'gaia-dr3-gspspec',
 	value: (ps, dex) => {
 		const feh = ps.number('feh_gspspec_calibrated');
 		const fem = ps.number('fem_gspspec');
-		if (feh === null || fem === null || !gspspecHolds(ps)) return GSPSPEC_MH.value(ps, dex);
+		if (feh === null || fem === null) return GSPSPEC_MH.value(ps, dex);
 		return metallicity('feh', feh, (value) => shifted(ps, value, fem, 'fem_gspspec', dex));
 	}
 };
@@ -176,16 +141,8 @@ const LAMOST: MetallicitySource = {
 	value: (ps, dex) =>
 		ps.flag('activity_lamost') === false ? withErrorColumn(ps, 'mh_lamost', 'mh', dex) : null
 };
-const XP: MetallicitySource = {
-	// No uncertainty for each star.
-	source: 'andrae-2023',
-	value: (ps, dex) => {
-		const mh = ps.number('mh_xgboost');
-		return xpHolds(ps) ? metallicity('mh', mh, (value) => plusMinus(value, null, dex, 2)) : null;
-	}
-};
 const GSPPHOT: MetallicitySource = {
-	// Last everywhere: its own paper calls its [M/H] biased.
+	// Gaia DR4's XP [M/H]. Last everywhere: DR4 finds systematic offsets.
 	source: 'gaia-dr3-gspphot',
 	value: (ps, dex) =>
 		metallicity('mh', ps.number('mh_gspphot'), (mh) =>
@@ -193,16 +150,23 @@ const GSPPHOT: MetallicitySource = {
 		)
 };
 
-const FGK_DWARF_ORDER = [PASTEL, APOGEE_FEH, XHIP, GSPSPEC, XP, GSPPHOT];
+const GSPPHOT_BRIGHT: MetallicitySource = {
+	source: GSPPHOT.source,
+	value: (ps, dex) => {
+		const g = ps.number('phot_g_mean_mag');
+		return g !== null && g < OBA_GSPPHOT_MAX_G ? GSPPHOT.value(ps, dex) : null;
+	}
+};
 
-/** The sources of each kind, best first. Only spectra of hot stars hold for
- *  O, B and A stars; GSP-Spec and XP are off there by about 0.5 dex. An O, B
- *  or A star without one has no metallicity row. */
+const FGK_DWARF_ORDER = [PASTEL, APOGEE_FEH, XHIP, GSPSPEC, GSPPHOT];
+
+/** The sources of each kind, best first. An O, B or A star takes GSP-Phot
+ *  only below OBA_GSPPHOT_MAX_G. */
 export const METALLICITY_ORDER: Record<StarKind, readonly MetallicitySource[]> = {
-	oba: [PASTEL, XHIP, ...(SHOW_GSPPHOT_FOR_OBA ? [GSPPHOT] : [])],
+	oba: [PASTEL, XHIP, GSPPHOT_BRIGHT],
 	fgkDwarf: FGK_DWARF_ORDER,
-	giant: [PASTEL, APOGEE_FEH, GSPSPEC, XHIP, XP, GSPPHOT],
-	mDwarf: [APOGEE_MH, LAMOST, GSPSPEC_MH, XP, GSPPHOT],
+	giant: [PASTEL, APOGEE_FEH, GSPSPEC, XHIP, GSPPHOT],
+	mDwarf: [APOGEE_MH, LAMOST, GSPSPEC_MH, GSPPHOT],
 	compact: []
 };
 

@@ -48,7 +48,6 @@ COLUMNS = tuple(
             "logg_lamost",
             "logg_lamost_error",
             "logg_esphs",
-            "logg_xgboost",
         )
     )
 )
@@ -116,7 +115,6 @@ def _loggs(table: pa.Table) -> dict[str, Bounded]:
         inputs.APOGEE: _error(table, "logg_apogee", "logg_apogee_error"),
         inputs.LAMOST: _error(table, "logg_lamost", "logg_lamost_error"),
         inputs.ESPHS: _alone(table, "logg_esphs"),
-        inputs.XP: _alone(table, "logg_xgboost"),
     }
 
 

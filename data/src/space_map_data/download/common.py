@@ -120,9 +120,6 @@ from space_map_data.download.providers.spice import (
     SpiceDownloader,
 )
 from space_map_data.download.providers.stars.atnf_simbad import AtnfSimbadDownloader
-from space_map_data.download.providers.stars.bailer_jones import (
-    BailerJonesDistancesDownloader,
-)
 from space_map_data.download.providers.stars.cds import CDSStarCataloguesDownloader
 from space_map_data.download.providers.stars.el_badry import (
     ElBadryBinariesDownloader,
@@ -142,9 +139,6 @@ from space_map_data.download.providers.stars.gaia_dr3_neighbourhood import (
 from space_map_data.download.providers.stars.gaia_dr3_source import (
     GaiaDr3SourceDownloader,
 )
-from space_map_data.download.providers.stars.gaia_fidelity import (
-    GaiaFidelityDownloader,
-)
 from space_map_data.download.providers.stars.gaia_named import (
     GaiaNamedStarsDownloader,
 )
@@ -154,9 +148,6 @@ from space_map_data.download.providers.stars.gaia_nss import (
     GaiaNssMultiplicityDownloader,
     GaiaNssResolvedPairDownloader,
     GaiaNssTwoBodyOrbitDownloader,
-)
-from space_map_data.download.providers.stars.gaia_oba_golden_sample import (
-    GaiaOBAGoldenSampleDownloader,
 )
 from space_map_data.download.providers.stars.gaia_source import GaiaSourceDownloader
 from space_map_data.download.providers.stars.gcvs_simbad import GcvsSimbadDownloader
@@ -239,9 +230,8 @@ PROVIDERS_CLASSES = [
     ESA3DDownloader,
     BodyShapesDownloader,
     DAMITDownloader,
-    # Ordered: the fidelity reads the chunks gaia_dr3_source writes,
-    # gaia_source the neighbourhood files, and the parameter and NSS tables
-    # keep the stars gaia_source wrote.
+    # Ordered: gaia_source reads the neighbourhood files, and the parameter
+    # and NSS tables keep the stars gaia_source wrote.
     GaiaDr3SourceDownloader,
     GaiaDr3NeighbourhoodDownloader,
     GaiaSourceDownloader,
@@ -254,9 +244,7 @@ PROVIDERS_CLASSES = [
     GaiaNssMassesDownloader,
     GaiaNssResolvedPairDownloader,
     GaiaNssMultiplicityDownloader,
-    GaiaFidelityDownloader,
     GaiaCrossMatchDownloader,
-    GaiaOBAGoldenSampleDownloader,
     CDSStarCataloguesDownloader,
     StellarParameterCataloguesDownloader,
     StellarModelCataloguesDownloader,
@@ -268,7 +256,6 @@ PROVIDERS_CLASSES = [
     IAUStarNamesDownloader,
     SimbadStarsDownloader,
     GaiaNamedStarsDownloader,
-    BailerJonesDistancesDownloader,
     UltracoolSheetDownloader,
     WDSDownloader,
     MSCDownloader,

@@ -129,7 +129,6 @@ POINT_COLUMNS = [
     "epoch",
     "parallax",
     "parallax_error",
-    "fidelity_v2",
     "ruwe",
     "unreliable_astrometry",
     "astrometry_source",

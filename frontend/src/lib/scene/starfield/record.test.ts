@@ -98,9 +98,9 @@ describe('starMass', () => {
 		expect(starMass(row)).toEqual({ solar: 1.5, source: 'host_mass' });
 	});
 
-	it("passes over a giant's FLAME mass outside 1 to 2 solar masses", () => {
-		const giant = pointSourceRow({ mass_flame: 3, flags_flame: '10', host_mass: 2.5 });
-		expect(starMass(giant)).toEqual({ solar: 2.5, source: 'host_mass' });
+	it("keeps a giant's FLAME mass at any mass and flag digits", () => {
+		const giant = { mass_flame: 3, evolstage_flame: 490, flags_flame: '3130', host_mass: 2.5 };
+		expect(starMass(pointSourceRow(giant))).toEqual({ solar: 3, source: 'mass_flame' });
 	});
 
 	it("takes the mass of a planet's fits last, and with no row", () => {
