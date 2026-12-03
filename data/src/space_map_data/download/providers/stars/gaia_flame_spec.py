@@ -5,8 +5,8 @@ million stars, from the temperature, gravity and metallicity that GSP-Spec
 measured on the RVS spectra (Creevey et al. 2023, A&A 674, A26, Sect. 6.4.1).
 It also repeats GSP-Phot for every model library, which nothing reads, so
 only FLAME's columns are kept, and only the rows of the stars that
-`gaia_source` kept and that have a FLAME value. It has the same chunks as
-`gaia_source`.
+`gaia_dr3_source` kept and that have a FLAME value. It has the same chunks as
+`gaia_dr3_source`.
 
 Writes, below sources/stars/gaia/gdr3/Astrophysical_parameters/astrophysical_parameters_supp/:
 - AstrophysicalParametersSupp_<pixels>.parquet   the kept rows of one chunk
@@ -24,7 +24,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.constants.providers import PROVIDERS
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.download.providers.stars.gaia_astrophysical_parameters import (
     GaiaAstrophysicalParametersDownloader,
     select_kept_stars,
@@ -32,7 +32,7 @@ from space_map_data.download.providers.stars.gaia_astrophysical_parameters impor
 from space_map_data.download.providers.stars.gaia_bulk import ChunkJob
 
 TABLE_PATH = (
-    f"{gaia_source.RELEASE}/Astrophysical_parameters/astrophysical_parameters_supp"
+    f"{gaia_dr3.RELEASE}/Astrophysical_parameters/astrophysical_parameters_supp"
 )
 CHUNK_PREFIX = "AstrophysicalParametersSupp_"
 # The names of the Point source group `flame_spec`.

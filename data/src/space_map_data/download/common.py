@@ -136,6 +136,12 @@ from space_map_data.download.providers.stars.gaia_binary_masses import (
 from space_map_data.download.providers.stars.gaia_cross_match import (
     GaiaCrossMatchDownloader,
 )
+from space_map_data.download.providers.stars.gaia_dr3_neighbourhood import (
+    GaiaDr3NeighbourhoodDownloader,
+)
+from space_map_data.download.providers.stars.gaia_dr3_source import (
+    GaiaDr3SourceDownloader,
+)
 from space_map_data.download.providers.stars.gaia_fidelity import (
     GaiaFidelityDownloader,
 )
@@ -235,8 +241,11 @@ PROVIDERS_CLASSES = [
     ESA3DDownloader,
     BodyShapesDownloader,
     DAMITDownloader,
-    # Ordered: the astrophysical parameters, FLAME on GSP-Spec, the fidelity
-    # and the XP metallicities read the chunks gaia_source writes.
+    # Ordered: gaia_source, the astrophysical parameters, FLAME on GSP-Spec,
+    # the fidelity and the XP metallicities read the chunks gaia_dr3_source
+    # writes, and gaia_source the neighbourhood files.
+    GaiaDr3SourceDownloader,
+    GaiaDr3NeighbourhoodDownloader,
     GaiaSourceDownloader,
     GaiaAstrophysicalParametersDownloader,
     GaiaFlameSpecDownloader,
@@ -293,7 +302,13 @@ PROVIDERS_CLASSES = [
 ]
 SOURCES: dict[str, type[Downloader]] = {cls.name: cls for cls in PROVIDERS_CLASSES}
 
-ALL_SOURCES = list(SOURCES)
+# Run only when named with --sources: the DR4 pull is about 630 GB, so it
+# starts by hand once its run is planned, never from a default or scheduled run.
+EXPLICIT_ONLY: frozenset[str] = frozenset(
+    {GaiaSourceDownloader.name, GaiaDr3NeighbourhoodDownloader.name}
+)
+# The sources of a run that names none.
+ALL_SOURCES = [name for name in SOURCES if name not in EXPLICIT_ONLY]
 
 
 @dataclass

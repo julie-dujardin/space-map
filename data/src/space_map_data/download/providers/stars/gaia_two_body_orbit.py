@@ -19,13 +19,13 @@ https://www.cosmos.esa.int/web/gaia-users/license
 """
 
 from space_map_data.constants.providers import PROVIDERS
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.download.providers.stars.gaia_bulk import (
     ChunkedTableDownloader,
     keep_all,
 )
 
-TABLE_PATH = f"{gaia_source.RELEASE}/Non-single_stars/nss_two_body_orbit"
+TABLE_PATH = f"{gaia_dr3.RELEASE}/Non-single_stars/nss_two_body_orbit"
 
 
 class GaiaTwoBodyOrbitDownloader(ChunkedTableDownloader):

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from space_map_data.download.providers.exoplanets import wikidata
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.extrasolar.exoplanets.ingest import Inputs
 from space_map_data.extrasolar.sources.gaia import (
     ASTROPHYSICAL_COLUMNS,
@@ -184,7 +184,7 @@ class Downloads:
                 ),
             ),
             gaia_source=write_csv(
-                root / "gaia_source.csv", self.gaia_sources, gaia_source.COLUMNS
+                root / "gaia_source.csv", self.gaia_sources, gaia_dr3.COLUMNS
             ),
             fidelity=write_csv(
                 root / "fidelity.csv",

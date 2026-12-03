@@ -44,7 +44,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from space_map_data.download.providers.stars import wikidata_stars
-from space_map_data.download.providers.stars.gaia_source import pixel_range
+from space_map_data.download.providers.stars.gaia_dr3 import pixel_range
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata

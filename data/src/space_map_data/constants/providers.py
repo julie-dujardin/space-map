@@ -44,6 +44,8 @@ class PROVIDERS(StrEnum):
     BODY_SHAPES = "body_shapes"
     DAMIT = "damit"
     GAIA_SOURCE = "gaia_source"
+    GAIA_DR3_SOURCE = "gaia_dr3_source"
+    GAIA_DR3_NEIGHBOURHOOD = "gaia_dr3_neighbourhood"
     GAIA_ASTROPHYSICAL_PARAMETERS = "gaia_astrophysical_parameters"
     GAIA_FLAME_SPEC = "gaia_flame_spec"
     GAIA_FIDELITY = "gaia_fidelity"

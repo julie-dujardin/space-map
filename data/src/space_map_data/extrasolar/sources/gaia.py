@@ -40,11 +40,11 @@ from space_map_data.download.providers.stars import (
     gaia_astrophysical_parameters,
     gaia_bulk,
     gaia_cross_match,
+    gaia_dr3,
     gaia_fidelity,
     gaia_flame_spec,
     gaia_named,
     gaia_oba_golden_sample,
-    gaia_source,
     gaia_xp_metallicity,
 )
 from space_map_data.extrasolar import sky
@@ -72,7 +72,7 @@ GAIA_DR3_NAMED = Source(
 )
 HIP = ("hip", "2007")
 
-SOURCE_DIR = gaia_bulk.OUT_DIR / gaia_source.TABLE_PATH
+SOURCE_DIR = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH
 FIDELITY_DIR = gaia_bulk.OUT_DIR / gaia_fidelity.TABLE_PATH
 ASTROPHYSICAL_DIR = gaia_bulk.OUT_DIR / gaia_astrophysical_parameters.TABLE_PATH
 FLAME_SPEC_DIR = gaia_bulk.OUT_DIR / gaia_flame_spec.TABLE_PATH
@@ -88,7 +88,7 @@ BEST_NEIGHBOUR = (
 EPOCH = 2016.0
 MIN_FIDELITY = 0.5
 # parallax_over_error is parallax / parallax_error, so it is not kept.
-COLUMNS = tuple(name for name in gaia_source.COLUMNS if name != "parallax_over_error")
+COLUMNS = tuple(name for name in gaia_dr3.COLUMNS if name != "parallax_over_error")
 FIDELITY_COLUMNS = ("fidelity_v2", "norm_dg")
 GSPSPEC_COLUMNS = (
     *(
@@ -309,10 +309,10 @@ class SourceTable:
 
     def part(self, path: Path) -> pa.Table:
         """The rows of the sources in one gaia_source chunk."""
-        low, high = gaia_source.pixel_range(path.name)
+        low, high = gaia_dr3.pixel_range(path.name)
         ids = self.rows["source_id"].to_numpy()
-        start = np.searchsorted(ids, low << gaia_source.PIXEL_SHIFT)
-        end = np.searchsorted(ids, (high + 1) << gaia_source.PIXEL_SHIFT)
+        start = np.searchsorted(ids, low << gaia_dr3.PIXEL_SHIFT)
+        end = np.searchsorted(ids, (high + 1) << gaia_dr3.PIXEL_SHIFT)
         return self.rows.slice(start, end - start)
 
 
@@ -377,7 +377,7 @@ def in_ranges(
     ra: np.ndarray, dec: np.ndarray, ranges: list[tuple[int, int]]
 ) -> np.ndarray:
     """Whether each position is in one of the closed level-8 pixel ranges."""
-    pixel = sky.cells(ra, dec, gaia_source.PIXEL_LEVEL)
+    pixel = sky.cells(ra, dec, gaia_dr3.PIXEL_LEVEL)
     inside = np.zeros(pixel.size, bool)
     for low, high in ranges:
         inside |= (pixel >= low) & (pixel <= high)
@@ -425,7 +425,7 @@ class GaiaReader:
 
     def chunks(self, limit: int | None = None) -> list[Path]:
         """Every chunk in pixel order, or the first ones that hold `limit` rows."""
-        paths = sorted(self.source_dir.glob(f"{gaia_source.CHUNK_PREFIX}*.parquet"))
+        paths = sorted(self.source_dir.glob(f"{gaia_dr3.CHUNK_PREFIX}*.parquet"))
         if not paths:
             raise FileNotFoundError(f"no Gaia chunks in {self.source_dir}")
         if limit is None:
@@ -439,7 +439,7 @@ class GaiaReader:
         return picked
 
     def fidelity_path(self, path: Path) -> Path:
-        name = path.name.replace(gaia_source.CHUNK_PREFIX, gaia_fidelity.CHUNK_PREFIX)
+        name = path.name.replace(gaia_dr3.CHUNK_PREFIX, gaia_fidelity.CHUNK_PREFIX)
         return self.fidelity_dir / name
 
     def read_chunk(self, path: Path, orbits: Orbits) -> pa.Table:
@@ -514,17 +514,17 @@ class GaiaReader:
 
     def astrophysical_path(self, path: Path) -> Path:
         name = path.name.replace(
-            gaia_source.CHUNK_PREFIX, gaia_astrophysical_parameters.CHUNK_PREFIX
+            gaia_dr3.CHUNK_PREFIX, gaia_astrophysical_parameters.CHUNK_PREFIX
         )
         return self.astrophysical_dir / name
 
     def flame_spec_path(self, path: Path) -> Path:
-        name = path.name.replace(gaia_source.CHUNK_PREFIX, gaia_flame_spec.CHUNK_PREFIX)
+        name = path.name.replace(gaia_dr3.CHUNK_PREFIX, gaia_flame_spec.CHUNK_PREFIX)
         return self.flame_spec_dir / name
 
     def xgboost_path(self, path: Path) -> Path:
         name = path.name.replace(
-            gaia_source.CHUNK_PREFIX, gaia_xp_metallicity.CHUNK_PREFIX
+            gaia_dr3.CHUNK_PREFIX, gaia_xp_metallicity.CHUNK_PREFIX
         )
         return self.xgboost_dir / name
 
@@ -615,7 +615,7 @@ class GaiaReader:
         )
         self.orbit_report = orbits.report(
             np.concatenate([np.zeros(0, np.int64), *orbit_ids]),
-            [gaia_source.pixel_range(path.name) for path in chunks],
+            [gaia_dr3.pixel_range(path.name) for path in chunks],
         )
         if joined:
             logger.info(

@@ -43,8 +43,9 @@ from space_map_data.download.providers.exoplanets.tap import (
     write_csv,
 )
 from space_map_data.download.providers.stars import (
+    gaia_bulk,
+    gaia_dr3,
     gaia_fidelity,
-    gaia_source,
     gaia_xp_metallicity,
 )
 from space_map_data.download.providers.stars.gaia_flame_spec import (
@@ -75,10 +76,10 @@ _PLANET_SEARCH_ORBITS = (
 )
 _TRANSITS = "select * from gaiadr3.vari_planetary_transit"
 _UNPOSITIONABLE = (
-    f"select {', '.join(f'g.{column}' for column in gaia_source.COLUMNS)}"
+    f"select {', '.join(f'g.{column}' for column in gaia_dr3.COLUMNS)}"
     " from TAP_UPLOAD.sent as s join gaiadr3.gaia_source as g on g.source_id = s.id"
     " where g.parallax_over_error is null"
-    f" or g.parallax_over_error <= {gaia_source.MIN_PARALLAX_OVER_ERROR}"
+    f" or g.parallax_over_error <= {gaia_bulk.MIN_PARALLAX_OVER_ERROR}"
 )
 _FIDELITY = (
     f"select {', '.join(f'f.{column}' for column in gaia_fidelity.COLUMNS)}"

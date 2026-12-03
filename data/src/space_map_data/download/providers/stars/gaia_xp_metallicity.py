@@ -16,13 +16,13 @@ which `gaia_oba_golden_sample` downloads.
 
 A reduction reads the two tables of the Zenodo deposit. The deposit is fetched
 only when a chunk needs a reduction, into zenodo/, which holds nothing else.
-It is removed when every chunk is written, as gaia_source never keeps its
-ECSV. Each output file holds the rows of the stars that one gaia_source chunk
+It is removed when every chunk is written, as gaia_dr3_source never keeps its
+ECSV. Each output file holds the rows of the stars that one gaia_dr3_source chunk
 kept. A run with a record limit reduces nothing. Table 1 is one file, so any
 part of the table needs the whole deposit.
 
 Writes, below sources/stars/gaia/gdr3/andrae2023_xgboost/:
-- XgboostParameters_<pixels>.parquet   the kept rows of one gaia_source chunk
+- XgboostParameters_<pixels>.parquet   the kept rows of one gaia_dr3_source chunk
 - columns.json                         type, unit and description of each column
 - metadata.json                        with the MD5 of each deposit file
 - zenodo/                              the deposit, only while chunks are missing
@@ -50,7 +50,10 @@ import pyarrow.parquet as pq
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.catalogues.fetch import md5_check
-from space_map_data.download.providers.stars import gaia_bulk, gaia_source
+from space_map_data.download.providers.stars import (
+    gaia_bulk,
+    gaia_dr3,
+)
 from space_map_data.download.providers.stars.gaia_bulk import (
     ARROW_TYPES,
     CHUNK_SUFFIX,
@@ -71,7 +74,7 @@ logger = logging.getLogger(__name__)
 
 RECORD = 7945154
 RECORD_URL = f"{ZENODO_URL}/{RECORD}"
-TABLE_PATH = f"{gaia_source.RELEASE}/andrae2023_xgboost"
+TABLE_PATH = f"{gaia_dr3.RELEASE}/andrae2023_xgboost"
 CHUNK_PREFIX = "XgboostParameters_"
 DEPOSIT_DIR = "zenodo"
 ALL_STARS = "table_1_catwise.csv.gz"
@@ -126,7 +129,7 @@ def read_ids(path: Path) -> np.ndarray:
 
 
 class GaiaXpMetallicityDownloader(ChunkedTableDownloader):
-    """One file per gaia_source chunk, from the two tables of the deposit.
+    """One file per gaia_dr3_source chunk, from the two tables of the deposit.
 
     Table 1 is sorted by source_id, so one pass over it fills the chunks in
     order. This class has its own `download` and `chunk_path`.
@@ -137,24 +140,24 @@ class GaiaXpMetallicityDownloader(ChunkedTableDownloader):
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)
-        self.source_dir = gaia_bulk.OUT_DIR / gaia_source.TABLE_PATH
+        self.source_dir = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH
         self.deposit_dir = self.out_dir / DEPOSIT_DIR
 
     def selection(self) -> dict[str, object]:
         return {
             "columns": SCHEMA.names,
-            "min_parallax_over_error": gaia_source.MIN_PARALLAX_OVER_ERROR,
+            "min_parallax_over_error": gaia_bulk.MIN_PARALLAX_OVER_ERROR,
             "zenodo_record": RECORD,
         }
 
     def is_current(self, stats: dict) -> bool:
         return (
-            stats["min_parallax_over_error"] == gaia_source.MIN_PARALLAX_OVER_ERROR
+            stats["min_parallax_over_error"] == gaia_bulk.MIN_PARALLAX_OVER_ERROR
             and stats["zenodo_record"] == RECORD
         )
 
     def chunk_path(self, chunk: str) -> Path:
-        pixels = chunk.removeprefix(gaia_source.CHUNK_PREFIX).removesuffix(CHUNK_SUFFIX)
+        pixels = chunk.removeprefix(gaia_dr3.CHUNK_PREFIX).removesuffix(CHUNK_SUFFIX)
         return self.out_dir / f"{CHUNK_PREFIX}{pixels}.parquet"
 
     def source_path(self, chunk: str) -> Path:
@@ -163,7 +166,7 @@ class GaiaXpMetallicityDownloader(ChunkedTableDownloader):
     def download(self, limit: int | None = None, **kwargs: object) -> None:
         md5_file = self.source_dir / MD5_FILE
         if not md5_file.exists():
-            raise DownloadError(f"{md5_file} is missing: run gaia_source first")
+            raise DownloadError(f"{md5_file} is missing: run gaia_dr3_source first")
         chunks = sorted(
             name for name in md5_file.read_text().split() if name.endswith(CHUNK_SUFFIX)
         )
@@ -175,7 +178,7 @@ class GaiaXpMetallicityDownloader(ChunkedTableDownloader):
             if chunk not in done and self.source_path(chunk).exists()
         }
         logger.info(
-            "%s: %d chunks, %d written, %d to reduce, %d wait for gaia_source",
+            "%s: %d chunks, %d written, %d to reduce, %d wait for gaia_dr3_source",
             self.name,
             len(chunks),
             len(done),
@@ -259,11 +262,11 @@ class GaiaXpMetallicityDownloader(ChunkedTableDownloader):
     ) -> None:
         """Write the chunks of `todo` in one pass over Table 1."""
         vetted = read_ids(self.deposit_dir / VETTED_RGB)
-        ranges = np.array([gaia_source.pixel_range(c) for c in chunks], np.int64)
+        ranges = np.array([gaia_dr3.pixel_range(c) for c in chunks], np.int64)
         if np.any(ranges[1:, 0] != ranges[:-1, 1] + 1):
-            raise DownloadError("the gaia_source chunks leave a gap between pixels")
-        starts = ranges[:, 0] << gaia_source.PIXEL_SHIFT
-        end = (ranges[-1, 1] + 1) << gaia_source.PIXEL_SHIFT
+            raise DownloadError("the gaia_dr3_source chunks leave a gap between pixels")
+        starts = ranges[:, 0] << gaia_dr3.PIXEL_SHIFT
+        end = (ranges[-1, 1] + 1) << gaia_dr3.PIXEL_SHIFT
         pending: deque[tuple[str, Future[dict]]] = deque()
         parts: list[pa.Table] = []
         current = 0
@@ -319,11 +322,13 @@ class GaiaXpMetallicityDownloader(ChunkedTableDownloader):
             collect(wait_all=True)
 
     def _write_chunk(self, chunk: str, rows: pa.Table, vetted: np.ndarray) -> dict:
-        """Write the rows of the stars that one gaia_source chunk kept."""
+        """Write the rows of the stars that one gaia_dr3_source chunk kept."""
         stars = pq.read_table(self.source_path(chunk), columns=["source_id"])
         selection = json.loads(stars.schema.metadata[STATS_KEY])
-        if selection["min_parallax_over_error"] != gaia_source.MIN_PARALLAX_OVER_ERROR:
-            raise DownloadError(f"{chunk} is from another threshold: run gaia_source")
+        if selection["min_parallax_over_error"] != gaia_bulk.MIN_PARALLAX_OVER_ERROR:
+            raise DownloadError(
+                f"{chunk} is from another threshold: run gaia_dr3_source"
+            )
         kept = rows.filter(
             pc.is_in(rows["source_id"], value_set=stars["source_id"].combine_chunks())
         )

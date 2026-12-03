@@ -11,7 +11,7 @@ import pytest
 from astropy.io import fits
 
 from space_map_data.download.cds import README
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import apogee, gaia, hipparcos, lamost, pastel
@@ -648,7 +648,7 @@ class TestJoins:
     """The catalogues join the Gaia rows by source_id, PASTEL also by HIP."""
 
     def test_a_chunk_takes_the_rows_of_its_own_pixels(self):
-        low = 1 << gaia_source.PIXEL_SHIFT
+        low = 1 << gaia_dr3.PIXEL_SHIFT
         table = SourceTable.of(
             catalogue_rows(
                 [3 * low + 1, low + 5, low + 2],

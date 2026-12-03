@@ -7,7 +7,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.extrasolar.sources import gaia_orbits
 from space_map_data.extrasolar.sources.gaia_orbits import (
     SOLUTION_ORDER,
@@ -211,7 +211,7 @@ class TestJoin:
 
     def test_report_counts_rows_left_out_and_outside(self):
         pixel = 1234
-        base = pixel << gaia_source.PIXEL_SHIFT
+        base = pixel << gaia_dr3.PIXEL_SHIFT
         orbits = build(
             [
                 solution(base + 1, "Orbital"),
@@ -219,7 +219,7 @@ class TestJoin:
                 solution(base + 2, "SB1"),
                 solution(base + 3, "EclipsingBinary"),
                 # In a chunk that was not read.
-                solution((pixel + 10) << gaia_source.PIXEL_SHIFT, "SB1"),
+                solution((pixel + 10) << gaia_dr3.PIXEL_SHIFT, "SB1"),
             ]
         )
         report = orbits.report(np.array([base + 1, base + 2]), [(pixel, pixel + 1)])

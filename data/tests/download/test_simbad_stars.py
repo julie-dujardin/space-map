@@ -14,9 +14,9 @@ from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.exoplanets import tap
 from space_map_data.download.providers.stars import (
     gaia_bulk,
+    gaia_dr3,
     gaia_fidelity,
     gaia_named,
-    gaia_source,
     iau_names,
     simbad_stars,
 )
@@ -277,9 +277,9 @@ class TestTapRowLimit:
             tap.tap_rows(client, "https://tap", "q", max_rows=2)
 
 
-GAIA_COLUMNS = [
-    {"name": name, "datatype": "float64"} for name in gaia_source.COLUMNS
-] + [{"name": "source_id", "datatype": "int64"}]
+GAIA_COLUMNS = [{"name": name, "datatype": "float64"} for name in gaia_dr3.COLUMNS] + [
+    {"name": "source_id", "datatype": "int64"}
+]
 # The archive's rows without a 5σ parallax, by source_id.
 ARCHIVE = {11: "1.5", 17: ""}
 FIDELITY = {11: "0.2,-1.0"}
@@ -322,12 +322,12 @@ class TestGaiaNamedStarsDownloader:
             found = [i for i in ids if i in ARCHIVE]
             if self.cut:
                 self.cut, found = False, found[:1]
-            header = ",".join(gaia_source.COLUMNS)
+            header = ",".join(gaia_dr3.COLUMNS)
             lines = []
             for i in found:
-                values = {name: "" for name in gaia_source.COLUMNS}
+                values = {name: "" for name in gaia_dr3.COLUMNS}
                 values |= {"source_id": str(i), "parallax": ARCHIVE[i]}
-                lines.append(",".join(values[name] for name in gaia_source.COLUMNS))
+                lines.append(",".join(values[name] for name in gaia_dr3.COLUMNS))
             return httpx.Response(200, text="\n".join([header, *lines]) + "\n")
 
         client = httpx.Client(transport=httpx.MockTransport(handler))

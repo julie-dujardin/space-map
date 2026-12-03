@@ -1,10 +1,10 @@
-"""Download the Gaia DR3 rows of the SIMBAD stars that gaia_source leaves out.
+"""Download the Gaia DR3 rows of the SIMBAD stars that gaia_dr3_source leaves out.
 
-gaia_source keeps the stars with a parallax over 5 times its error. Many
+gaia_dr3_source keeps the stars with a parallax over 5 times its error. Many
 famous stars have no such parallax: very bright or very red stars, stars in
 the Magellanic Clouds, close binaries. This provider uploads the Gaia DR3 ids
 of the simbad_stars list to the archive's TAP service and keeps the rows that
-gaia_source leaves out, with the columns of gaia_source and their astrometric
+gaia_dr3_source leaves out, with the columns of gaia_dr3_source and their astrometric
 fidelity where the fidelity table has a row.
 
 Writes, below sources/stars/gaia/gdr3/named_stars/:
@@ -31,8 +31,8 @@ from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.exoplanets.inputs import InputReader
 from space_map_data.download.providers.stars import (
     gaia_bulk,
+    gaia_dr3,
     gaia_fidelity,
-    gaia_source,
     simbad_stars,
 )
 from space_map_data.download.providers.stars.gaia_bulk import ARROW_TYPES
@@ -41,10 +41,10 @@ from space_map_data.utils.files import write_parquet
 logger = logging.getLogger(__name__)
 
 TAP_URL = gaia_fidelity.TAP_URL
-OUT_DIR = gaia_bulk.OUT_DIR / gaia_source.RELEASE / "named_stars"
+OUT_DIR = gaia_bulk.OUT_DIR / gaia_dr3.RELEASE / "named_stars"
 SOURCE_FILE, FIDELITY_FILE = "gaia_source.parquet", "fidelity.parquet"
 IDENT_FILE = simbad_stars.OUT_DIR / simbad_stars.IDENT_FILE
-COLUMNS_FILE = gaia_bulk.OUT_DIR / gaia_source.TABLE_PATH / "columns.json"
+COLUMNS_FILE = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH / "columns.json"
 
 _GAIA_ID = re.compile(r"Gaia DR3 (\d+)")
 _SOURCE = (
@@ -69,7 +69,7 @@ def simbad_gaia_ids(path: Path) -> list[int]:
 def column_types(path: Path) -> dict[str, pa.DataType]:
     """The Arrow type of each gaia_source column, as the bulk files have it."""
     declared = {c["name"]: c["datatype"] for c in json.loads(path.read_text())}
-    return {name: ARROW_TYPES[declared[name]] for name in gaia_source.COLUMNS}
+    return {name: ARROW_TYPES[declared[name]] for name in gaia_dr3.COLUMNS}
 
 
 class GaiaNamedStarsDownloader(InputReader):
@@ -90,8 +90,8 @@ class GaiaNamedStarsDownloader(InputReader):
             raise DownloadError(f"{IDENT_FILE} names no Gaia DR3 id")
         types = column_types(COLUMNS_FILE)
         query = _SOURCE.format(
-            columns=", ".join(f"g.{name}" for name in gaia_source.COLUMNS),
-            threshold=gaia_source.MIN_PARALLAX_OVER_ERROR,
+            columns=", ".join(f"g.{name}" for name in gaia_dr3.COLUMNS),
+            threshold=gaia_bulk.MIN_PARALLAX_OVER_ERROR,
         )
         logger.info("Asking Gaia for %d ids of the SIMBAD list...", len(ids))
         stars = gaia_fidelity.ask_ids(self.client, query, ids, types)
@@ -113,5 +113,5 @@ class GaiaNamedStarsDownloader(InputReader):
             complete=True,
             ids_sent=len(ids),
             fidelity_rows=fidelity.num_rows,
-            min_parallax_over_error=gaia_source.MIN_PARALLAX_OVER_ERROR,
+            min_parallax_over_error=gaia_bulk.MIN_PARALLAX_OVER_ERROR,
         )

@@ -8,10 +8,10 @@ the Sun. `fidelity_v2` below 0.5 marks a star whose distance is likely wrong.
 classifier ran on Gaia EDR3, which has the same sources and astrometry as DR3.
 
 ESA serves the table only through its TAP service, so this provider uploads
-the ids of the stars that `gaia_source` kept, one of its chunks at a time.
+the ids of the stars that `gaia_dr3_source` kept, one of its chunks at a time.
 
 Writes, below sources/stars/gaia/gedr3/external/gaiaedr3_spurious/:
-- Fidelity_<pixels>.parquet   the rows of the stars of one gaia_source chunk
+- Fidelity_<pixels>.parquet   the rows of the stars of one gaia_dr3_source chunk
 - metadata.json
 
 No licence is stated. Cite Rybizki et al. 2022, MNRAS 510, 2597. The values
@@ -34,7 +34,10 @@ import pyarrow.parquet as pq
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.exoplanets.tap import tap_sync, votable
-from space_map_data.download.providers.stars import gaia_bulk, gaia_source
+from space_map_data.download.providers.stars import (
+    gaia_bulk,
+    gaia_dr3,
+)
 from space_map_data.download.providers.stars.gaia_bulk import (
     CHUNK_SUFFIX,
     MD5_FILE,
@@ -112,7 +115,7 @@ def ask_ids(
 
 
 class GaiaFidelityDownloader(ChunkedTableDownloader):
-    """One file per gaia_source chunk, with the record of the bulk tables.
+    """One file per gaia_dr3_source chunk, with the record of the bulk tables.
 
     The rows come from the TAP service of the archive. So this class has its
     own `download` and `chunk_path`.
@@ -123,30 +126,32 @@ class GaiaFidelityDownloader(ChunkedTableDownloader):
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)
-        self.source_dir = gaia_bulk.OUT_DIR / gaia_source.TABLE_PATH
+        self.source_dir = gaia_bulk.OUT_DIR / gaia_dr3.TABLE_PATH
 
     def selection(self) -> dict[str, object]:
         return {
             "columns": list(COLUMNS),
-            "min_parallax_over_error": gaia_source.MIN_PARALLAX_OVER_ERROR,
+            "min_parallax_over_error": gaia_bulk.MIN_PARALLAX_OVER_ERROR,
         }
 
     def is_current(self, stats: dict) -> bool:
-        return stats["min_parallax_over_error"] == gaia_source.MIN_PARALLAX_OVER_ERROR
+        return stats["min_parallax_over_error"] == gaia_bulk.MIN_PARALLAX_OVER_ERROR
 
     def chunk_path(self, chunk: str) -> Path:
-        pixels = chunk.removeprefix(gaia_source.CHUNK_PREFIX).removesuffix(CHUNK_SUFFIX)
+        pixels = chunk.removeprefix(gaia_dr3.CHUNK_PREFIX).removesuffix(CHUNK_SUFFIX)
         return self.out_dir / f"{CHUNK_PREFIX}{pixels}.parquet"
 
     def source_path(self, chunk: str) -> Path:
         return self.source_dir / (chunk.removesuffix(CHUNK_SUFFIX) + ".parquet")
 
     def fetch_chunk(self, chunk: str) -> dict[str, object]:
-        """Write the rows of the stars that one gaia_source chunk kept."""
+        """Write the rows of the stars that one gaia_dr3_source chunk kept."""
         stars = pq.read_table(self.source_path(chunk), columns=["source_id"])
         selection = json.loads(stars.schema.metadata[STATS_KEY])
-        if selection["min_parallax_over_error"] != gaia_source.MIN_PARALLAX_OVER_ERROR:
-            raise DownloadError(f"{chunk} is from another threshold: run gaia_source")
+        if selection["min_parallax_over_error"] != gaia_bulk.MIN_PARALLAX_OVER_ERROR:
+            raise DownloadError(
+                f"{chunk} is from another threshold: run gaia_dr3_source"
+            )
         rows = ask_ids(self.client, QUERY, stars["source_id"].to_pylist(), COLUMNS)
         stats: dict[str, object] = {
             "source": chunk,
@@ -169,7 +174,7 @@ class GaiaFidelityDownloader(ChunkedTableDownloader):
     def download(self, limit: int | None = None, **kwargs: object) -> None:
         md5_file = self.source_dir / MD5_FILE
         if not md5_file.exists():
-            raise DownloadError(f"{md5_file} is missing: run gaia_source first")
+            raise DownloadError(f"{md5_file} is missing: run gaia_dr3_source first")
         chunks = sorted(
             name for name in md5_file.read_text().split() if name.endswith(CHUNK_SUFFIX)
         )
@@ -181,7 +186,7 @@ class GaiaFidelityDownloader(ChunkedTableDownloader):
             if chunk not in done and self.source_path(chunk).exists()
         ]
         logger.info(
-            "%s: %d chunks, %d written, %d to fetch, %d wait for gaia_source",
+            "%s: %d chunks, %d written, %d to fetch, %d wait for gaia_dr3_source",
             self.name,
             len(chunks),
             len(done),

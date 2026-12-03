@@ -46,7 +46,7 @@ import pyarrow.parquet as pq
 from astropy.coordinates import SkyCoord, search_around_sky
 
 from space_map_data.download.cds import README, read_fixed_width
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.interiors import photometry
 from space_map_data.extrasolar.sources import gaia, hipparcos
@@ -187,7 +187,7 @@ def _chunk_pixels(ra: np.ndarray, dec: np.ndarray) -> tuple[np.ndarray, np.ndarr
     pixels = np.concatenate(
         [
             sky.cells(
-                (ra + dra) % 360, np.clip(dec + ddec, -90, 90), gaia_source.PIXEL_LEVEL
+                (ra + dra) % 360, np.clip(dec + ddec, -90, 90), gaia_dr3.PIXEL_LEVEL
             )
             for dra, ddec in ((0, 0), (step, 0), (-step, 0), (0, step), (0, -step))
         ]
@@ -238,7 +238,7 @@ def candidates(
     pixel, index = _chunk_pixels(ra, dec)
     wanted = []
     for path in chunks:
-        low, high = gaia_source.pixel_range(path.name)
+        low, high = gaia_dr3.pixel_range(path.name)
         found = index[
             np.searchsorted(pixel, low) : np.searchsorted(pixel, high, "right")
         ]

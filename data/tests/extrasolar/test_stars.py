@@ -15,7 +15,7 @@ from astropy.coordinates import SkyCoord
 from astropy.time import Time
 
 from space_map_data.download.cds import README
-from space_map_data.download.providers.stars import gaia_source
+from space_map_data.download.providers.stars import gaia_dr3
 from space_map_data.download.providers.stars.wikidata_stars import StarItem
 from space_map_data.export.objects.stars import read_extrasolar_objects
 from space_map_data.extrasolar import stars
@@ -258,7 +258,7 @@ class TestTables:
 
     def test_every_gaia_column_is_stored(self):
         stored = set(POINT_SOURCE.schema.names)
-        dropped = set(gaia_source.COLUMNS) - stored
+        dropped = set(gaia_dr3.COLUMNS) - stored
         assert dropped == {"source_id", "parallax_over_error"}
         assert {"fidelity_v2", "norm_dg", "epoch"} <= stored
 
@@ -358,8 +358,8 @@ class TestGaiaRows:
         ]
 
     def test_pixel_ranges(self):
-        assert gaia_source.pixel_range("GaiaSource_000012-003111.parquet") == (12, 3111)
-        assert gaia_source.pixel_range("GaiaSource_000000-000001.csv.gz") == (0, 1)
+        assert gaia_dr3.pixel_range("GaiaSource_000012-003111.parquet") == (12, 3111)
+        assert gaia_dr3.pixel_range("GaiaSource_000000-000001.csv.gz") == (0, 1)
         pixel = int(gaia.sky.cells(np.array([RA]), np.array([DEC]), 8)[0])
         inside = gaia.in_ranges(
             np.array([RA]), np.array([DEC]), [(0, 1), (pixel, pixel)]

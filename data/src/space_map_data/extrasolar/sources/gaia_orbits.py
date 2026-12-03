@@ -25,7 +25,7 @@ import pyarrow.parquet as pq
 from space_map_data.download.providers.stars import (
     gaia_binary_masses,
     gaia_bulk,
-    gaia_source,
+    gaia_dr3,
     gaia_two_body_orbit,
 )
 from space_map_data.extrasolar.tables import BINARY_ORBIT, NSS_ASTROMETRY
@@ -213,7 +213,7 @@ class Orbits:
         ranges of the chunks read.
         """
         ids = self.source_id
-        pixel = ids >> gaia_source.PIXEL_SHIFT
+        pixel = ids >> gaia_dr3.PIXEL_SHIFT
         read = np.zeros(ids.size, bool)
         for low, high in ranges:
             read |= (pixel >= low) & (pixel <= high)

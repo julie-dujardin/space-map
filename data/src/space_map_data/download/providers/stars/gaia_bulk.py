@@ -1,12 +1,12 @@
 """Shared code for the providers that read the Gaia bulk repository.
 
-The repository holds each table as gzip ECSV chunks, listed in `_MD5SUM.txt`.
-A chunk covers a range of HEALPix level-8 pixels, and every source table uses
-the same ranges.
+Up to DR3 the repository holds each table as gzip ECSV chunks, listed in
+`_MD5SUM.txt`. A chunk covers a range of HEALPix level-8 pixels, and every
+source table uses the same ranges. DR4 uses Parquet files (see `gaia_dr4`).
 
 `ChunkedTableDownloader` streams one table. For each chunk it keeps the rows
-that the provider selects and writes them as one Parquet file. The ECSV is not
-kept: `gaia_source` alone is 757 GB.
+that the provider selects and writes them as one Parquet file. The upstream
+file is not kept: `gaia_source` alone is 757 GB.
 
 Licence: CC BY-NC 3.0 IGO, credit ESA/Gaia/DPAC.
 https://www.cosmos.esa.int/web/gaia-users/license
@@ -31,6 +31,7 @@ from concurrent.futures import (
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pyarrow as pa
@@ -51,9 +52,14 @@ CHUNK_SUFFIX = ".csv.gz"
 # Key of the per-chunk record in the Parquet footer.
 STATS_KEY = b"space_map_reduction"
 
+# A star is positionable when its parallax is more than this many times its
+# error, which gives a distance to better than 20%.
+MIN_PARALLAX_OVER_ERROR = 5.0
+
 ATTEMPTS = 6
 RETRY_WAIT_SECONDS = 10.0
-# A chunk needs about 1.2 GB while it is parsed.
+# A chunk needs about 1.2 GB while it is parsed. SPACE_MAP_GAIA_WORKERS sets
+# another count, to fit the memory cap of a run.
 MAX_WORKERS = 12
 # The longest ECSV header is about 150 kB compressed.
 HEADER_BYTES = 1 << 20
@@ -83,9 +89,9 @@ class Column:
 
 
 def fetch_md5sums(
-    client: httpx.Client, table_url: str, out_dir: Path
+    client: httpx.Client, table_url: str, out_dir: Path | None
 ) -> dict[str, str]:
-    """The files of a table and their MD5. Keeps a copy of the list."""
+    """The files of a table and their MD5. Keeps a copy of the list in `out_dir`."""
     response = client.get(table_url + MD5_FILE)
     response.raise_for_status()
     sums: dict[str, str] = {}
@@ -94,7 +100,8 @@ def fetch_md5sums(
         if match is None:
             raise DownloadError(f"{table_url}{MD5_FILE}: unreadable line {line[:80]!r}")
         sums[match[2]] = match[1]
-    (out_dir / MD5_FILE).write_bytes(response.content)
+    if out_dir is not None:
+        (out_dir / MD5_FILE).write_bytes(response.content)
     return sums
 
 
@@ -221,12 +228,31 @@ class ChunkJob:
 
 
 # Returns the kept rows and the counts to record for the chunk.
-Select = Callable[[pa.Table, ChunkJob], tuple[pa.Table, dict[str, float]]]
+Select = Callable[[pa.Table, ChunkJob], tuple[pa.Table, dict[str, Any]]]
 
 
 def keep_all(table: pa.Table, job: ChunkJob) -> tuple[pa.Table, dict[str, float]]:
     """Keep every row, for a table small enough to keep whole."""
     return table, {}
+
+
+def write_chunk(table: pa.Table, stats: dict[str, object], out: Path) -> None:
+    """Write `table` with `stats` in its footer, then replace `out` with it.
+
+    The file goes to disk before the next one starts. On the NAS, unwritten
+    pages count against the memory cap of the run.
+    """
+    part = out.with_suffix(".parquet.part")
+    pq.write_table(
+        table.replace_schema_metadata({STATS_KEY: json.dumps(stats).encode()}),
+        part,
+        compression="zstd",
+        compression_level=9,
+    )
+    with part.open("rb") as file:
+        os.fdatasync(file.fileno())
+        os.posix_fadvise(file.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    part.replace(out)
 
 
 def reduce_chunk(raw: bytes, job: ChunkJob) -> dict[str, object]:
@@ -240,14 +266,7 @@ def reduce_chunk(raw: bytes, job: ChunkJob) -> dict[str, object]:
         **detail,
         "rows_kept": kept.num_rows,
     }
-    part = job.out.with_suffix(".parquet.part")
-    pq.write_table(
-        kept.replace_schema_metadata({STATS_KEY: json.dumps(stats).encode()}),
-        part,
-        compression="zstd",
-        compression_level=9,
-    )
-    part.replace(job.out)
+    write_chunk(kept, stats, job.out)
     return stats
 
 
@@ -291,6 +310,51 @@ class ChunkedTableDownloader(Downloader):
         """The file that `select` needs for this chunk, if any."""
         return None
 
+    def waits(self, chunk: str) -> bool:
+        """True when a file this chunk needs is not there yet."""
+        companion = self.companion(chunk)
+        return companion is not None and not companion.exists()
+
+    def listing_is_final(self) -> bool:
+        """False when the chunk list may still grow, so the table is not complete."""
+        return True
+
+    def listing_record(self) -> dict[str, object]:
+        """What metadata.json records about the chunk list."""
+        return {}
+
+    def list_chunks(self) -> dict[str, str]:
+        """The chunks of the table and their MD5. Keeps a copy of the list."""
+        return {
+            name: md5
+            for name, md5 in fetch_md5sums(
+                self.client, self.table_url, self.out_dir
+            ).items()
+            if name.endswith(CHUNK_SUFFIX)
+        }
+
+    def described_columns(self, chunk: str) -> list[Column]:
+        """The kept columns of a chunk, read from the start of the upstream file."""
+        header = fetch_header(self.client, self.table_url + chunk)
+        return kept_columns(header, self.columns, self.exclude)
+
+    def job(self, chunk: str, md5: str, user_agent: str) -> ChunkJob:
+        """The work order for one chunk, as a worker process gets it."""
+        return ChunkJob(
+            url=self.table_url + chunk,
+            md5=md5,
+            out=self.chunk_path(chunk),
+            user_agent=user_agent,
+            select=type(self).select,
+            columns=self.columns,
+            exclude=self.exclude,
+            companion=self.companion(chunk),
+        )
+
+    def worker(self) -> Callable[..., dict[str, object]]:
+        """The function that a worker process runs on each job."""
+        return run_chunk
+
     def selection(self) -> dict[str, object]:
         """The settings that decide what a chunk holds.
 
@@ -313,16 +377,10 @@ class ChunkedTableDownloader(Downloader):
         return self.out_dir / (chunk.removesuffix(CHUNK_SUFFIX) + ".parquet")
 
     def download(self, limit: int | None = None, **kwargs: object) -> None:
-        sums = {
-            name: md5
-            for name, md5 in fetch_md5sums(
-                self.client, self.table_url, self.out_dir
-            ).items()
-            if name.endswith(CHUNK_SUFFIX)
-        }
+        sums = self.list_chunks()
         chunks = sorted(sums)
         if not chunks:
-            raise DownloadError(f"{self.table_url}: no chunk in {MD5_FILE}")
+            raise DownloadError(f"{self.table_url}: no chunk listed")
         names = self._write_columns(chunks[0])
 
         done = self._written(chunks, names)
@@ -331,13 +389,12 @@ class ChunkedTableDownloader(Downloader):
         for chunk in chunks:
             if chunk in done:
                 continue
-            companion = self.companion(chunk)
-            if companion is not None and not companion.exists():
+            if self.waits(chunk):
                 waiting += 1
                 continue
             todo.append(chunk)
         logger.info(
-            "%s: %d chunks, %d written, %d to reduce, %d wait for the table they join",
+            "%s: %d chunks, %d written, %d to reduce, %d wait for a file they join",
             self.name,
             len(chunks),
             len(done),
@@ -354,10 +411,11 @@ class ChunkedTableDownloader(Downloader):
         self._save_metadata(
             self.table_url,
             rows_kept,
-            complete=len(done) == len(chunks),
+            complete=len(done) == len(chunks) and self.listing_is_final(),
             chunks=len(done),
             chunks_total=len(chunks),
             selection=self.selection(),
+            **self.listing_record(),
             **totals,
         )
         if failed:
@@ -387,7 +445,11 @@ class ChunkedTableDownloader(Downloader):
     ) -> list[str]:
         """Reduce `todo` in worker processes. Returns the chunks that failed."""
         user_agent = self.client.headers["User-Agent"]
-        workers = min(MAX_WORKERS, os.cpu_count() or 1)
+        worker = self.worker()
+        workers = min(
+            int(os.environ.get("SPACE_MAP_GAIA_WORKERS", MAX_WORKERS)),
+            os.cpu_count() or 1,
+        )
         kept = sum(stats["rows_kept"] for stats in done.values())
         queue = iter(todo)
         pending: dict[Future, str] = {}
@@ -407,18 +469,9 @@ class ChunkedTableDownloader(Downloader):
                     and (limit is None or kept < limit)
                     and (chunk := next(queue, None)) is not None
                 ):
-                    job = ChunkJob(
-                        url=self.table_url + chunk,
-                        md5=sums[chunk],
-                        out=self.chunk_path(chunk),
-                        user_agent=user_agent,
-                        select=type(self).select,
-                        columns=self.columns,
-                        exclude=self.exclude,
-                        companion=self.companion(chunk),
-                    )
+                    job = self.job(chunk, sums[chunk], user_agent)
                     try:
-                        pending[pool.submit(run_chunk, job)] = chunk
+                        pending[pool.submit(worker, job)] = chunk
                     except BrokenProcessPool:
                         pool_broke = True
                         failed.append(chunk)
@@ -459,9 +512,10 @@ class ChunkedTableDownloader(Downloader):
 
         Returns the column names that a current chunk has.
         """
-        header = fetch_header(self.client, self.table_url + chunk)
-        kept = kept_columns(header, self.columns, self.exclude)
-        (self.out_dir / "columns.json").write_text(
-            json.dumps([asdict(c) for c in kept], indent=2, ensure_ascii=False) + "\n"
-        )
+        kept = self.described_columns(chunk)
+        path = self.out_dir / "columns.json"
+        text = json.dumps([asdict(c) for c in kept], indent=2, ensure_ascii=False)
+        # Other providers run again when this file is newer than their record.
+        if not path.exists() or path.read_text() != text + "\n":
+            path.write_text(text + "\n")
         return [column.name for column in kept]

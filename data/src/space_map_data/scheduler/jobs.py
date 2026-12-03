@@ -194,15 +194,15 @@ JOBS: list[Job] = [
     # Star catalogues. Only the IAU name list, SIMBAD, WDS, MSC, ORB6 and SBX
     # change. The scheduler's record limit stops a Gaia table after its first
     # chunks, and the XP metallicities fetch nothing under it, so fill the
-    # Gaia tables from the CLI. Ordered: the tables after gaia_source read its
-    # chunks, the SIMBAD and Gaia queries of PASTEL, the GCVS and SPICY read
-    # the stellar parameter catalogues, SIMBAD reads the IAU names, the Gaia
-    # rows of the named stars come from SIMBAD, and their distances from those
-    # rows.
+    # Gaia tables from the CLI. Ordered: the Gaia tables after gaia_dr3_source
+    # read its chunks, the SIMBAD and Gaia queries of PASTEL, the GCVS and
+    # SPICY read the stellar parameter catalogues, SIMBAD reads the IAU names,
+    # the Gaia rows of the named stars come from SIMBAD, and their distances
+    # from those rows.
     Job(
         name="stars",
         sources=(
-            PROVIDERS.GAIA_SOURCE,
+            PROVIDERS.GAIA_DR3_SOURCE,
             PROVIDERS.GAIA_ASTROPHYSICAL_PARAMETERS,
             PROVIDERS.GAIA_FLAME_SPEC,
             PROVIDERS.GAIA_FIDELITY,

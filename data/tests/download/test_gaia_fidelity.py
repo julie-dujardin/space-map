@@ -158,7 +158,7 @@ class TestGaiaFidelityDownloader:
 
     def test_missing_chunk_list_fails(self, downloader):
         (self.source / "_MD5SUM.txt").unlink()
-        with pytest.raises(DownloadError, match="run gaia_source first"):
+        with pytest.raises(DownloadError, match="run gaia_dr3_source first"):
             downloader.download()
 
 

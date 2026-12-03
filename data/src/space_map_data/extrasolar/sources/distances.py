@@ -61,8 +61,9 @@ import pyarrow.parquet as pq
 from space_map_data.download.cds import README, byte_by_byte, read_fixed_width
 from space_map_data.download.providers.stars import (
     bailer_jones,
+    gaia_bulk,
+    gaia_dr3,
     gaia_fidelity,
-    gaia_source,
     ultracoolsheet,
 )
 from space_map_data.download.providers.stars import cds as cds_stars
@@ -168,8 +169,8 @@ def _chunk_rows(
     """Whether the chunks `prefix`<pixels>.parquet of `directory` have a row
     of each Gaia DR3 id, and its float `column`, NaN where none."""
     paths = sorted(directory.glob(f"{prefix}*.parquet"))
-    high = np.array([gaia_source.pixel_range(p.name)[1] for p in paths], np.int64)
-    chunk = np.searchsorted(high, ids >> gaia_source.PIXEL_SHIFT)
+    high = np.array([gaia_dr3.pixel_range(p.name)[1] for p in paths], np.int64)
+    chunk = np.searchsorted(high, ids >> gaia_dr3.PIXEL_SHIFT)
     order = np.argsort(chunk, kind="stable")
     bounds = np.searchsorted(chunk[order], np.arange(len(paths) + 1))
     found = np.zeros(ids.size, bool)
@@ -206,7 +207,7 @@ class StoredGaia:
 
     def holds(self, ids: np.ndarray) -> np.ndarray:
         """Whether the ingest stores each id."""
-        found, _ = _chunk_rows(ids, self.source_dir, gaia_source.CHUNK_PREFIX)
+        found, _ = _chunk_rows(ids, self.source_dir, gaia_dr3.CHUNK_PREFIX)
         return found | np.isin(ids, self.named)
 
     def flagged(self, ids: np.ndarray) -> np.ndarray:
@@ -635,7 +636,7 @@ def simbad_parallax_rows(stars: SimbadList, named: pa.Table) -> pa.Table:
         if not value or not value_error:
             continue
         parallax, error = float(value), float(value_error)
-        if not (error > 0 and parallax > gaia_source.MIN_PARALLAX_OVER_ERROR * error):
+        if not (error > 0 and parallax > gaia_bulk.MIN_PARALLAX_OVER_ERROR * error):
             continue
         kept = best.get(int(found.gaia))
         if kept is None or error / parallax < kept[1] / kept[0]:

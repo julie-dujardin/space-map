@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import os
 from concurrent.futures import Future
 from concurrent.futures.process import BrokenProcessPool
 from typing import ClassVar, Self
@@ -29,16 +30,16 @@ from space_map_data.download.providers.stars.gaia_bulk import (
     read_table,
     reduce_chunk,
 )
+from space_map_data.download.providers.stars.gaia_dr3 import COLUMNS
+from space_map_data.download.providers.stars.gaia_dr3_source import (
+    GaiaDr3SourceDownloader,
+)
 from space_map_data.download.providers.stars.gaia_flame_spec import (
     FLAME_SPEC_COLUMNS,
     GaiaFlameSpecDownloader,
 )
 from space_map_data.download.providers.stars.gaia_oba_golden_sample import (
     GaiaOBAGoldenSampleDownloader,
-)
-from space_map_data.download.providers.stars.gaia_source import (
-    COLUMNS,
-    GaiaSourceDownloader,
 )
 from space_map_data.extrasolar.tables import POINT_SOURCE
 
@@ -253,6 +254,13 @@ class TestChunkedTableDownloader:
         assert [c["name"] for c in columns] == list(_COLUMNS)
         assert columns[1]["unit"] == "mas"
 
+    def test_an_unchanged_columns_file_is_not_written_again(self, table):
+        table.download()
+        path = table.out_dir / "columns.json"
+        os.utime(path, (0, 0))
+        table.download()
+        assert path.stat().st_mtime == 0
+
     def test_limit_stops_early_and_the_next_run_continues(self, table, monkeypatch):
         monkeypatch.setattr(gaia_bulk, "MAX_WORKERS", 1)
         table.download(limit=1)
@@ -400,7 +408,7 @@ class TestGaiaProviders:
         assert len(set(COLUMNS)) == len(COLUMNS)
 
     def test_source_chunk_from_another_threshold_is_not_current(self):
-        downloader = GaiaSourceDownloader.__new__(GaiaSourceDownloader)
+        downloader = GaiaDr3SourceDownloader.__new__(GaiaDr3SourceDownloader)
         assert downloader.is_current({"min_parallax_over_error": 5.0})
         assert not downloader.is_current({"min_parallax_over_error": 10.0})
 
