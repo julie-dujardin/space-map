@@ -51,7 +51,7 @@
 			},
 			"source": {
 				"type": "dict",
-				"values": ["gaia-dr3", "hipparcos-2007", null]
+				"values": ["gaia-dr4", "hipparcos-2007", null]
 			},
 			"cross_ids": {
 				"type": "cross_ids",
@@ -59,7 +59,7 @@
 					[
 						{
 							"catalogue": "gaia",
-							"release": "dr3",
+							"release": "dr4",
 							"catalogue_id": "123"
 						},
 						{
@@ -82,7 +82,7 @@
 						},
 						{
 							"catalogue": "gaia",
-							"release": "dr3",
+							"release": "dr4",
 							"catalogue_id": "9"
 						}
 					]

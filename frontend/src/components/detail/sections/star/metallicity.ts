@@ -116,7 +116,7 @@ const XHIP: MetallicitySource = {
 	}
 };
 const GSPSPEC_MH: MetallicitySource = {
-	source: 'gaia-dr3-gspspec',
+	source: 'gaia-dr4-gspspec',
 	value: (ps, dex) => {
 		const mh = ps.number('mh_gspspec_calibrated');
 		const raw = ps.number('mh_gspspec');
@@ -127,7 +127,7 @@ const GSPSPEC_MH: MetallicitySource = {
 const GSPSPEC: MetallicitySource = {
 	// [Fe/H] with the range of [Fe/M], else [M/H]. The export keeps a
 	// calibrated value only where it passes the DR4 quality cut.
-	source: 'gaia-dr3-gspspec',
+	source: 'gaia-dr4-gspspec',
 	value: (ps, dex) => {
 		const feh = ps.number('feh_gspspec_calibrated');
 		const fem = ps.number('fem_gspspec');
@@ -143,7 +143,7 @@ const LAMOST: MetallicitySource = {
 };
 const GSPPHOT: MetallicitySource = {
 	// Gaia DR4's XP [M/H]. Last everywhere: DR4 finds systematic offsets.
-	source: 'gaia-dr3-gspphot',
+	source: 'gaia-dr4-gspphot',
 	value: (ps, dex) =>
 		metallicity('mh', ps.number('mh_gspphot'), (mh) =>
 			withBounds(mh, ps.number('mh_gspphot_lower'), ps.number('mh_gspphot_upper'), dex)

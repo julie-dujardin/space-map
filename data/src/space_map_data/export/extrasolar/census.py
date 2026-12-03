@@ -68,8 +68,8 @@ _CATALOGUE_OF_GROUP = {
     "spicy": "spicy",
     "atnf": "atnf-psrcat",
     "xhip_metallicity": "xhip",
-    "orbit": "gaia-dr3-nss",
-    "masses": "gaia-dr3-nss",
+    "orbit": "gaia-dr4-nss",
+    "masses": "gaia-dr4-nss",
 }
 # The System columns that tell a held star.
 HELD_COLUMNS = ("id", "point", "stars")

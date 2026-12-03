@@ -15,7 +15,7 @@ import { icrsToTree, treeToScene, type Vec3 } from './tree';
 const MAS_PER_RAD = (180 / Math.PI) * 3.6e6;
 
 /** Epoch of the render tree's positions (Julian year). */
-export const RENDER_EPOCH = 2016.0;
+export const RENDER_EPOCH = 2017.5;
 /** Magnitudes in the tree are multiples of this. */
 const MAG_STEP = 1 / 1024;
 

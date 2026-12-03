@@ -501,6 +501,7 @@ class TestDesignations:
         host = {
             "catalogue_name": "sig Per",
             "cross_ids": [
+                {"catalogue": "gaia", "release": "dr4", "catalogue_id": "43"},
                 {"catalogue": "gaia", "release": "dr3", "catalogue_id": "42"},
                 {"catalogue": "hip", "release": "2007", "catalogue_id": "7"},
                 {"catalogue": "hd", "release": "1949", "catalogue_id": "9"},
@@ -517,7 +518,14 @@ class TestDesignations:
                 },
             ],
         }
-        assert designations(host) == ["sig Per", "Gaia DR3 42", "HIP 7", "HD 9", "Name"]
+        assert designations(host) == [
+            "sig Per",
+            "Gaia DR4 43",
+            "Gaia DR3 42",
+            "HIP 7",
+            "HD 9",
+            "Name",
+        ]
 
 
 class TestNames:

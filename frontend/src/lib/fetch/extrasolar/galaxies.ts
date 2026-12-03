@@ -20,7 +20,7 @@ export interface BoundedValue {
 
 /** The Redshift row of a galaxy, by column group. A group with no source is null. */
 export interface GalaxyRow {
-	/** ICRS place of the galaxy's point at J2016.0, degrees. */
+	/** ICRS place of the galaxy's point at the render epoch, degrees. */
 	ra: number | null;
 	dec: number | null;
 	/** From the Sun to the point, pc. */

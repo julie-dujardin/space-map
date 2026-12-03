@@ -776,7 +776,7 @@ class TestSharedDistance:
         for found in ids:
             assert rows[found]["distance"] == pytest.approx(1000 / 10.45, abs=0.01)
         root = self.root(registry, ids[0])
-        assert root["distance_sources"] == [GAIA_ORBITS, GAIA_DR4.name]
+        assert root["distance_sources"] == [GAIA_DR4.name, GAIA_ORBITS]
 
 
 class TestHostInNoTree:

@@ -47,15 +47,13 @@ import { REFERENCE_SECTIONS } from './credits-payload';
 
 describe('star sources', () => {
 	it('names the sources the tables name', () => {
-		expect(starSourceName('gaia-dr3')).toBe('Gaia DR3');
-		expect(starSourceName('gaia-dr3-named')).toBe('Gaia DR3');
+		expect(starSourceName('gaia-dr4')).toBe('Gaia DR4');
 		expect(starSourceName('hipparcos-2007')).toBe('Hipparcos (2007)');
-		expect(starSourceName('andrae-2023')).toBe('Gaia XP (Andrae et al. 2023)');
-		expect(starSourceName('gaia-dr3-gspphot')).toBe('Gaia DR3 GSP-Phot');
-		expect(starSourceName('gaia-dr3-flame')).toBe('Gaia DR3 FLAME');
-		expect(starSourceName('gaia-dr3-flame-spec')).toBe('Gaia DR3 FLAME (GSP-Spec)');
+		expect(starSourceName('gaia-dr4-gspphot')).toBe('Gaia DR4 GSP-Phot');
+		expect(starSourceName('gaia-dr4-flame')).toBe('Gaia DR4 FLAME');
+		expect(starSourceName('gaia-dr4-flame-spec')).toBe('Gaia DR4 FLAME (GSP-Spec)');
 		expect(starSourceName('jmdc')).toBe('JMDC');
-		expect(starSourceName('gaia-dr3-nss')).toBe('Gaia DR3 orbit solution');
+		expect(starSourceName('gaia-dr4-nss')).toBe('Gaia DR4 orbit solution');
 		expect(starSourceName('hipparcos-1997')).toBe('Hipparcos (1997)');
 		expect(starSourceName('simbad')).toBe('SIMBAD');
 		expect(starSourceName('simbad-hip')).toBe('SIMBAD');
@@ -63,7 +61,6 @@ describe('star sources', () => {
 		expect(starSourceName('ultracoolsheet')).toBe('UltracoolSheet');
 		expect(starSourceName('hunt-reffert-2024')).toBe('Hunt & Reffert 2024');
 		expect(starSourceName('magellanic-clouds')).toBe('Magellanic Clouds');
-		expect(starSourceName('bailer-jones-2021')).toBe('Bailer-Jones et al. 2021');
 		expect(starSourceName('literature')).toBe('Published paper');
 		expect(starSourceName('nasa-exoplanet-archive')).toBe('NASA Exoplanet Archive');
 		expect(starSourceName('exoplanet-eu')).toBe('exoplanet.eu');
@@ -75,23 +72,18 @@ describe('star sources', () => {
 		expect(starSourceName('unknown')).toBe('unknown');
 	});
 
-	it('credits Gaia and the orbit paper where the record has an orbit', () => {
+	it('credits Gaia where the record has an orbit', () => {
 		const gaia = {
-			name: 'Gaia Data Release 3',
+			name: 'Gaia Data Release 4',
 			organisation: 'ESA/Gaia/DPAC',
-			source: 'https://www.cosmos.esa.int/web/gaia/dr3'
-		};
-		const orbits = {
-			name: 'Gaia DR3 binary orbits and masses',
-			organisation: 'Gaia Collaboration, Arenou et al. 2023',
-			source: 'https://ui.adsabs.harvard.edu/abs/2023A&A...674A..34G'
+			source: 'https://www.cosmos.esa.int/web/gaia/dr4'
 		};
 		const record = pointSourceRecord(
 			[{ name: 'parallax', type: 'float32', values: [10] }],
-			[gaia, orbits],
-			[{ name: 'orbit_source', type: 'dict', values: ['gaia-dr3'] }]
+			[gaia],
+			[{ name: 'orbit_source', type: 'dict', values: ['gaia-dr4'] }]
 		);
-		expect(starCredits(record).map((c) => c.label)).toEqual([gaia.name, orbits.name]);
+		expect(starCredits(record).map((c) => c.label)).toEqual([gaia.name]);
 	});
 
 	it('credits the catalogues of the joined rows and their ids', () => {
@@ -119,7 +111,7 @@ describe('star sources', () => {
 		];
 		const labels = (column: string) =>
 			starCredits(
-				pointSourceRecord([{ name: column, type: 'dict', values: ['gaia-dr3'] }], credits)
+				pointSourceRecord([{ name: column, type: 'dict', values: ['gaia-dr4'] }], credits)
 			).map((c) => c.label);
 		expect(labels('pastel_source')).toEqual(['PASTEL', 'SIMBAD']);
 		expect(labels('lamost_source')).toEqual(['LAMOST M dwarfs', 'LAMOST M stars']);
@@ -147,9 +139,9 @@ describe('star credits', () => {
 
 	it('credits the source of the radius that the export picked', () => {
 		expect(radiusLabels('jmdc')).toEqual(['jmdc']);
-		expect(radiusLabels('gaia-dr3-flame')).toEqual(['gaia']);
-		expect(radiusLabels('gaia-dr3-flame-spec')).toEqual(['gaia']);
-		expect(radiusLabels('gaia-dr3-gspphot')).toEqual(['gaia']);
+		expect(radiusLabels('gaia-dr4-flame')).toEqual(['gaia']);
+		expect(radiusLabels('gaia-dr4-flame-spec')).toEqual(['gaia']);
+		expect(radiusLabels('gaia-dr4-gspphot')).toEqual(['gaia']);
 		expect(radiusLabels('nasa-exoplanet-archive')).toEqual(['nasaExoplanetArchive']);
 		expect(radiusLabels('exoplanet-eu')).toEqual(['exoplanetEu']);
 		expect(radiusLabels('open-exoplanet-catalogue')).toEqual(['openExoplanetCatalogue']);
@@ -181,8 +173,8 @@ describe('star credits', () => {
 			'smc'
 		]);
 		const lmc = { distance: 49_590, distance_source: 'magellanic-clouds' };
-		const gaia = { astrometry_source: 'gaia-dr3-named', gaia_photometry_source: 'gaia-dr3-named' };
-		expect(labels({ ...noParallax, ...lmc, ...gaia }, 'gaia-dr3-named')).toEqual(['gaia', 'lmc']);
+		const gaia = { astrometry_source: 'gaia-dr4', gaia_photometry_source: 'gaia-dr4' };
+		expect(labels({ ...noParallax, ...lmc, ...gaia }, 'gaia-dr4')).toEqual(['gaia', 'lmc']);
 	});
 
 	it('credits each distance catalogue when the panel shows its distance', () => {
@@ -190,8 +182,7 @@ describe('star credits', () => {
 			'simbad-parallax': 'simbad',
 			'reyle-2021': 'reyle',
 			ultracoolsheet: 'ultracoolsheet',
-			'hunt-reffert-2024': 'huntReffert',
-			'bailer-jones-2021': 'bailerJones'
+			'hunt-reffert-2024': 'huntReffert'
 		};
 		for (const [source, page] of Object.entries(pages)) {
 			const row = { ...noParallax, distance: 20, distance_source: source };
@@ -201,7 +192,7 @@ describe('star credits', () => {
 
 	it('leaves out the distance catalogue where a 5σ parallax gives the distance', () => {
 		const row = { parallax: 500, parallax_error: 0.1, distance: 2, distance_source: 'reyle-2021' };
-		expect(labels({ ...row, astrometry_source: 'gaia-dr3' }, 'gaia-dr3')).toEqual(['gaia']);
+		expect(labels({ ...row, astrometry_source: 'gaia-dr4' }, 'gaia-dr4')).toEqual(['gaia']);
 	});
 
 	it('credits the Hipparcos catalogue of 1997 for its entries', () => {
@@ -317,8 +308,8 @@ describe('star credits', () => {
 
 	it('credits each surface value by its source', () => {
 		const { flame, proxima, tauCeti, arcturus, twoStars } = SURFACE_STARS;
-		expect(labels(flame, 'gaia-dr3')).toEqual(['gaia', 'riello']);
-		expect(labels(proxima, 'gaia-dr3')).toEqual(['gaia', 'simbad', 'nasaExoplanetArchive']);
+		expect(labels(flame, 'gaia-dr4')).toEqual(['gaia', 'riello']);
+		expect(labels(proxima, 'gaia-dr4')).toEqual(['gaia', 'simbad', 'nasaExoplanetArchive']);
 		// B − V and V from Hipparcos, and the paper of the radius.
 		const bond = { short: 'Bond et al. 2017', title: 'Sirius', url: 'https://doi.org/bond' };
 		const tau = starCredits(record(tauCeti, null), { paper_radius: [bond] });
@@ -337,7 +328,7 @@ describe('star credits', () => {
 			'flower',
 			'torres'
 		]);
-		expect(labels(twoStars, 'gaia-dr3')).toEqual(['gaia', 'riello']);
+		expect(labels(twoStars, 'gaia-dr4')).toEqual(['gaia', 'riello']);
 	});
 
 	it("cites the papers of a white dwarf's values, each once", () => {
@@ -367,7 +358,7 @@ describe('star credits', () => {
 			apparent_v: 9,
 			apparent_v_source: 'simbad',
 			absolute_v: 0.3,
-			extinction_source: 'gaia-dr3-gspphot'
+			extinction_source: 'gaia-dr4-gspphot'
 		};
 		expect(labels(far, null)).toEqual(['gaia', 'simbad', 'hipparcos']);
 		for (const source of ['negligible', 'unknown']) {
@@ -423,7 +414,7 @@ describe.skipIf(!HAS_EXPORT)('star credits from the real export', () => {
 		// The panel shows Proxima's GCVS name (V645 Cen), Gaia's fits, its
 		// Hipparcos V and the values of its exoplanet catalogue.
 		expect(await labels(27424668)).toEqual([
-			'Gaia Data Release 3',
+			'Gaia Data Release 4',
 			'The PASTEL catalogue, 2020 version (B/pastel)',
 			'SIMBAD astronomical database',
 			'General Catalogue of Variable Stars, GCVS 5.1',
@@ -433,7 +424,7 @@ describe.skipIf(!HAS_EXPORT)('star credits from the real export', () => {
 		]);
 		// A faint Gaia star: its V is converted from G and BP − RP.
 		expect(await labels(7544072308)).toEqual([
-			'Gaia Data Release 3',
+			'Gaia Data Release 4',
 			'Gaia Early Data Release 3: Photometric content and validation'
 		]);
 	});
@@ -540,8 +531,8 @@ describe('inSceneCredits', () => {
 
 	it('keeps the catalogues, and leaves papers and Wikidata to /credits', () => {
 		const credits: ExtrasolarCredit[] = [
-			{ name: 'Gaia Data Release 3', organisation: 'ESA/Gaia/DPAC', source },
-			{ name: 'Geometric distances', organisation: 'Bailer-Jones et al. 2021', source },
+			{ name: 'Gaia Data Release 4', organisation: 'ESA/Gaia/DPAC', source },
+			{ name: 'The 10 parsec sample in the Gaia era', organisation: 'Reylé et al. 2021', source },
 			{ name: 'Wide binaries', organisation: 'El-Badry, Rix & Heintz 2021', source },
 			{
 				name: 'Published papers',
@@ -554,7 +545,7 @@ describe('inSceneCredits', () => {
 				source: 'https://www.wikidata.org/'
 			}
 		];
-		expect(credits.filter(inSceneCredits).map((c) => c.name)).toEqual(['Gaia Data Release 3']);
+		expect(credits.filter(inSceneCredits).map((c) => c.name)).toEqual(['Gaia Data Release 4']);
 	});
 });
 
@@ -626,9 +617,9 @@ describe('the credits of a star interior', () => {
 	// As the export writes them: the models, then the works of the colour routes.
 	const credits: ExtrasolarCredit[] = [
 		{
-			name: 'Gaia Data Release 3',
+			name: 'Gaia Data Release 4',
 			organisation: 'ESA/Gaia/DPAC',
-			source: 'https://www.cosmos.esa.int/web/gaia/dr3'
+			source: 'https://www.cosmos.esa.int/web/gaia/dr4'
 		},
 		{
 			name: 'JMDC',
@@ -685,8 +676,8 @@ describe('the credits of a star interior', () => {
 		feh: 0,
 		fehSource: 'assumed-solar',
 		teff: 5800,
-		teffSource: 'gaia-dr3-gspphot',
-		luminositySource: 'gaia-dr3-flame',
+		teffSource: 'gaia-dr4-gspphot',
+		luminositySource: 'gaia-dr4-flame',
 		mass: { value: 1, range: null },
 		radius: { value: 1, range: null },
 		envelopeBaseRadius: { value: 0.7, range: null },
@@ -719,13 +710,13 @@ describe('the credits of a star interior', () => {
 	) => starInteriorCredits(fit(over), star(values), references).map((c) => c.label);
 
 	it('credits the models first, then the catalogues of the inputs', () => {
-		expect(labels({}, {})).toEqual(['MIST v2.5 stellar evolution tracks', 'Gaia Data Release 3']);
+		expect(labels({}, {})).toEqual(['MIST v2.5 stellar evolution tracks', 'Gaia Data Release 4']);
 	});
 
 	it('credits the relations and the photometry that a Teff from B − V came from', () => {
 		expect(labels({ teffSource: 'casagrande-2010' })).toEqual([
 			'MIST v2.5 stellar evolution tracks',
-			'Gaia Data Release 3',
+			'Gaia Data Release 4',
 			'Hipparcos 1997',
 			'Teff scale'
 		]);
@@ -783,7 +774,7 @@ describe('the credits of a star interior', () => {
 
 	it('keeps the models out of the scene credits, which draw no interior', () => {
 		expect(credits.filter(inSceneCredits).map((c) => c.name)).toEqual([
-			'Gaia Data Release 3',
+			'Gaia Data Release 4',
 			'SIMBAD',
 			'NASA Exoplanet Archive'
 		]);
@@ -793,7 +784,7 @@ describe('the credits of a star interior', () => {
 	});
 
 	it('names the inputs of a fit', () => {
-		expect(starSourceName('gaia-dr3-flame')).toBe('Gaia DR3 FLAME');
+		expect(starSourceName('gaia-dr4-flame')).toBe('Gaia DR4 FLAME');
 		expect(starSourceName('flower-1996')).toBe('B − V, Flower 1996');
 		expect(starSourceName('radius')).toBe('Measured radius');
 		expect(starSourceName('host-star')).toBe('Planet catalogues');
@@ -810,7 +801,7 @@ describe('the star credits that /credits lists', () => {
 			interior: { distribution: 'site-only' }
 		},
 		credits: [
-			credit('Gaia', 'https://www.cosmos.esa.int/web/gaia/dr3'),
+			credit('Gaia', 'https://www.cosmos.esa.int/web/gaia/dr4'),
 			credit('MIST', 'https://mist.science/'),
 			credit('Flower', 'https://doi.org/10.1086/177785')
 		]

@@ -61,7 +61,7 @@ vi.mock('#lib/fetch/extrasolar/systems.ts', async (importOriginal) => {
 
 const PC_KM = PC_AU * AU_KM;
 const TAU_CETI = 21238067;
-const FLAME_RADIUS: StarRadius = { solar: 0.9, source: 'gaia-dr3-flame' };
+const FLAME_RADIUS: StarRadius = { solar: 0.9, source: 'gaia-dr4-flame' };
 const GM_JUPITER = 1.2668653e8;
 const GM_EARTH = 3.986004e5;
 

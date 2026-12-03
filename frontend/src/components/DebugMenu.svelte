@@ -260,7 +260,7 @@
 		},
 		{
 			label: 'Starfield',
-			hint: '(Gaia DR3 · Hipparcos)',
+			hint: '(Gaia DR4 · Hipparcos)',
 			get: () => settings.showStarfield,
 			set: (v) => settings.setShowStarfield(v)
 		}

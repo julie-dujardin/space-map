@@ -47,6 +47,8 @@ class GroupExtraStats:
     perihelion_au: float | None = None
     # Sky cultures: the page's text, as {text, distribution, credit}.
     culture_text: dict | None = None
+    # Star family pages and the Stars page: the reuse tier of their Gaia values.
+    distribution: str | None = None
     # Constellation pages: the figure whose URL is the page's own, as
     # {culture, figure, name}.
     home_figure: dict | None = None

@@ -70,8 +70,10 @@ logger = logging.getLogger(__name__)
 # Catalogues whose catalogue id is a name of the star. The archive's are
 # numbers such as `2.58355`.
 NAME_CATALOGUES = frozenset({"iau", "exoplanet-eu", "open-exoplanet-catalogue"})
-# How a numbered catalogue id reads, by (catalogue, release).
+# How a numbered catalogue id reads, by (catalogue, release). A star keeps
+# the DR3 id that its DR4 row claims, so both releases' numbers find it.
 NUMBERED = {
+    ("gaia", "dr4"): "Gaia DR4 {}",
     ("gaia", "dr3"): "Gaia DR3 {}",
     ("hip", "2007"): "HIP {}",
     ("hd", "1949"): "HD {}",

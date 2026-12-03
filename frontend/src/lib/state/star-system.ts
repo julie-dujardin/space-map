@@ -74,7 +74,7 @@ function tileLetter(...labels: (string | null | undefined)[]): string | undefine
 
 /** A member's page name. An entry has no page: it takes its source's name,
  *  else its root's name and its letter, as a held star does. Most stars of a
- *  Gaia DR3 orbit have neither. */
+ *  Gaia orbit have neither. */
 function memberName(system: StarSystem, member: SystemMember, index: number): string {
 	const page = member.id === null ? undefined : system.names.get(member.id);
 	if (page) return page;

@@ -468,7 +468,7 @@ interface GlobalGroupData {
   // extrasolar export, with `source` (its `radius_source`) and the `reference`
   // to credit: the paper of a `literature` radius (of the star's literature
   // cross-id, else of a held star's pair, else of the point whose measurement
-  // the held star takes), JMDC, the planet catalogue, or Gaia DR3; a radius
+  // the held star takes), JMDC, the planet catalogue, or Gaia DR4; a radius
   // that none of these traces has no `reference`. It then has
   // `teff` (`host_teff`, else `teff_gspphot`, else a held star's `star.teff`)
   // and `bp_rp` as the render tree takes it, where it has them.
@@ -476,10 +476,11 @@ interface GlobalGroupData {
   // (absolute G from the parallax, extinction not removed) and `stage` (an
   // index into `stages`, null without one of them) of the stars of 60 random
   // Point source tiles, and `named`: {id, bp_rp, abs_g} of the Sun and of the
-  // listed stars with Gaia colours.
+  // listed stars with Gaia colours, and `distribution`, as on the pages.
   parent_families?: string[];       // the star- or planet- pages of the families that contain this one; the breadcrumb takes the first; `cat-stars` on a star family without a parent family; `cat-planets` on a planet family without a parent family
   published_star_count?: number;    // stars that a catalogued classification puts in the family
-  estimated_star_count?: number;    // the other stars, which only an estimate (Gaia DR3 or a SIMBAD candidate type) puts there
+  estimated_star_count?: number;    // the other stars, which only an estimate (Gaia DR4 or a SIMBAD candidate type) puts there
+  distribution?: string;            // star- pages and cat-stars, with an extrasolar export served: the `distribution` of the extrasolar files (`non-commercial`), since the pages show Gaia values
   largest_star?: { primary_type: "object"; primary_id: string; name: string; radius_sun: number }; // cat-stars only: the star with an entry and the largest Metadata `radius` that is precise: a measurement (`literature`, `jmdc`), a planet catalogue's radius whose larger error (`host_radius_error`, a held star's `star.host_radius_error`) is within 10%, or FLAME (either run) with both bounds within 10% (for a held star, those of the point it stands for); never GSP-Phot; a point that stands for a held star has none
 
   // Planet families (planet-<family>, one per family of the planet records'

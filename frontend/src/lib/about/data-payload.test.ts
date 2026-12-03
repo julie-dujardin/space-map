@@ -226,7 +226,7 @@ describe('totals: datasets', () => {
 
 	it('counts a source of the objects once, and leaves out the umbrella keys', () => {
 		const sources = [
-			{ key: 'gaia-dr3', objects: 3 },
+			{ key: 'gaia-dr4', objects: 3 },
 			{ key: 'literature', objects: 2 },
 			{ key: 'star-systems', objects: 1 }
 		];

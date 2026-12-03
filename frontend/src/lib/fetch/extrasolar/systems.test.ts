@@ -109,7 +109,7 @@ describe('the System row', () => {
 			kind: 'entry',
 			inner: 'b',
 			mass: 0.25,
-			ids: [{ catalogue: 'gaia', release: 'dr3', catalogueId: '43' }]
+			ids: [{ catalogue: 'gaia', release: 'dr4', catalogueId: '43' }]
 		});
 	});
 
@@ -141,7 +141,7 @@ describe('the System row', () => {
 			centre: 'barycentre',
 			massRatioSource: 'literature',
 			periodSource: 'orb6',
-			semiMajorAxisSource: 'gaia-dr3-orbits',
+			semiMajorAxisSource: 'gaia-dr4-orbits',
 			eccentricitySource: 'orb6',
 			inclinationSource: 'orb6',
 			nodeSource: null,

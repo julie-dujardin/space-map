@@ -167,7 +167,7 @@ export interface SystemNode {
 	point: boolean;
 	depth: number;
 	stars: number;
-	/** ICRS at J2016.0 of the node's primary point (deg). */
+	/** ICRS at the render epoch of the node's primary point (deg). */
 	ra: number | null;
 	dec: number | null;
 	label: string | null;

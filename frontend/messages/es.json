@@ -1744,7 +1744,7 @@
 	],
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",
-	"source_gaia_dr3_nss_name": "Gaia DR3 (solución orbital)",
+	"source_gaia_dr4_nss_name": "Gaia DR4 (solución orbital)",
 	"source_magellanic_clouds_name": "Nubes de Magallanes",
 	"source_literature_name": "Artículo publicado",
 	"source_star_systems_name": "Catálogos de sistemas estelares",

@@ -101,13 +101,13 @@ describe('the metallicity of each kind', () => {
 		// Symmetric bounds read as one ±.
 		expect(chosen({ ...DWARF, ...gspspec, ...gspphot })).toEqual({
 			value: '-0.150 ± 0.050 dex',
-			source: 'gaia-dr3-gspspec'
+			source: 'gaia-dr4-gspspec'
 		});
-		expect(chosen({ ...DWARF, ...gspphot })?.source).toBe('gaia-dr3-gspphot');
+		expect(chosen({ ...DWARF, ...gspphot })?.source).toBe('gaia-dr4-gspphot');
 	});
 
 	it('puts GSP-Spec before XHIP for a giant', () => {
-		expect(chosen({ ...GIANT, ...xhip, ...gspspec })?.source).toBe('gaia-dr3-gspspec');
+		expect(chosen({ ...GIANT, ...xhip, ...gspspec })?.source).toBe('gaia-dr4-gspspec');
 		expect(chosen({ ...GIANT, ...apogee, ...gspspec })?.source).toBe('apogee-dr17');
 	});
 
@@ -123,16 +123,16 @@ describe('the metallicity of each kind', () => {
 		const active = { ...lamost, activity_lamost: true };
 		expect(chosen({ ...M_DWARF, ...active, ...gspspec })).toEqual({
 			value: '-0.25 ± 0.10 dex',
-			source: 'gaia-dr3-gspspec'
+			source: 'gaia-dr4-gspspec'
 		});
-		expect(chosen({ ...M_DWARF, ...gspphot })?.source).toBe('gaia-dr3-gspphot');
+		expect(chosen({ ...M_DWARF, ...gspphot })?.source).toBe('gaia-dr4-gspphot');
 	});
 
 	it('shows spectra of hot stars for an O, B or A star, then GSP-Phot only below G 16', () => {
 		expect(chosen({ ...OBA, ...xhip, ...gspspec, ...gspphot })?.source).toBe('xhip');
 		expect(chosen({ ...OBA, ...pastel, ...xhip })?.source).toBe('pastel-2020');
-		expect(chosen({ ...OBA, ...gspspec, ...gspphot })?.source).toBe('gaia-dr3-gspphot');
-		expect(chosen({ ...colour(15.9, 0.1), ...gspphot })?.source).toBe('gaia-dr3-gspphot');
+		expect(chosen({ ...OBA, ...gspspec, ...gspphot })?.source).toBe('gaia-dr4-gspphot');
+		expect(chosen({ ...colour(15.9, 0.1), ...gspphot })?.source).toBe('gaia-dr4-gspphot');
 		expect(chosen({ ...colour(16, 0.1), ...gspphot })).toBe(null);
 		expect(chosen({ ...colour(17, 0.1), ...gspspec, ...gspphot })).toBe(null);
 	});
@@ -140,9 +140,9 @@ describe('the metallicity of each kind', () => {
 	it('applies the cut of each source', () => {
 		// The export has no calibrated GSP-Spec value where the DR4 cut fails.
 		const cut = { ...gspspec, mh_gspspec_calibrated: null, feh_gspspec_calibrated: null };
-		expect(chosen({ ...DWARF, ...cut, ...gspphot })?.source).toBe('gaia-dr3-gspphot');
+		expect(chosen({ ...DWARF, ...cut, ...gspphot })?.source).toBe('gaia-dr4-gspphot');
 		expect(chosen({ ...DWARF, ...xhip, feh_xhip_quality: 'C', ...gspphot })?.source).toBe(
-			'gaia-dr3-gspphot'
+			'gaia-dr4-gspphot'
 		);
 	});
 

@@ -86,7 +86,7 @@ export function pairOrbit(values: Partial<PairOrbit> = {}): PairOrbit {
 		semiMajorAxisSource: 'literature',
 		eccentricitySource: 'literature',
 		inclinationSource: 'literature',
-		nodeSource: 'gaia-dr3-orbits',
+		nodeSource: 'gaia-dr4-orbits',
 		argPeriastronSource: 'literature',
 		epochSource: 'literature',
 		assumed: [],

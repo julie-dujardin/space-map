@@ -38,10 +38,10 @@ DEFAULT_SIGMA = 0.1
 PASTEL = "pastel-2020"
 APOGEE = "apogee-dr17"
 XHIP = "xhip"
-GSPSPEC = "gaia-dr3-gspspec"
+GSPSPEC = "gaia-dr4-gspspec"
 LAMOST = "lamost-dr10"
 # GSP-Phot's [M/H], from Gaia DR4 ap_xp: the XP metallicity.
-GSPPHOT = "gaia-dr3-gspphot"
+GSPPHOT = "gaia-dr4-gspphot"
 # DR4 validates the GSP-Phot [M/H] of hot stars to 0.3 dex only for G < 16.
 OBA_GSPPHOT_MAX_G = 16.0
 

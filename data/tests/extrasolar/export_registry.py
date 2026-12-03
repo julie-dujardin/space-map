@@ -63,7 +63,7 @@ def star(
     else it is a Hipparcos-only star. A `flagged` Gaia row fails the DR4 cut.
     `distance` fills the distance group."""
     if gaia:
-        epoch, astrometry = 2016.0, "gaia-dr4"
+        epoch, astrometry = sky.GAIA_EPOCH, "gaia-dr4"
     elif simbad:
         epoch, astrometry = 2000.0, "simbad"
     else:

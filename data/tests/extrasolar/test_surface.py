@@ -394,10 +394,10 @@ class TestRoutes:
         table = _rows(_flame_star(), _tau_ceti(), _arcturus())
         found = surface.counts(surface.rows(table, inputs.choose(table)))
         assert found == {
-            "surface teff_source: gaia-dr3-gspphot": 1,
+            "surface teff_source: gaia-dr4-gspphot": 1,
             "surface teff_source: casagrande-2010": 1,
             "surface teff_source: flower-1996": 1,
-            "surface luminosity_source: gaia-dr3-flame": 1,
+            "surface luminosity_source: gaia-dr4-flame": 1,
             "surface luminosity_source: radius": 2,
             "surface apparent_v_source: riello-2021": 1,
             "surface apparent_v_source: hipparcos-2007": 2,

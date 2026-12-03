@@ -1258,13 +1258,17 @@ class TestRenderRows:
         row = star(10.0, 5.0, 20.0, gaia=False, simbad=True)
         rows, counts = render.render_rows(_point_rows([row]))
         ra, dec = propagate(
-            np.array([10.0]), np.array([5.0]), np.array([100.0]), np.array([-50.0]), 16
+            np.array([10.0]),
+            np.array([5.0]),
+            np.array([100.0]),
+            np.array([-50.0]),
+            render.EPOCH - 2000,
         )
         ra, dec = np.radians(ra[0]), np.radians(dec[0])
         direction = [np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)]
         drawn = np.array([rows[axis][0] for axis in "xyz"]) / 50.0
         assert drawn == pytest.approx(direction, abs=1e-12)
-        assert counts["moved to J2016.0"] == 1
+        assert counts[f"moved to J{render.EPOCH}"] == 1
 
 
 class TestRadius:
@@ -1318,7 +1322,7 @@ class TestRadius:
 
     def test_flame_for_a_plain_star(self, exported):
         built, reader = exported
-        assert self._radius(reader, built.ids[0]) == (2.0, "gaia-dr3-flame")
+        assert self._radius(reader, built.ids[0]) == (2.0, "gaia-dr4-flame")
 
     def test_a_planet_catalogue_before_gaia(self, exported):
         built, reader = exported
@@ -1442,7 +1446,7 @@ class TestRadius:
         export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
         assert self._radius(reader, built.ids[0]) == (None, None)
-        assert self._radius(reader, built.held[0, "A"]) == (2.0, "gaia-dr3-flame")
+        assert self._radius(reader, built.held[0, "A"]) == (2.0, "gaia-dr4-flame")
         assert self._radius(reader, built.held[0, "B"]) == (None, None)
 
     def test_a_point_of_entries_keeps_its_radius(self, tmp_path, out):
@@ -1455,7 +1459,7 @@ class TestRadius:
         )
         export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
-        assert self._radius(reader, built.ids[0]) == (2.0, "gaia-dr3-flame")
+        assert self._radius(reader, built.ids[0]) == (2.0, "gaia-dr4-flame")
 
     def test_a_measurement_that_no_held_star_takes_stays(self, tmp_path, out):
         """Capella: neither held star dominates the point's light, so the
@@ -1524,7 +1528,7 @@ class TestRadius:
         assert regions[0] != regions[1]
         export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
-        assert self._radius(reader, a) == (2.0, "gaia-dr3-flame")
+        assert self._radius(reader, a) == (2.0, "gaia-dr4-flame")
         assert self._radius(reader, built.ids[0]) == (None, None)
 
     def test_the_measurement_of_a_point_in_another_region(self, tmp_path, out):

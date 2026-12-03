@@ -100,7 +100,7 @@ describe('the sections of a node', () => {
 			'Epoch',
 			'Distance'
 		]);
-		expect(entry(rows, 'Epoch')?.value).toBe('J2016.0');
+		expect(entry(rows, 'Epoch')?.value).toBe('J2017.5');
 		expect(entry(rows, 'Distance')?.note).toBeUndefined();
 	});
 });

@@ -19,6 +19,7 @@ import {
 	type SystemNode
 } from '#lib/fetch/extrasolar/systems.ts';
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
+import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
@@ -48,9 +49,6 @@ import {
 	type StarRowEntry,
 	type StarSection
 } from './star-rows';
-
-/** The System row places a node at the J2016.0 place of its primary. */
-const SYSTEM_EPOCH = 2016;
 
 /** Significant figures of a published element. */
 const ELEMENT = 6;
@@ -227,7 +225,7 @@ function placeRows(node: SystemNode): StarRowEntry[] {
 	return rows([
 		ra !== null && dec !== null ? row(m.star_row_ra(), formatRightAscension(ra, dec, null)) : null,
 		dec !== null ? row(m.star_row_dec(), formatDeclination(dec, null)) : null,
-		dec !== null ? row(m.orbit_epoch(), epochLabel(SYSTEM_EPOCH)) : null,
+		dec !== null ? row(m.orbit_epoch(), epochLabel(RENDER_EPOCH)) : null,
 		distance !== null
 			? {
 					label: m.star_row_distance(),

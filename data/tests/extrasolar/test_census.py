@@ -63,7 +63,7 @@ class TestSourceKey:
     def test_a_group_of_its_own_catalogue(self):
         assert census.source_key("gaia-dr4", "apogee") == "apogee-dr17"
         assert census.source_key("hipparcos-2007", "pastel") == "pastel-2020"
-        assert census.source_key("gaia-dr4", "masses") == "gaia-dr3-nss"
+        assert census.source_key("gaia-dr4", "masses") == "gaia-dr4-nss"
         assert census.source_key("simbad", "atnf") == "atnf-psrcat"
 
     def test_a_planet_orbit_is_its_pass(self):
@@ -95,12 +95,12 @@ class TestCensus:
     def test_star_sources(self, objects):
         assert objects["star"]["sources"] == {
             "gaia-dr4": 2,
-            "gaia-dr3-nss": 1,
+            "gaia-dr4-nss": 1,
             "hipparcos-2007": 1,
         }
 
     def test_most_objects_first(self, objects):
-        assert list(objects["star"]["sources"])[:2] == ["gaia-dr4", "gaia-dr3-nss"]
+        assert list(objects["star"]["sources"])[:2] == ["gaia-dr4", "gaia-dr4-nss"]
 
     def test_system_and_planet_sources(self, objects):
         assert objects["star_system"]["sources"] == {"star-systems": 2, "simbad": 1}

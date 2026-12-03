@@ -279,7 +279,7 @@ class TestMetadata:
         assert entry["token"] == report["tokens"]["skycultures"]
         assert entry["file"] == "skycultures/{key}.json.gz"
         assert entry["international_names"] == "skycultures/common_star_names.json.gz"
-        assert entry["units"] == "pc" and "J2016.0" in entry["frame"]
+        assert entry["units"] == "pc" and "J2017.5" in entry["frame"]
         test, other = entry["cultures"]
         assert test["file"] == "skycultures/test.json.gz"
         assert test["licence"]["distribution"] == "open"

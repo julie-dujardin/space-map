@@ -154,7 +154,7 @@ describe('the chart of a figure page', () => {
 			{ ...file.members[3], position: [0, 0, 3] }
 		]
 	} as unknown as SkyCultureFile;
-	const places = { name: 'Gaia Data Release 3', organisation: 'ESA', source: 'https://g' };
+	const places = { name: 'Gaia Data Release 4', organisation: 'ESA', source: 'https://g' };
 	const deepSky = { name: 'OpenNGC', organisation: 'o', source: 'https://d', deep_sky: true };
 	const international = { name: 'Stellarium sky cultures', organisation: 's', source: 'https://i' };
 

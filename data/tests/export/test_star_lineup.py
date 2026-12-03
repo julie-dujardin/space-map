@@ -77,7 +77,7 @@ class TestDrawableStars:
     def test_a_size_and_a_temperature(self) -> None:
         radii = self.radii(
             [1],
-            metadata={1: size(2.0, "gaia-dr3-flame")},
+            metadata={1: size(2.0, "gaia-dr4-flame")},
             **{"point-source": {1: colour(teff=5000.0)}},
         )
         assert radii == {1: 1390000.0}
@@ -85,7 +85,7 @@ class TestDrawableStars:
     def test_no_size_or_no_colour_draws_nothing(self) -> None:
         radii = self.radii(
             [1, 2],
-            metadata={1: size(None), 2: size(2.0, "gaia-dr3-flame")},
+            metadata={1: size(None), 2: size(2.0, "gaia-dr4-flame")},
             **{"point-source": {1: colour(teff=5000.0), 2: colour()}},
         )
         assert radii == {}
@@ -93,7 +93,7 @@ class TestDrawableStars:
     def test_a_system_stands_for_its_primary(self) -> None:
         radii = self.radii(
             [9],
-            metadata={1: size(2.0, "gaia-dr3-flame")},
+            metadata={1: size(2.0, "gaia-dr4-flame")},
             system={9: {"primary": 1}},
             **{"point-source": {1: colour(teff=5000.0)}},
         )

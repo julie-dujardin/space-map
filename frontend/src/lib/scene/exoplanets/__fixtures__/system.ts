@@ -22,7 +22,7 @@ export function host(id: number, planets: number[]): PlanetHost {
 		distance: 3.74,
 		ra: 0,
 		dec: 0,
-		epoch: 2016,
+		epoch: 2017.5,
 		teff: 5000,
 		teff_source: null,
 		radius: 1,

@@ -35,7 +35,7 @@ from space_map_data.constants.stars.families import (
     SUN_BP_RP,
     SUN_SPECTRAL_TYPE,
 )
-from space_map_data.export.extrasolar.build import families_file, served
+from space_map_data.export.extrasolar.build import DISTRIBUTION, families_file, served
 from space_map_data.export.extrasolar.container import Container
 from space_map_data.export.extrasolar.radius import FLAME, FLAME_SPEC, GSPPHOT
 from space_map_data.export.extrasolar.reader import ExportReader
@@ -175,6 +175,9 @@ def build_star_family_groups(
         published_star_count=root_published,
         estimated_star_count=root_estimated,
     )
+    # The pages show Gaia values, so they take the tier of the extrasolar files.
+    for stats in out.extra_stats.values():
+        stats.distribution = DISTRIBUTION
     if largest is not None:
         card, page = largest
         out.extra_stats[STARS_SLUG].largest_star = card
@@ -334,6 +337,7 @@ def _plot(reader: ExportReader, listed: list[NotableObject]) -> dict:
         "stage": [stage(id_) for id_ in star_ids],
         "stages": list(PLOT_STAGES),
         "named": named,
+        "distribution": DISTRIBUTION,
     }
 
 

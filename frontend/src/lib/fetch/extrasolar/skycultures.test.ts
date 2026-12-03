@@ -73,7 +73,7 @@ describe('the figures of a star', () => {
 describe('the credits of a culture', () => {
 	const catalogue = (name: string) => ({ name, organisation: 'o', source: 's' });
 	const metadata = {
-		credits: [catalogue('Gaia Data Release 3'), catalogue('Wikidata')],
+		credits: [catalogue('Gaia Data Release 4'), catalogue('Wikidata')],
 		skycultures: {
 			...TABLE,
 			file: 'skycultures/{key}.json.gz',
@@ -97,12 +97,12 @@ describe('the credits of a culture', () => {
 	it('names a deep-sky catalogue only for a culture that draws such an object, and no paper', async () => {
 		expect(await names([{ id: 1, position: [1, 0, 0] }])).toEqual([
 			'chinese',
-			'Gaia Data Release 3'
+			'Gaia Data Release 4'
 		]);
-		expect(await names([{ ref: 'M44' }])).toEqual(['chinese', 'Gaia Data Release 3']);
+		expect(await names([{ ref: 'M44' }])).toEqual(['chinese', 'Gaia Data Release 4']);
 		expect(await names([{ ref: 'M44', position: [1, 0, 0] }])).toEqual([
 			'chinese',
-			'Gaia Data Release 3',
+			'Gaia Data Release 4',
 			'OpenNGC'
 		]);
 	});

@@ -42,7 +42,7 @@ describe("a star's distance", () => {
 			distance: 6267,
 			distance_lower: 4826,
 			distance_upper: 8535,
-			distance_source: 'bailer-jones-2021',
+			distance_source: 'hunt-reffert-2024',
 			teff: 5000,
 			phot_g_mean_mag: 12
 		});
@@ -165,7 +165,7 @@ describe("a star's distance", () => {
 });
 
 describe("a star's identifiers", () => {
-	it('leaves out the SIMBAD oid and the literature key', () => {
+	it('leaves out the SIMBAD oid and the literature key, and puts Gaia DR4 first', () => {
 		const star: ExtrasolarRecord = {
 			id: STAR,
 			metadata: {
@@ -174,14 +174,16 @@ describe("a star's identifiers", () => {
 				nameSource: 'simbad',
 				class: 'star',
 				classSource: null,
+				// In the export's order: by catalogue, then release.
 				crossIds: [
 					{ catalogue: 'gaia', release: 'dr3', catalogueId: '5940106041452150272' },
-					{ catalogue: 'simbad', release: 'oid', catalogueId: '3521966' },
+					{ catalogue: 'gaia', release: 'dr4', catalogueId: '5940106041452150273' },
 					{
 						catalogue: 'literature',
 						release: 'star',
 						catalogueId: 'gaia/dr3/5940106041452150272'
-					}
+					},
+					{ catalogue: 'simbad', release: 'oid', catalogueId: '3521966' }
 				],
 				mask: 2,
 				system: null,
@@ -197,8 +199,13 @@ describe("a star's identifiers", () => {
 			credits: []
 		};
 		const identifiers = starIdentifiers(star);
-		expect(identifiers.map((r) => [r.label, r.value])).toEqual([
-			['Gaia DR3', '5940106041452150272']
+		expect(identifiers.map((r) => [r.label, r.value, r.href])).toEqual([
+			['Gaia DR4', '5940106041452150273', undefined],
+			[
+				'Gaia DR3',
+				'5940106041452150272',
+				'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Gaia%20DR3%205940106041452150272'
+			]
 		]);
 	});
 });
@@ -286,6 +293,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		// Its Wikidata item is in the links section, and the planet catalogues'
 		// keys are not shown.
 		expect(starIdentifiers(proxima).map((x) => x.label)).toEqual([
+			'Gaia DR4',
 			'Gaia DR3',
 			'HIP',
 			'IAU name',
@@ -320,13 +328,13 @@ describe("a binary star's distance", () => {
 		{ name: 'parallax', type: 'float32', values: [parallax] },
 		{ name: 'parallax_error', type: 'float32', values: [error] },
 		{ name: 'phot_g_mean_mag', type: 'float32', values: [8] },
-		{ name: 'astrometry_source', type: 'dict', values: ['gaia-dr3'] }
+		{ name: 'astrometry_source', type: 'dict', values: ['gaia-dr4'] }
 	];
 	const orbit = (type: string): ColumnSpec[] => [
 		{ name: 'nss_solution_type', type: 'dict', values: [type] },
 		{ name: 'parallax_nss', type: 'float32', values: [12.5] },
 		{ name: 'parallax_nss_error', type: 'float32', values: [0.0625] },
-		{ name: 'orbit_source', type: 'dict', values: ['gaia-dr3'] }
+		{ name: 'orbit_source', type: 'dict', values: ['gaia-dr4'] }
 	];
 	const position = (record: ExtrasolarRecord) =>
 		Object.fromEntries(
@@ -535,7 +543,7 @@ describe("a star's diameter", () => {
 			radius_flame_spec_lower: 0.9,
 			radius_flame_spec_upper: 1
 		};
-		const diameter = row(spec, { solar: 0.95, source: 'gaia-dr3-flame-spec' })!;
+		const diameter = row(spec, { solar: 0.95, source: 'gaia-dr4-flame-spec' })!;
 		expect(plain(diameter.value)).toBe('1,322,000 ± 70,000 km');
 	});
 
@@ -556,11 +564,11 @@ describe("a star's sections", () => {
 			(run) => typeof values[`radius_flame${run}`] === 'number'
 		);
 		if (fit !== undefined) {
-			const source = fit ? 'gaia-dr3-flame-spec' : 'gaia-dr3-flame';
+			const source = fit ? 'gaia-dr4-flame-spec' : 'gaia-dr4-flame';
 			return { solar: values[`radius_flame${fit}`] as number, source };
 		}
 		const gspphot = values.radius_gspphot;
-		return typeof gspphot === 'number' ? { solar: gspphot, source: 'gaia-dr3-gspphot' } : null;
+		return typeof gspphot === 'number' ? { solar: gspphot, source: 'gaia-dr4-gspphot' } : null;
 	};
 	const sections = (values: Values) => starSections(synthetic(values, undefined, radiusOf(values)));
 	const section = (values: Values, key: string) =>

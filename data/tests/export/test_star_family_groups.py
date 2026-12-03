@@ -136,13 +136,13 @@ class TestBuild:
     @pytest.mark.parametrize(
         ("size", "error", "radius"),
         [
-            ((2.0, "gaia-dr3-flame"), 0.1, 2.0),
-            ((2.0, "gaia-dr3-flame"), 1.0, None),
-            ((2.0, "gaia-dr3-flame-spec"), 0.1, 2.0),
+            ((2.0, "gaia-dr4-flame"), 0.1, 2.0),
+            ((2.0, "gaia-dr4-flame"), 1.0, None),
+            ((2.0, "gaia-dr4-flame-spec"), 0.1, 2.0),
             ((628.0, "literature"), None, 628.0),
             ((9.0, "jmdc"), None, 9.0),
             # GSP-Phot alone sized CM Vel at the edge of its grid.
-            ((900.0, "gaia-dr3-gspphot"), 1.0, None),
+            ((900.0, "gaia-dr4-gspphot"), 1.0, None),
             ((1.1, "nasa-exoplanet-archive"), 0.05, 1.1),
             ((1.1, "nasa-exoplanet-archive"), 0.2, None),
             ((1.1, "nasa-exoplanet-archive"), None, None),
@@ -174,12 +174,12 @@ class TestBuild:
                 return {i: tables[slug][i] for i in ids if i in tables.get(slug, {})}
 
         sizes = {
-            1: {"radius": 2.0, "radius_source": "gaia-dr3-flame"},
+            1: {"radius": 2.0, "radius_source": "gaia-dr4-flame"},
             2: {"radius": 1.0, "radius_source": "exoplanet-eu"},
             3: {"radius": 0.9, "radius_source": "open-exoplanet-catalogue"},
             4: {"radius": 9.0, "radius_source": "jmdc"},
-            5: {"radius": 1.0, "radius_source": "gaia-dr3-flame-spec"},
-            6: {"radius": 2.0, "radius_source": "gaia-dr3-flame"},
+            5: {"radius": 1.0, "radius_source": "gaia-dr4-flame-spec"},
+            6: {"radius": 2.0, "radius_source": "gaia-dr4-flame"},
         }
         errors = star_family._radius_errors(Reader(), sizes)  # ty: ignore[invalid-argument-type]
         assert errors == pytest.approx({1: 0.2, 2: 0.3, 3: 0.04, 5: 0.1, 6: 0.2})
@@ -191,7 +191,7 @@ class TestBuild:
             if slug == "metadata":
                 radius = {1: None, 2: 500.0}
                 return {
-                    id_: {"radius": radius[id_], "radius_source": "gaia-dr3-flame"}
+                    id_: {"radius": radius[id_], "radius_source": "gaia-dr4-flame"}
                     for id_ in ids
                 }
             return {
@@ -219,6 +219,22 @@ class TestBuild:
         assert len(plot["bp_rp"]) == len(plot["abs_g"]) == len(plot["stage"])
         assert plot["named"][0]["id"] == "naif-10"
         assert plot["stages"][plot["stage"][0]] == "main-sequence"
+
+    def test_the_pages_and_the_plot_take_the_tier_of_the_gaia_values(
+        self, served, session
+    ):
+        _, out = served
+        groups = star_family.build_star_family_groups(
+            [], ObjectNames(_entities({}), session), out
+        )
+        assert groups.plot is not None
+        assert groups.plot["distribution"] == "non-commercial"
+        assert set(groups.extra_stats) == set(groups.member_counts)
+        # Every page with a star lineup is among them.
+        assert groups.notable_members
+        assert set(groups.notable_members) <= set(groups.extra_stats)
+        for stats in groups.extra_stats.values():
+            assert stats.to_dict()["distribution"] == "non-commercial"
 
     def test_stars_with_an_article_by_sitelinks(self, served, session):
         ids, out = served
@@ -341,6 +357,7 @@ class TestBuild:
             [], ObjectNames(_entities({}), session), tmp_path / "none"
         )
         assert groups.member_counts == {}
+        assert groups.extra_stats == {}
         assert groups.notable_members == {}
         assert groups.children == {}
         assert star_family.served_families_stamp(tmp_path / "none") is None

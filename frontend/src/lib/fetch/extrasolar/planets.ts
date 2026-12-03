@@ -78,7 +78,7 @@ export interface PlanetHost {
 	planets: number[];
 	/** How the render tree knows its distance: `parallax`, the
 	 *  `distance_source` of its distance group (as `literature`), `catalogue
-	 *  distance`, `parallax with fidelity under 0.5`; null when it is not drawn. */
+	 *  distance`, `parallax flagged as spurious`; null when it is not drawn. */
 	placement: string | null;
 	position: [number, number, number] | null;
 	distance: number | null;

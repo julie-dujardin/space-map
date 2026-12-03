@@ -55,7 +55,6 @@ from space_map_data.download.providers.stars.iau_names import PAGE_URL as IAU_UR
 from space_map_data.export import swap
 from space_map_data.export.extrasolar import (
     census,
-    citations,
     container,
     planets,
     render,
@@ -80,7 +79,7 @@ from space_map_data.extrasolar import surface
 from space_map_data.extrasolar.interiors import schema as interior_schema
 from space_map_data.extrasolar.interiors import table as interiors
 from space_map_data.extrasolar.registry import Registry, RegistryError
-from space_map_data.extrasolar.sky import REGION_COUNT, REGION_SHIFT
+from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_COUNT, REGION_SHIFT
 from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
 from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE, TABLES
 from space_map_data.skycultures.licences import NON_COMMERCIAL
@@ -107,7 +106,7 @@ def families_file(root: Path) -> Path:
     return path
 
 
-# Every file holds values of Gaia DR3 (CC BY-NC 3.0 IGO) and of the star
+# Every file holds values of Gaia DR4 (CC BY-NC 3.0 IGO) and of the star
 # system catalogues, whose trees reach Metadata, Point source, System, the
 # render tree and the planet files. A file takes the strictest of their tiers.
 DISTRIBUTION = skycultures.combined(
@@ -119,45 +118,30 @@ TABLE_DISTRIBUTION = {
         DISTRIBUTION, interior_schema.DISTRIBUTION
     )
 }
-FRAME = "ICRS equatorial axes, origin at the solar system barycentre, epoch J2016.0"
+FRAME = (
+    f"ICRS equatorial axes, origin at the solar system barycentre, epoch J{GAIA_EPOCH}"
+)
 LITERATURE_URL = (
     "https://github.com/julie-dujardin/space-map/blob/main/data/src/space_map_data"
     "/constants/stars/literature.py"
 )
 CREDITS = (
     {
-        "name": "Gaia Data Release 3",
+        "name": "Gaia Data Release 4",
         "organisation": "ESA/Gaia/DPAC",
-        "source": "https://www.cosmos.esa.int/web/gaia/dr3",
+        "source": "https://www.cosmos.esa.int/web/gaia/dr4",
         "license": "CC BY-NC 3.0 IGO",
         "attribution": (
             "This work has made use of data from the European Space Agency (ESA)"
             " mission Gaia (https://www.cosmos.esa.int/gaia), processed by the"
             " Gaia Data Processing and Analysis Consortium (DPAC,"
-            " https://www.cosmos.esa.int/web/gaia/dpac/consortium)."
+            " https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for"
+            " the DPAC has been provided by national institutions, in particular"
+            " the institutions participating in the Gaia Multilateral Agreement."
         ),
-        "citation": "Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1",
-    },
-    {
-        "name": "Astrometric fidelity of Gaia EDR3",
-        "organisation": "Rybizki et al. 2022",
-        "source": "https://doi.org/10.1093/mnras/stab3588",
-        "license": "CC BY-NC 3.0 IGO",
-        "citation": "Rybizki et al. 2022, MNRAS 510, 2597",
-    },
-    {
-        "name": "Gaia DR3 binary orbits and masses",
-        "organisation": citations.GAIA_ORBITS_PAPER.short,
-        "source": citations.GAIA_ORBITS_PAPER.url,
-        "license": "CC BY-NC 3.0 IGO",
-        "citation": "Gaia Collaboration, Arenou et al. 2023, A&A 674, A34",
-    },
-    {
-        "name": "Metallicities from Gaia XP spectra",
-        "organisation": "Andrae, Rix & Chandra 2023",
-        "source": "https://doi.org/10.5281/zenodo.7945154",
-        "license": "CC BY 4.0",
-        "citation": "Andrae, Rix & Chandra 2023, ApJS 267, 8",
+        "citation": (
+            "Gaia Collaboration 2026b, Gaia Data Release 4: Content and properties"
+        ),
     },
     {
         "name": "The PASTEL catalogue, 2020 version (B/pastel)",
@@ -278,13 +262,6 @@ CREDITS = (
         "organisation": "Graczyk et al. 2020",
         "source": "https://doi.org/10.3847/1538-4357/abbb2b",
         "citation": "Graczyk et al. 2020, ApJ 904, 13",
-    },
-    {
-        "name": "Geometric distances to Gaia EDR3 stars",
-        "organisation": "Bailer-Jones et al. 2021",
-        "source": "https://doi.org/10.3847/1538-3881/abd806",
-        "license": "CC BY-NC 3.0 IGO",
-        "citation": "Bailer-Jones et al. 2021, AJ 161, 147",
     },
     # The star systems: their pairs, hierarchy and component letters.
     {

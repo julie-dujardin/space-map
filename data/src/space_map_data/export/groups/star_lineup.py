@@ -20,6 +20,7 @@ import pyarrow as pa
 from space_map_data.constants.planets.families import SOLAR_RADIUS_KM
 from space_map_data.constants.stars import binaries
 from space_map_data.constants.stars.literature import RADII, REFERENCES, Reference
+from space_map_data.export.extrasolar.citations import GAIA_DR4_PAPER
 from space_map_data.export.extrasolar.radius import FLAME, FLAME_SPEC, GSPPHOT
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.extrasolar.render import photometric_bp_rp
@@ -36,11 +37,6 @@ JMDC = Reference(
     "Duvert 2016",
     "JMDC: JMMC Measured Stellar Diameters Catalogue (VizieR II/345)",
     "https://cdsarc.cds.unistra.fr/viz-bin/cat/II/345",
-)
-GAIA_DR3 = Reference(
-    "Gaia Collaboration 2023",
-    "Gaia Data Release 3: summary of the content and survey properties",
-    "https://doi.org/10.1051/0004-6361/202243940",
 )
 # A star's radius is known to a few percent at best.
 RADIUS_DIGITS = 3
@@ -62,9 +58,9 @@ WORKS = {
         "Open Exoplanet Catalogue",
         "https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue",
     ),
-    FLAME: GAIA_DR3,
-    FLAME_SPEC: GAIA_DR3,
-    GSPPHOT: GAIA_DR3,
+    FLAME: GAIA_DR4_PAPER,
+    FLAME_SPEC: GAIA_DR4_PAPER,
+    GSPPHOT: GAIA_DR4_PAPER,
 }
 RADIUS_COLUMNS = ["radius", "radius_source"]
 # The columns of `render.photometric_bp_rp`.

@@ -61,7 +61,7 @@ describe('the sections of a galaxy', () => {
 		expect(rowsOf(all, 'position')).toEqual([
 			['Right ascension', '17ʰ 45ᵐ 40.03ˢ', undefined],
 			['Declination', '-29° 00′ 28.2″', undefined],
-			['Epoch', 'J2016.0', undefined],
+			['Epoch', 'J2017.5', undefined],
 			['Distance to the centre', '27,000 ± 110 ly', undefined]
 		]);
 	});

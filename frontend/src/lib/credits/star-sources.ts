@@ -41,17 +41,15 @@ import {
 } from './credits-payload';
 
 const SOURCE_NAMES: Record<string, () => string> = {
-	'gaia-dr3': m.source_gaia_dr3_name,
-	'gaia-dr3-named': m.source_gaia_dr3_name,
+	'gaia-dr4': m.source_gaia_dr4_name,
 	'hipparcos-2007': m.source_hipparcos_name,
 	'hipparcos-1997': m.source_hipparcos_1997_name,
 	'iau-wgsn': m.source_iau_wgsn_name,
-	'andrae-2023': m.source_andrae_2023_name,
-	'gaia-dr3-gspphot': m.source_gaia_dr3_gspphot_name,
-	'gaia-dr3-flame': m.source_gaia_dr3_flame_name,
-	'gaia-dr3-flame-spec': m.source_gaia_dr3_flame_spec_name,
-	'gaia-dr3-gspspec': m.source_gaia_dr3_gspspec_name,
-	'gaia-dr3-nss': m.source_gaia_dr3_nss_name,
+	'gaia-dr4-gspphot': m.source_gaia_dr4_gspphot_name,
+	'gaia-dr4-flame': m.source_gaia_dr4_flame_name,
+	'gaia-dr4-flame-spec': m.source_gaia_dr4_flame_spec_name,
+	'gaia-dr4-gspspec': m.source_gaia_dr4_gspspec_name,
+	'gaia-dr4-nss': m.source_gaia_dr4_nss_name,
 	'pastel-2020': m.source_pastel_name,
 	jmdc: m.source_jmdc_name,
 	'apogee-dr17': m.source_apogee_dr17_name,
@@ -68,8 +66,6 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	ultracoolsheet: m.source_ultracoolsheet_name,
 	'hunt-reffert-2024': m.source_hunt_reffert_2024_name,
 	'magellanic-clouds': m.source_magellanic_clouds_name,
-	'bailer-jones-2021': m.source_bailer_jones_2021_name,
-	'rybizki-2022': m.source_rybizki_2022_name,
 	[STAR_SYSTEMS]: m.source_star_systems_name,
 	[LITERATURE]: m.source_literature_name,
 	msc: m.source_msc_name,
@@ -77,7 +73,7 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	orb6: m.source_orb6_name,
 	sbx: m.source_sbx_name,
 	'el-badry-2021': m.source_el_badry_name,
-	'gaia-dr3-orbits': m.source_gaia_dr3_nss_name,
+	'gaia-dr4-orbits': m.source_gaia_dr4_nss_name,
 	'planet-catalogues': m.source_planet_catalogues_name,
 	'simbad-type': m.source_simbad_name,
 	'nasa-exoplanet-archive': m.source_nasa_exoplanet_archive_name,
@@ -85,7 +81,7 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	'open-exoplanet-catalogue': m.source_open_exoplanet_catalogue_name,
 	'iau-nameexoworlds': m.source_nameexoworlds_name,
 	// The inputs of an interior fit.
-	'gaia-dr3-esphs': m.source_gaia_dr3_esphs_name,
+	'gaia-dr4-esphs': m.source_gaia_dr4_esphs_name,
 	'host-star': m.source_planet_catalogues_name,
 	'casagrande-2010': m.source_casagrande_2010_name,
 	'flower-1996': m.source_flower_1996_name,
@@ -102,10 +98,7 @@ export function starSourceName(source: string): string {
 
 /** What identifies each catalogue's credit, in its source page. */
 export const CREDIT_PAGES = {
-	gaia: '/web/gaia/dr3',
-	fidelity: '/stab3588',
-	orbits: '/2023A&A...674A..34G',
-	xpMetallicity: '/zenodo.7945154',
+	gaia: '/web/gaia/dr4',
 	pastel: '/B/pastel',
 	jmdc: '/II/345',
 	simbad: '/simbad.cds.unistra.fr/',
@@ -123,7 +116,6 @@ export const CREDIT_PAGES = {
 	huntReffert: '/J/A+A/686/A42',
 	lmc: '/s41586-019-0999-4',
 	smc: '/1538-4357/abbb2b',
-	bailerJones: '/1538-3881/abd806',
 	nasaExoplanetArchive: '//exoplanetarchive.ipac.caltech.edu/',
 	exoplanetEu: '//exoplanet.eu/',
 	openExoplanetCatalogue: '/OpenExoplanetCatalogue/',
@@ -148,11 +140,10 @@ type CreditPage = keyof typeof CREDIT_PAGES;
 /** The credit of the catalogue each `*_source` value names. A star of
  *  `magellanic-clouds` takes the paper of its cloud. */
 const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
-	'gaia-dr3': 'gaia',
-	'gaia-dr3-named': 'gaia',
-	'gaia-dr3-flame': 'gaia',
-	'gaia-dr3-flame-spec': 'gaia',
-	'gaia-dr3-gspphot': 'gaia',
+	'gaia-dr4': 'gaia',
+	'gaia-dr4-flame': 'gaia',
+	'gaia-dr4-flame-spec': 'gaia',
+	'gaia-dr4-gspphot': 'gaia',
 	jmdc: 'jmdc',
 	'hipparcos-2007': 'hipparcos',
 	'hipparcos-1997': 'hipparcosPhotometry',
@@ -162,7 +153,6 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'reyle-2021': 'reyle',
 	ultracoolsheet: 'ultracoolsheet',
 	'hunt-reffert-2024': 'huntReffert',
-	'bailer-jones-2021': 'bailerJones',
 	'nasa-exoplanet-archive': 'nasaExoplanetArchive',
 	'exoplanet-eu': 'exoplanetEu',
 	'open-exoplanet-catalogue': 'openExoplanetCatalogue',
@@ -178,7 +168,7 @@ const SYSTEM_PAGES: Partial<Record<string, CreditPage[]>> = {
 	'el-badry-2021': ['elBadry'],
 	simbad: ['simbad'],
 	'simbad-type': ['simbad'],
-	'gaia-dr3-orbits': ['orbits'],
+	'gaia-dr4-orbits': ['gaia'],
 	'nasa-exoplanet-archive': ['nasaExoplanetArchive'],
 	'exoplanet-eu': ['exoplanetEu'],
 	'open-exoplanet-catalogue': ['openExoplanetCatalogue'],
@@ -288,7 +278,7 @@ export function starCredits(
 			row.text('gspspec_source')
 		)
 			pages.add('gaia');
-		if (row.text('orbit_source')) pages.add('gaia').add('orbits');
+		if (row.text('orbit_source')) pages.add('gaia');
 		// PASTEL, the GCVS and ATNF join by SIMBAD ids, LAMOST by its M-star catalogue.
 		if (row.text('pastel_source')) pages.add('pastel').add('simbad');
 		if (row.text('apogee_source')) pages.add('apogee');
@@ -375,14 +365,13 @@ export function paperCredits(papers: readonly ValueReference[]): StarCredit[] {
 
 /** The credits of the inputs of an interior fit, by their source in the row. */
 const FIT_INPUT_PAGES: Partial<Record<string, CreditPage[]>> = {
-	'gaia-dr3-gspphot': ['gaia'],
-	'gaia-dr3-gspspec': ['gaia'],
-	'gaia-dr3-esphs': ['gaia'],
-	'gaia-dr3-flame': ['gaia'],
-	'gaia-dr3-flame-spec': ['gaia'],
+	'gaia-dr4-gspphot': ['gaia'],
+	'gaia-dr4-gspspec': ['gaia'],
+	'gaia-dr4-esphs': ['gaia'],
+	'gaia-dr4-flame': ['gaia'],
+	'gaia-dr4-flame-spec': ['gaia'],
 	'apogee-dr17': ['apogee'],
 	'lamost-dr10': ['lamost', 'lamostMStars'],
-	'andrae-2023': ['xpMetallicity'],
 	'pastel-2020': ['pastel', 'simbad'],
 	xhip: ['xhip'],
 	'casagrande-2010': ['casagrande'],
@@ -398,14 +387,14 @@ function photometryPage(row: TableRow, hipparcos: string): CreditPage {
 
 /** GSP-Phot's A0, where the export takes it for the star's V. */
 function addReddening(row: TableRow, pages: Set<CreditPage | undefined>): void {
-	if (row.text('extinction_source') === 'gaia-dr3-gspphot') pages.add('gaia');
+	if (row.text('extinction_source') === 'gaia-dr4-gspphot') pages.add('gaia');
 }
 
 /** What gave a fit's distance: a catalogue, a paper, or the parallax of the
  *  star's astrometry or of its orbit solution. */
 function addDistance(row: TableRow, distance: StarDistance | null, cited: Cited): void {
 	if (distance?.source === LITERATURE) cited.papers.push(...(cited.references?.distance ?? []));
-	else if (distance?.parallax?.fromOrbit) cited.pages.add('gaia').add('orbits');
+	else if (distance?.parallax?.fromOrbit) cited.pages.add('gaia');
 	else if (distance?.parallax) cited.pages.add(SOURCE_PAGES[row.text('astrometry_source') ?? '']);
 	else cited.pages.add(distancePage(distance));
 }

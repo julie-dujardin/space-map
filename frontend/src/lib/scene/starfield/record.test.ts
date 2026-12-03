@@ -61,7 +61,7 @@ describe('starRadiusKm', () => {
 	const columns = valueColumns({ radius_literature: 3, host_radius: 2, radius_flame: 1 });
 
 	it('reads the Metadata radius, not the Point source columns', () => {
-		const radius = { solar: 0.75, source: 'gaia-dr3-flame-spec' } as const;
+		const radius = { solar: 0.75, source: 'gaia-dr4-flame-spec' } as const;
 		expect(starRadiusKm(pointSourceRecord(columns, [], undefined, radius).metadata)).toBe(
 			0.75 * SOLAR_RADIUS_KM
 		);
@@ -263,7 +263,10 @@ describe.skipIf(!HAS_EXPORT)('planet hosts from their records, against the plane
 			'at its catalogue distance, with a Teff',
 			(h) => h.placement === 'catalogue distance' && h.teff !== null
 		],
-		['at a distance of its distance group', (h) => h.placement === 'bailer-jones-2021'],
+		[
+			'at the distance of the 10 pc sample or the UltracoolSheet',
+			(h) => h.placement === 'reyle-2021' || h.placement === 'ultracoolsheet'
+		],
 		['by a SIMBAD parallax', (h) => h.placement === 'simbad-parallax']
 	])('%s: the place of its system file and the row of the tree', async (_, wanted) => {
 		const host = firstHost(wanted);

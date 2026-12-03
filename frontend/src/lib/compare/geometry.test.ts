@@ -66,7 +66,7 @@ describe('a star in the comparison', () => {
 	});
 
 	it("stands for its primary's radius where it is a star system", async () => {
-		const primary = { ...star({ solar: 2, source: 'gaia-dr3-flame-spec' }), id: STAR + 1 };
+		const primary = { ...star({ solar: 2, source: 'gaia-dr4-flame-spec' }), id: STAR + 1 };
 		const node = star(null);
 		node.rows = new Map([['system', systemRow(primary.id)]]);
 		node.home = 'system';

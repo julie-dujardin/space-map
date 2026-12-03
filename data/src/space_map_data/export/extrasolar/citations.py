@@ -9,11 +9,11 @@ links them to `url`. The keys by source:
 
 - literature: a key of the paper tables (`binaries.REFERENCES`,
   `literature.REFERENCES`);
-- gaia-dr3-orbits: a Gaia DR3 solution id, cited as the Gaia DR3 orbits;
+- gaia-dr4-orbits: a Gaia DR4 solution id, cited as the Gaia DR4 release;
 - sbx: a bibcode, linked to its ADS page;
 - msc: the note of an MSC orbit. A bibcode in the note links to its ADS page,
-  and the note of a Gaia DR3 orbit ("NSS SB1", "DR3 AORB") cites the Gaia DR3
-  orbits;
+  and the note of an orbit the MSC took from Gaia DR3 ("NSS SB1", "DR3 AORB")
+  cites the Gaia DR3 orbits;
 - orb6: a WDS reference code ("Msn2023"). Its work is not in the downloads,
   so it has no citation.
 """
@@ -39,7 +39,13 @@ CITATION = pa.struct(
 )
 CITED = ("short", "title", "url")
 PAPERS: dict[str, Reference] = {**literature.REFERENCES, **binaries.REFERENCES}
-GAIA_ORBITS_PAPER = Reference(
+# The DR4 papers have no journal reference yet.
+GAIA_DR4_PAPER = Reference(
+    "Gaia Collaboration 2026b",
+    "Gaia Data Release 4: Content and properties",
+    "https://www.cosmos.esa.int/web/gaia/dr4-papers",
+)
+GAIA_DR3_ORBITS_PAPER = Reference(
     "Gaia Collaboration, Arenou et al. 2023",
     "Gaia Data Release 3. Stellar multiplicity, a teaser for the hidden treasure"
     " (A&A 674, A34)",
@@ -50,7 +56,7 @@ ADS_URL = "https://ui.adsabs.harvard.edu/abs/"
 BIBCODE = re.compile(
     r"(?<!\S)(\d{4}[A-Za-z&.]{5}[\w.]{4}[\w.][\w.]{4}[A-Z.])(?=[\s,]|$)"
 )
-# An MSC note of a Gaia DR3 orbit.
+# An MSC note of an orbit from Gaia DR3.
 GAIA_NOTE = re.compile(r"^(NSS|DR3)\b")
 
 
@@ -67,8 +73,10 @@ def work(source: str, reference: str | None) -> dict[str, str | None] | None:
     if source == LITERATURE:
         paper = PAPERS.get(reference)
         return None if paper is None else paper._asdict()
-    if source == GAIA_ORBITS or (source == MSC and GAIA_NOTE.match(reference)):
-        return GAIA_ORBITS_PAPER._asdict()
+    if source == GAIA_ORBITS:
+        return GAIA_DR4_PAPER._asdict()
+    if source == MSC and GAIA_NOTE.match(reference):
+        return GAIA_DR3_ORBITS_PAPER._asdict()
     if source in (SBX, MSC) and (url := _bibcode_url(reference)):
         return {"short": None, "title": None, "url": url}
     return None

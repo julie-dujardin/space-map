@@ -41,14 +41,14 @@ def tile_columns() -> list[Column]:
     cross = pa.array(
         [
             [
-                {"catalogue": "gaia", "release": "dr3", "catalogue_id": "123"},
+                {"catalogue": "gaia", "release": "dr4", "catalogue_id": "123"},
                 {"catalogue": "hip", "release": "2007", "catalogue_id": "32349"},
             ],
             None,
             [
                 {"catalogue": "hip", "release": "2007", "catalogue_id": "7"},
                 {"catalogue": "iau", "release": "wgsn", "catalogue_id": "Sîrius"},
-                {"catalogue": "gaia", "release": "dr3", "catalogue_id": "9"},
+                {"catalogue": "gaia", "release": "dr4", "catalogue_id": "9"},
             ],
         ],
         pa.list_(CROSS_ID),
@@ -65,7 +65,7 @@ def tile_columns() -> list[Column]:
         Column("u16", "uint16", pa.array([65535, 1, None], pa.uint16())),
         Column("mask", "uint32", pa.array([2, 0, 4294967295], pa.uint32())),
         Column("name", "string", pa.array(["α Cen", None, ""])),
-        Column("source", "dict", pa.array(["gaia-dr3", "hipparcos-2007", None])),
+        Column("source", "dict", pa.array(["gaia-dr4", "hipparcos-2007", None])),
         Column("cross_ids", "cross_ids", cross),
         Column("alias_target", "id", pa.array([None, None, 27468735], pa.int64())),
         Column("flags", "uint64", pa.array([2**57 + 64, None, 2**64 - 1], pa.uint64())),

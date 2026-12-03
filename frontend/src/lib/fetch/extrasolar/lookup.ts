@@ -35,9 +35,9 @@ export type StarRadiusSource =
 	| 'nasa-exoplanet-archive'
 	| 'exoplanet-eu'
 	| 'open-exoplanet-catalogue'
-	| 'gaia-dr3-flame'
-	| 'gaia-dr3-flame-spec'
-	| 'gaia-dr3-gspphot';
+	| 'gaia-dr4-flame'
+	| 'gaia-dr4-flame-spec'
+	| 'gaia-dr4-gspphot';
 
 /** The one radius that every view draws and shows for a star. */
 export interface StarRadius {

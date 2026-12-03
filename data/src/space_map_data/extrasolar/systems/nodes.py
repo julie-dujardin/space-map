@@ -30,7 +30,7 @@ SIMBAD = "simbad"
 PLANETS = "planet-catalogues"
 WDS = "wds"
 EL_BADRY = "el-badry-2021"
-GAIA_ORBITS = "gaia-dr3-orbits"
+GAIA_ORBITS = "gaia-dr4-orbits"
 TREE_SOURCES = (MSC, SIMBAD, PLANETS, WDS, EL_BADRY, GAIA_ORBITS)
 # A point that SIMBAD types as a close pair. It ranks after the trees.
 SIMBAD_TYPE = "simbad-type"

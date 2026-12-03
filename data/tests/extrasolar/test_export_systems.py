@@ -120,14 +120,14 @@ KEPLER_PAIR = {
     "semi_major_axis_source": "literature",
     "eccentricity_source": "literature",
     "inclination_source": "literature",
-    "node_source": "gaia-dr3-orbits",
+    "node_source": "gaia-dr4-orbits",
     "arg_periastron_source": "literature",
     "epoch_source": "literature",
     "assumed": [],
     "computed": [],
     "references": [
         {"source": "literature", "reference": "doyle_2011"},
-        {"source": "gaia-dr3-orbits", "reference": "4338096422163308546"},
+        {"source": "gaia-dr4-orbits", "reference": "4338096422163308546"},
     ],
 }
 DOYLE = [{"source": "literature", "reference": "doyle_2011"}]
@@ -189,7 +189,7 @@ def _registry_rows(root) -> dict[int, dict]:
 
 
 def _place(ra: float, dec: float, parallax: float) -> list:
-    """The render position of a Gaia star at J2016.0 with a 5σ parallax."""
+    """The render position of a Gaia star at the Gaia epoch with a 5σ parallax."""
     distance = 1000 / parallax
     ra, dec = math.radians(ra), math.radians(dec)
     xyz = (
@@ -352,7 +352,7 @@ class TestPairOrbitsAndHeldStars:
         assert orbit["period"] == 41.07922 and orbit["node"] == 8.199
         assert orbit["n"] == pytest.approx(360 / 41.07922)
         assert orbit["barycentre"] == 0.227 and orbit["centre"] == "barycentre"
-        assert orbit["node_source"] == "gaia-dr3-orbits"
+        assert orbit["node_source"] == "gaia-dr4-orbits"
         doyle, gaia = orbit["references"]
         assert doyle == {
             "source": "literature",
@@ -362,7 +362,7 @@ class TestPairOrbitsAndHeldStars:
             "url": "https://doi.org/10.1126/science.1210923",
         }
         assert gaia["reference"] == "4338096422163308546"
-        assert gaia["short"] == citations.GAIA_ORBITS_PAPER.short
+        assert gaia["short"] == citations.GAIA_DR4_PAPER.short
         assert row["star"] is None
         assert row["distance"] == pytest.approx(1000 / 13.3)
         assert [m["kind"] for m in row["members"]] == ["held star", "held star"]

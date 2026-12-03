@@ -73,7 +73,7 @@ describe('ExtrasolarLookup on synthetic tiles', () => {
 		const { record } = result;
 		expect(record.metadata.name).toBe('Test Star');
 		expect(record.metadata.crossIds).toEqual([
-			{ catalogue: 'gaia', release: 'dr3', catalogueId: '42' },
+			{ catalogue: 'gaia', release: 'dr4', catalogueId: '42' },
 			{ catalogue: 'wikidata', release: 'qid', catalogueId: 'Q86' }
 		]);
 		expect(record.metadata.mask).toBe(2);

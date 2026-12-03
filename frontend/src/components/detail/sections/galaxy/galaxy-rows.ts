@@ -53,6 +53,7 @@ import {
 	formatRightAscension,
 	withBounds
 } from '#lib/format/star.ts';
+import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
 	PC_LY,
@@ -62,9 +63,6 @@ import {
 	type StarRowEntry,
 	type StarSection
 } from '../star/star-rows';
-
-/** The Redshift row places a galaxy at J2016.0. */
-const REDSHIFT_EPOCH = 2016;
 
 /** Significant figures of a power of ten that has no bounds. */
 const POWER_DIGITS = 3;
@@ -380,7 +378,7 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 				),
 				groupRow(m.star_row_dec(), place ? formatDeclination(dec!, null) : null, 'position', entry),
 				place
-					? { row: { label: m.orbit_epoch(), value: epochLabel(REDSHIFT_EPOCH) }, works: [] }
+					? { row: { label: m.orbit_epoch(), value: epochLabel(RENDER_EPOCH) }, works: [] }
 					: null,
 				groupRow(
 					m.galaxy_row_centre_distance(),

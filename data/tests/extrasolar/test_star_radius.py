@@ -236,7 +236,7 @@ class TestHeldStars:
         size, source = star_radius(row, np.zeros(1, np.uint64), np.zeros(1, bool))
         assert (size[0].as_py(), source[0].as_py()) == (
             pytest.approx(2.5),
-            "gaia-dr3-flame",
+            "gaia-dr4-flame",
         )
 
     def test_its_own_paper_still_comes_before_gaia(self) -> None:

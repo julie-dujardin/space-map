@@ -8,7 +8,7 @@ scratch (`save`), and the planet files read their hosts' radii from there
    diameter at the star's distance;
 2. the radius of a planet host in the exoplanet catalogues, each catalogue
    in its order;
-3. Gaia DR3 FLAME, then FLAME on GSP-Spec, then GSP-Phot.
+3. Gaia DR4 FLAME, then FLAME on GSP-Spec, then GSP-Phot.
 A point that holds several stars stands for its first member when that held
 star dominates its light (`stood_for`): the point's light is the star's, so
 the star takes the point's measurement and Gaia radii, and the point has
@@ -41,9 +41,9 @@ from space_map_data.extrasolar.sky import region_of
 from space_map_data.extrasolar.sources.literature import LITERATURE
 from space_map_data.utils.arrays import floats
 
-FLAME = "gaia-dr3-flame"
-FLAME_SPEC = "gaia-dr3-flame-spec"
-GSPPHOT = "gaia-dr3-gspphot"
+FLAME = "gaia-dr4-flame"
+FLAME_SPEC = "gaia-dr4-flame-spec"
+GSPPHOT = "gaia-dr4-gspphot"
 NEUTRON_STAR = families.BIT["neutron-star"]
 
 # The Gaia radii, in their order.

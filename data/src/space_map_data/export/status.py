@@ -178,7 +178,7 @@ SOURCE_CATALOG: dict[str, SourceInfo] = {
         "orbits",
     ),
     PROVIDERS.EXOPLANET_GAIA: SourceInfo(
-        "Gaia DR3 (ESA) — exoplanet tables",
+        "Gaia DR4 (ESA) — exoplanet tables",
         "https://gea.esac.esa.int/archive/",
         "orbits",
     ),

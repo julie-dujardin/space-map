@@ -72,7 +72,7 @@
 			},
 			"expected": {
 				"kind": "fgkDwarf",
-				"source": "gaia-dr3-gspspec",
+				"source": "gaia-dr4-gspspec",
 				"value": -0.18,
 				"colour": 0.8,
 				"absolute_g": 5.0
@@ -94,7 +94,7 @@
 			},
 			"expected": {
 				"kind": "fgkDwarf",
-				"source": "gaia-dr3-gspphot",
+				"source": "gaia-dr4-gspphot",
 				"value": -0.05,
 				"colour": 0.8,
 				"absolute_g": 5.0
@@ -119,7 +119,7 @@
 			},
 			"expected": {
 				"kind": "giant",
-				"source": "gaia-dr3-gspspec",
+				"source": "gaia-dr4-gspspec",
 				"value": 0.12,
 				"colour": 1.2,
 				"absolute_g": 0.5
@@ -166,7 +166,7 @@
 			},
 			"expected": {
 				"kind": "mDwarf",
-				"source": "gaia-dr3-gspphot",
+				"source": "gaia-dr4-gspphot",
 				"value": -0.1,
 				"colour": 2.2,
 				"absolute_g": 9.0
@@ -208,7 +208,7 @@
 			},
 			"expected": {
 				"kind": "mDwarf",
-				"source": "gaia-dr3-gspphot",
+				"source": "gaia-dr4-gspphot",
 				"value": 0.1,
 				"colour": 2.8,
 				"absolute_g": 10.0
@@ -250,7 +250,7 @@
 			},
 			"expected": {
 				"kind": "oba",
-				"source": "gaia-dr3-gspphot",
+				"source": "gaia-dr4-gspphot",
 				"value": -0.2,
 				"colour": 0.1,
 				"absolute_g": 1.0
@@ -355,7 +355,7 @@
 			},
 			"expected": {
 				"kind": "giant",
-				"source": "gaia-dr3-gspphot",
+				"source": "gaia-dr4-gspphot",
 				"value": -0.6,
 				"colour": 1.2,
 				"absolute_g": 3.0

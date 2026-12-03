@@ -7,7 +7,8 @@ from space_map_data.export.extrasolar import citations
 from space_map_data.export.extrasolar.citations import cite
 
 ADS = citations.ADS_URL
-GAIA = citations.GAIA_ORBITS_PAPER
+GAIA_DR4 = citations.GAIA_DR4_PAPER
+GAIA_DR3_ORBITS = citations.GAIA_DR3_ORBITS_PAPER
 
 
 class TestPapers:
@@ -67,14 +68,15 @@ class TestCatalogues:
         assert found["short"] is None and found["title"] is None
 
     @pytest.mark.parametrize(
-        ("source", "reference"),
+        ("source", "reference", "work"),
         [
-            ("gaia-dr3-orbits", "4338096422163308546"),
-            ("msc", "NSS SB1"),
-            ("msc", "DR3 AORB syspect"),
+            ("gaia-dr4-orbits", "4338096422163308546", GAIA_DR4),
+            # The MSC took these orbits from Gaia DR3.
+            ("msc", "NSS SB1", GAIA_DR3_ORBITS),
+            ("msc", "DR3 AORB syspect", GAIA_DR3_ORBITS),
         ],
     )
-    def test_the_gaia_orbits(self, source, reference):
+    def test_the_gaia_orbits(self, source, reference, work):
         found = cite({"source": source, "reference": reference})
-        assert (found["short"], found["title"], found["url"]) == tuple(GAIA)
+        assert (found["short"], found["title"], found["url"]) == tuple(work)
         assert found["reference"] == reference

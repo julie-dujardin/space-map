@@ -50,7 +50,7 @@ from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.container import Column, Written
 from space_map_data.extrasolar import placement
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.sky import propagate
+from space_map_data.extrasolar.sky import GAIA_EPOCH, propagate
 from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.store import with_computed
 from space_map_data.extrasolar.tables import BINARY_ORBIT, POINT_SOURCE
@@ -72,7 +72,7 @@ KEY_LEVELS = 21
 # Naked-eye limit for a dark sky. A client that draws fainter stars scales
 # every range by 10^((its limit - RANGE_LIMIT_MAG) / 5).
 RANGE_LIMIT_MAG = 6.5
-EPOCH = 2016.0
+EPOCH = GAIA_EPOCH
 CLASS_STAR = 1
 # Magnitudes and colours in the render tree are rounded to this step. The
 # step is too small to see, and rounded values compress better.
@@ -175,7 +175,7 @@ MAG_COLUMNS = (
 )
 # How a star is placed, besides the source of its distance group.
 PARALLAX = "parallax"
-SUSPECT_PARALLAX = "parallax with fidelity under 0.5"
+SUSPECT_PARALLAX = "parallax flagged as spurious"
 CATALOGUE_DISTANCE = "catalogue distance"
 NODE_INFO = struct.Struct("<4d2f8fBB6x")
 BATCH_ROWS = 4_000_000

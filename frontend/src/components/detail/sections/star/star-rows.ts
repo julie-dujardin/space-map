@@ -90,7 +90,12 @@ export interface StarSection {
 	structure?: true;
 }
 
+/** The shown catalogues, in the order of their rows. `prefix` is the SIMBAD
+ *  name before the id, absent for no link. */
 const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
+	// SIMBAD has no DR4 ids yet.
+	'gaia/dr4': { label: m.star_xid_gaia_dr4 },
+	// The DR3 id that the DR4 row claims. SIMBAD and the papers use it.
 	'gaia/dr3': { label: m.star_xid_gaia_dr3, prefix: 'Gaia DR3' },
 	'hip/2007': { label: m.star_xid_hip, prefix: 'HIP' },
 	'hd/1949': { label: m.star_xid_hd, prefix: 'HD' },
@@ -133,6 +138,13 @@ const SIMBAD = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
 const SIMBAD_TYPE_PREFIX = /^(?:[A-Za-z]*\*+|NAME) /;
 /** The links section shows the Wikidata item, from the object entry. */
 const LINKED_CATALOGUES = new Set(['wikidata']);
+const CATALOGUE_ORDER = Object.keys(CATALOGUES);
+
+/** Shown catalogues come first, in CATALOGUES order. */
+function catalogueRank(x: CrossId): number {
+	const rank = CATALOGUE_ORDER.indexOf(`${x.catalogue}/${x.release}`);
+	return rank < 0 ? CATALOGUE_ORDER.length : rank;
+}
 
 function crossIdRow(x: CrossId): StarRowEntry | null {
 	const key = `${x.catalogue}/${x.release}`;
@@ -158,7 +170,10 @@ function joinedIdRow(
 export function starIdentifiers(record: ExtrasolarRecord): StarRowEntry[] {
 	const ps = pointSource(record);
 	return rows([
-		...record.metadata.crossIds.filter((x) => !LINKED_CATALOGUES.has(x.catalogue)).map(crossIdRow),
+		...record.metadata.crossIds
+			.filter((x) => !LINKED_CATALOGUES.has(x.catalogue))
+			.sort((a, b) => catalogueRank(a) - catalogueRank(b))
+			.map(crossIdRow),
 		...JOINED_IDS.map(([column, label, simbad]) => joinedIdRow(ps?.text(column), label, simbad)),
 		row(m.star_xid_spicy(), ps?.number('spicy_id')?.toString())
 	]);
@@ -256,9 +271,9 @@ function bounded(
 
 /** The bounds of a Gaia radius, by its source. */
 const FIT_RADII: Partial<Record<StarRadiusSource, string>> = {
-	'gaia-dr3-flame': 'radius_flame',
-	'gaia-dr3-flame-spec': 'radius_flame_spec',
-	'gaia-dr3-gspphot': 'radius_gspphot'
+	'gaia-dr4-flame': 'radius_flame',
+	'gaia-dr4-flame-spec': 'radius_flame_spec',
+	'gaia-dr4-gspphot': 'radius_gspphot'
 };
 const CATALOGUE_RADII = new Set<StarRadiusSource>([
 	'nasa-exoplanet-archive',
@@ -287,7 +302,7 @@ export function diameterRow(
 			? cataloguedValue(float32Value(solar)!, float32Value(error), km, scale)
 			: formatMeasuredQuantity({ value: solar * scale, unit: km, maxSignificantDigits: 3 });
 	return {
-		label: source === 'gaia-dr3-gspphot' ? m.star_row_diameter_photometric() : m.diameter(),
+		label: source === 'gaia-dr4-gspphot' ? m.star_row_diameter_photometric() : m.diameter(),
 		...diameterReading(solar * scale, { text: value })
 	};
 }

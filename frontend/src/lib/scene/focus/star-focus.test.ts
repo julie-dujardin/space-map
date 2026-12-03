@@ -114,7 +114,7 @@ describe('a focused object with no point', () => {
 });
 
 describe('a focused stellar photosphere', () => {
-	const flameSpec = { solar: 2, source: 'gaia-dr3-flame-spec' } as const;
+	const flameSpec = { solar: 2, source: 'gaia-dr4-flame-spec' } as const;
 
 	it('converts the Metadata radius to km for both the camera and renderer', () => {
 		const body = makeStarBody(record(flameSpec));
