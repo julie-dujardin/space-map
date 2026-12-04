@@ -66,8 +66,8 @@ class ColumnGroup:
     generic: frozenset[str] = frozenset()
     demoted: tuple[Demotion, ...] = ()
     # A column of the group whose smallest value wins before the source
-    # order, such as an error. A value with no error ranks after those with
-    # one.
+    # order, such as an error, or a flag (false wins). A value with none
+    # ranks after those with one.
     best_by: str | None = None
 
     def __post_init__(self) -> None:
@@ -178,7 +178,8 @@ LVDB = "lvdb"
 LVG = "lvg"
 HECATE = "hecate"
 COSMICFLOWS_4 = "cosmicflows-4"
-GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4)
+NED_LVS = "ned-lvs"
+GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4, NED_LVS)
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
@@ -1210,10 +1211,12 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # the others. The Milky Way's W1 is its absolute magnitude at the distance of
 # its point. `w1_partial` marks a W1 that misses part of the light: HECATE's
 # forced photometry of a galaxy that it treats as a point source or whose D25
-# semi-major axis is 1′ or more. `ks_estimated` marks an LVG Ks that the
+# semi-major axis is 1′ or more, and NED-LVS's AllWISE W1 of a galaxy whose
+# diameter is 1.5′ or more. `ks_estimated` marks an LVG Ks that the
 # catalogue estimates from B and the type.
 # `diameter` is the major axis in arcmin: the D25 diameter of HECATE, the
-# Holmberg diameter of the LVG, twice the half-light radius of the LVDB.
+# Holmberg diameter of the LVG, twice the half-light radius of the LVDB,
+# NED-LVS's diameter (Siena Galaxy Atlas, SDSS r, 2MASS Ks or plates).
 # `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
@@ -1253,8 +1256,18 @@ REDSHIFT = TableDef(
                     "measured_distance_reference",
                 ),
             ),
-            (LVDB, LVG, COSMICFLOWS_4),
+            (LVDB, LVG, COSMICFLOWS_4, NED_LVS),
             best_by="distance_modulus_error",
+        ),
+        # A W1 that is not partial wins before the source order.
+        ColumnGroup(
+            "w1",
+            (
+                *_fields(pa.float32(), "w1_mag", "w1_mag_error"),
+                pa.field("w1_partial", pa.bool_()),
+            ),
+            (GALAXY_LITERATURE, HECATE, NED_LVS),
+            best_by="w1_partial",
         ),
         *(
             ColumnGroup(
@@ -1263,13 +1276,12 @@ REDSHIFT = TableDef(
                 sources,
             )
             for band, sources, flags in (
-                (
-                    "w1",
-                    (GALAXY_LITERATURE, HECATE),
-                    (pa.field("w1_partial", pa.bool_()),),
-                ),
                 ("v", (LVDB,), ()),
-                ("ks", (HECATE, LVG), (pa.field("ks_estimated", pa.bool_()),)),
+                (
+                    "ks",
+                    (HECATE, LVG, NED_LVS),
+                    (pa.field("ks_estimated", pa.bool_()),),
+                ),
                 ("b", (HECATE,), ()),
             )
         ),
@@ -1280,7 +1292,7 @@ REDSHIFT = TableDef(
             _fields(
                 pa.float32(), "diameter", "axis_ratio", "position_angle", "inclination"
             ),
-            (HECATE, LVG, LVDB),
+            (HECATE, LVG, LVDB, NED_LVS),
         ),
         ColumnGroup(
             "morphology",
@@ -1586,7 +1598,9 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
         # In each ID, the smallest `best_by` wins, then the source order.
         keys = [np.where(has, rank, last)]
         if group.best_by is not None:
-            best_by = rows[group.best_by].to_numpy(zero_copy_only=False)
+            best_by = (
+                rows[group.best_by].cast(pa.float64()).to_numpy(zero_copy_only=False)
+            )
             keys.append(np.where(has & ~np.isnan(best_by), best_by, np.inf))
         best = np.lexsort((*keys, ~has, group_of_row))
         pick = best[starts]

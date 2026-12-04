@@ -254,7 +254,10 @@ catalogues:
     the publication (Cook et. al (2023)) and the Digital Object Identifier
     (DOI): 10.26132/NED8".
   terms_url: https://ned.ipac.caltech.edu/NED::LVS/
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The maker, NED at Caltech/IPAC, is in the United States, outside the EU,
+    the UK and Russia, so no database right covers it.
   urls:
   - url: https://ned.ipac.caltech.edu/NED::LVS/fits/Current/
     name: NEDLVS.fits

@@ -40,6 +40,7 @@ from space_map_data.extrasolar.galaxies.sources.groups import Membership
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
+from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
 from space_map_data.extrasolar.galaxies.sources.places import Places
 from space_map_data.extrasolar.galaxies.tree import (
     PARENTS,
@@ -78,9 +79,9 @@ class Catalogue(Protocol):
 def catalogues() -> tuple[Catalogue, ...]:
     """The catalogues of one ingest, in pass order. The group catalogues share
     one membership, in its order, and the clusters of galaxies take their
-    groups. The catalogues that claim PGC numbers share their places. The
-    superclusters come before the associations, so a group takes its
-    supercluster first."""
+    groups. HECATE and Cosmicflows-4 claim PGC numbers and share their
+    places, which NED-LVS checks its rows against. The superclusters come
+    before the associations, so a group takes its supercluster first."""
     membership = Membership(
         (tully.kt17_listing, tully.t15_listing, cosmicflows.listing)
     )
@@ -95,6 +96,7 @@ def catalogues() -> tuple[Catalogue, ...]:
         Lvg(),
         Hecate(places=places),
         Cosmicflows4(places=places),
+        NedLvs(places=places),
         *groups,
         *clusters.galaxy_clusters(membership, groups),
         *superclusters.superclusters(),

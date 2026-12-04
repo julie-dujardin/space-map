@@ -42,13 +42,15 @@ MIN_MEMBERS = 2
 
 class Listing(NamedTuple):
     """The group key and the ICRS position in deg of each galaxy of one
-    catalogue, by PGC number."""
+    catalogue, by PGC number, and its heliocentric cz in km/s where the
+    catalogue gives one."""
 
     name: str
     galaxies: np.ndarray
     groups: np.ndarray
     ra: np.ndarray
     dec: np.ndarray
+    velocity: np.ndarray | None = None
 
 
 def _empty(dtype: type) -> np.ndarray:
@@ -70,6 +72,8 @@ class Membership:
     _minted: np.ndarray = field(default_factory=lambda: _empty(np.int64))
     _ra: np.ndarray = field(default_factory=lambda: _empty(np.float64))
     _dec: np.ndarray = field(default_factory=lambda: _empty(np.float64))
+    # The place of each galaxy: ra, dec and heliocentric z.
+    _places: pa.Table = field(default_factory=lambda: pa.table({}))
 
     def _load(self) -> None:
         if self._read:
@@ -90,6 +94,18 @@ class Membership:
         )
         self._groups, self._by = joined("groups", np.int64)[first], by[first]
         ra, dec = joined("ra", np.float64)[first], joined("dec", np.float64)[first]
+        velocity = np.concatenate(
+            [
+                _empty(np.float64),
+                *(
+                    np.full(r.galaxies.size, np.nan)
+                    if r.velocity is None
+                    else r.velocity
+                    for r in self._read
+                ),
+            ]
+        )[first]
+        self._places = pa.table({"ra": ra, "dec": dec, "z": rows.redshift(velocity)})
         keys, member, sizes = np.unique(
             self._groups, return_index=True, return_counts=True
         )
@@ -132,7 +148,9 @@ class Membership:
 
     def parents(self, name: str) -> list[Parents]:
         """The parents that the listing `name` gives: its galaxies that take
-        their group from it, in a group that mints."""
+        their group from it, in a group that mints. A galaxy whose PGC
+        number no ID holds is the galaxy at its place: NED-LVS names that
+        SIMBAD lacks give an ID no PGC number."""
         self._load()
         (at,) = [at for at, listing in enumerate(self._read) if listing.name == name]
         keep = (self._by == at) & np.isin(self._groups, self._minted)
@@ -142,7 +160,8 @@ class Membership:
             GROUP_KEY,
             [str(key) for key in self._groups[keep]],
         )
-        return [Parents(f"{name} groups", links)]
+        places = self._places.filter(pa.array(keep))
+        return [Parents(f"{name} groups", links, places=places)]
 
 
 class Group(NamedTuple):

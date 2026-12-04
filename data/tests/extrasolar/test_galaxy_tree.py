@@ -9,9 +9,11 @@ from space_map_data.extrasolar.galaxies import cosmology, distance
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.galaxies.tree import (
+    HELIOCENTRIC,
     GalaxyTreeExtension,
     Parents,
     parent_links,
+    place_children,
 )
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
@@ -485,6 +487,88 @@ class TestLinks:
         gal = galaxies([{"id": "a", "z": 0.01, "frame": "lsr"}])
         with pytest.raises(ValueError, match="lsr"):
             run_tree([(GAL, gal)], [])
+
+
+class TestPlaces:
+    """A listed child that no ID holds is the galaxy at its place."""
+
+    @pytest.fixture
+    def built(self, root, run_tree):
+        gal = galaxies(
+            [
+                {"id": "held", "z": 0.01, "claims": [claim("pgc", "leda", 5)]},
+                {"id": "free", "z": 0.01},
+                {"id": "behind", "z": 0.02},
+                {"id": "far", "z": 0.01},
+                {"id": "no z"},
+            ]
+        )
+        grp = groups([{"id": "1"}])
+        given = [
+            ("5", place(0), 0.01),
+            # 1″ off, 30 km/s: the galaxy there.
+            ("7", offset(*place(1), 1.0, 45.0), 0.0101),
+            # At the centre of a galaxy 3,000 km/s behind.
+            ("8", place(2), 0.01),
+            # 10″ off.
+            ("9", offset(*place(3), 10.0, 0.0), 0.01),
+            # At a galaxy that holds another PGC number.
+            ("10", offset(*place(0), 0.5, 0.0), 0.01),
+            # No velocity: the place alone.
+            ("11", place(4), None),
+        ]
+        child = parent_links(
+            ("pgc", "leda"),
+            [c for c, *_ in given],
+            (GRP.catalogue, GRP.release),
+            ["1"] * len(given),
+        )
+        places = pa.table(
+            {
+                "ra": [p[0] for _, p, _ in given],
+                "dec": [p[1] for _, p, _ in given],
+                "z": pa.array([z for *_, z in given], pa.float64()),
+            }
+        )
+        result = run_tree(
+            [(GAL, gal), (GRP, grp)], [Parents("T15", child, places=places)]
+        )
+        return result, id_of(root, GRP, "1")
+
+    def test_parents(self, root, built):
+        _, group = built
+        parents = {
+            name: parent_of(root, id_of(root, GAL, name))
+            for name in ("held", "free", "behind", "far", "no z")
+        }
+        assert parents == {
+            "held": group,
+            "free": group,
+            "behind": None,
+            "far": None,
+            "no z": group,
+        }
+
+    def test_counts(self, built):
+        result, _ = built
+        tree = result.entry["extensions"]["galaxy tree"]
+        assert tree["T15 children by place"] == 2
+
+    def test_a_place_without_a_position_finds_nothing(self):
+        found = pa.table(
+            {
+                "id": pa.array([11], pa.int64()),
+                "ra": [RA],
+                "dec": [DEC],
+                "z": [0.01],
+                "z_frame": [HELIOCENTRIC],
+            }
+        )
+        places = pa.table(
+            {"ra": [np.nan, RA], "dec": [np.nan, DEC], "z": [np.nan, 0.01]}
+        )
+        given = place_children(places, found, np.zeros(0, np.int64))
+        assert given.tolist() == [0, 11]
 
 
 class TestAddPasses:

@@ -119,8 +119,8 @@ def modulus_error(lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
 def staged(
     source: Source,
     columns: Mapping[str, Sequence | np.ndarray | pa.Array],
-    names: Sequence[Sequence[str]] | None,
-    own_names: Sequence[str | None] | None,
+    names: Sequence[Sequence[str]] | pa.Array | None,
+    own_names: Sequence[str | None] | pa.Array | None,
 ) -> pa.Table:
     """The rows of `source` from `columns`, null where a column is not given.
     `names` and `own_names` are those of each row, or none for a source

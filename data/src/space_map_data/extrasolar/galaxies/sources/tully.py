@@ -151,11 +151,16 @@ def read_kt17_groups(directory: Path = KT17_DIRECTORY) -> list[Group]:
 
 
 def t15_listing(directory: Path = T15_DIRECTORY) -> Listing:
-    """The group of each galaxy of T15 table 5."""
+    """The group and the heliocentric velocity of each galaxy of T15 table 5."""
     found = rows.read_lines(directory / "table5.dat.gz")
     ra, dec = icrs(rows.numbers(found, 9, 16), rows.numbers(found, 18, 25), "galactic")
     return Listing(
-        T15_NAME, rows.integers(found, 1, 7), rows.integers(found, 111, 117), ra, dec
+        T15_NAME,
+        rows.integers(found, 1, 7),
+        rows.integers(found, 111, 117),
+        ra,
+        dec,
+        rows.numbers(found, 50, 54),
     )
 
 

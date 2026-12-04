@@ -93,6 +93,13 @@ class TestGalaxyMatcher:
         assert not self.matcher.parts(pairs([20.0], row_z=np.nan))[0]
         assert not self.matcher.parts(pairs([20.0], key_z=np.nan))[0]
 
+    def test_a_centre_match_is_a_part_only_near_the_centre(self):
+        found = pairs([3.0, 20.0], angle=np.nan)
+        found.key_error = np.full(2, 10.0)
+        found.key_size = np.full(2, np.nan)
+        assert np.isfinite(self.matcher.score(found)).all()
+        assert self.matcher.parts(found).tolist() == [True, False]
+
     def test_an_ellipse_without_an_angle_is_a_circle(self):
         found = self.matcher.parts(pairs([50.0, 50.0], [0, 90], angle=np.nan))
         assert found.tolist() == [True, True]

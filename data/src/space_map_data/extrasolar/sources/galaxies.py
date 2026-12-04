@@ -252,6 +252,7 @@ def engine_rows(galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
             row |= {
                 "w1_mag": w1 + 5 * math.log10(distance.value / 10),
                 "w1_mag_error": (upper - lower) / 2,
+                "w1_partial": False,
             }
         for name in BOUNDED:
             value = getattr(galaxy, name)

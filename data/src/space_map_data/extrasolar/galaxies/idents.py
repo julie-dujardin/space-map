@@ -21,7 +21,8 @@ objects: an object that no row names gives nothing.
 
 Names compare in one spelling (`spelling`): upper case, no spaces, no SIMBAD
 `NAME` prefix, no leading zeros in a number, and SIMBAD's short form of some
-catalogue names (MESSIER031 is M 31, PGC 2557 is LEDA 2557).
+catalogue names (MESSIER031 is M 31, PGC 2557 is LEDA 2557, CGCG 456-032
+is Z 456-32).
 
 Licence: ODbL. Acknowledge "the SIMBAD database, CDS, Strasbourg Astronomical
 Observatory, France" and cite Wenger et al. 2000, A&AS 143, 9.
@@ -68,8 +69,13 @@ _SPELLINGS = (
     (r"[\s_]+", ""),
     (r"^MESSIER", "M"),
     (r"^PGC", "LEDA"),
-    # NED's ESO names carry a type letter: ESO 287- G 042.
-    (r"^ESO(\d+)-[A-Z]+", r"ESO\1-"),
+    # NED's ESO names carry a type: ESO 287- G 042, ESO 325- G?011.
+    (r"^ESO(\d+)-[A-Z?]+", r"ESO\1-"),
+    # SIMBAD's acronyms of NED's CGCG, Tololo, Zwicky VIII and 6dF names.
+    (r"^CGCG", "Z"),
+    (r"^6DFJ(\d{6})(\d)", r"6DFGSGJ\1.\2"),
+    (r"^TOLOLO", "TOL"),
+    (r"^VIIIZW", "ZWVIII"),
     # SIMBAD names a dwarf "Carina Dwarf Galaxy" or "Canes Venatici I dSph".
     # An irregular keeps its type: "Sagittarius dIrr" is another galaxy.
     (r"(DWARF|SPHEROIDAL|GALAXY|GAL\.?|DSPH)+$", ""),

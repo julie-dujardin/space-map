@@ -331,6 +331,18 @@ class TestMembership:
         assert (row["child"]["catalogue"], row["child"]["release"]) == ("pgc", "leda")
         assert (row["parent"]["catalogue"], row["parent"]["release"]) == GROUP_KEY
 
+    def test_each_link_has_its_child_s_place(self):
+        speeds = listing("b", {1: 1, 2: 1})._replace(velocity=np.array([3000.0, 0.0]))
+        membership = Membership((lambda: listing("a", {1: 1, 3: 1}), lambda: speeds))
+        (given,) = membership.parents("b")
+        assert given.places is not None
+        assert given.places["ra"].to_pylist() == [2.0]
+        assert given.places["z"].to_pylist() == [0.0]
+        (first,) = membership.parents("a")
+        assert first.places is not None
+        assert first.places["ra"].to_pylist() == [1.0, 3.0]
+        assert np.isnan(first.places["z"].to_numpy()).all()
+
     def test_the_milky_way_s_group_is_the_local_group(self, tmp_path):
         write_gz(
             tmp_path / "table3.dat.gz",
@@ -382,7 +394,10 @@ class TestGroupReaders:
         (group,) = tully.read_t15_groups(tmp_path)
         assert group.velocity == 6500
         assert group.mass == pytest.approx(1.71e13)
-        assert tully.t15_listing(tmp_path).groups.tolist() == [44715, 44715]
+        found = tully.t15_listing(tmp_path)
+        assert found.groups.tolist() == [44715, 44715]
+        assert found.velocity is not None
+        assert found.velocity.tolist() == [6000, 7000]
 
     def test_a_group_of_one_galaxy_has_no_dispersion(self, tmp_path):
         # KT17 lists one galaxy of group 100, another catalogue a second.

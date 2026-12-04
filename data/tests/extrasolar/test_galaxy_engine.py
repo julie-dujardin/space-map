@@ -282,6 +282,33 @@ class TestGalaxyPairs:
         found = counts(result, "desi")
         assert (found["by_position"], found["parts"], found["new"]) == (1, 1, 2)
 
+    def test_a_linked_row_is_no_part(self, root, ingest):
+        given = [link(SIMBAD_OID, 99)]
+        knot = rows([{"id": "dwarf", "arcsec": 40, "at": 90, "z": Z, "links": given}])
+        result = ingest([(HECATE, rows([BIG])), (DESI, knot)])
+        assert id_of(root, DESI, "dwarf") not in (0, id_of(root, HECATE, 1))
+        found = counts(result, "desi")
+        assert (found.get("parts", 0), found["new"]) == (0, 1)
+
+    def test_a_centre_whose_galaxy_a_link_took_is_a_part(self, root, ingest):
+        given = [link(SIMBAD_OID, 5)]
+        # A galaxy with no ellipse, which a link of the pass takes.
+        galaxy = rows([{"id": 1, "z": Z, "links": given}])
+        desi = rows(
+            [
+                {"id": "named", "arcsec": 0.2, "z": Z, "links": given},
+                {"id": "twin", "arcsec": 0.4, "at": 180, "z": Z},
+                # One of the two rows with the link keeps it, the other none.
+                {"id": "named twin", "arcsec": 0.6, "at": 90, "z": Z, "links": given},
+            ]
+        )
+        result = ingest([(HECATE, galaxy), (DESI, desi)])
+        named = {id_of(root, DESI, "named"), id_of(root, DESI, "named twin")}
+        assert named == {id_of(root, HECATE, 1), 0}
+        assert id_of(root, DESI, "twin") == 0
+        found = counts(result, "desi")
+        assert (found["parts"], found.get("new", 0)) == (2, 0)
+
     def test_a_pass_whose_only_claim_is_of_a_part(self, root, ingest):
         given = [claim("other", "1", "x")]
         knot = rows([{"id": "knot", "arcsec": 40, "at": 90, "z": Z, "claims": given}])

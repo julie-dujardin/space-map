@@ -189,11 +189,13 @@ class GalaxyMatcher:
     A pair matches when the row is within `n_sigma` of the combined position
     error and the redshifts agree within `z_tolerance` km/s, or one is
     unknown. A pair with a combined error over `blind_error` arcsec needs two
-    redshifts that agree. Two known redshifts that do not agree are two galaxies. With
-    `find_parts`, a row inside the candidate's ellipse, scaled by `ellipse`,
-    with a redshift that agrees is a part of it. A part needs both redshifts.
-    An ellipse with no axis ratio or angle is a circle. A galaxy agrees only
-    with a galaxy.
+    redshifts that agree. Two known redshifts that do not agree are two
+    galaxies. With `find_parts`, a row is a part of the candidate when it is
+    inside the candidate's ellipse, scaled by `ellipse`, with two redshifts
+    that agree, or when it matches the candidate within `twin_radius` and
+    keeps no pair: another row holds the galaxy, as when a catalogue lists
+    one galaxy twice. An ellipse with no axis ratio or angle is a circle. A
+    galaxy agrees only with a galaxy.
     """
 
     n_sigma: float = 3.0
@@ -204,6 +206,10 @@ class GalaxyMatcher:
     blind_error: float = np.inf
     find_parts: bool = False
     ellipse: float = 1.0
+    # arcsec. NED-LVS rows that SIMBAD links to a HECATE galaxy sit within
+    # 3.2″ of it (p95). A row 10–30″ from a taken galaxy with no ellipse is
+    # mostly a neighbour at its redshift (1,510 NED-LVS rows).
+    twin_radius: float = 4.0
 
     def _error(self, error: np.ndarray) -> np.ndarray:
         return np.fmax(error, self.min_error)
@@ -247,7 +253,8 @@ class GalaxyMatcher:
         across = pairs.separation * np.sin(angle) / (major * ratio)
         inside = along**2 + across**2 <= 1
         same_z = self._velocity(pairs) <= self.z_tolerance
-        return inside & same_z & kinds_agree(pairs.row_kind, pairs.key_kind)
+        centre = np.isfinite(self.score(pairs)) & (pairs.separation <= self.twin_radius)
+        return (inside & same_z & kinds_agree(pairs.row_kind, pairs.key_kind)) | centre
 
 
 def assign(row: np.ndarray, key: np.ndarray, score: np.ndarray) -> np.ndarray:

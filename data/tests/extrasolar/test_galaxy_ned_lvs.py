@@ -1,0 +1,375 @@
+"""NED-LVS as a galaxy source: selection, columns and SIMBAD links."""
+
+import math
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pytest
+from astropy.io import fits
+
+from space_map_data.extrasolar.galaxies import distance
+from space_map_data.extrasolar.galaxies.idents import Idents, spelling
+from space_map_data.extrasolar.galaxies.sources import ned_lvs
+from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
+from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
+from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC
+from space_map_data.extrasolar.ids import encode
+from space_map_data.extrasolar.tables import (
+    GALAXY_LITERATURE,
+    HECATE,
+    NED_LVS,
+    REDSHIFT,
+    merge_by_source_order,
+)
+from tests.extrasolar.test_galaxy_sources import fake_idents
+
+TEXT = {
+    "objname": "30A",
+    "objtype": "6A",
+    "z_tech": "4A",
+    "ziDist_method": "30A",
+    "ziDist_indicator": "1A",
+    "ziDist_refcode": "19A",
+    "WISEphot": "5A",
+    "tMASSphot": "5A",
+}
+FLAGS = ("z_qual", "Diam_qual")
+DEFAULTS = {
+    "objtype": "G",
+    "z_tech": "SPEC",
+    "z": 0.01,
+    "z_unc": 1e-5,
+    "ra": 150.0,
+    "dec": 2.0,
+    "Diam": 30.0,
+    "Diam_ba": 0.5,
+    "Diam_pa": 40.0,
+    "m_W1": 14.0,
+    "m_W1_unc": 0.02,
+    "WISEphot": "APER",
+    "m_Ks": 14.3,
+    "m_Ks_unc": 0.05,
+    "tMASSphot": "XSC",
+}
+
+
+def write_fits(path: Path, found: list[dict]) -> Path:
+    """A NED-LVS file of the rows, each given over DEFAULTS."""
+    full = [DEFAULTS | row for row in found]
+    columns = []
+    for name in ned_lvs.COLUMNS:
+        if name in TEXT:
+            values = np.array([row.get(name, "") for row in full])
+            columns.append(fits.Column(name=name, format=TEXT[name], array=values))
+        elif name in FLAGS:
+            values = np.array([row.get(name, False) for row in full])
+            columns.append(fits.Column(name=name, format="L", array=values))
+        else:
+            values = np.array([row.get(name, math.nan) for row in full], float)
+            columns.append(fits.Column(name=name, format="D", array=values))
+    fits.BinTableHDU.from_columns(columns).writeto(path)
+    return path
+
+
+class TestSelection:
+    """Galaxies with a spectroscopic redshift or a measured distance."""
+
+    @pytest.fixture
+    def table(self, tmp_path: Path) -> pa.Table:
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                {"objname": "spectrum"},
+                {"objname": "flagged", "z_qual": True},
+                {"objname": "photometric", "z_tech": "PHOT"},
+                {
+                    "objname": "measured",
+                    "z_tech": "PHOT",
+                    "ziDist": 20.0,
+                    "ziDist_unc": 1.0,
+                    "ziDist_method": "TRGB",
+                    "ziDist_indicator": "P",
+                    "ziDist_refcode": "2021ApJ...906..125A",
+                },
+                {"objname": "pair", "objtype": "GPair"},
+                {"objname": "source", "objtype": "IrS"},
+                {
+                    "objname": "model",
+                    "z_tech": "UNKN",
+                    "ziDist": 5.0,
+                    "ziDist_unc": 1.8,
+                    "ziDist_method": "Tully est",
+                    "ziDist_indicator": "S",
+                },
+            ],
+        )
+        return NedLvs(path=path, places=Places()).staged()
+
+    def test_kept_rows(self, table):
+        assert table["catalogue_id"].to_pylist() == ["spectrum", "measured"]
+
+    def test_a_spectroscopic_redshift(self, table):
+        row = table.to_pylist()[0]
+        assert row["z"] == pytest.approx(0.01)
+        assert row["match_z"] == pytest.approx(0.01)
+        assert (row["z_frame"], row["z_technique"]) == (HELIOCENTRIC, "SPEC")
+        assert row["distance_modulus"] is None
+
+    def test_a_measured_distance_with_no_spectrum(self, table):
+        row = table.to_pylist()[1]
+        assert (row["z"], row["z_frame"], row["match_z"]) == (None, None, None)
+        assert row["distance_modulus"] == pytest.approx(5 * math.log10(20e6 / 10))
+        # The stated 5% is under the 10% of a primary indicator.
+        error = 5 / math.log(10) * 0.10
+        assert row["distance_modulus_error"] == pytest.approx(error)
+        assert row["measured_distance_method"] == distance.TRGB
+        assert row["measured_distance_reference"] == "2021ApJ...906..125A"
+
+
+class TestColumns:
+    """Distance methods and errors, W1, Ks and the shape."""
+
+    def staged(self, tmp_path: Path, found: list[dict]) -> list[dict]:
+        path = write_fits(tmp_path / "NEDLVS.fits", found)
+        return NedLvs(path=path, places=Places()).staged().to_pylist()
+
+    def test_a_weighted_average_names_its_indicator(self, tmp_path):
+        given = {"ziDist": 30.0, "ziDist_unc": 3.0, "ziDist_method": "Wavg"}
+        primary, secondary = self.staged(
+            tmp_path,
+            [given | {"ziDist_indicator": "P"}, given | {"ziDist_indicator": "S"}],
+        )
+        assert primary["measured_distance_method"] == "primary-average"
+        assert secondary["measured_distance_method"] == "secondary-average"
+        assert primary["measured_distance_reference"] is None
+
+    def test_the_error_is_at_least_that_of_the_indicator(self, tmp_path):
+        given = {"ziDist": 30.0, "ziDist_unc": 0.3, "ziDist_method": "Wavg"}
+        secondary, primary, larger, unknown = self.staged(
+            tmp_path,
+            [
+                given | {"ziDist_indicator": "S"},
+                given | {"ziDist_indicator": "P", "ziDist_method": "TRGB"},
+                given | {"ziDist_indicator": "S", "ziDist_unc": 9.0},
+                given | {"ziDist_indicator": "", "ziDist_method": "SNIa"},
+            ],
+        )
+        per_fraction = 5 / math.log(10)
+        assert secondary["distance_modulus_error"] == pytest.approx(per_fraction * 0.25)
+        assert primary["distance_modulus_error"] == pytest.approx(per_fraction * 0.10)
+        assert larger["distance_modulus_error"] == pytest.approx(per_fraction * 0.3)
+        assert unknown["distance_modulus_error"] == pytest.approx(per_fraction * 0.01)
+
+    def test_an_error_of_zero_takes_the_typical_error(self, tmp_path):
+        (row,) = self.staged(
+            tmp_path,
+            [
+                {
+                    "ziDist": 30.0,
+                    "ziDist_unc": 0.0,
+                    "ziDist_method": "Tully-Fisher",
+                    "ziDist_indicator": "S",
+                }
+            ],
+        )
+        assert row["measured_distance_method"] == distance.TULLY_FISHER
+        assert row["distance_modulus_error"] == pytest.approx(
+            distance.typical_modulus_error(distance.TULLY_FISHER)
+        )
+
+    def test_a_large_galaxy_has_a_partial_aperture_w1(self, tmp_path):
+        large = 60 * ned_lvs.PARTIAL_W1
+        small, big, uncertain, total, none = self.staged(
+            tmp_path,
+            [
+                {"Diam": large - 1},
+                {"Diam": large},
+                {"Diam": large, "Diam_qual": True},
+                {"Diam": large, "WISEphot": "z0MGS"},
+                {"m_W1": math.nan, "WISEphot": ""},
+            ],
+        )
+        assert [r["w1_partial"] for r in (small, big, uncertain, total, none)] == [
+            False,
+            True,
+            True,
+            False,
+            None,
+        ]
+
+    def test_a_dropped_model_distance_has_no_error(self, tmp_path):
+        (row,) = self.staged(
+            tmp_path,
+            [
+                {
+                    "ziDist": 5.0,
+                    "ziDist_unc": 1.8,
+                    "ziDist_method": "Tully est",
+                    "ziDist_indicator": "S",
+                }
+            ],
+        )
+        assert row["z"] == pytest.approx(0.01)
+        assert (row["distance_modulus"], row["distance_modulus_error"]) == (None, None)
+
+    def test_a_point_source_ks_is_left_out(self, tmp_path):
+        extended, point = self.staged(tmp_path, [{}, {"tMASSphot": "PSC"}])
+        assert extended["ks_mag"] == pytest.approx(14.3)
+        assert point["ks_mag"] is None
+
+    def test_the_shape(self, tmp_path):
+        shaped, uncertain = self.staged(tmp_path, [{}, {"Diam_qual": True}])
+        assert shaped["diameter"] == pytest.approx(0.5)
+        assert shaped["match_size"] == pytest.approx(15.0)
+        assert (shaped["axis_ratio"], shaped["position_angle"]) == (0.5, 40.0)
+        assert uncertain["diameter"] is None
+        assert uncertain["match_size"] is None
+
+    def test_rows_are_read_in_steps(self, tmp_path):
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                {"objname": f"g{i}", "objtype": "G" if i % 2 else "IrS"}
+                for i in range(7)
+            ],
+        )
+        found = ned_lvs.read(path, step=3)
+        assert [name.decode() for name in found["objname"]] == ["g1", "g3", "g5"]
+
+
+class TestBatches:
+    """SIMBAD links and misplaced rows."""
+
+    def test_a_name_links_through_simbad(self, tmp_path):
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                {"objname": "MESSIER 031", "ra": 10.68, "dec": 41.27},
+                {"objname": "WISEA J100000.00+020000.0"},
+            ],
+        )
+        (table,) = NedLvs(path=path, places=Places()).batches(fake_idents())
+        m31, other = table.to_pylist()
+        assert m31["name"] == "M 31"
+        assert {"catalogue": "pgc", "release": "leda", "catalogue_id": "2557"} in m31[
+            "links"
+        ]
+        assert other["name"] == "WISEA J100000.00+020000.0"
+        assert other["links"] is None
+
+    def test_a_row_far_from_its_pgc_number_mints_nothing(self, tmp_path):
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [{"objname": "MESSIER 101", "ra": 10.68, "dec": 41.27}],
+        )
+        # HECATE and SIMBAD put M 101 (PGC 50063) at 210.80, 54.35.
+        places = Places(
+            (
+                lambda: Positions(
+                    "HECATE", np.array([50063]), np.array([210.8]), np.array([54.35])
+                ),
+            )
+        )
+        found = list(NedLvs(path=path, places=places).batches(fake_idents()))
+        assert sum(t.num_rows for t in found) == 0
+
+    def test_a_link_to_a_pgc_number_placed_far_away_is_dropped(self, tmp_path):
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [{"objname": "MESSIER 031", "ra": 10.68, "dec": 41.27}],
+        )
+        # HECATE puts PGC 2557 elsewhere, SIMBAD does not: the row stays.
+        places = Places(
+            (
+                lambda: Positions(
+                    "HECATE", np.array([2557]), np.array([200.0]), np.array([0.0])
+                ),
+            )
+        )
+        (table,) = NedLvs(path=path, places=places).batches(fake_idents())
+        assert table["links"].to_pylist() == [
+            [{"catalogue": "simbad", "release": "oid", "catalogue_id": "1"}]
+        ]
+
+    def test_a_second_pgc_number_placed_far_away_keeps_the_row(self, tmp_path):
+        path = write_fits(tmp_path / "NEDLVS.fits", [{"objname": "MCG X"}])
+        # SIMBAD gives the row's object (oid 3) PGC 100 too, which oid 2 holds
+        # far away. HECATE puts PGC 100 there, and PGC 200 at the row.
+        idents = Idents.of(
+            spelling(pa.array(["FAR", "MCG X"])),
+            np.array([2, 3]),
+            np.array([2, 3, 3]),
+            np.array([100, 100, 200]),
+            pa.table(
+                {
+                    "oid": pa.array([2, 3], pa.int64()),
+                    "main_id": ["FAR", "MCG X"],
+                    "otype": ["G", "G"],
+                    "ra": [200.0, 150.0],
+                    "dec": [0.0, 2.0],
+                }
+            ),
+            np.zeros(0, np.int64),
+        )
+        places = Places(
+            (
+                lambda: Positions(
+                    "HECATE",
+                    np.array([100, 200]),
+                    np.array([200.0, 150.0]),
+                    np.array([0.0, 2.0]),
+                ),
+            )
+        )
+        (table,) = NedLvs(path=path, places=places).batches(idents)
+        assert [link["catalogue_id"] for link in table["links"][0].as_py()] == [
+            "200",
+            "3",
+        ]
+
+
+class TestW1Order:
+    """A W1 that is not partial wins before the source order."""
+
+    def merged(self, given: list[tuple[str, float, bool | None]]) -> dict:
+        found = encode(0, 4, 1)
+        rows = pa.table(
+            {
+                "id": [found] * len(given),
+                "source": [source for source, *_ in given],
+                "w1_mag": pa.array([w1 for _, w1, _ in given], pa.float32()),
+                "w1_mag_error": pa.nulls(len(given), pa.float32()),
+                "w1_partial": pa.array([p for *_, p in given], pa.bool_()),
+            }
+        )
+        names = [n for g in REDSHIFT.groups for n in (*g.names, g.source_column)]
+        for name in names:
+            if name not in rows.column_names and not name.endswith("_source"):
+                field = REDSHIFT.schema.field(name)
+                rows = rows.append_column(field, pa.nulls(len(given), field.type))
+        merged = merge_by_source_order(REDSHIFT, rows).to_pylist()[0]
+        return {k: merged[k] for k in ("w1_mag", "w1_source")}
+
+    def test_hecate_before_ned_lvs(self):
+        assert self.merged([(NED_LVS, 12.0, False), (HECATE, 11.0, False)]) == {
+            "w1_mag": 11.0,
+            "w1_source": HECATE,
+        }
+
+    def test_a_partial_w1_loses_to_one_that_is_not(self):
+        assert self.merged([(HECATE, 13.0, True), (NED_LVS, 11.0, False)]) == {
+            "w1_mag": 11.0,
+            "w1_source": NED_LVS,
+        }
+
+    def test_two_partial_w1_take_the_source_order(self):
+        assert self.merged([(NED_LVS, 12.0, True), (HECATE, 13.0, True)]) == {
+            "w1_mag": 13.0,
+            "w1_source": HECATE,
+        }
+
+    def test_the_galaxy_list_comes_first(self):
+        assert self.merged(
+            [(HECATE, 11.0, False), (GALAXY_LITERATURE, 3.0, False)]
+        ) == {"w1_mag": 3.0, "w1_source": GALAXY_LITERATURE}

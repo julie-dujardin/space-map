@@ -31,11 +31,11 @@ registry and the earlier passes, the neighbouring regions included:
    extent when it has none. The pairs of the whole pass are assigned
    together, so the result does not depend on the order of the regions. A
    row that keeps no pair and is a part of a candidate, such as a spectrum
-   of a knot of a galaxy, mints nothing. A row that claims an id nobody
-   holds, or one that moves to it, does not match an object that holds
-   another id of that catalogue, unless the source of that catalogue is a
-   subset or a source supersedes that release. The claimed id then joins the
-   matched object.
+   of a knot of a galaxy, mints nothing. A row that keeps its links is never
+   a part. A row that claims an id nobody holds, or one that moves to it,
+   does not match an object that holds another id of that catalogue, unless
+   the source of that catalogue is a subset or a source supersedes that
+   release. The claimed id then joins the matched object.
    A source can name catalogues that its rows reach only by a claim; its
    rows never match an object that holds an id of one. A row never matches
    an object that its `match_exclude` names.
@@ -601,6 +601,8 @@ class PassState:
     took: dict[tuple[int, str], str] = field(default_factory=dict)
     # (catalogue id, claim) of each conflict of this pass.
     refused: list[tuple[str, str]] = field(default_factory=list)
+    # Catalogue ids of the rows whose links conflict, so they keep none.
+    unlinked: set[str] = field(default_factory=set)
     # Catalogue ids of the rows whose claims another row keeps.
     lost: set[str] = field(default_factory=set)
     # The key of each claim, by region, that `_settle` looked up.
@@ -2046,6 +2048,8 @@ class IngestRun:
                 usable[start:end] = False
                 state.counts["link_conflicts"] += 1
                 state.refused += [(row_ids[at], text) for text in texts[start:end]]
+                if row_ids[at] is not None:
+                    state.unlinked.add(row_ids[at])
                 continue
             if reached and not own:
                 keys[at] = reached[0]
@@ -2291,6 +2295,14 @@ class IngestRun:
         score = matcher.score(pairs)
         score[taken] = np.nan
         part = matcher.parts(pairs)
+        if part.any():
+            # A row that SIMBAD links is a galaxy of its own, so it is no part.
+            unlinked = pa.array(sorted(state.unlinked), pa.string())
+            linked = pc.list_value_length(sub["links"]).fill_null(0).to_numpy() > 0
+            linked &= ~pc.is_in(sub["catalogue_id"], value_set=unlinked).to_numpy(
+                zero_copy_only=False
+            )
+            part &= ~linked[pair_row]
         banned = self._excluded(
             pair_row, keys[pair_cand], sub["match_exclude"].combine_chunks()
         )

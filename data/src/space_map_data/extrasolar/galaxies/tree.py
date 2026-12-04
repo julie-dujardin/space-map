@@ -3,12 +3,13 @@
 A catalogue gives the parent of its rows by catalogue ids (`Parents`): the
 host of a satellite, the group of a galaxy, the host of a star cluster, the
 cluster of a member star. The tree finds the ID of each end, first in the
-rows of the run, then in the cross ids of this ingest's Metadata. The
-fallback `Parents` come after all others. An ID takes its parent from the
-first `Parents` that reaches one. A new link that closes a loop is dropped, so
-a later `Parents` can give that ID its parent. A star of a system gives its
-parent to the root of the system, so the system is the member and its stars
-reach the cluster through `system`.
+rows of the run, then in the cross ids of this ingest's Metadata. A child
+that no ID holds and whose `Parents` gives its place is the galaxy at that
+place (`place_children`). The fallback `Parents` come after all others. An
+ID takes its parent from the first `Parents` that reaches one. A new link
+that closes a loop is dropped, so a later `Parents` can give that ID its
+parent. A star of a system gives its parent to the root of the system, so
+the system is the member and its stars reach the cluster through `system`.
 
 The extension patches Metadata `parent`, the `members` of Population and
 Galaxy group rows, and the adopted distance of Redshift, Population and
@@ -20,6 +21,7 @@ takes the galaxy's distance only when it has no distance of its own. Its own
 distance places it better than the distance of the galaxy's centre.
 """
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple, Protocol
@@ -28,12 +30,15 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+from scipy.spatial import KDTree
 
+from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import ExtensionResult, Source
 from space_map_data.extrasolar.galaxies import cosmology, distance
 from space_map_data.extrasolar.galaxies.distance import Candidate
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.ids import table_of
+from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher, Pairs, assign
 from space_map_data.extrasolar.registry import Registry, ingest_name
 from space_map_data.extrasolar.tables import (
     CROSS_ID,
@@ -48,6 +53,8 @@ from space_map_data.extrasolar.tables import (
 )
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
+logger = logging.getLogger(__name__)
+
 PARENTS = pa.schema([pa.field("child", CROSS_ID), pa.field("parent", CROSS_ID)])
 # Steps up the tree. A longer chain is a loop: satellite, host, group,
 # cluster, piece of a supercluster and supercluster are six.
@@ -56,6 +63,12 @@ HELIOCENTRIC = "heliocentric"
 CMB = "cmb"
 MEMBERS_COLUMN = "members"
 GALAXY_TABLES = (REDSHIFT_TABLE, POPULATION_TABLE, GALAXY_GROUP_TABLE)
+# arcsec. The position error of a listed child and of a galaxy's point in
+# `place_children`. Tully 2015 and NED-LVS put one galaxy 0.5″ apart
+# (median), 1.6″ (p95). With the places moved 1°, no member of Tully 2015 or
+# Kourkchi & Tully 2017 finds a galaxy.
+PLACE_ERROR = 1.0
+PLACE_MATCHER = GalaxyMatcher(n_sigma=3.0)
 REDSHIFT_COLUMNS = (
     "id",
     "ra",
@@ -93,6 +106,9 @@ class Parents(NamedTuple):
     # True: a parent that holds only where no other `Parents` gives one, such
     # as the Milky Way of a cluster whose catalogue names no host.
     fallback: bool = False
+    # ICRS `ra`, `dec` (deg) and heliocentric `z` (NaN where unknown) of the
+    # child of each link, for `place_children`.
+    places: pa.Table | None = None
 
 
 def parent_links(
@@ -173,6 +189,52 @@ def _cmb_redshift(rows: pa.Table) -> np.ndarray:
     return out
 
 
+def place_children(
+    places: pa.Table, galaxies: pa.Table, taken: np.ndarray
+) -> np.ndarray:
+    """The ID of the galaxy of `galaxies` (Redshift rows) at each of
+    `places` (as `Parents.places`) by PLACE_MATCHER, 0 where none. A galaxy
+    of `taken` is another galaxy. Each galaxy goes to one place at most."""
+    out = np.zeros(places.num_rows, np.int64)
+    placed = np.isfinite(floats(galaxies, "ra")) & np.isfinite(floats(galaxies, "dec"))
+    free = np.flatnonzero(placed & ~np.isin(galaxies["id"].to_numpy(), taken))
+    ra, dec = floats(places, "ra"), floats(places, "dec")
+    # KDTree refuses a NaN query.
+    known = np.flatnonzero(np.isfinite(ra) & np.isfinite(dec))
+    if not free.size or not known.size:
+        return out
+    z = cosmology.cmb_redshift(floats(places, "z"), ra, dec)
+    key_ra, key_dec = floats(galaxies, "ra")[free], floats(galaxies, "dec")[free]
+    key_z = _cmb_redshift(galaxies)[free]
+    radius = PLACE_MATCHER.radius(np.array([PLACE_ERROR]), np.array([np.nan]))[0]
+    found = KDTree(cosmology.unit_vectors(key_ra, key_dec)).query_ball_point(
+        cosmology.unit_vectors(ra[known], dec[known]),
+        2 * np.sin(np.radians(radius / 3600) / 2),
+    )
+    row = np.repeat(known, [len(f) for f in found])
+    key = np.concatenate([np.zeros(0, np.int64), *map(np.asarray, found)]).astype(
+        np.int64
+    )
+    nan = np.full(row.size, np.nan)
+    kind = pa.array([GALAXY_KIND] * row.size, pa.string())
+    pairs = Pairs(
+        separation=sky.separation(ra[row], dec[row], key_ra[key], key_dec[key]),
+        row_error=np.full(row.size, PLACE_ERROR),
+        row_size=nan,
+        row_mag=nan,
+        row_kind=kind,
+        key_error=np.full(row.size, PLACE_ERROR),
+        key_size=nan,
+        key_mag=nan,
+        key_kind=kind,
+        row_z=z[row],
+        key_z=key_z[key],
+    )
+    kept = assign(row, key, PLACE_MATCHER.score(pairs))
+    out[row[kept]] = galaxies["id"].to_numpy()[free[key[kept]]]
+    return out
+
+
 def _none(n: int) -> Candidate:
     return Candidate(np.full(n, np.nan), np.full(n, np.nan), distance.REDSHIFT)
 
@@ -238,12 +300,26 @@ class GalaxyTreeExtension:
             for end in ("child", "parent")
         ]
         # One call: each call that misses the run reads all of Metadata.
-        found = self._resolve(registry, ids, ingest, pa.concat_arrays(names))
+        # The catalogues of the children that a `Parents` places.
+        holding = pa.array(
+            sorted(
+                {
+                    _release(g)
+                    for g in self.parents
+                    if g.places is not None and g.links.num_rows
+                }
+            ),
+            pa.string(),
+        )
+        found, held = self._resolve(
+            registry, ids, ingest, pa.concat_arrays(names), holding
+        )
         home_id, *ends = np.split(found, np.cumsum([len(n) for n in names])[:-1])
         home = int(home_id[0]) if home_id.size else 0
+        redshift = _read(registry, ingest, REDSHIFT, REDSHIFT_COLUMNS)
+        self._place(redshift, held, ends, counts, lines)
         child, parent = self._links(ends, counts, lines)
 
-        redshift = _read(registry, ingest, REDSHIFT, REDSHIFT_COLUMNS)
         population = _read(registry, ingest, POPULATION, POPULATION_COLUMNS)
         groups = _read(registry, ingest, GALAXY_GROUP, GROUP_COLUMNS)
         order = np.argsort(child)
@@ -302,9 +378,16 @@ class GalaxyTreeExtension:
         return None
 
     def _resolve(
-        self, registry: Registry, ids: dict[str, pa.Table], ingest: int, query: pa.Array
-    ) -> np.ndarray:
-        """The ID of each `catalogue/release/id` name of `query`, 0 where none."""
+        self,
+        registry: Registry,
+        ids: dict[str, pa.Table],
+        ingest: int,
+        query: pa.Array,
+        holding: pa.Array,
+    ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """The ID of each `catalogue/release/id` name of `query`, 0 where none.
+        When the run's rows miss a name, also the IDs that hold an id of each
+        `catalogue/release` of `holding` (`_metadata_ids`)."""
         names, found = [], []
         for source in self.passes:
             rows = ids[source.name]
@@ -324,11 +407,51 @@ class GalaxyTreeExtension:
         run_ids = np.concatenate([np.zeros(0, np.int64), *found])
         out = _find(run_names, run_ids, query)
         missing = pc.unique(query.filter(pa.array(out == 0)))
-        if len(missing):
-            directory = registry.tables_dir / METADATA.slug / ingest_name(ingest)
-            meta_names, meta_ids = _metadata_ids(directory, missing)
-            out = np.where(out == 0, _find(meta_names, meta_ids, query), out)
-        return out
+        if not len(missing):
+            return out, {}
+        directory = registry.tables_dir / METADATA.slug / ingest_name(ingest)
+        meta_names, meta_ids, held = _metadata_ids(directory, missing, holding)
+        return np.where(out == 0, _find(meta_names, meta_ids, query), out), held
+
+    def _place(
+        self,
+        redshift: pa.Table,
+        held: dict[str, np.ndarray],
+        ends: list[np.ndarray],
+        counts: dict[str, int],
+        lines: list[str],
+    ) -> None:
+        """Set each child with a place and no ID in `ends` to the galaxy at
+        its place. A galaxy that holds an id of the child's catalogue (`held`
+        by `catalogue/release`), or that an earlier child took, is another
+        galaxy."""
+        placed = [np.zeros(0, np.int64)]
+        for at, given in enumerate(self.parents):
+            missing = ends[2 * at] == 0
+            if given.places is None or not missing.any():
+                continue
+            child = given.links["child"].combine_chunks()
+            none = np.zeros(0, np.int64)
+            taken = np.concatenate([held.get(_release(given), none), *placed])
+            places = given.places.filter(pa.array(missing))
+            found = place_children(places, redshift, taken)
+            ends[2 * at][missing] = found
+            placed.append(found[found > 0])
+            left = child.field("catalogue_id").filter(pa.array(missing))
+            left = left.filter(pa.array(found == 0)).to_pylist()
+            counts[f"{given.name} children by place"] = int((found > 0).sum())
+            lines.append(
+                f"{given.name}: {int((found > 0).sum()):,} children without ID take"
+                f" the galaxy at their place, {len(left):,} find none"
+                + (f": {', '.join(left[:20])}" if left else "")
+            )
+            if left:
+                logger.info(
+                    "%s: %d children without ID find no galaxy at their place: %s",
+                    given.name,
+                    len(left),
+                    ", ".join(left),
+                )
 
     def _links(
         self, ends: list[np.ndarray], counts: dict[str, int], lines: list[str]
@@ -381,16 +504,25 @@ def _roots(systems: Systems, child: np.ndarray) -> np.ndarray:
     return out
 
 
-def _metadata_ids(directory, wanted: pa.Array) -> tuple[pa.Array, np.ndarray]:
+def _release(given: Parents) -> str:
+    """The `catalogue/release` of the children of `given`."""
+    child = given.links["child"].combine_chunks()
+    return f"{child.field('catalogue')[0]}/{child.field('release')[0]}"
+
+
+def _metadata_ids(
+    directory, wanted: pa.Array, holding: pa.Array
+) -> tuple[pa.Array, np.ndarray, dict[str, np.ndarray]]:
     """The cross ids of this ingest's Metadata that are in `wanted`, with
-    their IDs."""
+    their IDs, and the IDs that hold an id of each `catalogue/release` of
+    `holding`."""
     parts = pc.split_pattern(wanted, "/", max_splits=2)
     releases = pc.unique(
         pc.binary_join_element_wise(
             pc.list_element(parts, 0), pc.list_element(parts, 1), "/"
         )
     )
-    names, ids = [], []
+    names, ids, held_releases, held_ids = [], [], [], []
     for path in sorted(directory.glob("*.parquet")):
         rows = pq.read_table(path, columns=["id", "cross_ids"])
         flat = pc.list_flatten(rows["cross_ids"])
@@ -398,21 +530,23 @@ def _metadata_ids(directory, wanted: pa.Array) -> tuple[pa.Array, np.ndarray]:
             continue
         parent = pc.list_parent_indices(rows["cross_ids"])
         # Only the names of the wanted catalogues are built.
-        near = pc.is_in(
-            pc.binary_join_element_wise(
-                pc.struct_field(flat, "catalogue"),
-                pc.struct_field(flat, "release"),
-                "/",
-            ),
-            value_set=releases,
+        release = pc.binary_join_element_wise(
+            pc.struct_field(flat, "catalogue"), pc.struct_field(flat, "release"), "/"
         )
+        near = pc.is_in(release, value_set=releases)
         named = _names(flat.filter(near))
         keep = pc.is_in(named, value_set=wanted)
         names.append(named.filter(keep))
         ids.append(rows["id"].take(parent.filter(near).filter(keep)).to_numpy())
+        hold = pc.is_in(release, value_set=holding)
+        held_releases.append(release.filter(hold).to_numpy(zero_copy_only=False))
+        held_ids.append(rows["id"].take(parent.filter(hold)).to_numpy())
     if not names:
-        return pa.array([], pa.string()), np.zeros(0, np.int64)
-    return pa.concat_arrays(names), np.concatenate(ids)
+        return pa.array([], pa.string()), np.zeros(0, np.int64), {}
+    by_release = np.concatenate([np.zeros(0, object), *held_releases])
+    holders = np.concatenate(held_ids)
+    held = {str(r): np.unique(holders[by_release == r]) for r in np.unique(by_release)}
+    return pa.concat_arrays(names), np.concatenate(ids), held
 
 
 def _loops(child: np.ndarray, parent: np.ndarray) -> np.ndarray:

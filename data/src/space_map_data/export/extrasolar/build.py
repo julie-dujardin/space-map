@@ -111,6 +111,7 @@ from space_map_data.extrasolar.tables import (
     MOCADB,
     MSCC,
     MSCC_CLUSTERS,
+    NED_LVS,
     POINT_SOURCE,
     POPULATION,
     PSZ2,
@@ -165,6 +166,7 @@ GALAXY_SOURCE_CATALOGUES = {
     LVG: "lvg",
     HECATE: "hecate",
     COSMICFLOWS_4: "cosmicflows-4",
+    NED_LVS: "ned-lvs",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
     KOURKCHI_TULLY_2017: "kourkchi-tully-2017",
     KOURKCHI_TULLY_ASSOCIATIONS: "kourkchi-tully-2017",
@@ -458,6 +460,12 @@ CREDITS = (
         "organisation": "Tully et al. 2023",
         "source": "https://edd.ifa.hawaii.edu/",
         "citation": "Tully et al. 2023, ApJ 944, 94",
+    },
+    {
+        "name": "NED Local Volume Sample (NED-LVS)",
+        "organisation": "NASA/IPAC Extragalactic Database, Cook et al. 2023",
+        "source": "https://ned.ipac.caltech.edu/NED::LVS/",
+        "citation": "Cook et al. 2023, ApJS 268, 14; doi:10.26132/NED8",
     },
     {
         "name": "Galaxy groups within 3500 km/s",
