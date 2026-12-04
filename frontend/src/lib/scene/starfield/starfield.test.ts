@@ -16,7 +16,7 @@ import {
 	type SphereGeometry
 } from 'three';
 import { kmToScene } from '#lib/math/units.ts';
-import { glowLimitMag, targetLimitMag } from './band';
+import { GALAXY_RANGE_LIMIT_V, galaxyLimitMag, glowLimitMag, targetLimitMag } from './band';
 import { photosphereColour } from './colour';
 import { FOCUS_FLOOR_MAG, NO_FLOOR, makeStarMaterial, starUniforms } from './material';
 import { Container } from '#lib/fetch/extrasolar/container.ts';
@@ -28,8 +28,8 @@ import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts'
 import type { StarAnchor } from '#lib/types/objects.ts';
 import { dustBounds } from '#lib/scene/dust/extinction.ts';
 import type { StarDust } from '#lib/scene/dust/star-dust.ts';
-import type { GlowSky } from '#lib/scene/glow/glow-sky.ts';
-import { PC_SCENE, treeToScene, type Vec3 } from './tree';
+import type { GlowFrame, GlowSky } from '#lib/scene/glow/glow-sky.ts';
+import { PC_SCENE, icrsToTree, treeToScene, type Vec3 } from './tree';
 
 const TOKEN = '0123456789abcdef';
 
@@ -42,12 +42,18 @@ interface FakeNode {
 	rows: number;
 	/** Magnitudes of the first rows; the others are 10. */
 	mags?: number[];
+	/** Classes of the first rows; the others are 1, a star. */
+	classes?: number[];
+	/** Sizes of the first rows; the others are NaN. */
+	sizes?: number[];
+	/** Offsets of the first rows; the others are at the offsets' origin. */
+	offsets?: Vec3[];
 }
 
 /** A render node payload: the container header, the 80-byte info block and
- *  the seven columns of the `mw` tree. */
+ *  the eight columns of a render tree. */
 function encodeNode(node: FakeNode, depth: number): ArrayBuffer {
-	const columns = ['x', 'y', 'z', 'range', 'mag', 'colour', 'class'];
+	const columns = ['x', 'y', 'z', 'range', 'mag', 'colour', 'class', 'size'];
 	const n = node.rows;
 	const pad = (v: number) => v + ((8 - (v % 8)) % 8);
 	let dir = 0;
@@ -92,6 +98,15 @@ function encodeNode(node: FakeNode, depth: number): ArrayBuffer {
 	});
 	const mags = new Float32Array(buffer, places[4].offset, n).fill(10);
 	node.mags?.forEach((m, i) => (mags[i] = m));
+	const classes = new Uint8Array(buffer, places[6].offset, n).fill(1);
+	node.classes?.forEach((c, i) => (classes[i] = c));
+	const sizes = new Float32Array(buffer, places[7].offset, n).fill(NaN);
+	node.sizes?.forEach((size, i) => (sizes[i] = size));
+	node.offsets?.forEach((at, i) => {
+		for (let axis = 0; axis < 3; axis++) {
+			new Float32Array(buffer, places[axis].offset, n)[i] = at[axis];
+		}
+	});
 	return buffer;
 }
 
@@ -124,7 +139,7 @@ const tree: ExtrasolarTree = {
 	range_limit_mag: 6.5,
 	units: 'pc',
 	frame: 'ICRS',
-	classes: { star: 1 },
+	classes: { star: 1, star_cluster: 3 },
 	nodes: 9,
 	depth: 1,
 	rows: 900,
@@ -132,6 +147,46 @@ const tree: ExtrasolarTree = {
 	id_columns: [],
 	distribution: 'non-commercial'
 };
+
+/** The galaxy tree: megaparsecs, offsets from the point nearest the barycentre. */
+const GX_HALF = 64;
+const GX_C = 32;
+const gxNodes = new Map<string, FakeNode>();
+let galaxiesListed = false;
+/** The Milky Way's ID and its Redshift row's values, for its record. */
+let homeGalaxy: number | undefined;
+let homeValues: Record<string, number> = {};
+/** The Milky Way's record lookup waits for this. */
+let lookupGate: Promise<void> = Promise.resolve();
+const galaxyTree: ExtrasolarTree = {
+	...tree,
+	root: 'gx/node/r.bin.gz',
+	node: 'gx/node/{name}.bin.gz',
+	ids: 'gx/id/{name}.bin.gz',
+	centre: [GX_C, GX_C, GX_C],
+	half_size: GX_HALF,
+	offsets: 'nearest-to-origin',
+	range_limit_mag: 3.5,
+	units: 'Mpc',
+	classes: { galaxy: 2, star_cluster: 3 }
+};
+
+vi.mock('#lib/fetch/extrasolar/lookup.ts', async (importActual) => ({
+	...(await importActual<typeof import('#lib/fetch/extrasolar/lookup.ts')>()),
+	extrasolarLookup: {
+		live: async (id: number) => {
+			await lookupGate;
+			return {
+				kind: 'live',
+				record: {
+					id,
+					home: 'redshift',
+					rows: new Map([['redshift', { number: (name: string) => homeValues[name] ?? null }]])
+				}
+			};
+		}
+	}
+}));
 
 /** The boot's eager minor bodies: in, unless a test holds them. */
 let minorsGate: Promise<void> = Promise.resolve();
@@ -160,26 +215,30 @@ vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => {
 				exported: '',
 				registry: { ingest: 1, host: 'test' },
 				tables: {},
-				trees: treeListed ? { mw: tree } : {},
-				credits: [{ name: 'Gaia', organisation: 'ESA', source: 'https://x', license: 'CC' }]
+				trees: {
+					...(treeListed && { mw: tree }),
+					...(galaxiesListed && { gx: galaxyTree })
+				},
+				credits: [{ name: 'Gaia', organisation: 'ESA', source: 'https://x', license: 'CC' }],
+				...(homeGalaxy !== undefined && { home_galaxy: homeGalaxy })
 			};
 		},
 		fetchExtrasolarFile: async (path: string) => {
 			await nodeGate;
-			if (path.startsWith('mw/id/')) {
-				const name = path.replace('mw/id/', '').replace('.bin.gz', '');
-				fetched.push(`id:${name}`);
-				const node = nodes.get(name);
-				if (!node) throw new Error(`no ID file ${name}`);
-				const values = Array.from({ length: node.rows }, (_, i) => rowId(name, i));
+			// The Milky Way tree's files go by bare name, the galaxy tree's by `gx:`.
+			const [, treeName, kind, file] = path.match(/^(mw|gx)\/(node|id)\/(\w+)\.bin\.gz$/)!;
+			const prefix = treeName === 'gx' ? 'gx:' : '';
+			const node = (treeName === 'gx' ? gxNodes : nodes).get(file);
+			if (kind === 'id') {
+				fetched.push(`id:${prefix}${file}`);
+				if (!node) throw new Error(`no ID file ${file}`);
+				const values = Array.from({ length: node.rows }, (_, i) => rowId(file, i));
 				const payload = encode(4, TOKEN, node.rows, [{ name: 'id', type: 'id', values }]);
 				return new Container(payload.buffer as ArrayBuffer);
 			}
-			const name = path.replace('mw/node/', '').replace('.bin.gz', '');
-			fetched.push(name);
-			const node = nodes.get(name);
-			if (!node) throw new Error(`no node ${name}`);
-			return new Container(encodeNode(node, name.length - 1));
+			fetched.push(prefix + file);
+			if (!node) throw new Error(`no node ${file}`);
+			return new Container(encodeNode(node, file.length - 1));
 		}
 	};
 });
@@ -250,6 +309,11 @@ function setup(): { camera: PerspectiveCamera; focus: Vec3 } {
 
 beforeEach(() => {
 	fetched.length = 0;
+	galaxiesListed = false;
+	homeGalaxy = undefined;
+	homeValues = {};
+	lookupGate = Promise.resolve();
+	gxNodes.clear();
 	metadataCalls = 0;
 	metadataFailures = 0;
 	treeListed = true;
@@ -1201,7 +1265,11 @@ describe('picking a star', () => {
 			expect((material as ShaderMaterial).vertexShader).toContain('vPick = uPickBase');
 			bases.add(pick.uPickBase.value);
 			const name = points.userData.starNode as string;
-			expect(system.pickedStar(pick.uPickBase.value + 3)).toEqual({ node: name, row: 3 });
+			expect(system.pickedStar(pick.uPickBase.value + 3)).toEqual({
+				tree: 'mw',
+				node: name,
+				row: 3
+			});
 			expect(registry.resolve(pick.uPickBase.value + 3)).toBeNull();
 		}
 		expect(bases.size).toBe(draws.length);
@@ -1215,11 +1283,11 @@ describe('picking a star', () => {
 		const before = system.stats().cachedBytes;
 		// Two clicks before the file is in share one load.
 		const [a, b] = await Promise.all([
-			system.starId({ node: 'r0', row: 5 }),
-			system.starId({ node: 'r0', row: 6 })
+			system.starId({ tree: 'mw', node: 'r0', row: 5 }),
+			system.starId({ tree: 'mw', node: 'r0', row: 6 })
 		]);
 		expect([a, b]).toEqual([rowId('r0', 5), rowId('r0', 6)]);
-		expect(await system.starId({ node: 'r0', row: 0 })).toBe(rowId('r0', 0));
+		expect(await system.starId({ tree: 'mw', node: 'r0', row: 0 })).toBe(rowId('r0', 0));
 		expect(fetched.filter((f) => f === 'id:r0')).toHaveLength(1);
 		expect(system.stats().cachedBytes).toBeGreaterThan(before);
 	});
@@ -1409,5 +1477,290 @@ describe('CPU rays of the dust on a device with no sky map', () => {
 		step();
 		expect(shifts()).toEqual([2, 2, 2]);
 		system.dispose();
+	});
+});
+
+describe('the galaxy tree', () => {
+	/** The Milky Way, by its Redshift row: Sgr A*'s direction and distance. */
+	const HOME = { ra: 266.41683, dec: -29.00781, adopted_distance: 8178 };
+	const homeMpc = icrsToTree(HOME.ra, HOME.dec, HOME.adopted_distance).map((v) => v / 1e6) as Vec3;
+
+	/** A root holding the Milky Way (row 0), a galaxy at 10 Mpc (row 1) and
+	 *  another galaxy's star cluster at 1 Mpc (row 2). The root box holds the
+	 *  barycentre, so its offsets start there. */
+	function buildGalaxies(): void {
+		gxNodes.set('r', {
+			centre: [GX_C, GX_C, GX_C],
+			half: GX_HALF,
+			range: 1e12,
+			childRange: new Array(8).fill(0),
+			rows: 3,
+			mags: [-21, -22, -10],
+			classes: [2, 2, 3],
+			sizes: [0.015, 0.02, 1e-5],
+			offsets: [homeMpc, [10, 0, 0], [0, 1, 0]]
+		});
+	}
+
+	/** The camera `pc` from the Sun along the tree's x axis, or at a place (pc). */
+	async function outside(pc: number | Vec3, registry = new PickRegistry(), glow?: GlowSky) {
+		buildTree(new Array(8).fill(10));
+		buildGalaxies();
+		galaxiesListed = true;
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const [x, y, z] = typeof pc === 'number' ? [pc, 0, 0] : pc;
+		const at = treeToScene(x, y, z, { x: 0, y: 0, z: 0 });
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			registry,
+			null,
+			glow
+		);
+		await settle(system, camera, [at.x, at.y, at.z]);
+		return { system, camera, at };
+	}
+
+	it('walks in megaparsecs from the point of each box nearest the barycentre', async () => {
+		const { system } = await outside(40_000);
+		expect(fetched).toContain('gx:r');
+		const view = system.drawnNodes().find((v) => v.tree === 'gx')!;
+		expect(view.origin).toEqual([0, 0, 0]);
+		const p = system.rowPosition('r', 1, 'gx')!;
+		expect(p[0] / (10e6 * PC_SCENE)).toBeCloseTo(1, 6);
+		expect(Math.hypot(p[1], p[2])).toBeLessThan(1e-6 * p[0]);
+	});
+
+	it("puts a galaxy's W1 on the stars' V scale, and leaves a cluster's V", async () => {
+		const { system } = await outside(40_000);
+		const view = system.drawnNodes().find((v) => v.tree === 'gx')!;
+		const mag = view.points.geometry.getAttribute('mag').array as Float32Array;
+		const offset = GALAXY_RANGE_LIMIT_V - galaxyTree.range_limit_mag;
+		expect([...mag]).toEqual([-21 + offset, -22 + offset, -10]);
+		// A cluster fades by its half-light radius in pc; a galaxy never does.
+		const fade = view.points.geometry.getAttribute('fadeSize').array as Float32Array;
+		expect([fade[0], fade[1]]).toEqual([0, 0]);
+		expect(fade[2]).toBeCloseTo(10, 5);
+	});
+
+	it("sets its limit by the view's distance from its target", async () => {
+		const { system, camera } = await outside(40_000);
+		const viewPc = camera.position.length() / PC_SCENE;
+		expect(system.stats().galaxies!.targetLimit).toBeCloseTo(galaxyLimitMag(viewPc), 9);
+	});
+
+	it('loads only once the whole walk does', async () => {
+		buildTree(new Array(8).fill(10));
+		buildGalaxies();
+		galaxiesListed = true;
+		// 10 AU from the Sun, where only the naked-eye stars preload.
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const at = treeToScene(10 / 206_264.8, 0, 0, { x: 0, y: 0, z: 0 });
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8, preload: true },
+			() => {},
+			new PickRegistry()
+		);
+		await settle(system, camera, [at.x, at.y, at.z]);
+		expect(fetched).toContain('r');
+		expect(fetched.some((f) => f.startsWith('gx:'))).toBe(false);
+	});
+
+	it("lets the camera out to the tree's half size, and only with the tree", async () => {
+		const { system } = await outside(40_000);
+		expect(system.galaxyReach()).toBe(GX_HALF * 1e6 * PC_SCENE);
+		const { system: stars } = await (async () => {
+			galaxiesListed = false;
+			const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+			const at = treeToScene(40_000, 0, 0, { x: 0, y: 0, z: 0 });
+			const system = new StarfieldSystem(
+				fakeCtx(),
+				new Scene(),
+				{ points: 1e6, bytes: 1e9, fetches: 8 },
+				() => {},
+				new PickRegistry()
+			);
+			await settle(system, camera, [at.x, at.y, at.z]);
+			return { system };
+		})();
+		expect(stars.availability()).toBe('yes');
+		expect(stars.galaxyReach()).toBeNull();
+	});
+
+	it("picks a galaxy by its tree, node and row, and reads its ID from the tree's ID file", async () => {
+		const registry = new PickRegistry();
+		const { system } = await outside(40_000, registry);
+		const draw = system.pickDraws().find((d) => d.points.userData.starTree === 'gx')!;
+		const base = (draw.material as ShaderMaterial).uniforms.uPickBase.value as number;
+		const picked = system.pickedStar(base + 1);
+		expect(picked).toEqual({ tree: 'gx', node: 'r', row: 1 });
+		expect(await system.starId(picked!)).toBe(rowId('r', 1));
+		expect(fetched).toContain('id:gx:r');
+		expect(fetched).not.toContain('id:r');
+	});
+
+	it("takes the Milky Way's light from the glow by the distance from the Galactic centre", async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		const shareRow = (system: InstanceType<typeof StarfieldSystem>) => {
+			const view = system.drawnNodes().find((v) => v.tree === 'gx')!;
+			return (view.points.material as ShaderMaterial).uniforms.uShareRow.value as number;
+		};
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		let glowShare = NaN;
+		const glow = { ...fakeGlow(1), update: (frame: GlowFrame) => (glowShare = frame.share) };
+		for (const [fromCentre, point] of [
+			[40_000, 0],
+			[200_000, 0.5],
+			[400_000, 1]
+		]) {
+			const place: Vec3 = [centre[0] + fromCentre, centre[1], centre[2]];
+			const { system } = await outside(place, new PickRegistry(), glow as unknown as GlowSky);
+			expect(shareRow(system)).toBe(0);
+			expect(system.stats().galaxies!.homeShare).toBeCloseTo(point, 9);
+			expect(glowShare).toBeCloseTo(1 - point, 9);
+		}
+	});
+
+	it('leaves the glow whole with no galaxy tree', async () => {
+		let glowShare = NaN;
+		const glow = { ...fakeGlow(1), update: (frame: GlowFrame) => (glowShare = frame.share) };
+		buildTree(new Array(8).fill(10));
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const at = treeToScene(1e6, 0, 0, { x: 0, y: 0, z: 0 });
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry(),
+			null,
+			glow as unknown as GlowSky
+		);
+		await settle(system, camera, [at.x, at.y, at.z]);
+		expect(glowShare).toBe(1);
+	});
+
+	it("loads nothing until the Milky Way's record has been looked up", async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		let looked!: () => void;
+		lookupGate = new Promise((resolve) => (looked = resolve));
+		buildTree(new Array(8).fill(10));
+		buildGalaxies();
+		galaxiesListed = true;
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const at = treeToScene(40_000, 0, 0, { x: 0, y: 0, z: 0 });
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		const focus: Vec3 = [at.x, at.y, at.z];
+		await settle(system, camera, focus);
+		expect(fetched).toContain('r');
+		expect(fetched.some((f) => f.startsWith('gx:'))).toBe(false);
+		looked();
+		await settle(system, camera, focus);
+		expect(fetched).toContain('gx:r');
+		const view = system.drawnNodes().find((v) => v.tree === 'gx')!;
+		expect((view.points.material as ShaderMaterial).uniforms.uShareRow.value).toBe(0);
+	});
+
+	it('loads the boxes that may hold a focused galaxy, however faint, until its row is found', async () => {
+		buildTree(new Array(8).fill(10));
+		buildGalaxies();
+		// Child 7 holds one faint galaxy, far past the limit from the camera.
+		const childRange = new Array(8).fill(0);
+		childRange[7] = 1e-6;
+		gxNodes.get('r')!.childRange = childRange;
+		const place: Vec3 = [50, 60, 70];
+		gxNodes.set('r7', {
+			centre: [GX_C + GX_HALF / 2, GX_C + GX_HALF / 2, GX_C + GX_HALF / 2],
+			half: GX_HALF / 2,
+			range: 1e-6,
+			childRange: new Array(8).fill(0),
+			rows: 1,
+			mags: [-8],
+			classes: [2],
+			offsets: [place.map((v) => v - GX_C) as Vec3]
+		});
+		galaxiesListed = true;
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const at = treeToScene(40_000, 0, 0, { x: 0, y: 0, z: 0 });
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		const focus: Vec3 = [at.x, at.y, at.z];
+		await settle(system, camera, focus);
+		expect(fetched).toContain('gx:r');
+		expect(fetched).not.toContain('gx:r7');
+
+		system.setExactStars([
+			{
+				id: 9,
+				record: null!,
+				scene: [0, 0, 0],
+				tree: place.map((v) => v * 1e6) as Vec3,
+				absMag: null,
+				rowClass: 'galaxy',
+				point: 9,
+				colour: null,
+				radiusKm: null,
+				teff: null
+			}
+		]);
+		const exact = () =>
+			system.exactGroup.children.find((c) => c.userData.exactStar === 9) as Points;
+		expect(exact().visible).toBe(false);
+		await settle(system, camera, focus);
+		expect(fetched).toContain('gx:r7');
+		expect(exact().visible).toBe(true);
+		const offset = GALAXY_RANGE_LIMIT_V - galaxyTree.range_limit_mag;
+		expect(exact().geometry.getAttribute('mag').array[0]).toBe(-8 + offset);
+	});
+});
+
+describe('a star cluster of the Milky Way tree', () => {
+	it('fades over the distances at which its member stars carry its light', async () => {
+		buildTree(new Array(8).fill(10));
+		nodes.get('r')!.classes = [3, 1];
+		nodes.get('r')!.sizes = [5, 5];
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e12);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		const at = treeToScene(40_000, 0, 0, { x: 0, y: 0, z: 0 });
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		await settle(system, camera, [at.x, at.y, at.z]);
+		const root = system.node('r')!;
+		const fade = root.points.geometry.getAttribute('fadeSize').array as Float32Array;
+		// A star keeps no fade, whatever its size column holds.
+		expect([fade[0], fade[1], fade[2]]).toEqual([5, 0, 0]);
 	});
 });

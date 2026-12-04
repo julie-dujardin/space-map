@@ -53,6 +53,7 @@ export const MILKY_WAY_COLUMNS: ColumnSpec[] = [
 	float64('distance_upper', 8311),
 	dict('distance_method', 'dynamical'),
 	dict('distance_source', SOURCE),
+	float64('adopted_distance', 8277),
 	dict('morphological_type', 'SAB(rs)bc'),
 	dict('morphology_source', SOURCE),
 	...bounded('stellar_mass', 5.04e10, 4.52e10, 5.47e10),

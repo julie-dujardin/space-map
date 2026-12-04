@@ -187,6 +187,19 @@ export function starPlace(row: TableRow, orbit: TableRow | null): StarPlace | nu
 	return { ra, dec, distancePc, tree, scene: [s.x, s.y, s.z] };
 }
 
+/** Where a galaxy (Redshift) or a star cluster (Population) is drawn: at its
+ *  `adopted_distance` along its `ra` and `dec`, which the tree does not move.
+ *  Null where it has no adopted distance. */
+export function adoptedPlace(row: TableRow): StarPlace | null {
+	const distancePc = positiveNumber(row, 'adopted_distance');
+	const ra = row.number('ra');
+	const dec = row.number('dec');
+	if (distancePc === null || ra === null || dec === null) return null;
+	const tree = icrsToTree(ra, dec, distancePc);
+	const s = treeToScene(tree[0], tree[1], tree[2], { x: 0, y: 0, z: 0 });
+	return { ra, dec, distancePc, tree, scene: [s.x, s.y, s.z] };
+}
+
 /** Gaia G from Johnson V and B − V, else from Hp; null where neither. */
 export function gEstimate(v: number | null, bv: number | null, hp: number | null): number | null {
 	if (v !== null && bv !== null) return v + poly(clamp(bv, B_V_RANGE), G_MINUS_V);

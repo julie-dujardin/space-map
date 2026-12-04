@@ -36,17 +36,17 @@ import { installOutputDither } from './output-dither';
  *  zoomed past it: see `SceneRenderer.updateDepthFar`. */
 export const CAMERA_FAR_DEFAULT = 100000;
 
-/** Farthest the camera goes from its target while the stars can draw,
- *  100 kpc. The Milky Way's disc fits in the view from there. */
+/** Farthest the camera goes from its target while the stars can draw and
+ *  the export has no galaxy tree, 100 kpc. The Milky Way's disc fits in the
+ *  view from there. With galaxies the starfield gives the reach. */
 export const CAMERA_MAX_DISTANCE = 1e5 * PC_SCENE;
 
 /** Farthest the camera goes from its target when no stars can draw,
  *  0.5 ly: the map stays inside the solar system. */
 export const SOLAR_MAX_DISTANCE = 31_620.5 * AU_SCALE;
 
-/** Far plane under reversed-Z, 1 Mpc. Every star is nearer than this from the
- *  farthest zoom. Reversed-Z precision is relative to distance and does not
- *  depend on far. */
+/** Far plane under reversed-Z, 1 Mpc. A star or a galaxy past it draws on it.
+ *  Reversed-Z precision is relative to distance and does not depend on far. */
 export const CAMERA_FAR_REVERSED = 1e6 * PC_SCENE;
 
 /** Reversed-Z needs EXT_clip_control, probed before renderer creation so the

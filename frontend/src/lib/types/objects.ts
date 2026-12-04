@@ -247,6 +247,10 @@ export interface StarAnchor {
 	tree: [number, number, number] | null;
 	/** Absolute G as the render tree rounds it; null when the record has none. */
 	absMag: number | null;
+	/** A galaxy or a star cluster: the render class (`galaxy`, `star_cluster`)
+	 *  of its row, which a tree holds at `tree` (pc) and which gives the point
+	 *  its magnitude and colour. Absent for a star, whose row has `absMag`. */
+	rowClass?: string;
 	/** The ID that draws its light: its own, the primary of a node, or for a
 	 *  held star its node, whose primary it is when the node is resolved. A
 	 *  held host that takes over its point draws its own and the point's. */

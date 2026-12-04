@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { bpRpFromTeff, photosphereColour, planckianRgb, starColours, teffFromBpRp } from './colour';
+import {
+	bpRpFromTeff,
+	galaxyColours,
+	galaxyTeff,
+	photosphereColour,
+	planckianRgb,
+	starColours,
+	teffFromBpRp
+} from './colour';
 
 describe('star colour', () => {
 	it('prefers photospheric temperature, then photometry, then neutral white', () => {
@@ -57,5 +65,32 @@ describe('BP−RP from Teff', () => {
 		expect(bpRpFromTeff(5745)).toBeCloseTo(0.8275, 9);
 		expect(bpRpFromTeff(40000)).toBe(-0.12);
 		expect(bpRpFromTeff(1000)).toBe(5.1);
+	});
+});
+
+describe('galaxy colours', () => {
+	it('draws early types red, spirals white to yellow and irregulars blue', () => {
+		const out = galaxyColours(new Float32Array([0.77, 0.52, 0.2]), new Uint8Array(9));
+		const [early, spiral, irregular] = [0, 3, 6].map((i) => [...out.subarray(i, i + 3)]);
+		expect(early[0]).toBe(255);
+		expect(early[2]).toBeLessThan(early[1]);
+		expect(early[1]).toBeLessThan(200);
+		expect(spiral[0]).toBe(255);
+		expect(spiral[2]).toBeGreaterThan(200);
+		expect(irregular[2]).toBe(255);
+		expect(irregular[0]).toBeLessThan(irregular[2]);
+	});
+
+	it('is white for no colour and holds the nearest end outside the palette', () => {
+		const out = galaxyColours(new Float32Array([NaN, 5, 1.2, -3, -0.1]), new Uint8Array(15));
+		expect([...out.subarray(0, 3)]).toEqual([255, 255, 255]);
+		expect([...out.subarray(3, 6)]).toEqual([...out.subarray(6, 9)]);
+		expect([...out.subarray(9, 12)]).toEqual([...out.subarray(12, 15)]);
+	});
+
+	it('interpolates the palette temperature between its rows', () => {
+		expect(galaxyTeff(0.2)).toBe(11000);
+		expect(galaxyTeff(0.34)).toBeCloseTo(8750, 6);
+		expect(galaxyTeff(9)).toBe(3000);
 	});
 });

@@ -118,6 +118,8 @@ export class LiteGalaxySky implements MilkyWayGlow {
 	private cubeShown = false;
 	private readonly cubeRays = { axes: new Matrix3(), lens: null as unknown as ViewRays['lens'] };
 	private readonly fade = new SwitchFade(false, FADE_MS);
+	/** The glow's share in the last frame. */
+	private share = 0;
 	private readonly sceneToTree = new Matrix4();
 	private readonly buffer = new Vector2();
 	private at: Vec3 = [0, 0, 0];
@@ -201,6 +203,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		rays.set(frame.camera, this.sceneToTree);
 		this.fade.step(frame.drawing, frame.dtMs);
 		const share = this.fade.share * frame.share;
+		this.share = share;
 		const join = joinShare(Math.hypot(...this.at));
 		const marched = share * join;
 		const exposure = SUN_EXPOSURE * this.gain * this.calibration;
@@ -268,7 +271,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 	get modelInView(): boolean {
 		return (
 			this.load.phase === 'ready' &&
-			this.fade.share > 0 &&
+			this.share > 0 &&
 			joinShare(Math.hypot(...this.at)) >= LABEL_JOIN_SHARE
 		);
 	}

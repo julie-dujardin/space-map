@@ -153,6 +153,7 @@ function makeStarPoint(): Points {
 	geometry.setAttribute('starColour', new BufferAttribute(colour, 3, true));
 	const bound = dustBounds([SUN_BP_RP], [SUN_ABS_G], new Uint8Array(1));
 	geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
+	geometry.setAttribute('fadeSize', new Float32BufferAttribute([0], 1));
 	const material = makeStarMaterial(starUniforms());
 	material.uniforms.uFade.value = 1;
 	const points = new Points(geometry, material);

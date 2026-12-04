@@ -6,8 +6,11 @@ import {
 	boxMagnitude,
 	childCentre,
 	icrsToTree,
+	knownOffsets,
+	nodeOrigin,
 	sceneToTree,
 	treeMatrixElements,
+	treeScale,
 	treeToScene
 } from './tree';
 
@@ -69,5 +72,44 @@ describe('tree frame', () => {
 		expect(v.x).toBeCloseTo(want.x - 3, 6);
 		expect(v.y).toBeCloseTo(want.y + 4, 6);
 		expect(v.z).toBeCloseTo(want.z - 5, 6);
+	});
+});
+
+describe('a tree in another unit', () => {
+	it('takes parsecs and megaparsecs, and no unit it does not know', () => {
+		expect(treeScale('pc')).toBe(1);
+		expect(treeScale('Mpc')).toBe(1e6);
+		expect(treeScale('kpc')).toBeNull();
+	});
+
+	it('scales the frame by its unit', () => {
+		const pc = treeToScene(2e6, 0, -1e6, { x: 0, y: 0, z: 0 });
+		const mpc = treeToScene(2, 0, -1, { x: 0, y: 0, z: 0 }, 1e6);
+		expect(mpc.x).toBeCloseTo(pc.x, 0);
+		expect(mpc.z).toBeCloseTo(pc.z, 0);
+		const back = sceneToTree(mpc.x, mpc.y, mpc.z, 1e6);
+		expect(back[0]).toBeCloseTo(2, 12);
+		expect(back[2]).toBeCloseTo(-1, 12);
+		const m = new Matrix4().fromArray(treeMatrixElements([0, 0, 0], [], 1e6));
+		const v = new Vector3(2, 0, -1).applyMatrix4(m);
+		expect(v.x / mpc.x).toBeCloseTo(1, 12);
+	});
+});
+
+describe("where a node's offsets start", () => {
+	it('is the centre by default', () => {
+		expect(nodeOrigin([5, -5, 1], 2, undefined)).toEqual([5, -5, 1]);
+		expect(nodeOrigin([5, -5, 1], 2, 'centre')).toEqual([5, -5, 1]);
+	});
+
+	it('is the point of the box nearest the barycentre, which is the barycentre inside it', () => {
+		expect(nodeOrigin([5, -5, 1], 2, 'nearest-to-origin')).toEqual([3, -3, 0]);
+		expect(nodeOrigin([1, 1, 1], 8, 'nearest-to-origin')).toEqual([0, 0, 0]);
+	});
+
+	it('refuses a rule it does not know', () => {
+		expect(() => nodeOrigin([0, 0, 0], 1, 'corner')).toThrow();
+		expect(knownOffsets('corner')).toBe(false);
+		expect([undefined, 'centre', 'nearest-to-origin'].every(knownOffsets)).toBe(true);
 	});
 });

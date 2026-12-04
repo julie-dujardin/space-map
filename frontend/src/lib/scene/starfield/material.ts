@@ -6,7 +6,13 @@
  * limit does not pop in. Dust (`scene/dust`) changes the magnitude and colour
  * before the limit test, so a star that dust hides also leaves the pick pass.
  * The limit is the dots' (`dotLimit` in `band.ts`): away from the Sun it is
- * set by the glow's exposure.
+ * set by the glow's exposure. A galaxy's limit is the galaxy tree's
+ * (`galaxyLimitMag`).
+ *
+ * A star cluster's point fades out as its half-light radius grows on the sky
+ * (`clusterPointShare`). There its members are resolved and carry its light.
+ * One row, the Milky Way's point, takes a share of its light: it takes over
+ * from the glow far from the Galactic centre (`milkyWayPointShare`).
  */
 
 import {
@@ -69,6 +75,21 @@ const CORE_AT_LIMIT = 0.06;
 /** Dot diameter (CSS px) of every star whose core is not yet full. */
 const DOT_PX = 2.5;
 const MAX_DOT_PX = 14;
+/** Angular half-light radius (radians) of a cluster under which its point
+ *  draws whole, and over which it draws nothing. */
+export const CLUSTER_WHOLE_RAD = (0.1 * Math.PI) / 180;
+export const CLUSTER_GONE_RAD = (0.5 * Math.PI) / 180;
+
+/** Share (0 to 1) of a cluster's light in its point, with half-light radius
+ *  `sizePc` seen from `distancePc`. The vertex shader has the same function. */
+export function clusterPointShare(sizePc: number, distancePc: number): number {
+	const theta = sizePc / Math.max(distancePc, 1e-9);
+	const t = Math.min(
+		Math.max((theta - CLUSTER_WHOLE_RAD) / (CLUSTER_GONE_RAD - CLUSTER_WHOLE_RAD), 0),
+		1
+	);
+	return 1 - t * t * (3 - 2 * t);
+}
 /** Rows a node hides at once (`uHidden`): exact stars past this draw twice. */
 export const HIDDEN_ROWS = 8;
 const HIDDEN_VECTORS = HIDDEN_ROWS / 4;
@@ -94,7 +115,10 @@ uniform highp vec3 uDustOrigin;
 uniform highp float uDustShare;
 uniform highp float uDustNode;
 uniform highp vec3 uStarBase;
+uniform int uShareRow;
+uniform float uRowShare;
 attribute float mag;
+attribute float fadeSize;
 attribute vec3 starColour;
 attribute float dustBound;
 varying vec3 vColour;
@@ -126,6 +150,11 @@ void main() {
 		return;
 	}
 	float fade = smoothstep(0.0, ${FADE_MAG.toFixed(1)}, above) * uFade;
+	// A cluster's half-light radius in pc; 0 for a row that never fades (clusterPointShare).
+	if (fadeSize > 0.0) {
+		fade *= 1.0 - smoothstep(${CLUSTER_WHOLE_RAD.toExponential(6)}, ${CLUSTER_GONE_RAD.toExponential(6)}, fadeSize / max(pc, 1e-9));
+	}
+	if (gl_VertexID == uShareRow) fade *= uRowShare;
 	// Energy relative to a star at the limit. Past a full core, the dot grows.
 	float energy = ${CORE_AT_LIMIT.toFixed(3)} * exp2(above * ${(0.4 * CONTRAST * Math.log2(10)).toFixed(5)});
 	float core = min(energy, 1.0);
@@ -196,7 +225,10 @@ export function makeStarMaterial(shared: StarUniforms, floor = NO_FLOOR): Shader
 			// Tree position that `position` starts from.
 			uStarBase: { value: new Vector3() },
 			// Rows drawn on their own, -1 for none.
-			uHidden: { value: new Int32Array(HIDDEN_ROWS).fill(-1) }
+			uHidden: { value: new Int32Array(HIDDEN_ROWS).fill(-1) },
+			// The row that draws `uRowShare` of its light, -1 for none.
+			uShareRow: { value: -1 },
+			uRowShare: { value: 1 }
 		},
 		vertexShader: starVertexShader(),
 		fragmentShader: FRAGMENT,

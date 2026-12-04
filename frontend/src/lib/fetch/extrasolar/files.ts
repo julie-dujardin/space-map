@@ -39,6 +39,11 @@ export interface ExtrasolarTable {
 	distribution?: string;
 }
 
+/** The render trees: the Milky Way's stars and star clusters, and the galaxies
+ *  with the star clusters of other galaxies. */
+export const MILKY_WAY_TREE = 'mw';
+export const GALAXY_TREE = 'gx';
+
 /** One render tree, an octree of nodes cut by visibility range. */
 export interface ExtrasolarTree {
 	token: string;
@@ -50,6 +55,9 @@ export interface ExtrasolarTree {
 	/** Centre and half size of the root box, in `units`. */
 	centre: [number, number, number];
 	half_size: number;
+	/** Where a row's offsets start: `centre` of its node (also when absent), or
+	 *  `nearest-to-origin`, the point of the node's box nearest the barycentre. */
+	offsets?: string;
 	/** Rows a full node holds. */
 	node_rows: number;
 	/** Apparent magnitude the stored visibility ranges are for. */

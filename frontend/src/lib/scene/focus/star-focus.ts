@@ -3,6 +3,7 @@ import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { pointOf } from '#lib/fetch/extrasolar/systems.ts';
 import {
+	POPULATION_SLUG,
 	SYSTEM_SLUG,
 	astrometricOrbit,
 	homeRow,
@@ -13,6 +14,7 @@ import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
 import { planeView } from '#lib/scene/exoplanets/view.ts';
 import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
 import {
+	adoptedPlace,
 	drawnAbsoluteG,
 	renderBpRp,
 	starPlace,
@@ -43,16 +45,24 @@ export function extrasolarView(body: PositionedBody): {
 }
 
 /** The starfield draws extrasolar bodies at their catalogue positions. A
- *  resolved system, a held star or a galaxy has a place but no point, so it
- *  draws nothing, and has no radius for the camera to frame: a held star takes
- *  its radius where its system draws it (`holdStarSystem`). The Metadata row
- *  gives the radius and says whether the object bundles hold a localized entry. */
+ *  resolved system or a held star has a place but no point, so it draws
+ *  nothing, and has no radius for the camera to frame: a held star takes its
+ *  radius where its system draws it (`holdStarSystem`). A galaxy or a star
+ *  cluster is at its adopted distance, and its point is its row of a render
+ *  tree, found by place and class. The Metadata row gives the radius and says
+ *  whether the object bundles hold a localized entry. */
 export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
 	const home = homeRow(record);
 	const orbit = astrometricOrbit(record);
-	const place = home ? starPlace(home, orbit) : null;
-	const pointless = record.home === SYSTEM_SLUG || isGalaxy(record);
-	const radiusKm = pointless ? null : starRadiusKm(record.metadata);
+	const rowClass = isGalaxy(record)
+		? 'galaxy'
+		: record.home === POPULATION_SLUG
+			? 'star_cluster'
+			: undefined;
+	const star = home !== null && rowClass === undefined;
+	const place = home && (rowClass ? adoptedPlace(home) : starPlace(home, orbit));
+	const pointless = record.home === SYSTEM_SLUG;
+	const radiusKm = pointless || rowClass !== undefined ? null : starRadiusKm(record.metadata);
 	const data: BodyData = {
 		id: extrasolarObjectId(record.id),
 		name: record.metadata.name,
@@ -80,11 +90,12 @@ export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
 			record,
 			scene: place?.scene ?? null,
 			tree: pointless ? null : (place?.tree ?? null),
-			absMag: home ? drawnAbsoluteG(home, orbit) : null,
+			absMag: star ? drawnAbsoluteG(home, orbit) : null,
+			...(rowClass && { rowClass }),
 			point: pointOf(record),
-			colour: home ? renderBpRp(home) : null,
+			colour: star ? renderBpRp(home) : null,
 			radiusKm,
-			teff: home ? starTeff(home) : null
+			teff: star ? starTeff(home) : null
 		}
 	};
 }

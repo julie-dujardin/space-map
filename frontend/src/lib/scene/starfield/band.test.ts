@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
 	BASE_LIMIT_MAG,
+	GALAXY_EXPOSURE_PC,
+	GALAXY_MAX_LIMIT_MAG,
 	GLOW_CUT_MAG,
 	GLOW_EXPOSURE_FROM_PC,
 	GLOW_EXPOSURE_FULL_PC,
+	MILKY_WAY_POINT_FROM_PC,
+	MILKY_WAY_POINT_FULL_PC,
 	PREFETCH_AU,
 	RELEASE_AU,
 	STARS_IN_AU,
 	STARS_OUT_AU,
 	boxDrawMag,
 	dotLimit,
+	galaxyLimitMag,
 	glowExposureShare,
 	glowLimitMag,
+	milkyWayPointShare,
 	starsTakeSky,
 	targetLimitMag
 } from './band';
@@ -87,5 +93,44 @@ describe('the limit of a dot', () => {
 						// The box's brightest star draws iff the limit is past what it needs.
 						expect(magnitude < dotLimit(limit, share, glow)).toBe(limit > needs);
 					}
+	});
+});
+
+describe("the galaxies' limit", () => {
+	it("is the stars' base limit up to its distance, then rises 5 mag a decade to its cap", () => {
+		expect(galaxyLimitMag(1)).toBe(BASE_LIMIT_MAG);
+		expect(galaxyLimitMag(GALAXY_EXPOSURE_PC)).toBe(BASE_LIMIT_MAG);
+		expect(galaxyLimitMag(10 * GALAXY_EXPOSURE_PC)).toBeCloseTo(BASE_LIMIT_MAG + 5, 12);
+		expect(galaxyLimitMag(1e6 * GALAXY_EXPOSURE_PC)).toBe(GALAXY_MAX_LIMIT_MAG);
+	});
+
+	it("shows a galaxy as bright at the view's own distance at every scale under the cap", () => {
+		const shown = (viewPc: number, absolute: number) =>
+			absolute + 5 * Math.log10(viewPc / 10) < galaxyLimitMag(viewPc);
+		const edge = BASE_LIMIT_MAG + 5 - 5 * Math.log10(GALAXY_EXPOSURE_PC);
+		const capPc = GALAXY_EXPOSURE_PC * 10 ** ((GALAXY_MAX_LIMIT_MAG - BASE_LIMIT_MAG) / 5);
+		for (const view of [1, 0.3, 0.05].map((k) => k * capPc)) {
+			expect(shown(view, edge - 0.5)).toBe(true);
+			expect(shown(view, edge + 0.5)).toBe(false);
+		}
+	});
+});
+
+describe("the Milky Way's point", () => {
+	it('takes none of the light within 100 kpc of the centre and all of it past 300 kpc', () => {
+		for (const d of [0, 8_277, 50_000, MILKY_WAY_POINT_FROM_PC])
+			expect(milkyWayPointShare(d)).toBe(0);
+		for (const d of [MILKY_WAY_POINT_FULL_PC, 1e6, 1e10]) expect(milkyWayPointShare(d)).toBe(1);
+		expect(milkyWayPointShare((MILKY_WAY_POINT_FROM_PC + MILKY_WAY_POINT_FULL_PC) / 2)).toBe(0.5);
+	});
+
+	it('rises smoothly between, so the glow keeps the rest', () => {
+		let last = 0;
+		for (let d = MILKY_WAY_POINT_FROM_PC; d <= MILKY_WAY_POINT_FULL_PC; d += 1_000) {
+			const share = milkyWayPointShare(d);
+			expect(share).toBeGreaterThanOrEqual(last);
+			expect(share - last).toBeLessThan(0.008);
+			last = share;
+		}
 	});
 });

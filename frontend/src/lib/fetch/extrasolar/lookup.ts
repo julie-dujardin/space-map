@@ -409,6 +409,8 @@ export const POINT_SOURCE_SLUG = 'point-source';
 export const SYSTEM_SLUG = 'system';
 /** The home table of a galaxy. */
 export const REDSHIFT_SLUG = 'redshift';
+/** The home table of a star cluster. */
+export const POPULATION_SLUG = 'population';
 
 /** The ID of the primary point of a star system node. A point that holds
  *  several stars is its own primary. Null for an ID that is not a node. */

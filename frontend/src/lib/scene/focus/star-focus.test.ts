@@ -141,10 +141,11 @@ describe('a focused stellar photosphere', () => {
 describe('the body of a galaxy', () => {
 	const body = makeStarBody(galaxyRecord());
 
-	it('has the place of its point, and no point, light or sphere', () => {
-		const { scene, tree, absMag, radiusKm, teff, colour } = body.extrasolar!;
+	it('is at its adopted distance, and takes its light from its row of a render tree', () => {
+		const { scene, tree, rowClass, absMag, radiusKm, teff, colour } = body.extrasolar!;
 		expect(Math.hypot(...scene!) / PC_SCENE).toBeCloseTo(8277, 3);
-		expect(tree).toBeNull();
+		expect(Math.hypot(...tree!)).toBeCloseTo(8277, 6);
+		expect(rowClass).toBe('galaxy');
 		expect([absMag, radiusKm, teff, colour]).toEqual([null, null, null, null]);
 		expect(body.data.id).toBe(`x-${galaxyRecord().id}`);
 		expect(body.data.hasLocalized).toBe(true);

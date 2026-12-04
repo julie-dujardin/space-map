@@ -1867,11 +1867,12 @@ export class SceneRenderer {
 	};
 
 	/** Without stars to draw, the camera stays inside the solar system. Until
-	 *  the starfield knows, the camera goes no farther out than it is. */
+	 *  the starfield knows, the camera goes no farther out than it is. With
+	 *  galaxies it goes out to their tree's reach. */
 	private maxCameraDistance(): number {
 		switch (this.starfield.availability()) {
 			case 'yes':
-				return CAMERA_MAX_DISTANCE;
+				return this.starfield.galaxyReach() ?? CAMERA_MAX_DISTANCE;
 			case 'no':
 				return SOLAR_MAX_DISTANCE;
 			case 'unknown':

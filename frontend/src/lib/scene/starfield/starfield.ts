@@ -1,28 +1,39 @@
 /**
- * The stars of the Milky Way render tree. Nodes load and unload as the camera
- * moves.
+ * The stars, galaxies and star clusters of the render trees. Each tree has a
+ * walk of its own; its nodes load and unload as the camera moves.
  *
- * A node holds the stars of its box that stay visible from farthest away. The
- * magnitude of a box is the apparent magnitude, seen from the camera, of the
- * brightest star that the box can hold (`boxMagnitude`). No star of the box is
- * brighter. The magnitude of a parent is never above the magnitudes of its
- * children, so the walk reaches each child through its parent.
+ * A node holds the objects of its box that stay visible from farthest away.
+ * The magnitude of a box is the apparent magnitude, seen from the camera, of
+ * the brightest object that the box can hold (`boxMagnitude`). No object of
+ * the box is brighter. The magnitude of a parent is never above the
+ * magnitudes of its children, so the walk reaches each child through its
+ * parent.
  *
  * The walk takes the boxes under the limit magnitude, brightest first, until
  * the point budget is full. The first box that the budget leaves out sets the
- * drawn limit to its magnitude. Thus that box holds no star bright enough to
- * show, and nothing pops in when it loads later. A box that can hold a very
- * bright star loads whatever the budget. While boxes are still on their way
- * the limit rises no higher than the brightest of them, so a sky that loads
- * does not flash brighter than it will be. A limit already higher stays: to
- * lower it would dim the whole sky on each zoom in.
+ * drawn limit to its magnitude. Thus that box holds no object bright enough
+ * to show, and nothing pops in when it loads later. A box that can hold a
+ * very bright object loads whatever the budget. While boxes are still on
+ * their way the limit rises no higher than the brightest of them, so a sky
+ * that loads does not flash brighter than it will be. A limit already higher
+ * stays: to lower it would dim the whole sky on each zoom in.
  *
- * The limit increases with the camera's distance from the barycentre, as an
- * exposure does. Near the Sun the sky stays as light as the skybox it takes
- * over from, and a zoom on another star keeps that star's sky. Away from the
- * Sun the dots move onto the glow's exposure (`band.ts`): the glow holds the
- * catalogue's light, so only the stars bright enough at that exposure draw,
- * and the walk fetches only the boxes that hold them.
+ * The Milky Way tree (`mw`, parsecs) holds the stars and the Milky Way's star
+ * clusters. Its limit increases with the camera's distance from the
+ * barycentre, as an exposure does. Near the Sun the sky stays as light as the
+ * skybox it takes over from, and a zoom on another star keeps that star's sky.
+ * Away from the Sun the dots move onto the glow's exposure (`band.ts`): the
+ * glow holds the catalogue's light, so only the stars bright enough at that
+ * exposure draw, and the walk fetches only the boxes that hold them.
+ *
+ * The galaxy tree (`gx`, megaparsecs) holds the galaxies and the star
+ * clusters of other galaxies. A galaxy draws at its W1 on the stars' V scale
+ * (`GALAXY_RANGE_LIMIT_V`). Its limit rises with the camera's distance from
+ * its target up to a cap (`galaxyLimitMag`), so the Local Group shows its
+ * dwarfs and a survey's cone does not burn out. It takes the point budget
+ * that the stars leave, and at least a share of it. Far from the Galactic
+ * centre the Milky Way's own point takes its light from the glow
+ * (`milkyWayPointShare`).
  *
  * Inside the solar system the skybox is the sky. The starfield loads the
  * naked-eye sky there once the boot is over, so the stars are in when the
@@ -31,12 +42,13 @@
  * farther one the skybox fades out (`band.ts`): it is the sky seen from the
  * Sun. The stars take the sky there, and each node fades in as it comes.
  *
- * Loaded nodes stay in a cache with a byte budget. The node wanted least
- * recently goes first. Each drawn node is one `Points` in tree coordinates
- * (pc, ICRS axes), under a group that takes them to the floating-origin scene.
+ * Loaded nodes of every tree share a cache with a byte budget. The node wanted
+ * least recently goes first. Each drawn node is one `Points` in its tree's
+ * coordinates, under a group per tree that takes them to the floating-origin
+ * scene.
  *
- * A click picks a star as it is drawn: the pick pass draws each node with the
- * same shader and uniforms. A node's ID file loads on the first pick in it.
+ * A click picks an object as it is drawn: the pick pass draws each node with
+ * the same shader and uniforms. A node's ID file loads on the first pick in it.
  */
 
 import {
@@ -55,14 +67,18 @@ import {
 import { Container, nodeInfo, type NodeInfo } from '#lib/fetch/extrasolar/container.ts';
 import {
 	ExtrasolarStaleError,
+	GALAXY_TREE,
+	MILKY_WAY_TREE,
 	extrasolarAllowed,
 	extrasolarPath,
 	fetchExtrasolarFile,
 	fetchExtrasolarMetadata,
 	inSceneCredits,
 	type ExtrasolarCredit,
+	type ExtrasolarMetadata,
 	type ExtrasolarTree
 } from '#lib/fetch/extrasolar/files.ts';
+import { extrasolarLookup, homeRow } from '#lib/fetch/extrasolar/lookup.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { eagerMinorsDone } from '#lib/scene/setup/load-gates.ts';
@@ -76,24 +92,29 @@ import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
 import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
 import {
 	BASE_LIMIT_MAG,
+	GALAXY_RANGE_LIMIT_V,
 	MILKY_WAY_PREFETCH_AU,
 	PREFETCH_AU,
 	RELEASE_AU,
 	boxDrawMag,
 	dotLimit,
+	galaxyLimitMag,
 	glowExposureShare,
 	glowLimitMag,
+	milkyWayPointShare,
 	targetLimitMag,
 	starsTakeSky
 } from './band';
-import { photosphereColour, starColours } from './colour';
+import { galaxyColours, photosphereColour, starColours } from './colour';
 import {
 	FOCUS_FLOOR_MAG,
 	NO_FLOOR,
 	makeStarMaterial,
 	makeStarPickMaterial,
-	starUniforms
+	starUniforms,
+	type StarUniforms
 } from './material';
+import { adoptedPlace } from './record';
 import type { PickDraw } from '#lib/scene/interaction/gpu-pick.ts';
 import type { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
 import type { StarAnchor } from '#lib/types/objects.ts';
@@ -102,18 +123,28 @@ import {
 	boxDistance,
 	boxMagnitude,
 	childCentre,
+	icrsToTree,
+	knownOffsets,
+	nodeOrigin,
 	sceneToTree,
 	treeMatrixElements,
+	treeScale,
 	treeToScene,
 	type Vec3
 } from './tree';
 
-/** The tree the starfield draws. */
-const TREE = 'mw';
+/** The trees the starfield draws, in walk order: the stars take the point
+ *  budget first. */
+const TREES = [MILKY_WAY_TREE, GALAXY_TREE] as const;
 const ROOT = 'r';
 /** Retry key of `metadata.json`. No node has this name. */
 const METADATA = 'metadata.json';
+/** Retry key of the Milky Way's record. */
+const HOME = 'home_galaxy';
 const NO_CREDITS: readonly ExtrasolarCredit[] = [];
+/** Render classes of `metadata.json` that this client reads. */
+const GALAXY_CLASS = 'galaxy';
+const CLUSTER_CLASS = 'star_cluster';
 
 /** A box that can hold a star this bright loads whatever the budget. The
  *  boxes near the camera have magnitudes far below any limit, and a small
@@ -129,7 +160,7 @@ const LIMIT_FALL_MS = 100;
 const NODE_FADE_MS = 400;
 /** Least time between two selections when nothing changed. */
 const SELECT_EVERY_MS = 100;
-/** Most nodes uploaded in one frame. */
+/** Most nodes uploaded in one frame, over every tree. */
 const ADDS_PER_FRAME = 4;
 /** Longest wait for the boot's minor bodies, out of the solar system. */
 const BOOT_GATE_MS = 10_000;
@@ -138,13 +169,17 @@ const BOOT_GATE_MS = 10_000;
 const PRELOAD_LIMIT_MAG = 6.5;
 /** Node fetches at once inside the solar system, where they are not the view. */
 const PRELOAD_FETCHES = 2;
+/** The galaxy walk's least share of the point budget, whatever the stars take. */
+const GALAXY_LEAST_POINTS = 0.25;
+/** Sgr A* (ICRS, GRAVITY 2022 distance) in the Milky Way tree, pc. */
+const GALACTIC_CENTRE = icrsToTree(266.41683, -29.00781, 8277);
 /** A magnitude no star reaches, for an exact star with none. */
 const NO_MAGNITUDE = 99;
 /** Time (ms) one frame may spend on CPU rays through the dust. */
 const DUST_RAYS_MS = 2;
 /** First of the transparent objects, because the stars are behind everything. */
 export const STAR_RENDER_ORDER = -1;
-/** Pick ranges: a node's rows, and the point of each exact star. */
+/** Pick ranges: a node's rows, by tree, and the point of each exact star. */
 const NODE_PICK_PREFIX = 'star:';
 const EXACT_PICK_PREFIX = 'star-exact:';
 
@@ -162,16 +197,20 @@ export interface StarfieldBudget {
 /** A drawn node, for picking and focusing. Its `Points` draws the rows of its
  *  file in file order, so a vertex index is a row of the node's ID file. */
 export interface StarNodeView {
+	tree: string;
 	name: string;
 	rows: number;
 	points: Points;
 	container: Container;
 	info: NodeInfo;
+	/** Where the rows' offsets start, in the tree's unit (the tree's `offsets`). */
+	origin: Vec3;
 }
 
 interface Loaded {
 	container: Container;
 	info: NodeInfo;
+	origin: Vec3;
 	geometry: BufferGeometry;
 	bytes: number;
 }
@@ -182,16 +221,18 @@ interface PickRange {
 	material: ShaderMaterial | null;
 }
 
-/** A star a click picked: an exact star, or a row of a drawn node. */
-export type PickedStar = { id: number } | { node: string; row: number };
+/** An object a click picked: an exact star, or a row of a drawn node. */
+export type PickedStar = { id: number } | { tree: string; node: string; row: number };
 
-/** A star drawn on its own at its record's place, with its photosphere. */
+/** A star drawn on its own at its record's place, with its photosphere. A
+ *  galaxy or a star cluster draws once a walk has found its row: `walk`. */
 interface ExactStar {
 	star: StarAnchor;
 	points: Points;
 	surface: Mesh<SphereGeometry, ShaderMaterial> | null;
 	pick: PickRange | null;
 	dust: DustShift;
+	walk: TreeWalk | null;
 }
 
 /** A change of dust column from CPU rays, and the origin it is for. */
@@ -210,7 +251,7 @@ interface StarNode {
 	depth: number;
 	centre: Vec3;
 	half: number;
-	/** Largest visibility range in the node, pc at the tree's limit magnitude. */
+	/** Largest visibility range in the node, at the tree's limit magnitude. */
 	range: number;
 	parent: StarNode | null;
 	children: StarNode[];
@@ -218,8 +259,8 @@ interface StarNode {
 	abort: AbortController | null;
 	data: Loaded | null;
 	points: Points | null;
-	/** The drawn limit over which a star of the box can draw, from the camera
-	 *  at the last selection (`boxDrawMag`). */
+	/** The drawn limit over which an object of the box can draw, from the
+	 *  camera at the last selection (`boxDrawMag`). */
 	magnitude: number;
 	wanted: boolean;
 	lastWantedMs: number;
@@ -227,6 +268,8 @@ interface StarNode {
 	fade: number;
 	/** The row of each exact star in this node, -1 where it has none, by star ID. */
 	hidden: Map<number, number>;
+	/** The row of the Milky Way's point, -1 for none; undefined until looked for. */
+	home: number | undefined;
 	/** Kept while the node is cached. */
 	pick: PickRange | null;
 	ids: { column: Float64Array; bytes: number } | null;
@@ -236,9 +279,21 @@ interface StarNode {
 /** Whether the stars can draw. `unknown` until the tree's metadata is in. */
 export type StarfieldAvailability = 'unknown' | 'yes' | 'no';
 
+/** What the galaxy walk drew in the last frame. */
+export interface GalaxyStats {
+	drawnNodes: number;
+	drawnPoints: number;
+	loading: number;
+	limit: number;
+	targetLimit: number;
+	/** Share of the Milky Way's point that draws. */
+	homeShare: number;
+}
+
 export interface StarfieldStats {
 	drawnNodes: number;
 	drawnPoints: number;
+	/** Over every tree. */
 	cachedNodes: number;
 	cachedBytes: number;
 	loading: number;
@@ -254,6 +309,8 @@ export interface StarfieldStats {
 	active: boolean;
 	/** The starfield's share of the sky. */
 	share: number;
+	/** Null where the export has no galaxy tree. */
+	galaxies: GalaxyStats | null;
 }
 
 const _view = new Vector3();
@@ -268,24 +325,673 @@ function shiftPoint(dust: StarDust, state: DustShift, at: Vec3): void {
 	state.epoch = dust.epoch;
 }
 
-export class StarfieldSystem {
+/** A tree's exposure in a frame: the walk's target limit, and the glow's
+ *  share and limit that the dots move onto (0 and any for no glow). */
+interface Exposure {
+	target: number;
+	glowShare: number;
+	glowLimit: number;
+}
+
+/** What a walk asks of the starfield that holds it. */
+interface WalkHost {
+	readonly pickRegistry: PickRegistry;
+	/** Files are from a newer export than the tab's metadata: load no more. */
+	stale: boolean;
+	markDirty(): void;
+	/** Count bytes into, or out of (negative), the shared cache. */
+	addBytes(bytes: number): void;
+	/** The exact objects, whose rows a node hides. */
+	exactStars(): Iterable<ExactStar>;
+	/** A walk found the row of an exact galaxy or star cluster. */
+	foundRow(exact: ExactStar, walk: TreeWalk, node: StarNode, row: number): void;
+}
+
+/**
+ * The walk of one render tree: its nodes, the ones it draws, and the drawn
+ * limit. Rows are in the tree's unit (`scale` parsecs).
+ */
+class TreeWalk {
 	/** Tree coordinates to the floating-origin scene. */
+	readonly group: Group;
+	readonly scale: number;
+	readonly nodes = new Map<string, StarNode>();
+	readonly drawn = new Set<StarNode>();
+	readonly root: StarNode;
+	loading = 0;
+	targetLimit = BASE_LIMIT_MAG;
+	/** The limit that the wanted set allows. It is below the target when the budget is full. */
+	allowedLimit = BASE_LIMIT_MAG;
+	/** The drawn limit, eased toward the allowed one from the uniform's first value. */
+	drawnLimit: number;
+	/** Share of the Milky Way's point, shared by every node of the walk. */
+	readonly rowShare = { value: 1 };
+	/** Place of the Milky Way's point in the tree; null while unknown, or in a tree without it. */
+	homePlace: Vec3 | null = null;
+	private readonly retries = new RetryBackoff<string>(() => this.host.markDirty());
+	/** ID files on their way, by node: a second click in the node waits for the same one. */
+	private readonly idLoads = new Map<string, Promise<Float64Array>>();
+	private readonly matrix: number[] = [];
+	private readonly rangeLimitMag: number;
+	/** Added to a galaxy's W1 to put it on the stars' V scale; 0 in a tree without galaxies. */
+	private readonly galaxyOffset: number;
+	private readonly galaxyClass: number | null;
+	private readonly clusterClass: number | null;
+	/** The walk made its group, and removes it on dispose. */
+	private readonly ownsGroup: boolean;
+
+	constructor(
+		readonly name: string,
+		readonly tree: ExtrasolarTree,
+		scale: number,
+		private readonly host: WalkHost,
+		/** The group the walk draws in, or the scene to give it one of its own. */
+		parent: Group | Scene,
+		readonly uniforms: StarUniforms,
+		/** The tree holds the stars: their colours are BP − RP, the dust is in
+		 *  front of them, and their clusters fade where their members draw. */
+		readonly stars: boolean
+	) {
+		this.scale = scale;
+		this.drawnLimit = uniforms.uLimit.value;
+		this.galaxyClass = tree.classes[GALAXY_CLASS] ?? null;
+		this.clusterClass = tree.classes[CLUSTER_CLASS] ?? null;
+		const galaxies = this.galaxyClass !== null;
+		this.rangeLimitMag = galaxies ? GALAXY_RANGE_LIMIT_V : tree.range_limit_mag;
+		this.galaxyOffset = galaxies ? GALAXY_RANGE_LIMIT_V - tree.range_limit_mag : 0;
+		this.ownsGroup = !(parent instanceof Group);
+		if (parent instanceof Group) {
+			this.group = parent;
+		} else {
+			this.group = new Group();
+			this.group.name = `starfield-${name}`;
+			this.group.matrixAutoUpdate = false;
+			this.group.visible = false;
+			parent.add(this.group);
+		}
+		this.root = this.record(ROOT, 0, tree.centre, tree.half_size, Infinity, null);
+	}
+
+	/** Render class number of a class name in this tree; null where it has none. */
+	classOf(name: string): number | null {
+		return this.tree.classes[name] ?? null;
+	}
+
+	setMatrix(focus: Vec3): void {
+		this.group.matrix.fromArray(treeMatrixElements(focus, this.matrix, this.scale));
+		this.group.matrixWorldNeedsUpdate = true;
+	}
+
+	/** Every drawn node. */
+	views(out: StarNodeView[]): void {
+		for (const node of this.drawn) {
+			const view = this.view(node);
+			if (view) out.push(view);
+		}
+	}
+
+	view(node: StarNode): StarNodeView | undefined {
+		const data = node.data;
+		if (!data || !node.points) return undefined;
+		return {
+			tree: this.name,
+			name: node.name,
+			rows: data.container.rows,
+			points: node.points,
+			container: data.container,
+			info: data.info,
+			origin: data.origin
+		};
+	}
+
+	pickDraws(out: PickDraw[]): void {
+		for (const node of this.drawn) {
+			const points = node.points;
+			if (!this.group.visible || !points?.visible || !node.data) continue;
+			node.pick ??= {
+				base: this.host.pickRegistry.allocateRows(this.pickGroup(node), node.data.container.rows),
+				material: null
+			};
+			node.pick.material ??= makeStarPickMaterial(
+				points.material as ShaderMaterial,
+				node.pick.base
+			);
+			out.push({ points, material: node.pick.material });
+		}
+	}
+
+	/** The pick group of a node's rows. A Milky Way tree's group has no tree name. */
+	private pickGroup(node: StarNode): string {
+		const tree = this.name === MILKY_WAY_TREE ? '' : `${this.name}/`;
+		return NODE_PICK_PREFIX + tree + node.name;
+	}
+
+	/** The node of a pick group of this walk; null for another walk's. */
+	pickedNode(groupId: string): string | null {
+		const tree = this.name === MILKY_WAY_TREE ? '' : `${this.name}/`;
+		const prefix = NODE_PICK_PREFIX + tree;
+		if (!groupId.startsWith(prefix)) return null;
+		const name = groupId.slice(prefix.length);
+		return name.includes('/') ? null : name;
+	}
+
+	/** The ID of a row. A node's ID file loads on the first pick in it and
+	 *  stays while the node is cached. */
+	async rowId(name: string, row: number): Promise<number> {
+		const ids = this.nodes.get(name)?.ids?.column ?? (await this.idsOf(name));
+		const id = ids[row];
+		if (!id) throw new Error(`[starfield] row ${row} of node ${this.name}/${name} has no ID`);
+		return id;
+	}
+
+	private idsOf(name: string): Promise<Float64Array> {
+		let load = this.idLoads.get(name);
+		if (!load) {
+			load = this.loadIds(name).finally(() => this.idLoads.delete(name));
+			this.idLoads.set(name, load);
+		}
+		return load;
+	}
+
+	private async loadIds(name: string): Promise<Float64Array> {
+		const tree = this.tree;
+		const container = await fetchExtrasolarFile(extrasolarPath(tree.ids, { name }), tree.token, {
+			priority: 'high'
+		});
+		const node = this.nodes.get(name);
+		const rows = node?.data?.container.rows;
+		if (rows !== undefined && container.rows !== rows) {
+			throw new Error(
+				`[starfield] ID file of node ${this.name}/${name} has ${container.rows} rows, not ${rows}`
+			);
+		}
+		const column = container.ids('id');
+		if (node?.data && !node.ids) {
+			node.ids = { column, bytes: container.buffer.byteLength };
+			this.host.addBytes(container.buffer.byteLength);
+		}
+		return column;
+	}
+
+	/** Scene position (barycentre origin, scene units) of a row of a loaded
+	 *  node. Its float32 offset limits it to about 2^-24 of the offset; a close
+	 *  approach takes the record's position. */
+	rowPosition(name: string, row: number): Vec3 | null {
+		const data = this.nodes.get(name)?.data;
+		if (!data || row < 0 || row >= data.container.rows) return null;
+		const at = data.geometry.getAttribute('position').array as Float32Array;
+		const [ox, oy, oz] = data.origin;
+		const p = treeToScene(
+			ox + at[3 * row],
+			oy + at[3 * row + 1],
+			oz + at[3 * row + 2],
+			{ x: 0, y: 0, z: 0 },
+			this.scale
+		);
+		return [p.x, p.y, p.z];
+	}
+
+	drawnPoints(): number {
+		let points = 0;
+		for (const node of this.drawn) points += node.data?.container.rows ?? 0;
+		return points;
+	}
+
+	/** True while nodes the view wants are still on their way. */
+	loadingData(): boolean {
+		if (this.loading > 0) return true;
+		for (const node of this.nodes.values()) {
+			if (!node.wanted || this.retries.waiting(node.name)) continue;
+			if (!node.data || !node.points) return true;
+		}
+		return false;
+	}
+
+	/** True while a frame would change what draws. */
+	busy(): boolean {
+		if (this.drawn.size === 0) return false;
+		if (Math.abs(this.drawnLimit - this.allowedLimit) > 0.01) return true;
+		for (const node of this.drawn) {
+			if (node.fade !== (node.wanted ? 1 : 0)) return true;
+			if (node.wanted && node.data && !node.points) return true;
+		}
+		return false;
+	}
+
+	/** Nothing loads any more: every node fades out. The loaded ones stay in the cache. */
+	dropWalk(): void {
+		for (const node of this.nodes.values()) {
+			node.wanted = false;
+			node.abort?.abort();
+		}
+	}
+
+	/**
+	 * Walk the loaded tree from the root, brightest box first, with the camera
+	 * at `cam` (tree units). Takes at most `budget` points, and loads while the
+	 * walk's and the other walks' fetches (`loadingElsewhere`) stay under
+	 * `fetches`. Returns the points the wanted nodes hold.
+	 */
+	select(
+		cam: Vec3,
+		exposure: Exposure,
+		budget: number,
+		reach: number,
+		fetches: number,
+		loadingElsewhere: number,
+		priority: RequestPriority,
+		nowMs: number
+	): number {
+		const root = this.root;
+		for (const node of this.nodes.values()) node.wanted = false;
+		const pending = this.pendingPlaces();
+
+		const magnitude = (node: StarNode) => {
+			if (node === root) return -Infinity;
+			// An exact object takes its light from its row, so a box that may
+			// hold the row loads whatever the limit and the budget.
+			if (pending.some((p) => boxDistance(p, node.centre, node.half) <= node.half * 1e-6)) {
+				return -Infinity;
+			}
+			const near = boxDistance(cam, node.centre, node.half);
+			const brightest = boxMagnitude(near, node.range, this.rangeLimitMag);
+			return boxDrawMag(brightest, exposure.glowShare, exposure.glowLimit);
+		};
+		const heap = new NodeHeap();
+		root.magnitude = magnitude(root);
+		heap.push(root);
+		let points = 0;
+		let allowed = exposure.target;
+		const wanted: StarNode[] = [];
+		// The brightest box still on its way. None is, once the export is stale.
+		let coming = Infinity;
+		const loadable = (node: StarNode) => !this.host.stale && !this.retries.waiting(node.name);
+		for (let node = heap.pop(); node; node = heap.pop()) {
+			if (node.magnitude > reach) break;
+			// Rows are known once a node is in; until then a full node is assumed.
+			const rows = node.data?.container.rows ?? this.tree.node_rows;
+			if (points + rows > budget && node.magnitude > MUST_LOAD_MAG) {
+				allowed = node.magnitude;
+				break;
+			}
+			points += rows;
+			node.wanted = true;
+			node.lastWantedMs = nowMs;
+			wanted.push(node);
+			if (!node.data && coming === Infinity && loadable(node)) coming = node.magnitude;
+			for (const child of node.children) {
+				child.magnitude = magnitude(child);
+				heap.push(child);
+			}
+		}
+		// The rows under a box are known once it is in, so the budget's cut comes
+		// late. Until then the limit rises no higher than the boxes that are in.
+		this.allowedLimit = Math.min(allowed, Math.max(coming, this.allowedLimit));
+
+		for (const node of wanted) {
+			// Files of a newer export than the tab's metadata: the walk still shrinks, and loads no more.
+			if (this.host.stale || this.loading + loadingElsewhere >= fetches) break;
+			if (node.state === 'idle' && !this.retries.waiting(node.name)) this.load(node, priority);
+		}
+		for (const node of this.nodes.values()) {
+			if (node.state !== 'loading' || node.wanted) continue;
+			if (node.magnitude > Math.min(allowed, reach) + ABORT_MARGIN_MAG || !node.parent?.wanted) {
+				node.abort?.abort();
+			}
+		}
+		for (const node of wanted) if (node.data) this.drawn.add(node);
+		return points;
+	}
+
+	/** Places (tree units) of the exact galaxies and star clusters of a class
+	 *  of this tree whose row no walk has found yet. */
+	private pendingPlaces(): Vec3[] {
+		const out: Vec3[] = [];
+		const s = this.scale;
+		for (const { star, walk } of this.host.exactStars()) {
+			if (walk || star.rowClass === undefined || !star.tree) continue;
+			if (this.classOf(star.rowClass) === null) continue;
+			out.push([star.tree[0] / s, star.tree[1] / s, star.tree[2] / s]);
+		}
+		return out;
+	}
+
+	/** Ease the drawn limit toward the allowed one, and give the dots theirs. */
+	ease(dtMs: number, exposure: Exposure, gain: number): void {
+		const easeMs = this.allowedLimit < this.drawnLimit ? LIMIT_FALL_MS : LIMIT_RISE_MS;
+		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / easeMs) : 1;
+		this.drawnLimit += (this.allowedLimit - this.drawnLimit) * ease;
+		this.uniforms.uLimit.value = dotLimit(this.drawnLimit, exposure.glowShare, exposure.glowLimit);
+		this.uniforms.uGain.value = gain;
+	}
+
+	private load(node: StarNode, priority: RequestPriority): void {
+		const tree = this.tree;
+		node.state = 'loading';
+		this.loading++;
+		const abort = new AbortController();
+		node.abort = abort;
+		fetchExtrasolarFile(extrasolarPath(tree.node, { name: node.name }), tree.token, {
+			signal: abort.signal,
+			priority
+		})
+			.then((container) => {
+				// Disposed, or its parent left the cache meanwhile.
+				if (this.nodes.get(node.name) !== node) return;
+				this.retries.clear(node.name);
+				this.adopt(node, container);
+			})
+			.catch((err: unknown) => {
+				node.state = 'idle';
+				if (abort.signal.aborted) return;
+				if (err instanceof ExtrasolarStaleError) {
+					// The files are from a newer export than the tab's metadata. Load no more.
+					this.host.stale = true;
+					return;
+				}
+				this.retries.fail(node.name);
+				console.warn(`[starfield] node ${this.name}/${node.name} did not load:`, err);
+			})
+			.finally(() => {
+				this.loading--;
+				node.abort = null;
+				this.host.markDirty();
+			});
+	}
+
+	private adopt(node: StarNode, container: Container): void {
+		const info = nodeInfo(container);
+		const origin = nodeOrigin(info.centre, info.half, this.tree.offsets);
+		const rows = container.rows;
+		const x = container.float32('x');
+		const y = container.float32('y');
+		const z = container.float32('z');
+		const position = new Float32Array(3 * rows);
+		for (let i = 0; i < rows; i++) {
+			position[3 * i] = x[i];
+			position[3 * i + 1] = y[i];
+			position[3 * i + 2] = z[i];
+		}
+		const colours = container.float32('colour');
+		const fileMag = container.float32('mag');
+		const kind = container.has('class') ? container.uint8('class') : null;
+		const size = container.has('size') ? container.float32('size') : null;
+		let mag = fileMag;
+		if (this.galaxyOffset !== 0 && kind) {
+			mag = Float32Array.from(fileMag);
+			for (let i = 0; i < rows; i++) if (kind[i] === this.galaxyClass) mag[i] += this.galaxyOffset;
+		}
+		const colour = this.stars
+			? starColours(colours, new Uint8Array(3 * rows))
+			: galaxyColours(colours, new Uint8Array(3 * rows));
+		const bound = this.stars
+			? dustBounds(colours, mag, new Uint8Array(rows))
+			: new Uint8Array(rows);
+		const fadeSize = new Float32Array(rows);
+		if (kind && size) {
+			for (let i = 0; i < rows; i++) {
+				if (kind[i] === this.clusterClass && size[i] > 0) fadeSize[i] = size[i] * this.scale;
+			}
+		}
+		const geometry = new BufferGeometry();
+		geometry.setAttribute('position', new BufferAttribute(position, 3));
+		geometry.setAttribute('mag', new BufferAttribute(mag, 1));
+		geometry.setAttribute('starColour', new BufferAttribute(colour, 3, true));
+		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
+		geometry.setAttribute('fadeSize', new BufferAttribute(fadeSize, 1));
+		const bytes =
+			container.buffer.byteLength +
+			position.byteLength +
+			(mag === fileMag ? 0 : mag.byteLength) +
+			colour.byteLength +
+			bound.byteLength +
+			fadeSize.byteLength;
+		node.data = { container, info, origin, geometry, bytes };
+		node.state = 'loaded';
+		node.centre = info.centre;
+		node.half = info.half;
+		node.range = info.maxRange;
+		this.host.addBytes(bytes);
+		node.children = [];
+		for (let k = 0; k < 8; k++) {
+			if (!((info.childMask >> k) & 1)) continue;
+			node.children.push(
+				this.record(
+					node.name + k,
+					node.depth + 1,
+					childCentre(info.centre, info.half, k),
+					info.half / 2,
+					info.childRange[k],
+					node
+				)
+			);
+		}
+	}
+
+	/** Nodes that may go from the cache: loaded, not wanted, not drawn, and
+	 *  with no child loaded or on its way. */
+	evictable(out: { walk: TreeWalk; node: StarNode }[]): void {
+		for (const node of this.nodes.values()) {
+			if (!node.data || node.wanted || node.points) continue;
+			if (node.children.some((child) => child.state !== 'idle' || child.data)) continue;
+			out.push({ walk: this, node });
+		}
+	}
+
+	release(node: StarNode): void {
+		const data = node.data;
+		if (!data) return;
+		data.geometry.dispose();
+		this.host.addBytes(-data.bytes);
+		node.data = null;
+		node.state = 'idle';
+		node.hidden.clear();
+		node.home = undefined;
+		this.dropPick(node);
+		node.pick = null;
+		if (node.ids) this.host.addBytes(-node.ids.bytes);
+		node.ids = null;
+		for (const child of node.children) this.forget(child);
+		node.children = [];
+	}
+
+	/** Drop the records of a subtree that holds no data. */
+	private forget(node: StarNode): void {
+		for (const child of node.children) this.forget(child);
+		this.nodes.delete(node.name);
+	}
+
+	private dropPick(node: StarNode): void {
+		if (!node.pick) return;
+		node.pick.material?.dispose();
+		this.host.pickRegistry.release(this.pickGroup(node));
+	}
+
+	/** Step the fades, add the nodes that came in (at most `adds`), cull the
+	 *  drawn ones to the view and take out the ones that faded away. Returns
+	 *  the nodes added. */
+	applyFades(dtMs: number, view: ViewCone, focus: Vec3, adds: number): number {
+		// A hidden node has no fade to show, and one would hold the loop awake.
+		const step = this.group.visible ? dtMs / NODE_FADE_MS : 1;
+		let added = 0;
+		for (const node of [...this.drawn]) {
+			const target = node.wanted ? 1 : 0;
+			if (!node.points) {
+				if (!node.wanted || !node.data || added >= adds) {
+					if (!node.wanted) this.drawn.delete(node);
+					continue;
+				}
+				added++;
+				this.draw(node);
+			}
+			if (target > node.fade) node.fade = Math.min(node.fade + step, 1);
+			else if (target < node.fade) node.fade = Math.max(node.fade - step, 0);
+			if (node.fade === 0 && !node.wanted) {
+				this.undraw(node);
+				this.drawn.delete(node);
+				continue;
+			}
+			const points = node.points!;
+			(points.material as ShaderMaterial).uniforms.uFade.value = node.fade;
+			points.visible = view.sees(node, focus, this.scale);
+		}
+		return added;
+	}
+
+	private draw(node: StarNode): void {
+		const data = node.data!;
+		const material = makeStarMaterial(this.uniforms);
+		material.uniforms.uRowShare = this.rowShare;
+		(material.uniforms.uStarBase.value as Vector3).set(...data.origin);
+		const points = new Points(data.geometry, material);
+		points.position.set(...data.origin);
+		points.updateMatrix();
+		points.matrixAutoUpdate = false;
+		// Culled here against the view cone: three's frustum has a far plane,
+		// and a star past it draws on it.
+		points.frustumCulled = false;
+		points.renderOrder = STAR_RENDER_ORDER;
+		points.userData.starNode = node.name;
+		points.userData.starTree = this.name;
+		node.points = points;
+		node.fade = 0;
+		this.applyHidden(node);
+		this.group.add(points);
+	}
+
+	/**
+	 * Hide the rows of the exact objects in a drawn node, where the node holds
+	 * them: a star by its place and magnitude, a galaxy or a star cluster by
+	 * its place and class. Mark the Milky Way's row, whose light takes a share.
+	 */
+	applyHidden(node: StarNode): void {
+		const uniforms = (node.points!.material as ShaderMaterial).uniforms;
+		const rows = uniforms.uHidden.value as Int32Array;
+		rows.fill(-1);
+		const data = node.data;
+		if (!data) return;
+		let k = 0;
+		for (const exact of this.host.exactStars()) {
+			const { star } = exact;
+			let row = node.hidden.get(star.id);
+			if (row === undefined) {
+				row = this.findRow(data, star);
+				node.hidden.set(star.id, row);
+				if (row >= 0 && star.rowClass !== undefined) this.host.foundRow(exact, this, node, row);
+			}
+			if (row >= 0 && k < rows.length) rows[k++] = row;
+		}
+		if (node.home === undefined && this.homePlace && this.galaxyClass !== null) {
+			node.home = findClassRow(data, this.homePlace, this.galaxyClass);
+		}
+		uniforms.uShareRow.value = node.home ?? -1;
+	}
+
+	/** The row of an exact object in a node; -1 where the node does not hold it. */
+	private findRow(data: Loaded, star: StarAnchor): number {
+		if (star.rowClass === undefined) return this.stars ? findStarRow(data, star) : -1;
+		const cls = this.classOf(star.rowClass);
+		if (cls === null || !star.tree) return -1;
+		const s = this.scale;
+		return findClassRow(data, [star.tree[0] / s, star.tree[1] / s, star.tree[2] / s], cls);
+	}
+
+	/** The rows of the exact objects changed: look for them again in every drawn node. */
+	rehide(): void {
+		for (const node of this.drawn) if (node.points) this.applyHidden(node);
+	}
+
+	forgetExact(id: number): void {
+		for (const node of this.nodes.values()) node.hidden.delete(id);
+	}
+
+	/** The Milky Way's place arrived: look for its row in every node. */
+	setHome(place: Vec3): void {
+		this.homePlace = place;
+		for (const node of this.nodes.values()) node.home = undefined;
+		this.rehide();
+	}
+
+	private undraw(node: StarNode): void {
+		const points = node.points;
+		if (!points) return;
+		points.removeFromParent();
+		(points.material as ShaderMaterial).dispose();
+		// It holds the uniforms of the material that went; a redraw makes both again.
+		if (node.pick) {
+			node.pick.material?.dispose();
+			node.pick.material = null;
+		}
+		// Frees the GPU buffers; the arrays stay in the cache for a redraw.
+		node.data?.geometry.dispose();
+		node.points = null;
+		node.fade = 0;
+	}
+
+	dispose(): void {
+		for (const node of this.nodes.values()) {
+			node.abort?.abort();
+			this.undraw(node);
+			this.dropPick(node);
+			node.data?.geometry.dispose();
+		}
+		this.nodes.clear();
+		if (this.ownsGroup) this.group.removeFromParent();
+	}
+
+	private record(
+		name: string,
+		depth: number,
+		centre: Vec3,
+		half: number,
+		range: number,
+		parent: StarNode | null
+	): StarNode {
+		const node: StarNode = {
+			name,
+			depth,
+			centre,
+			half,
+			range,
+			parent,
+			children: [],
+			state: 'idle',
+			abort: null,
+			data: null,
+			points: null,
+			magnitude: Infinity,
+			wanted: false,
+			lastWantedMs: -Infinity,
+			fade: 0,
+			hidden: new Map(),
+			home: undefined,
+			pick: null,
+			ids: null,
+			dust: { sample: null, shift: 0, epoch: -1 }
+		};
+		this.nodes.set(name, node);
+		return node;
+	}
+}
+
+export class StarfieldSystem {
+	/** The Milky Way tree's coordinates (pc) to the floating-origin scene. */
 	readonly group = new Group();
 	/** The same, for the exact stars: they draw before the nodes are in. */
 	readonly exactGroup = new Group();
+	/** The Milky Way tree's uniforms, which the exact stars and the Sun's point read. */
 	private readonly uniforms = starUniforms();
+	private readonly matrix: number[] = [];
+	private readonly scene: Scene;
+	/** One walk per tree, in walk order, once the metadata is in. */
+	private readonly walks: TreeWalk[] = [];
+	private mw: TreeWalk | null = null;
+	private gx: TreeWalk | null = null;
 	private readonly exactGain = { value: 0 };
-	private tree: ExtrasolarTree | null = null;
 	private credits: ExtrasolarCredit[] = [];
 	private dustCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private mergedCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
-	private root: StarNode | null = null;
-	private readonly nodes = new Map<string, StarNode>();
-	private readonly drawn = new Set<StarNode>();
 	private readonly retries = new RetryBackoff<string>(() => this.markDirty());
-	/** ID files on their way, by node: a second click in the node waits for the same one. */
-	private readonly idLoads = new Map<string, Promise<Float64Array>>();
-	private loading = 0;
 	private cachedBytes = 0;
 	/** `no` when the map has no extrasolar base, opened without the layer,
 	 *  or the metadata has no tree that this host may draw. */
@@ -294,16 +1000,17 @@ export class StarfieldSystem {
 	private bootGate: Promise<void> | null = null;
 	private endBootWait: (() => void) | null = null;
 	private bootTimer: ReturnType<typeof setTimeout> | null = null;
-	private stale = false;
 	private disposed = false;
 	private dirty = true;
 	private lastSelectMs = -Infinity;
 	private lastFrameMs = 0;
-	private targetLimit = BASE_LIMIT_MAG;
-	/** The limit that the wanted set allows. It is below the target when the budget is full. */
-	private allowedLimit = BASE_LIMIT_MAG;
-	/** The drawn limit, eased toward the allowed one from the uniform's first value. */
-	private drawnLimit = this.uniforms.uLimit.value;
+	/** The ID of the Milky Way, whose point draws only far from its centre. */
+	private homeId: number | null = null;
+	/** The Milky Way's ID while its record is still to look up. */
+	private homeLookup: number | null = null;
+	/** The galaxy walk waits for the first lookup of the Milky Way's record, so
+	 *  that its point does not show from inside the Milky Way meanwhile. */
+	private homeTried = true;
 	/** The dots' share of the glow's exposure, and their limit at it, this frame. */
 	private glowExposure = 0;
 	private glowLimit = BASE_LIMIT_MAG;
@@ -321,7 +1028,6 @@ export class StarfieldSystem {
 	private readonly sky = new SwitchFade();
 	/** The exact stars' share. They need the tree's place, not its nodes. */
 	private readonly exactFade = new SwitchFade();
-	private readonly matrix: number[] = [];
 	/** Stars drawn on their own at their record's place, by ID. */
 	private readonly exact = new Map<number, ExactStar>();
 	/** CPU rays left to run, after a frame's time ran out. */
@@ -334,6 +1040,7 @@ export class StarfieldSystem {
 	private readonly dustQueue: StarNode[] = [];
 	/** The Sun's point, seen from the origin in use. */
 	private readonly sunDust: DustShift = { shift: 0, epoch: -1 };
+	private readonly host: WalkHost;
 
 	constructor(
 		private readonly ctx: ContextManager,
@@ -348,6 +1055,7 @@ export class StarfieldSystem {
 		 *  swaps it when the debug switch picks the other renderer. */
 		public glow: MilkyWayGlow | null = null
 	) {
+		this.scene = scene;
 		this.group.name = 'starfield';
 		this.exactGroup.name = 'starfield-exact';
 		for (const group of [this.group, this.exactGroup]) {
@@ -357,6 +1065,16 @@ export class StarfieldSystem {
 		}
 		const open = tilesBase() !== '' && !ctx.layers.skipped.has('starfield');
 		this.drawable = open ? 'unknown' : 'no';
+		this.host = {
+			pickRegistry,
+			stale: false,
+			markDirty: () => this.markDirty(),
+			addBytes: (bytes) => {
+				this.cachedBytes += bytes;
+			},
+			exactStars: () => this.exact.values(),
+			foundRow: (exact, walk, node, row) => this.adoptRow(exact, walk, node, row)
+		};
 	}
 
 	setBudget(budget: StarfieldBudget): void {
@@ -372,7 +1090,9 @@ export class StarfieldSystem {
 	 * drawn limit or the budget. Its row in the tree draws nothing meanwhile, so
 	 * it is never drawn twice. A held star on a drawn orbit has no row, and a
 	 * held host takes its point's. A companion takes no floor: it shows the
-	 * light its row would.
+	 * light its row would. A galaxy or a star cluster draws once a node that
+	 * holds its row is in, with that row's magnitude and colour. The walk
+	 * loads each box that may hold that row until it finds it.
 	 */
 	setExactStars(stars: readonly StarAnchor[], companions: readonly StarAnchor[] = []): void {
 		const next = new Map<number, StarAnchor>();
@@ -397,12 +1117,14 @@ export class StarfieldSystem {
 			uFloor.value = floored.has(id) ? FOCUS_FLOOR_MAG : NO_FLOOR;
 		}
 		if (!changed) return;
-		for (const node of this.drawn) if (node.points) this.applyHidden(node);
+		for (const walk of this.walks) walk.rehide();
 		this.onChange();
 	}
 
 	private makeExact(star: StarAnchor): ExactStar {
-		const points = this.exactPoint(star);
+		const points = this.exactPoint(star, this.uniforms);
+		// A galaxy or a cluster waits for its row, which gives its light.
+		points.visible = star.rowClass === undefined;
 		let surface: ExactStar['surface'] = null;
 		if (star.radiusKm !== null && Number.isFinite(star.radiusKm) && star.radiusKm > 0) {
 			const colour = new Color(...photosphereColour(star.teff, star.colour));
@@ -418,7 +1140,35 @@ export class StarfieldSystem {
 			surface.renderOrder = STAR_RENDER_ORDER - 1;
 			this.exactGroup.add(surface);
 		}
-		return { star, points, surface, pick: null, dust: { shift: 0, epoch: -1 } };
+		return { star, points, surface, pick: null, dust: { shift: 0, epoch: -1 }, walk: null };
+	}
+
+	/** A walk found the row of an exact galaxy or star cluster: its point
+	 *  takes the row's magnitude, colour and fade, and the walk's limit. */
+	private adoptRow(exact: ExactStar, walk: TreeWalk, node: StarNode, row: number): void {
+		const geometry = node.data!.geometry;
+		const point = exact.points;
+		for (const name of ['mag', 'starColour', 'dustBound', 'fadeSize']) {
+			const from = geometry.getAttribute(name) as BufferAttribute;
+			const to = point.geometry.getAttribute(name) as BufferAttribute;
+			const size = from.itemSize;
+			to.array.set(from.array.subarray(row * size, (row + 1) * size));
+			to.needsUpdate = true;
+		}
+		if (exact.walk !== walk) {
+			const old = point.material as ShaderMaterial;
+			const material = this.exactMaterial(walk.uniforms);
+			material.uniforms.uFloor.value = old.uniforms.uFloor.value;
+			(material.uniforms.uStarBase.value as Vector3).copy(old.uniforms.uStarBase.value);
+			point.material = material;
+			old.dispose();
+			exact.pick?.material?.dispose();
+			if (exact.pick) exact.pick.material = null;
+			exact.dust.shift = 0;
+			exact.dust.epoch = -1;
+			exact.walk = walk;
+		}
+		point.visible = true;
 	}
 
 	private dropExact(exact: ExactStar): void {
@@ -430,59 +1180,64 @@ export class StarfieldSystem {
 		exact.points.removeFromParent();
 		exact.points.geometry.dispose();
 		(exact.points.material as ShaderMaterial).dispose();
-		this.dropPick(exact.pick, EXACT_PICK_PREFIX + exact.star.id);
-		for (const node of this.nodes.values()) node.hidden.delete(exact.star.id);
+		if (exact.pick) {
+			exact.pick.material?.dispose();
+			this.pickRegistry.release(EXACT_PICK_PREFIX + exact.star.id);
+		}
+		for (const walk of this.walks) walk.forgetExact(exact.star.id);
 	}
 
-	/** The tree being drawn, once its metadata is in. */
+	/** The Milky Way tree, once its metadata is in. */
 	treeEntry(): ExtrasolarTree | null {
-		return this.tree;
+		return this.mw?.tree ?? null;
 	}
 
-	/** Every drawn node. */
+	/** How far the camera may go from its target, scene units: the galaxy
+	 *  tree's root half size. Null without a galaxy tree. */
+	galaxyReach(): number | null {
+		const gx = this.gx;
+		return gx && gx.tree.half_size * gx.scale * PC_SCENE;
+	}
+
+	/** Every drawn node, of every tree. */
 	drawnNodes(): StarNodeView[] {
 		const out: StarNodeView[] = [];
-		for (const node of this.drawn) {
-			const view = this.view(node);
-			if (view) out.push(view);
-		}
+		for (const walk of this.walks) walk.views(out);
 		return out;
 	}
 
-	/** A loaded node by name, drawn or only cached. */
-	node(name: string): StarNodeView | undefined {
-		const node = this.nodes.get(name);
-		return node ? this.view(node) : undefined;
+	/** A drawn node by tree and name. */
+	node(name: string, tree: string = MILKY_WAY_TREE): StarNodeView | undefined {
+		const walk = this.walk(tree);
+		const node = walk?.nodes.get(name);
+		return node && walk!.view(node);
+	}
+
+	private walk(tree: string): TreeWalk | undefined {
+		return this.walks.find((walk) => walk.name === tree);
 	}
 
 	/** What a pick pass draws for the stars: each drawn node in view and the
 	 *  exact stars. Empty while the starfield draws nothing. */
 	pickDraws(): PickDraw[] {
 		const out: PickDraw[] = [];
-		for (const node of this.drawn) {
-			const points = node.points;
-			if (!this.group.visible || !points?.visible || !node.data) continue;
-			node.pick ??= {
-				base: this.pickRegistry.allocateRows(
-					NODE_PICK_PREFIX + node.name,
-					node.data.container.rows
-				),
-				material: null
-			};
-			out.push({ points, material: this.pickMaterial(node.pick, points) });
-		}
+		for (const walk of this.walks) walk.pickDraws(out);
 		for (const exact of this.exact.values()) {
 			if (!this.exactGroup.visible || !exact.points.visible) continue;
 			exact.pick ??= {
 				base: this.pickRegistry.allocateRows(EXACT_PICK_PREFIX + exact.star.id, 1),
 				material: null
 			};
-			out.push({ points: exact.points, material: this.pickMaterial(exact.pick, exact.points) });
+			exact.pick.material ??= makeStarPickMaterial(
+				exact.points.material as ShaderMaterial,
+				exact.pick.base
+			);
+			out.push({ points: exact.points, material: exact.pick.material });
 		}
 		return out;
 	}
 
-	/** The star of a pick-id from {@link pickDraws}, or null. */
+	/** The object of a pick-id from {@link pickDraws}, or null. */
 	pickedStar(pickId: number): PickedStar | null {
 		const at = this.pickRegistry.locate(pickId);
 		if (!at) return null;
@@ -490,95 +1245,56 @@ export class StarfieldSystem {
 			const id = Number(at.groupId.slice(EXACT_PICK_PREFIX.length));
 			return this.exact.has(id) ? { id } : null;
 		}
-		if (!at.groupId.startsWith(NODE_PICK_PREFIX)) return null;
-		return { node: at.groupId.slice(NODE_PICK_PREFIX.length), row: at.row };
+		for (const walk of this.walks) {
+			const node = walk.pickedNode(at.groupId);
+			if (node !== null) return { tree: walk.name, node, row: at.row };
+		}
+		return null;
 	}
 
-	/** The ID of a picked star. A node's ID file loads on the first pick in it
-	 *  and stays while the node is cached. */
+	/** The ID of a picked object. A node's ID file loads on the first pick in
+	 *  it and stays while the node is cached. */
 	async starId(star: PickedStar): Promise<number> {
 		if ('id' in star) return star.id;
-		const ids = this.nodes.get(star.node)?.ids?.column ?? (await this.idsOf(star.node));
-		const id = ids[star.row];
-		if (!id) throw new Error(`[starfield] row ${star.row} of node ${star.node} has no ID`);
-		return id;
-	}
-
-	private idsOf(name: string): Promise<Float64Array> {
-		let load = this.idLoads.get(name);
-		if (!load) {
-			load = this.loadIds(name).finally(() => this.idLoads.delete(name));
-			this.idLoads.set(name, load);
-		}
-		return load;
-	}
-
-	private async loadIds(name: string): Promise<Float64Array> {
-		const tree = this.tree;
-		if (!tree) throw new Error('[starfield] no tree to read IDs from');
-		const container = await fetchExtrasolarFile(extrasolarPath(tree.ids, { name }), tree.token, {
-			priority: 'high'
-		});
-		const node = this.nodes.get(name);
-		const rows = node?.data?.container.rows;
-		if (rows !== undefined && container.rows !== rows) {
-			throw new Error(
-				`[starfield] ID file of node ${name} has ${container.rows} rows, not ${rows}`
-			);
-		}
-		const column = container.ids('id');
-		if (node?.data && !node.ids) {
-			node.ids = { column, bytes: container.buffer.byteLength };
-			this.cachedBytes += container.buffer.byteLength;
-		}
-		return column;
-	}
-
-	private pickMaterial(range: PickRange, points: Points): ShaderMaterial {
-		range.material ??= makeStarPickMaterial(points.material as ShaderMaterial, range.base);
-		return range.material;
-	}
-
-	private dropPick(range: PickRange | null, groupId: string): void {
-		if (!range) return;
-		range.material?.dispose();
-		this.pickRegistry.release(groupId);
+		const walk = this.walk(star.tree);
+		if (!walk) throw new Error(`[starfield] no tree ${star.tree} to read IDs from`);
+		return walk.rowId(star.node, star.row);
 	}
 
 	/** Scene position (barycentre origin, scene units) of a row of a loaded
-	 *  node. Its float32 offset from the node centre limits it to about
-	 *  half · 2^-24 of the node; a close approach takes the record's position. */
-	rowPosition(name: string, row: number): Vec3 | null {
-		const data = this.nodes.get(name)?.data;
-		if (!data || row < 0 || row >= data.container.rows) return null;
-		const at = data.geometry.getAttribute('position').array as Float32Array;
-		const [cx, cy, cz] = data.info.centre;
-		const p = treeToScene(cx + at[3 * row], cy + at[3 * row + 1], cz + at[3 * row + 2], {
-			x: 0,
-			y: 0,
-			z: 0
-		});
-		return [p.x, p.y, p.z];
+	 *  node; a close approach takes the record's position. */
+	rowPosition(name: string, row: number, tree: string = MILKY_WAY_TREE): Vec3 | null {
+		return this.walk(tree)?.rowPosition(name, row) ?? null;
 	}
 
 	stats(): StarfieldStats {
-		let drawnPoints = 0;
-		for (const node of this.drawn) drawnPoints += node.data?.container.rows ?? 0;
+		const mw = this.mw;
 		let cachedNodes = 0;
-		for (const node of this.nodes.values()) if (node.data) cachedNodes++;
+		for (const walk of this.walks) {
+			for (const node of walk.nodes.values()) if (node.data) cachedNodes++;
+		}
+		const gx = this.gx;
 		return {
-			drawnNodes: this.drawn.size,
-			drawnPoints,
+			drawnNodes: mw?.drawn.size ?? 0,
+			drawnPoints: mw?.drawnPoints() ?? 0,
 			cachedNodes,
 			cachedBytes: this.cachedBytes,
-			loading: this.loading,
-			limit: this.drawnLimit,
-			targetLimit: this.targetLimit,
+			loading: mw?.loading ?? 0,
+			limit: mw?.drawnLimit ?? this.uniforms.uLimit.value,
+			targetLimit: mw?.targetLimit ?? BASE_LIMIT_MAG,
 			dotLimit: this.uniforms.uLimit.value,
 			glowExposure: this.glowExposure,
 			glowLimit: this.glowLimit,
 			active: this.active,
-			share: this.sky.share
+			share: this.sky.share,
+			galaxies: gx && {
+				drawnNodes: gx.drawn.size,
+				drawnPoints: gx.drawnPoints(),
+				loading: gx.loading,
+				limit: gx.drawnLimit,
+				targetLimit: gx.targetLimit,
+				homeShare: gx.rowShare.value
+			}
 		};
 	}
 
@@ -617,27 +1333,23 @@ export class StarfieldSystem {
 	/** True while stars or dust the view wants are still on their way. Unlike
 	 *  {@link busy}, a fade is not a wait: it ends only as time passes. */
 	loadingData(): boolean {
-		if (this.loading > 0 || this.dustRaysLeft) return true;
-		for (const node of this.nodes.values()) {
-			if (!node.wanted || this.retries.waiting(node.name)) continue;
-			if (!node.data || !node.points) return true;
-		}
-		return false;
+		if (this.dustRaysLeft) return true;
+		return this.walks.some((walk) => walk.loadingData());
 	}
 
 	/** True while a frame would change what draws. */
 	busy(): boolean {
 		// A preload draws nothing: each node that comes in asks for its own frame.
-		if ((this.loading > 0 && this.whole) || this.dustRaysLeft) return true;
+		if ((this.loadingNodes() > 0 && this.whole) || this.dustRaysLeft) return true;
 		if (this.dust?.busy() || this.glow?.busy()) return true;
 		if (this.sky.fading || this.exactFade.fading || this.outsideFade.fading) return true;
-		if (this.drawn.size === 0) return false;
-		if (Math.abs(this.drawnLimit - this.allowedLimit) > 0.01) return true;
-		for (const node of this.drawn) {
-			if (node.fade !== (node.wanted ? 1 : 0)) return true;
-			if (node.wanted && node.data && !node.points) return true;
-		}
-		return false;
+		return this.walks.some((walk) => walk.busy());
+	}
+
+	private loadingNodes(): number {
+		let loading = 0;
+		for (const walk of this.walks) loading += walk.loading;
+		return loading;
 	}
 
 	/**
@@ -671,49 +1383,62 @@ export class StarfieldSystem {
 		if (this.loads) this.start();
 
 		const shown = this.ctx.layers.isVisible('starfield');
+		const drawsTrees = this.walks.length > 0;
 		if (this.walking && !this.loads) this.dropWalk();
 		this.walking = this.loads;
 		this.outsideFade.step(this.outside, dtMs);
-		this.sky.step(shown && this.root !== null && this.outside, dtMs);
-		this.exactFade.step(shown && this.root !== null && this.outside, dtMs);
+		this.sky.step(shown && drawsTrees && this.outside, dtMs);
+		this.exactFade.step(shown && drawsTrees && this.outside, dtMs);
 		const skyShare = this.sky.share;
-		this.group.visible = shown && this.root !== null && skyShare > 0;
-		this.exactGroup.visible = shown && this.exactFade.share > 0;
+		this.group.visible = shown && drawsTrees && skyShare > 0;
+		for (const walk of this.walks) {
+			walk.group.visible = shown && skyShare > 0;
+			walk.uniforms.uPixelRatio.value = pixelRatio;
+		}
 		this.uniforms.uPixelRatio.value = pixelRatio;
-		if (!this.root) return;
+		this.exactGroup.visible = shown && this.exactFade.share > 0;
+		const mw = this.mw;
+		if (!drawsTrees) return;
 
-		this.group.matrix.fromArray(treeMatrixElements(focus, this.matrix));
-		this.group.matrixWorldNeedsUpdate = true;
-		this.exactGroup.matrix.copy(this.group.matrix);
+		for (const walk of this.walks) walk.setMatrix(focus);
+		this.exactGroup.matrix.fromArray(treeMatrixElements(focus, this.matrix));
 		this.exactGroup.matrixWorldNeedsUpdate = true;
 
 		const cam = sceneToTree(wx, wy, wz);
 		const fromSunPc = Math.hypot(wx, wy, wz) / PC_SCENE;
-		const target = targetLimitMag(fromSunPc);
-		if (target !== this.targetLimit) this.dirty = true;
-		this.targetLimit = target;
-		// With no glow the dots hold all the catalogue's light, so they keep the drawn limit's exposure.
-		const glowGain = this.glow?.dotsGain(cam) ?? null;
-		this.glowExposure = glowGain === null ? 0 : glowExposureShare(fromSunPc);
-		this.glowLimit = glowLimitMag(glowGain ?? 1);
+		const stars = this.starExposure(cam, fromSunPc);
+		const galaxies: Exposure = {
+			target: galaxyLimitMag(camera.position.length() / PC_SCENE),
+			glowShare: 0,
+			glowLimit: BASE_LIMIT_MAG
+		};
+		for (const walk of this.walks) {
+			const target = walk === mw ? stars.target : galaxies.target;
+			if (target !== walk.targetLimit) this.dirty = true;
+			walk.targetLimit = target;
+		}
 
 		const due = this.dirty || nowMs - this.lastSelectMs >= SELECT_EVERY_MS;
-		if (this.loads && due) this.select(cam, nowMs);
+		if (this.loads && due) this.select(cam, stars, galaxies, nowMs);
 
-		const easeMs = this.allowedLimit < this.drawnLimit ? LIMIT_FALL_MS : LIMIT_RISE_MS;
-		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / easeMs) : 1;
-		this.drawnLimit += (this.allowedLimit - this.drawnLimit) * ease;
-		this.uniforms.uLimit.value = dotLimit(this.drawnLimit, this.glowExposure, this.glowLimit);
-		this.uniforms.uGain.value = gain * skyShare;
+		for (const walk of this.walks) {
+			walk.ease(dtMs, walk === mw ? stars : galaxies, gain * skyShare);
+		}
 		this.exactGain.value = gain * this.exactFade.share;
+		if (this.homeLookup !== null && !this.retries.waiting(HOME)) {
+			void this.findHome(this.homeLookup);
+		}
+		this.updateHome(cam);
 		for (const exact of this.exact.values()) {
 			this.moveExact(exact);
 			this.updateSurface(exact, camera, focus, viewportHeight);
 		}
 
-		this.applyFades(dtMs, camera, focus);
+		const view = new ViewCone(camera);
+		let adds = ADDS_PER_FRAME;
+		for (const walk of this.walks) adds -= walk.applyFades(dtMs, view, focus, adds);
 		const drawing =
-			(this.group.visible && this.drawn.size > 0) ||
+			this.walks.some((walk) => walk.group.visible && walk.drawn.size > 0) ||
 			(this.exactGroup.visible && this.exact.size > 0);
 		this.updateDust(cam, drawing, nowMs, dtMs);
 		this.glow?.update({
@@ -722,8 +1447,8 @@ export class StarfieldSystem {
 			treeToScene: this.matrix,
 			treeScale: PC_SCENE,
 			active: this.milkyWay,
-			drawing: shown && this.root !== null,
-			share: gain * skyShare,
+			drawing: shown && mw !== null,
+			share: gain * skyShare * (1 - (this.gx?.rowShare.value ?? 0)),
 			skybox: this.ctx.layers.isVisible('stars') ? gain * this.skyboxShare() : 0,
 			heightPx: viewportHeight,
 			skyboxLayer: this.ctx.layers.isVisible('stars'),
@@ -732,6 +1457,71 @@ export class StarfieldSystem {
 		});
 		this.ctx.credits.setStars(drawing ? this.sceneCredits() : NO_CREDITS);
 		this.ctx.credits.setGalaxyModel(this.glow?.modelInView ?? false);
+	}
+
+	/** The Milky Way tree's exposure from the camera at `cam` (pc), `fromSunPc` from the Sun. */
+	private starExposure(cam: Vec3, fromSunPc: number): Exposure {
+		// With no glow the dots hold all the catalogue's light, so they keep the drawn limit's exposure.
+		const glowGain = this.glow?.dotsGain(cam) ?? null;
+		this.glowExposure = glowGain === null ? 0 : glowExposureShare(fromSunPc);
+		this.glowLimit = glowLimitMag(glowGain ?? 1);
+		return {
+			target: targetLimitMag(fromSunPc),
+			glowShare: this.glowExposure,
+			glowLimit: this.glowLimit
+		};
+	}
+
+	/** Walk each tree. The stars go first; the galaxies take the points they
+	 *  leave, and load only once the whole walk does. */
+	private select(cam: Vec3, stars: Exposure, galaxies: Exposure, nowMs: number): void {
+		this.dirty = false;
+		this.lastSelectMs = nowMs;
+		const fetches = this.whole ? this.budget.fetches : PRELOAD_FETCHES;
+		// Out of the solar system the nodes are the view, and go before the dust and the glow.
+		const priority: RequestPriority = this.whole ? 'auto' : 'low';
+		let left = this.budget.points;
+		for (const walk of this.walks) {
+			const others = this.loadingNodes() - walk.loading;
+			if (walk === this.mw) {
+				const reach = this.whole ? stars.target : Math.min(stars.target, PRELOAD_LIMIT_MAG);
+				left -= walk.select(cam, stars, left, reach, fetches, others, priority, nowMs);
+			} else if (this.whole && this.homeTried) {
+				const s = walk.scale;
+				const at: Vec3 = [cam[0] / s, cam[1] / s, cam[2] / s];
+				const budget = Math.max(left, this.budget.points * GALAXY_LEAST_POINTS);
+				walk.select(at, galaxies, budget, galaxies.target, fetches, others, priority, nowMs);
+			} else {
+				walk.dropWalk();
+			}
+		}
+		this.evict();
+	}
+
+	/** Drop the least recently wanted nodes of every tree past the byte
+	 *  budget; a node goes after its children. */
+	private evict(): void {
+		if (this.cachedBytes <= this.budget.bytes) return;
+		const candidates: { walk: TreeWalk; node: StarNode }[] = [];
+		for (const walk of this.walks) walk.evictable(candidates);
+		candidates.sort(
+			(a, b) => a.node.lastWantedMs - b.node.lastWantedMs || b.node.depth - a.node.depth
+		);
+		for (const { walk, node } of candidates) {
+			if (this.cachedBytes <= this.budget.bytes) break;
+			// A child dropped earlier in this pass leaves its parent free to go next time.
+			if (node.children.some((child) => child.data)) continue;
+			walk.release(node);
+		}
+	}
+
+	/** The Milky Way's point takes its share by the camera's distance from the
+	 *  Galactic centre; the glow takes the rest. Its exact point takes the same. */
+	private updateHome(cam: Vec3): void {
+		const gx = this.gx;
+		if (!gx) return;
+		const [x, y, z] = GALACTIC_CENTRE;
+		gx.rowShare.value = milkyWayPointShare(Math.hypot(cam[0] - x, cam[1] - y, cam[2] - z));
 	}
 
 	/** Stars and the dust in front of them draw together. A store takes this on
@@ -757,7 +1547,7 @@ export class StarfieldSystem {
 		} else if (this.dustRaysRan) {
 			this.dropDustRays();
 		}
-		for (const node of this.drawn) {
+		for (const node of this.mw?.drawn ?? []) {
 			if (!node.points) continue;
 			(node.points.material as ShaderMaterial).uniforms.uDustNode.value =
 				node.dust.shift * dust.share;
@@ -767,19 +1557,21 @@ export class StarfieldSystem {
 		}
 	}
 
-	/** Bring each drawn node's shift up to the origin in use, in the time one
-	 *  frame may spend. */
+	/** Bring each drawn star node's shift up to the origin in use, in the time
+	 *  one frame may spend. */
 	private runDustRays(dust: StarDust): void {
 		const deadline = performance.now() + DUST_RAYS_MS;
 		this.dustRaysLeft = false;
-		for (const { points, dust: state } of this.exact.values()) {
+		for (const { points, dust: state, walk } of this.exact.values()) {
+			// The rows of a tree without stars take no dust, so their exact points take none.
+			if (walk && !walk.stars) continue;
 			const at = points.position;
 			shiftPoint(dust, state, [at.x, at.y, at.z]);
 		}
 		shiftPoint(dust, this.sunDust, SUN_TREE);
 		const queue = this.dustQueue;
 		queue.length = 0;
-		for (const node of this.drawn) queue.push(node);
+		for (const node of this.mw?.drawn ?? []) queue.push(node);
 		for (let k = 0; k < queue.length; k++) {
 			const at = (this.dustCursor + k) % queue.length;
 			const node = queue[at];
@@ -790,10 +1582,10 @@ export class StarfieldSystem {
 				this.dustCursor = at;
 				return;
 			}
-			const { geometry, info } = node.data;
+			const { geometry, origin } = node.data;
 			const offsets = geometry.getAttribute('position').array as Float32Array;
 			const bounds = geometry.getAttribute('dustBound').array as Uint8Array;
-			state.sample ??= dust.sample(offsets, bounds, info.centre);
+			state.sample ??= dust.sample(offsets, bounds, origin);
 			if (state.sample) state.shift = dust.shiftOf(state.sample);
 			state.epoch = dust.epoch;
 		}
@@ -808,7 +1600,7 @@ export class StarfieldSystem {
 		this.dustCursor = 0;
 		this.sunDust.shift = 0;
 		this.sunDust.epoch = -1;
-		for (const node of this.nodes.values()) {
+		for (const node of this.mw?.nodes.values() ?? []) {
 			node.dust.shift = 0;
 			node.dust.epoch = -1;
 		}
@@ -837,7 +1629,8 @@ export class StarfieldSystem {
 		viewportHeight: number
 	): void {
 		const { star, surface, points: point } = exact;
-		const light = star.light ?? 1;
+		const home = star.id === this.homeId && this.gx ? this.gx.rowShare.value : 1;
+		const light = (star.light ?? 1) * home;
 		const fade = (point.material as ShaderMaterial).uniforms.uFade;
 		const at = star.drawnAt ?? star.scene;
 		if (!surface || !at || star.radiusKm === null) {
@@ -864,14 +1657,9 @@ export class StarfieldSystem {
 	dispose(): void {
 		this.disposed = true;
 		if (this.bootTimer !== null) clearTimeout(this.bootTimer);
-		for (const node of this.nodes.values()) {
-			node.abort?.abort();
-			this.undraw(node);
-			this.dropPick(node.pick, NODE_PICK_PREFIX + node.name);
-			node.data?.geometry.dispose();
-		}
-		this.nodes.clear();
 		this.setExactStars([]);
+		for (const walk of this.walks) walk.dispose();
+		this.walks.length = 0;
 		this.glow?.dispose();
 		this.dust?.dispose();
 		this.group.removeFromParent();
@@ -898,14 +1686,11 @@ export class StarfieldSystem {
 	/** Nothing loads any more: every node fades out. The loaded ones stay in
 	 *  the cache. */
 	private dropWalk(): void {
-		for (const node of this.nodes.values()) {
-			node.wanted = false;
-			node.abort?.abort();
-		}
+		for (const walk of this.walks) walk.dropWalk();
 		this.markDirty();
 	}
 
-	/** Fetch the tree's metadata while the answer is unknown. A failed fetch
+	/** Fetch the trees' metadata while the answer is unknown. A failed fetch
 	 *  gives no answer, and is tried again after a wait. */
 	private start(): void {
 		if (this.drawable !== 'unknown') return;
@@ -927,18 +1712,20 @@ export class StarfieldSystem {
 		void (async () => {
 			await this.bootGate;
 			const meta = await fetchExtrasolarMetadata();
-			const tree = meta?.trees[TREE];
 			if (this.disposed) return;
 			this.retries.clear(METADATA);
-			if (!meta || !tree || !extrasolarAllowed(tree)) {
+			if (!meta || !this.openTrees(meta)) {
 				this.noStars();
 				return;
 			}
-			this.tree = tree;
 			this.credits = meta.credits.filter(inSceneCredits);
-			this.root = this.record(ROOT, 0, tree.centre, tree.half_size, Infinity, null);
 			this.drawable = 'yes';
 			this.markDirty();
+			if (this.gx && meta.home_galaxy !== undefined) {
+				this.homeId = meta.home_galaxy;
+				this.homeLookup = meta.home_galaxy;
+				this.homeTried = false;
+			}
 		})()
 			.catch((err) => {
 				if (this.disposed) return;
@@ -950,43 +1737,56 @@ export class StarfieldSystem {
 			});
 	}
 
+	/** A walk for each tree of the metadata that this host may draw, with a
+	 *  unit and an offsets rule that this client knows. False when there is none. */
+	private openTrees(meta: ExtrasolarMetadata): boolean {
+		for (const name of TREES) {
+			const tree = meta.trees[name];
+			const scale = tree && treeScale(tree.units);
+			if (!tree || !scale || !knownOffsets(tree.offsets) || !extrasolarAllowed(tree)) continue;
+			const stars = name === MILKY_WAY_TREE;
+			const walk = stars
+				? new TreeWalk(name, tree, scale, this.host, this.group, this.uniforms, true)
+				: new TreeWalk(name, tree, scale, this.host, this.scene, starUniforms(), false);
+			this.walks.push(walk);
+			if (stars) this.mw = walk;
+			else this.gx = walk;
+		}
+		return this.walks.length > 0;
+	}
+
+	/** The Milky Way's place in the galaxy tree, from its record, so that its
+	 *  row draws only far from its centre. A failed lookup is tried again after a
+	 *  wait; until one finds it, the row draws from everywhere. */
+	private async findHome(id: number): Promise<void> {
+		this.homeLookup = null;
+		try {
+			const found = await extrasolarLookup.live(id);
+			this.retries.clear(HOME);
+			const row = found.kind === 'live' ? homeRow(found.record) : null;
+			const place = row && adoptedPlace(row);
+			const gx = this.gx;
+			if (!place || !gx || this.disposed) return;
+			const s = gx.scale;
+			gx.setHome([place.tree[0] / s, place.tree[1] / s, place.tree[2] / s]);
+			this.onChange();
+		} catch (err) {
+			if (this.disposed) return;
+			console.warn('[starfield] the Milky Way record did not load:', err);
+			this.retries.fail(HOME);
+			this.homeLookup = id;
+		} finally {
+			if (!this.homeTried && !this.disposed) {
+				this.homeTried = true;
+				this.markDirty();
+			}
+		}
+	}
+
 	/** No star draws this session: the camera goes back inside the solar system. */
 	private noStars(): void {
 		this.drawable = 'no';
 		this.onChange();
-	}
-
-	private record(
-		name: string,
-		depth: number,
-		centre: Vec3,
-		half: number,
-		range: number,
-		parent: StarNode | null
-	): StarNode {
-		const node: StarNode = {
-			name,
-			depth,
-			centre,
-			half,
-			range,
-			parent,
-			children: [],
-			state: 'idle',
-			abort: null,
-			data: null,
-			points: null,
-			magnitude: Infinity,
-			wanted: false,
-			lastWantedMs: -Infinity,
-			fade: 0,
-			hidden: new Map(),
-			pick: null,
-			ids: null,
-			dust: { sample: null, shift: 0, epoch: -1 }
-		};
-		this.nodes.set(name, node);
-		return node;
 	}
 
 	private markDirty(): void {
@@ -994,242 +1794,14 @@ export class StarfieldSystem {
 		this.onChange();
 	}
 
-	/** Walk the loaded tree from the root, brightest box first. */
-	private select(cam: Vec3, nowMs: number): void {
-		const tree = this.tree;
-		const root = this.root;
-		if (!tree || !root) return;
-		this.dirty = false;
-		this.lastSelectMs = nowMs;
-		for (const node of this.nodes.values()) node.wanted = false;
-
-		const magnitude = (node: StarNode) => {
-			if (node === root) return -Infinity;
-			const near = boxDistance(cam, node.centre, node.half);
-			const brightest = boxMagnitude(near, node.range, tree.range_limit_mag);
-			return boxDrawMag(brightest, this.glowExposure, this.glowLimit);
-		};
-		const heap = new NodeHeap();
-		root.magnitude = magnitude(root);
-		heap.push(root);
-		let points = 0;
-		let allowed = this.targetLimit;
-		const reach = this.whole ? this.targetLimit : Math.min(this.targetLimit, PRELOAD_LIMIT_MAG);
-		const wanted: StarNode[] = [];
-		// The brightest box still on its way. None is, once the export is stale.
-		let coming = Infinity;
-		const loadable = (node: StarNode) => !this.stale && !this.retries.waiting(node.name);
-		for (let node = heap.pop(); node; node = heap.pop()) {
-			if (node.magnitude > reach) break;
-			// Rows are known once a node is in; until then a full node is assumed.
-			const rows = node.data?.container.rows ?? tree.node_rows;
-			if (points + rows > this.budget.points && node.magnitude > MUST_LOAD_MAG) {
-				allowed = node.magnitude;
-				break;
-			}
-			points += rows;
-			node.wanted = true;
-			node.lastWantedMs = nowMs;
-			wanted.push(node);
-			if (!node.data && coming === Infinity && loadable(node)) coming = node.magnitude;
-			for (const child of node.children) {
-				child.magnitude = magnitude(child);
-				heap.push(child);
-			}
-		}
-		// The rows under a box are known once it is in, so the budget's cut comes
-		// late. Until then the limit rises no higher than the boxes that are in.
-		this.allowedLimit = Math.min(allowed, Math.max(coming, this.allowedLimit));
-
-		const fetches = this.whole ? this.budget.fetches : PRELOAD_FETCHES;
-		for (const node of wanted) {
-			// Files of a newer export than the tab's metadata: the walk still shrinks, and loads no more.
-			if (this.stale || this.loading >= fetches) break;
-			if (node.state === 'idle' && !this.retries.waiting(node.name)) this.load(node);
-		}
-		for (const node of this.nodes.values()) {
-			if (node.state !== 'loading' || node.wanted) continue;
-			if (node.magnitude > Math.min(allowed, reach) + ABORT_MARGIN_MAG || !node.parent?.wanted) {
-				node.abort?.abort();
-			}
-		}
-		for (const node of wanted) if (node.data) this.drawn.add(node);
-		this.evict();
+	private exactMaterial(uniforms: StarUniforms): ShaderMaterial {
+		const material = makeStarMaterial({ ...uniforms, uGain: this.exactGain }, FOCUS_FLOOR_MAG);
+		material.uniforms.uFade.value = 1;
+		return material;
 	}
 
-	private load(node: StarNode): void {
-		const tree = this.tree;
-		if (!tree) return;
-		node.state = 'loading';
-		this.loading++;
-		const abort = new AbortController();
-		node.abort = abort;
-		fetchExtrasolarFile(extrasolarPath(tree.node, { name: node.name }), tree.token, {
-			signal: abort.signal,
-			// Out of the solar system the nodes are the view, and go before the dust and the glow.
-			priority: this.whole ? 'auto' : 'low'
-		})
-			.then((container) => {
-				if (this.disposed) return;
-				this.retries.clear(node.name);
-				this.adopt(node, container);
-			})
-			.catch((err: unknown) => {
-				node.state = 'idle';
-				if (this.disposed || abort.signal.aborted) return;
-				if (err instanceof ExtrasolarStaleError) {
-					// The files are from a newer export than the tab's metadata. Load no more.
-					this.stale = true;
-					return;
-				}
-				this.retries.fail(node.name);
-				console.warn(`[starfield] node ${node.name} did not load:`, err);
-			})
-			.finally(() => {
-				this.loading--;
-				node.abort = null;
-				this.markDirty();
-			});
-	}
-
-	private adopt(node: StarNode, container: Container): void {
-		const info = nodeInfo(container);
-		const rows = container.rows;
-		const x = container.float32('x');
-		const y = container.float32('y');
-		const z = container.float32('z');
-		const position = new Float32Array(3 * rows);
-		for (let i = 0; i < rows; i++) {
-			position[3 * i] = x[i];
-			position[3 * i + 1] = y[i];
-			position[3 * i + 2] = z[i];
-		}
-		const bpRp = container.float32('colour');
-		const mag = container.float32('mag');
-		const colour = starColours(bpRp, new Uint8Array(3 * rows));
-		const bound = dustBounds(bpRp, mag, new Uint8Array(rows));
-		const geometry = new BufferGeometry();
-		geometry.setAttribute('position', new BufferAttribute(position, 3));
-		geometry.setAttribute('mag', new BufferAttribute(mag, 1));
-		geometry.setAttribute('starColour', new BufferAttribute(colour, 3, true));
-		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
-		const bytes =
-			container.buffer.byteLength + position.byteLength + colour.byteLength + bound.byteLength;
-		node.data = { container, info, geometry, bytes };
-		node.state = 'loaded';
-		node.centre = info.centre;
-		node.half = info.half;
-		node.range = info.maxRange;
-		this.cachedBytes += bytes;
-		node.children = [];
-		for (let k = 0; k < 8; k++) {
-			if (!((info.childMask >> k) & 1)) continue;
-			node.children.push(
-				this.record(
-					node.name + k,
-					node.depth + 1,
-					childCentre(info.centre, info.half, k),
-					info.half / 2,
-					info.childRange[k],
-					node
-				)
-			);
-		}
-	}
-
-	/** Drop the least recently wanted nodes past the byte budget; a node goes
-	 *  after its children. */
-	private evict(): void {
-		if (this.cachedBytes <= this.budget.bytes) return;
-		const candidates = [...this.nodes.values()].filter(
-			(node) =>
-				node.data &&
-				!node.wanted &&
-				!node.points &&
-				node.children.every((child) => child.state === 'idle' && !child.data)
-		);
-		candidates.sort((a, b) => a.lastWantedMs - b.lastWantedMs || b.depth - a.depth);
-		for (const node of candidates) {
-			if (this.cachedBytes <= this.budget.bytes) break;
-			// A child dropped earlier in this pass leaves its parent free to go next time.
-			if (node.children.some((child) => child.data)) continue;
-			this.release(node);
-		}
-	}
-
-	private release(node: StarNode): void {
-		const data = node.data;
-		if (!data) return;
-		data.geometry.dispose();
-		this.cachedBytes -= data.bytes;
-		node.data = null;
-		node.state = 'idle';
-		node.hidden.clear();
-		this.dropPick(node.pick, NODE_PICK_PREFIX + node.name);
-		node.pick = null;
-		if (node.ids) this.cachedBytes -= node.ids.bytes;
-		node.ids = null;
-		for (const child of node.children) this.forget(child);
-		node.children = [];
-	}
-
-	/** Drop the records of a subtree that holds no data. */
-	private forget(node: StarNode): void {
-		for (const child of node.children) this.forget(child);
-		this.nodes.delete(node.name);
-	}
-
-	/** Step the fades, add the nodes that came in, cull the drawn ones to the
-	 *  view and take out the ones that faded away. */
-	private applyFades(dtMs: number, camera: PerspectiveCamera, focus: Vec3): void {
-		// A hidden node has no fade to show, and one would hold the loop awake.
-		const step = this.group.visible ? dtMs / NODE_FADE_MS : 1;
-		let adds = 0;
-		const view = new ViewCone(camera);
-		for (const node of [...this.drawn]) {
-			const target = node.wanted ? 1 : 0;
-			if (!node.points) {
-				if (!node.wanted || !node.data || adds >= ADDS_PER_FRAME) {
-					if (!node.wanted) this.drawn.delete(node);
-					continue;
-				}
-				adds++;
-				this.draw(node);
-			}
-			if (target > node.fade) node.fade = Math.min(node.fade + step, 1);
-			else if (target < node.fade) node.fade = Math.max(node.fade - step, 0);
-			if (node.fade === 0 && !node.wanted) {
-				this.undraw(node);
-				this.drawn.delete(node);
-				continue;
-			}
-			const points = node.points!;
-			(points.material as ShaderMaterial).uniforms.uFade.value = node.fade;
-			points.visible = view.sees(node, focus);
-		}
-	}
-
-	private draw(node: StarNode): void {
-		const data = node.data!;
-		const material = makeStarMaterial(this.uniforms);
-		(material.uniforms.uStarBase.value as Vector3).set(...data.info.centre);
-		const points = new Points(data.geometry, material);
-		points.position.set(...data.info.centre);
-		points.updateMatrix();
-		points.matrixAutoUpdate = false;
-		// Culled here against the view cone: three's frustum has a far plane,
-		// and a star past it draws on it.
-		points.frustumCulled = false;
-		points.renderOrder = STAR_RENDER_ORDER;
-		points.userData.starNode = node.name;
-		node.points = points;
-		node.fade = 0;
-		this.applyHidden(node);
-		this.group.add(points);
-	}
-
-	/** One point at an exact star's place, in the tree's frame. */
-	private exactPoint(star: StarAnchor): Points {
+	/** One point at an exact star's place, in the Milky Way tree's frame. */
+	private exactPoint(star: StarAnchor, uniforms: StarUniforms): Points {
 		const geometry = new BufferGeometry();
 		geometry.setAttribute('position', new BufferAttribute(new Float32Array(3), 3));
 		// No magnitude in the record: it draws at the limit.
@@ -1240,8 +1812,8 @@ export class StarfieldSystem {
 		geometry.setAttribute('starColour', new BufferAttribute(colour, 3, true));
 		const bound = dustBounds(bpRp, [mag], new Uint8Array(1));
 		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
-		const material = makeStarMaterial({ ...this.uniforms, uGain: this.exactGain }, FOCUS_FLOOR_MAG);
-		material.uniforms.uFade.value = 1;
+		geometry.setAttribute('fadeSize', new BufferAttribute(new Float32Array(1), 1));
+		const material = this.exactMaterial(uniforms);
 		const points = new Points(geometry, material);
 		const at = star.drawnAt ? sceneToTree(...star.drawnAt) : star.tree!;
 		points.position.set(...at);
@@ -1254,57 +1826,12 @@ export class StarfieldSystem {
 		this.exactGroup.add(points);
 		return points;
 	}
-
-	/** Hide the rows of the exact stars in a drawn node, where the node holds them. */
-	private applyHidden(node: StarNode): void {
-		const rows = (node.points!.material as ShaderMaterial).uniforms.uHidden.value as Int32Array;
-		rows.fill(-1);
-		if (!node.data) return;
-		let k = 0;
-		for (const { star } of this.exact.values()) {
-			let row = node.hidden.get(star.id);
-			if (row === undefined) {
-				row = findStarRow(node.data, star);
-				node.hidden.set(star.id, row);
-			}
-			if (row >= 0 && k < rows.length) rows[k++] = row;
-		}
-	}
-
-	private undraw(node: StarNode): void {
-		const points = node.points;
-		if (!points) return;
-		points.removeFromParent();
-		(points.material as ShaderMaterial).dispose();
-		// It holds the uniforms of the material that went; a redraw makes both again.
-		if (node.pick) {
-			node.pick.material?.dispose();
-			node.pick.material = null;
-		}
-		// Frees the GPU buffers; the arrays stay in the cache for a redraw.
-		node.data?.geometry.dispose();
-		node.points = null;
-		node.fade = 0;
-	}
-
-	private view(node: StarNode): StarNodeView | undefined {
-		const data = node.data;
-		if (!data || !node.points) return undefined;
-		return {
-			name: node.name,
-			rows: data.container.rows,
-			points: node.points,
-			container: data.container,
-			info: data.info
-		};
-	}
 }
-
 /** Two float32 steps: the record's place, computed again here, can round
  *  one step off the stored offset. */
 const ROW_STEPS = 2 ** -22;
-/** Floor of the match distance (pc) for a row at the node centre. */
-const ROW_FLOOR_PC = 1e-9;
+/** Floor of the match distance (tree units) for a row at its node's origin. */
+const ROW_FLOOR = 1e-9;
 /** The tree rounds magnitudes to 1/1024. */
 const ROW_MAG = 0.01;
 
@@ -1315,32 +1842,63 @@ const ROW_MAG = 0.01;
  * no row, so a row at its place is a different star.
  */
 export function findStarRow(
-	data: { container: Container; info: NodeInfo },
+	data: { container: Container; info: NodeInfo; origin?: Vec3 },
 	star: Pick<StarAnchor, 'tree' | 'absMag'>
 ): number {
 	const { tree, absMag } = star;
 	if (!tree || absMag === null) return -1;
+	const mag = data.container.float32('mag');
+	return findRowAt(data, tree, (i) => Math.abs(mag[i] - absMag) <= ROW_MAG);
+}
+
+/** The row of class `cls` at `place` (tree units) in a node, or -1: a galaxy
+ *  or a star cluster, whose place is its own. */
+export function findClassRow(
+	data: { container: Container; info: NodeInfo; origin?: Vec3 },
+	place: Vec3,
+	cls: number
+): number {
+	if (!data.container.has('class')) return -1;
+	const kind = data.container.uint8('class');
+	return findRowAt(data, place, (i) => kind[i] === cls);
+}
+
+/** The row nearest `place` (tree units) of those at it to within the
+ *  rounding that `matches` takes, or -1. */
+function findRowAt(
+	data: { container: Container; info: NodeInfo; origin?: Vec3 },
+	place: Vec3,
+	matches: (row: number) => boolean
+): number {
 	const { centre, half } = data.info;
-	const ox = tree[0] - centre[0];
-	const oy = tree[1] - centre[1];
-	const oz = tree[2] - centre[2];
-	if (Math.max(Math.abs(ox), Math.abs(oy), Math.abs(oz)) > half * (1 + 1e-6)) return -1;
-	const tx = Math.abs(ox) * ROW_STEPS + ROW_FLOOR_PC;
-	const ty = Math.abs(oy) * ROW_STEPS + ROW_FLOOR_PC;
-	const tz = Math.abs(oz) * ROW_STEPS + ROW_FLOOR_PC;
+	if (
+		Math.max(
+			Math.abs(place[0] - centre[0]),
+			Math.abs(place[1] - centre[1]),
+			Math.abs(place[2] - centre[2])
+		) >
+		half * (1 + 1e-6)
+	) {
+		return -1;
+	}
+	const origin = data.origin ?? centre;
+	const ox = place[0] - origin[0];
+	const oy = place[1] - origin[1];
+	const oz = place[2] - origin[2];
+	const tx = Math.abs(ox) * ROW_STEPS + ROW_FLOOR;
+	const ty = Math.abs(oy) * ROW_STEPS + ROW_FLOOR;
+	const tz = Math.abs(oz) * ROW_STEPS + ROW_FLOOR;
 	const c = data.container;
 	const x = c.float32('x');
 	const y = c.float32('y');
 	const z = c.float32('z');
-	const mag = c.float32('mag');
 	let best = -1;
 	let bestDistance = Infinity;
 	for (let i = 0; i < c.rows; i++) {
 		const dx = Math.abs(x[i] - ox);
 		const dy = Math.abs(y[i] - oy);
 		const dz = Math.abs(z[i] - oz);
-		if (dx > tx || dy > ty || dz > tz) continue;
-		if (Math.abs(mag[i] - absMag) > ROW_MAG) continue;
+		if (dx > tx || dy > ty || dz > tz || !matches(i)) continue;
 		const distance = dx + dy + dz;
 		if (distance < bestDistance) {
 			best = i;
@@ -1362,12 +1920,13 @@ class ViewCone {
 		this.inverse = camera.matrixWorldInverse;
 	}
 
-	/** Whether the bounding sphere of a node's box meets the view. */
-	sees(node: StarNode, focus: Vec3): boolean {
+	/** Whether the bounding sphere of a node's box meets the view, in a tree
+	 *  of `scale` parsecs to the unit. */
+	sees(node: StarNode, focus: Vec3, scale: number): boolean {
 		const [cx, cy, cz] = node.centre;
-		const at = treeToScene(cx, cy, cz, _view);
+		const at = treeToScene(cx, cy, cz, _view, scale);
 		_view.set(at.x - focus[0], at.y - focus[1], at.z - focus[2]).applyMatrix4(this.inverse);
-		const r = node.half * Math.sqrt(3) * PC_SCENE;
+		const r = node.half * Math.sqrt(3) * PC_SCENE * scale;
 		const depth = -_view.z;
 		if (depth < -r) return false;
 		// Distance from the centre to each side plane, along its normal.

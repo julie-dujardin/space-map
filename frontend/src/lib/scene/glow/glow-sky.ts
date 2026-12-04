@@ -98,7 +98,8 @@ export interface GlowFrame {
 	 *  share of the sky: `share` fades the glow with them, and a second fade
 	 *  on top would dim the sky as the stars take it from the skybox. */
 	drawing: boolean;
-	/** Share of the sky, with the daylight gain. */
+	/** Share of the sky, with the daylight gain, less the Milky Way's point's
+	 *  share (`milkyWayPointShare`). */
 	share: number;
 	/** Share of the sky that the skybox holds, with the daylight gain. */
 	skybox: number;
@@ -221,6 +222,8 @@ export class GlowSky implements MilkyWayGlow {
 	private pass = 0;
 	/** The march from the camera shows this frame. */
 	private marching = false;
+	/** The glow's share in the last frame. */
+	private share = 0;
 	private composite: GlowComposite | null = null;
 	/** The sky from the Sun past the join, and its rays: view to the cube's axes. */
 	private cube: GlowComposite | null = null;
@@ -490,6 +493,7 @@ export class GlowSky implements MilkyWayGlow {
 		if (this.enabled) this.marchSun(plan);
 		this.fade.step(this.enabled && frame.drawing, frame.dtMs);
 		const share = this.fade.share * frame.share;
+		this.share = share;
 		this.marching = share * joinShare(Math.hypot(...this.at)) > 0;
 		if (this.marching) this.marchScreen(plan);
 		this.draw(frame, share);
@@ -670,7 +674,7 @@ export class GlowSky implements MilkyWayGlow {
 	get modelInView(): boolean {
 		return (
 			this.load.phase === 'ready' &&
-			this.fade.share > 0 &&
+			this.share > 0 &&
 			joinShare(Math.hypot(...this.at)) >= LABEL_JOIN_SHARE
 		);
 	}

@@ -735,6 +735,20 @@ describe('the label', () => {
 		expect(glow.modelInView).toBe(false);
 	});
 
+	it('neither marches nor says so where the Milky Way is its point alone', async () => {
+		const glow = make();
+		await ready(glow);
+		const far: Vec3 = [400_000, 0, 0];
+		settle(glow, far);
+		expect(glow.modelInView).toBe(true);
+		const runs = screenRuns().length;
+		const shown = gl.composites[0].length;
+		settle(glow, [400_001, 0, 0], { share: 0 });
+		expect(screenRuns()).toHaveLength(runs);
+		expect(gl.composites[0]).toHaveLength(shown);
+		expect(glow.modelInView).toBe(false);
+	});
+
 	it('never says so on a host with no model', async () => {
 		net.metadata = async () => null;
 		const glow = make();

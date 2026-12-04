@@ -89,3 +89,50 @@ const ZOOM_PC = 1;
 export function targetLimitMag(fromSunPc: number): number {
 	return BASE_LIMIT_MAG + 5 * Math.log10(Math.max(1, fromSunPc / ZOOM_PC));
 }
+
+/**
+ * The visibility range of a star cluster of the galaxy tree is to this V, the
+ * stars' own limit; a galaxy's W1 range is to the tree's `range_limit_mag`,
+ * the same limit less a galaxy's V − W1. So a galaxy draws at its W1 plus that
+ * difference, on the stars' scale.
+ */
+export const GALAXY_RANGE_LIMIT_V = 6.5;
+
+/**
+ * Distance (pc) of the camera from its target up to which the galaxies draw
+ * to the stars' base limit, as the sky from the Sun has them: the Clouds,
+ * M 31 and M 33. Past it their limit rises 5 mag a decade, so a view of the
+ * Local Group shows its dwarfs. Set by eye.
+ */
+export const GALAXY_EXPOSURE_PC = 1e5;
+
+/**
+ * The galaxies' highest limit (V). The catalogues are flux-limited from the
+ * Sun, so a camera far out sees them to about the same apparent magnitude;
+ * a limit that kept rising would draw every galaxy of a survey's cone, far
+ * over its exposure. Set by eye.
+ */
+export const GALAXY_MAX_LIMIT_MAG = 17.5;
+
+/**
+ * Distances (pc) from the Galactic centre over which the Milky Way's point
+ * takes its light from the glow. Nearer, the glow draws the Milky Way; past
+ * the second, the point alone.
+ */
+export const MILKY_WAY_POINT_FROM_PC = 100_000;
+export const MILKY_WAY_POINT_FULL_PC = 300_000;
+
+/** Share (0 to 1) of the Milky Way's light in its point, with the camera
+ *  `fromCentrePc` from the Galactic centre. The glow draws the rest. */
+export function milkyWayPointShare(fromCentrePc: number): number {
+	const t =
+		(fromCentrePc - MILKY_WAY_POINT_FROM_PC) / (MILKY_WAY_POINT_FULL_PC - MILKY_WAY_POINT_FROM_PC);
+	const c = Math.min(Math.max(t, 0), 1);
+	return c * c * (3 - 2 * c);
+}
+
+/** The galaxy tree's target limit (V) with the camera `viewPc` from its target. */
+export function galaxyLimitMag(viewPc: number): number {
+	const rise = 5 * Math.log10(Math.max(1, viewPc / GALAXY_EXPOSURE_PC));
+	return Math.min(BASE_LIMIT_MAG + rise, GALAXY_MAX_LIMIT_MAG);
+}
