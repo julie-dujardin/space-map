@@ -172,13 +172,46 @@ SYSTEM_TABLE = 3
 # its galaxies in the Redshift table.
 GALAXY_LITERATURE = "galaxy-literature"
 REDSHIFT_TABLE = 4
-# The galaxy catalogues of the Local Volume (`galaxies/sources/`), in their
-# pass order, and the groups of Cosmicflows-4.
+# The galaxy catalogues (`galaxies/sources/`), in their pass order, and the
+# group catalogues, in their order of membership (`galaxies/sources/groups.py`).
 LVDB = "lvdb"
 LVG = "lvg"
+HECATE = "hecate"
 COSMICFLOWS_4 = "cosmicflows-4"
+GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4)
+KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
+TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
-GALAXY_SOURCES = (LVDB, LVG, COSMICFLOWS_4)
+GROUP_SOURCES = (KOURKCHI_TULLY_2017, TULLY_2015, COSMICFLOWS_4_GROUPS)
+# The catalogues of clusters of galaxies, in their pass order
+# (`galaxies/sources/clusters.py`): Abell's clusters, the clusters of
+# Andernach's redshift compilation that the supercluster catalogues of
+# Chow-Martínez et al. 2014 list, and the X-ray and SZ catalogues.
+ABELL = "abell-aco"
+MSCC_CLUSTERS = "mscc-clusters"
+MCXC_II = "mcxc-ii"
+PSZ2 = "planck-psz2"
+ERASS1 = "erass1-clusters"
+GALAXY_CLUSTER_SOURCES = (ABELL, MSCC_CLUSTERS, MCXC_II, PSZ2, ERASS1)
+# The superclusters (`galaxies/sources/superclusters.py`) and Kourkchi &
+# Tully's associations of groups, in their pass order.
+MSCC = "mscc"
+SSCC = "sscc"
+EINASTO_2001 = "einasto-2001"
+SUPERCLUSTER_SOURCES = (MSCC, SSCC, EINASTO_2001)
+KOURKCHI_TULLY_ASSOCIATIONS = "kourkchi-tully-2017-associations"
+# The sources of the names of clusters and superclusters. Einasto 2001 gives
+# the names in common use ("Shapley").
+NAMED_GROUP_SOURCES = (
+    EINASTO_2001,
+    MSCC,
+    SSCC,
+    ABELL,
+    MCXC_II,
+    PSZ2,
+    ERASS1,
+    MSCC_CLUSTERS,
+)
 # The star-cluster catalogues (`extrasolar/clusters/`), in their pass order:
 # the globular clusters with Baumgardt's massive clusters of the Local Group,
 # the open clusters and moving groups, the OB associations, then Bica's
@@ -244,13 +277,17 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # only the Gaia number, which is the last resort. A resolved system takes
 # the Wikidata label, else the name of its trees. A galaxy takes its name in
 # the galaxy list, else the Wikidata label, else SIMBAD's main identifier or
-# its catalogue's name (`galaxies/sources/rows.py`). A group of galaxies has
-# no name.
+# its catalogue's name (`galaxies/sources/rows.py`). A cluster or a
+# supercluster of galaxies takes the Wikidata label, else the name of its
+# catalogues in NAMED_GROUP_SOURCES. A galaxy's or cluster's Wikidata label
+# that repeats a SIMBAD designation names nothing (`galaxies/items.py`).
+# A group or an association of groups has no name.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
-# brown dwarf, pulsar, galaxy, globular cluster. The generic "star" and "star
-# cluster" of any source come last.
+# brown dwarf, pulsar, galaxy, globular cluster. A group that is a cluster
+# of galaxies is a "galaxy cluster". The generic "star" and "star cluster" of
+# any source come last.
 METADATA = TableDef(
     number=None,
     slug="metadata",
@@ -266,6 +303,7 @@ METADATA = TableDef(
                 GALAXY_LITERATURE,
                 *GALAXY_SOURCES,
                 *CLUSTER_SOURCES,
+                *NAMED_GROUP_SOURCES,
                 "simbad",
                 "hipparcos-2007",
                 "hipparcos-1997",
@@ -287,7 +325,10 @@ METADATA = TableDef(
                 STAR_SYSTEMS,
                 GALAXY_LITERATURE,
                 *GALAXY_SOURCES,
-                COSMICFLOWS_4_GROUPS,
+                *GALAXY_CLUSTER_SOURCES,
+                *SUPERCLUSTER_SOURCES,
+                KOURKCHI_TULLY_ASSOCIATIONS,
+                *GROUP_SOURCES,
                 *CLUSTER_SOURCES,
                 *EXOPLANET_SOURCES,
                 "simbad",
@@ -1163,12 +1204,17 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # or of the catalogue's own list, `measured` when the catalogue names none.
 # `measured_distance_reference` is the paper of the distance, as the catalogue
 # cites it, null when it cites none. W1 (WISE
-# 3.4 µm) and V are in Vega mag, g and r in AB mag. W1 sets how far away the
-# point stays drawn, V where W1 is missing, g − r the colour. Each has its own
-# group, as a catalogue can hold one and not the others. The Milky Way's W1 is
-# its absolute magnitude at the distance of its point. `diameter` is the major
-# axis in arcmin: the Holmberg diameter of the LVG, twice the half-light radius
-# of the LVDB. `axis_ratio` is b/a, `position_angle` east of north and
+# 3.4 µm), V, 2MASS Ks and total B are in Vega mag, g and r in AB mag. The
+# brightness sets how far away the point stays drawn (`gx` tree); g − r sets
+# the colour. Each band has its own group, as a catalogue can hold one and not
+# the others. The Milky Way's W1 is its absolute magnitude at the distance of
+# its point. `w1_partial` marks a W1 that misses part of the light: HECATE's
+# forced photometry of a galaxy that it treats as a point source or whose D25
+# semi-major axis is 1′ or more. `ks_estimated` marks an LVG Ks that the
+# catalogue estimates from B and the type.
+# `diameter` is the major axis in arcmin: the D25 diameter of HECATE, the
+# Holmberg diameter of the LVG, twice the half-light radius of the LVDB.
+# `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
 REDSHIFT = TableDef(
@@ -1207,29 +1253,39 @@ REDSHIFT = TableDef(
                     "measured_distance_reference",
                 ),
             ),
-            GALAXY_SOURCES,
+            (LVDB, LVG, COSMICFLOWS_4),
             best_by="distance_modulus_error",
         ),
         *(
             ColumnGroup(
                 band,
-                _fields(pa.float32(), f"{band}_mag", f"{band}_mag_error"),
+                (*_fields(pa.float32(), f"{band}_mag", f"{band}_mag_error"), *flags),
                 sources,
             )
-            for band, sources in (("w1", (GALAXY_LITERATURE,)), ("v", (LVDB,)))
+            for band, sources, flags in (
+                (
+                    "w1",
+                    (GALAXY_LITERATURE, HECATE),
+                    (pa.field("w1_partial", pa.bool_()),),
+                ),
+                ("v", (LVDB,), ()),
+                ("ks", (HECATE, LVG), (pa.field("ks_estimated", pa.bool_()),)),
+                ("b", (HECATE,), ()),
+            )
         ),
-        ColumnGroup("colour", _fields(pa.float32(), "g_mag", "r_mag"), ()),
+        ColumnGroup("colour", _fields(pa.float32(), "g_mag", "r_mag"), (HECATE,)),
+        # HECATE gives the position angle, which the LVG lacks.
         ColumnGroup(
             "shape",
             _fields(
                 pa.float32(), "diameter", "axis_ratio", "position_angle", "inclination"
             ),
-            (LVG, LVDB),
+            (HECATE, LVG, LVDB),
         ),
         ColumnGroup(
             "morphology",
             (pa.field("morphological_type", pa.string()),),
-            (GALAXY_LITERATURE, LVG),
+            (GALAXY_LITERATURE, LVG, HECATE),
         ),
         # One group each: a catalogue can hold one value and not the others.
         *(
@@ -1385,11 +1441,15 @@ POPULATION = TableDef(
 )
 
 GALAXY_GROUP_TABLE = 6
-# A group, a cluster or a supercluster of galaxies. `ra` and `dec` are the
-# ICRS centre in deg as the catalogue gives it, not moved to an epoch. `z` is
-# the members' mean redshift, as for a galaxy. `distance_modulus` is the
-# group's luminosity distance in mag with its 1σ error, from the members with a
-# measured distance. `velocity_dispersion` is in km/s along the line of sight.
+# A group, a cluster, a supercluster of galaxies or an association of groups.
+# `ra` and `dec` are the ICRS centre in deg as the catalogue gives it, not
+# moved to an epoch: the X-ray centre of a cluster first. `z` is the members'
+# mean redshift, as for a galaxy. `distance_modulus` is the group's luminosity
+# distance in mag with its 1σ error, from the members with a measured
+# distance. `member_count` is the catalogue's count of members: the galaxies
+# of a group (all of them for Kourkchi & Tully 2017, the 2MASS ones for Tully
+# 2015, those of table 2 for Cosmicflows-4) or of an association, the clusters
+# of a supercluster. `velocity_dispersion` is in km/s along the line of sight.
 # The mass is in solar masses with its bounds, `mass_definition` as published
 # (`m500`, `virial`, `luminosity`). R500 is in pc. `richness` is the count or
 # the weighted count the catalogue gives, `richness_class` Abell's class.
@@ -1398,7 +1458,18 @@ GALAXY_GROUP = TableDef(
     slug="galaxy-group",
     groups=(
         ColumnGroup(
-            "centre", _fields(pa.float64(), "ra", "dec"), (COSMICFLOWS_4_GROUPS,)
+            "centre",
+            _fields(pa.float64(), "ra", "dec"),
+            (
+                ERASS1,
+                MCXC_II,
+                *GROUP_SOURCES,
+                PSZ2,
+                ABELL,
+                MSCC_CLUSTERS,
+                *SUPERCLUSTER_SOURCES,
+                KOURKCHI_TULLY_ASSOCIATIONS,
+            ),
         ),
         ColumnGroup(
             "redshift",
@@ -1407,7 +1478,16 @@ GALAXY_GROUP = TableDef(
                 pa.field("z_error", pa.float32()),
                 pa.field("z_frame", pa.string()),
             ),
-            (COSMICFLOWS_4_GROUPS,),
+            (
+                *GROUP_SOURCES,
+                MSCC_CLUSTERS,
+                MCXC_II,
+                ERASS1,
+                PSZ2,
+                ABELL,
+                *SUPERCLUSTER_SOURCES,
+                KOURKCHI_TULLY_ASSOCIATIONS,
+            ),
         ),
         ColumnGroup(
             "group_distance",
@@ -1418,23 +1498,30 @@ GALAXY_GROUP = TableDef(
         ColumnGroup(
             "member_count",
             (pa.field("member_count", pa.int32()),),
-            (COSMICFLOWS_4_GROUPS,),
+            (*GROUP_SOURCES, *SUPERCLUSTER_SOURCES, KOURKCHI_TULLY_ASSOCIATIONS),
         ),
         ColumnGroup(
             "velocity_dispersion",
             (pa.field("velocity_dispersion", pa.float32()),),
-            (),
+            (KOURKCHI_TULLY_2017, TULLY_2015),
         ),
         ColumnGroup(
             "mass",
             (*_bounded("mass"), pa.field("mass_definition", pa.string())),
-            (),
+            (
+                ERASS1,
+                MCXC_II,
+                PSZ2,
+                KOURKCHI_TULLY_2017,
+                TULLY_2015,
+                KOURKCHI_TULLY_ASSOCIATIONS,
+            ),
         ),
-        ColumnGroup("r500", (pa.field("r500", pa.float32()),), ()),
+        ColumnGroup("r500", (pa.field("r500", pa.float32()),), (ERASS1, MCXC_II)),
         ColumnGroup(
             "richness",
             (pa.field("richness", pa.float32()), pa.field("richness_class", pa.int8())),
-            (),
+            (ABELL,),
         ),
     ),
     computed=(*ADOPTED_DISTANCE, MEMBERS),

@@ -6,7 +6,9 @@ reach one object claims that object's oid, which the catalogue rows carry as
 a link. So an item adds its label, its articles and its image to a galaxy
 that the catalogues placed, and it never makes one. An item whose identifiers
 reach two objects claims nothing. Of two items on one object, the one with
-more articles keeps it.
+more articles keeps it. A label that repeats a SIMBAD identifier of the item
+or the main identifier of its object, where that is a designation ("SCl 205"),
+names nothing: the catalogues give a name.
 """
 
 import logging
@@ -18,6 +20,7 @@ import pyarrow as pa
 
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.galaxies.idents import SIMBAD_OID, Idents
+from space_map_data.extrasolar.galaxies.sources.rows import is_designation, main_id
 from space_map_data.extrasolar.sources.galaxies import ITEM_SCHEMA
 from space_map_data.extrasolar.sources.wikidata import usable_name
 from space_map_data.extrasolar.tables import CROSS_ID
@@ -84,16 +87,27 @@ def item_rows(
     keys = np.array(list(kept), np.int64)
     at = find_sorted(basic["oid"].to_numpy(), keys)
     ra, dec = floats(basic, "ra")[at], floats(basic, "dec")[at]
+    simbad_names = idents.main_ids(keys)
     rows = []
-    for (oid, qid), item_ra, item_dec in zip(kept.items(), ra.tolist(), dec.tolist()):
+    for (oid, qid), item_ra, item_dec, simbad_name in zip(
+        kept.items(), ra.tolist(), dec.tolist(), simbad_names
+    ):
         item = by_qid[qid]
+        name = usable_name(item.label_en or item.label_mul)
+        designations = {
+            (main_id(given) or "").casefold()
+            for given in [*names[qid], simbad_name or ""]
+            if given and is_designation(given)
+        }
+        if name and " ".join(name.split()).casefold() in designations:
+            name = None
         rows.append(
             {
                 "catalogue_id": qid,
                 "match_ra": item_ra,
                 "match_dec": item_dec,
                 "claims": [dict(zip(CROSS_ID.names, (*SIMBAD_OID, str(oid))))],
-                "name": usable_name(item.label_en or item.label_mul),
+                "name": name,
                 "mint": False,
             }
         )

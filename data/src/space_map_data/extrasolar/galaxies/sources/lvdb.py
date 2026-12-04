@@ -148,7 +148,7 @@ class Lvdb:
         found += [self._all[key]["name"] for key in self._hosts() if key in self._all]
         return pa.array(found, pa.string())
 
-    def centres(self) -> tuple[np.ndarray, np.ndarray]:
+    def _centres(self) -> tuple[np.ndarray, np.ndarray]:
         found = self._read()
         return (
             np.array([float(row["ra"]) for row in found]),
@@ -161,7 +161,7 @@ class Lvdb:
         def column(name: str) -> np.ndarray:
             return np.array([_float(row[name]) for row in found])
 
-        ra, dec = self.centres()
+        ra, dec = self._centres()
         velocity, half_light = column("vlos_systemic"), column("rhalf")
         z = rows.redshift(velocity)
         axis_ratio = 1 - column("ellipticity")
@@ -223,7 +223,7 @@ class Lvdb:
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:
-        table, _ = rows.finish(self.staged(), idents)
+        table = rows.finish(self.source, self.staged(), idents)
         self._parents = [self._host_links(idents)]
         return [table]
 

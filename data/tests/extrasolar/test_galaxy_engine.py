@@ -212,6 +212,23 @@ class TestLinks:
         assert counts(result, "hecate")["link_conflicts"] == 1
         assert Registry(root).lookup(*PGC, ["5", "6"]).tolist() == [a, row]
 
+    def test_a_link_adds_no_id_to_a_claimed_catalogue(self, root, ingest):
+        # SIMBAD gives the row's object PGC 6 and PGC 7.
+        hecate = rows(
+            [
+                {
+                    "id": 6,
+                    "claims": [claim(*PGC, 6)],
+                    "links": [link(PGC, 6), link(PGC, 7), link(SIMBAD_OID, 9)],
+                }
+            ]
+        )
+        result = ingest([(HECATE, hecate)])
+        row = id_of(root, HECATE, 6)
+        assert counts(result, "hecate").get("link_conflicts", 0) == 0
+        assert Registry(root).lookup(*PGC, ["6", "7"]).tolist() == [row, 0]
+        assert Registry(root).lookup(*SIMBAD_OID, ["9"]).tolist() == [row]
+
     def test_two_rows_link_one_object(self, root, ingest):
         lvdb = rows([{"id": "a", "links": [link(PGC, 5)]}])
         lvg = rows(

@@ -22,11 +22,12 @@ def pairs(
     row_kind=GALAXY_KIND,
     ratio=0.5,
     angle=90.0,
+    row_error=0.5,
 ) -> Pairs:
     n = len(separation)
     return Pairs(
         separation=np.asarray(separation, float),
-        row_error=np.full(n, 0.5),
+        row_error=np.full(n, row_error),
         row_size=np.full(n, np.nan),
         row_mag=np.full(n, np.nan),
         row_kind=pa.array([row_kind] * n, pa.string()),
@@ -74,6 +75,14 @@ class TestGalaxyMatcher:
     def test_an_unknown_redshift_matches_by_position(self):
         assert np.isfinite(self.matcher.score(pairs([1.0], row_z=np.nan))[0])
         assert np.isfinite(self.matcher.score(pairs([1.0], key_z=np.nan))[0])
+
+    def test_a_blind_position_needs_two_redshifts(self):
+        blind = GalaxyMatcher(blind_error=300.0)
+        far = pairs([3000.0, 3000.0], row_z=KEY_Z, row_error=1000.0)
+        assert np.isfinite(blind.score(far)[0])
+        unknown = pairs([3000.0], key_z=np.nan, row_error=1000.0)
+        assert np.isnan(blind.score(unknown)[0])
+        assert np.isfinite(self.matcher.score(unknown)[0])
 
     def test_inside_the_ellipse_is_a_part(self):
         # Along the major axis (east) the ellipse reaches 60″, across it 30″.

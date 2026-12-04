@@ -79,6 +79,15 @@ class TestCandidates:
         assert biased.error[0] == pytest.approx(np.hypot(plain.error[0], 0.75 * 3.0))
         assert biased.error[1] == pytest.approx(plain.error[1])
 
+    def test_a_redshift_below_the_flow_at_the_observer_gives_no_distance(self):
+        z = np.array([-100 / C, 0.0, 300 / C])
+        solved = distance.from_redshift(
+            NO_FLOW, np.zeros(3), np.zeros(3), z, np.zeros(3), REDSHIFT
+        )
+        assert np.isnan(solved.distance[:2]).all()
+        assert np.isnan(solved.error[:2]).all()
+        assert solved.distance[2] == pytest.approx(300 / H0, rel=0.01)
+
     def test_a_bias_by_distance(self):
         bias = distance.Bias((0.0, 4.0, 10.0), (0.5, 0.1))
         found = bias.at(np.array([1.0, 4.0, 9.0, 10.0, 30.0, np.nan]))

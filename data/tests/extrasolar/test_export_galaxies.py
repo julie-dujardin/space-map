@@ -142,7 +142,8 @@ class TestGalaxyTree:
         assert all(d["class"] == render.CLASS_GALAXY for d in drawn)
         expected = [
             _absolute(-8.0, MW_DISTANCE),
-            _absolute(3.4, M31_DISTANCE),
+            # M 31's V less the V − W1 of an Sbc.
+            _absolute(3.4 - galaxy_tree.V_W1["Sbc"], M31_DISTANCE),
             *[galaxy_tree.GALAXY_PLACEHOLDER_MAG] * 3,
         ]
         assert [d["mag"] for d in drawn] == pytest.approx(expected, abs=2e-3)
@@ -362,9 +363,10 @@ class TestDeepTables:
             for slug, entry in reader.metadata["tables"].items()
         }
         # The LVG is non-commercial. It reaches a cluster through its galaxy.
+        # MCXC-II, PSZ2 and eRASS1 are under the EU database right.
         assert tiers["redshift"] == "non-commercial"
         assert tiers["population"] == "non-commercial"
-        assert tiers["galaxy-group"] == "open"
+        assert tiers["galaxy-group"] == "non-commercial"
         assert tiers["metadata"] == "non-commercial"
 
     def test_a_new_galaxy_source_needs_a_manifest_entry(self, monkeypatch):
@@ -427,9 +429,58 @@ class TestBroadType:
         assert galaxy_tree.broad_type(text) == expected
 
     def test_type_colour_keeps_nulls(self):
-        colours = galaxy_tree.type_colour(pa.array(["E", None, "Tr", "E"]))
+        colours = galaxy_tree.by_type(
+            pa.array(["E", None, "Tr", "E"]), galaxy_tree.TYPE_G_R, np.nan
+        )
         assert colours[[0, 3]] == pytest.approx([0.77, 0.77])
         assert np.isnan(colours[[1, 2]]).all()
+
+
+class TestGalaxyMagnitude:
+    """W1, else measured Ks, else V, else Ks estimated from B, else a partial
+    W1, each less the offset of the broad type; else the placeholder. V wins
+    over W1 and Ks when it is brighter."""
+
+    def test_the_bands_in_order(self):
+        nan = math.nan
+        n = 8
+        table = pa.table(
+            {
+                "id": pa.array(range(n), pa.int64()),
+                "ra": [0.0] * n,
+                "dec": [0.0] * n,
+                "adopted_distance": [10.0] * n,
+                "w1_mag": [1.0, nan, 1.0, 2.0, nan, nan, 4.0, nan],
+                "w1_partial": [False, None, True, False, None, None, True, None],
+                "ks_mag": [5.0, 2.0, 2.0, nan, 2.0, 2.0, nan, nan],
+                "ks_estimated": [False, False, False, None, True, True, None, None],
+                "v_mag": [9.0, nan, nan, 3.0, 3.0, nan, nan, nan],
+                "g_mag": [nan] * n,
+                "r_mag": [nan] * n,
+                "morphological_type": ["E", "Im", None, "E", "E", "E", "E", "E"],
+            }
+        )
+        rows, counts = galaxy_tree.galaxy_rows(table)
+        ks_w1, v_w1 = galaxy_tree.KS_W1, galaxy_tree.V_W1
+        expected = [
+            1.0,
+            2.0 - ks_w1["Im"],
+            2.0 - galaxy_tree.KS_W1_UNTYPED,
+            3.0 - v_w1["E"],
+            3.0 - v_w1["E"],
+            2.0 - ks_w1["E"],
+            4.0,
+            galaxy_tree.GALAXY_PLACEHOLDER_MAG,
+        ]
+        assert rows["mag"] == pytest.approx(expected, abs=1e-3)
+        assert {k: v for k, v in counts.items() if k.startswith("magnitude")} == {
+            "magnitude: W1": 1,
+            "magnitude: Ks": 2,
+            "magnitude: V": 2,
+            "magnitude: Ks from B": 1,
+            "magnitude: partial W1": 1,
+            "magnitude: placeholder": 1,
+        }
 
 
 class TestRoot:

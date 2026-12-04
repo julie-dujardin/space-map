@@ -1,14 +1,16 @@
 """The galaxy and star-cluster passes of the star ingest and their tree.
 
-`nuclei` reads the galaxy centres before the Gaia passes, so that the Gaia
-rows at a centre never stage. `add_passes` reads SIMBAD's identifiers of the
+`prepare` runs before the Gaia passes. It reads SIMBAD's identifiers of the
 names that the catalogues and the Wikidata items give, once for each set of
-SIMBAD families, matches the star clusters of all catalogues, runs the
-passes of `catalogues()` after the galaxy list, in their order, and adds the
-tree extension. The galaxy list gives the parents of its galaxies first, and
-the star clusters' member stars come after the catalogues' own parents. The
-Wikidata rows of the galaxies and clusters go into the Wikidata pass, which
-runs later.
+SIMBAD families, matches the star clusters of all catalogues and links the
+rows of each catalogue. The centres of the galaxy rows are the nuclei, so
+that the Gaia rows at a centre never stage. A row that SIMBAD calls a star,
+or that sits far from its PGC number, is no galaxy row and so no centre.
+`add_passes` runs the passes of `catalogues()` after the galaxy list, in
+their order, and adds the tree extension. The galaxy list gives the parents
+of its galaxies first, and the star clusters' member stars come after the
+catalogues' own parents. The Wikidata rows of the galaxies and clusters go
+into the Wikidata pass, which runs later.
 """
 
 import logging
@@ -26,12 +28,19 @@ from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies.idents import Idents
 from space_map_data.extrasolar.galaxies.items import item_rows, linked_oids
 from space_map_data.extrasolar.galaxies.nuclei import Nuclei
-from space_map_data.extrasolar.galaxies.sources.cosmicflows import (
-    Cosmicflows4,
-    Cosmicflows4Groups,
+from space_map_data.extrasolar.galaxies.sources import (
+    clusters,
+    cosmicflows,
+    hecate,
+    superclusters,
+    tully,
 )
+from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
+from space_map_data.extrasolar.galaxies.sources.groups import Membership
+from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
+from space_map_data.extrasolar.galaxies.sources.places import Places
 from space_map_data.extrasolar.galaxies.tree import (
     PARENTS,
     GalaxyTreeExtension,
@@ -40,6 +49,8 @@ from space_map_data.extrasolar.galaxies.tree import (
     parent_links,
 )
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
+from space_map_data.extrasolar.tables import REDSHIFT_TABLE
+from space_map_data.utils.arrays import floats
 
 logger = logging.getLogger(__name__)
 
@@ -55,11 +66,6 @@ class Catalogue(Protocol):
         """Every name that the catalogue looks up in SIMBAD."""
         ...
 
-    def centres(self) -> tuple[np.ndarray, np.ndarray]:
-        """ICRS ra and dec in deg of the centre of each galaxy. A catalogue of
-        groups or clusters gives none."""
-        ...
-
     def batches(self, idents: Idents) -> Iterable[pa.Table]:
         """The pass rows, linked through SIMBAD."""
         ...
@@ -70,29 +76,44 @@ class Catalogue(Protocol):
 
 
 def catalogues() -> tuple[Catalogue, ...]:
-    """The catalogues of one ingest, in pass order."""
+    """The catalogues of one ingest, in pass order. The group catalogues share
+    one membership, in its order, and the clusters of galaxies take their
+    groups. The catalogues that claim PGC numbers share their places. The
+    superclusters come before the associations, so a group takes its
+    supercluster first."""
+    membership = Membership(
+        (tully.kt17_listing, tully.t15_listing, cosmicflows.listing)
+    )
+    places = Places((hecate.positions, cosmicflows.positions))
+    groups = (
+        tully.kourkchi_tully_2017(membership),
+        tully.tully_2015(membership),
+        cosmicflows.cosmicflows_4_groups(membership),
+    )
     return (
         Lvdb(),
         Lvg(),
-        Cosmicflows4(),
-        Cosmicflows4Groups(),
+        Hecate(places=places),
+        Cosmicflows4(places=places),
+        *groups,
+        *clusters.galaxy_clusters(membership, groups),
+        *superclusters.superclusters(),
+        tully.AssociationCatalogue(membership),
         *cluster_ingest.catalogues(),
     )
 
 
-class Passes(NamedTuple):
-    tree: GalaxyTreeExtension
+class Prepared(NamedTuple):
+    """The linked rows of the catalogues, before any pass runs."""
+
+    catalogues: Sequence[Catalogue]
+    # The pass rows of each catalogue.
+    batches: list[list[pa.Table]]
+    # The centres of the rows of the catalogues whose home is Redshift. The
+    # galaxy list is not among them: the Milky Way's point is no nucleus.
+    nuclei: Nuclei
     # The rows of the Wikidata pass for the galaxies of the catalogues.
     items: pa.Table
-
-
-def nuclei(given: Sequence[Catalogue] | None = None) -> Nuclei:
-    """The centres of the galaxies of the catalogues. The galaxy list is not
-    among them: the Milky Way's point is no nucleus."""
-    found = [c.centres() for c in (catalogues() if given is None else given)]
-    ra = np.concatenate([np.zeros(0), *(ra for ra, _ in found)])
-    dec = np.concatenate([np.zeros(0), *(dec for _, dec in found)])
-    return Nuclei(ra, dec)
 
 
 def list_parents() -> Parents:
@@ -112,19 +133,14 @@ def list_parents() -> Parents:
     )
 
 
-def add_passes(
-    run: IngestRun,
-    complete: bool,
-    nuclei: Nuclei,
-    systems: Systems | None = None,
+def prepare(
     given: Sequence[Catalogue] | None = None,
     items: Sequence[SimbadItem] | None = None,
     idents: Callable[[frozenset[str], pa.Array], Idents] = Idents.read,
-) -> Passes:
-    """Run the catalogue passes and add the tree extension, after the pass of
-    the galaxy list. `given` are the catalogues, `catalogues()` when not
-    given. `items` are the Wikidata items with a SIMBAD identifier, read from
-    the download when not given."""
+) -> Prepared:
+    """Link the rows of the catalogues. `given` are the catalogues,
+    `catalogues()` when not given. `items` are the Wikidata items with a
+    SIMBAD identifier, read from the download when not given."""
     found = catalogues() if given is None else given
     items = wikidata_simbad.read_items() if items is None else items
     item_names = pa.array([item.simbad for item in items], pa.string())
@@ -139,12 +155,39 @@ def add_passes(
         for family in families
     }
     cluster_ingest.match(found, read)
-    parents = [list_parents()]
+    batches = [list(c.batches(read[c.families])) for c in found]
     tables: dict[frozenset[str], list[pa.Table]] = {family: [] for family in families}
-    for catalogue in found:
-        batches = list(catalogue.batches(read[catalogue.families]))
+    for catalogue, given_batches in zip(found, batches, strict=True):
+        tables[catalogue.families] += given_batches
+    galaxy = [
+        batch
+        for catalogue, given_batches in zip(found, batches, strict=True)
+        if catalogue.source.home == REDSHIFT_TABLE
+        for batch in given_batches
+    ]
+    nuclei = Nuclei(
+        np.concatenate([np.zeros(0), *(floats(b, "match_ra") for b in galaxy)]),
+        np.concatenate([np.zeros(0), *(floats(b, "match_dec") for b in galaxy)]),
+    )
+    rows = [
+        item_rows(items, read[family], linked_oids(tables[family]), galaxy_qids())
+        for family in families
+    ]
+    return Prepared(found, batches, nuclei, _first_of_each_item(rows))
+
+
+def add_passes(
+    run: IngestRun,
+    complete: bool,
+    prepared: Prepared,
+    systems: Systems | None = None,
+) -> GalaxyTreeExtension:
+    """Run the catalogue passes and add the tree extension, after the pass of
+    the galaxy list."""
+    found = prepared.catalogues
+    parents = [list_parents()]
+    for catalogue, batches in zip(found, prepared.batches, strict=True):
         run.add(catalogue.source, batches, complete)
-        tables[catalogue.families] += batches
         parents += catalogue.parents()
     parents += cluster_ingest.member_parents(found)
     (home,) = [key for key, galaxy in GALAXIES.items() if galaxy.holds_sun]
@@ -153,14 +196,10 @@ def add_passes(
         parents,
         systems,
         (GALAXY_LIST.catalogue, GALAXY_LIST.release, home),
-        nuclei.counts,
+        prepared.nuclei.counts,
     )
     run.extend(tree)
-    rows = [
-        item_rows(items, read[family], linked_oids(tables[family]), galaxy_qids())
-        for family in families
-    ]
-    return Passes(tree, _first_of_each_item(rows))
+    return tree
 
 
 def _first_of_each_item(tables: list[pa.Table]) -> pa.Table:

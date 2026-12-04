@@ -188,7 +188,8 @@ class GalaxyMatcher:
 
     A pair matches when the row is within `n_sigma` of the combined position
     error and the redshifts agree within `z_tolerance` km/s, or one is
-    unknown. Two known redshifts that do not agree are two galaxies. With
+    unknown. A pair with a combined error over `blind_error` arcsec needs two
+    redshifts that agree. Two known redshifts that do not agree are two galaxies. With
     `find_parts`, a row inside the candidate's ellipse, scaled by `ellipse`,
     with a redshift that agrees is a part of it. A part needs both redshifts.
     An ellipse with no axis ratio or angle is a circle. A galaxy agrees only
@@ -200,6 +201,7 @@ class GalaxyMatcher:
     # The largest position error of a candidate, in arcsec.
     reach: float = 1.0
     z_tolerance: float = Z_TOLERANCE
+    blind_error: float = np.inf
     find_parts: bool = False
     ellipse: float = 1.0
 
@@ -225,6 +227,7 @@ class GalaxyMatcher:
         velocity = self._velocity(pairs)
         ok = sigma <= self.n_sigma
         ok &= ~(velocity > self.z_tolerance)
+        ok &= (error <= self.blind_error) | (velocity <= self.z_tolerance)
         ok &= kinds_agree(pairs.row_kind, pairs.key_kind)
         z_term = np.nan_to_num(velocity / self.z_tolerance) ** 2
         return np.where(ok, sigma**2 + z_term, np.nan)

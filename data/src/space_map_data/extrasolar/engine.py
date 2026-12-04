@@ -1949,13 +1949,15 @@ class IngestRun:
     ) -> tuple[np.ndarray, pa.Table | None]:
         """Link rows through their links; `keys` is updated in place.
 
-        A row keeps its links when they reach at most one object, and that
-        object is the row's own, or no row of the pass took it and it holds
-        no id of the source's catalogue. A row also keeps no link when its
-        claims give other ids of a catalogue of its links. A link never
-        overrides a certain id. Else the row drops every link and
-        the conflict is logged. Returns the rows that a link alone linked, and
-        the kept link ids that nothing holds, each with its sorted row.
+        A link never overrides a certain id: a row whose claims give other
+        ids of a catalogue of its links keeps no link. A link also adds no id
+        to a catalogue that the row claims (SIMBAD gives some objects two PGC
+        numbers). A row keeps its other links when they reach at most one
+        object, and that object is the row's own, or no row of the pass took
+        it and it holds no id of the source's catalogue. Else the row drops
+        every link and the conflict is logged. Returns the rows that a link
+        alone linked, and the kept link ids that nothing holds, each with its
+        sorted row.
         """
         source = state.source
         link_hit = np.zeros(rows.num_rows, bool)
@@ -2006,7 +2008,6 @@ class IngestRun:
         for start, end in zip(starts.tolist(), np.r_[starts[1:], parent.size].tolist()):
             at = int(parent[start])
             name = _row_name(source, row_ids[at])
-            reached = sorted(set(hit[start:end][hit[start:end] != 0].tolist()))
             own = int(own_keys[at])
             why = None
             given: defaultdict[str, set[str]] = defaultdict(set)
@@ -2018,6 +2019,15 @@ class IngestRun:
                 for group, ids in given.items()
                 if claimed[at].get(group) and not claimed[at][group] & ids
             )
+            if not disagree:
+                # A link adds no id to a catalogue that the row claims.
+                for offset, (group, link) in enumerate(
+                    zip(groups[start:end], link_ids[start:end])
+                ):
+                    if claimed[at].get(group) and link not in claimed[at][group]:
+                        usable[start + offset] = False
+                        hit[start + offset] = 0
+            reached = sorted(set(hit[start:end][hit[start:end] != 0].tolist()))
             if disagree:
                 why = f"the row claims other ids of {', '.join(disagree)}"
             elif len(reached) > 1:

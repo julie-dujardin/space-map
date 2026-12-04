@@ -31,7 +31,6 @@ from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
-from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.tables import METADATA, POPULATION, REDSHIFT
@@ -403,7 +402,9 @@ def no_idents() -> Idents:
             "dec": pa.array([], pa.float64()),
         }
     )
-    return Idents.of(spelling(pa.array([], pa.string())), empty, empty, empty, basic)
+    return Idents.of(
+        spelling(pa.array([], pa.string())), empty, empty, empty, basic, empty
+    )
 
 
 class TestHosts:
@@ -435,10 +436,9 @@ class TestHosts:
             galaxy_ingest.add_passes(
                 run,
                 True,
-                Nuclei(np.zeros(0), np.zeros(0)),
-                given=catalogues,
-                items=[],
-                idents=lambda families, names: no_idents(),
+                galaxy_ingest.prepare(
+                    catalogues, [], lambda families, names: no_idents()
+                ),
             )
             run.commit()
         meta = table_rows(root, METADATA.slug).to_pylist()

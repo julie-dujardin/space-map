@@ -2,11 +2,13 @@
 
 The LVG (Karachentsev, Makarov & Kaisina 2013, updated live) lists the
 galaxies within about 11 Mpc. Table 1 gives the position, the Holmberg
-diameter and axis ratio, the morphology, the adopted heliocentric velocity
-and the adopted distance with its method. Table 2 gives the inclination.
-Table 4 lists the measured velocities with their errors, and table 6 the
-measured distance moduli with their errors. The adopted value of table 1 is
-the row of table 4 or 6 with the same value and method.
+diameter and axis ratio, the 2MASS Ks magnitude, the morphology, the adopted
+heliocentric velocity and the adopted distance with its method. Where 2MASS
+has no Ks, the catalogue estimates it from B and the type, and flags it
+(`ks_estimated`). Table 2 gives the inclination. Table 4 lists the measured
+velocities with their errors, and table 6 the measured distance moduli with
+their errors. The adopted value of table 1 is the row of table 4 or 6 with
+the same value and method.
 
 A galaxy's parent is its main disturber (table 2) when its tidal index Θ1 is
 positive, which marks it a member of that galaxy's group (Sect. 3), unless
@@ -130,6 +132,8 @@ class Galaxy(NamedTuple):
     dec: float
     diameter: float
     axis_ratio: float
+    ks: float
+    ks_estimated: bool
     hubble_type: int | None
     dwarf_class: str
     velocity: float
@@ -155,6 +159,8 @@ def parse_main(line: str) -> Galaxy:
         dec=sign * degrees,
         diameter=_number(line[35:41]),
         axis_ratio=_number(line[42:46]),
+        ks=_number(line[72:77]),
+        ks_estimated=line[77] == "*",
         hubble_type=int(hubble) if hubble else None,
         dwarf_class=line[94:99].strip(),
         velocity=velocity,
@@ -226,7 +232,7 @@ class Lvg:
     def names(self) -> pa.Array:
         return pa.array([galaxy.name for galaxy in self._read()], pa.string())
 
-    def centres(self) -> tuple[np.ndarray, np.ndarray]:
+    def _centres(self) -> tuple[np.ndarray, np.ndarray]:
         found = self._read()
         return np.array([g.ra for g in found]), np.array([g.dec for g in found])
 
@@ -273,7 +279,7 @@ class Lvg:
         )
         diameter = np.array([g.diameter for g in found])
         axis_ratio = np.array([g.axis_ratio for g in found])
-        ra, dec = self.centres()
+        ra, dec = self._centres()
         z = rows.redshift(velocity)
         return rows.staged(
             self.source,
@@ -297,6 +303,10 @@ class Lvg:
                 "distance_modulus_error": [m.error for m in measured],
                 "measured_distance_method": [m.method for m in measured],
                 "measured_distance_reference": [m.reference for m in measured],
+                "ks_mag": [g.ks for g in found],
+                "ks_estimated": [
+                    None if math.isnan(g.ks) else g.ks_estimated for g in found
+                ],
                 "diameter": diameter,
                 "axis_ratio": axis_ratio,
                 "inclination": [inclination.get(g.name, math.nan) for g in found],
@@ -307,8 +317,7 @@ class Lvg:
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:
-        table, _ = rows.finish(self.staged(), idents)
-        return [table]
+        return [rows.finish(self.source, self.staged(), idents)]
 
     def parents(self) -> list[Parents]:
         """Each satellite's main disturber, among the galaxies of the source

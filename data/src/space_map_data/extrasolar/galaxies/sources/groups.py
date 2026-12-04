@@ -1,0 +1,242 @@
+"""The groups of galaxies that Kourkchi & Tully 2017, Tully 2015 and
+Cosmicflows-4 share.
+
+The three catalogues name a group by the PGC number of its dominant galaxy
+(1PGC), so one key gives one group ID (`GROUP_KEY`). A galaxy takes the group
+of the first catalogue in `Membership.listings` that lists it: Kourkchi &
+Tully 2017 within 3,500 km/s, then Tully 2015 for the 2MASS galaxies, then
+Cosmicflows-4. The first catalogue decides also when it puts the galaxy in a
+group of one. A group mints when two or more galaxies take it. Each
+catalogue then gives rows only for the groups that mint, and the parents of
+only the galaxies that it gives a group.
+
+The catalogues put the centre of one group up to tens of degrees apart
+(Cosmicflows-4 puts the Virgo cluster's 40° from M 87), and the engine finds a
+group's ID by its key only near the row. So every row of a group stages at
+one point (`Membership.staging`): its dominant galaxy, else its member with
+the smallest PGC number. Each row keeps its catalogue's centre as its data.
+"""
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import NamedTuple
+
+import astropy.units as u
+import numpy as np
+import pyarrow as pa
+from astropy.coordinates import SkyCoord
+
+from space_map_data.extrasolar.engine import Source
+from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Idents
+from space_map_data.extrasolar.galaxies.sources import rows
+from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
+from space_map_data.utils.arrays import find_sorted, map_sorted
+
+logger = logging.getLogger(__name__)
+
+# The key of a group: the PGC number of its dominant galaxy.
+GROUP_KEY = ("pgc-group", "1pgc")
+MIN_MEMBERS = 2
+
+
+class Listing(NamedTuple):
+    """The group key and the ICRS position in deg of each galaxy of one
+    catalogue, by PGC number."""
+
+    name: str
+    galaxies: np.ndarray
+    groups: np.ndarray
+    ra: np.ndarray
+    dec: np.ndarray
+
+
+def _empty(dtype: type) -> np.ndarray:
+    return np.zeros(0, dtype)
+
+
+@dataclass
+class Membership:
+    """The groups of the galaxies of several catalogues, first listing
+    first. Each listing is read once, at the first call."""
+
+    listings: Sequence[Callable[[], Listing]]
+    _read: list[Listing] = field(default_factory=list)
+    # One entry per galaxy, sorted by PGC number: its group and its listing.
+    _galaxies: np.ndarray = field(default_factory=lambda: _empty(np.int64))
+    _groups: np.ndarray = field(default_factory=lambda: _empty(np.int64))
+    _by: np.ndarray = field(default_factory=lambda: _empty(np.int64))
+    # The sorted keys that mint, and the staging point of each.
+    _minted: np.ndarray = field(default_factory=lambda: _empty(np.int64))
+    _ra: np.ndarray = field(default_factory=lambda: _empty(np.float64))
+    _dec: np.ndarray = field(default_factory=lambda: _empty(np.float64))
+
+    def _load(self) -> None:
+        if self._read:
+            return
+        self._read = [listing() for listing in self.listings]
+
+        def joined(name: str, dtype: type) -> np.ndarray:
+            return np.concatenate(
+                [_empty(dtype), *(getattr(r, name) for r in self._read)]
+            )
+
+        by = np.repeat(
+            np.arange(len(self._read)), [r.galaxies.size for r in self._read]
+        )
+        # np.unique keeps the first of each galaxy, and the listings come in order.
+        self._galaxies, first = np.unique(
+            joined("galaxies", np.int64), return_index=True
+        )
+        self._groups, self._by = joined("groups", np.int64)[first], by[first]
+        ra, dec = joined("ra", np.float64)[first], joined("dec", np.float64)[first]
+        keys, member, sizes = np.unique(
+            self._groups, return_index=True, return_counts=True
+        )
+        big = sizes >= MIN_MEMBERS
+        self._minted = keys[big]
+        # The dominant galaxy, else the member with the smallest PGC number.
+        at = find_sorted(self._galaxies, self._minted)
+        at = np.where(at >= 0, at, member[big])
+        self._ra, self._dec = ra[at], dec[at]
+        for index, listing in enumerate(self._read):
+            taken = self._by == index
+            logger.info(
+                "%s: %d of %d galaxies take their group here, %d of them in a group"
+                " that mints",
+                listing.name,
+                int(taken.sum()),
+                listing.galaxies.size,
+                int(np.isin(self._groups[taken], self._minted).sum()),
+            )
+        logger.info(
+            "Galaxy groups: %d of %d keys have %d or more galaxies and mint",
+            self._minted.size,
+            keys.size,
+            MIN_MEMBERS,
+        )
+
+    def minted(self) -> np.ndarray:
+        """The sorted keys of the groups that mint."""
+        self._load()
+        return self._minted
+
+    def staging(self, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The point where each group of `keys` stages, NaN for a key that
+        does not mint."""
+        self._load()
+        return (
+            map_sorted(self._minted, self._ra, keys, np.nan),
+            map_sorted(self._minted, self._dec, keys, np.nan),
+        )
+
+    def parents(self, name: str) -> list[Parents]:
+        """The parents that the listing `name` gives: its galaxies that take
+        their group from it, in a group that mints."""
+        self._load()
+        (at,) = [at for at, listing in enumerate(self._read) if listing.name == name]
+        keep = (self._by == at) & np.isin(self._groups, self._minted)
+        links = parent_links(
+            PGC,
+            [str(pgc) for pgc in self._galaxies[keep]],
+            GROUP_KEY,
+            [str(key) for key in self._groups[keep]],
+        )
+        return [Parents(f"{name} groups", links)]
+
+
+class Group(NamedTuple):
+    """A group of a catalogue. The centre is in deg, the velocity cz in km/s
+    in `frame`, the dispersion in km/s, the mass from the Ks luminosity in
+    solar masses, the modulus in mag. NaN where the catalogue gives none."""
+
+    pgc: int
+    members: int
+    ra: float
+    dec: float
+    velocity: float
+    frame: str
+    dispersion: float = np.nan
+    mass: float = np.nan
+    modulus: float = np.nan
+    modulus_error: float = np.nan
+
+
+# The definition of the mass of `Group`.
+LUMINOSITY_MASS = "luminosity"
+
+
+@dataclass
+class GroupCatalogue:
+    """The groups of one catalogue that mint, staged where `membership`
+    stages them."""
+
+    membership: Membership
+    # The name of the catalogue's listing in `membership`.
+    name: str
+    source: Source
+    read: Callable[[], list[Group]]
+    families: frozenset[str] = GALAXY_FAMILIES
+
+    def names(self) -> pa.Array:
+        return pa.array([], pa.string())
+
+    def batches(self, idents: Idents) -> list[pa.Table]:
+        every = self.read()
+        keys = np.array([g.pgc for g in every], np.int64)
+        keep = np.isin(keys, self.membership.minted())
+        found = [g for g, kept in zip(every, keep, strict=True) if kept]
+        logger.info(
+            "%s: %d of %d groups mint or join one", self.name, len(found), len(every)
+        )
+        match_ra, match_dec = self.membership.staging(keys[keep])
+
+        def values(name: str) -> np.ndarray:
+            return np.array([getattr(g, name) for g in found], float)
+
+        mass = values("mass")
+        velocity = values("velocity")
+        columns = {
+            "catalogue_id": [str(g.pgc) for g in found],
+            "mint": np.ones(len(found), bool),
+            "match_ra": match_ra,
+            "match_dec": match_dec,
+            "class": [rows.GROUP_CLASS] * len(found),
+            "ra": values("ra"),
+            "dec": values("dec"),
+            "z": rows.redshift(velocity),
+            "z_frame": [
+                None if np.isnan(v) else g.frame for g, v in zip(found, velocity)
+            ],
+            "member_count": [g.members for g in found],
+            # A catalogue gives a group of one galaxy a dispersion of 0.
+            "velocity_dispersion": np.where(
+                values("members") > 1, values("dispersion"), np.nan
+            ),
+            "mass": mass,
+            "mass_definition": [None if np.isnan(m) else LUMINOSITY_MASS for m in mass],
+            "distance_modulus": values("modulus"),
+            "distance_modulus_error": values("modulus_error"),
+        }
+        held = set(rows.schema(self.source).names)
+        return [
+            rows.staged(
+                self.source,
+                {name: column for name, column in columns.items() if name in held},
+                None,
+                None,
+            )
+        ]
+
+    def parents(self) -> list[Parents]:
+        return self.membership.parents(self.name)
+
+
+def icrs(lon: np.ndarray, lat: np.ndarray, frame: str) -> tuple[np.ndarray, np.ndarray]:
+    """ICRS ra and dec in deg of Galactic or supergalactic coordinates in deg."""
+    if frame == "galactic":
+        coords = SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame)
+    else:
+        coords = SkyCoord(sgl=lon * u.deg, sgb=lat * u.deg, frame=frame)
+    found = coords.icrs
+    return np.asarray(found.ra.deg, float), np.asarray(found.dec.deg, float)

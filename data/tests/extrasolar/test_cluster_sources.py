@@ -37,7 +37,6 @@ from space_map_data.extrasolar.clusters.ucc import Ucc
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
-from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.tables import CLUSTER_SOURCES, POPULATION_TABLE
@@ -628,6 +627,7 @@ def cluster_idents() -> Idents:
         np.zeros(0, np.int64),
         np.zeros(0, np.int64),
         basic,
+        np.zeros(0, np.int64),
     )
 
 
@@ -669,10 +669,9 @@ class TestPasses:
             galaxy_ingest.add_passes(
                 run,
                 True,
-                Nuclei(np.zeros(0), np.zeros(0)),
-                given=catalogues,
-                items=[],
-                idents=lambda families, names: cluster_idents(),
+                galaxy_ingest.prepare(
+                    catalogues, [], lambda families, names: cluster_idents()
+                ),
             )
             result = run.commit()
         baumgardt, harris = catalogues

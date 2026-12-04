@@ -50,7 +50,7 @@ from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
 PARENTS = pa.schema([pa.field("child", CROSS_ID), pa.field("parent", CROSS_ID)])
 # Steps up the tree. A longer chain is a loop: satellite, host, group,
-# cluster and supercluster are five.
+# cluster, piece of a supercluster and supercluster are six.
 MAX_DEPTH = 16
 HELIOCENTRIC = "heliocentric"
 CMB = "cmb"

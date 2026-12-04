@@ -2,10 +2,12 @@
 
 import numpy as np
 import pyarrow as pa
+import pytest
 
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.items import item_rows, linked_oids
+from space_map_data.extrasolar.galaxies.sources.rows import is_designation
 from space_map_data.extrasolar.tables import CROSS_ID
 from tests.extrasolar.test_galaxy_sources import fake_idents
 
@@ -55,6 +57,33 @@ class TestItemRows:
             },
         ]
 
+    def test_a_label_that_repeats_a_designation_names_nothing(self):
+        items = [
+            item("Q5", "LMC", 1, "lmc"),
+            item("Q7", "M 101", 1, "Pinwheel"),
+            # SIMBAD's main identifier of object 1 is "M  31".
+            item("Q1", "PGC 2557", 1, "M 31"),
+        ]
+        found = item_rows(items, fake_idents(), np.array([1, 5, 7]))
+        assert dict(
+            zip(found["catalogue_id"].to_pylist(), found["name"].to_pylist())
+        ) == {
+            "Q1": None,
+            "Q5": None,
+            "Q7": "Pinwheel",
+        }
+
+    @pytest.mark.parametrize(
+        ("identifier", "expected"),
+        [
+            ("SCl 205", True),
+            ("NAME SUPERCL UMA", True),
+            ("NAME Shapley Supercluster", False),
+        ],
+    )
+    def test_designations(self, identifier, expected):
+        assert is_designation(identifier) is expected
+
     def test_an_identifier_of_two_objects_claims_nothing(self):
         # SIMBAD gives "M 31" to objects 1 and 5.
         shared = Idents.of(
@@ -63,6 +92,7 @@ class TestItemRows:
             np.zeros(0, np.int64),
             np.zeros(0, np.int64),
             fake_idents().basic,
+            np.zeros(0, np.int64),
         )
         items = [item("Q1", "M 31"), item("Q1", "LMC")]
         assert item_rows(items, shared, np.array([1, 5])).num_rows == 0

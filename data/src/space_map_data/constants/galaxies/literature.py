@@ -308,8 +308,8 @@ def _mean_star_mass() -> Value:
 _R0_ERROR = round(math.hypot(9, 33))
 
 MILKY_WAY = "milky-way"
-# The group whose dominant galaxy is M 31 (PGC 2557) in Cosmicflows-4: the
-# Local Group.
+# The group whose dominant galaxy is M 31 (PGC 2557) in Cosmicflows-4 and
+# Kourkchi & Tully 2017: the Local Group.
 LOCAL_GROUP = ("pgc-group", "1pgc", "2557")
 
 GALAXIES: dict[str, Galaxy] = {

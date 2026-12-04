@@ -197,8 +197,12 @@ def from_redshift(
 ) -> Candidate:
     """The candidate of a CMB-frame redshift through `flow`, with its
     measurement error, the leftover velocity scatter `sigma_v` in km/s and
-    the flow's `bias`. A missing z_error counts as none."""
+    the flow's `bias`. A missing z_error counts as none. A redshift that no
+    distance past the observer gives has no candidate: it is below what the
+    flow predicts at the observer, as a velocity near zero is."""
     solved = flow.solve(ra, dec, z_cmb)
+    placed = (solved.roots > 0) & (solved.distance > 0)
+    solved = solved._replace(distance=np.where(placed, solved.distance, np.nan))
     z = cosmology.redshift_of_comoving(solved.distance)
     per_z = C / cosmology.hubble(z)
     spread = np.fmax(

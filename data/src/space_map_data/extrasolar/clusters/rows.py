@@ -250,9 +250,6 @@ class ClusterCatalogue:
     def names(self) -> pa.Array:
         return pc.list_flatten(self.staged().rows[rows.NAMES]).combine_chunks()
 
-    def centres(self) -> tuple[np.ndarray, np.ndarray]:
-        return np.zeros(0), np.zeros(0)
-
     def match(self, idents: Idents) -> None:
         """Link the rows through SIMBAD and match them to the clusters of the
         catalogues before."""
@@ -309,8 +306,7 @@ class ClusterCatalogue:
                 table, hosted, "cluster of another galaxy", ("class",)
             )
         logger.info("%s: %s", self.source.name, matched.counts())
-        out, _ = rows.finish(table, idents, linked)
-        return [out]
+        return [rows.finish(self.source, table, idents, linked)]
 
     def _without(
         self, table: pa.Table, where: np.ndarray, what: str, more: tuple[str, ...] = ()

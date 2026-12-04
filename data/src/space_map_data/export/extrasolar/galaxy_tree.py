@@ -7,15 +7,22 @@ ICRS direction from the barycentre. Groups, clusters and superclusters of
 galaxies are no light sources, so they draw no point. The Milky Way draws at
 Sgr A*, the point of its row.
 
-A galaxy is at its adopted distance. Its absolute magnitude comes from W1,
-else from V, else it is GALAXY_PLACEHOLDER_MAG, so every placed galaxy
-draws. The magnitude uses the luminosity distance of the adopted distance,
-with no K-correction. The Milky Way's W1 is an apparent value at the
-distance of its point, so the same rule gives its absolute W1. A star cluster
-takes `population.magnitude` at the luminosity distance, as in `mw`. That is
-a V magnitude, so its range is to V 6.5, the limit of `mw`, as RANGE_LIMIT_MAG
-is for W1. Its `size` is its radius in Mpc (`population.size`); a galaxy has
-NaN.
+A galaxy is at its adopted distance. Its absolute magnitude is a W1. It
+comes from the first of BANDS that the galaxy has: W1; a measured Ks less
+the typical Ks − W1 of its broad type (KS_W1); the LVDB's V less the
+typical V − W1 (V_W1); an LVG Ks estimated from B, less KS_W1; a partial W1
+(`w1_partial`); else GALAXY_PLACEHOLDER_MAG, so every placed galaxy draws.
+The LVDB's V wins over W1 and Ks when it gives the brighter magnitude. Each
+of them fails on the faint side: W1 and Ks miss the light of faint extended
+dwarfs (WLM by 5.8 mag), and V has dust, extinction or a bad value (M 105
+by 4.4 mag). The order of the rest is by their scatter against W1. The
+magnitude uses the luminosity distance of the adopted distance, with no
+K-correction. The Milky Way's W1 is an apparent value at the distance of
+its point, so the same rule gives its absolute W1. A star cluster takes
+`population.magnitude` at the luminosity distance, as in `mw`. That is a V
+magnitude, so its range is to V 6.5, the limit of `mw`, as RANGE_LIMIT_MAG
+is for W1. Its `size` is its radius in Mpc (`population.size`); a galaxy
+has NaN.
 
 The colour is g − r (AB). It is the row's own, else the typical g − r of its
 morphological type (TYPE_G_R), else NaN. A client draws NaN in a neutral
@@ -25,7 +32,6 @@ colour.
 import re
 from collections import Counter
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -69,12 +75,24 @@ CLASSES = {GALAXY: CLASS_GALAXY, STAR_CLUSTER: CLASS_STAR_CLUSTER}
 # Ichikawa 1995, Table 3), and K − W1 is about 0.1. A client sets its own
 # limit.
 RANGE_LIMIT_MAG = 3.5
-# The absolute magnitude of a galaxy with no W1 and no V. It is that of a
+# The absolute magnitude of a galaxy with no W1, Ks or V. It is that of a
 # faint dwarf, so the galaxy draws only near.
 GALAXY_PLACEHOLDER_MAG = -12.0
 # The g − r (AB, z = 0) of each broad morphological type (Fukugita, Shimasaku
 # & Ichikawa 1995, PASP 107, 945, Table 3, SDSS).
 TYPE_G_R = {"E": 0.77, "S0": 0.68, "Sab": 0.66, "Sbc": 0.52, "Scd": 0.48, "Im": 0.20}
+# Ks − W1 (Vega) of each broad morphological type: the median of the HECATE
+# galaxies of the type with both bands. The robust scatter is 0.21 (Sab) to
+# 0.43 mag (Im). A galaxy with no broad type takes the median of all 80,226.
+KS_W1 = {"E": 0.31, "S0": 0.31, "Sab": 0.37, "Sbc": 0.43, "Scd": 0.55, "Im": 0.64}
+KS_W1_UNTYPED = 0.40
+# V − W1 (Vega) of each broad type: the median of the LVDB galaxies of the
+# type with V and an infrared W1 (a W1 that is not partial, else measured Ks
+# less KS_W1). The robust scatter is 0.37 (Sbc) to 0.85 mag (E). A galaxy
+# with no broad type takes the median of all 319.
+V_W1 = {"E": 2.30, "S0": 3.12, "Sab": 3.13, "Sbc": 2.97, "Scd": 2.42, "Im": 2.29}
+V_W1_UNTYPED = 2.36
+BANDS = ("W1", "Ks", "V", "Ks from B", "partial W1")
 # The broad type of each spiral stage. Fukugita et al. group Sdm with Im.
 _STAGES = {
     "0": "S0",
@@ -98,6 +116,9 @@ REDSHIFT_COLUMNS = [
     "dec",
     "adopted_distance",
     "w1_mag",
+    "w1_partial",
+    "ks_mag",
+    "ks_estimated",
     "v_mag",
     "g_mag",
     "r_mag",
@@ -121,17 +142,15 @@ def broad_type(text: str) -> str | None:
     return None
 
 
-@cache
-def _type_g_r(text: str) -> float:
-    return TYPE_G_R.get(broad_type(text) or "", np.nan)
-
-
-def type_colour(types: pa.Array | pa.ChunkedArray) -> np.ndarray:
-    """The g − r of each morphological type, NaN where it has none."""
+def by_type(
+    types: pa.Array | pa.ChunkedArray, values: dict[str, float], untyped: float
+) -> np.ndarray:
+    """The value of the broad type of each morphological type, `untyped`
+    where it has none."""
     unique = pc.unique(types.drop_null())
-    colours = np.array([_type_g_r(t) for t in unique.to_pylist()] + [np.nan])
+    found = [values.get(broad_type(t) or "", untyped) for t in unique.to_pylist()]
     at = pc.index_in(types, unique).fill_null(len(unique)).to_numpy()
-    return colours[at]
+    return np.array([*found, untyped])[at]
 
 
 def luminosity_distance(distance_pc: np.ndarray) -> np.ndarray:
@@ -162,23 +181,38 @@ def _first(*candidates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return value, which
 
 
+def _flag(table: pa.Table, name: str) -> np.ndarray:
+    return table[name].fill_null(False).to_numpy(zero_copy_only=False)
+
+
 def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     """The render rows of Redshift rows, without the key. The counts are of
     the rows with a distance."""
     counts: Counter = Counter()
     distance = floats(table, "adopted_distance")
     placed = np.isfinite(distance)
+    types = table["morphological_type"]
+    w1, partial = floats(table, "w1_mag"), _flag(table, "w1_partial")
+    ks = floats(table, "ks_mag") - by_type(types, KS_W1, KS_W1_UNTYPED)
+    estimated = _flag(table, "ks_estimated")
+    v = absolute(floats(table, "v_mag") - by_type(types, V_W1, V_W1_UNTYPED), distance)
     mag, band = _first(
-        absolute(floats(table, "w1_mag"), distance),
-        absolute(floats(table, "v_mag"), distance),
+        absolute(np.where(partial, np.nan, w1), distance),
+        absolute(np.where(estimated, np.nan, ks), distance),
+        v,
+        absolute(np.where(estimated, ks, np.nan), distance),
+        absolute(np.where(partial, w1, np.nan), distance),
     )
-    for index, name in enumerate(("magnitude: W1", "magnitude: V")):
-        counts[name] = int((placed & (band == index)).sum())
+    brighter = (band < BANDS.index("V")) & (v < mag)
+    mag = np.where(brighter, v, mag)
+    band = np.where(brighter, BANDS.index("V"), band)
+    for index, name in enumerate(BANDS):
+        counts[f"magnitude: {name}"] = int((placed & (band == index)).sum())
     counts["magnitude: placeholder"] = int((placed & (band < 0)).sum())
     mag = np.where(band < 0, GALAXY_PLACEHOLDER_MAG, mag)
     colour, way = _first(
         floats(table, "g_mag") - floats(table, "r_mag"),
-        type_colour(table["morphological_type"]),
+        by_type(types, TYPE_G_R, np.nan),
     )
     for index, name in enumerate(("colour: g - r", "colour: type")):
         counts[name] = int((placed & (way == index)).sum())

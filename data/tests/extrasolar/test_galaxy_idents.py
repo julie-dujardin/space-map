@@ -15,6 +15,7 @@ from space_map_data.extrasolar.galaxies.idents import (
     Idents,
     spelling,
 )
+from space_map_data.extrasolar.galaxies.sources import lvg, rows
 
 TYPES = [("G", "G"), ("GiG", "G > GiG"), ("GlC", "Cl* > GlC"), ("*", "*")]
 OBJECTS = [
@@ -142,7 +143,9 @@ class TestIdents:
         names = pa.array([["47 Tuc"], ["Rigil Kentaurus"], ["LMC"]], NAMES)
         assert galaxies.objects(names)[0].tolist() == [0, 0, 5]
         assert clusters.objects(names)[0].tolist() == [3, 0, 0]
-        assert galaxies.basic["oid"].to_pylist() == [1, 2, 5]
+        # Galaxy families come with the stars, which link nothing.
+        assert galaxies.basic["oid"].to_pylist() == [1, 2, 4, 5]
+        assert clusters.basic["oid"].to_pylist() == [3]
 
     def test_only_the_wanted_names(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, pa.array(["NGC 224"]), simbad)
@@ -154,3 +157,47 @@ class TestIdents:
     def test_pgc_numbers(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
         assert idents.pgc_of(np.array([1, 2, 5, 9])) == [[2557], [2555], [17223], []]
+        ra, dec = idents.place_of(np.array([2555, 17223, 9]))
+        assert ra[:2].tolist() == [20.0, 50.0] and np.isnan(ra[2])
+        assert dec[:2].tolist() == [1.0, 1.0]
+
+
+class TestStars:
+    """A galaxy row whose names reach one SIMBAD star near it and no galaxy is
+    a star."""
+
+    def test_a_star(self, simbad):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        # alf Cen is at RA 40°; row 1 also reaches M 31, row 2 is 1° away.
+        found = link(
+            idents,
+            [["Rigil Kentaurus"], ["Rigil Kentaurus", "M 31"], ["Rigil Kentaurus"]],
+            ra=[40.0, 10.0, 41.0],
+        )
+        assert found.star.tolist() == [True, False, False]
+        assert found.oid.tolist() == [0, 1, 0]
+        assert not found.conflict.any()
+        assert found.links.to_pylist()[0] is None
+        assert "row 0: its SIMBAD object * alf Cen is a star" in found.lines
+
+    def test_clusters_have_no_stars(self, simbad):
+        idents = Idents.read(CLUSTER_FAMILIES, WANTED, simbad)
+        found = link(idents, [["Rigil Kentaurus"]], ra=[40.0])
+        assert found.star.tolist() == [False]
+
+    def test_a_star_mints_nothing(self, simbad, caplog):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        staged = rows.staged(
+            lvg.SOURCE,
+            {
+                "catalogue_id": ["alf Cen", "M 31"],
+                "match_ra": [40.0, 10.0],
+                "match_dec": [1.0, 1.0],
+            },
+            [["Rigil Kentaurus"], ["M 31"]],
+            ["alf Cen", "M 31"],
+        )
+        with caplog.at_level(logging.WARNING):
+            finished = rows.finish(lvg.SOURCE, staged, idents)
+        assert finished["catalogue_id"].to_pylist() == ["M 31"]
+        assert "lvg: 1 rows are SIMBAD stars" in caplog.text

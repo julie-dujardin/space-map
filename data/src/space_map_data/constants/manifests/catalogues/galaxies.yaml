@@ -90,7 +90,10 @@ catalogues:
   reference: Tully 2015, AJ 149, 171
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/AJ/149/171/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The maker is in the United States, outside the EU, the UK and Russia, so
+    no database right covers it.
   cds:
     catalogue: J/AJ/149/171
     files: [table3.dat.gz, table4.dat.gz, table5.dat.gz]
@@ -100,7 +103,10 @@ catalogues:
   reference: Kourkchi & Tully 2017, ApJ 843, 16
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/843/16/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The makers are in the United States, outside the EU, the UK and Russia,
+    so no database right covers it.
   cds:
     catalogue: J/ApJ/843/16
     files: [table2.dat.gz, table3.dat.gz, table4.dat]
@@ -110,7 +116,10 @@ catalogues:
   reference: Abell, Corwin & Olowin 1989, ApJS 70, 1
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/110A/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The makers are in the United States, outside the EU, the UK and Russia,
+    so no database right covers it.
   cds:
     catalogue: VII/110A
     files:
@@ -126,7 +135,8 @@ catalogues:
   reference: Sadibekova et al. 2024, A&A 688, A187
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/688/A187/ReadMe
-  distribution: undecided
+  # The makers are in France: the EU database right covers it until 2039.
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/688/A187
     files: [mcxcii.dat.gz, tableb1.dat, tableb2.dat, tableb3.dat]
@@ -139,7 +149,8 @@ catalogues:
     acknowledge the corresponding paper, ESA/Planck, and the Planck
     Collaboration."
   terms_url: https://www.cosmos.esa.int/web/planck/publications
-  distribution: undecided
+  # ESA and makers in the EU: the EU database right covers it until 2031.
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/594/A27
     files: [psz2.dat, pszmmf1.dat, pszmmf3.dat, pszpws.dat]
@@ -155,7 +166,8 @@ catalogues:
     Academy of Sciences represented by its Space Research Institute (IKI),
     and the Deutsches Zentrum für Luft- und Raumfahrt (DLR)."
   terms_url: https://erosita.mpe.mpg.de/dr1/AllSkySurveyData_dr1/acknowledgement.html
-  distribution: undecided
+  # The makers are in Germany: the EU database right covers it until 2039.
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/685/A106
     files: [emain.dat.gz, ecosmos.dat.gz]
@@ -165,7 +177,10 @@ catalogues:
   reference: Einasto et al. 2001, AJ 122, 2222
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/AJ/122/2222/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The EU database right of a catalogue of 2001 ran out in 2016, and no
+    later change renewed it.
   cds:
     catalogue: J/AJ/122/2222
     files: [tablea1.dat, tableb1.dat, tableb2.dat]
@@ -175,7 +190,10 @@ catalogues:
   reference: Chow-Martínez et al. 2014, MNRAS 445, 4073
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/445/4073/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The makers are in Mexico, outside the EU, the UK and Russia, so no
+    database right covers it.
   cds:
     catalogue: J/MNRAS/445/4073
     files: [mscc.dat, sscc.dat, cat.dat]

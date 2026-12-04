@@ -7,8 +7,11 @@ identifier where the row links, else with its own name. Readers check
 `z_frame` as they stage, so a bad frame fails before any pass runs.
 """
 
+import gzip
+import logging
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
@@ -25,6 +28,8 @@ from space_map_data.extrasolar.tables import (
     REDSHIFT,
 )
 from space_map_data.utils.arrays import floats
+
+logger = logging.getLogger(__name__)
 
 NAMES = "names"
 OWN_NAME = "own_name"
@@ -51,7 +56,10 @@ _MATCH = {column.name: column for column in MATCH_FIELDS}
 # SIMBAD links. The matcher's radius is then 42″. Two galaxies of one
 # catalogue sit that close in 0.5% of the rows.
 MATCH_ERROR = 10.0
-MATCHER = GalaxyMatcher(n_sigma=3.0, reach=MATCH_ERROR)
+# arcsec. Past this position error the position does not identify a galaxy,
+# so a pair also needs two redshifts that agree.
+BLIND_ERROR = 300.0
+MATCHER = GalaxyMatcher(n_sigma=3.0, reach=MATCH_ERROR, blind_error=BLIND_ERROR)
 # SIMBAD's prefix of a name, and the spaces that pad its identifiers.
 _SIMBAD_NAME = re.compile(r"^NAME\s+")
 _SPACES = re.compile(r"\s+")
@@ -71,6 +79,29 @@ def schema(source: Source) -> pa.Schema:
             ),
         ]
     )
+
+
+def read_lines(path: Path) -> list[str]:
+    """The lines of a text file that hold more than spaces, gzip for `.gz`."""
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="ascii") as file:
+        return [line.rstrip("\n") for line in file if line.strip()]
+
+
+def texts(lines: Sequence[str], start: int, end: int) -> list[str]:
+    """The field at 1-based inclusive bytes of each line, without spaces."""
+    return [line[start - 1 : end].strip() for line in lines]
+
+
+def numbers(lines: Sequence[str], start: int, end: int) -> np.ndarray:
+    """The field at 1-based inclusive bytes of each line, NaN when blank."""
+    return np.array(
+        [float(text) if text else np.nan for text in texts(lines, start, end)]
+    )
+
+
+def integers(lines: Sequence[str], start: int, end: int) -> np.ndarray:
+    return np.array([int(text) for text in texts(lines, start, end)], np.int64)
 
 
 def redshift(velocity: np.ndarray) -> np.ndarray:
@@ -121,6 +152,14 @@ def main_id(name: str | None) -> str | None:
     return _SPACES.sub(" ", _SIMBAD_NAME.sub("", name)).strip() or None
 
 
+def is_designation(identifier: str) -> bool:
+    """Whether a SIMBAD identifier is a catalogue designation: it has no
+    `NAME` prefix, or it is SIMBAD's upper-case short form of a name
+    ("NAME SUPERCL UMA")."""
+    name = _SIMBAD_NAME.sub("", identifier)
+    return name == identifier or not any(c.islower() for c in name)
+
+
 def link(rows: pa.Table, idents: Idents) -> Linked:
     """The SIMBAD object and links of each staged row."""
     return idents.link(
@@ -133,10 +172,12 @@ def link(rows: pa.Table, idents: Idents) -> Linked:
 
 
 def finish(
-    rows: pa.Table, idents: Idents, linked: Linked | None = None
-) -> tuple[pa.Table, Linked]:
-    """The pass rows: SIMBAD links and the name of each row, without the
-    staging columns. `linked` is `link(rows, idents)` when not given."""
+    source: Source, rows: pa.Table, idents: Idents, linked: Linked | None = None
+) -> pa.Table:
+    """The pass rows of `source`: SIMBAD links and the name of each row,
+    without the staging columns. `linked` is `link(rows, idents)` when not given. A row
+    that SIMBAD calls a star mints nothing and claims nothing, so it is
+    left out."""
     linked = link(rows, idents) if linked is None else linked
     hit = np.flatnonzero(linked.oid)
     names = rows[OWN_NAME].to_pylist()
@@ -148,4 +189,14 @@ def finish(
         out = out.set_column(
             out.schema.get_field_index("name"), "name", pa.array(names, pa.string())
         )
-    return out, linked
+    if linked.star.any():
+        logger.warning(
+            "%s: %d rows are SIMBAD stars, so they mint nothing, e.g. %s",
+            source.name,
+            int(linked.star.sum()),
+            ", ".join(
+                str(rows["catalogue_id"][int(at)])
+                for at in np.flatnonzero(linked.star)[:5]
+            ),
+        )
+    return out.filter(pa.array(~linked.star))

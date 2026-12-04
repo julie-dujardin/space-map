@@ -1,8 +1,9 @@
-"""The Local Volume galaxy catalogues as ingest sources."""
+"""The Local Volume galaxy catalogues and Cosmicflows-4 as ingest sources."""
 
 import csv
 import gzip
 import math
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -12,12 +13,11 @@ import pytest
 from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.sources import cosmicflows, lvdb, lvg, rows
-from space_map_data.extrasolar.galaxies.sources.cosmicflows import (
-    Cosmicflows4,
-    Cosmicflows4Groups,
-)
+from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
+from space_map_data.extrasolar.galaxies.sources.groups import Membership
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb, method_of
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
+from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
 from space_map_data.extrasolar.galaxies.tree import CMB, HELIOCENTRIC
 
 # SIMBAD objects: oid, main id, ra, dec, names, PGC numbers.
@@ -48,6 +48,7 @@ def fake_idents() -> Idents:
         np.array([p[0] for p in pgc]),
         np.array([p[1] for p in pgc]),
         basic,
+        np.zeros(0, np.int64),
     )
 
 
@@ -334,7 +335,9 @@ def lvg_table(path: Path, lines: list[str]) -> None:
     path.write_text("Title: test\n" + "-" * 80 + "\n" + "\n".join(lines) + "\n")
 
 
-def lvg_main(name, ra, dec, a26, ttype, dwarf, extra, velocity, distance, method):
+def lvg_main(
+    name, ra, dec, a26, ttype, dwarf, extra, velocity, distance, method, ks=""
+):
     head = put(
         100,
         {
@@ -344,6 +347,7 @@ def lvg_main(name, ra, dec, a26, ttype, dwarf, extra, velocity, distance, method
             28: dec[1:],
             35: a26,
             42: "0.50",
+            72: ks,
             92 - len(ttype): ttype,
             94: dwarf,
         },
@@ -370,6 +374,7 @@ class TestLvg:
                     "-300",
                     " 0.77",
                     "TRGB",
+                    ks=" 0.80",
                 ),
                 # A dwarf class of two letters shifts the end of the row.
                 lvg_main(
@@ -383,6 +388,7 @@ class TestLvg:
                     "",
                     " 3.50",
                     "mem",
+                    ks=" 6.70*",
                 ),
                 lvg_main(
                     "UGC 1",
@@ -486,6 +492,11 @@ class TestLvg:
         assert m31["measured_distance_reference"] == "2006AJ....131.1361K"
         assert m31["morphological_type"] == "Sb"
         assert m31["inclination"] == 77
+        assert m31["ks_mag"] == pytest.approx(0.80)
+        assert ddo1["ks_mag"] is None
+        assert kk1["ks_mag"] == pytest.approx(6.70)
+        estimated = [m31["ks_estimated"], kk1["ks_estimated"], ddo1["ks_estimated"]]
+        assert estimated == [False, True, None]
         # A velocity of no row of table 4 has no error.
         assert m31["z_error"] is None
         assert kk1["morphological_type"] == "Sph"
@@ -582,7 +593,7 @@ def cf4_group(pgc, modulus, error, velocity) -> str:
 
 
 class TestCosmicflows:
-    """Galaxies and groups within 11 Mpc."""
+    """Galaxies and groups."""
 
     @pytest.fixture
     def directory(self, tmp_path: Path) -> Path:
@@ -613,8 +624,9 @@ class TestCosmicflows:
     def test_galaxies(self, directory):
         reader = Cosmicflows4(directory)
         table = reader.batches(fake_idents())[0]
-        assert table["catalogue_id"].to_pylist() == ["2557", "2555", "50"]
-        m31, m32, other = table.to_pylist()
+        # Every row, also past the Local Volume.
+        assert table["catalogue_id"].to_pylist() == ["2557", "2555", "50", "9999"]
+        m31, m32, other, _ = table.to_pylist()
         assert m31["claims"] == [
             {"catalogue": "pgc", "release": "leda", "catalogue_id": "2557"}
         ]
@@ -625,14 +637,35 @@ class TestCosmicflows:
         assert m32["name"] == "NGC 221"
         assert other["name"] == "PGC 50"
         assert other["measured_distance_method"] == "tully-fisher"
-        # A group of one galaxy does not mint.
-        assert parents_of(reader.parents()) == {
-            "2557": "pgc-group/1pgc/2557",
-            "2555": "pgc-group/1pgc/2557",
-        }
+        # The groups give the parents.
+        assert reader.parents() == []
+
+    def test_a_row_far_from_hecate_and_simbad_mints_nothing(self, tmp_path):
+        galaxies = [
+            # Far from M 31, where HECATE and SIMBAD put PGC 2557.
+            cf4_galaxy(2557, 2557, -300, 24.4, 0.05, {}, (100.0, -20.0)),
+            # HECATE puts PGC 2555 far away, but SIMBAD puts it here.
+            cf4_galaxy(2555, 2557, -200, 24.5, 0.1, {}, (10.67, 40.87)),
+            # SIMBAD has no PGC 50, so HECATE alone moves nothing.
+            cf4_galaxy(50, 50, 400, 28.0, 0.1, {}, (10.0, 41.0)),
+        ]
+        with gzip.open(tmp_path / "table2.dat.gz", "wt") as handle:
+            handle.write("\n".join(galaxies) + "\n")
+        hecate = Positions(
+            "HECATE",
+            np.array([2557, 2555, 50]),
+            np.array([10.68, 50.0, 60.0]),
+            np.array([41.27, 0.0, 0.0]),
+        )
+        reader = Cosmicflows4(tmp_path, places=Places((lambda: hecate,)))
+        table = reader.batches(fake_idents())[0]
+        assert table["catalogue_id"].to_pylist() == ["2555", "50"]
 
     def test_groups(self, directory):
-        (table,) = Cosmicflows4Groups(directory).batches(fake_idents())
+        reader = cosmicflows.cosmicflows_4_groups(
+            Membership((partial(cosmicflows.listing, directory),)), directory
+        )
+        (table,) = reader.batches(fake_idents())
         (row,) = table.to_pylist()
         assert row["catalogue_id"] == "2557"
         assert row["member_count"] == 2
@@ -640,6 +673,13 @@ class TestCosmicflows:
         assert row["z_frame"] == CMB
         assert row["class"] == rows.GROUP_CLASS
         assert (row["ra"], row["dec"]) == (11.0, 41.0)
+        # The row stages at M 31, its dominant galaxy.
+        assert (row["match_ra"], row["match_dec"]) == (10.68, 41.27)
+        # A group of one galaxy does not mint.
+        assert parents_of(reader.parents()) == {
+            "2557": "pgc-group/1pgc/2557",
+            "2555": "pgc-group/1pgc/2557",
+        }
 
 
 class TestStaged:

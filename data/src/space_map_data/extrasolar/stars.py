@@ -296,11 +296,11 @@ def ingest(
             item_rows.num_rows,
         )
     complete = not partial
-    # One set for both, so that each catalogue reads its files once.
-    galaxy_catalogues = galaxy_ingest.catalogues()
-    nuclei = galaxy_ingest.nuclei(galaxy_catalogues)
+    galaxy_inputs = galaxy_ingest.prepare()
     with IngestRun.start(root, backup_root) as run:
-        run.add(GAIA_DR4, nuclei.drop(reader.batches(gaia_regions)), complete)
+        run.add(
+            GAIA_DR4, galaxy_inputs.nuclei.drop(reader.batches(gaia_regions)), complete
+        )
         read = exoplanets.read(reader, exoplanet_inputs)
         # The weak DR4 rows that no positionable DR4 row claims, by DR3 id.
         named = gaia.unclaimed(reader)
@@ -356,9 +356,7 @@ def ingest(
         inputs, index = read_inputs(run, simbad_list, planets, read.hub, reader)
         found = add_systems(run, inputs, index, complete)
         run.add(galaxies.GALAXY_LIST, [galaxies.engine_rows()], complete)
-        galaxy_passes = galaxy_ingest.add_passes(
-            run, complete, nuclei, found, galaxy_catalogues
-        )
+        galaxy_ingest.add_passes(run, complete, galaxy_inputs, found)
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()
         hosted = [at for at, host in enumerate(hosts) if host]
         del inputs, index
@@ -379,7 +377,7 @@ def ingest(
             item_rows, items, [(qid, *claims[at]) for at, qid in record_items.items()]
         )
         found.items_placed([*lines, *more])
-        item_rows = galaxies.with_items(item_rows, galaxy_passes.items)
+        item_rows = galaxies.with_items(item_rows, galaxy_inputs.items)
         # A source that is not permanent comes after the permanent sources.
         run.add(WIKIDATA, [item_rows], complete)
         run.add(jmdc.JMDC, [_keep(jmdc.engine_rows(hd_positions), ranges)], complete)

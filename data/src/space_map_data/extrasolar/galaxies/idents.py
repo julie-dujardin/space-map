@@ -8,6 +8,10 @@ its links: its PGC numbers and its SIMBAD oid. The engine follows links as it
 follows claims, but a link never joins two objects. The oid links galaxies
 that SIMBAD gives no PGC number, 15% of the Local Volume.
 
+Galaxy catalogues list some stars. For their rows the index also holds
+SIMBAD's stars (STAR_FAMILIES), which link nothing. A row whose names reach
+one star and no galaxy is that star (`Linked.star`).
+
 SIMBAD links, it never decides. A row whose names reach two objects gets no
 links, and the conflict is logged. A name that SIMBAD gives to two objects
 reaches both. A row whose object is farther than LINK_RADIUS and than the
@@ -39,7 +43,7 @@ from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.catalogues import simbad as provider
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.tables import CROSS_ID
-from space_map_data.utils.arrays import find_sorted, floats
+from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +53,11 @@ SIMBAD_DIR = provider.OUT_DIR
 GALAXY_FAMILIES = frozenset({"G", "IG", "PaG"})
 GROUP_FAMILIES = frozenset({"GrG", "ClG", "PCG", "SCG"})
 CLUSTER_FAMILIES = frozenset({"Cl*", "As*"})
+# Every type of star, white dwarf and other stellar object, less the
+# supernovae: a supernova sits in a galaxy, and a catalogue can give its host
+# the name that SIMBAD gives the supernova.
+STAR_FAMILIES = frozenset({"*"})
+NO_STARS = frozenset({"SN*"})
 # The PGC numbers of HyperLEDA, which every PGC catalogue shares.
 PGC = ("pgc", "leda")
 SIMBAD_OID = ("simbad", "oid")
@@ -93,15 +102,23 @@ def spelling(names: pa.Array | pa.ChunkedArray) -> pa.Array:
     return found.combine_chunks() if isinstance(found, pa.ChunkedArray) else found
 
 
-def otypes(families: Iterable[str], directory: Path = SIMBAD_DIR) -> frozenset[str]:
-    """The SIMBAD types at or below the nodes of `families`."""
+def otypes(
+    families: Iterable[str],
+    directory: Path = SIMBAD_DIR,
+    without: frozenset[str] = frozenset(),
+) -> frozenset[str]:
+    """The SIMBAD types at or below the nodes of `families`, and not at or
+    below a node of `without`."""
     wanted = set(families)
     with (directory / provider.OTYPEDEF_FILE).open(newline="") as handle:
-        return frozenset(
-            row["otype"]
-            for row in csv.DictReader(handle)
-            if row["path"].split(" > ")[0] in wanted
-        )
+        paths = {
+            row["otype"]: row["path"].split(" > ") for row in csv.DictReader(handle)
+        }
+    return frozenset(
+        otype
+        for otype, path in paths.items()
+        if path[0] in wanted and not without & set(path)
+    )
 
 
 def _files(directory: Path) -> list[Path]:
@@ -121,6 +138,9 @@ class Linked:
     conflict: np.ndarray
     # Whether the row's object is too far from the row to link it.
     far: np.ndarray
+    # Whether the row's names reach one SIMBAD star near the row and no
+    # galaxy.
+    star: np.ndarray
     # list<CROSS_ID>, null where the row has no object.
     links: pa.Array
     # One line for each row that links nothing although a name reaches an
@@ -133,6 +153,7 @@ class Idents:
     """The names and PGC numbers of the SIMBAD objects of some families.
 
     It holds only the names that the rows give, so that it stays small.
+    The objects of galaxy families come with SIMBAD's stars.
     """
 
     # Each spelled name once.
@@ -145,6 +166,8 @@ class Idents:
     pgc: np.ndarray
     # Columns BASIC, sorted by oid.
     basic: pa.Table
+    # The sorted oids of the stars.
+    stars: np.ndarray
 
     @classmethod
     def read(
@@ -156,7 +179,12 @@ class Idents:
         """The objects of `families` and those of their names that are in
         `wanted`, the names of the rows."""
         wanted = pc.unique(spelling(wanted.drop_null()))
-        types = pa.array(sorted(otypes(families, directory)), pa.string())
+        stellar = (
+            otypes(STAR_FAMILIES, directory, NO_STARS)
+            if GALAXY_FAMILIES & set(families)
+            else frozenset()
+        )
+        types = pa.array(sorted(otypes(families, directory) | stellar), pa.string())
         parts = []
         for path in _files(directory / "basic"):
             table = pa_csv.read_csv(
@@ -166,6 +194,8 @@ class Idents:
         basic = pa.concat_tables(parts).select(BASIC)
         basic = basic.take(pc.sort_indices(basic["oid"]))
         kept = basic["oid"].combine_chunks()
+        is_star = pc.is_in(basic["otype"], pa.array(sorted(stellar), pa.string()))
+        stars = kept.filter(is_star.combine_chunks()).to_numpy()
         names, oids, pgc_oid, pgc = [], [], [], []
         for path in _files(directory / "ident"):
             table = pa_csv.read_csv(path)
@@ -194,6 +224,7 @@ class Idents:
             np.concatenate(pgc_oid),
             np.concatenate(pgc),
             basic,
+            stars,
         )
 
     @classmethod
@@ -204,8 +235,10 @@ class Idents:
         pgc_oid: np.ndarray,
         pgc: np.ndarray,
         basic: pa.Table,
+        stars: np.ndarray,
     ) -> Self:
-        """The index of spelled names, each with the oid of its object."""
+        """The index of spelled names, each with the oid of its object.
+        `stars` are the oids of the objects that are stars."""
         named = pc.not_equal(names, "").fill_null(False)
         names = names.filter(named)
         oids = oids[named.to_numpy(zero_copy_only=False)]
@@ -223,6 +256,7 @@ class Idents:
             pgc_oid[order].astype(np.int64),
             pgc[order].astype(np.int64),
             basic,
+            np.sort(stars).astype(np.int64),
         )
 
     def _reached(self, names: pa.ListArray) -> np.ndarray:
@@ -237,16 +271,15 @@ class Idents:
         pairs = np.unique((np.repeat(parent, count) << _OID_BITS) | oids)
         return np.stack([pairs >> _OID_BITS, pairs & ((1 << _OID_BITS) - 1)], 1)
 
+    def _stellar(self, found: np.ndarray) -> np.ndarray:
+        """Whether each (row, oid) of `_reached` reaches a star."""
+        return np.isin(found[:, 1], self.stars)
+
     def objects(self, names: pa.ListArray) -> tuple[np.ndarray, np.ndarray]:
-        """The object of each row from its list of names: (oid, 0 for none
-        or two; whether the names reach two objects)."""
-        n = len(names)
+        """The object of each row from its list of names, stars left out:
+        (oid, 0 for none or two; whether the names reach two objects)."""
         found = self._reached(names)
-        per_row = np.bincount(found[:, 0], minlength=n)
-        oid = np.zeros(n, np.int64)
-        single = per_row[found[:, 0]] == 1
-        oid[found[single, 0]] = found[single, 1]
-        return oid, per_row > 1
+        return _single(found[~self._stellar(found)], len(names))
 
     def pgc_of(self, oids: np.ndarray) -> list[list[int]]:
         """The PGC numbers of each object."""
@@ -254,10 +287,34 @@ class Idents:
         high = np.searchsorted(self.pgc_oid, oids, "right")
         return [self.pgc[a:b].tolist() for a, b in zip(low, high)]
 
+    def place_of(self, pgc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The position in deg of the object of each PGC number, NaN where no
+        object has it."""
+        order = np.argsort(self.pgc, kind="stable")
+        oid = map_sorted(self.pgc[order], self.pgc_oid[order], pgc, 0)
+        oids = self.basic["oid"].to_numpy()
+        ra, dec = (
+            map_sorted(oids, floats(self.basic, c), oid, np.nan) for c in ("ra", "dec")
+        )
+        return ra, dec
+
     def main_ids(self, oids: np.ndarray) -> list[str | None]:
         at = find_sorted(self.basic["oid"].to_numpy(), oids)
         found = self.basic["main_id"].take(np.maximum(at, 0)).to_pylist()
         return [m if a >= 0 else None for m, a in zip(found, at.tolist())]
+
+    def _apart(self, oid: np.ndarray, ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
+        """Arcsec from each row to its object, NaN where it has none."""
+        apart = np.full(len(oid), np.nan)
+        hit = np.flatnonzero(oid)
+        at = find_sorted(self.basic["oid"].to_numpy(), oid[hit])
+        apart[hit] = sky.separation(
+            ra[hit],
+            dec[hit],
+            floats(self.basic, "ra")[at],
+            floats(self.basic, "dec")[at],
+        )
+        return apart
 
     def link(
         self,
@@ -271,24 +328,29 @@ class Idents:
         """The links of each row from its names, its position (deg) and the
         radius of its extent (arcsec, NaN where unknown). An object farther
         from the row than `radius` and than its extent links nothing.
-        `labels` name the rows in the log lines."""
-        oid, conflict = self.objects(names)
-        linked = np.flatnonzero(oid)
-        at = find_sorted(self.basic["oid"].to_numpy(), oid[linked])
-        apart = sky.separation(
-            ra[linked],
-            dec[linked],
-            floats(self.basic, "ra")[at],
-            floats(self.basic, "dec")[at],
-        )
-        far = linked[apart > np.fmax(radius, size[linked])]
-        main_ids = self.main_ids(oid[far])
+        A row whose names reach no galaxy and one star within that reach is a
+        star. `labels` name the rows in the log lines."""
+        found = self._reached(names)
+        stellar = self._stellar(found)
+        galaxies = found[~stellar]
+        oid, conflict = _single(galaxies, len(names))
+        star_oid, _ = _single(found[stellar], len(names))
+        star_oid[galaxies[:, 0]] = 0
+        reach = np.fmax(radius, size)
+        apart = self._apart(oid, ra, dec)
+        far = np.flatnonzero(apart > reach)
+        star = self._apart(star_oid, ra, dec) <= reach
         lines = [
             f"{labels[row]}: its SIMBAD object {main_id} is {gap:.0f}″ away,"
             " so it links nothing"
             for row, main_id, gap in zip(
-                far.tolist(), main_ids, apart[np.isin(linked, far)].tolist()
+                far.tolist(), self.main_ids(oid[far]), apart[far].tolist()
             )
+        ]
+        stars = np.flatnonzero(star)
+        lines += [
+            f"{labels[row]}: its SIMBAD object {main_id} is a star"
+            for row, main_id in zip(stars.tolist(), self.main_ids(star_oid[stars]))
         ]
         oid[far] = 0
         linked = np.flatnonzero(oid)
@@ -298,9 +360,9 @@ class Idents:
             given.append((*SIMBAD_OID, str(oid[row])))
             links[row] = [dict(zip(CROSS_ID.names, link)) for link in given]
         both = np.flatnonzero(conflict)
-        reached = self._reached(names.take(both))
+        reached = galaxies[np.isin(galaxies[:, 0], both)]
         reached_ids = np.array(self.main_ids(reached[:, 1]), object)
-        ends = np.searchsorted(reached[:, 0], np.arange(1, both.size))
+        ends = np.searchsorted(reached[:, 0], both[1:])
         lines += [
             f"{labels[row]}: its names reach {len(objects)} SIMBAD objects,"
             f" {', '.join(map(str, objects))}, so it links nothing"
@@ -311,5 +373,15 @@ class Idents:
         far_rows = np.zeros(len(oid), bool)
         far_rows[far] = True
         return Linked(
-            oid, conflict, far_rows, pa.array(links, pa.list_(CROSS_ID)), lines
+            oid, conflict, far_rows, star, pa.array(links, pa.list_(CROSS_ID)), lines
         )
+
+
+def _single(found: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """The oid of each of `n` rows that reaches one object in `found`, (row,
+    oid) pairs of `_reached`, else 0; and whether a row reaches two."""
+    per_row = np.bincount(found[:, 0], minlength=n)
+    oid = np.zeros(n, np.int64)
+    single = per_row[found[:, 0]] == 1
+    oid[found[single, 0]] = found[single, 1]
+    return oid, per_row > 1

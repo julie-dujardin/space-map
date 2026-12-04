@@ -8,7 +8,6 @@ from space_map_data.extrasolar.engine import ExtensionResult, IngestRun, Source
 from space_map_data.extrasolar.galaxies import cosmology, distance
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.flow import FlowModel
-from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.galaxies.tree import (
     GalaxyTreeExtension,
     Parents,
@@ -489,7 +488,8 @@ class TestLinks:
 
 
 class TestAddPasses:
-    def test_catalogues_pass_and_extend(self, root, backup):
+    @staticmethod
+    def catalogue(found, rows):
         @dataclass
         class Catalogue:
             source: Source = GAL
@@ -498,39 +498,46 @@ class TestAddPasses:
             def names(self):
                 return pa.array(["A 1"])
 
-            def centres(self):
-                return np.array([RA]), np.array([DEC])
-
             def batches(self, idents):
                 assert idents is found
-                return [galaxies([{"id": "a"}, {"id": "b"}])]
+                return [rows]
 
             def parents(self):
                 return [Parents("hosts", links(GAL, GAL, [("a", "b")]))]
 
-        catalogues = (Catalogue(),)
+        return Catalogue()
+
+    def test_catalogues_pass_and_extend(self, root, backup):
         found, asked = fake_idents(), []
-        nuclei = galaxy_ingest.nuclei(catalogues)
-        assert isinstance(nuclei, Nuclei) and nuclei.ra.tolist() == [RA]
+        catalogues = (self.catalogue(found, galaxies([{"id": "a"}, {"id": "b"}])),)
+        prepared = galaxy_ingest.prepare(
+            catalogues,
+            [],
+            lambda families, names: (
+                asked.append((families, names.to_pylist())) or found
+            ),
+        )
+        nuclei = prepared.nuclei
+        assert list(zip(nuclei.ra, nuclei.dec)) == [place(0), place(1)]
+        assert prepared.items.num_rows == 0
+        assert asked == [(frozenset({"G"}), ["A 1"])]
         with IngestRun.start(root, backup, TABLES, META) as current:
             current.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
-            passes = galaxy_ingest.add_passes(
-                current,
-                True,
-                nuclei,
-                None,
-                catalogues,
-                items=[],
-                idents=lambda families, names: (
-                    asked.append((families, names.to_pylist())) or found
-                ),
-            )
-            assert current.extensions == [passes.tree]
-            assert passes.tree.home == ("galaxy", "key", "milky-way")
-            assert passes.items.num_rows == 0
-            assert asked == [(frozenset({"G"}), ["A 1"])]
+            tree = galaxy_ingest.add_passes(current, True, prepared)
+            assert current.extensions == [tree]
+            assert tree.home == ("galaxy", "key", "milky-way")
             current.commit()
         assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
+
+    def test_a_row_that_the_catalogue_drops_is_no_nucleus(self):
+        # `rows.finish` and `places` leave out stars and misplaced rows.
+        found = fake_idents()
+        catalogues = (self.catalogue(found, galaxies([{"id": "a"}])),)
+        prepared = galaxy_ingest.prepare(catalogues, [], lambda f, n: found)
+        assert prepared.nuclei.near(np.array([RA]), np.array([DEC])).tolist() == [True]
+        catalogues = (self.catalogue(found, galaxies([])),)
+        prepared = galaxy_ingest.prepare(catalogues, [], lambda f, n: found)
+        assert prepared.nuclei.near(np.array([RA]), np.array([DEC])).tolist() == [False]
 
     def test_the_galaxy_list_gives_the_milky_way_its_group(self):
         given = galaxy_ingest.list_parents()
