@@ -286,13 +286,13 @@ describe.skipIf(!HAS_EXPORT)('real star systems', () => {
 
 	it('lists a point with its held stars once, as a point', async () => {
 		expect(await pointsOf(20657986, lookup)).toEqual([20657986]);
-		const held = await node(lookup, 591083330);
+		const held = await node(lookup, 1664825154);
 		expect(held.parent).toBe(20657986);
 		expect(held.star).not.toBeNull();
 	});
 
-	it('lists the three points of Castor', async () => {
-		const ids = await pointsOf(588825732, lookup);
-		expect(ids.sort()).toEqual([18400388, 555271300, 1092142212].sort());
+	it('lists the three points of Tegmine', async () => {
+		const ids = await pointsOf(588398080, lookup);
+		expect(ids.sort()).toEqual([17972736, 554843648, 1091714560].sort());
 	});
 });

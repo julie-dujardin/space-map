@@ -312,10 +312,10 @@ describe.skipIf(!HAS_EXPORT)('ExtrasolarLookup on the real export', () => {
 	it.each([
 		[22137869, 'Sirius', 379.21],
 		[20593262, 'Vega', 130.23],
-		[27424668, 'Proxima Centauri', 768.0665],
+		[27424668, 'Proxima Centauri', 768.0239],
 		[564339647, 'Toliman', 796.92],
-		[7544072308, 'Gaia DR3 6103567647708210176', 3.3248],
-		[27879543, 'Gaia DR3 6103569159536374400', 0.37097]
+		[7544072308, 'Gaia DR4 6103567647708210176', 2.7403],
+		[27879543, 'Gaia DR4 6103569159536374400', 0.31638]
 	])('finds %i (%s)', async (starId, name, parallax) => {
 		const result = await lookup.lookup(String(starId));
 		expect(result.kind).toBe('live');
@@ -339,7 +339,7 @@ describe.skipIf(!HAS_EXPORT)('ExtrasolarLookup on the real export', () => {
 	});
 
 	it('gives no distance to a Hipparcos star with a parallax under 5σ', async () => {
-		const result = await lookup.lookup('16799379');
+		const result = await lookup.lookup('17174899');
 		expect(result.kind === 'live' && hasDistance(result.record)).toBe(false);
 	});
 

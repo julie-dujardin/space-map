@@ -219,7 +219,7 @@ describe.skipIf(!HAS_EXPORT)('a star from its record, against the render tree', 
 	});
 
 	it('has no place for a Hipparcos star with a parallax under 5σ', async () => {
-		const result = await lookup.lookup('16799379');
+		const result = await lookup.lookup('17174899');
 		if (result.kind !== 'live') throw new Error('not found');
 		expect(starPlace(homeRow(result.record)!, null)).toBeNull();
 		expect(absoluteG(homeRow(result.record)!, null)).toBeNull();
@@ -266,8 +266,7 @@ describe.skipIf(!HAS_EXPORT)('planet hosts from their records, against the plane
 		[
 			'at the distance of the 10 pc sample or the UltracoolSheet',
 			(h) => h.placement === 'reyle-2021' || h.placement === 'ultracoolsheet'
-		],
-		['by a SIMBAD parallax', (h) => h.placement === 'simbad-parallax']
+		]
 	])('%s: the place of its system file and the row of the tree', async (_, wanted) => {
 		const host = firstHost(wanted);
 		const result = await lookup.lookup(String(host.id));

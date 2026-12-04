@@ -272,7 +272,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 			'8.608 ± 0.032 ly',
 			'from its star system'
 		]);
-		expect(plain(position.find((r) => r.label === 'Parallax')!.value)).toBe('374.49 ± 0.23 mas');
+		expect(plain(position.find((r) => r.label === 'Parallax')!.value)).toBe('380.7 ± 1.6 mas');
 	});
 
 	it('shows Proxima Centauri from Gaia, with every section and its errors', async () => {
@@ -300,21 +300,21 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 			'PASTEL',
 			'GCVS'
 		]);
-		expect(rows.position.Parallax).toBe('768.067 ± 0.050 mas');
-		expect(rows.position['Right ascension']).toMatch(/^14ʰ 29ᵐ 34\.\d+ˢ ± 0\.024 mas$/);
-		expect(rows.position['Radial velocity']).toBe('-21.94 ± 0.22 km/s');
-		// FLAME fits its radius from the parallax and gives it no mass; the planet
-		// catalogue does.
+		expect(rows.position.Parallax).toBe('768.024 ± 0.010 mas');
+		expect(rows.position['Right ascension']).toMatch(/^14ʰ 29ᵐ 33\.\d+ˢ ± 0\.0049 mas$/);
+		expect(rows.position['Radial velocity']).toBe('-20.89 ± 0.17 km/s');
+		// FLAME fits its radius from the parallax. Its mass comes from the FLAME run
+		// on the RVS spectrum, which ranks above the planet catalogue's.
 		expect(rows.surface.Diameter).toMatch(/^[\d,]+ ± [\d,]+ km$/);
-		expect(rows.interior.Mass).toBe('2.428×10²⁹ kg');
+		expect(rows.interior.Mass).toBe('4.78×10²⁹ kg (4.51–5.03×10²⁹ kg)');
 		expect(rows.surface['Apparent magnitude (V)']).toBe('11.01');
 	});
 
 	it('shows a lone available stat without padding', async () => {
-		// A Gaia star with no G: the distance alone.
-		const noG = await record(22039056063);
+		// A Gaia star with no colour: the distance alone.
+		const noColour = await record(1090519197);
 		expect(
-			starStats(noG)
+			starStats(noColour)
 				.flat()
 				.map((s) => s.label)
 		).toEqual(['Distance']);

@@ -612,7 +612,7 @@ describe.skipIf(!HAS_EXPORT)('real pairs', () => {
 	it('draws the two held stars of Kepler-16 about its point', async () => {
 		const pairs = drawnPairs(await nodesOf(20657986));
 		expect(pairs.map((p) => [p.node.id, p.first, p.second])).toEqual([
-			[20657986, 1127954242, 591083330]
+			[20657986, 2201696066, 1664825154]
 		]);
 		expect(pairs[0].orbit.period).toBeCloseTo(41.08, 1);
 	});
@@ -639,16 +639,16 @@ describe.skipIf(!HAS_EXPORT)('real pairs', () => {
 
 	it('draws the outer pair of a point of three stars', async () => {
 		// Alrescha: A and Ba, and Bb stays with the point.
-		const alrescha = drawnPairs(await nodesOf(54911106)).find((p) => p.node.id === 21356674);
-		expect(alrescha && [alrescha.first, alrescha.second]).toEqual([1128652930, 1665523842]);
+		const alrescha = drawnPairs(await nodesOf(54911106)).find((p) => p.node.id === 1095098498);
+		expect(alrescha && [alrescha.first, alrescha.second]).toEqual([2739265666, 3276136578]);
 		// HD 286955: Aa1 and Ab, and Aa2 stays with the point.
 		const hd = drawnPairs(await nodesOf(56322517)).find((p) => p.node.id === 22768085);
-		expect(hd && [hd.first, hd.second]).toEqual([1666935253, 2203806165]);
+		expect(hd && [hd.first, hd.second]).toEqual([3277547989, 3814418901]);
 	});
 
-	it('nests the three pairs of Castor under its root', async () => {
-		const pairs = drawnPairs(await nodesOf(588825732));
-		expect(pairs.map((p) => p.node.id)).toEqual([51954820, 18400388, 555271300]);
+	it('nests the three pairs of Tegmine under its root', async () => {
+		const pairs = drawnPairs(await nodesOf(588398080));
+		expect(pairs.map((p) => p.node.id)).toEqual([588398080, 51527168, 1091714560]);
 	});
 
 	it('lets Procyon A carry the halo of Procyon, and leaves Kepler-16 its own', async () => {

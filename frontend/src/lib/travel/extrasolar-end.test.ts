@@ -739,7 +739,7 @@ describe('resolving an end from the export', () => {
 describe.skipIf(!HAS_EXPORT)('a real giant at a point of several stars', () => {
 	const lookup = new ExtrasolarLookup(diskSource());
 	const BETELGEUSE = 22821649;
-	const VY_CMA = 26993020;
+	const HR_CAR = 26336087;
 
 	async function end(id: number) {
 		vi.spyOn(extrasolarLookup, 'live').mockImplementation((x) => lookup.live(x));
@@ -768,7 +768,7 @@ describe.skipIf(!HAS_EXPORT)('a real giant at a point of several stars', () => {
 		expect(norm(targetStandOffKm) / star.star.radiusKm!).toBeCloseTo(2, 9);
 	});
 
-	it('gives VY CMa the radius of its paper', async () => {
-		expect((await end(VY_CMA)).star.radiusKm! / SOLAR_RADIUS_KM).toBeCloseTo(1420, 3);
+	it('gives HR Car the radius of its paper', async () => {
+		expect((await end(HR_CAR)).star.radiusKm! / SOLAR_RADIUS_KM).toBeCloseTo(75, 3);
 	});
 });
