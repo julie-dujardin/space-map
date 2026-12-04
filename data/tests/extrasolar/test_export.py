@@ -36,8 +36,11 @@ from space_map_data.extrasolar.sky import propagate
 from space_map_data.extrasolar.sources.gaia import MAX_RUWE
 from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.tables import (
+    GALAXY_GROUP,
     METADATA,
     POINT_SOURCE,
+    POPULATION,
+    REDSHIFT,
     SYSTEM_MEMBER,
     SYSTEM_STAR,
     TABLES,
@@ -258,6 +261,8 @@ class TestExport:
             "binary-orbit",
             "system",
             "redshift",
+            "population",
+            "galaxy-group",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -517,8 +522,11 @@ class TestExport:
             ("system", inputs.SYSTEM_COLUMNS),
             ("metadata", inputs.CLASS_COLUMNS),
             ("planets", radius.TRANSIT_COLUMNS),
-            ("redshift", ("id",)),
-            ("redshift", None),
+            *(
+                (table.slug, columns)
+                for table in (REDSHIFT, POPULATION, GALAXY_GROUP)
+                for columns in (("id",), None)
+            ),
             *(
                 (table.slug, census.read_columns(table))
                 for table in (METADATA, *TABLES)

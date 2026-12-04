@@ -5,7 +5,9 @@ An object's kind is what it is, and each ID counts once. A star has its home
 in Point source. A held star has no Point source row and its home in System,
 but it is a star. A node of a star system is no star: a resolved system has
 its home in System, and a point that holds two or more stars in Point source.
-A galaxy has its home in Redshift.
+A galaxy has its home in Redshift, a star cluster or an association in
+Population, and a group, a cluster or a supercluster of galaxies in Galaxy
+group.
 A source feeds an object when one of its values comes from it. Wikidata is
 left out: every object with an item has an object entry, and the main export
 counts the items from the entries.
@@ -27,9 +29,11 @@ from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
+    GALAXY_GROUP,
     GALAXY_LITERATURE,
     METADATA,
     POINT_SOURCE,
+    POPULATION,
     REDSHIFT,
     SYSTEM,
     TABLES,
@@ -37,17 +41,23 @@ from space_map_data.extrasolar.tables import (
 )
 
 STAR, STAR_SYSTEM, PLANET, GALAXY = "star", "star_system", "planet", "galaxy"
+STAR_CLUSTER, GROUP = "star_cluster", "galaxy_group"
 
 KIND_OF_HOME = {
     POINT_SOURCE.number: STAR,
     SYSTEM.number: STAR_SYSTEM,
     REDSHIFT.number: GALAXY,
+    POPULATION.number: STAR_CLUSTER,
+    GALAXY_GROUP.number: GROUP,
 }
 # The tables whose rows are all of one kind: the drawn points and the stars'
-# interiors, and the galaxies. Metadata and System hold several kinds by row.
+# interiors, the galaxies, the star clusters and the groups of galaxies.
+# Metadata and System hold several kinds by row.
 _KIND_TABLES = {
     STAR: (POINT_SOURCE.slug, BINARY_ORBIT.slug, INTERIOR_SLUG),
     GALAXY: (REDSHIFT.slug,),
+    STAR_CLUSTER: (POPULATION.slug,),
+    GROUP: (GALAXY_GROUP.slug,),
 }
 _SHARED_TABLES = (METADATA.slug, SYSTEM.slug)
 # Another pass of a catalogue counts as that catalogue. The galaxy list holds
@@ -214,7 +224,7 @@ def census(registry: Registry, run: Runner, planets: pa.Table | None) -> Census:
                 sorted(sources[kind].items(), key=lambda item: (-item[1], item[0]))
             ),
         }
-        for kind in (STAR, STAR_SYSTEM, PLANET, GALAXY)
+        for kind in (STAR, STAR_SYSTEM, PLANET, GALAXY, STAR_CLUSTER, GROUP)
         if count[kind]
     }
     return Census(objects, rows)
@@ -229,7 +239,8 @@ def with_bytes(
 ) -> dict[str, dict]:
     """The census with `size_bytes`, the bytes of each kind's files. The
     render tree draws the stars, and the Interior tiles are theirs. The
-    Redshift tiles are the galaxies'. The Metadata and System tiles go to the
+    Redshift, Population and Galaxy group tiles are those of the galaxies,
+    the star clusters and the groups. The Metadata and System tiles go to the
     kinds by their rows, and the systems index to the star systems. The sky
     cultures are not objects."""
     size: Counter[str] = Counter(

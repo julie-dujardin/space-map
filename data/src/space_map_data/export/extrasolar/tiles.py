@@ -41,10 +41,11 @@ from space_map_data.extrasolar.sky import REGION_LEVEL, REGION_SHIFT, region_of
 from space_map_data.extrasolar.store import region_file, with_computed
 from space_map_data.extrasolar.systems.assemble import HELD, NODE_CLASSES
 from space_map_data.extrasolar.tables import (
+    GALAXY_GROUP,
     METADATA,
     POINT_SOURCE,
+    POPULATION,
     REDSHIFT,
-    REDSHIFT_TABLE,
     REFERENCE,
     SYSTEM,
     SYSTEM_ORBIT,
@@ -63,15 +64,17 @@ ROOTS = 12
 # 40 B. So the median tiles are about 92 kB, 73 kB, 34 kB, 51 kB and, at most,
 # 60 kB. The Binary orbit and System rows are sparse on the sky, and at these
 # counts their largest tiles, 111 kB and 124 kB, stay under the largest Point
-# source tile. The Redshift table holds too few rows to measure, so it takes
-# the count of System. Every table needs an entry: the export leaves out no
-# table.
+# source tile. The Redshift, Population and Galaxy group tables hold too few
+# rows to measure, so they take the count of System. Every table needs an
+# entry: the export leaves out no table.
 MAX_ROWS = {
     METADATA.slug: 7_500,
     "point-source": 900,
     "binary-orbit": 300,
     "system": 1_500,
     "redshift": 1_500,
+    "population": 1_500,
+    "galaxy-group": 1_500,
     INTERIOR.slug: 1_500,
 }
 # String columns with few distinct values, besides the group source columns.
@@ -83,6 +86,11 @@ DICTIONARY = frozenset(
         "libname_gspphot",
         "distance_method",
         "morphological_type",
+        "z_frame",
+        "z_technique",
+        "measured_distance_method",
+        "adopted_method",
+        "mass_definition",
         "simbad_otype",
         "simbad_system_otype",
         "feh_xhip_quality",
@@ -518,26 +526,37 @@ def check_ids(
     return problems
 
 
-def check_redshift(
+# The tables of the galaxies, the star clusters and the groups, with their
+# names in the problems.
+MARKED_TABLES = (
+    (REDSHIFT, "Redshift"),
+    (POPULATION, "Population"),
+    (GALAXY_GROUP, "Galaxy group"),
+)
+
+
+def check_marked(
     registry: Registry, regions: tuple[int, ...], rows: pa.Table
 ) -> Problems:
-    """The Metadata `rows` of `regions` against the Redshift rows there: each
-    Redshift row has a live Metadata row, and the Redshift bit of the mask is
-    on the IDs with a Redshift row and on no other."""
+    """The Metadata `rows` of `regions` against the rows of each of
+    MARKED_TABLES there: each row has a live Metadata row, and the table's
+    bit of the mask is on the IDs with a row and on no other."""
     problems = Problems()
-    held = _read(registry, REDSHIFT, regions, ("id",))["id"].to_numpy()
     live = rows.filter(rows["alias_target"].is_null())
     ids = live["id"].to_numpy()
-    marked = (live["mask"].fill_null(0).to_numpy() >> REDSHIFT_TABLE) & 1 == 1
-    has_row = np.isin(ids, held)
-    lost = held[~np.isin(held, ids)]
-    problems.add("Redshift row with no live Metadata row", lost, lost.size)
-    unmarked = ids[has_row & ~marked]
-    problems.add(
-        "Redshift row without the Redshift bit of its mask", unmarked, unmarked.size
-    )
-    stray = ids[marked & ~has_row]
-    problems.add("Redshift bit on an ID with no Redshift row", stray, stray.size)
+    mask = live["mask"].fill_null(0).to_numpy()
+    for table, name in MARKED_TABLES:
+        held = _read(registry, table, regions, ("id",))["id"].to_numpy()
+        marked = (mask >> table.number) & 1 == 1
+        has_row = np.isin(ids, held)
+        lost = held[~np.isin(held, ids)]
+        problems.add(f"{name} row with no live Metadata row", lost, lost.size)
+        unmarked = ids[has_row & ~marked]
+        problems.add(
+            f"{name} row without the {name} bit of its mask", unmarked, unmarked.size
+        )
+        stray = ids[marked & ~has_row]
+        problems.add(f"{name} bit on an ID with no {name} row", stray, stray.size)
     return problems
 
 
@@ -634,7 +653,7 @@ def build_unit(job: UnitJob) -> UnitResult:
         rows, dropped = collapse_aliases(registry, rows)
     problems = check_ids(registry, job.slug, job.unit.regions, rows)
     if job.slug == METADATA.slug:
-        problems.update(check_redshift(registry, job.unit.regions, rows))
+        problems.update(check_marked(registry, job.unit.regions, rows))
     if job.check is not None:
         problems.update(job.check(rows))
     if job.previous is not None:

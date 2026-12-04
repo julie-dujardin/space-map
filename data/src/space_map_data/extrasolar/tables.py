@@ -5,7 +5,9 @@ row is keyed by an ID. Its columns come in groups. Each group has a fixed
 source order: the group takes the values of the first source in that order
 that has a value in the group, and its source column names that source. The
 values of the other sources are dropped. Their catalogue ids stay in the
-registry, and Metadata lists them as cross-ids.
+registry, and Metadata lists them as cross-ids. A group can first rank by one
+of its columns, such as an error. A group that lists no source holds no
+values. A source must carry every column of each group that lists it.
 
 Metadata has a row for every live ID. It has no table number, because it
 never mints. A data table has a number from 1 to 30, the `table` field of the
@@ -63,6 +65,14 @@ class ColumnGroup:
     # every other value, then by source order.
     generic: frozenset[str] = frozenset()
     demoted: tuple[Demotion, ...] = ()
+    # A column of the group whose smallest value wins before the source
+    # order, such as an error. A value with no error ranks after those with
+    # one.
+    best_by: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.best_by is not None and self.best_by not in self.names:
+            raise ValueError(f"{self.name}: best_by {self.best_by} is no column")
 
     @property
     def source_column(self) -> str:
@@ -243,6 +253,10 @@ METADATA = TableDef(
         # The root of the ID's star system. Null for a root and for an ID in
         # no system.
         pa.field("system", pa.int64()),
+        # The next level up in the tree of galaxies and clusters: a host
+        # galaxy, a cluster, a group or a supercluster. A star of a system
+        # reaches its cluster through the system's root.
+        pa.field("parent", pa.int64()),
         pa.field("cross_ids", pa.list_(CROSS_ID)),
         # Bit n is set when data table n has a row for the ID.
         pa.field("mask", pa.uint32()),
@@ -1070,6 +1084,17 @@ def _bounded(name: str) -> tuple[pa.Field, ...]:
     return _fields(pa.float32(), name, f"{name}_lower", f"{name}_upper")
 
 
+# The computed columns of the distance that a row adopts
+# (`galaxies/distance.py`): comoving, in pc, with its 1σ error, and the method
+# of the winning candidate. Each object takes the candidate with the smallest
+# error.
+ADOPTED_DISTANCE = (
+    *_fields(pa.float64(), "adopted_distance", "adopted_distance_error"),
+    pa.field("adopted_method", pa.string()),
+)
+# The IDs of the direct members of a cluster, an association or a group.
+MEMBERS = pa.field("members", pa.list_(pa.int64()))
+
 # A galaxy. Its point is one chosen place inside it: the Milky Way's is
 # Sgr A*. `ra` and `dec` are the ICRS position of the point at
 # sky.GAIA_EPOCH, in deg.
@@ -1080,9 +1105,16 @@ def _bounded(name: str) -> tuple[pa.Field, ...]:
 # mass inside the radius where the mean density is 200 times the critical
 # density. `star_formation_rate` is in solar masses per year. `*_lower` and
 # `*_upper` are the bounds that the source prints. A value of the galaxy list
-# is a paper's, and the galaxy's object entry cites it by group. The table has
-# no size column: no measured diameter of the Milky Way fits one, so its
-# object entry tells its size in its facts.
+# is a paper's, and the galaxy's object entry cites it by group.
+# `z` is the redshift as published, with its 1σ error. `z_frame` is
+# `heliocentric` or `cmb`. `z_technique` names how it was measured, as the
+# source gives it. `distance_modulus` is a luminosity distance
+# from one method, in mag with its 1σ error. The smallest error wins across
+# the sources. W1 (WISE 3.4 µm) and V are in Vega mag, g and r in AB mag.
+# W1 sets how far away the point stays drawn, V where W1 is missing, g − r the
+# colour. Each has its own group, as a catalogue can hold one and not the
+# others. `diameter` is the major axis in arcmin, `axis_ratio` b/a,
+# `position_angle` east of north and `inclination` from face-on, in deg.
 REDSHIFT = TableDef(
     number=REDSHIFT_TABLE,
     slug="redshift",
@@ -1099,6 +1131,38 @@ REDSHIFT = TableDef(
             (GALAXY_LITERATURE,),
         ),
         ColumnGroup(
+            "redshift",
+            (
+                pa.field("z", pa.float64()),
+                pa.field("z_error", pa.float32()),
+                *_fields(pa.string(), "z_frame", "z_technique"),
+            ),
+            (),
+        ),
+        ColumnGroup(
+            "measured_distance",
+            (
+                *_fields(pa.float32(), "distance_modulus", "distance_modulus_error"),
+                pa.field("measured_distance_method", pa.string()),
+            ),
+            (),
+            best_by="distance_modulus_error",
+        ),
+        *(
+            ColumnGroup(
+                band, _fields(pa.float32(), f"{band}_mag", f"{band}_mag_error"), ()
+            )
+            for band in ("w1", "v")
+        ),
+        ColumnGroup("colour", _fields(pa.float32(), "g_mag", "r_mag"), ()),
+        ColumnGroup(
+            "shape",
+            _fields(
+                pa.float32(), "diameter", "axis_ratio", "position_angle", "inclination"
+            ),
+            (),
+        ),
+        ColumnGroup(
             "morphology",
             (pa.field("morphological_type", pa.string()),),
             (GALAXY_LITERATURE,),
@@ -1109,20 +1173,162 @@ REDSHIFT = TableDef(
             for name in ("stellar_mass", "total_mass", "star_formation_rate")
         ),
     ),
+    # The light-travel time in years, at the adopted distance.
+    computed=(*ADOPTED_DISTANCE, pa.field("light_travel_time", pa.float64())),
 )
 
-TABLES: tuple[TableDef, ...] = (POINT_SOURCE, BINARY_ORBIT, SYSTEM, REDSHIFT)
+POPULATION_TABLE = 5
+# A star cluster or an association. `ra` and `dec` are the ICRS centre in deg
+# as the catalogue gives it, not moved to an epoch. `distance` is in pc with
+# its 1σ error. `distance_method` names how: `parallax`, `isochrone`, `host`
+# (of the host galaxy) or a method of a galaxy distance. The smallest error
+# wins across the sources, as for the age. Parallax and proper motions are the
+# members' mean in mas and mas/yr (pmra on ra·cos dec), the radial velocity in
+# km/s. The radii are in pc: `radius_50` holds half the members,
+# `radius_half_light` half the light. The age is in Myr, [Fe/H] in dex, A_V and
+# the integrated V in mag, the mass in solar masses. `member_count` is the
+# catalogue's count of members, also those with no ID.
+POPULATION = TableDef(
+    number=POPULATION_TABLE,
+    slug="population",
+    groups=(
+        ColumnGroup("position", _fields(pa.float64(), "ra", "dec"), ()),
+        ColumnGroup(
+            "distance",
+            (
+                *_fields(pa.float64(), "distance", "distance_error"),
+                pa.field("distance_method", pa.string()),
+            ),
+            (),
+            best_by="distance_error",
+        ),
+        ColumnGroup(
+            "motion",
+            _fields(
+                pa.float32(),
+                "parallax",
+                "parallax_error",
+                "pmra",
+                "pmra_error",
+                "pmdec",
+                "pmdec_error",
+            ),
+            (),
+        ),
+        ColumnGroup(
+            "radial_velocity",
+            _fields(pa.float32(), "radial_velocity", "radial_velocity_error"),
+            (),
+        ),
+        ColumnGroup(
+            "radii",
+            _fields(
+                pa.float32(),
+                "radius_core",
+                "radius_50",
+                "radius_half_light",
+                "radius_tidal",
+            ),
+            (),
+        ),
+        ColumnGroup(
+            "age",
+            _fields(pa.float32(), "age", "age_error"),
+            (),
+            best_by="age_error",
+        ),
+        *(
+            ColumnGroup(name, _fields(pa.float32(), name, f"{name}_error"), ())
+            for name in ("metallicity", "extinction", "mass")
+        ),
+        ColumnGroup(
+            "brightness",
+            (pa.field("integrated_v_mag", pa.float32()),),
+            (),
+        ),
+        ColumnGroup(
+            "member_count",
+            (pa.field("member_count", pa.int32()),),
+            (),
+        ),
+    ),
+    computed=(*ADOPTED_DISTANCE, MEMBERS),
+)
+
+GALAXY_GROUP_TABLE = 6
+# A group, a cluster or a supercluster of galaxies. `ra` and `dec` are the
+# ICRS centre in deg as the catalogue gives it, not moved to an epoch. `z` is
+# the members' mean redshift, as for a galaxy. `distance_modulus` is the
+# group's luminosity distance in mag with its 1σ error, from the members with a
+# measured distance. `velocity_dispersion` is in km/s along the line of sight.
+# The mass is in solar masses with its bounds, `mass_definition` as published
+# (`m500`, `virial`, `luminosity`). R500 is in pc. `richness` is the count or
+# the weighted count the catalogue gives, `richness_class` Abell's class.
+GALAXY_GROUP = TableDef(
+    number=GALAXY_GROUP_TABLE,
+    slug="galaxy-group",
+    groups=(
+        ColumnGroup("centre", _fields(pa.float64(), "ra", "dec"), ()),
+        ColumnGroup(
+            "redshift",
+            (
+                pa.field("z", pa.float64()),
+                pa.field("z_error", pa.float32()),
+                pa.field("z_frame", pa.string()),
+            ),
+            (),
+        ),
+        ColumnGroup(
+            "group_distance",
+            _fields(pa.float32(), "distance_modulus", "distance_modulus_error"),
+            (),
+            best_by="distance_modulus_error",
+        ),
+        ColumnGroup(
+            "member_count",
+            (pa.field("member_count", pa.int32()),),
+            (),
+        ),
+        ColumnGroup(
+            "velocity_dispersion",
+            (pa.field("velocity_dispersion", pa.float32()),),
+            (),
+        ),
+        ColumnGroup(
+            "mass",
+            (*_bounded("mass"), pa.field("mass_definition", pa.string())),
+            (),
+        ),
+        ColumnGroup("r500", (pa.field("r500", pa.float32()),), ()),
+        ColumnGroup(
+            "richness",
+            (pa.field("richness", pa.float32()), pa.field("richness_class", pa.int8())),
+            (),
+        ),
+    ),
+    computed=(*ADOPTED_DISTANCE, MEMBERS),
+)
+
+TABLES: tuple[TableDef, ...] = (
+    POINT_SOURCE,
+    BINARY_ORBIT,
+    SYSTEM,
+    REDSHIFT,
+    POPULATION,
+    GALAXY_GROUP,
+)
 
 
 def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
     """One row per ID from the rows of several sources.
 
     `rows` has the columns `id`, `source` and every group column of `table`
-    (null where a source has no value). A group's generic values rank after
+    (null where a source has no value). A group with `best_by` takes the
+    value with the smallest one first. A group's generic values rank after
     its other values, and its demoted values at their place. An ID with no
-    value in any group gets no row. The
-    result is sorted by cell, then ID, and has the group columns and source
-    columns of `table.schema`; computed columns are left out.
+    value in any group gets no row. The result is sorted by cell, then ID,
+    and has the group columns and source columns of `table.schema`; computed
+    columns are left out.
     """
     if not rows.num_rows:
         return pa.schema(
@@ -1159,8 +1365,12 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
                 rows[group.names[0]], value_set=pa.array(sorted(group.generic))
             ).fill_null(False)
             rank += len(group.sources) * generic.to_numpy(zero_copy_only=False)
-        # In each ID, the row of the first eligible source comes first.
-        best = np.lexsort((np.where(has, rank, last), group_of_row))
+        # In each ID, the smallest `best_by` wins, then the source order.
+        keys = [np.where(has, rank, last)]
+        if group.best_by is not None:
+            best_by = rows[group.best_by].to_numpy(zero_copy_only=False)
+            keys.append(np.where(has & ~np.isnan(best_by), best_by, np.inf))
+        best = np.lexsort((*keys, ~has, group_of_row))
         pick = best[starts]
         chosen = has[pick]
         any_value |= chosen

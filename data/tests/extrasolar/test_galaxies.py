@@ -232,16 +232,17 @@ class TestTable:
 
     def test_it_is_table_4(self):
         assert (REDSHIFT.number, REDSHIFT.slug) == (4, "redshift")
-        assert TABLES[-1] is REDSHIFT
+        assert REDSHIFT in TABLES
 
     def test_each_group_has_its_source_column(self):
         names = REDSHIFT.schema.names
         for group in REDSHIFT.groups:
-            assert group.sources == (GALAXY_LITERATURE,)
+            assert set(group.sources) <= {GALAXY_LITERATURE}
             assert names[names.index(group.names[-1]) + 1] == group.source_column
 
-    def test_the_source_fills_every_group(self):
-        assert set(galaxies.GROUP_FIELDS) == {group.name for group in REDSHIFT.groups}
+    def test_the_source_fills_every_group_of_its_name(self):
+        fed = {g.name for g in REDSHIFT.groups if GALAXY_LITERATURE in g.sources}
+        assert set(galaxies.GROUP_FIELDS) == fed
 
 
 class TestKind:

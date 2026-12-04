@@ -5,7 +5,12 @@ import pytest
 from space_map_data.extrasolar.ids import encode
 from space_map_data.extrasolar.match import Pairs, PositionMatcher, assign
 from space_map_data.extrasolar.tables import (
+    GALAXY_GROUP,
+    METADATA,
     POINT_SOURCE,
+    POPULATION,
+    REDSHIFT,
+    TABLES,
     ColumnGroup,
     TableDef,
     merge_by_source_order,
@@ -87,6 +92,65 @@ class TestMerge:
             TableDef(31, "bad", (group,))
         with pytest.raises(ValueError):
             TableDef(2, "twice", (group, ColumnGroup("b", group.columns, ("s",))))
+
+    def test_the_smallest_error_wins_before_the_source_order(self):
+        group = ColumnGroup(
+            "d",
+            (pa.field("d", pa.float32()), pa.field("d_error", pa.float32())),
+            ("first", "second", "third"),
+            best_by="d_error",
+        )
+        table = TableDef(5, "t", (group,))
+        a, b = encode(0, 5, 1), encode(0, 5, 2)
+        rows = pa.table(
+            {
+                "id": [a, a, a, b, b, b],
+                "source": ["first", "second", "third"] * 2,
+                "d": pa.array([10, 11, 12, 20, 21, 22], pa.float32()),
+                "d_error": pa.array([2, 1, 1, None, None, 3], pa.float32()),
+            }
+        )
+        merged = merge_by_source_order(table, rows)
+        # A tie goes to the source order, and a value with no error ranks last.
+        assert merged["d_source"].to_pylist() == ["second", "third"]
+        assert merged["d"].to_pylist() == [11.0, 22.0]
+
+    def test_best_by_is_a_column_of_its_group(self):
+        with pytest.raises(ValueError):
+            ColumnGroup("a", (pa.field("x", pa.float32()),), ("s",), best_by="y")
+
+
+class TestGalaxyTables:
+    """The tables of galaxies, star clusters and groups of galaxies."""
+
+    def test_numbers(self):
+        numbers = {t.slug: t.number for t in TABLES}
+        assert numbers == {
+            "point-source": 1,
+            "binary-orbit": 2,
+            "system": 3,
+            "redshift": 4,
+            "population": 5,
+            "galaxy-group": 6,
+        }
+
+    def test_adopted_distance_columns(self):
+        adopted = ["adopted_distance", "adopted_distance_error", "adopted_method"]
+        for table in (REDSHIFT, POPULATION, GALAXY_GROUP):
+            computed = [field.name for field in table.computed]
+            assert computed[:3] == adopted
+        assert "light_travel_time" in REDSHIFT.schema.names
+        assert POPULATION.schema.field("members").type == pa.list_(pa.int64())
+        assert GALAXY_GROUP.schema.field("members").type == pa.list_(pa.int64())
+
+    def test_metadata_has_a_parent(self):
+        assert METADATA.schema.field("parent").type == pa.int64()
+
+    def test_a_column_has_one_type_in_the_galaxy_tables(self):
+        types: dict[str, pa.DataType] = {}
+        for table in (REDSHIFT, POPULATION, GALAXY_GROUP):
+            for field in table.group_fields:
+                assert types.setdefault(field.name, field.type) == field.type
 
 
 def _pairs(separation, row_mag=np.nan, key_mag=np.nan, row_kind=None, key_kind=None):

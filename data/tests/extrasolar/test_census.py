@@ -8,6 +8,7 @@ from space_map_data.export.extrasolar.build import FAMILIES_FILE, export_extraso
 from space_map_data.export.extrasolar.planets import read_planets
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.tables import GALAXY_GROUP, POPULATION
 from tests.extrasolar.export_registry import (
     Built,
     Node,
@@ -130,12 +131,15 @@ class TestServedCensus:
             "galaxy": 1,
         }
         assert objects["star"]["sources"]["gaia-dr4"] == 2
+        # The registry holds no star cluster and no group, so their tables
+        # hold only their split files, which no kind counts.
         files = [
             path
             for path in root.rglob("*")
             if path.is_file()
             and path.name not in ("metadata.json", FAMILIES_FILE)
-            and "skycultures" not in path.parts
+            and not {"skycultures", POPULATION.slug, GALAXY_GROUP.slug}
+            & set(path.parts)
         ]
         total = sum(path.stat().st_size for path in files)
         sizes = [entry["size_bytes"] for entry in objects.values()]
