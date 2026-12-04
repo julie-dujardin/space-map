@@ -2035,7 +2035,7 @@
 	"about_data_column_count": "Numero",
 	"about_data_column_localized": "Localizzato",
 	"about_data_any_language": "Qualsiasi lingua",
-	"about_data_count_stated": "numero: {count}",
+	"about_data_size_stated": "dimensione: {size}",
 	"about_data_positions_size": "posizioni: {size}",
 	"about_data_systems_count": "sistemi: {count}",
 	"about_data_works_count": "opere citate: {count}",

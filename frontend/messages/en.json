@@ -2266,7 +2266,7 @@
 	"about_data_column_count": "Count",
 	"about_data_column_localized": "Localized",
 	"about_data_any_language": "Any language",
-	"about_data_count_stated": "count: {count}",
+	"about_data_size_stated": "size: {size}",
 	"about_data_positions_size": "positions: {size}",
 	"about_data_systems_count": "systems: {count}",
 	"about_data_works_count": "cited works: {count}",

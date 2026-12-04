@@ -62,8 +62,8 @@
 
 	// Column widths, shared by the header and every row.
 	const NAME = 'min-w-0 flex-1 2xl:w-60 2xl:flex-none';
-	const COUNT = 'hidden w-24 shrink-0 text-end sm:block';
-	const SIZE = 'w-20 shrink-0 text-end sm:w-24';
+	const COUNT = 'w-24 shrink-0 text-end';
+	const SIZE = 'hidden w-24 shrink-0 text-end sm:block';
 	const LOCALIZED = 'w-20 shrink-0 text-end sm:w-24';
 	const SOURCES = 'mt-1 w-full min-w-0 2xl:mt-0 2xl:w-auto 2xl:flex-1';
 
@@ -154,7 +154,7 @@
 	<div class="hidden min-w-0 flex-1 2xl:block">{m.status_column_source()}</div>
 </div>
 
-<!-- The count a narrow screen has no column for goes under the name. -->
+<!-- The size a narrow screen has no column for goes under the name. -->
 {#each kinds as kind (kind.id)}
 	{@const name = kindName(kind)}
 	{@const slug = CATEGORIES[kind.id]}
@@ -168,7 +168,7 @@
 				<span class="font-medium">{name}</span>
 			{/if}
 			<div class="text-xs text-muted-subtle tabular-nums sm:hidden">
-				{m.about_data_count_stated({ count: count(kind.count) })}
+				{m.about_data_size_stated({ size: formatBytes(kind.size_bytes) })}
 			</div>
 			{#each notes(kind) as note (note)}
 				<div class="text-xs text-muted-subtle">{note}</div>

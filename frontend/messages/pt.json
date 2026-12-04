@@ -2035,7 +2035,7 @@
 	"about_data_column_count": "Quantidade",
 	"about_data_column_localized": "Localizado",
 	"about_data_any_language": "Qualquer idioma",
-	"about_data_count_stated": "quantidade: {count}",
+	"about_data_size_stated": "tamanho: {size}",
 	"about_data_positions_size": "posições: {size}",
 	"about_data_systems_count": "sistemas: {count}",
 	"about_data_works_count": "obras citadas: {count}",

@@ -1963,7 +1963,7 @@
 	"about_data_column_count": "מספר",
 	"about_data_column_localized": "מתורגם",
 	"about_data_any_language": "כל שפה",
-	"about_data_count_stated": "מספר: {count}",
+	"about_data_size_stated": "גודל: {size}",
 	"about_data_positions_size": "מיקומים: {size}",
 	"about_data_systems_count": "מערכות: {count}",
 	"about_data_works_count": "עבודות מצוטטות: {count}",

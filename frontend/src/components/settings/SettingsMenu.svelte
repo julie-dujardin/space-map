@@ -254,7 +254,7 @@
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<header class="flex items-center gap-2 pb-3 {onBack ? 'ps-3 pe-5 pt-2' : 'px-5 pt-5'}">
+	<header class="flex items-center gap-2 pb-3 {onBack ? 'ps-[5px] pe-5 pt-2' : 'px-5 pt-5'}">
 		{#if onBack}
 			<button
 				type="button"

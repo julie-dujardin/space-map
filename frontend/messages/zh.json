@@ -1865,7 +1865,7 @@
 	"about_data_column_count": "数量",
 	"about_data_column_localized": "本地化",
 	"about_data_any_language": "任一语言",
-	"about_data_count_stated": "数量：{count}",
+	"about_data_size_stated": "大小：{size}",
 	"about_data_positions_size": "位置数据：{size}",
 	"about_data_systems_count": "系统数：{count}",
 	"about_data_works_count": "引用文献：{count}",

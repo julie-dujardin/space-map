@@ -2138,7 +2138,7 @@
 	"about_data_column_count": "Nombre",
 	"about_data_column_localized": "Localisé",
 	"about_data_any_language": "Toute langue",
-	"about_data_count_stated": "nombre : {count}",
+	"about_data_size_stated": "taille : {size}",
 	"about_data_positions_size": "positions : {size}",
 	"about_data_systems_count": "systèmes : {count}",
 	"about_data_works_count": "travaux cités : {count}",

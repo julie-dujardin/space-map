@@ -50,6 +50,8 @@
 			sheet ? `h-13 ${SITE_GUTTER} text-base` : 'h-10 px-5 text-sm'
 		}`
 	);
+	/** Centres a row's trailing icon under the close button's. */
+	const iconSlot = $derived(`flex shrink-0 justify-center ${sheet ? 'w-10' : 'w-5 md:w-2'}`);
 	const iconButton = `flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg
 		transition-colors hover:bg-accent hover:text-foreground`;
 </script>
@@ -67,9 +69,9 @@
 		>
 			{link.label()}
 			{#if active}
-				<CheckIcon class="size-4.5" />
+				<span class={iconSlot}><CheckIcon class="size-4.5" /></span>
 			{:else if link.external}
-				<ExternalLinkIcon class="size-4.5" />
+				<span class={iconSlot}><ExternalLinkIcon class="size-4.5" /></span>
 			{/if}
 		</a>
 	</li>
@@ -92,7 +94,7 @@
 			{#if Icon}<Icon class="size-5" />{/if}
 			{label}
 		</span>
-		<ChevronRightIcon class="size-4.5 rtl:rotate-180" />
+		<span class={iconSlot}><ChevronRightIcon class="size-4.5 rtl:rotate-180" /></span>
 	</button>
 {/snippet}
 
@@ -114,9 +116,13 @@
 {/snippet}
 
 {#snippet linkList(title: string, links: SiteLink[])}
-	<!-- Lines the back button up with the settings' own, the close button with
-	     the first view's. -->
-	<header class="{sheet ? `${SITE_COLUMN} ps-4 pe-6` : 'px-3'} flex items-center gap-2 pt-2 pb-3">
+	<!-- The back chevron's ink starts where the site mark's does, as in the
+	     settings; the close button sits where the first view's does. -->
+	<header
+		class="{sheet
+			? `${SITE_COLUMN} ps-[9px] pe-6`
+			: 'ps-[5px] pe-3'} flex items-center gap-2 pt-2 pb-3"
+	>
 		<button
 			type="button"
 			class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg

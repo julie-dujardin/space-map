@@ -2047,7 +2047,7 @@
 	"about_data_column_count": "Количество",
 	"about_data_column_localized": "Локализовано",
 	"about_data_any_language": "Любой язык",
-	"about_data_count_stated": "количество: {count}",
+	"about_data_size_stated": "размер: {size}",
 	"about_data_positions_size": "положения: {size}",
 	"about_data_systems_count": "систем: {count}",
 	"about_data_works_count": "цитируемых работ: {count}",

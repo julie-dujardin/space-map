@@ -2062,7 +2062,7 @@
 	"about_data_column_count": "Liczba",
 	"about_data_column_localized": "Zlokalizowane",
 	"about_data_any_language": "Dowolny język",
-	"about_data_count_stated": "liczba: {count}",
+	"about_data_size_stated": "rozmiar: {size}",
 	"about_data_positions_size": "pozycje: {size}",
 	"about_data_systems_count": "systemów: {count}",
 	"about_data_works_count": "cytowanych prac: {count}",

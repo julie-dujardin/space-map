@@ -2008,7 +2008,7 @@
 	"about_data_column_count": "Anzahl",
 	"about_data_column_localized": "Lokalisiert",
 	"about_data_any_language": "Beliebige Sprache",
-	"about_data_count_stated": "Anzahl: {count}",
+	"about_data_size_stated": "Größe: {size}",
 	"about_data_positions_size": "Positionen: {size}",
 	"about_data_systems_count": "Systeme: {count}",
 	"about_data_works_count": "zitierte Arbeiten: {count}",

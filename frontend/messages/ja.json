@@ -1993,7 +1993,7 @@
 	"about_data_column_count": "数",
 	"about_data_column_localized": "ローカライズ",
 	"about_data_any_language": "いずれかの言語",
-	"about_data_count_stated": "数: {count}",
+	"about_data_size_stated": "サイズ: {size}",
 	"about_data_positions_size": "位置データ: {size}",
 	"about_data_systems_count": "系の数: {count}",
 	"about_data_works_count": "引用文献: {count}",

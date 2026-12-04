@@ -2105,7 +2105,7 @@
 	"about_data_column_count": "العدد",
 	"about_data_column_localized": "مترجَم",
 	"about_data_any_language": "أي لغة",
-	"about_data_count_stated": "العدد: {count}",
+	"about_data_size_stated": "الحجم: {size}",
 	"about_data_positions_size": "المواقع: {size}",
 	"about_data_systems_count": "الأنظمة: {count}",
 	"about_data_works_count": "الأعمال المستشهد بها: {count}",
