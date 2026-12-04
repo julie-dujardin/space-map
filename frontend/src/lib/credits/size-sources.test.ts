@@ -14,19 +14,16 @@ describe('catalogueCredit', () => {
 		});
 	});
 
-	it("links only Johnston's own entry for the body", () => {
-		const page = 'https://www.johnstonsarchive.net/astro/astmoons/am-136199.html';
-		expect(catalogueCredit('johnston', 'mass', page).url).toBe(page);
-		expect(catalogueCredit('ssodnet', 'mass', page).url).toBe(
-			'https://ssp.imcce.fr/webservices/ssodnet/'
+	it("links Johnston's index, not a body's entry", () => {
+		expect(catalogueCredit('johnston', 'mass').url).toBe(
+			'https://www.johnstonsarchive.net/astro/asteroidmoons.html'
 		);
 	});
 });
 
 describe('catalogueSizeCredit', () => {
-	it("links Johnston's entry for the body where the bundle has one", () => {
-		const page = 'https://www.johnstonsarchive.net/astro/astmoons/am-136199.html';
-		expect(catalogueSizeCredit('johnston', page)).toMatchObject({ key: 'johnston', url: page });
+	it('credits a Johnston size to Johnston', () => {
+		expect(catalogueSizeCredit('johnston')).toMatchObject({ key: 'johnston' });
 	});
 
 	it('credits an AsterSat size to the NSDB, for the size', () => {

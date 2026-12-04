@@ -10,8 +10,8 @@ import { catalogueCredit, type SizeCredit } from './size-sources';
 
 /** The credit of a body's mass, null with no mass or with nobody to credit. A
  *  kernel GM is NAIF's, a paper's GM the paper's, and an estimate the export's
- *  own. `page` is the body's own Johnston entry, where the bundle has one. */
-export function massCredit(body: BodyMassFields, page?: string): SizeCredit | null {
+ *  own. */
+export function massCredit(body: BodyMassFields): SizeCredit | null {
 	const source = body.mass_source;
 	if (body.mass_kg == null || !source || source === 'estimate') return null;
 	const reference = body.mass_reference;
@@ -33,7 +33,7 @@ export function massCredit(body: BodyMassFields, page?: string): SizeCredit | nu
 		const naif = orientationCredits('pck').find((credit) => credit.key === 'naif');
 		return naif ? { key: naif.key, label: naif.short, url: naif.url, note } : null;
 	}
-	return catalogueCredit(source, note, page);
+	return catalogueCredit(source, note);
 }
 
 /** The credits of the masses a chart draws, one per catalogue. */

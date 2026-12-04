@@ -91,7 +91,7 @@ export interface StarSection {
 }
 
 /** The shown catalogues, in the order of their rows. `prefix` is the SIMBAD
- *  name before the id, absent for no link. */
+ *  name before the id, absent where SIMBAD does not know the id. */
 const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
 	// SIMBAD has no DR4 ids yet.
 	'gaia/dr4': { label: m.star_xid_gaia_dr4 },
@@ -106,7 +106,8 @@ const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
 
 /** The catalogues that join the Point source row hold their ids in its columns.
  *  PASTEL, the GCVS and ATNF name a star as SIMBAD does, so SIMBAD finds the
- *  star by that name. `simbad` is what SIMBAD writes before it, null for no link. */
+ *  star by that name. `simbad` is what SIMBAD writes before it, null where it
+ *  does not know the id. */
 const JOINED_IDS: [column: string, label: () => string, simbad: string | null][] = [
 	['pastel_designation', m.star_xid_pastel, ''],
 	['apogee_id', m.star_xid_apogee, null],
@@ -151,19 +152,7 @@ function crossIdRow(x: CrossId): StarRowEntry | null {
 	if (HIDDEN_CATALOGUES.has(key)) return null;
 	const catalogue = CATALOGUES[key];
 	if (!catalogue) return { label: `${x.catalogue} ${x.release}`, value: x.catalogueId };
-	const href = catalogue.prefix
-		? `${SIMBAD}${encodeURIComponent(`${catalogue.prefix} ${x.catalogueId}`)}`
-		: undefined;
-	return { label: catalogue.label(), value: x.catalogueId, href };
-}
-
-function joinedIdRow(
-	id: string | null | undefined,
-	label: () => string,
-	simbad: string | null
-): StarRowEntry | null {
-	if (!id || simbad === null) return row(label(), id);
-	return row(label(), id.replace(SIMBAD_TYPE_PREFIX, ''), SIMBAD + encodeURIComponent(simbad + id));
+	return { label: catalogue.label(), value: x.catalogueId };
 }
 
 /** Catalogue identifiers shown with the object's other links. */
@@ -174,9 +163,31 @@ export function starIdentifiers(record: ExtrasolarRecord): StarRowEntry[] {
 			.filter((x) => !LINKED_CATALOGUES.has(x.catalogue))
 			.sort((a, b) => catalogueRank(a) - catalogueRank(b))
 			.map(crossIdRow),
-		...JOINED_IDS.map(([column, label, simbad]) => joinedIdRow(ps?.text(column), label, simbad)),
+		...JOINED_IDS.map(([column, label]) =>
+			row(label(), ps?.text(column)?.replace(SIMBAD_TYPE_PREFIX, ''))
+		),
 		row(m.star_xid_spicy(), ps?.number('spicy_id')?.toString())
 	]);
+}
+
+/** The object's pages in other datasets: SIMBAD's, found by the first id that
+ *  SIMBAD knows, in the order of the identifier rows. */
+export function starLinks(record: ExtrasolarRecord): { href: string; label: string }[] {
+	const ps = pointSource(record);
+	const names = [
+		...record.metadata.crossIds
+			.toSorted((a, b) => catalogueRank(a) - catalogueRank(b))
+			.map((x) => {
+				const prefix = CATALOGUES[`${x.catalogue}/${x.release}`]?.prefix;
+				return prefix && `${prefix} ${x.catalogueId}`;
+			}),
+		...JOINED_IDS.map(([column, , simbad]) => {
+			const id = ps?.text(column);
+			return simbad !== null && id ? simbad + id : null;
+		})
+	];
+	const name = names.find((n) => !!n);
+	return name ? [{ href: SIMBAD + encodeURIComponent(name), label: m.source_simbad_name() }] : [];
 }
 
 /** Names from the planet catalogues belong with the object's other names. */

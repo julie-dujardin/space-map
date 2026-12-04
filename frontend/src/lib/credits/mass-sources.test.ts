@@ -49,14 +49,6 @@ describe('massCredit', () => {
 		expect(credit?.note).toBe('mass, PLU060');
 	});
 
-	it("links the body's own Johnston entry where the bundle has one", () => {
-		const page = 'https://www.johnstonsarchive.net/astro/astmoons/am-00022.html';
-		expect(massCredit(mass('johnston'), page)?.url).toBe(page);
-		expect(massCredit(mass('sbdb'), page)?.url).toBe(
-			'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html'
-		);
-	});
-
 	it('credits nothing without a mass', () => {
 		expect(massCredit({})).toBeNull();
 		expect(massCredit({ mass_source: 'pck' })).toBeNull();

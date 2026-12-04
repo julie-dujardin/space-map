@@ -17,9 +17,16 @@
 		localized: LocalizedObjectData | null;
 		extraIdentifiers?: LinkIdentifier[];
 		extraAliases?: string[];
+		extraLinks?: LinkRef[];
 	}
 
-	let { global, localized, extraIdentifiers = [], extraAliases = [] }: Props = $props();
+	let {
+		global,
+		localized,
+		extraIdentifiers = [],
+		extraAliases = [],
+		extraLinks = []
+	}: Props = $props();
 
 	let wikipediaUrl = $derived(localized?.wikipedia?.url);
 	let nasaScienceUrl = $derived(global?.nasa_science_url);
@@ -29,19 +36,22 @@
 	let mpcDesignation = $derived(global?.cross_refs?.mpc_designation ?? global?.cross_refs?.spkid);
 	// An unnumbered asteroid or comet is filed at the MPC under its provisional
 	// designation; a moon's "S/…" one is not.
-	let mpcProvisional = $derived(
+	let mpcFilesProvisional = $derived(
 		!global?.cross_refs?.mpc_designation &&
 			(global?.type.startsWith('asteroid') || global?.type === 'comet')
-			? global.provisional_designation
-			: undefined
 	);
 	let naifId = $derived(global?.cross_refs?.naif_id);
 	let noradCatId = $derived(global?.cross_refs?.norad_cat_id);
+	let johnstonPage = $derived(global?.johnston?.page);
 
-	// Catalogue IDs read as links too — each is this object's key in someone
-	// else's dataset. The export's own key, a probe's synthetic id, and the
-	// duplicate `sbdb_primary_designation` are left out. Name-like designations
-	// first, then catalogue numbers in issuer order.
+	const mpcUrl = (designation: string) =>
+		`https://www.minorplanetcenter.net/db_search/show_object?object_id=${encodeURIComponent(designation)}`;
+
+	// Each ID is this object's key in someone else's dataset, and links to its
+	// entry there where the issuer has a page for it. The export's own key, a
+	// probe's synthetic id, and the duplicate `sbdb_primary_designation` are
+	// left out. Name-like designations first, then catalogue numbers in issuer
+	// order.
 	let identifiers = $derived.by(() => {
 		const x = global?.cross_refs;
 		const out: LinkIdentifier[] = [...extraIdentifiers];
@@ -49,15 +59,36 @@
 			out.push({
 				label: m.id_mpc(),
 				value: String(x.mpc_designation),
-				href: `https://www.minorplanetcenter.net/db_search/show_object?object_id=${encodeURIComponent(x.mpc_designation)}`
+				href: mpcUrl(x.mpc_designation)
 			});
 		if (global?.provisional_designation)
-			out.push({ label: m.id_provisional(), value: global.provisional_designation });
+			out.push({
+				label: m.id_provisional(),
+				value: global.provisional_designation,
+				href: mpcFilesProvisional ? mpcUrl(global.provisional_designation) : undefined
+			});
+		if (x?.iau_feature_id != null)
+			out.push({
+				label: m.id_iau_feature(),
+				value: String(x.iau_feature_id),
+				href: `https://planetarynames.wr.usgs.gov/Feature/${x.iau_feature_id}`
+			});
 		if (x?.naif_id != null) out.push({ label: m.id_naif(), value: String(x.naif_id) });
 		if (x?.spkid != null) out.push({ label: m.id_spk(), value: String(x.spkid) });
 		if (x?.norad_cat_id != null) out.push({ label: m.id_norad(), value: String(x.norad_cat_id) });
-		if (x?.cospar_id) out.push({ label: m.id_cospar(), value: x.cospar_id });
-		if (x?.wikidata_qid) out.push({ label: m.id_wikidata(), value: x.wikidata_qid });
+		// The NSSDC assigns COSPAR IDs.
+		if (x?.cospar_id)
+			out.push({
+				label: m.id_cospar(),
+				value: x.cospar_id,
+				href: `https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=${encodeURIComponent(x.cospar_id)}`
+			});
+		if (x?.wikidata_qid)
+			out.push({
+				label: m.id_wikidata(),
+				value: x.wikidata_qid,
+				href: `https://www.wikidata.org/wiki/${x.wikidata_qid}`
+			});
 		return out;
 	});
 
@@ -74,12 +105,13 @@
 	}
 
 	let links = $derived.by(() => {
-		const result: LinkRef[] = [];
+		const result: LinkRef[] = [...extraLinks];
 		if (wikipediaUrl) result.push({ href: wikipediaUrl, label: m.source_wikipedia_name() });
 		if (nasaScienceUrl) result.push({ href: nasaScienceUrl, label: m.nasa_science() });
 		for (const url of websites)
 			result.push({ href: url, label: new URL(url).hostname.replace(/^www\./, '') });
 		for (const url of blogs) result.push({ href: url, label: m.property_name_blog() });
+		if (johnstonPage) result.push({ href: johnstonPage, label: m.source_johnston_name() });
 		if (naifId)
 			result.push({
 				href: `https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND='${naifId}'`,
@@ -89,11 +121,6 @@
 			result.push({
 				href: `https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${encodeURIComponent(String(mpcDesignation))}`,
 				label: m.jpl_sbdb()
-			});
-		if (mpcProvisional)
-			result.push({
-				href: `https://www.minorplanetcenter.net/db_search/show_object?object_id=${encodeURIComponent(mpcProvisional)}`,
-				label: m.source_mpc_name()
 			});
 		if (noradCatId) {
 			result.push({

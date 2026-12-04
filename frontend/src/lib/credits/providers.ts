@@ -5,9 +5,9 @@
 import * as m from '#lib/paraglide/messages.js';
 
 export interface Provider {
-	/** The provider's general link. A page that knows a more exact one — an
-	 *  object's own catalogue entry — passes it to `addProvider` instead. */
-	url?: string;
+	/** The provider's homepage: an object's own entry there goes in the panel's
+	 *  Links section. */
+	url: string;
 	name: () => string;
 	/** What this provider contributed. Not derivable from the key: the
 	 *  surface colour is credited for the colour, not for the tool. */
@@ -63,9 +63,11 @@ export const PROVIDERS: Record<ProviderKey, Provider> = {
 		name: m.source_johnston_name,
 		role: m.source_johnston_role
 	},
-	// The link is built from the designation, so there is no index to fall
-	// back to.
-	mpc: { name: m.source_mpc_name, role: m.source_mpc_role },
+	mpc: {
+		url: 'https://www.minorplanetcenter.net/',
+		name: m.source_mpc_name,
+		role: m.source_mpc_role
+	},
 	'iau-naming': {
 		url: 'https://planetarynames.wr.usgs.gov/',
 		name: m.source_iau_naming_name,

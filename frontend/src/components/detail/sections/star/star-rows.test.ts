@@ -18,6 +18,7 @@ import {
 	starAliases,
 	starClassLabel,
 	starIdentifiers,
+	starLinks,
 	starSections,
 	starStats
 } from './star-rows';
@@ -201,11 +202,13 @@ describe("a star's identifiers", () => {
 		const identifiers = starIdentifiers(star);
 		expect(identifiers.map((r) => [r.label, r.value, r.href])).toEqual([
 			['Gaia DR4', '5940106041452150273', undefined],
-			[
-				'Gaia DR3',
-				'5940106041452150272',
-				'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Gaia%20DR3%205940106041452150272'
-			]
+			['Gaia DR3', '5940106041452150272', undefined]
+		]);
+		expect(starLinks(star)).toEqual([
+			{
+				href: 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Gaia%20DR3%205940106041452150272',
+				label: 'SIMBAD'
+			}
 		]);
 	});
 });
@@ -256,8 +259,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		expect(classification?.rows.find((r) => r.label === 'Spectral type')?.value).toBe(
 			ltrIsolate('A0mA1Va')
 		);
-		const hd = starIdentifiers(sirius).find((r) => r.label === 'HD');
-		expect(hd?.href).toBe('https://simbad.cds.unistra.fr/simbad/sim-id?Ident=HD%2048915');
+		expect(starIdentifiers(sirius).find((r) => r.label === 'HD')?.href).toBeUndefined();
 	});
 
 	it('shows Sirius B at the distance of its system, with its own parallax', async () => {
@@ -445,17 +447,33 @@ describe('the identifiers of the catalogues that join the Point source row', () 
 			{ name: 'spicy_id', type: 'uint32', values: [12345] }
 		]);
 		expect(identifiers(record)).toEqual([
-			['PASTEL', 'HD 4', 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=HD%204'],
+			['PASTEL', 'HD 4', undefined],
 			['APOGEE DR17', '2M03003170+0008161', undefined],
 			['LAMOST DR10', 'J112838.67+551809.8', undefined],
-			['GCVS', 'V645 Cen', 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=V*%20V645%20Cen'],
-			[
-				'ATNF',
-				'J0146+6145',
-				'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=PSR%20J0146%2B6145'
-			],
+			['GCVS', 'V645 Cen', undefined],
+			['ATNF', 'J0146+6145', undefined],
 			['SPICY', '12345', undefined]
 		]);
+	});
+
+	it('links SIMBAD by the first id that SIMBAD knows', () => {
+		const href = (columns: [name: string, value: string][]) =>
+			starLinks(
+				pointSourceRecord(
+					columns.map(([name, value]) => ({ name, type: 'string', values: [value] }))
+				)
+			)[0]?.href;
+		const simbad = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
+		expect(
+			href([
+				['apogee_id', '2M03003170+0008161'],
+				['gcvs_name', 'V645 Cen'],
+				['atnf_name', 'J0146+6145']
+			])
+		).toBe(`${simbad}V*%20V645%20Cen`);
+		expect(href([['atnf_name', 'J0146+6145']])).toBe(`${simbad}PSR%20J0146%2B6145`);
+		expect(href([['pastel_designation', '* alf CMa']])).toBe(`${simbad}*%20alf%20CMa`);
+		expect(href([['lamost_id', 'J112838.67+551809.8']])).toBeUndefined();
 	});
 
 	it("shows a PASTEL designation without SIMBAD's object-type prefix", () => {
@@ -463,11 +481,7 @@ describe('the identifiers of the catalogues that join the Point source row', () 
 			identifiers(
 				pointSourceRecord([{ name: 'pastel_designation', type: 'string', values: [designation] }])
 			)[0];
-		expect(pastel('* alf CMa')).toEqual([
-			'PASTEL',
-			'alf CMa',
-			'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=*%20alf%20CMa'
-		]);
+		expect(pastel('* alf CMa')).toEqual(['PASTEL', 'alf CMa', undefined]);
 		expect(pastel('V* V645 Cen')[1]).toBe('V645 Cen');
 		expect(pastel('Cl* Berkeley 18 K 1383')[1]).toBe('Berkeley 18 K 1383');
 		expect(pastel('BD+49 435')[1]).toBe('BD+49 435');

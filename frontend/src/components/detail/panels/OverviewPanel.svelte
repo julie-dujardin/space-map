@@ -38,6 +38,7 @@
 		shownCentreTemperature,
 		starAliases,
 		starIdentifiers,
+		starLinks,
 		starSections,
 		starStats
 	} from '../sections/star/star-rows';
@@ -152,6 +153,7 @@
 	let linkIdentifiers = $derived(
 		star ? starIdentifiers(star) : planet ? planetIdentifiers(planet.planet) : []
 	);
+	let links = $derived(star ? starLinks(star) : []);
 	let linkAliases = $derived(star ? starAliases(star) : planet ? planetAliases(planet.planet) : []);
 
 	// The System row of a record is that of a node that holds stars, or of a held star.
@@ -515,6 +517,7 @@
 			localized={data?.localized ?? null}
 			extraIdentifiers={linkIdentifiers}
 			extraAliases={linkAliases}
+			extraLinks={links}
 		/>
 		<SourcesFooter
 			global={data?.global ?? null}

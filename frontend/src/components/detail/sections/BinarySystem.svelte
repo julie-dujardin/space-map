@@ -144,7 +144,6 @@
 </script>
 
 <script lang="ts">
-	import Link from './kit/Link.svelte';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 
@@ -153,10 +152,6 @@
 	}
 
 	let { global }: Props = $props();
-
-	// The catalogue page is content of its own: a pair with only that still has
-	// somewhere to send the reader.
-	let page = $derived(global?.johnston?.page);
 
 	let rows = $derived.by(() => {
 		const g = global;
@@ -169,7 +164,6 @@
 	let hasContent = $derived.by(() => {
 		const g = global;
 		if (!g) return false;
-		if (page) return true;
 		return ROWS.some((entry) => !!entry.get(g));
 	});
 </script>
@@ -185,10 +179,5 @@
 				{note}
 			/>
 		{/each}
-		{#if page}
-			<Row label={m.binary_catalogue_entry()}>
-				<Link href={page} external>{m.source_johnston_name()}</Link>
-			</Row>
-		{/if}
 	</Section>
 {/if}

@@ -91,9 +91,9 @@
 			if (source) addNote(source, shown);
 			else out.push({ key, label, url, note: shown });
 		};
-		const addProvider = (key: ProviderKey, url?: string) => {
+		const addProvider = (key: ProviderKey) => {
 			const provider = PROVIDERS[key];
-			add(key, provider.name(), url ?? provider.url, provider.role());
+			add(key, provider.name(), provider.url, provider.role());
 		};
 		// A cited work keeps its note: the parenthetical its title ends in is the
 		// journal, which says nothing about what this body took from the paper.
@@ -122,12 +122,9 @@
 			if (source.url !== archiveUrl(eph)) addWork(source);
 		}
 
-		const qid = global?.cross_refs?.wikidata_qid;
-		if (qid) addProvider('wikidata', `https://www.wikidata.org/wiki/${qid}`);
-		// Wikidata values on a page with no QID of its own: a lineup radius from
-		// P2120 or P2386, and craft figures from an item that the bundle does not
-		// name. The key dedups this against the QID link above.
-		else if (wikidata || global?.wikidata) addProvider('wikidata');
+		// Also on a page with no QID of its own: a lineup radius from P2120 or
+		// P2386, and craft figures from an item that the bundle does not name.
+		if (global?.cross_refs?.wikidata_qid || wikidata || global?.wikidata) addProvider('wikidata');
 
 		// Collection-page lineup geometry/metadata, derived from the members shown.
 		if (sbdb) addProvider('sbdb');
@@ -146,16 +143,10 @@
 
 		// Component sizes, system mass, the binary class and the discovery
 		// record of an asteroid moon are Johnston's compilation of the
-		// literature. The block carries its own system page — the exact entry
-		// the numbers were read off, so link that rather than the index.
-		if (global?.johnston) addProvider('johnston', global.johnston.page);
+		// literature.
+		if (global?.johnston) addProvider('johnston');
 
-		const mpc = global?.cross_refs?.mpc_designation;
-		if (mpc)
-			addProvider(
-				'mpc',
-				`https://www.minorplanetcenter.net/db_search/show_object?object_id=${encodeURIComponent(mpc)}`
-			);
+		if (global?.cross_refs?.mpc_designation) addProvider('mpc');
 
 		// Rotational elements. The orientation table merges four disjoint sets,
 		// so the pole is credited to whichever published it — most asteroids on
@@ -165,11 +156,11 @@
 		if (lightcurvePole) addPole('lightcurve');
 
 		// The size rows credit `radii_source`, not the pole: a fitted ellipsoid
-		// often comes from another work. The QID link above credits a Wikidata
+		// often comes from another work. The Wikidata credit above covers a Wikidata
 		// size.
 		const radiiSource = global?.radii_source;
 		if (global?.radii) {
-			const catalogue = radiiSource && catalogueSizeCredit(radiiSource, global.johnston?.page);
+			const catalogue = radiiSource && catalogueSizeCredit(radiiSource);
 			if (radiiSource && CITED_SIZES.has(radiiSource)) {
 				if (global.radii_reference) add(...creditArgs(measuredShapeCredit(global.radii_reference)));
 			} else if (catalogue) add(catalogue.key, catalogue.label, catalogue.url, catalogue.note);
@@ -177,7 +168,7 @@
 		}
 
 		// The mass row credits `mass_source`, which is often not the size's.
-		const mass = global && massCredit(global, global.johnston?.page);
+		const mass = global && massCredit(global);
 		if (mass?.paper) addWork({ title: mass.label, url: mass.url, note: mass.note });
 		else if (mass) add(mass.key, mass.label, mass.url, mass.note);
 		for (const volume of global?.mean_density_volume_references ?? [])

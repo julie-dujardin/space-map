@@ -35,9 +35,8 @@ const PROVIDER_KEYS: Record<Exclude<CatalogueSource, 'astersat'>, ProviderKey> =
 	wikidata: 'wikidata'
 };
 
-/** The credit of a catalogue for what `note` names. `page` is the body's own
- *  Johnston entry, where the bundle has one. */
-export function catalogueCredit(source: CatalogueSource, note: string, page?: string): SizeCredit {
+/** The credit of a catalogue for what `note` names. */
+export function catalogueCredit(source: CatalogueSource, note: string): SizeCredit {
 	// AsterSat is the asteroid-moon service of the NSDB.
 	if (source === 'astersat')
 		return {
@@ -48,14 +47,13 @@ export function catalogueCredit(source: CatalogueSource, note: string, page?: st
 		};
 	const key = PROVIDER_KEYS[source];
 	const provider = PROVIDERS[key];
-	const url = source === 'johnston' && page ? page : provider.url;
-	return { key, label: provider.name(), url, note };
+	return { key, label: provider.name(), url: provider.url, note };
 }
 
 /** The catalogue behind a `radii_source`. Null for a source that is credited
  *  elsewhere: the PCK, a paper, Wikidata. */
-export function catalogueSizeCredit(source: string, page?: string): SizeCredit | null {
-	if (source === 'johnston') return catalogueCredit(source, m.source_johnston_role(), page);
+export function catalogueSizeCredit(source: string): SizeCredit | null {
+	if (source === 'johnston') return catalogueCredit(source, m.source_johnston_role());
 	if (source === 'ssodnet' || source === 'astersat')
 		return catalogueCredit(source, m.source_shape_role());
 	return null;

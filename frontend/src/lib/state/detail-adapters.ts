@@ -17,9 +17,10 @@ export function featureDetailToObjectData(
 			type: 'feature',
 			name: feature.name,
 			images: detail.global?.images,
-			cross_refs: detail.global?.wikidata_qid
-				? { wikidata_qid: detail.global.wikidata_qid }
-				: undefined
+			cross_refs: {
+				iau_feature_id: feature.featureId,
+				wikidata_qid: detail.global?.wikidata_qid
+			}
 		},
 		localized: detail.localized
 			? {

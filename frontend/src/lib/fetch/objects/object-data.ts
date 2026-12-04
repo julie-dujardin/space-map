@@ -666,6 +666,8 @@ export interface GlobalObjectData extends BodyMassFields {
 	position_sources?: CitedWork[];
 	cross_refs?: {
 		wikidata_qid?: string;
+		/** A surface feature's ID in the IAU gazetteer. */
+		iau_feature_id?: number;
 		naif_id?: number;
 		spkid?: number;
 		mpc_designation?: string;
