@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExtrasolarLookup, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { ExtrasolarLookup, homeRow, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
 import {
 	SURFACE_STARS,
@@ -13,6 +13,7 @@ import type { StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import { STAR } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
+import { starMass } from '#lib/scene/starfield/record.ts';
 import {
 	meanDensityRow,
 	starAliases,
@@ -305,10 +306,14 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		expect(rows.position.Parallax).toBe('768.024 ± 0.010 mas');
 		expect(rows.position['Right ascension']).toMatch(/^14ʰ 29ᵐ 33\.\d+ˢ ± 0\.0049 mas$/);
 		expect(rows.position['Radial velocity']).toBe('-20.89 ± 0.17 km/s');
-		// FLAME fits its radius from the parallax. Its mass comes from the FLAME run
-		// on the RVS spectrum, which ranks above the planet catalogue's.
+		// FLAME fits its radius from the parallax. Its mass is the planet
+		// catalogue's: FLAME's 0.24 M☉ is outside its validity.
 		expect(rows.surface.Diameter).toMatch(/^[\d,]+ ± [\d,]+ km$/);
-		expect(rows.interior.Mass).toBe('4.78×10²⁹ kg (4.51–5.03×10²⁹ kg)');
+		expect(rows.interior.Mass).toBe('2.428×10²⁹ kg');
+		expect(starMass(homeRow(proxima))).toEqual({
+			solar: expect.closeTo(0.122, 3),
+			source: 'host_mass'
+		});
 		expect(rows.surface['Apparent magnitude (V)']).toBe('11.01');
 	});
 

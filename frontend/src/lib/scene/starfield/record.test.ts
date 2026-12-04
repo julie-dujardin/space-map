@@ -76,13 +76,34 @@ describe('starMass', () => {
 	const fit = planet(1, 1, null, { star_mass: 0.7 });
 
 	it("takes FLAME's mass first, then the spectroscopic run's", () => {
-		const both = { mass_flame: 0.9, mass_flame_spec: 0.95, host_mass: 1 };
-		expect(starMass(pointSourceRow(both), fit)).toEqual({
+		const both = { mass_flame: 0.9, mass_flame_spec: 0.95 };
+		expect(starMass(pointSourceRow(both))).toEqual({
 			solar: expect.closeTo(0.9, 6),
 			source: 'mass_flame'
 		});
-		const spec = { mass_flame_spec: 0.95, host_mass: 1 };
+		const spec = { mass_flame_spec: 0.95 };
 		expect(starMass(pointSourceRow(spec))?.source).toBe('mass_flame_spec');
+	});
+
+	it("takes a planet catalogue's mass before FLAME's", () => {
+		const host = { mass_flame: 0.9, mass_flame_spec: 0.95, host_mass: 1 };
+		expect(starMass(pointSourceRow(host), fit)).toEqual({ solar: 1, source: 'host_mass' });
+	});
+
+	it("ranks a FLAME mass outside its validity after the other run's, and keeps it", () => {
+		// Proxima Centauri's spectroscopic run: 0.24 M☉ with digit C 3.
+		const low = { mass_flame_spec: 0.2406, flags_flame_spec: '1030' };
+		expect(starMass(pointSourceRow({ ...low, host_mass: 0.122 }))).toEqual({
+			solar: expect.closeTo(0.122, 6),
+			source: 'host_mass'
+		});
+		const valid = { mass_flame: 0.6, flags_flame: '1010' };
+		expect(starMass(pointSourceRow({ ...low, ...valid }))?.source).toBe('mass_flame');
+		expect(starMass(pointSourceRow({ ...low, mass_flame: 0.3, flags_flame: '1020' }))).toEqual({
+			solar: expect.closeTo(0.3, 6),
+			source: 'mass_flame'
+		});
+		expect(starMass(pointSourceRow(low))?.source).toBe('mass_flame_spec');
 	});
 
 	it("takes a paper's mass before every fit and catalogue", () => {
@@ -98,12 +119,13 @@ describe('starMass', () => {
 		expect(starMass(row)).toEqual({ solar: 1.5, source: 'host_mass' });
 	});
 
-	it("keeps a giant's FLAME mass at any mass and flag digits", () => {
-		const giant = { mass_flame: 3, evolstage_flame: 490, flags_flame: '3130', host_mass: 2.5 };
+	it("keeps a giant's FLAME mass at any flag digits", () => {
+		const giant = { mass_flame: 3, evolstage_flame: 490, flags_flame: '3110' };
 		expect(starMass(pointSourceRow(giant))).toEqual({ solar: 3, source: 'mass_flame' });
 	});
 
 	it("takes the mass of a planet's fits last, and with no row", () => {
+		expect(starMass(pointSourceRow({ mass_flame: 0.9 }), fit)?.source).toBe('mass_flame');
 		expect(starMass(pointSourceRow({ parallax: 10 }), fit)).toEqual({
 			solar: 0.7,
 			source: 'star_mass'

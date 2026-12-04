@@ -57,25 +57,49 @@ export interface StarMass {
 	source: StarMassSource;
 }
 
+const FLAME_MASSES = [
+	['mass_flame', 'flags_flame'],
+	['mass_flame_spec', 'flags_flame_spec']
+] as const;
+
+/** Whether FLAME's digit C marks the run's mass as under 0.5 M☉, outside
+ *  FLAME's validity. In DR4 every mass under 0.5 M☉ has C 2 or 3, and no
+ *  other mass has. */
+function flameBelowRange(row: TableRow, flags: string): boolean {
+	const c = row.text(flags)?.[2];
+	return c === '2' || c === '3';
+}
+
 /**
- * The mass of a star. Every view of a star uses this function. A paper's mass
- * comes first, then FLAME's where the star is not compact, then the mass that
- * the catalogue of a planet host gives, then the mass of the star in the fits
- * of `planet`. `row` is the Point source row of the star. The FLAME flag
- * digits gate nothing: "a non-zero flag does not mean that the result is bad
- * or should be discarded" (Gaia DR4 documentation, Sect. 16.3.5.7).
+ * The mass of a star, the most accurate one it has. Every view of a star
+ * uses this function. `row` is the Point source row of the star.
+ *
+ * The rank is by method, as the sources give no comparable errors: the
+ * planet catalogues print none, and FLAME's percentiles leave out the
+ * systematics of its grid. A paper on the star comes first: a dynamical,
+ * eclipsing, asteroseismic or interferometric mass where one exists. Then
+ * the planet catalogue's host mass, from a study of that star, such as Mann
+ * et al. 2019's relation for M dwarfs. Then FLAME, a grid fit to Gaia's survey
+ * parameters, not for a compact star. A FLAME mass outside its validity ranks
+ * after the other run's: the flag digits drop nothing, as "a non-zero flag
+ * does not mean that the result is bad or should be discarded" (Gaia DR4
+ * documentation, Sect. 16.3.5.7). The star mass of `planet`'s fit comes
+ * last, so that a planet's host has the mass of the host's own view.
  */
 export function starMass(row: TableRow | null, planet: Planet | null = null): StarMass | null {
 	const paper = row && positiveNumber(row, 'mass_literature');
 	if (paper) return { solar: paper, source: 'mass_literature' };
-	if (row !== null && !isCompact(row)) {
-		for (const source of ['mass_flame', 'mass_flame_spec'] as const) {
-			const solar = row.number(source);
-			if (solar !== null) return { solar, source };
-		}
-	}
 	const host = row && positiveNumber(row, 'host_mass');
 	if (host) return { solar: host, source: 'host_mass' };
+	const flame =
+		row === null || isCompact(row)
+			? []
+			: FLAME_MASSES.flatMap(([source, flags]) => {
+					const solar = row.number(source);
+					return solar === null ? [] : [{ solar, source, low: flameBelowRange(row, flags) }];
+				});
+	const best = flame.find((x) => !x.low) ?? flame[0];
+	if (best) return { solar: best.solar, source: best.source };
 	const fit = planet?.values.star_mass;
 	return typeof fit === 'number' && fit > 0 ? { solar: fit, source: 'star_mass' } : null;
 }
