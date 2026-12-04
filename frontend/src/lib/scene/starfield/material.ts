@@ -90,6 +90,14 @@ export function clusterPointShare(sizePc: number, distancePc: number): number {
 	);
 	return 1 - t * t * (3 - 2 * t);
 }
+
+/** Core light (0 to 1) of a star `above` magnitudes over the limit, with its
+ *  fade in. The vertex shader has the same function. */
+export function starCoreLight(above: number): number {
+	if (above <= 0) return 0;
+	const t = Math.min(above / FADE_MAG, 1);
+	return Math.min(CORE_AT_LIMIT * 10 ** (0.4 * CONTRAST * above), 1) * t * t * (3 - 2 * t);
+}
 /** Rows a node hides at once (`uHidden`): exact stars past this draw twice. */
 export const HIDDEN_ROWS = 8;
 const HIDDEN_VECTORS = HIDDEN_ROWS / 4;

@@ -1298,6 +1298,7 @@ export interface SceneSettings {
 	showConstellations?: boolean;
 	// (undocumented)
 	showDisplacement: boolean;
+	showGalaxyDiscs?: boolean;
 	// (undocumented)
 	showHaloDebug: boolean;
 	// (undocumented)

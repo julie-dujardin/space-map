@@ -60,6 +60,8 @@ export interface SceneSettings {
 	showDisplacement: boolean;
 	showSelfShadow: boolean;
 	showHaloDebug: boolean;
+	/** Galaxies near enough draw as flat discs. Debug only. */
+	showGalaxyDiscs?: boolean;
 	maxPartsPerZone: number;
 	/** Written by the boot calibration and the perf governor. */
 	setAtmosphereCalibration(v: AtmosphereCalibration | null): void;
@@ -137,6 +139,7 @@ export function defaultSceneSettings(): SceneSettings {
 		showDisplacement: true,
 		showSelfShadow: true,
 		showHaloDebug: false,
+		showGalaxyDiscs: false,
 		maxPartsPerZone: 0,
 		setAtmosphereCalibration(v) {
 			this.atmosphereCalibration = v;

@@ -3,6 +3,7 @@ import {
 	CLUSTER_GONE_RAD,
 	CLUSTER_WHOLE_RAD,
 	clusterPointShare,
+	starCoreLight,
 	starVertexShader
 } from './material';
 
@@ -45,5 +46,20 @@ describe("a star cluster's point", () => {
 		expect(shader).toContain(
 			`smoothstep(${CLUSTER_WHOLE_RAD.toExponential(6)}, ${CLUSTER_GONE_RAD.toExponential(6)}, fadeSize / max(pc, 1e-9))`
 		);
+	});
+});
+
+describe("a star's core light", () => {
+	it('is none at the limit and fades in over the first magnitude', () => {
+		expect(starCoreLight(0)).toBe(0);
+		expect(starCoreLight(-2)).toBe(0);
+		expect(starCoreLight(0.5)).toBeGreaterThan(0);
+		expect(starCoreLight(0.5)).toBeLessThan(starCoreLight(1));
+	});
+
+	it('fills the core between 4 and 5 magnitudes over the limit', () => {
+		expect(starCoreLight(4)).toBeLessThan(1);
+		expect(starCoreLight(5)).toBe(1);
+		expect(starCoreLight(12)).toBe(1);
 	});
 });

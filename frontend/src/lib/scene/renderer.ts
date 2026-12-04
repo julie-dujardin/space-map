@@ -134,6 +134,7 @@ import { SkyboxAdjuster } from './debug/skybox-adjust';
 import { CubeSkySource } from '#lib/star-chart/cube-sky.ts';
 import { SkyDebugMarkers } from './debug/sky-markers';
 import { HaloDebugOverlay } from './debug/halo-overlay';
+import { GalaxyDiscs } from './debug/galaxy-discs';
 import { collectDebugStats, type DebugStats } from './debug/stats';
 import { PointCloudSystem, type CloudViewInfo } from './pointclouds/system';
 import { rebaseTrailLocals, type TrailView } from './objects/trail/refresh';
@@ -397,6 +398,8 @@ export class SceneRenderer {
 	private cubeSky!: CubeSkySource;
 	private skyDebugMarkers!: SkyDebugMarkers;
 	private haloDebug!: HaloDebugOverlay;
+	/** The debug galaxy discs; null while off. */
+	private galaxyDiscs: GalaxyDiscs | null = null;
 	private travelPath!: TravelPathOverlay;
 	private orbitPreview!: OrbitPreviewOverlay;
 	/** Where the last preview framing flew, so the same transition is never
@@ -1619,6 +1622,7 @@ export class SceneRenderer {
 			nowMs,
 			this.viewportH
 		);
+		this.galaxyDiscs?.update(this.camera, this.focus.focusTruePos, this.viewportH, nowMs);
 		this.constellations.update(
 			this.camera,
 			this.focus.focusTruePos,
@@ -3443,6 +3447,13 @@ export class SceneRenderer {
 		this.haloDebug.setVisible(visible);
 	}
 
+	setGalaxyDiscs(on: boolean): void {
+		if (on === (this.galaxyDiscs !== null)) return;
+		this.galaxyDiscs?.dispose();
+		this.galaxyDiscs = on ? new GalaxyDiscs(this.scene, this.starfield, this.invalidate) : null;
+		this.invalidate();
+	}
+
 	/**
 	 * The Milky Way's renderer: the volume glow where the tier can hold it, the
 	 * light one where it cannot or when the debug switch asks for it. A switch
@@ -3680,6 +3691,7 @@ export class SceneRenderer {
 		}
 		// Worker pool + cloud buffers — the biggest per-navigation leak.
 		this.pointClouds.dispose();
+		this.galaxyDiscs?.dispose();
 		this.starfield.dispose();
 		this.constellations.dispose();
 		// renderer.dispose() frees only its own caches, not our geometries/

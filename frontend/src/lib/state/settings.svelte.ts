@@ -51,6 +51,7 @@ interface SettingValues {
 	showDebugInfo: boolean;
 	showSkyboxAlign: boolean;
 	showHaloDebug: boolean;
+	showGalaxyDiscs: boolean;
 	showLightingTuner: boolean;
 	showClouds: boolean;
 	showConstellations: boolean;
@@ -103,6 +104,7 @@ const SETTING_SPEC = {
 	showDebugInfo: { default: false, persist: true },
 	showSkyboxAlign: { default: false, persist: true },
 	showHaloDebug: { default: false, persist: true },
+	showGalaxyDiscs: { default: false, persist: true },
 	showLightingTuner: { default: false, persist: true },
 	showClouds: { default: true, persist: true },
 	showConstellations: { default: false, persist: true },
@@ -184,6 +186,7 @@ class SettingsState implements SceneSettings, SettingValues {
 	showDebugInfo = $state<boolean>(SETTING_SPEC.showDebugInfo.default);
 	showSkyboxAlign = $state<boolean>(SETTING_SPEC.showSkyboxAlign.default);
 	showHaloDebug = $state<boolean>(SETTING_SPEC.showHaloDebug.default);
+	showGalaxyDiscs = $state<boolean>(SETTING_SPEC.showGalaxyDiscs.default);
 	showLightingTuner = $state<boolean>(SETTING_SPEC.showLightingTuner.default);
 	showClouds = $state<boolean>(SETTING_SPEC.showClouds.default);
 	showConstellations = $state<boolean>(SETTING_SPEC.showConstellations.default);

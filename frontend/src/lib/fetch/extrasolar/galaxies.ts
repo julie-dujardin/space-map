@@ -160,7 +160,6 @@ export function galaxyRow(record: ExtrasolarRecord): GalaxyRow | null {
 	const row = record.rows.get(REDSHIFT_SLUG);
 	if (!row) return null;
 	const modulus = figure(row, 'distance_modulus');
-	const diameter = figure(row, 'diameter');
 	return {
 		ra: row.number('ra'),
 		dec: row.number('dec'),
@@ -181,21 +180,25 @@ export function galaxyRow(record: ExtrasolarRecord): GalaxyRow | null {
 					},
 		w1: magnitude(row, 'w1'),
 		v: magnitude(row, 'v'),
-		shape:
-			diameter === null
-				? null
-				: {
-						diameter,
-						axisRatio: figure(row, 'axis_ratio'),
-						positionAngle: figure(row, 'position_angle'),
-						inclination: figure(row, 'inclination'),
-						source: row.text('shape_source')
-					},
+		shape: galaxyShape(row),
 		morphologicalType: row.text('morphological_type'),
 		morphologySource: row.text('morphology_source'),
 		stellarMass: bounded(row, 'stellar_mass'),
 		totalMass: bounded(row, 'total_mass'),
 		starFormationRate: bounded(row, 'star_formation_rate')
+	};
+}
+
+/** The size and orientation on the sky of a Redshift row; null with no diameter. */
+export function galaxyShape(row: TableRow): Shape | null {
+	const diameter = figure(row, 'diameter');
+	if (diameter === null) return null;
+	return {
+		diameter,
+		axisRatio: figure(row, 'axis_ratio'),
+		positionAngle: figure(row, 'position_angle'),
+		inclination: figure(row, 'inclination'),
+		source: row.text('shape_source')
 	};
 }
 
