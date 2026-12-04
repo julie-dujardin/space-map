@@ -146,6 +146,12 @@ REFERENCES: dict[str, Reference] = {
         " Rectangle (A&A 393, 867)",
         "https://doi.org/10.1051/0004-6361:20020859",
     ),
+    "negueruela_2022": Reference(
+        "Negueruela et al. 2022",
+        "Westerlund 1 under the light of Gaia EDR3: Distance, isolation, extent,"
+        " and a hidden population (A&A 664, A146)",
+        "https://doi.org/10.1051/0004-6361/202142985",
+    ),
     "oplistilova_2025": Reference(
         "Oplištilová et al. 2025",
         "VLTI observations of Orion Belt stars. I. ε Orionis (A&A 704, A204)",
@@ -162,6 +168,35 @@ REFERENCES: dict[str, Reference] = {
         "The Structure of the Homunculus. I. Shape and Latitude Dependence from"
         " H2 and [Fe II] Velocity Maps of η Carinae (ApJ 644, 1151)",
         "https://doi.org/10.1086/503766",
+    ),
+    "groenewegen_2012": Reference(
+        "Groenewegen et al. 2012",
+        "An independent distance estimate to CW Leonis (A&A 543, L8)",
+        "https://doi.org/10.1051/0004-6361/201219604",
+    ),
+    "koposov_2020": Reference(
+        "Koposov et al. 2020",
+        "Discovery of a nearby 1700 km/s star ejected from the Milky Way by"
+        " Sgr A* (MNRAS 491, 2465)",
+        "https://doi.org/10.1093/mnras/stz3081",
+    ),
+    "xu_2018": Reference(
+        "Xu et al. 2018",
+        "The parallax of the red hypergiant VX Sgr with accurate tropospheric"
+        " delay calibration (ApJ 859, 14)",
+        "https://doi.org/10.3847/1538-4357/aabba6",
+    ),
+    "zhang_2012_nml_cyg": Reference(
+        "Zhang et al. 2012",
+        "The distance and size of the red hypergiant NML Cygni from VLBA and VLA"
+        " astrometry (A&A 544, A42)",
+        "https://doi.org/10.1051/0004-6361/201219587",
+    ),
+    "zhang_2012_vy_cma": Reference(
+        "Zhang et al. 2012",
+        "Distance and kinematics of the red hypergiant VY CMa: Very Long Baseline"
+        " Array and Very Large Array astrometry (ApJ 744, 23)",
+        "https://doi.org/10.1088/0004-637X/744/1/23",
     ),
     "tuthill_2008": Reference(
         "Tuthill et al. 2008",
@@ -453,6 +488,69 @@ DISTANCES: dict[StarKey, Distance] = {
     # HD 184268. Gaia DR2 source 6768305615921978240 gives 2.4971 ± 0.072 mas.
     ("hip", "2007", "96274"): Distance(
         400.5, 389.2, 412.4, "parallax", "gaia_dr2_2018"
+    ),
+    # The red hypergiants below have no 5σ parallax from Gaia or Hipparcos;
+    # their H2O masers give one by VLBI.
+    # VY CMa: 0.83 ± 0.08 mas, 1.20 +0.13 −0.10 kpc. Its key is that of its
+    # radius.
+    ("hd", "1949", "58061"): Distance(
+        1200, 1100, 1330, "parallax", "zhang_2012_vy_cma"
+    ),
+    # NML Cyg: 0.620 ± 0.047 mas, 1.61 +0.13 −0.11 kpc.
+    ("gaia", "dr3", "2065235853217670656"): Distance(
+        1610, 1500, 1740, "parallax", "zhang_2012_nml_cyg"
+    ),
+    # VX Sgr: 0.64 ± 0.04 mas, 1.56 +0.11 −0.10 kpc.
+    ("hip", "2007", "88838"): Distance(1560, 1460, 1670, "parallax", "xu_2018"),
+    # The group distances below are from Gaia EDR3 (Table A.2). The paper
+    # lists each star in its group (Table 1 or A.3) though its own astrometry
+    # is too poor to enter the group parallax.
+    # τ CMa, the central system of NGC 2362 (Villafranca O-021).
+    ("hip", "2007", "35415"): Distance(
+        1227, 1211, 1244, "cluster", "maiz_apellaniz_2022"
+    ),
+    # HD 152234, in NGC 6231 (Villafranca O-022).
+    ("hip", "2007", "82676"): Distance(
+        1551, 1527, 1576, "cluster", "maiz_apellaniz_2022"
+    ),
+    # NGC 3603 (Villafranca O-001). Maíz Apellániz et al. 2020 (A&A 643, A138,
+    # Table 1) list HST-A1 and HST-B as members. HIP 54948 is the cluster core
+    # around A1.
+    ("hip", "2007", "54948"): Distance(
+        7130, 6630, 7720, "cluster", "maiz_apellaniz_2022"
+    ),
+    ("gaia", "dr3", "5337418019842027904"): Distance(
+        7130, 6630, 7720, "cluster", "maiz_apellaniz_2022"
+    ),
+    # Westerlund 1, 4.23 +0.23 −0.21 kpc from the EDR3 parallaxes of its
+    # kinematic members (Table 1, case C). The paper treats the LBV W243 and
+    # the red supergiants W20, W26, W75 and W237 as members (Sect. 5–6).
+    # Earlier works put the cluster between 2.6 and 5 kpc.
+    ("gaia", "dr3", "5940105830990286208"): Distance(  # W243
+        4230, 4020, 4460, "cluster", "negueruela_2022"
+    ),
+    ("gaia", "dr3", "5940106007092341120"): Distance(  # W20
+        4230, 4020, 4460, "cluster", "negueruela_2022"
+    ),
+    ("gaia", "dr3", "5940106041452150272"): Distance(  # W26
+        4230, 4020, 4460, "cluster", "negueruela_2022"
+    ),
+    ("gaia", "dr3", "5940199877892579584"): Distance(  # W75
+        4230, 4020, 4460, "cluster", "negueruela_2022"
+    ),
+    ("gaia", "dr3", "5940105904023386752"): Distance(  # W237
+        4230, 4020, 4460, "cluster", "negueruela_2022"
+    ),
+    # S5-HVS1. Isochrones fit to its spectrum and photometry give
+    # log10(D/kpc) = 0.936 ± 0.015 (Table 2, model SP).
+    ("gaia", "dr3", "6513109241989477504"): Distance(
+        8630, 8340, 8930, "model", "koposov_2020"
+    ),
+    # CW Leo. The lag between the light of the star and that of its bow shock,
+    # with a model of the shock's inclination, gives 123 ± 14 pc. It rests on
+    # the working hypothesis that the shock varies with the star.
+    ("gaia", "dr3", "614377930478412032"): Distance(
+        123, 109, 137, "model", "groenewegen_2012"
     ),
 }
 

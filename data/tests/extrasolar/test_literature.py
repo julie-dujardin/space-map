@@ -105,6 +105,40 @@ class TestTable:
         hd_184268 = DISTANCES[("hip", "2007", "96274")]
         assert hd_184268 == Distance(400.5, 389.2, 412.4, "parallax", "gaia_dr2_2018")
 
+    def test_red_hypergiants_take_their_maser_parallaxes(self):
+        # The bounds are those of the parallax's 1σ.
+        for key, parallax, error in (
+            (("hd", "1949", "58061"), 0.83, 0.08),  # VY CMa
+            (("gaia", "dr3", "2065235853217670656"), 0.620, 0.047),  # NML Cyg
+            (("hip", "2007", "88838"), 0.64, 0.04),  # VX Sgr
+        ):
+            distance = DISTANCES[key]
+            assert distance.method == "parallax"
+            assert distance.value == pytest.approx(1000 / parallax, rel=0.01)
+            assert distance.lower == pytest.approx(1000 / (parallax + error), rel=0.01)
+            assert distance.upper == pytest.approx(1000 / (parallax - error), rel=0.01)
+        # VY CMa's distance and radius share one row.
+        assert ("hd", "1949", "58061") in RADII
+
+    def test_cluster_members_share_their_cluster_distance(self):
+        westerlund_1 = {
+            DISTANCES[("gaia", "dr3", source)]
+            for source in (
+                "5940105830990286208",
+                "5940106007092341120",
+                "5940106041452150272",
+                "5940199877892579584",
+                "5940105904023386752",
+            )
+        }
+        assert westerlund_1 == {
+            Distance(4230, 4020, 4460, "cluster", "negueruela_2022")
+        }
+        ngc_3603 = DISTANCES[("hip", "2007", "54948")]
+        assert DISTANCES[("gaia", "dr3", "5337418019842027904")] == ngc_3603
+        assert (ngc_3603.value, ngc_3603.reference) == (7130, "maiz_apellaniz_2022")
+        assert DISTANCES[("hip", "2007", "35415")].value == 1227  # τ CMa
+
     def test_masses(self):
         assert len(MASSES) == 100
         for key, mass in MASSES.items():
