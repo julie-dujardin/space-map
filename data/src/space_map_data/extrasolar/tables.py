@@ -289,7 +289,11 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # supercluster of galaxies takes the Wikidata label, else the name of its
 # catalogues in NAMED_GROUP_SOURCES. A galaxy's or cluster's Wikidata label
 # that repeats a SIMBAD designation names nothing (`galaxies/items.py`).
-# A group or an association of groups has no name.
+# A group takes the Wikidata label, else the name of its brightest galaxy
+# from its catalogues in GROUP_SOURCES ("NGC 4697 Group") when that galaxy's
+# name is a common name or a major-catalogue designation
+# (`galaxies/sources/rows.py`), else none. An association of groups has no
+# name.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
@@ -312,6 +316,7 @@ METADATA = TableDef(
                 *GALAXY_SOURCES,
                 *CLUSTER_SOURCES,
                 *NAMED_GROUP_SOURCES,
+                *GROUP_SOURCES,
                 "simbad",
                 "hipparcos-2007",
                 "hipparcos-1997",
@@ -1190,7 +1195,8 @@ ADOPTED_DISTANCE = (
     *_fields(pa.float64(), "adopted_distance", "adopted_distance_error"),
     pa.field("adopted_method", pa.string()),
 )
-# The IDs of the direct members of a cluster, an association or a group.
+# The IDs of the direct members of a cluster, an association or a group, and
+# the satellites and star clusters of a galaxy.
 MEMBERS = pa.field("members", pa.list_(pa.int64()))
 
 # A galaxy. Its point is one chosen place inside it: the Milky Way's is
@@ -1319,7 +1325,11 @@ REDSHIFT = TableDef(
         ),
     ),
     # The light-travel time in years, at the adopted distance.
-    computed=(*ADOPTED_DISTANCE, pa.field("light_travel_time", pa.float64())),
+    computed=(
+        *ADOPTED_DISTANCE,
+        pa.field("light_travel_time", pa.float64()),
+        MEMBERS,
+    ),
 )
 
 POPULATION_TABLE = 5
@@ -1478,8 +1488,12 @@ GALAXY_GROUP_TABLE = 6
 # in km/s along the line of sight. The mass is in solar masses with its
 # bounds, `mass_definition` as published (`m500`, `virial`, `luminosity`, or
 # Tempel's `m200` inside 200 times the mean density of the Universe). R500 is
-# in pc. `richness` is the count or the weighted count the catalogue gives,
-# `richness_class` Abell's class.
+# in pc. `radius` is the catalogue's own size in pc, `radius_definition` as
+# published: `second-turnaround` (Kourkchi & Tully 2017, Tully 2015),
+# `first-turnaround` (the associations), `r200` (Tempel 2017),
+# `half-largest-separation` (half MSCC's or SSCC's largest separation of two
+# member clusters). `richness` is the count or the weighted count the
+# catalogue gives, `richness_class` Abell's class.
 GALAXY_GROUP = TableDef(
     number=GALAXY_GROUP_TABLE,
     slug="galaxy-group",
@@ -1546,6 +1560,21 @@ GALAXY_GROUP = TableDef(
             ),
         ),
         ColumnGroup("r500", (pa.field("r500", pa.float32()),), (ERASS1, MCXC_II)),
+        ColumnGroup(
+            "radius",
+            (
+                pa.field("radius", pa.float32()),
+                pa.field("radius_definition", pa.string()),
+            ),
+            (
+                KOURKCHI_TULLY_2017,
+                TULLY_2015,
+                TEMPEL_2017,
+                KOURKCHI_TULLY_ASSOCIATIONS,
+                MSCC,
+                SSCC,
+            ),
+        ),
         ColumnGroup(
             "richness",
             (pa.field("richness", pa.float32()), pa.field("richness_class", pa.int8())),

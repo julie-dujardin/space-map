@@ -13,6 +13,7 @@ from space_map_data.extrasolar.galaxies.idents import (
     PGC,
     SIMBAD_OID,
     Idents,
+    group_parents,
     spelling,
 )
 from space_map_data.extrasolar.galaxies.sources import lvg, rows
@@ -90,6 +91,15 @@ class TestSpelling:
             "KDG 052": "K6852",
             "HolmII": "HOLMBERGII",
             "NAME Dwarf Galaxy": "",
+            # HyperLEDA numbers the dwarfs of a constellation in Arabic.
+            "ANDROMEDA31": "ANDROMEDAXXXI",
+            "NAME Andromeda XXXI": "ANDROMEDAXXXI",
+            "BOOTES 3": "BOOTESIII",
+            "CANESVENATICI2": "CANESVENATICIII",
+            "Antlia 2": "ANTLIAII",
+            "Andromeda 49": "ANDROMEDAXLIX",
+            "UGC 1": "UGC1",
+            "LEO 0004": "LEOIV",
         }
         assert spelling(pa.array(list(given))).to_pylist() == list(given.values())
 
@@ -210,3 +220,40 @@ class TestStars:
             finished = rows.finish(lvg.SOURCE, staged, idents)
         assert finished["catalogue_id"].to_pylist() == ["M 31"]
         assert "lvg: 1 rows are SIMBAD stars" in caplog.text
+
+
+class TestGroupParents:
+    """SIMBAD's hierarchy gives the groups of the galaxies, without the
+    clusters."""
+
+    def test_group_parents(self, simbad):
+        with (simbad / "otypedef.csv").open("a", newline="") as handle:
+            csv.writer(handle).writerows(
+                [("GrG", "GrG"), ("CGG", "GrG > CGG"), ("ClG", "ClG")]
+            )
+        write(
+            simbad / "basic" / "00000011-00000020.csv.gz",
+            ["main_id", "otype", "ra", "dec", "oid"],
+            [
+                ("NAME Local Group", "GrG", "", "", 11),
+                ("HCG 1", "CGG", 1.0, 1.0, 12),
+                ("ACO 1", "ClG", 1.0, 1.0, 13),
+            ],
+        )
+        write(
+            simbad / "h_link" / "00000001-00000020.csv.gz",
+            ["child", "link_bibcode", "membership", "parent"],
+            [
+                (1, "x", 100, 11),
+                (1, "y", 100, 11),
+                (2, "x", 100, 11),
+                (2, "x", 100, 12),
+                (2, "x", 100, 13),
+                # A galaxy that no row asks for.
+                (5, "x", 100, 11),
+                # A galaxy is no group.
+                (2, "x", 100, 1),
+            ],
+        )
+        child, parent = group_parents(np.array([1, 2, 2]), simbad)
+        assert list(zip(child.tolist(), parent.tolist())) == [(1, 11), (2, 11), (2, 12)]

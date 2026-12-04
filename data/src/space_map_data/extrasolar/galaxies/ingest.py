@@ -28,8 +28,8 @@ from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadI
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
 from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
-from space_map_data.extrasolar.galaxies.idents import Idents
-from space_map_data.extrasolar.galaxies.items import item_rows, linked_oids
+from space_map_data.extrasolar.galaxies.idents import Idents, group_parents
+from space_map_data.extrasolar.galaxies.items import item_rows, linked_objects
 from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.galaxies.sources import (
     clusters,
@@ -96,7 +96,7 @@ def catalogues() -> tuple[Catalogue, ...]:
     supercluster first. AllWISE adds a W1 to the survey galaxies through their
     spectra's ids. It is not permanent, so it comes last (`IngestRun.add`)."""
     membership = Membership(
-        (tully.kt17_listing, tully.t15_listing, cosmicflows.listing)
+        (tully.kt17_listing, tully.t15_listing, cosmicflows.listing), group_parents
     )
     places = Places((hecate.positions, cosmicflows.positions))
     lvdb, lvg, sdss = Lvdb(), Lvg(), Sdss()
@@ -195,9 +195,10 @@ def prepare(
             ra += [floats(b, "match_ra") for b in given_batches]
             dec += [floats(b, "match_dec") for b in given_batches]
     nuclei = Nuclei(np.concatenate(ra), np.concatenate(dec))
+    # A group's row links a SIMBAD group, whose item the group families hold.
+    linked = linked_objects([table for given in tables.values() for table in given])
     rows = [
-        item_rows(items, read[family], linked_oids(tables[family]), galaxy_qids())
-        for family in families
+        item_rows(items, read[family], linked, galaxy_qids()) for family in families
     ]
     return Prepared(found, batches, nuclei, _first_of_each_item(rows))
 

@@ -7,18 +7,12 @@ ICRS direction from the barycentre. Groups, clusters and superclusters of
 galaxies are no light sources, so they draw no point. The Milky Way draws at
 Sgr A*, the point of its row.
 
-A galaxy is at its adopted distance. Its absolute magnitude is a W1. It
-comes from the first of BANDS that the galaxy has: W1; a measured Ks less
-the typical Ks − W1 of its broad type (KS_W1); the LVDB's V less the
-typical V − W1 (V_W1); an LVG Ks estimated from B, less KS_W1; a partial W1
-(`w1_partial`); else GALAXY_PLACEHOLDER_MAG, so every placed galaxy draws.
-The LVDB's V wins over W1 and Ks when it gives the brighter magnitude. Each
-of them fails on the faint side: W1 and Ks miss the light of faint extended
-dwarfs (WLM by 5.8 mag), and V has dust, extinction or a bad value (M 105
-by 4.4 mag). The order of the rest is by their scatter against W1. The
-magnitude uses the luminosity distance of the adopted distance, with no
-K-correction. The Milky Way's W1 is an apparent value at the distance of
-its point, so the same rule gives its absolute W1. A star cluster takes
+A galaxy is at its adopted distance. Its absolute magnitude is a W1, from
+its apparent W1 (`galaxies/brightness.py`), else GALAXY_PLACEHOLDER_MAG, so
+every placed galaxy draws. The magnitude uses the luminosity distance of the
+adopted distance, with no K-correction. The Milky Way's W1 is an apparent
+value at the distance of its point, so the same rule gives its absolute W1.
+A star cluster takes
 `population.magnitude` at the luminosity distance, as in `mw`. That is a V
 magnitude, so its range is to V 6.5, the limit of `mw`, as RANGE_LIMIT_MAG
 is for W1. Its `size` is its radius in Mpc (`population.size`); a galaxy
@@ -29,14 +23,12 @@ morphological type (TYPE_G_R), else NaN. A client draws NaN in a neutral
 colour.
 """
 
-import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
-import pyarrow.compute as pc
 
 from space_map_data.export.extrasolar import population, render
 from space_map_data.export.extrasolar.census import GALAXY, STAR_CLUSTER
@@ -48,7 +40,7 @@ from space_map_data.export.extrasolar.render import (
     offset_centre,
     round_mag,
 )
-from space_map_data.extrasolar.galaxies import cosmology
+from space_map_data.extrasolar.galaxies import brightness, cosmology
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.tables import POPULATION, REDSHIFT
@@ -81,35 +73,6 @@ GALAXY_PLACEHOLDER_MAG = -12.0
 # The g − r (AB, z = 0) of each broad morphological type (Fukugita, Shimasaku
 # & Ichikawa 1995, PASP 107, 945, Table 3, SDSS).
 TYPE_G_R = {"E": 0.77, "S0": 0.68, "Sab": 0.66, "Sbc": 0.52, "Scd": 0.48, "Im": 0.20}
-# Ks − W1 (Vega) of each broad morphological type: the median of the HECATE
-# galaxies of the type with both bands. The robust scatter is 0.21 (Sab) to
-# 0.43 mag (Im). A galaxy with no broad type takes the median of all 80,226.
-KS_W1 = {"E": 0.31, "S0": 0.31, "Sab": 0.37, "Sbc": 0.43, "Scd": 0.55, "Im": 0.64}
-KS_W1_UNTYPED = 0.40
-# V − W1 (Vega) of each broad type: the median of the LVDB galaxies of the
-# type with V and an infrared W1 (a W1 that is not partial, else measured Ks
-# less KS_W1). The robust scatter is 0.37 (Sbc) to 0.85 mag (E). A galaxy
-# with no broad type takes the median of all 319.
-V_W1 = {"E": 2.30, "S0": 3.12, "Sab": 3.13, "Sbc": 2.97, "Scd": 2.42, "Im": 2.29}
-V_W1_UNTYPED = 2.36
-BANDS = ("W1", "Ks", "V", "Ks from B", "partial W1")
-# The broad type of each spiral stage. Fukugita et al. group Sdm with Im.
-_STAGES = {
-    "0": "S0",
-    "a": "Sab",
-    "ab": "Sab",
-    "b": "Sbc",
-    "bc": "Sbc",
-    "c": "Scd",
-    "cd": "Scd",
-    "d": "Scd",
-    "dm": "Im",
-    "m": "Im",
-}
-_EARLY = re.compile(r"[dc]?E|d?Sph")
-_IRREGULAR = re.compile(r"BCD|dIrr|dIm|Irr|Ir|Im|IA?B|I\b")
-_SPIRAL = re.compile(r"d?S(?:A|B|AB)?(?:\([^)]*\))?(dm|cd|bc|ab|0|a|b|c|d|m)")
-
 REDSHIFT_COLUMNS = [
     "id",
     "ra",
@@ -124,33 +87,6 @@ REDSHIFT_COLUMNS = [
     "r_mag",
     "morphological_type",
 ]
-
-
-def broad_type(text: str) -> str | None:
-    """The key of TYPE_G_R for a revised Hubble type or an LVG dwarf class,
-    None for a type with no broad colour: a transition dwarf (Tr), an HI
-    cloud, or an unknown string."""
-    text = text.strip()
-    if text.startswith("(") and text.endswith(")"):
-        text = text[1:-1]
-    if _EARLY.match(text):
-        return "E"
-    if _IRREGULAR.match(text):
-        return "Im"
-    if spiral := _SPIRAL.match(text):
-        return _STAGES[spiral.group(1)]
-    return None
-
-
-def by_type(
-    types: pa.Array | pa.ChunkedArray, values: dict[str, float], untyped: float
-) -> np.ndarray:
-    """The value of the broad type of each morphological type, `untyped`
-    where it has none."""
-    unique = pc.unique(types.drop_null())
-    found = [values.get(broad_type(t) or "", untyped) for t in unique.to_pylist()]
-    at = pc.index_in(types, unique).fill_null(len(unique)).to_numpy()
-    return np.array([*found, untyped])[at]
 
 
 def luminosity_distance(distance_pc: np.ndarray) -> np.ndarray:
@@ -169,50 +105,20 @@ def visibility_range(abs_mag: np.ndarray, limit: float = RANGE_LIMIT_MAG) -> np.
     return 10.0 ** ((limit - abs_mag) / 5 + 1) / PC_PER_MPC
 
 
-def _first(*candidates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The first finite value of each row, and the index of its candidate,
-    -1 for none."""
-    value = np.full(len(candidates[0]), np.nan)
-    which = np.full(len(candidates[0]), -1, np.int8)
-    for index, values in enumerate(candidates):
-        take = np.isnan(value) & np.isfinite(values)
-        value[take] = values[take]
-        which[take] = index
-    return value, which
-
-
-def _flag(table: pa.Table, name: str) -> np.ndarray:
-    return table[name].fill_null(False).to_numpy(zero_copy_only=False)
-
-
 def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     """The render rows of Redshift rows, without the key. The counts are of
     the rows with a distance."""
     counts: Counter = Counter()
     distance = floats(table, "adopted_distance")
     placed = np.isfinite(distance)
-    types = table["morphological_type"]
-    w1, partial = floats(table, "w1_mag"), _flag(table, "w1_partial")
-    ks = floats(table, "ks_mag") - by_type(types, KS_W1, KS_W1_UNTYPED)
-    estimated = _flag(table, "ks_estimated")
-    v = absolute(floats(table, "v_mag") - by_type(types, V_W1, V_W1_UNTYPED), distance)
-    mag, band = _first(
-        absolute(np.where(partial, np.nan, w1), distance),
-        absolute(np.where(estimated, np.nan, ks), distance),
-        v,
-        absolute(np.where(estimated, ks, np.nan), distance),
-        absolute(np.where(partial, w1, np.nan), distance),
-    )
-    brighter = (band < BANDS.index("V")) & (v < mag)
-    mag = np.where(brighter, v, mag)
-    band = np.where(brighter, BANDS.index("V"), band)
-    for index, name in enumerate(BANDS):
+    apparent, band = brightness.apparent(table)
+    for index, name in enumerate(brightness.BANDS):
         counts[f"magnitude: {name}"] = int((placed & (band == index)).sum())
     counts["magnitude: placeholder"] = int((placed & (band < 0)).sum())
-    mag = np.where(band < 0, GALAXY_PLACEHOLDER_MAG, mag)
-    colour, way = _first(
+    mag = np.where(band < 0, GALAXY_PLACEHOLDER_MAG, absolute(apparent, distance))
+    colour, way = brightness.first_finite(
         floats(table, "g_mag") - floats(table, "r_mag"),
-        by_type(types, TYPE_G_R, np.nan),
+        brightness.by_type(table["morphological_type"], TYPE_G_R, np.nan),
     )
     for index, name in enumerate(("colour: g - r", "colour: type")):
         counts[name] = int((placed & (way == index)).sum())

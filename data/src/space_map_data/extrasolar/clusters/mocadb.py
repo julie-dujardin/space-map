@@ -13,12 +13,21 @@ the sky, at the distance.
 
 A child of a kept open or globular cluster (`all_children`), such as Oh 0
 of the Pleiades, is a part of it and is left out. A name that cites a Hunt
-& Reffert 2023 cluster ID claims that cluster. The distance is the centre of
-the BANYAN Σ model of the members (`calculation_method` `banyan_model`;
-Gagné et al. 2026, Sect. 5.3). MOCAdb gives no error for it, so it takes the
-typical error of that method (KINEMATIC_MODEL_ERROR). The model is made for
-young nearby groups, so a row of a globular cluster has no distance and no
-size in pc. The mean motion has no error.
+& Reffert 2023 cluster ID claims that cluster.
+
+Some names of MOCAdb cite their paper ("Cluster 1 from Prisinzano et al.
+2022"). Such a row shows the name that its paper gives (`own_name`): the
+Hunt & Reffert name of the cited cluster, the name of a SigMA cluster in
+Ratzenböck et al. 2023, else another name of the row that cites nothing,
+else the paper's designation. The row's bibcode in MOCAdb keeps the
+citation.
+
+The distance is the centre of the BANYAN Σ model of the members
+(`calculation_method` `banyan_model`; Gagné et al. 2026, Sect. 5.3). MOCAdb
+gives no error for it, so it takes the typical error of that method
+(KINEMATIC_MODEL_ERROR). The model is made for young nearby groups, so a row
+of a globular cluster has no distance and no size in pc. The mean motion has
+no error.
 
 Licence: CC BY 4.0; the snapshot holds Gaia DR3 values (CC BY-NC 3.0 IGO).
 Cite Gagné et al. 2026, arXiv:2602.15695.
@@ -78,6 +87,68 @@ HUNT_REFFERT_ID = re.compile(r"^Hunt and Reffert \(2023\) open cluster ID (\d+)$
 _KIND_SUFFIX = re.compile(
     r"\s+(open cluster|globular cluster|moving group|OB association|association)$"
 )
+# MOCAdb's name of a SigMA cluster of Ratzenböck et al. 2023 (A&A 677, A59).
+RATZENBOECK_SUBREGION = re.compile(
+    r"^Sco-Cen subregion (\d+) from Ratzenboeck et al\. 2023$"
+)
+# The names of the SigMA clusters by their number (Ratzenböck et al. 2023,
+# Table 3). MOCAdb's other names give 23 of its 34.
+RATZENBOECK_2023 = dict(
+    enumerate(
+        (
+            "ρ Oph/L1688",
+            "ν Sco",
+            "δ Sco",
+            "β Sco",
+            "σ Sco",
+            "Antares",
+            "ρ Sco",
+            "Scorpio-Body",
+            "US-foreground",
+            "V1062-Sco",
+            "μ Sco",
+            "Libra-South",
+            "Lupus 1-4",
+            "η Lup",
+            "φ Lup",
+            "Norma-North",
+            "e Lup",
+            "UPK 606",
+            "ρ Lup",
+            "ν Cen",
+            "σ Cen",
+            "Acrux",
+            "Musca-foreground",
+            "ε Cham",
+            "η Cham",
+            "B59",
+            "Pipe-North",
+            "θ Oph",
+            "CrA-Main",
+            "CrA-North",
+            "Scorpio-Sting",
+            "Centaurus-Far",
+            "Chamaeleon-1",
+            "Chamaeleon-2",
+            "L134/L183",
+            "Oph-Southeast",
+            "Oph-NorthFar",
+        ),
+        start=1,
+    )
+)
+# Other MOCAdb names that cite their paper, and the paper's designation. A
+# paper with no designation in SIMBAD takes one in the IAU format, the
+# initials of its first three authors and its year: Prisinzano, Damiani,
+# Sciortino 2022 (A&A 664, A175); Liu, Fang, Tian 2021 (ApJS 254, 20).
+# Kerr et al. 2021 and 2022 (SPYGLASS I, II) name their subgroups.
+CITED = (
+    (re.compile(r"^Cluster (\d+) from Prisinzano et al\. 2022$"), "[PDS2022] {}"),
+    (re.compile(r"^Taurus Moving Group Jiaming Liu (\d+)$"), "[LFT2021] {}"),
+    (re.compile(r"^(.+) from SPYGLASS I{1,2}$"), "{}"),
+)
+# A citation in a name that no pattern above reads.
+_CITATION = re.compile(r"\bet al\b|\bfrom SPYGLASS\b|\(\d{4}\)")
 
 
 def _table(directory: Path, archive: str, member: str) -> list[dict[str, str]]:
@@ -100,6 +171,32 @@ def _names(row: dict[str, str]) -> list[str]:
             if name.strip() not in ("", "NULL")
         )
     )
+
+
+def _cites(name: str) -> bool:
+    return bool(
+        HUNT_REFFERT_ID.match(name)
+        or RATZENBOECK_SUBREGION.match(name)
+        or _CITATION.search(name)
+        or any(pattern.match(name) for pattern, _ in CITED)
+    )
+
+
+def own_name(name: str, others: list[str], hunt_reffert_names: dict[int, str]) -> str:
+    """The name to show of a row named `name`, with its `others` names."""
+    if (found := HUNT_REFFERT_ID.match(name)) and (
+        cited := hunt_reffert_names.get(int(found[1]))
+    ):
+        return cited.replace("_", " ")
+    if (found := RATZENBOECK_SUBREGION.match(name)) and (
+        sigma := RATZENBOECK_2023.get(int(found[1]))
+    ):
+        return sigma
+    for pattern, designation in CITED:
+        if found := pattern.match(name):
+            plain = [other for other in others if not _cites(other)]
+            return plain[0] if plain else designation.format(*found.groups())
+    return name
 
 
 @dataclass
@@ -159,9 +256,11 @@ class Mocadb(ClusterCatalogue):
             return cluster_rows.numbers([row[name] for row in found])
 
         hunt_reffert_names = hunt_reffert.names_by_id(self.hunt_reffert)
-        names, claims = [], []
-        for row, simbad_id in zip(found, simbad):
+        plain = [_KIND_SUFFIX.sub("", row["name"]) for row in found]
+        names, claims, shown = [], [], []
+        for row, simbad_id, first in zip(found, simbad, plain):
             given = _names(row) + ([simbad_id] if simbad_id else [])
+            shown.append(own_name(first, given, hunt_reffert_names))
             cited = {int(m[1]) for name in given if (m := HUNT_REFFERT_ID.match(name))}
             names.append([name for name in given if not HUNT_REFFERT_ID.match(name)])
             target = hunt_reffert_names.get(cited.pop()) if len(cited) == 1 else None
@@ -173,6 +272,15 @@ class Mocadb(ClusterCatalogue):
                     hunt_reffert.SOURCE.release,
                     target,
                 )
+            )
+        renamed = sum(a != b for a, b in zip(plain, shown))
+        citing = [name for name in shown if _cites(name)]
+        logger.info("MOCAdb: %d names that cite their paper are replaced", renamed)
+        if citing:
+            logger.warning(
+                "MOCAdb: %d names still cite their paper, e.g. %s",
+                len(citing),
+                citing[:5],
             )
         ra, dec = column("avg_ra"), column("avg_dec")
         spread = np.hypot(
@@ -209,7 +317,7 @@ class Mocadb(ClusterCatalogue):
                 "metallicity_error": np.abs(column("feh_unc")),
             },
             names,
-            [_KIND_SUFFIX.sub("", row["name"]) for row in found],
+            shown,
         )
         return Staged(
             table,

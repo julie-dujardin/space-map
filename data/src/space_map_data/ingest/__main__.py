@@ -75,7 +75,7 @@ def cli():
     partial.add_argument(
         "--limit",
         type=int,
-        help="extrasolar: read only the first Gaia chunks that hold this many"
+        help="extrasolar: read only the first Gaia regions that hold this many"
         " stars; the ingest is partial, retires nothing and needs a"
         " --registry-root other than the default",
     )
@@ -84,7 +84,7 @@ def cli():
         type=int,
         nargs="+",
         metavar="REGION",
-        help="extrasolar: read only the Gaia chunks that touch these level-3"
+        help="extrasolar: read only the Gaia regions that touch these level-3"
         " sky regions (0 to 767); partial, as with --limit",
     )
     parser.add_argument(

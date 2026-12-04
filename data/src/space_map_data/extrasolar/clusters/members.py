@@ -272,7 +272,8 @@ def vasiliev_baumgardt(
 
 
 def parents(lists: Sequence[Members]) -> Parents:
-    """One link per star, to its cluster of highest probability."""
+    """One link per star, to its cluster of highest probability, with the
+    star's G."""
     clusters = [cluster for members in lists for cluster in members.clusters]
     offsets = np.cumsum([0, *(len(members.clusters) for members in lists)])
     cluster = np.concatenate(
@@ -281,6 +282,7 @@ def parents(lists: Sequence[Members]) -> Parents:
     )
     source_id = np.concatenate([np.zeros(0, np.int64), *(m.source_id for m in lists)])
     probability = np.concatenate([np.zeros(0), *(m.probability for m in lists)])
+    g_mag = np.concatenate([np.zeros(0), *(m.g_mag for m in lists)])
     rank = np.concatenate(
         [np.zeros(0, np.int64)]
         + [np.full(m.source_id.size, at) for at, m in enumerate(lists)]
@@ -305,4 +307,4 @@ def parents(lists: Sequence[Members]) -> Parents:
         ],
         schema=PARENTS,
     )
-    return Parents("cluster members", links)
+    return Parents("cluster members", links, mags=g_mag[first])

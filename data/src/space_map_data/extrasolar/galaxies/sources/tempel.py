@@ -5,9 +5,9 @@ Tempel et al. 2017 group the 584,449 galaxies of the SDSS main sample
 group of each galaxy (0 for none), its luminosity rank in the group (1 is
 the most luminous), its position and its heliocentric redshift. Table 2
 gives each group of two or more galaxies: centre, member count, CMB
-redshift (the mean of its members), velocity dispersion and M200, the mass
-inside the radius where the mean density is 200 times the mean density of
-the Universe. VizieR serves both tables as TSV.
+redshift (the mean of its members), velocity dispersion, and M200 and R200,
+the mass inside and the radius where the mean density is 200 times the mean
+density of the Universe. VizieR serves both tables as TSV.
 
 Members follow the most accurate catalogue that covers the galaxy
 (`groups.Membership`). A Tempel galaxy at the place of a galaxy that a
@@ -22,7 +22,10 @@ it. A cluster of galaxies can be such a group of CLUSTER_MIN_MEMBERS or
 more galaxies (`clusters.GalaxyClusters`).
 
 Table 1 names no PGC number, so each member links to the galaxy at its
-place (`Parents.places`).
+place (`Parents.places`). A group of its own takes the name of its brightest
+galaxy ("LEDA 1507140 Group"): SIMBAD's main identifier of the galaxy within
+`surveys.TWIN_RADIUS` of it, when that names a group (`rows.group_name`),
+else no name.
 
 Licence: none stated. The makers are in Estonia, so the EU database right
 covers it. Cite Tempel et al. 2017 (A&A 602, A100).
@@ -40,9 +43,11 @@ from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.groups import GROUP_KEY, Membership
+from space_map_data.extrasolar.galaxies.sources.surveys import TWIN_RADIUS
 from space_map_data.extrasolar.galaxies.tree import CMB, Parents, parent_links
 from space_map_data.extrasolar.match import GROUP_KIND
 from space_map_data.extrasolar.tables import CROSS_ID, GALAXY_GROUP_TABLE, TEMPEL_2017
+from space_map_data.utils.arrays import find_sorted
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 logger = logging.getLogger(__name__)
@@ -59,8 +64,8 @@ SOURCE = Source(
     home=GALAXY_GROUP_TABLE,
     kind=GROUP_KIND,
 )
-# The definition of the mass of table 2.
-M200 = "m200"
+# The definitions of the mass and of the radius of table 2.
+M200, R200 = "m200", "r200"
 MIN_MEMBERS = 2
 # A group of its own with fewer members is no cluster of galaxies. With the
 # groups moved 3°, clusters took a group of 2 galaxies by chance for 57 of
@@ -205,6 +210,7 @@ class TempelGroups:
         groups = {name: values[kept] for name, values in matched.groups.items()}
         joins = matched.joins[kept]
         joined = joins > 0
+        names = self._names(idents, groups["GroupID"], joined)
         stage_ra, stage_dec = self.membership.staging(joins)
         ra, dec = groups["RAJ2000"], groups["DEJ2000"]
         mass = groups["M200"] * 1e12
@@ -222,6 +228,7 @@ class TempelGroups:
                     "match_ra": np.where(joined, stage_ra, ra),
                     "match_dec": np.where(joined, stage_dec, dec),
                     "claims": pa.array(claims, pa.list_(CROSS_ID)),
+                    "name": names,
                     "class": [rows.GROUP_CLASS] * count,
                     "ra": ra,
                     "dec": dec,
@@ -231,11 +238,38 @@ class TempelGroups:
                     "velocity_dispersion": groups["sig.v"],
                     "mass": mass,
                     "mass_definition": [None if np.isnan(m) else M200 for m in mass],
+                    **rows.radius(groups["R200"], R200),
                 },
                 None,
                 None,
             )
         ]
+
+    def _names(
+        self, idents: Idents, ids: np.ndarray, joined: np.ndarray
+    ) -> list[str | None]:
+        """The name of each group of `ids` that joins no group, after its
+        brightest galaxy; None for a group that joins one, whose catalogue
+        names it."""
+        galaxies = self.matched().galaxies
+        first = np.flatnonzero(galaxies.rank == 1)
+        order = np.argsort(galaxies.groups[first])
+        listed = find_sorted(galaxies.groups[first][order], ids)
+        at = first[order][np.maximum(listed, 0)]
+        oids = idents.nearest(galaxies.ra[at], galaxies.dec[at], TWIN_RADIUS)
+        oids[(listed < 0) | joined] = 0
+        names = [rows.group_name(found) for found in idents.main_ids(oids)]
+        logger.info(
+            "%s: %d of %d groups of their own are named after their brightest"
+            " galaxy; %d others have a SIMBAD galaxy within %s″ of it whose"
+            " identifier names no group",
+            NAME,
+            sum(name is not None for name in names),
+            int((~joined).sum()),
+            int((oids > 0).sum()) - sum(name is not None for name in names),
+            TWIN_RADIUS,
+        )
+        return names
 
     def parents(self) -> list[Parents]:
         """Each galaxy that no listing lists, under the group that its Tempel

@@ -218,6 +218,14 @@ class TestParents:
         assert links(members.parents([first, second])) == {"1": "a"}
         assert links(members.parents([second, first])) == {"1": "b"}
 
+    def test_each_link_has_the_g_of_its_winning_listing(self):
+        first = listed("first", ["a"], [(0, 1, 0.6), (0, 2, 0.9)], [14.0, 11.0])
+        second = listed("second", ["b"], [(0, 1, 0.8)], [13.5])
+        found = members.parents([first, second])
+        assert found.mags is not None
+        ids = [row["child"]["catalogue_id"] for row in found.links.to_pylist()]
+        assert dict(zip(ids, found.mags.tolist())) == {"1": 13.5, "2": 11.0}
+
     def test_two_clusters_of_one_list(self):
         one = listed("one", ["a", "b"], [(0, 5, 0.55), (1, 5, 0.95)])
         assert links(members.parents([one])) == {"5": "b"}

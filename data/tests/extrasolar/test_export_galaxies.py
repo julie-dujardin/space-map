@@ -12,7 +12,7 @@ from space_map_data.export.extrasolar import build, galaxy_tree, population, ren
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
 from space_map_data.extrasolar.clusters.rows import GLOBULAR
-from space_map_data.extrasolar.galaxies import cosmology
+from space_map_data.extrasolar.galaxies import brightness, cosmology
 from tests.extrasolar.export_registry import (
     cluster,
     galaxy,
@@ -143,7 +143,7 @@ class TestGalaxyTree:
         expected = [
             _absolute(-8.0, MW_DISTANCE),
             # M 31's V less the V − W1 of an Sbc.
-            _absolute(3.4 - galaxy_tree.V_W1["Sbc"], M31_DISTANCE),
+            _absolute(3.4 - brightness.V_W1["Sbc"], M31_DISTANCE),
             *[galaxy_tree.GALAXY_PLACEHOLDER_MAG] * 3,
         ]
         assert [d["mag"] for d in drawn] == pytest.approx(expected, abs=2e-3)
@@ -426,10 +426,10 @@ class TestBroadType:
         ],
     )
     def test_types(self, text, expected):
-        assert galaxy_tree.broad_type(text) == expected
+        assert brightness.broad_type(text) == expected
 
     def test_type_colour_keeps_nulls(self):
-        colours = galaxy_tree.by_type(
+        colours = brightness.by_type(
             pa.array(["E", None, "Tr", "E"]), galaxy_tree.TYPE_G_R, np.nan
         )
         assert colours[[0, 3]] == pytest.approx([0.77, 0.77])
@@ -461,11 +461,11 @@ class TestGalaxyMagnitude:
             }
         )
         rows, counts = galaxy_tree.galaxy_rows(table)
-        ks_w1, v_w1 = galaxy_tree.KS_W1, galaxy_tree.V_W1
+        ks_w1, v_w1 = brightness.KS_W1, brightness.V_W1
         expected = [
             1.0,
             2.0 - ks_w1["Im"],
-            2.0 - galaxy_tree.KS_W1_UNTYPED,
+            2.0 - brightness.KS_W1_UNTYPED,
             3.0 - v_w1["E"],
             3.0 - v_w1["E"],
             2.0 - ks_w1["E"],

@@ -6,7 +6,11 @@ import pytest
 
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
-from space_map_data.extrasolar.galaxies.items import item_rows, linked_oids
+from space_map_data.extrasolar.galaxies.items import (
+    LinkedObjects,
+    item_rows,
+    linked_objects,
+)
 from space_map_data.extrasolar.galaxies.sources.rows import is_designation
 from space_map_data.extrasolar.tables import CROSS_ID
 from tests.extrasolar.test_galaxy_sources import fake_idents
@@ -14,6 +18,11 @@ from tests.extrasolar.test_galaxy_sources import fake_idents
 
 def item(qid: str, simbad: str, articles: int = 1, label: str | None = None):
     return SimbadItem(qid, simbad, label, None, articles)
+
+
+def linked(*oids: int) -> LinkedObjects:
+    """Objects that rows at (0, 0) link."""
+    return LinkedObjects(np.array(oids), np.zeros(len(oids)), np.zeros(len(oids)))
 
 
 class TestItemRows:
@@ -33,7 +42,7 @@ class TestItemRows:
             item("Q7", "M 101"),
             item("Q8", "* alf Cen"),
         ]
-        found = item_rows(items, fake_idents(), np.array([1, 5, 7, 9]), {"Q321"})
+        found = item_rows(items, fake_idents(), linked(1, 5, 7, 9), {"Q321"})
         assert found.to_pylist() == [
             {
                 "catalogue_id": "Q2469",
@@ -64,7 +73,7 @@ class TestItemRows:
             # SIMBAD's main identifier of object 1 is "M  31".
             item("Q1", "PGC 2557", 1, "M 31"),
         ]
-        found = item_rows(items, fake_idents(), np.array([1, 5, 7]))
+        found = item_rows(items, fake_idents(), linked(1, 5, 7))
         assert dict(
             zip(found["catalogue_id"].to_pylist(), found["name"].to_pylist())
         ) == {
@@ -95,12 +104,12 @@ class TestItemRows:
             np.zeros(0, np.int64),
         )
         items = [item("Q1", "M 31"), item("Q1", "LMC")]
-        assert item_rows(items, shared, np.array([1, 5])).num_rows == 0
+        assert item_rows(items, shared, linked(1, 5)).num_rows == 0
 
     def test_no_items(self):
-        assert item_rows([], fake_idents(), np.array([1])).num_rows == 0
+        assert item_rows([], fake_idents(), linked(1)).num_rows == 0
 
-    def test_linked_oids(self):
+    def test_linked_objects(self):
         links = pa.array(
             [
                 [
@@ -112,5 +121,35 @@ class TestItemRows:
             ],
             pa.list_(CROSS_ID),
         )
-        tables = [pa.table({"links": links}), pa.table({"other": [1]})]
-        assert linked_oids(tables).tolist() == [2, 7]
+        rows = pa.table(
+            {"links": links, "match_ra": [1.0, 2.0, 3.0], "match_dec": [4.0, 5.0, 6.0]}
+        )
+        found = linked_objects([rows, pa.table({"other": [1]})])
+        assert found.oids.tolist() == [2, 7]
+        assert found.ra.tolist() == [3.0, 1.0]
+        assert found.dec.tolist() == [6.0, 4.0]
+
+    def test_an_object_with_no_position_stages_at_its_row(self):
+        # SIMBAD gives the Local Group no position; its group row is at M 31.
+        idents = Idents.of(
+            spelling(pa.array(["NAME Local Group"])),
+            np.array([3754378]),
+            np.zeros(0, np.int64),
+            np.zeros(0, np.int64),
+            pa.table(
+                {
+                    "oid": pa.array([3754378], pa.int64()),
+                    "main_id": ["NAME Local Group"],
+                    "otype": ["GrG"],
+                    "ra": pa.array([None], pa.float64()),
+                    "dec": pa.array([None], pa.float64()),
+                }
+            ),
+            np.zeros(0, np.int64),
+        )
+        objects = LinkedObjects(np.array([3754378]), np.array([10.7]), np.array([41.3]))
+        (found,) = item_rows(
+            [item("Q3944", "NAME Local Group", 9, "Local Group")], idents, objects
+        ).to_pylist()
+        assert (found["match_ra"], found["match_dec"]) == (10.7, 41.3)
+        assert found["name"] == "Local Group"

@@ -531,6 +531,70 @@ class TestOpenClusters:
             np.radians(1.1774 * spread) * 136.0, rel=1e-4
         )
 
+    def test_mocadb_names_that_cite_their_paper(self, tmp_path, caplog):
+        clusters = tmp_path / "hunt-reffert"
+        clusters.mkdir()
+        write_hunt_reffert(clusters)
+        cited = {
+            # Ratzenböck et al. 2023's name beats MOCAdb's spelling of it.
+            "RATZSCO2": (
+                "Sco-Cen subregion 2 from Ratzenboeck et al. 2023",
+                "nu Sco",
+                "ν Sco",
+            ),
+            "RATZSCO13": (
+                "Sco-Cen subregion 13 from Ratzenboeck et al. 2023",
+                "",
+                "Lupus 1-4",
+            ),
+            "PRIS1": ("Cluster 1 from Prisinzano et al. 2022", "", "[PDS2022] 1"),
+            "TAUMGLIU9": (
+                "Taurus Moving Group Jiaming Liu 9",
+                "Taurus Moving Group Jiaming Liu 9,V1362 Tau group",
+                "V1362 Tau group",
+            ),
+            "TAUMGLIU1": ("Taurus Moving Group Jiaming Liu 1", "", "[LFT2021] 1"),
+            "CFN1": (
+                "Cepheus Far North Subgroup 1 from SPYGLASS II",
+                "",
+                "Cepheus Far North Subgroup 1",
+            ),
+            # A cited Hunt & Reffert cluster: its name there.
+            "HURE4423": (
+                "Hunt and Reffert (2023) open cluster ID 4423 open cluster",
+                "",
+                "Melotte 22",
+            ),
+            # A citation that no rule reads stays, with a warning.
+            "SMITH3": (
+                "Group 3 from Smith et al. 2020",
+                "",
+                "Group 3 from Smith et al. 2020",
+            ),
+        }
+        write_mocadb(
+            tmp_path,
+            {
+                key: ({"name": name, "other_names": others}, "moving group")
+                for key, (name, others, _) in cited.items()
+            },
+        )
+        staged = Mocadb(directory=tmp_path, hunt_reffert=clusters).staged()
+        shown = dict(
+            zip(column(staged.rows, "catalogue_id"), column(staged.rows, "own_name"))
+        )
+        assert shown == {
+            "PLE": "Pleiades",
+            "ABDMG": "AB Doradus",
+            **{key: name for key, (_, _, name) in cited.items()},
+        }
+        # The matcher still reads the names that MOCAdb gives.
+        names = dict(
+            zip(column(staged.rows, "catalogue_id"), column(staged.rows, "names"))
+        )
+        assert names["PRIS1"] == ["Cluster 1 from Prisinzano et al. 2022"]
+        assert "1 names still cite their paper" in caplog.text
+
 
 class TestOBAssociations:
     """Quintana et al. 2026 and Wright 2020."""

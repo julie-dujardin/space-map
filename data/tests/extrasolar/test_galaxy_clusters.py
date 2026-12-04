@@ -818,6 +818,44 @@ class TestSuperclusters:
         # Half of 20 h_70^-1 Mpc at cz/H0 ≈ 80 Mpc, 90° from the CMB apex.
         expected = np.degrees(10.0 * 70.0 / 74.6 / (0.020 * C / 74.6))
         assert found.size == pytest.approx(expected, rel=0.03)
+        assert found.radius == pytest.approx(10.0 * 70.0 / 74.6)
+
+    def test_radius(self, tmp_path):
+        (tmp_path / "mscc.dat").write_text(
+            mscc_line(1, "A0001,A0002", 78.0, 0.0, 0.020, dmax=20.0)
+            + "\n"
+            + mscc_line(2, "A0003,A0004", 90.0, 0.0, 0.030)
+            + "\n"
+        )
+        mscc, einasto = superclusters.Superclusters(
+            (
+                (
+                    superclusters.MSCC_SOURCE,
+                    partial(
+                        superclusters.read_chow_martinez, "mscc.dat", "MSCC", tmp_path
+                    ),
+                ),
+                (
+                    superclusters.EINASTO_SOURCE,
+                    lambda: [
+                        self.supercluster(
+                            "SCl 9", ["ACO 9"], key=superclusters.ABELL_KEY
+                        )
+                    ],
+                ),
+            ),
+            list,
+            dict,
+        ).catalogues()
+        (table,) = mscc.batches(no_idents())
+        assert table["radius"].to_pylist() == pytest.approx([10e6 * 70.0 / 74.6, None])
+        assert table["radius_definition"].to_pylist() == [
+            superclusters.HALF_LARGEST_SEPARATION,
+            None,
+        ]
+        # Einasto 2001 gives no size.
+        (table,) = einasto.batches(no_idents())
+        assert "radius" not in table.column_names
 
 
 class TestAssociations:
@@ -841,7 +879,14 @@ class TestAssociations:
         (tmp_path / "table4.dat").write_text(
             put(
                 58,
-                {0: "  41220", 8: "104.2597", 17: " -3.4399", 32: "1130", 52: "14.816"},
+                {
+                    0: "  41220",
+                    8: "104.2597",
+                    17: " -3.4399",
+                    32: "1130",
+                    46: "2.345",
+                    52: "14.816",
+                },
             )
             + "\n"
             + put(
@@ -873,6 +918,8 @@ class TestAssociations:
         assert virgo["member_count"] == 731
         # The Sun moves 101 km/s from Virgo in the Local Sheet frame.
         assert virgo["z"] * C == pytest.approx(1231, abs=1)
+        assert virgo["radius"] == pytest.approx(2.345e6)
+        assert virgo["radius_definition"] == tully.FIRST_TURNAROUND
         (parents,) = catalogue.parents()
         links = {r["child"]["catalogue_id"]: r for r in parents.links.to_pylist()}
         assert set(links) == {"41220", "42407"}

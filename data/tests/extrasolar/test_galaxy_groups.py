@@ -6,19 +6,24 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pytest
 
 from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.constants.galaxies.literature import LOCAL_GROUP
+from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.flow import FlowModel
-from space_map_data.extrasolar.galaxies.sources import cosmicflows, tully
+from space_map_data.extrasolar.galaxies.idents import Idents, spelling
+from space_map_data.extrasolar.galaxies.sources import cosmicflows, rows, tully
 from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
 from space_map_data.extrasolar.galaxies.sources.groups import (
     GROUP_KEY,
+    SECOND_TURNAROUND,
     Listing,
     Membership,
+    group_names,
 )
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC
@@ -89,6 +94,7 @@ def kt17_group(pgc: int, members: int, glon: float, glat: float, hrv: int) -> st
             29: f"{glat:8.4f}",
             68: f"{hrv:>4}",
             95: f"{120:>3}",
+            99: f"{0.512:5.3f}",
             111: f"{12.5:6.3f}",
         },
     )
@@ -118,6 +124,7 @@ def t15_group(pgc: int, nest: int, members: int, sgl: float, sgb: float) -> str:
             22: f"{sgl:8.4f}",
             31: f"{sgb:8.4f}",
             58: f"{300:>4}",
+            63: f"{0.271:5.3f}",
             74: "0.171E+14",
         },
     )
@@ -363,6 +370,104 @@ class TestMembership:
         assert (group.pgc, group.members) == (2557, 46)
 
 
+# Galaxy n is SIMBAD object 1000 + n; galaxy 4 has no object.
+SIMBAD_GROUPS = {
+    1: [1, 2, 3, 4],
+    10: [10, 11, 12, 13],
+    20: [20, 21],
+    30: [30, 31, 32],
+    40: [40, 41],
+}
+SIMBAD_HIERARCHY = (
+    (1001, 50),
+    (1002, 50),
+    # Half of group 10 is no majority.
+    (1010, 60),
+    (1011, 60),
+    # Object 70 holds groups 20 and 30: it is group 30's.
+    (1020, 70),
+    (1021, 70),
+    (1030, 70),
+    (1031, 70),
+    (1032, 70),
+    # Two objects tie for group 40.
+    (1040, 80),
+    (1041, 80),
+    (1040, 81),
+    (1041, 81),
+)
+
+
+class TestSimbadGroups:
+    """A group takes the SIMBAD group that holds most of its galaxies and
+    whose galaxies are mostly the group's."""
+
+    def test_simbad_groups(self):
+        pairs = {pgc: group for group, pgcs in SIMBAD_GROUPS.items() for pgc in pgcs}
+        hierarchy = np.array(SIMBAD_HIERARCHY)
+        asked = []
+
+        def parents(oids):
+            asked.append(oids)
+            found = hierarchy[np.isin(hierarchy[:, 0], oids)]
+            return found[:, 0], found[:, 1]
+
+        pgc = np.array([n for n in pairs if n != 4])
+        idents = Idents.of(
+            spelling(pa.array([], pa.string())),
+            np.zeros(0, np.int64),
+            pgc + 1000,
+            pgc,
+            no_idents().basic,
+            np.zeros(0, np.int64),
+        )
+        membership = Membership((lambda: listing("a", pairs),), parents)
+        found = membership.simbad_groups(idents, np.array([1, 10, 20, 30, 40, 99]))
+        assert found.tolist() == [50, 0, 0, 70, 0, 0]
+        # The hierarchy is read once.
+        membership.simbad_groups(idents, np.array([1]))
+        assert len(asked) == 1
+
+    def test_no_hierarchy(self):
+        membership = Membership((lambda: listing("a", {1: 1, 2: 1}),))
+        assert membership.simbad_groups(fake_idents(), np.array([1])).tolist() == [0]
+
+    def test_names(self):
+        assert group_names(fake_idents(), np.array([2557, 4])) == [
+            "M 31 Group",
+            "PGC 4 Group",
+        ]
+
+    @pytest.mark.parametrize(
+        ("identifier", "expected"),
+        [
+            ("M  81", "M 81 Group"),
+            ("NGC 4697", "NGC 4697 Group"),
+            ("IC 342", "IC 342 Group"),
+            ("UGC 12345", "UGC 12345 Group"),
+            ("ESO 123-45", "ESO 123-45 Group"),
+            ("MCG+01-02-003", "MCG+01-02-003 Group"),
+            ("CGCG 123-456", "CGCG 123-456 Group"),
+            ("Z 389-67", "Z 389-67 Group"),
+            ("PGC 4", "PGC 4 Group"),
+            ("LEDA 1254694", "LEDA 1254694 Group"),
+            ("NAME Leo Triplet", "Leo Triplet Group"),
+            ("2MASX J03102955+0421564", None),
+            ("SDSS J090033.86+004536.5", None),
+            ("WISEA J101112.12+101112.1", None),
+            ("NVSS J130919-013720", None),
+            ("GALEXASC J000001.00+000001.0", None),
+            ("6dF J0000010-000001", None),
+            ("UGCA 86", None),
+            (None, None),
+        ],
+    )
+    def test_only_a_common_or_major_catalogue_name_names_a_group(
+        self, identifier, expected
+    ):
+        assert rows.group_name(identifier) == expected
+
+
 class TestGroupReaders:
     """The groups of Kourkchi & Tully 2017 and Tully 2015."""
 
@@ -381,6 +486,7 @@ class TestGroupReaders:
         assert group.velocity == 1336
         assert group.dispersion == 120
         assert group.mass == pytest.approx(10**12.5)
+        assert group.radius == pytest.approx(0.512)
 
     def test_tully_2015_takes_the_mean_velocity(self, tmp_path):
         write_gz(tmp_path / "table3.dat.gz", [t15_group(44715, 100001, 2, 89.6, 8.1)])
@@ -394,6 +500,7 @@ class TestGroupReaders:
         (group,) = tully.read_t15_groups(tmp_path)
         assert group.velocity == 6500
         assert group.mass == pytest.approx(1.71e13)
+        assert group.radius == pytest.approx(0.271)
         found = tully.t15_listing(tmp_path)
         assert found.groups.tolist() == [44715, 44715]
         assert found.velocity is not None
@@ -409,6 +516,43 @@ class TestGroupReaders:
         (table,) = catalogue.batches(fake_idents())
         assert table["member_count"].to_pylist() == [1]
         assert table["velocity_dispersion"].to_pylist() == [None]
+        assert table["radius"].to_pylist() == pytest.approx([5.12e5])
+        assert table["radius_definition"].to_pylist() == [SECOND_TURNAROUND]
+
+
+def ingest_groups(
+    root, backup, directories, idents, items=(), simbad_parents=None
+) -> tuple:
+    """Ingest the catalogues of `directories` (`TestOneGroupId`). Gives the
+    catalogues, the rows by ID of Metadata, Galaxy group and Redshift, and the
+    rows of the Wikidata items."""
+    membership = Membership(
+        (
+            lambda: tully.kt17_listing(directories["kt17"]),
+            lambda: tully.t15_listing(directories["t15"]),
+            lambda: cosmicflows.listing(directories["cf4"]),
+        ),
+        simbad_parents,
+    )
+    catalogues = (
+        Hecate(directories["hecate"]),
+        Cosmicflows4(directories["cf4"]),
+        tully.kourkchi_tully_2017(membership, directories["kt17"]),
+        tully.tully_2015(membership, directories["t15"]),
+        cosmicflows.cosmicflows_4_groups(membership, directories["cf4"]),
+    )
+    prepared = galaxy_ingest.prepare(
+        catalogues, list(items), lambda families, names: idents
+    )
+    with IngestRun.start(root, backup) as run:
+        run.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
+        tree = galaxy_ingest.add_passes(run, True, prepared)
+        tree.flow = lambda: NO_FLOW
+        run.commit()
+    meta = {row["id"]: row for row in table_rows(root, METADATA.slug).to_pylist()}
+    groups = {row["id"]: row for row in table_rows(root, GALAXY_GROUP.slug).to_pylist()}
+    redshift = {row["id"]: row for row in table_rows(root, REDSHIFT.slug).to_pylist()}
+    return catalogues, meta, groups, redshift, prepared.items
 
 
 class TestOneGroupId:
@@ -480,42 +624,10 @@ class TestOneGroupId:
 
     @pytest.fixture
     def ingested(self, root, backup, directories):
-        membership = Membership(
-            (
-                lambda: tully.kt17_listing(directories["kt17"]),
-                lambda: tully.t15_listing(directories["t15"]),
-                lambda: cosmicflows.listing(directories["cf4"]),
-            )
-        )
-        catalogues = (
-            Hecate(directories["hecate"]),
-            Cosmicflows4(directories["cf4"]),
-            tully.kourkchi_tully_2017(membership, directories["kt17"]),
-            tully.tully_2015(membership, directories["t15"]),
-            cosmicflows.cosmicflows_4_groups(membership, directories["cf4"]),
-        )
-        with IngestRun.start(root, backup) as run:
-            run.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
-            tree = galaxy_ingest.add_passes(
-                run,
-                True,
-                galaxy_ingest.prepare(
-                    catalogues, [], lambda families, names: no_idents()
-                ),
-            )
-            tree.flow = lambda: NO_FLOW
-            run.commit()
-        meta = {row["id"]: row for row in table_rows(root, METADATA.slug).to_pylist()}
-        groups = {
-            row["id"]: row for row in table_rows(root, GALAXY_GROUP.slug).to_pylist()
-        }
-        redshift = {
-            row["id"]: row for row in table_rows(root, REDSHIFT.slug).to_pylist()
-        }
-        return catalogues, meta, groups, redshift
+        return ingest_groups(root, backup, directories, no_idents())
 
     def test_one_key_is_one_group(self, root, ingested):
-        catalogues, _, groups, _ = ingested
+        catalogues, _, groups, *_ = ingested
         kt17, t15, cf4 = (c.source for c in catalogues[2:])
         group = id_of(root, kt17, 100)
         assert id_of(root, t15, 100) == group
@@ -533,7 +645,7 @@ class TestOneGroupId:
         assert groups[id_of(root, t15, 300)]["centre_source"] == TULLY_2015
 
     def test_members_follow_the_first_catalogue(self, root, ingested):
-        catalogues, meta, groups, _ = ingested
+        catalogues, meta, groups, *_ = ingested
         hecate = catalogues[0].source
         kt17, t15, cf4 = (c.source for c in catalogues[2:])
         galaxy = {pgc: id_of(root, hecate, pgc) for pgc in (100, 101, 102, 300, 301)}
@@ -549,8 +661,59 @@ class TestOneGroupId:
             [galaxy[100], galaxy[101]]
         )
 
+    def test_a_group_is_named_after_its_dominant_galaxy(self, root, ingested):
+        catalogues, meta, *_ = ingested
+        kt17, t15 = (c.source for c in catalogues[2:4])
+        # No SIMBAD object has these PGC numbers.
+        assert meta[id_of(root, kt17, 100)]["name"] == "PGC 100 Group"
+        assert meta[id_of(root, t15, 300)]["name"] == "PGC 300 Group"
+
+    def test_a_group_takes_its_simbad_object_and_item(self, root, backup, directories):
+        idents = Idents.of(
+            spelling(pa.array(["NAME Test Group", "NGC 1"])),
+            np.array([5000, 1100]),
+            np.array([1100, 1101, 1300, 1301]),
+            np.array([100, 101, 300, 301]),
+            pa.table(
+                {
+                    "oid": pa.array([1100, 5000], pa.int64()),
+                    "main_id": ["NGC 1", "NAME Test Group"],
+                    "otype": ["G", "GrG"],
+                    "ra": pa.array([None, None], pa.float64()),
+                    "dec": pa.array([None, None], pa.float64()),
+                }
+            ),
+            np.zeros(0, np.int64),
+        )
+        hierarchy = np.array([[1100, 5000], [1101, 5000]])
+
+        def parents(oids):
+            found = hierarchy[np.isin(hierarchy[:, 0], oids)]
+            return found[:, 0], found[:, 1]
+
+        catalogues, meta, _, _, items = ingest_groups(
+            root,
+            backup,
+            directories,
+            idents,
+            [SimbadItem("Q1", "NAME Test Group", "Test Group", None, 3)],
+            parents,
+        )
+        kt17, t15 = (c.source for c in catalogues[2:4])
+        group = meta[id_of(root, kt17, 100)]
+        assert group["name"] == "NGC 1 Group"
+        held = {(x["catalogue"], x["catalogue_id"]) for x in group["cross_ids"]}
+        assert ("simbad", "5000") in held
+        # SIMBAD gives its group no place, so the item stages at the group's
+        # row, at its dominant galaxy.
+        (item,) = items.to_pylist()
+        assert item["claims"][0]["catalogue_id"] == "5000"
+        assert (item["match_ra"], item["name"]) == (0.0, "Test Group")
+        # SIMBAD's group holds no galaxy of group 300.
+        assert meta[id_of(root, t15, 300)]["name"] == "PGC 300 Group"
+
     def test_a_member_takes_the_group_distance(self, root, ingested):
-        catalogues, _, groups, redshift = ingested
+        catalogues, _, groups, redshift, _ = ingested
         galaxy = redshift[id_of(root, catalogues[0].source, 101)]
         group = groups[id_of(root, catalogues[2].source, 100)]
         assert galaxy["adopted_method"] == "group"

@@ -20,9 +20,13 @@ galaxies, or one of them has a wrong position. SIMBAD is never a source of
 objects: an object that no row names gives nothing.
 
 Names compare in one spelling (`spelling`): upper case, no spaces, no SIMBAD
-`NAME` prefix, no leading zeros in a number, and SIMBAD's short form of some
+`NAME` prefix, no leading zeros in a number, SIMBAD's short form of some
 catalogue names (MESSIER031 is M 31, PGC 2557 is LEDA 2557, CGCG 456-032
-is Z 456-32).
+is Z 456-32), and a Roman number after a constellation name (HyperLEDA's
+ANDROMEDA31 is SIMBAD's And XXXI).
+
+SIMBAD's hierarchy gives the parents of an object (`group_parents`): the
+groups that a galaxy is a member of.
 
 Licence: ODbL. Acknowledge "the SIMBAD database, CDS, Strasbourg Astronomical
 Observatory, France" and cite Wenger et al. 2000, A&AS 143, 9.
@@ -30,6 +34,7 @@ Observatory, France" and cite Wenger et al. 2000, A&AS 143, 9.
 
 import csv
 import logging
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,10 +44,13 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pa_csv
+from scipy.spatial import KDTree
 
+from space_map_data.constants.stars.constellations import MODERN_IAU_CONSTELLATIONS
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.catalogues import simbad as provider
 from space_map_data.extrasolar import sky
+from space_map_data.extrasolar.galaxies.cosmology import unit_vectors
 from space_map_data.extrasolar.tables import CROSS_ID
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
@@ -53,6 +61,9 @@ SIMBAD_DIR = provider.OUT_DIR
 # type is the node or below it.
 GALAXY_FAMILIES = frozenset({"G", "IG", "PaG"})
 GROUP_FAMILIES = frozenset({"GrG", "ClG", "PCG", "SCG"})
+# The groups, without the clusters and superclusters, which their own
+# catalogues name.
+GALAXY_GROUP_FAMILIES = frozenset({"GrG"})
 CLUSTER_FAMILIES = frozenset({"Cl*", "As*"})
 # Every type of star, white dwarf and other stellar object, less the
 # supernovae: a supernova sits in a galaxy, and a catalogue can give its host
@@ -90,6 +101,22 @@ _SPELLINGS = (
     (r"^KDG(\d+)$", r"K68\1"),
     (r"^MB(\d+)$", r"[MB95]\1"),
 )
+# A constellation name and a number, as the names of dwarf galaxies are.
+_NUMBERED = re.compile(
+    "^({})([1-9][0-9]?)$".format(
+        "|".join(name.replace("-", "").upper() for name in MODERN_IAU_CONSTELLATIONS)
+    )
+)
+_ROMAN = (
+    (90, "XC"),
+    (50, "L"),
+    (40, "XL"),
+    (10, "X"),
+    (9, "IX"),
+    (5, "V"),
+    (4, "IV"),
+    (1, "I"),
+)
 _PGC_IDENT = r"^LEDA\s+(?P<pgc>\d+)$"
 BASIC = ("oid", "main_id", "otype", "ra", "dec")
 # SIMBAD's oids stay below 2^32, so a name or row index and an oid share an
@@ -105,7 +132,25 @@ def spelling(names: pa.Array | pa.ChunkedArray) -> pa.Array:
     found = pc.utf8_upper(names)
     for pattern, replacement in _SPELLINGS:
         found = pc.replace_substring_regex(found, pattern, replacement)
-    return found.combine_chunks() if isinstance(found, pa.ChunkedArray) else found
+    found = found.combine_chunks() if isinstance(found, pa.ChunkedArray) else found
+    numbered = pc.match_substring_regex(found, _NUMBERED.pattern).fill_null(False)
+    if not pc.any(numbered).as_py():
+        return found
+    roman = [
+        _NUMBERED.sub(lambda m: m[1] + _roman(int(m[2])), name)
+        for name in found.filter(numbered).to_pylist()
+    ]
+    return pc.replace_with_mask(found, numbered, pa.array(roman, found.type))
+
+
+def _roman(number: int) -> str:
+    """A number under 100 in Roman numerals."""
+    out = ""
+    for value, letters in _ROMAN:
+        while number >= value:
+            out += letters
+            number -= value
+    return out
 
 
 def otypes(
@@ -125,6 +170,41 @@ def otypes(
         for otype, path in paths.items()
         if path[0] in wanted and not without & set(path)
     )
+
+
+def group_parents(
+    children: np.ndarray, directory: Path = SIMBAD_DIR
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each (child, parent) of SIMBAD's hierarchy, once, whose child is an
+    oid of `children` and whose parent is of GALAXY_GROUP_FAMILIES."""
+    types = pa.array(sorted(otypes(GALAXY_GROUP_FAMILIES, directory)), pa.string())
+    groups = []
+    for path in _files(directory / "basic"):
+        table = pa_csv.read_csv(
+            path, convert_options=pa_csv.ConvertOptions(include_columns=BASIC)
+        )
+        groups.append(table["oid"].filter(pc.is_in(table["otype"], value_set=types)))
+    parents = pa.chunked_array(groups, pa.int64()).combine_chunks()
+    wanted = pa.array(np.unique(children), pa.int64())
+    pairs = [np.zeros((0, 2), np.int64)]
+    for path in _files(directory / "h_link"):
+        table = pa_csv.read_csv(
+            path,
+            convert_options=pa_csv.ConvertOptions(include_columns=["child", "parent"]),
+        )
+        table = table.filter(
+            pc.and_(
+                pc.is_in(table["child"], value_set=wanted),
+                pc.is_in(table["parent"], value_set=parents),
+            )
+        )
+        pairs.append(
+            np.stack(
+                [table[n].to_numpy().astype(np.int64) for n in ("child", "parent")], 1
+            )
+        )
+    found = np.unique(np.concatenate(pairs), axis=0)
+    return found[:, 0], found[:, 1]
 
 
 def _files(directory: Path) -> list[Path]:
@@ -293,18 +373,49 @@ class Idents:
         high = np.searchsorted(self.pgc_oid, oids, "right")
         return [self.pgc[a:b].tolist() for a, b in zip(low, high)]
 
+    def oid_of(self, pgc: np.ndarray) -> np.ndarray:
+        """The oid of the object of each PGC number, 0 where no object has it."""
+        order = np.argsort(self.pgc, kind="stable")
+        return map_sorted(self.pgc[order], self.pgc_oid[order], pgc, 0)
+
     def place_of(self, pgc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The position in deg of the object of each PGC number, NaN where no
         object has it."""
-        order = np.argsort(self.pgc, kind="stable")
-        oid = map_sorted(self.pgc[order], self.pgc_oid[order], pgc, 0)
+        oid = self.oid_of(pgc)
         oids = self.basic["oid"].to_numpy()
         ra, dec = (
             map_sorted(oids, floats(self.basic, c), oid, np.nan) for c in ("ra", "dec")
         )
         return ra, dec
 
+    def nearest(self, ra: np.ndarray, dec: np.ndarray, radius: float) -> np.ndarray:
+        """The oid of the nearest object that is no star within `radius`
+        (arcsec) of each position (deg), 0 where none."""
+        out = np.zeros(len(ra), np.int64)
+        oids = self.basic["oid"].to_numpy()
+        known = np.isfinite(floats(self.basic, "ra")) & np.isfinite(
+            floats(self.basic, "dec")
+        )
+        keep = np.flatnonzero(known & ~np.isin(oids, self.stars))
+        asked = np.flatnonzero(np.isfinite(ra) & np.isfinite(dec))
+        if not keep.size or not asked.size:
+            return out
+        tree = KDTree(
+            unit_vectors(
+                floats(self.basic, "ra")[keep], floats(self.basic, "dec")[keep]
+            )
+        )
+        chord, at = tree.query(
+            unit_vectors(ra[asked], dec[asked]),
+            distance_upper_bound=2 * np.sin(np.radians(radius / 3600) / 2),
+        )
+        hit = np.isfinite(chord)
+        out[asked[hit]] = oids[keep[at[hit]]]
+        return out
+
     def main_ids(self, oids: np.ndarray) -> list[str | None]:
+        if not self.basic.num_rows:
+            return [None] * len(oids)
         at = find_sorted(self.basic["oid"].to_numpy(), oids)
         found = self.basic["main_id"].take(np.maximum(at, 0)).to_pylist()
         return [m if a >= 0 else None for m, a in zip(found, at.tolist())]

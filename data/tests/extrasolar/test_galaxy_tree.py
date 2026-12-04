@@ -61,8 +61,14 @@ def fed(table: TableDef, sources: tuple[str, ...], groups: tuple[str, ...]) -> T
     )
 
 
-T_REDSHIFT = fed(REDSHIFT, ("gal",), ("position", "redshift", "measured_distance"))
-T_POPULATION = fed(POPULATION, ("cl", "ucc"), ("position", "distance"))
+T_REDSHIFT = fed(
+    REDSHIFT, ("gal",), ("position", "redshift", "measured_distance", "w1", "v")
+)
+T_POPULATION = fed(
+    POPULATION,
+    ("cl", "ucc"),
+    ("position", "distance", "brightness", "member_brightness"),
+)
 T_GROUP = fed(
     GALAXY_GROUP, ("grp",), ("centre", "redshift", "group_distance", "member_count")
 )
@@ -80,7 +86,7 @@ def place(at: int) -> tuple[float, float]:
 
 def galaxies(rows: list[dict]) -> pa.Table:
     """Galaxy rows: id; optional z (heliocentric), modulus, error, method,
-    claims."""
+    claims, W1 and V."""
     places = [place(i) for i in range(len(rows))]
     return pa.table(
         {
@@ -103,6 +109,11 @@ def galaxies(rows: list[dict]) -> pa.Table:
             ),
             "measured_distance_method": [r.get("method") for r in rows],
             "measured_distance_reference": pa.nulls(len(rows), pa.string()),
+            "w1_mag": pa.array([r.get("w1") for r in rows], pa.float32()),
+            "w1_mag_error": pa.nulls(len(rows), pa.float32()),
+            "w1_partial": pa.array([False] * len(rows)),
+            "v_mag": pa.array([r.get("v") for r in rows], pa.float32()),
+            "v_mag_error": pa.nulls(len(rows), pa.float32()),
         }
     )
 
@@ -133,7 +144,8 @@ def groups(rows: list[dict]) -> pa.Table:
 
 
 def clusters(rows: list[dict]) -> pa.Table:
-    """Star cluster rows: id; optional distance and error in pc."""
+    """Star cluster rows: id; optional distance and error in pc, integrated
+    V and G."""
     places = [place(40 + i) for i in range(len(rows))]
     return pa.table(
         {
@@ -146,6 +158,8 @@ def clusters(rows: list[dict]) -> pa.Table:
             "distance": pa.array([r.get("distance") for r in rows], pa.float64()),
             "distance_error": pa.array([r.get("error") for r in rows], pa.float64()),
             "distance_method": [r.get("method", "isochrone") for r in rows],
+            "integrated_v_mag": pa.array([r.get("v") for r in rows], pa.float32()),
+            "integrated_g_mag": pa.array([r.get("g") for r in rows], pa.float32()),
         }
     )
 
@@ -266,6 +280,9 @@ class TestParents:
         _, ids, group = built
         found = row_of(root, GALAXY_GROUP.slug, group)["members"]
         assert found == sorted([ids["host"], ids["member"]])
+        host = row_of(root, REDSHIFT.slug, ids["host"])
+        assert host["members"] == [ids["satellite"]]
+        assert row_of(root, REDSHIFT.slug, ids["member"])["members"] is None
 
     def test_the_group_distance_goes_down_to_its_galaxies(self, root, built):
         _, ids, group = built
@@ -390,6 +407,9 @@ class TestClusters:
         assert (own["adopted_method"], own["adopted_distance"]) == ("isochrone", 52_000)
         members = row_of(root, POPULATION.slug, id_of(root, CL, "in-lmc"))["members"]
         assert members is None
+        assert lmc["members"] == sorted(
+            [id_of(root, CL, "in-lmc"), id_of(root, CL, "own")]
+        )
 
 
 class TestStars:
@@ -420,6 +440,61 @@ class TestStars:
         assert row_of(root, METADATA.slug, s1)["system"] == s2
         # Two stars of one system give one link, which nothing overrules.
         assert result.entry["extensions"]["galaxy tree"]["links overruled"] == 0
+
+
+class TestMemberOrder:
+    """`members` lists are brightest first: a galaxy by its W1, else V less
+    the typical V − W1; a cluster by its integrated V, else G; a star by the
+    G of its link. A member with no magnitude comes last, ties by ID."""
+
+    def test_galaxies(self, root, run_tree):
+        gal = galaxies(
+            [
+                {"id": "faint", "w1": 12.0},
+                {"id": "none-b"},
+                {"id": "by-v", "v": 10.0},
+                {"id": "bright", "w1": 9.0},
+                {"id": "none-a"},
+            ]
+        )
+        grp = groups([{"id": "1"}])
+        names = ("faint", "none-b", "by-v", "bright", "none-a")
+        run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [Parents("groups", links(GAL, GRP, [(n, "1") for n in names]))],
+        )
+        ids = {n: id_of(root, GAL, n) for n in names}
+        found = row_of(root, GALAXY_GROUP.slug, id_of(root, GRP, "1"))["members"]
+        # V 10 is W1 7.64 with the untyped V − W1.
+        last = sorted([ids["none-a"], ids["none-b"]])
+        assert found == [ids["by-v"], ids["bright"], ids["faint"], *last]
+
+    def test_clusters_of_a_galaxy(self, root, run_tree):
+        gal = galaxies([{"id": "lmc", "modulus": modulus(0.05), "error": 0.02}])
+        cl = clusters(
+            [{"id": "x", "v": 9.0, "g": 7.0}, {"id": "y", "g": 8.0}, {"id": "z"}]
+        )
+        run_tree(
+            [(GAL, gal), (CL, cl)],
+            [Parents("hosts", links(CL, GAL, [(n, "lmc") for n in "xyz"]))],
+        )
+        found = row_of(root, REDSHIFT.slug, id_of(root, GAL, "lmc"))["members"]
+        assert found == [id_of(root, CL, n) for n in "yxz"]
+
+    def test_stars_by_the_g_of_their_link(self, root, run_tree):
+        places = [offset(RA, DEC, 60.0 * i, 0.0) for i in (1, 2, 3)]
+        stars = gaia_rows(
+            [{"id": i, "ra": p[0], "dec": p[1]} for i, p in zip((1, 2, 3), places)]
+        )
+        cl = clusters([{"id": "k", "distance": 100.0, "error": 1.0}])
+        run_tree([(GAIA, stars), (CL, cl)], [])
+        members = links(GAIA, CL, [("1", "k"), ("2", "k"), ("3", "k")])
+        run_tree(
+            [(GAIA, stars), (CL, cl)],
+            [Parents("members", members, mags=np.array([15.0, 12.0, np.nan]))],
+        )
+        found = row_of(root, POPULATION.slug, id_of(root, CL, "k"))["members"]
+        assert found == [id_of(root, GAIA, i) for i in (2, 1, 3)]
 
 
 class TestLinks:

@@ -4,9 +4,10 @@ An item gives SIMBAD identifiers (`P3083`). SIMBAD's identifier table ties
 each to the SIMBAD objects of the galaxy families. An item whose identifiers
 reach one object claims that object's oid, which the catalogue rows carry as
 a link. So an item adds its label, its articles and its image to a galaxy
-that the catalogues placed, and it never makes one. An item whose identifiers
-reach two objects claims nothing. Of two items on one object, the one with
-more articles keeps it. A label that repeats a SIMBAD identifier of the item
+that the catalogues placed, and it never makes one. The item stages at its
+object, else at a row that links the object (SIMBAD gives the Local Group no
+position). An item whose identifiers reach two objects claims nothing. Of two
+items on one object, the one with more articles keeps it. A label that repeats a SIMBAD identifier of the item
 or the main identifier of its object, where that is a designation ("SCl 205"),
 names nothing: the catalogues give a name.
 """
@@ -14,6 +15,7 @@ names nothing: the catalogues give a name.
 import logging
 from collections import defaultdict
 from collections.abc import Collection, Sequence
+from typing import NamedTuple
 
 import numpy as np
 import pyarrow as pa
@@ -29,33 +31,38 @@ from space_map_data.utils.arrays import find_sorted, floats
 logger = logging.getLogger(__name__)
 
 
-def linked_oids(tables: Sequence[pa.Table]) -> np.ndarray:
-    """The SIMBAD oids that the rows of `tables` link, sorted, each once."""
-    found = [np.zeros(0, np.int64)]
+class LinkedObjects(NamedTuple):
+    """The SIMBAD oids that rows link, sorted, each once, with the match
+    position (deg) of a row that links it."""
+
+    oids: np.ndarray
+    ra: np.ndarray
+    dec: np.ndarray
+
+
+def linked_objects(tables: Sequence[pa.Table]) -> LinkedObjects:
+    """The SIMBAD objects that the rows of `tables` link."""
+    found: dict[int, tuple[float, float]] = {}
     for table in tables:
         if "links" not in table.column_names:
             continue
-        for links in table["links"].to_pylist():
-            found.append(
-                np.array(
-                    [
-                        int(link["catalogue_id"])
-                        for link in links or ()
-                        if (link["catalogue"], link["release"]) == SIMBAD_OID
-                    ],
-                    np.int64,
-                )
-            )
-    return np.unique(np.concatenate(found))
+        ra, dec = floats(table, "match_ra"), floats(table, "match_dec")
+        for at, links in enumerate(table["links"].to_pylist()):
+            for link in links or ():
+                if (link["catalogue"], link["release"]) == SIMBAD_OID:
+                    found.setdefault(int(link["catalogue_id"]), (ra[at], dec[at]))
+    oids = np.array(sorted(found), np.int64)
+    places = np.array([found[oid] for oid in oids.tolist()], float).reshape(-1, 2)
+    return LinkedObjects(oids, places[:, 0], places[:, 1])
 
 
 def item_rows(
     items: Sequence[SimbadItem],
     idents: Idents,
-    oids: np.ndarray,
+    linked: LinkedObjects,
     taken: Collection[str] = (),
 ) -> pa.Table:
-    """The rows of the items on the objects `oids`, the most articles first.
+    """The rows of the items on the `linked` objects, the most articles first.
     An item of `taken` is left out: the galaxy list places it."""
     names: dict[str, list[str]] = defaultdict(list)
     by_qid = {}
@@ -75,7 +82,7 @@ def item_rows(
             names[qid],
         )
     single = {qid: oid for qid, oid in zip(qids, found.tolist()) if oid}
-    placed = set(oids.tolist())
+    placed = set(linked.oids.tolist())
     wanted = {
         qid: oid for qid, oid in single.items() if qid not in taken and oid in placed
     }
@@ -86,7 +93,11 @@ def item_rows(
     basic = idents.basic
     keys = np.array(list(kept), np.int64)
     at = find_sorted(basic["oid"].to_numpy(), keys)
-    ra, dec = floats(basic, "ra")[at], floats(basic, "dec")[at]
+    by_row = find_sorted(linked.oids, keys)
+    ra = np.where(at >= 0, floats(basic, "ra")[at], np.nan)
+    dec = np.where(at >= 0, floats(basic, "dec")[at], np.nan)
+    unknown = np.isnan(ra) | np.isnan(dec)
+    ra[unknown], dec[unknown] = linked.ra[by_row[unknown]], linked.dec[by_row[unknown]]
     simbad_names = idents.main_ids(keys)
     rows = []
     for (oid, qid), item_ra, item_dec, simbad_name in zip(

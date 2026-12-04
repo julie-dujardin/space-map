@@ -11,12 +11,15 @@ that closes a loop is dropped, so a later `Parents` can give that ID its
 parent. A star of a system gives its parent to the root of the system, so
 the system is the member and its stars reach the cluster through `system`.
 
-The extension patches Metadata `parent`, the `members` of Population and
-Galaxy group rows, and the adopted distance of Redshift, Population and
-Galaxy group rows (`distance.py`). Groups take their distance first. A galaxy
-whose nearest group above it has two or more members takes the group's
-candidates and drops its own redshift. A group above the galaxy of the Sun
-gives no candidates. A star cluster in a galaxy that does not hold the Sun
+The extension patches Metadata `parent`, and the `members` and the adopted
+distance of Redshift, Population and Galaxy group rows (`distance.py`). A
+`members` list is brightest first by apparent magnitude: a galaxy by its W1
+(`brightness.py`), a star cluster by its integrated V, else the summed G of its
+members, any other member by the magnitude that its `Parents` gives (a star's
+G). A member with none comes last. Ties go by ID. Groups take their distance
+first. A galaxy whose nearest group above it has two or more members takes the
+group's candidates and drops its own redshift. A group above the galaxy of the
+Sun gives no candidates. A star cluster in a galaxy that does not hold the Sun
 takes the galaxy's distance only when it has no distance of its own. Its own
 distance places it better than the distance of the galaxy's centre.
 """
@@ -34,7 +37,7 @@ from scipy.spatial import KDTree
 
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import ExtensionResult, Source
-from space_map_data.extrasolar.galaxies import cosmology, distance
+from space_map_data.extrasolar.galaxies import brightness, cosmology, distance
 from space_map_data.extrasolar.galaxies.distance import Candidate
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.ids import table_of
@@ -85,6 +88,7 @@ REDSHIFT_COLUMNS = (
     "distance_method",
 )
 POPULATION_COLUMNS = ("id", "distance", "distance_error", "distance_method")
+CLUSTER_MAG_COLUMNS = ("id", "integrated_v_mag", "integrated_g_mag")
 GROUP_COLUMNS = (
     "id",
     "ra",
@@ -109,6 +113,8 @@ class Parents(NamedTuple):
     # ICRS `ra`, `dec` (deg) and heliocentric `z` (NaN where unknown) of the
     # child of each link, for `place_children`.
     places: pa.Table | None = None
+    # The apparent magnitude of the child of each link, NaN where unknown.
+    mags: np.ndarray | None = None
 
 
 def parent_links(
@@ -318,17 +324,22 @@ class GalaxyTreeExtension:
         home = int(home_id[0]) if home_id.size else 0
         redshift = _read(registry, ingest, REDSHIFT, REDSHIFT_COLUMNS)
         self._place(redshift, held, ends, counts, lines)
-        child, parent = self._links(ends, counts, lines)
+        child, parent, mags = self._links(ends, counts, lines)
 
         population = _read(registry, ingest, POPULATION, POPULATION_COLUMNS)
         groups = _read(registry, ingest, GALAXY_GROUP, GROUP_COLUMNS)
         order = np.argsort(child)
         child, parent = child[order], parent[order]
+        mags = _member_mags(registry, ingest, child, mags[order])
 
         patches = {METADATA.slug: pa.table({"id": child, "parent": parent})}
         member_counts = {}
-        for table, rows in ((POPULATION, population), (GALAXY_GROUP, groups)):
-            members, sizes = _members(rows["id"].to_numpy(), child, parent)
+        for table, rows in (
+            (REDSHIFT, redshift),
+            (POPULATION, population),
+            (GALAXY_GROUP, groups),
+        ):
+            members, sizes = _members(rows["id"].to_numpy(), child, parent, mags)
             patches[table.slug] = members
             member_counts[table.slug] = sizes
             counts[f"{table.slug} rows with members"] = members.num_rows
@@ -455,14 +466,19 @@ class GalaxyTreeExtension:
 
     def _links(
         self, ends: list[np.ndarray], counts: dict[str, int], lines: list[str]
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """The child and the parent ID of each kept link, one per child.
-        `ends` holds the child IDs and the parent IDs of each `Parents`."""
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The child and the parent ID of each kept link, one per child, and
+        the magnitude that its `Parents` gives the child. `ends` holds the
+        child IDs and the parent IDs of each `Parents`."""
         child = parent = np.zeros(0, np.int64)
+        mags = np.zeros(0)
         overruled = looped = 0
         for given, new_child, new_parent in zip(
             self.parents, ends[::2], ends[1::2], strict=True
         ):
+            new_mags = (
+                np.full(new_child.size, np.nan) if given.mags is None else given.mags
+            )
             if self.systems is not None:
                 new_child = _roots(self.systems, new_child)
             ok = (new_child > 0) & (new_parent > 0) & (new_child != new_parent)
@@ -473,17 +489,20 @@ class GalaxyTreeExtension:
             )
             both_child = np.concatenate([child, new_child[ok]])
             both_parent = np.concatenate([parent, new_parent[ok]])
+            both_mags = np.concatenate([mags, new_mags[ok]])
             # The first link of a child wins, and the kept links come first.
             unique, first = np.unique(both_child, return_index=True)
             winner = map_sorted(unique, both_parent[first], both_child, 0)
             overruled += int((winner != both_parent).sum())
             first = np.sort(first)
             both_child, both_parent = both_child[first], both_parent[first]
+            both_mags = both_mags[first]
             loop = _loops(both_child, both_parent)
             # A loop removes only new links.
             loop[: child.size] = False
             looped += int(loop.sum())
             child, parent = both_child[~loop], both_parent[~loop]
+            mags = both_mags[~loop]
         counts |= {
             "parent links": child.size,
             "links overruled": overruled,
@@ -493,7 +512,7 @@ class GalaxyTreeExtension:
             f"parents set: {child.size:,}; overruled by an earlier link"
             f" {overruled:,}; in a loop {looped:,}"
         )
-        return child, parent
+        return child, parent, mags
 
 
 def _roots(systems: Systems, child: np.ndarray) -> np.ndarray:
@@ -564,11 +583,37 @@ def _loops(child: np.ndarray, parent: np.ndarray) -> np.ndarray:
     return loop | (up > 0)
 
 
-def _members(holders: np.ndarray, child: np.ndarray, parent: np.ndarray):
-    """The `members` rows of the holders that have members, and the count of
-    members of each holder. `child` is sorted."""
+def _member_mags(
+    registry: Registry, ingest: int, child: np.ndarray, given: np.ndarray
+) -> np.ndarray:
+    """The apparent magnitude of each `child` (sorted): a galaxy's W1, a
+    star cluster's integrated V, else its summed G, else `given`."""
+    ids, mags = [np.zeros(0, np.int64)], [np.zeros(0)]
+    directory = registry.tables_dir / REDSHIFT.slug / ingest_name(ingest)
+    # A file at a time: Redshift holds millions of rows.
+    for path in sorted(directory.glob("*.parquet")):
+        rows = pq.read_table(path, columns=["id", *brightness.COLUMNS])
+        ids.append(rows["id"].to_numpy())
+        mags.append(brightness.apparent(rows)[0])
+    clusters = _read(registry, ingest, POPULATION, CLUSTER_MAG_COLUMNS)
+    ids.append(clusters["id"].to_numpy())
+    v = floats(clusters, "integrated_v_mag")
+    mags.append(np.where(np.isfinite(v), v, floats(clusters, "integrated_g_mag")))
+    keys, values = np.concatenate(ids), np.concatenate(mags)
+    order = np.argsort(keys)
+    found = map_sorted(keys[order], values[order], child, np.nan)
+    return np.where(np.isfinite(found), found, given)
+
+
+def _members(
+    holders: np.ndarray, child: np.ndarray, parent: np.ndarray, mags: np.ndarray
+):
+    """The `members` rows of the holders that have members, brightest first
+    by `mags` (one per child), and the count of members of each holder.
+    `child` is sorted."""
     has = np.isin(parent, holders)
-    order = np.lexsort((child[has], parent[has]))
+    # NaN sorts last, then the ID.
+    order = np.lexsort((child[has], mags[has], parent[has]))
     owners, members = parent[has][order], child[has][order]
     found, starts, sizes = np.unique(owners, return_index=True, return_counts=True)
     lists = pa.ListArray.from_arrays(

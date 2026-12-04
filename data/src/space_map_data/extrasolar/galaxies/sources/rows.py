@@ -19,6 +19,7 @@ import pyarrow.compute as pc
 
 from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.extrasolar.engine import MATCH_FIELDS, Source
+from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.galaxies.idents import Idents, Linked
 from space_map_data.extrasolar.galaxies.sources.surveys import TWIN_RADIUS
 from space_map_data.extrasolar.galaxies.tree import check_frames
@@ -67,6 +68,23 @@ MATCHER = GalaxyMatcher(n_sigma=3.0, reach=MATCH_ERROR, blind_error=BLIND_ERROR)
 # SIMBAD's prefix of a name, and the spaces that pad its identifiers.
 _SIMBAD_NAME = re.compile(r"^NAME\s+")
 _SPACES = re.compile(r"\s+")
+# The catalogues whose designation of a galaxy names a group after it, as
+# SIMBAD spells them: Messier, NGC, IC, UGC, ESO, MCG, CGCG and Zwicky (Z),
+# and the PGC (LEDA in SIMBAD). Survey designations (2MASX, SDSS, WISEA,
+# NVSS, 6dF ...) name no group.
+GROUP_NAMING_CATALOGUES = (
+    "M",
+    "NGC",
+    "IC",
+    "UGC",
+    "ESO",
+    "MCG",
+    "CGCG",
+    "Z",
+    "PGC",
+    "LEDA",
+)
+_GROUP_NAMING = re.compile(rf"^(?:{'|'.join(GROUP_NAMING_CATALOGUES)})\s*[-+]?\d")
 
 
 def schema(source: Source) -> pa.Schema:
@@ -154,6 +172,33 @@ def main_id(name: str | None) -> str | None:
     if name is None:
         return None
     return _SPACES.sub(" ", _SIMBAD_NAME.sub("", name)).strip() or None
+
+
+def group_name(galaxy: str | None) -> str | None:
+    """The name of a group after its brightest galaxy, as the literature
+    names groups, from the galaxy's SIMBAD identifier. A galaxy names a
+    group only by a common name (`NAME`) or the designation of one of
+    GROUP_NAMING_CATALOGUES."""
+    name = main_id(galaxy)
+    common = galaxy is not None and _SIMBAD_NAME.match(galaxy) is not None
+    if name is None or not (common or _GROUP_NAMING.match(name)):
+        return None
+    return f"{name} Group"
+
+
+def radius(mpc: np.ndarray, definition: str) -> dict[str, object]:
+    """The `radius` (pc) and `radius_definition` columns of a catalogue's
+    radii in Mpc. A radius of 0 or none gives none."""
+    mpc = np.asarray(mpc, float)
+    if zero := int((mpc == 0).sum()):
+        logger.info(
+            "%s radius: %d of %d are 0 and give none", definition, zero, mpc.size
+        )
+    found = np.where(mpc > 0, mpc * PC_PER_MPC, np.nan)
+    return {
+        "radius": found,
+        "radius_definition": [None if np.isnan(r) else definition for r in found],
+    }
 
 
 def is_designation(identifier: str) -> bool:

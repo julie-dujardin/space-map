@@ -2,13 +2,14 @@
 
 Kourkchi & Tully 2017 (KT17) group the galaxies within 3,500 km/s: table 2
 gives each group's 1PGC, member count, Galactic centre, heliocentric
-velocity, velocity dispersion and mass from the Ks luminosity, and table 3
-the group and the position of each galaxy. Tully 2015 (T15) groups the 2MASS
-galaxies with Ks < 11.75 out to about 24,000 km/s: table 3 gives each group's
-1PGC, member count, supergalactic centre, velocity dispersion and luminosity
-mass, and table 5 the group, the Galactic position and the heliocentric
-velocity of each galaxy. A T15 group's velocity is the mean of its galaxies'
-velocities, as KT17 takes it.
+velocity, velocity dispersion, mass from the Ks luminosity and
+second-turnaround radius, and table 3 the group and the position of each
+galaxy. Tully 2015 (T15) groups the 2MASS galaxies with Ks < 11.75 out to
+about 24,000 km/s: table 3 gives each group's 1PGC, member count,
+supergalactic centre, velocity dispersion, luminosity mass and
+second-turnaround radius, and table 5 the group, the Galactic position and
+the heliocentric velocity of each galaxy. A T15 group's velocity is the mean
+of its galaxies' velocities, as KT17 takes it.
 
 The catalogues give no galaxy rows: a galaxy is a row of HECATE or
 Cosmicflows-4, and these catalogues give its group (`groups.Membership`).
@@ -17,10 +18,11 @@ which Cosmicflows-4 replaces, and T15's from the velocity. Cosmicflows-4
 gives the group distances.
 
 KT17 also joins its groups in associations (table 4: centre, velocity in the
-Local Sheet frame, mass from the Ks luminosity; table 2: the association of
-each group), keyed by the 1PGC of the association's most luminous group
-(`ASSOCIATION_KEY`). An association mints when two or more of its groups
-mint. It is the parent of its groups that have no supercluster.
+Local Sheet frame, mass from the Ks luminosity, first-turnaround radius;
+table 2: the association of each group), keyed by the 1PGC of the
+association's most luminous group (`ASSOCIATION_KEY`). An association mints
+when two or more of its groups mint. It is the parent of its groups that
+have no supercluster.
 
 Licence: none stated for either. Cite Kourkchi & Tully 2017 (ApJ 843, 16)
 and Tully 2015 (AJ 149, 171).
@@ -90,6 +92,8 @@ KT17_ASSOCIATIONS_SOURCE = Source(
     kind=GROUP_KIND,
 )
 ASSOCIATION_CLASS = "galaxy association"
+# The definition of the radius of an association.
+FIRST_TURNAROUND = "first-turnaround"
 # km/s. V_LS − V_h = Σ c·(cos l cos b, sin l cos b, sin b), the Sun's motion
 # against the Local Sheet (Tully et al. 2008, ApJ 676, 184). A fit to KT17
 # table 2 gives (−26.0, 316.9, −7.9).
@@ -129,8 +133,9 @@ def read_kt17_groups(directory: Path = KT17_DIRECTORY) -> list[Group]:
             frame=HELIOCENTRIC,
             dispersion=float(dispersion),
             mass=float(10**log_mass),
+            radius=float(radius),
         )
-        for pgc, members, r, d, velocity, dispersion, log_mass in zip(
+        for pgc, members, r, d, velocity, dispersion, log_mass, radius in zip(
             rows.integers(found, 1, 7),
             rows.integers(found, 17, 19),
             ra,
@@ -138,6 +143,7 @@ def read_kt17_groups(directory: Path = KT17_DIRECTORY) -> list[Group]:
             rows.numbers(found, 69, 72),
             rows.numbers(found, 96, 98),
             rows.numbers(found, 112, 117),
+            rows.numbers(found, 100, 104),
             strict=True,
         )
     ]
@@ -187,14 +193,16 @@ def read_t15_groups(directory: Path = T15_DIRECTORY) -> list[Group]:
             frame=HELIOCENTRIC,
             dispersion=float(dispersion),
             mass=float(mass),
+            radius=float(radius),
         )
-        for pgc, members, r, d, dispersion, mass in zip(
+        for pgc, members, r, d, dispersion, mass, radius in zip(
             rows.integers(found, 15, 21),
             rows.integers(found, 11, 13),
             ra,
             dec,
             rows.numbers(found, 59, 62),
             rows.numbers(found, 75, 83),
+            rows.numbers(found, 64, 68),
             strict=True,
         )
     ]
@@ -219,7 +227,8 @@ def tully_2015(
 class Association(NamedTuple):
     """An association of KT17: the 1PGC of its most luminous group, its ICRS
     centre in deg, heliocentric velocity cz in km/s, mass from the Ks
-    luminosity in solar masses, its galaxies and its groups."""
+    luminosity in solar masses, its galaxies and its groups, and its
+    first-turnaround radius in Mpc."""
 
     pgc: int
     ra: float
@@ -228,6 +237,7 @@ class Association(NamedTuple):
     mass: float
     members: int
     groups: tuple[int, ...]
+    radius: float = np.nan
 
 
 def heliocentric(velocity: np.ndarray, ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
@@ -267,13 +277,15 @@ def read_kt17_associations(directory: Path = KT17_DIRECTORY) -> list[Association
             float(10**log_mass),
             sizes[int(pgc)],
             tuple(sorted(of[int(pgc)])),
+            float(radius),
         )
-        for pgc, r, d, v, log_mass in zip(
+        for pgc, r, d, v, log_mass, radius in zip(
             rows.integers(found, 1, 7),
             ra,
             dec,
             velocity,
             rows.numbers(found, 53, 58),
+            rows.numbers(found, 47, 51),
             strict=True,
         )
     ]
@@ -329,6 +341,9 @@ class AssociationCatalogue:
                     "member_count": [a.members for a in found],
                     "mass": [a.mass for a in found],
                     "mass_definition": [LUMINOSITY_MASS] * len(found),
+                    **rows.radius(
+                        np.array([a.radius for a in found], float), FIRST_TURNAROUND
+                    ),
                 },
                 None,
                 None,

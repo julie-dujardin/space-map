@@ -29,7 +29,8 @@ the same order is its parent.
 The extent of a supercluster is half the largest separation of two members
 that MSCC and SSCC give, else the largest separation of a member's Abell
 centre from the supercluster's centre, strays left out. A row links its
-SIMBAD object within its extent, as a cluster row within its R500. A name in
+SIMBAD object within its extent, as a cluster row within its R500. An MSCC
+or SSCC row gives its half largest separation as its `radius`. A name in
 common use (Einasto's) beats SIMBAD's main identifier when that is a
 designation (`rows.is_designation`).
 
@@ -86,6 +87,9 @@ SSCC_SOURCE = group_source(SSCC, "sscc", "2014")
 EINASTO_SOURCE = group_source(EINASTO_2001, "einasto-scl", "2001")
 # km/s/Mpc. MSCC and SSCC give distances in h_70^-1 Mpc.
 H70 = 70.0
+# The definition of the radius of an MSCC or SSCC row: half its largest
+# separation of two member clusters.
+HALF_LARGEST_SEPARATION = "half-largest-separation"
 # A member farther from the centre than this many times the median member is
 # a stray. Einasto's SCl 199 lists A1921 at 129° (the others within 4.2°) and
 # SCl 40 A189 at 42° (the others within 9.4°); Hydra at 34° in SCl 128 (median
@@ -109,6 +113,8 @@ class Supercluster(NamedTuple):
     einasto: tuple[str, ...] = ()
     # deg. The radius that the catalogue gives, NaN where it gives none.
     size: float = np.nan
+    # Mpc. The same radius, comoving.
+    radius: float = np.nan
 
     def components(self, main: Mapping[str, Component]) -> set[str]:
         """The members as components of `cat.dat`. `main` gives Abell's
@@ -146,7 +152,8 @@ def read_chow_martinez(
     lines = rows.read_lines(directory / file)
     candidate = np.array(rows.texts(lines, 4, 4)) == "c"
     ra, dec, z = (rows.numbers(lines, *at) for at in ((27, 32), (34, 39), (41, 45)))
-    size = _angle(rows.numbers(lines, 47, 51) / 2 * H70 / H0, z, ra, dec)
+    radius = rows.numbers(lines, 47, 51) / 2 * H70 / H0
+    size = _angle(radius, z, ra, dec)
     found = [
         Supercluster(
             f"{prefix} {int(number)}",
@@ -161,9 +168,10 @@ def read_chow_martinez(
                 if member.strip()
             ),
             tuple(f"SCl {int(n)}" for n in re.findall(r"\d+", einasto)),
-            float(radius),
+            float(angle),
+            float(mpc),
         )
-        for number, einasto, ra, dec, z, count, members, radius, is_candidate in zip(
+        for number, einasto, ra, dec, z, count, members, angle, mpc, is_candidate in zip(
             rows.integers(lines, 1, 3),
             rows.texts(lines, 6, 21),
             ra,
@@ -172,6 +180,7 @@ def read_chow_martinez(
             rows.integers(lines, 24, 25),
             [line[52:] for line in lines],
             size,
+            radius,
             candidate,
             strict=True,
         )
@@ -436,6 +445,9 @@ class SuperclusterCatalogue:
         found = [p.supercluster for p in placed]
         z = np.array([s.z for s in found], float)
         names = [[s.id, *([s.name] if s.name else [])] for s in found]
+        # Einasto 2001 gives no size.
+        sized = "radius" in rows.schema(self.source).names
+        radius = np.array([s.radius for s in found], float)
         return rows.staged(
             self.source,
             {
@@ -454,6 +466,7 @@ class SuperclusterCatalogue:
                 "z": z,
                 "z_frame": [HELIOCENTRIC] * len(found),
                 "member_count": [s.count for s in found],
+                **(rows.radius(radius, HALF_LARGEST_SEPARATION) if sized else {}),
             },
             names,
             [s.name or s.id for s in found],

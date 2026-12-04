@@ -15,9 +15,15 @@ The catalogues put the centre of one group up to tens of degrees apart
 group's ID by its key only near the row. So every row of a group stages at
 one point (`Membership.staging`): its dominant galaxy, else its member with
 the smallest PGC number. Each row keeps its catalogue's centre as its data.
+
+A group's row links SIMBAD's object of the group (`Membership.simbad_groups`),
+which brings its Wikidata item. The row names the group after its dominant
+galaxy, the brightest one ("NGC 4697 Group"): SIMBAD's main identifier of
+the galaxy, else its PGC number. A Wikidata label comes first.
 """
 
 import logging
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
@@ -28,7 +34,12 @@ import pyarrow as pa
 from astropy.coordinates import SkyCoord
 
 from space_map_data.extrasolar.engine import Source
-from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Idents
+from space_map_data.extrasolar.galaxies.idents import (
+    GALAXY_FAMILIES,
+    PGC,
+    SIMBAD_OID,
+    Idents,
+)
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import (
     HELIOCENTRIC,
@@ -36,6 +47,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     parent_links,
     place_children,
 )
+from space_map_data.extrasolar.tables import CROSS_ID
 from space_map_data.utils.arrays import find_sorted, map_sorted
 
 logger = logging.getLogger(__name__)
@@ -68,6 +80,9 @@ class Membership:
     first. Each listing is read once, at the first call."""
 
     listings: Sequence[Callable[[], Listing]]
+    # SIMBAD's (child, parent) links of the galaxies of these oids to their
+    # groups (`idents.group_parents`). None: no SIMBAD group objects.
+    simbad_parents: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None
     _read: list[Listing] = field(default_factory=list)
     # One entry per galaxy, sorted by PGC number: its group and its listing.
     _galaxies: np.ndarray = field(default_factory=lambda: _empty(np.int64))
@@ -79,6 +94,8 @@ class Membership:
     _dec: np.ndarray = field(default_factory=lambda: _empty(np.float64))
     # The place of each galaxy: ra, dec and heliocentric z.
     _places: pa.Table = field(default_factory=lambda: pa.table({}))
+    # The SIMBAD object of each minted key, 0 for none.
+    _objects: np.ndarray | None = None
 
     def _load(self) -> None:
         if self._read:
@@ -142,6 +159,52 @@ class Membership:
         self._load()
         return self._minted
 
+    def simbad_groups(self, idents: Idents, keys: np.ndarray) -> np.ndarray:
+        """SIMBAD's object of each group of `keys`, 0 for none. It is the
+        group that SIMBAD's hierarchy gives as the parent of more than half of
+        the key's galaxies that have a SIMBAD object, and of more than half of
+        its own children among the listed galaxies. Of two such groups, the
+        one with more of the key's galaxies wins; a tie gives none. `idents`
+        gives the galaxies' objects by PGC number."""
+        self._load()
+        if self._objects is None:
+            self._objects = self._simbad_groups(idents)
+        return map_sorted(self._minted, self._objects, keys, 0)
+
+    def _simbad_groups(self, idents: Idents) -> np.ndarray:
+        out = np.zeros(self._minted.size, np.int64)
+        keep = np.isin(self._groups, self._minted)
+        oid = idents.oid_of(self._galaxies[keep])
+        key = self._groups[keep][oid > 0]
+        oid = oid[oid > 0]
+        if self.simbad_parents is None or not oid.size:
+            return out
+        child, parent = self.simbad_parents(oid)
+        keys_of: dict[int, set[int]] = {}
+        for galaxy, group in zip(oid.tolist(), key.tolist()):
+            keys_of.setdefault(galaxy, set()).add(group)
+        with_object = Counter(key.tolist())
+        votes: Counter[tuple[int, int]] = Counter()
+        reach: Counter[int] = Counter()
+        for galaxy, group_object in zip(child.tolist(), parent.tolist()):
+            reach[group_object] += 1
+            for group in keys_of.get(galaxy, ()):
+                votes[group, group_object] += 1
+        best: dict[int, list[tuple[int, int]]] = {}
+        for (group, group_object), count in votes.items():
+            if 2 * count > with_object[group] and 2 * count > reach[group_object]:
+                best.setdefault(group, []).append((count, group_object))
+        for group, found in best.items():
+            found.sort(reverse=True)
+            if len(found) == 1 or found[0][0] > found[1][0]:
+                out[np.searchsorted(self._minted, group)] = found[0][1]
+        logger.info(
+            "SIMBAD: %d of %d groups that mint have an object of their own",
+            int((out > 0).sum()),
+            out.size,
+        )
+        return out
+
     def staging(self, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The point where each group of `keys` stages, NaN for a key that
         does not mint."""
@@ -183,7 +246,8 @@ class Membership:
 class Group(NamedTuple):
     """A group of a catalogue. The centre is in deg, the velocity cz in km/s
     in `frame`, the dispersion in km/s, the mass from the Ks luminosity in
-    solar masses, the modulus in mag. NaN where the catalogue gives none."""
+    solar masses, the modulus in mag, the second-turnaround radius in Mpc.
+    NaN where the catalogue gives none."""
 
     pgc: int
     members: int
@@ -195,10 +259,12 @@ class Group(NamedTuple):
     mass: float = np.nan
     modulus: float = np.nan
     modulus_error: float = np.nan
+    radius: float = np.nan
 
 
-# The definition of the mass of `Group`.
+# The definitions of the mass and of the radius of `Group`.
 LUMINOSITY_MASS = "luminosity"
+SECOND_TURNAROUND = "second-turnaround"
 
 
 @dataclass
@@ -231,11 +297,22 @@ class GroupCatalogue:
 
         mass = values("mass")
         velocity = values("velocity")
+        objects = self.membership.simbad_groups(idents, keys[keep])
         columns = {
             "catalogue_id": [str(g.pgc) for g in found],
             "mint": np.ones(len(found), bool),
             "match_ra": match_ra,
             "match_dec": match_dec,
+            "links": pa.array(
+                [
+                    [dict(zip(CROSS_ID.names, (*SIMBAD_OID, str(oid))))]
+                    if oid
+                    else None
+                    for oid in objects.tolist()
+                ],
+                pa.list_(CROSS_ID),
+            ),
+            "name": group_names(idents, keys[keep]),
             "class": [rows.GROUP_CLASS] * len(found),
             "ra": values("ra"),
             "dec": values("dec"),
@@ -252,6 +329,7 @@ class GroupCatalogue:
             "mass_definition": [None if np.isnan(m) else LUMINOSITY_MASS for m in mass],
             "distance_modulus": values("modulus"),
             "distance_modulus_error": values("modulus_error"),
+            **rows.radius(values("radius"), SECOND_TURNAROUND),
         }
         held = set(rows.schema(self.source).names)
         return [
@@ -265,6 +343,15 @@ class GroupCatalogue:
 
     def parents(self) -> list[Parents]:
         return self.membership.parents(self.name)
+
+
+def group_names(idents: Idents, keys: np.ndarray) -> list[str | None]:
+    """The name of the group of each key, after its dominant galaxy
+    (`rows.group_name`): SIMBAD's identifier, else its PGC number."""
+    found = idents.main_ids(idents.oid_of(keys))
+    return [
+        rows.group_name(name or f"PGC {key}") for key, name in zip(keys.tolist(), found)
+    ]
 
 
 def icrs(lon: np.ndarray, lat: np.ndarray, frame: str) -> tuple[np.ndarray, np.ndarray]:

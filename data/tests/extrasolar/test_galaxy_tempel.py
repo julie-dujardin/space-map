@@ -15,7 +15,7 @@ from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.cluster_match import GalaxyClusterMatcher
-from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES
+from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents, spelling
 from space_map_data.extrasolar.galaxies.sources import (
     allwise,
     clusters,
@@ -195,6 +195,50 @@ class TestReader:
         assert table["z_frame"].to_pylist() == [CMB, CMB]
         assert table["mass"].to_pylist() == pytest.approx([5e12, 9e12])
         assert table["mass_definition"].to_pylist() == [tempel.M200] * 2
+        assert table["radius"].to_pylist() == pytest.approx([3e5, 4e5])
+        assert table["radius_definition"].to_pylist() == [tempel.R200] * 2
+
+    def test_a_group_of_its_own_is_named_after_its_brightest_galaxy(self, directory):
+        # SIMBAD has a galaxy 1″ from galaxy 3 (PGC 200), the brightest of
+        # group 2, and one at galaxy 1, whose group joins KT17's.
+        basic = pa.table(
+            {
+                "oid": pa.array([1, 2], pa.int64()),
+                "main_id": ["LEDA  200", "NGC 1"],
+                "otype": ["G", "G"],
+                "ra": [20.0 + 1 / 3600, 10.0],
+                "dec": [5.0, 5.0],
+            }
+        )
+        idents = Idents.of(
+            spelling(pa.array([], pa.string())),
+            *(np.zeros(0, np.int64),) * 3,
+            basic,
+            np.zeros(0, np.int64),
+        )
+        (table,) = tempel.TempelGroups(membership(), directory).batches(idents)
+        assert table["name"].to_pylist() == [None, "LEDA 200 Group"]
+        (table,) = tempel.TempelGroups(membership(), directory).batches(no_idents())
+        assert table["name"].to_pylist() == [None, None]
+
+    def test_a_survey_designation_names_no_group(self, directory):
+        basic = pa.table(
+            {
+                "oid": pa.array([1], pa.int64()),
+                "main_id": ["2MASX J01200240+0500000"],
+                "otype": ["G"],
+                "ra": [20.0 + 1 / 3600],
+                "dec": [5.0],
+            }
+        )
+        idents = Idents.of(
+            spelling(pa.array([], pa.string())),
+            *(np.zeros(0, np.int64),) * 3,
+            basic,
+            np.zeros(0, np.int64),
+        )
+        (table,) = tempel.TempelGroups(membership(), directory).batches(idents)
+        assert table["name"].to_pylist() == [None, None]
 
     def test_parents(self, directory):
         (given,) = tempel.TempelGroups(membership(), directory).parents()
