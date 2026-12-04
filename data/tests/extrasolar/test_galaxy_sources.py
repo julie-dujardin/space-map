@@ -696,6 +696,43 @@ class TestStaged:
         assert rows.main_id("NAME Large  Magellanic Cloud") == "Large Magellanic Cloud"
         assert rows.main_id("M  31") == "M 31"
 
+    @pytest.mark.parametrize(
+        ("given", "shown"),
+        [
+            ("NGC 0296", "NGC 296"),
+            ("PGC3115147", "PGC 3115147"),
+            ("UGC02140A", "UGC 2140A"),
+            ("Mrk 0421", "Mrk 421"),
+            ("ESO 092-05", "ESO 92-5"),
+            ("ESO 008 06", "ESO 8-6"),
+            ("SDSSJ025957.65+001545.4", "SDSS J025957.65+001545.4"),
+            ("beta Pic Moving Group", "Beta Pictoris Moving Group"),
+            ("ν Sco", "Nu Scorpii"),
+            ("ρ Oph/L1688", "Rho Ophiuchi/L1688"),
+            ("tet01 Ori", "Theta1 Orionis"),
+            ("beta Cephei Group", "Beta Cephei Group"),
+            ("AQR A SUPERCL", "Aquarius A Supercluster"),
+            ("PER-PEG A/B SUPERCL", "Perseus-Pegasus A/B Supercluster"),
+            ("SUPERCL UMA", "Ursa Major Supercluster"),
+            ("DRACO-URSA MAJORIS SUPERC", "Draco-Ursa Majoris Supercluster"),
+            ("PISCIS-AUSTINUS SUPERCLUS", "Piscis-Austinus Supercluster"),
+            # Not of a shape above: catalogue formats and Latin letters stay.
+            ("Shapley Supercluster", "Shapley Supercluster"),
+            ("MCG+00-08-066", "MCG+00-08-066"),
+            ("FSR 0031", "FSR 0031"),
+            ("ESO 006-001-GC", "ESO 006-001-GC"),
+            ("DESI J219.3355-04.7456", "DESI J219.3355-04.7456"),
+            ("lambda Orion South Group", "lambda Orion South Group"),
+            ("Tau OB1", "Tau OB1"),
+            ("e Lup", "e Lup"),
+            ("SCl 205", "SCl 205"),
+            ("İot Ori", "İot Ori"),
+            (None, None),
+        ],
+    )
+    def test_display_name(self, given, shown):
+        assert rows.display_name(given) == shown
+
     def test_lvg_parses_a_shifted_row(self):
         line = lvg_main(
             "KK 1",

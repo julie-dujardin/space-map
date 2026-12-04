@@ -42,13 +42,14 @@ from space_map_data.extrasolar.galaxies.idents import (
 )
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import (
+    CMB,
     HELIOCENTRIC,
     Parents,
     parent_links,
     place_children,
 )
 from space_map_data.extrasolar.tables import CROSS_ID
-from space_map_data.utils.arrays import find_sorted, map_sorted
+from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,10 @@ class Membership:
     _places: pa.Table = field(default_factory=lambda: pa.table({}))
     # The SIMBAD object of each minted key, 0 for none.
     _objects: np.ndarray | None = None
+    # The CMB z of the galaxies by sorted PGC number, as the galaxy
+    # catalogues give them (`set_redshifts`).
+    _z_pgc: np.ndarray | None = None
+    _z: np.ndarray = field(default_factory=lambda: _empty(np.float64))
 
     def _load(self) -> None:
         if self._read:
@@ -153,6 +158,19 @@ class Membership:
             keys.size,
             MIN_MEMBERS,
         )
+
+    def set_redshifts(self, pgc: np.ndarray, z: np.ndarray) -> None:
+        """Set the CMB z of the galaxies of PGC numbers `pgc`, before any
+        group catalogue reads its groups."""
+        order = np.argsort(pgc, kind="stable")
+        self._z_pgc, self._z = pgc[order], z[order]
+
+    def redshift_of(self, pgc: np.ndarray) -> np.ndarray:
+        """The CMB z of each galaxy of `pgc`, NaN where no catalogue gives one.
+        Raises RuntimeError before `set_redshifts`."""
+        if self._z_pgc is None:
+            raise RuntimeError("the galaxies' redshifts are not set")
+        return map_sorted(self._z_pgc, self._z, pgc, np.nan)
 
     def minted(self) -> np.ndarray:
         """The sorted keys of the groups that mint."""
@@ -218,9 +236,23 @@ class Membership:
         """The PGC number of the listed galaxy at each of `places` (as
         `Parents.places`) and the key of its group, 0 where none."""
         self._load()
-        galaxies = self._places.append_column("id", pa.array(self._galaxies))
-        galaxies = galaxies.append_column(
-            "z_frame", pa.array([HELIOCENTRIC] * galaxies.num_rows, pa.string())
+        z = np.full(self._galaxies.size, np.nan)
+        frame = np.full(self._galaxies.size, HELIOCENTRIC, object)
+        if self._z_pgc is not None:
+            z = self.redshift_of(self._galaxies)
+            frame[np.isfinite(z)] = CMB
+        # A listing's own velocity has errors of thousands of km/s (T15 gives
+        # PGC 42052 20,000 km/s, HECATE 13,233), so the galaxy catalogues' z
+        # comes first.
+        listing = floats(self._places, "z")
+        galaxies = pa.table(
+            {
+                "ra": self._places["ra"],
+                "dec": self._places["dec"],
+                "z": np.where(np.isfinite(z), z, listing),
+                "id": pa.array(self._galaxies),
+                "z_frame": pa.array(frame.tolist(), pa.string()),
+            }
         )
         pgc = place_children(places, galaxies, np.zeros(0, np.int64))
         return pgc, map_sorted(self._galaxies, self._groups, pgc, 0)

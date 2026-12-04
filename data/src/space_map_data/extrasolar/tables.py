@@ -1478,22 +1478,24 @@ POPULATION = TableDef(
 GALAXY_GROUP_TABLE = 6
 # A group, a cluster, a supercluster of galaxies or an association of groups.
 # `ra` and `dec` are the ICRS centre in deg as the catalogue gives it, not
-# moved to an epoch: the X-ray centre of a cluster first. `z` is the members'
-# mean redshift, as for a galaxy. `distance_modulus` is the group's luminosity
-# distance in mag with its 1σ error, from the members with a measured
-# distance. `member_count` is the catalogue's count of members: the galaxies
-# of a group (all of them for Kourkchi & Tully 2017, the 2MASS ones for Tully
-# 2015, those of table 2 for Cosmicflows-4, the SDSS ones for Tempel 2017) or
-# of an association, the clusters of a supercluster. `velocity_dispersion` is
-# in km/s along the line of sight. The mass is in solar masses with its
-# bounds, `mass_definition` as published (`m500`, `virial`, `luminosity`, or
-# Tempel's `m200` inside 200 times the mean density of the Universe). R500 is
-# in pc. `radius` is the catalogue's own size in pc, `radius_definition` as
-# published: `second-turnaround` (Kourkchi & Tully 2017, Tully 2015),
-# `first-turnaround` (the associations), `r200` (Tempel 2017),
-# `half-largest-separation` (half MSCC's or SSCC's largest separation of two
-# member clusters). `richness` is the count or the weighted count the
-# catalogue gives, `richness_class` Abell's class.
+# moved to an epoch: the X-ray centre of a cluster first. `z` is the group's
+# redshift from its members, as for a galaxy: their mean, or for Tully 2015
+# the median of the galaxy catalogues' z (`galaxies/sources/tully.py`).
+# `distance_modulus` is the group's luminosity distance in mag with its 1σ
+# error, from the members with a measured distance. `member_count` is the
+# catalogue's count of members: the galaxies of a group (all of them for
+# Kourkchi & Tully 2017, the 2MASS ones for Tully 2015, those of table 2 for
+# Cosmicflows-4, the SDSS ones for Tempel 2017) or of an association, the
+# clusters of a supercluster. `velocity_dispersion` is in km/s along the line
+# of sight. The mass is in solar masses with its bounds, `mass_definition` as
+# published (`m500`, `virial`, `luminosity`, or Tempel's `m200` inside 200
+# times the mean density of the Universe). R500 is in pc. `radius` is the
+# catalogue's own size in pc, `radius_definition` as published:
+# `second-turnaround` (Kourkchi & Tully 2017, Tully 2015), `first-turnaround`
+# (the associations), `r200` (Tempel 2017), `half-largest-separation` (half
+# MSCC's or SSCC's largest separation of two member clusters). `richness` is
+# the count or the weighted count the catalogue gives, `richness_class`
+# Abell's class.
 GALAXY_GROUP = TableDef(
     number=GALAXY_GROUP_TABLE,
     slug="galaxy-group",

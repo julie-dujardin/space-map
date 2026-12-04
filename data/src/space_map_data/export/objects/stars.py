@@ -80,7 +80,7 @@ from space_map_data.export.wikidata import (
     active_statements,
 )
 from space_map_data.extrasolar.exoplanets.wikidata import planet_qid
-from space_map_data.extrasolar.ids import cell_of
+from space_map_data.extrasolar.ids import cell_of, table_of
 from space_map_data.extrasolar.registry import NoRegistry, Registry
 from space_map_data.extrasolar.sky import region_of
 from space_map_data.extrasolar.sources import galaxies
@@ -93,7 +93,12 @@ from space_map_data.extrasolar.sources.literature import (
 from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
-from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE
+from space_map_data.extrasolar.tables import (
+    GALAXY_GROUP_TABLE,
+    METADATA,
+    POINT_SOURCE,
+    POPULATION_TABLE,
+)
 from space_map_data.utils.paths import EXPORT_DIR, REGISTRY_ROOT, TILES_DIR
 
 logger = logging.getLogger(__name__)
@@ -104,8 +109,15 @@ PLANET_TYPE = "exoplanet"
 # The type of the entry of a star system node, by its class.
 SYSTEM_TYPES = {cls: cls.replace(" ", "_") for cls in NODE_CLASSES}
 GALAXY_TYPE = "galaxy"
+STAR_CLUSTER_TYPE = "star_cluster"
+GALAXY_GROUP_TYPE = "galaxy_group"
 # The type of an entry whose class is no star's.
 _TYPES = {**SYSTEM_TYPES, galaxies.CLASS: GALAXY_TYPE}
+# The type of an entry by its home table, for the classes of these tables.
+_TABLE_TYPES = {
+    POPULATION_TABLE: STAR_CLUSTER_TYPE,
+    GALAXY_GROUP_TABLE: GALAXY_GROUP_TYPE,
+}
 # The key of the claim that names the IAU constellation of an object.
 CONSTELLATION_CLAIM = "iau_constellation"
 # The id of a planet's entry, as its scene id, with its host's page id and ID.
@@ -153,8 +165,8 @@ class StarObject:
     qid: str | None = None
     # The key of the star in the literature table.
     literature: StarKey | None = None
-    # The entry's type: a star, the class of a node of a star system, or a
-    # galaxy.
+    # The entry's type: a star, the class of a node of a star system, a
+    # galaxy, a star cluster or a group of galaxies.
     object_type: str = TYPE
     # True when its name is the IAU proper name.
     iau_named: bool = False
@@ -245,7 +257,7 @@ def _read_part(path: Path) -> list[StarObject]:
                 name,
                 qids[0] if qids else None,
                 key_of(keys[0]) if keys else None,
-                _TYPES.get(cls, TYPE),
+                _TABLE_TYPES.get(table_of(id_)) or _TYPES.get(cls, TYPE),
                 name_source == IAU_WGSN.name,
                 galaxy=listed[0] if listed else None,
             )
@@ -789,7 +801,12 @@ def star_entries(
             )
             if block:
                 localized[lang][obj_id] = block
-    labels = {TYPE: "Star", GALAXY_TYPE: "Galaxy"}
+    labels = {
+        TYPE: "Star",
+        GALAXY_TYPE: "Galaxy",
+        STAR_CLUSTER_TYPE: "Star cluster",
+        GALAXY_GROUP_TYPE: "Galaxy group",
+    }
     by_label: dict[str, list[str]] = {"Star": []}
     for star in stars:
         label = labels.get(star.object_type, "Star system")

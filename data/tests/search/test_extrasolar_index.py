@@ -19,6 +19,7 @@ from space_map_data.extrasolar.systems import drawn
 from space_map_data.search.indices import objects
 from space_map_data.search.indices.catalog import CATALOG_INDEX
 from space_map_data.search.indices.extrasolar import (
+    _add_class_facts,
     _mark_drawable,
     build_extrasolar_documents,
     designations,
@@ -494,6 +495,14 @@ class TestGalaxy:
         # No star page, no size.
         assert doc["classes"] == ["galaxy"]
         assert "diameter_km" not in doc
+
+    def test_a_star_cluster_and_a_group_are_on_no_star_page(self, tmp_path):
+        docs = [
+            {"id": "x-1", "object": {"type": "star_cluster"}},
+            {"id": "x-2", "object": {"type": "galaxy_group"}},
+        ]
+        _add_class_facts(docs, {}, tmp_path)
+        assert [doc["classes"] for doc in docs] == [["star_cluster"], ["galaxy_group"]]
 
 
 class TestDesignations:

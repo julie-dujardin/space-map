@@ -26,6 +26,8 @@ order of the Galaxy group table.
 `groups` then gives each cluster the group of galaxies (`GROUP_KEY`) whose
 centre and redshift fall inside it by the rule of step 3: the group with the
 most galaxies first, then the best score. A group is at most one cluster.
+`more_groups` gives a cluster the other groups inside its reach, as its
+members.
 """
 
 import logging
@@ -360,26 +362,7 @@ class GalaxyClusterMatcher:
         placed = np.flatnonzero(placed if free is None else placed & free)
         if not placed.size or not keys.size:
             return found
-        tree = KDTree(cosmology.unit_vectors(ra, dec))
-        reach = F_R500 * radius(known[4][placed], known[2][placed])
-        hits = tree.query_ball_point(
-            cosmology.unit_vectors(known[0][placed], known[1][placed]),
-            2 * np.sin(np.radians(reach) / 2),
-        )
-        sizes = np.array([len(h) for h in hits], np.int64)
-        cluster = np.repeat(placed, sizes)
-        group = np.concatenate([np.asarray(h, np.int64) for h in hits])
-        nothing = np.full(group.size, np.nan)
-        apart, dz = gaps(
-            (ra[group], known[0][cluster]),
-            (dec[group], known[1][cluster]),
-            (z[group], known[2][cluster]),
-            (nothing, known[3][cluster]),
-            (nothing, known[4][cluster]),
-        )
-        ok = (apart <= F_R500) & (dz <= 1)
-        cluster, group = cluster[ok], group[ok]
-        score = apart[ok] ** 2 + dz[ok] ** 2
+        cluster, group, score = self._inside(placed, known[4][placed], ra, dec, z)
         taken_cluster: set[int] = set()
         taken_group: set[int] = set()
         for at in np.lexsort((score, -members[group])).tolist():
@@ -390,6 +373,65 @@ class GalaxyClusterMatcher:
             taken_group.add(g)
             found[c] = keys[g]
         return found
+
+    def more_groups(
+        self,
+        held: np.ndarray,
+        size: np.ndarray,
+        ra: np.ndarray,
+        dec: np.ndarray,
+        z: np.ndarray,
+    ) -> np.ndarray:
+        """The cluster of each group, -1 for none: of the clusters of `held`,
+        the one with the best score whose reach holds the group's centre and
+        CMB z. `size` is the reach of each cluster in Mpc, NaN for
+        DEFAULT_R500."""
+        found = np.full(ra.size, -1, np.int64)
+        known = self.arrays()
+        placed = np.flatnonzero(held & np.isfinite(known[2]))
+        if not placed.size or not ra.size:
+            return found
+        cluster, group, score = self._inside(placed, size[placed], ra, dec, z)
+        best = np.full(ra.size, np.inf)
+        for c, g, s in zip(cluster.tolist(), group.tolist(), score.tolist()):
+            if s < best[g]:
+                best[g], found[g] = s, c
+        return found
+
+    def _inside(
+        self,
+        placed: np.ndarray,
+        size: np.ndarray,
+        ra: np.ndarray,
+        dec: np.ndarray,
+        z: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The pairs of a cluster of `placed` and a group whose centre is
+        within F_R500 of the cluster's `size` (Mpc, NaN for DEFAULT_R500) at
+        its z and whose CMB z agrees, with their scores."""
+        known = self.arrays()
+        tree = KDTree(cosmology.unit_vectors(ra, dec))
+        reach = F_R500 * radius(size, known[2][placed])
+        hits = tree.query_ball_point(
+            cosmology.unit_vectors(known[0][placed], known[1][placed]),
+            2 * np.sin(np.radians(reach) / 2),
+        )
+        sizes = np.array([len(h) for h in hits], np.int64)
+        cluster = np.repeat(placed, sizes)
+        own = np.repeat(size, sizes)
+        group = np.concatenate(
+            [np.zeros(0, np.int64), *(np.asarray(h, np.int64) for h in hits)]
+        )
+        nothing = np.full(group.size, np.nan)
+        apart, dz = gaps(
+            (ra[group], known[0][cluster]),
+            (dec[group], known[1][cluster]),
+            (z[group], known[2][cluster]),
+            (nothing, known[3][cluster]),
+            (nothing, own),
+        )
+        ok = (apart <= F_R500) & (dz <= 1)
+        return cluster[ok], group[ok], apart[ok] ** 2 + dz[ok] ** 2
 
 
 def _oid_key(oid: int) -> str:

@@ -8,8 +8,14 @@ galaxy. Tully 2015 (T15) groups the 2MASS galaxies with Ks < 11.75 out to
 about 24,000 km/s: table 3 gives each group's 1PGC, member count,
 supergalactic centre, velocity dispersion, luminosity mass and
 second-turnaround radius, and table 5 the group, the Galactic position and
-the heliocentric velocity of each galaxy. A T15 group's velocity is the mean
-of its galaxies' velocities, as KT17 takes it.
+the heliocentric velocity of each galaxy. A T15 group's redshift is the
+median CMB z of its table 5 galaxies as the galaxy catalogues give them
+(`Membership.redshift_of`). For about 150 groups, table 5's HV and Vcmba
+disagree by more than 1,500 km/s, and HECATE backs each column about as
+often (NGC 6051: HV 37,670, Vcmba 9,902, HECATE 9,570 km/s), so neither
+column gives it. A group none of whose galaxies has a redshift takes its
+table 3 velocity, with Tully et al. 2013's cosmological adjustment taken off
+(`unadjusted`).
 
 The catalogues give no galaxy rows: a galaxy is a row of HECATE or
 Cosmicflows-4, and these catalogues give its group (`groups.Membership`).
@@ -30,6 +36,7 @@ and Tully 2015 (AJ 149, 171).
 
 import logging
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -40,6 +47,7 @@ import numpy as np
 import pyarrow as pa
 from astropy.coordinates import SkyCoord
 
+from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.constants.galaxies.literature import LOCAL_GROUP
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
@@ -53,7 +61,12 @@ from space_map_data.extrasolar.galaxies.sources.groups import (
     Membership,
     icrs,
 )
-from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents, parent_links
+from space_map_data.extrasolar.galaxies.tree import (
+    CMB,
+    HELIOCENTRIC,
+    Parents,
+    parent_links,
+)
 from space_map_data.extrasolar.match import GROUP_KIND
 from space_map_data.extrasolar.tables import (
     GALAXY_GROUP_TABLE,
@@ -170,16 +183,46 @@ def t15_listing(directory: Path = T15_DIRECTORY) -> Listing:
     )
 
 
-def read_t15_groups(directory: Path = T15_DIRECTORY) -> list[Group]:
-    """The groups of T15 table 3, each at the mean heliocentric velocity of
-    its galaxies in table 5."""
-    galaxies = rows.read_lines(directory / "table5.dat.gz")
-    velocities: dict[int, list[float]] = defaultdict(list)
-    for group, velocity in zip(
-        rows.integers(galaxies, 111, 117), rows.numbers(galaxies, 50, 54), strict=True
-    ):
-        velocities[int(group)].append(float(velocity))
+# Tully et al. 2013 (AJ 146, 86), eq. 14: the adjusted velocity
+# V_mod = cz [1 + ½(1 − q0) z − ⅙(2 − q0 − 3q0²) z²], z in the CMB frame,
+# q0 = ½(Ωm − 2ΩΛ) for Ωm = 0.27 and ΩΛ = 0.73.
+_Q0 = 0.5 * (0.27 - 2 * 0.73)
+
+
+def unadjusted(velocity: np.ndarray) -> np.ndarray:
+    """The CMB-frame cz in km/s of a Cosmicflows adjusted velocity V_mod."""
+    target = np.asarray(velocity, float) / C
+    z = target.copy()
+    for _ in range(8):
+        f = z * (1 + 0.5 * (1 - _Q0) * z - (2 - _Q0 - 3 * _Q0**2) * z**2 / 6)
+        slope = 1 + (1 - _Q0) * z - (2 - _Q0 - 3 * _Q0**2) * z**2 / 2
+        z = z - (f - target) / slope
+    return z * C
+
+
+def read_t15_groups(
+    redshift_of: Callable[[np.ndarray], np.ndarray],
+    directory: Path = T15_DIRECTORY,
+) -> list[Group]:
+    """The groups of T15 table 3 at a CMB-frame velocity. `redshift_of` gives
+    the CMB z of galaxies by PGC number, NaN for none."""
+    listing = t15_listing(directory)
+    z = redshift_of(listing.galaxies)
+    by_group: defaultdict[int, list[float]] = defaultdict(list)
+    for key, value in zip(listing.groups.tolist(), z.tolist(), strict=True):
+        if not np.isnan(value):
+            by_group[key].append(value)
     found = rows.read_lines(directory / "table3.dat.gz")
+    keys = rows.integers(found, 15, 21)
+    median = np.array([np.median(by_group.get(k) or [np.nan]) for k in keys.tolist()])
+    table = unadjusted(rows.numbers(found, 47, 51))
+    logger.info(
+        "%s: %d groups at the median redshift of their galaxies, %d at their"
+        " table 3 velocity",
+        T15_NAME,
+        int(np.isfinite(median).sum()),
+        int(np.isnan(median).sum()),
+    )
     ra, dec = icrs(
         rows.numbers(found, 23, 30), rows.numbers(found, 32, 39), "supergalactic"
     )
@@ -189,17 +232,18 @@ def read_t15_groups(directory: Path = T15_DIRECTORY) -> list[Group]:
             members=int(members),
             ra=float(r),
             dec=float(d),
-            velocity=float(np.mean(velocities[pgc])) if velocities[pgc] else np.nan,
-            frame=HELIOCENTRIC,
+            velocity=float(velocity),
+            frame=CMB,
             dispersion=float(dispersion),
             mass=float(mass),
             radius=float(radius),
         )
-        for pgc, members, r, d, dispersion, mass, radius in zip(
-            rows.integers(found, 15, 21),
+        for pgc, members, r, d, velocity, dispersion, mass, radius in zip(
+            keys,
             rows.integers(found, 11, 13),
             ra,
             dec,
+            np.where(np.isfinite(median), C * median, table),
             rows.numbers(found, 59, 62),
             rows.numbers(found, 75, 83),
             rows.numbers(found, 64, 68),
@@ -220,7 +264,10 @@ def tully_2015(
     membership: Membership, directory: Path = T15_DIRECTORY
 ) -> GroupCatalogue:
     return GroupCatalogue(
-        membership, T15_NAME, T15_SOURCE, partial(read_t15_groups, directory)
+        membership,
+        T15_NAME,
+        T15_SOURCE,
+        partial(read_t15_groups, membership.redshift_of, directory),
     )
 
 

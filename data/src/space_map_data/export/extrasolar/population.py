@@ -11,8 +11,8 @@ from the summed G of its members, else from its size by the fit of its class
 and of its kind of size (SIZE_FITS). A cluster with none of them takes
 PLACEHOLDER_MAG. The size is `radius_50`, else `radius_half_light`, else half
 the `diameter` on the sky at the adopted distance (Bica's clusters of the
-Magellanic Clouds). A client fades the point within about 10 sizes of the
-camera, where the member stars carry the light.
+Magellanic Clouds). A client fades the point when the size spans 0.1° to
+0.5° from the camera, where the member stars carry the light.
 """
 
 import numpy as np

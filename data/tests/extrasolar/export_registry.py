@@ -762,10 +762,21 @@ def write_registry(
                     "class": row.get("_class", class_),
                     "class_source": None,
                     "cross_ids": [
-                        {"catalogue": kind, "release": "test", "catalogue_id": str(at)}
+                        {"catalogue": kind, "release": "test", "catalogue_id": str(at)},
+                        *(
+                            [
+                                {
+                                    "catalogue": "wikidata",
+                                    "release": "qid",
+                                    "catalogue_id": qid,
+                                }
+                            ]
+                            if (qid := row.get("_qid"))
+                            else []
+                        ),
                     ],
                     "mask": 1 << table,
-                    "object": False,
+                    "object": bool(row.get("_qid")),
                     "alias_target": None,
                     "system": None,
                     "parent": parent_id(row),

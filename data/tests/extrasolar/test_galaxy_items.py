@@ -82,6 +82,40 @@ class TestItemRows:
             "Q7": "Pinwheel",
         }
 
+    def test_a_padded_label_repeats_the_designation(self):
+        found = item_rows(
+            [item("Q1", "PGC 2557", 1, "PGC 002557")], fake_idents(), linked(1)
+        )
+        assert found["name"].to_pylist() == [None]
+
+    def test_a_label_that_spells_out_a_supercluster_form_names_it(self):
+        main_ids = ["NAME CAELUM SUPERCL", "NAME LEP SUPERCL"]
+        basic = pa.table(
+            {
+                "oid": pa.array([1, 2], pa.int64()),
+                "main_id": main_ids,
+                "otype": ["SCG"] * 2,
+                "ra": [0.0] * 2,
+                "dec": [0.0] * 2,
+            }
+        )
+        idents = Idents.of(
+            spelling(pa.array(main_ids)),
+            np.array([1, 2], np.int64),
+            np.zeros(0, np.int64),
+            np.zeros(0, np.int64),
+            basic,
+            np.zeros(0, np.int64),
+        )
+        items = [
+            item("Q1", "NAME CAELUM SUPERCL", 1, "Caelum Supercluster"),
+            item("Q2", "NAME LEP SUPERCL", 1, "Lepus"),
+        ]
+        found = item_rows(items, idents, linked(1, 2))
+        assert dict(
+            zip(found["catalogue_id"].to_pylist(), found["name"].to_pylist())
+        ) == {"Q1": "Caelum Supercluster", "Q2": None}
+
     @pytest.mark.parametrize(
         ("identifier", "expected"),
         [

@@ -491,8 +491,10 @@ class SuperclusterCatalogue:
         simbad: list[str | None] = [None] * len(linked.oid)
         for at, found in zip(hit.tolist(), idents.main_ids(linked.oid[hit])):
             simbad[at] = found
+        # Einasto's names leave out the word ("Leo A", "Shapley").
         common = [
-            p.supercluster.name for p in self.superclusters.placed(self.source.name)
+            f"{p.supercluster.name} Supercluster" if p.supercluster.name else None
+            for p in self.superclusters.placed(self.source.name)
         ]
         names = [
             given if given and (found is None or is_designation(found)) else name

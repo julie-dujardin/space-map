@@ -13,6 +13,7 @@ from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.constants.galaxies.literature import LOCAL_GROUP
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
@@ -26,10 +27,11 @@ from space_map_data.extrasolar.galaxies.sources.groups import (
     group_names,
 )
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
-from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC
+from space_map_data.extrasolar.galaxies.tree import CMB, HELIOCENTRIC
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.tables import (
     COSMICFLOWS_4_GROUPS,
+    CROSS_ID,
     GALAXY_GROUP,
     KOURKCHI_TULLY_2017,
     METADATA,
@@ -113,7 +115,10 @@ def kt17_galaxy(pgc: int, group: int, ra: float = 0.0, dec: float = 5.0) -> str:
     )
 
 
-def t15_group(pgc: int, nest: int, members: int, sgl: float, sgb: float) -> str:
+def t15_group(
+    pgc: int, nest: int, members: int, sgl: float, sgb: float, velocity: int = 6500
+) -> str:
+    """A group of T15 table 3 at an adjusted CMB velocity in km/s."""
     return put(
         90,
         {
@@ -123,6 +128,7 @@ def t15_group(pgc: int, nest: int, members: int, sgl: float, sgb: float) -> str:
             14: f"{pgc:>7}",
             22: f"{sgl:8.4f}",
             31: f"{sgb:8.4f}",
+            46: f"{velocity:>5}",
             58: f"{300:>4}",
             63: f"{0.271:5.3f}",
             74: "0.171E+14",
@@ -221,7 +227,7 @@ class TestHecate:
             pytest.approx(4.36),
             None,
         )
-        assert other["name"] == "PGC000004"
+        assert other["name"] == "PGC 4"
         assert other["w1_mag"] == pytest.approx(13.256657)
         assert other["w1_mag_error"] == pytest.approx(0.00742)
         assert (other["g_mag"], other["r_mag"]) == (
@@ -458,7 +464,9 @@ class TestSimbadGroups:
             ("NVSS J130919-013720", None),
             ("GALEXASC J000001.00+000001.0", None),
             ("6dF J0000010-000001", None),
-            ("UGCA 86", None),
+            ("UGCA 86", "UGCA 86 Group"),
+            ("Mrk 421", "Mrk 421 Group"),
+            ("MRSS 123-456789", None),
             (None, None),
         ],
     )
@@ -488,23 +496,42 @@ class TestGroupReaders:
         assert group.mass == pytest.approx(10**12.5)
         assert group.radius == pytest.approx(0.512)
 
-    def test_tully_2015_takes_the_mean_velocity(self, tmp_path):
-        write_gz(tmp_path / "table3.dat.gz", [t15_group(44715, 100001, 2, 89.6, 8.1)])
+    def test_tully_2015_takes_its_galaxies_median_redshift(self, tmp_path):
+        # A member's heliocentric velocity far off, as NGC 6051's, moves nothing.
+        write_gz(
+            tmp_path / "table3.dat.gz",
+            [
+                t15_group(44715, 100001, 3, 89.6, 8.1),
+                t15_group(500, 100002, 2, 60.0, 10.0),
+            ],
+        )
         write_gz(
             tmp_path / "table5.dat.gz",
             [
-                t15_galaxy(44715, 100001, 44715, 6000),
+                t15_galaxy(44715, 100001, 44715, 37670),
                 t15_galaxy(44628, 100001, 44715, 7000),
+                t15_galaxy(44700, 100001, 44715, 7100),
+                t15_galaxy(500, 100002, 500, 9000),
+                t15_galaxy(501, 100002, 500, 9100),
             ],
         )
-        (group,) = tully.read_t15_groups(tmp_path)
-        assert group.velocity == 6500
-        assert group.mass == pytest.approx(1.71e13)
-        assert group.radius == pytest.approx(0.271)
+        given = {44715: 0.02, 44628: 0.03, 44700: 0.025}
+
+        def redshift_of(pgc):
+            return np.array([given.get(p, np.nan) for p in pgc.tolist()])
+
+        first, second = tully.read_t15_groups(redshift_of, tmp_path)
+        assert first.frame == CMB
+        assert first.velocity == pytest.approx(0.025 * C)
+        assert first.mass == pytest.approx(1.71e13)
+        assert first.radius == pytest.approx(0.271)
+        # No galaxy has a redshift: table 3's velocity, unadjusted.
+        assert second.frame == CMB
+        assert second.velocity == pytest.approx(tully.unadjusted(np.array([6500.0]))[0])
         found = tully.t15_listing(tmp_path)
-        assert found.groups.tolist() == [44715, 44715]
+        assert found.groups.tolist() == [44715, 44715, 44715, 500, 500]
         assert found.velocity is not None
-        assert found.velocity.tolist() == [6000, 7000]
+        assert found.velocity.tolist() == [37670, 7000, 7100, 9000, 9100]
 
     def test_a_group_of_one_galaxy_has_no_dispersion(self, tmp_path):
         # KT17 lists one galaxy of group 100, another catalogue a second.
@@ -518,6 +545,52 @@ class TestGroupReaders:
         assert table["velocity_dispersion"].to_pylist() == [None]
         assert table["radius"].to_pylist() == pytest.approx([5.12e5])
         assert table["radius_definition"].to_pylist() == [SECOND_TURNAROUND]
+
+
+def test_a_galaxy_row_takes_the_pgc_number_it_claims_else_its_link_gives():
+    idents = Idents.of(
+        spelling(pa.array([], pa.string())),
+        np.zeros(0, np.int64),
+        np.array([1100, 1101, 1300]),
+        np.array([100, 101, 300]),
+        pa.table(
+            {
+                "oid": pa.array([], pa.int64()),
+                "main_id": pa.array([], pa.string()),
+                "otype": pa.array([], pa.string()),
+                "ra": pa.array([], pa.float64()),
+                "dec": pa.array([], pa.float64()),
+            }
+        ),
+        np.zeros(0, np.int64),
+    )
+
+    def ids(*given):
+        return [
+            dict(zip(CROSS_ID.names, (catalogue, release, str(value))))
+            for catalogue, release, value in given
+        ] or None
+
+    oid, pgc = ("simbad", "oid"), ("pgc", "leda")
+    table = pa.table(
+        {
+            "claims": pa.array(
+                [ids((*pgc, 7)), None, None, None, None], pa.list_(CROSS_ID)
+            ),
+            "links": pa.array(
+                [
+                    ids((*oid, 1100)),
+                    ids((*oid, 1101)),
+                    ids((*oid, 1100), (*oid, 1300)),
+                    ids((*oid, 9999)),
+                    None,
+                ],
+                pa.list_(CROSS_ID),
+            ),
+        }
+    )
+    # Two objects, or an object with no PGC number, give none.
+    assert galaxy_ingest._pgc_numbers(table, idents).tolist() == [7, 101, 0, 0, 0]
 
 
 def ingest_groups(
@@ -643,6 +716,15 @@ class TestOneGroupId:
             {group, id_of(root, t15, 300), id_of(root, cf4, 400)}
         )
         assert groups[id_of(root, t15, 300)]["centre_source"] == TULLY_2015
+        # T15 group 300 is at the median CMB z of its table 5 galaxies, as
+        # HECATE gives them.
+        cmb = cosmology.cmb_redshift(
+            np.array([3200, 9000, 9100]) / C,
+            np.array([20.0, 30.0, 40.0]),
+            np.array([5.0, 5.0, 5.0]),
+        )
+        assert groups[id_of(root, t15, 300)]["z"] == pytest.approx(np.median(cmb))
+        assert groups[id_of(root, t15, 300)]["z_frame"] == CMB
 
     def test_members_follow_the_first_catalogue(self, root, ingested):
         catalogues, meta, groups, *_ = ingested

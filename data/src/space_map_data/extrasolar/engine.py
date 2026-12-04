@@ -109,7 +109,15 @@ from space_map_data.extrasolar.ids import (
     serial_of,
     table_of,
 )
-from space_map_data.extrasolar.match import Matcher, Pairs, assign, excluded_pairs
+from space_map_data.extrasolar.match import (
+    CLUSTER_KIND,
+    GALAXY_KIND,
+    GROUP_KIND,
+    Matcher,
+    Pairs,
+    assign,
+    excluded_pairs,
+)
 from space_map_data.extrasolar.registry import (
     ALIAS,
     CLAIM,
@@ -245,6 +253,9 @@ RUN_XIDS = pa.schema(
 # ids that nothing holds, those that move to it, and the linked ids that
 # nothing holds.
 CLAIM_DIR, MOVE_DIR, LINK_DIR = "claims", "moves", "links"
+# The kinds of source whose rows in two regions can give one id, as the
+# cluster rows that claim one group.
+_ACROSS_REGIONS = frozenset({GALAXY_KIND, GROUP_KIND, CLUSTER_KIND})
 CLAIM_MISSES = pa.schema(
     [
         ("row", pa.int64()),
@@ -2399,16 +2410,28 @@ class IngestRun:
         An id that rows of the pass give to two objects goes to the first of
         them. Claims and moves come before links, then the regions in order.
         An id that a row gives twice, as a claim and as a link, is kept once.
-        Only the ids of the whole pass are in memory, not its rows.
+        A source of _ACROSS_REGIONS is checked over the whole pass. Any other
+        source is checked region by region, so a Gaia release switch, with
+        tens of millions of claimed ids, holds one region's ids at a time.
         """
         if state.pair_rows:
             self._assign_pairs(state)
         # The pass state stays for the commit, and these hold a key per row.
         state.claimed.clear()
         state.took.clear()
+        regions = sorted(state.regions)
+        if state.source.kind in _ACROSS_REGIONS:
+            self._write_given(state, regions)
+        else:
+            for region in regions:
+                self._write_given(state, [region])
+        if state.shaped:
+            self._write_shapes(state)
+
+    def _write_given(self, state: PassState, regions: list[int]) -> None:
+        """Record the ids that the rows of `regions` give, each id once."""
         source = state.source
         groups = (("2", (CLAIM_DIR, MOVE_DIR)), ("3", (LINK_DIR,)))
-        regions = sorted(state.regions)
         names, keys = [], []
         for _, kinds in groups:
             for region in regions:
@@ -2442,8 +2465,6 @@ class IngestRun:
                     if not kept.all():
                         xids = xids.filter(pa.array(kept))
                     self._write_xids(state, region, [xids], part)
-        if state.shaped:
-            self._write_shapes(state)
 
     def _given_ids(
         self, state: PassState, region: int, kinds: tuple[str, ...], log: bool = False

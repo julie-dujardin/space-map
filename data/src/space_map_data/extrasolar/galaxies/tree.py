@@ -7,9 +7,10 @@ rows of the run, then in the cross ids of this ingest's Metadata. A child
 that no ID holds and whose `Parents` gives its place is the galaxy at that
 place (`place_children`). The fallback `Parents` come after all others. An
 ID takes its parent from the first `Parents` that reaches one. A new link
-that closes a loop is dropped, so a later `Parents` can give that ID its
-parent. A star of a system gives its parent to the root of the system, so
-the system is the member and its stars reach the cluster through `system`.
+whose chain of parents loops or runs past MAX_DEPTH is dropped, so a later
+`Parents` can give that ID its parent. A star of a system gives its parent
+to the root of the system, so the system is the member and its stars reach
+the cluster through `system`.
 
 The extension patches Metadata `parent`, and the `members` and the adopted
 distance of Redshift, Population and Galaxy group rows (`distance.py`). A
@@ -182,7 +183,7 @@ def check_frames(frames: pa.Array | pa.ChunkedArray, where: str = "") -> None:
         )
 
 
-def _cmb_redshift(rows: pa.Table) -> np.ndarray:
+def cmb_redshifts(rows: pa.Table) -> np.ndarray:
     """The CMB-frame z of each row, NaN where it has no z or no frame."""
     check_frames(rows["z_frame"])
     z = floats(rows, "z")
@@ -211,7 +212,7 @@ def place_children(
         return out
     z = cosmology.cmb_redshift(floats(places, "z"), ra, dec)
     key_ra, key_dec = floats(galaxies, "ra")[free], floats(galaxies, "dec")[free]
-    key_z = _cmb_redshift(galaxies)[free]
+    key_z = cmb_redshifts(galaxies)[free]
     radius = PLACE_MATCHER.radius(np.array([PLACE_ERROR]), np.array([np.nan]))[0]
     found = KDTree(cosmology.unit_vectors(key_ra, key_dec)).query_ball_point(
         cosmology.unit_vectors(ra[known], dec[known]),
@@ -652,7 +653,7 @@ def _redshift(rows: pa.Table, flow: FlowModel | None, bias: distance.Bias) -> Ca
         flow,
         floats(rows, "ra"),
         floats(rows, "dec"),
-        _cmb_redshift(rows),
+        cmb_redshifts(rows),
         floats(rows, "z_error"),
         distance.REDSHIFT,
         bias=bias,

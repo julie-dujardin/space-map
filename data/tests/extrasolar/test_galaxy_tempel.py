@@ -1,6 +1,7 @@
 """Tempel 2017 groups and the AllWISE W1 of survey galaxies."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -84,7 +85,7 @@ GROUP_HEADER = [
 ]
 
 
-def tsv(path: Path, header: list[str], rows: list[list[object]]) -> None:
+def tsv(path: Path, header: list[str], rows: Sequence[Sequence[object]]) -> None:
     """A VizieR ASU TSV file."""
     lines = [
         "#",
@@ -220,6 +221,66 @@ class TestReader:
         assert table["name"].to_pylist() == [None, "LEDA 200 Group"]
         (table,) = tempel.TempelGroups(membership(), directory).batches(no_idents())
         assert table["name"].to_pylist() == [None, None]
+
+    def test_a_catalogue_whose_galaxies_are_all_listed(self, tmp_path):
+        found = tmp_path / "tempel"
+        found.mkdir()
+        tsv(
+            found / "galaxies.tsv",
+            GALAXY_HEADER,
+            [member(1, 1, 2, 1, 100), member(2, 1, 2, 2, 101)],
+        )
+        tsv(
+            found / "groups.tsv",
+            GROUP_HEADER,
+            [[1, 2, 10.01, 5.0, cmb(101), 120.0, 0.2, 5.0, 0.3]],
+        )
+        (table,) = tempel.TempelGroups(membership(), found).batches(no_idents())
+        assert table["name"].to_pylist() == [None]
+
+    def test_a_group_is_named_after_its_own_brightest_galaxy(self, tmp_path):
+        # Group 4's brightest galaxy (PGC 101) is in KT17's group 100, which
+        # the larger group 1 joins, so group 4 is its own and PGC 200 names it.
+        found = tmp_path / "tempel"
+        found.mkdir()
+        tsv(
+            found / "galaxies.tsv",
+            GALAXY_HEADER,
+            [
+                member(1, 1, 2, 1, 100),
+                member(2, 1, 2, 2, 102),
+                member(8, 4, 3, 1, 101),
+                member(9, 4, 3, 2, 200),
+                member(10, 4, 3, 3, 201),
+            ],
+        )
+        tsv(
+            found / "groups.tsv",
+            GROUP_HEADER,
+            [
+                [1, 5, 10.01, 5.0, cmb(101), 120.0, 0.2, 5.0, 0.3],
+                [4, 3, 15.0, 5.0, cmb(201), 150.0, 0.3, 9.0, 0.4],
+            ],
+        )
+        basic = pa.table(
+            {
+                "oid": pa.array([1, 2], pa.int64()),
+                "main_id": ["NGC 1", "LEDA  200"],
+                "otype": ["G", "G"],
+                "ra": [10.01, 20.0 + 1 / 3600],
+                "dec": [5.0, 5.0],
+            }
+        )
+        idents = Idents.of(
+            spelling(pa.array([], pa.string())),
+            *(np.zeros(0, np.int64),) * 3,
+            basic,
+            np.zeros(0, np.int64),
+        )
+        groups = tempel.TempelGroups(membership(), found)
+        assert groups.matched().joins.tolist() == [100, 0]
+        (table,) = groups.batches(idents)
+        assert table["name"].to_pylist() == [None, "LEDA 200 Group"]
 
     def test_a_survey_designation_names_no_group(self, directory):
         basic = pa.table(
@@ -631,10 +692,103 @@ class TestClusterTiers:
         )
         assert found.tolist() == [0, 8]
 
+    def test_another_group_inside_a_cluster_is_its_member(self, root, backup, tmp_path):
+        # ACO 20 is KT17's group 100; Tempel group 2, of five galaxies that no
+        # listing lists, is inside its R500 at its redshift.
+        hecate_dir = tmp_path / "hecate"
+        hecate_dir.mkdir()
+        write_gz(
+            hecate_dir / "hecate.dat.gz",
+            [hecate_line(pgc, ra, dec, v) for pgc, ra, dec, v in GALAXIES],
+        )
+        tempel_dir = tmp_path / "tempel"
+        tempel_dir.mkdir()
+        z = PLACE[101][2]
+        tsv(
+            tempel_dir / "galaxies.tsv",
+            GALAXY_HEADER,
+            [
+                member(1, 1, 2, 1, 100),
+                member(2, 1, 2, 2, 102),
+                *(
+                    [10 + at, 2, 5, at + 1, z, 0.00002, 10.10 + at / 100, 5.05]
+                    for at in range(5)
+                ),
+                # Group 5, of two galaxies, is no cluster but is inside ACO 30.
+                *(
+                    [20 + at, 5, 2, at + 1, z, 0.00002, 30.02 + at / 100, 5.0]
+                    for at in range(2)
+                ),
+            ],
+        )
+        tsv(
+            tempel_dir / "groups.tsv",
+            GROUP_HEADER,
+            [
+                [1, 2, 10.01, 5.0, cmb(101), 120.0, 0.2, 5.0, 0.3],
+                [2, 5, 10.12, 5.05, cmb(101), 150.0, 0.3, 9.0, 0.4],
+                [5, 2, 30.025, 5.0, cmb(101), 90.0, 0.1, 1.0, 0.2],
+            ],
+        )
+        abell_dir = tmp_path / "abell"
+        abell_dir.mkdir()
+        write_gz(
+            abell_dir / "table3.dat.gz",
+            [
+                abell_line(20, "00 40.0", "+05 00", cmb(101), 50),
+                abell_line(30, "02 00.0", "+05 00", cmb(101), 50),
+            ],
+        )
+        write_gz(abell_dir / "table4.dat.gz", [])
+        write_gz(abell_dir / "table5.dat.gz", [])
+        given = membership()
+        groups = GroupCatalogue(
+            given,
+            tully.KT17_NAME,
+            tully.KT17_SOURCE,
+            lambda: [Group(100, 2, 10.005, 5.0, SPEED + 25, HELIOCENTRIC)],
+        )
+        tempel_groups = tempel.TempelGroups(given, tempel_dir)
+        cluster_catalogues = clusters.GalaxyClusters(
+            given,
+            (groups,),
+            ((clusters.ABELL_SOURCE, partial(clusters.read_abell, abell_dir)),),
+            tempel_groups,
+        ).catalogues()
+        catalogues = (Hecate(hecate_dir), groups, tempel_groups, *cluster_catalogues)
+        with IngestRun.start(root, backup) as run:
+            run.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
+            tree = galaxy_ingest.add_passes(
+                run,
+                True,
+                galaxy_ingest.prepare(
+                    catalogues, [], lambda families, names: no_idents()
+                ),
+            )
+            tree.flow = lambda: NO_FLOW
+            run.commit()
+        meta = {row["id"]: row for row in table_rows(root, METADATA.slug).to_pylist()}
+        cluster = id_of(root, clusters.ABELL_SOURCE, "ACO 20")
+        assert cluster == id_of(root, tully.KT17_SOURCE, 100)
+        twin = id_of(root, tempel.SOURCE, 2)
+        assert twin not in (0, cluster)
+        assert meta[twin]["parent"] == cluster
+        # A cluster that is no group takes its member groups too.
+        assert meta[id_of(root, tempel.SOURCE, 5)]["parent"] == id_of(
+            root, clusters.ABELL_SOURCE, "ACO 30"
+        )
+
     def test_a_small_group_is_no_cluster(self, directory, monkeypatch):
-        found = tempel.TempelGroups(membership(), directory)
-        # Group 1 joins a Tully group, and group 3 mints nothing.
-        assert found.cluster_candidates()["GroupID"].tolist() == [2]
-        # Table 2 gives group 2 five galaxies.
-        monkeypatch.setattr(tempel, "CLUSTER_MIN_MEMBERS", 6)
-        assert found.cluster_candidates()["GroupID"].tolist() == []
+        given = membership()
+        found = clusters.GalaxyClusters(
+            given, (), (), tempel.TempelGroups(given, directory)
+        )
+        # No Tully catalogue is given. Group 1 joins a Tully group, and group 3
+        # mints nothing.
+        _, places = found._group_places()
+        assert [claim[2] for claim in places.claims] == ["2"]
+        # Table 2 gives group 2 five galaxies: a cluster's member only.
+        assert places.can_be.tolist() == [True]
+        monkeypatch.setattr(clusters, "CLUSTER_MIN_MEMBERS", 6)
+        _, places = found._group_places()
+        assert places.can_be.tolist() == [False]

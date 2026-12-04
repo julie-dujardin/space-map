@@ -31,6 +31,8 @@ from space_map_data.extrasolar.tables import (
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
     BINARY_ORBIT,
+    COSMICFLOWS_4,
+    COSMICFLOWS_4_GROUPS,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
     HUNT_REFFERT_CLUSTERS,
@@ -82,6 +84,7 @@ _CATALOGUE_OF_PASS = {
     MSCC_CLUSTERS: MSCC,
     SSCC: MSCC,
     KOURKCHI_TULLY_ASSOCIATIONS: KOURKCHI_TULLY_2017,
+    COSMICFLOWS_4_GROUPS: COSMICFLOWS_4,
 }
 # Groups of the star tables that a pass carries for a catalogue of their own,
 # which the star panels credit apart.

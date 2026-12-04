@@ -21,6 +21,7 @@ from typing import NamedTuple, Protocol
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 
 from space_map_data.constants.galaxies.literature import GALAXIES, galaxy_qids
 from space_map_data.download.providers.catalogues import wikidata_simbad
@@ -28,7 +29,12 @@ from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadI
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
 from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
-from space_map_data.extrasolar.galaxies.idents import Idents, group_parents
+from space_map_data.extrasolar.galaxies.idents import (
+    PGC,
+    SIMBAD_OID,
+    Idents,
+    group_parents,
+)
 from space_map_data.extrasolar.galaxies.items import item_rows, linked_objects
 from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.galaxies.sources import (
@@ -41,7 +47,7 @@ from space_map_data.extrasolar.galaxies.sources import (
 from space_map_data.extrasolar.galaxies.sources.allwise import Allwise
 from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
 from space_map_data.extrasolar.galaxies.sources.desi import Desi
-from space_map_data.extrasolar.galaxies.sources.groups import Membership
+from space_map_data.extrasolar.galaxies.sources.groups import GroupCatalogue, Membership
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
@@ -54,6 +60,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     GalaxyTreeExtension,
     Parents,
     Systems,
+    cmb_redshifts,
     parent_links,
 )
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
@@ -178,7 +185,17 @@ def prepare(
         for family in families
     }
     cluster_ingest.match(found, read)
-    batches = [_held(c.batches(read[c.families])) for c in found]
+    batches: list[list[pa.Table] | RegionBatches] = []
+    given_redshifts: set[int] = set()
+    for catalogue in found:
+        # The galaxy catalogues come first in pass order, so their rows give
+        # the groups and Tempel's listed galaxies their redshifts.
+        if isinstance(catalogue, GroupCatalogue | TempelGroups):
+            membership = catalogue.membership
+            if id(membership) not in given_redshifts:
+                given_redshifts.add(id(membership))
+                membership.set_redshifts(*galaxy_redshifts(found, batches, read))
+        batches.append(_held(catalogue.batches(read[catalogue.families])))
     tables: dict[frozenset[str], list[pa.Table]] = {family: [] for family in families}
     ra: list[np.ndarray] = [np.zeros(0)]
     dec: list[np.ndarray] = [np.zeros(0)]
@@ -201,6 +218,63 @@ def prepare(
         item_rows(items, read[family], linked, galaxy_qids()) for family in families
     ]
     return Prepared(found, batches, nuclei, _first_of_each_item(rows))
+
+
+def galaxy_redshifts(
+    found: Sequence[Catalogue],
+    batches: Sequence[list[pa.Table] | RegionBatches],
+    read: dict[frozenset[str], Idents],
+) -> tuple[np.ndarray, np.ndarray]:
+    """The PGC numbers and the CMB z of the galaxies of the catalogues whose
+    home is Redshift, from the first in pass order that gives a galaxy a z,
+    as the Redshift table takes it. A row's PGC number is its claim, else the
+    one PGC number of the SIMBAD object that it links. The surveys name no
+    PGC number."""
+    pgc: list[np.ndarray] = [np.zeros(0, np.int64)]
+    z: list[np.ndarray] = [np.zeros(0)]
+    for catalogue, given in zip(found, batches):
+        source = catalogue.source
+        if source.home != REDSHIFT_TABLE or isinstance(given, RegionBatches):
+            continue
+        idents = read[catalogue.families]
+        for table in given:
+            numbers = _pgc_numbers(table, idents)
+            cmb = cmb_redshifts(table)
+            keep = (numbers > 0) & np.isfinite(cmb)
+            pgc.append(numbers[keep])
+            z.append(cmb[keep])
+    numbers, first = np.unique(np.concatenate(pgc), return_index=True)
+    logger.info("Galaxy groups: %d PGC galaxies have a redshift", numbers.size)
+    return numbers, np.concatenate(z)[first]
+
+
+def _pgc_numbers(table: pa.Table, idents: Idents) -> np.ndarray:
+    """The PGC number of each row, 0 for none."""
+    out = np.zeros(table.num_rows, np.int64)
+    for column, release in (("links", SIMBAD_OID), ("claims", PGC)):
+        if column not in table.column_names:
+            continue
+        lists = table[column].combine_chunks()
+        flat = pc.list_flatten(lists)
+        row = pc.list_parent_indices(lists).to_numpy()
+        mine = pc.and_(
+            pc.equal(flat.field("catalogue"), release[0]),
+            pc.equal(flat.field("release"), release[1]),
+        ).to_numpy(zero_copy_only=False)
+        row = row[mine]
+        ids = flat.field("catalogue_id").to_numpy(zero_copy_only=False)[mine]
+        ids = ids.astype(np.int64)
+        if column == "links":
+            # A row that links one object with one PGC number.
+            single = np.bincount(row, minlength=table.num_rows)[row] == 1
+            low = np.searchsorted(idents.pgc_oid, ids, "left")
+            high = np.searchsorted(idents.pgc_oid, ids, "right")
+            single &= high - low == 1
+            out[row[single]] = idents.pgc[low[single]]
+        else:
+            # A claim comes before a link.
+            out[row] = ids
+    return out
 
 
 def _held(batches: Iterable[pa.Table]) -> list[pa.Table] | RegionBatches:

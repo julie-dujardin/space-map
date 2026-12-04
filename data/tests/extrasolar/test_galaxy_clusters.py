@@ -630,6 +630,33 @@ class TestR500:
         )
         assert found.tolist() == [2]
 
+    def test_a_cluster_that_holds_a_group_takes_the_others_inside_it(self):
+        matcher = GalaxyClusterMatcher()
+        matcher.match(
+            "first",
+            ("first", "1"),
+            rows_of(["a", "b"], [10.0, 50.0], [0.0, 0.0], [0.02, 0.02], [1.0, np.nan]),
+        )
+        # Inside a; at a's place but another redshift; at b, which holds no
+        # group; beyond a's R500; inside b's group radius were b to hold one.
+        found = matcher.more_groups(
+            np.array([True, False]),
+            np.array([1.0, 2.0]),
+            np.array([10.01, 10.01, 50.01, 12.0]),
+            np.zeros(4),
+            np.array([0.02, 0.04, 0.02, 0.02]),
+        )
+        assert found.tolist() == [0, -1, -1, -1]
+        # A cluster with no R500 reaches as far as its group's radius.
+        found = matcher.more_groups(
+            np.array([False, True]),
+            np.array([np.nan, 2.0]),
+            np.array([51.0]),
+            np.zeros(1),
+            np.array([0.02]),
+        )
+        assert found.tolist() == [1]
+
 
 class TestSuperclusters:
     """A later supercluster is an earlier one when a row names it or when
@@ -805,8 +832,8 @@ class TestSuperclusters:
         (table,) = catalogue.batches(idents)
         assert table["name"].to_pylist() == [
             "Coma Supercluster",
-            "Ursa Majoris",
-            "Leo",
+            "Ursa Majoris Supercluster",
+            "Leo Supercluster",
             "SCl 4",
         ]
 

@@ -22,10 +22,11 @@ it. A cluster of galaxies can be such a group of CLUSTER_MIN_MEMBERS or
 more galaxies (`clusters.GalaxyClusters`).
 
 Table 1 names no PGC number, so each member links to the galaxy at its
-place (`Parents.places`). A group of its own takes the name of its brightest
-galaxy ("LEDA 1507140 Group"): SIMBAD's main identifier of the galaxy within
-`surveys.TWIN_RADIUS` of it, when that names a group (`rows.group_name`),
-else no name.
+place (`Parents.places`). A group of its own takes the name of the brightest
+of its own galaxies ("LEDA 1507140 Group"): SIMBAD's main identifier of the
+galaxy within `surveys.TWIN_RADIUS` of it, when that names a group
+(`rows.group_name`), else no name. Its brightest galaxy can be a listed
+galaxy, which is in the listing's group and so names no Tempel group.
 
 Licence: none stated. The makers are in Estonia, so the EU database right
 covers it. Cite Tempel et al. 2017 (A&A 602, A100).
@@ -194,12 +195,10 @@ class TempelGroups:
         )
         return Matched(galaxies, groups, listed, joins, own)
 
-    def cluster_candidates(self) -> dict[str, np.ndarray]:
-        """The columns of table 2 of the groups of their own that a cluster can
-        be: those of CLUSTER_MIN_MEMBERS or more galaxies."""
+    def own_groups(self) -> dict[str, np.ndarray]:
+        """The columns of table 2 of the groups of their own."""
         matched = self.matched()
-        keep = matched.own & (matched.groups["Ngal"] >= CLUSTER_MIN_MEMBERS)
-        return {name: values[keep] for name, values in matched.groups.items()}
+        return {name: values[matched.own] for name, values in matched.groups.items()}
 
     def names(self) -> pa.Array:
         return pa.array([], pa.string())
@@ -248,14 +247,19 @@ class TempelGroups:
     def _names(
         self, idents: Idents, ids: np.ndarray, joined: np.ndarray
     ) -> list[str | None]:
-        """The name of each group of `ids` that joins no group, after its
-        brightest galaxy; None for a group that joins one, whose catalogue
-        names it."""
-        galaxies = self.matched().galaxies
-        first = np.flatnonzero(galaxies.rank == 1)
-        order = np.argsort(galaxies.groups[first])
-        listed = find_sorted(galaxies.groups[first][order], ids)
-        at = first[order][np.maximum(listed, 0)]
+        """The name of each group of `ids` that joins no group, after the
+        brightest of its own galaxies; None for a group that joins one, whose
+        catalogue names it."""
+        matched = self.matched()
+        galaxies = matched.galaxies
+        # A galaxy that a listing lists is in that listing's group.
+        own = np.flatnonzero(~matched.listed)
+        if not own.size:
+            return [None] * ids.size
+        own = own[np.lexsort((galaxies.rank[own], galaxies.groups[own]))]
+        keys, first = np.unique(galaxies.groups[own], return_index=True)
+        listed = find_sorted(keys, ids)
+        at = own[first][np.maximum(listed, 0)]
         oids = idents.nearest(galaxies.ra[at], galaxies.dec[at], TWIN_RADIUS)
         oids[(listed < 0) | joined] = 0
         names = [rows.group_name(found) for found in idents.main_ids(oids)]

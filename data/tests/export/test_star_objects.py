@@ -34,7 +34,9 @@ from space_map_data.extrasolar.tables import CROSS_ID
 from tests.extrasolar.export_registry import (
     Held,
     Node,
+    cluster,
     galaxy,
+    group,
     planet,
     star,
     write_registry,
@@ -458,6 +460,19 @@ class TestGalaxyEntries:
                 milky_way, "Milky Way", "Q321", None, "galaxy", galaxy="milky-way"
             ),
             StarObject(other, "Other", None, None, "galaxy", galaxy="other"),
+        ]
+
+    def test_a_star_cluster_and_a_group_of_the_registry(self, tmp_path):
+        built = write_registry(
+            tmp_path / "reg",
+            [star(10.0, 10.0)],
+            clusters=[cluster(56.75, 24.1, 136.0) | {"_qid": "Q11"}],
+            groups=[group(11.0, 41.0, 760_000.0) | {"_qid": "Q12"}],
+        )
+        found, _ = read_extrasolar_objects(built.root)
+        assert sorted((entry.qid, entry.object_type) for entry in found) == [
+            ("Q11", "star_cluster"),
+            ("Q12", "galaxy_group"),
         ]
 
 

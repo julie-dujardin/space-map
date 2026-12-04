@@ -24,6 +24,7 @@ from space_map_data.extrasolar.galaxies.idents import Idents, Linked
 from space_map_data.extrasolar.galaxies.sources.surveys import TWIN_RADIUS
 from space_map_data.extrasolar.galaxies.tree import check_frames
 from space_map_data.extrasolar.match import GalaxyMatcher
+from space_map_data.extrasolar.sources.simbad import GENITIVE, GREEK, NOMINATIVE
 from space_map_data.extrasolar.tables import (
     GALAXY_GROUP,
     METADATA,
@@ -69,14 +70,16 @@ MATCHER = GalaxyMatcher(n_sigma=3.0, reach=MATCH_ERROR, blind_error=BLIND_ERROR)
 _SIMBAD_NAME = re.compile(r"^NAME\s+")
 _SPACES = re.compile(r"\s+")
 # The catalogues whose designation of a galaxy names a group after it, as
-# SIMBAD spells them: Messier, NGC, IC, UGC, ESO, MCG, CGCG and Zwicky (Z),
-# and the PGC (LEDA in SIMBAD). Survey designations (2MASX, SDSS, WISEA,
-# NVSS, 6dF ...) name no group.
+# SIMBAD spells them: Messier, NGC, IC, UGC, UGCA, Markarian, ESO, MCG, CGCG
+# and Zwicky (Z), and the PGC (LEDA in SIMBAD). Survey designations (2MASX,
+# SDSS, WISEA, NVSS, 6dF ...) name no group.
 GROUP_NAMING_CATALOGUES = (
     "M",
     "NGC",
     "IC",
     "UGC",
+    "UGCA",
+    "Mrk",
     "ESO",
     "MCG",
     "CGCG",
@@ -85,6 +88,35 @@ GROUP_NAMING_CATALOGUES = (
     "LEDA",
 )
 _GROUP_NAMING = re.compile(rf"^(?:{'|'.join(GROUP_NAMING_CATALOGUES)})\s*[-+]?\d")
+# Catalogues whose numbers SIMBAD writes with no zero padding. A catalogue
+# such as HyperLEDA or NED pads them ("NGC 0296") or writes no space
+# ("PGC3115147").
+_UNPADDED = re.compile(r"^(NGC|IC|UGC|UGCA|PGC|LEDA|AGC|Mrk)\s*0*(\d+)([A-Za-z]?)$")
+_UNPADDED_ESO = re.compile(r"^ESO\s*0*(\d+)[-\s]0*(\d+)([A-Za-z]?)$")
+# An acronym with no space before the J of its coordinates ("SDSSJ025957.65").
+_SURVEY_J = re.compile(r"^(\d?[A-Z]{2,}[A-Z\d]*?)J(\d{4})")
+# A Greek letter (a symbol, a word or SIMBAD's abbreviation) before a
+# constellation abbreviation or genitive, as in "beta Pic Moving Group".
+_GREEK_NAMES = list(GREEK.values())
+_GREEK_OF = {
+    **{key.rstrip(".").casefold(): name for key, name in GREEK.items()},
+    **{name.casefold(): name for name in _GREEK_NAMES},
+    **dict(zip("αβγδεζηθικλμνξοπρστυφχψω", _GREEK_NAMES)),
+}
+_GENITIVE_OF = {**GENITIVE, **{name: name for name in GENITIVE.values()}}
+_BAYER = re.compile(
+    r"(?<![^\W\d_])(?P<letter>(?i:{}))(?P<index>\d{{0,2}}) (?P<con>{})(?![^\W\d_])".format(
+        "|".join(sorted(_GREEK_OF, key=len, reverse=True)),
+        "|".join(sorted(_GENITIVE_OF, key=len, reverse=True)),
+    )
+)
+# SIMBAD's upper-case short form of a supercluster's name ("AQR A SUPERCL",
+# "SUPERCL UMA"). SIMBAD cuts a name at 30 characters, so the word can end
+# anywhere ("PISCIS-AUSTINUS SUPERCLUS").
+_SUPERCLUSTER = re.compile(
+    r"^(?:SUPERCL\s+)?(?P<body>[^a-z]+?)(?:\s+SUPERC[A-Z]*\.?)?$"
+)
+_NOMINATIVE_OF = {key.upper(): name for key, name in NOMINATIVE.items()}
 
 
 def schema(source: Source) -> pa.Schema:
@@ -174,6 +206,43 @@ def main_id(name: str | None) -> str | None:
     return _SPACES.sub(" ", _SIMBAD_NAME.sub("", name)).strip() or None
 
 
+def display_name(name: str | None) -> str | None:
+    """A catalogue name in one style. Designations of _UNPADDED catalogues
+    have no zero padding, a survey acronym has a space before its J, a Greek
+    letter before a constellation is spelled out as in a star's Bayer name
+    ("Beta Pictoris Moving Group"), and SIMBAD's upper-case supercluster form
+    is in words ("Aquarius A Supercluster"). Other names stay as they are."""
+    if not name:
+        return name
+    if found := _UNPADDED.fullmatch(name):
+        return f"{found[1]} {found[2]}{found[3]}"
+    if found := _UNPADDED_ESO.fullmatch(name):
+        return f"ESO {found[1]}-{found[2]}{found[3]}"
+    name = _SURVEY_J.sub(r"\1 J\2", name)
+    name = _BAYER.sub(_bayer, name)
+    if "SUPERC" in name and (found := _SUPERCLUSTER.fullmatch(name)):
+        body = "-".join(
+            " ".join(_NOMINATIVE_OF.get(w, _word(w)) for w in part.split())
+            for part in found["body"].split("-")
+        )
+        return f"{body} Supercluster"
+    return name
+
+
+def _word(word: str) -> str:
+    return word.capitalize() if word.isalpha() and len(word) > 1 else word
+
+
+def _bayer(found: re.Match) -> str:
+    # The regex matches without case in its own way: "İota" matches "iota",
+    # but its casefold is no key.
+    letter = _GREEK_OF.get(found["letter"].casefold())
+    if letter is None:
+        return found[0]
+    index = str(int(found["index"])) if found["index"] else ""
+    return f"{letter}{index} {_GENITIVE_OF[found['con']]}"
+
+
 def group_name(galaxy: str | None) -> str | None:
     """The name of a group after its brightest galaxy, as the literature
     names groups, from the galaxy's SIMBAD identifier. A galaxy names a
@@ -261,6 +330,7 @@ def finish(
     names = rows[OWN_NAME].to_pylist()
     for at, found in zip(hit.tolist(), idents.main_ids(linked.oid[hit])):
         names[at] = main_id(found) or names[at]
+    names = [display_name(name) for name in names]
     out = rows.drop_columns([NAMES, OWN_NAME])
     out = out.set_column(out.schema.get_field_index("links"), "links", linked.links)
     if "name" in out.column_names:

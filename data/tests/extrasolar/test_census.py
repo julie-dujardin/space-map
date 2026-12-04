@@ -64,6 +64,7 @@ class TestSourceKey:
     def test_another_pass_is_its_catalogue(self):
         assert census.source_key("simbad-hip", "simbad_photometry") == "simbad"
         assert census.source_key("reyle-2021", "distance") == "reyle-2021"
+        assert census.source_key("cosmicflows-4-groups", "group") == "cosmicflows-4"
 
     def test_a_group_of_its_own_catalogue(self):
         assert census.source_key("gaia-dr4", "apogee") == "apogee-dr17"

@@ -40,8 +40,8 @@ logger = logging.getLogger(__name__)
 
 TAP_URL = "https://irsa.ipac.caltech.edu/TAP/sync"
 TABLE = "allwise_p3as_psd"
-# Positions per query. 15,000 in three sky slices took 68 s, inside the TAP
-# helper's timeout.
+# Positions per query. 15,000 in three sky slices took 68 s; at that rate
+# 20,000 take about half the TAP helper's timeout.
 BATCH = 20_000
 # arcsec. The cone of each galaxy, past the reader's MATCH_RADIUS.
 RADIUS = 3.0
