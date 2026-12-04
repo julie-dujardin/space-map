@@ -57,17 +57,21 @@ export interface StarMass {
 	source: StarMassSource;
 }
 
-const FLAME_MASSES = [
-	['mass_flame', 'flags_flame'],
-	['mass_flame_spec', 'flags_flame_spec']
-] as const;
-
 /** Whether FLAME's digit C marks the run's mass as under 0.5 M☉, outside
  *  FLAME's validity. In DR4 every mass under 0.5 M☉ has C 2 or 3, and no
  *  other mass has. */
-function flameBelowRange(row: TableRow, flags: string): boolean {
-	const c = row.text(flags)?.[2];
+function flameOutsideValidity(row: TableRow, run: FlameRun): boolean {
+	const c = row.text(`flags_flame${run}`)?.[2];
 	return c === '2' || c === '3';
+}
+
+/** FLAME's runs, the photometric one first, a run outside its validity
+ *  after the other. The flag digits drop nothing, as "a non-zero flag does
+ *  not mean that the result is bad or should be discarded" (Gaia DR4
+ *  documentation, Sect. 16.3.5.7). */
+export function flameRuns(row: TableRow): FlameRun[] {
+	const runs: FlameRun[] = ['', '_spec'];
+	return runs.sort((a, b) => +flameOutsideValidity(row, a) - +flameOutsideValidity(row, b));
 }
 
 /**
@@ -79,27 +83,22 @@ function flameBelowRange(row: TableRow, flags: string): boolean {
  * systematics of its grid. A paper on the star comes first: a dynamical,
  * eclipsing, asteroseismic or interferometric mass where one exists. Then
  * the planet catalogue's host mass, from a study of that star, such as Mann
- * et al. 2019's relation for M dwarfs. Then FLAME, a grid fit to Gaia's survey
- * parameters, not for a compact star. A FLAME mass outside its validity ranks
- * after the other run's: the flag digits drop nothing, as "a non-zero flag
- * does not mean that the result is bad or should be discarded" (Gaia DR4
- * documentation, Sect. 16.3.5.7). The star mass of `planet`'s fit comes
- * last, so that a planet's host has the mass of the host's own view.
+ * et al. 2019's relation for M dwarfs. Then FLAME, a grid fit to Gaia's
+ * survey parameters, by {@link flameRuns}, not for a compact star. The star
+ * mass of `planet`'s fit comes last, so that a planet's host has the mass of
+ * the host's own view.
  */
 export function starMass(row: TableRow | null, planet: Planet | null = null): StarMass | null {
 	const paper = row && positiveNumber(row, 'mass_literature');
 	if (paper) return { solar: paper, source: 'mass_literature' };
 	const host = row && positiveNumber(row, 'host_mass');
 	if (host) return { solar: host, source: 'host_mass' };
-	const flame =
-		row === null || isCompact(row)
-			? []
-			: FLAME_MASSES.flatMap(([source, flags]) => {
-					const solar = row.number(source);
-					return solar === null ? [] : [{ solar, source, low: flameBelowRange(row, flags) }];
-				});
-	const best = flame.find((x) => !x.low) ?? flame[0];
-	if (best) return { solar: best.solar, source: best.source };
+	if (row !== null && !isCompact(row)) {
+		for (const run of flameRuns(row)) {
+			const solar = row.number(`mass_flame${run}`);
+			if (solar !== null) return { solar, source: `mass_flame${run}` };
+		}
+	}
 	const fit = planet?.values.star_mass;
 	return typeof fit === 'number' && fit > 0 ? { solar: fit, source: 'star_mass' } : null;
 }

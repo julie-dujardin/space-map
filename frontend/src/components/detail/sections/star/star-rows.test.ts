@@ -315,6 +315,12 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 			source: 'host_mass'
 		});
 		expect(rows.surface['Apparent magnitude (V)']).toBe('11.01');
+		// The planet catalogues give no age, so FLAME's fit outside its validity
+		// gives the age and the stage: kept, as no flag drops a value.
+		expect(rows.classification).toMatchObject({
+			'Evolutionary stage': 'Main sequence',
+			Age: '12.58 Ga (10.55–13.46 Ga)'
+		});
 	});
 
 	it('shows a lone available stat without padding', async () => {
@@ -776,6 +782,7 @@ describe("a star's sections", () => {
 		const host = { ...flame, age_flame: null, host_age: 0.4 };
 		expect(section(host, 'classification').Age).toBe('0.4 Ga');
 		expect(tooltip(host)).toBe('Formed 0.4 billion years ago');
+		expect(section({ ...flame, host_age: 0.4 }, 'classification').Age).toBe('0.4 Ga');
 	});
 
 	it('compare a metallicity and a density with the Sun and with materials', () => {
@@ -884,6 +891,32 @@ describe("a star's sections", () => {
 		expect(section(spec, 'classification')).toEqual({
 			'Evolutionary stage': 'Main sequence',
 			Age: '3.90 Ga'
+		});
+	});
+
+	it('take the age and stage of a run outside its validity after the other run', () => {
+		const spec = {
+			mass_flame_spec: 0.97,
+			age_flame_spec: 3.9,
+			evolstage_flame_spec: 300,
+			flags_flame_spec: '0010'
+		};
+		const low = {
+			...flame,
+			mass_flame: 0.3,
+			age_flame: 9,
+			age_flame_lower: null,
+			age_flame_upper: null,
+			evolstage_flame: 600,
+			flags_flame: '1030'
+		};
+		expect(section({ ...low, ...spec }, 'classification')).toMatchObject({
+			'Evolutionary stage': 'Main sequence',
+			Age: '3.90 Ga'
+		});
+		expect(section(low, 'classification')).toMatchObject({
+			'Evolutionary stage': 'Red giant',
+			Age: '9.00 Ga'
 		});
 	});
 

@@ -16,7 +16,13 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
-import { isCompact, starMass, starTeff, type FlameRun } from '#lib/scene/starfield/record.ts';
+import {
+	flameRuns,
+	isCompact,
+	starMass,
+	starTeff,
+	type FlameRun
+} from '#lib/scene/starfield/record.ts';
 import {
 	boundErrors,
 	formatDeclination,
@@ -894,15 +900,15 @@ function pointSourceSections(
 	}
 
 	// TODO: Replace this precedence when the export supplies one canonical stellar fit.
-	const photometricFit = flameRows(ps, u, '');
-	const spectroscopicFit = flameRows(ps, u, '_spec');
-	const fitted = (quantity: keyof FlameRows) =>
-		photometricFit[quantity] ?? spectroscopicFit[quantity];
+	const fits = flameRuns(ps).map((run) => flameRows(ps, u, run));
+	const fitted = (quantity: keyof FlameRows) => fits[0][quantity] ?? fits[1][quantity];
 
+	// The planet catalogue's age comes from a study of the star, so it ranks
+	// before FLAME's grid fit, as the mass does (`starMass`).
 	const classification = rows([
 		row(m.star_stat_spectral_type(), spType),
 		fitted('stage'),
-		fitted('age') ?? hostAgeRow(ps.number('host_age')),
+		hostAgeRow(ps.number('host_age')) ?? fitted('age'),
 		variabilityRow(ps)
 	]);
 
