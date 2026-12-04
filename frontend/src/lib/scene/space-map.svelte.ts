@@ -266,9 +266,8 @@ export interface GoToOptions {
 export interface Arrival {
 	/**
 	 * - `placed`: the object has a place, and the camera is on it or left to the caller.
-	 * - `host`: the map has no place for it at any date. It has the focus, and
-	 *   the camera is on the body it belongs to.
-	 * - `nowhere`: the same, with no such body: the camera stayed where it was.
+	 * - `nowhere`: the map has no place for it at any date. It has the focus,
+	 *   and the camera stayed where it was.
 	 * - `unplaced`: it has a place at other dates and none at this one. It has
 	 *   the focus, and the camera stayed where it was.
 	 * - `missing`: the map has no such object.
@@ -276,12 +275,10 @@ export interface Arrival {
 	 *   place where the export gives it one. Nothing moved but the clock.
 	 * - `superseded`: a later navigation took over before this one moved anything.
 	 */
-	outcome: 'placed' | 'host' | 'nowhere' | 'unplaced' | 'missing' | 'failed' | 'superseded';
+	outcome: 'placed' | 'nowhere' | 'unplaced' | 'missing' | 'failed' | 'superseded';
 	/** What the load failed with, on `failed`. */
 	error?: unknown;
 	body?: PositionedBody;
-	/** The body the camera is on in its stead. */
-	host?: PositionedBody;
 	/** Set when the clock moved: the date it left, and the date it is at. */
 	clockMoved?: { from: number; to: number };
 	/** How long the flight takes, in milliseconds. */
@@ -1043,7 +1040,7 @@ export class SpaceMap {
 	 * place it, then give it the focus and move the camera.
 	 *
 	 * An object with no place takes the focus all the same: it has a page. The
-	 * camera then goes to the body it belongs to, or stays where it is.
+	 * camera stays where it is.
 	 *
 	 * A load that fails is an outcome like the others, not a rejection: most
 	 * callers do not wait on the navigation, and a rejection there is a click
@@ -1158,22 +1155,7 @@ export class SpaceMap {
 			}
 			return { outcome: 'unplaced', body, clockMoved, flightMs: 0 };
 		}
-		const host = this.placedAncestor(body, renderer);
-		if (!host) return { outcome: 'nowhere', body, clockMoved, flightMs: 0 };
-		const flightMs = renderer.panCameraTo(host, this.framing({}, host.data.id));
-		return { outcome: 'host', body, host, clockMoved, flightMs };
-	}
-
-	/** The nearest body `body` hangs off that has a place. */
-	private placedAncestor(body: PositionedBody, renderer: SceneRenderer): PositionedBody | null {
-		const seen = new Set<string>([body.data.id]);
-		let cur = this.ctx.getBody(body.data.parentId);
-		while (cur && !seen.has(cur.data.id)) {
-			if (renderer.placeOf(cur)) return cur;
-			seen.add(cur.data.id);
-			cur = this.ctx.getBody(cur.data.parentId);
-		}
-		return null;
+		return { outcome: 'nowhere', body, clockMoved, flightMs: 0 };
 	}
 
 	/** The renderer, once the map draws. Null when it never will. */
@@ -1473,9 +1455,18 @@ export class SpaceMap {
 	}
 
 	/** @internal Snap focus onto a body, framed looking toward another body (e.g.
-	 *  the Sun) above the ecliptic. False when either has no place. */
-	snapToBodyFacing(id: string, towardId: string, elevationDeg: number, distance: number): boolean {
-		return this.renderer?.snapToBodyFacing(id, towardId, elevationDeg, distance) ?? false;
+	 *  the Sun) above the ecliptic. False when either has no place. `subjectId`
+	 *  keeps the focus, on a body with no place to frame. */
+	snapToBodyFacing(
+		id: string,
+		towardId: string,
+		elevationDeg: number,
+		distance: number,
+		subjectId?: string
+	): boolean {
+		return (
+			this.renderer?.snapToBodyFacing(id, towardId, elevationDeg, distance, subjectId) ?? false
+		);
 	}
 
 	/**

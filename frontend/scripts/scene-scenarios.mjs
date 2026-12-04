@@ -194,7 +194,7 @@ const SNAPSHOT = `((id) => {
 		inScene: !!body,
 		placed: !!body?.position,
 		unplaced: body?.unplaced ?? null,
-		focused: r.focusController.current?.data.id ?? null,
+		focused: (r.focusController.subject ?? r.focusController.current)?.data.id ?? null,
 		cameraToBodyKm: body?.position ? km(basis, body.position) : null,
 		cameraOffKm: r.camera.position.length() * KM,
 		cameraToEarthKm: earth ? km(basis, earth) : null,
@@ -211,9 +211,11 @@ const SNAPSHOT = `((id) => {
 })`;
 
 const READY = `!!window.__smRenderer && !!window.__smMap && window.__smCtx?.loading === false`;
-const focusedIs = (id) => `window.__smRenderer?.focusController.current?.data.id === '${id}'`;
+/** The focus the page is on: the subject, where the camera orbits another body. */
+const focusedIs = (id) =>
+	`(window.__smRenderer?.focusController.subject ?? window.__smRenderer?.focusController.current)?.data.id === '${id}'`;
 const goTo = (id) =>
-	`window.__smMap.goTo('${id}').then((a) => ({ outcome: a.outcome, moved: !!a.clockMoved, host: a.host?.data.id ?? null }))`;
+	`window.__smMap.goTo('${id}').then((a) => ({ outcome: a.outcome, moved: !!a.clockMoved }))`;
 const curveDrawn = (id) => `(${SNAPSHOT}('${id}')).offCurveKm !== null`;
 const FLY_ENDED = `performance.now() - window.__smRenderer.focus.focusStartTime > window.__smRenderer.focus.focusDurationMs`;
 const jdOf = (iso) => Date.parse(iso) / 86400000 + 2440587.5;
@@ -666,7 +668,7 @@ const SCENARIOS = {
 	},
 
 	/** The archive starts in 1959: nothing can place Sputnik 1. */
-	async 'object with no place opens its page and frames its host'(tab, f) {
+	async 'object with no place opens its page on the default view'(tab, f) {
 		await tab.goto('/e/2/Sputnik%201');
 		await tab.until(`${READY} && ${focusedIs(SPUTNIK)}`, 'Sputnik 1 focused');
 		await sleep(3000);
@@ -677,8 +679,8 @@ const SCENARIOS = {
 		check(f, Math.abs(s.jd - jdOf(new Date().toISOString())) < 1, 'the clock moved');
 		check(
 			f,
-			s.toasts.some((t) => t.includes('Earth')),
-			'no notice that the map shows Earth'
+			s.toasts.some((t) => t.includes('The map has no position')),
+			'no notice that the map has no position for it'
 		);
 		return s;
 	},
@@ -734,11 +736,7 @@ const SCENARIOS = {
 			`to Starlink: ${JSON.stringify(toStarlink)}`
 		);
 		const toSputnik = await tab.eval(goTo(SPUTNIK));
-		check(
-			f,
-			toSputnik.outcome === 'host' && toSputnik.host === 'naif-399',
-			`to Sputnik 1: ${JSON.stringify(toSputnik)}`
-		);
+		check(f, toSputnik.outcome === 'nowhere', `to Sputnik 1: ${JSON.stringify(toSputnik)}`);
 		const s = await tab.eval(`${SNAPSHOT}('norad_satcat-44714')`);
 		check(f, s.jd > jdOf('2019-11-01'), `clock at jd ${s.jd}`);
 		return s;
@@ -842,8 +840,8 @@ const SCENARIOS = {
 	},
 
 	/** In 2002 the chunk has to load before it can tell the telescope is not in
-	 *  it. The camera then goes to Earth from where it was about Earth. */
-	async 'date jump to before a launch moves the camera to the host and tells'(tab, f) {
+	 *  it. The camera then stays where it was about Earth. */
+	async 'date jump to before a launch leaves the camera where it was and tells'(tab, f) {
 		const JWST = 'probe-115347456';
 		await tab.goto('/p/115347456/James%20Webb%20Space%20Telescope');
 		await tab.until(
@@ -856,7 +854,11 @@ const SCENARIOS = {
 		const s = await tab.eval(`${SNAPSHOT}('${JWST}')`);
 		heldTheScene(f, watch);
 		check(f, s.focused === JWST && !s.placed, `focused ${s.focused}, placed=${s.placed}`);
-		check(f, s.cameraToEarthKm < 1, `camera ${s.cameraToEarthKm} km from Earth`);
+		check(
+			f,
+			Math.abs(s.cameraToEarthKm / before.cameraToEarthKm - 1) < 0.01,
+			`camera ${s.cameraToEarthKm} km from Earth, from ${before.cameraToEarthKm} km`
+		);
 		check(
 			f,
 			watch.farthestFromEarthKm < before.cameraToEarthKm * 1.01,

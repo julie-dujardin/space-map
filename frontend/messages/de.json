@@ -1447,7 +1447,6 @@
 	"object_no_position": "{name} hat zu diesem Datum keine Positionsdaten",
 	"object_position_unknown": "Die Karte hat keine Position für {name}",
 	"object_load_failed": "{name} konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-	"object_shown_at_host": "Die Karte hat keine Position für {name}. Sie zeigt stattdessen {host}.",
 	"clock_moved_title": "Datum geändert",
 	"clock_moved_body": "{name} hat am {from} keine Positionsdaten. Die Karte zeigt jetzt den {to}.",
 	"out_of_range_title": "Begrenzte Daten zu diesem Zeitpunkt",

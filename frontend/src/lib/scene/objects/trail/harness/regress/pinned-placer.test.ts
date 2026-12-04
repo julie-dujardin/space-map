@@ -111,7 +111,7 @@ describe('a date the planner pinned, the clock moved back onto it', () => {
 			['planner asked', pinned]
 		] as const) {
 			process.stdout.write(
-				`[pinned-placer] ${name}: window away ${r.gone}; frame on the date with its chunk in flight: unplaced '${r.why}', focusLoading ${r.first.focusLoading}, focusUnplaced ${r.first.focusUnplaced}, planner reads it ${r.plannerSees}, anchor ${r.first.anchorId}, loadsPending ${r.pending}, awaitedAt ${r.awaited}; once landed: placed ${r.placed}, focusUnplaced ${r.then.focusUnplaced}\n`
+				`[pinned-placer] ${name}: window away ${r.gone}; frame on the date with its chunk in flight: unplaced '${r.why}', focusLoading ${r.first.focusLoading}, focusUnplaced ${r.first.focusUnplaced}, planner reads it ${r.plannerSees}, loadsPending ${r.pending}, awaitedAt ${r.awaited}; once landed: placed ${r.placed}, focusUnplaced ${r.then.focusUnplaced}\n`
 			);
 		}
 		expect.soft(plain.why, 'no planner').toBe('loading');

@@ -451,9 +451,6 @@ export class SceneRenderer {
 	private seenJumps = 0;
 	/** Date of a clock jump whose chunks are on their way, or null. */
 	private jumpJd: number | null = null;
-	/** Tracks the focus's out-of-range state across frames so the camera pans onto
-	 *  the parent only on the transition in, not every frame parked there. */
-	private focusWasOutOfRange = false;
 	/** A seek left the focus with its data on its way: the pass that has the
 	 *  data settles what the seek does to the camera. */
 	private seekAwaitsData = false;
@@ -637,13 +634,12 @@ export class SceneRenderer {
 			this.dateHeld()
 		);
 		ctx.placer = this.placer;
-		// The camera settles on the first of these that has a place: the target,
-		// else the default view's body (MapPage eases onto the real target once
-		// it lands), else the Sun. With none, the basis is the barycentre.
+		// The camera settles on the target, or on the default view's body while
+		// the target has no place. With neither, nothing is framed: the origin
+		// only seeds the basis until the opening view places the camera.
 		const focusBody = [
 			ctx.getBody(initialView.id),
-			ctx.bodies.majorBodies.find((b) => b.data.id === DEFAULT_FOCUS_ID),
-			ctx.bodies.majorBodies.find((b) => b.data.id === SUN_ID)
+			ctx.bodies.majorBodies.find((b) => b.data.id === DEFAULT_FOCUS_ID)
 		].find((b) => b && this.placer.place(b, this.clock.jd));
 		const focusPos = focusBody?.position ?? SSB_POSITION;
 
@@ -1213,14 +1209,6 @@ export class SceneRenderer {
 		return inFront && rect.x >= 0 && rect.x <= width && rect.y >= 0 && rect.y <= height;
 	}
 
-	/** Move the camera onto `body`, `distance` away, and leave the focus where
-	 *  it is. Returns how long the move takes (ms). */
-	panCameraTo(body: PositionedBody, distance?: number): number {
-		this.disarmLimits();
-		this.focusController.panCameraToBody(body, distance);
-		return this.focus.focusDurationMs;
-	}
-
 	/** The camera as a vantage sees it. `insets` is what the page covers of the map. */
 	private tripCamera(insets: ScreenInsets): TripCamera {
 		const { clientWidth, clientHeight } = this.renderer.domElement;
@@ -1393,7 +1381,7 @@ export class SceneRenderer {
 		this.lastRenderedCamQuat.copy(this.camera.quaternion);
 
 		// Gate body updates on jd actually changing — skips work while paused.
-		this.applyJdUpdate(true);
+		this.applyJdUpdate();
 		// The bodies are at the clock's date. The clock jumps up to now are done.
 		if (!this.dateHeld() && !this.seekAwaitsData) this.clock.placed(this.seenJumps);
 		// After the bodies move, before the focus animation reads its target: the
@@ -2821,10 +2809,6 @@ export class SceneRenderer {
 		return `${grid}|${bo.displacementMap?.uuid ?? 'none'}|${surfaceDataEpoch()}`;
 	}
 
-	/** Process a pending jd change now instead of next frame, re-anchoring focus to
-	 *  the current body's new-time position. No-op when jd is already current.
-	 *  `allowOorRefocus` (tick loop only) pans onto the parent when a seek lands
-	 *  where the focus no longer exists. */
 	private lastProbeTargetCheck: string | null = null;
 	/** Fit-center ids already sent to `ensureBody`, so a frame loop never
 	 *  re-requests a stream. */
@@ -2940,7 +2924,9 @@ export class SceneRenderer {
 		return this.dateHeld() ? this.lastUpdatedJd : this.clock.askedJd;
 	}
 
-	private applyJdUpdate(allowOorRefocus = false): void {
+	/** Process a pending jd change now instead of next frame, re-anchoring focus to
+	 *  the current body's new-time position. No-op when jd is already current. */
+	private applyJdUpdate(): void {
 		if (this.dateHolds > 0 || this.jumpLoads()) return;
 		this.ensureFocusedProbeTarget();
 		// Recompute on a focused-system change too, not just a jd change: moons
@@ -3007,16 +2993,7 @@ export class SceneRenderer {
 			this.pointClouds.maybeRebase();
 		}
 
-		// A seek just landed where the focus has no place: pan the camera onto the
-		// ancestor it now follows. Only on the transition, once per episode: the
-		// focus and its notice stay on the original body.
 		this.seekAwaitsData = seeked && result.focusLoading;
-		const losingPlace = result.focusUnplaced && !this.focusWasOutOfRange;
-		this.focusWasOutOfRange = result.focusUnplaced;
-		if (allowOorRefocus && seeked && losingPlace && result.anchorId) {
-			const anchor = this.ctx.getBody(result.anchorId);
-			if (anchor) this.focusController.panCameraToBody(anchor);
-		}
 	}
 
 	/** Reduced motion: shorten orbit inertia so the camera stops promptly on release. */
@@ -3029,7 +3006,6 @@ export class SceneRenderer {
 		// Settle a pending time jump first so the fly starts from the focus's
 		// new-time position, not its pre-jump one (else it swoops the orbital arc).
 		this.applyJdUpdate();
-		this.focusWasOutOfRange = false;
 		return this.focusController.focusOnBody(id, zoom, latitude, longitude);
 	}
 
@@ -3046,7 +3022,6 @@ export class SceneRenderer {
 	): number {
 		this.disarmLimits();
 		this.applyJdUpdate();
-		this.focusWasOutOfRange = false;
 		const host = this.ctx.getBody(anchor.hostId);
 		const hostPos = host && this.whereBody(host);
 		// A feature of a body with no place has nowhere to be framed.
@@ -3083,7 +3058,6 @@ export class SceneRenderer {
 		const landed = this.focusController.landedSite(body);
 		if (!landed) return null;
 		this.disarmLimits();
-		this.focusWasOutOfRange = false;
 		return this.focusController.arriveAbove(landed.host, landed.site, height, body);
 	}
 
@@ -3160,9 +3134,15 @@ export class SceneRenderer {
 		return this.nearbyModels.nearest();
 	}
 
-	snapToBodyFacing(id: string, towardId: string, elevationDeg: number, distance: number): boolean {
+	snapToBodyFacing(
+		id: string,
+		towardId: string,
+		elevationDeg: number,
+		distance: number,
+		subjectId?: string
+	): boolean {
 		this.disarmLimits();
-		return this.focusController.snapToBodyFacing(id, towardId, elevationDeg, distance);
+		return this.focusController.snapToBodyFacing(id, towardId, elevationDeg, distance, subjectId);
 	}
 
 	/** The camera is on the map's opening view: the solar system's share reads it. */
@@ -3219,7 +3199,6 @@ export class SceneRenderer {
 	setFocusTarget(body: PositionedBody, camPos?: Vec3): void {
 		this.disarmLimits();
 		this.applyJdUpdate();
-		this.focusWasOutOfRange = false;
 		this.focusController.setFocusTarget(body, camPos);
 	}
 

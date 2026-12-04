@@ -1529,7 +1529,13 @@ export class SpaceMap {
 		angles?: CameraAngles
 	): void;
 	// @internal
-	snapToBodyFacing(id: string, towardId: string, elevationDeg: number, distance: number): boolean;
+	snapToBodyFacing(
+		id: string,
+		towardId: string,
+		elevationDeg: number,
+		distance: number,
+		subjectId?: string
+	): boolean;
 	// @internal
 	snapToBodyFrom(id: string, fromId: string, distance: number): void;
 	tilesEnabled(): boolean;

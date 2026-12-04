@@ -199,8 +199,7 @@
 	}
 
 	/** Say what a navigation did that the reader did not ask for: it changed
-	 *  the date, the object has no place and the camera went elsewhere, or its
-	 *  data did not load. */
+	 *  the date, the object has no place, or its data did not load. */
 	async function reportArrival(arrival: Arrival, id: string, name?: string): Promise<void> {
 		if (arrival.outcome === 'superseded') return;
 		// A bare `/e/<id>` link carries no name; the view has the export's once
@@ -229,16 +228,11 @@
 		const noPosition =
 			arrival.outcome === 'failed'
 				? m.object_load_failed({ name: label })
-				: arrival.outcome === 'host'
-					? m.object_shown_at_host({
-							name: label,
-							host: arrival.host?.data.name ?? arrival.host?.data.id ?? ''
-						})
-					: arrival.outcome === 'nowhere'
-						? m.object_position_unknown({ name: label })
-						: arrival.outcome === 'missing'
-							? m.object_not_found({ name: label })
-							: null;
+				: arrival.outcome === 'nowhere'
+					? m.object_position_unknown({ name: label })
+					: arrival.outcome === 'missing'
+						? m.object_not_found({ name: label })
+						: null;
 		if (noPosition) toast.warning(noPosition, { id: 'object-no-position', ...sticky });
 		else toast.dismiss('object-no-position');
 		// Its own id: the out-of-range notice clears it once the date places the object.
@@ -1193,9 +1187,16 @@
 		} else if (arrival.outcome === 'missing') {
 			// An unknown URL opens home. `reportArrival` said why.
 			appState.setFocus({ type: DEFAULT_VIEW.type, id: DEFAULT_VIEW.id, name: DEFAULT_VIEW.name });
-			// The renderer settled the camera on whatever it could find (the Sun);
-			// land on the default view instead, so an unknown URL opens home.
 			map.snapToBodyFacing(DEFAULT_VIEW.id, SUN_ID, DEFAULT_VIEW_ELEVATION_DEG, DEFAULT_VIEW.zoom);
+		} else if (arrival.body) {
+			// No place to open on: the default view, and the object keeps the focus.
+			map.snapToBodyFacing(
+				DEFAULT_VIEW.id,
+				SUN_ID,
+				DEFAULT_VIEW_ELEVATION_DEG,
+				DEFAULT_VIEW.zoom,
+				initialId
+			);
 		}
 	}
 

@@ -144,8 +144,9 @@ export class FocusController {
 	 *  that the focus moved after it. */
 	private focusSets = 0;
 	private focusedBody: PositionedBody | undefined;
-	/** A landed probe the camera is turned onto: the focus reported to the
-	 *  page, while the camera orbits the body it stands on. */
+	/** The focus reported to the page while the camera orbits another body: a
+	 *  landed probe on the body it stands on, or a body with no place on the
+	 *  body the camera was on. */
 	private subjectBody: PositionedBody | undefined;
 	/** The camera was turned onto a point of the focused body's ground, so it
 	 *  may come down to that ground. */
@@ -276,15 +277,17 @@ export class FocusController {
 		}
 	}
 
-	/** The landed probe in view is off its ground: it takes the focus, and the
-	 *  camera keeps its offset from where the probe last stood. */
+	/** The subject is not on the ground of the body the camera orbits: once it
+	 *  has a place it takes the focus, and the camera keeps its offset from
+	 *  where a landed probe last stood. */
 	leaveGround(): void {
 		const subject = this.subjectBody;
 		const host = this.focusedBody;
 		const site = this.subjectSite;
 		if (!subject || !host) return;
 		const pos = this.place(subject);
-		if (!pos || !site) {
+		if (!pos) return;
+		if (!site) {
 			this.setFocusTarget(subject);
 			return;
 		}
@@ -514,32 +517,6 @@ export class FocusController {
 		return newIds;
 	}
 
-	/** Move the camera onto `body` without changing the focused body: onto the
-	 *  parent when the focus has no data, or onto the host of an object the map
-	 *  cannot place. With `distance`, it arrives that far from the body, from
-	 *  the direction it is in now. */
-	panCameraToBody(body: PositionedBody, distance?: number): void {
-		const pos = this.place(body);
-		if (!pos) return;
-		const { focus, camera } = this.deps;
-		const camWorld = this.cameraTruePos();
-		let camPos: Vec3 | undefined;
-		if (distance !== undefined) {
-			const dir = this._tmpV3
-				.set(camWorld[0] - pos[0], camWorld[1] - pos[1], camWorld[2] - pos[2])
-				.normalize();
-			camPos = [pos[0] + dir.x * distance, pos[1] + dir.y * distance, pos[2] + dir.z * distance];
-		}
-		prepareFocusTarget(
-			focus,
-			[...pos],
-			camera,
-			camWorld,
-			camPos,
-			sceneSettings().resolvedReducedMotion
-		);
-	}
-
 	/** Point the camera at a place, not a body (e.g. a spot on a drawn trajectory).
 	 *  Clears the focused body — otherwise `updatePositions` re-pins the origin
 	 *  to it every frame; a moving point needs the caller to re-drive it. */
@@ -665,6 +642,12 @@ export class FocusController {
 
 	setFocusTarget(body: PositionedBody, camPos?: Vec3, subject?: PositionedBody): void {
 		const { ctx, bodyObjects, callbacks, focus, camera, systemData, loadTexture } = this.deps;
+		// A body with no place has nowhere to take the camera: it becomes the
+		// subject of the body the camera orbits.
+		const orbited = this.focusedBody;
+		const held =
+			!subject && !!orbited && orbited !== body && !this.place(body) && !!this.place(orbited);
+		if (held) [body, subject] = [orbited, body];
 		this.focusSets++;
 		this.subjectBody = subject;
 		this.subjectSite = (subject && this.landedSite(subject)?.site) ?? null;
@@ -693,9 +676,9 @@ export class FocusController {
 		callbacks.onFocusChange(subject ?? body, body);
 		if (drawsItself) loadTexture(body);
 		systemData.syncToFocus();
-		// A body with no place takes the focus, and the camera stays where the
-		// user left it. The frame loop then follows its nearest placed ancestor.
-		const pos = this.place(body);
+		// With no body to stay on either, the camera stays where the user left
+		// it. The frame loop then follows the nearest placed ancestor.
+		const pos = held ? null : this.place(body);
 		if (pos) {
 			prepareFocusTarget(
 				focus,
@@ -719,7 +702,7 @@ export class FocusController {
 		const { ctx, focus, camera, callbacks, pointClouds } = this.deps;
 		const body = ctx.getBody(id);
 		if (!body) return 0;
-		// Nowhere to fly: take the focus (drawer, trails, system data) and hold the camera.
+		// Nowhere to fly: take the focus and hold the camera.
 		const pos = this.place(body);
 		if (!pos) {
 			this.setFocusTarget(body);
@@ -865,15 +848,26 @@ export class FocusController {
 
 	/** Snap focus onto a body, framed toward `towardId` (e.g. the Sun) at
 	 *  `elevationDeg` above the ecliptic. Scene-frame, not body-fixed — clears
-	 *  the pending replay. Used for the home/bare-Earth landing view. */
-	snapToBodyFacing(id: string, towardId: string, elevationDeg: number, distance: number): boolean {
+	 *  the pending replay. Used for the home/bare-Earth landing view.
+	 *  `subjectId` keeps the focus, on a body with no place to frame. */
+	snapToBodyFacing(
+		id: string,
+		towardId: string,
+		elevationDeg: number,
+		distance: number,
+		subjectId?: string
+	): boolean {
 		const { ctx, camera, controls, callbacks } = this.deps;
 		const body = ctx.getBody(id);
 		const towardBody = ctx.getBody(towardId);
 		const pos = body && this.place(body);
 		const toward = towardBody && this.place(towardBody);
 		if (!body || !pos || !toward) return false;
-		this.settleOnBodyInstant(body, pos);
+		this.settleOnBodyInstant(
+			body,
+			pos,
+			subjectId === undefined ? undefined : ctx.getBody(subjectId)
+		);
 		const offset = offsetFacing(pos, toward, elevationDeg, distance);
 		camera.position.set(offset[0], offset[1], offset[2]);
 		controls.update();

@@ -35,8 +35,6 @@ export interface UpdatePositionsResult {
 	focusUnplaced: boolean;
 	/** The data of the focused body for this date is on its way. */
 	focusLoading: boolean;
-	/** Nearest placed ancestor the camera follows in its stead, or null. */
-	anchorId: string | null;
 }
 
 /** Reasons the notice reports. `never` has its own message, and `loading` ends by itself. */
@@ -94,27 +92,22 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 	});
 
 	// Lock the camera frame onto the focused body unless an animation drives it.
-	let anchorId: string | null = null;
 	const animating = frameNow() - focus.focusStartTime < focus.focusDurationMs;
 	if (focusedBody && !focusPos) {
-		// The focus stays on the body. The camera follows its nearest placed
-		// ancestor, so it does not freeze in world space.
+		// The focus stays on the body. The camera frame and a flight's ends
+		// drift with its nearest placed ancestor, so they do not freeze in
+		// world space.
 		for (const a of ancestors) {
 			const p = placer.place(a.body, jd);
 			if (!p) continue;
-			anchorId = a.body.data.id;
-			if (animating) {
-				// A pan onto the anchor is running: keep its look target on the anchor.
-				setVec(focus.focusTargetWorld, p);
-				const camOff = focus.camTargetOffset;
-				if (camOff && focus.camTargetWorld) addVec(focus.camTargetWorld, p, camOff);
-			} else if (a.oldPos) {
-				// Idle: shift the camera frame by the displacement of the anchor. Its
-				// target shifts too: a pan that ended this frame still lands on the anchor.
+			if (a.oldPos) {
 				for (let k = 0; k < 3; k++) {
 					const moved = p[k] - a.oldPos[k];
-					focus.focusTruePos[k] += moved;
+					// A flight in progress drives the frame itself.
+					if (!animating) focus.focusTruePos[k] += moved;
 					focus.focusTargetWorld[k] += moved;
+					if (focus.camTargetWorld) focus.camTargetWorld[k] += moved;
+					if (focus.camOriginWorld) focus.camOriginWorld[k] += moved;
 				}
 			}
 			break;
@@ -158,8 +151,7 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 	const focusLoading = !focusPos && why === 'loading';
 	return {
 		focusUnplaced: focusedBody !== undefined && !focusPos && !focusLoading,
-		focusLoading,
-		anchorId
+		focusLoading
 	};
 }
 
