@@ -1,0 +1,125 @@
+import numpy as np
+import pyarrow as pa
+
+from space_map_data.constants.galaxies.cosmology import C
+from space_map_data.extrasolar.match import (
+    GALAXY_KIND,
+    GalaxyMatcher,
+    Pairs,
+    PositionMatcher,
+)
+
+# A key galaxy of semi-major axis 60″, axis ratio 0.5, major axis at 90°
+# (east-west), at z = 0.02.
+KEY_Z = 0.02
+
+
+def pairs(
+    separation,
+    bearing=0.0,
+    row_z=KEY_Z,
+    key_z=KEY_Z,
+    row_kind=GALAXY_KIND,
+    ratio=0.5,
+    angle=90.0,
+) -> Pairs:
+    n = len(separation)
+    return Pairs(
+        separation=np.asarray(separation, float),
+        row_error=np.full(n, 0.5),
+        row_size=np.full(n, np.nan),
+        row_mag=np.full(n, np.nan),
+        row_kind=pa.array([row_kind] * n, pa.string()),
+        key_error=np.full(n, 0.5),
+        key_size=np.full(n, 60.0),
+        key_mag=np.full(n, np.nan),
+        key_kind=pa.array([GALAXY_KIND] * n, pa.string()),
+        row_z=np.full(n, row_z, float),
+        key_z=np.full(n, key_z, float),
+        key_axis_ratio=np.full(n, ratio, float),
+        key_position_angle=np.full(n, angle, float),
+        bearing=np.full(n, bearing, float),
+    )
+
+
+def shifted(z: float, km_s: float) -> float:
+    """The redshift `km_s` away from `z`."""
+    return z + km_s / C * (1 + z)
+
+
+class TestGalaxyMatcher:
+    """Centre, part and a galaxy behind, on synthetic pairs."""
+
+    matcher = GalaxyMatcher(n_sigma=3.0, min_error=1.0, find_parts=True)
+
+    def test_the_centre_at_the_same_redshift_matches(self):
+        # Combined error √2″: 3″ is 2.1σ, 5″ is 3.5σ.
+        near, off = self.matcher.score(pairs([3.0, 5.0]))
+        assert np.isfinite(near) and np.isnan(off)
+
+    def test_another_redshift_is_another_galaxy(self):
+        behind = pairs([0.5], row_z=shifted(KEY_Z, 2 * self.matcher.z_tolerance))
+        assert np.isnan(self.matcher.score(behind)[0])
+        assert not self.matcher.parts(behind)[0]
+
+    def test_a_close_redshift_matches_with_a_worse_score(self):
+        same, close = (
+            self.matcher.score(pairs([1.0]))[0],
+            self.matcher.score(
+                pairs([1.0], row_z=shifted(KEY_Z, self.matcher.z_tolerance / 2))
+            )[0],
+        )
+        assert np.isfinite(close) and close > same
+
+    def test_an_unknown_redshift_matches_by_position(self):
+        assert np.isfinite(self.matcher.score(pairs([1.0], row_z=np.nan))[0])
+        assert np.isfinite(self.matcher.score(pairs([1.0], key_z=np.nan))[0])
+
+    def test_inside_the_ellipse_is_a_part(self):
+        # Along the major axis (east) the ellipse reaches 60″, across it 30″.
+        found = self.matcher.parts(pairs([50.0, 50.0, 25.0, 70.0], [90, 0, 0, 270]))
+        assert found.tolist() == [True, False, True, False]
+
+    def test_a_part_needs_both_redshifts(self):
+        assert not self.matcher.parts(pairs([20.0], row_z=np.nan))[0]
+        assert not self.matcher.parts(pairs([20.0], key_z=np.nan))[0]
+
+    def test_an_ellipse_without_an_angle_is_a_circle(self):
+        found = self.matcher.parts(pairs([50.0, 50.0], [0, 90], angle=np.nan))
+        assert found.tolist() == [True, True]
+
+    def test_only_with_parts(self):
+        matcher = GalaxyMatcher()
+        assert not matcher.parts(pairs([20.0], 90))[0]
+        assert matcher.key_radius(np.array([1.0]), np.array([60.0]))[0] == 0
+        assert self.matcher.key_radius(
+            np.array([1.0, 1.0]), np.array([60.0, np.nan])
+        ).tolist() == [60.0, 0.0]
+
+    def test_a_galaxy_is_not_a_star(self):
+        star = pairs([0.5, 20.0], [0, 90], row_kind="star")
+        assert np.isnan(self.matcher.score(star)).all()
+        assert not self.matcher.parts(star).any()
+
+
+class TestPairs:
+    """A shape left out is unknown for every pair."""
+
+    def test_defaults(self):
+        found = Pairs(
+            separation=np.array([1.0, 2.0]),
+            row_error=np.full(2, 0.1),
+            row_size=np.full(2, np.nan),
+            row_mag=np.full(2, np.nan),
+            row_kind=pa.nulls(2, pa.string()),
+            key_error=np.full(2, 0.1),
+            key_size=np.full(2, np.nan),
+            key_mag=np.full(2, np.nan),
+            key_kind=pa.nulls(2, pa.string()),
+        )
+        assert np.isnan(found.row_z).all() and found.bearing.size == 2
+        assert not PositionMatcher().parts(found).any()
+
+    def test_position_matcher_has_no_extent_search(self):
+        matcher = PositionMatcher()
+        assert matcher.key_radius(np.array([1.0]), np.array([30.0]))[0] == 0

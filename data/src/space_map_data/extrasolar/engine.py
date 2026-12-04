@@ -21,14 +21,21 @@ registry and the earlier passes, the neighbouring regions included:
    so its claims in the source's own catalogue of an object that another row
    took move to its own object, unless the two rows share a claim of it or
    the row never mints. The ingest logs and counts each move.
+   A row's links, ids that a hub such as SIMBAD gives, link it as claims
+   do when they reach at most one object, the row's own if it has one, and
+   no other row of the pass took it. Else the row keeps no link, and the
+   ingest logs the conflict. Links never join two objects.
 3. A row with no link goes to the source's matcher, which searches the
-   positions of the registry and of the earlier passes. The pairs of the
-   whole pass are assigned together, so the result does not depend on the
-   order of the regions. A row that claims an id nobody holds, or one that
-   moves to it, does not match an object that holds another id of that
-   catalogue, unless the source of that catalogue is a subset or a source
-   supersedes that release. The claimed
-   id then joins the matched object.
+   positions of the registry and of the earlier passes. A galaxy candidate
+   takes its redshift and shape from the rows of the earlier passes, and its
+   extent when it has none. The pairs of the whole pass are assigned
+   together, so the result does not depend on the order of the regions. A
+   row that keeps no pair and is a part of a candidate, such as a spectrum
+   of a knot of a galaxy, mints nothing. A row that claims an id nobody
+   holds, or one that moves to it, does not match an object that holds
+   another id of that catalogue, unless the source of that catalogue is a
+   subset or a source supersedes that release. The claimed id then joins the
+   matched object.
    A source can name catalogues that its rows reach only by a claim; its
    rows never match an object that holds an id of one. A row never matches
    an object that its `match_exclude` names.
@@ -77,6 +84,7 @@ it names, writes the registry parts and tables it returns in the region of
 their key ID, and commits them with the rest.
 """
 
+import itertools
 import logging
 import shutil
 import subprocess
@@ -141,6 +149,11 @@ from space_map_data.utils.paths import PROJECT_ROOT, REGISTRY_BACKUP_DIR, REGIST
 
 logger = logging.getLogger(__name__)
 
+SHAPE_FIELDS = (
+    pa.field("match_z", pa.float32()),
+    pa.field("match_axis_ratio", pa.float32()),
+    pa.field("match_position_angle", pa.float32()),
+)
 MATCH_FIELDS = (
     # The row's own id in its catalogue. Only a row that does not mint can
     # lack one.
@@ -161,9 +174,15 @@ MATCH_FIELDS = (
     pa.field("match_kind", pa.string()),
     # Ids of the same object in other catalogues, from a certain cross-match.
     pa.field("claims", pa.list_(CROSS_ID)),
+    # Ids of the same object that a hub such as SIMBAD gives. They link the
+    # row as claims do, but never join two objects.
+    pa.field("links", pa.list_(CROSS_ID)),
     # Keys of objects of the run that the row is not. It never matches them
     # by position.
     pa.field("match_exclude", pa.list_(pa.int64())),
+    # The heliocentric redshift, and the axis ratio and the position angle
+    # (deg) of the extent, whose semi-major axis is `match_size`.
+    *SHAPE_FIELDS,
 )
 REQUIRED = ("catalogue_id", "mint", "match_ra", "match_dec")
 MATCH_NAMES = [f.name for f in MATCH_FIELDS]
@@ -222,9 +241,10 @@ RUN_XIDS = pa.schema(
         ("score", pa.float32()),
     ]
 )
-# Pass directories of the claimed ids that the object of a row takes: those
-# that nothing holds, and those that move to it.
-CLAIM_DIR, MOVE_DIR = "claims", "moves"
+# Pass directories of the ids that the object of a row takes: the claimed
+# ids that nothing holds, those that move to it, and the linked ids that
+# nothing holds.
+CLAIM_DIR, MOVE_DIR, LINK_DIR = "claims", "moves", "links"
 CLAIM_MISSES = pa.schema(
     [
         ("row", pa.int64()),
@@ -244,8 +264,25 @@ CANDIDATES = pa.schema(
         ("pos_error", pa.float32()),
         ("size", pa.float32()),
         ("kind", pa.string()),
+        # Of a galaxy, from the earlier passes of the run (SHAPES).
+        ("z", pa.float32()),
+        ("axis_ratio", pa.float32()),
+        ("position_angle", pa.float32()),
     ]
 )
+# The staged columns of the redshift, the shape and the extent.
+SHAPE_COLUMNS = (*(f.name for f in SHAPE_FIELDS), "match_size")
+# The redshift, shape and extent of the object of each row of a pass that
+# gives one, with the pass number. Candidates take each value from the first
+# pass that has it. A candidate with an extent of its own keeps it.
+SHAPES = pa.schema(
+    [
+        (KEY, pa.int64()),
+        ("pass", pa.int64()),
+        *((name.removeprefix("match_"), pa.float32()) for name in SHAPE_COLUMNS),
+    ]
+)
+SHAPE_DIR = "shapes"
 VIEW_XIDS = pa.schema(
     [
         ("catalogue", pa.string()),
@@ -367,15 +404,21 @@ def _evict(cache: dict[int, tuple], rows: int) -> int:
 
 
 def _candidates(table: pa.Table) -> pa.Table:
-    """Match candidates from positions keyed by `key`, sorted by fine cell."""
+    """Match candidates from positions keyed by `key`, sorted by fine cell.
+    The shape columns are null."""
     fine = sky.cells(floats(table, "ra"), floats(table, "dec"), sky.MATCH_LEVEL)
     columns = [table[KEY], pa.array(fine, pa.int64())]
-    columns += [table[name] for name in CANDIDATES.names[2:]]
+    columns += [
+        table[name]
+        if name in table.column_names
+        else pa.nulls(len(fine), CANDIDATES.field(name).type)
+        for name in CANDIDATES.names[2:]
+    ]
     return pa.table(columns, schema=CANDIDATES).take(np.argsort(fine, kind="stable"))
 
 
 class _Claimed:
-    """Keys that rows of a pass took by a claim, each with its row as
+    """Keys that rows of a pass took by a claim or a link, each with its row as
     (region << _ROW_BITS | sorted row).
 
     A switch of Gaia releases claims ~180 M keys, so they are sorted arrays
@@ -414,9 +457,99 @@ class _Claimed:
                 )
         return found
 
+    def add_roots(self, root: Callable[[np.ndarray], np.ndarray]) -> None:
+        """Add the root of each key that it does not hold, with the row of
+        the first such key."""
+        found_keys, found_rows = [np.zeros(0, np.int64)], [np.zeros(0, np.int64)]
+        for region in list(self._keys):
+            keys = self._keys[region]
+            roots = root(keys)
+            moved = roots != keys
+            found_keys.append(roots[moved])
+            found_rows.append(self._rows[region][moved])
+        roots, rows = np.concatenate(found_keys), np.concatenate(found_rows)
+        roots, first = np.unique(roots, return_index=True)
+        rows = rows[first]
+        new = self.rows(roots) < 0
+        self.add(roots[new], rows[new])
+
     def clear(self) -> None:
         self._keys.clear()
         self._rows.clear()
+
+
+def _claimed_ids(claims: pa.ListArray) -> list[dict[str, set[str]]]:
+    """The claimed ids of each row, by `catalogue/release`."""
+    found: list[dict[str, set[str]]] = [{} for _ in range(len(claims))]
+    flat = pc.list_flatten(claims)
+    parent = pc.list_parent_indices(claims).to_numpy().tolist()
+    groups = pc.binary_join_element_wise(
+        flat.field("catalogue"), flat.field("release"), "/"
+    ).to_pylist()
+    for row, group, claim in zip(
+        parent, groups, flat.field("catalogue_id").to_pylist()
+    ):
+        if group is not None and claim is not None:
+            found[row].setdefault(group, set()).add(claim)
+    return found
+
+
+def _named(xids: pa.Table) -> pa.Array:
+    """Each xid as `catalogue/release/id`."""
+    return pc.binary_join_element_wise(
+        xids["catalogue"].combine_chunks(),
+        xids["release"].combine_chunks(),
+        xids["catalogue_id"].combine_chunks(),
+        "/",
+    )
+
+
+def _in_ranges(
+    owner: np.ndarray,
+    low: np.ndarray,
+    high: np.ndarray,
+    cells: np.ndarray,
+    values: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each (owner, value) whose cell is in a range [low, high) of the owner.
+    `cells` are sorted, one per value."""
+    first = np.searchsorted(cells, low)
+    count = np.searchsorted(cells, high) - first
+    offset = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
+    return np.repeat(owner, count), values[np.repeat(first, count) + offset]
+
+
+def _with_shapes(candidates: pa.Table, shapes: pa.Table) -> pa.Table:
+    """The candidates with the redshift, shape and extent of their key. Each
+    value comes from the first pass that gives one, and NaN gives nothing.
+    The axis ratio and the angle come from one pass, so that the ellipse is
+    of one catalogue."""
+    keys = candidates[KEY].to_numpy()
+    oriented = pc.and_(
+        pc.is_finite(shapes["axis_ratio"]), pc.is_finite(shapes["position_angle"])
+    ).fill_null(False)
+    for name in SHAPES.names[2:]:
+        given = shapes.filter(
+            oriented
+            if name in ("axis_ratio", "position_angle")
+            else pc.is_finite(shapes[name]).fill_null(False)
+        )
+        if not given.num_rows:
+            continue
+        order = np.argsort(given["pass"].to_numpy(), kind="stable")
+        given_keys = given[KEY].to_numpy()[order]
+        sorted_keys, first = np.unique(given_keys, return_index=True)
+        values = floats(given, name)[order][first]
+        found = map_sorted(sorted_keys, values, keys, np.nan)
+        if name == "size":
+            own = floats(candidates, name)
+            found = np.where(np.isfinite(own), own, found)
+        candidates = candidates.set_column(
+            CANDIDATES.get_field_index(name),
+            name,
+            pa.array(found, pa.float32(), from_pandas=True),
+        )
+    return candidates
 
 
 @dataclass(frozen=True)
@@ -461,7 +594,7 @@ class PassState:
     staged: dict[int, int] = field(default_factory=lambda: defaultdict(int))
     batches: int = 0
     counts: dict[str, int] = field(default_factory=lambda: defaultdict(int))
-    # Keys that a row of this pass took by a claim, with that row.
+    # Keys that a row of this pass took by a claim or a link, with that row.
     claimed: _Claimed = field(default_factory=lambda: _Claimed())
     # The row of a source of labels that took or moved each key, by (key,
     # claim) of each of its claims of it.
@@ -477,6 +610,10 @@ class PassState:
     pair_rows: list[np.ndarray] = field(default_factory=list)
     pair_keys: list[np.ndarray] = field(default_factory=list)
     pair_scores: list[np.ndarray] = field(default_factory=list)
+    # Rows that are a part of a candidate, as in `pair_rows`.
+    part_rows: list[np.ndarray] = field(default_factory=list)
+    # Whether a row gives a redshift, a shape or an extent.
+    shaped: bool = False
 
 
 def _row_name(source: Source, row_id: str | None) -> str:
@@ -660,9 +797,15 @@ class _View:
 class _Kept:
     """Maps the keys that rows joined to the key kept for their object."""
 
-    def __init__(self, kept: dict[int, int]) -> None:
+    def __init__(
+        self,
+        kept: dict[int, int],
+        catalogues: dict[int, set[tuple[str, str]]] | None = None,
+    ) -> None:
         self.keys = np.array(sorted(kept), np.int64)
         self.values = np.array([kept[k] for k in self.keys.tolist()], np.int64)
+        # The catalogue releases that the keys of each object hold.
+        self.catalogues = catalogues or {}
 
     def __call__(self, keys: np.ndarray) -> np.ndarray:
         return map_sorted(self.keys, self.values, keys, keys)
@@ -701,7 +844,9 @@ class IngestRun:
         self.joins: list[str] = []
         self._cache: dict[int, tuple[pa.Table, pa.Table | None, np.ndarray]] = {}
         self._cache_rows = 0
-        self._run_cache: dict[int, tuple[pa.Table, pa.Table | None]] = {}
+        self._run_cache: dict[
+            int, tuple[pa.Table, pa.Table | None, pa.Table | None]
+        ] = {}
         self._run_cache_rows = 0
         self._kept = _Kept({})
         self._roots: _Kept | None = None
@@ -822,6 +967,13 @@ class IngestRun:
         self._roots = None
         if not source.permanent:
             self._settle(state)
+        # All claims go before the links, so that the region order does not
+        # decide between them.
+        for region in sorted(state.regions):
+            self._resolve_claims(state, region)
+        self._roots = None
+        # A link sees an object as taken when a claim took one of its keys.
+        state.claimed.add_roots(self._object_root)
         for region in sorted(state.regions):
             self._resolve(state, region)
         self._finish_pass(state)
@@ -973,7 +1125,15 @@ class IngestRun:
             state.counts["invalid"] += dropped
             table = table.filter(pa.array(valid))
             ra, dec = ra[valid], dec[valid]
+        state.shaped |= any(
+            table[name].null_count < table.num_rows for name in SHAPE_COLUMNS
+        )
         if not source.permanent:
+            if pc.sum(pc.list_value_length(table["links"])).as_py():
+                raise ValueError(
+                    f"{source.name}: a row has links, and the source is not"
+                    " permanent; give them as claims, which it never joins"
+                )
             if pc.any(table["mint"]).as_py() or table["catalogue_id"].null_count:
                 raise ValueError(
                     f"{source.name}: a row mints or has no catalogue id,"
@@ -1097,9 +1257,9 @@ class IngestRun:
 
     def _run_region(
         self, state: PassState, region: int, matching: bool
-    ) -> tuple[pa.Table, pa.Table | None]:
-        """The xids and candidates of the earlier passes in a region. Without
-        `matching`, the candidates can be None."""
+    ) -> tuple[pa.Table, pa.Table | None, pa.Table | None]:
+        """The xids, the candidates and the shapes of the earlier passes in a
+        region. Without `matching`, the candidates and shapes can be None."""
         entry = self._run_cache.pop(region, None)
         earlier = [self._pass_dir(p.number) for p in self.passes[: state.number]]
         if entry is None:
@@ -1117,7 +1277,7 @@ class IngestRun:
                 ],
                 schema=VIEW_XIDS,
             )
-            entry = (xids, None)
+            entry = (xids, None, None)
             self._run_cache_rows += xids.num_rows
         if matching and entry[1] is None:
             files = [
@@ -1127,8 +1287,16 @@ class IngestRun:
                     (base / "pending" / f"{region:03d}").glob("*.parquet")
                 )
             ]
-            entry = (entry[0], _candidates(read_parquet(files, PENDING)))
-            self._run_cache_rows += entry[1].num_rows
+            shapes = read_parquet(
+                [
+                    path
+                    for base in earlier
+                    if (path := region_file(base / SHAPE_DIR, region)).exists()
+                ],
+                SHAPES,
+            )
+            entry = (entry[0], _candidates(read_parquet(files, PENDING)), shapes)
+            self._run_cache_rows += entry[1].num_rows + shapes.num_rows
         self._run_cache[region] = entry
         self._run_cache_rows = _evict(self._run_cache, self._run_cache_rows)
         return entry
@@ -1136,20 +1304,27 @@ class IngestRun:
     def _view(self, state: PassState, regions: Iterable[int]) -> _View:
         # Only a matcher reads the candidates.
         matching = state.source.matcher is not None
-        xids, candidates, dead = [], [], []
+        xids, candidates, shapes, dead = [], [], [], []
         for region in regions:
             reg_xids, reg_candidates, reg_dead = self._registry_region(region, matching)
-            run_xids, run_candidates = self._run_region(state, region, matching)
+            run_xids, run_candidates, run_shapes = self._run_region(
+                state, region, matching
+            )
             xids += [reg_xids, run_xids]
             dead.append(reg_dead)
             if matching:
                 assert reg_candidates is not None and run_candidates is not None
+                assert run_shapes is not None
                 candidates += [reg_candidates, run_candidates]
+                shapes.append(run_shapes)
         all_xids = pa.concat_tables(xids)
         if not matching:
             return _View(all_xids, np.concatenate(dead), CANDIDATES.empty_table())
         all_candidates = pa.concat_tables(candidates)
         all_candidates = all_candidates.take(pc.sort_indices(all_candidates["fine"]))
+        all_shapes = pa.concat_tables(shapes)
+        if all_shapes.num_rows:
+            all_candidates = _with_shapes(all_candidates, all_shapes)
         return _View(all_xids, np.concatenate(dead), all_candidates)
 
     # The objects so far, for a source that reads them before its pass
@@ -1157,7 +1332,8 @@ class IngestRun:
     def _object_root(self, keys: np.ndarray) -> np.ndarray:
         """The key of the object that each key joined so far."""
         if self._roots is None:
-            self._roots = _Kept(self._join()[0])
+            roots, *_, catalogues = self._join()
+            self._roots = _Kept(roots, catalogues)
         return self._roots(np.asarray(keys, np.int64))
 
     def objects(self, region: int) -> pa.Table:
@@ -1282,15 +1458,17 @@ class IngestRun:
         return pa.concat_tables(parts)
 
     def unreached_claims(self, name: str) -> dict[str, list[str]]:
-        """The rows of the pass of source `name` with a claim that linked
-        nothing: `catalogue_id` → each claim as `catalogue/release/id`. Nothing
-        held the id near the row, or the claim was a conflict."""
+        """The rows of the pass of source `name` with a claim or a link that
+        linked nothing: `catalogue_id` → each as `catalogue/release/id`.
+        Nothing held the id near the row, or the claim or link was a conflict."""
         (state,) = [s for s in self.passes if s.source.name == name]
         found: dict[str, list[str]] = defaultdict(list)
         for row_id, claim in state.refused:
             found[row_id].append(claim)
-        for region in sorted(state.regions):
-            path = region_file(self._pass_dir(state.number) / CLAIM_DIR, region)
+        for region, kind in itertools.product(
+            sorted(state.regions), (CLAIM_DIR, LINK_DIR)
+        ):
+            path = region_file(self._pass_dir(state.number) / kind, region)
             if not path.exists():
                 continue
             misses = pq.read_table(path)
@@ -1357,9 +1535,16 @@ class IngestRun:
 
     # Resolving
 
-    def _resolve(self, state: PassState, region: int) -> None:
+    def _resolve_claims(self, state: PassState, region: int) -> None:
+        """Link the rows of a region by catalogue id and by claim.
+
+        Writes the keys, the xids of the claims, and the claimed ids that
+        nothing holds or that move.
+        """
         source = state.source
-        rows, order = self._match_rows(state.number, region)
+        rows, order = self._match_rows(
+            state.number, region, ["catalogue_id", "mint", "match_exclude", "claims"]
+        )
         ids = rows["catalogue_id"].combine_chunks()
         if pc.count(ids).as_py() != pc.count_distinct(ids).as_py():
             raise ValueError(f"{source.name}: a catalogue id is in the input twice")
@@ -1392,6 +1577,41 @@ class IngestRun:
 
         claim_hit, misses, moves = self._claims(state, region, view, rows, keys, mints)
         state.counts["by_claim"] += int(claim_hit.sum())
+        for kind, found in ((CLAIM_DIR, misses), (MOVE_DIR, moves)):
+            if found is not None:
+                self._write_misses(state, region, kind, found, order)
+        named = ids.is_valid().to_numpy(zero_copy_only=False) & (not source.labels)
+        by_claim = np.flatnonzero(claim_hit & named)
+        self._write_xids(
+            state, region, [self._xids(source, ids, keys, by_claim, CLAIM)], "0a"
+        )
+        self._write_keys(state.number, region, keys, order)
+
+    def _resolve(self, state: PassState, region: int) -> None:
+        """Link the other rows of a region by link and by position, and make
+        new objects of the rest. Runs after `_resolve_claims` of every region."""
+        source = state.source
+        rows, order = self._match_rows(state.number, region)
+        ids = rows["catalogue_id"].combine_chunks()
+        keys = self._read_keys(state.number, region)[order]
+        mints = _bools(rows, "mint")
+        misses, moves = (
+            self._read_misses(state, region, kind, order)
+            for kind in (CLAIM_DIR, MOVE_DIR)
+        )
+        has_links = bool(pc.sum(pc.list_value_length(rows["links"])).as_py())
+        view = None
+        if source.permanent and (has_links or source.matcher is not None):
+            view = self._view(state, self._hood(region))
+
+        link_hit = np.zeros(rows.num_rows, bool)
+        if view is not None and has_links:
+            link_hit, link_misses = self._links(state, region, view, rows, keys, mints)
+            state.counts["by_link"] += int(link_hit.sum())
+            if link_misses is not None:
+                self._write_misses(state, region, LINK_DIR, link_misses, order)
+                found = [table for table in (misses, link_misses) if table is not None]
+                misses = pa.concat_tables(found)
         free = np.flatnonzero(keys == 0)
         deferred = np.zeros(0, np.int64)
         if (
@@ -1409,30 +1629,50 @@ class IngestRun:
                 free,
                 pa.concat_tables(found) if found else None,
             )
-        for kind, found in ((CLAIM_DIR, misses), (MOVE_DIR, moves)):
-            if found is not None:
-                found = found.set_column(
-                    0, "row", pa.array(order[found["row"].to_numpy()], pa.int64())
-                )
-                write_parquet(
-                    found, region_file(self._pass_dir(state.number) / kind, region)
-                )
         fresh = np.setdiff1d(free, deferred)
         keys[fresh] = self._new_objects(state, region, rows, fresh, "0")
 
         named = ids.is_valid().to_numpy(zero_copy_only=False) & (not source.labels)
-        by_claim = np.flatnonzero(claim_hit & named)
+        by_link = np.flatnonzero(link_hit & named)
         new = fresh[named[fresh]]
         self._write_xids(
             state,
             region,
             [
-                self._xids(source, ids, keys, by_claim, CLAIM),
+                self._xids(source, ids, keys, by_link, CLAIM),
                 self._xids(source, ids, keys, new, MINT),
             ],
-            "0",
+            "0b",
         )
         self._write_keys(state.number, region, keys, order)
+
+    def _write_misses(
+        self,
+        state: PassState,
+        region: int,
+        kind: str,
+        found: pa.Table,
+        order: np.ndarray,
+    ) -> None:
+        """Write claimed ids by sorted row, in the staged row order."""
+        found = found.set_column(
+            0, "row", pa.array(order[found["row"].to_numpy()], pa.int64())
+        )
+        write_parquet(found, region_file(self._pass_dir(state.number) / kind, region))
+
+    def _read_misses(
+        self, state: PassState, region: int, kind: str, order: np.ndarray
+    ) -> pa.Table | None:
+        """The claimed ids that `_write_misses` wrote, by sorted row."""
+        path = region_file(self._pass_dir(state.number) / kind, region)
+        if not path.exists():
+            return None
+        found = pq.read_table(path)
+        sorted_row = np.empty_like(order)
+        sorted_row[order] = np.arange(order.size)
+        return found.set_column(
+            0, "row", pa.array(sorted_row[found["row"].to_numpy()], pa.int64())
+        )
 
     def _claims(
         self,
@@ -1698,6 +1938,128 @@ class IngestRun:
         row_id = rows["catalogue_id"][row & ((1 << _ROW_BITS) - 1)].as_py()
         return _row_name(state.source, row_id)
 
+    def _links(
+        self,
+        state: PassState,
+        region: int,
+        view: _View,
+        rows: pa.Table,
+        keys: np.ndarray,
+        mints: np.ndarray,
+    ) -> tuple[np.ndarray, pa.Table | None]:
+        """Link rows through their links; `keys` is updated in place.
+
+        A row keeps its links when they reach at most one object, and that
+        object is the row's own, or no row of the pass took it and it holds
+        no id of the source's catalogue. A row also keeps no link when its
+        claims give other ids of a catalogue of its links. A link never
+        overrides a certain id. Else the row drops every link and
+        the conflict is logged. Returns the rows that a link alone linked, and
+        the kept link ids that nothing holds, each with its sorted row.
+        """
+        source = state.source
+        link_hit = np.zeros(rows.num_rows, bool)
+        links = rows["links"].combine_chunks()
+        if not pc.sum(pc.list_value_length(links)).as_py():
+            return link_hit, None
+        flat, parent, hit, usable = self._claim_hits(source, view, links)
+        # The xids of the view are by key, not by root.
+        targets = np.unique(hit[hit != 0])
+        held = view.with_keys(targets).holds(
+            [(source.catalogue, source.release)], targets
+        )
+        holders = set(self._object_root(targets[held]).tolist())
+        hit = np.where(hit != 0, self._object_root(hit), 0)
+        assert self._roots is not None
+        # A key that this run joins to the object can hold the id.
+        holders.update(
+            root
+            for root in np.unique(hit[hit != 0]).tolist()
+            if (source.catalogue, source.release)
+            in self._roots.catalogues.get(root, ())
+        )
+        own_keys = np.where(keys != 0, self._object_root(keys), 0)
+        claimed = _claimed_ids(rows["claims"].combine_chunks())
+        texts = pc.binary_join_element_wise(
+            flat.field("catalogue"),
+            flat.field("release"),
+            flat.field("catalogue_id"),
+            "/",
+        ).to_pylist()
+        groups = pc.binary_join_element_wise(
+            flat.field("catalogue"), flat.field("release"), "/"
+        ).to_pylist()
+        link_ids = flat.field("catalogue_id").to_pylist()
+        row_ids = rows["catalogue_id"].to_pylist()
+        before = dict(zip(hit.tolist(), state.claimed.rows(hit).tolist()))
+        # The keys that rows of this region take, by sorted row.
+        here: dict[int, int] = {}
+
+        def taker(key: int) -> str | None:
+            if key in here:
+                return _row_name(source, row_ids[here[key]])
+            if before.get(key, -1) >= 0:
+                return self._claimant(state, before[key])
+            return None
+
+        starts = np.flatnonzero(np.r_[True, parent[1:] != parent[:-1]])
+        for start, end in zip(starts.tolist(), np.r_[starts[1:], parent.size].tolist()):
+            at = int(parent[start])
+            name = _row_name(source, row_ids[at])
+            reached = sorted(set(hit[start:end][hit[start:end] != 0].tolist()))
+            own = int(own_keys[at])
+            why = None
+            given: defaultdict[str, set[str]] = defaultdict(set)
+            for group, link in zip(groups[start:end], link_ids[start:end]):
+                if group is not None and link is not None:
+                    given[group].add(link)
+            disagree = sorted(
+                group
+                for group, ids in given.items()
+                if claimed[at].get(group) and not claimed[at][group] & ids
+            )
+            if disagree:
+                why = f"the row claims other ids of {', '.join(disagree)}"
+            elif len(reached) > 1:
+                why = f"they reach {len(reached)} objects"
+            elif reached and own and reached[0] != own:
+                why = f"they reach {reached[0]}, and the row is {own}"
+            elif reached and not own and (took := taker(reached[0])) is not None:
+                why = f"{took} took {reached[0]} in this pass"
+            elif reached and not own and reached[0] in holders:
+                why = f"{reached[0]} holds an id of {source.catalogue} {source.release}"
+            if why is not None:
+                self._conflict(
+                    f"{name} links {', '.join(texts[start:end])}, and {why};"
+                    " it keeps no link"
+                )
+                usable[start:end] = False
+                state.counts["link_conflicts"] += 1
+                state.refused += [(row_ids[at], text) for text in texts[start:end]]
+                continue
+            if reached and not own:
+                keys[at] = reached[0]
+                link_hit[at] = True
+                here[reached[0]] = at
+                if mints[at] and reached[0] < 0:
+                    self.mintable_joins.add(reached[0])
+        state.claimed.add(
+            np.fromiter(here, np.int64, len(here)),
+            (region << _ROW_BITS) | np.fromiter(here.values(), np.int64, len(here)),
+        )
+        missed = np.flatnonzero((hit == 0) & usable)
+        if not missed.size:
+            return link_hit, None
+        return link_hit, pa.table(
+            [
+                pa.array(parent[missed], pa.int64()),
+                flat.field("catalogue").take(missed),
+                flat.field("release").take(missed),
+                flat.field("catalogue_id").take(missed),
+            ],
+            schema=CLAIM_MISSES,
+        )
+
     def _cited(self, claim: str) -> str:
         work = self.citations.get(claim)
         return f" ({work})" if work else ""
@@ -1822,10 +2184,12 @@ class IngestRun:
         free: np.ndarray,
         misses: pa.Table | None,
     ) -> np.ndarray:
-        """Score the candidates of the free rows; returns the rows with a pair.
+        """Score the candidates of the free rows; returns the rows with a pair
+        or a part.
 
         `misses` are the claimed ids that nothing holds or that move, by sorted
-        row.
+        row. A candidate with an extent also finds the rows inside it
+        (`Matcher.key_radius`), from the regions of the view.
         """
         source = state.source
         matcher = source.matcher
@@ -1841,20 +2205,34 @@ class IngestRun:
             view = self._view(state, sorted(reach | set(hood)))
         candidates = view.candidates
         cells = candidates["fine"].to_numpy()
-        first = np.searchsorted(cells, low)
-        count = np.searchsorted(cells, high) - first
-        pair_row = np.repeat(row, count)
-        offset = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
-        pair_cand = np.repeat(first, count) + offset
+        pair_row, pair_cand = _in_ranges(row, low, high, cells, np.arange(cells.size))
+        key_ra, key_dec = floats(candidates, "ra"), floats(candidates, "dec")
+        key_reach = matcher.key_radius(
+            floats(candidates, "pos_error"), floats(candidates, "size")
+        )
+        big = np.flatnonzero(key_reach > 0)
+        if big.size:
+            fine = sky.cells(ra, dec, sky.MATCH_LEVEL)
+            by_fine = np.argsort(fine, kind="stable")
+            at, low, high = sky.disc_ranges(key_ra[big], key_dec[big], key_reach[big])
+            inside_cand, inside_row = _in_ranges(
+                big[at], low, high, fine[by_fine], by_fine
+            )
+            both = np.unique(
+                np.concatenate([pair_row, inside_row]) * cells.size
+                + np.concatenate([pair_cand, inside_cand])
+            )
+            pair_row, pair_cand = both // cells.size, both % cells.size
 
         keys = candidates[KEY].to_numpy()
         pair_keys = keys[pair_cand]
         near = view.with_keys(pair_keys)
         own = (source.catalogue, source.release)
-        keep = ~(
-            near.holds([own, *self._claim_only(source)], pair_keys)
-            | (state.claimed.rows(pair_keys) >= 0)
+        # A row never matches these keys, but it can be a part of one.
+        taken = near.holds([own, *self._claim_only(source)], pair_keys) | (
+            state.claimed.rows(pair_keys) >= 0
         )
+        keep = np.ones(pair_keys.size, bool)
         if misses is not None:
             missed_row = misses["row"].to_numpy()
             catalogues = misses["catalogue"].to_pylist()
@@ -1875,15 +2253,13 @@ class IngestRun:
                     np.isin(free[pair_row], missed_row[picked])
                     & near.holds([(catalogue, release)], pair_keys)
                 )
-        pair_row, pair_cand = pair_row[keep], pair_cand[keep]
+        pair_row, pair_cand, taken = pair_row[keep], pair_cand[keep], taken[keep]
         separation = sky.separation(
-            ra[pair_row],
-            dec[pair_row],
-            candidates["ra"].to_numpy()[pair_cand],
-            candidates["dec"].to_numpy()[pair_cand],
+            ra[pair_row], dec[pair_row], key_ra[pair_cand], key_dec[pair_cand]
         )
-        inside = separation <= radius[pair_row]
+        inside = (separation <= radius[pair_row]) | (separation <= key_reach[pair_cand])
         pair_row, pair_cand = pair_row[inside], pair_cand[inside]
+        taken = taken[inside]
         pairs = Pairs(
             separation=separation[inside],
             row_error=error[pair_row],
@@ -1894,8 +2270,17 @@ class IngestRun:
             key_size=floats(candidates, "size")[pair_cand],
             key_mag=floats(candidates, "mag")[pair_cand],
             key_kind=candidates["kind"].combine_chunks().take(pair_cand),
+            row_z=floats(sub, "match_z")[pair_row],
+            key_z=floats(candidates, "z")[pair_cand],
+            key_axis_ratio=floats(candidates, "axis_ratio")[pair_cand],
+            key_position_angle=floats(candidates, "position_angle")[pair_cand],
+            bearing=sky.position_angle(
+                key_ra[pair_cand], key_dec[pair_cand], ra[pair_row], dec[pair_row]
+            ),
         )
         score = matcher.score(pairs)
+        score[taken] = np.nan
+        part = matcher.parts(pairs)
         banned = self._excluded(
             pair_row, keys[pair_cand], sub["match_exclude"].combine_chunks()
         )
@@ -1903,11 +2288,13 @@ class IngestRun:
             np.unique(pair_row[banned & np.isfinite(score)]).size
         )
         score[banned] = np.nan
+        part &= ~banned
         ok = np.isfinite(score)
         state.pair_rows.append((region << _ROW_BITS) | free[pair_row[ok]])
         state.pair_keys.append(keys[pair_cand[ok]])
         state.pair_scores.append(score[ok])
-        return np.unique(free[pair_row[ok]])
+        state.part_rows.append((region << _ROW_BITS) | free[pair_row[part]])
+        return np.unique(free[pair_row[ok | part]])
 
     def _excluded(
         self, rows: np.ndarray, keys: np.ndarray, exclude: pa.ListArray
@@ -1984,54 +2371,121 @@ class IngestRun:
             write_parquet(pa.concat_tables(tables), directory / f"{part}.parquet")
 
     def _finish_pass(self, state: PassState) -> None:
-        """Assign the position pairs of the pass, and record the claimed ids."""
+        """Assign the position pairs of the pass, record the claimed and linked
+        ids and the shapes.
+
+        An id that rows of the pass give to two objects goes to the first of
+        them. Claims and moves come before links, then the regions in order.
+        Only the ids of the whole pass are in memory, not its rows.
+        """
         if state.pair_rows:
             self._assign_pairs(state)
         # The pass state stays for the commit, and these hold a key per row.
         state.claimed.clear()
         state.took.clear()
         source = state.source
-        for region in sorted(state.regions):
-            paths = [
-                region_file(self._pass_dir(state.number) / kind, region)
-                for kind in (CLAIM_DIR, MOVE_DIR)
-            ]
-            found = [pq.read_table(path) for path in paths if path.exists()]
-            if not found:
-                continue
-            misses = pa.concat_tables(found)
-            keys = self._read_keys(state.number, region)[misses["row"].to_numpy()]
-            xids = pa.table(
-                [
-                    misses["catalogue"],
-                    misses["release"],
-                    misses["catalogue_id"],
-                    pa.array(keys, pa.int64()),
-                    pa.array([CLAIM] * misses.num_rows, pa.string()),
-                    pa.nulls(misses.num_rows, pa.float32()),
-                ],
-                schema=RUN_XIDS,
+        groups = (("2", (CLAIM_DIR, MOVE_DIR)), ("3", (LINK_DIR,)))
+        regions = sorted(state.regions)
+        names = []
+        for _, kinds in groups:
+            for region in regions:
+                xids = self._given_ids(state, region, kinds, log=True)
+                if xids is not None:
+                    names.append(_named(xids))
+        if names:
+            named = pa.concat_arrays(names)
+            first = np.sort(
+                pa.table({"named": named, "at": np.arange(len(named))})
+                .group_by("named", use_threads=False)
+                .aggregate([("at", "min")])["at_min"]
+                .to_numpy()
             )
-            named = pc.binary_join_element_wise(
-                xids["catalogue"], xids["release"], xids["catalogue_id"], "/"
-            )
-            first = np.unique(named.to_numpy(zero_copy_only=False), return_index=True)[
-                1
-            ]
-            if first.size < xids.num_rows:
-                self._conflict(
-                    f"{source.name}: {xids.num_rows - first.size} claimed ids in"
-                    f" region {region} are claimed twice; the first claim is kept"
+            start = 0
+            for part, kinds in groups:
+                for region in regions:
+                    xids = self._given_ids(state, region, kinds)
+                    if xids is None:
+                        continue
+                    at = np.arange(start, start + xids.num_rows)
+                    start += xids.num_rows
+                    kept = find_sorted(first, at) >= 0
+                    if not kept.all():
+                        self._conflict(
+                            f"{source.name}: {int((~kept).sum())} claimed ids in"
+                            f" region {region} are claimed twice in the pass; the"
+                            " first claim is kept"
+                        )
+                        xids = xids.filter(pa.array(kept))
+                    self._write_xids(state, region, [xids], part)
+        if state.shaped:
+            self._write_shapes(state)
+
+    def _given_ids(
+        self, state: PassState, region: int, kinds: tuple[str, ...], log: bool = False
+    ) -> pa.Table | None:
+        """The xids of the ids in the `kinds` directories that a region's rows
+        give to their objects. A part has no object and gives none."""
+        paths = [
+            region_file(self._pass_dir(state.number) / kind, region) for kind in kinds
+        ]
+        found = [pq.read_table(path) for path in paths if path.exists()]
+        if not found:
+            return None
+        misses = pa.concat_tables(found)
+        keys = self._read_keys(state.number, region)[misses["row"].to_numpy()]
+        parts = keys == 0
+        if parts.any():
+            if log:
+                logger.debug(
+                    "%s: %d claimed ids of parts in region %d dropped",
+                    state.source.name,
+                    int(parts.sum()),
+                    region,
                 )
-                xids = xids.take(np.sort(first))
-            self._write_xids(state, region, [xids], "2")
+            misses, keys = misses.filter(pa.array(~parts)), keys[~parts]
+        return pa.table(
+            [
+                misses["catalogue"],
+                misses["release"],
+                misses["catalogue_id"],
+                pa.array(keys, pa.int64()),
+                pa.array([CLAIM] * misses.num_rows, pa.string()),
+                pa.nulls(misses.num_rows, pa.float32()),
+            ],
+            schema=RUN_XIDS,
+        )
+
+    def _write_shapes(self, state: PassState) -> None:
+        """The redshift, shape and extent of each row's object, for the later
+        passes."""
+        names = list(SHAPE_COLUMNS)
+        for region in sorted(state.regions):
+            rows = self._staged(state.number, region, names)
+            keys = self._read_keys(state.number, region)
+            given = [np.isfinite(floats(rows, n)) for n in names]
+            at = np.flatnonzero((keys != 0) & np.any(given, axis=0))
+            if not at.size:
+                continue
+            shapes = pa.table(
+                [
+                    pa.array(keys[at], pa.int64()),
+                    pa.array(np.full(at.size, state.number), pa.int64()),
+                    *(rows[n].take(at) for n in names),
+                ],
+                schema=SHAPES,
+            )
+            directory = self._pass_dir(state.number) / SHAPE_DIR
+            write_parquet(shapes, region_file(directory, region))
 
     def _assign_pairs(self, state: PassState) -> None:
+        """Keep the best pairs. A row with no pair kept is a part when it is
+        inside a candidate, else a new object."""
         source = state.source
         refs = np.concatenate(state.pair_rows)
         keys = np.concatenate(state.pair_keys)
         scores = np.concatenate(state.pair_scores)
-        all_refs = np.unique(refs)
+        part_refs = np.unique(np.concatenate(state.part_rows))
+        all_refs = np.union1d(refs, part_refs)
         keep = state.claimed.rows(keys) < 0
         refs, keys, scores = refs[keep], keys[keep], scores[keep]
         kept = assign(refs, keys, scores)
@@ -2041,6 +2495,7 @@ class IngestRun:
         state.pair_rows.clear()
         state.pair_keys.clear()
         state.pair_scores.clear()
+        state.part_rows.clear()
 
         regions = all_refs >> _ROW_BITS
         for region in np.unique(regions).tolist():
@@ -2056,6 +2511,9 @@ class IngestRun:
             joined = keys_here[got]
             self.mintable_joins.update(joined[mints[got] & (joined < 0)].tolist())
             fresh = positions[won < 0]
+            part = np.isin((region << _ROW_BITS) | fresh, part_refs)
+            state.counts["parts"] += int(part.sum())
+            fresh = fresh[~part]
             keys_here[fresh] = self._new_objects(state, region, rows, fresh, "1")
             named = ids.is_valid().to_numpy(zero_copy_only=False) & (not source.labels)
             matched = got[named[got]]
@@ -2200,7 +2658,9 @@ class IngestRun:
             "counts": {
                 "minted": totals["minted"],
                 "matched": sum(
-                    state.counts["by_claim"] + state.counts["by_position"]
+                    state.counts["by_claim"]
+                    + state.counts["by_link"]
+                    + state.counts["by_position"]
                     for state in self.passes
                 ),
                 "absorbed": totals["absorbed"],
@@ -2370,13 +2830,19 @@ class IngestRun:
 
     def _join(
         self,
-    ) -> tuple[dict[int, int], dict[int, list[str]], list[str], list[str]]:
+    ) -> tuple[
+        dict[int, int],
+        dict[int, list[str]],
+        list[str],
+        list[str],
+        dict[int, set[tuple[str, str]]],
+    ]:
         """Join the keys that rows link, in the order of the links.
 
         Returns each joined key → the root of its object, the evidence of each
         root, the links refused because both objects hold an id of one
-        catalogue release, and the evidence of each join. It records nothing.
-        Each pass calls it again.
+        catalogue release, the evidence of each join, and the catalogue
+        releases of each root. It records nothing. Each pass calls it again.
         """
         parent: dict[int, int] = {}
 
@@ -2406,7 +2872,7 @@ class IngestRun:
                 root_b, set()
             )
             evidence[root_a] += evidence.pop(root_b, []) + [text]
-        return {key: find(key) for key in parent}, evidence, refused, joined
+        return {key: find(key) for key in parent}, evidence, refused, joined, catalogues
 
     def _groups(self) -> tuple[dict[int, int], list[tuple[int, int, str]]]:
         """Join the keys that rows link, and record each join and conflict.
@@ -2414,7 +2880,7 @@ class IngestRun:
         Returns each joined key → the key kept for its object, and the merges
         as (survivor, loser, evidence).
         """
-        roots, evidence, refused, self.joins = self._join()
+        roots, evidence, refused, self.joins, _ = self._join()
         for text in self.joins:
             logger.warning("join: %s", text)
         for text in refused:
@@ -2474,7 +2940,8 @@ class IngestRun:
             for region in sorted(state.regions):
                 kept = self._kept(self._read_keys(state.number, region))
                 target = key_region(kept)
-                moving = np.flatnonzero(target != region)
+                # A part has no object, so it has no region.
+                moving = np.flatnonzero((target != region) & (kept != 0))
                 if moving.size:
                     rows = self._staged(state.number, region).take(moving)
                     rows = rows.append_column(KEY, pa.array(kept[moving]))
@@ -2550,7 +3017,7 @@ class IngestRun:
             if region in state.regions:
                 rows = self._staged(state.number, region)
                 kept = self._kept(self._read_keys(state.number, region))
-                here = key_region(kept) == region
+                here = (key_region(kept) == region) & (kept != 0)
                 parts.append(
                     rows.filter(pa.array(here)).append_column(KEY, pa.array(kept[here]))
                 )

@@ -1,0 +1,511 @@
+from dataclasses import dataclass, replace
+
+import numpy as np
+import pyarrow as pa
+import pytest
+
+from space_map_data.extrasolar.engine import ExtensionResult, IngestRun, Source
+from space_map_data.extrasolar.galaxies import cosmology, distance
+from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.galaxies.flow import FlowModel
+from space_map_data.extrasolar.galaxies.nuclei import Nuclei
+from space_map_data.extrasolar.galaxies.tree import (
+    GalaxyTreeExtension,
+    Parents,
+    parent_links,
+)
+from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.sources import galaxies as galaxies_list
+from space_map_data.extrasolar.tables import (
+    GALAXY_GROUP,
+    GALAXY_GROUP_TABLE,
+    METADATA,
+    POPULATION,
+    POPULATION_TABLE,
+    REDSHIFT,
+    REDSHIFT_TABLE,
+    TableDef,
+)
+from tests.extrasolar.conftest import (
+    CLAIMS,
+    GAIA,
+    META,
+    POINT,
+    centre,
+    claim,
+    gaia_rows,
+    id_of,
+    offset,
+    table_rows,
+)
+
+GAL = Source("gal", "gal", "1", home=REDSHIFT_TABLE)
+GRP = Source("grp", "pgc-group", "1pgc", home=GALAXY_GROUP_TABLE)
+CL = Source("cl", "cl", "1", home=POPULATION_TABLE)
+NO_FLOW = FlowModel(np.zeros((3, 5, 5, 5)), 10.0)
+RA, DEC = centre(4_000_123)
+# The galaxy of the Sun in these tests.
+HOME = (GAL.catalogue, GAL.release, "mw")
+
+
+def fed(table: TableDef, source: str, groups: tuple[str, ...]) -> TableDef:
+    """`table` with `source` feeding `groups` and no other source."""
+    return replace(
+        table,
+        groups=tuple(
+            replace(g, sources=(source,) if g.name in groups else ())
+            for g in table.groups
+        ),
+    )
+
+
+T_REDSHIFT = fed(REDSHIFT, "gal", ("position", "redshift", "measured_distance"))
+T_POPULATION = fed(POPULATION, "cl", ("position", "distance"))
+T_GROUP = fed(
+    GALAXY_GROUP, "grp", ("centre", "redshift", "group_distance", "member_count")
+)
+TABLES = (POINT, T_REDSHIFT, T_POPULATION, T_GROUP)
+
+
+def modulus(mpc: float) -> float:
+    return 5 * np.log10(mpc) + 25
+
+
+def place(at: int) -> tuple[float, float]:
+    """A place 10′ apart for each number."""
+    return offset(RA, DEC, 600.0 * at, 90.0)
+
+
+def galaxies(rows: list[dict]) -> pa.Table:
+    """Galaxy rows: id; optional z (heliocentric), modulus, error, method,
+    claims."""
+    places = [place(i) for i in range(len(rows))]
+    return pa.table(
+        {
+            "catalogue_id": [r["id"] for r in rows],
+            "mint": [True] * len(rows),
+            "match_ra": [p[0] for p in places],
+            "match_dec": [p[1] for p in places],
+            "claims": pa.array([r.get("claims") for r in rows], CLAIMS),
+            "ra": [p[0] for p in places],
+            "dec": [p[1] for p in places],
+            "z": pa.array([r.get("z") for r in rows], pa.float64()),
+            "z_error": pa.array([r.get("z") and 1e-5 for r in rows], pa.float32()),
+            "z_frame": [r.get("frame", "heliocentric") for r in rows],
+            "z_technique": ["spectroscopic"] * len(rows),
+            "distance_modulus": pa.array(
+                [r.get("modulus") for r in rows], pa.float32()
+            ),
+            "distance_modulus_error": pa.array(
+                [r.get("error") for r in rows], pa.float32()
+            ),
+            "measured_distance_method": [r.get("method") for r in rows],
+        }
+    )
+
+
+def groups(rows: list[dict]) -> pa.Table:
+    """Group rows: id; optional modulus, error, z, member count."""
+    places = [place(20 + i) for i in range(len(rows))]
+    return pa.table(
+        {
+            "catalogue_id": [r["id"] for r in rows],
+            "mint": [True] * len(rows),
+            "match_ra": [p[0] for p in places],
+            "match_dec": [p[1] for p in places],
+            "ra": [p[0] for p in places],
+            "dec": [p[1] for p in places],
+            "z": pa.array([r.get("z") for r in rows], pa.float64()),
+            "z_error": pa.array([None] * len(rows), pa.float32()),
+            "z_frame": ["cmb"] * len(rows),
+            "distance_modulus": pa.array(
+                [r.get("modulus") for r in rows], pa.float32()
+            ),
+            "distance_modulus_error": pa.array(
+                [r.get("error") for r in rows], pa.float32()
+            ),
+            "member_count": pa.array([r.get("count") for r in rows], pa.int32()),
+        }
+    )
+
+
+def clusters(rows: list[dict]) -> pa.Table:
+    """Star cluster rows: id; optional distance and error in pc."""
+    places = [place(40 + i) for i in range(len(rows))]
+    return pa.table(
+        {
+            "catalogue_id": [r["id"] for r in rows],
+            "mint": [True] * len(rows),
+            "match_ra": [p[0] for p in places],
+            "match_dec": [p[1] for p in places],
+            "ra": [p[0] for p in places],
+            "dec": [p[1] for p in places],
+            "distance": pa.array([r.get("distance") for r in rows], pa.float64()),
+            "distance_error": pa.array([r.get("error") for r in rows], pa.float64()),
+            "distance_method": [r.get("method", "isochrone") for r in rows],
+        }
+    )
+
+
+def links(child: Source, parent: Source, pairs: list[tuple[str, str]]) -> pa.Table:
+    return parent_links(
+        (child.catalogue, child.release),
+        [c for c, _ in pairs],
+        (parent.catalogue, parent.release),
+        [p for _, p in pairs],
+    )
+
+
+@dataclass
+class FakeSystems:
+    roots: dict[int, int]
+
+    def root(self, id_: int) -> int:
+        return self.roots.get(id_, 0)
+
+
+@dataclass
+class SystemPatch:
+    """An extension that sets Metadata `system`, as the star systems do."""
+
+    systems: dict[int, int]
+    name: str = "systems"
+    sources: tuple[str, ...] = ("gaia",)
+
+    def build(self, registry, ids, ingest, complete) -> ExtensionResult:
+        rows = pa.table(
+            {
+                "id": pa.array(list(self.systems), pa.int64()),
+                "system": pa.array(list(self.systems.values()), pa.int64()),
+            }
+        )
+        return ExtensionResult({}, {}, "id", {}, "", patches={METADATA.slug: rows})
+
+
+@pytest.fixture
+def run_tree(root, backup):
+    def run(
+        passes: list[tuple[Source, pa.Table]],
+        parents: list[Parents],
+        systems: FakeSystems | None = None,
+        before: tuple = (),
+    ):
+        with IngestRun.start(root, backup, TABLES, META) as current:
+            for source, table in passes:
+                current.add(source, [table])
+            for extension in before:
+                current.extend(extension)
+            tree = GalaxyTreeExtension(
+                tuple(source for source, _ in passes if source.catalogue != "gaia"),
+                parents,
+                systems,
+                HOME,
+                {"dropped": 3, "kept as stars": 5},
+                flow=lambda: NO_FLOW,
+            )
+            current.extend(tree)
+            return current.commit()
+
+    return run
+
+
+def row_of(root, slug: str, id_: int) -> dict:
+    rows = table_rows(root, slug).to_pylist()
+    (found,) = [r for r in rows if r["id"] == id_]
+    return found
+
+
+def parent_of(root, id_: int) -> int | None:
+    return row_of(root, METADATA.slug, id_)["parent"]
+
+
+class TestParents:
+    """Satellite → host → group, members and the group's distance."""
+
+    @pytest.fixture
+    def built(self, root, run_tree):
+        gal = galaxies(
+            [
+                {"id": "host", "z": 0.002},
+                {"id": "satellite", "z": 0.0021},
+                {
+                    "id": "member",
+                    "modulus": modulus(10.2),
+                    "error": 0.02,
+                    "method": "trgb",
+                },
+                {"id": "field", "z": 0.01},
+            ]
+        )
+        grp = groups([{"id": "1", "modulus": modulus(10.0), "error": 0.05}])
+        result = run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [
+                Parents("hosts", links(GAL, GAL, [("satellite", "host")])),
+                Parents("groups", links(GAL, GRP, [("host", "1"), ("member", "1")])),
+            ],
+        )
+        ids = {
+            name: id_of(root, GAL, name)
+            for name in ("host", "satellite", "member", "field")
+        }
+        return result, ids, id_of(root, GRP, "1")
+
+    def test_parents(self, root, built):
+        _, ids, group = built
+        assert parent_of(root, ids["satellite"]) == ids["host"]
+        assert parent_of(root, ids["host"]) == group
+        assert parent_of(root, ids["member"]) == group
+        assert parent_of(root, ids["field"]) is None
+        assert parent_of(root, group) is None
+
+    def test_members_are_direct(self, root, built):
+        _, ids, group = built
+        found = row_of(root, GALAXY_GROUP.slug, group)["members"]
+        assert found == sorted([ids["host"], ids["member"]])
+
+    def test_the_group_distance_goes_down_to_its_galaxies(self, root, built):
+        _, ids, group = built
+        g = row_of(root, GALAXY_GROUP.slug, group)
+        assert g["adopted_method"] == distance.GROUP
+        assert g["adopted_distance"] == pytest.approx(10e6, rel=0.01)
+        assert "light_travel_time" not in g
+        for name in ("host", "satellite"):
+            row = row_of(root, REDSHIFT.slug, ids[name])
+            assert row["adopted_method"] == distance.GROUP
+            assert row["adopted_distance"] == g["adopted_distance"]
+        member = row_of(root, REDSHIFT.slug, ids["member"])
+        assert member["adopted_method"] == "trgb"
+        assert member["adopted_distance"] == pytest.approx(10.2e6, rel=0.01)
+
+    def test_a_field_galaxy_takes_its_redshift(self, root, built):
+        _, ids, _ = built
+        row = row_of(root, REDSHIFT.slug, ids["field"])
+        assert row["adopted_method"] == distance.REDSHIFT
+        ra, dec = place(3)
+        z_cmb = cosmology.cmb_redshift(
+            np.array([0.01]), np.array([ra]), np.array([dec])
+        )
+        expected = cosmology.comoving(z_cmb)[0] * 1e6
+        assert row["adopted_distance"] == pytest.approx(expected, rel=1e-3)
+        assert row["light_travel_time"] > 0
+
+    def test_report(self, built):
+        result, _, _ = built
+        assert "Gaia rows at galaxy centres" in result.report
+        tree = result.entry["extensions"]["galaxy tree"]
+        assert tree["parent links"] == 3
+        assert tree["nuclei dropped"] == 3
+
+
+class TestSmallGroup:
+    def test_a_group_of_one_gives_no_candidate(self, root, run_tree):
+        gal = galaxies([{"id": "a", "z": 0.01}])
+        grp = groups([{"id": "1", "modulus": modulus(30.0), "error": 0.05}])
+        run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [Parents("groups", links(GAL, GRP, [("a", "1")]))],
+        )
+        row = row_of(root, REDSHIFT.slug, id_of(root, GAL, "a"))
+        assert row["adopted_method"] == distance.REDSHIFT
+
+    def test_the_catalogue_count_makes_a_group(self, root, run_tree):
+        gal = galaxies([{"id": "a", "z": 0.01}])
+        grp = groups([{"id": "1", "modulus": modulus(30.0), "error": 0.05, "count": 5}])
+        run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [Parents("groups", links(GAL, GRP, [("a", "1")]))],
+        )
+        row = row_of(root, REDSHIFT.slug, id_of(root, GAL, "a"))
+        assert row["adopted_method"] == distance.GROUP
+
+
+class TestHomeGroup:
+    """The group above the galaxy of the Sun gives its members no distance."""
+
+    def test_a_satellite_keeps_its_own_distance(self, root, run_tree):
+        gal = galaxies(
+            [
+                {"id": "mw"},
+                {
+                    "id": "m31",
+                    "modulus": modulus(0.78),
+                    "error": 0.05,
+                    "method": "trgb",
+                },
+                {"id": "sat", "modulus": modulus(0.8), "error": 0.2, "method": "trgb"},
+            ]
+        )
+        grp = groups([{"id": "lg", "modulus": modulus(0.6), "error": 0.01}])
+        run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [
+                Parents("hosts", links(GAL, GAL, [("sat", "m31")])),
+                Parents("groups", links(GAL, GRP, [("mw", "lg"), ("m31", "lg")])),
+            ],
+        )
+        sat = row_of(root, REDSHIFT.slug, id_of(root, GAL, "sat"))
+        assert sat["adopted_method"] == "trgb"
+        assert parent_of(root, id_of(root, GAL, "m31")) == id_of(root, GRP, "lg")
+
+
+class TestClusters:
+    """A star cluster takes its host's distance, unless the host holds the Sun."""
+
+    def test_host_distance(self, root, run_tree):
+        gal = galaxies(
+            [{"id": "lmc", "modulus": modulus(0.05), "error": 0.02}, {"id": "mw"}]
+        )
+        cl = clusters(
+            [
+                {"id": "in-lmc", "distance": 52_000.0, "error": 5_000.0},
+                {"id": "in-mw", "distance": 2_000.0, "error": 100.0},
+                {"id": "own", "distance": 50_100.0, "error": 1.0},
+            ]
+        )
+        run_tree(
+            [(GAL, gal), (CL, cl)],
+            [
+                Parents(
+                    "hosts",
+                    links(
+                        CL, GAL, [("in-lmc", "lmc"), ("in-mw", "mw"), ("own", "lmc")]
+                    ),
+                )
+            ],
+        )
+        lmc = row_of(root, REDSHIFT.slug, id_of(root, GAL, "lmc"))
+        found = row_of(root, POPULATION.slug, id_of(root, CL, "in-lmc"))
+        assert found["adopted_method"] == distance.HOST
+        assert found["adopted_distance"] == lmc["adopted_distance"]
+        assert "light_travel_time" not in found
+        mw = row_of(root, POPULATION.slug, id_of(root, CL, "in-mw"))
+        assert (mw["adopted_method"], mw["adopted_distance"]) == ("isochrone", 2000)
+        own = row_of(root, POPULATION.slug, id_of(root, CL, "own"))
+        assert own["adopted_method"] == "isochrone"
+        members = row_of(root, POPULATION.slug, id_of(root, CL, "in-lmc"))["members"]
+        assert members is None
+
+
+class TestStars:
+    """A star of a system gives its cluster to the system's root."""
+
+    def test_a_system_root_gets_the_cluster(self, root, run_tree):
+        a, b, c = (offset(RA, DEC, 60.0 * i, 0.0) for i in (1, 2, 3))
+        stars = gaia_rows(
+            [{"id": i, "ra": p[0], "dec": p[1]} for i, p in zip((1, 2, 3), (a, b, c))]
+        )
+        cl = clusters([{"id": "k", "distance": 100.0, "error": 1.0}])
+        # The first ingest mints the stars, so their IDs are known.
+        run_tree([(GAIA, stars), (CL, cl)], [])
+        s1, s2, s3 = (id_of(root, GAIA, i) for i in (1, 2, 3))
+        members = links(GAIA, CL, [("1", "k"), ("2", "k"), ("3", "k")])
+        result = run_tree(
+            [(GAIA, stars), (CL, cl)],
+            [Parents("members", members)],
+            FakeSystems({s1: s2, s2: s2}),
+            before=(SystemPatch({s1: s2}),),
+        )
+        k = id_of(root, CL, "k")
+        assert parent_of(root, s1) is None
+        assert parent_of(root, s2) == k
+        assert parent_of(root, s3) == k
+        assert row_of(root, POPULATION.slug, k)["members"] == sorted([s2, s3])
+        # The other extension's Metadata column stays.
+        assert row_of(root, METADATA.slug, s1)["system"] == s2
+        # Two stars of one system give one link, which nothing overrules.
+        assert result.entry["extensions"]["galaxy tree"]["links overruled"] == 0
+
+
+class TestLinks:
+    def test_the_first_parents_win(self, root, run_tree):
+        gal = galaxies([{"id": "a"}, {"id": "b"}, {"id": "c"}])
+        result = run_tree(
+            [(GAL, gal)],
+            [
+                Parents("first", links(GAL, GAL, [("a", "b")])),
+                Parents("second", links(GAL, GAL, [("a", "c"), ("x", "c")])),
+            ],
+        )
+        assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
+        counts = result.entry["extensions"]["galaxy tree"]
+        assert counts["links overruled"] == 1
+        assert "child without ID 1" in result.report
+
+    def test_a_loop_is_dropped(self, root, run_tree):
+        gal = galaxies([{"id": "a"}, {"id": "b"}, {"id": "c"}])
+        result = run_tree(
+            [(GAL, gal)],
+            [Parents("loop", links(GAL, GAL, [("a", "b"), ("b", "a"), ("c", "a")]))],
+        )
+        assert parent_of(root, id_of(root, GAL, "a")) is None
+        assert parent_of(root, id_of(root, GAL, "b")) is None
+        assert parent_of(root, id_of(root, GAL, "c")) is None
+        assert result.entry["extensions"]["galaxy tree"]["links in a loop"] == 3
+
+    def test_a_later_parent_replaces_a_loop(self, root, run_tree):
+        gal = galaxies([{"id": "a"}, {"id": "b"}])
+        grp = groups([{"id": "1"}])
+        run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [
+                Parents("hosts", links(GAL, GAL, [("a", "b"), ("b", "a")])),
+                Parents("groups", links(GAL, GRP, [("a", "1"), ("b", "1")])),
+            ],
+        )
+        group = id_of(root, GRP, "1")
+        assert parent_of(root, id_of(root, GAL, "a")) == group
+        assert parent_of(root, id_of(root, GAL, "b")) == group
+
+    def test_an_earlier_link_wins_over_a_loop(self, root, run_tree):
+        gal = galaxies([{"id": "a"}, {"id": "b"}])
+        run_tree(
+            [(GAL, gal)],
+            [
+                Parents("first", links(GAL, GAL, [("a", "b")])),
+                Parents("second", links(GAL, GAL, [("b", "a")])),
+            ],
+        )
+        assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
+        assert parent_of(root, id_of(root, GAL, "b")) is None
+
+    def test_a_claimed_id_reaches_its_object(self, root, run_tree):
+        gal = galaxies([{"id": "a", "claims": [claim("pgc", "leda", 5)]}, {"id": "b"}])
+        child = parent_links(
+            ("pgc", "leda"), ["5"], (GAL.catalogue, GAL.release), ["b"]
+        )
+        run_tree([(GAL, gal)], [Parents("by pgc", child)])
+        assert Registry(root).lookup("pgc", "leda", ["5"])[0] == id_of(root, GAL, "a")
+        assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
+
+    def test_an_unknown_frame_fails(self, run_tree):
+        gal = galaxies([{"id": "a", "z": 0.01, "frame": "lsr"}])
+        with pytest.raises(ValueError, match="lsr"):
+            run_tree([(GAL, gal)], [])
+
+
+class TestAddPasses:
+    def test_catalogues_pass_and_extend(self, root, backup):
+        @dataclass
+        class Catalogue:
+            source: Source = GAL
+
+            def centres(self):
+                return np.array([RA]), np.array([DEC])
+
+            def batches(self):
+                return [galaxies([{"id": "a"}, {"id": "b"}])]
+
+            def parents(self):
+                return [Parents("hosts", links(GAL, GAL, [("a", "b")]))]
+
+        catalogues = (Catalogue(),)
+        nuclei = galaxy_ingest.nuclei(catalogues)
+        assert isinstance(nuclei, Nuclei) and nuclei.ra.tolist() == [RA]
+        with IngestRun.start(root, backup, TABLES, META) as current:
+            current.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
+            tree = galaxy_ingest.add_passes(current, True, nuclei, None, catalogues)
+            assert current.extensions == [tree]
+            assert tree.home == ("galaxy", "key", "milky-way")
+            current.commit()
+        assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")

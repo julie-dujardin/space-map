@@ -8,6 +8,11 @@ and size of a candidate, never from the cell. The matcher scores each pair:
 lower is better, and NaN rejects the pair. Each row then takes at most one
 candidate and each candidate at most one row, by best score, mutually.
 
+A galaxy also has a redshift and an extent (`GalaxyMatcher`). A row at a
+galaxy's centre and redshift is that galaxy. A row inside its ellipse at its
+redshift, but off the centre, is a part of it and mints nothing. A row at
+another redshift is another galaxy, in front of it or behind it.
+
 Between releases of one catalogue (Gaia DR3 to DR4) a position match is not
 certain enough to keep an ID. That ingest gives the new release no matcher.
 Its rows claim the old release's ids from the release's own cross-matches and
@@ -16,12 +21,14 @@ is not ingested again, so an old ID that no row claims has no row left and
 retires. This needs no code beyond claims.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
+
+from space_map_data.constants.galaxies.cosmology import C
 
 # The kind of a system node. It sits at the position of its primary star.
 SYSTEM_KIND = "system"
@@ -32,9 +39,14 @@ GALAXY_KIND = "galaxy"
 EXCLUSIVE_KINDS = (SYSTEM_KIND, GALAXY_KIND)
 
 
+def _unknown() -> np.ndarray:
+    return np.zeros(0)
+
+
 @dataclass
 class Pairs:
-    """Candidate pairs. Errors, sizes and magnitudes are NaN where unknown."""
+    """Candidate pairs. Errors, sizes, magnitudes, redshifts and shapes are
+    NaN where unknown. A shape column left empty is unknown for every pair."""
 
     # Arcsec between the two positions at sky.GAIA_EPOCH.
     separation: np.ndarray
@@ -46,6 +58,26 @@ class Pairs:
     key_size: np.ndarray
     key_mag: np.ndarray
     key_kind: pa.Array
+    row_z: np.ndarray = field(default_factory=_unknown)
+    key_z: np.ndarray = field(default_factory=_unknown)
+    # The key's ellipse. Its semi-major axis is `key_size`. Its angle is of
+    # that axis, in degrees from north through east.
+    key_axis_ratio: np.ndarray = field(default_factory=_unknown)
+    key_position_angle: np.ndarray = field(default_factory=_unknown)
+    # The position angle in degrees of the row as seen from the key.
+    bearing: np.ndarray = field(default_factory=_unknown)
+
+    def __post_init__(self) -> None:
+        n = self.separation.size
+        for name in (
+            "row_z",
+            "key_z",
+            "key_axis_ratio",
+            "key_position_angle",
+            "bearing",
+        ):
+            if not getattr(self, name).size:
+                setattr(self, name, np.full(n, np.nan))
 
 
 class Matcher(Protocol):
@@ -53,9 +85,38 @@ class Matcher(Protocol):
         """The search radius in arcsec of rows with this error and size."""
         ...
 
+    def key_radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
+        """The radius in arcsec around candidates with this error and size
+        inside which they also find rows; 0 for none."""
+        ...
+
     def score(self, pairs: Pairs) -> np.ndarray:
         """A score for each pair, lower is better; NaN rejects the pair."""
         ...
+
+    def parts(self, pairs: Pairs) -> np.ndarray:
+        """Whether the row of each pair is a part of the candidate. A row
+        that keeps no pair and is a part of one mints nothing."""
+        ...
+
+
+def kinds_agree(
+    row: pa.Array, key: pa.Array, kinds: frozenset[tuple[str, str]] = frozenset()
+) -> np.ndarray:
+    """Whether the kinds of each pair agree: equal, or a pair of `kinds`, or
+    one missing, unless one side is of EXCLUSIVE_KINDS."""
+    agree = pc.equal(row, key)
+    if kinds:
+        joined = pc.binary_join_element_wise(row, key, "\0")
+        allowed = pa.array(["\0".join(pair) for pair in kinds])
+        agree = pc.or_(agree, pc.is_in(joined, value_set=allowed))
+    # A null comparison means a kind is missing.
+    agree = agree.fill_null(True)
+    exclusive = pa.array(EXCLUSIVE_KINDS)
+    own = pc.or_(pc.is_in(row, value_set=exclusive), pc.is_in(key, value_set=exclusive))
+    same = pc.equal(row, key).fill_null(False)
+    agree = pc.and_(agree, pc.or_(pc.invert(own), same))
+    return agree.to_numpy(zero_copy_only=False)
 
 
 @dataclass(frozen=True)
@@ -89,6 +150,9 @@ class PositionMatcher:
         extent = np.hypot(self._error(error), np.nan_to_num(size))
         return self.n_sigma * np.hypot(extent, self.reach)
 
+    def key_radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
+        return np.zeros(error.size)
+
     def score(self, pairs: Pairs) -> np.ndarray:
         error = np.hypot(self._error(pairs.row_error), self._error(pairs.key_error))
         size = np.hypot(np.nan_to_num(pairs.row_size), np.nan_to_num(pairs.key_size))
@@ -99,25 +163,84 @@ class PositionMatcher:
         ok &= ~both_mags | (mag_diff <= self.max_mag_diff)
         near = (sigma <= self.near_sigma) | (pairs.separation <= self.near_arcsec)
         ok &= near | both_mags
-        ok &= self._kinds_agree(pairs.row_kind, pairs.key_kind)
+        ok &= kinds_agree(pairs.row_kind, pairs.key_kind, self.kinds)
         mag_term = np.where(both_mags, (mag_diff / self.mag_sigma) ** 2, 0)
         return np.where(ok, sigma**2 + mag_term, np.nan)
 
-    def _kinds_agree(self, row: pa.Array, key: pa.Array) -> np.ndarray:
-        agree = pc.equal(row, key)
-        if self.kinds:
-            joined = pc.binary_join_element_wise(row, key, "\0")
-            allowed = pa.array(["\0".join(pair) for pair in self.kinds])
-            agree = pc.or_(agree, pc.is_in(joined, value_set=allowed))
-        # A null comparison means a kind is missing.
-        agree = agree.fill_null(True)
-        exclusive = pa.array(EXCLUSIVE_KINDS)
-        own = pc.or_(
-            pc.is_in(row, value_set=exclusive), pc.is_in(key, value_set=exclusive)
+    def parts(self, pairs: Pairs) -> np.ndarray:
+        return np.zeros(pairs.separation.size, bool)
+
+
+# Provisional values until a dry run over the surveys sets them. The largest
+# velocity difference in km/s of two redshifts of one galaxy, and the
+# smallest position error in arcsec.
+Z_TOLERANCE = 300.0
+MIN_GALAXY_ERROR = 1.0
+
+
+@dataclass(frozen=True)
+class GalaxyMatcher:
+    """A galaxy by its centre, its redshift and its ellipse.
+
+    A pair matches when the row is within `n_sigma` of the combined position
+    error and the redshifts agree within `z_tolerance` km/s, or one is
+    unknown. Two known redshifts that do not agree are two galaxies. With
+    `find_parts`, a row inside the candidate's ellipse, scaled by `ellipse`,
+    with a redshift that agrees is a part of it. A part needs both redshifts.
+    An ellipse with no axis ratio or angle is a circle. A galaxy agrees only
+    with a galaxy.
+    """
+
+    n_sigma: float = 3.0
+    min_error: float = MIN_GALAXY_ERROR
+    # The largest position error of a candidate, in arcsec.
+    reach: float = 1.0
+    z_tolerance: float = Z_TOLERANCE
+    find_parts: bool = False
+    ellipse: float = 1.0
+
+    def _error(self, error: np.ndarray) -> np.ndarray:
+        return np.fmax(error, self.min_error)
+
+    def radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
+        return self.n_sigma * np.hypot(self._error(error), self.reach)
+
+    def key_radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
+        if not self.find_parts:
+            return np.zeros(error.size)
+        return np.nan_to_num(self.ellipse * size)
+
+    def _velocity(self, pairs: Pairs) -> np.ndarray:
+        """km/s between the two redshifts, NaN where one is unknown."""
+        mean = 1 + (pairs.row_z + pairs.key_z) / 2
+        return C * np.abs(pairs.row_z - pairs.key_z) / mean
+
+    def score(self, pairs: Pairs) -> np.ndarray:
+        error = np.hypot(self._error(pairs.row_error), self._error(pairs.key_error))
+        sigma = pairs.separation / error
+        velocity = self._velocity(pairs)
+        ok = sigma <= self.n_sigma
+        ok &= ~(velocity > self.z_tolerance)
+        ok &= kinds_agree(pairs.row_kind, pairs.key_kind)
+        z_term = np.nan_to_num(velocity / self.z_tolerance) ** 2
+        return np.where(ok, sigma**2 + z_term, np.nan)
+
+    def parts(self, pairs: Pairs) -> np.ndarray:
+        if not self.find_parts:
+            return np.zeros(pairs.separation.size, bool)
+        oriented = np.isfinite(pairs.key_axis_ratio) & np.isfinite(
+            pairs.key_position_angle
         )
-        same = pc.equal(row, key).fill_null(False)
-        agree = pc.and_(agree, pc.or_(pc.invert(own), same))
-        return agree.to_numpy(zero_copy_only=False)
+        ratio = np.where(oriented, pairs.key_axis_ratio, 1)
+        angle = np.radians(
+            np.where(oriented, pairs.bearing - pairs.key_position_angle, 0)
+        )
+        major = self.ellipse * pairs.key_size
+        along = pairs.separation * np.cos(angle) / major
+        across = pairs.separation * np.sin(angle) / (major * ratio)
+        inside = along**2 + across**2 <= 1
+        same_z = self._velocity(pairs) <= self.z_tolerance
+        return inside & same_z & kinds_agree(pairs.row_kind, pairs.key_kind)
 
 
 def assign(row: np.ndarray, key: np.ndarray, score: np.ndarray) -> np.ndarray:

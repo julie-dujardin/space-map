@@ -47,6 +47,8 @@ FUNDAMENTAL_PLANE = "fundamental-plane"
 GROUP = "group"
 GROUP_REDSHIFT = "group-redshift"
 REDSHIFT = "redshift"
+# A star cluster at the distance of its host galaxy.
+HOST = "host"
 
 
 class Candidate(NamedTuple):

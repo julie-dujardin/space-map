@@ -17,8 +17,10 @@ neighbour SIMBAD gives to another star has no best neighbour. The distance
 passes never mint, so they come after every pass that matches by position.
 The star systems come after them: they read the stars that the passes made,
 and the stars of a system take its shared distance. The galaxy list mints its
-galaxies in table 4. Wikidata goes last: it is not permanent, so its claims
-settle on the joins of all the other passes.
+galaxies in table 4, then the galaxy catalogues pass (`galaxies/ingest.py`).
+A Gaia row at a galaxy centre is a nucleus, and no pass stages it. Wikidata
+goes last: it is not permanent, so its claims settle on the joins of all the
+other passes.
 
 The metallicity catalogues (PASTEL, APOGEE DR17, the LAMOST DR10 M dwarfs)
 and the class catalogues (GCVS, SPICY, ATNF) are no pass. Their rows join the
@@ -51,6 +53,7 @@ from space_map_data.download.providers.stars import (
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
+from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
@@ -267,8 +270,9 @@ def ingest(
             item_rows.num_rows,
         )
     complete = limit is None
+    nuclei = galaxy_ingest.nuclei()
     with IngestRun.start(root, backup_root) as run:
-        run.add(GAIA_DR4, reader.batches(regions), complete)
+        run.add(GAIA_DR4, nuclei.drop(reader.batches(regions)), complete)
         read = exoplanets.read(reader, exoplanet_inputs)
         # The weak DR4 rows that no positionable DR4 row claims, by DR3 id.
         named = gaia.unclaimed(reader)
@@ -324,6 +328,7 @@ def ingest(
         inputs, index = read_inputs(run, simbad_list, planets, read.hub, reader)
         found = add_systems(run, inputs, index, complete)
         run.add(galaxies.GALAXY_LIST, [galaxies.engine_rows()], complete)
+        galaxy_ingest.add_passes(run, complete, nuclei, found)
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()
         hosted = [at for at, host in enumerate(hosts) if host]
         del inputs, index

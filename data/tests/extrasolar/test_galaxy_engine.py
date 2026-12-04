@@ -1,0 +1,418 @@
+import logging
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+import pytest
+
+from space_map_data.extrasolar import sky
+from space_map_data.extrasolar.engine import IngestRun, Source
+from space_map_data.extrasolar.galaxies.idents import PGC, SIMBAD_OID
+from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher
+from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.tables import ColumnGroup, TableDef
+from tests.extrasolar.conftest import (
+    CLAIMS,
+    META,
+    centre,
+    claim,
+    id_of,
+    offset,
+    straddle,
+)
+
+CELL = 6_000_321
+RA, DEC = centre(CELL)
+Z = 0.02
+GALAXY = TableDef(
+    number=4,
+    slug="galaxy",
+    groups=(
+        ColumnGroup(
+            "w1",
+            (pa.field("w1", pa.float32()),),
+            ("lvdb", "lvg", "hecate", "desi"),
+        ),
+    ),
+)
+
+
+def source(name: str, find_parts: bool = False) -> Source:
+    return Source(
+        name,
+        name,
+        "1",
+        home=4,
+        matcher=GalaxyMatcher(find_parts=find_parts),
+        kind=GALAXY_KIND,
+    )
+
+
+LVDB, LVG, HECATE = source("lvdb"), source("lvg"), source("hecate")
+DESI = source("desi", find_parts=True)
+WIKIDATA = Source("wikidata", "wikidata", "qid", home=4, permanent=False)
+
+
+# A catalogue galaxy of semi-major axis 60″, its major axis east-west.
+BIG = {"id": 1, "z": Z, "size": 60.0, "ratio": 0.5, "pa": 90.0}
+
+
+def link(catalogue: tuple[str, str], id_: object) -> dict:
+    return claim(*catalogue, id_)
+
+
+def rows(found: list[dict]) -> pa.Table:
+    """Galaxy rows: id, arcsec and angle from the centre or a place; optional
+    z, size (semi-major arcsec), ratio, angle of the major axis, claims, links."""
+    places = [
+        r.get("place") or offset(RA, DEC, r.get("arcsec", 0.0), r.get("at", 0.0))
+        for r in found
+    ]
+    floats = {
+        "match_z": "z",
+        "match_size": "size",
+        "match_axis_ratio": "ratio",
+        "match_position_angle": "pa",
+    }
+    return pa.table(
+        {
+            "catalogue_id": [str(r["id"]) for r in found],
+            "mint": [True] * len(found),
+            "match_ra": [p[0] for p in places],
+            "match_dec": [p[1] for p in places],
+            "match_error": pa.array([0.5] * len(found), pa.float32()),
+            **{
+                column: pa.array([r.get(key) for r in found], pa.float32())
+                for column, key in floats.items()
+            },
+            "claims": pa.array([r.get("claims") for r in found], CLAIMS),
+            "links": pa.array([r.get("links") for r in found], CLAIMS),
+            # A value, so that each row has a table row and mints.
+            "w1": pa.array([10.0] * len(found), pa.float32()),
+        }
+    )
+
+
+@pytest.fixture
+def ingest(root, backup):
+    def run(passes: list[tuple[Source, pa.Table]]):
+        with IngestRun.start(root, backup, (GALAXY,), META) as current:
+            for found, table in passes:
+                current.add(found, [table])
+            return current.commit()
+
+    return run
+
+
+def counts(result, name: str) -> dict:
+    return next(s for s in result.entry["sources"] if s["source"] == name)
+
+
+def regions() -> tuple[tuple, tuple]:
+    """Two places 0.2″ apart in neighbour regions, the lower region first."""
+    places = straddle(100)
+
+    def region(place: tuple) -> int:
+        return int(
+            sky.region_of(sky.cells(np.array(place[:1]), np.array(place[1:]))[0])
+        )
+
+    low, high = sorted(places, key=region)
+    return low, high
+
+
+def holders(root, catalogue: tuple[str, str], id_: object) -> set[int]:
+    """The IDs that hold a catalogue id."""
+    registry = Registry(root)
+    found: set[int] = set()
+    for region in registry.part_regions("xids"):
+        xids = registry.read_xids(region)
+        picked = pc.and_(
+            pc.and_(
+                pc.equal(xids["catalogue"], catalogue[0]),
+                pc.equal(xids["release"], catalogue[1]),
+            ),
+            pc.equal(xids["catalogue_id"], str(id_)),
+        )
+        found |= set(xids.filter(picked)["id"].to_pylist())
+    return found
+
+
+class TestLinks:
+    """A link that reaches one object links the row; links never join two."""
+
+    def test_a_link_reaches_one_object(self, root, ingest):
+        lvdb = rows([{"id": "lmc", "links": [link(PGC, 17223), link(SIMBAD_OID, 9)]}])
+        # Far apart, so only the link joins them.
+        lvg = rows([{"id": "LMC", "arcsec": 600, "links": [link(SIMBAD_OID, 9)]}])
+        result = ingest([(LVDB, lvdb), (LVG, lvg)])
+        lmc = id_of(root, LVDB, "lmc")
+        assert lmc != 0 and id_of(root, LVG, "LMC") == lmc
+        assert Registry(root).lookup(*PGC, ["17223"])[0] == lmc
+        assert counts(result, "lvg")["by_link"] == 1
+        assert result.entry["counts"]["minted"] == 1
+
+    def test_links_to_two_objects_join_nothing(self, root, ingest, caplog):
+        lvdb = rows(
+            [
+                {"id": "a", "z": Z, "links": [link(PGC, 1)]},
+                {"id": "c", "arcsec": 900, "z": Z, "links": [link(PGC, 2)]},
+            ]
+        )
+        both = [link(PGC, 1), link(PGC, 2)]
+        lvg = rows([{"id": "b", "arcsec": 0.5, "z": Z, "links": both}])
+        with caplog.at_level(logging.WARNING):
+            result = ingest([(LVDB, lvdb), (LVG, lvg)])
+        a, c = id_of(root, LVDB, "a"), id_of(root, LVDB, "c")
+        assert a != c
+        # It falls to position.
+        assert id_of(root, LVG, "b") == a
+        assert counts(result, "lvg")["link_conflicts"] == 1
+        assert result.entry["counts"]["conflicts"] == 1
+        assert "keeps no link" in caplog.text
+
+    def test_a_link_against_the_row_s_own_object(self, root, ingest):
+        ingest(
+            [
+                (
+                    LVDB,
+                    rows(
+                        [
+                            {"id": "a", "links": [link(PGC, 7)]},
+                            {"id": "c", "arcsec": 900},
+                        ]
+                    ),
+                )
+            ]
+        )
+        a, c = id_of(root, LVDB, "a"), id_of(root, LVDB, "c")
+        # The catalogue id keeps c; its link reaches a.
+        again = rows([{"id": "a"}, {"id": "c", "arcsec": 900, "links": [link(PGC, 7)]}])
+        result = ingest([(LVDB, again)])
+        assert counts(result, "lvdb")["link_conflicts"] == 1
+        assert (id_of(root, LVDB, "a"), id_of(root, LVDB, "c")) == (a, c)
+        assert Registry(root).lookup(*PGC, ["7"])[0] == a
+
+    def test_a_link_against_the_row_s_own_claim(self, root, ingest):
+        lvdb = rows([{"id": "a", "links": [link(PGC, 5)]}])
+        # SIMBAD gives PGC 5 to a row that claims PGC 6, far from a.
+        hecate = rows(
+            [
+                {
+                    "id": 6,
+                    "arcsec": 900,
+                    "claims": [claim(*PGC, 6)],
+                    "links": [link(PGC, 5)],
+                }
+            ]
+        )
+        result = ingest([(LVDB, lvdb), (HECATE, hecate)])
+        a, row = id_of(root, LVDB, "a"), id_of(root, HECATE, 6)
+        assert row not in (0, a)
+        assert counts(result, "hecate")["link_conflicts"] == 1
+        assert Registry(root).lookup(*PGC, ["5", "6"]).tolist() == [a, row]
+
+    def test_two_rows_link_one_object(self, root, ingest):
+        lvdb = rows([{"id": "a", "links": [link(PGC, 5)]}])
+        lvg = rows(
+            [
+                {"id": "x", "arcsec": 300, "links": [link(PGC, 5)]},
+                {"id": "y", "arcsec": 600, "links": [link(PGC, 5)]},
+            ]
+        )
+        result = ingest([(LVDB, lvdb), (LVG, lvg)])
+        a = id_of(root, LVDB, "a")
+        assert id_of(root, LVG, "x") == a
+        assert id_of(root, LVG, "y") not in (0, a)
+        assert counts(result, "lvg")["link_conflicts"] == 1
+
+    def test_a_source_that_is_not_permanent_has_no_links(self, root, ingest):
+        lvdb = rows([{"id": "a"}])
+        items = pa.table(
+            {
+                "catalogue_id": ["Q1"],
+                "mint": [False],
+                "match_ra": [RA],
+                "match_dec": [DEC],
+                "links": pa.array([[link(PGC, 1)]], CLAIMS),
+            }
+        )
+        with pytest.raises(ValueError, match="not permanent"):
+            ingest([(LVDB, lvdb), (WIKIDATA, items)])
+
+
+class TestGalaxyPairs:
+    """Survey rows against a catalogue galaxy: centre, part, behind."""
+
+    def test_centre_part_and_behind(self, root, ingest):
+        desi = rows(
+            [
+                {"id": "centre", "arcsec": 0.5, "z": Z},
+                # Inside the ellipse along its major axis, at the same z.
+                {"id": "knot", "arcsec": 40, "at": 90, "z": Z + 1e-4},
+                # The same place, far behind.
+                {"id": "behind", "arcsec": 40, "at": 270, "z": 0.3},
+                # Off the ellipse across its minor axis.
+                {"id": "outside", "arcsec": 40, "at": 0, "z": Z},
+            ]
+        )
+        result = ingest([(HECATE, rows([BIG])), (DESI, desi)])
+        galaxy = id_of(root, HECATE, 1)
+        assert id_of(root, DESI, "centre") == galaxy
+        assert id_of(root, DESI, "knot") == 0
+        assert id_of(root, DESI, "behind") not in (0, galaxy)
+        assert id_of(root, DESI, "outside") not in (0, galaxy)
+        found = counts(result, "desi")
+        assert (found["by_position"], found["parts"], found["new"]) == (1, 1, 2)
+
+    def test_a_second_centre_is_a_part(self, root, ingest):
+        desi = rows(
+            [
+                {"id": "a", "arcsec": 0.3, "z": Z},
+                {"id": "b", "arcsec": 0.6, "at": 180, "z": Z},
+            ]
+        )
+        result = ingest([(HECATE, rows([BIG])), (DESI, desi)])
+        assert id_of(root, DESI, "a") == id_of(root, HECATE, 1)
+        assert id_of(root, DESI, "b") == 0
+        assert counts(result, "desi")["parts"] == 1
+
+    def test_the_shape_of_a_registry_galaxy_comes_from_its_row(self, root, ingest):
+        ingest([(HECATE, rows([BIG]))])
+        knot = rows([{"id": "knot", "arcsec": 40, "at": 90, "z": Z}])
+        result = ingest([(HECATE, rows([BIG])), (DESI, knot)])
+        assert counts(result, "desi")["parts"] == 1
+        assert id_of(root, DESI, "knot") == 0
+        # With no shape in the run the galaxy has none: the row is new.
+        result = ingest([(HECATE, rows([{"id": 1}])), (DESI, knot)])
+        assert counts(result, "desi")["new"] == 1
+
+    def test_the_first_pass_with_a_value_gives_it(self, root, ingest):
+        lvdb = rows([{"id": "a", "z": None, "size": 60.0}])
+        hecate = rows([{"id": 1, "z": Z, "claims": [claim("lvdb", "1", "a")]}])
+        knot = rows([{"id": "knot", "arcsec": 40, "at": 45, "z": Z}])
+        result = ingest([(LVDB, lvdb), (HECATE, hecate), (DESI, knot)])
+        # LVDB gives the size, HECATE the redshift: a circle of 60″.
+        assert counts(result, "desi")["parts"] == 1
+
+    def test_a_later_pass_gives_a_missing_extent(self, ingest):
+        lvdb = rows([{"id": "a", "z": Z}])
+        hecate = rows([{"id": 1, "size": 60.0, "claims": [claim("lvdb", "1", "a")]}])
+        knot = rows([{"id": "knot", "arcsec": 40, "at": 45, "z": Z}])
+        result = ingest([(LVDB, lvdb), (HECATE, hecate), (DESI, knot)])
+        assert counts(result, "desi")["parts"] == 1
+
+    def test_the_ellipse_comes_from_one_pass(self, ingest):
+        lvdb = rows([{"id": "a", "z": Z, "size": 60.0, "ratio": 0.2}])
+        circle = {"ratio": 1.0, "pa": 0.0, "claims": [claim("lvdb", "1", "a")]}
+        hecate = rows([{"id": 1, **circle}])
+        knot = rows([{"id": "knot", "arcsec": 40, "at": 90, "z": Z}])
+        result = ingest([(LVDB, lvdb), (HECATE, hecate), (DESI, knot)])
+        # LVDB's ratio with HECATE's angle would leave the knot outside.
+        assert counts(result, "desi")["parts"] == 1
+
+    def test_nan_gives_no_value(self, ingest):
+        lvdb = rows([{"id": "a", "size": 60.0}])
+        z = lvdb.schema.get_field_index("match_z")
+        lvdb = lvdb.set_column(z, "match_z", pa.array([float("nan")], pa.float32()))
+        hecate = rows([{"id": 1, "z": Z, "claims": [claim("lvdb", "1", "a")]}])
+        knot = rows([{"id": "knot", "arcsec": 40, "at": 45, "z": Z}])
+        result = ingest([(LVDB, lvdb), (HECATE, hecate), (DESI, knot)])
+        assert counts(result, "desi")["parts"] == 1
+
+    def test_a_part_stays_a_part_at_the_next_ingest(self, root, ingest):
+        desi = rows(
+            [
+                {"id": "centre", "arcsec": 0.5, "z": Z},
+                {"id": "knot", "arcsec": 40, "at": 90, "z": Z + 1e-4},
+                {"id": "second", "arcsec": 0.6, "at": 180, "z": Z},
+            ]
+        )
+        ingest([(HECATE, rows([BIG])), (DESI, desi)])
+        # The galaxy now holds the id of the centre spectrum.
+        result = ingest([(HECATE, rows([BIG])), (DESI, desi)])
+        found = counts(result, "desi")
+        assert (found["by_id"], found["parts"], found.get("new", 0)) == (1, 2, 0)
+        assert id_of(root, DESI, "knot") == id_of(root, DESI, "second") == 0
+
+
+class TestRegionOrder:
+    """The order of the regions of a pass does not change what links."""
+
+    def test_a_claim_beats_a_link_of_an_earlier_region(self, root, ingest):
+        first, later = regions()
+        lvdb = rows([{"id": "a", "place": first, "links": [link(PGC, 5)]}])
+        hecate = rows(
+            [
+                {"id": 1, "place": first, "links": [link(PGC, 5)]},
+                {"id": 2, "place": later, "claims": [claim(*PGC, 5)]},
+            ]
+        )
+        result = ingest([(LVDB, lvdb), (HECATE, hecate)])
+        a = id_of(root, LVDB, "a")
+        assert id_of(root, HECATE, 2) == a
+        assert id_of(root, HECATE, 1) not in (0, a)
+        assert counts(result, "hecate")["link_conflicts"] == 1
+
+    def test_a_link_never_takes_an_object_that_a_claim_joins(self, root, ingest):
+        first, later = regions()
+        ingest([(HECATE, rows([{"id": 1, "place": later}]))])
+        row = id_of(root, HECATE, 1)
+        # Far from the row, so that only the claim joins them.
+        away = offset(*first, 120, float(sky.position_angle(*later, *first)))
+        lvdb = rows([{"id": "g", "place": away, "links": [link(PGC, 5)]}])
+        # Row 1 joins g to its own object; row 2 links g.
+        hecate = rows(
+            [
+                {"id": 1, "place": later, "claims": [claim("lvdb", "1", "g")]},
+                {"id": 2, "place": away, "links": [link(PGC, 5)]},
+            ]
+        )
+        result = ingest([(LVDB, lvdb), (HECATE, hecate)])
+        assert id_of(root, LVDB, "g") == id_of(root, HECATE, 1) == row
+        assert id_of(root, HECATE, 2) not in (0, row)
+        assert counts(result, "hecate")["link_conflicts"] == 1
+
+    def test_a_link_never_takes_an_object_that_an_earlier_pass_joins(
+        self, root, ingest
+    ):
+        first, later = regions()
+        ingest([(HECATE, rows([{"id": 1, "place": later}]))])
+        row = id_of(root, HECATE, 1)
+        away = offset(*first, 120, float(sky.position_angle(*later, *first)))
+        lvdb = rows([{"id": "g", "place": away, "links": [link(PGC, 5)]}])
+        both = [claim("lvdb", "1", "g"), claim("hecate", "1", 1)]
+        lvg = rows([{"id": "h", "place": later, "claims": both}])
+        # Row 2 links g, which LVG joins to row 1's object.
+        hecate = rows(
+            [
+                {"id": 1, "place": later},
+                {"id": 2, "place": first, "links": [link(PGC, 5)]},
+            ]
+        )
+        result = ingest([(LVDB, lvdb), (LVG, lvg), (HECATE, hecate)])
+        assert id_of(root, LVDB, "g") == row
+        assert id_of(root, HECATE, 2) not in (0, row)
+        assert counts(result, "hecate")["link_conflicts"] == 1
+
+    def test_one_claimed_id_goes_to_one_object(self, root, ingest):
+        first, later = regions()
+        hecate = rows(
+            [
+                {"id": 1, "place": first, "claims": [claim(*PGC, 9)]},
+                {"id": 2, "place": later, "claims": [claim(*PGC, 9)]},
+            ]
+        )
+        ingest([(HECATE, hecate)])
+        assert holders(root, PGC, 9) == {id_of(root, HECATE, 1)}
+
+    def test_a_claimed_id_goes_before_a_linked_id(self, root, ingest):
+        first, later = regions()
+        hecate = rows(
+            [
+                {"id": 1, "place": first, "links": [link(SIMBAD_OID, 9)]},
+                {"id": 2, "place": later, "claims": [claim(*SIMBAD_OID, 9)]},
+            ]
+        )
+        ingest([(HECATE, hecate)])
+        assert holders(root, SIMBAD_OID, 9) == {id_of(root, HECATE, 2)}

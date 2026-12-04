@@ -24,14 +24,18 @@ def render_report(
         f"code {code}{' with changes' if entry['dirty'] else ''}",
         "complete input" if entry["complete"] else "partial input: no ID retired",
         "",
-        "source             rows      by id     by claim  by position  new",
+        (
+            "source             rows      by id     by claim  by link   by position"
+            "  new       parts"
+        ),
     ]
     for source in entry["sources"]:
         lines.append(
             f"{source['source']:<18} {_count(source.get('rows', 0)):>9} "
             f"{_count(source.get('by_id', 0)):>9} {_count(source.get('by_claim', 0)):>9}"
+            f" {_count(source.get('by_link', 0)):>9}"
             f" {_count(source.get('by_position', 0)):>12} "
-            f"{_count(source.get('new', 0)):>9}"
+            f"{_count(source.get('new', 0)):>9} {_count(source.get('parts', 0)):>9}"
         )
     lines += [
         "",
