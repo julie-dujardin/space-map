@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { ObjectType } from '#lib/types/objects.ts';
-import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { projectVisible } from '#lib/scene/setup/depth-mode.ts';
 import { VISIBILITY } from '#lib/scene/visibility/thresholds.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { poolSlot } from '../pool';
@@ -260,7 +260,7 @@ function copyRect(dst: AcceptedRect, src: AcceptedRect): void {
  * Projects a body's label anchor to screen pixels and derives the label's
  * overlap rect — the one place the label DOM geometry (32px halo box, 40px
  * gap before the name, measured text width) is encoded. Returns whether the
- * anchor is within the depth range; `out` is written either way, so callers
+ * anchor draws (`projectVisible`); `out` is written either way, so callers
  * that draw regardless can ignore the answer.
  */
 export function labelScreenRect(
@@ -283,14 +283,14 @@ export function labelScreenRect(
 		by - focusTruePos[1] + lp.y,
 		bz - focusTruePos[2] + lp.z
 	);
-	_tmpProj.project(camera);
+	const visible = projectVisible(_tmpProj, camera);
 	out.x = (_tmpProj.x * 0.5 + 0.5) * screenW;
 	out.y = (-_tmpProj.y * 0.5 + 0.5) * screenH;
 	const rootLeft = out.x - label.center.x * 32;
 	out.left = rootLeft;
 	out.right = rootLeft + 40 + (bo.labelTextWidth || 50);
 	out.h = LH;
-	return ndcZVisible(_tmpProj.z, camera);
+	return visible;
 }
 
 // Pool of Candidate / Accepted slots that grows on demand and never shrinks.

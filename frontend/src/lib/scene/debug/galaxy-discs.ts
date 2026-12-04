@@ -135,16 +135,20 @@ const LOADING = 'loading';
 const METADATA = 'metadata';
 
 const VERTEX = (): string => /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_vertex>
 varying vec2 vAt;
 void main() {
 	vAt = position.xy;
 	gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 	// A galaxy past the far plane stays on it, as its point does.
 	${clampToFarGlsl()}
+	#include <logdepthbuf_vertex>
 }
 `;
 
 const FRAGMENT = /* glsl */ `
+#include <logdepthbuf_pars_fragment>
 uniform vec3 uColour;
 uniform float uLight;
 varying vec2 vAt;
@@ -153,6 +157,7 @@ void main() {
 	if (r > 1.0) discard;
 	float light = exp(-${SCALE_LENGTHS.toFixed(1)} * r) * (1.0 - smoothstep(0.85, 1.0, r));
 	gl_FragColor = vec4(uColour * uLight * light, 1.0);
+	#include <logdepthbuf_fragment>
 }
 `;
 

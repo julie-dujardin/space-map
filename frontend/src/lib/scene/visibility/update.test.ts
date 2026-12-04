@@ -133,7 +133,7 @@ describe('the halo of an extrasolar object', () => {
 	function focused(record: ExtrasolarRecord) {
 		const made = scene(ObjectType.EXTRASOLAR);
 		made.bo.mesh = null;
-		made.bo.body.extrasolar = makeStarBody(record).extrasolar;
+		made.bo.body.extrasolar = makeStarBody(record, null).extrasolar;
 		made.frame(5, 16);
 		return made.bo.label!;
 	}

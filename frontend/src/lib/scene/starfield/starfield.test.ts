@@ -158,6 +158,8 @@ let homeGalaxy: number | undefined;
 let homeValues: Record<string, number> = {};
 /** The Milky Way's record lookup waits for this. */
 let lookupGate: Promise<void> = Promise.resolve();
+/** The galaxy tree's files wait for this too. */
+let galaxyGate: Promise<void> = Promise.resolve();
 const galaxyTree: ExtrasolarTree = {
 	...tree,
 	root: 'gx/node/r.bin.gz',
@@ -225,6 +227,7 @@ vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => {
 		},
 		fetchExtrasolarFile: async (path: string) => {
 			await nodeGate;
+			if (path.startsWith('gx/')) await galaxyGate;
 			// The Milky Way tree's files go by bare name, the galaxy tree's by `gx:`.
 			const [, treeName, kind, file] = path.match(/^(mw|gx)\/(node|id)\/(\w+)\.bin\.gz$/)!;
 			const prefix = treeName === 'gx' ? 'gx:' : '';
@@ -313,6 +316,7 @@ beforeEach(() => {
 	homeGalaxy = undefined;
 	homeValues = {};
 	lookupGate = Promise.resolve();
+	galaxyGate = Promise.resolve();
 	gxNodes.clear();
 	metadataCalls = 0;
 	metadataFailures = 0;
@@ -1502,10 +1506,18 @@ describe('the galaxy tree', () => {
 		});
 	}
 
-	/** The camera `pc` from the Sun along the tree's x axis, or at a place (pc). */
-	async function outside(pc: number | Vec3, registry = new PickRegistry(), glow?: GlowSky) {
+	/** The camera `pc` from the Sun along the tree's x axis, or at a place (pc).
+	 *  `build` changes the trees before any file loads. */
+	async function outside(
+		pc: number | Vec3,
+		registry = new PickRegistry(),
+		glow?: GlowSky,
+		build?: () => void,
+		ctx = fakeCtx()
+	) {
 		buildTree(new Array(8).fill(10));
 		buildGalaxies();
+		build?.();
 		galaxiesListed = true;
 		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
 		camera.position.set(0, 0, 1e-3);
@@ -1513,7 +1525,7 @@ describe('the galaxy tree', () => {
 		const [x, y, z] = typeof pc === 'number' ? [pc, 0, 0] : pc;
 		const at = treeToScene(x, y, z, { x: 0, y: 0, z: 0 });
 		const system = new StarfieldSystem(
-			fakeCtx(),
+			ctx,
 			new Scene(),
 			{ points: 1e6, bytes: 1e9, fetches: 8 },
 			() => {},
@@ -1551,6 +1563,49 @@ describe('the galaxy tree', () => {
 		const { system, camera } = await outside(40_000);
 		const viewPc = camera.position.length() / PC_SCENE;
 		expect(system.stats().galaxies!.targetLimit).toBeCloseTo(galaxyLimitMag(viewPc), 9);
+	});
+
+	it('keeps its least share of the point budget, and the trees no more than the budget', async () => {
+		// Stars enough for the whole budget, and galaxies enough for more than
+		// their share. Every box is over the limit, and none so bright that it
+		// loads whatever the budget, but the galaxy box that holds the camera.
+		buildTree(new Array(8).fill(1e5));
+		buildGalaxies();
+		gxNodes.get('r')!.childRange = new Array(8).fill(100);
+		for (let k = 0; k < 8; k++) {
+			const q = GX_HALF / 2;
+			const centre: Vec3 = [
+				GX_C + (k & 1 ? q : -q),
+				GX_C + (k & 2 ? q : -q),
+				GX_C + (k & 4 ? q : -q)
+			];
+			gxNodes.set(`r${k}`, {
+				centre,
+				half: q,
+				range: 100,
+				childRange: new Array(8).fill(0),
+				rows: 100
+			});
+		}
+		galaxiesListed = true;
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
+		const at = treeToScene(40_000, 0, 0, { x: 0, y: 0, z: 0 });
+		const budget = 520;
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: budget, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		await settle(system, camera, [at.x, at.y, at.z]);
+		const rows = (tree: string) =>
+			system
+				.drawnNodes()
+				.filter((v) => v.tree === tree)
+				.reduce((sum, v) => sum + v.points.geometry.getAttribute('mag').count, 0);
+		expect(rows('gx')).toBeGreaterThan(budget * 0.2);
+		expect(rows('mw') + rows('gx')).toBeLessThanOrEqual(budget);
 	});
 
 	it('loads only once the whole walk does', async () => {
@@ -1628,6 +1683,170 @@ describe('the galaxy tree', () => {
 			expect(system.stats().galaxies!.homeShare).toBeCloseTo(point, 9);
 			expect(glowShare).toBeCloseTo(1 - point, 9);
 		}
+	});
+
+	it("keeps the Milky Way's light in the glow and the stars until its point's node draws", async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		let release!: () => void;
+		galaxyGate = new Promise((resolve) => (release = resolve));
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		let glowShare = NaN;
+		// No glow loaded: the stars' dots hold all its light.
+		const glow = { ...fakeGlow(null), update: (frame: GlowFrame) => (glowShare = frame.share) };
+		const place: Vec3 = [centre[0] + 400_000, centre[1], centre[2]];
+		const { system, camera, at } = await outside(
+			place,
+			new PickRegistry(),
+			glow as unknown as GlowSky
+		);
+		const stars = () => system.drawnNodes().filter((v) => v.tree === 'mw');
+		expect(glowShare).toBe(1);
+		expect(stars().length).toBeGreaterThan(0);
+		expect((stars()[0].points.material as ShaderMaterial).uniforms.uGain.value).toBe(1);
+
+		release();
+		await settle(system, camera, [at.x, at.y, at.z]);
+		expect(system.stats().galaxies!.homeShare).toBe(1);
+		expect(glowShare).toBe(0);
+		expect(stars()).toEqual([]);
+	});
+
+	it("still finds the row of a Milky Way cluster where the Milky Way's point holds its light", async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		const place: Vec3 = [centre[0] + 400_000, centre[1], centre[2]];
+		// A cluster at the centre of box r7, which the stars loaded on the way out.
+		const { system, camera, at } = await outside(place, undefined, undefined, () => {
+			nodes.get('r7')!.classes = [3];
+		});
+		const focus: Vec3 = [at.x, at.y, at.z];
+		const stars = () => system.drawnNodes().filter((v) => v.tree === 'mw');
+		expect(stars()).toEqual([]);
+		const limit = system.stats().limit;
+
+		system.setExactStars([
+			{
+				id: 11,
+				record: null!,
+				scene: [0, 0, 0],
+				tree: [C + 500, C + 500, C + 500],
+				absMag: null,
+				rowClass: 'star_cluster',
+				rowTree: 'mw',
+				point: 11,
+				colour: null,
+				radiusKm: null,
+				teff: null
+			}
+		]);
+		await settle(system, camera, focus);
+		const exact = system.exactGroup.children.find((c) => c.userData.exactStar === 11);
+		expect(exact?.visible).toBe(true);
+		// Found, it needs the stars no more.
+		expect(stars()).toEqual([]);
+		// The cluster draws to the stars' limit, which the search did not cut.
+		expect(system.stats().limit).toBeCloseTo(limit, 2);
+	});
+
+	it("holds the stars' boxes of a Milky Way cluster's place, drawing and crediting nothing, while its row is missing", async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		const place: Vec3 = [centre[0] + 400_000, centre[1], centre[2]];
+		const ctx = fakeCtx();
+		// Box r7 holds no cluster row, so no walk finds one.
+		const { system, camera, at } = await outside(place, undefined, undefined, undefined, ctx);
+		const focus: Vec3 = [at.x, at.y, at.z];
+		const stars = () => system.drawnNodes().filter((v) => v.tree === 'mw');
+		const starCredits = () => vi.mocked(ctx.credits.setStars).mock.lastCall![0];
+
+		system.setExactStars([
+			{
+				id: 11,
+				record: null!,
+				scene: [0, 0, 0],
+				tree: [C + 500, C + 500, C + 500],
+				absMag: null,
+				rowClass: 'star_cluster',
+				rowTree: 'mw',
+				point: 11,
+				colour: null,
+				radiusKm: null,
+				teff: null
+			}
+		]);
+		await settle(system, camera, focus);
+		const loads = fetched.length;
+		await settle(system, camera, focus);
+		expect(fetched.length).toBe(loads);
+		expect(stars().map((v) => v.name)).toEqual(['r', 'r7']);
+		for (const view of stars()) {
+			expect((view.points.material as ShaderMaterial).uniforms.uGain.value).toBe(0);
+		}
+		expect(starCredits()).toEqual([]);
+
+		system.setExactStars([]);
+		await settle(system, camera, focus);
+		expect(stars()).toEqual([]);
+	});
+
+	it("finds a cluster of another galaxy in the galaxies' tree, and loads no box of the stars for it", async () => {
+		let release!: () => void;
+		galaxyGate = new Promise((resolve) => (release = resolve));
+		// A cluster 1.4 kpc out on each axis: in the stars' box r7, whose stars are
+		// too faint to load, and in the galaxies' root, which waits at the gate.
+		const place: Vec3 = [C + 500, C + 500, C + 500];
+		const { system, camera, at } = await outside(40_000, undefined, undefined, () => {
+			const ranges = new Array(8).fill(10);
+			ranges[7] = 1e-6;
+			buildTree(ranges);
+			const root = gxNodes.get('r')!;
+			root.rows = 4;
+			root.mags!.push(-8);
+			root.classes!.push(3);
+			root.sizes!.push(1e-5);
+			root.offsets!.push(place.map((v) => v / 1e6) as Vec3);
+		});
+		const focus: Vec3 = [at.x, at.y, at.z];
+		const limit = system.stats().limit;
+
+		system.setExactStars([
+			{
+				id: 12,
+				record: null!,
+				scene: [0, 0, 0],
+				tree: place,
+				absMag: null,
+				rowClass: 'star_cluster',
+				rowTree: 'gx',
+				point: 12,
+				colour: null,
+				radiusKm: null,
+				teff: null
+			}
+		]);
+		await settle(system, camera, focus);
+		expect(fetched).not.toContain('r7');
+		expect(system.stats().limit).toBeCloseTo(limit, 2);
+
+		release();
+		await settle(system, camera, focus);
+		const exact = system.exactGroup.children.find((c) => c.userData.exactStar === 12) as Points;
+		expect(exact.visible).toBe(true);
+		expect(exact.geometry.getAttribute('mag').array[0]).toBe(-8);
+		expect(fetched).not.toContain('r7');
+	});
+
+	it('fades the stars with the glow as the point takes the light', async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		const place: Vec3 = [centre[0] + 200_000, centre[1], centre[2]];
+		const { system } = await outside(place, new PickRegistry(), fakeGlow(null));
+		const star = system.drawnNodes().find((v) => v.tree === 'mw')!;
+		expect((star.points.material as ShaderMaterial).uniforms.uGain.value).toBeCloseTo(0.5, 9);
 	});
 
 	it('leaves the glow whole with no galaxy tree', async () => {
@@ -1724,6 +1943,7 @@ describe('the galaxy tree', () => {
 				tree: place.map((v) => v * 1e6) as Vec3,
 				absMag: null,
 				rowClass: 'galaxy',
+				rowTree: 'gx',
 				point: 9,
 				colour: null,
 				radiusKm: null,

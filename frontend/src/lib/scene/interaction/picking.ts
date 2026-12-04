@@ -2,7 +2,7 @@ import type { PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import { extrasolarIdOf } from '#lib/fetch/extrasolar/ids.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { projectVisible } from '#lib/scene/setup/depth-mode.ts';
 import { VISIBILITY } from '#lib/scene/visibility/thresholds.ts';
 import type { Vec3 } from '../animation/math';
 
@@ -133,10 +133,7 @@ function pickDot(bodies: readonly PositionedBody[], pick: DotPick): DotHit | nul
 		// is closer to the camera; using NDC magnitude here would always lose
 		// to nearby mesh hits and hide point clouds in front of meshes.
 		const worldDist = Math.hypot(v.x - cam.x, v.y - cam.y, v.z - cam.z);
-		v.project(camera);
-		// project() flips signs for points behind the camera (negative w),
-		// pushing NDC z outside the visible depth range.
-		if (!ndcZVisible(v.z, camera)) continue;
+		if (!projectVisible(v, camera)) continue;
 		const sx = (v.x + 1) * 0.5 * canvasWidth;
 		const sy = (1 - v.y) * 0.5 * canvasHeight;
 		const screenDist = Math.hypot(sx - px, sy - py);

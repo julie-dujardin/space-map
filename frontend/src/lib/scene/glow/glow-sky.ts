@@ -98,8 +98,8 @@ export interface GlowFrame {
 	 *  share of the sky: `share` fades the glow with them, and a second fade
 	 *  on top would dim the sky as the stars take it from the skybox. */
 	drawing: boolean;
-	/** Share of the sky, with the daylight gain, less the Milky Way's point's
-	 *  share (`milkyWayPointShare`). */
+	/** Share of the sky, with the daylight gain, less the light that the Milky
+	 *  Way's point holds (`milkyWayPointShare`, once its node draws). */
 	share: number;
 	/** Share of the sky that the skybox holds, with the daylight gain. */
 	skybox: number;

@@ -235,9 +235,9 @@
 		)
 	);
 
-	// A star shows its class where Wikidata gives it no type. A galaxy always
-	// shows its class: Wikidata's types of one also call it a celestial body. A
-	// place with no name has its class as its title already.
+	// A star shows its class where Wikidata gives it no type, as a place with no
+	// name has none: with no badge the header shows "Object". A galaxy always
+	// shows its class: Wikidata's types of one also call it a celestial body.
 	let heroBadges = $derived.by(() => {
 		if (planet) return planetBadges(planet.planet);
 		if (!star) return undefined;

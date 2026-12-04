@@ -215,16 +215,22 @@
 	let searchBacked = $state(false);
 	/** Where the next page of IDs starts. */
 	let next = $state(0);
+	/** Bumped at each reseed. A request from an older one is superseded, even
+	 *  where the source key is the same again. */
+	let generation = 0;
 
 	// (Re)seed on source change; the reset+load run untracked so writes to
 	// loading/rows/searchBacked don't loop this effect — only sourceKey should trigger it.
 	$effect(() => {
-		const key = sourceKey;
+		void sourceKey;
 		const seed = fallbackRows();
 		const seedTotal = totalCount;
 		untrack(() => {
+			generation++;
 			total = seedTotal;
 			searchBacked = false;
+			// The old source's request no longer owns the flag.
+			loading = false;
 			// Restore deep-linked depth (?mp=N); untracked so our setMemberPage
 			// writes don't re-trigger this reload.
 			const targetPages = Math.max(1, appState?.view.memberPage ?? 1);
@@ -235,12 +241,12 @@
 			next = 0;
 			if (isIds) {
 				rows = [];
-				void loadInitial(key, targetPages);
+				void loadInitial(targetPages);
 				return;
 			}
 			rows = seed;
 			// A fully-baked list (small group exported whole) needs no search backend.
-			if (seed.length < seedTotal && isSearchEnabled()) void loadInitial(key, targetPages);
+			if (seed.length < seedTotal && isSearchEnabled()) void loadInitial(targetPages);
 		});
 	});
 
@@ -250,9 +256,10 @@
 		destroyed = true;
 	});
 
-	async function loadInitial(key: string, targetPages: number) {
+	async function loadInitial(targetPages: number) {
 		const src = untrack(() => source);
 		if (src.kind === 'list') return;
+		const gen = generation;
 		loading = true;
 		const locale = getLocale();
 		// One request, not N round-trips.
@@ -261,12 +268,14 @@
 		try {
 			page = await fetchPage(src, 0, limit, locale);
 		} catch {
-			loading = false;
+			if (gen === generation) loading = false;
 			return;
 		}
-		// A newer source may have superseded this request. Search holds only some
-		// of the stars, so a page can bake more of them than search has.
-		if (!destroyed && key === sourceKey && page.total > rows.length) {
+		// A reseed may have superseded this request: its flag and rows are the
+		// newer request's. Search holds only some of the stars, so a page can
+		// bake more of them than search has.
+		if (gen !== generation) return;
+		if (!destroyed && page.total > rows.length) {
 			rows = page.rows;
 			total = page.total;
 			next = limit;
@@ -277,7 +286,7 @@
 
 	async function loadMore() {
 		if (loading) return;
-		const key = sourceKey;
+		const gen = generation;
 		const src = source;
 		if (src.kind === 'list') {
 			rows = fallbackRows().slice(0, rows.length + PAGE_SIZE);
@@ -292,10 +301,11 @@
 		try {
 			page = await fetchPage(src, offset, PAGE_SIZE, locale);
 		} catch {
-			loading = false;
+			if (gen === generation) loading = false;
 			return;
 		}
-		if (!destroyed && key === sourceKey) {
+		if (gen !== generation) return;
+		if (!destroyed) {
 			rows = [...rows, ...page.rows];
 			total = page.total;
 			next = offset + PAGE_SIZE;

@@ -35,7 +35,7 @@ import {
 	type AcceptedRect
 } from '#lib/scene/label/culling.ts';
 import { liveScreenOccluders } from '#lib/scene/visibility/update.ts';
-import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { projectVisible } from '#lib/scene/setup/depth-mode.ts';
 import { HALO_RADIUS_PX } from '#lib/scene/types.ts';
 import '#lib/scene/label/label.css';
 // Deep imports, not the kernel's index: the index re-exports Lambert, the
@@ -1144,8 +1144,7 @@ export class TravelPathOverlay {
 				label.height = element.offsetHeight;
 			}
 			if (!label.width) continue;
-			this.projected.copy(label.object.position).project(camera);
-			if (!ndcZVisible(this.projected.z, camera)) continue;
+			if (!projectVisible(this.projected.copy(label.object.position), camera)) continue;
 			const x = (this.projected.x * 0.5 + 0.5) * screenWidth;
 			const y = (-this.projected.y * 0.5 + 0.5) * screenHeight;
 			const distance = label.object.position.distanceTo(camera.position);

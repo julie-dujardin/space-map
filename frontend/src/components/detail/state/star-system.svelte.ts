@@ -4,6 +4,7 @@
 
 import { untrack } from 'svelte';
 import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
+import { readyToRetry } from '#lib/fetch/online.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { extrasolarLookup, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
@@ -18,13 +19,49 @@ import { loadStarSystem, type StarSystem } from '#lib/state/star-system.ts';
 /** The IAU class of a planet: a brown dwarf makes no planetary system. */
 const PLANET_CLASS = 'planet';
 
+async function placeName(parent: number): Promise<PlacePage | null> {
+	const found = await extrasolarLookup.live(parent, { data: false });
+	if (found.kind !== 'live') return null;
+	const [urlName, homeId] = await Promise.all([starPageName(found.record), homeGalaxyId()]);
+	return {
+		id: parent,
+		name: urlName || recordName(found.record),
+		urlName,
+		home: homeId === parent
+	};
+}
+
+/**
+ * The page of the place `parent`, by its name; null where the export has no
+ * live ID for it. A load that fails twice gives the place by its ID, so the
+ * breadcrumb still climbs.
+ */
+export async function placePage(
+	parent: number,
+	pause: () => Promise<void> = readyToRetry
+): Promise<PlacePage | null> {
+	try {
+		return await placeName(parent);
+	} catch (e) {
+		console.warn(`[places] no name for ${parent}, trying again:`, e);
+	}
+	await pause();
+	try {
+		return await placeName(parent);
+	} catch (e) {
+		console.warn(`[places] no name for ${parent}:`, e);
+		return { id: parent, name: String(parent), urlName: '', home: false };
+	}
+}
+
 export class StarSystemLoad {
 	/** The root of the system, once it has a name; null at the root itself. */
 	root = $state.raw<{ id: number; name: string } | null>(null);
 	system = $state.raw<StarSystem | null>(null);
 	/** The next place up (`parent`): a cluster, a host galaxy or a group, once
-	 *  its name loads. A place with no page name goes by its class, and its URL
-	 *  has no name. Null for none. */
+	 *  its name loads (`placePage`). A place with no page name goes by its
+	 *  class, one whose load failed twice by its ID; the URL of either has no
+	 *  name. Null for none, and while it loads. */
 	place = $state.raw<PlacePage | null>(null);
 	/** The record has a planet of its own. */
 	hostsPlanets = $state(false);
@@ -66,13 +103,9 @@ export class StarSystemLoad {
 			this.place = null;
 			if (parent === null) return;
 			let live = true;
-			void (async () => {
-				const found = await extrasolarLookup.live(parent, { data: false });
-				if (found.kind !== 'live') return;
-				const [urlName, homeId] = await Promise.all([starPageName(found.record), homeGalaxyId()]);
-				const name = urlName || recordName(found.record);
-				if (live) this.place = { id: parent, name, urlName, home: homeId === parent };
-			})().catch((e: unknown) => console.warn(`[places] no name for ${parent}:`, e));
+			void placePage(parent).then((page) => {
+				if (live) this.place = page;
+			});
 			return () => {
 				live = false;
 			};

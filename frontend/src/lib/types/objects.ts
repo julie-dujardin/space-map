@@ -251,6 +251,8 @@ export interface StarAnchor {
 	 *  of its row, which a tree holds at `tree` (pc) and which gives the point
 	 *  its magnitude and colour. Absent for a star, whose row has `absMag`. */
 	rowClass?: string;
+	/** The render tree that holds that row (`mw`, `gx`); set with `rowClass`. */
+	rowTree?: string;
 	/** The ID that draws its light: its own, the primary of a node, or for a
 	 *  held star its node, whose primary it is when the node is resolved. A
 	 *  held host that takes over its point draws its own and the point's. */

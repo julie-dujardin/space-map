@@ -6,3 +6,11 @@ export function untilOnline(): Promise<void> {
 		window.addEventListener('online', () => resolve(), { once: true })
 	);
 }
+
+const RETRY_DELAY_MS = 1_000;
+
+/** Resolves when a failed load is worth one more try: online, a moment on. */
+export async function readyToRetry(): Promise<void> {
+	await untilOnline();
+	await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+}

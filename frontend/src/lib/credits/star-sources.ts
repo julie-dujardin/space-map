@@ -96,7 +96,34 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	radius: m.source_measured_radius_name,
 	'mass-gravity': m.source_mass_gravity_name,
 	'bolometric-correction': m.source_bolometric_correction_name,
-	'riello-2021': m.source_riello_2021_name
+	'riello-2021': m.source_riello_2021_name,
+	// The catalogues of the galaxies, the star clusters and the groups.
+	lvdb: m.star_xid_lvdb,
+	lvg: m.star_xid_lvg,
+	hecate: m.star_xid_hecate,
+	'cosmicflows-4': m.star_xid_cosmicflows,
+	'ned-lvs': m.star_xid_ned_lvs,
+	'desi-dr1': m.star_xid_desi,
+	'sdss-dr17': m.star_xid_sdss,
+	allwise: m.source_allwise_name,
+	'kourkchi-tully-2017': m.source_kourkchi_tully_2017_name,
+	'tully-2015': m.source_tully_2015_name,
+	'tempel-2017': m.star_xid_tempel,
+	'abell-aco': m.star_xid_abell,
+	'mcxc-ii': m.star_xid_mcxc,
+	'planck-psz2': m.star_xid_psz2,
+	'erass1-clusters': m.star_xid_erass1,
+	mscc: m.star_xid_mscc,
+	'einasto-2001': m.star_xid_einasto,
+	baumgardt: m.star_xid_baumgardt,
+	harris: m.star_xid_harris,
+	mocadb: m.star_xid_mocadb,
+	ucc: m.star_xid_ucc,
+	quintana: m.star_xid_quintana,
+	wright: m.star_xid_wright,
+	'bica-2008': m.star_xid_bica_2008,
+	'bica-2020': m.star_xid_bica_2020,
+	'bologna-rbc': m.star_xid_bologna
 };
 
 /** The catalogue a `*_source` column or a panel row names, as a reader knows it. */

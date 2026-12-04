@@ -77,13 +77,13 @@ describe('a focused binary star', () => {
 	const distance = (tree: number[] | null | undefined) => Math.hypot(...(tree ?? [NaN]));
 
 	it('is placed and graded by the parallax of an astrometric orbit solution', () => {
-		const body = makeStarBody(pointSourceRecord(star, [], orbit('AstroSpectroSB1')));
+		const body = makeStarBody(pointSourceRecord(star, [], orbit('AstroSpectroSB1')), null);
 		expect(distance(body.extrasolar?.tree)).toBeCloseTo(80, 9);
 		expect(body.extrasolar?.absMag).toBeCloseTo(8 + 5 * Math.log10(12.5) - 10, 2);
 	});
 
 	it('keeps the single-star parallax beside an eclipsing solution', () => {
-		const body = makeStarBody(pointSourceRecord(star, [], orbit('EclipsingBinary')));
+		const body = makeStarBody(pointSourceRecord(star, [], orbit('EclipsingBinary')), null);
 		expect(distance(body.extrasolar?.tree)).toBeCloseTo(100, 9);
 		expect(body.extrasolar?.absMag).toBeCloseTo(8 + 5 * Math.log10(10) - 10, 2);
 	});
@@ -107,14 +107,14 @@ describe('a focused object with no point', () => {
 	}
 
 	it('has the place of its System row, and no tree place or light', () => {
-		const body = makeStarBody(pointless('binary star', null));
+		const body = makeStarBody(pointless('binary star', null), null);
 		expect(body.extrasolar?.scene).not.toBeNull();
 		expect(body.extrasolar?.tree).toBeNull();
 		expect(body.extrasolar?.absMag).toBeNull();
 	});
 
 	it('gives a held star no sphere to frame, though its Metadata row has a radius', () => {
-		const body = makeStarBody(pointless('star', { solar: 1.2, source: 'literature' }));
+		const body = makeStarBody(pointless('star', { solar: 1.2, source: 'literature' }), null);
 		expect(body.data.radiusKm).toBeNaN();
 		expect(body.extrasolar?.radiusKm).toBeNull();
 	});
@@ -124,7 +124,7 @@ describe('a focused stellar photosphere', () => {
 	const flameSpec = { solar: 2, source: 'gaia-dr4-flame-spec' } as const;
 
 	it('converts the Metadata radius to km for both the camera and renderer', () => {
-		const body = makeStarBody(record(flameSpec));
+		const body = makeStarBody(record(flameSpec), null);
 		expect(body.data.radiusKm).toBe(1_391_400);
 		expect(body.extrasolar?.radiusKm).toBe(body.data.radiusKm);
 		expect(body.extrasolar?.teff).toBe(3000);
@@ -134,11 +134,14 @@ describe('a focused stellar photosphere', () => {
 
 	it('reads no Point source radius', () => {
 		const columns = { radius_flame: 3, radius_gspphot: 1, host_radius: 0.65 };
-		expect(makeStarBody(record(flameSpec, columns)).data.radiusKm).toBe(1_391_400);
+		expect(makeStarBody(record(flameSpec, columns), null).data.radiusKm).toBe(1_391_400);
 	});
 
 	it('draws a point where the Metadata row has no radius', () => {
-		const body = makeStarBody(record(null, { radius_flame: 3, host_radius: 0.65 }, 'binary star'));
+		const body = makeStarBody(
+			record(null, { radius_flame: 3, host_radius: 0.65 }, 'binary star'),
+			null
+		);
 		expect(body.data.radiusKm).toBeNaN();
 		expect(body.extrasolar?.radiusKm).toBeNull();
 		expect(body.extrasolar?.scene).not.toBeNull();
@@ -146,13 +149,14 @@ describe('a focused stellar photosphere', () => {
 });
 
 describe('the body of a galaxy', () => {
-	const body = makeStarBody(galaxyRecord());
+	const body = makeStarBody(galaxyRecord(), null);
 
 	it('is at its adopted distance, and takes its light from its row of a render tree', () => {
 		const { scene, tree, rowClass, absMag, radiusKm, teff, colour } = body.extrasolar!;
 		expect(Math.hypot(...scene!) / PC_SCENE).toBeCloseTo(8277, 3);
 		expect(Math.hypot(...tree!)).toBeCloseTo(8277, 6);
 		expect(rowClass).toBe('galaxy');
+		expect(body.extrasolar!.rowTree).toBe('gx');
 		expect([absMag, radiusKm, teff, colour]).toEqual([null, null, null, null]);
 		expect(body.data.id).toBe(`x-${galaxyRecord().id}`);
 		expect(body.data.hasLocalized).toBe(true);
@@ -177,20 +181,34 @@ describe('the body of a galaxy', () => {
 	});
 
 	it('leaves a star with a distance and no side', () => {
-		expect(extrasolarView(makeStarBody(record(null)))).toEqual({ distance: STAR_VIEW_DISTANCE });
+		expect(extrasolarView(makeStarBody(record(null), null))).toEqual({
+			distance: STAR_VIEW_DISTANCE
+		});
 	});
 });
 
 describe('the body of a star cluster', () => {
 	it('is framed by its size: the half-light radius of 47 Tuc fills a fifteenth of the distance', () => {
-		const body = makeStarBody(tucanaeRecord());
+		const body = makeStarBody(tucanaeRecord(), null);
 		expect(body.extrasolar!.rowClass).toBe('star_cluster');
 		expect(extrasolarView(body)).toEqual({ distance: 15 * 4.15 * PC_SCENE });
 	});
 
+	it("draws in the stars' tree in the Milky Way or in no galaxy, else in the galaxies'", () => {
+		const MILKY_WAY = 42;
+		const inside = (parent: number | null) => {
+			const record = tucanaeRecord();
+			return makeStarBody({ ...record, metadata: { ...record.metadata, parent } }, MILKY_WAY);
+		};
+		expect(inside(null).extrasolar!.rowTree).toBe('mw');
+		expect(inside(MILKY_WAY).extrasolar!.rowTree).toBe('mw');
+		// A cluster of the Large Magellanic Cloud.
+		expect(inside(7).extrasolar!.rowTree).toBe('gx');
+	});
+
 	it('takes a size of 5 pc where its row gives none', () => {
 		const sizeless = TUCANAE_COLUMNS.filter(({ name }) => !name.startsWith('radi'));
-		expect(extrasolarView(makeStarBody(tucanaeRecord(sizeless))).distance).toBeCloseTo(
+		expect(extrasolarView(makeStarBody(tucanaeRecord(sizeless), null)).distance).toBeCloseTo(
 			75 * PC_SCENE,
 			9
 		);
@@ -198,7 +216,7 @@ describe('the body of a star cluster', () => {
 });
 
 describe('the body of a group of galaxies', () => {
-	const body = makeStarBody(virgoRecord());
+	const body = makeStarBody(virgoRecord(), null);
 
 	it('is at its adopted distance, with no point, light or size', () => {
 		const { scene, tree, rowClass, absMag, radiusKm } = body.extrasolar!;
@@ -225,14 +243,14 @@ describe('the body of a group of galaxies', () => {
 			{ name: 'members', type: 'list', values: [members.length] },
 			{ name: 'members.item', type: 'id', values: members }
 		]);
-		const radius = extrasolarView(makeStarBody(spread)).distance / 3 / PC_SCENE;
+		const radius = extrasolarView(makeStarBody(spread, null)).distance / 3 / PC_SCENE;
 		expect(radius / (16_500_000 * Math.tan((5 * Math.PI) / 180))).toBeCloseTo(1, 1);
 	});
 
 	it('is framed by its radius where it has no R500, as a supercluster is', () => {
 		const radius: ColumnSpec = { name: 'radius', type: 'float32', values: [9_000_000] };
 		const frame = (columns: ColumnSpec[]) =>
-			extrasolarView(makeStarBody(virgoRecord(columns))).distance / 3 / PC_SCENE;
+			extrasolarView(makeStarBody(virgoRecord(columns), null)).distance / 3 / PC_SCENE;
 		expect(frame([...VIRGO_COLUMNS, radius])).toBeCloseTo(774_000, 0);
 		const noR500 = VIRGO_COLUMNS.filter(({ name }) => !name.startsWith('r500'));
 		expect(frame([...noR500, radius])).toBeCloseTo(9_000_000, 0);

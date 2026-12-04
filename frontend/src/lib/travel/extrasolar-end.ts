@@ -25,6 +25,7 @@ import {
 import {
 	extrasolarLookup,
 	homeRow,
+	isPlace,
 	systemPrimary,
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
@@ -49,7 +50,7 @@ import {
 	placeNodes
 } from '#lib/scene/exoplanets/pair-orbits.ts';
 import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
-import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import { starMass, starRadiusKm, type StarMass } from '#lib/scene/starfield/record.ts';
 import type {
 	BodyData,
@@ -208,8 +209,9 @@ function muOf(mass: StarMass | null): number | null {
 }
 
 function starEnd(body: PositionedBody, star: StarAnchor): ExtrasolarEnd | null {
-	// A galaxy is no object to fly to: its place is a point inside it.
-	if (!star.scene || isGalaxy(star.record)) return null;
+	// A galaxy, a star cluster or a group is no object to fly to: its place is
+	// a point inside it.
+	if (!star.scene || isPlace(star.record)) return null;
 	return {
 		body: body.data,
 		systemId: systemOf(body.data.id),
@@ -281,7 +283,7 @@ export function extrasolarEndOf(
  *  places it. */
 async function recordBody(objectId: string): Promise<PositionedBody | null> {
 	const found = await extrasolarLookup.live(objectId.slice(EXTRASOLAR_PREFIX.length));
-	return found.kind === 'live' ? makeStarBody(found.record) : null;
+	return found.kind === 'live' ? makeStarBody(found.record, await homeGalaxyId()) : null;
 }
 
 /** A star or a star system, placed as the scene places it. A host with no

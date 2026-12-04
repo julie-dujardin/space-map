@@ -11,6 +11,7 @@ import {
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { GALAXY_TREE, MILKY_WAY_TREE } from '#lib/fetch/extrasolar/files.ts';
 import { clusterRow, clusterSize } from '#lib/fetch/extrasolar/clusters.ts';
 import { groupSize } from '#lib/fetch/extrasolar/groups.ts';
 import { cartesianToSpherical } from '#lib/math/spherical.ts';
@@ -82,11 +83,12 @@ export function extrasolarView(body: PositionedBody): {
  *  nothing, and has no radius for the camera to frame: a held star takes its
  *  radius where its system draws it (`holdStarSystem`). A galaxy or a star
  *  cluster is at its adopted distance, and its point is its row of a render
- *  tree, found by place and class. A group of galaxies is at its adopted
- *  distance too, but no tree draws it: its members are its light. The
- *  Metadata row gives the radius and says whether the object bundles hold a
- *  localized entry. */
-export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
+ *  tree, found by place and class: a cluster of the galaxy `homeGalaxy` (the
+ *  export's Milky Way), or of none, in the stars' tree, any other in the
+ *  galaxies'. A group of galaxies is at its adopted distance too, but no tree
+ *  draws it: its members are its light. The Metadata row gives the radius and
+ *  says whether the object bundles hold a localized entry. */
+export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null): PositionedBody {
 	const home = homeRow(record);
 	const orbit = astrometricOrbit(record);
 	const rowClass = isGalaxy(record)
@@ -94,6 +96,11 @@ export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
 		: record.home === POPULATION_SLUG
 			? 'star_cluster'
 			: undefined;
+	const parent = record.metadata.parent;
+	const rowTree =
+		rowClass === 'star_cluster' && (parent === null || parent === homeGalaxy)
+			? MILKY_WAY_TREE
+			: GALAXY_TREE;
 	const group = record.home === GALAXY_GROUP_SLUG;
 	const star = home !== null && rowClass === undefined && !group;
 	const place = home && (star ? starPlace(home, orbit) : adoptedPlace(home));
@@ -127,7 +134,7 @@ export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
 			scene: place?.scene ?? null,
 			tree: pointless ? null : (place?.tree ?? null),
 			absMag: star ? drawnAbsoluteG(home, orbit) : null,
-			...(rowClass && { rowClass }),
+			...(rowClass && { rowClass, rowTree }),
 			point: pointOf(record),
 			colour: star ? renderBpRp(home) : null,
 			radiusKm,

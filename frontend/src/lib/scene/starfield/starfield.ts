@@ -32,8 +32,8 @@
  * its target up to a cap (`galaxyLimitMag`), so the Local Group shows its
  * dwarfs and a survey's cone does not burn out. It takes the point budget
  * that the stars leave, and at least a share of it. Far from the Galactic
- * centre the Milky Way's own point takes its light from the glow
- * (`milkyWayPointShare`).
+ * centre the Milky Way's own point takes its light from the glow and the
+ * stars (`milkyWayPointShare`).
  *
  * Inside the solar system the skybox is the sky. The starfield loads the
  * naked-eye sky there once the boot is over, so the stars are in when the
@@ -170,7 +170,7 @@ const BOOT_GATE_MS = 10_000;
 const PRELOAD_LIMIT_MAG = 6.5;
 /** Node fetches at once inside the solar system, where they are not the view. */
 const PRELOAD_FETCHES = 2;
-/** The galaxy walk's least share of the point budget, whatever the stars take. */
+/** The galaxy walk's least share of the point budget: the stars take the rest. */
 const GALAXY_LEAST_POINTS = 0.25;
 /** Sgr A* (ICRS, GRAVITY 2022 distance) in the Milky Way tree, pc. */
 const GALACTIC_CENTRE = icrsToTree(266.41683, -29.00781, 8277);
@@ -627,7 +627,9 @@ class TreeWalk {
 		}
 		// The rows under a box are known once it is in, so the budget's cut comes
 		// late. Until then the limit rises no higher than the boxes that are in.
-		this.allowedLimit = Math.min(allowed, Math.max(coming, this.allowedLimit));
+		// No budget draws no row: its cut would only dim the exact objects that
+		// take this limit, so the limit stays as a dropped walk leaves it.
+		if (budget > 0) this.allowedLimit = Math.min(allowed, Math.max(coming, this.allowedLimit));
 
 		for (const node of wanted) {
 			// Files of a newer export than the tab's metadata: the walk still shrinks, and loads no more.
@@ -644,13 +646,13 @@ class TreeWalk {
 		return points;
 	}
 
-	/** Places (tree units) of the exact galaxies and star clusters of a class
-	 *  of this tree whose row no walk has found yet. */
-	private pendingPlaces(): Vec3[] {
+	/** Places (tree units) of the exact galaxies and star clusters whose row
+	 *  this tree holds and has not found yet. */
+	pendingPlaces(): Vec3[] {
 		const out: Vec3[] = [];
 		const s = this.scale;
 		for (const { star, walk } of this.host.exactStars()) {
-			if (walk || star.rowClass === undefined || !star.tree) continue;
+			if (walk || star.rowClass === undefined || star.rowTree !== this.name || !star.tree) continue;
 			if (this.classOf(star.rowClass) === null) continue;
 			out.push([star.tree[0] / s, star.tree[1] / s, star.tree[2] / s]);
 		}
@@ -891,6 +893,7 @@ class TreeWalk {
 	/** The row of an exact object in a node; -1 where the node does not hold it. */
 	private findRow(data: Loaded, star: StarAnchor): number {
 		if (star.rowClass === undefined) return this.stars ? findStarRow(data, star) : -1;
+		if (star.rowTree !== this.name) return -1;
 		const cls = this.classOf(star.rowClass);
 		if (cls === null || !star.tree) return -1;
 		const s = this.scale;
@@ -904,6 +907,31 @@ class TreeWalk {
 
 	forgetExact(id: number): void {
 		for (const node of this.nodes.values()) node.hidden.delete(id);
+	}
+
+	/**
+	 * How far (0 to 1) the node that holds the Milky Way's row has faded in;
+	 * 0 while the walk does not run. It is 1 where no wanted node can hold the
+	 * row: then the row is too faint to draw, or its place is unknown.
+	 */
+	homeArrival(): number {
+		const place = this.homePlace;
+		const cls = this.galaxyClass;
+		if (!place || cls === null) return 1;
+		// The walk always wants the root while it runs.
+		if (!this.root.wanted) return 0;
+		let node: StarNode | undefined = this.root;
+		while (node) {
+			if (!node.wanted) return 1;
+			if (!node.data) return 0;
+			node.home ??= findClassRow(node.data, place, cls);
+			if (node.home >= 0) return node.points ? node.fade : 0;
+			const [cx, cy, cz] = node.centre;
+			// A place on a split plane is in the upper child, as the export files it.
+			const k = (place[0] >= cx ? 1 : 0) | (place[1] >= cy ? 2 : 0) | (place[2] >= cz ? 4 : 0);
+			node = this.nodes.get(node.name + k);
+		}
+		return 1;
 	}
 
 	/** The Milky Way's place arrived: look for its row in every node. */
@@ -1013,6 +1041,9 @@ export class StarfieldSystem {
 	/** The galaxy walk waits for the first lookup of the Milky Way's record, so
 	 *  that its point does not show from inside the Milky Way meanwhile. */
 	private homeTried = true;
+	/** Share (0 to 1) of the Milky Way's light that its point draws. The glow
+	 *  and the Milky Way tree's dots draw the rest. */
+	private homeLight = 0;
 	/** The dots' share of the glow's exposure, and their limit at it, this frame. */
 	private glowExposure = 0;
 	private glowLimit = BASE_LIMIT_MAG;
@@ -1420,17 +1451,19 @@ export class StarfieldSystem {
 			walk.targetLimit = target;
 		}
 
+		this.updateHome(cam);
 		const due = this.dirty || nowMs - this.lastSelectMs >= SELECT_EVERY_MS;
 		if (this.loads && due) this.select(cam, stars, galaxies, nowMs);
 
+		const milkyWayShare = 1 - this.homeLight;
 		for (const walk of this.walks) {
-			walk.ease(dtMs, walk === mw ? stars : galaxies, gain * skyShare);
+			const share = walk === mw ? milkyWayShare : 1;
+			walk.ease(dtMs, walk === mw ? stars : galaxies, gain * skyShare * share);
 		}
 		this.exactGain.value = gain * this.exactFade.share;
 		if (this.homeLookup !== null && !this.retries.waiting(HOME)) {
 			void this.findHome(this.homeLookup);
 		}
-		this.updateHome(cam);
 		for (const exact of this.exact.values()) {
 			this.moveExact(exact);
 			this.updateSurface(exact, camera, focus, viewportHeight);
@@ -1439,11 +1472,14 @@ export class StarfieldSystem {
 		const view = new ViewCone(camera);
 		let adds = ADDS_PER_FRAME;
 		for (const walk of this.walks) adds -= walk.applyFades(dtMs, view, focus, adds);
-		// An exact star with no walk is a star; a galaxy's or a cluster's is the gx tree's.
-		let drawing = this.walkDraws(this.mw);
+		// An exact object counts for the tree whose walk found its row; a star has
+		// no walk. A galaxy or a cluster that waits for its row draws nothing, and
+		// nor do the stars' nodes once the Milky Way's point holds all its light.
+		let drawing = this.homeLight < 1 && this.walkDraws(this.mw);
 		let drawingGalaxies = this.walkDraws(this.gx);
 		if (this.exactGroup.visible) {
 			for (const exact of this.exact.values()) {
+				if (!exact.points.visible) continue;
 				if (exact.walk !== null && exact.walk === this.gx) drawingGalaxies = true;
 				else drawing = true;
 			}
@@ -1456,7 +1492,7 @@ export class StarfieldSystem {
 			treeScale: PC_SCENE,
 			active: this.milkyWay,
 			drawing: shown && mw !== null,
-			share: gain * skyShare * (1 - (this.gx?.rowShare.value ?? 0)),
+			share: gain * skyShare * milkyWayShare,
 			skybox: this.ctx.layers.isVisible('stars') ? gain * this.skyboxShare() : 0,
 			heightPx: viewportHeight,
 			skyboxLayer: this.ctx.layers.isVisible('stars'),
@@ -1482,7 +1518,10 @@ export class StarfieldSystem {
 	}
 
 	/** Walk each tree. The stars go first; the galaxies take the points they
-	 *  leave, and load only once the whole walk does. */
+	 *  leave, at least their least share, and load only once the whole walk
+	 *  does. Where the Milky Way's point holds all its light, the stars draw
+	 *  none, and load only the boxes that may hold an exact cluster's row. A
+	 *  box that loads whatever the budget can take from the galaxies' share. */
 	private select(cam: Vec3, stars: Exposure, galaxies: Exposure, nowMs: number): void {
 		this.dirty = false;
 		this.lastSelectMs = nowMs;
@@ -1490,16 +1529,21 @@ export class StarfieldSystem {
 		// Out of the solar system the nodes are the view, and go before the dust and the glow.
 		const priority: RequestPriority = this.whole ? 'auto' : 'low';
 		let left = this.budget.points;
+		// Held from the stars from the start, so they do not load what they then drop.
+		const galaxyShare = this.whole && this.gx ? this.budget.points * GALAXY_LEAST_POINTS : 0;
 		for (const walk of this.walks) {
 			const others = this.loadingNodes() - walk.loading;
-			if (walk === this.mw) {
+			const starsDark = this.homeLight >= 1;
+			if (walk === this.mw && starsDark && walk.pendingPlaces().length === 0) {
+				walk.dropWalk();
+			} else if (walk === this.mw) {
 				const reach = this.whole ? stars.target : Math.min(stars.target, PRELOAD_LIMIT_MAG);
-				left -= walk.select(cam, stars, left, reach, fetches, others, priority, nowMs);
+				const budget = starsDark ? 0 : left - galaxyShare;
+				left -= walk.select(cam, stars, budget, reach, fetches, others, priority, nowMs);
 			} else if (this.whole && this.homeTried) {
 				const s = walk.scale;
 				const at: Vec3 = [cam[0] / s, cam[1] / s, cam[2] / s];
-				const budget = Math.max(left, this.budget.points * GALAXY_LEAST_POINTS);
-				walk.select(at, galaxies, budget, galaxies.target, fetches, others, priority, nowMs);
+				walk.select(at, galaxies, left, galaxies.target, fetches, others, priority, nowMs);
 			} else {
 				walk.dropWalk();
 			}
@@ -1529,12 +1573,15 @@ export class StarfieldSystem {
 	}
 
 	/** The Milky Way's point takes its share by the camera's distance from the
-	 *  Galactic centre; the glow takes the rest. Its exact point takes the same. */
+	 *  Galactic centre, as the node with its row fades in. Its exact point
+	 *  draws that light too, and the glow and the stars the rest. */
 	private updateHome(cam: Vec3): void {
 		const gx = this.gx;
 		if (!gx) return;
 		const [x, y, z] = GALACTIC_CENTRE;
 		gx.rowShare.value = milkyWayPointShare(Math.hypot(cam[0] - x, cam[1] - y, cam[2] - z));
+		// While the first lookup of its place runs, the point cannot draw.
+		this.homeLight = this.homeTried ? gx.rowShare.value * gx.homeArrival() : 0;
 	}
 
 	/** Stars and the dust in front of them draw together. A store takes this on
@@ -1642,7 +1689,7 @@ export class StarfieldSystem {
 		viewportHeight: number
 	): void {
 		const { star, surface, points: point } = exact;
-		const home = star.id === this.homeId && this.gx ? this.gx.rowShare.value : 1;
+		const home = star.id === this.homeId && this.gx ? this.homeLight : 1;
 		const light = (star.light ?? 1) * home;
 		const fade = (point.material as ShaderMaterial).uniforms.uFade;
 		const at = star.drawnAt ?? star.scene;

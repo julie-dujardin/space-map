@@ -53,6 +53,7 @@ describe('star sources', () => {
 	it('names the sources the tables name', () => {
 		expect(starSourceName('gaia-dr4')).toBe('Gaia DR4');
 		expect(starSourceName('hipparcos-2007')).toBe('Hipparcos (2007)');
+		expect(starSourceName('cosmicflows-4')).toBe('Cosmicflows-4');
 		expect(starSourceName('gaia-dr4-gspphot')).toBe('Gaia DR4 GSP-Phot');
 		expect(starSourceName('gaia-dr4-flame')).toBe('Gaia DR4 FLAME');
 		expect(starSourceName('gaia-dr4-flame-spec')).toBe('Gaia DR4 FLAME (GSP-Spec)');

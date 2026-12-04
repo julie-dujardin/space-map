@@ -4,7 +4,7 @@
  * and off-frustum points land below 0 instead of above 1 — CPU-side
  * projected-z gates must branch on the active mode.
  */
-import { ShaderChunk, type Camera } from 'three';
+import { ShaderChunk, type Camera, type Vector3 } from 'three';
 
 let reversed = false;
 
@@ -16,12 +16,20 @@ export function isReversedDepth(): boolean {
 	return reversed;
 }
 
-/** Whether a point at a projected NDC z draws. Under reversed-Z a point past
- *  the far plane draws on it ({@link clampToFarGlsl}), so its label and pick
- *  go with it. Its z runs from 0 at the far plane down to -c, c = near /
- *  (far − near), at infinity; a point behind the camera lands below -c. */
-export function ndcZVisible(z: number, camera: Camera): boolean {
-	return reversed ? z > -camera.projectionMatrix.elements[10] && z <= 1 : z >= -1 && z <= 1;
+/**
+ * Project `v` (in the camera's world frame) to NDC in place, and say whether
+ * the point draws there. Under reversed-Z a point past the far plane draws on
+ * it ({@link clampToFarGlsl}), so its label and pick go with it. A point
+ * behind the camera is told by its eye depth, not its NDC z: past a far plane
+ * of about 1e6 scene units, which the log-depth fallback's grows beyond, a far
+ * point's z rounds to 1 on either side. The camera's matrix turns reversed
+ * only on its first render, so no bound here reads it.
+ */
+export function projectVisible(v: Vector3, camera: Camera): boolean {
+	const m = camera.matrixWorldInverse.elements;
+	const ahead = m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14] < 0;
+	const z = v.project(camera).z;
+	return ahead && (reversed ? z <= 1 : z >= -1 && z <= 1);
 }
 
 /** GLSL that holds a vertex past the far plane on it, behind everything else. */

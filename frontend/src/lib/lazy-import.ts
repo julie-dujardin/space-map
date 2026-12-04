@@ -1,8 +1,7 @@
 import { toast } from 'svelte-sonner';
 import * as m from '#lib/paraglide/messages.js';
-import { untilOnline } from '#lib/fetch/online.ts';
+import { readyToRetry } from '#lib/fetch/online.ts';
 
-const RETRY_DELAY_MS = 1_000;
 const TOAST_ID = 'chunk-load-failed';
 
 /** Lazy imports that failed and have not loaded since. The toast stays while any does. */
@@ -12,11 +11,6 @@ let failing = 0;
  *  would mount the component without its styles. */
 function isStylesheetFailure(e: unknown): boolean {
 	return e instanceof Error && e.message.startsWith('Unable to preload CSS');
-}
-
-async function readyToRetry(): Promise<void> {
-	await untilOnline();
-	await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
 }
 
 /**

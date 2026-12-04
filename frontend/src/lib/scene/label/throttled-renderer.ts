@@ -3,9 +3,9 @@
  * skip DOM writes — avoids Firefox/Android style recalc churn on still frames.
  * Transform compare is exact (matrix multiplies are bit-stable when nothing moves).
  */
-import { Matrix4, Vector3, type Camera, type Object3D } from 'three';
+import { Vector3, type Camera, type Object3D } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { ndcZVisible } from '#lib/scene/setup/depth-mode.ts';
+import { projectVisible } from '#lib/scene/setup/depth-mode.ts';
 
 type CacheEntry = {
 	tx: number;
@@ -38,8 +38,6 @@ export class ThrottledCSS2DRenderer {
 	private _wHalf = 0;
 	private _hHalf = 0;
 
-	private readonly _viewMatrix = new Matrix4();
-	private readonly _viewProjectionMatrix = new Matrix4();
 	private readonly _vector = new Vector3();
 	private readonly _a = new Vector3();
 	private readonly _b = new Vector3();
@@ -77,9 +75,6 @@ export class ThrottledCSS2DRenderer {
 			camera.updateMatrixWorld();
 		}
 
-		this._viewMatrix.copy(camera.matrixWorldInverse);
-		this._viewProjectionMatrix.multiplyMatrices(camera.projectionMatrix, this._viewMatrix);
-
 		this._visibleCount = 0;
 		this.renderObject(scene, camera);
 
@@ -107,9 +102,7 @@ export class ThrottledCSS2DRenderer {
 			const element = object.element;
 
 			this._vector.setFromMatrixPosition(object.matrixWorld);
-			this._vector.applyMatrix4(this._viewProjectionMatrix);
-			const z = this._vector.z;
-			const inFrustum = ndcZVisible(z, camera);
+			const inFrustum = projectVisible(this._vector, camera);
 			const layerOk = object.layers.test(camera.layers);
 			const visible = inFrustum && layerOk;
 

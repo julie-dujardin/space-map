@@ -41,6 +41,7 @@ import {
 import { sceneToEcliptic } from '#lib/scene/extensions/camera.ts';
 import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
 import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { tucanaeRecord, virgoRecord } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import type { PositionedBody } from '#lib/types/objects.ts';
 import {
@@ -143,7 +144,7 @@ describe('a planet end', () => {
 	});
 
 	it('has the star of the star end of its host, and its own fits where the host has no record', () => {
-		const host = makeStarBody({ ...starRecord(), id: TAU_CETI });
+		const host = makeStarBody({ ...starRecord(), id: TAU_CETI }, null);
 		const star = extrasolarEndOf(host)!.star;
 		expect(extrasolarEndOf(planetBody(file, 'x-21238067-b-1'), host)!.star).toEqual(star);
 		const alone = extrasolarEndOf(planetBody(file, 'x-21238067-b-1'))!.star;
@@ -213,7 +214,7 @@ describe('a planet end', () => {
 
 describe('a star end', () => {
 	it('sits where the map draws the star, with its FLAME mass', () => {
-		const end = extrasolarEndOf(makeStarBody(starRecord()))!;
+		const end = extrasolarEndOf(makeStarBody(starRecord(), null))!;
 		expect(end.systemId).toBe('x-1');
 		expect(end.planet).toBeNull();
 		expect(norm(end.star.positionKm) / PC_KM).toBeCloseTo(10, 4);
@@ -226,17 +227,25 @@ describe('a star end', () => {
 			{ name: 'ra', type: 'float64', values: [26] },
 			{ name: 'dec', type: 'float64', values: [-16] }
 		]);
-		expect(extrasolarEndOf(makeStarBody(far))).toBeNull();
+		expect(extrasolarEndOf(makeStarBody(far, null))).toBeNull();
 	});
 
 	it('is no galaxy: its place is a point inside it, not an object to fly to', () => {
-		const galaxy = makeStarBody(galaxyRecord());
+		const galaxy = makeStarBody(galaxyRecord(), null);
 		expect(galaxy.extrasolar?.scene).not.toBeNull();
 		expect(extrasolarEndOf(galaxy)).toBeNull();
 	});
 
+	it('is no star cluster and no group of galaxies', () => {
+		for (const record of [tucanaeRecord(), virgoRecord()]) {
+			const place = makeStarBody(record, null);
+			expect(place.extrasolar?.scene).not.toBeNull();
+			expect(extrasolarEndOf(place)).toBeNull();
+		}
+	});
+
 	it('is met, passed or orbited at will between two systems', () => {
-		const body = makeStarBody(starRecord());
+		const body = makeStarBody(starRecord(), null);
 		const travel = extrasolarTravelBody(extrasolarEndOf(body)!)!;
 		const facts = { ...orbitFacts(body.data, travel, null), crossing: true };
 		const kinds = (role: 'origin' | 'target') =>
@@ -246,14 +255,14 @@ describe('a star end', () => {
 	});
 
 	it('takes μ from the trip when its mass is unknown', () => {
-		const end = extrasolarEndOf(makeStarBody(starRecord()))!;
+		const end = extrasolarEndOf(makeStarBody(starRecord(), null))!;
 		const unknown = { ...end, star: { ...end.star, muKm3S2: null } };
 		expect(extrasolarTravelBody(unknown)!.mu).toBe(0);
 		expect(extrasolarTravelBody(unknown, 3e10)!.mu).toBe(3e10);
 	});
 
 	describe('with no radius', () => {
-		const end = extrasolarEndOf(makeStarBody(starRecord()))!;
+		const end = extrasolarEndOf(makeStarBody(starRecord(), null))!;
 		const noRadius = { ...end, star: { ...end.star, radiusKm: null } };
 
 		it('takes the radius of its own μ from the relation', () => {
@@ -309,7 +318,7 @@ describe('the end of a trip between two systems', () => {
 	});
 
 	it('puts an end of another star in no well', () => {
-		const end = extrasolarEndOf(makeStarBody(starRecord()))!;
+		const end = extrasolarEndOf(makeStarBody(starRecord(), null))!;
 		const star = systemEndOf(extrasolarTravelBody(end)!, end, [WELL]);
 		expect(star.wells).toEqual([]);
 		expect(star.atStar).toBe(true);
@@ -443,7 +452,7 @@ describe('resolving an end from the export', () => {
 		vi.spyOn(extrasolarLookup, 'live').mockResolvedValue({ kind: 'live', record });
 		vi.spyOn(planetCatalogue, 'index').mockResolvedValue(null);
 		const end = await resolveExtrasolarEnd('x-27424668-b-1');
-		const drawn = makeStarBody(record).extrasolar!.scene!;
+		const drawn = makeStarBody(record, null).extrasolar!.scene!;
 		expect(end?.star.positionKm).toEqual(sceneToEcliptic(drawn));
 	});
 
@@ -634,7 +643,7 @@ describe('resolving an end from the export', () => {
 			expect(star.fixedId).toBe(`x-${STAR}`);
 			expect(star.orbits).toEqual([]);
 			expect(star.positionKm).toEqual(
-				sceneToEcliptic(makeStarBody(member(STAR)).extrasolar!.scene!)
+				sceneToEcliptic(makeStarBody(member(STAR), null).extrasolar!.scene!)
 			);
 		});
 
