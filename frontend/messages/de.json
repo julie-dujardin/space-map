@@ -57,14 +57,20 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal die Erde", "spelled=*": "{value}× Erde" }
+			"match": {
+				"spelled=yes": "{value} Mal die Erde",
+				"spelled=*": "{value}× Erde"
+			}
 		}
 	],
 	"jupiter_times": [
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal Jupiter", "spelled=*": "{value}× Jupiter" }
+			"match": {
+				"spelled=yes": "{value} Mal Jupiter",
+				"spelled=*": "{value}× Jupiter"
+			}
 		}
 	],
 	"jupiter_percent": "{value} des Jupiters",
@@ -72,7 +78,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal die Sonne", "spelled=*": "{value}× Sonne" }
+			"match": {
+				"spelled=yes": "{value} Mal die Sonne",
+				"spelled=*": "{value}× Sonne"
+			}
 		}
 	],
 	"sun_percent": "{value} der Sonne",
@@ -80,7 +89,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal den Mond", "spelled=*": "{value}× Mond" }
+			"match": {
+				"spelled=yes": "{value} Mal den Mond",
+				"spelled=*": "{value}× Mond"
+			}
 		}
 	],
 	"moon_percent": "{value} des Mondes",
@@ -116,7 +128,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal Wasser", "spelled=*": "{value}× Wasser" }
+			"match": {
+				"spelled=yes": "{value} Mal Wasser",
+				"spelled=*": "{value}× Wasser"
+			}
 		}
 	],
 	"density_percent_water": "{value} von Wasser",
@@ -135,7 +150,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal Eisen", "spelled=*": "{value}× Eisen" }
+			"match": {
+				"spelled=yes": "{value} Mal Eisen",
+				"spelled=*": "{value}× Eisen"
+			}
 		}
 	],
 	"density_percent_iron": "{value} von Eisen",
@@ -143,7 +161,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal Wolfram", "spelled=*": "{value}× Wolfram" }
+			"match": {
+				"spelled=yes": "{value} Mal Wolfram",
+				"spelled=*": "{value}× Wolfram"
+			}
 		}
 	],
 	"density_percent_tungsten": "{value} von Wolfram",
@@ -151,7 +172,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} Mal einen Atomkern", "spelled=*": "{value}× ein Atomkern" }
+			"match": {
+				"spelled=yes": "{value} Mal einen Atomkern",
+				"spelled=*": "{value}× ein Atomkern"
+			}
 		}
 	],
 	"density_percent_nucleus": "{value} eines Atomkerns",
@@ -291,7 +315,6 @@
 	"mass_reservoir_dwarf": "Zwergplaneten",
 	"mass_reservoir_oort_inner": "Oortsche Wolke (innen)",
 	"mass_reservoir_oort_outer": "Oortsche Wolke (außen)",
-	"page_title": "Space Map",
 	"skip_to_content": "Zum Hauptinhalt springen",
 	"category_name_solar_system": "Sonnensystem",
 	"category_name_satellite_systems": "Satellitensysteme",
@@ -1508,6 +1531,8 @@
 	"attribution_constellations": "Sternbilder",
 	"attribution_galaxy": "Milchstraße",
 	"attribution_galaxy_model": "Modell",
+	"attribution_galaxy_model_text": "Die Milchstraße lässt sich nicht direkt abbilden. Dieses Modell beruht auf Messungen ihrer Struktur.",
+	"attribution_galaxy_model_sources": "Die vollständige Liste der Quellen steht in den Danksagungen.",
 	"attribution_map": "Karte",
 	"attribution_section_panorama": "Oberflächenpanorama",
 	"provider_nasa": "NASA",
@@ -1725,6 +1750,8 @@
 	"source_exoplanet_eu_name": "exoplanet.eu",
 	"source_open_exoplanet_catalogue_name": "Open Exoplanet Catalogue",
 	"seo_planet_description": "{name}, ein extrasolarer Planet, der {host} umkreist.",
+	"seo_star_description": "Entdecke den Stern {name} in Space Map, einer interaktiven 3D-Karte des Weltraums.",
+	"seo_galaxy_description": "Entdecke die Galaxie {name} in Space Map, einer interaktiven 3D-Karte des Weltraums.",
 	"attribution_section_imagery_all": "Bildmaterial",
 	"attribution_type_surface": "Oberfläche",
 	"attribution_type_clouds": "Wolken",

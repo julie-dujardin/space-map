@@ -57,14 +57,20 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy Ziemia", "spelled=*": "{value}× Ziemia" }
+			"match": {
+				"spelled=yes": "{value} razy Ziemia",
+				"spelled=*": "{value}× Ziemia"
+			}
 		}
 	],
 	"jupiter_times": [
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy Jowisz", "spelled=*": "{value}× Jowisz" }
+			"match": {
+				"spelled=yes": "{value} razy Jowisz",
+				"spelled=*": "{value}× Jowisz"
+			}
 		}
 	],
 	"jupiter_percent": "{value} Jowisza",
@@ -72,7 +78,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy Słońce", "spelled=*": "{value}× Słońce" }
+			"match": {
+				"spelled=yes": "{value} razy Słońce",
+				"spelled=*": "{value}× Słońce"
+			}
 		}
 	],
 	"sun_percent": "{value} Słońca",
@@ -80,7 +89,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy Księżyc", "spelled=*": "{value}× Księżyc" }
+			"match": {
+				"spelled=yes": "{value} razy Księżyc",
+				"spelled=*": "{value}× Księżyc"
+			}
 		}
 	],
 	"moon_percent": "{value} księżycowego",
@@ -116,7 +128,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy woda", "spelled=*": "{value}× woda" }
+			"match": {
+				"spelled=yes": "{value} razy woda",
+				"spelled=*": "{value}× woda"
+			}
 		}
 	],
 	"density_percent_water": "{value} wody",
@@ -135,7 +150,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy żelazo", "spelled=*": "{value}× żelazo" }
+			"match": {
+				"spelled=yes": "{value} razy żelazo",
+				"spelled=*": "{value}× żelazo"
+			}
 		}
 	],
 	"density_percent_iron": "{value} żelaza",
@@ -143,7 +161,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy wolfram", "spelled=*": "{value}× wolfram" }
+			"match": {
+				"spelled=yes": "{value} razy wolfram",
+				"spelled=*": "{value}× wolfram"
+			}
 		}
 	],
 	"density_percent_tungsten": "{value} wolframu",
@@ -294,7 +315,6 @@
 	"mass_reservoir_dwarf": "Planety karłowate",
 	"mass_reservoir_oort_inner": "Obłok Oorta (wewnętrzny)",
 	"mass_reservoir_oort_outer": "Obłok Oorta (zewnętrzny)",
-	"page_title": "Space Map",
 	"skip_to_content": "Przejdź do treści głównej",
 	"category_name_solar_system": "Układ Słoneczny",
 	"category_name_satellite_systems": "Układy satelitów",
@@ -1555,6 +1575,8 @@
 	"attribution_constellations": "Gwiazdozbiory",
 	"attribution_galaxy": "Droga Mleczna",
 	"attribution_galaxy_model": "model",
+	"attribution_galaxy_model_text": "Drogi Mlecznej nie da się sfotografować bezpośrednio. Ten model opiera się na pomiarach jej struktury.",
+	"attribution_galaxy_model_sources": "Pełna lista źródeł znajduje się w podziękowaniach.",
 	"attribution_map": "Mapa",
 	"attribution_section_panorama": "Panorama powierzchni",
 	"provider_nasa": "NASA",
@@ -1778,6 +1800,8 @@
 	"source_exoplanet_eu_name": "exoplanet.eu",
 	"source_open_exoplanet_catalogue_name": "Open Exoplanet Catalogue",
 	"seo_planet_description": "{name}, planeta pozasłoneczna krążąca wokół {host}.",
+	"seo_star_description": "Poznaj gwiazdę {name} w Space Map, interaktywnej mapie 3D kosmosu.",
+	"seo_galaxy_description": "Poznaj galaktykę {name} w Space Map, interaktywnej mapie 3D kosmosu.",
 	"attribution_section_imagery_all": "Obrazowanie",
 	"attribution_type_surface": "powierzchnia",
 	"attribution_type_clouds": "chmury",
@@ -2119,7 +2143,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} razy ocean Ziemi", "spelled=*": "{value}× ocean Ziemi" }
+			"match": {
+				"spelled=yes": "{value} razy ocean Ziemi",
+				"spelled=*": "{value}× ocean Ziemi"
+			}
 		}
 	],
 	"ocean_earth_percent": "{value} oceanu Ziemi",

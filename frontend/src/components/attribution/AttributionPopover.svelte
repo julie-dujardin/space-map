@@ -289,7 +289,9 @@
 					{@render sectionHeader(m.attribution_galaxy())}
 					<p class="text-muted-foreground">
 						{m.attribution_galaxy_model_text()}
-						<span class="font-mono text-blue-500">{m.attribution_galaxy_model_intent()}</span>
+						<a href="/credits" class="hover:text-foreground underline underline-offset-2"
+							>{m.attribution_galaxy_model_sources()}</a
+						>
 					</p>
 				</section>
 			{/if}

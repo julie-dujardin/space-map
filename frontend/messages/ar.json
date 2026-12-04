@@ -57,14 +57,20 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف الأرض", "spelled=*": "{value}× الأرض" }
+			"match": {
+				"spelled=yes": "{value} ضعف الأرض",
+				"spelled=*": "{value}× الأرض"
+			}
 		}
 	],
 	"jupiter_times": [
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف المشتري", "spelled=*": "{value}× المشتري" }
+			"match": {
+				"spelled=yes": "{value} ضعف المشتري",
+				"spelled=*": "{value}× المشتري"
+			}
 		}
 	],
 	"jupiter_percent": "{value} من قيمة المشتري",
@@ -72,7 +78,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف الشمس", "spelled=*": "{value}× الشمس" }
+			"match": {
+				"spelled=yes": "{value} ضعف الشمس",
+				"spelled=*": "{value}× الشمس"
+			}
 		}
 	],
 	"sun_percent": "{value} من قيمة الشمس",
@@ -80,7 +89,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف القمر", "spelled=*": "{value}× القمر" }
+			"match": {
+				"spelled=yes": "{value} ضعف القمر",
+				"spelled=*": "{value}× القمر"
+			}
 		}
 	],
 	"moon_percent": "{value} من قيمة القمر",
@@ -88,7 +100,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف حرارة الشمس", "spelled=*": "{value}× حرارة الشمس" }
+			"match": {
+				"spelled=yes": "{value} ضعف حرارة الشمس",
+				"spelled=*": "{value}× حرارة الشمس"
+			}
 		}
 	],
 	"sun_temperature_percent": "{value} من حرارة الشمس",
@@ -113,7 +128,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف الماء", "spelled=*": "{value}× الماء" }
+			"match": {
+				"spelled=yes": "{value} ضعف الماء",
+				"spelled=*": "{value}× الماء"
+			}
 		}
 	],
 	"density_percent_water": "{value} من كثافة الماء",
@@ -132,7 +150,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف الحديد", "spelled=*": "{value}× الحديد" }
+			"match": {
+				"spelled=yes": "{value} ضعف الحديد",
+				"spelled=*": "{value}× الحديد"
+			}
 		}
 	],
 	"density_percent_iron": "{value} من كثافة الحديد",
@@ -140,7 +161,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف التنغستن", "spelled=*": "{value}× التنغستن" }
+			"match": {
+				"spelled=yes": "{value} ضعف التنغستن",
+				"spelled=*": "{value}× التنغستن"
+			}
 		}
 	],
 	"density_percent_tungsten": "{value} من كثافة التنغستن",
@@ -148,7 +172,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف نواة الذرة", "spelled=*": "{value}× نواة الذرة" }
+			"match": {
+				"spelled=yes": "{value} ضعف نواة الذرة",
+				"spelled=*": "{value}× نواة الذرة"
+			}
 		}
 	],
 	"density_percent_nucleus": "{value} من كثافة نواة الذرة",
@@ -288,7 +315,6 @@
 	"mass_reservoir_dwarf": "الكواكب القزمة",
 	"mass_reservoir_oort_inner": "سحابة أورت (الداخلية)",
 	"mass_reservoir_oort_outer": "سحابة أورت (الخارجية)",
-	"page_title": "خريطة الفضاء",
 	"skip_to_content": "تخطي إلى المحتوى الرئيسي",
 	"category_name_solar_system": "المجموعة الشمسية",
 	"category_name_satellite_systems": "أنظمة قمرية",
@@ -1609,6 +1635,8 @@
 	"attribution_constellations": "الكوكبات",
 	"attribution_galaxy": "درب التبانة",
 	"attribution_galaxy_model": "نموذج",
+	"attribution_galaxy_model_text": "لا يمكن تصوير درب التبانة مباشرةً. يستند هذا النموذج إلى قياسات لبنية المجرة.",
+	"attribution_galaxy_model_sources": "راجع الاعتمادات الكاملة للاطلاع على القائمة الكاملة للمصادر.",
 	"attribution_map": "الخريطة",
 	"attribution_section_panorama": "بانوراما السطح",
 	"provider_nasa": "ناسا",
@@ -1695,6 +1723,8 @@
 	"star_constellation": "الكوكبة",
 	"star_section_brightness": "السطوع",
 	"seo_planet_description": "{name}، كوكب خارج المجموعة الشمسية يدور حول {host}.",
+	"seo_star_description": "استكشف النجم {name} في Space Map، خريطة ثلاثية الأبعاد تفاعلية للكون.",
+	"seo_galaxy_description": "استكشف المجرة {name} في Space Map، خريطة ثلاثية الأبعاد تفاعلية للكون.",
 	"exoplanet_class_planet": "كوكب",
 	"exoplanet_class_brown_dwarf": "قزم بني",
 	"exoplanet_class_sub_brown_dwarf": "قزم تحت بني",
@@ -2125,7 +2155,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} ضعف محيط الأرض", "spelled=*": "{value}× محيط الأرض" }
+			"match": {
+				"spelled=yes": "{value} ضعف محيط الأرض",
+				"spelled=*": "{value}× محيط الأرض"
+			}
 		}
 	],
 	"ocean_earth_percent": "{value} من محيط الأرض",
@@ -2231,8 +2264,8 @@
 	"seo_attr_part_of_mission": "جزء من مهمة {mission}",
 	"seo_discoverers_two": "{a} و{b}",
 	"seo_discoverers_many": "{first} وآخرون",
-	"seo_generic_named": "استكشف {name} في خريطة الفضاء، خريطة ثلاثية الأبعاد تفاعلية للنظام الشمسي.",
-	"seo_generic": "خريطة الفضاء، خريطة ثلاثية الأبعاد تفاعلية للنظام الشمسي.",
+	"seo_generic_named": "استكشف {name} في Space Map، خريطة ثلاثية الأبعاد تفاعلية للنظام الشمسي.",
+	"seo_generic": "Space Map، خريطة ثلاثية الأبعاد تفاعلية للنظام الشمسي.",
 	"distance_from_sun": "المسافة من الشمس",
 	"distance_from_body": "المسافة من {name}",
 	"neo": "‎NEO‎",

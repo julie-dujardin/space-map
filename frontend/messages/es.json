@@ -57,14 +57,20 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de veces la Tierra", "spelled=*": "{value}× la Tierra" }
+			"match": {
+				"spelled=yes": "{value} de veces la Tierra",
+				"spelled=*": "{value}× la Tierra"
+			}
 		}
 	],
 	"jupiter_times": [
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de veces Júpiter", "spelled=*": "{value}× Júpiter" }
+			"match": {
+				"spelled=yes": "{value} de veces Júpiter",
+				"spelled=*": "{value}× Júpiter"
+			}
 		}
 	],
 	"jupiter_percent": "{value} del valor de Júpiter",
@@ -72,7 +78,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de veces el Sol", "spelled=*": "{value}× el Sol" }
+			"match": {
+				"spelled=yes": "{value} de veces el Sol",
+				"spelled=*": "{value}× el Sol"
+			}
 		}
 	],
 	"sun_percent": "{value} del valor del Sol",
@@ -80,7 +89,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de veces la Luna", "spelled=*": "{value}× la Luna" }
+			"match": {
+				"spelled=yes": "{value} de veces la Luna",
+				"spelled=*": "{value}× la Luna"
+			}
 		}
 	],
 	"moon_percent": "{value} del de la Luna",
@@ -116,7 +128,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de veces el agua", "spelled=*": "{value}× el agua" }
+			"match": {
+				"spelled=yes": "{value} de veces el agua",
+				"spelled=*": "{value}× el agua"
+			}
 		}
 	],
 	"density_percent_water": "{value} del agua",
@@ -135,7 +150,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de veces el hierro", "spelled=*": "{value}× el hierro" }
+			"match": {
+				"spelled=yes": "{value} de veces el hierro",
+				"spelled=*": "{value}× el hierro"
+			}
 		}
 	],
 	"density_percent_iron": "{value} del hierro",
@@ -297,7 +315,6 @@
 	"mass_reservoir_dwarf": "Planetas enanos",
 	"mass_reservoir_oort_inner": "Nube de Oort (interior)",
 	"mass_reservoir_oort_outer": "Nube de Oort (exterior)",
-	"page_title": "Space Map",
 	"skip_to_content": "Saltar al contenido principal",
 	"category_name_solar_system": "Sistema solar",
 	"category_name_satellite_systems": "Sistemas de satélites",
@@ -1536,6 +1553,8 @@
 	"attribution_constellations": "Constelaciones",
 	"attribution_galaxy": "Vía Láctea",
 	"attribution_galaxy_model": "modelo",
+	"attribution_galaxy_model_text": "La Vía Láctea no se puede fotografiar directamente. Este modelo se basa en mediciones de su estructura.",
+	"attribution_galaxy_model_sources": "Consulta todos los créditos para ver la lista completa de fuentes.",
 	"attribution_map": "Mapa",
 	"attribution_section_panorama": "Panorama de superficie",
 	"provider_nasa": "NASA",
@@ -1756,6 +1775,8 @@
 	"source_exoplanet_eu_name": "exoplanet.eu",
 	"source_open_exoplanet_catalogue_name": "Open Exoplanet Catalogue",
 	"seo_planet_description": "{name}, un planeta extrasolar que orbita alrededor de {host}.",
+	"seo_star_description": "Explora la estrella {name} en Space Map, un mapa 3D interactivo del espacio.",
+	"seo_galaxy_description": "Explora la galaxia {name} en Space Map, un mapa 3D interactivo del espacio.",
 	"attribution_section_imagery_all": "Imágenes",
 	"attribution_type_surface": "superficie",
 	"attribution_type_clouds": "nubes",

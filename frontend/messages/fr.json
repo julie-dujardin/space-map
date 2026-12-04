@@ -57,14 +57,20 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de fois la Terre", "spelled=*": "{value}× la Terre" }
+			"match": {
+				"spelled=yes": "{value} de fois la Terre",
+				"spelled=*": "{value}× la Terre"
+			}
 		}
 	],
 	"jupiter_times": [
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de fois Jupiter", "spelled=*": "{value}× Jupiter" }
+			"match": {
+				"spelled=yes": "{value} de fois Jupiter",
+				"spelled=*": "{value}× Jupiter"
+			}
 		}
 	],
 	"jupiter_percent": "{value} de celui de Jupiter",
@@ -72,7 +78,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de fois le Soleil", "spelled=*": "{value}× le Soleil" }
+			"match": {
+				"spelled=yes": "{value} de fois le Soleil",
+				"spelled=*": "{value}× le Soleil"
+			}
 		}
 	],
 	"sun_percent": "{value} de celui du Soleil",
@@ -80,7 +89,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de fois la Lune", "spelled=*": "{value}× la Lune" }
+			"match": {
+				"spelled=yes": "{value} de fois la Lune",
+				"spelled=*": "{value}× la Lune"
+			}
 		}
 	],
 	"moon_percent": "{value} de celui de la Lune",
@@ -116,7 +128,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de fois l'eau", "spelled=*": "{value}× l'eau" }
+			"match": {
+				"spelled=yes": "{value} de fois l'eau",
+				"spelled=*": "{value}× l'eau"
+			}
 		}
 	],
 	"density_percent_water": "{value} de l'eau",
@@ -135,7 +150,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "{value} de fois le fer", "spelled=*": "{value}× le fer" }
+			"match": {
+				"spelled=yes": "{value} de fois le fer",
+				"spelled=*": "{value}× le fer"
+			}
 		}
 	],
 	"density_percent_iron": "{value} du fer",
@@ -297,7 +315,6 @@
 	"mass_reservoir_dwarf": "Planètes naines",
 	"mass_reservoir_oort_inner": "Nuage de Oort (interne)",
 	"mass_reservoir_oort_outer": "Nuage de Oort (externe)",
-	"page_title": "Carte de l'espace",
 	"skip_to_content": "Aller au contenu principal",
 	"category_name_solar_system": "Système solaire",
 	"category_name_satellite_systems": "Systèmes de satellites",
@@ -1667,6 +1684,8 @@
 	"attribution_constellations": "Constellations",
 	"attribution_galaxy": "Voie lactée",
 	"attribution_galaxy_model": "modèle",
+	"attribution_galaxy_model_text": "La Voie lactée ne peut pas être photographiée directement. Ce modèle repose sur des mesures de sa structure.",
+	"attribution_galaxy_model_sources": "Voir tous les crédits pour la liste complète des sources.",
 	"attribution_map": "Carte",
 	"attribution_section_panorama": "Panorama de surface",
 	"provider_nasa": "NASA",
@@ -1887,6 +1906,8 @@
 	"source_exoplanet_eu_name": "exoplanet.eu",
 	"source_open_exoplanet_catalogue_name": "Open Exoplanet Catalogue",
 	"seo_planet_description": "{name}, une planète extrasolaire en orbite autour de {host}.",
+	"seo_star_description": "Explorez l'étoile {name} dans Space Map, une carte 3D interactive de l'espace.",
+	"seo_galaxy_description": "Explorez la galaxie {name} dans Space Map, une carte 3D interactive de l'espace.",
 	"attribution_section_imagery_all": "Imagerie",
 	"attribution_type_surface": "surface",
 	"attribution_type_clouds": "nuages",
@@ -2191,8 +2212,8 @@
 	"seo_attr_part_of_mission": "faisant partie de la mission {mission}",
 	"seo_discoverers_two": "{a} et {b}",
 	"seo_discoverers_many": "{first} et al.",
-	"seo_generic_named": "Explorez {name} dans Carte de l'espace, une carte 3D interactive du Système solaire.",
-	"seo_generic": "Carte de l'espace, une carte 3D interactive du Système solaire.",
+	"seo_generic_named": "Explorez {name} dans Space Map, une carte 3D interactive du Système solaire.",
+	"seo_generic": "Space Map, une carte 3D interactive du Système solaire.",
 	"neo": "Géocroiseur",
 	"pha": "PHA",
 	"method_sgp4": "SGP4",

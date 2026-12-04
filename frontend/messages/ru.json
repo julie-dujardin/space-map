@@ -57,14 +57,20 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "в {value} раз больше Земли", "spelled=*": "{value}× Земли" }
+			"match": {
+				"spelled=yes": "в {value} раз больше Земли",
+				"spelled=*": "{value}× Земли"
+			}
 		}
 	],
 	"jupiter_times": [
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "в {value} раз больше Юпитера", "spelled=*": "{value}× Юпитера" }
+			"match": {
+				"spelled=yes": "в {value} раз больше Юпитера",
+				"spelled=*": "{value}× Юпитера"
+			}
 		}
 	],
 	"jupiter_percent": "{value} от Юпитера",
@@ -72,7 +78,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "в {value} раз больше Солнца", "spelled=*": "{value}× Солнца" }
+			"match": {
+				"spelled=yes": "в {value} раз больше Солнца",
+				"spelled=*": "{value}× Солнца"
+			}
 		}
 	],
 	"sun_percent": "{value} от Солнца",
@@ -80,7 +89,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "в {value} раз больше Луны", "spelled=*": "{value}× Луны" }
+			"match": {
+				"spelled=yes": "в {value} раз больше Луны",
+				"spelled=*": "{value}× Луны"
+			}
 		}
 	],
 	"moon_percent": "{value} лунного",
@@ -116,7 +128,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "в {value} раз плотнее воды", "spelled=*": "{value}× воды" }
+			"match": {
+				"spelled=yes": "в {value} раз плотнее воды",
+				"spelled=*": "{value}× воды"
+			}
 		}
 	],
 	"density_percent_water": "{value} от воды",
@@ -135,7 +150,10 @@
 		{
 			"declarations": ["input value", "input spelled"],
 			"selectors": ["spelled"],
-			"match": { "spelled=yes": "в {value} раз плотнее железа", "spelled=*": "{value}× железа" }
+			"match": {
+				"spelled=yes": "в {value} раз плотнее железа",
+				"spelled=*": "{value}× железа"
+			}
 		}
 	],
 	"density_percent_iron": "{value} от железа",
@@ -297,7 +315,6 @@
 	"mass_reservoir_dwarf": "Карликовые планеты",
 	"mass_reservoir_oort_inner": "Облако Оорта (внутреннее)",
 	"mass_reservoir_oort_outer": "Облако Оорта (внешнее)",
-	"page_title": "Карта космоса",
 	"skip_to_content": "Перейти к основному содержимому",
 	"category_name_solar_system": "Солнечная система",
 	"category_name_satellite_systems": "Системы спутников",
@@ -1571,6 +1588,8 @@
 	"attribution_constellations": "Созвездия",
 	"attribution_galaxy": "Млечный Путь",
 	"attribution_galaxy_model": "модель",
+	"attribution_galaxy_model_text": "Млечный Путь невозможно сфотографировать напрямую. Эта модель основана на измерениях его структуры.",
+	"attribution_galaxy_model_sources": "Полный список источников приведён на странице авторов.",
 	"attribution_map": "Карта",
 	"attribution_section_panorama": "Панорама поверхности",
 	"provider_nasa": "NASA",
@@ -1794,6 +1813,8 @@
 	"source_exoplanet_eu_name": "exoplanet.eu",
 	"source_open_exoplanet_catalogue_name": "Open Exoplanet Catalogue",
 	"seo_planet_description": "{name} — внесолнечная планета, обращающаяся вокруг {host}.",
+	"seo_star_description": "Исследуйте звезду {name} в Space Map — интерактивной 3D-карте Вселенной.",
+	"seo_galaxy_description": "Исследуйте галактику {name} в Space Map — интерактивной 3D-карте Вселенной.",
 	"attribution_section_imagery_all": "Изображения",
 	"attribution_type_surface": "поверхность",
 	"attribution_type_clouds": "облака",
@@ -2186,8 +2207,8 @@
 	"seo_attr_part_of_mission": "часть миссии {mission}",
 	"seo_discoverers_two": "{a} и {b}",
 	"seo_discoverers_many": "{first} и др.",
-	"seo_generic_named": "Исследуйте {name} на Карте космоса — интерактивной 3D-карте Солнечной системы.",
-	"seo_generic": "Карта космоса — интерактивная 3D-карта Солнечной системы.",
+	"seo_generic_named": "Исследуйте {name} в Space Map — интерактивной 3D-карте Солнечной системы.",
+	"seo_generic": "Space Map — интерактивная 3D-карта Солнечной системы.",
 	"distance_from_sun": "От Солнца",
 	"distance_from_body": "Расстояние от {name}",
 	"neo": "ОСЗ",

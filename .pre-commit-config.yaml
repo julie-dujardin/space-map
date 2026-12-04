@@ -9,6 +9,16 @@ repos:
       - id: check-json
       - id: check-merge-conflict
 
+  - repo: local
+    hooks:
+      # Placeholder copy is for drafts in a worktree; it must be written
+      # before it lands.
+      - id: no-lorem
+        name: no lorem ipsum
+        language: pygrep
+        entry: '(?i)\blorem\b|\bipsum\b'
+        exclude: ^\.pre-commit-config\.yaml$
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.2
     hooks:
