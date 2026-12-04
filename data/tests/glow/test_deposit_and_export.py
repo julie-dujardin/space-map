@@ -13,7 +13,11 @@ from space_map_data.dust import gates as dust_gates
 from space_map_data.export import glow as glow_export
 from space_map_data.export import swap
 from space_map_data.export.extrasolar import container
-from space_map_data.export.extrasolar.render import NODE_INFO
+from space_map_data.export.extrasolar.render import (
+    CLASS_STAR,
+    CLASS_STAR_CLUSTER,
+    NODE_INFO,
+)
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.galaxy.credits import PAPERS
 from space_map_data.glow import build, deposit, duplicates, form, gates, sky_map, tree
@@ -24,19 +28,20 @@ ROWS = 40
 
 
 def _write_node(directory, name: str, seed: int) -> None:
+    """A node of ROWS stars and one star cluster, which the glow leaves out."""
     rng = np.random.default_rng(seed)
+    n = ROWS + 1
     columns = [
-        container.Column(axis, "float32", _floats(rng.normal(0, 300, ROWS)))
+        container.Column(axis, "float32", _floats(rng.normal(0, 300, n)))
         for axis in "xyz"
     ]
-    columns.append(
-        container.Column("mag", "float32", _floats(rng.uniform(-2, 9, ROWS)))
-    )
-    columns.append(
-        container.Column("colour", "float32", _floats(rng.uniform(0, 3, ROWS)))
-    )
+    columns.append(container.Column("mag", "float32", _floats(rng.uniform(-2, 9, n))))
+    columns.append(container.Column("colour", "float32", _floats(rng.uniform(0, 3, n))))
+    classes = np.full(n, CLASS_STAR, np.uint8)
+    classes[-1] = CLASS_STAR_CLUSTER
+    columns.append(container.Column("class", "uint8", pa.array(classes)))
     info = NODE_INFO.pack(1.0, 2.0, 3.0, 1000.0, 1.0, 2.0, *[0.0] * 8, 1, 0)
-    payload = container.encode(container.KIND_NODE, ROWS, columns, info)
+    payload = container.encode(container.KIND_NODE, n, columns, info)
     (directory / f"{name}.bin.gz").write_bytes(container.gzip_payload(payload))
 
 

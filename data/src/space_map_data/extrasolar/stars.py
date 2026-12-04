@@ -25,17 +25,20 @@ other passes.
 The metallicity catalogues (PASTEL, APOGEE DR17, the LAMOST DR10 M dwarfs)
 and the class catalogues (GCVS, SPICY, ATNF) are no pass. Their rows join the
 rows of a pass: the Gaia rows by source_id, PASTEL and the GCVS also the
-Hipparcos rows by HIP number, and ATNF only the SIMBAD rows by oid. `limit`
-reads only the first Gaia regions that hold that many stars, and the
-Hipparcos stars and names in the same pixels. The galaxy list is no part of a pixel, so
-it is read whole. Such an ingest is partial: it retires nothing, but it still
-rebuilds the tables from what it read. It never goes to REGISTRY_ROOT, because
-every later ingest keeps the IDs that it mints.
+Hipparcos rows by HIP number, and ATNF only the SIMBAD rows by oid.
+
+`limit` reads only the first Gaia regions that hold that many stars.
+`regions` reads only the Gaia regions that touch these sky regions. Both read the
+Hipparcos stars and names in the same pixels. The galaxy and star-cluster
+catalogues are no part of a pixel, so they are read whole. Such an ingest is
+partial: it retires nothing, but it rebuilds the tables from what it read. It
+never goes to REGISTRY_ROOT, because every later ingest keeps the IDs that it
+mints.
 """
 
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from itertools import pairwise
@@ -48,8 +51,10 @@ import pyarrow.parquet as pq
 
 from space_map_data.download.providers.stars import (
     gaia_dr3,
+    gaia_source,
     wikidata_stars,
 )
+from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
@@ -116,6 +121,23 @@ def _keep(table: pa.Table, ranges: list[tuple[int, int]] | None) -> pa.Table:
     return table.filter(pa.array(in_ranges(ra, dec, ranges)))
 
 
+def in_sky_regions(files: dict[str, Path], regions: Collection[int]) -> dict[str, Path]:
+    """The Gaia DR4 region files that hold a pixel of one of the sky `regions`."""
+    outside = sorted(set(regions) - set(range(sky.REGION_COUNT)))
+    if outside:
+        raise ValueError(f"no such sky regions: {outside}")
+    shift = 2 * (gaia_source.PIXEL_LEVEL - sky.REGION_LEVEL)
+    wanted = [(r << shift, (r + 1) << shift) for r in regions]
+    return {
+        name: path
+        for name, path in files.items()
+        if any(
+            region_range(name)[0] < last and first < region_range(name)[1]
+            for first, last in wanted
+        )
+    }
+
+
 def _hip_best(best: BestNeighbours) -> dict[str, str]:
     return {str(hip): str(gaia) for hip, gaia in best.source_of().items()}
 
@@ -144,12 +166,14 @@ def ingest(
     workers: int = READ_WORKERS,
     exoplanet_inputs: exoplanets.Inputs = exoplanets.DEFAULT_INPUTS,
     max_retired: int | None = None,
+    regions: Collection[int] | None = None,
 ) -> tuple[IngestResult, str]:
     """Run the star ingest; returns its result and a summary of the stars.
 
     `max_retired` overrides the cap of IDs that the ingest may retire.
     """
-    if limit is not None:
+    partial = limit is not None or regions is not None
+    if partial:
         if root.resolve() == REGISTRY_ROOT.resolve():
             raise RegistryError(
                 f"a partial ingest never goes to the default registry {root}:"
@@ -162,7 +186,7 @@ def ingest(
             )
     check_inputs()
     # A partial ingest retires nothing, so it may read part of a download.
-    if limit is None:
+    if not partial:
         check_downloads()
     simbad_list = simbad.SimbadList.read()
     handed = simbad_list.handed()
@@ -172,13 +196,15 @@ def ingest(
         simbad.handed_neighbours(simbad_list, handed, _hip_best(best))
     )
     reader = GaiaReader(best, workers=workers, orbit_columns=SYSTEM_ORBIT_COLUMNS)
-    regions = reader.regions(limit)
-    ranges = None if limit is None else [region_range(r) for r in regions]
+    gaia_regions = reader.regions(limit)
+    if regions is not None:
+        gaia_regions = in_sky_regions(gaia_regions, regions)
+    ranges = [region_range(r) for r in gaia_regions] if partial else None
     hip_stars = hipparcos.read_stars()
     # PASTEL needs astrometry. The 1997 entries that hip2 drops have none.
     astrometric = hip_stars.filter(pc.is_valid(hip_stars["ra_rad"]))
     # PASTEL finds its Gaia stars among the DR3 positionable stars.
-    dr3_chunks = _dr3_chunks(None if limit is None else list(regions))
+    dr3_chunks = _dr3_chunks(list(gaia_regions) if partial else None)
     pastel_stars = pastel.read_stars(dr3_chunks, astrometric, best, workers)
     by_gaia = pc.greater(pastel_stars["source_id"], 0)
     reader = replace(
@@ -264,15 +290,17 @@ def ingest(
         logger.info(
             "partial ingest: %d Gaia regions, %d Hipparcos stars, %d names,"
             " %d Wikidata items",
-            len(regions),
+            len(gaia_regions),
             stars.num_rows + rough.num_rows,
             name_rows.num_rows,
             item_rows.num_rows,
         )
-    complete = limit is None
-    nuclei = galaxy_ingest.nuclei()
+    complete = not partial
+    # One set for both, so that each catalogue reads its files once.
+    galaxy_catalogues = galaxy_ingest.catalogues()
+    nuclei = galaxy_ingest.nuclei(galaxy_catalogues)
     with IngestRun.start(root, backup_root) as run:
-        run.add(GAIA_DR4, nuclei.drop(reader.batches(regions)), complete)
+        run.add(GAIA_DR4, nuclei.drop(reader.batches(gaia_regions)), complete)
         read = exoplanets.read(reader, exoplanet_inputs)
         # The weak DR4 rows that no positionable DR4 row claims, by DR3 id.
         named = gaia.unclaimed(reader)
@@ -328,7 +356,9 @@ def ingest(
         inputs, index = read_inputs(run, simbad_list, planets, read.hub, reader)
         found = add_systems(run, inputs, index, complete)
         run.add(galaxies.GALAXY_LIST, [galaxies.engine_rows()], complete)
-        galaxy_passes = galaxy_ingest.add_passes(run, complete, nuclei, found)
+        galaxy_passes = galaxy_ingest.add_passes(
+            run, complete, nuclei, found, galaxy_catalogues
+        )
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()
         hosted = [at for at, host in enumerate(hosts) if host]
         del inputs, index

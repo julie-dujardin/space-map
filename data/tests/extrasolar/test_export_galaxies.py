@@ -1,6 +1,6 @@
 """Tests for the galaxies, star clusters and groups of the extrasolar export:
-the galaxy render tree `gx`, the Population and Galaxy group tiles and the
-Metadata `parent`."""
+the galaxy render tree `gx`, the star clusters of `mw`, the Population and
+Galaxy group tiles and the Metadata `parent`."""
 
 import math
 
@@ -8,9 +8,10 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from space_map_data.export.extrasolar import build, galaxy_tree, render
+from space_map_data.export.extrasolar import build, galaxy_tree, population, render
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
+from space_map_data.extrasolar.clusters.rows import GLOBULAR
 from space_map_data.extrasolar.galaxies import cosmology
 from tests.extrasolar.export_registry import (
     cluster,
@@ -39,13 +40,15 @@ GALAXIES = [
 ]
 CLUSTERS = [
     # 0: a globular cluster of M 31.
-    cluster(10.8, 41.2, M31_DISTANCE, v=15.0, parent=1),
+    cluster(10.8, 41.2, M31_DISTANCE, v=15.0, parent=1, class_=GLOBULAR),
     # 1: a globular cluster of the Milky Way.
-    cluster(250.0, 36.5, 7_400.0, v=5.8, parent=0),
+    cluster(250.0, 36.5, 7_400.0, v=5.8, parent=0, half_light=3.0, class_=GLOBULAR),
     # 2: an open cluster with no parent, of the Milky Way.
-    cluster(56.75, 24.1, 136.0),
-    # 3: a cluster of the dwarf with no V.
-    cluster(10.01, 40.01, 780_000.0, parent=3),
+    cluster(56.75, 24.1, 136.0, r50=2.0, half_light=9.0, class_="open cluster"),
+    # 3: a globular cluster of the dwarf with no V.
+    cluster(10.01, 40.01, 780_000.0, parent=3, r50=10.0, class_=GLOBULAR),
+    # 4: an association of the Milky Way with no V and no radius.
+    cluster(80.0, -5.0, 400.0, parent=0),
 ]
 GROUPS = [group(11.0, 41.0, M31_DISTANCE)]
 
@@ -82,7 +85,9 @@ def _drawn(reader: ExportReader, id_: int, row: dict) -> dict:
     name, at = hit
     node = reader.node(name, GX)
     info = NodeInfo.of(node)
-    values = {c: node.numpy(c)[at] for c in ("x", "y", "z", "range", "mag", "colour")}
+    values = {
+        c: node.numpy(c)[at] for c in ("x", "y", "z", "range", "mag", "colour", "size")
+    }
     values["class"] = int(node.numpy("class")[at])
     origin = render.offsets_origin(GX, info.centre, info.half)
     values["position"] = np.array([values[a] for a in "xyz"]) + origin
@@ -160,7 +165,7 @@ class TestGalaxyTree:
     def test_the_clusters_of_other_galaxies_draw(self, exported):
         built, reader, _ = exported
         ids = _gx_ids(reader)
-        m31_cluster, mw_cluster, open_cluster, dwarf_cluster = built.clusters
+        m31_cluster, mw_cluster, open_cluster, dwarf_cluster, _ = built.clusters
         assert {m31_cluster, dwarf_cluster} <= ids
         assert not {mw_cluster, open_cluster} & ids
         drawn = _drawn(reader, m31_cluster, reader.row("population", m31_cluster))
@@ -168,15 +173,26 @@ class TestGalaxyTree:
         assert drawn["mag"] == pytest.approx(_absolute(15.0, M31_DISTANCE), abs=2e-3)
         assert np.isnan(drawn["colour"])
         dwarf = _drawn(reader, dwarf_cluster, reader.row("population", dwarf_cluster))
-        assert dwarf["mag"] == galaxy_tree.CLUSTER_PLACEHOLDER_MAG
+        # No V: the magnitude comes from the globular clusters' size fit, as in
+        # `mw`, and the range from the limit of `mw`.
+        a, b = population.SIZE_FITS[GLOBULAR]
+        assert dwarf["mag"] == pytest.approx(a + b, abs=2e-3)
+        mag = np.array([dwarf["mag"]])
+        assert dwarf["range"] == pytest.approx(
+            render.visibility_range(mag)[0] / 1e6, rel=1e-6
+        )
+        assert dwarf["size"] == pytest.approx(10.0 / 1e6)
+        galaxy_row = reader.row("redshift", built.galaxies[1])
+        assert np.isnan(_drawn(reader, built.galaxies[1], galaxy_row)["size"])
 
     def test_a_group_draws_no_point(self, exported):
         built, reader, _ = exported
         assert not set(built.groups) & _gx_ids(reader)
 
-    def test_no_galaxy_is_in_the_milky_way_tree(self, exported):
+    def test_no_galaxy_and_no_cluster_of_another_galaxy_is_in_mw(self, exported):
         built, reader, _ = exported
-        assert not {*built.galaxies, *built.clusters} & reader_ids(reader)
+        m31_cluster, _, _, dwarf_cluster, _ = built.clusters
+        assert not {*built.galaxies, m31_cluster, dwarf_cluster} & reader_ids(reader)
 
     def test_a_galaxy_with_no_adopted_distance_is_left_out(self, tmp_path):
         lost = galaxy(10.0, 10.0) | {"adopted_distance": None}
@@ -194,6 +210,111 @@ class TestGalaxyTree:
         export_extrasolar(built.root, tmp_path / "out", workers=1)
         trees = ExportReader(tmp_path / "out" / "v1" / "x").metadata["trees"]
         assert set(trees) == {"mw"}
+
+
+def _in_mw(reader: ExportReader, id_: int) -> dict:
+    """The render row of a star cluster in `mw`."""
+    row = reader.row("population", id_)
+    assert row is not None
+    position = _position(row) * 1e6
+    hit = reader.find_render(id_, tuple(position))
+    assert hit is not None
+    node = reader.node(hit[0])
+    return {
+        c: node.numpy(c)[hit[1]] for c in ("range", "mag", "colour", "class", "size")
+    }
+
+
+class TestMilkyWayClusters:
+    """The clusters of the Milky Way, or of no galaxy, draw in `mw`."""
+
+    def test_the_tree_holds_them(self, exported):
+        built, reader, report = exported
+        _, globular, open_cluster, _, association = built.clusters
+        assert {globular, open_cluster, association} <= reader_ids(reader)
+        entry = reader.metadata["trees"]["mw"]
+        assert entry["classes"] == {"star": 1, "star_cluster": 3}
+        assert {"name": "size", "type": "float32"} in entry["columns"]
+        assert report["render"]["rendered: star_cluster"] == 3
+        assert report["render"]["star cluster magnitude: V"] == 1
+        assert report["render"]["star cluster magnitude: size"] == 1
+        assert report["render"]["star cluster magnitude: placeholder"] == 1
+
+    def test_the_magnitude_comes_from_v_then_the_size(self, exported):
+        built, reader, _ = exported
+        _, globular, open_cluster, _, association = built.clusters
+        drawn = _in_mw(reader, globular)
+        assert drawn["class"] == render.CLASS_STAR_CLUSTER
+        assert drawn["mag"] == pytest.approx(5.8 - 5 * math.log10(740.0), abs=2e-3)
+        assert drawn["size"] == pytest.approx(3.0)
+        assert np.isnan(drawn["colour"])
+        # The radius that holds half the members comes before half the light.
+        drawn = _in_mw(reader, open_cluster)
+        assert drawn["size"] == pytest.approx(2.0)
+        a, b = population.SIZE_FITS[population.OTHER]
+        assert drawn["mag"] == pytest.approx(a + b * math.log10(2.0), abs=2e-3)
+        drawn = _in_mw(reader, association)
+        assert drawn["mag"] == population.PLACEHOLDER_MAG
+        assert np.isnan(drawn["size"])
+
+    def test_a_star_has_no_size(self, exported):
+        _, reader, _ = exported
+        node = reader.node("r")
+        stars = node.numpy("class") == render.CLASS_STAR
+        assert stars.any() and np.isnan(node.numpy("size")[stars]).all()
+
+
+class TestClusterMagnitude:
+    """V first, then the members' G, then the size, then the placeholder."""
+
+    def test_the_order(self):
+        nan = float("nan")
+        table = pa.table(
+            {
+                "integrated_v_mag": [5.0, nan, nan, nan],
+                "integrated_g_mag": [4.0, 6.0, nan, nan],
+                "radius_50": [nan, 1.0, 1.0, nan],
+                "radius_half_light": [nan] * 4,
+                "diameter": [nan] * 4,
+                "adopted_distance": [100.0] * 4,
+                "class": [GLOBULAR] * 4,
+            }
+        )
+        mag, how = population.magnitude(table, np.full(4, 100.0))
+        assert how.tolist() == ["V", "members", "size", "placeholder"]
+        assert mag[:3].tolist() == pytest.approx([0.0, 1.0, -4.80])
+        assert mag[3] == population.PLACEHOLDER_MAG
+
+    def test_the_size_fit_goes_by_class(self):
+        nan = float("nan")
+        table = pa.table(
+            {
+                "integrated_v_mag": [nan] * 5,
+                "integrated_g_mag": [nan] * 5,
+                "radius_50": [10.0, 10.0, 10.0, nan, nan],
+                "radius_half_light": [nan] * 5,
+                # 1.375′ at 50 kpc is 20 pc across, so its size is 10 pc.
+                "diameter": [nan, nan, nan, 1.375, 1.375],
+                "adopted_distance": [50_000.0] * 5,
+                "class": [GLOBULAR, "open cluster", None, "star cluster", GLOBULAR],
+            }
+        )
+        mag, _ = population.magnitude(table, np.full(5, 50_000.0))
+        expected = [-6.08, -1.35, -1.35, -2.94 - 3.05, -6.08]
+        assert mag.tolist() == pytest.approx(expected, abs=0.01)
+
+    def test_the_size_falls_back_on_the_diameter_on_the_sky(self):
+        nan = float("nan")
+        table = pa.table(
+            {
+                "radius_50": [2.0, nan, nan],
+                "radius_half_light": [nan, 3.0, nan],
+                "diameter": [1.0, 1.0, 2.0],
+                "adopted_distance": [50_000.0] * 3,
+            }
+        )
+        # 1′ at 50 kpc is 14.5 pc.
+        assert population.size(table) == pytest.approx([2.0, 3.0, 14.544], rel=1e-4)
 
 
 class TestDeepTables:
@@ -230,7 +351,7 @@ class TestDeepTables:
     def test_the_tables_are_served(self, exported):
         _, reader, _ = exported
         tables = reader.metadata["tables"]
-        assert (tables["population"]["number"], tables["population"]["rows"]) == (5, 4)
+        assert (tables["population"]["number"], tables["population"]["rows"]) == (5, 5)
         assert tables["galaxy-group"]["number"] == 6
         assert tables["galaxy-group"]["rows"] == 1
 
@@ -264,7 +385,7 @@ class TestDeepTables:
         _, reader, _ = exported
         objects = reader.metadata["objects"]
         counts = {kind: entry["count"] for kind, entry in objects.items()}
-        assert (counts["galaxy"], counts["star_cluster"]) == (5, 4)
+        assert (counts["galaxy"], counts["star_cluster"]) == (5, 5)
         assert counts["galaxy_group"] == 1
 
 

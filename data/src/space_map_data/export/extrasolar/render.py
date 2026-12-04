@@ -33,6 +33,11 @@ magnitude takes HOST_PLACEHOLDER_MAG, so every placed host has a row. A star
 that a planet record also is and that is drawn as that planet
 (`planets.hidden_stars`) has none.
 
+The `mw` tree also holds the star clusters of Population that draw in no
+galaxy other than the Milky Way, at their adopted distance
+(`population.py`). A row's `size` is the radius in pc of a cluster, NaN for
+a star.
+
 The build works in three steps with scratch files on disk: render rows per
 region, the node of each row from the whole sky, then the node files in
 batches of nodes.
@@ -48,7 +53,8 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from space_map_data.export.extrasolar import container
+from space_map_data.export.extrasolar import container, population
+from space_map_data.export.extrasolar.census import STAR, STAR_CLUSTER
 from space_map_data.export.extrasolar.container import Column, Written
 from space_map_data.extrasolar import placement
 from space_map_data.extrasolar.registry import Registry
@@ -122,7 +128,8 @@ CLASS_STAR_CLUSTER = 3
 # Magnitudes and colours in the render tree are rounded to this step. The
 # step is too small to see, and rounded values compress better.
 MAG_STEP = 1 / 1024
-CLASSES = {"star": CLASS_STAR}
+# Keyed by census kind, so the census splits the tree's bytes by them.
+CLASSES = {STAR: CLASS_STAR, STAR_CLUSTER: CLASS_STAR_CLUSTER}
 # Gaia BP - RP from the Hipparcos V - I (Riello et al. 2021, A&A 649, A3,
 # Table C.2), valid for V - I from -0.5 to 3.5 with a scatter of 0.082 mag.
 BP_RP_FROM_V_I = (-0.01612, 1.274, -0.08143)
@@ -261,6 +268,7 @@ ROW_ARRAYS = {
     "mag": np.float32,
     "colour": np.float32,
     "class": np.uint8,
+    "size": np.float32,
     "key": np.uint64,
 }
 # The row arrays of a batch file. Only `assign` reads the key.
@@ -273,6 +281,7 @@ NODE_COLUMNS = (
     ("mag", "float32"),
     ("colour", "float32"),
     ("class", "uint8"),
+    ("size", "float32"),
 )
 ID_COLUMNS = (("id", "id"),)
 
@@ -484,10 +493,49 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
         "mag": abs_mag.astype(np.float32),
         "colour": colour.astype(np.float32),
         "class": np.full(len(x), CLASS_STAR, np.uint8),
+        "size": np.full(len(x), np.nan, np.float32),
     }
     rows = {name: values[inside] for name, values in rows.items()}
     rows["key"] = morton_keys(MW, rows["x"], rows["y"], rows["z"])
-    counts["rendered"] = int(inside.sum())
+    counts[f"rendered: {STAR}"] = int(inside.sum())
+    return rows, counts
+
+
+def cluster_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
+    """The render rows of Population rows that draw in `mw`, with counts."""
+    distance = _floats(table, "adopted_distance")
+    placed = np.isfinite(distance)
+    mag, how = population.magnitude(table, distance)
+    counts = Counter(
+        {
+            f"star cluster magnitude: {k}": int(n)
+            for k, n in Counter(how[placed]).items()
+        }
+    )
+    ra, dec = np.radians(_floats(table, "ra")), np.radians(_floats(table, "dec"))
+    x = distance * np.cos(dec) * np.cos(ra)
+    y = distance * np.cos(dec) * np.sin(ra)
+    z = distance * np.sin(dec)
+    inside = placed & inside_root(MW, x, y, z)
+    counts["dropped: star cluster with no distance"] = int((~placed).sum())
+    counts["dropped: star cluster outside the root cube"] = int(
+        (placed & ~inside).sum()
+    )
+    mag = round_mag(mag)
+    rows = {
+        "id": table["id"].to_numpy(),
+        "x": x,
+        "y": y,
+        "z": z,
+        "range": visibility_range(mag).astype(np.float32),
+        "mag": mag.astype(np.float32),
+        "colour": np.full(len(x), np.nan, np.float32),
+        "class": np.full(len(x), CLASS_STAR_CLUSTER, np.uint8),
+        "size": population.size(table).astype(np.float32),
+    }
+    rows = {name: values[inside] for name, values in rows.items()}
+    rows["key"] = morton_keys(MW, rows["x"], rows["y"], rows["z"])
+    counts[f"rendered: {STAR_CLUSTER}"] = int(inside.sum())
     return rows, counts
 
 
@@ -503,19 +551,30 @@ class RowsJob:
     hidden: np.ndarray
     # The surface values of the interior step (`surface.rows`).
     surface: Path
+    # The galaxy of the Sun. The star clusters of other galaxies draw in `gx`.
+    home: int | None
 
 
 def region_rows(job: RowsJob) -> tuple[int, Counter]:
-    """Write the render rows of one region to the scratch directory. A row
-    with no photometric colour takes that of a dwarf of its chosen Teff."""
+    """Write the render rows of one region to the scratch directory: its
+    stars, then its star clusters. A star with no photometric colour takes
+    that of a dwarf of its chosen Teff."""
     rows, counts = render_rows(region_table(job.registry, job.region, job.hidden))
-    ids = pa.table({"id": pa.array(rows["id"], pa.int64())})
-    teff = floats(with_computed(ids, (job.region,), job.surface, ["teff"]), "teff")
-    from_teff = round_mag(bp_rp_from_teff(teff)).astype(np.float32)
-    missing = ~np.isfinite(rows["colour"])
-    counts["BP - RP from Teff"] = int((missing & np.isfinite(from_teff)).sum())
-    rows["colour"] = np.where(missing, from_teff, rows["colour"])
+    # A region with star clusters only has no surface values.
+    if rows["id"].size:
+        ids = pa.table({"id": pa.array(rows["id"], pa.int64())})
+        teff = floats(with_computed(ids, (job.region,), job.surface, ["teff"]), "teff")
+        from_teff = round_mag(bp_rp_from_teff(teff)).astype(np.float32)
+        missing = ~np.isfinite(rows["colour"])
+        counts["BP - RP from Teff"] = int((missing & np.isfinite(from_teff)).sum())
+        rows["colour"] = np.where(missing, from_teff, rows["colour"])
     counts["no colour"] = int((~np.isfinite(rows["colour"])).sum())
+    clusters = population.read(job.registry, job.region)
+    other = population.hosted(clusters, job.home)
+    counts["left out: star clusters of another galaxy, in gx"] = int(other.sum())
+    found, cluster_counts = cluster_rows(clusters.filter(pa.array(~other)))
+    counts.update(cluster_counts)
+    rows = {name: np.concatenate([rows[name], found[name]]) for name in rows}
     for name, values in rows.items():
         path = scratch_file(job.scratch, job.region, name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -716,6 +775,7 @@ def node_payloads(
         "mag": rows["mag"],
         "colour": rows["colour"],
         "class": rows["class"],
+        "size": rows["size"],
     }
     n = len(rows["id"])
     columns = [

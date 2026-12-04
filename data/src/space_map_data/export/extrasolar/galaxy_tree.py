@@ -12,7 +12,10 @@ else from V, else it is GALAXY_PLACEHOLDER_MAG, so every placed galaxy
 draws. The magnitude uses the luminosity distance of the adopted distance,
 with no K-correction. The Milky Way's W1 is an apparent value at the
 distance of its point, so the same rule gives its absolute W1. A star cluster
-takes its integrated V, else CLUSTER_PLACEHOLDER_MAG.
+takes `population.magnitude` at the luminosity distance, as in `mw`. That is
+a V magnitude, so its range is to V 6.5, the limit of `mw`, as RANGE_LIMIT_MAG
+is for W1. Its `size` is its radius in Mpc (`population.size`); a galaxy has
+NaN.
 
 The colour is g − r (AB). It is the row's own, else the typical g − r of its
 morphological type (TYPE_G_R), else NaN. A client draws NaN in a neutral
@@ -29,7 +32,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from space_map_data.export.extrasolar import render
+from space_map_data.export.extrasolar import population, render
 from space_map_data.export.extrasolar.census import GALAXY, STAR_CLUSTER
 from space_map_data.export.extrasolar.render import (
     CLASS_GALAXY,
@@ -39,17 +42,10 @@ from space_map_data.export.extrasolar.render import (
     offset_centre,
     round_mag,
 )
-from space_map_data.extrasolar import ids
 from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.tables import (
-    METADATA,
-    POPULATION,
-    REDSHIFT,
-    REDSHIFT_TABLE,
-    TableDef,
-)
+from space_map_data.extrasolar.tables import POPULATION, REDSHIFT
 from space_map_data.utils.arrays import floats
 
 # The root reaches past the DESI galaxies, about 4.5 Gpc comoving. A node at
@@ -76,9 +72,6 @@ RANGE_LIMIT_MAG = 3.5
 # The absolute magnitude of a galaxy with no W1 and no V. It is that of a
 # faint dwarf, so the galaxy draws only near.
 GALAXY_PLACEHOLDER_MAG = -12.0
-# The absolute V of a star cluster with no integrated V, that of a faint
-# globular cluster.
-CLUSTER_PLACEHOLDER_MAG = -5.0
 # The g − r (AB, z = 0) of each broad morphological type (Fukugita, Shimasaku
 # & Ichikawa 1995, PASP 107, 945, Table 3, SDSS).
 TYPE_G_R = {"E": 0.77, "S0": 0.68, "Sab": 0.66, "Sbc": 0.52, "Scd": 0.48, "Im": 0.20}
@@ -110,7 +103,6 @@ REDSHIFT_COLUMNS = [
     "r_mag",
     "morphological_type",
 ]
-POPULATION_COLUMNS = ["id", "ra", "dec", "adopted_distance", "integrated_v_mag"]
 
 
 def broad_type(text: str) -> str | None:
@@ -142,16 +134,20 @@ def type_colour(types: pa.Array | pa.ChunkedArray) -> np.ndarray:
     return colours[at]
 
 
+def luminosity_distance(distance_pc: np.ndarray) -> np.ndarray:
+    """The luminosity distance in pc of a comoving distance in pc."""
+    return distance_pc * (1 + cosmology.redshift_of_comoving(distance_pc / PC_PER_MPC))
+
+
 def absolute(apparent: np.ndarray, distance_pc: np.ndarray) -> np.ndarray:
     """The absolute magnitude at a comoving distance, through the luminosity
     distance."""
-    z = cosmology.redshift_of_comoving(distance_pc / PC_PER_MPC)
-    return apparent - 5 * np.log10(distance_pc * (1 + z) / 10)
+    return apparent - 5 * np.log10(luminosity_distance(distance_pc) / 10)
 
 
-def visibility_range(abs_mag: np.ndarray) -> np.ndarray:
-    """Megaparsecs at which an object of `abs_mag` reaches RANGE_LIMIT_MAG."""
-    return 10.0 ** ((RANGE_LIMIT_MAG - abs_mag) / 5 + 1) / PC_PER_MPC
+def visibility_range(abs_mag: np.ndarray, limit: float = RANGE_LIMIT_MAG) -> np.ndarray:
+    """Megaparsecs at which an object of `abs_mag` reaches `limit`."""
+    return 10.0 ** ((limit - abs_mag) / 5 + 1) / PC_PER_MPC
 
 
 def _first(*candidates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -187,19 +183,27 @@ def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     for index, name in enumerate(("colour: g - r", "colour: type")):
         counts[name] = int((placed & (way == index)).sum())
     counts["colour: none"] = int((placed & (way < 0)).sum())
-    return _rows(table, distance, mag, colour, CLASS_GALAXY), counts
+    size = np.full(table.num_rows, np.nan)
+    rows = _rows(table, distance, mag, colour, size, CLASS_GALAXY, RANGE_LIMIT_MAG)
+    return rows, counts
 
 
 def cluster_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     """The render rows of Population rows, without the key. The counts are of
     the rows with a distance."""
     distance = floats(table, "adopted_distance")
-    mag = absolute(floats(table, "integrated_v_mag"), distance)
-    no_mag = np.isfinite(distance) & np.isnan(mag)
-    counts = Counter({"cluster magnitude: placeholder": int(no_mag.sum())})
-    mag = np.where(np.isnan(mag), CLUSTER_PLACEHOLDER_MAG, mag)
+    mag, how = population.magnitude(table, luminosity_distance(distance))
+    placed = np.isfinite(distance)
+    counts = Counter(
+        {
+            f"star cluster magnitude: {k}": int(n)
+            for k, n in Counter(how[placed]).items()
+        }
+    )
     colour = np.full(table.num_rows, np.nan)
-    return _rows(table, distance, mag, colour, CLASS_STAR_CLUSTER), counts
+    size = population.size(table) / PC_PER_MPC
+    limit = render.RANGE_LIMIT_MAG
+    return _rows(table, distance, mag, colour, size, CLASS_STAR_CLUSTER, limit), counts
 
 
 def _rows(
@@ -207,7 +211,9 @@ def _rows(
     distance_pc: np.ndarray,
     mag: np.ndarray,
     colour: np.ndarray,
+    size: np.ndarray,
     class_: int,
+    limit: float,
 ) -> dict[str, np.ndarray]:
     mpc = distance_pc / PC_PER_MPC
     x, y, z = cosmology.unit_vectors(floats(table, "ra"), floats(table, "dec")).T * mpc
@@ -217,30 +223,19 @@ def _rows(
         "x": x,
         "y": y,
         "z": z,
-        "range": visibility_range(mag).astype(np.float32),
+        "range": visibility_range(mag, limit).astype(np.float32),
         "mag": mag.astype(np.float32),
         "colour": round_mag(colour).astype(np.float32),
         "class": np.full(table.num_rows, class_, np.uint8),
+        "size": size.astype(np.float32),
     }
 
 
-def _read(registry: Registry, table: TableDef, region: int, columns: list[str]):
-    rows = registry.read_table(table.slug, region, columns)
-    return table.schema.empty_table().select(columns) if rows is None else rows
-
-
-def hosted(
-    registry: Registry, region: int, ids_: pa.ChunkedArray, home: int | None
-) -> np.ndarray:
-    """Which of `ids_` have a galaxy other than `home` as Metadata parent."""
-    # A region with no star cluster reads no Metadata.
-    if not len(ids_):
-        return np.zeros(0, bool)
-    meta = _read(registry, METADATA, region, ["id", "parent"])
-    at = pc.index_in(ids_, meta["id"]).fill_null(-1).to_numpy()
-    # Index -1, an ID with no Metadata row, takes the 0 at the end.
-    parent = np.append(meta["parent"].fill_null(0).to_numpy(), 0)[at]
-    return (ids.table_of(parent) == REDSHIFT_TABLE) & (parent != (home or 0))
+def _read(registry: Registry, region: int) -> pa.Table:
+    rows = registry.read_table(REDSHIFT.slug, region, REDSHIFT_COLUMNS)
+    return (
+        REDSHIFT.schema.empty_table().select(REDSHIFT_COLUMNS) if rows is None else rows
+    )
 
 
 @dataclass(frozen=True)
@@ -260,12 +255,12 @@ def regions(registry: Registry) -> list[int]:
 
 def region_rows(job: RowsJob) -> tuple[int, Counter]:
     """Write the render rows of one region to the scratch directory."""
-    galaxies = _read(job.registry, REDSHIFT, job.region, REDSHIFT_COLUMNS)
-    clusters = _read(job.registry, POPULATION, job.region, POPULATION_COLUMNS)
+    galaxies = _read(job.registry, job.region)
+    clusters = population.read(job.registry, job.region)
     counts = Counter({"galaxies": galaxies.num_rows})
-    keep = hosted(job.registry, job.region, clusters["id"], job.home)
+    keep = population.hosted(clusters, job.home)
     counts["star clusters in another galaxy"] = int(keep.sum())
-    counts["left out: star clusters of the Milky Way or of no galaxy"] = int(
+    counts["left out: star clusters of the Milky Way or of no galaxy, in mw"] = int(
         (~keep).sum()
     )
     clusters = clusters.filter(pa.array(keep))

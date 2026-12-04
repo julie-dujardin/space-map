@@ -49,21 +49,21 @@ RA, DEC = centre(4_000_123)
 HOME = (GAL.catalogue, GAL.release, "mw")
 
 
-def fed(table: TableDef, source: str, groups: tuple[str, ...]) -> TableDef:
-    """`table` with `source` feeding `groups` and no other source."""
+def fed(table: TableDef, sources: tuple[str, ...], groups: tuple[str, ...]) -> TableDef:
+    """`table` with `sources` feeding `groups` and no other source."""
     return replace(
         table,
         groups=tuple(
-            replace(g, sources=(source,) if g.name in groups else ())
+            replace(g, sources=sources if g.name in groups else ())
             for g in table.groups
         ),
     )
 
 
-T_REDSHIFT = fed(REDSHIFT, "gal", ("position", "redshift", "measured_distance"))
-T_POPULATION = fed(POPULATION, "cl", ("position", "distance"))
+T_REDSHIFT = fed(REDSHIFT, ("gal",), ("position", "redshift", "measured_distance"))
+T_POPULATION = fed(POPULATION, ("cl", "ucc"), ("position", "distance"))
 T_GROUP = fed(
-    GALAXY_GROUP, "grp", ("centre", "redshift", "group_distance", "member_count")
+    GALAXY_GROUP, ("grp",), ("centre", "redshift", "group_distance", "member_count")
 )
 TABLES = (POINT, T_REDSHIFT, T_POPULATION, T_GROUP)
 
@@ -352,7 +352,8 @@ class TestHomeGroup:
 
 
 class TestClusters:
-    """A star cluster takes its host's distance, unless the host holds the Sun."""
+    """A star cluster with no distance of its own takes its host's, unless the
+    host holds the Sun."""
 
     def test_host_distance(self, root, run_tree):
         gal = galaxies(
@@ -360,9 +361,9 @@ class TestClusters:
         )
         cl = clusters(
             [
-                {"id": "in-lmc", "distance": 52_000.0, "error": 5_000.0},
+                {"id": "in-lmc"},
                 {"id": "in-mw", "distance": 2_000.0, "error": 100.0},
-                {"id": "own", "distance": 50_100.0, "error": 1.0},
+                {"id": "own", "distance": 52_000.0, "error": 5_000.0},
             ]
         )
         run_tree(
@@ -383,8 +384,9 @@ class TestClusters:
         assert "light_travel_time" not in found
         mw = row_of(root, POPULATION.slug, id_of(root, CL, "in-mw"))
         assert (mw["adopted_method"], mw["adopted_distance"]) == ("isochrone", 2000)
+        # Its own distance wins over the host's, which has the smaller error.
         own = row_of(root, POPULATION.slug, id_of(root, CL, "own"))
-        assert own["adopted_method"] == "isochrone"
+        assert (own["adopted_method"], own["adopted_distance"]) == ("isochrone", 52_000)
         members = row_of(root, POPULATION.slug, id_of(root, CL, "in-lmc"))["members"]
         assert members is None
 
@@ -491,6 +493,7 @@ class TestAddPasses:
         @dataclass
         class Catalogue:
             source: Source = GAL
+            families: frozenset[str] = frozenset({"G"})
 
             def names(self):
                 return pa.array(["A 1"])
@@ -518,12 +521,14 @@ class TestAddPasses:
                 None,
                 catalogues,
                 items=[],
-                idents=lambda names: asked.append(names.to_pylist()) or found,
+                idents=lambda families, names: (
+                    asked.append((families, names.to_pylist())) or found
+                ),
             )
             assert current.extensions == [passes.tree]
             assert passes.tree.home == ("galaxy", "key", "milky-way")
             assert passes.items.num_rows == 0
-            assert asked == [["A 1"]]
+            assert asked == [(frozenset({"G"}), ["A 1"])]
             current.commit()
         assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
 

@@ -28,9 +28,14 @@ from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
 from space_map_data.extrasolar.tables import (
+    BAUMGARDT,
+    BAUMGARDT_LOCAL_GROUP,
     BINARY_ORBIT,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
+    HUNT_REFFERT_CLUSTERS,
+    LVDB,
+    LVDB_CLUSTERS,
     METADATA,
     POINT_SOURCE,
     POPULATION,
@@ -66,6 +71,9 @@ _CATALOGUE_OF_PASS = {
     "simbad-hip": "simbad",
     "simbad-parallax": "simbad",
     GALAXY_LITERATURE: "literature",
+    LVDB_CLUSTERS: LVDB,
+    HUNT_REFFERT_CLUSTERS: "hunt-reffert-2024",
+    BAUMGARDT_LOCAL_GROUP: BAUMGARDT,
 }
 # Groups of the star tables that a pass carries for a catalogue of their own,
 # which the star panels credit apart.

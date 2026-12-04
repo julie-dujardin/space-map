@@ -27,7 +27,10 @@ catalogues:
     None stated. "supplied free of charge", "must refer to the original
     source", "without charge of any fee".
   terms_url: https://physics.mcmaster.ca/~harris/mwgc.dat
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The maker is outside the EU, the UK and Russia, so no database right
+    covers it.
   urls:
   - https://physics.mcmaster.ca/~harris/mwgc.dat
 
@@ -68,7 +71,10 @@ catalogues:
   reference: Bica et al. 2008, MNRAS 389, 678
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/389/678/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The makers are in Brazil, outside the EU, the UK and Russia, so no
+    database right covers it.
   cds:
     catalogue: J/MNRAS/389/678
     files: [table3.dat, table4.dat, table5.dat, table6.dat]
@@ -80,7 +86,10 @@ catalogues:
   reference: Bica et al. 2020, AJ 159, 82
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/AJ/159/82/ReadMe
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The makers are in Brazil, outside the EU, the UK and Russia, so no
+    database right covers it.
   cds:
     catalogue: J/AJ/159/82
     files: [table2.dat, table4.dat, refs.dat]
@@ -90,7 +99,8 @@ catalogues:
   reference: Galleti et al. 2004, A&A 416, 917
   license: None stated. "Please acknowledge the use of this catalogue."
   terms_url: http://www.bo.astro.it/M31/
-  distribution: undecided
+  # The makers are in Italy: the EU database right covers it.
+  distribution: non-commercial
   # The CDS copy (V/143) is the master table only, with one header line.
   urls:
   - http://www.bo.astro.it/M31/m31rbcV5.dat
@@ -132,7 +142,8 @@ catalogues:
   reference: Wright 2020, New Astronomy Reviews 90, 101549
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/other/NewAR/90.1549/ReadMe
-  distribution: undecided
+  # The UK database right covers it until 2035.
+  distribution: non-commercial
   cds:
     catalogue: J/other/NewAR/90.1549
     files: [table1.dat]

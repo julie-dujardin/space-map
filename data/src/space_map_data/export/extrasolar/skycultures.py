@@ -149,18 +149,19 @@ HUNT_REFFERT = {
     "license": "CC BY-NC 3.0 IGO",
     "citation": "Hunt & Reffert 2024, A&A 686, A42",
 }
+BAUMGARDT = {
+    "name": "Fundamental parameters of Galactic globular clusters",
+    # The year makes it a paper, which the site cites on /credits only.
+    "organisation": "Baumgardt & Hilker 2018",
+    "source": "https://people.smp.uq.edu.au/HolgerBaumgardt/globular/",
+    "citation": "Baumgardt & Hilker 2018, MNRAS 478, 1520; Baumgardt &"
+    " Vasiliev 2021, MNRAS 505, 5957",
+}
 # What places the deep-sky stand-ins, which a culture that draws one credits.
 DEEP_SKY_CREDITS = (
     SIMBAD,
     HUNT_REFFERT,
-    {
-        "name": "Fundamental parameters of Galactic globular clusters",
-        # The year makes it a paper, which the site cites on /credits only.
-        "organisation": "Baumgardt & Hilker 2018",
-        "source": "https://people.smp.uq.edu.au/HolgerBaumgardt/globular/",
-        "citation": "Baumgardt & Hilker 2018, MNRAS 478, 1520; Baumgardt &"
-        " Vasiliev 2021, MNRAS 505, 5957",
-    },
+    BAUMGARDT,
     {
         "name": "Heraklion Extragalactic Catalogue (HECATE)",
         "organisation": "Kovlakas et al. 2021",

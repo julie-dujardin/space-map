@@ -1,4 +1,4 @@
-"""The pass rows of a galaxy catalogue.
+"""The pass rows of a galaxy or star-cluster catalogue.
 
 A reader stages its rows (`staged`) with two extra columns: the names of each
 row for SIMBAD's identifiers and the row's own name. `finish` links the names
@@ -18,7 +18,12 @@ from space_map_data.extrasolar.engine import MATCH_FIELDS, Source
 from space_map_data.extrasolar.galaxies.idents import Idents, Linked
 from space_map_data.extrasolar.galaxies.tree import check_frames
 from space_map_data.extrasolar.match import GalaxyMatcher
-from space_map_data.extrasolar.tables import GALAXY_GROUP, METADATA, REDSHIFT
+from space_map_data.extrasolar.tables import (
+    GALAXY_GROUP,
+    METADATA,
+    POPULATION,
+    REDSHIFT,
+)
 from space_map_data.utils.arrays import floats
 
 NAMES = "names"
@@ -60,7 +65,7 @@ def schema(source: Source) -> pa.Schema:
             *(_MATCH[name] for name in _MATCH_COLUMNS),
             *(
                 column
-                for table in (METADATA, REDSHIFT, GALAXY_GROUP)
+                for table in (METADATA, REDSHIFT, POPULATION, GALAXY_GROUP)
                 for group in table.groups_of(source.name)
                 for column in group.columns
             ),
@@ -116,16 +121,23 @@ def main_id(name: str | None) -> str | None:
     return _SPACES.sub(" ", _SIMBAD_NAME.sub("", name)).strip() or None
 
 
-def finish(rows: pa.Table, idents: Idents) -> tuple[pa.Table, Linked]:
-    """The pass rows: SIMBAD links and the name of each row, without the
-    staging columns."""
-    linked = idents.link(
+def link(rows: pa.Table, idents: Idents) -> Linked:
+    """The SIMBAD object and links of each staged row."""
+    return idents.link(
         rows["catalogue_id"].to_pylist(),
         rows[NAMES].combine_chunks(),
         floats(rows, "match_ra"),
         floats(rows, "match_dec"),
         floats(rows, "match_size"),
     )
+
+
+def finish(
+    rows: pa.Table, idents: Idents, linked: Linked | None = None
+) -> tuple[pa.Table, Linked]:
+    """The pass rows: SIMBAD links and the name of each row, without the
+    staging columns. `linked` is `link(rows, idents)` when not given."""
+    linked = link(rows, idents) if linked is None else linked
     hit = np.flatnonzero(linked.oid)
     names = rows[OWN_NAME].to_pylist()
     for at, found in zip(hit.tolist(), idents.main_ids(linked.oid[hit])):

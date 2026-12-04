@@ -179,6 +179,40 @@ LVG = "lvg"
 COSMICFLOWS_4 = "cosmicflows-4"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
 GALAXY_SOURCES = (LVDB, LVG, COSMICFLOWS_4)
+# The star-cluster catalogues (`extrasolar/clusters/`), in their pass order:
+# the globular clusters with Baumgardt's massive clusters of the Local Group,
+# the open clusters and moving groups, the OB associations, then Bica's
+# clusters of the Magellanic Clouds and the globular clusters of M 31.
+BAUMGARDT = "baumgardt"
+BAUMGARDT_LOCAL_GROUP = "baumgardt-local-group"
+LVDB_CLUSTERS = "lvdb-clusters"
+HARRIS = "harris"
+HUNT_REFFERT_CLUSTERS = "hunt-reffert-clusters"
+MOCADB = "mocadb"
+UCC = "ucc"
+QUINTANA = "quintana"
+WRIGHT = "wright"
+BICA_2020 = "bica-2020"
+BICA_2008 = "bica-2008"
+BOLOGNA = "bologna-rbc"
+# The catalogues of the Gaia clusters of the Milky Way. A distance that they
+# give a cluster of another galaxy fits the foreground stars (the UCC puts
+# NGC 1785 of the LMC at 3 kpc), so they give such a cluster nothing.
+DISC_CLUSTER_SOURCES = (HUNT_REFFERT_CLUSTERS, MOCADB, UCC)
+CLUSTER_SOURCES = (
+    BAUMGARDT,
+    BAUMGARDT_LOCAL_GROUP,
+    LVDB_CLUSTERS,
+    HARRIS,
+    HUNT_REFFERT_CLUSTERS,
+    MOCADB,
+    UCC,
+    QUINTANA,
+    WRIGHT,
+    BICA_2020,
+    BICA_2008,
+    BOLOGNA,
+)
 # The exoplanet catalogues, in their source order.
 EXOPLANET_SOURCES = (
     "nasa-exoplanet-archive",
@@ -215,7 +249,8 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
-# brown dwarf, pulsar or galaxy. The generic "star" of any source comes last.
+# brown dwarf, pulsar, galaxy, globular cluster. The generic "star" and "star
+# cluster" of any source come last.
 METADATA = TableDef(
     number=None,
     slug="metadata",
@@ -230,6 +265,7 @@ METADATA = TableDef(
                 STAR_SYSTEMS,
                 GALAXY_LITERATURE,
                 *GALAXY_SOURCES,
+                *CLUSTER_SOURCES,
                 "simbad",
                 "hipparcos-2007",
                 "hipparcos-1997",
@@ -252,13 +288,14 @@ METADATA = TableDef(
                 GALAXY_LITERATURE,
                 *GALAXY_SOURCES,
                 COSMICFLOWS_4_GROUPS,
+                *CLUSTER_SOURCES,
                 *EXOPLANET_SOURCES,
                 "simbad",
                 "gaia-dr4",
                 "hipparcos-2007",
                 "hipparcos-1997",
             ),
-            generic=frozenset({"star"}),
+            generic=frozenset({"star", "star cluster"}),
         ),
     ),
     computed=(
@@ -1207,26 +1244,34 @@ REDSHIFT = TableDef(
 POPULATION_TABLE = 5
 # A star cluster or an association. `ra` and `dec` are the ICRS centre in deg
 # as the catalogue gives it, not moved to an epoch. `distance` is in pc with
-# its 1σ error. `distance_method` names how: `parallax`, `isochrone`, `host`
-# (of the host galaxy) or a method of a galaxy distance. The smallest error
-# wins across the sources, as for the age. Parallax and proper motions are the
-# members' mean in mas and mas/yr (pmra on ra·cos dec), the radial velocity in
-# km/s. The radii are in pc: `radius_50` holds half the members,
-# `radius_half_light` half the light. The age is in Myr, [Fe/H] in dex, A_V and
-# the integrated V in mag, the mass in solar masses. `member_count` is the
+# its 1σ error. `distance_method` is `parallax` (the members' mean parallax),
+# `kinematic-model` (the centre of a model of the members), `isochrone`,
+# `sed-fitting` (of the members), `host` (the host galaxy's distance) or a
+# method of a galaxy distance. The smallest error wins across the sources, as
+# for the age. A distance from the members' mean parallax holds the parallax
+# systematic (`clusters/rows.parallax_error`) in its error. Parallax and
+# proper motions are the members' mean in mas and mas/yr (pmra on ra·cos
+# dec), the radial velocity is in km/s. The radii are in pc: `radius_50` holds
+# half the members, `radius_half_light` half the light. `diameter` is the
+# major axis in arcmin of a catalogue that gives the size on the sky,
+# `axis_ratio` b/a, `position_angle` east of north in deg. The age is in Myr,
+# [Fe/H] in dex ([M/H] of Bica 2020), A_V in mag, the mass in solar masses.
+# `integrated_v_mag` is the integrated apparent V of a catalogue.
+# `integrated_g_mag` is the summed G of the members of a member list
+# (`clusters/members.py`), the brighter of two lists. `member_count` is the
 # catalogue's count of members, also those with no ID.
 POPULATION = TableDef(
     number=POPULATION_TABLE,
     slug="population",
     groups=(
-        ColumnGroup("position", _fields(pa.float64(), "ra", "dec"), ()),
+        ColumnGroup("position", _fields(pa.float64(), "ra", "dec"), CLUSTER_SOURCES),
         ColumnGroup(
             "distance",
             (
                 *_fields(pa.float64(), "distance", "distance_error"),
                 pa.field("distance_method", pa.string()),
             ),
-            (),
+            CLUSTER_SOURCES,
             best_by="distance_error",
         ),
         ColumnGroup(
@@ -1240,12 +1285,28 @@ POPULATION = TableDef(
                 "pmdec",
                 "pmdec_error",
             ),
-            (),
+            (
+                BAUMGARDT,
+                BAUMGARDT_LOCAL_GROUP,
+                LVDB_CLUSTERS,
+                HUNT_REFFERT_CLUSTERS,
+                MOCADB,
+                UCC,
+            ),
         ),
         ColumnGroup(
             "radial_velocity",
             _fields(pa.float32(), "radial_velocity", "radial_velocity_error"),
-            (),
+            (
+                BAUMGARDT,
+                BAUMGARDT_LOCAL_GROUP,
+                LVDB_CLUSTERS,
+                HARRIS,
+                HUNT_REFFERT_CLUSTERS,
+                MOCADB,
+                UCC,
+                BOLOGNA,
+            ),
         ),
         ColumnGroup(
             "radii",
@@ -1256,27 +1317,68 @@ POPULATION = TableDef(
                 "radius_half_light",
                 "radius_tidal",
             ),
-            (),
+            (
+                BAUMGARDT,
+                BAUMGARDT_LOCAL_GROUP,
+                LVDB_CLUSTERS,
+                HARRIS,
+                HUNT_REFFERT_CLUSTERS,
+                UCC,
+                MOCADB,
+                QUINTANA,
+            ),
+        ),
+        ColumnGroup(
+            "shape",
+            _fields(pa.float32(), "diameter", "axis_ratio", "position_angle"),
+            (BICA_2020, BICA_2008),
         ),
         ColumnGroup(
             "age",
             _fields(pa.float32(), "age", "age_error"),
-            (),
+            (
+                BAUMGARDT_LOCAL_GROUP,
+                LVDB_CLUSTERS,
+                HUNT_REFFERT_CLUSTERS,
+                MOCADB,
+                UCC,
+                QUINTANA,
+                WRIGHT,
+                BICA_2020,
+            ),
             best_by="age_error",
         ),
-        *(
-            ColumnGroup(name, _fields(pa.float32(), name, f"{name}_error"), ())
-            for name in ("metallicity", "extinction", "mass")
+        ColumnGroup(
+            "metallicity",
+            _fields(pa.float32(), "metallicity", "metallicity_error"),
+            (LVDB_CLUSTERS, HARRIS, MOCADB, UCC, BICA_2020, BOLOGNA),
+        ),
+        ColumnGroup(
+            "extinction",
+            _fields(pa.float32(), "extinction", "extinction_error"),
+            (HARRIS, HUNT_REFFERT_CLUSTERS, UCC, QUINTANA),
+        ),
+        ColumnGroup(
+            "mass",
+            _fields(pa.float32(), "mass", "mass_error"),
+            (BAUMGARDT, BAUMGARDT_LOCAL_GROUP, HUNT_REFFERT_CLUSTERS, UCC, QUINTANA),
         ),
         ColumnGroup(
             "brightness",
             (pa.field("integrated_v_mag", pa.float32()),),
-            (),
+            (BAUMGARDT, BAUMGARDT_LOCAL_GROUP, LVDB_CLUSTERS, HARRIS, BOLOGNA),
+        ),
+        # A member list only misses light, so the brighter sum wins.
+        ColumnGroup(
+            "member_brightness",
+            (pa.field("integrated_g_mag", pa.float32()),),
+            (HUNT_REFFERT_CLUSTERS, UCC),
+            best_by="integrated_g_mag",
         ),
         ColumnGroup(
             "member_count",
             (pa.field("member_count", pa.int32()),),
-            (),
+            (HUNT_REFFERT_CLUSTERS, UCC, QUINTANA),
         ),
     ),
     computed=(*ADOPTED_DISTANCE, MEMBERS),

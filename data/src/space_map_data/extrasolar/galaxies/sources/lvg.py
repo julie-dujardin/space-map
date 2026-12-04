@@ -41,7 +41,7 @@ import pyarrow as pa
 from space_map_data.constants.galaxies.literature import MILKY_WAY
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies import distance
-from space_map_data.extrasolar.galaxies.idents import Idents
+from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import (
     HELIOCENTRIC,
@@ -207,6 +207,7 @@ class Lvg:
 
     directory: Path = DIRECTORY
     source: Source = SOURCE
+    families: frozenset[str] = GALAXY_FAMILIES
     _galaxies: list[Galaxy] = field(default_factory=list)
 
     def _read(self) -> list[Galaxy]:

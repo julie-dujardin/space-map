@@ -3,11 +3,12 @@
 A catalogue gives the parent of its rows by catalogue ids (`Parents`): the
 host of a satellite, the group of a galaxy, the host of a star cluster, the
 cluster of a member star. The tree finds the ID of each end, first in the
-rows of the run, then in the cross ids of this ingest's Metadata. An ID takes
-its parent from the first `Parents` that reaches one. A new link that closes
-a loop is dropped, so a later `Parents` can give that ID its parent. A star
-of a system gives its parent to the root of the system, so the system is the
-member and its stars reach the cluster through `system`.
+rows of the run, then in the cross ids of this ingest's Metadata. The
+fallback `Parents` come after all others. An ID takes its parent from the
+first `Parents` that reaches one. A new link that closes a loop is dropped, so
+a later `Parents` can give that ID its parent. A star of a system gives its
+parent to the root of the system, so the system is the member and its stars
+reach the cluster through `system`.
 
 The extension patches Metadata `parent`, the `members` of Population and
 Galaxy group rows, and the adopted distance of Redshift, Population and
@@ -15,7 +16,8 @@ Galaxy group rows (`distance.py`). Groups take their distance first. A galaxy
 whose nearest group above it has two or more members takes the group's
 candidates and drops its own redshift. A group above the galaxy of the Sun
 gives no candidates. A star cluster in a galaxy that does not hold the Sun
-takes the galaxy's distance as a candidate.
+takes the galaxy's distance only when it has no distance of its own. Its own
+distance places it better than the distance of the galaxy's centre.
 """
 
 from collections.abc import Callable, Sequence
@@ -88,6 +90,9 @@ class Parents(NamedTuple):
 
     name: str
     links: pa.Table
+    # True: a parent that holds only where no other `Parents` gives one, such
+    # as the Milky Way of a cluster whose catalogue names no host.
+    fallback: bool = False
 
 
 def parent_links(
@@ -215,6 +220,7 @@ class GalaxyTreeExtension:
 
     def __post_init__(self) -> None:
         self.sources = tuple(source.name for source in self.passes)
+        self.parents = sorted(self.parents, key=lambda given: given.fallback)
 
     def build(
         self,
@@ -559,11 +565,14 @@ def _cluster_distances(
     galaxies: distance.Adopted,
     home: int,
 ) -> distance.Adopted:
+    """The adopted distances of the clusters."""
+    host = map_sorted(child, parent, rows["id"].to_numpy(), 0)
+    at = np.where(host != home, _position(galaxy_ids, host), -1)
     own = Candidate(
         floats(rows, "distance") / distance.PC_PER_MPC,
         floats(rows, "distance_error") / distance.PC_PER_MPC,
         rows["distance_method"],
     )
-    host = map_sorted(child, parent, rows["id"].to_numpy(), 0)
-    at = np.where(host != home, _position(galaxy_ids, host), -1)
-    return distance.adopt([own, _taken(_as_candidate(galaxies), at, distance.HOST)])
+    at = np.where(np.isnan(own.distance), at, -1)
+    taken = _taken(_as_candidate(galaxies), at, distance.HOST)
+    return distance.adopt([own, taken])

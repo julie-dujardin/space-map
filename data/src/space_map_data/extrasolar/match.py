@@ -36,9 +36,11 @@ SYSTEM_KIND = "system"
 GALAXY_KIND = "galaxy"
 # The kind of a group or a cluster of galaxies. Its point is its centre.
 GROUP_KIND = "galaxy group"
+# The kind of a star cluster or an association. Its point is its centre.
+CLUSTER_KIND = "star cluster"
 # These kinds agree only with their own kind, also against a missing kind: a
 # star at the point of such an object is not that object.
-EXCLUSIVE_KINDS = (SYSTEM_KIND, GALAXY_KIND, GROUP_KIND)
+EXCLUSIVE_KINDS = (SYSTEM_KIND, GALAXY_KIND, GROUP_KIND, CLUSTER_KIND)
 
 
 def _unknown() -> np.ndarray:

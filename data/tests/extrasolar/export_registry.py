@@ -175,9 +175,13 @@ def cluster(
     *,
     v: float | None = None,
     parent: int | None = None,
+    r50: float | None = None,
+    half_light: float | None = None,
+    class_: str = "star cluster",
 ) -> dict:
     """A Population row of a star cluster at an adopted `distance` (pc) with
-    an integrated `v`. `parent` is the index of its host galaxy."""
+    an integrated `v` and radii in pc. `parent` is the index of its host
+    galaxy, `class_` its Metadata class."""
     return {
         "ra": ra,
         "dec": dec,
@@ -185,10 +189,13 @@ def cluster(
         "distance_error": 0.05 * distance,
         "distance_method": "host",
         "integrated_v_mag": v,
+        "radius_50": r50,
+        "radius_half_light": half_light,
         "adopted_distance": distance,
         "adopted_distance_error": 0.05 * distance,
         "adopted_method": "host",
         "_parent": None if parent is None else ("galaxy", parent),
+        "_class": class_,
     }
 
 
@@ -752,7 +759,7 @@ def write_registry(
                     "id": id_,
                     "name": f"{class_} {at}",
                     "name_source": None,
-                    "class": class_,
+                    "class": row.get("_class", class_),
                     "class_source": None,
                     "cross_ids": [
                         {"catalogue": kind, "release": "test", "catalogue_id": str(at)}

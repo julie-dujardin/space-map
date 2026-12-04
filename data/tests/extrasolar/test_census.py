@@ -139,7 +139,7 @@ class TestServedCensus:
     def test_metadata_json_has_the_census_and_its_bytes(self, tmp_path):
         built = _registry(tmp_path / "reg")
         out = tmp_path / "space-map-extrasolar"
-        export_extrasolar(built.root, out, workers=1)
+        report = export_extrasolar(built.root, out, workers=1)
         root = out / "v1" / "x"
         objects = ExportReader(root).metadata["objects"]
         assert {kind: entry["count"] for kind, entry in objects.items()} == {
@@ -176,8 +176,13 @@ class TestServedCensus:
         assert objects["galaxy"]["size_bytes"] == pytest.approx(
             tree("redshift") + tree("metadata") / 7 + tree("gx"), abs=1
         )
+        # The cluster: one Population row, one of seven live IDs, its rows of `mw`.
+        drawn = report["render"]
+        share = drawn["rendered: star_cluster"] / (
+            drawn["rendered: star"] + drawn["rendered: star_cluster"]
+        )
         assert objects["star_cluster"]["size_bytes"] == pytest.approx(
-            tree("population") + tree("metadata") / 7, abs=1
+            tree("population") + tree("metadata") / 7 + tree("mw") * share, abs=1
         )
         assert objects["galaxy_group"]["size_bytes"] == pytest.approx(
             tree("galaxy-group") + tree("metadata") / 7, abs=1

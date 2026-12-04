@@ -27,7 +27,7 @@ import pyarrow as pa
 
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies import distance
-from space_map_data.extrasolar.galaxies.idents import PGC, Idents
+from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import CMB, Parents, parent_links
 from space_map_data.extrasolar.match import GALAXY_KIND, GROUP_KIND
@@ -155,6 +155,7 @@ class Cosmicflows4:
 
     directory: Path = DIRECTORY
     source: Source = SOURCE
+    families: frozenset[str] = GALAXY_FAMILIES
     _all: list[Galaxy] = field(default_factory=list)
     _galaxies: list[Galaxy] = field(default_factory=list)
     _groups: set[int] = field(default_factory=set)
@@ -238,6 +239,7 @@ class Cosmicflows4Groups:
 
     directory: Path = DIRECTORY
     source: Source = GROUPS
+    families: frozenset[str] = GALAXY_FAMILIES
     _groups: list[Group] = field(default_factory=list)
     _sizes: Counter[int] = field(default_factory=Counter)
 

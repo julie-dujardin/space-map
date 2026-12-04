@@ -58,6 +58,7 @@ from space_map_data.extrasolar.sources.simbad import SIMBAD
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
+    CLUSTER_SOURCES,
     GALAXY_SOURCES,
     METADATA,
     POINT_SOURCE,
@@ -397,7 +398,7 @@ class TestTables:
                     STAR_SYSTEMS,
                     JMDC.name,
                     GALAXY_LIST.name,
-                    *(c.source.name for c in galaxy_ingest.CATALOGUES),
+                    *(c.source.name for c in galaxy_ingest.catalogues()),
                 }
         distance = {g.name: g for g in POINT_SOURCE.groups}["distance"]
         # A paper is chosen for its star. Under it the system outranks the rest.
@@ -412,6 +413,7 @@ class TestTables:
             STAR_SYSTEMS,
             GALAXY_LIST.name,
             *GALAXY_SOURCES,
+            *CLUSTER_SOURCES,
             SIMBAD.name,
             HIPPARCOS.name,
             HIPPARCOS_1997.name,
@@ -1555,6 +1557,25 @@ class TestStarIngest:
         with pytest.raises(RegistryError, match="complete ingest"):
             stars.ingest(root, root / "backup", limit=10)
 
+    def test_regions_pick_the_gaia_regions_that_touch_them(self):
+        # DR4 region names: the base pixel in hex, then one digit per level.
+        files = {
+            name: Path(f"gaia_source_{name}.parquet")
+            for name in ("0000", "0001", "00020", "00021", "B333")
+        }
+        assert list(stars.in_sky_regions(files, [1])) == ["0001"]
+        assert list(stars.in_sky_regions(files, [0, 2])) == ["0000", "00020", "00021"]
+        assert list(stars.in_sky_regions(files, [767])) == ["B333"]
+        with pytest.raises(ValueError, match="768"):
+            stars.in_sky_regions(files, [768])
+
+    def test_a_partial_ingest_by_regions_refuses_a_complete_registry(self, tmp_path):
+        root = tmp_path / "root"
+        names_path = write_names(tmp_path / "names.json", [])
+        self.run(root, names_path)
+        with pytest.raises(RegistryError, match="complete ingest"):
+            stars.ingest(root, root / "backup", regions=[0])
+
     def test_a_partial_ingest_refuses_the_default_root(self, tmp_path, monkeypatch):
         default = tmp_path / "registry"
         link = tmp_path / "link"
@@ -1577,8 +1598,8 @@ class TestIngestTarget:
             ingest_cli, "ingest_db", lambda *args: found["db"].append(args)
         )
 
-        def fake_ingest(root, backup, limit, max_retired=None):
-            found["stars"].append((root, backup, limit))
+        def fake_ingest(root, backup, limit, max_retired=None, regions=None):
+            found["stars"].append((root, backup, limit, regions))
             found["order"].append("extrasolar")
             return IngestResult(1, {}, "the report\n"), "the summary\n"
 
@@ -1609,13 +1630,27 @@ class TestIngestTarget:
             str(root),
         )
         assert calls["db"] == []
-        assert calls["stars"] == [(root, root / "backup", 5)]
+        assert calls["stars"] == [(root, root / "backup", 5, None)]
         out = capsys.readouterr().out
         assert "the report" in out and "the summary" in out
 
     def test_the_default_root_backs_up_to_the_nas(self, monkeypatch, calls):
         self.cli(monkeypatch, "--targets", "extrasolar")
-        assert calls["stars"] == [(REGISTRY_ROOT, REGISTRY_BACKUP_DIR, None)]
+        assert calls["stars"] == [(REGISTRY_ROOT, REGISTRY_BACKUP_DIR, None, None)]
+
+    def test_regions_make_a_partial_ingest(self, monkeypatch, calls, tmp_path):
+        root = tmp_path / "root"
+        self.cli(
+            monkeypatch,
+            "--targets",
+            "extrasolar",
+            "--regions",
+            "5",
+            "70",
+            "--registry-root",
+            str(root),
+        )
+        assert calls["stars"] == [(root, root / "backup", None, [5, 70])]
 
     def test_extrasolar_matches_the_sky_cultures_after_it(
         self, monkeypatch, calls, capsys
@@ -1652,7 +1687,7 @@ class TestIngestTarget:
             "--backup-root",
             str(backup),
         )
-        assert calls["stars"] == [(root, backup, None)]
+        assert calls["stars"] == [(root, backup, None, None)]
 
     def test_all_leaves_extrasolar_out(self, monkeypatch, calls):
         self.cli(monkeypatch, "--targets", "all")

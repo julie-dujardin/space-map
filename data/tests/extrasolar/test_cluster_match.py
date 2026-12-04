@@ -1,0 +1,277 @@
+"""Tests for the matching of star clusters across catalogues."""
+
+import numpy as np
+import pyarrow as pa
+
+from space_map_data.extrasolar.clusters.match import (
+    CLAIM,
+    MIN_RADIUS,
+    NAME,
+    NEW,
+    POSITION,
+    Astrometry,
+    ClusterMatcher,
+)
+
+FIRST, SECOND, THIRD = ("first", "1"), ("second", "1"), ("third", "1")
+
+
+def clusters(*rows: dict) -> Astrometry:
+    """One row per dict; a value not given is unknown."""
+
+    def column(name: str, default=np.nan) -> np.ndarray:
+        return np.array([row.get(name, default) for row in rows], float)
+
+    return Astrometry(
+        column("ra"),
+        column("dec"),
+        column("radius"),
+        column("parallax"),
+        column("parallax_error"),
+        column("pmra"),
+        column("pmra_error"),
+        column("pmdec"),
+        column("pmdec_error"),
+        np.array([row.get("association", False) for row in rows], bool),
+        np.array([row.get("moving_group", False) for row in rows], bool),
+        np.array([row.get("globular", False) for row in rows], bool),
+        np.array([row.get("hosted", False) for row in rows], bool),
+        column("min_radius", MIN_RADIUS),
+    )
+
+
+def match(
+    matcher: ClusterMatcher,
+    catalogue: tuple[str, str],
+    rows: list[dict],
+):
+    return matcher.match(
+        catalogue,
+        [row["id"] for row in rows],
+        pa.array([row.get("names", []) for row in rows], pa.list_(pa.string())),
+        np.array([row.get("oid", 0) for row in rows], np.int64),
+        [row.get("claim") for row in rows],
+        clusters(*rows),
+    )
+
+
+PLEIADES = {
+    "id": "Melotte_22",
+    "names": ["Melotte_22", "Pleiades", "M45"],
+    "ra": 56.68,
+    "dec": 24.11,
+    "radius": 1.15,
+    "parallax": 7.36,
+    "parallax_error": 0.01,
+    "pmra": 19.96,
+    "pmra_error": 0.03,
+    "pmdec": -45.44,
+    "pmdec_error": 0.03,
+}
+
+
+class TestNames:
+    """Claims and names come before positions."""
+
+    def test_a_name_in_another_spelling(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        found = match(
+            matcher, SECOND, [{"id": "x", "names": ["Melotte 22"], "ra": 57, "dec": 24}]
+        )
+        assert found.how.tolist() == [NAME]
+        assert found.claims == [(*FIRST, "Melotte_22")]
+
+    def test_a_simbad_object(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [{**PLEIADES, "oid": 7}])
+        found = match(
+            matcher,
+            SECOND,
+            [{"id": "x", "names": ["Cl 1"], "oid": 7, "ra": 56.7, "dec": 24.1}],
+        )
+        assert found.how.tolist() == [NAME]
+        assert not found.foreign_oid.any()
+
+    def test_a_claim_reaches_a_cluster_by_any_of_its_ids(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        match(matcher, SECOND, [{**PLEIADES, "id": "pleiades"}])
+        found = match(
+            matcher,
+            THIRD,
+            [{"id": "PLE", "claim": (*SECOND, "pleiades"), "ra": 60.0, "dec": 24.0}],
+        )
+        assert found.how.tolist() == [CLAIM]
+        assert found.claims == [(*FIRST, "Melotte_22")]
+
+    def test_names_that_reach_two_clusters_go_by_position(self):
+        matcher = ClusterMatcher()
+        other = {"id": "HSC_1288", "names": ["HSC_1288", "Pleiades"], "ra": 58.0}
+        match(matcher, FIRST, [PLEIADES, {**other, "dec": 23.0, "radius": 0.5}])
+        found = match(
+            matcher,
+            SECOND,
+            [{**PLEIADES, "id": "pleiades", "names": ["Pleiades"], "ra": 56.8}],
+        )
+        assert found.conflict.tolist() == [True]
+        assert found.how.tolist() == [POSITION]
+        assert found.claims == [(*FIRST, "Melotte_22")]
+
+    def test_a_name_far_away_is_another_cluster(self):
+        matcher = ClusterMatcher()
+        match(
+            matcher,
+            FIRST,
+            [{"id": "Gran_3", "names": ["Gran 3"], "ra": 256.25, "dec": 0}],
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [{"id": "Gran_3", "names": ["Gran_3"], "ra": 279.0, "dec": 0.0}],
+        )
+        assert found.how.tolist() == [NEW]
+        assert found.conflict.tolist() == [True]
+
+    def test_a_row_of_a_globular_cluster(self):
+        matcher = ClusterMatcher()
+        pal_5 = {"id": "Pal_5", "names": ["Pal 5"], "ra": 229.0, "dec": -0.1}
+        match(matcher, FIRST, [{**pal_5, "globular": True}])
+        found = match(
+            matcher,
+            SECOND,
+            [{**pal_5, "id": "PAL5"}, {"id": "x", "ra": 10.0, "dec": 0.0}],
+        )
+        assert found.how.tolist() == [NAME, NEW]
+        assert matcher.kinds(found.cluster)[0].tolist() == [True, False]
+
+    def test_a_moving_group_claims_a_globular_cluster_only_nearby(self):
+        matcher = ClusterMatcher()
+        pal = {"ra": 172.32, "dec": 28.97, "pmra": -0.46, "pmdec": -0.29}
+        pal_4 = {**pal, "id": "Pal_4", "names": ["Pal 4"], "globular": True}
+        pal_5 = {**pal_4, "id": "Pal_5", "names": ["Pal 5"], "ra": 229.02}
+        match(matcher, FIRST, [pal_4, pal_5])
+        match(matcher, SECOND, [{**pal_4, "id": "Pal_4"}, {**pal_5, "id": "Pal_5"}])
+        uma = {
+            "id": "UMA",
+            "names": ["UMa moving group", "Pal 4"],
+            "claim": (*SECOND, "Pal_4"),
+            "ra": 187.32,
+            "dec": 55.26,
+            "pmra": 106.26,
+            "pmdec": -3.84,
+            "moving_group": True,
+        }
+        own = {**pal_5, "id": "PAL5", "claim": (*SECOND, "Pal_5"), "globular": False}
+        found = match(matcher, THIRD, [uma, {**own, "moving_group": True}])
+        assert found.how.tolist() == [NEW, CLAIM]
+        assert found.conflict.tolist() == [True, False]
+
+    def test_the_row_that_the_cluster_names_first_wins(self):
+        matcher = ClusterMatcher()
+        match(
+            matcher,
+            FIRST,
+            [{"id": "Lynga_7", "names": ["Lynga 7"], "ra": 242.8, "dec": 0}],
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "HSC_1", "names": ["HSC 1", "Lynga 7"], "ra": 242.8, "dec": 0},
+                {"id": "Lynga_7", "names": ["Lynga_7"], "ra": 242.81, "dec": 0},
+            ],
+        )
+        assert found.how.tolist() == [NEW, NAME]
+        assert found.conflict.tolist() == [True, False]
+
+
+class TestPosition:
+    """Rows that no name links match by position, parallax and motion."""
+
+    def test_inside_the_radius_with_the_same_motion(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        row = {**PLEIADES, "id": "x", "names": [], "ra": 57.0, "pmra": 20.1}
+        found = match(matcher, SECOND, [row])
+        assert found.how.tolist() == [POSITION]
+
+    def test_another_parallax_is_another_cluster(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        row = {**PLEIADES, "id": "x", "names": [], "parallax": 2.0}
+        assert match(matcher, SECOND, [row]).how.tolist() == [NEW]
+
+    def test_outside_both_radii(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        row = {**PLEIADES, "id": "x", "names": [], "ra": 59.5, "radius": 0.1}
+        assert match(matcher, SECOND, [row]).how.tolist() == [NEW]
+
+    def test_an_association_never_matches_a_cluster(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        row = {**PLEIADES, "id": "Per OB3", "names": [], "association": True}
+        assert match(matcher, SECOND, [row]).how.tolist() == [NEW]
+
+    def test_a_globular_cluster_never_matches_a_moving_group(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [{**PLEIADES, "moving_group": True}])
+        row = {**PLEIADES, "id": "x", "names": [], "globular": True}
+        assert match(matcher, SECOND, [row]).how.tolist() == [NEW]
+
+    def test_without_motion_each_is_within_the_other_s_radius(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [{"id": "a", "ra": 10.0, "dec": 0.0, "radius": 4.0}])
+        far = {"id": "b", "ra": 12.0, "dec": 0.0, "radius": 0.1}
+        near = {"id": "c", "ra": 10.05, "dec": 0.0, "radius": 0.1}
+        found = match(matcher, SECOND, [far, near])
+        assert found.how.tolist() == [NEW, POSITION]
+
+    def test_a_cluster_of_another_galaxy_has_a_smaller_radius(self):
+        matcher = ClusterMatcher()
+        floor = 0.1 / 60
+        match(
+            matcher, FIRST, [{"id": "a", "ra": 10.0, "dec": 0.0, "min_radius": floor}]
+        )
+        # 0.3′ away: within MIN_RADIUS, outside the smaller radius.
+        row = {"id": "b", "ra": 10.005, "dec": 0.0, "min_radius": floor}
+        assert match(matcher, SECOND, [row]).how.tolist() == [NEW]
+
+    def test_a_name_clash_takes_the_milky_way_s_radius(self):
+        matcher = ClusterMatcher()
+        floor = 0.5 / 60
+        given = {"id": "NGC_2136", "names": ["NGC 2136"], "dec": -69.5}
+        match(matcher, FIRST, [{**given, "ra": 88.24, "min_radius": floor}])
+        # 5′ off: under CLASH_RADII of MIN_RADIUS, over that of its own.
+        found = match(matcher, SECOND, [{**given, "ra": 88.49, "min_radius": floor}])
+        assert found.how.tolist() == [NAME]
+
+    def test_a_cluster_takes_one_row_of_a_catalogue(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [PLEIADES])
+        rows = [
+            {**PLEIADES, "id": "near", "names": [], "ra": 56.7},
+            {**PLEIADES, "id": "farther", "names": [], "ra": 57.2},
+        ]
+        assert match(matcher, SECOND, rows).how.tolist() == [POSITION, NEW]
+
+
+class TestSimbadLinks:
+    """A SIMBAD object that two clusters share links neither."""
+
+    def test_an_object_of_an_earlier_cluster(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [{**PLEIADES, "oid": 7}])
+        row = {"id": "x", "names": [], "oid": 7, "ra": 200.0, "dec": -40.0}
+        found = match(matcher, SECOND, [row])
+        assert found.how.tolist() == [NEW]
+        assert found.foreign_oid.tolist() == [True]
+
+    def test_an_object_of_two_rows_of_a_catalogue(self):
+        rows = [
+            {"id": "a", "oid": 7, "ra": 10.0, "dec": 0.0},
+            {"id": "b", "oid": 7, "ra": 50.0, "dec": 0.0},
+        ]
+        found = match(ClusterMatcher(), FIRST, rows)
+        assert found.foreign_oid.tolist() == [True, True]

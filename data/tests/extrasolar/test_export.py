@@ -17,6 +17,7 @@ from space_map_data.export.extrasolar import (
     census,
     container,
     galaxy_tree,
+    population,
     radius,
     render,
     systems,
@@ -312,7 +313,7 @@ class TestExport:
             ]
             # float32 relative to the centre: steps of half · 2^-24 or finer.
             assert np.abs(np.array(drawn) - position).max() <= info.half * 2**-23
-        assert rendered == report["render"]["rendered"] == len(stars) - 4
+        assert rendered == report["render"]["rendered: star"] == len(stars) - 4
 
         assert reader.lookup(str(ids.encode(5, 1, 1234))) is None
         assert reader.lookup(str(ids.encode(0, 2, 1234))) is None
@@ -397,7 +398,7 @@ class TestExport:
         built = write_registry(tmp_path / "reg", stars, orbits=orbits)
         report = export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
-        assert report["render"]["rendered"] == len(stars)
+        assert report["render"]["rendered: star"] == len(stars)
         assert report["render"]["distance from an orbit solution"] == 2
         for index, (id_, row) in enumerate(zip(built.ids, stars)):
             used = {2: orbits[2], 5: orbits[5]}.get(index, {}).get("parallax_nss")
@@ -511,6 +512,7 @@ class TestExport:
             ("point-source", None),
             ("point-source", tiles.FAMILY_COLUMNS),
             ("point-source", render.COLUMNS),
+            ("population", tuple(population.COLUMNS)),
             ("binary-orbit", ("id",)),
             ("binary-orbit", None),
             ("binary-orbit", placement.ORBIT_PARALLAX_COLUMNS),
@@ -650,7 +652,7 @@ class TestGalaxy:
 
     def test_it_is_not_drawn(self, exported):
         built, reader, report = exported
-        assert report["render"]["rendered"] == 20
+        assert report["render"]["rendered: star"] == 20
         assert reader_ids(reader).isdisjoint(built.galaxies)
 
     def test_a_registry_with_no_galaxy_has_an_empty_table(self, tmp_path, out):
@@ -1189,7 +1191,7 @@ class TestRenderRows:
         assert counts["placed by parallax"] == 1
         assert counts["placed by hunt-reffert-2024"] == 1
         assert counts["dropped: no distance, gaia-dr4 astrometry"] == 1
-        assert counts["rendered"] == 2
+        assert counts["rendered: star"] == 2
 
     def test_the_system_comes_before_the_parallax(self):
         system = {

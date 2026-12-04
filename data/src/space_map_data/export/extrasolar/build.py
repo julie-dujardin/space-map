@@ -86,17 +86,29 @@ from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_COUNT, REGION_SHIFT
 from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
 from space_map_data.extrasolar.tables import (
+    BAUMGARDT,
+    BAUMGARDT_LOCAL_GROUP,
+    BICA_2008,
+    BICA_2020,
+    BOLOGNA,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
+    HARRIS,
+    HUNT_REFFERT_CLUSTERS,
     LVDB,
+    LVDB_CLUSTERS,
     LVG,
     METADATA,
+    MOCADB,
     POINT_SOURCE,
     POPULATION,
+    QUINTANA,
     REDSHIFT,
     TABLES,
+    UCC,
+    WRIGHT,
     TableDef,
 )
 from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN, UNDECIDED
@@ -133,14 +145,26 @@ def families_file(root: Path) -> Path:
 DISTRIBUTION = skycultures.combined(
     NON_COMMERCIAL, wds.DISTRIBUTION, msc.DISTRIBUTION, el_badry.DISTRIBUTION
 )
-# The galaxy manifest entry of each source of the galaxy tables. The tier of
-# a source is the `distribution` of its entry. The galaxy list holds values of
-# papers, so it is open.
+# The manifest entry of each source of the galaxy tables, in the galaxy or
+# star-cluster manifest. The tier of a source is the `distribution` of its
+# entry. The galaxy list holds values of papers, so it is open.
 GALAXY_SOURCE_CATALOGUES = {
     LVDB: "lvdb",
     LVG: "lvg",
     COSMICFLOWS_4: "cosmicflows-4",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
+    BAUMGARDT: "baumgardt-globular-clusters",
+    BAUMGARDT_LOCAL_GROUP: "baumgardt-globular-clusters",
+    LVDB_CLUSTERS: "lvdb",
+    HARRIS: "harris-2010",
+    HUNT_REFFERT_CLUSTERS: "hunt-reffert-2024",
+    MOCADB: "mocadb",
+    UCC: "ucc",
+    QUINTANA: "quintana-2026",
+    WRIGHT: "wright-2020",
+    BICA_2020: "bica-2020",
+    BICA_2008: "bica-2008",
+    BOLOGNA: "bologna-rbc-v5",
 }
 # The flow model gives the redshift distance of each table.
 FLOW_CATALOGUE = "2mpp"
@@ -153,7 +177,11 @@ DISTANCE_INPUTS = {
 }
 
 
-GALAXY_CATALOGUE_TIERS = {c.key: c.distribution for c in load_catalogues("galaxies")}
+GALAXY_CATALOGUE_TIERS = {
+    c.key: c.distribution
+    for group in ("galaxies", "star-clusters")
+    for c in load_catalogues(group)
+}
 
 
 def _catalogue_tier(key: str) -> str:
@@ -399,6 +427,67 @@ CREDITS = (
         "organisation": "Tully et al. 2023",
         "source": "https://edd.ifa.hawaii.edu/",
         "citation": "Tully et al. 2023, ApJ 944, 94",
+    },
+    skycultures.BAUMGARDT,
+    # The member stars of the globular clusters.
+    {
+        "name": "Gaia EDR3 view on Galactic globular clusters",
+        "organisation": "Vasiliev & Baumgardt 2021",
+        "source": "https://zenodo.org/records/4891252",
+        "license": "CC BY 4.0",
+        "citation": "Vasiliev & Baumgardt 2021, MNRAS 505, 5978",
+    },
+    {
+        "name": "Catalog of Parameters for Milky Way Globular Clusters, 2010 edition",
+        "organisation": "Harris 1996",
+        "source": "https://physics.mcmaster.ca/~harris/mwgc.dat",
+        "citation": "Harris 1996, AJ 112, 1487 (2010 edition)",
+    },
+    {
+        "name": "The Unified Cluster Catalogue, version 260615",
+        "organisation": "Perren et al. 2023",
+        "source": "https://ucc.ar",
+        "license": "CC BY 4.0",
+        "citation": "Perren et al. 2023, MNRAS 526, 4107",
+    },
+    {
+        "name": "Montreal Open Clusters and Associations database (MOCAdb)",
+        "organisation": "Gagné et al. 2026",
+        "source": "https://mocadb.ca",
+        "license": "CC BY 4.0",
+        "citation": "Gagné et al. 2026, arXiv:2602.15695",
+    },
+    {
+        "name": "A new Gaia census of OB associations within 1 kpc",
+        "organisation": "Quintana et al. 2026",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/549/G853",
+        "license": "CC BY 4.0",
+        "citation": "Quintana et al. 2026, MNRAS 549, stag853",
+    },
+    {
+        "name": "OB associations and their origins",
+        "organisation": "Wright 2020",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/other/NewAR/90.1549",
+        "citation": "Wright 2020, New Astronomy Reviews 90, 101549",
+    },
+    {
+        "name": "A general catalogue of extended objects in the Magellanic System",
+        "organisation": "Bica et al. 2008",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/389/678",
+        "citation": "Bica et al. 2008, MNRAS 389, 678",
+    },
+    {
+        "name": "An updated Small Magellanic Cloud and Magellanic Bridge catalog"
+        " of star clusters, associations, and related objects",
+        "organisation": "Bica et al. 2020",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/159/82",
+        "citation": "Bica et al. 2020, AJ 159, 82",
+    },
+    {
+        "name": "Revised Bologna Catalogue of M31 globular clusters, V.5",
+        "organisation": "Galleti et al. 2004",
+        "source": "http://www.bo.astro.it/M31/",
+        "citation": "Galleti et al. 2004, A&A 416, 917",
     },
     # The flow model of the redshift distances. No value of its grid is served.
     {
@@ -805,9 +894,15 @@ class TreeInfo:
     distribution: str
 
 
-MW_TREE = TreeInfo(
-    render.RANGE_LIMIT_MAG, "pc", FRAME, dict(render.CLASSES), DISTRIBUTION
-)
+def mw_tree_info() -> TreeInfo:
+    """The Milky Way tree places the stars and the rows of Population."""
+    return TreeInfo(
+        render.RANGE_LIMIT_MAG,
+        "pc",
+        FRAME,
+        dict(render.CLASSES),
+        skycultures.combined(DISTRIBUTION, table_distribution(POPULATION.slug)),
+    )
 
 
 def galaxy_tree_info() -> TreeInfo:
@@ -847,14 +942,15 @@ def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> d
 
 
 def _tree_bytes(mw: TreeResult, galaxies: TreeResult) -> Counter[str]:
-    """The bytes of the trees by census kind. The galaxy tree splits by its
-    rows of each class."""
-    out: Counter[str] = Counter({census.STAR: sum(f.size for f in mw.files)})
-    size = sum(f.size for f in galaxies.files)
-    rows = {kind: galaxies.counts[f"rendered: {kind}"] for kind in galaxy_tree.CLASSES}
-    for kind, n in rows.items():
-        if n:
-            out[kind] += round(size * n / sum(rows.values()))
+    """The bytes of the trees by census kind. A tree splits by its rows of
+    each class."""
+    out: Counter[str] = Counter()
+    for result, classes in ((mw, render.CLASSES), (galaxies, galaxy_tree.CLASSES)):
+        size = sum(f.size for f in result.files)
+        rows = {kind: result.counts[f"rendered: {kind}"] for kind in classes}
+        for kind, n in rows.items():
+            if n:
+                out[kind] += round(size * n / sum(rows.values()))
     return out
 
 
@@ -889,7 +985,7 @@ def _metadata(
             ],
             "distribution": table_distribution(result.slug),
         }
-    trees = {render.MW.name: _tree_entry(mw, tokens, MW_TREE)}
+    trees = {render.MW.name: _tree_entry(mw, tokens, mw_tree_info())}
     if galaxies.nodes:
         trees[galaxy_tree.TREE.name] = _tree_entry(galaxies, tokens, galaxy_tree_info())
     metadata = {
@@ -1036,8 +1132,13 @@ def _export(
         _refuse(problems)
         hidden = planets.hidden_stars(planet_rows)
         star_jobs = [
-            render.RowsJob(registry, region, layout.scratch, hidden, surface_dir)
-            for region in registry.table_regions(POINT_SOURCE.slug)
+            render.RowsJob(registry, region, layout.scratch, hidden, surface_dir, home)
+            for region in sorted(
+                {
+                    *registry.table_regions(POINT_SOURCE.slug),
+                    *registry.table_regions(POPULATION.slug),
+                }
+            )
         ]
         point_rows = registry.table_rows(POINT_SOURCE.slug)
         tree = _build_tree(

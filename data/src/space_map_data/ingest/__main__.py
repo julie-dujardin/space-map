@@ -71,12 +71,21 @@ def cli():
         action="store_true",
         help="Reprocess even if output already exists (textures, tiles, rings)",
     )
-    parser.add_argument(
+    partial = parser.add_mutually_exclusive_group()
+    partial.add_argument(
         "--limit",
         type=int,
         help="extrasolar: read only the first Gaia chunks that hold this many"
         " stars; the ingest is partial, retires nothing and needs a"
         " --registry-root other than the default",
+    )
+    partial.add_argument(
+        "--regions",
+        type=int,
+        nargs="+",
+        metavar="REGION",
+        help="extrasolar: read only the Gaia chunks that touch these level-3"
+        " sky regions (0 to 767); partial, as with --limit",
     )
     parser.add_argument(
         "--registry-root",
@@ -118,7 +127,11 @@ def cli():
             REGISTRY_BACKUP_DIR if default_root else args.registry_root / "backup"
         )
         result, summary = stars.ingest(
-            args.registry_root, backup, args.limit, max_retired=args.max_retired
+            args.registry_root,
+            backup,
+            args.limit,
+            max_retired=args.max_retired,
+            regions=args.regions,
         )
         print(result.report)
         print(summary)

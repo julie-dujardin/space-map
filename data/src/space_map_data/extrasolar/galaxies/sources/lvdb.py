@@ -29,7 +29,11 @@ import pyarrow as pa
 from space_map_data.constants.galaxies.literature import MILKY_WAY
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies import distance
-from space_map_data.extrasolar.galaxies.idents import SIMBAD_OID, Idents
+from space_map_data.extrasolar.galaxies.idents import (
+    GALAXY_FAMILIES,
+    SIMBAD_OID,
+    Idents,
+)
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import (
     HELIOCENTRIC,
@@ -113,6 +117,7 @@ class Lvdb:
 
     path: Path = PATH
     source: Source = SOURCE
+    families: frozenset[str] = GALAXY_FAMILIES
     _rows: list[dict[str, str]] = field(default_factory=list)
     _all: dict[str, dict[str, str]] = field(default_factory=dict)
     _parents: list[Parents] = field(default_factory=list)
