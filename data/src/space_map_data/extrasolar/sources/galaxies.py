@@ -17,6 +17,7 @@ the nearest digit that the inputs support, so it is not a bound. A count is
 that range alone: its inputs do not support one number.
 """
 
+import logging
 import math
 from collections.abc import Mapping
 
@@ -41,6 +42,8 @@ from space_map_data.extrasolar.tables import (
     REDSHIFT_TABLE,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class GalaxyMoved(ValueError):
     """The registry holds the galaxy of the Sun outside the region of its
@@ -61,6 +64,7 @@ BOUNDED = ("stellar_mass", "total_mass", "star_formation_rate")
 GROUP_FIELDS = {
     "position": "position",
     "distance": "distance",
+    "w1": "w1",
     "morphology": "morphological_type",
     **{name: name for name in BOUNDED},
 }
@@ -242,6 +246,13 @@ def engine_rows(galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
             "distance_method": distance.method,
             "morphological_type": None if kind is None else kind.value,
         }
+        if galaxy.w1 is not None:
+            # The table holds the apparent W1 at the distance of the point.
+            w1, lower, upper = _range(galaxy.w1)
+            row |= {
+                "w1_mag": w1 + 5 * math.log10(distance.value / 10),
+                "w1_mag_error": (upper - lower) / 2,
+            }
         for name in BOUNDED:
             value = getattr(galaxy, name)
             if value is not None:
@@ -254,11 +265,16 @@ def engine_rows(galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
     return pa.Table.from_pylist(rows, SCHEMA)
 
 
-def with_items(rows: pa.Table, galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
-    """The rows of the Wikidata pass and a row for the item of each galaxy.
-    The list names the galaxy, so the row gives no name. The engine refuses an
-    id that is in a pass twice, so a row of the star list with an item of the
-    list goes."""
+def with_items(
+    rows: pa.Table,
+    catalogued: pa.Table | None = None,
+    galaxies: Mapping[str, Galaxy] = GALAXIES,
+) -> pa.Table:
+    """The rows of the Wikidata pass, a row for the item of each galaxy of
+    the list and the rows of `catalogued`, the items of the catalogues'
+    galaxies (`galaxies/items.py`). The list names its galaxy, so its row
+    gives no name. The engine refuses an id that is in a pass twice, so a row
+    of the star list with a galaxy's item goes."""
     items = []
     for key, galaxy in galaxies.items():
         if galaxy.qid is None:
@@ -275,7 +291,13 @@ def with_items(rows: pa.Table, galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.
             }
         )
     added = pa.Table.from_pylist(items, ITEM_SCHEMA)
+    if catalogued is not None:
+        added = pa.concat_tables([added, catalogued.select(ITEM_SCHEMA.names)])
     kept = rows.filter(
         pc.invert(pc.is_in(rows["catalogue_id"], value_set=added["catalogue_id"]))
+    )
+    logger.info(
+        "Wikidata: %d star item rows give way to the item of a galaxy",
+        rows.num_rows - kept.num_rows,
     )
     return pa.concat_tables([kept, added], promote_options="default")

@@ -10,7 +10,7 @@ import numpy as np
 
 from space_map_data.dust.sources import atomic_npy, file_digest
 from space_map_data.export.extrasolar.build import served
-from space_map_data.export.extrasolar.render import TREE
+from space_map_data.export.extrasolar.render import MW
 from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.store import write_json
@@ -48,7 +48,7 @@ def tree_metadata(root: Path = TILES_DIR) -> dict:
 
 
 def tree_token(root: Path = TILES_DIR) -> str:
-    return tree_metadata(root)["trees"][TREE]["token"]
+    return tree_metadata(root)["trees"][MW.name]["token"]
 
 
 def nest_token(root: Path = TILES_DIR) -> str:
@@ -81,7 +81,7 @@ def build_duplicates(build: Path, workers: int) -> None:
     tree was exported from."""
     with served(TILES_DIR):
         metadata = tree_metadata()
-        token = metadata["trees"][TREE]["token"]
+        token = metadata["trees"][MW.name]["token"]
         ingest = metadata["registry"]["ingest"]
         with Registry().reader() as registry:
             if registry.last_ingest != ingest:

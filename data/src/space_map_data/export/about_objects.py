@@ -6,8 +6,9 @@ Every figure is read off the files on disk, so a phase that the export skipped
 as unchanged counts for what it left there. A gzip file can hold several
 kinds. Its size is split between them by the raw bytes of their entries or rows.
 
-The stars, star systems, planets and galaxies of the extrasolar catalogue are
-those of the census that the extrasolar export serves
+The stars, star systems, planets, galaxies, star clusters and groups of
+galaxies of the extrasolar catalogue are those of the census that the
+extrasolar export serves
 (`export/extrasolar/census.py`).
 Their object entries are a part of them, so an entry adds its bytes, text and
 sources but not to the count, and it goes to the row of its home table.
@@ -29,12 +30,15 @@ from space_map_data.constants.providers import ID_TYPES, LANGUAGES
 from space_map_data.export.extrasolar.build import METADATA_FILE, served
 from space_map_data.export.extrasolar.census import (
     GALAXY,
+    GROUP,
+    KIND_OF_HOME,
     PLANET,
     STAR,
+    STAR_CLUSTER,
     STAR_SYSTEM,
 )
 from space_map_data.export.extrasolar.reader import ExportReader
-from space_map_data.export.objects.stars import GALAXY_TYPE, PLANET_ID
+from space_map_data.export.objects.stars import PLANET_ID
 from space_map_data.export.objects.stars import PREFIX as STAR_PREFIX
 from space_map_data.export.objects.stars import TYPE as STAR_TYPE
 from space_map_data.export.position.format import (
@@ -50,6 +54,7 @@ from space_map_data.export.position.format import (
     unpack_chebyshev_header,
     unpack_elements_header,
 )
+from space_map_data.extrasolar.ids import table_of
 from space_map_data.models.object import ObjectType
 
 logger = logging.getLogger(__name__)
@@ -57,6 +62,8 @@ logger = logging.getLogger(__name__)
 # The rows in the order of the page. A kind that is not listed follows by name.
 KINDS = (
     GALAXY,
+    GROUP,
+    STAR_CLUSTER,
     STAR,
     STAR_SYSTEM,
     PLANET,
@@ -117,14 +124,18 @@ def kind_of(object_type: str, satcat: bool) -> str:
 
 def catalogue_kind(object_id: str, object_type: str) -> str | None:
     """The row of an entry of the extrasolar catalogue, by the kind of its
-    object as the census counts it: a node of a star system has the type of
-    its class, so a type that is no star's or galaxy's is a star system. None
-    for an object of the solar system."""
+    object as the census counts it. A galaxy, a star cluster and a group of
+    galaxies go by their home table. In Point source and System, a node of a
+    star system has the type of its class, so a type that is no star's is a
+    star system. None for an object of the solar system."""
     if not object_id.startswith(STAR_PREFIX):
         return None
     if PLANET_ID.match(object_id):
         return PLANET
-    return {STAR_TYPE: STAR, GALAXY_TYPE: GALAXY}.get(object_type, STAR_SYSTEM)
+    kind = KIND_OF_HOME.get(table_of(int(object_id.removeprefix(STAR_PREFIX))))
+    if kind in (GALAXY, STAR_CLUSTER, GROUP):
+        return kind
+    return STAR if object_type == STAR_TYPE else STAR_SYSTEM
 
 
 def has_own_text(entry: dict) -> bool:

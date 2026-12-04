@@ -58,7 +58,7 @@ v1/
   textures/stars_starless/{tier}_{face}.webp      the skybox without its bright stars (type = cubemap_starless), for the glow
   textures/stars_starless/metadata.json           its source + per-face exports
   tiles/{id}/metadata.json                        tile-pyramid descriptor; the tiles are published apart from the export, see tiles.md
-  x/…                                             extrasolar record tiles, render tree, sky cultures and planets, published apart from the export, see extrasolar.md
+  x/…                                             extrasolar record tiles, render trees, sky cultures and planets, published apart from the export, see extrasolar.md
   dust/…                                          the 3D dust nest, published beside x/, see dust.md
   glow/…                                          the catalogue light grid, the model light and the emission, published beside x/, see glow.md
   rings/{id}/{channel}.webp                       channel = backscattered | forwardscattered | unlitside | transparency | color
@@ -94,7 +94,7 @@ v1/
 | [images.md](images.md) | Per-image thumbnail bundles, size variants, and image metadata. |
 | [textures.md](textures.md) | Surface/cloud/specular/skybox textures, tiers, and metadata. |
 | [tiles.md](tiles.md) | Surface tile pyramids of all layers: grid, colour and height tiles, sources, descriptor. |
-| [extrasolar.md](extrasolar.md) | Objects outside the solar system, published apart under `v1/x/`: the container, record tiles and split tables, the star systems, the stars' interiors, the Milky Way render tree, the sky cultures, the planets and their systems, tokens, the lookup of an ID. |
+| [extrasolar.md](extrasolar.md) | Objects outside the solar system, published apart under `v1/x/`: the container, record tiles and split tables, the star systems, the stars' interiors, the galaxies, star clusters and groups, the render trees of the Milky Way and of the galaxies, the sky cultures, the planets and their systems, tokens, the lookup of an ID. |
 | [dust.md](dust.md) | The 3D dust nest, published apart under `v1/dust/`: the levels, the frame, the R8 encoding and the layers. |
 | [glow.md](glow.md) | The catalogue light grid, the model light and the emission, published apart under `v1/glow/`: the Sun-centred grid, the two RGBA16F textures, how to read a cut, the model's two R16F boxes, H-alpha near the Sun, the J of scattered light and the far H II regions. |
 | [rings.md](rings.md) | Ring radial-profile channels and metadata. |

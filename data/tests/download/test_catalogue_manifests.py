@@ -57,12 +57,13 @@ class TestManifests:
         assert load_catalogues(group)
 
     @pytest.mark.parametrize("group", GROUPS)
-    def test_a_source_with_no_licence_is_not_open(self, group):
+    def test_a_source_with_no_licence_is_open_only_with_a_reason(self, group):
         cleared = [
             c.key
             for c in load_catalogues(group)
             if c.license.startswith("None stated")
             and c.distribution not in ("undecided", "non-commercial", "site-only")
+            and not c.distribution_reason
         ]
         assert not cleared
 
@@ -117,6 +118,7 @@ class TestLoader:
             ({"urls": []}, "no `cds`, `zenodo` or `urls`"),
             ({"refresh_day": 7}, "unknown fields"),
             ({"refresh_days": "30"}, "whole number of days"),
+            ({"distribution_reason": ""}, "`distribution_reason` must be text"),
             ({"urls": [{"url": "https://example.test/a", "nmae": "a"}]}, "URL fields"),
             ({"urls": ["https://a.test/t.csv", "https://b.test/t.csv"]}, "repeated"),
             ({"urls": ["https://example.test/ReadMe"]}, "writes"),

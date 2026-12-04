@@ -382,6 +382,7 @@ class TestGalaxyEntries:
         assert list(references) == [
             "position",
             "distance",
+            "w1",
             "morphology",
             "stellar_mass",
             "total_mass",

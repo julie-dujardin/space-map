@@ -18,6 +18,7 @@ import pyarrow as pa
 from space_map_data.export.extrasolar import container, render, system_index, tiles
 from space_map_data.export.extrasolar.container import Container
 from space_map_data.export.extrasolar.planets import alias_key
+from space_map_data.export.extrasolar.render import TreeShape
 from space_map_data.export.extrasolar.tiles import Split
 from space_map_data.extrasolar.ids import cell_of, parse, table_of
 from space_map_data.extrasolar.tables import METADATA
@@ -198,27 +199,31 @@ class ExportReader:
 
     @property
     def tree(self) -> dict:
-        return self.metadata["trees"][render.TREE]
+        return self.metadata["trees"][render.MW.name]
 
-    def node(self, name: str) -> Container:
-        return self.read(render.node_path(name), self.tree["token"])
+    def node(self, name: str, tree: TreeShape = render.MW) -> Container:
+        token = self.metadata["trees"][tree.name]["token"]
+        return self.read(render.node_path(tree, name), token)
 
-    def node_ids(self, name: str) -> np.ndarray:
-        ids = self.read(render.ids_path(name), self.tree["token"])
-        return ids.numpy("id")
+    def node_ids(self, name: str, tree: TreeShape = render.MW) -> np.ndarray:
+        token = self.metadata["trees"][tree.name]["token"]
+        return self.read(render.ids_path(tree, name), token).numpy("id")
 
     def find_render(
-        self, id_: int, position: tuple[float, float, float]
+        self,
+        id_: int,
+        position: tuple[float, float, float],
+        tree: TreeShape = render.MW,
     ) -> tuple[str, int] | None:
         """The node and row of `id_`, walking down from the root to the octant
-        that holds `position` (parsecs)."""
+        that holds `position`, in the tree's unit."""
         name = "r"
         while True:
-            ids = self.node_ids(name)
+            ids = self.node_ids(name, tree)
             hits = np.flatnonzero(ids == id_)
             if hits.size:
                 return name, int(hits[0])
-            info = NodeInfo.of(self.node(name))
+            info = NodeInfo.of(self.node(name, tree))
             k = sum(
                 1 << axis for axis in range(3) if position[axis] >= info.centre[axis]
             )

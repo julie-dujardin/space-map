@@ -28,7 +28,7 @@ from space_map_data.emission import build as emission_build
 from space_map_data.emission import credits as emission_credits
 from space_map_data.export import swap
 from space_map_data.export.extrasolar import container
-from space_map_data.export.extrasolar.render import TREE
+from space_map_data.export.extrasolar.render import MW
 from space_map_data.export.extrasolar.skycultures import UNDECIDED, combined
 from space_map_data.galaxy import build as model_build
 from space_map_data.galaxy import calibrate, geometry
@@ -319,7 +319,7 @@ def _distribution(root: Path, emission: dict | None) -> str:
     tree, dust = build.tree_metadata(root), sky_map.nest_metadata(root)
     sources = emission_credits.credits() if emission is not None else []
     distribution = combined(
-        tree["trees"][TREE]["distribution"],
+        tree["trees"][MW.name]["distribution"],
         dust["distribution"],
         *(source["distribution"] for source in sources),
     )

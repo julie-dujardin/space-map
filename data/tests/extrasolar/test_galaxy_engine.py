@@ -265,6 +265,13 @@ class TestGalaxyPairs:
         found = counts(result, "desi")
         assert (found["by_position"], found["parts"], found["new"]) == (1, 1, 2)
 
+    def test_a_pass_whose_only_claim_is_of_a_part(self, root, ingest):
+        given = [claim("other", "1", "x")]
+        knot = rows([{"id": "knot", "arcsec": 40, "at": 90, "z": Z, "claims": given}])
+        result = ingest([(HECATE, rows([BIG])), (DESI, knot)])
+        assert id_of(root, DESI, "knot") == 0
+        assert counts(result, "desi")["parts"] == 1
+
     def test_a_second_centre_is_a_part(self, root, ingest):
         desi = rows(
             [
@@ -416,3 +423,9 @@ class TestRegionOrder:
         )
         ingest([(HECATE, hecate)])
         assert holders(root, SIMBAD_OID, 9) == {id_of(root, HECATE, 2)}
+
+    def test_an_id_given_twice_by_one_row_is_no_conflict(self, root, ingest):
+        given = [claim(*PGC, 9)]
+        result = ingest([(HECATE, rows([{"id": 1, "claims": given, "links": given}]))])
+        assert holders(root, PGC, 9) == {id_of(root, HECATE, 1)}
+        assert result.entry["counts"]["conflicts"] == 0

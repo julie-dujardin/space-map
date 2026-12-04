@@ -1,22 +1,24 @@
-"""The Milky Way render tree.
+"""The render trees, and the Milky Way tree `mw`.
 
-An octree by visibility range. The root is a cube centred at ROOT_CENTRE, near
-the solar system barycentre, HALF_SIZE parsecs from its centre to each face.
-Positions are in ICRS equatorial axes from the barycentre: x to RA 0° Dec 0°,
-y to RA 90° Dec 0°, z to Dec +90°. A
-node keeps the NODE_ROWS objects with the largest visibility range of the
-objects in its box that no ancestor keeps, and passes the rest to its eight
-children. Ties go by the order of the Point source table (cell, then ID).
+A render tree is an octree by visibility range (`TreeShape`). The root is a
+cube centred near the solar system barycentre, `half_size` from its centre to
+each face. Positions are in ICRS equatorial axes from the barycentre: x to RA
+0° Dec 0°, y to RA 90° Dec 0°, z to Dec +90°. A node keeps the NODE_ROWS
+objects with the largest visibility range of the objects in its box that no
+ancestor keeps, and passes the rest to its eight children. Ties go by the
+order of the rows (cell, then ID). The `mw` tree is in parsecs. The galaxy
+tree (`galaxy_tree.py`) uses the same code in megaparsecs.
 
 A node is named "r" for the root, and a child adds its octant digit k to the
 name of its parent: bit 0 of k is set when the child is on the +x side of the
 centre, bit 1 the +y side, bit 2 the +z side. A node file lists which children
 exist and the largest visibility range in each child's subtree, which is the
-largest in the child itself.
+largest in the child itself. A row's place is a float32 offset from a point
+of its node (`offsets_origin`).
 
 The visibility range of a light source is the distance at which its apparent
-magnitude reaches RANGE_LIMIT_MAG. The rows of a node file are in order of
-range, the largest first, then by ID.
+magnitude reaches the tree's limit (RANGE_LIMIT_MAG for `mw`). The rows of a
+node file are in order of range, the largest first, then by ID.
 
 A star renders at the distance that `extrasolar.placement` gives it: a
 distance from a paper, the distance of its star system, a trusted 5σ parallax,
@@ -58,22 +60,65 @@ from space_map_data.utils.arrays import floats
 
 logger = logging.getLogger(__name__)
 
-TREE = "mw"
-HALF_SIZE = float(2**18)
-# The root centre is off the barycentre. So the Sun is about a third of a node
-# from each face of its node at every depth, because 1/3 is 0.0101... in binary.
-# At the barycentre, the Sun is on a corner of 8 nodes at every depth, and all
-# of them load from the solar system. The offset is HALF_SIZE / 3 to the
-# nearest 1/256 pc, so every node centre is exact in float64.
-ROOT_CENTRE = (round(HALF_SIZE / 3 * 256) / 256,) * 3
+
+# The point of a node that the float32 offsets of its rows start from
+# (`offsets_origin`).
+OFFSETS_FROM_CENTRE = "centre"
+OFFSETS_FROM_NEAREST = "nearest-to-origin"
+
+
+@dataclass(frozen=True)
+class TreeShape:
+    """The name, root and depth of a render tree."""
+
+    name: str
+    # From the root's centre to each face, in the tree's unit.
+    half_size: float
+    centre: tuple[float, float, float]
+    # Octree levels that the keys resolve. A node at this depth keeps all its
+    # rows.
+    key_levels: int
+    offsets: str = OFFSETS_FROM_CENTRE
+
+
+def offsets_origin(
+    tree: TreeShape, centre: tuple[float, float, float], half: float
+) -> tuple[float, float, float]:
+    """The point that the offsets of a node's rows start from.
+
+    OFFSETS_FROM_CENTRE: the centre of the node's box. OFFSETS_FROM_NEAREST:
+    the point of the box nearest the barycentre. An offset is then at most
+    twice the row's distance from the barycentre, so float32 keeps each place
+    to about 2^-23 of that distance at every depth. Node centres and halves
+    are exact in float64, so a client computes the same point.
+    """
+    if tree.offsets == OFFSETS_FROM_CENTRE:
+        return centre
+    x, y, z = (min(max(0.0, c - half), c + half) for c in centre)
+    return x, y, z
+
+
+def offset_centre(half_size: float, step: float) -> tuple[float, float, float]:
+    """A root centre off the barycentre: `half_size` / 3 on each axis, to the
+    nearest `step`. The Sun is then about a third of a node from each face of
+    its node at every depth, because 1/3 is 0.0101... in binary. At the
+    barycentre, the Sun is on a corner of 8 nodes at every depth, and all of
+    them load from the solar system. `step` is a power of 2 well under the
+    smallest node, so every node centre is exact in float64."""
+    offset = round(half_size / 3 / step) * step
+    return offset, offset, offset
+
+
+MW = TreeShape("mw", float(2**18), offset_centre(float(2**18), 2**-8), 21)
 NODE_ROWS = 10_000
-# Octree levels that the keys resolve. A node at this depth keeps all its rows.
-KEY_LEVELS = 21
 # Naked-eye limit for a dark sky. A client that draws fainter stars scales
 # every range by 10^((its limit - RANGE_LIMIT_MAG) / 5).
 RANGE_LIMIT_MAG = 6.5
 EPOCH = GAIA_EPOCH
+# The classes of the render rows, in every tree.
 CLASS_STAR = 1
+CLASS_GALAXY = 2
+CLASS_STAR_CLUSTER = 3
 # Magnitudes and colours in the render tree are rounded to this step. The
 # step is too small to see, and rounded values compress better.
 MAG_STEP = 1 / 1024
@@ -232,12 +277,12 @@ NODE_COLUMNS = (
 ID_COLUMNS = (("id", "id"),)
 
 
-def node_path(name: str) -> str:
-    return f"{TREE}/node/{name}.bin.gz"
+def node_path(tree: TreeShape, name: str) -> str:
+    return f"{tree.name}/node/{name}.bin.gz"
 
 
-def ids_path(name: str) -> str:
-    return f"{TREE}/id/{name}.bin.gz"
+def ids_path(tree: TreeShape, name: str) -> str:
+    return f"{tree.name}/id/{name}.bin.gz"
 
 
 def bp_rp_from_v_i(v_i: np.ndarray) -> np.ndarray:
@@ -277,18 +322,28 @@ def _part1by2(v: np.ndarray) -> np.ndarray:
     return v
 
 
-def morton_keys(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
+def morton_keys(
+    tree: TreeShape, x: np.ndarray, y: np.ndarray, z: np.ndarray
+) -> np.ndarray:
     """The octant digits of each position at every depth, the root's first."""
-    scale = 2**KEY_LEVELS / (2 * HALF_SIZE)
+    levels = tree.key_levels
+    scale = 2**levels / (2 * tree.half_size)
     key = np.zeros(len(x), np.uint64)
     for axis, values in enumerate((x, y, z)):
-        low = ROOT_CENTRE[axis] - HALF_SIZE
-        cell = np.clip(np.floor((values - low) * scale), 0, 2**KEY_LEVELS - 1)
+        low = tree.centre[axis] - tree.half_size
+        cell = np.clip(np.floor((values - low) * scale), 0, 2**levels - 1)
         key |= _part1by2(cell.astype(np.uint64)) << np.uint64(axis)
     return key
 
 
-def _round(values: np.ndarray) -> np.ndarray:
+def inside_root(
+    tree: TreeShape, x: np.ndarray, y: np.ndarray, z: np.ndarray
+) -> np.ndarray:
+    offsets = [np.abs(v - c) for v, c in zip((x, y, z), tree.centre)]
+    return np.maximum.reduce(offsets) < tree.half_size
+
+
+def round_mag(values: np.ndarray) -> np.ndarray:
     return np.round(values / MAG_STEP) * MAG_STEP
 
 
@@ -397,8 +452,7 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     x = distance * np.cos(dec_rad) * np.cos(ra_rad)
     y = distance * np.cos(dec_rad) * np.sin(ra_rad)
     z = distance * np.sin(dec_rad)
-    offsets = [np.abs(v - c) for v, c in zip((x, y, z), ROOT_CENTRE)]
-    inside = np.maximum.reduce(offsets) < HALF_SIZE
+    inside = inside_root(MW, x, y, z)
     counts["dropped: outside the root cube"] = int((~inside).sum())
     for name, n in Counter(how[inside].tolist()).items():
         counts[f"placed by {name}"] = n
@@ -413,9 +467,9 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
         counts[MAG_SOURCES[index]] = int(n)
 
     abs_mag = mag - 5 * np.log10(distance) + 5
-    abs_mag = _round(np.where(bright, abs_mag, HOST_PLACEHOLDER_MAG))
+    abs_mag = round_mag(np.where(bright, abs_mag, HOST_PLACEHOLDER_MAG))
     # Riello et al. 2021 give no BP − RP from B − V, so SIMBAD gives no colour.
-    colour = _round(photometric_bp_rp(table))
+    colour = round_mag(photometric_bp_rp(table))
     gaia = _valid(table, "phot_bp_mean_mag") & _valid(table, "phot_rp_mean_mag")
     counts["BP - RP from Hipparcos V - I"] = int(
         (~gaia & np.isfinite(colour))[inside].sum()
@@ -432,7 +486,7 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
         "class": np.full(len(x), CLASS_STAR, np.uint8),
     }
     rows = {name: values[inside] for name, values in rows.items()}
-    rows["key"] = morton_keys(rows["x"], rows["y"], rows["z"])
+    rows["key"] = morton_keys(MW, rows["x"], rows["y"], rows["z"])
     counts["rendered"] = int(inside.sum())
     return rows, counts
 
@@ -457,7 +511,7 @@ def region_rows(job: RowsJob) -> tuple[int, Counter]:
     rows, counts = render_rows(region_table(job.registry, job.region, job.hidden))
     ids = pa.table({"id": pa.array(rows["id"], pa.int64())})
     teff = floats(with_computed(ids, (job.region,), job.surface, ["teff"]), "teff")
-    from_teff = _round(bp_rp_from_teff(teff)).astype(np.float32)
+    from_teff = round_mag(bp_rp_from_teff(teff)).astype(np.float32)
     missing = ~np.isfinite(rows["colour"])
     counts["BP - RP from Teff"] = int((missing & np.isfinite(from_teff)).sum())
     rows["colour"] = np.where(missing, from_teff, rows["colour"])
@@ -514,12 +568,15 @@ def _priorities(ranges: np.ndarray, order: np.ndarray) -> np.ndarray:
     return prio
 
 
-def assign(keys: np.ndarray, ranges: np.ndarray) -> tuple[np.ndarray, list[Node]]:
+def assign(
+    tree: TreeShape, keys: np.ndarray, ranges: np.ndarray
+) -> tuple[np.ndarray, list[Node]]:
     """The node of each row, and the nodes in pre-order.
 
     `keys` and `ranges` are in table order. `keys` is sorted in place.
     """
     count = keys.size
+    levels = tree.key_levels
     if count >= 2**32:
         raise ValueError("over 2^32 render rows")
     order = np.argsort(keys, kind="stable")
@@ -540,7 +597,7 @@ def assign(keys: np.ndarray, ranges: np.ndarray) -> tuple[np.ndarray, list[Node]
         index = len(nodes)
         nodes.append(node)
         weights = prio[lo:hi]
-        if n <= NODE_ROWS or depth == KEY_LEVELS:
+        if n <= NODE_ROWS or depth == levels:
             take = free
             if n > NODE_ROWS:
                 full += 1
@@ -559,7 +616,7 @@ def assign(keys: np.ndarray, ranges: np.ndarray) -> tuple[np.ndarray, list[Node]
             return node
         # Keys of a node share their digits down to its depth, so each child
         # is the run of keys from its own digit on.
-        shift = 3 * (KEY_LEVELS - 1 - depth)
+        shift = 3 * (levels - 1 - depth)
         base = (int(keys[lo]) >> (shift + 3)) << (shift + 3)
         starts = np.array([base + (k << shift) for k in range(8)], np.uint64)
         bounds = np.r_[lo + np.searchsorted(keys[lo:hi], starts), hi]
@@ -581,10 +638,14 @@ def assign(keys: np.ndarray, ranges: np.ndarray) -> tuple[np.ndarray, list[Node]
                 node.child_range[k] = child.max_range
         return node
 
-    visit(0, count, 0, ROOT_CENTRE, HALF_SIZE, "r")
+    visit(0, count, 0, tree.centre, tree.half_size, "r")
     if full:
         logger.warning(
-            "%d nodes at depth %d hold over %d rows", full, KEY_LEVELS, NODE_ROWS
+            "%s: %d nodes at depth %d hold over %d rows",
+            tree.name,
+            full,
+            levels,
+            NODE_ROWS,
         )
     out = np.empty(count, np.int32)
     out[order] = node_of
@@ -635,6 +696,7 @@ def split_region(job: SplitJob) -> None:
 
 @dataclass(frozen=True)
 class BatchJob:
+    tree: TreeShape
     scratch: Path
     batch: int
     out: Path
@@ -642,12 +704,14 @@ class BatchJob:
     nodes: tuple[Node, ...]
 
 
-def node_payloads(node: Node, rows: dict[str, np.ndarray]) -> tuple[bytes, bytes]:
-    centre = node.centre
+def node_payloads(
+    tree: TreeShape, node: Node, rows: dict[str, np.ndarray]
+) -> tuple[bytes, bytes]:
+    origin = offsets_origin(tree, node.centre, node.half)
     values = {
-        "x": (rows["x"] - centre[0]).astype(np.float32),
-        "y": (rows["y"] - centre[1]).astype(np.float32),
-        "z": (rows["z"] - centre[2]).astype(np.float32),
+        "x": (rows["x"] - origin[0]).astype(np.float32),
+        "y": (rows["y"] - origin[1]).astype(np.float32),
+        "z": (rows["z"] - origin[2]).astype(np.float32),
         "range": rows["range"],
         "mag": rows["mag"],
         "colour": rows["colour"],
@@ -692,7 +756,11 @@ def build_batch(job: BatchJob) -> list[Written]:
             raise RuntimeError(
                 f"node {node.name}: {len(part['id'])} rows, not {node.rows}"
             )
-        node_payload, id_payload = node_payloads(node, part)
-        files.append(container.write(job.out, node_path(node.name), node_payload))
-        files.append(container.write(job.out, ids_path(node.name), id_payload))
+        node_payload, id_payload = node_payloads(job.tree, node, part)
+        files.append(
+            container.write(job.out, node_path(job.tree, node.name), node_payload)
+        )
+        files.append(
+            container.write(job.out, ids_path(job.tree, node.name), id_payload)
+        )
     return files

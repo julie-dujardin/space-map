@@ -8,11 +8,12 @@ from space_map_data.export.extrasolar.build import FAMILIES_FILE, export_extraso
 from space_map_data.export.extrasolar.planets import read_planets
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.tables import GALAXY_GROUP, POPULATION
 from tests.extrasolar.export_registry import (
     Built,
     Node,
+    cluster,
     galaxy,
+    group,
     planet,
     star,
     write_registry,
@@ -22,8 +23,9 @@ from tests.extrasolar.export_registry import (
 def _registry(root, held: bool = False) -> Built:
     """A Gaia and Hipparcos star with a Gaia orbit, a Gaia star named from
     Wikidata, a SIMBAD star that is a point of two stars, the resolved pair
-    of the first two, a planet of the first, and a galaxy. With `held`, the
-    two stars of the point are held stars."""
+    of the first two, a planet of the first, a galaxy, a star cluster and a
+    group of galaxies. With `held`, the two stars of the point are held
+    stars."""
 
     def names(_systems, meta):
         meta[1] |= {"name_source": "wikidata"}
@@ -49,6 +51,8 @@ def _registry(root, held: bool = False) -> Built:
         planets=[planet(0, 1, system=("node", 0))],
         tamper=names,
         galaxies=[galaxy(266.4, -29.0)],
+        clusters=[cluster(56.75, 24.1, 136.0)],
+        groups=[group(11.0, 41.0, 760_000.0)],
     )
 
 
@@ -87,7 +91,14 @@ class TestCensus:
     def test_each_id_counts_once_by_its_home_table(self, objects):
         # The point of two stars is a star system, not a star.
         counts = {kind: entry["count"] for kind, entry in objects.items()}
-        assert counts == {"star": 2, "star_system": 2, "planet": 1, "galaxy": 1}
+        assert counts == {
+            "star": 2,
+            "star_system": 2,
+            "planet": 1,
+            "galaxy": 1,
+            "star_cluster": 1,
+            "galaxy_group": 1,
+        }
 
     def test_a_galaxy_is_fed_by_the_papers_of_its_list(self, objects):
         assert objects["galaxy"]["sources"] == {"literature": 1}
@@ -112,7 +123,14 @@ class TestCensus:
         with Registry(built.root).reader() as registry:
             counted = census.census(registry, _serial, read_planets(registry))
         counts = {kind: entry["count"] for kind, entry in counted.objects.items()}
-        assert counts == {"star": 3, "star_system": 2, "planet": 1, "galaxy": 1}
+        assert counts == {
+            "star": 3,
+            "star_system": 2,
+            "planet": 1,
+            "galaxy": 1,
+            "star_cluster": 1,
+            "galaxy_group": 1,
+        }
         assert counted.rows["system", "star"] == 1
         assert counted.objects["star"]["sources"]["star-systems"] == 1
 
@@ -129,17 +147,16 @@ class TestServedCensus:
             "star_system": 2,
             "planet": 1,
             "galaxy": 1,
+            "star_cluster": 1,
+            "galaxy_group": 1,
         }
         assert objects["star"]["sources"]["gaia-dr4"] == 2
-        # The registry holds no star cluster and no group, so their tables
-        # hold only their split files, which no kind counts.
         files = [
             path
             for path in root.rglob("*")
             if path.is_file()
             and path.name not in ("metadata.json", FAMILIES_FILE)
-            and not {"skycultures", POPULATION.slug, GALAXY_GROUP.slug}
-            & set(path.parts)
+            and "skycultures" not in path.parts
         ]
         total = sum(path.stat().st_size for path in files)
         sizes = [entry["size_bytes"] for entry in objects.values()]
@@ -151,12 +168,17 @@ class TestServedCensus:
                 p.stat().st_size for p in (root / name).rglob("*") if p.is_file()
             )
 
-        # The pair and the point are the two System rows and two of five live
-        # IDs. The systems index is theirs.
+        # The pair and the point: two System rows, two of seven live IDs, the index.
         assert objects["star_system"]["size_bytes"] == pytest.approx(
-            tree("system") + tree("metadata") * 2 / 5 + tree("systems"), abs=1
+            tree("system") + tree("metadata") * 2 / 7 + tree("systems"), abs=1
         )
-        # The galaxy is the one Redshift row and one of five live IDs.
+        # The galaxy: one Redshift row, one of seven live IDs, the galaxy tree.
         assert objects["galaxy"]["size_bytes"] == pytest.approx(
-            tree("redshift") + tree("metadata") / 5, abs=1
+            tree("redshift") + tree("metadata") / 7 + tree("gx"), abs=1
+        )
+        assert objects["star_cluster"]["size_bytes"] == pytest.approx(
+            tree("population") + tree("metadata") / 7, abs=1
+        )
+        assert objects["galaxy_group"]["size_bytes"] == pytest.approx(
+            tree("galaxy-group") + tree("metadata") / 7, abs=1
         )

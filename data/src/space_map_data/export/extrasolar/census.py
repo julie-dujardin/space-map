@@ -14,7 +14,7 @@ counts the items from the entries.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -233,18 +233,18 @@ def census(registry: Registry, run: Runner, planets: pa.Table | None) -> Census:
 def with_bytes(
     counted: Census,
     table_bytes: dict[str, int],
-    tree_bytes: int,
+    tree_bytes: Mapping[str, int],
     planet_bytes: int,
     index_bytes: int,
 ) -> dict[str, dict]:
-    """The census with `size_bytes`, the bytes of each kind's files. The
-    render tree draws the stars, and the Interior tiles are theirs. The
-    Redshift, Population and Galaxy group tiles are those of the galaxies,
-    the star clusters and the groups. The Metadata and System tiles go to the
-    kinds by their rows, and the systems index to the star systems. The sky
-    cultures are not objects."""
+    """The census with `size_bytes`, the bytes of each kind's files.
+    `tree_bytes` gives the render trees' bytes by kind. The Interior tiles
+    are the stars'. The Redshift, Population and Galaxy group tiles are those
+    of the galaxies, the star clusters and the groups. The Metadata and
+    System tiles go to the kinds by their rows, and the systems index to the
+    star systems. The sky cultures are not objects."""
     size: Counter[str] = Counter(
-        {STAR: tree_bytes, PLANET: planet_bytes, STAR_SYSTEM: index_bytes}
+        {PLANET: planet_bytes, STAR_SYSTEM: index_bytes, **tree_bytes}
     )
     for kind, slugs in _KIND_TABLES.items():
         size[kind] += sum(table_bytes.get(slug, 0) for slug in slugs)

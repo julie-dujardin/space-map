@@ -1,0 +1,110 @@
+"""The Wikidata items of the galaxies, as rows of the Wikidata pass.
+
+An item gives SIMBAD identifiers (`P3083`). SIMBAD's identifier table ties
+each to the SIMBAD objects of the galaxy families. An item whose identifiers
+reach one object claims that object's oid, which the catalogue rows carry as
+a link. So an item adds its label, its articles and its image to a galaxy
+that the catalogues placed, and it never makes one. An item whose identifiers
+reach two objects claims nothing. Of two items on one object, the one with
+more articles keeps it.
+"""
+
+import logging
+from collections import defaultdict
+from collections.abc import Collection, Sequence
+
+import numpy as np
+import pyarrow as pa
+
+from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
+from space_map_data.extrasolar.galaxies.idents import SIMBAD_OID, Idents
+from space_map_data.extrasolar.sources.galaxies import ITEM_SCHEMA
+from space_map_data.extrasolar.sources.wikidata import usable_name
+from space_map_data.extrasolar.tables import CROSS_ID
+from space_map_data.utils.arrays import find_sorted, floats
+
+logger = logging.getLogger(__name__)
+
+
+def linked_oids(tables: Sequence[pa.Table]) -> np.ndarray:
+    """The SIMBAD oids that the rows of `tables` link, sorted, each once."""
+    found = [np.zeros(0, np.int64)]
+    for table in tables:
+        if "links" not in table.column_names:
+            continue
+        for links in table["links"].to_pylist():
+            found.append(
+                np.array(
+                    [
+                        int(link["catalogue_id"])
+                        for link in links or ()
+                        if (link["catalogue"], link["release"]) == SIMBAD_OID
+                    ],
+                    np.int64,
+                )
+            )
+    return np.unique(np.concatenate(found))
+
+
+def item_rows(
+    items: Sequence[SimbadItem],
+    idents: Idents,
+    oids: np.ndarray,
+    taken: Collection[str] = (),
+) -> pa.Table:
+    """The rows of the items on the objects `oids`, the most articles first.
+    An item of `taken` is left out: the galaxy list places it."""
+    names: dict[str, list[str]] = defaultdict(list)
+    by_qid = {}
+    for item in items:
+        names[item.qid].append(item.simbad)
+        by_qid[item.qid] = item
+    qids = list(names)
+    found, both = idents.objects(
+        pa.array([names[qid] for qid in qids], pa.list_(pa.string()))
+    )
+    two = [qid for qid, conflict in zip(qids, both.tolist()) if conflict]
+    for qid in two:
+        logger.warning(
+            "Wikidata galaxy item %s: its identifiers %s reach two or more SIMBAD"
+            " objects",
+            qid,
+            names[qid],
+        )
+    single = {qid: oid for qid, oid in zip(qids, found.tolist()) if oid}
+    placed = set(oids.tolist())
+    wanted = {
+        qid: oid for qid, oid in single.items() if qid not in taken and oid in placed
+    }
+    order = sorted(wanted, key=lambda qid: (-by_qid[qid].articles, int(qid[1:])))
+    kept: dict[int, str] = {}
+    for qid in order:
+        kept.setdefault(wanted[qid], qid)
+    basic = idents.basic
+    keys = np.array(list(kept), np.int64)
+    at = find_sorted(basic["oid"].to_numpy(), keys)
+    ra, dec = floats(basic, "ra")[at], floats(basic, "dec")[at]
+    rows = []
+    for (oid, qid), item_ra, item_dec in zip(kept.items(), ra.tolist(), dec.tolist()):
+        item = by_qid[qid]
+        rows.append(
+            {
+                "catalogue_id": qid,
+                "match_ra": item_ra,
+                "match_dec": item_dec,
+                "claims": [dict(zip(CROSS_ID.names, (*SIMBAD_OID, str(oid))))],
+                "name": usable_name(item.label_en or item.label_mul),
+                "mint": False,
+            }
+        )
+    logger.info(
+        "Wikidata: %d galaxy items on placed galaxies; %d reach a SIMBAD galaxy,"
+        " %d reach two, %d are in the galaxy list or on no placed galaxy, %d lose"
+        " their object to an item with more articles",
+        len(rows),
+        len(single),
+        len(two),
+        len(single) - len(wanted),
+        len(wanted) - len(rows),
+    )
+    return pa.Table.from_pylist(rows, ITEM_SCHEMA)

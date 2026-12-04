@@ -145,11 +145,19 @@ def _read(registry: Registry, ingest: int, table: TableDef, columns: Sequence[st
     )
 
 
+def check_frames(frames: pa.Array | pa.ChunkedArray, where: str = "") -> None:
+    """Raise ValueError for a `z_frame` that is not HELIOCENTRIC or CMB.
+    Readers check their rows with it, and the commit checks again."""
+    found = set(pc.unique(frames.drop_null()).to_pylist())
+    if unknown := found - {HELIOCENTRIC, CMB}:
+        raise ValueError(
+            f"{where}z_frame {sorted(unknown)}: not {HELIOCENTRIC} or {CMB}"
+        )
+
+
 def _cmb_redshift(rows: pa.Table) -> np.ndarray:
     """The CMB-frame z of each row, NaN where it has no z or no frame."""
-    frames = set(pc.unique(rows["z_frame"].drop_null()).to_pylist())
-    if unknown := frames - {HELIOCENTRIC, CMB}:
-        raise ValueError(f"z_frame {sorted(unknown)}: not {HELIOCENTRIC} or {CMB}")
+    check_frames(rows["z_frame"])
     z = floats(rows, "z")
     frame = rows["z_frame"]
     helio = pc.equal(frame, HELIOCENTRIC).fill_null(False).to_numpy()
@@ -448,11 +456,11 @@ def _group_distances(
         floats(groups, "distance_modulus_error"),
         distance.GROUP,
     )
-    redshift = _redshift(groups, flow)
+    redshift = _redshift(groups, flow, distance.GROUP_BIAS)
     return measured, redshift, distance.adopt([measured, redshift])
 
 
-def _redshift(rows: pa.Table, flow: FlowModel | None) -> Candidate:
+def _redshift(rows: pa.Table, flow: FlowModel | None, bias: distance.Bias) -> Candidate:
     if flow is None:
         return _none(rows.num_rows)
     return distance.from_redshift(
@@ -462,6 +470,7 @@ def _redshift(rows: pa.Table, flow: FlowModel | None) -> Candidate:
         _cmb_redshift(rows),
         floats(rows, "z_error"),
         distance.REDSHIFT,
+        bias=bias,
     )
 
 
@@ -531,7 +540,7 @@ def _galaxy_distances(
         own,
         _taken(group_measured, group_at, distance.GROUP),
         _taken(group_redshift, group_at, distance.GROUP_REDSHIFT),
-        _redshift(rows, flow),
+        _redshift(rows, flow, distance.OWN_BIAS),
     )
 
 

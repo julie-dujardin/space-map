@@ -241,7 +241,13 @@ class TestPasses:
 
 
 class TestWikidataSimbadIds:
-    """The identifier list from QLever."""
+    """The items with a SIMBAD identifier and an article, from QLever."""
+
+    BODY = (
+        "?item\t?simbad\t?label_en\t?label_mul\t?articles\n"
+        '<http://www.wikidata.org/entity/Q2469>\t"M 31"\t"Andromeda Galaxy"@en'
+        '\t"NGC 224"@mul\t12\n'
+    )
 
     @pytest.fixture
     def run(self, tmp_path, monkeypatch):
@@ -250,10 +256,10 @@ class TestWikidataSimbadIds:
         def build(counted: int) -> WikidataSimbadIdsDownloader:
             def handler(request: httpx.Request) -> httpx.Response:
                 form = parse_qs(request.content.decode())
-                if "COUNT" in form["query"][0]:
-                    return httpx.Response(200, text=f"?n\n{counted}\n")
+                if "action" not in form:
+                    return httpx.Response(200, text=f"?rows\n{counted}\n")
                 assert form["action"] == ["tsv_export"]
-                return httpx.Response(200, text='?item\t?simbad\n<Q1>\t"M 31"\n')
+                return httpx.Response(200, text=self.BODY)
 
             client = httpx.Client(transport=httpx.MockTransport(handler))
             return WikidataSimbadIdsDownloader(client)
@@ -262,15 +268,20 @@ class TestWikidataSimbadIds:
 
     def test_writes_the_list(self, run, tmp_path):
         run(1).download()
-        body = gzip.decompress((tmp_path / "simbad-ids.tsv.gz").read_bytes())
-        assert body == b'?item\t?simbad\n<Q1>\t"M 31"\n'
+        body = gzip.decompress((tmp_path / "items.tsv.gz").read_bytes())
+        assert body == self.BODY.encode()
         meta = json.loads((tmp_path / "metadata.json").read_text())
         assert meta["record_count"] == 1
+        assert wikidata_simbad.read_items() == [
+            wikidata_simbad.SimbadItem(
+                "Q2469", "M 31", "Andromeda Galaxy", "NGC 224", 12
+            )
+        ]
 
     def test_a_short_list_keeps_the_last_one(self, run, tmp_path):
         run(1).download()
-        with pytest.raises(DownloadError, match="returned 1 identifiers and counts 2"):
+        with pytest.raises(DownloadError, match="returned 1 items and counts 2"):
             run(2).download()
-        body = gzip.decompress((tmp_path / "simbad-ids.tsv.gz").read_bytes())
-        assert body == b'?item\t?simbad\n<Q1>\t"M 31"\n'
-        assert not (tmp_path / "simbad-ids.tsv.gz.part").exists()
+        body = gzip.decompress((tmp_path / "items.tsv.gz").read_bytes())
+        assert body == self.BODY.encode()
+        assert not (tmp_path / "items.tsv.gz.part").exists()

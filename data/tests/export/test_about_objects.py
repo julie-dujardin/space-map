@@ -105,6 +105,13 @@ class TestCatalogueKind:
     def test_a_galaxy(self):
         assert catalogue_kind(f"x-{GALAXY_ID}", "galaxy") == "galaxy"
 
+    def test_a_cluster_and_a_group_go_by_their_home_table(self):
+        """Their entries' types are no star's or galaxy's."""
+        cluster, group = ids.encode(0, 5, 9), ids.encode(0, 6, 9)
+        assert catalogue_kind(f"x-{cluster}", "star_cluster") == "star_cluster"
+        assert catalogue_kind(f"x-{cluster}", "open_cluster") == "star_cluster"
+        assert catalogue_kind(f"x-{group}", "galaxy_group") == "galaxy_group"
+
     def test_solar_system(self):
         assert catalogue_kind("naif-10", "planet") is None
 

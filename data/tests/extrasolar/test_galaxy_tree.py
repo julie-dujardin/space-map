@@ -38,6 +38,7 @@ from tests.extrasolar.conftest import (
     offset,
     table_rows,
 )
+from tests.extrasolar.test_galaxy_sources import fake_idents
 
 GAL = Source("gal", "gal", "1", home=REDSHIFT_TABLE)
 GRP = Source("grp", "pgc-group", "1pgc", home=GALAXY_GROUP_TABLE)
@@ -100,6 +101,7 @@ def galaxies(rows: list[dict]) -> pa.Table:
                 [r.get("error") for r in rows], pa.float32()
             ),
             "measured_distance_method": [r.get("method") for r in rows],
+            "measured_distance_reference": pa.nulls(len(rows), pa.string()),
         }
     )
 
@@ -490,22 +492,54 @@ class TestAddPasses:
         class Catalogue:
             source: Source = GAL
 
+            def names(self):
+                return pa.array(["A 1"])
+
             def centres(self):
                 return np.array([RA]), np.array([DEC])
 
-            def batches(self):
+            def batches(self, idents):
+                assert idents is found
                 return [galaxies([{"id": "a"}, {"id": "b"}])]
 
             def parents(self):
                 return [Parents("hosts", links(GAL, GAL, [("a", "b")]))]
 
         catalogues = (Catalogue(),)
+        found, asked = fake_idents(), []
         nuclei = galaxy_ingest.nuclei(catalogues)
         assert isinstance(nuclei, Nuclei) and nuclei.ra.tolist() == [RA]
         with IngestRun.start(root, backup, TABLES, META) as current:
             current.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
-            tree = galaxy_ingest.add_passes(current, True, nuclei, None, catalogues)
-            assert current.extensions == [tree]
-            assert tree.home == ("galaxy", "key", "milky-way")
+            passes = galaxy_ingest.add_passes(
+                current,
+                True,
+                nuclei,
+                None,
+                catalogues,
+                items=[],
+                idents=lambda names: asked.append(names.to_pylist()) or found,
+            )
+            assert current.extensions == [passes.tree]
+            assert passes.tree.home == ("galaxy", "key", "milky-way")
+            assert passes.items.num_rows == 0
+            assert asked == [["A 1"]]
             current.commit()
         assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
+
+    def test_the_galaxy_list_gives_the_milky_way_its_group(self):
+        given = galaxy_ingest.list_parents()
+        assert given.links.to_pylist() == [
+            {
+                "child": {
+                    "catalogue": "galaxy",
+                    "release": "key",
+                    "catalogue_id": "milky-way",
+                },
+                "parent": {
+                    "catalogue": "pgc-group",
+                    "release": "1pgc",
+                    "catalogue_id": "2557",
+                },
+            }
+        ]

@@ -9,6 +9,7 @@ import pytest
 from space_map_data.constants.galaxies.literature import (
     FACTS,
     GALAXIES,
+    LOCAL_GROUP,
     MILKY_WAY,
     REFERENCES,
     Distance,
@@ -36,6 +37,7 @@ from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
     GALAXY_LITERATURE,
+    GALAXY_SOURCES,
     METADATA,
     REDSHIFT,
     REDSHIFT_TABLE,
@@ -84,7 +86,7 @@ def ingest(root, backup, stars: pa.Table | None = None):
         if stars is not None:
             run.add(HIP, [stars])
         run.add(GALAXY_LIST, [galaxies.engine_rows(LIST)])
-        run.add(WIKIDATA, [galaxies.with_items(NO_ITEMS, LIST)])
+        run.add(WIKIDATA, [galaxies.with_items(NO_ITEMS, galaxies=LIST)])
         return run.commit()
 
 
@@ -149,6 +151,19 @@ class TestList:
                 elif bounds:
                     assert bounds == sorted(bounds)
                     assert bounds[0] < fact.value < bounds[1]
+
+    def test_the_w1_magnitude_and_the_parent(self):
+        # Fielder et al. 2021, Table 1: log νLν = 35.59 ± 0.08 W at 3.368 µm,
+        # an AB magnitude of −20.06 for h = 1, 5 log 0.7 = −0.77, and
+        # W1 AB − Vega = 2.699.
+        galaxy = GALAXIES[MILKY_WAY]
+        assert galaxy.w1 is not None
+        assert galaxy.w1[:3] == pytest.approx((-23.53, -23.73, -23.33))
+        assert galaxy.w1.references == ("fielder_2021", "jarrett_2011")
+        assert galaxy.parent == LOCAL_GROUP == ("pgc-group", "1pgc", "2557")
+        assert galaxy.facts["isophotal_diameter"] == Value(
+            26800, 25700, 27900, ("goodwin_1998",)
+        )
 
     def test_the_mean_mass_of_a_star(self):
         # Chabrier 2003, Table 3: 0.047 M☉ pc⁻³ over 0.141 pc⁻³.
@@ -237,7 +252,7 @@ class TestTable:
     def test_each_group_has_its_source_column(self):
         names = REDSHIFT.schema.names
         for group in REDSHIFT.groups:
-            assert set(group.sources) <= {GALAXY_LITERATURE}
+            assert set(group.sources) <= {GALAXY_LITERATURE, *GALAXY_SOURCES}
             assert names[names.index(group.names[-1]) + 1] == group.source_column
 
     def test_the_source_fills_every_group_of_its_name(self):
@@ -295,6 +310,14 @@ class TestRows:
         assert spiral["star_formation_rate"] == 2.0
         assert spiral["star_formation_rate_upper"] is None
         assert bare["stellar_mass"] is None and bare["morphological_type"] is None
+        assert spiral["w1_mag"] is None
+
+    def test_the_w1_magnitude_is_at_the_distance_of_the_point(self):
+        rows = galaxies.engine_rows().to_pylist()
+        (milky_way,) = rows
+        # −23.53 + 5 log10(8277 / 10).
+        assert milky_way["w1_mag"] == pytest.approx(-23.53 + 14.5895, abs=1e-3)
+        assert milky_way["w1_mag_error"] == pytest.approx(0.2)
 
     def test_the_works_by_group(self):
         assert galaxies.cited(SPIRAL) == {
@@ -306,7 +329,7 @@ class TestRows:
         }
 
     def test_the_item_claims_the_galaxy_by_its_key(self):
-        rows = galaxies.with_items(NO_ITEMS, LIST).to_pylist()
+        rows = galaxies.with_items(NO_ITEMS, galaxies=LIST).to_pylist()
         assert [row["catalogue_id"] for row in rows] == ["Q42"]
         assert rows[0]["claims"] == [
             {"catalogue": "galaxy", "release": "key", "catalogue_id": "spiral"}
@@ -330,7 +353,7 @@ class TestRows:
                 "mint": [False, False],
             }
         )
-        rows = galaxies.with_items(star, LIST).to_pylist()
+        rows = galaxies.with_items(star, galaxies=LIST).to_pylist()
         assert [(row["catalogue_id"], row["name"]) for row in rows] == [
             ("Q7", "Star"),
             ("Q42", None),

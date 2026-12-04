@@ -22,6 +22,7 @@ from space_map_data.export.objects.stars import read_extrasolar_objects
 from space_map_data.extrasolar import sky, stars
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets.sources import SOURCES as EXOPLANET_SOURCES
+from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
@@ -57,6 +58,7 @@ from space_map_data.extrasolar.sources.simbad import SIMBAD
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
+    GALAXY_SOURCES,
     METADATA,
     POINT_SOURCE,
     STAR_SYSTEMS,
@@ -395,6 +397,7 @@ class TestTables:
                     STAR_SYSTEMS,
                     JMDC.name,
                     GALAXY_LIST.name,
+                    *(c.source.name for c in galaxy_ingest.CATALOGUES),
                 }
         distance = {g.name: g for g in POINT_SOURCE.groups}["distance"]
         # A paper is chosen for its star. Under it the system outranks the rest.
@@ -408,6 +411,7 @@ class TestTables:
             WIKIDATA.name,
             STAR_SYSTEMS,
             GALAXY_LIST.name,
+            *GALAXY_SOURCES,
             SIMBAD.name,
             HIPPARCOS.name,
             HIPPARCOS_1997.name,

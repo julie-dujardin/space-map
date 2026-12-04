@@ -89,6 +89,7 @@ DICTIONARY = frozenset(
         "z_frame",
         "z_technique",
         "measured_distance_method",
+        "measured_distance_reference",
         "adopted_method",
         "mass_definition",
         "simbad_otype",

@@ -16,6 +16,7 @@ from space_map_data.export.extrasolar import (
     build,
     census,
     container,
+    galaxy_tree,
     radius,
     render,
     systems,
@@ -422,8 +423,8 @@ class TestExport:
         built = write_registry(tmp_path / "reg", random_stars(300, seed=4))
         export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
-        assert reader.tree["centre"] == list(render.ROOT_CENTRE)
-        assert NodeInfo.of(reader.node("r")).centre == render.ROOT_CENTRE
+        assert reader.tree["centre"] == list(render.MW.centre)
+        assert NodeInfo.of(reader.node("r")).centre == render.MW.centre
         seen = 0
         stack = [("r", np.inf)]
         while stack:
@@ -600,7 +601,8 @@ class TestRowsInFlight:
 
 
 class TestGalaxy:
-    """A galaxy has a Metadata row and a Redshift row, and no render row."""
+    """A galaxy has a Metadata row and a Redshift row, and no row in the
+    Milky Way tree."""
 
     @pytest.fixture
     def exported(self, tmp_path, out):
@@ -1093,22 +1095,23 @@ class TestRegistryLock:
 class TestRootCentre:
     """The root's place: the Sun is well inside a node at every depth."""
 
-    def test_the_sun_is_a_third_of_a_node_from_each_face(self):
-        centre, half = np.array(render.ROOT_CENTRE), render.HALF_SIZE
-        keys = render.morton_keys(np.zeros(1), np.zeros(1), np.zeros(1))
-        for depth in range(render.KEY_LEVELS + 1):
+    @pytest.mark.parametrize("tree", [render.MW, galaxy_tree.TREE])
+    def test_the_sun_is_a_third_of_a_node_from_each_face(self, tree):
+        centre, half, levels = np.array(tree.centre), tree.half_size, tree.key_levels
+        keys = render.morton_keys(tree, np.zeros(1), np.zeros(1), np.zeros(1))
+        for depth in range(levels + 1):
             assert (half - np.abs(centre)).min() > 0.32 * 2 * half, depth
-            if depth == render.KEY_LEVELS:
+            if depth == levels:
                 break
             # The Sun's side of the centre on each axis, and the key's digit.
             plus = centre <= 0
-            digit = int(keys[0]) >> (3 * (render.KEY_LEVELS - 1 - depth)) & 7
+            digit = int(keys[0]) >> (3 * (levels - 1 - depth)) & 7
             assert digit == sum(1 << axis for axis in range(3) if plus[axis])
             half /= 2
             centre = centre + np.where(plus, half, -half)
 
     def test_the_root_holds_the_galaxy(self):
-        assert np.abs(render.ROOT_CENTRE).max() + 50_000 < render.HALF_SIZE
+        assert np.abs(render.MW.centre).max() + 50_000 < render.MW.half_size
 
 
 class TestRenderScratch:
@@ -1144,14 +1147,16 @@ class TestRenderScratch:
         open_files = []
         real = render.node_payloads
 
-        def node_payloads(node, rows):
+        def node_payloads(tree, node, rows):
             open_files.append(len(os.listdir("/proc/self/fd")))
-            return real(node, rows)
+            return real(tree, node, rows)
 
         monkeypatch.setattr(render, "node_payloads", node_payloads)
-        node = render.Node("r", 0, (0.0, 0.0, 0.0), render.HALF_SIZE, rows=regions)
+        node = render.Node("r", 0, (0.0, 0.0, 0.0), render.MW.half_size, rows=regions)
         before = len(os.listdir("/proc/self/fd"))
-        render.build_batch(render.BatchJob(scratch, 0, tmp_path / "out", 0, (node,)))
+        render.build_batch(
+            render.BatchJob(render.MW, scratch, 0, tmp_path / "out", 0, (node,))
+        )
         assert open_files and max(open_files) <= before
 
 

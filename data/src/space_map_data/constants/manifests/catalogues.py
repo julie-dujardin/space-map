@@ -10,8 +10,11 @@ are. The fields:
 - `terms_url`: the page that carries that wording.
 - `distribution`: who may serve data made from the catalogue. `open`,
   `non-commercial` and `site-only` are the tiers of the texture manifests.
-  A source that states no licence is never `open`. It is `non-commercial` or
-  `site-only`, or `undecided` until someone decides.
+  A source that states no licence is `non-commercial` or `site-only`, or
+  `undecided` until someone decides. It is `open` only with a
+  `distribution_reason`: no database right covers it, or the export serves
+  no value of it.
+- `distribution_reason`: why a source that states no licence is `open`.
 - `cds`: `catalogue` is the CDS identifier, `files` the files to take.
 - `zenodo`: `record` is the record number, `files` the files to take. No
   `files` takes every file.
@@ -41,7 +44,17 @@ _PROVIDER_FILES = frozenset({"ReadMe", "record.json"})
 
 _KEY = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _TEXT_FIELDS = ("title", "reference", "license", "terms_url", "distribution")
-_FIELDS = frozenset({"key", *_TEXT_FIELDS, "cds", "zenodo", "urls", "refresh_days"})
+_FIELDS = frozenset(
+    {
+        "key",
+        *_TEXT_FIELDS,
+        "distribution_reason",
+        "cds",
+        "zenodo",
+        "urls",
+        "refresh_days",
+    }
+)
 _URL_FIELDS = frozenset({"url", "name", "method", "data"})
 
 
@@ -84,6 +97,7 @@ class Catalogue:
     urls: tuple[RemoteFile, ...] = ()
     # The upstream changes. Fetch it again after this many days.
     refresh_days: int | None = None
+    distribution_reason: str | None = None
 
 
 def load_catalogues(group: str) -> list[Catalogue]:
@@ -110,6 +124,9 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
             raise ValueError(f"{where}: `{field}` is missing")
     if entry["distribution"] not in DISTRIBUTIONS:
         raise ValueError(f"{where}: unknown distribution {entry['distribution']!r}")
+    reason = entry.get("distribution_reason")
+    if reason is not None and (not isinstance(reason, str) or not reason):
+        raise ValueError(f"{where}: `distribution_reason` must be text")
     refresh_days = entry.get("refresh_days")
     if refresh_days is not None and (
         not isinstance(refresh_days, int) or refresh_days < 1
@@ -136,6 +153,7 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
         ),
         urls=urls,
         refresh_days=refresh_days,
+        distribution_reason=reason,
     )
     names = [remote.name for remote in urls]
     if catalogue.cds is not None:

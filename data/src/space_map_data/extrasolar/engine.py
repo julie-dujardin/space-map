@@ -2376,6 +2376,7 @@ class IngestRun:
 
         An id that rows of the pass give to two objects goes to the first of
         them. Claims and moves come before links, then the regions in order.
+        An id that a row gives twice, as a claim and as a link, is kept once.
         Only the ids of the whole pass are in memory, not its rows.
         """
         if state.pair_rows:
@@ -2386,20 +2387,21 @@ class IngestRun:
         source = state.source
         groups = (("2", (CLAIM_DIR, MOVE_DIR)), ("3", (LINK_DIR,)))
         regions = sorted(state.regions)
-        names = []
+        names, keys = [], []
         for _, kinds in groups:
             for region in regions:
                 xids = self._given_ids(state, region, kinds, log=True)
                 if xids is not None:
                     names.append(_named(xids))
-        if names:
-            named = pa.concat_arrays(names)
-            first = np.sort(
-                pa.table({"named": named, "at": np.arange(len(named))})
-                .group_by("named", use_threads=False)
-                .aggregate([("at", "min")])["at_min"]
-                .to_numpy()
-            )
+                    keys.append(xids[KEY].to_numpy())
+        if sum(map(len, names)):
+            codes = pc.dictionary_encode(pa.concat_arrays(names)).indices.to_numpy()
+            given_keys = np.concatenate(keys)
+            first_at = np.full(codes.max() + 1, codes.size)
+            np.minimum.at(first_at, codes, np.arange(codes.size))
+            first = np.sort(first_at)
+            # True where a claim gives the id to the object of its first claim.
+            same = given_keys == given_keys[first_at[codes]]
             start = 0
             for part, kinds in groups:
                 for region in regions:
@@ -2409,12 +2411,13 @@ class IngestRun:
                     at = np.arange(start, start + xids.num_rows)
                     start += xids.num_rows
                     kept = find_sorted(first, at) >= 0
-                    if not kept.all():
+                    if twice := int((~kept & ~same[at]).sum()):
                         self._conflict(
-                            f"{source.name}: {int((~kept).sum())} claimed ids in"
-                            f" region {region} are claimed twice in the pass; the"
-                            " first claim is kept"
+                            f"{source.name}: {twice} claimed ids in region"
+                            f" {region} are claimed twice in the pass; the first"
+                            " claim is kept"
                         )
+                    if not kept.all():
                         xids = xids.filter(pa.array(kept))
                     self._write_xids(state, region, [xids], part)
         if state.shaped:

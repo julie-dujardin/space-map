@@ -1,0 +1,139 @@
+"""The pass rows of a galaxy catalogue.
+
+A reader stages its rows (`staged`) with two extra columns: the names of each
+row for SIMBAD's identifiers and the row's own name. `finish` links the names
+through SIMBAD (`Idents.link`) and names each row with SIMBAD's main
+identifier where the row links, else with its own name. Readers check
+`z_frame` as they stage, so a bad frame fails before any pass runs.
+"""
+
+import re
+from collections.abc import Mapping, Sequence
+
+import numpy as np
+import pyarrow as pa
+
+from space_map_data.constants.galaxies.cosmology import C
+from space_map_data.extrasolar.engine import MATCH_FIELDS, Source
+from space_map_data.extrasolar.galaxies.idents import Idents, Linked
+from space_map_data.extrasolar.galaxies.tree import check_frames
+from space_map_data.extrasolar.match import GalaxyMatcher
+from space_map_data.extrasolar.tables import GALAXY_GROUP, METADATA, REDSHIFT
+from space_map_data.utils.arrays import floats
+
+NAMES = "names"
+OWN_NAME = "own_name"
+GALAXY_CLASS = "galaxy"
+GROUP_CLASS = "galaxy group"
+# The match columns that a catalogue row can give.
+_MATCH_COLUMNS = (
+    "catalogue_id",
+    "mint",
+    "match_ra",
+    "match_dec",
+    "match_error",
+    "match_size",
+    "claims",
+    "links",
+    "match_z",
+    "match_axis_ratio",
+    "match_position_angle",
+)
+_MATCH = {column.name: column for column in MATCH_FIELDS}
+# arcsec. The position error of a galaxy centre in the Local Volume
+# catalogues, and the matcher of their rows. Two catalogues put one galaxy's
+# centre within 30″ for 94% and within 45″ for 96% of the galaxies that
+# SIMBAD links. The matcher's radius is then 42″. Two galaxies of one
+# catalogue sit that close in 0.5% of the rows.
+MATCH_ERROR = 10.0
+MATCHER = GalaxyMatcher(n_sigma=3.0, reach=MATCH_ERROR)
+# SIMBAD's prefix of a name, and the spaces that pad its identifiers.
+_SIMBAD_NAME = re.compile(r"^NAME\s+")
+_SPACES = re.compile(r"\s+")
+
+
+def schema(source: Source) -> pa.Schema:
+    """The match columns and the columns of every group that lists the
+    source."""
+    return pa.schema(
+        [
+            *(_MATCH[name] for name in _MATCH_COLUMNS),
+            *(
+                column
+                for table in (METADATA, REDSHIFT, GALAXY_GROUP)
+                for group in table.groups_of(source.name)
+                for column in group.columns
+            ),
+        ]
+    )
+
+
+def redshift(velocity: np.ndarray) -> np.ndarray:
+    """z of a velocity cz in km/s."""
+    return np.asarray(velocity, float) / C
+
+
+def modulus_error(lower: np.ndarray, upper: np.ndarray) -> np.ndarray:
+    """The mean of two error bars, or the one that a row gives."""
+    return np.where(
+        np.isnan(lower), upper, np.where(np.isnan(upper), lower, (lower + upper) / 2)
+    )
+
+
+def staged(
+    source: Source,
+    columns: Mapping[str, Sequence | np.ndarray | pa.Array],
+    names: Sequence[Sequence[str]] | None,
+    own_names: Sequence[str | None] | None,
+) -> pa.Table:
+    """The rows of `source` from `columns`, null where a column is not given.
+    `names` and `own_names` are those of each row, or none for a source
+    without a name group."""
+    target = schema(source)
+    n = len(next(iter(columns.values())))
+    unknown = set(columns) - set(target.names)
+    if unknown:
+        raise ValueError(f"{source.name}: no such columns {sorted(unknown)}")
+    arrays = [
+        pa.array(columns[f.name], f.type, from_pandas=True)
+        if f.name in columns
+        else pa.nulls(n, f.type)
+        for f in target
+    ]
+    table = pa.Table.from_arrays(arrays, schema=target)
+    if "z_frame" in target.names:
+        check_frames(table["z_frame"], f"{source.name}: ")
+    if names is not None:
+        table = table.append_column(NAMES, pa.array(names, pa.list_(pa.string())))
+        table = table.append_column(OWN_NAME, pa.array(own_names, pa.string()))
+    return table
+
+
+def main_id(name: str | None) -> str | None:
+    """SIMBAD's main identifier as a name: no `NAME` prefix, single spaces."""
+    if name is None:
+        return None
+    return _SPACES.sub(" ", _SIMBAD_NAME.sub("", name)).strip() or None
+
+
+def finish(rows: pa.Table, idents: Idents) -> tuple[pa.Table, Linked]:
+    """The pass rows: SIMBAD links and the name of each row, without the
+    staging columns."""
+    linked = idents.link(
+        rows["catalogue_id"].to_pylist(),
+        rows[NAMES].combine_chunks(),
+        floats(rows, "match_ra"),
+        floats(rows, "match_dec"),
+        floats(rows, "match_size"),
+    )
+    hit = np.flatnonzero(linked.oid)
+    names = rows[OWN_NAME].to_pylist()
+    for at, found in zip(hit.tolist(), idents.main_ids(linked.oid[hit])):
+        names[at] = main_id(found) or names[at]
+    out = rows.drop_columns([NAMES, OWN_NAME])
+    out = out.set_column(out.schema.get_field_index("links"), "links", linked.links)
+    if "name" in out.column_names:
+        out = out.set_column(
+            out.schema.get_field_index("name"), "name", pa.array(names, pa.string())
+        )
+    return out, linked

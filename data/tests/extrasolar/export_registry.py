@@ -1,6 +1,6 @@
 """A small registry with real Metadata, Point source, Binary orbit, System,
-Redshift and planets tables, written directly in the layout of
-`extrasolar.registry`."""
+Redshift, Population, Galaxy group and planets tables, written directly in
+the layout of `extrasolar.registry`."""
 
 import json
 from collections import defaultdict
@@ -29,10 +29,16 @@ from space_map_data.extrasolar.sources.gaia import MAX_RUWE
 from space_map_data.extrasolar.store import region_file
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
+    COSMICFLOWS_4_GROUPS,
     GALAXY_CATALOGUE,
+    GALAXY_GROUP,
+    GALAXY_GROUP_TABLE,
     GALAXY_LITERATURE,
+    LVDB,
     METADATA,
     POINT_SOURCE,
+    POPULATION,
+    POPULATION_TABLE,
     REDSHIFT,
     REDSHIFT_TABLE,
     SYSTEM,
@@ -123,9 +129,16 @@ def galaxy(
     key: str = "galaxy",
     name: str = "Galaxy",
     qid: str | None = None,
+    morphology: str | None = "SBbc",
+    w1: float | None = None,
+    v: float | None = None,
+    g_r: tuple[float, float] | None = None,
+    parent: tuple[str, int] | None = None,
 ) -> dict:
     """A Redshift row of a galaxy of the galaxy list, with its key, its name
-    and its Wikidata item."""
+    and its Wikidata item. Its adopted distance is `distance`. `w1` and `v`
+    are apparent magnitudes, `g_r` the g and r magnitudes. `parent` is
+    ("galaxy", n) or ("group", n), the Metadata parent."""
     return {
         "ra": ra,
         "dec": dec,
@@ -137,11 +150,59 @@ def galaxy(
         "distance_source": GALAXY_LITERATURE,
         "diameter": 30000.0,
         "shape_source": GALAXY_LITERATURE,
-        "morphological_type": "SBbc",
-        "morphology_source": GALAXY_LITERATURE,
+        "morphological_type": morphology,
+        "morphology_source": None if morphology is None else GALAXY_LITERATURE,
+        "w1_mag": w1,
+        "w1_source": None if w1 is None else GALAXY_LITERATURE,
+        "v_mag": v,
+        "v_source": None if v is None else LVDB,
+        "g_mag": None if g_r is None else g_r[0],
+        "r_mag": None if g_r is None else g_r[1],
+        "adopted_distance": distance,
+        "adopted_distance_error": 0.01 * distance,
+        "adopted_method": "dynamical",
         "_key": key,
         "_name": name,
         "_qid": qid,
+        "_parent": parent,
+    }
+
+
+def cluster(
+    ra: float,
+    dec: float,
+    distance: float,
+    *,
+    v: float | None = None,
+    parent: int | None = None,
+) -> dict:
+    """A Population row of a star cluster at an adopted `distance` (pc) with
+    an integrated `v`. `parent` is the index of its host galaxy."""
+    return {
+        "ra": ra,
+        "dec": dec,
+        "distance": distance,
+        "distance_error": 0.05 * distance,
+        "distance_method": "host",
+        "integrated_v_mag": v,
+        "adopted_distance": distance,
+        "adopted_distance_error": 0.05 * distance,
+        "adopted_method": "host",
+        "_parent": None if parent is None else ("galaxy", parent),
+    }
+
+
+def group(ra: float, dec: float, distance: float) -> dict:
+    """A Galaxy group row of Cosmicflows-4 at an adopted `distance` (pc)."""
+    return {
+        "ra": ra,
+        "dec": dec,
+        "centre_source": COSMICFLOWS_4_GROUPS,
+        "member_count": 2,
+        "member_count_source": COSMICFLOWS_4_GROUPS,
+        "adopted_distance": distance,
+        "adopted_distance_error": 0.05 * distance,
+        "adopted_method": "group",
     }
 
 
@@ -255,8 +316,10 @@ class Built:
     nodes: list[int] = field(default_factory=list)
     # The ID of each held star, by node index and letter.
     held: dict[tuple[int, str], int] = field(default_factory=dict)
-    # The ID of each row of `galaxies`.
+    # The ID of each row of `galaxies`, `clusters` and `groups`.
     galaxies: list[int] = field(default_factory=list)
+    clusters: list[int] = field(default_factory=list)
+    groups: list[int] = field(default_factory=list)
 
 
 def _primary(nodes: Sequence[Node], at: int) -> int:
@@ -437,6 +500,17 @@ def _cell(ra: float, dec: float) -> int:
     return int(sky.cells(np.array([ra]), np.array([dec]))[0])
 
 
+def _deep_ids(rows: Sequence[dict], table: int) -> list[int]:
+    """The IDs of `rows` with home `table`, in the cells of their positions."""
+    serials: dict[int, int] = defaultdict(int)
+    out = []
+    for row in rows:
+        cell = _cell(row["ra"], row["dec"])
+        out.append(ids.encode(serials[cell], table, cell))
+        serials[cell] += 1
+    return out
+
+
 def write_registry(
     root: Path,
     stars: list[dict],
@@ -451,6 +525,8 @@ def write_registry(
     systems: Sequence[Node] = (),
     tamper: Callable[[list[dict], list[dict]], None] | None = None,
     galaxies: Sequence[dict] = (),
+    clusters: Sequence[dict] = (),
+    groups: Sequence[dict] = (),
 ) -> Built:
     """Write a registry of one ingest. `aliases` are (loser, survivor) pairs of
     star indexes: the loser's ID is an alias and has no data rows. A `retired`
@@ -466,7 +542,8 @@ def write_registry(
     number). `systems` are the nodes of star systems, with System rows, and
     Metadata rows for the resolved ones. `tamper` may change the System rows
     and the Metadata rows before they are written. `galaxies` are rows of
-    `galaxy`, each with an ID of table 4."""
+    `galaxy`, each with an ID of table 4, `clusters` rows of `cluster` with
+    IDs of table 5, and `groups` rows of `group` with IDs of table 6."""
     serials: dict[int, int] = defaultdict(int)
     minted = []
     for row in stars:
@@ -475,13 +552,16 @@ def write_registry(
         serials[cell] += 1
 
     node_ids, system_rows, system_meta, held_ids = _system_rows(systems, stars, minted)
-    galaxy_serials: dict[int, int] = defaultdict(int)
-    galaxy_ids = []
-    for row in galaxies:
-        cell = _cell(row["ra"], row["dec"])
-        galaxy_ids.append(ids.encode(galaxy_serials[cell], REDSHIFT_TABLE, cell))
-        galaxy_serials[cell] += 1
-    records = [(id_, LIVE, None) for id_ in galaxy_ids]
+    deep_ids = {
+        name: _deep_ids(rows, table)
+        for name, rows, table in (
+            ("galaxy", galaxies, REDSHIFT_TABLE),
+            ("cluster", clusters, POPULATION_TABLE),
+            ("group", groups, GALAXY_GROUP_TABLE),
+        )
+    }
+    galaxy_ids = deep_ids["galaxy"]
+    records = [(id_, LIVE, None) for found in deep_ids.values() for id_ in found]
     for index, id_ in enumerate(minted):
         if index not in missing:
             records.append((id_, RETIRED if index in retired else LIVE, None))
@@ -630,6 +710,11 @@ def write_registry(
                 "system": system_meta[held_id]["system"],
             }
         )
+
+    def parent_id(row: dict) -> int | None:
+        parent = row.get("_parent")
+        return None if parent is None else deep_ids[parent[0]][parent[1]]
+
     for id_, row in zip(galaxy_ids, galaxies):
         meta_rows.append(
             {
@@ -654,8 +739,31 @@ def write_registry(
                 "object": True,
                 "alias_target": None,
                 "system": None,
+                "parent": parent_id(row),
             }
         )
+    for kind, rows, table, class_ in (
+        ("cluster", clusters, POPULATION_TABLE, "star cluster"),
+        ("group", groups, GALAXY_GROUP_TABLE, "galaxy group"),
+    ):
+        for at, (id_, row) in enumerate(zip(deep_ids[kind], rows)):
+            meta_rows.append(
+                {
+                    "id": id_,
+                    "name": f"{class_} {at}",
+                    "name_source": None,
+                    "class": class_,
+                    "class_source": None,
+                    "cross_ids": [
+                        {"catalogue": kind, "release": "test", "catalogue_id": str(at)}
+                    ],
+                    "mask": 1 << table,
+                    "object": False,
+                    "alias_target": None,
+                    "system": None,
+                    "parent": parent_id(row),
+                }
+            )
     for loser, target in alias_map.items():
         meta_rows.append(
             {"id": loser, "mask": 0, "alias_target": target}
@@ -676,15 +784,20 @@ def write_registry(
             ],
             schema=SYSTEM.schema,
         )
-    if galaxies:
-        tables["redshift"] = pa.Table.from_pylist(
-            [
-                {"id": id_}
-                | {name: row.get(name) for name in REDSHIFT.schema.names[1:]}
-                for id_, row in zip(galaxy_ids, galaxies)
-            ],
-            schema=REDSHIFT.schema,
-        )
+    for table, rows, found in (
+        (REDSHIFT, galaxies, galaxy_ids),
+        (POPULATION, clusters, deep_ids["cluster"]),
+        (GALAXY_GROUP, groups, deep_ids["group"]),
+    ):
+        if rows:
+            tables[table.slug] = pa.Table.from_pylist(
+                [
+                    {"id": id_}
+                    | {name: row.get(name) for name in table.schema.names[1:]}
+                    for id_, row in zip(found, rows)
+                ],
+                schema=table.schema,
+            )
     for slug, table in tables.items():
         for region, part in by_region(table).items():
             write_parquet(part, region_file(root / "tables" / slug / "000001", region))
@@ -778,6 +891,8 @@ def write_registry(
         node_ids,
         held_ids,
         galaxy_ids,
+        deep_ids["cluster"],
+        deep_ids["group"],
     )
 
 

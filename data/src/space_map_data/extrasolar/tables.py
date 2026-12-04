@@ -172,6 +172,13 @@ SYSTEM_TABLE = 3
 # its galaxies in the Redshift table.
 GALAXY_LITERATURE = "galaxy-literature"
 REDSHIFT_TABLE = 4
+# The galaxy catalogues of the Local Volume (`galaxies/sources/`), in their
+# pass order, and the groups of Cosmicflows-4.
+LVDB = "lvdb"
+LVG = "lvg"
+COSMICFLOWS_4 = "cosmicflows-4"
+COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
+GALAXY_SOURCES = (LVDB, LVG, COSMICFLOWS_4)
 # The exoplanet catalogues, in their source order.
 EXOPLANET_SOURCES = (
     "nasa-exoplanet-archive",
@@ -202,7 +209,9 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # designations. A catalogue number from Wikidata ("2MASS J0532+8246") beats
 # only the Gaia number, which is the last resort. A resolved system takes
 # the Wikidata label, else the name of its trees. A galaxy takes its name in
-# the galaxy list.
+# the galaxy list, else the Wikidata label, else SIMBAD's main identifier or
+# its catalogue's name (`galaxies/sources/rows.py`). A group of galaxies has
+# no name.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
@@ -220,6 +229,7 @@ METADATA = TableDef(
                 "wikidata",
                 STAR_SYSTEMS,
                 GALAXY_LITERATURE,
+                *GALAXY_SOURCES,
                 "simbad",
                 "hipparcos-2007",
                 "hipparcos-1997",
@@ -240,6 +250,8 @@ METADATA = TableDef(
             (
                 STAR_SYSTEMS,
                 GALAXY_LITERATURE,
+                *GALAXY_SOURCES,
+                COSMICFLOWS_4_GROUPS,
                 *EXOPLANET_SOURCES,
                 "simbad",
                 "gaia-dr4",
@@ -1110,17 +1122,26 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # `heliocentric` or `cmb`. `z_technique` names how it was measured, as the
 # source gives it. `distance_modulus` is a luminosity distance
 # from one method, in mag with its 1σ error. The smallest error wins across
-# the sources. W1 (WISE 3.4 µm) and V are in Vega mag, g and r in AB mag.
-# W1 sets how far away the point stays drawn, V where W1 is missing, g − r the
-# colour. Each has its own group, as a catalogue can hold one and not the
-# others. `diameter` is the major axis in arcmin, `axis_ratio` b/a,
-# `position_angle` east of north and `inclination` from face-on, in deg.
+# the sources. `measured_distance_method` is a method of `galaxies/distance.py`
+# or of the catalogue's own list, `measured` when the catalogue names none.
+# `measured_distance_reference` is the paper of the distance, as the catalogue
+# cites it, null when it cites none. W1 (WISE
+# 3.4 µm) and V are in Vega mag, g and r in AB mag. W1 sets how far away the
+# point stays drawn, V where W1 is missing, g − r the colour. Each has its own
+# group, as a catalogue can hold one and not the others. The Milky Way's W1 is
+# its absolute magnitude at the distance of its point. `diameter` is the major
+# axis in arcmin: the Holmberg diameter of the LVG, twice the half-light radius
+# of the LVDB. `axis_ratio` is b/a, `position_angle` east of north and
+# `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
+# type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
 REDSHIFT = TableDef(
     number=REDSHIFT_TABLE,
     slug="redshift",
     groups=(
         ColumnGroup(
-            "position", _fields(pa.float64(), "ra", "dec"), (GALAXY_LITERATURE,)
+            "position",
+            _fields(pa.float64(), "ra", "dec"),
+            (GALAXY_LITERATURE, *GALAXY_SOURCES),
         ),
         ColumnGroup(
             "distance",
@@ -1137,22 +1158,28 @@ REDSHIFT = TableDef(
                 pa.field("z_error", pa.float32()),
                 *_fields(pa.string(), "z_frame", "z_technique"),
             ),
-            (),
+            GALAXY_SOURCES,
         ),
         ColumnGroup(
             "measured_distance",
             (
                 *_fields(pa.float32(), "distance_modulus", "distance_modulus_error"),
-                pa.field("measured_distance_method", pa.string()),
+                *_fields(
+                    pa.string(),
+                    "measured_distance_method",
+                    "measured_distance_reference",
+                ),
             ),
-            (),
+            GALAXY_SOURCES,
             best_by="distance_modulus_error",
         ),
         *(
             ColumnGroup(
-                band, _fields(pa.float32(), f"{band}_mag", f"{band}_mag_error"), ()
+                band,
+                _fields(pa.float32(), f"{band}_mag", f"{band}_mag_error"),
+                sources,
             )
-            for band in ("w1", "v")
+            for band, sources in (("w1", (GALAXY_LITERATURE,)), ("v", (LVDB,)))
         ),
         ColumnGroup("colour", _fields(pa.float32(), "g_mag", "r_mag"), ()),
         ColumnGroup(
@@ -1160,12 +1187,12 @@ REDSHIFT = TableDef(
             _fields(
                 pa.float32(), "diameter", "axis_ratio", "position_angle", "inclination"
             ),
-            (),
+            (LVG, LVDB),
         ),
         ColumnGroup(
             "morphology",
             (pa.field("morphological_type", pa.string()),),
-            (GALAXY_LITERATURE,),
+            (GALAXY_LITERATURE, LVG),
         ),
         # One group each: a catalogue can hold one value and not the others.
         *(
@@ -1268,7 +1295,9 @@ GALAXY_GROUP = TableDef(
     number=GALAXY_GROUP_TABLE,
     slug="galaxy-group",
     groups=(
-        ColumnGroup("centre", _fields(pa.float64(), "ra", "dec"), ()),
+        ColumnGroup(
+            "centre", _fields(pa.float64(), "ra", "dec"), (COSMICFLOWS_4_GROUPS,)
+        ),
         ColumnGroup(
             "redshift",
             (
@@ -1276,18 +1305,18 @@ GALAXY_GROUP = TableDef(
                 pa.field("z_error", pa.float32()),
                 pa.field("z_frame", pa.string()),
             ),
-            (),
+            (COSMICFLOWS_4_GROUPS,),
         ),
         ColumnGroup(
             "group_distance",
             _fields(pa.float32(), "distance_modulus", "distance_modulus_error"),
-            (),
+            (COSMICFLOWS_4_GROUPS,),
             best_by="distance_modulus_error",
         ),
         ColumnGroup(
             "member_count",
             (pa.field("member_count", pa.int32()),),
-            (),
+            (COSMICFLOWS_4_GROUPS,),
         ),
         ColumnGroup(
             "velocity_dispersion",

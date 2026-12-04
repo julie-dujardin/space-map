@@ -4,14 +4,18 @@ Each object has up to four candidates, each a comoving distance with a 1σ
 error in Mpc: its own measured distance, its group's measured distance, its
 group's velocity through the flow model and its own redshift through the flow
 model. The candidate with the smallest error wins and names its method. A
-galaxy with a group candidate never takes its own redshift. In a cluster,
-that velocity carries internal motions of up to ±1,000 km/s. Callers give
-group candidates only to members of a group of two or more galaxies.
+distance with no error wins only where no candidate has one. A galaxy with a
+group candidate never takes its own redshift. In a cluster, that velocity
+carries internal motions of up to ±1,000 km/s. Callers give group candidates
+only to members of a group of two or more galaxies. A galaxy whose own
+distance has no error does not take its own redshift either: its catalogue
+chose that distance over the Hubble law.
 
 A measured distance modulus is a luminosity distance. Its comoving distance
 is d_L / (1 + z). The error of a redshift distance is the leftover velocity
 scatter of the flow model, with the redshift's own error, over dz/dr. The
-span of the roots near a cluster adds to it.
+span of the roots near a cluster adds to it, and so does the bias of the flow
+model within about 12 Mpc (`Bias`).
 """
 
 from collections.abc import Sequence
@@ -34,7 +38,8 @@ PC_PER_MPC = 1e6
 SIGMA_V = 150.0
 
 # The methods of a measured distance, as `measured_distance_method` names
-# them. Readers add the methods of their catalogues.
+# them. Readers add the methods of their catalogues. A distance whose
+# catalogue names no method is `measured`; its reference names the paper.
 TRGB = "trgb"
 CEPHEID = "cepheid"
 MASER = "maser"
@@ -43,12 +48,81 @@ SN_IA = "sn-ia"
 SN_II = "sn-ii"
 TULLY_FISHER = "tully-fisher"
 FUNDAMENTAL_PLANE = "fundamental-plane"
+SUPERNOVA = "supernova"
+BARYONIC_TULLY_FISHER = "baryonic-tully-fisher"
+BRIGHTEST_STARS = "brightest-stars"
+NUMERICAL_ACTION = "numerical-action"
+MEASURED = "measured"
 # The methods of the other candidates, as `adopted_method` names them.
 GROUP = "group"
 GROUP_REDSHIFT = "group-redshift"
 REDSHIFT = "redshift"
 # A star cluster at the distance of its host galaxy.
 HOST = "host"
+
+
+# The typical fractional error of a method, for a catalogue distance with no
+# error. Each value is the larger end of the range that the paper states.
+# - TRGB 5%: Karachentsev et al. 2013 (AJ 145, 101) Sect. 2; Karachentsev et
+#   al. 2025 (arXiv 2508.21494) Sect. 1.
+# - Cepheids and supernovae 10%: TRGB, Cepheids and supernovae 5 to 10%,
+#   Karachentsev et al. 2013 Sect. 3.
+# - Tully-Fisher 25%: 20 to 25%, Karachentsev et al. 2013 Sect. 4. The
+#   baryonic relation takes the same value.
+# - Numerical action 10%: no paper states it. NAM and TF/BTF differ by 22% rms
+#   (Karachentsev et al. 2024, A&A 684, L24, Sect. 4), so NAM is at most 9%
+#   with TF at 20%. Four LVG NAM galaxies against their TRGB give 7.5%. NAM
+#   fails near the Virgo zero-velocity surface (same paper, Sect. 2).
+# - Brightest stars 25%: no better than 25%, Karachentsev et al. 2013 Sect. 2.
+# - SBF 15%: ground-based SBF against HST TRGB, 15% rms (Carlsten et al. 2022,
+#   ApJ 933, 47, Sect. 5.3). Most SBF rows with no error are from that paper.
+# The other methods have no typical error here. A distance by one of them
+# with no error wins only where no candidate has an error.
+TYPICAL_ERRORS = {
+    TRGB: 0.05,
+    CEPHEID: 0.10,
+    SUPERNOVA: 0.10,
+    TULLY_FISHER: 0.25,
+    BARYONIC_TULLY_FISHER: 0.25,
+    NUMERICAL_ACTION: 0.10,
+    BRIGHTEST_STARS: 0.25,
+    SBF: 0.15,
+}
+
+
+def typical_modulus_error(method: str | None) -> float:
+    """The modulus error in mag of the method's typical error, NaN if none."""
+    fraction = TYPICAL_ERRORS.get(method or "")
+    return np.nan if fraction is None else 5.0 / np.log(10.0) * fraction
+
+
+class Bias(NamedTuple):
+    """The fractional bias of a redshift distance through the flow model, by
+    that distance: `fraction[i]` from `edges[i]` to `edges[i + 1]` Mpc, none
+    outside. It adds to the error, not to the distance."""
+
+    edges: tuple[float, ...]
+    fraction: tuple[float, ...]
+
+    def at(self, distance: np.ndarray) -> np.ndarray:
+        """The bias times the distance, in Mpc. 0 where there is none."""
+        distance = np.asarray(distance, float)
+        fraction = np.asarray((*self.fraction, 0.0))
+        at = np.searchsorted(self.edges, np.nan_to_num(distance, nan=-1.0), "right")
+        inside = (at > 0) & (at <= len(self.fraction))
+        return np.where(inside, fraction[at - 1], 0.0) * distance
+
+
+# The mean of (measured / redshift distance - 1) by redshift distance, over
+# Cosmicflows-4: field galaxies with a TRGB, Cepheid, maser, SBF or SN Ia
+# distance against their own velocity, and groups of two or more galaxies
+# against their table 4 distance. A bin whose mean is less than 2σ from 0
+# takes none. The first bin also covers the distances below its data (1 Mpc
+# for galaxies, 2 Mpc for groups). 2M++, smoothed at 4 Mpc/h, does not
+# resolve the local flow.
+OWN_BIAS = Bias((0.0, 2.0, 4.0, 6.0, 8.0), (1.50, 0.75, 0.26, 0.25))
+GROUP_BIAS = Bias((0.0, 4.0, 6.0, 8.0, 10.0), (0.82, 0.63, 0.68, 0.53))
+NO_BIAS = Bias((), ())
 
 
 class Candidate(NamedTuple):
@@ -119,10 +193,11 @@ def from_redshift(
     z_error: np.ndarray,
     method: str,
     sigma_v: float = SIGMA_V,
+    bias: Bias = NO_BIAS,
 ) -> Candidate:
     """The candidate of a CMB-frame redshift through `flow`, with its
-    measurement error and the leftover velocity scatter `sigma_v` in km/s.
-    A missing z_error counts as none."""
+    measurement error, the leftover velocity scatter `sigma_v` in km/s and
+    the flow's `bias`. A missing z_error counts as none."""
     solved = flow.solve(ra, dec, z_cmb)
     z = cosmology.redshift_of_comoving(solved.distance)
     per_z = C / cosmology.hubble(z)
@@ -130,7 +205,7 @@ def from_redshift(
         solved.distance - solved.nearest, solved.farthest - solved.distance
     )
     error = np.hypot(
-        spread,
+        np.hypot(spread, bias.at(solved.distance)),
         per_z * np.hypot((1.0 + z) * sigma_v / C, np.nan_to_num(z_error)),
     )
     return Candidate(solved.distance, error, method)
@@ -138,14 +213,18 @@ def from_redshift(
 
 def adopt(candidates: Sequence[Candidate]) -> Adopted:
     """The candidate with the smallest error for each object. A tie goes to
-    the earlier candidate. A distance with no error never wins."""
+    the earlier candidate. A distance with no error wins only where no
+    candidate has an error, the earliest first. Its error is then NaN."""
     distance = np.stack([c.distance for c in candidates])
     error = np.stack([c.error for c in candidates])
     usable = np.stack([c.usable() for c in candidates])
+    known = np.isfinite(distance)
     pick = np.where(usable, error, np.inf).argmin(0)
     n = pick.size
     rows = np.arange(n)
-    has = usable[pick, rows]
+    bare = ~usable.any(0) & known.any(0)
+    pick = np.where(bare, known.argmax(0), pick)
+    has = usable[pick, rows] | bare
     methods = [_methods(c.method, n) for c in candidates]
     method = pc.choose(pa.array(pick, pa.int8()), *methods)
     return Adopted(
@@ -159,9 +238,13 @@ def adopt_galaxy(
     own: Candidate, group: Candidate, group_redshift: Candidate, redshift: Candidate
 ) -> Adopted:
     """The adopted distance of galaxies. A galaxy with a usable group
-    candidate drops its own redshift."""
+    candidate drops its own redshift. So does a galaxy whose own distance
+    has no error: its catalogue chose that distance over the Hubble law."""
     grouped = group.usable() | group_redshift.usable()
-    redshift = redshift._replace(distance=np.where(grouped, np.nan, redshift.distance))
+    bare = np.isfinite(own.distance) & ~own.usable()
+    redshift = redshift._replace(
+        distance=np.where(grouped | bare, np.nan, redshift.distance)
+    )
     return adopt([own, group, group_redshift, redshift])
 
 

@@ -8,11 +8,11 @@ from pathlib import Path
 import numpy as np
 
 from space_map_data.export.extrasolar import container
-from space_map_data.export.extrasolar.render import NODE_INFO, TREE
+from space_map_data.export.extrasolar.render import MW, NODE_INFO
 from space_map_data.utils.paths import TILES_DIR
 
-NODE_DIR = TILES_DIR / "v1" / "x" / TREE / "node"
-ID_DIR = TILES_DIR / "v1" / "x" / TREE / "id"
+NODE_DIR = TILES_DIR / "v1" / "x" / MW.name / "node"
+ID_DIR = TILES_DIR / "v1" / "x" / MW.name / "id"
 SUFFIX = ".bin.gz"
 _CENTRE = struct.Struct("<3d")
 

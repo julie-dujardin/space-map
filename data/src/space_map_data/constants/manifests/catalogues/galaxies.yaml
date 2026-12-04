@@ -22,7 +22,8 @@ catalogues:
   reference: Karachentsev, Makarov & Kaisina 2013, AJ 145, 101
   license: None stated. The site asks for no credit.
   terms_url: https://www.sao.ru/lv/lvgdb/introduction.php
-  distribution: undecided
+  # The Russian database right covers it.
+  distribution: non-commercial
   urls:
   - https://www.sao.ru/lv/lvgdb/tables/lvg_table1.dat
   - https://www.sao.ru/lv/lvgdb/tables/lvg_table2.dat
@@ -54,7 +55,10 @@ catalogues:
     available data is free for use in any research or application with proper
     citation(s)."
   terms_url: https://edd.ifa.hawaii.edu/
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    The makers are outside the EU, the UK and Russia, so no database right
+    covers it.
   cds:
     catalogue: J/ApJ/944/94
     files: [table2.dat.gz, table3.dat.gz, table4.dat.gz]
@@ -214,7 +218,10 @@ catalogues:
     carries "© 2014-2020 Guilhem Lavaux, Michael J. Hudson, Jon Carrick &
     Stephen Turnbull".
   terms_url: https://cosmicflows.iap.fr/download/
-  distribution: undecided
+  distribution: open
+  distribution_reason: >-
+    Only an input. The export serves distances computed with it, no value of
+    its grids.
   urls:
   - https://cosmicflows.iap.fr/assets/data/twompp_density.npy
   - https://cosmicflows.iap.fr/assets/data/twompp_velocity.npy

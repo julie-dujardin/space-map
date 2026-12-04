@@ -66,6 +66,36 @@ class TestCandidates:
         )
         assert solved.error == pytest.approx([300 / H0], rel=0.01)
 
+    def test_a_redshift_error_adds_the_bias_of_the_flow(self):
+        z = cosmology.redshift_of_comoving(np.array([3.0, 20.0]))
+        plain, biased = (
+            distance.from_redshift(
+                NO_FLOW, np.zeros(2), np.zeros(2), z, np.zeros(2), REDSHIFT, bias=b
+            )
+            for b in (distance.NO_BIAS, distance.OWN_BIAS)
+        )
+        assert biased.distance == pytest.approx(plain.distance)
+        # 2 to 4 Mpc: redshift distances run 75% short.
+        assert biased.error[0] == pytest.approx(np.hypot(plain.error[0], 0.75 * 3.0))
+        assert biased.error[1] == pytest.approx(plain.error[1])
+
+    def test_a_bias_by_distance(self):
+        bias = distance.Bias((0.0, 4.0, 10.0), (0.5, 0.1))
+        found = bias.at(np.array([1.0, 4.0, 9.0, 10.0, 30.0, np.nan]))
+        assert found[:5] == pytest.approx([0.5, 0.4, 0.9, 0.0, 0.0])
+        assert np.isnan(found[5])
+        assert distance.NO_BIAS.at(np.array([3.0])) == pytest.approx([0.0])
+
+    def test_a_typical_error_by_method(self):
+        assert distance.typical_modulus_error(TRGB) == pytest.approx(
+            5 / np.log(10) * 0.05
+        )
+        assert distance.typical_modulus_error("numerical-action") == pytest.approx(
+            5 / np.log(10) * 0.10
+        )
+        assert np.isnan(distance.typical_modulus_error("membership"))
+        assert np.isnan(distance.typical_modulus_error(None))
+
 
 class TestRule:
     """The smallest error wins; a group member never takes its own redshift."""
@@ -115,6 +145,22 @@ class TestRule:
             _none(TRGB), group, _none(GROUP_REDSHIFT), _redshift(15.0)
         )
         assert adopted.method.to_pylist() == [REDSHIFT]
+
+    def test_a_distance_without_error_is_the_last_resort(self):
+        bare = Candidate(np.array([3.0, 3.0]), np.full(2, np.nan), "membership")
+        group = Candidate(np.array([np.nan, 4.0]), np.array([np.nan, 0.2]), GROUP)
+        adopted = distance.adopt([bare, group])
+        assert adopted.method.to_pylist() == ["membership", GROUP]
+        assert adopted.distance.tolist() == [3.0, 4.0]
+        assert np.isnan(adopted.error[0])
+
+    def test_an_own_distance_without_error_drops_the_own_redshift(self):
+        own = Candidate(np.array([3.0]), NONE, "membership")
+        adopted = distance.adopt_galaxy(
+            own, _none(GROUP), _none(GROUP_REDSHIFT), _redshift(5.0)
+        )
+        assert adopted.method.to_pylist() == ["membership"]
+        assert adopted.distance.tolist() == [3.0]
 
     @pytest.mark.parametrize(
         "methods",

@@ -85,6 +85,10 @@ class Galaxy:
     # `circular_speed`. The period takes both from that fit: it measures
     # their ratio.
     sun_orbit_radius: Value | None = None
+    # The absolute magnitude in WISE W1, Vega, seen from outside the galaxy.
+    w1: Value | None = None
+    # (catalogue, release, id) of the next level up in the tree of systems.
+    parent: tuple[str, str, str] | None = None
     facts: Mapping[str, Value] = field(default_factory=dict)
 
 
@@ -99,6 +103,24 @@ def _hours(hours: int, minutes: int, seconds: float) -> float:
 
 def _south(degrees: int, minutes: int, seconds: float) -> float:
     return -(degrees + minutes / 60 + seconds / 3600)
+
+
+# m(AB) − m(Vega) in W1 (Jarrett et al. 2011, Table 1).
+W1_AB_OFFSET = 2.699
+# The AB magnitude of 1 W/Hz at 10 pc (Fielder et al. 2021, Eq. 2).
+AB_AT_10_PC = 34.04
+# h of the Milky Way analogues of Fielder et al. 2021 (Sect. 2). Their
+# magnitudes are M - 5 log h, for H0 = 100h.
+FIELDER_H = 0.7
+
+
+def _w1(log_power: float, error: float, wavelength: float, *references: str) -> Value:
+    """The W1 absolute magnitude (Vega) from log νLν in W for H0 = 100 at the
+    effective wavelength in µm, with the error of log νLν."""
+    frequency = 2.99792458e14 / wavelength
+    ab = AB_AT_10_PC - 2.5 * (log_power - math.log10(frequency))
+    ab += 5 * math.log10(FIELDER_H)
+    return around(round(ab - W1_AB_OFFSET, 2), round(2.5 * error, 2), *references)
 
 
 # The facts, with the unit of each. The export estimates the last three: the
@@ -119,6 +141,7 @@ FACTS = {
     "satellite_galaxies": "count",
     "planets_per_star": "bound planets per star",
     "free_floating_planets_per_star": "planets per star",
+    "isophotal_diameter": "pc, at 25 B mag per square arcsec, seen face-on",
     "star_count": "stars and stellar remnants",
     "planet_count": "bound planets",
     "orbital_period": "Myr, of a circular orbit at the Sun's radius",
@@ -153,6 +176,18 @@ REFERENCES: dict[str, Reference] = {
         "The total stellar halo mass of the Milky Way (MNRAS 490, 3426)",
         "https://doi.org/10.1093/mnras/stz2793",
     ),
+    "fielder_2021": Reference(
+        "Fielder et al. 2021",
+        "Constraining the Milky Way's ultraviolet-to-infrared SED with Gaussian"
+        " process regression (MNRAS 508, 4459)",
+        "https://doi.org/10.1093/mnras/stab2618",
+    ),
+    "goodwin_1998": Reference(
+        "Goodwin, Gribbin & Hendry 1998",
+        "The relative size of the Milky Way (The Observatory 118, 201)",
+        # The journal has no DOI.
+        "https://arxiv.org/abs/astro-ph/9704216",
+    ),
     "gravity_2021": Reference(
         "GRAVITY Collaboration 2021",
         "Improved GRAVITY astrometric accuracy from modeling optical aberrations"
@@ -170,6 +205,11 @@ REFERENCES: dict[str, Reference] = {
         "A new catalog of globular clusters in the Milky Way (arXiv:1012.3224)",
         # The 2010 edition has no DOI.
         "https://arxiv.org/abs/1012.3224",
+    ),
+    "jarrett_2011": Reference(
+        "Jarrett et al. 2011",
+        "The Spitzer-WISE survey of the ecliptic poles (ApJ 735, 112)",
+        "https://doi.org/10.1088/0004-637X/735/2/112",
     ),
     "juric_2008": Reference(
         "Jurić et al. 2008",
@@ -268,6 +308,9 @@ def _mean_star_mass() -> Value:
 _R0_ERROR = round(math.hypot(9, 33))
 
 MILKY_WAY = "milky-way"
+# The group whose dominant galaxy is M 31 (PGC 2557) in Cosmicflows-4: the
+# Local Group.
+LOCAL_GROUP = ("pgc-group", "1pgc", "2557")
 
 GALAXIES: dict[str, Galaxy] = {
     MILKY_WAY: Galaxy(
@@ -309,6 +352,9 @@ GALAXIES: dict[str, Galaxy] = {
         holds_sun=True,
         # R0 of fit A5 to the masers (abstract, Table 3).
         sun_orbit_radius=around(8150, 150, "reid_2019"),
+        # log νLν in W1 of the predicted face-on SED (Table 1).
+        w1=_w1(35.59, 0.08, 3.368, "fielder_2021", "jarrett_2011"),
+        parent=LOCAL_GROUP,
         facts={
             # Sgr A*, at R0 = 8277 pc, with the statistical error (Sect. 4,
             # Table B.1).
@@ -345,6 +391,9 @@ GALAXIES: dict[str, Galaxy] = {
             # Free-floating or on very wide orbits, 0.33 to 6660 M⊕, from 6
             # short events (abstract).
             "free_floating_planets_per_star": Value(21, 8, 44, ("sumi_2023",)),
+            # From the disc's central surface brightness and scale length
+            # (Sect. 3).
+            "isophotal_diameter": around(26800, 1100, "goodwin_1998"),
         },
     ),
 }

@@ -14,8 +14,9 @@ export as it was. The checks:
   reads;
 - the Interior table holds only live IDs, as the registry's tables do;
 - the star systems hold together, with their Metadata links (`systems`);
-- every Redshift row has a live Metadata row, and the Redshift bit of the
-  Metadata mask is on the IDs with a Redshift row and on no other;
+- every Redshift, Population and Galaxy group row has a live Metadata row,
+  and the table's bit of the Metadata mask is on the IDs with a row there and
+  on no other;
 - every planet host and system is live with its rows, and every planet that
   the previous export serves is still served, or its number is retired or an
   alias, or its host is no longer live.
@@ -28,7 +29,8 @@ table versions that metadata.json names.
 Scratch goes in `.build/` beside `v1/`. Before the tiles: the Interior rows
 and the surface values (`surface`), one file for each sky region. Then the
 render rows and the radii of the Metadata rows, which the planets read for
-their hosts. Then it is removed.
+their hosts, and the render rows of the galaxy tree in `.build/gx/`. Then it
+is removed.
 """
 
 import fcntl
@@ -49,6 +51,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 
+from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.constants.stars.families import FAMILIES, PARENTS, STAR_FAMILY_PAGES
 from space_map_data.download.providers.stars import el_badry, msc, orb6, sbx, wds
 from space_map_data.download.providers.stars.iau_names import PAGE_URL as IAU_URL
@@ -56,6 +59,7 @@ from space_map_data.export import swap
 from space_map_data.export.extrasolar import (
     census,
     container,
+    galaxy_tree,
     planets,
     render,
     skycultures,
@@ -81,8 +85,21 @@ from space_map_data.extrasolar.interiors import table as interiors
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_COUNT, REGION_SHIFT
 from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
-from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE, TABLES
-from space_map_data.skycultures.licences import NON_COMMERCIAL
+from space_map_data.extrasolar.tables import (
+    COSMICFLOWS_4,
+    COSMICFLOWS_4_GROUPS,
+    GALAXY_GROUP,
+    GALAXY_LITERATURE,
+    LVDB,
+    LVG,
+    METADATA,
+    POINT_SOURCE,
+    POPULATION,
+    REDSHIFT,
+    TABLES,
+    TableDef,
+)
+from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN, UNDECIDED
 from space_map_data.utils.paths import EXPORT_DIR, REGISTRY_ROOT, TILES_DIR
 
 logger = logging.getLogger(__name__)
@@ -116,12 +133,70 @@ def families_file(root: Path) -> Path:
 DISTRIBUTION = skycultures.combined(
     NON_COMMERCIAL, wds.DISTRIBUTION, msc.DISTRIBUTION, el_badry.DISTRIBUTION
 )
-# Each table's tier, where it is stricter than DISTRIBUTION.
-TABLE_DISTRIBUTION = {
-    interior_schema.SLUG: skycultures.combined(
-        DISTRIBUTION, interior_schema.DISTRIBUTION
-    )
+# The galaxy manifest entry of each source of the galaxy tables. The tier of
+# a source is the `distribution` of its entry. The galaxy list holds values of
+# papers, so it is open.
+GALAXY_SOURCE_CATALOGUES = {
+    LVDB: "lvdb",
+    LVG: "lvg",
+    COSMICFLOWS_4: "cosmicflows-4",
+    COSMICFLOWS_4_GROUPS: "cosmicflows-4",
 }
+# The flow model gives the redshift distance of each table.
+FLOW_CATALOGUE = "2mpp"
+# The adopted distance of a row also takes candidates from the rows of these
+# tables (`extrasolar/galaxies/tree.py`).
+DISTANCE_INPUTS = {
+    REDSHIFT.slug: (GALAXY_GROUP,),
+    POPULATION.slug: (REDSHIFT, GALAXY_GROUP),
+    GALAXY_GROUP.slug: (),
+}
+
+
+GALAXY_CATALOGUE_TIERS = {c.key: c.distribution for c in load_catalogues("galaxies")}
+
+
+def _catalogue_tier(key: str) -> str:
+    tier = GALAXY_CATALOGUE_TIERS[key]
+    if tier == UNDECIDED:
+        raise ValueError(f"galaxy catalogue {key} has no tier in its manifest")
+    return tier
+
+
+def source_tier(table: TableDef) -> str:
+    """The strictest tier of the sources of a galaxy table and of its adopted
+    distance. The best source wins whatever its tier, so there is no open
+    fallback."""
+    tables = (table, *DISTANCE_INPUTS[table.slug])
+    sources = {s for t in tables for group in t.groups for s in group.sources}
+    keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources - {GALAXY_LITERATURE}}
+    tiers = [_catalogue_tier(key) for key in sorted({*keys, FLOW_CATALOGUE})]
+    return skycultures.combined(OPEN, *tiers)
+
+
+# The Interior table holds the MIST tracks.
+INTERIOR_DISTRIBUTION = skycultures.combined(DISTRIBUTION, interior_schema.DISTRIBUTION)
+GALAXY_TABLES = {table.slug: table for table in (REDSHIFT, POPULATION, GALAXY_GROUP)}
+
+
+def table_distribution(slug: str) -> str:
+    """The tier of a table. The galaxy tables hold no Gaia value. Their tiers
+    are read at the export, so an undecided source stops the export and not
+    an import of this module."""
+    if slug == interior_schema.SLUG:
+        return INTERIOR_DISTRIBUTION
+    if slug in GALAXY_TABLES:
+        return source_tier(GALAXY_TABLES[slug])
+    return DISTRIBUTION
+
+
+def galaxy_tree_distribution() -> str:
+    """The galaxy tree places the rows of Redshift and Population."""
+    return skycultures.combined(
+        table_distribution(REDSHIFT.slug), table_distribution(POPULATION.slug)
+    )
+
+
 FRAME = (
     f"ICRS equatorial axes, origin at the solar system barycentre, epoch J{GAIA_EPOCH}"
 )
@@ -305,6 +380,32 @@ CREDITS = (
         "source": sbx.HOME_URL,
         "license": "CC BY 4.0",
         "citation": "Merle et al. 2026, MNRAS 547, 2",
+    },
+    {
+        "name": "Local Volume Database v1.1.1",
+        "organisation": "Pace 2025",
+        "source": "https://github.com/apace7/local_volume_database",
+        "license": "CC0 1.0",
+        "citation": "Pace 2025, OJAp 8, 142",
+    },
+    {
+        "name": "Catalog and Atlas of the Local Volume Galaxies (LVG)",
+        "organisation": "Karachentsev, Makarov & Kaisina 2013",
+        "source": "https://www.sao.ru/lv/lvgdb/",
+        "citation": "Karachentsev, Makarov & Kaisina 2013, AJ 145, 101",
+    },
+    {
+        "name": "Cosmicflows-4",
+        "organisation": "Tully et al. 2023",
+        "source": "https://edd.ifa.hawaii.edu/",
+        "citation": "Tully et al. 2023, ApJ 944, 94",
+    },
+    # The flow model of the redshift distances. No value of its grid is served.
+    {
+        "name": "2M++ density and peculiar velocity fields",
+        "organisation": "Carrick et al. 2015",
+        "source": "https://cosmicflows.iap.fr/download/",
+        "citation": "Carrick et al. 2015, MNRAS 450, 317",
     },
     # One credit for every paper of the literature table. Each star's page
     # cites the paper of its value.
@@ -582,32 +683,33 @@ def _build_tables(
 
 @dataclass
 class TreeResult:
+    tree: render.TreeShape
     nodes: list[render.Node]
     files: list[Written]
     counts: Counter
 
 
-def _build_tree(
-    registry: Registry,
+def _build_tree[J](
     layout: Layout,
     workers: int,
-    hidden: np.ndarray,
-    surface_dir: Path,
+    tree: render.TreeShape,
+    scratch: Path,
+    rows: Callable[[J], tuple[int, Counter]],
+    jobs: list[J],
+    weights: list[int],
 ) -> TreeResult:
-    """The render tree. Its render rows stay in the scratch for the planets.
-    `hidden` are the stars drawn as planets, `surface_dir` holds the surface
-    values of the interior step."""
-    scratch = layout.scratch
-    regions = registry.table_regions(POINT_SOURCE.slug)
-    jobs = [render.RowsJob(registry, r, scratch, hidden, surface_dir) for r in regions]
-    rows = registry.table_rows(POINT_SOURCE.slug)
+    """A render tree. `rows` writes the render rows of a job's region to
+    `scratch`, and `weights` gives the rows that each job holds. The planets
+    read the rows of `mw` there."""
     counts: Counter = Counter()
-    for _, region_counts in _run(
-        workers, render.region_rows, jobs, "render rows", [rows[r] for r in regions]
+    regions = []
+    for region, region_counts in _run(
+        workers, rows, jobs, f"{tree.name} rows", weights
     ):
+        regions.append(region)
         counts.update(region_counts)
     for reason, count in counts.items():
-        logger.info("render rows: %s %d", reason, count)
+        logger.info("%s rows: %s %d", tree.name, reason, count)
 
     started = time.monotonic()
     sizes = [
@@ -621,7 +723,7 @@ def _build_tree(
         keys[at : at + size] = np.load(render.scratch_file(scratch, region, "key"))
         ranges[at : at + size] = np.load(render.scratch_file(scratch, region, "range"))
         at += size
-    node_of, nodes = render.assign(keys, ranges)
+    node_of, nodes = render.assign(tree, keys, ranges)
     del keys, ranges
     at = 0
     for region, size in zip(regions, sizes, strict=True):
@@ -629,7 +731,8 @@ def _build_tree(
         at += size
     del node_of
     logger.info(
-        "render tree: %d nodes, depth %d, %.0f s",
+        "%s tree: %d nodes, depth %d, %.0f s",
+        tree.name,
         len(nodes),
         max(node.depth for node in nodes) if nodes else 0,
         time.monotonic() - started,
@@ -638,19 +741,26 @@ def _build_tree(
     groups = render.batches(nodes) if nodes else []
     edges = tuple([group.start for group in groups] + [len(nodes)])
     split_jobs = [render.SplitJob(scratch, r, edges) for r in regions]
-    _run(workers, render.split_region, split_jobs, "render batches")
+    _run(workers, render.split_region, split_jobs, f"{tree.name} batches")
     batch_jobs = [
         render.BatchJob(
-            scratch, b, layout.staging, group.start, tuple(nodes[i] for i in group)
+            tree,
+            scratch,
+            b,
+            layout.staging,
+            group.start,
+            tuple(nodes[i] for i in group),
         )
         for b, group in enumerate(groups)
     ]
     files = [
         item
-        for written in _run(workers, render.build_batch, batch_jobs, "render nodes")
+        for written in _run(
+            workers, render.build_batch, batch_jobs, f"{tree.name} nodes"
+        )
         for item in written
     ]
-    return TreeResult(nodes, files, counts)
+    return TreeResult(tree, nodes, files, counts)
 
 
 def _patch_job(job: tuple[Path, str, list[str]]) -> int:
@@ -684,11 +794,76 @@ def _sizes(files: list[Written]) -> dict:
     }
 
 
+@dataclass(frozen=True)
+class TreeInfo:
+    """What `metadata.json` says of a tree beside its shape and nodes."""
+
+    range_limit_mag: float
+    units: str
+    frame: str
+    classes: dict[str, int]
+    distribution: str
+
+
+MW_TREE = TreeInfo(
+    render.RANGE_LIMIT_MAG, "pc", FRAME, dict(render.CLASSES), DISTRIBUTION
+)
+
+
+def galaxy_tree_info() -> TreeInfo:
+    return TreeInfo(
+        galaxy_tree.RANGE_LIMIT_MAG,
+        galaxy_tree.UNITS,
+        galaxy_tree.FRAME,
+        dict(galaxy_tree.CLASSES),
+        galaxy_tree_distribution(),
+    )
+
+
+def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> dict:
+    tree, nodes = result.tree, result.nodes
+    return {
+        "token": tokens[tree.name],
+        "root": render.node_path(tree, "r"),
+        "node": render.node_path(tree, "{name}"),
+        "ids": render.ids_path(tree, "{name}"),
+        "centre": list(tree.centre),
+        "half_size": tree.half_size,
+        "offsets": tree.offsets,
+        "node_rows": render.NODE_ROWS,
+        "range_limit_mag": info.range_limit_mag,
+        "units": info.units,
+        "frame": info.frame,
+        "classes": info.classes,
+        "nodes": len(nodes),
+        "depth": max((node.depth for node in nodes), default=0),
+        "rows": sum(node.rows for node in nodes),
+        "columns": [{"name": name, "type": kind} for name, kind in render.NODE_COLUMNS],
+        "id_columns": [
+            {"name": name, "type": kind} for name, kind in render.ID_COLUMNS
+        ],
+        "distribution": info.distribution,
+    }
+
+
+def _tree_bytes(mw: TreeResult, galaxies: TreeResult) -> Counter[str]:
+    """The bytes of the trees by census kind. The galaxy tree splits by its
+    rows of each class."""
+    out: Counter[str] = Counter({census.STAR: sum(f.size for f in mw.files)})
+    size = sum(f.size for f in galaxies.files)
+    rows = {kind: galaxies.counts[f"rendered: {kind}"] for kind in galaxy_tree.CLASSES}
+    for kind, n in rows.items():
+        if n:
+            out[kind] += round(size * n / sum(rows.values()))
+    return out
+
+
 def _metadata(
     registry: Registry,
     tables_built: list[TableResult],
     family_counts: np.ndarray,
-    tree: TreeResult,
+    mw: TreeResult,
+    galaxies: TreeResult,
     tokens: dict[str, str],
     cultures: skycultures.Result | None,
     planet_files: planets.Result | None,
@@ -712,39 +887,17 @@ def _metadata(
             "columns": [
                 {"name": name, "type": kind} for name, kind in tiles.column_types(table)
             ],
-            "distribution": TABLE_DISTRIBUTION.get(result.slug, DISTRIBUTION),
+            "distribution": table_distribution(result.slug),
         }
-    nodes = tree.nodes
+    trees = {render.MW.name: _tree_entry(mw, tokens, MW_TREE)}
+    if galaxies.nodes:
+        trees[galaxy_tree.TREE.name] = _tree_entry(galaxies, tokens, galaxy_tree_info())
     metadata = {
         "format": container.VERSION,
         "exported": datetime.now(UTC).isoformat(timespec="seconds"),
         "registry": {"ingest": registry.last_ingest, "host": registry.manifest["host"]},
         "tables": tables_out,
-        "trees": {
-            render.TREE: {
-                "token": tokens[render.TREE],
-                "root": render.node_path("r"),
-                "node": render.node_path("{name}"),
-                "ids": render.ids_path("{name}"),
-                "centre": list(render.ROOT_CENTRE),
-                "half_size": render.HALF_SIZE,
-                "node_rows": render.NODE_ROWS,
-                "range_limit_mag": render.RANGE_LIMIT_MAG,
-                "units": "pc",
-                "frame": FRAME,
-                "classes": dict(render.CLASSES),
-                "nodes": len(nodes),
-                "depth": max((node.depth for node in nodes), default=0),
-                "rows": sum(node.rows for node in nodes),
-                "columns": [
-                    {"name": name, "type": kind} for name, kind in render.NODE_COLUMNS
-                ],
-                "id_columns": [
-                    {"name": name, "type": kind} for name, kind in render.ID_COLUMNS
-                ],
-                "distribution": DISTRIBUTION,
-            }
-        },
+        "trees": trees,
         "families": [
             {
                 "slug": slug,
@@ -758,7 +911,7 @@ def _metadata(
         "objects": census.with_bytes(
             counted,
             {r.slug: sum(f.size for f in r.files) for r in tables_built},
-            sum(f.size for f in tree.files),
+            _tree_bytes(mw, galaxies),
             0 if planet_files is None else sum(f.size for f in planet_files.files),
             index_bytes,
         ),
@@ -796,6 +949,7 @@ def _family_lists(brightest: dict[int, list[tiles.Listed]]) -> dict:
 class Built:
     tables: list[TableResult]
     tree: TreeResult
+    galaxies: TreeResult
     cultures: skycultures.Result | None
     planet_files: planets.Result | None
     tokens: dict[str, str]
@@ -881,7 +1035,35 @@ def _export(
         del refs
         _refuse(problems)
         hidden = planets.hidden_stars(planet_rows)
-        tree = _build_tree(registry, layout, workers, hidden, surface_dir)
+        star_jobs = [
+            render.RowsJob(registry, region, layout.scratch, hidden, surface_dir)
+            for region in registry.table_regions(POINT_SOURCE.slug)
+        ]
+        point_rows = registry.table_rows(POINT_SOURCE.slug)
+        tree = _build_tree(
+            layout,
+            workers,
+            render.MW,
+            layout.scratch,
+            render.region_rows,
+            star_jobs,
+            [point_rows.get(job.region, 0) for job in star_jobs],
+        )
+        galaxy_scratch = layout.scratch / galaxy_tree.TREE.name
+        galaxy_rows = registry.table_rows(REDSHIFT.slug)
+        galaxy_jobs = [
+            galaxy_tree.RowsJob(registry, region, galaxy_scratch, home)
+            for region in galaxy_tree.regions(registry)
+        ]
+        galaxies = _build_tree(
+            layout,
+            workers,
+            galaxy_tree.TREE,
+            galaxy_scratch,
+            galaxy_tree.region_rows,
+            galaxy_jobs,
+            [galaxy_rows.get(job.region, 0) for job in galaxy_jobs],
+        )
         wikidata = WikidataEntityCache()
         planet_files = planets.build(
             registry,
@@ -916,7 +1098,8 @@ def _export(
             index_entry["held"],
         )
         groups = {result.slug: result.files for result in built}
-        groups[render.TREE] = tree.files
+        groups[render.MW.name] = tree.files
+        groups[galaxy_tree.TREE.name] = galaxies.files
         tokens = _patch(layout.staging, groups, workers)
         if cultures is not None:
             tokens[skycultures.TABLE] = cultures.entry["token"]
@@ -928,6 +1111,7 @@ def _export(
             built,
             family_stars.counts,
             tree,
+            galaxies,
             tokens,
             cultures,
             planet_files,
@@ -952,6 +1136,7 @@ def _export(
     return Built(
         built,
         tree,
+        galaxies,
         cultures,
         planet_files,
         tokens,
@@ -973,6 +1158,8 @@ def export_extrasolar(
     `cultures_dir` holds the matched sky cultures; None reads the default.
     """
     started = time.monotonic()
+    # An undecided galaxy source stops the export before any work.
+    galaxy_tree_distribution()
     with _read_registry(registry_root) as registry:
         unreviewed = registry.unreviewed()
         if unreviewed:
@@ -984,6 +1171,7 @@ def export_extrasolar(
         with swap.locked(layout.root):
             result = _export(registry, layout, workers, cultures_dir)
     built, tree, cultures = result.tables, result.tree, result.cultures
+    galaxies = result.galaxies
     tile_files = {
         r.slug: [f for f in r.files if not f.path.endswith(tiles.SPLIT_FILE)]
         for r in built
@@ -1005,6 +1193,14 @@ def export_extrasolar(
         },
         "depths": dict(sorted(Counter(node.depth for node in tree.nodes).items())),
         "systems": result.systems,
+        "galaxy_tree": {
+            "nodes": _sizes([f for f in galaxies.files if "/node/" in f.path]),
+            "ids": _sizes([f for f in galaxies.files if "/id/" in f.path]),
+            "render": dict(galaxies.counts),
+            "depths": dict(
+                sorted(Counter(node.depth for node in galaxies.nodes).items())
+            ),
+        },
     }
     culture_files = [] if cultures is None else cultures.files
     report["skycultures"] = _sizes(culture_files)
@@ -1027,6 +1223,7 @@ def export_extrasolar(
     report["files"] = (
         sum(len(r.files) for r in built)
         + len(tree.files)
+        + len(galaxies.files)
         + len(culture_files)
         + len(planet_files)
         # METADATA_FILE, FAMILIES_FILE and the system index.
@@ -1035,6 +1232,7 @@ def export_extrasolar(
     report["bytes"] = (
         sum(f.size for r in built for f in r.files)
         + sum(f.size for f in tree.files)
+        + sum(f.size for f in galaxies.files)
         + sum(f.size for f in culture_files)
         + sum(f.size for f in planet_files)
         + result.index_file.size
