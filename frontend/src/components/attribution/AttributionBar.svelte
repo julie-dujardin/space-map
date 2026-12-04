@@ -71,6 +71,7 @@
 				names: chips.galaxyModel ? [m.attribution_galaxy_model()] : [],
 				whole: true
 			},
+			{ label: m.attribution_galaxies(), names: chips.galaxies },
 			{ label: m.attribution_stars(), names: chips.stars }
 		];
 	});

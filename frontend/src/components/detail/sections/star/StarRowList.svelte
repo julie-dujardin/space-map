@@ -18,12 +18,13 @@
 			<EntityLinks entities={entry.entities} />
 		</Row>
 	{:else if entry.href}
-		<Row label={entry.label}>
+		<Row label={entry.label} labelIsName={entry.labelIsName}>
 			<Link href={entry.href} external class="tabular-nums">{entry.value}</Link>
 		</Row>
 	{:else}
 		<Row
 			label={entry.label}
+			labelIsName={entry.labelIsName}
 			value={entry.value}
 			tooltip={entry.definition}
 			valueTooltip={entry.tooltip}

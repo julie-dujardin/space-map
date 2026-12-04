@@ -106,6 +106,34 @@ export function isInteriorCredit(credit: ExtrasolarCredit): boolean {
 	return credit.source.includes(MIST_PAGE);
 }
 
+/** What identifies the credit of each catalogue of galaxies, groups and
+ *  clusters of galaxies, in its source page. */
+export const GALAXY_CREDIT_PAGES = {
+	lvdb: '/apace7/local_volume_database',
+	lvg: '/lv/lvgdb/',
+	hecate: '//hecate.ia.forth.gr/',
+	cosmicflows: '//edd.ifa.hawaii.edu/',
+	nedLvs: '/NED::LVS/',
+	desi: '//data.desi.lbl.gov/doc/releases/dr1/',
+	sdss: '/dr17/spectro/',
+	allwise: '/Missions/wise.html',
+	kourkchiTully: '/J/ApJ/843/16',
+	tully: '/J/AJ/149/171',
+	tempel: '/J/A+A/602/A100',
+	abell: '/VII/110A',
+	mcxc: '/J/A+A/688/A187',
+	psz2: '/J/A+A/594/A27',
+	erass1: '/J/A+A/685/A106',
+	mscc: '/J/MNRAS/445/4073',
+	einasto: '/J/AJ/122/2222',
+	flow: '//cosmicflows.iap.fr/'
+} as const;
+
+/** The scene credits these under "Galaxies", not "Stars". */
+export function isGalaxyCredit(credit: ExtrasolarCredit): boolean {
+	return Object.values(GALAXY_CREDIT_PAGES).some((page) => credit.source.includes(page));
+}
+
 /** The bar and popover: papers would crowd out the credits we owe. */
 export function inSceneCredits(credit: ExtrasolarCredit): boolean {
 	return !isPaperCredit(credit) && !isWikidataCredit(credit) && !isInteriorCredit(credit);

@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+	TUCANAE_COLUMNS,
+	TUCANAE_MEMBERS,
+	tucanaeRecord
+} from '#lib/fetch/extrasolar/__fixtures__/places.ts';
+import { clusterRow, clusterSize, isCluster } from '#lib/fetch/extrasolar/clusters.ts';
+import { memberIds } from '#lib/fetch/extrasolar/lookup.ts';
+import type { StarSection } from '../star/star-rows';
+import { clusterSections, clusterStats } from './cluster-rows';
+
+/** The text without its bidi isolates and word joiners, with plain spaces. */
+const CONTROLS = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
+const NO_BREAK = new RegExp('\\u00a0', 'g');
+const plain = (s: string) => s.replace(CONTROLS, '').replace(NO_BREAK, ' ');
+
+const tucanae = () => clusterRow(tucanaeRecord());
+
+function rowsOf(all: StarSection[], key: string): [string, string][] {
+	const section = all.find((s) => s.key === key);
+	return (section?.rows ?? []).map((r) => [r.label, plain(r.value)]);
+}
+
+/** The columns of 47 Tuc without these. */
+const without = (...names: string[]) =>
+	TUCANAE_COLUMNS.filter(({ name }) => !names.some((n) => name.startsWith(n)));
+
+describe('the sections of a star cluster', () => {
+	it('come in panel order', () => {
+		expect(clusterSections(tucanae()).map((s) => [s.key, s.title])).toEqual([
+			['classification', 'Classification'],
+			['distance', 'Distance'],
+			['structure', 'Structure'],
+			['mass', 'Mass'],
+			['motion', 'Motion'],
+			['brightness', 'Brightness'],
+			['position', 'Position']
+		]);
+	});
+
+	it('show the Population row in light years, Ga and solar masses', () => {
+		const all = clusterSections(tucanae());
+		expect(rowsOf(all, 'classification')).toEqual([
+			['Age', '11.8 Ga'],
+			['Metallicity [Fe/H]', '-0.720 ± 0.020 dex'],
+			['Extinction (A_V)', '0.12']
+		]);
+		expect(rowsOf(all, 'distance')).toEqual([
+			['Distance', '14,750 ± 100 ly'],
+			['Method', 'Parallax'],
+			['Parallax', '0.2320 ± 0.0090 mas']
+		]);
+		expect(rowsOf(all, 'structure')).toEqual([
+			['Core radius', '1.17 ly'],
+			['Half-light radius', '13.5 ly'],
+			['Tidal radius', '183 ly']
+		]);
+		expect(rowsOf(all, 'mass')).toEqual([
+			['Mass', '(8.950 ± 0.060)×10⁵ M☉'],
+			['Members', '46,123']
+		]);
+		expect(rowsOf(all, 'motion')).toEqual([
+			['Proper motion in RA', '5.252 ± 0.021 mas/yr'],
+			['Proper motion in Dec', '-2.551 ± 0.021 mas/yr'],
+			['Radial velocity', '-17.45 ± 0.16 km/s']
+		]);
+	});
+
+	it('leave out a section with no value, and are none where the row is barred', () => {
+		const keys = clusterSections(clusterRow(tucanaeRecord(without('pm', 'radial', 'motion')))).map(
+			(s) => s.key
+		);
+		expect(keys).not.toContain('motion');
+		expect(clusterSections(null)).toEqual([]);
+	});
+});
+
+describe('the cards of a star cluster', () => {
+	it('are its distance, its age and its mass', () => {
+		const cards = clusterStats(tucanae()).flat();
+		expect(cards.map((c) => [c.label, plain(c.value)])).toEqual([
+			['Distance', '14,700 ly'],
+			['Age', '11.8 Ga'],
+			['Mass', '9×10⁵ M☉']
+		]);
+	});
+
+	it('count the members where the mass is unknown', () => {
+		const cards = clusterStats(clusterRow(tucanaeRecord(without('mass')))).flat();
+		expect(cards.at(-1)).toEqual({ label: 'Members', value: '46,123' });
+	});
+});
+
+describe('a star cluster record', () => {
+	it('is a cluster, and lists its members in the order of its row', () => {
+		expect(isCluster(tucanaeRecord())).toBe(true);
+		expect(memberIds(tucanaeRecord())).toEqual(TUCANAE_MEMBERS);
+	});
+
+	it('is framed by its half-member radius, else its half-light radius, else its diameter', () => {
+		expect(clusterSize(tucanae()!)).toBeCloseTo(4.15, 5);
+		const radiusless = clusterRow(
+			tucanaeRecord([
+				...without('radius', 'radii'),
+				{ name: 'diameter', type: 'float32', values: [60] }
+			])
+		)!;
+		// Half of a degree at 4,521 pc.
+		expect(clusterSize(radiusless)).toBeCloseTo(4521 * Math.tan(Math.PI / 360), 1);
+		expect(clusterSize(clusterRow(tucanaeRecord(without('radius', 'radii')))!)).toBeNull();
+	});
+});

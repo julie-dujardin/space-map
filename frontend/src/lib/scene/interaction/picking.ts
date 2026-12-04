@@ -136,7 +136,7 @@ function pickDot(bodies: readonly PositionedBody[], pick: DotPick): DotHit | nul
 		v.project(camera);
 		// project() flips signs for points behind the camera (negative w),
 		// pushing NDC z outside the visible depth range.
-		if (!ndcZVisible(v.z)) continue;
+		if (!ndcZVisible(v.z, camera)) continue;
 		const sx = (v.x + 1) * 0.5 * canvasWidth;
 		const sy = (1 - v.y) * 0.5 * canvasHeight;
 		const screenDist = Math.hypot(sx - px, sy - py);

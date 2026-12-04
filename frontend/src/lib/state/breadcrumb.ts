@@ -12,7 +12,7 @@ import type { GlobalGroupData } from '#lib/fetch/groups/details.ts';
 import { ObjectType } from '#lib/types/objects.ts';
 import { dominantPlanetId } from '#lib/constants.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
-import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { isPlace } from '#lib/fetch/extrasolar/lookup.ts';
 import { systemRoot } from '#lib/fetch/extrasolar/systems.ts';
 import {
 	CATEGORY_SLUG_PREFIX,
@@ -125,6 +125,13 @@ export interface GalaxyPage {
 	name: string;
 }
 
+/** A place by the name it shows and the name its URL carries. */
+export interface PlacePage extends GalaxyPage {
+	urlName: string;
+	/** The galaxy that holds the Sun. */
+	home: boolean;
+}
+
 /** The view is inside the galaxy, so its page opens with no camera move. */
 function galaxyCrumb(galaxy: GalaxyPage | null): Crumb | null {
 	if (!galaxy) return null;
@@ -135,7 +142,9 @@ function galaxyCrumb(galaxy: GalaxyPage | null): Crumb | null {
 	};
 }
 
-/** `homeGalaxy` is the galaxy that holds the Sun; null where the export names none. */
+/** `homeGalaxy` is the galaxy that holds the Sun; null where the export names
+ *  none. `place` is the record's Metadata `parent` with its name, null while
+ *  the name loads. */
 export function parentCrumb(
 	focusable: Focusable,
 	ctx: ContextManager | undefined,
@@ -143,7 +152,8 @@ export function parentCrumb(
 	groupGlobal: GlobalGroupData | null,
 	starSystem: { id: number; name: string } | null = null,
 	parentGroupName?: string,
-	homeGalaxy: GalaxyPage | null = null
+	homeGalaxy: GalaxyPage | null = null,
+	place: PlacePage | null = null
 ): Crumb | null {
 	// A surface feature climbs to its host, on the Features tab: its neighbours,
 	// not the body's overview.
@@ -197,12 +207,12 @@ export function parentCrumb(
 		return null;
 	}
 
-	// A star or an inner node climbs to the root of its system. The root and a
-	// lone star climb to their galaxy, which is a root of the tree. A planet
-	// climbs to its star.
+	// A star or an inner node climbs to the root of its system. The root, a
+	// lone star, a cluster, a galaxy and a group climb to the place that holds
+	// them; a star that the export places in none, to the Sun's galaxy. A
+	// planet climbs to its star.
 	if (focusable.kind === 'star') {
 		const { record } = focusable;
-		if (isGalaxy(record)) return null;
 		if (starSystem) {
 			const { id, name } = starSystem;
 			return { label: name, target: { kind: 'focus', id: extrasolarObjectId(id), name } };
@@ -210,6 +220,20 @@ export function parentCrumb(
 		// The name of the root of a member is still on its way.
 		const root = systemRoot(record);
 		if (root !== null && root !== record.id) return null;
+		const parent = record.metadata.parent;
+		if (parent !== null && parent === homeGalaxy?.id) return galaxyCrumb(homeGalaxy);
+		if (parent !== null) {
+			// `place` trails the focus by a render.
+			if (place?.id !== parent) return null;
+			const { id, name, urlName, home } = place;
+			// The galaxy of the Sun, before `homeGalaxy` loads.
+			if (home) return galaxyCrumb({ id, name });
+			return {
+				label: name,
+				target: { kind: 'focus', id: extrasolarObjectId(id), name: urlName }
+			};
+		}
+		if (isPlace(record)) return null;
 		return galaxyCrumb(homeGalaxy);
 	}
 	if (focusable.kind === 'planet') {

@@ -1145,7 +1145,7 @@ export class TravelPathOverlay {
 			}
 			if (!label.width) continue;
 			this.projected.copy(label.object.position).project(camera);
-			if (!ndcZVisible(this.projected.z)) continue;
+			if (!ndcZVisible(this.projected.z, camera)) continue;
 			const x = (this.projected.x * 0.5 + 0.5) * screenWidth;
 			const y = (-this.projected.y * 0.5 + 0.5) * screenHeight;
 			const distance = label.object.position.distanceTo(camera.position);

@@ -2,7 +2,8 @@
  * What the panel of a galaxy shows: its Redshift row, the facts of its object
  * entry, and what the catalogue holds of it. The works behind the values are
  * listed in the sources footer. A value that the export works out is marked as
- * an estimate.
+ * an estimate. The galaxy of the Sun has no adopted distance: its rows give
+ * the distance to its centre instead.
  */
 
 import * as m from '#lib/paraglide/messages.js';
@@ -51,6 +52,7 @@ import {
 } from '#lib/format/star.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import type { Stat } from '../kit/StatCard.svelte';
+import { distanceCard, distanceRows, magnitudeValue } from './place-rows';
 import {
 	PC_LY,
 	epochLabel,
@@ -243,6 +245,51 @@ function groupRow(
 	return { row, works };
 }
 
+/** Rows of the catalogue columns, whose catalogues the sources footer credits. */
+function catalogueRows(entries: (StarRowEntry | null)[]): (CitedRow | null)[] {
+	return entries.map((entry) => entry && { row: entry, works: [] });
+}
+
+/** The size and orientation on the sky. */
+function shapeRows(shape: GalaxyRow['shape']): (StarRowEntry | null)[] {
+	if (!shape) return [];
+	const angle = (label: string, value: number | null): StarRowEntry | null =>
+		value === null ? null : { label, value: ltrIsolate(`${sigFigures(value)}°`) };
+	const { diameter, axisRatio } = shape;
+	return [
+		{
+			label: m.galaxy_row_angular_diameter(),
+			value: isolatedQuantity({
+				value: sigFigures(diameter),
+				unit: m.symbol_arcminute(),
+				tight: true
+			})
+		},
+		axisRatio === null
+			? null
+			: { label: m.galaxy_row_axis_ratio(), value: sigFigures(axisRatio, 2) },
+		angle(m.galaxy_row_inclination(), shape.inclination),
+		angle(m.galaxy_row_position_angle(), shape.positionAngle)
+	];
+}
+
+/** The V and W1 magnitudes. */
+function brightnessRows(galaxy: GalaxyRow | null): (StarRowEntry | null)[] {
+	const { w1, v } = galaxy ?? { w1: null, v: null };
+	return [
+		v && {
+			label: m.star_row_apparent_v(),
+			definition: m.tooltip_apparent_magnitude(),
+			value: magnitudeValue(v.mag, v.error)
+		},
+		w1 && {
+			label: m.galaxy_row_w1(),
+			value: magnitudeValue(w1.mag, w1.error),
+			note: w1.partial ? m.galaxy_w1_partial() : undefined
+		}
+	];
+}
+
 /** A mass of the Redshift row in solar masses. */
 function massValue(value: BoundedValue | null): Reading | null {
 	return value && solarMassReading(solarMass().reading(value), value);
@@ -254,11 +301,16 @@ interface CitedSection {
 	rows: (CitedRow | null)[];
 }
 
-function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedSection[] {
+function citedSections(
+	row: GalaxyRow | null,
+	entry: GalaxyEntry | null,
+	home: boolean
+): CitedSection[] {
 	const type = row?.morphologicalType;
 	const { ra, dec } = row ?? { ra: null, dec: null };
 	const place = ra !== null && dec !== null;
-	const distance = row?.distance;
+	const adopted = home ? null : (row?.adopted ?? null);
+	const distance = home ? row?.distance : null;
 	const rate = published(m.symbol_solar_mass_per_year());
 	return [
 		{
@@ -269,7 +321,18 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 				...factRows('classification', entry)
 			]
 		},
-		{ key: 'structure', title: m.tab_structure(), rows: factRows('structure', entry) },
+		{
+			key: 'distance',
+			title: m.star_stat_distance(),
+			rows: catalogueRows(
+				distanceRows(adopted, row?.lightTravelTime ?? null, row?.redshift ?? null)
+			)
+		},
+		{
+			key: 'structure',
+			title: m.tab_structure(),
+			rows: [...factRows('structure', entry), ...catalogueRows(shapeRows(row?.shape ?? null))]
+		},
 		{
 			key: 'mass',
 			title: m.star_stat_mass(),
@@ -298,6 +361,11 @@ function citedSections(row: GalaxyRow | null, entry: GalaxyEntry | null): CitedS
 				),
 				...factRows('population', entry)
 			]
+		},
+		{
+			key: 'brightness',
+			title: m.star_section_brightness(),
+			rows: catalogueRows(brightnessRows(row))
 		},
 		{
 			key: 'companions',
@@ -353,17 +421,24 @@ function catalogueSection(counts: CatalogueCounts): StarSection {
 	};
 }
 
-/** The sections of a galaxy's panel, in order; an empty one is left out.
- *  `counts` is what the catalogue holds of the galaxy; null for a galaxy whose
- *  objects the catalogue does not hold. `partOf` is Wikidata's "part of": the
- *  groups of the galaxy, which say what it is. */
+/** What the panel knows of the galaxy beyond its rows. */
+export interface GalaxyPlace {
+	/** It holds the Sun: its distance is the Sun's to its centre. */
+	home?: boolean;
+	/** What the catalogue holds of the galaxy; null for a galaxy whose objects
+	 *  the catalogue does not hold. */
+	counts?: CatalogueCounts | null;
+	/** Wikidata's "part of": the groups of the galaxy, which say what it is. */
+	partOf?: readonly EntityRef[];
+}
+
+/** The sections of a galaxy's panel, in order; an empty one is left out. */
 export function galaxySections(
 	row: GalaxyRow | null,
 	entry: GalaxyEntry | null,
-	counts: CatalogueCounts | null = null,
-	partOf: readonly EntityRef[] = []
+	{ home = false, counts = null, partOf = [] }: GalaxyPlace = {}
 ): StarSection[] {
-	const sections: StarSection[] = citedSections(row, entry).map(({ key, title, rows }) => ({
+	const sections: StarSection[] = citedSections(row, entry, home).map(({ key, title, rows }) => ({
 		key,
 		title,
 		rows: present(rows).map((cited) => cited.row)
@@ -377,8 +452,12 @@ export function galaxySections(
 }
 
 /** The works that the panel cites, each once, in panel order. */
-export function galaxyWorks(row: GalaxyRow | null, entry: GalaxyEntry | null): ValueReference[] {
-	const works = citedSections(row, entry).flatMap(({ rows }) =>
+export function galaxyWorks(
+	row: GalaxyRow | null,
+	entry: GalaxyEntry | null,
+	home = false
+): ValueReference[] {
+	const works = citedSections(row, entry, home).flatMap(({ rows }) =>
 		present(rows).flatMap((cited) => cited.works)
 	);
 	return [...new Map(works.map((work) => [work.url, work])).values()];
@@ -394,14 +473,22 @@ function discDiameter({ value, lower, upper }: GalaxyFact): Reading | null {
 	});
 }
 
-/** The cards, one row: how many stars, how wide, its type. */
-export function galaxyStats(row: GalaxyRow | null, entry: GalaxyEntry | null): Stat[][] {
+const MAX_CARDS = 3;
+
+/** The cards, one row, the first three of: how far, how many stars, how
+ *  wide, its type. */
+export function galaxyStats(
+	row: GalaxyRow | null,
+	entry: GalaxyEntry | null,
+	home = false
+): Stat[][] {
 	const stars = entry?.facts?.star_count;
 	const writeStars = stars && written(stars);
 	const radius = entry?.facts?.disc_radius;
 	const diameter = radius && discDiameter(radius);
 	const type = row?.morphologicalType;
 	const cards: (Stat | null)[] = [
+		distanceCard(home ? null : (row?.adopted ?? null)),
 		stars && writeStars
 			? {
 					label: m.group_stat_stars(),
@@ -412,6 +499,6 @@ export function galaxyStats(row: GalaxyRow | null, entry: GalaxyEntry | null): S
 		diameter ? { label: m.diameter(), ...diameter } : null,
 		type ? { label: m.galaxy_stat_type(), value: ltrIsolate(type) } : null
 	];
-	const shown = cards.filter((card): card is Stat => card !== null);
+	const shown = cards.filter((card): card is Stat => card !== null).slice(0, MAX_CARDS);
 	return shown.length ? [shown] : [];
 }

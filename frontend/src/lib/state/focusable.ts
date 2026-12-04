@@ -14,6 +14,7 @@ import { localName } from '#lib/format/name.ts';
 import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 import type { PlanetAnchor, PositionedBody } from '#lib/types/objects.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { recordName } from '#lib/format/star.ts';
 import { pageOf, type DrawerTab, type MapViewState } from './view';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -72,12 +73,13 @@ export function viewPageKey(view: MapViewState): string {
 }
 
 /** Header fallback while the detail bundle is loading. A body with no name
- *  shows its id, as its page does. Orbit-class and flag group labels are
+ *  shows its id, as its page does, and a place of the extrasolar catalogue its
+ *  class. Orbit-class and flag group labels are
  *  bundled, so those resolve without the detail fetch. */
 export function focusableFallbackName(f: Focusable): string {
 	if (f.kind === 'feature') return f.feature.name;
 	if (f.kind === 'group') return f.figure ? m.loading() : groupSlugLabel(f.slug);
-	if (f.kind === 'star') return f.record.metadata.name ?? String(f.record.id);
+	if (f.kind === 'star') return recordName(f.record);
 	if (f.kind === 'planet') return localName(f.anchor.planet);
 	return f.body.data.name ?? f.body.data.id;
 }

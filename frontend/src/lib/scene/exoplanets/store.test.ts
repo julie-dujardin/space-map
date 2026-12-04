@@ -38,7 +38,12 @@ vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 		const body = {
 			data: { id: objectId, objectType: ObjectType.EXTRASOLAR, parentId: '' },
 			position: null,
-			extrasolar: { id, record: { metadata: {}, rows: new Map() }, scene: place, tree: place }
+			extrasolar: {
+				id,
+				record: { metadata: { parent: null }, rows: new Map() },
+				scene: place,
+				tree: place
+			}
 		} as unknown as PositionedBody;
 		ctx.bodies.addExtrasolar(body);
 		return { kind: 'missing' };

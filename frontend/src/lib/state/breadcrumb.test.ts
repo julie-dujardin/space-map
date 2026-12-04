@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { configureHost } from '#lib/host.ts';
 import { PROPERTY_COLLECTION_SLUGS } from './category-config';
-import { parentCrumb, type GalaxyPage } from './breadcrumb';
+import { parentCrumb, type GalaxyPage, type PlacePage } from './breadcrumb';
 import {
 	CAT_ASTEROIDS,
 	CAT_COMETS,
@@ -32,6 +32,12 @@ import type { Focusable } from './focusable';
 import { ALPHA_CEN } from '#lib/scene/exoplanets/__fixtures__/system.ts';
 import { GALAXY, galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import {
+	ANDROMEDA,
+	VIRGO,
+	andromedaRecord,
+	tucanaeRecord
+} from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import {
 	pointSourceRecord,
 	resolvedSystemRecord
@@ -325,6 +331,54 @@ describe('parentCrumb: the galaxy of the Sun', () => {
 		}
 		const sun = { kind: 'body', body: { data: { id: 'naif-10', objectType: ObjectType.STAR } } };
 		expect(climb(sun as never)?.target).toMatchObject({ kind: 'group', slug: CAT_SOLAR_SYSTEM });
+	});
+});
+
+describe('parentCrumb: places', () => {
+	const within = (record: ExtrasolarRecord, parent: number | null): Focusable => {
+		record.metadata.parent = parent;
+		return starFocusable(record);
+	};
+	const climb = (
+		focusable: Focusable,
+		place: PlacePage | null,
+		homeGalaxy: GalaxyPage | null = MILKY_WAY
+	) => parentCrumb(focusable, undefined, null, null, null, undefined, homeGalaxy, place);
+	const virgo = { id: VIRGO, name: 'Virgo Cluster', urlName: 'Virgo Cluster', home: false };
+
+	it('climbs from a galaxy to the group that holds it', () => {
+		expect(climb(within(andromedaRecord(), VIRGO), virgo)).toEqual({
+			label: 'Virgo Cluster',
+			target: { kind: 'focus', id: `x-${VIRGO}`, name: 'Virgo Cluster' }
+		});
+	});
+
+	it('shows a nameless group by its class, with no name in its URL', () => {
+		const group = { id: VIRGO, name: 'Galaxy group', urlName: '', home: false };
+		expect(climb(within(andromedaRecord(), VIRGO), group)).toEqual({
+			label: 'Galaxy group',
+			target: { kind: 'focus', id: `x-${VIRGO}`, name: '' }
+		});
+	});
+
+	it('has no crumb while its place loads, nor the place of the object before', () => {
+		const galaxy = within(andromedaRecord(), VIRGO);
+		expect(climb(galaxy, null)).toBeNull();
+		const before = { id: ANDROMEDA, name: 'Andromeda Galaxy', urlName: '', home: false };
+		expect(climb(galaxy, before)).toBeNull();
+	});
+
+	it('climbs from a cluster of the Milky Way to the galaxy of the Sun', () => {
+		expect(climb(within(tucanaeRecord(), GALAXY), null)).toEqual(galaxyCrumb);
+	});
+
+	it('keeps the view on the galaxy of the Sun before the home galaxy loads', () => {
+		const home = { ...MILKY_WAY, urlName: 'Voie lactée', home: true };
+		expect(climb(within(tucanaeRecord(), GALAXY), home, null)).toEqual(galaxyCrumb);
+	});
+
+	it('is a root where the export names no place above it', () => {
+		expect(climb(within(andromedaRecord(), null), null)).toBeNull();
 	});
 });
 

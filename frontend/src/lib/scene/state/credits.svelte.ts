@@ -70,6 +70,8 @@ export class CreditsStore {
 	skyboxDrawn = $state(true);
 	/** The catalogues behind the starfield, while its stars draw. */
 	stars = $state.raw<readonly ExtrasolarCredit[]>([]);
+	/** The catalogues behind the galaxies, while they draw. */
+	galaxies = $state.raw<readonly ExtrasolarCredit[]>([]);
 	/** The culture and catalogues behind the constellation lines of the map and
 	 *  of the star charts in the drawer, while they draw. */
 	constellations = $state.raw<readonly ExtrasolarCredit[]>([]);
@@ -130,6 +132,10 @@ export class CreditsStore {
 
 	setStars(credits: readonly ExtrasolarCredit[]): void {
 		this.stars = credits;
+	}
+
+	setGalaxies(credits: readonly ExtrasolarCredit[]): void {
+		this.galaxies = credits;
 	}
 
 	/** The constellation layer calls this every frame, so a repeat must not notify. */

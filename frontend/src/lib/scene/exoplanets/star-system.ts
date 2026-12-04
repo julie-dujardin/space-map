@@ -17,11 +17,24 @@
  * the star carries the halo, and the node draws none, also on its own page. A
  * held star that hosts planets takes over its point the same way, and draws in
  * its stead.
+ *
+ * A focused galaxy, star cluster or group of galaxies is a system of the
+ * members that its row lists, with no pairs: it is the centre, and its members
+ * take the tiers of stars on no orbit.
  */
 
 import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
+import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
-import { homeRow } from '#lib/fetch/extrasolar/lookup.ts';
+import {
+	GALAXY_GROUP_SLUG,
+	extrasolarLookup,
+	homeRow,
+	isPlace,
+	memberIds,
+	placeRoot,
+	type ExtrasolarRecord
+} from '#lib/fetch/extrasolar/lookup.ts';
 import type { PlanetIndex } from '#lib/fetch/extrasolar/planets.ts';
 import {
 	loadSystemNodes,
@@ -37,6 +50,7 @@ import { putOnOrbit, takeOffOrbit } from '#lib/scene/position/placement.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
 import { bpRpFromTeff, starCssColour } from '#lib/scene/starfield/colour.ts';
 import { colourBv, gEstimate, starRadiusKm } from '#lib/scene/starfield/record.ts';
+import { EXTRASOLAR_KEPT } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
 import { pxPerRad, systemShown } from '#lib/scene/visibility/system-fade.ts';
@@ -98,8 +112,22 @@ interface DrawnSystem {
 	stars: number[];
 }
 
-/** The rows of the system of `root` and the pairs in them. */
+/** Members of a place that draw with it at most, in the order of its row.
+ *  Each is a body with a label. The plan's bodies are pinned only once all
+ *  of them are in, so they must fit the body LRU together, or the first
+ *  ones, the place itself among them, are gone by then. */
+export const PLACE_MEMBERS = EXTRASOLAR_KEPT / 2;
+
+/** The rows of the system of `root` and the pairs in them. A galaxy, a
+ *  cluster or a group is a system of its members, with no pairs. The galaxy
+ *  of the Sun draws no members. The view is inside it, and its clusters draw
+ *  already. */
 export async function loadStarSystem(root: number): Promise<StarSystemPlan> {
+	const found = await extrasolarLookup.lookup(root);
+	if (found.kind === 'live' && isPlace(found.record)) {
+		const home = (await homeGalaxyId()) === root;
+		return placePlan(found.record, home ? [] : memberIds(found.record).slice(0, PLACE_MEMBERS));
+	}
 	const rows = await loadSystemNodes(root);
 	const nodes = new Map(rows.map((node) => [node.id, node]));
 	const points = systemPointIds(rows[0]?.tree ?? [], rows);
@@ -107,6 +135,20 @@ export async function loadStarSystem(root: number): Promise<StarSystemPlan> {
 	const members = pairs.flatMap(({ node, first, second }) => [node.id, first, second]);
 	const ids = [...new Set([root, ...points, ...members])];
 	return { root, nodes, points, pairs, heldHosts: new Map(), keptLight: new Map(), ids };
+}
+
+function placePlan(record: ExtrasolarRecord, members: number[]): StarSystemPlan {
+	// A group has no point: its members are its light.
+	const own = record.home === GALAXY_GROUP_SLUG ? [] : [record.id];
+	return {
+		root: record.id,
+		nodes: new Map(),
+		points: [...own, ...members],
+		pairs: [],
+		heldHosts: new Map(),
+		keptLight: new Map(),
+		ids: [record.id, ...members]
+	};
 }
 
 /** The points of a system on no drawn orbit, or their held hosts, but for
@@ -535,12 +577,13 @@ export class FocusedStarSystem {
 		if (done) this.undraw(system);
 	}
 
-	/** The system of a focused star, node, held star or planet. */
+	/** The system of a focused star, node, held star or planet, or the place
+	 *  of a focused galaxy, cluster or group. */
 	private rootOf(body: PositionedBody | undefined): number | null {
 		const host = body?.exoplanet?.host;
 		const star = host === undefined ? body : this.ctx.getBody(extrasolarObjectId(host));
 		const record = star?.extrasolar?.record;
-		return record ? systemRoot(record) : null;
+		return record ? (systemRoot(record) ?? placeRoot(record)) : null;
 	}
 
 	private ask(root: number): void {

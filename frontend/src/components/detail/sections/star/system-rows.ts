@@ -21,7 +21,7 @@ import {
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
-import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
+import { formatDeclination, formatRightAscension, starClassLabel } from '#lib/format/star.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
 import { formatUnit, joinParts, sigFigures } from '#lib/format/quantities.ts';
 import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
@@ -44,7 +44,6 @@ import {
 	row,
 	rows,
 	spectralType,
-	starClassLabel,
 	starSections,
 	units,
 	type StarRowEntry,

@@ -14,11 +14,15 @@
 		type Reference,
 		type ReferenceSection
 	} from '#lib/credits/credits-payload.ts';
-	import { referenceRows, starPaperReferences } from '#lib/credits/star-sources.ts';
+	import { referenceRows } from '#lib/credits/star-sources.ts';
 	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
 	import { patchCredits, tileCredit } from '#lib/credits/tile-credit.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
-	import { isPaperCredit, type ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+	import {
+		isGalaxyCredit,
+		isPaperCredit,
+		type ExtrasolarCredit
+	} from '#lib/fetch/extrasolar/files.ts';
 	import { getLocale } from '#lib/host.ts';
 
 	interface Props {
@@ -109,11 +113,13 @@
 		return out;
 	});
 
+	// The galaxy catalogues have their own section, as in the scene's credits.
 	const catalogues = $derived(stars.filter((credit) => !isPaperCredit(credit)));
-	const starPapers = $derived(starPaperReferences(stars));
+	const starCatalogues = $derived(catalogues.filter((credit) => !isGalaxyCredit(credit)));
+	const galaxyCatalogues = $derived(catalogues.filter(isGalaxyCredit));
 
 	function sectionRows(section: ReferenceSection): Reference[] {
-		return referenceRows(credits, section, starPapers);
+		return referenceRows(credits, section, stars);
 	}
 
 	const references = $derived(
@@ -133,7 +139,10 @@
 				{ id: 'orbits', label: m.attribution_section_orbits() },
 				{ id: 'rotation', label: m.attribution_section_rotation() },
 				{ id: 'metadata', label: m.attribution_section_metadata() },
-				...(catalogues.length ? [{ id: 'stars', label: m.attribution_section_stars() }] : [])
+				...(starCatalogues.length ? [{ id: 'stars', label: m.attribution_section_stars() }] : []),
+				...(galaxyCatalogues.length
+					? [{ id: 'galaxies', label: m.attribution_section_galaxies() }]
+					: [])
 			]
 		},
 		{
@@ -174,6 +183,30 @@
 
 {#snippet systemHeader(label: string)}
 	<h4 class="text-xs font-semibold text-foreground mt-3 mb-1">{label}</h4>
+{/snippet}
+
+{#snippet catalogueSection(id: string, label: string, list: readonly ExtrasolarCredit[])}
+	{#if list.length > 0}
+		<section>
+			{@render sectionHeader(id, label)}
+			<ul class="space-y-1">
+				{#each list as credit (credit.source)}
+					<li>
+						{@render link(credit.source, credit.name, credit.organisation)}
+						{#if credit.license}<span class="text-xs text-muted-foreground">
+								· {credit.license}</span
+							>{/if}
+						{#if credit.citation}
+							<div class="text-xs text-muted-foreground mt-0.5">{credit.citation}</div>
+						{/if}
+						{#if credit.attribution}
+							<div class="text-xs text-muted-foreground mt-0.5">{credit.attribution}</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 {/snippet}
 
 {#snippet link(href: string, label: string, sub?: string)}
@@ -313,27 +346,8 @@
 			</ul>
 		</section>
 
-		{#if catalogues.length > 0}
-			<section>
-				{@render sectionHeader('stars', m.attribution_section_stars())}
-				<ul class="space-y-1">
-					{#each catalogues as credit (credit.source)}
-						<li>
-							{@render link(credit.source, credit.name, credit.organisation)}
-							{#if credit.license}<span class="text-xs text-muted-foreground">
-									· {credit.license}</span
-								>{/if}
-							{#if credit.citation}
-								<div class="text-xs text-muted-foreground mt-0.5">{credit.citation}</div>
-							{/if}
-							{#if credit.attribution}
-								<div class="text-xs text-muted-foreground mt-0.5">{credit.attribution}</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
+		{@render catalogueSection('stars', m.attribution_section_stars(), starCatalogues)}
+		{@render catalogueSection('galaxies', m.attribution_section_galaxies(), galaxyCatalogues)}
 	</section>
 
 	<section>

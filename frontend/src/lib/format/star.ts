@@ -5,7 +5,9 @@
  * the way the other panels write a published width.
  */
 
+import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { isPlace, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { ltrIsolate } from './bidi';
 import {
 	errorDecimals,
@@ -124,4 +126,41 @@ export function formatDeclination(decDeg: number, errorMas: number | null): stri
 		signDisplay: 'always'
 	}).format(decDeg < 0 ? -deg : deg);
 	return ltrIsolate(`${degrees}° ${pad(mm, 2)}′ ${pad(ss, 2, d)}″`);
+}
+
+const CLASS_LABELS: Record<string, () => string> = {
+	star: m.star_class_star,
+	pulsar: m.star_class_pulsar,
+	'binary pulsar': m.star_class_binary_pulsar,
+	magnetar: m.star_class_magnetar,
+	'white dwarf': m.star_class_white_dwarf,
+	'brown dwarf': m.exoplanet_class_brown_dwarf,
+	'binary star': m.star_class_binary_star,
+	'multiple star': m.star_class_multiple_star,
+	'black hole': m.star_class_black_hole,
+	galaxy: m.galaxy_class,
+	'globular cluster': m.cluster_class_globular,
+	'open cluster': m.cluster_class_open,
+	'moving group': m.cluster_class_moving_group,
+	'stellar association': m.cluster_class_stellar_association,
+	'OB association': m.cluster_class_ob_association,
+	'star cluster': m.cluster_class_star_cluster,
+	'galaxy group': m.galaxy_group_class_group,
+	'galaxy cluster': m.galaxy_group_class_cluster,
+	supercluster: m.galaxy_group_class_supercluster,
+	'galaxy association': m.galaxy_group_class_association
+};
+
+/** The class a Metadata row names, in words. */
+export function starClassLabel(cls: string | null): string {
+	return (cls && CLASS_LABELS[cls]?.()) || (cls ?? '');
+}
+
+/** What the drawer and its breadcrumb call a record while, or where, its page
+ *  has no name: its Metadata name, else a place's class ("Galaxy group"), else
+ *  its ID. Never a page name: the URL of a page with no name has none. */
+export function recordName(record: ExtrasolarRecord): string {
+	const { name, class: cls } = record.metadata;
+	if (name) return name;
+	return isPlace(record) ? starClassLabel(cls) : String(record.id);
 }

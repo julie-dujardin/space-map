@@ -6,6 +6,8 @@ import {
 	galaxyRecord
 } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
 import { catalogueCounts, galaxyRow } from '#lib/fetch/extrasolar/galaxies.ts';
+import { ANDROMEDA_MEMBERS, andromedaRecord } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
+import { memberIds } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	CAT_PLANETARY_SYSTEMS,
 	CAT_SOLAR_SYSTEM,
@@ -15,6 +17,7 @@ import {
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import type { StarSection } from '../star/star-rows';
 import { HOME_GALAXY_TILES, galaxySections, galaxyStats, galaxyWorks } from './galaxy-rows';
+import { magnitudeValue } from './place-rows';
 
 /** The text without its bidi isolates and word joiners, with plain spaces. */
 const CONTROLS = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
@@ -24,7 +27,7 @@ const BIDI_MARKS = new RegExp('[\\u200e\\u200f\\u061c]');
 
 const row = () => galaxyRow(galaxyRecord());
 const counts = () => catalogueCounts(ABOUT_KINDS);
-const sections = () => galaxySections(row(), MILKY_WAY_ENTRY, counts());
+const sections = () => galaxySections(row(), MILKY_WAY_ENTRY, { home: true, counts: counts() });
 
 /** The rows of a section as label, value and note. */
 function rowsOf(all: StarSection[], key: string): [string, string, string?][] {
@@ -216,18 +219,20 @@ describe('the sections of a galaxy', () => {
 
 	it('put the groups of the galaxy under its classification, not under its discovery', () => {
 		const groups = [{ name: 'Milky Way subgroup' }, { name: 'Local Group' }];
-		const all = galaxySections(row(), MILKY_WAY_ENTRY, null, groups);
+		const all = galaxySections(row(), MILKY_WAY_ENTRY, { home: true, partOf: groups });
 		expect(all.find((s) => s.key === 'classification')?.rows.at(-1)).toEqual({
 			label: 'part of',
 			value: '',
 			entities: groups
 		});
 		// With no other row, the groups still have their section.
-		expect(galaxySections(null, null, null, groups).map((s) => s.key)).toEqual(['classification']);
+		expect(galaxySections(null, null, { partOf: groups }).map((s) => s.key)).toEqual([
+			'classification'
+		]);
 	});
 
 	it('leave out the catalogue for a galaxy whose objects it does not hold', () => {
-		const keys = galaxySections(row(), MILKY_WAY_ENTRY).map((s) => s.key);
+		const keys = galaxySections(row(), MILKY_WAY_ENTRY, { home: true }).map((s) => s.key);
 		expect(keys).not.toContain('catalogue');
 	});
 
@@ -236,19 +241,19 @@ describe('the sections of a galaxy', () => {
 			references: MILKY_WAY_ENTRY.references,
 			facts: { age: MILKY_WAY_ENTRY.facts!.age }
 		};
-		expect(galaxySections(row(), entry).map((s) => s.key)).toEqual([
+		expect(galaxySections(row(), entry, { home: true }).map((s) => s.key)).toEqual([
 			'classification',
 			'mass',
 			'population',
 			'position'
 		]);
-		expect(rowsOf(galaxySections(row(), entry), 'population')).toEqual([
+		expect(rowsOf(galaxySections(row(), entry, { home: true }), 'population')).toEqual([
 			['Star formation rate', '1.65 ± 0.19 M☉/yr', undefined]
 		]);
 	});
 
 	it('show the row of a galaxy with no entry, and nothing where the row is barred', () => {
-		expect(rowsOf(galaxySections(row(), null), 'classification')).toEqual([
+		expect(rowsOf(galaxySections(row(), null, { home: true }), 'classification')).toEqual([
 			['Morphological type', 'SAB(rs)bc', undefined]
 		]);
 		expect(galaxySections(null, null)).toEqual([]);
@@ -258,7 +263,7 @@ describe('the sections of a galaxy', () => {
 		const bare = MILKY_WAY_COLUMNS.filter(
 			({ name }) => !name.endsWith('_lower') && !name.endsWith('_upper')
 		);
-		const all = galaxySections(galaxyRow(galaxyRecord(bare)), null);
+		const all = galaxySections(galaxyRow(galaxyRecord(bare)), null, { home: true });
 		expect(rowsOf(all, 'mass')).toEqual([
 			['Total mass', '1.08×10¹² M☉', undefined],
 			['Stellar mass', '5.04×10¹⁰ M☉', undefined]
@@ -271,9 +276,72 @@ describe('the sections of a galaxy', () => {
 	});
 });
 
+describe('a galaxy of the catalogues', () => {
+	const andromeda = () => galaxyRow(andromedaRecord());
+
+	it('lists its satellites and star clusters in the order of its Redshift row', () => {
+		expect(memberIds(andromedaRecord())).toEqual(ANDROMEDA_MEMBERS);
+	});
+
+	it('has its distance, its shape and its brightness', () => {
+		const all = galaxySections(andromeda(), null);
+		expect(all.map((s) => s.key)).toEqual([
+			'classification',
+			'distance',
+			'structure',
+			'brightness',
+			'position'
+		]);
+		expect(rowsOf(all, 'distance')).toEqual([
+			['Distance', '2.495 ± 0.036 Mly', undefined],
+			['Method', 'Cepheid variables', undefined],
+			['Light travel time', '2.5 Ma', undefined],
+			['Redshift', '-0.001001 ± 0.000013', 'heliocentric']
+		]);
+		expect(rowsOf(all, 'structure')).toEqual([
+			['Apparent diameter', '191′', undefined],
+			['Axis ratio', '0.32', undefined],
+			['Inclination', '77°', undefined],
+			['Position angle', '35°', undefined]
+		]);
+		expect(rowsOf(all, 'brightness')).toEqual([
+			['Apparent magnitude (V)', '3.44 ± 0.04', undefined],
+			['Infrared magnitude (W1)', '0.72 ± 0.02', "Misses part of the galaxy's light"]
+		]);
+	});
+
+	it('spells out a distance in millions of light years, and when its light left', () => {
+		const rows = galaxySections(andromeda(), null).find((s) => s.key === 'distance')!.rows;
+		expect(rows.map((r) => r.tooltip && plain(r.tooltip))).toEqual([
+			'2.495 ± 0.036 million light years',
+			undefined,
+			'2.5 million years ago',
+			undefined
+		]);
+	});
+
+	it('has a distance card before its type', () => {
+		const cards = galaxyStats(andromeda(), null).flat();
+		expect(cards.map((c) => [c.label, plain(c.value)])).toEqual([
+			['Distance', '2.5 Mly'],
+			['Type', 'SA(s)b']
+		]);
+	});
+
+	it('gives the galaxy of the Sun the distance to its centre, and no distance of its own', () => {
+		const keys = galaxySections(row(), MILKY_WAY_ENTRY, { home: true }).map((s) => s.key);
+		expect(keys).not.toContain('distance');
+		const away = galaxySections(row(), MILKY_WAY_ENTRY);
+		expect(rowsOf(away, 'distance')[0]).toEqual(['Distance', '27,000 ly', undefined]);
+		expect(rowsOf(away, 'position').map(([label]) => label)).not.toContain(
+			'Distance to the centre'
+		);
+	});
+});
+
 describe('the works of a galaxy', () => {
 	it('lists each cited work once', () => {
-		const works = galaxyWorks(row(), MILKY_WAY_ENTRY);
+		const works = galaxyWorks(row(), MILKY_WAY_ENTRY, true);
 		const shorts = works.map((work) => work.short);
 		expect(new Set(shorts).size).toBe(shorts.length);
 		expect(shorts).toHaveLength(20);
@@ -282,7 +350,7 @@ describe('the works of a galaxy', () => {
 	});
 
 	it('lists the works of every column group and every fact of the entry', () => {
-		const urls = new Set(galaxyWorks(row(), MILKY_WAY_ENTRY).map((work) => work.url));
+		const urls = new Set(galaxyWorks(row(), MILKY_WAY_ENTRY, true).map((work) => work.url));
 		const cited = [
 			...Object.values(MILKY_WAY_ENTRY.references ?? {}).flatMap((works) => works ?? []),
 			...Object.values(MILKY_WAY_ENTRY.facts ?? {}).flatMap((fact) => fact?.references ?? [])
@@ -293,7 +361,7 @@ describe('the works of a galaxy', () => {
 
 	it('leaves out the works of a fact with no row', () => {
 		const entry = { facts: { age: MILKY_WAY_ENTRY.facts!.age } };
-		expect(galaxyWorks(row(), entry).map((work) => work.short)).toEqual(['Xiang & Rix 2022']);
+		expect(galaxyWorks(row(), entry, true).map((work) => work.short)).toEqual(['Xiang & Rix 2022']);
 	});
 });
 
@@ -315,7 +383,7 @@ describe('the age tooltip of a galaxy', () => {
 
 describe('the cards of a galaxy', () => {
 	it('are one row of three: its stars as an estimate, its width and its type', () => {
-		const rows = galaxyStats(row(), MILKY_WAY_ENTRY);
+		const rows = galaxyStats(row(), MILKY_WAY_ENTRY, true);
 		expect(rows.map((cards) => cards.map((c) => [c.label, plain(c.value), c.note]))).toEqual([
 			[
 				['Stars', '100–200B', 'estimated'],
@@ -355,7 +423,7 @@ describe('the cards of a galaxy', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ar');
 		try {
-			const cards = galaxyStats(row(), MILKY_WAY_ENTRY).flat();
+			const cards = galaxyStats(row(), MILKY_WAY_ENTRY, true).flat();
 			const [LRI, FSI, PDI] = [0x2066, 0x2068, 0x2069].map((code) => String.fromCharCode(code));
 			// The word is outside the isolate of the figures, so it follows them in reading order.
 			expect(cards[0].value).toBe(`${FSI}${LRI}100–\u2060200${PDI}\u00a0مليار${PDI}`);
@@ -366,7 +434,7 @@ describe('the cards of a galaxy', () => {
 	});
 
 	it('are the type alone for a galaxy with no entry', () => {
-		const rows = galaxyStats(row(), null);
+		const rows = galaxyStats(row(), null, true);
 		expect(rows.map((cards) => cards.map((c) => c.label))).toEqual([['Type']]);
 	});
 
@@ -384,5 +452,15 @@ describe('the tiles of the galaxy of the Sun', () => {
 			CAT_PLANETARY_SYSTEMS
 		]);
 		expect(HOME_GALAXY_TILES.length % 2).toBe(0);
+	});
+});
+
+describe('a magnitude', () => {
+	it('reads to the hundredth, as a star does, with its error where the error reaches that digit', () => {
+		expect(plain(magnitudeValue(0.1654, 0.0029))).toBe('0.17');
+		expect(plain(magnitudeValue(3.44, 0.04))).toBe('3.44 ± 0.04');
+		expect(plain(magnitudeValue(12.3, 0.15))).toBe('12.30 ± 0.15');
+		expect(plain(magnitudeValue(31.048, 0.008))).toBe('31.05 ± 0.01');
+		expect(plain(magnitudeValue(9.5, null))).toBe('9.50');
 	});
 });

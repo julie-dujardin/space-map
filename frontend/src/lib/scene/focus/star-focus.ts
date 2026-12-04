@@ -3,6 +3,7 @@ import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { pointOf } from '#lib/fetch/extrasolar/systems.ts';
 import {
+	GALAXY_GROUP_SLUG,
 	POPULATION_SLUG,
 	SYSTEM_SLUG,
 	astrometricOrbit,
@@ -10,6 +11,9 @@ import {
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { clusterRow, clusterSize } from '#lib/fetch/extrasolar/clusters.ts';
+import { groupSize } from '#lib/fetch/extrasolar/groups.ts';
+import { cartesianToSpherical } from '#lib/math/spherical.ts';
 import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
 import { planeView } from '#lib/scene/exoplanets/view.ts';
 import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
@@ -30,18 +34,47 @@ export const STAR_VIEW_DISTANCE = 1e4;
  *  60 kpc. The disc of the Milky Way then fits the width of a phone screen. */
 export const GALAXY_VIEW_DISTANCE = 6e4 * PC_SCENE;
 
+/** The camera's distance from a framed star cluster, in its radii
+ *  (`clusterSize`): the core fills the middle of the screen, the halo the rest. */
+const CLUSTER_FRAMES = 15;
+/** The radius of a cluster that gives none, pc. */
+const CLUSTER_SIZE = 5;
+
+/** The camera's distance from a framed group, in its radii (`groupSize`): the
+ *  radius fills about half the height of the screen. */
+const GROUP_FRAMES = 3;
+/** The radius of a group that gives none, pc. */
+const GROUP_SIZE = 1e6;
+
 /** The camera place that frames an extrasolar object with no planetary system
  *  to show. A star has a distance only. A galaxy is seen from above the
- *  Galactic plane, the one plane of a disc that the scene knows. */
+ *  Galactic plane, the one plane of a disc that the scene knows. A star
+ *  cluster is framed by its size, and a group of galaxies by its size from the
+ *  side of the Sun, so that its members spread out as the sky shows them. */
 export function extrasolarView(body: PositionedBody): {
 	distance: number;
 	latitude?: number;
 	longitude?: number;
 } {
 	const extrasolar = body.extrasolar;
-	if (!extrasolar?.scene || !isGalaxy(extrasolar.record)) return { distance: STAR_VIEW_DISTANCE };
-	const pole = galacticNorthVector();
-	return planeView(extrasolar.scene, [pole.x, pole.y, pole.z], GALAXY_VIEW_DISTANCE);
+	const scene = extrasolar?.scene;
+	if (!extrasolar || !scene) return { distance: STAR_VIEW_DISTANCE };
+	const { record } = extrasolar;
+	if (isGalaxy(record)) {
+		const pole = galacticNorthVector();
+		return planeView(scene, [pole.x, pole.y, pole.z], GALAXY_VIEW_DISTANCE);
+	}
+	if (record.home === GALAXY_GROUP_SLUG) {
+		const sun = cartesianToSpherical([-scene[0], -scene[1], -scene[2]], [0, 0, 0]);
+		const distance = GROUP_FRAMES * (groupSize(record) ?? GROUP_SIZE) * PC_SCENE;
+		return { distance, latitude: sun.latitude, longitude: sun.longitude };
+	}
+	if (record.home === POPULATION_SLUG) {
+		const cluster = clusterRow(record);
+		const size = (cluster && clusterSize(cluster)) ?? CLUSTER_SIZE;
+		return { distance: CLUSTER_FRAMES * size * PC_SCENE };
+	}
+	return { distance: STAR_VIEW_DISTANCE };
 }
 
 /** The starfield draws extrasolar bodies at their catalogue positions. A
@@ -49,8 +82,10 @@ export function extrasolarView(body: PositionedBody): {
  *  nothing, and has no radius for the camera to frame: a held star takes its
  *  radius where its system draws it (`holdStarSystem`). A galaxy or a star
  *  cluster is at its adopted distance, and its point is its row of a render
- *  tree, found by place and class. The Metadata row gives the radius and says
- *  whether the object bundles hold a localized entry. */
+ *  tree, found by place and class. A group of galaxies is at its adopted
+ *  distance too, but no tree draws it: its members are its light. The
+ *  Metadata row gives the radius and says whether the object bundles hold a
+ *  localized entry. */
 export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
 	const home = homeRow(record);
 	const orbit = astrometricOrbit(record);
@@ -59,9 +94,10 @@ export function makeStarBody(record: ExtrasolarRecord): PositionedBody {
 		: record.home === POPULATION_SLUG
 			? 'star_cluster'
 			: undefined;
-	const star = home !== null && rowClass === undefined;
-	const place = home && (rowClass ? adoptedPlace(home) : starPlace(home, orbit));
-	const pointless = record.home === SYSTEM_SLUG;
+	const group = record.home === GALAXY_GROUP_SLUG;
+	const star = home !== null && rowClass === undefined && !group;
+	const place = home && (star ? starPlace(home, orbit) : adoptedPlace(home));
+	const pointless = record.home === SYSTEM_SLUG || group;
 	const radiusKm = pointless || rowClass !== undefined ? null : starRadiusKm(record.metadata);
 	const data: BodyData = {
 		id: extrasolarObjectId(record.id),

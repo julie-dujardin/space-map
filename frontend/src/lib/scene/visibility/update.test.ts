@@ -15,6 +15,11 @@ import {
 } from 'three';
 import { ObjectType } from '#lib/types/objects.ts';
 import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import {
+	andromedaRecord,
+	tucanaeRecord,
+	virgoRecord
+} from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { pointSourceRecord } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { makeStarBody } from '../focus/star-focus';
@@ -137,8 +142,11 @@ describe('the halo of an extrasolar object', () => {
 		expect(focused(pointSourceRecord([])).visible).toBe(true);
 	});
 
-	it('does not show on a galaxy, which the glow draws', () => {
-		expect(focused(galaxyRecord()).visible).toBe(false);
+	it('shows on a galaxy, a star cluster and a group of galaxies, as on a star', () => {
+		expect(focused(galaxyRecord()).visible).toBe(true);
+		expect(focused(andromedaRecord()).visible).toBe(true);
+		expect(focused(tucanaeRecord()).visible).toBe(true);
+		expect(focused(virgoRecord()).visible).toBe(true);
 	});
 });
 

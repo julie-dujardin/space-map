@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	CELL_COUNT,
+	cellCentre,
 	cellOf,
 	decodeId,
 	extrasolarIdOf,
@@ -96,5 +97,28 @@ describe('extrasolar IDs', () => {
 		['x-27424668-b-1-b-2']
 	])('reads no planet in %j', (id) => {
 		expect(planetOfObjectId(id)).toBeNull();
+	});
+});
+
+describe('cellCentre', () => {
+	// cdshealpix 0.9 `healpix_to_lonlat(cell, 10)`.
+	it.each([
+		[0, 45.0, 0.037301942422267316],
+		[1048575, 45.0, 89.95431463934247],
+		[4206649, 359.9560546875, -35.13611463511055],
+		[5000000, 4.5703125, 7.519255119993595],
+		[9000000, 43.92107892107892, -42.95881372269356],
+		[9166385, 24.6533203125, -23.561899586072027],
+		[12582911, 315.0, -0.037301942422267316]
+	])('puts cell %i at RA %f, Dec %f', (cell, ra, dec) => {
+		const centre = cellCentre(cell);
+		expect(centre.ra).toBeCloseTo(ra, 9);
+		expect(centre.dec).toBeCloseTo(dec, 9);
+	});
+
+	it('puts the cell of M 31 within 3′ of it', () => {
+		const { ra, dec } = cellCentre(693520);
+		expect(Math.abs(ra - 10.6847) * Math.cos((dec * Math.PI) / 180)).toBeLessThan(0.05);
+		expect(Math.abs(dec - 41.26875)).toBeLessThan(0.05);
 	});
 });

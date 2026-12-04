@@ -18,6 +18,7 @@ export interface CoreMessages {
 	attribution_orbits: () => string;
 	attribution_imagery: () => string;
 	attribution_stars: () => string;
+	attribution_galaxies: () => string;
 	attribution_constellations: () => string;
 	attribution_section_skybox: () => string;
 	attribution_galaxy: () => string;
@@ -100,6 +101,7 @@ const DEFAULT_HOST: Host = {
 		attribution_orbits: () => 'Orbits',
 		attribution_imagery: () => 'Imagery',
 		attribution_stars: () => 'Stars',
+		attribution_galaxies: () => 'Galaxies',
 		attribution_constellations: () => 'Constellations',
 		attribution_section_skybox: () => 'Star map',
 		attribution_galaxy: () => 'Milky Way',

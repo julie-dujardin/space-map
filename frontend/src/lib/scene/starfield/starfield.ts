@@ -74,6 +74,7 @@ import {
 	fetchExtrasolarFile,
 	fetchExtrasolarMetadata,
 	inSceneCredits,
+	isGalaxyCredit,
 	type ExtrasolarCredit,
 	type ExtrasolarMetadata,
 	type ExtrasolarTree
@@ -989,6 +990,7 @@ export class StarfieldSystem {
 	private gx: TreeWalk | null = null;
 	private readonly exactGain = { value: 0 };
 	private credits: ExtrasolarCredit[] = [];
+	private galaxyCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private dustCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private mergedCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private readonly retries = new RetryBackoff<string>(() => this.markDirty());
@@ -1437,10 +1439,16 @@ export class StarfieldSystem {
 		const view = new ViewCone(camera);
 		let adds = ADDS_PER_FRAME;
 		for (const walk of this.walks) adds -= walk.applyFades(dtMs, view, focus, adds);
-		const drawing =
-			this.walks.some((walk) => walk.group.visible && walk.drawn.size > 0) ||
-			(this.exactGroup.visible && this.exact.size > 0);
-		this.updateDust(cam, drawing, nowMs, dtMs);
+		// An exact star with no walk is a star; a galaxy's or a cluster's is the gx tree's.
+		let drawing = this.walkDraws(this.mw);
+		let drawingGalaxies = this.walkDraws(this.gx);
+		if (this.exactGroup.visible) {
+			for (const exact of this.exact.values()) {
+				if (exact.walk !== null && exact.walk === this.gx) drawingGalaxies = true;
+				else drawing = true;
+			}
+		}
+		this.updateDust(cam, drawing || drawingGalaxies, nowMs, dtMs);
 		this.glow?.update({
 			camera,
 			at: cam,
@@ -1456,6 +1464,7 @@ export class StarfieldSystem {
 			dtMs
 		});
 		this.ctx.credits.setStars(drawing ? this.sceneCredits() : NO_CREDITS);
+		this.ctx.credits.setGalaxies(drawingGalaxies ? this.galaxyCredits : NO_CREDITS);
 		this.ctx.credits.setGalaxyModel(this.glow?.modelInView ?? false);
 	}
 
@@ -1513,6 +1522,10 @@ export class StarfieldSystem {
 			if (node.children.some((child) => child.data)) continue;
 			walk.release(node);
 		}
+	}
+
+	private walkDraws(walk: TreeWalk | null): boolean {
+		return walk !== null && walk.group.visible && walk.drawn.size > 0;
 	}
 
 	/** The Milky Way's point takes its share by the camera's distance from the
@@ -1718,7 +1731,9 @@ export class StarfieldSystem {
 				this.noStars();
 				return;
 			}
-			this.credits = meta.credits.filter(inSceneCredits);
+			const shown = meta.credits.filter(inSceneCredits);
+			this.credits = shown.filter((credit) => !isGalaxyCredit(credit));
+			this.galaxyCredits = shown.filter(isGalaxyCredit);
 			this.drawable = 'yes';
 			this.markDirty();
 			if (this.gx && meta.home_galaxy !== undefined) {

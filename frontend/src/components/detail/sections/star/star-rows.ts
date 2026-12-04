@@ -89,6 +89,8 @@ export interface StarRowEntry {
 	dot?: string;
 	/** Objects, linked, in place of the value. */
 	entities?: EntityRef[];
+	/** The label is a catalogue's name, kept as written: "eRASS1". */
+	labelIsName?: true;
 }
 
 export interface StarSection {
@@ -115,7 +117,38 @@ const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
 	'star-system/wds': { label: m.star_xid_wds },
 	'atnf/psrcat': { label: m.star_xid_atnf, prefix: 'PSR' },
 	'mcgill/magnetar': { label: m.star_xid_mcgill },
-	'gpps/number': { label: m.star_xid_gpps }
+	'gpps/number': { label: m.star_xid_gpps },
+	'pgc/leda': { label: m.star_xid_pgc, prefix: 'PGC' },
+	'pgc-group/1pgc': { label: m.star_xid_1pgc },
+	'pgc-association/1pgc': { label: m.star_xid_1pgc },
+	'lvdb/key': { label: m.star_xid_lvdb },
+	'lvg/name': { label: m.star_xid_lvg },
+	'hecate/pgc': { label: m.star_xid_hecate },
+	'cosmicflows-4/pgc': { label: m.star_xid_cosmicflows },
+	'ned-lvs/name': { label: m.star_xid_ned_lvs },
+	'desi/targetid': { label: m.star_xid_desi },
+	'sdss/specobjid': { label: m.star_xid_sdss },
+	'tempel-group/2017': { label: m.star_xid_tempel },
+	'tempel-galaxy/2017': { label: m.star_xid_tempel },
+	'aco/1989': { label: m.star_xid_abell },
+	'mscc-cluster/2014': { label: m.star_xid_mscc },
+	'mcxc/ii': { label: m.star_xid_mcxc },
+	'psz2/2016': { label: m.star_xid_psz2 },
+	'erass1/dr1': { label: m.star_xid_erass1 },
+	'mscc/2014': { label: m.star_xid_mscc },
+	'sscc/2014': { label: m.star_xid_sscc },
+	'einasto-scl/2001': { label: m.star_xid_einasto },
+	// A catalogue whose release is a version: any release.
+	baumgardt: { label: m.star_xid_baumgardt },
+	'harris/2010': { label: m.star_xid_harris },
+	'hunt-reffert-clusters/2024': { label: m.star_xid_hunt_reffert },
+	mocadb: { label: m.star_xid_mocadb },
+	ucc: { label: m.star_xid_ucc },
+	'quintana/2026': { label: m.star_xid_quintana },
+	'wright/2020': { label: m.star_xid_wright },
+	'bica/2008': { label: m.star_xid_bica_2008 },
+	'bica/2020': { label: m.star_xid_bica_2020 },
+	'bologna-rbc': { label: m.star_xid_bologna }
 };
 
 /** The catalogues that join the Point source row hold their ids in its columns.
@@ -154,18 +187,24 @@ const SIMBAD_TYPE_PREFIX = /^(?:[A-Za-z]*\*+|NAME) /;
 const LINKED_CATALOGUES = new Set(['wikidata']);
 const CATALOGUE_ORDER = Object.keys(CATALOGUES);
 
+/** The CATALOGUES key of a cross-id: its release's, else its catalogue's. */
+function catalogueKey(x: CrossId): string | undefined {
+	const key = `${x.catalogue}/${x.release}`;
+	return key in CATALOGUES ? key : x.catalogue in CATALOGUES ? x.catalogue : undefined;
+}
+
 /** Shown catalogues come first, in CATALOGUES order. */
 function catalogueRank(x: CrossId): number {
-	const rank = CATALOGUE_ORDER.indexOf(`${x.catalogue}/${x.release}`);
-	return rank < 0 ? CATALOGUE_ORDER.length : rank;
+	const key = catalogueKey(x);
+	return key === undefined ? CATALOGUE_ORDER.length : CATALOGUE_ORDER.indexOf(key);
 }
 
 function crossIdRow(x: CrossId): StarRowEntry | null {
-	const key = `${x.catalogue}/${x.release}`;
-	if (HIDDEN_CATALOGUES.has(key)) return null;
-	const catalogue = CATALOGUES[key];
+	if (HIDDEN_CATALOGUES.has(`${x.catalogue}/${x.release}`)) return null;
+	const key = catalogueKey(x);
+	const catalogue = key === undefined ? undefined : CATALOGUES[key];
 	if (!catalogue) return { label: `${x.catalogue} ${x.release}`, value: x.catalogueId };
-	return { label: catalogue.label(), value: x.catalogueId };
+	return { label: catalogue.label(), value: x.catalogueId, labelIsName: true };
 }
 
 /** Catalogue identifiers shown with the object's other links. */
@@ -191,7 +230,8 @@ export function starLinks(record: ExtrasolarRecord): { href: string; label: stri
 		...record.metadata.crossIds
 			.toSorted((a, b) => catalogueRank(a) - catalogueRank(b))
 			.map((x) => {
-				const prefix = CATALOGUES[`${x.catalogue}/${x.release}`]?.prefix;
+				const key = catalogueKey(x);
+				const prefix = key === undefined ? undefined : CATALOGUES[key].prefix;
 				return prefix && `${prefix} ${x.catalogueId}`;
 			}),
 		...JOINED_IDS.map(([column, , simbad]) => {
@@ -207,24 +247,6 @@ export function starLinks(record: ExtrasolarRecord): { href: string; label: stri
 export function starAliases(record: ExtrasolarRecord): string[] {
 	const name = pointSource(record)?.text('host_name');
 	return name && name !== record.metadata.name ? [name] : [];
-}
-
-const CLASS_LABELS: Record<string, () => string> = {
-	star: m.star_class_star,
-	pulsar: m.star_class_pulsar,
-	'binary pulsar': m.star_class_binary_pulsar,
-	magnetar: m.star_class_magnetar,
-	'white dwarf': m.star_class_white_dwarf,
-	'brown dwarf': m.exoplanet_class_brown_dwarf,
-	'binary star': m.star_class_binary_star,
-	'multiple star': m.star_class_multiple_star,
-	'black hole': m.star_class_black_hole,
-	galaxy: m.galaxy_class
-};
-
-/** The class a Metadata row names, in words. */
-export function starClassLabel(cls: string | null): string {
-	return (cls && CLASS_LABELS[cls]?.()) || (cls ?? '');
 }
 
 export function units() {

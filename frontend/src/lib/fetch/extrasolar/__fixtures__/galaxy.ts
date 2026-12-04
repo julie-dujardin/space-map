@@ -136,6 +136,7 @@ export function galaxyRecord(columns: ColumnSpec[] = MILKY_WAY_COLUMNS): Extraso
 			],
 			mask: 16,
 			system: null,
+			parent: null,
 			families: 0n,
 			familiesEstimated: 0n,
 			spectralType: null,

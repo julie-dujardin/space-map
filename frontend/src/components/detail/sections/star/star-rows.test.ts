@@ -13,11 +13,11 @@ import type { StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import { STAR } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
+import { starClassLabel } from '#lib/format/star.ts';
 import { starMass } from '#lib/scene/starfield/record.ts';
 import {
 	meanDensityRow,
 	starAliases,
-	starClassLabel,
 	starIdentifiers,
 	starLinks,
 	starSections,
@@ -189,6 +189,7 @@ describe("a star's identifiers", () => {
 				],
 				mask: 2,
 				system: null,
+				parent: null,
 				families: 0n,
 				familiesEstimated: 0n,
 				radius: null,
@@ -210,6 +211,32 @@ describe("a star's identifiers", () => {
 				href: 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Gaia%20DR3%205940106041452150272',
 				label: 'SIMBAD'
 			}
+		]);
+	});
+
+	it('name the catalogues of a galaxy and of a cluster, a versioned one by any release', () => {
+		const record = {
+			...galaxyRecord(),
+			metadata: {
+				...galaxyRecord().metadata,
+				crossIds: [
+					{ catalogue: 'cosmicflows-4', release: 'pgc', catalogueId: '2557' },
+					{ catalogue: 'lvg', release: 'name', catalogueId: 'MESSIER031' },
+					{ catalogue: 'ned-lvs', release: 'name', catalogueId: 'MESSIER 031' },
+					{ catalogue: 'pgc', release: 'leda', catalogueId: '2557' },
+					{ catalogue: 'ucc', release: '270101', catalogueId: 'UBC 1' }
+				]
+			}
+		};
+		expect(starIdentifiers(record).map((r) => [r.label, r.value])).toEqual([
+			['PGC', '2557'],
+			['LVG', 'MESSIER031'],
+			['Cosmicflows-4', '2557'],
+			['NED-LVS', 'MESSIER 031'],
+			['UCC', 'UBC 1']
+		]);
+		expect(starLinks(record).map((l) => l.href)).toEqual([
+			'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=PGC%202557'
 		]);
 	});
 });

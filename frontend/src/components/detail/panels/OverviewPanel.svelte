@@ -28,6 +28,7 @@
 	import type { LineupHero } from '../charts/lineup-hero.svelte';
 	import type { PlanetarySystemState } from '../charts/planetary-system.svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import { formatNumber } from '#lib/format/quantities.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import StatCardRow from '../sections/kit/StatCardRow.svelte';
 	import StarSections from '../sections/star/StarSections.svelte';
@@ -49,6 +50,10 @@
 		galaxyStats,
 		galaxyWorks
 	} from '../sections/galaxy/galaxy-rows';
+	import { clusterSections, clusterStats } from '../sections/cluster/cluster-rows';
+	import { groupSections, groupStats } from '../sections/group/group-rows';
+	import Section from '../sections/kit/Section.svelte';
+	import PaginatedMemberList from '../members/PaginatedMemberList.svelte';
 	import PlanetSections from '../sections/planet/PlanetSections.svelte';
 	import {
 		planetAliases,
@@ -60,12 +65,14 @@
 	import SystemPlanets from '../members/SystemPlanets.svelte';
 	import {
 		citationCredits,
-		paperCredits,
+		galaxyCredits,
 		planetCatalogueCredits,
 		planetCredits,
 		starCredits
 	} from '#lib/credits/star-sources.ts';
-	import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+	import { isPlace, memberIds, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+	import { clusterRow, isCluster } from '#lib/fetch/extrasolar/clusters.ts';
+	import { groupRow, isGalaxyGroup } from '#lib/fetch/extrasolar/groups.ts';
 	import {
 		extrasolarAllowed,
 		fetchExtrasolarMetadata,
@@ -176,6 +183,11 @@
 	// A galaxy's home row is its Redshift row, null where the host may not show it.
 	let isGalaxyPage = $derived(!!star && isGalaxy(star));
 	let galaxy = $derived(star ? galaxyRow(star) : null);
+	let cluster = $derived(star && isCluster(star) ? clusterRow(star) : null);
+	let galaxyGroup = $derived(star && isGalaxyGroup(star) ? groupRow(star) : null);
+	// A galaxy, a cluster or a group of galaxies: its catalogue rows, not a star's.
+	let place = $derived(!!star && isPlace(star));
+	let placeMembers = $derived(star && place ? memberIds(star) : []);
 
 	// A star's system file lists its planets. The export metadata names the
 	// catalogues behind a planet and behind the charts of the Planets page, and
@@ -204,15 +216,23 @@
 	});
 	let starCards = $derived.by(() => {
 		if (!star) return [];
-		if (isGalaxyPage) return galaxyStats(galaxy, data?.global ?? null);
+		if (isGalaxyPage) return galaxyStats(galaxy, data?.global ?? null, isHomeGalaxy);
+		if (isCluster(star)) return clusterStats(cluster);
+		if (isGalaxyGroup(star)) return groupStats(galaxyGroup);
 		return systemRow ? systemStats(star, systemRow, planetCount) : starStats(star);
 	});
 	let starPanelSections = $derived.by(() => {
 		if (!star) return [];
 		if (isGalaxyPage) {
 			const groups = data?.localized?.part_of;
-			return galaxySections(galaxy, data?.global ?? null, homeCounts, groups);
+			return galaxySections(galaxy, data?.global ?? null, {
+				home: isHomeGalaxy,
+				counts: homeCounts,
+				partOf: groups
+			});
 		}
+		if (isCluster(star)) return clusterSections(cluster);
+		if (isGalaxyGroup(star)) return groupSections(galaxyGroup);
 		return systemRow
 			? systemSections(star, systemRow, system)
 			: starSections(star, { structure: starStructure });
@@ -358,8 +378,9 @@
 			);
 		}
 		out.push(...figureCredits);
-		if (star && isGalaxyPage) {
-			out.push(...paperCredits(galaxyWorks(galaxy, data?.global ?? null)));
+		if (star && place) {
+			const works = isGalaxyPage ? galaxyWorks(galaxy, data?.global ?? null, isHomeGalaxy) : [];
+			out.push(...galaxyCredits(star, works));
 		} else if (star) {
 			const nodes = system ? [...system.nodes.values()] : citedNodes;
 			const measured = systemRow?.star
@@ -490,6 +511,15 @@
 			/>
 		{:else if star}
 			<StarSections sections={starPanelSections} />
+			{#if placeMembers.length > 0}
+				<Section title={m.group_stat_members()} titleMeta={formatNumber(placeMembers.length)}>
+					<PaginatedMemberList
+						source={{ kind: 'ids', key: String(star.id), ids: placeMembers }}
+						totalCount={placeMembers.length}
+						fallback={[]}
+					/>
+				</Section>
+			{/if}
 			<Discovery global={data?.global ?? null} localized={discoveryText} shown={systemRefs} />
 			<StarConstellations id={star.id} onCredits={(credits) => (figureCredits = credits)} />
 		{:else if planet}

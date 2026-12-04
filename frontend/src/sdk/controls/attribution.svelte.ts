@@ -22,12 +22,14 @@ export class AttributionControl implements Control<SpaceMap> {
 		const stars = group();
 		const constellations = group();
 		const galaxy = group();
+		const galaxies = group();
 		root.append(
 			link(HOME_URL, 'spacemap', 'sm-attribution__home'),
 			orbits,
 			imagery,
 			constellations,
 			galaxy,
+			galaxies,
 			stars,
 			link(CREDITS_URL, host().messages.credits_see_all())
 		);
@@ -43,6 +45,7 @@ export class AttributionControl implements Control<SpaceMap> {
 				);
 				const model = chips.galaxyModel ? [host().messages.attribution_galaxy_model()] : [];
 				fillGroup(galaxy, host().messages.attribution_galaxy(), model);
+				fillGroup(galaxies, host().messages.attribution_galaxies(), chips.galaxies);
 				fillGroup(stars, host().messages.attribution_stars(), chips.stars);
 			});
 		});

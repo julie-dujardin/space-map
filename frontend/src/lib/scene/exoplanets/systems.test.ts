@@ -27,7 +27,7 @@ async function planOf(root: number) {
 }
 
 function star(id: number, root: number | null = null, row?: TableRow): PositionedBody {
-	const metadata = { system: root };
+	const metadata = { system: root, parent: null };
 	const record = {
 		id,
 		metadata,

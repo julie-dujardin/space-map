@@ -4,7 +4,7 @@
  * and off-frustum points land below 0 instead of above 1 — CPU-side
  * projected-z gates must branch on the active mode.
  */
-import { ShaderChunk } from 'three';
+import { ShaderChunk, type Camera } from 'three';
 
 let reversed = false;
 
@@ -16,9 +16,12 @@ export function isReversedDepth(): boolean {
 	return reversed;
 }
 
-/** Whether a projected NDC z lies within the visible depth range. */
-export function ndcZVisible(z: number): boolean {
-	return reversed ? z >= 0 && z <= 1 : z >= -1 && z <= 1;
+/** Whether a point at a projected NDC z draws. Under reversed-Z a point past
+ *  the far plane draws on it ({@link clampToFarGlsl}), so its label and pick
+ *  go with it. Its z runs from 0 at the far plane down to -c, c = near /
+ *  (far − near), at infinity; a point behind the camera lands below -c. */
+export function ndcZVisible(z: number, camera: Camera): boolean {
+	return reversed ? z > -camera.projectionMatrix.elements[10] && z <= 1 : z >= -1 && z <= 1;
 }
 
 /** GLSL that holds a vertex past the far plane on it, behind everything else. */

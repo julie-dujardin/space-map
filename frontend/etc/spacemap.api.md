@@ -218,6 +218,8 @@ export interface CoreMessages {
 	// (undocumented)
 	attribution_constellations: () => string;
 	// (undocumented)
+	attribution_galaxies: () => string;
+	// (undocumented)
 	attribution_galaxy: () => string;
 	// (undocumented)
 	attribution_galaxy_model: () => string;

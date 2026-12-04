@@ -7,6 +7,10 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
+	import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { recordName } from '#lib/format/star.ts';
 	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 	import {
@@ -22,10 +26,12 @@
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 
-	/** A group's members (by slug), a body's moons / surface features (by id), or
-	 *  a list that the page holds whole in `fallback`, shown a page at a time. */
+	/** A group's members (by slug), a body's moons / surface features (by id), a
+	 *  list that the page holds whole in `fallback`, or extrasolar IDs whose
+	 *  names each page reads from the catalogue; shown a page at a time. */
 	type MemberSource =
 		| { kind: 'list'; key: string }
+		| { kind: 'ids'; key: string; ids: readonly number[] }
 		| { kind: 'group'; slug: string }
 		| { kind: 'parent'; parentId: string }
 		| { kind: 'features'; bodyId: string; quad?: string; featureType?: string };
@@ -64,6 +70,9 @@
 		/** IAU feature id; set → the row opens that feature on its host body. */
 		feature_id?: number;
 		name: string;
+		/** The name its URL carries, where that differs from `name`: an ID row
+		 *  whose record has no Metadata name has none. */
+		urlName?: string;
 		thumbnail?: PickedThumbnail;
 		diameter_km?: number;
 		year?: string;
@@ -73,23 +82,52 @@
 	// of group/body — not the fresh object literal the parent passes each render.
 	let sourceKey = $derived.by(() => {
 		if (source.kind === 'list') return `l:${source.key}`;
+		if (source.kind === 'ids') return `i:${source.key}`;
 		if (source.kind === 'group') return `g:${source.slug}`;
 		return source.kind === 'features'
 			? `f:${source.bodyId}:${source.quad ?? ''}:${source.featureType ?? ''}`
 			: `p:${source.parentId}`;
 	});
 	let isList = $derived(source.kind === 'list');
+	let isIds = $derived(source.kind === 'ids');
 
-	function fetchPage(
+	interface Page {
+		rows: Row[];
+		total: number;
+	}
+
+	async function fetchPage(
 		src: Exclude<MemberSource, { kind: 'list' }>,
 		offset: number,
 		limit: number,
 		locale: string
-	): Promise<GroupMemberPage> {
-		if (src.kind === 'group') return searchGroupMembers(src.slug, offset, limit, locale);
-		if (src.kind === 'features')
-			return searchBodyFeatures(src.bodyId, offset, limit, locale, src.quad, src.featureType);
-		return searchChildMembers(src.parentId, offset, limit, locale);
+	): Promise<Page> {
+		if (src.kind === 'ids') return idsPage(src.ids, offset, limit);
+		let page: GroupMemberPage;
+		if (src.kind === 'group') page = await searchGroupMembers(src.slug, offset, limit, locale);
+		else if (src.kind === 'features')
+			page = await searchBodyFeatures(src.bodyId, offset, limit, locale, src.quad, src.featureType);
+		else page = await searchChildMembers(src.parentId, offset, limit, locale);
+		return { rows: page.hits.map((h) => hitRow(h, locale)), total: page.estimatedTotalHits };
+	}
+
+	/** An ID that the host may not show, that the export lacks, or whose
+	 *  lookup fails, has no row. */
+	async function idsPage(ids: readonly number[], offset: number, limit: number): Promise<Page> {
+		const slice = ids.slice(offset, offset + limit);
+		const found = await extrasolarLookup.many(slice, { data: false });
+		const rows = found.flatMap((result, i): Row[] => {
+			if (result?.kind !== 'live') return [];
+			const { record } = result;
+			return [
+				{
+					id: extrasolarObjectId(slice[i]),
+					name: recordName(record),
+					urlName: record.metadata.name ?? ''
+				}
+			];
+		});
+		return { rows, total: ids.length };
 	}
 
 	function fallbackRows(): Row[] {
@@ -175,6 +213,8 @@
 	let total = $state(0);
 	let loading = $state(false);
 	let searchBacked = $state(false);
+	/** Where the next page of IDs starts. */
+	let next = $state(0);
 
 	// (Re)seed on source change; the reset+load run untracked so writes to
 	// loading/rows/searchBacked don't loop this effect — only sourceKey should trigger it.
@@ -190,6 +230,12 @@
 			const targetPages = Math.max(1, appState?.view.memberPage ?? 1);
 			if (isList) {
 				rows = seed.slice(0, targetPages * PAGE_SIZE);
+				return;
+			}
+			next = 0;
+			if (isIds) {
+				rows = [];
+				void loadInitial(key, targetPages);
 				return;
 			}
 			rows = seed;
@@ -211,7 +257,7 @@
 		const locale = getLocale();
 		// One request, not N round-trips.
 		const limit = Math.min(targetPages * PAGE_SIZE, HARD_CAP);
-		let page: GroupMemberPage;
+		let page: Page;
 		try {
 			page = await fetchPage(src, 0, limit, locale);
 		} catch {
@@ -220,9 +266,10 @@
 		}
 		// A newer source may have superseded this request. Search holds only some
 		// of the stars, so a page can bake more of them than search has.
-		if (!destroyed && key === sourceKey && page.estimatedTotalHits > rows.length) {
-			rows = page.hits.map((h) => hitRow(h, locale));
-			total = page.estimatedTotalHits;
+		if (!destroyed && key === sourceKey && page.total > rows.length) {
+			rows = page.rows;
+			total = page.total;
+			next = limit;
 			searchBacked = true;
 		}
 		loading = false;
@@ -239,25 +286,30 @@
 		}
 		loading = true;
 		const locale = getLocale();
-		let page: GroupMemberPage;
+		// An ID page can drop IDs, so it pages on the IDs read, not the rows shown.
+		const offset = src.kind === 'ids' ? next : rows.length;
+		let page: Page;
 		try {
-			page = await fetchPage(src, rows.length, PAGE_SIZE, locale);
+			page = await fetchPage(src, offset, PAGE_SIZE, locale);
 		} catch {
 			loading = false;
 			return;
 		}
 		if (!destroyed && key === sourceKey) {
-			rows = [...rows, ...page.hits.map((h) => hitRow(h, locale))];
-			total = page.estimatedTotalHits;
+			rows = [...rows, ...page.rows];
+			total = page.total;
+			next = offset + PAGE_SIZE;
 			// Mirror depth into the URL so a share/reload lands here.
-			appState?.setMemberPage(Math.ceil(rows.length / PAGE_SIZE));
+			appState?.setMemberPage(Math.ceil((src.kind === 'ids' ? next : rows.length) / PAGE_SIZE));
 		}
 		loading = false;
 	}
 
-	let hasMore = $derived(
-		isList ? rows.length < total : searchBacked && rows.length < Math.min(total, HARD_CAP)
-	);
+	let hasMore = $derived.by(() => {
+		if (isList) return rows.length < total;
+		if (isIds) return next < total;
+		return searchBacked && rows.length < Math.min(total, HARD_CAP);
+	});
 
 	// Auto-load when the sentinel nears the viewport, clipped to whatever scroll
 	// container wraps the list. Reads `rows.length` to re-observe after each
@@ -265,7 +317,7 @@
 	let sentinel = $state<HTMLElement>();
 	$effect(() => {
 		const el = sentinel;
-		if (!el || rows.length === 0) return;
+		if (!el || rows.length === 0 || isIds) return;
 		const io = new IntersectionObserver(
 			(entries) => {
 				if (entries[0].isIntersecting && hasMore && !loading) loadMore();
@@ -294,8 +346,8 @@
 			<MemberRow
 				name={row.name}
 				thumbnail={row.thumbnail}
-				href={targetHref(appState, row, row.name)}
-				onclick={row.id || row.group ? targetClick(nav, row, row.name) : undefined}
+				href={targetHref(appState, row, row.urlName ?? row.name)}
+				onclick={row.id || row.group ? targetClick(nav, row, row.urlName ?? row.name) : undefined}
 				onmouseenter={() => onHoverFeature?.(row.feature_id ?? null)}
 				onmouseleave={() => onHoverFeature?.(null)}
 				onfocus={() => onHoverFeature?.(row.feature_id ?? null)}
@@ -306,6 +358,12 @@
 			</MemberRow>
 		{/each}
 	</ul>
+	{#if hasMore && isIds && !loading}
+		<!-- An overview lists IDs: a button, so its footer stays in reach. -->
+		<Button variant="ghost" size="sm" class="self-start" onclick={loadMore}>
+			{m.members_load_more()}
+		</Button>
+	{/if}
 	{#if hasMore}
 		<!-- bottom sentinel: scrolling near it pulls the next page -->
 		<div bind:this={sentinel}>

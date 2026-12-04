@@ -10,6 +10,9 @@ import * as m from '#lib/paraglide/messages.js';
 import {
 	extrasolarAllowed,
 	fetchExtrasolarMetadata,
+	GALAXY_CREDIT_PAGES,
+	inSceneCredits,
+	isGalaxyCredit,
 	isPaperCredit,
 	isWikidataCredit,
 	LITERATURE_PAGE,
@@ -25,11 +28,13 @@ import {
 	SYSTEM_SLUG,
 	astrometricOrbit,
 	homeRow,
+	isPlaceId,
 	starDistance,
 	type ExtrasolarRecord,
 	type StarDistance,
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
+import { extrasolarIdOf, isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 import type { SystemCitation, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { GlobalObjectData, ValueReference } from '#lib/fetch/objects/object-data.ts';
@@ -105,7 +110,7 @@ export const CREDIT_PAGES = {
 	pastel: '/B/pastel',
 	jmdc: '/II/345',
 	simbad: '/simbad.cds.unistra.fr/',
-	apogee: 'sdss4.org/dr17/',
+	apogee: 'sdss4.org/dr17/irspec/',
 	lamost: '/zenodo.14030249',
 	lamostMStars: 'lamost.org/dr10/',
 	gcvs: '//www.sai.msu.su/gcvs/',
@@ -137,7 +142,17 @@ export const CREDIT_PAGES = {
 	casagrande: '/10.1051/0004-6361/200913204',
 	flower: '/10.1086/177785',
 	torres: '/10.1088/0004-6256/140/5/1158',
-	riello: '/10.1051/0004-6361/202039587'
+	riello: '/10.1051/0004-6361/202039587',
+	...GALAXY_CREDIT_PAGES,
+	baumgardt: '/HolgerBaumgardt/globular/',
+	harris: '/~harris/mwgc',
+	ucc: '//ucc.ar',
+	mocadb: '//mocadb.ca',
+	quintana: '/J/MNRAS/549/G853',
+	wright: '/NewAR/90.1549',
+	bica2008: '/J/MNRAS/389/678',
+	bica2020: '/J/AJ/159/82',
+	bologna: '//www.bo.astro.it/M31/'
 } as const;
 
 type CreditPage = keyof typeof CREDIT_PAGES;
@@ -166,6 +181,63 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'open-exoplanet-catalogue': 'openExoplanetCatalogue',
 	'iau-nameexoworlds': 'nameExoWorlds'
 };
+
+/** The credit of each source that a galaxy, a cluster or a group table names. */
+const GALAXY_SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
+	lvdb: 'lvdb',
+	'lvdb-clusters': 'lvdb',
+	lvg: 'lvg',
+	hecate: 'hecate',
+	'cosmicflows-4': 'cosmicflows',
+	'cosmicflows-4-groups': 'cosmicflows',
+	'ned-lvs': 'nedLvs',
+	'desi-dr1': 'desi',
+	'sdss-dr17': 'sdss',
+	allwise: 'allwise',
+	'kourkchi-tully-2017': 'kourkchiTully',
+	'kourkchi-tully-2017-associations': 'kourkchiTully',
+	'tully-2015': 'tully',
+	'tempel-2017': 'tempel',
+	'abell-aco': 'abell',
+	'mscc-clusters': 'mscc',
+	mscc: 'mscc',
+	sscc: 'mscc',
+	'mcxc-ii': 'mcxc',
+	'planck-psz2': 'psz2',
+	'erass1-clusters': 'erass1',
+	'einasto-2001': 'einasto',
+	baumgardt: 'baumgardt',
+	'baumgardt-local-group': 'baumgardt',
+	harris: 'harris',
+	'hunt-reffert-clusters': 'huntReffert',
+	mocadb: 'mocadb',
+	ucc: 'ucc',
+	quintana: 'quintana',
+	wright: 'wright',
+	'bica-2008': 'bica2008',
+	'bica-2020': 'bica2020',
+	'bologna-rbc': 'bologna'
+};
+
+/** Distances from a redshift through the 2M++ flow model. */
+const FLOW_METHODS = new Set(['redshift', 'group-redshift']);
+
+/** The credits of the catalogues that the `*_source` columns of a galaxy's,
+ *  a cluster's or a group's home row name, then the papers of `works`: the
+ *  values of the galaxy list. */
+export function galaxyCredits(
+	record: ExtrasolarRecord,
+	works: readonly ValueReference[]
+): StarCredit[] {
+	const pages = new Set<CreditPage | undefined>();
+	const home = homeRow(record);
+	for (const name of home?.container.names() ?? []) {
+		if (name.endsWith('_source')) pages.add(GALAXY_SOURCE_PAGES[home!.text(name) ?? '']);
+	}
+	const methods = [home?.text('distance_method'), home?.text('adopted_method')];
+	if (methods.some((method) => FLOW_METHODS.has(method ?? ''))) pages.add('flow');
+	return [...creditsOf(pages, record.credits), ...paperCredits(unique(works))];
+}
 
 /** The credits of what a System row names as its source. */
 const SYSTEM_PAGES: Partial<Record<string, CreditPage[]>> = {
@@ -536,40 +608,51 @@ function starCredit(credit: ExtrasolarCredit): StarCredit {
 	return { key: credit.source, label: credit.name, url: credit.source, note };
 }
 
-/** The catalogues by their paper, as /credits lists its references. The credit
- *  of the literature table cites nothing itself: its papers have their rows. */
-export function starPaperReferences(credits: readonly ExtrasolarCredit[]): Reference[] {
-	return credits.filter(isPaperCredit).flatMap((credit) =>
-		credit.citation
-			? [
-					{
-						title: credit.citation,
-						url: credit.source,
-						contribution: credit.name,
-						license: credit.license
-					}
-				]
-			: []
-	);
+/** The papers of the extrasolar catalogues that a section of /credits lists:
+ *  those of the galaxy catalogues under the galaxies, the rest under the
+ *  stars. The credit of the literature table cites nothing itself: its papers
+ *  have their rows. */
+function catalogueReferences(
+	credits: readonly ExtrasolarCredit[],
+	section: ReferenceSection
+): Reference[] {
+	return credits
+		.filter((credit) => isPaperCredit(credit) && paperSection(credit) === section)
+		.flatMap((credit) =>
+			credit.citation
+				? [
+						{
+							title: credit.citation,
+							url: credit.source,
+							contribution: credit.name,
+							license: credit.license
+						}
+					]
+				: []
+		);
 }
 
-/** The rows of a section of the references. The star section leads with the
- *  papers of the catalogues. */
+function paperSection(credit: ExtrasolarCredit): ReferenceSection {
+	return isGalaxyCredit(credit) ? 'galaxy_references' : 'star_references';
+}
+
+/** The rows of a section of the references. The star and galaxy sections
+ *  lead with the papers of their catalogues (`stars`: the credits of the
+ *  extrasolar export). */
 export function referenceRows(
 	credits: Credits,
 	section: ReferenceSection,
-	starPapers: readonly Reference[]
+	stars: readonly ExtrasolarCredit[]
 ): Reference[] {
 	const rows = credits[section] ?? [];
-	if (section !== 'star_references') return rows;
-	const listed = new Set(starPapers.map((ref) => ref.url));
-	return [...starPapers, ...rows.filter((ref) => !listed.has(ref.url))];
+	const papers = catalogueReferences(stars, section);
+	const listed = new Set(papers.map((ref) => ref.url));
+	return [...papers, ...rows.filter((ref) => !listed.has(ref.url))];
 }
 
 /** The number of distinct works that /credits lists as references. */
 export function referenceCount(credits: Credits, stars: readonly ExtrasolarCredit[]): number {
-	const papers = starPaperReferences(stars);
-	const rows = REFERENCE_SECTIONS.flatMap(({ key }) => referenceRows(credits, key, papers));
+	const rows = REFERENCE_SECTIONS.flatMap(({ key }) => referenceRows(credits, key, stars));
 	return new Set(rows.map((ref) => ref.url)).size;
 }
 
@@ -584,6 +667,25 @@ export async function fetchStarCatalogueCredits(): Promise<ExtrasolarCredit[]> {
 		return null;
 	});
 	return shownStarCredits(meta);
+}
+
+/** The catalogues that a compare row credits in its bar: the star catalogues
+ *  for an object of the extrasolar catalogue, and the galaxy catalogues only
+ *  for a galaxy, a star cluster or a group. */
+export function compareCatalogueCredits(
+	meta: ExtrasolarMetadata | null,
+	objectIds: readonly string[]
+): { stars: ExtrasolarCredit[]; galaxies: ExtrasolarCredit[] } {
+	const shown = shownStarCredits(meta).filter(inSceneCredits);
+	const ids = objectIds.filter(isStarObjectId);
+	const places = ids.some((objectId) => {
+		const id = extrasolarIdOf(objectId);
+		return meta !== null && id !== null && isPlaceId(id, meta);
+	});
+	return {
+		stars: ids.length > 0 ? shown.filter((c) => !isGalaxyCredit(c)) : [],
+		galaxies: places ? shown.filter(isGalaxyCredit) : []
+	};
 }
 
 /** The credits of `meta` that the host may show. The works of the Interior

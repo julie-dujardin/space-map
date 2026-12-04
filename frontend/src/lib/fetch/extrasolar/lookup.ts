@@ -59,6 +59,9 @@ export interface MetadataRow {
 	mask: number;
 	/** The root of the ID's star system; null for a root and for an ID in no system. */
 	system: number | null;
+	/** The next place up in the tree of galaxies and clusters: a satellite's
+	 *  host, a galaxy's group, a star's cluster. Null at the top. */
+	parent: number | null;
 	/** The published star families: bit n is entry n of `families` in
 	 *  `metadata.json`. 0 where the tile has no such column. */
 	families: bigint;
@@ -212,6 +215,8 @@ export interface LookupLimits {
 }
 
 const DEFAULT_LIMITS: LookupLimits = { tiles: 32, results: 64 };
+/** The lookups that `many` runs at once. Their tiles stay under the tile LRU. */
+export const MANY_IN_FLIGHT = 8;
 
 /** A parallax under this many times its error gives no distance. */
 const MIN_PARALLAX_SNR = 5;
@@ -411,6 +416,41 @@ export const SYSTEM_SLUG = 'system';
 export const REDSHIFT_SLUG = 'redshift';
 /** The home table of a star cluster. */
 export const POPULATION_SLUG = 'population';
+/** The home table of a group, a cluster or a supercluster of galaxies. */
+export const GALAXY_GROUP_SLUG = 'galaxy-group';
+
+/** The home tables of a galaxy, a star cluster and a group of galaxies. */
+const PLACE_HOMES = new Set([REDSHIFT_SLUG, POPULATION_SLUG, GALAXY_GROUP_SLUG]);
+
+/** A galaxy, a star cluster or a group of galaxies. */
+export function isPlace(record: ExtrasolarRecord): boolean {
+	return record.home !== null && PLACE_HOMES.has(record.home);
+}
+
+/** Whether the home table of an ID is that of a place, by the table numbers
+ *  of `meta`. No record loads. */
+export function isPlaceId(id: number, meta: ExtrasolarMetadata): boolean {
+	const table = tableOf(id);
+	return [...PLACE_HOMES].some((slug) => meta.tables[slug]?.number === table);
+}
+
+/** The place whose members draw with a focused object, as the stars of a
+ *  system draw with a focused star: a place that lists members, else the place
+ *  that holds the object, such as the cluster of a star. Null for none. */
+export function placeRoot(record: ExtrasolarRecord): number | null {
+	if (isPlace(record) && memberIds(record).length > 0) return record.id;
+	return record.metadata.parent;
+}
+
+/** The IDs of the direct members that the home row lists, in its order;
+ *  empty for a home table with no `members` list. */
+export function memberIds(record: ExtrasolarRecord): number[] {
+	const home = homeRow(record);
+	if (!home?.has('members')) return [];
+	const span = home.container.list('members').items(home.row);
+	if (!span) return [];
+	return Array.from(home.container.ids('members.item').subarray(span[0], span[1]));
+}
 
 /** The ID of the primary point of a star system node. A point that holds
  *  several stars is its own primary. Null for an ID that is not a node. */
@@ -435,6 +475,7 @@ export function readMetadataRow(c: Container, row: number): MetadataRow {
 		crossIds: c.crossIds('cross_ids').get(row) ?? [],
 		mask: c.uint32('mask')[row],
 		system: c.isValid('system', row) ? c.ids('system')[row] : null,
+		parent: c.has('parent') && c.isValid('parent', row) ? c.ids('parent')[row] : null,
 		families: c.has('families') ? c.uint64('families')[row] : 0n,
 		familiesEstimated: c.has('families_estimated') ? c.uint64('families_estimated')[row] : 0n,
 		spectralType: c.strings('spectral_type').get(row),
@@ -479,6 +520,27 @@ export class ExtrasolarLookup {
 	lookup(id: string | number, options: LookupOptions = {}): Promise<ExtrasolarLookupResult> {
 		const data = options.data ?? true;
 		return this.results.getOrCompute(`${id}:${data}`, () => this.resolve(String(id), data));
+	}
+
+	/** The records of many IDs, in their order, `MANY_IN_FLIGHT` at a time. A
+	 *  lookup that rejects gives null, so one failure loses one ID only. */
+	async many(
+		ids: readonly number[],
+		options: LookupOptions = {}
+	): Promise<(ExtrasolarLookupResult | null)[]> {
+		const out: (ExtrasolarLookupResult | null)[] = new Array(ids.length).fill(null);
+		let next = 0;
+		const worker = async () => {
+			while (next < ids.length) {
+				const k = next++;
+				out[k] = await this.lookup(ids[k], options).catch((e: unknown) => {
+					console.warn(`[extrasolar] lookup of ${ids[k]} failed:`, e);
+					return null;
+				});
+			}
+		};
+		await Promise.all(Array.from({ length: Math.min(MANY_IN_FLIGHT, ids.length) }, worker));
+		return out;
 	}
 
 	private async resolve(text: string, data: boolean): Promise<ExtrasolarLookupResult> {

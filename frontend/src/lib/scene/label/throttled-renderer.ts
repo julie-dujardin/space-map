@@ -109,7 +109,7 @@ export class ThrottledCSS2DRenderer {
 			this._vector.setFromMatrixPosition(object.matrixWorld);
 			this._vector.applyMatrix4(this._viewProjectionMatrix);
 			const z = this._vector.z;
-			const inFrustum = ndcZVisible(z);
+			const inFrustum = ndcZVisible(z, camera);
 			const layerOk = object.layers.test(camera.layers);
 			const visible = inFrustum && layerOk;
 

@@ -27,6 +27,8 @@ import {
 	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import { ANDROMEDA, TUCANAE, VIRGO } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
+import { STAR } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 import {
 	heldValues,
 	member,
@@ -36,6 +38,7 @@ import {
 import {
 	CREDIT_PAGES,
 	citationCredits,
+	compareCatalogueCredits,
 	localizedStarCredit,
 	planetCredits,
 	shownStarCredits,
@@ -641,11 +644,26 @@ describe('the references of the galaxies', () => {
 		expect(REFERENCE_SECTIONS.at(-1)?.label()).toBe('Galaxies');
 	});
 
-	it('list their own rows, without the papers of the star catalogues', () => {
-		const starPapers = [row('https://doi.org/s')];
-		expect(referenceRows(credits, 'galaxy_references', starPapers)).toEqual(
-			credits.galaxy_references
-		);
+	const paper = (organisation: string, source: string) => ({
+		name: organisation,
+		organisation,
+		source,
+		citation: `${organisation}, cited`
+	});
+	const stars = [
+		paper('Hunt & Reffert 2024', 'https://doi.org/s'),
+		paper('Tully 2015', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171')
+	];
+
+	it('lead with the papers of the galaxy catalogues, and leave those of the stars to the stars', () => {
+		const urls = (section: 'star_references' | 'galaxy_references') =>
+			referenceRows(credits, section, stars).map((ref) => ref.url);
+		expect(urls('galaxy_references')).toEqual([
+			'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171',
+			'https://doi.org/a',
+			'https://doi.org/g'
+		]);
+		expect(urls('star_references')).toEqual(['https://doi.org/s', 'https://doi.org/a']);
 		expect(referenceRows({ systems: [], ephemeris_archives: [] }, 'galaxy_references', [])).toEqual(
 			[]
 		);
@@ -867,5 +885,39 @@ describe('the star credits that /credits lists', () => {
 		expect(shownStarCredits(meta).map((c) => c.name)).toEqual(['Gaia', 'MIST', 'Flower']);
 		configureHost({ textures: 'open' });
 		expect(shownStarCredits(meta)).toEqual([]);
+	});
+});
+
+describe('the catalogues that a compare row credits', () => {
+	afterEach(() => configureHost({}));
+	const credit = (name: string, source: string) =>
+		({ name, source, organisation: name, license: 'CC BY 4.0' }) as never as ExtrasolarCredit;
+	const table = (number: number) => ({ number, distribution: 'non-commercial' });
+	const meta = {
+		tables: {
+			'point-source': table(1),
+			redshift: table(4),
+			population: table(5),
+			'galaxy-group': table(6)
+		},
+		credits: [
+			credit('Gaia', 'https://www.cosmos.esa.int/web/gaia/dr4'),
+			credit('HECATE', 'https://hecate.ia.forth.gr/'),
+			credit('Abell', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/110A')
+		]
+	} as never as ExtrasolarMetadata;
+	const names = (ids: string[]) => {
+		const { stars, galaxies } = compareCatalogueCredits(meta, ids);
+		return [stars.map((c) => c.name), galaxies.map((c) => c.name)];
+	};
+
+	it('credits the galaxy catalogues only for a galaxy, a cluster or a group, apart from the stars', () => {
+		configureHost({ textures: 'non-commercial' });
+		expect(names([`x-${STAR}`, 'naif-399'])).toEqual([['Gaia'], []]);
+		for (const place of [ANDROMEDA, TUCANAE, VIRGO]) {
+			expect(names([`x-${place}`])).toEqual([['Gaia'], ['HECATE', 'Abell']]);
+		}
+		expect(names(['naif-399'])).toEqual([[], []]);
+		expect(compareCatalogueCredits(null, [`x-${ANDROMEDA}`])).toEqual({ stars: [], galaxies: [] });
 	});
 });

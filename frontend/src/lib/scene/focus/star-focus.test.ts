@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { Container } from '#lib/fetch/extrasolar/container.ts';
 import { TableRow, type ExtrasolarRecord, type StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import type { ExtrasolarTable } from '#lib/fetch/extrasolar/files.ts';
-import { encode } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import { encode, type ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
 import { pointSourceRecord, tableRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import {
+	TUCANAE_COLUMNS,
+	VIRGO_COLUMNS,
+	tucanaeRecord,
+	virgoRecord
+} from '#lib/fetch/extrasolar/__fixtures__/places.ts';
+import { idOf } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 import { sphericalToCartesian } from '#lib/math/spherical.ts';
 import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
 import { FRAME_ELEVATION_DEG } from '#lib/scene/exoplanets/view.ts';
@@ -171,5 +178,66 @@ describe('the body of a galaxy', () => {
 
 	it('leaves a star with a distance and no side', () => {
 		expect(extrasolarView(makeStarBody(record(null)))).toEqual({ distance: STAR_VIEW_DISTANCE });
+	});
+});
+
+describe('the body of a star cluster', () => {
+	it('is framed by its size: the half-light radius of 47 Tuc fills a fifteenth of the distance', () => {
+		const body = makeStarBody(tucanaeRecord());
+		expect(body.extrasolar!.rowClass).toBe('star_cluster');
+		expect(extrasolarView(body)).toEqual({ distance: 15 * 4.15 * PC_SCENE });
+	});
+
+	it('takes a size of 5 pc where its row gives none', () => {
+		const sizeless = TUCANAE_COLUMNS.filter(({ name }) => !name.startsWith('radi'));
+		expect(extrasolarView(makeStarBody(tucanaeRecord(sizeless))).distance).toBeCloseTo(
+			75 * PC_SCENE,
+			9
+		);
+	});
+});
+
+describe('the body of a group of galaxies', () => {
+	const body = makeStarBody(virgoRecord());
+
+	it('is at its adopted distance, with no point, light or size', () => {
+		const { scene, tree, rowClass, absMag, radiusKm } = body.extrasolar!;
+		expect(Math.hypot(...scene!) / PC_SCENE).toBeCloseTo(16_500_000, 0);
+		expect([tree, rowClass, absMag, radiusKm]).toEqual([null, undefined, null, null]);
+	});
+
+	it('is framed from the side of the Sun', () => {
+		const view = extrasolarView(body);
+		const camera = sphericalToCartesian([0, 0, 0], view.latitude!, view.longitude!, 1);
+		const scene = body.extrasolar!.scene!;
+		const toSun = -(camera[0] * scene[0] + camera[1] * scene[1] + camera[2] * scene[2]);
+		expect(toSun / Math.hypot(...scene)).toBeCloseTo(1, 9);
+	});
+
+	it('is framed by its R500, else by its farthest member on the sky', () => {
+		expect(extrasolarView(body).distance).toBeCloseTo(3 * 774_000 * PC_SCENE, 0);
+		// Members on the cells of the centre, of a point 5° north and one 2.3° east.
+		const members = [7108082, 7177715, 7146460].map((cell, k) => idOf(10 + k, 4, cell));
+		const spread = virgoRecord([
+			...VIRGO_COLUMNS.filter(
+				({ name }) => !name.startsWith('r500') && !name.startsWith('members')
+			),
+			{ name: 'members', type: 'list', values: [members.length] },
+			{ name: 'members.item', type: 'id', values: members }
+		]);
+		const radius = extrasolarView(makeStarBody(spread)).distance / 3 / PC_SCENE;
+		expect(radius / (16_500_000 * Math.tan((5 * Math.PI) / 180))).toBeCloseTo(1, 1);
+	});
+
+	it('is framed by its radius where it has no R500, as a supercluster is', () => {
+		const radius: ColumnSpec = { name: 'radius', type: 'float32', values: [9_000_000] };
+		const frame = (columns: ColumnSpec[]) =>
+			extrasolarView(makeStarBody(virgoRecord(columns))).distance / 3 / PC_SCENE;
+		expect(frame([...VIRGO_COLUMNS, radius])).toBeCloseTo(774_000, 0);
+		const noR500 = VIRGO_COLUMNS.filter(({ name }) => !name.startsWith('r500'));
+		expect(frame([...noR500, radius])).toBeCloseTo(9_000_000, 0);
+		// A blank radius is no size: the members' extent frames it.
+		const blank = { ...radius, values: [null] };
+		expect(frame([...noR500, blank])).toBeCloseTo(frame(noR500), 0);
 	});
 });

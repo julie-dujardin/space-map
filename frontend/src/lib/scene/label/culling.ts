@@ -290,7 +290,7 @@ export function labelScreenRect(
 	out.left = rootLeft;
 	out.right = rootLeft + 40 + (bo.labelTextWidth || 50);
 	out.h = LH;
-	return ndcZVisible(_tmpProj.z);
+	return ndcZVisible(_tmpProj.z, camera);
 }
 
 // Pool of Candidate / Accepted slots that grows on demand and never shrinks.

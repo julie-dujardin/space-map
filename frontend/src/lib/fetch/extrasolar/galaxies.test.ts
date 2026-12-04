@@ -74,9 +74,18 @@ describe('the Redshift row of a galaxy', () => {
 		expect(row).toEqual({
 			ra: 266.4168076,
 			dec: -29.007839,
+			positionSource: 'galaxy-literature',
 			distance: { value: 8277, lower: 8243, upper: 8311 },
 			distanceMethod: 'dynamical',
+			adopted: { pc: 8277, error: null, method: null },
+			lightTravelTime: null,
+			redshift: null,
+			measured: null,
+			w1: null,
+			v: null,
+			shape: null,
 			morphologicalType: 'SAB(rs)bc',
+			morphologySource: 'galaxy-literature',
 			stellarMass: { value: 5.04e10, lower: 4.52e10, upper: 5.47e10 },
 			totalMass: { value: 1.08e12, lower: 0.94e12, upper: 1.28e12 },
 			starFormationRate: { value: 1.65, lower: 1.46, upper: 1.84 }

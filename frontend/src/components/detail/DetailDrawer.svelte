@@ -73,7 +73,7 @@
 	import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
 	import { MembersState } from './state/members-state.svelte';
 	import { buildLineup, geometryFromMember } from './charts/lineup';
-	import { starClassLabel } from './sections/star/star-rows';
+	import { starClassLabel } from '#lib/format/star.ts';
 	import { planetBadges } from './sections/planet/planet-rows';
 
 	interface Props {
@@ -230,12 +230,14 @@
 			groupDetail?.global ?? null,
 			starSystem.root,
 			groupDetail?.localized?.parent_group_name,
-			homeGalaxy
+			homeGalaxy,
+			starSystem.place
 		)
 	);
 
 	// A star shows its class where Wikidata gives it no type. A galaxy always
-	// shows its class: Wikidata's types of one also call it a celestial body.
+	// shows its class: Wikidata's types of one also call it a celestial body. A
+	// place with no name has its class as its title already.
 	let heroBadges = $derived.by(() => {
 		if (planet) return planetBadges(planet.planet);
 		if (!star) return undefined;

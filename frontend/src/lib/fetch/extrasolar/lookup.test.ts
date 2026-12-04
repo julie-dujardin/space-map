@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Container } from './container';
 import { ExtrasolarStaleError } from './files';
 import {
 	ExtrasolarLookup,
+	MANY_IN_FLIGHT,
 	astrometricOrbit,
 	distanceParallax,
 	hasDistance,
@@ -240,6 +241,36 @@ describe('ExtrasolarLookup on synthetic tiles', () => {
 	it('rejects a file from another export', async () => {
 		const lookup = new ExtrasolarLookup(synthetic({ tokenOff: 'metadata/0/0.bin.gz' }).source);
 		await expect(lookup.lookup(STAR)).rejects.toBeInstanceOf(ExtrasolarStaleError);
+	});
+});
+
+describe('many lookups', () => {
+	it('gives the result of each ID, live or not', async () => {
+		const lookup = new ExtrasolarLookup(synthetic().source);
+		const found = await lookup.many([STAR, RETIRED, SECOND], { data: false });
+		expect(found.map((r) => r?.kind)).toEqual(['live', 'missing', 'live']);
+	});
+
+	it('answers in the order of the IDs, null where a lookup fails, a few at a time', async () => {
+		const lookup = new ExtrasolarLookup(synthetic().source);
+		let running = 0;
+		let most = 0;
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(lookup, 'lookup').mockImplementation(async (id) => {
+			running++;
+			most = Math.max(most, running);
+			await new Promise((resolve) => setTimeout(resolve, Number(id) % 3));
+			running--;
+			if (Number(id) === 13) throw new Error('503');
+			return { kind: 'alias', id: Number(id), target: Number(id) };
+		});
+		const ids = Array.from({ length: 40 }, (_, k) => k + 1);
+		const found = await lookup.many(ids);
+		expect(found.map((r) => (r?.kind === 'alias' ? r.id : null))).toEqual(
+			ids.map((id) => (id === 13 ? null : id))
+		);
+		expect(most).toBe(MANY_IN_FLIGHT);
+		vi.restoreAllMocks();
 	});
 });
 

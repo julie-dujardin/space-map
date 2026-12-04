@@ -6,9 +6,22 @@ import {
 	type StarRadius
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import {
+	ANDROMEDA,
+	ANDROMEDA_MEMBERS,
+	TUCANAE,
+	TUCANAE_MEMBERS,
+	VIRGO,
+	VIRGO_COLUMNS,
+	VIRGO_MEMBERS,
+	andromedaRecord,
+	tucanaeRecord,
+	virgoRecord
+} from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { bpRpFromTeff } from '#lib/scene/starfield/colour.ts';
 import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
+import { BodyIndex, EXTRASOLAR_KEPT } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import { drawnPairs } from './pair-orbits';
@@ -26,6 +39,21 @@ vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 }));
 
 const rows = vi.hoisted(() => ({ nodes: [] as unknown[] }));
+const records = vi.hoisted(() => new Map<number, unknown>());
+vi.mock('#lib/fetch/extrasolar/lookup.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/extrasolar/lookup.ts')>()),
+	extrasolarLookup: {
+		lookup: vi.fn(async (id: number) => {
+			const record = records.get(Number(id));
+			return record ? { kind: 'live', record } : { kind: 'missing', reason: 'id' };
+		})
+	}
+}));
+const home = vi.hoisted(() => ({ galaxy: null as number | null }));
+vi.mock('#lib/fetch/extrasolar/galaxies.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/extrasolar/galaxies.ts')>()),
+	homeGalaxyId: vi.fn(async () => home.galaxy)
+}));
 vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
 	...(await original<typeof import('#lib/fetch/extrasolar/systems.ts')>()),
 	loadSystemNodes: vi.fn(async () => rows.nodes)
@@ -40,7 +68,7 @@ function body(id: number, scene: [number, number, number] | null, root = ROOT): 
 	const record = {
 		id,
 		home: 'point-source',
-		metadata: { system: id === root ? null : root, radius: null },
+		metadata: { system: id === root ? null : root, parent: null, radius: null },
 		rows: new Map(id === root ? [[SYSTEM_SLUG, systemRow(id)]] : [])
 	} as unknown as ExtrasolarRecord;
 	return {
@@ -181,6 +209,87 @@ describe('loadStarSystem', () => {
 		const plan = await loadStarSystem(ROOT);
 		expect(plan.pairs).toEqual([]);
 		expect(plan.ids).toEqual([ROOT, 5]);
+	});
+});
+
+describe('the system of a place', () => {
+	it('is the members that a group lists, about a centre with no point', async () => {
+		records.set(VIRGO, virgoRecord());
+		const plan = await loadStarSystem(VIRGO);
+		expect(plan.pairs).toEqual([]);
+		expect(plan.ids).toEqual([VIRGO, ...VIRGO_MEMBERS]);
+		expect(plan.points).toEqual(VIRGO_MEMBERS);
+	});
+
+	it('holds no more members than the body LRU keeps beside the place, so the place stays', async () => {
+		const many = Array.from({ length: 2 * EXTRASOLAR_KEPT }, (_, k) => VIRGO + 1 + k);
+		records.set(
+			VIRGO,
+			virgoRecord([
+				...VIRGO_COLUMNS.filter((c) => !c.name.startsWith('members')),
+				{ name: 'members', type: 'list', values: [many.length] },
+				{ name: 'members.item', type: 'id', values: many }
+			])
+		);
+		const plan = await loadStarSystem(VIRGO);
+		const bodies = new BodyIndex();
+		for (const id of plan.ids) bodies.addExtrasolar(body(id, [0, 0, 0]));
+		expect(plan.points.length).toBeLessThan(many.length);
+		expect(plan.ids.filter((id) => !bodies.getBody(`x-${id}`))).toEqual([]);
+	});
+
+	it('draws a galaxy with its satellites and clusters, in the order of its row', async () => {
+		records.set(ANDROMEDA, andromedaRecord());
+		const plan = await loadStarSystem(ANDROMEDA);
+		expect(plan.points).toEqual([ANDROMEDA, ...ANDROMEDA_MEMBERS]);
+	});
+
+	it('draws no members with the galaxy of the Sun, which the view is inside', async () => {
+		records.set(ANDROMEDA, andromedaRecord());
+		home.galaxy = ANDROMEDA;
+		try {
+			const plan = await loadStarSystem(ANDROMEDA);
+			expect([plan.points, plan.ids]).toEqual([[ANDROMEDA], [ANDROMEDA]]);
+		} finally {
+			home.galaxy = null;
+		}
+	});
+
+	it('draws the point of a cluster with its member stars', async () => {
+		records.set(TUCANAE, tucanaeRecord());
+		const plan = await loadStarSystem(TUCANAE);
+		expect(plan.points).toEqual([TUCANAE, ...TUCANAE_MEMBERS]);
+	});
+
+	it('gives a focused cluster the halo of a centre, and its stars the tiers of wide stars', async () => {
+		records.set(TUCANAE, tucanaeRecord());
+		const plan = await loadStarSystem(TUCANAE);
+		const place = (id: number, at: [number, number, number], record: ExtrasolarRecord) => {
+			const made = body(id, at);
+			made.extrasolar!.record = record;
+			return made;
+		};
+		const cluster = place(TUCANAE, [0, 0, 0], tucanaeRecord());
+		const [first, second] = TUCANAE_MEMBERS.map((id, k) =>
+			place(id, [100 * (k + 1), 0, 0], {
+				...tucanaeRecord(),
+				id,
+				home: 'point-source',
+				metadata: { ...tucanaeRecord().metadata, id, parent: TUCANAE }
+			})
+		);
+		const { ctx } = scene([cluster, first, second], plan);
+		const system = new FocusedStarSystem(ctx, () => {});
+		system.update(frame(cluster, 1e6));
+		await landed();
+		system.update(frame(cluster, 1e6));
+		// The focus is the centre: its halo is the focused one.
+		expect(system.centres.get(`x-${TUCANAE}`)).toBe(1);
+		expect(system.shares.get(`x-${TUCANAE_MEMBERS[1]}`)).toBe(1);
+		expect(second.extrasolar!.pairAxis).toBeGreaterThan(first.extrasolar!.pairAxis!);
+		// A member star climbs to its cluster: the system stays, its centre apart.
+		system.update(frame(first, 1e6));
+		expect(system.centres.get(`x-${TUCANAE}`)).toBe(1);
 	});
 });
 

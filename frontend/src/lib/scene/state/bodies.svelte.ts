@@ -41,7 +41,7 @@ export function adoptRow(held: PositionedBody, fresh: PositionedBody): void {
 }
 
 /** Extrasolar objects kept for lookups by id. */
-const EXTRASOLAR_KEPT = 64;
+export const EXTRASOLAR_KEPT = 64;
 
 /**
  * The scene's body store: every loaded `PositionedBody` plus the parent/child

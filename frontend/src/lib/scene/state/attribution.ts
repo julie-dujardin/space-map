@@ -70,6 +70,8 @@ export interface AttributionChips {
 	imagery: string[];
 	/** The catalogues whose licence asks for credit, once stars have drawn. */
 	stars: string[];
+	/** The same, of the galaxy catalogues, once galaxies have drawn. */
+	galaxies: string[];
 	/** Who drew the culture's lines, with its authors, and who placed their
 	 *  stars, while they draw. */
 	constellations: string[];
@@ -105,7 +107,9 @@ export function attributionChips(
 	const model = focusedModelCredit(ctx);
 	if (model) organisations.add(model.organisation);
 
-	const stars = [...new Set(credits.stars.filter((c) => c.license).map((c) => c.organisation))];
+	const licensed = (all: readonly ExtrasolarCredit[]) => [
+		...new Set(all.filter((c) => c.license).map((c) => c.organisation))
+	];
 
 	// An embed has no popover, so its bar is the only place for the authors.
 	const constellations = [
@@ -115,7 +119,8 @@ export function attributionChips(
 	return {
 		orbits,
 		imagery: [...organisations].sort(),
-		stars,
+		stars: licensed(credits.stars),
+		galaxies: licensed(credits.galaxies),
 		constellations,
 		galaxyModel: credits.galaxyModel
 	};

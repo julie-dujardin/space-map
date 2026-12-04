@@ -43,6 +43,41 @@ export function tableOf(id: number): number {
 	return Math.floor(id / CELL_SPAN) % TABLE_SPAN;
 }
 
+const NSIDE = 2 ** CELL_LEVEL;
+/** The ring and the longitude of each base pixel (Górski et al. 2005). */
+const FACE_RING = [2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4];
+const FACE_LONGITUDE = [1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7];
+
+/** The even bits of `v`, packed. */
+function evenBits(v: number): number {
+	let out = 0;
+	for (let bit = 0; bit < CELL_LEVEL; bit++) out |= ((v >>> (2 * bit)) & 1) << bit;
+	return out;
+}
+
+/** The ICRS centre of a level-10 cell, degrees: where its ID's object was
+ *  when the ID was minted, to about 3′. */
+export function cellCentre(cell: number): { ra: number; dec: number } {
+	const face = Math.floor(cell / (NSIDE * NSIDE));
+	const pixel = cell % (NSIDE * NSIDE);
+	const ix = evenBits(pixel);
+	const iy = evenBits(pixel >>> 1);
+	const ring = FACE_RING[face] * NSIDE - ix - iy - 1;
+	let nr = NSIDE;
+	let z = ((2 * NSIDE - ring) * 2) / (3 * NSIDE);
+	if (ring < NSIDE) {
+		nr = ring;
+		z = 1 - (nr * nr) / (3 * NSIDE * NSIDE);
+	} else if (ring > 3 * NSIDE) {
+		nr = 4 * NSIDE - ring;
+		z = (nr * nr) / (3 * NSIDE * NSIDE) - 1;
+	}
+	let step = FACE_LONGITUDE[face] * nr + ix - iy;
+	if (step < 0) step += 8 * nr;
+	const ra = ((45 * step) / nr) % 360;
+	return { ra, dec: (Math.asin(z) * 180) / Math.PI };
+}
+
 /**
  * The ID a URL segment names, or null for a 404. `tables` holds the table
  * numbers the export lists; without it, any number that can be given passes,
