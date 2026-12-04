@@ -12,9 +12,9 @@ Writes, below sources/catalogues/<group>/:
 - metadata.json       the files, their URLs and the fetch date of each catalogue
 
 A file is checked before it takes its name. An empty file fails. A CDS data
-file is checked against the record count in its ReadMe. A Zenodo file is
-checked against the MD5 in its record. CDS answers 403 to a User-Agent that
-contains "bot".
+file is checked against the record count in its ReadMe, a file at a plain
+URL against its `records`. A Zenodo file is checked against the MD5 in its
+record. CDS and its VizieR services refuse a User-Agent that contains "bot".
 
 A file is fetched again when its URL in the manifest changes. A file that the
 manifest no longer names is deleted.
@@ -25,6 +25,7 @@ incomplete and names the failed catalogues.
 
 import json
 import logging
+import re
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -60,6 +61,8 @@ logger = logging.getLogger(__name__)
 RECORD = "record.json"
 
 _HTML_NAMES = (".html", ".htm")
+# The hosts of CDS and of its mirrors.
+_CDS_HOSTS = re.compile(r"^https?://(cdsarc|vizier)\.")
 
 
 @dataclass(frozen=True)
@@ -195,7 +198,18 @@ class CatalogueDownloader(Downloader):
         if catalogue.zenodo is not None:
             items += self._zenodo_fetches(catalogue.zenodo, directory)
         items += [
-            Fetch(remote.name, remote.url, remote.method, dict(remote.data))
+            Fetch(
+                remote.name,
+                remote.url,
+                remote.method,
+                dict(remote.data),
+                headers=self._cds_headers if _CDS_HOSTS.match(remote.url) else {},
+                check=(
+                    None
+                    if remote.records is None
+                    else _records_check(remote.name, remote.records)
+                ),
+            )
             for remote in catalogue.urls
         ]
         return items
@@ -296,9 +310,9 @@ def _records_check(name: str, expected: int) -> Callable[[Path], None]:
         found = count_records(path, name)
         if found == expected:
             return
-        # Some ReadMes do not count the headlines and the blank lines.
+        # Some counts leave out the headlines and the blank lines.
         if count_records(path, name, data_only=True) != expected:
-            raise DownloadError(f"{name}: {found} records, the ReadMe lists {expected}")
+            raise DownloadError(f"{name}: {found} records, {expected} expected")
 
     return check
 

@@ -349,12 +349,15 @@ class GalaxyClusterMatcher:
         dec: np.ndarray,
         z: np.ndarray,
         members: np.ndarray,
+        free: np.ndarray | None = None,
     ) -> np.ndarray:
         """The group of each cluster, 0 for none: the groups `keys` with their
-        centres, CMB z and member counts."""
+        centres, CMB z and member counts. Only the clusters of `free` (all
+        when none) take one."""
         found = np.zeros(len(self), np.int64)
         known = self.arrays()
-        placed = np.flatnonzero(np.isfinite(known[2]))
+        placed = np.isfinite(known[2])
+        placed = np.flatnonzero(placed if free is None else placed & free)
         if not placed.size or not keys.size:
             return found
         tree = KDTree(cosmology.unit_vectors(ra, dec))

@@ -15,10 +15,12 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 
 from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.extrasolar.engine import MATCH_FIELDS, Source
 from space_map_data.extrasolar.galaxies.idents import Idents, Linked
+from space_map_data.extrasolar.galaxies.sources.surveys import TWIN_RADIUS
 from space_map_data.extrasolar.galaxies.tree import check_frames
 from space_map_data.extrasolar.match import GalaxyMatcher
 from space_map_data.extrasolar.tables import (
@@ -50,6 +52,8 @@ _MATCH_COLUMNS = (
     "match_position_angle",
 )
 _MATCH = {column.name: column for column in MATCH_FIELDS}
+# A row's redshift: its match value and every column of the Redshift group.
+REDSHIFT_COLUMNS = ("match_z", "z", "z_error", "z_frame", "z_technique")
 # arcsec. The position error of a galaxy centre in the Local Volume
 # catalogues, and the matcher of their rows. Two catalogues put one galaxy's
 # centre within 30″ for 94% and within 45″ for 96% of the galaxies that
@@ -172,13 +176,42 @@ def link(rows: pa.Table, idents: Idents) -> Linked:
 
 
 def finish(
-    source: Source, rows: pa.Table, idents: Idents, linked: Linked | None = None
+    source: Source,
+    rows: pa.Table,
+    idents: Idents,
+    linked: Linked | None = None,
+    star_z: np.ndarray | None = None,
 ) -> pa.Table:
     """The pass rows of `source`: SIMBAD links and the name of each row,
-    without the staging columns. `linked` is `link(rows, idents)` when not given. A row
-    that SIMBAD calls a star mints nothing and claims nothing, so it is
-    left out."""
+    without the staging columns. `linked` is `link(rows, idents)` when not
+    given. A row that SIMBAD calls a star mints nothing and claims nothing,
+    so it is left out.
+
+    `star_z` marks the rows whose redshift is that of a star spectrum on
+    their centre (`sdss.Spectra.share_velocity`). Such a row loses its
+    redshift. It still mints when SIMBAD types it as a galaxy, else it is
+    left out. Only another source's redshift or distance can place it. Its
+    match error is at most `surveys.TWIN_RADIUS`, the reach of the star
+    spectrum: with no redshift, a 10″ error joined survey galaxies up to 30″
+    away (all 4 survey joins in the regions of the 7a fixes run)."""
     linked = link(rows, idents) if linked is None else linked
+    left_out = linked.star.copy()
+    if star_z is not None and star_z.any():
+        galaxy = (linked.oid > 0) | linked.conflict
+        rows = _without_redshift(rows, star_z & galaxy)
+        left_out |= star_z & ~galaxy
+        for kept, text in ((True, "mint without it"), (False, "mint nothing")):
+            at = np.flatnonzero(star_z & (galaxy == kept) & ~linked.star)
+            if not at.size:
+                continue
+            logger.warning(
+                "%s: %d rows have the redshift of a star spectrum on their centre"
+                " and %s: %s",
+                source.name,
+                at.size,
+                text,
+                ", ".join(rows["catalogue_id"].take(at).to_pylist()),
+            )
     hit = np.flatnonzero(linked.oid)
     names = rows[OWN_NAME].to_pylist()
     for at, found in zip(hit.tolist(), idents.main_ids(linked.oid[hit])):
@@ -199,4 +232,25 @@ def finish(
                 for at in np.flatnonzero(linked.star)[:5]
             ),
         )
-    return out.filter(pa.array(~linked.star))
+    return out.filter(pa.array(~left_out))
+
+
+def _without_redshift(rows: pa.Table, at: np.ndarray) -> pa.Table:
+    """The rows with no redshift at `at`, for matching and in Redshift, and
+    a match error of at most TWIN_RADIUS there."""
+    mask = pa.array(at)
+    error = floats(rows, "match_error")
+    rows = rows.set_column(
+        rows.schema.get_field_index("match_error"),
+        "match_error",
+        pa.array(np.where(at, np.fmin(error, TWIN_RADIUS), error), pa.float32()),
+    )
+    for name in REDSHIFT_COLUMNS:
+        if name in rows.column_names:
+            column = rows[name].combine_chunks()
+            rows = rows.set_column(
+                rows.schema.get_field_index(name),
+                name,
+                pc.if_else(mask, pa.nulls(len(column), column.type), column),
+            )
+    return rows

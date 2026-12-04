@@ -14,6 +14,7 @@ from space_map_data.download.downloader import (
     tls_context,
 )
 from space_map_data.download.providers.bjj_rings import BJJRingsDownloader
+from space_map_data.download.providers.catalogues.allwise import AllwiseDownloader
 from space_map_data.download.providers.catalogues.provider import (
     BlackHoleCataloguesDownloader,
     GalaxyCataloguesDownloader,
@@ -263,7 +264,9 @@ PROVIDERS_CLASSES = [
     SBXDownloader,
     ObrienWhiteDwarfsDownloader,
     ElBadryBinariesDownloader,
+    # Ordered: AllWISE chooses its galaxies from the galaxy catalogues.
     GalaxyCataloguesDownloader,
+    AllwiseDownloader,
     StarClusterCataloguesDownloader,
     NebulaCataloguesDownloader,
     # Ordered: the SIMBAD query of the ATNF pulsars reads the stellar remnant

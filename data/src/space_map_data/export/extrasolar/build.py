@@ -53,6 +53,7 @@ import pyarrow as pa
 
 from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.constants.stars.families import FAMILIES, PARENTS, STAR_FAMILY_PAGES
+from space_map_data.download.providers.catalogues import allwise
 from space_map_data.download.providers.stars import el_badry, msc, orb6, sbx, wds
 from space_map_data.download.providers.stars.iau_names import PAGE_URL as IAU_URL
 from space_map_data.export import swap
@@ -87,6 +88,7 @@ from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_COUNT, REGION_SHIFT
 from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
 from space_map_data.extrasolar.tables import (
     ABELL,
+    ALLWISE,
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
     BICA_2008,
@@ -94,6 +96,7 @@ from space_map_data.extrasolar.tables import (
     BOLOGNA,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
+    DESI_DR1,
     EINASTO_2001,
     ERASS1,
     GALAXY_GROUP,
@@ -117,8 +120,10 @@ from space_map_data.extrasolar.tables import (
     PSZ2,
     QUINTANA,
     REDSHIFT,
+    SDSS_DR17,
     SSCC,
     TABLES,
+    TEMPEL_2017,
     TULLY_2015,
     UCC,
     WRIGHT,
@@ -158,19 +163,24 @@ def families_file(root: Path) -> Path:
 DISTRIBUTION = skycultures.combined(
     NON_COMMERCIAL, wds.DISTRIBUTION, msc.DISTRIBUTION, el_badry.DISTRIBUTION
 )
-# The manifest entry of each source of the galaxy tables, in the galaxy or
-# star-cluster manifest. The tier of a source is the `distribution` of its
-# entry. The galaxy list holds values of papers, so it is open.
+# The catalogue of each source of the galaxy tables: its entry in the galaxy or
+# star-cluster manifest, or the AllWISE provider. The tier of a source is the
+# `distribution` of its catalogue (GALAXY_CATALOGUE_TIERS). The galaxy list
+# holds values of papers, so it is open.
 GALAXY_SOURCE_CATALOGUES = {
     LVDB: "lvdb",
     LVG: "lvg",
     HECATE: "hecate",
     COSMICFLOWS_4: "cosmicflows-4",
     NED_LVS: "ned-lvs",
+    DESI_DR1: "desi-dr1",
+    SDSS_DR17: "sdss-dr17",
+    ALLWISE: "allwise",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
     KOURKCHI_TULLY_2017: "kourkchi-tully-2017",
     KOURKCHI_TULLY_ASSOCIATIONS: "kourkchi-tully-2017",
     TULLY_2015: "tully-2015",
+    TEMPEL_2017: "tempel-2017",
     ABELL: "abell-aco",
     MSCC_CLUSTERS: "mscc",
     MCXC_II: "mcxc-ii",
@@ -204,9 +214,12 @@ DISTANCE_INPUTS = {
 
 
 GALAXY_CATALOGUE_TIERS = {
-    c.key: c.distribution
-    for group in ("galaxies", "star-clusters")
-    for c in load_catalogues(group)
+    **{
+        c.key: c.distribution
+        for group in ("galaxies", "star-clusters")
+        for c in load_catalogues(group)
+    },
+    "allwise": allwise.DISTRIBUTION,
 }
 
 
@@ -468,6 +481,116 @@ CREDITS = (
         "citation": "Cook et al. 2023, ApJS 268, 14; doi:10.26132/NED8",
     },
     {
+        "name": "DESI Data Release 1 redshift catalogue",
+        "organisation": "DESI Collaboration",
+        "source": "https://data.desi.lbl.gov/doc/releases/dr1/",
+        "license": "CC BY 4.0",
+        # The text that DESI's acknowledgments page asks for, in full.
+        "attribution": (
+            "This research used data obtained with the Dark Energy Spectroscopic"
+            " Instrument (DESI). DESI construction and operations is managed by"
+            " the Lawrence Berkeley National Laboratory. This material is based"
+            " upon work supported by the U.S. Department of Energy, Office of"
+            " Science, Office of High-Energy Physics, under Contract No."
+            " DE–AC02–05CH11231, and by the National Energy Research Scientific"
+            " Computing Center, a DOE Office of Science User Facility under the"
+            " same contract. Additional support for DESI was provided by the U.S."
+            " National Science Foundation (NSF), Division of Astronomical Sciences"
+            " under Contract No. AST-0950945 to the NSF’s National Optical-Infrared"
+            " Astronomy Research Laboratory; the Science and Technology Facilities"
+            " Council of the United Kingdom; the Gordon and Betty Moore Foundation;"
+            " the Heising-Simons Foundation; the French Alternative Energies and"
+            " Atomic Energy Commission (CEA); the National Council of Humanities,"
+            " Science and Technology of Mexico (CONAHCYT); the Ministry of Science"
+            " and Innovation of Spain (MICINN), and by the DESI Member"
+            " Institutions: www.desi.lbl.gov/collaborating-institutions. The DESI"
+            " collaboration is honored to be permitted to conduct scientific"
+            " research on I’oligam Du’ag (Kitt Peak), a mountain with particular"
+            " significance to the Tohono O’odham Nation. Any opinions, findings,"
+            " and conclusions or recommendations expressed in this material are"
+            " those of the author(s) and do not necessarily reflect the views of"
+            " the U.S. National Science Foundation, the U.S. Department of Energy,"
+            " or any of the listed funding agencies."
+        ),
+        "citation": (
+            "DESI Collaboration 2026, AJ 171, 285; doi:10.3847/1538-3881/ae4c43"
+        ),
+    },
+    {
+        "name": "SDSS DR17 spectroscopic catalogue",
+        "organisation": "SDSS",
+        "source": "https://www.sdss4.org/dr17/spectro/",
+        "license": "Public domain",
+        # DR17 holds the spectra of SDSS-I to IV: each phase's acknowledgement.
+        "attribution": (
+            "Funding for the SDSS and SDSS-II has been provided by the Alfred P."
+            " Sloan Foundation, the Participating Institutions, the National Science"
+            " Foundation, the U.S. Department of Energy, the National Aeronautics"
+            " and Space Administration, the Japanese Monbukagakusho, the Max Planck"
+            " Society, and the Higher Education Funding Council for England. The"
+            " SDSS Web Site is http://www.sdss.org/. The SDSS is managed by the"
+            " Astrophysical Research Consortium for the Participating Institutions."
+            " The Participating Institutions are the American Museum of Natural"
+            " History, Astrophysical Institute Potsdam, University of Basel,"
+            " University of Cambridge, Case Western Reserve University, University"
+            " of Chicago, Drexel University, Fermilab, the Institute for Advanced"
+            " Study, the Japan Participation Group, Johns Hopkins University, the"
+            " Joint Institute for Nuclear Astrophysics, the Kavli Institute for"
+            " Particle Astrophysics and Cosmology, the Korean Scientist Group, the"
+            " Chinese Academy of Sciences (LAMOST), Los Alamos National Laboratory,"
+            " the Max-Planck-Institute for Astronomy (MPIA), the"
+            " Max-Planck-Institute for Astrophysics (MPA), New Mexico State"
+            " University, Ohio State University, University of Pittsburgh,"
+            " University of Portsmouth, Princeton University, the United States"
+            " Naval Observatory, and the University of Washington."
+            " Funding for SDSS-III has been provided by the Alfred P. Sloan"
+            " Foundation, the Participating Institutions, the National Science"
+            " Foundation, and the U.S. Department of Energy Office of Science. The"
+            " SDSS-III web site is http://www.sdss3.org/. SDSS-III is managed by"
+            " the Astrophysical Research Consortium for the Participating"
+            " Institutions of the SDSS-III Collaboration including the University"
+            " of Arizona, the Brazilian Participation Group, Brookhaven National"
+            " Laboratory, Carnegie Mellon University, University of Florida, the"
+            " French Participation Group, the German Participation Group, Harvard"
+            " University, the Instituto de Astrofisica de Canarias, the Michigan"
+            " State/Notre Dame/JINA Participation Group, Johns Hopkins University,"
+            " Lawrence Berkeley National Laboratory, Max Planck Institute for"
+            " Astrophysics, Max Planck Institute for Extraterrestrial Physics, New"
+            " Mexico State University, New York University, Ohio State University,"
+            " Pennsylvania State University, University of Portsmouth, Princeton"
+            " University, the Spanish Participation Group, University of Tokyo,"
+            " University of Utah, Vanderbilt University, University of Virginia,"
+            " University of Washington, and Yale University."
+            " Funding for the Sloan Digital Sky Survey IV has been provided by the"
+            " Alfred P. Sloan Foundation, the U.S. Department of Energy Office of"
+            " Science, and the Participating Institutions. SDSS acknowledges"
+            " support and resources from the Center for High-Performance Computing"
+            " at the University of Utah. The SDSS web site is www.sdss4.org."
+            " SDSS is managed by the Astrophysical Research Consortium for the"
+            " Participating Institutions of the SDSS Collaboration including the"
+            " Brazilian Participation Group, the Carnegie Institution for Science,"
+            " Carnegie Mellon University, Center for Astrophysics | Harvard &"
+            " Smithsonian (CfA), the Chilean Participation Group, the French"
+            " Participation Group, Instituto de Astrofísica de Canarias, The Johns"
+            " Hopkins University, Kavli Institute for the Physics and Mathematics"
+            " of the Universe (IPMU) / University of Tokyo, the Korean"
+            " Participation Group, Lawrence Berkeley National Laboratory, Leibniz"
+            " Institut für Astrophysik Potsdam (AIP), Max-Planck-Institut für"
+            " Astronomie (MPIA Heidelberg), Max-Planck-Institut für Astrophysik"
+            " (MPA Garching), Max-Planck-Institut für Extraterrestrische Physik"
+            " (MPE), National Astronomical Observatories of China, New Mexico State"
+            " University, New York University, University of Notre Dame,"
+            " Observatório Nacional / MCTI, The Ohio State University, Pennsylvania"
+            " State University, Shanghai Astronomical Observatory, United Kingdom"
+            " Participation Group, Universidad Nacional Autónoma de México,"
+            " University of Arizona, University of Colorado Boulder, University of"
+            " Oxford, University of Portsmouth, University of Utah, University of"
+            " Virginia, University of Washington, University of Wisconsin,"
+            " Vanderbilt University, and Yale University."
+        ),
+        "citation": "Abdurro'uf et al. 2022, ApJS 259, 35; doi:10.3847/1538-4365/ac4414",
+    },
+    {
         "name": "Galaxy groups within 3500 km/s",
         "organisation": "Kourkchi & Tully 2017",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/843/16",
@@ -478,6 +601,33 @@ CREDITS = (
         "organisation": "Tully 2015",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171",
         "citation": "Tully 2015, AJ 149, 171",
+    },
+    {
+        "name": "Merging groups and clusters of galaxies from the SDSS data",
+        "organisation": "Tempel et al. 2017",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/602/A100",
+        "citation": "Tempel et al. 2017, A&A 602, A100; doi:10.1051/0004-6361/201730499",
+    },
+    {
+        "name": "AllWISE Source Catalog",
+        "organisation": "NASA/IPAC Infrared Science Archive",
+        "source": "https://irsa.ipac.caltech.edu/Missions/wise.html",
+        # The acknowledgements that WISE and IRSA ask for.
+        "attribution": (
+            "This publication makes use of data products from the Wide-field"
+            " Infrared Survey Explorer, which is a joint project of the University"
+            " of California, Los Angeles, and the Jet Propulsion"
+            " Laboratory/California Institute of Technology, funded by the National"
+            " Aeronautics and Space Administration. This research has made use of"
+            " the NASA/IPAC Infrared Science Archive, which is funded by the"
+            " National Aeronautics and Space Administration and operated by the"
+            " California Institute of Technology."
+        ),
+        "citation": (
+            "Wright et al. 2010, AJ 140, 1868; doi:10.1088/0004-6256/140/6/1868."
+            " Cutri et al. 2013, Explanation of Products of the AllWISE Data"
+            " Release; doi:10.26131/IRSA1"
+        ),
     },
     {
         "name": "A Catalogue of Rich Clusters of Galaxies",

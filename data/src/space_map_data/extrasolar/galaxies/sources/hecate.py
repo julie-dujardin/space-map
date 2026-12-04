@@ -14,6 +14,13 @@ calls it a galaxy, and the star stays a star.
 A row far from where Cosmicflows-4 and SIMBAD put its PGC number mints
 nothing (`places`): HECATE puts IC 2028 (PGC 14299) 72° away.
 
+A row slower than `surveys.MIN_VELOCITY` (|cz|) whose velocity is that of
+an SDSS DR17 star spectrum within `surveys.TWIN_RADIUS` loses its redshift
+(`rows.finish`). Of the 989 such rows, most are foreground stars or galaxies
+behind a star, whose redshift is the star's. SDSS also classes some Virgo
+dwarfs as stars. The 214 rows that SIMBAD types as galaxies mint without the
+redshift, and match within TWIN_RADIUS; the others mint nothing.
+
 A row whose ellipse flag is 2 has no minor axis and no position angle (the
 catalogue sets them to the major axis and 0), so it gives neither.
 
@@ -33,6 +40,7 @@ non-commercial use.
 
 import gzip
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,6 +52,7 @@ from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Iden
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.lvg import HUBBLE_TYPES
 from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
+from space_map_data.extrasolar.galaxies.sources.sdss import Spectra, no_spectra
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
 from space_map_data.extrasolar.match import GALAXY_KIND
 from space_map_data.extrasolar.tables import CROSS_ID, HECATE, REDSHIFT_TABLE
@@ -120,6 +129,8 @@ class Hecate:
     source: Source = SOURCE
     families: frozenset[str] = GALAXY_FAMILIES
     places: Places = field(default_factory=Places)
+    # The SDSS spectra of stars.
+    stars: Callable[[], Spectra] = no_spectra
     _pgc: list[int] = field(default_factory=list)
     _names: list[list[str]] = field(default_factory=list)
     _numbers: dict[str, np.ndarray] = field(default_factory=dict)
@@ -218,7 +229,9 @@ class Hecate:
         wrong = self.places.misplaced(
             NAME, np.array(self._pgc), n["ra"], n["dec"], 60 * n["major"], idents
         )
-        return [rows.finish(self.source, staged.filter(pa.array(~wrong)), idents)]
+        kept = staged.filter(pa.array(~wrong))
+        star_z = self.stars().share_velocity(kept)
+        return [rows.finish(self.source, kept, idents, star_z=star_z)]
 
     def parents(self) -> list[Parents]:
         return []

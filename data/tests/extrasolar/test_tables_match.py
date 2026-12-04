@@ -115,6 +115,29 @@ class TestMerge:
         assert merged["d_source"].to_pylist() == ["second", "third"]
         assert merged["d"].to_pylist() == [11.0, 22.0]
 
+    def test_a_source_of_last_resort_fills_only_gaps(self):
+        group = ColumnGroup(
+            "w",
+            (pa.field("w", pa.float32()), pa.field("partial", pa.bool_())),
+            ("first", "last"),
+            best_by="partial",
+            last_resort=("last",),
+        )
+        table = TableDef(5, "t", (group,))
+        a, b = encode(0, 5, 1), encode(0, 5, 2)
+        rows = pa.table(
+            {
+                "id": [a, a, b, b],
+                "source": ["first", "last"] * 2,
+                "w": pa.array([10, 11, None, 21], pa.float32()),
+                "partial": [True, False, None, False],
+            }
+        )
+        merged = merge_by_source_order(table, rows)
+        # A partial value of another source beats a complete one of last resort.
+        assert merged["w_source"].to_pylist() == ["first", "last"]
+        assert merged["w"].to_pylist() == [10.0, 21.0]
+
     def test_best_by_is_a_column_of_its_group(self):
         with pytest.raises(ValueError):
             ColumnGroup("a", (pa.field("x", pa.float32()),), ("s",), best_by="y")

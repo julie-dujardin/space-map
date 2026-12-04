@@ -30,7 +30,12 @@ from astropy.coordinates import SkyCoord
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
-from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
+from space_map_data.extrasolar.galaxies.tree import (
+    HELIOCENTRIC,
+    Parents,
+    parent_links,
+    place_children,
+)
 from space_map_data.utils.arrays import find_sorted, map_sorted
 
 logger = logging.getLogger(__name__)
@@ -145,6 +150,17 @@ class Membership:
             map_sorted(self._minted, self._ra, keys, np.nan),
             map_sorted(self._minted, self._dec, keys, np.nan),
         )
+
+    def listed(self, places: pa.Table) -> tuple[np.ndarray, np.ndarray]:
+        """The PGC number of the listed galaxy at each of `places` (as
+        `Parents.places`) and the key of its group, 0 where none."""
+        self._load()
+        galaxies = self._places.append_column("id", pa.array(self._galaxies))
+        galaxies = galaxies.append_column(
+            "z_frame", pa.array([HELIOCENTRIC] * galaxies.num_rows, pa.string())
+        )
+        pgc = place_children(places, galaxies, np.zeros(0, np.int64))
+        return pgc, map_sorted(self._galaxies, self._groups, pgc, 0)
 
     def parents(self, name: str) -> list[Parents]:
         """The parents that the listing `name` gives: its galaxies that take

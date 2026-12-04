@@ -89,6 +89,13 @@ class TestGalaxyMatcher:
         found = self.matcher.parts(pairs([50.0, 50.0, 25.0, 70.0], [90, 0, 0, 270]))
         assert found.tolist() == [True, False, True, False]
 
+    def test_a_part_may_differ_by_the_galaxy_s_rotation(self):
+        rotating = pairs([40.0], bearing=90.0, row_z=shifted(KEY_Z, 400.0))
+        assert not self.matcher.parts(rotating)[0]
+        wide = GalaxyMatcher(n_sigma=3.0, find_parts=True, part_z_tolerance=500.0)
+        assert wide.parts(rotating)[0]
+        assert np.isnan(wide.score(rotating)[0])
+
     def test_a_part_needs_both_redshifts(self):
         assert not self.matcher.parts(pairs([20.0], row_z=np.nan))[0]
         assert not self.matcher.parts(pairs([20.0], key_z=np.nan))[0]

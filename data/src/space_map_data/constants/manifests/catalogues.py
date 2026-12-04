@@ -19,9 +19,10 @@ are. The fields:
 - `zenodo`: `record` is the record number, `files` the files to take. No
   `files` takes every file.
 - `urls`: plain URLs. An item is a URL, or a mapping with `url` and the
-  optional `name`, `method` and `data` (form fields of a POST). When one item
-  is a POST, the items are always fetched together and in order, because the
-  form answer and the files it makes share one session.
+  optional `name`, `method`, `data` (form fields of a POST) and `records`
+  (the lines of the file that are not blank and not `#` headlines). When one
+  item is a POST, the items are always fetched together and in order,
+  because the form answer and the files it makes share one session.
 - `refresh_days`: for a catalogue that changes. Absent means fetch once.
 
 A file name is used once in an entry. `ReadMe` and `record.json` are taken.
@@ -55,7 +56,7 @@ _FIELDS = frozenset(
         "refresh_days",
     }
 )
-_URL_FIELDS = frozenset({"url", "name", "method", "data"})
+_URL_FIELDS = frozenset({"url", "name", "method", "data", "records"})
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ class RemoteFile:
     name: str
     method: str = "GET"
     data: tuple[tuple[str, str], ...] = ()
+    records: int | None = None
 
 
 @dataclass(frozen=True)
@@ -176,11 +178,16 @@ def _remote_file(item: str | dict, where: str) -> RemoteFile:
     if unknown:
         raise ValueError(f"{where}: unknown URL fields {unknown}")
     url = item["url"]
+    records = item.get("records")
+    # YAML reads `true` as a bool, which is an int.
+    if records is not None and (type(records) is not int or records < 1):
+        raise ValueError(f"{where}: `records` must be a whole number of lines")
     return RemoteFile(
         url=url,
         name=item.get("name") or _last_segment(url),
         method=item.get("method", "GET"),
         data=tuple((item.get("data") or {}).items()),
+        records=records,
     )
 
 

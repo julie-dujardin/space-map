@@ -26,7 +26,8 @@ another row holds: NED lists some galaxies twice. A row that keeps its
 SIMBAD links is a galaxy of its own, so it is never a part. A row far from
 where HECATE or Cosmicflows-4 and SIMBAD put each PGC number of its SIMBAD
 object mints nothing, and a link to a PGC number that they put far from the
-row is dropped (`places`).
+row is dropped (`places`). A row on a star spectrum loses its redshift or
+mints nothing, as a HECATE row does (`rows.finish`).
 
 The W1 is AllWISE's 22″ aperture or profile fit (`APER`), or the z0MGS total
 in a large aperture (about 15,000 galaxies within 50 Mpc). An AllWISE W1
@@ -46,7 +47,7 @@ Licence: none stated. Cite Cook et al. 2023 (ApJS 268, 14) and the DOI
 """
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -60,6 +61,7 @@ from space_map_data.extrasolar.galaxies import batches, distance
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.places import Places
+from space_map_data.extrasolar.galaxies.sources.sdss import Spectra, no_spectra
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
 from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher
 from space_map_data.extrasolar.tables import NED_LVS, REDSHIFT_TABLE
@@ -218,6 +220,8 @@ class NedLvs:
     source: Source = SOURCE
     families: frozenset[str] = GALAXY_FAMILIES
     places: Places = field(default_factory=Places)
+    # The SDSS spectra of stars.
+    stars: Callable[[], Spectra] = no_spectra
     _columns: dict[str, np.ndarray] = field(default_factory=dict)
 
     def _read(self) -> dict[str, np.ndarray]:
@@ -340,7 +344,9 @@ class NedLvs:
         wrong = np.zeros(len(numbers), bool)
         wrong[row[far]] = True
         wrong[row[~far]] = False
-        table = rows.finish(self.source, staged.filter(pa.array(~wrong)), idents)
+        kept = staged.filter(pa.array(~wrong))
+        star_z = self.stars().share_velocity(kept)
+        table = rows.finish(self.source, kept, idents, star_z=star_z)
         links = self.places.near_links(
             NAME,
             floats(table, "match_ra"),

@@ -5,7 +5,9 @@ names that the catalogues and the Wikidata items give, once for each set of
 SIMBAD families, matches the star clusters of all catalogues and links the
 rows of each catalogue. The centres of the galaxy rows are the nuclei, so
 that the Gaia rows at a centre never stage. A row that SIMBAD calls a star,
-or that sits far from its PGC number, is no galaxy row and so no centre.
+or that sits far from its PGC number, is no galaxy row and so no centre. The
+surveys' rows stay on disk until their pass reads them (`RegionBatches`);
+their centres come from the surveys' index.
 `add_passes` runs the passes of `catalogues()` after the galaxy list, in
 their order, and adds the tree extension. The galaxy list gives the parents
 of its galaxies first, and the star clusters' member stars come after the
@@ -25,6 +27,7 @@ from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
 from space_map_data.extrasolar.engine import IngestRun, Source
+from space_map_data.extrasolar.galaxies.batches import RegionBatches
 from space_map_data.extrasolar.galaxies.idents import Idents
 from space_map_data.extrasolar.galaxies.items import item_rows, linked_oids
 from space_map_data.extrasolar.galaxies.nuclei import Nuclei
@@ -35,13 +38,17 @@ from space_map_data.extrasolar.galaxies.sources import (
     superclusters,
     tully,
 )
+from space_map_data.extrasolar.galaxies.sources.allwise import Allwise
 from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
+from space_map_data.extrasolar.galaxies.sources.desi import Desi
 from space_map_data.extrasolar.galaxies.sources.groups import Membership
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
 from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
 from space_map_data.extrasolar.galaxies.sources.places import Places
+from space_map_data.extrasolar.galaxies.sources.sdss import Sdss
+from space_map_data.extrasolar.galaxies.sources.tempel import TempelGroups
 from space_map_data.extrasolar.galaxies.tree import (
     PARENTS,
     GalaxyTreeExtension,
@@ -80,28 +87,42 @@ def catalogues() -> tuple[Catalogue, ...]:
     """The catalogues of one ingest, in pass order. The group catalogues share
     one membership, in its order, and the clusters of galaxies take their
     groups. HECATE and Cosmicflows-4 claim PGC numbers and share their
-    places, which NED-LVS checks its rows against. The superclusters come
-    before the associations, so a group takes its supercluster first."""
+    places, which NED-LVS checks its rows against. A HECATE or NED-LVS row
+    with the velocity of an SDSS star spectrum on its centre loses that
+    redshift (`rows.finish`). DESI comes before SDSS,
+    so an SDSS spectrum joins the galaxy of a DESI one. Tempel 2017 comes after
+    the groups that it joins, and the clusters can be its groups. The
+    superclusters come before the associations, so a group takes its
+    supercluster first. AllWISE adds a W1 to the survey galaxies through their
+    spectra's ids. It is not permanent, so it comes last (`IngestRun.add`)."""
     membership = Membership(
         (tully.kt17_listing, tully.t15_listing, cosmicflows.listing)
     )
     places = Places((hecate.positions, cosmicflows.positions))
+    lvdb, lvg, sdss = Lvdb(), Lvg(), Sdss()
+    cf4 = Cosmicflows4(places=places)
+    ned = NedLvs(places=places, stars=sdss.stars)
     groups = (
         tully.kourkchi_tully_2017(membership),
         tully.tully_2015(membership),
         cosmicflows.cosmicflows_4_groups(membership),
     )
+    tempel = TempelGroups(membership)
     return (
-        Lvdb(),
-        Lvg(),
-        Hecate(places=places),
-        Cosmicflows4(places=places),
-        NedLvs(places=places),
+        lvdb,
+        lvg,
+        Hecate(places=places, stars=sdss.stars),
+        cf4,
+        ned,
+        Desi(),
+        sdss,
         *groups,
-        *clusters.galaxy_clusters(membership, groups),
+        tempel,
+        *clusters.galaxy_clusters(membership, groups, tempel),
         *superclusters.superclusters(),
         tully.AssociationCatalogue(membership),
         *cluster_ingest.catalogues(),
+        Allwise(),
     )
 
 
@@ -110,7 +131,7 @@ class Prepared(NamedTuple):
 
     catalogues: Sequence[Catalogue]
     # The pass rows of each catalogue.
-    batches: list[list[pa.Table]]
+    batches: list[list[pa.Table] | RegionBatches]
     # The centres of the rows of the catalogues whose home is Redshift. The
     # galaxy list is not among them: the Milky Way's point is no nucleus.
     nuclei: Nuclei
@@ -157,25 +178,33 @@ def prepare(
         for family in families
     }
     cluster_ingest.match(found, read)
-    batches = [list(c.batches(read[c.families])) for c in found]
+    batches = [_held(c.batches(read[c.families])) for c in found]
     tables: dict[frozenset[str], list[pa.Table]] = {family: [] for family in families}
+    ra: list[np.ndarray] = [np.zeros(0)]
+    dec: list[np.ndarray] = [np.zeros(0)]
     for catalogue, given_batches in zip(found, batches, strict=True):
+        # A source that is not permanent only adds data at another row's centre.
+        galaxy = catalogue.source.home == REDSHIFT_TABLE and catalogue.source.permanent
+        if isinstance(given_batches, RegionBatches):
+            if galaxy:
+                ra.append(given_batches.ra)
+                dec.append(given_batches.dec)
+            continue
         tables[catalogue.families] += given_batches
-    galaxy = [
-        batch
-        for catalogue, given_batches in zip(found, batches, strict=True)
-        if catalogue.source.home == REDSHIFT_TABLE
-        for batch in given_batches
-    ]
-    nuclei = Nuclei(
-        np.concatenate([np.zeros(0), *(floats(b, "match_ra") for b in galaxy)]),
-        np.concatenate([np.zeros(0), *(floats(b, "match_dec") for b in galaxy)]),
-    )
+        if galaxy:
+            ra += [floats(b, "match_ra") for b in given_batches]
+            dec += [floats(b, "match_dec") for b in given_batches]
+    nuclei = Nuclei(np.concatenate(ra), np.concatenate(dec))
     rows = [
         item_rows(items, read[family], linked_oids(tables[family]), galaxy_qids())
         for family in families
     ]
     return Prepared(found, batches, nuclei, _first_of_each_item(rows))
+
+
+def _held(batches: Iterable[pa.Table]) -> list[pa.Table] | RegionBatches:
+    """The batches of a catalogue in memory, unless they are read by region."""
+    return batches if isinstance(batches, RegionBatches) else list(batches)
 
 
 def add_passes(

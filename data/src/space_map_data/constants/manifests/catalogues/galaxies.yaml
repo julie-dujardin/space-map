@@ -111,6 +111,24 @@ catalogues:
     catalogue: J/ApJ/843/16
     files: [table2.dat.gz, table3.dat.gz, table4.dat]
 
+# The CDS archive host does not answer (since 2026-10-31), and the CfA mirror
+# holds no J/ files, so its VizieR service gives the tables as TSV. `records`
+# counts the rows and the three lines of names, units and dashes.
+- key: tempel-2017
+  title: Merging groups and clusters of galaxies from the SDSS data
+  reference: Tempel et al. 2017, A&A 602, A100
+  license: None stated.
+  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/602/A100/ReadMe
+  # The makers are in Estonia: the EU database right covers it until 2032.
+  distribution: non-commercial
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/602/A100/table1&-out.max=unlimited&-out=GalID,GroupID,Ngal,Rank,zobs,e_zobs,RAJ2000,DEJ2000
+    name: galaxies.tsv
+    records: 584452
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/602/A100/table2&-out.max=unlimited&-out=GroupID,Ngal,RAJ2000,DEJ2000,zcmb,sig.v,Rmax,M200,R200
+    name: groups.tsv
+    records: 88665
+
 - key: abell-aco
   title: A Catalogue of Rich Clusters of Galaxies
   reference: Abell, Corwin & Olowin 1989, ApJS 70, 1
@@ -270,17 +288,21 @@ catalogues:
     public domain."
   terms_url: https://www.sdss.org/collaboration/image-use-policy/
   distribution: open
+  # The checksum file gives the SHA-1 of each file of the directory.
   urls:
   - https://data.sdss.org/sas/dr17/sdss/spectro/redux/specObj-dr17.fits
+  - https://data.sdss.org/sas/dr17/sdss/spectro/redux/sdss_spectro_redux.sha1sum
 
 # The PIC and AWS mirrors still serve the file that DESI replaced on 2026-07-10.
 - key: desi-dr1
   title: DESI Data Release 1 redshift catalogue (zall-pix-iron)
-  reference: DESI Collaboration 2025, arXiv:2503.14745
+  reference: DESI Collaboration 2026, AJ 171, 285, doi:10.3847/1538-3881/ae4c43
   license: >-
     "The Dark Energy Spectroscopic Instrument (DESI) data are licensed under
     the Creative Commons Attribution 4.0 International License".
   terms_url: https://data.desi.lbl.gov/public/dr1/LICENSE.md
   distribution: open
+  # The checksum file gives the SHA-256 of each file of the directory.
   urls:
   - https://data.desi.lbl.gov/public/dr1/spectro/redux/iron/zcatalog/v1/zall-pix-iron.fits
+  - https://data.desi.lbl.gov/public/dr1/spectro/redux/iron/zcatalog/v1/redux_iron_zcatalog_v1.sha256sum

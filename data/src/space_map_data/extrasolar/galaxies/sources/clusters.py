@@ -19,7 +19,9 @@ The catalogues, in pass order:
   is 95% pure (their Table 1).
 
 `GalaxyClusters` matches the rows of all catalogues before the first batch
-(`cluster_match`), then gives each cluster the group of galaxies inside it.
+(`cluster_match`), then gives each cluster the group of galaxies inside it:
+a group of the Tully catalogues first, else a Tempel 2017 group of its own
+(`TempelGroups.cluster_candidates`).
 A matched row claims the key of its group, staged where the group stages,
 else the id of its cluster's first row, staged at that row. A cluster mints
 when it is a group or a row of it has a redshift that counts. The rows of a
@@ -66,6 +68,7 @@ from space_map_data.extrasolar.galaxies.sources.groups import (
     GroupCatalogue,
     Membership,
 )
+from space_map_data.extrasolar.galaxies.sources.tempel import TEMPEL_KEY, TempelGroups
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
 from space_map_data.extrasolar.match import GROUP_KIND
 from space_map_data.extrasolar.tables import (
@@ -517,15 +520,30 @@ class Result(NamedTuple):
     linked: Linked
 
 
+class GroupPlaces(NamedTuple):
+    """The groups that a cluster can be: the id that its rows claim, where
+    they stage, and the group's centre in deg, CMB z and member count."""
+
+    claims: list[tuple[str, str, str]]
+    stage_ra: np.ndarray
+    stage_dec: np.ndarray
+    ra: np.ndarray
+    dec: np.ndarray
+    z: np.ndarray
+    members: np.ndarray
+
+
 @dataclass
 class GalaxyClusters:
     """The cluster catalogues of one ingest, matched together. `groups`
     give the centre, the redshift and the size of the groups that
-    `membership` mints, first catalogue first."""
+    `membership` mints, first catalogue first; `tempel` its groups that mint
+    their own."""
 
     membership: Membership
     groups: Sequence[GroupCatalogue]
     readers: Sequence[tuple[Source, Callable[..., Staged]]] = ()
+    tempel: TempelGroups | None = None
     _staged: dict[str, Staged] = field(default_factory=dict)
     _results: dict[str, Result] = field(default_factory=dict)
 
@@ -541,9 +559,10 @@ class GalaxyClusters:
     def catalogues(self) -> tuple[GalaxyClusterCatalogue, ...]:
         return tuple(GalaxyClusterCatalogue(self, source) for source, _ in self.readers)
 
-    def _group_places(self) -> tuple[np.ndarray, ...]:
-        """The key, centre, CMB z and member count of each group that mints,
-        from the first of `groups` that lists it."""
+    def _group_places(self) -> list[GroupPlaces]:
+        """Each group that mints, from the first of `groups` that lists it;
+        then each Tempel group that mints its own. A cluster takes a group of
+        the first list before one of the second."""
         minted = set(self.membership.minted().tolist())
         found = {}
         for catalogue in self.groups:
@@ -556,17 +575,37 @@ class GalaxyClusters:
                 len(minted) - len(found),
             )
         given = list(found.values())
+        keys = np.array([g.pgc for g in given], np.int64)
         ra = np.array([g.ra for g in given], float)
         dec = np.array([g.dec for g in given], float)
         z = rows.redshift(np.array([g.velocity for g in given], float))
         helio = np.array([g.frame == HELIOCENTRIC for g in given], bool)
-        return (
-            np.array([g.pgc for g in given], np.int64),
-            ra,
-            dec,
-            np.where(helio, cosmology.cmb_redshift(z, ra, dec), z),
-            np.array([g.members for g in given], np.int64),
-        )
+        stage_ra, stage_dec = self.membership.staging(keys)
+        found = [
+            GroupPlaces(
+                [(*GROUP_KEY, str(key)) for key in keys.tolist()],
+                stage_ra,
+                stage_dec,
+                ra,
+                dec,
+                np.where(helio, cosmology.cmb_redshift(z, ra, dec), z),
+                np.array([g.members for g in given], np.int64),
+            )
+        ]
+        if self.tempel is not None:
+            own = self.tempel.cluster_candidates()
+            found.append(
+                GroupPlaces(
+                    [(*TEMPEL_KEY, str(int(key))) for key in own["GroupID"]],
+                    own["RAJ2000"],
+                    own["DEJ2000"],
+                    own["RAJ2000"],
+                    own["DEJ2000"],
+                    own["zcmb"],
+                    own["Ngal"].astype(np.int64),
+                )
+            )
+        return found
 
     def match(self, idents: Idents) -> None:
         """Match the rows of every catalogue, once."""
@@ -583,13 +622,32 @@ class GalaxyClusters:
                 source.name, (source.catalogue, source.release), view
             )
             logger.info("%s: %s", source.name, matched[source.name].counts())
-        keys, ra, dec, z, members = self._group_places()
-        group = matcher.groups(keys, ra, dec, z, members)
-        logger.info(
-            "galaxy clusters: %d of %d clusters are a group of galaxies",
-            int((group > 0).sum()),
-            len(matcher),
-        )
+        # The position in `claims_of` of each cluster's group, plus 1; 0 for none.
+        group = np.zeros(len(matcher), np.int64)
+        claims_of: list[tuple[str, str, str]] = []
+        stage = [np.zeros(0), np.zeros(0)]
+        for places in self._group_places():
+            first_key = len(claims_of) + 1
+            found = matcher.groups(
+                np.arange(first_key, first_key + len(places.claims)),
+                places.ra,
+                places.dec,
+                places.z,
+                places.members,
+                free=group == 0,
+            )
+            logger.info(
+                "galaxy clusters: %d of %d clusters are a group of galaxies of %s",
+                int((found > 0).sum()),
+                len(matcher),
+                places.claims[0][0] if places.claims else "no catalogue",
+            )
+            group = np.where(group > 0, group, found)
+            claims_of += places.claims
+            stage = [
+                np.concatenate([stage[0], places.stage_ra]),
+                np.concatenate([stage[1], places.stage_dec]),
+            ]
         mints = group > 0
         first = np.full(len(matcher), -1, np.int64)
         first_source = np.full(len(matcher), -1, np.int64)
@@ -600,7 +658,6 @@ class GalaxyClusters:
             # A cluster takes one row of a catalogue, so `cluster` is unique.
             first[cluster[free]] = np.flatnonzero(free)
             first_source[cluster[free]] = order
-        stage_ra, stage_dec = self.membership.staging(group)
         firsts = [staged[source.name] for source, _ in self.readers]
         for order, (source, _) in enumerate(self.readers):
             given = staged[source.name]
@@ -610,8 +667,9 @@ class GalaxyClusters:
             dec = floats(given.rows, "match_dec").copy()
             for at, c in enumerate(cluster.tolist()):
                 if group[c]:
-                    claims[at] = (*GROUP_KEY, str(group[c]))
-                    ra[at], dec[at] = stage_ra[c], stage_dec[c]
+                    g = group[c] - 1
+                    claims[at] = claims_of[g]
+                    ra[at], dec[at] = stage[0][g], stage[1][g]
                 elif (first_source[c], first[c]) != (order, at):
                     head_source, _ = self.readers[first_source[c]]
                     head = firsts[first_source[c]]
@@ -717,7 +775,9 @@ READERS: tuple[tuple[Source, Callable[..., Staged]], ...] = (
 
 
 def galaxy_clusters(
-    membership: Membership, groups: Sequence[GroupCatalogue]
+    membership: Membership,
+    groups: Sequence[GroupCatalogue],
+    tempel: TempelGroups | None = None,
 ) -> tuple[GalaxyClusterCatalogue, ...]:
     """The cluster catalogues of one ingest, in pass order."""
-    return GalaxyClusters(membership, groups, READERS).catalogues()
+    return GalaxyClusters(membership, groups, READERS, tempel).catalogues()

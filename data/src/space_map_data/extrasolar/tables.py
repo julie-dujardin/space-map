@@ -69,6 +69,8 @@ class ColumnGroup:
     # order, such as an error, or a flag (false wins). A value with none
     # ranks after those with one.
     best_by: str | None = None
+    # Sources whose value counts only when no other source has one.
+    last_resort: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.best_by is not None and self.best_by not in self.names:
@@ -179,11 +181,16 @@ LVG = "lvg"
 HECATE = "hecate"
 COSMICFLOWS_4 = "cosmicflows-4"
 NED_LVS = "ned-lvs"
-GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4, NED_LVS)
+DESI_DR1 = "desi-dr1"
+SDSS_DR17 = "sdss-dr17"
+GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4, NED_LVS, DESI_DR1, SDSS_DR17)
+# The AllWISE W1 of survey galaxies that the other catalogues give none.
+ALLWISE = "allwise"
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
-GROUP_SOURCES = (KOURKCHI_TULLY_2017, TULLY_2015, COSMICFLOWS_4_GROUPS)
+TEMPEL_2017 = "tempel-2017"
+GROUP_SOURCES = (KOURKCHI_TULLY_2017, TULLY_2015, COSMICFLOWS_4_GROUPS, TEMPEL_2017)
 # The catalogues of clusters of galaxies, in their pass order
 # (`galaxies/sources/clusters.py`): Abell's clusters, the clusters of
 # Andernach's redshift compilation that the supercluster catalogues of
@@ -1211,12 +1218,14 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # the others. The Milky Way's W1 is its absolute magnitude at the distance of
 # its point. `w1_partial` marks a W1 that misses part of the light: HECATE's
 # forced photometry of a galaxy that it treats as a point source or whose D25
-# semi-major axis is 1′ or more, and NED-LVS's AllWISE W1 of a galaxy whose
-# diameter is 1.5′ or more. `ks_estimated` marks an LVG Ks that the
-# catalogue estimates from B and the type.
+# semi-major axis is 1′ or more, NED-LVS's AllWISE W1 of a galaxy whose
+# diameter is 1.5′ or more, and an AllWISE profile fit of a source that
+# AllWISE resolves (`galaxies/sources/allwise.py`). `ks_estimated` marks an
+# LVG Ks that the catalogue estimates from B and the type.
 # `diameter` is the major axis in arcmin: the D25 diameter of HECATE, the
-# Holmberg diameter of the LVG, twice the half-light radius of the LVDB,
-# NED-LVS's diameter (Siena Galaxy Atlas, SDSS r, 2MASS Ks or plates).
+# Holmberg diameter of the LVG, twice the half-light radius of the LVDB and
+# of DESI's Tractor profile, NED-LVS's diameter (Siena Galaxy Atlas, SDSS r,
+# 2MASS Ks or plates).
 # `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
@@ -1259,15 +1268,17 @@ REDSHIFT = TableDef(
             (LVDB, LVG, COSMICFLOWS_4, NED_LVS),
             best_by="distance_modulus_error",
         ),
-        # A W1 that is not partial wins before the source order.
+        # A W1 that is not partial wins before the source order. AllWISE is
+        # for the galaxies that only SDSS holds.
         ColumnGroup(
             "w1",
             (
                 *_fields(pa.float32(), "w1_mag", "w1_mag_error"),
                 pa.field("w1_partial", pa.bool_()),
             ),
-            (GALAXY_LITERATURE, HECATE, NED_LVS),
+            (GALAXY_LITERATURE, HECATE, NED_LVS, DESI_DR1, ALLWISE),
             best_by="w1_partial",
+            last_resort=(ALLWISE,),
         ),
         *(
             ColumnGroup(
@@ -1285,14 +1296,16 @@ REDSHIFT = TableDef(
                 ("b", (HECATE,), ()),
             )
         ),
-        ColumnGroup("colour", _fields(pa.float32(), "g_mag", "r_mag"), (HECATE,)),
+        ColumnGroup(
+            "colour", _fields(pa.float32(), "g_mag", "r_mag"), (HECATE, DESI_DR1)
+        ),
         # HECATE gives the position angle, which the LVG lacks.
         ColumnGroup(
             "shape",
             _fields(
                 pa.float32(), "diameter", "axis_ratio", "position_angle", "inclination"
             ),
-            (HECATE, LVG, LVDB, NED_LVS),
+            (HECATE, LVG, LVDB, NED_LVS, DESI_DR1),
         ),
         ColumnGroup(
             "morphology",
@@ -1460,11 +1473,13 @@ GALAXY_GROUP_TABLE = 6
 # distance in mag with its 1σ error, from the members with a measured
 # distance. `member_count` is the catalogue's count of members: the galaxies
 # of a group (all of them for Kourkchi & Tully 2017, the 2MASS ones for Tully
-# 2015, those of table 2 for Cosmicflows-4) or of an association, the clusters
-# of a supercluster. `velocity_dispersion` is in km/s along the line of sight.
-# The mass is in solar masses with its bounds, `mass_definition` as published
-# (`m500`, `virial`, `luminosity`). R500 is in pc. `richness` is the count or
-# the weighted count the catalogue gives, `richness_class` Abell's class.
+# 2015, those of table 2 for Cosmicflows-4, the SDSS ones for Tempel 2017) or
+# of an association, the clusters of a supercluster. `velocity_dispersion` is
+# in km/s along the line of sight. The mass is in solar masses with its
+# bounds, `mass_definition` as published (`m500`, `virial`, `luminosity`, or
+# Tempel's `m200` inside 200 times the mean density of the Universe). R500 is
+# in pc. `richness` is the count or the weighted count the catalogue gives,
+# `richness_class` Abell's class.
 GALAXY_GROUP = TableDef(
     number=GALAXY_GROUP_TABLE,
     slug="galaxy-group",
@@ -1515,7 +1530,7 @@ GALAXY_GROUP = TableDef(
         ColumnGroup(
             "velocity_dispersion",
             (pa.field("velocity_dispersion", pa.float32()),),
-            (KOURKCHI_TULLY_2017, TULLY_2015),
+            (KOURKCHI_TULLY_2017, TULLY_2015, TEMPEL_2017),
         ),
         ColumnGroup(
             "mass",
@@ -1526,6 +1541,7 @@ GALAXY_GROUP = TableDef(
                 PSZ2,
                 KOURKCHI_TULLY_2017,
                 TULLY_2015,
+                TEMPEL_2017,
                 KOURKCHI_TULLY_ASSOCIATIONS,
             ),
         ),
@@ -1553,8 +1569,10 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
     """One row per ID from the rows of several sources.
 
     `rows` has the columns `id`, `source` and every group column of `table`
-    (null where a source has no value). A group with `best_by` takes the
-    value with the smallest one first. A group's generic values rank after
+    (null where a source has no value). A source of last resort of a group
+    gives its value only to an ID that no other source gives one. A group
+    with `best_by` then takes the value with the smallest one first. A
+    group's generic values rank after
     its other values, and its demoted values at their place. An ID with no
     value in any group gets no row. The result is sorted by cell, then ID,
     and has the group columns and source columns of `table.schema`; computed
@@ -1595,14 +1613,18 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
                 rows[group.names[0]], value_set=pa.array(sorted(group.generic))
             ).fill_null(False)
             rank += len(group.sources) * generic.to_numpy(zero_copy_only=False)
-        # In each ID, the smallest `best_by` wins, then the source order.
+        # In each ID, a source of last resort loses; then the smallest
+        # `best_by` wins, then the source order.
         keys = [np.where(has, rank, last)]
         if group.best_by is not None:
             best_by = (
                 rows[group.best_by].cast(pa.float64()).to_numpy(zero_copy_only=False)
             )
             keys.append(np.where(has & ~np.isnan(best_by), best_by, np.inf))
-        best = np.lexsort((*keys, ~has, group_of_row))
+        resort = pc.is_in(sources, value_set=pa.array(group.last_resort, pa.string()))
+        best = np.lexsort(
+            (*keys, resort.to_numpy(zero_copy_only=False), ~has, group_of_row)
+        )
         pick = best[starts]
         chosen = has[pick]
         any_value |= chosen

@@ -175,10 +175,11 @@ class PositionMatcher:
         return np.zeros(pairs.separation.size, bool)
 
 
-# Provisional values until a dry run over the surveys sets them. The largest
-# velocity difference in km/s of two redshifts of one galaxy, and the
-# smallest position error in arcsec.
+# km/s. The largest velocity difference of two redshifts of one galaxy. Of
+# DESI and SDSS spectra within 1.5″, 0.44% differ by more than 200 km/s,
+# 0.31% by more than 300 and 0.25% by more than 1,000 (p99 138 km/s).
 Z_TOLERANCE = 300.0
+# arcsec. The smallest position error of a catalogue galaxy.
 MIN_GALAXY_ERROR = 1.0
 
 
@@ -192,10 +193,11 @@ class GalaxyMatcher:
     redshifts that agree. Two known redshifts that do not agree are two
     galaxies. With `find_parts`, a row is a part of the candidate when it is
     inside the candidate's ellipse, scaled by `ellipse`, with two redshifts
-    that agree, or when it matches the candidate within `twin_radius` and
-    keeps no pair: another row holds the galaxy, as when a catalogue lists
-    one galaxy twice. An ellipse with no axis ratio or angle is a circle. A
-    galaxy agrees only with a galaxy.
+    within `part_z_tolerance` (`z_tolerance` when not given), or when it
+    matches the candidate within `twin_radius` and keeps no pair: another row
+    holds the galaxy, as when a catalogue lists one galaxy twice. An ellipse
+    with no axis ratio or angle is a circle. A galaxy agrees only with a
+    galaxy.
     """
 
     n_sigma: float = 3.0
@@ -210,6 +212,8 @@ class GalaxyMatcher:
     # 3.2″ of it (p95). A row 10–30″ from a taken galaxy with no ellipse is
     # mostly a neighbour at its redshift (1,510 NED-LVS rows).
     twin_radius: float = 4.0
+    # km/s. A spectrum off the centre carries the galaxy's rotation.
+    part_z_tolerance: float | None = None
 
     def _error(self, error: np.ndarray) -> np.ndarray:
         return np.fmax(error, self.min_error)
@@ -252,7 +256,10 @@ class GalaxyMatcher:
         along = pairs.separation * np.cos(angle) / major
         across = pairs.separation * np.sin(angle) / (major * ratio)
         inside = along**2 + across**2 <= 1
-        same_z = self._velocity(pairs) <= self.z_tolerance
+        tolerance = (
+            self.z_tolerance if self.part_z_tolerance is None else self.part_z_tolerance
+        )
+        same_z = self._velocity(pairs) <= tolerance
         centre = np.isfinite(self.score(pairs)) & (pairs.separation <= self.twin_radius)
         return (inside & same_z & kinds_agree(pairs.row_kind, pairs.key_kind)) | centre
 

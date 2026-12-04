@@ -36,6 +36,7 @@ from space_map_data.extrasolar.sources import galaxies, wikidata
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
+    ALLWISE,
     GALAXY_LITERATURE,
     GALAXY_SOURCES,
     METADATA,
@@ -252,7 +253,7 @@ class TestTable:
     def test_each_group_has_its_source_column(self):
         names = REDSHIFT.schema.names
         for group in REDSHIFT.groups:
-            assert set(group.sources) <= {GALAXY_LITERATURE, *GALAXY_SOURCES}
+            assert set(group.sources) <= {GALAXY_LITERATURE, *GALAXY_SOURCES, ALLWISE}
             assert names[names.index(group.names[-1]) + 1] == group.source_column
 
     def test_the_source_fills_every_group_of_its_name(self):
