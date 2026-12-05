@@ -7,10 +7,16 @@ catalogues:
   title: The PASTEL catalogue, 2020 version (B/pastel)
   reference: Soubiran et al. 2016, A&A 591, A118
   license: >-
-    None stated. The ReadMe names its contact under "Acknowledgements" and
-    gives the paper to cite.
-  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/B/pastel
-  distribution: non-commercial
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe names its contact
+    under "Acknowledgements", gives the paper to cite and states no licence of
+    its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: B/pastel
     files:
@@ -31,11 +37,12 @@ catalogues:
   title: LAMOST DR10 v2.0 LRS catalogue of M stars
   reference: LAMOST DR10 v2.0, National Astronomical Observatories, Chinese Academy of Sciences
   license: >-
-    None stated. "If you download or use any LAMOST data from this website,
-    you must include the following acknowledgment in your published work",
-    with the wording that the data policy gives.
+    Credit only. "Publicly released data may be used freely, but should include
+    the following acknowledgment". "If you download or use any LAMOST data from
+    this website, you must include the following acknowledgment in your
+    published work", with the wording that the data policy gives.
   terms_url: https://www.lamost.org/lmusers/cms/documents/1
-  distribution: non-commercial
+  distribution: open
   urls:
   - url: https://www.lamost.org/dr10/v2.0/catdl?name=dr10_v2.0_LRS_mstellar.fits.gz
     name: dr10_v2.0_LRS_mstellar.fits.gz
@@ -44,11 +51,13 @@ catalogues:
   title: APOGEE DR17 allStarLite, ASPCAP parameters (synspec_rev1)
   reference: Abdurro'uf et al. 2022, ApJS 259, 35
   license: >-
-    None stated. SDSS asks users of public SDSS data to "cite the following
-    papers" for the instruments, the survey and the data release, and to put
-    the SDSS-IV acknowledgement in the acknowledgements section.
+    "All SDSS data released in our public data releases are considered in the
+    public domain." (https://www.sdss.org/collaboration/). SDSS asks users of
+    public SDSS data to "cite the following papers" for the instruments, the
+    survey and the data release, and to put the SDSS-IV acknowledgement in the
+    acknowledgements section.
   terms_url: https://www.sdss4.org/collaboration/citing-sdss/
-  distribution: non-commercial
+  distribution: open
   urls:
   - https://data.sdss.org/sas/dr17/apogee/spectro/aspcap/dr17/synspec_rev1/allStarLite-dr17-synspec_rev1.fits
 
@@ -56,12 +65,12 @@ catalogues:
   title: General Catalogue of Variable Stars, GCVS 5.1
   reference: Samus et al. 2017, Astronomy Reports 61, 80
   license: >-
-    None stated. "Whenever you use our catalogs, please, give full reference:
-    Samus N.N., Kazarovets E.V., Durlevich O.V., Kireeva N.N., Pastukhova
-    E.N., General Catalogue of Variable Stars: Version GCVS 5.1, Astronomy
-    Reports, 2017, vol. 61, No. 1, p. 80-88".
+    Credit only. "Whenever you use our catalogs, please, give full reference:
+    Samus N.N., Kazarovets E.V., Durlevich O.V., Kireeva N.N., Pastukhova E.N.,
+    General Catalogue of Variable Stars: Version GCVS 5.1, Astronomy Reports,
+    2017, vol. 61, No. 1, p. 80-88".
   terms_url: http://www.sai.msu.su/gcvs/gcvs/
-  distribution: non-commercial
+  distribution: open
   urls:
   - http://www.sai.msu.su/gcvs/gcvs/gcvs5/gcvs5.txt
 
@@ -69,10 +78,10 @@ catalogues:
   title: The Spitzer/IRAC Candidate YSO Catalog for the Inner Galactic Midplane (SPICY)
   reference: Kuhn et al. 2021, ApJS 254, 33, doi:10.26131/IRSA556
   license: >-
-    None stated. "If you use SPICY data, please cite both the journal article
+    Credit only. "If you use SPICY data, please cite both the journal article
     Kuhn et al. (2021) and the dataset Digital Object Identifier (DOI):
     10.26131/IRSA556."
   terms_url: https://irsa.ipac.caltech.edu/data/SPITZER/SPICY/overview.html
-  distribution: non-commercial
+  distribution: open
   urls:
   - https://irsa.ipac.caltech.edu/data/SPITZER/SPICY/catalog/table1.fits

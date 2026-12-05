@@ -64,7 +64,7 @@ INTERFEROMETRIC_GRADE = 8
 DISTRIBUTION = wds.DISTRIBUTION
 TERMS = {
     "license": (
-        "None stated. ORB6 is one of the USNO double star catalogues beside the"
+        "Credit only. ORB6 is one of the USNO double star catalogues beside the"
         " WDS. The WDS page asks for an acknowledgement for the WDS and its"
         " associated databases."
     ),

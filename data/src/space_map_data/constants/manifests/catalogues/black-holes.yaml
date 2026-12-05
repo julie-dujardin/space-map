@@ -4,9 +4,16 @@ catalogues:
 - key: van-den-bosch-2016
   title: Unification of the fundamental plane and supermassive black hole masses
   reference: van den Bosch 2016, ApJ 831, 134
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/831/134/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/ApJ/831/134
     files: [table2.dat, table3.dat, table4.dat, refs.dat]
@@ -27,9 +34,11 @@ catalogues:
 - key: bass-dr2
   title: BASS. XXII. The BASS DR2 AGN catalog and data
   reference: Koss et al. 2022, ApJS 261, 2
-  license: None stated. The article is CC BY 4.0.
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the tables. Hosted by
+    VizieR, whose terms ask for a citation.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJS/261/2/ReadMe
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: J/ApJS/261/2
     files: [table8.dat, table9.dat, table11.dat]
@@ -38,12 +47,12 @@ catalogues:
   title: The AGN Black Hole Mass Database
   reference: Bentz & Katz 2015, PASP 127, 67
   license: >-
-    None stated. "Please cite the appropriate references for the reverberation
+    Credit only. "Please cite the appropriate references for the reverberation
     campaigns and measurements. This database is simply a compilation, it does
     not supersede the original publications. However, if you have found this
     database useful, please cite the PASP article."
   terms_url: http://www.astro.gsu.edu/AGNmass/
-  distribution: undecided
+  distribution: open
   refresh_days: 30
   urls:
   # The POST makes the CSV in a session, so it must come before the download.
@@ -90,14 +99,14 @@ catalogues:
   title: "XRBcats: Galactic high-mass and low-mass X-ray binary catalogues"
   reference: Neumann et al. 2023, A&A 677, A134; Avakyan et al. 2023, A&A 675, A199
   license: >-
-    None stated. "You are free to use the information in these catalogues in
+    Credit only. "You are free to use the information in these catalogues in
     publications, however, we ask that you please cite the published paper
     (HMXB: Neumann et al 2023, LMXB: Avakyan et al 2023) and refer to the url
     http://astro.uni-tuebingen.de/~xrbcat/ in either the acknowledgements or a
     footnote." The articles are CC BY 4.0. The catalogues carry Gaia DR3 data
-    (CC BY-NC 3.0 IGO).
+    (CC BY-NC 3.0 IGO), which keeps them non-commercial.
   terms_url: http://astro.uni-tuebingen.de/~xrbcat/
-  distribution: undecided
+  distribution: non-commercial
   urls:
   # Each path names one release, so a newer release needs a new URL.
   - http://astro.uni-tuebingen.de/~xrbcat/HMXBcat/March2025/HMXBcat.fits
@@ -173,9 +182,16 @@ catalogues:
 - key: walton-2022-ulx
   title: A multimission catalogue of ultraluminous X-ray source candidates
   reference: Walton et al. 2022, MNRAS 509, 1587
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/509/1587/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/MNRAS/509/1587
     files: [master.dat.gz, 4xmmdr10.dat.gz, 2sxps.dat.gz, csc2.dat.gz]
@@ -197,9 +213,11 @@ catalogues:
     The Fourth Catalog of Active Galactic Nuclei Detected by the Fermi Large
     Area Telescope, Data Release 3
   reference: Ajello et al. 2022, ApJS 263, 24
-  license: None stated. The article is CC BY 4.0.
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the catalogue. The
+    data page states no other terms.
   terms_url: https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/
-  distribution: undecided
+  distribution: open
   urls:
   - https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/table-4LAC-DR3-h.fits
   - https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/table-4LAC-DR3-l.fits
@@ -207,9 +225,16 @@ catalogues:
 - key: roma-bzcat-5
   title: The Roma-BZCAT, 5th edition
   reference: Massaro et al. 2015, Ap&SS 357, 75
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/274/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/274
     files: [bzcat5.dat]
@@ -307,11 +332,11 @@ catalogues:
   title: Sky localization probability maps (skymaps) release for GWTC-1
   reference: LIGO Scientific and Virgo Collaborations 2019, LIGO-P1800381-v7
   license: >-
-    None stated on the document page. The GWOSC page of the GWTC-1 release
-    lists it as a data product and says "Data released under a CC BY 4.0
-    License."
+    CC BY 4.0. The GWOSC page of the GWTC-1 release lists the skymaps as a data
+    product and says "Data released under a CC BY 4.0 License." The document
+    page states no terms.
   terms_url: https://gwosc.org/GWTC-1/
-  distribution: undecided
+  distribution: open
   urls:
   - https://dcc.ligo.org/public/0157/P1800381/007/GWTC-1_skymaps.tar.gz
 
@@ -355,11 +380,11 @@ catalogues:
   title: The Million Quasars (Milliquas) catalogue, v8
   reference: Flesch 2023, OJAp 6, 49
   license: >-
-    None stated. "Please cite as Milliquas v8, Flesch, E.W. 2023, paper in
+    Credit only. "Please cite as Milliquas v8, Flesch, E.W. 2023, paper in
     preparation." The catalogue carries Gaia EDR3 astrometry (CC BY-NC 3.0
-    IGO).
+    IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/294/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: VII/294
     files: [catalog.dat.gz, refs.dat]

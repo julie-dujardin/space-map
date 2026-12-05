@@ -85,10 +85,10 @@ ACKNOWLEDGEMENT = (
     " maintained at the U.S. Naval Observatory."
 )
 # The tier that the terms allow; the extrasolar export takes the strictest.
-DISTRIBUTION = "non-commercial"
+DISTRIBUTION = "open"
 TERMS = {
     "license": (
-        "None stated. GSU asks for an acknowledgement and a notice of the papers"
+        "Credit only. GSU asks for an acknowledgement and a notice of the papers"
         " that use the catalogue. The VizieR copy (B/wds) has no License line."
     ),
     "terms_url": "https://www.astro.gsu.edu/wds/wdstext.html",

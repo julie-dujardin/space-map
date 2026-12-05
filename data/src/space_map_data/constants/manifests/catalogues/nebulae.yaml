@@ -4,9 +4,16 @@ catalogues:
 - key: sharpless-1959
   title: Catalogue of H II Regions (Sh 2)
   reference: Sharpless 1959, ApJS 4, 257
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/20/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/20
     files: [catalog.dat.gz]
@@ -14,9 +21,16 @@ catalogues:
 - key: lynds-bright-1965
   title: Catalogue of Bright Nebulae (LBN)
   reference: Lynds 1965, ApJS 12, 163
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/9/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/9
     files: [catalog.dat]
@@ -24,9 +38,16 @@ catalogues:
 - key: lynds-dark-1962
   title: Catalogue of Dark Nebulae (LDN)
   reference: Lynds 1962, ApJS 7, 1
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/7A/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/7A
     files: [ldn]
@@ -36,9 +57,16 @@ catalogues:
   reference: >-
     Barnard 1927, A Photographic Atlas of Selected Regions of the Milky Way,
     Carnegie Institution of Washington
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/220A/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/220A
     files: [barnard.dat, notes.dat.gz]
@@ -46,9 +74,16 @@ catalogues:
 - key: van-den-bergh-1966
   title: Catalogue of Reflection Nebulae (vdB)
   reference: van den Bergh 1966, AJ 71, 990
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/21/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/21
     files: [catalog.dat, errata.txt]
@@ -56,9 +91,16 @@ catalogues:
 - key: rcw-1960
   title: A catalogue of H-alpha emission regions in the Southern Milky Way (RCW)
   reference: Rodgers, Campbell & Whiteoak 1960, MNRAS 121, 103
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/216/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/216
     files: [rcw.dat.gz, notes.dat.gz]
@@ -66,9 +108,16 @@ catalogues:
 - key: cederblad-1946
   title: Catalog of bright diffuse Galactic nebulae
   reference: Cederblad 1946, Lund Medd. Astron. Obs. Ser. II, 119, 1
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/231/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: VII/231
     files: [catalog.dat, notes.dat, refs.dat]
@@ -77,12 +126,12 @@ catalogues:
   title: "HASH: the Hong Kong/AAO/Strasbourg Hα planetary nebula database"
   reference: Parker, Bojičić & Frew 2016, J. Phys. Conf. Ser. 728, 032008
   license: >-
-    None stated. "If you use this resource in a publication, please cite this
+    Credit only. "If you use this resource in a publication, please cite this
     paper" (Parker, Bojičić & Frew 2016) "and include the following
     acknowledgement: "This research has made use of the HASH PN database at
     hashpn.space"."
   terms_url: http://hashpn.space/
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: V/163
     files: [pnmain.dat, spectra.dat.gz]
@@ -105,9 +154,17 @@ catalogues:
 - key: chornay-walton-2021
   title: Gaia EDR3 planetary nebula central star distances
   reference: Chornay & Walton 2021, A&A 656, A110
-  license: None stated. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/656/A110/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO), which keeps it
+    non-commercial.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/656/A110
     files: [tablea1.dat]
@@ -115,9 +172,12 @@ catalogues:
 - key: deng-2026
   title: Extinction distances for planetary nebulae
   reference: Deng, Wang, Jiang & Deng 2026, A&A 708, A191
-  license: None stated. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the table. Hosted by
+    VizieR, whose terms ask for a citation. Derived from Gaia DR3 (CC BY-NC 3.0
+    IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/708/A191/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/708/A191
     files: [table3.dat]
@@ -126,11 +186,11 @@ catalogues:
   title: A Catalogue of Galactic Supernova Remnants, 2024 October version
   reference: Green 2025, J. Astrophys. Astron. 46, 14
   license: >-
-    None stated. "Copyright © D. A. Green 2024/2025." "Please cite the
+    Credit only. "Copyright © D. A. Green 2024/2025." "Please cite the
     following paper for the summary data from this catalogue: Green D. A.,
     2025, Journal of Astrophysics and Astronomy, 46, 14."
   terms_url: https://www.mrao.cam.ac.uk/surveys/snrs/
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: VII/297
     files: [snrs.dat]
@@ -145,11 +205,10 @@ catalogues:
   title: SNRcat, high energy observations of Galactic supernova remnants
   reference: Ferrand & Safi-Harb 2012, Adv. Space Res. 49, 1313
   license: >-
-    None stated. "If you use information from SNRcat, we kindly ask you to
-    cite Ferrand & Safi-Harb (2012) and the URL:
-    http://snrcat.physics.umanitoba.ca"
+    Credit only. "If you use information from SNRcat, we kindly ask you to cite
+    Ferrand & Safi-Harb (2012) and the URL: http://snrcat.physics.umanitoba.ca"
   terms_url: http://snrcat.physics.umanitoba.ca/
-  distribution: undecided
+  distribution: open
   refresh_days: 7
   urls:
   - url: http://snrcat.physics.umanitoba.ca/SNRdownload.php?table=SNR
@@ -160,9 +219,11 @@ catalogues:
 - key: ranasinghe-leahy-2022
   title: Reliable distances of Galactic supernova remnants
   reference: Ranasinghe & Leahy 2022, ApJ 940, 63
-  license: None stated. The article is CC BY 4.0.
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the tables. Hosted by
+    VizieR, whose terms ask for a citation.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/940/63/ReadMe
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: J/ApJ/940/63
     files: [table1.dat, refs.dat]
@@ -170,9 +231,11 @@ catalogues:
 - key: ranasinghe-leahy-2023
   title: A statistical analysis of Galactic radio supernova remnants
   reference: Ranasinghe & Leahy 2023, ApJS 265, 53
-  license: None stated. The article is CC BY 4.0.
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the tables. Hosted by
+    VizieR, whose terms ask for a citation.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJS/265/53/ReadMe
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: J/ApJS/265/53
     files: [table1.dat]
@@ -194,11 +257,10 @@ catalogues:
   title: The supernova remnant population of the Small Magellanic Cloud
   reference: Maggi et al. 2019, A&A 631, A127
   license: >-
-    None stated. The e-print carries only the arXiv licence: "I grant arXiv.org
-    a perpetual, non-exclusive license to distribute this article." The A&A
-    article is CC BY 4.0.
+    CC BY 4.0, the licence of the A&A article whose tables the e-print carries.
+    The e-print itself carries only the arXiv licence.
   terms_url: https://arxiv.org/abs/1908.11234
-  distribution: undecided
+  distribution: open
   urls:
   # The tables are not at CDS.
   - url: https://arxiv.org/e-print/1908.11234
@@ -219,9 +281,12 @@ catalogues:
 - key: shen-2025
   title: Parallax-based distances to Galactic H II regions
   reference: Shen, Hou, Liu & Gao 2025, A&A 696, A67
-  license: None stated. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the table. Hosted by
+    VizieR, whose terms ask for a citation. Derived from Gaia DR3 (CC BY-NC 3.0
+    IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/696/A67/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/696/A67
     files: [table2.dat, tablea1.dat]
@@ -231,9 +296,16 @@ catalogues:
     Trigonometric parallaxes of high-mass star-forming regions: our view of the
     Milky Way
   reference: Reid et al. 2019, ApJ 885, 131
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/885/131/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/ApJ/885/131
     files: [table1.dat, refs.dat]
@@ -283,11 +355,11 @@ catalogues:
     Three-dimensional Dust Extinction
   reference: Wang et al. 2025, ApJS 280, 16
   license: >-
-    None stated on the VizieR page of the catalogue. The CDS ReadMe answers
-    HTTP 403. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0
-    IGO).
+    CC BY 4.0, the licence of the article that publishes the table. Hosted by
+    VizieR, whose terms ask for a citation. The CDS ReadMe answers HTTP 403.
+    Derived from Gaia DR3 (CC BY-NC 3.0 IGO), which keeps it non-commercial.
   terms_url: https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=J/ApJS/280/16
-  distribution: undecided
+  distribution: non-commercial
   urls:
   # The CDS archive directory of this catalogue answers HTTP 403.
   - url: https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync
@@ -302,9 +374,16 @@ catalogues:
 - key: miville-deschenes-2017
   title: Physical properties of molecular clouds for the entire Milky Way disk
   reference: Miville-Deschênes, Murray & Lee 2017, ApJ 834, 57
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/834/57/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/ApJ/834/57
     files: [table1.dat.gz]
@@ -313,11 +392,16 @@ catalogues:
   title: A General Catalogue of Herbig-Haro Objects, 2nd edition
   reference: Reipurth 1999, Center for Astrophysics and Space Astronomy, University of Colorado
   license: >-
-    None stated. "Reference to this catalogue should be done as follows:
+    Credit only. "Reference to this catalogue should be done as follows:
     Reipurth, B.: 1999, {\em A general catalogue of Herbig-Haro objects}, 2.
-    edition, http://casa.colorado.edu/hhcat"
+    edition, http://casa.colorado.edu/hhcat" The copy is the one of VizieR
+    (V/104). CDS: "The Data Sets must be cited in any work or product that uses
+    them by including - if available - the DOI (Digital Object Identifier), as
+    well as the source by mentioning the CDS service that supplied them", and
+    "Datasets containing only Public Information are distributed under an Open
+    Licence or ODbL (see: https://www.data.gouv.fr/licences) or CC-BY."
   terms_url: https://cdsarc.cds.unistra.fr/ftp/V/104/ReadMe
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: V/104
     files: [catalog.dat.gz, notes.dat.gz, refs.dat.gz]
@@ -356,9 +440,12 @@ catalogues:
 - key: vergely-2022
   title: "Three-dimensional extinction maps: Inverting inter-calibrated extinction catalogs"
   reference: Vergely, Lallement & Cox 2022, A&A 664, A174
-  license: None stated. The article is CC BY 4.0. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the cubes. Hosted by
+    VizieR, whose terms ask for a citation. Derived from Gaia EDR3 (CC BY-NC
+    3.0 IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/664/A174/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/664/A174
     files:

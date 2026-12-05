@@ -192,7 +192,7 @@ class TestWDSDownloader:
         assert (meta["record_count"], meta["version"]) == (5, "2026-10-13")
         assert meta["files"][wds.GAIA_FILE]["rows"] == 4
         assert meta["files"][wds.FORMAT_FILE]["rows"] == 0
-        assert meta["terms"]["distribution"] == "non-commercial"
+        assert meta["terms"]["distribution"] == "open"
         assert wds.ACKNOWLEDGEMENT in meta["terms"]["quotes"][0]["text"].replace(
             "``", ""
         ).replace("''", "")

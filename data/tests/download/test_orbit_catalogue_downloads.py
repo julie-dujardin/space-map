@@ -135,7 +135,7 @@ class TestORB6Downloader:
             4,
             "2026-10-13",
         )
-        assert meta["terms"]["distribution"] == "non-commercial"
+        assert meta["terms"]["distribution"] == "open"
         assert downloader.is_complete(None)
 
     def test_an_orbit_count_off_the_home_page_fails(self, tmp_path, monkeypatch):

@@ -58,11 +58,9 @@ catalogues:
 - key: galactic-msps
   title: Galactic millisecond pulsars
   reference: E. Ferrara and D. Lorimer, web list, University of Maryland
-  license: >-
-    None stated. "Please acknowledge the URL in any papers that make use of
-    it."
+  license: Credit only. "Please acknowledge the URL in any papers that make use of it."
   terms_url: https://pages.astro.umd.edu/~eferrara/pulsars/
-  distribution: undecided
+  distribution: open
   refresh_days: 30
   urls:
   - https://pages.astro.umd.edu/~eferrara/pulsars/GalacticMSPs.txt
@@ -191,11 +189,12 @@ catalogues:
   title: Montreal White Dwarf Database
   reference: Dufour et al. 2017, ASP Conf. Ser. 509, 3
   license: >-
-    None stated. "If the Montreal White Dwarf Database was useful for your
+    Credit only. "If the Montreal White Dwarf Database was useful for your
     work, please cite this paper : "The Montreal White Dwarf Database: a Tool
-    for the Community"". The table carries Gaia columns (CC BY-NC 3.0 IGO).
+    for the Community"". The table carries Gaia columns (CC BY-NC 3.0 IGO),
+    which keeps it non-commercial.
   terms_url: https://www.montrealwhitedwarfdatabase.org/
-  distribution: undecided
+  distribution: non-commercial
   refresh_days: 30
   urls:
   - https://www.montrealwhitedwarfdatabase.org/table.json
@@ -217,9 +216,17 @@ catalogues:
     The population of hot subdwarf stars studied with Gaia. IV. Catalogues of
     hot subluminous stars based on Gaia EDR3
   reference: Culpan et al. 2022, A&A 662, A40
-  license: None stated. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/662/A40/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO), which keeps it
+    non-commercial.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/662/A40
     files: [knownhsd.dat.gz, hotsd.dat.gz]

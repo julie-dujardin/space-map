@@ -5,12 +5,12 @@ catalogues:
   title: The Open Supernova Catalog
   reference: Guillochon et al. 2017, ApJ 835, 64
   license: >-
-    None stated. "Published under open scientific data standards". "If you
-    use data or tools from the Open Supernova Catalog in academic
-    publications, thesis dissertations, or astronomical research, please cite
-    the primary literature paper".
+    Credit only. "Published under open scientific data standards". "If you use
+    data or tools from the Open Supernova Catalog in academic publications,
+    thesis dissertations, or astronomical research, please cite the primary
+    literature paper".
   terms_url: https://sne.space/about/
-  distribution: undecided
+  distribution: open
   refresh_days: 7
   urls:
   # The server also has `catalog.min.json.gz`, which is an older copy.
@@ -19,9 +19,9 @@ catalogues:
 - key: pantheon-plus
   title: Pantheon+SH0ES data release, supernova and Cepheid host distances
   reference: Brout et al. 2022, ApJ 938, 110; Riess et al. 2022, ApJ 934, L7
-  license: None stated. "Please cite papers individually when referencing them."
+  license: Credit only. "Please cite papers individually when referencing them."
   terms_url: https://pantheonplussh0es.github.io/
-  distribution: undecided
+  distribution: open
   urls:
   - url: https://raw.githubusercontent.com/PantheonPlusSH0ES/DataRelease/main/Pantheon+_Data/4_DISTANCES_AND_COVAR/Pantheon+SH0ES.dat
     name: Pantheon+SH0ES.dat
@@ -32,10 +32,10 @@ catalogues:
   title: The Asiago Supernova Catalogue
   reference: Barbon et al. 1999, A&AS 139, 531
   license: >-
-    None stated. "If you make use of the catalog for your research an
+    Credit only. "If you make use of the catalog for your research an
     acknowledgment would be appreciated."
   terms_url: http://graspa.oapd.inaf.it/asnc.html
-  distribution: undecided
+  distribution: open
   urls:
   # Only this view has the supernovae after 2015bn and those with no IAU designation.
   - url: http://graspa.oapd.inaf.it/cgi-bin/sncat_new.cgi?yr=0
@@ -60,10 +60,10 @@ catalogues:
   title: GRBs localized with BSAX, RXTE, IPN, HETE, INTEGRAL, Swift, AGILE, Fermi, MAXI, LEIA, Einstein Probe, SVOM or SRG
   reference: J. Greiner, Max Planck Institute for Extraterrestrial Physics
   license: >-
-    None stated. "If you make heavy use of these pages, an acknowledgement is
+    Credit only. "If you make heavy use of these pages, an acknowledgement is
     appreciated."
   terms_url: https://www.mpe.mpg.de/~jcg/grbgen.html
-  distribution: undecided
+  distribution: open
   refresh_days: 30
   urls:
   - https://www.mpe.mpg.de/~jcg/grbgen.html
@@ -72,11 +72,11 @@ catalogues:
   title: Swift Gamma Ray Burst Compilation by Burst Advocate (SWIFTGRBBA)
   reference: Gehrels et al. 2004, ApJ 611, 1005
   license: >-
-    None stated. "This research has made use of data and/or software provided
+    Credit only. "This research has made use of data and/or software provided
     by the High Energy Astrophysics Science Archive Research Center (HEASARC),
     which is a service of the Astrophysics Science Division at NASA/GSFC."
   terms_url: https://heasarc.gsfc.nasa.gov/docs/heasarc/acknow.html
-  distribution: undecided
+  distribution: open
   refresh_days: 7
   urls:
   - https://heasarc.gsfc.nasa.gov/FTP/heasarc/dbase/tdat_files/heasarc_swiftgrbba.tdat.gz
@@ -87,11 +87,11 @@ catalogues:
     von Kienlin et al. 2020, ApJ 893, 46; Gruber et al. 2014, ApJS 211, 12;
     von Kienlin et al. 2014, ApJS 211, 13; Bhat et al. 2016, ApJS 223, 28
   license: >-
-    None stated. "When referencing results from this online catalog, please
+    Credit only. "When referencing results from this online catalog, please
     cite von Kienlin, A. et al. 2020, Gruber, D. et al. 2014, von Kienlin, A.
     et al. 2014, and Bhat, P. et al. 2016."
   terms_url: https://heasarc.gsfc.nasa.gov/W3Browse/fermi/fermigbrst.html
-  distribution: undecided
+  distribution: open
   refresh_days: 7
   urls:
   - https://heasarc.gsfc.nasa.gov/FTP/heasarc/dbase/tdat_files/heasarc_fermigbrst.tdat.gz
@@ -100,11 +100,12 @@ catalogues:
   title: The Second CHIME/FRB Catalog of Fast Radio Bursts
   reference: CHIME/FRB Collaboration 2026, arXiv:2601.09399, doi:10.11570/25.0066
   license: >-
-    None stated. "You may use the data presented in this website for
+    Credit only. "You may use the data presented in this website for
     publications; however, we ask that you cite the relevant CHIME/FRB
-    Collaboration papers."
+    Collaboration papers." The footer carries "Copyright © 2016 - 2020
+    CHIME/FRB Collaboration".
   terms_url: https://chime-frb-open-data.github.io/
-  distribution: undecided
+  distribution: open
   urls:
   - https://www.canfar.net/storage/vault/file/AstroDataCitationDOI/CISTI.CANFAR/25.0066/data/table/chimefrbcat2.csv
 
@@ -122,10 +123,10 @@ catalogues:
   title: "Blinkverse: A Database of Fast Radio Bursts"
   reference: Xu et al. 2023, Universe 9, 330
   license: >-
-    None stated. "if users have used the data in Blinkverse, we request the
+    Credit only. "if users have used the data in Blinkverse, we request the
     usage of Blinkverse to be acknowledged".
   terms_url: https://blinkverse.zero2x.org/publication/acknowledgements
-  distribution: undecided
+  distribution: open
   refresh_days: 30
   urls:
   - url: https://blinkverse.zero2x.org/api/app/adcp-blinkverse/frb_sources
@@ -136,9 +137,17 @@ catalogues:
 - key: schaefer-2022
   title: Comprehensive catalogue of the overall best distances and properties of 402 Galactic novae
   reference: Schaefer 2022, MNRAS 517, 6150
-  license: None stated. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/517/6150/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own. Derived from Gaia DR3 (CC BY-NC 3.0 IGO), which keeps it
+    non-commercial.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: non-commercial
   cds:
     catalogue: J/MNRAS/517/6150
     files: [table1.dat, table3.dat, table4.dat, table5.dat, table6.dat]
@@ -157,9 +166,17 @@ catalogues:
 - key: canbay-2023
   title: Galactic Model Parameters and Spatial Density of Cataclysmic Variables in the Gaia Era
   reference: Canbay et al. 2023, AJ 165, 163
-  license: None stated. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/AJ/165/163/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own. Derived from Gaia DR3 (CC BY-NC 3.0 IGO), which keeps it
+    non-commercial.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: non-commercial
   cds:
     catalogue: J/AJ/165/163
     files: [table1.dat, refs.dat]
@@ -168,10 +185,11 @@ catalogues:
   title: Catalogue of cataclysmic binaries, low-mass X-ray binaries and related objects, edition 7.24
   reference: Ritter & Kolb 2003, A&A 404, 301 (update RKcat7.24, 2016)
   license: >-
-    None stated. "Please refer to this catalogue as: Ritter H., Kolb U. 2003,
-    A&A, 404, 301 (update RKcat7.24, 2016)".
+    Credit only. "Please refer to this catalogue as: Ritter H., Kolb U. 2003,
+    A&A, 404, 301 (update RKcat7.24, 2016)". The copy is the one of VizieR
+    (B/cb), whose terms ask for a citation.
   terms_url: https://wwwmpa.mpa-garching.mpg.de/RKcat/
-  distribution: undecided
+  distribution: open
   cds:
     catalogue: B/cb
     files:
