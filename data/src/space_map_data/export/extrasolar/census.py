@@ -52,6 +52,7 @@ from space_map_data.extrasolar.tables import (
     SSCC,
     SYSTEM,
     TABLES,
+    X_RAY_BINARY,
     TableDef,
 )
 
@@ -68,14 +69,15 @@ KIND_OF_HOME = {
 }
 # The tables whose rows are all of one kind: the drawn points, the pulsars and
 # the stars' interiors, the galaxies, the star clusters and the groups of
-# galaxies. Metadata and System hold several kinds by row.
+# galaxies. Metadata, System and X-ray binary hold several kinds by row: an
+# X-ray binary is a star's point, the node of a point or a root of its own.
 _KIND_TABLES = {
     STAR: (POINT_SOURCE.slug, BINARY_ORBIT.slug, PULSAR_TIMING.slug, INTERIOR_SLUG),
     GALAXY: (REDSHIFT.slug,),
     STAR_CLUSTER: (POPULATION.slug,),
     GROUP: (GALAXY_GROUP.slug,),
 }
-_SHARED_TABLES = (METADATA.slug, SYSTEM.slug)
+_SHARED_TABLES = (METADATA.slug, SYSTEM.slug, X_RAY_BINARY.slug)
 # Another pass of a catalogue counts as that catalogue. The galaxy list holds
 # values from papers, as the literature table does.
 _CATALOGUE_OF_PASS = {
@@ -132,7 +134,7 @@ def read_columns(table: TableDef) -> tuple[str, ...]:
 @dataclass
 class Census:
     """`objects` holds the `count` and the `sources` of each kind. `rows`
-    counts the live rows of Metadata and System by (table, kind)."""
+    counts the live rows of the shared tables by (table, kind)."""
 
     objects: dict[str, dict]
     rows: Counter[tuple[str, str]]
@@ -168,7 +170,7 @@ def _kinds(
 def region_census(
     job: tuple[Registry, int],
 ) -> tuple[Counter[tuple[str, str]], dict[str, Counter[str]]]:
-    """The live rows of Metadata and System in one region by kind, and the
+    """The live rows of the shared tables in one region by kind, and the
     objects of each kind that each source feeds."""
     registry, region = job
     rows_of: Counter[tuple[str, str]] = Counter()
@@ -266,8 +268,8 @@ def with_bytes(
     """The census with `size_bytes`, the bytes of each kind's files.
     `tree_bytes` gives the render trees' bytes by kind. The Interior tiles
     are the stars'. The Redshift, Population and Galaxy group tiles are those
-    of the galaxies, the star clusters and the groups. The Metadata and
-    System tiles go to the kinds by their rows, and the systems index to the
+    of the galaxies, the star clusters and the groups. The tiles of the
+    shared tables go to the kinds by their rows, and the systems index to the
     star systems. The sky cultures are not objects."""
     size: Counter[str] = Counter(
         {PLANET: planet_bytes, STAR_SYSTEM: index_bytes, **tree_bytes}
@@ -276,6 +278,10 @@ def with_bytes(
         size[kind] += sum(table_bytes.get(slug, 0) for slug in slugs)
     for slug in _SHARED_TABLES:
         rows = {kind: counted.rows[slug, kind] for kind in KIND_OF_HOME.values()}
+        if not any(rows.values()):
+            # The empty tiles of a table with no rows are of no kind: the
+            # stars take them, so every byte counts once.
+            rows[STAR] = 1
         for kind, n in rows.items():
             if n:
                 size[kind] += round(table_bytes.get(slug, 0) * n / sum(rows.values()))

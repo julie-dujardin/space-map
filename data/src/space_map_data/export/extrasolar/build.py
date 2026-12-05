@@ -85,6 +85,7 @@ from space_map_data.extrasolar.interiors import schema as interior_schema
 from space_map_data.extrasolar.interiors import table as interiors
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_COUNT, REGION_SHIFT
+from space_map_data.extrasolar.sources import xray_binaries
 from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
 from space_map_data.extrasolar.tables import (
     ABELL,
@@ -157,11 +158,17 @@ def families_file(root: Path) -> Path:
     return path
 
 
-# Every file holds values of Gaia DR4 (CC BY-NC 3.0 IGO) and of the star
-# system catalogues, whose trees reach Metadata, Point source, System, the
-# render tree and the planet files. A file takes the strictest of their tiers.
+# Every file holds values of Gaia DR4 (CC BY-NC 3.0 IGO), of the star system
+# catalogues, whose trees reach Metadata, Point source, System, the render
+# tree and the planet files, and of the X-ray binary catalogues, whose
+# binaries reach Metadata, Point source and System. A file takes the
+# strictest of their tiers.
 DISTRIBUTION = skycultures.combined(
-    NON_COMMERCIAL, wds.DISTRIBUTION, msc.DISTRIBUTION, el_badry.DISTRIBUTION
+    NON_COMMERCIAL,
+    wds.DISTRIBUTION,
+    msc.DISTRIBUTION,
+    el_badry.DISTRIBUTION,
+    *xray_binaries.TIERS,
 )
 # The catalogue of each source of the galaxy tables: its entry in the galaxy or
 # star-cluster manifest, or the AllWISE provider. The tier of a source is the
@@ -469,6 +476,33 @@ CREDITS = (
         "source": el_badry.DOI_URL,
         "license": "CC BY 4.0",
         "citation": "El-Badry, Rix & Heintz 2021, MNRAS 506, 2269",
+    },
+    # The X-ray binaries, and what the black-hole catalogues add to them.
+    {
+        "name": "A catalogue of low-mass X-ray binaries in the Galaxy",
+        "organisation": "Fortin et al. 2024",
+        "source": "https://binary-revolution.github.io/LMXBwebcat/",
+        "license": "CC BY-SA 4.0",
+        "citation": "Fortin et al. 2024, A&A 684, A124",
+    },
+    {
+        "name": "A catalogue of high-mass X-ray binaries in the Galaxy",
+        "organisation": "Fortin et al. 2023",
+        "source": "https://binary-revolution.github.io/HMXBwebcat/",
+        "license": "CC BY-SA 4.0",
+        "citation": "Fortin et al. 2023, A&A 671, A149",
+    },
+    {
+        "name": "WATCHDOG: Galactic black hole X-ray binaries",
+        "organisation": "Tetarenko et al. 2016",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/222/15",
+        "citation": "Tetarenko et al. 2016, ApJS 222, 15",
+    },
+    {
+        "name": "BlackCAT: stellar-mass black holes in X-ray transients",
+        "organisation": "Corral-Santana et al. 2016",
+        "source": "https://www.astro.puc.cl/BlackCAT/",
+        "citation": "Corral-Santana et al. 2016, A&A 587, A61",
     },
     # The orbits of the pairs.
     {

@@ -147,6 +147,17 @@ def regions_of_ranges(
     return sorted(found)
 
 
+def regions_near(ra: np.ndarray, dec: np.ndarray, radius: float) -> dict[int, set[int]]:
+    """The positions whose disc of `radius` arcsec each region touches, by
+    region, as indexes into the inputs."""
+    row, low, high = disc_ranges(ra, dec, np.full(np.size(ra), radius))
+    found: dict[int, set[int]] = {}
+    for at, a, b in zip(row.tolist(), low.tolist(), high.tolist()):
+        for region in regions_of_ranges(np.array([a]), np.array([b])):
+            found.setdefault(region, set()).add(at)
+    return found
+
+
 def propagate(
     ra: np.ndarray,
     dec: np.ndarray,

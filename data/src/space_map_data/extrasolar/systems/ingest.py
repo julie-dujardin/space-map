@@ -11,11 +11,12 @@
    builder, so a star of it is an entry.
 2. The star-systems pass gives a row to each node and to each star of a
    system. A resolved system mints an ID of the System table, in the cell of
-   its primary's position. Its catalogue ids (the SIMBAD system object, WDS,
-   MSC, the El-Badry pair) are its claims, so the next ingest keeps its ID. A
-   point claims one of its own ids. The rows carry the System columns, the
-   class and the name of a node, and the shared distance (`distance`) and the
-   spectral type of a star.
+   its primary's position, or of its catalogue position for an X-ray binary
+   that is no point. Its catalogue ids (the SIMBAD system object, WDS, MSC,
+   the El-Badry pair, the X-ray binary catalogue) are its claims, so the
+   next ingest keeps its ID. A point claims one of its own ids. The rows
+   carry the System columns, the class and the name of a node, and the
+   shared distance (`distance`) and the spectral type of a star.
    A held star (`drawn`) mints an ID of the System table too, in the cell
    of its node. It claims its node's anchor and its tag in the node.
 3. `SystemsExtension` sets the links between IDs at the commit, when every
@@ -71,6 +72,7 @@ from space_map_data.extrasolar.registry import (
 from space_map_data.extrasolar.sources.distances import cluster_members
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, GaiaReader
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
+from space_map_data.extrasolar.sources.xray_binaries import XrayBinaries, system_pairs
 from space_map_data.extrasolar.systems import assemble
 from space_map_data.extrasolar.systems.assemble import ENTRY, HELD, Systems
 from space_map_data.extrasolar.systems.build import build
@@ -89,9 +91,12 @@ from space_map_data.extrasolar.systems.msc import (
 )
 from space_map_data.extrasolar.systems.nodes import (
     GAIA_DR3,
+    HELD_CLAIM,
     MSC_ID,
     OBJECT_CATALOGUES,
+    PRIMARY_CLAIM,
     SIMBAD_OID,
+    SYSTEM_CLAIMS,
     WDS,
     WDS_ID,
 )
@@ -162,15 +167,6 @@ SYSTEMS = Source(
     kind=SYSTEM_KIND,
     labels=True,
 )
-# A resolved system claims its catalogue ids under this catalogue, with the
-# catalogue of the id as the release. So the row of an object never reaches a
-# system through the object's own id. A system with no catalogue id claims
-# its primary's id and its nesting rank among the systems of that primary. A
-# held star claims the anchor of its node (`_anchors`) and its tag
-# (`drawn._tag`).
-SYSTEM_CLAIMS = "star-system"
-PRIMARY_CLAIM = (SYSTEM_CLAIMS, "primary")
-HELD_CLAIM = (SYSTEM_CLAIMS, "member")
 EXAMPLES = 20
 # The catalogues beside Gaia DR3 that the builder looks up.
 LINKED = tuple(pair for pair in OBJECT_CATALOGUES if pair != GAIA_DR3)
@@ -835,8 +831,9 @@ def pass_rows(
     def fact(keys: np.ndarray, name: str) -> pa.Array:
         """A column of the facts of `keys`, null where a key has none."""
         at = find_sorted(fact_keys, keys)
-        index = pa.array(fact_order[np.maximum(at, 0)], mask=at < 0)
-        return facts[name].combine_chunks().take(index)
+        rows = np.zeros(at.size, np.int64)
+        rows[at >= 0] = fact_order[at[at >= 0]]
+        return facts[name].combine_chunks().take(pa.array(rows, mask=at < 0))
 
     # The claim and the label of each point, by key.
     points = systems.points
@@ -859,7 +856,7 @@ def pass_rows(
     numbers = nodes["node"].to_numpy()
     node_keys = nodes["key"].to_numpy()
     resolved = node_keys == 0
-    names = _node_names(systems)
+    names = _node_names(systems) | (drawn.names if drawn is not None else {})
     labels = np.empty(numbers.size, object)
 
     # A resolved system claims its catalogue ids, else its primary's id.
@@ -1850,11 +1847,21 @@ def read_inputs(
     prepared: Prepared,
     hub: Simbad,
     reader: GaiaReader,
+    binaries: XrayBinaries,
 ) -> tuple[Inputs, SimbadIndex]:
-    """The tree sources, the Gaia orbits and the planets of the run."""
+    """The tree sources, the Gaia orbits, the X-ray binaries and the planets
+    of the run."""
     index = SimbadIndex.build(simbad_list)
     gaia = reader.system_orbits()
     orbits, orbit_elements = gaia_orbit_inputs(gaia)
+    xray, held = system_pairs(binaries)
+    dr4_ids = np.concatenate(
+        [gaia["dr4_source_id"].to_numpy(), np.zeros(xray.num_rows, np.int64)]
+    )
+    # An X-ray binary has no Gaia orbit elements.
+    blank = pa.table(
+        {f.name: pa.nulls(xray.num_rows, f.type) for f in orbit_elements.schema}
+    )
     catalogue_orbits, catalogue_stars = read_orbits()
     inputs = Inputs(
         msc=read_msc(),
@@ -1866,11 +1873,12 @@ def read_inputs(
         ),
         wds=WdsCatalogue.read(),
         el_badry=read_el_badry(),
-        orbits=orbits,
-        orbit_dr4_ids=gaia["dr4_source_id"].to_numpy(),
+        orbits=pa.concat_tables([orbits, xray]),
+        orbit_dr4_ids=dr4_ids,
+        xray=held,
         planets=run_planets(run, prepared, hub),
         clusters=cluster_members(),
-        orbit_elements=orbit_elements,
+        orbit_elements=pa.concat_tables([orbit_elements, blank]),
         catalogue_orbits=catalogue_orbits,
         catalogue_stars=catalogue_stars,
     )

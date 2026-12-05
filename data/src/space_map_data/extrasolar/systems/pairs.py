@@ -5,6 +5,9 @@ pairs (PAIRS), not of nodes. A pair of El-Badry is two Gaia DR3 sources, so
 two points. A Gaia orbit is one source, so one point that holds both stars,
 and its companion has no id.
 
+The resolved X-ray binaries are pairs of a point too
+(`sources.xray_binaries.system_pairs`), which follow the Gaia orbits.
+
 `key1` and `key2` hold the objects of the stars when the caller knows them
 (the key of a Gaia orbit's star). Else they are 0, and the builder resolves
 `gaia1` and `gaia2`.

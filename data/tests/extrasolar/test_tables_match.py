@@ -156,6 +156,7 @@ class TestGalaxyTables:
             "population": 5,
             "galaxy-group": 6,
             "pulsar-timing": 7,
+            "x-ray-binary": 8,
         }
 
     def test_adopted_distance_columns(self):

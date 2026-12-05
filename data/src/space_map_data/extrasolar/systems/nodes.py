@@ -22,7 +22,7 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.extrasolar.exoplanets.catalogues import ARCHIVE, EU, OEC
-from space_map_data.extrasolar.tables import CROSS_ID
+from space_map_data.extrasolar.tables import CROSS_ID, X_RAY_BINARIES
 
 # The tree sources, in source order for the structure.
 MSC = "msc"
@@ -32,9 +32,10 @@ WDS = "wds"
 EL_BADRY = "el-badry-2021"
 GAIA_ORBITS = "gaia-dr4-orbits"
 TREE_SOURCES = (MSC, SIMBAD, PLANETS, WDS, EL_BADRY, GAIA_ORBITS)
-# A point that SIMBAD types as a close pair. It ranks after the trees.
+# A point that SIMBAD types as a close pair. It ranks after the trees. An
+# X-ray binary ranks before them: it knows its compact object.
 SIMBAD_TYPE = "simbad-type"
-INTERIOR_SOURCES = (*TREE_SOURCES, SIMBAD_TYPE)
+INTERIOR_SOURCES = (*X_RAY_BINARIES, *TREE_SOURCES, SIMBAD_TYPE)
 
 GAIA_DR3 = ("gaia", "dr3")
 HIP = ("hip", "2007")
@@ -56,6 +57,15 @@ WDS_ID = ("wds", "id")
 MSC_ID = ("msc", "id")
 EL_BADRY_PAIR = ("el-badry", "2021")
 SYSTEM_CATALOGUES = (SIMBAD_OID, WDS_ID, MSC_ID, EL_BADRY_PAIR)
+# A resolved system claims its catalogue ids under this catalogue, with the
+# catalogue of the id as the release. So the row of an object never reaches a
+# system through the object's own id. A system with no catalogue id claims
+# its primary's id and its nesting rank among the systems of that primary. A
+# held star claims the anchor of its node (`ingest._anchors`) and its tag
+# (`drawn._tag`).
+SYSTEM_CLAIMS = "star-system"
+PRIMARY_CLAIM = (SYSTEM_CLAIMS, "primary")
+HELD_CLAIM = (SYSTEM_CLAIMS, "member")
 
 # How a pair or a member is known.
 VISUAL = "visual"

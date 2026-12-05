@@ -8,7 +8,7 @@ A row takes its distance from the first of these that it has:
    noise than the system is wide, so the system outranks the star's own
    parallax, but not a paper;
 3. a 5σ parallax, unless the row is flagged, or its distance group is a
-   measured parallax that is more precise;
+   measured parallax or an X-ray binary's distance that is more precise;
 4. the distance group;
 5. for a planet host, the distance of its exoplanet catalogue;
 6. a 5σ parallax of a flagged row.
@@ -33,7 +33,7 @@ from space_map_data.extrasolar.sources.distances import SIMBAD_PARALLAX
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, dr4_quality
 from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC
 from space_map_data.extrasolar.sources.literature import LITERATURE
-from space_map_data.extrasolar.tables import STAR_SYSTEMS
+from space_map_data.extrasolar.tables import STAR_SYSTEMS, X_RAY_BINARIES
 from space_map_data.utils.arrays import find_sorted
 
 MIN_PARALLAX_SNR = 5.0
@@ -122,18 +122,24 @@ def placement(table: pa.Table) -> Placement:
     # copy Gaia's parallax with its error rounded down, so against Gaia
     # astrometry the group must be twice as precise. SIMBAD's parallax on a
     # row with its own is Gaia DR2's, with errors too small. A distance from a
-    # prior or from a group of stars stays below the star's own parallax.
+    # prior or from a group of stars stays below the star's own parallax. An
+    # X-ray binary's catalogue distance is its own measurement, which competes
+    # with the parallax on its stated error alone; with no error it does not.
     # Point source's single-star values decide, as for the 5σ test.
     methods = table["distance_method"].to_numpy(zero_copy_only=False)
     distance = _floats(table, "distance")
     spread = _floats(table, "distance_upper") - _floats(table, "distance_lower")
     margin = np.where(astrometry == GAIA_DR4.name, GAIA_MARGIN, 1.0)
     with np.errstate(divide="ignore", invalid="ignore"):
-        better = (
-            group
-            & (methods == MEASURED_PARALLAX)
+        error = spread / (2 * distance)
+        parallax = (
+            (methods == MEASURED_PARALLAX)
             & (sources != SIMBAD_PARALLAX.name)
-            & (margin * spread / (2 * distance) < 1 / snr)
+            & (margin * error < 1 / snr)
+        )
+        better = group & (
+            parallax
+            | (np.isin(sources, X_RAY_BINARIES) & (error > 0) & (error < 1 / snr))
         )
     by_parallax = positioned & ~flagged & ~chosen & ~better
     by_group = (seen | chosen) & ~by_parallax & group

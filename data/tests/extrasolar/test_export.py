@@ -47,6 +47,7 @@ from space_map_data.extrasolar.tables import (
     SYSTEM_MEMBER,
     SYSTEM_STAR,
     TABLES,
+    X_RAY_BINARY,
 )
 from tests.extrasolar.export_registry import (
     HOST,
@@ -267,6 +268,7 @@ class TestExport:
             "population",
             "galaxy-group",
             "pulsar-timing",
+            "x-ray-binary",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -529,7 +531,13 @@ class TestExport:
             ("planets", radius.TRANSIT_COLUMNS),
             *(
                 (table.slug, columns)
-                for table in (REDSHIFT, POPULATION, GALAXY_GROUP, PULSAR_TIMING)
+                for table in (
+                    REDSHIFT,
+                    POPULATION,
+                    GALAXY_GROUP,
+                    PULSAR_TIMING,
+                    X_RAY_BINARY,
+                )
                 for columns in (("id",), None)
             ),
             *(

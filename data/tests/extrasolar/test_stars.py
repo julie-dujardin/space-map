@@ -69,6 +69,7 @@ from space_map_data.extrasolar.tables import (
     STAR_SYSTEMS,
     TABLES,
     WIKIDATA_CATALOGUE_NUMBER,
+    X_RAY_BINARIES,
 )
 from space_map_data.ingest import __main__ as ingest_cli
 from space_map_data.utils.arrays import floats
@@ -406,11 +407,13 @@ class TestTables:
                     ATNF.name,
                     MCGILL.name,
                     GPPS.name,
+                    *X_RAY_BINARIES,
                 }
         distance = {g.name: g for g in POINT_SOURCE.groups}["distance"]
-        # A paper is chosen for its star. Under it the system outranks the rest.
+        # A paper is chosen for its star. Under it the system, then an X-ray
+        # binary's catalogue outrank the rest.
         paper, *rest = [source.name for source in DISTANCE_SOURCES]
-        assert distance.sources == (paper, STAR_SYSTEMS, *rest)
+        assert distance.sources == (paper, STAR_SYSTEMS, *X_RAY_BINARIES, *rest)
         # A planet host shows the name that its planets' designations use.
         # A catalogue number of Wikidata comes just before the Gaia id.
         assert METADATA.groups[0].sources == (
@@ -423,6 +426,7 @@ class TestTables:
             *CLUSTER_SOURCES,
             *NAMED_GROUP_SOURCES,
             *GROUP_SOURCES,
+            *X_RAY_BINARIES,
             SIMBAD.name,
             MCGILL_MAGNETARS,
             ATNF_PSRCAT,

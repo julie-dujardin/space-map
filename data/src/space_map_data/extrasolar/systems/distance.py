@@ -80,6 +80,9 @@ METHODS = {
     SUSPECT: "system-flagged",
     OTHER: "system-estimate",
 }
+# The `distance_method` of a system that no point holds, whose catalogue gives
+# its distance (`catalogue`).
+CATALOGUE_METHOD = "system-catalogue"
 SYSTEMS_BY_PAPER = "systems whose distance is a paper's"
 SYSTEMS_BY_PARALLAX = "systems whose distance is a mean parallax"
 SYSTEMS_BY_SUSPECT = "systems whose distance is a mean of flagged parallaxes"

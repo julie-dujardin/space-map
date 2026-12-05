@@ -84,6 +84,12 @@ companion (`dark`) decide, and the black hole is a `candidate`. Its held star
 has the class BLACK_HOLE, a star STAR_CLASS. A dark companion adds no light to
 its point's, and its star takes the letter A.
 
+The point of a resolved X-ray binary, or its root where Gaia does not see
+it (`catalogue`), holds its donor and its compact object (`match_xray`). The
+compact object takes the kind and status that `sources.xray_binaries` gives
+it, and no name and no letter: a page names it by the binary. The donor
+takes its point's name, as the binary's name replaces it on the point.
+
 An orbit is drawn when it has P, a, i and, unless it is circular, ω. a in
 arcsec takes the node's distance, else Kepler's third law gives it from the
 total mass of the papers, Gaia DR3 or OEC; the MSC's masses give only the
@@ -115,6 +121,7 @@ from space_map_data.extrasolar.exoplanets.iau import SEEN_BY, drawn_as_star
 from space_map_data.extrasolar.exoplanets.table import default_node
 from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC
 from space_map_data.extrasolar.sources.simbad import star_name
+from space_map_data.extrasolar.sources.xray_binaries import XrayBinary
 from space_map_data.extrasolar.systems import host_stars
 from space_map_data.extrasolar.systems.assemble import ENTRY, STAR, SYSTEM, Systems
 from space_map_data.extrasolar.systems.elements import (
@@ -145,7 +152,7 @@ from space_map_data.extrasolar.systems.orbits import (
 from space_map_data.extrasolar.systems.planets import HOST_COLUMNS
 from space_map_data.extrasolar.systems.prepare import MEMBER, Inputs, same_period
 from space_map_data.extrasolar.systems.resolve import Resolver
-from space_map_data.extrasolar.tables import REFERENCE, SYSTEM_STAR
+from space_map_data.extrasolar.tables import REFERENCE, SYSTEM_STAR, X_RAY_BINARIES
 
 logger = logging.getLogger(__name__)
 
@@ -169,8 +176,11 @@ TOTAL_MASS_SOURCES = (LITERATURE, GAIA_ORBITS, OEC)
 LETTER_SOURCES = frozenset({WDS, MSC})
 PAIR_LETTERS = ("A", "B")
 BARYCENTRE, PRIMARY = "barycentre", "primary"
-# The tags of the two stars of a Gaia DR3 orbit.
+# The tags of the two stars of a Gaia DR3 orbit, and of an X-ray binary.
 GAIA_SIDES = ("primary", "secondary")
+X_RAY_SIDES = ("donor", "compact object")
+# The start of the name of a star that only Gaia names (`sources.gaia`).
+GAIA_NAME = "Gaia DR4 "
 ASSUMED_PHASE = "assumed"
 ELEMENTS = (
     "period",
@@ -250,7 +260,8 @@ HELD_STARS = pa.schema(
         ("pair_letter", pa.bool_()),
         # The name that SIMBAD or a planet catalogue gives the star.
         ("own_name", pa.string()),
-        # Its Metadata class: STAR_CLASS, or BLACK_HOLE with its `class_basis`.
+        # Its Metadata class: STAR_CLASS, or BLACK_HOLE with its
+        # `class_basis`, or the kind of an X-ray binary's compact object.
         ("class", pa.string()),
         *((f.name, f.type) for f in SYSTEM_STAR),
     ]
@@ -268,6 +279,10 @@ class Drawn:
     host_lines: list[str] = field(default_factory=list)
     # Planet record → the member row of the held star that it is drawn as.
     stars: dict[int, int] = field(default_factory=dict)
+    # The catalogue name of the point of each resolved X-ray binary, by node.
+    names: dict[int, str] = field(default_factory=dict)
+    # The Main_ID of each X-ray binary whose point holds its pair.
+    xray_points: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -377,9 +392,11 @@ def _tag(entry: dict, letter: str | None) -> str | None:
     the members can change."""
     if entry["letter"] or entry["label"]:
         return entry["letter"] or entry["label"]
+    # Only the companion has the kind of the orbit (`assemble`).
     if entry["source"] == GAIA_ORBITS:
-        # Only the companion has the kind of the orbit (`assemble`).
         return GAIA_SIDES[entry["known"] is not None]
+    if entry["source"] in X_RAY_BINARIES:
+        return X_RAY_SIDES[entry["known"] is not None]
     return letter
 
 
@@ -529,6 +546,13 @@ class Drawer:
         # of the held star that it is drawn as.
         self.record_entries: dict[int, list[tuple[int, bool]]] = {}
         self.record_stars: dict[int, int] = {}
+        # The X-ray binary of each compact object, by member row, the own
+        # name of each donor, the binary's name by node, and the Main_IDs of
+        # the binaries whose point holds their pair (`match_xray`).
+        self.compact: dict[int, XrayBinary] = {}
+        self.donors: dict[int, str | None] = {}
+        self.xray_names: dict[int, str] = {}
+        self.xray_points: set[str] = set()
         stars = inputs.catalogue_stars
         if stars is not None:
             for star in stars.filter(pc.equal(stars["source"], OEC)).to_pylist():
@@ -950,6 +974,52 @@ class Drawer:
             if row["nss_solution_type"] in ASTROMETRIC:
                 case = "a relative orbit" if item.a_au else "a photocentre only"
                 self.counts[f"Gaia astrometric orbits on a pair: {case}"] += 1
+
+    def match_xray(self) -> None:
+        """The resolved X-ray binaries whose point or root holds their pair.
+        The donor's own name is its point's, unless that is a Gaia number or
+        the binary's: the binary takes the point's name in Metadata. A donor
+        with no point has no name of its own. A point that holds no pair of
+        its binary keeps the class "X-ray binary" (`xray_points`)."""
+        for number, main_id in self.systems.xray_nodes.items():
+            pair = self.pairs.get(number)
+            if pair is None:
+                continue
+            binary = self.inputs.xray[main_id]
+            self.compact[pair.second] = binary
+            self.donors[pair.first] = None
+            self.counts[f"x-ray binaries held, {binary.compact.kind}"] += 1
+        orbits = self.inputs.orbits
+        if orbits is None or not self.inputs.xray:
+            return
+        sources = orbits["source"].to_numpy(zero_copy_only=False)
+        systems = orbits["system"].to_pylist()
+        keys = self.systems.orbit_keys
+        sides = self.systems.members["source"].to_pylist()
+        names = dict(
+            zip(
+                self.systems.points["key"].to_pylist(),
+                self.systems.points["name"].to_pylist(),
+            )
+        )
+        for at in np.flatnonzero(np.isin(sources, X_RAY_BINARIES)).tolist():
+            if not keys[at]:
+                self.counts["x-ray binaries that the builder holds on no point"] += 1
+                continue
+            number = self.point_node.get(int(keys[at]))
+            if number is None or sides[self.pairs[number].second] != sources[at]:
+                self.counts["x-ray binaries whose point holds another pair"] += 1
+                continue
+            binary = self.inputs.xray[systems[at]]
+            pair = self.pairs[number]
+            own = names.get(int(keys[at]))
+            if own is None or own.startswith(GAIA_NAME) or own == binary.name:
+                own = None
+            self.compact[pair.second] = binary
+            self.donors[pair.first] = own
+            self.xray_names[number] = binary.name
+            self.xray_points.add(binary.main_id)
+            self.counts[f"x-ray binaries held, {binary.compact.kind}"] += 1
 
     # Orbits
 
@@ -1426,6 +1496,8 @@ class Drawer:
             for number in drawn
             for row in (self.pairs[number].first, self.pairs[number].second)
         }
+        # The members of an X-ray binary hold its classes.
+        in_drawn |= set(self.compact) | set(self.donors)
         members = self.systems.members
         kinds = members["kind"].to_numpy(zero_copy_only=False)
         rows = np.flatnonzero(kinds == ENTRY)
@@ -1470,7 +1542,7 @@ class Drawer:
             if row in planet_entries:
                 self.counts["entries that a planet record is, drawn as the planet"] += 1
                 continue
-            own = _own_name(entry)
+            own = self.donors[row] if row in self.donors else _own_name(entry)
             if row in hosts and not (known or own):
                 self.counts["held stars that are only a letter, kept for planets"] += 1
             elif records and not (known or own):
@@ -1491,8 +1563,8 @@ class Drawer:
             out["tag"].append(tag)
             out["pair_letter"].append(False)
             out["own_name"].append(own)
-            basis, paper = black_holes.get(row, (None, None))
-            out["class"].append(STAR_CLASS if basis is None else BLACK_HOLE)
+            kind, basis, paper = self._class(row, black_holes)
+            out["class"].append(kind)
             values["class_basis"] = basis
             cited = {"source": LITERATURE, "reference": paper}
             if paper and cited not in values["references"]:
@@ -1574,7 +1646,8 @@ class Drawer:
         letter when the other member has A or B, else A for the heavier star
         by the masses of the stars' own sources, else for the first member.
         A pair with a `dark` member row, its second, gives A to its star, as
-        the papers do."""
+        the papers do. The members of an X-ray binary have none: a page names
+        them by the binary and their kind."""
         at = {row: i for i, row in enumerate(out["member"])}
         given = list(out["letter"])
         members = self.systems.members
@@ -1584,6 +1657,8 @@ class Drawer:
                 given[i] is not None
                 or pair is None
                 or row not in (pair.first, pair.second)
+                or row in self.compact
+                or row in self.donors
             ):
                 continue
             other = pair.second if row == pair.first else pair.first
@@ -1605,6 +1680,19 @@ class Drawer:
             out["letter"][i] = letter
             out["pair_letter"][i] = True
             self.counts["held stars with a letter of their pair"] += 1
+
+    def _class(
+        self, row: int, black_holes: dict[int, tuple[str, str | None]]
+    ) -> tuple[str, str | None, str | None]:
+        """The Metadata class of a held star, the basis of a black hole's,
+        and the paper that confirms it: a dark companion's (`_black_holes`),
+        else an X-ray binary's compact object's, else STAR_CLASS."""
+        if row in black_holes:
+            return (BLACK_HOLE, *black_holes[row])
+        if (binary := self.compact.get(row)) is not None:
+            compact = binary.compact
+            return compact.kind, compact.status, compact.reference
+        return STAR_CLASS, None, None
 
     def _black_holes(self) -> dict[int, tuple[str, str | None]]:
         """The basis of each black hole, the second member of a pair, by
@@ -1732,6 +1820,7 @@ def draw(systems: Systems, inputs: Inputs, resolver: Resolver) -> Drawn:
     drawer.match_catalogues()
     drawer.match_msc_masses()
     drawer.match_gaia()
+    drawer.match_xray()
     drawer.choose_hosts()
     drawer.match_records()
     rows = []
@@ -1760,6 +1849,8 @@ def draw(systems: Systems, inputs: Inputs, resolver: Resolver) -> Drawn:
         drawer.planet_hosts,
         drawer.host_lines,
         drawer.record_stars,
+        drawer.xray_names,
+        frozenset(drawer.xray_points),
     )
 
 

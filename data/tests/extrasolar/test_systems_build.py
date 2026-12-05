@@ -1579,7 +1579,7 @@ def joined_groups_text() -> str:
     return repr(
         [
             sorted(value.items())
-            if isinstance(value, Counter)
+            if isinstance(value, (Counter, dict))
             else value.tolist()
             if isinstance(value, np.ndarray)
             else sorted(value)

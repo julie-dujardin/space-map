@@ -108,10 +108,10 @@ catalogues:
   title: "BlackCAT: a catalogue of stellar-mass black holes in X-ray transients"
   reference: Corral-Santana et al. 2016, A&A 587, A61
   license: >-
-    None stated. "Please acknowledge the use of this catalogue in any
+    Credit only. "Please acknowledge the use of this catalogue in any
     published work you derive from it."
   terms_url: https://www.astro.puc.cl/BlackCAT/transients.php
-  distribution: undecided
+  distribution: open
   refresh_days: 30
   urls:
   - url: https://www.astro.puc.cl/BlackCAT/transients.php
@@ -123,9 +123,16 @@ catalogues:
 - key: blackcat-2016
   title: "BlackCAT: a catalogue of stellar-mass black holes in X-ray transients"
   reference: Corral-Santana et al. 2016, A&A 587, A61
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/587/A61/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/A+A/587/A61
     files:
@@ -140,9 +147,16 @@ catalogues:
 - key: watchdog
   title: "WATCHDOG: a comprehensive all-sky database of Galactic black hole X-ray binaries"
   reference: Tetarenko et al. 2016, ApJS 222, 15
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJS/222/15/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/ApJS/222/15
     files:

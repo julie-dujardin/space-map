@@ -48,7 +48,6 @@ from space_map_data.extrasolar.systems.nodes import (
     EL_BADRY,
     EL_BADRY_PAIR,
     GAIA_DR3,
-    GAIA_ORBITS,
     INTERIOR_SOURCES,
     MSC_ID,
     PARALLAX,
@@ -246,6 +245,9 @@ class Systems:
     orbit_keys: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
     # The component ids that name a star of the MSC and another of the WDS.
     two_stars: frozenset[str] = frozenset()
+    # The Main_ID of the X-ray binary of each root that no point holds
+    # (`catalogue`), by node.
+    xray_nodes: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -330,7 +332,7 @@ class Assembler:
             order_parts.append(index[pick])
         for block, table, maker in (
             (self.el_block, self.p.el_badry, _el_badry_values),
-            (self.orbit_block, self.p.orbits, _orbit_values),
+            (self.orbit_block, self.p.orbits, orbit_values),
         ):
             pick = (refs >= block) & (refs < block + VALUE_BLOCK)
             if pick.any() and table is not None:
@@ -354,6 +356,13 @@ class Assembler:
 
     # Interiors
 
+    def _orbit_sources(self) -> np.ndarray:
+        """The source of each row of `Inputs.orbits`."""
+        orbits = self.p.orbits
+        if orbits is None:
+            return np.zeros(0, object)
+        return orbits["source"].to_numpy(zero_copy_only=False)
+
     def interiors(self) -> dict[int, Interior | int]:
         """The chosen interior of each point: an Interior, or an orbit row.
 
@@ -366,9 +375,10 @@ class Assembler:
             best = chosen.get(interior.key)
             if best is None or order < best[0]:
                 chosen[interior.key] = (order, interior)
-        order = (False, INTERIOR_SOURCES.index(GAIA_ORBITS))
         kept = np.flatnonzero(self.p.orbit_kept)
+        sources = self._orbit_sources()
         for row, key in zip(kept.tolist(), self.p.orbit_keys[kept].tolist()):
+            order = (False, INTERIOR_SOURCES.index(sources[row]))
             best = chosen.get(key)
             if best is None or order < best[0]:
                 chosen[key] = (order, row)
@@ -1129,9 +1139,10 @@ class Assembler:
         root = np.array([self.point_root.get(k, 0) for k in keys.tolist()], np.int64)
         root = np.where(root == 0, numbers, root)
         evidence = []
+        sources = self._orbit_sources()
         for key in keys.tolist():
             item = self.chosen[key]
-            evidence.append(GAIA_ORBITS if isinstance(item, int) else item.source)
+            evidence.append(sources[item] if isinstance(item, int) else item.source)
         spectral = self.facts.texts("spectral_type", keys)
         return pa.table(
             {
@@ -1447,9 +1458,12 @@ def _el_badry_values(pairs: pa.Table, rows: np.ndarray, sides: np.ndarray) -> pa
     )
 
 
-def _orbit_values(orbits: pa.Table, rows: np.ndarray, sides: np.ndarray) -> pa.Table:
+def orbit_values(orbits: pa.Table, rows: np.ndarray, sides: np.ndarray) -> pa.Table:
+    """The member values of PAIRS rows, the first star (side 0) or the
+    companion (side 1) of each: the companion has the period, the
+    eccentricity and how it is known."""
     n = rows.size
-    take = pa.array(rows)
+    take = pa.array(rows, pa.int64())
     second = sides == 1
     m1 = orbits["mass1"].take(take).to_numpy(zero_copy_only=False)
     m2 = orbits["mass2"].take(take).to_numpy(zero_copy_only=False)
@@ -1458,7 +1472,7 @@ def _orbit_values(orbits: pa.Table, rows: np.ndarray, sides: np.ndarray) -> pa.T
     known = orbits["known"].take(take).to_pylist()
     return pa.table(
         {
-            "source": pa.array([GAIA_ORBITS] * n, pa.string()),
+            "source": orbits["source"].take(take),
             "label": pa.nulls(n, pa.string()),
             "spectral_type": pa.nulls(n, pa.string()),
             "v_mag": pa.nulls(n, pa.float32()),

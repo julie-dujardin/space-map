@@ -78,6 +78,7 @@ from space_map_data.extrasolar.sources import (
     simbad,
     spicy,
     wikidata,
+    xray_binaries,
 )
 from space_map_data.extrasolar.sources.gaia import (
     DR3_SOURCE_DIR,
@@ -189,6 +190,7 @@ def ingest(
     check_inputs()
     # Read before the Gaia passes, so a missing input fails in seconds.
     pulsar_catalogues = Catalogues.read()
+    xray_binaries.check_inputs()
     # A partial ingest retires nothing, so it may read part of a download.
     if not partial:
         check_downloads()
@@ -356,9 +358,32 @@ def ingest(
         exoplanets.add_passes(run, planets, complete)
         for source, rows in distance_rows:
             run.add(source, [rows], complete)
+        binaries = xray_binaries.read_xray_binaries()
+        if ranges is not None:
+            inside = in_ranges(
+                np.array([item.ra for item in binaries.rows]),
+                np.array([item.dec for item in binaries.rows]),
+                ranges,
+            )
+            binaries.rows = [item for item, i in zip(binaries.rows, inside) if i]
+        binaries = xray_binaries.keep_counterparts(
+            binaries, xray_binaries.gaia_near(run, binaries)
+        )
+        binaries = xray_binaries.simbad_counterparts(
+            binaries, simbad_list, simbad_positions
+        )
         # The systems read the rows of every pass that places a star.
-        inputs, index = read_inputs(run, simbad_list, planets, read.hub, reader)
+        inputs, index = read_inputs(
+            run, simbad_list, planets, read.hub, reader, binaries
+        )
         found = add_systems(run, inputs, index, complete)
+        # After the systems, which give the donor its point's name before the
+        # binary's.
+        drawn = found.plan.drawn
+        held = drawn.xray_points if drawn is not None else frozenset()
+        for source in xray_binaries.SOURCES.values():
+            rows = xray_binaries.engine_rows(binaries, source.name, held)
+            run.add(source, [rows], complete)
         run.add(galaxies.GALAXY_LIST, [galaxies.engine_rows()], complete)
         galaxy_ingest.add_passes(run, complete, galaxy_inputs, found)
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()

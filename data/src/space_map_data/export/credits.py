@@ -27,7 +27,7 @@ from space_map_data.constants.rings.attribution import RingSource
 from space_map_data.constants.rings.catalog import RING_CATALOGS
 from space_map_data.constants.rings.references import RING_REFERENCES
 from space_map_data.constants.spacecraft import SPACECRAFT_SOURCES
-from space_map_data.constants.stars import binaries, literature
+from space_map_data.constants.stars import binaries, compact_masses, literature
 from space_map_data.constants.temperature.references import TEMPERATURE_SOURCES
 from space_map_data.constants.traverses.references import TRAVERSE_SOURCES
 from space_map_data.export.ephemeris import EPHEMERIS_ARCHIVES
@@ -167,7 +167,11 @@ def _star_references() -> list[dict]:
     """The papers behind the hand-curated star values, and the work of the
     Sun's luminosity. `title` is the name a star's page gives the work, so
     the page reads like the catalogue papers."""
-    papers = {**literature.REFERENCES, **binaries.REFERENCES}
+    papers = {
+        **literature.REFERENCES,
+        **binaries.REFERENCES,
+        **compact_masses.REFERENCES,
+    }
     return [
         *(
             {"title": ref.short, "url": ref.url, "contribution": ref.title}

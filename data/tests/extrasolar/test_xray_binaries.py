@@ -1,0 +1,988 @@
+"""Tests for the X-ray binaries: the class of the compact object, the papers'
+masses, the catalogue distance, the pass rows and the pairs of the points."""
+
+import json
+from collections import Counter
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+import pytest
+
+from space_map_data.constants.stars import compact_masses
+from space_map_data.constants.stars.binaries import Value
+from space_map_data.constants.stars.compact_masses import (
+    Measurement,
+    Method,
+    says_black_hole,
+)
+from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.sources import xray_binaries as xrb
+from space_map_data.extrasolar.sources.gaia import GAIA_DR4
+from space_map_data.extrasolar.sources.simbad import SimbadList, SimbadObject
+from space_map_data.extrasolar.systems import assemble, drawn
+from space_map_data.extrasolar.systems import ingest as systems_ingest
+from space_map_data.extrasolar.systems.build import build
+from space_map_data.extrasolar.systems.distance import DISTANCES
+from space_map_data.extrasolar.systems.ingest import held_names
+from space_map_data.extrasolar.systems.pairs import PAIRS, orbit_pairs
+from space_map_data.extrasolar.systems.prepare import Inputs
+from space_map_data.extrasolar.tables import (
+    FORTIN_HMXB,
+    FORTIN_LMXB,
+    METADATA,
+    POINT_SOURCE,
+    SYSTEM,
+    X_RAY_BINARY,
+)
+from tests.extrasolar.systems_fakes import FakeResolver, fact
+from tests.extrasolar.test_systems_ingest import gaia_rows, source_id, table
+
+
+def fortin(**values) -> dict:
+    """A row of Fortin's low-mass catalogue with no facts but its names."""
+    row = dict.fromkeys(
+        (
+            "Popular_ID", "best_ID", "Compact", "Spin_period", "Spin_period_err",
+            "Bursts", "Mx", "Mx_err", "Mx_flag", "Mx_ref", "Mo", "Period",
+            "Period_err", "Eccentricity", "Spectype", "Class", "Gaia_flag",
+            "Other_Distance", "Other_Distance_err", "Other_Distance_flag",
+        )
+    )  # fmt: skip
+    return row | {"Main_ID": "X", "Gaia_ID": 0, "RAdeg": 10.0, "DEdeg": 20.0} | values
+
+
+def watchdog(cls: str, **values) -> dict:
+    return {
+        "names": ["W"],
+        "class": cls,
+        "ra": 0.0,
+        "dec": 0.0,
+        "variability": None,
+        "year": None,
+        "distance": None,
+        "outbursts": [],
+    } | values
+
+
+def blackcat(dynamical: bool, **values) -> dict:
+    return {
+        "names": ["B"],
+        "dynamical": dynamical,
+        "ra": 0.0,
+        "dec": 0.0,
+        "year": None,
+        "distance": None,
+        "peak_flux": None,
+    } | values
+
+
+def judged(row: dict, w=None, b=None, papers=()) -> tuple[str, str | None]:
+    found = xrb.compact_object(FORTIN_LMXB, row, w, b, papers)
+    return found.kind, found.status
+
+
+class TestPaperRule:
+    """A paper's mass confirms a black hole over 3 M☉ and disagrees under."""
+
+    def test_a_mass(self):
+        assert says_black_hole(Measurement("p", mass=Value(5.0, 1.0))) is True
+        assert says_black_hole(Measurement("p", mass=Value(2.7, 0.7, 0.5))) is False
+
+    def test_a_lower_limit_under_3_tells_nothing(self):
+        """A mass function of 2.73 M☉ is no mass under 3 M☉."""
+        assert says_black_hole(Measurement("p", low=2.73)) is None
+        assert says_black_hole(Measurement("p", low=3.17)) is True
+
+    def test_a_range_that_reaches_under_3_disagrees(self):
+        assert says_black_hole(Measurement("p", low=2.3, high=9.5)) is False
+
+    def test_a_line_width_mass_does_not_confirm(self):
+        item = Measurement("p", Method.LINE_WIDTH, mass=Value(6.4, 3.2, 2.0))
+        assert says_black_hole(item) is None
+
+    def test_a_star_disagrees(self):
+        assert says_black_hole(Measurement("p", compact=False)) is False
+
+    def test_every_reference_is_listed(self):
+        cited = {m.reference for ms in compact_masses.MEASUREMENTS.values() for m in ms}
+        assert cited <= set(compact_masses.REFERENCES)
+
+
+class TestCompactObject:
+    """The class and status of the compact object, from every source."""
+
+    def test_a_catalogue_black_hole_is_a_candidate(self):
+        assert judged(fortin(Compact="BH")) == ("black hole", "candidate")
+
+    def test_watchdog_class_a_confirms(self):
+        assert judged(fortin(), watchdog("A")) == ("black hole", "confirmed")
+
+    def test_blackcat_dynamical_confirms(self):
+        assert judged(fortin(), b=blackcat(True)) == ("black hole", "confirmed")
+        assert judged(fortin(), b=blackcat(False)) == ("black hole", "candidate")
+
+    def test_a_paper_confirms_and_is_the_reference(self):
+        papers = (Measurement("p", mass=Value(9.0, 1.0)),)
+        found = xrb.compact_object(FORTIN_LMXB, fortin(), None, None, papers)
+        assert (found.kind, found.status, found.reference) == (
+            "black hole",
+            "confirmed",
+            "p",
+        )
+
+    def test_a_disagreeing_paper_makes_a_candidate(self):
+        """GRO J0422+32: WATCHDOG class A, and a paper's 2.7 M☉."""
+        papers = (Measurement("p", mass=Value(2.7, 0.7, 0.5)),)
+        found = judged(fortin(Compact="BH"), watchdog("A"), papers=papers)
+        assert found == ("black hole", "candidate")
+
+    def test_pulsations_make_a_candidate_of_a_confirmed_one(self):
+        assert judged(fortin(Spin_period=1.2), watchdog("A")) == (
+            "black hole",
+            "candidate",
+        )
+
+    def test_fortins_confirmed_status_is_not_a_confirmation(self):
+        row = fortin(Compact="BH", Status="confirmed")
+        assert judged(row) == ("black hole", "candidate")
+
+    def test_a_neutron_star_pulses_or_bursts(self):
+        assert judged(fortin(Compact="NS", Spin_period=0.7)) == ("neutron star", None)
+        assert judged(fortin(Bursts="yes")) == ("neutron star", None)
+
+    def test_a_catalogue_neutron_star_alone_is_a_compact_object(self):
+        assert judged(fortin(Compact="NS")) == ("compact object", None)
+        assert judged(fortin(Compact="BH / WD")) == ("compact object", None)
+        assert judged(fortin()) == ("compact object", None)
+
+    def test_a_companion_the_newest_paper_shows_to_be_a_star(self):
+        """MWC 656: no black hole, whatever the catalogues say."""
+        papers = (
+            Measurement("a", low=3.8, high=6.9),
+            Measurement("b", compact=False),
+        )
+        found = xrb.compact_object(
+            FORTIN_HMXB, fortin(Compact="BH"), watchdog("A"), None, papers
+        )
+        assert (found.kind, found.status, found.reference) == ("star", None, "b")
+
+    def test_a_star_that_a_newer_paper_overturns_leaves_a_candidate(self):
+        papers = (
+            Measurement("a", compact=False),
+            Measurement("b", low=3.8, high=6.9),
+        )
+        assert judged(fortin(Compact="BH"), papers=papers) == (
+            "black hole",
+            "candidate",
+        )
+
+
+class TestCatalogueValues:
+    """The catalogue distance, the compact mass and the joins."""
+
+    def test_the_smallest_relative_error_wins(self):
+        row = fortin(Other_Distance=8.0, Other_Distance_err=2.0, Other_Distance_flag=0)
+        found, catalogue = xrb._distance(
+            FORTIN_LMXB, row, watchdog("A", distance=(2.0, 0.2)), None
+        )
+        assert catalogue == "watchdog"
+        assert found == pytest.approx((2000.0, 1800.0, 2200.0))
+
+    def test_an_assumed_distance_is_left_out(self):
+        row = fortin(Other_Distance=8.0, Other_Distance_err=2.0, Other_Distance_flag=2)
+        assert xrb._distance(FORTIN_LMXB, row, None, None) == (None, None)
+
+    @pytest.mark.parametrize("error", [-1.0, -99.0, 0.0, None])
+    def test_a_distance_with_no_error_comes_last_with_no_bounds(self, error):
+        """Fortin's -1 and -99, and the high-mass catalogue's 0, are no
+        error."""
+        row = fortin(
+            Other_Distance=8.0, Other_Distance_err=error, Other_Distance_flag=0
+        )
+        assert xrb._distance(FORTIN_LMXB, row, None, None) == (
+            (8000.0, None, None),
+            FORTIN_LMXB,
+        )
+        found, catalogue = xrb._distance(
+            FORTIN_LMXB, row, watchdog("A", distance=(2.0, 1.5)), None
+        )
+        assert catalogue == "watchdog"
+        assert found == pytest.approx((2000.0, 500.0, 3500.0))
+
+    @pytest.mark.parametrize("error", [-1.0, -99.0])
+    def test_a_mass_and_a_period_with_no_error(self, error):
+        row = fortin(Mx=5.0, Mx_err=error, Period=0.3, Period_err=error)
+        mass = xrb._compact_mass(FORTIN_LMXB, row, ())
+        assert (mass["compact_mass_lower"], mass["compact_mass_upper"]) == (
+            None,
+            None,
+        )
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[row], hmxb=[], watchdog=[], blackcat=[]
+        ).rows
+        assert found.facts["orbital_period_error"] is None
+
+    def test_a_later_star_leaves_no_older_mass(self):
+        """HD 96670: eclipses show a stripped star, whose range is the
+        mass, not the older paper's black hole."""
+        papers = (
+            Measurement("old", mass=Value(6.2, 0.9, 0.7)),
+            Measurement("new", low=4.5, high=4.8, compact=False),
+        )
+        found = xrb._compact_mass(FORTIN_HMXB, fortin(Mx=6.2), papers)
+        assert (found["compact_mass_lower"], found["compact_mass_upper"]) == (4.5, 4.8)
+        assert found["compact_mass_reference"] == "new"
+        unweighed = (papers[0], Measurement("new", compact=False))
+        assert xrb._compact_mass(FORTIN_HMXB, fortin(Mx=6.2), unweighed) == {}
+
+    def test_the_stripped_stars_of_the_papers(self):
+        found = xrb.read_xray_binaries(
+            lmxb=[],
+            hmxb=[
+                fortin(Main_ID="MWC 656", Compact="BH"),
+                fortin(Main_ID="HD 96670", Compact="BH", RAdeg=166.8, DEdeg=-59.9),
+            ],
+            watchdog=[],
+            blackcat=[],
+        )
+        mwc, hd = (item.facts for item in found.rows)
+        assert mwc["compact_mass"] == 1.48
+        assert mwc["compact_mass_reference"] == "muller_horn_2026"
+        assert "compact_mass" not in hd
+        assert hd["compact_mass_reference"] == "naze_2025"
+
+    def test_the_latest_paper_gives_the_mass(self):
+        papers = (
+            Measurement("old", mass=Value(3.97, 0.95)),
+            Measurement("new", mass=Value(2.7, 0.7, 0.5)),
+        )
+        found = xrb._compact_mass(FORTIN_LMXB, fortin(Mx=5.0, Mx_err=1.0), papers)
+        assert found["compact_mass_reference"] == "new"
+        assert found["compact_mass_lower"] == pytest.approx(2.2)
+        assert found["compact_mass_upper"] == pytest.approx(3.4)
+
+    def test_fortins_mass_unless_assumed(self):
+        row = fortin(Mx=5.0, Mx_err=1.0, Mx_ref="2014ApJ")
+        assert xrb._compact_mass(FORTIN_LMXB, row, ())["compact_mass"] == 5.0
+        assert xrb._compact_mass(FORTIN_LMXB, row | {"Mx_flag": 2}, ()) == {}
+
+    def test_a_name_joins_before_a_position(self):
+        rows = [
+            fortin(Main_ID="V* V518 Per", Popular_ID="GRO J0422+32"),
+            fortin(Main_ID="Other", RAdeg=1.0, DEdeg=1.0),
+        ]
+        named = watchdog("A", names=["GRO J0422+32"], ra=1.0, dec=1.0)
+        near = watchdog("B", names=["Elsewhere"], ra=1.001, dec=1.0)
+        found = xrb._join(rows, [named, near], "watchdog", Counter())
+        assert found[0] is named and found[1] is near
+
+    def test_too_far_joins_nothing(self):
+        far = watchdog("B", names=["Elsewhere"], ra=11.0, dec=20.0)
+        assert xrb._join([fortin()], [far], "watchdog", Counter()) == {}
+
+    def test_a_second_object_that_names_a_taken_row_tries_its_position(self):
+        rows = [
+            fortin(Main_ID="A", RAdeg=1.0, DEdeg=1.0),
+            fortin(Main_ID="B", RAdeg=5.0, DEdeg=5.0),
+        ]
+        first = watchdog("A", names=["A"], ra=1.0, dec=1.0)
+        second = watchdog("B", names=["A"], ra=5.0, dec=5.001)
+        counts: Counter = Counter()
+        found = xrb._join(rows, [first, second], "watchdog", counts)
+        assert found[0] is first and found[1] is second
+        assert counts["watchdog: objects that name a binary that another took"] == 1
+
+    def test_a_precise_fortin_position_joins_only_near_it(self):
+        """MAXI J1744-294 is 19″ from a Fortin binary whose Chandra position is
+        good to 0.06″; a coarse Fortin position reaches 3σ."""
+        object_ = watchdog("B", names=["Elsewhere"], ra=10.005, dec=20.0)
+        precise = fortin(PosErr=0.06 / 3600)
+        coarse = fortin(PosErr=7.0 / 3600)
+        assert xrb._join([precise], [object_], "watchdog", Counter()) == {}
+        assert xrb._join([coarse], [object_], "watchdog", Counter()) == {0: object_}
+
+    def test_the_names(self):
+        assert xrb._name(FORTIN_LMXB, fortin(Popular_ID="GRO J0422+32")) == (
+            "GRO J0422+32"
+        )
+        assert xrb._name(FORTIN_HMXB, fortin(Main_ID="Cyg X-1")) == "Cyg X-1"
+        assert xrb._name(FORTIN_HMXB, fortin(Main_ID="gam Cas")) == (
+            "Gamma Cassiopeiae"
+        )
+
+
+# The binary of `binaries` whose point holds its pair.
+HELD = frozenset({"V* V518 Per"})
+
+
+def binaries() -> xrb.XrayBinaries:
+    """A resolved binary that Gaia sees, an unresolved one, and one that
+    Gaia does not see."""
+    rows = [
+        fortin(
+            Main_ID="V* V518 Per",
+            Popular_ID="GRO J0422+32",
+            Compact="BH",
+            Gaia_ID=172650748928103552,
+            Mo=0.5,
+            Period=0.2121,
+        ),
+        fortin(Main_ID="4U 1700+24", Gaia_ID=7),
+        fortin(Main_ID="MAXI J1305-704", Compact="BH"),
+    ]
+    return xrb.read_xray_binaries(lmxb=rows, hmxb=[], watchdog=[], blackcat=[])
+
+
+class TestRows:
+    """The pass rows claim the Gaia counterpart, else the binary's system;
+    the resolved binaries are pairs of a point or of a root."""
+
+    def test_the_rows(self):
+        found = binaries()
+        rows = xrb.engine_rows(found, FORTIN_LMXB, HELD).to_pylist()
+        assert [r["catalogue_id"] for r in rows] == [
+            "V* V518 Per",
+            "4U 1700+24",
+            "MAXI J1305-704",
+        ]
+        assert [r["claims"] for r in rows] == [
+            [
+                {
+                    "catalogue": "gaia",
+                    "release": "dr3",
+                    "catalogue_id": "172650748928103552",
+                }
+            ],
+            [{"catalogue": "gaia", "release": "dr3", "catalogue_id": "7"}],
+            [
+                {
+                    "catalogue": "star-system",
+                    "release": "fortin-lmxb",
+                    "catalogue_id": "MAXI J1305-704",
+                }
+            ],
+        ]
+        assert [r["class"] for r in rows] == [None, "X-ray binary", "X-ray binary"]
+        assert rows[0]["compact_type"] == "black hole"
+        assert {r["mint"] for r in rows} == {False}
+        assert found.counts[f"{FORTIN_LMXB}: with no Gaia DR3 id"] == 1
+
+    def test_a_binary_that_gaia_does_not_see_has_no_point_distance(self):
+        row = fortin(
+            Main_ID="MAXI J1305-704",
+            Other_Distance=7.5,
+            Other_Distance_err=1.5,
+            Other_Distance_flag=0,
+        )
+        found = xrb.read_xray_binaries(lmxb=[row], hmxb=[], watchdog=[], blackcat=[])
+        (out,) = xrb.engine_rows(found, FORTIN_LMXB, frozenset()).to_pylist()
+        assert out["distance"] is None
+        assert out["distance_catalogue"] == FORTIN_LMXB
+
+    def test_the_pairs(self):
+        pairs, held = xrb.system_pairs(binaries())
+        assert pairs.schema == PAIRS
+        assert pairs["system"].to_pylist() == ["V* V518 Per"]
+        assert pairs["gaia1"].to_pylist() == [172650748928103552]
+        assert pairs["known"].to_pylist() == ["x-ray"]
+        assert held["V* V518 Per"].name == "GRO J0422+32"
+        assert set(held) == {"V* V518 Per", "MAXI J1305-704"}
+
+    def test_a_resolved_point_that_holds_no_pair_of_its_own(self):
+        """The drawer could not put the pair on the point: it stays an X-ray
+        binary, not a plain star."""
+        rows = xrb.engine_rows(binaries(), FORTIN_LMXB, frozenset()).to_pylist()
+        assert rows[0]["class"] == "X-ray binary"
+
+    def test_a_point_whose_companion_is_a_star_keeps_its_class(self):
+        """HD 96670: no compact object, so not an X-ray binary either; its
+        root, where no point is it, still is one."""
+        rows = [
+            fortin(Main_ID="HD 96670", Compact="BH", Gaia_ID=5),
+            fortin(Main_ID="HD 96670", Compact="BH", RAdeg=166.8, DEdeg=-59.9),
+        ]
+        out = [
+            xrb.engine_rows(
+                xrb.read_xray_binaries(lmxb=[], hmxb=[row], watchdog=[], blackcat=[]),
+                FORTIN_HMXB,
+                frozenset(),
+            ).to_pylist()[0]
+            for row in rows
+        ]
+        assert [r["compact_type"] for r in out] == ["star", "star"]
+        assert [r["class"] for r in out] == [None, "X-ray binary"]
+
+    def test_a_binary_in_both_catalogues_is_read_once(self):
+        both = fortin(Main_ID="V* V4641 Sgr", Gaia_ID=9)
+        found = xrb.read_xray_binaries(
+            lmxb=[both],
+            hmxb=[both | {"Main_ID": "SAX J1819.3-2525"}],
+            watchdog=[],
+            blackcat=[],
+        )
+        assert [r.source for r in found.rows] == [FORTIN_LMXB]
+
+    def test_a_shared_name_or_position_is_the_same_binary(self):
+        """XTE J1743-363 is the low-mass SWIFT J1743.1-3620: by its name, and
+        by its position. A name 83″ away is a neighbour's (MAXI J1631-479)."""
+        low = [
+            fortin(
+                Main_ID="SWIFT J1743.1-3620",
+                Popular_ID="XTE J1743-363",
+                RAdeg=265.7555,
+                DEdeg=-36.3728,
+            ),
+            fortin(
+                Main_ID="MAXI J1631-479",
+                best_ID="AX J1631.9-4752",
+                RAdeg=247.975,
+                DEdeg=-47.8667,
+            ),
+        ]
+        high = [
+            fortin(Main_ID="XTE J1743-363", RAdeg=265.7555, DEdeg=-36.3728),
+            fortin(Main_ID="XTE J1743-363", RAdeg=None, DEdeg=None),
+            fortin(Main_ID="Elsewhere", RAdeg=265.7555, DEdeg=-36.37),
+            fortin(Main_ID="AX J1631.9-4752", RAdeg=248.0083, DEdeg=-47.8747),
+        ]
+        found = xrb.read_xray_binaries(lmxb=low, hmxb=high, watchdog=[], blackcat=[])
+        assert [r.main_id for r in found.rows if r.source == FORTIN_HMXB] == [
+            "AX J1631.9-4752"
+        ]
+        assert (
+            found.counts["high-mass binaries also in the low-mass catalogue, left out"]
+            == 3
+        )
+
+
+class TestLoneBlackHoles:
+    """A Galactic black hole of WATCHDOG or BlackCAT that joins no Fortin row
+    is a binary of its own catalogue; a Magellanic one waits for galaxies."""
+
+    @staticmethod
+    def found() -> xrb.XrayBinaries:
+        return xrb.read_xray_binaries(
+            lmxb=[fortin()],
+            hmxb=[],
+            watchdog=[
+                watchdog("C", names=["IGR J18175-1530", "XTE J1817-155"], ra=274.39),
+                watchdog(
+                    "A", names=["4U 0538-641", "LMC X-3"], ra=84.73, dec=-64.08,
+                    distance=(48.1, 2.2),
+                ),
+            ],
+            blackcat=[
+                blackcat(False, names=["XTE J1817-155"], ra=274.4, dec=-15.5),
+                blackcat(False, names=["Cen X-2"], ra=210.12, dec=-64.79, year=1966),
+            ],
+        )  # fmt: skip
+
+    def test_the_galactic_ones_have_a_row(self):
+        found = self.found()
+        rows = [item for item in found.rows if item.source != FORTIN_LMXB]
+        assert [(r.source, r.main_id) for r in rows] == [
+            ("watchdog", "IGR J18175-1530"),
+            ("blackcat", "Cen X-2"),
+        ]
+        assert [r.compact.kind for r in rows] == ["black hole"] * 2
+        assert rows[0].facts["kind"] is None
+        assert rows[0].facts["variability"] == "transient"
+        assert rows[1].facts["discovery_year"] == 1966
+        assert not rows[0].point
+        assert rows[0].claim == ("star-system", "watchdog", "IGR J18175-1530")
+        assert (
+            found.counts["watchdog: black holes in a Magellanic Cloud, left out"] == 1
+        )
+        assert found.counts["blackcat: Galactic black holes on no Fortin binary"] == 1
+
+    def test_a_root_of_its_own(self):
+        rows = [item for item in self.found().rows if item.source == "watchdog"]
+        systems = build(
+            Inputs(xray={item.main_id: item for item in rows}), FakeResolver({}, [])
+        )
+        (root,) = systems.nodes.to_pylist()
+        assert root["catalogue_ids"] == [
+            {
+                "catalogue": "watchdog",
+                "release": "2016",
+                "catalogue_id": "IGR J18175-1530",
+            }
+        ]
+        assert root["sources"] == ["watchdog"]
+
+    def test_the_rows(self):
+        (row,) = xrb.engine_rows(self.found(), "blackcat", frozenset()).to_pylist()
+        assert (row["catalogue_id"], row["class"]) == ("Cen X-2", "X-ray binary")
+        assert row["claims"] == [
+            {
+                "catalogue": "star-system",
+                "release": "blackcat",
+                "catalogue_id": "Cen X-2",
+            }
+        ]
+
+
+def simbad_list(*objects: tuple[int, str, float, float, str | None]) -> SimbadList:
+    return SimbadList(
+        {
+            oid: SimbadObject(oid, main, ra, dec, gaia=gaia)
+            for oid, main, ra, dec, gaia in objects
+        },
+        {},
+        {},
+        frozenset(),
+        frozenset(),
+        frozenset(),
+    )
+
+
+class TestSimbad:
+    """A binary that Gaia does not see is the SIMBAD row of its Main_ID, else
+    the one SIMBAD row within 1″: that object is the binary, with its ID."""
+
+    @staticmethod
+    def found(*objects, rows=None) -> xrb.XrayBinaries:
+        stars = simbad_list(*objects)
+        positions = {str(oid): (ra, dec) for oid, _, ra, dec, _ in objects if oid != 99}
+        return xrb.simbad_counterparts(binaries(), stars, rows or positions)
+
+    def test_by_main_id(self):
+        far = (5, "MAXI   J1305-704", 50.0, 50.0, None)
+        found = self.found(far)
+        assert [item.simbad for item in found.rows] == [0, 0, 5]
+        assert found.counts[f"{FORTIN_LMXB}: SIMBAD objects, by Main_ID"] == 1
+
+    def test_by_position_when_one_row_is_there(self):
+        arcsec = 1 / 3600
+        found = self.found((5, "Cyg X-3", 10.0, 20.0 + 0.5 * arcsec, None))
+        assert found.rows[2].simbad == 5
+        found = self.found(
+            (5, "A", 10.0, 20.0 + 0.5 * arcsec, None),
+            (6, "B", 10.0, 20.0 - 0.5 * arcsec, None),
+        )
+        assert found.rows[2].simbad == 0
+        found = self.found((5, "A", 10.0, 20.0 + 1.5 * arcsec, None))
+        assert found.rows[2].simbad == 0
+        assert found.counts[f"{FORTIN_LMXB}: systems of their own"] == 1
+
+    def test_only_a_row_of_the_run_and_not_a_seen_binarys_star(self):
+        """The Gaia-seen GRO J0422+32's star is no other binary's."""
+        assert self.found((99, "MAXI J1305-704", 10.0, 20.0, None)).rows[2].simbad == 0
+        seen = (5, "MAXI J1305-704", 10.0, 20.0, "172650748928103552")
+        assert self.found(seen).rows[2].simbad == 0
+
+    def test_the_row_claims_the_simbad_object(self):
+        found = self.found((5, "MAXI J1305-704", 10.0, 20.0, None))
+        rows = xrb.engine_rows(found, FORTIN_LMXB, HELD).to_pylist()
+        assert rows[2]["claims"] == [
+            {"catalogue": "simbad", "release": "oid", "catalogue_id": "5"}
+        ]
+        assert rows[2]["distance_catalogue"] is None
+        pairs, held = xrb.system_pairs(found)
+        assert pairs["system"].to_pylist() == ["V* V518 Per", "MAXI J1305-704"]
+        assert pairs["gaia1"].to_pylist() == [172650748928103552, None]
+        assert set(held) == {"V* V518 Per", "MAXI J1305-704"}
+
+    def test_its_point_holds_the_pair_and_no_root_is_minted(self):
+        found = self.found((5, "MAXI J1305-704", 10.0, 20.0, None))
+        pairs, held = xrb.system_pairs(found)
+        resolver = FakeResolver(
+            {
+                ("gaia", "dr3", "172650748928103552"): 70,
+                ("simbad", "oid", "5"): 80,
+            },
+            [fact(70, 65.43, 32.9, 13.0), fact(80, 10.0, 20.0, 15.0)],
+        )
+        systems = build(Inputs(orbits=pairs, xray=held), resolver)
+        points = systems.nodes.filter(systems.nodes["point"]).to_pylist()
+        assert sorted(p["key"] for p in points) == [70, 80]
+        assert not systems.xray_nodes
+        found = drawn.draw(systems, Inputs(orbits=pairs, xray=held), resolver)
+        assert found.xray_points == {"V* V518 Per", "MAXI J1305-704"}
+
+
+def near(*stars: tuple[int, float]) -> list[xrb.Near]:
+    return [xrb.Near(frozenset({gaia}), separation) for gaia, separation in stars]
+
+
+class TestCounterparts:
+    """Fortin's Gaia DR3 counterpart is the one Gaia star within 2″, else the
+    binary is not seen by Gaia."""
+
+    @staticmethod
+    def kept(found: list[xrb.Near]) -> int:
+        one = xrb.read_xray_binaries(
+            lmxb=[fortin(Main_ID="A", Gaia_ID=11)], hmxb=[], watchdog=[], blackcat=[]
+        )
+        return xrb.keep_counterparts(one, {0: found}).rows[0].gaia
+
+    def test_the_one_star_there(self):
+        assert self.kept(near((11, 0.3), (12, 2.5))) == 11
+
+    def test_an_id_that_gaia_lacks(self):
+        """A0620-00: Fortin's id lost a digit."""
+        assert self.kept(near((12, 0.2))) == 0
+        assert self.kept([]) == 0
+
+    def test_a_neighbour_too_close_to_tell(self):
+        """GX 339-4 and IGR J17091-3624: Fortin names a neighbour 1″ away."""
+        assert self.kept(near((11, 0.0), (12, 1.1))) == 0
+
+    def test_a_star_too_far(self):
+        assert self.kept(near((11, 2.1))) == 0
+
+    def test_the_counts(self):
+        found = xrb.keep_counterparts(binaries(), {0: near((172650748928103552, 0.1))})
+        assert [item.gaia for item in found.rows] == [172650748928103552, 0, 0]
+        assert found.counts[f"{FORTIN_LMXB}: seen by Gaia"] == 1
+        assert found.counts[f"{FORTIN_LMXB}: not seen by Gaia"] == 2
+        assert (
+            found.counts[
+                f"{FORTIN_LMXB}: Gaia counterparts dropped, not a Gaia star of the"
+                " run there"
+            ]
+            == 1
+        )
+
+
+class TestHeld:
+    """The point of a resolved binary holds the donor, which keeps its
+    point's name, and the compact object, which a page names by the binary."""
+
+    @staticmethod
+    def systems(point_name: str) -> assemble.Systems:
+        return assemble.Systems(
+            pa.Table.from_pylist(
+                [
+                    {
+                        "node": 1,
+                        "key": 20,
+                        "point": True,
+                        "ra": 65.43,
+                        "dec": 32.9,
+                        "root": 1,
+                        "depth": 0,
+                    }
+                ],
+                schema=assemble.NODES,
+            ),
+            pa.Table.from_pylist(
+                [
+                    {
+                        "node": 1,
+                        "kind": assemble.ENTRY,
+                        "source": FORTIN_LMXB,
+                        "mass": 0.5,
+                    },
+                    {
+                        "node": 1,
+                        "kind": assemble.ENTRY,
+                        "source": FORTIN_LMXB,
+                        "known": ["x-ray"],
+                    },
+                ],
+                schema=assemble.MEMBERS,
+            ),
+            pa.Table.from_pylist(
+                [{"key": 20, "name": point_name}], schema=assemble.POINTS
+            ),
+            assemble.ABSORBED.empty_table(),
+            DISTANCES.empty_table(),
+            assemble.HOSTS.empty_table(),
+            assemble.OVERLAPS.empty_table(),
+            assemble.NAMES.empty_table(),
+            assemble.EVENTS.empty_table(),
+            Counter(),
+            pa.array([20], pa.int64()).to_numpy(),
+        )
+
+    @staticmethod
+    def draw(point_name: str) -> drawn.Drawn:
+        pairs, held = xrb.system_pairs(binaries())
+        return drawn.draw(
+            TestHeld.systems(point_name),
+            Inputs(orbits=pairs, xray=held),
+            FakeResolver({}, []),
+        )
+
+    def test_the_members(self):
+        found = self.draw("V518 Per")
+        donor, compact = found.held.to_pylist()
+        assert (donor["tag"], donor["own_name"], donor["class"]) == (
+            "donor",
+            "V518 Per",
+            "star",
+        )
+        assert (compact["tag"], compact["own_name"], compact["class"]) == (
+            "compact object",
+            None,
+            "black hole",
+        )
+        assert compact["class_basis"] == "candidate"
+        assert donor["letter"] is None and compact["letter"] is None
+        assert found.names == {1: "GRO J0422+32"}
+
+    def test_a_gaia_number_is_no_name(self):
+        donor = self.draw("Gaia DR4 123").held.to_pylist()[0]
+        assert donor["own_name"] is None
+
+
+class TestBuild:
+    """The interior of a resolved binary's point is the binary's, before a
+    Gaia orbit of the same point."""
+
+    def test_the_binary_holds_its_point(self):
+        xray, held = xrb.system_pairs(binaries())
+        gaia = orbit_pairs(
+            pa.table(
+                {
+                    "key": [70],
+                    "nss_solution_type": ["SB1"],
+                    "period": [0.2121],
+                    "eccentricity": [0.0],
+                    "m1": [0.5],
+                    "m2": [3.0],
+                }
+            )
+        )
+        resolver = FakeResolver(
+            {("gaia", "dr3", "172650748928103552"): 70},
+            [fact(70, 65.43, 32.9, 13.0, parallax=0.4)],
+        )
+        systems = build(
+            Inputs(orbits=pa.concat_tables([gaia, xray]), xray=held), resolver
+        )
+        points = systems.nodes.filter(systems.nodes["point"]).to_pylist()
+        assert [(p["key"], p["evidence"]) for p in points] == [(70, FORTIN_LMXB)]
+        entries = systems.members.filter(
+            pc.equal(systems.members["node"], points[0]["node"])
+        )
+        assert entries["kind"].to_pylist() == ["entry"] * 2
+        assert entries["source"].to_pylist() == [FORTIN_LMXB] * 2
+        assert entries["known"].to_pylist() == [None, ["x-ray"]]
+        assert entries["period"].to_pylist() == [None, pytest.approx(0.2121)]
+
+    def test_the_donor_keeps_its_name_beside_the_binarys(self):
+        """The binary's name is its point's, so the donor's own name, its
+        point's before, is no longer the pair's."""
+        found = TestHeld.draw("V518 Per")
+        systems = TestHeld.systems("V518 Per")
+        names = held_names(systems, found.held, found.names, Counter())
+        assert names == ["V518 Per", None]
+        assert held_names(systems, found.held, {}, Counter()) == [None, None]
+
+
+class TestDropped:
+    """A pair whose point the builder does not find is counted apart from a
+    point that holds another pair."""
+
+    def test_no_point(self):
+        pairs, held = xrb.system_pairs(binaries())
+        resolver = FakeResolver({}, [])
+        systems = build(Inputs(orbits=pairs, xray=held), resolver)
+        found = drawn.draw(systems, Inputs(orbits=pairs, xray=held), resolver)
+        assert found.counts["x-ray binaries that the builder holds on no point"] == 1
+        assert not found.counts["x-ray binaries whose point holds another pair"]
+        assert found.xray_points == frozenset()
+
+
+BLACKCAT_PAGE = """
+<tbody><tr style=font-weight:bold>
+  <td class="column-id-list"><a href="info.php?id=71">71</a></td>
+  <td class="column-name-list"><a href="info.php?id=71">Swift J1727.8-1613 <br>
+     </a></td>
+  <td class="column-coord-list">17:27:43.31 </td>
+  <td class="column-coord-list">-16:12:19.23 </td>
+  <td class="column-gal-list">008.6416052</td><td class="column-gal-list">10.25</td>
+  <td class="column-mout-list">i'=12.57&plusmn;0.01</td>
+  <td class="column-mqui-list">i=19.41&plusmn;0.2</td>
+  <td class="column-dist-list">3.4&plusmn;0.3 </td>
+  <td class="column-fx-list">1.65E-07 </td>
+  <td class="column-porb-list">10.804&plusmn;0.001</td>
+</tr></tbody>
+<tbody><tr style=font-weight:bold>
+  <td class="column-id-list">2</td>
+  <td class="column-name-list"><a>MAXI J1305-704 <br> (N. Mus 2012 = V9 Mus)</a></td>
+  <td>13:06:55.30</td><td>-70:27:05.11</td><td></td><td></td><td></td><td></td>
+  <td>&gt;3</td><td></td><td></td>
+</tr></tbody>
+"""
+
+
+class TestOnlineBlackcat:
+    """The online catalogue's table, over the paper's."""
+
+    def test_the_table(self, tmp_path):
+        page = tmp_path / "transients.html"
+        page.write_text(BLACKCAT_PAGE)
+        swift, maxi = xrb._read_blackcat_online(page)
+        assert swift["names"] == ["Swift J1727.8-1613"]
+        assert swift["dynamical"] is True
+        assert (swift["ra"], swift["dec"]) == pytest.approx(
+            (261.930458, -16.205342), abs=1e-6
+        )
+        assert swift["distance"] == (3.4, 0.3)
+        assert swift["peak_flux"] == 1.65e-07
+        assert maxi["names"] == ["MAXI J1305-704", "N. Mus 2012", "V9 Mus"]
+        assert (maxi["distance"], maxi["peak_flux"]) == (None, None)
+
+    def test_the_online_flag_and_transients(self, tmp_path, monkeypatch):
+        page = tmp_path / "transients.html"
+        page.write_text(BLACKCAT_PAGE)
+        paper = [blackcat(False, names=["MAXI J1305-704"], ra=196.73, dec=-70.45)]
+        monkeypatch.setattr(xrb, "_read_blackcat_paper", lambda directory: paper)
+        found = xrb.read_blackcat(tmp_path, page)
+        assert [item["names"][0] for item in found] == [
+            "MAXI J1305-704",
+            "Swift J1727.8-1613",
+        ]
+        assert found[0]["dynamical"] is True
+
+
+class TestInputs:
+    def test_a_catalogue_not_downloaded(self, tmp_path):
+        catalogues = {d.name: {} for d in xrb.INPUT_DIRS}
+        (tmp_path / "metadata.json").write_text(json.dumps({"catalogues": catalogues}))
+        xrb.check_inputs(tmp_path)
+        del catalogues["watchdog"]
+        (tmp_path / "metadata.json").write_text(json.dumps({"catalogues": catalogues}))
+        with pytest.raises(FileNotFoundError, match="watchdog"):
+            xrb.check_inputs(tmp_path)
+
+
+class TestRootOfItsOwn:
+    """A binary that Gaia does not see is a root at its catalogue position,
+    which holds the donor and the compact object of a resolved one."""
+
+    @staticmethod
+    def systems() -> assemble.Systems:
+        _, held = xrb.system_pairs(binaries())
+        unseen = {k: v for k, v in held.items() if not v.gaia}
+        return build(Inputs(xray=unseen), FakeResolver({}, []))
+
+    def test_the_root(self):
+        systems = self.systems()
+        (root,) = systems.nodes.to_pylist()
+        assert root["key"] == 0 and root["root"] == root["node"]
+        assert (root["ra"], root["dec"], root["class"]) == (10.0, 20.0, "X-ray binary")
+        assert root["catalogue_ids"] == [
+            {
+                "catalogue": "fortin-lmxb",
+                "release": "2024",
+                "catalogue_id": "MAXI J1305-704",
+            }
+        ]
+        assert root["sources"] == [FORTIN_LMXB]
+        assert systems.names["name"].to_pylist() == ["MAXI J1305-704"]
+        assert systems.xray_nodes == {root["node"]: "MAXI J1305-704"}
+
+    def test_the_held_stars(self):
+        systems = self.systems()
+        _, held = xrb.system_pairs(binaries())
+        found = drawn.draw(systems, Inputs(xray=held), FakeResolver({}, []))
+        donor, compact = found.held.to_pylist()
+        assert (donor["tag"], donor["own_name"], donor["class"]) == (
+            "donor",
+            None,
+            "star",
+        )
+        assert (compact["tag"], compact["class"]) == ("compact object", "black hole")
+        assert donor["letter"] is None and compact["letter"] is None
+
+    def test_the_catalogue_distance(self):
+        row = fortin(
+            Main_ID="MAXI J1305-704",
+            Compact="BH",
+            Other_Distance=7.5,
+            Other_Distance_err=1.5,
+            Other_Distance_flag=0,
+        )
+        found = xrb.read_xray_binaries(lmxb=[row], hmxb=[], watchdog=[], blackcat=[])
+        systems = build(
+            Inputs(xray={"MAXI J1305-704": found.rows[0]}), FakeResolver({}, [])
+        )
+        (root,) = systems.nodes.to_pylist()
+        assert root["distance"] == pytest.approx(7500.0)
+        assert root["distance_method"] == "system-catalogue"
+        assert root["distance_sources"] == [FORTIN_LMXB]
+
+
+class TestIngest:
+    """An ingest: a binary whose counterpart is the one Gaia star there is
+    its point; one that names a neighbour too close to tell, or an id that
+    Gaia lacks, is a root of the System table with no Point source row."""
+
+    @staticmethod
+    def registry(tmp_path) -> tuple[Registry, Counter]:
+        arcsec = 1 / 3600
+        seen, neighbour, other = (
+            source_id(200.0, -20.0, 1),
+            source_id(100.0, 10.0, 1),
+            source_id(100.0, 10.0, 2),
+        )
+        stars = {
+            seen: (200.0, -20.0 + 0.3 * arcsec, 12.0, 0.5, 1.0),
+            neighbour: (100.0, 10.0 + arcsec, 15.0, 0.2, 1.0),
+            other: (100.0, 10.0, 16.0, 0.2, 1.0),
+        }
+        rows = [
+            fortin(
+                Main_ID="Seen", Gaia_ID=seen, RAdeg=200.0, DEdeg=-20.0, Compact="BH"
+            ),
+            fortin(
+                Main_ID="Neighbour",
+                Gaia_ID=neighbour,
+                RAdeg=100.0,
+                DEdeg=10.0,
+                Compact="BH",
+            ),
+            fortin(Main_ID="Lost digit", Gaia_ID=99, RAdeg=150.0, DEdeg=5.0),
+        ]
+        root = tmp_path / "registry"
+        with IngestRun.start(root, root / "backup") as run:
+            run.add(GAIA_DR4, [gaia_rows(run, stars)])
+            found = xrb.read_xray_binaries(lmxb=rows, hmxb=[], watchdog=[], blackcat=[])
+            found = xrb.keep_counterparts(found, xrb.gaia_near(run, found))
+            pairs, held = xrb.system_pairs(found)
+            inputs = Inputs(
+                orbits=pairs,
+                orbit_dr4_ids=np.zeros(pairs.num_rows, np.int64),
+                xray=held,
+            )
+            added = systems_ingest.add_systems(run, inputs, None, True)
+            assert added.plan.drawn is not None
+            held = added.plan.drawn.xray_points
+            rows = xrb.engine_rows(found, FORTIN_LMXB, held)
+            run.add(xrb.SOURCES[FORTIN_LMXB], [rows])
+            run.commit()
+        return Registry(root), found.counts
+
+    def test_the_counterparts(self, tmp_path):
+        _, counts = self.registry(tmp_path)
+        assert counts[f"{FORTIN_LMXB}: seen by Gaia"] == 1
+        assert counts[f"{FORTIN_LMXB}: not seen by Gaia"] == 2
+
+    def test_the_tables(self, tmp_path):
+        registry, _ = self.registry(tmp_path)
+        binary = table(registry, X_RAY_BINARY.slug)
+        assert len(binary) == 3
+        system = table(registry, SYSTEM.slug).to_pylist()
+        roots = [row for row in system if row["primary"] is None and row["depth"] == 0]
+        assert sorted((r["ra"], r["dec"]) for r in roots) == [
+            (100.0, 10.0),
+            (150.0, 5.0),
+        ]
+        unseen = {row["id"] for row in roots}
+        assert unseen <= set(binary["id"].to_pylist())
+        point = set(table(registry, POINT_SOURCE.slug)["id"].to_pylist())
+        assert not unseen & point
+        held = [row for row in system if row["parent"] in unseen]
+        assert len(held) == 2
+        meta = {r["id"]: r for r in table(registry, METADATA.slug).to_pylist()}
+        assert {meta[i]["name"] for i in unseen} == {"Neighbour", "Lost digit"}
+        assert {meta[i]["class"] for i in unseen} == {"X-ray binary"}
+        assert {meta[row["id"]]["class"] for row in held} == {"star", "black hole"}
+        seen = set(binary["id"].to_pylist()) - unseen
+        assert len(seen) == 1 and seen <= point

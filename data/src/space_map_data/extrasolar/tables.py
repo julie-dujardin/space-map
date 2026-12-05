@@ -260,6 +260,15 @@ ATNF_PSRCAT = "atnf-psrcat"
 MCGILL_MAGNETARS = "mcgill-magnetars"
 FAST_GPPS = "fast-gpps"
 PULSAR_TABLE = 7
+# Fortin's catalogues of low-mass and high-mass X-ray binaries, then the
+# black-hole catalogues for their black holes that Fortin lacks
+# (`sources.xray_binaries`).
+FORTIN_LMXB = "fortin-lmxb"
+FORTIN_HMXB = "fortin-hmxb"
+WATCHDOG = "watchdog"
+BLACKCAT = "blackcat"
+X_RAY_BINARIES = (FORTIN_LMXB, FORTIN_HMXB, WATCHDOG, BLACKCAT)
+X_RAY_BINARY_TABLE = 8
 # The exoplanet catalogues, in their source order.
 EXOPLANET_SOURCES = (
     "nasa-exoplanet-archive",
@@ -302,16 +311,19 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # name.
 # A pulsar that SIMBAD does not list takes the name of its pulsar catalogue:
 # McGill names the magnetars as people know them.
+# An X-ray binary takes the Wikidata label, else its catalogue name, as
+# SIMBAD's best name is often its donor's.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
-# brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular cluster, or
-# black hole, which only the star systems give a held star. A group that is a
-# cluster of galaxies is a "galaxy cluster". The pulsar catalogues come before
-# SIMBAD, which knows no binary pulsar or magnetar, and McGill before ATNF,
-# whose twin of a magnetar may lack the AXP code. The generic "star" and "star
-# cluster" of any source come last. STAR_SYSTEMS gives the class of a node and
-# of a held star.
+# brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular cluster,
+# "X-ray binary" for one whose compact object is not known, or black hole,
+# which only the star systems give a held star. A group that is a cluster of
+# galaxies is a "galaxy cluster". The pulsar catalogues come before SIMBAD,
+# which knows no binary pulsar or magnetar, and McGill before ATNF, whose twin
+# of a magnetar may lack the AXP code. The generic "star" and "star cluster"
+# of any source come last. STAR_SYSTEMS gives the class of a node and of a
+# held star.
 METADATA = TableDef(
     number=None,
     slug="metadata",
@@ -329,6 +341,7 @@ METADATA = TableDef(
                 *CLUSTER_SOURCES,
                 *NAMED_GROUP_SOURCES,
                 *GROUP_SOURCES,
+                *X_RAY_BINARIES,
                 "simbad",
                 MCGILL_MAGNETARS,
                 ATNF_PSRCAT,
@@ -358,6 +371,7 @@ METADATA = TableDef(
                 KOURKCHI_TULLY_ASSOCIATIONS,
                 *GROUP_SOURCES,
                 *CLUSTER_SOURCES,
+                *X_RAY_BINARIES,
                 *EXOPLANET_SOURCES,
                 MCGILL_MAGNETARS,
                 ATNF_PSRCAT,
@@ -461,6 +475,7 @@ POINT_SOURCE = TableDef(
             (
                 "literature",
                 STAR_SYSTEMS,
+                *X_RAY_BINARIES,
                 "simbad-parallax",
                 "reyle-2021",
                 "ultracoolsheet",
@@ -1123,7 +1138,8 @@ SYSTEM_ORBIT = pa.struct(
 # are then its own. The ingest decides it, as the members' own V and mass
 # codes are not in this table. `class_basis` is what the class of a black hole
 # rests on (`constants.stars.black_holes`): `candidate` for its Gaia orbit,
-# `confirmed` for a paper's masses, which `references` cites. Null for a star.
+# `confirmed` for a paper's masses, which `references` cites, or the
+# `compact_status` of an X-ray binary's. Null for a star and a neutron star.
 SYSTEM_STAR = pa.struct(
     [
         pa.field("mass", pa.float32()),
@@ -1719,6 +1735,77 @@ PULSAR_TIMING = TableDef(
     ),
 )
 
+# An X-ray binary: the facts of its X-rays and of its compact object, in
+# the row of the point or the root that is the binary
+# (`sources.xray_binaries`). `kind` is `low-mass` or `high-mass`, the Fortin
+# catalogue that lists it, null for a black hole that only WATCHDOG or
+# BlackCAT lists. `donor_class` is the high-mass catalogue's class of the
+# donor (Be, sg, SFXT, …). `orbital_period` is in d, `spin_period` in s,
+# with 1σ errors, null where the catalogue gives none.
+# `variability` is `transient` or `persistent` (WATCHDOG; a BlackCAT binary
+# is transient). `discovery_year`, and `outbursts` with WATCHDOG's label and
+# the MJDs of their start and end (null where not covered). `peak_flux` is
+# BlackCAT's 2-10 keV flux at the peak of the discovery outburst, in
+# erg s⁻¹ cm⁻². `compact_type` is `black hole`, `neutron star`, `compact
+# object` or `star` (a paper finds one there); `compact_status` is `confirmed` or `candidate` for a black
+# hole; `compact_evidence` lists what each source says, with a paper's key of
+# `constants.stars.compact_masses` as `reference`. `compact_mass` is in solar
+# masses, with its 1σ bounds or a range (no value), from a paper or Fortin,
+# whose reference code `compact_mass_reference` keeps. `distance_catalogue`
+# names the catalogue of the catalogue distance. `gaia_association` is
+# Fortin's flag of how the Gaia counterpart was found: 0 a secure
+# position, 1 a Swift position, 2 a historical one.
+OUTBURST = pa.struct(
+    [
+        pa.field("label", pa.string()),
+        pa.field("start", pa.float64()),
+        pa.field("end", pa.float64()),
+    ]
+)
+X_RAY_EVIDENCE = pa.struct(
+    [
+        pa.field("source", pa.string()),
+        pa.field("evidence", pa.string()),
+        pa.field("reference", pa.string()),
+    ]
+)
+X_RAY_BINARY = TableDef(
+    number=X_RAY_BINARY_TABLE,
+    slug="x-ray-binary",
+    groups=(
+        ColumnGroup(
+            "x_ray_binary",
+            (
+                *_fields(pa.string(), "kind", "donor_class", "donor_spectral_type"),
+                pa.field("donor_mass", pa.float32()),
+                *_fields(pa.float64(), "orbital_period", "orbital_period_error"),
+                pa.field("eccentricity", pa.float32()),
+                *_fields(pa.float64(), "spin_period", "spin_period_error"),
+                pa.field("variability", pa.string()),
+                pa.field("discovery_year", pa.int16()),
+                pa.field("outbursts", pa.list_(OUTBURST)),
+                pa.field("peak_flux", pa.float32()),
+                *_fields(pa.string(), "compact_type", "compact_status"),
+                pa.field("compact_evidence", pa.list_(X_RAY_EVIDENCE)),
+                *_fields(
+                    pa.float32(),
+                    "compact_mass",
+                    "compact_mass_lower",
+                    "compact_mass_upper",
+                ),
+                *_fields(
+                    pa.string(),
+                    "compact_mass_source",
+                    "compact_mass_reference",
+                    "distance_catalogue",
+                ),
+                pa.field("gaia_association", pa.int8()),
+            ),
+            X_RAY_BINARIES,
+        ),
+    ),
+)
+
 TABLES: tuple[TableDef, ...] = (
     POINT_SOURCE,
     BINARY_ORBIT,
@@ -1727,6 +1814,7 @@ TABLES: tuple[TableDef, ...] = (
     POPULATION,
     GALAXY_GROUP,
     PULSAR_TIMING,
+    X_RAY_BINARY,
 )
 
 

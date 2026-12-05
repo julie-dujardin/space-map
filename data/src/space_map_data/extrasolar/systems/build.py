@@ -18,12 +18,15 @@
 3. `assemble`: each point takes the interior of its first source, and a
    point that SIMBAD types as a close pair holds two stars when no companion
    explains the type. Then the nodes, the members and the decisions.
+4. `catalogue`: each X-ray binary that is no point becomes a root of its
+   own.
 """
 
 import logging
 import time
 
 from space_map_data.extrasolar.systems.assemble import Systems, assemble
+from space_map_data.extrasolar.systems.catalogue import catalogue_systems
 from space_map_data.extrasolar.systems.merge import merge
 from space_map_data.extrasolar.systems.prepare import Inputs, prepare
 from space_map_data.extrasolar.systems.resolve import Resolver
@@ -36,7 +39,9 @@ def build(inputs: Inputs, resolver: Resolver) -> Systems:
     prepared = prepare(inputs, resolver)
     logger.info("systems: prepared in %.0f s", time.monotonic() - started)
     merged = merge(prepared.sets)
-    systems = assemble(prepared, merged, inputs)
+    systems = catalogue_systems(
+        assemble(prepared, merged, inputs), inputs.xray.values()
+    )
     logger.info(
         "systems: %d nodes, %d members in %.0f s",
         systems.nodes.num_rows,

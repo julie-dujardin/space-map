@@ -1,6 +1,8 @@
 """Checks for the census of the extrasolar export: the objects of each kind,
 the bytes of their files, and the objects that each source feeds."""
 
+from collections import Counter
+
 import pytest
 
 from space_map_data.export.extrasolar import census
@@ -187,3 +189,18 @@ class TestServedCensus:
         assert objects["galaxy_group"]["size_bytes"] == pytest.approx(
             tree("galaxy-group") + tree("metadata") / 7, abs=1
         )
+
+
+class TestSharedBytes:
+    def test_the_x_ray_binary_tiles_go_to_the_kinds_by_their_rows(self):
+        """A binary that is a point is a star; one of its own is a root."""
+        counted = census.Census(
+            {
+                "star": {"count": 3, "sources": {}},
+                "star_system": {"count": 1, "sources": {}},
+            },
+            Counter({("x-ray-binary", "star"): 3, ("x-ray-binary", "star_system"): 1}),
+        )
+        sized = census.with_bytes(counted, {"x-ray-binary": 400}, {}, 0, 0)
+        assert sized["star"]["size_bytes"] == 300
+        assert sized["star_system"]["size_bytes"] == 100

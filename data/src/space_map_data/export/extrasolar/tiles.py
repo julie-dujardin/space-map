@@ -77,6 +77,7 @@ MAX_ROWS = {
     "population": 1_500,
     "galaxy-group": 1_500,
     "pulsar-timing": 1_500,
+    "x-ray-binary": 1_500,
     INTERIOR.slug: 1_500,
 }
 # String columns with few distinct values, besides the group source columns.
@@ -128,6 +129,15 @@ DICTIONARY = frozenset(
         "orbit.centre",
         "orbit.assumed.item",
         "orbit.computed.item",
+        "kind",
+        "donor_class",
+        "variability",
+        "compact_type",
+        "compact_status",
+        "compact_mass_source",
+        "distance_catalogue",
+        "compact_evidence.source",
+        "compact_evidence.evidence",
         *(
             f"{name}.{f.name}"
             for name, kind in (("orbit", SYSTEM_ORBIT), ("star", SYSTEM_STAR))

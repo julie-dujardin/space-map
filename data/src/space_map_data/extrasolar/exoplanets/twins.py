@@ -189,11 +189,7 @@ def _nearby(
         return {}
     ra = np.array([t.ra for t in targets])
     dec = np.array([t.dec for t in targets])
-    row, low, high = sky.disc_ranges(ra, dec, np.full(ra.size, RADIUS))
-    by_region: dict[int, set[int]] = {}
-    for at, a, b in zip(row.tolist(), low.tolist(), high.tolist()):
-        for region in sky.regions_of_ranges(np.array([a]), np.array([b])):
-            by_region.setdefault(region, set()).add(at)
+    by_region = sky.regions_near(ra, dec, RADIUS)
     found: dict[int, dict[int, tuple[int, float, str]]] = {}
     source_order = {source: i for i, source in enumerate(TWIN_SOURCES + OTHER_SOURCES)}
     for region in sorted(by_region):

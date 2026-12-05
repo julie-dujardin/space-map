@@ -139,3 +139,30 @@ def test_a_more_precise_measured_parallax_in_the_group_wins():
     )
     assert found.by_group.nonzero()[0].tolist() == [0, 2, 4]
     assert found.by_parallax.nonzero()[0].tolist() == [1, 3, 5, 6, 7, 8]
+
+
+def test_an_x_ray_binary_distance_competes_on_its_error():
+    """With no margin and no method: 1% against a 5% parallax wins, 10%
+    against it does not, and neither does one with no error or with its
+    bounds the wrong way round."""
+    rows = [
+        # (parallax, error, distance, lower, upper)
+        (10.0, 0.5, 100.0, 99.0, 101.0),
+        (10.0, 0.5, 100.0, 90.0, 110.0),
+        (10.0, 0.5, 100.0, None, None),
+        (10.0, 0.5, 100.0, 101.0, 99.0),
+    ]
+    columns = list(zip(*rows, strict=True))
+    found = placement(
+        table(
+            astrometry_source=[GAIA] * 4,
+            parallax=columns[0],
+            parallax_error=columns[1],
+            distance=columns[2],
+            distance_lower=columns[3],
+            distance_upper=columns[4],
+            distance_source=["fortin-lmxb"] * 4,
+        )
+    )
+    assert found.by_group.tolist() == [True, False, False, False]
+    assert found.by_parallax.tolist() == [False, True, True, True]

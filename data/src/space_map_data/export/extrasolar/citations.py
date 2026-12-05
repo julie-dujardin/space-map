@@ -8,7 +8,7 @@ DOI or an ADS page). A page shows `short` and `title`, else the key, and
 links them to `url`. The keys by source:
 
 - literature: a key of the paper tables (`binaries.REFERENCES`,
-  `literature.REFERENCES`);
+  `compact_masses.REFERENCES`, `literature.REFERENCES`);
 - gaia-dr4-orbits: a Gaia DR4 solution id, cited as the Gaia DR4 release;
 - sbx: a bibcode, linked to its ADS page;
 - msc: the note of an MSC orbit. A bibcode in the note links to its ADS page,
@@ -23,7 +23,7 @@ from urllib.parse import quote
 
 import pyarrow as pa
 
-from space_map_data.constants.stars import binaries, literature
+from space_map_data.constants.stars import binaries, compact_masses, literature
 from space_map_data.constants.stars.literature import Reference
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import LITERATURE, MSC, SBX
@@ -38,7 +38,11 @@ CITATION = pa.struct(
     ]
 )
 CITED = ("short", "title", "url")
-PAPERS: dict[str, Reference] = {**literature.REFERENCES, **binaries.REFERENCES}
+PAPERS: dict[str, Reference] = {
+    **literature.REFERENCES,
+    **binaries.REFERENCES,
+    **compact_masses.REFERENCES,
+}
 # The DR4 papers have no journal reference yet.
 GAIA_DR4_PAPER = Reference(
     "Gaia Collaboration 2026b",

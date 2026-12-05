@@ -25,8 +25,8 @@
    Badry's pairs become groups of two points, and the parallax veto and the
    star-cluster test of the trees apply to them too: shared motion is all
    that links such a pair, and in a cluster every member has it. The Gaia
-   orbits become interiors of two stars. A Gaia orbit whose companion is a
-   planet is no interior.
+   orbits and the resolved X-ray binaries become interiors of two stars. A
+   Gaia orbit whose companion is a planet is no interior.
 4. A SIMBAD component inside the light of another point joins that point,
    in every source.
 5. A brown dwarf that no tree places joins the outermost group of its host,
@@ -41,7 +41,7 @@ import logging
 import math
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pyarrow as pa
@@ -50,6 +50,7 @@ import pyarrow.compute as pc
 from space_map_data.extrasolar.exoplanets.iau import drawn_as_star, seen
 from space_map_data.extrasolar.sky import GAIA_EPOCH, position_angle, to_gaia_epoch
 from space_map_data.extrasolar.sky import separation as sky_separation
+from space_map_data.extrasolar.sources.xray_binaries import XrayBinary
 from space_map_data.extrasolar.systems.merge import SetTable
 from space_map_data.extrasolar.systems.msc import (
     MSC_MATCHER,
@@ -58,7 +59,6 @@ from space_map_data.extrasolar.systems.msc import (
 from space_map_data.extrasolar.systems.nodes import (
     EL_BADRY,
     GAIA_DR3,
-    GAIA_ORBITS,
     INTERIOR_SOURCES,
     MSC,
     MSC_ID,
@@ -106,6 +106,7 @@ from space_map_data.extrasolar.systems.simbad import (
     non_stellar_parents,
 )
 from space_map_data.extrasolar.systems.wds import WDS_MATCHER, WdsCatalogue
+from space_map_data.extrasolar.tables import X_RAY_BINARIES
 
 logger = logging.getLogger(__name__)
 
@@ -168,9 +169,15 @@ class Inputs:
     # The pairs that the MSC refutes: (WDS id, primary, secondary).
     refuted: frozenset[tuple[str, str, str]] = frozenset()
     el_badry: pa.Table | None = None
+    # The pairs of a point: the Gaia DR4 orbits, then the resolved X-ray
+    # binaries (`xray_binaries.system_pairs`).
     orbits: pa.Table | None = None
-    # The Gaia DR4 id of each row of `orbits`. The resolver gives its key.
+    # The Gaia DR4 id of each row of `orbits`, 0 for an X-ray binary. The
+    # resolver gives its key.
     orbit_dr4_ids: np.ndarray | None = None
+    # By Main_ID, the X-ray binary of each X-ray binary row of `orbits`, by
+    # its `system`, and each binary that is no point (`catalogue`).
+    xray: dict[str, XrayBinary] = field(default_factory=dict)
     # PLANETS_INPUT rows.
     planets: pa.Table | None = None
     # The members of the star clusters: `source_id`, `cluster`.
@@ -861,6 +868,31 @@ def same_period(first: float, second: float) -> bool:
     return abs(first - second) / max(first, second) < PERIOD_TOLERANCE
 
 
+def xray_keys(
+    orbits: pa.Table,
+    xray: dict[str, XrayBinary],
+    keys: np.ndarray,
+    resolver: Resolver,
+) -> np.ndarray:
+    """`keys` with the SIMBAD object of each X-ray binary row that SIMBAD
+    sees and Gaia does not (`xray_binaries.simbad_counterparts`), reached by
+    its oid as a tree reaches its own SIMBAD object."""
+    systems = orbits["system"].to_pylist()
+    sources = orbits["source"].to_numpy(zero_copy_only=False)
+    rows = {
+        at: str(xray[systems[at]].simbad)
+        for at in np.flatnonzero(np.isin(sources, X_RAY_BINARIES)).tolist()
+        if systems[at] in xray and xray[systems[at]].simbad
+    }
+    if not rows:
+        return keys
+    found = resolve_ids(resolver, {SIMBAD_OID: set(rows.values())})
+    keys = keys.copy()
+    for at, oid in rows.items():
+        keys[at] = found.get((*SIMBAD_OID, oid), 0)
+    return keys
+
+
 def orbit_interiors(
     orbits: pa.Table,
     keys: np.ndarray,
@@ -878,19 +910,22 @@ def orbit_interiors(
         for found in periods.get(int(keys[at]), []):
             if same_period(found, period[at]):
                 planet[at] = True
-    reduced.counts[f"{GAIA_ORBITS}: orbits of no object"] += int((~keep).sum())
-    reduced.counts[f"{GAIA_ORBITS}: companions that are listed planets"] += int(
-        (keep & planet).sum()
-    )
-    reduced.counts[f"{GAIA_ORBITS}: companions under 13 MJ"] += int(
-        (keep & light & ~planet).sum()
-    )
+    sources = orbits["source"].to_numpy(zero_copy_only=False)
     systems = orbits["system"].to_pylist()
+    for source in np.unique(sources).tolist():
+        mine = sources == source
+        reduced.counts[f"{source}: orbits of no object"] += int((mine & ~keep).sum())
+        reduced.counts[f"{source}: companions that are listed planets"] += int(
+            (mine & keep & planet).sum()
+        )
+        reduced.counts[f"{source}: companions under 13 MJ"] += int(
+            (mine & keep & light & ~planet).sum()
+        )
     for at in np.flatnonzero(keep & planet).tolist()[:20]:
         reduced.events.append(
             (
                 "orbit of a planet",
-                GAIA_ORBITS,
+                sources[at],
                 f"{systems[at]}: period {period[at]:.1f} d is a planet of {keys[at]}",
             )
         )
@@ -978,6 +1013,7 @@ def prepare(inputs: Inputs, resolver: Resolver) -> Prepared:
     orbit_keys = np.zeros(0, np.int64)
     if inputs.orbits is not None:
         orbit_keys, _ = pair_keys(inputs.orbits, resolver)
+        orbit_keys = xray_keys(inputs.orbits, inputs.xray, orbit_keys, resolver)
     close = close_type_keys(inputs.simbad_index, resolver)
 
     wanted_keys = {k for items in found.values() for row in items for k, _ in row}
