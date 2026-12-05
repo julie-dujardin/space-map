@@ -72,6 +72,7 @@ class TestLiteratureRadius:
             radii={self.key: Radius(1420, "wittkowski_2012")},
             measured={},
             magnitudes={},
+            related={},
         )
         assert rows["radius_literature"].to_pylist() == [1420]
         assert rows["distance"].to_pylist() == [None]
@@ -86,6 +87,7 @@ class TestLiteratureRadius:
             radii={self.key: Radius(1420, "wittkowski_2012")},
             measured={},
             magnitudes={},
+            related={},
         )
         assert rows["distance"].to_pylist() == pytest.approx([100.0])
         assert rows["radius_literature"].to_pylist() == [1420]

@@ -1143,7 +1143,9 @@ The global entry holds:
   values of the record, by column group: `{"distance": [{"short": "Smith
   2006", "title": "…", "url": "https://doi.org/…"}]}`. A value from a paper
   has the source `literature` in its `*_source` column; the star page cites
-  the work beside it;
+  the work beside it. A paper's estimate from an empirical relation is under
+  `relation_teff`, `relation_luminosity`, `relation_radius` or
+  `relation_mass`;
 - on a galaxy of the galaxy list, `references`, the works that the list cites
   for the values of its Redshift row, by column group (`position`, `distance`,
   `morphology`, `stellar_mass`, `total_mass`, `star_formation_rate`). A group

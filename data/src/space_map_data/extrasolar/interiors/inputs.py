@@ -5,13 +5,15 @@
 takes the exoplanet catalogue's Teff first, because the catalogue derives the
 values of its planets from it. A planet host is a row with the host-star
 group: the catalogues give it only to the star that their planets orbit.
-Every other star takes a paper's Teff (`literature`), else GSP-Phot's. A
-point of two or more stars takes the catalogue's Teff only. L is first
+Every other star takes a paper's Teff (`literature`), else a paper's
+estimate from a relation (`constants/stars/relations.py`), else GSP-Phot's. A
+point of two or more stars takes the catalogue's Teff only. L is first a
+paper's estimate from a relation, which is a study of the star itself, then
 FLAME's on the GSP-Phot parameters, then on the GSP-Spec ones. The
 metallicity is that of `metallicity.choose`. A width is half the published
-16th to 84th percentile range, or the published 1σ error in dex. A Teff or L
-with no width counts as none. A paper value with no error has no width. The
-catalogue's Teff has no published width, so its width is 0.
+16th to 84th percentile range or 68% interval, or the published 1σ error in
+dex. A Teff or L with no width counts as none. A paper value with no error
+has no width. The catalogue's Teff has no published width, so its width is 0.
 
 Gaia saturates on the brightest stars, so other routes follow, best first:
 - Teff: a spectroscopic Teff that holds for the star's kind, then a Teff
@@ -66,7 +68,7 @@ from space_map_data.export.extrasolar import render
 from space_map_data.extrasolar import families, placement
 from space_map_data.extrasolar.interiors import metallicity, photometry
 from space_map_data.extrasolar.measured_radius import MEASURED_COLUMNS, measured_radius
-from space_map_data.extrasolar.sources.literature import LITERATURE
+from space_map_data.extrasolar.sources.literature import LITERATURE, RELATION
 from space_map_data.utils.arrays import floats
 
 NO_TIER = -1
@@ -166,6 +168,12 @@ COLUMNS = tuple(
             "mass_literature",
             "mass_literature_lower",
             "mass_literature_upper",
+            "teff_relation",
+            "teff_relation_lower",
+            "teff_relation_upper",
+            "luminosity_relation",
+            "luminosity_relation_lower",
+            "luminosity_relation_upper",
             "teff_gspphot",
             "teff_gspphot_lower",
             "teff_gspphot_upper",
@@ -495,6 +503,11 @@ def choose(table: pa.Table) -> Chosen:
                     _dex(paper_teff, floats(table, "teff_literature_error")),
                 ),
                 (
+                    RELATION,
+                    floats(table, "teff_relation"),
+                    _log_width(table, "teff_relation_lower", "teff_relation_upper"),
+                ),
+                (
                     GSPPHOT,
                     gaia("teff_gspphot"),
                     _log_width(table, "teff_gspphot_lower", "teff_gspphot_upper"),
@@ -507,6 +520,11 @@ def choose(table: pa.Table) -> Chosen:
     with np.errstate(invalid="ignore", divide="ignore"):
         log_teff = np.log10(teff)
     lum, sigma_lum, luminosity_source = _first(
+        (
+            RELATION,
+            floats(table, "luminosity_relation"),
+            _log_width(table, "luminosity_relation_lower", "luminosity_relation_upper"),
+        ),
         *(
             (
                 name,

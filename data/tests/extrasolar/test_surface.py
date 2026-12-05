@@ -195,6 +195,32 @@ class TestRoutes:
             11.01 - 5 * np.log10(1000 / 768.07) + 5, abs=1e-3
         )
 
+    def test_a_relation_teff_comes_before_gspphot_and_after_the_host(self):
+        estimate = {
+            "teff_relation": 2992.0,
+            "teff_relation_lower": 2945.0,
+            "teff_relation_upper": 3041.0,
+        }
+        star = _proxima() | estimate
+        (host,) = _values(star)
+        assert (host["teff"], host["teff_source"]) == (3050, inputs.HOST)
+        (row,) = _values(star | {"host_teff": None})
+        assert (row["teff"], row["teff_source"]) == (2992, inputs.RELATION)
+        assert (row["teff_lower"], row["teff_upper"]) == (2945, 3041)
+
+    def test_a_relation_luminosity_comes_before_flame(self):
+        """GJ 205: FLAME's L is from a GSP-Phot fit at 6020 K."""
+        estimate = {
+            "luminosity_relation": 0.0644,
+            "luminosity_relation_lower": 0.0638,
+            "luminosity_relation_upper": 0.065,
+        }
+        (row,) = _values(_flame_star(lum_flame=0.736) | estimate)
+        assert row["luminosity"] == pytest.approx(0.0644)
+        assert row["luminosity_source"] == inputs.RELATION
+        assert row["luminosity_lower"] == pytest.approx(0.0638)
+        assert row["luminosity_upper"] == pytest.approx(0.065)
+
     def test_a_saturated_star_takes_the_colour_teff_and_the_radius(self):
         (row,) = _values(_tau_ceti())
         assert row["teff_source"] == photometry.CASAGRANDE_2010

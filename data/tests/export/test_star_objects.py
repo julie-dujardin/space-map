@@ -306,6 +306,13 @@ class TestStarEntries:
         )
         assert alnilam["distance"] == alnilam["paper_mass"]
         assert alnilam["paper_mass"][0]["short"] == "Oplištilová et al. 2025"
+        # A paper's estimates from relations are cited under their own groups.
+        wolf_359 = ("gaia", "dr3", "3864972938605115520")
+        pineda = [REFERENCES["pineda_2021"]._asdict()]
+        assert star_references(StarObject(11, "Wolf 359", "Q5", wolf_359)) == {
+            f"relation_{name}": pineda
+            for name in ("luminosity", "mass", "radius", "teff")
+        }
         # A key that the table no longer has cites nothing.
         assert star_references(StarObject(8, "X", None, ("hip", "2007", "1"))) == {}
 

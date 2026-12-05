@@ -476,6 +476,12 @@ REFERENCES: dict[str, Reference] = {
         " β Cep variable primary component (MNRAS 458, 1964)",
         "https://doi.org/10.1093/mnras/stw255",
     ),
+    "pineda_2021": Reference(
+        "Pineda et al. 2021",
+        "The M-dwarf Ultraviolet Spectroscopic Sample. I. Determining Stellar"
+        " Parameters for Field Stars (ApJ 918, 40)",
+        "https://doi.org/10.3847/1538-4357/ac0aea",
+    ),
     "tomkin_popper_1986": Reference(
         "Tomkin & Popper 1986",
         "Rediscussion of eclipsing binaries. XV. Alpha Coronae Borealis, a"

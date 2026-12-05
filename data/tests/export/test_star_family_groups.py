@@ -146,6 +146,8 @@ class TestBuild:
             ((1.1, "nasa-exoplanet-archive"), 0.05, 1.1),
             ((1.1, "nasa-exoplanet-archive"), 0.2, None),
             ((1.1, "nasa-exoplanet-archive"), None, None),
+            ((0.144, "literature-relation"), 0.004, 0.144),
+            ((0.144, "literature-relation"), None, None),
         ],
     )
     def test_a_card_shows_a_measured_or_precise_radius(self, size, error, radius):
@@ -153,19 +155,23 @@ class TestBuild:
         assert star_family._card_radius(found, error) == radius
 
     def test_the_error_is_that_of_the_chosen_radius(self):
-        """The bounds of its FLAME run for a FLAME radius, the catalogue's
-        error for a catalogue's, on the Point source row or the held star's
-        System row. A held star's FLAME radius has the bounds of its point."""
+        """The bounds of its FLAME run for a FLAME radius, those of a relation
+        estimate, the catalogue's error for a catalogue's, on the Point source
+        row or the held star's System row. A held star's FLAME or relation
+        radius has the bounds of its point."""
         tables = {
             "point-source": {
                 1: {"radius_flame_lower": 1.9, "radius_flame_upper": 2.2},
                 2: {"radius_flame_lower": 1.9, "radius_flame_upper": 2.1}
                 | {"host_radius_error": 0.3},
                 5: {"radius_flame_spec_lower": 0.95, "radius_flame_spec_upper": 1.1},
+                8: {"radius_relation_lower": 0.14, "radius_relation_upper": 0.149}
+                | {"host_radius_error": 0.3},
             },
             "system": {
                 3: {"parent": 7, "star": [{"host_radius_error": 0.04}]},
                 6: {"parent": 1, "star": [{"host_radius_error": None}]},
+                9: {"parent": 8, "star": [{"host_radius_error": None}]},
             },
         }
 
@@ -180,9 +186,13 @@ class TestBuild:
             4: {"radius": 9.0, "radius_source": "jmdc"},
             5: {"radius": 1.0, "radius_source": "gaia-dr4-flame-spec"},
             6: {"radius": 2.0, "radius_source": "gaia-dr4-flame"},
+            8: {"radius": 0.144, "radius_source": "literature-relation"},
+            9: {"radius": 0.144, "radius_source": "literature-relation"},
         }
         errors = star_family._radius_errors(Reader(), sizes)  # ty: ignore[invalid-argument-type]
-        assert errors == pytest.approx({1: 0.2, 2: 0.3, 3: 0.04, 5: 0.1, 6: 0.2})
+        assert errors == pytest.approx(
+            {1: 0.2, 2: 0.3, 3: 0.04, 5: 0.1, 6: 0.2, 8: 0.005, 9: 0.005}
+        )
 
     def test_the_largest_star_is_no_system(self, session):
         """A system has no Metadata radius, so the card never names one."""

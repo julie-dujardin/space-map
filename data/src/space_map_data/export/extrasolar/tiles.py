@@ -198,7 +198,12 @@ FAMILY_SCHEMA = pa.schema([POINT_SOURCE.schema.field(name) for name in FAMILY_CO
 HELD_COLUMNS = ("id", "parent", "star")
 NODE_COLUMNS = (*HELD_COLUMNS, "point", "members")
 # The Point source columns of the points that a held star stands for.
-LED_POINT_COLUMNS = ("id", *MEASURED_COLUMNS, *radius.GAIA_COLUMNS)
+LED_POINT_COLUMNS = (
+    "id",
+    *MEASURED_COLUMNS,
+    radius.RELATION_COLUMN,
+    *radius.GAIA_COLUMNS,
+)
 # The length of each family list. A family page lists as many stars.
 LISTED_STARS = 20
 # The G, ID and name of a star of a family list.

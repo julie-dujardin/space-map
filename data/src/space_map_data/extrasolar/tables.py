@@ -665,6 +665,21 @@ POINT_SOURCE = TableDef(
             ),
             ("literature",),
         ),
+        # A paper's estimates from empirical relations
+        # (`constants/stars/relations.py`), each with the bounds of its 68%
+        # interval: Teff in K, luminosity in nominal solar luminosities,
+        # radius in nominal solar radii, mass in M☉.
+        *(
+            ColumnGroup(
+                f"relation_{name}",
+                _fields(
+                    pa.float32(),
+                    *(f"{name}_relation{bound}" for bound in ("", "_lower", "_upper")),
+                ),
+                ("literature",),
+            )
+            for name in ("teff", "luminosity", "radius", "mass")
+        ),
         # FLAME, from the GSP-Phot temperature and the G luminosity.
         ColumnGroup("flame", _flame(""), ("gaia-dr4",)),
         # FLAME again, from the GSP-Spec parameters of the RVS spectra.

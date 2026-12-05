@@ -6,22 +6,25 @@ scratch (`save`), and the planet files read their hosts' radii from there
 (`load`). Other parts of the export read the Metadata rows. The order:
 1. a measurement (`measured_radius`): a paper's radius, then JMDC's angular
    diameter at the star's distance;
-2. the radius of a planet host in the exoplanet catalogues, each catalogue
+2. a paper's estimate from an empirical relation
+   (`constants/stars/relations.py`): a study of the star itself;
+3. the radius of a planet host in the exoplanet catalogues, each catalogue
    in its order;
-3. Gaia DR4 FLAME, then FLAME on GSP-Spec, then GSP-Phot.
+4. Gaia DR4 FLAME, then FLAME on GSP-Spec, then GSP-Phot.
 A point that holds several stars stands for its first member when that held
 star dominates its light (`stood_for`): the point's light is the star's, so
-the star takes the point's measurement and Gaia radii, and the point has
-none. Else the point keeps its radius: its light can blend, and no one star
-can take it.
+the star takes the point's measurement, relation estimate and Gaia radii, and
+the point has none. Else the point keeps its radius: its light can blend, and
+no one star can take it.
 A host of a transiting planet (`transit_hosts`) takes the catalogue's radius
-before a measurement. The catalogue derives the planet's radius from that
-star radius, so the two stay consistent.
+first. The catalogue derives the planet's radius from that star radius, so
+the two stay consistent.
 Gaia fits a normal star, so its radii do not count for a compact star
 (`families.compact`): what it sees of a pulsar is mostly the companion. The
 exoplanet catalogues give a pulsar the radius of a model neutron star, so
-theirs do not count for a neutron star. A star with none of these has no radius. A radius keeps the
-digits of its source, so it is rounded only once, where it is shown.
+theirs do not count for a neutron star. A star with none of these has no
+radius. A radius keeps the digits of its source, so it is rounded only once,
+where it is shown.
 """
 
 from collections.abc import Iterable
@@ -38,7 +41,7 @@ from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.measured_radius import MEASURED_COLUMNS, measured_radius
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_of
-from space_map_data.extrasolar.sources.literature import LITERATURE
+from space_map_data.extrasolar.sources.literature import LITERATURE, RELATION
 from space_map_data.utils.arrays import floats
 
 FLAME = "gaia-dr4-flame"
@@ -46,10 +49,17 @@ FLAME_SPEC = "gaia-dr4-flame-spec"
 GSPPHOT = "gaia-dr4-gspphot"
 NEUTRON_STAR = families.BIT["neutron-star"]
 
+RELATION_COLUMN = "radius_relation"
 # The Gaia radii, in their order.
 GAIA_COLUMNS = ("radius_flame", "radius_flame_spec", "radius_gspphot")
 # The Point source columns that `star_radius` reads.
-COLUMNS = (*MEASURED_COLUMNS, "host_radius", "host_radius_source", *GAIA_COLUMNS)
+COLUMNS = (
+    *MEASURED_COLUMNS,
+    RELATION_COLUMN,
+    "host_radius",
+    "host_radius_source",
+    *GAIA_COLUMNS,
+)
 # The planets table columns that `transit_hosts` reads.
 TRANSIT_COLUMNS = ("host", "transits")
 FIELDS = (
@@ -85,6 +95,7 @@ def star_radius(
     host, catalogue = host_radius(rows, masks)
     fill(np.where(transits, host, np.nan), catalogue)
     fill(*measured_radius(rows))
+    fill(floats(rows, RELATION_COLUMN), RELATION)
     fill(host, catalogue)
     compact = families.compact(masks)
     fill(np.where(compact, np.nan, floats(rows, "radius_flame")), FLAME)
@@ -134,9 +145,10 @@ def led_points(held: pa.Table) -> pa.Array:
 def held_columns(held: pa.Table, points: pa.Table) -> dict[str, pa.Array]:
     """COLUMNS of held stars from their System `star` values: a paper's
     `radius` is a measurement, and `host_radius` is a host's. A star that
-    stands for a point (`stood_for`) takes the point's Gaia radii and, with no
-    paper of its own, its measurement, from `points`, which have `id`,
-    MEASURED_COLUMNS and GAIA_COLUMNS. `held` has `parent` and `star`."""
+    stands for a point (`stood_for`) takes the point's relation estimate and
+    Gaia radii and, with no paper of its own, its measurement, from `points`,
+    which have `id`, MEASURED_COLUMNS, RELATION_COLUMN and GAIA_COLUMNS.
+    `held` has `parent` and `star`."""
     star = held["star"].combine_chunks()
     paper = _paper(star)
     at = pc.index_in(stood_for(held), value_set=points["id"])
@@ -159,7 +171,7 @@ def held_columns(held: pa.Table, points: pa.Table) -> dict[str, pa.Array]:
             "host_radius": pc.struct_field(star, "host_radius"),
             "host_radius_source": pc.struct_field(star, "host_radius_source"),
         }
-        | taken(GAIA_COLUMNS, at)
+        | taken((RELATION_COLUMN, *GAIA_COLUMNS), at)
     )
 
 

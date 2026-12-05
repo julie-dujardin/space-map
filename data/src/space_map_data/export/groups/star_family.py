@@ -54,6 +54,7 @@ from space_map_data.export.notable import NotableObject
 from space_map_data.export.objects.stars import PREFIX, TYPE, StarObject
 from space_map_data.extrasolar.families import of_spectral_type
 from space_map_data.extrasolar.measured_radius import MEASURED_SOURCES
+from space_map_data.extrasolar.sources.literature import RELATION
 from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE, SYSTEM
 from space_map_data.utils.content_stamp import content_stamp
 from space_map_data.utils.paths import TILES_DIR
@@ -79,12 +80,14 @@ PLOT_DIGITS = 3
 PLOT_STAGES = ("white-dwarf", "supergiant", "giant", "subgiant", "main-sequence")
 # A card quotes a star's Metadata radius when that value is precise: a
 # measurement, a planet catalogue's radius whose error is within
-# CARD_PRECISION of it, or a FLAME radius whose bounds are. A radius with no
-# error is not precise. A GSP-Phot radius is never precise. Alone, it gave
-# CM Vel 1416 ± 1 R☉ at log g −0.5, which no measurement backs.
-FLAME_BOUNDS = {
+# CARD_PRECISION of it, or a FLAME radius or a relation estimate whose bounds
+# are. A radius with no error is not precise. A GSP-Phot radius is never
+# precise. Alone, it gave CM Vel 1416 ± 1 R☉ at log g −0.5, which no
+# measurement backs.
+RADIUS_BOUNDS = {
     FLAME: ("radius_flame_lower", "radius_flame_upper"),
     FLAME_SPEC: ("radius_flame_spec_lower", "radius_flame_spec_upper"),
+    RELATION: ("radius_relation_lower", "radius_relation_upper"),
 }
 # As on the planet cards: a card shows no uncertainty.
 CARD_PRECISION = 0.1
@@ -205,17 +208,18 @@ def _card_radius(size: dict, error: float | None) -> float | None:
 
 def _radius_errors(reader: ExportReader, sizes: dict[int, dict]) -> dict[int, float]:
     """The larger error of the Metadata radius of each star of `sizes` that a
-    FLAME or a planet catalogue radius has: FLAME's bounds or the catalogue's
-    error, on the Point source row, else on the held star's System row. A held
-    star's FLAME radius is that of the point it stands for, so the bounds are
-    on that point's row. FLAME stands for either FLAME run."""
+    FLAME, a relation or a planet catalogue radius has: the bounds of FLAME or
+    of the relation estimate, or the catalogue's error, on the Point source
+    row, else on the held star's System row. A held star's FLAME or relation
+    radius is that of the point it stands for, so the bounds are on that
+    point's row. FLAME stands for either FLAME run."""
     wanted = [
         id_
         for id_, size in sizes.items()
         if size["radius"] is not None
         and size["radius_source"] not in (*MEASURED_SOURCES, GSPPHOT)
     ]
-    columns = [c for bounds in FLAME_BOUNDS.values() for c in bounds]
+    columns = [c for bounds in RADIUS_BOUNDS.values() for c in bounds]
     points = reader.rows(POINT_SOURCE.slug, wanted, [*columns, "host_radius_error"])
     held = reader.rows(
         SYSTEM.slug, [i for i in wanted if i not in points], ["parent", "star"]
@@ -223,7 +227,7 @@ def _radius_errors(reader: ExportReader, sizes: dict[int, dict]) -> dict[int, fl
     fitted = {
         id_: row["parent"]
         for id_, row in held.items()
-        if sizes[id_]["radius_source"] in FLAME_BOUNDS
+        if sizes[id_]["radius_source"] in RADIUS_BOUNDS
     }
     fits = reader.rows(POINT_SOURCE.slug, sorted(set(fitted.values())), columns)
     out: dict[int, float] = {}
@@ -238,9 +242,9 @@ def _radius_errors(reader: ExportReader, sizes: dict[int, dict]) -> dict[int, fl
             row = held[id_]["star"][0]
         else:
             continue
-        if source not in FLAME_BOUNDS:
+        if source not in RADIUS_BOUNDS:
             error = row.get("host_radius_error")
-        elif None not in (bounds := [row.get(c) for c in FLAME_BOUNDS[source]]):
+        elif None not in (bounds := [row.get(c) for c in RADIUS_BOUNDS[source]]):
             error = max(bounds[1] - value, value - bounds[0])
         else:
             error = None

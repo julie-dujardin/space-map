@@ -14,6 +14,7 @@ from space_map_data.export.extrasolar.radius import (
     FLAME_SPEC,
     GAIA_COLUMNS,
     GSPPHOT,
+    RELATION_COLUMN,
     held_columns,
     star_radius,
     stood_for,
@@ -21,6 +22,7 @@ from space_map_data.export.extrasolar.radius import (
 from space_map_data.extrasolar import families
 from space_map_data.extrasolar.exoplanets.catalogues import ARCHIVE, EU, OEC
 from space_map_data.extrasolar.measured_radius import MEASURED_COLUMNS
+from space_map_data.extrasolar.sources.literature import RELATION
 from space_map_data.extrasolar.tables import POINT_SOURCE, STAR_SYSTEMS, SYSTEM_STAR
 
 STRINGS = {"distance_source", "host_radius_source"}
@@ -88,6 +90,27 @@ class TestOrder:
             "radius_gspphot": 0.17,
         }
         assert chosen(row) == (pytest.approx(0.14), EU)
+
+    def test_a_relation_estimate_between_a_measurement_and_the_catalogue(self) -> None:
+        row = {
+            "radius_relation": 0.144,
+            "host_radius": 0.16,
+            "host_radius_source": ARCHIVE,
+            "radius_flame": 0.2,
+        }
+        assert chosen(row) == (pytest.approx(0.144), RELATION)
+        assert chosen(row | {"radius_literature": 0.15}) == (
+            pytest.approx(0.15),
+            "literature",
+        )
+
+    def test_a_transit_host_takes_the_catalogue_before_a_relation(self) -> None:
+        row = {
+            "radius_relation": 0.204,
+            "host_radius": 0.216,
+            "host_radius_source": ARCHIVE,
+        }
+        assert chosen(row, transits=True) == (pytest.approx(0.216), ARCHIVE)
 
     def test_flame_before_gspphot(self) -> None:
         assert chosen({"radius_flame": 0.807, "radius_gspphot": 0.805}) == (
@@ -165,10 +188,12 @@ class TestHeldStars:
         radius: float | None,
         source: str | None,
         dominant: bool = False,
+        relation: float | None = None,
         **star: object,
     ) -> dict:
         """`star` adds to the System `star` value. A catalogue radius is its
-        host radius too, as `drawn` gives it."""
+        host radius too, as `drawn` gives it. `relation` is the relation
+        estimate of the point."""
         value = {"radius": radius, "radius_source": source, "dominant": dominant}
         if source not in (None, "literature"):
             value |= {"host_radius": radius, "host_radius_source": source}
@@ -189,11 +214,12 @@ class TestHeldStars:
                                 "angular_diameter": 10.0,
                                 "distance": 100.0,
                                 "radius_flame": 2.5,
+                                "radius_relation": relation,
                             }.get(name)
                         ],
                         POINT_SOURCE.schema.field(name).type,
                     )
-                    for name in (*MEASURED_COLUMNS, *GAIA_COLUMNS)
+                    for name in (*MEASURED_COLUMNS, RELATION_COLUMN, *GAIA_COLUMNS)
                 },
             }
         )
@@ -238,6 +264,11 @@ class TestHeldStars:
             pytest.approx(2.5),
             "gaia-dr4-flame",
         )
+
+    def test_a_dominant_star_takes_the_relation_estimate_of_its_point(self) -> None:
+        found = self.held(None, None, dominant=True, relation=2.4)
+        assert found["radius_relation"] == pytest.approx(2.4)
+        assert self.held(None, None, relation=2.4)["radius_relation"] is None
 
     def test_its_own_paper_still_comes_before_gaia(self) -> None:
         found = self.held(0.65, "literature", dominant=True)

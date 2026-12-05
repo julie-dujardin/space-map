@@ -13,6 +13,9 @@ paper's values. Only the ingest reads the download: the export cites a
 measured value by the paper group that holds it (`measured_reference`).
 
 A neutron star of MAGNITUDES keeps one of its magnitudes (`drawn_magnitude`).
+
+The relation estimates (`constants/stars/relations.py`) go to column groups of
+their own, so that no reader takes one for a measurement.
 """
 
 import csv
@@ -40,6 +43,7 @@ from space_map_data.constants.stars.literature import (
     Radius,
     StarKey,
 )
+from space_map_data.constants.stars.relations import RELATION_TABLES, Estimate
 from space_map_data.download.providers.stars import obrien_white_dwarfs
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.sources import distances
@@ -49,6 +53,8 @@ from space_map_data.extrasolar.sources.simbad import SIMBAD
 from space_map_data.extrasolar.sources.wikidata import gaia_position
 
 LITERATURE = Source(name="literature", catalogue="literature", release="star", home=1)
+# What names a relation estimate of the source where a value's source is told.
+RELATION = "literature-relation"
 SIMBAD_OID = (SIMBAD.catalogue, SIMBAD.release)
 # The tables of measured values, by the name of their columns.
 MEASURED_TABLES = {"teff": TEFFS, "logg": LOGGS, "mass": MASSES, "age": AGES}
@@ -166,12 +172,14 @@ def engine_rows(
     measured: Mapping[str, Mapping[StarKey, Measured | Bounds]] = MEASURED_TABLES,
     system_ages: Mapping[StarKey, str] = SYSTEM_AGES,
     magnitudes: Mapping[StarKey, Sequence[Magnitude | MagnitudeRange]] = MAGNITUDES,
+    related: Mapping[str, Mapping[StarKey, Estimate]] = RELATION_TABLES,
 ) -> pa.Table:
     """A row for each star of the tables, with its distance, its radius, its
-    measured values, which `measured` holds by table name, and its
-    `drawn_magnitude`. The positions are by HIP number, HD number and SIMBAD
-    oid. `age_literature_system` is true where the age of a star is the age of
-    its system (`system_ages`), and null where the star has no age."""
+    measured values, its `drawn_magnitude` and its relation estimates.
+    `measured` and `related` hold theirs by table name. The positions are by
+    HIP number, HD number and SIMBAD oid. `age_literature_system` is true
+    where the age of a star is the age of its system (`system_ages`), and null
+    where the star has no age."""
     keys = list(
         dict.fromkeys(
             [
@@ -179,6 +187,7 @@ def engine_rows(
                 *radii,
                 *(k for m in measured.values() for k in m),
                 *magnitudes,
+                *(k for name in RELATION_TABLES for k in related.get(name, {})),
             ]
         )
     )
@@ -227,6 +236,13 @@ def engine_rows(
     ]
     for at, field in enumerate(MAGNITUDE_COLUMNS):
         rows = rows.append_column(field, pa.array([m[at] for m in seen], field.type))
+    for name in RELATION_TABLES:
+        found = [related.get(name, {}).get(key) for key in keys]
+        for column, at in (("", 0), ("_lower", 1), ("_upper", 2)):
+            rows = rows.append_column(
+                f"{name}_relation{column}",
+                pa.array([None if v is None else v[at] for v in found], pa.float32()),
+            )
     return rows
 
 

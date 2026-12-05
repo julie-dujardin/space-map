@@ -28,6 +28,11 @@ from space_map_data.constants.stars.literature import (
     Measured,
     Radius,
 )
+from space_map_data.constants.stars.relations import (
+    PINEDA_2021,
+    RELATION_TABLES,
+    Estimate,
+)
 from space_map_data.download.providers.stars import obrien_white_dwarfs
 from space_map_data.download.providers.stars.wikidata_stars import (
     GAIA_PIXEL_LEVEL,
@@ -273,6 +278,11 @@ class TestMagnitudes:
         ]
         cited = {value.reference for value in kept} | {literature.OBRIEN_2024}
         cited |= set(SYSTEM_AGES.values())
+        cited |= {
+            estimate.reference
+            for estimates in RELATION_TABLES.values()
+            for estimate in estimates.values()
+        }
         assert cited == REFERENCES.keys()
 
 
@@ -384,6 +394,67 @@ class TestWhiteDwarfs:
         assert RADII[PROCYON_B] == Radius(0.01232, "bond_2015")
 
 
+class TestRelations:
+    """The estimates that a paper derives from empirical relations."""
+
+    def test_entries(self):
+        assert RELATION_TABLES.keys() == {"luminosity", "mass", "radius", "teff"}
+        for estimates in RELATION_TABLES.values():
+            assert len(estimates) == 67
+            for key, entry in estimates.items():
+                assert key[:2] == ("gaia", "dr3")
+                assert entry.reference in REFERENCES
+                assert entry.lower < entry.value < entry.upper
+
+    def test_wolf_359(self):
+        """Pineda et al. 2021, Table 3, GJ 406."""
+        key = ("gaia", "dr3", "3864972938605115520")
+        assert RELATION_TABLES["mass"][key] == Estimate(
+            0.110, 0.107, 0.113, PINEDA_2021
+        )
+        assert RELATION_TABLES["radius"][key] == Estimate(
+            0.144, 0.14, 0.148, PINEDA_2021
+        )
+        assert RELATION_TABLES["teff"][key] == Estimate(2749, 2708, 2793, PINEDA_2021)
+        # 0.406 (+0.006, −0.005) × 10³¹ erg/s, in nominal solar luminosities.
+        luminosity = RELATION_TABLES["luminosity"][key]
+        assert luminosity[:3] == pytest.approx(
+            (1.0606e-3, 1.0475e-3, 1.0763e-3), rel=1e-4
+        )
+
+    def test_the_rows_keep_them_apart_from_the_paper_values(self):
+        key = ("gaia", "dr3", str(gaia_id(*at(0), 7)))
+        rows = literature.engine_rows(
+            {},
+            {},
+            {},
+            table={},
+            radii={},
+            measured=NO_VALUES,
+            system_ages={},
+            magnitudes={},
+            related={
+                "mass": {key: Estimate(0.110, 0.107, 0.113, PINEDA_2021)},
+                "radius": {key: Estimate(0.144, 0.14, 0.148, PINEDA_2021)},
+                "teff": {},
+            },
+        )
+        assert rows["catalogue_id"].to_pylist() == [literature.catalogue_id(key)]
+        assert rows["mass_relation"].to_pylist() == pytest.approx([0.110])
+        assert rows["mass_relation_lower"].to_pylist() == pytest.approx([0.107])
+        assert rows["radius_relation_upper"].to_pylist() == pytest.approx([0.148])
+        assert rows["teff_relation"].to_pylist() == [None]
+        assert rows["radius_literature"].to_pylist() == [None]
+        assert rows["mass_literature"].to_pylist() == [None]
+
+    def test_every_table_has_its_column_group(self):
+        for name in RELATION_TABLES:
+            group = POINT_SOURCE.group(f"relation_{name}")
+            assert group.names == [
+                f"{name}_relation{b}" for b in ("", "_lower", "_upper")
+            ]
+
+
 class TestRows:
     """The pass rows of the table."""
 
@@ -416,6 +487,7 @@ class TestRows:
             radii={},
             measured={},
             magnitudes={},
+            related={},
         )
         assert rows["catalogue_id"].to_pylist() == [
             f"gaia/dr3/{source}",
@@ -457,6 +529,7 @@ class TestRows:
                 "mass": {},
             },
             magnitudes={},
+            related={},
         )
         assert rows["catalogue_id"].to_pylist() == ["simbad/oid/988144"]
         assert rows["match_ra"].to_pylist() == [114.8]
@@ -479,7 +552,15 @@ class TestRows:
         }
         positions = {"5": (1.0, 2.0), "6": (3.0, 4.0), "7": (5.0, 6.0), "8": (7.0, 8.0)}
         rows = literature.engine_rows(
-            positions, {}, {}, distance, radius, {**NO_VALUES, "mass": masses}, {}, {}
+            positions,
+            {},
+            {},
+            distance,
+            radius,
+            {**NO_VALUES, "mass": masses},
+            {},
+            {},
+            {},
         )
         assert rows["catalogue_id"].to_pylist() == [
             "hip/2007/5",
@@ -519,6 +600,7 @@ class TestRows:
             {**NO_VALUES, "age": ages},
             system_ages={("hip", "2007", "5"): "kervella_2017"},
             magnitudes={},
+            related={},
         )
         age = rows["age_literature"].to_pylist()
         assert age == pytest.approx([None, 5.3, 0.228, None, None, 1.8])
@@ -550,6 +632,7 @@ class TestRows:
             NO_VALUES,
             {},
             magnitudes,
+            {},
         )
         assert rows["catalogue_id"].to_pylist() == ["simbad/oid/1", "simbad/oid/2"]
         # A range goes in as its middle, with its ends.
@@ -592,6 +675,7 @@ class TestPass:
             {},
             {key: Radius(1420, "baron_2012")},
             {**NO_VALUES, "mass": {key: Bounds(17.8, 16.5, 19, "joyce_2020")}},
+            {},
             {},
             {},
         )
@@ -648,6 +732,7 @@ class TestPass:
                 "age": {key: Bounds(0.228, 0.220, 0.238, "bond_2017")},
             },
             magnitudes={},
+            related={},
         )
         with IngestRun.start(root, root / "backup") as run:
             run.add(GAIA_DR4, [stored])
@@ -695,6 +780,36 @@ class TestPass:
         assert row["paper_mag_source"] == "literature"
         assert row["paper_teff_source"] is None
 
+    def test_a_relation_estimate_fills_its_own_group_only(self, tmp_path):
+        root = tmp_path / "root"
+        p1 = at(0)
+        source = gaia_id(*p1, 1)
+        stored = dr4_rows(gaia_stars([gaia_star(source, *p1, 11.0)]), NO_BEST)
+        key = ("gaia", "dr3", str(source))
+        rows = literature.engine_rows(
+            {},
+            {},
+            {},
+            table={},
+            radii={},
+            measured=NO_VALUES,
+            system_ages={},
+            magnitudes={},
+            related={"radius": {key: Estimate(0.144, 0.14, 0.148, PINEDA_2021)}},
+        )
+        with IngestRun.start(root, root / "backup") as run:
+            run.add(GAIA_DR4, [stored])
+            run.add(LITERATURE, [rows])
+            run.commit()
+        star = int(Registry(root).lookup("gaia", "dr3", [str(source)])[0])
+        row = {r["id"]: r for r in table_rows(root, POINT_SOURCE.slug).to_pylist()}[
+            star
+        ]
+        assert row["radius_relation"] == pytest.approx(0.144)
+        assert row["relation_radius_source"] == "literature"
+        assert (row["mass_relation"], row["relation_mass_source"]) == (None, None)
+        assert (row["radius_literature"], row["paper_radius_source"]) == (None, None)
+
     def test_ingest(self, tmp_path):
         root = tmp_path / "root"
         p1, p2 = at(0), at(120)
@@ -711,6 +826,7 @@ class TestPass:
             radii={},
             measured=NO_VALUES,
             magnitudes={},
+            related={},
         )
         # A catalogue distance of the same star ranks below the paper.
         reyle = distances.rows(

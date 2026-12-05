@@ -46,6 +46,7 @@ from space_map_data.constants.stars.literature import (
     SYSTEM_AGES,
     StarKey,
 )
+from space_map_data.constants.stars.relations import RELATION_TABLES
 from space_map_data.export.extrasolar.planets import hidden_stars, read_planets
 from space_map_data.export.images import collect_star_images
 from space_map_data.export.in_place import refresh_versions
@@ -642,6 +643,9 @@ def star_references(star: StarObject) -> dict[str, list[dict]]:
         works[f"paper_{name}"] = [measured_reference(name, star.literature)]
     if "paper_age" in works and star.literature in SYSTEM_AGES:
         works["paper_age"].append(SYSTEM_AGES[star.literature])
+    for name, estimates in RELATION_TABLES.items():
+        if star.literature in estimates:
+            works[f"relation_{name}"] = [estimates[star.literature].reference]
     return {
         group: [REFERENCES[work]._asdict() for work in found]
         for group, found in works.items()

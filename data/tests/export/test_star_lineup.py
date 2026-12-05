@@ -216,6 +216,35 @@ class TestLineupFields:
             REFERENCES["wittkowski_2012"]._asdict()
         )
 
+    def test_a_relation_estimate_cites_its_paper(self) -> None:
+        """Wolf 359 by its own literature key, and a held star by the key of
+        the point it stands for."""
+        own, held = star(1), star(3)
+        wolf_359 = [
+            {
+                "catalogue": "literature",
+                "release": "star",
+                "catalogue_id": "gaia/dr3/3864972938605115520",
+            }
+        ]
+        reader = FakeReader(
+            {
+                "metadata": {
+                    1: size(0.144, "literature-relation", cross_ids=wolf_359),
+                    2: size(None, cross_ids=wolf_359),
+                    3: size(0.144, "literature-relation"),
+                },
+                "point-source": {1: colour(teff=2749.0)},
+                "system": {3: {"parent": 2, "star": [{"teff": 2749.0}]}},
+            }
+        )
+        add_lineup_fields(reader, {"page": [own, held]})  # ty: ignore[invalid-argument-type]
+        pineda = dict(REFERENCES["pineda_2021"]._asdict())
+        assert own.radii is not None and held.radii is not None
+        assert own.radii["source"] == "literature-relation"
+        assert own.radii["reference"] == pineda
+        assert held.radii["reference"] == pineda
+
     def test_a_paper_radius_that_nothing_traces_credits_no_work(self) -> None:
         """A pair's paper with no work, and a point with no paper, give a
         size with no reference."""

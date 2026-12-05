@@ -4,8 +4,10 @@ The size is the star's `radius` in its Metadata row, which the extrasolar
 export takes from `export.extrasolar.radius`, and its work follows
 `radius_source`. A paper's work is that of the paper's star: the star of a
 literature cross-id, else the pair of a held star, which its System row cites
-first, else the point whose measurement the held star takes. A paper radius
-that none of these traces credits no work. Teff is the computed `teff` of
+first, else the point whose measurement the held star takes. A relation
+estimate's work is that of the star of the literature cross-id, else of the
+point that the held star stands for. A radius that none of these traces
+credits no work. Teff is the computed `teff` of
 the Point source tiles (`surface`), as the star's panel shows it, and the
 colour the measured one (`render.photometric_bp_rp`). A held star has no
 Point source row: its Teff is the one of its System row.
@@ -20,6 +22,7 @@ import pyarrow as pa
 from space_map_data.constants.planets.families import SOLAR_RADIUS_KM
 from space_map_data.constants.stars import binaries
 from space_map_data.constants.stars.literature import RADII, REFERENCES, Reference
+from space_map_data.constants.stars.relations import RELATION_TABLES
 from space_map_data.export.extrasolar.citations import GAIA_DR4_PAPER
 from space_map_data.export.extrasolar.radius import FLAME, FLAME_SPEC, GSPPHOT
 from space_map_data.export.extrasolar.reader import ExportReader
@@ -28,7 +31,7 @@ from space_map_data.export.notable import NotableObject
 from space_map_data.export.objects.stars import PREFIX
 from space_map_data.extrasolar.exoplanets.catalogues import ARCHIVE, EU, OEC
 from space_map_data.extrasolar.sources.jmdc import JMDC as JMDC_SOURCE
-from space_map_data.extrasolar.sources.literature import LITERATURE, key_of
+from space_map_data.extrasolar.sources.literature import LITERATURE, RELATION, key_of
 from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE, SYSTEM
 
 logger = logging.getLogger(__name__)
@@ -79,6 +82,32 @@ def _literature_key(cross_ids: list[dict]) -> str | None:
     )
 
 
+def _relation_works(
+    reader: ExportReader, metadata: dict[int, dict]
+) -> dict[int, Reference]:
+    """The work behind each relation estimate of `metadata`: that of the
+    star's literature key, else of the point that a held star stands for."""
+    keys = {
+        id_: _literature_key(row["cross_ids"])
+        for id_, row in metadata.items()
+        if row["radius_source"] == RELATION
+    }
+    held = reader.rows(
+        SYSTEM.slug, [id_ for id_, key in keys.items() if key is None], ["parent"]
+    )
+    parents = {id_: row["parent"] for id_, row in held.items() if row["parent"]}
+    points = reader.rows(METADATA.slug, sorted(set(parents.values())), ["cross_ids"])
+    for id_, parent in parents.items():
+        if found := points.get(parent):
+            keys[id_] = _literature_key(found["cross_ids"] or [])
+    estimates = RELATION_TABLES["radius"]
+    return {
+        id_: REFERENCES[estimates[key_of(key)].reference]
+        for id_, key in keys.items()
+        if key is not None and key_of(key) in estimates
+    }
+
+
 def _works(reader: ExportReader, metadata: dict[int, dict]) -> dict[int, Reference]:
     """The work behind the radius of each star of `metadata`, which has
     `cross_ids` and RADIUS_COLUMNS. A paper radius that no paper traces has
@@ -127,6 +156,7 @@ def _works(reader: ExportReader, metadata: dict[int, dict]) -> dict[int, Referen
             papers[id_] = key
     out = {id_: REFERENCES[RADII[key_of(key)].reference] for id_, key in papers.items()}
     out |= {id_: binaries.REFERENCES[work] for id_, work in pairs.items()}
+    out |= _relation_works(reader, metadata)
     out |= {
         id_: WORKS[row["radius_source"]]
         for id_, row in metadata.items()

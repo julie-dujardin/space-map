@@ -4,13 +4,14 @@ Point source row.
 Teff, L, V and A_V are those of the interior fit (`interiors.inputs.choose`),
 so the panel and the fit agree. `teff` is the one Teff of the export: the
 render colour, the system files, the habitable zone and the star lineup take
-it. A value has bounds where its source publishes
-them: the 16th and 84th percentiles of GSP-Phot and FLAME, or the value ± the
-1σ error of a paper, APOGEE and LAMOST. A value that a relation gives has
-none. The fit leaves out compact stars and young stellar objects, and the
-panel does not. A point that holds two or more stars has V, and the Teff that
-the exoplanet catalogue gives the host star of its planets. Its light is that
-of two stars, so the other one-star values do not hold for it, nor does
+it. A value has bounds where its source publishes them: the 16th and 84th
+percentiles of GSP-Phot and FLAME, the value ± the 1σ error of a paper,
+APOGEE and LAMOST, or the 68% interval of a paper's relation estimate
+(`literature-relation`). A Teff from B − V and an L that the fit works out
+have none. The fit leaves out compact stars and young stellar objects, and
+the panel does not. A point that holds two or more stars has V, and the Teff
+that the exoplanet catalogue gives the host star of its planets. Its light is
+that of two stars, so the other one-star values do not hold for it, nor does
 GSP-Phot's A_V (`inputs.extinction`). Its panel shows V and absolute V only.
 
 log g is that of the source of Teff where that source has one, else
@@ -99,6 +100,7 @@ def _teff_bounds(table: pa.Table) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """The published bounds of each Teff source that has them."""
     found = {
         inputs.PAPER: _error(table, "teff_literature", "teff_literature_error"),
+        inputs.RELATION: _percentiles(table, "teff_relation"),
         inputs.GSPPHOT: _percentiles(table, "teff_gspphot"),
         inputs.APOGEE: _error(table, "teff_apogee", "teff_apogee_error"),
         inputs.LAMOST: _error(table, "teff_lamost", "teff_lamost_error"),
@@ -163,8 +165,12 @@ def columns(table: pa.Table, chosen: inputs.Chosen) -> list[pa.Array]:
     l_low, l_high = _pick(
         chosen.luminosity_source,
         {
-            name: _percentiles(table, f"lum_flame{run}")[1:]
-            for name, run in ((inputs.FLAME, ""), (inputs.FLAME_SPEC, "_spec"))
+            name: _percentiles(table, column)[1:]
+            for name, column in (
+                (inputs.RELATION, "luminosity_relation"),
+                (inputs.FLAME, "lum_flame"),
+                (inputs.FLAME_SPEC, "lum_flame_spec"),
+            )
         },
     )
     (g, g_low, g_high), g_source = logg(table, chosen)
