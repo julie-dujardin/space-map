@@ -5,17 +5,26 @@ import pytest
 
 from space_map_data.constants.stars.literature import (
     AGES,
+    BANDS,
     DISTANCES,
     LOGGS,
+    MAGNITUDE_SYSTEMS,
+    MAGNITUDES,
     MASSES,
     PROCYON_B,
     RADII,
     REFERENCES,
+    RX_J0720,
+    RX_J1856,
     SIRIUS_B,
+    STMAG,
     SYSTEM_AGES,
     TEFFS,
+    VEGA,
     Bounds,
     Distance,
+    Magnitude,
+    MagnitudeRange,
     Measured,
     Radius,
 )
@@ -61,7 +70,12 @@ class TestTable:
 
     def test_entries(self):
         for key, distance in DISTANCES.items():
-            assert key[:2] in {("gaia", "dr3"), ("hip", "2007"), ("hd", "1949")}
+            assert key[:2] in {
+                ("gaia", "dr3"),
+                ("hip", "2007"),
+                ("hd", "1949"),
+                ("simbad", "oid"),
+            }
             assert distance.lower <= distance.value <= distance.upper
             assert distance.method in METHODS
             assert distance.reference in REFERENCES
@@ -141,6 +155,10 @@ class TestTable:
         assert (ngc_3603.value, ngc_3603.reference) == (7130, "maiz_apellaniz_2022")
         assert DISTANCES[("hip", "2007", "35415")].value == 1227  # τ CMa
 
+    def test_parallaxes_of_two_neutron_stars(self):
+        assert DISTANCES[RX_J0720] == Distance(360, 270, 530, "parallax", "kaplan_2007")
+        assert DISTANCES[RX_J1856] == Distance(123, 108, 134, "parallax", "walter_2010")
+
     def test_masses(self):
         assert len(MASSES) == 100
         for key, mass in MASSES.items():
@@ -193,6 +211,69 @@ class TestTable:
         # Gacrux, Tiaki and Scheat have no mass in a paper.
         for hip in ("61084", "112122", "113881"):
             assert ("hip", "2007", hip) not in MASSES
+
+
+class TestMagnitudes:
+    """The optical magnitudes of neutron stars."""
+
+    def test_entries(self):
+        assert MAGNITUDES
+        for key, values in MAGNITUDES.items():
+            assert key[:2] == ("simbad", "oid") and key[2].isdigit()
+            assert values
+            for value in values:
+                assert value.reference in REFERENCES
+                assert value.band in BANDS
+                assert value.system is None or value.system in MAGNITUDE_SYSTEMS
+                if isinstance(value, MagnitudeRange):
+                    assert 15 < value.brightest < value.faintest < 30
+                else:
+                    assert 15 < value.value < 30
+                    assert value.error is None or 0 < value.error < 1
+
+    def test_gaia_sees_none(self):
+        # The Crab and PSR B0540-69 have Gaia counterparts (Antoniadis 2021).
+        crab, b0540 = ("simbad", "oid", "6339838"), ("simbad", "oid", "3116187")
+        assert crab not in MAGNITUDES and b0540 not in MAGNITUDES
+
+    def test_values_as_printed(self):
+        # A Magnitude and a MagnitudeRange of the same fields are equal.
+        def typed(values):
+            return [(type(v), v) for v in values]
+
+        rx_j1856 = Magnitude(25.36, 0.15, "F475W", None, "walter_2010")
+        assert typed(MAGNITUDES[RX_J1856]) == [(Magnitude, rx_j1856)]
+        rx_j0720 = typed(MAGNITUDES[RX_J0720])
+        found = Magnitude(26.68, 0.10, "50CCD", STMAG, "kaplan_2003")
+        assert (Magnitude, found) in rx_j0720
+        found = Magnitude(26.51, 0.04, "F475W", VEGA, "kaplan_2007")
+        assert (Magnitude, found) in rx_j0720
+        magnetar = typed(MAGNITUDES[("simbad", "oid", "168562")])
+        found = MagnitudeRange(25.3, 26.1, "V", None, "olausen_kaspi_2014")
+        assert (MagnitudeRange, found) in magnetar
+
+    def test_a_star_keeps_v_else_the_band_nearest_v(self):
+        drawn = literature.drawn_magnitude
+        magnetar = drawn(MAGNITUDES[("simbad", "oid", "168562")])
+        assert isinstance(magnetar, MagnitudeRange) and magnetar.band == "V"
+        assert drawn(MAGNITUDES[RX_J0720]).band == "50CCD"
+        assert drawn(MAGNITUDES[("simbad", "oid", "2858812")]).band == "F606W"
+        assert drawn(MAGNITUDES[RX_J1856]).band == "F475W"
+
+    def test_each_reference_is_cited(self):
+        """Every work of the table cites a value that the ingest keeps, so
+        the credits list no work that no star shows. O'Brien et al. 2024 is
+        cited by its download."""
+        measured = literature.MEASURED_TABLES.values()
+        kept = [
+            *DISTANCES.values(),
+            *RADII.values(),
+            *(value for values in measured for value in values.values()),
+            *map(literature.drawn_magnitude, MAGNITUDES.values()),
+        ]
+        cited = {value.reference for value in kept} | {literature.OBRIEN_2024}
+        cited |= set(SYSTEM_AGES.values())
+        assert cited == REFERENCES.keys()
 
 
 # Three rows of O'Brien et al. 2024 Table A1: 40 Eri B, Sirius B (no fit) and
@@ -328,7 +409,13 @@ class TestRows:
             ("hd", "1949", "6"): Distance(30, 29, 31, "parallax", "smith_2006"),
         }
         rows = literature.engine_rows(
-            {"5": (1.0, 2.0)}, {"6": (3.0, 4.0)}, {}, table, radii={}, measured={}
+            {"5": (1.0, 2.0)},
+            {"6": (3.0, 4.0)},
+            {},
+            table,
+            radii={},
+            measured={},
+            magnitudes={},
         )
         assert rows["catalogue_id"].to_pylist() == [
             f"gaia/dr3/{source}",
@@ -369,6 +456,7 @@ class TestRows:
                 "logg": {key: Measured(8.028, None, "bond_2015")},
                 "mass": {},
             },
+            magnitudes={},
         )
         assert rows["catalogue_id"].to_pylist() == ["simbad/oid/988144"]
         assert rows["match_ra"].to_pylist() == [114.8]
@@ -391,7 +479,7 @@ class TestRows:
         }
         positions = {"5": (1.0, 2.0), "6": (3.0, 4.0), "7": (5.0, 6.0), "8": (7.0, 8.0)}
         rows = literature.engine_rows(
-            positions, {}, {}, distance, radius, {**NO_VALUES, "mass": masses}
+            positions, {}, {}, distance, radius, {**NO_VALUES, "mass": masses}, {}, {}
         )
         assert rows["catalogue_id"].to_pylist() == [
             "hip/2007/5",
@@ -430,6 +518,7 @@ class TestRows:
             radius,
             {**NO_VALUES, "age": ages},
             system_ages={("hip", "2007", "5"): "kervella_2017"},
+            magnitudes={},
         )
         age = rows["age_literature"].to_pylist()
         assert age == pytest.approx([None, 5.3, 0.228, None, None, 1.8])
@@ -439,6 +528,41 @@ class TestRows:
         assert upper == pytest.approx([None, 5.6, 0.238, 10, None, None])
         system = rows["age_literature_system"].to_pylist()
         assert system == [None, True, False, False, False, False]
+
+    def test_a_magnitude_and_a_range(self):
+        one, variable = ("simbad", "oid", "1"), ("simbad", "oid", "2")
+        magnitudes = {
+            one: (
+                Magnitude(26.68, 0.10, "50CCD", STMAG, "kaplan_2003"),
+                Magnitude(26.62, 0.17, "B", VEGA, "kaplan_2007"),
+            ),
+            variable: (
+                MagnitudeRange(23.4, 24.0, "I", None, "olausen_kaspi_2014"),
+                MagnitudeRange(25.3, 26.1, "V", None, "olausen_kaspi_2014"),
+            ),
+        }
+        rows = literature.engine_rows(
+            {},
+            {},
+            {"1": (1.0, 2.0), "2": (3.0, 4.0)},
+            {},
+            {},
+            NO_VALUES,
+            {},
+            magnitudes,
+        )
+        assert rows["catalogue_id"].to_pylist() == ["simbad/oid/1", "simbad/oid/2"]
+        # A range goes in as its middle, with its ends.
+        assert rows["mag_literature"].to_pylist() == pytest.approx([26.68, 25.7])
+        assert rows["mag_literature_error"].to_pylist() == pytest.approx([0.1, None])
+        assert rows["mag_literature_brightest"].to_pylist() == pytest.approx(
+            [None, 25.3]
+        )
+        assert rows["mag_literature_faintest"].to_pylist() == pytest.approx(
+            [None, 26.1]
+        )
+        assert rows["mag_literature_band"].to_pylist() == ["50CCD", "V"]
+        assert rows["mag_literature_system"].to_pylist() == [STMAG, None]
 
     def test_unknown_star(self):
         table = {("hip", "2007", "5"): Distance(20, 19, 21, "parallax", "smith_2006")}
@@ -468,6 +592,8 @@ class TestPass:
             {},
             {key: Radius(1420, "baron_2012")},
             {**NO_VALUES, "mass": {key: Bounds(17.8, 16.5, 19, "joyce_2020")}},
+            {},
+            {},
         )
         reyle = distances.rows(
             np.array([p1[0]]),
@@ -521,6 +647,7 @@ class TestPass:
                 "mass": {key: Measured(1.018, 0.011, "bond_2017")},
                 "age": {key: Bounds(0.228, 0.220, 0.238, "bond_2017")},
             },
+            magnitudes={},
         )
         with IngestRun.start(root, root / "backup") as run:
             run.add(GAIA_DR4, [stored])
@@ -542,6 +669,32 @@ class TestPass:
         assert row["age_literature_system"] is False
         assert row["paper_age_source"] == "literature"
 
+    def test_a_neutron_star_takes_its_paper_magnitude(self, tmp_path):
+        root = tmp_path / "root"
+        p1 = at(0)
+        source = gaia_id(*p1, 1)
+        stored = dr4_rows(gaia_stars([gaia_star(source, *p1, 8.5)]), NO_BEST)
+        key = ("gaia", "dr3", str(source))
+        drawn = Magnitude(27.26, 0.07, "F606W", STMAG, "kaplan_2011")
+        rows = literature.engine_rows(
+            {}, {}, {}, {}, {}, NO_VALUES, {}, {key: (drawn,)}
+        )
+        with IngestRun.start(root, root / "backup") as run:
+            run.add(GAIA_DR4, [stored])
+            run.add(LITERATURE, [rows])
+            run.commit()
+        star = int(Registry(root).lookup("gaia", "dr3", [str(source)])[0])
+        row = {r["id"]: r for r in table_rows(root, POINT_SOURCE.slug).to_pylist()}[
+            star
+        ]
+        assert row["mag_literature"] == pytest.approx(27.26)
+        assert (row["mag_literature_band"], row["mag_literature_system"]) == (
+            "F606W",
+            STMAG,
+        )
+        assert row["paper_mag_source"] == "literature"
+        assert row["paper_teff_source"] is None
+
     def test_ingest(self, tmp_path):
         root = tmp_path / "root"
         p1, p2 = at(0), at(120)
@@ -557,6 +710,7 @@ class TestPass:
             {key: Distance(2350, 2300, 2400, "expansion", "smith_2006")},
             radii={},
             measured=NO_VALUES,
+            magnitudes={},
         )
         # A catalogue distance of the same star ranks below the paper.
         reyle = distances.rows(

@@ -11,10 +11,12 @@ The white dwarfs of the 40 pc sample of O'Brien et al. 2024 (Table A1) come
 from its download. A star of the table that has its own paper keeps that
 paper's values. Only the ingest reads the download: the export cites a
 measured value by the paper group that holds it (`measured_reference`).
+
+A neutron star of MAGNITUDES keeps one of its magnitudes (`drawn_magnitude`).
 """
 
 import csv
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -22,14 +24,18 @@ import pyarrow as pa
 
 from space_map_data.constants.stars.literature import (
     AGES,
+    BANDS,
     DISTANCES,
     LOGGS,
+    MAGNITUDES,
     MASSES,
     RADII,
     SYSTEM_AGES,
     TEFFS,
     Bounds,
     Distance,
+    Magnitude,
+    MagnitudeRange,
     Measured,
     Radius,
     StarKey,
@@ -57,6 +63,15 @@ OBRIEN_COLUMNS = {
     "mass": ("gaia_mass", "gaia_mass_err"),
 }
 OBRIEN_2024 = "obrien_2024"
+# The paper_mag group, in the order of `_magnitude_row`.
+MAGNITUDE_COLUMNS = (
+    *(
+        pa.field(f"mag_literature{suffix}", pa.float32())
+        for suffix in ("", "_error", "_brightest", "_faintest")
+    ),
+    pa.field("mag_literature_band", pa.string()),
+    pa.field("mag_literature_system", pa.string()),
+)
 
 
 def catalogue_id(key: StarKey) -> str:
@@ -112,6 +127,15 @@ def measured_reference(name: str, key: StarKey) -> str:
     return OBRIEN_2024 if own is None else own.reference
 
 
+def drawn_magnitude(
+    magnitudes: Sequence[Magnitude | MagnitudeRange],
+) -> Magnitude | MagnitudeRange:
+    """The magnitude that a star keeps: V, else the band nearest V, the first
+    of a tie. No band is converted: the colour relations of stars do not hold
+    for a neutron star."""
+    return min(magnitudes, key=lambda m: abs(BANDS[m.band] - BANDS["V"]))
+
+
 def _position(
     key: StarKey,
     hip_positions: dict[str, tuple[float, float]],
@@ -141,14 +165,22 @@ def engine_rows(
     radii: Mapping[StarKey, Radius] = RADII,
     measured: Mapping[str, Mapping[StarKey, Measured | Bounds]] = MEASURED_TABLES,
     system_ages: Mapping[StarKey, str] = SYSTEM_AGES,
+    magnitudes: Mapping[StarKey, Sequence[Magnitude | MagnitudeRange]] = MAGNITUDES,
 ) -> pa.Table:
-    """A row for each star of the tables, with its distance, its radius and
-    its measured values, which `measured` holds by table name. The positions
-    are by HIP number, HD number and SIMBAD oid. `age_literature_system` is
-    true where the age of a star is the age of its system (`system_ages`),
-    and null where the star has no age."""
+    """A row for each star of the tables, with its distance, its radius, its
+    measured values, which `measured` holds by table name, and its
+    `drawn_magnitude`. The positions are by HIP number, HD number and SIMBAD
+    oid. `age_literature_system` is true where the age of a star is the age of
+    its system (`system_ages`), and null where the star has no age."""
     keys = list(
-        dict.fromkeys([*table, *radii, *(k for m in measured.values() for k in m)])
+        dict.fromkeys(
+            [
+                *table,
+                *radii,
+                *(k for m in measured.values() for k in m),
+                *magnitudes,
+            ]
+        )
     )
     none = Distance(float("nan"), float("nan"), float("nan"), None, "")
     given = [table.get(key, none) for key in keys]
@@ -185,7 +217,27 @@ def engine_rows(
             )
     ages = measured.get("age", {})
     system = [key in system_ages if key in ages else None for key in keys]
-    return rows.append_column("age_literature_system", pa.array(system, pa.bool_()))
+    rows = rows.append_column("age_literature_system", pa.array(system, pa.bool_()))
+    unseen = (None,) * len(MAGNITUDE_COLUMNS)
+    seen = [
+        _magnitude_row(drawn_magnitude(magnitudes[key]))
+        if key in magnitudes
+        else unseen
+        for key in keys
+    ]
+    for at, field in enumerate(MAGNITUDE_COLUMNS):
+        rows = rows.append_column(field, pa.array([m[at] for m in seen], field.type))
+    return rows
+
+
+def _magnitude_row(
+    entry: Magnitude | MagnitudeRange,
+) -> tuple[float, float | None, float | None, float | None, str, str | None]:
+    """The values of MAGNITUDE_COLUMNS. A range's value is its middle."""
+    if isinstance(entry, MagnitudeRange):
+        middle = (entry.brightest + entry.faintest) / 2
+        return middle, None, entry.brightest, entry.faintest, entry.band, entry.system
+    return entry.value, entry.error, None, None, entry.band, entry.system
 
 
 def _bounds(entry: Measured | Bounds) -> tuple[float | None, float | None]:

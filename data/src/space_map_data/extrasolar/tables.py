@@ -647,6 +647,24 @@ POINT_SOURCE = TableDef(
             ),
             ("literature",),
         ),
+        # A paper's optical magnitude of a neutron star that Gaia does not see,
+        # in the band and system that the paper prints (the system null where
+        # it names none): the value with its 1σ error, or for a variable
+        # source the middle of its brightest and faintest detections.
+        ColumnGroup(
+            "paper_mag",
+            (
+                *_fields(
+                    pa.float32(),
+                    "mag_literature",
+                    "mag_literature_error",
+                    "mag_literature_brightest",
+                    "mag_literature_faintest",
+                ),
+                *_fields(pa.string(), "mag_literature_band", "mag_literature_system"),
+            ),
+            ("literature",),
+        ),
         # FLAME, from the GSP-Phot temperature and the G luminosity.
         ColumnGroup("flame", _flame(""), ("gaia-dr4",)),
         # FLAME again, from the GSP-Spec parameters of the RVS spectra.

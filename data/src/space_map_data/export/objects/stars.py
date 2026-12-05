@@ -40,6 +40,7 @@ from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
 from space_map_data.constants.stars.black_holes import BLACK_HOLE
 from space_map_data.constants.stars.literature import (
     DISTANCES,
+    MAGNITUDES,
     RADII,
     REFERENCES,
     SYSTEM_AGES,
@@ -89,6 +90,7 @@ from space_map_data.extrasolar.sources import galaxies
 from space_map_data.extrasolar.sources.literature import (
     LITERATURE,
     MEASURED_TABLES,
+    drawn_magnitude,
     key_of,
     measured_reference,
 )
@@ -631,6 +633,8 @@ def star_references(star: StarObject) -> dict[str, list[dict]]:
         return {}
     cited = {"distance": DISTANCES.get(star.literature)}
     cited["paper_radius"] = RADII.get(star.literature)
+    if (magnitudes := MAGNITUDES.get(star.literature)) is not None:
+        cited["paper_mag"] = drawn_magnitude(magnitudes)
     works = {
         group: [value.reference] for group, value in cited.items() if value is not None
     }

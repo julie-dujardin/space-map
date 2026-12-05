@@ -9,6 +9,14 @@ object entry cites the work beside the value. The white dwarfs of O'Brien et
 al. 2024 join TEFFS, LOGGS and MASSES from their download
 (`extrasolar/sources/literature.measured_tables`). A star of SYSTEM_AGES has
 the age of its system in AGES, and its object entry cites both works.
+
+MAGNITUDES holds the optical magnitudes of neutron stars that Gaia does not
+see; Antoniadis et al. 2021 list the pulsars it does. None has a Gaia, HIP or
+HD id, so each is keyed by the SIMBAD oid of its row in the SIMBAD pass.
+SIMBAD resolves the ATNF name of six of the seven thermal neutron stars to
+another object than their row: PSR J0720-3125 is oid 4500628, RX J0720.4-3125
+is 980711. Each value keeps the band and the magnitude system that its paper
+prints.
 """
 
 from typing import NamedTuple
@@ -57,6 +65,45 @@ class Bounds(NamedTuple):
     value: float | None
     lower: float | None
     upper: float | None
+    reference: str
+
+
+VEGA = "Vega"
+STMAG = "STMAG"
+MAGNITUDE_SYSTEMS = frozenset({VEGA, STMAG})
+# Wavelength (nm) of each band, only to rank it by its distance from V: the
+# HST pivots (ACS/WFC; 50CCD is the clear STIS CCD) and the Johnson-Cousins
+# effective wavelengths.
+BANDS = {
+    "50CCD": 585,
+    "F475W": 475,
+    "F606W": 592,
+    "U": 365,
+    "B": 445,
+    "V": 551,
+    "R": 658,
+    "I": 806,
+}
+
+
+class Magnitude(NamedTuple):
+    """An apparent magnitude with its 1σ error, None where the paper gives
+    none. `system` is None where the paper names none."""
+
+    value: float
+    error: float | None
+    band: str
+    system: str | None
+    reference: str
+
+
+class MagnitudeRange(NamedTuple):
+    """The brightest and the faintest detection of a variable source."""
+
+    brightest: float
+    faintest: float
+    band: str
+    system: str | None
     reference: str
 
 
@@ -309,6 +356,22 @@ REFERENCES: dict[str, Reference] = {
         " hydrodynamic simulations with MESA (ApJ 902, 63)",
         "https://doi.org/10.3847/1538-4357/abb8db",
     ),
+    "kaplan_2003": Reference(
+        "Kaplan et al. 2003",
+        "The nearby neutron star RX J0720.4−3125 from radio to X-rays (ApJ 590, 1008)",
+        "https://doi.org/10.1086/375052",
+    ),
+    "kaplan_2007": Reference(
+        "Kaplan, van Kerkwijk & Anderson 2007",
+        "The distance to the isolated neutron star RX J0720.4−3125 (ApJ 660, 1428)",
+        "https://doi.org/10.1086/513309",
+    ),
+    "kaplan_2011": Reference(
+        "Kaplan et al. 2011",
+        "New optical/UV counterparts and the spectral energy distributions of"
+        " nearby, thermally emitting, isolated neutron stars (ApJ 736, 117)",
+        "https://doi.org/10.1088/0004-637X/736/2/117",
+    ),
     "kervella_2022": Reference(
         "Kervella et al. 2022",
         "The binary system of the spinning-top Be star Achernar (A&A 667, A111)",
@@ -329,6 +392,12 @@ REFERENCES: dict[str, Reference] = {
         "Mazumdar et al. 2006",
         "An asteroseismic study of the β Cephei star β Canis Majoris (A&A 459, 589)",
         "https://doi.org/10.1051/0004-6361:20064980",
+    ),
+    "mignani_2011": Reference(
+        "Mignani 2011",
+        "Optical, ultraviolet, and infrared observations of isolated neutron"
+        " stars (Adv. Space Res. 47, 1281)",
+        "https://doi.org/10.1016/j.asr.2009.12.011",
     ),
     "monnier_2012": Reference(
         "Monnier et al. 2012",
@@ -353,6 +422,11 @@ REFERENCES: dict[str, Reference] = {
         " supergiant Antares in the CO first overtone lines with VLTI/AMBER"
         " (A&A 555, A24)",
         "https://doi.org/10.1051/0004-6361/201321063",
+    ),
+    "olausen_kaspi_2014": Reference(
+        "Olausen & Kaspi 2014",
+        "The McGill Magnetar Catalog (ApJS 212, 6)",
+        "https://doi.org/10.1088/0067-0049/212/1/6",
     ),
     "ramirez_allende_prieto_2011": Reference(
         "Ramírez & Allende Prieto 2011",
@@ -836,11 +910,19 @@ REFERENCES: dict[str, Reference] = {
         " 701, 209)",
         "https://doi.org/10.1088/0004-637X/701/1/209",
     ),
+    "walter_2010": Reference(
+        "Walter et al. 2010",
+        "Revisiting the parallax of the isolated neutron star RX J185635−3754"
+        " using HST/ACS imaging (ApJ 724, 669)",
+        "https://doi.org/10.1088/0004-637X/724/1/669",
+    ),
 }
 
 SIRIUS_B: StarKey = ("gaia", "dr3", "2947050466531873024")
 # No Gaia, HIP or HD id holds Procyon B alone.
 PROCYON_B: StarKey = ("simbad", "oid", "988144")
+RX_J0720: StarKey = ("simbad", "oid", "980711")
+RX_J1856: StarKey = ("simbad", "oid", "2353316")
 
 DISTANCES: dict[StarKey, Distance] = {
     # η Car. The H2 shape of the Homunculus and its age of 160 yr give
@@ -982,6 +1064,11 @@ DISTANCES: dict[StarKey, Distance] = {
     ("gaia", "dr3", "614377930478412032"): Distance(
         123, 109, 137, "model", "groenewegen_2012"
     ),
+    # HST parallaxes of two neutron stars. RX J0720.4−3125: 2.77 ± 0.89 mas.
+    RX_J0720: Distance(360, 270, 530, "parallax", "kaplan_2007"),
+    # RX J1856.5−3754: 8.18 ± 0.8 mas, with 0.1 mas more on the lower bound
+    # for the parallax of the reference stars (Sect. 2.3).
+    RX_J1856: Distance(123, 108, 134, "parallax", "walter_2010"),
 }
 
 # For the listed stars that JMDC cannot size: a dust shell at 8 µm for VY CMa,
@@ -1471,4 +1558,73 @@ SYSTEM_AGES: dict[StarKey, str] = {
     ("gaia", "dr3", "3195919528989223040"): "mason_2017",  # 40 Eri A
     ("gaia", "dr3", "3195919254111314816"): "mason_2017",  # 40 Eri C
     ("gaia", "dr3", "425040000962497792"): "kane_2025",  # η Cas B
+}
+
+# Each comment names the star and its ATNF J name.
+MAGNITUDES: dict[StarKey, tuple[Magnitude | MagnitudeRange, ...]] = {
+    # Rotation-powered pulsars: the review's Table 1, which names no work per
+    # value and gives no error or system.
+    # Not B1133+16 (J1136+1551): a rounded "28", for only a candidate.
+    ("simbad", "oid", "2993295"): (  # Vela, J0835-4510
+        Magnitude(23.6, None, "V", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "18002861"): (  # Geminga, J0633+1746
+        Magnitude(25.5, None, "V", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "938181"): (  # B0656+14, J0659+1414
+        Magnitude(25.0, None, "V", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "3184885"): (  # B1055-52, J1057-5226
+        Magnitude(24.9, None, "U", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "2723583"): (  # B1929+10, J1932+1059
+        Magnitude(25.6, None, "U", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "1658587"): (  # B0950+08, J0953+0755
+        Magnitude(27.1, None, "V", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "1306034"): (  # J0108-1431
+        Magnitude(26.4, None, "U", None, "mignani_2011"),
+    ),
+    ("simbad", "oid", "3411475"): (  # B1509-58, J1513-5908
+        Magnitude(25.7, None, "R", None, "mignani_2011"),
+    ),
+    # The thermal neutron stars, from HST unless named.
+    RX_J0720: (  # J0720-3125
+        Magnitude(26.68, 0.10, "50CCD", STMAG, "kaplan_2003"),
+        Magnitude(26.51, 0.04, "F475W", VEGA, "kaplan_2007"),
+        # Keck LRIS: B and R.
+        Magnitude(26.62, 0.17, "B", VEGA, "kaplan_2007"),
+        Magnitude(27.0, 0.4, "R", VEGA, "kaplan_2007"),
+    ),
+    RX_J1856: (  # J1856-3754
+        Magnitude(25.36, 0.15, "F475W", None, "walter_2010"),
+    ),
+    ("simbad", "oid", "2999072"): (  # RX J0420.0-5022, J0420-5022
+        Magnitude(27.85, 0.25, "F475W", STMAG, "kaplan_2011"),
+    ),
+    ("simbad", "oid", "2961675"): (  # RX J0806.4-4123, J0806-4123
+        Magnitude(27.92, 0.22, "F475W", STMAG, "kaplan_2011"),
+    ),
+    ("simbad", "oid", "2104743"): (  # RX J1308.6+2127, J1308+2127
+        Magnitude(27.97, 0.25, "F475W", STMAG, "kaplan_2011"),
+    ),
+    ("simbad", "oid", "2858812"): (  # RX J1605.3+3249, J1605+3249
+        Magnitude(27.26, 0.07, "F606W", STMAG, "kaplan_2011"),
+        Magnitude(26.61, 0.09, "F475W", STMAG, "kaplan_2011"),
+    ),
+    ("simbad", "oid", "1410054"): (  # RX J2143.0+0654, J2143+0654
+        Magnitude(26.31, 0.05, "F475W", STMAG, "kaplan_2011"),
+    ),
+    # Magnetars: the range of the catalogue's Table 4. It files a filter
+    # under the nearest standard band, unconverted.
+    ("simbad", "oid", "168562"): (  # 4U 0142+61, J0146+6145
+        MagnitudeRange(23.4, 24.0, "I", None, "olausen_kaspi_2014"),
+        MagnitudeRange(24.9, 25.6, "R", None, "olausen_kaspi_2014"),
+        MagnitudeRange(25.3, 26.1, "V", None, "olausen_kaspi_2014"),
+        MagnitudeRange(27.2, 28.1, "B", None, "olausen_kaspi_2014"),
+    ),
+    ("simbad", "oid", "259785"): (  # SGR 0501+4516, J0501+4516
+        MagnitudeRange(23.3, 24.4, "I", None, "olausen_kaspi_2014"),
+    ),
 }

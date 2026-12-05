@@ -205,13 +205,15 @@ TEFF_BP_RP = (
 # draws only near its system.
 HOST_PLACEHOLDER_MAG = 15.0
 # The sources of G in the render tree, first wins. Measured G comes before
-# the estimates of G from V and B − V.
+# the estimates of G from V and B − V. A paper's magnitude of a neutron star
+# stands for G in its own band (`literature.drawn_magnitude`).
 MAG_SOURCES = (
     "Gaia G",
     "SIMBAD G",
     "G estimated from Hipparcos",
     "G estimated from SIMBAD V and B - V",
     "magnitude from an exoplanet catalogue",
+    "magnitude from a paper",
 )
 # The Point source columns that `magnitudes` reads.
 MAG_COLUMNS = (
@@ -224,6 +226,7 @@ MAG_COLUMNS = (
     "simbad_b_mag",
     "host_g_mag",
     "host_v_mag",
+    "mag_literature",
 )
 # How a star is placed, besides the source of its distance group.
 PARALLAX = "parallax"
@@ -394,6 +397,7 @@ def magnitudes(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
             np.full(simbad_v.size, np.nan),
         ),
         np.where(np.isfinite(host_g), host_g, _floats(table, "host_v_mag")),
+        _floats(table, "mag_literature"),
     )
     mag = np.full(table.num_rows, np.nan)
     source = np.full(table.num_rows, -1, np.int8)

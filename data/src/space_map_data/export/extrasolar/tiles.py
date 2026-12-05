@@ -91,6 +91,8 @@ DICTIONARY = frozenset(
         "phot_variable_flag",
         "libname_gspphot",
         "distance_method",
+        "mag_literature_band",
+        "mag_literature_system",
         "morphological_type",
         "z_frame",
         "z_technique",
@@ -809,8 +811,8 @@ def held_rows(system: pa.Table, points: pa.Table) -> pa.Table:
     A held star has no Point source row, so its row is null but for its ID,
     its spectral type, its magnitudes and the columns of its radius
     (`radius.held_columns`). The rules that read other columns give nothing.
-    Its G and V go in the columns of the last source of `render.magnitudes`,
-    which takes G, else V, with no estimate.
+    Its G and V go in the host columns of `render.magnitudes`, which take G,
+    else V, with no estimate.
     """
     held = system.filter(system["star"].is_valid())
     star = held["star"]

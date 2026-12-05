@@ -339,6 +339,13 @@ class TestStarEntries:
         )
         assert found == {"paper_age": [REFERENCES["joyce_2018"]._asdict()]}
 
+    def test_a_neutron_star_cites_the_work_of_its_magnitude_and_distance(self):
+        rx_j0720 = StarObject(11, "RX J0720.4-3125", None, ("simbad", "oid", "980711"))
+        assert star_references(rx_j0720) == {
+            "distance": [REFERENCES["kaplan_2007"]._asdict()],
+            "paper_mag": [REFERENCES["kaplan_2003"]._asdict()],
+        }
+
     def test_description(self):
         assert has_description({"wikipedia": {"extract": "Sirius is…"}})
         assert not has_description({"wikipedia": {"url": "https://en…"}})

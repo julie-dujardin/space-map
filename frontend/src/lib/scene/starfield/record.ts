@@ -187,7 +187,7 @@ export function colourBv(row: TableRow): number | null {
 
 /** Apparent G: Gaia's, then SIMBAD's, then the estimate from Hipparcos, then
  *  the estimate from SIMBAD's V and B − V, then a planet host's G or V from
- *  its exoplanet catalogue. */
+ *  its exoplanet catalogue, then a paper's magnitude in its own band. */
 export function apparentG(row: TableRow): number | null {
 	const simbadV = row.number('simbad_v_mag');
 	const simbadB = row.number('simbad_b_mag');
@@ -197,7 +197,8 @@ export function apparentG(row: TableRow): number | null {
 		gEstimate(row.number('v_mag'), row.number('b_v'), row.number('hp_mag')) ??
 		gEstimate(simbadV, simbadV !== null && simbadB !== null ? simbadB - simbadV : null, null) ??
 		row.number('host_g_mag') ??
-		row.number('host_v_mag')
+		row.number('host_v_mag') ??
+		row.number('mag_literature')
 	);
 }
 
