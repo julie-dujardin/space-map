@@ -93,11 +93,11 @@ from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SIMBAD_HIP
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.systems.ingest import (
-    SYSTEM_ORBIT_COLUMNS,
     add_systems,
     check_inputs,
     read_inputs,
 )
+from space_map_data.extrasolar.systems.pairs import SYSTEM_ORBIT_COLUMNS
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
     METADATA,

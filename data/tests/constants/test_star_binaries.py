@@ -42,7 +42,7 @@ class TestPaperTable:
                 binaries.NOT_STATED,
             }
             assert len({star.label for star in binary.stars}) == 2
-            assert binary.node is None
+            assert binary.node is None or 0 <= binary.node.value < 360
             for value in self.values(binary):
                 assert value.upper is None or value.upper >= 0
                 assert value.lower is None or value.lower >= 0

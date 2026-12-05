@@ -1,8 +1,9 @@
 """Binary orbits and the stars of each pair, read from papers.
 
 An entry is one pair that a point holds unresolved: the binary of a
-circumbinary planet host. It is keyed by an id of that point that stays the
-same between ingests, as in `literature.py`. Each value is read from the
+circumbinary planet host, or a star and its dark companion. It is keyed by
+an id of that point that stays the same between ingests, as in
+`literature.py`. Each value is read from the
 adopted solution of the paper that REFERENCES names. Values printed only as
 e cos ω and e sin ω stay in that form.
 
@@ -16,8 +17,9 @@ The papers do not share their conventions, so each entry records them:
 - `frame`: JACOBIAN for the elements of the secondary relative to the
   primary, else NOT_STATED.
 - `arg_periastron_of`: whose ω the paper gives, else NOT_STATED.
-- `node`: the binary's Ω on the sky. No light curve gives it, so the
-  photometric-dynamical fits fix it at 0; that 0 is no value and is left out.
+- `node`: the binary's Ω on the sky, from an astrometric orbit. No light
+  curve gives it, so the photometric-dynamical fits fix it at 0. That 0 is
+  no value and is left out.
 
 `spectral_type` is what a paper prints for that star, in the form that the
 family rules read: "M dwarf" is dM, "main sequence G-type star" is GV. A star
@@ -98,6 +100,22 @@ REFERENCES: dict[str, Reference] = {
         "BEBOP VII. SOPHIE discovery of BEBOP-3b, a circumbinary giant planet"
         " on an eccentric orbit (MNRAS 541, 2801)",
         "https://doi.org/10.1093/mnras/staf1184",
+    ),
+    "el_badry_2023a": Reference(
+        "El-Badry et al. 2023",
+        "A Sun-like star orbiting a black hole (MNRAS 518, 1057)",
+        "https://doi.org/10.1093/mnras/stac3140",
+    ),
+    "el_badry_2023b": Reference(
+        "El-Badry et al. 2023",
+        "A red giant orbiting a black hole (MNRAS 521, 4323)",
+        "https://doi.org/10.1093/mnras/stad799",
+    ),
+    "panuzzo_2024": Reference(
+        "Gaia Collaboration, Panuzzo et al. 2024",
+        "Discovery of a dormant 33 solar-mass black hole in pre-release Gaia"
+        " astrometry (A&A 686, L2)",
+        "https://doi.org/10.1051/0004-6361/202449763",
     ),
     "doyle_2011": Reference(
         "Doyle et al. 2011",
@@ -947,5 +965,80 @@ BINARIES: dict[StarKey, Binary] = {
                 spectral_type="dM",
             ),
         ),
+    ),
+    # Gaia BH1, a G dwarf (A) and a black hole (B). Table 1, the fit of
+    # astrometry and velocities. Tp counts from JD 2,457,389. ω is the G
+    # star's: the fit of the velocities alone gives 13.9°. Read from arXiv
+    # v3 of 1 March 2023.
+    ("gaia", "dr3", "4373465352415301632"): Binary(
+        reference="el_badry_2023a",
+        period=Value(185.59, 0.05),
+        semi_major_axis=Value(1.40, 0.01),
+        axis_unit=AU,
+        eccentricity=Value(0.451, 0.005),
+        inclination=Value(126.6, 0.4),
+        arg_periastron=Value(12.8, 1.1),
+        arg_periastron_of=PRIMARY,
+        epoch=Value(2457389.0 - 1.1, 0.7),
+        epoch_event=PERIASTRON,
+        time_scale="JD",
+        frame=NOT_STATED,
+        stars=(
+            Star(
+                "A",
+                Value(0.93, 0.05),
+                Value(0.99, 0.05),
+                Value(5850, 50),
+                spectral_type="dG",
+            ),
+            Star("B", Value(9.62, 0.18), None, None),
+        ),
+        node=Value(97.8, 1.0),
+    ),
+    # Gaia BH2, a red giant (A) and a black hole (B). Table 2, the fit of
+    # Gaia and the paper's velocities. Tp counts from JD 2,457,389. The fit
+    # links the astrometry to the velocities of the giant, so ω is its own.
+    # Read from arXiv v2 of 19 March 2023.
+    ("gaia", "dr3", "5870569352746779008"): Binary(
+        reference="el_badry_2023b",
+        period=Value(1276.7, 0.6),
+        semi_major_axis=Value(4.96, 0.08),
+        axis_unit=AU,
+        eccentricity=Value(0.5176, 0.0009),
+        inclination=Value(34.87, 0.34),
+        arg_periastron=Value(130.9, 0.4),
+        arg_periastron_of=PRIMARY,
+        epoch=Value(2457389.0 + 49.3, 1.4),
+        epoch_event=PERIASTRON,
+        time_scale="JD",
+        frame=NOT_STATED,
+        stars=(
+            Star("A", Value(1.07, 0.19), Value(7.77, 0.25), Value(4604, 87)),
+            Star("B", Value(8.94, 0.34), None, None),
+        ),
+        node=Value(266.9, 0.5),
+    ),
+    # Gaia BH3, a giant (A) and a black hole (B). Table 2, the combined
+    # solution (AstroSpectroSB1), whose ω is the giant's from its velocities.
+    # The paper gives a1 of the giant only, so a stays out. The masses are of
+    # Sect. 3, the star's values of Table 3. Read from arXiv v2, the A&A proof.
+    ("gaia", "dr3", "4318465066420528000"): Binary(
+        reference="panuzzo_2024",
+        period=Value(4253.1, 98.5),
+        semi_major_axis=None,
+        axis_unit=AU,
+        eccentricity=Value(0.7291, 0.0048),
+        inclination=Value(110.580, 0.095),
+        arg_periastron=Value(77.34, 0.76),
+        arg_periastron_of=PRIMARY,
+        epoch=Value(2458177.39, 0.88),
+        epoch_event=PERIASTRON,
+        time_scale="JD_TCB",
+        frame=NOT_STATED,
+        stars=(
+            Star("A", Value(0.76, 0.05), Value(4.936, 0.016), Value(5212, 80)),
+            Star("B", Value(32.70, 0.82), None, None),
+        ),
+        node=Value(136.236, 0.128),
     ),
 }

@@ -102,6 +102,9 @@ class TestCatalogueKind:
     def test_a_held_star_is_a_star(self):
         assert catalogue_kind(f"x-{SYSTEM_ID}", "star") == "star"
 
+    def test_a_black_hole_counts_as_a_star(self):
+        assert catalogue_kind(f"x-{SYSTEM_ID}", "black_hole") == "star"
+
     def test_a_galaxy(self):
         assert catalogue_kind(f"x-{GALAXY_ID}", "galaxy") == "galaxy"
 

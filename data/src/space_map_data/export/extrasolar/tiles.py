@@ -121,6 +121,7 @@ DICTIONARY = frozenset(
         "members.source",
         "members.known.item",
         "tree.class",
+        "star.class_basis",
         "orbit.phase",
         "orbit.centre",
         "orbit.assumed.item",

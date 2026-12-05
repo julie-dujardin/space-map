@@ -68,6 +68,7 @@ _ALWAYS_INDEX = frozenset(
         "star",
         "binary_star",
         "multiple_star",
+        "black_hole",
         "galaxy",
         "planet",
         "exoplanet",

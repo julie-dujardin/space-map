@@ -191,7 +191,9 @@ describe('the System row', () => {
 					url: 'https://example.org/'
 				}
 			],
-			dominant: true
+			dominant: true,
+			classBasis: 'candidate',
+			dark: false
 		});
 		expect((await node(lookup, SYSTEM)).star).toBeNull();
 		// Its radius is the one of its Metadata row.

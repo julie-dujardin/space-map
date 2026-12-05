@@ -92,6 +92,12 @@ describe('extrasolar search hits', () => {
 			object: { ...HOST.object, type: 'pulsar' }
 		});
 		expect(secondaryText(pulsar, resolve)).toBe('pulsar with 1 planet');
+		const hole = toHit({
+			...HOST,
+			planet_count: undefined,
+			object: { ...HOST.object, type: 'black_hole' }
+		});
+		expect(secondaryText(hole, resolve)).toBe('black hole');
 	});
 
 	it('tells the stars and planets of other systems from the rest', () => {
@@ -177,7 +183,7 @@ describe('endpoint search', () => {
 			locales: ['en'],
 			filter:
 				'kind != "group" AND object.type != "galaxy" AND kind != "planet" AND ' +
-				'(object.type NOT IN ["star", "pulsar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "galaxy"] OR object.id = "naif-10")'
+				'(object.type NOT IN ["star", "pulsar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy"] OR object.id = "naif-10")'
 		});
 		expect(hits.map((h) => h.id)).toEqual(['naif-10']);
 	});

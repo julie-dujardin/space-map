@@ -31,6 +31,7 @@ from space_map_data.extrasolar.systems.ingest import (
     held_names,
 )
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
+from space_map_data.extrasolar.systems.pairs import gaia_orbit_inputs
 from space_map_data.extrasolar.systems.planets import PLANETS_INPUT
 from space_map_data.extrasolar.systems.prepare import LEAVES, MEMBER, Inputs
 from space_map_data.extrasolar.tables import CROSS_ID
@@ -972,6 +973,139 @@ class TestHeldStars:
         assert found.orbits.num_rows == 0 and found.held.num_rows == 0
 
 
+GAIA_BH1 = ("gaia", "dr3", "4373465352415301632")
+
+
+def dark_orbit(**values: Any) -> pa.Table:
+    """The elements of an astrometric orbit with no velocities and a dark
+    companion of 9 M☉, through `gaia_orbit_inputs`."""
+    row = KEPLER_16_GAIA | {
+        "nss_solution_type": "Orbital",
+        "m1": 0.93,
+        "m2": None,
+        "fluxratio": None,
+        "combination_method": "ORBITAL_M1",
+        "m1_upper": 0.98,
+        "m2_lower": 9.0,
+        "fluxratio_upper": 0.0,
+        "eccentricity": 0.45,
+        "dr4_source_id": 7,
+    }
+    row = {k: v for k, v in (row | values).items() if k not in ("dark", "black_hole")}
+    table = pa.Table.from_pylist([row])
+    fields = [
+        pa.field(f.name, pa.float64()) if pa.types.is_null(f.type) else f
+        for f in table.schema
+    ]
+    return gaia_orbit_inputs(table.cast(pa.schema(fields)))[1]
+
+
+class TestBlackHoles:
+    """The dark companion of a Gaia orbit is placed by its orbit, and its
+    masses can make it a black hole."""
+
+    def test_a_dark_astrometric_companion_is_drawn(self):
+        found = drawn.draw(
+            gaia_pair((0.93, 9.0)),
+            Inputs(orbit_elements=dark_orbit()),
+            FakeResolver({}, []),
+        )
+        assert found.orbits.num_rows == 1
+        star, companion = found.held.to_pylist()
+        assert star["class"] == "star" and star["class_basis"] is None
+        assert (companion["class"], companion["class_basis"]) == (
+            "black hole",
+            "candidate",
+        )
+        assert companion["mass"] == pytest.approx(9.0)
+        assert companion["references"] == []
+        assert found.counts["black holes, candidate"] == 1
+
+    def test_a_dark_companion_of_a_low_mass_is_a_star(self):
+        found = drawn.draw(
+            gaia_pair((0.93, 0.5)),
+            Inputs(orbit_elements=dark_orbit(m2_lower=0.5)),
+            FakeResolver({}, []),
+        )
+        assert found.held["class"].to_pylist() == ["star", "star"]
+
+    def test_a_paper_confirms_it(self):
+        """El-Badry et al. 2023 gives Gaia BH1 9.62 ± 0.18 M☉ beside a star
+        of 0.93 ± 0.05 M☉: the paper's masses decide, and it is cited."""
+        literature, stars = orbits.read_literature()
+        found = drawn.draw(
+            gaia_pair((0.93, 9.0)),
+            Inputs(
+                catalogue_orbits=literature,
+                catalogue_stars=stars,
+                orbit_elements=dark_orbit(m2_lower=1.0),
+            ),
+            FakeResolver({GAIA_BH1: 20}, []),
+        )
+        companion = found.held.to_pylist()[1]
+        assert (companion["class"], companion["class_basis"]) == (
+            "black hole",
+            "confirmed",
+        )
+        assert companion["mass"] == pytest.approx(9.62)
+        assert companion["references"] == [
+            {"source": orbits.LITERATURE, "reference": "el_badry_2023a"}
+        ]
+
+    def test_a_paper_confirms_a_companion_that_gaia_sees_light_from(self):
+        """A combined solution whose flux ratio can reach 0.12 fails the
+        darkness test: the paper's masses still decide."""
+        literature, stars = orbits.read_literature()
+        found = drawn.draw(
+            gaia_pair((0.93, 9.0)),
+            Inputs(
+                catalogue_orbits=literature,
+                catalogue_stars=stars,
+                orbit_elements=dark_orbit(
+                    combination_method="ORBITAL_SB1_M1",
+                    m2=9.0,
+                    fluxratio=0.05,
+                    fluxratio_upper=0.12,
+                ),
+            ),
+            FakeResolver({GAIA_BH1: 20}, []),
+        )
+        companion = found.held.to_pylist()[1]
+        assert (companion["class"], companion["class_basis"]) == (
+            "black hole",
+            "confirmed",
+        )
+
+    def test_the_star_dominates_and_is_a(self):
+        """The dark companion is heavier, but adds no light and is B."""
+        found = drawn.draw(
+            gaia_pair((0.93, 9.0)),
+            Inputs(orbit_elements=dark_orbit()),
+            FakeResolver({}, []),
+        )
+        assert found.held["dominant"].to_pylist() == [True, False]
+        assert found.held["dark"].to_pylist() == [False, True]
+        assert found.held["letter"].to_pylist() == ["A", "B"]
+
+    def test_a_paper_of_two_stars_overrules_gaia(self):
+        """Kepler-16's paper gives two stars: its dark Gaia companion is a
+        star."""
+        literature, stars = orbits.read_literature()
+        found = drawn.draw(
+            kepler_16(),
+            Inputs(
+                catalogue_orbits=literature,
+                catalogue_stars=stars,
+                orbit_elements=pa.Table.from_pylist(
+                    [KEPLER_16_GAIA | {"dark": True, "black_hole": True}]
+                ),
+            ),
+            FakeResolver({KEPLER_16: 20}, []),
+        )
+        assert found.held["class"].to_pylist() == ["star", "star"]
+        assert found.held["class_basis"].to_pylist() == [None, None]
+
+
 class TestDominant:
     """The first member of a point that dominates its light is marked, by
     the values that the planets' host is compared with."""
@@ -1488,16 +1622,16 @@ class TestHeldClaims:
             ],
             [_entry(), _entry(), _entry(), _entry(), _entry(node=2)],
         )
-        columns = ("member", "number", "tag", "letter", "pair_letter")
+        columns = ("member", "number", "tag", "letter", "pair_letter", "class")
         rows = [
-            (0, 1, "A", "A", False),
+            (0, 1, "A", "A", False, "black hole"),
             # Two stars B in one node.
-            (1, 1, "B", "B", False),
-            (2, 1, "B", "B", False),
+            (1, 1, "B", "B", False, "star"),
+            (2, 1, "B", "B", False, "star"),
             # Nothing of its own names it.
-            (3, 1, None, "C", True),
+            (3, 1, None, "C", True, "star"),
             # Its node has nothing to claim.
-            (4, 2, "A", "A", False),
+            (4, 2, "A", "A", False, "star"),
         ]
         held = pa.Table.from_pylist(
             [dict(zip(columns, row)) for row in rows], schema=drawn.HELD_STARS
@@ -1515,6 +1649,7 @@ class TestHeldClaims:
         claim = ("star-system", "member", "gaia/dr3/30 A")
         assert part["claims"].to_pylist() == [[dict(zip(CROSS_ID.names, claim))]]
         assert part["mint"].to_pylist() == [True]
+        assert part["class"].to_pylist() == ["black hole"]
         assert labels.to_pylist() == ["p30 | A", None, None, None, None]
         assert counts["held stars whose claim another held star makes"] == 2
         assert counts["held stars with nothing to claim"] == 2

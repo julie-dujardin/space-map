@@ -77,6 +77,13 @@ settles nothing. The mass ratio comes from the papers' masses, then the K1
 and K2 of the MSC and SBX, then the Gaia DR3 masses, then OEC's, then the
 MSC's two masses of the pair (sys.tsv).
 
+The second member of a pair is a black hole when its masses pass the rule of
+`constants.stars.black_holes`. A paper that gives both masses decides, as
+papers win, and its black hole is `confirmed`. Else the Gaia masses of a dark
+companion (`dark`) decide, and the black hole is a `candidate`. Its held star
+has the class BLACK_HOLE, a star STAR_CLASS. A dark companion adds no light to
+its point's, and its star takes the letter A.
+
 An orbit is drawn when it has P, a, i and, unless it is circular, ω. a in
 arcsec takes the node's distance, else Kepler's third law gives it from the
 total mass of the papers, Gaia DR3 or OEC; the MSC's masses give only the
@@ -96,6 +103,12 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.constants.stars.black_holes import (
+    BLACK_HOLE,
+    CANDIDATE,
+    CONFIRMED,
+    is_black_hole,
+)
 from space_map_data.extrasolar import frame
 from space_map_data.extrasolar.exoplanets.catalogues import OEC, P_TYPE, larger_error
 from space_map_data.extrasolar.exoplanets.iau import SEEN_BY, drawn_as_star
@@ -177,6 +190,8 @@ STAR_VALUES = (
     "age",
     "spectral_type",
 )
+MASS_ERRORS = ("mass_error_upper", "mass_error_lower")
+STAR_CLASS = "star"
 # A component letter of the WDS and the MSC, and one at the end of a name,
 # after a space or a number ("HD 27028A").
 COMPONENT = re.compile(r"^[A-Z][a-z]?\d?$")
@@ -235,6 +250,8 @@ HELD_STARS = pa.schema(
         ("pair_letter", pa.bool_()),
         # The name that SIMBAD or a planet catalogue gives the star.
         ("own_name", pa.string()),
+        # Its Metadata class: STAR_CLASS, or BLACK_HOLE with its `class_basis`.
+        ("class", pa.string()),
         *((f.name, f.type) for f in SYSTEM_STAR),
     ]
 )
@@ -266,6 +283,10 @@ class _Pair:
     # The MSC's two masses of the pair, first member first, and their codes.
     msc_masses: tuple[float, float] | None = None
     msc_codes: str | None = None
+    # Its Gaia orbit's companion gives no light, and the Gaia masses make it
+    # a black hole (`dark`).
+    dark: bool = False
+    gaia_black_hole: bool = False
 
 
 def _angle(a: float, b: float) -> float:
@@ -283,11 +304,10 @@ def _order(item: Elements) -> tuple:
 
 def _star(row: dict) -> dict:
     """A star of a paper or of OEC, which give no metallicity, log g or age,
-    with the larger error of its radius and of its Teff."""
-    return {
-        name: row.get(name)
-        for name in (*STAR_VALUES, "label", "spectral_type_reference")
-    } | {
+    with the errors of its mass and the larger error of its radius and of its
+    Teff."""
+    names = (*STAR_VALUES, "label", "spectral_type_reference", *MASS_ERRORS)
+    return {name: row.get(name) for name in names} | {
         f"{name}_error": larger_error(
             row.get(f"{name}_error_upper"), row.get(f"{name}_error_lower")
         )
@@ -921,9 +941,12 @@ class Drawer:
         rows = table.take(pa.array(at)).to_pylist()
         for index, key, row in zip(at.tolist(), keys[at].tolist(), rows):
             item = gaia_elements(row, index)
-            if item is None or not self._of_pair(self.point_node[int(key)], item):
+            number = self.point_node[int(key)]
+            if item is None or not self._of_pair(number, item):
                 continue
-            self._add(self.point_node[int(key)], item, False)
+            self._add(number, item, False)
+            pair = self.pairs[number]
+            pair.dark, pair.gaia_black_hole = row["dark"], row["black_hole"]
             if row["nss_solution_type"] in ASTROMETRIC:
                 case = "a relative orbit" if item.a_au else "a photocentre only"
                 self.counts[f"Gaia astrometric orbits on a pair: {case}"] += 1
@@ -1420,6 +1443,13 @@ class Drawer:
             ]
         )
         gaia = self._gaia_masses()
+        black_holes = self._black_holes()
+        # A dark companion adds no light to its point, nor ranks first.
+        dark = set(black_holes) | {
+            pair.second
+            for number, pair in self.pairs.items()
+            if pair.dark and number not in self.outer
+        }
         hosts = set(self.planet_hosts.values())
         planet_entries = self._planet_entries()
         out: dict[str, list] = defaultdict(list)
@@ -1461,6 +1491,14 @@ class Drawer:
             out["tag"].append(tag)
             out["pair_letter"].append(False)
             out["own_name"].append(own)
+            basis, paper = black_holes.get(row, (None, None))
+            out["class"].append(STAR_CLASS if basis is None else BLACK_HOLE)
+            values["class_basis"] = basis
+            cited = {"source": LITERATURE, "reference": paper}
+            if paper and cited not in values["references"]:
+                values["references"].append(cited)
+            if basis is not None:
+                self.counts[f"black holes, {basis}"] += 1
             for name, value in values.items():
                 out[name].append(value)
             own_values = values
@@ -1471,9 +1509,12 @@ class Drawer:
             dominant = (
                 number in self.points
                 and row == self._member_rows(number).start
-                and host_stars.dominates(self._compared(number, gaia))[0]
+                and host_stars.dominates(
+                    [m for m in self._compared(number, gaia) if m.row not in dark]
+                )[0]
             )
             out["dominant"].append(dominant)
+            out["dark"].append(row in dark)
             self.counts["held stars that dominate their point's light"] += dominant
             for record, _ in records:
                 self.record_stars[record] = row
@@ -1497,7 +1538,7 @@ class Drawer:
         for i, row in enumerate(out["member"]):
             if row in self.repeated:
                 out["letter"][i] = None
-        self._pair_letters(out)
+        self._pair_letters(out, dark)
         return pa.table(
             {name: out[name] for name in HELD_STARS.names}, schema=HELD_STARS
         )
@@ -1528,10 +1569,12 @@ class Drawer:
         logger.info("systems: %d members give up a letter", len(repeated))
         return repeated
 
-    def _pair_letters(self, out: dict[str, list]) -> None:
-        """A or B for each held star of a pair with no letter: A for the
-        heavier star by the masses of the stars' own sources, else for the
-        first member, and the other letter when the other member has A or B."""
+    def _pair_letters(self, out: dict[str, list], dark: set[int]) -> None:
+        """A or B for each held star of a pair with no letter: the other
+        letter when the other member has A or B, else A for the heavier star
+        by the masses of the stars' own sources, else for the first member.
+        A pair with a `dark` member row, its second, gives A to its star, as
+        the papers do."""
         at = {row: i for i, row in enumerate(out["member"])}
         given = list(out["letter"])
         members = self.systems.members
@@ -1553,13 +1596,35 @@ class Drawer:
             mine = out["own_mass"][i]
             if theirs in PAIR_LETTERS:
                 letter = PAIR_LETTERS[1 - PAIR_LETTERS.index(theirs)]
-            elif mine is not None and their_mass is not None and mine != their_mass:
-                letter = PAIR_LETTERS[0 if mine > their_mass else 1]
-            else:
+            elif (
+                pair.second in dark or None in (mine, their_mass) or mine == their_mass
+            ):
                 letter = PAIR_LETTERS[0 if row == pair.first else 1]
+            else:
+                letter = PAIR_LETTERS[0 if mine > their_mass else 1]
             out["letter"][i] = letter
             out["pair_letter"][i] = True
             self.counts["held stars with a letter of their pair"] += 1
+
+    def _black_holes(self) -> dict[int, tuple[str, str | None]]:
+        """The basis of each black hole, the second member of a pair, by
+        member row, with the paper that confirms it. A paper that gives both
+        masses decides, also when the Gaia flux ratio fails the darkness test
+        (Gaia BH2 passes it only narrowly). Else the Gaia masses of a dark
+        companion (`dark`) do."""
+        found: dict[int, tuple[str, str | None]] = {}
+        for number, pair in self.pairs.items():
+            if number in self.outer:
+                continue
+            star, companion = pair.stars.get(LITERATURE, ({}, {}))
+            if star.get("mass") and companion.get("mass"):
+                upper = star["mass"] + (star["mass_error_upper"] or 0.0)
+                lower = companion["mass"] - (companion["mass_error_lower"] or 0.0)
+                if is_black_hole(upper, lower):
+                    found[pair.second] = (CONFIRMED, pair.reference)
+            elif pair.gaia_black_hole:
+                found[pair.second] = (CANDIDATE, None)
+        return found
 
     def _gaia_masses(self) -> dict[int, float]:
         """The Gaia DR3 mass of each member of a pair with a Gaia orbit."""

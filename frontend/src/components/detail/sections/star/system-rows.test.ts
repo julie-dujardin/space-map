@@ -317,6 +317,30 @@ describe('a held star', () => {
 	it('has no pair rows before the system loads', () => {
 		expect(section(systemSections(record, held, null), 'orbit')).toBeUndefined();
 	});
+
+	it('grades the class of a black hole by what it rests on', () => {
+		const base = resolvedSystemRecord(A, null);
+		const hole = { ...base, metadata: { ...base.metadata, class: 'black hole', radius: null } };
+		const star = heldValues({ teff: null, spectralType: null, mass: 9.62 });
+		const classRow = (classBasis: string) =>
+			section(
+				systemSections(hole, { ...held, star: { ...star, classBasis } }, null),
+				'classification'
+			)!.rows[0];
+		expect(classRow('candidate')).toMatchObject({
+			label: 'Class',
+			value: 'Black hole',
+			note: 'Candidate',
+			dot: 'bg-amber-400'
+		});
+		expect(classRow('candidate').tooltip).toMatch(/^Classed from the Gaia orbit alone/);
+		expect(classRow('confirmed')).toMatchObject({ note: 'Confirmed', dot: 'bg-emerald-400' });
+	});
+
+	it('shows no class row for a star', () => {
+		const rows = section(systemSections(record, held, null), 'classification')!.rows;
+		expect(entry(rows, 'Class')).toBeUndefined();
+	});
 });
 
 describe('memberFigures', () => {
@@ -338,5 +362,12 @@ describe('memberFigures', () => {
 	it('falls back to the values of a held star', () => {
 		const held = heldValues({ spectralType: 'K', mass: 0.69 });
 		expect(plain(memberFigures({ ...rows[1], held }).what)).toBe('K · 0.69 M☉');
+	});
+
+	it('names a class other than star', () => {
+		const held = heldValues({ spectralType: null, mass: 9.62 });
+		const hole = { ...rows[1], held, class: 'black hole' };
+		expect(plain(memberFigures(hole).what)).toBe('Black hole · 9.62 M☉');
+		expect(plain(memberFigures({ ...hole, class: 'star' }).what)).toBe('9.62 M☉');
 	});
 });

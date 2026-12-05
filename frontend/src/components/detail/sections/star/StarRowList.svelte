@@ -28,6 +28,7 @@
 			tooltip={entry.definition}
 			valueTooltip={entry.tooltip}
 			note={entry.note}
+			dot={entry.dot}
 		/>
 	{/if}
 {/each}

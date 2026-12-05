@@ -82,6 +82,8 @@ export interface StarRowEntry {
 	definition?: string;
 	/** A word on how the value was had: assumed, computed. */
 	note?: string;
+	/** The colour class of a dot before the value that grades it. */
+	dot?: string;
 	/** Objects, linked, in place of the value. */
 	entities?: EntityRef[];
 }
@@ -209,6 +211,7 @@ const CLASS_LABELS: Record<string, () => string> = {
 	'brown dwarf': m.exoplanet_class_brown_dwarf,
 	'binary star': m.star_class_binary_star,
 	'multiple star': m.star_class_multiple_star,
+	'black hole': m.star_class_black_hole,
 	galaxy: m.galaxy_class
 };
 

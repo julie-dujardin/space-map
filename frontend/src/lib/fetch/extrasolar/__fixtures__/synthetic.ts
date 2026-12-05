@@ -260,7 +260,9 @@ function systemTile(dominant: boolean): Uint8Array {
 			column('star.references.short', 'dict', ['Doyle et al. 2011']),
 			column('star.references.title', 'dict', ['A title']),
 			column('star.references.url', 'dict', ['https://example.org/']),
-			column('star.dominant', 'bool', [dominant])
+			column('star.dominant', 'bool', [dominant]),
+			column('star.class_basis', 'dict', ['candidate']),
+			column('star.dark', 'bool', [false])
 		],
 		tileInfoBytes(0, 0, 3)
 	);

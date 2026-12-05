@@ -41,6 +41,8 @@ export interface SystemRow {
 	stars: number | null;
 	/** The values of a held star. */
 	held: HeldStarValues | null;
+	/** The Metadata class of a member node or held star, from the tree. */
+	class: string | null;
 }
 
 /** A host of a system, with its planets. */
@@ -88,6 +90,7 @@ function memberName(system: StarSystem, member: SystemMember, index: number): st
  *  of a member node, one level down. */
 export function systemRows(system: StarSystem, from: number): SystemRow[] {
 	const out: SystemRow[] = [];
+	const classes = new Map(system.root.tree?.map((node) => [node.id, node.class]));
 	const walk = (id: number, depth: number) => {
 		system.nodes.get(id)?.members.forEach((member, index) => {
 			const own = member.id === null ? undefined : system.nodes.get(member.id);
@@ -97,7 +100,8 @@ export function systemRows(system: StarSystem, from: number): SystemRow[] {
 				name: memberName(system, member, index),
 				letter: tileLetter(own?.label, member.inner, member.letter, member.label),
 				stars: member.kind === 'system' ? (own?.stars ?? null) : null,
-				held: own?.star ?? null
+				held: own?.star ?? null,
+				class: (member.id !== null && classes.get(member.id)) || null
 			});
 			if (member.kind === 'system' && member.id !== null) walk(member.id, depth + 1);
 		});

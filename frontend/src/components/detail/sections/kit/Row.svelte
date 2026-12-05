@@ -18,6 +18,9 @@
 		whole?: boolean;
 		/** A word after the value on how it was had: assumed, estimated. */
 		note?: string;
+		/** The colour class of a dot before the value that grades it, as on a
+		 *  stat card. */
+		dot?: string;
 		/** The label is a name, kept as written: "exoplanet.eu". */
 		labelIsName?: boolean;
 		children?: Snippet;
@@ -30,6 +33,7 @@
 		valueTooltip,
 		whole = false,
 		note,
+		dot,
 		labelIsName = false,
 		children
 	}: Props = $props();
@@ -45,6 +49,7 @@
 	{/if}
 </dt>
 <dd class="text-end [overflow-wrap:anywhere] {whole ? 'min-w-max' : 'min-w-0'}">
+	{#if dot}<span class="me-1.5 inline-block size-1.5 rounded-full align-middle {dot}"></span>{/if}
 	{#if children}
 		{@render children()}
 	{:else if valueTooltip && value}

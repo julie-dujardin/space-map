@@ -44,6 +44,7 @@ import {
 	row,
 	rows,
 	spectralType,
+	starClassLabel,
 	starSections,
 	units,
 	type StarRowEntry,
@@ -240,12 +241,40 @@ function positionSection(node: SystemNode): StarSection {
 	return { key: 'position', title: m.star_section_position(), rows: placeRows(node) };
 }
 
+/** What the class of a black hole rests on, graded as a position accuracy is. */
+const CLASS_BASES: Record<string, { label: () => string; tooltip: () => string; dot: string }> = {
+	candidate: {
+		label: m.star_class_candidate,
+		tooltip: m.tooltip_star_class_candidate,
+		dot: 'bg-amber-400'
+	},
+	confirmed: {
+		label: m.star_class_confirmed,
+		tooltip: m.tooltip_star_class_confirmed,
+		dot: 'bg-emerald-400'
+	}
+};
+
+/** The class of a held star whose class has a basis. */
+function classRow(cls: string | null, basis: string | null): StarRowEntry | null {
+	const graded = basis === null ? undefined : CLASS_BASES[basis];
+	if (!cls || !graded) return null;
+	return {
+		label: m.exoplanet_row_class(),
+		value: starClassLabel(cls),
+		note: graded.label(),
+		tooltip: graded.tooltip(),
+		dot: graded.dot
+	};
+}
+
 function heldStarSections(
 	node: SystemNode,
 	star: HeldStarValues,
-	radius: StarRadius | null,
+	record: ExtrasolarRecord,
 	system: StarSystem | null
 ): StarSection[] {
+	const radius = record.metadata.radius;
 	const diameter = diameterRow(radius, null, star.hostRadiusError);
 	const mass =
 		star.mass === null
@@ -257,7 +286,7 @@ function heldStarSections(
 		{
 			key: 'classification',
 			title: m.classification(),
-			rows: rows([type, hostAgeRow(star.age)])
+			rows: rows([classRow(record.metadata.class, star.classBasis), type, hostAgeRow(star.age)])
 		},
 		{
 			key: 'atmosphere',
@@ -286,7 +315,7 @@ export function systemSections(
 	system: StarSystem | null
 ): StarSection[] {
 	if (node.star) {
-		return heldStarSections(node, node.star, record.metadata.radius, system).filter(
+		return heldStarSections(node, node.star, record, system).filter(
 			({ rows, temperature }) => rows.length > 0 || temperature
 		);
 	}
@@ -297,7 +326,8 @@ export function systemSections(
 	].filter(({ rows }) => rows.length > 0);
 }
 
-/** A list row's figures: what the star is, then where it is. */
+/** A list row's figures: what the star is, then where it is. A star's class
+ *  other than `star` comes first. */
 export function memberFigures(row: SystemRow): { what: string; where: string } {
 	const { member, stars, held } = row;
 	const { separation, period } = member;
@@ -305,7 +335,8 @@ export function memberFigures(row: SystemRow): { what: string; where: string } {
 	const code = spectralType(member.spectralType ?? held?.spectralType ?? null);
 	const solar =
 		mass === null ? null : ltrIsolate(`${sigFigures(mass)}\u00a0${m.symbol_solar_mass()}`);
-	const what = stars === null ? [code, solar] : [m.system_star_count({ count: stars })];
+	const kind = row.class && row.class !== 'star' ? starClassLabel(row.class) : null;
+	const what = stars === null ? [kind, code, solar] : [m.system_star_count({ count: stars })];
 	const where = [
 		separation === null ? null : arcseconds(separation),
 		period === null ? null : formatPeriod(period)

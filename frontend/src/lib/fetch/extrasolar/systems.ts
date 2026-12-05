@@ -68,7 +68,7 @@ export interface SystemTreeNode {
 	point: boolean;
 	stars: number;
 	label: string | null;
-	/** Its Metadata class: `star` for a held star. */
+	/** Its Metadata class: `star` or `black hole` for a held star. */
 	class: string | null;
 }
 
@@ -159,6 +159,12 @@ export interface HeldStarValues {
 	/** True for the first member of a point when it dominates the point's
 	 *  light, so that the point's measurements are its own. */
 	dominant: boolean;
+	/** What the class of a black hole rests on: `candidate` (its Gaia orbit)
+	 *  or `confirmed` (a paper's masses). Null for a star. */
+	classBasis: string | null;
+	/** True for a dark companion or a black hole: it has none of its point's
+	 *  light. */
+	dark: boolean;
 }
 
 /** A System row: a point, a resolved system or a held star. */
@@ -310,7 +316,9 @@ function heldStarValues(item: TableRow): HeldStarValues {
 		ageSource: item.text('star.age_source'),
 		spectralTypeSource: item.text('star.spectral_type_source'),
 		references: citations(item, 'star.references'),
-		dominant: item.flag('star.dominant') === true
+		dominant: item.flag('star.dominant') === true,
+		classBasis: item.text('star.class_basis'),
+		dark: item.flag('star.dark') === true
 	};
 }
 

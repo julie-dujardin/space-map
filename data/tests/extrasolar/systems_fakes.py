@@ -279,7 +279,7 @@ def wds_component(
 KEPLER_16 = ("gaia", "dr3", "2133476355197071616")
 # The Gaia DR3 AstroSpectroSB1 orbit of Kepler-16 and its masses, as a DR4
 # row: Campbell elements from its Thiele-Innes A, B, F, G, C, H, and the
-# periastron from J2017.5.
+# periastron from J2017.5, with the flags of `dark.dark_companions`.
 KEPLER_16_GAIA: dict[str, Any] = {
     "solution_id": 4338096422163308546,
     "nss_solution_type": "AstroSpectroSB1",
@@ -298,6 +298,8 @@ KEPLER_16_GAIA: dict[str, Any] = {
     "m1": 0.6708555,
     "m2": 0.18759406,
     "fluxratio": 0.00931033,
+    "dark": False,
+    "black_hole": False,
 }
 ALPHA_CEN_DISTANCE = 1.3384
 

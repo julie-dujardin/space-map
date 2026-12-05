@@ -219,6 +219,17 @@ describe('holdStarSystem', () => {
 		expect(c.absMag).toBe(5);
 	});
 
+	it('gives a dark companion none of the light, however heavy', async () => {
+		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		const nodes = pointPair();
+		nodes.set(HELD_B, held(HELD_B, { mass: 9, dark: true }));
+		const plan = planOf(nodes, [POINT]);
+		await holdStarSystem(scene(bodies, plan).ctx, plan);
+		const [, a, b] = bodies.map((star) => star.extrasolar!);
+		expect(a.absMag).toBeCloseTo(5, 12);
+		expect(b.absMag).toBeNull();
+	});
+
 	it('keeps no light in a point of two', async () => {
 		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
 		const plan = planOf(pointPair(), [POINT]);

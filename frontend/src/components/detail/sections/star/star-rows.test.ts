@@ -971,6 +971,10 @@ describe('the class of a star', () => {
 	it('names a galaxy, whose record a star panel also reads', () => {
 		expect(starClassLabel('galaxy')).toBe('Galaxy');
 	});
+
+	it('names the dark companion of an orbit', () => {
+		expect(starClassLabel('black hole')).toBe('Black hole');
+	});
 });
 
 describe('the identifiers of a galaxy', () => {

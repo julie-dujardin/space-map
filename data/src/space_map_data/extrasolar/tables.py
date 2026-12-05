@@ -297,9 +297,10 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
-# brown dwarf, pulsar, galaxy, globular cluster. A group that is a cluster
-# of galaxies is a "galaxy cluster". The generic "star" and "star cluster" of
-# any source come last.
+# brown dwarf, pulsar, galaxy, globular cluster, or black hole, which only the
+# star systems give a held star. A group that is a cluster of galaxies is a
+# "galaxy cluster". The generic "star" and "star cluster" of any source come
+# last. STAR_SYSTEMS gives the class of a node and of a held star.
 METADATA = TableDef(
     number=None,
     slug="metadata",
@@ -1107,10 +1108,14 @@ SYSTEM_ORBIT = pa.struct(
 # a planet catalogue, with its larger error, also when a paper gives
 # `radius`: a transit host takes it first. V and G are its member's, in mag:
 # the export reads them for the star families, which should not read every
-# member. `dominant` is true for the first member of a point when it
-# dominates the point's light (`host_stars.dominates`): the point's
-# measurements are then its own. The ingest decides it, as the members' own V
-# and mass codes are not in this table.
+# member. `dark` is true for a dark companion of a Gaia orbit and for a black
+# hole: it has none of its point's light. `dominant` is true for the first
+# member of a point when it dominates the point's light
+# (`host_stars.dominates`), dark members left out: the point's measurements
+# are then its own. The ingest decides it, as the members' own V and mass
+# codes are not in this table. `class_basis` is what the class of a black hole
+# rests on (`constants.stars.black_holes`): `candidate` for its Gaia orbit,
+# `confirmed` for a paper's masses, which `references` cites. Null for a star.
 SYSTEM_STAR = pa.struct(
     [
         pa.field("mass", pa.float32()),
@@ -1134,6 +1139,8 @@ SYSTEM_STAR = pa.struct(
         pa.field("v_mag", pa.float32()),
         pa.field("g_mag", pa.float32()),
         pa.field("dominant", pa.bool_()),
+        pa.field("class_basis", pa.string()),
+        pa.field("dark", pa.bool_()),
     ]
 )
 # A node of a whole system, in the root's row.

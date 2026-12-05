@@ -122,6 +122,8 @@ export function heldValues(values: Partial<HeldStarValues> = {}): HeldStarValues
 		spectralTypeSource: 'open-exoplanet-catalogue',
 		references: pairOrbit().references,
 		dominant: false,
+		classBasis: null,
+		dark: false,
 		...values
 	};
 }

@@ -3,11 +3,12 @@ there are, the bytes of their files, and the objects that each source feeds.
 
 An object's kind is what it is, and each ID counts once. A star has its home
 in Point source. A held star has no Point source row and its home in System,
-but it is a star. A node of a star system is no star: a resolved system has
-its home in System, and a point that holds two or more stars in Point source.
-A galaxy has its home in Redshift, a star cluster or an association in
-Population, and a group, a cluster or a supercluster of galaxies in Galaxy
-group.
+but it is a star. `star` also holds the classes white dwarf, brown dwarf,
+pulsar and black hole (a held star): the page counts stellar objects as one
+kind. A node of a star system is no star: a resolved system has its home in
+System, and a point that holds two or more stars in Point source. A galaxy has
+its home in Redshift, a star cluster or an association in Population, and a
+group, a cluster or a supercluster of galaxies in Galaxy group.
 A source feeds an object when one of its values comes from it. Wikidata is
 left out: every object with an item has an object entry, and the main export
 counts the items from the entries.

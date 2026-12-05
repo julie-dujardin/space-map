@@ -47,10 +47,15 @@ from space_map_data.extrasolar.placement import (
 )
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources.literature import LITERATURE
+from space_map_data.extrasolar.systems.dark import DARK_FLAGS
 from space_map_data.extrasolar.systems.elements import GAIA_ELEMENTS
 from space_map_data.extrasolar.systems.msc import MSC_MATCHER
 from space_map_data.extrasolar.systems.nodes import GAIA_DR3, GAIA_ORBITS, MSC_ID
-from space_map_data.extrasolar.systems.pairs import ORBIT_COLUMNS, PAIRS, orbit_pairs
+from space_map_data.extrasolar.systems.pairs import (
+    PAIRS,
+    SYSTEM_ORBIT_COLUMNS,
+    gaia_orbit_inputs,
+)
 from space_map_data.extrasolar.systems.parallax import veto_error
 from space_map_data.extrasolar.systems.planets import (
     HOST_COLUMNS,
@@ -523,17 +528,17 @@ def registry_planets(
 
 def registry_orbits(registry: Registry) -> tuple[pa.Table, pa.Table]:
     """The PAIRS of the Gaia orbits of the registry's table 2, and their
-    GAIA_ELEMENTS, row for row."""
-    elements = [name for name in GAIA_ELEMENTS if name not in ORBIT_COLUMNS]
-    columns = ["id", *ORBIT_COLUMNS, *elements]
+    GAIA_ELEMENTS and DARK_FLAGS, row for row (`gaia_orbit_inputs`)."""
+    columns = ["id", *SYSTEM_ORBIT_COLUMNS]
     tables = [
         table
         for region in registry.table_regions("binary-orbit")
         if (table := registry.read_table("binary-orbit", region, columns)) is not None
     ]
     if not tables:
-        empty = pa.table({name: pa.array([], pa.float64()) for name in GAIA_ELEMENTS})
+        names = [*GAIA_ELEMENTS, *DARK_FLAGS]
+        empty = pa.table({name: pa.array([], pa.float64()) for name in names})
         return PAIRS.empty_table(), empty
     rows = pa.concat_tables(tables)
-    pairs = rows.select(["id", *ORBIT_COLUMNS]).rename_columns(["key", *ORBIT_COLUMNS])
-    return orbit_pairs(pairs), rows.select(list(GAIA_ELEMENTS))
+    names = ["key" if name == "id" else name for name in rows.column_names]
+    return gaia_orbit_inputs(rows.rename_columns(names))

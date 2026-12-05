@@ -216,9 +216,10 @@ function absoluteAt(node: SystemNode, apparent: number | null): number | null {
 }
 
 /** The light, colour and size of the two members of a pair. A point splits
- *  its light over all its stars. The result is the share of a point's light
- *  that its stars on no orbit keep. `insidePoints` holds the absolute G of
- *  each node inside a point, which its stars split. */
+ *  its light over all its stars but the dark ones, which draw at the limit:
+ *  a black hole's mass would take all of it. The result is the share of a
+ *  point's light that its stars on no orbit keep. `insidePoints` holds the
+ *  absolute G of each node inside a point, which its stars split. */
 function describeMembers(
 	ctx: ContextManager,
 	plan: StarSystemPlan,
@@ -239,7 +240,16 @@ function describeMembers(
 	});
 	const total = node.point ? (primary?.absMag ?? null) : (insidePoints.get(node.id) ?? null);
 	const masses = members.map((m, i) => values[i]?.mass ?? m.mass);
-	const light = inPoint ? splitLight(total, magnitudes, masses) : magnitudes;
+	const lit = members.flatMap((_, i) => (values[i]?.dark ? [] : [i]));
+	const split = inPoint
+		? splitLight(
+				total,
+				lit.map((i) => magnitudes[i]),
+				lit.map((i) => masses[i])
+			)
+		: lit.map((i) => magnitudes[i]);
+	const light: (number | null)[] = members.map(() => null);
+	lit.forEach((i, k) => (light[i] = split[k]));
 	for (const i of [orbit.first, orbit.second]) {
 		const member = members[i];
 		if (inPoint && member.kind === 'system') insidePoints.set(member.id!, light[i]);

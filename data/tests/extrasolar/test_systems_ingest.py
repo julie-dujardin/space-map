@@ -39,8 +39,9 @@ from space_map_data.extrasolar.systems.msc import msc_nodes
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import msc_orbits
 from space_map_data.extrasolar.systems.pairs import (
-    ORBIT_COLUMNS,
+    SYSTEM_ORBIT_COLUMNS,
     el_badry_pairs,
+    gaia_orbit_inputs,
     orbit_pairs,
 )
 from space_map_data.extrasolar.systems.parallax import IN_CLUSTER
@@ -1980,13 +1981,13 @@ class TestDr4Orbits:
                 "dr4_source_id": pa.array([7, big], pa.int64()),
                 **{
                     name: pa.nulls(2, BINARY_ORBIT.schema.field(name).type)
-                    for name in ORBIT_COLUMNS
+                    for name in SYSTEM_ORBIT_COLUMNS
                 },
             }
         )
-        pairs, dr4_ids = systems_ingest.gaia_orbit_inputs(gaia)
-        assert dr4_ids.tolist() == [7, big]
+        pairs, elements = gaia_orbit_inputs(gaia)
         assert pairs["system"].to_pylist() == ["7", str(big)]
+        assert elements.num_rows == 2
 
     def test_a_dr4_orbit_names_its_system_by_its_dr4_id(self):
         pairs = orbit_pairs(

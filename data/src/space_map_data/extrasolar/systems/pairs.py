@@ -22,6 +22,12 @@ from space_map_data.extrasolar.sources.gaia_orbits import (
     ASTROMETRIC,
     ECLIPSING,
 )
+from space_map_data.extrasolar.systems.dark import (
+    DARK_COLUMNS,
+    DARK_FLAGS,
+    dark_companions,
+)
+from space_map_data.extrasolar.systems.elements import GAIA_ELEMENTS
 from space_map_data.extrasolar.systems.nodes import (
     ASTROMETRIC_ORBIT,
     EL_BADRY,
@@ -88,6 +94,10 @@ EL_BADRY_COLUMNS = [
 ]
 # The Gaia orbit columns that the builder reads.
 ORBIT_COLUMNS = ("nss_solution_type", "period", "eccentricity", "m1", "m2")
+# The table-2 columns of an orbit that the systems read.
+SYSTEM_ORBIT_COLUMNS = tuple(
+    dict.fromkeys((*ORBIT_COLUMNS, *GAIA_ELEMENTS, *DARK_COLUMNS))
+)
 
 
 def _column(table: pa.Table, name: str, kind: pa.DataType) -> pa.Array:
@@ -163,6 +173,14 @@ def _family_known(types: pa.Array) -> pa.Array:
     known[np.isin(values, sorted(ASTROMETRIC))] = ASTROMETRIC_ORBIT
     known[np.isin(values, sorted(ECLIPSING))] = ECLIPSING_KNOWN
     return pa.array(known, pa.string())
+
+
+def gaia_orbit_inputs(rows: pa.Table) -> tuple[pa.Table, pa.Table]:
+    """The PAIRS of Gaia orbit rows (`dr4_source_id` or `key`, and
+    SYSTEM_ORBIT_COLUMNS), and their GAIA_ELEMENTS and DARK_FLAGS, row for
+    row. A dark companion takes its mass and flux ratio (`dark`)."""
+    rows = dark_companions(rows)
+    return orbit_pairs(rows), rows.select([*GAIA_ELEMENTS, *DARK_FLAGS])
 
 
 def orbit_pairs(rows: pa.Table) -> pa.Table:

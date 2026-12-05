@@ -37,6 +37,7 @@ import pyarrow.parquet as pq
 
 from space_map_data.constants.galaxies import literature as galaxy_literature
 from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
+from space_map_data.constants.stars.black_holes import BLACK_HOLE
 from space_map_data.constants.stars.literature import (
     DISTANCES,
     RADII,
@@ -113,7 +114,8 @@ GALAXY_TYPE = "galaxy"
 STAR_CLUSTER_TYPE = "star_cluster"
 GALAXY_GROUP_TYPE = "galaxy_group"
 # The type of an entry whose class is no star's.
-_TYPES = {**SYSTEM_TYPES, galaxies.CLASS: GALAXY_TYPE}
+BLACK_HOLE_TYPE = "black_hole"
+_TYPES = {**SYSTEM_TYPES, galaxies.CLASS: GALAXY_TYPE, BLACK_HOLE: BLACK_HOLE_TYPE}
 # The type of an entry by its home table, for the classes of these tables.
 _TABLE_TYPES = {
     POPULATION_TABLE: STAR_CLUSTER_TYPE,

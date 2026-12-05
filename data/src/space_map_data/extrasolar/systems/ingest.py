@@ -82,7 +82,6 @@ from space_map_data.extrasolar.systems.drawn import (
     draw,
     scene,
 )
-from space_map_data.extrasolar.systems.elements import GAIA_ELEMENTS
 from space_map_data.extrasolar.systems.msc import (
     MSC_MATCHER,
     read_msc,
@@ -97,11 +96,7 @@ from space_map_data.extrasolar.systems.nodes import (
     WDS_ID,
 )
 from space_map_data.extrasolar.systems.orbits import read_orbits
-from space_map_data.extrasolar.systems.pairs import (
-    ORBIT_COLUMNS,
-    orbit_pairs,
-    read_el_badry,
-)
+from space_map_data.extrasolar.systems.pairs import gaia_orbit_inputs, read_el_badry
 from space_map_data.extrasolar.systems.planets import (
     PLANETS_INPUT,
     host_columns,
@@ -176,13 +171,10 @@ SYSTEMS = Source(
 SYSTEM_CLAIMS = "star-system"
 PRIMARY_CLAIM = (SYSTEM_CLAIMS, "primary")
 HELD_CLAIM = (SYSTEM_CLAIMS, "member")
-HELD_CLASS = "star"
 EXAMPLES = 20
 # The catalogues beside Gaia DR3 that the builder looks up.
 LINKED = tuple(pair for pair in OBJECT_CATALOGUES if pair != GAIA_DR3)
 GAIA_DR4_LINKS = (GAIA_DR4.catalogue, GAIA_DR4.release)
-# The table-2 columns of an orbit that the systems read.
-SYSTEM_ORBIT_COLUMNS = tuple(dict.fromkeys((*ORBIT_COLUMNS, *GAIA_ELEMENTS)))
 
 # The Point source columns that the facts read.
 FACT_COLUMNS = frozenset(
@@ -1275,7 +1267,7 @@ def _held_rows(
                 pa.list_(CROSS_ID),
             ),
             "name": pa.array(row_names, pa.string()).take(pick),
-            "class": pa.array([HELD_CLASS] * n, pa.string()),
+            "class": held["class"].take(pick),
             "match_ra": pa.array(ra[valid]),
             "match_dec": pa.array(dec[valid]),
             "match_mag": pa.array(mags, pa.float32(), from_pandas=True).take(pick),
@@ -1650,7 +1642,7 @@ def _with_held(
             "depth": pc.add(nodes["depth"].take(at), 1).cast(pa.int16()),
             "point": pa.array(np.zeros(n, bool)),
             "stars": pa.array(np.ones(n, np.int32)),
-            "class": pa.array([HELD_CLASS] * n, pa.string()),
+            "class": held["class"].filter(pa.array(keep)),
             "primary": pa.array(np.zeros(n, np.int64)),
             "ra": nodes["ra"].take(at),
             "dec": nodes["dec"].take(at),
@@ -1852,13 +1844,6 @@ def _latest(ids: np.ndarray, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return ids[last], keys[last]
 
 
-def gaia_orbit_inputs(gaia: pa.Table) -> tuple[pa.Table, np.ndarray]:
-    """The PAIRS of `GaiaReader.system_orbits` rows, and the DR4 id of each
-    row."""
-    dr4 = gaia["dr4_source_id"].to_numpy()
-    return orbit_pairs(gaia.select(["dr4_source_id", *ORBIT_COLUMNS])), dr4
-
-
 def read_inputs(
     run: IngestRun,
     simbad_list: SimbadList,
@@ -1869,7 +1854,7 @@ def read_inputs(
     """The tree sources, the Gaia orbits and the planets of the run."""
     index = SimbadIndex.build(simbad_list)
     gaia = reader.system_orbits()
-    orbits, orbit_dr4_ids = gaia_orbit_inputs(gaia)
+    orbits, orbit_elements = gaia_orbit_inputs(gaia)
     catalogue_orbits, catalogue_stars = read_orbits()
     inputs = Inputs(
         msc=read_msc(),
@@ -1882,10 +1867,10 @@ def read_inputs(
         wds=WdsCatalogue.read(),
         el_badry=read_el_badry(),
         orbits=orbits,
-        orbit_dr4_ids=orbit_dr4_ids,
+        orbit_dr4_ids=gaia["dr4_source_id"].to_numpy(),
         planets=run_planets(run, prepared, hub),
         clusters=cluster_members(),
-        orbit_elements=gaia.select(list(GAIA_ELEMENTS)),
+        orbit_elements=orbit_elements,
         catalogue_orbits=catalogue_orbits,
         catalogue_stars=catalogue_stars,
     )
