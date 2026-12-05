@@ -1,7 +1,7 @@
 import numpy as np
 import pyarrow as pa
 
-from space_map_data.utils.arrays import find_sorted, floats, map_sorted
+from space_map_data.utils.arrays import find_sorted, floats, map_sorted, unique_sorted
 
 SORTED = np.array([3, 7, 9], np.int64)
 
@@ -22,6 +22,13 @@ class TestSorted:
         empty = SORTED[:0]
         assert map_sorted(empty, empty, keys, keys).tolist() == keys.tolist()
         assert map_sorted(empty, empty, keys, 0).tolist() == [0] * 4
+
+
+def test_unique_sorted_is_np_unique():
+    values = np.array([9, -2, 7, 9, 3, -2, 7], np.int64)
+    assert unique_sorted(values).tolist() == np.unique(values).tolist()
+    assert unique_sorted(values[:1]).tolist() == [9]
+    assert unique_sorted(values[:0]).dtype == np.int64
 
 
 def test_floats_fill_nulls_with_nan():

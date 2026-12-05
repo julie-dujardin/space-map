@@ -9,6 +9,13 @@ def floats(table: pa.Table, name: str) -> np.ndarray:
     return table[name].cast(pa.float64()).fill_null(np.nan).to_numpy()
 
 
+def unique_sorted(values: np.ndarray) -> np.ndarray:
+    """`np.unique(values)` by a sort. np.unique hashes since numpy 2.3, which
+    is ~15× slower on a million or more int64 keys."""
+    found = np.sort(values)
+    return found[np.r_[True, found[1:] != found[:-1]]] if found.size else found
+
+
 def find_sorted(sorted_keys: np.ndarray, keys: np.ndarray) -> np.ndarray:
     """The position of each of `keys` in `sorted_keys`, -1 where missing."""
     if not sorted_keys.size:

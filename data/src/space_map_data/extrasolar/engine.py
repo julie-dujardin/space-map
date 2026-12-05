@@ -151,7 +151,7 @@ from space_map_data.extrasolar.tables import (
     TableDef,
     merge_by_source_order,
 )
-from space_map_data.utils.arrays import find_sorted, floats, map_sorted
+from space_map_data.utils.arrays import find_sorted, floats, map_sorted, unique_sorted
 from space_map_data.utils.files import write_parquet
 from space_map_data.utils.paths import PROJECT_ROOT, REGISTRY_BACKUP_DIR, REGISTRY_ROOT
 
@@ -737,7 +737,7 @@ class _View:
     xids: pa.Table
     # Keys whose ID is retired.
     dead: np.ndarray
-    # Sorted by cell. Empty for a source without a matcher.
+    # Sorted by cell. Empty unless `_view` reads them for matching.
     candidates: pa.Table
 
     def of(self, catalogue: str, release: str) -> pa.Table:
@@ -1249,9 +1249,9 @@ class IngestRun:
 
     def _dead(self, keys: np.ndarray, region: int, states: IdStates) -> np.ndarray:
         """The keys whose ID is retired. `states` are those of `region`."""
-        keys = np.unique(keys)
+        keys = unique_sorted(keys)
         # An alias can lead to an ID in another region.
-        regions = np.unique(key_region(keys)).tolist()
+        regions = unique_sorted(key_region(keys)).tolist()
         if regions != [region]:
             states = self.registry.id_states(regions)
         dead = states.has_status(keys, RETIRED)
@@ -1314,9 +1314,9 @@ class IngestRun:
         self._run_cache_rows = _evict(self._run_cache, self._run_cache_rows)
         return entry
 
-    def _view(self, state: PassState, regions: Iterable[int]) -> _View:
-        # Only a matcher reads the candidates.
-        matching = state.source.matcher is not None
+    def _view(self, state: PassState, regions: Iterable[int], matching: bool) -> _View:
+        """Without `matching`, the candidates are empty: only `_pairs` reads
+        them, and they take a quarter of the time of a registry region."""
         xids, candidates, shapes, dead = [], [], [], []
         for region in regions:
             reg_xids, reg_candidates, reg_dead = self._registry_region(region, matching)
@@ -1562,7 +1562,11 @@ class IngestRun:
         if pc.count(ids).as_py() != pc.count_distinct(ids).as_py():
             raise ValueError(f"{source.name}: a catalogue id is in the input twice")
         # A source that is not permanent looked up its claims in `_settle`.
-        view = self._view(state, self._hood(region)) if source.permanent else None
+        view = (
+            self._view(state, self._hood(region), matching=False)
+            if source.permanent
+            else None
+        )
 
         if view is not None and not source.labels:
             keys, dead = view.lookup(source.catalogue, source.release, ids)
@@ -1613,12 +1617,15 @@ class IngestRun:
             for kind in (CLAIM_DIR, MOVE_DIR)
         )
         has_links = bool(pc.sum(pc.list_value_length(rows["links"])).as_py())
+        matching = source.matcher is not None
+        # `_resolve_claims` read the view of every region already, so it is
+        # read again only where a link or a free row needs it.
         view = None
-        if source.permanent and (has_links or source.matcher is not None):
-            view = self._view(state, self._hood(region))
+        if source.permanent and has_links:
+            view = self._view(state, self._hood(region), matching)
 
         link_hit = np.zeros(rows.num_rows, bool)
-        if view is not None and has_links:
+        if view is not None:
             link_hit, link_misses = self._links(state, region, view, rows, keys, mints)
             state.counts["by_link"] += int(link_hit.sum())
             if link_misses is not None:
@@ -1627,21 +1634,19 @@ class IngestRun:
                 misses = pa.concat_tables(found)
         free = np.flatnonzero(keys == 0)
         deferred = np.zeros(0, np.int64)
-        if (
-            free.size
-            and view is not None
-            and source.matcher is not None
-            and view.candidates.num_rows
-        ):
-            found = [table for table in (misses, moves) if table is not None]
-            deferred = self._pairs(
-                state,
-                region,
-                view,
-                rows,
-                free,
-                pa.concat_tables(found) if found else None,
-            )
+        if free.size and source.permanent and matching:
+            if view is None:
+                view = self._view(state, self._hood(region), matching)
+            if view.candidates.num_rows:
+                found = [table for table in (misses, moves) if table is not None]
+                deferred = self._pairs(
+                    state,
+                    region,
+                    view,
+                    rows,
+                    free,
+                    pa.concat_tables(found) if found else None,
+                )
         fresh = np.setdiff1d(free, deferred)
         keys[fresh] = self._new_objects(state, region, rows, fresh, "0")
 
@@ -2137,7 +2142,7 @@ class IngestRun:
             claims = rows["claims"].combine_chunks()
             if not pc.sum(pc.list_value_length(claims)).as_py():
                 continue
-            view = self._view(state, self._hood(region))
+            view = self._view(state, self._hood(region), matching=False)
             _, parent, hit, _ = self._claim_hits(source, view, claims)
             state.hits[region] = hit
             targets: dict[int, set[int]] = defaultdict(set)
@@ -2227,7 +2232,7 @@ class IngestRun:
         hood = self._hood(region)
         reach = set(sky.regions_of_ranges(low, high))
         if not reach <= set(hood):
-            view = self._view(state, sorted(reach | set(hood)))
+            view = self._view(state, sorted(reach | set(hood)), matching=True)
         candidates = view.candidates
         cells = candidates["fine"].to_numpy()
         pair_row, pair_cand = _in_ranges(row, low, high, cells, np.arange(cells.size))
