@@ -16,6 +16,7 @@ import { sameTrail } from '../oracle';
 import { FIXED, GM, START, ZONES, kmScene } from '../scenarios';
 import { buildChunks, chebyshevSub, tdbJdToEt, type Vec3 } from '../synthetic';
 import { DIR, fixedBodies, init, openFor } from '../data-kit';
+import { ProbeTrail, type TrailRequest } from '#lib/fetch/position/probes/trail.ts';
 import type { ProbeLineState } from '#lib/scene/objects/trail/probe-line.ts';
 import type { Camera, FixedBody, TrailWorld } from '../world';
 
@@ -38,14 +39,17 @@ function bob(et: number): Vec3 {
 }
 
 /** Play `frames` frames of `per` days from where `world` is and time the
- *  trail's `window()`. */
+ *  trail's `window()`: per frame, per rebuild, and for a fresh build of the
+ *  last request (median of 5). */
 async function play(world: TrailWorld, id: string, per: number, frames: number) {
 	const line = world.bodyObjects.get(id)!.trail!;
 	const st = line.userData.probeLine as ProbeLineState;
 	const pt = world.bodyObjects.get(id)!.body.probeTrail!;
 	const inner = pt.window.bind(pt);
 	let ms = 0;
+	let asked: TrailRequest | null = null;
 	pt.window = (req) => {
+		asked = req;
 		const a = performance.now();
 		const w = inner(req);
 		ms += performance.now() - a;
@@ -63,7 +67,21 @@ async function play(world: TrailWorld, id: string, per: number, frames: number) 
 		if (k % 10 === 0 && !sameTrail(readProbeTrail(world, id)!, redrawUngated(world, id)!)) differ++;
 	}
 	pt.window = inner;
-	return { ms: ms / frames, rebuilds, differ };
+	// A new trail over the same store builds from the finest tolerance.
+	const fresh: number[] = [];
+	for (let i = 0; i < 5; i++) {
+		const a = performance.now();
+		new ProbeTrail(id, world.store).window(asked!);
+		fresh.push(performance.now() - a);
+	}
+	fresh.sort((x, y) => x - y);
+	return {
+		ms: ms / frames,
+		perRebuild: ms / Math.max(1, rebuilds),
+		fresh: fresh[2],
+		rebuilds,
+		differ
+	};
 }
 
 describe('a capped window under play', () => {
@@ -105,13 +123,15 @@ describe('a capped window under play', () => {
 		process.stdout.write(
 			`[capped-play ${label}] scale ${first.scale}/${first.viewScale}, ${first.verts.length} verts, ` +
 				`${(jd0 - first.verts[first.verts.length - 1].jd).toFixed(1)} d; window() ${r.ms.toFixed(2)} ms/frame, ` +
+				`${r.perRebuild.toFixed(1)} ms/rebuild against ${r.fresh.toFixed(1)} fresh, ` +
 				`${r.rebuilds} rebuilds in 120 frames, ${r.differ} of 12 checks differ from a fresh window\n`
 		);
 		expect(first.scale, 'over the budget at the base tolerance').toBeGreaterThan(1);
 		expect.soft(r.differ, 'I6: frames differing from a fresh window').toBe(0);
 		expect.soft(r.rebuilds, 'rebuilds in 120 frames').toBeLessThan(60);
-		// A rebuild at its own step costs a few ms; from the finest, tens.
-		expect.soft(r.ms, 'ms of window() per frame').toBeLessThan(2);
+		// A rebuild at its own step costs a tenth of one from the finest. A
+		// ratio, since a shared CI runner is several times slower.
+		expect.soft(r.perRebuild / r.fresh, 'a rebuild as a share of a fresh build').toBeLessThan(0.3);
 	});
 });
 

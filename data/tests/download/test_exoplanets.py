@@ -531,6 +531,9 @@ class TestInputReader:
     def _downloader(self, monkeypatch, tmp_path: Path) -> ExoplanetGaiaDownloader:
         out = tmp_path / "gaia"
         monkeypatch.setattr(gaia, "OUT_DIR", out)
+        columns = tmp_path / "dr4_columns.json"
+        columns.write_text("{}")
+        monkeypatch.setattr(gaia_named, "DR4_COLUMNS_FILE", columns)
         monkeypatch.setattr(ExoplanetGaiaDownloader, "inputs", (tmp_path / "ids.csv",))
         downloader = ExoplanetGaiaDownloader(_answer(200, ""))
         (tmp_path / "ids.csv").write_text("Gaia DR3 5")
