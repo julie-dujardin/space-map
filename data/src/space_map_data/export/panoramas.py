@@ -50,6 +50,9 @@ ASSET_DIR = "panoramas"
 INDEX_FILE = "panoramas.json"
 # Timeline cards show the observed strip at thumbnail size.
 PREVIEW_WIDTH = 512
+# Threads reading the panoramas' metadata files: each a small read, latency-bound
+# on the NAS mount.
+_READ_WORKERS = 16
 
 
 class Product(NamedTuple):
@@ -174,23 +177,28 @@ def load_panoramas(
         for path in sorted(derived_dir.glob("*/catalog.json"))
     ]
     skipped: Counter[str] = Counter()
-    total = sum(len(items) for _, items in catalogs)
-    with tqdm(total=total, desc="Panoramas", unit="pano") as progress:
-        for _, items in catalogs:
-            for item in items:
-                progress.update(1)
-                meta_path = derived_dir / item["metadata"]
-                meta = orjson.loads(meta_path.read_bytes())
-                reason = _skip_reason(meta)
-                if reason:
-                    skipped[reason] += 1
-                    logger.debug("Panorama %s not exported: %s", meta.get("id"), reason)
-                    continue
-                folder = meta_path.parent
-                preview = folder / meta["preview"] if meta.get("preview") else None
-                by_body.setdefault(meta["body_id"], []).append(
-                    Product(_entry(meta), folder / meta["image"], preview)
-                )
+    meta_paths = [
+        derived_dir / item["metadata"] for _, items in catalogs for item in items
+    ]
+    with (
+        ThreadPoolExecutor(_READ_WORKERS) as pool,
+        tqdm(total=len(meta_paths), desc="Panoramas", unit="pano") as progress,
+    ):
+        for meta_path, raw in zip(
+            meta_paths, pool.map(Path.read_bytes, meta_paths), strict=True
+        ):
+            progress.update(1)
+            meta = orjson.loads(raw)
+            reason = _skip_reason(meta)
+            if reason:
+                skipped[reason] += 1
+                logger.debug("Panorama %s not exported: %s", meta.get("id"), reason)
+                continue
+            folder = meta_path.parent
+            preview = folder / meta["preview"] if meta.get("preview") else None
+            by_body.setdefault(meta["body_id"], []).append(
+                Product(_entry(meta), folder / meta["image"], preview)
+            )
     for body_id, entries in by_body.items():
         entries.sort(key=lambda p: (p.entry.get("mission", ""), p.entry["time"]))
         unique, repeats = _dedupe(entries)
@@ -203,7 +211,10 @@ def load_panoramas(
     by_body = {body_id: entries for body_id, entries in by_body.items() if entries}
     exported = sum(len(v) for v in by_body.values())
     logger.info(
-        "Panoramas: %d of %d exported across %d bodies", exported, total, len(by_body)
+        "Panoramas: %d of %d exported across %d bodies",
+        exported,
+        len(meta_paths),
+        len(by_body),
     )
     for reason, count in skipped.most_common():
         logger.info("  %6d skipped: %s", count, reason)

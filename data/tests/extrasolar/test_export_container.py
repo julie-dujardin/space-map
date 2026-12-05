@@ -174,13 +174,16 @@ class TestContainer:
         written = container.write(tmp_path, "a/b.bin.gz", payload)
         path = tmp_path / "a" / "b.bin.gz"
         assert gzip.decompress(path.read_bytes()) == payload
-        container.patch_token(path, "0123456789abcdef")
+        container.patch_token(tmp_path, written, "0123456789abcdef")
         patched = gzip.decompress(path.read_bytes())
         assert patched[8:24] == b"0123456789abcdef"
         assert patched[24:] == payload[24:]
-        assert container.read(path).token == "0123456789abcdef"
-        with pytest.raises(container.FormatError):
-            container.patch_token(path, "fedcba9876543210")
+        assert path.read_bytes() == container.gzip_payload(
+            payload[:8] + b"0123456789abcdef" + payload[24:]
+        )
+        # From the zero-token CRC, so a second patch gives a valid file too.
+        container.patch_token(tmp_path, written, "fedcba9876543210")
+        assert container.read(path).token == "fedcba9876543210"
         assert written.rows == 3
 
     def test_token_ignores_order_and_follows_bytes(self, tmp_path):

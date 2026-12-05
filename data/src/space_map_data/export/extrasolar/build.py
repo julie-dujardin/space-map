@@ -1219,20 +1219,19 @@ def _build_tree[J](
     return TreeResult(tree, nodes, files, counts)
 
 
-def _patch_job(job: tuple[Path, str, list[str]]) -> int:
-    root, token, paths = job
-    for path in paths:
-        container.patch_token(root / path, token)
-    return len(paths)
+def _patch_job(job: tuple[Path, str, list[Written]]) -> int:
+    root, token, files = job
+    for item in files:
+        container.patch_token(root, item, token)
+    return len(files)
 
 
 def _patch(root: Path, groups: dict[str, list[Written]], workers: int) -> dict:
     tokens = {name: container.token_of(files) for name, files in groups.items()}
     jobs = []
     for name, files in groups.items():
-        paths = [item.path for item in files]
-        for at in range(0, len(paths), 5000):
-            jobs.append((root, tokens[name], paths[at : at + 5000]))
+        for at in range(0, len(files), 5000):
+            jobs.append((root, tokens[name], files[at : at + 5000]))
     _run(workers, _patch_job, jobs, "tokens")
     return tokens
 

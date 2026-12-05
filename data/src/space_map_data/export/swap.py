@@ -94,7 +94,7 @@ def publish[I, K](
         files = write_files(staging, inputs)
         token = container.token_of(list(files.values()))
         for written in files.values():
-            container.patch_token(staging / written.path, token)
+            container.patch_token(staging, written, token)
         metadata = metadata_of(files, token, inputs)
         (staging / METADATA_FILE).write_text(json.dumps(metadata, indent=1))
         swap(live, staging, old)

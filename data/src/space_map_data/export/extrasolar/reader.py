@@ -9,6 +9,9 @@ its target. The mask names the other tables with a row, at the same cell.
 
 import gzip
 import json
+from collections import deque
+from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,6 +29,10 @@ from space_map_data.extrasolar.tables import METADATA
 
 class TokenMismatch(Exception):
     pass
+
+
+# Files in flight in `ExportReader._read_all`.
+READ_AHEAD = 8
 
 
 @dataclass
@@ -81,6 +88,18 @@ class ExportReader:
             raise TokenMismatch(f"{path}: token {file.token}, expected {token}")
         return file
 
+    def _read_all(self, paths: list[str], token: str) -> Iterator[Container]:
+        """`read` of each of `paths`, in order, READ_AHEAD files ahead in
+        threads: one at a time, NFS latency dominates."""
+        with ThreadPoolExecutor(READ_AHEAD) as pool:
+            pending: deque[Future[Container]] = deque()
+            for path in paths:
+                pending.append(pool.submit(self.read, path, token))
+                if len(pending) > READ_AHEAD:
+                    yield pending.popleft().result()
+            while pending:
+                yield pending.popleft().result()
+
     def split(self, slug: str) -> Split:
         if slug not in self._splits:
             entry = self.metadata["tables"][slug]
@@ -117,8 +136,11 @@ class ExportReader:
         for id_, leaf in zip(ids, leaves.tolist()):
             by_leaf.setdefault(leaf, []).append(id_)
         out: dict[int, dict] = {}
-        for leaf, wanted in by_leaf.items():
-            tile = self.leaf(slug, leaf)
+        tiles_read = self._read_all(
+            [self._leaf_path(slug, leaf) for leaf in by_leaf],
+            self.metadata["tables"][slug]["token"],
+        )
+        for wanted, tile in zip(by_leaf.values(), tiles_read, strict=True):
             found = tile.numpy("id")
             if found.size == 0:
                 continue

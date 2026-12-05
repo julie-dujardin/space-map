@@ -34,6 +34,7 @@ payload hash of the token leaves out, and the token is written in afterwards.
 import gzip
 import hashlib
 import json
+import os
 import struct
 import zlib
 from collections.abc import Mapping
@@ -403,6 +404,10 @@ class Written:
     digest: bytes
     rows: int
     size: int
+    # CRC-32 and length of the zero-token payload, for `patch_token`. A file
+    # that takes no patch, such as a JSON file, leaves them 0.
+    crc: int = 0
+    length: int = 0
 
 
 def write(root: Path, path: str, payload: bytes) -> Written:
@@ -414,7 +419,14 @@ def write(root: Path, path: str, payload: bytes) -> Written:
     data = gzip_payload(payload)
     target.write_bytes(data)
     rows = HEADER.unpack_from(payload)[5]
-    return Written(path, hashlib.sha256(payload).digest(), rows, len(data))
+    return Written(
+        path,
+        hashlib.sha256(payload).digest(),
+        rows,
+        len(data),
+        zlib.crc32(payload),
+        len(payload),
+    )
 
 
 def token_of(files: list[Written]) -> str:
@@ -425,26 +437,24 @@ def token_of(files: list[Written]) -> str:
     return digest.hexdigest()[:TOKEN_SIZE]
 
 
-def patch_token(path: Path, token: str) -> None:
-    """Write `token` into a file that has a zero token.
+def patch_token(root: Path, item: Written, token: str) -> None:
+    """Write `token` into the file `item` under `root`.
 
-    CRC-32 is affine, so the new CRC is the old one xor the CRC of the change
-    xor the CRC of zeros of the same length.
+    CRC-32 is affine, so the new CRC is the zero-token one xor the CRC of the
+    change xor the CRC of zeros of the same length. It starts from the
+    zero-token CRC that `write` kept, so the file is never read: a read-write
+    open over NFS reads the whole file back.
     """
     new = token.encode()
-    with path.open("r+b") as handle:
-        handle.seek(TOKEN_IN_FILE)
-        if handle.read(TOKEN_SIZE) != ZERO_TOKEN:
-            raise FormatError(f"{path} already has a token")
-        handle.seek(-8, 2)
-        crc, size = struct.unpack("<II", handle.read(8))
-        tail = bytes(size - TOKEN_AT - TOKEN_SIZE)
-        change = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT) + new))
-        zeros = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT + TOKEN_SIZE)))
-        handle.seek(TOKEN_IN_FILE)
-        handle.write(new)
-        handle.seek(-8, 2)
-        handle.write(struct.pack("<I", crc ^ change ^ zeros))
+    tail = bytes(item.length - TOKEN_AT - TOKEN_SIZE)
+    change = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT) + new))
+    zeros = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT + TOKEN_SIZE)))
+    handle = os.open(root / item.path, os.O_WRONLY)
+    try:
+        os.pwrite(handle, new, TOKEN_IN_FILE)
+        os.pwrite(handle, struct.pack("<I", item.crc ^ change ^ zeros), item.size - 8)
+    finally:
+        os.close(handle)
 
 
 # Reading

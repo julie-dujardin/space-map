@@ -53,18 +53,21 @@ def content_stamp(path: Path) -> dict | None:
     return {"size": st.st_size, "digest": _digest(path, st)}
 
 
+def _stat(path: Path) -> os.stat_result | None:
+    try:
+        return path.stat()
+    except OSError:
+        return None
+
+
 def content_stamps(paths: list[Path]) -> dict[Path, dict | None]:
-    """`content_stamp` for many paths, digesting the memo misses in parallel."""
-    stats: dict[Path, os.stat_result] = {}
-    for p in paths:
-        try:
-            stats[p] = p.stat()
-        except OSError:
-            pass
-    misses = [(p, st) for p, st in stats.items() if _memo_get(p, st) is None]
-    if misses:
-        with ThreadPoolExecutor(max_workers=min(_THREADS, len(misses))) as ex:
-            list(ex.map(lambda ps: _digest(*ps), misses))
+    """`content_stamp` for many paths, statting them and digesting the memo
+    misses in parallel."""
+    with ThreadPoolExecutor(max_workers=_THREADS) as ex:
+        found = zip(paths, ex.map(_stat, paths), strict=True)
+        stats = {p: st for p, st in found if st is not None}
+        misses = [(p, st) for p, st in stats.items() if _memo_get(p, st) is None]
+        list(ex.map(lambda ps: _digest(*ps), misses))
     return {
         p: None
         if p not in stats

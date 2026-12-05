@@ -13,6 +13,7 @@ import logging
 import math
 import os
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -51,6 +52,9 @@ logger = logging.getLogger(__name__)
 # Values a whole-globe height image can hold: it has 8 bits.
 _TIER_HEIGHT_LEVELS = 255
 
+# Threads of `tree_bytes`.
+_WALK_THREADS = 16
+
 # The files of a model, low before high.
 _MODEL_TIERS = ("low", "high")
 
@@ -72,17 +76,31 @@ def _figures(value: float, digits: int = 4) -> float:
     return float(f"{value:.{digits}g}")
 
 
-def tree_bytes(root: Path) -> int:
-    """Bytes of the files below ``root``. A link is not a file of the tree."""
+def _dir_bytes(path: str) -> tuple[int, list[str]]:
+    """Bytes of the files in ``path``, and its directories."""
     total = 0
-    pending = [root]
-    while pending:
-        with os.scandir(pending.pop()) as entries:
-            for entry in entries:
-                if entry.is_dir(follow_symlinks=False):
-                    pending.append(Path(entry.path))
-                elif entry.is_file(follow_symlinks=False):
-                    total += entry.stat(follow_symlinks=False).st_size
+    dirs = []
+    with os.scandir(path) as entries:
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                dirs.append(entry.path)
+            elif entry.is_file(follow_symlinks=False):
+                total += entry.stat(follow_symlinks=False).st_size
+    return total, dirs
+
+
+def tree_bytes(root: Path) -> int:
+    """Bytes of the files below ``root``. A link is not a file of the tree.
+    Directories are read in threads: on the NAS mount each is a round trip."""
+    total = 0
+    with ThreadPoolExecutor(_WALK_THREADS) as pool:
+        running = {pool.submit(_dir_bytes, str(root))}
+        while running:
+            done, running = wait(running, return_when=FIRST_COMPLETED)
+            for future in done:
+                size, dirs = future.result()
+                total += size
+                running |= {pool.submit(_dir_bytes, d) for d in dirs}
     return total
 
 
