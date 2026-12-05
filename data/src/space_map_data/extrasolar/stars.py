@@ -1,6 +1,7 @@
 """The star ingest: Gaia, Hipparcos, SIMBAD, the IAU star names, the
 exoplanet catalogues with their planets, the distance catalogues, the
-literature table, the star systems, the galaxy list, then Wikidata.
+literature table, the white-dwarf catalogues, the star systems, the galaxy
+list, then Wikidata.
 
 Gaia goes first, so a star that Gaia measured has its home and its cell from
 Gaia. The Gaia pass reads the DR4 regions, then the weak DR4 rows of the
@@ -14,7 +15,8 @@ number to. Hipparcos is two passes: the new reduction, then the entries of
 1997 that it drops. SIMBAD is two passes: its stars, then the HIP
 numbers of its stars with a Gaia DR3 id. A HIP number whose Gaia best
 neighbour SIMBAD gives to another star has no best neighbour. The distance
-passes never mint, so they come after every pass that matches by position.
+passes never mint, so they come after every pass that matches by position,
+and so do the white-dwarf catalogues, whose rows claim their Gaia DR3 star.
 The star systems come after them: they read the stars that the passes made,
 and the stars of a system take its shared distance. The galaxy list mints its
 galaxies in table 4, then the galaxy catalogues pass (`galaxies/ingest.py`).
@@ -77,6 +79,7 @@ from space_map_data.extrasolar.sources import (
     pastel,
     simbad,
     spicy,
+    white_dwarfs,
     wikidata,
     xray_binaries,
 )
@@ -106,6 +109,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     POINT_SOURCE,
     REDSHIFT,
+    WHITE_DWARF_FIT,
 )
 from space_map_data.utils.paths import REGISTRY_BACKUP_DIR, REGISTRY_ROOT
 
@@ -191,6 +195,7 @@ def ingest(
     # Read before the Gaia passes, so a missing input fails in seconds.
     pulsar_catalogues = Catalogues.read()
     xray_binaries.check_inputs()
+    white_dwarfs.check_inputs()
     # A partial ingest retires nothing, so it may read part of a download.
     if not partial:
         check_downloads()
@@ -372,6 +377,8 @@ def ingest(
         binaries = xray_binaries.simbad_counterparts(
             binaries, simbad_list, simbad_positions
         )
+        for source, rows in white_dwarfs.engine_rows(stored):
+            run.add(source, [_keep(rows, ranges)], complete)
         # The systems read the rows of every pass that places a star.
         inputs, index = read_inputs(
             run, simbad_list, planets, read.hub, reader, binaries
@@ -485,6 +492,7 @@ def summary(registry: Registry, name_ids: list[str], items: int) -> str:
     metadata = _scan(_table_paths(registry, METADATA.slug), _metadata_part)
     orbits = _scan(_table_paths(registry, BINARY_ORBIT.slug), _rows)
     galaxy_rows = _scan(_table_paths(registry, REDSHIFT.slug), _rows)
+    white_dwarf_rows = _scan(_table_paths(registry, WHITE_DWARF_FIT.slug), _rows)
     # numpy types `np.sum` of a list as a scalar.
     lengths = np.asarray(
         np.sum([counts for _, counts in metadata], axis=0, dtype=np.int64)
@@ -495,6 +503,7 @@ def summary(registry: Registry, name_ids: list[str], items: int) -> str:
         f"point-source rows: {sum(n for n, _, _ in point):,}",
         f"binary-orbit rows: {sum(orbits):,}",
         f"redshift rows: {sum(galaxy_rows):,}",
+        f"white-dwarf-fit rows: {sum(white_dwarf_rows):,}",
         f"metadata rows: {sum(n for n, _ in metadata):,} ({live:,} live)",
         "",
         "ID length (digits) of live IDs:",

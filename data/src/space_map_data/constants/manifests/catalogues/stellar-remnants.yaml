@@ -129,9 +129,13 @@ catalogues:
 - key: gentile-fusillo-2021
   title: A catalogue of white dwarfs in Gaia EDR3
   reference: Gentile Fusillo et al. 2021, MNRAS 508, 3877
-  license: None stated. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    Credit only. CDS asks that the data sets be cited, with the CDS service
+    that supplied them; the ReadMe states no licence of its own. Its P_WD and
+    fits come from Gaia EDR3 photometry and parallaxes (CC BY-NC 3.0 IGO),
+    which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/508/3877/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: J/MNRAS/508/3877
     files: [maincat.dat.gz, sdssspec.dat.gz, rpm_ext.dat.gz]
@@ -139,9 +143,12 @@ catalogues:
 - key: obrien-2024
   title: The 40 pc sample of white dwarfs from Gaia
   reference: O'Brien et al. 2024, MNRAS 527, 8687
-  license: None stated. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the table. The table
+    carries fits to Gaia DR3 photometry and parallaxes (CC BY-NC 3.0 IGO),
+    which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/527/8687/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: J/MNRAS/527/8687
     files: [tablea1.dat, tablea6.dat]
@@ -149,9 +156,12 @@ catalogues:
 - key: vincent-2024
   title: Classification and parameterization of a large Gaia sample of white dwarfs using XP spectra
   reference: Vincent et al. 2024, A&A 682, A5
-  license: None stated. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the table. Its
+    classes and parameters come from Gaia DR3 XP spectra (CC BY-NC 3.0 IGO),
+    which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/682/A5/ReadMe
-  distribution: undecided
+  distribution: non-commercial
   cds:
     catalogue: J/A+A/682/A5
     files: [catalog.dat.gz]
@@ -160,10 +170,13 @@ catalogues:
   title: The DESI Data Release 1 white dwarf catalogue
   reference: Swan et al. 2026, MNRAS, accepted (arXiv:2609.04314)
   license: >-
-    None stated. "If you make use of this repository, please acknowledge and
-    cite Swan et al. 2026". Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
+    Credit only. "If you make use of this repository, please acknowledge and
+    cite Swan et al. (2026)". The DESI DR1 spectra it classifies are CC BY
+    4.0 (https://data.desi.lbl.gov/public/dr1/LICENSE.md). It carries Gaia
+    DR2 and DR3 photometry, parallaxes and the P_WD of Gentile Fusillo et al.
+    (CC BY-NC 3.0 IGO), which keeps it non-commercial.
   terms_url: https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/
-  distribution: undecided
+  distribution: non-commercial
   urls:
   - https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/Tables/DESI_DR1_catalogue_1.0.csv.gz
   - https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/Tables/DESI_DR1_classifications_1.0.csv.gz

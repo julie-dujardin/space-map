@@ -91,6 +91,7 @@ class PROVIDERS(StrEnum):
     PASTEL_SIMBAD = "pastel_simbad"
     GCVS_SIMBAD = "gcvs_simbad"
     SPICY_GAIA = "spicy_gaia"
+    DESI_WHITE_DWARF_GAIA = "desi_white_dwarf_gaia"
     ATNF_SIMBAD = "atnf_simbad"
     SIMBAD_OBJECTS = "simbad_objects"
     WIKIDATA_SIMBAD_IDS = "wikidata_simbad_ids"

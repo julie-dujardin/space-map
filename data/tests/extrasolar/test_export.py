@@ -47,6 +47,7 @@ from space_map_data.extrasolar.tables import (
     SYSTEM_MEMBER,
     SYSTEM_STAR,
     TABLES,
+    WHITE_DWARF_FIT,
     X_RAY_BINARY,
 )
 from tests.extrasolar.export_registry import (
@@ -210,9 +211,9 @@ class TestExport:
         classified = []
         real = families.masks
 
-        def masks(rows, classes):
+        def masks(rows, classes, bases=None):
             classified.append(rows.num_rows)
-            return real(rows, classes)
+            return real(rows, classes, bases)
 
         monkeypatch.setattr(families, "masks", masks)
         built = write_registry(tmp_path / "reg", [star(10.0, 5.0), star(80.0, -30.0)])
@@ -269,6 +270,7 @@ class TestExport:
             "galaxy-group",
             "pulsar-timing",
             "x-ray-binary",
+            "white-dwarf-fit",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -528,6 +530,7 @@ class TestExport:
             ("point-source", surface.COLUMNS),
             ("system", inputs.SYSTEM_COLUMNS),
             ("metadata", inputs.CLASS_COLUMNS),
+            ("white-dwarf-fit", inputs.BASIS_COLUMNS),
             ("planets", radius.TRANSIT_COLUMNS),
             *(
                 (table.slug, columns)
@@ -537,6 +540,7 @@ class TestExport:
                     GALAXY_GROUP,
                     PULSAR_TIMING,
                     X_RAY_BINARY,
+                    WHITE_DWARF_FIT,
                 )
                 for columns in (("id",), None)
             ),

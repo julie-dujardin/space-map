@@ -53,6 +53,7 @@ from space_map_data.extrasolar.tables import (
     SYSTEM_STAR,
     SYSTEM_TABLE,
     TABLES,
+    WHITE_DWARF_FIT,
     TableDef,
 )
 
@@ -66,8 +67,9 @@ ROOTS = 12
 # 60 kB. The Binary orbit and System rows are sparse on the sky, and at these
 # counts their largest tiles, 111 kB and 124 kB, stay under the largest Point
 # source tile. The Redshift, Population and Galaxy group tables hold too few
-# rows to measure, so they take the count of System. Every table needs an
-# entry: the export leaves out no table.
+# rows to measure, so they take the count of System, and so does White-dwarf
+# fit, which no export has measured yet. Every table needs an entry: the
+# export leaves out no table.
 MAX_ROWS = {
     METADATA.slug: 7_500,
     "point-source": 900,
@@ -78,6 +80,7 @@ MAX_ROWS = {
     "galaxy-group": 1_500,
     "pulsar-timing": 1_500,
     "x-ray-binary": 1_500,
+    WHITE_DWARF_FIT.slug: 1_500,
     INTERIOR.slug: 1_500,
 }
 # String columns with few distinct values, besides the group source columns.
@@ -125,6 +128,8 @@ DICTIONARY = frozenset(
         "members.known.item",
         "tree.class",
         "star.class_basis",
+        "spectral_class",
+        "class_basis",
         "orbit.phase",
         "orbit.centre",
         "orbit.assumed.item",

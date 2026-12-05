@@ -50,6 +50,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     POINT_SOURCE,
     SYSTEM,
+    WHITE_DWARF_FIT,
 )
 
 logger = logging.getLogger(__name__)
@@ -200,12 +201,20 @@ def _read(registry: Registry, region: int) -> tuple[pa.Table, pa.Table]:
     )
     systems = registry.read_table(SYSTEM.slug, region, list(inputs.SYSTEM_COLUMNS))
     meta = registry.read_table(METADATA.slug, region, list(inputs.CLASS_COLUMNS))
-    classes = (
-        pa.nulls(table.num_rows, pa.string())
-        if meta is None
-        else meta["class"].take(pc.index_in(table["id"], value_set=meta["id"]))
-    )
-    published, estimated = families.masks(table, classes)
+    fits = registry.read_table(WHITE_DWARF_FIT.slug, region, list(inputs.BASIS_COLUMNS))
+    classes = bases = pa.nulls(table.num_rows, pa.string())
+    if meta is not None:
+        meta = meta.take(pc.index_in(table["id"], value_set=meta["id"]))
+        classes = meta["class"]
+    if meta is not None and fits is not None:
+        fits = fits.take(pc.index_in(table["id"], value_set=fits["id"]))
+        # The basis holds for the class only when one row gave both.
+        same = pc.equal(
+            meta["class_source"].cast(pa.string()),
+            fits["class_basis_source"].cast(pa.string()),
+        )
+        bases = pc.if_else(same, fits["class_basis"].cast(pa.string()), None)
+    published, estimated = families.masks(table, classes, bases)
     masks = pa.table(
         [table["id"], pa.array(published), pa.array(estimated)],
         names=["id", *(field.name for field in families.MASK_FIELDS)],

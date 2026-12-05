@@ -118,8 +118,10 @@ BINARY_POINT = "binary_point"
 SYSTEM_COLUMNS = ("id", "point")
 # The column that `with_compact` adds.
 COMPACT = "compact"
-# The Metadata columns of the classes that the family masks read.
-CLASS_COLUMNS = ("id", "class")
+# The Metadata columns of the classes that the family masks read, and the
+# White-dwarf fit columns of their basis.
+CLASS_COLUMNS = ("id", "class", "class_source")
+BASIS_COLUMNS = ("id", "class_basis", "class_basis_source")
 # The measured Johnson V columns, best first, and the column of each one's
 # source. The panel and the BC luminosity take one order.
 MEASURED_V = (

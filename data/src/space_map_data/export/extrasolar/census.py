@@ -52,6 +52,7 @@ from space_map_data.extrasolar.tables import (
     SSCC,
     SYSTEM,
     TABLES,
+    WHITE_DWARF_FIT,
     X_RAY_BINARY,
     TableDef,
 )
@@ -67,12 +68,19 @@ KIND_OF_HOME = {
     GALAXY_GROUP.number: GROUP,
     PULSAR_TIMING.number: STAR,
 }
-# The tables whose rows are all of one kind: the drawn points, the pulsars and
-# the stars' interiors, the galaxies, the star clusters and the groups of
-# galaxies. Metadata, System and X-ray binary hold several kinds by row: an
-# X-ray binary is a star's point, the node of a point or a root of its own.
+# The tables whose rows are all of one kind: the drawn points, their
+# white-dwarf fits, the pulsars and the stars' interiors, the galaxies, the
+# star clusters and the groups of galaxies. Metadata, System and X-ray binary
+# hold several kinds by row: an X-ray binary is a star's point, the node of a
+# point or a root of its own.
 _KIND_TABLES = {
-    STAR: (POINT_SOURCE.slug, BINARY_ORBIT.slug, PULSAR_TIMING.slug, INTERIOR_SLUG),
+    STAR: (
+        POINT_SOURCE.slug,
+        BINARY_ORBIT.slug,
+        PULSAR_TIMING.slug,
+        WHITE_DWARF_FIT.slug,
+        INTERIOR_SLUG,
+    ),
     GALAXY: (REDSHIFT.slug,),
     STAR_CLUSTER: (POPULATION.slug,),
     GROUP: (GALAXY_GROUP.slug,),

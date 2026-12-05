@@ -35,6 +35,7 @@ from space_map_data.extrasolar.sources import (
     names,
     pastel,
     spicy,
+    white_dwarfs,
     wikidata,
 )
 from space_map_data.extrasolar.sources.distances import (
@@ -408,6 +409,7 @@ class TestTables:
                     MCGILL.name,
                     GPPS.name,
                     *X_RAY_BINARIES,
+                    *(source.name for source in white_dwarfs.SOURCES),
                 }
         distance = {g.name: g for g in POINT_SOURCE.groups}["distance"]
         # A paper is chosen for its star. Under it the system, then an X-ray

@@ -12,6 +12,7 @@ import re
 from collections.abc import Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 import pyarrow as pa
@@ -28,6 +29,7 @@ _FIELD_ROW = re.compile(
     r"^ {0,8}(\d+)(?:\s*-\s*(\d+))?\s+(\d*[AIFED]\d+(?:\.\d+)?)\s+(\S+)\s+(\S+)\s*(.*)$"
 )
 _FORMAT = re.compile(r"^(\d*)([AIFED])(\d+)(?:\.\d+)?$")
+BLOCK_LINES = 100_000
 
 
 def record_counts(readme: str) -> dict[str, int]:
@@ -137,7 +139,8 @@ def read_fixed_width(
     `labels` maps each label to its column name, or lists labels kept as
     names. A blank field is null, and so is a field equal to one of `nulls`.
     A is a string, I is int64, F, E and D are float64. A file is read as
-    Latin-1, so a character is one byte and the byte positions hold.
+    Latin-1, so a character is one byte and the byte positions hold. It is
+    read in blocks of lines, so a large file never sits in memory whole.
     """
     names = dict(labels) if isinstance(labels, Mapping) else {k: k for k in labels}
     fields = byte_by_byte(readme, path.name)
@@ -148,17 +151,31 @@ def read_fixed_width(
     missing = sorted(set(names) - set(by_label))
     if missing:
         raise ValueError(f"{path.name}: no fields labelled {missing}")
-    with gzip.open(path) if path.name.endswith(".gz") else path.open("rb") as raw:
-        text = raw.read().decode("latin-1")
-    # str.splitlines also breaks on bytes such as 0x0c and 0x85 inside a field.
-    lines = [line.removesuffix("\r") for line in text.split("\n")]
-    if not lines[-1]:
-        lines.pop()
-    columns = {}
-    for label, column in names.items():
-        field = by_label[label]
-        if field.repeat > 1:
+    for label in names:
+        if by_label[label].repeat > 1:
             raise ValueError(f"{path.name}: {label} is a repeated field")
+    wanted = {column: by_label[label] for label, column in names.items()}
+    blocks = []
+    with gzip.open(path) if path.name.endswith(".gz") else path.open("rb") as raw:
+        while True:
+            # Only "\n" ends a line: bytes such as 0x0c and 0x85 can sit inside
+            # a field.
+            lines = [
+                line.decode("latin-1").removesuffix("\n").removesuffix("\r")
+                for line in islice(raw, BLOCK_LINES)
+            ]
+            blocks.append(_block(lines, wanted, nulls))
+            if len(lines) < BLOCK_LINES:
+                break
+    return pa.concat_tables(blocks)
+
+
+def _block(
+    lines: list[str], fields: dict[str, Field], nulls: tuple[str, ...]
+) -> pa.Table:
+    """The columns of `fields` of these lines."""
+    columns = {}
+    for column, field in fields.items():
         values = pc.utf8_trim_whitespace(
             pa.array([line[field.start : field.end] for line in lines], pa.string())
         )

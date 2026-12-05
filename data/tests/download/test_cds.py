@@ -5,6 +5,7 @@ import gzip
 import pyarrow as pa
 import pytest
 
+from space_map_data.download import cds
 from space_map_data.download.cds import (
     byte_by_byte,
     count_records,
@@ -139,6 +140,13 @@ class TestReadFixedWidth:
             "sp": ["A1V", None, "K3III/IV"],
             "r": [1000.0, None, None],
         }
+
+    def test_blocks_of_lines_read_as_one_file(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(cds, "BLOCK_LINES", 2)
+        path = tmp_path / "stars.dat"
+        path.write_text("\n".join(LINES) + "\n")
+        table = read_fixed_width(path, FORMAT_README, {"HIP": "hip", "Vmag": "v"})
+        assert table.to_pydict() == {"hip": [12, 34, 123456], "v": [-1.46, None, 12.3]}
 
     def test_labels_as_a_list_keep_their_names(self, tmp_path):
         path = tmp_path / "stars.dat"

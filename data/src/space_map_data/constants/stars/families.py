@@ -3,11 +3,13 @@
 A star is in every family that its data supports. A published family comes
 from a catalogued classification only: an MK spectral type, a SIMBAD object
 type, the Metadata class (a pulsar catalogue's among them) or a GCVS
-variability type. A paper's white-dwarf log g is published too. An estimated family uses at least
-one estimate: a SIMBAD candidate type, the spectral type tag of ESP-ELS, the
-stage from the ESP-HS surface gravity (O and B stars) or from FLAME (other
-stars), the DSC white-dwarf probability below the white-dwarf line, the
-ESP-ELS emission-line class or the class of a SPICY candidate.
+variability type. A paper's white-dwarf log g is published too. An estimated
+family uses at least one estimate: a SIMBAD candidate type, a Metadata class
+whose `class_basis` is a candidate (a white-dwarf candidate of Gentile Fusillo
+et al. 2021), the spectral type tag of ESP-ELS, the stage from the ESP-HS
+surface gravity (O and B stars) or from FLAME (other stars), the DSC
+white-dwarf probability below the white-dwarf line, the ESP-ELS emission-line
+class or the class of a SPICY candidate.
 
 A node of a star system is no star, so it has no family. Its stars have them.
 A held star has no Point source row, so only its own spectral type and its

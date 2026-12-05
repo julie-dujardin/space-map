@@ -25,7 +25,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 import pyarrow as pa
@@ -323,11 +323,20 @@ def hd_positions(hipparcos_rows: pa.Table) -> dict[str, tuple[float, float]]:
     return dict(zip(numbers, zip(ra.tolist(), dec.tolist())))
 
 
-def gaia_position(source_id: str) -> tuple[float, float]:
-    """The centre of the source's pixel, good to a region for the claim lookup."""
-    pixel = np.array([int(source_id) >> GAIA_PIXEL_SHIFT], np.uint64)
+@overload
+def gaia_position(source_id: str) -> tuple[float, float]: ...
+@overload
+def gaia_position(source_id: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
+def gaia_position(source_id):
+    """The centre of the source's pixel, good to a region for the claim lookup,
+    for a Gaia id or an int64 array of them."""
+    one = isinstance(source_id, str)
+    ids = np.array([int(source_id)]) if one else np.asarray(source_id, np.int64)
+    pixel = (ids >> GAIA_PIXEL_SHIFT).astype(np.uint64)
     lon, lat = nested.healpix_to_lonlat(pixel, GAIA_PIXEL_LEVEL)
-    return float(lon.deg[0]), float(lat.deg[0])
+    if one:
+        return float(lon.deg[0]), float(lat.deg[0])
+    return np.asarray(lon.deg, np.float64), np.asarray(lat.deg, np.float64)
 
 
 def _claim(

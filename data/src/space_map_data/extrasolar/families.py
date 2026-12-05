@@ -19,6 +19,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.constants.stars import families as rules
+from space_map_data.constants.stars.class_basis import CANDIDATE
 from space_map_data.extrasolar.placement import MIN_PARALLAX_SNR
 
 FIELDS = (
@@ -542,11 +543,16 @@ def _gaia_allows(rows: pa.Table, candidate: np.ndarray) -> np.ndarray:
 
 
 def masks(
-    rows: pa.Table, classes: pa.Array | pa.ChunkedArray
+    rows: pa.Table,
+    classes: pa.Array | pa.ChunkedArray,
+    bases: pa.Array | pa.ChunkedArray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The published and the estimated family masks of the Point source `rows`.
 
-    `classes` is the Metadata class of each row.
+    `classes` is the Metadata class of each row, and `bases` the
+    `class_basis` (`constants.stars.class_basis`) of the row that gave it. A
+    candidate's class gives estimated families, as a candidate object type
+    does.
     """
     n = rows.num_rows
     system = _system_types(rows)
@@ -556,12 +562,18 @@ def masks(
     }
     parsed = _by_value(_first_type(rows, system), _spectral_codes, NO_CODES)
     given, conflicts = _by_value(classes, _class_codes, (0, 0)).T
+    guessed = np.zeros(n, bool)
+    if bases is not None:
+        guessed = pc.equal(bases, CANDIDATE).fill_null(False)
+        guessed = guessed.to_numpy(zero_copy_only=False)
+    candidate = np.where(guessed, given, NONE)
+    given = np.where(guessed, NONE, given)
+    conflicts = np.where(guessed, NONE, conflicts)
     excluded = np.zeros(n, bool)
     for name in OTYPES:
         given |= otype[name][:, 0]
         conflicts |= otype[name][:, 1]
         excluded |= otype[name][:, 3] != 0
-    candidate = np.zeros(n, np.uint64)
     for name in CANDIDATE_OTYPES:
         candidate |= otype[name][:, 2]
     candidate = _gaia_allows(rows, candidate)

@@ -1,9 +1,11 @@
 """Download the 40 pc sample of white dwarfs of O'Brien et al. 2024.
 
 Table A1 of the paper (MNRAS 527, 8687) lists the 1078 white dwarfs within
-40 pc of the Sun, each with its Gaia DR3 source id. Most rows have the
-paper's fit to the Gaia photometry: Teff, log g and mass with their errors.
-The ingest takes these as paper values of the stars (`literature`).
+40 pc of the Sun, each with its Gaia DR3 source id and its spectral type.
+Most rows have the paper's fit to the Gaia photometry: Teff, log g and mass
+with their errors. The ingest takes these as paper values of the stars
+(`literature`), and the types as the classes of their spectra
+(`white_dwarfs`).
 
 The paper links the table as a CSV on the authors' server. VizieR's CfA
 mirror does not hold the catalogue (J/MNRAS/527/8687).
@@ -30,6 +32,7 @@ URL = "https://cygnus.astro.warwick.ac.uk/phrtxn/TableA1_full_sample.csv"
 TABLE_FILE = "table_a1.csv"
 # The columns that the ingest reads.
 ID_COLUMN = "DR3_source_id"
+CLASS_COLUMN = "SpT"
 FIT_COLUMNS = (
     "gaia_teff",
     "gaia_teff_err",
@@ -63,7 +66,7 @@ class ObrienWhiteDwarfsDownloader(Downloader):
         if response.status_code != 200:
             raise DownloadError(f"HTTP {response.status_code} for {URL}")
         reader = csv.DictReader(io.StringIO(response.text))
-        missing = {ID_COLUMN, *FIT_COLUMNS} - set(reader.fieldnames or ())
+        missing = {ID_COLUMN, CLASS_COLUMN, *FIT_COLUMNS} - set(reader.fieldnames or ())
         if missing:
             raise DownloadError(f"{URL}: no column {sorted(missing)}")
         rows = sum(1 for _ in reader)

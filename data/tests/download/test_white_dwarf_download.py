@@ -12,9 +12,14 @@ from space_map_data.download.providers.stars.obrien_white_dwarfs import (
 )
 
 HEADER = ",".join(
-    ["WDJ_Name", obrien_white_dwarfs.ID_COLUMN, *obrien_white_dwarfs.FIT_COLUMNS]
+    [
+        "WDJ_Name",
+        obrien_white_dwarfs.ID_COLUMN,
+        obrien_white_dwarfs.CLASS_COLUMN,
+        *obrien_white_dwarfs.FIT_COLUMNS,
+    ]
 )
-CSV = f"{HEADER}\nWDJ0415-0739,3195919254111315712,16265,278,7.916,.021,.568,.012\n"
+CSV = f"{HEADER}\nWDJ0415-0739,3195919254111315712,DA,16265,278,7.916,.021,.568,.012\n"
 
 
 class TestObrienWhiteDwarfs:
@@ -41,7 +46,7 @@ class TestObrienWhiteDwarfs:
 
     def test_a_table_without_the_fit_writes_nothing(self, tmp_path, monkeypatch):
         downloader = self.make(tmp_path, monkeypatch, "WDJ_Name,DR3_source_id\n")
-        with pytest.raises(DownloadError, match="gaia_teff"):
+        with pytest.raises(DownloadError, match="SpT.*gaia_teff"):
             downloader.download()
         assert not (
             obrien_white_dwarfs.OUT_DIR / obrien_white_dwarfs.TABLE_FILE

@@ -512,6 +512,16 @@ class TestCatalogued:
 class TestEstimated:
     """Families that need a Gaia estimate."""
 
+    def test_a_candidate_class_is_an_estimate(self):
+        classes = pa.array(["white dwarf"] * 3)
+        bases = pa.array(["candidate", "confirmed", None])
+        published, estimated = families.masks(rows({}, {}, {}), classes, bases)
+        found = [
+            ("white-dwarf" in names(p), "white-dwarf" in names(e))
+            for p, e in zip(published, estimated, strict=True)
+        ]
+        assert found == [(False, True), (True, False), (True, False)]
+
     def test_letter_and_stage_from_gaia(self):
         published, estimated = classify(
             {"spectraltype_espels": "K", "flags_espels_spectraltype": "2"} | DWARF_FLAME

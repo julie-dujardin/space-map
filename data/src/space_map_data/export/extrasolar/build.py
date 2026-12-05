@@ -54,7 +54,14 @@ import pyarrow as pa
 from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.constants.stars.families import FAMILIES, PARENTS, STAR_FAMILY_PAGES
 from space_map_data.download.providers.catalogues import allwise
-from space_map_data.download.providers.stars import el_badry, msc, orb6, sbx, wds
+from space_map_data.download.providers.stars import (
+    el_badry,
+    msc,
+    obrien_white_dwarfs,
+    orb6,
+    sbx,
+    wds,
+)
 from space_map_data.download.providers.stars.iau_names import PAGE_URL as IAU_URL
 from space_map_data.export import swap
 from space_map_data.export.extrasolar import (
@@ -127,6 +134,9 @@ from space_map_data.extrasolar.tables import (
     TEMPEL_2017,
     TULLY_2015,
     UCC,
+    VINCENT_2024,
+    WHITE_DWARF_FIT,
+    WHITE_DWARF_SPECTRA,
     WRIGHT,
     TableDef,
 )
@@ -158,17 +168,21 @@ def families_file(root: Path) -> Path:
     return path
 
 
+# The tier of each white-dwarf catalogue, by source name (its manifest key).
+_REMNANT_TIERS = {c.key: c.distribution for c in load_catalogues("stellar-remnants")}
 # Every file holds values of Gaia DR4 (CC BY-NC 3.0 IGO), of the star system
 # catalogues, whose trees reach Metadata, Point source, System, the render
-# tree and the planet files, and of the X-ray binary catalogues, whose
-# binaries reach Metadata, Point source and System. A file takes the
-# strictest of their tiers.
+# tree and the planet files, of the X-ray binary catalogues, whose binaries
+# reach Metadata, Point source and System, and of the catalogues of
+# white-dwarf spectra, which give Metadata its `white dwarf` classes. A file
+# takes the strictest of their tiers.
 DISTRIBUTION = skycultures.combined(
     NON_COMMERCIAL,
     wds.DISTRIBUTION,
     msc.DISTRIBUTION,
     el_badry.DISTRIBUTION,
     *xray_binaries.TIERS,
+    *(_REMNANT_TIERS[name] for name in WHITE_DWARF_SPECTRA),
 )
 # The catalogue of each source of the galaxy tables: its entry in the galaxy or
 # star-cluster manifest, or the AllWISE provider. The tier of a source is the
@@ -250,6 +264,10 @@ def source_tier(table: TableDef) -> str:
 
 # The Interior table holds the MIST tracks.
 INTERIOR_DISTRIBUTION = skycultures.combined(DISTRIBUTION, interior_schema.DISTRIBUTION)
+# The White-dwarf fit table also holds Vincent et al. 2024's classes.
+WHITE_DWARF_FIT_DISTRIBUTION = skycultures.combined(
+    DISTRIBUTION, _REMNANT_TIERS[VINCENT_2024]
+)
 GALAXY_TABLES = {table.slug: table for table in (REDSHIFT, POPULATION, GALAXY_GROUP)}
 
 
@@ -259,6 +277,8 @@ def table_distribution(slug: str) -> str:
     an import of this module."""
     if slug == interior_schema.SLUG:
         return INTERIOR_DISTRIBUTION
+    if slug == WHITE_DWARF_FIT.slug:
+        return WHITE_DWARF_FIT_DISTRIBUTION
     if slug in GALAXY_TABLES:
         return source_tier(GALAXY_TABLES[slug])
     return DISTRIBUTION
@@ -813,6 +833,35 @@ CREDITS = (
         "organisation": "Carrick et al. 2015",
         "source": "https://cosmicflows.iap.fr/download/",
         "citation": "Carrick et al. 2015, MNRAS 450, 317",
+    },
+    # The white-dwarf catalogues.
+    {
+        "name": "A catalogue of white dwarfs in Gaia EDR3 (J/MNRAS/508/3877)",
+        "organisation": "Gentile Fusillo et al. 2021",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/508/3877",
+        "citation": "Gentile Fusillo et al. 2021, MNRAS 508, 3877",
+    },
+    {
+        "name": "The 40 pc sample of white dwarfs from Gaia",
+        "organisation": "O'Brien et al. 2024",
+        "source": obrien_white_dwarfs.TERMS["terms_url"],
+        "license": "CC BY 4.0",
+        "citation": obrien_white_dwarfs.TERMS["citation"],
+    },
+    {
+        "name": "The DESI DR1 white dwarf catalogue",
+        "organisation": "Swan et al. 2026",
+        "source": "https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/",
+        "citation": "Swan et al. 2026, MNRAS, arXiv:2609.04314",
+    },
+    {
+        "name": (
+            "White dwarfs classified and parameterized from Gaia XP spectra"
+            " (J/A+A/682/A5)"
+        ),
+        "organisation": "Vincent et al. 2024",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/682/A5",
+        "citation": "Vincent et al. 2024, A&A 682, A5",
     },
     # One credit for every paper of the literature table. Each star's page
     # cites the paper of its value.

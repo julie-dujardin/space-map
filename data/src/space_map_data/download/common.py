@@ -122,6 +122,9 @@ from space_map_data.download.providers.spice import (
 )
 from space_map_data.download.providers.stars.atnf_simbad import AtnfSimbadDownloader
 from space_map_data.download.providers.stars.cds import CDSStarCataloguesDownloader
+from space_map_data.download.providers.stars.desi_white_dwarf_gaia import (
+    DesiWhiteDwarfGaiaDownloader,
+)
 from space_map_data.download.providers.stars.el_badry import (
     ElBadryBinariesDownloader,
 )
@@ -269,10 +272,11 @@ PROVIDERS_CLASSES = [
     AllwiseDownloader,
     StarClusterCataloguesDownloader,
     NebulaCataloguesDownloader,
-    # Ordered: the SIMBAD query of the ATNF pulsars reads the stellar remnant
-    # catalogues.
+    # Ordered: the SIMBAD query of the ATNF pulsars and the Gaia query of the
+    # DESI white dwarfs read the stellar remnant catalogues.
     StellarRemnantCataloguesDownloader,
     AtnfSimbadDownloader,
+    DesiWhiteDwarfGaiaDownloader,
     BlackHoleCataloguesDownloader,
     TransientCataloguesDownloader,
     SimbadObjectsDownloader,

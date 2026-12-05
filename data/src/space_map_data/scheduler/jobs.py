@@ -223,8 +223,9 @@ JOBS: list[Job] = [
     ),
     # Catalogues of the other objects outside the solar system. Each manifest
     # entry carries its own refresh time, and most have none. Ordered: the
-    # SIMBAD query of the ATNF pulsars reads the stellar remnant catalogues,
-    # and AllWISE chooses its galaxies from the galaxy catalogues.
+    # SIMBAD query of the ATNF pulsars and the Gaia query of the DESI white
+    # dwarfs read the stellar remnant catalogues, and AllWISE chooses its
+    # galaxies from the galaxy catalogues.
     Job(
         name="deep_sky",
         sources=(
@@ -234,6 +235,7 @@ JOBS: list[Job] = [
             PROVIDERS.NEBULA_CATALOGUES,
             PROVIDERS.STELLAR_REMNANT_CATALOGUES,
             PROVIDERS.ATNF_SIMBAD,
+            PROVIDERS.DESI_WHITE_DWARF_GAIA,
             PROVIDERS.BLACK_HOLE_CATALOGUES,
             PROVIDERS.TRANSIENT_CATALOGUES,
             PROVIDERS.SIMBAD_OBJECTS,

@@ -269,6 +269,14 @@ WATCHDOG = "watchdog"
 BLACKCAT = "blackcat"
 X_RAY_BINARIES = (FORTIN_LMXB, FORTIN_HMXB, WATCHDOG, BLACKCAT)
 X_RAY_BINARY_TABLE = 8
+# The white-dwarf catalogues (`sources.white_dwarfs`). Their table never
+# mints. WHITE_DWARF_SPECTRA is in the source order of a spectral class.
+WHITE_DWARF_FIT_TABLE = 9
+OBRIEN_2024 = "obrien-2024"
+GENTILE_FUSILLO_2021 = "gentile-fusillo-2021"
+DESI_DR1_WHITE_DWARFS = "desi-dr1-white-dwarfs"
+VINCENT_2024 = "vincent-2024"
+WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
 # The exoplanet catalogues, in their source order.
 EXOPLANET_SOURCES = (
     "nasa-exoplanet-archive",
@@ -324,6 +332,8 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # of a magnetar may lack the AXP code. The generic "star" and "star cluster"
 # of any source come last. STAR_SYSTEMS gives the class of a node and of a
 # held star.
+# A white-dwarf catalogue gives its confirmed and candidate white dwarfs the
+# class `white dwarf` (`constants.stars.white_dwarfs`).
 METADATA = TableDef(
     number=None,
     slug="metadata",
@@ -377,6 +387,7 @@ METADATA = TableDef(
                 ATNF_PSRCAT,
                 FAST_GPPS,
                 "simbad",
+                *WHITE_DWARF_SPECTRA,
                 "gaia-dr4",
                 "hipparcos-2007",
                 "hipparcos-1997",
@@ -1806,6 +1817,44 @@ X_RAY_BINARY = TableDef(
     ),
 )
 
+# The confirmed and candidate white dwarfs of the white-dwarf catalogues,
+# with their `class_basis` (`constants.stars.white_dwarfs`): the fits of
+# Gentile Fusillo et al. 2021 and a spectral class. `pwd` is the probability
+# of being a white dwarf. Teff in K, log g in log(cm/s²) and mass in M☉ come
+# from a fit of the Gaia EDR3 photometry and parallax with pure-H (`_h`) and
+# pure-He (`_he`) atmospheres, with 1σ errors. `spectral_class` is as its
+# catalogue prints it.
+WHITE_DWARF_FIT = TableDef(
+    number=WHITE_DWARF_FIT_TABLE,
+    slug="white-dwarf-fit",
+    groups=(
+        ColumnGroup(
+            "fit",
+            _fields(
+                pa.float32(),
+                "pwd",
+                *(
+                    f"{name}_{atmosphere}{suffix}"
+                    for atmosphere in ("h", "he")
+                    for name in ("teff", "logg", "mass")
+                    for suffix in ("", "_error")
+                ),
+            ),
+            (GENTILE_FUSILLO_2021,),
+        ),
+        ColumnGroup(
+            "spectral_class",
+            (pa.field("spectral_class", pa.string()),),
+            (*WHITE_DWARF_SPECTRA, VINCENT_2024),
+        ),
+        ColumnGroup(
+            "class_basis",
+            (pa.field("class_basis", pa.string()),),
+            WHITE_DWARF_SPECTRA,
+        ),
+    ),
+)
+
 TABLES: tuple[TableDef, ...] = (
     POINT_SOURCE,
     BINARY_ORBIT,
@@ -1815,6 +1864,7 @@ TABLES: tuple[TableDef, ...] = (
     GALAXY_GROUP,
     PULSAR_TIMING,
     X_RAY_BINARY,
+    WHITE_DWARF_FIT,
 )
 
 
