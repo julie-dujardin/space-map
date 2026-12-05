@@ -21,10 +21,12 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.constants.stars.literature import (
+    AGES,
     DISTANCES,
     LOGGS,
     MASSES,
     RADII,
+    SYSTEM_AGES,
     TEFFS,
     Bounds,
     Distance,
@@ -43,9 +45,9 @@ from space_map_data.extrasolar.sources.wikidata import gaia_position
 LITERATURE = Source(name="literature", catalogue="literature", release="star", home=1)
 SIMBAD_OID = (SIMBAD.catalogue, SIMBAD.release)
 # The tables of measured values, by the name of their columns.
-MEASURED_TABLES = {"teff": TEFFS, "logg": LOGGS, "mass": MASSES}
+MEASURED_TABLES = {"teff": TEFFS, "logg": LOGGS, "mass": MASSES, "age": AGES}
 # The tables that have a lower and an upper bound in place of a 1σ error.
-BOUNDED = frozenset({"mass"})
+BOUNDED = frozenset({"mass", "age"})
 # The value and error columns of each table in O'Brien et al. 2024 Table A1:
 # the fit before the paper's low-mass correction. The correction changes Teff
 # and mass but not log g, so the three come from one fit.
@@ -96,7 +98,8 @@ def measured_tables(
     """MEASURED_TABLES over the white dwarfs of O'Brien et al. 2024."""
     sample = white_dwarfs(directory)
     return {
-        name: {**sample[name], **values} for name, values in MEASURED_TABLES.items()
+        name: {**sample.get(name, {}), **values}
+        for name, values in MEASURED_TABLES.items()
     }
 
 
@@ -137,10 +140,13 @@ def engine_rows(
     table: Mapping[StarKey, Distance] = DISTANCES,
     radii: Mapping[StarKey, Radius] = RADII,
     measured: Mapping[str, Mapping[StarKey, Measured | Bounds]] = MEASURED_TABLES,
+    system_ages: Mapping[StarKey, str] = SYSTEM_AGES,
 ) -> pa.Table:
     """A row for each star of the tables, with its distance, its radius and
     its measured values, which `measured` holds by table name. The positions
-    are by HIP number, HD number and SIMBAD oid."""
+    are by HIP number, HD number and SIMBAD oid. `age_literature_system` is
+    true where the age of a star is the age of its system (`system_ages`),
+    and null where the star has no age."""
     keys = list(
         dict.fromkeys([*table, *radii, *(k for m in measured.values() for k in m)])
     )
@@ -177,12 +183,14 @@ def engine_rows(
             rows = rows.append_column(
                 f"{name}_literature{column}", pa.array(part, pa.float32())
             )
-    return rows
+    ages = measured.get("age", {})
+    system = [key in system_ages if key in ages else None for key in keys]
+    return rows.append_column("age_literature_system", pa.array(system, pa.bool_()))
 
 
 def _bounds(entry: Measured | Bounds) -> tuple[float | None, float | None]:
-    """The lower and upper bound of a value. A 1σ error gives the value ∓ the
-    error."""
+    """The lower and upper bound of a value, None for a bound that the paper
+    does not give. A 1σ error gives the value ∓ the error."""
     if isinstance(entry, Bounds):
         return entry.lower, entry.upper
     if entry.error is None:
@@ -194,7 +202,7 @@ def _parts(
     name: str, found: list[Measured | Bounds | None]
 ) -> dict[str, list[float | None]]:
     """The columns of one table, by suffix. A BOUNDED table has a lower and an
-    upper bound, the others a 1σ error."""
+    upper bound, the others a 1σ error. A range or a limit has no value."""
     parts: dict[str, list[float | None]] = {
         "": [None if v is None else v.value for v in found]
     }

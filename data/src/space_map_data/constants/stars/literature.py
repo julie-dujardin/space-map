@@ -7,7 +7,8 @@ of REFERENCES by its key. The ingest gives the values to their column group
 as the source `literature`, first in the order of that group. The star's
 object entry cites the work beside the value. The white dwarfs of O'Brien et
 al. 2024 join TEFFS, LOGGS and MASSES from their download
-(`extrasolar/sources/literature.measured_tables`).
+(`extrasolar/sources/literature.measured_tables`). A star of SYSTEM_AGES has
+the age of its system in AGES, and its object entry cites both works.
 """
 
 from typing import NamedTuple
@@ -50,11 +51,12 @@ class Measured(NamedTuple):
 
 
 class Bounds(NamedTuple):
-    """A value with the lower and upper bound that the paper prints."""
+    """A value with the lower and upper bound that the paper prints. A range
+    has no value. A limit has one bound and no value."""
 
-    value: float
-    lower: float
-    upper: float
+    value: float | None
+    lower: float | None
+    upper: float | None
     reference: str
 
 
@@ -405,6 +407,434 @@ REFERENCES: dict[str, Reference] = {
         "Rediscussion of eclipsing binaries. XV. Alpha Coronae Borealis, a"
         " main-sequence system with components of types A and G (AJ 91, 1428)",
         "https://doi.org/10.1086/114121",
+    ),
+    # The works of AGES and SYSTEM_AGES.
+    "anglada_escude_2014": Reference(
+        "Anglada-Escudé et al. 2014",
+        "Two planets around Kapteyn's star: a cold and a temperate super-Earth"
+        " orbiting the nearest halo red dwarf (MNRAS 443, L89)",
+        "https://doi.org/10.1093/mnrasl/slu076",
+    ),
+    "ausseloos_2006": Reference(
+        "Ausseloos et al. 2006",
+        "High-precision elements of double-lined spectroscopic binaries from combined"
+        " interferometry and spectroscopy. Application to the β Cephei star β Centauri"
+        " (A&A 455, 259)",
+        "https://doi.org/10.1051/0004-6361:20064829",
+    ),
+    "baines_2012": Reference(
+        "Baines et al. 2012",
+        "The CHARA Array angular diameter of HR 8799 favors planetary masses for its"
+        " imaged companions (ApJ 761, 57)",
+        "https://doi.org/10.1088/0004-637X/761/1/57",
+    ),
+    "barnes_2009": Reference(
+        "Barnes et al. 2009",
+        "The HD 40307 planetary system: Super-Earths or mini-Neptunes? (ApJ 695, 1006)",
+        "https://doi.org/10.1088/0004-637X/695/2/1006",
+    ),
+    "betrisey_2026": Reference(
+        "Bétrisey et al. 2026",
+        "Detailed study of HD 219134: A benchmark K dwarf with a compact planetary"
+        " system (A&A 715, A224)",
+        "https://doi.org/10.1051/0004-6361/202661326",
+    ),
+    "biddle_2014": Reference(
+        "Biddle et al. 2014",
+        "Warm ice giant GJ 3470b - II. Revised planetary and stellar parameters from"
+        " optical to near-infrared transit photometry (MNRAS 443, 1810)",
+        "https://doi.org/10.1093/mnras/stu1199",
+    ),
+    "bond_2017_40_eri": Reference(
+        "Bond, Bergeron & Bédard 2017",
+        "Astrophysical Implications of a New Dynamical Mass for the Nearby White Dwarf"
+        " 40 Eridani B (ApJ 848, 16)",
+        "https://doi.org/10.3847/1538-4357/aa8a63",
+    ),
+    "borucki_2013": Reference(
+        "Borucki et al. 2013",
+        "Kepler-62: A Five-Planet System with Planets of 1.4 and 1.6 Earth Radii in"
+        " the Habitable Zone (Science 340, 587)",
+        "https://doi.org/10.1126/science.1234702",
+    ),
+    "bourrier_2018": Reference(
+        "Bourrier et al. 2018",
+        "Orbital misalignment of the Neptune-mass exoplanet GJ 436b with the spin of"
+        " its cool star (Nature 553, 477)",
+        "https://doi.org/10.1038/nature24677",
+    ),
+    "bowens_rubin_2023": Reference(
+        "Bowens-Rubin et al. 2023",
+        "A Wolf 359 in Sheep's Clothing: Hunting for Substellar Companions in the"
+        " Fifth-closest System Using Combined High-contrast Imaging and Radial"
+        " Velocity Analysis (AJ 166, 260)",
+        "https://doi.org/10.3847/1538-3881/ad03e5",
+    ),
+    "boyajian_2012": Reference(
+        "Boyajian et al. 2012",
+        "Stellar diameters and temperatures. I. Main-sequence A, F, and G stars (ApJ"
+        " 746, 101)",
+        "https://doi.org/10.1088/0004-637X/746/1/101",
+    ),
+    "brandao_2011": Reference(
+        "Brandão et al. 2011",
+        "Asteroseismic modelling of the solar-type subgiant star β Hydri (A&A 527,"
+        " A37)",
+        "https://doi.org/10.1051/0004-6361/201015370",
+    ),
+    "burgasser_mamajek_2017": Reference(
+        "Burgasser & Mamajek 2017",
+        "On the Age of the TRAPPIST-1 System (ApJ 845, 110)",
+        "https://doi.org/10.3847/1538-4357/aa7fea",
+    ),
+    "burleigh_2008": Reference(
+        "Burleigh et al. 2008",
+        "The 'DODO' survey — I. Limits on ultra-cool substellar and planetary-mass"
+        " companions to van Maanen's star (vMa 2) (MNRAS 386, L5)",
+        "https://doi.org/10.1111/j.1745-3933.2008.00446.x",
+    ),
+    "campante_2015": Reference(
+        "Campante et al. 2015",
+        "An ancient extrasolar system with five sub-Earth-size planets (ApJ 799, 170)",
+        "https://doi.org/10.1088/0004-637X/799/2/170",
+    ),
+    "chaplin_2020": Reference(
+        "Chaplin et al. 2020",
+        "Age dating of an early Milky Way merger via asteroseismology of the naked-eye"
+        " star ν Indi (Nat. Astron. 4, 382)",
+        "https://doi.org/10.1038/s41550-019-0975-9",
+    ),
+    "charbonneau_2009": Reference(
+        "Charbonneau et al. 2009",
+        "A super-Earth transiting a nearby low-mass star (Nature 462, 891)",
+        "https://doi.org/10.1038/nature08679",
+    ),
+    "chen_2022": Reference(
+        "Chen et al. 2022",
+        "Precise Dynamical Masses of ε Indi Ba and Bb: Evidence of Slowed Cooling at"
+        " the L/T Transition (AJ 163, 288)",
+        "https://doi.org/10.3847/1538-3881/ac66d2",
+    ),
+    "cortes_zuleta_2025": Reference(
+        "Cortés-Zuleta et al. 2025",
+        "Gl 725A b: A potential super-Earth detected with SOPHIE and SPIRou in an M"
+        " dwarf binary system at 3.5 pc (A&A 693, A164)",
+        "https://doi.org/10.1051/0004-6361/202451646",
+    ),
+    "cowan_2002": Reference(
+        "Cowan et al. 2002",
+        "The chemical composition and age of the metal-poor halo star BD +17°3248 (ApJ"
+        " 572, 861)",
+        "https://doi.org/10.1086/340347",
+    ),
+    "curtis_2020": Reference(
+        "Curtis et al. 2020",
+        "When Do Stalled Stars Resume Spinning Down? Advancing Gyrochronology with"
+        " Ruprecht 147 (ApJ 904, 140)",
+        "https://doi.org/10.3847/1538-4357/abbf58",
+    ),
+    "del_burgo_2016": Reference(
+        "del Burgo & Allende Prieto 2016",
+        "Accurate parameters for HD 209458 and its planet from HST spectrophotometry"
+        " (MNRAS 463, 1400)",
+        "https://doi.org/10.1093/mnras/stw2005",
+    ),
+    "dittmann_2017": Reference(
+        "Dittmann et al. 2017",
+        "A temperate rocky super-Earth transiting a nearby cool star (Nature 544, 333)",
+        "https://doi.org/10.1038/nature22055",
+    ),
+    "domiciano_de_souza_2018": Reference(
+        "Domiciano de Souza et al. 2018",
+        "The evolved fast rotator Sargas. Stellar parameters and evolutionary status"
+        " from VLTI/PIONIER and VLT/UVES (A&A 619, A167)",
+        "https://doi.org/10.1051/0004-6361/201833450",
+    ),
+    "dreizler_2020": Reference(
+        "Dreizler et al. 2020",
+        "RedDots: a temperate 1.5 Earth-mass planet candidate in a compact"
+        " multiterrestrial planet system around GJ 1061 (MNRAS 493, 536)",
+        "https://doi.org/10.1093/mnras/staa248",
+    ),
+    "drimmel_2021": Reference(
+        "Drimmel et al. 2021",
+        "A celestial matryoshka: dynamical and spectroscopic analysis of the Albireo"
+        " system (MNRAS 502, 328)",
+        "https://doi.org/10.1093/mnras/staa4038",
+    ),
+    "eggenberger_2008": Reference(
+        "Eggenberger et al. 2008",
+        "Analysis of 70 Ophiuchi AB including seismic constraints (A&A 482, 631)",
+        "https://doi.org/10.1051/0004-6361:20078624",
+    ),
+    "eldridge_2009": Reference(
+        "Eldridge 2009",
+        "A new-age determination for γ2 Velorum from binary stellar evolution models"
+        " (MNRAS 400, L20)",
+        "https://doi.org/10.1111/j.1745-3933.2009.00753.x",
+    ),
+    "farr_2018": Reference(
+        "Farr et al. 2018",
+        "Aldebaran b's Temperate Past Uncovered in Planet Search Data (ApJ 865, L20)",
+        "https://doi.org/10.3847/2041-8213/aadfde",
+    ),
+    "flores_2018": Reference(
+        "Flores et al. 2018",
+        "ζ1 + ζ2 Reticuli binary system: a puzzling chromospheric activity pattern"
+        " (MNRAS 476, 2751)",
+        "https://doi.org/10.1093/mnras/sty234",
+    ),
+    "fogtmann_schulz_2014": Reference(
+        "Fogtmann-Schulz et al. 2014",
+        "Accurate parameters of the oldest known rocky-exoplanet hosting system:"
+        " Kepler-10 revisited (ApJ 781, 67)",
+        "https://doi.org/10.1088/0004-637X/781/2/67",
+    ),
+    "fossati_2010": Reference(
+        "Fossati et al. 2010",
+        "A detailed spectropolarimetric analysis of the planet-hosting star WASP-12"
+        " (ApJ 720, 872)",
+        "https://doi.org/10.1088/0004-637X/720/1/872",
+    ),
+    "geballe_2001": Reference(
+        "Geballe et al. 2001",
+        "Infrared Observations and Modeling of One of the Coolest T Dwarfs: Gliese"
+        " 570D (ApJ 556, 373)",
+        "https://doi.org/10.1086/321575",
+    ),
+    "gilbert_2020": Reference(
+        "Gilbert et al. 2020",
+        "The First Habitable-zone Earth-sized Planet from TESS. I. Validation of the"
+        " TOI-700 System (AJ 160, 116)",
+        "https://doi.org/10.3847/1538-3881/aba4b2",
+    ),
+    "guenther_2014": Reference(
+        "Guenther, Demarque & Gruberbauer 2014",
+        "Modeling convective core overshoot and diffusion in Procyon constrained by"
+        " asteroseismic data (ApJ 787, 164)",
+        "https://doi.org/10.1088/0004-637X/787/2/164",
+    ),
+    "hill_2021": Reference(
+        "Hill et al. 2021",
+        "Asteroseismology of iota Draconis and Discovery of an Additional Long-period"
+        " Companion (AJ 162, 211)",
+        "https://doi.org/10.3847/1538-3881/ac1b31",
+    ),
+    "hon_2024": Reference(
+        "Hon et al. 2024",
+        "Asteroseismology of the Nearby K Dwarf σ Draconis Using the Keck Planet"
+        " Finder and TESS (ApJ 975, 147)",
+        "https://doi.org/10.3847/1538-4357/ad76a9",
+    ),
+    "huber_2022": Reference(
+        "Huber et al. 2022",
+        "A 20 Second Cadence View of Solar-type Stars and Their Planets with TESS:"
+        " Asteroseismology of Solar Analogs and a Recharacterization of π Men c (AJ"
+        " 163, 79)",
+        "https://doi.org/10.3847/1538-3881/ac3000",
+    ),
+    "jenkins_2015": Reference(
+        "Jenkins et al. 2015",
+        "Discovery and validation of Kepler-452b: A 1.6 R⊕ super Earth exoplanet in"
+        " the habitable zone of a G2 star (AJ 150, 56)",
+        "https://doi.org/10.1088/0004-6256/150/2/56",
+    ),
+    "joyce_2018": Reference(
+        "Joyce & Chaboyer 2018",
+        "Classically and Asteroseismically Constrained 1D Stellar Evolution Models of"
+        " α Centauri A and B Using Empirical Mixing Length Calibrations (ApJ 864, 99)",
+        "https://doi.org/10.3847/1538-4357/aad464",
+    ),
+    "kane_2025": Reference(
+        "Kane et al. 2025",
+        "No Giant Planets in the Eta Cassiopeiae System: Dynamical Implications of a"
+        " Wide Binary Companion (AJ 170, 270)",
+        "https://doi.org/10.3847/1538-3881/ae089f",
+    ),
+    "kervella_2008": Reference(
+        "Kervella et al. 2008",
+        "The radii of the nearby K5V and K7V stars 61 Cygni A & B. CHARA/FLUOR"
+        " interferometry and CESAM2k modeling (A&A 488, 667)",
+        "https://doi.org/10.1051/0004-6361:200810080",
+    ),
+    "kervella_2017": Reference(
+        "Kervella, Thévenin & Lovis 2017",
+        "Proxima's orbit around α Centauri (A&A 598, L7)",
+        "https://doi.org/10.1051/0004-6361/201629930",
+    ),
+    "knudstrup_2023": Reference(
+        "Knudstrup et al. 2023",
+        "Solar-like oscillations in γ Cephei A as seen through SONG and TESS (A&A 675,"
+        " A197)",
+        "https://doi.org/10.1051/0004-6361/202346707",
+    ),
+    "lee_2014": Reference(
+        "Lee et al. 2014",
+        "Planetary companions in K giants β Cancri, μ Leonis, and β Ursae Minoris (A&A"
+        " 566, A67)",
+        "https://doi.org/10.1051/0004-6361/201322608",
+    ),
+    "li_2019": Reference(
+        "Li et al. 2019",
+        "Asteroseismic modelling of the subgiant μ Herculis using SONG data: lifting"
+        " the degeneracy between age and model input parameters (MNRAS 483, 780)",
+        "https://doi.org/10.1093/mnras/sty3000",
+    ),
+    "lissauer_2011": Reference(
+        "Lissauer et al. 2011",
+        "A closely packed system of low-mass, low-density planets transiting Kepler-11"
+        " (Nature 470, 53)",
+        "https://doi.org/10.1038/nature09760",
+    ),
+    "lundkvist_2025": Reference(
+        "Lundkvist et al. 2025",
+        "Asteroseismic investigation of HD 140283: The Methuselah star (A&A 703, A232)",
+        "https://doi.org/10.1051/0004-6361/202556292",
+    ),
+    "lyubimkov_2019": Reference(
+        "Lyubimkov, Petrov & Poklad 2019",
+        "Three Nearby K-Giants with Planets: Accurate Determination of Basic"
+        " Parameters, Including an Analysis of Metallicity Based on Fe I Lines"
+        " (Astrophysics 62, 338)",
+        "https://doi.org/10.1007/s10511-019-09586-3",
+    ),
+    "mamajek_2012": Reference(
+        "Mamajek 2012",
+        "On the age and binarity of Fomalhaut (ApJ 754, L20)",
+        "https://doi.org/10.1088/2041-8205/754/2/L20",
+    ),
+    "mamajek_2015": Reference(
+        "Mamajek et al. 2015",
+        "The closest known flyby of a star to the Solar System (ApJ 800, L17)",
+        "https://doi.org/10.1088/2041-8205/800/1/l17",
+    ),
+    "mason_2017": Reference(
+        "Mason, Hartkopf & Miles 2017",
+        "Binary Star Orbits. V. The Nearby White Dwarf/Red Dwarf Pair 40 Eri BC (AJ"
+        " 154, 200)",
+        "https://doi.org/10.3847/1538-3881/aa803e",
+    ),
+    "metcalfe_2015": Reference(
+        "Metcalfe, Creevey & Davies 2015",
+        "Asteroseismic modeling of 16 Cyg A & B using the complete Kepler data set"
+        " (ApJ 811, L37)",
+        "https://doi.org/10.1088/2041-8205/811/2/L37",
+    ),
+    "mkrtichian_2008": Reference(
+        "Mkrtichian et al. 2008",
+        "The detection of the rich p-mode spectrum and asteroseismology of"
+        " Przybylski's star (A&A 490, 1109)",
+        "https://doi.org/10.1051/0004-6361:200809890",
+    ),
+    "moravveji_2013": Reference(
+        "Moravveji et al. 2013",
+        "The age and mass of the α Herculis triple-star system from a MESA grid of"
+        " rotating stars with 1.3 ≤ M/M☉ ≤ 8.0 (AJ 146, 148)",
+        "https://doi.org/10.1088/0004-6256/146/6/148",
+    ),
+    "ould_elhkim_2026": Reference(
+        "Ould-Elhkim et al. 2026",
+        "The SPIRou Legacy Survey. Detection of a nearby world orbiting in the"
+        " habitable zone of Gl 725B achieved by correcting strong telluric"
+        " contamination in near-infrared radial velocities with wapiti (A&A 705, A234)",
+        "https://doi.org/10.1051/0004-6361/202555469",
+    ),
+    "paudel_2021": Reference(
+        "Paudel et al. 2021",
+        "Simultaneous Multiwavelength Flare Observations of EV Lacertae (ApJ 922, 31)",
+        "https://doi.org/10.3847/1538-4357/ac1946",
+    ),
+    "pecaut_2012": Reference(
+        "Pecaut, Mamajek & Bubar 2012",
+        "A revised age for Upper Scorpius and the star formation history among the"
+        " F-type members of the Scorpius-Centaurus OB association (ApJ 746, 154)",
+        "https://doi.org/10.1088/0004-637X/746/2/154",
+    ),
+    "pillitteri_2016": Reference(
+        "Pillitteri, Wolk & Megeath 2016",
+        "A star-forming ring around κ Ori 250 pc from the Sun (ApJ 820, L28)",
+        "https://doi.org/10.3847/2041-8205/820/2/L28",
+    ),
+    "pozuelos_2020": Reference(
+        "Pozuelos et al. 2020",
+        "GJ 273: on the formation, dynamical evolution, and habitability of a"
+        " planetary system hosted by an M dwarf at 3.75 parsec (A&A 641, A23)",
+        "https://doi.org/10.1051/0004-6361/202038047",
+    ),
+    "przybilla_2006": Reference(
+        "Przybilla et al. 2006",
+        "Quantitative spectroscopy of BA-type supergiants (A&A 445, 1099)",
+        "https://doi.org/10.1051/0004-6361:20053832",
+    ),
+    "rappaport_2009": Reference(
+        "Rappaport, Podsiadlowski & Horev 2009",
+        "The past and future history of Regulus (ApJ 698, 666)",
+        "https://doi.org/10.1088/0004-637X/698/1/666",
+    ),
+    "ribas_2018": Reference(
+        "Ribas et al. 2018",
+        "A candidate super-Earth planet orbiting near the snow line of Barnard's star"
+        " (Nature 563, 365)",
+        "https://doi.org/10.1038/s41586-018-0677-y",
+    ),
+    "sanghi_2026": Reference(
+        "Sanghi et al. 2026",
+        "Worlds Next Door. III. Indirect Evidence for Enhanced Atmospheric Metallicity"
+        " and/or the Presence of Water Clouds in the Nearest Jupiter-analog ε Eri b"
+        " (AJ 171, 225)",
+        "https://doi.org/10.3847/1538-3881/ae4909",
+    ),
+    "takeda_2023": Reference(
+        "Takeda 2023",
+        "Spectroscopic comparative study of the red giant binary system gamma Leonis A"
+        " and B (Ap&SS 368, 56)",
+        "https://doi.org/10.1007/s10509-023-04214-1",
+    ),
+    "tang_gai_2011": Reference(
+        "Tang & Gai 2011",
+        "Asteroseismic modelling of the metal-poor star τ Ceti (A&A 526, A35)",
+        "https://doi.org/10.1051/0004-6361/201014886",
+    ),
+    "torres_2015": Reference(
+        "Torres et al. 2015",
+        "Validation of 12 small Kepler transiting planets in the habitable zone (ApJ"
+        " 800, 99)",
+        "https://doi.org/10.1088/0004-637X/800/2/99",
+    ),
+    "torres_2015_capella": Reference(
+        "Torres et al. 2015",
+        "Capella (α Aurigae) revisited: New binary orbit, physical properties, and"
+        " evolutionary state (ApJ 807, 26)",
+        "https://doi.org/10.1088/0004-637X/807/1/26",
+    ),
+    "torres_2022": Reference(
+        "Torres et al. 2022",
+        "The Orbits and Dynamical Masses of the Castor System (ApJ 941, 8)",
+        "https://doi.org/10.3847/1538-4357/ac9d8d",
+    ),
+    "von_braun_2011": Reference(
+        "von Braun et al. 2011",
+        "55 Cancri: Stellar astrophysical parameters, a planet in the habitable zone,"
+        " and implications for the radius of a transiting super-Earth (ApJ 740, 49)",
+        "https://doi.org/10.1088/0004-637X/740/1/49",
+    ),
+    "winn_2011": Reference(
+        "Winn et al. 2011",
+        "Spin-orbit alignment for the circumbinary planet host Kepler-16 A (ApJ 741,"
+        " L1)",
+        "https://doi.org/10.1088/2041-8205/741/1/L1",
+    ),
+    "zechmeister_2019": Reference(
+        "Zechmeister et al. 2019",
+        "The CARMENES search for exoplanets around M dwarfs. Two temperate Earth-mass"
+        " planet candidates around Teegarden's Star (A&A 627, A49)",
+        "https://doi.org/10.1051/0004-6361/201935460",
+    ),
+    "zhao_2009": Reference(
+        "Zhao et al. 2009",
+        "Imaging and modeling rapidly rotating stars: α Cephei and α Ophiuchi (ApJ"
+        " 701, 209)",
+        "https://doi.org/10.1088/0004-637X/701/1/209",
     ),
 }
 
@@ -825,4 +1255,220 @@ MASSES: dict[StarKey, Measured | Bounds] = {
     ("hip", "2007", "100751"): Bounds(5.42, 5.1, 5.6, "david_hillenbrand_2015"),
     ("hip", "2007", "102098"): Measured(19, 4, "schiller_przybilla_2008"),  # Deneb
     ("hip", "2007", "107315"): Bounds(7.2, 7.00, 7.72, "stock_2018"),  # Enif
+}
+
+# Ages (Gyr) of stars that a paper dates. Each value keeps the spread that the
+# paper prints: a symmetric error is a Measured, an asymmetric error is a
+# Bounds, and a range or a limit is a Bounds with no value. A paper on the star
+# comes before a catalogue of ages. A seismic, dynamical-mass or white-dwarf
+# cooling age comes before an activity, rotation or isochrone age. The stars
+# of a system that one paper dates have one age.
+AGES: dict[StarKey, Measured | Bounds] = {
+    ("hip", "2007", "71683"): Measured(5.3, 0.3, "joyce_2018"),  # α Cen A
+    ("hip", "2007", "71681"): Measured(5.3, 0.3, "joyce_2018"),  # α Cen B
+    # Proxima Centauri.
+    ("gaia", "dr3", "5853498713190525696"): Measured(5.3, 0.3, "joyce_2018"),
+    # Barnard's Star.
+    ("gaia", "dr3", "4472832130942575872"): Bounds(None, 7, 10, "ribas_2018"),
+    # Wolf 359. The range that the paper considers.
+    ("gaia", "dr3", "3864972938605115520"): Bounds(None, 0.1, 1.5, "bowens_rubin_2023"),
+    # Sirius A. The ages from the paper's two codes.
+    ("hip", "2007", "32349"): Bounds(None, 0.237, 0.247, "bond_2017"),
+    SIRIUS_B: Bounds(0.228, 0.220, 0.238, "bond_2017"),  # Sirius B
+    ("gaia", "dr3", "5164707970261890560"): Measured(1.1, 0.1, "sanghi_2026"),  # ε Eri
+    # 61 Cyg A.
+    ("gaia", "dr3", "1872046609345556480"): Measured(6.0, 1.0, "kervella_2008"),
+    # 61 Cyg B.
+    ("gaia", "dr3", "1872046574983497216"): Measured(6.0, 1.0, "kervella_2008"),
+    # Procyon A. The most probable range, with core overshoot.
+    ("hip", "2007", "37279"): Bounds(None, 2.4, 2.8, "guenther_2014"),
+    PROCYON_B: Bounds(None, 2.4, 2.8, "guenther_2014"),  # Procyon B
+    # Struve 2398 A.
+    ("gaia", "dr3", "2154880616774131840"): Measured(6.2, 2.3, "cortes_zuleta_2025"),
+    # Struve 2398 B.
+    ("gaia", "dr3", "2154880616774131712"): Measured(8.7, 2.1, "ould_elhkim_2026"),
+    # ε Ind A.
+    ("gaia", "dr3", "6412595290592307840"): Bounds(3.48, 2.45, 4.26, "chen_2022"),
+    # τ Cet.
+    ("gaia", "dr3", "2452378776434477184"): Bounds(None, 8, 10, "tang_gai_2011"),
+    # GJ 1061.
+    ("gaia", "dr3", "4848140361962951552"): Bounds(None, 7.0, None, "dreizler_2020"),
+    # Luyten's Star.
+    ("gaia", "dr3", "3139847906307949696"): Bounds(None, 8, None, "pozuelos_2020"),
+    # Teegarden's Star. The paper's conclusion from activity, rotation, kinematics and
+    # tracks.
+    ("gaia", "dr3", "35227046884571776"): Bounds(None, 8, 10, "zechmeister_2019"),
+    # Kapteyn's Star. The limit for a star of the halo.
+    ("gaia", "dr3", "4810594479418041856"): Bounds(
+        None, 10, None, "anglada_escude_2014"
+    ),
+    # van Maanen 2.
+    ("gaia", "dr3", "2552928187080872832"): Measured(4.1, 1, "burleigh_2008"),
+    # GJ 1214.
+    ("gaia", "dr3", "4393265392168829056"): Bounds(None, 3, 10, "charbonneau_2009"),
+    # GJ 436.
+    ("gaia", "dr3", "4017860992519744384"): Bounds(None, 4, 8, "bourrier_2018"),
+    ("gaia", "dr3", "654687847820642560"): Bounds(None, 1, 4, "biddle_2014"),  # GJ 3470
+    # LHS 1140.
+    ("gaia", "dr3", "2371032916186181760"): Bounds(None, 5, None, "dittmann_2017"),
+    # TRAPPIST-1.
+    ("gaia", "dr3", "2635476908753563008"): Measured(
+        7.6, 2.2, "burgasser_mamajek_2017"
+    ),
+    # EV Lac.
+    ("gaia", "dr3", "1934263333784036736"): Bounds(None, 0.125, 0.8, "paudel_2021"),
+    # 40 Eri B. From its dynamical mass. The paper prints no error.
+    ("gaia", "dr3", "3195919254111315712"): Measured(1.8, None, "bond_2017_40_eri"),
+    # 40 Eri A.
+    ("gaia", "dr3", "3195919528989223040"): Measured(1.8, None, "bond_2017_40_eri"),
+    # 40 Eri C.
+    ("gaia", "dr3", "3195919254111314816"): Measured(1.8, None, "bond_2017_40_eri"),
+    # 70 Oph A. The range with the mixing length free, which holds the later activity ages.
+    ("gaia", "dr3", "4468557611984384512"): Bounds(None, 2, 7, "eggenberger_2008"),
+    # 70 Oph B.
+    ("gaia", "dr3", "4468557611977674496"): Bounds(None, 2, 7, "eggenberger_2008"),
+    # 36 Oph A.
+    ("gaia", "dr3", "4109030160308320128"): Measured(2.2, 0.1, "curtis_2020"),
+    # 36 Oph B.
+    ("gaia", "dr3", "4109030160308317312"): Measured(2.2, 0.1, "curtis_2020"),
+    # 36 Oph C.
+    ("gaia", "dr3", "4109034455276324608"): Measured(2.2, 0.1, "curtis_2020"),
+    # σ Dra. The random and systematic errors in quadrature.
+    ("gaia", "dr3", "2261614264931057664"): Measured(4.54, 1.54, "hon_2024"),
+    # η Cas A.
+    ("gaia", "dr3", "425040000962559616"): Measured(5.4, 0.9, "boyajian_2012"),
+    # η Cas B.
+    ("gaia", "dr3", "425040000962497792"): Measured(5.4, 0.9, "boyajian_2012"),
+    # β Hyi.
+    ("gaia", "dr3", "4683897617110115200"): Measured(6.40, 0.56, "brandao_2011"),
+    # μ Her A.
+    ("gaia", "dr3", "4594497769766809216"): Bounds(7.55, 6.76, 8.51, "li_2019"),
+    # Gl 570 A.
+    ("gaia", "dr3", "6232511606838403968"): Bounds(None, 2, 5, "geballe_2001"),
+    # HD 219134. The random and systematic errors in quadrature.
+    ("gaia", "dr3", "2009481748875806976"): Measured(8.92, 0.91, "betrisey_2026"),
+    # 55 Cnc A.
+    ("gaia", "dr3", "704967037090946688"): Measured(10.2, 2.5, "von_braun_2011"),
+    # TOI-700.
+    ("gaia", "dr3", "5284517766615850752"): Bounds(None, 1.5, None, "gilbert_2020"),
+    # Scholz's Star.
+    ("gaia", "dr3", "3048443305671969152"): Bounds(None, 3, 10, "mamajek_2015"),
+    # Canopus. The ages without and with rotation. The paper does not choose.
+    ("hip", "2007", "30438"): Bounds(None, 0.024, 0.034, "domiciano_de_souza_2021"),
+    # Arcturus.
+    ("hip", "2007", "69673"): Bounds(7.1, 5.9, 8.6, "ramirez_allende_prieto_2011"),
+    ("hip", "2007", "91262"): Bounds(0.700, 0.625, 0.850, "monnier_2012"),  # Vega
+    # Capella. The range between the paper's two sets of models.
+    ("hip", "2007", "24608"): Bounds(None, 0.590, 0.650, "torres_2015_capella"),
+    ("hip", "2007", "24436"): Measured(0.008, 0.001, "przybilla_2006"),  # Rigel
+    ("hip", "2007", "7588"): Measured(0.063, None, "kervella_2022"),  # Achernar
+    # Betelgeuse. From the period ratio, as its mass in MASSES.
+    ("hip", "2007", "27989"): Bounds(None, 0.007, 0.011, "joyce_2020"),
+    ("hip", "2007", "68702"): Measured(0.0141, 0.0006, "ausseloos_2006"),  # Hadar
+    ("hip", "2007", "97649"): Measured(0.1, None, "bouchaud_2020"),  # Altair
+    ("hip", "2007", "80763"): Bounds(0.012, 0.011, 0.015, "pecaut_2012"),  # Antares
+    ("hip", "2007", "65474"): Measured(0.0125, 0.001, "tkachenko_2016"),  # Spica
+    ("hip", "2007", "37826"): Measured(0.8, 0.2, "lyubimkov_2019"),  # Pollux
+    ("hip", "2007", "21421"): Bounds(6.4, 5.3, 7.8, "farr_2018"),  # Aldebaran
+    # Fomalhaut. The mean age of the pair with TW PsA.
+    ("hip", "2007", "113368"): Measured(0.440, 0.040, "mamajek_2012"),
+    ("hip", "2007", "62434"): Measured(0.0113, 0.0016, "cotton_2022"),  # Mimosa
+    # Regulus. The limit from the history of its close binary.
+    ("hip", "2007", "49669"): Bounds(None, 1, None, "rappaport_2009"),
+    ("hip", "2007", "36850"): Measured(0.290, None, "torres_2022"),  # Castor
+    # Sargas.
+    ("hip", "2007", "86228"): Measured(0.100, 0.015, "domiciano_de_souza_2018"),
+    # Menkalinan.
+    ("hip", "2007", "28360"): Bounds(None, 0.450, 0.500, "southworth_2007"),
+    ("hip", "2007", "30324"): Measured(0.0124, 0.0007, "mazumdar_2006"),  # Mirzam
+    ("hip", "2007", "50583"): Measured(1.75, 0.43, "takeda_2023"),  # Algieba
+    # Rasalhague.
+    ("gaia", "dr3", "4493746564376875520"): Measured(0.77, 0.03, "zhao_2009"),
+    ("hip", "2007", "72607"): Measured(2.95, 1.03, "lee_2014"),  # Kochab
+    # Saiph.
+    ("gaia", "dr3", "3011968416163350272"): Bounds(
+        None, 0.0065, 0.007, "pillitteri_2016"
+    ),
+    ("hip", "2007", "84345"): Bounds(None, 0.41, 1.25, "moravveji_2013"),  # Rasalgethi
+    # Albireo A.
+    ("gaia", "dr3", "2026116260337482112"): Measured(0.099, None, "drimmel_2021"),
+    ("hip", "2007", "39953"): Measured(0.0055, 0.001, "eldridge_2009"),  # γ2 Vel
+    # HD 140283.
+    ("gaia", "dr3", "6268770373590148224"): Measured(14.2, 0.4, "lundkvist_2025"),
+    # ν Ind. The random and systematic errors in quadrature.
+    ("gaia", "dr3", "6382933589314905472"): Measured(11.0, 1.1, "chaplin_2020"),
+    # 16 Cyg A.
+    ("gaia", "dr3", "2135550755683405952"): Measured(7.0, 0.3, "metcalfe_2015"),
+    # 16 Cyg B.
+    ("gaia", "dr3", "2135550755683407232"): Measured(7.0, 0.3, "metcalfe_2015"),
+    # HR 8799. For a star that still contracts to the main sequence.
+    ("gaia", "dr3", "2832463659640297472"): Bounds(0.033, 0.0198, 0.040, "baines_2012"),
+    # Kepler-444.
+    ("gaia", "dr3", "2101486923385239808"): Measured(11.2, 1.0, "campante_2015"),
+    # Kepler-452.
+    ("gaia", "dr3", "2079597124345617280"): Measured(6, 2, "jenkins_2015"),
+    # HD 209458.
+    ("gaia", "dr3", "1779546757669063552"): Measured(3.5, 1.4, "del_burgo_2016"),
+    # WASP-12.
+    ("gaia", "dr3", "3435282862461427072"): Bounds(None, 1.0, 2.65, "fossati_2010"),
+    # Kepler-16.
+    ("gaia", "dr3", "2133476355197071616"): Bounds(None, 2, 4, "winn_2011"),
+    # Kepler-186.
+    ("gaia", "dr3", "2079000330051813504"): Measured(4.0, 0.6, "torres_2015"),
+    ("gaia", "dr3", "2107001283431633408"): Measured(7, 4, "borucki_2013"),  # Kepler-62
+    # Kepler-11.
+    ("gaia", "dr3", "2076960598545789824"): Bounds(None, 6, 10, "lissauer_2011"),
+    # Kepler-10.
+    ("gaia", "dr3", "2132155017099178624"): Measured(
+        10.41, 1.36, "fogtmann_schulz_2014"
+    ),
+    ("gaia", "dr3", "1614731957531452544"): Measured(2.65, 0.74, "hill_2021"),  # ι Dra
+    # γ Cep A.
+    ("gaia", "dr3", "2281778105594488192"): Bounds(5.7, 4.8, 6.5, "knudstrup_2023"),
+    ("gaia", "dr3", "4623036865373793408"): Measured(3.8, 0.8, "huber_2022"),  # π Men
+    # HD 40307.
+    ("gaia", "dr3", "4758877919212831104"): Measured(6.1, 1.6, "barnes_2009"),
+    # ζ1 Ret. The common age that the paper adopts for the pair.
+    ("gaia", "dr3", "4722111590409480064"): Measured(4.5, 2.0, "flores_2018"),
+    ("gaia", "dr3", "4722135642226902656"): Measured(4.5, 2.0, "flores_2018"),  # ζ2 Ret
+    # BD+17 3248.
+    ("gaia", "dr3", "4553184509407224576"): Measured(13.8, 4, "cowan_2002"),
+    # Przybylski's Star.
+    ("gaia", "dr3", "5372587514128271232"): Measured(1.5, 0.1, "mkrtichian_2008"),
+    # Elnath.
+    ("hip", "2007", "25428"): Bounds(0.038, 0.021, 0.101, "david_hillenbrand_2015"),
+    # Alnair.
+    ("gaia", "dr3", "6560604777055249536"): Bounds(
+        0.065, 0.042, 0.109, "david_hillenbrand_2015"
+    ),
+    # Alioth.
+    ("gaia", "dr3", "1576683529448755328"): Bounds(
+        0.358, 0.266, 0.501, "david_hillenbrand_2015"
+    ),
+    # Alkaid.
+    ("gaia", "dr3", "1510374147844219904"): Bounds(
+        0.048, 0.044, 0.054, "david_hillenbrand_2015"
+    ),
+    # Alhena.
+    ("hip", "2007", "31681"): Bounds(0.463, 0.403, 0.564, "david_hillenbrand_2015"),
+    # Peacock.
+    ("hip", "2007", "100751"): Bounds(0.029, 0.020, 0.050, "david_hillenbrand_2015"),
+    # Nunki.
+    ("hip", "2007", "92855"): Bounds(0.029, 0.023, 0.038, "david_hillenbrand_2015"),
+    # Alpheratz.
+    ("hip", "2007", "677"): Bounds(0.058, 0.034, 0.119, "david_hillenbrand_2015"),
+    # Alphard. From the log age of the more probable stage.
+    ("hip", "2007", "46390"): Bounds(0.813, 0.661, 0.955, "stock_2018"),
+    # Diphda. From the log age of the more probable stage.
+    ("hip", "2007", "3419"): Bounds(0.525, 0.398, 0.603, "stock_2018"),
+}
+
+# The stars that no paper dates, with the work that shows each is bound to the
+# stars that its age in AGES dates.
+SYSTEM_AGES: dict[StarKey, str] = {
+    ("gaia", "dr3", "5853498713190525696"): "kervella_2017",  # Proxima Centauri
+    PROCYON_B: "bond_2015",  # Procyon B
+    ("gaia", "dr3", "3195919528989223040"): "mason_2017",  # 40 Eri A
+    ("gaia", "dr3", "3195919254111314816"): "mason_2017",  # 40 Eri C
+    ("gaia", "dr3", "425040000962497792"): "kane_2025",  # η Cas B
 }

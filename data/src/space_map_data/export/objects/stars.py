@@ -41,6 +41,7 @@ from space_map_data.constants.stars.literature import (
     DISTANCES,
     RADII,
     REFERENCES,
+    SYSTEM_AGES,
     StarKey,
 )
 from space_map_data.export.extrasolar.planets import hidden_stars, read_planets
@@ -620,7 +621,8 @@ def star_facts(star: StarObject) -> dict[str, dict]:
 
 def star_references(star: StarObject) -> dict[str, list[dict]]:
     """The works that the literature table cites for the values of the star,
-    or the galaxy list for those of the galaxy, by column group."""
+    or the galaxy list for those of the galaxy, by column group. The age of
+    a star of SYSTEM_AGES also cites the work that binds it to its system."""
     if (listed := _listed(star)) is not None:
         return {group: _works(works) for group, works in galaxies.cited(listed).items()}
     if star.literature is None:
@@ -628,11 +630,16 @@ def star_references(star: StarObject) -> dict[str, list[dict]]:
     cited = {"distance": DISTANCES.get(star.literature)}
     cited["paper_radius"] = RADII.get(star.literature)
     works = {
-        group: value.reference for group, value in cited.items() if value is not None
+        group: [value.reference] for group, value in cited.items() if value is not None
     }
     for name in star.papers:
-        works[f"paper_{name}"] = measured_reference(name, star.literature)
-    return {group: [REFERENCES[work]._asdict()] for group, work in works.items()}
+        works[f"paper_{name}"] = [measured_reference(name, star.literature)]
+    if "paper_age" in works and star.literature in SYSTEM_AGES:
+        works["paper_age"].append(SYSTEM_AGES[star.literature])
+    return {
+        group: [REFERENCES[work]._asdict() for work in found]
+        for group, found in works.items()
+    }
 
 
 def has_description(localized: dict | None) -> bool:

@@ -322,6 +322,23 @@ class TestStarEntries:
             "paper_mass": obrien,
         }
 
+    def test_a_system_age_cites_the_age_and_the_bond(self):
+        """The age of a star that no paper dates cites the work that dates
+        its system, then the work that binds the star to it."""
+        proxima = ("gaia", "dr3", "5853498713190525696")
+        found = star_references(
+            StarObject(8, "Proxima", None, proxima, papers=("age",))
+        )
+        assert [work["short"] for work in found["paper_age"]] == [
+            "Joyce & Chaboyer 2018",
+            "Kervella, Thévenin & Lovis 2017",
+        ]
+        alpha_cen = ("hip", "2007", "71683")
+        found = star_references(
+            StarObject(9, "α Cen A", None, alpha_cen, papers=("age",))
+        )
+        assert found == {"paper_age": [REFERENCES["joyce_2018"]._asdict()]}
+
     def test_description(self):
         assert has_description({"wikipedia": {"extract": "Sirius is…"}})
         assert not has_description({"wikipedia": {"url": "https://en…"}})

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from space_map_data.constants.stars.literature import (
+    AGES,
     DISTANCES,
     LOGGS,
     MASSES,
@@ -11,6 +12,7 @@ from space_map_data.constants.stars.literature import (
     RADII,
     REFERENCES,
     SIRIUS_B,
+    SYSTEM_AGES,
     TEFFS,
     Bounds,
     Distance,
@@ -143,11 +145,13 @@ class TestTable:
         assert len(MASSES) == 100
         for key, mass in MASSES.items():
             assert key[:2] in {("gaia", "dr3"), ("hip", "2007"), ("simbad", "oid")}
-            assert mass.value > 0
+            value = mass.value
+            assert value is not None and value > 0
             if isinstance(mass, Bounds):
-                assert 0 < mass.lower < mass.value < mass.upper
+                assert mass.lower is not None and mass.upper is not None
+                assert 0 < mass.lower < value < mass.upper
             else:
-                assert mass.error is None or 0 < mass.error < mass.value
+                assert mass.error is None or 0 < mass.error < value
             assert mass.reference in REFERENCES
 
     def test_masses_with_bounds(self):
@@ -208,6 +212,37 @@ def _table_a1(tmp_path) -> None:
     (tmp_path / obrien_white_dwarfs.TABLE_FILE).write_text(TABLE_A1)
 
 
+class TestAges:
+    """The ages of the literature table."""
+
+    def test_entries(self):
+        for key, found in AGES.items():
+            assert key[:2] in {("gaia", "dr3"), ("hip", "2007"), ("simbad", "oid")}
+            assert found.reference in REFERENCES
+            if isinstance(found, Measured):
+                assert found.value > 0
+                assert found.error is None or 0 < found.error < found.value
+                continue
+            lower, upper = found.lower, found.upper
+            assert lower is not None or upper is not None
+            assert lower is None or upper is None or 0 < lower < upper
+            if found.value is not None:
+                assert lower is not None and upper is not None
+                assert lower < found.value < upper
+
+    def test_the_stars_of_a_dated_pair_have_one_age(self):
+        alpha_cen = [AGES[("hip", "2007", n)] for n in ("71683", "71681")]
+        assert alpha_cen[0] == alpha_cen[1] == Measured(5.3, 0.3, "joyce_2018")
+
+    def test_a_system_age_cites_the_work_that_binds_the_star(self):
+        proxima = ("gaia", "dr3", "5853498713190525696")
+        assert AGES[proxima] == AGES[("hip", "2007", "71683")]
+        assert SYSTEM_AGES[proxima] == "kervella_2017"
+        for key, work in SYSTEM_AGES.items():
+            assert key in AGES and work in REFERENCES
+            assert work != AGES[key].reference
+
+
 class TestWhiteDwarfs:
     """The white-dwarf values of the literature table."""
 
@@ -247,6 +282,10 @@ class TestWhiteDwarfs:
             for key, entry in values.items():
                 assert literature.measured_reference(name, key) == entry.reference
         assert literature.measured_reference("teff", SIRIUS_B) == "bond_2017"
+
+    def test_a_table_outside_the_sample_keeps_its_own_values(self, tmp_path):
+        _table_a1(tmp_path)
+        assert literature.measured_tables(tmp_path)["age"] == AGES
 
     def test_a_star_twice_is_an_error(self, tmp_path):
         row = TABLE_A1.splitlines()[1]
@@ -371,6 +410,36 @@ class TestRows:
         assert upper == pytest.approx([2.6, None, None, 2.2])
         assert "mass_literature_error" not in rows.column_names
 
+    def test_an_age_keeps_what_the_paper_prints(self):
+        """A value with an error or bounds, a range, a limit, and the age of
+        a star's system."""
+        ages = {
+            ("hip", "2007", "5"): Measured(5.3, 0.3, "joyce_2018"),
+            ("hip", "2007", "6"): Bounds(0.228, 0.220, 0.238, "bond_2017"),
+            ("hip", "2007", "7"): Bounds(None, 7, 10, "ribas_2018"),
+            ("hip", "2007", "8"): Bounds(None, 5, None, "dittmann_2017"),
+            ("hip", "2007", "9"): Measured(1.8, None, "bond_2017_40_eri"),
+        }
+        radius = {("hip", "2007", "4"): Radius(3, "baron_2012")}
+        positions = {str(n): (float(n), 0.0) for n in range(4, 10)}
+        rows = literature.engine_rows(
+            positions,
+            {},
+            {},
+            {},
+            radius,
+            {**NO_VALUES, "age": ages},
+            system_ages={("hip", "2007", "5"): "kervella_2017"},
+        )
+        age = rows["age_literature"].to_pylist()
+        assert age == pytest.approx([None, 5.3, 0.228, None, None, 1.8])
+        lower = rows["age_literature_lower"].to_pylist()
+        assert lower == pytest.approx([None, 5.0, 0.220, 7, 5, None])
+        upper = rows["age_literature_upper"].to_pylist()
+        assert upper == pytest.approx([None, 5.6, 0.238, 10, None, None])
+        system = rows["age_literature_system"].to_pylist()
+        assert system == [None, True, False, False, False, False]
+
     def test_unknown_star(self):
         table = {("hip", "2007", "5"): Distance(20, 19, 21, "parallax", "smith_2006")}
         with pytest.raises(ValueError, match="no star has hip/2007/5"):
@@ -450,6 +519,7 @@ class TestPass:
                 "teff": {key: Measured(25369, 46, "bond_2017")},
                 "logg": {key: Measured(8.591, 0.016, "bond_2017")},
                 "mass": {key: Measured(1.018, 0.011, "bond_2017")},
+                "age": {key: Bounds(0.228, 0.220, 0.238, "bond_2017")},
             },
         )
         with IngestRun.start(root, root / "backup") as run:
@@ -468,6 +538,9 @@ class TestPass:
         bounds = (row["mass_literature_lower"], row["mass_literature_upper"])
         assert bounds == pytest.approx((1.007, 1.029))
         assert row["paper_mass_source"] == "literature"
+        assert row["age_literature"] == pytest.approx(0.228)
+        assert row["age_literature_system"] is False
+        assert row["paper_age_source"] == "literature"
 
     def test_ingest(self, tmp_path):
         root = tmp_path / "root"

@@ -588,6 +588,22 @@ POINT_SOURCE = TableDef(
             ),
             ("literature",),
         ),
+        # A paper's age in Gyr with the lower and upper bound. A range has
+        # bounds and no value, and a limit has one bound. `age_literature_system`
+        # is true where the age is the age of the star's system.
+        ColumnGroup(
+            "paper_age",
+            (
+                *_fields(
+                    pa.float32(),
+                    "age_literature",
+                    "age_literature_lower",
+                    "age_literature_upper",
+                ),
+                pa.field("age_literature_system", pa.bool_()),
+            ),
+            ("literature",),
+        ),
         # FLAME, from the GSP-Phot temperature and the G luminosity.
         ColumnGroup("flame", _flame(""), ("gaia-dr4",)),
         # FLAME again, from the GSP-Spec parameters of the RVS spectra.
