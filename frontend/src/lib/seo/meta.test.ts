@@ -25,7 +25,8 @@ import {
 	loadPlanetSeo,
 	loadFigureSeo,
 	loadStarSeo,
-	minimalSeo
+	minimalSeo,
+	homeSeo
 } from './meta';
 import {
 	ALPHA_CEN,
@@ -302,6 +303,19 @@ describe('catalogueSeo', () => {
 			title: 'Space Map',
 			description: 'Space Map, an interactive 3D map of the solar system.',
 			canonical: `${ORIGIN}/b/399`,
+			ogType: 'website'
+		});
+	});
+});
+
+describe('homeSeo', () => {
+	it('gives the home page a card of its own, whatever the query', () => {
+		const seo = homeSeo(new URL(`${ORIGIN}/?q=ceres`));
+		expect(seo).toMatchObject({
+			title: 'Space Map',
+			canonical: `${ORIGIN}/`,
+			image: `${ORIGIN}/og-home.jpg`,
+			video: { url: `${ORIGIN}/og-home.mp4` },
 			ogType: 'website'
 		});
 	});

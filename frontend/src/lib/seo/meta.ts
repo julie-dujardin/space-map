@@ -85,6 +85,8 @@ export interface SeoMeta {
 	canonical: string;
 	/** Absolute OG image URL, when the object has one. */
 	image?: string;
+	/** A clip for the cards that play one: H.264, which every client decodes. */
+	video?: { url: string; width: number; height: number };
 	ogType: 'website' | 'article';
 }
 
@@ -549,6 +551,23 @@ export function minimalSeo(url: URL, href: string): SeoMeta {
 		title: pageTitle(''),
 		description: 'Space Map, an interactive 3D map of the solar system.',
 		canonical: absoluteHref(href, url),
+		ogType: 'website'
+	};
+}
+
+/** Card image of the home page, in the site's static assets: 1200 by 630. */
+const HOME_IMAGE = '/og-home.jpg';
+const HOME_VIDEO = '/og-home.mp4';
+
+/** Meta for the home page, which has the whole map for its subject. */
+export function homeSeo(url: URL): SeoMeta {
+	return {
+		title: pageTitle(''),
+		description:
+			'A real-time, real-scale 3D map of the solar system and the Milky Way: 182 million mapped objects & locations, navigation, streetview, and more.',
+		canonical: absoluteHref('/', url),
+		image: absoluteHref(HOME_IMAGE, url),
+		video: { url: absoluteHref(HOME_VIDEO, url), width: 1280, height: 720 },
 		ogType: 'website'
 	};
 }

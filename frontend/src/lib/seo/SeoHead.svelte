@@ -31,6 +31,12 @@
 	{#if seo.image}
 		<meta property="og:image" content={seo.image} />
 	{/if}
+	{#if seo.video}
+		<meta property="og:video" content={seo.video.url} />
+		<meta property="og:video:type" content="video/mp4" />
+		<meta property="og:video:width" content={String(seo.video.width)} />
+		<meta property="og:video:height" content={String(seo.video.height)} />
+	{/if}
 
 	<meta name="twitter:card" content={seo.image ? 'summary_large_image' : 'summary'} />
 	<meta name="twitter:title" content={seo.title} />

@@ -15,12 +15,14 @@
 		title?: string;
 		description?: string;
 		image?: string;
+		video?: string;
 		twitter?: string;
 		error?: string;
 	}
 
 	// One per behaviour: curated tiers, Wikidata-less long tail, and groups.
 	const SAMPLES: Sample[] = [
+		{ path: '/', tier: 'free', note: 'home — the site card' },
 		{ path: '/b/399', tier: 'free', note: 'planet — attribution-free image' },
 		{ path: '/b/301', tier: 'credit', note: 'Moon — credit-tier image + front-loaded credit' },
 		{ path: '/s/20006257', tier: 'credit', note: 'asteroid shape model (CC BY)' },
@@ -61,6 +63,7 @@
 				title: metaOf(doc, 'meta[property="og:title"]'),
 				description: metaOf(doc, 'meta[property="og:description"]'),
 				image: metaOf(doc, 'meta[property="og:image"]'),
+				video: metaOf(doc, 'meta[property="og:video"]'),
 				twitter: metaOf(doc, 'meta[name="twitter:card"]')
 			};
 		} catch (e) {
@@ -159,7 +162,7 @@
 
 		<a
 			class="card"
-			class:summary={!c.image}
+			class:summary={!c.image && !c.video}
 			class:err={c.error}
 			href={c.path}
 			target="_blank"
@@ -168,7 +171,18 @@
 			{#if c.error}
 				<div class="body"><div class="desc">{c.error}</div></div>
 			{:else}
-				{#if c.image}
+				{#if c.video}
+					<!-- The card is a link: a click on the controls stays here. -->
+					<video
+						class="img"
+						src={c.video}
+						poster={c.image}
+						controls
+						muted
+						preload="none"
+						onclick={(e) => e.preventDefault()}
+					></video>
+				{:else if c.image}
 					<img class="img" src={c.image} alt="" loading="lazy" />
 				{/if}
 				<div class="body">
@@ -182,7 +196,8 @@
 		</a>
 
 		<div class="meta small">
-			twitter:card=<b>{c.twitter || '—'}</b> · og:image=<b>{c.image ? 'yes' : 'none'}</b> · http
+			twitter:card=<b>{c.twitter || '—'}</b> · og:image=<b>{c.image ? 'yes' : 'none'}</b> ·
+			og:video=<b>{c.video ? 'yes' : 'none'}</b> · http
 			{c.status ?? '—'}
 		</div>
 	</div>

@@ -1,7 +1,10 @@
-import { redirect } from '@sveltejs/kit';
+import { browser } from '$app/env';
+import { homeSeo } from '#lib/seo/meta.ts';
 import type { PageLoad } from './$types';
 
-// The query goes along: `/?q=` is the short link to the map's full search.
+// The home page is the map on Earth, and the page sends the reader there. The
+// server answers with a document all the same, not a redirect: a crawler that
+// follows a redirect reads Earth's card in place of the site's.
 export const load: PageLoad = ({ url }) => {
-	redirect(302, `/b/399/Earth${url.search}`);
+	return { seo: browser ? null : homeSeo(url) };
 };
