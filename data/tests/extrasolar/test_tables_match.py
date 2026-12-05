@@ -155,6 +155,7 @@ class TestGalaxyTables:
             "redshift": 4,
             "population": 5,
             "galaxy-group": 6,
+            "pulsar-timing": 7,
         }
 
     def test_adopted_distance_columns(self):

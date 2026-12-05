@@ -45,6 +45,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     POINT_SOURCE,
     POPULATION,
+    PULSAR_TABLE,
     REDSHIFT,
     REFERENCE,
     SYSTEM,
@@ -75,6 +76,7 @@ MAX_ROWS = {
     "redshift": 1_500,
     "population": 1_500,
     "galaxy-group": 1_500,
+    "pulsar-timing": 1_500,
     INTERIOR.slug: 1_500,
 }
 # String columns with few distinct values, besides the group source columns.
@@ -855,7 +857,8 @@ def with_families(
 
     A held star reads its System row. A point that holds several stars has
     no family or type, and no radius when it stands for a held star
-    (`led_point_ids`). Another row without a Point source row, such as a
+    (`led_point_ids`). A pulsar homed in Pulsar timing takes the families of
+    its Metadata class. Another row without a Point source row, such as a
     resolved system or an alias, has none of them.
     """
     points = _read(registry, POINT_SOURCE, regions, FAMILY_COLUMNS)
@@ -903,6 +906,8 @@ def with_families(
         # Only a star with a published family can be listed.
         listed = published[at] != 0
         mag[at[listed]] = render.magnitudes(stars.filter(pa.array(listed)))[0]
+    timed = np.flatnonzero(table_of(rows["id"].to_numpy()) == PULSAR_TABLE)
+    published[timed] = families.of_classes(rows["class"].take(pa.array(timed)))
     computed = (published, estimated, spectral, sizes, size_sources)
     for column, values in zip(COMPUTED[METADATA.slug], computed, strict=True):
         rows = rows.append_column(column, pa.array(values, column.type))

@@ -57,6 +57,8 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	'gcvs-5.1': m.source_gcvs_name,
 	spicy: m.source_spicy_name,
 	'atnf-psrcat': m.source_atnf_name,
+	'mcgill-magnetars': m.source_mcgill_magnetars_name,
+	'fast-gpps': m.source_fast_gpps_name,
 	xhip: m.source_xhip_name,
 	simbad: m.source_simbad_name,
 	'simbad-hip': m.source_simbad_name,
@@ -108,6 +110,8 @@ export const CREDIT_PAGES = {
 	gcvs: '//www.sai.msu.su/gcvs/',
 	spicy: '/10.26131/IRSA556',
 	atnf: '/research/pulsar/psrcat',
+	mcgill: '/~pulsar/magnetar/',
+	gpps: '/GPPS/GPPSnewPSR',
 	hipparcos: '/I/311',
 	hipparcosPhotometry: '/I/239',
 	xhip: '/V/137D',
@@ -153,6 +157,9 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'reyle-2021': 'reyle',
 	ultracoolsheet: 'ultracoolsheet',
 	'hunt-reffert-2024': 'huntReffert',
+	'atnf-psrcat': 'atnf',
+	'mcgill-magnetars': 'mcgill',
+	'fast-gpps': 'gpps',
 	'nasa-exoplanet-archive': 'nasaExoplanetArchive',
 	'exoplanet-eu': 'exoplanetEu',
 	'open-exoplanet-catalogue': 'openExoplanetCatalogue',
@@ -279,13 +286,13 @@ export function starCredits(
 		)
 			pages.add('gaia');
 		if (row.text('orbit_source')) pages.add('gaia');
-		// PASTEL, the GCVS and ATNF join by SIMBAD ids, LAMOST by its M-star catalogue.
+		// PASTEL and the GCVS join by SIMBAD ids, LAMOST by its M-star catalogue.
 		if (row.text('pastel_source')) pages.add('pastel').add('simbad');
 		if (row.text('apogee_source')) pages.add('apogee');
 		if (row.text('lamost_source')) pages.add('lamost').add('lamostMStars');
 		if (row.text('gcvs_source')) pages.add('gcvs').add('simbad');
 		if (row.text('spicy_source')) pages.add('spicy');
-		if (row.text('atnf_source')) pages.add('atnf').add('simbad');
+		pages.add(SOURCE_PAGES[row.text('timing_source') ?? '']);
 		if (oneStar && row.text('xhip_metallicity_source')) pages.add('xhip');
 	}
 	if (home && hipparcosType(record.metadata.spectralType, home)) pages.add('hipparcosPhotometry');

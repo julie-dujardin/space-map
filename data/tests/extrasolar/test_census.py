@@ -70,7 +70,6 @@ class TestSourceKey:
         assert census.source_key("gaia-dr4", "apogee") == "apogee-dr17"
         assert census.source_key("hipparcos-2007", "pastel") == "pastel-2020"
         assert census.source_key("gaia-dr4", "masses") == "gaia-dr4-nss"
-        assert census.source_key("simbad", "atnf") == "atnf-psrcat"
 
     def test_a_planet_orbit_is_its_pass(self):
         assert census.source_key("nasa-exoplanet-archive") == "nasa-exoplanet-archive"

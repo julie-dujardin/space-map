@@ -183,7 +183,7 @@ describe('endpoint search', () => {
 			locales: ['en'],
 			filter:
 				'kind != "group" AND object.type != "galaxy" AND kind != "planet" AND ' +
-				'(object.type NOT IN ["star", "pulsar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy"] OR object.id = "naif-10")'
+				'(object.type NOT IN ["star", "pulsar", "binary_pulsar", "magnetar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy"] OR object.id = "naif-10")'
 		});
 		expect(hits.map((h) => h.id)).toEqual(['naif-10']);
 	});

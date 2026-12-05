@@ -28,7 +28,7 @@ from space_map_data.download.providers.catalogues.provider import (
 from space_map_data.download.providers.exoplanets.inputs import InputReader
 from space_map_data.download.providers.exoplanets.simbad import TAP_URL
 from space_map_data.download.providers.exoplanets.tap import tap_join, write_csv
-from space_map_data.extrasolar.sources.atnf import ATNF_FILE, SIMBAD_FILE, read_pulsars
+from space_map_data.extrasolar.pulsars.atnf import ATNF_FILE, SIMBAD_FILE, read_pulsars
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 logger = logging.getLogger(__name__)

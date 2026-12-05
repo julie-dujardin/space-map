@@ -1666,6 +1666,8 @@
 	"star_xid_iau": "اسم الاتحاد الفلكي الدولي",
 	"star_class_star": "نجم",
 	"star_class_pulsar": "نجم نابض",
+	"star_class_binary_pulsar": "نجم نابض ثنائي",
+	"star_class_magnetar": "نجم مغناطيسي",
 	"star_class_white_dwarf": "قزم أبيض",
 	"star_class_binary_star": "نجم ثنائي",
 	"star_class_multiple_star": "نجم متعدد",

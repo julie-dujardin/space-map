@@ -23,6 +23,7 @@ import {
 import {
 	SURFACE_STARS,
 	pointSourceRecord,
+	tableRow,
 	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
@@ -69,6 +70,10 @@ describe('star sources', () => {
 		expect(starSourceName('gcvs-5.1')).toBe('GCVS 5.1 (Samus et al. 2017)');
 		expect(starSourceName('spicy')).toBe('SPICY (Kuhn et al. 2021)');
 		expect(starSourceName('atnf-psrcat')).toBe('ATNF Pulsar Catalogue (Manchester et al. 2005)');
+		expect(starSourceName('mcgill-magnetars')).toBe(
+			'McGill Online Magnetar Catalog (Olausen & Kaspi 2014)'
+		);
+		expect(starSourceName('fast-gpps')).toBe('FAST GPPS survey (Han et al. 2021)');
 		expect(starSourceName('unknown')).toBe('unknown');
 	});
 
@@ -118,7 +123,33 @@ describe('star sources', () => {
 		expect(labels('apogee_source')).toEqual(['APOGEE DR17']);
 		expect(labels('gcvs_source')).toEqual(['SIMBAD', 'GCVS 5.1']);
 		expect(labels('spicy_source')).toEqual(['SPICY']);
-		expect(labels('atnf_source')).toEqual(['SIMBAD', 'ATNF Pulsar Catalogue']);
+	});
+
+	it('credits the catalogue of a Pulsar timing row', () => {
+		const credits = [
+			{
+				name: 'ATNF Pulsar Catalogue',
+				organisation: 'a',
+				source: 'https://www.atnf.csiro.au/research/pulsar/psrcat'
+			},
+			{
+				name: 'McGill Online Magnetar Catalog',
+				organisation: 'b',
+				source: 'http://www.physics.mcgill.ca/~pulsar/magnetar/main.html'
+			},
+			{ name: 'GPPS', organisation: 'c', source: 'http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html' }
+		];
+		const labels = (source: string) => {
+			const record = pointSourceRecord([], credits);
+			const timing = tableRow('pulsar-timing', 7, [
+				{ name: 'timing_source', type: 'dict', values: [source] }
+			]);
+			const rows = new Map([...record.rows, ['pulsar-timing', timing]]);
+			return starCredits({ ...record, rows }).map((c) => c.label);
+		};
+		expect(labels('atnf-psrcat')).toEqual(['ATNF Pulsar Catalogue']);
+		expect(labels('mcgill-magnetars')).toEqual(['McGill Online Magnetar Catalog']);
+		expect(labels('fast-gpps')).toEqual(['GPPS']);
 	});
 });
 

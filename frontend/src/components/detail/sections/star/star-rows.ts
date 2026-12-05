@@ -109,19 +109,21 @@ const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
 	'hd/1949': { label: m.star_xid_hd, prefix: 'HD' },
 	'iau/wgsn': { label: m.star_xid_iau },
 	'star-system/msc': { label: m.star_xid_msc },
-	'star-system/wds': { label: m.star_xid_wds }
+	'star-system/wds': { label: m.star_xid_wds },
+	'atnf/psrcat': { label: m.star_xid_atnf, prefix: 'PSR' },
+	'mcgill/magnetar': { label: m.star_xid_mcgill },
+	'gpps/number': { label: m.star_xid_gpps }
 };
 
 /** The catalogues that join the Point source row hold their ids in its columns.
- *  PASTEL, the GCVS and ATNF name a star as SIMBAD does, so SIMBAD finds the
- *  star by that name. `simbad` is what SIMBAD writes before it, null where it
- *  does not know the id. */
+ *  PASTEL and the GCVS name a star as SIMBAD does, so SIMBAD finds the star by
+ *  that name. `simbad` is what SIMBAD writes before it, null where it does not
+ *  know the id. */
 const JOINED_IDS: [column: string, label: () => string, simbad: string | null][] = [
 	['pastel_designation', m.star_xid_pastel, ''],
 	['apogee_id', m.star_xid_apogee, null],
 	['lamost_id', m.star_xid_lamost, null],
-	['gcvs_name', m.star_xid_gcvs, 'V* '],
-	['atnf_name', m.star_xid_atnf, 'PSR ']
+	['gcvs_name', m.star_xid_gcvs, 'V* ']
 ];
 
 /** Cross-ids not shown. A SIMBAD oid, a NASA Exoplanet Archive row, the key of
@@ -207,6 +209,8 @@ export function starAliases(record: ExtrasolarRecord): string[] {
 const CLASS_LABELS: Record<string, () => string> = {
 	star: m.star_class_star,
 	pulsar: m.star_class_pulsar,
+	'binary pulsar': m.star_class_binary_pulsar,
+	magnetar: m.star_class_magnetar,
 	'white dwarf': m.star_class_white_dwarf,
 	'brown dwarf': m.exoplanet_class_brown_dwarf,
 	'binary star': m.star_class_binary_star,

@@ -1617,6 +1617,8 @@
 	"star_xid_iau": "Имя МАС",
 	"star_class_star": "Звезда",
 	"star_class_pulsar": "Пульсар",
+	"star_class_binary_pulsar": "Двойной пульсар",
+	"star_class_magnetar": "Магнетар",
 	"star_class_white_dwarf": "Белый карлик",
 	"star_class_binary_star": "Двойная звезда",
 	"star_class_multiple_star": "Кратная звезда",

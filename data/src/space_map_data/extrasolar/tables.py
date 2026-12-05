@@ -254,6 +254,12 @@ CLUSTER_SOURCES = (
     BICA_2008,
     BOLOGNA,
 )
+# The pulsar catalogues (`pulsars`). They mint their pulsars in the Pulsar
+# timing table.
+ATNF_PSRCAT = "atnf-psrcat"
+MCGILL_MAGNETARS = "mcgill-magnetars"
+FAST_GPPS = "fast-gpps"
+PULSAR_TABLE = 7
 # The exoplanet catalogues, in their source order.
 EXOPLANET_SOURCES = (
     "nasa-exoplanet-archive",
@@ -294,13 +300,18 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # name is a common name or a major-catalogue designation
 # (`galaxies/sources/rows.py`), else none. An association of groups has no
 # name.
+# A pulsar that SIMBAD does not list takes the name of its pulsar catalogue:
+# McGill names the magnetars as people know them.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
 # objects are. Else the class is a specific class of any source: white dwarf,
-# brown dwarf, pulsar, galaxy, globular cluster, or black hole, which only the
-# star systems give a held star. A group that is a cluster of galaxies is a
-# "galaxy cluster". The generic "star" and "star cluster" of any source come
-# last. STAR_SYSTEMS gives the class of a node and of a held star.
+# brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular cluster, or
+# black hole, which only the star systems give a held star. A group that is a
+# cluster of galaxies is a "galaxy cluster". The pulsar catalogues come before
+# SIMBAD, which knows no binary pulsar or magnetar, and McGill before ATNF,
+# whose twin of a magnetar may lack the AXP code. The generic "star" and "star
+# cluster" of any source come last. STAR_SYSTEMS gives the class of a node and
+# of a held star.
 METADATA = TableDef(
     number=None,
     slug="metadata",
@@ -319,6 +330,9 @@ METADATA = TableDef(
                 *NAMED_GROUP_SOURCES,
                 *GROUP_SOURCES,
                 "simbad",
+                MCGILL_MAGNETARS,
+                ATNF_PSRCAT,
+                FAST_GPPS,
                 "hipparcos-2007",
                 "hipparcos-1997",
                 WIKIDATA_CATALOGUE_NUMBER,
@@ -345,6 +359,9 @@ METADATA = TableDef(
                 *GROUP_SOURCES,
                 *CLUSTER_SOURCES,
                 *EXOPLANET_SOURCES,
+                MCGILL_MAGNETARS,
+                ATNF_PSRCAT,
+                FAST_GPPS,
                 "simbad",
                 "gaia-dr4",
                 "hipparcos-2007",
@@ -383,8 +400,7 @@ OBJECT_CATALOGUES = frozenset({"wikidata", "literature", GALAXY_CATALOGUE})
 # metallicities from spectra, then classes, one catalogue each. These
 # catalogues join at each ingest, so they hold no catalogue id in the
 # registry. Most join the Gaia rows by DR3 source_id. PASTEL and the GCVS
-# also join the Hipparcos rows by HIP number, and the ATNF pulsars join the
-# SIMBAD rows by oid.
+# also join the Hipparcos rows by HIP number.
 POINT_SOURCE = TableDef(
     number=1,
     slug="point-source",
@@ -713,14 +729,6 @@ POINT_SOURCE = TableDef(
                 pa.field("alpha_spicy", pa.float32()),
             ),
             ("gaia-dr4",),
-        ),
-        # The ATNF Pulsar Catalogue: the J name and the type as published. A
-        # type is codes between commas, each with an optional reference in
-        # brackets.
-        ColumnGroup(
-            "atnf",
-            _fields(pa.string(), "atnf_name", "type_atnf"),
-            ("simbad",),
         ),
         ColumnGroup(
             "astrometric_quality",
@@ -1609,6 +1617,108 @@ GALAXY_GROUP = TableDef(
     computed=(*ADOPTED_DISTANCE, MEMBERS),
 )
 
+# A pulsar or a magnetar, as its timing gives it. It is the home of a pulsar that no
+# earlier pass holds (`pulsars.ingest`). `ra` and `dec` are ICRS at `epoch` (Julian
+# year), their errors in mas (ra_error on ra·cos dec), proper motions in mas/yr (pmra on
+# ra·cos dec). `period` is in s, `period_derivative` in s/s, `dm` in pc cm⁻³. `age`
+# (yr), `b_surface` (G) and `edot` (erg/s) are the characteristic age P/2Ṗ, the surface
+# field 3.2·10¹⁹ (PṖ)^½ and the spin-down luminosity 4π²·10⁴⁵ Ṗ/P³ (I = 10⁴⁵ g cm²), as
+# ATNF defines them, for Ṗ > 0; McGill gives its own. `binary_period` is in d,
+# `projected_semi_major_axis` in light-seconds, `companion_mass` the median companion
+# mass in M☉, `binary_model` and `companion_type` as ATNF publishes them (BINARY,
+# BINCOMP). `distance_ymw16` is ATNF's DM distance from the YMW16 free-electron model,
+# in pc; `pulsars.distance.YMW16_EDGE` is the model's edge and means "beyond".
+# `distance`, with its 1σ bounds in pc, is where the pulsar is placed (see
+# `pulsars.distance`): `distance_method` is what it rests on, `distance_catalogue` the
+# catalogue that gives it and `distance_reference` that catalogue's reference code or
+# paper. Bounds with no `distance` are known bounds that place nothing. `type_atnf` is
+# ATNF's type as published; `radio` is false for ATNF's NRAD (no pulsed radio emission),
+# `gamma_ray` true for a pulsar of the Fermi LAT third pulsar catalogue, `x_ray` true
+# for an AXP, an XINS or a McGill magnetar, `axp` true for a magnetar.
+PULSAR_TIMING = TableDef(
+    number=PULSAR_TABLE,
+    slug="pulsar-timing",
+    groups=(
+        ColumnGroup(
+            "timing",
+            (
+                *_fields(pa.string(), "pulsar_name", "pulsar_b_name"),
+                *_fields(pa.float64(), "ra", "dec"),
+                *_fields(
+                    pa.float32(),
+                    "ra_error",
+                    "dec_error",
+                    "pmra",
+                    "pmra_error",
+                    "pmdec",
+                    "pmdec_error",
+                    "epoch",
+                ),
+            ),
+            (ATNF_PSRCAT, MCGILL_MAGNETARS, FAST_GPPS),
+        ),
+        ColumnGroup(
+            "spin",
+            (
+                pa.field("period", pa.float64()),
+                *_fields(
+                    pa.float32(),
+                    "period_error",
+                    "period_derivative",
+                    "period_derivative_error",
+                    "age",
+                    "b_surface",
+                ),
+                pa.field("edot", pa.float64()),
+            ),
+            (ATNF_PSRCAT, MCGILL_MAGNETARS, FAST_GPPS),
+        ),
+        ColumnGroup(
+            "dispersion",
+            _fields(pa.float32(), "dm", "dm_error", "distance_ymw16"),
+            (ATNF_PSRCAT, FAST_GPPS),
+        ),
+        ColumnGroup(
+            "binary",
+            (
+                pa.field("binary_model", pa.string()),
+                pa.field("binary_period", pa.float64()),
+                *_fields(
+                    pa.float32(),
+                    "projected_semi_major_axis",
+                    "eccentricity",
+                    "companion_mass",
+                ),
+                pa.field("companion_type", pa.string()),
+            ),
+            (ATNF_PSRCAT,),
+        ),
+        # McGill first: it is the catalogue of the magnetars' distances.
+        ColumnGroup(
+            "distance",
+            (
+                *_fields(pa.float32(), "distance", "distance_lower", "distance_upper"),
+                *_fields(
+                    pa.string(),
+                    "distance_method",
+                    "distance_catalogue",
+                    "distance_reference",
+                ),
+            ),
+            (MCGILL_MAGNETARS, ATNF_PSRCAT, FAST_GPPS),
+        ),
+        # McGill first: a magnetar keeps its flags over its ATNF twin's.
+        ColumnGroup(
+            "emission",
+            (
+                pa.field("type_atnf", pa.string()),
+                *_fields(pa.bool_(), "radio", "gamma_ray", "x_ray", "axp"),
+            ),
+            (MCGILL_MAGNETARS, ATNF_PSRCAT, FAST_GPPS),
+        ),
+    ),
+)
+
 TABLES: tuple[TableDef, ...] = (
     POINT_SOURCE,
     BINARY_ORBIT,
@@ -1616,6 +1726,7 @@ TABLES: tuple[TableDef, ...] = (
     REDSHIFT,
     POPULATION,
     GALAXY_GROUP,
+    PULSAR_TIMING,
 )
 
 

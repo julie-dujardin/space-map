@@ -301,7 +301,7 @@ CREDITS = (
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/II/345",
         "citation": "Duvert 2016, VizieR On-line Data Catalog II/345",
     },
-    # SIMBAD places the PASTEL designations, the GCVS names and the ATNF
+    # SIMBAD places the PASTEL designations and the GCVS names, links the ATNF
     # pulsars, joins the planet catalogues and gives the named stars.
     skycultures.SIMBAD,
     {
@@ -363,6 +363,46 @@ CREDITS = (
             "Manchester R. N., Hobbs G. B., Teoh A. & Hobbs M., The ATNF Pulsar"
             " Catalogue, Astronomical Journal, 129, 1993-2006 (2005)"
         ),
+    },
+    # The reference and the URL that the McGill page asks for.
+    {
+        "name": "McGill Online Magnetar Catalog",
+        "organisation": "Olausen & Kaspi 2014",
+        "source": "http://www.physics.mcgill.ca/~pulsar/magnetar/main.html",
+        "citation": "Olausen & Kaspi 2014, ApJS 212, 6",
+    },
+    {
+        "name": "FAST Galactic Plane Pulsar Snapshot survey: new pulsars",
+        "organisation": "Han et al. 2021",
+        "source": "http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html",
+        "citation": "Han et al. 2021, RAA 21, 107",
+    },
+    {
+        "name": "Pulsar parallaxes",
+        "organisation": "S. Chatterjee, Cornell University",
+        "source": "https://hosting.astro.cornell.edu/research/parallax/",
+    },
+    # The distances of the pulsars in globular clusters.
+    skycultures.BAUMGARDT,
+    {
+        "name": "Pulsars in globular clusters",
+        "organisation": "P. C. C. Freire, MPIfR",
+        "source": "https://www3.mpifr-bonn.mpg.de/staff/pfreire/GCpsr.html",
+    },
+    {
+        "name": "The Third Fermi LAT Catalog of Gamma-ray Pulsars (3PC)",
+        "organisation": "Smith et al. 2023",
+        "source": "https://fermi.gsfc.nasa.gov/ssc/data/access/lat/3rd_PSR_catalog/",
+        "license": "CC BY 4.0",
+        "citation": "Smith et al. 2023, ApJ 958, 191",
+    },
+    # The DM distances of the GPPS pulsars, through PyGEDM.
+    {
+        "name": "YMW16 Galactic free-electron model",
+        "organisation": "Yao, Manchester & Wang 2017",
+        "source": "https://github.com/telegraphic/pygedm",
+        "license": "GPL v3 or later",
+        "citation": "Yao, Manchester & Wang 2017, ApJ 835, 29",
     },
     {
         "name": "Hipparcos, the new reduction (I/311)",

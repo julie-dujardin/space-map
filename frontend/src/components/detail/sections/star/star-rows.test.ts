@@ -454,7 +454,6 @@ describe('the identifiers of the catalogues that join the Point source row', () 
 			{ name: 'apogee_id', type: 'string', values: ['2M03003170+0008161'] },
 			{ name: 'lamost_id', type: 'string', values: ['J112838.67+551809.8'] },
 			{ name: 'gcvs_name', type: 'string', values: ['V645 Cen'] },
-			{ name: 'atnf_name', type: 'string', values: ['J0146+6145'] },
 			{ name: 'spicy_id', type: 'uint32', values: [12345] }
 		]);
 		expect(identifiers(record)).toEqual([
@@ -462,7 +461,6 @@ describe('the identifiers of the catalogues that join the Point source row', () 
 			['APOGEE DR17', '2M03003170+0008161', undefined],
 			['LAMOST DR10', 'J112838.67+551809.8', undefined],
 			['GCVS', 'V645 Cen', undefined],
-			['ATNF', 'J0146+6145', undefined],
 			['SPICY', '12345', undefined]
 		]);
 	});
@@ -478,11 +476,9 @@ describe('the identifiers of the catalogues that join the Point source row', () 
 		expect(
 			href([
 				['apogee_id', '2M03003170+0008161'],
-				['gcvs_name', 'V645 Cen'],
-				['atnf_name', 'J0146+6145']
+				['gcvs_name', 'V645 Cen']
 			])
 		).toBe(`${simbad}V*%20V645%20Cen`);
-		expect(href([['atnf_name', 'J0146+6145']])).toBe(`${simbad}PSR%20J0146%2B6145`);
 		expect(href([['pastel_designation', '* alf CMa']])).toBe(`${simbad}*%20alf%20CMa`);
 		expect(href([['lamost_id', 'J112838.67+551809.8']])).toBeUndefined();
 	});
@@ -1030,5 +1026,30 @@ describe('the class of a star system', () => {
 	it('reads in words', () => {
 		expect(starClassLabel('binary star')).toBe('Binary star');
 		expect(starClassLabel('multiple star')).toBe('Multiple star');
+	});
+});
+
+describe('a pulsar', () => {
+	it('names the pulsar catalogues, and finds the ATNF pulsar in SIMBAD', () => {
+		const star = pointSourceRecord([]);
+		const crossIds = [
+			['gpps', 'number', 'gpps0867'],
+			['mcgill', 'magnetar', 'SGR 1806-20'],
+			['atnf', 'psrcat', 'J1808-2024']
+		].map(([catalogue, release, catalogueId]) => ({ catalogue, release, catalogueId }));
+		const pulsar = { ...star, metadata: { ...star.metadata, crossIds } };
+		expect(starIdentifiers(pulsar).map((r) => [r.label, r.value])).toEqual([
+			['ATNF', 'J1808-2024'],
+			['McGill', 'SGR 1806-20'],
+			['FAST GPPS', 'gpps0867']
+		]);
+		expect(starLinks(pulsar)[0]?.href).toBe(
+			'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=PSR%20J1808-2024'
+		);
+	});
+
+	it('reads its class in words', () => {
+		expect(starClassLabel('magnetar')).toBe('Magnetar');
+		expect(starClassLabel('binary pulsar')).toBe('Binary pulsar');
 	});
 });

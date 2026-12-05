@@ -1592,6 +1592,8 @@
 	"star_xid_iau": "IAU名",
 	"star_class_star": "恒星",
 	"star_class_pulsar": "パルサー",
+	"star_class_binary_pulsar": "連星パルサー",
+	"star_class_magnetar": "マグネター",
 	"star_class_white_dwarf": "白色矮星",
 	"star_class_binary_star": "連星",
 	"star_class_multiple_star": "多重星",

@@ -23,10 +23,10 @@ from space_map_data.extrasolar import sky, stars
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets.sources import SOURCES as EXOPLANET_SOURCES
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.pulsars.ingest import ATNF, GPPS, MCGILL
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
-    atnf,
     gaia,
     gaia_orbits,
     gcvs,
@@ -34,7 +34,6 @@ from space_map_data.extrasolar.sources import (
     lamost,
     names,
     pastel,
-    simbad,
     spicy,
     wikidata,
 )
@@ -57,10 +56,13 @@ from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.simbad import SIMBAD
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
+    ATNF_PSRCAT,
     BINARY_ORBIT,
     CLUSTER_SOURCES,
+    FAST_GPPS,
     GALAXY_SOURCES,
     GROUP_SOURCES,
+    MCGILL_MAGNETARS,
     METADATA,
     NAMED_GROUP_SOURCES,
     POINT_SOURCE,
@@ -401,6 +403,9 @@ class TestTables:
                     JMDC.name,
                     GALAXY_LIST.name,
                     *(c.source.name for c in galaxy_ingest.catalogues()),
+                    ATNF.name,
+                    MCGILL.name,
+                    GPPS.name,
                 }
         distance = {g.name: g for g in POINT_SOURCE.groups}["distance"]
         # A paper is chosen for its star. Under it the system outranks the rest.
@@ -419,6 +424,9 @@ class TestTables:
             *NAMED_GROUP_SOURCES,
             *GROUP_SOURCES,
             SIMBAD.name,
+            MCGILL_MAGNETARS,
+            ATNF_PSRCAT,
+            FAST_GPPS,
             HIPPARCOS.name,
             HIPPARCOS_1997.name,
             WIKIDATA_CATALOGUE_NUMBER,
@@ -433,7 +441,6 @@ class TestTables:
             ("lamost", lamost.COLUMNS),
             ("gcvs", gcvs.COLUMNS),
             ("spicy", spicy.COLUMNS),
-            ("atnf", atnf.COLUMNS),
         ):
             assert groups[name].names == list(columns)
         assert gaia.JOINED_COLUMNS == (
@@ -451,8 +458,6 @@ class TestTables:
                 HIPPARCOS.name,
                 HIPPARCOS_1997.name,
             )
-        assert groups["atnf"].sources == (SIMBAD.name,)
-        assert simbad.ATNF_COLUMNS == atnf.COLUMNS
 
 
 class TestGaiaRows:

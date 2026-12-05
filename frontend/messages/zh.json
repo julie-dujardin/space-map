@@ -1464,6 +1464,8 @@
 	"star_xid_iau": "IAU 名称",
 	"star_class_star": "恒星",
 	"star_class_pulsar": "脉冲星",
+	"star_class_binary_pulsar": "双星脉冲星",
+	"star_class_magnetar": "磁星",
 	"star_class_white_dwarf": "白矮星",
 	"star_class_binary_star": "双星",
 	"star_class_multiple_star": "聚星",

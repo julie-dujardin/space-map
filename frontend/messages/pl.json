@@ -1604,6 +1604,8 @@
 	"star_xid_iau": "Nazwa IAU",
 	"star_class_star": "Gwiazda",
 	"star_class_pulsar": "Pulsar",
+	"star_class_binary_pulsar": "Pulsar podwójny",
+	"star_class_magnetar": "Magnetar",
 	"star_class_white_dwarf": "Biały karzeł",
 	"star_class_binary_star": "Gwiazda podwójna",
 	"star_class_multiple_star": "Gwiazda wielokrotna",

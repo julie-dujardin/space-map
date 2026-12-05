@@ -458,30 +458,19 @@ class TestCatalogued:
         assert published[0] == set()
 
     @pytest.mark.parametrize(
-        "pulsar_type",
-        ["AXP", "AXP,NRAD", "AXP[esy+20],HE[kdk+20]", "AXP,HE[mgz+13],HE[efk+13]"],
-    )
-    def test_an_atnf_magnetar(self, pulsar_type):
-        published, _ = classify({"type_atnf": pulsar_type})
-        assert published[0] == {"magnetar", "neutron-star"}
-
-    @pytest.mark.parametrize(
-        "pulsar_type",
+        ("cls", "found"),
         [
-            "NRAD,AXP(?)",
-            "AXP(?)",
-            "HE[wcp+18]",
-            ",HE[hpd+24]",
-            "RRAT(?)[bbc+22]",
-            "XINS",
+            ("magnetar", {"magnetar", "neutron-star"}),
+            ("binary pulsar", {"pulsar", "neutron-star"}),
+            ("pulsar", {"pulsar", "neutron-star"}),
         ],
     )
-    def test_an_uncertain_or_other_atnf_type_gives_none(self, pulsar_type):
-        published, _ = classify({"type_atnf": pulsar_type})
-        assert published[0] == set()
+    def test_a_pulsar_class(self, cls, found):
+        published, _ = classify({}, classes=[cls])
+        assert published[0] == found
 
     def test_a_magnetar_stops_the_flame_stage(self):
-        published, estimated = classify({"type_atnf": "AXP"} | DWARF_FLAME)
+        published, estimated = classify(DWARF_FLAME, classes=["magnetar"])
         assert published[0] == {"magnetar", "neutron-star"}
         assert estimated[0] == set()
 

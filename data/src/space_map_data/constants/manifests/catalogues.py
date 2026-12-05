@@ -5,13 +5,17 @@ are. The fields:
 
 - `key`: directory name of the catalogue, a lower-case slug.
 - `title`, `reference`: the name of the catalogue and the paper to cite.
-- `license`: the licence the source states, or `None stated` with the wording
-  of its request for credit.
+- `license`: the licence the source states; `Credit only` with the wording
+  of terms that ask for nothing but credit, which may come from the source,
+  its article or its host (the CDS legal page, for a CDS copy); else
+  `None stated`.
 - `terms_url`: the page that carries that wording.
 - `distribution`: who may serve data made from the catalogue. `open`,
   `non-commercial` and `site-only` are the tiers of the texture manifests.
-  A source that states no licence is `non-commercial` or `site-only`, or
-  `undecided` until someone decides. It is `open` only with a
+  Terms that ask only for credit are `open`, since every source is credited,
+  unless the source carries data under stricter terms, such as Gaia values
+  (CC BY-NC 3.0 IGO). A source that states no terms is `non-commercial` or
+  `site-only`, or `undecided` until someone decides. It is `open` only with a
   `distribution_reason`: no database right covers it, or the export serves
   no value of it.
 - `distribution_reason`: why a source that states no licence is `open`.
@@ -37,8 +41,8 @@ import yaml
 
 MANIFESTS_DIR = Path(__file__).parent / "catalogues"
 
-# `undecided` marks a source that states no licence and has no tier yet. It
-# is not cleared for any export.
+# `undecided` marks a source with no terms and no tier yet. It is not cleared
+# for any export.
 DISTRIBUTIONS = frozenset({"open", "non-commercial", "site-only", "undecided"})
 # The provider writes these two files itself.
 _PROVIDER_FILES = frozenset({"ReadMe", "record.json"})

@@ -1,0 +1,326 @@
+"""The pulsar catalogues besides ATNF, as the ingest reads them.
+
+- McGill Online Magnetar Catalog (Olausen & Kaspi 2014), TabO1.csv. A name
+  marked "#" is a candidate and "##" a rotation-powered pulsar with a
+  magnetar's outbursts; neither is a magnetar of the catalogue. A value
+  marked "<", ">" or "~" in its `_lim` column is a limit or a guess: a limit
+  is no value, a guess has no error.
+- The new pulsars of the FAST GPPS survey (Han et al. 2021), from its web
+  page: the survey's number, the J name, a beam position with no error, P
+  and DM. The number is the key: the page gives a few names to two pulsars. Their YMW16 distances
+  (Yao, Manchester & Wang 2017) come from `scripts/gpps_ymw16_distances.py`,
+  which runs pygedm in its own venv (YMW16_COMMAND) after each download of
+  the page.
+- Published pulsar parallaxes (Chatterjee, Cornell), Parallaxes.txt.
+- Globular clusters (Baumgardt), combined_table.txt: the distance and the
+  tidal radius of each cluster.
+- Pulsars in globular clusters (Freire), GCpsr.txt: the J names.
+- The third Fermi LAT pulsar catalogue (Smith et al. 2023): the J names.
+"""
+
+import csv
+import html
+import logging
+import math
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from astropy.io import fits
+
+from space_map_data.extrasolar.pulsars.atnf import sexagesimal
+from space_map_data.utils.paths import DERIVED_DIR, SOURCES_CATALOGUES_DIR
+
+logger = logging.getLogger(__name__)
+
+REMNANTS_DIR = SOURCES_CATALOGUES_DIR / "stellar-remnants"
+MCGILL_FILE = REMNANTS_DIR / "mcgill-magnetars" / "TabO1.csv"
+GPPS_FILE = REMNANTS_DIR / "fast-gpps" / "GPPSnewPSR.html"
+PARALLAX_FILE = REMNANTS_DIR / "cornell-pulsar-parallaxes" / "Parallaxes.txt"
+FREIRE_FILE = REMNANTS_DIR / "freire-gc-pulsars" / "GCpsr.txt"
+FERMI_FILE = REMNANTS_DIR / "fermi-3pc" / "3PC_Catalog+SEDs_20230803.fits"
+# Not beside the GPPS page: a catalogue download deletes the files that its
+# manifest does not name.
+GPPS_YMW16_FILE = DERIVED_DIR / "extrasolar" / "fast-gpps" / "ymw16-distances.csv"
+GPPS_YMW16_COLUMNS = ("number", "name", "dm", "distance_kpc", "pygedm")
+YMW16_COMMAND = (
+    "toolbox run -c fedora-toolbox-42"
+    " uv run --script data/scripts/gpps_ymw16_distances.py"
+)
+BAUMGARDT_FILE = (
+    SOURCES_CATALOGUES_DIR
+    / "star-clusters"
+    / "baumgardt-globular-clusters"
+    / "combined_table.txt"
+)
+
+_MCGILL_MARK = "#"
+# The band letter of pulsed radio emission in McGill's `Bands`.
+_RADIO = "R"
+_LIMIT_MARKS = frozenset("<>")
+_GUESS = "~"
+# McGill's association of a magnetar in the Magellanic Clouds.
+_CLOUDS = re.compile(r"\b(LMC|SMC)\b")
+_GPPS_ROW = re.compile(
+    r"<!--Name-->(?P<name>[^<]*)</td>"
+    r"\s*<td[^>]*><!--gppsNo-->(?:<a[^>]*>)?(?P<number>[^<]*)"
+    r".*?<!--Period-->(?P<period>[^<]*)</td>"
+    r"\s*<td[^>]*><!--DM-->(?P<dm>[^<]*)</td>"
+    r"\s*<td[^>]*><!--RA-->(?P<ra>[^<]*)</td>"
+    r"\s*<td[^>]*><!--DEC-->(?P<dec>[^<]*)</td>",
+    re.DOTALL,
+)
+_FREIRE_NAME = re.compile(r"\s*(?P<name>J\d{4}[+-]\d{2,4}[A-Za-z]*)\s")
+# Baumgardt's columns: name, RA, Dec, R_Sun, ΔR_Sun and, 19th, the tidal radius.
+_RT_COLUMN = 18
+
+
+def _number(text: str | None) -> float | None:
+    text = (text or "").strip()
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class Magnetar:
+    """A McGill magnetar. Position ICRS in deg with errors in arcsec, P in s,
+    Ṗ, B in G, Ė in erg/s, age in yr, distance in kpc with its 1σ errors
+    (none for a guess), whether it is in a Magellanic Cloud, and whether it
+    pulses in radio."""
+
+    name: str
+    ra: float
+    dec: float
+    ra_error: float | None
+    dec_error: float | None
+    period: float | None
+    period_error: float | None
+    period_derivative: float | None
+    period_derivative_error: float | None
+    b_surface: float | None
+    edot: float | None
+    age: float | None
+    distance: float | None
+    distance_plus: float | None
+    distance_minus: float | None
+    distance_reference: str | None
+    clouds: bool
+    radio: bool
+
+
+def _value(row: dict[str, str], name: str) -> float | None:
+    """A McGill value, None for a limit."""
+    if row.get(f"{name}_lim", "").strip() in _LIMIT_MARKS:
+        return None
+    return _number(row.get(name))
+
+
+def read_magnetars(path: Path = MCGILL_FILE) -> list[Magnetar]:
+    """The magnetars of McGill, candidates left out."""
+    found = []
+    with path.open(newline="", encoding="utf-8", errors="replace") as fh:
+        for row in csv.DictReader(fh):
+            name = row["Name"].strip()
+            if _MCGILL_MARK in name:
+                continue
+            dec = sexagesimal(row["Decl"].strip().replace(" ", ":"))
+            ra_error = _number(row["RA_Err"])
+            guess = row["Dist_lim"].strip() == _GUESS
+            found.append(
+                Magnetar(
+                    name=name,
+                    ra=15 * sexagesimal(row["RA"].strip().replace(" ", ":")),
+                    dec=dec,
+                    # Seconds of time, on ra·cos dec.
+                    ra_error=None
+                    if ra_error is None
+                    else ra_error * 15 * math.cos(math.radians(dec)),
+                    dec_error=_number(row["Decl_Err"]),
+                    period=_value(row, "Period"),
+                    period_error=_number(row["Period_Err"]),
+                    period_derivative=_value(row, "Pdot"),
+                    period_derivative_error=_number(row["Pdot_Err"]),
+                    b_surface=_value(row, "B"),
+                    edot=_value(row, "Edot"),
+                    age=_value(row, "Age"),
+                    distance=_value(row, "Dist"),
+                    distance_plus=None if guess else _number(row["Dist_EUp"]),
+                    distance_minus=None if guess else _number(row["Dist_EDn"]),
+                    distance_reference=row["Ref_Dist"].strip() or None,
+                    clouds=bool(_CLOUDS.search(row["Assoc"])),
+                    radio=_RADIO in row["Bands"],
+                )
+            )
+    logger.info("McGill: %d magnetars", len(found))
+    return found
+
+
+@dataclass(frozen=True)
+class GppsPulsar:
+    """A pulsar of the GPPS page: its survey number (gpps0867), J name, beam
+    position (ICRS, deg), P in s and DM in pc cm⁻³."""
+
+    number: str
+    name: str
+    ra: float
+    dec: float
+    period: float
+    dm: float | None
+
+
+def _padded(text: str) -> str:
+    """A sexagesimal value with its missing fields as 0: "+19:23" is +19:23:0."""
+    sign = text[0] if text[0] in "+-" else ""
+    parts = text.lstrip("+-").split(":")
+    return sign + ":".join(parts + ["0"] * (3 - len(parts)))
+
+
+def read_gpps(path: Path = GPPS_FILE) -> list[GppsPulsar]:
+    """The pulsars of the GPPS page, in its order."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    found = []
+    for row in _GPPS_ROW.finditer(text):
+        name = html.unescape(row["name"]).strip()
+        try:
+            ra = 15 * sexagesimal(_padded(row["ra"].strip()))
+            dec = sexagesimal(_padded(row["dec"].strip()))
+        except ValueError, IndexError:
+            logger.warning("GPPS: %s has no position: %r", name, row.groups())
+            continue
+        period = _number(row["period"])
+        if period is None:
+            logger.warning("GPPS: %s has no period: %r", name, row["period"])
+            continue
+        number = row["number"].strip()
+        found.append(GppsPulsar(number, name, ra, dec, period, _number(row["dm"])))
+    logger.info("GPPS: %d pulsars", len(found))
+    return found
+
+
+def read_gpps_ymw16(path: Path, pulsars: list[GppsPulsar]) -> dict[str, float]:
+    """The YMW16 distance in kpc of each of `pulsars` with a DM, by number.
+    Fails when the file misses one or has another DM: it is from another
+    page."""
+    with path.open(newline="") as fh:
+        rows = {row["number"]: row for row in csv.DictReader(fh)}
+    stale = [
+        p.number
+        for p in pulsars
+        if p.dm is not None
+        and (p.number not in rows or float(rows[p.number]["dm"]) != p.dm)
+    ]
+    if stale:
+        raise ValueError(
+            f"{path} is from another GPPS page ({len(stale)} pulsars differ,"
+            f" first {stale[:3]}): run {YMW16_COMMAND}"
+        )
+    return {number: float(row["distance_kpc"]) for number, row in rows.items()}
+
+
+@dataclass(frozen=True)
+class Parallax:
+    """A published parallax in mas with its errors, and where it is from."""
+
+    names: tuple[str, ...]
+    parallax: float
+    plus: float
+    minus: float
+    reference: str
+    method: str
+
+    @property
+    def error(self) -> float:
+        return max(self.plus, self.minus)
+
+
+def read_parallaxes(path: Path = PARALLAX_FILE) -> list[Parallax]:
+    """Each parallax of the list, with the names of its pulsar."""
+    found: list[Parallax] = []
+    names: tuple[str, ...] = ()
+    fields: dict[str, str] = {}
+
+    def flush() -> None:
+        values = [_number(fields.get(key)) for key in ("PI", "eplus", "eminus")]
+        parallax, plus, minus = values
+        if parallax is not None and plus is not None and minus is not None:
+            found.append(
+                Parallax(
+                    names,
+                    parallax,
+                    abs(plus),
+                    abs(minus),
+                    fields.get("Refname", ""),
+                    fields.get("Method", ""),
+                )
+            )
+        fields.clear()
+
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("#"):
+            continue
+        if line.startswith("!!psr"):
+            flush()
+            names = ()
+            continue
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key, value = key.strip(), value.strip()
+        if key in ("JName", "BName"):
+            names = (*names, value) if value else names
+        elif key == "PI":
+            flush()
+            fields[key] = value
+        else:
+            fields[key] = value
+    flush()
+    logger.info("Parallaxes: %d values", len(found))
+    return found
+
+
+@dataclass(frozen=True)
+class Cluster:
+    """A globular cluster: ICRS centre in deg, distance and its error in kpc,
+    tidal radius in pc."""
+
+    name: str
+    ra: float
+    dec: float
+    distance: float
+    distance_error: float
+    tidal_radius: float
+
+
+def read_clusters(path: Path = BAUMGARDT_FILE) -> list[Cluster]:
+    found = []
+    for line in path.read_text(errors="replace").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        words = line.split()
+        found.append(
+            Cluster(
+                words[0],
+                float(words[1]),
+                float(words[2]),
+                float(words[3]),
+                float(words[4]),
+                float(words[_RT_COLUMN]),
+            )
+        )
+    return found
+
+
+def read_cluster_pulsars(path: Path = FREIRE_FILE) -> frozenset[str]:
+    """The J names of Freire's pulsars in globular clusters."""
+    lines = path.read_text(errors="replace").splitlines()
+    return frozenset(
+        found["name"] for line in lines if (found := _FREIRE_NAME.match(line))
+    )
+
+
+def read_gamma_ray(path: Path = FERMI_FILE) -> frozenset[str]:
+    """The J names of the pulsars of the third Fermi LAT pulsar catalogue."""
+    with fits.open(path) as hdus:
+        return frozenset(str(name).strip() for name in hdus[1].data["PSRJ"])

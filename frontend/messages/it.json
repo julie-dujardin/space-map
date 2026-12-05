@@ -1582,6 +1582,8 @@
 	"star_xid_iau": "Nome IAU",
 	"star_class_star": "Stella",
 	"star_class_pulsar": "Pulsar",
+	"star_class_binary_pulsar": "Pulsar binaria",
+	"star_class_magnetar": "Magnetar",
 	"star_class_white_dwarf": "Nana bianca",
 	"star_class_binary_star": "Stella binaria",
 	"star_class_multiple_star": "Stella multipla",

@@ -2,8 +2,8 @@
 
 A star is in every family that its data supports. A published family comes
 from a catalogued classification only: an MK spectral type, a SIMBAD object
-type, the Metadata class, a GCVS variability type or an ATNF pulsar type. A
-paper's white-dwarf log g is published too. An estimated family uses at least
+type, the Metadata class (a pulsar catalogue's among them) or a GCVS
+variability type. A paper's white-dwarf log g is published too. An estimated family uses at least
 one estimate: a SIMBAD candidate type, the spectral type tag of ESP-ELS, the
 stage from the ESP-HS surface gravity (O and B stars) or from FLAME (other
 stars), the DSC white-dwarf probability below the white-dwarf line, the
@@ -343,13 +343,17 @@ WN_STAR_OTYPE = "WR*"
 WN_STAR_LETTERS = frozenset("OB")
 
 # Metadata classes other than `star`, by the object type that gives them.
+# SIMBAD calls a binary pulsar a pulsar.
 CLASS_OTYPES: dict[str, str] = {
     "white dwarf": "WD*",
     "brown dwarf": "BD*",
     "pulsar": "Psr",
+    "binary pulsar": "Psr",
 }
+# A magnetar has no SIMBAD type: the pulsar catalogues give its class.
 CLASS_FAMILIES: dict[str, tuple[str, ...]] = {
-    name: OTYPE_FAMILIES[otype] for name, otype in CLASS_OTYPES.items()
+    **{name: OTYPE_FAMILIES[otype] for name, otype in CLASS_OTYPES.items()},
+    "magnetar": ("magnetar",),
 }
 
 # ESP-ELS emission-line classes. Be stars and planetary nebulae have no family.
@@ -367,13 +371,6 @@ ELS_FAMILIES: dict[str, tuple[str, ...]] = {
 GCVS_FAMILIES: dict[str, tuple[str, ...]] = {
     "UV": ("flare-star",),
     "UVN": ("flare-star",),
-}
-# ATNF pulsar types, each a code of `type_atnf` between commas, without its
-# reference in brackets. A code with "(?)" is uncertain and gives no family.
-# AXP is ATNF's code for a magnetar: an anomalous X-ray pulsar or a soft
-# gamma-ray repeater.
-ATNF_FAMILIES: dict[str, tuple[str, ...]] = {
-    "AXP": ("magnetar",),
 }
 # SPICY YSO classes. The SED of a Class I or flat-spectrum source shows its
 # envelope. SPICY lists candidates, so these are estimated families. An

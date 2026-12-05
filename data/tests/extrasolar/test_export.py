@@ -42,6 +42,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     POINT_SOURCE,
     POPULATION,
+    PULSAR_TIMING,
     REDSHIFT,
     SYSTEM_MEMBER,
     SYSTEM_STAR,
@@ -265,6 +266,7 @@ class TestExport:
             "redshift",
             "population",
             "galaxy-group",
+            "pulsar-timing",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -527,7 +529,7 @@ class TestExport:
             ("planets", radius.TRANSIT_COLUMNS),
             *(
                 (table.slug, columns)
-                for table in (REDSHIFT, POPULATION, GALAXY_GROUP)
+                for table in (REDSHIFT, POPULATION, GALAXY_GROUP, PULSAR_TIMING)
                 for columns in (("id",), None)
             ),
             *(

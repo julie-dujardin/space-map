@@ -1,5 +1,5 @@
 """The family masks and the spectral type of a star, from its Point source
-rows. The extrasolar export writes them to the Metadata tiles, and the star
+rows, or of a pulsar without one from its Metadata class. The extrasolar export writes them to the Metadata tiles, and the star
 systems of the ingest read the spectral type.
 
 Bit n of a mask is family n of `constants.stars.families.FAMILIES`.
@@ -62,7 +62,6 @@ COLUMNS = (
     *(f"{name}_flame{run}" for run in FLAME_RUNS for name in ("evolstage", "mass")),
     "vartype_gcvs",
     "class_spicy",
-    "type_atnf",
     "logg_literature",
 )
 
@@ -327,22 +326,6 @@ def _gcvs(rows: pa.Table) -> np.ndarray:
     return _by_value(rows["vartype_gcvs"], _gcvs_mask, (0,))[:, 0]
 
 
-# The reference of an ATNF type code: "AXP[esy+20]".
-_ATNF_REFERENCE = re.compile(r"\[[^\]]*\]")
-
-
-def _atnf_mask(text: str) -> tuple[np.uint64]:
-    codes = _ATNF_REFERENCE.sub("", text).split(",")
-    return (
-        mask_of(f for code in codes for f in rules.ATNF_FAMILIES.get(code.strip(), ())),
-    )
-
-
-def _atnf(rows: pa.Table) -> np.ndarray:
-    """The families of the ATNF type of each row."""
-    return _by_value(rows["type_atnf"], _atnf_mask, (0,))[:, 0]
-
-
 def _numbers(rows: pa.Table, name: str) -> np.ndarray:
     return rows[name].cast(pa.float64()).fill_null(np.nan).to_numpy()
 
@@ -589,7 +572,6 @@ def masks(
         | TABLE[mk_letter, mk_stage]
         | given
         | _gcvs(rows)
-        | _atnf(rows)
         | np.where(paper, BIT["white-dwarf"], NONE)
     )
     # A stage that an object type gives joins the MK letter as an MK stage
@@ -630,6 +612,12 @@ def masks(
     stage = np.where(fixed & rules.STAGE, stage_known, estimate)
     every = closure(TABLE[letter, stage] | labels | published)
     return published, every & ~published
+
+
+def of_classes(classes: pa.Array | pa.ChunkedArray) -> np.ndarray:
+    """The published family masks of objects with no Point source row, such as
+    the pulsars of the Pulsar timing table, from their Metadata `classes`."""
+    return closure(_by_value(classes, _class_codes, (0, 0))[:, 0])
 
 
 def compact(masks: np.ndarray) -> np.ndarray:

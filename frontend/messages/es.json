@@ -1582,6 +1582,8 @@
 	"star_xid_iau": "Nombre UAI",
 	"star_class_star": "Estrella",
 	"star_class_pulsar": "Púlsar",
+	"star_class_binary_pulsar": "Púlsar binario",
+	"star_class_magnetar": "Magnetar",
 	"star_class_white_dwarf": "Enana blanca",
 	"star_class_binary_star": "Estrella binaria",
 	"star_class_multiple_star": "Estrella múltiple",

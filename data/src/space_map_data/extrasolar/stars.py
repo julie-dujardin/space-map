@@ -22,18 +22,20 @@ A Gaia row at a galaxy centre is a nucleus, and no pass stages it. Wikidata
 goes last: it is not permanent, so its claims settle on the joins of all the
 other passes.
 
-The metallicity catalogues (PASTEL, APOGEE DR17, the LAMOST DR10 M dwarfs)
-and the class catalogues (GCVS, SPICY, ATNF) are no pass. Their rows join the
-rows of a pass: the Gaia rows by source_id, PASTEL and the GCVS also the
-Hipparcos rows by HIP number, and ATNF only the SIMBAD rows by oid.
+The pulsar catalogues (ATNF, McGill, GPPS) come after SIMBAD: a pulsar
+joins the SIMBAD row or the Gaia star that it is, else it mints in the Pulsar
+timing table (`pulsars.ingest`). The metallicity catalogues (PASTEL, APOGEE
+DR17, the LAMOST DR10 M dwarfs) and the class catalogues (GCVS, SPICY) are no
+pass. Their rows join the rows of a pass: the Gaia rows by source_id, PASTEL
+and the GCVS also the Hipparcos rows by HIP number.
 
 `limit` reads only the first Gaia regions that hold that many stars.
 `regions` reads only the Gaia regions that touch these sky regions. Both read the
-Hipparcos stars and names in the same pixels. The galaxy and star-cluster
-catalogues are no part of a pixel, so they are read whole. Such an ingest is
-partial: it retires nothing, but it rebuilds the tables from what it read. It
-never goes to REGISTRY_ROOT, because every later ingest keeps the IDs that it
-mints.
+Hipparcos stars, names and pulsars in the same pixels. The galaxy and
+star-cluster catalogues are no part of a pixel, so they are read whole. Such an
+ingest is partial: it retires nothing, but it rebuilds the tables from what it
+read. It never goes to REGISTRY_ROOT, because every later ingest keeps the IDs
+that it mints.
 """
 
 import logging
@@ -59,10 +61,10 @@ from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.pulsars.ingest import Catalogues, add_pulsars
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
-    atnf,
     distances,
     gaia,
     galaxies,
@@ -185,6 +187,8 @@ def ingest(
                 " its tables from part of the input: use another root"
             )
     check_inputs()
+    # Read before the Gaia passes, so a missing input fails in seconds.
+    pulsar_catalogues = Catalogues.read()
     # A partial ingest retires nothing, so it may read part of a download.
     if not partial:
         check_downloads()
@@ -262,7 +266,6 @@ def ingest(
     simbad_rows, simbad_hip_rows = simbad.engine_rows(
         simbad_list, handed, hipparcos_hd, _hip_best(best), positions
     )
-    simbad_rows = atnf.join_by_oid(simbad_rows, atnf.read_stars())
     simbad_positions = {
         oid: (ra, dec)
         for oid, ra, dec in zip(
@@ -336,6 +339,7 @@ def ingest(
         run.add(HIPPARCOS_1997, [rough], complete)
         run.add(SIMBAD, [simbad_rows], complete)
         run.add(SIMBAD_HIP, [simbad_hip_rows], complete)
+        add_pulsars(run, simbad_list, pulsar_catalogues, ranges)
         run.add(IAU_WGSN, [name_rows], complete)
         # The hosts without ids look for twins among the stars of these passes.
         planets = exoplanets.prepare(

@@ -1505,6 +1505,8 @@
 	"star_xid_iau": "שם IAU",
 	"star_class_star": "כוכב",
 	"star_class_pulsar": "פולסר",
+	"star_class_binary_pulsar": "פולסר כפול",
+	"star_class_magnetar": "מגנטר",
 	"star_class_white_dwarf": "ננס לבן",
 	"star_class_binary_star": "כוכב כפול",
 	"star_class_multiple_star": "כוכב מרובה",

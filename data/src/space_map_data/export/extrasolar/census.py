@@ -2,13 +2,14 @@
 there are, the bytes of their files, and the objects that each source feeds.
 
 An object's kind is what it is, and each ID counts once. A star has its home
-in Point source. A held star has no Point source row and its home in System,
-but it is a star. `star` also holds the classes white dwarf, brown dwarf,
-pulsar and black hole (a held star): the page counts stellar objects as one
-kind. A node of a star system is no star: a resolved system has its home in
-System, and a point that holds two or more stars in Point source. A galaxy has
-its home in Redshift, a star cluster or an association in Population, and a
-group, a cluster or a supercluster of galaxies in Galaxy group.
+in Point source, or in Pulsar timing for a pulsar that no other catalogue
+holds. A held star has no Point source row and its home in System, but it is
+a star. `star` also holds the classes white dwarf, brown dwarf, pulsar and
+black hole (a held star): the page counts stellar objects as one kind. A node
+of a star system is no star: a resolved system has its home in System, and a
+point that holds two or more stars in Point source. A galaxy has its home in
+Redshift, a star cluster or an association in Population, and a group, a
+cluster or a supercluster of galaxies in Galaxy group.
 A source feeds an object when one of its values comes from it. Wikidata is
 left out: every object with an item has an object entry, and the main export
 counts the items from the entries.
@@ -46,6 +47,7 @@ from space_map_data.extrasolar.tables import (
     MSCC_CLUSTERS,
     POINT_SOURCE,
     POPULATION,
+    PULSAR_TIMING,
     REDSHIFT,
     SSCC,
     SYSTEM,
@@ -62,12 +64,13 @@ KIND_OF_HOME = {
     REDSHIFT.number: GALAXY,
     POPULATION.number: STAR_CLUSTER,
     GALAXY_GROUP.number: GROUP,
+    PULSAR_TIMING.number: STAR,
 }
-# The tables whose rows are all of one kind: the drawn points and the stars'
-# interiors, the galaxies, the star clusters and the groups of galaxies.
-# Metadata and System hold several kinds by row.
+# The tables whose rows are all of one kind: the drawn points, the pulsars and
+# the stars' interiors, the galaxies, the star clusters and the groups of
+# galaxies. Metadata and System hold several kinds by row.
 _KIND_TABLES = {
-    STAR: (POINT_SOURCE.slug, BINARY_ORBIT.slug, INTERIOR_SLUG),
+    STAR: (POINT_SOURCE.slug, BINARY_ORBIT.slug, PULSAR_TIMING.slug, INTERIOR_SLUG),
     GALAXY: (REDSHIFT.slug,),
     STAR_CLUSTER: (POPULATION.slug,),
     GROUP: (GALAXY_GROUP.slug,),
@@ -96,7 +99,6 @@ _CATALOGUE_OF_GROUP = {
     "lamost": "lamost-dr10",
     "gcvs": "gcvs-5.1",
     "spicy": "spicy",
-    "atnf": "atnf-psrcat",
     "xhip_metallicity": "xhip",
     "orbit": "gaia-dr4-nss",
     "masses": "gaia-dr4-nss",
@@ -155,7 +157,9 @@ def _kinds(
     home = table_of(ids)
     is_held = np.isin(ids, held)
     is_node = np.isin(ids, nodes)
-    masks = {kind: home == number for number, kind in KIND_OF_HOME.items()}
+    masks = {kind: np.zeros(ids.size, bool) for kind in KIND_OF_HOME.values()}
+    for number, kind in KIND_OF_HOME.items():
+        masks[kind] |= home == number
     masks[STAR] = (masks[STAR] & ~is_node) | is_held
     masks[STAR_SYSTEM] = (masks[STAR_SYSTEM] & ~is_held) | is_node
     return masks
@@ -233,7 +237,9 @@ def census(registry: Registry, run: Runner, planets: pa.Table | None) -> Census:
         rows.update(part_rows)
         for kind, fed in part_sources.items():
             sources[kind].update(fed)
-    count = Counter({kind: rows[METADATA.slug, kind] for kind in KIND_OF_HOME.values()})
+    count = Counter(
+        {kind: rows[METADATA.slug, kind] for kind in set(KIND_OF_HOME.values())}
+    )
     if planets is not None:
         count[PLANET] = planets.num_rows
         sources[PLANET] = _planet_sources(planets)

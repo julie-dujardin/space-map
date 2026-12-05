@@ -1713,6 +1713,8 @@
 	"star_xid_iau": "Nom UAI",
 	"star_class_star": "Étoile",
 	"star_class_pulsar": "Pulsar",
+	"star_class_binary_pulsar": "Pulsar binaire",
+	"star_class_magnetar": "Magnétar",
 	"star_class_white_dwarf": "Naine blanche",
 	"star_class_binary_star": "Étoile binaire",
 	"star_class_multiple_star": "Étoile multiple",
