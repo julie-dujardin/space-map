@@ -1,16 +1,26 @@
 import json
 import pickle
 
+import numpy as np
+import pyarrow as pa
 import pytest
 
 from space_map_data.extrasolar import registry as registry_module
 from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.ids import encode
 from space_map_data.extrasolar.registry import (
+    IDS,
+    MERGES,
+    MERGES_FILE,
     Registry,
     RegistryBusy,
     RegistryError,
     WrongHost,
+    ingest_name,
 )
+from space_map_data.extrasolar.sky import REGION_LEVEL, region_of
+from space_map_data.extrasolar.store import region_file
+from space_map_data.utils.files import write_parquet
 from tests.extrasolar.conftest import (
     GAIA,
     HIP,
@@ -130,6 +140,79 @@ class TestLookup:
         assert (
             registry.lookup("gaia", "dr3", ["11"], regions=[(region + 5) % 768])[0] == 0
         )
+
+
+CELL = 6_000_000
+REGION = int(region_of(CELL))
+
+
+def _id(serial: int) -> int:
+    return encode(serial, 1, CELL)
+
+
+def _registry(root, statuses, merges) -> Registry:
+    """A registry of hand-written ingests: per ingest, (id, status) records
+    and (survivor, loser) merges."""
+    ingests = []
+    for number, (records, pairs) in enumerate(zip(statuses, merges), 1):
+        segment = root / "registry" / "segments" / ingest_name(number)
+        ids, status = zip(*records) if records else ((), ())
+        write_parquet(
+            pa.table(
+                [
+                    pa.array(ids, pa.int64()),
+                    pa.array(status, pa.string()),
+                    pa.nulls(len(ids), pa.int64()),
+                    pa.array([number] * len(ids), pa.uint32()),
+                ],
+                schema=IDS,
+            ),
+            region_file(segment / "ids", REGION),
+        )
+        if pairs:
+            survivors, losers = zip(*pairs)
+            write_parquet(
+                pa.table(
+                    [
+                        pa.array(survivors, pa.int64()),
+                        pa.array(losers, pa.int64()),
+                        pa.array(["test"] * len(pairs)),
+                    ],
+                    schema=MERGES,
+                ),
+                segment / MERGES_FILE,
+            )
+        ingests.append({"ingest": number, "sources": []})
+    manifest = {"region_level": REGION_LEVEL, "ingests": ingests}
+    (root / "registry" / "manifest.json").write_text(json.dumps(manifest))
+    return Registry(root)
+
+
+class TestStates:
+    """The latest status of each ID, and where its aliases lead."""
+
+    def test_live_end_follows_chains(self, root):
+        a, b, c, d, e, f = map(_id, range(6))
+        registry = _registry(root, [[], []], [[(b, a), (f, e)], [(c, b)]])
+        ends = registry.live_end(np.array([a, b, c, d, e], np.int64))
+        assert ends.tolist() == [c, c, c, d, f]
+
+    def test_no_aliases(self, root):
+        registry = _registry(root, [[]], [[]])
+        assert registry.live_end(np.array([_id(1)])).tolist() == [_id(1)]
+
+    def test_retired_is_the_latest_status(self, root):
+        a, b, c, d = map(_id, range(4))
+        registry = _registry(
+            root,
+            [
+                [(a, "live"), (b, "live"), (c, "retired"), (d, "live")],
+                [(a, "retired"), (c, "live"), (b, "alias")],
+            ],
+            [[], []],
+        )
+        assert registry.retired([REGION]).tolist() == [a]
+        assert registry.retired([]).tolist() == []
 
 
 class TestTables:

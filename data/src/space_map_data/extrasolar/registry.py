@@ -68,7 +68,7 @@ from space_map_data.extrasolar.store import (
     region_file,
     write_json,
 )
-from space_map_data.utils.arrays import find_sorted
+from space_map_data.utils.arrays import find_sorted, map_sorted
 from space_map_data.utils.paths import REGISTRY_BACKUP_DIR, REGISTRY_ROOT
 
 logger = logging.getLogger(__name__)
@@ -213,6 +213,24 @@ def _temporary(entry: dict) -> list[tuple[str, str]]:
     ]
 
 
+def of_releases(
+    table: pa.Table, releases: Iterable[tuple[str, str]]
+) -> pa.ChunkedArray:
+    """Whether each row's (catalogue, release) is one of `releases`; false
+    where either is null."""
+    # Half the time of joining "catalogue/release" strings to look them up.
+    found = pa.chunked_array([np.zeros(table.num_rows, bool)])
+    for catalogue, release in releases:
+        found = pc.or_(
+            found,
+            pc.and_(
+                pc.equal(table["catalogue"], catalogue),
+                pc.equal(table["release"], release),
+            ).fill_null(False),
+        )
+    return found
+
+
 def latest_index(catalogue_id: pa.Array, value_set: pa.Array) -> np.ndarray:
     """For each catalogue id, the position of its last copy in `value_set`."""
     reverse = pc.index_in(catalogue_id, value_set=value_set[::-1])
@@ -228,7 +246,8 @@ class Registry:
         self.manifest_path = self.dir / "manifest.json"
         self.manifest = self._read_manifest()
         self._locked = False
-        self._aliases: dict[int, int] | None = None
+        # The aliases, and their losers sorted with the end of each chain.
+        self._aliases: tuple[dict[int, int], np.ndarray, np.ndarray] | None = None
 
     def _read_manifest(self) -> dict:
         if not self.manifest_path.exists():
@@ -296,12 +315,9 @@ class Registry:
             if not path.exists():
                 continue
             table = pq.read_table(path, columns=read)
-            temporary = [f"{c}/{r}" for c, r in _temporary(entry)]
+            temporary = _temporary(entry)
             if temporary and (rebuild or entry["ingest"] != self.last_ingest):
-                named = pc.binary_join_element_wise(
-                    table["catalogue"], table["release"], "/"
-                )
-                table = table.filter(pc.invert(pc.is_in(named, pa.array(temporary))))
+                table = table.filter(pc.invert(of_releases(table, temporary)))
             tables.append(table.select(wanted))
         if not tables:
             return pa.schema([XIDS.field(name) for name in wanted]).empty_table()
@@ -311,17 +327,29 @@ class Registry:
         tables = [self.read_part("ids", region) for region in regions]
         return IdStates.build(pa.concat_tables(tables) if tables else IDS.empty_table())
 
-    def positions(self, region: int, states: IdStates | None = None) -> pa.Table:
-        """The latest position of each live ID of `region`."""
-        records = self.read_part("positions", region)
+    def retired(self, regions: Iterable[int]) -> np.ndarray:
+        """The IDs of `regions` whose latest status is retired, sorted."""
+        tables = [self.read_part("ids", region) for region in regions]
+        records = pa.concat_tables(tables) if tables else IDS.empty_table()
+        # Only the records of IDs that ever retired: few, so cheap to sort.
+        ever = records["id"].filter(pc.equal(records["status"], RETIRED))
+        states = IdStates.build(records.filter(pc.is_in(records["id"], ever)))
+        return states.id[states.status == STATUS_CODES[RETIRED]]
+
+    def positions(self, region: int, columns: list[str] | None = None) -> pa.Table:
+        """The latest position of each live ID of `region`: its `columns`, all
+        when None."""
+        read = (
+            None if columns is None else list(dict.fromkeys([*columns, "id", "ingest"]))
+        )
+        records = self.read_part("positions", region, read)
         if not records.num_rows:
-            return records
+            return records.select(columns or records.column_names)
         ids = records["id"].to_numpy()
-        _, last = np.unique(ids[::-1], return_index=True)
-        latest = records.take(np.sort(ids.size - 1 - last))
-        if states is None:
-            states = self.id_states([region])
-        live = latest.filter(pa.array(states.has_status(latest["id"].to_numpy(), LIVE)))
+        found, last = np.unique(ids[::-1], return_index=True)
+        # Sorted IDs make the search of the states many times faster.
+        live = self.id_states([region]).has_status(found, LIVE)
+        live = records.take(np.sort(ids.size - 1 - last[live]))
         # Matching compares positions at one epoch.
         epochs = {entry["ingest"]: entry.get("epoch") for entry in self.ingests}
         for ingest in pc.unique(live["ingest"]).to_pylist():
@@ -331,7 +359,7 @@ class Registry:
                     f" {epochs.get(ingest)}, not {GAIA_EPOCH}: run"
                     " data/scripts/migrate_registry_epoch_2017_5.py"
                 )
-        return live
+        return live.select(columns or live.column_names)
 
     def aliases(self) -> dict[int, int]:
         """Every alias in the registry: loser → survivor as recorded."""
@@ -344,20 +372,27 @@ class Registry:
                     found.update(
                         zip(merges["loser"].to_pylist(), merges["survivor"].to_pylist())
                     )
-            self._aliases = found
-        return self._aliases
+            losers = np.array(sorted(found), np.int64)
+            ends = losers.copy()
+            for at, id_ in enumerate(losers.tolist()):
+                while id_ in found:
+                    id_ = found[id_]
+                ends[at] = id_
+            self._aliases = (found, losers, ends)
+        return self._aliases[0]
 
     def live_end(self, ids: np.ndarray) -> np.ndarray:
         """`ids` with each alias followed to the end of its chain."""
-        aliases = self.aliases()
-        if not aliases:
+        self.aliases()
+        assert self._aliases is not None
+        _, losers, ends = self._aliases
+        if not losers.size:
             return ids
+        # A hash lookup: a binary search of millions of IDs is ~5x slower.
+        hit = pc.is_in(pa.array(ids, pa.int64()), value_set=pa.array(losers))
+        at = np.flatnonzero(hit.to_numpy(zero_copy_only=False))
         out = ids.copy()
-        for at in np.flatnonzero(np.isin(ids, list(aliases))):
-            id_ = int(ids[at])
-            while id_ in aliases:
-                id_ = aliases[id_]
-            out[at] = id_
+        out[at] = map_sorted(losers, ends, ids[at], ids[at])
         return out
 
     def lookup(
