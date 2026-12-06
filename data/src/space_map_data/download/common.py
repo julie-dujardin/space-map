@@ -70,6 +70,9 @@ from space_map_data.download.providers.images.commons import CommonsDownloader
 from space_map_data.download.providers.images.earth_clouds import (
     EarthCloudsDownloader,
 )
+from space_map_data.download.providers.images.earth_sentinel2 import (
+    EarthSentinel2Downloader,
+)
 from space_map_data.download.providers.images.earth_water import (
     EarthWaterDownloader,
 )
@@ -222,6 +225,7 @@ PROVIDERS_CLASSES = [
     CommonsDownloader,
     EarthCloudsDownloader,
     EarthWaterDownloader,
+    EarthSentinel2Downloader,
     IAUNomenclatureDownloader,
     TextureSourcesDownloader,
     TextureFilesDownloader,
@@ -299,11 +303,12 @@ PROVIDERS_CLASSES = [
 SOURCES: dict[str, type[Downloader]] = {cls.name: cls for cls in PROVIDERS_CLASSES}
 
 # Run only when named with --sources: the DR4 pull is about 1 TB of upstream
-# files, so it starts by hand once its run is planned, never from a default or
-# scheduled run.
+# files and the Sentinel-2 mosaics 2.5 TB, so they start by hand once their
+# run is planned, never from a default or scheduled run.
 EXPLICIT_ONLY: frozenset[str] = frozenset(
     cls.name
     for cls in (
+        EarthSentinel2Downloader,
         GaiaSourceDownloader,
         GaiaDr3NeighbourhoodDownloader,
         GaiaApXpDownloader,

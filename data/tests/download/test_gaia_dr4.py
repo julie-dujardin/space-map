@@ -1095,8 +1095,9 @@ def test_a_bare_angle_bracket_in_a_description_is_text():
     assert (column.unit, column.description) == ("mag", "Fcms / <Fg> flux & factor")
 
 
-def test_dr4_providers_run_only_when_named():
+def test_bulk_providers_run_only_when_named():
     assert {
+        "earth_sentinel2",
         "gaia_source",
         "gaia_dr3_neighbourhood",
         "gaia_ap_xp",

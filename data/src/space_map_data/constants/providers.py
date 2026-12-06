@@ -31,6 +31,7 @@ class PROVIDERS(StrEnum):
     COMMONS = "commons"
     EARTH_CLOUDS = "earth_clouds"
     EARTH_WATER = "earth_water"
+    EARTH_SENTINEL2 = "earth_sentinel2"
     IAU_NOMENCLATURE = "iau_nomenclature"
     GVP = "gvp"
     INGENUITY = "ingenuity"

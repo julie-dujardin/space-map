@@ -267,6 +267,11 @@ SOURCE_CATALOG: dict[str, SourceInfo] = {
         "https://osmdata.openstreetmap.de/data/water-polygons.html",
         "imagery",
     ),
+    PROVIDERS.EARTH_SENTINEL2: SourceInfo(
+        "Sentinel-2 quarterly cloudless mosaics (Copernicus Data Space)",
+        "https://stac.dataspace.copernicus.eu/v1/collections/sentinel-2-global-mosaics",
+        "imagery",
+    ),
     PROVIDERS.NASA_3D: SourceInfo(
         "NASA 3D Resources",
         "https://github.com/nasa/NASA-3D-Resources",
