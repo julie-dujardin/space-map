@@ -261,7 +261,12 @@ def source_tier(table: TableDef) -> str:
     distance. The best source wins whatever its tier, so there is no open
     fallback."""
     tables = (table, *DISTANCE_INPUTS[table.slug])
-    sources = {s for t in tables for group in t.groups for s in group.sources}
+    sources = {
+        s
+        for t in tables
+        for group in t.groups
+        for s in set(group.sources) - {d.place for d in group.demoted}
+    }
     keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources - {GALAXY_LITERATURE}}
     tiers = [_catalogue_tier(key) for key in sorted({*keys, FLOW_CATALOGUE})]
     return skycultures.combined(OPEN, *tiers)

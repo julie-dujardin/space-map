@@ -291,12 +291,14 @@ def radius(mpc: np.ndarray, definition: str) -> dict[str, object]:
 
 
 # The definitions of a galaxy's `diameter`: the major axis at the isophote of
-# 25 mag/arcsec² in B (D25), in r, or of 26.5 in B (Holmberg); 2MASS's total
+# 25 mag/arcsec² in B (D25), in r, or of 26.5 in B (Holmberg); the LVG's
+# size of a dwarf at a level fainter than the Holmberg isophote; 2MASS's total
 # diameter in Ks, out to where its light profile is extrapolated; twice the
 # half-light radius along the major axis.
 D25 = "d25"
 D25_R = "d25-r"
 HOLMBERG = "holmberg"
+BELOW_HOLMBERG = "below-holmberg"
 TOTAL_KS = "total-ks"
 HALF_LIGHT = "half-light"
 

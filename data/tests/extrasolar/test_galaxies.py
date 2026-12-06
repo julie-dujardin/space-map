@@ -259,7 +259,9 @@ class TestTable:
     def test_each_group_has_its_source_column(self):
         names = REDSHIFT.schema.names
         for group in REDSHIFT.groups:
-            assert set(group.sources) <= {GALAXY_LITERATURE, *GALAXY_SOURCES, ALLWISE}
+            places = {demotion.place for demotion in group.demoted}
+            fed = set(group.sources) - places
+            assert fed <= {GALAXY_LITERATURE, *GALAXY_SOURCES, ALLWISE}
             assert names[names.index(group.names[-1]) + 1] == group.source_column
 
     def test_the_source_fills_every_group_of_its_name(self):

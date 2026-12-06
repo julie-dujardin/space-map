@@ -21,6 +21,7 @@ from space_map_data.extrasolar.tables import (
     GALAXY_LITERATURE,
     HECATE,
     LVDB,
+    LVG,
     NED_LVS,
     REDSHIFT,
     merge_by_source_order,
@@ -481,6 +482,31 @@ class TestShapeOrder:
                 (NED_LVS, 1.0, "d25-r"),
             ]
         ) == {"diameter": 1.0, "diameter_definition": "d25-r", "shape_source": NED_LVS}
+
+    def test_the_lvdb_before_an_lvg_size_below_the_holmberg_isophote(self):
+        assert self.merged(
+            [(LVG, 2.0, "below-holmberg"), (LVDB, 2.5, "half-light")]
+        ) == {
+            "diameter": 2.5,
+            "diameter_definition": "half-light",
+            "shape_source": LVDB,
+        }
+
+    def test_an_lvg_holmberg_diameter_before_the_lvdb(self):
+        assert self.merged([(LVDB, 2.5, "half-light"), (LVG, 2.0, "holmberg")]) == {
+            "diameter": 2.0,
+            "diameter_definition": "holmberg",
+            "shape_source": LVG,
+        }
+
+    def test_an_lvg_size_below_the_holmberg_isophote_before_desi(self):
+        assert self.merged(
+            [(DESI_DR1, 0.5, "half-light"), (LVG, 2.0, "below-holmberg")]
+        ) == {
+            "diameter": 2.0,
+            "diameter_definition": "below-holmberg",
+            "shape_source": LVG,
+        }
 
     def test_hecate_first(self):
         assert self.merged([(NED_LVS, 1.2, "total-ks"), (HECATE, 1.0, "d25")]) == {

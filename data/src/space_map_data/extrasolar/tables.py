@@ -306,6 +306,9 @@ WIKIDATA_CATALOGUE_NUMBER = "wikidata-catalogue-number"
 # The place of DR4 astrometry without a 5σ parallax. Hipparcos gives a
 # better parallax for these stars.
 GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
+# The place of an LVG diameter at a level fainter than the Holmberg isophote,
+# which is no isophotal diameter (`galaxies/sources/lvg.py`).
+LVG_BELOW_HOLMBERG = "lvg-below-holmberg"
 
 # The name is the IAU proper name, because the IAU names the stars. Else a
 # planet host takes the name of its exoplanet catalogues, because its
@@ -1406,8 +1409,8 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # `diameter` is the major axis in arcmin, `diameter_definition` what it
 # measures (`galaxies/sources/rows.py`): `d25` (HECATE, NED-LVS's plates),
 # `d25-r` (NED-LVS's Siena Galaxy Atlas and SDSS), `total-ks` (NED-LVS's
-# 2MASS), `holmberg` (the LVG), `half-light` (the LVDB, DESI's Tractor
-# profile).
+# 2MASS), `holmberg` and `below-holmberg` (the LVG), `half-light` (the LVDB,
+# DESI's Tractor profile).
 # `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
@@ -1489,6 +1492,9 @@ REDSHIFT = TableDef(
         # HECATE gives the position angle, which the LVG lacks. An isophotal
         # diameter wins over a half-light one, which measures a smaller part
         # of the galaxy (DESI's is 0.39 of HECATE's D25, median of 47,553).
+        # An LVG size below the Holmberg isophote is not isophotal:
+        # NED-LVS and the LVDB's fitted half-light radius win over it, DESI's
+        # does not.
         ColumnGroup(
             "shape",
             (
@@ -1501,7 +1507,14 @@ REDSHIFT = TableDef(
                 ),
                 pa.field("diameter_definition", pa.string()),
             ),
-            (HECATE, LVG, NED_LVS, LVDB, DESI_DR1),
+            (HECATE, LVG, NED_LVS, LVDB, LVG_BELOW_HOLMBERG, DESI_DR1),
+            demoted=(
+                Demotion(
+                    LVG,
+                    first_column_matches("diameter_definition", "^below-holmberg$"),
+                    LVG_BELOW_HOLMBERG,
+                ),
+            ),
         ),
         ColumnGroup(
             "morphology",

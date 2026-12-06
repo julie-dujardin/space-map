@@ -55,7 +55,7 @@ def fed(table: TableDef, sources: tuple[str, ...], groups: tuple[str, ...]) -> T
     return replace(
         table,
         groups=tuple(
-            replace(g, sources=sources if g.name in groups else ())
+            replace(g, sources=sources if g.name in groups else (), demoted=())
             for g in table.groups
         ),
     )

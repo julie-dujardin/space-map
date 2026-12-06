@@ -5,7 +5,8 @@ galaxies within about 11 Mpc. Table 1 gives the position, the Holmberg
 diameter and axis ratio, the 2MASS Ks magnitude, the morphology, the adopted
 heliocentric velocity and the adopted distance with its method. Where 2MASS
 has no Ks, the catalogue estimates it from B and the type, and flags it
-(`ks_estimated`). Table 2 gives the inclination. Table 4 lists the measured
+(`ks_estimated`). Table 2 gives the inclination and the mean B surface
+brightness within the diameter. Table 4 lists the measured
 velocities with their errors, and table 6 the measured distance moduli with
 their errors. The adopted value of table 1 is the row of table 4 or 6 with
 the same value and method.
@@ -21,6 +22,15 @@ no error, the error is the typical one of the method
 (`distance.TYPICAL_ERRORS`). The row of table 6 also gives the reference.
 
 Its row of the Milky Way is the galaxy list's Milky Way, so it is left out.
+
+The diameter is measured by eye at the Holmberg isophote, about 26.5 B
+mag/arcsec² (Sect. 3, column 3). For a dwarf fainter than that isophote at its
+centre it "rather corresponds to the exponential scale" (same column), and
+the faint dwarf spheroidals' were estimated at a level much fainter than the
+isophote (Sect. 6, on Fig. 9). Such a diameter is `below-holmberg`. Table 2's
+mean surface brightness within the diameter marks it when fainter than 26.5,
+the paper's own cut (Sect. 4): a diameter at the isophote encloses a brighter
+mean.
 
 The tables are byte-aligned up to the dwarf class. After it some rows have
 one or two more characters, so the velocity, the distance and the method are
@@ -92,6 +102,8 @@ METHODS = {
     "spectroscopic": "spectroscopic",
 }
 HUBBLE_LAW = frozenset({"h", "h'", "h#", "H"})
+# The Holmberg isophote in B (mag/arcsec²).
+HOLMBERG_ISOPHOTE = 26.5
 # The catalogue's row of the Milky Way, which is the galaxy list's.
 MILKY_WAY_NAME = "Milky Way"
 # The revised Hubble type of each numerical type (de Vaucouleurs et al. 1991).
@@ -238,11 +250,12 @@ class Lvg:
         found = self._read()
         return np.array([g.ra for g in found]), np.array([g.dec for g in found])
 
-    def _tables(self) -> tuple[dict, dict, dict]:
-        inclination = {
-            line[0:18].strip(): _number(line[41:43])
-            for line in data_lines(self.directory / "lvg_table2.dat")
-        }
+    def _tables(self) -> tuple[dict, dict, dict, dict]:
+        """Table 2's inclination and mean surface brightness, and the
+        velocities and distance moduli of tables 4 and 6, by name."""
+        table2 = data_lines(self.directory / "lvg_table2.dat")
+        inclination = {line[0:18].strip(): _number(line[41:43]) for line in table2}
+        surface = {line[0:18].strip(): _number(line[59:63]) for line in table2}
         velocities: dict[str, list[tuple[float, float]]] = defaultdict(list)
         for line in data_lines(self.directory / "lvg_table4.dat"):
             velocities[line[0:18].strip()].append(
@@ -260,11 +273,11 @@ class Lvg:
                     words[-1] if len(words) > 1 else "",
                 )
             )
-        return inclination, velocities, moduli
+        return inclination, surface, velocities, moduli
 
     def staged(self) -> pa.Table:
         found = self._read()
-        inclination, velocities, moduli = self._tables()
+        inclination, surface, velocities, moduli = self._tables()
         measured = [_measured(g, moduli.get(g.name, [])) for g in found]
         hubble = sum(g.method in HUBBLE_LAW for g in found)
         logger.info("LVG: %d distances by the Hubble law left out", hubble)
@@ -280,6 +293,14 @@ class Lvg:
             ]
         )
         diameter = np.array([g.diameter for g in found])
+        faint = (
+            np.array([surface.get(g.name, math.nan) for g in found]) > HOLMBERG_ISOPHOTE
+        )
+        definition = np.where(faint, rows.BELOW_HOLMBERG, rows.HOLMBERG)
+        logger.info(
+            "LVG: %d diameters fainter than the Holmberg isophote",
+            int(faint.sum()),
+        )
         axis_ratio = np.array([g.axis_ratio for g in found])
         ra, dec = self._centres()
         z = rows.redshift(velocity)
@@ -291,7 +312,7 @@ class Lvg:
                 "match_ra": ra,
                 "match_dec": dec,
                 "match_error": np.full(len(found), rows.MATCH_ERROR),
-                # Half the Holmberg diameter in arcsec.
+                # Half the diameter in arcsec.
                 "match_size": 30 * diameter,
                 "match_z": z,
                 "match_axis_ratio": axis_ratio,
@@ -309,7 +330,7 @@ class Lvg:
                 "ks_estimated": [
                     None if math.isnan(g.ks) else g.ks_estimated for g in found
                 ],
-                **rows.diameter(diameter, rows.HOLMBERG),
+                **rows.diameter(diameter, definition),
                 "axis_ratio": axis_ratio,
                 "inclination": [inclination.get(g.name, math.nan) for g in found],
                 "morphological_type": [morphology(g) for g in found],

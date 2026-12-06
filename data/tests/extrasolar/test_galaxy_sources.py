@@ -447,6 +447,7 @@ class TestLvg:
                     {
                         0: "MESSIER031",
                         41: "77",
+                        59: "22.4",
                         64: "10.73",
                         88: "-0.5",
                         93: "MESSIER033",
@@ -454,9 +455,19 @@ class TestLvg:
                 ),
                 put(
                     117,
-                    {0: "KK 1", 41: "40", 64: " 6.00", 88: " 1.2", 93: "MESSIER031"},
+                    {
+                        0: "KK 1",
+                        41: "40",
+                        59: "27.1",
+                        64: " 6.00",
+                        88: " 1.2",
+                        93: "MESSIER031",
+                    },
                 ),
-                put(117, {0: "UGC 1", 64: " 7.00", 88: " 0.4", 93: "Milky Way"}),
+                put(
+                    117,
+                    {0: "UGC 1", 59: "26.5", 64: " 7.00", 88: " 0.4", 93: "Milky Way"},
+                ),
                 put(117, {0: "DDO 1", 64: " 8.00", 88: "-1.0", 93: "NGC 9999"}),
             ],
         )
@@ -504,6 +515,11 @@ class TestLvg:
         assert m31["morphological_type"] == "Sb"
         assert m31["inclination"] == 77
         assert m31["diameter_definition"] == "holmberg"
+        # A mean surface brightness fainter than the Holmberg isophote.
+        assert kk1["diameter_definition"] == "below-holmberg"
+        assert ugc1["diameter_definition"] == "holmberg"
+        # No surface brightness.
+        assert ddo1["diameter_definition"] == "holmberg"
         assert m31["ks_mag"] == pytest.approx(0.80)
         assert ddo1["ks_mag"] is None
         assert kk1["ks_mag"] == pytest.approx(6.70)
