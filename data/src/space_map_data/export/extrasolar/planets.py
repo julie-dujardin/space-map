@@ -57,6 +57,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.constants.providers import BASE_LOCALE
+from space_map_data.export.credit_kind import CATALOGUE
 from space_map_data.export.extrasolar import (
     container,
     orbits,
@@ -174,6 +175,7 @@ CREDITS = (
             " doi:10.26133/NEA13; Christiansen et al. 2025, Planet. Sci. J.,"
             " doi:10.3847/PSJ/ade3c2"
         ),
+        "kind": CATALOGUE,
         "sources": ("nasa-exoplanet-archive",),
     },
     {
@@ -182,6 +184,7 @@ CREDITS = (
         "source": "https://exoplanet.eu/",
         "license": "CC BY 4.0",
         "citation": "Schneider et al. 2011, A&A 532, A79",
+        "kind": CATALOGUE,
         "sources": ("exoplanet-eu",),
     },
     {
@@ -191,12 +194,14 @@ CREDITS = (
         "license": "MIT",
         "attribution": "Copyright (C) 2012 Hanno Rein",
         "citation": "Rein 2012, arXiv:1211.7121",
+        "kind": CATALOGUE,
         "sources": ("open-exoplanet-catalogue",),
     },
     {
         "name": "NameExoWorlds",
         "organisation": "International Astronomical Union",
         "source": "https://nameexoworlds.iau.org/",
+        "kind": CATALOGUE,
         "sources": ("iau-nameexoworlds",),
     },
 )

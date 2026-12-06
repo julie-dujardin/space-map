@@ -67,6 +67,7 @@ from space_map_data.constants.stars.cultures import (
     UNPICKED_SKY_CULTURES,
     sky_culture_page,
 )
+from space_map_data.export.credit_kind import CATALOGUE, classified
 from space_map_data.export.extrasolar import container, render
 from space_map_data.export.extrasolar.container import Written
 from space_map_data.export.extrasolar.skyculture_authors import AUTHORS
@@ -135,6 +136,7 @@ DATASET_URLS = {
 }
 SIMBAD = {
     "name": "SIMBAD astronomical database",
+    "kind": CATALOGUE,
     "organisation": "CDS, Strasbourg Astronomical Observatory, France",
     "source": "https://simbad.cds.unistra.fr/simbad/",
     "license": "ODbL",
@@ -144,6 +146,7 @@ SIMBAD = {
 }
 HUNT_REFFERT = {
     "name": "Cleaned open cluster catalogue (J/A+A/686/A42)",
+    "kind": CATALOGUE,
     "organisation": "Hunt & Reffert 2024",
     "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/686/A42",
     "license": "CC BY-NC 3.0 IGO",
@@ -151,7 +154,7 @@ HUNT_REFFERT = {
 }
 BAUMGARDT = {
     "name": "Fundamental parameters of Galactic globular clusters",
-    # The year makes it a paper, which the site cites on /credits only.
+    "kind": CATALOGUE,
     "organisation": "Baumgardt & Hilker 2018",
     "source": "https://people.smp.uq.edu.au/HolgerBaumgardt/globular/",
     "citation": "Baumgardt & Hilker 2018, MNRAS 478, 1520; Baumgardt &"
@@ -159,6 +162,7 @@ BAUMGARDT = {
 }
 HECATE = {
     "name": "Heraklion Extragalactic Catalogue (HECATE)",
+    "kind": CATALOGUE,
     "organisation": "Kovlakas et al. 2021",
     "source": "https://hecate.ia.forth.gr/",
     "license": "CC BY 4.0",
@@ -172,6 +176,7 @@ DEEP_SKY_CREDITS = (
     HECATE,
     {
         "name": "OpenNGC",
+        "kind": CATALOGUE,
         "organisation": "Mattia Verga",
         "source": "https://github.com/mattiaverga/OpenNGC",
         "license": "CC BY-SA 4.0",
@@ -180,17 +185,20 @@ DEEP_SKY_CREDITS = (
 CREDITS = (
     {
         "name": "Stellarium sky cultures",
+        "kind": CATALOGUE,
         "organisation": "Stellarium",
         "source": "https://github.com/Stellarium/stellarium/tree/master/skycultures",
     },
     {
         "name": "Constellation line figures in sky cultures across the world",
+        "kind": CATALOGUE,
         "organisation": "Doina Bucur",
         "source": "https://github.com/doinab/constellation-lines",
         "license": "CC BY-SA",
     },
     {
         "name": "Stellarium sky culture translations",
+        "kind": CATALOGUE,
         "organisation": "Stellarium translators",
         "source": "https://github.com/Stellarium/stellarium/tree/master/po/stellarium-skycultures",
         "license": "GPL-2.0",
@@ -805,6 +813,7 @@ def culture_credit(record: dict) -> dict:
     view = "tree" if stellarium else "blob"
     credit = {
         "name": record["name"],
+        "kind": CATALOGUE,
         "organisation": "Stellarium" if stellarium else "Doina Bucur",
         "source": (
             f"{DATASET_URLS[record['dataset']]}/{view}/{record['source']['commit']}"
@@ -940,6 +949,6 @@ def build(
         "units": "pc",
         "commits": index["commits"],
         "cultures": cultures,
-        "credits": list(CREDITS),
+        "credits": classified(CREDITS),
     }
     return Result(written, entry, left_out)

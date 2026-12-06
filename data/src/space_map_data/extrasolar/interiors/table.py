@@ -37,6 +37,7 @@ import pyarrow.parquet as pq
 
 from space_map_data.constants.interior.references import INTERIOR_SOURCES
 from space_map_data.constants.interior.stars import STAR_INTERIORS
+from space_map_data.export.credit_kind import CATALOGUE, PAPER
 from space_map_data.extrasolar import families, placement, surface
 from space_map_data.extrasolar.ids import CELL_MASK
 from space_map_data.extrasolar.interiors import grid, inputs, photometry
@@ -79,11 +80,13 @@ CITATIONS = {
 # The site of the grid asks to cite the papers and states no licence.
 MIST_CREDIT = {
     "name": "MIST v2.5 stellar evolution tracks",
+    "kind": CATALOGUE,
     "organisation": "MESA Isochrones and Stellar Tracks",
     "source": "https://mist.science/",
     "citation": "; ".join(CITATIONS[key] for key in GRID_WORKS),
 }
-# The name, organisation and source of each route work.
+# The name, organisation and source of each route work: each is a relation
+# or a calibration, so a paper.
 WORKS = {
     "casagrande_2010": (
         "An absolutely calibrated Teff scale from the infrared flux method",
@@ -447,6 +450,7 @@ def credits(counts: Counter) -> list[dict]:
     return ([MIST_CREDIT] if fitted else []) + [
         {
             "name": WORKS[key][0],
+            "kind": PAPER,
             "organisation": WORKS[key][1],
             "source": WORKS[key][2],
             "citation": CITATIONS[key],

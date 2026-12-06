@@ -5,7 +5,8 @@ from collections import Counter
 
 import pytest
 
-from space_map_data.export.extrasolar import census, planets
+from space_map_data.export.credit_kind import CATALOGUE, PAPER
+from space_map_data.export.extrasolar import build, census, planets
 from space_map_data.export.extrasolar.build import (
     CREDITS,
     FAMILIES_FILE,
@@ -269,6 +270,27 @@ class TestCreditKinds:
         # No row of the registry is from the DESI catalogue.
         assert served["DESI Data Release 1 redshift catalogue"] == []
         assert served[planets.CREDITS[0]["name"]] == ["planet"]
+
+
+class TestServedCreditKind:
+    """`kind` of a credit in `metadata.json`: what the credit is."""
+
+    def test_metadata_json_says_what_each_credit_is(self, tmp_path):
+        built = _registry(tmp_path / "reg")
+        out = tmp_path / "space-map-extrasolar"
+        export_extrasolar(built.root, out, workers=1)
+        credits = ExportReader(out / "v1" / "x").metadata["credits"]
+        kinds = {credit["name"]: credit["kind"] for credit in credits}
+        assert kinds["Gaia Data Release 4"] == CATALOGUE
+        assert kinds["Published papers"] == PAPER
+        assert kinds[planets.CREDITS[0]["name"]] == CATALOGUE
+
+    def test_the_export_refuses_a_credit_that_does_not_say(self, tmp_path, monkeypatch):
+        built = _registry(tmp_path / "reg")
+        unsaid = {"name": "Unsaid", "organisation": "o", "source": "s", "objects": []}
+        monkeypatch.setattr(build, "CREDITS", (*build.CREDITS, unsaid))
+        with pytest.raises(ValueError, match="Unsaid"):
+            export_extrasolar(built.root, tmp_path / "out", workers=1)
 
 
 class TestSharedBytes:

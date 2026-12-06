@@ -43,10 +43,11 @@ from space_map_data.dust.rest import (
 )
 from space_map_data.dust.sources import source_terms
 from space_map_data.export import swap
+from space_map_data.export.credit_kind import CATALOGUE, PAPER, classified
 from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.skycultures import UNDECIDED, combined
 from space_map_data.galaxy import geometry
-from space_map_data.galaxy.credits import paper_credits
+from space_map_data.galaxy.credits import work_credits
 from space_map_data.utils.paths import TILES_DIR
 
 logger = logging.getLogger(__name__)
@@ -64,30 +65,35 @@ REST_SHAPE_PAPERS = (
 SOURCES = {
     "edenhofer-2024": {
         "name": "Edenhofer et al. 2024 3D dust map",
+        "kind": CATALOGUE,
         "citation": "Edenhofer et al. 2024, arXiv:2308.01295",
         "source": "https://zenodo.org/records/10658339",
         "directory": "edenhofer-2024",
     },
     "zgr23": {
         "name": "Extinction curve of Zhang, Green & Rix 2023",
+        "kind": PAPER,
         "citation": "Zhang, Green & Rix 2023, MNRAS 524, 1855",
         "source": "https://doi.org/10.5281/zenodo.7811871",
         "directory": "edenhofer-2024",
     },
     "bayestar19": {
         "name": "Bayestar19",
+        "kind": CATALOGUE,
         "citation": "Green et al. 2019, arXiv:1905.02734",
         "source": "https://doi.org/10.7910/DVN/2EJ9TX",
         "directory": "bayestar19",
     },
     "decaps-2025": {
         "name": "DECaPS 3D dust map",
+        "kind": CATALOGUE,
         "citation": "Zucker et al. 2025, doi:10.3847/1538-4357/adfbe6",
         "source": "https://doi.org/10.7910/DVN/J9JCKO",
         "directory": "decaps-2025",
     },
     "planck-2013": {
         "name": "Planck 2013 thermal dust model",
+        "kind": CATALOGUE,
         "citation": "Planck Collaboration XI 2014, doi:10.1051/0004-6361/201323195",
         "source": "https://irsa.ipac.caltech.edu/data/Planck/release_1/all-sky-maps/",
         "attribution": PLANCK_ACKNOWLEDGEMENT,
@@ -95,6 +101,7 @@ SOURCES = {
     },
     "vergely-2022": {
         "name": "Vergely et al. 2022 v2 cubes",
+        "kind": CATALOGUE,
         "citation": "Vergely et al. 2022, arXiv:2205.09087",
         "source": "https://zenodo.org/records/10405177",
         "directory": "explore-lallement-vergely",
@@ -243,7 +250,7 @@ def _metadata(
         "levels": levels,
         "far": far_entry,
         "layers": layers,
-        "credits": [*sources, *paper_credits(REST_SHAPE_PAPERS)],
+        "credits": classified([*sources, *work_credits(REST_SHAPE_PAPERS)]),
     }
 
 

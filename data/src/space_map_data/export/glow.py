@@ -27,12 +27,13 @@ from space_map_data.dust.nest import galactic_to_icrs
 from space_map_data.emission import build as emission_build
 from space_map_data.emission import credits as emission_credits
 from space_map_data.export import swap
+from space_map_data.export.credit_kind import classified
 from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.render import MW
 from space_map_data.export.extrasolar.skycultures import UNDECIDED, combined
 from space_map_data.galaxy import build as model_build
 from space_map_data.galaxy import calibrate, geometry
-from space_map_data.galaxy.credits import PAPERS, paper_credits
+from space_map_data.galaxy.credits import WORKS, work_credits
 from space_map_data.glow import build, form, light, sky_map
 from space_map_data.utils.paths import TILES_DIR
 
@@ -308,13 +309,15 @@ def _metadata(
         ),
         # Only the model's and the emission's sources. The tree and the nest hold
         # their own credits.
-        "credits": (paper_credits(PAPERS) if model is not None else []) + sources,
+        "credits": classified(
+            (work_credits(WORKS) if model is not None else []) + sources
+        ),
     }
 
 
 def _distribution(root: Path, emission: dict | None) -> str:
     """The strictest tier of the tree and the nest below `root` and of the
-    emission's sources. The model holds only papers, which are `open`. An
+    emission's sources. The works of the model are all `open`. An
     `undecided` tier is refused at the served root."""
     tree, dust = build.tree_metadata(root), sky_map.nest_metadata(root)
     sources = emission_credits.credits() if emission is not None else []

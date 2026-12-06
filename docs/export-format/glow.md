@@ -106,7 +106,7 @@ j    = L · rgb / (r + g + b of rgb) / texture_scale
 - `stars`: `rows`, `light` and `observed` per channel, `past_the_cap_rows`, `past_the_cap_light` and `no_colour_rows`.
 - `model`: the model light, below. Absent when the export holds none.
 - `emission`: H-alpha and scattered starlight, below. Absent when the export holds none.
-- `credits`: the papers and datasets of the model and of the emission, with the fields of a dust source; empty when the export holds neither. The tree and the nest credit the grid's sources in their own metadata. The nest also lists the papers of the rest layer's shape, which the model reads too.
+- `credits`: the papers and datasets of the model and of the emission, with the fields of a dust source, `kind` included: the H-alpha maps, the WISE H II regions, the Harris globular clusters and the LVDB are a `catalogue`, the other works a `paper`; empty when the export holds neither. The tree and the nest credit the grid's sources in their own metadata. The nest also lists the papers of the rest layer's shape, which the model reads too.
 
 ## Which stars
 

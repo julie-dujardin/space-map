@@ -64,6 +64,7 @@ from space_map_data.download.providers.stars import (
 )
 from space_map_data.download.providers.stars.iau_names import PAGE_URL as IAU_URL
 from space_map_data.export import swap
+from space_map_data.export.credit_kind import CATALOGUE, PAPER, classified
 from space_map_data.export.extrasolar import (
     census,
     container,
@@ -310,8 +311,9 @@ LITERATURE_URL = (
     "https://github.com/julie-dujardin/space-map/blob/main/data/src/space_map_data"
     "/constants/stars/literature.py"
 )
-# A catalogue names its `sources` as the census does, and a work that the
-# census does not count the `objects` it serves (`_served`).
+# Each credit states its `kind` (`credit_kind`). A catalogue names its
+# `sources` as the census does, and a work that the census does not count the
+# `objects` it serves (`_served`).
 CREDITS = (
     {
         "name": "Gaia Data Release 4",
@@ -329,6 +331,7 @@ CREDITS = (
         "citation": (
             "Gaia Collaboration 2026b, Gaia Data Release 4: Content and properties"
         ),
+        "kind": CATALOGUE,
         "sources": ("gaia-dr4", "gaia-dr4-nss"),
     },
     {
@@ -336,6 +339,7 @@ CREDITS = (
         "organisation": "Soubiran et al. 2016",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/B/pastel",
         "citation": "Soubiran et al. 2016, A&A 591, A118",
+        "kind": CATALOGUE,
         "sources": ("pastel-2020",),
     },
     {
@@ -343,6 +347,7 @@ CREDITS = (
         "organisation": "Duvert 2016",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/II/345",
         "citation": "Duvert 2016, VizieR On-line Data Catalog II/345",
+        "kind": CATALOGUE,
         "sources": ("jmdc",),
     },
     # SIMBAD places the PASTEL designations and the GCVS names, links the ATNF
@@ -358,6 +363,7 @@ CREDITS = (
             " Science, and the Participating Institutions."
         ),
         "citation": "Abdurro'uf et al. 2022, ApJS 259, 35",
+        "kind": CATALOGUE,
         "sources": ("apogee-dr17",),
     },
     {
@@ -366,6 +372,7 @@ CREDITS = (
         "source": "https://doi.org/10.5281/zenodo.14030249",
         "license": "CC BY 4.0",
         "citation": "Zhang, Zhang, Ting et al. 2025, ApJS 277, 47",
+        "kind": CATALOGUE,
         "sources": ("lamost-dr10",),
     },
     # The Gaia DR3 id of each LAMOST spectrum.
@@ -381,6 +388,7 @@ CREDITS = (
             " LAMOST is operated and managed by the National Astronomical"
             " Observatories, Chinese Academy of Sciences."
         ),
+        "kind": CATALOGUE,
         "sources": ("lamost-dr10",),
     },
     {
@@ -393,6 +401,7 @@ CREDITS = (
             " Pastukhova E.N., General Catalogue of Variable Stars: Version GCVS"
             " 5.1, Astronomy Reports, 2017, vol. 61, No. 1, p. 80-88"
         ),
+        "kind": CATALOGUE,
         "sources": ("gcvs-5.1",),
     },
     {
@@ -400,6 +409,7 @@ CREDITS = (
         "organisation": "Kuhn et al. 2021",
         "source": "https://doi.org/10.26131/IRSA556",
         "citation": "Kuhn et al. 2021, ApJS 254, 33",
+        "kind": CATALOGUE,
         "sources": ("spicy",),
     },
     # The age catalogues.
@@ -408,6 +418,7 @@ CREDITS = (
         "organisation": "Pinsonneault et al. 2025",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/276/69",
         "citation": "Pinsonneault et al. 2025, ApJS 276, 69",
+        "kind": CATALOGUE,
         "sources": ("apokasc-3",),
     },
     {
@@ -415,6 +426,7 @@ CREDITS = (
         "organisation": "Xiang & Rix 2022",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/other/Nat/603.599",
         "citation": "Xiang & Rix 2022, Nature 603, 599",
+        "kind": CATALOGUE,
         "sources": ("xiang-rix-2022",),
     },
     {
@@ -422,6 +434,7 @@ CREDITS = (
         "organisation": "David & Hillenbrand 2015",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/804/146",
         "citation": "David & Hillenbrand 2015, ApJ 804, 146",
+        "kind": CATALOGUE,
         "sources": ("david-hillenbrand-2015",),
     },
     {
@@ -429,6 +442,7 @@ CREDITS = (
         "organisation": "Mamajek & Hillenbrand 2008",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/687/1264",
         "citation": "Mamajek & Hillenbrand 2008, ApJ 687, 1264",
+        "kind": CATALOGUE,
         "sources": ("mamajek-hillenbrand-2008",),
     },
     {
@@ -436,6 +450,7 @@ CREDITS = (
         "organisation": "Stock, Reffert & Quirrenbach 2018",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/616/A33",
         "citation": "Stock, Reffert & Quirrenbach 2018, A&A 616, A33",
+        "kind": CATALOGUE,
         "sources": ("stock-2018",),
     },
     {
@@ -443,6 +458,7 @@ CREDITS = (
         "organisation": "Casagrande et al. 2011",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/530/A138",
         "citation": "Casagrande et al. 2011, A&A 530, A138",
+        "kind": CATALOGUE,
         "sources": ("casagrande-2011",),
     },
     # The reference and the URL that the ATNF terms ask for.
@@ -455,6 +471,7 @@ CREDITS = (
             "Manchester R. N., Hobbs G. B., Teoh A. & Hobbs M., The ATNF Pulsar"
             " Catalogue, Astronomical Journal, 129, 1993-2006 (2005)"
         ),
+        "kind": CATALOGUE,
         "sources": ("atnf-psrcat",),
     },
     # The reference and the URL that the McGill page asks for.
@@ -463,6 +480,7 @@ CREDITS = (
         "organisation": "Olausen & Kaspi 2014",
         "source": "http://www.physics.mcgill.ca/~pulsar/magnetar/main.html",
         "citation": "Olausen & Kaspi 2014, ApJS 212, 6",
+        "kind": CATALOGUE,
         "sources": ("mcgill-magnetars",),
     },
     {
@@ -470,18 +488,21 @@ CREDITS = (
         "organisation": "Han et al. 2021",
         "source": "http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html",
         "citation": "Han et al. 2021, RAA 21, 107",
+        "kind": CATALOGUE,
         "sources": ("fast-gpps",),
     },
     {
         "name": "Pulsar parallaxes",
         "organisation": "S. Chatterjee, Cornell University",
         "source": "https://hosting.astro.cornell.edu/research/parallax/",
+        "kind": CATALOGUE,
         "sources": ("atnf-psrcat",),
     },
     {
         "name": "Pulsars in globular clusters",
         "organisation": "P. C. C. Freire, MPIfR",
         "source": "https://www3.mpifr-bonn.mpg.de/staff/pfreire/GCpsr.html",
+        "kind": CATALOGUE,
         "sources": ("atnf-psrcat",),
     },
     {
@@ -490,6 +511,7 @@ CREDITS = (
         "source": "https://fermi.gsfc.nasa.gov/ssc/data/access/lat/3rd_PSR_catalog/",
         "license": "CC BY 4.0",
         "citation": "Smith et al. 2023, ApJ 958, 191",
+        "kind": CATALOGUE,
         "sources": ("atnf-psrcat",),
     },
     # The DM distances of the GPPS pulsars, through PyGEDM.
@@ -499,6 +521,7 @@ CREDITS = (
         "source": "https://github.com/telegraphic/pygedm",
         "license": "GPL v3 or later",
         "citation": "Yao, Manchester & Wang 2017, ApJ 835, 29",
+        "kind": PAPER,
         "sources": ("fast-gpps",),
     },
     {
@@ -506,6 +529,7 @@ CREDITS = (
         "organisation": "ESA",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/I/311",
         "citation": "van Leeuwen 2007, A&A 474, 653",
+        "kind": CATALOGUE,
         "sources": ("hipparcos-2007",),
     },
     {
@@ -513,6 +537,7 @@ CREDITS = (
         "organisation": "ESA",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/I/239",
         "citation": "ESA 1997, ESA SP-1200",
+        "kind": CATALOGUE,
         "sources": ("hipparcos-1997",),
     },
     {
@@ -520,6 +545,7 @@ CREDITS = (
         "organisation": "Anderson & Francis 2012",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/V/137D",
         "citation": "Anderson & Francis 2012, Astronomy Letters 38, 331",
+        "kind": CATALOGUE,
         "sources": ("xhip",),
     },
     {
@@ -528,6 +554,7 @@ CREDITS = (
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/650/A201",
         "license": "CC BY 4.0",
         "citation": "Reylé et al. 2021, A&A 650, A201",
+        "kind": CATALOGUE,
         "sources": ("reyle-2021",),
     },
     {
@@ -536,6 +563,7 @@ CREDITS = (
         "source": "https://doi.org/10.5281/zenodo.4169085",
         "license": "CC BY 4.0",
         "citation": "Best et al. 2025, The UltracoolSheet, Zenodo",
+        "kind": CATALOGUE,
         "sources": ("ultracoolsheet",),
     },
     {**skycultures.HUNT_REFFERT, "sources": ("hunt-reffert-2024",)},
@@ -544,6 +572,7 @@ CREDITS = (
         "organisation": "Pietrzyński et al. 2019",
         "source": "https://doi.org/10.1038/s41586-019-0999-4",
         "citation": "Pietrzyński et al. 2019, Nature 567, 200",
+        "kind": PAPER,
         "sources": ("magellanic-clouds",),
     },
     {
@@ -551,6 +580,7 @@ CREDITS = (
         "organisation": "Graczyk et al. 2020",
         "source": "https://doi.org/10.3847/1538-4357/abbb2b",
         "citation": "Graczyk et al. 2020, ApJ 904, 13",
+        "kind": PAPER,
         "sources": ("magellanic-clouds",),
     },
     # The star systems: their pairs, hierarchy and component letters.
@@ -560,6 +590,7 @@ CREDITS = (
         "source": wds.HOME_URL,
         "attribution": wds.ACKNOWLEDGEMENT,
         "citation": "Mason et al. 2001, AJ 122, 3466",
+        "kind": CATALOGUE,
         "sources": ("star-systems",),
     },
     {
@@ -567,6 +598,7 @@ CREDITS = (
         "organisation": "Tokovinin 2018",
         "source": msc.PAGE_URL,
         "citation": "Tokovinin 2018, ApJS 235, 6",
+        "kind": CATALOGUE,
         "sources": ("star-systems",),
     },
     {
@@ -575,6 +607,7 @@ CREDITS = (
         "source": el_badry.DOI_URL,
         "license": "CC BY 4.0",
         "citation": "El-Badry, Rix & Heintz 2021, MNRAS 506, 2269",
+        "kind": CATALOGUE,
         "sources": ("star-systems",),
     },
     # The X-ray binaries, and what the black-hole catalogues add to them.
@@ -584,6 +617,7 @@ CREDITS = (
         "source": "https://binary-revolution.github.io/LMXBwebcat/",
         "license": "CC BY-SA 4.0",
         "citation": "Fortin et al. 2024, A&A 684, A124",
+        "kind": CATALOGUE,
         "sources": ("fortin-lmxb",),
     },
     {
@@ -592,6 +626,7 @@ CREDITS = (
         "source": "https://binary-revolution.github.io/HMXBwebcat/",
         "license": "CC BY-SA 4.0",
         "citation": "Fortin et al. 2023, A&A 671, A149",
+        "kind": CATALOGUE,
         "sources": ("fortin-hmxb",),
     },
     {
@@ -599,6 +634,7 @@ CREDITS = (
         "organisation": "Tetarenko et al. 2016",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/222/15",
         "citation": "Tetarenko et al. 2016, ApJS 222, 15",
+        "kind": CATALOGUE,
         "sources": ("watchdog",),
     },
     {
@@ -606,6 +642,7 @@ CREDITS = (
         "organisation": "Corral-Santana et al. 2016",
         "source": "https://www.astro.puc.cl/BlackCAT/",
         "citation": "Corral-Santana et al. 2016, A&A 587, A61",
+        "kind": CATALOGUE,
         "sources": ("blackcat",),
     },
     # The orbits of the pairs.
@@ -618,6 +655,7 @@ CREDITS = (
             "Matson, Williams, Hartkopf & Mason, Sixth Catalog of Orbits of"
             " Visual Binary Stars"
         ),
+        "kind": CATALOGUE,
         "sources": ("star-systems",),
     },
     {
@@ -626,6 +664,7 @@ CREDITS = (
         "source": sbx.HOME_URL,
         "license": "CC BY 4.0",
         "citation": "Merle et al. 2026, MNRAS 547, 2",
+        "kind": CATALOGUE,
         "sources": ("star-systems",),
     },
     {
@@ -634,6 +673,7 @@ CREDITS = (
         "source": "https://github.com/apace7/local_volume_database",
         "license": "CC0 1.0",
         "citation": "Pace 2025, OJAp 8, 142",
+        "kind": CATALOGUE,
         "sources": ("lvdb",),
     },
     {
@@ -641,6 +681,7 @@ CREDITS = (
         "organisation": "Karachentsev, Makarov & Kaisina 2013",
         "source": "https://www.sao.ru/lv/lvgdb/",
         "citation": "Karachentsev, Makarov & Kaisina 2013, AJ 145, 101",
+        "kind": CATALOGUE,
         "sources": ("lvg",),
     },
     {**skycultures.HECATE, "sources": ("hecate",)},
@@ -649,6 +690,7 @@ CREDITS = (
         "organisation": "Tully et al. 2023",
         "source": "https://edd.ifa.hawaii.edu/",
         "citation": "Tully et al. 2023, ApJ 944, 94",
+        "kind": CATALOGUE,
         "sources": ("cosmicflows-4",),
     },
     {
@@ -656,6 +698,7 @@ CREDITS = (
         "organisation": "NASA/IPAC Extragalactic Database, Cook et al. 2023",
         "source": "https://ned.ipac.caltech.edu/NED::LVS/",
         "citation": "Cook et al. 2023, ApJS 268, 14; doi:10.26132/NED8",
+        "kind": CATALOGUE,
         "sources": ("ned-lvs",),
     },
     {
@@ -693,6 +736,7 @@ CREDITS = (
         "citation": (
             "DESI Collaboration 2026, AJ 171, 285; doi:10.3847/1538-3881/ae4c43"
         ),
+        "kind": CATALOGUE,
         "sources": ("desi-dr1",),
     },
     {
@@ -768,6 +812,7 @@ CREDITS = (
             " Vanderbilt University, and Yale University."
         ),
         "citation": "Abdurro'uf et al. 2022, ApJS 259, 35; doi:10.3847/1538-4365/ac4414",
+        "kind": CATALOGUE,
         "sources": ("sdss-dr17",),
     },
     {
@@ -775,6 +820,7 @@ CREDITS = (
         "organisation": "Kourkchi & Tully 2017",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/843/16",
         "citation": "Kourkchi & Tully 2017, ApJ 843, 16",
+        "kind": CATALOGUE,
         "sources": ("kourkchi-tully-2017",),
     },
     {
@@ -782,6 +828,7 @@ CREDITS = (
         "organisation": "Tully 2015",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171",
         "citation": "Tully 2015, AJ 149, 171",
+        "kind": CATALOGUE,
         "sources": ("tully-2015",),
     },
     {
@@ -789,6 +836,7 @@ CREDITS = (
         "organisation": "Tempel et al. 2017",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/602/A100",
         "citation": "Tempel et al. 2017, A&A 602, A100; doi:10.1051/0004-6361/201730499",
+        "kind": CATALOGUE,
         "sources": ("tempel-2017",),
     },
     {
@@ -811,6 +859,7 @@ CREDITS = (
             " Cutri et al. 2013, Explanation of Products of the AllWISE Data"
             " Release; doi:10.26131/IRSA1"
         ),
+        "kind": CATALOGUE,
         "sources": ("allwise",),
     },
     {
@@ -818,6 +867,7 @@ CREDITS = (
         "organisation": "Abell, Corwin & Olowin 1989",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/110A",
         "citation": "Abell, Corwin & Olowin 1989, ApJS 70, 1",
+        "kind": CATALOGUE,
         "sources": ("abell-aco",),
     },
     {
@@ -825,6 +875,7 @@ CREDITS = (
         "organisation": "Sadibekova et al. 2024",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/688/A187",
         "citation": "Sadibekova et al. 2024, A&A 688, A187",
+        "kind": CATALOGUE,
         "sources": ("mcxc-ii",),
     },
     {
@@ -832,6 +883,7 @@ CREDITS = (
         "organisation": "ESA and the Planck Collaboration",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/594/A27",
         "citation": "Planck Collaboration 2016, A&A 594, A27",
+        "kind": CATALOGUE,
         "sources": ("planck-psz2",),
     },
     {
@@ -846,6 +898,7 @@ CREDITS = (
             " (IKI), and the Deutsches Zentrum für Luft- und Raumfahrt (DLR)."
         ),
         "citation": "Bulbul et al. 2024, A&A 685, A106",
+        "kind": CATALOGUE,
         "sources": ("erass1-clusters",),
     },
     {
@@ -853,6 +906,7 @@ CREDITS = (
         "organisation": "Chow-Martínez et al. 2014",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/445/4073",
         "citation": "Chow-Martínez et al. 2014, MNRAS 445, 4073",
+        "kind": CATALOGUE,
         "sources": ("mscc",),
     },
     {
@@ -860,6 +914,7 @@ CREDITS = (
         "organisation": "Einasto et al. 2001",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/122/2222",
         "citation": "Einasto et al. 2001, AJ 122, 2222",
+        "kind": CATALOGUE,
         "sources": ("einasto-2001",),
     },
     # The globular clusters, and the distances of their pulsars.
@@ -871,6 +926,7 @@ CREDITS = (
         "source": "https://zenodo.org/records/4891252",
         "license": "CC BY 4.0",
         "citation": "Vasiliev & Baumgardt 2021, MNRAS 505, 5978",
+        "kind": CATALOGUE,
         "sources": ("baumgardt",),
     },
     {
@@ -878,6 +934,7 @@ CREDITS = (
         "organisation": "Harris 1996",
         "source": "https://physics.mcmaster.ca/~harris/mwgc.dat",
         "citation": "Harris 1996, AJ 112, 1487 (2010 edition)",
+        "kind": CATALOGUE,
         "sources": ("harris",),
     },
     {
@@ -886,6 +943,7 @@ CREDITS = (
         "source": "https://ucc.ar",
         "license": "CC BY 4.0",
         "citation": "Perren et al. 2023, MNRAS 526, 4107",
+        "kind": CATALOGUE,
         "sources": ("ucc",),
     },
     {
@@ -894,6 +952,7 @@ CREDITS = (
         "source": "https://mocadb.ca",
         "license": "CC BY 4.0",
         "citation": "Gagné et al. 2026, arXiv:2602.15695",
+        "kind": CATALOGUE,
         "sources": ("mocadb",),
     },
     {
@@ -902,6 +961,7 @@ CREDITS = (
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/549/G853",
         "license": "CC BY 4.0",
         "citation": "Quintana et al. 2026, MNRAS 549, stag853",
+        "kind": CATALOGUE,
         "sources": ("quintana",),
     },
     {
@@ -909,6 +969,7 @@ CREDITS = (
         "organisation": "Wright 2020",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/other/NewAR/90.1549",
         "citation": "Wright 2020, New Astronomy Reviews 90, 101549",
+        "kind": CATALOGUE,
         "sources": ("wright",),
     },
     {
@@ -916,6 +977,7 @@ CREDITS = (
         "organisation": "Bica et al. 2008",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/389/678",
         "citation": "Bica et al. 2008, MNRAS 389, 678",
+        "kind": CATALOGUE,
         "sources": ("bica-2008",),
     },
     {
@@ -924,6 +986,7 @@ CREDITS = (
         "organisation": "Bica et al. 2020",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/159/82",
         "citation": "Bica et al. 2020, AJ 159, 82",
+        "kind": CATALOGUE,
         "sources": ("bica-2020",),
     },
     {
@@ -931,6 +994,7 @@ CREDITS = (
         "organisation": "Galleti et al. 2004",
         "source": "http://www.bo.astro.it/M31/",
         "citation": "Galleti et al. 2004, A&A 416, 917",
+        "kind": CATALOGUE,
         "sources": ("bologna-rbc",),
     },
     # The flow model of the redshift distances. No value of its grid is served.
@@ -939,6 +1003,7 @@ CREDITS = (
         "organisation": "Carrick et al. 2015",
         "source": "https://cosmicflows.iap.fr/download/",
         "citation": "Carrick et al. 2015, MNRAS 450, 317",
+        "kind": CATALOGUE,
         "objects": [census.GALAXY, census.GROUP],
     },
     # The white-dwarf catalogues.
@@ -947,6 +1012,7 @@ CREDITS = (
         "organisation": "Gentile Fusillo et al. 2021",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/508/3877",
         "citation": "Gentile Fusillo et al. 2021, MNRAS 508, 3877",
+        "kind": CATALOGUE,
         "sources": ("gentile-fusillo-2021",),
     },
     {
@@ -955,6 +1021,7 @@ CREDITS = (
         "source": obrien_white_dwarfs.TERMS["terms_url"],
         "license": "CC BY 4.0",
         "citation": obrien_white_dwarfs.TERMS["citation"],
+        "kind": CATALOGUE,
         "sources": ("obrien-2024",),
     },
     {
@@ -962,6 +1029,7 @@ CREDITS = (
         "organisation": "Swan et al. 2026",
         "source": "https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/",
         "citation": "Swan et al. 2026, MNRAS, arXiv:2609.04314",
+        "kind": CATALOGUE,
         "sources": ("desi-dr1-white-dwarfs",),
     },
     {
@@ -972,6 +1040,7 @@ CREDITS = (
         "organisation": "Vincent et al. 2024",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/682/A5",
         "citation": "Vincent et al. 2024, A&A 682, A5",
+        "kind": CATALOGUE,
         "sources": ("vincent-2024",),
     },
     # One credit for every paper of the literature table. Each star's page
@@ -980,12 +1049,14 @@ CREDITS = (
         "name": "Published papers",
         "organisation": "Cited on each star's page",
         "source": LITERATURE_URL,
+        "kind": PAPER,
         "sources": ("literature",),
     },
     {
         "name": "IAU Catalog of Star Names",
         "organisation": "IAU Working Group on Star Names",
         "source": IAU_URL,
+        "kind": CATALOGUE,
         "sources": ("iau-wgsn",),
     },
     {
@@ -993,6 +1064,7 @@ CREDITS = (
         "organisation": "Wikidata contributors",
         "source": "https://www.wikidata.org/",
         "license": "CC0 1.0",
+        "kind": CATALOGUE,
         "objects": [
             census.STAR,
             census.STAR_SYSTEM,
@@ -1534,9 +1606,9 @@ def _metadata(
             "distribution": DISTRIBUTION,
         }
     metadata[system_index.SECTION] = {**index_entry, "distribution": DISTRIBUTION}
-    metadata["credits"] = [
+    metadata["credits"] = classified(
         _served(credit, metadata["objects"]) for credit in metadata["credits"]
-    ]
+    )
     return metadata
 
 

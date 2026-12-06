@@ -19,7 +19,7 @@ from space_map_data.export.extrasolar.render import (
     NODE_INFO,
 )
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
-from space_map_data.galaxy.credits import PAPERS
+from space_map_data.galaxy.credits import WORKS
 from space_map_data.glow import build, deposit, duplicates, form, gates, sky_map, tree
 from space_map_data.glow.grid import SkyGrid
 
@@ -522,7 +522,7 @@ class TestExportWithModel:
         assert metadata["format"] == glow_export.FORMAT == 2
         assert metadata["model"]["fainter"]["share"][1] == [0.5] * 3
         assert "catalogue_fade_pc" not in metadata["model"]
-        assert [c["key"] for c in metadata["credits"]] == list(PAPERS)
+        assert [c["key"] for c in metadata["credits"]] == list(WORKS)
 
     def test_the_boxes_and_sizes_are_those_the_model_encoded(self, small, tmp_path):
         model = tmp_path / "model"
@@ -736,7 +736,7 @@ class TestExportWithEmission:
         metadata = self._export(small, emission, root)
         assert metadata["distribution"] == "non-commercial"
         keys = [c["key"] for c in metadata["credits"]]
-        assert "wise-hii-v3" in keys and keys[: len(PAPERS)] == list(PAPERS)
+        assert "wise-hii-v3" in keys and keys[: len(WORKS)] == list(WORKS)
         model, _ = emission
         alone = glow_export.export_glow(
             _root(tmp_path / "alone", tier="open"), small, model, tmp_path / "none"

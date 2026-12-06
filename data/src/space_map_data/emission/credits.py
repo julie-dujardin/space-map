@@ -1,11 +1,12 @@
 """The datasets and papers the emission reads, as export credits, in the fields of a
-dust source. Each holds a citation, so the client lists it on /credits only."""
+dust source."""
 
 from space_map_data.download.providers.emission.maps import (
     FinkbeinerHalphaDownloader,
     McCallumHalphaDownloader,
     WiseHiiDownloader,
 )
+from space_map_data.export.credit_kind import CATALOGUE, PAPER
 
 
 def _dataset(key: str, name: str, citation: str, provider) -> dict:
@@ -13,6 +14,7 @@ def _dataset(key: str, name: str, citation: str, provider) -> dict:
     return {
         "key": key,
         "name": name,
+        "kind": CATALOGUE,
         "citation": citation,
         "source": provider.page_url,
         "license": terms["license"],
@@ -80,6 +82,7 @@ def credits() -> list[dict]:
         {
             "key": key,
             "name": name,
+            "kind": PAPER,
             "citation": citation,
             "source": source,
             "license": None,

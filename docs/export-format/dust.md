@@ -78,7 +78,7 @@ The hardware filter works on codes, before the decode, and the decode is convex.
 - `levels`: for each level `level`, `half_extent_pc`, `floor`, `top`, then `high` and `low`, each with `path`, `size` and `bytes`.
 - `far`: the far volume: `centre_pc`, `half_extent_pc`, `z_map` (`asinh`), `z_scale_pc`, `floor`, `top`, `read` (where a reader takes it), then `high` and `low` as for a level.
 - `layers`: the four layers, `local`, `regional`, `disc` and `rest`, with `sources`, `distribution` and `model`. `model` is true on `rest`: that layer has no observed 3D position. Its shape is the model Galaxy's dust disc, which shares the young light's arms, warp and flare (`space_map_data.galaxy.geometry`). `share_of_sun_column_by_level` is its share in the part of the Sun-view column that each level serves. `shape`, `scale` and `unplaced_share_of_remainder` describe it: `scale.base_sigma_deg` is the Gaussian of the base in l and b, `scale.near_room_share` the window of the sightline's factor as shares of its room, `scale.max_near_factor` the largest factor.
-- `credits`: every source with `key`, `name`, `citation`, `source`, `license`, `distribution`, and `attribution` where the source asks for a text; then the papers of the rest layer's shape, with no `license`.
+- `credits`: every source with `key`, `name`, `kind`, `citation`, `source`, `license`, `distribution`, and `attribution` where the source asks for a text; then the papers of the rest layer's shape, with no `license`. `kind` is that of the extrasolar credits ([extrasolar.md](extrasolar.md), `credits`): the dust maps are a `catalogue`, the extinction curve of Zhang, Green & Rix 2023 and the papers of the rest layer a `paper`. The export refuses to build with a credit that has no `kind`.
 
 ## Layers
 

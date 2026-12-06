@@ -31,6 +31,7 @@ from space_map_data.constants.stars.cultures import (
     IAU_SKY_CULTURE,
     SKY_CULTURE_SLUG_PREFIX,
 )
+from space_map_data.export.credit_kind import CATALOGUE
 from space_map_data.export.extrasolar.build import served
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.extrasolar.skycultures import (
@@ -75,6 +76,7 @@ _SENTENCE_END = re.compile(r"(?<!Dr\.)(?<=[.!?])\s+(?=[A-Z\"“])")
 MAX_TRANSLATED_LENGTH = 1.5
 TEXT_TRANSLATORS = {
     "name": "Stellarium sky culture descriptions",
+    "kind": CATALOGUE,
     "organisation": "Stellarium translators",
     "source": "https://github.com/Stellarium/stellarium/tree/master/po/stellarium-skycultures-descriptions",
     "license": "GPL-2.0",
