@@ -17,6 +17,9 @@ export const SUN_LIGHT_COLOUR: readonly [number, number, number] = starLightColo
 /** Luma over which the bloom takes a pixel: only HDR over-bright pixels (the Sun) bloom. */
 export const BLOOM_THRESHOLD = 1;
 
+/** Strength of the bloom pass. The pass adds 9 times it of a pixel's light, over its five blurs. */
+export const BLOOM_STRENGTH = 0.3;
+
 /** "High ambient" toggle: floods the scene so the night side is inspectable regardless of Sun direction. */
 export const AMBIENT_BOOST_INTENSITY = 1;
 

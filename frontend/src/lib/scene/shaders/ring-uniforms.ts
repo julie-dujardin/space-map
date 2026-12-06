@@ -57,7 +57,8 @@ function annulusView(
 /**
  * Refresh per-frame ring + planet-ring-shadow uniforms for every bundle of
  * every ringed body. `realistic` scales pre-lit albedo by inverse-square solar
- * distance (scene lights never touch the ring ShaderMaterial). `overexpose`
+ * distance (scene lights never touch the ring ShaderMaterial). `gain` is the
+ * exposure over the one of the fixed lights. `overexpose`
  * renders peak-normalised channel values unscaled, lifting faint systems to
  * full visibility. `pxPerRad` drives the sheet-stack LOD.
  */
@@ -65,6 +66,7 @@ export function updateRingShaders(
 	bodyObjects: Map<string, BodyObjects>,
 	focusTruePos: Vec3,
 	realistic: boolean,
+	gain: number,
 	overexpose: boolean,
 	camPos: Vector3,
 	pxPerRad: number
@@ -94,7 +96,8 @@ export function updateRingShaders(
 			const sunDist = ringSunDir.length();
 			const sunAngularRadius = SUN_RADIUS_SCENE / sunDist;
 			ring.material.uniforms.uSunAngularRadius.value = sunAngularRadius;
-			ring.material.uniforms.uLightScale.value = realistic ? sunIrradianceFactor(sunDist) : 1;
+			ring.material.uniforms.uLightScale.value =
+				(realistic ? sunIrradianceFactor(sunDist) : 1) * gain;
 			ringSunDir.normalize();
 
 			// Shared by both ray-marches: planet-shadow-on-ring (always present)

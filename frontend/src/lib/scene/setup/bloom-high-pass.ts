@@ -1,5 +1,7 @@
 import { ShaderMaterial, type IUniform } from 'three';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BLOOM_STRENGTH, BLOOM_THRESHOLD } from '#lib/scene/lighting.ts';
+import { HDR_HELD_GLSL } from './hdr-range';
 
 /** Scene pixels a texel of the bright target sums on one axis, at most: a
  *  bound for the loop if that target is ever far smaller than the scene. */
@@ -29,6 +31,7 @@ export function installBloomHighPass(pass: UnrealBloomPass): void {
 			uniform float luminosityThreshold;
 			uniform float smoothWidth;
 			varying vec2 vUv;
+			${HDR_HELD_GLSL}
 			void main() {
 				vec2 size = vec2(textureSize(tDiffuse, 0));
 				vec2 span = size * abs(vec2(dFdx(vUv.x), dFdy(vUv.y)));
@@ -43,7 +46,7 @@ export function installBloomHighPass(pass: UnrealBloomPass): void {
 					float wy = min(float(y) + 1.0, hi.y) - max(float(y), lo.y);
 					for (int x = first.x; x <= last.x; x++) {
 						float wx = min(float(x) + 1.0, hi.x) - max(float(x), lo.x);
-						vec3 texel = texelFetch(tDiffuse, ivec2(x, y), 0).rgb;
+						vec3 texel = hdrHeld(texelFetch(tDiffuse, ivec2(x, y), 0).rgb);
 						float taken = smoothstep(
 							luminosityThreshold, luminosityThreshold + smoothWidth, luminance(texel));
 						sum += texel * (taken * wx * wy);
@@ -53,4 +56,16 @@ export function installBloomHighPass(pass: UnrealBloomPass): void {
 			}
 		`
 	});
+}
+
+/**
+ * Set what the bloom spreads. With `glare` null it is the light over the
+ * threshold. Otherwise it is the share `glare` of all the light, as a lens
+ * scatters it: the pass adds 9 times its strength over its five blurs.
+ */
+export function setBloomLaw(pass: UnrealBloomPass, glare: number | null): void {
+	pass.threshold = glare === null ? BLOOM_THRESHOLD : 0;
+	pass.strength = glare === null ? BLOOM_STRENGTH : glare / 9;
+	(pass.highPassUniforms as Record<string, IUniform>).smoothWidth.value =
+		glare === null ? 0.01 : 1e-6;
 }

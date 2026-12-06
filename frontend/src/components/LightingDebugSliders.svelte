@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { SceneRenderer } from '#lib/scene/renderer.ts';
 	import type { AtmosphereParams } from '#lib/scene/objects/surface/atmosphere.ts';
+	import type { ExposureTuning } from '#lib/scene/exposure/auto-exposure.ts';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 
 	interface Props {
@@ -29,8 +30,25 @@
 			label: 'Fixed exposure',
 			get: () => settings.realisticLighting,
 			set: (v) => settings.setRealisticLighting(v)
+		},
+		{
+			label: 'Physical exposure',
+			get: () => settings.physicalExposure,
+			set: (v) => settings.setPhysicalExposure(v)
 		}
 	];
+
+	// The renderer holds the tuning, so it survives panel close/reopen.
+	let tuning = $state<ExposureTuning | null>(null);
+	let exposureEv = $state(0);
+
+	function tune(change: Partial<ExposureTuning>): void {
+		const r = getRenderer();
+		if (!r || !tuning) return;
+		Object.assign(r.exposure.tuning, change);
+		tuning = { ...r.exposure.tuning };
+		r.invalidate();
+	}
 
 	// Global exposure multiplier on every direct-sunlight path. Lives in the
 	// renderer so it survives panel close/reopen.
@@ -148,6 +166,8 @@
 				sunX = Math.log2(r.getSunIntensityScale());
 				sunSynced = true;
 			}
+			tuning ??= { ...r.exposure.tuning };
+			exposureEv = r.exposure.ev;
 			const atmo = r.getFocusedAtmosphere();
 			if (!atmo) {
 				bodyId = null;
@@ -208,6 +228,76 @@
 			</label>
 		{/each}
 	</div>
+
+	{#if settings.physicalExposure && tuning}
+		<div class="flex items-center justify-between mt-3 mb-2 pt-2 border-t border-border/40">
+			<span class="font-semibold text-foreground">Exposure</span>
+			<span class="tabular-nums" title="Stops over the exposure of a sunlit surface at 1 AU">
+				{exposureEv >= 0 ? '+' : ''}{exposureEv.toFixed(1)} EV
+			</span>
+		</div>
+		<div class="grid grid-cols-2 gap-x-3 gap-y-1 mb-1.5">
+			<label class="flex items-center gap-2 cursor-pointer">
+				<span class="text-muted-foreground">Metering</span>
+				<select
+					class="bg-transparent border border-border/60 rounded px-1"
+					value={tuning.metering}
+					onchange={(e) => tune({ metering: e.currentTarget.value as ExposureTuning['metering'] })}
+				>
+					<option value="area">area (small sources clip)</option>
+					<option value="flux">flux (mean light)</option>
+				</select>
+			</label>
+			<label class="flex items-center gap-2 cursor-pointer">
+				<input
+					type="checkbox"
+					checked={tuning.locked}
+					onchange={(e) => tune({ locked: e.currentTarget.checked })}
+				/>
+				<span>Lock</span>
+			</label>
+		</div>
+		<div class="grid grid-cols-[auto_1fr_auto] gap-x-3 gap-y-1.5 items-center">
+			<span class="text-muted-foreground" title="Stops over the metered exposure">Compensation</span
+			>
+			<input
+				type="range"
+				min="-10"
+				max="10"
+				step="0.1"
+				value={tuning.compensationEv}
+				oninput={(e) => tune({ compensationEv: Number(e.currentTarget.value) })}
+				class="w-full h-3"
+			/>
+			<span class="text-end tabular-nums w-14">{tuning.compensationEv.toFixed(1)} EV</span>
+
+			<span class="text-muted-foreground" title="Share of the frame the area metering lets clip">
+				Clipped area
+			</span>
+			<input
+				type="range"
+				min="-3"
+				max="-0.5"
+				step="0.05"
+				value={Math.log10(tuning.clippedShare)}
+				oninput={(e) => tune({ clippedShare: 10 ** Number(e.currentTarget.value) })}
+				class="w-full h-3"
+			/>
+			<span class="text-end tabular-nums w-14">{(tuning.clippedShare * 100).toFixed(1)}%</span>
+
+			<span class="text-muted-foreground" title="Share of the light the glare spreads">Glare</span>
+			<input
+				type="range"
+				min="0"
+				max="0.2"
+				step="0.005"
+				value={tuning.glare}
+				oninput={(e) => tune({ glare: Number(e.currentTarget.value) })}
+				class="w-full h-3"
+			/>
+			<span class="text-end tabular-nums w-14">{(tuning.glare * 100).toFixed(1)}%</span>
+		</div>
+	{/if}
 
 	<div class="flex items-center justify-between mt-3 mb-2 pt-2 border-t border-border/40">
 		<span class="font-semibold text-foreground">

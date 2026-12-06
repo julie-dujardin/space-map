@@ -29,6 +29,9 @@ import type { ThrottledCSS2DRenderer } from '#lib/scene/label/throttled-renderer
 import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
 import type { LabelledHazard } from '#lib/travel/hazards.ts';
 import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { AutoExposure } from '#lib/scene/exposure/auto-exposure.ts';
+import { DAY_EXPOSURE } from '#lib/scene/exposure/units.ts';
+import { setBloomLaw } from '#lib/scene/setup/bloom-high-pass.ts';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LEVEL_LOOK, LookOrbitControls, type LookAngles } from './camera/look-controls';
 import { cartesianToSpherical, sphericalToCartesian } from '#lib/math/spherical.ts';
@@ -591,6 +594,7 @@ export class SceneRenderer {
 		this.maxSceneSamples = boot.maxSceneSamples;
 		this.bloomPass = boot.bloomPass;
 		this.shadowLight = boot.shadowLight;
+		this.exposure = new AutoExposure(this.renderer, this.invalidate);
 		const drawSize = this.renderer.getDrawingBufferSize(new Vector2());
 		this.atmoDepthPass = new AtmosphereDepthPass(drawSize.x, drawSize.y);
 
@@ -1529,10 +1533,16 @@ export class SceneRenderer {
 		// just flipped on, so they don't render at a stale basis for one frame.
 		refreshDeferredTrails(this.bodyObjects, this.focus, this.lastUpdatedJd, this.trailView());
 
+		this.physical = sceneSettings().physicalExposure ?? false;
+		this.exposureGain = this.physical ? this.exposure.value / DAY_EXPOSURE : 1;
+		// An exposure for the place needs the sunlight of the place.
+		const realistic = this.physical || sceneSettings().realisticLighting;
+		const sunScale = this.sunIntensityScale * this.exposureGain;
 		updateRingShaders(
 			this.bodyObjects,
 			this.focus.focusTruePos,
-			sceneSettings().realisticLighting,
+			realistic,
+			this.exposureGain,
 			sceneSettings().overexposeRings,
 			this.camera.position,
 			this.pxPerRad()
@@ -1551,20 +1561,15 @@ export class SceneRenderer {
 			sceneSettings().showAtmospheres,
 			this.starLight.starId
 		);
-		updatePlanetshineUniforms(
-			this.bodyObjects,
-			occluders,
-			sceneSettings().realisticLighting,
-			this.sunIntensityScale
-		);
+		updatePlanetshineUniforms(this.bodyObjects, occluders, realistic, sunScale);
 		// Cleared so the list does not keep disposed bodies alive.
 		occluders.length = 0;
 		const atmoState = updateAtmosphereShaders(
 			this.bodyObjects,
 			this.camera.position,
 			sceneSettings().showAtmospheres,
-			sceneSettings().realisticLighting,
-			this.sunIntensityScale,
+			realistic,
+			sunScale,
 			currentAtmosphereConfig(),
 			this.sceneJd
 		);
@@ -1581,7 +1586,9 @@ export class SceneRenderer {
 		// sunlight past ~Saturn and night sides read brighter than day sides. The
 		// high-ambient boost stays unscaled: it exists to defeat darkness.
 		let ambient = sceneSettings().highAmbient ? AMBIENT_BOOST_INTENSITY : AMBIENT_INTENSITY;
-		if (!sceneSettings().highAmbient && sceneSettings().realisticLighting) {
+		if (this.physical && !sceneSettings().highAmbient) {
+			ambient = 0;
+		} else if (!sceneSettings().highAmbient && sceneSettings().realisticLighting) {
 			const sunPos = this.bodyObjects.get(SUN_ID)?.body.position;
 			if (sunPos && this.ctx.visibility.activeSystemId) {
 				const [fx, fy, fz] = this.focus.focusTruePos;
@@ -1623,8 +1630,8 @@ export class SceneRenderer {
 			distance,
 			this._tmpV3,
 			// The inverse square is tuned to the Sun, so another star keeps the flat light.
-			sceneSettings().realisticLighting && this.starLight.starId === SUN_ID,
-			this.sunIntensityScale
+			realistic && this.starLight.starId === SUN_ID,
+			sunScale
 		);
 		// After updateSunShadowLight: may re-seat the shadow light around a
 		// focused mounted model with a model-tight frustum.
@@ -1695,7 +1702,12 @@ export class SceneRenderer {
 
 		this.syncSceneSamples(atmoState.insideShell);
 		this.composer.readBuffer.resolveDepthBuffer = this.overlayActive;
+		setBloomLaw(this.bloomPass, this.physical ? this.exposure.tuning.glare : null);
 		this.composer.render();
+		if (this.physical) {
+			const scene = this.composer.readBuffer;
+			this.exposure.frame(this.renderer, scene.texture, scene.width, scene.height, renderedDtMs);
+		}
 		this.renderModelOverlay();
 		this.labelRenderer.render(this.scene, this.camera);
 
@@ -2370,7 +2382,7 @@ export class SceneRenderer {
 		let irradiance = 1;
 		if (sunAt) {
 			this._tmpSun.set(sunAt[0] - at[0], sunAt[1] - at[1], sunAt[2] - at[2]);
-			if (sceneSettings().realisticLighting)
+			if (this.physical || sceneSettings().realisticLighting)
 				irradiance = sunIrradianceFactor(this._tmpSun.length());
 			this._tmpSun.normalize();
 			this.modelLight.position.copy(this._tmpSun).multiplyScalar(10);
@@ -2400,8 +2412,10 @@ export class SceneRenderer {
 			sg * (inView + leak.y),
 			sb * (inView + leak.z)
 		);
-		this.modelLight.intensity = SUN_LIGHT_INTENSITY * irradiance * this.sunIntensityScale;
-		this.modelScene.environmentIntensity = ENV_BASE_INTENSITY * inView * irradiance;
+		this.modelLight.intensity =
+			SUN_LIGHT_INTENSITY * irradiance * this.sunIntensityScale * this.exposureGain;
+		this.modelScene.environmentIntensity =
+			ENV_BASE_INTENSITY * inView * irradiance * this.exposureGain;
 
 		// Debug axis arrows share the model's world attitude (model sits at the
 		// overlay origin), drawn over it so the pointing config reads clearly.
@@ -3391,6 +3405,13 @@ export class SceneRenderer {
 		return sprite;
 	}
 
+	/** The automatic exposure, which the lighting tuner reads and tunes. */
+	readonly exposure: AutoExposure;
+	/** The `physicalExposure` setting at the last frame, and the exposure over
+	 *  the one of the fixed lights (1 with the setting off). */
+	private physical = false;
+	private exposureGain = 1;
+
 	/** Debug lighting-tuner multiplier applied to every direct-sunlight path
 	 *  (point/shadow/model lights + atmosphere shells) each frame. */
 	private sunIntensityScale = 1;
@@ -3773,6 +3794,7 @@ export class SceneRenderer {
 		this.bodyObjects.clear();
 		// EffectComposer render targets (bloom mips) survive renderer.dispose().
 		this.composer.dispose();
+		this.exposure.dispose();
 		this.atmoDepthPass.dispose();
 		this.modelDepthPass.dispose();
 		this.renderer.dispose();

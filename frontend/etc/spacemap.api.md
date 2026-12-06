@@ -1284,6 +1284,7 @@ export interface SceneSettings {
 	// (undocumented)
 	overexposeRings: boolean;
 	pageSky?: PageSky | null;
+	physicalExposure?: boolean;
 	// (undocumented)
 	realisticLighting: boolean;
 	// (undocumented)

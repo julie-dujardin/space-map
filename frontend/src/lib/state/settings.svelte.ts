@@ -69,6 +69,7 @@ interface SettingValues {
 	showStarfield: boolean;
 	realisticLighting: boolean;
 	overexposeRings: boolean;
+	physicalExposure: boolean;
 	liteMilkyWay: boolean;
 	liteMilkyWayDetail: boolean;
 	liteMilkyWayPhoto: boolean;
@@ -124,6 +125,7 @@ const SETTING_SPEC = {
 	realisticLighting: { default: false, persist: true },
 	// The physical picture is the one the map opens on.
 	overexposeRings: { default: false, persist: false },
+	physicalExposure: { default: false, persist: true },
 	liteMilkyWay: { default: false, persist: true },
 	liteMilkyWayDetail: { default: true, persist: true },
 	liteMilkyWayPhoto: { default: true, persist: true },
@@ -225,6 +227,7 @@ class SettingsState implements SceneSettings, SettingValues {
 	 *  physical intensity scale — Jupiter/Uranus/Neptune's rings are otherwise
 	 *  (correctly) near-invisible. */
 	overexposeRings = $state<boolean>(SETTING_SPEC.overexposeRings.default);
+	physicalExposure = $state<boolean>(SETTING_SPEC.physicalExposure.default);
 	liteMilkyWay = $state<boolean>(SETTING_SPEC.liteMilkyWay.default);
 	liteMilkyWayDetail = $state<boolean>(SETTING_SPEC.liteMilkyWayDetail.default);
 	liteMilkyWayPhoto = $state<boolean>(SETTING_SPEC.liteMilkyWayPhoto.default);
@@ -370,6 +373,10 @@ class SettingsState implements SceneSettings, SettingValues {
 
 	setOverexposeRings(v: boolean) {
 		this.set('overexposeRings', v);
+	}
+
+	setPhysicalExposure(v: boolean) {
+		this.set('physicalExposure', v);
 	}
 
 	setLiteMilkyWay(v: boolean) {

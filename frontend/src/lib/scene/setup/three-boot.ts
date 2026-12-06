@@ -24,8 +24,14 @@ import { currentRenderTier, renderPixelRatio } from '#lib/scene/render-tier.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { ThrottledCSS2DRenderer } from '#lib/scene/label/throttled-renderer.ts';
 import { setTrailResolution } from '#lib/scene/objects/trail/material.ts';
-import { AMBIENT_INTENSITY, BLOOM_THRESHOLD, SUN_LIGHT_COLOUR } from '#lib/scene/lighting.ts';
+import {
+	AMBIENT_INTENSITY,
+	BLOOM_STRENGTH,
+	BLOOM_THRESHOLD,
+	SUN_LIGHT_COLOUR
+} from '#lib/scene/lighting.ts';
 import { installBloomHighPass } from './bloom-high-pass';
+import { installOutputHdrRange } from './hdr-range';
 import { CAMERA_NEAR } from './camera-near';
 import { installLogDepthChunks, setReversedDepth } from './depth-mode';
 import { installOutputDither } from './output-dither';
@@ -181,13 +187,14 @@ export function bootThree(
 	// to lose, so low tiers blur at half the canvas.
 	const bloomPass = new UnrealBloomPass(
 		new Vector2(canvas.clientWidth * tier.bloomScale, canvas.clientHeight * tier.bloomScale),
-		0.3, // strength
+		BLOOM_STRENGTH,
 		0.5, // radius
 		BLOOM_THRESHOLD
 	);
 	installBloomHighPass(bloomPass);
 	composer.addPass(bloomPass);
 	const outputPass = new OutputPass();
+	installOutputHdrRange(outputPass);
 	installOutputDither(outputPass);
 	// With no swap after the last pass, three never builds the composer's second target.
 	outputPass.needsSwap = false;

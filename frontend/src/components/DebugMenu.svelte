@@ -211,6 +211,12 @@
 			set: (v) => settings.setRealisticLighting(v)
 		},
 		{
+			label: 'Physical exposure',
+			hint: '(auto-exposed physical brightness; tune in the lighting tuner)',
+			get: () => settings.physicalExposure,
+			set: (v) => settings.setPhysicalExposure(v)
+		},
+		{
 			label: 'Overexpose rings',
 			hint: '(full stored dynamic range)',
 			get: () => settings.overexposeRings,
