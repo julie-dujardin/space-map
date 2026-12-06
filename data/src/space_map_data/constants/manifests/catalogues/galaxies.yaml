@@ -22,8 +22,8 @@ catalogues:
   reference: Karachentsev, Makarov & Kaisina 2013, AJ 145, 101
   license: None stated. The site asks for no credit.
   terms_url: https://www.sao.ru/lv/lvgdb/introduction.php
-  # The Russian database right covers it.
   distribution: non-commercial
+  makers: [Russia]
   urls:
   - https://www.sao.ru/lv/lvgdb/tables/lvg_table1.dat
   - https://www.sao.ru/lv/lvgdb/tables/lvg_table2.dat
@@ -56,9 +56,8 @@ catalogues:
     citation(s)."
   terms_url: https://edd.ifa.hawaii.edu/
   distribution: open
-  distribution_reason: >-
-    The makers are outside the EU, the UK and Russia, so no database right
-    covers it.
+  makers: [United States, France, South Korea, Australia]
+  distribution_reason: The terms ask only for a citation, which every tier gives.
   cds:
     catalogue: J/ApJ/944/94
     files: [table2.dat.gz, table3.dat.gz, table4.dat.gz]
@@ -69,6 +68,7 @@ catalogues:
   license: Credit only. "If you use this data cite the article above".
   terms_url: https://projets.ip2i.in2p3.fr/cosmicflows/
   distribution: open
+  makers: [France, South Korea]
   urls:
   - https://projets.ip2i.in2p3.fr/cosmicflows/CF4_new_128-z008_watersheds-fits.zip
 
@@ -91,9 +91,7 @@ catalogues:
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/AJ/149/171/ReadMe
   distribution: open
-  distribution_reason: >-
-    The maker is in the United States, outside the EU, the UK and Russia, so
-    no database right covers it.
+  makers: [United States]
   cds:
     catalogue: J/AJ/149/171
     files: [table3.dat.gz, table4.dat.gz, table5.dat.gz]
@@ -104,9 +102,7 @@ catalogues:
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/843/16/ReadMe
   distribution: open
-  distribution_reason: >-
-    The makers are in the United States, outside the EU, the UK and Russia,
-    so no database right covers it.
+  makers: [United States]
   cds:
     catalogue: J/ApJ/843/16
     files: [table2.dat.gz, table3.dat.gz, table4.dat]
@@ -127,6 +123,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Estonia, Germany]
   urls:
   - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/602/A100/table1&-out.max=unlimited&-out=GalID,GroupID,Ngal,Rank,zobs,e_zobs,RAJ2000,DEJ2000
     name: galaxies.tsv
@@ -141,9 +138,7 @@ catalogues:
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/110A/ReadMe
   distribution: open
-  distribution_reason: >-
-    The makers are in the United States, outside the EU, the UK and Russia,
-    so no database right covers it.
+  makers: [United States, Chile]
   cds:
     catalogue: VII/110A
     files:
@@ -167,6 +162,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [France, Spain]
   cds:
     catalogue: J/A+A/688/A187
     files: [mcxcii.dat.gz, tableb1.dat, tableb2.dat, tableb3.dat]
@@ -180,6 +176,7 @@ catalogues:
     Collaboration."
   terms_url: https://www.cosmos.esa.int/web/planck/publications
   distribution: open
+  makers: [United Kingdom, France, Italy, Spain, Germany, Denmark, Norway, Poland, Russia, United States, Canada]
   cds:
     catalogue: J/A+A/594/A27
     files: [psz2.dat, pszmmf1.dat, pszmmf3.dat, pszpws.dat]
@@ -196,6 +193,7 @@ catalogues:
     the Deutsches Zentrum für Luft- und Raumfahrt (DLR)."
   terms_url: https://erosita.mpe.mpg.de/dr1/AllSkySurveyData_dr1/acknowledgement.html
   distribution: open
+  makers: [Germany, France, Austria]
   cds:
     catalogue: J/A+A/685/A106
     files: [emain.dat.gz, ecosmos.dat.gz]
@@ -206,6 +204,7 @@ catalogues:
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/AJ/122/2222/ReadMe
   distribution: open
+  makers: [Estonia, United Kingdom, Greece]
   distribution_reason: >-
     The EU database right of a catalogue of 2001 ran out in 2016, and no
     later change renewed it.
@@ -219,9 +218,7 @@ catalogues:
   license: None stated.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/445/4073/ReadMe
   distribution: open
-  distribution_reason: >-
-    The makers are in Mexico, outside the EU, the UK and Russia, so no
-    database right covers it.
+  makers: [Mexico]
   cds:
     catalogue: J/MNRAS/445/4073
     files: [mscc.dat, sscc.dat, cat.dat]
@@ -239,6 +236,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Russia, South Africa]
   cds:
     catalogue: J/MNRAS/482/4329
     files: [table1.dat, table2.dat, table3.dat]
@@ -272,6 +270,7 @@ catalogues:
     Stephen Turnbull".
   terms_url: https://cosmicflows.iap.fr/download/
   distribution: open
+  makers: [Canada, France]
   distribution_reason: >-
     Only an input. The export serves distances computed with it, no value of
     its grids.
@@ -290,9 +289,7 @@ catalogues:
     (DOI): 10.26132/NED8".
   terms_url: https://ned.ipac.caltech.edu/NED::LVS/
   distribution: open
-  distribution_reason: >-
-    The maker, NED at Caltech/IPAC, is in the United States, outside the EU,
-    the UK and Russia, so no database right covers it.
+  makers: [United States]
   urls:
   - url: https://ned.ipac.caltech.edu/NED::LVS/fits/Current/
     name: NEDLVS.fits

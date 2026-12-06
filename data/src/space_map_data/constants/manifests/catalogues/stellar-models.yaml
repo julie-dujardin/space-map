@@ -10,6 +10,7 @@ catalogues:
     publication that makes use of the MIST models".
   terms_url: https://mist.science/references.html
   distribution: site-only
+  makers: [United States, Italy]
   urls:
   - https://mist.science/data/tarballs_v2.5/eeps/MIST_v2.5_feh_m400_afe_p0_vvcrit0.4_EEPS.txz
   - https://mist.science/data/tarballs_v2.5/eeps/MIST_v2.5_feh_m350_afe_p0_vvcrit0.4_EEPS.txz

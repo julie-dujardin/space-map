@@ -11,8 +11,8 @@ crowded fields that match can be another star, so a row is dropped when its
 own photometry disagrees with the Gaia source: G far too faint for H at the
 source's colour, or a source far bluer than the ASPCAP Teff allows.
 
-Licence: none stated, so the data are non-commercial. SDSS asks for the
-data-release papers and the SDSS-IV acknowledgement.
+Licence: none stated. SDSS asks only for the data-release papers and the
+SDSS-IV acknowledgement, so the data are open.
 """
 
 import logging

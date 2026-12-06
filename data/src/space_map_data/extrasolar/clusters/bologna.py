@@ -14,8 +14,8 @@ apparent V, its radial velocity with error and its [Fe/H] with error
 is unknown, and so does a V of 0. The host is M 31, whose distance places
 the clusters. No row gives a size.
 
-Licence: none stated. "Please acknowledge the use of this catalogue." The
-makers are in Italy, so the EU database right covers it.
+Licence: none stated. "Please acknowledge the use of this catalogue." It asks
+only for credit, so it is open.
 """
 
 import logging

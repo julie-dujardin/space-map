@@ -93,6 +93,7 @@ TERMS = {
     ),
     "terms_url": "https://www.astro.gsu.edu/wds/wdstext.html",
     "distribution": DISTRIBUTION,
+    "makers": ["United States"],
     "acknowledgement": ACKNOWLEDGEMENT,
     "quotes": [
         {

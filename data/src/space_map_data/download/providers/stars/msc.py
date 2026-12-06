@@ -64,8 +64,8 @@ REFUTED_PARENT = "X"
 # The first character of a number too large for its field.
 OVERFLOW = "*"
 
-# The tier that the terms allow; the extrasolar export takes the strictest.
-DISTRIBUTION = "non-commercial"
+# The tier of the makers (`makers`); the extrasolar export takes the strictest.
+DISTRIBUTION = "open"
 TERMS = {
     "license": (
         "None stated. Tokovinin's page and the Readme state no terms. The MSC"
@@ -75,6 +75,7 @@ TERMS = {
     ),
     "terms_url": "https://journals.aas.org/article-charges-and-copyright/",
     "distribution": DISTRIBUTION,
+    "makers": ["United States", "Chile"],
     "quotes": [
         {
             "url": "https://journals.aas.org/article-charges-and-copyright/",

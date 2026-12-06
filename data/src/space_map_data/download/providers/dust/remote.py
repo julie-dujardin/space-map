@@ -22,10 +22,10 @@ comes from the CLI.
 import json
 import logging
 from abc import abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 import httpx
 
@@ -54,13 +54,39 @@ class Quote(TypedDict):
 
 
 class Terms(TypedDict):
-    """The reuse terms of a map, as the other providers record them."""
+    """The reuse terms of a map, as the other providers record them. `makers`
+    and `distribution_reason` are those of the catalogue manifests."""
 
     license: str | None
     terms_url: str
     distribution: str
     note: str
     quotes: list[Quote]
+    makers: list[str]
+    distribution_reason: NotRequired[str]
+
+
+def reuse_terms(
+    license: str | None,
+    url: str,
+    distribution: str,
+    note: str,
+    quotes: Sequence[tuple[str, str]] = (),
+    makers: Sequence[str] = (),
+    reason: str | None = None,
+) -> Terms:
+    """A quote is the address that carries the text and the text."""
+    result = Terms(
+        license=license,
+        terms_url=url,
+        distribution=distribution,
+        note=note,
+        quotes=[{"url": address, "text": text} for address, text in quotes],
+        makers=list(makers),
+    )
+    if reason is not None:
+        result["distribution_reason"] = reason
+    return result
 
 
 @dataclass(frozen=True)

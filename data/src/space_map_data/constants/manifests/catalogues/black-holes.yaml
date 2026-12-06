@@ -14,6 +14,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Germany]
   cds:
     catalogue: J/ApJ/831/134
     files: [table2.dat, table3.dat, table4.dat, refs.dat]
@@ -39,6 +40,7 @@ catalogues:
     VizieR, whose terms ask for a citation.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJS/261/2/ReadMe
   distribution: open
+  makers: [United States, Japan, Chile, Switzerland, Germany, Spain, Italy, Brazil, China, South Korea, Israel]
   cds:
     catalogue: J/ApJS/261/2
     files: [table8.dat, table9.dat, table11.dat]
@@ -53,6 +55,7 @@ catalogues:
     database useful, please cite the PASP article."
   terms_url: http://www.astro.gsu.edu/AGNmass/
   distribution: open
+  makers: [United States]
   refresh_days: 30
   urls:
   # The POST makes the CSV in a session, so it must come before the download.
@@ -107,6 +110,7 @@ catalogues:
     (CC BY-NC 3.0 IGO), which keeps them non-commercial.
   terms_url: http://astro.uni-tuebingen.de/~xrbcat/
   distribution: non-commercial
+  makers: [Germany]
   urls:
   # Each path names one release, so a newer release needs a new URL.
   - http://astro.uni-tuebingen.de/~xrbcat/HMXBcat/March2025/HMXBcat.fits
@@ -121,6 +125,7 @@ catalogues:
     published work you derive from it."
   terms_url: https://www.astro.puc.cl/BlackCAT/transients.php
   distribution: open
+  makers: [Chile, Spain, United States, United Arab Emirates]
   refresh_days: 30
   urls:
   - url: https://www.astro.puc.cl/BlackCAT/transients.php
@@ -142,6 +147,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Chile, Spain, United States, United Arab Emirates]
   cds:
     catalogue: J/A+A/587/A61
     files:
@@ -166,6 +172,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Canada]
   cds:
     catalogue: J/ApJS/222/15
     files:
@@ -192,6 +199,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Germany, Sweden, Greece, United States]
   cds:
     catalogue: J/MNRAS/509/1587
     files: [master.dat.gz, 4xmmdr10.dat.gz, 2sxps.dat.gz, csc2.dat.gz]
@@ -218,6 +226,7 @@ catalogues:
     data page states no other terms.
   terms_url: https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/
   distribution: open
+  makers: [United States, Italy, France, Spain, Germany, Japan, China, Sweden, Finland, Austria]
   urls:
   - https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/table-4LAC-DR3-h.fits
   - https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/table-4LAC-DR3-l.fits
@@ -235,6 +244,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Italy]
   cds:
     catalogue: VII/274
     files: [bzcat5.dat]
@@ -257,7 +267,8 @@ catalogues:
     None stated. "The catalogue is presently in preparation; use at your own
     risk."
   terms_url: https://3crr.extragalactic.info/
-  distribution: undecided
+  distribution: non-commercial
+  makers: [United Kingdom]
   urls:
   # Both queries name every field of the database.
   - url: https://3crr.extragalactic.info/cgi/ascii?1,2,3,4,8,7,5,22,6,9,10,21,11,12,13,14,15,16,17,18,19,20,23,24,25
@@ -337,6 +348,7 @@ catalogues:
     page states no terms.
   terms_url: https://gwosc.org/GWTC-1/
   distribution: open
+  makers: [United States, Italy, Germany, United Kingdom, France, Netherlands, Spain, Poland, Hungary, Russia, India, Australia]
   urls:
   - https://dcc.ligo.org/public/0157/P1800381/007/GWTC-1_skymaps.tar.gz
 
@@ -385,6 +397,7 @@ catalogues:
     IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/VII/294/ReadMe
   distribution: non-commercial
+  makers: [New Zealand]
   cds:
     catalogue: VII/294
     files: [catalog.dat.gz, refs.dat]

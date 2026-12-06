@@ -620,7 +620,7 @@ class TestRemnants:
 class TestTiers:
     def test_the_strictest_tier_of_every_source(self):
         tiers = [wds.DISTRIBUTION, msc.DISTRIBUTION, el_badry.DISTRIBUTION]
-        assert tiers == ["open", "non-commercial", "open"]
+        assert tiers == ["open", "open", "open"]
         assert [m.TERMS["distribution"] for m in (wds, msc, el_badry)] == tiers
         assert build.DISTRIBUTION == skycultures.combined("non-commercial", *tiers)
         assert build.DISTRIBUTION == "non-commercial"

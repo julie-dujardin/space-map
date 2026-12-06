@@ -9,10 +9,35 @@ from space_map_data.constants.manifests.catalogues import (
     CdsFiles,
     RemoteFile,
     ZenodoFiles,
+    check_makers,
     load_catalogues,
+)
+from space_map_data.download.common import PROVIDERS_CLASSES
+from space_map_data.download.providers.dust.remote import DustMapDownloader
+from space_map_data.download.providers.stars import (
+    el_badry,
+    msc,
+    obrien_white_dwarfs,
+    orb6,
+    sbx,
+    wds,
 )
 
 GROUPS = sorted(path.stem for path in MANIFESTS_DIR.glob("*.yaml"))
+# The terms that providers keep in code, by provider.
+CODE_HELD_TERMS = {
+    **{
+        cls.name: cls.terms
+        for cls in PROVIDERS_CLASSES
+        if issubclass(cls, DustMapDownloader)
+    },
+    "el-badry": el_badry.TERMS,
+    "msc": msc.TERMS,
+    "obrien-white-dwarfs": obrien_white_dwarfs.TERMS,
+    "orb6": orb6.TERMS,
+    "sbx": sbx.TERMS,
+    "wds": wds.TERMS,
+}
 
 ENTRY = {
     "key": "a-catalogue",
@@ -23,6 +48,8 @@ ENTRY = {
     "distribution": "open",
     "urls": ["https://example.test/data/table.csv"],
 }
+# Makers outside every database right: open.
+NO_LICENCE = ENTRY | {"license": "None stated.", "makers": ["United States", "Chile"]}
 
 
 @pytest.fixture
@@ -55,17 +82,6 @@ class TestManifests:
     @pytest.mark.parametrize("group", GROUPS)
     def test_every_entry_is_valid(self, group):
         assert load_catalogues(group)
-
-    @pytest.mark.parametrize("group", GROUPS)
-    def test_a_source_with_no_licence_is_open_only_with_a_reason(self, group):
-        cleared = [
-            c.key
-            for c in load_catalogues(group)
-            if c.license.startswith("None stated")
-            and c.distribution not in ("undecided", "non-commercial", "site-only")
-            and not c.distribution_reason
-        ]
-        assert not cleared
 
     def test_no_key_is_used_by_two_manifests(self):
         keys = [c.key for group in GROUPS for c in load_catalogues(group)]
@@ -122,12 +138,43 @@ class TestLoader:
             ({"urls": [{"url": "https://example.test/a", "nmae": "a"}]}, "URL fields"),
             ({"urls": ["https://a.test/t.csv", "https://b.test/t.csv"]}, "repeated"),
             ({"urls": ["https://example.test/ReadMe"]}, "writes"),
+            ({"makers": "Chile"}, "list of countries"),
+            ({"makers": ["Germny"]}, "unknown countries"),
+            (NO_LICENCE | {"makers": []}, "names `makers`"),
+            (NO_LICENCE | {"distribution": "undecided"}, "not `undecided`"),
+            (NO_LICENCE | {"distribution": "non-commercial"}, "give `open`"),
+            (NO_LICENCE | {"makers": ["Chile", "Spain"]}, "give `non-commercial`"),
         ],
     )
     def test_a_bad_entry_is_refused(self, load, change, message):
         with pytest.raises(ValueError, match=message):
             load(ENTRY | change)
 
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {},
+            {"makers": ["Spain"], "distribution": "non-commercial"},
+            {"makers": ["Spain"], "distribution": "site-only"},
+            {"makers": ["Spain"], "distribution_reason": "The right ran out."},
+        ],
+    )
+    def test_the_makers_set_the_tier_of_a_source_with_no_licence(self, load, change):
+        (entry,) = load(NO_LICENCE | change)
+        assert entry.makers == tuple((NO_LICENCE | change)["makers"])
+
     def test_a_repeated_key_is_refused(self, load):
         with pytest.raises(ValueError, match="repeated keys"):
             load(ENTRY, ENTRY)
+
+
+class TestCodeHeldTerms:
+    """The terms that providers keep in code follow the makers rule."""
+
+    @pytest.mark.parametrize("name", sorted(CODE_HELD_TERMS))
+    def test_the_makers_give_the_tier(self, name):
+        check_makers(CODE_HELD_TERMS[name], name)
+
+    def test_a_licence_of_none_states_none(self):
+        with pytest.raises(ValueError, match="names `makers`"):
+            check_makers({"license": None, "distribution": "open"}, "a map")

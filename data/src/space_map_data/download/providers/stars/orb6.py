@@ -70,6 +70,7 @@ TERMS = {
     ),
     "terms_url": "https://www.astro.gsu.edu/wds/wdstext.html",
     "distribution": DISTRIBUTION,
+    "makers": wds.TERMS["makers"],
     "acknowledgement": wds.ACKNOWLEDGEMENT,
     "quotes": wds.TERMS["quotes"][:1],
 }

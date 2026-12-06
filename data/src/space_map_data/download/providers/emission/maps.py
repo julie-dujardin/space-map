@@ -8,8 +8,8 @@ from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.providers.dust.remote import (
     DustMapDownloader,
     Listing,
-    Terms,
     head_file,
+    reuse_terms,
     zenodo_listing,
 )
 from space_map_data.download.zenodo import ZENODO_URL
@@ -17,23 +17,6 @@ from space_map_data.utils.paths import SOURCES_EMISSION_DIR
 
 # The text of the licence field, as the Zenodo API sends it.
 _ZENODO_CC_BY = '"license": {"id": "cc-by-4.0"}'
-
-
-def _terms(
-    license: str | None,
-    url: str,
-    distribution: str,
-    note: str,
-    quotes: tuple[tuple[str, str], ...] = (),
-) -> Terms:
-    """A quote is the address that carries the text and the text."""
-    return {
-        "license": license,
-        "terms_url": url,
-        "distribution": distribution,
-        "note": note,
-        "quotes": [{"url": address, "text": text} for address, text in quotes],
-    }
 
 
 class McCallumHalphaDownloader(DustMapDownloader):
@@ -52,7 +35,7 @@ class McCallumHalphaDownloader(DustMapDownloader):
     wanted = ("ha_grid.fits", "sky_map_ha.fits", "ionizing_sources.fits", "README.md")
     expected_license = "cc-by-4.0"
     # The cube is built on the Edenhofer map and on Gaia parallaxes of the stars.
-    terms = _terms(
+    terms = reuse_terms(
         "CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).",
         page_url,
         "non-commercial",
@@ -84,12 +67,12 @@ class FinkbeinerHalphaDownloader(DustMapDownloader):
     )
     sources = (base_url,)
     expected_license = None
-    # The tier of the catalogue manifests for a source that states no licence.
-    terms = _terms(
+    terms = reuse_terms(
         None,
         page_url,
-        "non-commercial",
+        "open",
         "LAMBDA states no licence. Credit Finkbeiner 2003.",
+        makers=["United States"],
     )
 
     def listing(self) -> Listing:
@@ -117,12 +100,13 @@ class WiseHiiDownloader(DustMapDownloader):
     sources = (url,)
     wanted = (file,)
     expected_license = None
-    terms = _terms(
+    terms = reuse_terms(
         None,
         page_url,
-        "non-commercial",
+        "open",
         "The site states no licence. Credit Anderson et al. 2014 (ApJS 212,"
         " 1) and the catalogue's site.",
+        makers=["United States"],
     )
 
     def listing(self) -> Listing:

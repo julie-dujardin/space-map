@@ -9,11 +9,11 @@ that licence differs from the one the provider expects. Planck and Gaia state
 none in a record, and a provider that is complete does not ask again. The tier
 of each map is in its `terms`. Gaia values are CC BY-NC 3.0 IGO, so the Gaia map
 is `non-commercial`, and so is every map built from Gaia stars, as in the
-catalogue manifests. The cubes of the EXPLORE record state no licence at all, so
-they are `undecided`.
+catalogue manifests. A source with no licence takes the tier of its makers, as
+in the catalogue manifests: the EXPLORE cubes are made in France, so they are
+`non-commercial`, and Planck asks only for credit, so it is `open`.
 """
 
-from collections.abc import Sequence
 from dataclasses import replace
 
 from space_map_data.constants.providers import PROVIDERS
@@ -25,6 +25,7 @@ from space_map_data.download.providers.dust.remote import (
     dataverse_listing,
     dataverse_url,
     head_file,
+    reuse_terms,
     zenodo_listing,
 )
 from space_map_data.download.providers.stars import gaia_bulk
@@ -53,27 +54,10 @@ _GAIA_CHUNKS = {
 }
 
 
-def _terms(
-    license: str | None,
-    url: str,
-    distribution: str,
-    note: str,
-    quotes: Sequence[tuple[str, str]] = (),
-) -> Terms:
-    """A quote is the address that carries the text and the text."""
-    return {
-        "license": license,
-        "terms_url": url,
-        "distribution": distribution,
-        "note": note,
-        "quotes": [{"url": address, "text": text} for address, text in quotes],
-    }
-
-
 def _zenodo_terms(note: str, gaia: str, *records: int) -> Terms:
     """CC BY 4.0 as the API of each Zenodo record states it. The map is built
     from the Gaia release `gaia`, so its tier is the one of Gaia."""
-    return _terms(
+    return reuse_terms(
         f"CC BY 4.0. Derived from {gaia} (CC BY-NC 3.0 IGO).",
         f"https://zenodo.org/records/{records[0]}",
         "non-commercial",
@@ -85,7 +69,7 @@ def _zenodo_terms(note: str, gaia: str, *records: int) -> Terms:
 def _dataverse_terms(doi: str, gaia: str) -> Terms:
     """CC0 as the API of the Dataverse dataset states it. The map is built from
     the Gaia release `gaia`, so its tier is the one of Gaia."""
-    return _terms(
+    return reuse_terms(
         f"CC0 1.0. Derived from {gaia} (CC BY-NC 3.0 IGO).",
         f"https://doi.org/{doi}",
         "non-commercial",
@@ -203,14 +187,15 @@ class PlanckDustDownloader(DustMapDownloader):
     sources = (url,)
     wanted = (file,)
     expected_license = None
-    # The tier of the catalogue manifests for a source that states no licence.
-    terms = _terms(
+    terms = reuse_terms(
         None,
         _PLANCK_USE_URL,
-        "non-commercial",
+        "open",
         "Neither IRSA nor ESA states a licence. ESA asks for an acknowledgement"
         " and for a copy of each paper.",
         [(_PLANCK_USE_URL, PLANCK_ACKNOWLEDGEMENT)],
+        makers=["France", "Italy"],
+        reason="The terms ask only for an acknowledgement, which every tier gives.",
     )
 
     def listing(self) -> Listing:
@@ -234,7 +219,7 @@ class GaiaExtinctionMapDownloader(DustMapDownloader):
     wanted = tuple(f"{table}/{file}" for table, file in _GAIA_CHUNKS.items())
     keep = frozenset(f"{table}/{gaia_bulk.MD5_FILE}" for table in _GAIA_CHUNKS)
     expected_license = None
-    terms = _terms(
+    terms = reuse_terms(
         "CC BY-NC 3.0 IGO",
         "https://www.cosmos.esa.int/web/gaia-users/license",
         "non-commercial",
@@ -286,11 +271,12 @@ class ExploreDustDownloader(DustMapDownloader):
         "grid_lbdext_0.5deg_5pc.h5",
     )
     expected_license = None
-    terms = _terms(
+    terms = reuse_terms(
         None,
         page_url,
-        "undecided",
-        "The Zenodo record has no licence field. Ask the authors before shipping.",
+        "non-commercial",
+        "The Zenodo record has no licence field.",
+        makers=["France"],
     )
 
     def listing(self) -> Listing:

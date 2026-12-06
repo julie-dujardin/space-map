@@ -312,7 +312,7 @@ class TestMSC:
             "orb.tsv": 1,
             "notes.tsv": 1,
         }
-        assert meta["terms"]["distribution"] == "non-commercial"
+        assert meta["terms"]["distribution"] == "open"
 
         comp = msc.read_table(msc.COMP_FILE, msc.OUT_DIR)
         assert comp.schema.field("plx").type == pa.float64()

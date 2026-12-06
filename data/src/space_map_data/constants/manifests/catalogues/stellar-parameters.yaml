@@ -17,6 +17,7 @@ catalogues:
     its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [France]
   cds:
     catalogue: B/pastel
     files:
@@ -43,6 +44,7 @@ catalogues:
     published work", with the wording that the data policy gives.
   terms_url: https://www.lamost.org/lmusers/cms/documents/1
   distribution: open
+  makers: [China]
   urls:
   - url: https://www.lamost.org/dr10/v2.0/catdl?name=dr10_v2.0_LRS_mstellar.fits.gz
     name: dr10_v2.0_LRS_mstellar.fits.gz
@@ -58,6 +60,7 @@ catalogues:
     acknowledgements section.
   terms_url: https://www.sdss4.org/collaboration/citing-sdss/
   distribution: open
+  makers: [United States, United Kingdom, Germany, Chile, Mexico, France, Italy, Spain, Japan]
   urls:
   - https://data.sdss.org/sas/dr17/apogee/spectro/aspcap/dr17/synspec_rev1/allStarLite-dr17-synspec_rev1.fits
 
@@ -71,6 +74,7 @@ catalogues:
     2017, vol. 61, No. 1, p. 80-88".
   terms_url: http://www.sai.msu.su/gcvs/gcvs/
   distribution: open
+  makers: [Russia]
   urls:
   - http://www.sai.msu.su/gcvs/gcvs/gcvs5/gcvs5.txt
 
@@ -83,6 +87,7 @@ catalogues:
     10.26131/IRSA556."
   terms_url: https://irsa.ipac.caltech.edu/data/SPITZER/SPICY/overview.html
   distribution: open
+  makers: [United States, China, Portugal, Spain, France]
   urls:
   - https://irsa.ipac.caltech.edu/data/SPITZER/SPICY/catalog/table1.fits
 

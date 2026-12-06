@@ -14,11 +14,17 @@ are. The fields:
   `non-commercial` and `site-only` are the tiers of the texture manifests.
   Terms that ask only for credit are `open`, since every source is credited,
   unless the source carries data under stricter terms, such as Gaia values
-  (CC BY-NC 3.0 IGO). A source that states no terms is `non-commercial` or
-  `site-only`, or `undecided` until someone decides. It is `open` only with a
-  `distribution_reason`: no database right covers it, or the export serves
-  no value of it.
-- `distribution_reason`: why a source that states no licence is `open`.
+  (CC BY-NC 3.0 IGO).
+- `makers`: the countries of the makers. A source that states no licence
+  names them, and they set its tier. It is `open` when every maker is outside
+  the EEA, the UK, Russia and South Korea, because no database right covers
+  it there. Else it is `non-commercial` or `site-only`.
+- `distribution_reason`: why a source that states no licence has another
+  tier than its makers give, such as a database right that ran out, or an
+  export that serves no value of it.
+
+`check_makers` holds the makers rule. The terms that providers keep in code
+pass through it too.
 - `cds`: `catalogue` is the CDS identifier, `files` the files to take.
 - `zenodo`: `record` is the record number, `files` the files to take. No
   `files` takes every file.
@@ -34,6 +40,7 @@ A file name is used once in an entry. `ReadMe` and `record.json` are taken.
 
 import re
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,9 +48,77 @@ import yaml
 
 MANIFESTS_DIR = Path(__file__).parent / "catalogues"
 
-# `undecided` marks a source with no terms and no tier yet. It is not cleared
-# for any export.
+# `undecided` is cleared for no export. A source that states no licence
+# never has it: its makers decide.
 DISTRIBUTIONS = frozenset({"open", "non-commercial", "site-only", "undecided"})
+# The places of a sui generis database right: the EEA, where the EU Database
+# Directive applies, the UK, Russia, and South Korea (its Copyright Act
+# protects database producers).
+DATABASE_RIGHT = frozenset(
+    {
+        "Austria",
+        "Belgium",
+        "Bulgaria",
+        "Croatia",
+        "Cyprus",
+        "Czechia",
+        "Denmark",
+        "Estonia",
+        "Finland",
+        "France",
+        "Germany",
+        "Greece",
+        "Hungary",
+        "Iceland",
+        "Ireland",
+        "Italy",
+        "Latvia",
+        "Liechtenstein",
+        "Lithuania",
+        "Luxembourg",
+        "Malta",
+        "Netherlands",
+        "Norway",
+        "Poland",
+        "Portugal",
+        "Romania",
+        "Slovakia",
+        "Slovenia",
+        "South Korea",
+        "Spain",
+        "Sweden",
+        "United Kingdom",
+        "Russia",
+    }
+)
+# Named so that a misspelt member state is refused, not taken as outside.
+OUTSIDE_DATABASE_RIGHT = frozenset(
+    {
+        "Argentina",
+        "Armenia",
+        "Australia",
+        "Brazil",
+        "Canada",
+        "Chile",
+        "China",
+        "Colombia",
+        "Hong Kong",
+        "India",
+        "Israel",
+        "Japan",
+        "Mexico",
+        "New Zealand",
+        "Serbia",
+        "South Africa",
+        "Switzerland",
+        "Taiwan",
+        "Turkey",
+        "Ukraine",
+        "United Arab Emirates",
+        "United States",
+    }
+)
+_NO_LICENCE = "None stated"
 # The provider writes these two files itself.
 _PROVIDER_FILES = frozenset({"ReadMe", "record.json"})
 
@@ -53,6 +128,7 @@ _FIELDS = frozenset(
     {
         "key",
         *_TEXT_FIELDS,
+        "makers",
         "distribution_reason",
         "cds",
         "zenodo",
@@ -103,6 +179,7 @@ class Catalogue:
     urls: tuple[RemoteFile, ...] = ()
     # The upstream changes. Fetch it again after this many days.
     refresh_days: int | None = None
+    makers: tuple[str, ...] = ()
     distribution_reason: str | None = None
 
 
@@ -133,6 +210,7 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
     reason = entry.get("distribution_reason")
     if reason is not None and (not isinstance(reason, str) or not reason):
         raise ValueError(f"{where}: `distribution_reason` must be text")
+    makers = check_makers(entry, where)
     refresh_days = entry.get("refresh_days")
     if refresh_days is not None and (
         not isinstance(refresh_days, int) or refresh_days < 1
@@ -159,6 +237,7 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
         ),
         urls=urls,
         refresh_days=refresh_days,
+        makers=makers,
         distribution_reason=reason,
     )
     names = [remote.name for remote in urls]
@@ -173,6 +252,34 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
     if taken:
         raise ValueError(f"{where}: the provider writes {taken} itself")
     return catalogue
+
+
+def check_makers(terms: Mapping, where: str) -> tuple[str, ...]:
+    """The makers' countries of a manifest entry or of a provider's terms,
+    checked against the tier they give. A `license` of None states none."""
+    makers = terms.get("makers") or []
+    if not isinstance(makers, list) or not all(isinstance(m, str) for m in makers):
+        raise ValueError(f"{where}: `makers` must be a list of countries")
+    unknown = sorted(set(makers) - DATABASE_RIGHT - OUTSIDE_DATABASE_RIGHT)
+    if unknown:
+        raise ValueError(f"{where}: unknown countries {unknown} in `makers`")
+    license = terms["license"]
+    if license is not None and not license.startswith(_NO_LICENCE):
+        return tuple(makers)
+    if not makers:
+        raise ValueError(f"{where}: a source that states no licence names `makers`")
+    if terms["distribution"] == "undecided":
+        raise ValueError(f"{where}: the makers decide the tier, not `undecided`")
+    ruled_open = DATABASE_RIGHT.isdisjoint(makers)
+    if (terms["distribution"] == "open") != ruled_open and not terms.get(
+        "distribution_reason"
+    ):
+        tier = "open" if ruled_open else "non-commercial"
+        raise ValueError(
+            f"{where}: its makers give `{tier}`; `distribution_reason` must say"
+            " why the tier differs"
+        )
+    return tuple(makers)
 
 
 def _remote_file(item: str | dict, where: str) -> RemoteFile:

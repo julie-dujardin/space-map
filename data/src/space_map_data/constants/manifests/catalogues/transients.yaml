@@ -11,6 +11,7 @@ catalogues:
     literature paper".
   terms_url: https://sne.space/about/
   distribution: open
+  makers: [United States]
   refresh_days: 7
   urls:
   # The server also has `catalog.min.json.gz`, which is an older copy.
@@ -22,6 +23,7 @@ catalogues:
   license: Credit only. "Please cite papers individually when referencing them."
   terms_url: https://pantheonplussh0es.github.io/
   distribution: open
+  makers: [United States, Australia, United Kingdom, France, Sweden, Ireland, Canada, Taiwan]
   urls:
   - url: https://raw.githubusercontent.com/PantheonPlusSH0ES/DataRelease/main/Pantheon+_Data/4_DISTANCES_AND_COVAR/Pantheon+SH0ES.dat
     name: Pantheon+SH0ES.dat
@@ -36,6 +38,7 @@ catalogues:
     acknowledgment would be appreciated."
   terms_url: http://graspa.oapd.inaf.it/asnc.html
   distribution: open
+  makers: [Italy]
   urls:
   # Only this view has the supernovae after 2015bn and those with no IAU designation.
   - url: http://graspa.oapd.inaf.it/cgi-bin/sncat_new.cgi?yr=0
@@ -50,7 +53,8 @@ catalogues:
     None stated. "© Copyright. All rights reserved." "Concerning references,
     please refer to the original catalogs."
   terms_url: https://user-web.icecube.wisc.edu/~grbweb_public/Construction.html
-  distribution: undecided
+  distribution: non-commercial
+  makers: [United States, Germany, Belgium, Sweden]
   refresh_days: 7
   urls:
   - https://user-web.icecube.wisc.edu/~grbweb_public/Summary_table.txt
@@ -64,6 +68,7 @@ catalogues:
     appreciated."
   terms_url: https://www.mpe.mpg.de/~jcg/grbgen.html
   distribution: open
+  makers: [Germany]
   refresh_days: 30
   urls:
   - https://www.mpe.mpg.de/~jcg/grbgen.html
@@ -77,6 +82,7 @@ catalogues:
     which is a service of the Astrophysics Science Division at NASA/GSFC."
   terms_url: https://heasarc.gsfc.nasa.gov/docs/heasarc/acknow.html
   distribution: open
+  makers: [United States, Italy, United Kingdom, Germany, France, Canada, Japan]
   refresh_days: 7
   urls:
   - https://heasarc.gsfc.nasa.gov/FTP/heasarc/dbase/tdat_files/heasarc_swiftgrbba.tdat.gz
@@ -92,6 +98,7 @@ catalogues:
     et al. 2014, and Bhat, P. et al. 2016."
   terms_url: https://heasarc.gsfc.nasa.gov/W3Browse/fermi/fermigbrst.html
   distribution: open
+  makers: [Germany, United States]
   refresh_days: 7
   urls:
   - https://heasarc.gsfc.nasa.gov/FTP/heasarc/dbase/tdat_files/heasarc_fermigbrst.tdat.gz
@@ -106,6 +113,7 @@ catalogues:
     CHIME/FRB Collaboration".
   terms_url: https://chime-frb-open-data.github.io/
   distribution: open
+  makers: [Canada, United States, India, Chile, Netherlands]
   urls:
   - https://www.canfar.net/storage/vault/file/AstroDataCitationDOI/CISTI.CANFAR/25.0066/data/table/chimefrbcat2.csv
 
@@ -127,6 +135,7 @@ catalogues:
     usage of Blinkverse to be acknowledged".
   terms_url: https://blinkverse.zero2x.org/publication/acknowledgements
   distribution: open
+  makers: [China]
   refresh_days: 30
   urls:
   - url: https://blinkverse.zero2x.org/api/app/adcp-blinkverse/frb_sources
@@ -148,6 +157,7 @@ catalogues:
     non-commercial.
   terms_url: https://cds.unistra.fr/legals/
   distribution: non-commercial
+  makers: [United States]
   cds:
     catalogue: J/MNRAS/517/6150
     files: [table1.dat, table3.dat, table4.dat, table5.dat, table6.dat]
@@ -157,7 +167,8 @@ catalogues:
   reference: K. Mukai, NASA Goddard Space Flight Center
   license: None stated. The page asks for no acknowledgement.
   terms_url: https://asd.gsfc.nasa.gov/Koji.Mukai/novae/novae.html
-  distribution: undecided
+  distribution: open
+  makers: [United States]
   refresh_days: 30
   urls:
   - https://asd.gsfc.nasa.gov/Koji.Mukai/novae/novae.html
@@ -177,6 +188,7 @@ catalogues:
     non-commercial.
   terms_url: https://cds.unistra.fr/legals/
   distribution: non-commercial
+  makers: [Turkey]
   cds:
     catalogue: J/AJ/165/163
     files: [table1.dat, refs.dat]
@@ -190,6 +202,7 @@ catalogues:
     (B/cb), whose terms ask for a citation.
   terms_url: https://wwwmpa.mpa-garching.mpg.de/RKcat/
   distribution: open
+  makers: [Germany, United Kingdom]
   cds:
     catalogue: B/cb
     files:
@@ -211,7 +224,8 @@ catalogues:
     None stated. The pages ask for no acknowledgement. Carries Gaia DR3
     parallaxes and distances derived from them (CC BY-NC 3.0 IGO).
   terms_url: https://sirrah.troja.mff.cuni.cz/~merc/nodsv/
-  distribution: undecided
+  distribution: non-commercial
+  makers: [Czechia, Slovakia]
   refresh_days: 30
   urls:
   - https://sirrah.troja.mff.cuni.cz/~merc/nodsv/galactic.html

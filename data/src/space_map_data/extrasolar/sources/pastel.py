@@ -27,8 +27,8 @@ candidate of none of its designations joins by HIP number: that source is
 often a best neighbour without a 5σ parallax, which has no Gaia row. The rows
 hold no catalogue id in the registry.
 
-Licence: none stated, so the data are non-commercial. Cite Soubiran et al.
-2016, A&A 591, A118. SIMBAD: Wenger et al. 2000, ODbL.
+Licence: none stated. It asks only for a citation of Soubiran et al. 2016,
+A&A 591, A118, so the data are open. SIMBAD: Wenger et al. 2000, ODbL.
 """
 
 import csv

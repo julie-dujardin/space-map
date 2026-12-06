@@ -14,6 +14,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [United States]
   cds:
     catalogue: VII/20
     files: [catalog.dat.gz]
@@ -31,6 +32,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [United States]
   cds:
     catalogue: VII/9
     files: [catalog.dat]
@@ -48,6 +50,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [United States]
   cds:
     catalogue: VII/7A
     files: [ldn]
@@ -67,6 +70,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [United States]
   cds:
     catalogue: VII/220A
     files: [barnard.dat, notes.dat.gz]
@@ -84,6 +88,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Canada]
   cds:
     catalogue: VII/21
     files: [catalog.dat, errata.txt]
@@ -101,6 +106,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Australia]
   cds:
     catalogue: VII/216
     files: [rcw.dat.gz, notes.dat.gz]
@@ -118,6 +124,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [Sweden]
   cds:
     catalogue: VII/231
     files: [catalog.dat, notes.dat, refs.dat]
@@ -132,6 +139,7 @@ catalogues:
     hashpn.space"."
   terms_url: http://hashpn.space/
   distribution: open
+  makers: [Hong Kong, Australia, France]
   cds:
     catalogue: V/163
     files: [pnmain.dat, spectra.dat.gz]
@@ -145,7 +153,8 @@ catalogues:
     None stated. The e-print carries only the arXiv licence: "I grant arXiv.org
     a perpetual, non-exclusive license to distribute this article."
   terms_url: https://arxiv.org/abs/1504.01534
-  distribution: undecided
+  distribution: open
+  makers: [Hong Kong, Australia]
   urls:
   # The source holds the full distance tables, which are not at CDS.
   - url: https://arxiv.org/e-print/1504.01534
@@ -165,6 +174,7 @@ catalogues:
     non-commercial.
   terms_url: https://cds.unistra.fr/legals/
   distribution: non-commercial
+  makers: [Spain, United Kingdom]
   cds:
     catalogue: J/A+A/656/A110
     files: [tablea1.dat]
@@ -178,6 +188,7 @@ catalogues:
     IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/708/A191/ReadMe
   distribution: non-commercial
+  makers: [China]
   cds:
     catalogue: J/A+A/708/A191
     files: [table3.dat]
@@ -191,6 +202,7 @@ catalogues:
     2025, Journal of Astrophysics and Astronomy, 46, 14."
   terms_url: https://www.mrao.cam.ac.uk/surveys/snrs/
   distribution: open
+  makers: [United Kingdom]
   cds:
     catalogue: VII/297
     files: [snrs.dat]
@@ -209,6 +221,7 @@ catalogues:
     Ferrand & Safi-Harb (2012) and the URL: http://snrcat.physics.umanitoba.ca"
   terms_url: http://snrcat.physics.umanitoba.ca/
   distribution: open
+  makers: [Canada]
   refresh_days: 7
   urls:
   - url: http://snrcat.physics.umanitoba.ca/SNRdownload.php?table=SNR
@@ -224,6 +237,7 @@ catalogues:
     VizieR, whose terms ask for a citation.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJ/940/63/ReadMe
   distribution: open
+  makers: [Canada]
   cds:
     catalogue: J/ApJ/940/63
     files: [table1.dat, refs.dat]
@@ -236,6 +250,7 @@ catalogues:
     VizieR, whose terms ask for a citation.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/ApJS/265/53/ReadMe
   distribution: open
+  makers: [Canada]
   cds:
     catalogue: J/ApJS/265/53
     files: [table1.dat]
@@ -247,7 +262,8 @@ catalogues:
     None stated. The e-print carries only the arXiv licence: "I grant arXiv.org
     a perpetual, non-exclusive license to distribute this article."
   terms_url: https://arxiv.org/abs/1703.02676
-  distribution: undecided
+  distribution: non-commercial
+  makers: [Australia, Serbia, Chile, Ireland, France, Germany]
   urls:
   # The tables are not at CDS.
   - url: https://arxiv.org/e-print/1703.02676
@@ -261,6 +277,7 @@ catalogues:
     The e-print itself carries only the arXiv licence.
   terms_url: https://arxiv.org/abs/1908.11234
   distribution: open
+  makers: [France, Germany, Ireland, Australia, Serbia]
   urls:
   # The tables are not at CDS.
   - url: https://arxiv.org/e-print/1908.11234
@@ -271,7 +288,8 @@ catalogues:
   reference: Anderson et al. 2014, ApJS 212, 1
   license: None stated. The page asks for no credit.
   terms_url: http://astro.phys.wvu.edu/wise/
-  distribution: undecided
+  distribution: open
+  makers: [United States]
   refresh_days: 30
   urls:
   - http://astro.phys.wvu.edu/wise/WISE_HII_V3.0.csv
@@ -287,6 +305,7 @@ catalogues:
     IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/696/A67/ReadMe
   distribution: non-commercial
+  makers: [China]
   cds:
     catalogue: J/A+A/696/A67
     files: [table2.dat, tablea1.dat]
@@ -306,6 +325,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [United States, Germany, China, Netherlands, Italy, Poland, South Korea, Japan]
   cds:
     catalogue: J/ApJ/885/131
     files: [table1.dat, refs.dat]
@@ -360,6 +380,7 @@ catalogues:
     Derived from Gaia DR3 (CC BY-NC 3.0 IGO), which keeps it non-commercial.
   terms_url: https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=J/ApJS/280/16
   distribution: non-commercial
+  makers: [China, Germany]
   urls:
   # The CDS archive directory of this catalogue answers HTTP 403.
   - url: https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync
@@ -384,6 +405,7 @@ catalogues:
     of its own.
   terms_url: https://cds.unistra.fr/legals/
   distribution: open
+  makers: [France, Canada, United States]
   cds:
     catalogue: J/ApJ/834/57
     files: [table1.dat.gz]
@@ -402,6 +424,7 @@ catalogues:
     Licence or ODbL (see: https://www.data.gouv.fr/licences) or CC-BY."
   terms_url: https://cdsarc.cds.unistra.fr/ftp/V/104/ReadMe
   distribution: open
+  makers: [United States]
   cds:
     catalogue: V/104
     files: [catalog.dat.gz, notes.dat.gz, refs.dat.gz]
@@ -446,6 +469,7 @@ catalogues:
     3.0 IGO), which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/664/A174/ReadMe
   distribution: non-commercial
+  makers: [France]
   cds:
     catalogue: J/A+A/664/A174
     files:

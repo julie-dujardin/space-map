@@ -578,11 +578,6 @@ class TestTerms:
         assert cls.terms["distribution"] in DISTRIBUTIONS
 
     @pytest.mark.parametrize("cls", DUST_PROVIDERS, ids=lambda cls: cls.name)
-    def test_a_source_without_a_licence_is_never_open(self, cls):
-        if cls.terms["license"] is None:
-            assert cls.terms["distribution"] != "open"
-
-    @pytest.mark.parametrize("cls", DUST_PROVIDERS, ids=lambda cls: cls.name)
     def test_a_quote_cites_an_address_that_carries_it(self, cls):
         quotes = cls.terms["quotes"]
         assert all(

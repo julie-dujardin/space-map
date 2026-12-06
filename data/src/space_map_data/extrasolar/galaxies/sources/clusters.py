@@ -37,9 +37,9 @@ A row links its SIMBAD object within LINK_RADIUS or its R500. It links only
 the oid: SIMBAD's PGC numbers are the keys of galaxies. A row whose object
 another cluster that mints also links takes no link and no SIMBAD name.
 
-Licences: none stated. Abell is open (made in the United States). MCXC-II,
-PSZ2 and eRASS1 are under the EU database right. MSCC is open (made in
-Mexico).
+Licences: none stated. Abell is open (made in the United States). PSZ2 and
+eRASS1 ask only for credit, so they are open. MCXC-II is under the EU
+database right. MSCC is open (made in Mexico).
 """
 
 import logging
