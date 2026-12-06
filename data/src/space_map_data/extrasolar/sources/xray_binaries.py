@@ -16,7 +16,8 @@ one that Fortin gives a neighbour (MAXI J1631-479 and AX J1631.9-4752).
   Main_ID, SIMBAD's main identifier, or the one SIMBAD row within
   SIMBAD_RADIUS (`simbad_counterparts`).
 - The point that Gaia or SIMBAD sees is the binary: the row claims it, and
-  gives it the catalogue distance.
+  gives it the catalogue distance. The star systems, which come before the
+  pass, read that distance too (`systems.ingest.RunResolver`).
 - Else the binary is a system of its own (`systems.catalogue`): a root of
   the System table at the catalogue position, with the catalogue distance,
   that the row claims through its catalogue id. It has no Point source row.
@@ -235,6 +236,12 @@ class XrayBinary:
     def point(self) -> bool:
         """Whether a point of the run is the binary."""
         return bool(self.gaia or self.simbad)
+
+    @property
+    def point_columns(self) -> dict[str, float | None]:
+        """The Point source columns of its row: the catalogue distance of a
+        binary that is a point."""
+        return dict(zip(_POINT, (self.distance if self.point else None) or (None,) * 3))
 
     @property
     def claim(self) -> tuple[str, str, str]:
@@ -1039,7 +1046,7 @@ def engine_rows(binaries: XrayBinaries, source: str, held: frozenset[str]) -> pa
             "class": None
             if item.main_id in held or (item.point and item.compact.kind == STAR)
             else X_RAY_BINARY_CLASS,
-            **dict(zip(_POINT, (item.distance if item.point else None) or (None,) * 3)),
+            **item.point_columns,
             **item.facts,
         }
         for item in picked
@@ -1095,8 +1102,6 @@ def pair_rows(items: list[XrayBinary]) -> pa.Table:
 
 def system_pairs(binaries: XrayBinaries) -> tuple[pa.Table, dict[str, XrayBinary]]:
     """The PAIRS of the resolved binaries that are a point, each a point that
-    holds the donor and the compact object, and by Main_ID each binary that
-    the systems hold: those and the binaries that are no point."""
+    holds the donor and the compact object, and every binary by Main_ID."""
     seen = [item for item in binaries.rows if item.resolved and item.point]
-    held = seen + [item for item in binaries.rows if not item.point]
-    return pair_rows(seen), {item.main_id: item for item in held}
+    return pair_rows(seen), {item.main_id: item for item in binaries.rows}

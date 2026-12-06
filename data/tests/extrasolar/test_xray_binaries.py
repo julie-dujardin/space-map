@@ -16,7 +16,9 @@ from space_map_data.constants.stars.compact_masses import (
     Method,
     says_black_hole,
 )
+from space_map_data.extrasolar import stars
 from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.placement import placement, star_distance
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import xray_binaries as xrb
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
@@ -388,7 +390,7 @@ class TestRows:
         assert pairs["gaia1"].to_pylist() == [172650748928103552]
         assert pairs["known"].to_pylist() == ["x-ray"]
         assert held["V* V518 Per"].name == "GRO J0422+32"
-        assert set(held) == {"V* V518 Per", "MAXI J1305-704"}
+        assert set(held) == {"V* V518 Per", "4U 1700+24", "MAXI J1305-704"}
 
     def test_a_resolved_point_that_holds_no_pair_of_its_own(self):
         """The drawer could not put the pair on the point: it stays an X-ray
@@ -583,7 +585,7 @@ class TestSimbad:
         pairs, held = xrb.system_pairs(found)
         assert pairs["system"].to_pylist() == ["V* V518 Per", "MAXI J1305-704"]
         assert pairs["gaia1"].to_pylist() == [172650748928103552, None]
-        assert set(held) == {"V* V518 Per", "MAXI J1305-704"}
+        assert set(held) == {"V* V518 Per", "4U 1700+24", "MAXI J1305-704"}
 
     def test_its_point_holds_the_pair_and_no_root_is_minted(self):
         found = self.found((5, "MAXI J1305-704", 10.0, 20.0, None))
@@ -1018,3 +1020,95 @@ class TestIngest:
         assert {meta[row["id"]]["class"] for row in held} == {"star", "black hole"}
         seen = set(binary["id"].to_pylist()) - unseen
         assert len(seen) == 1 and seen <= point
+
+
+class TestPointDistance:
+    """The System row of a point that is an X-ray binary, and its held stars,
+    are at the distance that places its Point source row."""
+
+    @staticmethod
+    def distances(
+        tmp_path, parallax: float, distance: float, error: float
+    ) -> tuple[float, float | None, list[float | None]]:
+        """An ingest of one black-hole binary on a Gaia star with `parallax`
+        ± 0.1 mas, whose catalogue distance is `distance` ± `error` kpc: the
+        place of its Point source row, and the System `distance` of its
+        point and of the stars that the point holds."""
+        star = source_id(200.0, -20.0, 1)
+        row = fortin(
+            Main_ID="Seen",
+            Gaia_ID=star,
+            RAdeg=200.0,
+            DEdeg=-20.0,
+            Compact="BH",
+            Other_Distance=distance,
+            Other_Distance_err=error,
+            Other_Distance_flag=0,
+        )
+        root = tmp_path / "registry"
+        TestIngest.ingest(root, {star: (200.0, -20.0, 12.0, parallax, 1.0)}, [row])
+        registry = Registry(root)
+        (point,) = table(registry, X_RAY_BINARY.slug)["id"].to_pylist()
+        rows = table(registry, POINT_SOURCE.slug)
+        rows = rows.filter(pc.equal(rows["id"], point))
+        rows = rows.append_column("orbit_parallax", pa.nulls(1, pa.float32()))
+        rows = rows.append_column("orbit_parallax_error", pa.nulls(1, pa.float32()))
+        place = star_distance(rows, placement(rows))[0][0]
+        system = table(registry, SYSTEM.slug).to_pylist()
+        (node,) = [r["distance"] for r in system if r["id"] == point]
+        held = [r["distance"] for r in system if r["parent"] == point]
+        return place, node, held
+
+    def test_the_catalogue_distance_alone(self, tmp_path):
+        place, node, held = self.distances(tmp_path, 0.2, 2.49, 0.3)
+        assert place == 2490.0
+        assert [node, *held] == [2490.0] * 3
+
+    def test_a_catalogue_distance_better_than_the_parallax(self, tmp_path):
+        place, node, held = self.distances(tmp_path, 0.67, 1.06, 0.1)
+        assert place == 1060.0
+        assert [node, *held] == [1060.0] * 3
+
+    def test_a_parallax_better_than_the_catalogue_distance(self, tmp_path):
+        place, node, held = self.distances(tmp_path, 5.0, 0.25, 0.05)
+        assert place == pytest.approx(200.0)
+        assert [node, *held] == [place] * 3
+
+    def test_the_lookup_of_the_point_leaves_the_counts_and_claims(
+        self, tmp_path, monkeypatch
+    ):
+        rows_of = systems_ingest.RunResolver._xray_rows
+        calls = []
+
+        def spy(self, keys):
+            before = Counter(self.counts), len(self._found)
+            found = rows_of(self, keys)
+            calls.append((bool(found), before == (self.counts, len(self._found))))
+            return found
+
+        monkeypatch.setattr(systems_ingest.RunResolver, "_xray_rows", spy)
+        self.distances(tmp_path, 0.2, 2.49, 0.3)
+        assert any(found for found, _ in calls)
+        assert all(same for _, same in calls)
+
+    @pytest.mark.parametrize(
+        ("parallax", "distance", "error", "with_facts", "counts"),
+        [
+            (0.2, 2.49, 0.3, True, (0, 0)),
+            (0.2, 2.49, 0.3, False, (1, 0)),
+            (0.67, 1.06, 0.1, False, (0, 1)),
+        ],
+    )
+    def test_the_summary_counts_a_point_that_is_elsewhere(
+        self, tmp_path, monkeypatch, parallax, distance, error, with_facts, counts
+    ):
+        """Without the catalogue distance in the facts, the System row has
+        no distance, or the distance of the parallax."""
+        if not with_facts:
+            monkeypatch.setattr(
+                systems_ingest.RunResolver, "_xray_rows", lambda self, keys: {}
+            )
+        self.distances(tmp_path, parallax, distance, error)
+        summary = stars.summary(Registry(tmp_path / "registry"), [], 0)
+        assert f"Point source row with a place: {counts[0]}\n" in summary
+        assert f"places its Point source row: {counts[1]}\n" in summary

@@ -6,7 +6,9 @@
    registry and of the passes. The WDS and MSC components with no other id
    are the rows of the wds-components and msc-components passes, which never
    mint and match by position. The facts of an object are its rows so far,
-   merged by source order. An object that the commit does not mint, or a
+   merged by source order, with the catalogue distance of the X-ray binary
+   that it is: the X-ray binary passes come after the systems, whose points
+   they read. An object that the commit does not mint, or a
    registry ID that no row so far reaches, is no object for the builder, so
    a star of it is an entry. Such an ID of the star or pulsar tables is
    dropped: no later row reaches it.
@@ -48,6 +50,7 @@ import pyarrow.compute as pc
 from space_map_data.download.providers.stars import el_badry, msc, orb6, sbx, wds
 from space_map_data.extrasolar import families
 from space_map_data.extrasolar.engine import (
+    KEY,
     ExtensionResult,
     IngestRun,
     Source,
@@ -72,7 +75,11 @@ from space_map_data.extrasolar.registry import (
 from space_map_data.extrasolar.sources.distances import cluster_members
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, GaiaReader
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
-from space_map_data.extrasolar.sources.xray_binaries import XrayBinaries, system_pairs
+from space_map_data.extrasolar.sources.xray_binaries import (
+    XrayBinaries,
+    XrayBinary,
+    system_pairs,
+)
 from space_map_data.extrasolar.systems import assemble
 from space_map_data.extrasolar.systems.assemble import ENTRY, HELD, Systems
 from space_map_data.extrasolar.systems.build import build
@@ -231,12 +238,11 @@ CLASS = _with_groups(METADATA, frozenset({"class"}))
 class RunResolver:
     """Answers the builder from the run: its links, a pass and its rows.
 
-    It reads the links of every region once, at the first lookup. The
-    components passes after it add no Gaia DR3 link and join no objects, so
-    the links hold for the whole build. The Gaia DR3 links go to a file
-    per region, which the lookups map. The resolver keeps one catalogue id of
-    each object that the builder holds, which the object's row of the
-    star-systems pass claims.
+    It reads the links of every region once, at the first lookup: the
+    components passes after it add no Gaia DR3 link and join no objects. The
+    Gaia DR3 links go to a file per region, which the lookups map. It keeps
+    one catalogue id of each object that the builder holds, which the
+    object's row of the star-systems pass claims.
 
     An object that the commit does not mint, such as a Gaia DR4 row that
     fails `dr4_quality` and that no minting row claims, has no ID to draw or
@@ -249,13 +255,23 @@ class RunResolver:
     links, stays for them. So the resolver gives no object for either, and
     the builder makes its star an entry. Each key that it gives has a row
     of the run, whose own id it can claim (`_own_ids`).
+
+    The facts of the point of an X-ray binary of `xray` have the binary's
+    catalogue distance, which its row of a later pass gives the Point source
+    row (`XrayBinary.point_columns`): the trees place the point where that
+    row does.
     """
 
     def __init__(
-        self, run: IngestRun, complete: bool, dr4_ids: np.ndarray | None = None
+        self,
+        run: IngestRun,
+        complete: bool,
+        dr4_ids: np.ndarray | None = None,
+        xray: Iterable[XrayBinary] = (),
     ) -> None:
         self.run = run
         self.complete = complete
+        self.xray = [item for item in xray if item.point and item.distance]
         self.counts: Counter = Counter()
         self._links_dir = run.staging / "systems-links"
         self._others: dict[tuple[str, str], tuple[pa.Array, np.ndarray]] | None = None
@@ -335,23 +351,27 @@ class RunResolver:
         return pa.array(sorted(self._lost), pa.string())
 
     def keys(self, catalogue: str, release: str, ids: pa.Array) -> np.ndarray:
-        others = self._links()
-        if (catalogue, release) == GAIA_DR3:
-            values = ids.cast(pa.int64()).to_numpy()
-            keys = gaia_keys(values, self._gaia_region)
-        elif (catalogue, release) in others:
-            known, objects = others[(catalogue, release)]
-            at = latest_index(ids.cast(pa.string()), known)
-            keys = np.zeros(at.size, np.int64)
-            keys[at >= 0] = objects[at[at >= 0]]
-        else:
-            raise ValueError(f"systems: no links of {catalogue}/{release} are read")
-        keys = self._drop_unminted(catalogue, release, ids, keys)
+        keys = self._drop_unminted(
+            catalogue, release, ids, self._linked(catalogue, release, ids)
+        )
         hit = keys != 0
         found = ids.filter(pa.array(hit)).cast(pa.string())
         self._found.append((catalogue, release, found, keys[hit]))
         self.counts[f"keys asked {catalogue}/{release}"] += len(ids)
         self.counts[f"keys found {catalogue}/{release}"] += int(hit.sum())
+        return keys
+
+    def _linked(self, catalogue: str, release: str, ids: pa.Array) -> np.ndarray:
+        """The object that the links give each id, 0 where none."""
+        others = self._links()
+        if (catalogue, release) == GAIA_DR3:
+            return gaia_keys(ids.cast(pa.int64()).to_numpy(), self._gaia_region)
+        if (catalogue, release) not in others:
+            raise ValueError(f"systems: no links of {catalogue}/{release} are read")
+        known, objects = others[(catalogue, release)]
+        at = latest_index(ids.cast(pa.string()), known)
+        keys = np.zeros(at.size, np.int64)
+        keys[at >= 0] = objects[at[at >= 0]]
         return keys
 
     def listed_keys(self, ids: pa.Array) -> np.ndarray:
@@ -520,7 +540,7 @@ class RunResolver:
         started = time.monotonic()
         positions = self.run.positions(keys)
         rows_of = self.run.pass_rows(keys, FACT_FIELDS)
-        point = self.run.merged(FACT_POINT, rows_of)
+        point = self.run.merged(FACT_POINT, rows_of | self._xray_rows(keys))
         meta = self.run.merged(FACT_METADATA, rows_of)
         orbits = self.run.merged(FACT_ORBIT, rows_of)
         self._own_ids(rows_of)
@@ -541,6 +561,29 @@ class RunResolver:
         )
         self.facts_table = table
         return table
+
+    def _xray_rows(self, keys: np.ndarray) -> dict[str, pa.Table]:
+        """By source, the Point source columns of the row of each of
+        `self.xray` whose point is one of `keys`, as `pass_rows` gives the
+        rows of a pass.
+
+        Not through `keys`, which would count the lookups and give `claims`
+        the ids."""
+        by_kind: dict[tuple[str, str], list[XrayBinary]] = defaultdict(list)
+        for item in self.xray:
+            by_kind[item.claim[:2]].append(item)
+        asked = set(keys.tolist())
+        rows: dict[str, list[dict]] = defaultdict(list)
+        for (catalogue, release), items in sorted(by_kind.items()):
+            ids = pa.array([item.claim[2] for item in items], pa.string())
+            keys_of = self.objects(self._linked(catalogue, release, ids))
+            for item, key in zip(items, keys_of.tolist()):
+                if key in asked:
+                    rows[item.source].append({KEY: key, **item.point_columns})
+        schema = pa.schema([(KEY, pa.int64()), *POINT_SOURCE.group("distance").columns])
+        return {
+            name: pa.Table.from_pylist(found, schema) for name, found in rows.items()
+        }
 
     def _own_ids(self, rows_of: dict[str, pa.Table]) -> None:
         """Keep the own catalogue id of each row that links its object.
@@ -1962,7 +2005,7 @@ def add_systems(
     """
     started = time.monotonic()
     dr4_ids = inputs.orbit_dr4_ids
-    resolver = RunResolver(run, complete, dr4_ids)
+    resolver = RunResolver(run, complete, dr4_ids, inputs.xray.values())
     planets = (
         inputs.planets if inputs.planets is not None else PLANETS_INPUT.empty_table()
     )

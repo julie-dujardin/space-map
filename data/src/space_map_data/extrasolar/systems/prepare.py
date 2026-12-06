@@ -175,8 +175,8 @@ class Inputs:
     # The Gaia DR4 id of each row of `orbits`, 0 for an X-ray binary. The
     # resolver gives its key.
     orbit_dr4_ids: np.ndarray | None = None
-    # By Main_ID, the X-ray binary of each X-ray binary row of `orbits`, by
-    # its `system`, and each binary that is no point (`catalogue`).
+    # The X-ray binaries by Main_ID, the `system` of an X-ray binary row of
+    # `orbits`. One that is no point is a root (`catalogue`).
     xray: dict[str, XrayBinary] = field(default_factory=dict)
     # PLANETS_INPUT rows.
     planets: pa.Table | None = None

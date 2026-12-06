@@ -60,7 +60,7 @@ from space_map_data.download.providers.stars import (
     gaia_source,
     wikidata_stars,
 )
-from space_map_data.extrasolar import sky
+from space_map_data.extrasolar import placement, sky
 from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
@@ -117,6 +117,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     POINT_SOURCE,
     REDSHIFT,
+    SYSTEM,
     WHITE_DWARF_FIT,
 )
 from space_map_data.utils.paths import REGISTRY_BACKUP_DIR, REGISTRY_ROOT
@@ -404,13 +405,15 @@ def ingest(
             simbad_list,
             {oid: at for oid, at in simbad_positions.items() if oid in staged},
         )
-        # The systems read the rows of every pass that places a star.
+        # The systems read the rows of the passes so far, and the catalogue
+        # distances of `binaries`, whose passes come after them.
         inputs, index = read_inputs(
             run, simbad_list, planets, read.hub, reader, binaries
         )
         found = add_systems(run, inputs, index, complete)
-        # After the systems, which give the donor its point's name before the
-        # binary's.
+        # After the systems: the donor takes the name of its point without
+        # the binary's, and the class of a binary reads the points that hold
+        # their pair.
         drawn = found.plan.drawn
         held = drawn.xray_points if drawn is not None else frozenset()
         for source in xray_binaries.SOURCES.values():
@@ -466,17 +469,16 @@ def _digits(ids: np.ndarray) -> np.ndarray:
     return np.searchsorted(10 ** np.arange(1, 17, dtype=np.int64), ids, "right") + 1
 
 
-def _point_part(path: Path) -> tuple[int, np.ndarray, Counter]:
+def _point_part(
+    path: Path, systems: Path | None
+) -> tuple[int, np.ndarray, Counter, np.ndarray]:
     """The rows of a point-source file, the Hp of its Hipparcos-only stars,
-    and its distances by source."""
+    its distances by source, and how many points of the System file of its
+    region in `systems` are not where their Point source row is: with no
+    `distance` beside a row that has a place, and roots at another `distance`
+    than the distance group that places their row."""
     rows = pq.read_table(
-        path,
-        columns=[
-            "astrometry_source",
-            "gaia_photometry_source",
-            "hp_mag",
-            "distance_source",
-        ],
+        path, columns=["id", "gaia_photometry_source", "hp_mag", *placement.COLUMNS]
     )
     hipparcos_names = pa.array([HIPPARCOS.name, HIPPARCOS_1997.name])
     alone = rows.filter(
@@ -486,7 +488,25 @@ def _point_part(path: Path) -> tuple[int, np.ndarray, Counter]:
         )
     )
     sources = Counter(rows["distance_source"].drop_null().to_pylist())
-    return rows.num_rows, alone["hp_mag"].to_numpy(zero_copy_only=False), sources
+    apart = np.zeros(2, np.int64)
+    if systems is not None and (systems / path.name).exists():
+        nodes = pq.read_table(
+            systems / path.name, columns=["id", "point", "parent", "distance"]
+        )
+        at = pc.index_in(nodes["id"], value_set=rows["id"].combine_chunks())
+        # A point of another table, such as a pulsar, has no row here.
+        seen = pc.and_(nodes["point"], at.is_valid())
+        nodes, points = nodes.filter(seen), rows.take(at.filter(seen))
+        where = placement.placement(points)
+        distance = nodes["distance"].fill_null(np.nan).to_numpy()
+        group = points["distance"].fill_null(np.nan).to_numpy()
+        root = nodes["parent"].is_null().to_numpy(zero_copy_only=False)
+        apart[0] = (where.placed & np.isnan(distance)).sum()
+        apart[1] = (
+            where.by_group & root & (np.abs(distance - group) > 1e-6 * group)
+        ).sum()
+    hp = alone["hp_mag"].to_numpy(zero_copy_only=False)
+    return rows.num_rows, hp, sources, apart
 
 
 def _rows(path: Path) -> int:
@@ -511,9 +531,14 @@ def _catalogue_part(catalogue: str) -> Callable[[Path], list[str]]:
 
 
 def summary(registry: Registry, name_ids: list[str], items: int) -> str:
-    """Rows per table, ID lengths, distances by source, Hipparcos-only stars,
-    names and items placed."""
-    point = _scan(_table_paths(registry, POINT_SOURCE.slug), _point_part)
+    """Rows per table, ID lengths, distances by source, the points of the
+    systems that are not where their Point source row is, Hipparcos-only
+    stars, names and items placed."""
+    systems = registry.table_dir(SYSTEM.slug)
+    point = _scan(
+        _table_paths(registry, POINT_SOURCE.slug),
+        lambda path: _point_part(path, systems),
+    )
     metadata = _scan(_table_paths(registry, METADATA.slug), _metadata_part)
     orbits = _scan(_table_paths(registry, BINARY_ORBIT.slug), _rows)
     galaxy_rows = _scan(_table_paths(registry, REDSHIFT.slug), _rows)
@@ -525,7 +550,7 @@ def summary(registry: Registry, name_ids: list[str], items: int) -> str:
     live = int(lengths.sum())
     lines = [
         "Extrasolar stars",
-        f"point-source rows: {sum(n for n, _, _ in point):,}",
+        f"point-source rows: {sum(n for n, *_ in point):,}",
         f"binary-orbit rows: {sum(orbits):,}",
         f"redshift rows: {sum(galaxy_rows):,}",
         f"white-dwarf-fit rows: {sum(white_dwarf_rows):,}",
@@ -537,12 +562,21 @@ def summary(registry: Registry, name_ids: list[str], items: int) -> str:
         count = int(lengths[length])
         lines.append(f"  {length:>2}: {count:>12,} ({count / live:.1%})")
 
-    distances_by_source = sum((found for _, _, found in point), Counter())
+    distances_by_source = sum((found for _, _, found, _ in point), Counter())
     lines += ["", "Distances by source:"]
     lines += [
         f"  {name}: {count:,}" for name, count in distances_by_source.most_common()
     ]
-    hp = np.concatenate([np.zeros(0)] + [found for _, found, _ in point])
+    no_distance, other_distance = sum(
+        (apart for *_, apart in point), np.zeros(2, np.int64)
+    ).tolist()
+    lines += ["", "System rows of a point that is elsewhere (0 expected):"]
+    lines.append(f"  no distance, Point source row with a place: {no_distance:,}")
+    lines.append(
+        "  root at another distance than the group that places its Point"
+        f" source row: {other_distance:,}"
+    )
+    hp = np.concatenate([np.zeros(0)] + [found for _, found, _, _ in point])
     lines += ["", f"Hipparcos stars without a Gaia row: {hp.size:,}"]
     edges = (-np.inf, *MAGNITUDE_BINS, np.inf)
     for low, high in pairwise(edges):
