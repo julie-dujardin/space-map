@@ -9,14 +9,15 @@
  * of 1 under the lunar part of the lunar-Lambert law. The material colour is
  * the albedo over that factor, so each law gives the measured albedo.
  *
- * A surface map keeps the brightness it is published at: one fixed exposure
- * cannot show albedos from 0.02 to 1.4.
+ * A surface map keeps the brightness it is published at under the fixed
+ * lights: one fixed exposure cannot show albedos from 0.02 to 1.4. Under the
+ * physical exposure, {@link mapAlbedoScale} brings its mean to the same target.
  */
 
 import { Color, type Texture } from 'three';
 import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { lunarLambertWeight } from '../surface/photometry';
-import { meanMapColor } from './texture-tint';
+import { mapMeans } from './texture-tint';
 
 /** What the brightness of the ground of a body comes from. `BodyData` and a
  *  lineup body both carry it. */
@@ -49,15 +50,15 @@ export function discAlbedoPerColour(airless: boolean, lunarWeightScale?: number)
 	return (2 + lunarLambertWeight(0, lunarWeightScale ?? 1)) / 3;
 }
 
-const _hex = new Color();
+const _colour = new Color();
 
 /**
  * Linear luminance of the material colour that gives the body its geometric
- * albedo. Null for a body with no measured colour.
+ * albedo. Null for a body with no measured albedo.
  */
 export function surfaceAlbedoTarget(body: SurfaceSource): number | null {
-	if (!body.color) return null;
-	const albedo = body.geometricAlbedo ?? luminance(_hex.set(body.color));
+	const albedo = body.geometricAlbedo ?? (body.color ? luminance(_colour.set(body.color)) : null);
+	if (albedo === null) return null;
 	return albedo / discAlbedoPerColour(!getAtmosphereParams(body.id), body.lunarWeightScale);
 }
 
@@ -65,8 +66,8 @@ export function surfaceAlbedoTarget(body: SurfaceSource): number | null {
  *  target, else the stand-in. */
 export function untexturedSurfaceColour(body: SurfaceSource, out = new Color()): Color {
 	const target = surfaceAlbedoTarget(body);
-	if (target === null) return out.set(UNKNOWN_SURFACE_COLOR);
-	out.set(body.color!);
+	if (target === null || !body.color) return out.set(UNKNOWN_SURFACE_COLOR);
+	out.set(body.color);
 	return out.multiplyScalar(target / luminance(out));
 }
 
@@ -80,10 +81,34 @@ export function shinerAlbedo(body: SurfaceSource, map: Texture | null, out: Colo
 	if (body.color) out.set(body.color);
 	else if (body.geometricAlbedo === undefined) return null;
 	else {
-		const mean = map && meanMapColor(map);
-		if (mean) out.copy(mean);
+		const mean = map && mapMeans(map);
+		if (mean) out.copy(mean.color);
 		else out.setRGB(1, 1, 1);
 	}
 	const albedo = body.geometricAlbedo ?? luminance(out);
 	return out.multiplyScalar((1.5 * albedo) / luminance(out));
+}
+
+/**
+ * Factor on the colour of a mapped ground that gives the disc its measured
+ * albedo: the target of {@link surfaceAlbedoTarget} over the mean of the
+ * ground. `base` is the material colour on `map`. The measured albedo of a
+ * cloudy body counts its clouds, so the factor goes on the cloud layer
+ * `clouds` too, and the mean is that of the clouds over the ground. Null
+ * while a map is not readable, and 1 for a body with no measured albedo.
+ */
+export function mapAlbedoScale(
+	body: SurfaceSource,
+	map: Texture,
+	base: Color,
+	clouds: Texture | null
+): number | null {
+	const target = surfaceAlbedoTarget(body);
+	if (target === null) return 1;
+	const ground = mapMeans(map);
+	const cover = clouds && mapMeans(clouds);
+	if (!ground || (clouds && !cover)) return null;
+	let mean = luminance(_colour.copy(ground.color).multiply(base));
+	if (cover) mean = mean * (1 - cover.cover) + luminance(cover.color);
+	return mean > 0 ? target / mean : 1;
 }

@@ -24,6 +24,11 @@ export const MAX_SHINERS = 2;
  *  At this level it is under 4% of the ambient fill. Earthshine on the Moon is below it. */
 export const SHINE_FLOOR = 1e-4;
 
+/** {@link SHINE_FLOOR} under the physical exposure, which has no ambient fill.
+ *  At the longest exposure, ground of albedo 0.1 at 1 AU in this light is
+ *  under one 8-bit step. */
+export const PHYSICAL_SHINE_FLOOR = 1e-8;
+
 /** Light of a Lambert sphere at phase angle `a`, in radians, over its light at full phase. */
 export function lambertSpherePhase(a: number): number {
 	return (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
@@ -139,8 +144,8 @@ const _swapLight = new Vector3();
 /**
  * Fill `out` with the strongest of the first `count` shiners at the point
  * (`x`, `y`, `z`), and return how many it keeps. A shiner whose light is below
- * {@link SHINE_FLOOR} of its sunlight is skipped. A shiner whose centre is
- * within its radius of the point is the receiver itself.
+ * `floor` of its sunlight is skipped. A shiner whose centre is within its
+ * radius of the point is the receiver itself.
  */
 export function selectShiners(
 	out: PlanetshineUniforms,
@@ -148,7 +153,8 @@ export function selectShiners(
 	y: number,
 	z: number,
 	shiners: readonly Shiner[],
-	count: number
+	count: number,
+	floor = SHINE_FLOOR
 ): number {
 	const dirs = out.uShineDir.value;
 	const lights = out.uShineLight.value;
@@ -160,7 +166,7 @@ export function selectShiners(
 		const dz = s.z - z;
 		const d2 = dx * dx + dy * dy + dz * dz;
 		// The phase function and the albedo are at most 1.
-		if ((2 / 3) * s.radius * s.radius < SHINE_FLOOR * d2) continue;
+		if ((2 / 3) * s.radius * s.radius < floor * d2) continue;
 		const d = Math.sqrt(d2);
 		if (d <= s.radius) continue;
 		const k = s.radius / d;
@@ -171,7 +177,7 @@ export function selectShiners(
 			Math.acos(Math.max(-1, Math.min(1, cosPhase)))
 		);
 		const strength = fraction * (0.2126 * s.albedo.r + 0.7152 * s.albedo.g + 0.0722 * s.albedo.b);
-		if (strength < SHINE_FLOOR) continue;
+		if (strength < floor) continue;
 		let slot = kept;
 		if (kept < MAX_SHINERS) kept++;
 		else if (strength > _strength[MAX_SHINERS - 1]) slot = MAX_SHINERS - 1;

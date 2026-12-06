@@ -13,7 +13,7 @@
  * `rings.ts`.
  */
 
-import { type MeshStandardMaterial, Vector3, Vector4 } from 'three';
+import { type MeshStandardMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { AtmosphereParams } from './atmosphere';
 
@@ -21,8 +21,23 @@ import type { AtmosphereParams } from './atmosphere';
  *  shader loop stops at the count, so empty slots cost nothing. */
 export const MAX_OCCLUDERS = 32;
 
-/** Display gain of the light that air bends into a shadow, of the same kind as the ambient fill. The physical value is about 1e-4. */
+/** Display gain of the light that air bends into a shadow, of the same kind as the ambient fill. */
 export const ECLIPSE_LEAK_GAIN = 0.5;
+
+/**
+ * Physical gain of that light over the angular radius of the occluder in
+ * radii of the Sun: 4 H / R, with the scale height H and the radius R of the
+ * air of the Earth.
+ *
+ * The air makes a thin ring image of the Sun round the limb. Seen from the
+ * axis of the shadow, the ring has the angular radius of the occluder and a
+ * width of 2 aSun / (1 + R / H): the bend falls by e over one scale height, so
+ * the image is pressed flat. The ring thus holds 4 (aOc / aSun) (H / R) of the
+ * light of the disc of the Sun, before the loss in the air. From the Moon this
+ * is 0.019. The Earth is the only occluder whose air bends light deep into its
+ * shadow, so its H / R serves for all.
+ */
+export const PHYSICAL_LEAK_GAIN = (4 * 8.4) / 6371;
 /** That light follows this power of the hidden part of the Sun, so that the penumbra stays grey. */
 const LEAK_FADE = 8;
 
@@ -50,6 +65,9 @@ export interface EclipseSceneUniforms {
 	/** The air of each occluder, at the index of the occluder. See
 	 *  {@link atmosphereLeak}. All 0 for an occluder with no air. */
 	uOccluderLeak: { value: Vector4[] };
+	/** Gain of the light that the air bends in: `.x` plus `.y` times the
+	 *  angular radius of the occluder over that of the Sun. */
+	uEclipseLeakGain: { value: Vector2 };
 }
 
 const SHARED: EclipseSceneUniforms = {
@@ -57,8 +75,18 @@ const SHARED: EclipseSceneUniforms = {
 	uSunAngularRadius: { value: 0 },
 	uOccluderCount: { value: 0 },
 	uOccluders: { value: Array.from({ length: MAX_OCCLUDERS }, () => new Vector4()) },
-	uOccluderLeak: { value: Array.from({ length: MAX_OCCLUDERS }, () => new Vector4()) }
+	uOccluderLeak: { value: Array.from({ length: MAX_OCCLUDERS }, () => new Vector4()) },
+	uEclipseLeakGain: { value: new Vector2(ECLIPSE_LEAK_GAIN, 0) }
 };
+
+/** Set the gain of the light that air bends into a shadow: the display gain,
+ *  or the physical one under the physical exposure. */
+export function setEclipseLeakPhysical(physical: boolean): void {
+	SHARED.uEclipseLeakGain.value.set(
+		physical ? 0 : ECLIPSE_LEAK_GAIN,
+		physical ? PHYSICAL_LEAK_GAIN : 0
+	);
+}
 
 /** Every occluder of the frame, with no cap. The entries are as in
  *  {@link EclipseSceneUniforms}. Each occluder list is culled from it. */
@@ -145,12 +173,13 @@ export const ECLIPSE_FACTOR_GLSL = `
 
 /**
  * GLSL of the sunlight that the air of the occluders bends into their shadow,
- * with the display gain. For surfaces. It goes after
+ * with its gain. For surfaces. It goes after
  * {@link ECLIPSE_FACTOR_GLSL}. Mirrored on the CPU by {@link sunLeak} and
  * {@link evaluateEclipseLeak}. A change to one must be made in the other.
  */
 const ECLIPSE_LEAK_GLSL = `
 	uniform vec4 uOccluderLeak[ECLIPSE_MAX_OCCLUDERS];
+	uniform vec2 uEclipseLeakGain;
 
 	vec3 eclipseLeakAt(vec3 fragPos, vec3 selfPos, vec3 sunDir) {
 		vec3 leak = vec3(0.0);
@@ -168,9 +197,10 @@ const ECLIPSE_LEAK_GLSL = `
 			float sep = acos(clamp(dot(sunDir, toOc) / dOc, -1.0, 1.0));
 			float inView = sunInView(aSun, aOc, sep);
 			float behind = sunInView(aSun, max(aOc - air.w, 0.0), sep) - inView;
-			if (behind > 0.0) leak += behind * pow(1.0 - inView, ${LEAK_FADE.toFixed(1)}) * exp(-air.xyz * clamp(aOc - sep, 0.0, air.w));
+			float gain = uEclipseLeakGain.x + uEclipseLeakGain.y * aOc / aSun;
+			if (behind > 0.0) leak += gain * behind * pow(1.0 - inView, ${LEAK_FADE.toFixed(1)}) * exp(-air.xyz * clamp(aOc - sep, 0.0, air.w));
 		}
-		return ${ECLIPSE_LEAK_GAIN.toFixed(3)} * leak;
+		return leak;
 	}
 `;
 
@@ -352,7 +382,7 @@ export function atmosphereLeak(params: AtmosphereParams, radiusKm: number, out: 
 
 /**
  * The sunlight that the air of one occluder bends to a point in its shadow,
- * for (R, G, B), as a part of the full sunlight and before the display gain.
+ * for (R, G, B), as a part of the full sunlight and before the gain.
  * `air` is from {@link atmosphereLeak}. The other arguments are those of
  * {@link sunInView}.
  *
@@ -386,8 +416,8 @@ const _leak = new Vector3();
 
 /**
  * {@link sunLeak} for the occluders of the `SHARED` uniforms, at one point,
- * with the display gain. The light of the Sun there is
- * {@link evaluateEclipseFactor} plus this.
+ * with the gain. The light of the Sun there is {@link evaluateEclipseFactor}
+ * plus this.
  */
 export function evaluateEclipseLeak(receiverPos: Vector3, selfPos: Vector3, out: Vector3): Vector3 {
 	out.set(0, 0, 0);
@@ -397,6 +427,7 @@ export function evaluateEclipseLeak(receiverPos: Vector3, selfPos: Vector3, out:
 	const count = SHARED.uOccluderCount.value;
 	const occluders = SHARED.uOccluders.value;
 	const leaks = SHARED.uOccluderLeak.value;
+	const gain = SHARED.uEclipseLeakGain.value;
 	for (let i = 0; i < count; i++) {
 		const air = leaks[i];
 		if (air.w <= 0) continue;
@@ -408,9 +439,12 @@ export function evaluateEclipseLeak(receiverPos: Vector3, selfPos: Vector3, out:
 		const dOc = Math.hypot(tx, ty, tz);
 		const aOc = Math.asin(Math.min(oc.w / dOc, 1));
 		const cosSep = Math.max(-1, Math.min(1, (sunDir.x * tx + sunDir.y * ty + sunDir.z * tz) / dOc));
-		out.add(sunLeak(aSun, aOc, Math.acos(cosSep), air, _leak));
+		out.addScaledVector(
+			sunLeak(aSun, aOc, Math.acos(cosSep), air, _leak),
+			gain.x + (gain.y * aOc) / aSun
+		);
 	}
-	return out.multiplyScalar(ECLIPSE_LEAK_GAIN);
+	return out;
 }
 
 /**

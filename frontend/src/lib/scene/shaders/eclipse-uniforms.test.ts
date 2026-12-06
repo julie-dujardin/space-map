@@ -64,7 +64,7 @@ function frame(bodies: Map<string, BodyObjects>, cameraDistance: number): void {
 	expect(bodies.size - 1).toBeGreaterThan(MAX_OCCLUDERS);
 	const occluders = collectOccluders(bodies, []);
 	updateEclipseUniforms(bodies, occluders, SATURN, cameraDistance, true);
-	updatePlanetshineUniforms(bodies, occluders, true, 1);
+	updatePlanetshineUniforms(bodies, occluders, true, 1, false);
 }
 
 /** Radii of the occluders in the list of one receiver. */

@@ -19,37 +19,48 @@ export function tintBaseColor(texture: Texture, tintHex?: string): Color {
 	return base;
 }
 
-/**
- * Mean colour of a whole-globe map in the linear working space, with each row
- * weighted by the cosine of its latitude. Null while the image is not
- * readable. Memoised on the Texture for its current image.
- */
-export function meanMapColor(texture: Texture): Color | null {
-	const cache = texture.userData as { meanColor?: Color | null; meanColorImage?: unknown };
-	if (cache.meanColorImage !== texture.image) {
-		cache.meanColor = computeMeanColor(texture);
-		cache.meanColorImage = texture.image;
-	}
-	return cache.meanColor ?? null;
+/** Means of a whole-globe map in the linear working space. */
+export interface MapMeans {
+	/** Mean of the colour times the alpha: the light the map adds over what is under it. */
+	color: Color;
+	/** Mean of the alpha. */
+	cover: number;
 }
 
-function computeMeanColor(texture: Texture): Color | null {
+/**
+ * {@link MapMeans} of a whole-globe map, with each row weighted by the cosine
+ * of its latitude. Null while the image is not readable. Memoised on the
+ * Texture for its current image.
+ */
+export function mapMeans(texture: Texture): MapMeans | null {
+	const cache = texture.userData as { means?: MapMeans | null; meansImage?: unknown };
+	if (cache.meansImage !== texture.image) {
+		cache.means = computeMeans(texture);
+		cache.meansImage = texture.image;
+	}
+	return cache.means ?? null;
+}
+
+function computeMeans(texture: Texture): MapMeans | null {
 	const data = samplePixels(texture);
 	if (!data) return null;
-	const mean = new Color(0, 0, 0);
+	const color = new Color(0, 0, 0);
 	const texel = new Color();
+	let cover = 0;
 	let weightSum = 0;
 	for (let row = 0; row < SAMPLE_H; row++) {
 		const weight = Math.sin((Math.PI * (row + 0.5)) / SAMPLE_H);
 		for (let i = row * SAMPLE_W * 4; i < (row + 1) * SAMPLE_W * 4; i += 4) {
+			const alpha = data[i + 3] / 255;
 			texel.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, texture.colorSpace);
-			mean.r += weight * texel.r;
-			mean.g += weight * texel.g;
-			mean.b += weight * texel.b;
+			color.r += weight * alpha * texel.r;
+			color.g += weight * alpha * texel.g;
+			color.b += weight * alpha * texel.b;
+			cover += weight * alpha;
 		}
 		weightSum += weight * SAMPLE_W;
 	}
-	return mean.multiplyScalar(1 / weightSum);
+	return { color: color.multiplyScalar(1 / weightSum), cover: cover / weightSum };
 }
 
 /** Size of the sample grid. Only means are read from it, so it is small. */

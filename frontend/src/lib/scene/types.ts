@@ -181,6 +181,8 @@ export interface BodyObjects {
 	 *  the shadow caster is chosen by opacity when the bundles load. */
 	rings: RingNode[];
 	clouds: CloudNode | null;
+	/** The body ships a cloud layer. Its measured albedo counts the clouds. */
+	cloudsShipped?: boolean;
 	atmosphere: AtmosphereNode | null;
 	/** Specular/roughness map. Stays at the low tier — binary mask doesn't benefit from LOD. */
 	specularMap: Texture | null;

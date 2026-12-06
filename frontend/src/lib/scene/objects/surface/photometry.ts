@@ -49,12 +49,14 @@ const LUNAR_LAMBERT_GLSL = /* glsl */ `
 /** The law of the ground of one body. Its sphere and its shape model share it. */
 export interface PhotometryUniforms {
 	uLunarWeightScale: { value: number };
+	/** Factor on the material colour, from `mapAlbedoScale`. */
+	uAlbedoScale: { value: number };
 }
 
 /** Uniforms for a body with this `lunar_weight_scale`. With none, the body
  *  keeps the weight of the Moon. */
 export function makePhotometryUniforms(scale: number | undefined): PhotometryUniforms {
-	return { uLunarWeightScale: { value: scale ?? 1 } };
+	return { uLunarWeightScale: { value: scale ?? 1 }, uAlbedoScale: { value: 1 } };
 }
 
 /** Weight of the lunar part: `scale` times that of the Moon, at most 1. It is
@@ -118,17 +120,21 @@ export function attachSurfacePhotometry(
 ): void {
 	const airless = !getAtmosphereParams(bodyId);
 	chainShaderHook(material, airless ? 'photometryAirless' : 'photometry', (shader) => {
-		let pars = '';
+		Object.assign(shader.uniforms, uniforms);
+		let pars = 'uniform float uAlbedoScale;';
 		let light = DRY_GROUND;
 		if (airless) {
 			// The chained eclipse shader declares `uSunDir`, so this one has its own name.
 			shader.uniforms.uPhotometrySunDir = sunDir ?? getEclipseSceneUniforms().uSunDir;
-			Object.assign(shader.uniforms, uniforms);
-			pars = `uniform vec3 uPhotometrySunDir;\nuniform float uLunarWeightScale;\n${LUNAR_LAMBERT_GLSL}`;
+			pars += `\nuniform vec3 uPhotometrySunDir;\nuniform float uLunarWeightScale;\n${LUNAR_LAMBERT_GLSL}`;
 			light += LUNAR_LAMBERT;
 		}
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${pars}`)
+			.replace(
+				'#include <color_fragment>',
+				'#include <color_fragment>\ndiffuseColor.rgb *= uAlbedoScale;'
+			)
 			.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${light}`);
 	});
 }

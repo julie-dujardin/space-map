@@ -31,6 +31,7 @@ import { Vector2 } from 'three';
 import { Vector3 } from 'three';
 import { Vector4 } from 'three';
 import { WebGLRenderer } from 'three';
+import { WebGLRenderTarget } from 'three';
 
 // @public (undocumented)
 export type Anchor = InertialAnchor | SurfaceAnchor;

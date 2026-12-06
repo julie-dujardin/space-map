@@ -3,8 +3,13 @@ import type { BodyObjects } from '#lib/scene/types.ts';
 import { SUN_ID } from '#lib/constants.ts';
 import { SUN_LIGHT_INTENSITY, sunIrradianceFactor } from '#lib/scene/lighting.ts';
 import { shinerAlbedo } from '#lib/scene/objects/body/surface-albedo.ts';
-import { meanMapColor } from '#lib/scene/objects/body/texture-tint.ts';
-import { selectShiners, type Shiner } from '#lib/scene/objects/surface/planetshine.ts';
+import { mapMeans } from '#lib/scene/objects/body/texture-tint.ts';
+import {
+	PHYSICAL_SHINE_FLOOR,
+	SHINE_FLOOR,
+	selectShiners,
+	type Shiner
+} from '#lib/scene/objects/surface/planetshine.ts';
 
 const _shiners: Shiner[] = [];
 
@@ -38,8 +43,8 @@ export function shineAlbedo(bo: BodyObjects, material: MeshStandardMaterial, out
 	const measured = measuredShinerAlbedo(bo, material.map);
 	if (measured) return out.copy(measured);
 	out.copy(material.color);
-	const mean = material.map && meanMapColor(material.map);
-	return mean ? out.multiply(mean) : out;
+	const mean = material.map && mapMeans(material.map);
+	return mean ? out.multiply(mean.color) : out;
 }
 
 /**
@@ -48,13 +53,15 @@ export function shineAlbedo(bo: BodyObjects, material: MeshStandardMaterial, out
  * a shiner for its moons. A shiner has its measured albedo, which for Earth
  * includes the clouds. A body with no albedo has the colour the scene draws it
  * with. Each has the sunlight of the direct light at its own distance from the
- * Sun.
+ * Sun. `physical` keeps fainter shiners: the physical exposure has no ambient
+ * fill to hide them.
  */
 export function updatePlanetshineUniforms(
 	bodyObjects: Map<string, BodyObjects>,
 	occluders: readonly BodyObjects[],
 	realistic: boolean,
-	sunScale: number
+	sunScale: number,
+	physical: boolean
 ): void {
 	const sunPos = bodyObjects.get(SUN_ID)?.body.position;
 	let n = 0;
@@ -96,6 +103,14 @@ export function updatePlanetshineUniforms(
 		if (!shine || !at) continue;
 		// A body this small draws no fragments. The eclipse pass skips it too.
 		if (bo.cachedDist > 0 && bo.radiusScene < bo.cachedDist * 1e-4) continue;
-		selectShiners(shine, at[0], at[1], at[2], _shiners, n);
+		selectShiners(
+			shine,
+			at[0],
+			at[1],
+			at[2],
+			_shiners,
+			n,
+			physical ? PHYSICAL_SHINE_FLOOR : SHINE_FLOOR
+		);
 	}
 }

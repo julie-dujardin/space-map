@@ -296,6 +296,20 @@
 				class="w-full h-3"
 			/>
 			<span class="text-end tabular-nums w-14">{(tuning.glare * 100).toFixed(1)}%</span>
+
+			<span class="text-muted-foreground" title="Luminance of the brightest night lights (cd/m²)">
+				Night lights
+			</span>
+			<input
+				type="range"
+				min="-2"
+				max="1"
+				step="0.05"
+				value={Math.log10(tuning.nightLights)}
+				oninput={(e) => tune({ nightLights: 10 ** Number(e.currentTarget.value) })}
+				class="w-full h-3"
+			/>
+			<span class="text-end tabular-nums w-14">{tuning.nightLights.toPrecision(2)}</span>
 		</div>
 	{/if}
 

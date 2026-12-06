@@ -7,6 +7,7 @@ import {
 	MAX_SHINERS,
 	planetshineFraction,
 	selectShiners,
+	PHYSICAL_SHINE_FLOOR,
 	SHINE_FLOOR,
 	type Shiner,
 	sphereLightCosine
@@ -197,5 +198,11 @@ describe('selectShiners', () => {
 		expect(out.uShineDir.value[0].y).toBeCloseTo(1, 12);
 		expect(out.uShineDir.value[1].toArray()).toEqual([0, 0, 0, 0]);
 		expect(out.uShineLight.value[1].toArray()).toEqual([0, 0, 0]);
+	});
+
+	it('keeps earthshine on the Moon under the physical floor', () => {
+		const out = makePlanetshineUniforms();
+		const earth = shiner([384400, 0, 0], 6371, [-1, 0, 0], 0.4);
+		expect(selectShiners(out, 0, 0, 0, [earth], 1, PHYSICAL_SHINE_FLOOR)).toBe(1);
 	});
 });

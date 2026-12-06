@@ -186,6 +186,7 @@ function loadSurfaceMaps(
 		}
 	}
 	// Specular, night lights, glow, DEM relief and the cloud overlay.
+	bo.cloudsShipped = maps.clouds !== undefined;
 	started.push(...loadSiblingLayers(bodyId, systemId, maps, bo, env));
 	return started;
 }

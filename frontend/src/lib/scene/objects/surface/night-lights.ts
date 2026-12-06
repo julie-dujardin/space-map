@@ -14,8 +14,38 @@ import { getEclipseSceneUniforms } from './eclipse-shadow';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { TextureBundleMeta } from '#lib/scene/types.ts';
 
-/** Brightness multiplier on unlit-side emissive: Black Marble is bright enough that cities would read as a second lit hemisphere at 1.0. */
+/** Display gain on the night lights under the fixed lights. At 1.0 the cities of
+ *  Black Marble read as a second lit hemisphere. */
 const NIGHT_INTENSITY = 0.2;
+
+/**
+ * Luminance (cd/m²) of a night-light texel of 1 under the physical exposure.
+ * A look choice. Black Marble is at its top in the cores of cities, where the
+ * VIIRS day/night band reads of the order of 100 nW/cm²/sr. At about 300 lm
+ * per watt in that band this is 0.3 cd/m², the luminance of a lit road
+ * (EN 13201 classes M6 to M1: 0.3 to 2 cd/m²).
+ */
+export const CITY_LUMINANCE = 0.3;
+
+/** Linear level of the dim blue land under the lights of Black Marble: 99%
+ *  of its blue land texels are below it. The land sends no light of its own,
+ *  so the physical exposure takes this level off every texel. */
+const NIGHT_MAP_BASE = 0.06;
+
+/** Gain on the night lights of every material, and the level taken off first. */
+const NIGHT_LEVEL = { value: NIGHT_INTENSITY };
+const NIGHT_BASE = { value: 0 };
+
+/**
+ * Set the gain on the night lights. With `exposure` null it is the display
+ * gain on the whole map. Otherwise the lights are the map over its base, and
+ * a texel of 1 is a luminance of `luminance` (cd/m²) under the exposure
+ * `exposure`.
+ */
+export function setNightLightLevel(exposure: number | null, luminance: number): void {
+	NIGHT_LEVEL.value = exposure === null ? NIGHT_INTENSITY : luminance * exposure;
+	NIGHT_BASE.value = exposure === null ? 0 : NIGHT_MAP_BASE;
+}
 /**
  * Soft cutoff (`dot(outward, sunDir)`, negative = unlit) around the
  * terminator, biased onto the lit side so emission reaches full strength by
@@ -107,7 +137,8 @@ function installNightHook(material: PatchedMaterial): void {
 	chainShaderHook(material, 'nightLights', (shader) => {
 		// Shared uSunDir reference keeps a single source of truth for the sun direction.
 		shader.uniforms.uSunDir = sunUniforms.uSunDir;
-		shader.uniforms.uNightIntensity = { value: NIGHT_INTENSITY };
+		shader.uniforms.uNightIntensity = NIGHT_LEVEL;
+		shader.uniforms.uNightBase = NIGHT_BASE;
 		shader.uniforms.uNightGate = gate;
 
 		// World-space outward direction: unit-sphere `position` is already
@@ -125,6 +156,7 @@ function installNightHook(material: PatchedMaterial): void {
 				// uSunDir is declared by the chained eclipse-shadow hook; redeclaring fails compilation.
 				`#include <common>
 				uniform float uNightIntensity;
+				uniform float uNightBase;
 				uniform float uNightGate;
 				varying vec3 vNightOutwardWorld;`
 			)
@@ -136,6 +168,7 @@ function installNightHook(material: PatchedMaterial): void {
 					vec3 nightOutward = normalize(vNightOutwardWorld);
 					float nightDot = dot(nightOutward, uSunDir);
 					float nightFactor = 1.0 - smoothstep(${TERMINATOR_LOW.toFixed(2)}, ${TERMINATOR_HIGH.toFixed(2)}, nightDot);
+					totalEmissiveRadiance = max(totalEmissiveRadiance - uNightBase * uNightGate, 0.0);
 					totalEmissiveRadiance *= mix(1.0, nightFactor * uNightIntensity, uNightGate);
 				#endif
 				#include <lights_physical_fragment>`

@@ -4,6 +4,7 @@ import { lunarLambertGain } from '../surface/photometry';
 import { planetshineFraction } from '../surface/planetshine';
 import {
 	discAlbedoPerColour,
+	mapAlbedoScale,
 	shinerAlbedo,
 	surfaceAlbedoTarget,
 	untexturedSurfaceColour
@@ -15,8 +16,15 @@ vi.mock('#lib/fetch/atmospheres.ts', () => ({
 }));
 
 const MEAN = new Color(0.2, 0.1, 0.05);
+/** A map whose image is a number is a cloud layer of that cover, in white. */
 vi.mock('./texture-tint', () => ({
-	meanMapColor: (map: Texture) => (map.image ? MEAN : null)
+	mapMeans: (map: Texture) => {
+		if (!map.image) return null;
+		if (typeof map.image === 'number') {
+			return { color: new Color(1, 1, 1).multiplyScalar(map.image), cover: map.image };
+		}
+		return { color: MEAN, cover: 1 };
+	}
 }));
 
 function luminance(c: Color): number {
@@ -60,8 +68,12 @@ describe('discAlbedoPerColour', () => {
 });
 
 describe('surfaceAlbedoTarget', () => {
-	it('is null with no measured colour', () => {
+	it('is null with no measured albedo', () => {
 		expect(surfaceAlbedoTarget({ id: 'naif-301' })).toBeNull();
+	});
+
+	it('takes the albedo of a body with no colour', () => {
+		expect(surfaceAlbedoTarget({ id: 'naif-499', geometricAlbedo: 0.17 })).toBeCloseTo(0.255, 6);
 	});
 
 	it('is the luminance of the colour on an airless body', () => {
@@ -104,6 +116,9 @@ describe('untexturedSurfaceColour', () => {
 
 	it('is the stand-in with no measured colour', () => {
 		expect(untexturedSurfaceColour({ id: 'spkid-1' }).getHexString()).toBe('6b6b6b');
+		expect(untexturedSurfaceColour({ id: 'naif-499', geometricAlbedo: 0.17 }).getHexString()).toBe(
+			'6b6b6b'
+		);
 	});
 });
 
@@ -131,5 +146,42 @@ describe('shinerAlbedo', () => {
 
 	it('is null for a body with no albedo', () => {
 		expect(shinerAlbedo({ id: 'spkid-1' }, map, new Color())).toBeNull();
+	});
+});
+
+describe('mapAlbedoScale', () => {
+	const map = new Texture({ width: 2, height: 1 });
+	const white = new Color(1, 1, 1);
+
+	it('brings the mean of the map to the target', () => {
+		const body = { id: 'naif-301', color: '#666058', geometricAlbedo: 0.12 };
+		const scale = mapAlbedoScale(body, map, white, null)!;
+		expect(scale * luminance(MEAN)).toBeCloseTo(surfaceAlbedoTarget(body)!, 6);
+	});
+
+	it('counts the material colour on the map', () => {
+		const body = { id: 'naif-301', geometricAlbedo: 0.12 };
+		const tint = new Color(2, 1, 1);
+		const scale = mapAlbedoScale(body, map, tint, null)!;
+		const mean = MEAN.clone().multiply(tint);
+		expect(scale * luminance(mean)).toBeCloseTo(0.12, 6);
+	});
+
+	it('brings the clouds over the ground to the target', () => {
+		const body = { id: 'naif-499', geometricAlbedo: 0.434 };
+		const clouds = new Texture(0.6 as unknown as HTMLImageElement);
+		const scale = mapAlbedoScale(body, map, white, clouds)!;
+		const mean = luminance(MEAN) * 0.4 + 0.6;
+		expect(scale * mean).toBeCloseTo(1.5 * 0.434, 6);
+	});
+
+	it('is 1 with no measured albedo', () => {
+		expect(mapAlbedoScale({ id: 'spkid-1' }, map, white, null)).toBe(1);
+	});
+
+	it('is null while a map is not readable', () => {
+		const body = { id: 'naif-301', geometricAlbedo: 0.12 };
+		expect(mapAlbedoScale(body, new Texture(), white, null)).toBeNull();
+		expect(mapAlbedoScale(body, map, white, new Texture())).toBeNull();
 	});
 });

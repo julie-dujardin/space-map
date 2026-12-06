@@ -29,8 +29,8 @@ import type { ThrottledCSS2DRenderer } from '#lib/scene/label/throttled-renderer
 import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
 import type { LabelledHazard } from '#lib/travel/hazards.ts';
 import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { AutoExposure } from '#lib/scene/exposure/auto-exposure.ts';
-import { DAY_EXPOSURE } from '#lib/scene/exposure/units.ts';
+import { AutoExposure, type MeteredSource } from '#lib/scene/exposure/auto-exposure.ts';
+import { DAY_EXPOSURE, SUN_ILLUMINANCE_LX } from '#lib/scene/exposure/units.ts';
 import { setBloomLaw } from '#lib/scene/setup/bloom-high-pass.ts';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LEVEL_LOOK, LookOrbitControls, type LookAngles } from './camera/look-controls';
@@ -170,7 +170,13 @@ import { updateAtmosphereShaders } from './shaders/atmosphere-uniforms';
 import { collectOccluders, updateEclipseUniforms } from './shaders/eclipse-uniforms';
 import { StarLight } from './exoplanets/star-light';
 import { updatePlanetshineUniforms } from './shaders/planetshine-uniforms';
-import { evaluateEclipseFactor, evaluateEclipseLeak } from './objects/surface/eclipse-shadow';
+import { updateSurfaceAlbedo } from './shaders/surface-albedo-uniforms';
+import {
+	evaluateEclipseFactor,
+	evaluateEclipseLeak,
+	setEclipseLeakPhysical
+} from './objects/surface/eclipse-shadow';
+import { setNightLightLevel } from './objects/surface/night-lights';
 import { disposeReliefTiles } from './objects/surface/relief-tiles';
 import { disposeTileOverlay } from './objects/surface/tile-overlay';
 import { updateSunShadowLight } from './shaders/sun-shadow-light';
@@ -397,6 +403,7 @@ export class SceneRenderer {
 	private readonly _tmpFwd = new Vector3();
 	private readonly _tmpSun = new Vector3();
 	private readonly _tmpLeak = new Vector3();
+	private readonly _overlaySource: MeteredSource = { luminance: 0, share: 0 };
 	private readonly _occluders: BodyObjects[] = [];
 	private readonly _planeNormal = new Vector3(0, 0, 1);
 	private readonly _modelRaycaster = new Raycaster();
@@ -1538,6 +1545,12 @@ export class SceneRenderer {
 		// An exposure for the place needs the sunlight of the place.
 		const realistic = this.physical || sceneSettings().realisticLighting;
 		const sunScale = this.sunIntensityScale * this.exposureGain;
+		updateSurfaceAlbedo(this.bodyObjects, this.physical);
+		setEclipseLeakPhysical(this.physical);
+		setNightLightLevel(
+			this.physical ? this.exposure.value : null,
+			this.exposure.tuning.nightLights
+		);
 		updateRingShaders(
 			this.bodyObjects,
 			this.focus.focusTruePos,
@@ -1561,7 +1574,7 @@ export class SceneRenderer {
 			sceneSettings().showAtmospheres,
 			this.starLight.starId
 		);
-		updatePlanetshineUniforms(this.bodyObjects, occluders, realistic, sunScale);
+		updatePlanetshineUniforms(this.bodyObjects, occluders, realistic, sunScale, this.physical);
 		// Cleared so the list does not keep disposed bodies alive.
 		occluders.length = 0;
 		const atmoState = updateAtmosphereShaders(
@@ -1580,22 +1593,17 @@ export class SceneRenderer {
 		const sunBo = this.bodyObjects.get(SUN_ID);
 		if (sunBo) applyStarTint(sunBo.corona, sunBo.starPoint, atmoState.sunTint);
 
-		// High-ambient toggle: flat fill so night sides stay visible for inspection.
-		// The base fill stands in for scattered sunlight, so realistic mode scales
-		// it with the focus body's solar distance — otherwise it exceeds direct
-		// sunlight past ~Saturn and night sides read brighter than day sides. The
-		// high-ambient boost stays unscaled: it exists to defeat darkness.
-		let ambient = sceneSettings().highAmbient ? AMBIENT_BOOST_INTENSITY : AMBIENT_INTENSITY;
-		if (this.physical && !sceneSettings().highAmbient) {
-			ambient = 0;
-		} else if (!sceneSettings().highAmbient && sceneSettings().realisticLighting) {
+		// The fill follows the sunlight at the focus. "High ambient" under the fixed lights keeps its level.
+		const highAmbient = sceneSettings().highAmbient;
+		let ambient = highAmbient ? AMBIENT_BOOST_INTENSITY : this.physical ? 0 : AMBIENT_INTENSITY;
+		if (this.physical || (!highAmbient && sceneSettings().realisticLighting)) {
 			const sunPos = this.bodyObjects.get(SUN_ID)?.body.position;
 			if (sunPos && this.ctx.visibility.activeSystemId) {
 				const [fx, fy, fz] = this.focus.focusTruePos;
 				ambient *= sunIrradianceFactor(Math.hypot(sunPos[0] - fx, sunPos[1] - fy, sunPos[2] - fz));
 			}
 		}
-		for (const light of this.ambientLights) light.intensity = ambient;
+		for (const light of this.ambientLights) light.intensity = ambient * this.exposureGain;
 
 		updateUserLocationOcclusion(this.userLocationMarker, this.bodyObjects, this.camera);
 
@@ -1704,11 +1712,10 @@ export class SceneRenderer {
 		this.composer.readBuffer.resolveDepthBuffer = this.overlayActive;
 		setBloomLaw(this.bloomPass, this.physical ? this.exposure.tuning.glare : null);
 		this.composer.render();
+		const overlaySource = this.renderModelOverlay();
 		if (this.physical) {
-			const scene = this.composer.readBuffer;
-			this.exposure.frame(this.renderer, scene.texture, scene.width, scene.height, renderedDtMs);
+			this.exposure.frame(this.renderer, this.composer.readBuffer, renderedDtMs, overlaySource);
 		}
-		this.renderModelOverlay();
 		this.labelRenderer.render(this.scene, this.camera);
 
 		if (this.haloDebug.active) {
@@ -2308,11 +2315,13 @@ export class SceneRenderer {
 	 * front of the model hides it.
 	 * Skipped while no spacecraft model is resident — natural-body models then
 	 * render mounted in the main scene (see `updateModelMounts`).
+	 * Returns the model as a source for the exposure meter, which reads only the
+	 * main render. The source is a white face toward the Sun over the disc of the model.
 	 */
-	private renderModelOverlay(): void {
-		if (!this.overlayActive) return;
+	private renderModelOverlay(): MeteredSource | null {
+		if (!this.overlayActive) return null;
 		const bo = this.overlayModelBo();
-		if (!bo?.model) return;
+		if (!bo?.model) return null;
 
 		// Seat a landed probe on its feet at the surface (origin) so it rests on the
 		// terrain, not bbox-centred half-buried; flying probes stay centred. Scale
@@ -2453,6 +2462,15 @@ export class SceneRenderer {
 		);
 		this.renderer.render(this.modelScene, this.modelCamera);
 		this.renderer.autoClear = true;
+
+		const radiusPx = Math.asin(Math.min(1 / overlayDist, 1)) * this.pxPerRad();
+		const source = this._overlaySource;
+		source.luminance = (SUN_ILLUMINANCE_LX / Math.PI) * irradiance * (inView + leak.y);
+		source.share = Math.min(
+			(Math.PI * radiusPx * radiusPx) / (this.camera.aspect * this.viewportH ** 2),
+			1
+		);
+		return source;
 	}
 
 	/** CSS pixels per radian of angular size at the camera. */
@@ -3618,10 +3636,12 @@ export class SceneRenderer {
 
 	/** @internal From now on a frame is drawn only here, `dtMs` of animation
 	 *  time after the one before, so a recording comes out evenly paced however
-	 *  long each frame takes to draw. */
+	 *  long each frame takes to draw. The exposure takes its metered value at
+	 *  each frame. */
 	step(dtMs: number): void {
 		if (!this.stepped) {
 			this.stepped = true;
+			this.exposure.instant = true;
 			holdFrameTime();
 			cancelAnimationFrame(this.rafId);
 			this.rafId = 0;
@@ -3658,6 +3678,7 @@ export class SceneRenderer {
 		if (this.nebulae.busy()) out.push('nebulae');
 		if (this.skyLoading) out.push('sky');
 		if (this.nebulaShapes.busy()) out.push('nebula shapes');
+		if (this.physical && this.exposure.settling) out.push('exposure');
 		for (const bo of this.bodyObjects.values()) {
 			if (bo.group.visible && bodyLoading(bo)) out.push(bo.body.data.id);
 		}

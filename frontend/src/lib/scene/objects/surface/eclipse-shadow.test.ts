@@ -10,6 +10,8 @@ import {
 	getEclipseSceneUniforms,
 	getOccluderPool,
 	MAX_OCCLUDERS,
+	PHYSICAL_LEAK_GAIN,
+	setEclipseLeakPhysical,
 	sunLeak
 } from './eclipse-shadow';
 
@@ -25,6 +27,7 @@ function resetUniforms(): void {
 	u.uOccluderCount.value = 0;
 	for (const o of u.uOccluders.value) o.set(0, 0, 0, 0);
 	for (const o of u.uOccluderLeak.value) o.set(0, 0, 0, 0);
+	setEclipseLeakPhysical(false);
 }
 
 function setSun(angularRadius: number, dir: [number, number, number] = [1, 0, 0]): void {
@@ -354,6 +357,18 @@ describe('evaluateEclipseLeak', () => {
 		expect(out.x).toBeCloseTo(ECLIPSE_LEAK_GAIN * Math.exp(-146 * bend), 6);
 		expect(out.y).toBeCloseTo(ECLIPSE_LEAK_GAIN * Math.exp(-347 * bend), 6);
 		expect(evaluateEclipseFactor(ORIGIN, ORIGIN)).toBe(0);
+	});
+
+	it('takes the physical gain from the size of the occluder', () => {
+		setSun(A_SUN);
+		setOccluders([EARTH]);
+		setAir(0, [146, 347, 868], 0.0192);
+		setEclipseLeakPhysical(true);
+		evaluateEclipseLeak(ORIGIN, ORIGIN, out);
+		const bend = Math.asin(1 / 60);
+		const gain = (PHYSICAL_LEAK_GAIN * bend) / A_SUN;
+		expect(gain).toBeCloseTo(0.0187, 3);
+		expect(out.x).toBeCloseTo(gain * Math.exp(-146 * bend), 9);
 	});
 
 	it('is 0 when no occluder has air', () => {

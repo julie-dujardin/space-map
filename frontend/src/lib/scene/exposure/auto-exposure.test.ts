@@ -51,6 +51,20 @@ describe('meteredExposure', () => {
 		expect(small * SUNLIT * 0.005).toBeCloseTo(0.18, 9);
 	});
 
+	it('keeps the brightest part of a source larger than the clipped share, by area', () => {
+		const craft = { luminance: SUNLIT, share: 0.1 };
+		const seen = meteredExposure(frame(1000, 0, 0), 'area', 0.01, craft);
+		expect(seen * SUNLIT).toBeCloseTo(0.8, 9);
+		const speck = meteredExposure(frame(1000, 0, 0), 'area', 0.01, { ...craft, share: 0.001 });
+		expect(speck).toBe(NIGHT_EXPOSURE);
+	});
+
+	it('adds a source to the mean light by its share, by flux', () => {
+		const craft = { luminance: SUNLIT, share: 0.1 };
+		const seen = meteredExposure(frame(1000, 0, 0), 'flux', 0.01, craft);
+		expect(seen * SUNLIT * 0.1).toBeCloseTo(0.18, 9);
+	});
+
 	it('goes no lower than the exposure for the disc of the Sun', () => {
 		const least = meteredExposure(frame(1000, 1, 1e15), 'area', 0.01);
 		expect(least * SUN_LUMINANCE).toBeCloseTo(0.8, 9);
