@@ -1278,18 +1278,20 @@ export class StarfieldSystem {
 	/**
 	 * The stars to draw on their own: `stars`, the focused one, the trip ends
 	 * and the hosts of the planets drawn, and `companions`, the other stars of
-	 * the focused system. Each draws at its record's place or on its drawn
-	 * orbit, which is exact where a node's float32 row is not, whatever the
-	 * drawn limit or the budget. Its row in the tree draws nothing meanwhile, so
-	 * it is never drawn twice. A held star on a drawn orbit has no row, and a
-	 * held host takes its point's. A companion takes no floor: it shows the
-	 * light its row would. A galaxy or a star cluster draws once a node that
-	 * holds its row is in, with that row's magnitude and colour. The walk
-	 * loads each box that may hold that row until it finds it.
+	 * the focused system, less the black holes among them. Each draws at its
+	 * record's place or on its drawn orbit, which is exact where a node's
+	 * float32 row is not, whatever the drawn limit or the budget. Its row in
+	 * the tree draws nothing meanwhile, so it is never drawn twice. A held star
+	 * on a drawn orbit has no row, and a held host takes its point's. A
+	 * companion takes no floor: it shows the light its row would. A galaxy or a
+	 * star cluster draws once a node that holds its row is in, with that row's
+	 * magnitude and colour. The walk loads each box that may hold that row
+	 * until it finds it.
 	 */
 	setExactStars(stars: readonly StarAnchor[], companions: readonly StarAnchor[] = []): void {
 		const next = new Map<number, StarAnchor>();
 		for (const star of [...stars, ...companions]) {
+			if (star.holeRsKm !== undefined) continue;
 			if ((star.tree || star.drawnAt) && !next.has(star.id)) next.set(star.id, star);
 		}
 		let changed = false;

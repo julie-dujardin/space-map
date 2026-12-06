@@ -51,6 +51,7 @@ export class ExoplanetSystems {
 	private readonly starSystem: FocusedStarSystem;
 	/** Drawn hosts by camera distance, nearest first. */
 	private drawn: number[] = [];
+	private readonly holeList: StarAnchor[] = [];
 	/** The star whose light falls on the drawn planets; null while none draws
 	 *  as a sphere. */
 	lightStar: string | null = null;
@@ -162,7 +163,8 @@ export class ExoplanetSystems {
 		const add = (anchor: StarAnchor | undefined) => {
 			if (out.length === EXACT_STARS) return;
 			const star = anchor?.drawnAt ? anchor : anchor && this.pointStar(anchor);
-			const drawable = star?.tree || star?.drawnAt;
+			// A black hole draws no star and would take a slot.
+			const drawable = (star?.tree || star?.drawnAt) && star?.holeRsKm === undefined;
 			if (star && drawable && !out.some((s) => s.id === star.id)) out.push(star);
 		};
 		const addStarOf = (body: PositionedBody | undefined) => {
@@ -180,8 +182,24 @@ export class ExoplanetSystems {
 	companions(stars: readonly StarAnchor[]): StarAnchor[] {
 		const taken = new Set(stars.map((star) => star.id));
 		return this.starSystem.stars
-			.filter((star) => (star.tree || star.drawnAt) && !taken.has(star.id))
+			.filter(
+				(star) => (star.tree || star.drawnAt) && star.holeRsKm === undefined && !taken.has(star.id)
+			)
 			.slice(0, EXACT_STARS - stars.length);
+	}
+
+	/** The black holes that can draw: the focused one, and those among the
+	 *  stars of the focused star system. Asked on each frame, so the list is
+	 *  one array, filled again by the next call. */
+	holes(focused: PositionedBody | undefined): readonly StarAnchor[] {
+		const out = this.holeList;
+		out.length = 0;
+		const own = focused?.extrasolar;
+		if (own?.holeRsKm != null) out.push(own);
+		for (const star of this.starSystem.stars) {
+			if (star.holeRsKm != null && star !== own) out.push(star);
+		}
+		return out;
 	}
 
 	/** The star that draws the light of `anchor`. A node and a held star on no

@@ -63,6 +63,12 @@ export interface RenderTierPreset {
 	/** The light Milky Way: the size of its maps, the steps of its march and
 	 *  its target's divisor. */
 	lite: LiteSkyPlan;
+	/** Draw the stars' secondary images about a black hole: a second draw of
+	 *  the star nodes within a few Einstein angles of it. */
+	blackHoleSecondImages: boolean;
+	/** Images of a black hole's disk that draw: the direct one, and with 2 the
+	 *  first of the light that went around the hole. */
+	blackHoleDiskOrders: 1 | 2;
 }
 
 const MB = 1024 * 1024;
@@ -87,7 +93,9 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starFetches: 3,
 		dust: { mode: 'node', nest: 'low', passes: 1 },
 		glow: null,
-		lite: { size: 1024, disc: 24, bulge: 12, volume: 24, divisor: 4 }
+		lite: { size: 1024, disc: 24, bulge: 12, volume: 24, divisor: 4 },
+		blackHoleSecondImages: false,
+		blackHoleDiskOrders: 1
 	},
 	medium: {
 		maxPixelRatio: 1.5,
@@ -108,7 +116,9 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starFetches: 4,
 		dust: { mode: 'map', nest: 'low', passes: 4 },
 		glow: { tier: 'low', divisor: 4, steps: 32, passes: 4, sunSize: 256 },
-		lite: { size: 1024, disc: 40, bulge: 20, volume: 32, divisor: 3 }
+		lite: { size: 1024, disc: 40, bulge: 20, volume: 32, divisor: 3 },
+		blackHoleSecondImages: true,
+		blackHoleDiskOrders: 2
 	},
 	high: {
 		maxPixelRatio: 2,
@@ -129,7 +139,9 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starFetches: 6,
 		dust: { mode: 'map', nest: 'high', passes: 8 },
 		glow: { tier: 'high', divisor: 2, steps: 192, passes: 8, sunSize: 512 },
-		lite: { size: 2048, disc: 64, bulge: 32, volume: 48, divisor: 2 }
+		lite: { size: 2048, disc: 64, bulge: 32, volume: 48, divisor: 2 },
+		blackHoleSecondImages: true,
+		blackHoleDiskOrders: 2
 	}
 };
 

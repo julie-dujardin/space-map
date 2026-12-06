@@ -4,7 +4,6 @@
  * writer; this one only has to agree with the reader.
  */
 
-import { gzipSync } from 'node:zlib';
 import type { CrossId } from '../container';
 
 type Value = number | bigint | string | boolean | CrossId[] | number[] | null;
@@ -220,8 +219,4 @@ export function tileInfoBytes(pixel: number, level: number, table: number): Uint
 	view.setUint8(4, level);
 	view.setUint8(5, table);
 	return info;
-}
-
-export function gzip(payload: Uint8Array): Uint8Array {
-	return gzipSync(payload);
 }

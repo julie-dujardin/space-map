@@ -12,6 +12,7 @@ import type {
 import type { AttitudeTrack } from '#lib/fetch/attitude/track.ts';
 import type { ProbeTrail } from '#lib/fetch/position/probes/trail.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import type { DiskRecord } from '#lib/scene/black-hole/disk.ts';
 import type { Planet, PlanetHost } from '#lib/fetch/extrasolar/planets.ts';
 
 export interface OrbitalElements {
@@ -272,6 +273,11 @@ export interface StarAnchor {
 	 *  take their tiers by it, as a page frames them by it. A star of the focused
 	 *  system on no orbit takes its distance from the centre. */
 	pairAxis?: number;
+	/** Set on a black hole: its Schwarzschild radius in km, null with no mass.
+	 *  It draws as a hole (`scene/black-hole/`), with no sphere, point or light. */
+	holeRsKm?: number | null;
+	/** The disk of a black hole that has one. */
+	holeDisk?: DiskRecord;
 }
 
 /** An object of the extrasolar catalogue — see {@link StarAnchor}. */

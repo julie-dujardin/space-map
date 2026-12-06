@@ -1,5 +1,6 @@
 import { ObjectType, effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
 import { kmToScene, sceneToKm } from '#lib/math/units.ts';
+import { CAMERA_LIMIT_RS } from '#lib/scene/black-hole/hole.ts';
 import type { PerspectiveCamera, Quaternion } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
@@ -63,8 +64,15 @@ const CLEARANCE_PER_TEXEL = 300;
  *  under a moon's 1 km. */
 const MAX_CLEARANCE_RADII = 0.25;
 
+/** The radius in km that the camera keeps off `body`: its horizon for a black
+ *  hole, else its measured or nominal radius. */
+export function cameraRadiusKm(body: PositionedBody): number {
+	return body.extrasolar?.holeRsKm || effectiveRadiusKm(body.data);
+}
+
 /**
- * Surface clearance in km for a body: its type's, capped at a share of its
+ * Surface clearance in km for a body. A black hole's puts the camera at
+ * `CAMERA_LIMIT_RS`. Any other body has its type's, capped at a share of its
  * radius so max zoom-in stays proportional to real size.
  *
  * Maps finer than that let the camera down until their finest pixel spans a
@@ -72,6 +80,8 @@ const MAX_CLEARANCE_RADII = 0.25;
  * to place.
  */
 export function surfaceClearanceKm(body: PositionedBody, finestTexelKm?: number): number {
+	const rsKm = body.extrasolar?.holeRsKm;
+	if (rsKm) return (CAMERA_LIMIT_RS - 1) * rsKm;
 	const typical = Math.min(
 		SURFACE_CLEARANCE_KM[body.data.objectType] ?? Infinity,
 		effectiveRadiusKm(body.data) * MAX_CLEARANCE_RADII
@@ -115,7 +125,7 @@ export function reliefRadiiKm(bo: BodyObjects): { min: number; max: number } | u
  *  three, else its quoted radius. */
 export function smallestRadiusKm(bo: BodyObjects): number {
 	const axes = bo.semiAxesScene;
-	return axes ? sceneToKm(Math.min(...axes)) : effectiveRadiusKm(bo.body.data);
+	return axes ? sceneToKm(Math.min(...axes)) : cameraRadiusKm(bo.body);
 }
 
 /** Closest the orbit controls may bring the camera to a focus with no body: it
@@ -132,9 +142,7 @@ export function minCameraDistance(
 	minRadiusKm?: number,
 	finestTexelKm?: number
 ): number {
-	return kmToScene(
-		(minRadiusKm ?? effectiveRadiusKm(body.data)) + surfaceClearanceKm(body, finestTexelKm)
-	);
+	return kmToScene((minRadiusKm ?? cameraRadiusKm(body)) + surfaceClearanceKm(body, finestTexelKm));
 }
 
 /**

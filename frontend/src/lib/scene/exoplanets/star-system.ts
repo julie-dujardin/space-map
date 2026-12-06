@@ -33,6 +33,7 @@ import {
 	isPlace,
 	memberIds,
 	placeRoot,
+	type ExtrasolarLookup,
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
 import type { PlanetIndex } from '#lib/fetch/extrasolar/planets.ts';
@@ -121,14 +122,17 @@ export const PLACE_MEMBERS = EXTRASOLAR_KEPT / 2;
 /** The rows of the system of `root` and the pairs in them. A galaxy, a
  *  cluster or a group is a system of its members, with no pairs. The galaxy
  *  of the Sun draws no members. The view is inside it, and its clusters draw
- *  already. */
-export async function loadStarSystem(root: number): Promise<StarSystemPlan> {
-	const found = await extrasolarLookup.lookup(root);
+ *  already. The rows come from `lookup`: the page's by default. */
+export async function loadStarSystem(
+	root: number,
+	lookup: Pick<ExtrasolarLookup, 'lookup' | 'live'> = extrasolarLookup
+): Promise<StarSystemPlan> {
+	const found = await lookup.lookup(root);
 	if (found.kind === 'live' && isPlace(found.record)) {
 		const home = (await homeGalaxyId()) === root;
 		return placePlan(found.record, home ? [] : memberIds(found.record).slice(0, PLACE_MEMBERS));
 	}
-	const rows = await loadSystemNodes(root);
+	const rows = await loadSystemNodes(root, lookup);
 	const nodes = new Map(rows.map((node) => [node.id, node]));
 	const points = systemPointIds(rows[0]?.tree ?? [], rows);
 	const pairs = drawnPairs(nodes);
@@ -174,18 +178,22 @@ function samePlace(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
 }
 
 /**
- * Hold the bodies of a plan, and give them what a page and a drawn star need
- * from the System rows. A drawn pair with a member that has no body or no place
- * leaves the plan, and so does a held host with no body or whose point has no
- * row. `index` names the hosts. Each call gives the values again, because a
- * body that left the LRU comes back with the values of its record.
+ * Hold the bodies of a plan from the records of `lookup` (the page's by
+ * default), and give them what a page and a drawn star need from the System
+ * rows. A drawn pair with a member that has no body or no place leaves the
+ * plan, and so does a held host with no body or whose point has no row.
+ * `index` names the hosts. Each call gives the values again, because a body
+ * that left the LRU comes back with the values of its record.
  */
 export async function holdStarSystem(
 	ctx: ContextManager,
 	plan: StarSystemPlan,
-	index: Pick<PlanetIndex, 'host'> | null = null
+	index: Pick<PlanetIndex, 'host'> | null = null,
+	lookup?: Pick<ExtrasolarLookup, 'lookup' | 'live'>
 ): Promise<StarSystemPlan> {
-	await Promise.all(plan.ids.map((id) => ensureExtrasolarBody(ctx, extrasolarObjectId(id))));
+	await Promise.all(
+		plan.ids.map((id) => ensureExtrasolarBody(ctx, extrasolarObjectId(id), lookup))
+	);
 	const anchor = (id: number) => ctx.getBody(extrasolarObjectId(id))?.extrasolar;
 	const placeOf = (id: number): Vec3 | null =>
 		nodePlace(id, plan.pairs, (at) => anchor(at)?.scene ?? null);
@@ -210,7 +218,7 @@ export async function holdStarSystem(
 	}
 	const named = heldHosts(plan.nodes, pairs, (id) => index?.host(id) !== undefined);
 	await Promise.all(
-		[...named.values()].map((id) => ensureExtrasolarBody(ctx, extrasolarObjectId(id)))
+		[...named.values()].map((id) => ensureExtrasolarBody(ctx, extrasolarObjectId(id), lookup))
 	);
 	const hosts = new Map<number, number>();
 	for (const [point, host] of named) {
@@ -236,7 +244,8 @@ function takeOver(star: PositionedBody, point: StarAnchor, values: HeldStarValue
 
 /** A held star that draws on its own: `absMag` of light, the colour of
  *  `teff`, else `colour`, and its sphere. It takes its radius only here, so
- *  the camera never frames a sphere that does not draw. */
+ *  the camera never frames a sphere that does not draw. A black hole has no
+ *  sphere. */
 function drawHeld(
 	star: PositionedBody,
 	absMag: number | null,
@@ -247,7 +256,7 @@ function drawHeld(
 	anchor.absMag = absMag;
 	anchor.teff = teff;
 	anchor.colour = teff === null ? colour : bpRpFromTeff(teff);
-	anchor.radiusKm = starRadiusKm(anchor.record.metadata);
+	anchor.radiusKm = anchor.holeRsKm === undefined ? starRadiusKm(anchor.record.metadata) : null;
 	star.data.radiusKm = anchor.radiusKm ?? NaN;
 }
 
@@ -259,9 +268,10 @@ function absoluteAt(node: SystemNode, apparent: number | null): number | null {
 
 /** The light, colour and size of the two members of a pair. A point splits
  *  its light over all its stars but the dark ones, which draw at the limit:
- *  a black hole's mass would take all of it. The result is the share of a
- *  point's light that its stars on no orbit keep. `insidePoints` holds the
- *  absolute G of each node inside a point, which its stars split. */
+ *  a black hole's mass would take all of it. A member is dark by its row, or
+ *  by its class of black hole. The result is the share of a point's light
+ *  that its stars on no orbit keep. `insidePoints` holds the absolute G of
+ *  each node inside a point, which its stars split. */
 function describeMembers(
 	ctx: ContextManager,
 	plan: StarSystemPlan,
@@ -282,7 +292,8 @@ function describeMembers(
 	});
 	const total = node.point ? (primary?.absMag ?? null) : (insidePoints.get(node.id) ?? null);
 	const masses = members.map((m, i) => values[i]?.mass ?? m.mass);
-	const lit = members.flatMap((_, i) => (values[i]?.dark ? [] : [i]));
+	const isHole = (id: number | null) => id !== null && body(id)?.extrasolar?.holeRsKm !== undefined;
+	const lit = members.flatMap((m, i) => (values[i]?.dark || isHole(m.id) ? [] : [i]));
 	const split = inPoint
 		? splitLight(
 				total,

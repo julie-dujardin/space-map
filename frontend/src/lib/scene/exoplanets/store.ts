@@ -176,6 +176,8 @@ export class ExoplanetStore {
 	 *  once its system and its place are in. The plane is the planet's own, else
 	 *  the plane of the node's pair, else that of the star's outermost orbit. */
 	view(objectId: string): SystemView | null {
+		// A black hole frames itself (`extrasolarView`), not its pair.
+		if (this.ctx.getBody(objectId)?.extrasolar?.holeRsKm) return null;
 		const frame = this.frameOf(objectId);
 		return frame && systemView(frame.at, frame.normal ?? [0, 1, 0], frame.outer || NO_ORBIT_AU);
 	}

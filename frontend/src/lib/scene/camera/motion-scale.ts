@@ -1,9 +1,9 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
-import { effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
+import type { PositionedBody } from '#lib/types/objects.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import { isModelBearing } from '#lib/scene/objects/body/model.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
-import { surfaceClearanceKm } from '#lib/scene/visibility/camera-limits.ts';
+import { cameraRadiusKm, surfaceClearanceKm } from '#lib/scene/visibility/camera-limits.ts';
 
 /** Floor on {@link MotionScale.translate} where no focused surface sets one:
  *  the surface clamp can seat the camera on the ground, where an unfloored
@@ -59,7 +59,8 @@ export interface MotionScale {
  * nears.
  *
  * `rotate` keeps the ground under a drag moving 1:1 with the pointer, up to
- * three's own rate: a body small on screen is swung round, not tracked.
+ * three's own rate: a body small on screen is swung round, not tracked. A
+ * black hole has no ground to track, and turns at three's rate.
  *
  * Both read the drawn ground, which can sit kilometres off the body's sphere,
  * and never less than the clearance the clamps keep, where a gesture would
@@ -79,7 +80,7 @@ export function cameraMotionScale(
 	if (!(orbitRadius > 0)) return { rotate: 1, translate: 1 };
 
 	const sized = isModelBearing(focused) ? undefined : focused;
-	const focusRadius = sized ? kmToScene(effectiveRadiusKm(sized.data)) : 0;
+	const focusRadius = sized ? kmToScene(cameraRadiusKm(sized)) : 0;
 	const floor = focusRadius > 0 ? kmToScene(ground.clearanceKm(sized!)) : 0;
 
 	let clearance = orbitRadius;
@@ -87,7 +88,7 @@ export function cameraMotionScale(
 	for (const body of [sized, parent]) {
 		const at = body?.position;
 		if (!body || !at) continue;
-		if (!(effectiveRadiusKm(body.data) > 0)) continue;
+		if (!(cameraRadiusKm(body) > 0)) continue;
 		_toCamera.set(
 			position.x - (at[0] - focusTruePos[0]),
 			position.y - (at[1] - focusTruePos[1]),
@@ -95,8 +96,7 @@ export function cameraMotionScale(
 		);
 		const dist = _toCamera.length();
 		const groundKm =
-			(dist > 0 && ground.radiusKm(body, _toCamera.divideScalar(dist))) ||
-			effectiveRadiusKm(body.data);
+			(dist > 0 && ground.radiusKm(body, _toCamera.divideScalar(dist))) || cameraRadiusKm(body);
 		const above = dist - kmToScene(groundKm);
 		if (body === sized) height = Math.max(above, floor);
 		clearance = Math.min(clearance, body === sized ? height : above);
@@ -105,7 +105,8 @@ export function cameraMotionScale(
 	// The focused body alone drives the rotation: it is the one centred on the
 	// orbit target, so its surface is what the drag actually tracks.
 	const halfFovTan = Math.tan(MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
-	const rotate = focusRadius > 0 ? (height * halfFovTan) / (Math.PI * focusRadius) : 1;
+	const tracked = focusRadius > 0 && !sized?.extrasolar?.holeRsKm;
+	const rotate = tracked ? (height * halfFovTan) / (Math.PI * focusRadius) : 1;
 	const minTranslate =
 		floor > 0 ? Math.min(MIN_TRANSLATE_SCALE, floor / orbitRadius) : MIN_TRANSLATE_SCALE;
 

@@ -75,6 +75,8 @@ import type { MilkyWayGlow } from './glow/milky-way';
 import { LiteGalaxySky } from './galaxy-lite/lite-sky';
 import { StarlessSky } from './glow/starless';
 import { StarfieldSystem } from './starfield/starfield';
+import { deflectionFormat } from './black-hole/deflection-table';
+import { BlackHoleLayer } from './black-hole/layer';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { ExoplanetSystems } from '#lib/scene/exoplanets/systems.ts';
 import { systemShown } from './visibility/system-fade';
@@ -202,6 +204,7 @@ import {
 	LANDED_KEEP_AWAY_KM,
 	POINT_MIN_DISTANCE,
 	minCameraDistance,
+	cameraRadiusKm,
 	clampCameraOutsideBody,
 	clampCameraToLimits,
 	finestTexelKm,
@@ -311,6 +314,7 @@ export class SceneRenderer {
 	private pointClouds!: PointCloudSystem;
 	/** @internal The stars of the Milky Way render tree. */
 	readonly starfield: StarfieldSystem;
+	private readonly blackHole: BlackHoleLayer;
 	private readonly constellations: ConstellationSystem;
 	/** The planetary system of another star that draws. */
 	private readonly exoplanetSystems: ExoplanetSystems;
@@ -671,6 +675,11 @@ export class SceneRenderer {
 			this.pointClouds.pickRegistry,
 			dust,
 			this.makeGlow(dust)
+		);
+		this.blackHole = new BlackHoleLayer(
+			this.scene,
+			this.starfield,
+			deflectionFormat(this.renderer.extensions.has('OES_texture_float_linear'))
 		);
 		this.constellations = new ConstellationSystem(
 			ctx,
@@ -1614,6 +1623,15 @@ export class SceneRenderer {
 		const focusedStar = this.focusController.current;
 		const exactStars = this.exoplanetSystems.exactStars(focusedStar, this.travelPath.endIds);
 		this.starfield.setExactStars(exactStars, this.exoplanetSystems.companions(exactStars));
+		this.blackHole.update(
+			this.exoplanetSystems.holes(focusedStar),
+			focusedStar?.extrasolar,
+			this.camera,
+			this.focus.focusTruePos,
+			this.viewportH * this.renderer.getPixelRatio(),
+			this.tier.blackHoleSecondImages,
+			this.tier.blackHoleDiskOrders
+		);
 		this.starfield.update(
 			this.camera,
 			this.focus.focusTruePos,
@@ -1622,6 +1640,8 @@ export class SceneRenderer {
 			nowMs,
 			this.viewportH
 		);
+		// After the starfield's update, which can free the glow that the hole lensed.
+		this.blackHole.updateSky(this.camera, this.viewportH * this.renderer.getPixelRatio());
 		this.galaxyDiscs?.update(this.camera, this.focus.focusTruePos, this.viewportH, nowMs);
 		this.constellations.update(
 			this.camera,
@@ -2679,7 +2699,7 @@ export class SceneRenderer {
 		if (!body) return null;
 		const down = _groundDir.copy(this.controls.orbitPosition).normalize();
 		return {
-			groundKm: this.motionGround.radiusKm(body, down) ?? effectiveRadiusKm(body.data),
+			groundKm: this.motionGround.radiusKm(body, down) ?? cameraRadiusKm(body),
 			clearanceKm: this.motionGround.clearanceKm(body)
 		};
 	}
@@ -3692,6 +3712,7 @@ export class SceneRenderer {
 		// Worker pool + cloud buffers — the biggest per-navigation leak.
 		this.pointClouds.dispose();
 		this.galaxyDiscs?.dispose();
+		this.blackHole.dispose();
 		this.starfield.dispose();
 		this.constellations.dispose();
 		// renderer.dispose() frees only its own caches, not our geometries/

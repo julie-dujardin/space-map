@@ -339,6 +339,22 @@ describe('holdStarSystem', () => {
 		expect(b.absMag).toBeNull();
 	});
 
+	it('gives a member classed a black hole no light and no sphere, whatever its row', async () => {
+		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		const hole = bodies[2].extrasolar!;
+		hole.holeRsKm = 26.6;
+		sized(bodies[2], { solar: 1 } as StarRadius);
+		const nodes = pointPair();
+		nodes.set(HELD_B, held(HELD_B, { mass: 9 }));
+		const plan = planOf(nodes, [POINT]);
+		await holdStarSystem(scene(bodies, plan).ctx, plan);
+		const [, a, b] = bodies.map((star) => star.extrasolar!);
+		expect(a.absMag).toBeCloseTo(5, 12);
+		expect(b.absMag).toBeNull();
+		expect(b.radiusKm).toBeNull();
+		expect(bodies[2].data.radiusKm).toBeNaN();
+	});
+
 	it('keeps no light in a point of two', async () => {
 		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
 		const plan = planOf(pointPair(), [POINT]);

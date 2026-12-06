@@ -15,6 +15,9 @@ import { GALAXY_TREE, MILKY_WAY_TREE } from '#lib/fetch/extrasolar/files.ts';
 import { clusterRow, clusterSize } from '#lib/fetch/extrasolar/clusters.ts';
 import { groupSize } from '#lib/fetch/extrasolar/groups.ts';
 import { cartesianToSpherical } from '#lib/math/spherical.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { holeDisk } from '#lib/scene/black-hole/disk.ts';
+import { HOLE_VIEW_RS, holeRsKm } from '#lib/scene/black-hole/hole.ts';
 import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
 import { planeView } from '#lib/scene/exoplanets/view.ts';
 import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
@@ -48,16 +51,18 @@ const GROUP_FRAMES = 3;
 const GROUP_SIZE = 1e6;
 
 /** The camera place that frames an extrasolar object with no planetary system
- *  to show. A star has a distance only. A galaxy is seen from above the
- *  Galactic plane, the one plane of a disc that the scene knows. A star
- *  cluster is framed by its size, and a group of galaxies by its size from the
- *  side of the Sun, so that its members spread out as the sky shows them. */
+ *  to show. A star has a distance only. A black hole is seen from where its
+ *  shadow is a disc. A galaxy is seen from above the Galactic plane, the one
+ *  plane of a disc that the scene knows. A star cluster is framed by its
+ *  size, and a group of galaxies by its size from the side of the Sun, so
+ *  that its members spread out as the sky shows them. */
 export function extrasolarView(body: PositionedBody): {
 	distance: number;
 	latitude?: number;
 	longitude?: number;
 } {
 	const extrasolar = body.extrasolar;
+	if (extrasolar?.holeRsKm) return { distance: kmToScene(HOLE_VIEW_RS * extrasolar.holeRsKm) };
 	const scene = extrasolar?.scene;
 	if (!extrasolar || !scene) return { distance: STAR_VIEW_DISTANCE };
 	const { record } = extrasolar;
@@ -79,15 +84,16 @@ export function extrasolarView(body: PositionedBody): {
 }
 
 /** The starfield draws extrasolar bodies at their catalogue positions. A
- *  resolved system or a held star has a place but no point, so it draws
- *  nothing, and has no radius for the camera to frame: a held star takes its
- *  radius where its system draws it (`holdStarSystem`). A galaxy or a star
- *  cluster is at its adopted distance, and its point is its row of a render
- *  tree, found by place and class: a cluster of the galaxy `homeGalaxy` (the
- *  export's Milky Way), or of none, in the stars' tree, any other in the
- *  galaxies'. A group of galaxies is at its adopted distance too, but no tree
- *  draws it: its members are its light. The Metadata row gives the radius and
- *  says whether the object bundles hold a localized entry. */
+ *  resolved system, a held star or a black hole of any home table has a place
+ *  but no point, so it draws nothing, and has no radius for the camera to
+ *  frame: a held star takes its radius where its system draws it
+ *  (`holdStarSystem`). A galaxy or a star cluster is at its adopted distance,
+ *  and its point is its row of a render tree, found by place and class: a
+ *  cluster of the galaxy `homeGalaxy` (the export's Milky Way), or of none, in
+ *  the stars' tree, any other in the galaxies'. A group of galaxies is at its
+ *  adopted distance too, but no tree draws it: its members are its light. The
+ *  Metadata row gives the radius and says whether the object bundles hold a
+ *  localized entry. */
 export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null): PositionedBody {
 	const home = homeRow(record);
 	const orbit = astrometricOrbit(record);
@@ -104,7 +110,9 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 	const group = record.home === GALAXY_GROUP_SLUG;
 	const star = home !== null && rowClass === undefined && !group;
 	const place = home && (star ? starPlace(home, orbit) : adoptedPlace(home));
-	const pointless = record.home === SYSTEM_SLUG || group;
+	const hole = holeRsKm(record);
+	const disk = holeDisk(record);
+	const pointless = record.home === SYSTEM_SLUG || group || hole !== undefined;
 	const radiusKm = pointless || rowClass !== undefined ? null : starRadiusKm(record.metadata);
 	const data: BodyData = {
 		id: extrasolarObjectId(record.id),
@@ -133,12 +141,14 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			record,
 			scene: place?.scene ?? null,
 			tree: pointless ? null : (place?.tree ?? null),
-			absMag: star ? drawnAbsoluteG(home, orbit) : null,
+			absMag: star && hole === undefined ? drawnAbsoluteG(home, orbit) : null,
 			...(rowClass && { rowClass, rowTree }),
 			point: pointOf(record),
 			colour: star ? renderBpRp(home) : null,
 			radiusKm,
-			teff: star ? starTeff(home) : null
+			teff: star ? starTeff(home) : null,
+			...(hole === undefined ? {} : { holeRsKm: hole }),
+			...(hole && disk ? { holeDisk: disk } : {})
 		}
 	};
 }
