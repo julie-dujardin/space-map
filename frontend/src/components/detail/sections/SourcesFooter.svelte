@@ -200,6 +200,9 @@
 		// tide that heats it.
 		for (const source of global?.activity?.sources ?? []) addWork(source);
 
+		for (const age of global?.ages ?? [])
+			for (const work of age.references) addWork({ ...work, note: m.body_age() });
+
 		// Where the class itself came from. Ids, not citations — see
 		// `#lib/credits/taxonomy-sources.ts`.
 		for (const id of global?.interior?.taxonomy_sources ?? []) {

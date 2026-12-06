@@ -6,6 +6,7 @@
 	import Rings from '../../sections/Rings.svelte';
 	import Orbital from '../../sections/Orbital.svelte';
 	import BinarySystem from '../../sections/BinarySystem.svelte';
+	import Ages from '../../sections/Ages.svelte';
 	import Discovery from '../../sections/Discovery.svelte';
 	import Mission from '../../sections/Mission.svelte';
 	import type { OrbitalElements, PositionedBody } from '#lib/types/objects.ts';
@@ -36,5 +37,6 @@
 	{jd}
 />
 <BinarySystem global={data?.global ?? null} />
+<Ages global={data?.global ?? null} />
 <Discovery global={data?.global ?? null} localized={data?.localized ?? null} />
 <Mission global={data?.global ?? null} localized={data?.localized ?? null} />

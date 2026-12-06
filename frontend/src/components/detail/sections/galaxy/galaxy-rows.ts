@@ -30,16 +30,12 @@ import {
 	compactRounds,
 	errorDecimals,
 	formatAtLeast,
-	formatMeasuredQuantity,
 	formatNumber,
-	formatSpan,
-	fractionDigits,
 	isolatedQuantity,
-	powerOfTen,
-	scientificNotation,
 	sigFigures,
 	type Parts
 } from '#lib/format/quantities.ts';
+import { published, written, type Quantity, type Written } from '#lib/format/published.ts';
 import {
 	ageReading,
 	COMPACT_COUNT,
@@ -64,9 +60,6 @@ import {
 	type StarSection
 } from '../star/star-rows';
 
-/** Significant figures of a power of ten that has no bounds. */
-const POWER_DIGITS = 3;
-
 /** What the panel reads of a galaxy's object entry. */
 export type GalaxyEntry = Pick<GlobalObjectData, 'references' | 'facts'>;
 
@@ -77,45 +70,6 @@ export const HOME_GALAXY_TILES = [
 	CAT_STAR_SYSTEMS,
 	CAT_PLANETARY_SYSTEMS
 ];
-
-/** How a quantity is written: one figure of it, and a value with its bounds. */
-interface Quantity {
-	figure(value: number): Parts;
-	reading(value: BoundedValue): string;
-}
-
-/** A product or a difference of published figures, without its float residue. */
-function exact(value: number): number {
-	return Number(value.toPrecision(12));
-}
-
-/** A value at the decimals that its paper prints, in the paper's unit. With
- *  `power`, as multiples of the power of ten of the value. */
-function published(unit: string, power = false): Quantity {
-	const figure = (value: number): Parts => ({
-		value: power ? scientificNotation(value, POWER_DIGITS) : sigFigures(value),
-		unit
-	});
-	return {
-		figure,
-		reading: ({ value, lower, upper }) => {
-			if (lower === null || upper === null) return isolatedQuantity(figure(value));
-			const exponent = power ? powerOfTen(value, POWER_DIGITS) : undefined;
-			const scale = 10 ** -(exponent ?? 0);
-			const upperError = exact(upper - value);
-			const lowerError = exact(value - lower);
-			const decimals = [value, upperError, lowerError].map((n) => fractionDigits(exact(n * scale)));
-			return formatMeasuredQuantity({
-				value,
-				upperError,
-				lowerError,
-				unit,
-				power: exponent,
-				publishedDecimals: Math.max(...decimals)
-			});
-		}
-	};
-}
 
 /** A length that its paper gives in parsecs, in light years, in `unit`. */
 function lightYears(unit: string): Quantity {
@@ -156,22 +110,6 @@ function count(): Quantity {
 function compactCount(long = false): Quantity {
 	const figure = (value: number) => compactParts(value, { long });
 	return { figure, reading: ({ value }) => isolatedQuantity(figure(value)) };
-}
-
-/** A fact in a given quantity. */
-type Written = (quantity: Quantity) => string;
-
-/** How a fact is written: a value with its bounds, a range, or a lower limit.
- *  Null for a fact with neither a value nor a lower bound. */
-function written({ value, lower, upper }: GalaxyFact): Written | null {
-	if (value !== undefined) {
-		return (quantity) => quantity.reading({ value, lower: lower ?? null, upper: upper ?? null });
-	}
-	if (lower === undefined) return null;
-	if (upper === undefined) {
-		return (quantity) => formatAtLeast(isolatedQuantity(quantity.figure(lower)));
-	}
-	return (quantity) => formatSpan(quantity.figure(lower), quantity.figure(upper));
 }
 
 /** The value of a fact and its tooltip. */

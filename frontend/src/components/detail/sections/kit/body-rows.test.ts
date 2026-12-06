@@ -2,9 +2,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
-import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import type { BodyAge, GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { ltrIsolate, quantityIsolate } from '#lib/format/bidi.ts';
 import {
+	ageRows,
 	binarySystemMass,
 	binarySystemMassNote,
 	densityRow,
@@ -133,5 +134,78 @@ describe('binarySystemMass', () => {
 			johnston: { mass: pair, mass_nominal: true }
 		});
 		expect(binarySystemMassNote(fitted)).toBeUndefined();
+	});
+});
+
+describe('ageRows', () => {
+	const age = (fields: Partial<BodyAge>): BodyAge => ({
+		kind: 'formation',
+		frame: 'before_present',
+		unit: 'Gyr',
+		references: [],
+		...fields
+	});
+	const shown = (...ages: BodyAge[]) => ageRows(ages).map((r) => [r.label, plain(r.value)]);
+
+	it('writes a value with its bounds at the decimals of the paper', () => {
+		const sun = age({ unit: 'Myr', value: 4567.35, lower: 4567.07, upper: 4567.63 });
+		expect(shown(sun)).toEqual([['Formed', '4,567.35 ± 0.28 Ma']]);
+	});
+
+	it('writes a range, a lower limit and an upper limit as such', () => {
+		expect(
+			shown(
+				age({ lower: 4.43, upper: 4.53 }),
+				age({ kind: 'oldest_surface', lower: 4 }),
+				age({ kind: 'surface', unit: 'Myr', upper: 100 })
+			)
+		).toEqual([
+			['Formed', '4.43–4.53 Ga'],
+			['Oldest terrain', '≥ 4 Ga'],
+			['Surface age', '< 100 Ma']
+		]);
+	});
+
+	it('keeps a time after the CAIs in that frame', () => {
+		const [core, half] = ageRows([
+			age({ kind: 'core_formation', frame: 'after_cais', unit: 'Myr', lower: 34 }),
+			age({
+				kind: 'accretion_midpoint',
+				frame: 'after_cais',
+				unit: 'Myr',
+				value: 1.8,
+				lower: 0.8,
+				upper: 2.7
+			})
+		]);
+		expect([core.label, plain(core.value)]).toEqual(['Core formed', '≥ 34 Myr after CAIs']);
+		expect(plain(half.value)).toBe('1.8 Myr (0.8–2.7 Myr) after CAIs');
+		expect(core.valueTooltip).toContain('CAIs');
+	});
+
+	it('gives an age before present no note on the CAIs', () => {
+		expect(ageRows([age({ value: 4.5 })])[0].valueTooltip).toBeUndefined();
+	});
+
+	it('names the feature that a surface age is of', () => {
+		const lofn = age({ kind: 'surface', value: 2, feature: 'Lofn' });
+		expect(shown(lofn)).toEqual([['Surface age (Lofn)', '2 Ga']]);
+	});
+
+	it('says what a surface age and a ring exposure age are, and not what a formation is', () => {
+		const [surface, rings, formed] = ageRows([
+			age({ kind: 'surface', value: 2 }),
+			age({ kind: 'ring_exposure', unit: 'Myr', upper: 400 }),
+			age({ value: 4.55 })
+		]);
+		expect(surface.tooltip).toContain('Crater retention age');
+		expect(rings.label).toBe('Ring exposure age');
+		expect(rings.tooltip).toContain('micrometeoroid');
+		expect(formed.tooltip).toBeUndefined();
+	});
+
+	it('drops an age of a kind that the app does not know, and one with no figure', () => {
+		expect(ageRows([age({ kind: 'collision' as BodyAge['kind'], value: 1 }), age({})])).toEqual([]);
+		expect(ageRows(undefined)).toEqual([]);
 	});
 });

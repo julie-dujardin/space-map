@@ -4,7 +4,13 @@
  * are the system's: a reader would take them for the body's.
  */
 import * as m from '#lib/paraglide/messages.js';
-import type { GlobalObjectData, QuantityWithUnit } from '#lib/fetch/objects/object-data.ts';
+import type {
+	BodyAge,
+	BodyAgeKind,
+	GlobalObjectData,
+	QuantityWithUnit
+} from '#lib/fetch/objects/object-data.ts';
+import { published, written } from '#lib/format/published.ts';
 import { densityReading, massReading } from '#lib/format/readings.ts';
 
 export interface BodyValueRow {
@@ -64,4 +70,53 @@ export function densityRow(global: GlobalObjectData | null): BodyValueRow | null
 		valueTooltip: tooltip,
 		note: nominalNote(global?.mean_density_nominal)
 	};
+}
+
+/** The label of each kind of age, and what the label means where it does not
+ *  say. */
+const AGE_KINDS: Record<BodyAgeKind, { label: () => string; definition?: () => string }> = {
+	formation: { label: m.body_age_formation },
+	accretion_midpoint: { label: m.body_age_accretion_midpoint },
+	core_formation: { label: m.body_age_core_formation },
+	differentiation: { label: m.body_age_differentiation },
+	surface: { label: m.activity_surface_age, definition: m.body_age_surface_definition },
+	oldest_surface: {
+		label: m.body_age_oldest_surface,
+		definition: m.body_age_surface_definition
+	},
+	ring_exposure: {
+		label: m.body_age_ring_exposure,
+		definition: m.body_age_ring_exposure_definition
+	},
+	parent_body_accretion: {
+		label: m.body_age_parent_body_accretion,
+		definition: m.body_age_parent_body_definition
+	}
+};
+
+/** The symbol of an age's unit: an age before present, or a span of time. */
+const AGE_UNITS = {
+	before_present: { Gyr: m.symbol_gigaannum, Myr: m.symbol_megaannum },
+	after_cais: { Gyr: m.symbol_gigayear, Myr: m.symbol_megayear }
+};
+
+/** The published ages of a body, each under the name of what it dates and
+ *  in the frame of its paper. */
+export function ageRows(ages: readonly BodyAge[] | undefined): BodyValueRow[] {
+	return (ages ?? []).flatMap((age) => {
+		// An export newer than the app can name a kind that has no label here.
+		const kind = AGE_KINDS[age.kind] as (typeof AGE_KINDS)[BodyAgeKind] | undefined;
+		const write = written(age);
+		if (!kind || !write) return [];
+		const figure = write(published(AGE_UNITS[age.frame][age.unit]()));
+		const afterCais = age.frame === 'after_cais';
+		return [
+			{
+				label: age.feature ? m.body_age_surface_of({ feature: age.feature }) : kind.label(),
+				tooltip: kind.definition?.(),
+				value: afterCais ? m.body_age_after_cais({ age: figure }) : figure,
+				valueTooltip: afterCais ? m.body_age_cais_definition() : undefined
+			}
+		];
+	});
 }

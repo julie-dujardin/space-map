@@ -90,6 +90,7 @@ export type ReferenceSection =
 	| 'ring_references'
 	| 'interior_references'
 	| 'activity_references'
+	| 'age_references'
 	| 'temperature_references'
 	| 'radiation_references'
 	| 'spacecraft_references'
@@ -108,6 +109,7 @@ export const REFERENCE_SECTIONS = [
 	{ key: 'orientation_references', label: m.attribution_section_rotation },
 	{ key: 'interior_references', label: m.attribution_section_interiors },
 	{ key: 'activity_references', label: m.attribution_section_activity },
+	{ key: 'age_references', label: m.attribution_section_ages },
 	{ key: 'temperature_references', label: m.attribution_section_temperatures },
 	{ key: 'radiation_references', label: m.attribution_section_radiation },
 	{ key: 'spacecraft_references', label: m.attribution_section_spacecraft },

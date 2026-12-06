@@ -539,15 +539,41 @@ export interface ValueReference {
 	url: string;
 }
 
-/** A value of a galaxy that no table holds. `lower` alone is a lower limit.
- *  Both bounds and no `value` are a range. */
-export interface GalaxyFact {
+/** A value that a paper gives. One bound alone is a limit. Both bounds and no
+ *  `value` are a range. */
+export interface PublishedValue {
 	value?: number;
 	lower?: number;
 	upper?: number;
+}
+
+/** A value of a galaxy that no table holds. */
+export interface GalaxyFact extends PublishedValue {
 	/** The export works the value out from the values of `references`. */
 	estimate?: true;
 	references: ValueReference[];
+}
+
+/** What an age of a body dates (`docs/export-format/objects.md`). */
+export type BodyAgeKind =
+	| 'formation'
+	| 'accretion_midpoint'
+	| 'core_formation'
+	| 'differentiation'
+	| 'surface'
+	| 'oldest_surface'
+	| 'ring_exposure'
+	| 'parent_body_accretion';
+
+/** A published age of a body, in `unit`. */
+export interface BodyAge extends PublishedValue {
+	kind: BodyAgeKind;
+	/** Before present, or after the calcium–aluminium-rich inclusions formed. */
+	frame: 'before_present' | 'after_cais';
+	unit: 'Gyr' | 'Myr';
+	/** `surface` only: the IAU name of the feature that the age is of. */
+	feature?: string;
+	references: { title: string; url: string }[];
 }
 
 export interface GlobalObjectData extends BodyMassFields {
@@ -624,6 +650,8 @@ export interface GlobalObjectData extends BodyMassFields {
 	/** Galaxies: the values that no table holds, by name
 	 *  (`docs/export-format/objects.md`). */
 	facts?: Partial<Record<string, GalaxyFact>>;
+	/** Published ages of the body, each of what its `kind` dates. */
+	ages?: BodyAge[];
 	/** System-wide figures for the Rings tab's stat cards. Not to be confused
 	 *  with the *localized* `ring_system`, which is the "Rings of X" article. */
 	ring_stats?: RingStats;
@@ -1214,7 +1242,6 @@ export interface Volcanism {
 	/** Years before present. What separates "extinct" from "dormant", and the
 	 *  number the argument is usually about. */
 	youngest_activity_years?: Measurement;
-	surface_age_years?: Measurement;
 	/** Provenance metadata; nothing renders it yet. */
 	note?: string;
 }

@@ -112,7 +112,6 @@
 			ageParts,
 			ageNote
 		),
-		measured(m.activity_surface_age, (a) => a.volcanism?.surface_age_years, ageParts, ageNote),
 		// Kilometres of lost radius, not a rate — the only row the measurement
 		// formatter has nothing to add to.
 		{
