@@ -130,9 +130,6 @@ class Volcanism(NamedTuple):
     # Age of the youngest dated activity, years before present — separates
     # "extinct" from "dormant", usually the number the argument is about.
     youngest_activity_years: Measurement | None = None
-    # Mean crater-retention age of the surface, years — how long since the
-    # last volcanic resurfacing.
-    surface_age_years: Measurement | None = None
     note: str | None = None
 
 

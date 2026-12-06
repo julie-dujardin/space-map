@@ -70,6 +70,7 @@ interface Credits {
   temperature_references: Array<Reference>; // measured temperatures + core estimates
   interior_references: Array<Reference>;    // gravity/seismic/meteorite work behind the interior blocks
   activity_references: Array<Reference>;    // volcanism, tectonics, tidal heating and planetary magnetism
+  age_references: Array<Reference>;         // papers behind the ages of the bodies (`constants/body_ages.py`); `contribution` is what the ages date
   radiation_references: Array<Reference>;   // trapped-particle belts and the doses behind the radiation blocks
   traverse_references: Array<Reference>;    // rover routes and landing sites that place probes on the ground
   star_references: Array<Reference>;        // papers behind the hand-curated star values (`constants/stars/`); `title` is the short name of the work, `contribution` its title
@@ -117,15 +118,15 @@ row per work numbers are actually taken from, English-only like the rest of
 this payload).
 
 `spacecraft_references`, `ring_references`, `traverse_references`,
-`temperature_references`, `radiation_references`, `activity_references` and
-`interior_references` are the same shape, one per constants package under
+`temperature_references`, `radiation_references`, `activity_references`,
+`age_references` and `interior_references` are the same shape, one per constants package under
 `data/src/space_map_data/constants/`. Each per-body panel credits only the works
 its own numbers come from; these lists are the whole bibliography in one place,
 for the credits page.
 
-The eight lists are deduplicated against each other by `url`, in the order
-`spacecraft` → `ring` → `traverse` → `temperature` → `radiation` → `activity` →
-`interior` → `atmosphere`, so a shared
+The lists are deduplicated against each other by `url`, in the order
+`spacecraft` → `ring` → `traverse` → `temperature` → `radiation` → `age` →
+`activity` → `interior` → `atmosphere`, so a shared
 work stays in the list that would notice losing it. A work cited by two packages
 — Huygens' descent measured Titan's surface pressure and its temperature, Juno's
 Love number for Io constrains both its interior and the tide that heats it —

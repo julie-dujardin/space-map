@@ -24,7 +24,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from space_map_data.constants import body_literature
+from space_map_data.constants import body_ages, body_literature
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export.groups.planet_family import served_planet_families_stamp
 from space_map_data.export.groups.sky_pages import served_sky_pages_stamp
@@ -190,6 +190,8 @@ def tier_b_fingerprint(
                 body_literature.SYSTEM_GMS,
                 body_literature.VOLUMES,
                 body_literature.REFERENCES,
+                body_ages.AGES,
+                body_ages.REFERENCES,
                 PLACEHOLDER_KERNELS,
                 sorted(NOMINAL_GM_KERNELS),
                 sorted(SYSTEM_GM_KERNELS),

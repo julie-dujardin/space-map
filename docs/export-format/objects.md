@@ -172,7 +172,6 @@ interface GlobalObjectData {
       endogenic_power_w?: Measurement; // total heat leaving the body from inside
       heat_flux_w_per_m2?: Measurement; // the same over its area — Io against Earth is 2× in power and 30× in flux
       youngest_activity_years?: Measurement; // age of the youngest dated activity, years before present. What separates "extinct" from "dormant"
-      surface_age_years?: Measurement; // mean crater-retention age, where volcanism did the resurfacing
       note?: string;                  // "no_eruption_observed", "cerberus_fossae", …; provenance metadata, not rendered yet
     };
     tectonics?: {                     // 10 bodies; rides with `volcanism`, never alone
@@ -205,6 +204,16 @@ interface GlobalObjectData {
     };
     sources: Array<{ title: string; url: string; note?: string }>; // works the values are read off, deduped, volcanic-status source first
   };
+  ages?: Array<{                      // published ages of the body, each of what it dates (see below)
+    kind: "formation" | "accretion_midpoint" | "core_formation" | "differentiation" | "surface" | "oldest_surface" | "ring_exposure" | "parent_body_accretion";
+    frame: "before_present" | "after_cais"; // what the age counts from
+    unit: "Gyr" | "Myr";              // the unit that the paper prints
+    value?: number;                   // absent for a limit and for a range
+    lower?: number;                   // the bounds that the paper gives; one bound alone is a limit,
+    upper?: number;                   // both bounds with no `value` are a range
+    feature?: string;                 // `surface` only: the IAU name of the feature that the age is of
+    references: Array<{ title: string; url: string }>;
+  }>;
   rings?: RingBlock[];                // ring render bundles, inner → outer — same blocks as `rings` in systems/{bary}.json (see rings.md)
   ring_features?: Record<string, {    // named rings, divisions, gaps, ringlets and arcs — the eight ringed bodies only (see below)
     // Keyed by slug ("cassini-division"), the same key the localized bundle
@@ -820,8 +829,8 @@ production rate were both dropped for that reason. The block is for comparing
 bodies, and a field with one body in it compares nothing.
 
 Each number is an object rather than a bare float because the qualifier is
-usually the finding. `range` is the width the source published — Venus's surface
-age is 250 Ma to 1 Ga across crater models, not 600 Ma ± an error bar.
+usually the finding. `range` is the width the source published — Venus erupts
+0.1 to 10 km³ a year across estimates, not 1 km³ ± an error bar.
 `upper_limit` marks a non-detection's bound, which is all Titan's and Venus's
 magnetic moments have ever been. `modelled` marks a scaling rather than an
 observation of this body: Venus's 120 eruptions a year is Earth's 1980-2021
@@ -843,8 +852,8 @@ magnetism quotes gauss or nT scaled to the body's own radius, and volcanology
 quotes km³ and years. Dipole moments are arithmetic on the published surface
 field and radius, `M = (4π/μ₀)·R³·B_eq`, which adds no assumption and is the
 only form that lets Mercury and Jupiter sit in one column. Ages
-(`youngest_activity_years`, `surface_age_years`, `dynamo_ended_years`) are years
-before present.
+(`youngest_activity_years`, `dynamo_ended_years`) are years before present. The
+age of a surface is in `ages`.
 
 `raised_by` and `resonance_with` are object ids, so a panel can name and link
 what raises the tide and what keeps the eccentricity from damping away. Every
@@ -855,6 +864,48 @@ they ship as provenance metadata in the meantime.
 `sources` is the works behind what the block shows, deduped, the volcanic
 status's first because that is the line a panel opens with. The full
 bibliography is in `credits.json` as `activity_references`.
+
+### `ages`
+
+The ages of a body that papers give, from `constants/body_ages.py`, keyed
+there by NAIF id. An age is of one kind, and a body can have several: a
+formation age, a core formation time and a surface age are different facts,
+and a consumer must label each as its `kind`.
+
+| `kind` | What the age dates |
+|---|---|
+| `formation` | the body formed |
+| `accretion_midpoint` | the body reached about half of its mass |
+| `core_formation` | the core separated from the mantle, or grew (Jupiter: to about 20 Earth masses) |
+| `differentiation` | the mantle separated from the crust |
+| `surface` | crater-retention age of the surface, or of the feature that `feature` names |
+| `oldest_surface` | crater-retention age of the oldest terrain |
+| `ring_exposure` | the time the rings have collected micrometeoroid dust. It is not the age of the rings |
+| `parent_body_accretion` | the body that this one is a fragment of formed |
+
+`frame` says what the age counts from. `before_present` is an age in the
+usual sense. `after_cais` is a time after the calcium-aluminium-rich
+inclusions formed, the oldest dated solids, which these papers take as the
+start of the Solar System. The export does not convert it to a date: the
+paper does not print one.
+
+`value`, `lower` and `upper` are in `unit`, as the paper prints them:
+
+- a value with both bounds is a measurement with its error (the Sun: 4567.35
+  Myr, 4567.07 to 4567.63);
+- both bounds and no value are a range (the Moon: 4.43 to 4.53 Gyr). A range
+  is the span of the cases or the models that the work does not choose
+  between, not an error bar;
+- `upper` alone is an upper limit (Triton's surface: under 100 Myr), `lower`
+  alone a lower limit (Pluto's oldest terrain: 4 Gyr or older);
+- a value alone has no published error.
+
+A work is cited only for a result that it gives itself. Where papers
+disagree and their evidence does not settle it, the entry is the range of a
+work that weighs them (the Moon), or the body has no age of that kind
+(Saturn's rings have an exposure time and no formation age). The reasons are
+beside the entries in `constants/body_ages.py`. The bibliography is in
+`credits.json` as `age_references`.
 
 ### `radiation`
 

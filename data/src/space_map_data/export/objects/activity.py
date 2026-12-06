@@ -40,7 +40,6 @@ _VOLCANISM_FIELDS = (
     "endogenic_power_w",
     "heat_flux_w_per_m2",
     "youngest_activity_years",
-    "surface_age_years",
 )
 _TECTONICS_FIELDS = ("radial_contraction_km",)
 _TIDAL_FIELDS = ("power_w", "flux_w_per_m2", "k2", "q")

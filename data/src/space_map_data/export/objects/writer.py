@@ -40,6 +40,7 @@ from space_map_data.export.names import (
 )
 from space_map_data.export.objects import body_density, body_mass
 from space_map_data.export.objects.activity import activity_block
+from space_map_data.export.objects.ages import ages_block
 from space_map_data.export.objects.atmosphere import atmosphere_block
 from space_map_data.export.objects.body_mass import BodyMasses
 from space_map_data.export.objects.body_radius import (
@@ -715,6 +716,10 @@ def _build_global(
     activity = activity_block(obj.id)
     if activity is not None:
         data["activity"] = activity
+
+    ages = ages_block(obj.naif_id)
+    if ages is not None:
+        data["ages"] = ages
 
     # How much ionizing radiation the place delivers: published where anyone
     # has measured or modelled one, and computed from the cosmic ray field

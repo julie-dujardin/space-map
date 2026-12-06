@@ -2,7 +2,7 @@
 
 import orjson
 
-from space_map_data.constants import body_literature
+from space_map_data.constants import body_ages, body_literature
 from space_map_data.constants.activity.references import ACTIVITY_SOURCES
 from space_map_data.constants.radiation.references import RADIATION_SOURCES
 from space_map_data.constants.rings.references import RING_REFERENCES
@@ -11,6 +11,7 @@ from space_map_data.constants.temperature.references import TEMPERATURE_SOURCES
 from space_map_data.constants.traverses.references import TRAVERSE_SOURCES
 from space_map_data.export.credits import (
     _REFERENCE_SECTIONS,
+    _age_references,
     _atmosphere_references,
     _build_model_contributors,
     _galaxy_references,
@@ -38,6 +39,7 @@ def _sections() -> dict[str, list[dict]]:
         "orientation": _orientation_references(),
         "star": _star_references(),
         "galaxy": _galaxy_references(),
+        "age": _age_references(),
     }
 
 
@@ -74,6 +76,23 @@ class TestBodyLiteratureReferences:
         """Phobos' Willner et al. 2014 to Dimorphos' Daly et al. 2024."""
         rows = [r for r in _interior_references() if r["contribution"] == "volume"]
         assert {r["url"] for r in rows} == _cited(body_literature.VOLUMES)
+
+
+class TestAgeReferences:
+    """The papers behind the ages of the bodies."""
+
+    def test_every_paper_is_listed_once(self):
+        rows = _age_references()
+        urls = [r["url"] for r in rows]
+        assert sorted(urls) == sorted(ref.url for ref in body_ages.REFERENCES.values())
+
+    def test_a_paper_is_credited_with_what_its_ages_date(self):
+        """Zahnle et al. 2003 give surface ages only. Kleine & Walker 2017
+        give the core formation time of Earth."""
+        by_title = {r["title"]: r["contribution"] for r in _age_references()}
+        assert by_title[body_ages.REFERENCES["zahnle_2003"].title] == "surface age"
+        kleine = body_ages.REFERENCES["kleine_walker_2017"].title
+        assert by_title[kleine] == "core formation time"
 
 
 class TestMergeReferences:

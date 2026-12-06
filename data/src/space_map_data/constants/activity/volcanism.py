@@ -55,10 +55,8 @@ GEOLOGIC_ACTIVITY: dict[str, BodyActivity] = {
     # second, independent detection.
     #
     # The eruption count is Earth's 1980-2021 record scaled by mass and area
-    # (`modelled=True`); erupted volume is derived from the cratering record
-    # and atmospheric chemistry, so it isn't flagged. Surface age (250 Ma to
-    # 1 Ga depending on crater model) is the counterweight: the planet was
-    # resurfaced wholesale once and has been mostly quiet since.
+    # (`modelled=True`). The erupted volume comes from the cratering record
+    # and atmospheric chemistry, so it has no flag.
     "naif-299": BodyActivity(
         volcanism=Volcanism(
             kind=SILICATE,
@@ -68,7 +66,6 @@ GEOLOGIC_ACTIVITY: dict[str, BodyActivity] = {
             erupted_volume_km3_per_year=Measurement(
                 1.0, "gillmann_2024", range=(0.1, 10.0)
             ),
-            surface_age_years=Measurement(6.0e8, "gillmann_2024", range=(2.5e8, 1.0e9)),
             note="no_eruption_observed",
         ),
         # `mobile_lid` records the mapped deformation (coronae, rifts,
@@ -277,15 +274,13 @@ GEOLOGIC_ACTIVITY: dict[str, BodyActivity] = {
     # Triton. Four plumes caught by Voyager 2, dark columns rising 8 km and
     # shearing to trail 100+ km downwind. Driven from inside, or by sunlight
     # warming nitrogen ice under a transparent layer (a solid-state
-    # greenhouse, not volcanism) — still open. Either way the surface is
-    # ~10 Myr old, so something is resurfacing it.
+    # greenhouse, not volcanism) — still open.
     "naif-801": BodyActivity(
         volcanism=Volcanism(
             kind=CRYO,
             status="active",
             status_sources=("soderblom_1990",),
             plumes=Measurement(4.0, "soderblom_1990", as_of="Voyager 2, 1989"),
-            surface_age_years=Measurement(1.0e7, "nimmo_2025"),
             note="plume_drive_uncertain",
         ),
         tectonics=Tectonics(

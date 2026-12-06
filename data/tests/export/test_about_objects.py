@@ -161,6 +161,14 @@ class TestEntrySources:
         )
         assert keys == {"spacetrack", "celestrak", "jonathan", "commons"}
 
+    def test_the_papers_of_the_ages_are_cited_works(self):
+        works: set[str] = set()
+        entry_sources(
+            {"ages": [{"references": [{"title": "A", "url": "https://doi.org/a"}]}]},
+            works,
+        )
+        assert works == {"https://doi.org/a"}
+
     def test_pole_and_radii_from_the_kernels(self):
         keys = entry_sources(
             {

@@ -215,6 +215,8 @@ def entry_sources(entry: dict, works: set[str]) -> set[str]:
         keys.add(f"taxonomy:{taxonomy}")
     for block in _WORK_BLOCKS:
         _cited(works, (entry.get(block) or {}).get("sources"))
+    for age in entry.get("ages") or ():
+        _cited(works, age["references"])
     _cited(works, entry.get("position_sources"))
     return keys
 

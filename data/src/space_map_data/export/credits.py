@@ -12,7 +12,7 @@ from pathlib import Path
 import orjson
 from sqlalchemy.orm import Session
 
-from space_map_data.constants import body_literature
+from space_map_data.constants import body_ages, body_literature
 from space_map_data.constants.activity.references import ACTIVITY_SOURCES
 from space_map_data.constants.atmosphere.references import (
     ATMOSPHERE_FACT_SOURCES,
@@ -190,6 +190,36 @@ def _galaxy_references() -> list[dict]:
     ]
 
 
+# What an age of each kind of `constants.body_ages` gives its paper credit for.
+_AGE_CONTRIBUTIONS = {
+    "formation": "formation age",
+    "accretion_midpoint": "accretion time",
+    "core_formation": "core formation time",
+    "differentiation": "differentiation time",
+    "surface": "surface age",
+    "oldest_surface": "surface age",
+    "ring_exposure": "ring exposure age",
+    "parent_body_accretion": "parent body formation time",
+}
+
+
+def _age_references() -> list[dict]:
+    """The papers behind the ages of the bodies, each with what its ages date."""
+    kinds: dict[str, list[str]] = {}
+    for ages in body_ages.AGES.values():
+        for age in ages:
+            for key in age.references:
+                kinds.setdefault(key, []).append(_AGE_CONTRIBUTIONS[age.kind])
+    return [
+        {
+            "title": body_ages.REFERENCES[key].title,
+            "url": body_ages.REFERENCES[key].url,
+            "contribution": ", ".join(dict.fromkeys(kinds[key])),
+        }
+        for key in sorted(kinds)
+    ]
+
+
 # Shortest list first: a shared work stays in whichever list would most
 # notice losing it, so a small bibliography isn't stripped of an entry a
 # larger one can spare.
@@ -202,6 +232,7 @@ _REFERENCE_SECTIONS = (
     "orientation",
     "star",
     "radiation",
+    "age",
     "activity",
     "interior",
     "atmosphere",
@@ -551,6 +582,7 @@ def write_credits(
             "orientation": _orientation_references(),
             "star": _star_references(),
             "galaxy": _galaxy_references(),
+            "age": _age_references(),
         }
     )
 
@@ -564,6 +596,7 @@ def write_credits(
         "temperature_references": references["temperature"],
         "interior_references": references["interior"],
         "activity_references": references["activity"],
+        "age_references": references["age"],
         "radiation_references": references["radiation"],
         "traverse_references": references["traverse"],
         "orientation_references": references["orientation"],
