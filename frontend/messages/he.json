@@ -1564,6 +1564,7 @@
 	"galaxy_diameter_d25": "איזופוטת D25, פס B",
 	"galaxy_diameter_d25_r": "איזופוטה של 25 mag/arcsec², פס r",
 	"galaxy_diameter_holmberg": "איזופוטת הולמברג, פס B",
+	"galaxy_diameter_below_holmberg": "גודל שהוערך ברמה חלשה יותר מאיזופוטת הולמברג",
 	"galaxy_diameter_total_ks": "קוטר כולל, פס Ks",
 	"galaxy_diameter_half_light": "פעמיים רדיוס חצי האור",
 	"system_stars": "כוכבים",

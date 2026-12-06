@@ -1651,6 +1651,7 @@
 	"galaxy_diameter_d25": "D25等輝度線、Bバンド",
 	"galaxy_diameter_d25_r": "25 mag/arcsec²の等輝度線、rバンド",
 	"galaxy_diameter_holmberg": "ホルムベリ等輝度線、Bバンド",
+	"galaxy_diameter_below_holmberg": "ホルムベリ等輝度線より暗いレベルで見積もった大きさ",
 	"galaxy_diameter_total_ks": "全直径、Ksバンド",
 	"galaxy_diameter_half_light": "半光度半径の2倍",
 	"system_stars": "恒星",

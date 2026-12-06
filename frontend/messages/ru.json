@@ -1676,6 +1676,7 @@
 	"galaxy_diameter_d25": "Изофота D25, полоса B",
 	"galaxy_diameter_d25_r": "Изофота 25 mag/arcsec², полоса r",
 	"galaxy_diameter_holmberg": "Изофота Хольмберга, полоса B",
+	"galaxy_diameter_below_holmberg": "Размер, оценённый на уровне слабее изофоты Хольмберга",
 	"galaxy_diameter_total_ks": "Полный диаметр, полоса Ks",
 	"galaxy_diameter_half_light": "Удвоенный радиус половинной светимости",
 	"system_stars": "Звёзды",

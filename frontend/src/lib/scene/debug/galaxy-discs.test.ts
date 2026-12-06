@@ -105,8 +105,9 @@ describe('the near side of a disc', () => {
 describe('the edge of a disc', () => {
 	const ARCMIN = DEG / 60;
 
-	it('is the end of an isophotal diameter', () => {
-		for (const definition of ['d25', 'd25-r', 'holmberg', 'total-ks', null] as const) {
+	it('is the end of an isophotal diameter or of an LVG size below the Holmberg isophote', () => {
+		const definitions = ['d25', 'd25-r', 'holmberg', 'below-holmberg', 'total-ks', null] as const;
+		for (const definition of definitions) {
 			expect(edgeAngle({ diameter: 10, definition })).toBeCloseTo(5 * ARCMIN, 15);
 		}
 	});

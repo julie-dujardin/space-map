@@ -1641,6 +1641,7 @@
 	"galaxy_diameter_d25": "Isofota D25, banda B",
 	"galaxy_diameter_d25_r": "Isofota de 25 mag/arcsec², banda r",
 	"galaxy_diameter_holmberg": "Isofota de Holmberg, banda B",
+	"galaxy_diameter_below_holmberg": "Tamaño estimado a un nivel más débil que la isofota de Holmberg",
 	"galaxy_diameter_total_ks": "Diámetro total, banda Ks",
 	"galaxy_diameter_half_light": "El doble del radio de media luz",
 	"system_stars": "Estrellas",

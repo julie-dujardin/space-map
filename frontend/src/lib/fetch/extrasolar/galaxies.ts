@@ -83,9 +83,17 @@ export interface MeasuredDistance {
 }
 
 /** What a galaxy's `diameter` measures: the major axis at the isophote of
- *  25 mag/arcsec² in B (D25) or in r, or of 26.5 in B (Holmberg); 2MASS's
+ *  25 mag/arcsec² in B (D25) or in r, or of 26.5 in B (Holmberg); the LVG's
+ *  size of a dwarf at a level fainter than the Holmberg isophote; 2MASS's
  *  total extent in Ks; twice the half-light radius. */
-export const DIAMETER_DEFINITIONS = ['d25', 'd25-r', 'holmberg', 'total-ks', 'half-light'] as const;
+export const DIAMETER_DEFINITIONS = [
+	'd25',
+	'd25-r',
+	'holmberg',
+	'below-holmberg',
+	'total-ks',
+	'half-light'
+] as const;
 export type DiameterDefinition = (typeof DIAMETER_DEFINITIONS)[number];
 
 /** The size and orientation on the sky. */

@@ -68,8 +68,10 @@ const HALF_LIGHT_SCALE_LENGTHS = 1.678;
 
 /**
  * The angle (rad) from a disc's centre to its drawn edge. An isophotal
- * diameter ends there. A half-light diameter sets the scale length of the
- * drawn exponential disc, so that its half-light radius is the catalogue's.
+ * diameter ends there, and so does an LVG size below the Holmberg isophote,
+ * for which no published relation gives a scale length. A half-light
+ * diameter sets the scale length of the drawn exponential disc, so that its
+ * half-light radius is the catalogue's.
  */
 export function edgeAngle(shape: Pick<Shape, 'diameter' | 'definition'>): number {
 	const half = (shape.diameter * ARCMIN) / 2;

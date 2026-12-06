@@ -255,6 +255,7 @@ const DIAMETER_NOTES: Record<DiameterDefinition, () => string> = {
 	d25: m.galaxy_diameter_d25,
 	'd25-r': m.galaxy_diameter_d25_r,
 	holmberg: m.galaxy_diameter_holmberg,
+	'below-holmberg': m.galaxy_diameter_below_holmberg,
 	'total-ks': m.galaxy_diameter_total_ks,
 	'half-light': m.galaxy_diameter_half_light
 };

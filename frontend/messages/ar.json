@@ -1725,6 +1725,7 @@
 	"galaxy_diameter_d25": "خط تساوي الضياء D25، نطاق B",
 	"galaxy_diameter_d25_r": "خط تساوي الضياء عند ‎25 mag/arcsec²‎، نطاق r",
 	"galaxy_diameter_holmberg": "خط تساوي الضياء لهولمبرغ، نطاق B",
+	"galaxy_diameter_below_holmberg": "حجم مقدَّر عند مستوى أخفت من خط تساوي الضياء لهولمبرغ",
 	"galaxy_diameter_total_ks": "القطر الكلي، نطاق Ks",
 	"galaxy_diameter_half_light": "ضعف نصف قطر نصف الضوء",
 	"system_stars": "النجوم",

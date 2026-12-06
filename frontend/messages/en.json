@@ -1825,6 +1825,7 @@
 	"galaxy_diameter_d25": "D25 isophote, B band",
 	"galaxy_diameter_d25_r": "25 mag/arcsec² isophote, r band",
 	"galaxy_diameter_holmberg": "Holmberg isophote, B band",
+	"galaxy_diameter_below_holmberg": "Size estimated at a level fainter than the Holmberg isophote",
 	"galaxy_diameter_total_ks": "Total diameter, Ks band",
 	"galaxy_diameter_half_light": "Twice the half-light radius",
 	"galaxy_row_axis_ratio": "Axis ratio",

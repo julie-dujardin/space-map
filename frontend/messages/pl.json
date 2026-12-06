@@ -1663,6 +1663,7 @@
 	"galaxy_diameter_d25": "Izofota D25, pasmo B",
 	"galaxy_diameter_d25_r": "Izofota 25 mag/arcsec², pasmo r",
 	"galaxy_diameter_holmberg": "Izofota Holmberga, pasmo B",
+	"galaxy_diameter_below_holmberg": "Rozmiar oszacowany na poziomie słabszym niż izofota Holmberga",
 	"galaxy_diameter_total_ks": "Średnica całkowita, pasmo Ks",
 	"galaxy_diameter_half_light": "Dwukrotność promienia połówkowego",
 	"system_stars": "Gwiazdy",
