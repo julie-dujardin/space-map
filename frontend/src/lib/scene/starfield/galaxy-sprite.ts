@@ -21,7 +21,8 @@
  * The sprite's light is the point's before the dot's caps, so it follows the
  * flux however bright the galaxy is. The rows that `uHidden` names draw no
  * sprite here: an exact object draws its own. Nor does the Milky Way's row
- * (`uShareRow`).
+ * (`uShareRow`). A row in `uCardRows` leaves its share in `uCardShares` to
+ * its card (`galaxy-card.ts`).
  *
  * The disc radius is the galaxy's half-light radius: a disc with a big bulge
  * draws a little too wide.
@@ -98,6 +99,8 @@ const DISC_HALF_LIGHT = 1.6783;
 /** Light (per device px², of 1) under which the quad ends: a quarter of an
  *  8-bit step. */
 const EDGE_LIGHT = 0.25 / 255;
+/** Rows of a node whose cards take light at once. */
+export const CARD_ROWS = 4;
 /** Largest half side of a quad, in view heights. */
 const MAX_QUAD = 2;
 /** How far a sprite's light reaches from its centre, in half-light radii:
@@ -220,6 +223,8 @@ uniform float uShapeShare;
 uniform float uFloor;
 ${HIDDEN_UNIFORM_GLSL}
 uniform int uShareRow;
+uniform int uCardRows[${CARD_ROWS}];
+uniform float uCardShares[${CARD_ROWS}];
 uniform bool uRedshift;
 uniform highp sampler2D uGalaxyLight;
 uniform highp vec3 uStarBase;
@@ -288,6 +293,9 @@ void main() {
 	}
 	float above = max(uLimit - m, uFloor);
 	float share = uShapeShare * galaxySpriteShare(px);
+	for (int k = 0; k < ${CARD_ROWS}; k++) {
+		if (uCardRows[k] == at) share *= 1.0 - uCardShares[k];
+	}
 	if (above <= 0.0 || share <= 0.0) return;
 	float dotPx = starDot(above).y * uPixelRatio;
 	// The point's light (device px², of 1) before the caps of its dot, grown past the full handover.
@@ -396,11 +404,22 @@ export interface SpriteUniforms {
 	uHidden: IUniform<Int32Array>;
 	/** The Milky Way's row, which draws no sprite; −1 for none. */
 	uShareRow: IUniform<number>;
+	/** Rows whose card takes a share of the light, −1 for none, and the shares. */
+	uCardRows: IUniform<Int32Array>;
+	uCardShares: IUniform<Float32Array>;
 }
 
-/** No row: the uniforms of sprites that hide none. */
-export function noRows(): Pick<SpriteUniforms, 'uHidden' | 'uShareRow'> {
-	return { uHidden: { value: new Int32Array(HIDDEN_ROWS).fill(-1) }, uShareRow: { value: -1 } };
+/** No row: the uniforms of sprites that hide none and draw no card. */
+export function noRows(): Pick<
+	SpriteUniforms,
+	'uHidden' | 'uShareRow' | 'uCardRows' | 'uCardShares'
+> {
+	return {
+		uHidden: { value: new Int32Array(HIDDEN_ROWS).fill(-1) },
+		uShareRow: { value: -1 },
+		uCardRows: { value: new Int32Array(CARD_ROWS).fill(-1) },
+		uCardShares: { value: new Float32Array(CARD_ROWS) }
+	};
 }
 
 /** A node's sprites: instances ordered by half-light radius, largest first,

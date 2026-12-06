@@ -108,7 +108,7 @@ const META_SENTINEL = 'SPACEMAP-META:v1:';
  * ImageDescription, so scanning bytes is container-agnostic and works in
  * workerd, whose TextDecoder is UTF-8-only.
  */
-export function extractEmbeddedImageMetadata(bytes: Uint8Array): ImageMetadata | null {
+export function extractEmbeddedImageMetadata<T = ImageMetadata>(bytes: Uint8Array): T | null {
 	const at = findAscii(bytes, META_SENTINEL);
 	if (at === -1) return null;
 	let i = at + META_SENTINEL.length;
@@ -119,9 +119,7 @@ export function extractEmbeddedImageMetadata(bytes: Uint8Array): ImageMetadata |
 	}
 	if (len <= 0 || bytes[i] !== 0x3a /* ':' */ || i + 1 + len > bytes.length) return null;
 	try {
-		return JSON.parse(
-			new TextDecoder().decode(bytes.subarray(i + 1, i + 1 + len))
-		) as ImageMetadata;
+		return JSON.parse(new TextDecoder().decode(bytes.subarray(i + 1, i + 1 + len))) as T;
 	} catch {
 		return null;
 	}

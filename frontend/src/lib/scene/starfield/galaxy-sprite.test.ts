@@ -167,6 +167,7 @@ describe("a node's sprites", () => {
 		bulgeRatio: Float32Array.from([0.2, 0.2, 0, 0.2]),
 		type: new Uint8Array(n),
 		shaped: 3,
+		imaged: [],
 		bytes: 0
 	};
 	const own = {

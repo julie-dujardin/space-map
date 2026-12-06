@@ -6,6 +6,7 @@ import expected from '#lib/fetch/extrasolar/__fixtures__/expected.json';
 import {
 	SPRITE_GROWTH_POWER,
 	TYPE_ELLIPTICAL,
+	HAS_IMAGE,
 	shapeRows,
 	spriteGrowth,
 	spriteShare,
@@ -80,6 +81,10 @@ describe("a gx node's shapes", () => {
 			expect(rows.bulgeRatio[i]).toBeCloseTo(2 ** (want.bulge_ratio[i] / 32 - 6), 6);
 		});
 		expect([...rows.type]).toEqual(want.type);
+		// Bit 7: the galaxy has an image.
+		expect(rows.imaged).toEqual(
+			want.flags.flatMap((f, i) => ((f & HAS_IMAGE) !== 0 && want.radius_pc[i] !== null ? [i] : []))
+		);
 		// M 51 carries its own bulge of Salo et al. 2015: B/T 0.128, n 0.995, Re / h 0.257.
 		expect(rows.bulge[0]).toBeCloseTo(0.128, 2);
 		expect(rows.bulgeIndex[0]).toBeCloseTo(0.995, 1);

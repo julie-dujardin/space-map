@@ -32,6 +32,8 @@ export const TYPE_ELLIPTICAL = 1;
 const DUSTY_TYPES = new Set([3, 4, 5]);
 /** Flag: the orientation is from the ID hash. */
 export const TILT_GUESSED = 8;
+/** Flag: the galaxy has an image (`galaxy-card.ts`). */
+export const HAS_IMAGE = 128;
 /** The bulge's n and Re / h bytes: 2^(b / LOG_STEPS − low). */
 const LOG_STEPS = 32;
 const INDEX_LOW = 3;
@@ -114,6 +116,8 @@ export interface ShapeRows {
 	/** The bulge's half-light radius over the disc's scale length. */
 	bulgeRatio: Float32Array;
 	type: Uint8Array;
+	/** Rows with a shape and an image. */
+	imaged: number[];
 	/** Rows with a shape. */
 	shaped: number;
 	bytes: number;
@@ -140,6 +144,7 @@ export function shapeRows(file: Container): ShapeRows {
 		bulgeIndex: new Float32Array(rows),
 		bulgeRatio: new Float32Array(rows),
 		type,
+		imaged: [],
 		shaped: 0,
 		bytes: 0
 	};
@@ -149,6 +154,7 @@ export function shapeRows(file: Container): ShapeRows {
 		if (!(r > 0)) continue;
 		out.shaped++;
 		out.radiusPc[i] = r;
+		if (flags[i] & HAS_IMAGE) out.imaged.push(i);
 		fromOctahedral(u[i], v[i], n);
 		out.thickness[i] = thickness[i] / 255;
 		out.bulge[i] = bulge[i] / 255;

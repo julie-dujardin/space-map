@@ -76,6 +76,9 @@ export interface ExtrasolarTree {
 	shape_columns?: ExtrasolarColumn[];
 	/** The angle (rad) a galaxy's half-light diameter spans at its shape range. */
 	shape_pixel?: number;
+	/** Path patterns, with `{id}`, of a galaxy's card and its full map, and
+	 *  the images' `distribution`; in `gx` only, absent without images. */
+	image?: { card: string; map: string; distribution: string };
 }
 
 /** What a credit is: a data set, which the scene credits while its objects
@@ -210,7 +213,7 @@ export function extrasolarAllowed(entry: { distribution?: string }): boolean {
 	return textureAllowed(entry.distribution);
 }
 
-/** Fill a path pattern of `metadata.json`: `{name}`, `{level}`, `{pixel}`. */
+/** Fill a path pattern of `metadata.json`: `{name}`, `{level}`, `{pixel}`, `{id}`. */
 export function extrasolarPath(pattern: string, fields: Record<string, string | number>): string {
 	return pattern.replace(/\{(\w+)\}/g, (whole, key: string) => {
 		const value = fields[key];

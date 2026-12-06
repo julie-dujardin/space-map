@@ -54,7 +54,9 @@
  * A drawn `gx` node loads its shape file once the camera is within its shape
  * range, and draws the sprites of its galaxies (`galaxy-sprite.ts`), which
  * take their points' light as they grow on screen. An exact galaxy draws its
- * own sprite beside its point, so that the two always draw together.
+ * own sprite beside its point, so that the two always draw together. A
+ * galaxy with an image draws its card (`galaxy-card.ts`) as a child of its
+ * sprite, and the card takes the sprite's light as it grows further.
  */
 
 import {
@@ -117,8 +119,10 @@ import {
 import { blueshift } from '#lib/scene/black-hole/blueshift.ts';
 import { photosphereColour, planckianRgb, starColours } from './colour';
 import { NO_REST_COLOUR, TYPICAL_REST_GR, galaxyColours, galaxyLight } from './galaxy-light';
-import { shapeRows, spriteShare, type ShapeRows } from './galaxy-shape';
+import { CARD_REACH, GalaxyCards, cardSlot, type CardRow, type CardSlot } from './galaxy-card';
+import { TYPE_ELLIPTICAL, shapeRows, spriteShare, type ShapeRows } from './galaxy-shape';
 import {
+	CARD_ROWS,
 	extendedLight,
 	makeGalaxySprites,
 	noRows,
@@ -292,6 +296,10 @@ interface ExactStar {
 	lens: ExactLens | null;
 	/** The sprite of an exact galaxy with a shape, a child of `points`. */
 	sprite: GalaxySprites | null;
+	/** The node and row of an exact galaxy, once a walk found them. */
+	row: { node: StarNode; row: number } | null;
+	/** The card of an exact galaxy with an image, a child of `sprite`. */
+	card: CardSlot | null;
 }
 
 /** What an exact star's point and photosphere draw with, plain and under a lens. */
@@ -366,6 +374,11 @@ interface StarNode {
 	/** Share of the light that the shapes take, eased in as they come. The
 	 *  node's points and sprites and its exact galaxies read it. */
 	shapeShare: { value: number };
+	/** The cards of its rows with an image, and the rows and shares the
+	 *  sprites leave to them. */
+	cards: Map<number, CardSlot>;
+	cardRows: { value: Int32Array };
+	cardShares: { value: Float32Array };
 }
 
 /** Whether the stars can draw. `unknown` until the tree's metadata is in. */
@@ -497,6 +510,8 @@ class TreeWalk {
 	private readonly galaxyClass: number | null;
 	private readonly clusterClass: number | null;
 	private shapeLoads = 0;
+	/** The galaxies' images and cards; null for a tree without, or one this host may not show. */
+	readonly cards: GalaxyCards | null;
 	/** The walk made its group, and removes it on dispose. */
 	private readonly ownsGroup: boolean;
 
@@ -527,6 +542,11 @@ class TreeWalk {
 			parent.add(this.group);
 		}
 		this.root = this.record(ROOT, 0, tree.centre, tree.half_size, Infinity, 0, null);
+		const image = tree.image;
+		this.cards =
+			image && extrasolarAllowed({ distribution: image.distribution })
+				? new GalaxyCards(image, tree.token, host, uniforms)
+				: null;
 	}
 
 	/** Render class number of a class name in this tree; null where it has none. */
@@ -969,7 +989,7 @@ class TreeWalk {
 				node.sprites ??= this.drawSprites(node, points);
 				const sprites = node.sprites;
 				if (sprites) {
-					const at = view.centre(node, focus, this.scale);
+					const at = view.centre(node.centre, focus, this.scale);
 					const reach =
 						(node.half * Math.sqrt(3) + sprites.reachPc / this.scale) * PC_SCENE * this.scale;
 					sprites.mesh.visible = view.sees(at, reach);
@@ -982,7 +1002,7 @@ class TreeWalk {
 	/** Give a drawn node the programs that its place about the lens asks for.
 	 *  Returns whether the node can show in the view. */
 	private placeUnderLens(node: StarNode, view: ViewCone, focus: Vec3): boolean {
-		const at = view.centre(node, focus, this.scale);
+		const at = view.centre(node.centre, focus, this.scale);
 		const radius = node.half * Math.sqrt(3) * PC_SCENE * this.scale;
 		const lensing = this.host.lensing();
 		if (!lensing) {
@@ -1032,7 +1052,9 @@ class TreeWalk {
 			uShapeShare: u.uShapeShare,
 			uFloor: u.uFloor,
 			uHidden: u.uHidden,
-			uShareRow: u.uShareRow
+			uShareRow: u.uShareRow,
+			uCardRows: node.cardRows,
+			uCardShares: node.cardShares
 		});
 		if (!sprites) return null;
 		sprites.mesh.renderOrder = STAR_RENDER_ORDER;
@@ -1042,13 +1064,134 @@ class TreeWalk {
 
 	/** Each frame, with the camera at `cam` (tree units) and pixels of
 	 *  `pixelRad` (CSS px, radians): draw only the sprites that can span
-	 *  SPRITE_FROM_PX. */
-	countSprites(cam: Vec3, pixelRad: number): void {
+	 *  SPRITE_FROM_PX, and the cards of the rows big enough in `view`. */
+	countSprites(cam: Vec3, view: ViewCone, focus: Vec3, pixelRad: number, nowMs: number): void {
 		for (const node of this.drawn) {
 			if (!node.sprites) continue;
 			const distance = boxDistance(cam, node.centre, node.half) * this.scale;
 			showSprites(node.sprites, distance, pixelRad);
+			if (this.cards && node.shapes!.imaged.length) {
+				this.drawCards(node, cam, view, focus, pixelRad, nowMs);
+			}
 		}
+		this.cards?.sweep(nowMs);
+	}
+
+	private drawCards(
+		node: StarNode,
+		cam: Vec3,
+		view: ViewCone,
+		focus: Vec3,
+		pixelRad: number,
+		nowMs: number
+	): void {
+		const cards = this.cards!;
+		const rows = node.cardRows.value;
+		const shares = node.cardShares.value;
+		rows.fill(-1);
+		shares.fill(0);
+		const u = (node.points!.material as ShaderMaterial).uniforms;
+		const own = { uFade: u.uFade, uShapeShare: u.uShapeShare, uFloor: u.uFloor };
+		const hidden = new Set(node.hidden.values());
+		const drawn: { row: number; slot: CardSlot; share: number; size: number }[] = [];
+		for (const row of node.shapes!.imaged) {
+			let slot = node.cards.get(row);
+			if (hidden.has(row)) {
+				// Its exact galaxy draws the card.
+				if (slot) cards.drop(slot);
+				continue;
+			}
+			const card = this.cardRow(node, row);
+			const at: Vec3 = [0, 1, 2].map((k) => card.origin[k] + card.centre[k]) as Vec3;
+			const reach = CARD_REACH * card.radiusPc * PC_SCENE;
+			if (!view.sees(view.centre(at, focus, this.scale), reach)) {
+				// Off the view: no fetch, and its image goes after a while.
+				if (slot) cards.drop(slot);
+				continue;
+			}
+			if (!slot) node.cards.set(row, (slot = cardSlot()));
+			const share = cards.update(
+				slot,
+				card,
+				() => this.rowId(node.name, row),
+				node.sprites!.mesh,
+				own,
+				cam,
+				this.scale,
+				pixelRad,
+				nowMs
+			);
+			if (share <= 0) continue;
+			const apart = Math.hypot(at[0] - cam[0], at[1] - cam[1], at[2] - cam[2]);
+			drawn.push({ row, slot, share, size: card.radiusPc / apart });
+		}
+		// The CARD_ROWS largest on screen take their light from the sprite.
+		drawn.sort((a, b) => b.size - a.size);
+		drawn.forEach(({ row, slot, share }, k) => {
+			if (k < CARD_ROWS) {
+				rows[k] = row;
+				shares[k] = share;
+			} else cards.hide(slot);
+		});
+	}
+
+	/** Each frame: the card of an exact galaxy with an image, from its row. */
+	drawExactCard(
+		exact: ExactStar,
+		cam: Vec3,
+		pixelRad: number,
+		nowMs: number,
+		gain: { value: number }
+	): void {
+		const at = exact.row;
+		const sprite = exact.sprite;
+		if (
+			!this.cards ||
+			!at ||
+			!sprite ||
+			!at.node.data ||
+			!at.node.shapes?.imaged.includes(at.row)
+		) {
+			// No card now: none may stay drawn, nor its share stay off the sprite.
+			if (exact.card) this.cards?.drop(exact.card);
+			exact.card = null;
+			if (sprite) (sprite.mesh.material.uniforms.uCardShares.value as Float32Array)[0] = 0;
+			return;
+		}
+		exact.card ??= cardSlot();
+		const u = (exact.points.material as ShaderMaterial).uniforms;
+		const share = this.cards.update(
+			exact.card,
+			this.cardRow(at.node, at.row),
+			() => this.rowId(at.node.name, at.row),
+			sprite.mesh,
+			{ uFade: u.uFade, uShapeShare: u.uShapeShare, uFloor: u.uFloor, uGain: gain },
+			cam,
+			this.scale,
+			pixelRad,
+			nowMs
+		);
+		const s = sprite.mesh.material.uniforms;
+		(s.uCardRows.value as Int32Array)[0] = at.row;
+		(s.uCardShares.value as Float32Array)[0] = share;
+	}
+
+	/** A row of a loaded node with a shape, as its card takes it. */
+	private cardRow(node: StarNode, row: number): CardRow {
+		const data = node.data!;
+		const shapes = node.shapes!;
+		const g = data.geometry;
+		const at = (g.getAttribute('position') as BufferAttribute).array as Float32Array;
+		const tilt = shapes.tilt.subarray(4 * row, 4 * row + 4);
+		return {
+			origin: data.origin,
+			centre: [at[3 * row], at[3 * row + 1], at[3 * row + 2]],
+			mag: (g.getAttribute('mag') as BufferAttribute).array[row],
+			restColour: (g.getAttribute('restColour') as BufferAttribute).array[row],
+			tilt: [tilt[0] / 32767, tilt[1] / 32767, tilt[2] / 32767, tilt[3] / 32767],
+			elliptical: shapes.type[row] === TYPE_ELLIPTICAL,
+			radiusPc: shapes.radiusPc[row]
+		};
 	}
 
 	/** Load the shape files of the drawn nodes that hold a galaxy whose
@@ -1132,6 +1275,8 @@ class TreeWalk {
 	}
 
 	private undrawSprites(node: StarNode): void {
+		for (const slot of node.cards.values()) this.cards?.drop(slot);
+		node.cards.clear();
 		const mesh = node.sprites?.mesh;
 		if (!mesh) return;
 		mesh.removeFromParent();
@@ -1293,6 +1438,7 @@ class TreeWalk {
 			node.data?.geometry.dispose();
 		}
 		this.nodes.clear();
+		this.cards?.dispose();
 		if (this.ownsGroup) this.group.removeFromParent();
 	}
 
@@ -1332,7 +1478,10 @@ class TreeWalk {
 			shapeAbort: null,
 			shapes: null,
 			sprites: null,
-			shapeShare: { value: 0 }
+			shapeShare: { value: 0 },
+			cards: new Map(),
+			cardRows: { value: new Int32Array(CARD_ROWS).fill(-1) },
+			cardShares: { value: new Float32Array(CARD_ROWS) }
 		};
 		this.nodes.set(name, node);
 		return node;
@@ -1357,6 +1506,9 @@ export class StarfieldSystem {
 	readonly pointUniforms: StarUniforms = { ...this.uniforms, uGain: this.exactGain };
 	private credits: ExtrasolarCredit[] = [];
 	private galaxyCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
+	private imageCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
+	private imageBase: readonly ExtrasolarCredit[] = NO_CREDITS;
+	private mergedGalaxyCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private dustCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private mergedCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private readonly retries = new RetryBackoff<string>(() => this.markDirty());
@@ -1557,7 +1709,9 @@ export class StarfieldSystem {
 			dust: { shift: 0, epoch: -1 },
 			walk: null,
 			lens: null,
-			sprite: null
+			sprite: null,
+			row: null,
+			card: null
 		};
 	}
 
@@ -1600,6 +1754,7 @@ export class StarfieldSystem {
 			exact.walk = walk;
 		}
 		(point.material as ShaderMaterial).uniforms.uShapeShare = node.shapeShare;
+		exact.row = { node, row };
 		this.drawExactSprite(exact, walk, node, row);
 		point.visible = true;
 	}
@@ -1635,6 +1790,8 @@ export class StarfieldSystem {
 	}
 
 	private dropExactSprite(exact: ExactStar): void {
+		if (exact.card) exact.walk?.cards?.drop(exact.card);
+		exact.card = null;
 		const mesh = exact.sprite?.mesh;
 		if (!mesh) return;
 		mesh.removeFromParent();
@@ -1931,7 +2088,12 @@ export class StarfieldSystem {
 		for (const walk of this.walks) {
 			adds -= walk.applyFades(dtMs, view, focus, adds);
 			const s = walk.scale;
-			walk.countSprites([cam[0] / s, cam[1] / s, cam[2] / s], this.pixelRad);
+			const at: Vec3 = [cam[0] / s, cam[1] / s, cam[2] / s];
+			walk.countSprites(at, view, focus, this.pixelRad, nowMs);
+			for (const exact of this.exact.values()) {
+				if (exact.walk === walk)
+					walk.drawExactCard(exact, at, this.pixelRad, nowMs, this.exactGain);
+			}
 		}
 		// An exact object counts for the tree whose walk found its row; a star has
 		// no walk. A galaxy or a cluster that waits for its row draws nothing, and
@@ -1964,8 +2126,21 @@ export class StarfieldSystem {
 			dtMs
 		});
 		this.ctx.credits.setStars(drawing ? this.sceneCredits() : NO_CREDITS);
-		this.ctx.credits.setGalaxies(drawingGalaxies ? this.galaxyCredits : NO_CREDITS);
+		this.ctx.credits.setGalaxies(drawingGalaxies ? this.galaxySceneCredits(nowMs) : NO_CREDITS);
 		this.ctx.credits.setGalaxyModel(this.glow?.modelInView ?? false);
+	}
+
+	/** The galaxy catalogues and the surveys of the cards that draw. The
+	 *  array changes only when they do. */
+	private galaxySceneCredits(nowMs: number): readonly ExtrasolarCredit[] {
+		const images = this.gx?.cards?.credits(nowMs) ?? NO_CREDITS;
+		if (images.length === 0) return this.galaxyCredits;
+		if (images !== this.imageCredits || this.galaxyCredits !== this.imageBase) {
+			this.imageCredits = images;
+			this.imageBase = this.galaxyCredits;
+			this.mergedGalaxyCredits = [...this.galaxyCredits, ...images];
+		}
+		return this.mergedGalaxyCredits;
 	}
 
 	/** The Milky Way tree's exposure from the camera at `cam` (pc), `fromSunPc` from the Sun. */
@@ -2614,10 +2789,9 @@ class ViewCone {
 		this.inverse = camera.matrixWorldInverse;
 	}
 
-	/** The centre of a node's box on view axes, scene units, in a tree of
-	 *  `scale` parsecs to the unit. The vector is reused. */
-	centre(node: StarNode, focus: Vec3, scale: number): Vector3 {
-		const [cx, cy, cz] = node.centre;
+	/** A point of the tree (tree units) on view axes, scene units, in a tree
+	 *  of `scale` parsecs to the unit. The vector is reused. */
+	centre([cx, cy, cz]: Vec3, focus: Vec3, scale: number): Vector3 {
 		const at = treeToScene(cx, cy, cz, _view, scale);
 		return _view.set(at.x - focus[0], at.y - focus[1], at.z - focus[2]).applyMatrix4(this.inverse);
 	}
