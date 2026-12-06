@@ -390,6 +390,7 @@ describe('GalaxyCards', () => {
 		expect(credits).toEqual([
 			{
 				name: 'Survey',
+				kind: 'catalogue',
 				organisation: 'c',
 				source: 'https://survey.test/terms',
 				license: 'CC BY 4.0'
