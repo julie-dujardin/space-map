@@ -34,6 +34,9 @@ def cli() -> None:
     actions.add_parser("status", help="List the ingests and their counts")
     report = actions.add_parser("report", help="Print the report of an ingest")
     report.add_argument("ingest", type=int)
+    report.add_argument(
+        "--all", action="store_true", help="Also list every event of the ingest"
+    )
     review = actions.add_parser(
         "review", help="Mark the merges of an ingest as checked by hand"
     )
@@ -47,7 +50,7 @@ def cli() -> None:
     if args.action == "status":
         _status(registry)
     elif args.action == "report":
-        sys.stdout.write(registry.report(args.ingest))
+        sys.stdout.write(registry.report(args.ingest, args.all))
     elif args.action == "review":
         with registry.writer():
             registry.mark_reviewed(args.ingest)

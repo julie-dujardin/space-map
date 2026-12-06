@@ -485,7 +485,7 @@ class SuperclusterCatalogue:
 
     def batches(self, idents: Idents) -> list[pa.Table]:
         staged = self._staged()
-        linked = rows.link(staged, idents)
+        linked = rows.link(self.source.name, staged, idents)
         table = rows.finish(self.source, staged, idents, linked)
         hit = np.flatnonzero(linked.oid)
         simbad: list[str | None] = [None] * len(linked.oid)

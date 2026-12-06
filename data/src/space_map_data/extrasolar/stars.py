@@ -327,6 +327,7 @@ def ingest(
     complete = not partial
     galaxy_inputs = galaxy_ingest.prepare()
     with IngestRun.start(root, backup_root) as run:
+        run.events.append(simbad_list.events)
         run.add(
             GAIA_DR4, galaxy_inputs.nuclei.drop(reader.batches(gaia_regions)), complete
         )

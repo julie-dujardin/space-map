@@ -689,7 +689,7 @@ class GalaxyClusters:
         matched, linked = {}, {}
         for source, _ in self.readers:
             given = staged[source.name]
-            linked[source.name] = rows.link(given.rows, idents)
+            linked[source.name] = rows.link(source.name, given.rows, idents)
             view = given.matcher._replace(oids=linked[source.name].oid)
             matched[source.name] = matcher.match(
                 source.name, (source.catalogue, source.release), view

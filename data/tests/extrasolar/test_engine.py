@@ -16,6 +16,7 @@ from space_map_data.extrasolar import engine, ids, sky
 from space_map_data.extrasolar.engine import ExtensionResult, IngestRun, Source
 from space_map_data.extrasolar.match import PositionMatcher
 from space_map_data.extrasolar.registry import Registry, RegistryError
+from space_map_data.extrasolar.report import Tally
 from space_map_data.extrasolar.tables import ColumnGroup, TableDef
 from tests.extrasolar.conftest import (
     CLAIMS,
@@ -417,6 +418,23 @@ class TestMatching:
         assert id_of(root, HIP, 7) not in (0, id_of(root, GAIA, 1))
         assert id_of(root, GAIA, 99) == id_of(root, HIP, 7)
 
+    def test_an_id_that_two_rows_give_stays_with_the_first(self, root, ingest, caplog):
+        gaia = gaia_rows([star(1, mag=3.0)])
+        # Far apart, so each mints an object that claims the missing source.
+        both = [claim("gaia", "dr3", 99)]
+        hip = hip_rows(
+            [star(5, 100, mag=3.0, claims=both), star(6, 200, mag=3.0, claims=both)]
+        )
+        with caplog.at_level(logging.WARNING):
+            result = ingest([(GAIA, gaia), (HIP, hip)])
+        assert result.entry["counts"]["conflicts"] == 1
+        assert id_of(root, GAIA, 99) in (id_of(root, HIP, 5), id_of(root, HIP, 6))
+        assert (
+            "conflicts: hip: an id that the pass gives to two objects;"
+            " the first keeps it: 1, e.g. gaia/dr3/99"
+        ) in caplog.text
+        assert "which the pass gave to" in result.report
+
     def test_a_missed_claim_of_a_subset_joins_the_match(self, root, ingest):
         gaia = gaia_rows([star(1, mag=5.0)])
         hip = hip_rows([star(7, 0.2, mag=5.0, claims=[claim("gaia", "dr3", 99)])])
@@ -664,14 +682,36 @@ class TestClaimedKeys:
         with IngestRun.start(root, backup, (POINT,), META) as run:
             run.add(GAIA, [gaia])
             run.add(HIP, [hip])
-            assert [text.split(" → ")[0] for text in run.conflicts] == [
+            texts = run.conflicts.texts()
+            assert [text.split(" → ")[0] for text in texts] == [
                 f"hip/2007/{second} claims gaia/dr3/1"
             ]
-            assert run.conflicts[0].endswith(
-                f"which hip/2007/{first} took in this pass"
-            )
+            assert texts[0].endswith(f"which hip/2007/{first} took in this pass")
             run.commit()
         assert id_of(root, HIP, first) == id_of(root, GAIA, 1) != 0
+
+    def test_a_pass_that_raises_logs_its_conflicts(
+        self, root, backup, monkeypatch, caplog
+    ):
+        both = [claim("gaia", "dr3", 1)]
+        hip = hip_rows(
+            [star(5, 100, mag=3.0, claims=both), star(6, 100, mag=3.0, claims=both)]
+        )
+
+        def broken(self, state):
+            raise RuntimeError("disk full")
+
+        with (
+            pytest.raises(RuntimeError),
+            caplog.at_level(logging.WARNING),
+            IngestRun.start(root, backup, (POINT,), META) as run,
+        ):
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            monkeypatch.setattr(IngestRun, "_finish_pass", broken)
+            run.add(HIP, [hip])
+        assert "conflicts: hip: a claim reaches an object that another row took" in (
+            caplog.text
+        )
 
     def test_the_pass_frees_them(self, root, backup):
         with IngestRun.start(root, backup, (POINT,), META) as run:
@@ -698,7 +738,7 @@ class TestAnIdFollowsItsStar:
         with IngestRun.start(root, backup, (POINT,), META) as run:
             run.add(GAIA_NEXT, [gaia_rows([weak, strong])])
             counts = run.add(HIP, [hip])
-            conflicts = list(run.conflicts)
+            conflicts = run.conflicts.texts()
             run.commit()
         assert counts["by_id"] == 1
         return id_, conflicts
@@ -1132,6 +1172,29 @@ class TestFailures:
         host = Registry(root).manifest["host"]
         assert (backup / host / "segments" / "000001").is_dir()
 
+    def test_the_report_lists_every_event_on_request(
+        self, root, backup, monkeypatch, capsys
+    ):
+        inputs = Tally("inputs")
+        inputs.add("a kind", "row 1")
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.events.append(inputs)
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            result = run.commit()
+        registry = Registry(root)
+        assert registry.report(result.ingest) == result.report
+        full = registry.report(result.ingest, events=True)
+        assert full.startswith(result.report)
+        assert full.endswith("inputs: 1\n  a kind: 1\n    row 1\n")
+        argv = ["space-map-extrasolar", "--root", str(root), "report"]
+        argv.append(str(result.ingest))
+        monkeypatch.setattr(sys, "argv", argv)
+        cli_module.cli()
+        assert capsys.readouterr().out == result.report
+        monkeypatch.setattr(sys, "argv", [*argv, "--all"])
+        cli_module.cli()
+        assert capsys.readouterr().out == full
+
     def test_registry_parts(self, root, ingest):
         ingest(
             [
@@ -1370,7 +1433,7 @@ class TestNotPermanent:
         assert (counts["merged"], counts["conflicts"]) == (1, 0)
         # The notes pass sees the join too, but the ingest records it once.
         assert counts["joined"] == 1
-        assert caplog.text.count("join: ") == 1
+        assert caplog.text.count("joins: ") == 1
         assert result.entry["sources"][2]["outranked"] == 1
         survivor = id_of(root, HIP, 42)
         assert id_of(root, GAIA, 1) == survivor

@@ -104,7 +104,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol, Self
+from typing import NamedTuple, Protocol, Self
 
 import numpy as np
 import pyarrow as pa
@@ -150,7 +150,7 @@ from space_map_data.extrasolar.registry import (
     of_releases,
     sort_by_cell,
 )
-from space_map_data.extrasolar.report import render_report
+from space_map_data.extrasolar.report import Tally, render_events, render_report
 from space_map_data.extrasolar.sky import region_of
 from space_map_data.extrasolar.store import read_parquet, region_file
 from space_map_data.extrasolar.tables import (
@@ -650,6 +650,19 @@ class PassState:
     shaped: bool = False
 
 
+class _Union(NamedTuple):
+    """Two keys that one row links."""
+
+    primary: int
+    target: int
+    source: str
+    # The row that links them, and why.
+    name: str
+    evidence: str
+    # Whether a twin of the row links `target`.
+    twin: bool
+
+
 def _row_name(source: Source, row_id: str | None) -> str:
     # A row of a distance catalogue has no id of its own.
     if row_id is None:
@@ -864,18 +877,19 @@ class IngestRun:
         self.staging = registry.dir / "staging" / ingest_name(self.ingest)
         self.passes: list[PassState] = []
         self.sources: dict[str, Source] = {}
-        # Pairs of keys that one row links, with the evidence.
-        self.unions: list[tuple[int, int, str]] = []
+        self.unions: list[_Union] = []
         self.union_catalogues: dict[int, set[tuple[str, str]]] = {}
         # Run keys that a minting row joined after their own pass.
         self.mintable_joins: set[int] = set()
-        self.conflicts: list[str] = []
+        self.conflicts = Tally("conflicts")
         # Claims that moved to the object of the row that makes them.
-        self.moved: list[str] = []
+        self.moved = Tally("moved claims")
         # Claimed id, as `catalogue/release/id` → the work that gives it.
         self.citations: dict[str, str] = {}
-        # The evidence of each join of two objects.
-        self.joins: list[str] = []
+        self.joins = Tally("joins")
+        # The tallies of the inputs of the passes, which the report file lists
+        # in full after the run's own.
+        self.events: list[Tally] = []
         # The regions of the views of the pass under way. `add` empties them
         # at its end: the dead IDs and the rows of the run change between
         # passes, and the work between passes needs the memory.
@@ -1010,24 +1024,37 @@ class IngestRun:
             len(self.passes), source, complete, self._source_fields(source)
         )
         self.passes.append(state)
-        self._stage(state, batches)
-        self._roots = None
-        if not source.permanent:
-            self._settle(state)
-        # All claims go before the links, so that the region order does not
-        # decide between them.
-        for region in self._sweep(state.regions):
-            self._resolve_claims(state, region)
-        self._roots = None
-        # A link sees an object as taken when a claim took one of its keys.
-        state.claimed.add_roots(self._object_root)
-        for region in self._sweep(state.regions):
-            self._resolve(state, region)
-        self._finish_pass(state)
-        self._cache.clear()
-        self._cache_rows = 0
-        self._run_cache.clear()
-        self._run_cache_rows = 0
+        # A pass that raises aborts the run, so the log is the only record of
+        # the events it tallied.
+        try:
+            self._stage(state, batches)
+            self._roots = None
+            if not source.permanent:
+                self._settle(state)
+            # All claims go before the links, so that the region order does
+            # not decide between them.
+            for region in self._sweep(state.regions):
+                self._resolve_claims(state, region)
+            self._roots = None
+            # A link sees an object as taken when a claim took one of its keys.
+            state.claimed.add_roots(self._object_root)
+            for region in self._sweep(state.regions):
+                self._resolve(state, region)
+            self._finish_pass(state)
+            self._cache.clear()
+            self._cache_rows = 0
+            self._run_cache.clear()
+            self._run_cache_rows = 0
+        finally:
+            if dead := state.counts.get("retired_hits"):
+                logger.warning(
+                    "%s: %d catalogue ids belong to dead IDs (retired, superseded"
+                    " or dropped) and get new ones",
+                    source.name,
+                    dead,
+                )
+            self.conflicts.log(logger)
+            self.moved.log(logger)
         logger.info("%s: %s", source.name, dict(state.counts))
         return dict(state.counts)
 
@@ -1733,12 +1760,6 @@ class IngestRun:
         else:
             keys, dead = np.zeros(len(ids), np.int64), np.zeros(len(ids), bool)
         if dead.any():
-            logger.warning(
-                "%s: %d catalogue ids belong to dead IDs (retired, superseded or"
-                " dropped) and get new ones",
-                source.name,
-                int(dead.sum()),
-            )
             state.counts["retired_hits"] += int(dead.sum())
         state.counts["by_id"] += int((keys != 0).sum())
         mints = _bools(rows, "mint")
@@ -1929,8 +1950,12 @@ class IngestRun:
                     continue
                 if c in outranked:
                     self._conflict(
+                        source,
+                        "a claim reaches an object that another row claims by"
+                        " the id that minted it",
+                        name,
                         f"{name} claims {texts[c]} → {target}, which"
-                        f" {outranked[c]} claims by the id that minted it"
+                        f" {outranked[c]} claims by the id that minted it",
                     )
                     state.counts["outranked"] += 1
                 elif target in here or before[c] >= 0:
@@ -1938,13 +1963,20 @@ class IngestRun:
                         taken[target].setdefault(texts[c], c)
                         continue
                     self._conflict(
+                        source,
+                        "a claim reaches an object that another row took in this pass",
+                        name,
                         f"{name} claims {texts[c]} → {target}, which"
-                        f" {taker(c)} took in this pass"
+                        f" {taker(c)} took in this pass",
                     )
                 elif target in holders:
                     self._conflict(
+                        source,
+                        "a claim reaches an object that holds an id of the row's"
+                        " catalogue",
+                        name,
                         f"{name} claims {texts[c]} → {target}, which already holds"
-                        f" an id of {source.catalogue} {source.release}"
+                        f" an id of {source.catalogue} {source.release}",
                     )
                 else:
                     links[target] = texts[c]
@@ -1960,14 +1992,22 @@ class IngestRun:
                 for text in by_text:
                     if sharing:
                         self._conflict(
+                            source,
+                            "a claim reaches an object that another row also"
+                            " claims in this pass",
+                            name,
                             f"{name} claims {text} → {target}, which"
-                            f" {sharing[0]} also claims in this pass"
+                            f" {sharing[0]} also claims in this pass",
                         )
                         state.refused.append((row_id, text))
                     else:
-                        self._move(
+                        self.moved.add(
+                            f"{source.name}: a claim moves to the object of the"
+                            " row that makes it",
+                            name,
                             f"{name} claims {text} → {target}, which"
-                            f" {taker(by_text[text])} took in this pass"
+                            f" {taker(by_text[text])} took in this pass; it moves"
+                            " to the claiming row's object",
                         )
                         state.took[target, text] = name
                 if not sharing:
@@ -2001,7 +2041,9 @@ class IngestRun:
                     # Without a view, `_settle` left one target per row.
                     assert view is not None
                     self._union(
-                        view, primary, target, None if source.labels else own, evidence
+                        view,
+                        _Union(primary, target, source.name, name, evidence, False),
+                        None if source.labels else own,
                     )
         state.claimed.add(
             np.fromiter(here, np.int64, len(here)),
@@ -2076,13 +2118,21 @@ class IngestRun:
                     if target in here
                     else self._claimant(state, int(before[c]))
                 )
-                self._conflict(f"{text}, which {taker} took in this pass")
+                self._conflict(
+                    source,
+                    "a twin's object is one that another row took in this pass",
+                    name,
+                    f"{text}, which {taker} took in this pass",
+                )
                 continue
             others = sorted(held[target] - of_row[at])
             if others:
                 self._conflict(
+                    source,
+                    "a twin's object holds another id of the row's catalogue",
+                    name,
                     f"{text}, which also holds {source.catalogue}/{source.release}"
-                    f"/{others[0]}; not joined"
+                    f"/{others[0]}; not joined",
                 )
                 continue
             here[target] = at
@@ -2093,7 +2143,9 @@ class IngestRun:
                     self.mintable_joins.add(target)
                 continue
             evidence = f"{name} → {row_key}; twin {twin} → {target}"
-            self._union(view, row_key, target, own, evidence, True)
+            self._union(
+                view, _Union(row_key, target, source.name, name, evidence, True), own
+            )
         state.claimed.add(
             np.fromiter(here, np.int64, len(here)),
             (region << _ROW_BITS) | np.fromiter(here.values(), np.int64, len(here)),
@@ -2274,19 +2326,27 @@ class IngestRun:
                         hit[start + offset] = 0
             reached = sorted(set(hit[start:end][hit[start:end] != 0].tolist()))
             if disagree:
+                kind = "links of a catalogue that the row claims other ids of"
                 why = f"the row claims other ids of {', '.join(disagree)}"
             elif len(reached) > 1:
+                kind = "links reach two or more objects"
                 why = f"they reach {len(reached)} objects"
             elif reached and own and reached[0] != own:
+                kind = "links reach an object that is not the row's"
                 why = f"they reach {reached[0]}, and the row is {own}"
             elif reached and not own and (took := taker(reached[0])) is not None:
+                kind = "links reach an object that another row took in this pass"
                 why = f"{took} took {reached[0]} in this pass"
             elif reached and not own and reached[0] in holders:
+                kind = "links reach an object that holds an id of the row's catalogue"
                 why = f"{reached[0]} holds an id of {source.catalogue} {source.release}"
             if why is not None:
                 self._conflict(
+                    source,
+                    kind,
+                    name,
                     f"{name} links {', '.join(texts[start:end])}, and {why};"
-                    " it keeps no link"
+                    " it keeps no link",
                 )
                 usable[start:end] = False
                 state.counts["link_conflicts"] += 1
@@ -2383,8 +2443,12 @@ class IngestRun:
                 name = f"{source.catalogue}/{source.release}/{ids[row]}"
                 if len(keys) > 1:
                     self._conflict(
+                        source,
+                        "claims reach two or more objects, and a row of the source"
+                        " never joins objects",
+                        name,
                         f"{name} claims {len(keys)} objects, and a {source.name}"
-                        " row never joins objects"
+                        " row never joins objects",
                     )
                     state.lost.add(ids[row])
                     continue
@@ -2409,34 +2473,23 @@ class IngestRun:
                 state.lost.add(other)
                 state.counts["outranked"] += 1
 
-    def _union(
-        self,
-        view: _View,
-        primary: int,
-        target: int,
-        own: tuple[str, str] | None,
-        evidence: str,
-        twin: bool = False,
-    ) -> None:
-        """Record a join of `target` to `primary`. With `twin`, the ids of
-        `own` that `target` holds are twins of the row, so they do not keep
-        the two apart."""
-        found = view.catalogues([primary, target])
+    def _union(self, view: _View, union: _Union, own: tuple[str, str] | None) -> None:
+        """Record a join of `union.target` to `union.primary`. Of a twin, the
+        ids of `own` that the target holds are twins of the row, so they do
+        not keep the two apart."""
+        found = view.catalogues([union.primary, union.target])
         if own is not None:
-            found[primary].add(own)
-            if twin:
-                found[target].discard(own)
+            found[union.primary].add(own)
+            if union.twin:
+                found[union.target].discard(own)
         for key, catalogues in found.items():
             self.union_catalogues.setdefault(key, set()).update(catalogues)
-        self.unions.append((primary, target, evidence))
+        self.unions.append(union)
 
-    def _conflict(self, text: str) -> None:
-        logger.warning("conflict: %s", text)
-        self.conflicts.append(text)
-
-    def _move(self, text: str) -> None:
-        logger.warning("moved claim: %s; it moves to the claiming row's object", text)
-        self.moved.append(text)
+    def _conflict(self, source: Source, kind: str, name: str, text: str) -> None:
+        """A conflict of a row of `source` named `name`, of the kind `kind`.
+        The pass logs a count of each kind at its end."""
+        self.conflicts.add(f"{source.name}: {kind}", name, text)
 
     def _pairs(
         self,
@@ -2694,11 +2747,18 @@ class IngestRun:
                     at = np.arange(start, start + xids.num_rows)
                     start += xids.num_rows
                     kept = find_sorted(first, at) >= 0
-                    if twice := int((~kept & ~same[at]).sum()):
+                    twice = np.flatnonzero(~kept & ~same[at])
+                    for name, key, first_key in zip(
+                        _named(xids.take(twice)).to_pylist(),
+                        given_keys[at[twice]].tolist(),
+                        given_keys[first_at[codes[at[twice]]]].tolist(),
+                    ):
                         self._conflict(
-                            f"{source.name}: {twice} claimed ids in region"
-                            f" {region} are claimed twice in the pass; the first"
-                            " claim is kept"
+                            source,
+                            "an id that the pass gives to two objects; the first"
+                            " keeps it",
+                            name,
+                            f"{name} → {key}, which the pass gave to {first_key} first",
                         )
                     if not kept.all():
                         xids = xids.filter(pa.array(kept))
@@ -2885,8 +2945,7 @@ class IngestRun:
             else int(totals["live_before"] * MAX_RETIRED_SHARE)
         )
         if len(retired) > cap:
-            for id_ in retired[:examples]:
-                logger.warning("would retire %d", id_)
+            logger.warning("would retire %s", retired[:examples])
             raise RegistryError(
                 f"the ingest would retire {len(retired)} IDs, over the cap of {cap};"
                 " pass max_retired to allow it"
@@ -2964,7 +3023,9 @@ class IngestRun:
             entry, merges, retired, self.conflicts, examples, self.joins, self.moved
         )
         report += "".join(result.report for result in built)
-        (segment / REPORT_FILE).write_text(report)
+        (segment / REPORT_FILE).write_text(
+            report + render_events(self.joins, self.conflicts, self.moved, *self.events)
+        )
         self.registry.commit(entry, {slug: self.ingest for slug in self._slugs()})
         self._committed = True
         self._remove_old_tables()
@@ -2973,8 +3034,13 @@ class IngestRun:
         level = (
             logging.WARNING if merges or self.conflicts or unreviewed else logging.INFO
         )
-        for line in report.splitlines():
-            logger.log(level, "%s", line)
+        logger.log(
+            level,
+            "extrasolar ingest %d: %s; its report is in %s",
+            self.ingest,
+            " · ".join(f"{name} {value:,}" for name, value in entry["counts"].items()),
+            segment / REPORT_FILE,
+        )
         backup_error = self._backup()
         if backup_error is not None:
             report += (
@@ -3112,16 +3178,17 @@ class IngestRun:
     ) -> tuple[
         dict[int, int],
         dict[int, list[str]],
-        list[str],
-        list[str],
+        list[tuple[_Union, list[tuple[str, str]]]],
+        list[_Union],
         dict[int, set[tuple[str, str]]],
     ]:
         """Join the keys that rows link, in the order of the links.
 
         Returns each joined key → the root of its object, the evidence of each
         root, the links refused because both objects hold an id of one
-        catalogue release, the evidence of each join, and the catalogue
-        releases of each root. It records nothing. Each pass calls it again.
+        catalogue release, with those releases, the links that join, and the
+        catalogue releases of each root. It records nothing. Each pass calls
+        it again.
         """
         parent: dict[int, int] = {}
 
@@ -3132,25 +3199,23 @@ class IngestRun:
 
         catalogues = {key: set(found) for key, found in self.union_catalogues.items()}
         evidence: dict[int, list[str]] = defaultdict(list)
-        refused: list[str] = []
-        joined: list[str] = []
-        for a, b, text in self.unions:
-            root_a, root_b = find(a), find(b)
+        refused: list[tuple[_Union, list[tuple[str, str]]]] = []
+        joined: list[_Union] = []
+        for union in self.unions:
+            root_a, root_b = find(union.primary), find(union.target)
             if root_a == root_b:
                 continue
             shared = catalogues.get(root_a, set()) & catalogues.get(root_b, set())
             if shared:
-                refused.append(
-                    f"{text}: both objects hold {sorted(shared)}, not joined"
-                )
+                refused.append((union, sorted(shared)))
                 continue
             parent[root_b] = root_a
             parent.setdefault(root_a, root_a)
-            joined.append(text)
+            joined.append(union)
             catalogues[root_a] = catalogues.get(root_a, set()) | catalogues.pop(
                 root_b, set()
             )
-            evidence[root_a] += evidence.pop(root_b, []) + [text]
+            evidence[root_a] += evidence.pop(root_b, []) + [union.evidence]
         return {key: find(key) for key in parent}, evidence, refused, joined, catalogues
 
     def _groups(self) -> tuple[dict[int, int], list[tuple[int, int, str]]]:
@@ -3159,17 +3224,30 @@ class IngestRun:
         Returns each joined key → the key kept for its object, and the merges
         as (survivor, loser, evidence).
         """
-        roots, evidence, refused, self.joins, _ = self._join()
-        for text in self.joins:
-            logger.warning("join: %s", text)
-        for text in refused:
-            self._conflict(text)
+        roots, evidence, refused, joined, _ = self._join()
+        how = {False: "claims", True: "a twin"}
+        for union in joined:
+            self.joins.add(
+                f"{union.source}: {how[union.twin]} of a row join two objects",
+                union.name,
+                union.evidence,
+            )
+        for union, shared in refused:
+            self.conflicts.add(
+                f"{union.source}: {how[union.twin]} of a row would join two objects"
+                " that hold ids of one catalogue release",
+                union.name,
+                f"{union.evidence}: both objects hold {shared}, not joined",
+            )
+        self.joins.log(logger)
+        self.conflicts.log(logger)
         members: dict[int, list[int]] = defaultdict(list)
         for key, root in roots.items():
             members[root].append(key)
 
         kept: dict[int, int] = {}
         merges: list[tuple[int, int, str]] = []
+        merged = Tally("merges")
         for root, keys in sorted(members.items()):
             minted = sorted(key for key in keys if key > 0)
             if len(minted) > 1:
@@ -3181,9 +3259,7 @@ class IngestRun:
                 for loser in minted:
                     if loser != survivor:
                         merges.append((survivor, loser, why))
-                        logger.warning(
-                            "merge: %d becomes an alias of %d; %s", loser, survivor, why
-                        )
+                        merged.add("an ID becomes an alias", f"{loser} → {survivor}")
                 rep = survivor
             elif minted:
                 rep = minted[0]
@@ -3197,6 +3273,7 @@ class IngestRun:
                 or self._created_mintable(pending)
             ):
                 self.mintable_joins.add(rep)
+        merged.log(logger)
         return kept, merges
 
     def _created_mintable(self, keys: list[int]) -> bool:

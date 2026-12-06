@@ -756,6 +756,7 @@ class TestPasses:
         assert Registry(root).lookup("simbad", "oid", ["104"])[0] == ngc_104
         # The member of Vasiliev & Baumgardt has no star in this registry.
         assert "cluster members: 1 links, child without ID 1" in result.report
+        assert "\ncatalogue rows: " in Registry(root).report(result.ingest, events=True)
 
 
 def test_mocadb_distances_do_not_count_for_globular_clusters(tmp_path):

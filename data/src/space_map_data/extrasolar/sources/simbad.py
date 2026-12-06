@@ -78,6 +78,7 @@ from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.exoplanets.simbad import CLASSES, PULSAR
 from space_map_data.extrasolar.match import PositionMatcher
+from space_map_data.extrasolar.report import Tally
 from space_map_data.extrasolar.sky import to_gaia_epoch
 from space_map_data.extrasolar.sources.hipparcos import claim_lists, g_estimate
 
@@ -539,12 +540,14 @@ def _rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _number(oid: int, kind: str, texts: list[str]) -> str | None:
-    """The one plain number of a catalogue in `texts`, else None."""
+def _number(oid: int, kind: str, texts: list[str], several: Tally) -> str | None:
+    """The one plain number of a catalogue in `texts`, else None. An object
+    with several goes in `several`."""
     found = sorted({m[1] for t in texts if (m := _NUMBER[kind].fullmatch(t))})
     if len(found) > 1:
-        logger.warning(
-            "SIMBAD %d has the %s numbers %s; it uses none", oid, kind, found
+        several.add(
+            f"objects with several {kind} numbers use none",
+            f"{oid} ({'/'.join(found)})",
         )
         return None
     return found[0] if found else None
@@ -562,6 +565,8 @@ class SimbadList:
     candidates: frozenset[str]
     # The object types below `*`.
     stellar: frozenset[str]
+    # The objects that use none of their numbers, for the ingest report.
+    events: Tally = field(default_factory=lambda: Tally("SIMBAD"))
     parents: dict[int, list[int]] = field(init=False)
     # The components inside a Hipparcos point (`hold`), with the row that
     # holds their light. They are not rows.
@@ -581,10 +586,12 @@ class SimbadList:
             found = objects[int(row["oidref"])]
             found.row |= {"B": row["B"], "V": row["V"], "G": row["G"]}
             found.v = _float(row["V"])
+        several = Tally("SIMBAD")
         for oid, found in objects.items():
-            found.gaia = _number(oid, "gaia", found.identifiers)
-            found.hip = _number(oid, "hip", found.identifiers)
-            found.hd = _number(oid, "hd", found.identifiers)
+            found.gaia = _number(oid, "gaia", found.identifiers, several)
+            found.hip = _number(oid, "hip", found.identifiers, several)
+            found.hd = _number(oid, "hd", found.identifiers, several)
+        several.log(logger)
         children: dict[int, list[int]] = defaultdict(list)
         for row in _rows(directory / simbad_stars.LINKS_FILE):
             child, parent = int(row["child"]), int(row["parent"])
@@ -602,6 +609,7 @@ class SimbadList:
             iau,
             *simbad_stars.multiple_and_candidate_types(otypedef),
             simbad_stars.stellar_types(otypedef),
+            several,
         )
 
     def __post_init__(self) -> None:

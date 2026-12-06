@@ -323,9 +323,10 @@ def is_designation(identifier: str) -> bool:
     return name == identifier or not any(c.islower() for c in name)
 
 
-def link(rows: pa.Table, idents: Idents) -> Linked:
-    """The SIMBAD object and links of each staged row."""
+def link(source: str, rows: pa.Table, idents: Idents) -> Linked:
+    """The SIMBAD object and links of each staged row of `source`."""
     return idents.link(
+        source,
         rows["catalogue_id"].to_pylist(),
         rows[NAMES].combine_chunks(),
         floats(rows, "match_ra"),
@@ -342,9 +343,9 @@ def finish(
     star_z: np.ndarray | None = None,
 ) -> pa.Table:
     """The pass rows of `source`: SIMBAD links and the name of each row,
-    without the staging columns. `linked` is `link(rows, idents)` when not
-    given. A row that SIMBAD calls a star mints nothing and claims nothing,
-    so it is left out.
+    without the staging columns. `linked` is `link(source.name, rows,
+    idents)` when not given. A row that SIMBAD calls a star mints nothing and
+    claims nothing, so it is left out.
 
     `star_z` marks the rows whose redshift is that of a star spectrum on
     their centre (`sdss.Spectra.share_velocity`). Such a row loses its
@@ -353,24 +354,22 @@ def finish(
     match error is at most `surveys.TWIN_RADIUS`, the reach of the star
     spectrum: with no redshift, a 10″ error joined survey galaxies up to 30″
     away (all 4 survey joins in the regions of the 7a fixes run)."""
-    linked = link(rows, idents) if linked is None else linked
+    linked = link(source.name, rows, idents) if linked is None else linked
     left_out = linked.star.copy()
     if star_z is not None and star_z.any():
         galaxy = (linked.oid > 0) | linked.conflict
         rows = _without_redshift(rows, star_z & galaxy)
         left_out |= star_z & ~galaxy
+        ids = rows["catalogue_id"]
         for kept, text in ((True, "mint without it"), (False, "mint nothing")):
             at = np.flatnonzero(star_z & (galaxy == kept) & ~linked.star)
-            if not at.size:
-                continue
-            logger.warning(
-                "%s: %d rows have the redshift of a star spectrum on their centre"
-                " and %s: %s",
-                source.name,
-                at.size,
-                text,
-                ", ".join(rows["catalogue_id"].take(at).to_pylist()),
-            )
+            for row_id in ids.take(at).to_pylist():
+                idents.events.add(
+                    f"{source.name}: rows with the redshift of a star spectrum on"
+                    f" their centre {text}",
+                    row_id,
+                )
+        idents.events.log(logger)
     hit = np.flatnonzero(linked.oid)
     names = rows[OWN_NAME].to_pylist()
     for at, found in zip(hit.tolist(), idents.main_ids(linked.oid[hit])):

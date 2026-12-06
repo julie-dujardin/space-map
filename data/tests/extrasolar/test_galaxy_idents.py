@@ -109,6 +109,7 @@ def link(idents: Idents, names: list, ra=None, size=None):
     """The links of rows at RA 10° (at the object of oid 1) unless given."""
     n = len(names)
     return idents.link(
+        "test",
         [f"row {i}" for i in range(n)],
         pa.array(names, NAMES),
         np.full(n, 10.0) if ra is None else np.asarray(ra, float),
@@ -136,10 +137,13 @@ class TestIdents:
             found = link(idents, [["M 31", "NGC 221"]])
         assert found.oid.tolist() == [0] and found.conflict.tolist() == [True]
         assert found.links.to_pylist() == [None]
-        assert found.lines == [
+        assert idents.events.texts() == [
             "row 0: its names reach 2 SIMBAD objects, M 31, M 32, so it links nothing"
         ]
-        assert "M 32" in caplog.text
+        assert (
+            "catalogue rows: test: its names reach two or more SIMBAD objects, so it"
+            " links nothing: 1, e.g. row 0"
+        ) in caplog.text
 
     def test_a_far_object_links_nothing(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
@@ -148,7 +152,9 @@ class TestIdents:
         found = link(idents, [["M 31"]] * 3, ra=[11.0, 10.05, 11.0], size=[0, 0, 4000])
         assert found.oid.tolist() == [0, 1, 1]
         assert found.far.tolist() == [True, False, False]
-        assert found.lines[0].startswith("row 0: its SIMBAD object M 31 is 3599″ away")
+        assert idents.events.texts()[0].startswith(
+            "row 0: its SIMBAD object M 31 is 3599″ away"
+        )
 
     def test_unknown_names(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
@@ -198,7 +204,7 @@ class TestStars:
         assert found.oid.tolist() == [0, 1, 0]
         assert not found.conflict.any()
         assert found.links.to_pylist()[0] is None
-        assert "row 0: its SIMBAD object * alf Cen is a star" in found.lines
+        assert "row 0: its SIMBAD object * alf Cen is a star" in idents.events.texts()
 
     def test_clusters_have_no_stars(self, simbad):
         idents = Idents.read(CLUSTER_FAMILIES, WANTED, simbad)

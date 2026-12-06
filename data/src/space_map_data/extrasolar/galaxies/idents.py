@@ -36,7 +36,7 @@ import csv
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
 
@@ -51,6 +51,7 @@ from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.catalogues import simbad as provider
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.galaxies.cosmology import unit_vectors
+from space_map_data.extrasolar.report import Tally
 from space_map_data.extrasolar.tables import CROSS_ID
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
@@ -230,9 +231,6 @@ class Linked:
     star: np.ndarray
     # list<CROSS_ID>, null where the row has no object.
     links: pa.Array
-    # One line for each row that links nothing although a name reaches an
-    # object.
-    lines: list[str]
 
 
 @dataclass(frozen=True)
@@ -255,6 +253,11 @@ class Idents:
     basic: pa.Table
     # The sorted oids of the stars.
     stars: np.ndarray
+    # The rows that link nothing although a name reaches an object, and the
+    # other per-row events of the rows that it links, for the ingest report.
+    events: Tally = field(
+        default_factory=lambda: Tally("catalogue rows"), compare=False
+    )
 
     @classmethod
     def read(
@@ -449,6 +452,7 @@ class Idents:
 
     def link(
         self,
+        source: str,
         labels: list[str],
         names: pa.ListArray,
         ra: np.ndarray,
@@ -460,7 +464,7 @@ class Idents:
         radius of its extent (arcsec, NaN where unknown). An object farther
         from the row than `radius` and than its extent links nothing.
         A row whose names reach no galaxy and one star within that reach is a
-        star. `labels` name the rows in the log lines."""
+        star. `labels` name the rows of `source` in `events`."""
         found = self._reached(names)
         stellar = self._stellar(found)
         galaxies = found[~stellar]
@@ -471,18 +475,23 @@ class Idents:
         apart = self._apart(oid, ra, dec)
         far = np.flatnonzero(apart > reach)
         star = self._apart(star_oid, ra, dec) <= reach
-        lines = [
-            f"{labels[row]}: its SIMBAD object {main_id} is {gap:.0f}″ away,"
-            " so it links nothing"
-            for row, main_id, gap in zip(
-                far.tolist(), self.main_ids(oid[far]), apart[far].tolist()
+        for row, main_id, gap in zip(
+            far.tolist(), self.main_ids(oid[far]), apart[far].tolist()
+        ):
+            self.events.add(
+                f"{source}: its SIMBAD object is farther than its reach, so it"
+                " links nothing",
+                labels[row],
+                f"{labels[row]}: its SIMBAD object {main_id} is {gap:.0f}″ away,"
+                " so it links nothing",
             )
-        ]
         stars = np.flatnonzero(star)
-        lines += [
-            f"{labels[row]}: its SIMBAD object {main_id} is a star"
-            for row, main_id in zip(stars.tolist(), self.main_ids(star_oid[stars]))
-        ]
+        for row, main_id in zip(stars.tolist(), self.main_ids(star_oid[stars])):
+            self.events.add(
+                f"{source}: its SIMBAD object is a star",
+                labels[row],
+                f"{labels[row]}: its SIMBAD object {main_id} is a star",
+            )
         oid[far] = 0
         linked = np.flatnonzero(oid)
         links: list[list[dict] | None] = [None] * len(oid)
@@ -494,17 +503,23 @@ class Idents:
         reached = galaxies[np.isin(galaxies[:, 0], both)]
         reached_ids = np.array(self.main_ids(reached[:, 1]), object)
         ends = np.searchsorted(reached[:, 0], both[1:])
-        lines += [
-            f"{labels[row]}: its names reach {len(objects)} SIMBAD objects,"
-            f" {', '.join(map(str, objects))}, so it links nothing"
-            for row, objects in zip(both.tolist(), np.split(reached_ids, ends))
-        ]
-        for line in lines:
-            logger.warning("SIMBAD link: %s", line)
+        for row, objects in zip(both.tolist(), np.split(reached_ids, ends)):
+            self.events.add(
+                f"{source}: its names reach two or more SIMBAD objects, so it"
+                " links nothing",
+                labels[row],
+                f"{labels[row]}: its names reach {len(objects)} SIMBAD objects,"
+                f" {', '.join(map(str, objects))}, so it links nothing",
+            )
+        self.events.log(logger)
         far_rows = np.zeros(len(oid), bool)
         far_rows[far] = True
         return Linked(
-            oid, conflict, far_rows, star, pa.array(links, pa.list_(CROSS_ID)), lines
+            oid,
+            conflict,
+            far_rows,
+            star,
+            pa.array(links, pa.list_(CROSS_ID)),
         )
 
 

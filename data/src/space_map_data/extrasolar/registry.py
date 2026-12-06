@@ -62,6 +62,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from space_map_data.extrasolar.ids import CELL_MASK, cell_of
+from space_map_data.extrasolar.report import EVENTS_HEADING
 from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_LEVEL, region_of
 from space_map_data.extrasolar.store import (
     copy_synced,
@@ -453,8 +454,11 @@ class Registry:
             )
         ]
 
-    def report(self, ingest: int) -> str:
-        return (self.segment_dir(ingest) / REPORT_FILE).read_text()
+    def report(self, ingest: int, events: bool = False) -> str:
+        """The report of `ingest`, with its list of every event only with
+        `events`."""
+        text = (self.segment_dir(ingest) / REPORT_FILE).read_text()
+        return text if events else text.split(f"\n{EVENTS_HEADING}\n", 1)[0]
 
     # The table store
 

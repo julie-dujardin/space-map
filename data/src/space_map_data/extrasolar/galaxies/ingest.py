@@ -63,6 +63,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     cmb_redshifts,
     parent_links,
 )
+from space_map_data.extrasolar.report import Tally
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
 from space_map_data.extrasolar.systems.pairs import el_badry_members
 from space_map_data.extrasolar.tables import REDSHIFT_TABLE
@@ -149,6 +150,8 @@ class Prepared(NamedTuple):
     nuclei: Nuclei
     # The rows of the Wikidata pass for the galaxies of the catalogues.
     items: pa.Table
+    # The per-row events of linking the rows, for the ingest report.
+    events: list[Tally]
 
 
 def list_parents() -> Parents:
@@ -223,7 +226,13 @@ def prepare(
     rows = [
         item_rows(items, read[family], linked, galaxy_qids()) for family in families
     ]
-    return Prepared(found, batches, nuclei, _first_of_each_item(rows))
+    return Prepared(
+        found,
+        batches,
+        nuclei,
+        _first_of_each_item(rows),
+        [idents.events for idents in read.values()],
+    )
 
 
 def galaxy_redshifts(
@@ -325,6 +334,7 @@ def add_passes(
     """Run the catalogue passes and add the tree extension, after the pass of
     the galaxy list."""
     found = prepared.catalogues
+    run.events += prepared.events
     parents = [list_parents()]
     for catalogue, batches in zip(found, prepared.batches, strict=True):
         run.add(catalogue.source, batches, complete)

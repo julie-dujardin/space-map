@@ -255,7 +255,7 @@ class ClusterCatalogue:
         catalogues before."""
         staged = self.staged()
         table = staged.rows
-        self._linked = rows.link(table, idents)
+        self._linked = rows.link(self.source.name, table, idents)
         self.matched = self.matcher.match(
             (self.source.catalogue, self.source.release),
             table["catalogue_id"].to_pylist(),

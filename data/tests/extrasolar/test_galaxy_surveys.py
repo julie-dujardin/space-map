@@ -15,6 +15,7 @@ from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
+from space_map_data.extrasolar.galaxies.idents import Idents
 from space_map_data.extrasolar.galaxies.sources import desi, rows, sdss, surveys
 from space_map_data.extrasolar.galaxies.sources.desi import Desi
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
@@ -346,7 +347,9 @@ class TestStarRedshifts:
             (velocity + shift) / C,
         )
 
-    def hecate(self, tmp_path: Path, shift: float = 50.0) -> pa.Table:
+    def hecate(
+        self, tmp_path: Path, shift: float = 50.0, idents: Idents | None = None
+    ) -> pa.Table:
         """The rows of a slow galaxy that SIMBAD lacks, a slow NGC 221 and a
         fast galaxy, each on a star."""
         places = [(RA, DEC), self.NGC_221, self.FAST]
@@ -358,11 +361,23 @@ class TestStarRedshifts:
         with gzip.open(tmp_path / "hecate.dat.gz", "wt") as handle:
             handle.write("\n".join(lines) + "\n")
         stars = self.stars(places, velocity, shift)
-        (table,) = Hecate(tmp_path, stars=lambda: stars).batches(fake_idents())
+        given = fake_idents() if idents is None else idents
+        (table,) = Hecate(tmp_path, stars=lambda: stars).batches(given)
         return table
 
     def test_a_row_that_simbad_lacks_is_dropped(self, tmp_path):
         assert self.hecate(tmp_path)["catalogue_id"].to_pylist() == ["2555", "3"]
+
+    def test_the_report_lists_the_rows(self, tmp_path):
+        idents = fake_idents()
+        self.hecate(tmp_path, idents=idents)
+        kind = "  hecate: rows with the redshift of a star spectrum on their centre"
+        assert idents.events.lines(None)[1:] == [
+            f"{kind} mint without it: 1",
+            "    2555",
+            f"{kind} mint nothing: 1",
+            "    1",
+        ]
 
     def test_a_simbad_galaxy_mints_without_the_redshift(self, tmp_path):
         ngc_221, fast = self.hecate(tmp_path).to_pylist()

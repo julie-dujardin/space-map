@@ -217,7 +217,11 @@ class TestLinks:
         assert id_of(root, LVG, "b") == a
         assert counts(result, "lvg")["link_conflicts"] == 1
         assert result.entry["counts"]["conflicts"] == 1
-        assert "keeps no link" in caplog.text
+        assert "keeps no link" in result.report
+        assert (
+            "conflicts: lvg: links reach two or more objects: 1, e.g. lvg/1/b"
+            in caplog.text
+        )
 
     def test_a_link_against_the_row_s_own_object(self, root, ingest):
         ingest(
@@ -552,24 +556,21 @@ class TestTwins:
         assert id_of(root, NED, "B") == 0
         assert result.entry["counts"]["minted"] == 1
 
-    def test_an_object_with_another_id_of_the_catalogue_stays(
-        self, root, ingest, caplog
-    ):
+    def test_an_object_with_another_id_of_the_catalogue_stays(self, root, ingest):
         claims = [claim("ned", "1", "B"), claim("ned", "1", "C")]
         ingest([(HECATE, rows([{"id": "h", "arcsec": 3, "z": Z, "claims": claims}]))])
         held = id_of(root, HECATE, "h")
         assert id_of(root, NED, "B") == id_of(root, NED, "C") == held
-        with caplog.at_level(logging.WARNING):
-            ingest(
-                [
-                    (HECATE, rows([{"id": "h", "arcsec": 3, "z": Z}])),
-                    (NED, rows([{"id": "A", "z": Z, "twins": ["B"]}])),
-                ]
-            )
+        result = ingest(
+            [
+                (HECATE, rows([{"id": "h", "arcsec": 3, "z": Z}])),
+                (NED, rows([{"id": "A", "z": Z, "twins": ["B"]}])),
+            ]
+        )
         assert id_of(root, NED, "A") not in (0, held)
-        assert "also holds ned/1/C; not joined" in caplog.text
+        assert "also holds ned/1/C; not joined" in result.report
 
-    def test_two_simbad_objects_stay_apart(self, root, ingest, caplog):
+    def test_two_simbad_objects_stay_apart(self, root, ingest):
         ned = rows(
             [
                 {"id": "A", "z": Z, "links": [link(SIMBAD_OID, 9)]},
@@ -582,29 +583,27 @@ class TestTwins:
         ned = rows(
             [{"id": "A", "z": Z, "links": [link(SIMBAD_OID, 9)], "twins": ["B"]}]
         )
-        with caplog.at_level(logging.WARNING):
-            result = ingest([(NED, ned), (DESI, desi)])
+        result = ingest([(NED, ned), (DESI, desi)])
         assert id_of(root, NED, "A") == first
         assert id_of(root, DESI, "t") == second
         assert result.entry["counts"]["merged"] == 0
-        assert "not joined" in caplog.text
+        assert "not joined" in result.report
 
-    def test_two_spectra_of_a_survey_stay_apart(self, root, ingest, caplog):
+    def test_two_spectra_of_a_survey_stay_apart(self, root, ingest):
         ned = rows([{"id": "A", "z": Z}, {"id": "B", "arcsec": 3, "z": Z}])
         desi = rows([{"id": "s", "z": Z}, {"id": "t", "arcsec": 3, "z": Z}])
         ingest([(NED, ned), (DESI, desi)])
         first, second = id_of(root, NED, "A"), id_of(root, NED, "B")
         assert first != second == id_of(root, DESI, "t")
-        with caplog.at_level(logging.WARNING):
-            result = ingest(
-                [(NED, rows([{"id": "A", "z": Z, "twins": ["B"]}])), (DESI, desi)]
-            )
+        result = ingest(
+            [(NED, rows([{"id": "A", "z": Z, "twins": ["B"]}])), (DESI, desi)]
+        )
         assert id_of(root, NED, "A") == first
         assert id_of(root, DESI, "t") == second
         assert result.entry["counts"]["merged"] == 0
-        assert "both objects hold [('desi', '1')], not joined" in caplog.text
+        assert "both objects hold [('desi', '1')], not joined" in result.report
 
-    def test_two_rows_with_one_twin(self, root, ingest, caplog):
+    def test_two_rows_with_one_twin(self, root, ingest):
         ned = rows(
             [
                 {"id": "A", "z": Z},
@@ -619,11 +618,10 @@ class TestTwins:
                 {"id": "C", "arcsec": 6, "z": Z, "twins": ["B"]},
             ]
         )
-        with caplog.at_level(logging.WARNING):
-            result = ingest([(NED, ned)])
+        result = ingest([(NED, ned)])
         assert id_of(root, NED, "A") != id_of(root, NED, "C")
         assert result.entry["counts"]["merged"] == 1
-        assert "took in this pass" in caplog.text
+        assert "took in this pass" in result.report
 
 
 class TestStarSystemsBeforeTheGalaxies:

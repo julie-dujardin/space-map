@@ -17,7 +17,7 @@ from space_map_data.download.providers.stars import ultracoolsheet
 from space_map_data.download.providers.stars.gaia_bulk import STATS_KEY
 from space_map_data.download.providers.stars.gaia_source import current_stars_digest
 from space_map_data.extrasolar import sky
-from space_map_data.extrasolar.engine import IngestRun, Source
+from space_map_data.extrasolar.engine import IngestRun, Source, _Union
 from space_map_data.extrasolar.exoplanets.sources import ARCHIVE_SOURCE
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.registry import Registry, RegistryError
@@ -594,7 +594,9 @@ class TestReferencedDr3Ids:
         with IngestRun.start(root, root / "backup") as run:
             run.add(GAIA_DR4, [rows])
             # A second claim of a DR4 row joined D2's ID to the object of D1.
-            run.unions.append((old[D1], old[D2], "second claim"))
+            run.unions.append(
+                _Union(old[D1], old[D2], "test", "a row", "second claim", False)
+            )
             run._roots = None
             run.add(HIPPARCOS, [hip_row(run)])
             assert run._superseded is not None

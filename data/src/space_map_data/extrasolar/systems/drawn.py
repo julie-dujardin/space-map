@@ -1311,9 +1311,9 @@ class Drawer:
                 m for m in self._compared(number, gaia) if m.row == choice.row
             )
             label = member.letter or self.systems.members["label"][choice.row].as_py()
-            line = f"{planet_text}: moves to its star {label} ({choice.evidence})"
-            self.host_lines.append(line)
-            logger.info("systems: %s", line)
+            self.host_lines.append(
+                f"{planet_text}: moves to its star {label} ({choice.evidence})"
+            )
 
     def match_records(self) -> None:
         """The entry that a planet record is, when its star is no point of

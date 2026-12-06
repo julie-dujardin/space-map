@@ -230,6 +230,14 @@ class TestNames:
         assert simbad.star_name(["V* V1611 Cyg"], main, given) == "V1611 Cygni"
         assert simbad.star_name(["HD 1A"], main, {"hd": "1"}) == "HD 1A"
 
+    def test_an_object_with_two_numbers_uses_none(self, tmp_path):
+        directory = write_simbad(
+            tmp_path / "simbad", [star(1, RA, DEC, "* x", "HD 3210", "HD 3211")]
+        )
+        stars = SimbadList.read(directory)
+        assert stars.objects[1].hd is None
+        assert stars.events.texts() == ["1 (3210/3211)"]
+
     def test_a_system_names_its_only_point(self, tmp_path):
         directory = write_simbad(
             tmp_path / "simbad",
@@ -701,7 +709,10 @@ class TestSimbadIngest:
         counts = result.entry["counts"]
         assert counts["conflicts"] == 0
         assert counts["joined"] == 1
-        assert "joins: 1\n  simbad/oid/104" in result.report
+        assert (
+            "joins: 1\n  simbad-hip: claims of a row join two objects: 1\n"
+            "    simbad/oid/104"
+        ) in result.report
         registry = Registry(root)
 
         def id_of(catalogue: str, release: str, value: object) -> int:

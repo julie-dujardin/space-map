@@ -1908,8 +1908,8 @@ def _engine_lines(run: IngestRun, examples: int = EXAMPLES) -> list[str]:
         *(f"{source.catalogue}/" for source in COMPONENT_PASSES.values()),
     )
     lines = []
-    for title, texts in (("joins", run.joins), ("conflicts", run.conflicts)):
-        mine = [text for text in texts if any(mark in text for mark in marks)]
+    for title, tally in (("joins", run.joins), ("conflicts", run.conflicts)):
+        mine = [text for text in tally.texts() if any(mark in text for mark in marks)]
         lines.append(f"{title} by system, WDS or MSC rows: {len(mine):,}")
         lines += [f"  {text}" for text in mine[:examples]]
     return lines
