@@ -138,12 +138,26 @@ DR4_GSPSPEC_LIMITS = {
     **dict.fromkeys((9, 10, 11), 0),
     DR4_M_FLAG: 2,
 }
-# Groups whose values join from a `SourceTable`; null where none does.
-JOINED_GROUPS = ("pastel", "apogee", "lamost", "gcvs", "spicy")
+# Groups whose values join the pass rows from a catalogue; null where none
+# does. A group joins the Gaia rows from a `SourceTable` when Gaia is one of
+# its sources.
+JOINED_GROUPS = (
+    "pastel",
+    "apogee",
+    "lamost",
+    "gcvs",
+    "spicy",
+    "apokasc3",
+    "xiang_rix",
+    "david_hillenbrand",
+    "mamajek_hillenbrand",
+    "stock",
+    "casagrande",
+)
 JOINED_COLUMNS = tuple(
     field.name
     for group in POINT_SOURCE.groups
-    if group.name in JOINED_GROUPS
+    if group.name in JOINED_GROUPS and GAIA_DR4.name in group.sources
     for field in group.columns
 )
 

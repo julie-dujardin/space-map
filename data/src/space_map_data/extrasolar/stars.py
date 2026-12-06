@@ -27,9 +27,11 @@ other passes.
 The pulsar catalogues (ATNF, McGill, GPPS) come after SIMBAD: a pulsar
 joins the SIMBAD row or the Gaia star that it is, else it mints in the Pulsar
 timing table (`pulsars.ingest`). The metallicity catalogues (PASTEL, APOGEE
-DR17, the LAMOST DR10 M dwarfs) and the class catalogues (GCVS, SPICY) are no
-pass. Their rows join the rows of a pass: the Gaia rows by source_id, PASTEL
-and the GCVS also the Hipparcos rows by HIP number.
+DR17, the LAMOST DR10 M dwarfs), the class catalogues (GCVS, SPICY) and the
+age catalogues are no pass. Their rows join the rows of a pass: the Gaia rows
+by source_id, PASTEL and the GCVS also the Hipparcos rows by HIP number. Of
+the age catalogues, APOKASC-3 and Xiang & Rix 2022 join the Gaia rows, and
+HIP_AGE_CATALOGUES the Hipparcos rows.
 
 `limit` reads only the first Gaia regions that hold that many stars.
 `regions` reads only the Gaia regions that touch these sky regions. Both read the
@@ -67,6 +69,9 @@ from space_map_data.extrasolar.pulsars.ingest import Catalogues, add_pulsars
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
+    apokasc,
+    casagrande,
+    david_hillenbrand,
     distances,
     gaia,
     galaxies,
@@ -75,12 +80,15 @@ from space_map_data.extrasolar.sources import (
     jmdc,
     lamost,
     literature,
+    mamajek_hillenbrand,
     names,
     pastel,
     simbad,
     spicy,
+    stock,
     white_dwarfs,
     wikidata,
+    xiang_rix,
     xray_binaries,
 )
 from space_map_data.extrasolar.sources.gaia import (
@@ -117,6 +125,8 @@ logger = logging.getLogger(__name__)
 
 # Threads that read the Gaia chunks while the engine stages them.
 READ_WORKERS = 8
+# The age catalogues of bright stars, which name their stars by HIP number.
+HIP_AGE_CATALOGUES = (david_hillenbrand, mamajek_hillenbrand, stock, casagrande)
 MAGNITUDE_BINS = (2, 4, 6, 8, 10)
 
 
@@ -224,11 +234,19 @@ def ingest(
             SourceTable.of(pastel_stars.filter(by_gaia), pastel.COLUMNS),
             SourceTable.of(apogee.read_stars(), apogee.COLUMNS),
             SourceTable.of(lamost.read_stars(), lamost.COLUMNS),
+            SourceTable.of(apokasc.read_stars(), apokasc.COLUMNS),
+            SourceTable.of(
+                xiang_rix.read_stars(dr3_chunks, workers), xiang_rix.COLUMNS
+            ),
         ),
     )
     stars, rough = hipparcos.engine_rows(
         hip_stars, best, pastel_stars.filter(pc.invert(by_gaia))
     )
+    for ages in HIP_AGE_CATALOGUES:
+        found = ages.read_stars()
+        stars = hipparcos.join_by_hip(stars, found, ages.COLUMNS)
+        rough = hipparcos.join_by_hip(rough, found, ages.COLUMNS)
     hip_names = {
         int(hip): name
         for rows in (stars, rough)

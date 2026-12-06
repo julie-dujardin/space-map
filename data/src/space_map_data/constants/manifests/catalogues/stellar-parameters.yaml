@@ -85,3 +85,103 @@ catalogues:
   distribution: open
   urls:
   - https://irsa.ipac.caltech.edu/data/SPITZER/SPICY/catalog/table1.fits
+
+# Star ages. The CDS archive host does not answer (since 2026-10-31), and the
+# CfA mirror holds no J/ files, so its VizieR service gives the tables as TSV.
+# `records` counts the rows and the three lines of names, units and dashes.
+- key: apokasc-3
+  title: "APOKASC-3: the third joint spectroscopic and asteroseismic catalog for evolved stars in the Kepler fields"
+  reference: Pinsonneault et al. 2025, ApJS 276, 69, doi:10.26093/cds/vizier/bb-8m-25
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/276/69/table4&-out.max=unlimited&-out.all
+    name: table4.tsv
+    records: 15811
+
+- key: xiang-rix-2022
+  title: A time-resolved picture of our Milky Way's early formation history, the subgiant stars
+  reference: Xiang & Rix 2022, Nature 603, 599
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+    Only the ages are taken, and no Gaia value of the table.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/other/Nat/603.599/table1&-out.max=unlimited&-out.all
+    name: table1.tsv
+    records: 247107
+
+- key: mamajek-hillenbrand-2008
+  title: Improved age estimation for solar-type dwarfs using activity-rotation diagnostics, the nearest 100 solar-type dwarfs
+  reference: Mamajek & Hillenbrand 2008, ApJ 687, 1264
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/687/1264/table13&-out.max=unlimited&-out.all
+    name: table13.tsv
+    records: 106
+
+- key: david-hillenbrand-2015
+  title: The ages of early-type stars, Strömgren photometric methods calibrated, validated, tested, and applied to hosts and prospective hosts of directly imaged exoplanets
+  reference: David & Hillenbrand 2015, ApJ 804, 146
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/804/146/table5&-out.max=unlimited&-out.all
+    name: table5.tsv
+    records: 3496
+
+- key: stock-2018
+  title: Precise radial velocities of giant stars X, Bayesian stellar parameters and evolutionary stages for 372 giant stars from the Lick planet search
+  reference: Stock, Reffert & Quirrenbach 2018, A&A 616, A33
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/616/A33/giants&-out.max=unlimited&-out.all
+    name: giants.tsv
+    records: 747
+
+- key: casagrande-2011
+  title: New constraints on the chemical evolution of the solar neighbourhood and Galactic disc(s), improved astrophysical parameters for the Geneva-Copenhagen Survey
+  reference: Casagrande et al. 2011, A&A 530, A138
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/530/A138/catalog&-out.max=unlimited&-out.all
+    name: catalog.tsv
+    records: 16685

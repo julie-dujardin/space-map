@@ -9,6 +9,7 @@ from space_map_data.download import cds
 from space_map_data.download.cds import (
     byte_by_byte,
     count_records,
+    read_asu_tsv,
     read_fixed_width,
     record_counts,
 )
@@ -177,3 +178,47 @@ class TestReadFixedWidth:
             read_fixed_width(path, FORMAT_README, ["Bmag"])
         with pytest.raises(ValueError, match="repeated"):
             read_fixed_width(path, FORMAT_README, ["UW"])
+
+
+class TestReadAsuTsv:
+    """The columns of a VizieR ASU TSV file, as strings."""
+
+    CONTENT = (
+        "#\n#   VizieR Astronomical Server\n#Column\tHIP\t(I6)\n\n"
+        "HIP\tStage\tlogR'HK\tSkipped\n"
+        " \t \t[-]\t \n"
+        "------\t---\t------\t-\n"
+        "   379\tHB \t-4.328\tx\n"
+        "      \tRGB\t      \ty\n"
+    )
+
+    def test_reads_the_named_columns_without_the_padding(self, tmp_path):
+        path = tmp_path / "table.tsv"
+        path.write_text(self.CONTENT)
+        rows = read_asu_tsv(path, {"HIP": "hip", "logR'HK": "rhk", "Stage": "stage"})
+        assert rows.column_names == ["hip", "rhk", "stage"]
+        assert rows.schema.types == [pa.string()] * 3
+        # A blank cell is null. The units and the dashes are no rows.
+        assert rows.to_pylist() == [
+            {"hip": "379", "rhk": "-4.328", "stage": "HB"},
+            {"hip": None, "rhk": None, "stage": "RGB"},
+        ]
+
+    def test_a_line_of_blank_units_is_no_row(self, tmp_path):
+        path = tmp_path / "table.tsv"
+        path.write_text("HIP\tStage\n \t \n------\t---\n   379\tHB \n")
+        rows = read_asu_tsv(path, {"HIP": "hip", "Stage": "stage"})
+        assert rows.to_pylist() == [{"hip": "379", "stage": "HB"}]
+
+    def test_a_file_without_rows(self, tmp_path):
+        path = tmp_path / "table.tsv"
+        path.write_text("".join(self.CONTENT.splitlines(keepends=True)[:7]))
+        rows = read_asu_tsv(path, {"HIP": "hip"})
+        assert rows.to_pylist() == []
+        assert rows.schema.types == [pa.string()]
+
+    def test_a_missing_label_is_refused(self, tmp_path):
+        path = tmp_path / "table.tsv"
+        path.write_text(self.CONTENT)
+        with pytest.raises(ValueError, match="no columns labelled .'Age'."):
+            read_asu_tsv(path, {"HIP": "hip", "Age": "age"})

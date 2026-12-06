@@ -441,3 +441,22 @@ def join_by_hip(rows: pa.Table, joined: pa.Table, names: tuple[str, ...]) -> pa.
         column = joined[name].take(at).cast(rows.schema.field(name).type)
         rows = rows.set_column(index, name, column)
     return rows
+
+
+def one_row_per_hip(rows: pa.Table, catalogue: str) -> pa.Table:
+    """The rows of `rows` whose HIP number no other row has.
+
+    Two rows with one HIP number are the components of a pair that Hipparcos
+    holds as one entry, and `join_by_hip` cannot tell which row the entry is.
+    """
+    hip = rows["hip"].to_numpy()
+    numbers, count = np.unique(hip, return_counts=True)
+    shared = np.isin(hip, numbers[count > 1])
+    if shared.any():
+        logger.info(
+            "%s: %d rows left out, components that share the HIP numbers %s",
+            catalogue,
+            int(shared.sum()),
+            numbers[count > 1].tolist(),
+        )
+    return rows.filter(pa.array(~shared))

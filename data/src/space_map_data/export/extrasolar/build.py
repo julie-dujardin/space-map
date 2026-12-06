@@ -380,6 +380,43 @@ CREDITS = (
         "source": "https://doi.org/10.26131/IRSA556",
         "citation": "Kuhn et al. 2021, ApJS 254, 33",
     },
+    # The age catalogues.
+    {
+        "name": "APOKASC-3 (J/ApJS/276/69)",
+        "organisation": "Pinsonneault et al. 2025",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/276/69",
+        "citation": "Pinsonneault et al. 2025, ApJS 276, 69",
+    },
+    {
+        "name": "Ages of subgiant stars (J/other/Nat/603.599)",
+        "organisation": "Xiang & Rix 2022",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/other/Nat/603.599",
+        "citation": "Xiang & Rix 2022, Nature 603, 599",
+    },
+    {
+        "name": "The ages of early-type stars (J/ApJ/804/146)",
+        "organisation": "David & Hillenbrand 2015",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/804/146",
+        "citation": "David & Hillenbrand 2015, ApJ 804, 146",
+    },
+    {
+        "name": "Activity ages of the nearest solar-type dwarfs (J/ApJ/687/1264)",
+        "organisation": "Mamajek & Hillenbrand 2008",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/687/1264",
+        "citation": "Mamajek & Hillenbrand 2008, ApJ 687, 1264",
+    },
+    {
+        "name": "Bayesian stellar parameters of the Lick giants (J/A+A/616/A33)",
+        "organisation": "Stock, Reffert & Quirrenbach 2018",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/616/A33",
+        "citation": "Stock, Reffert & Quirrenbach 2018, A&A 616, A33",
+    },
+    {
+        "name": "Geneva-Copenhagen Survey re-analysis (J/A+A/530/A138)",
+        "organisation": "Casagrande et al. 2011",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/530/A138",
+        "citation": "Casagrande et al. 2011, A&A 530, A138",
+    },
     # The reference and the URL that the ATNF terms ask for.
     {
         "name": "ATNF Pulsar Catalogue",

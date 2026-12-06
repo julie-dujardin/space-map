@@ -27,6 +27,7 @@ from space_map_data.extrasolar.pulsars.ingest import ATNF, GPPS, MCGILL
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
+    apokasc,
     gaia,
     gaia_orbits,
     gcvs,
@@ -37,6 +38,7 @@ from space_map_data.extrasolar.sources import (
     spicy,
     white_dwarfs,
     wikidata,
+    xiang_rix,
 )
 from space_map_data.extrasolar.sources.distances import (
     HUNT_REFFERT_2024,
@@ -56,6 +58,7 @@ from space_map_data.extrasolar.sources.literature import LITERATURE
 from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.simbad import SIMBAD
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
+from space_map_data.extrasolar.stars import HIP_AGE_CATALOGUES
 from space_map_data.extrasolar.tables import (
     ATNF_PSRCAT,
     BINARY_ORBIT,
@@ -455,9 +458,15 @@ class TestTables:
             *lamost.COLUMNS,
             *gcvs.COLUMNS,
             *spicy.COLUMNS,
+            *apokasc.COLUMNS,
+            *xiang_rix.COLUMNS,
         )
         assert hipparcos.PASTEL_COLUMNS == pastel.COLUMNS
-        assert hipparcos.HIP_JOINED_COLUMNS == (*pastel.COLUMNS, *gcvs.COLUMNS)
+        assert hipparcos.HIP_JOINED_COLUMNS == (
+            *pastel.COLUMNS,
+            *gcvs.COLUMNS,
+            *(name for source in HIP_AGE_CATALOGUES for name in source.COLUMNS),
+        )
         for name in ("pastel", "gcvs"):
             assert groups[name].sources == (
                 GAIA_DR4.name,

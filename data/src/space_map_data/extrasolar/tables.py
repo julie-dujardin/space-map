@@ -134,6 +134,16 @@ def _fields(kind: pa.DataType, *names: str) -> tuple[pa.Field, ...]:
     return tuple(pa.field(name, kind) for name in names)
 
 
+def _ages(catalogue: str) -> tuple[pa.Field, ...]:
+    """The age of a catalogue with its lower and upper bound."""
+    return _fields(
+        pa.float32(),
+        f"age_{catalogue}",
+        f"age_{catalogue}_lower",
+        f"age_{catalogue}_upper",
+    )
+
+
 def _flame(run: str) -> tuple[pa.Field, ...]:
     """The columns of one FLAME run, whose names end in `run`, with the 16th
     and 84th percentiles: radius in nominal solar radii, luminosity in nominal
@@ -422,10 +432,11 @@ OBJECT_CATALOGUES = frozenset({"wikidata", "literature", GALAXY_CATALOGUE})
 # the Hipparcos astrometry and photometry. A group that one catalogue fills
 # keeps that catalogue's names. The Gaia groups keep the DR3 names, and a DR3
 # column that DR4 does not give is null. The groups after them hold
-# metallicities from spectra, then classes, one catalogue each. These
-# catalogues join at each ingest, so they hold no catalogue id in the
+# metallicities from spectra, then classes, then ages, one catalogue each.
+# These catalogues join at each ingest, so they hold no catalogue id in the
 # registry. Most join the Gaia rows by DR3 source_id. PASTEL and the GCVS
-# also join the Hipparcos rows by HIP number.
+# also join the Hipparcos rows by HIP number. The age catalogues of bright
+# stars join only the Hipparcos rows.
 POINT_SOURCE = TableDef(
     number=1,
     slug="point-source",
@@ -788,6 +799,73 @@ POINT_SOURCE = TableDef(
                 pa.field("alpha_spicy", pa.float32()),
             ),
             ("gaia-dr4",),
+        ),
+        # The age catalogues: each age in Gyr with its lower and upper bound,
+        # for the stars that the catalogue's authors validate. The sources
+        # (`extrasolar/sources/`) state the cuts and what the bounds are.
+        # APOKASC-3 (Pinsonneault et al. 2025): the KIC number, the
+        # asteroseismic age of a red giant of one known state (`RGB` or `RC`),
+        # its sample (`Gold` or `Silver`) and νmax in µHz.
+        ColumnGroup(
+            "apokasc3",
+            (
+                pa.field("apokasc3_id", pa.int32()),
+                *_ages("apokasc3"),
+                *_fields(pa.string(), "state_apokasc3", "category_apokasc3"),
+                pa.field("numax_apokasc3", pa.float32()),
+            ),
+            ("gaia-dr4",),
+        ),
+        # Xiang & Rix 2022: the LAMOST spectrum and the isochrone age of a
+        # subgiant, ∓ its error.
+        ColumnGroup(
+            "xiang_rix",
+            (pa.field("xiang_rix_id", pa.string()), *_ages("xiang_rix")),
+            ("gaia-dr4",),
+        ),
+        # David & Hillenbrand 2015: the age of a B0-F5 star of class IV or V.
+        # The median of the posterior with its interval, and the percentage
+        # that the interval holds (68 unless the paper flags it). Below the
+        # main sequence: the interpolated age, with no bounds.
+        ColumnGroup(
+            "david_hillenbrand",
+            (
+                *_ages("david_hillenbrand"),
+                pa.field("age_david_hillenbrand_interval", pa.int8()),
+                pa.field("age_david_hillenbrand_interpolated", pa.bool_()),
+            ),
+            ("hipparcos-2007", "hipparcos-1997"),
+        ),
+        # Mamajek & Hillenbrand 2008: the activity age of an F7-K2 dwarf, with
+        # the B − V and log R'HK that it is from. The table prints no error.
+        ColumnGroup(
+            "mamajek_hillenbrand",
+            _fields(
+                pa.float32(),
+                "age_mamajek_hillenbrand",
+                "bv_mamajek_hillenbrand",
+                "rhk_mamajek_hillenbrand",
+            ),
+            ("hipparcos-2007", "hipparcos-1997"),
+        ),
+        # Stock et al. 2018: the age of a giant in its more probable stage
+        # (`RGB` or `HB`), the mode with its 1σ limits, and that stage's
+        # probability.
+        ColumnGroup(
+            "stock",
+            (
+                *_ages("stock"),
+                pa.field("stage_stock", pa.string()),
+                pa.field("stage_probability_stock", pa.float32()),
+            ),
+            ("hipparcos-2007", "hipparcos-1997"),
+        ),
+        # Casagrande et al. 2011: the BaSTI expectation age of an F, G or K
+        # dwarf with its 16% and 84% ages, where the paper calls the age good.
+        ColumnGroup(
+            "casagrande",
+            _ages("casagrande"),
+            ("hipparcos-2007", "hipparcos-1997"),
         ),
         ColumnGroup(
             "astrometric_quality",

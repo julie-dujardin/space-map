@@ -2,7 +2,8 @@
 
 The ReadMe lists each data file with its record count. Its byte-by-byte
 description gives the fixed-width format of each file, which
-`read_fixed_width` reads.
+`read_fixed_width` reads. `read_asu_tsv` reads a table that the VizieR ASU
+service gives as TSV.
 """
 
 import fnmatch
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.csv as pcsv
 
 CDS_URL = "https://cdsarc.cds.unistra.fr/ftp"
 README = "ReadMe"
@@ -168,6 +170,43 @@ def read_fixed_width(
             if len(lines) < BLOCK_LINES:
                 break
     return pa.concat_tables(blocks)
+
+
+def read_asu_tsv(path: Path, labels: Mapping[str, str]) -> pa.Table:
+    """Read the columns with these labels from a VizieR ASU TSV file.
+
+    `labels` maps each label to its column name. Each column is a string
+    without the padding, null where the cell is blank. The file has `#`
+    headlines, then a line of labels, a line of units and a line of dashes
+    above its rows.
+    """
+    lines = [line for line in path.read_bytes().split(b"\n") if line[:1] != b"#"]
+    head = next((at for at, line in enumerate(lines) if line.strip()), len(lines))
+    found = lines[head].decode("latin-1").split("\t") if head < len(lines) else []
+    missing = sorted(set(labels) - set(found))
+    if missing:
+        raise ValueError(f"{path.name}: no columns labelled {missing}")
+    # The rows follow the line of dashes under the units.
+    dashes = next(at for at in range(head, len(lines)) if lines[at][:1] == b"-")
+    rows = [line for line in lines[dashes + 1 :] if line.strip()]
+    if not rows:
+        return pa.table({name: pa.array([], pa.string()) for name in labels.values()})
+    table = pcsv.read_csv(
+        io.BytesIO(b"\n".join([lines[head], *rows])),
+        read_options=pcsv.ReadOptions(encoding="latin-1"),
+        parse_options=pcsv.ParseOptions(delimiter="\t", quote_char=False),
+        convert_options=pcsv.ConvertOptions(
+            include_columns=list(labels),
+            column_types=dict.fromkeys(labels, pa.string()),
+            strings_can_be_null=False,
+        ),
+    )
+    blank = pa.scalar(None, pa.string())
+    columns = {}
+    for label, name in labels.items():
+        text = pc.utf8_trim_whitespace(table[label])
+        columns[name] = pc.if_else(pc.equal(text, ""), blank, text)
+    return pa.table(columns)
 
 
 def _block(

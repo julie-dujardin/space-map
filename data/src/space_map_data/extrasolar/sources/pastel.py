@@ -197,6 +197,23 @@ def _chunk_pixels(ra: np.ndarray, dec: np.ndarray) -> tuple[np.ndarray, np.ndarr
     return pairs[:, 0], pairs[:, 1]
 
 
+def chunk_rows(
+    ra: np.ndarray, dec: np.ndarray, chunks: list[Path]
+) -> list[tuple[Path, np.ndarray]]:
+    """The Gaia chunks near these positions, each with the index of its
+    positions."""
+    pixel, index = _chunk_pixels(ra, dec)
+    wanted = []
+    for path in chunks:
+        low, high = gaia_dr3.pixel_range(path.name)
+        found = index[
+            np.searchsorted(pixel, low) : np.searchsorted(pixel, high, "right")
+        ]
+        if found.size:
+            wanted.append((path, np.unique(found)))
+    return wanted
+
+
 def _pairs(
     ra: np.ndarray, dec: np.ndarray, their_ra: np.ndarray, their_dec: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -235,15 +252,7 @@ def candidates(
     hip = hip_stars["hip"].to_numpy()[j]
     parts = [(i, best.source_of_hip(hip), hip, sep, floats(hip_stars, "v_mag")[j])]
 
-    pixel, index = _chunk_pixels(ra, dec)
-    wanted = []
-    for path in chunks:
-        low, high = gaia_dr3.pixel_range(path.name)
-        found = index[
-            np.searchsorted(pixel, low) : np.searchsorted(pixel, high, "right")
-        ]
-        if found.size:
-            wanted.append((path, np.unique(found)))
+    wanted = chunk_rows(ra, dec, chunks)
 
     def chunk(job: tuple[Path, np.ndarray]) -> tuple:
         path, at = job
