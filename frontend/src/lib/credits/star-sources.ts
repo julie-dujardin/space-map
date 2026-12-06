@@ -10,10 +10,10 @@ import * as m from '#lib/paraglide/messages.js';
 import {
 	extrasolarAllowed,
 	fetchExtrasolarMetadata,
-	GALAXY_CREDIT_PAGES,
 	inSceneCredits,
 	isGalaxyCredit,
 	isPaperCredit,
+	isStarCredit,
 	isWikidataCredit,
 	LITERATURE_PAGE,
 	MIST_PAGE,
@@ -28,13 +28,12 @@ import {
 	SYSTEM_SLUG,
 	astrometricOrbit,
 	homeRow,
-	isPlaceId,
 	starDistance,
 	type ExtrasolarRecord,
 	type StarDistance,
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
-import { extrasolarIdOf, isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 import type { SystemCitation, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { GlobalObjectData, ValueReference } from '#lib/fetch/objects/object-data.ts';
@@ -181,7 +180,24 @@ export const CREDIT_PAGES = {
 	flower: '/10.1086/177785',
 	torres: '/10.1088/0004-6256/140/5/1158',
 	riello: '/10.1051/0004-6361/202039587',
-	...GALAXY_CREDIT_PAGES,
+	lvdb: '/apace7/local_volume_database',
+	lvg: '/lv/lvgdb/',
+	hecate: '//hecate.ia.forth.gr/',
+	cosmicflows: '//edd.ifa.hawaii.edu/',
+	nedLvs: '/NED::LVS/',
+	desi: '//data.desi.lbl.gov/doc/releases/dr1/',
+	sdss: '/dr17/spectro/',
+	allwise: '/Missions/wise.html',
+	kourkchiTully: '/J/ApJ/843/16',
+	tully: '/J/AJ/149/171',
+	tempel: '/J/A+A/602/A100',
+	abell: '/VII/110A',
+	mcxc: '/J/A+A/688/A187',
+	psz2: '/J/A+A/594/A27',
+	erass1: '/J/A+A/685/A106',
+	mscc: '/J/MNRAS/445/4073',
+	einasto: '/J/AJ/122/2222',
+	flow: '//cosmicflows.iap.fr/',
 	baumgardt: '/HolgerBaumgardt/globular/',
 	harris: '/~harris/mwgc',
 	ucc: '//ucc.ar',
@@ -659,16 +675,22 @@ function starCredit(credit: ExtrasolarCredit): StarCredit {
 	return { key: credit.source, label: credit.name, url: credit.source, note };
 }
 
-/** The papers of the extrasolar catalogues that a section of /credits lists:
- *  those of the galaxy catalogues under the galaxies, the rest under the
- *  stars. The credit of the literature table cites nothing itself: its papers
- *  have their rows. */
+/** The sections of the references that list the papers of the extrasolar
+ *  catalogues, each with the credits it takes. */
+const CATALOGUE_SECTIONS: Partial<Record<ReferenceSection, (credit: ExtrasolarCredit) => boolean>> =
+	{ star_references: isStarCredit, galaxy_references: isGalaxyCredit };
+
+/** The papers of the extrasolar catalogues that a section of /credits lists.
+ *  The credit of the literature table cites nothing itself: its papers have
+ *  their rows. */
 function catalogueReferences(
 	credits: readonly ExtrasolarCredit[],
 	section: ReferenceSection
 ): Reference[] {
+	const listed = CATALOGUE_SECTIONS[section];
+	if (!listed) return [];
 	return credits
-		.filter((credit) => isPaperCredit(credit) && paperSection(credit) === section)
+		.filter((credit) => isPaperCredit(credit) && listed(credit))
 		.flatMap((credit) =>
 			credit.citation
 				? [
@@ -681,10 +703,6 @@ function catalogueReferences(
 					]
 				: []
 		);
-}
-
-function paperSection(credit: ExtrasolarCredit): ReferenceSection {
-	return isGalaxyCredit(credit) ? 'galaxy_references' : 'star_references';
 }
 
 /** The rows of a section of the references. The star and galaxy sections
@@ -721,22 +739,14 @@ export async function fetchStarCatalogueCredits(): Promise<ExtrasolarCredit[]> {
 }
 
 /** The catalogues that a compare row credits in its bar: the star catalogues
- *  for an object of the extrasolar catalogue, and the galaxy catalogues only
- *  for a galaxy, a star cluster or a group. */
+ *  when it draws an object of the extrasolar catalogue. Such an object is a
+ *  star: the row draws no galaxy, star cluster or group, which have no radius. */
 export function compareCatalogueCredits(
 	meta: ExtrasolarMetadata | null,
 	objectIds: readonly string[]
-): { stars: ExtrasolarCredit[]; galaxies: ExtrasolarCredit[] } {
-	const shown = shownStarCredits(meta).filter(inSceneCredits);
-	const ids = objectIds.filter(isStarObjectId);
-	const places = ids.some((objectId) => {
-		const id = extrasolarIdOf(objectId);
-		return meta !== null && id !== null && isPlaceId(id, meta);
-	});
-	return {
-		stars: ids.length > 0 ? shown.filter((c) => !isGalaxyCredit(c)) : [],
-		galaxies: places ? shown.filter(isGalaxyCredit) : []
-	};
+): ExtrasolarCredit[] {
+	if (!objectIds.some(isStarObjectId)) return [];
+	return shownStarCredits(meta).filter(inSceneCredits).filter(isStarCredit);
 }
 
 /** The credits of `meta` that the host may show. The works of the Interior

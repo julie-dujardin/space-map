@@ -427,13 +427,6 @@ export function isPlace(record: ExtrasolarRecord): boolean {
 	return record.home !== null && PLACE_HOMES.has(record.home);
 }
 
-/** Whether the home table of an ID is that of a place, by the table numbers
- *  of `meta`. No record loads. */
-export function isPlaceId(id: number, meta: ExtrasolarMetadata): boolean {
-	const table = tableOf(id);
-	return [...PLACE_HOMES].some((slug) => meta.tables[slug]?.number === table);
-}
-
 /** The place whose members draw with a focused object, as the stars of a
  *  system draw with a focused star: a place that lists members, else the place
  *  that holds the object, such as the cluster of a star. Null for none. */

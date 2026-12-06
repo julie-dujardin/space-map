@@ -75,6 +75,7 @@ import {
 	fetchExtrasolarMetadata,
 	inSceneCredits,
 	isGalaxyCredit,
+	isStarCredit,
 	type ExtrasolarCredit,
 	type ExtrasolarMetadata,
 	type ExtrasolarTree
@@ -1779,7 +1780,7 @@ export class StarfieldSystem {
 				return;
 			}
 			const shown = meta.credits.filter(inSceneCredits);
-			this.credits = shown.filter((credit) => !isGalaxyCredit(credit));
+			this.credits = shown.filter(isStarCredit);
 			this.galaxyCredits = shown.filter(isGalaxyCredit);
 			this.drawable = 'yes';
 			this.markDirty();

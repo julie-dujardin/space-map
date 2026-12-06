@@ -81,6 +81,9 @@ export interface ExtrasolarCredit {
 	attribution?: string;
 	citation?: string;
 	authors?: string[];
+	/** In the credits of `metadata.json`: the kinds of object that it serves,
+	 *  as the keys of the census (`objects`). */
+	objects?: string[];
 	/** In the credits of sky cultures: this places the deep-sky stand-ins. */
 	deep_sky?: boolean;
 }
@@ -106,32 +109,20 @@ export function isInteriorCredit(credit: ExtrasolarCredit): boolean {
 	return credit.source.includes(MIST_PAGE);
 }
 
-/** What identifies the credit of each catalogue of galaxies, groups and
- *  clusters of galaxies, in its source page. */
-export const GALAXY_CREDIT_PAGES = {
-	lvdb: '/apace7/local_volume_database',
-	lvg: '/lv/lvgdb/',
-	hecate: '//hecate.ia.forth.gr/',
-	cosmicflows: '//edd.ifa.hawaii.edu/',
-	nedLvs: '/NED::LVS/',
-	desi: '//data.desi.lbl.gov/doc/releases/dr1/',
-	sdss: '/dr17/spectro/',
-	allwise: '/Missions/wise.html',
-	kourkchiTully: '/J/ApJ/843/16',
-	tully: '/J/AJ/149/171',
-	tempel: '/J/A+A/602/A100',
-	abell: '/VII/110A',
-	mcxc: '/J/A+A/688/A187',
-	psz2: '/J/A+A/594/A27',
-	erass1: '/J/A+A/685/A106',
-	mscc: '/J/MNRAS/445/4073',
-	einasto: '/J/AJ/122/2222',
-	flow: '//cosmicflows.iap.fr/'
-} as const;
+/** The kinds of the census that are credited under "Galaxies": the galaxies,
+ *  and the groups, clusters and superclusters of galaxies. */
+const GALAXY_KINDS: ReadonlySet<string> = new Set(['galaxy', 'galaxy_group']);
 
-/** The scene credits these under "Galaxies", not "Stars". */
+/** A credit that serves galaxies or their groups: listed under "Galaxies". */
 export function isGalaxyCredit(credit: ExtrasolarCredit): boolean {
-	return Object.values(GALAXY_CREDIT_PAGES).some((page) => credit.source.includes(page));
+	return credit.objects?.some((kind) => GALAXY_KINDS.has(kind)) ?? false;
+}
+
+/** A credit listed under "Stars": it serves a kind that is not of the
+ *  galaxies, star clusters included, or it names no kind. A credit of both
+ *  is listed under each. */
+export function isStarCredit(credit: ExtrasolarCredit): boolean {
+	return !credit.objects?.length || credit.objects.some((kind) => !GALAXY_KINDS.has(kind));
 }
 
 /** The bar and popover: papers would crowd out the credits we owe. */

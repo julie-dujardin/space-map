@@ -20,6 +20,7 @@
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import {
 		isGalaxyCredit,
+		isStarCredit,
 		isPaperCredit,
 		type ExtrasolarCredit
 	} from '#lib/fetch/extrasolar/files.ts';
@@ -115,7 +116,7 @@
 
 	// The galaxy catalogues have their own section, as in the scene's credits.
 	const catalogues = $derived(stars.filter((credit) => !isPaperCredit(credit)));
-	const starCatalogues = $derived(catalogues.filter((credit) => !isGalaxyCredit(credit)));
+	const starCatalogues = $derived(catalogues.filter(isStarCredit));
 	const galaxyCatalogues = $derived(catalogues.filter(isGalaxyCredit));
 
 	function sectionRows(section: ReferenceSection): Reference[] {

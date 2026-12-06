@@ -1,7 +1,7 @@
 <!--
   The map's credit bar, fed what the comparison row draws: the surface maps and
   relief on its spheres, the meshes standing in for a shape or a craft, and the
-  catalogues behind its stars and its galaxies, clusters and groups.
+  catalogues behind its stars.
   Follows the page, so a body two pages away is not credited until it is drawn.
 -->
 <script lang="ts">
@@ -12,11 +12,7 @@
 	import { rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
 	import { lineupModelCredits } from '../detail/charts/lineup-model-credits.svelte';
 	import { lineupDrawsShapeModel } from '#lib/scene/objects/body/shape-model-policy.ts';
-	import {
-		fetchExtrasolarMetadata,
-		type ExtrasolarCredit,
-		type ExtrasolarMetadata
-	} from '#lib/fetch/extrasolar/files.ts';
+	import { fetchExtrasolarMetadata, type ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
 	import type { LineupBody } from '../detail/charts/BodyLineup.svelte';
 	import AttributionBar, { type AttributionChip } from '../attribution/AttributionBar.svelte';
 	import type { CreditRow, CreditSection } from '../attribution/AttributionPopover.svelte';
@@ -77,31 +73,27 @@
 		return rows;
 	});
 
-	const catalogues = $derived(
+	const starRows = $derived<CreditRow[]>(
 		compareCatalogueCredits(
 			meta,
 			bodies.map((b) => b.id)
-		)
-	);
-	const catalogueRows = (credits: ExtrasolarCredit[]): CreditRow[] =>
-		credits.map((c) => ({
+		).map((c) => ({
 			href: c.source,
 			label: c.name,
 			sub: c.organisation,
 			license: c.license
-		}));
-	const starRows = $derived(catalogueRows(catalogues.stars));
-	const galaxyRows = $derived(catalogueRows(catalogues.galaxies));
-	const licensed = (rows: CreditRow[]) =>
-		[...new Set(rows.filter((r) => r.license).map((r) => r.sub!))].sort();
+		}))
+	);
 
 	const chips = $derived<AttributionChip[]>([
 		{
 			label: m.attribution_imagery(),
 			names: [...new Set([...imageryRows, ...modelRows].map((r) => r.sub!))].sort()
 		},
-		{ label: m.attribution_stars(), names: licensed(starRows) },
-		{ label: m.attribution_galaxies(), names: licensed(galaxyRows) }
+		{
+			label: m.attribution_stars(),
+			names: [...new Set(starRows.filter((r) => r.license).map((r) => r.sub!))].sort()
+		}
 	]);
 
 	const sections = $derived.by<CreditSection[]>(() => {
@@ -110,7 +102,6 @@
 			out.push({ title: m.attribution_section_imagery_all(), rows: imageryRows });
 		if (modelRows.length) out.push({ title: m.attribution_section_models(), rows: modelRows });
 		if (starRows.length) out.push({ title: m.attribution_section_stars(), rows: starRows });
-		if (galaxyRows.length) out.push({ title: m.attribution_section_galaxies(), rows: galaxyRows });
 		return out;
 	});
 </script>
