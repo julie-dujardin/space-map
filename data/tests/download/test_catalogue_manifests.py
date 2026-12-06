@@ -125,10 +125,42 @@ class TestLoader:
         assert entry.zenodo == ZenodoFiles(42)
         assert entry.refresh_days == 30
 
+    def test_legacy_bricks_load_as_their_files(self, load):
+        bricks = {"release": "dr11", "files": ["image-g", "maskbits"]}
+        (entry,) = load(
+            ENTRY | {"urls": None, "legacy_bricks": bricks | {"south": ["1890p260"]}}
+        )
+        south = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr11/south"
+        assert entry.urls == (
+            RemoteFile(
+                f"{south}/coadd/189/1890p260/legacysurvey-1890p260-image-g.fits.fz",
+                "legacysurvey-1890p260-image-g.fits.fz",
+            ),
+            RemoteFile(
+                f"{south}/coadd/189/1890p260/legacysurvey-1890p260-maskbits.fits.fz",
+                "legacysurvey-1890p260-maskbits.fits.fz",
+            ),
+            RemoteFile(
+                f"{south}/tractor/189/tractor-1890p260.fits", "tractor-1890p260.fits"
+            ),
+        )
+
     @pytest.mark.parametrize(
         "change,message",
         [
             ({"key": "Not A Slug"}, "lower-case slug"),
+            (
+                {"legacy_bricks": {"release": "dr11", "files": [], "east": []}},
+                "`legacy_bricks` fields",
+            ),
+            (
+                {"legacy_bricks": {"files": ["image-g"], "north": ["2019p475"]}},
+                "`legacy_bricks.release` is missing",
+            ),
+            (
+                {"legacy_bricks": {"release": "dr11", "files": ["image-g"]}},
+                "no `north` or `south` bricks",
+            ),
             ({"license": ""}, "`license` is missing"),
             ({"terms_url": None}, "`terms_url` is missing"),
             ({"distribution": "free"}, "unknown distribution"),

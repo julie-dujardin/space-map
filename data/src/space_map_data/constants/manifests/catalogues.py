@@ -33,6 +33,10 @@ pass through it too.
   (the lines of the file that are not blank and not `#` headlines). When one
   item is a POST, the items are always fetched together and in order,
   because the form answer and the files it makes share one session.
+- `legacy_bricks`: bricks of a Legacy Surveys data release. `release` is
+  its directory (`dr11`), `files` the coadd files of each brick (`image-g`,
+  `maskbits`, ...), and `north` and `south` the brick names of each region.
+  Each brick also gives its Tractor catalogue. They load as `urls`.
 - `refresh_days`: for a catalogue that changes. Absent means fetch once.
 
 A file name is used once in an entry. `ReadMe` and `record.json` are taken.
@@ -133,10 +137,13 @@ _FIELDS = frozenset(
         "cds",
         "zenodo",
         "urls",
+        "legacy_bricks",
         "refresh_days",
     }
 )
 _URL_FIELDS = frozenset({"url", "name", "method", "data", "records"})
+LEGACY_URL = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey"
+_LEGACY_FIELDS = frozenset({"release", "files", "north", "south"})
 
 
 @dataclass(frozen=True)
@@ -220,6 +227,8 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
     cds = entry.get("cds")
     zenodo = entry.get("zenodo")
     urls = tuple(_remote_file(item, where) for item in entry.get("urls") or [])
+    if entry.get("legacy_bricks"):
+        urls += _legacy_bricks(entry["legacy_bricks"], where)
     if not (cds or zenodo or urls):
         raise ValueError(f"{where}: no `cds`, `zenodo` or `urls`")
     catalogue = Catalogue(
@@ -300,6 +309,31 @@ def _remote_file(item: str | dict, where: str) -> RemoteFile:
         data=tuple((item.get("data") or {}).items()),
         records=records,
     )
+
+
+def _legacy_bricks(bricks: dict, where: str) -> tuple[RemoteFile, ...]:
+    unknown = sorted(set(bricks) - _LEGACY_FIELDS)
+    if unknown:
+        raise ValueError(f"{where}: unknown `legacy_bricks` fields {unknown}")
+    for name in ("release", "files"):
+        if not bricks.get(name):
+            raise ValueError(f"{where}: `legacy_bricks.{name}` is missing")
+    if not (bricks.get("north") or bricks.get("south")):
+        raise ValueError(f"{where}: `legacy_bricks` names no `north` or `south` bricks")
+    base = f"{LEGACY_URL}/{bricks['release']}"
+    out = []
+    for region in ("north", "south"):
+        for brick in bricks.get(region) or []:
+            folder = f"{base}/{region}"
+            out += [
+                RemoteFile(f"{folder}/coadd/{brick[:3]}/{brick}/{name}", name=name)
+                for name in (
+                    f"legacysurvey-{brick}-{file}.fits.fz" for file in bricks["files"]
+                )
+            ]
+            name = f"tractor-{brick}.fits"
+            out.append(RemoteFile(f"{folder}/tractor/{brick[:3]}/{name}", name=name))
+    return tuple(out)
 
 
 def _last_segment(url: str) -> str:

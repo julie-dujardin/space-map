@@ -387,6 +387,303 @@ catalogues:
   urls:
   - https://portal.nersc.gov/project/cosmo/sga/2025/SGA2025-v1.0.fits
 
+# The pixels of the level-2 images: the bricks over the field of each pilot
+# galaxy, a square of 1.6 times its map's radius
+# (`space-map-cache/galaxies-3d/chunk-5/dr11/scripts/plan_bricks.py`).
+# NGC 891 is outside DR11.
+- key: legacy-dr11
+  title: DESI Legacy Imaging Surveys DR11, coadds and Tractor catalogues
+  reference: Dey et al. 2019, AJ 157, 168
+  license: >-
+    CC BY 4.0. "Images are licensed under a Creative Commons Attribution 4.0
+    International License, and hence may on a non-exclusive basis be
+    reproduced without fee provided the credit is clear and visible." The
+    credit reads "Legacy Surveys / D. Lang (Perimeter Institute)".
+  terms_url: https://www.legacysurvey.org/acknowledgment/
+  distribution: open
+  urls:
+  - https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr11/survey-bricks.fits.gz
+  legacy_bricks:
+    release: dr11
+    files: [image-g, image-r, invvar-g, invvar-r, maskbits]
+    north:
+    # M51
+    - '2019p475'
+    - '2020p470'
+    - '2022p472'
+    - '2023p475'
+    - '2024p470'
+    - '2025p472'
+    - '2026p475'
+    - '2028p470'
+    - '2029p472'
+    # M81
+    - '1474p687'
+    - '1474p692'
+    - '1477p695'
+    - '1478p690'
+    - '1481p687'
+    - '1481p692'
+    - '1484p695'
+    - '1485p690'
+    - '1488p687'
+    - '1488p692'
+    - '1491p690'
+    - '1491p695'
+    - '1495p687'
+    - '1495p692'
+    - '1498p690'
+    - '1498p695'
+    - '1502p687'
+    - '1502p692'
+    # M101
+    - '2098p540'
+    - '2100p542'
+    - '2100p547'
+    - '2102p540'
+    - '2102p545'
+    - '2104p542'
+    - '2104p547'
+    - '2106p545'
+    - '2107p540'
+    - '2108p547'
+    - '2109p542'
+    - '2110p545'
+    - '2111p540'
+    - '2112p547'
+    - '2113p542'
+    - '2115p540'
+    - '2115p545'
+    - '2117p542'
+    - '2117p547'
+    # NGC 3184
+    - '1543p412'
+    - '1545p415'
+    - '1546p412'
+    - '1548p415'
+    south:
+    # NGC 4565
+    - '1884p260'
+    - '1884p262'
+    - '1884p265'
+    - '1887p255'
+    - '1887p257'
+    - '1887p260'
+    - '1887p262'
+    - '1887p265'
+    - '1889p255'
+    - '1890p257'
+    - '1890p260'
+    - '1890p262'
+    - '1890p265'
+    - '1892p255'
+    - '1892p257'
+    - '1893p260'
+    - '1893p262'
+    - '1893p265'
+    - '1895p255'
+    - '1895p257'
+    - '1895p260'
+    - '1895p262'
+    - '1896p265'
+    # M33
+    - '0219p295'
+    - '0219p297'
+    - '0219p307'
+    - '0219p310'
+    - '0220p300'
+    - '0220p312'
+    - '0220p315'
+    - '0221p302'
+    - '0221p305'
+    - '0221p317'
+    - '0222p295'
+    - '0222p297'
+    - '0222p307'
+    - '0222p310'
+    - '0223p300'
+    - '0223p302'
+    - '0223p312'
+    - '0223p315'
+    - '0224p305'
+    - '0224p317'
+    - '0225p295'
+    - '0225p297'
+    - '0225p307'
+    - '0225p310'
+    - '0226p300'
+    - '0226p302'
+    - '0226p312'
+    - '0226p315'
+    - '0227p295'
+    - '0227p305'
+    - '0227p307'
+    - '0227p317'
+    - '0228p297'
+    - '0228p300'
+    - '0228p310'
+    - '0229p302'
+    - '0229p312'
+    - '0229p315'
+    - '0230p295'
+    - '0230p305'
+    - '0230p307'
+    - '0230p317'
+    - '0231p297'
+    - '0231p300'
+    - '0231p310'
+    - '0231p312'
+    - '0232p302'
+    - '0232p305'
+    - '0232p315'
+    - '0233p295'
+    - '0233p307'
+    - '0233p317'
+    - '0234p297'
+    - '0234p300'
+    - '0234p310'
+    - '0234p312'
+    - '0235p302'
+    - '0235p315'
+    - '0235p317'
+    - '0236p295'
+    - '0236p307'
+    - '0237p297'
+    - '0237p300'
+    - '0237p310'
+    - '0237p312'
+    - '0238p302'
+    - '0238p305'
+    - '0238p315'
+    - '0238p317'
+    - '0239p295'
+    - '0239p307'
+    - '0240p297'
+    - '0240p300'
+    - '0240p310'
+    - '0240p312'
+    - '0241p302'
+    - '0241p305'
+    - '0241p315'
+    - '0241p317'
+    - '0242p295'
+    - '0242p297'
+    - '0242p307'
+    - '0243p300'
+    - '0243p310'
+    - '0243p312'
+    - '0244p302'
+    - '0244p305'
+    - '0244p315'
+    - '0244p317'
+    - '0245p295'
+    - '0245p297'
+    - '0245p307'
+    - '0246p300'
+    - '0246p310'
+    - '0246p312'
+    - '0247p295'
+    - '0247p302'
+    - '0247p305'
+    - '0247p315'
+    - '0247p317'
+    - '0248p297'
+    - '0248p307'
+    - '0249p300'
+    - '0249p302'
+    - '0249p310'
+    - '0249p312'
+    # NGC 1300
+    - '0498m192'
+    - '0498m195'
+    - '0500m192'
+    - '0501m195'
+    # M104
+    - '1898m115'
+    - '1898m117'
+    - '1900m115'
+    - '1900m117'
+    - '1903m115'
+    - '1903m117'
+    # NGC 253
+    - '0111m245'
+    - '0111m247'
+    - '0111m250'
+    - '0111m252'
+    - '0111m255'
+    - '0112m257'
+    - '0112m260'
+    - '0113m245'
+    - '0114m247'
+    - '0114m250'
+    - '0114m252'
+    - '0114m255'
+    - '0114m257'
+    - '0115m260'
+    - '0116m245'
+    - '0116m247'
+    - '0116m250'
+    - '0117m252'
+    - '0117m255'
+    - '0117m257'
+    - '0118m260'
+    - '0119m245'
+    - '0119m247'
+    - '0119m250'
+    - '0120m252'
+    - '0120m255'
+    - '0120m257'
+    - '0120m260'
+    - '0122m245'
+    - '0122m247'
+    - '0122m250'
+    - '0122m252'
+    - '0123m255'
+    - '0123m257'
+    - '0123m260'
+    - '0124m245'
+    - '0125m247'
+    - '0125m250'
+    - '0125m252'
+    - '0125m255'
+    - '0126m257'
+    - '0126m260'
+    - '0127m245'
+
+# The point sources to mask in NGC 891's Pan-STARRS1 image (outside DR11).
+- key: ps1-dr2-ngc891
+  title: Pan-STARRS1 DR2 mean objects about NGC 891
+  reference: Chambers et al. 2016, arXiv:1612.05560; Flewelling et al. 2020, ApJS 251, 7
+  license: >-
+    CC0. MAST: "Most data hosted at MAST are in the public domain. Per NASA
+    policy, they are licensed under CC0 and therefore do not have
+    restrictions on use."
+  terms_url: https://archive.stsci.edu/publishing/data-use
+  distribution: open
+  urls:
+  - url: https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/mean.csv?ra=35.639224&dec=42.349146&radius=0.25&nDetections.gt=4&rMeanPSFMag.lt=21.5&columns=%5BobjID%2CraMean%2CdecMean%2CnDetections%2CgMeanPSFMag%2CrMeanPSFMag%2CgMeanKronMag%2CrMeanKronMag%5D&pagesize=500000
+    name: ps1-dr2-mean-ngc891.csv
+
+# The foreground stars to mask in NGC 891's Pan-STARRS1 image, by their astrometry.
+- key: gaia-dr3-ngc891
+  title: Gaia DR3 sources about NGC 891
+  reference: Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1
+  license: CC BY-NC 3.0 IGO (ESA Gaia data licence).
+  terms_url: https://www.cosmos.esa.int/web/gaia-users/license
+  distribution: non-commercial
+  urls:
+  - url: https://gea.esac.esa.int/tap-server/tap/sync
+    name: gaia-dr3-ngc891.csv
+    method: POST
+    data:
+      REQUEST: doQuery
+      LANG: ADQL
+      FORMAT: csv
+      QUERY: >-
+        SELECT source_id, ra, dec, phot_g_mean_mag, parallax, parallax_error,
+        pmra, pmra_error, pmdec, pmdec_error FROM gaiadr3.gaia_source WHERE
+        1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 35.639224, 42.349146, 0.3))
+
 - key: z0mgs
   title: "z0MGS: WISE and GALEX atlas of local galaxies, index table"
   reference: Leroy et al. 2019, ApJS 244, 24
