@@ -24,11 +24,14 @@ which Cosmicflows-4 replaces, and T15's from the velocity. Cosmicflows-4
 gives the group distances.
 
 KT17 also joins its groups in associations (table 4: centre, velocity in the
-Local Sheet frame, mass from the Ks luminosity, first-turnaround radius;
-table 2: the association of each group), keyed by the 1PGC of the
+Local Sheet frame, distance, mass from the Ks luminosity, first-turnaround
+radius; table 2: the association of each group), keyed by the 1PGC of the
 association's most luminous group (`ASSOCIATION_KEY`). An association mints
 when two or more of its groups mint. It is the parent of its groups that
-have no supercluster.
+have no supercluster. KT17 name an association after the dominant galaxy of
+that group ("M 81 Association", `rows.group_name`). Its distance is table
+4's, the weighted mean of its galaxies' Cosmicflows-3 distances: no later
+catalogue gives an association a distance.
 
 Licence: none stated for either. Cite Kourkchi & Tully 2017 (ApJ 843, 16)
 and Tully 2015 (AJ 149, 171).
@@ -50,6 +53,7 @@ from astropy.coordinates import SkyCoord
 from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.constants.galaxies.literature import LOCAL_GROUP
 from space_map_data.extrasolar.engine import Source
+from space_map_data.extrasolar.galaxies.cosmology import unit_vectors
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.groups import (
@@ -115,6 +119,8 @@ LOCAL_SHEET = (-26.0, 317.0, -8.0)
 # and the group of the Milky Way (PGC 5064336). The galaxy list puts the
 # Milky Way in the group of M 31, so the second group is part of it.
 KT17_MILKY_WAY_GROUP = 5064336
+# mag per unit of fractional distance error.
+_MODULUS_PER_FRACTION = 5.0 / np.log(10.0)
 
 
 def kt17_listing(directory: Path = KT17_DIRECTORY) -> Listing:
@@ -132,10 +138,21 @@ def kt17_listing(directory: Path = KT17_DIRECTORY) -> Listing:
 
 
 def read_kt17_groups(directory: Path = KT17_DIRECTORY) -> list[Group]:
-    """The groups of KT17 table 2. The Milky Way's group is no row: its
-    members count in the Local Group."""
+    """The groups of KT17 table 2. The Milky Way's group is no row: it is
+    part of the Local Group. The Local Group counts the members of both. Its
+    centre is their luminosity-weighted centre, each at its table 2 distance,
+    as KT17 place a group of two parts."""
     found = rows.read_lines(directory / "table2.dat.gz")
     ra, dec = icrs(rows.numbers(found, 21, 28), rows.numbers(found, 30, 37), "galactic")
+    keys = rows.integers(found, 1, 7)
+    local = int(LOCAL_GROUP[2])
+    milky_way = keys == KT17_MILKY_WAY_GROUP
+    if milky_way.any():
+        parts = milky_way | (keys == local)
+        weight = 10.0 ** rows.numbers(found, 63, 67) * rows.numbers(found, 83, 87)
+        x, y, z = (weight[parts, None] * unit_vectors(ra[parts], dec[parts])).sum(0)
+        ra[keys == local] = np.degrees(np.arctan2(y, x)) % 360.0
+        dec[keys == local] = np.degrees(np.arctan2(z, np.hypot(x, y)))
     groups = [
         Group(
             pgc=int(pgc),
@@ -149,7 +166,7 @@ def read_kt17_groups(directory: Path = KT17_DIRECTORY) -> list[Group]:
             radius=float(radius),
         )
         for pgc, members, r, d, velocity, dispersion, log_mass, radius in zip(
-            rows.integers(found, 1, 7),
+            keys,
             rows.integers(found, 17, 19),
             ra,
             dec,
@@ -160,10 +177,9 @@ def read_kt17_groups(directory: Path = KT17_DIRECTORY) -> list[Group]:
             strict=True,
         )
     ]
-    milky_way = sum(g.members for g in groups if g.pgc == KT17_MILKY_WAY_GROUP)
-    local = int(LOCAL_GROUP[2])
+    folded = sum(g.members for g in groups if g.pgc == KT17_MILKY_WAY_GROUP)
     return [
-        g._replace(members=g.members + milky_way) if g.pgc == local else g
+        g._replace(members=g.members + folded) if g.pgc == local else g
         for g in groups
         if g.pgc != KT17_MILKY_WAY_GROUP
     ]
@@ -274,8 +290,9 @@ def tully_2015(
 class Association(NamedTuple):
     """An association of KT17: the 1PGC of its most luminous group, its ICRS
     centre in deg, heliocentric velocity cz in km/s, mass from the Ks
-    luminosity in solar masses, its galaxies and its groups, and its
-    first-turnaround radius in Mpc."""
+    luminosity in solar masses, its galaxies and its groups, its
+    first-turnaround radius in Mpc, and its distance modulus with its error
+    in mag, NaN where table 4 gives no distance."""
 
     pgc: int
     ra: float
@@ -285,6 +302,8 @@ class Association(NamedTuple):
     members: int
     groups: tuple[int, ...]
     radius: float = np.nan
+    modulus: float = np.nan
+    modulus_error: float = np.nan
 
 
 def heliocentric(velocity: np.ndarray, ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
@@ -325,14 +344,18 @@ def read_kt17_associations(directory: Path = KT17_DIRECTORY) -> list[Association
             sizes[int(pgc)],
             tuple(sorted(of[int(pgc)])),
             float(radius),
+            float(modulus),
+            float(modulus_error),
         )
-        for pgc, r, d, v, log_mass, radius in zip(
+        for pgc, r, d, v, log_mass, radius, modulus, modulus_error in zip(
             rows.integers(found, 1, 7),
             ra,
             dec,
             velocity,
             rows.numbers(found, 53, 58),
             rows.numbers(found, 47, 51),
+            5.0 * np.log10(rows.numbers(found, 38, 42)) + 25.0,
+            _MODULUS_PER_FRACTION * rows.numbers(found, 44, 45) / 100.0,
             strict=True,
         )
     ]
@@ -380,12 +403,19 @@ class AssociationCatalogue:
                     "mint": np.ones(len(found), bool),
                     "match_ra": ra,
                     "match_dec": dec,
+                    "name": self.membership.names(
+                        idents,
+                        np.array([a.pgc for a in found], np.int64),
+                        rows.ASSOCIATION,
+                    ),
                     "class": [ASSOCIATION_CLASS] * len(found),
                     "ra": ra,
                     "dec": dec,
                     "z": rows.redshift(np.array([a.velocity for a in found], float)),
                     "z_frame": [HELIOCENTRIC] * len(found),
                     "member_count": [a.members for a in found],
+                    "distance_modulus": [a.modulus for a in found],
+                    "distance_modulus_error": [a.modulus_error for a in found],
                     "mass": [a.mass for a in found],
                     "mass_definition": [LUMINOSITY_MASS] * len(found),
                     **rows.radius(

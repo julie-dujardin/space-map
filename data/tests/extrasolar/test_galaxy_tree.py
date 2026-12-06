@@ -276,10 +276,10 @@ class TestParents:
         assert parent_of(root, ids["field"]) is None
         assert parent_of(root, group) is None
 
-    def test_members_are_direct(self, root, built):
+    def test_a_group_lists_the_satellites_of_its_members(self, root, built):
         _, ids, group = built
         found = row_of(root, GALAXY_GROUP.slug, group)["members"]
-        assert found == sorted([ids["host"], ids["member"]])
+        assert found == sorted([ids["host"], ids["member"], ids["satellite"]])
         host = row_of(root, REDSHIFT.slug, ids["host"])
         assert host["members"] == [ids["satellite"]]
         assert row_of(root, REDSHIFT.slug, ids["member"])["members"] is None
@@ -367,6 +367,71 @@ class TestHomeGroup:
         sat = row_of(root, REDSHIFT.slug, id_of(root, GAL, "sat"))
         assert sat["adopted_method"] == "trgb"
         assert parent_of(root, id_of(root, GAL, "m31")) == id_of(root, GRP, "lg")
+
+    def test_the_group_is_at_the_centre_of_its_galaxies(self, root, run_tree):
+        # 100 times farther and 10 mag fainter: the two have one luminosity.
+        gal = galaxies(
+            [
+                {"id": "mw", "modulus": modulus(0.01), "error": 0.1, "w1": -5.0},
+                {"id": "m31", "modulus": modulus(1.0), "error": 0.1, "w1": 5.0},
+                # No magnitude: no weight.
+                {"id": "sat", "modulus": modulus(3.0), "error": 0.1},
+                {"id": "far", "modulus": modulus(9.0), "error": 0.1, "w1": 5.0},
+            ]
+        )
+        grp = groups(
+            [
+                {"id": "lg", "modulus": modulus(0.9), "error": 0.01},
+                {"id": "other", "modulus": modulus(9.0), "error": 0.01},
+            ]
+        )
+        result = run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [
+                Parents("hosts", links(GAL, GAL, [("sat", "m31")])),
+                Parents(
+                    "groups",
+                    links(GAL, GRP, [("mw", "lg"), ("m31", "lg"), ("far", "other")]),
+                ),
+            ],
+        )
+        group = row_of(root, GALAXY_GROUP.slug, id_of(root, GRP, "lg"))
+        assert group["adopted_method"] == distance.MEMBERS
+        # The two are 10′ apart on the sky.
+        assert group["adopted_distance"] == pytest.approx(0.505e6, rel=1e-3)
+        one = 1e6 * np.log(10) / 5 * 0.1
+        assert group["adopted_distance_error"] == pytest.approx(
+            np.hypot(0.5 * one, 0.5 * 0.01 * one), rel=1e-3
+        )
+        other = row_of(root, GALAXY_GROUP.slug, id_of(root, GRP, "other"))
+        assert other["adopted_method"] == distance.GROUP
+        assert "holds the Sun" in result.report
+
+    def test_the_group_has_no_distance_when_no_galaxy_has_a_weight(
+        self, root, run_tree
+    ):
+        # No galaxy has a magnitude. The catalogue's distance is not a fallback.
+        gal = galaxies(
+            [{"id": "mw"}, {"id": "m31", "modulus": modulus(0.78), "error": 0.05}]
+        )
+        grp = groups([{"id": "lg", "modulus": modulus(0.6), "error": 0.01}])
+        run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [Parents("groups", links(GAL, GRP, [("mw", "lg"), ("m31", "lg")]))],
+        )
+        group = row_of(root, GALAXY_GROUP.slug, id_of(root, GRP, "lg"))
+        assert group["adopted_distance"] is None
+        assert group["adopted_method"] is None
+
+    def test_a_group_with_no_member_is_counted(self, root, run_tree):
+        gal = galaxies([{"id": "a", "z": 0.01}])
+        grp = groups([{"id": "full"}, {"id": "empty"}])
+        result = run_tree(
+            [(GAL, gal), (GRP, grp)],
+            [Parents("groups", links(GAL, GRP, [("a", "full")]))],
+        )
+        counts = result.entry["extensions"]["galaxy tree"]
+        assert counts["galaxy-group rows without members"] == 1
 
 
 class TestClusters:

@@ -262,7 +262,7 @@ class TempelGroups:
         at = own[first][np.maximum(listed, 0)]
         oids = idents.nearest(galaxies.ra[at], galaxies.dec[at], TWIN_RADIUS)
         oids[(listed < 0) | joined] = 0
-        names = [rows.group_name(found) for found in idents.main_ids(oids)]
+        names = [rows.group_name([found]) for found in idents.main_ids(oids)]
         logger.info(
             "%s: %d of %d groups of their own are named after their brightest"
             " galaxy; %d others have a SIMBAD galaxy within %s″ of it whose"

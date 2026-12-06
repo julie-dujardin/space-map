@@ -24,7 +24,6 @@ from space_map_data.extrasolar.galaxies.sources.groups import (
     SECOND_TURNAROUND,
     Listing,
     Membership,
-    group_names,
 )
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.tree import CMB, HELIOCENTRIC
@@ -85,7 +84,15 @@ def write_gz(path: Path, lines: list[str]) -> None:
         handle.write("\n".join(lines) + "\n")
 
 
-def kt17_group(pgc: int, members: int, glon: float, glat: float, hrv: int) -> str:
+def kt17_group(
+    pgc: int,
+    members: int,
+    glon: float,
+    glat: float,
+    hrv: int,
+    log_k: float = 10.0,
+    mpc: float = 1.0,
+) -> str:
     return put(
         124,
         {
@@ -94,7 +101,9 @@ def kt17_group(pgc: int, members: int, glon: float, glat: float, hrv: int) -> st
             16: f"{members:>3}",
             20: f"{glon:8.4f}",
             29: f"{glat:8.4f}",
+            62: f"{log_k:5.2f}",
             68: f"{hrv:>4}",
+            82: f"{mpc:5.2f}",
             95: f"{120:>3}",
             99: f"{0.512:5.3f}",
             111: f"{12.5:6.3f}",
@@ -375,6 +384,20 @@ class TestMembership:
         (group,) = tully.read_kt17_groups(tmp_path)
         assert (group.pgc, group.members) == (2557, 46)
 
+    def test_the_local_group_is_at_the_centre_of_its_two_groups(self, tmp_path):
+        # Two parts of equal luminosity, 0.9 and 0.1 Mpc away, 90° apart.
+        write_gz(
+            tmp_path / "table2.dat.gz",
+            [
+                kt17_group(2557, 30, 90.0, 0.0, -122, mpc=0.9),
+                kt17_group(tully.KT17_MILKY_WAY_GROUP, 16, 0.0, 0.0, 0, mpc=0.1),
+            ],
+        )
+        (group,) = tully.read_kt17_groups(tmp_path)
+        lon = math.degrees(math.atan2(0.9, 0.1))
+        ra, dec = tully.icrs(np.array([lon]), np.array([0.0]), "galactic")
+        assert (group.ra, group.dec) == (pytest.approx(ra[0]), pytest.approx(dec[0]))
+
 
 # Galaxy n is SIMBAD object 1000 + n; galaxy 4 has no object.
 SIMBAD_GROUPS = {
@@ -439,9 +462,19 @@ class TestSimbadGroups:
         assert membership.simbad_groups(fake_idents(), np.array([1])).tolist() == [0]
 
     def test_names(self):
-        assert group_names(fake_idents(), np.array([2557, 4])) == [
+        membership = Membership(())
+        # No object has PGC 4 or 5. The galaxy catalogues name PGC 5 and 2555.
+        membership.set_names(np.array([5, 2555]), ["UGC 6767", "PGC 2555"])
+        keys = np.array([2557, 4, 5, 2555])
+        assert membership.names(fake_idents(), keys, rows.GROUP) == [
             "M 31 Group",
-            "PGC 4 Group",
+            "LEDA 4 Group",
+            "UGC 6767 Group",
+            "NGC 221 Group",
+        ]
+        assert membership.names(fake_idents(), keys[:2], rows.ASSOCIATION) == [
+            "M 31 Association",
+            "LEDA 4 Association",
         ]
 
     @pytest.mark.parametrize(
@@ -455,7 +488,8 @@ class TestSimbadGroups:
             ("MCG+01-02-003", "MCG+01-02-003 Group"),
             ("CGCG 123-456", "CGCG 123-456 Group"),
             ("Z 389-67", "Z 389-67 Group"),
-            ("PGC 4", "PGC 4 Group"),
+            ("PGC 4", "LEDA 4 Group"),
+            ("PGC0001234", "LEDA 1234 Group"),
             ("LEDA 1254694", "LEDA 1254694 Group"),
             ("NAME Leo Triplet", "Leo Triplet Group"),
             ("2MASX J03102955+0421564", None),
@@ -473,7 +507,13 @@ class TestSimbadGroups:
     def test_only_a_common_or_major_catalogue_name_names_a_group(
         self, identifier, expected
     ):
-        assert rows.group_name(identifier) == expected
+        assert rows.group_name([identifier]) == expected
+
+    def test_a_major_catalogue_name_comes_before_the_pgc_number(self):
+        names = ["LEDA 36796", "2MASX J11500000+0000000", "UGC 6767"]
+        assert rows.group_name(names) == "UGC 6767 Group"
+        assert rows.group_name(names[:2]) == "LEDA 36796 Group"
+        assert rows.group_name(names[1:2]) is None
 
 
 class TestGroupReaders:
@@ -593,6 +633,26 @@ def test_a_galaxy_row_takes_the_pgc_number_it_claims_else_its_link_gives():
     assert galaxy_ingest._pgc_numbers(table, idents).tolist() == [7, 101, 0, 0, 0]
 
 
+def test_a_galaxy_s_name_is_that_of_the_first_catalogue_that_names_it(tmp_path):
+    for name, ned in (("first", "UGC 06767"), ("second", "NGC 0001")):
+        (tmp_path / name).mkdir()
+        write_gz(
+            tmp_path / name / "hecate.dat.gz",
+            [
+                hecate_line(300, 1.0, 2.0, 1000.0, ned=ned),
+                hecate_line(301, 3.0, 2.0, 1000.0),
+            ],
+        )
+    found = [Hecate(tmp_path / "first"), Hecate(tmp_path / "second")]
+    idents = no_idents()
+    pgc, names = galaxy_ingest.galaxy_names(
+        found,
+        [c.batches(idents) for c in found],
+        {c.families: idents for c in found},
+    )
+    assert (pgc.tolist(), names) == ([300, 301], ["UGC 6767", "PGC 301"])
+
+
 def ingest_groups(
     root, backup, directories, idents, items=(), simbad_parents=None
 ) -> tuple:
@@ -642,7 +702,10 @@ class TestOneGroupId:
         write_gz(
             found["hecate"] / "hecate.dat.gz",
             [
-                hecate_line(pgc, 10.0 * at, 5.0, velocity)
+                # HECATE names PGC 300.
+                hecate_line(
+                    pgc, 10.0 * at, 5.0, velocity, ned="UGC 06767" if pgc == 300 else ""
+                )
                 for at, (pgc, velocity) in enumerate(galaxies.items())
             ],
         )
@@ -747,8 +810,8 @@ class TestOneGroupId:
         catalogues, meta, *_ = ingested
         kt17, t15 = (c.source for c in catalogues[2:4])
         # No SIMBAD object has these PGC numbers.
-        assert meta[id_of(root, kt17, 100)]["name"] == "PGC 100 Group"
-        assert meta[id_of(root, t15, 300)]["name"] == "PGC 300 Group"
+        assert meta[id_of(root, kt17, 100)]["name"] == "LEDA 100 Group"
+        assert meta[id_of(root, t15, 300)]["name"] == "UGC 6767 Group"
 
     def test_a_group_takes_its_simbad_object_and_item(self, root, backup, directories):
         idents = Idents.of(
@@ -792,7 +855,7 @@ class TestOneGroupId:
         assert item["claims"][0]["catalogue_id"] == "5000"
         assert (item["match_ra"], item["name"]) == (0.0, "Test Group")
         # SIMBAD's group holds no galaxy of group 300.
-        assert meta[id_of(root, t15, 300)]["name"] == "PGC 300 Group"
+        assert meta[id_of(root, t15, 300)]["name"] == "UGC 6767 Group"
 
     def test_a_member_takes_the_group_distance(self, root, ingested):
         catalogues, _, groups, redshift, _ = ingested

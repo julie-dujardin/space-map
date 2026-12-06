@@ -13,14 +13,21 @@ to the root of the system, so the system is the member and its stars reach
 the cluster through `system`.
 
 The extension patches Metadata `parent`, and the `members` and the adopted
-distance of Redshift, Population and Galaxy group rows (`distance.py`). A
+distance of Redshift, Population and Galaxy group rows (`distance.py`). The
+`members` of a row are the IDs whose parent it is. A Galaxy group row also
+lists the galaxies below its member galaxies, through their hosts: a
+satellite of a member is a member, as the group catalogues count it. A
 `members` list is brightest first by apparent magnitude: a galaxy by its W1
 (`brightness.py`), a star cluster by its integrated V, else the summed G of its
 members, any other member by the magnitude that its `Parents` gives (a star's
 G). A member with none comes last. Ties go by ID. Groups take their distance
 first. A galaxy whose nearest group above it has two or more members takes the
 group's candidates and drops its own redshift. A group above the galaxy of the
-Sun gives no candidates. A star cluster in a galaxy that does not hold the Sun
+Sun gives no candidates, and its catalogue distance is no distance: the
+catalogue sees the group from inside. Such a group is at the distance of the
+luminosity-weighted centre of the galaxies below it (`distance.MEMBERS`), the
+centre that Kourkchi & Tully 2017 give a group, with each galaxy at its
+adopted distance. A star cluster in a galaxy that does not hold the Sun
 takes the galaxy's distance only when it has no distance of its own. Its own
 distance places it better than the distance of the galaxy's centre.
 """
@@ -335,15 +342,18 @@ class GalaxyTreeExtension:
 
         patches = {METADATA.slug: pa.table({"id": child, "parent": parent})}
         member_counts = {}
-        for table, rows in (
-            (REDSHIFT, redshift),
-            (POPULATION, population),
-            (GALAXY_GROUP, groups),
+        for table, rows, holder in (
+            (REDSHIFT, redshift, parent),
+            (POPULATION, population, parent),
+            (GALAXY_GROUP, groups, _above_hosts(child, parent)),
         ):
-            members, sizes = _members(rows["id"].to_numpy(), child, parent, mags)
+            members, sizes = _members(rows["id"].to_numpy(), child, holder, mags)
             patches[table.slug] = members
             member_counts[table.slug] = sizes
             counts[f"{table.slug} rows with members"] = members.num_rows
+        empty = groups.num_rows - patches[GALAXY_GROUP.slug].num_rows
+        counts["galaxy-group rows without members"] = empty
+        lines.append(f"{GALAXY_GROUP.slug}: {empty:,} rows list no member")
 
         flow = self._flow_for(redshift, groups)
         group_measured, group_redshift, group_adopted = _group_distances(groups, flow)
@@ -351,7 +361,8 @@ class GalaxyTreeExtension:
         listed = floats(groups, "member_count")
         sizes = np.fmax(np.nan_to_num(listed), member_counts[GALAXY_GROUP.slug])
         # The Sun is inside its own group, so that group gives no distance.
-        sizes[np.isin(group_ids, _above(home, child, parent))] = 0
+        around = np.isin(group_ids, _above(home, child, parent))
+        sizes[around] = 0
         galaxies = _galaxy_distances(
             redshift,
             flow,
@@ -359,6 +370,14 @@ class GalaxyTreeExtension:
             group_measured,
             group_redshift,
         )
+        group_adopted = _centred_on_members(
+            group_adopted, group_ids, around, child, parent, mags, redshift, galaxies
+        )
+        for at in np.flatnonzero(around):
+            lines.append(
+                f"group {group_ids[at]} holds the Sun: at"
+                f" {group_adopted.distance[at]:.4f} Mpc, the centre of its galaxies"
+            )
         clusters = _cluster_distances(
             population, child, parent, redshift["id"].to_numpy(), galaxies, home
         )
@@ -622,6 +641,75 @@ def _members(
     )
     rows = pa.table({"id": pa.array(found, pa.int64()), MEMBERS_COLUMN: lists})
     return rows, map_sorted(found, sizes, holders, 0)
+
+
+def _above_hosts(child: np.ndarray, parent: np.ndarray) -> np.ndarray:
+    """The parent of each child. A galaxy in a galaxy takes the first parent
+    above its hosts, 0 where its hosts have none. `child` is sorted."""
+    galaxy = table_of(child) == REDSHIFT_TABLE
+    up = parent.copy()
+    for _ in range(MAX_DEPTH):
+        hosted = galaxy & (up > 0) & (table_of(up) == REDSHIFT_TABLE)
+        if not hosted.any():
+            break
+        up = np.where(hosted, map_sorted(child, parent, up, 0), up)
+    return up
+
+
+def _below(id_: int, child: np.ndarray, parent: np.ndarray) -> np.ndarray:
+    """Whether each child is below `id_`, through galaxies and groups."""
+    found = np.zeros(child.size, bool)
+    reached = np.array([id_], np.int64)
+    for _ in range(MAX_DEPTH):
+        new = np.isin(parent, reached) & ~found
+        if not new.any():
+            break
+        found |= new
+        reached = child[
+            new & np.isin(table_of(child), (REDSHIFT_TABLE, GALAXY_GROUP_TABLE))
+        ]
+    return found
+
+
+def _centred_on_members(
+    adopted: distance.Adopted,
+    group_ids: np.ndarray,
+    around: np.ndarray,
+    child: np.ndarray,
+    parent: np.ndarray,
+    mags: np.ndarray,
+    redshift: pa.Table,
+    galaxies: distance.Adopted,
+) -> distance.Adopted:
+    """`adopted` with each group of `around` at the distance of the
+    luminosity-weighted centre of the galaxies below it. `mags` are the
+    apparent magnitudes of `child` (sorted), `galaxies` the adopted distances
+    of the `redshift` rows. A galaxy with no magnitude or no distance has no
+    weight. A group with no weighted galaxy keeps no distance."""
+    if not around.any():
+        return adopted
+    at = _position(redshift["id"].to_numpy(), child)
+    known = at >= 0
+    pick = np.maximum(at, 0)
+    far = np.where(known, galaxies.distance[pick], np.nan)
+    error = np.where(known, np.nan_to_num(galaxies.error[pick]), 0.0)
+    towards = cosmology.unit_vectors(
+        floats(redshift, "ra")[pick], floats(redshift, "dec")[pick]
+    )
+    luminosity = (far * (1 + cosmology.redshift_of_comoving(far))) ** 2 * 10.0 ** (
+        -0.4 * mags
+    )
+    weighted = np.isfinite(luminosity) & (luminosity > 0)
+    found, errors = adopted.distance.copy(), adopted.error.copy()
+    method = adopted.method.to_pylist()
+    for row in np.flatnonzero(around).tolist():
+        use = weighted & _below(int(group_ids[row]), child, parent)
+        weight = luminosity[use] / luminosity[use].sum() if use.any() else np.zeros(0)
+        centre = (weight[:, None] * far[use, None] * towards[use]).sum(0)
+        found[row] = np.linalg.norm(centre) if use.any() else np.nan
+        errors[row] = np.hypot.reduce(weight * error[use]) if use.any() else np.nan
+        method[row] = distance.MEMBERS if use.any() else None
+    return distance.Adopted(found, errors, pa.array(method, pa.string()))
 
 
 def _join(first: pa.Table, second: pa.Table) -> pa.Table:

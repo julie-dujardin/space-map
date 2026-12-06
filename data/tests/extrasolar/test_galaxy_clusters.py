@@ -911,6 +911,8 @@ class TestAssociations:
                     8: "104.2597",
                     17: " -3.4399",
                     32: "1130",
+                    37: "15.67",
+                    43: " 3",
                     46: "2.345",
                     52: "14.816",
                 },
@@ -947,6 +949,10 @@ class TestAssociations:
         assert virgo["z"] * C == pytest.approx(1231, abs=1)
         assert virgo["radius"] == pytest.approx(2.345e6)
         assert virgo["radius_definition"] == tully.FIRST_TURNAROUND
+        # Table 4's 15.67 Mpc with 3%. No object has PGC 41220.
+        assert virgo["distance_modulus"] == pytest.approx(30.975, abs=1e-3)
+        assert virgo["distance_modulus_error"] == pytest.approx(0.0651, abs=1e-4)
+        assert virgo["name"] == "LEDA 41220 Association"
         (parents,) = catalogue.parents()
         links = {r["child"]["catalogue_id"]: r for r in parents.links.to_pylist()}
         assert set(links) == {"41220", "42407"}

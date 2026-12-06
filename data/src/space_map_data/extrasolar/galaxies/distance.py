@@ -59,6 +59,8 @@ GROUP_REDSHIFT = "group-redshift"
 REDSHIFT = "redshift"
 # A star cluster at the distance of its host galaxy.
 HOST = "host"
+# A group that holds the Sun, at the centre of its galaxies.
+MEMBERS = "members"
 
 
 # The typical fractional error of a method, for a catalogue distance with no

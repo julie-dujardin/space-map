@@ -71,8 +71,8 @@ _SIMBAD_NAME = re.compile(r"^NAME\s+")
 _SPACES = re.compile(r"\s+")
 # The catalogues whose designation of a galaxy names a group after it, as
 # SIMBAD spells them: Messier, NGC, IC, UGC, UGCA, Markarian, ESO, MCG, CGCG
-# and Zwicky (Z), and the PGC (LEDA in SIMBAD). Survey designations (2MASX,
-# SDSS, WISEA, NVSS, 6dF ...) name no group.
+# and Zwicky (Z). Survey designations (2MASX, SDSS, WISEA, NVSS, 6dF ...)
+# name no group.
 GROUP_NAMING_CATALOGUES = (
     "M",
     "NGC",
@@ -84,10 +84,12 @@ GROUP_NAMING_CATALOGUES = (
     "MCG",
     "CGCG",
     "Z",
-    "PGC",
-    "LEDA",
 )
 _GROUP_NAMING = re.compile(rf"^(?:{'|'.join(GROUP_NAMING_CATALOGUES)})\s*[-+]?\d")
+# HyperLEDA's number of a galaxy. SIMBAD writes it `LEDA N`, HyperLEDA and
+# the group catalogues `PGC N`.
+_PGC_NUMBER = re.compile(r"^(?:PGC|LEDA)\s*0*(\d+)$")
+GROUP, ASSOCIATION = "Group", "Association"
 # Catalogues whose numbers SIMBAD writes with no zero padding. A catalogue
 # such as HyperLEDA or NED pads them ("NGC 0296") or writes no space
 # ("PGC3115147").
@@ -243,16 +245,22 @@ def _bayer(found: re.Match) -> str:
     return f"{letter}{index} {_GENITIVE_OF[found['con']]}"
 
 
-def group_name(galaxy: str | None) -> str | None:
+def group_name(galaxy: Sequence[str | None], kind: str = GROUP) -> str | None:
     """The name of a group after its brightest galaxy, as the literature
-    names groups, from the galaxy's SIMBAD identifier. A galaxy names a
-    group only by a common name (`NAME`) or the designation of one of
-    GROUP_NAMING_CATALOGUES."""
-    name = main_id(galaxy)
-    common = galaxy is not None and _SIMBAD_NAME.match(galaxy) is not None
-    if name is None or not (common or _GROUP_NAMING.match(name)):
-        return None
-    return f"{name} Group"
+    names groups ("NGC 4697 Group"), or of an association of groups for the
+    `kind` ASSOCIATION ("M 81 Association", Kourkchi & Tully 2017). `galaxy`
+    holds the names of that galaxy: SIMBAD identifiers or catalogue names.
+    The first that is a common name (`NAME`) or a designation of one of
+    GROUP_NAMING_CATALOGUES names the group. With none, the galaxy's PGC
+    number does, in SIMBAD's spelling ("LEDA 1181248 Group")."""
+    names = [(given, name) for given in galaxy if given and (name := main_id(given))]
+    for given, name in names:
+        if _SIMBAD_NAME.match(given) or _GROUP_NAMING.match(name):
+            return f"{name} {kind}"
+    for _, name in names:
+        if found := _PGC_NUMBER.fullmatch(name):
+            return f"LEDA {found[1]} {kind}"
+    return None
 
 
 def radius(mpc: np.ndarray, definition: str) -> dict[str, object]:

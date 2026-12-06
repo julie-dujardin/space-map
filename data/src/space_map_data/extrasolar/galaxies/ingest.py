@@ -195,6 +195,7 @@ def prepare(
             if id(membership) not in given_redshifts:
                 given_redshifts.add(id(membership))
                 membership.set_redshifts(*galaxy_redshifts(found, batches, read))
+                membership.set_names(*galaxy_names(found, batches, read))
         batches.append(_held(catalogue.batches(read[catalogue.families])))
     tables: dict[frozenset[str], list[pa.Table]] = {family: [] for family in families}
     ra: list[np.ndarray] = [np.zeros(0)]
@@ -246,6 +247,34 @@ def galaxy_redshifts(
     numbers, first = np.unique(np.concatenate(pgc), return_index=True)
     logger.info("Galaxy groups: %d PGC galaxies have a redshift", numbers.size)
     return numbers, np.concatenate(z)[first]
+
+
+def galaxy_names(
+    found: Sequence[Catalogue],
+    batches: Sequence[list[pa.Table] | RegionBatches],
+    read: dict[frozenset[str], Idents],
+) -> tuple[np.ndarray, list[str]]:
+    """The PGC numbers and the names of the galaxies of the catalogues whose
+    home is Redshift, from the first in pass order that names a galaxy, as
+    Metadata takes it. The PGC number of a row is that of
+    `galaxy_redshifts`."""
+    pgc: list[np.ndarray] = [np.zeros(0, np.int64)]
+    names: list[str] = []
+    for catalogue, given in zip(found, batches):
+        source = catalogue.source
+        if source.home != REDSHIFT_TABLE or isinstance(given, RegionBatches):
+            continue
+        for table in given:
+            if "name" not in table.column_names:
+                continue
+            numbers = _pgc_numbers(table, read[catalogue.families])
+            keep = (numbers > 0) & table["name"].is_valid().to_numpy(
+                zero_copy_only=False
+            )
+            pgc.append(numbers[keep])
+            names += table["name"].filter(pa.array(keep)).to_pylist()
+    numbers, first = np.unique(np.concatenate(pgc), return_index=True)
+    return numbers, [names[at] for at in first.tolist()]
 
 
 def _pgc_numbers(table: pa.Table, idents: Idents) -> np.ndarray:

@@ -322,11 +322,10 @@ GAIA_WEAK_ASTROMETRY = "gaia-dr4-weak"
 # supercluster of galaxies takes the Wikidata label, else the name of its
 # catalogues in NAMED_GROUP_SOURCES. A galaxy's or cluster's Wikidata label
 # that repeats a SIMBAD designation names nothing (`galaxies/items.py`).
-# A group takes the Wikidata label, else the name of its brightest galaxy
-# from its catalogues in GROUP_SOURCES ("NGC 4697 Group") when that galaxy's
-# name is a common name or a major-catalogue designation
-# (`galaxies/sources/rows.py`), else none. An association of groups has no
-# name.
+# A group takes the Wikidata label, else the name that its catalogues in
+# GROUP_SOURCES give it after its brightest galaxy ("NGC 4697 Group",
+# `rows.group_name`). An association of groups takes its name after the
+# brightest galaxy of its most luminous group ("M 81 Association").
 # A pulsar that SIMBAD does not list takes the name of its pulsar catalogue:
 # McGill names the magnetars as people know them.
 # An X-ray binary takes the Wikidata label, else its catalogue name, as
@@ -361,6 +360,7 @@ METADATA = TableDef(
                 *CLUSTER_SOURCES,
                 *NAMED_GROUP_SOURCES,
                 *GROUP_SOURCES,
+                KOURKCHI_TULLY_ASSOCIATIONS,
                 *X_RAY_BINARIES,
                 "simbad",
                 MCGILL_MAGNETARS,
@@ -1364,8 +1364,9 @@ ADOPTED_DISTANCE = (
     *_fields(pa.float64(), "adopted_distance", "adopted_distance_error"),
     pa.field("adopted_method", pa.string()),
 )
-# The IDs of the direct members of a cluster, an association or a group, and
-# the satellites and star clusters of a galaxy.
+# The IDs of the members of a cluster, an association or a group, and the
+# satellites and star clusters of a galaxy. A member's parent is the row. A
+# Galaxy group row also lists the satellites of its member galaxies.
 MEMBERS = pa.field("members", pa.list_(pa.int64()))
 
 # A galaxy. Its point is one chosen place inside it: the Milky Way's is
@@ -1651,7 +1652,8 @@ GALAXY_GROUP_TABLE = 6
 # redshift from its members, as for a galaxy: their mean, or for Tully 2015
 # the median of the galaxy catalogues' z (`galaxies/sources/tully.py`).
 # `distance_modulus` is the group's luminosity distance in mag with its 1σ
-# error, from the members with a measured distance. `member_count` is the
+# error, from the members with a measured distance: Cosmicflows-4's of a
+# group, Kourkchi & Tully 2017's of an association. `member_count` is the
 # catalogue's count of members: the galaxies of a group (all of them for
 # Kourkchi & Tully 2017, the 2MASS ones for Tully 2015, those of table 2 for
 # Cosmicflows-4, the SDSS ones for Tempel 2017) or of an association, the
@@ -1704,7 +1706,7 @@ GALAXY_GROUP = TableDef(
         ColumnGroup(
             "group_distance",
             _fields(pa.float32(), "distance_modulus", "distance_modulus_error"),
-            (COSMICFLOWS_4_GROUPS,),
+            (COSMICFLOWS_4_GROUPS, KOURKCHI_TULLY_ASSOCIATIONS),
             best_by="distance_modulus_error",
         ),
         ColumnGroup(

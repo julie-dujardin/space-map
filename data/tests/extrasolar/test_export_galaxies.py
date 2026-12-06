@@ -362,8 +362,8 @@ class TestDeepTables:
             slug: entry["distribution"]
             for slug, entry in reader.metadata["tables"].items()
         }
-        # The LVG is non-commercial. It reaches a cluster through its galaxy.
-        # MCXC-II, PSZ2 and eRASS1 are under the EU database right.
+        # The LVG is non-commercial. It reaches a cluster through its galaxy,
+        # and a group through the distance of its galaxies.
         assert tiers["redshift"] == "non-commercial"
         assert tiers["population"] == "non-commercial"
         assert tiers["galaxy-group"] == "non-commercial"

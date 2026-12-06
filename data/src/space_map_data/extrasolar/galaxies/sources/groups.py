@@ -18,8 +18,11 @@ the smallest PGC number. Each row keeps its catalogue's centre as its data.
 
 A group's row links SIMBAD's object of the group (`Membership.simbad_groups`),
 which brings its Wikidata item. The row names the group after its dominant
-galaxy, the brightest one ("NGC 4697 Group"): SIMBAD's main identifier of
-the galaxy, else its PGC number. A Wikidata label comes first.
+galaxy, the brightest one ("NGC 4697 Group"), by the name that the galaxy
+has in the registry: the galaxy catalogues' name of it, else SIMBAD's main
+identifier. A galaxy with a survey designation only names no group
+(`rows.group_name`). Such a group takes its 1PGC, the designation that its
+catalogue gives it ("LEDA 1181248 Group"). A Wikidata label comes first.
 """
 
 import logging
@@ -101,6 +104,10 @@ class Membership:
     # catalogues give them (`set_redshifts`).
     _z_pgc: np.ndarray | None = None
     _z: np.ndarray = field(default_factory=lambda: _empty(np.float64))
+    # The galaxy catalogues' names of the galaxies by sorted PGC number
+    # (`set_names`).
+    _name_pgc: np.ndarray = field(default_factory=lambda: _empty(np.int64))
+    _names: list[str] = field(default_factory=list)
 
     def _load(self) -> None:
         if self._read:
@@ -171,6 +178,27 @@ class Membership:
         if self._z_pgc is None:
             raise RuntimeError("the galaxies' redshifts are not set")
         return map_sorted(self._z_pgc, self._z, pgc, np.nan)
+
+    def set_names(self, pgc: np.ndarray, names: Sequence[str]) -> None:
+        """Set the galaxy catalogues' names of the galaxies of PGC numbers
+        `pgc`, before any group catalogue reads its groups."""
+        order = np.argsort(pgc, kind="stable")
+        self._name_pgc = pgc[order]
+        self._names = [names[at] for at in order.tolist()]
+
+    def names(self, idents: Idents, keys: np.ndarray, kind: str) -> list[str | None]:
+        """The name of the group or association (`kind` of `rows.group_name`)
+        of each key, after its dominant galaxy. The galaxy's names are the
+        galaxy catalogues' name of it, SIMBAD's main identifier and the key,
+        its PGC number."""
+        held = find_sorted(self._name_pgc, keys).tolist()
+        simbad = idents.main_ids(idents.oid_of(keys))
+        return [
+            rows.group_name(
+                [self._names[at] if at >= 0 else None, main_id, f"PGC {key}"], kind
+            )
+            for key, at, main_id in zip(keys.tolist(), held, simbad, strict=True)
+        ]
 
     def minted(self) -> np.ndarray:
         """The sorted keys of the groups that mint."""
@@ -344,7 +372,7 @@ class GroupCatalogue:
                 ],
                 pa.list_(CROSS_ID),
             ),
-            "name": group_names(idents, keys[keep]),
+            "name": self.membership.names(idents, keys[keep], rows.GROUP),
             "class": [rows.GROUP_CLASS] * len(found),
             "ra": values("ra"),
             "dec": values("dec"),
@@ -375,15 +403,6 @@ class GroupCatalogue:
 
     def parents(self) -> list[Parents]:
         return self.membership.parents(self.name)
-
-
-def group_names(idents: Idents, keys: np.ndarray) -> list[str | None]:
-    """The name of the group of each key, after its dominant galaxy
-    (`rows.group_name`): SIMBAD's identifier, else its PGC number."""
-    found = idents.main_ids(idents.oid_of(keys))
-    return [
-        rows.group_name(name or f"PGC {key}") for key, name in zip(keys.tolist(), found)
-    ]
 
 
 def icrs(lon: np.ndarray, lat: np.ndarray, frame: str) -> tuple[np.ndarray, np.ndarray]:
