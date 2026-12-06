@@ -1,6 +1,6 @@
 # Space Map
 
-Space Map is a real-time, real-scale, fully continuous map of the solar system & milky way, mapping 182m objects and 16k surface features.
+Space Map is a real-time, real-scale, fully continuous map of the solar system & milky way, mapping 260m objects and 16k surface features.
 
 https://github.com/user-attachments/assets/46561103-cdfc-477d-8223-541ee3aa1c13
 
@@ -16,8 +16,11 @@ Space Map computes positions at any date, using orbital elements from NASA, ESA,
 
 | Type | Count | Source |
 | --- | --- | --- |
-| [Stars](https://spacemap.co/g/cat-stars/Stars) | 181m | ESA ([Gaia DR3](https://www.cosmos.esa.int/web/gaia/dr3), [Hipparcos](https://www.cosmos.esa.int/web/hipparcos)), [SIMBAD (CDS)](https://simbad.cds.unistra.fr/simbad/), [APOGEE DR17 (SDSS)](https://www.sdss4.org/dr17/irspec/), [LAMOST DR10](https://www.lamost.org/dr10/) |
-| [Star systems](https://spacemap.co/g/cat-star-systems/Star%20Systems) | 1.7m | [Gaia DR3 (ESA)](https://www.cosmos.esa.int/web/gaia/dr3), [Washington Double Star Catalog](http://www.astro.gsu.edu/wds/), [Multiple Star Catalogue](https://www.ctio.noirlab.edu/~atokovin/stars/) |
+| Galaxy groups and clusters | 105k | [Tempel et al. 2017](https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/602/A100), [eROSITA eRASS1](https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/685/A106), [Cosmicflows-4](https://edd.ifa.hawaii.edu/), [Tully 2015](https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171) |
+| Galaxies | 15m | [DESI DR1](https://data.desi.lbl.gov/doc/releases/dr1/), [SDSS DR17](https://www.sdss4.org/dr17/spectro/), [NED Local Volume Sample (NASA/IPAC)](https://ned.ipac.caltech.edu/NED::LVS/), [HECATE](https://hecate.ia.forth.gr/), [Cosmicflows-4](https://edd.ifa.hawaii.edu/) |
+| Star clusters | 21k | [Unified Cluster Catalogue](https://ucc.ar), [Hunt & Reffert 2024](https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/686/A42), [Bica et al. 2008](https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/389/678), [MOCAdb](https://mocadb.ca) |
+| [Stars](https://spacemap.co/g/cat-stars/Stars) | 238m | ESA ([Gaia DR4](https://www.cosmos.esa.int/web/gaia/dr4), [Hipparcos](https://www.cosmos.esa.int/web/hipparcos)), [SIMBAD (CDS)](https://simbad.cds.unistra.fr/simbad/), [APOGEE DR17 (SDSS)](https://www.sdss4.org/dr17/irspec/), [LAMOST DR10](https://www.lamost.org/dr10/) |
+| [Star systems](https://spacemap.co/g/cat-star-systems/Star%20Systems) | 5.6m | [Gaia DR4 (ESA)](https://www.cosmos.esa.int/web/gaia/dr4), [Washington Double Star Catalog](http://www.astro.gsu.edu/wds/), [Multiple Star Catalogue](https://www.ctio.noirlab.edu/~atokovin/stars/) |
 | [Planets](https://spacemap.co/g/cat-planets/Planets) | 7.5k | NASA ([NAIF SPICE kernels](https://naif.jpl.nasa.gov/naif/), [Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/)), [Exoplanet.eu](https://exoplanet.eu/), [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue) |
 | [Dwarf planets](https://spacemap.co/g/cat-dwarf-planets/Dwarf%20Planets) | 11 | [NASA JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) |
 | [Moons](https://spacemap.co/g/cat-moons/Moons) | 987 | NASA ([JPL Horizons](https://ssd.jpl.nasa.gov/horizons/), [Small-Body Database](https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html)), [Natural Satellites Data Base](https://www.sai.msu.ru/neb/nss/) (SAI/IMCCE), [Johnston's Archive](https://www.johnstonsarchive.net/astro/asteroidmoons.html) |
