@@ -997,6 +997,20 @@ describe("a star's sections", () => {
 		);
 	});
 
+	it("show a catalogue's age after a paper's and before the planet catalogue's", () => {
+		const age = (values: Values) =>
+			section({ ...flame, host_age: 0.4, ...values }, 'classification').Age;
+		const seismic = { age_apokasc3: 2.9, age_apokasc3_lower: 2.6, age_apokasc3_upper: 3.2 };
+		expect(age(seismic)).toBe('2.9 ± 0.3 Ga');
+		expect(age({ ...seismic, age_literature: 1.8 })).toBe('1.8 Ga');
+		// An activity age has no bounds.
+		expect(age({ age_mamajek_hillenbrand: 2.1 })).toBe('2.1 Ga');
+		// Casagrande et al. rank before David & Hillenbrand.
+		expect(age({ age_david_hillenbrand: 1.2, age_casagrande: 1.5 })).toBe('1.5 Ga');
+		// No catalogue sets a prior at the age of the universe.
+		expect(age({ age_xiang_rix: 14.5 })).toBe('14.5 Ga');
+	});
+
 	it('show no stage where FLAME fitted no mass', () => {
 		const noMass = { ...flame, mass_flame: null, age_flame: null, flags_flame: '0003' };
 		expect(section(noMass, 'classification')['Evolutionary stage']).toBeUndefined();

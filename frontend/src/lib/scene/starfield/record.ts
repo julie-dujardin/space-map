@@ -86,6 +86,35 @@ export function literatureAge(row: TableRow): PrintedAge | null {
 	return Object.values(age).some((figure) => figure !== null) ? age : null;
 }
 
+/** The age catalogues, in the order that a star takes its age from. Each
+ *  dates the class of star that its authors validate, so few stars are in two. */
+export const AGE_CATALOGUES = [
+	'apokasc3',
+	'xiang_rix',
+	'mamajek_hillenbrand',
+	'stock',
+	'casagrande',
+	'david_hillenbrand'
+] as const;
+export type AgeCatalogue = (typeof AGE_CATALOGUES)[number];
+
+/** The age of a star from the first catalogue that dates it. Null with none. */
+export function catalogueAge(row: TableRow): { catalogue: AgeCatalogue; age: PrintedAge } | null {
+	for (const catalogue of AGE_CATALOGUES) {
+		const value = row.number(`age_${catalogue}`);
+		if (value === null) continue;
+		return {
+			catalogue,
+			age: {
+				value,
+				lower: row.number(`age_${catalogue}_lower`),
+				upper: row.number(`age_${catalogue}_upper`)
+			}
+		};
+	}
+	return null;
+}
+
 /**
  * The mass of a star, the most accurate one it has. Every view of a star
  * uses this function. `row` is the Point source row of the star.

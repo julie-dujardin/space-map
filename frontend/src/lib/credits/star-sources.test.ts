@@ -387,6 +387,17 @@ describe('star credits', () => {
 		expect(labels(twoStars, 'gaia-dr4')).toEqual(['gaia', 'riello']);
 	});
 
+	it('credits the catalogue of the age that the panel shows', () => {
+		const { flame } = SURFACE_STARS;
+		// Stock et al. rank before Casagrande et al.
+		const giant = labels({ ...flame, age_stock: 3.1, age_casagrande: 2.9 }, 'gaia-dr4');
+		expect(giant).toContain('stock');
+		expect(giant).not.toContain('casagrande2011');
+		// A paper's age is shown, so no catalogue is credited for one.
+		const dated = labels({ ...flame, age_literature: 5.3, age_stock: 3.1 }, 'gaia-dr4');
+		expect(dated).not.toContain('stock');
+	});
+
 	it("cites the papers of a white dwarf's values, each once", () => {
 		const { whiteDwarf, sampleWhiteDwarf } = SURFACE_STARS;
 		const bond = { short: 'Bond et al. 2017', title: 'Sirius', url: 'https://doi.org/bond' };

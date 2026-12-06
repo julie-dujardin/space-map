@@ -17,6 +17,7 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import {
+	catalogueAge,
 	flameLowMass,
 	flameRuns,
 	isCompact,
@@ -455,6 +456,13 @@ function literatureAgeRow(ps: TableRow): StarRowEntry | null {
 	if (!printed) return null;
 	const system = ps.flag('age_literature_system');
 	return { label: system ? m.star_row_system_age() : m.star_row_age(), ...printed };
+}
+
+/** The age of the star in the first age catalogue that dates it. */
+function catalogueAgeRow(ps: TableRow): StarRowEntry | null {
+	const found = catalogueAge(ps);
+	const printed = found && printedAge(found.age);
+	return printed ? { label: m.star_row_age(), ...printed } : null;
 }
 
 /** A planet catalogue's age of its host in Gyr, and when the star formed. */
@@ -953,7 +961,10 @@ function pointSourceSections(
 	const classification = rows([
 		row(m.star_stat_spectral_type(), spType),
 		fitted('stage'),
-		literatureAgeRow(ps) ?? hostAgeRow(ps.number('host_age')) ?? fitted('age'),
+		literatureAgeRow(ps) ??
+			catalogueAgeRow(ps) ??
+			hostAgeRow(ps.number('host_age')) ??
+			fitted('age'),
 		variabilityRow(ps)
 	]);
 

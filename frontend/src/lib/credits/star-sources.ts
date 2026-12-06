@@ -38,7 +38,12 @@ import { extrasolarIdOf, isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 import type { SystemCitation, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { GlobalObjectData, ValueReference } from '#lib/fetch/objects/object-data.ts';
-import { literatureAge, starMass } from '#lib/scene/starfield/record.ts';
+import {
+	catalogueAge,
+	literatureAge,
+	starMass,
+	type AgeCatalogue
+} from '#lib/scene/starfield/record.ts';
 import {
 	REFERENCE_SECTIONS,
 	type Credits,
@@ -151,6 +156,12 @@ export const CREDIT_PAGES = {
 	reyle: '/J/A+A/650/A201',
 	ultracoolsheet: '/zenodo.4169085',
 	huntReffert: '/J/A+A/686/A42',
+	apokasc3: '/J/ApJS/276/69',
+	xiangRix: '/J/other/Nat/603.599',
+	davidHillenbrand: '/J/ApJ/804/146',
+	mamajekHillenbrand: '/J/ApJ/687/1264',
+	stock: '/J/A+A/616/A33',
+	casagrande2011: '/J/A+A/530/A138',
 	lmc: '/s41586-019-0999-4',
 	smc: '/1538-4357/abbb2b',
 	nasaExoplanetArchive: '//exoplanetarchive.ipac.caltech.edu/',
@@ -398,6 +409,9 @@ export function starCredits(
 	if (home && hipparcosType(record.metadata.spectralType, home)) pages.add('hipparcosPhotometry');
 	const cited: Cited = { pages, papers: [], references };
 	if (home) addSurfaceCredits(home, distance, cited);
+	// A paper's age is shown before a catalogue's.
+	const dated = home && !literatureAge(home) ? catalogueAge(home) : null;
+	if (dated) pages.add(AGE_PAGES[dated.catalogue]);
 	const mass = starMass(home);
 	return [
 		...creditsOf(pages, record.credits),
@@ -415,6 +429,16 @@ export function starCredits(
 		)
 	];
 }
+
+/** The credit of each age catalogue. */
+const AGE_PAGES: Record<AgeCatalogue, CreditPage> = {
+	apokasc3: 'apokasc3',
+	xiang_rix: 'xiangRix',
+	mamajek_hillenbrand: 'mamajekHillenbrand',
+	stock: 'stock',
+	casagrande: 'casagrande2011',
+	david_hillenbrand: 'davidHillenbrand'
+};
 
 /** Whether the spectral type `shown` is the Hipparcos one. The families read
  *  SIMBAD's type, then the type of its system, then Hipparcos's. */
