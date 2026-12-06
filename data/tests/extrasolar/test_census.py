@@ -5,11 +5,22 @@ from collections import Counter
 
 import pytest
 
-from space_map_data.export.extrasolar import census
-from space_map_data.export.extrasolar.build import FAMILIES_FILE, export_extrasolar
+from space_map_data.export.extrasolar import census, planets
+from space_map_data.export.extrasolar.build import (
+    CREDITS,
+    FAMILIES_FILE,
+    export_extrasolar,
+)
 from space_map_data.export.extrasolar.planets import read_planets
 from space_map_data.export.extrasolar.reader import ExportReader
+from space_map_data.extrasolar.exoplanets.table import GROUPS as PLANET_GROUPS
+from space_map_data.extrasolar.exoplanets.table import IAU_NAMES
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.tables import (
+    METADATA,
+    TABLES,
+    WIKIDATA_CATALOGUE_NUMBER,
+)
 from tests.extrasolar.export_registry import (
     Built,
     Node,
@@ -189,6 +200,75 @@ class TestServedCensus:
         assert objects["galaxy_group"]["size_bytes"] == pytest.approx(
             tree("galaxy-group") + tree("metadata") / 7, abs=1
         )
+
+
+_COUNTED = {
+    "star": {"sources": {"gaia-dr4": 2, "hunt-reffert-2024": 1}},
+    "galaxy": {"sources": {"lvdb": 1, "sdss-dr17": 1}},
+    "star_cluster": {"sources": {"hunt-reffert-2024": 1, "lvdb": 1}},
+}
+
+
+class TestCreditKinds:
+    """`objects` of a credit: the kinds of object that its catalogue feeds."""
+
+    def test_the_kinds_that_count_a_source_in_census_order(self):
+        assert census.kinds(_COUNTED, ["lvdb"]) == ["galaxy", "star_cluster"]
+        assert census.kinds(_COUNTED, ["gaia-dr4", "hunt-reffert-2024"]) == [
+            "star",
+            "star_cluster",
+        ]
+
+    def test_a_source_that_feeds_nothing_has_no_kind(self):
+        assert census.kinds(_COUNTED, ["tempel-2017"]) == []
+
+    def test_every_credit_names_its_sources_or_its_kinds(self):
+        for credit in (*CREDITS, *planets.CREDITS):
+            assert ("sources" in credit) != ("objects" in credit), credit["name"]
+
+    def test_the_credits_cover_the_sources_that_a_table_can_name(self):
+        """A source with no credit would be listed nowhere, and a credit of a
+        source that no table names would serve nothing."""
+        named = {
+            census.source_key(source, group.name)
+            for table in (METADATA, *TABLES)
+            for group in table.groups
+            for source in group.sources
+        } | {source for group in PLANET_GROUPS for source in group.sources}
+        # Wikidata's credit serves every kind.
+        named = (named | {IAU_NAMES}) - {None, WIKIDATA_CATALOGUE_NUMBER}
+        credited = {
+            source
+            for credit in (*CREDITS, *planets.CREDITS)
+            for source in credit.get("sources", ())
+        }
+        assert credited == named
+
+    def test_metadata_json_lists_the_kinds_of_each_credit(self, tmp_path):
+        built = _registry(tmp_path / "reg")
+        out = tmp_path / "space-map-extrasolar"
+        export_extrasolar(built.root, out, workers=1)
+        credits = ExportReader(out / "v1" / "x").metadata["credits"]
+        assert not any("sources" in credit for credit in credits)
+        served = {credit["name"]: credit["objects"] for credit in credits}
+        assert len(served) == len(credits)
+        assert served["Gaia Data Release 4"] == ["star"]
+        assert served["SIMBAD astronomical database"] == ["star_system"]
+        assert served["Published papers"] == ["galaxy"]
+        assert served["Wikidata"] == [
+            "star",
+            "star_system",
+            "galaxy",
+            "star_cluster",
+            "galaxy_group",
+        ]
+        assert served["2M++ density and peculiar velocity fields"] == [
+            "galaxy",
+            "galaxy_group",
+        ]
+        # No row of the registry is from the DESI catalogue.
+        assert served["DESI Data Release 1 redshift catalogue"] == []
+        assert served[planets.CREDITS[0]["name"]] == ["planet"]
 
 
 class TestSharedBytes:

@@ -16,7 +16,7 @@ counts the items from the entries.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -270,6 +270,15 @@ def census(registry: Registry, run: Runner, planets: pa.Table | None) -> Census:
         if count[kind]
     }
     return Census(objects, rows)
+
+
+def kinds(objects: Mapping[str, dict], sources: Iterable[str]) -> list[str]:
+    """The kinds of `objects` that count one of `sources`."""
+    return [
+        kind
+        for kind, entry in objects.items()
+        if not entry["sources"].keys().isdisjoint(sources)
+    ]
 
 
 def with_bytes(

@@ -303,6 +303,8 @@ LITERATURE_URL = (
     "https://github.com/julie-dujardin/space-map/blob/main/data/src/space_map_data"
     "/constants/stars/literature.py"
 )
+# A catalogue names its `sources` as the census does, and a work that the
+# census does not count the `objects` it serves (`_served`).
 CREDITS = (
     {
         "name": "Gaia Data Release 4",
@@ -320,22 +322,25 @@ CREDITS = (
         "citation": (
             "Gaia Collaboration 2026b, Gaia Data Release 4: Content and properties"
         ),
+        "sources": ("gaia-dr4", "gaia-dr4-weak", "gaia-dr4-nss"),
     },
     {
         "name": "The PASTEL catalogue, 2020 version (B/pastel)",
         "organisation": "Soubiran et al. 2016",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/B/pastel",
         "citation": "Soubiran et al. 2016, A&A 591, A118",
+        "sources": ("pastel-2020",),
     },
     {
         "name": "JMDC: JMMC Measured Stellar Diameters Catalogue (II/345)",
         "organisation": "Duvert 2016",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/II/345",
         "citation": "Duvert 2016, VizieR On-line Data Catalog II/345",
+        "sources": ("jmdc",),
     },
     # SIMBAD places the PASTEL designations and the GCVS names, links the ATNF
     # pulsars, joins the planet catalogues and gives the named stars.
-    skycultures.SIMBAD,
+    {**skycultures.SIMBAD, "sources": ("simbad",)},
     {
         "name": "APOGEE DR17",
         "organisation": "SDSS-IV",
@@ -346,6 +351,7 @@ CREDITS = (
             " Science, and the Participating Institutions."
         ),
         "citation": "Abdurro'uf et al. 2022, ApJS 259, 35",
+        "sources": ("apogee-dr17",),
     },
     {
         "name": "M dwarfs of LAMOST DR10 via Cycle-StarNet",
@@ -353,6 +359,7 @@ CREDITS = (
         "source": "https://doi.org/10.5281/zenodo.14030249",
         "license": "CC BY 4.0",
         "citation": "Zhang, Zhang, Ting et al. 2025, ApJS 277, 47",
+        "sources": ("lamost-dr10",),
     },
     # The Gaia DR3 id of each LAMOST spectrum.
     {
@@ -367,6 +374,7 @@ CREDITS = (
             " LAMOST is operated and managed by the National Astronomical"
             " Observatories, Chinese Academy of Sciences."
         ),
+        "sources": ("lamost-dr10",),
     },
     {
         "name": "General Catalogue of Variable Stars, GCVS 5.1",
@@ -378,12 +386,14 @@ CREDITS = (
             " Pastukhova E.N., General Catalogue of Variable Stars: Version GCVS"
             " 5.1, Astronomy Reports, 2017, vol. 61, No. 1, p. 80-88"
         ),
+        "sources": ("gcvs-5.1",),
     },
     {
         "name": "SPICY, the Spitzer/IRAC candidate YSO catalogue",
         "organisation": "Kuhn et al. 2021",
         "source": "https://doi.org/10.26131/IRSA556",
         "citation": "Kuhn et al. 2021, ApJS 254, 33",
+        "sources": ("spicy",),
     },
     # The age catalogues.
     {
@@ -391,36 +401,42 @@ CREDITS = (
         "organisation": "Pinsonneault et al. 2025",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/276/69",
         "citation": "Pinsonneault et al. 2025, ApJS 276, 69",
+        "sources": ("apokasc-3",),
     },
     {
         "name": "Ages of subgiant stars (J/other/Nat/603.599)",
         "organisation": "Xiang & Rix 2022",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/other/Nat/603.599",
         "citation": "Xiang & Rix 2022, Nature 603, 599",
+        "sources": ("xiang-rix-2022",),
     },
     {
         "name": "The ages of early-type stars (J/ApJ/804/146)",
         "organisation": "David & Hillenbrand 2015",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/804/146",
         "citation": "David & Hillenbrand 2015, ApJ 804, 146",
+        "sources": ("david-hillenbrand-2015",),
     },
     {
         "name": "Activity ages of the nearest solar-type dwarfs (J/ApJ/687/1264)",
         "organisation": "Mamajek & Hillenbrand 2008",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/687/1264",
         "citation": "Mamajek & Hillenbrand 2008, ApJ 687, 1264",
+        "sources": ("mamajek-hillenbrand-2008",),
     },
     {
         "name": "Bayesian stellar parameters of the Lick giants (J/A+A/616/A33)",
         "organisation": "Stock, Reffert & Quirrenbach 2018",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/616/A33",
         "citation": "Stock, Reffert & Quirrenbach 2018, A&A 616, A33",
+        "sources": ("stock-2018",),
     },
     {
         "name": "Geneva-Copenhagen Survey re-analysis (J/A+A/530/A138)",
         "organisation": "Casagrande et al. 2011",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/530/A138",
         "citation": "Casagrande et al. 2011, A&A 530, A138",
+        "sources": ("casagrande-2011",),
     },
     # The reference and the URL that the ATNF terms ask for.
     {
@@ -432,6 +448,7 @@ CREDITS = (
             "Manchester R. N., Hobbs G. B., Teoh A. & Hobbs M., The ATNF Pulsar"
             " Catalogue, Astronomical Journal, 129, 1993-2006 (2005)"
         ),
+        "sources": ("atnf-psrcat",),
     },
     # The reference and the URL that the McGill page asks for.
     {
@@ -439,22 +456,26 @@ CREDITS = (
         "organisation": "Olausen & Kaspi 2014",
         "source": "http://www.physics.mcgill.ca/~pulsar/magnetar/main.html",
         "citation": "Olausen & Kaspi 2014, ApJS 212, 6",
+        "sources": ("mcgill-magnetars",),
     },
     {
         "name": "FAST Galactic Plane Pulsar Snapshot survey: new pulsars",
         "organisation": "Han et al. 2021",
         "source": "http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html",
         "citation": "Han et al. 2021, RAA 21, 107",
+        "sources": ("fast-gpps",),
     },
     {
         "name": "Pulsar parallaxes",
         "organisation": "S. Chatterjee, Cornell University",
         "source": "https://hosting.astro.cornell.edu/research/parallax/",
+        "sources": ("atnf-psrcat",),
     },
     {
         "name": "Pulsars in globular clusters",
         "organisation": "P. C. C. Freire, MPIfR",
         "source": "https://www3.mpifr-bonn.mpg.de/staff/pfreire/GCpsr.html",
+        "sources": ("atnf-psrcat",),
     },
     {
         "name": "The Third Fermi LAT Catalog of Gamma-ray Pulsars (3PC)",
@@ -462,6 +483,7 @@ CREDITS = (
         "source": "https://fermi.gsfc.nasa.gov/ssc/data/access/lat/3rd_PSR_catalog/",
         "license": "CC BY 4.0",
         "citation": "Smith et al. 2023, ApJ 958, 191",
+        "sources": ("atnf-psrcat",),
     },
     # The DM distances of the GPPS pulsars, through PyGEDM.
     {
@@ -470,24 +492,28 @@ CREDITS = (
         "source": "https://github.com/telegraphic/pygedm",
         "license": "GPL v3 or later",
         "citation": "Yao, Manchester & Wang 2017, ApJ 835, 29",
+        "sources": ("fast-gpps",),
     },
     {
         "name": "Hipparcos, the new reduction (I/311)",
         "organisation": "ESA",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/I/311",
         "citation": "van Leeuwen 2007, A&A 474, 653",
+        "sources": ("hipparcos-2007",),
     },
     {
         "name": "The Hipparcos and Tycho Catalogues (I/239)",
         "organisation": "ESA",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/I/239",
         "citation": "ESA 1997, ESA SP-1200",
+        "sources": ("hipparcos-1997",),
     },
     {
         "name": "Extended Hipparcos Compilation, XHIP (V/137D)",
         "organisation": "Anderson & Francis 2012",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/V/137D",
         "citation": "Anderson & Francis 2012, Astronomy Letters 38, 331",
+        "sources": ("xhip",),
     },
     {
         "name": "The 10 parsec sample in the Gaia era (J/A+A/650/A201)",
@@ -495,6 +521,7 @@ CREDITS = (
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/650/A201",
         "license": "CC BY 4.0",
         "citation": "Reylé et al. 2021, A&A 650, A201",
+        "sources": ("reyle-2021",),
     },
     {
         "name": "The UltracoolSheet 2.1.0",
@@ -502,19 +529,22 @@ CREDITS = (
         "source": "https://doi.org/10.5281/zenodo.4169085",
         "license": "CC BY 4.0",
         "citation": "Best et al. 2025, The UltracoolSheet, Zenodo",
+        "sources": ("ultracoolsheet",),
     },
-    skycultures.HUNT_REFFERT,
+    {**skycultures.HUNT_REFFERT, "sources": ("hunt-reffert-2024",)},
     {
         "name": "Distance to the Large Magellanic Cloud",
         "organisation": "Pietrzyński et al. 2019",
         "source": "https://doi.org/10.1038/s41586-019-0999-4",
         "citation": "Pietrzyński et al. 2019, Nature 567, 200",
+        "sources": ("magellanic-clouds",),
     },
     {
         "name": "Distance to the Small Magellanic Cloud",
         "organisation": "Graczyk et al. 2020",
         "source": "https://doi.org/10.3847/1538-4357/abbb2b",
         "citation": "Graczyk et al. 2020, ApJ 904, 13",
+        "sources": ("magellanic-clouds",),
     },
     # The star systems: their pairs, hierarchy and component letters.
     {
@@ -523,12 +553,14 @@ CREDITS = (
         "source": wds.HOME_URL,
         "attribution": wds.ACKNOWLEDGEMENT,
         "citation": "Mason et al. 2001, AJ 122, 3466",
+        "sources": ("star-systems",),
     },
     {
         "name": "The Multiple Star Catalogue (MSC)",
         "organisation": "Tokovinin 2018",
         "source": msc.PAGE_URL,
         "citation": "Tokovinin 2018, ApJS 235, 6",
+        "sources": ("star-systems",),
     },
     {
         "name": "Wide binaries from Gaia EDR3",
@@ -536,6 +568,7 @@ CREDITS = (
         "source": el_badry.DOI_URL,
         "license": "CC BY 4.0",
         "citation": "El-Badry, Rix & Heintz 2021, MNRAS 506, 2269",
+        "sources": ("star-systems",),
     },
     # The X-ray binaries, and what the black-hole catalogues add to them.
     {
@@ -544,6 +577,7 @@ CREDITS = (
         "source": "https://binary-revolution.github.io/LMXBwebcat/",
         "license": "CC BY-SA 4.0",
         "citation": "Fortin et al. 2024, A&A 684, A124",
+        "sources": ("fortin-lmxb",),
     },
     {
         "name": "A catalogue of high-mass X-ray binaries in the Galaxy",
@@ -551,18 +585,21 @@ CREDITS = (
         "source": "https://binary-revolution.github.io/HMXBwebcat/",
         "license": "CC BY-SA 4.0",
         "citation": "Fortin et al. 2023, A&A 671, A149",
+        "sources": ("fortin-hmxb",),
     },
     {
         "name": "WATCHDOG: Galactic black hole X-ray binaries",
         "organisation": "Tetarenko et al. 2016",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/222/15",
         "citation": "Tetarenko et al. 2016, ApJS 222, 15",
+        "sources": ("watchdog",),
     },
     {
         "name": "BlackCAT: stellar-mass black holes in X-ray transients",
         "organisation": "Corral-Santana et al. 2016",
         "source": "https://www.astro.puc.cl/BlackCAT/",
         "citation": "Corral-Santana et al. 2016, A&A 587, A61",
+        "sources": ("blackcat",),
     },
     # The orbits of the pairs.
     {
@@ -574,6 +611,7 @@ CREDITS = (
             "Matson, Williams, Hartkopf & Mason, Sixth Catalog of Orbits of"
             " Visual Binary Stars"
         ),
+        "sources": ("star-systems",),
     },
     {
         "name": "The eXtended Catalogue of Spectroscopic Binary Orbits (SBX)",
@@ -581,6 +619,7 @@ CREDITS = (
         "source": sbx.HOME_URL,
         "license": "CC BY 4.0",
         "citation": "Merle et al. 2026, MNRAS 547, 2",
+        "sources": ("star-systems",),
     },
     {
         "name": "Local Volume Database v1.1.1",
@@ -588,31 +627,29 @@ CREDITS = (
         "source": "https://github.com/apace7/local_volume_database",
         "license": "CC0 1.0",
         "citation": "Pace 2025, OJAp 8, 142",
+        "sources": ("lvdb",),
     },
     {
         "name": "Catalog and Atlas of the Local Volume Galaxies (LVG)",
         "organisation": "Karachentsev, Makarov & Kaisina 2013",
         "source": "https://www.sao.ru/lv/lvgdb/",
         "citation": "Karachentsev, Makarov & Kaisina 2013, AJ 145, 101",
+        "sources": ("lvg",),
     },
-    {
-        "name": "Heraklion Extragalactic Catalogue (HECATE)",
-        "organisation": "Kovlakas et al. 2021",
-        "source": "https://hecate.ia.forth.gr/",
-        "license": "CC BY 4.0",
-        "citation": "Kovlakas et al. 2021, MNRAS 506, 1896",
-    },
+    {**skycultures.HECATE, "sources": ("hecate",)},
     {
         "name": "Cosmicflows-4",
         "organisation": "Tully et al. 2023",
         "source": "https://edd.ifa.hawaii.edu/",
         "citation": "Tully et al. 2023, ApJ 944, 94",
+        "sources": ("cosmicflows-4",),
     },
     {
         "name": "NED Local Volume Sample (NED-LVS)",
         "organisation": "NASA/IPAC Extragalactic Database, Cook et al. 2023",
         "source": "https://ned.ipac.caltech.edu/NED::LVS/",
         "citation": "Cook et al. 2023, ApJS 268, 14; doi:10.26132/NED8",
+        "sources": ("ned-lvs",),
     },
     {
         "name": "DESI Data Release 1 redshift catalogue",
@@ -649,6 +686,7 @@ CREDITS = (
         "citation": (
             "DESI Collaboration 2026, AJ 171, 285; doi:10.3847/1538-3881/ae4c43"
         ),
+        "sources": ("desi-dr1",),
     },
     {
         "name": "SDSS DR17 spectroscopic catalogue",
@@ -723,24 +761,28 @@ CREDITS = (
             " Vanderbilt University, and Yale University."
         ),
         "citation": "Abdurro'uf et al. 2022, ApJS 259, 35; doi:10.3847/1538-4365/ac4414",
+        "sources": ("sdss-dr17",),
     },
     {
         "name": "Galaxy groups within 3500 km/s",
         "organisation": "Kourkchi & Tully 2017",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/843/16",
         "citation": "Kourkchi & Tully 2017, ApJ 843, 16",
+        "sources": ("kourkchi-tully-2017",),
     },
     {
         "name": "Galaxy groups: a 2MASS catalog",
         "organisation": "Tully 2015",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171",
         "citation": "Tully 2015, AJ 149, 171",
+        "sources": ("tully-2015",),
     },
     {
         "name": "Merging groups and clusters of galaxies from the SDSS data",
         "organisation": "Tempel et al. 2017",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/602/A100",
         "citation": "Tempel et al. 2017, A&A 602, A100; doi:10.1051/0004-6361/201730499",
+        "sources": ("tempel-2017",),
     },
     {
         "name": "AllWISE Source Catalog",
@@ -762,24 +804,28 @@ CREDITS = (
             " Cutri et al. 2013, Explanation of Products of the AllWISE Data"
             " Release; doi:10.26131/IRSA1"
         ),
+        "sources": ("allwise",),
     },
     {
         "name": "A Catalogue of Rich Clusters of Galaxies",
         "organisation": "Abell, Corwin & Olowin 1989",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/110A",
         "citation": "Abell, Corwin & Olowin 1989, ApJS 70, 1",
+        "sources": ("abell-aco",),
     },
     {
         "name": "MCXC-II: the Meta-Catalogue of X-ray detected Clusters of galaxies",
         "organisation": "Sadibekova et al. 2024",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/688/A187",
         "citation": "Sadibekova et al. 2024, A&A 688, A187",
+        "sources": ("mcxc-ii",),
     },
     {
         "name": "Second Planck catalogue of Sunyaev-Zeldovich sources (PSZ2)",
         "organisation": "ESA and the Planck Collaboration",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/594/A27",
         "citation": "Planck Collaboration 2016, A&A 594, A27",
+        "sources": ("planck-psz2",),
     },
     {
         "name": "The first eROSITA All-Sky Survey catalogue of galaxy clusters and groups",
@@ -793,21 +839,24 @@ CREDITS = (
             " (IKI), and the Deutsches Zentrum für Luft- und Raumfahrt (DLR)."
         ),
         "citation": "Bulbul et al. 2024, A&A 685, A106",
+        "sources": ("erass1-clusters",),
     },
     {
         "name": "MSCC and SSCC, catalogues of superclusters of Abell clusters",
         "organisation": "Chow-Martínez et al. 2014",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/445/4073",
         "citation": "Chow-Martínez et al. 2014, MNRAS 445, 4073",
+        "sources": ("mscc",),
     },
     {
         "name": "Superclusters of Abell and X-ray clusters",
         "organisation": "Einasto et al. 2001",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/122/2222",
         "citation": "Einasto et al. 2001, AJ 122, 2222",
+        "sources": ("einasto-2001",),
     },
     # The globular clusters, and the distances of their pulsars.
-    skycultures.BAUMGARDT,
+    {**skycultures.BAUMGARDT, "sources": ("baumgardt", "atnf-psrcat")},
     # The member stars of the globular clusters.
     {
         "name": "Gaia EDR3 view on Galactic globular clusters",
@@ -815,12 +864,14 @@ CREDITS = (
         "source": "https://zenodo.org/records/4891252",
         "license": "CC BY 4.0",
         "citation": "Vasiliev & Baumgardt 2021, MNRAS 505, 5978",
+        "sources": ("baumgardt",),
     },
     {
         "name": "Catalog of Parameters for Milky Way Globular Clusters, 2010 edition",
         "organisation": "Harris 1996",
         "source": "https://physics.mcmaster.ca/~harris/mwgc.dat",
         "citation": "Harris 1996, AJ 112, 1487 (2010 edition)",
+        "sources": ("harris",),
     },
     {
         "name": "The Unified Cluster Catalogue, version 260615",
@@ -828,6 +879,7 @@ CREDITS = (
         "source": "https://ucc.ar",
         "license": "CC BY 4.0",
         "citation": "Perren et al. 2023, MNRAS 526, 4107",
+        "sources": ("ucc",),
     },
     {
         "name": "Montreal Open Clusters and Associations database (MOCAdb)",
@@ -835,6 +887,7 @@ CREDITS = (
         "source": "https://mocadb.ca",
         "license": "CC BY 4.0",
         "citation": "Gagné et al. 2026, arXiv:2602.15695",
+        "sources": ("mocadb",),
     },
     {
         "name": "A new Gaia census of OB associations within 1 kpc",
@@ -842,18 +895,21 @@ CREDITS = (
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/549/G853",
         "license": "CC BY 4.0",
         "citation": "Quintana et al. 2026, MNRAS 549, stag853",
+        "sources": ("quintana",),
     },
     {
         "name": "OB associations and their origins",
         "organisation": "Wright 2020",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/other/NewAR/90.1549",
         "citation": "Wright 2020, New Astronomy Reviews 90, 101549",
+        "sources": ("wright",),
     },
     {
         "name": "A general catalogue of extended objects in the Magellanic System",
         "organisation": "Bica et al. 2008",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/389/678",
         "citation": "Bica et al. 2008, MNRAS 389, 678",
+        "sources": ("bica-2008",),
     },
     {
         "name": "An updated Small Magellanic Cloud and Magellanic Bridge catalog"
@@ -861,12 +917,14 @@ CREDITS = (
         "organisation": "Bica et al. 2020",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/159/82",
         "citation": "Bica et al. 2020, AJ 159, 82",
+        "sources": ("bica-2020",),
     },
     {
         "name": "Revised Bologna Catalogue of M31 globular clusters, V.5",
         "organisation": "Galleti et al. 2004",
         "source": "http://www.bo.astro.it/M31/",
         "citation": "Galleti et al. 2004, A&A 416, 917",
+        "sources": ("bologna-rbc",),
     },
     # The flow model of the redshift distances. No value of its grid is served.
     {
@@ -874,6 +932,7 @@ CREDITS = (
         "organisation": "Carrick et al. 2015",
         "source": "https://cosmicflows.iap.fr/download/",
         "citation": "Carrick et al. 2015, MNRAS 450, 317",
+        "objects": [census.GALAXY, census.GROUP],
     },
     # The white-dwarf catalogues.
     {
@@ -881,6 +940,7 @@ CREDITS = (
         "organisation": "Gentile Fusillo et al. 2021",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/508/3877",
         "citation": "Gentile Fusillo et al. 2021, MNRAS 508, 3877",
+        "sources": ("gentile-fusillo-2021",),
     },
     {
         "name": "The 40 pc sample of white dwarfs from Gaia",
@@ -888,12 +948,14 @@ CREDITS = (
         "source": obrien_white_dwarfs.TERMS["terms_url"],
         "license": "CC BY 4.0",
         "citation": obrien_white_dwarfs.TERMS["citation"],
+        "sources": ("obrien-2024",),
     },
     {
         "name": "The DESI DR1 white dwarf catalogue",
         "organisation": "Swan et al. 2026",
         "source": "https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/",
         "citation": "Swan et al. 2026, MNRAS, arXiv:2609.04314",
+        "sources": ("desi-dr1-white-dwarfs",),
     },
     {
         "name": (
@@ -903,6 +965,7 @@ CREDITS = (
         "organisation": "Vincent et al. 2024",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/682/A5",
         "citation": "Vincent et al. 2024, A&A 682, A5",
+        "sources": ("vincent-2024",),
     },
     # One credit for every paper of the literature table. Each star's page
     # cites the paper of its value.
@@ -910,17 +973,26 @@ CREDITS = (
         "name": "Published papers",
         "organisation": "Cited on each star's page",
         "source": LITERATURE_URL,
+        "sources": ("literature",),
     },
     {
         "name": "IAU Catalog of Star Names",
         "organisation": "IAU Working Group on Star Names",
         "source": IAU_URL,
+        "sources": ("iau-wgsn",),
     },
     {
         "name": "Wikidata",
         "organisation": "Wikidata contributors",
         "source": "https://www.wikidata.org/",
         "license": "CC0 1.0",
+        "objects": [
+            census.STAR,
+            census.STAR_SYSTEM,
+            census.GALAXY,
+            census.STAR_CLUSTER,
+            census.GROUP,
+        ],
     },
 )
 
@@ -1367,6 +1439,16 @@ def _tree_bytes(mw: TreeResult, galaxies: TreeResult) -> Counter[str]:
     return out
 
 
+def _served(credit: dict, objects: dict[str, dict]) -> dict:
+    """The credit as `metadata.json` lists it. `objects` holds the kinds of
+    object that it serves: for a catalogue, the kinds of the census that
+    count one of its `sources`."""
+    served = {key: value for key, value in credit.items() if key != "sources"}
+    if "sources" in credit:
+        served["objects"] = census.kinds(objects, credit["sources"])
+    return served
+
+
 def _metadata(
     registry: Registry,
     tables_built: list[TableResult],
@@ -1424,7 +1506,11 @@ def _metadata(
             0 if planet_files is None else sum(f.size for f in planet_files.files),
             index_bytes,
         ),
-        "credits": [*CREDITS, *interior_credits],
+        "credits": [
+            *CREDITS,
+            # The Interior table is the stars'.
+            *({**credit, "objects": [census.STAR]} for credit in interior_credits),
+        ],
     }
     # A page of a star finds the galaxy above it here: no row names it.
     if home is not None:
@@ -1441,6 +1527,9 @@ def _metadata(
             "distribution": DISTRIBUTION,
         }
     metadata[system_index.SECTION] = {**index_entry, "distribution": DISTRIBUTION}
+    metadata["credits"] = [
+        _served(credit, metadata["objects"]) for credit in metadata["credits"]
+    ]
     return metadata
 
 

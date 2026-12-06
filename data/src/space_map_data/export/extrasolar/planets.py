@@ -174,6 +174,7 @@ CREDITS = (
             " doi:10.26133/NEA13; Christiansen et al. 2025, Planet. Sci. J.,"
             " doi:10.3847/PSJ/ade3c2"
         ),
+        "sources": ("nasa-exoplanet-archive",),
     },
     {
         "name": "The Extrasolar Planets Encyclopaedia",
@@ -181,6 +182,7 @@ CREDITS = (
         "source": "https://exoplanet.eu/",
         "license": "CC BY 4.0",
         "citation": "Schneider et al. 2011, A&A 532, A79",
+        "sources": ("exoplanet-eu",),
     },
     {
         "name": "Open Exoplanet Catalogue",
@@ -189,11 +191,13 @@ CREDITS = (
         "license": "MIT",
         "attribution": "Copyright (C) 2012 Hanno Rein",
         "citation": "Rein 2012, arXiv:1211.7121",
+        "sources": ("open-exoplanet-catalogue",),
     },
     {
         "name": "NameExoWorlds",
         "organisation": "International Astronomical Union",
         "source": "https://nameexoworlds.iau.org/",
+        "sources": ("iau-nameexoworlds",),
     },
 )
 

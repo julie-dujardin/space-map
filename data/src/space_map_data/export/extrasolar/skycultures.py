@@ -157,18 +157,19 @@ BAUMGARDT = {
     "citation": "Baumgardt & Hilker 2018, MNRAS 478, 1520; Baumgardt &"
     " Vasiliev 2021, MNRAS 505, 5957",
 }
+HECATE = {
+    "name": "Heraklion Extragalactic Catalogue (HECATE)",
+    "organisation": "Kovlakas et al. 2021",
+    "source": "https://hecate.ia.forth.gr/",
+    "license": "CC BY 4.0",
+    "citation": "Kovlakas et al. 2021, MNRAS 506, 1896",
+}
 # What places the deep-sky stand-ins, which a culture that draws one credits.
 DEEP_SKY_CREDITS = (
     SIMBAD,
     HUNT_REFFERT,
     BAUMGARDT,
-    {
-        "name": "Heraklion Extragalactic Catalogue (HECATE)",
-        "organisation": "Kovlakas et al. 2021",
-        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/506/1896",
-        "license": "CC BY 4.0",
-        "citation": "Kovlakas et al. 2021, MNRAS 506, 1896",
-    },
+    HECATE,
     {
         "name": "OpenNGC",
         "organisation": "Mattia Verga",

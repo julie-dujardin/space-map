@@ -273,6 +273,17 @@ class TestMetadata:
     def test_the_catalogue_credits_carry_no_mark(self, exported):
         assert not any(c.get("deep_sky") for c in exported[0].metadata["credits"])
 
+    def test_a_catalogue_of_both_lists_has_one_source(self, exported):
+        """/credits lists each source once, under the heading of its kinds."""
+        metadata = exported[0].metadata
+        sources = {c["name"]: c["source"] for c in metadata["credits"]}
+        shared = [c for c in metadata["skycultures"]["credits"] if c["name"] in sources]
+        assert {c["name"] for c in shared} >= {
+            "SIMBAD astronomical database",
+            skycultures.HECATE["name"],
+        }
+        assert all(c["source"] == sources[c["name"]] for c in shared)
+
     def test_index_entry(self, exported):
         reader, _, report = exported
         entry = reader.metadata["skycultures"]

@@ -1057,7 +1057,7 @@ class TestExport:
 
         root = out / "v1" / "x"
         metadata = json.loads((root / "metadata.json").read_text())
-        assert table.MIST_CREDIT in metadata["credits"]
+        assert {**table.MIST_CREDIT, "objects": ["star"]} in metadata["credits"]
         entry = metadata["tables"]["interior"]
         assert entry["number"] is None
         assert entry["distribution"] == "site-only"
