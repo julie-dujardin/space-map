@@ -187,7 +187,9 @@ def read_asu_tsv(path: Path, labels: Mapping[str, str]) -> pa.Table:
     if missing:
         raise ValueError(f"{path.name}: no columns labelled {missing}")
     # The rows follow the line of dashes under the units.
-    dashes = next(at for at in range(head, len(lines)) if lines[at][:1] == b"-")
+    dashes = next((at for at in range(head, len(lines)) if lines[at][:1] == b"-"), None)
+    if dashes is None:
+        raise ValueError(f"{path.name}: no line of dashes above the rows")
     rows = [line for line in lines[dashes + 1 :] if line.strip()]
     if not rows:
         return pa.table({name: pa.array([], pa.string()) for name in labels.values()})
