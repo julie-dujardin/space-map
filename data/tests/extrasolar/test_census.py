@@ -233,7 +233,7 @@ class TestCreditKinds:
             census.source_key(source, group.name)
             for table in (METADATA, *TABLES)
             for group in table.groups
-            for source in group.sources
+            for source in set(group.sources) - {d.place for d in group.demoted}
         } | {source for group in PLANET_GROUPS for source in group.sources}
         # Wikidata's credit serves every kind.
         named = (named | {IAU_NAMES}) - {None, WIKIDATA_CATALOGUE_NUMBER}

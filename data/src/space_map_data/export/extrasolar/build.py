@@ -327,7 +327,7 @@ CREDITS = (
         "citation": (
             "Gaia Collaboration 2026b, Gaia Data Release 4: Content and properties"
         ),
-        "sources": ("gaia-dr4", "gaia-dr4-weak", "gaia-dr4-nss"),
+        "sources": ("gaia-dr4", "gaia-dr4-nss"),
     },
     {
         "name": "The PASTEL catalogue, 2020 version (B/pastel)",
