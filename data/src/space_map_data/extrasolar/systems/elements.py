@@ -17,6 +17,7 @@ Whose ω each source gives:
   the primary's: Kepler-34 and -35 then have their primary eclipse at
   ω + ν = 90°, and Kepler-16 has the ω of its Gaia orbit.
 - OEC: the secondary's with a node (a visual orbit), else the primary's.
+- ATNF: the pulsar's, the primary's (`timing_elements`).
 - a Gaia astrometric orbit: the photocentre's. The photocentre is at
   −(B − β) times the secondary's offset, with B = m2 / (m1 + m2) and β the
   secondary's share of the light. Its i and Ω are the secondary's. Its ω
@@ -38,8 +39,10 @@ from typing import NamedTuple
 
 from space_map_data.constants.stars import binaries
 from space_map_data.download.providers.stars import orb6
+from space_map_data.extrasolar import frame
 from space_map_data.extrasolar.exoplanets.catalogues import OEC
 from space_map_data.extrasolar.frame import mean_anomaly_from_true
+from space_map_data.extrasolar.pulsars.atnf import MJD_J2000, Pulsar
 from space_map_data.extrasolar.sources.gaia_orbits import (
     ASTRO_SPECTRO,
     ASTROMETRIC,
@@ -55,6 +58,7 @@ from space_map_data.extrasolar.systems.orbits import (
     SBX,
     TRANSIT,
 )
+from space_map_data.extrasolar.tables import ATNF_PSRCAT
 
 # Where the mean anomaly at the epoch comes from.
 PERIASTRON, ECLIPSE, OSCULATING = "periastron", "eclipse", "osculating"
@@ -62,6 +66,16 @@ PERIASTRON, ECLIPSE, OSCULATING = "periastron", "eclipse", "osculating"
 IN_FRONT = 270.0
 # ω of a circular orbit, which draws the same for any value.
 CIRCULAR_OMEGA = 90.0
+# G M☉ / c³ in s, and the AU in light-seconds.
+SOLAR_MASS_SECONDS = 4.925490947641267e-6
+AU_LIGHT_SECONDS = 499.00478383615643
+SECONDS_PER_DAY = 86_400.0
+DAYS_PER_YEAR = 365.25
+# M☉: the pulsar of a timing orbit with no mass, the mean of the
+# double-neutron-star masses (Thorsett & Chakrabarty 1999, ApJ 512, 288).
+# The orbit then names ASSUMED_MASSES in `assumed`.
+ASSUMED_PULSAR_MASS = 1.35
+ASSUMED_MASSES = "masses"
 ECLIPSE_EVENTS = frozenset({binaries.PRIMARY_ECLIPSE, binaries.CONJUNCTION, TRANSIT})
 # The columns of a Gaia orbit that `gaia_elements` reads.
 GAIA_ELEMENTS = (
@@ -146,7 +160,7 @@ def _turn(angle: float | None) -> float | None:
 
 def _circular(
     e: float | None, omega: float | None
-) -> tuple[float | None, float | None, frozenset[str]]:
+) -> tuple[float, float | None, frozenset[str]]:
     """e and ω, with those of a circular orbit filled: an e of none is 0, and
     a circular orbit with no ω takes CIRCULAR_OMEGA."""
     assumed = set()
@@ -335,3 +349,106 @@ def _e_omega(row: dict) -> dict:
         "arg_periastron": math.degrees(math.atan2(sin, cos)) % 360,
     }
     return row | {name: value for name, value in derived.items() if row[name] is None}
+
+
+def _timing_epoch(
+    pulsar: Pulsar, period: float, e: float, omega: float
+) -> float | None:
+    """The JD of periastron: T0, else from TASC, when the pulsar is at its
+    ascending node, so ω + ν = 0. `omega` is the pulsar's ω."""
+    t0, tasc = pulsar.number("T0"), pulsar.number("TASC")
+    if t0 is None and tasc is not None:
+        t0 = tasc - mean_anomaly_from_true(-omega, e) / 360.0 * period
+    return None if t0 is None else frame.J2000 + t0 - MJD_J2000
+
+
+def timing_elements(pulsar: Pulsar, at: int) -> Elements | None:
+    """The orbit of the companion about the pulsar of an ATNF entry, None
+    without Pb, A1 (x = a₁ sin i in light-seconds) and the inclination (KIN,
+    else SINI).
+
+    The mass function f = (M₂ sin i)³ / M² = 4π² x³ / (T☉ Pb²) gives the total
+    mass M from the companion's mass (M2, else the ratio MASS_Q = M₁/M₂), so
+    Kepler's third law gives a. With neither, the pulsar has
+    ASSUMED_PULSAR_MASS and f gives M₂. The node is unknown: KOM follows
+    another convention. ω is from OM, else from EPS1 and EPS2 of ELL1. `at`
+    is its row.
+    """
+    period, x = pulsar.binary_period, pulsar.number("A1")
+    kin, sini = pulsar.number("KIN"), pulsar.number("SINI")
+    if kin is not None:
+        inclination, key = kin, "KIN"
+    elif sini is not None and 0 < sini <= 1:
+        inclination, key = math.degrees(math.asin(sini)), "SINI"
+    else:
+        return None
+    sin_i = math.sin(math.radians(inclination))
+    if not period or not x or sin_i <= 0:
+        return None
+    seconds = period * SECONDS_PER_DAY
+    f = 4 * math.pi**2 * x**3 / (SOLAR_MASS_SECONDS * seconds**2)
+    m2, q = pulsar.number("M2"), pulsar.number("MASS_Q")
+    masses = frozenset()
+    if m2 is not None and m2 > 0:
+        total = math.sqrt((m2 * sin_i) ** 3 / f)
+    elif q is not None and q > 0:
+        m2 = f * (1 + q) ** 2 / sin_i**3
+        total = m2 * (1 + q)
+    else:
+        m2 = companion_mass(f, sin_i, ASSUMED_PULSAR_MASS)
+        total, masses = ASSUMED_PULSAR_MASS + m2, frozenset({ASSUMED_MASSES})
+    if total <= m2:
+        return None
+    if (ecc := pulsar.number("ECC")) is not None:
+        e, omega = ecc, pulsar.number("OM")
+    else:
+        eps1, eps2 = pulsar.number("EPS1"), pulsar.number("EPS2")
+        e = omega = None
+        if eps1 is not None and eps2 is not None:
+            e = math.hypot(eps1, eps2)
+            omega = math.degrees(math.atan2(eps1, eps2)) % 360 if e else None
+    e, secondary, assumed = _circular(e, _turn(omega))
+    pulsar_omega = _turn(secondary)
+    epoch = (
+        None if pulsar_omega is None else _timing_epoch(pulsar, period, e, pulsar_omega)
+    )
+    years = period / DAYS_PER_YEAR
+    return Elements(
+        source=ATNF_PSRCAT,
+        row=at,
+        reference=pulsar.reference(key),
+        period=period,
+        a_au=(total * years * years) ** (1 / 3),
+        a_arcsec=None,
+        eccentricity=e,
+        inclination=inclination,
+        node=None,
+        node_ascending=False,
+        arg_periastron=secondary,
+        omega_fixed=omega is not None,
+        epoch=epoch,
+        mean_anomaly=None if epoch is None else 0.0,
+        phase=None if epoch is None else PERIASTRON,
+        mass1=total - m2,
+        mass2=m2,
+        assumed=assumed | masses,
+    )
+
+
+def companion_mass(f: float, sin_i: float, mass1: float) -> float:
+    """M₂ (M☉) of the mass function f = (M₂ sin i)³ / (M₁ + M₂)²: the one
+    positive root of sin³i M₂³ − f M₂² − 2 f M₁ M₂ − f M₁² = 0."""
+    low, high = 0.0, 1.0
+    while _excess(high, f, sin_i, mass1) < 0:
+        high *= 2
+    for _ in range(100):
+        middle = (low + high) / 2
+        if _excess(middle, f, sin_i, mass1) < 0:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def _excess(m2: float, f: float, sin_i: float, mass1: float) -> float:
+    return (m2 * sin_i) ** 3 - f * (mass1 + m2) ** 2

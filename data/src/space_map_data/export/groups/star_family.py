@@ -9,6 +9,11 @@ brightest other stars of the family, which the extrasolar export picks.
 The Stars category page stands for the root family. It counts every star, but
 no node of a star system, and the classified ones are those of the root
 family. Its diagram plots a random sample of the stars.
+
+The root of the compact objects has a page of its own, below the Astronomical
+Objects category. Each page of that tree lists every family below it, also
+one with no members: the tree is the classification, not what the catalogues
+hold today.
 """
 
 import gzip
@@ -27,13 +32,16 @@ import orjson
 
 from space_map_data.constants.categories import STARS_SLUG
 from space_map_data.constants.stars.families import (
+    COMPACT_ROOT,
     FAMILIES,
     FAMILY_SLUG_PREFIX,
+    MASK_COLUMNS,
     PARENTS,
     ROOT_FAMILY,
     SUN_ABSOLUTE_G,
     SUN_BP_RP,
     SUN_SPECTRAL_TYPE,
+    TREES,
 )
 from space_map_data.export.extrasolar.build import DISTRIBUTION, families_file, served
 from space_map_data.export.extrasolar.container import Container
@@ -63,7 +71,10 @@ logger = logging.getLogger(__name__)
 
 PAGES = FamilyPages(
     FAMILY_SLUG_PREFIX,
-    {f: parents for f, parents in PARENTS.items() if parents != (ROOT_FAMILY,)},
+    {
+        COMPACT_ROOT: (),
+        **{f: parents for f, parents in PARENTS.items() if parents != (ROOT_FAMILY,)},
+    },
     "published_star_count",
     "estimated_star_count",
     root=STARS_SLUG,
@@ -78,6 +89,12 @@ PLOT_SEED = 1
 PLOT_DIGITS = 3
 # The stage of a plotted star: the first of these that it has.
 PLOT_STAGES = ("white-dwarf", "supergiant", "giant", "subgiant", "main-sequence")
+# The root family of the tree of each family.
+TREE_OF: dict[str, str] = {
+    family: root for root, tree in TREES.items() for family in tree
+}
+# The published and the estimated mask columns of a tree.
+SUFFIXES = ("", "_estimated")
 # A card quotes a star's Metadata radius when that value is precise: a
 # measurement, a planet catalogue's radius whose error is within
 # CARD_PRECISION of it, or a FLAME radius or a relation estimate whose bounds
@@ -93,9 +110,44 @@ RADIUS_BOUNDS = {
 CARD_PRECISION = 0.1
 
 
+def served_families(metadata: dict) -> list[dict]:
+    """The family entries of a served metadata.json, each with the Metadata
+    `column` of its mask and its `bit` there."""
+    return [
+        {**entry, "column": column, "bit": bit}
+        for column in MASK_COLUMNS.values()
+        for bit, entry in enumerate(metadata[column])
+    ]
+
+
+def _has(row: dict, family: dict, suffix: str = "") -> bool:
+    """Whether a Metadata `row` has the bit of a `served_families` entry in
+    its mask column with `suffix`."""
+    return bool(row[family["column"] + suffix] >> family["bit"] & 1)
+
+
+def _compact_children(member_counts: dict[str, int]) -> dict[str, list[str]]:
+    """The child families of each page of the compact tree, also those with
+    no members, most members first."""
+    children: dict[str, list[str]] = defaultdict(list)
+    for family in TREES[COMPACT_ROOT]:
+        for parent in PARENTS.get(family, ()):
+            children[PAGES.slug(parent)].append(PAGES.slug(family))
+    return {
+        slug: sorted(kids, key=lambda kid: (-member_counts.get(kid, 0), kid))
+        for slug, kids in children.items()
+    }
+
+
 def star_pages(families: Iterable[str]) -> list[str]:
-    """The pages that a star of `families` is on. The root family has no page."""
-    return PAGES.pages_of(family for family in families if family != ROOT_FAMILY)
+    """The pages that a star of `families` is on. The root family has no page.
+    The Stars page holds a star with no family or with a family of the
+    classification tree."""
+    named = [family for family in families if family != ROOT_FAMILY]
+    pages = PAGES.pages_of(named)
+    if named and all(TREE_OF[family] != ROOT_FAMILY for family in named):
+        pages.remove(STARS_SLUG)
+    return pages
 
 
 @dataclass
@@ -121,7 +173,7 @@ def served_families_stamp(extrasolar_dir: Path = TILES_DIR) -> dict | None:
         if metadata is None:
             return None
         return {
-            "families": metadata["families"],
+            "families": served_families(metadata),
             "stars": metadata["objects"]["star"]["count"],
             "lists": content_stamp(families_file(extrasolar_dir / "v1" / "x")),
             "metadata": metadata["tables"]["metadata"]["token"],
@@ -149,17 +201,12 @@ def build_star_family_groups(
     with served(extrasolar_dir):
         if not (root / "metadata.json").exists():
             logger.warning("Star family pages without stars: no export at %s", root)
+            out.children = _compact_children({})
             return out
         reader = ExportReader(root)
-        listed = reader.metadata["families"]
+        listed = served_families(reader.metadata)
         star_count = reader.metadata["objects"]["star"]["count"]
-        out.notable_members = _notable_stars(
-            reader,
-            [entry["slug"] for entry in listed],
-            star_objects,
-            names,
-            sun,
-        )
+        out.notable_members = _notable_stars(reader, listed, star_objects, names, sun)
         add_lineup_fields(reader, out.notable_members)
         largest = _largest_star(reader, star_objects, names)
         out.plot = _plot(reader, out.notable_members.get(STARS_SLUG, []))
@@ -173,6 +220,7 @@ def build_star_family_groups(
     }
     root_published, root_estimated = counts.pop(ROOT_FAMILY)
     PAGES.count(out, ((family, *n) for family, n in counts.items()))
+    out.children |= _compact_children(out.member_counts)
     out.member_counts[STARS_SLUG] = star_count + bool(sun)
     out.extra_stats[STARS_SLUG] = GroupExtraStats(
         published_star_count=root_published,
@@ -318,14 +366,21 @@ def _plot(reader: ExportReader, listed: list[NotableObject]) -> dict:
         colours.append(colour[at])
         magnitudes.append(magnitude[at])
     star_ids = np.concatenate(ids).tolist()
-    rows = reader.rows(METADATA.slug, star_ids, ["families", "families_estimated"])
-    order = [entry["slug"] for entry in reader.metadata["families"]]
-    bits = [1 << order.index(stage) for stage in PLOT_STAGES]
+    by_slug = {entry["slug"]: entry for entry in served_families(reader.metadata)}
+    stages = [by_slug[stage] for stage in PLOT_STAGES]
+    columns = {entry["column"] + suffix for entry in stages for suffix in SUFFIXES}
+    rows = reader.rows(METADATA.slug, star_ids, sorted(columns))
 
     def stage(id_: int) -> int | None:
         row = rows.get(id_)
-        mask = (row["families"] | row["families_estimated"]) if row else 0
-        return next((n for n, bit in enumerate(bits) if mask & bit), None)
+        return next(
+            (
+                n
+                for n, entry in enumerate(stages)
+                if row and any(_has(row, entry, suffix) for suffix in SUFFIXES)
+            ),
+            None,
+        )
 
     named = [{"id": "naif-10", "bp_rp": SUN_BP_RP, "abs_g": SUN_ABSOLUTE_G}]
     found = [
@@ -375,7 +430,7 @@ def write_star_plot(out_dir: Path, plot: dict) -> None:
 
 def _notable_stars(
     reader: ExportReader,
-    bits: list[str],
+    listed: list[dict],
     star_objects: list[StarObject],
     names: ObjectNames,
     sun: NotableObject | None,
@@ -389,10 +444,11 @@ def _notable_stars(
     wikidata_entities = names.entities
     entries = {star.id: star for star in star_objects}
     stars = {id_: star for id_, star in entries.items() if star.qid}
-    rows = reader.rows(METADATA.slug, sorted(stars), ["families"])
+    columns = list(MASK_COLUMNS.values())
+    rows = reader.rows(METADATA.slug, sorted(stars), columns)
     if missing := len(stars) - len(rows):
         logger.info("Star family pages: %d stars with an entry are not served", missing)
-    tagged = [id_ for id_, row in rows.items() if row["families"]]
+    tagged = [id_ for id_, row in rows.items() if any(row[c] for c in columns)]
     rank = partial(sitelink_rank, wikidata_entities)
     with ThreadPoolExecutor(8) as pool:
         ranks = dict(zip(tagged, pool.map(rank, [stars[id_].qid for id_ in tagged])))
@@ -410,10 +466,10 @@ def _notable_stars(
 
     # A star gets its names only when a list takes it: the names read its
     # item into the shared LRU, and most tagged stars are in no list.
-    ranked: list[tuple[int, int, str, Callable[[], NotableObject]]] = [
+    ranked: list[tuple[int, set[str], str, Callable[[], NotableObject]]] = [
         (
             sitelinks,
-            rows[id_]["families"],
+            {entry["slug"] for entry in listed if _has(rows[id_], entry)},
             f"{PREFIX}{id_}",
             partial(member, id_, sitelinks),
         )
@@ -423,16 +479,15 @@ def _notable_stars(
     if sun is not None:
         sitelinks, _ = object_sitelink_rank(wikidata_entities, sun.wikidata_qid)
         families = set(of_spectral_type(SUN_SPECTRAL_TYPE))
-        mask = sum(1 << bit for bit, family in enumerate(bits) if family in families)
         listed_sun = replace(sun, sitelinks_count=sitelinks)
-        ranked.append((sitelinks, mask, sun.object_id, lambda: listed_sun))
+        ranked.append((sitelinks, families, sun.object_id, lambda: listed_sun))
     ranked.sort(key=lambda each: (-each[0], each[2]))
     out: dict[str, list[NotableObject]] = defaultdict(list)
-    for _, mask, _, make in ranked:
+    for _, has_families, _, make in ranked:
         found = None
-        for bit, family in enumerate(bits):
+        for family in (entry["slug"] for entry in listed):
             members = out[STARS_SLUG if family == ROOT_FAMILY else PAGES.slug(family)]
-            if mask >> bit & 1 and len(members) < LISTED_STARS:
+            if family in has_families and len(members) < LISTED_STARS:
                 if found is None:
                     found = make()
                 members.append(found)
@@ -451,7 +506,7 @@ def _add_brightest(
     takes the name of its Metadata row, as its own page does."""
     brightest = json.loads(families_file(reader.root).read_text())["brightest"]
     published = {
-        entry["slug"]: entry["published"] for entry in reader.metadata["families"]
+        entry["slug"]: entry["published"] for entry in served_families(reader.metadata)
     }
     added = 0
     short = []

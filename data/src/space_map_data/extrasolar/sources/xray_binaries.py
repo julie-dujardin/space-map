@@ -8,16 +8,24 @@ catalogues is read once, from the low-mass one, which lists more of its
 facts: a high-mass row is left out when a low-mass row shares its Gaia id,
 or a name or a position within MATCH_RADIUS. A shared name farther apart is
 one that Fortin gives a neighbour (MAXI J1631-479 and AX J1631.9-4752).
+- A Fortin row lies at the position of its Main_ID when that is a J2000
+  designation to the arcsecond and the row's own position is over
+  DESIGNATION_SLACK from it (`_placed`). Fortin's position, Gaia star and
+  best_ID then belong to another source (1E 1740.7-2942 on the row of
+  2CXO J174445.4-295045).
 - Gaia sees it when the Gaia DR3 counterpart that Fortin names is the one
   Gaia star of the run within COUNTERPART_RADIUS of the catalogue position
   (`keep_counterparts`): a catalogue can name a neighbour, or an id that
   Gaia DR3 lacks.
 - Else SIMBAD sees it when a SIMBAD row of the run is the object of its
   Main_ID, SIMBAD's main identifier, or the one SIMBAD row within
-  SIMBAD_RADIUS (`simbad_counterparts`).
+  SIMBAD_RADIUS or within its own position error, at most MATCH_RADIUS
+  (`simbad_counterparts`).
 - The point that Gaia or SIMBAD sees is the binary: the row claims it, and
   gives it the catalogue distance. The star systems, which come before the
-  pass, read that distance too (`systems.ingest.RunResolver`).
+  pass, read that distance too (`systems.ingest.RunResolver`). A Gaia star
+  that fails the cut against spurious stars, which no other row mints, takes
+  an ID by the binary (`gaia_counterparts`).
 - Else the binary is a system of its own (`systems.catalogue`): a root of
   the System table at the catalogue position, with the catalogue distance,
   that the row claims through its catalogue id. It has no Point source row.
@@ -46,12 +54,19 @@ MATCH_RADIUS. A Galactic black hole that joins none is a
 binary of its own catalogue, WATCHDOG's before BlackCAT's, which joins it
 the same way. Their LMC and SMC black holes wait for the galaxies.
 
-The catalogue distance is the one with the smallest relative error among
-WATCHDOG's (not its assumed 5 ± 3 kpc), BlackCAT's (not a limit or an
-uncertain one) and Fortin's (not an assumed one). A Fortin distance with no
-error comes last, with no bounds. Fortin writes -1 or -99, and the high-mass
-catalogue 0, for no error. Fortin's Gaia distances are Bailer-Jones's from
-the DR3 parallax, which the point's own DR4 parallax supersedes.
+The catalogue distance is the best of WATCHDOG's (not its assumed 5 ± 3
+kpc), BlackCAT's and Fortin's (not an assumed one), in this order (`_rank`):
+- a measure, by its relative error;
+- an estimate (ESTIMATE): a value with no error, one that the catalogue
+  marks approximate (`~`) or uncertain (`:`), or the middle of a range as
+  narrow as the pulsars' (`pulsars.distance.MAX_BOUNDS_WIDTH`), whose ends
+  are its bounds. It has no bounds without an error;
+- Fortin's Gaia distance (GEOMETRIC): Bailer-Jones's from the DR3 parallax
+  of the star that Fortin names. A 5σ DR4 parallax of the point outranks it
+  (`placement`).
+A limit or a wider range is no distance. A cell of the online BlackCAT can hold
+several values: the best one counts. Fortin writes -1 or -99, and the
+high-mass catalogue 0, for no error.
 
 The other facts:
 - The orbital period is in days: Fortin's low-mass catalogue gives hours,
@@ -89,11 +104,8 @@ import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
 from space_map_data.constants.manifests.catalogues import load_catalogues
-from space_map_data.constants.stars.black_holes import (
-    BLACK_HOLE,
-    CANDIDATE,
-    CONFIRMED,
-)
+from space_map_data.constants.stars.black_holes import BLACK_HOLE
+from space_map_data.constants.stars.class_basis import CANDIDATE, CONFIRMED
 from space_map_data.constants.stars.compact_masses import (
     BLACKCAT_CATALOGUE,
     HMXB_CATALOGUE,
@@ -105,6 +117,7 @@ from space_map_data.constants.stars.compact_masses import (
     says_black_hole,
 )
 from space_map_data.constants.stars.disk_axes import AXES
+from space_map_data.constants.stars.families import NEUTRON_STAR, X_RAY_TRANSIENT
 from space_map_data.download.cds import README, read_fixed_width
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import (
@@ -113,6 +126,8 @@ from space_map_data.extrasolar.engine import (
     Source,
     key_region,
 )
+from space_map_data.extrasolar.placement import GEOMETRIC
+from space_map_data.extrasolar.pulsars.distance import MAX_BOUNDS_WIDTH
 from space_map_data.extrasolar.sources.distances import CLOUDS
 from space_map_data.extrasolar.sources.gaia import (
     DR3_EPOCH,
@@ -122,7 +137,12 @@ from space_map_data.extrasolar.sources.gaia import (
 )
 from space_map_data.extrasolar.sources.hipparcos import claim_lists
 from space_map_data.extrasolar.sources.literature import LITERATURE
-from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList, star_name
+from space_map_data.extrasolar.sources.simbad import (
+    SIMBAD,
+    SimbadList,
+    SimbadObject,
+    star_name,
+)
 from space_map_data.extrasolar.systems.nodes import SYSTEM_CLAIMS
 from space_map_data.extrasolar.systems.pairs import PAIRS
 from space_map_data.extrasolar.tables import (
@@ -135,6 +155,7 @@ from space_map_data.extrasolar.tables import (
     WATCHDOG,
     X_RAY_BINARY,
 )
+from space_map_data.utils.arrays import find_sorted
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 logger = logging.getLogger(__name__)
@@ -175,7 +196,6 @@ TIERS = tuple(
 
 # The class of a point that holds an unresolved X-ray binary.
 X_RAY_BINARY_CLASS = "X-ray binary"
-NEUTRON_STAR = "neutron star"
 COMPACT_OBJECT = "compact object"
 # The compact object that the newest paper finds to be a star.
 STAR = "star"
@@ -195,8 +215,18 @@ JOIN_FLOOR = 4.0
 COUNTERPART_RADIUS = 2.0
 REACH = 2 * COUNTERPART_RADIUS
 # Arcsec: SIMBAD's object of a binary that Gaia does not see is the one SIMBAD
-# row this close, when its Main_ID names none.
+# row this close, or within its own position error, when its Main_ID names
+# none.
 SIMBAD_RADIUS = 1.0
+# A J2000 designation that gives the second of RA and the arcsecond of Dec:
+# "2CXO J174445.4-295045", "2MASS J17325067-2730015".
+DESIGNATION = re.compile(
+    r"\bJ(\d{2})(\d{2})(\d{2})\.?(\d*)([+-])(\d{2})(\d{2})(\d{2})\.?(\d*)\b"
+)
+# Arcsec: a row farther than this from its designation is at another source.
+# It is well over the truncation of a designation and the errors of the
+# X-ray catalogues that give one.
+DESIGNATION_SLACK = 60.0
 SIMBAD_OID = (SIMBAD.catalogue, SIMBAD.release)
 # The sources of the positions of the Gaia stars of the run.
 GAIA_STARS = (GAIA_DR4.name, DR3_PASS, DR3_NAMED_PASS)
@@ -204,8 +234,11 @@ GAIA_STARS = (GAIA_DR4.name, DR3_PASS, DR3_NAMED_PASS)
 ASSUMED = 2
 # WATCHDOG's stand-in distance (kpc), its error, where none is known.
 WATCHDOG_STAND_IN = (5.0, 3.0)
-# Fortin's catalogues and BlackCAT give kpc.
+# Fortin's catalogues and BlackCAT give kpc, Fortin's Gaia distances pc.
 PC_PER_KPC = 1000.0
+# The `distance_method` of a catalogue distance of low accuracy.
+ESTIMATE = "estimate"
+_RANKS = {None: 0, ESTIMATE: 1, GEOMETRIC: 2}
 KIND = {FORTIN_LMXB: "low-mass", FORTIN_HMXB: "high-mass"}
 # Days in the unit of each Fortin catalogue's `Period`.
 PERIOD_DAYS = {FORTIN_LMXB: 1 / 24, FORTIN_HMXB: 1.0}
@@ -226,7 +259,47 @@ CLASS_A, CLASSES = "class A", ("class A", "class B", "class C")
 # A Bayer designation that has lost SIMBAD's "* " ("gam Cas").
 BAYER = re.compile(r"^[a-z]{2,3}(0[1-9])? [A-Z][a-z]{2}$")
 # The LaTeX of a Fortin donor class.
-_LATEX = (("$\\gamma$\\,", "γ "),)
+_LATEX = (("$\\gamma$\\,", "γ "), ("$\\gamma$", "γ"))
+
+
+class Quoted(NamedTuple):
+    """A catalogue distance in kpc with its 1σ errors, None when it has
+    none, and its `distance_method`: None for a measure."""
+
+    value: float
+    minus: float | None
+    plus: float | None
+    method: str | None = None
+
+    @property
+    def columns(self) -> tuple[float, float | None, float | None]:
+        """The Point source distance and its bounds, in pc."""
+        value = self.value * PC_PER_KPC
+        if self.minus is None or self.plus is None:
+            return value, None, None
+        return value, value - self.minus * PC_PER_KPC, value + self.plus * PC_PER_KPC
+
+
+def _quoted(
+    value: float, minus: float | None, plus: float | None, approximate: bool = False
+) -> Quoted:
+    measured = minus is not None and plus is not None and not approximate
+    return Quoted(value, minus, plus, None if measured else ESTIMATE)
+
+
+def _range(low: float, high: float) -> Quoted | None:
+    """The middle of a range, None when it is wider than MAX_BOUNDS_WIDTH or
+    its middle is not positive."""
+    middle = (low + high) / 2
+    if middle <= 0 or (high - low) / middle > MAX_BOUNDS_WIDTH:
+        return None
+    return Quoted(middle, middle - low, high - middle, ESTIMATE)
+
+
+def _rank(item: Quoted) -> tuple[int, float]:
+    if item.minus is None or item.plus is None:
+        return _RANKS[item.method], math.inf
+    return _RANKS[item.method], max(item.minus, item.plus) / item.value
 
 
 class Compact(NamedTuple):
@@ -249,6 +322,8 @@ class XrayBinary:
     compact: Compact
     # Point source distance columns (pc), None when no catalogue gives one.
     distance: tuple[float, float | None, float | None] | None
+    # Its `distance_method` (`Quoted`).
+    distance_method: str | None = None
     # The X_RAY_BINARY columns.
     facts: dict = field(default_factory=dict)
     # Solar masses, for the pair of a resolved binary.
@@ -256,6 +331,9 @@ class XrayBinary:
     compact_mass: float | None = None
     # The oid of the SIMBAD object that is a binary Gaia does not see, else 0.
     simbad: int = 0
+    # The run key of its Gaia star when no row of the run mints that star,
+    # as its DR4 row fails the cut against spurious stars. Else 0.
+    unminted: int = 0
 
     @property
     def resolved(self) -> bool:
@@ -275,10 +353,12 @@ class XrayBinary:
         return bool(self.gaia or self.simbad)
 
     @property
-    def point_columns(self) -> dict[str, float | None]:
+    def point_columns(self) -> dict[str, float | str | None]:
         """The Point source columns of its row: the catalogue distance of a
-        binary that is a point."""
-        return dict(zip(_POINT, (self.distance if self.point else None) or (None,) * 3))
+        binary that is a point, and its method."""
+        found = (self.distance if self.point else None) or (None,) * 3
+        method = self.distance_method if self.point and self.distance else None
+        return {**dict(zip(_POINT, found)), "distance_method": method}
 
     @property
     def claim(self) -> tuple[str, str, str]:
@@ -297,6 +377,9 @@ class Near(NamedTuple):
     ids: frozenset[int]
     # Arcsec from the catalogue position, at DR3_EPOCH.
     separation: float
+    # Its key in the run, and whether a row of the run mints it.
+    key: int = 0
+    minted: bool = True
 
 
 @dataclass
@@ -355,7 +438,7 @@ def _text(value: object) -> str | None:
     return text or None
 
 
-def _key(name: str) -> str:
+def name_key(name: str) -> str:
     """A name as names compare: no SIMBAD prefix, case or spaces."""
     name = re.sub(r"^(V\*|\*|EM\*|NAME)\s+", "", name.strip())
     return re.sub(r"[\s_-]", "", name).lower()
@@ -445,12 +528,12 @@ def read_watchdog(directory: Path = WATCHDOG_DIR) -> list[dict]:
         ra, dec = _position(row)
         distance = by_name.get(row["Name"], {})
         value, error = distance.get("Dist1"), distance.get("e_Dist")
-        known = (
-            value is not None
-            and error is not None
-            and distance.get("B_Dist") is None
-            and (value, error) != WATCHDOG_STAND_IN
-        )
+        upper = distance.get("B_Dist")
+        quoted = None
+        if value is not None and upper is not None:
+            quoted = _range(value, upper)
+        elif value is not None and (value, error) != WATCHDOG_STAND_IN:
+            quoted = _quoted(value, error, error)
         types = (row["Type"] or "").split(",")
         mean = luminosity.get(row["Name"])
         out.append(
@@ -462,13 +545,13 @@ def read_watchdog(directory: Path = WATCHDOG_DIR) -> list[dict]:
                 "class": row["Class"],
                 "ra": ra,
                 "dec": dec,
-                "variability": "transient"
+                "variability": X_RAY_TRANSIENT
                 if "T" in types
                 else "persistent"
                 if "P" in types
                 else None,
                 "year": row["Obs.Y"],
-                "distance": (value, error) if known else None,
+                "distance": quoted,
                 # The first error of an uneven pair is the lower one: the
                 # paper prints e_i 9.0 and e_i2 11.0 of 4U 2030+40 as 43 +11 -9.
                 "inclination": _bounded(
@@ -563,10 +646,10 @@ def _read_blackcat_paper(directory: Path) -> list[dict]:
     dynamics = read_fixed_width(
         directory / "tablea4.dat", readme, ["Name", "l_i", "i", "e_i", "iu"]
     ).to_pylist()
-    orbit = {_key(row["Name"]): row for row in dynamics}
+    orbit = {name_key(row["Name"]): row for row in dynamics}
     light = {}
     for row in photometry:
-        tilt = orbit.get(_key(row["Name"]), {})
+        tilt = orbit.get(name_key(row["Name"]), {})
         light[row["Name"]] = {
             # mW/m², which is erg/s/cm².
             "peak_flux": row["FX"],
@@ -590,7 +673,7 @@ def _read_blackcat_paper(directory: Path) -> list[dict]:
                 limit=tilt.get("l_i"),
             ),
         }
-    names = {_key(name): name for name in light}
+    names = {name_key(name): name for name in light}
     no_light = dict.fromkeys(_LIGHT)
     objects = read_fixed_width(
         directory / "tablea1.dat",
@@ -616,10 +699,11 @@ def _read_blackcat_paper(directory: Path) -> list[dict]:
     out = []
     for row in objects:
         ra, dec = _position(row)
-        sure = row["l_Dist"] is None and row["u_Dist"] is None
+        limit = row["l_Dist"] in (">", "<")
+        error = row["e_Dist"] or None
         # "(N. Oph 1993=V2293 Oph)": the counterpart's names.
         others = (row["Ctp"] or "").strip("()").split("=")
-        name = names.pop(_key(row["Name"]), None)
+        name = names.pop(name_key(row["Name"]), None)
         out.append(
             {
                 "names": [row["Name"], *(n.strip() for n in others if n.strip())],
@@ -627,9 +711,14 @@ def _read_blackcat_paper(directory: Path) -> list[dict]:
                 "ra": ra,
                 "dec": dec,
                 "year": row["Year"],
-                "distance": (row["Dist"], row["e_Dist"])
-                if sure and row["Dist"] is not None and row["e_Dist"]
-                else None,
+                "distance": None
+                if limit or row["Dist"] is None
+                else _quoted(
+                    row["Dist"],
+                    error,
+                    error,
+                    row["l_Dist"] == "~" or row["u_Dist"] == ":",
+                ),
             }
             | (no_light if name is None else light[name])
         )
@@ -662,15 +751,39 @@ def _magnitude(band: str, value: float | None, error: float | None) -> dict | No
 _ROW = re.compile(r"<tr style=font-weight:(\w+)>(.*?)</tr>", re.DOTALL)
 _CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 _TAG = re.compile(r"<[^>]+>")
-_MEASURED = re.compile(r"^([\d.]+)±([\d.]+)$")
 # A magnitude of the online table: its band and sign, its value, its error.
 _ONLINE_MAG = re.compile(r"^(.*?[=∼~<>≥≤])\s*([\d.]+)(?:±([\d.]+))?$")
+# A distance of the online table. A "~" before it marks it approximate.
+_SYMMETRIC = re.compile(r"^([∼~])?([\d.]+)±([\d.]+)$")
+_ASYMMETRIC = re.compile(r"^([∼~])?([\d.]+)\+([\d.]+)-([\d.]+)$")
+_BARE = re.compile(r"^[∼~]?([\d.]+)$")
+_RANGE = re.compile(r"^([\d.]+)-([\d.]+)$")
 
 
 def _sexagesimal(text: str, scale: float) -> float:
     sign = -1 if text.startswith("-") else 1
     parts = [abs(float(part)) for part in text.split(":")]
     return sign * scale * sum(part / 60**at for at, part in enumerate(parts))
+
+
+def _online_distance(cell: list[str]) -> Quoted | None:
+    """The best distance of a distance cell of the online table, whose lines
+    and the parts between its slashes are alternatives."""
+    found = []
+    for part in (p.strip() for line in cell for p in line.split("/")):
+        if hit := _SYMMETRIC.match(part):
+            value, error = map(float, hit.groups()[1:])
+            found.append(_quoted(value, error, error, bool(hit[1])))
+        elif hit := _ASYMMETRIC.match(part):
+            value, plus, minus = map(float, hit.groups()[1:])
+            found.append(_quoted(value, minus, plus, bool(hit[1])))
+        elif hit := _BARE.match(part):
+            found.append(_quoted(float(hit[1]), None, None))
+        elif (hit := _RANGE.match(part)) and (
+            narrow := _range(*map(float, hit.groups()))
+        ):
+            found.append(narrow)
+    return min(found, key=_rank, default=None)
 
 
 def _read_blackcat_online(path: Path) -> list[dict]:
@@ -686,7 +799,6 @@ def _read_blackcat_online(path: Path) -> list[dict]:
             for cell in _CELL.findall(row)
         ]
         name, counterpart = cells[1][0], " ".join(cells[1][1:]).strip("() ")
-        distance = _MEASURED.match(cells[8][0])
         outburst, quiescent = (
             found
             and _magnitude(
@@ -707,7 +819,7 @@ def _read_blackcat_online(path: Path) -> list[dict]:
                 "ra": _sexagesimal(cells[2][0], 15),
                 "dec": _sexagesimal(cells[3][0], 1),
                 "year": None,
-                "distance": tuple(map(float, distance.groups())) if distance else None,
+                "distance": _online_distance(cells[8]),
                 "peak_flux": float(flux) if flux else None,
                 "outburst": outburst,
                 "quiescent": quiescent,
@@ -723,10 +835,47 @@ def read_fortin(path: Path) -> list[dict]:
     return pacsv.read_csv(path).to_pylist()
 
 
+def _designated(name: str) -> tuple[float, float] | None:
+    """Degrees: the position of a DESIGNATION in `name`, else None."""
+    found = DESIGNATION.search(name)
+    if found is None:
+        return None
+    h, m, s, s_part, sign, d, dm, ds, ds_part = found.groups()
+    ra = 15 * (int(h) + int(m) / 60 + float(f"{s}.{s_part or 0}") / 3600)
+    dec = int(d) + int(dm) / 60 + float(f"{ds}.{ds_part or 0}") / 3600
+    return ra, -dec if sign == "-" else dec
+
+
+def _placed(row: dict, counts: Counter) -> dict:
+    """The Fortin row at the position of its Main_ID's designation, with no
+    position error, Gaia star or best_ID, when its own position is over
+    DESIGNATION_SLACK from it. Else the row."""
+    at = _designated(row["Main_ID"])
+    if at is None or row["RAdeg"] is None:
+        return row
+    apart = _separation(row["RAdeg"], row["DEdeg"], *at)
+    if apart <= DESIGNATION_SLACK:
+        return row
+    counts["rows at the position of their Main_ID, not their own"] += 1
+    logger.info(
+        "x-ray binaries: %s is %.0f″ from its own position; it takes its Main_ID's",
+        row["Main_ID"],
+        apart,
+    )
+    return row | {
+        "RAdeg": at[0],
+        "DEdeg": at[1],
+        "PosErr": None,
+        "Gaia_ID": 0,
+        "Gaia_flag": None,
+        "best_ID": None,
+    }
+
+
 def _names(row: dict) -> set[str]:
-    """The `_key` of each name of a Fortin row."""
+    """The `name_key` of each name of a Fortin row."""
     names = (row["Main_ID"], row.get("Popular_ID"), row.get("best_ID"))
-    return {_key(name) for name in names if name}
+    return {name_key(name) for name in names if name}
 
 
 def _join(
@@ -743,7 +892,9 @@ def _join(
     found: dict[int, dict] = {}
     left = []
     for other in others:
-        hit = next((names[k] for n in other["names"] if (k := _key(n)) in names), None)
+        hit = next(
+            (names[k] for n in other["names"] if (k := name_key(n)) in names), None
+        )
         if hit is not None and hit in found:
             counts[f"{what}: objects that name a binary that another took"] += 1
             logger.info(
@@ -841,27 +992,44 @@ def compact_object(
 
 def _distance(
     source: str, row: dict, watchdog: dict | None, blackcat: dict | None
-) -> tuple[tuple[float, float | None, float | None] | None, str | None]:
-    """The catalogue distance with the smallest relative error, in pc with
-    its 1σ bounds, and the catalogue that gives it."""
-    found: list[tuple[float, float | None, str]] = []
-    if watchdog is not None and watchdog["distance"]:
-        found.append((*watchdog["distance"], WATCHDOG))
-    if blackcat is not None and blackcat["distance"]:
-        found.append((*blackcat["distance"], BLACKCAT))
+) -> tuple[Quoted | None, str | None]:
+    """The best catalogue distance (`_rank`), and the catalogue that gives
+    it."""
+    found: list[tuple[Quoted, str]] = [
+        (item["distance"], catalogue)
+        for item, catalogue in ((watchdog, WATCHDOG), (blackcat, BLACKCAT))
+        if item is not None and item["distance"]
+    ]
     value = _number(row.get("Other_Distance"))
     if value and row.get("Other_Distance_flag") != ASSUMED:
-        found.append((value, _error(row.get("Other_Distance_err")), source))
+        error = _error(row.get("Other_Distance_err"))
+        found.append((_quoted(value, error, error), source))
+    if (gaia := _gaia_distance(row)) is not None:
+        found.append((gaia, source))
     if not found:
         return None, None
-    value, error, catalogue = min(
-        found, key=lambda f: math.inf if f[1] is None else f[1] / f[0]
-    )
-    value *= PC_PER_KPC
-    if error is None:
-        return (value, None, None), catalogue
-    error *= PC_PER_KPC
-    return (value, value - error, value + error), catalogue
+    best, catalogue = min(found, key=lambda f: _rank(f[0]))
+    return best, catalogue
+
+
+def _gaia_distance(row: dict) -> Quoted | None:
+    """Fortin's Gaia distance of the row's Gaia star: `Gaia_Distance` in the
+    low-mass catalogue, `Distance` in the high-mass one."""
+    if not row.get("Gaia_ID"):
+        return None
+    for name in ("Gaia_Distance", "Distance"):
+        value = _number(row.get(name))
+        if value:
+            lower, upper = (
+                _number(row.get(f"{name}_err_{side}")) for side in ("lo", "up")
+            )
+            return Quoted(
+                value / PC_PER_KPC,
+                None if lower is None else abs(lower) / PC_PER_KPC,
+                None if upper is None else upper / PC_PER_KPC,
+                GEOMETRIC,
+            )
+    return None
 
 
 def _compact_mass(source: str, row: dict, papers: tuple[Measurement, ...]) -> dict:
@@ -998,8 +1166,9 @@ def _binary(
         "eccentricity": _number(row.get("Eccentricity")),
         "spin_period": spin,
         "spin_period_error": _error(row.get("Spin_period_err")) if spin else None,
+        "bursts": row.get("Bursts") == "yes" if source == FORTIN_LMXB else None,
         "variability": (watchdog or {}).get("variability")
-        or ("transient" if blackcat is not None else None),
+        or (X_RAY_TRANSIENT if blackcat is not None else None),
         "discovery_year": (watchdog or {}).get("year") or (blackcat or {}).get("year"),
         "outbursts": (watchdog or {}).get("outbursts") or None,
         "peak_flux": (blackcat or {}).get("peak_flux"),
@@ -1024,7 +1193,8 @@ def _binary(
         ra=row["RAdeg"],
         dec=row["DEdeg"],
         compact=compact,
-        distance=distance,
+        distance=None if distance is None else distance.columns,
+        distance_method=None if distance is None else distance.method,
         facts=facts,
         donor_mass=facts["donor_mass"],
         compact_mass=_middle(
@@ -1077,7 +1247,8 @@ def _magellanic(item: dict) -> bool:
         distance = item["distance"]
         nearer = (
             distance is not None
-            and (distance[0] + distance[1]) * PC_PER_KPC < cloud.distance - cloud.error
+            and (distance.value + (distance.plus or 0)) * PC_PER_KPC
+            < cloud.distance - cloud.error
         )
         if not nearer:
             return True
@@ -1098,6 +1269,8 @@ def read_xray_binaries(
     watchdog = read_watchdog() if watchdog is None else watchdog
     blackcat = read_blackcat() if blackcat is None else blackcat
     counts: Counter = Counter()
+    lmxb = [_placed(row, counts) for row in lmxb]
+    hmxb = [_placed(row, counts) for row in hmxb]
     low_gaia = {int(row["Gaia_ID"] or 0) for row in lmxb} - {0}
     low_names = [_names(row) for row in lmxb]
     twice = [_in_low_mass(row, lmxb, low_gaia, low_names) for row in hmxb]
@@ -1178,6 +1351,16 @@ def _log(counts: Counter) -> None:
         logger.info("x-ray binaries: %s: %d", name, value)
 
 
+def gaia_counterparts(run: IngestRun, binaries: XrayBinaries) -> XrayBinaries:
+    """`binaries` with the Gaia counterparts that `keep_counterparts` keeps
+    among the stars of the run. Each kept star that no row of the run mints
+    takes an ID, so the star systems, which read the run before the
+    binaries' pass, hold the binary's pair on it."""
+    found = keep_counterparts(binaries, gaia_near(run, binaries))
+    run.mint(item.unminted for item in found.rows if item.unminted)
+    return found
+
+
 def gaia_near(run: IngestRun, binaries: XrayBinaries) -> dict[int, list[Near]]:
     """The Gaia stars of the run within REACH of each binary that names a Gaia
     DR3 counterpart, by its row of `binaries.rows`."""
@@ -1206,8 +1389,9 @@ def gaia_near(run: IngestRun, binaries: XrayBinaries) -> dict[int, list[Near]]:
         return {}
     keys = np.unique([key for _, key in hits])
     # A registry position that no row of the run reaches is no star of the
-    # run: the star systems drop its ID, so a claim of it would reach nothing.
+    # run. The star systems drop its ID, so a claim of it reaches nothing.
     keys = np.setdiff1d(keys, run.unreached(keys))
+    unminted = run.unminted()
     if not keys.size:
         return {}
     ids: dict[int, set[int]] = defaultdict(set)
@@ -1242,7 +1426,8 @@ def gaia_near(run: IngestRun, binaries: XrayBinaries) -> dict[int, list[Near]]:
             continue
         star = position[key]
         apart = float(sky.separation(ra[at], dec[at], *star))
-        out[picked[at]].append(Near(frozenset(ids[key]), apart))
+        minted = bool(find_sorted(unminted, np.array([key]))[0] < 0)
+        out[picked[at]].append(Near(frozenset(ids[key]), apart, key, minted))
     return dict(out)
 
 
@@ -1251,7 +1436,8 @@ def keep_counterparts(
 ) -> XrayBinaries:
     """`binaries` with the Gaia DR3 counterpart that Fortin names kept only
     when it is the one Gaia star of `near` within COUNTERPART_RADIUS. Else
-    the binary is not seen by Gaia."""
+    the binary is not seen by Gaia, and loses Fortin's Gaia distance of that
+    star. A kept star that no row of the run mints is `unminted`."""
     counts = Counter(binaries.counts)
     rows = []
     for at, item in enumerate(binaries.rows):
@@ -1269,6 +1455,18 @@ def keep_counterparts(
             if why is not None:
                 counts[f"{item.source}: Gaia counterparts dropped, {why}"] += 1
                 item = replace(item, gaia=0)
+                # It ranks last (`_rank`), so the binary has no other distance.
+                if item.distance_method == GEOMETRIC:
+                    counts[f"{item.source}: Gaia distances dropped"] += 1
+                    item = replace(
+                        item,
+                        distance=None,
+                        distance_method=None,
+                        facts=item.facts | {"distance_catalogue": None},
+                    )
+            elif not stars[0].minted:
+                counts[f"{item.source}: Gaia counterparts that the binary mints"] += 1
+                item = replace(item, unminted=stars[0].key)
         counts[f"{item.source}: {'' if item.gaia else 'not '}seen by Gaia"] += 1
         rows.append(item)
     _log(counts - binaries.counts)
@@ -1280,8 +1478,9 @@ def simbad_counterparts(
 ) -> XrayBinaries:
     """`binaries` where each that Gaia does not see is the SIMBAD object of
     `rows`, SIMBAD's rows of the run by oid, that is the object of its Main_ID,
-    else the one row within SIMBAD_RADIUS. An object is one binary's, the
-    Main_IDs first, and not the Gaia star of one that Gaia sees."""
+    else the one row within its reach (`_simbad_reach`). An object is one
+    binary's, the Main_IDs first, and not the Gaia star of one that Gaia
+    sees."""
     counts = Counter(binaries.counts)
     seen = {str(item.gaia) for item in binaries.rows if item.gaia}
     oids = np.array(
@@ -1291,8 +1490,10 @@ def simbad_counterparts(
     main = {" ".join(stars.objects[oid].main_id.split()): oid for oid in oids.tolist()}
     ra = np.array([rows[str(oid)][0] for oid in oids.tolist()], np.float64)
     dec = np.array([rows[str(oid)][1] for oid in oids.tolist()], np.float64)
+    reach = np.array([_simbad_reach(stars.objects[oid]) for oid in oids.tolist()])
     order = np.argsort(dec)
-    oids, ra, dec = oids[order], ra[order], dec[order]
+    oids, ra, dec, reach = oids[order], ra[order], dec[order], reach[order]
+    widest = float(reach.max(initial=SIMBAD_RADIUS))
     unseen = [at for at, item in enumerate(binaries.rows) if not item.gaia]
     found: dict[int, tuple[int, str]] = {}
     taken: set[int] = set()
@@ -1306,10 +1507,10 @@ def simbad_counterparts(
         if at in found:
             continue
         low, high = np.searchsorted(
-            dec, [item.dec - SIMBAD_RADIUS / 3600, item.dec + SIMBAD_RADIUS / 3600]
+            dec, [item.dec - widest / 3600, item.dec + widest / 3600]
         )
         apart = sky.separation(item.ra, item.dec, ra[low:high], dec[low:high])
-        near = oids[low:high][apart <= SIMBAD_RADIUS].tolist()
+        near = oids[low:high][apart <= reach[low:high]].tolist()
         if len(near) > 1:
             counts[f"{item.source}: several SIMBAD rows there"] += 1
         elif near and near[0] in taken:
@@ -1330,9 +1531,15 @@ def simbad_counterparts(
     return XrayBinaries(out, counts)
 
 
+def _simbad_reach(star: SimbadObject) -> float:
+    """Arcsec: how far from a SIMBAD row a binary is its object. SIMBAD
+    gives its position error in mas."""
+    error = float(star.row.get("coo_err_maj") or 0) / 1000
+    return min(MATCH_RADIUS, max(SIMBAD_RADIUS, error))
+
+
 _MATCH = {column.name: column for column in MATCH_FIELDS}
 # The bounds of a catalogue distance are errors, so its percentiles are null.
-# It has no `distance_method` (`placement`).
 _POINT = ("distance", "distance_lower", "distance_upper")
 SCHEMA = pa.schema(
     [
@@ -1388,7 +1595,7 @@ def engine_rows(binaries: XrayBinaries, source: str, held: frozenset[str]) -> pa
 def pair_rows(items: list[XrayBinary]) -> pa.Table:
     """PAIRS rows of resolved binaries, the donor first: on the binary's Gaia
     DR3 star where Gaia sees it. The builder finds the SIMBAD object that is
-    one (`prepare.xray_keys`)."""
+    one (`prepare.point_keys`)."""
     n = len(items)
     table = pa.table(
         {

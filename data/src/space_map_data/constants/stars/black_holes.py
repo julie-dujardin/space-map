@@ -31,11 +31,9 @@ ASTROMETRIC_ONLY = "ORBITAL_M1"
 # The Gaia DR4 combination methods that measure the flux ratio.
 MEASURED_FLUX = frozenset({"ASTROSPECTROSB1_M1", "ORBITAL_SB1_M1", "ORBITAL_LIA_M1"})
 
-# The Metadata class of such a companion, and the basis of that class: a
-# Gaia orbit alone, or a paper's masses.
+# The Metadata class of such a companion. Its `class_basis` values are in
+# `class_basis`.
 BLACK_HOLE = "black hole"
-CANDIDATE = "candidate"
-CONFIRMED = "confirmed"
 
 
 @overload

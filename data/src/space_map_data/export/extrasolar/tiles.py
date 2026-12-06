@@ -29,7 +29,12 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from space_map_data.constants.stars.families import FAMILIES, ROOT_FAMILY
+from space_map_data.constants.stars.families import (
+    FAMILIES,
+    NEUTRON_STAR,
+    ROOT_FAMILY,
+    TREES,
+)
 from space_map_data.export.extrasolar import (
     citations,
     container,
@@ -54,6 +59,7 @@ from space_map_data.extrasolar.tables import (
     POINT_SOURCE,
     POPULATION,
     PULSAR_TABLE,
+    PULSAR_TIMING,
     REDSHIFT,
     REFERENCE,
     SYSTEM,
@@ -222,7 +228,7 @@ FAMILY_COLUMNS = tuple(
 FAMILY_SCHEMA = pa.schema([POINT_SOURCE.schema.field(name) for name in FAMILY_COLUMNS])
 # The System columns of the held stars, and of the points that hold them.
 HELD_COLUMNS = ("id", "parent", "star")
-NODE_COLUMNS = (*HELD_COLUMNS, "point", "members")
+NODE_COLUMNS = (*HELD_COLUMNS, "point", "members", "distance", "sources")
 # The Point source columns of the points that a held star stands for.
 LED_POINT_COLUMNS = (
     "id",
@@ -232,8 +238,13 @@ LED_POINT_COLUMNS = (
 )
 # The length of each family list. A family page lists as many stars.
 LISTED_STARS = 20
-# The G, ID and name of a star of a family list.
-type Listed = tuple[float, int, str | None]
+# The G, the distance in pc that orders the stars without G, the ID and the
+# name of a star of a family list.
+type Listed = tuple[float, float, int, str | None]
+# The families that a family list ranks by G alone.
+STAR_TREE = families.mask_of(TREES[ROOT_FAMILY])
+# The Pulsar timing columns of the distances that order a family list.
+TIMING_DISTANCE_COLUMNS = ("id", "distance")
 TILE_INFO = struct.Struct("<IBBxx")
 SPLIT_FILE = "split.bin.gz"
 EXAMPLES = 10
@@ -481,9 +492,9 @@ class UnitJob:
 class FamilyStars:
     """The stars of each family in some Metadata rows. `counts` holds the
     number of published stars of each family, then of estimated stars.
-    `brightest` holds the brightest published stars of each family, by bit.
-    `unranked` counts the held stars with a published family and no magnitude,
-    which `brightest` leaves out."""
+    `brightest` holds the brightest published stars of each family, by its
+    index in FAMILIES. `unranked` counts the held stars with a published
+    family of STAR_TREE and no magnitude, which those lists leave out."""
 
     counts: np.ndarray
     brightest: dict[int, list[Listed]]
@@ -496,7 +507,7 @@ class FamilyStars:
             {
                 bit: sorted(
                     self.brightest.get(bit, []) + other.brightest.get(bit, []),
-                    key=itemgetter(0, 1),
+                    key=itemgetter(0, 1, 2),
                 )[:LISTED_STARS]
                 for bit in self.brightest.keys() | other.brightest.keys()
             },
@@ -937,8 +948,8 @@ def _star_masks(
         families_dir,
         schema=pa.schema([_ID, *families.MASK_FIELDS]),
     )
-    saved_published, saved_estimated = (
-        saved[field.name].to_numpy() for field in families.MASK_FIELDS
+    saved_published, saved_estimated = families.from_columns(
+        [saved[field.name].to_numpy() for field in families.MASK_FIELDS]
     )
     at = pc.index_in(held["id"], value_set=rows["id"].combine_chunks())
     published, estimated = families.masks(held, rows["class"].take(at))
@@ -963,15 +974,19 @@ def with_families(
     no family or type, and no radius when it stands for a held star
     (`led_point_ids`). A pulsar homed in Pulsar timing takes the families of
     its Metadata class. Another row without a Point source row, such as a
-    resolved system or an alias, has none of them.
+    resolved system or an alias, has none of them. An object with a row of
+    the Pulsar timing, X-ray binary or White-dwarf fit table also has the
+    families of that row (`families.of_rows`), a node and a row without a
+    Point source row too.
     """
+    own, own_estimated = _table_masks(registry, regions, rows)
     points = _read(registry, POINT_SOURCE, regions, FAMILY_COLUMNS)
     system = _read(registry, SYSTEM, regions, NODE_COLUMNS)
     led_rows = led_point_rows(registry, regions, system, points)
     held_stars = held_rows(system, led_rows)
     stars = pa.concat_tables([points, held_stars])
-    published = np.zeros(rows.num_rows, np.uint64)
-    estimated = np.zeros(rows.num_rows, np.uint64)
+    published = families.zeros(rows.num_rows)
+    estimated = families.zeros(rows.num_rows)
     spectral = pa.nulls(rows.num_rows, pa.string())
     sizes = pa.nulls(rows.num_rows, pa.float32())
     size_sources = pa.nulls(rows.num_rows, pa.string())
@@ -1008,18 +1023,98 @@ def with_families(
         estimated[at] = star_estimated[is_star]
         spectral = families.spectral_type(stars).take(_places(at, rows.num_rows))
         # Only a star with a published family can be listed.
-        listed = published[at] != 0
+        listed = (published[at] | own[at]).any(axis=1)
         mag[at[listed]] = render.magnitudes(stars.filter(pa.array(listed)))[0]
     timed = np.flatnonzero(table_of(rows["id"].to_numpy()) == PULSAR_TABLE)
     published[timed] = families.of_classes(rows["class"].take(pa.array(timed)))
-    computed = (published, estimated, spectral, sizes, size_sources)
+    published |= own | _held_compact_masks(registry, regions, rows, system)
+    estimated = (estimated | own_estimated) & ~published
+    computed = (
+        *families.columns(published, estimated),
+        spectral,
+        sizes,
+        size_sources,
+    )
     for column, values in zip(COMPUTED[METADATA.slug], computed, strict=True):
         rows = rows.append_column(column, pa.array(values, column.type))
     counts = np.stack([families.counts(published), families.counts(estimated)])
     held = table_of(rows["id"].to_numpy()) == SYSTEM_TABLE
-    unranked = held & np.isnan(mag) & (published != 0)
-    ranked = np.where(unranked, families.NONE, published)
-    return rows, FamilyStars(counts, brightest(rows, ranked, mag), int(unranked.sum()))
+    unranked = held & np.isnan(mag) & families.has(published, STAR_TREE)
+    ranked = np.where(unranked[:, None], published & ~STAR_TREE, published)
+    distance = _distances(registry, regions, rows, system)
+    return rows, FamilyStars(
+        counts, brightest(rows, ranked, mag, distance), int(unranked.sum())
+    )
+
+
+def _held_compact_masks(
+    registry: Registry, regions: tuple[int, ...], rows: pa.Table, system: pa.Table
+) -> np.ndarray:
+    """The published family masks that the X-ray binary row of its parent
+    gives each held neutron star of the Metadata `rows`
+    (`families.of_held_neutron_stars`). The row is in `regions` or in the
+    region of the parent's ID, and its source is one of the held star's
+    `sources`, as in `with_disks`."""
+    out = families.zeros(rows.num_rows)
+    held = system.filter(system["star"].is_valid())
+    place = pc.index_in(held["id"], value_set=rows["id"].combine_chunks())
+    neutron = pc.equal(rows["class"].take(place), NEUTRON_STAR).fill_null(False)
+    held, place = held.filter(neutron), place.filter(neutron)
+    if not held.num_rows:
+        return out
+    names = ("id", XRAY_SOURCE, *families.HELD_NEUTRON_STAR_COLUMNS)
+    binaries = _read(registry, X_RAY_BINARY, regions, names)
+    binaries = _with_other_regions(
+        registry, X_RAY_BINARY, regions, binaries, held["parent"].to_numpy()
+    )
+    at = pc.index_in(held["parent"], value_set=binaries["id"].combine_chunks())
+    pairs = binaries.take(at)
+    own = pa.array(
+        [
+            source in (sources or ())
+            for source, sources in zip(
+                pairs[XRAY_SOURCE].to_pylist(), held["sources"].to_pylist()
+            )
+        ],
+        pa.bool_(),
+    )
+    masks = families.of_held_neutron_stars(pairs.filter(own))
+    out[place.filter(own).to_numpy()] = masks
+    return out
+
+
+def _distances(
+    registry: Registry, regions: tuple[int, ...], rows: pa.Table, system: pa.Table
+) -> np.ndarray:
+    """The distance (pc) of each Metadata row of `rows` from its System or
+    Pulsar timing row, NaN for the others."""
+    out = np.full(rows.num_rows, np.nan)
+    timing = _read(registry, PULSAR_TIMING, regions, TIMING_DISTANCE_COLUMNS)
+    for found in (system, timing):
+        at = pc.index_in(found["id"], value_set=rows["id"].combine_chunks())
+        kept = at.is_valid()
+        values = found["distance"].filter(kept).cast(pa.float64()).fill_null(np.nan)
+        out[at.filter(kept).to_numpy()] = values.to_numpy()
+    return out
+
+
+def _table_masks(
+    registry: Registry, regions: tuple[int, ...], rows: pa.Table
+) -> tuple[np.ndarray, np.ndarray]:
+    """The published and the estimated family masks that the rows of the
+    tables of `families.TABLE_RULES` give each Metadata row of `rows`."""
+    published = families.zeros(rows.num_rows)
+    estimated = families.zeros(rows.num_rows)
+    for table in (PULSAR_TIMING, X_RAY_BINARY, WHITE_DWARF_FIT):
+        columns = families.TABLE_RULES[table.slug][0]
+        found = _read(registry, table, regions, ("id", *columns))
+        at = pc.index_in(found["id"], value_set=rows["id"].combine_chunks())
+        kept = at.is_valid()
+        place = at.filter(kept).to_numpy()
+        given, guessed = families.of_rows(table.slug, found.filter(kept))
+        published[place] |= given
+        estimated[place] |= guessed
+    return published, estimated
 
 
 def _places(at: np.ndarray, n: int) -> pa.Array:
@@ -1030,33 +1125,38 @@ def _places(at: np.ndarray, n: int) -> pa.Array:
 
 
 def brightest(
-    rows: pa.Table, published: np.ndarray, mag: np.ndarray
+    rows: pa.Table, published: np.ndarray, mag: np.ndarray, distance: np.ndarray
 ) -> dict[int, list[Listed]]:
     """The LISTED_STARS brightest of the Metadata `rows` in each published
-    family but the root, by bit, brightest first.
+    family but the root, by its index in FAMILIES, brightest first.
 
-    `mag` is the G of each row. A row without G comes last, and a tie goes by
+    `mag` is the G of each row. The rows without G come last, nearest first
+    by `distance` (pc), the rows of no distance after them. A tie goes by
     ID, so the lists do not depend on how the rows are cut into jobs.
     """
-    tagged = np.flatnonzero(published)
+    tagged = np.flatnonzero(published.any(axis=1))
     masks = published[tagged]
     ids = rows["id"].to_numpy()[tagged]
     mag = mag[tagged]
-    mag[np.isnan(mag)] = np.inf
+    unseen = np.isnan(mag)
+    mag[unseen] = np.inf
+    near = np.where(unseen, np.nan_to_num(distance[tagged], nan=np.inf), 0.0)
     out = {}
-    for bit, family in enumerate(FAMILIES):
+    for index, family in enumerate(FAMILIES):
         if family == ROOT_FAMILY:
             continue
-        at = np.flatnonzero(masks & families.BIT[family])
+        at = np.flatnonzero(families.has(masks, families.BIT[family]))
         if not at.size:
             continue
         if at.size > LISTED_STARS:
             # The stars tied at the cut stay, so the ID picks among them.
             cut = np.partition(mag[at], LISTED_STARS - 1)[LISTED_STARS - 1]
             at = at[mag[at] <= cut]
-        at = at[np.lexsort((ids[at], mag[at]))[:LISTED_STARS]]
+        at = at[np.lexsort((ids[at], near[at], mag[at]))[:LISTED_STARS]]
         names = rows["name"].take(pa.array(tagged[at])).to_pylist()
-        out[bit] = list(zip(mag[at].tolist(), ids[at].tolist(), names))
+        out[index] = list(
+            zip(mag[at].tolist(), near[at].tolist(), ids[at].tolist(), names)
+        )
     return out
 
 

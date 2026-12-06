@@ -64,7 +64,6 @@ from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import GAIA_EPOCH, propagate
 from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.store import with_computed
-from space_map_data.extrasolar.tables import BINARY_ORBIT, POINT_SOURCE
 from space_map_data.utils.arrays import floats
 
 logger = logging.getLogger(__name__)
@@ -303,6 +302,7 @@ COLUMNS = (
     "simbad_photometry_source",
     "host_distance",
     "host_star_source",
+    "white_dwarf_spectrum_source",
 )
 # Arrays of one render row, in the scratch files.
 ROW_ARRAYS = {
@@ -402,14 +402,8 @@ def _floats(table: pa.Table, name: str) -> np.ndarray:
 def region_table(registry: Registry, region: int, hidden: np.ndarray) -> pa.Table:
     """The Point source rows of a region that `render_rows` reads, without
     `hidden`, the stars drawn as planets (`planets.hidden_stars`)."""
-    table = registry.read_table("point-source", region, list(COLUMNS))
-    if table is None:
-        table = POINT_SOURCE.schema.empty_table().select(list(COLUMNS))
-    table = table.filter(pc.invert(pc.is_in(table["id"], pa.array(hidden, pa.int64()))))
-    orbits = registry.read_table(
-        BINARY_ORBIT.slug, region, list(placement.ORBIT_PARALLAX_COLUMNS)
-    )
-    return placement.with_orbit_parallax(table, orbits)
+    table = placement.read_region(registry, region, list(COLUMNS))
+    return table.filter(pc.invert(pc.is_in(table["id"], pa.array(hidden, pa.int64()))))
 
 
 def _valid(table: pa.Table, name: str) -> np.ndarray:

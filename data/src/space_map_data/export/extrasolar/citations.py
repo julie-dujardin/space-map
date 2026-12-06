@@ -17,7 +17,9 @@ links them to `url`. The keys by source:
   and the note of an orbit the MSC took from Gaia DR3 ("NSS SB1", "DR3 AORB")
   cites the Gaia DR3 orbits;
 - orb6: a WDS reference code ("Msn2023"). Its work is not in the downloads,
-  so it has no citation.
+  so it has no citation;
+- atnf-psrcat: the ATNF reference code of a timing orbit's inclination
+  ("rbs+24"). It has no citation either.
 """
 
 import re

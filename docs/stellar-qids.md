@@ -25,7 +25,7 @@ dataset IDs.
 | File under `data/src/space_map_data/constants/stars/` | Contents |
 | --- | --- |
 | `constellations.py` | 88 IAU, five historical Western, 32 Chinese and 27 Indian constellation topics, and the figures each matches |
-| `families.py` | 49 star families, with the root `classification`: their QIDs and the rules that tag a star |
+| `families.py` | 45 star families, with the root `classification`, and 30 families of compact objects, with the root `compact-object`: their QIDs and the rules that tag an object |
 | `cultures.py` | 15 sky-tradition topics and 75 cultural-group QIDs; the region groups of the culture picker |
 
 The modern constellation set follows the [IAU list](https://www.iau.org/IAU/Astronomy-FAQs/Constellations.aspx).
@@ -53,6 +53,33 @@ The four directional figures have no figure in any culture, so they have no page
 The 27 lunar mansions of `tibetan` are not matched: their stars differ from the
 nakshatras' and nothing in the culture gives the correspondence. `greek_almagest`'s
 Eagle with Antinoos is Aquila and Antinous as one figure, so it links to neither.
+
+The compact-object families were checked on 2026-12-06 by label and
+description: `compact-object` [Q368442](https://www.wikidata.org/wiki/Q368442),
+`pg-1159-star` [Q787067](https://www.wikidata.org/wiki/Q787067),
+`pulsating-white-dwarf` [Q136562](https://www.wikidata.org/wiki/Q136562),
+`zz-ceti-variable` [Q67511102](https://www.wikidata.org/wiki/Q67511102),
+`radio-pulsar` [Q4387551](https://www.wikidata.org/wiki/Q4387551),
+`gamma-ray-pulsar` [Q3410780](https://www.wikidata.org/wiki/Q3410780),
+`x-ray-pulsar` [Q2979836](https://www.wikidata.org/wiki/Q2979836),
+`millisecond-pulsar` [Q1940232](https://www.wikidata.org/wiki/Q1940232),
+`binary-pulsar` [Q3142966](https://www.wikidata.org/wiki/Q3142966),
+`rotating-radio-transient` [Q1894471](https://www.wikidata.org/wiki/Q1894471),
+`soft-gamma-repeater` [Q2511333](https://www.wikidata.org/wiki/Q2511333),
+`anomalous-x-ray-pulsar` [Q2985002](https://www.wikidata.org/wiki/Q2985002),
+`x-ray-burster` [Q2269733](https://www.wikidata.org/wiki/Q2269733),
+`ultracompact-x-ray-binary` [Q2477661](https://www.wikidata.org/wiki/Q2477661),
+`symbiotic-x-ray-binary` [Q15849782](https://www.wikidata.org/wiki/Q15849782)
+(no English label; "type of low-mass X-ray binary"),
+`accreting-millisecond-x-ray-pulsar` [Q141751174](https://www.wikidata.org/wiki/Q141751174),
+`be-x-ray-binary` [Q4875616](https://www.wikidata.org/wiki/Q4875616),
+`supergiant-fast-x-ray-transient` [Q15849653](https://www.wikidata.org/wiki/Q15849653)
+(no English label; "type of high-mass X-ray binary"),
+`soft-x-ray-transient` [Q1782562](https://www.wikidata.org/wiki/Q1782562),
+`low-mass-x-ray-binary` [Q1407562](https://www.wikidata.org/wiki/Q1407562),
+`high-mass-x-ray-binary` [Q845169](https://www.wikidata.org/wiki/Q845169),
+`intermediate-mass-black-hole` [Q1050633](https://www.wikidata.org/wiki/Q1050633),
+`supermassive-black-hole` [Q40392](https://www.wikidata.org/wiki/Q40392).
 
 The stellar entries overlap: luminosity classes, spectral types, evolution,
 variability and remnants are useful topics, not a proposed family hierarchy.

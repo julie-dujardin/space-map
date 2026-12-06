@@ -53,7 +53,13 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.constants.manifests.catalogues import load_catalogues
-from space_map_data.constants.stars.families import FAMILIES, PARENTS, STAR_FAMILY_PAGES
+from space_map_data.constants.stars.families import (
+    FAMILIES,
+    MASK_COLUMNS,
+    PARENTS,
+    STAR_FAMILY_PAGES,
+    TREES,
+)
 from space_map_data.download.providers.catalogues import allwise
 from space_map_data.download.providers.stars import (
     el_badry,
@@ -1585,7 +1591,8 @@ def _build_tables(
             logger.warning("%s: %d aliases without a live end left out", slug, dropped)
         results.append(TableResult(slug, split, files, rows))
     logger.info(
-        "Family lists: %d held stars with a family have no magnitude, left out",
+        "Family lists: %d held stars of a star family have no magnitude, left out"
+        " of its lists",
         family_stars.unranked,
     )
     return results, family_stars, pa.concat_tables(names)
@@ -1886,16 +1893,19 @@ def _metadata(
         "registry": {"ingest": registry.last_ingest, "host": registry.manifest["host"]},
         "tables": tables_out,
         "trees": trees,
-        "families": [
-            {
-                "slug": slug,
-                "wikidata": list(STAR_FAMILY_PAGES[slug]),
-                "parents": list(PARENTS.get(slug, ())),
-                "published": int(family_counts[0, bit]),
-                "estimated": int(family_counts[1, bit]),
-            }
-            for bit, slug in enumerate(FAMILIES)
-        ],
+        **{
+            column: [
+                {
+                    "slug": slug,
+                    "wikidata": list(STAR_FAMILY_PAGES[slug]),
+                    "parents": list(PARENTS.get(slug, ())),
+                    "published": int(family_counts[0, FAMILIES.index(slug)]),
+                    "estimated": int(family_counts[1, FAMILIES.index(slug)]),
+                }
+                for slug in TREES[root]
+            ]
+            for root, column in MASK_COLUMNS.items()
+        },
         "objects": census.with_bytes(
             counted,
             {r.slug: sum(f.size for f in r.files) for r in tables_built},
@@ -1942,7 +1952,7 @@ def _family_lists(brightest: dict[int, list[tiles.Listed]]) -> dict:
     """The content of FAMILIES_FILE."""
     return {
         "brightest": {
-            FAMILIES[bit]: [{"id": id_, "name": name} for _, id_, name in stars]
+            FAMILIES[bit]: [{"id": id_, "name": name} for _, _, id_, name in stars]
             for bit, stars in sorted(brightest.items())
         }
     }

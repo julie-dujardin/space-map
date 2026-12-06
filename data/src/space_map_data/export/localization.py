@@ -26,6 +26,7 @@ from space_map_data.constants.nomenclature.feature_types import (
     feature_type_key,
 )
 from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
+from space_map_data.constants.stars.families import FAMILY_NAMES, FAMILY_SLUG_PREFIX
 from space_map_data.export.groups.registry import (
     CAPITALIZED_LABEL_TYPES,
     GROUPS,
@@ -284,6 +285,8 @@ def _group_fallback_name(group) -> str:
     elif group.type is GroupType.CONSTELLATION:
         stem = group.slug.removeprefix(CONSTELLATION_SLUG_PREFIX)
         return CONSTELLATION_NAMES.get(stem, stem)
+    elif group.type is GroupType.STAR_FAMILY:
+        return FAMILY_NAMES.get(group.slug.removeprefix(FAMILY_SLUG_PREFIX), group.slug)
     return group.slug
 
 

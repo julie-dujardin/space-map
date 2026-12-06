@@ -68,7 +68,9 @@ class TestPaperTable:
                 if star.spectral_type:
                     letter, _, extra = families.parse_spectral_type(star.spectral_type)
                     assert (
-                        letter or extra or families.of_spectral_type(star.spectral_type)
+                        letter
+                        or extra.any()
+                        or families.of_spectral_type(star.spectral_type)
                     )
 
     @pytest.mark.parametrize(

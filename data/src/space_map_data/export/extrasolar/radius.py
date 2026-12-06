@@ -72,7 +72,9 @@ def host_radius(rows: pa.Table, masks: np.ndarray) -> tuple[np.ndarray, np.ndarr
     """The planet catalogues' radius of each row of `rows`, NaN for a neutron
     star, and its source. `rows` has `host_radius` and `host_radius_source`,
     `masks` are the families of each row."""
-    value = np.where(masks & NEUTRON_STAR, np.nan, floats(rows, "host_radius"))
+    value = np.where(
+        families.has(masks, NEUTRON_STAR), np.nan, floats(rows, "host_radius")
+    )
     return value, rows["host_radius_source"].to_numpy(zero_copy_only=False)
 
 

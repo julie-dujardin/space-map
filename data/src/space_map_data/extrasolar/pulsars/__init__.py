@@ -5,4 +5,5 @@ Modules:
 - distance: where a pulsar is placed
 - counterparts: the object of the run that a pulsar is, by position
 - ingest: the pass rows and `add_pulsars`
+- binaries: the binary pulsars that the star systems hold
 """

@@ -77,24 +77,19 @@ from space_map_data.export.names import (
     served_host,
 )
 from space_map_data.export.systems import TextureLayers
-from space_map_data.extrasolar import frame, surface
+from space_map_data.extrasolar import families, frame, surface
 from space_map_data.extrasolar.exoplanets import numbering
 from space_map_data.extrasolar.exoplanets.ingest import hosts_with_several_systems
 from space_map_data.extrasolar.exoplanets.table import SCHEMA, SLUG
 from space_map_data.extrasolar.exoplanets.wikidata import planet_qid
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.interiors import inputs
-from space_map_data.extrasolar.placement import (
-    ORBIT_PARALLAX_COLUMNS,
-    placement,
-    star_distance,
-    with_orbit_parallax,
-)
+from space_map_data.extrasolar.placement import placement, read_region, star_distance
 from space_map_data.extrasolar.registry import ALIAS, LIVE, RETIRED, Registry
 from space_map_data.extrasolar.sky import region_of
 from space_map_data.extrasolar.store import with_computed
 from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
-from space_map_data.extrasolar.tables import BINARY_ORBIT, HOST_VALUES, METADATA, SYSTEM
+from space_map_data.extrasolar.tables import HOST_VALUES, METADATA, SYSTEM
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +142,7 @@ POINT_COLUMNS = [
     *(f"{name}{suffix}" for name in HOST_VALUES for suffix in ("", "_source")),
     "host_spectral_type",
     "host_star_source",
+    "white_dwarf_spectrum_source",
 ]
 # The surface values of the interior step that a host record takes.
 SURFACE_COLUMNS = ["teff", "teff_source"]
@@ -357,18 +353,14 @@ def _places(job: HostJob) -> Places:
     render tree draws."""
     wanted = pa.array(job.ids, pa.int64())
     out = Places()
-    point_table = job.registry.read_table("point-source", job.region, POINT_COLUMNS)
-    if point_table is not None:
-        point_table = point_table.filter(pc.is_in(point_table["id"], wanted))
-        orbit_table = job.registry.read_table(
-            BINARY_ORBIT.slug, job.region, list(ORBIT_PARALLAX_COLUMNS)
-        )
-        point_table = with_orbit_parallax(point_table, orbit_table)
+    point_table = read_region(job.registry, job.region, POINT_COLUMNS)
+    point_table = point_table.filter(pc.is_in(point_table["id"], wanted))
+    if point_table.num_rows:
         where = placement(point_table)
         distance, orbit = star_distance(point_table, where)
         # A point of several stars has no families.
         sizes, sources = radius.host_radius(
-            point_table, np.zeros(point_table.num_rows, np.uint64)
+            point_table, families.zeros(point_table.num_rows)
         )
         for at, row in enumerate(point_table.to_pylist()):
             out.points[row["id"]] = row

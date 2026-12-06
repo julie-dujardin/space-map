@@ -12,7 +12,7 @@ import pytest
 from space_map_data.constants.planets.families import SOLAR_RADIUS_KM
 from space_map_data.constants.stars import binaries
 from space_map_data.constants.stars.binaries import BINARIES
-from space_map_data.constants.stars.families import FAMILIES
+from space_map_data.constants.stars.families import FAMILIES, MASK_COLUMNS, TREES
 from space_map_data.export import sitemap, swap
 from space_map_data.export.extrasolar import (
     build,
@@ -81,6 +81,11 @@ def _small(monkeypatch):
 @pytest.fixture
 def out(tmp_path):
     return tmp_path / "space-map-extrasolar"
+
+
+def bit(family: str) -> int:
+    """The bit of a family in its Metadata mask column."""
+    return families.column_bit(family)[1]
 
 
 def _special() -> list[dict]:
@@ -188,16 +193,18 @@ class TestExport:
         found = [reader.lookup(str(id_)) for id_ in built.ids]
         assert all(record is not None for record in found)
         rows = [record.metadata for record in found if record is not None]
-        main_sequence = families.BIT["k-type-main-sequence"]
+        main_sequence = bit("k-type-main-sequence")
         assert rows[0]["families"] & main_sequence
         assert rows[0]["families_estimated"] == 0
         assert rows[1]["families"] == 0
-        assert rows[1]["families_estimated"] & families.BIT["g-type-main-sequence"]
+        assert rows[1]["families_estimated"] & bit("g-type-main-sequence")
         assert rows[2]["families"] == rows[2]["families_estimated"] == 0
         assert [row["spectral_type"] for row in rows] == ["K0V", None, None]
 
+        for root, column in MASK_COLUMNS.items():
+            entries = reader.metadata[column]
+            assert [entry["slug"] for entry in entries] == list(TREES[root])
         listed = reader.metadata["families"]
-        assert [entry["slug"] for entry in listed] == list(FAMILIES)
         counts = {entry["slug"]: entry for entry in listed}
         assert counts["k-type-main-sequence"]["published"] == 1
         assert counts["g-type-main-sequence"]["estimated"] == 1
@@ -534,6 +541,12 @@ class TestExport:
             ("binary-orbit", ("id",)),
             ("binary-orbit", None),
             ("binary-orbit", placement.ORBIT_PARALLAX_COLUMNS),
+            ("pulsar-timing", placement.TIMING_COLUMNS),
+            ("pulsar-timing", tiles.TIMING_DISTANCE_COLUMNS),
+            *(
+                (slug, ("id", *columns))
+                for slug, (columns, _) in families.TABLE_RULES.items()
+            ),
             ("system", ("id",)),
             ("system", None),
             ("system", tiles.NODE_COLUMNS),
@@ -707,42 +720,45 @@ class TestBrightest:
     BIT = FAMILIES.index("giant")
 
     def _rows(self):
-        rows = pa.table({"id": [5, 4, 3, 2, 1], "name": ["e", "d", None, "b", "a"]})
-        bit = families.BIT["giant"] | families.BIT["classification"]
-        published = np.array([bit, bit, bit, bit, 0], np.uint64)
-        mag = np.array([np.nan, 7.0, 7.0, 3.0, 1.0])
-        return rows, published, mag
+        rows = pa.table(
+            {"id": [6, 5, 4, 3, 2, 1], "name": ["f", "e", "d", None, "b", "a"]}
+        )
+        giant = families.BIT["giant"] | families.BIT["classification"]
+        published = np.stack([giant, giant, giant, giant, giant, families.NONE])
+        mag = np.array([np.nan, np.nan, 7.0, 7.0, 3.0, 1.0])
+        distance = np.array([100.0, np.nan, 50.0, 10.0, 20.0, np.nan])
+        return rows, published, mag, distance
 
     def test_brightest_first_then_by_id(self, monkeypatch):
         monkeypatch.setattr(tiles, "LISTED_STARS", 3)
         assert tiles.brightest(*self._rows()) == {
-            self.BIT: [(3.0, 2, "b"), (7.0, 3, None), (7.0, 4, "d")]
+            self.BIT: [(3.0, 0.0, 2, "b"), (7.0, 0.0, 3, None), (7.0, 0.0, 4, "d")]
         }
 
     def test_a_tie_at_the_cut_goes_by_id(self, monkeypatch):
         monkeypatch.setattr(tiles, "LISTED_STARS", 2)
         assert tiles.brightest(*self._rows()) == {
-            self.BIT: [(3.0, 2, "b"), (7.0, 3, None)]
+            self.BIT: [(3.0, 0.0, 2, "b"), (7.0, 0.0, 3, None)]
         }
 
-    def test_a_star_without_magnitude_comes_last(self, monkeypatch):
-        monkeypatch.setattr(tiles, "LISTED_STARS", 5)
+    def test_stars_without_magnitude_come_last_nearest_first(self, monkeypatch):
+        monkeypatch.setattr(tiles, "LISTED_STARS", 6)
         found = tiles.brightest(*self._rows())[self.BIT]
-        assert [id_ for _, id_, _ in found] == [2, 3, 4, 5]
+        assert [id_ for _, _, id_, _ in found] == [2, 3, 4, 6, 5]
 
     def test_merged_jobs_give_the_stars_of_one_job(self, monkeypatch):
-        monkeypatch.setattr(tiles, "LISTED_STARS", 3)
-        rows, published, mag = self._rows()
+        monkeypatch.setattr(tiles, "LISTED_STARS", 4)
+        rows, published, mag, distance = self._rows()
 
         def stars(at: slice) -> tiles.FamilyStars:
             part = rows.slice(at.start, at.stop - at.start)
             counts = np.stack([families.counts(published[at])] * 2)
             return tiles.FamilyStars(
-                counts, tiles.brightest(part, published[at], mag[at])
+                counts, tiles.brightest(part, published[at], mag[at], distance[at])
             )
 
-        merged = stars(slice(0, 2)).merge(stars(slice(2, 4))).merge(stars(slice(4, 5)))
-        whole = stars(slice(0, 5))
+        merged = stars(slice(0, 2)).merge(stars(slice(2, 4))).merge(stars(slice(4, 6)))
+        whole = stars(slice(0, 6))
         assert merged.brightest == whole.brightest
         assert (merged.counts == whole.counts).all()
 
@@ -770,9 +786,9 @@ class TestHeldRows:
 class TestSystemFamilies:
     """A node of a star system has no family. Its stars have theirs."""
 
-    GIANT = families.BIT["red-giant"]
-    RED_DWARF = families.BIT["red-dwarf"]
-    G_TYPE = families.BIT["g-type-main-sequence"]
+    GIANT = bit("red-giant")
+    RED_DWARF = bit("red-dwarf")
+    G_TYPE = bit("g-type-main-sequence")
 
     @pytest.fixture
     def exported(self, tmp_path, out):
@@ -894,12 +910,12 @@ class TestSystemFamilies:
         reader = ExportReader(out / "v1" / "x")
         a = self._metadata(reader, built.held[0, "A"])
         b = self._metadata(reader, built.held[0, "B"])
-        assert a["families"] & families.BIT["k-type-main-sequence"]
-        assert a["families"] & families.BIT["main-sequence"]
-        assert a["families"] & families.BIT["dwarf"]
+        assert a["families"] & bit("k-type-main-sequence")
+        assert a["families"] & bit("main-sequence")
+        assert a["families"] & bit("dwarf")
         assert not a["families"] & self.RED_DWARF
         assert b["families"] & self.RED_DWARF
-        assert not b["families"] & families.BIT["k-type-main-sequence"]
+        assert not b["families"] & bit("k-type-main-sequence")
         assert (a["spectral_type"], b["spectral_type"]) == ("dK", "dM")
         assert self._metadata(reader, built.nodes[0])["families"] == 0
 
@@ -914,7 +930,7 @@ class TestSystemFamilies:
         )
         with caplog.at_level("INFO", logger=build.__name__):
             export_extrasolar(built.root, out, workers=1)
-        assert "1 held stars with a family have no magnitude" in caplog.text
+        assert "1 held stars of a star family have no magnitude" in caplog.text
 
 
 class TestChecks:

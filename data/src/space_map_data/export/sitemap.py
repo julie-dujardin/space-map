@@ -37,6 +37,7 @@ from space_map_data.constants.promoted import PROMOTED_EXTRA_IDS
 from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
 from space_map_data.constants.stars.constellations import SKY_CONSTELLATION_SLUG_PREFIX
 from space_map_data.constants.stars.cultures import SKY_CULTURE_SLUG_PREFIX
+from space_map_data.constants.stars.families import COMPACT_ROOT, FAMILY_SLUG_PREFIX
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.groups.registry import CLASS_SLUG_PREFIX
 from space_map_data.export.names import (
@@ -273,11 +274,18 @@ def _feature_paths(
     return paths
 
 
+# The family page that the app names as a category.
+COMPACT_OBJECTS = FAMILY_SLUG_PREFIX + COMPACT_ROOT
+
+
 def _group_name(
     slug: str, exported: str | None, app_labels: dict[str, str]
 ) -> str | None:
     """Mirror of ``groupPageName``: the app has its own label for a category,
-    and for an orbit class the export does not name."""
+    the compact-object root included (``isCategoryPage``), and for an orbit
+    class the export does not name."""
+    if slug == COMPACT_OBJECTS:
+        return app_labels.get("category_name_compact_objects")
     if slug.startswith(CATEGORY_SLUG_PREFIX):
         stem = slug.removeprefix(CATEGORY_SLUG_PREFIX).replace("-", "_")
         return app_labels.get(f"category_name_{stem}")

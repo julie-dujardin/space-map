@@ -425,7 +425,8 @@ LVG_BELOW_HOLMBERG = "lvg-below-holmberg"
 # takes the Wikidata label, else the name of its catalogues in
 # NEBULA_NAME_SOURCES: the classic designations before the survey ones.
 # A pulsar that SIMBAD does not list takes the name of its pulsar catalogue:
-# McGill names the magnetars as people know them.
+# McGill names the magnetars as people know them. The point of a resolved
+# binary pulsar takes the pulsar's name from the star systems.
 # An X-ray binary takes the Wikidata label, else its catalogue name, as
 # SIMBAD's best name is often its donor's.
 # A node of a star system is a "binary star" or a "multiple star", also when
@@ -1046,6 +1047,14 @@ POINT_SOURCE = TableDef(
                 pa.field("host_simbad_otype", pa.string()),
             ),
             EXOPLANET_SOURCES,
+        ),
+        # True where a spectrum confirms a white dwarf: the star is real, so
+        # its parallax places it also when its astrometry fails the cut
+        # against spurious stars.
+        ColumnGroup(
+            "white_dwarf_spectrum",
+            (pa.field("white_dwarf_spectrum", pa.bool_()),),
+            WHITE_DWARF_SPECTRA,
         ),
         # The values of the star in the exoplanet catalogues, each from the
         # first catalogue that has it: Teff (K), radius and mass (solar),
@@ -1948,10 +1957,11 @@ GALAXY_GROUP = TableDef(
 # (yr), `b_surface` (G) and `edot` (erg/s) are the characteristic age P/2Ṗ, the surface
 # field 3.2·10¹⁹ (PṖ)^½ and the spin-down luminosity 4π²·10⁴⁵ Ṗ/P³ (I = 10⁴⁵ g cm²), as
 # ATNF defines them, for Ṗ > 0; McGill gives its own. `binary_period` is in d,
-# `projected_semi_major_axis` in light-seconds, `companion_mass` the median companion
-# mass in M☉, `binary_model` and `companion_type` as ATNF publishes them (BINARY,
-# BINCOMP). `distance_ymw16` is ATNF's DM distance from the YMW16 free-electron model,
-# in pc; `pulsars.distance.YMW16_EDGE` is the model's edge and means "beyond".
+# `projected_semi_major_axis` in light-seconds, `companion_mass` the companion mass
+# that the timing measures in M☉ (M2), `binary_model` and `companion_type` as ATNF
+# publishes them (BINARY, BINCOMP). `distance_ymw16` is ATNF's DM distance from the
+# YMW16 free-electron model, in pc; `pulsars.distance.YMW16_EDGE` is the model's edge
+# and means "beyond".
 # `distance`, with its 1σ bounds in pc, is where the pulsar is placed (see
 # `pulsars.distance`): `distance_method` is what it rests on, `distance_catalogue` the
 # catalogue that gives it and `distance_reference` that catalogue's reference code or
@@ -1959,6 +1969,8 @@ GALAXY_GROUP = TableDef(
 # ATNF's type as published; `radio` is false for ATNF's NRAD (no pulsed radio emission),
 # `gamma_ray` true for a pulsar of the Fermi LAT third pulsar catalogue, `x_ray` true
 # for an AXP, an XINS or a McGill magnetar, `axp` true for a magnetar.
+# `soft_gamma_repeater` is true for a McGill magnetar of an SGR name, false for its
+# other magnetars, null in ATNF and GPPS.
 PULSAR_TIMING = TableDef(
     number=PULSAR_TABLE,
     slug="pulsar-timing",
@@ -2036,7 +2048,14 @@ PULSAR_TIMING = TableDef(
             "emission",
             (
                 pa.field("type_atnf", pa.string()),
-                *_fields(pa.bool_(), "radio", "gamma_ray", "x_ray", "axp"),
+                *_fields(
+                    pa.bool_(),
+                    "radio",
+                    "gamma_ray",
+                    "x_ray",
+                    "axp",
+                    "soft_gamma_repeater",
+                ),
             ),
             (MCGILL_MAGNETARS, ATNF_PSRCAT, FAST_GPPS),
         ),
@@ -2053,6 +2072,8 @@ PULSAR_TIMING = TableDef(
 #   the catalogue gives none. `orbital_period_assumed` and
 #   `donor_mass_assumed` are true where Fortin flags the value as assumed in
 #   a model.
+# - `bursts` is the low-mass catalogue's flag of type I bursts, null for a
+#   binary of another catalogue.
 # - `inclination` is the orbit's, in deg, with its 1σ bounds. A range has the
 #   bounds and no value, a limit one bound. `inclination_source` is
 #   `literature`, with the paper's key of `constants.stars.compact_masses` in
@@ -2107,6 +2128,7 @@ X_RAY_BINARY = TableDef(
                 *_fields(pa.float64(), "orbital_period", "orbital_period_error"),
                 pa.field("eccentricity", pa.float32()),
                 *_fields(pa.float64(), "spin_period", "spin_period_error"),
+                pa.field("bursts", pa.bool_()),
                 pa.field("variability", pa.string()),
                 pa.field("discovery_year", pa.int16()),
                 pa.field("outbursts", pa.list_(OUTBURST)),

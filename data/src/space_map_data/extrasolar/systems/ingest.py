@@ -63,7 +63,13 @@ from space_map_data.extrasolar.match import SYSTEM_KIND
 from space_map_data.extrasolar.placement import (
     COLUMNS,
     ORBIT_PARALLAX_COLUMNS,
+    TIMING_COLUMNS,
     placement,
+)
+from space_map_data.extrasolar.pulsars.binaries import (
+    ATNF_ID,
+    BinaryPulsar,
+    pulsar_pairs,
 )
 from space_map_data.extrasolar.registry import (
     LIVE,
@@ -130,6 +136,7 @@ from space_map_data.extrasolar.tables import (
     CROSS_ID,
     METADATA,
     POINT_SOURCE,
+    PULSAR_TIMING,
     SOURCE_COLUMN,
     STAR_SYSTEMS,
     SYSTEM,
@@ -175,8 +182,9 @@ SYSTEMS = Source(
     labels=True,
 )
 EXAMPLES = 20
-# The catalogues beside Gaia DR3 that the builder looks up.
-LINKED = tuple(pair for pair in OBJECT_CATALOGUES if pair != GAIA_DR3)
+# The catalogues beside Gaia DR3 that the builder looks up. ATNF gives the
+# point of a binary pulsar.
+LINKED = (*(pair for pair in OBJECT_CATALOGUES if pair != GAIA_DR3), ATNF_ID)
 GAIA_DR4_LINKS = (GAIA_DR4.catalogue, GAIA_DR4.release)
 
 # The Point source columns that the facts read.
@@ -227,11 +235,15 @@ SOURCE_FIELDS = tuple(
     for column in group.columns
 )
 FACT_METADATA = TableDef(None, METADATA.slug, METADATA.groups)
-FACT_FIELDS = [
-    field.name
-    for table in (FACT_POINT, FACT_METADATA, FACT_ORBIT)
-    for field in table.group_fields
-]
+# The distance of a pulsar (`registry.with_timing_rows`).
+FACT_TIMING = _with_groups(PULSAR_TIMING, frozenset({"distance"}))
+FACT_FIELDS = list(
+    dict.fromkeys(
+        field.name
+        for table in (FACT_POINT, FACT_METADATA, FACT_ORBIT, FACT_TIMING)
+        for field in table.group_fields
+    )
+)
 CLASS = _with_groups(METADATA, frozenset({"class"}))
 
 
@@ -543,9 +555,10 @@ class RunResolver:
         point = self.run.merged(FACT_POINT, rows_of | self._xray_rows(keys))
         meta = self.run.merged(FACT_METADATA, rows_of)
         orbits = self.run.merged(FACT_ORBIT, rows_of)
+        timing = self.run.merged(FACT_TIMING, rows_of).select(list(TIMING_COLUMNS))
         self._own_ids(rows_of)
         del rows_of
-        table = point_facts(positions, point, meta, orbits)
+        table = point_facts(positions, point, meta, orbits, timing)
         # A distance group places only a row that is seen.
         seen = placement(point).seen
         self.unseen = np.sort(point["id"].to_numpy()[~seen])
@@ -977,7 +990,8 @@ def pass_rows(
         ),
     }
 
-    # A point that holds several stars claims one of its own ids.
+    # A point that holds several stars claims one of its own ids. The point
+    # of a binary pulsar takes the pulsar's name.
     point_rows = nodes.filter(pa.array(~resolved))
     at = point_at(point_rows["key"].to_numpy())
     has = at >= 0
@@ -986,11 +1000,15 @@ def pass_rows(
     labels[np.flatnonzero(~resolved)[has]] = point_labels.take(pa.array(at)).to_numpy(
         zero_copy_only=False
     )
+    pulsar_names = drawn.pulsar_points if drawn is not None else {}
     point_table = {
         "catalogue_id": point_labels.take(pa.array(at)),
         "mint": pa.array(np.zeros(at.size, bool)),
         "claims": _one_claim(point_claims.take(pa.array(at))),
-        "name": pa.nulls(at.size, pa.string()),
+        "name": pa.array(
+            [pulsar_names.get(node) for node in point_rows["node"].to_pylist()],
+            pa.string(),
+        ),
     }
     counts["rows of resolved systems"] = resolved_rows.num_rows
     counts["rows of points that hold several stars"] = point_rows.num_rows
@@ -1946,20 +1964,21 @@ def read_inputs(
     hub: Simbad,
     reader: GaiaReader,
     binaries: XrayBinaries,
+    pulsars: list[BinaryPulsar],
 ) -> tuple[Inputs, SimbadIndex]:
-    """The tree sources, the Gaia orbits, the X-ray binaries and the planets
-    of the run."""
+    """The tree sources, the Gaia orbits, the X-ray binaries, the binary
+    pulsars and the planets of the run."""
     index = SimbadIndex.build(simbad_list)
     gaia = reader.system_orbits()
     orbits, orbit_elements = gaia_orbit_inputs(gaia)
     xray, held = system_pairs(binaries)
+    timed = pulsar_pairs(pulsars)
+    others = xray.num_rows + timed.num_rows
     dr4_ids = np.concatenate(
-        [gaia["dr4_source_id"].to_numpy(), np.zeros(xray.num_rows, np.int64)]
+        [gaia["dr4_source_id"].to_numpy(), np.zeros(others, np.int64)]
     )
-    # An X-ray binary has no Gaia orbit elements.
-    blank = pa.table(
-        {f.name: pa.nulls(xray.num_rows, f.type) for f in orbit_elements.schema}
-    )
+    # An X-ray binary or a binary pulsar has no Gaia orbit elements.
+    blank = pa.table({f.name: pa.nulls(others, f.type) for f in orbit_elements.schema})
     catalogue_orbits, catalogue_stars = read_orbits()
     inputs = Inputs(
         msc=read_msc(),
@@ -1971,9 +1990,10 @@ def read_inputs(
         ),
         wds=WdsCatalogue.read(),
         el_badry=read_el_badry(),
-        orbits=pa.concat_tables([orbits, xray]),
+        orbits=pa.concat_tables([orbits, xray, timed]),
         orbit_dr4_ids=dr4_ids,
         xray=held,
+        pulsars={item.psrj: item for item in pulsars},
         planets=run_planets(run, prepared, hub),
         clusters=cluster_members(),
         orbit_elements=pa.concat_tables([orbit_elements, blank]),

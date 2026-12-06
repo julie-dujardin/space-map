@@ -23,6 +23,7 @@ from space_map_data.constants.atmosphere.structure import (
 )
 from space_map_data.constants.categories import (
     ASTEROIDS_SLUG,
+    ASTRONOMICAL_OBJECTS_SLUG,
     ATMOSPHERES_SLUG,
     COMET_ORBIT_CLASSES,
     COMETS_SLUG,
@@ -31,6 +32,7 @@ from space_map_data.constants.categories import (
     MAGNETIC_FIELDS_SLUG,
     MOONS_SLUG,
     OCEANS_SLUG,
+    PLANETARY_SYSTEMS_SLUG,
     PLANETS_SLUG,
     PROBES_SLUG,
     RADIATION_SLUG,
@@ -39,6 +41,8 @@ from space_map_data.constants.categories import (
     SATELLITES_SLUG,
     SOLAR_SYSTEM_SLUG,
     SPACECRAFT_SLUG,
+    STAR_SYSTEMS_SLUG,
+    STARS_SLUG,
     STRUCTURE_ACTIVITY_SLUG,
     SURFACE_FEATURES_SLUG,
     TECTONICS_SLUG,
@@ -54,6 +58,11 @@ from space_map_data.constants.interior.bodies import INTERIOR_FACTS
 from space_map_data.constants.radiation.environments import RADIATION_ENVIRONMENTS
 from space_map_data.constants.rings.catalog import RING_CATALOGS, catalog_span_km
 from space_map_data.constants.spacecraft.rockets import ROCKET_QIDS
+from space_map_data.constants.stars.families import (
+    COMPACT_ROOT,
+    FAMILY_SLUG_PREFIX,
+    X_RAY_BINARY,
+)
 from space_map_data.export.groups.earth_sat import EarthOrbitClassStats
 from space_map_data.export.groups.membership import GroupSatcatStats
 from space_map_data.export.groups.probe_targets import build_probe_target_chart
@@ -1493,6 +1502,15 @@ def build_category_data(
         key=lambda slug: (-feature_type_counts[slug], slug),
     )
     children = {
+        # The natural kinds. The compact objects are no kind of star. An X-ray
+        # binary is also a star system.
+        ASTRONOMICAL_OBJECTS_SLUG: [
+            PLANETARY_SYSTEMS_SLUG,
+            STARS_SLUG,
+            STAR_SYSTEMS_SLUG,
+            f"{FAMILY_SLUG_PREFIX}{COMPACT_ROOT}",
+        ],
+        STAR_SYSTEMS_SLUG: [f"{FAMILY_SLUG_PREFIX}{X_RAY_BINARY}"],
         # Systems and spacecraft lead: what the map is made of, then what we
         # sent into it; the kinds of body follow.
         SOLAR_SYSTEM_SLUG: [

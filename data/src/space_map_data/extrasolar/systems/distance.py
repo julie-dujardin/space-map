@@ -4,12 +4,14 @@ Parallax noise puts the stars of a system far further apart in depth than they
 are on the sky, though nearly all pairs agree within 3σ. So the points of a
 system of two or more points share a distance.
 
-A point votes with what places it by `placement`, as a parallax. Its rank
-(`vote_rank`) says how far to trust it: a paper, a measured parallax, a 5σ
-parallax that the cut against spurious stars flags, any other distance. A
-node's own distance comes from the best rank of the points below it: the most
-precise paper, else the inverse-variance mean of their votes. A point counts
-once, however many stars it holds. A Gaia solution that does not fit its star
+A point votes with what places it by `placement`, as a parallax. A pulsar's
+point with no distance group votes with its Pulsar timing distance
+(`registry.with_timing_rows`). Its rank (`vote_rank`) says how far to
+trust it: a paper, a measured parallax, a 5σ parallax that the cut against
+spurious stars flags, any other distance. A node's own distance comes from
+the best rank of the points below it: the most precise paper, else the
+inverse-variance mean of their votes. A point counts once, however many
+stars it holds. A Gaia solution that does not fit its star
 weighs less by `parallax.veto_error`. The rank keeps a flagged star from
 pulling a good star, and a prior from outweighing a flagged measure. The root
 and its stars keep that rank as their `distance_method`, so a client can say

@@ -6,15 +6,22 @@ import pytest
 
 from space_map_data.constants.stars import families as rules
 from space_map_data.extrasolar import families
-from space_map_data.extrasolar.tables import POINT_SOURCE
+from space_map_data.extrasolar.sources import xray_binaries
+from space_map_data.extrasolar.tables import (
+    POINT_SOURCE,
+    PULSAR_TIMING,
+    VINCENT_2024,
+    WHITE_DWARF_FIT,
+    X_RAY_BINARY,
+)
 
 
 def names(mask) -> set[str]:
-    """The families of `mask`. The root is in TestRoot only."""
+    """The families of `mask`. The roots are in TestRoot only."""
     return {
         f
         for f in rules.FAMILIES
-        if int(mask) & int(families.BIT[f]) and f != rules.ROOT_FAMILY
+        if (mask & families.BIT[f]).any() and f not in rules.ROOTS
     }
 
 
@@ -117,7 +124,7 @@ class TestParseSpectralType:
         [
             ("PSR", "pulsar"),
             ("LBV", "luminous-blue-variable"),
-            ("PG1159", "white-dwarf"),
+            ("PG1159", "pg-1159-star"),
             ("K1Ba2", "barium-star"),
             ("G8IIIBa0.3", "barium-star"),
         ],
@@ -127,7 +134,21 @@ class TestParseSpectralType:
 
     @pytest.mark.parametrize("text", ["kA6hF1mF1(IV)Ba", "C5,3e_Ba5"])
     def test_ba_of_an_am_or_carbon_star_is_no_barium_star(self, text):
-        assert families.parse_spectral_type(text)[2] == 0
+        assert not families.parse_spectral_type(text)[2].any()
+
+    @pytest.mark.parametrize(
+        ("text", "found"),
+        [
+            ("DAV4.5", {"zz-ceti-variable", "pulsating-white-dwarf", "white-dwarf"}),
+            ("DAZV", {"zz-ceti-variable", "pulsating-white-dwarf", "white-dwarf"}),
+            ("DABV", {"zz-ceti-variable", "pulsating-white-dwarf", "white-dwarf"}),
+            ("DBV3", {"pulsating-white-dwarf", "white-dwarf"}),
+            ("DBAV", {"pulsating-white-dwarf", "white-dwarf"}),
+            ("DA2", {"white-dwarf"}),
+        ],
+    )
+    def test_a_pulsating_white_dwarf(self, text, found):
+        assert set(families.of_spectral_type(text)) - set(rules.ROOTS) == found
 
 
 class TestPublished:
@@ -135,7 +156,7 @@ class TestPublished:
 
     def test_a_paper_log_g_of_a_white_dwarf(self):
         published, _ = classify({"logg_literature": 8.0}, {"logg_literature": 4.4})
-        assert published[0] == {"white-dwarf", "dwarf"}
+        assert published[0] == {"white-dwarf"}
         assert published[1] == set()
 
     def test_spectral_type_with_its_parents(self):
@@ -170,7 +191,7 @@ class TestPublished:
             {"simbad_system_otype": "WD*"} | red,
         )
         assert published[0] == {"red-dwarf", "main-sequence", "dwarf"}
-        assert published[1] == published[2] == {"white-dwarf", "dwarf"}
+        assert published[1] == published[2] == {"white-dwarf"}
         assert published[3] == set()
 
     def test_with_no_distance_the_tag_alone_keeps_the_systems_white_dwarf(self):
@@ -180,7 +201,7 @@ class TestPublished:
         system = {"simbad_system_sp_type": "DA2.4", "sp_type": "M1V"}
         no_distance = WD_TAG | {"phot_g_mean_mag": 14}
         published, _ = classify(system | red | no_distance)
-        assert published[0] == {"white-dwarf", "dwarf"}
+        assert published[0] == {"white-dwarf"}
 
     def test_a_white_dwarf_type_of_the_system_drops_only_its_own_column(self):
         red = {"phot_bp_mean_mag": 15.0, "phot_rp_mean_mag": 12.5}
@@ -295,11 +316,11 @@ class TestPublished:
         )
         assert published[:2] == [set(), set()]
         assert estimated[0] == {"brown-dwarf", "dwarf"}
-        assert estimated[1] == {"white-dwarf", "dwarf"}
+        assert estimated[1] == {"white-dwarf"}
         assert "brown-dwarf" not in published[2] | estimated[2]
-        assert estimated[3] == {"white-dwarf", "dwarf"}
+        assert estimated[3] == {"white-dwarf"}
         # A host's confirmed type counts, also on a node, whose class does not.
-        assert published[4] == {"white-dwarf", "dwarf"}
+        assert published[4] == {"white-dwarf"}
 
     def test_a_bright_candidate_is_no_brown_dwarf(self):
         star = {"simbad_otype": "BD?", "parallax": 20.0, "parallax_error": 0.1}
@@ -461,7 +482,7 @@ class TestCatalogued:
         ("cls", "found"),
         [
             ("magnetar", {"magnetar", "neutron-star"}),
-            ("binary pulsar", {"pulsar", "neutron-star"}),
+            ("binary pulsar", {"binary-pulsar", "pulsar", "neutron-star"}),
             ("pulsar", {"pulsar", "neutron-star"}),
         ],
     )
@@ -737,7 +758,7 @@ class TestEstimated:
             ESP_WHITE_DWARF | BLUE | DWARF_FLAME,
             ESP_WHITE_DWARF | BLUE | {"sp_type": "G2V"},
         )
-        assert estimated[0] == {"white-dwarf", "dwarf"}
+        assert estimated[0] == {"white-dwarf"}
         assert estimated[1] == set()
 
     def test_a_tagged_white_dwarf_lies_below_the_white_dwarf_line(self):
@@ -773,13 +794,21 @@ class TestEstimated:
 
 
 class TestRoot:
-    """The root family of stellar classification."""
+    """The roots of the two trees."""
 
-    def test_every_other_family_is_below_the_root(self):
+    def test_every_family_is_below_one_root(self):
+        roots = {root: families.BIT[root] for root in rules.ROOTS}
         for family in rules.FAMILIES:
-            if family != rules.ROOT_FAMILY:
-                closed = int(families._closed(family))
-                assert closed & int(families.BIT[rules.ROOT_FAMILY]), family
+            closed = families._closed(family)
+            below = [root for root, bit in roots.items() if (closed & bit).any()]
+            assert len(below) == 1, family
+            assert family in rules.TREES[below[0]]
+
+    def test_white_dwarfs_and_neutron_stars_are_compact_objects_only(self):
+        for family in ("white-dwarf", "neutron-star"):
+            closed = families._closed(family)
+            assert (closed & families.BIT[rules.COMPACT_ROOT]).any()
+            assert not (closed & families.BIT["dwarf"]).any()
 
     def test_a_star_with_a_family_is_in_the_root(self):
         root = families.BIT[rules.ROOT_FAMILY]
@@ -792,26 +821,45 @@ class TestRoot:
             ),
             pa.array(["star"] * 4, pa.string()),
         )
-        assert [bool(m & root) for m in published] == [True, True, False, False]
-        assert [bool(m & root) for m in estimated] == [False, False, True, False]
+        assert families.has(published, root).tolist() == [True, True, False, False]
+        assert families.has(estimated, root).tolist() == [False, False, True, False]
 
 
 class TestMasks:
-    """Bits and counts."""
+    """Words, bits and counts."""
 
-    def test_bit_n_is_family_n(self):
-        assert families.BIT[rules.FAMILIES[0]] == 1
-        assert families.BIT[rules.FAMILIES[5]] == 32
+    def test_bit_n_of_word_w_is_family_n_of_tree_w(self):
+        for word, tree in enumerate(rules.TREES.values()):
+            for n in (0, 5):
+                bit = families.BIT[tree[n]]
+                assert bit[word] == 1 << n
+                assert bit.sum() == bit[word]
+
+    def test_each_tree_fits_a_word(self):
+        assert all(len(tree) <= 64 for tree in rules.TREES.values())
 
     def test_counts(self):
-        masks = np.array(
-            [families.BIT["dwarf"] | families.BIT["giant"], families.BIT["dwarf"], 0],
-            np.uint64,
+        bit = families.BIT
+        masks = np.stack(
+            [
+                bit["dwarf"] | bit["giant"] | bit["pulsar"],
+                bit["dwarf"],
+                families.NONE,
+            ]
         )
         counts = families.counts(masks)
         assert counts[rules.FAMILIES.index("dwarf")] == 2
         assert counts[rules.FAMILIES.index("giant")] == 1
-        assert counts.sum() == 3
+        assert counts[rules.FAMILIES.index("pulsar")] == 1
+        assert counts.sum() == 4
+
+    def test_the_columns_round_trip(self):
+        published = np.stack([families.BIT["giant"], families.BIT["pulsar"]])
+        estimated = np.stack([families.NONE, families.BIT["white-dwarf"]])
+        found = families.columns(published, estimated)
+        assert len(found) == len(families.MASK_FIELDS)
+        back = families.from_columns(found)
+        assert (back[0] == published).all() and (back[1] == estimated).all()
 
     def test_every_rule_names_a_family(self):
         tables = (
@@ -825,6 +873,11 @@ class TestMasks:
             rules.GCVS_FAMILIES,
             rules.SPICY_FAMILIES,
             rules.PARENTS,
+            rules.PULSAR_FLAGS,
+            rules.ATNF_TYPES,
+            rules.X_RAY_BINARY_KINDS,
+            rules.X_RAY_DONOR_CLASSES,
+            rules.PULSATING_WHITE_DWARF_CLASSES,
         )
         named = {f for table in tables for value in table.values() for f in value}
         named |= set(rules.STATES) | set(rules.PARENTS)
@@ -845,3 +898,141 @@ class TestMasks:
         assert letters <= set(families.LETTER_CODE)
         stages = {stage for _, _, given in conflicts for stage in given}
         assert stages <= set(families.STAGE_CODE)
+
+
+def table_names(slug: str, **columns) -> tuple[list[set[str]], list[set[str]]]:
+    """The published and estimated families of rows of a table of
+    `families.TABLE_RULES`, its columns null but for `columns`."""
+    n = len(next(iter(columns.values())))
+    table = {t.slug: t for t in (PULSAR_TIMING, X_RAY_BINARY, WHITE_DWARF_FIT)}[slug]
+    found = pa.table(
+        {
+            name: pa.array(columns.get(name, [None] * n), table.schema.field(name).type)
+            for name in families.TABLE_RULES[slug][0]
+        }
+    )
+    published, estimated = families.of_rows(slug, found)
+    return [names(m) for m in published], [names(m) for m in estimated]
+
+
+class TestCompactObjects:
+    """The compact-object families: from the Metadata class, and from the
+    rows of the Pulsar timing, X-ray binary and White-dwarf fit tables."""
+
+    def test_a_black_hole(self):
+        """A candidate is in the same family as a confirmed black hole: no
+        `class_basis` reaches the masks of a held star."""
+        published, estimated = families.masks(
+            rows({}, {}), pa.array(["black hole", "star"], pa.string())
+        )
+        assert names(published[0]) == {"black-hole", "stellar-black-hole"}
+        assert (published[0] & families.BIT[rules.COMPACT_ROOT]).any()
+        assert not (published[0] & families.BIT[rules.ROOT_FAMILY]).any()
+        assert names(published[1]) == set()
+        assert not estimated.any()
+
+    def test_a_held_neutron_star(self):
+        published, _ = families.masks(rows({}), pa.array(["neutron star"]))
+        assert names(published[0]) == {"neutron-star"}
+
+    def test_a_pulsar_timing_row(self):
+        published, estimated = table_names(
+            PULSAR_TIMING.slug,
+            radio=[True, False, None],
+            gamma_ray=[False, True, None],
+            x_ray=[None, True, None],
+            period=[0.0029, 0.030, None],
+            binary_model=["ELL1", None, None],
+            type_atnf=["RRAT[zhx+23],HE", "NRAD", None],
+            soft_gamma_repeater=[None, False, True],
+        )
+        pulsar = {"pulsar", "neutron-star"}
+        assert published == [
+            pulsar
+            | {
+                "radio-pulsar",
+                "millisecond-pulsar",
+                "binary-pulsar",
+                "rotating-radio-transient",
+            },
+            pulsar | {"gamma-ray-pulsar", "x-ray-pulsar"},
+            {"soft-gamma-repeater", "magnetar", "neutron-star"},
+        ]
+        assert estimated == [set()] * 3
+
+    def test_an_x_ray_binary_row(self):
+        published, estimated = table_names(
+            X_RAY_BINARY.slug,
+            kind=["low-mass", "low-mass", "high-mass", None],
+            donor_class=[None, None, "Be?/SFXT", None],
+            donor_spectral_type=["WD", "M2 III", "M2 III", None],
+            spin_period=[0.003, None, 120.0, None],
+            compact_type=["neutron star", "black hole", "neutron star", None],
+            variability=[None, "transient", None, None],
+            bursts=[True, False, None, None],
+        )
+        low, high = "low-mass-x-ray-binary", "high-mass-x-ray-binary"
+        assert published == [
+            {
+                "x-ray-binary",
+                low,
+                "x-ray-burster",
+                "ultracompact-x-ray-binary",
+                "accreting-millisecond-x-ray-pulsar",
+            },
+            {"x-ray-binary", low, "symbiotic-x-ray-binary", "soft-x-ray-transient"},
+            {
+                "x-ray-binary",
+                high,
+                "supergiant-fast-x-ray-transient",
+            },
+            {"x-ray-binary"},
+        ]
+        assert estimated == [set(), set(), {"be-x-ray-binary"}, set()]
+
+    def test_the_held_neutron_star_of_an_x_ray_binary(self):
+        rows = pa.table({"spin_period": pa.array([120.0, None], pa.float64())})
+        found = [names(m) for m in families.of_held_neutron_stars(rows)]
+        assert found == [{"x-ray-pulsar", "pulsar", "neutron-star"}, set()]
+
+    def test_a_published_class_stops_its_estimate(self):
+        published, estimated = table_names(
+            X_RAY_BINARY.slug, kind=["high-mass"], donor_class=["Be/Be?"]
+        )
+        assert "be-x-ray-binary" in published[0]
+        assert estimated == [set()]
+
+    def test_a_white_dwarf_fit_row(self):
+        published, estimated = table_names(
+            WHITE_DWARF_FIT.slug,
+            spectral_class=["PG1159", "DA", "DAV", None],
+            spectral_class_source=[
+                "gentile-fusillo-2021",
+                "obrien-2024",
+                VINCENT_2024,
+                None,
+            ],
+        )
+        assert published == [{"pg-1159-star", "white-dwarf"}, set(), set(), set()]
+        assert estimated == [
+            set(),
+            set(),
+            {"zz-ceti-variable", "pulsating-white-dwarf", "white-dwarf"},
+            set(),
+        ]
+
+    @pytest.mark.parametrize(
+        ("vartype", "found"),
+        [
+            ("ZZA", {"zz-ceti-variable", "pulsating-white-dwarf", "white-dwarf"}),
+            ("NL+ZZ", {"pulsating-white-dwarf", "white-dwarf"}),
+            ("ZZO", {"pulsating-white-dwarf", "white-dwarf"}),
+            ("ZZ:", set()),
+        ],
+    )
+    def test_a_gcvs_pulsating_white_dwarf(self, vartype, found):
+        published, _ = classify({"vartype_gcvs": vartype})
+        assert published[0] == found
+
+    def test_the_kinds_are_those_of_the_x_ray_binary_table(self):
+        assert set(rules.X_RAY_BINARY_KINDS) == set(xray_binaries.KIND.values())

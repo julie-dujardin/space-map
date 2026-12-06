@@ -60,7 +60,7 @@ class FakeResolver:
             np.int64,
         )
 
-    def facts(self, keys: np.ndarray) -> pa.Table:
+    def facts(self, keys: np.ndarray, xray: pa.Table | None = None) -> pa.Table:
         wanted = set(np.asarray(keys).tolist())
         return pa.Table.from_pylist(
             [row for row in self.rows if row["key"] in wanted], schema=FACTS

@@ -3,9 +3,10 @@ own.
 
 Such a binary is a root at its catalogue position, which mints an ID of the
 System table and claims its catalogue id (`XrayBinary.claim`). Its
-class is "X-ray binary", its name and its distance the catalogue's. A
-resolved one holds the donor and the compact object as entries, which the
-drawer makes held stars as in a binary that a point holds
+class is "X-ray binary", its name and its distance the catalogue's: its
+`distance_method` is CATALOGUE_METHOD, or `system-estimate` for an estimate
+(`xray_binaries.Quoted`). A resolved one holds the donor and the compact
+object as entries, which the drawer makes held stars as in a binary that a point holds
 (`drawn.Drawer.match_xray`). An unresolved one holds nothing: its parts
 cannot be told apart.
 """
@@ -30,9 +31,16 @@ from space_map_data.extrasolar.systems.assemble import (
     Systems,
     orbit_values,
 )
-from space_map_data.extrasolar.systems.distance import CATALOGUE_METHOD
+from space_map_data.extrasolar.systems.distance import CATALOGUE_METHOD, METHODS
 from space_map_data.extrasolar.systems.reduce import ENTRY
+from space_map_data.extrasolar.systems.resolve import OTHER
 from space_map_data.extrasolar.tables import CROSS_ID
+
+
+def _method(item: XrayBinary) -> str | None:
+    if item.distance is None:
+        return None
+    return CATALOGUE_METHOD if item.distance_method is None else METHODS[OTHER]
 
 
 def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Systems:
@@ -60,7 +68,7 @@ def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Syste
             "ra": [item.ra for item in unseen],
             "dec": [item.dec for item in unseen],
             "distance": pa.array(distance, pa.float64()),
-            "distance_method": [CATALOGUE_METHOD if m else None for m in measured],
+            "distance_method": [_method(item) for item in unseen],
             "distance_paper": np.zeros(n, np.int64),
             "distance_sources": [
                 [item.source] if m else None for item, m in zip(unseen, measured)

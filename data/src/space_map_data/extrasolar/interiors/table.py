@@ -219,7 +219,7 @@ def _read(registry: Registry, region: int) -> tuple[pa.Table, pa.Table]:
         bases = pc.if_else(same, fits["class_basis"].cast(pa.string()), None)
     published, estimated = families.masks(table, classes, bases)
     masks = pa.table(
-        [table["id"], pa.array(published), pa.array(estimated)],
+        [table["id"], *families.columns(published, estimated)],
         names=["id", *(field.name for field in families.MASK_FIELDS)],
     )
     table = inputs.with_compact(table, published | estimated)

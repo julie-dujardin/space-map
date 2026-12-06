@@ -360,6 +360,13 @@ class TestGroupName:
         name = _group_name("class-APO", "Low Earth orbit", self.LABELS)
         assert name == "Low Earth orbit"
 
+    def test_the_compact_object_root_takes_its_category_label(self):
+        labels = {"category_name_compact_objects": "Compact Objects"}
+        assert _group_name("star-compact-object", "compact object", labels) == (
+            "Compact Objects"
+        )
+        assert _group_name("star-pulsar", "pulsar", labels) == "pulsar"
+
     def test_gives_no_name_when_there_is_none(self):
         assert _group_name("const-unknown", None, self.LABELS) is None
         assert _group_name("class-XYZ", None, self.LABELS) is None

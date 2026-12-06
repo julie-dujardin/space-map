@@ -57,6 +57,7 @@ from space_map_data.constants.stars.cultures import (
     IAU_SKY_CULTURE,
     SKY_CULTURE_SLUG_PREFIX,
 )
+from space_map_data.constants.stars.families import FAMILY_NAMES, FAMILY_SLUG_PREFIX
 from space_map_data.export.groups import planet_family, star_family
 from space_map_data.export.groups.feature_type import FeatureTypeStats
 from space_map_data.export.groups.launch_site import LaunchSiteStats
@@ -284,6 +285,10 @@ def _build_global(
         parents := pages.parent_slugs(group.slug)
     ):
         data["parent_families"] = parents
+    if group.type is GroupType.STAR_FAMILY:
+        data["family_tree"] = star_family.TREE_OF[
+            group.slug.removeprefix(star_family.PAGES.prefix)
+        ]
     if parent_group := _sky_page_parent(group):
         data["parent_group"] = parent_group
     if group.wikidata_qid:
@@ -517,6 +522,8 @@ def _fallback_group_name(group: Group) -> str | None:
         if lv and lv.name:
             return lv.name
         return _prettify_slug(group.slug, LAUNCH_VEHICLE_SLUG_PREFIX)
+    if group.type is GroupType.STAR_FAMILY:
+        return FAMILY_NAMES.get(group.slug.removeprefix(FAMILY_SLUG_PREFIX))
     return None
 
 

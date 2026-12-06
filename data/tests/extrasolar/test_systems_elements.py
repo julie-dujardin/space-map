@@ -8,6 +8,7 @@ import pyarrow.compute as pc
 import pytest
 
 from space_map_data.constants.stars import binaries
+from space_map_data.extrasolar.pulsars.atnf import Pulsar
 from space_map_data.extrasolar.systems import elements, orbits
 from tests.download.orbit_catalogue_files import MSC_LINES
 from tests.extrasolar.systems_fakes import (
@@ -266,3 +267,110 @@ class TestGaiaDr4:
         item = elements.gaia_elements(DR4_ORBIT, 0)
         assert item is not None
         assert item.epoch == pytest.approx(2_457_936.875 + 10.0)
+
+
+def _pulsar(**values: str) -> Pulsar:
+    """An ATNF entry with `values` as published, each with the reference r."""
+    return Pulsar("J0437-4715", values={k: (v, None, "r") for k, v in values.items()})
+
+
+# J0437-4715 in ATNF 2.9.0 (Reardon et al. 2024): the masses are 1.44 and
+# 0.224 M☉.
+J0437 = {
+    "PB": "5.7410459",
+    "A1": "3.36671463",
+    "ECC": "1.91805E-5",
+    "OM": "1.358",
+    "T0": "54530.17223",
+    "KIN": "137.506",
+    "M2": "0.224",
+}
+
+
+class TestTiming:
+    """The timing orbit of a binary pulsar: the companion's about the
+    pulsar, with the masses that the mass function gives."""
+
+    def test_an_orbit_with_m2(self):
+        found = elements.timing_elements(_pulsar(**J0437), 3)
+        assert found is not None
+        assert (found.source, found.row, found.reference) == ("atnf-psrcat", 3, "r")
+        assert found.mass1 == pytest.approx(1.445, abs=1e-3)
+        assert found.mass2 == pytest.approx(0.224)
+        assert found.a_au == pytest.approx(0.0744, abs=1e-4)
+        assert found.inclination == pytest.approx(137.506)
+        assert found.arg_periastron == pytest.approx(181.358)
+        assert found.omega_fixed and not found.assumed
+        assert found.node is None
+        assert (found.epoch, found.mean_anomaly, found.phase) == (
+            pytest.approx(54530.17223 + 2_400_000.5),
+            0.0,
+            elements.PERIASTRON,
+        )
+
+    def test_the_mass_ratio_gives_the_masses(self):
+        """MASS_Q is M₁/M₂: the same orbit as with M2."""
+        q = str(1.445 / 0.224)
+        with_q = elements.timing_elements(_pulsar(**J0437), 0)
+        values = {k: v for k, v in J0437.items() if k != "M2"} | {"MASS_Q": q}
+        found = elements.timing_elements(_pulsar(**values), 0)
+        assert with_q is not None and found is not None
+        assert found.mass2 == pytest.approx(0.224, rel=1e-3)
+        assert found.a_au == pytest.approx(0.0744, abs=1e-4)
+
+    def test_ell1(self):
+        """EPS1 = e sin ω and EPS2 = e cos ω; at TASC the pulsar is at its
+        ascending node, ω + ν = 0, so periastron comes ω/360 of Pb after it in
+        a near-circular orbit: 2 d after TASC, or 6 d before. SINI gives i in
+        [0°, 90°]."""
+        values = {
+            "PB": "8.0",
+            "A1": "11.0",
+            "EPS1": "1E-6",
+            "EPS2": "0",
+            "TASC": "56000.0",
+            "SINI": "0.5",
+            "M2": "0.5",
+        }
+        found = elements.timing_elements(_pulsar(**values), 0)
+        assert found is not None
+        assert found.eccentricity == pytest.approx(1e-6)
+        assert found.arg_periastron == pytest.approx(270.0)
+        assert found.inclination == pytest.approx(30.0)
+        assert found.epoch == pytest.approx(55994.0 + 2_400_000.5, abs=1e-4)
+
+    def test_a_circular_orbit(self):
+        values = {k: v for k, v in J0437.items() if k not in ("ECC", "OM")}
+        found = elements.timing_elements(_pulsar(**values), 0)
+        assert found is not None
+        assert found.eccentricity == 0.0
+        assert found.arg_periastron == elements.CIRCULAR_OMEGA
+        assert found.assumed == {"eccentricity", "arg_periastron"}
+        assert not found.omega_fixed
+
+    @pytest.mark.parametrize("left_out", ["KIN", "A1", "PB"])
+    def test_nothing_else_is_assumed(self, left_out):
+        """No inclination, x or period: no orbit."""
+        values = {k: v for k, v in J0437.items() if k != left_out}
+        assert elements.timing_elements(_pulsar(**values), 0) is None
+
+    def test_with_no_mass_the_pulsar_mass_is_assumed(self):
+        """The mass function of J0437 with M₁ = 1.35 M☉ gives the companion
+        a mass that keeps f, and the orbit names its masses assumed."""
+        values = {k: v for k, v in J0437.items() if k != "M2"}
+        found = elements.timing_elements(_pulsar(**values), 0)
+        assert found is not None
+        assert found.mass1 is not None and found.mass2 is not None
+        assert found.mass1 == pytest.approx(elements.ASSUMED_PULSAR_MASS)
+        assert found.mass2 == pytest.approx(0.214, abs=1e-3)
+        assert found.assumed == {elements.ASSUMED_MASSES}
+        total = found.mass1 + found.mass2
+        sin_i = math.sin(math.radians(137.506))
+        f = (found.mass2 * sin_i) ** 3 / total**2
+        assert f == pytest.approx((0.224 * sin_i) ** 3 / (1.445 + 0.224) ** 2, rel=1e-3)
+
+    @pytest.mark.parametrize("f", [1e-9, 0.0053, 0.3, 5.0])
+    def test_the_companion_mass_solves_the_mass_function(self, f):
+        sin_i = 0.8
+        m2 = elements.companion_mass(f, sin_i, 1.35)
+        assert (m2 * sin_i) ** 3 / (1.35 + m2) ** 2 == pytest.approx(f, rel=1e-9)

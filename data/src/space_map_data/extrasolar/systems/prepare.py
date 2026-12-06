@@ -48,6 +48,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.extrasolar.exoplanets.iau import drawn_as_star, seen
+from space_map_data.extrasolar.pulsars.binaries import ATNF_ID, BinaryPulsar
 from space_map_data.extrasolar.sky import GAIA_EPOCH, position_angle, to_gaia_epoch
 from space_map_data.extrasolar.sky import separation as sky_separation
 from space_map_data.extrasolar.sources.xray_binaries import XrayBinary
@@ -106,7 +107,7 @@ from space_map_data.extrasolar.systems.simbad import (
     non_stellar_parents,
 )
 from space_map_data.extrasolar.systems.wds import WDS_MATCHER, WdsCatalogue
-from space_map_data.extrasolar.tables import X_RAY_BINARIES
+from space_map_data.extrasolar.tables import ATNF_PSRCAT, X_RAY_BINARIES
 
 logger = logging.getLogger(__name__)
 
@@ -170,14 +171,17 @@ class Inputs:
     refuted: frozenset[tuple[str, str, str]] = frozenset()
     el_badry: pa.Table | None = None
     # The pairs of a point: the Gaia DR4 orbits, then the resolved X-ray
-    # binaries (`xray_binaries.system_pairs`).
+    # binaries (`xray_binaries.system_pairs`), then the resolved binary
+    # pulsars (`pulsars.binaries.pulsar_pairs`).
     orbits: pa.Table | None = None
-    # The Gaia DR4 id of each row of `orbits`, 0 for an X-ray binary. The
-    # resolver gives its key.
+    # The Gaia DR4 id of each row of `orbits`, 0 for an X-ray binary or a
+    # binary pulsar. The resolver gives its key.
     orbit_dr4_ids: np.ndarray | None = None
     # The X-ray binaries by Main_ID, the `system` of an X-ray binary row of
     # `orbits`. One that is no point is a root (`catalogue`).
     xray: dict[str, XrayBinary] = field(default_factory=dict)
+    # By ATNF J name, the binary pulsar of each binary pulsar row of `orbits`.
+    pulsars: dict[str, BinaryPulsar] = field(default_factory=dict)
     # PLANETS_INPUT rows.
     planets: pa.Table | None = None
     # The members of the star clusters: `source_id`, `cluster`.
@@ -868,28 +872,37 @@ def same_period(first: float, second: float) -> bool:
     return abs(first - second) / max(first, second) < PERIOD_TOLERANCE
 
 
-def xray_keys(
+def point_keys(
     orbits: pa.Table,
     xray: dict[str, XrayBinary],
     keys: np.ndarray,
     resolver: Resolver,
 ) -> np.ndarray:
-    """`keys` with the SIMBAD object of each X-ray binary row that SIMBAD
-    sees and Gaia does not (`xray_binaries.simbad_counterparts`), reached by
-    its oid as a tree reaches its own SIMBAD object."""
+    """`keys` with the point of each row of `orbits` that has no Gaia id: the
+    SIMBAD object of an X-ray binary that SIMBAD sees and Gaia does not
+    (`xray_binaries.simbad_counterparts`), reached by its oid as a tree
+    reaches its own SIMBAD object, and the object of a binary pulsar's ATNF
+    row, by its J name."""
     systems = orbits["system"].to_pylist()
     sources = orbits["source"].to_numpy(zero_copy_only=False)
     rows = {
-        at: str(xray[systems[at]].simbad)
+        at: (*SIMBAD_OID, str(xray[systems[at]].simbad))
         for at in np.flatnonzero(np.isin(sources, X_RAY_BINARIES)).tolist()
         if systems[at] in xray and xray[systems[at]].simbad
     }
+    rows |= {
+        at: (*ATNF_ID, systems[at])
+        for at in np.flatnonzero(sources == ATNF_PSRCAT).tolist()
+    }
     if not rows:
         return keys
-    found = resolve_ids(resolver, {SIMBAD_OID: set(rows.values())})
+    wanted: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for catalogue, release, value in rows.values():
+        wanted[(catalogue, release)].add(value)
+    found = resolve_ids(resolver, wanted)
     keys = keys.copy()
-    for at, oid in rows.items():
-        keys[at] = found.get((*SIMBAD_OID, oid), 0)
+    for at, claim in rows.items():
+        keys[at] = found.get(claim, 0)
     return keys
 
 
@@ -1013,7 +1026,7 @@ def prepare(inputs: Inputs, resolver: Resolver) -> Prepared:
     orbit_keys = np.zeros(0, np.int64)
     if inputs.orbits is not None:
         orbit_keys, _ = pair_keys(inputs.orbits, resolver)
-        orbit_keys = xray_keys(inputs.orbits, inputs.xray, orbit_keys, resolver)
+        orbit_keys = point_keys(inputs.orbits, inputs.xray, orbit_keys, resolver)
     close = close_type_keys(inputs.simbad_index, resolver)
 
     wanted_keys = {k for items in found.values() for row in items for k, _ in row}

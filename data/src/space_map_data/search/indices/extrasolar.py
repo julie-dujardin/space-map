@@ -50,12 +50,17 @@ from typing import Any
 from space_map_data.constants.categories import (
     PLANETARY_SYSTEMS_SLUG,
     STAR_SYSTEMS_SLUG,
+    STARS_SLUG,
 )
 from space_map_data.export.extrasolar.build import served
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.groups.planet_family import PAGES as PLANET_PAGES
 from space_map_data.export.groups.planet_family import measured_diameter_km
-from space_map_data.export.groups.star_family import star_pages
+from space_map_data.export.groups.star_family import (
+    SUFFIXES,
+    served_families,
+    star_pages,
+)
 from space_map_data.export.groups.star_lineup import drawable_star_radii
 from space_map_data.export.objects.stars import (
     GALAXY_GROUP_TYPE,
@@ -234,18 +239,24 @@ def _add_class_facts(
             rows = reader.rows(SYSTEM.slug, sorted(systems), ["stars"])
             for id_, row in rows.items():
                 systems[id_]["star_count"] = row["stars"]
-            bits = [entry["slug"] for entry in reader.metadata["families"]]
-            columns = ["families", "families_estimated"]
-            rows = reader.rows(METADATA.slug, sorted(singles), columns)
+            listed = served_families(reader.metadata)
+            columns = sorted(
+                {f["column"] + suffix for f in listed for suffix in SUFFIXES}
+            )
+            rows = reader.rows(METADATA.slug, sorted(singles | systems), columns)
             for id_, row in rows.items():
-                mask = row["families"] | row["families_estimated"]
-                doc = singles[id_]
-                doc["classes"] = [
-                    doc["object"]["type"],
-                    *star_pages(
-                        family for bit, family in enumerate(bits) if mask >> bit & 1
-                    ),
-                ]
+                pages = star_pages(
+                    f["slug"]
+                    for f in listed
+                    if any(
+                        row[f["column"] + suffix] >> f["bit"] & 1 for suffix in SUFFIXES
+                    )
+                )
+                if id_ in singles:
+                    singles[id_]["classes"] = [singles[id_]["object"]["type"], *pages]
+                else:
+                    # A system is no star of the Stars page.
+                    systems[id_]["classes"] += [p for p in pages if p != STARS_SLUG]
     hosted = Counter(
         doc["planet"]["host_id"]
         for doc in planets.values()

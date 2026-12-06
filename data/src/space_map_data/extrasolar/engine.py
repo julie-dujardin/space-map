@@ -46,7 +46,8 @@ registry and the earlier passes, the neighbouring regions included:
    rows never match an object that holds an id of one. A row never matches
    an object that its `match_exclude` names.
 4. A row that is still free becomes a new object of the run. A row with
-   `mint` false gets an ID only when a minting row joins its object.
+   `mint` false gets an ID only when a minting row joins its object, or when
+   a source mints the object by its key (`IngestRun.mint`).
 
 A source that is not permanent, such as Wikidata, adds data to the objects
 that its claims reach, and does nothing else: it never mints, never matches by
@@ -881,7 +882,8 @@ class IngestRun:
         self.sources: dict[str, Source] = {}
         self.unions: list[_Union] = []
         self.union_catalogues: dict[int, set[tuple[str, str]]] = {}
-        # Run keys that a minting row joined after their own pass.
+        # Keys that a minting row joined after their own pass, or that `mint`
+        # gives an ID.
         self.mintable_joins: set[int] = set()
         self.conflicts = Tally("conflicts")
         # Claims that moved to the object of the row that makes them.
@@ -1696,6 +1698,12 @@ class IngestRun:
                     )
                     parts.append(found.filter(pc.is_in(found[KEY], here)))
         return pa.concat_tables(parts)
+
+    def mint(self, keys: Iterable[int]) -> None:
+        """Give the objects of `keys` an ID at the commit, as a minting row
+        that joins them does. A source uses it for an object that a pass
+        before its own reads as an ID."""
+        self.mintable_joins.update(keys)
 
     def unminted(self) -> np.ndarray:
         """The objects so far, as `objects` gives them, that no minting row

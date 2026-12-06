@@ -7,7 +7,8 @@
   is no value, a guess has no error.
 - The new pulsars of the FAST GPPS survey (Han et al. 2021), from its web
   page: the survey's number, the J name, a beam position with no error, P
-  and DM. The number is the key: the page gives a few names to two pulsars. Their YMW16 distances
+  and DM. The number is the key: the page gives a few names to two pulsars.
+  A P of nines only (99.9999, 9.99999) stands for none. Their YMW16 distances
   (Yao, Manchester & Wang 2017) come from `scripts/gpps_ymw16_distances.py`,
   which runs pygedm in its own venv (YMW16_COMMAND) after each download of
   the page.
@@ -70,6 +71,8 @@ _GPPS_ROW = re.compile(
     r"\s*<td[^>]*><!--DEC-->(?P<dec>[^<]*)</td>",
     re.DOTALL,
 )
+# The characters of a GPPS placeholder period.
+_NINES = frozenset("9.")
 _FREIRE_NAME = re.compile(r"\s*(?P<name>J\d{4}[+-]\d{2,4}[A-Za-z]*)\s")
 # Baumgardt's columns: name, RA, Dec, R_Sun, ΔR_Sun and, 19th, the tidal radius.
 _RT_COLUMN = 18
@@ -166,7 +169,7 @@ class GppsPulsar:
     name: str
     ra: float
     dec: float
-    period: float
+    period: float | None
     dm: float | None
 
 
@@ -181,6 +184,7 @@ def read_gpps(path: Path = GPPS_FILE) -> list[GppsPulsar]:
     """The pulsars of the GPPS page, in its order."""
     text = path.read_text(encoding="utf-8", errors="replace")
     found = []
+    placeholders = 0
     for row in _GPPS_ROW.finditer(text):
         name = html.unescape(row["name"]).strip()
         try:
@@ -193,9 +197,16 @@ def read_gpps(path: Path = GPPS_FILE) -> list[GppsPulsar]:
         if period is None:
             logger.warning("GPPS: %s has no period: %r", name, row["period"])
             continue
+        if set(row["period"].strip()) <= _NINES:
+            placeholders += 1
+            period = None
         number = row["number"].strip()
         found.append(GppsPulsar(number, name, ra, dec, period, _number(row["dm"])))
-    logger.info("GPPS: %d pulsars", len(found))
+    logger.info(
+        "GPPS: %d pulsars, %d with a placeholder period, stored as none",
+        len(found),
+        placeholders,
+    )
     return found
 
 

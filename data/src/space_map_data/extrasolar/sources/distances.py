@@ -66,6 +66,7 @@ from space_map_data.extrasolar.match import PositionMatcher
 from space_map_data.extrasolar.sky import to_gaia_epoch
 from space_map_data.extrasolar.sources.hipparcos import claim_lists
 from space_map_data.extrasolar.sources.simbad import SimbadList
+from space_map_data.utils.arrays import find_sorted
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 logger = logging.getLogger(__name__)
@@ -153,10 +154,14 @@ MAX_PM_CHI2 = 9.21
 
 @dataclass(frozen=True)
 class StoredGaia:
-    """The Gaia DR3 stars that the ingest stores: those that a DR4 row claims,
-    and the weak named rows."""
+    """The Gaia DR3 stars that the ingest stores: those that a DR4 row or a
+    SIMBAD row claims, and the weak named rows. A fast-moving star often has no
+    certain DR4 match, so no DR4 row claims its DR3 id. Its SIMBAD row then
+    keeps its ID."""
 
     named: np.ndarray
+    # The DR3 ids that a SIMBAD row claims, sorted.
+    simbad: np.ndarray
     # Whether a positionable DR4 row claims each DR3 id.
     positioned: Callable[[np.ndarray], np.ndarray]
     # Whether that DR4 row fails the cut against spurious stars.
@@ -166,13 +171,17 @@ class StoredGaia:
 
     def holds(self, ids: np.ndarray) -> np.ndarray:
         """Whether the ingest stores each id."""
-        return self.positioned(ids) | self.weak(ids) | np.isin(ids, self.named)
+        return (
+            self.positioned(ids)
+            | self.weak(ids)
+            | np.isin(ids, self.named)
+            | (find_sorted(self.simbad, ids) >= 0)
+        )
 
 
-def stored_claims(rows: pa.Table, stored: StoredGaia, name: str) -> pa.Table:
-    """The rows that claim no Gaia DR3 id, and the rows whose Gaia DR3 star the
-    ingest stores."""
-    claimed = np.array(
+def dr3_claims(rows: pa.Table) -> np.ndarray:
+    """The Gaia DR3 id that each pass row claims first, else 0."""
+    return np.array(
         [
             int(c[0]["catalogue_id"])
             if c and (c[0]["catalogue"], c[0]["release"]) == GAIA_DR3
@@ -181,6 +190,12 @@ def stored_claims(rows: pa.Table, stored: StoredGaia, name: str) -> pa.Table:
         ],
         np.int64,
     )
+
+
+def stored_claims(rows: pa.Table, stored: StoredGaia, name: str) -> pa.Table:
+    """The rows that claim no Gaia DR3 id, and the rows whose Gaia DR3 star the
+    ingest stores."""
+    claimed = dr3_claims(rows)
     keep = claimed == 0
     keep[~keep] = stored.holds(claimed[~keep])
     logger.info(

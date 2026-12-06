@@ -16,7 +16,7 @@ from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.groups.star_lineup import drawable_star_radii
 from space_map_data.extrasolar.systems import drawn
-from space_map_data.search.indices import objects
+from space_map_data.search.indices import extrasolar, objects
 from space_map_data.search.indices.catalog import CATALOG_INDEX
 from space_map_data.search.indices.extrasolar import (
     _add_class_facts,
@@ -503,6 +503,43 @@ class TestGalaxy:
         ]
         _add_class_facts(docs, {}, tmp_path)
         assert [doc["classes"] for doc in docs] == [["star_cluster"], ["galaxy_group"]]
+
+
+class FakeReader:
+    """An export of a neutron star (1) and an X-ray binary system (2) with
+    compact families only."""
+
+    def __init__(self, root):
+        self.metadata = {
+            "families": [{"slug": "classification"}],
+            "compact_families": [{"slug": "compact-object"}, {"slug": "x-ray-binary"}],
+        }
+
+    @staticmethod
+    def rows(slug, ids, columns):
+        if slug == "system":
+            return {2: {"stars": 2}}
+        empty = dict.fromkeys(columns, 0)
+        return {id_: empty | {"compact_families": 0b10} for id_ in ids}
+
+
+def test_a_compact_object_and_its_system_are_on_their_family_pages(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(extrasolar, "ExportReader", FakeReader)
+    root = tmp_path / "v1" / "x"
+    root.mkdir(parents=True)
+    (root / "metadata.json").write_text("{}")
+    docs: list[dict] = [
+        {"id": "x-1", "object": {"type": "neutron_star"}},
+        {"id": "x-2", "object": {"type": "binary_star"}},
+    ]
+    _add_class_facts(docs, {}, tmp_path)
+    compact = ["star-x-ray-binary", "star-compact-object"]
+    assert docs[0]["classes"][0] == "neutron_star"
+    assert set(docs[0]["classes"][1:]) == set(compact)
+    assert docs[1]["classes"][:2] == ["binary_star", STAR_SYSTEMS_SLUG]
+    assert set(docs[1]["classes"][2:]) == set(compact)
 
 
 class TestDesignations:

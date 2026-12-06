@@ -25,7 +25,7 @@ from space_map_data.constants.stars.disk_axes import Axis, Kind
 from space_map_data.download.cds import README
 from space_map_data.extrasolar import stars
 from space_map_data.extrasolar.engine import IngestRun
-from space_map_data.extrasolar.placement import placement, star_distance
+from space_map_data.extrasolar.placement import GEOMETRIC, placement, star_distance
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import xray_binaries as xrb
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
@@ -200,31 +200,98 @@ class TestCatalogueValues:
     def test_the_smallest_relative_error_wins(self):
         row = fortin(Other_Distance=8.0, Other_Distance_err=2.0, Other_Distance_flag=0)
         found, catalogue = xrb._distance(
-            FORTIN_LMXB, row, watchdog("A", distance=(2.0, 0.2)), None
+            FORTIN_LMXB, row, watchdog("A", distance=xrb.Quoted(2.0, 0.2, 0.2)), None
         )
         assert catalogue == "watchdog"
-        assert found == pytest.approx((2000.0, 1800.0, 2200.0))
+        assert found is not None and found.method is None
+        assert found.columns == pytest.approx((2000.0, 1800.0, 2200.0))
 
     def test_an_assumed_distance_is_left_out(self):
         row = fortin(Other_Distance=8.0, Other_Distance_err=2.0, Other_Distance_flag=2)
         assert xrb._distance(FORTIN_LMXB, row, None, None) == (None, None)
 
     @pytest.mark.parametrize("error", [-1.0, -99.0, 0.0, None])
-    def test_a_distance_with_no_error_comes_last_with_no_bounds(self, error):
+    def test_a_distance_with_no_error_is_an_estimate_with_no_bounds(self, error):
         """Fortin's -1 and -99, and the high-mass catalogue's 0, are no
-        error."""
+        error. A measure comes first, however wide."""
         row = fortin(
             Other_Distance=8.0, Other_Distance_err=error, Other_Distance_flag=0
         )
-        assert xrb._distance(FORTIN_LMXB, row, None, None) == (
-            (8000.0, None, None),
+        found, catalogue = xrb._distance(FORTIN_LMXB, row, None, None)
+        assert (found, catalogue) == (
+            xrb.Quoted(8.0, None, None, xrb.ESTIMATE),
             FORTIN_LMXB,
         )
+        assert found is not None and found.columns == (8000.0, None, None)
         found, catalogue = xrb._distance(
-            FORTIN_LMXB, row, watchdog("A", distance=(2.0, 1.5)), None
+            FORTIN_LMXB, row, watchdog("A", distance=xrb.Quoted(2.0, 1.5, 1.5)), None
         )
         assert catalogue == "watchdog"
-        assert found == pytest.approx((2000.0, 500.0, 3500.0))
+        assert found is not None
+        assert found.columns == pytest.approx((2000.0, 500.0, 3500.0))
+
+    def test_an_approximate_value_comes_after_a_measure(self):
+        approximate = blackcat(False, distance=xrb._quoted(6.0, 0.1, 0.1, True))
+        measured = watchdog("A", distance=xrb.Quoted(3.0, 2.0, 2.0))
+        found, catalogue = xrb._distance(FORTIN_LMXB, fortin(), measured, approximate)
+        assert catalogue == "watchdog"
+        found, catalogue = xrb._distance(FORTIN_LMXB, fortin(), None, approximate)
+        assert catalogue == "blackcat"
+        assert found == xrb.Quoted(6.0, 0.1, 0.1, xrb.ESTIMATE)
+
+    @pytest.mark.parametrize("name", ["Gaia_Distance", "Distance"])
+    def test_fortins_gaia_distance_comes_last(self, name):
+        """The low-mass catalogue's `Gaia_Distance` and the high-mass one's
+        `Distance` are in pc, the lower error negative. They count only for a
+        row that names its Gaia star."""
+        values = {name: 3401.0, f"{name}_err_lo": -171.0, f"{name}_err_up": 186.0}
+        found, catalogue = xrb._distance(
+            FORTIN_HMXB, fortin(Gaia_ID=5, **values), None, None
+        )
+        assert catalogue == FORTIN_HMXB
+        assert found is not None and found.method == GEOMETRIC
+        assert found.columns == pytest.approx((3401.0, 3230.0, 3587.0))
+        estimate = watchdog("A", distance=xrb._quoted(8.0, None, None))
+        _, catalogue = xrb._distance(
+            FORTIN_HMXB, fortin(Gaia_ID=5, **values), estimate, None
+        )
+        assert catalogue == "watchdog"
+        assert xrb._distance(FORTIN_HMXB, fortin(**values), None, None) == (None, None)
+
+    def test_the_online_cells(self):
+        """Lines and slashes part alternatives. A "~" makes an estimate. A
+        limit, a wide range, a range with no positive middle or a text is
+        none."""
+        cases = {
+            ("3.46+2.18-1.03/ 2.96±0.33",): xrb.Quoted(2.96, 0.33, 0.33),
+            ("7.5+1.8-1.4",): xrb.Quoted(7.5, 1.4, 1.8),
+            ("6", "0.73±0.03"): xrb.Quoted(0.73, 0.03, 0.03),
+            (">3 / 2.2+0.5-0.6",): xrb.Quoted(2.2, 0.6, 0.5),
+            ("∼10.5",): xrb.Quoted(10.5, None, None, xrb.ESTIMATE),
+            ("~2.2±0.2",): xrb.Quoted(2.2, 0.2, 0.2, xrb.ESTIMATE),
+            ("∼7.5+1.8-1.4",): xrb.Quoted(7.5, 1.4, 1.8, xrb.ESTIMATE),
+            ("0-0",): None,
+            ("≥6 / >2.29",): None,
+            ("4.7-11.5",): None,
+            ("4.0-5.0",): xrb.Quoted(4.5, 0.5, 0.5, xrb.ESTIMATE),
+            ("1 pc of Sgr A*",): None,
+            ("",): None,
+        }
+        for cell, expected in cases.items():
+            assert xrb._online_distance(list(cell)) == expected, cell
+
+    @pytest.mark.parametrize(
+        ("low", "high", "placed"), [(3.0, 3.9, True), (2.8, 4.3, False)]
+    )
+    def test_a_range_places_at_its_middle_when_narrow(self, low, high, placed):
+        """(max − min)/middle ≤ 30%, as for a pulsar's bounds: an estimate
+        whose ends are its bounds."""
+        found = xrb._range(low, high)
+        if not placed:
+            assert found is None
+            return
+        assert found is not None and found.method == xrb.ESTIMATE
+        assert found.columns == pytest.approx((3450.0, 3000.0, 3900.0))
 
     @pytest.mark.parametrize("error", [-1.0, -99.0])
     def test_a_mass_and_a_period_with_no_error(self, error):
@@ -472,6 +539,69 @@ class TestRows:
         )
 
 
+class TestDesignation:
+    """A Fortin row lies at the position of its Main_ID's arcsecond J2000
+    designation when its own position is far from it: Fortin puts
+    2CXO J174445.4-295045 at 1E 1740.7-2942, 12′ away."""
+
+    MISPLACED = fortin(
+        Main_ID="2CXO J174445.4-295045",
+        Popular_ID="XMMU J174445.5-295044",
+        best_ID="4XMM J174354.8-294443",
+        Compact="NS",
+        Gaia_ID=5,
+        Gaia_flag=1,
+        PosErr=6e-5,
+        RAdeg=265.978478,
+        DEdeg=-29.745278,
+    )
+    HIGH = fortin(
+        Main_ID="1E 1740.7-2942",
+        best_ID="4XMM J174354.8-294443",
+        Compact="BH",
+        RAdeg=265.978478,
+        DEdeg=-29.745278,
+    )
+
+    def test_the_designations(self):
+        assert xrb._designated("2CXO J174445.4-295045") == pytest.approx(
+            (15 * (17 + 44 / 60 + 45.4 / 3600), -(29 + 50 / 60 + 45 / 3600))
+        )
+        assert xrb._designated("2MASS J17325067-2730015") == pytest.approx(
+            (15 * (17 + 32 / 60 + 50.67 / 3600), -(27 + 30 / 60 + 1.5 / 3600))
+        )
+        for coarse in ("IGR J17407-2808", "MAXI J1810-222", "1E 1740.7-2942"):
+            assert xrb._designated(coarse) is None
+
+    def test_a_row_far_from_its_designation_moves_there(self):
+        counts: Counter = Counter()
+        row = xrb._placed(self.MISPLACED, counts)
+        assert (row["RAdeg"], row["DEdeg"]) == xrb._designated(row["Main_ID"])
+        assert (row["PosErr"], row["Gaia_ID"], row["Gaia_flag"], row["best_ID"]) == (
+            None,
+            0,
+            None,
+            None,
+        )
+        assert counts["rows at the position of their Main_ID, not their own"] == 1
+        near = fortin(Main_ID="SWIFT J174540.7-290015", RAdeg=266.42, DEdeg=-29.0)
+        assert xrb._placed(near, counts) is near
+
+    def test_the_binary_at_its_position_keeps_its_row_and_black_hole(self):
+        black_hole = watchdog("B", names=["1E 1740.7-2942"], ra=265.9785, dec=-29.7453)
+        found = xrb.read_xray_binaries(
+            lmxb=[self.MISPLACED],
+            hmxb=[self.HIGH],
+            watchdog=[black_hole],
+            blackcat=[],
+        )
+        low, high = found.rows
+        assert (low.name, low.gaia) == ("XMMU J174445.5-295044", 0)
+        assert low.compact.kind != "black hole"
+        assert (high.name, high.compact.kind) == ("1E 1740.7-2942", "black hole")
+        assert "watchdog" in {item["source"] for item in high.compact.evidence}
+
+
 class TestLoneBlackHoles:
     """A Galactic black hole of WATCHDOG or BlackCAT that joins no Fortin row
     is a binary of its own catalogue; a Magellanic one waits for galaxies."""
@@ -485,7 +615,7 @@ class TestLoneBlackHoles:
                 watchdog("C", names=["IGR J18175-1530", "XTE J1817-155"], ra=274.39),
                 watchdog(
                     "A", names=["4U 0538-641", "LMC X-3"], ra=84.73, dec=-64.08,
-                    distance=(48.1, 2.2),
+                    distance=xrb.Quoted(48.1, 2.2, 2.2),
                 ),
             ],
             blackcat=[
@@ -582,6 +712,20 @@ class TestSimbad:
         assert found.rows[2].simbad == 0
         assert found.counts[f"{FORTIN_LMXB}: systems of their own"] == 1
 
+    def test_within_the_simbad_position_error(self):
+        """SIMBAD puts 1E 1740.7-2942 1.9″ from Fortin, with an error of 5″."""
+        arcsec = 1 / 3600
+        stars = simbad_list((5, "2E 3938", 10.0, 20.0 + 1.9 * arcsec, None))
+        positions = {"5": (10.0, 20.0 + 1.9 * arcsec)}
+        found = xrb.simbad_counterparts(binaries(), stars, positions)
+        assert found.rows[2].simbad == 0
+        stars.objects[5].row = {"coo_err_maj": "5000.0"}
+        found = xrb.simbad_counterparts(binaries(), stars, positions)
+        assert found.rows[2].simbad == 5
+        stars.objects[5].row = {"coo_err_maj": "600000.0"}
+        far = {"5": (10.0, 20.0 + 31 * arcsec)}
+        assert xrb.simbad_counterparts(binaries(), stars, far).rows[2].simbad == 0
+
     def test_only_a_row_of_the_run_and_not_a_seen_binarys_star(self):
         """The Gaia-seen GRO J0422+32's star is no other binary's."""
         assert self.found((99, "MAXI J1305-704", 10.0, 20.0, None)).rows[2].simbad == 0
@@ -647,6 +791,22 @@ class TestCounterparts:
 
     def test_a_star_too_far(self):
         assert self.kept(near((11, 2.1))) == 0
+
+    def test_a_dropped_star_takes_its_gaia_distance_with_it(self):
+        values = {"Gaia_Distance": 3401.0, "Gaia_Distance_err_lo": -171.0}
+        one = xrb.read_xray_binaries(
+            lmxb=[fortin(Main_ID="A", Gaia_ID=11, **values)],
+            hmxb=[],
+            watchdog=[],
+            blackcat=[],
+        )
+        (kept,) = xrb.keep_counterparts(one, {0: near((11, 0.3))}).rows
+        assert kept.distance is not None
+        assert kept.distance[0] == pytest.approx(3401.0)
+        assert kept.distance_method == GEOMETRIC
+        (dropped,) = xrb.keep_counterparts(one, {0: near((12, 0.2))}).rows
+        assert (dropped.distance, dropped.distance_method) == (None, None)
+        assert dropped.facts["distance_catalogue"] is None
 
     def test_the_counts(self):
         found = xrb.keep_counterparts(binaries(), {0: near((172650748928103552, 0.1))})
@@ -838,7 +998,7 @@ class TestOnlineBlackcat:
         assert (swift["ra"], swift["dec"]) == pytest.approx(
             (261.930458, -16.205342), abs=1e-6
         )
-        assert swift["distance"] == (3.4, 0.3)
+        assert swift["distance"] == xrb.Quoted(3.4, 0.3, 0.3)
         assert swift["peak_flux"] == 1.65e-07
         assert swift["outburst"] == {"mag": 12.57, "error": 0.01, "band": "i'"}
         assert swift["quiescent"] == {"mag": 19.41, "error": 0.2, "band": "i"}
@@ -857,7 +1017,7 @@ class TestOnlineBlackcat:
                 ra=196.73,
                 dec=-70.45,
                 year=2012,
-                distance=(7.5, 1.6),
+                distance=xrb.Quoted(7.5, 1.6, 1.6),
                 reddening=red,
             ),
             # Only in the paper's table of photometry: no position.
@@ -878,10 +1038,10 @@ class TestOnlineBlackcat:
         assert maxi["dynamical"] is True
         assert (maxi["ra"], maxi["year"]) == (pytest.approx(196.730417), 2012)
         # The online distance is a limit: the paper's measurement stays.
-        assert maxi["distance"] == (7.5, 1.6)
+        assert maxi["distance"] == xrb.Quoted(7.5, 1.6, 1.6)
         assert maxi["reddening"] == red
         assert swift["names"] == ["SWIFT J1727.8-1613", "Swift J1727.8-1613"]
-        assert swift["distance"] == (3.4, 0.3)
+        assert swift["distance"] == xrb.Quoted(3.4, 0.3, 0.3)
         # The online magnitude comes before the paper's.
         assert swift["quiescent"] == {"mag": 19.41, "error": 0.2, "band": "i"}
         assert swift["reddening"] == red
@@ -1054,7 +1214,7 @@ class TestDiskFacts:
         a0620, grs, gx, v4641 = rows
         assert a0620["names"] == ["3A 0620-003", "N. Mon 1975", "V616 Mon"]
         assert (a0620["dynamical"], a0620["year"]) == (True, 1975)
-        assert a0620["distance"] == (1.06, 0.12)
+        assert a0620["distance"] == xrb.Quoted(1.06, 0.12, 0.12)
         assert a0620["outburst"] == {"mag": 11.12, "error": None, "band": "V"}
         assert a0620["quiescent"] == {"mag": 17.12, "error": 0.04, "band": "R"}
         assert a0620["reddening"] == (0.35, None, None)
@@ -1310,6 +1470,21 @@ class TestRootOfItsOwn:
         assert root["distance_method"] == "system-catalogue"
         assert root["distance_sources"] == [FORTIN_LMXB]
 
+    def test_an_estimate(self):
+        row = fortin(
+            Main_ID="MAXI J1305-704",
+            Compact="BH",
+            Other_Distance=7.5,
+            Other_Distance_flag=0,
+        )
+        found = xrb.read_xray_binaries(lmxb=[row], hmxb=[], watchdog=[], blackcat=[])
+        systems = build(
+            Inputs(xray={"MAXI J1305-704": found.rows[0]}), FakeResolver({}, [])
+        )
+        (root,) = systems.nodes.to_pylist()
+        assert root["distance"] == pytest.approx(7500.0)
+        assert root["distance_method"] == "system-estimate"
+
 
 class TestIngest:
     """An ingest: a binary whose counterpart is the one Gaia star there is
@@ -1355,7 +1530,7 @@ class TestIngest:
         with IngestRun.start(root, root / "backup") as run:
             run.add(GAIA_DR4, [gaia_rows(run, stars)])
             found = xrb.read_xray_binaries(lmxb=rows, hmxb=[], watchdog=[], blackcat=[])
-            found = xrb.keep_counterparts(found, xrb.gaia_near(run, found))
+            found = xrb.gaia_counterparts(run, found)
             pairs, held = xrb.system_pairs(found)
             inputs = Inputs(
                 orbits=pairs,
@@ -1392,6 +1567,53 @@ class TestIngest:
         system = {row["id"]: row for row in table(registry, SYSTEM.slug).to_pylist()}
         assert system[binary]["primary"] is None
         assert (system[binary]["ra"], system[binary]["dec"]) == (200.0, -20.0)
+
+    def test_a_counterpart_that_fails_the_dr4_cut(self, tmp_path):
+        """A DR4 row that fails the cut mints by the binary's row, as
+        IGR J22014+6034's star (RUWE 3.5). Its point holds the pair."""
+        seen = source_id(200.0, -20.0, 1)
+        stars = {seen: (200.0, -20.0 + 0.3 / 3600, 12.0, 0.5, 0.0)}
+        rows = [
+            fortin(Main_ID="Seen", Gaia_ID=seen, RAdeg=200.0, DEdeg=-20.0, Compact="BH")
+        ]
+        root = tmp_path / "registry"
+        counts = self.ingest(root, stars, rows)
+        assert counts[f"{FORTIN_LMXB}: seen by Gaia"] == 1
+        assert counts[f"{FORTIN_LMXB}: Gaia counterparts that the binary mints"] == 1
+        registry = Registry(root)
+        (star,) = registry.lookup("gaia", "dr3", [str(seen)]).tolist()
+        assert table(registry, X_RAY_BINARY.slug)["id"].to_pylist() == [star]
+        assert table(registry, POINT_SOURCE.slug)["id"].to_pylist() == [star]
+        system = table(registry, SYSTEM.slug).to_pylist()
+        held = [row for row in system if row["parent"] == star]
+        assert len(held) == 2
+
+    def test_the_point_votes_with_its_catalogue_distance(self, tmp_path):
+        """The binaries' pass comes after the systems, which take the
+        catalogue distance from the binary: the point's System row and its
+        held stars have it, and its Point source row has its method."""
+        seen = source_id(200.0, -20.0, 1)
+        stars = {seen: (200.0, -20.0 + 0.3 / 3600, 12.0, 0.5, 1.0)}
+        rows = [
+            fortin(
+                Main_ID="Seen",
+                Gaia_ID=seen,
+                RAdeg=200.0,
+                DEdeg=-20.0,
+                Compact="BH",
+                Other_Distance=8.0,
+                Other_Distance_flag=0,
+            )
+        ]
+        root = tmp_path / "registry"
+        self.ingest(root, stars, rows)
+        registry = Registry(root)
+        (star,) = registry.lookup("gaia", "dr3", [str(seen)]).tolist()
+        system = table(registry, SYSTEM.slug).to_pylist()
+        mine = [row for row in system if star in (row["id"], row["parent"])]
+        assert [row["distance"] for row in mine] == pytest.approx([8000.0] * 3)
+        (point,) = table(registry, POINT_SOURCE.slug).to_pylist()
+        assert (point["distance"], point["distance_method"]) == (8000.0, "estimate")
 
     def test_the_counterparts(self, tmp_path):
         _, counts = self.registry(tmp_path)

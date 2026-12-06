@@ -41,11 +41,10 @@ def table(*rows: dict) -> pa.Table:
 
 
 def chosen(
-    row: dict, masks: int = 0, transits: bool = False
+    row: dict, family: str | None = None, transits: bool = False
 ) -> tuple[float | None, str | None]:
-    size, source = star_radius(
-        table(row), np.array([masks], np.uint64), np.array([transits])
-    )
+    masks = families.BIT[family] if family else families.NONE
+    size, source = star_radius(table(row), masks[None], np.array([transits]))
     return size[0].as_py(), source[0].as_py()
 
 
@@ -159,14 +158,13 @@ class TestTransitHosts:
         assert chosen(row, transits=True) == (pytest.approx(0.8), "literature")
 
     def test_a_transit_pulsar_takes_no_catalogue_radius(self) -> None:
-        pulsar = int(families.BIT["neutron-star"])
         row = {"host_radius": 1.4e-5, "host_radius_source": OEC}
-        assert chosen(row, pulsar, transits=True) == (None, None)
+        assert chosen(row, "neutron-star", transits=True) == (None, None)
 
 
 class TestCompactStars:
     def test_gaia_says_nothing_of_a_white_dwarf(self) -> None:
-        dwarf = int(families.BIT["white-dwarf"])
+        dwarf = "white-dwarf"
         assert chosen({"radius_flame": 4.0}, dwarf) == (None, None)
         assert chosen({"radius_flame_spec": 4.0}, dwarf) == (None, None)
         row = {"host_radius": 0.0131, "host_radius_source": ARCHIVE}
@@ -174,9 +172,8 @@ class TestCompactStars:
 
     def test_a_pulsar_takes_no_catalogue_radius(self) -> None:
         """OEC gives PSR B1257+12 the 10 km of a model neutron star."""
-        pulsar = int(families.BIT["neutron-star"])
         row = {"host_radius": 1.4e-5, "host_radius_source": OEC, "radius_flame": 1.0}
-        assert chosen(row, pulsar) == (None, None)
+        assert chosen(row, "neutron-star") == (None, None)
 
 
 class TestHeldStars:

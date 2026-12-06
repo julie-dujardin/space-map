@@ -12,7 +12,7 @@ from space_map_data.download.providers.stars.wikidata_stars import (
     GAIA_PIXEL_LEVEL,
     GAIA_PIXEL_SHIFT,
 )
-from space_map_data.extrasolar import families, sky
+from space_map_data.extrasolar import families, placement, sky
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.ids import CELL_MASK, table_of
 from space_map_data.extrasolar.interiors import table as interiors
@@ -34,7 +34,13 @@ from space_map_data.extrasolar.tables import (
 from tests.extrasolar.conftest import table_rows
 from tests.extrasolar.test_distances import cds_file, readme, stored_gaia
 from tests.extrasolar.test_simbad import NO_BEST
-from tests.extrasolar.test_stars import at, dr4_rows, gaia_star, gaia_stars
+from tests.extrasolar.test_stars import (
+    at,
+    dr4_rows,
+    failing,
+    gaia_star,
+    gaia_stars,
+)
 
 MAIN_FIELDS = [
     ("GaiaEDR3", "I19"),
@@ -266,8 +272,15 @@ class TestEngineRows:
         assert pwd[1] == (pytest.approx(0.95),)
         assert pwd[8] == (None,)
         assert set(rows.column_names) >= set(white_dwarfs.FIT_COLUMNS)
-        assert rows["mint"].to_pylist() == [False] * rows.num_rows
-        assert rows["catalogue_id"].null_count == rows.num_rows
+        # The rows that confirm a white dwarf mint, with their id as a label.
+        assert by_star(rows, "mint", "catalogue_id") == {
+            1: (True, "1"),
+            2: (False, None),
+            3: (False, None),
+            6: (False, None),
+            8: (True, "8"),
+            11: (True, "11"),
+        }
 
     def test_only_white_dwarfs_and_candidates_have_rows(self, passes):
         # 4 and 5: a spectrum that shows no white dwarf alone, whatever the
@@ -287,9 +300,11 @@ class TestEngineRows:
             3: ("DA", "confirmed", "white dwarf"),
             13: ("DB", "confirmed", "white dwarf"),
         }
+        assert by_star(passes[OBRIEN.name], "mint") == {6: (True,)}
         rows = passes[VINCENT.name]
         assert by_star(rows, "spectral_class") == {1: ("DB",), 2: ("DB:",)}
         assert "class_basis" not in rows.column_names
+        assert not any(rows["mint"].to_pylist())
 
     def test_positions_are_the_gaia_pixels(self, passes):
         rows = passes[GENTILE_FUSILLO.name]
@@ -328,7 +343,7 @@ class TestWhiteDwarfPasses:
             for source, rows in white_dwarfs.engine_rows(stored, **paths):
                 run.add(source, [rows])
             result = run.commit()
-        # The white-dwarf rows mint nothing.
+        # The white-dwarf rows mint no star of their own.
         assert result.entry["counts"]["minted"] == 3
         meta = {r["id"]: r for r in table_rows(root, METADATA.slug).to_pylist()}
         of = {
@@ -374,7 +389,7 @@ class TestWhiteDwarfPasses:
         # The confirmed white dwarf's family is published, the candidate's
         # estimated.
         registry = Registry(root)
-        white_dwarf = int(families.BIT["white-dwarf"])
+        column, white_dwarf = families.column_bit("white-dwarf")
         found = {}
         for region in sorted(
             {region_of(of[i]["id"] & CELL_MASK) for i in ids.values()}
@@ -382,11 +397,55 @@ class TestWhiteDwarfPasses:
             _, masks = interiors._read(registry, region)
             for row in masks.to_pylist():
                 found[row["id"]] = (
-                    bool(row["families"] & white_dwarf),
-                    bool(row["families_estimated"] & white_dwarf),
+                    bool(row[column] & white_dwarf),
+                    bool(row[f"{column}_estimated"] & white_dwarf),
                 )
         assert [found[of[ids[n]]["id"]] for n in p] == [
             (True, False),
             (False, True),
             (False, False),
         ]
+
+    def test_a_confirmed_white_dwarf_whose_dr4_row_never_mints(self, tmp_path):
+        """A spectrum gives the star an ID; a candidate's star stays without
+        one. Both DR4 rows fail the cut against spurious stars."""
+        root = tmp_path / "root"
+        p = {n: at(120 * n) for n in (1, 2)}
+        ids = {n: gaia_id(*p[n], n) for n in p}
+        stars = failing(
+            gaia_stars([gaia_star(ids[n], *p[n], 15.0) for n in p]), list(ids.values())
+        )
+        paths = write_catalogues(
+            tmp_path / "downloads",
+            fits=[fit(ids[1], 0.95), fit(ids[2], 0.9)],
+            sdss=[(ids[1], 30, "DA")],
+            obrien=[],
+            desi=[],
+            vincent=[],
+        )
+        stored = stored_gaia({ids[n]: True for n in p})
+        with IngestRun.start(root, root / "backup") as run:
+            run.add(GAIA_DR4, [dr4_rows(stars, NO_BEST)])
+            for source, rows in white_dwarfs.engine_rows(stored, **paths):
+                run.add(source, [rows])
+            result = run.commit()
+        assert result.entry["counts"]["minted"] == 1
+        registry = Registry(root)
+        found = registry.lookup("gaia", "dr3", [str(ids[n]) for n in p]).tolist()
+        assert found[0] != 0 and found[1] == 0
+        assert table_of(found[0]) == 1
+        (row,) = table_rows(root, WHITE_DWARF_FIT.slug).to_pylist()
+        assert (row["id"], row["class_basis"]) == (found[0], "confirmed")
+        # The label names the row in the run only.
+        assert registry.lookup("gentile-fusillo", "2021", [str(ids[1])]).tolist() == [0]
+        # The spectrum makes the star real, so its flagged parallax places it.
+        columns = ["id", *placement.COLUMNS]
+        point = placement.read_region(
+            registry, region_of(found[0] & CELL_MASK), columns
+        )
+        point = point.filter(pa.array(point["id"].to_numpy() == found[0]))
+        assert point["white_dwarf_spectrum_source"].to_pylist() == [
+            "gentile-fusillo-2021"
+        ]
+        where = placement.placement(point)
+        assert where.flagged.tolist() == where.by_suspect.tolist() == [True]

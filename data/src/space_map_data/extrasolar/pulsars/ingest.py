@@ -11,10 +11,12 @@ Every pulsar with a position mints, also one that no distance places, as a
 SIMBAD or Hipparcos star does: placement decides what renders.
 
 A McGill magnetar is the ATNF pulsar of the same position and period
-(`same_pulsar`), and then claims its J name. So does a GPPS pulsar that ATNF
-lists, by J name, as `Jhhmm±ddmm_P` or by `same_pulsar`: ATNF 2.9.0 lists
-most of them. A GPPS row takes YMW16's distance for its beam position and DM
-(`catalogues.read_gpps_ymw16`), as ATNF's DIST_DM does.
+(`same_pulsar`), and then claims its J name. A GPPS pulsar claims the J name
+of its ATNF twin: the same J name, the J name as `Jhhmm±ddmm_P`, or
+`same_pulsar`. ATNF 2.9.0 lists most GPPS pulsars. The P of an RRAT from
+single pulses is no test of a GPPS twin, and the GPPS P replaces it
+(`_loose_periods`). A GPPS row takes the YMW16 distance of its beam position
+and DM (`catalogues.read_gpps_ymw16`), as ATNF's DIST_DM does.
 
 The pulsars of the Magellanic Clouds wait for the galaxies: they are no rows.
 They are ATNF's of an EXGAL:LMC or EXGAL:SMC association, McGill's of an LMC
@@ -56,6 +58,7 @@ from space_map_data.extrasolar.pulsars.distance import (
     from_parallax,
     place,
 )
+from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources.gaia import in_ranges
 from space_map_data.extrasolar.sources.simbad import SIMBAD, UNSEEN, SimbadList
 from space_map_data.extrasolar.tables import (
@@ -89,8 +92,10 @@ BAUMGARDT = "baumgardt-globular-clusters"
 
 PULSAR, BINARY_PULSAR, MAGNETAR = "pulsar", "binary pulsar", "magnetar"
 # ATNF's type codes and associations.
-AXP, XINS, NRAD = "AXP", "XINS", "NRAD"
+AXP, XINS, NRAD, RRAT = "AXP", "XINS", "NRAD", "RRAT"
 GLOBULAR_CLUSTER, EXTRAGALACTIC = "GC:", "EXGAL:"
+# McGill's designation of a soft gamma repeater, from its bursts.
+SOFT_GAMMA_REPEATER = "SGR "
 CLOUDS = frozenset({"LMC", "SMC"})
 # The cross-match of another catalogue's pulsar to ATNF.
 MATCH_ARCMIN = 5.0
@@ -98,6 +103,8 @@ PERIOD_TOLERANCE = 1e-3
 # A magnetar spins down by about that much in a decade, so the periods of two
 # epochs differ by more.
 MAGNETAR_PERIOD_TOLERANCE = 1e-2
+# ATNF rounds the period of a beam position to as few as three digits.
+NAME_PERIOD_TOLERANCE = 1e-2
 DM_SHARE, DM_FLOOR = 0.05, 3.0
 # A pulsar can be found at twice or half its period.
 HARMONICS = (1.0, 2.0, 0.5)
@@ -123,6 +130,7 @@ SCHEMA = pa.schema(
                 "match_pmdec",
                 "match_error",
                 "claims",
+                "match_exclude",
             )
         ),
         *dict.fromkeys(
@@ -169,6 +177,12 @@ class Record:
     oid: int | None = None
     claims: list[Claim] = field(default_factory=list)
     gaia_linked: bool = False
+    # The ATNF J names of other pulsars that the pulsar's name matches.
+    others: list[str] = field(default_factory=list)
+    # The registry IDs of `others`: the pulsar never keeps one by its id.
+    exclude: list[int] = field(default_factory=list)
+    # The ATNF entry of an ATNF row.
+    entry: Pulsar | None = None
 
 
 @dataclass
@@ -298,6 +312,18 @@ def spin_down(period: float | None, derivative: float | None) -> dict[str, float
     }
 
 
+def _agrees(period: np.ndarray, at_period: float, tolerance: float) -> np.ndarray:
+    """Whether `at_period` agrees with each of `period` within `tolerance`: at
+    a harmonic, or as its inverse. A catalogue can give the frequency as the
+    period (GPPS's J1935+2200). False where `period` is NaN."""
+    with np.errstate(invalid="ignore"):
+        return np.any(
+            [np.abs(at_period * k - period) <= tolerance * period for k in HARMONICS]
+            + [np.abs(at_period * period - 1) <= tolerance],
+            axis=0,
+        )
+
+
 def same_pulsar(
     ra: np.ndarray,
     dec: np.ndarray,
@@ -305,27 +331,48 @@ def same_pulsar(
     dm: np.ndarray,
     found: tuple[float, float, float | None, float | None],
     tolerance: float = PERIOD_TOLERANCE,
+    loose: np.ndarray | None = None,
 ) -> int | None:
     """The nearest of the pulsars (arrays, NaN where unknown) within
-    MATCH_ARCMIN of `found` (ra, dec, P, DM) whose P agrees at a harmonic
-    within `tolerance`, and whose DM agrees within the larger of DM_SHARE and
-    DM_FLOOR where both have one."""
+    MATCH_ARCMIN of `found` (ra, dec, P, DM) that is that pulsar: its P
+    agrees (`_agrees`), or one of the two has no P and their DMs agree within
+    the larger of DM_SHARE and DM_FLOOR. Two P that disagree are two pulsars,
+    unless the pulsar's P is `loose` (`_loose_periods`). A DM is no test
+    beside two P that agree: GPPS revises DMs by more."""
     at_ra, at_dec, at_period, at_dm = found
-    if at_period is None:
-        return None
     separation = sky.separation(ra, dec, at_ra, at_dec)
-    ok = separation <= MATCH_ARCMIN * 60
     with np.errstate(invalid="ignore"):
-        ok &= np.any(
-            [np.abs(at_period * k - period) <= tolerance * period for k in HARMONICS],
-            axis=0,
+        dm_agrees = (
+            np.abs(dm - at_dm) <= np.fmax(DM_SHARE * dm, DM_FLOOR)
+            if at_dm is not None
+            else np.zeros(dm.size, bool)
         )
-        if at_dm is not None:
-            limit = np.fmax(DM_SHARE * dm, DM_FLOOR)
-            ok &= np.isnan(dm) | (np.abs(dm - at_dm) <= limit)
+    untimed = np.isnan(period) if at_period is not None else np.ones(period.size, bool)
+    if loose is not None:
+        untimed |= loose
+    same = untimed & dm_agrees
+    if at_period is not None:
+        same |= _agrees(period, at_period, tolerance)
+    ok = (separation <= MATCH_ARCMIN * 60) & same
     if not ok.any():
         return None
     return int(np.flatnonzero(ok)[np.argmin(separation[ok])])
+
+
+def _loose_periods(records: Sequence[Record]) -> np.ndarray:
+    """Whether the P of each ATNF row is no test of a match: an RRAT's with
+    no Ṗ, which rests on the intervals of a few single pulses and can be an
+    alias of any period that divides them (J1753-12: 3 pulses, Burke-Spolaor
+    & Bailes 2010; GPPS times it at 0.358 s, not 0.405 s)."""
+    return np.array(
+        [
+            r.entry is not None
+            and RRAT in r.entry.codes
+            and r.columns.get("period_derivative") is None
+            for r in records
+        ],
+        bool,
+    )
 
 
 def _parallaxes(parallaxes: list[Parallax], names: Iterable[str]) -> list[Measured]:
@@ -448,6 +495,7 @@ def _atnf_record(
         cls,
         columns,
         oid,
+        entry=pulsar,
     )
 
 
@@ -553,6 +601,7 @@ def _magnetar_records(
             "radio": magnetar.radio,
             "x_ray": True,
             "axp": True,
+            "soft_gamma_repeater": magnetar.name.startswith(SOFT_GAMMA_REPEATER),
         }
         record = Record(MCGILL, magnetar.name, magnetar.name, MAGNETAR, columns)
         if twin is not None:
@@ -566,23 +615,45 @@ def _gpps_records(
     found: Catalogues, atnf_rows: list[Record], counts: Counter[str]
 ) -> list[Record]:
     """The GPPS rows. One that ATNF lists claims ATNF's J name, so the ID
-    that it minted before ATNF listed it stays."""
-    names = {r.catalogue_id for r in atnf_rows}
+    that it minted before ATNF listed it stays. ATNF's values come first. A
+    loose ATNF period (`_loose_periods`) is no test of a twin, and the GPPS
+    period replaces it. Other periods that disagree (`_agrees`) make a J name
+    no twin. GPPS gives some J names to two pulsars, and some names of ATNF
+    pulsars to new ones."""
+    names = {r.catalogue_id: at for at, r in enumerate(atnf_rows)}
     ra, dec, period, dm = _arrays(atnf_rows, "ra", "dec", "period", "dm")
+    loose = _loose_periods(atnf_rows)
     records = []
     for pulsar in found.gpps:
         base = pulsar.name.removesuffix(GPPS_SUFFIX)
-        named = sorted(names & {pulsar.name, base, base + BEAM_SUFFIX})
-        twin = named[0] if named else None
-        if twin is not None:
+        candidates = sorted(names.keys() & {pulsar.name, base, base + BEAM_SUFFIX})
+        named = [
+            name
+            for name in candidates
+            if pulsar.period is None
+            or loose[names[name]]
+            or not np.isfinite(period[names[name]])
+            or _agrees(period[names[name]], pulsar.period, NAME_PERIOD_TOLERANCE)
+        ]
+        counts["gpps: ATNF names of another period"] += len(candidates) - len(named)
+        at = names[named[0]] if named else None
+        if at is not None:
             counts["gpps: in ATNF by name"] += 1
         elif (
             at := same_pulsar(
-                ra, dec, period, dm, (pulsar.ra, pulsar.dec, pulsar.period, pulsar.dm)
+                ra,
+                dec,
+                period,
+                dm,
+                (pulsar.ra, pulsar.dec, pulsar.period, pulsar.dm),
+                loose=loose,
             )
         ) is not None:
             counts["gpps: in ATNF by position"] += 1
-            twin = atnf_rows[at].catalogue_id
+        if at is not None and loose[at] and pulsar.period is not None:
+            atnf_rows[at].columns["period"] = None
+            atnf_rows[at].columns["period_error"] = None
+            counts["gpps: periods that replace a loose ATNF one"] += 1
         ymw16 = found.gpps_distances.get(pulsar.number)
         columns: dict[str, object] = {
             "pulsar_name": pulsar.name,
@@ -595,8 +666,11 @@ def _gpps_records(
             "radio": True,
         }
         record = Record(GPPS, pulsar.number, f"PSR {pulsar.name}", PULSAR, columns)
-        if twin is not None:
-            record.claims.append((ATNF.catalogue, ATNF.release, twin))
+        record.others = [name for name in candidates if name not in named]
+        if at is not None:
+            record.claims.append(
+                (ATNF.catalogue, ATNF.release, atnf_rows[at].catalogue_id)
+            )
         records.append(record)
     return records
 
@@ -658,6 +732,7 @@ def engine_rows(records: Sequence[Record]) -> pa.Table:
                 **record.columns,
                 "catalogue_id": record.catalogue_id,
                 "mint": True,
+                "match_exclude": record.exclude,
                 "claims": [
                     dict(zip(("catalogue", "release", "catalogue_id"), claim))
                     for claim in record.claims
@@ -693,6 +768,7 @@ def add_claims(
         error,
         on_row,
         np.isfinite(match["match_pmra"]) & np.isfinite(match["match_pmdec"]),
+        frozenset(str(r.oid) for r in records if r.oid is not None),
     )
     counts: Counter[str] = Counter()
     for record, claim in zip(records, found):
@@ -709,15 +785,40 @@ def add_claims(
     return counts
 
 
+def exclude_others(registry: Registry, records: list[Record]) -> None:
+    """Set the `exclude` of each record to the registry IDs of its `others`,
+    so that its id keeps none of them."""
+    position = {
+        r.catalogue_id: (r.columns["ra"], r.columns["dec"])
+        for r in records
+        if r.source is ATNF
+    }
+    names = sorted({name for r in records for name in r.others} & position.keys())
+    if not names:
+        return
+    ra, dec = np.array([position[name] for name in names], np.float64).T
+    regions = {
+        near
+        for region in sky.region_of(sky.cells(ra, dec)).tolist()
+        for near in (region, *sky.neighbour_regions(region))
+    }
+    found = registry.lookup(ATNF.catalogue, ATNF.release, names, sorted(regions))
+    ids = {name: id_ for name, id_ in zip(names, found.tolist()) if id_}
+    for record in records:
+        record.exclude = [ids[name] for name in record.others if name in ids]
+
+
 def add_pulsars(
     run: IngestRun,
     simbad_list: SimbadList,
     found: Catalogues,
     ranges: list[tuple[int, int]] | None = None,
-) -> Counter[str]:
-    """Run the three pulsar passes; returns counts for the log. With `ranges`,
-    the ingest is partial and keeps the pulsars in those pixel ranges."""
+) -> list[Record]:
+    """Run the three pulsar passes; returns their rows, which the star systems
+    read (`binaries`). With `ranges`, the ingest is partial and keeps the
+    pulsars in those pixel ranges."""
     records, counts = build_records(found, simbad_list)
+    exclude_others(run.registry, records)
     if ranges is not None:
         match = _match(records)
         inside = in_ranges(match["match_ra"], match["match_dec"], ranges)
@@ -733,4 +834,4 @@ def add_pulsars(
         placed = record.columns.get("distance") is not None
         counts[f"distance: {method or 'none'}{'' if placed else ' (not placed)'}"] += 1
     logger.info("pulsars: %s", dict(sorted(counts.items())))
-    return counts
+    return records

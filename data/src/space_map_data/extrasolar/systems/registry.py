@@ -40,9 +40,11 @@ from space_map_data.extrasolar.placement import (
     COLUMNS,
     MEASURED_PARALLAX,
     ORBIT_PARALLAX_COLUMNS,
+    TIMING_COLUMNS,
     Placement,
     placement,
     star_distance,
+    with_distance_group,
     with_orbit_parallax,
 )
 from space_map_data.extrasolar.registry import Registry
@@ -75,6 +77,7 @@ from space_map_data.extrasolar.systems.wds import COMPONENT_KIND, WDS_MATCHER
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
     CROSS_ID,
+    PULSAR_TIMING,
     STAR_SYSTEMS,
     SYSTEM,
     SYSTEM_TABLE,
@@ -223,15 +226,42 @@ def _votes(
     return vote, error, rank.astype(np.int8), catalogue
 
 
+def with_timing_rows(point: pa.Table, timing: pa.Table | None) -> pa.Table:
+    """`point` with the distance of the Pulsar timing rows `timing`
+    (`placement.with_distance_group`). A pulsar with no Point source row,
+    such as a binary pulsar that Gaia does not see, takes a row of its own."""
+    if timing is None:
+        return point
+    point = with_distance_group(point, timing)
+    timing = timing.filter(pc.is_valid(timing["distance"]))
+    alone = timing.filter(pc.invert(pc.is_in(timing["id"], value_set=point["id"])))
+    n = alone.num_rows
+    added = pa.table(
+        {
+            f.name: alone[f.name].cast(f.type)
+            if f.name in TIMING_COLUMNS
+            else pa.nulls(n, f.type)
+            for f in point.schema
+        },
+        schema=point.schema,
+    )
+    return pa.concat_tables([point, added])
+
+
 def point_facts(
-    positions: pa.Table, point: pa.Table, meta: pa.Table, orbits: pa.Table | None
+    positions: pa.Table,
+    point: pa.Table,
+    meta: pa.Table,
+    orbits: pa.Table | None,
+    timing: pa.Table | None = None,
 ) -> pa.Table:
     """FACTS from the positions (`key`, `ra`, `dec`, `pmra`, `pmdec`, `mag`),
     the Point source rows (POINT_COLUMNS), the Metadata rows (`id`, `name`,
-    `name_source`) and the binary orbit rows (ORBIT_PARALLAX_COLUMNS) of some
-    objects."""
+    `name_source`), the binary orbit rows (ORBIT_PARALLAX_COLUMNS), the
+    Pulsar timing rows (TIMING_COLUMNS, `with_timing_rows`) of some objects."""
+    point = with_timing_rows(_without_system_distance(point), timing)
     point = point.take(pc.sort_indices(point["id"]))
-    point = with_orbit_parallax(_without_system_distance(point), orbits)
+    point = with_orbit_parallax(point, orbits)
     meta = meta.take(pc.sort_indices(meta["id"]))
     ids = positions["key"].to_numpy()
     at_point = find_sorted(point["id"].to_numpy(), ids)
@@ -384,7 +414,14 @@ class RegistryResolver:
         )
         if orbits is not None:
             orbits = orbits.filter(pc.is_in(orbits["id"], value_set=keys))
-        return point_facts(positions.rename_columns({"id": "key"}), point, meta, orbits)
+        timing = self.registry.read_table(
+            PULSAR_TIMING.slug, region, list(TIMING_COLUMNS)
+        )
+        if timing is not None:
+            timing = timing.filter(pc.is_in(timing["id"], value_set=keys))
+        return point_facts(
+            positions.rename_columns({"id": "key"}), point, meta, orbits, timing
+        )
 
     def match(self, rows: pa.Table, kind: tuple[str, str]) -> np.ndarray:
         matcher = MSC_MATCHER if kind == MSC_ID else WDS_MATCHER

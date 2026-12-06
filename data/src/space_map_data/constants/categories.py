@@ -26,6 +26,7 @@ class CategorySpec:
     wikidata_qid: str
 
 
+ASTRONOMICAL_OBJECTS_SLUG = f"{CATEGORY_SLUG_PREFIX}astronomical-objects"
 SOLAR_SYSTEM_SLUG = f"{CATEGORY_SLUG_PREFIX}solar-system"
 SATELLITE_SYSTEMS_SLUG = f"{CATEGORY_SLUG_PREFIX}satellite-systems"
 STARS_SLUG = f"{CATEGORY_SLUG_PREFIX}stars"
@@ -53,6 +54,9 @@ TIDAL_HEATING_SLUG = f"{CATEGORY_SLUG_PREFIX}tidal-heating"
 RADIATION_SLUG = f"{CATEGORY_SLUG_PREFIX}radiation"
 
 CATEGORIES: tuple[CategorySpec, ...] = (
+    # The root of the natural kinds: the systems, the stars and the compact
+    # objects. Its item has an article in all twelve locales.
+    CategorySpec(ASTRONOMICAL_OBJECTS_SLUG, "Astronomical Objects", "Q6999"),
     CategorySpec(SOLAR_SYSTEM_SLUG, "Solar System", "Q544"),
     # The barycenter pages: a primary with what orbits it. Its own parent is
     # the Solar System, which is one system up.

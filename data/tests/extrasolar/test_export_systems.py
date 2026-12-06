@@ -8,6 +8,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from space_map_data.constants.stars.families import COMPACT_ROOT
 from space_map_data.download.providers.stars import el_badry, msc, wds
 from space_map_data.export.extrasolar import (
     build,
@@ -27,6 +28,7 @@ from space_map_data.export.extrasolar.systems import (
     unit_positions,
 )
 from space_map_data.export.swap import ExportRefused
+from space_map_data.extrasolar import families
 from space_map_data.extrasolar.ids import cell_of, encode, table_of
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_cells, region_of
@@ -518,7 +520,7 @@ class TestRemnants:
             tmp_path / "reg",
             systems=[*SYSTEMS, DORMANT, XRAY_ROOT],
             pulsars=[pulsar(150.0, 10.0)],
-            xray_binaries={("node", XRAY_AT): XRAY_ROW},
+            xray_binaries={("node", XRAY_AT): XRAY_ROW, 20: {"kind": "high-mass"}},
             white_dwarf_fits={11: WHITE_DWARF},
         )
         report = export_extrasolar(built.root, out, workers=1)
@@ -571,6 +573,43 @@ class TestRemnants:
         assert donor.rows["system"]["disk"] is None
         assert root.rows["system"]["disk"] is None
 
+    def test_the_families(self, exported):
+        """An X-ray binary is a compact object, a resolved root too, and so
+        is its kind; the root is a low-mass transient. A black hole, of the
+        root or of the dormant pair, is a compact object, outside stellar
+        classification."""
+        built, reader, _ = exported
+        column = families.column_bit(COMPACT_ROOT)[0]
+
+        def bit(family: str) -> int:
+            return families.column_bit(family)[1]
+
+        def published(id_: int) -> int:
+            found = reader.lookup(str(id_))
+            assert found is not None
+            assert not found.metadata["families"]
+            return found.metadata[column] & ~bit(COMPACT_ROOT)
+
+        root = (
+            bit("x-ray-binary")
+            | bit("low-mass-x-ray-binary")
+            | bit("soft-x-ray-transient")
+        )
+        assert published(built.nodes[XRAY_AT]) == root
+        point = published(built.ids[20])
+        assert point & bit("x-ray-binary") and point & bit("high-mass-x-ray-binary")
+        assert not point & bit("low-mass-x-ray-binary")
+        hole = bit("black-hole") | bit("stellar-black-hole")
+        assert published(built.held[XRAY_AT, "B"]) == hole
+        assert published(built.held[DORMANT_AT, "B"]) == hole
+        counts = {entry["slug"]: entry for entry in reader.metadata[column]}
+        assert counts["x-ray-binary"]["published"] == 2
+        assert counts["high-mass-x-ray-binary"]["published"] == 1
+        assert counts["stellar-black-hole"]["published"] == 2
+        assert counts["x-ray-binary"]["parents"] == [COMPACT_ROOT]
+        assert counts["black-hole"]["parents"] == [COMPACT_ROOT]
+        assert counts[COMPACT_ROOT]["parents"] == []
+
     def test_the_dormant_black_hole(self, exported):
         built, reader, _ = exported
         found = reader.lookup(str(built.held[DORMANT_AT, "B"]))
@@ -604,6 +643,54 @@ class TestRemnants:
         found = ExportReader(out / "v1" / "x").lookup(str(built.held[DORMANT_AT, "B"]))
         assert found is not None
         assert (found.rows["system"]["disk"] is not None) == has_disk
+
+    def test_the_held_neutron_star_is_the_x_ray_pulsar(self, tmp_path, out):
+        """The root of an accreting millisecond X-ray pulsar is a low-mass
+        X-ray binary. Its held neutron star is the pulsar, so the root is
+        none."""
+        star = Held(
+            "IGR J18175-1530 B",
+            {"mass": 1.4},
+            class_="neutron star",
+            sources=("fortin-lmxb",),
+        )
+        root = replace(XRAY_ROOT, held={**XRAY_ROOT.held, "B": star})
+        row = {
+            "x_ray_binary_source": "fortin-lmxb",
+            "kind": "low-mass",
+            "compact_type": "neutron star",
+            "spin_period": 0.003,
+        }
+        built = _registry(
+            tmp_path / "reg",
+            systems=[*SYSTEMS, DORMANT, root],
+            xray_binaries={("node", XRAY_AT): row},
+        )
+        export_extrasolar(built.root, out, workers=1)
+        reader = ExportReader(out / "v1" / "x")
+        column = families.column_bit(COMPACT_ROOT)[0]
+
+        def names(id_: int) -> set[str]:
+            found = reader.lookup(str(id_))
+            assert found is not None
+            return {
+                entry["slug"]
+                for bit, entry in enumerate(reader.metadata[column])
+                if found.metadata[column] >> bit & 1
+            }
+
+        assert names(built.nodes[XRAY_AT]) == {
+            COMPACT_ROOT,
+            "x-ray-binary",
+            "low-mass-x-ray-binary",
+            "accreting-millisecond-x-ray-pulsar",
+        }
+        assert names(built.held[XRAY_AT, "B"]) == {
+            COMPACT_ROOT,
+            "neutron-star",
+            "pulsar",
+            "x-ray-pulsar",
+        }
 
     def test_the_pulsar_and_the_white_dwarf(self, exported):
         built, reader, _ = exported

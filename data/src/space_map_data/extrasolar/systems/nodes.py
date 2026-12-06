@@ -22,7 +22,7 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.extrasolar.exoplanets.catalogues import ARCHIVE, EU, OEC
-from space_map_data.extrasolar.tables import CROSS_ID, X_RAY_BINARIES
+from space_map_data.extrasolar.tables import ATNF_PSRCAT, CROSS_ID, X_RAY_BINARIES
 
 # The tree sources, in source order for the structure.
 MSC = "msc"
@@ -33,9 +33,10 @@ EL_BADRY = "el-badry-2021"
 GAIA_ORBITS = "gaia-dr4-orbits"
 TREE_SOURCES = (MSC, SIMBAD, PLANETS, WDS, EL_BADRY, GAIA_ORBITS)
 # A point that SIMBAD types as a close pair. It ranks after the trees. An
-# X-ray binary ranks before them: it knows its compact object.
+# X-ray binary ranks before them, as it knows its compact object, and then a
+# binary pulsar. An X-ray binary that is a pulsar keeps its point.
 SIMBAD_TYPE = "simbad-type"
-INTERIOR_SOURCES = (*X_RAY_BINARIES, *TREE_SOURCES, SIMBAD_TYPE)
+INTERIOR_SOURCES = (*X_RAY_BINARIES, ATNF_PSRCAT, *TREE_SOURCES, SIMBAD_TYPE)
 
 GAIA_DR3 = ("gaia", "dr3")
 HIP = ("hip", "2007")

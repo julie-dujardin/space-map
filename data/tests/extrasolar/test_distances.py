@@ -90,11 +90,14 @@ def readme(directory: Path, *sections: str) -> None:
 
 
 def stored_gaia(
-    claimed: dict[int, bool], named: tuple[int, ...] = (), weak: tuple[int, ...] = ()
+    claimed: dict[int, bool],
+    named: tuple[int, ...] = (),
+    weak: tuple[int, ...] = (),
+    simbad: tuple[int, ...] = (),
 ) -> StoredGaia:
     """A StoredGaia whose positionable DR4 rows claim the DR3 stars of
     `claimed`, each with whether its DR4 row fails the cut. DR4 rows without a
-    5σ parallax claim those of `weak`."""
+    5σ parallax claim those of `weak`, SIMBAD rows those of `simbad`."""
     ids = np.array(list(claimed), np.int64)
     failing = ids[list(claimed.values())] if claimed else ids
 
@@ -107,7 +110,13 @@ def stored_gaia(
     def weakly_claimed(dr3_ids: np.ndarray) -> np.ndarray:
         return np.isin(dr3_ids, np.array(weak, np.int64))
 
-    return StoredGaia(np.array(named, np.int64), positioned, flagged, weakly_claimed)
+    return StoredGaia(
+        np.array(named, np.int64),
+        np.array(sorted(simbad), np.int64),
+        positioned,
+        flagged,
+        weakly_claimed,
+    )
 
 
 REYLE_FIELDS = [
@@ -461,6 +470,12 @@ class TestStoredGaia:
         ids = np.array([10, 11, 13, 12, 14], np.int64)
         assert stored.holds(ids).tolist() == [True, True, False, True, True]
         assert stored.flagged(ids).tolist() == [False, True, False, False, False]
+
+    def test_holds_ids_that_only_simbad_claims(self):
+        # A fast-moving white dwarf: no certain DR4 match claims its DR3 id.
+        stored = stored_gaia({10: False}, simbad=(15, 16))
+        ids = np.array([15, 13, 16], np.int64)
+        assert stored.holds(ids).tolist() == [True, False, True]
 
 
 def named_stars(rows: list[dict]) -> pa.Table:

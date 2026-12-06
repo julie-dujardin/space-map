@@ -65,6 +65,7 @@ from space_map_data.extrasolar.engine import IngestResult, IngestRun
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.pulsars.binaries import binary_pulsars
 from space_map_data.extrasolar.pulsars.ingest import Catalogues, add_pulsars
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
@@ -336,6 +337,7 @@ def ingest(
         named = gaia.unclaimed(reader)
         stored = distances.StoredGaia(
             named["source_id"].to_numpy(),
+            np.unique(distances.dr3_claims(simbad_rows)),
             reader.positioned,
             reader.flagged,
             reader.weakly_claimed,
@@ -366,7 +368,7 @@ def ingest(
         run.add(HIPPARCOS_1997, [rough], complete)
         run.add(SIMBAD, [simbad_rows], complete)
         run.add(SIMBAD_HIP, [simbad_hip_rows], complete)
-        add_pulsars(run, simbad_list, pulsar_catalogues, ranges)
+        pulsars = add_pulsars(run, simbad_list, pulsar_catalogues, ranges)
         run.add(IAU_WGSN, [name_rows], complete)
         # The hosts without ids look for twins among the stars of these passes.
         planets = exoplanets.prepare(
@@ -395,9 +397,7 @@ def ingest(
                 ranges,
             )
             binaries.rows = [item for item, i in zip(binaries.rows, inside) if i]
-        binaries = xray_binaries.keep_counterparts(
-            binaries, xray_binaries.gaia_near(run, binaries)
-        )
+        binaries = xray_binaries.gaia_counterparts(run, binaries)
         # A counterpart is a star of the run, which a partial ingest keeps
         # only in its ranges.
         staged = set(simbad_rows["catalogue_id"].to_pylist())
@@ -409,7 +409,13 @@ def ingest(
         # The systems read the rows of the passes so far, and the catalogue
         # distances of `binaries`, whose passes come after them.
         inputs, index = read_inputs(
-            run, simbad_list, planets, read.hub, reader, binaries
+            run,
+            simbad_list,
+            planets,
+            read.hub,
+            reader,
+            binaries,
+            binary_pulsars(pulsars, binaries.rows),
         )
         found = add_systems(run, inputs, index, complete)
         # After the systems: the donor takes the name of its point without

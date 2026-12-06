@@ -4,7 +4,14 @@ from collections.abc import Sequence
 
 import pyarrow as pa
 
-from space_map_data.extrasolar.placement import COLUMNS, placement
+from space_map_data.extrasolar.placement import (
+    COLUMNS,
+    TIMING_COLUMNS,
+    placement,
+    star_distance,
+    with_distance_group,
+    with_orbit_parallax,
+)
 
 GAIA, ARCHIVE = "gaia-dr4", "nasa-exoplanet-archive"
 HIPPARCOS, SIMBAD = "hipparcos-2007", "simbad"
@@ -166,3 +173,82 @@ def test_an_x_ray_binary_distance_competes_on_its_error():
     )
     assert found.by_group.tolist() == [True, False, False, False]
     assert found.by_parallax.tolist() == [False, True, True, True]
+
+
+def test_a_gaia_distance_of_an_x_ray_binary_stays_below_the_parallax():
+    """Fortin's Gaia distance comes from a prior: a 5σ parallax outranks it,
+    however precise, and it places a row with no 5σ parallax."""
+    found = placement(
+        table(
+            astrometry_source=[GAIA] * 2,
+            parallax=[10.0, 1.0],
+            parallax_error=[0.5, 0.5],
+            distance=[100.0, 1000.0],
+            distance_lower=[99.0, 990.0],
+            distance_upper=[101.0, 1010.0],
+            distance_source=["fortin-hmxb"] * 2,
+            distance_method=["geometric"] * 2,
+        )
+    )
+    assert found.by_parallax.tolist() == [True, False]
+    assert found.by_group.tolist() == [False, True]
+
+
+def test_an_x_ray_binary_distance_places_a_flagged_star():
+    """A flagged Gaia star that only an X-ray binary reaches renders at the
+    binary's distance. A good 5σ parallax still outranks a Gaia distance."""
+    found = placement(
+        table(
+            astrometry_source=[GAIA] * 2,
+            parallax=[10.0, 10.0],
+            parallax_error=[0.5, 0.5],
+            ruwe=[2.0, 1.0],
+            unreliable_astrometry=[False] * 2,
+            distance=[100.0, 100.0],
+            distance_lower=[99.0, 99.0],
+            distance_upper=[101.0, 101.0],
+            distance_source=["fortin-lmxb"] * 2,
+            distance_method=["geometric"] * 2,
+        )
+    )
+    assert found.flagged.tolist() == [True, False]
+    assert found.by_group.tolist() == [True, False]
+    assert found.by_parallax.tolist() == [False, True]
+    assert not found.by_suspect.any()
+
+
+def test_a_pulsar_takes_its_timing_distance():
+    """A row with no distance group takes its timing row's distance, method
+    and source, and that places it. A row with a group keeps it, and a timing
+    row with no distance gives nothing."""
+    rows = table(
+        astrometry_source=[GAIA] * 4,
+        parallax=[0.1] * 4,
+        parallax_error=[0.5] * 4,
+        distance=[None, 400.0, None, None],
+        distance_source=[None, "reyle-2021", None, None],
+    ).add_column(0, "id", pa.array([1, 2, 3, 4], pa.int64()))
+    timing = pa.table(
+        {
+            "id": pa.array([3, 2, 1], pa.int64()),
+            "distance": pa.array([None, 900.0, 2500.0], pa.float32()),
+            "distance_lower": pa.array([1000.0, None, None], pa.float32()),
+            "distance_upper": pa.array([9000.0, None, None], pa.float32()),
+            "distance_method": ["bounds", "ymw16", "ymw16"],
+            "distance_source": ["atnf-psrcat"] * 3,
+        }
+    )
+    assert timing.column_names == list(TIMING_COLUMNS)
+    found = with_distance_group(rows, timing)
+    assert found["distance"].to_pylist() == [2500.0, 400.0, None, None]
+    assert found["distance_method"].to_pylist() == ["ymw16", None, None, None]
+    assert found["distance_source"].to_pylist() == [
+        "atnf-psrcat",
+        "reyle-2021",
+        None,
+        None,
+    ]
+    assert found["distance_lower"].to_pylist() == [None, None, None, None]
+    where = placement(found)
+    assert where.by_group.tolist() == [True, True, False, False]
+    assert star_distance(with_orbit_parallax(found, None), where)[0][0] == 2500.0

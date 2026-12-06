@@ -1,13 +1,19 @@
 """The white-dwarf catalogues as ingest sources of the White-dwarf fit table.
 
-A pass per catalogue. No row mints, and no row has a catalogue id. A row
-claims the Gaia DR3 id of its star, which the star's DR4 row claims, and goes
-by that claim only. A row whose star the ingest does not store is left out
-(`distances.StoredGaia`), and so is every row of a star that is neither a
-confirmed nor a candidate white dwarf (`constants.stars.white_dwarfs`). Each
-catalogue keys its stars by Gaia DR3 id (EDR3 ids are the same); a row's
-position is the centre of the Gaia pixel that the id holds, good to a region
-for the claim.
+A pass per catalogue. A row claims the Gaia DR3 id of its star, which the
+star's DR4 row claims, and goes by that claim only. A row whose star the
+ingest does not store is left out (`distances.StoredGaia`), and so is every
+row of a star that is neither a confirmed nor a candidate white dwarf
+(`constants.stars.white_dwarfs`). Each catalogue keys its stars by Gaia DR3
+id (EDR3 ids are the same); a row's position is the centre of the Gaia pixel
+that the id holds, good to a region for the claim.
+
+The row that confirms a white dwarf by a spectrum mints, so its star gets an
+ID also when its DR4 row never mints: the row fails the cut against spurious
+stars, or has no 5σ parallax. Such a row has its DR3 id as a label
+(`Source.labels`), and sets `white_dwarf_spectrum` of Point source: the star
+is real, so a 5σ parallax places it also when its astrometry fails the cut
+(`placement`). The other rows mint nothing and have no catalogue id.
 
 - GENTILE_FUSILLO: Gentile Fusillo et al. 2021 (MNRAS 508, 3877; VizieR
   J/MNRAS/508/3877). The main catalogue gives each star its probability of
@@ -62,11 +68,21 @@ from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR, SOURCES_STARS_DIR
 logger = logging.getLogger(__name__)
 
 GENTILE_FUSILLO = Source(
-    name=GENTILE_FUSILLO_2021, catalogue="gentile-fusillo", release="2021", home=1
+    name=GENTILE_FUSILLO_2021,
+    catalogue="gentile-fusillo",
+    release="2021",
+    home=1,
+    labels=True,
 )
-OBRIEN = Source(name=OBRIEN_2024, catalogue="obrien", release="2024", home=1)
+OBRIEN = Source(
+    name=OBRIEN_2024, catalogue="obrien", release="2024", home=1, labels=True
+)
 DESI = Source(
-    name=DESI_DR1_WHITE_DWARFS, catalogue="desi-white-dwarfs", release="dr1", home=1
+    name=DESI_DR1_WHITE_DWARFS,
+    catalogue="desi-white-dwarfs",
+    release="dr1",
+    home=1,
+    labels=True,
 )
 VINCENT = Source(name=VINCENT_2024, catalogue="vincent", release="2024", home=1)
 # In the source order of the spectral class.
@@ -287,13 +303,16 @@ def _aligned(rows: pa.Table, ids: np.ndarray, column: str) -> pa.Array:
     return rows[column].combine_chunks().take(pa.array(at, mask=at < 0))
 
 
-def _pass_rows(ids: np.ndarray, columns: dict[str, pa.Array]) -> pa.Table:
-    n = ids.size
+def _pass_rows(
+    ids: np.ndarray, columns: dict[str, pa.Array], mint: np.ndarray
+) -> pa.Table:
+    """Pass rows of the stars `ids`. A row that mints has its id as a label."""
     ra, dec = gaia_position(ids)
+    labels = pc.if_else(pa.array(mint), pa.array(ids).cast(pa.string()), None)
     return pa.table(
         {
-            "catalogue_id": pa.nulls(n, pa.string()),
-            "mint": pa.array(np.zeros(n, bool)),
+            "catalogue_id": labels,
+            "mint": pa.array(mint),
             "match_ra": pa.array(ra),
             "match_dec": pa.array(dec),
             "claims": id_claims([(*DR3, ids)]),
@@ -350,6 +369,13 @@ def engine_rows(
         int((candidate & vincent.to_numpy(zero_copy_only=False)).sum()),
         int((~keep).sum()),
     )
+    logger.info(
+        "white dwarfs: %d confirmed ones whose DR4 row fails the cut against"
+        " spurious stars, and %d whose DR4 row has no 5σ parallax, mint by"
+        " their spectrum",
+        int((confirmed & stored.flagged(ids)).sum()),
+        int((confirmed & stored.weak(ids)).sum()),
+    )
     ids, first, confirmed, candidate = (
         ids[keep],
         first[keep],
@@ -365,6 +391,7 @@ def engine_rows(
             own_ids = np.union1d(own_ids, fits["source_id"].to_numpy())
         own_ids = np.intersect1d(own_ids, ids)
         columns = {CLASS: _aligned(own, own_ids, CLASS)}
+        mine = np.zeros(own_ids.size, bool)
         if source in SPECTRA:
             index = find_sorted(ids, own_ids)
             mine = confirmed[index] & (first[index] == at)
@@ -377,5 +404,6 @@ def engine_rows(
                 columns |= {name: _aligned(fits, own_ids, name) for name in FIT_COLUMNS}
             columns["class_basis"] = pa.array(basis, pa.string())
             columns["class"] = pa.array(white_dwarf, pa.string())
-        out.append((source, _pass_rows(own_ids, columns)))
+            columns["white_dwarf_spectrum"] = pa.array(mine, mask=~mine)
+        out.append((source, _pass_rows(own_ids, columns, mine)))
     return out

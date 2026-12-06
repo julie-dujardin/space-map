@@ -15,11 +15,13 @@ from space_map_data.constants.stars.families import (
 from space_map_data.export.extrasolar.build import FAMILIES_FILE, export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.groups import star_family
+from space_map_data.export.groups.bundles import _fallback_group_name
 from space_map_data.export.groups.registry import (
     GROUP_BY_SLUG,
     GroupCategory,
     GroupType,
 )
+from space_map_data.export.localization import _group_fallback_name
 from space_map_data.export.names import Names, ObjectNames
 from space_map_data.export.notable import NotableObject, notable_entries
 from space_map_data.export.objects.stars import StarObject
@@ -68,6 +70,11 @@ class TestRegistry:
             assert group.type is GroupType.STAR_FAMILY
             assert group.applies_to is GroupCategory.STAR
             assert group.wikidata_qid == qids[0]
+
+    def test_a_family_with_no_english_label_has_a_name(self):
+        group = GROUP_BY_SLUG["star-symbiotic-x-ray-binary"]
+        assert _fallback_group_name(group) == "Symbiotic X-ray binary"
+        assert _group_fallback_name(group) == "Symbiotic X-ray binary"
 
     def test_parents(self):
         assert star_family.PAGES.parent_slugs("star-g-type-main-sequence") == [
@@ -118,8 +125,32 @@ class TestBuild:
             *(f"star-{f}" for f in FAMILIES if f != ROOT_FAMILY),
         }
         assert groups.children["star-main-sequence"] == ["star-k-type-main-sequence"]
+        assert "star-white-dwarf" not in groups.children["star-dwarf"]
         assert groups.children["star-dwarf"] == ["star-main-sequence"]
         assert groups.children["cat-stars"] == ["star-dwarf"]
+
+    def test_the_compact_pages_list_every_family(self, served, session):
+        _, out = served
+        groups = star_family.build_star_family_groups(
+            [], ObjectNames(_entities({}), session), out
+        )
+        assert groups.children["star-compact-object"] == [
+            "star-black-hole",
+            "star-neutron-star",
+            "star-white-dwarf",
+            "star-x-ray-binary",
+        ]
+        assert groups.children["star-black-hole"] == [
+            "star-intermediate-mass-black-hole",
+            "star-stellar-black-hole",
+            "star-supermassive-black-hole",
+        ]
+        assert "star-zz-ceti-variable" in groups.children["star-pulsating-white-dwarf"]
+
+    def test_a_page_names_its_tree(self):
+        assert star_family.TREE_OF["white-dwarf"] == "compact-object"
+        assert star_family.TREE_OF["zz-ceti-variable"] == "compact-object"
+        assert star_family.TREE_OF["red-dwarf"] == "classification"
 
     def test_the_stars_page_counts_every_star(self, served, session):
         _, out = served
@@ -369,7 +400,21 @@ class TestBuild:
         assert groups.member_counts == {}
         assert groups.extra_stats == {}
         assert groups.notable_members == {}
-        assert groups.children == {}
+        assert set(groups.children) == {
+            f"star-{f}"
+            for f in (
+                "compact-object",
+                "white-dwarf",
+                "pulsating-white-dwarf",
+                "neutron-star",
+                "pulsar",
+                "magnetar",
+                "black-hole",
+                "x-ray-binary",
+                "low-mass-x-ray-binary",
+                "high-mass-x-ray-binary",
+            )
+        }
         assert star_family.served_families_stamp(tmp_path / "none") is None
 
     def test_an_export_without_families_is_refused(self, tmp_path, session):
@@ -396,7 +441,7 @@ class TestBuild:
         stamp = star_family.served_families_stamp(out)
         assert stamp is not None
         reader = ExportReader(out / "v1" / "x")
-        assert stamp["families"] == reader.metadata["families"]
+        assert stamp["families"] == star_family.served_families(reader.metadata)
         assert stamp["metadata"] == reader.metadata["tables"]["metadata"]["token"]
         assert stamp["system"] == reader.metadata["tables"]["system"]["token"]
         path = out / "v1" / "x" / FAMILIES_FILE
@@ -437,3 +482,10 @@ class TestStarPages:
 
     def test_the_root_family_has_no_page(self):
         assert star_family.star_pages(["classification"]) == ["cat-stars"]
+
+    def test_a_compact_object_is_on_its_own_tree_only(self):
+        assert set(star_family.star_pages(["neutron-star", "classification"])) == {
+            "star-neutron-star",
+            "star-compact-object",
+        }
+        assert "cat-stars" in star_family.star_pages(["neutron-star", "red-dwarf"])

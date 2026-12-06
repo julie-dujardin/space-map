@@ -5,10 +5,12 @@ Another pulsar looks around its position at the Gaia epoch, carried there by
 its timing proper motion, within N_SIGMA of the combined errors:
 1. a row of the SIMBAD pass of a neutron-star type with no Gaia row is the
    pulsar itself, under another SIMBAD object than its name's (RX J0720.4-3125
-   for PSR J0720-3125). The pulsar claims its oid;
+   for PSR J0720-3125). The pulsar claims its oid. A row that the names of a
+   pulsar give it is that pulsar's, as in a globular cluster;
 2. else, for a pulsar with a timing proper motion, a Gaia row is its
    counterpart. The pulsar claims its DR4 id.
-Two candidates of a step mean none, and step 2 is then not tried. Only a
+Two candidates of a step mean none, and step 2 is then not tried. A candidate
+that two pulsars find is neither's. Only a
 pulsar with an error of at most MAX_ERROR searches. Gaia holds so many stars
 in the plane and in globular clusters that a circle of 1″ there often holds a
 chance one, so step 2 also needs the Gaia stars around the pulsar to put
@@ -17,6 +19,7 @@ motion can have moved by more than its error since its epoch.
 """
 
 import logging
+from collections import Counter
 from typing import Protocol
 
 import numpy as np
@@ -137,11 +140,13 @@ def counterparts(
     error: np.ndarray,
     known: np.ndarray,
     moving: np.ndarray,
+    named: frozenset[str],
 ) -> list[Claim | None]:
     """The claim of the object that each pulsar is or shows as, or None.
     Positions at the Gaia epoch in deg, errors in arcsec (NaN: no search).
     A `known` pulsar has its SIMBAD row already, so it skips step 1; only a
-    `moving` one, with a proper motion, tries step 2."""
+    `moving` one, with a proper motion, tries step 2. `named` holds the oids
+    that the names of the pulsars give them, which step 1 skips."""
     claims: list[Claim | None] = [None] * ra.size
     searched = np.flatnonzero(np.isfinite(error) & (error <= MAX_ERROR))
     if not searched.size:
@@ -158,7 +163,13 @@ def counterparts(
     for row, key, sep in zip(rows.tolist(), keys.tolist(), separation.tolist()):
         by_row.setdefault(row, []).append((key, sep))
     radius_of = dict(zip(searched.tolist(), radius.tolist()))
-    steps = {"neutron star": 0, "gaia": 0, "two candidates": 0, "crowded": 0}
+    steps = {
+        "neutron star": 0,
+        "gaia": 0,
+        "two candidates": 0,
+        "crowded": 0,
+        "found by two pulsars": 0,
+    }
     for row, near in by_row.items():
         own = error[row]
         reach = N_SIGMA * np.hypot(own, MIN_ERROR)
@@ -169,6 +180,7 @@ def counterparts(
             and key in simbad
             and key not in gaia
             and simbad[key][1] in NEUTRON_STAR_OTYPES
+            and simbad[key][0] not in named
             and sep <= N_SIGMA * np.hypot(own, max(simbad[key][2] or 0, MIN_ERROR))
         ]
         if not stars and moving[row]:
@@ -187,6 +199,12 @@ def counterparts(
         elif stars:
             steps["gaia" if catalogue is GAIA_DR4 else "neutron star"] += 1
             claims[row] = (catalogue.catalogue, catalogue.release, ids[stars[0]])
+    finders = Counter(claim for claim in claims if claim is not None)
+    for row, claim in enumerate(claims):
+        if claim is not None and finders[claim] > 1:
+            steps["neutron star" if claim[0] == SIMBAD.catalogue else "gaia"] -= 1
+            steps["found by two pulsars"] += 1
+            claims[row] = None
     logger.info(
         "pulsars: %d of %d searched by position; found %s",
         searched.size,

@@ -21,8 +21,19 @@ of them wins and the stage families of the other are dropped.
 A family states the spectral letter of a star, its stage, both or neither. A
 published family or MK value stops each estimate of what it states.
 
-Every family is below one root family, stellar classification. It has no page:
-the Stars category is above the families.
+The families form two trees, one per category. Every star family is below
+the root family stellar classification, which has no page: the Stars category
+is above the families. The compact objects are below the root family
+compact-object, which has a page: white dwarfs, neutron stars, black holes and
+X-ray binaries. A family is in one tree only. Each tree has a mask of its own
+(MASK_COLUMNS), as one mask holds 64 families.
+
+A black hole is in its family by its Metadata class, a candidate too: its
+`class_basis` says how sure the class is. An X-ray binary is in its families
+by its row of the X-ray binary table, also when it is the node of its
+resolved pair. A pulsar is in its families by its row of the Pulsar timing
+table, also when it is a node. A white dwarf is in a family of its spectral
+class by its row of the White-dwarf fit table.
 
 See docs/stellar-qids.md for the QID research.
 """
@@ -31,9 +42,14 @@ import re
 
 STAR_FAMILY_PAGES: dict[str, tuple[str, ...]] = {
     "a-type-main-sequence": ("Q471805",),
+    "accreting-millisecond-x-ray-pulsar": ("Q141751174",),
+    "anomalous-x-ray-pulsar": ("Q2985002",),
     "asymptotic-giant-branch": ("Q50089",),
     "b-type-main-sequence": ("Q767432",),
     "barium-star": ("Q808220",),
+    "be-x-ray-binary": ("Q4875616",),
+    "binary-pulsar": ("Q3142966",),
+    "black-hole": ("Q589",),
     "blue-giant": ("Q5855",),
     "blue-straggler": ("Q5848",),
     "blue-supergiant": ("Q1048372",),
@@ -42,47 +58,71 @@ STAR_FAMILY_PAGES: dict[str, tuple[str, ...]] = {
     "carbon-star": ("Q130019",),
     "cepheid-variable": ("Q188593",),
     "classification": ("Q25377588",),
+    "compact-object": ("Q368442",),
     "dwarf": ("Q244393",),
     "f-type-main-sequence": ("Q1353952",),
     "flare-star": ("Q285400",),
     "g-type-main-sequence": ("Q5864",),
+    "gamma-ray-pulsar": ("Q3410780",),
     "giant": ("Q5875",),
     "herbig-ae-be": ("Q1044693",),
+    "high-mass-x-ray-binary": ("Q845169",),
     "horizontal-branch": ("Q50076",),
     "hypergiant": ("Q231982",),
+    "intermediate-mass-black-hole": ("Q1050633",),
     "k-type-main-sequence": ("Q863936",),
     "l-dwarf": ("Q11878917",),
+    "low-mass-x-ray-binary": ("Q1407562",),
     "luminous-blue-variable": ("Q742741",),
     "magnetar": ("Q190426",),
     "main-sequence": ("Q3450",),
+    "millisecond-pulsar": ("Q1940232",),
     "mira-variable": ("Q744691",),
     "neutron-star": ("Q4202",),
     "o-type-main-sequence": ("Q911809",),
+    "pg-1159-star": ("Q787067",),
     "pre-main-sequence": ("Q1062509",),
     "protostar": ("Q204903",),
     "pulsar": ("Q4360",),
+    "pulsating-white-dwarf": ("Q136562",),
+    "radio-pulsar": ("Q4387551",),
     "red-dwarf": ("Q5893",),
     "red-giant": ("Q50081",),
     "red-supergiant": ("Q5898",),
+    "rotating-radio-transient": ("Q1894471",),
     "rr-lyrae-variable": ("Q726242",),
     "s-type-star": ("Q1153392",),
+    "soft-gamma-repeater": ("Q2511333",),
+    "soft-x-ray-transient": ("Q1782562",),
+    "stellar-black-hole": ("Q1047034",),
     "subdwarf": ("Q6220",),
     "subdwarf-b": ("Q1207898",),
     "subdwarf-o": ("Q7631112",),
     "subgiant": ("Q6227",),
     "supergiant": ("Q193599",),
+    "supergiant-fast-x-ray-transient": ("Q15849653",),
+    "supermassive-black-hole": ("Q40392",),
+    "symbiotic-x-ray-binary": ("Q15849782",),
     "t-dwarf": ("Q11702990",),
     "t-tauri": ("Q6232",),
+    "ultracompact-x-ray-binary": ("Q2477661",),
     "variable-star": ("Q6243",),
     "white-dwarf": ("Q5871",),
     "wolf-rayet": ("Q6251",),
+    "x-ray-binary": ("Q5961",),
+    "x-ray-burster": ("Q2269733",),
+    "x-ray-pulsar": ("Q2979836",),
     "y-dwarf": ("Q9283175",),
     "yellow-hypergiant": ("Q1196680",),
     "yellow-supergiant": ("Q1142197",),
+    "zz-ceti-variable": ("Q67511102",),
 }
 
-# Bit n of a family mask is family n.
-FAMILIES: tuple[str, ...] = tuple(STAR_FAMILY_PAGES)
+# The English names of the families whose items have no English label.
+FAMILY_NAMES: dict[str, str] = {
+    "supergiant-fast-x-ray-transient": "Supergiant fast X-ray transient",
+    "symbiotic-x-ray-binary": "Symbiotic X-ray binary",
+}
 
 # The /g/ page of a family is /g/star-<family>.
 FAMILY_SLUG_PREFIX = "star-"
@@ -91,9 +131,17 @@ SUN_SPECTRAL_TYPE = "G2V"
 # Absent from Gaia too. Casagrande & VandenBerg 2018, MNRAS 479, L102.
 SUN_BP_RP = 0.818
 SUN_ABSOLUTE_G = 4.67
-# The root of the family tree, stellar classification: a star with a family
-# is in it, so the Stars category counts its classified stars here.
+# The root of the star families, stellar classification: a star with a
+# family is in it, so the Stars category counts its classified stars here.
 ROOT_FAMILY = "classification"
+# The root of the compact objects. It has a page.
+COMPACT_ROOT = "compact-object"
+# The Metadata mask column of each tree, by its root. The estimated mask is
+# the column with "_estimated".
+MASK_COLUMNS: dict[str, str] = {
+    ROOT_FAMILY: "families",
+    COMPACT_ROOT: "compact_families",
+}
 
 LETTER, STAGE = 1, 2
 # What a family states about a star. A family that is not here states neither.
@@ -114,6 +162,7 @@ STATES: dict[str, int] = {
             "red-supergiant",
             "yellow-hypergiant",
             "white-dwarf",
+            "pg-1159-star",
             "brown-dwarf",
             "l-dwarf",
             "t-dwarf",
@@ -121,6 +170,10 @@ STATES: dict[str, int] = {
             "neutron-star",
             "pulsar",
             "magnetar",
+            "black-hole",
+            "stellar-black-hole",
+            "intermediate-mass-black-hole",
+            "supermassive-black-hole",
             "wolf-rayet",
             "subdwarf-b",
             "subdwarf-o",
@@ -233,7 +286,13 @@ SPECTRAL_TYPE_WORDS: dict[str, tuple[str, ...]] = {
     "Pulsar": ("pulsar",),
     "LBV": ("luminous-blue-variable",),
     "WD": ("white-dwarf",),
-    "PG1159": ("white-dwarf",),
+    "PG1159": ("pg-1159-star",),
+}
+# A white-dwarf class with a V is a pulsating white dwarf (DAV, DBV). Its
+# primary letters give its subclass. DAV, DAZV and DABV are ZZ Ceti variables.
+PULSATING_WHITE_DWARF = ("pulsating-white-dwarf",)
+PULSATING_WHITE_DWARF_CLASSES: dict[str, tuple[str, ...]] = {
+    "DA": ("zz-ceti-variable",),
 }
 # A "+" and a second star after it (G2V+K1V, DA2+dM). In K5+III, M2+V and B1Ia+
 # the "+" is part of the type of one star.
@@ -352,11 +411,66 @@ CLASS_OTYPES: dict[str, str] = {
     "pulsar": "Psr",
     "binary pulsar": "Psr",
 }
-# A magnetar has no SIMBAD type: the pulsar catalogues give its class.
+# A magnetar has no SIMBAD type: the pulsar catalogues give its class, and
+# that of a binary pulsar. A neutron star of a pair is held, and is also the
+# `compact_type` of an X-ray binary. Every black hole of the catalogues is a
+# stellar black hole.
+NEUTRON_STAR = "neutron star"
 CLASS_FAMILIES: dict[str, tuple[str, ...]] = {
     **{name: OTYPE_FAMILIES[otype] for name, otype in CLASS_OTYPES.items()},
+    "binary pulsar": ("binary-pulsar",),
     "magnetar": ("magnetar",),
+    NEUTRON_STAR: ("neutron-star",),
+    "black hole": ("stellar-black-hole",),
 }
+
+# The families of a row of the Pulsar timing table: its emission flags, a
+# period under MILLISECOND_PERIOD (s) and a binary model. A `type_atnf` code
+# gives its family. No catalogue marks an anomalous X-ray pulsar.
+PULSAR_FLAGS: dict[str, tuple[str, ...]] = {
+    "radio": ("radio-pulsar",),
+    "gamma_ray": ("gamma-ray-pulsar",),
+    "x_ray": ("x-ray-pulsar",),
+    "soft_gamma_repeater": ("soft-gamma-repeater",),
+}
+MILLISECOND_PERIOD = 0.030
+MILLISECOND_PULSAR = ("millisecond-pulsar",)
+BINARY_PULSAR = ("binary-pulsar",)
+ATNF_TYPES: dict[str, tuple[str, ...]] = {
+    "RRAT": ("rotating-radio-transient",),
+}
+
+# The families of a row of the X-ray binary table. Every row has
+# X_RAY_BINARY, and those of its `kind`: a binary that only a black-hole
+# catalogue lists has none.
+X_RAY_BINARY = "x-ray-binary"
+X_RAY_BINARY_KINDS: dict[str, tuple[str, ...]] = {
+    "low-mass": ("low-mass-x-ray-binary",),
+    "high-mass": ("high-mass-x-ray-binary",),
+}
+# The high-mass `donor_class`, by its words between "/". A word with "?"
+# gives an estimated family. "γ Be" is a Be star like γ Cas.
+X_RAY_DONOR_CLASSES: dict[str, tuple[str, ...]] = {
+    "Be": ("be-x-ray-binary",),
+    "γ Be": ("be-x-ray-binary",),
+    "SFXT": ("supergiant-fast-x-ray-transient",),
+}
+# A low-mass binary with type I bursts, a white-dwarf donor (by its spectral
+# type), an M giant donor, or a neutron star that spins faster than
+# ACCRETING_MILLISECOND_PERIOD (s).
+X_RAY_BURSTER = ("x-ray-burster",)
+ULTRACOMPACT = ("ultracompact-x-ray-binary",)
+SYMBIOTIC = ("symbiotic-x-ray-binary",)
+SYMBIOTIC_DONOR = ("M", frozenset({"giant", "bright-giant"}))
+ACCRETING_MILLISECOND_PERIOD = 0.010
+ACCRETING_MILLISECOND = ("accreting-millisecond-x-ray-pulsar",)
+# The held neutron star of an X-ray binary with a spin period is an X-ray
+# pulsar. The binary's node is not.
+X_RAY_PULSAR = ("x-ray-pulsar",)
+# The `variability` of WATCHDOG's and BlackCAT's transients.
+X_RAY_TRANSIENT = "transient"
+TRANSIENT = ("soft-x-ray-transient",)
+
 
 # ESP-ELS emission-line classes. Be stars and planetary nebulae have no family.
 ELS_FAMILIES: dict[str, tuple[str, ...]] = {
@@ -370,9 +484,12 @@ ELS_FAMILIES: dict[str, tuple[str, ...]] = {
 # GCVS variability types, each a part of `vartype_gcvs` between "+" signs. A
 # subtype in brackets keeps the type, so "UVN(YY)" is UVN. A type with ":" is
 # uncertain and gives no family. UVN is a flare star of a young association.
+# ZZA is a DAV white dwarf, ZZB a DBV and ZZO a DOV. ZZ does not say which.
 GCVS_FAMILIES: dict[str, tuple[str, ...]] = {
     "UV": ("flare-star",),
     "UVN": ("flare-star",),
+    "ZZA": ("zz-ceti-variable",),
+    **dict.fromkeys(("ZZ", "ZZB", "ZZO"), PULSATING_WHITE_DWARF),
 }
 # SPICY YSO classes. The SED of a Class I or flat-spectrum source shows its
 # envelope. SPICY lists candidates, so these are estimated families. An
@@ -448,8 +565,10 @@ ESPHS_EXCLUDED_OTYPES = frozenset({"Be*", "Be?", "Em*", "Ae*", "Ae?"})
 # the catalogued white dwarfs are this red.
 SYSTEM_WHITE_DWARF_MAX_BP_RP = 1.4
 
+# The roots of the trees, in mask order.
+ROOTS = tuple(MASK_COLUMNS)
 # Each family adds these. The closure is transitive. A family without a parent
-# here gets the root.
+# here gets ROOT_FAMILY, but for the roots.
 PARENTS: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(
         (
@@ -463,9 +582,7 @@ PARENTS: dict[str, tuple[str, ...]] = {
         ),
         ("main-sequence",),
     ),
-    **dict.fromkeys(
-        ("main-sequence", "white-dwarf", "brown-dwarf", "subdwarf"), ("dwarf",)
-    ),
+    **dict.fromkeys(("main-sequence", "brown-dwarf", "subdwarf"), ("dwarf",)),
     **dict.fromkeys(("red-giant", "blue-giant", "bright-giant"), ("giant",)),
     "subdwarf-b": ("subdwarf",),
     "subdwarf-o": ("subdwarf",),
@@ -475,8 +592,6 @@ PARENTS: dict[str, tuple[str, ...]] = {
     "blue-supergiant": ("supergiant",),
     "yellow-supergiant": ("supergiant",),
     "yellow-hypergiant": ("hypergiant",),
-    "pulsar": ("neutron-star",),
-    "magnetar": ("neutron-star",),
     "t-tauri": ("pre-main-sequence",),
     "herbig-ae-be": ("pre-main-sequence",),
     "rr-lyrae-variable": ("horizontal-branch", "variable-star"),
@@ -484,9 +599,75 @@ PARENTS: dict[str, tuple[str, ...]] = {
     "cepheid-variable": ("variable-star",),
     "flare-star": ("variable-star",),
     "luminous-blue-variable": ("variable-star",),
+    **dict.fromkeys(
+        ("white-dwarf", "neutron-star", "black-hole", X_RAY_BINARY), (COMPACT_ROOT,)
+    ),
+    "pg-1159-star": ("white-dwarf",),
+    "pulsating-white-dwarf": ("white-dwarf",),
+    "zz-ceti-variable": ("pulsating-white-dwarf",),
+    "pulsar": ("neutron-star",),
+    "magnetar": ("neutron-star",),
+    **dict.fromkeys(
+        (
+            "radio-pulsar",
+            "gamma-ray-pulsar",
+            "x-ray-pulsar",
+            "millisecond-pulsar",
+            "binary-pulsar",
+            "rotating-radio-transient",
+        ),
+        ("pulsar",),
+    ),
+    "soft-gamma-repeater": ("magnetar",),
+    "anomalous-x-ray-pulsar": ("magnetar",),
+    **dict.fromkeys(
+        (
+            "stellar-black-hole",
+            "intermediate-mass-black-hole",
+            "supermassive-black-hole",
+        ),
+        ("black-hole",),
+    ),
+    **dict.fromkeys(
+        (
+            "low-mass-x-ray-binary",
+            "high-mass-x-ray-binary",
+            "soft-x-ray-transient",
+        ),
+        (X_RAY_BINARY,),
+    ),
+    **dict.fromkeys(
+        (
+            "x-ray-burster",
+            "ultracompact-x-ray-binary",
+            "symbiotic-x-ray-binary",
+            "accreting-millisecond-x-ray-pulsar",
+        ),
+        ("low-mass-x-ray-binary",),
+    ),
+    "be-x-ray-binary": ("high-mass-x-ray-binary",),
+    "supergiant-fast-x-ray-transient": ("high-mass-x-ray-binary",),
 }
 PARENTS |= {
     family: (ROOT_FAMILY,)
-    for family in FAMILIES
-    if family not in PARENTS and family != ROOT_FAMILY
+    for family in STAR_FAMILY_PAGES
+    if family not in PARENTS and family not in ROOTS
 }
+
+
+def _root(family: str) -> str:
+    parents = PARENTS.get(family)
+    return _root(parents[0]) if parents else family
+
+
+# The families of each tree, in bit order of its mask.
+TREES: dict[str, tuple[str, ...]] = {
+    root: tuple(f for f in STAR_FAMILY_PAGES if _root(f) == root) for root in ROOTS
+}
+assert all(
+    _root(parent) == _root(family)
+    for family, parents in PARENTS.items()
+    for parent in parents
+), "a family and its parents are in one tree"
+# Every family, tree by tree.
+FAMILIES: tuple[str, ...] = tuple(f for tree in TREES.values() for f in tree)

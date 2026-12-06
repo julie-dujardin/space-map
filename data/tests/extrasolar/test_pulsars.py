@@ -2,6 +2,7 @@
 
 import math
 import re
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -18,15 +19,21 @@ from space_map_data.extrasolar import families, sky
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.pulsars import atnf, catalogues, distance
+from space_map_data.extrasolar.pulsars.atnf import Pulsar
+from space_map_data.extrasolar.pulsars.catalogues import GppsPulsar
 from space_map_data.extrasolar.pulsars.counterparts import counterparts
 from space_map_data.extrasolar.pulsars.distance import Measured, place
 from space_map_data.extrasolar.pulsars.ingest import (
     ATNF,
     GPPS,
     MCGILL,
+    PULSAR,
     Catalogues,
     Inputs,
+    Record,
     _ecliptic,
+    _gpps_records,
+    _loose_periods,
     _position,
     add_pulsars,
     same_pulsar,
@@ -191,7 +198,8 @@ class TestPlace:
 
 
 class TestSamePulsar:
-    """Position, period at a harmonic, and DM where both have one."""
+    """Position, and a period that agrees, else a DM that agrees where a
+    period is unknown."""
 
     RA_, DEC_ = np.array([10.0, 10.0]), np.array([0.0, 0.02])
     PERIOD, DM = np.array([1.0, 0.5]), np.array([100.0, np.nan])
@@ -205,18 +213,93 @@ class TestSamePulsar:
     def test_a_harmonic_without_a_dm(self):
         assert self.match(10, 0.02, 1.0, 50) == 1
 
+    def test_a_revised_dm(self):
+        """GPPS revised J1958+3156's DM from 401.2 to 378.9."""
+        assert self.match(10, 0, 1.0, 120) == 0
+
+    def test_a_frequency_for_the_period(self):
+        """GPPS gives J1935+2200 a period of 1.096485 s, the inverse of ATNF's
+        0.9120059 s, at the same position and DM."""
+        found = (10, 0, 1.096485, 293.9)
+        assert same_pulsar(*self.one(0.9120059, 293.68), found) == 0
+
+    def test_a_period_that_one_lacks(self):
+        """GPPS's J1844-0142g, of ATNF's J1843-0147_P with no period."""
+        assert same_pulsar(*self.one(np.nan, 531.0), (10, 0, 0.007828, 531.0)) == 0
+        assert same_pulsar(*self.one(0.7, 154.0), (10, 0, None, 154.0)) == 0
+        assert same_pulsar(*self.one(0.7, 154.0), (10, 0, None, 170.0)) is None
+        assert same_pulsar(*self.one(np.nan, np.nan), (10, 0, 0.5, 154.0)) is None
+
     @pytest.mark.parametrize(
         "found",
         [
             (10, 0, 1.01, 100),
-            (10, 0, 1.0, 120),
             (10, 0.1, 1.0, 100),
-            (10, 0, None, 100),
+            (10, 0, None, None),
         ],
     )
     def test_no_match(self, found):
-        alone = (self.RA_[:1], self.DEC_[:1], self.PERIOD[:1], self.DM[:1])
-        assert same_pulsar(*alone, found) is None
+        assert same_pulsar(*self.one(1.0, 100.0), found) is None
+
+    def test_two_periods_that_disagree_are_two_pulsars(self):
+        assert same_pulsar(*self.one(0.405454, 73.0), (10, 0, 0.358389, 73.2)) is None
+
+    def test_a_loose_period_leaves_the_dm_to_decide(self):
+        """GPPS's J1752-1258g, 62″ from ATNF's J1753-12, an RRAT of the same
+        DM whose P rests on 3 single pulses."""
+        loose = np.array([True])
+        found = (10, 0, 0.358389, 73.2)
+        assert same_pulsar(*self.one(0.405454, 73.0), found, loose=loose) == 0
+        found = (10, 0, 0.358389, 90.0)
+        assert same_pulsar(*self.one(0.405454, 73.0), found, loose=loose) is None
+
+    def test_the_loose_periods(self):
+        """An RRAT's P is loose until a timing gives its Ṗ."""
+
+        def row(kind: str | None, derivative: float | None) -> Record:
+            entry = Pulsar("J1753-12", type=kind)
+            columns = {"period": 0.405454, "period_derivative": derivative}
+            return Record(
+                ATNF, "J1753-12", "PSR J1753-12", PULSAR, columns, entry=entry
+            )
+
+        rows = [row("RRAT", None), row("RRAT", 1e-15), row(None, None)]
+        assert _loose_periods(rows).tolist() == [True, False, False]
+
+    def test_a_gpps_period_replaces_a_loose_one(self):
+        """The merged J1753-12 takes GPPS's timed 0.358 s, not the 0.405 s of
+        its 3 single pulses, by position or by J name."""
+
+        def rrat(name: str, ra: float) -> Record:
+            columns: dict[str, object] = {
+                "ra": ra,
+                "dec": 0.0,
+                "period": 0.405454,
+                "period_error": 1e-6,
+                "dm": 73.0,
+            }
+            entry = Pulsar(name, type="RRAT")
+            return Record(ATNF, name, f"PSR {name}", PULSAR, columns, entry=entry)
+
+        by_position, by_name = rrat("J1753-12", 10.0), rrat("J1900-01", 50.0)
+        gpps = [
+            GppsPulsar("gpps0811", "J1752-1258g", 10.0, 0.0, 0.358389, 73.2),
+            GppsPulsar("gpps0900", "J1900-01g", 50.2, 0.0, 0.358389, 90.0),
+        ]
+        found = Catalogues([], {}, [], gpps, {}, [], [], frozenset(), frozenset())
+        records = _gpps_records(found, [by_position, by_name], Counter())
+        for record, twin in zip(records, (by_position, by_name), strict=True):
+            assert (ATNF.catalogue, ATNF.release, twin.catalogue_id) in record.claims
+            assert twin.columns["period"] is None
+            assert twin.columns["period_error"] is None
+            assert record.columns["period"] == 0.358389
+
+    @staticmethod
+    def one(
+        period: float, dm: float
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """The arrays of one pulsar at (10, 0)."""
+        return np.array([10.0]), np.array([0.0]), np.array([period]), np.array([dm])
 
 
 class FakeRun:
@@ -267,7 +350,32 @@ class TestCounterparts:
             np.array([error]),
             np.array([known]),
             np.array([moving]),
+            frozenset(),
         )[0]
+
+    @staticmethod
+    def cluster(named: frozenset[str], *arcsec: float) -> list:
+        """Pulsars `arcsec` east of a pulsar's SIMBAD row, as in a globular
+        cluster."""
+        run = FakeRun([(6, RA, DEC)], {SIMBAD.name: [simbad_row(6, "3750980", "Psr")]})
+        ra, dec = zip(*(offset(RA, DEC, a, 90) for a in arcsec))
+        n = len(arcsec)
+        return counterparts(
+            run,
+            np.array(ra),
+            np.array(dec),
+            np.full(n, 0.1),
+            np.zeros(n, bool),
+            np.zeros(n, bool),
+            named,
+        )
+
+    def test_a_row_that_names_give_another_pulsar_is_not_found(self):
+        assert self.cluster(frozenset(), 0.2) == [("simbad", "oid", "3750980")]
+        assert self.cluster(frozenset({"3750980"}), 0.2) == [None]
+
+    def test_a_row_that_two_pulsars_find_is_neithers(self):
+        assert self.cluster(frozenset(), 0.0, 0.2) == [None, None]
 
     def test_one_gaia_star(self):
         run = FakeRun([(5, RA, DEC)], {GAIA_DR4.name: [gaia_row(5, "77")]})
@@ -470,6 +578,16 @@ class TestCatalogues:
             1.5 * math.cos(math.radians(MAGNETAR[1]))
         )
 
+    def test_a_gpps_period_of_nines_is_none(self, tmp_path):
+        inputs = write_inputs(tmp_path)
+        page = inputs.gpps.read_text()
+        for nines in ("99.9999", "9.999999"):
+            inputs.gpps.write_text(
+                page.replace("<!--Period-->0.5<", f"<!--Period-->{nines}<")
+            )
+            first, second = catalogues.read_gpps(inputs.gpps)
+            assert (first.period, second.period) == (None, 0.7)
+
     def test_gpps_and_parallaxes(self, tmp_path):
         inputs = write_inputs(tmp_path)
         gpps = catalogues.read_gpps(inputs.gpps)
@@ -618,6 +736,9 @@ class TestIngest:
         row = timing.filter(pc.equal(timing["id"], magnetar)).to_pylist()[0]
         assert row["distance_catalogue"] == "mcgill-magnetars"
         assert row["distance"] == 3600.0
+        # McGill's emission flags come first, so the J name hides no SGR.
+        assert row["pulsar_name"] == "J1003+1003"
+        assert row["soft_gamma_repeater"] is True
 
     def test_gpps_adds_what_atnf_lacks(self, root):
         assert id_of(root, GPPS, "gpps0001") == id_of(root, ATNF, "J1000+1000")
@@ -650,6 +771,18 @@ class TestIngest:
         assert id_of(root, ATNF, "J1500+1500") == new
         assert id_of(root, GPPS, "gpps0002") == new
 
+    def test_a_name_of_another_period_is_no_twin(self, tmp_path, root, inputs):
+        """GPPS gives J1000+1000g to a pulsar of another period. Its id then
+        keeps no ID of ATNF's J1000+1000, which an ingest gave it."""
+        twin = id_of(root, ATNF, "J1000+1000")
+        assert id_of(root, GPPS, "gpps0001") == twin
+        page = inputs.gpps.read_text()
+        other = tmp_path / "other.html"
+        other.write_text(page.replace("<!--Period-->0.5<", "<!--Period-->0.9<"))
+        self.ingest(tmp_path, root, replace(inputs, gpps=other))
+        assert id_of(root, ATNF, "J1000+1000") == twin
+        assert id_of(root, GPPS, "gpps0001") not in (0, twin)
+
     def test_a_partial_ingest_keeps_the_pulsars_in_its_ranges(self, tmp_path, inputs):
         ra, dec = np.array([ALONE[0]]), np.array([ALONE[1]])
         pixel = int(sky.cells(ra, dec, gaia_source.PIXEL_LEVEL)[0])
@@ -661,11 +794,11 @@ class TestIngest:
     def test_a_pulsar_without_a_star_row_has_its_class_families(self, tmp_path, root):
         export_extrasolar(root, tmp_path / "out", workers=1)
         reader = ExportReader(tmp_path / "out" / "v1" / "x")
-        neutron_star = families.BIT["neutron-star"]
+        column, neutron_star = families.column_bit("neutron-star")
         for name, family in (("J1000+1000", "pulsar"), ("J1003+1003", "magnetar")):
             found = reader.lookup(str(id_of(root, ATNF, name)))
             assert found is not None and set(found.rows) == {PULSAR_TIMING.slug}
-            mask = found.metadata["families"]
-            assert mask & families.BIT[family] and mask & neutron_star
-        counts = {e["slug"]: e for e in reader.metadata["families"]}
+            mask = found.metadata[column]
+            assert mask & families.column_bit(family)[1] and mask & neutron_star
+        counts = {e["slug"]: e for e in reader.metadata[column]}
         assert counts["magnetar"]["published"] == 1

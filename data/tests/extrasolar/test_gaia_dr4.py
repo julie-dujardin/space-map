@@ -628,6 +628,7 @@ class TestReferencedDr3Ids:
         rows, found = read(dr4)
         stored = distances.StoredGaia(
             np.zeros(0, np.int64),
+            np.zeros(0, np.int64),
             found.positioned,
             found.flagged,
             found.weakly_claimed,

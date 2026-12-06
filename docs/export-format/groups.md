@@ -436,8 +436,9 @@ interface GlobalGroupData {
   }[];
 
   // Star families (star-<family>, one per family of the extrasolar export's
-  // Metadata `families` mask) only. The counts are the served extrasolar
-  // export's `metadata.json` `families` entry, read under the export's shared
+  // Metadata `families` and `compact_families` masks) only. The counts are
+  // the served extrasolar export's `metadata.json` `families` and
+  // `compact_families` entries, read under the export's shared
   // lock, so the pages count what the site serves; with no export served they
   // are absent and the page has its text only, and a served export without
   // `families` or without `families.json` stops the tier. member_count is
@@ -450,15 +451,20 @@ interface GlobalGroupData {
   // sitelinks first; then the stars of the family in the export's
   // `families.json` (extrasolar.md) that are not listed yet, brightest first.
   // So a family with fewer than 20 published stars lists them all, except a
-  // held star with no magnitude, which `families.json` leaves out. A star
+  // held star with no magnitude in a star family, which `families.json`
+  // leaves out. A star
   // with an entry takes its Wikidata entity and pictures from that entry; a
   // star without one has the `name` of its Metadata row, no thumbnail and no
   // localized name. A star entry has no `diameter_km` and no `first_obs`; the
   // Sun has its lineup fields. `galleries` has a shelf for each listed star
   // that has pictures. `child_groups` (localized) lists the families it
-  // contains that have stars, most stars first. The root family
-  // `classification` has no page: `cat-stars` is above every family without
-  // another parent. Its member_count is every star (`objects.star.count` of
+  // contains that have stars, most stars first; a page of the compact tree
+  // lists every family it contains, also one with no stars, so the tree is
+  // whole with no export served. The root family `classification` has no
+  // page: `cat-stars` is above every star family without another parent. The
+  // root of the compact objects, `star-compact-object`, has a page with no
+  // parent family; `cat-astronomical-objects` lists it in `child_groups`.
+  // The Stars page's member_count is every star (`objects.star.count` of
   // metadata.json, with no node of a star system) and the Sun, and its
   // `published_star_count` and `estimated_star_count` are the root family's,
   // the classified stars.
@@ -480,6 +486,7 @@ interface GlobalGroupData {
   // Point source tiles, and `named`: {id, bp_rp, abs_g} of the Sun and of the
   // listed stars with Gaia colours, and `distribution`, as on the pages.
   parent_families?: string[];       // the star- or planet- pages of the families that contain this one; the breadcrumb takes the first; `cat-stars` on a star family without a parent family; `cat-planets` on a planet family without a parent family
+  family_tree?: "classification" | "compact-object"; // star- pages only: the root family of the page's tree
   published_star_count?: number;    // stars that a catalogued classification puts in the family
   estimated_star_count?: number;    // the other stars, which only an estimate (Gaia DR4 or a SIMBAD candidate type) puts there
   distribution?: string;            // star- pages and cat-stars, with an extrasolar export served: the `distribution` of the extrasolar files (`non-commercial`), since the pages show Gaia values
@@ -590,6 +597,10 @@ interface GlobalGroupData {
     discovery_year: number;
   };
   planet_family_count?: number;      // planet families with at least one planet
+  // `cat-astronomical-objects` (Q6999) lists `cat-planetary-systems`,
+  // `cat-stars`, `cat-star-systems` and `star-compact-object` in
+  // `child_groups`, with a member_count of 0. `cat-star-systems` lists
+  // `star-x-ray-binary`, which is also in the compact tree.
   multiple_star_system_count?: number;  // cat-star-systems: the systems of three or more stars
   multi_planet_system_count?: number;   // cat-planetary-systems: the systems of two or more planets, the Solar System too
   most_stars_system?: { primary_type: "object"; primary_id: string; name: string; stars: number };     // cat-star-systems

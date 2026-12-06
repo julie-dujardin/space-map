@@ -13,10 +13,15 @@ A row takes its distance from the first of these that it has:
 5. for a planet host, the distance of its exoplanet catalogue;
 6. a 5σ parallax of a flagged row.
 A row is flagged when its astrometry comes from Gaia and fails
-`gaia.dr4_quality`. A Hipparcos or SIMBAD parallax is never flagged. A flagged row
-renders only when Hipparcos, SIMBAD or an exoplanet catalogue saw it, or by
-step 1. Its parallax is suspect, so it comes last, also when Hipparcos or
-SIMBAD saw the row. Other rows have no place.
+`gaia.dr4_quality`. A Hipparcos or SIMBAD parallax is never flagged. A flagged
+row renders only by step 1, or when Hipparcos, SIMBAD, an exoplanet catalogue,
+a white-dwarf spectrum or an X-ray binary's distance saw it. Its parallax is
+suspect, so it comes last, also when Hipparcos or SIMBAD saw the row. Other
+rows have no place.
+
+The distance group of a pulsar's Point source row with none is the distance
+of its Pulsar timing row (`with_distance_group`), with that row's method and
+source. It then places the row as the distance group of any catalogue does.
 
 `star_distance` turns a placement into parsecs, and `distance_error` gives
 the error of that distance. A 5σ orbit parallax stands for the parallax of
@@ -29,16 +34,25 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources.distances import SIMBAD_PARALLAX
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, dr4_quality
 from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC
 from space_map_data.extrasolar.sources.literature import LITERATURE
-from space_map_data.extrasolar.tables import STAR_SYSTEMS, X_RAY_BINARIES
+from space_map_data.extrasolar.tables import (
+    BINARY_ORBIT,
+    POINT_SOURCE,
+    PULSAR_TIMING,
+    STAR_SYSTEMS,
+    X_RAY_BINARIES,
+)
 from space_map_data.utils.arrays import find_sorted
 
 MIN_PARALLAX_SNR = 5.0
 # The `distance_method` of a distance that a measured parallax gives.
 MEASURED_PARALLAX = "parallax"
+# The `distance_method` of a parallax with a Galaxy prior.
+GEOMETRIC = "geometric"
 # How many times more precise than a Gaia parallax a group must be to win.
 GAIA_MARGIN = 2.0
 # The Point source columns that `placement` reads.
@@ -51,6 +65,7 @@ COLUMNS = (
     "hipparcos_photometry_source",
     "simbad_photometry_source",
     "host_star_source",
+    "white_dwarf_spectrum_source",
     "distance",
     "distance_lower",
     "distance_upper",
@@ -69,6 +84,15 @@ ORBIT_PARALLAX_COLUMNS = (
 )
 # The parallax of an astrometric orbit solution, null for any other star.
 ORBIT_PARALLAX = ("orbit_parallax", "orbit_parallax_error")
+# The Pulsar timing columns that stand for the distance group of Point source.
+TIMING_COLUMNS = (
+    "id",
+    "distance",
+    "distance_lower",
+    "distance_upper",
+    "distance_method",
+    "distance_source",
+)
 
 
 class Placement(NamedTuple):
@@ -78,7 +102,8 @@ class Placement(NamedTuple):
     positioned: np.ndarray
     # Gaia astrometry that fails the cut against spurious stars.
     flagged: np.ndarray
-    # Not flagged, or seen by Hipparcos, SIMBAD or an exoplanet catalogue.
+    # Not flagged, or seen by Hipparcos, SIMBAD, an exoplanet catalogue, a
+    # white-dwarf spectrum or an X-ray binary's distance.
     seen: np.ndarray
     # Step 3.
     by_parallax: np.ndarray
@@ -108,14 +133,16 @@ def placement(table: pa.Table) -> Placement:
     positioned = snr > MIN_PARALLAX_SNR
     astrometry = table["astrometry_source"].to_numpy(zero_copy_only=False)
     flagged = (astrometry == GAIA_DR4.name) & ~dr4_quality(table)
+    sources = table["distance_source"].to_numpy(zero_copy_only=False)
     seen = (
         ~flagged
         | _valid(table, "hipparcos_photometry_source")
         | _valid(table, "simbad_photometry_source")
         | _valid(table, "host_star_source")
+        | _valid(table, "white_dwarf_spectrum_source")
+        | np.isin(sources, X_RAY_BINARIES)
     )
     group = _floats(table, "distance") > 0
-    sources = table["distance_source"].to_numpy(zero_copy_only=False)
     chosen = np.isin(sources, (LITERATURE.name, STAR_SYSTEMS)) & group
     # A more precise measured parallax of the same star wins (α Cen B:
     # Hipparcos 2007 ±3%, the 10 pc sample ±0.2%). The distance catalogues
@@ -123,8 +150,8 @@ def placement(table: pa.Table) -> Placement:
     # astrometry the group must be twice as precise. SIMBAD's parallax on a
     # row with its own is Gaia DR2's, with errors too small. A distance from a
     # prior or from a group of stars stays below the star's own parallax. An
-    # X-ray binary's catalogue distance is its own measurement, which competes
-    # with the parallax on its stated error alone; with no error it does not.
+    # X-ray binary's catalogue distance competes with the parallax on its
+    # stated error alone, unless it comes from a prior.
     # Point source's single-star values decide, as for the 5σ test.
     methods = table["distance_method"].to_numpy(zero_copy_only=False)
     distance = _floats(table, "distance")
@@ -139,7 +166,12 @@ def placement(table: pa.Table) -> Placement:
         )
         better = group & (
             parallax
-            | (np.isin(sources, X_RAY_BINARIES) & (error > 0) & (error < 1 / snr))
+            | (
+                np.isin(sources, X_RAY_BINARIES)
+                & (methods != GEOMETRIC)
+                & (error > 0)
+                & (error < 1 / snr)
+            )
         )
     by_parallax = positioned & ~flagged & ~chosen & ~better
     by_group = (seen | chosen) & ~by_parallax & group
@@ -171,6 +203,39 @@ def with_orbit_parallax(table: pa.Table, orbits: pa.Table | None) -> pa.Table:
         )
         table = table.append_column(name, values)
     return table
+
+
+def with_distance_group(table: pa.Table, rows: pa.Table | None) -> pa.Table:
+    """Point source rows with the distance group of `rows` (TIMING_COLUMNS)
+    on each row that has none."""
+    if rows is None:
+        return table
+    rows = rows.filter(pc.is_valid(rows["distance"]))
+    rows = rows.take(pc.sort_indices(rows["id"]))
+    at = find_sorted(rows["id"].to_numpy(), table["id"].to_numpy())
+    replaced = table["distance"].is_null().to_numpy(zero_copy_only=False)
+    index = pa.array(at, mask=(at < 0) | ~replaced)
+    fill = pc.is_valid(index)
+    for name in TIMING_COLUMNS[1:]:
+        column = table.schema.get_field_index(name)
+        kind = table.schema.field(column).type
+        values = rows[name].take(index).cast(kind)
+        table = table.set_column(column, name, pc.if_else(fill, values, table[name]))
+    return table
+
+
+def read_region(registry: Registry, region: int, columns: list[str]) -> pa.Table:
+    """The `columns` of the Point source rows of `region`, with ORBIT_PARALLAX
+    and the distance of each pulsar's timing (`with_distance_group`).
+    `columns` holds COLUMNS."""
+    table = registry.read_table(POINT_SOURCE.slug, region, columns)
+    if table is None:
+        table = POINT_SOURCE.schema.empty_table().select(columns)
+    orbits = registry.read_table(
+        BINARY_ORBIT.slug, region, list(ORBIT_PARALLAX_COLUMNS)
+    )
+    timing = registry.read_table(PULSAR_TIMING.slug, region, list(TIMING_COLUMNS))
+    return with_distance_group(with_orbit_parallax(table, orbits), timing)
 
 
 def distance_parallax(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
