@@ -221,6 +221,7 @@ describe("a star's identifiers", () => {
 				...galaxyRecord().metadata,
 				crossIds: [
 					{ catalogue: 'cosmicflows-4', release: 'pgc', catalogueId: '2557' },
+					{ catalogue: 'galaxy', release: 'claim', catalogueId: 'm31' },
 					{ catalogue: 'lvg', release: 'name', catalogueId: 'MESSIER031' },
 					{ catalogue: 'ned-lvs', release: 'name', catalogueId: 'MESSIER 031' },
 					{ catalogue: 'pgc', release: 'leda', catalogueId: '2557' },

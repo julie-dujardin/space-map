@@ -163,14 +163,15 @@ const JOINED_IDS: [column: string, label: () => string, simbad: string | null][]
 	['gcvs_name', m.star_xid_gcvs, 'V* ']
 ];
 
-/** Cross-ids not shown. A SIMBAD oid, a NASA Exoplanet Archive row, the key of
- *  a galaxy and the claim that keeps the ID of a system or a held star are
- *  internal keys; a literature key and the other planet catalogues' keys
+/** Cross-ids not shown. A SIMBAD oid, a NASA Exoplanet Archive row, the keys of
+ *  the galaxy list and the claim that keeps the ID of a system or a held star
+ *  are internal keys; a literature key and the other planet catalogues' keys
  *  repeat another id or the name of the star. */
 const HIDDEN_CATALOGUES = new Set([
 	'simbad/oid',
 	'literature/star',
 	'galaxy/key',
+	'galaxy/claim',
 	'nasa-exoplanet-archive/pscomppars',
 	'exoplanet-eu/catalog',
 	'open-exoplanet-catalogue/systems',

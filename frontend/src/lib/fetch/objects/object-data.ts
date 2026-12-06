@@ -645,7 +645,7 @@ export interface GlobalObjectData extends BodyMassFields {
 	ring_sources?: Array<{ title: string; url: string; organisation: string }>;
 	/** Stars and galaxies: the papers cited for values of the record, by
 	 *  column group (`distance`). Such a value has the source `literature`, or
-	 *  `galaxy-literature` on a galaxy. */
+	 *  `galaxy-literature` or `galaxy-literature-claims` on a galaxy. */
 	references?: Partial<Record<string, ValueReference[]>>;
 	/** Galaxies: the values that no table holds, by name
 	 *  (`docs/export-format/objects.md`). */
