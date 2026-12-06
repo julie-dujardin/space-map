@@ -1,0 +1,660 @@
+# Galaxy structure, morphology and appearance: inputs of the 3D galaxies.
+# `constants/manifests/catalogues.py` describes the fields.
+# CDS is down: VizieR tables come from the CfA mirror as TSV with every
+# column. `records` is the table's row count plus its header lines: names,
+# dashes, and units when a column has one.
+catalogues:
+# S4G structure at 3.6 µm.
+- key: salo-2015
+  title: "S4G pipeline 4: multi-component decompositions"
+  reference: Salo et al. 2015, ApJS 219, 4
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/219/4
+  distribution: open
+  makers: [Finland, Spain, France, Germany, Chile, United States, China, South Korea, Brazil]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/219/4&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/219/4/galaxies&-out.max=unlimited&-out.all
+    name: galaxies.tsv
+    records: 2355
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/219/4/table7&-out.max=unlimited&-out.all
+    name: table7.tsv
+    records: 4632
+
+- key: buta-2015
+  title: S4G galaxy morphologies in the CVRHS system
+  reference: Buta et al. 2015, ApJS 217, 32
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/217/32
+  distribution: open
+  makers: [Finland, Spain, France, United States, China, Chile, South Korea, Brazil, Netherlands]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/217/32&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/217/32/cvrhs&-out.max=unlimited&-out.all
+    name: cvrhs.tsv
+    records: 2415
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/217/32/table1&-out.max=unlimited&-out.all
+    name: table1.tsv
+    records: 165
+
+- key: herrera-endoqui-2015
+  title: Catalogue of features in the S4G
+  reference: Herrera-Endoqui et al. 2015, A&A 582, A86
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/582/A86
+  distribution: open
+  makers: [Finland, Spain]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/582/A86&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/582/A86/table2&-out.max=unlimited&-out.all
+    name: table2.tsv
+    records: 2390
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/582/A86/table3&-out.max=unlimited&-out.all
+    name: table3.tsv
+    records: 1857
+
+- key: diaz-garcia-2016
+  title: 3.6 µm S4G Galactic bars characterization
+  reference: Díaz-García et al. 2016, A&A 587, A160
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/587/A160
+  distribution: open
+  makers: [Finland, Spain]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/587/A160&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/587/A160/tablea1&-out.max=unlimited&-out.all
+    name: tablea1.tsv
+    records: 1348
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/587/A160/tablea2&-out.max=unlimited&-out.all
+    name: tablea2.tsv
+    records: 579
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/587/A160/tablea3&-out.max=unlimited&-out.all
+    name: tablea3.tsv
+    records: 590
+
+- key: diaz-garcia-2019
+  title: Average pitch angles and spiral amplitudes in S4G
+  reference: Díaz-García et al. 2019, A&A 631, A94
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/631/A94
+  distribution: open
+  makers: [Finland, Spain, Mexico, Germany]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/631/A94&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/631/A94/tablea1&-out.max=unlimited&-out.all
+    name: tablea1.tsv
+    records: 394
+
+# Thickness of edge-on discs.
+- key: bizyaev-2014
+  title: Structural parameters of true edge-on galaxies (EGIS)
+  reference: Bizyaev et al. 2014, ApJ 787, 24
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/787/24
+  distribution: open
+  makers: [Russia, United States, Chile]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/787/24&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/787/24/table4&-out.max=unlimited&-out.all
+    name: table4.tsv
+    records: 17192
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/787/24/table6&-out.max=unlimited&-out.all
+    name: table6.tsv
+    records: 3915
+
+- key: comeron-2018
+  title: Stellar structure models of edge-on galaxies
+  reference: Comerón et al. 2018, A&A 610, A5
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/610/A5
+  distribution: open
+  makers: [Finland, Spain]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/610/A5&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/610/A5/tableb&-out.max=unlimited&-out.all
+    name: tableb.tsv
+    records: 127
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/610/A5/tablec&-out.max=unlimited&-out.all
+    name: tablec.tsv
+    records: 20
+
+# Near side and winding sense.
+- key: iye-2019
+  title: Spin parity of spiral galaxies. I.
+  reference: Iye et al. 2019, ApJ 886, 133
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/886/133
+  distribution: open
+  makers: [Japan]
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133/table2&-out.max=unlimited&-out.all
+    name: table2.tsv
+    records: 21
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133/figure8&-out.max=unlimited&-out.all
+    name: figure8.tsv
+    records: 149
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133/figure9&-out.max=unlimited&-out.all
+    name: figure9.tsv
+    records: 324
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133/figure10&-out.max=unlimited&-out.all
+    name: figure10.tsv
+    records: 66
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133/figure11&-out.max=unlimited&-out.all
+    name: figure11.tsv
+    records: 28
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJ/886/133/refs&-out.max=unlimited&-out.all
+    name: refs.tsv
+    records: 165
+
+- key: tadaki-2020
+  title: "Spin parity of spiral galaxies II: a catalogue of 80k spiral galaxies"
+  reference: Tadaki et al. 2020, MNRAS 496, 4276
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/496/4276
+  distribution: open
+  makers: [Japan]
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/MNRAS/496/4276&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/MNRAS/496/4276/table3&-out.max=unlimited&-out.all
+    name: table3.tsv
+    records: 76637
+
+# Bulge and disc fits.
+- key: simard-2011
+  title: Bulge+disk decompositions of SDSS galaxies
+  reference: Simard et al. 2011, ApJS 196, 11
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/196/11
+  distribution: open
+  makers: [Canada]
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/196/11&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/196/11/table1&-out.max=unlimited&-out.all
+    name: table1.tsv
+    records: 1123721
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/196/11/table2&-out.max=unlimited&-out.all
+    name: table2.tsv
+    records: 1123721
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/196/11/table3&-out.max=unlimited&-out.all
+    name: table3.tsv
+    records: 1123721
+
+- key: meert-2015
+  title: "UPenn PhotDec catalogue: 2D decompositions of the SDSS DR7 main galaxy sample"
+  reference: Meert, Vikram & Bernardi 2015, MNRAS 446, 3943
+  license: >-
+    None stated. The authors' download page offers the files with no terms.
+    VizieR J/MNRAS/446/3943 holds only the band-independent table, not the
+    fits.
+  terms_url: http://alan-meert-website-aws.s3-website-us-east-1.amazonaws.com/fit_catalog/download/index.html
+  distribution: open
+  makers: [United States]
+  urls:
+  - http://alan-meert-website-aws.s3-website-us-east-1.amazonaws.com/fit_catalog/download/meert_et_al_data_tables_v2.tgz
+
+# Morphology.
+- key: nair-abraham-2010
+  title: Detailed morphology of 14,034 SDSS galaxies
+  reference: Nair & Abraham 2010, ApJS 186, 427
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/186/427
+  distribution: open
+  makers: [Canada]
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/186/427&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/ApJS/186/427/table2&-out.max=unlimited&-out.all
+    name: table2.tsv
+    records: 14037
+
+- key: efigi
+  title: EFIGI catalogue of 4458 nearby galaxies
+  reference: Baillard et al. 2011, A&A 532, A74
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page. Its `hleda` table carries HyperLEDA values ("non-commercial
+    purposes").
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/532/A74
+  distribution: non-commercial
+  makers: [France, Russia, United States]
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/532/A74&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/532/A74/efigi&-out.max=unlimited&-out.all
+    name: efigi.tsv
+    records: 4461
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/532/A74/pgc&-out.max=unlimited&-out.all
+    name: pgc.tsv
+    records: 4461
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/532/A74/hleda&-out.max=unlimited&-out.all
+    name: hleda.tsv
+    records: 4461
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/532/A74/ned&-out.max=unlimited&-out.all
+    name: ned.tsv
+    records: 4461
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/532/A74/sdss&-out.max=unlimited&-out.all
+    name: sdss.tsv
+    records: 4460
+
+- key: galaxy-zoo-desi
+  title: "Galaxy Zoo DESI: detailed morphology classifications for 8.7M galaxies"
+  reference: Walmsley et al. 2023, MNRAS 526, 4768
+  license: '"Creative Commons Attribution 4.0 International"'
+  terms_url: https://zenodo.org/records/8360385
+  distribution: open
+  zenodo:
+    record: 8360385
+    # The advanced catalogue (7.6 GB) and the external catalogue are left out.
+    files:
+    - gz_desi_deep_learning_catalog_friendly.parquet
+    - gz_desi_gzd8_volunteer_core_catalog.parquet
+    - gz_desi_gzd8_volunteer_extended_catalog.parquet
+
+# HI tilted rings.
+# Table 2 (tilted-ring parameters) is in the LaTeX source; the THINGS site
+# publishes no tables.
+- key: de-blok-2008
+  title: High-resolution rotation curves and galaxy mass models from THINGS
+  reference: de Blok et al. 2008, AJ 136, 2648 (arXiv:0810.2100)
+  license: >-
+    None stated. arXiv distributes the source under its non-exclusive
+    distribution licence.
+  terms_url: http://arxiv.org/licenses/nonexclusive-distrib/1.0/
+  distribution: non-commercial
+  makers: [South Africa, Germany, United Kingdom, Australia]
+  urls:
+  - url: https://arxiv.org/e-print/0810.2100
+    name: arxiv-0810.2100.tar.gz
+
+- key: oh-2015
+  title: "LITTLE THINGS dwarf galaxies: mass models and rotation curves"
+  reference: Oh et al. 2015, AJ 149, 180
+  license: >-
+    None stated. The CDS ReadMe could not be read for a `License:` line (CDS
+    outage, 2026-12-04); the VizieR record names only its general rights
+    page.
+  terms_url: https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/180
+  distribution: open
+  makers: [United States, Australia, United Kingdom, Germany, China]
+  distribution_reason: A VizieR table. Its terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180&-meta.all&-out.max=1
+    name: vizier-meta.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/galaxies&-out.max=unlimited&-out.all
+    name: galaxies.tsv
+    records: 29
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/rotdmbar&-out.max=unlimited&-out.all
+    name: rotdmbar.tsv
+    records: 1719
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/dendmbar&-out.max=unlimited&-out.all
+    name: dendmbar.tsv
+    records: 1627
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/rotdm&-out.max=unlimited&-out.all
+    name: rotdm.tsv
+    records: 1488
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/dendm&-out.max=unlimited&-out.all
+    name: dendm.tsv
+    records: 1385
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/nfwac&-out.max=unlimited&-out.all
+    name: nfwac.tsv
+    records: 885
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/AJ/149/180/nfwbd&-out.max=unlimited&-out.all
+    name: nfwbd.tsv
+    records: 878
+
+# Photometric structure of large galaxies.
+# HyperLEDA columns (PA_LEDA, D25_LEDA, ...) are in both SGA catalogues.
+- key: sga-2020
+  title: Siena Galaxy Atlas 2020
+  reference: Moustakas et al. 2023, ApJS 269, 3
+  license: >-
+    None stated. "Use of the SGA-2020 data products must acknowledge the
+    Scientific Publication Acknowledgment for the DESI Legacy Imaging
+    Surveys, as well as the specific SGA acknowledgment." Its photometry is
+    of the Legacy Surveys images (CC BY 4.0). Its HyperLEDA columns
+    (`*_LEDA`, MORPHTYPE; "non-commercial purposes") are not read: reading
+    them makes it non-commercial.
+  terms_url: https://www.legacysurvey.org/sga/sga2020/
+  distribution: open
+  makers: [United States, Canada]
+  urls:
+  - https://portal.nersc.gov/project/cosmo/data/sga/2020/SGA-2020.fits
+  - https://portal.nersc.gov/project/cosmo/data/sga/2020/sga_2020.sha256sum
+
+- key: sga-2025
+  title: Siena Galaxy Atlas 2025 v1.0
+  reference: Moustakas et al. (SGA-2025, in preparation)
+  license: >-
+    None stated. The documentation says "SGA-2025 is not yet publicly
+    released" while listing v1.0. Carries HyperLEDA columns
+    ("non-commercial purposes").
+  terms_url: https://sga.readthedocs.io/en/latest/sga2025.html
+  distribution: non-commercial
+  makers: [United States, Canada]
+  distribution_reason: It carries HyperLEDA values (non-commercial purposes only).
+  urls:
+  - https://portal.nersc.gov/project/cosmo/sga/2025/SGA2025-v1.0.fits
+
+- key: z0mgs
+  title: "z0MGS: WISE and GALEX atlas of local galaxies, index table"
+  reference: Leroy et al. 2019, ApJS 244, 24
+  license: >-
+    None stated. IRSA: "Most data served by IRSA are public, with no usage
+    restrictions, and fall under a CC0 license as per NASA policy."
+  terms_url: https://irsa.ipac.caltech.edu/data_use_terms.html
+  distribution: open
+  makers: [United States, Canada]
+  urls:
+  - https://irsa.ipac.caltech.edu/data/WISE/z0MGS/catalogs/z0mgs_dr1_index_links.tbl
+
+# Magellanic Clouds in 3D.
+- key: jacyszyn-dobrzeniecka-2016
+  title: "OGLE-ing the Magellanic System: 3-D structure from classical Cepheids"
+  reference: Jacyszyn-Dobrzeniecka et al. 2016, Acta Astron. 66, 149
+  license: >-
+    None stated. "PLEASE cite the following paper when using the data or
+    referring to these OGLE results: Jacyszyn-Dobrzeniecka et al."
+  terms_url: https://ogle.astrouw.edu.pl/cont/4_main/str/3_dim_str/
+  distribution: open
+  makers: [Poland, United States, United Kingdom]
+  distribution_reason: The terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://ogle.astrouw.edu.pl/cont/4_main/str/3_dim_str/table3.dat
+    records: 8885
+
+- key: jacyszyn-dobrzeniecka-2017
+  title: "OGLE-ing the Magellanic System: 3-D structure from RR Lyrae stars"
+  reference: Jacyszyn-Dobrzeniecka et al. 2017, Acta Astron. 67, 1
+  license: >-
+    None stated. "PLEASE cite the following paper when using the data or
+    referring to these OGLE results: Jacyszyn-Dobrzeniecka et al."
+  terms_url: https://ogle.astrouw.edu.pl/cont/4_main/str/3_dim_rrl/
+  distribution: open
+  makers: [Poland, United States, United Kingdom]
+  distribution_reason: The terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://ogle.astrouw.edu.pl/cont/4_main/str/3_dim_rrl/table2.dat
+    records: 22859
+
+- key: ogle-mc-cepheids
+  title: OGLE Collection of Variable Stars, classical Cepheids in the Magellanic Clouds
+  reference: Soszyński et al. 2015, Acta Astron. 65, 297
+  license: >-
+    None stated. "Any presentation of the scientific analysis or usage of
+    the data from the catalog of classical Cepheids in the Magellanic Clouds
+    should include the appropriate reference(s) to OGLE paper(s)."
+  terms_url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/cep/README
+  distribution: open
+  makers: [Poland]
+  distribution_reason: The terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/cep/README
+    name: lmc-README
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/cep/ident.dat
+    name: lmc-ident.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/cep/cepF.dat
+    name: lmc-cepF.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/cep/cep1O.dat
+    name: lmc-cep1O.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/cep/README
+    name: smc-README
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/cep/ident.dat
+    name: smc-ident.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/cep/cepF.dat
+    name: smc-cepF.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/cep/cep1O.dat
+    name: smc-cep1O.dat
+
+- key: ogle-mc-rr-lyrae
+  title: OGLE Collection of Variable Stars, RR Lyrae stars in the Magellanic Clouds
+  reference: Soszyński et al. 2016, Acta Astron. 66, 131
+  license: >-
+    None stated. The README asks for "the appropriate reference(s) to OGLE
+    paper(s)".
+  terms_url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/rrlyr/README
+  distribution: open
+  makers: [Poland]
+  distribution_reason: The terms ask only for a citation, which every tier gives.
+  urls:
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/rrlyr/README
+    name: lmc-README
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/rrlyr/ident.dat
+    name: lmc-ident.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/rrlyr/RRab.dat
+    name: lmc-RRab.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/rrlyr/RRc.dat
+    name: lmc-RRc.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/lmc/rrlyr/RRd.dat
+    name: lmc-RRd.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/rrlyr/README
+    name: smc-README
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/rrlyr/ident.dat
+    name: smc-ident.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/rrlyr/RRab.dat
+    name: smc-RRab.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/rrlyr/RRc.dat
+    name: smc-RRc.dat
+  - url: https://www.astrouw.edu.pl/ogle/ogle4/OCVS/smc/rrlyr/RRd.dat
+    name: smc-RRd.dat
+
+# Galaxy SEDs for the colour and K-correction tables.
+- key: brown-2014
+  title: Atlas of 129 galaxy SEDs, UV to mid-IR (STScI CDBS copy)
+  reference: Brown et al. 2014, ApJS 212, 18
+  license: >-
+    None stated. STScI: "no claim to copyright is being asserted by STScI and
+    material on this site may be freely used as in the public domain"; the
+    SEDs are the authors' work.
+  terms_url: https://www.stsci.edu/copyright
+  distribution: open
+  makers: [Australia, United States, Germany, South Africa, Japan, Netherlands]
+  distribution_reason: Only an input. The export serves tables fitted over the atlas, no value of it.
+  urls:
+  - https://ssb.stsci.edu/cdbs/grid/brown/AA_README_BROWN
+  - https://ssb.stsci.edu/cdbs/grid/brown/arp_118_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/arp_256_n_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/arp_256_s_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/cgcg_049-057_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/cgcg_436-030_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/cgcg_453-062_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/haro_06_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ic_0691_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ic_0860_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ic_0883_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ic_4051_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ic_4553_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ic_5298_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ii_zw_096_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/iii_zw_035_spec.fits
+  - url: https://ssb.stsci.edu/cdbs/grid/brown/iras_08572%2B3915_spec.fits
+    name: iras_08572+3915_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/iras_17208-0014_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/mrk_0331_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/mrk_0475_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/mrk_0930_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/mrk_1450_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/mrk_1490_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/mrk_33_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0337_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0474_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0520_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0584_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0628_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0660_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0695_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0750_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_0855_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_1068_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_1144_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_1275_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_1614_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_2388_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_2403_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_2537_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_2623_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_2798_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3049_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3079_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3190_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3198_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3265_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3310_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3351_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3379_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3521_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3627_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3690_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3773_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3870_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_3938_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4088_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4125_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4138_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4168_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4194_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4254_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4321_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4365_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4385_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4387_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4450_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4458_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4473_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4486_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4536_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4550_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4551_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4552_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4559_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4569_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4579_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4594_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4621_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4625_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4631_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4660_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4670_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4676_a_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4725_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4826_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4860_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4889_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_4926_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5033_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5055_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5104_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5194_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5195_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5256_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5257_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5258_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5653_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5713_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5866_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5953_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_5992_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_6052_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_6090_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_6240_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7331_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7585_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7591_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7592_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7673_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7674_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7679_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7714_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ngc_7771_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_04881_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_05101_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_06665_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_06850_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_08335_nw_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_08335_se_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_08696_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_09618_n_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_09618_s_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_09618_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugc_12150_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugca_166_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugca_208_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugca_219_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/ugca_410_spec.fits
+  - https://ssb.stsci.edu/cdbs/grid/brown/um_461_spec.fits
+
+- key: kinney-calzetti-1996
+  title: Kinney-Calzetti spectral atlas of galaxies (STScI CDBS copy)
+  reference: Kinney et al. 1996, ApJ 467, 38; Calzetti, Kinney & Storchi-Bergmann 1994, ApJ 429, 582
+  license: >-
+    None stated. STScI: "no claim to copyright is being asserted by STScI and
+    material on this site may be freely used as in the public domain"; the
+    templates are the authors' work.
+  terms_url: https://www.stsci.edu/copyright
+  distribution: open
+  makers: [United States, Brazil]
+  urls:
+  - https://ssb.stsci.edu/cdbs/grid/kc96/AA_README_KC96
+  - https://ssb.stsci.edu/cdbs/grid/kc96/bulge_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/elliptical_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/s0_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/sa_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/sb_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/sc_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/starb1_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/starb2_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/starb3_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/starb4_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/starb5_template.fits
+  - https://ssb.stsci.edu/cdbs/grid/kc96/starb6_template.fits

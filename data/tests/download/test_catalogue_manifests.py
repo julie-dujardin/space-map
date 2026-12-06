@@ -71,6 +71,7 @@ class TestManifests:
         assert GROUPS == [
             "black-holes",
             "galaxies",
+            "galaxy-structure",
             "nebulae",
             "star-clusters",
             "stellar-models",

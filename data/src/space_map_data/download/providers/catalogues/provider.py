@@ -322,6 +322,11 @@ class GalaxyCataloguesDownloader(CatalogueDownloader):
     group = "galaxies"
 
 
+class GalaxyStructureCataloguesDownloader(CatalogueDownloader):
+    name = PROVIDERS.GALAXY_STRUCTURE_CATALOGUES
+    group = "galaxy-structure"
+
+
 class StarClusterCataloguesDownloader(CatalogueDownloader):
     name = PROVIDERS.STAR_CLUSTER_CATALOGUES
     group = "star-clusters"

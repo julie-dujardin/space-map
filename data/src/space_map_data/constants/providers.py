@@ -82,6 +82,7 @@ class PROVIDERS(StrEnum):
     WIKIDATA_EXOPLANETS = "wikidata_exoplanets"
     GALAXY_CATALOGUES = "galaxy_catalogues"
     ALLWISE = "allwise"
+    GALAXY_STRUCTURE_CATALOGUES = "galaxy_structure_catalogues"
     STAR_CLUSTER_CATALOGUES = "star_cluster_catalogues"
     NEBULA_CATALOGUES = "nebula_catalogues"
     STELLAR_REMNANT_CATALOGUES = "stellar_remnant_catalogues"

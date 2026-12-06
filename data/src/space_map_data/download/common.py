@@ -18,6 +18,7 @@ from space_map_data.download.providers.catalogues.allwise import AllwiseDownload
 from space_map_data.download.providers.catalogues.provider import (
     BlackHoleCataloguesDownloader,
     GalaxyCataloguesDownloader,
+    GalaxyStructureCataloguesDownloader,
     NebulaCataloguesDownloader,
     StarClusterCataloguesDownloader,
     StellarModelCataloguesDownloader,
@@ -274,6 +275,7 @@ PROVIDERS_CLASSES = [
     # Ordered: AllWISE chooses its galaxies from the galaxy catalogues.
     GalaxyCataloguesDownloader,
     AllwiseDownloader,
+    GalaxyStructureCataloguesDownloader,
     StarClusterCataloguesDownloader,
     NebulaCataloguesDownloader,
     # Ordered: the SIMBAD query of the ATNF pulsars and the Gaia query of the
