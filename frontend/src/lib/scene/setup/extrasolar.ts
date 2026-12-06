@@ -5,7 +5,7 @@ import {
 	type ExtrasolarLookupResult
 } from '#lib/fetch/extrasolar/lookup.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import { loadStarBody } from '#lib/scene/focus/star-focus.ts';
 
 /**
  * Look up the extrasolar object `objectId` (`x-<id>`) in `lookup`, the page's
@@ -22,9 +22,10 @@ export async function ensureExtrasolarBody(
 	const [first, home] = await Promise.all([lookup.lookup(text), lookup.homeGalaxy()]);
 	const result = first.kind === 'alias' ? await lookup.live(text) : first;
 	if (result.kind === 'live') {
+		const made = await loadStarBody(result.record, home, lookup);
 		// No await from here to the add, or two asks at once make two bodies.
 		const held = ctx.getBody(extrasolarObjectId(result.record.id));
-		const body = held?.extrasolar ? held : makeStarBody(result.record, home);
+		const body = held?.extrasolar ? held : made;
 		ctx.bodies.addExtrasolar(body, first.kind === 'alias' ? [objectId] : []);
 	}
 	return result;

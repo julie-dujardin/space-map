@@ -1,9 +1,8 @@
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
-import { CATEGORY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 import { featureTypeLabel } from '#lib/format/feature-type.ts';
-import { categoryLabel, groupNameMessage } from '#lib/format/group.ts';
+import { categoryLabel, groupNameMessage, isCategoryPage } from '#lib/format/group.ts';
 import {
 	localizedDescription,
 	localizedName,
@@ -54,7 +53,7 @@ export function typeLabel(type: string): string {
  *  feature types have messages of their own; the other kinds have a
  *  `group_name_<slug>` message, else the exported name. */
 export function groupName(g: GroupHit, locale: string): string {
-	if (g.slug.startsWith(CATEGORY_SLUG_PREFIX)) return categoryLabel(g.slug);
+	if (isCategoryPage(g.slug)) return categoryLabel(g.slug);
 	const className = classNameFromSlug(g.slug);
 	if (className != null) {
 		const label = orbitClassLabel(className);

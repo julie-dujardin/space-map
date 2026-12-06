@@ -51,6 +51,8 @@ export function systemNodeOf(id: number, values: Partial<SystemNode> = {}): Syst
 		tree: null,
 		orbit: null,
 		star: null,
+		timing: null,
+		timingDistanceMethod: null,
 		paperRadius: false,
 		radiusPapers: [],
 		...values

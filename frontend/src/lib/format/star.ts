@@ -138,6 +138,8 @@ const CLASS_LABELS: Record<string, () => string> = {
 	'binary star': m.star_class_binary_star,
 	'multiple star': m.star_class_multiple_star,
 	'black hole': m.star_class_black_hole,
+	'neutron star': m.star_class_neutron_star,
+	'X-ray binary': m.star_class_x_ray_binary,
 	galaxy: m.galaxy_class,
 	'globular cluster': m.cluster_class_globular,
 	'open cluster': m.cluster_class_open,

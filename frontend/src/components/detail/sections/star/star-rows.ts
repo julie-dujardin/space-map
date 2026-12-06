@@ -11,6 +11,7 @@ import {
 	type ExtrasolarRecord,
 	type StarDistance,
 	POINT_SOURCE_SLUG,
+	PULSAR_TIMING_SLUG,
 	type StarRadius,
 	type StarRadiusSource,
 	type TableRow
@@ -38,6 +39,8 @@ import {
 	formatCatalogueQuantity,
 	formatMeasuredQuantity,
 	formatUnit,
+	formatValueSpan,
+	fractionDigits,
 	joinParts,
 	powerOfTen,
 	sigFigures
@@ -68,6 +71,7 @@ import { G0_M_S2 } from '#lib/math/travel/constants.ts';
 import { ROUGH_TIER } from '#lib/fetch/extrasolar/interior.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { chooseMetallicity, type MetallicityQuantity } from './metallicity';
+import { pulsarRows, whiteDwarfRows } from './compact-rows';
 import type { EntityRef, InteriorBlock, Temperatures } from '#lib/fetch/objects/object-data.ts';
 import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { StarStructure } from '../../state/star-interior.svelte';
@@ -126,9 +130,18 @@ const CATALOGUES: Record<string, Catalogue> = {
 	'iau/wgsn': { label: m.star_xid_iau },
 	'star-system/msc': { label: m.star_xid_msc },
 	'star-system/wds': { label: m.star_xid_wds },
+	// A component that the catalogue gives by position only: "20322+4127 B".
+	'msc/component': { label: m.star_xid_msc },
+	'wds/component': { label: m.star_xid_wds },
 	'atnf/psrcat': { label: m.star_xid_atnf, simbad: 'PSR ' },
 	'mcgill/magnetar': { label: m.star_xid_mcgill },
 	'gpps/number': { label: m.star_xid_gpps },
+	// The X-ray binary catalogues name a binary as SIMBAD does, but not always
+	// the object that SIMBAD gives that name.
+	'fortin-lmxb/2024': { label: m.source_fortin_lmxb_name },
+	'fortin-hmxb/2023': { label: m.source_fortin_hmxb_name },
+	'watchdog/2016': { label: m.star_xid_watchdog },
+	'blackcat/2016': { label: m.star_xid_blackcat },
 	'pgc/leda': { label: m.star_xid_pgc, simbad: 'PGC ' },
 	'pgc-group/1pgc': { label: m.star_xid_1pgc },
 	'pgc-association/1pgc': { label: m.star_xid_1pgc },
@@ -192,8 +205,9 @@ const JOINED_IDS: [column: string, label: () => string, simbad: string | null][]
 
 /** Cross-ids not shown. A SIMBAD oid, a NASA Exoplanet Archive row, the keys of
  *  the galaxy list and the claim that keeps the ID of a system or a held star
- *  are internal keys; a literature key and the other planet catalogues' keys
- *  repeat another id or the name of the star. */
+ *  are internal keys. A literature key, the other planet catalogues' keys, the
+ *  claim of an X-ray binary that Gaia does not see and the key of a white
+ *  dwarf in its catalogue repeat another id or the name of the star. */
 const HIDDEN_CATALOGUES = new Set([
 	'simbad/oid',
 	'literature/star',
@@ -205,7 +219,14 @@ const HIDDEN_CATALOGUES = new Set([
 	'star-system/simbad',
 	'star-system/el-badry',
 	'star-system/primary',
-	'star-system/member'
+	'star-system/member',
+	'star-system/fortin-lmxb',
+	'star-system/fortin-hmxb',
+	'star-system/watchdog',
+	'star-system/blackcat',
+	'gentile-fusillo/2021',
+	'obrien/2024',
+	'desi-white-dwarfs/dr1'
 ]);
 
 const SIMBAD = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
@@ -522,11 +543,19 @@ export function centreTemperature(block: InteriorBlock): string | null {
 }
 
 export function epochLabel(epoch: number): string {
-	return `J${Number.isInteger(epoch) ? epoch.toFixed(1) : String(epoch)}`;
+	const year = Number(epoch.toPrecision(FLOAT32_DIGITS));
+	return `J${Number.isInteger(year) ? year.toFixed(1) : String(year)}`;
 }
 
 function pointSource(record: ExtrasolarRecord): TableRow | null {
 	return record.rows.get(POINT_SOURCE_SLUG) ?? null;
+}
+
+/** The row that places a record: its Point source row, else the Pulsar
+ *  timing row of a pulsar whose home it is. */
+function placingRow(record: ExtrasolarRecord): TableRow | null {
+	const timing = record.home === PULSAR_TIMING_SLUG ? record.rows.get(PULSAR_TIMING_SLUG) : null;
+	return pointSource(record) ?? timing ?? null;
 }
 
 /** A spectral type, a catalogue code, as an LTR isolate. In RTL text the
@@ -660,12 +689,48 @@ function absoluteVTooltip(ps: TableRow): string | undefined {
 	return unknown ? m.star_absolute_v_no_extinction() : undefined;
 }
 
-/** The V magnitude and the absolute V magnitude of a point. */
+/** A paper's magnitude of a neutron star, in the band that the paper prints.
+ *  A variable source has the middle of its brightest and faintest
+ *  detections, which the row shows too. */
+function paperMagnitudeRow(ps: TableRow): StarRowEntry | null {
+	const value = float32Value(ps.number('mag_literature'));
+	const band = ps.text('mag_literature_band');
+	if (value === null || band === null) return null;
+	const brightest = float32Value(ps.number('mag_literature_brightest'));
+	const faintest = float32Value(ps.number('mag_literature_faintest'));
+	const error = float32Value(ps.number('mag_literature_error'));
+	const system = ps.text('mag_literature_system');
+	const variable = brightest !== null && faintest !== null;
+	const tooltip = [
+		variable ? m.star_mag_variable() : null,
+		system ? m.star_mag_system({ system }) : null
+	].filter(Boolean);
+	return {
+		label: m.star_row_apparent_band({ band }),
+		definition: m.tooltip_apparent_magnitude(),
+		value: variable
+			? formatValueSpan(
+					value,
+					brightest,
+					faintest,
+					Math.max(fractionDigits(brightest), fractionDigits(faintest)),
+					{ unit: '' }
+				)
+			: formatCatalogueQuantity(value, error, error, ''),
+		tooltip: tooltip.length > 0 ? tooltip.join(' ') : undefined
+	};
+}
+
+/** The V magnitude and the absolute V magnitude of a point, and a paper's
+ *  magnitude. A paper's V takes the place of the point's V. */
 function magnitudeRows(ps: TableRow): (StarRowEntry | null)[] {
 	const apparent = ps.number('apparent_v');
 	const absolute = ps.number('absolute_v');
+	const paper = paperMagnitudeRow(ps);
+	const paperV = paper !== null && ps.text('mag_literature_band') === 'V';
 	return [
-		apparent === null
+		paper,
+		apparent === null || paperV
 			? null
 			: {
 					label: m.star_row_apparent_v(),
@@ -715,8 +780,37 @@ export function meanDensityRow(mass: number | null, radius: number | null): Star
  *  paper, a 5σ SIMBAD parallax, and the shared distance of the star's system. */
 const SURE_SOURCES = new Set([LITERATURE, 'simbad-parallax', STAR_SYSTEMS]);
 
-/** Why a distance is uncertain; undefined for one from a 5σ parallax or a sure source. */
-function uncertainty(distance: StarDistance | null): string | undefined {
+/** Why a pulsar's timing distance is of low accuracy, by its `distance_method`. */
+const LOW_ACCURACY_TIMING: Record<string, () => string> = {
+	ymw16: m.tooltip_pulsar_distance_ymw16,
+	bounds: m.tooltip_pulsar_distance_bounds
+};
+
+/** The sources of a pulsar's timing distance. A pulsar's Point source row
+ *  with no distance group reads that of its Pulsar timing row. */
+const TIMING_DISTANCE_SOURCES = new Set(['atnf-psrcat', 'mcgill-magnetars', 'fast-gpps']);
+
+/** Whether `distance` is a pulsar's timing distance. */
+function fromTiming(distance: StarDistance | null): boolean {
+	return distance?.from === 'group' && TIMING_DISTANCE_SOURCES.has(distance.source ?? '');
+}
+
+/** Why a pulsar's timing distance of `method` is of low accuracy; undefined
+ *  for a measured one. */
+export function timingDistanceReason(method: string | null): string | undefined {
+	return LOW_ACCURACY_TIMING[method ?? '']?.();
+}
+
+/** Why a pulsar's timing distance, which `row` gives, is of low accuracy;
+ *  undefined for a measured one and for any other distance. */
+function lowAccuracy(distance: StarDistance | null, row: TableRow): string | undefined {
+	return fromTiming(distance) ? timingDistanceReason(row.text('distance_method')) : undefined;
+}
+
+/** Why the distance of `row` is uncertain; undefined for one from a 5σ
+ *  parallax, a sure source, or a pulsar's measured distance. */
+function uncertainty(distance: StarDistance | null, row: TableRow): string | undefined {
+	if (fromTiming(distance)) return lowAccuracy(distance, row);
 	if (!distance || distance.from === 'parallax' || SURE_SOURCES.has(distance.source ?? '')) {
 		return undefined;
 	}
@@ -741,10 +835,39 @@ export function distanceStat(pc: number, tooltip?: string): Stat {
 	};
 }
 
-/** The distance card of a record with a Point source row. */
-export function pointDistanceStat(ps: TableRow, orbit: TableRow | null): Stat | null {
+/** A distance card, and why its distance is of low accuracy. */
+export interface DistanceCard {
+	card: Stat | null;
+	reason: string | undefined;
+}
+
+/** The distance card of a record with a Point source row. The accuracy card
+ *  gives the reason of a low accuracy, so the distance card does not. */
+export function pointDistanceStat(ps: TableRow, orbit: TableRow | null): DistanceCard {
 	const distance = starDistance(ps, orbit);
-	return distance && distanceStat(distance.pc, uncertainty(distance));
+	const reason = lowAccuracy(distance, ps);
+	return {
+		card: distance && distanceStat(distance.pc, reason ? undefined : uncertainty(distance, ps)),
+		reason
+	};
+}
+
+/** At most three of `cards`. A distance of low accuracy keeps its card and
+ *  the first other card, and adds an accuracy card with the reason, as a small
+ *  body's condition code does. */
+export function withAccuracy(cards: (Stat | null)[], distance: DistanceCard): Stat[] {
+	const shown = cards.filter((card): card is Stat => card !== null);
+	if (!distance.reason) return shown.slice(0, 3);
+	const other = shown.find((card) => card !== distance.card);
+	return [
+		...shown.filter((card) => card === distance.card || card === other),
+		{
+			label: m.position_accuracy(),
+			value: m.position_accuracy_low(),
+			tooltip: distance.reason,
+			dot: 'bg-rose-400'
+		}
+	];
 }
 
 /** The diameter card of a star of `radius` solar radii. */
@@ -762,7 +885,7 @@ export function massStat(mass: number): Stat {
 
 /** The three most useful available facts. */
 export function starStats(record: ExtrasolarRecord): Stat[][] {
-	const ps = pointSource(record);
+	const ps = placingRow(record);
 	if (!ps) return [];
 	const out: (Stat | null)[] = [];
 	const radius = record.metadata.radius?.solar ?? null;
@@ -770,7 +893,7 @@ export function starStats(record: ExtrasolarRecord): Stat[][] {
 	if (radius !== null) out.push(diameterStat(radius));
 	else if (mass !== null) out.push(massStat(mass));
 	const distance = pointDistanceStat(ps, astrometricOrbit(record));
-	if (distance) out.push(distance);
+	if (distance.card) out.push(distance.card);
 	const teff = starTeff(ps);
 	const spType = spectralType(record.metadata.spectralType);
 	if (teff !== null) {
@@ -790,7 +913,7 @@ export function starStats(record: ExtrasolarRecord): Stat[][] {
 			note: estimatedLuminosity(ps) ? m.exoplanet_estimated() : undefined
 		});
 	}
-	const cards = out.filter((card): card is Stat => card !== null).slice(0, 3);
+	const cards = withAccuracy(out, distance);
 	return cards.length ? [cards] : [];
 }
 
@@ -807,7 +930,12 @@ export function starSections(
 	{ node, structure }: { node?: SystemNode; structure?: StarStructureRows | null } = {}
 ): StarSection[] {
 	const ps = pointSource(record);
-	if (!ps) return [];
+	const pulsar = pulsarSections(record);
+	if (!ps) {
+		const timing = placingRow(record);
+		const position = timing && positionSection(timing, null, units(), true);
+		return [...pulsar, ...(position ? [position] : [])].filter((s) => s.rows.length > 0);
+	}
 	return pointSourceSections(
 		ps,
 		record.metadata.radius,
@@ -815,14 +943,24 @@ export function starSections(
 		spectralType(record.metadata.spectralType),
 		units(),
 		!node,
-		structure ?? null
+		structure ?? null,
+		{ pulsar, whiteDwarf: whiteDwarfRows(record) }
 	).filter((section) => section.rows.length > 0 || section.temperature || section.structure);
+}
+
+/** The sections of a pulsar's timing and of its binary orbit. */
+function pulsarSections(record: ExtrasolarRecord): StarSection[] {
+	const { timing, orbit } = pulsarRows(record.rows.get(PULSAR_TIMING_SLUG) ?? null);
+	return [
+		{ key: 'timing', title: m.exoplanet_method_pulsar_timing(), rows: timing },
+		{ key: 'binary', title: m.orbit(), rows: orbit }
+	];
 }
 
 /** Significant figures a float32 column holds: 1.4 reads back 1.39999998. */
 const FLOAT32_DIGITS = 7;
 
-function float32Value(value: number | null): number | null {
+export function float32Value(value: number | null): number | null {
 	return value === null ? null : Number(value.toPrecision(FLOAT32_DIGITS));
 }
 
@@ -911,15 +1049,14 @@ export function hostMetallicityRow(metallicity: number | null): StarRowEntry | n
 	};
 }
 
-function pointSourceSections(
+/** Where the row places its object. A Pulsar timing row has the columns of
+ *  this section under the names of Point source. */
+function positionSection(
 	ps: TableRow,
-	radius: StarRadius | null,
 	orbit: TableRow | null,
-	spType: string | null,
 	u: ReturnType<typeof units>,
-	oneStar: boolean,
-	structure: StarStructureRows | null
-): StarSection[] {
+	oneStar: boolean
+): StarSection {
 	const ra = ps.number('ra');
 	const dec = ps.number('dec');
 	const epoch = ps.number('epoch');
@@ -955,7 +1092,7 @@ function pointSourceSections(
 			? {
 					label: m.star_row_distance(),
 					value: distanceValue(distance, u.ly),
-					tooltip: uncertainty(distance),
+					tooltip: uncertainty(distance, ps),
 					note: systemNote(distance)
 				}
 			: catalogued(ps, m.star_row_distance(), 'host_distance', u.ly, 'host_distance_error', PC_LY),
@@ -964,14 +1101,24 @@ function pointSourceSections(
 		measured(ps, m.star_row_radial_velocity(), 'radial_velocity', 'radial_velocity_error', u.kms),
 		oneStar ? bounded(ps, m.star_row_distance_photometric(), 'distance_gspphot', u.ly, PC_LY) : null
 	];
-	const positionSection = {
-		key: 'position',
-		title: m.star_section_position(),
-		rows: rows(position)
-	};
+	return { key: 'position', title: m.star_section_position(), rows: rows(position) };
+}
+
+function pointSourceSections(
+	ps: TableRow,
+	radius: StarRadius | null,
+	orbit: TableRow | null,
+	spType: string | null,
+	u: ReturnType<typeof units>,
+	oneStar: boolean,
+	structure: StarStructureRows | null,
+	compact: { pulsar: StarSection[]; whiteDwarf: ReturnType<typeof whiteDwarfRows> }
+): StarSection[] {
+	const position = positionSection(ps, orbit, u, oneStar);
 	if (!oneStar) {
 		return [
-			positionSection,
+			...compact.pulsar,
+			position,
 			{
 				key: 'brightness',
 				title: m.star_section_brightness(),
@@ -990,6 +1137,7 @@ function pointSourceSections(
 	const classification = rows([
 		row(m.star_stat_spectral_type(), spType),
 		fitted('stage'),
+		...compact.whiteDwarf.classification,
 		literatureAgeRow(ps) ??
 			catalogueAgeRow(ps) ??
 			hostAgeRow(ps.number('host_age')) ??
@@ -1014,9 +1162,11 @@ function pointSourceSections(
 
 	return [
 		{ key: 'classification', title: m.classification(), rows: classification },
+		...compact.pulsar,
+		...compact.whiteDwarf.sections,
 		{ key: 'atmosphere', title: m.atmosphere(), rows: atmosphere },
 		{ key: 'surface', title: m.surface(), rows: surface, temperature: teffScale(ps) },
 		{ key: 'interior', title: m.interior(), ...interiorSection(ps, radius, structure) },
-		positionSection
+		position
 	];
 }

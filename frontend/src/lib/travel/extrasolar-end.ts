@@ -2,7 +2,7 @@
  * A trip end outside the solar system: a star or a planet of the extrasolar
  * catalogue. A star system is not an end. A trip to a star system goes to its
  * primary star. An end is made from the bodies that the scene's own loaders
- * make (`makeStarBody`, `makePlanetBodies`), so the planner puts an end where
+ * make (`loadStarBody`, `makePlanetBodies`), so the planner puts an end where
  * the map draws it.
  *
  * Positions are in km on the ecliptic and equinox of J2000, with the origin at
@@ -49,7 +49,7 @@ import {
 	nodePlace,
 	placeNodes
 } from '#lib/scene/exoplanets/pair-orbits.ts';
-import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import { loadStarBody } from '#lib/scene/focus/star-focus.ts';
 import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
 import { starMass, starRadiusKm, type StarMass } from '#lib/scene/starfield/record.ts';
 import type {
@@ -284,7 +284,7 @@ export function extrasolarEndOf(
 async function recordBody(objectId: string): Promise<PositionedBody | null> {
 	const found = await extrasolarLookup.live(objectId.slice(EXTRASOLAR_PREFIX.length));
 	return found.kind === 'live'
-		? makeStarBody(found.record, await extrasolarLookup.homeGalaxy())
+		? loadStarBody(found.record, await extrasolarLookup.homeGalaxy())
 		: null;
 }
 

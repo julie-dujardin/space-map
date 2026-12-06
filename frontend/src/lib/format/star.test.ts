@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatDeclination, formatRightAscension, plusMinus, withBounds, withError } from './star';
+import {
+	formatDeclination,
+	formatRightAscension,
+	plusMinus,
+	starClassLabel,
+	withBounds,
+	withError
+} from './star';
 import { ltrIsolate, quantityIsolate } from './bidi';
 import { errorDecimals, fixed } from './quantities';
 
@@ -108,5 +115,14 @@ describe('star value formatting', () => {
 
 	it('formats in the reader’s locale', () => {
 		expect(fixed(1234.5, 1)).toBe('1,234.5');
+	});
+});
+
+describe('starClassLabel', () => {
+	it('labels every compact class of the export', () => {
+		const classes = ['white dwarf', 'pulsar', 'binary pulsar', 'magnetar', 'black hole'];
+		const labels = [...classes, 'neutron star', 'X-ray binary'].map(starClassLabel);
+		expect(labels.slice(-2)).toEqual(['Neutron star', 'X-ray binary']);
+		for (const [i, cls] of classes.entries()) expect(labels[i]).not.toBe(cls);
 	});
 });

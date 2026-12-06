@@ -17,9 +17,18 @@ import {
 	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import { systemRows, type StarSystem } from '#lib/state/star-system.ts';
+import {
+	COMPANION,
+	POINT,
+	PULSAR,
+	binaryPulsarPoint,
+	binaryPulsarSystem,
+	heldRecord
+} from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
 import type { ExtrasolarRecord, StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import { memberFigures, systemSections, systemStats } from './system-rows';
 import type { StarRowEntry, StarSection } from './star-rows';
+import type { Stat } from '../kit/StatCard.svelte';
 
 /** The text without its bidi isolates and with plain spaces. */
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
@@ -145,6 +154,12 @@ describe('the orbit of a node', () => {
 		expect(entry(out, 'Time of periastron')?.note).toBe('assumed');
 		expect(entry(out, 'Semi-major axis')?.note).toBe('computed');
 		expect(entry(out, 'Inclination')?.note).toBeUndefined();
+	});
+
+	it('marks the axis assumed where it rests on an assumed pulsar mass', () => {
+		const out = rows(pairOrbit({ assumed: ['node', 'masses'], computed: ['semi_major_axis'] }));
+		expect(entry(out, 'Semi-major axis')?.note).toBe('assumed');
+		expect(entry(out, 'Orbital period')?.note).toBeUndefined();
 	});
 
 	it('says so when the first member stays at the centre', () => {
@@ -337,6 +352,23 @@ describe('a held star', () => {
 		expect(classRow('confirmed')).toMatchObject({ note: 'Confirmed', dot: 'bg-emerald-400' });
 	});
 
+	it('grades the black hole of an X-ray binary by its X-ray evidence', () => {
+		const base = resolvedSystemRecord(A, null);
+		const hole = { ...base, metadata: { ...base.metadata, class: 'black hole', radius: null } };
+		const star = heldValues({ teff: null, spectralType: null, mass: 21.2 });
+		const tooltip = (classBasis: string) =>
+			section(
+				systemSections(
+					hole,
+					{ ...held, sources: ['fortin-hmxb'], star: { ...star, classBasis } },
+					null
+				),
+				'classification'
+			)!.rows[0].tooltip;
+		expect(tooltip('candidate')).toMatch(/^Classed from its X-ray behaviour/);
+		expect(tooltip('confirmed')).toMatch(/^Classed from a dynamical mass/);
+	});
+
 	it('shows no class row for a star', () => {
 		const rows = section(systemSections(record, held, null), 'classification')!.rows;
 		expect(entry(rows, 'Class')).toBeUndefined();
@@ -369,5 +401,87 @@ describe('memberFigures', () => {
 		const hole = { ...rows[1], held, class: 'black hole' };
 		expect(plain(memberFigures(hole).what)).toBe('Black hole · 9.62 M☉');
 		expect(plain(memberFigures({ ...hole, class: 'star' }).what)).toBe('9.62 M☉');
+	});
+
+	it('gives what the class of a black hole rests on', () => {
+		const graded = (classBasis: string) => {
+			const held = heldValues({ spectralType: null, mass: 9.62, classBasis });
+			return plain(memberFigures({ ...rows[1], held, class: 'black hole' }).what);
+		};
+		expect(graded('candidate')).toBe('Black hole, candidate · 9.62 M☉');
+		expect(graded('confirmed')).toBe('Black hole, confirmed · 9.62 M☉');
+	});
+});
+
+describe('a binary pulsar', () => {
+	const system = binaryPulsarSystem();
+
+	it('lists the pulsar and its white dwarf by their classes', () => {
+		const rows = systemRows(system, POINT);
+		expect(rows.map((r) => [r.name, plain(memberFigures(r).what)])).toEqual([
+			['PSR J1012+5307', 'Pulsar'],
+			['PSR J1012+5307 white dwarf', 'White dwarf · 0.11 M☉']
+		]);
+	});
+
+	it("shows the timing and the binary orbit on the point's page", () => {
+		const point = binaryPulsarPoint();
+		const keys = systemSections(point, system.nodes.get(POINT)!, system).map((s) => s.key);
+		expect(keys).toEqual(['timing', 'binary', 'position']);
+	});
+
+	it("leaves out of the point's timing orbit what its orbital elements show", () => {
+		const point = { ...system.nodes.get(POINT)!, orbit: pairOrbit() };
+		const sections = systemSections(binaryPulsarPoint(), point, system);
+		expect(section(sections, 'orbit')!.rows.map((r) => r.label)).toContain('Eccentricity');
+		const binary = section(sections, 'binary')!.rows.map((r) => r.label);
+		expect(binary).toContain('Projected semi-major axis');
+		expect(binary).not.toContain('Orbital period');
+		expect(binary).not.toContain('Eccentricity');
+	});
+
+	it("shows its point's timing on the page of the held pulsar only", () => {
+		const page = (id: typeof PULSAR | typeof COMPANION) =>
+			systemSections(heldRecord(id), system.nodes.get(id)!, system);
+		const timing = section(page(PULSAR), 'timing')?.rows.map((r) => r.label);
+		expect(timing?.[0]).toBe('Rotation period');
+		const orbit = section(page(PULSAR), 'orbit')!.rows.map((r) => r.label);
+		expect(orbit).toContain('Projected semi-major axis');
+		expect(new Set(orbit).size).toBe(orbit.length);
+		expect(section(page(COMPANION), 'timing')).toBeUndefined();
+	});
+
+	it("places a held star at its point's distance", () => {
+		const held = system.nodes.get(PULSAR)!;
+		const [cards] = systemStats(heldRecord(PULSAR), held, 0, system);
+		expect(cards.find((c) => c.label === 'Distance')).toBeDefined();
+		const position = section(systemSections(heldRecord(PULSAR), held, system), 'position')?.rows;
+		expect(plain(entry(position, 'Distance')!.value)).toBe('4,890 ly');
+		expect(entry(position, 'Distance')!.tooltip).toMatch(/YMW16/);
+		expect(systemStats(heldRecord(COMPANION), held, 0, null)[0].map((c) => c.label)).not.toContain(
+			'Distance'
+		);
+	});
+
+	it('gives a distance from YMW16 an accuracy card, as a lone pulsar has', () => {
+		const accuracy = (cards: Stat[]) => {
+			expect(cards.map((c) => c.label)).toContain('Distance');
+			expect(cards.find((c) => c.label === 'Distance')!.tooltip).toBeUndefined();
+			const card = cards.at(-1)!;
+			expect([card.label, card.value]).toEqual(['Accuracy', 'Low']);
+			expect(card.tooltip).toMatch(/YMW16/);
+			return cards.map((c) => c.label);
+		};
+		const held = system.nodes.get(PULSAR)!;
+		expect(accuracy(systemStats(heldRecord(PULSAR), held, 0, system)[0])).toEqual([
+			'Distance',
+			'Accuracy'
+		]);
+		const point = system.nodes.get(POINT)!;
+		expect(accuracy(systemStats(binaryPulsarPoint(), point, 1, system)[0])).toEqual([
+			'Stars',
+			'Distance',
+			'Accuracy'
+		]);
 	});
 });

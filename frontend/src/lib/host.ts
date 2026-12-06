@@ -43,6 +43,12 @@ export interface CoreMessages {
 	unit_symbol_astronomical_unit: () => string;
 	system_map_axis_au: () => string;
 	star_chart_label: (inputs: { name: string }) => string;
+	held_star_name_black_hole: (inputs: { system: string }) => string;
+	held_star_name_neutron_star: (inputs: { system: string }) => string;
+	held_star_name_pulsar: (inputs: { system: string }) => string;
+	held_star_name_white_dwarf: (inputs: { system: string }) => string;
+	held_star_name_donor: (inputs: { system: string }) => string;
+	held_star_name_companion: (inputs: { system: string }) => string;
 }
 
 export interface Host {
@@ -125,7 +131,13 @@ const DEFAULT_HOST: Host = {
 		system_map_zone_outer: () => 'Outer asteroids & comets',
 		unit_symbol_astronomical_unit: () => 'AU',
 		system_map_axis_au: () => 'AU · log',
-		star_chart_label: ({ name }) => `Star chart of ${name}`
+		star_chart_label: ({ name }) => `Star chart of ${name}`,
+		held_star_name_black_hole: ({ system }) => `${system} black hole`,
+		held_star_name_neutron_star: ({ system }) => `${system} neutron star`,
+		held_star_name_pulsar: ({ system }) => `${system} pulsar`,
+		held_star_name_white_dwarf: ({ system }) => `${system} white dwarf`,
+		held_star_name_donor: ({ system }) => `${system} donor star`,
+		held_star_name_companion: ({ system }) => `${system} companion star`
 	},
 	// A bare embed has no pages to link to, so labels stay put.
 	bodyHref: () => '',

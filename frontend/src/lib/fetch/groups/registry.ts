@@ -60,6 +60,11 @@ export const FEATURE_TYPE_SLUG_PREFIX = 'ft-';
 /** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/stars/families.py``. */
 export const STAR_FAMILY_SLUG_PREFIX = 'star-';
 
+/** Mirrors ``COMPACT_ROOT`` in ``data/constants/stars/families.py``: the root
+ *  family of the compact objects, which has a page. */
+export const COMPACT_ROOT = 'compact-object';
+export const COMPACT_OBJECTS = `${STAR_FAMILY_SLUG_PREFIX}${COMPACT_ROOT}`;
+
 /** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/planets/families.py``. */
 export const PLANET_FAMILY_SLUG_PREFIX = 'planet-';
 
@@ -84,6 +89,7 @@ export function isFamilySlug(slug: string): boolean {
 
 /** Mirrors ``CATEGORY_SLUG_PREFIX`` in ``data/constants/categories.py``. */
 export const CATEGORY_SLUG_PREFIX = 'cat-';
+export const CAT_ASTRONOMICAL_OBJECTS = `${CATEGORY_SLUG_PREFIX}astronomical-objects`;
 export const CAT_SOLAR_SYSTEM = `${CATEGORY_SLUG_PREFIX}solar-system`;
 export const CAT_SATELLITE_SYSTEMS = `${CATEGORY_SLUG_PREFIX}satellite-systems`;
 export const CAT_STARS = `${CATEGORY_SLUG_PREFIX}stars`;

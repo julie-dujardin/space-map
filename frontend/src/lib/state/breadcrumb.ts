@@ -17,6 +17,7 @@ import { systemRoot } from '#lib/fetch/extrasolar/systems.ts';
 import {
 	CATEGORY_SLUG_PREFIX,
 	CAT_ASTEROIDS,
+	CAT_ASTRONOMICAL_OBJECTS,
 	CAT_COMETS,
 	CAT_DEBRIS,
 	CAT_DWARF_PLANETS,
@@ -30,7 +31,10 @@ import {
 	CAT_SOLAR_SYSTEM,
 	CAT_SATELLITE_SYSTEMS,
 	CAT_SPACECRAFT,
+	CAT_STARS,
+	CAT_STAR_SYSTEMS,
 	CLASS_SLUG_PREFIX,
+	COMPACT_OBJECTS,
 	COMET_FAMILY_SLUG_PREFIX,
 	CAT_SURFACE_FEATURES,
 	FEATURE_TYPE_SLUG_PREFIX,
@@ -44,8 +48,13 @@ import type { Focusable } from './focusable';
 import { urlTypeFromId } from './url';
 import { UrlType, type DrawerTab } from './view';
 
-/** The category above a category. One not listed here is a root. */
+/** The category above a category, or above the root family of the compact
+ *  objects. A category not listed here is a root. */
 const PARENT_CATEGORY: Record<string, string> = {
+	[CAT_PLANETARY_SYSTEMS]: CAT_ASTRONOMICAL_OBJECTS,
+	[CAT_STARS]: CAT_ASTRONOMICAL_OBJECTS,
+	[CAT_STAR_SYSTEMS]: CAT_ASTRONOMICAL_OBJECTS,
+	[COMPACT_OBJECTS]: CAT_ASTRONOMICAL_OBJECTS,
 	[CAT_PLANETS]: CAT_PLANETARY_SYSTEMS,
 	[CAT_DWARF_PLANETS]: CAT_PLANETARY_SYSTEMS,
 	[CAT_ASTEROIDS]: CAT_PLANETARY_SYSTEMS,
@@ -163,6 +172,7 @@ export function parentCrumb(
 	}
 	if (focusable.kind === 'group') {
 		const slug = focusable.slug;
+		if (slug === COMPACT_OBJECTS) return categoryCrumb(PARENT_CATEGORY[slug]);
 		if (slug.startsWith(CATEGORY_SLUG_PREFIX)) {
 			// The property collections hang off Structure & Activity, the way the
 			// ft- pages hang off Surface Features.

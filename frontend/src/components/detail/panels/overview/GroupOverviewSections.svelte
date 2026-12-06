@@ -34,6 +34,7 @@
 		CAT_SOLAR_SYSTEM,
 		CAT_STARS,
 		CAT_STRUCTURE_ACTIVITY,
+		COMPACT_ROOT,
 		SKY_CULTURE_SLUG_PREFIX
 	} from '#lib/fetch/groups/registry.ts';
 	import { EARTH_ID } from '#lib/constants.ts';
@@ -124,6 +125,8 @@
 	});
 	/** The meta node, whose children are the property collections themselves. */
 	let isStructureActivity = $derived(slug === CAT_STRUCTURE_ACTIVITY);
+	/** A page of the compact-object tree shows its families as tiles. */
+	let childTiles = $derived(cat.childTiles || groupDetail?.global?.family_tree === COMPACT_ROOT);
 </script>
 
 {#if cat.crossRefs}
@@ -219,6 +222,8 @@
 		     Full width here: every child is a drawn collection, so the
 		     tiles are the page rather than a footer to it. -->
 		<CategoryChildTiles childGroups={visibleChildGroups} wide />
+	{:else if childTiles}
+		<CategoryChildTiles childGroups={visibleChildGroups} />
 	{:else}
 		<ChildGroups childGroups={visibleChildGroups} />
 	{/if}

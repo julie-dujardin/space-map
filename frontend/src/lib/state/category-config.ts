@@ -2,6 +2,7 @@
  *  table instead of a dozen scattered `slug === CAT_*` derivations. */
 
 import {
+	CAT_ASTRONOMICAL_OBJECTS,
 	CAT_CONSTELLATIONS,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_STAR_SYSTEMS,
@@ -26,7 +27,8 @@ import {
 	CAT_TECTONICS,
 	CAT_MAGNETIC_FIELDS,
 	CAT_TIDAL_HEATING,
-	CAT_RADIATION
+	CAT_RADIATION,
+	COMPACT_OBJECTS
 } from '#lib/fetch/groups/registry.ts';
 import type { Focusable } from '#lib/state/focusable.ts';
 import type { DrawerTab } from '#lib/state/view.ts';
@@ -65,6 +67,8 @@ export interface CategoryConfig {
 	sphereLineup: boolean;
 	/** Page cross-links its sibling collections. */
 	crossRefs: boolean;
+	/** The child pages show as tiles with their pictures. */
+	childTiles: boolean;
 	/** A Structure & Activity collection, and which property it is about. Its
 	 *  overview lists every member drawn as that property — a cutaway, a limb —
 	 *  rather than photographed, so there is no member strip and no members tab. */
@@ -95,10 +99,14 @@ const NONE: CategoryConfig = {
 	smallBody: false,
 	sphereLineup: false,
 	crossRefs: false,
+	childTiles: false,
 	property: null
 };
 
 const BY_SLUG: Record<string, Partial<CategoryConfig>> = {
+	[CAT_ASTRONOMICAL_OBJECTS]: { childTiles: true },
+	// The root family of the compact objects stands for a category.
+	[COMPACT_OBJECTS]: { childTiles: true },
 	[CAT_STARS]: { stars: true, crossRefs: true },
 	// The sibling links are the Solar System's, so they sit on its tab.
 	[CAT_PLANETS]: { planets: true, lineup: true },
@@ -111,7 +119,7 @@ const BY_SLUG: Record<string, Partial<CategoryConfig>> = {
 		crossRefs: true
 	},
 	[CAT_SOLAR_SYSTEM]: { solarSystem: true, crossRefs: true },
-	[CAT_STAR_SYSTEMS]: { crossRefs: true },
+	[CAT_STAR_SYSTEMS]: { crossRefs: true, childTiles: true },
 	[CAT_PLANETARY_SYSTEMS]: { crossRefs: true },
 	[CAT_SATELLITE_SYSTEMS]: { satelliteSystems: true, membersShownInFull: true, crossRefs: true },
 	[CAT_ASTEROIDS]: { smallBody: true, sphereLineup: true, crossRefs: true },

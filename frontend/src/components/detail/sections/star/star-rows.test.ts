@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ExtrasolarLookup, homeRow, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import {
+	ExtrasolarLookup,
+	homeRow,
+	withTimingDistance,
+	type ExtrasolarRecord
+} from '#lib/fetch/extrasolar/lookup.ts';
 import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
 import {
 	SURFACE_STARS,
 	pointSourceRecord,
+	tableRow,
 	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { StarInterior } from '#lib/fetch/extrasolar/interior.ts';
@@ -192,6 +198,8 @@ describe("a star's identifiers", () => {
 				parent: null,
 				families: 0n,
 				familiesEstimated: 0n,
+				compactFamilies: 0n,
+				compactFamiliesEstimated: 0n,
 				radius: null,
 				spectralType: null,
 				object: false,
@@ -490,6 +498,8 @@ describe('the identifiers of a nebula', () => {
 				system: null,
 				families: 0n,
 				familiesEstimated: 0n,
+				compactFamilies: 0n,
+				compactFamiliesEstimated: 0n,
 				radius: null,
 				spectralType: null,
 				object: false,
@@ -1207,8 +1217,175 @@ describe('a pulsar', () => {
 		);
 	});
 
+	it('labels the ids of the X-ray binary catalogues, and hides the claims that repeat one', () => {
+		const star = pointSourceRecord([]);
+		const crossIds = [
+			['star-system', 'blackcat', 'Swift J151857.0-572147'],
+			['blackcat', '2016', 'Swift J151857.0-572147'],
+			['watchdog', '2016', '1A 1742-289'],
+			['fortin-lmxb', '2024', '4U 1543-624'],
+			['fortin-hmxb', '2023', 'X Per'],
+			['wds', 'component', '20322+4127 B'],
+			['obrien', '2024', '123456789']
+		].map(([catalogue, release, catalogueId]) => ({ catalogue, release, catalogueId }));
+		const binary = { ...star, metadata: { ...star.metadata, crossIds } };
+		expect(starIdentifiers(binary).map((r) => [r.label, r.value])).toEqual([
+			['WDS', '20322+4127 B'],
+			['Fortin et al. 2024', '4U 1543-624'],
+			['Fortin et al. 2023', 'X Per'],
+			['WATCHDOG', '1A 1742-289'],
+			['BlackCAT', 'Swift J151857.0-572147']
+		]);
+	});
+
 	it('reads its class in words', () => {
 		expect(starClassLabel('magnetar')).toBe('Magnetar');
 		expect(starClassLabel('binary pulsar')).toBe('Binary pulsar');
+	});
+});
+
+describe('the timing distance of a pulsar', () => {
+	/** A pulsar whose home is its Pulsar timing row. */
+	const timed = (values: Record<string, number | string>) => {
+		const star = pointSourceRecord([]);
+		const row = tableRow('pulsar-timing', 7, [
+			{ name: 'ra', type: 'float64', values: [46.28038056041667] },
+			{ name: 'dec', type: 'float64', values: [11.390248052777778] },
+			...valueColumns({ ra_error: 95.6, dec_error: 320, epoch: 2017.8248291015625, ...values })
+		]);
+		return { ...star, rows: new Map([['pulsar-timing', row]]), home: 'pulsar-timing' };
+	};
+	const cards = (r: ExtrasolarRecord) =>
+		starStats(r)
+			.flat()
+			.map((s) => [s.label, plain(s.value), s.tooltip, s.dot]);
+	const position = (r: ExtrasolarRecord) =>
+		starSections(r).find((s) => s.key === 'position')?.rows ?? [];
+	const YMW16 =
+		'Estimated from the dispersion measure of its pulses, through the YMW16 model of the free electrons in the Galaxy.';
+
+	it('is of low accuracy from the free-electron model, as a small body with a poor orbit', () => {
+		const pulsar = timed({
+			distance: 1821,
+			distance_method: 'ymw16',
+			distance_source: 'atnf-psrcat'
+		});
+		expect(cards(pulsar)).toEqual([
+			['Distance', '5,940 ly', undefined, undefined],
+			['Accuracy', 'Low', YMW16, 'bg-rose-400']
+		]);
+		const rows = position(pulsar);
+		expect(rows.map((r) => r.label)).toEqual([
+			'Right ascension',
+			'Declination',
+			'Epoch',
+			'Distance'
+		]);
+		expect(rows.find((r) => r.label === 'Epoch')?.value).toBe('J2017.825');
+		expect(rows.find((r) => r.label === 'Distance')?.tooltip).toBe(YMW16);
+	});
+
+	it('is of low accuracy from bounds, which place it at their middle', () => {
+		const pulsar = timed({
+			distance: 1900,
+			distance_lower: 1800,
+			distance_upper: 2000,
+			distance_method: 'bounds',
+			distance_source: 'atnf-psrcat'
+		});
+		expect(cards(pulsar)[1]).toEqual([
+			'Accuracy',
+			'Low',
+			'Placed at the middle of the range that the catalogue gives for its distance.',
+			'bg-rose-400'
+		]);
+	});
+
+	it('has no grade when measured, and no card when nothing places it', () => {
+		const cluster = timed({
+			distance: 4500,
+			distance_method: 'cluster',
+			distance_source: 'atnf-psrcat'
+		});
+		expect(cards(cluster)).toEqual([['Distance', '14,700 ly', undefined, undefined]]);
+		expect(position(cluster).find((r) => r.label === 'Distance')?.tooltip).toBeUndefined();
+		const unplaced = timed({
+			distance_lower: 430,
+			distance_upper: 1240,
+			distance_method: 'bounds'
+		});
+		expect(cards(unplaced)).toEqual([]);
+		expect(position(unplaced).map((r) => r.label)).toEqual([
+			'Right ascension',
+			'Declination',
+			'Epoch'
+		]);
+	});
+
+	it("grades the distance that a pulsar's Point source row reads from its timing row", () => {
+		const timing = timed({
+			distance: 1821,
+			distance_method: 'ymw16',
+			distance_source: 'atnf-psrcat'
+		}).rows.get('pulsar-timing')!;
+		const point = (values: Record<string, number | string>) => {
+			const star = pointSourceRecord(valueColumns({ ra: 46.28, dec: 11.39, ...values }));
+			return {
+				...star,
+				rows: withTimingDistance(new Map([...star.rows, ['pulsar-timing', timing]]))
+			};
+		};
+		expect(cards(point({}))).toEqual([
+			['Distance', '5,940 ly', undefined, undefined],
+			['Accuracy', 'Low', YMW16, 'bg-rose-400']
+		]);
+		expect(position(point({})).find((r) => r.label === 'Distance')?.tooltip).toBe(YMW16);
+		// Its own 5σ parallax places it, so the timing distance is not shown.
+		const parallax = point({ parallax: 2, parallax_error: 0.05 });
+		expect(cards(parallax)).toEqual([['Distance', '1,630 ly', undefined, undefined]]);
+		// Its own distance group stays.
+		const own = point({ distance: 400, distance_source: 'literature' });
+		expect(cards(own)).toEqual([['Distance', '1,300 ly', undefined, undefined]]);
+	});
+});
+
+describe("a neutron star's magnitude from a paper", () => {
+	const surface = (values: Record<string, number | string>) =>
+		starSections(
+			pointSourceRecord(valueColumns({ parallax: 0.01, parallax_error: 0.05, ...values }))
+		)
+			.find((s) => s.key === 'surface')
+			?.rows.map((r) => [r.label, plain(r.value), r.tooltip]) ?? [];
+
+	it('shows the band that the paper prints, with its error and its system', () => {
+		expect(
+			surface({
+				mag_literature: 27.92,
+				mag_literature_error: 0.22,
+				mag_literature_band: 'F475W',
+				mag_literature_system: 'STMAG',
+				paper_mag_source: 'literature'
+			})
+		).toEqual([['Apparent magnitude (F475W)', '27.92 ± 0.22', 'In the STMAG magnitude system.']]);
+	});
+
+	it('shows the detections of a variable source, and takes the place of the V of the point', () => {
+		expect(
+			surface({
+				apparent_v: 25.62,
+				apparent_v_source: 'simbad',
+				mag_literature: 25.7,
+				mag_literature_brightest: 25.3,
+				mag_literature_faintest: 26.1,
+				mag_literature_band: 'V',
+				paper_mag_source: 'literature'
+			})
+		).toEqual([
+			[
+				'Apparent magnitude (V)',
+				'25.7 (25.3–26.1)',
+				'The source varies. The value is the middle of its brightest and faintest detections.'
+			]
+		]);
 	});
 });

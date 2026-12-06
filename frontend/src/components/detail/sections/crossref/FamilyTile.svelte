@@ -20,6 +20,6 @@
 <GroupTile
 	slug={link.slug}
 	name={familyLabel(link.slug)}
-	label={link.estimated ? ESTIMATED[link.type]() : groupTypeLabel(link.type)}
+	label={link.estimated ? ESTIMATED[link.type]() : groupTypeLabel(link.type, link.slug)}
 	class={className}
 />

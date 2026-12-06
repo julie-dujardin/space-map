@@ -275,7 +275,7 @@
 		if (isCluster(star)) return clusterStats(cluster);
 		if (isGalaxyGroup(star)) return groupStats(galaxyGroup);
 		if (isNebulaPage) return nebulaStats(nebula);
-		return systemRow ? systemStats(star, systemRow, planetCount) : starStats(star);
+		return systemRow ? systemStats(star, systemRow, planetCount, system) : starStats(star);
 	});
 	let starPanelSections = $derived.by(() => {
 		if (!star) return [];

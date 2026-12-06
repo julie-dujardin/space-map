@@ -74,7 +74,7 @@
 	let groupHeaderBadges = $derived.by(() => {
 		const g = load.groupDetail?.global;
 		if (!g) return undefined;
-		const out: string[] = [groupTypeLabel(g.type)];
+		const out: string[] = [groupTypeLabel(g.type, g.slug)];
 		for (const role of g.roles ?? []) out.push(organizationRoleLabel(role));
 		for (const c of g.categories ?? []) out.push(satelliteCategoryLabel(c));
 		return out;

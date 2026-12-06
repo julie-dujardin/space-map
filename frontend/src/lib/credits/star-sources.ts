@@ -68,6 +68,14 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	'atnf-psrcat': m.source_atnf_name,
 	'mcgill-magnetars': m.source_mcgill_magnetars_name,
 	'fast-gpps': m.source_fast_gpps_name,
+	'gentile-fusillo-2021': m.source_gentile_fusillo_2021_name,
+	'obrien-2024': m.source_obrien_2024_name,
+	'desi-dr1-white-dwarfs': m.source_desi_dr1_white_dwarfs_name,
+	'vincent-2024': m.source_vincent_2024_name,
+	'fortin-lmxb': m.source_fortin_lmxb_name,
+	'fortin-hmxb': m.source_fortin_hmxb_name,
+	watchdog: m.source_watchdog_name,
+	blackcat: m.source_blackcat_name,
 	xhip: m.source_xhip_name,
 	simbad: m.source_simbad_name,
 	'simbad-hip': m.source_simbad_name,
@@ -152,6 +160,15 @@ export const CREDIT_PAGES = {
 	atnf: '/research/pulsar/psrcat',
 	mcgill: '/~pulsar/magnetar/',
 	gpps: '/GPPS/GPPSnewPSR',
+	ymw16: '/telegraphic/pygedm',
+	gentileFusillo: '/J/MNRAS/508/3877',
+	obrien: '/mnras/stad3773',
+	desiWhiteDwarfs: '/phsdaj/WhiteDwarfs/',
+	vincent: '/J/A+A/682/A5',
+	fortinLmxb: '/LMXBwebcat/',
+	fortinHmxb: '/HMXBwebcat/',
+	watchdog: '/J/ApJS/222/15',
+	blackcat: '/BlackCAT/',
 	hipparcos: '/I/311',
 	hipparcosPhotometry: '/I/239',
 	xhip: '/V/137D',
@@ -237,6 +254,14 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'atnf-psrcat': 'atnf',
 	'mcgill-magnetars': 'mcgill',
 	'fast-gpps': 'gpps',
+	'gentile-fusillo-2021': 'gentileFusillo',
+	'obrien-2024': 'obrien',
+	'desi-dr1-white-dwarfs': 'desiWhiteDwarfs',
+	'vincent-2024': 'vincent',
+	'fortin-lmxb': 'fortinLmxb',
+	'fortin-hmxb': 'fortinHmxb',
+	watchdog: 'watchdog',
+	blackcat: 'blackcat',
 	'nasa-exoplanet-archive': 'nasaExoplanetArchive',
 	'exoplanet-eu': 'exoplanetEu',
 	'open-exoplanet-catalogue': 'openExoplanetCatalogue',
@@ -314,6 +339,11 @@ const SYSTEM_PAGES: Partial<Record<string, CreditPage[]>> = {
 	simbad: ['simbad'],
 	'simbad-type': ['simbad'],
 	'gaia-dr4-orbits': ['gaia'],
+	'atnf-psrcat': ['atnf'],
+	'fortin-lmxb': ['fortinLmxb'],
+	'fortin-hmxb': ['fortinHmxb'],
+	watchdog: ['watchdog'],
+	blackcat: ['blackcat'],
 	'nasa-exoplanet-archive': ['nasaExoplanetArchive'],
 	'exoplanet-eu': ['exoplanetEu'],
 	'open-exoplanet-catalogue': ['openExoplanetCatalogue'],
@@ -341,6 +371,16 @@ function systemSources({ sources, members, orbit, star }: SystemNode): (string |
 		star?.spectralTypeSource ?? null
 	];
 }
+
+/** The classes that the panel shows from a catalogue of their own, whose
+ *  source gets a credit. */
+const CREDITED_CLASSES = new Set(['white dwarf', 'X-ray binary']);
+
+/** The source columns of the Pulsar timing values that a panel shows. */
+const TIMING_SOURCES = ['timing_source', 'spin_source', 'dispersion_source', 'binary_source'];
+/** The source columns of the White-dwarf fit values that the panel of one
+ *  star shows. */
+const WHITE_DWARF_SOURCES = ['fit_source', 'spectral_class_source'];
 
 /** The source columns of a planet host's values on its Point source row, each
  *  from the first catalogue that has it. The radius is credited by its
@@ -397,11 +437,22 @@ export function starCredits(
 	measured: SystemNode | null = null
 ): StarCredit[] {
 	const pages = new Set<CreditPage | undefined>();
-	const { nameSource: name, radius } = record.metadata;
+	const { nameSource: name, radius, class: cls, classSource } = record.metadata;
 	pages.add(SOURCE_PAGES[radius?.source ?? '']);
+	if (CREDITED_CLASSES.has(cls ?? '')) pages.add(SOURCE_PAGES[classSource ?? '']);
 	const home = homeRow(record);
 	const distance = home && starDistance(home, astrometricOrbit(record));
 	pages.add(distancePage(distance));
+	// A timing distance comes from the Pulsar timing row, from the group that
+	// Point source reads from that row, or from the node of a held star.
+	const node = record.home === SYSTEM_SLUG ? home?.number('parent') : undefined;
+	const held = nodes.find(({ id }) => id === node);
+	if (
+		(distance?.from === 'group' && home?.text('distance_method') === 'ymw16') ||
+		held?.timingDistanceMethod === 'ymw16'
+	) {
+		pages.add('ymw16');
+	}
 	if (name === 'iau-wgsn') pages.add('starNames');
 	// A Hipparcos name is a designation from XHIP.
 	else if (name === 'hipparcos-2007') pages.add('xhip');
@@ -415,7 +466,9 @@ export function starCredits(
 		pages.add(SOURCE_PAGES[row.text('astrometry_source') ?? '']);
 		pages.add(SOURCE_PAGES[row.text('host_star_source') ?? '']);
 		if (oneStar) {
-			for (const column of HOST_VALUE_SOURCES) pages.add(SOURCE_PAGES[row.text(column) ?? '']);
+			for (const column of [...HOST_VALUE_SOURCES, ...WHITE_DWARF_SOURCES]) {
+				pages.add(SOURCE_PAGES[row.text(column) ?? '']);
+			}
 		}
 		if (
 			row.text('gaia_photometry_source') ||
@@ -430,7 +483,7 @@ export function starCredits(
 		if (row.text('lamost_source')) pages.add('lamost').add('lamostMStars');
 		if (row.text('gcvs_source')) pages.add('gcvs').add('simbad');
 		if (row.text('spicy_source')) pages.add('spicy');
-		pages.add(SOURCE_PAGES[row.text('timing_source') ?? '']);
+		for (const column of TIMING_SOURCES) pages.add(SOURCE_PAGES[row.text(column) ?? '']);
 		if (oneStar && row.text('xhip_metallicity_source')) pages.add('xhip');
 	}
 	if (home && hipparcosType(record.metadata.spectralType, home)) pages.add('hipparcosPhotometry');
@@ -450,6 +503,7 @@ export function starCredits(
 				...(oneStar && mass?.source === 'mass_literature' ? (references?.paper_mass ?? []) : []),
 				...(oneStar && mass?.source === 'mass_relation' ? (references?.relation_mass ?? []) : []),
 				...(home && literatureAge(home) ? (references?.paper_age ?? []) : []),
+				...(home?.text('paper_mag_source') === LITERATURE ? (references?.paper_mag ?? []) : []),
 				...cited.papers,
 				...(measured?.radiusPapers ?? [])
 			])

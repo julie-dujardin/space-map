@@ -12,6 +12,7 @@ import { configureHost } from '#lib/host.ts';
 import type { StarInterior } from '#lib/fetch/extrasolar/interior.ts';
 import {
 	ExtrasolarLookup,
+	withTimingDistance,
 	type ExtrasolarRecord,
 	type StarRadius,
 	type StarRadiusSource
@@ -31,6 +32,11 @@ import {
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 import { STAR } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
+import {
+	PULSAR,
+	binaryPulsarSystem,
+	heldRecord
+} from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
 import {
 	heldValues,
 	member,
@@ -80,6 +86,16 @@ describe('star sources', () => {
 			'McGill Online Magnetar Catalog (Olausen & Kaspi 2014)'
 		);
 		expect(starSourceName('fast-gpps')).toBe('FAST GPPS survey (Han et al. 2021)');
+		expect(starSourceName('gentile-fusillo-2021')).toBe('Gentile Fusillo et al. 2021');
+		expect(starSourceName('obrien-2024')).toBe("O'Brien et al. 2024");
+		expect(starSourceName('desi-dr1-white-dwarfs')).toBe(
+			'DESI DR1 white dwarfs (Swan et al. 2026)'
+		);
+		expect(starSourceName('vincent-2024')).toBe('Vincent et al. 2024');
+		expect(starSourceName('fortin-lmxb')).toBe('Fortin et al. 2024');
+		expect(starSourceName('fortin-hmxb')).toBe('Fortin et al. 2023');
+		expect(starSourceName('watchdog')).toBe('WATCHDOG (Tetarenko et al. 2016)');
+		expect(starSourceName('blackcat')).toBe('BlackCAT (Corral-Santana et al. 2016)');
 		expect(starSourceName('unknown')).toBe('unknown');
 	});
 
@@ -454,6 +470,83 @@ describe('star credits', () => {
 		expect(fromMassAndGravity.map((c) => c.label)).toEqual(['gaia', 'riello', '40 pc']);
 		// Without the object entry, the panel cites no paper.
 		expect(labels(sampleWhiteDwarf, null)).toEqual(['gaia', 'riello']);
+	});
+
+	it('credits the catalogue that gives a white dwarf its class', () => {
+		const classed = (classSource: string) => {
+			const star = record(noParallax, null);
+			const metadata = { ...star.metadata, class: 'white dwarf', classSource };
+			return starCredits({ ...star, metadata }).map((c) => c.label);
+		};
+		expect(classed('gentile-fusillo-2021')).toEqual(['gentileFusillo']);
+		expect(classed('obrien-2024')).toEqual(['obrien']);
+		expect(classed('desi-dr1-white-dwarfs')).toEqual(['desiWhiteDwarfs']);
+		const star = record(noParallax, null);
+		const metadata = { ...star.metadata, classSource: 'gentile-fusillo-2021' };
+		expect(starCredits({ ...star, metadata })).toEqual([]);
+	});
+
+	it('credits the catalogue of an X-ray binary, for its class and for its system', () => {
+		const star = record(noParallax, null);
+		const classed = (classSource: string) => {
+			const metadata = { ...star.metadata, class: 'X-ray binary', classSource };
+			return starCredits({ ...star, metadata }).map((c) => c.label);
+		};
+		expect(classed('fortin-lmxb')).toEqual(['fortinLmxb']);
+		expect(classed('fortin-hmxb')).toEqual(['fortinHmxb']);
+		expect(classed('watchdog')).toEqual(['watchdog']);
+		expect(classed('blackcat')).toEqual(['blackcat']);
+		const node = systemNodeOf(1, { sources: ['blackcat'] });
+		expect(starCredits(star, undefined, [node]).map((c) => c.label)).toEqual(['blackcat']);
+	});
+
+	it('credits the sources of the timing of a pulsar and of the fit of a white dwarf', () => {
+		const withRow = (slug: string, number: number, values: Record<string, string>) => {
+			const star = record(noParallax, null);
+			const rows = new Map([...star.rows, [slug, tableRow(slug, number, valueColumns(values))]]);
+			return starCredits({ ...star, rows }).map((c) => c.label);
+		};
+		expect(withRow('pulsar-timing', 7, { spin_source: 'atnf-psrcat' })).toEqual(['atnf']);
+		const fit = { fit_source: 'gentile-fusillo-2021', spectral_class_source: 'vincent-2024' };
+		expect(withRow('white-dwarf-fit', 9, fit)).toEqual(['gentileFusillo', 'vincent']);
+	});
+
+	it('cites the paper of a magnitude from the literature table', () => {
+		const mcgill = { short: 'Olausen & Kaspi 2014', title: 'McGill', url: 'https://doi.org/m' };
+		const magnetar = record({ mag_literature: 25.7, paper_mag_source: 'literature' }, null);
+		expect(starCredits(magnetar, { paper_mag: [mcgill] }).map((c) => c.label)).toEqual(['McGill']);
+	});
+
+	it('credits the model of a pulsar placed by its dispersion measure', () => {
+		const pulsar = (method: string) => {
+			const timing = tableRow(
+				'pulsar-timing',
+				7,
+				valueColumns({ distance: 1821, distance_method: method, distance_source: 'atnf-psrcat' })
+			);
+			const star = record({}, null);
+			const rows = new Map([['pulsar-timing', timing]]);
+			return starCredits({ ...star, rows, home: 'pulsar-timing' }).map((c) => c.label);
+		};
+		expect(pulsar('ymw16')).toEqual(['atnf', 'ymw16']);
+		expect(pulsar('cluster')).toEqual(['atnf']);
+	});
+
+	it("credits the model where a pulsar's Point source row reads its timing distance", () => {
+		const timing = tableRow(
+			'pulsar-timing',
+			7,
+			valueColumns({ distance: 1821, distance_method: 'ymw16', distance_source: 'atnf-psrcat' })
+		);
+		const star = record({}, null);
+		const rows = withTimingDistance(new Map([...star.rows, ['pulsar-timing', timing]]));
+		expect(starCredits({ ...star, rows }).map((c) => c.label)).toEqual(['atnf', 'ymw16']);
+	});
+
+	it("credits the model where a held pulsar shows its node's timing distance", () => {
+		const nodes = [...binaryPulsarSystem().nodes.values()];
+		const pulsar = { ...heldRecord(PULSAR), credits };
+		expect(starCredits(pulsar, undefined, nodes).map((c) => c.label)).toContain('ymw16');
 	});
 
 	it("credits GSP-Phot's extinction of an absolute V where the export takes it", () => {

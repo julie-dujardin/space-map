@@ -12,7 +12,10 @@ import {
 	POPULATION_SLUG,
 	SYSTEM_SLUG,
 	astrometricOrbit,
+	extrasolarLookup,
 	homeRow,
+	systemPrimary,
+	type ExtrasolarLookup,
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
@@ -195,4 +198,27 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			...(hole && disk ? { holeDisk: disk } : {})
 		}
 	};
+}
+
+/** The body of `record`, as {@link makeStarBody} makes it. A held star whose
+ *  row gives no place takes the place of its node, as a held host takes the
+ *  place of its point (`holdStarSystem`). */
+export async function loadStarBody(
+	record: ExtrasolarRecord,
+	homeGalaxy: number | null,
+	lookup: Pick<ExtrasolarLookup, 'live'> = extrasolarLookup
+): Promise<PositionedBody> {
+	const body = makeStarBody(record, homeGalaxy);
+	const anchor = body.extrasolar!;
+	const held = record.home === SYSTEM_SLUG && systemPrimary(record) === null;
+	const node = held ? (homeRow(record)?.number('parent') ?? null) : null;
+	if (anchor.scene !== null || node === null) return body;
+	try {
+		const found = await lookup.live(node);
+		if (found.kind === 'live')
+			anchor.scene = makeStarBody(found.record, homeGalaxy).extrasolar!.scene;
+	} catch (e) {
+		console.warn(`[extrasolar] ${record.id}: its node ${node} did not load:`, e);
+	}
+	return body;
 }

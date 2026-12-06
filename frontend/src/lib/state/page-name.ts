@@ -7,10 +7,9 @@
 
 import { fetchFigureName } from '#lib/fetch/extrasolar/figures.ts';
 import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
-import { CATEGORY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
-import { categoryLabel } from '#lib/format/group.ts';
+import { categoryLabel, isCategoryPage } from '#lib/format/group.ts';
 import { localName } from '#lib/format/name.ts';
 import { groupSlugLabel } from './focusable';
 import {
@@ -39,9 +38,7 @@ export function objectPageName(pair: NamedPair): string {
 /** A collection's name, given the one its localized bundle holds. Categories
  *  display an i18n label, not the English bundle name. */
 export function groupPageName(slug: string, bundleName: string | undefined): string {
-	return slug.startsWith(CATEGORY_SLUG_PREFIX)
-		? categoryLabel(slug)
-		: (bundleName ?? groupSlugLabel(slug));
+	return isCategoryPage(slug) ? categoryLabel(slug) : (bundleName ?? groupSlugLabel(slug));
 }
 
 /** What a page is about. */

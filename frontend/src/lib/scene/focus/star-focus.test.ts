@@ -21,8 +21,15 @@ import {
 	GALAXY_VIEW_DISTANCE,
 	STAR_VIEW_DISTANCE,
 	extrasolarView,
+	loadStarBody,
 	makeStarBody
 } from './star-focus';
+import {
+	POINT,
+	PULSAR,
+	binaryPulsarPoint,
+	heldRecord
+} from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
 
 /** A star whose Metadata row has `radius`, with Point source columns `extra`. */
 function record(
@@ -117,6 +124,40 @@ describe('a focused object with no point', () => {
 		const body = makeStarBody(pointless('star', { solar: 1.2, source: 'literature' }), null);
 		expect(body.data.radiusKm).toBeNaN();
 		expect(body.extrasolar?.radiusKm).toBeNull();
+	});
+});
+
+describe('a held star with no place of its own', () => {
+	const lookup = {
+		live: async (id: number | string) =>
+			Number(id) === POINT
+				? ({ kind: 'live', record: binaryPulsarPoint() } as const)
+				: ({ kind: 'missing' } as const)
+	};
+
+	it('has none from its own row', () => {
+		expect(makeStarBody(heldRecord(PULSAR), null).extrasolar?.scene).toBeNull();
+	});
+
+	it('takes the place of its point', async () => {
+		const body = await loadStarBody(heldRecord(PULSAR), null, lookup as never);
+		const point = makeStarBody(binaryPulsarPoint(), null).extrasolar!.scene;
+		expect(point).not.toBeNull();
+		expect(body.extrasolar?.scene).toEqual(point);
+	});
+
+	it('keeps none when its point is not live', async () => {
+		const body = await loadStarBody(heldRecord(PULSAR), null, {
+			live: async () => ({ kind: 'missing' })
+		} as never);
+		expect(body.extrasolar?.scene).toBeNull();
+	});
+
+	it('keeps its body when its point fails to load', async () => {
+		const body = await loadStarBody(heldRecord(PULSAR), null, {
+			live: async () => Promise.reject(new Error('tile'))
+		} as never);
+		expect(body.extrasolar?.scene).toBeNull();
 	});
 });
 

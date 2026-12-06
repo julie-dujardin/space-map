@@ -7,9 +7,11 @@
 import * as m from '#lib/paraglide/messages.js';
 import {
 	POINT_SOURCE_SLUG,
+	X_RAY_BINARY_SOURCES,
 	astrometricOrbit,
 	type ExtrasolarRecord,
-	type StarRadius
+	type StarRadius,
+	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	pairMembers,
@@ -28,6 +30,7 @@ import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { formatJulianDay, formatPeriod } from '../planet/planet-rows';
+import { pulsarRows } from './compact-rows';
 import {
 	PC_LY,
 	diameterRow,
@@ -45,7 +48,10 @@ import {
 	rows,
 	spectralType,
 	starSections,
+	timingDistanceReason,
 	units,
+	withAccuracy,
+	type DistanceCard,
 	type StarRowEntry,
 	type StarSection
 } from './star-rows';
@@ -71,8 +77,31 @@ function distanceNote(node: SystemNode): string | undefined {
 	return node.star ? m.star_distance_system() : undefined;
 }
 
-function rowDistanceStat(node: SystemNode): Stat | null {
-	return node.distance === null ? null : distanceStat(node.distance);
+/** The distance of a node (pc), and why it is of low accuracy when a pulsar's
+ *  timing gives it. A held star shows its node's distance, where `system` has
+ *  the node. */
+function nodeDistance(
+	node: SystemNode,
+	system: StarSystem | null
+): { pc: number; reason: string | undefined } | null {
+	const parent = node.star && node.parent !== null ? system?.nodes.get(node.parent) : undefined;
+	const pc = node.distance ?? parent?.distance ?? null;
+	if (pc === null) return null;
+	return { pc, reason: timingDistanceReason((parent ?? node).timingDistanceMethod) };
+}
+
+/** The distance card of a node or a held star. A node takes the distance of
+ *  its Point source row first. */
+function distanceCard(
+	record: ExtrasolarRecord,
+	node: SystemNode,
+	system: StarSystem | null
+): DistanceCard {
+	const ps = node.star ? undefined : record.rows.get(POINT_SOURCE_SLUG);
+	const point = ps && pointDistanceStat(ps, astrometricOrbit(record));
+	if (point?.card) return point;
+	const distance = nodeDistance(node, system);
+	return { card: distance && distanceStat(distance.pc), reason: distance?.reason };
 }
 
 function massCard(star: HeldStarValues): Stat | null {
@@ -80,9 +109,9 @@ function massCard(star: HeldStarValues): Stat | null {
 }
 
 function heldStarStats(
-	node: SystemNode,
 	star: HeldStarValues,
-	radius: StarRadius | null
+	radius: StarRadius | null,
+	distance: Stat | null
 ): (Stat | null)[] {
 	const diameter = radius && diameterStat(radius.solar);
 	const code = spectralType(star.spectralType);
@@ -92,24 +121,30 @@ function heldStarStats(
 			: code
 				? { label: m.star_stat_spectral_type(), value: code }
 				: null;
-	return [diameter ?? massCard(star), rowDistanceStat(node), nature, diameter && massCard(star)];
+	return [diameter ?? massCard(star), distance, nature, diameter && massCard(star)];
 }
 
-function nodeStats(record: ExtrasolarRecord, node: SystemNode, planets: number): (Stat | null)[] {
-	const ps = record.rows.get(POINT_SOURCE_SLUG);
+function nodeStats(node: SystemNode, planets: number, distance: Stat | null): (Stat | null)[] {
 	return [
 		{ label: m.system_stars(), value: String(node.stars) },
 		planets > 0 ? { label: m.exoplanet_strip_planets(), value: String(planets) } : null,
-		(ps && pointDistanceStat(ps, astrometricOrbit(record))) ?? rowDistanceStat(node)
+		distance
 	];
 }
 
-/** The cards of a node, which holds `planets` planets, or of a held star. */
-export function systemStats(record: ExtrasolarRecord, node: SystemNode, planets: number): Stat[][] {
+/** The cards of a node, which holds `planets` planets, or of a held star of
+ *  `system`. */
+export function systemStats(
+	record: ExtrasolarRecord,
+	node: SystemNode,
+	planets: number,
+	system: StarSystem | null = null
+): Stat[][] {
+	const distance = distanceCard(record, node, system);
 	const cards = node.star
-		? heldStarStats(node, node.star, record.metadata.radius)
-		: nodeStats(record, node, planets);
-	return [cards.filter((card): card is Stat => card !== null).slice(0, 3)];
+		? heldStarStats(node.star, record.metadata.radius, distance.card)
+		: nodeStats(node, planets, distance.card);
+	return [withAccuracy(cards, distance)];
 }
 
 function degrees(value: number, digits: number): string {
@@ -120,13 +155,16 @@ function arcseconds(value: number): string {
 	return joinParts({ value: sigFigures(value), unit: m.symbol_arcsecond(), tight: true });
 }
 
-/** The element rows of a pair's orbit. An assumed or computed element says so. */
+/** The element rows of a pair's orbit. A note marks each assumed or computed
+ *  element, and an axis from assumed `masses` is assumed. */
 function orbitElements(orbit: PairOrbit): {
 	period: StarRowEntry;
 	axis: StarRowEntry;
 	shape: StarRowEntry[];
 } {
-	const assumed = (name: string) => orbit.assumed.includes(name);
+	const assumed = (name: string) =>
+		orbit.assumed.includes(name) ||
+		(name === 'semi_major_axis' && orbit.assumed.includes('masses'));
 	const computed = (name: string) => orbit.computed.includes(name);
 	const note = (name: string) =>
 		assumed(name) ? m.exoplanet_assumed() : computed(name) ? m.exoplanet_computed() : undefined;
@@ -220,8 +258,9 @@ function pairRows(node: SystemNode, system: StarSystem | null): StarRowEntry[] {
 }
 
 /** The place of a row with no Point source row. */
-function placeRows(node: SystemNode): StarRowEntry[] {
-	const { ra, dec, distance } = node;
+function placeRows(node: SystemNode, system: StarSystem | null): StarRowEntry[] {
+	const { ra, dec } = node;
+	const distance = nodeDistance(node, system);
 	return rows([
 		ra !== null && dec !== null ? row(m.star_row_ra(), formatRightAscension(ra, dec, null)) : null,
 		dec !== null ? row(m.star_row_dec(), formatDeclination(dec, null)) : null,
@@ -229,42 +268,70 @@ function placeRows(node: SystemNode): StarRowEntry[] {
 		distance !== null
 			? {
 					label: m.star_row_distance(),
-					value: joinParts({ value: sigFigures(distance * PC_LY), unit: units().ly }),
-					note: distanceNote(node)
+					value: joinParts({ value: sigFigures(distance.pc * PC_LY), unit: units().ly }),
+					note: distanceNote(node),
+					tooltip: distance.reason
 				}
 			: null
 	]);
 }
 
-function positionSection(node: SystemNode): StarSection {
-	return { key: 'position', title: m.star_section_position(), rows: placeRows(node) };
+function positionSection(node: SystemNode, system: StarSystem | null): StarSection {
+	return { key: 'position', title: m.star_section_position(), rows: placeRows(node, system) };
+}
+
+interface ClassBasis {
+	label: () => string;
+	/** The class with its basis, in a list of stars. */
+	figure: (inputs: { class: string }) => string;
+	/** Why, for a dark companion of a Gaia DR4 orbit. */
+	tooltip: () => string;
+	/** Why, for the compact object of an X-ray binary. */
+	xRayTooltip: () => string;
+	dot: string;
 }
 
 /** What the class of a black hole rests on, graded as a position accuracy is. */
-const CLASS_BASES: Record<string, { label: () => string; tooltip: () => string; dot: string }> = {
+const CLASS_BASES: Record<string, ClassBasis> = {
 	candidate: {
 		label: m.star_class_candidate,
+		figure: m.star_class_graded_candidate,
 		tooltip: m.tooltip_star_class_candidate,
+		xRayTooltip: m.tooltip_star_class_candidate_x_ray,
 		dot: 'bg-amber-400'
 	},
 	confirmed: {
 		label: m.star_class_confirmed,
+		figure: m.star_class_graded_confirmed,
 		tooltip: m.tooltip_star_class_confirmed,
+		xRayTooltip: m.tooltip_star_class_confirmed_x_ray,
 		dot: 'bg-emerald-400'
 	}
 };
 
 /** The class of a held star whose class has a basis. */
-function classRow(cls: string | null, basis: string | null): StarRowEntry | null {
+function classRow(cls: string | null, node: SystemNode, basis: string | null): StarRowEntry | null {
 	const graded = basis === null ? undefined : CLASS_BASES[basis];
 	if (!cls || !graded) return null;
+	const xRay = node.sources.some((source) => X_RAY_BINARY_SOURCES.has(source));
 	return {
 		label: m.exoplanet_row_class(),
 		value: starClassLabel(cls),
 		note: graded.label(),
-		tooltip: graded.tooltip(),
+		tooltip: xRay ? graded.xRayTooltip() : graded.tooltip(),
 		dot: graded.dot
 	};
+}
+
+/** The Pulsar timing row of a held pulsar: its point's, where `system` has
+ *  it. The point keeps the row, as the timing cannot tell its two stars apart. */
+function heldTiming(
+	record: ExtrasolarRecord,
+	node: SystemNode,
+	system: StarSystem | null
+): TableRow | null {
+	if (record.metadata.class !== 'pulsar' || node.parent === null) return null;
+	return system?.nodes.get(node.parent)?.timing ?? null;
 }
 
 function heldStarSections(
@@ -280,13 +347,22 @@ function heldStarSections(
 			? null
 			: { label: m.star_stat_mass(), ...massReading(star.mass * SOLAR_MASS_KG) };
 	const type = row(m.star_stat_spectral_type(), spectralType(star.spectralType));
+	const pair = pairRows(node, system);
+	const pulsar = pulsarRows(heldTiming(record, node, system));
+	const paired = new Set(pair.map(({ label }) => label));
+	const orbit = [...pair, ...pulsar.orbit.filter(({ label }) => !paired.has(label))];
 	return [
-		{ key: 'orbit', title: m.orbit(), rows: pairRows(node, system) },
+		{ key: 'orbit', title: m.orbit(), rows: orbit },
 		{
 			key: 'classification',
 			title: m.classification(),
-			rows: rows([classRow(record.metadata.class, star.classBasis), type, hostAgeRow(star.age)])
+			rows: rows([
+				classRow(record.metadata.class, node, star.classBasis),
+				type,
+				hostAgeRow(star.age)
+			])
 		},
+		{ key: 'timing', title: m.exoplanet_method_pulsar_timing(), rows: pulsar.timing },
 		{
 			key: 'atmosphere',
 			title: m.atmosphere(),
@@ -303,7 +379,7 @@ function heldStarSections(
 			title: m.interior(),
 			rows: rows([mass, meanDensityRow(star.mass, radius?.solar ?? null)])
 		},
-		positionSection(node)
+		positionSection(node, system)
 	];
 }
 
@@ -318,11 +394,24 @@ export function systemSections(
 			({ rows, temperature }) => rows.length > 0 || temperature
 		);
 	}
-	const point = starSections(record, { node });
+	const orbit = node.orbit ? orbitRows(node.orbit) : [];
+	const shown = new Set(orbit.map(({ label }) => label));
+	const point = starSections(record, { node }).map((section) =>
+		section.key === 'binary'
+			? { ...section, rows: section.rows.filter(({ label }) => !shown.has(label)) }
+			: section
+	);
 	return [
-		{ key: 'orbit', title: m.orbital_elements(), rows: node.orbit ? orbitRows(node.orbit) : [] },
-		...(point.length > 0 ? point : [positionSection(node)])
+		{ key: 'orbit', title: m.orbital_elements(), rows: orbit },
+		...(point.length > 0 ? point : [positionSection(node, system)])
 	].filter(({ rows }) => rows.length > 0);
+}
+
+/** A held star's class in a list, with what it rests on where it has a
+ *  basis. */
+function classFigure(cls: string, held: HeldStarValues | null): string {
+	const graded = CLASS_BASES[held?.classBasis ?? ''];
+	return graded ? graded.figure({ class: starClassLabel(cls) }) : starClassLabel(cls);
 }
 
 /** A list row's figures: what the star is, then where it is. A star's class
@@ -334,7 +423,7 @@ export function memberFigures(row: SystemRow): { what: string; where: string } {
 	const code = spectralType(member.spectralType ?? held?.spectralType ?? null);
 	const solar =
 		mass === null ? null : ltrIsolate(`${sigFigures(mass)}\u00a0${m.symbol_solar_mass()}`);
-	const kind = row.class && row.class !== 'star' ? starClassLabel(row.class) : null;
+	const kind = row.class && row.class !== 'star' ? classFigure(row.class, held) : null;
 	const what = stars === null ? [kind, code, solar] : [m.system_star_count({ count: stars })];
 	const where = [
 		separation === null ? null : arcseconds(separation),

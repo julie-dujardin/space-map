@@ -1,6 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import {
 	CAT_ASTEROIDS,
+	CAT_ASTRONOMICAL_OBJECTS,
 	CAT_ATMOSPHERES,
 	CAT_COMETS,
 	CAT_DEBRIS,
@@ -26,6 +27,7 @@ import {
 	CAT_TIDAL_HEATING,
 	CAT_VOLCANISM,
 	CATEGORY_SLUG_PREFIX,
+	COMPACT_OBJECTS,
 	type GroupType,
 	type OrganizationRole,
 	type SatelliteCategory
@@ -58,8 +60,9 @@ const GROUP_TYPE_NAME: Record<GroupType, { one: () => string; many: () => string
 	sky_culture: { one: m.layers_sky_culture, many: m.group_type_plural_sky_culture }
 };
 
-export function groupTypeLabel(type: GroupType): string {
-	return GROUP_TYPE_NAME[type].one();
+/** A group's badge. The `slug` of a category page gives the category badge. */
+export function groupTypeLabel(type: GroupType, slug = ''): string {
+	return GROUP_TYPE_NAME[isCategoryPage(slug) ? 'category' : type].one();
 }
 
 /** For headers over a list of groups ("Constellations", "Launch sites"). */
@@ -110,12 +113,14 @@ export function satelliteCategoryLabel(cat: SatelliteCategory): string {
 
 /** Plural category headers, not the singular Wikidata label. */
 const CATEGORY_NAME: Record<string, () => string> = {
+	[CAT_ASTRONOMICAL_OBJECTS]: m.category_name_astronomical_objects,
 	[CAT_SOLAR_SYSTEM]: m.category_name_solar_system,
 	[CAT_SATELLITE_SYSTEMS]: m.category_name_satellite_systems,
 	[CAT_STARS]: m.category_name_stars,
 	[CAT_STAR_SYSTEMS]: m.category_name_star_systems,
 	[CAT_PLANETARY_SYSTEMS]: m.category_name_planetary_systems,
 	[CAT_CONSTELLATIONS]: m.layers_constellations,
+	[COMPACT_OBJECTS]: m.category_name_compact_objects,
 	[CAT_PLANETS]: m.category_name_planets,
 	[CAT_DWARF_PLANETS]: m.category_name_dwarf_planets,
 	[CAT_MOONS]: m.category_name_moons,
@@ -137,7 +142,13 @@ const CATEGORY_NAME: Record<string, () => string> = {
 	[CAT_RADIATION]: m.category_name_radiation
 };
 
-/** Localized display name for a `cat-` slug; the raw slug if unknown. */
+/** A page with a category's name and badge: a `cat-` page, or the compact
+ *  root, which stands for one. */
+export function isCategoryPage(slug: string): boolean {
+	return slug.startsWith(CATEGORY_SLUG_PREFIX) || slug === COMPACT_OBJECTS;
+}
+
+/** The plural name of a category page. The raw slug if unknown. */
 export function categoryLabel(slug: string): string {
 	return CATEGORY_NAME[slug]?.() ?? slug;
 }
@@ -152,6 +163,6 @@ export function groupNameMessage(slug: string): string | undefined {
 /** A star or planet family's name, or the slug before the export writes it.
  *  The parent of a top family is the Stars or the Planets category. */
 export function familyLabel(slug: string): string {
-	if (slug.startsWith(CATEGORY_SLUG_PREFIX)) return categoryLabel(slug);
+	if (isCategoryPage(slug)) return categoryLabel(slug);
 	return groupNameMessage(slug) ?? slug;
 }

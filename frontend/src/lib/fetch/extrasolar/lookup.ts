@@ -68,6 +68,11 @@ export interface MetadataRow {
 	families: bigint;
 	/** The families that only an estimate gives. */
 	familiesEstimated: bigint;
+	/** The published compact-object families: bit n is entry n of
+	 *  `compact_families` in `metadata.json`. 0 where the tile has no such
+	 *  column. */
+	compactFamilies: bigint;
+	compactFamiliesEstimated: bigint;
 	/** The MK spectral type that gives the star families; null for none. */
 	spectralType: string | null;
 	/** Null for a star with none, a resolved node, and a point whose dominant
@@ -170,6 +175,50 @@ export class TableRow {
 	}
 }
 
+/** The Pulsar timing columns that stand for the distance group of Point source. */
+const TIMING_DISTANCE = new Set([
+	'distance',
+	'distance_lower',
+	'distance_upper',
+	'distance_method',
+	'distance_source'
+]);
+
+/** A pulsar's Point source row that reads its distance group from its Pulsar
+ *  timing row (`placement.with_timing_distance` of the export). */
+class TimingDistanceRow extends TableRow {
+	constructor(
+		ps: TableRow,
+		private readonly timing: TableRow
+	) {
+		super(ps.slug, ps.table, ps.container, ps.row);
+	}
+
+	override has(name: string): boolean {
+		return TIMING_DISTANCE.has(name) ? this.timing.has(name) : super.has(name);
+	}
+
+	override number(name: string): number | null {
+		return TIMING_DISTANCE.has(name) ? this.timing.number(name) : super.number(name);
+	}
+
+	override text(name: string): string | null {
+		return TIMING_DISTANCE.has(name) ? this.timing.text(name) : super.text(name);
+	}
+}
+
+/** The rows of a record, with a Point source row that has no distance group
+ *  reading that of its Pulsar timing row, as the render tree places it. The
+ *  served Point source tiles keep the null group. */
+export function withTimingDistance(rows: Map<string, TableRow>): Map<string, TableRow> {
+	const ps = rows.get(POINT_SOURCE_SLUG);
+	const timing = rows.get(PULSAR_TIMING_SLUG);
+	if (ps && timing && ps.number('distance') === null && timing.number('distance') !== null) {
+		rows.set(POINT_SOURCE_SLUG, new TimingDistanceRow(ps, timing));
+	}
+	return rows;
+}
+
 export interface ExtrasolarRecord {
 	id: number;
 	metadata: MetadataRow;
@@ -236,6 +285,14 @@ const MEASURED_PARALLAX = 'parallax';
 const GAIA_MARGIN = 2;
 /** SIMBAD's parallax, which on a row with its own is Gaia DR2's. */
 const SIMBAD_PARALLAX = 'simbad-parallax';
+/** The catalogues of X-ray binaries. Each gives a distance of its own, and the
+ *  System row of a held star of one names them in its `sources`. */
+export const X_RAY_BINARY_SOURCES: ReadonlySet<string> = new Set([
+	'fortin-lmxb',
+	'fortin-hmxb',
+	'watchdog',
+	'blackcat'
+]);
 
 /** The Gaia astrometry source, which the cut and GAIA_MARGIN apply to. */
 const GAIA_ASTROMETRY = 'gaia-dr4';
@@ -353,22 +410,26 @@ export function starDistance(row: TableRow, orbit: TableRow | null): StarDistanc
 	return group ?? hostDistance(row, orbit) ?? (used && fromParallax(used, 'suspect parallax'));
 }
 
-/** Whether the group is a measured parallax more precise than the row's own.
- *  The distance catalogues copy Gaia's parallax with its error rounded down,
- *  so against Gaia astrometry the group must be twice as precise. SIMBAD's
- *  parallax and a distance from a prior or from a group of stars stay below
- *  the star's parallax. The single-star values decide, as for the 5σ test. */
+/** Whether the group is a distance more precise than the row's parallax.
+ *  Against Gaia astrometry, a measured parallax must be twice as precise,
+ *  because the distance catalogues copy Gaia's parallax with its error rounded
+ *  down. SIMBAD's parallax and a distance from a prior or from a group of stars
+ *  stay below the star's parallax. An X-ray binary's catalogue distance is its
+ *  own measurement and needs no margin. The single-star values decide, as for
+ *  the 5σ test. */
 function betterThanParallax(row: TableRow, group: StarDistance): boolean {
 	const parallax = row.number('parallax');
 	const error = row.number('parallax_error');
-	if (row.text('distance_method') !== MEASURED_PARALLAX || group.source === SIMBAD_PARALLAX) {
-		return false;
-	}
 	if (group.lower === null || group.upper === null || parallax === null || error === null) {
 		return false;
 	}
+	const spread = (group.upper - group.lower) / (2 * group.pc);
+	if (X_RAY_BINARY_SOURCES.has(group.source ?? '')) return spread > 0 && spread < error / parallax;
+	if (row.text('distance_method') !== MEASURED_PARALLAX || group.source === SIMBAD_PARALLAX) {
+		return false;
+	}
 	const margin = row.text('astrometry_source') === GAIA_ASTROMETRY ? GAIA_MARGIN : 1;
-	return (margin * (group.upper - group.lower)) / (2 * group.pc) < error / parallax;
+	return margin * spread < error / parallax;
 }
 
 function groupDistance(row: TableRow): StarDistance | null {
@@ -419,6 +480,10 @@ export const REDSHIFT_SLUG = 'redshift';
 export const POPULATION_SLUG = 'population';
 /** The home table of a group, a cluster or a supercluster of galaxies. */
 export const GALAXY_GROUP_SLUG = 'galaxy-group';
+/** The home table of a pulsar or a magnetar that no other catalogue holds. */
+export const PULSAR_TIMING_SLUG = 'pulsar-timing';
+/** The table of the white-dwarf fits of stored stars. */
+export const WHITE_DWARF_FIT_SLUG = 'white-dwarf-fit';
 
 /** The home tables of a galaxy, a star cluster and a group of galaxies. */
 const PLACE_HOMES = new Set([REDSHIFT_SLUG, POPULATION_SLUG, GALAXY_GROUP_SLUG]);
@@ -477,6 +542,10 @@ export function readMetadataRow(c: Container, row: number): MetadataRow {
 		parent: c.has('parent') && c.isValid('parent', row) ? c.ids('parent')[row] : null,
 		families: c.has('families') ? c.uint64('families')[row] : 0n,
 		familiesEstimated: c.has('families_estimated') ? c.uint64('families_estimated')[row] : 0n,
+		compactFamilies: c.has('compact_families') ? c.uint64('compact_families')[row] : 0n,
+		compactFamiliesEstimated: c.has('compact_families_estimated')
+			? c.uint64('compact_families_estimated')[row]
+			: 0n,
 		spectralType: c.strings('spectral_type').get(row),
 		radius: c.isValid('radius', row)
 			? {
@@ -594,7 +663,13 @@ export class ExtrasolarLookup {
 		}
 		return {
 			kind: 'live',
-			record: { id, metadata, rows, home: home.slug, credits: meta.credits }
+			record: {
+				id,
+				metadata,
+				rows: withTimingDistance(rows),
+				home: home.slug,
+				credits: meta.credits
+			}
 		};
 	}
 

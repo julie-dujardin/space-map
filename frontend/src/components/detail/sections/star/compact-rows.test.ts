@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import {
+	binaryPulsarPoint,
+	timingRow,
+	whiteDwarfFitRow
+} from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
+import { pointSourceRecord, valueColumns } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import {
+	WHITE_DWARF_FIT_SLUG,
+	type ExtrasolarRecord,
+	type TableRow
+} from '#lib/fetch/extrasolar/lookup.ts';
+import { pulsarRows, whiteDwarfRows } from './compact-rows';
+import { starSections, type StarRowEntry, type StarSection } from './star-rows';
+
+const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const NO_BREAK = new RegExp('\\u00a0', 'g');
+const plain = (s: string) => s.replace(ISOLATES, '').replace(NO_BREAK, ' ');
+
+const values = (rows: StarRowEntry[]) => rows.map((r) => [r.label, plain(r.value)]);
+const section = (sections: StarSection[], key: string) => sections.find((s) => s.key === key);
+
+/** A star with one row of the table `slug`. */
+function withRow(slug: string, row: TableRow): ExtrasolarRecord {
+	const record = pointSourceRecord(valueColumns({ parallax: 10, parallax_error: 0.1 }));
+	return { ...record, rows: new Map([...record.rows, [slug, row]]) };
+}
+
+describe('the timing of a pulsar', () => {
+	it('gives its spin, what that comes to and its dispersion measure', () => {
+		const { timing } = pulsarRows(timingRow());
+		expect(values(timing)).toEqual([
+			['Rotation period', '5.255749014 ms'],
+			['Period derivative', '(1.70000 ± 0.00020)×10⁻²⁰'],
+			['Characteristic age', '4.9 Ga'],
+			['Surface magnetic field', '3×10⁴ T'],
+			['Spin-down luminosity', '4.70×10²⁶ W'],
+			['Dispersion measure', '9.0230 ± 0.0005 pc cm⁻³']
+		]);
+	});
+
+	it('takes the unit of an age after rounding it', () => {
+		const age = pulsarRows(timingRow({ age: 999.6e6 })).timing[2];
+		expect([age.label, plain(age.value)]).toEqual(['Characteristic age', '1 Ga']);
+	});
+
+	it('gives the error of a period it can show to ten figures', () => {
+		const row = timingRow({ period: 1.5, period_error: 0.002 });
+		expect(plain(pulsarRows(row).timing[0].value)).toBe('1.5000 ± 0.0020 s');
+	});
+
+	it('gives the orbit of a binary pulsar and what its companion is', () => {
+		const { orbit } = pulsarRows(timingRow());
+		expect(values(orbit)).toEqual([
+			['Orbital period', expect.stringMatching(/^0\.604672\d* d$/)],
+			['Projected semi-major axis', '0.5818172 lt-s'],
+			['Eccentricity', '0.0000012'],
+			['Companion mass', '0.11 M☉'],
+			['Companion', 'Helium white dwarf']
+		]);
+		expect(orbit[3].tooltip).toMatch(/^The median mass/);
+	});
+
+	it('names no companion whose code is uncertain or whose codes disagree', () => {
+		const companion = (companion_type: string) =>
+			pulsarRows(timingRow({ companion_type })).orbit.find((r) => r.label === 'Companion');
+		expect(companion('He(?)')).toBeUndefined();
+		expect(companion('He[a+1],CO[b+2]')).toBeUndefined();
+		expect(companion('NS[a+1],NS[b+2]')?.value).toBe('Neutron star');
+	});
+
+	it('has no rows for a star with no timing', () => {
+		expect(pulsarRows(null)).toEqual({ timing: [], orbit: [] });
+	});
+
+	it('shows on the page of a binary-pulsar point, after its position', () => {
+		const keys = starSections(binaryPulsarPoint(), {
+			node: { id: 300 } as never
+		}).map((s) => s.key);
+		expect(keys).toEqual(['timing', 'binary', 'position']);
+	});
+});
+
+describe('the fit of a white dwarf', () => {
+	const fit = (values = {}) =>
+		whiteDwarfRows(withRow(WHITE_DWARF_FIT_SLUG, whiteDwarfFitRow(values)));
+
+	it('gives its spectral class, and says that a machine classed it', () => {
+		const [cls] = fit().classification;
+		expect([cls.label, plain(cls.value)]).toEqual(['Spectral class', 'DA']);
+		expect(cls.tooltip).toMatch(/machine learning/);
+		expect(fit({ spectral_class_source: 'obrien-2024' }).classification[0].tooltip).toBeUndefined();
+	});
+
+	it('leaves out a class that its spectral type already gives', () => {
+		const typed = (spectralType: string, values = {}) => {
+			const record = withRow(WHITE_DWARF_FIT_SLUG, whiteDwarfFitRow(values));
+			return whiteDwarfRows({ ...record, metadata: { ...record.metadata, spectralType } });
+		};
+		expect(typed('DA2.5').classification).toEqual([]);
+		expect(typed('DAH3', { spectral_class: 'DAH' }).classification).toEqual([]);
+		expect(values(typed('DA2', { spectral_class: 'DAZ' }).classification)).toEqual([
+			['Spectral class', 'DAZ']
+		]);
+		expect(values(typed('DC9', { spectral_class: 'DA' }).classification)).toEqual([
+			['Spectral class', 'DA']
+		]);
+	});
+
+	it('applies the fit that its spectral class gives, then shows the other', () => {
+		const [applied, other] = fit().sections;
+		expect(applied.title).toBe('White-dwarf fit');
+		expect(values(applied.rows).map(([label]) => label)).toEqual([
+			'Atmosphere',
+			'Temperature',
+			'Gravity',
+			'Mass'
+		]);
+		expect(plain(applied.rows[0].value)).toBe('Hydrogen');
+		expect(applied.rows[0].tooltip).toMatch(/hydrogen lines/);
+		expect(plain(applied.rows[1].value)).toBe('12,500 ± 250 K');
+		expect(other.title).toBe('Fit with a helium atmosphere');
+		expect(plain(other.rows[0].value)).toBe('12,000 ± 240 K');
+	});
+
+	it('takes the helium fit for a helium class, and hydrogen without a class', () => {
+		const [dq, dqOther] = fit({ spectral_class: 'hotDQ' }).sections;
+		expect(plain(dq.rows[0].value)).toBe('Helium');
+		expect(plain(dq.rows[1].value)).toBe('12,000 ± 240 K');
+		expect(dqOther.title).toBe('Fit with a hydrogen atmosphere');
+		const [unknown] = fit({ spectral_class: 'WD' }).sections;
+		expect(plain(unknown.rows[0].value)).toBe('Hydrogen');
+		expect(unknown.rows[0].tooltip).toMatch(/^Its atmosphere is not known/);
+	});
+
+	it('shows on the page of one white dwarf, after its classification', () => {
+		const record = withRow(WHITE_DWARF_FIT_SLUG, whiteDwarfFitRow());
+		const sections = starSections(record, {});
+		const keys = sections.map((s) => s.key);
+		expect(keys.slice(0, 3)).toEqual([
+			'classification',
+			'white-dwarf-fit',
+			'white-dwarf-fit-other'
+		]);
+		const classification = section(sections, 'classification')!.rows;
+		expect(classification.some((r) => r.label === 'Spectral class')).toBe(true);
+	});
+});

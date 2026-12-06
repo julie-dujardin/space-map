@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ChildGroupEntry } from '#lib/fetch/groups/details.ts';
-	import { CATEGORY_SLUG_PREFIX, type GroupType } from '#lib/fetch/groups/registry.ts';
-	import { groupTypeLabelPlural, categoryLabel } from '#lib/format/group.ts';
+	import type { GroupType } from '#lib/fetch/groups/registry.ts';
+	import { groupTypeLabelPlural, categoryLabel, isCategoryPage } from '#lib/format/group.ts';
 	import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 	import ZoneChip from './kit/ZoneChip.svelte';
 
@@ -14,7 +14,7 @@
 	// is English-only / a bare slug for QID-less classes); others use the export name.
 	function childName(c: ChildGroupEntry): string {
 		const slug = c.primary_id ?? '';
-		if (slug.startsWith(CATEGORY_SLUG_PREFIX)) return categoryLabel(slug);
+		if (isCategoryPage(slug)) return categoryLabel(slug);
 		const className = classNameFromSlug(slug);
 		return className != null ? orbitClassLabel(className) : c.name;
 	}

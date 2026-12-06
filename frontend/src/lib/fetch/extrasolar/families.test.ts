@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { familiesOf, familyLinks, solarPlanetFamilyLinks } from './families';
+import { familiesOf, familyLinks, solarPlanetFamilyLinks, starFamilyLinks } from './families';
 import type { ExtrasolarFamily } from './files';
 
 function family(slug: string, parents: string[], stars: number): ExtrasolarFamily {
@@ -79,6 +79,42 @@ describe('familyLinks', () => {
 	it('gives nothing without the tree', () => {
 		const old = FAMILIES.map((entry) => ({ ...entry, parents: undefined }));
 		expect(familyLinks('star_family', ['classification', 'giant'], [], old)).toEqual([]);
+	});
+});
+
+describe('starFamilyLinks', () => {
+	const COMPACT = [
+		family('compact-object', [], 10),
+		family('neutron-star', ['compact-object'], 8),
+		family('pulsar', ['neutron-star'], 6),
+		family('millisecond-pulsar', ['pulsar'], 2),
+		family('white-dwarf', ['compact-object'], 2)
+	];
+	const meta = { families: FAMILIES, compact_families: COMPACT };
+	const row = {
+		families: 0n,
+		familiesEstimated: 0n,
+		compactFamilies: 0b1111n,
+		compactFamiliesEstimated: 0n
+	};
+
+	it('reads the compact-object masks against their own list', () => {
+		expect(starFamilyLinks(row, meta)).toEqual([
+			{ type: 'star_family', slug: 'star-millisecond-pulsar', estimated: false }
+		]);
+	});
+
+	it('links both trees of a star that is in both', () => {
+		const both = { ...row, families: 0b0011n, compactFamiliesEstimated: 0b10001n };
+		expect(starFamilyLinks(both, meta).map((link) => link.slug)).toEqual([
+			'star-millisecond-pulsar',
+			'star-giant',
+			'star-white-dwarf'
+		]);
+	});
+
+	it('gives no compact family from an export without the list', () => {
+		expect(starFamilyLinks(row, { families: FAMILIES })).toEqual([]);
 	});
 });
 

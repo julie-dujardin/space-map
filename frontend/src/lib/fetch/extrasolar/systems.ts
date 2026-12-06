@@ -9,9 +9,12 @@ import type { ValueReference } from '#lib/fetch/objects/object-data.ts';
 import {
 	LITERATURE,
 	POINT_SOURCE_SLUG,
+	PULSAR_TIMING_SLUG,
 	SYSTEM_SLUG,
 	TableRow,
+	astrometricOrbit,
 	extrasolarLookup,
+	starDistance,
 	systemPrimary,
 	type ExtrasolarLookup,
 	type ExtrasolarRecord,
@@ -159,8 +162,10 @@ export interface HeldStarValues {
 	/** True for the first member of a point when it dominates the point's
 	 *  light, so that the point's measurements are its own. */
 	dominant: boolean;
-	/** What the class of a black hole rests on: `candidate` (its Gaia orbit)
-	 *  or `confirmed` (a paper's masses). Null for a star. */
+	/** What the class of a black hole rests on: `candidate` or `confirmed`.
+	 *  A Gaia orbit gives a candidate, a paper's masses confirm it. An X-ray
+	 *  binary's black hole has the status of its X-ray binary row. Null for a
+	 *  star and a neutron star. */
 	classBasis: string | null;
 	/** True for a dark companion or a black hole: it has none of its point's
 	 *  light. */
@@ -195,6 +200,12 @@ export interface SystemNode {
 	orbit: PairOrbit | null;
 	/** On a held star. */
 	star: HeldStarValues | null;
+	/** The Pulsar timing row of a point. A held pulsar of the point reads its
+	 *  timing there. */
+	timing: TableRow | null;
+	/** The `distance_method` of the timing distance that places a point; null
+	 *  for any other distance. */
+	timingDistanceMethod: string | null;
 	/** Whether its Point source row has a paper's radius, measured or from a
 	 *  relation. A held star of the point can take it. */
 	paperRadius: boolean;
@@ -347,6 +358,10 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 	const orbit = items(row, 'orbit')?.[0];
 	const star = items(row, 'star')?.[0];
 	const ps = record.rows.get(POINT_SOURCE_SLUG);
+	const timing = record.rows.get(PULSAR_TIMING_SLUG) ?? null;
+	const placed = ps && starDistance(ps, astrometricOrbit(record));
+	const byTiming =
+		timing !== null && placed?.from === 'group' && placed.source === timing.text('distance_source');
 	return {
 		id: record.id,
 		point: row.flag('point')!,
@@ -367,6 +382,8 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 		tree: items(row, 'tree')?.map(treeNode) ?? null,
 		orbit: orbit ? pairOrbit(orbit) : null,
 		star: star ? heldStarValues(star) : null,
+		timing,
+		timingDistanceMethod: byTiming ? timing.text('distance_method') : null,
 		paperRadius: ps?.number('radius_literature') != null || ps?.number('radius_relation') != null,
 		radiusPapers: []
 	};

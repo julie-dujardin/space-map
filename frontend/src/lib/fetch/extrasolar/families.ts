@@ -8,7 +8,8 @@ import {
 	STAR_FAMILY_SLUG_PREFIX,
 	type GroupIndex
 } from '#lib/fetch/groups/registry.ts';
-import type { ExtrasolarFamily } from './files';
+import type { ExtrasolarFamily, ExtrasolarMetadata } from './files';
+import type { MetadataRow } from './lookup';
 
 export type FamilyType = 'star_family' | 'planet_family';
 
@@ -65,6 +66,30 @@ export function familyLinks(
 		...pick(published, parentsOf(published), false),
 		...pick(estimated, parentsOf([...published, ...estimated]), true)
 	];
+}
+
+/**
+ * The family tiles of a star, by the rule of `familyLinks`, from the masks of
+ * both trees. The trees share no family, and both have `star-` pages.
+ */
+export function starFamilyLinks(
+	row: Pick<
+		MetadataRow,
+		'families' | 'familiesEstimated' | 'compactFamilies' | 'compactFamiliesEstimated'
+	>,
+	meta: Pick<ExtrasolarMetadata, 'families' | 'compact_families'> | null
+): FamilyLink[] {
+	const stars = meta?.families ?? [];
+	const compact = meta?.compact_families ?? [];
+	return familyLinks(
+		'star_family',
+		[...familiesOf(row.families, stars), ...familiesOf(row.compactFamilies, compact)],
+		[
+			...familiesOf(row.familiesEstimated, stars),
+			...familiesOf(row.compactFamiliesEstimated, compact)
+		],
+		[...stars, ...compact]
+	);
 }
 
 /**

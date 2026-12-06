@@ -3,6 +3,7 @@ import { Container } from './container';
 import { ExtrasolarLookup, type ExtrasolarRecord, type LookupSource } from './lookup';
 import { HAS_EXPORT, diskSource, own } from './__fixtures__/export';
 import { resolvedSystemRecord } from './__fixtures__/record';
+import { COMPANION, PULSAR, binaryPulsarPoint, heldRecord } from './__fixtures__/binary-pulsar';
 import { BINARY, HELD, SECOND, STAR, SYSTEM, syntheticExport } from './__fixtures__/synthetic';
 import { heldValues, systemNodeOf } from './__fixtures__/system-node';
 import {
@@ -201,6 +202,20 @@ describe('the System row', () => {
 			solar: 0.75,
 			source: 'nasa-exoplanet-archive'
 		});
+	});
+
+	it('reads the members of a binary pulsar, with how the companion is known', () => {
+		const point = systemNode(binaryPulsarPoint())!;
+		expect(point.members.map((m) => [m.id, m.kind, m.known])).toEqual([
+			[PULSAR, 'held star', []],
+			[COMPANION, 'held star', ['pulsar timing']]
+		]);
+		expect(point.tree?.map((n) => n.class)).toEqual(['binary star', 'pulsar', 'white dwarf']);
+	});
+
+	it("keeps a point's Pulsar timing row for its held pulsar", () => {
+		expect(systemNode(binaryPulsarPoint())!.timing?.text('pulsar_name')).toBe('J1012+5307');
+		expect(systemNode(heldRecord(PULSAR))!.timing).toBeNull();
 	});
 
 	it('has no System row on a star', async () => {

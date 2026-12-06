@@ -10,8 +10,11 @@ import {
 	homeRow,
 	starDistance,
 	systemPrimary,
-	type LookupSource
+	withTimingDistance,
+	type LookupSource,
+	type TableRow
 } from './lookup';
+import { timingRow } from './__fixtures__/binary-pulsar';
 import {
 	ALIAS,
 	BINARY,
@@ -445,6 +448,16 @@ describe("a star's distance, by the render tree's rule", () => {
 		expect(from({ ...parallax, ...simbadParallax })).toEqual(['parallax', 100, null]);
 	});
 
+	it("takes an X-ray binary's catalogue distance over a less precise Gaia parallax", () => {
+		const gaia = { ...parallax, astrometry_source: 'gaia-dr4' };
+		const xRay = { distance: 50, distance_source: 'watchdog' };
+		const close = { distance_lower: 49.6, distance_upper: 50.4 };
+		const loose = { distance_lower: 49, distance_upper: 51 };
+		expect(from({ ...gaia, ...xRay, ...close })?.[0]).toBe('group');
+		expect(from({ ...gaia, ...xRay, ...loose })?.[0]).toBe('parallax');
+		expect(from({ ...gaia, ...xRay })?.[0]).toBe('parallax');
+	});
+
 	it('keeps the parallax before a more precise distance from a prior or a cluster', () => {
 		const tight = { distance_lower: 49.9, distance_upper: 50.1 };
 		for (const distance_method of ['geometric', 'cluster']) {
@@ -517,5 +530,37 @@ describe("a star's distance, by the render tree's rule", () => {
 			40,
 			'nasa-exoplanet-archive'
 		]);
+	});
+});
+
+describe("a pulsar's Point source row with no distance group", () => {
+	const rows = (ps: TableRow, timing = timingRow()) =>
+		withTimingDistance(
+			new Map([
+				['point-source', ps],
+				['pulsar-timing', timing]
+			])
+		);
+	const placed = (map: Map<string, TableRow>) => {
+		const distance = starDistance(map.get('point-source')!, null);
+		return (
+			distance && [distance.pc, distance.source, map.get('point-source')!.text('distance_method')]
+		);
+	};
+
+	it('reads the distance group of its Pulsar timing row', () => {
+		expect(placed(rows(pointSourceRow({ ra: 1, dec: 2 })))).toEqual([1500, 'atnf-psrcat', 'ymw16']);
+		expect(
+			rows(pointSourceRow({ ra: 1, dec: 2 }))
+				.get('point-source')!
+				.number('ra')
+		).toBe(1);
+	});
+
+	it('keeps its own group, and none where the timing row has none', () => {
+		const own = pointSourceRow({ distance: 80, distance_source: 'literature' });
+		expect(placed(rows(own))).toEqual([80, 'literature', null]);
+		const none = rows(pointSourceRow({ ra: 1 }), timingRow({ distance: Number.NaN }));
+		expect(starDistance(none.get('point-source')!, null)).toBeNull();
 	});
 });

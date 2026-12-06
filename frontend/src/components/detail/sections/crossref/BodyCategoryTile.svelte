@@ -6,8 +6,9 @@
 	import SolarSystemMap from '../../charts/SolarSystemMap.svelte';
 
 	interface Props {
-		/** Category slug (`cat-…`) this tile links to. A page with a Solar
-		 *  System tab opens on that tab. */
+		/** Category slug (`cat-…`) this tile links to, or the root family page
+		 *  of the compact objects. A page with a Solar System tab opens on that
+		 *  tab. */
 		slug: string;
 		/** Extra classes, e.g. `col-span-2` to span a 2-col grid row. */
 		class?: string;

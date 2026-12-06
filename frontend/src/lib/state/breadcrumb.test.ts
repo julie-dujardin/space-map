@@ -9,6 +9,7 @@ import { PROPERTY_COLLECTION_SLUGS } from './category-config';
 import { parentCrumb, type GalaxyPage, type PlacePage } from './breadcrumb';
 import {
 	CAT_ASTEROIDS,
+	CAT_ASTRONOMICAL_OBJECTS,
 	CAT_COMETS,
 	CAT_CONSTELLATIONS,
 	CAT_DEBRIS,
@@ -25,7 +26,8 @@ import {
 	CAT_STARS,
 	CAT_STAR_SYSTEMS,
 	CAT_STRUCTURE_ACTIVITY,
-	CAT_SURFACE_FEATURES
+	CAT_SURFACE_FEATURES,
+	COMPACT_OBJECTS
 } from '#lib/fetch/groups/registry.ts';
 import { ObjectType } from '#lib/types/objects.ts';
 import type { Focusable } from './focusable';
@@ -104,8 +106,28 @@ describe('parentCrumb: star families', () => {
 		expect(crumb?.target).toMatchObject({ kind: 'group', slug: 'cat-stars' });
 	});
 
-	it('has no crumb for the Stars page', () => {
-		expect(parentCrumb({ kind: 'group', slug: 'cat-stars' }, undefined, null, null)).toBeNull();
+	it('climbs from the Stars page to Astronomical Objects', () => {
+		const crumb = parentCrumb({ kind: 'group', slug: 'cat-stars' }, undefined, null, null);
+		expect(crumb?.target).toMatchObject({ kind: 'group', slug: CAT_ASTRONOMICAL_OBJECTS });
+	});
+});
+
+describe('parentCrumb: compact objects', () => {
+	it('climbs from the root of the tree, which has no parent family, to Astronomical Objects', () => {
+		const crumb = parentCrumb({ kind: 'group', slug: COMPACT_OBJECTS }, undefined, null, {
+			slug: COMPACT_OBJECTS,
+			type: 'star_family'
+		} as never);
+		expect(crumb?.target).toMatchObject({ kind: 'group', slug: CAT_ASTRONOMICAL_OBJECTS });
+	});
+
+	it('climbs from a family to the family that contains it', () => {
+		const crumb = parentCrumb({ kind: 'group', slug: 'star-white-dwarf' }, undefined, null, {
+			slug: 'star-white-dwarf',
+			type: 'star_family',
+			parent_families: [COMPACT_OBJECTS]
+		} as never);
+		expect(crumb?.target).toMatchObject({ kind: 'group', slug: COMPACT_OBJECTS });
 	});
 });
 
@@ -160,9 +182,7 @@ describe('parentCrumb: the category tree', () => {
 
 	it('has no crumb for a root, the Solar System too where the export names no galaxy', () => {
 		for (const slug of [
-			CAT_PLANETARY_SYSTEMS,
-			CAT_STAR_SYSTEMS,
-			CAT_STARS,
+			CAT_ASTRONOMICAL_OBJECTS,
 			CAT_CONSTELLATIONS,
 			CAT_SURFACE_FEATURES,
 			CAT_STRUCTURE_ACTIVITY,
@@ -170,6 +190,12 @@ describe('parentCrumb: the category tree', () => {
 			CAT_SOLAR_SYSTEM
 		]) {
 			expect(parentOf(slug), slug).toBeNull();
+		}
+	});
+
+	it('climbs from the systems and the stars to Astronomical Objects', () => {
+		for (const slug of [CAT_PLANETARY_SYSTEMS, CAT_STARS, CAT_STAR_SYSTEMS]) {
+			expect(parentOf(slug)?.target, slug).toMatchObject({ slug: CAT_ASTRONOMICAL_OBJECTS });
 		}
 	});
 
@@ -372,7 +398,7 @@ describe('parentCrumb: the galaxy of the Sun', () => {
 	});
 
 	it('is above no other root, and no planet or body', () => {
-		for (const slug of [CAT_STARS, CAT_STAR_SYSTEMS, CAT_PLANETARY_SYSTEMS, CAT_SPACECRAFT]) {
+		for (const slug of [CAT_ASTRONOMICAL_OBJECTS, CAT_SPACECRAFT]) {
 			expect(climb({ kind: 'group', slug }), slug).toBeNull();
 		}
 		const sun = { kind: 'body', body: { data: { id: 'naif-10', objectType: ObjectType.STAR } } };

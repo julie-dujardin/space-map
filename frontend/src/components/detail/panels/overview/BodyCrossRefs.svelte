@@ -12,7 +12,7 @@
 	import SatCrossRefs from '../../sections/SatCrossRefs.svelte';
 	import FamilyTile from '../../sections/crossref/FamilyTile.svelte';
 	import { fetchExtrasolarMetadata, type ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
-	import { familiesOf, familyLinks, type FamilyLink } from '#lib/fetch/extrasolar/families.ts';
+	import { familyLinks, starFamilyLinks, type FamilyLink } from '#lib/fetch/extrasolar/families.ts';
 	import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 	import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 	import { isStarSystem } from '#lib/fetch/extrasolar/systems.ts';
@@ -101,19 +101,15 @@
 	);
 	let familyTiles = $state.raw<FamilyLink[]>([]);
 	$effect(() => {
-		const row = star && !isStarSystem(star) ? star.metadata : null;
+		// A node is in no star family, but it can be in a compact family.
+		const row =
+			star && isStarSystem(star)
+				? { ...star.metadata, families: 0n, familiesEstimated: 0n }
+				: star?.metadata;
 		const record = planet;
 		familyTiles = [];
 		const linksOf = row
-			? (meta: ExtrasolarMetadata | null) => {
-					const families = meta?.families ?? [];
-					return familyLinks(
-						'star_family',
-						familiesOf(row.families, families),
-						familiesOf(row.familiesEstimated, families),
-						families
-					);
-				}
+			? (meta: ExtrasolarMetadata | null) => starFamilyLinks(row, meta)
 			: record
 				? (meta: ExtrasolarMetadata | null) =>
 						familyLinks(

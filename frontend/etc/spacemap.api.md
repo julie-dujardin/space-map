@@ -249,6 +249,18 @@ export interface CoreMessages {
 	// (undocumented)
 	credits_see_all: () => string;
 	// (undocumented)
+	held_star_name_black_hole: (inputs: { system: string }) => string;
+	// (undocumented)
+	held_star_name_companion: (inputs: { system: string }) => string;
+	// (undocumented)
+	held_star_name_donor: (inputs: { system: string }) => string;
+	// (undocumented)
+	held_star_name_neutron_star: (inputs: { system: string }) => string;
+	// (undocumented)
+	held_star_name_pulsar: (inputs: { system: string }) => string;
+	// (undocumented)
+	held_star_name_white_dwarf: (inputs: { system: string }) => string;
+	// (undocumented)
 	layer_clouds: () => string;
 	// (undocumented)
 	layer_graticule: () => string;

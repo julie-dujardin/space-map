@@ -80,6 +80,10 @@ describe('groupPageName', () => {
 		expect(groupPageName('cat-moons', 'Natural satellites')).toBe('Moons');
 	});
 
+	it('names the compact root as a category', () => {
+		expect(groupPageName('star-compact-object', 'Compact object')).toBe('Compact Objects');
+	});
+
 	it('falls back on the label of the slug', () => {
 		expect(groupPageName('class-APO', undefined)).toBe('Apollo');
 	});

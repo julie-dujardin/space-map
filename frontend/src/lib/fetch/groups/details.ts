@@ -120,6 +120,9 @@ export interface GlobalGroupData {
 	 *  The breadcrumb climbs to the first. A top family names `cat-stars` or
 	 *  `cat-planets` here. */
 	parent_families?: string[];
+	/** Star family pages: the root family of the page's tree, `classification`
+	 *  or `compact-object`. */
+	family_tree?: string;
 	/** Culture pages and figure pages: the page above this one. */
 	parent_group?: string;
 	/** Culture pages: the culture's own text. Figure pages: the figure's. Its

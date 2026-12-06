@@ -7,8 +7,7 @@
 	 * Structure-tab crossrefs; everything else keeps its lead image.
 	 */
 	import type { ChildGroupEntry } from '#lib/fetch/groups/details.ts';
-	import { CATEGORY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
-	import { categoryLabel } from '#lib/format/group.ts';
+	import { categoryLabel, isCategoryPage } from '#lib/format/group.ts';
 	import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 	import { solarSystemTab } from '#lib/state/category-config.ts';
 	import PropertyTile from './PropertyTile.svelte';
@@ -26,7 +25,7 @@
 	// English-only there); other groups keep the export name. Mirrors ChildGroups.
 	function childName(c: ChildGroupEntry): string {
 		const slug = c.primary_id ?? '';
-		if (slug.startsWith(CATEGORY_SLUG_PREFIX)) return categoryLabel(slug);
+		if (isCategoryPage(slug)) return categoryLabel(slug);
 		const className = classNameFromSlug(slug);
 		return className != null ? orbitClassLabel(className) : c.name;
 	}
