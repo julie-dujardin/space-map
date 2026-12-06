@@ -1,4 +1,4 @@
-"""The g and r of the Siena Galaxy Atlas 2020 as a galaxy source."""
+"""The g, r and light moments of the Siena Galaxy Atlas 2020 as a galaxy source."""
 
 import logging
 from pathlib import Path
@@ -51,11 +51,15 @@ M51 = {
     "G_MAG_SB22_ERR": 0.0007413639104925096,
     "R_MAG_SB22_ERR": 0.000455417059129104,
     # SATUR_G, SATUR_R, ALLMASK_G, ALLMASK_R and others: its nucleus.
+    "BA": 0.860693633556366,
+    "PA": 28.385700225830078,
+    "SMA_MOMENT": 379.55303955078125,
     "MASKBITS": 4604,
     "FRACMASKED_G": 0.04014623165130615,
     "FRACMASKED_R": 0.047206103801727295,
 }
-# Its profile was not measured.
+# Its profile was not measured; its moments were (HyperLEDA: b/a 0.173, PA
+# 135.2).
 NGC4565 = {
     "SGA_ID": 52700,
     "PGC": 42038,
@@ -63,6 +67,9 @@ NGC4565 = {
     "DEC": 25.98670081208845,
     "D26": 20.936784744262695,
     "ELLIPSEBIT": 0,
+    "BA": 0.16870051622390747,
+    "PA": 134.72186279296875,
+    "SMA_MOMENT": 280.6407470703125,
     "MASKBITS": 4864,
     "FRACMASKED_G": 0.0330289825797081,
     "FRACMASKED_R": 0.03301394358277321,
@@ -78,6 +85,9 @@ NGC3184 = {
     "R_MAG_SB26": 9.864188194274902,
     "G_MAG_SB26_ERR": 0.0002738101175054908,
     "R_MAG_SB26_ERR": 0.00020405913528520614,
+    "BA": 0.9358534216880798,
+    "PA": 23.574325561523438,
+    "SMA_MOMENT": 226.19699096679688,
     "MASKBITS": 4096,
     "FRACMASKED_G": 0.05960686877369881,
     "FRACMASKED_R": 0.05949397012591362,
@@ -94,12 +104,15 @@ NGC5055 = {
     "R_MAG_SB22": 8.814748764038086,
     "G_MAG_SB22_ERR": 0.001368304481729865,
     "R_MAG_SB22_ERR": 0.0008662601467221975,
+    "BA": 0.5746951103210449,
+    "PA": 98.08662414550781,
+    "SMA_MOMENT": 152.31488037109375,
     "MASKBITS": 4604,
     "FRACMASKED_G": 0.01810498908162117,
     "FRACMASKED_R": 0.021577971056103706,
 }
 # A bright star on its centre (MASKBITS BRIGHT): g − r 0.33, the Tractor
-# model's 0.64.
+# model's 0.64; b/a 0.243, HyperLEDA's 0.395.
 NGC988 = {
     "SGA_ID": 605869,
     "PGC": 9843,
@@ -111,6 +124,9 @@ NGC988 = {
     "R_MAG_SB26": 10.757381439208984,
     "G_MAG_SB26_ERR": 0.006553171668201685,
     "R_MAG_SB26_ERR": 0.0011920244432985783,
+    "BA": 0.24326789379119873,
+    "PA": 125.70919036865234,
+    "SMA_MOMENT": 231.63075256347656,
     "MASKBITS": 6914,
     "FRACMASKED_G": 0.0896771103143692,
     "FRACMASKED_R": 0.076137013733387,
@@ -118,6 +134,13 @@ NGC988 = {
 REAL = (M51, NGC4565, NGC3184, NGC5055, NGC988)
 # g − r within the outermost isophote.
 GR = {47404: 0.6702, 30087: 0.6762, 46153: 0.7639}
+# b/a and position angle of the light moments.
+MOMENTS = {
+    42038: (0.1687, 134.72),
+    46153: (0.5747, 98.09),
+    47404: (0.8607, 28.39),
+    30087: (0.9359, 23.57),
+}
 ELLIPSE = {
     "SGA_ID": "K",
     "PGC": "K",
@@ -125,6 +148,9 @@ ELLIPSE = {
     "DEC": "D",
     "D26": "E",
     "ELLIPSEBIT": "J",
+    "BA": "E",
+    "PA": "E",
+    "SMA_MOMENT": "E",
     **{
         f"{band}_MAG_SB{level}{end}": "E"
         for level in sga.LEVELS
@@ -200,19 +226,33 @@ class TestRows:
         with caplog.at_level(logging.INFO):
             (table,) = reader.batches(no_idents())
         assert (
-            "of 7 rows, 3 give g and r; the others add nothing: 0 failed ellipse fit,"
-            " 1 bright star on the centre, 0 masked over 30%, 0 saturated centre"
-            " under 4′, 1 no g or r, 1 no PGC number, 1 a PGC number that no"
-            " catalogue nor SIMBAD gives, 0 misplaced"
+            "of 7 rows, 3 give g and r and 4 light moments; the others add nothing:"
+            " 0 failed ellipse fit, 1 bright star on the centre, 0 masked over 30%,"
+            " 0 saturated centre under 4′, 0 no g or r, 1 no PGC number, 1 a PGC"
+            " number that no catalogue nor SIMBAD gives, 0 misplaced"
         ) in caplog.text
         # Largest first. M 51 stays: its saturated centre is the nucleus.
-        assert table["catalogue_id"].to_pylist() == ["126782", "1073844", "1253132"]
+        # NGC 4565 gives its moments only.
+        assert table["catalogue_id"].to_pylist() == [
+            "52700",
+            "126782",
+            "1073844",
+            "1253132",
+        ]
         assert not any(table["mint"].to_pylist())
-        assert table["claims"][1].as_py() == [
+        assert table["claims"][2].as_py() == [
             {"catalogue": "pgc", "release": "leda", "catalogue_id": "47404"}
         ]
-        gr = np.array(table["g_mag"]) - np.array(table["r_mag"])
+        assert table["g_mag"][0].as_py() is None
+        gr = np.array(table["g_mag"][1:]) - np.array(table["r_mag"][1:])
         assert gr == pytest.approx([GR[46153], GR[47404], GR[30087]], abs=1e-3)
+        moments = list(MOMENTS.values())
+        assert table["moment_axis_ratio"].to_pylist() == pytest.approx(
+            [m[0] for m in moments], abs=1e-4
+        )
+        assert table["moment_position_angle"].to_pylist() == pytest.approx(
+            [m[1] for m in moments], abs=0.01
+        )
 
     def test_a_small_galaxy_with_a_saturated_centre_adds_nothing(self, tmp_path):
         found = (
@@ -226,6 +266,25 @@ class TestRows:
         )
         (table,) = reader.batches(no_idents())
         assert table["catalogue_id"].to_pylist() == ["4"]
+
+    def test_moments_only_where_the_atlas_measured_them(self, tmp_path):
+        moments = {"BA": 0.5, "PA": 30.0, "SMA_MOMENT": 20.0}
+        found = (
+            # HyperLEDA's b/a and PA, copied where the atlas has no moments.
+            {**made(1, 11, 10.0, 10.0, 2.0), "BA": 0.5, "PA": 30.0},
+            {**made(2, 12, 20.0, 10.0, 2.0), **moments, "MASKBITS": 1 << 1},
+            {**made(3, 13, 30.0, 10.0, 2.0), **moments, "FRACMASKED_G": 0.31},
+            # A small galaxy's saturated centre spoils its g − r, not its moments.
+            {**made(4, 14, 40.0, 10.0, 3.9), **moments, "MASKBITS": 1 << 3},
+        )
+        reader = sga.Sga(
+            write_sga(tmp_path / "sga.fits", found), places=places_of(found)
+        )
+        (table,) = reader.batches(no_idents())
+        assert table["catalogue_id"].to_pylist() == ["4", "1"]
+        assert table["moment_axis_ratio"].to_pylist() == [0.5, None]
+        assert table["moment_position_angle"].to_pylist() == [30.0, None]
+        assert table["g_mag"].to_pylist() == [None, 15.0]
 
     def test_a_row_far_from_its_pgc_number_adds_nothing(self, tmp_path):
         # HECATE and SIMBAD put PGC 47404 1° from the row.
@@ -272,7 +331,8 @@ def run_ingest(root, backup, catalogues) -> dict:
 
 
 class TestIngest:
-    """SGA-2020 gives the colour before HECATE's SDSS photometry."""
+    """SGA-2020 gives the colour before HECATE's SDSS photometry, and its
+    light moments."""
 
     def test_the_colours_of_m51_ngc4565_and_ngc3184(self, root, backup, tmp_path):
         hecate_dir = tmp_path / "hecate"
@@ -308,6 +368,15 @@ class TestIngest:
             row = redshift[id_of(root, source, pgc)]
             assert row["colour_source"] == HECATE, pgc
             assert row["g_mag"] - row["r_mag"] == pytest.approx(gr, abs=1e-3)
+        for pgc in (47404, 42038, 30087):
+            row = redshift[id_of(root, source, pgc)]
+            assert row["moments_source"] == SGA_2020, pgc
+            assert (
+                row["moment_axis_ratio"],
+                row["moment_position_angle"],
+            ) == pytest.approx(MOMENTS[pgc], abs=0.01)
+        for pgc in (69327, 9843):
+            assert redshift[id_of(root, source, pgc)]["moments_source"] is None
         rows_out, _ = galaxy_tree.galaxy_rows(
             table.select(galaxy_tree.REDSHIFT_COLUMNS)
         )

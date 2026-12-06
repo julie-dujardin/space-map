@@ -1,0 +1,61 @@
+# Known defects of the survey pixels of level-2 galaxy images
+# (`extrasolar/galaxies/images.py`, `images.defects`). The bake keeps them:
+# an image with a defect is better than the sprite. A new source or a fix can
+# find them here. Not served.
+#
+# Each entry: `name`, the galaxy's name in the bake manifest; `survey`, the
+# manifest's `survey`; `defects`, each with `kind` (`images.DEFECT_KINDS`),
+# `where` (place and size on the sky) and `bricks` (the survey bricks that
+# hold it, absent where it spans the field).
+#
+# Kinds: `seam`, a step in the light or the colour across the galaxy;
+# `over-subtraction`, the survey's sky takes off the galaxy's outer light;
+# `block`, a rectangle of offset light from one exposure or CCD; `holes`,
+# pixels with no data; `missing-brick`, a brick with no coadd in the release.
+
+- name: M81
+  survey: legacy-dr11
+  defects:
+  - kind: seam
+    where: >-
+      East-west line 213″ south of the nucleus (Dec 69.006°), across the
+      disc, inside the bricks. South of it the r light is about 60 % higher,
+      and g − r steps too.
+    bricks: ['1485p690', '1491p690']
+
+- name: M101
+  survey: legacy-dr11
+  defects:
+  - kind: over-subtraction
+    where: >-
+      Outer disc past 400″: median r 26.2 mag/arcsec² at 300–400″, then 28.2
+      at 400–500″; dark gaps between the outer arms. All position angles.
+
+- name: M104
+  survey: legacy-dr11
+  defects:
+  - kind: block
+    where: >-
+      Flat grey rectangle in the southern halo, its north edge 102″ south of
+      the nucleus (Dec −11.651°). Every brick over it has the same step in g
+      and r, so it is in the coadds.
+    bricks: ['1898m117', '1900m117']
+
+- name: M33
+  survey: legacy-dr11
+  defects:
+  - kind: holes
+    where: >-
+      No data over much of the inner disc. Share of r pixels with no data:
+      0236p307 46 %, 0233p307 39 % (the nucleus), 0232p305 24 %, 0232p302
+      10 %, 0230p307 7 %.
+    bricks: ['0236p307', '0233p307', '0232p305', '0232p302', '0230p307']
+  - kind: missing-brick
+    where: >-
+      Brick 0235p305, 133″ from the nucleus: DR11 has no coadd or Tractor
+      catalogue for it.
+    bricks: ['0235p305']
+  - kind: block
+    where: >-
+      Rectangles of offset sky in g and r across the inner disc, at the
+      edges of the holes.

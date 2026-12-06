@@ -153,15 +153,23 @@ def node_info() -> bytes:
 
 
 # The shapes of the node's 5 rows as a `gx` node: M 51, NGC 891, M 31, an
-# elliptical, and a star cluster with none. M 51 has its bulge of Salo et al.
-# 2015 (table 7: B/T 0.128, n 0.995, Re 21.62″ over the disc's h 84.20″).
+# elliptical, and a star cluster with none. M 51 has its outer disc and bulge
+# of Salo et al. 2015 (table 1: PA 39.1°, ellipticity 0.160; table 7: B/T
+# 0.128, n 0.995, Re 21.62″ over the disc's h 84.20″).
 SHAPE_GALAXIES = {
     "ra": [202.4696, 35.6392, 10.6847, 187.7059, 10.8],
     "dec": [47.1952, 42.3491, 41.269, 12.3911, 41.2],
     "axis_ratio": [0.8, 0.2, 0.3, 0.8, None],
     "position_angle": [163.0, 22.0, 38.0, 158.0, None],
     "inclination": [22.0, 89.0, 77.0, None, None],
+    "shape_source": ["hecate"] * 4 + [None],
     "morphological_type": ["SAbc", "SAb", "SAb", "E0", None],
+    "disc_axis_ratio": [0.84, None, None, None, None],
+    "disc_position_angle": [39.1, None, None, None, None],
+    "moment_axis_ratio": [None] * 5,
+    "moment_position_angle": [None] * 5,
+    "kinematic_inclination": [None] * 5,
+    "kinematic_position_angle": [None] * 5,
     "bulge_share": [0.128, None, None, None, None],
     "bulge_sersic_index": [0.995, None, None, None, None],
     "bulge_radius_ratio": [21.62 / 84.20, None, None, None, None],

@@ -1,0 +1,410 @@
+"""Tests for the level-2 images of galaxies (`galaxies/images.py`)."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from astropy.io import fits
+from astropy.wcs import WCS
+
+from space_map_data.constants.manifests.catalogues import load_catalogues
+from space_map_data.extrasolar.galaxies import appearance, images, structure
+
+RA, DEC = 150.0, 30.0
+PIXEL = 0.5
+SIDE = 720
+ZP = 22.5
+GR = 0.6
+
+
+def _wcs() -> WCS:
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = [RA, DEC]
+    wcs.wcs.crpix = [SIDE / 2 + 0.5, SIDE / 2 + 0.5]
+    wcs.wcs.cd = np.array([[-PIXEL / 3600, 0], [0, PIXEL / 3600]])
+    return wcs
+
+
+def _disc(pa: float, tilt: float, scale: float, total_r: float) -> np.ndarray:
+    """A thin exponential disc of scale length `scale` (arcsec) and r flux
+    `total_r`, as nanomaggies per pixel."""
+    y, x = np.mgrid[0:SIDE, 0:SIDE]
+    east, north = images.standard(
+        *_wcs().all_pix2world(x.ravel(), y.ravel(), 0), RA, DEC
+    )
+    t = np.radians(pa)
+    along = east * np.sin(t) + north * np.cos(t)
+    across = (east * np.cos(t) - north * np.sin(t)) / np.cos(np.radians(tilt))
+    light = np.exp(-np.hypot(along, across) / scale).reshape(SIDE, SIDE)
+    return light * total_r / light.sum()
+
+
+@pytest.fixture
+def galaxy(tmp_path):
+    r = _disc(30.0, 60.0, 12.0, 10 ** (-0.4 * (11.0 - ZP)))
+    # A foreground star east of the centre.
+    star = np.zeros_like(r)
+    star[SIDE // 2, SIDE // 2 - 120] = 10 ** (-0.4 * (13.0 - ZP))
+    paths = {}
+    for band, factor in (("g", 10 ** (-0.4 * GR)), ("r", 1.0)):
+        path = tmp_path / f"{band}.fits"
+        fits.PrimaryHDU(
+            (r * factor + star).astype(np.float32), _wcs().to_header()
+        ).writeto(path)
+        paths[band] = path
+    ra, dec = _wcs().all_pix2world(SIDE // 2 - 120, SIDE // 2, 0)
+    stars = np.array([[float(ra), float(dec), 13.0, images.STAR]])
+    return images.Galaxy(
+        id=1,
+        name="test",
+        ra=RA,
+        dec=DEC,
+        z=0.0,
+        thickness=0.1,
+        edge_on=False,
+        images=paths,
+        zero_points={"g": ZP, "r": ZP},
+        survey=images.Survey("synthetic", "Us", "CC0 1.0", "https://t.test/", "open"),
+    ), stars
+
+
+def test_no_gnomonic_offset_past_90_degrees():
+    east, north = images.standard(
+        np.array([RA + 180.0, RA]), np.array([-DEC, DEC]), RA, DEC
+    )
+    assert np.isnan(east[0]) and np.isnan(north[0])
+    assert (east[1], north[1]) == (0.0, 0.0)
+
+
+def test_gnomonic_offsets_round_trip():
+    east, north = np.array([0.0, 30.0, -500.0]), np.array([0.0, 0.0, 900.0])
+    ra, dec = images.unstandard(east, north, RA, DEC)
+    back = images.standard(ra, dec, RA, DEC)
+    np.testing.assert_allclose(back, (east, north), atol=1e-6)
+    # 30″ east at dec 30° is 30″ / cos 30° of RA.
+    assert (ra[1] - RA) * 3600 == pytest.approx(30 / np.cos(np.radians(DEC)), rel=1e-5)
+
+
+def test_fill_keeps_light_and_fills_holes_from_their_rims():
+    image = np.full((64, 64), 2.0, np.float32)
+    image[20:30, 20:30] = 50.0
+    mask = np.zeros_like(image, bool)
+    mask[20:30, 20:30] = True
+    out = images.fill(image, mask)
+    np.testing.assert_array_equal(out[~mask], image[~mask])
+    np.testing.assert_allclose(out[mask], 2.0, rtol=0.05)
+
+
+def test_fill_has_no_steps():
+    # A hole in a ramp of slope 1: the fill climbs it with no jump between
+    # pyramid levels, and holds the ramp's value along each column.
+    y, x = np.mgrid[0:256, 0:256].astype(np.float32)
+    image = 100 + x
+    mask = (x - 128) ** 2 + (y - 128) ** 2 < 40**2
+    out = images.fill(image, mask)
+    assert np.abs(np.diff(out[128, 87:170])).max() < 1.5
+    np.testing.assert_allclose(out[88:169, 128], 228.0, atol=0.05)
+
+
+def test_non_finite_pixels_stay_masked_at_the_nucleus(galaxy):
+    g, _ = galaxy
+    band = images.read_binned(g.images["r"], 1)
+    band.data[SIDE // 2, SIDE // 2] = np.nan
+    east, north = images._offsets(band.wcs, band.data.shape, RA, DEC)
+    mask = images._mask(g, band, east, north, np.zeros((0, 4)), None, None)
+    assert mask[SIDE // 2, SIDE // 2]
+    assert mask.sum() == 1
+
+
+def test_point_sources_and_defects_are_masked_outside_the_galaxy(galaxy):
+    g, _ = galaxy
+    band = images.read_binned(g.images["r"], 1)
+    east, north = images._offsets(band.wcs, band.data.shape, RA, DEC)
+    # Point sources 20″ and 100″ east, a star by its astrometry 20″ west.
+    at = [(SIDE // 2 - 40, images.POINT), (SIDE // 2 - 200, images.POINT)]
+    at += [(SIDE // 2 + 40, images.STAR)]
+    stars = np.array(
+        [[*map(float, band.wcs.all_pix2world(x, SIDE // 2, 0)), 20.0, k] for x, k in at]
+    )
+    # A saturated column 20″ and 100″ north.
+    bits = np.zeros(band.data.shape, np.int32)
+    bits[SIDE // 2 + 40, SIDE // 2] = bits[SIDE // 2 + 200, SIDE // 2] = 0x8
+    body = (50.0, 1.0, 0.0)
+    mask = images._mask(g, band, east, north, stars, bits, body)
+    assert [bool(mask[SIDE // 2, x]) for x, _ in at] == [False, True, True]
+    assert not mask[SIDE // 2 + 40, SIDE // 2]
+    assert mask[SIDE // 2 + 200, SIDE // 2]
+
+
+def test_ps1_point_sources(tmp_path):
+    path = tmp_path / "mean.csv"
+    path.write_text(
+        "objID,raMean,decMean,nDetections,gMeanPSFMag,rMeanPSFMag,gMeanKronMag,rMeanKronMag\n"
+        "1,10.0,20.0,9,18.5,18.0,18.5,18.0\n"
+        "2,10.1,20.0,9,21.0,20.5,20.9,20.48\n"
+        "3,10.2,20.0,9,20.0,19.5,19.4,18.9\n"
+        "4,10.3,20.0,9,-999.0,-999.0,-999.0,-999.0\n"
+        "5,10.4,20.0,9,10.0,9.6,-999.0,-999.0\n"
+    )
+    rows = images.ps1_sources(path)
+    # A bright point source is a star, a faint one a point; a galaxy is
+    # neither; a saturated star has no Kron magnitude.
+    assert rows[:, 0].tolist() == [10.0, 10.1, 10.4]
+    assert rows[:, 3].tolist() == [images.STAR, images.POINT, images.STAR]
+
+
+def test_gaia_foreground_stars(tmp_path):
+    path = tmp_path / "gaia.csv"
+    path.write_text(
+        "source_id,ra,dec,phot_g_mean_mag,parallax,parallax_error,pmra,pmra_error,pmdec,pmdec_error\n"
+        "1,10.0,20.0,17.0,2.0,0.4,0.1,0.5,0.1,0.5\n"
+        "2,10.1,20.0,19.0,0.1,1.0,3.0,1.0,3.0,1.0\n"
+        "3,10.2,20.0,20.0,0.5,1.0,1.0,1.0,1.0,1.0\n"
+        "4,10.3,20.0,11.0,,,,,,\n"
+        "5,10.4,20.0,13.0,,,,,,\n"
+        "6,10.5,20.0,,5.0,0.1,0.0,0.1,0.0,0.1\n"
+    )
+    rows = images.gaia_sources(path)
+    # By parallax, by proper motion, and bright with no astrometry; not one
+    # within its errors, a faint one with no astrometry, or one with no G.
+    assert rows[:, 0].tolist() == [10.0, 10.1, 10.3]
+    assert rows[:, 2].tolist() == [17.0, 19.0, 11.0]
+    assert (rows[:, 3] == images.STAR).all()
+
+
+def test_defect_list():
+    known = images.defects()
+    assert {"M33", "M81", "M101", "M104"} <= set(known)
+    bricks = {
+        remote.name.removeprefix("tractor-").removesuffix(".fits")
+        for remote in next(
+            c for c in load_catalogues("galaxy-structure") if c.key == "legacy-dr11"
+        ).urls
+        if remote.name.startswith("tractor-")
+    }
+    for name, found in known.items():
+        for defect in found:
+            assert defect.where, name
+            # A brick that the release lacks is not in the download.
+            listed = set(defect.bricks) <= bricks
+            assert listed != (defect.kind == "missing-brick"), (name, defect)
+
+
+def test_the_map_ends_where_the_light_does():
+    # A ring of no light at 40″ ends the map, however bright it is past it.
+    y, x = np.mgrid[0:200, 0:200].astype(float)
+    radius = np.hypot(x - 100, y - 100)
+    r = np.where(radius < 40, 1.0, np.where(radius < 50, -0.01, 1.0))
+    assert images.map_radius(r, radius, 1.0, 22.5) == pytest.approx(
+        images.MAP_EDGE * 40, abs=images.MAP_EDGE * 2
+    )
+
+
+def test_colour_is_smoothed_more_where_faint():
+    # Noise in g: bright texels keep it, the faintest are smoothed over 6.
+    rng = np.random.default_rng(2)
+    r = np.zeros((64, 64))
+    r[:, :32] = 10 ** (-0.4 * (20.0 - 22.5))
+    r[:, 32:] = 10 ** (-0.4 * (25.0 - 22.5))
+    g = r * 10 ** (-0.4 * 0.6) * (1 + 0.2 * rng.standard_normal(r.shape))
+    colour = images._colour(g, r, 1.0, 22.5)
+    assert np.std(colour[8:56, 4:24]) > 3 * np.std(colour[8:56, 40:60])
+    assert np.median(colour[8:56, 40:60]) == pytest.approx(0.6, abs=0.05)
+
+
+def test_bake_measures_masks_and_deprojects(galaxy):
+    g, stars = galaxy
+    baked = images.bake(g, stars, "t")
+    meta = baked.meta
+    assert meta["frame"] == "disc"
+    assert meta["position_angle"] == pytest.approx(30.0, abs=1.5)
+    assert meta["inclination"] == pytest.approx(60.0, abs=3.0)
+    assert meta["texel_arcsec"] == pytest.approx(images.TEXEL_ARCSEC)
+    # V of a g − r of 0.6, the star masked out.
+    v = 11.0 + appearance.V_G[0] + (1 + appearance.V_G[1]) * GR
+    assert meta["v_mag"] == pytest.approx(v, abs=0.05)
+    np.testing.assert_allclose(
+        np.median(baked.colour[baked.light > baked.light.max() * 0.01]), GR, atol=0.03
+    )
+    # Face-on, the disc is round: its second moments agree on both axes.
+    h, w = baked.light.shape
+    y, x = np.mgrid[0:h, 0:w]
+    x, y = x - w / 2 + 0.5, y - h / 2 + 0.5
+    mxx = np.sum(baked.light * x * x) / baked.light.sum()
+    myy = np.sum(baked.light * y * y) / baked.light.sum()
+    assert myy / mxx == pytest.approx(1.0, abs=0.1)
+
+
+def test_given_geometry_and_sky_frame(galaxy):
+    g, stars = galaxy
+    row = images.Geometry(40.0, 0.5, 61.0, "shape row")
+    given = images.bake(replace(g, geometry=row), stars, "t")
+    assert given.meta["position_angle"] == 40.0
+    assert given.meta["inclination"] == 61.0
+    assert given.meta["geometry_source"] == "shape row"
+    assert given.meta["measured_geometry"][1] == pytest.approx(30.0, abs=1.5)
+    edge = images.bake(replace(g, edge_on=True), stars, "t")
+    assert edge.meta["frame"] == "sky"
+    h, w = edge.light.shape
+    assert h < w
+    # A spheroid stays on the sky, with no inclination.
+    round_ = images.Geometry(30.0, 0.5, None, "shape row")
+    spheroid = images.bake(replace(g, geometry=round_, spheroid=True), stars, "t")
+    assert spheroid.meta["frame"] == "sky"
+    assert spheroid.meta["inclination"] is None
+
+
+def test_files_round_trip(galaxy, tmp_path):
+    from PIL import Image
+
+    g, stars = galaxy
+    baked = images.bake(g, stars, "t")
+    written = images.write_images(baked, tmp_path)
+    assert set(written) == {"card", "map"}
+    card_path = tmp_path / images.CARD_PATH.format(id=g.id)
+    map_path = tmp_path / images.MAP_PATH.format(id=g.id)
+    for path, meta in ((card_path, written["card"]), (map_path, written["map"])):
+        data = path.read_bytes()
+        assert images.read_metadata(data) == meta
+        rgba = np.asarray(Image.open(path))
+        assert rgba.shape == (meta["size"][1], meta["size"][0], 4)
+        lo, hi = meta["light"]["log_range"]
+        code = rgba[..., 0].astype(float)
+        decoded = np.where(code > 0, 10 ** (lo + (code - 1) / 254 * (hi - lo)), 0)
+        assert decoded.sum() == pytest.approx(meta["light"]["total"])
+        assert decoded.sum() == pytest.approx(baked.light.sum(), rel=0.01)
+    card, full = written["card"], written["map"]
+    assert max(card["size"]) <= images.CARD_SIDE
+    assert card["map_size"] == full["size"] == baked.meta["size"]
+    assert card["rest_gr"] == full["rest_gr"] == pytest.approx(GR, abs=0.03)
+    found = images.summaries(tmp_path)
+    assert found["id"].tolist() == [g.id]
+    assert found["rest_gr"].tolist() == [card["rest_gr"]]
+    # The bake measured the geometry, so a row takes it.
+    assert found["position_angle"].tolist() == [card["position_angle"]]
+    assert found["inclination"].tolist() == [card["inclination"]]
+
+
+def test_a_reduced_map_keeps_its_light_and_centre():
+    light = np.zeros((10, 14))
+    light[4:6, 6:8] = 1.0
+    light[0, 0] = 2.0
+    colour = np.full(light.shape, 0.5)
+    colour[0, 0] = 1.0
+    meta = {"size": [14, 10], "texel_arcsec": 1.0, "half_arcsec": [7.0, 5.0]}
+    small = images.reduced(images.Baked(light, colour, meta), 4)
+    # Padded evenly to 16 × 16: 4 × 4 blocks, the centre a block corner.
+    assert small.meta["size"] == [4, 4]
+    assert small.meta["half_arcsec"] == [8.0, 8.0]
+    assert small.light.sum() == pytest.approx(light.sum())
+    np.testing.assert_allclose(small.light[1:3, 1:3], 1.0)
+    weighted = np.sum(small.light * small.colour) / small.light.sum()
+    assert weighted == pytest.approx(np.sum(light * colour) / light.sum())
+
+
+def test_bake_refuses_a_map_with_no_extent_or_no_light(galaxy, tmp_path):
+    g, stars = galaxy
+    paths = {}
+    for band in ("g", "r"):
+        paths[band] = tmp_path / f"blank-{band}.fits"
+        blank = np.zeros((SIDE, SIDE), np.float32)
+        fits.PrimaryHDU(blank, _wcs().to_header()).writeto(paths[band])
+    blank = replace(g, images=paths)
+    with pytest.raises(ValueError, match="no extent"):
+        images.bake(blank, stars, "t")
+    with pytest.raises(ValueError, match="no light"):
+        images.bake(replace(blank, r26_arcsec=60.0), stars, "t")
+
+
+def test_the_tier_is_the_pixels(galaxy):
+    g, stars = galaxy
+    survey = replace(g.survey, distribution="non-commercial")
+    baked = images.bake(replace(g, survey=survey), stars, "t")
+    assert baked.meta["distribution"] == "non-commercial"
+    assert (baked.meta["credit"], baked.meta["license"]) == ("Us", "CC0 1.0")
+    assert baked.meta["credit_url"] == "https://t.test/"
+
+
+def _atlas(rows) -> dict[str, np.ndarray]:
+    names = ("GALAXY", "RA", "DEC", "D26", "BA", "PA", "SMA_SB26")
+    return {n: np.array([row[k] for row in rows]) for k, n in enumerate(names)}
+
+
+class TestAtlasField:
+    """SGA-2020's entries at the galaxy's centre are the galaxy, never a
+    neighbour; the manifest's name must be one of them."""
+
+    # The galaxy (centre 18″ off, as SGA's M 33), a duplicate 2″ off, and a
+    # companion 200″ east.
+    ATLAS = _atlas(
+        [
+            ("NGC0598", RA, DEC + 18 / 3600, 40.0, 0.6, 20.0, 1300.0),
+            ("PGC1", RA, DEC + 2 / 3600, 0.3, 0.9, 0.0, -1.0),
+            (
+                "PGC2",
+                RA + 200 / 3600 / np.cos(np.radians(DEC)),
+                DEC,
+                1.0,
+                0.5,
+                0.0,
+                30.0,
+            ),
+        ]
+    )
+
+    def test_its_own_entries_are_no_neighbours(self):
+        neighbours, r26 = images.atlas_field(
+            self.ATLAS, "NGC0598", "M33", RA, DEC, 600.0
+        )
+        assert [n.d26_arcmin for n in neighbours] == [1.0]
+        assert r26 == 1300.0
+
+    def test_a_missing_or_wrong_name_is_refused(self):
+        with pytest.raises(ValueError, match="at its centre; name it"):
+            images.atlas_field(self.ATLAS, None, "M33", RA, DEC, 600.0)
+        with pytest.raises(ValueError, match="'NGC598' is no SGA-2020 entry"):
+            images.atlas_field(self.ATLAS, "NGC598", "M33", RA, DEC, 600.0)
+        with pytest.raises(ValueError, match="'PGC2' is no SGA-2020 entry"):
+            images.atlas_field(self.ATLAS, "PGC2", "M33", RA, DEC, 600.0)
+
+    def test_a_galaxy_outside_the_atlas(self):
+        neighbours, r26 = images.atlas_field(
+            self.ATLAS, None, "far", RA, DEC + 1.0, 600.0
+        )
+        assert (neighbours, r26) == ((), None)
+
+
+class TestShapeGeometry:
+    """A bake takes the geometry of its shape row, unless the row's tilt is
+    from the hash."""
+
+    def _row(self, flags: int) -> dict[str, int]:
+        normal, _ = structure.orientation(
+            np.array([RA]),
+            np.array([DEC]),
+            np.array([60.0]),
+            np.array([30.0]),
+            np.array([1.0]),
+        )
+        u, v = structure.octahedral(normal)
+        thickness = 0.1
+        return {
+            "normal_u": int(u[0]),
+            "normal_v": int(v[0]),
+            "thickness": round(thickness * 255),
+            "bulge": 0,
+            "type": structure.BROAD_TYPES.index("Sbc") + 1,
+            "flags": flags,
+        }
+
+    def test_a_measured_row(self):
+        _, geometry, spheroid = images.shape_geometry(self._row(0), RA, DEC, "row")
+        assert geometry is not None and not spheroid
+        assert geometry.position_angle == pytest.approx(30.0, abs=0.05)
+        assert geometry.inclination == pytest.approx(60.0, abs=0.05)
+
+    def test_a_hashed_tilt_is_measured_by_the_bake(self):
+        row = self._row(structure.TILT_GUESSED)
+        _, geometry, _ = images.shape_geometry(row, RA, DEC, "row")
+        assert geometry is None

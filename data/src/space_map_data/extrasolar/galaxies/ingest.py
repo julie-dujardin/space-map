@@ -46,6 +46,7 @@ from space_map_data.extrasolar.galaxies.sources import (
     clusters,
     cosmicflows,
     hecate,
+    kinematics,
     superclusters,
     tully,
 )
@@ -112,7 +113,8 @@ def catalogues() -> tuple[Catalogue, ...]:
     joins, and the clusters can be its groups. The superclusters come before
     the associations, so a group takes its supercluster first. AllWISE adds a
     W1 to the survey galaxies through their spectra's ids, Salo 2015 the
-    bulges to the galaxies of its names, and SGA-2020 the g and r to the
+    bulges and THINGS and LITTLE THINGS the tilted rings to the galaxies of
+    their names, and SGA-2020 the g and r to the
     galaxies of its PGC numbers. They are not permanent, so they come last
     (`IngestRun.add`)."""
     membership = Membership(
@@ -147,6 +149,8 @@ def catalogues() -> tuple[Catalogue, ...]:
         *cluster_ingest.catalogues(),
         Allwise(),
         Salo(places=places),
+        kinematics.de_blok(places),
+        kinematics.little_things(places),
         Sga(places=places),
     )
 

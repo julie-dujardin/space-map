@@ -40,10 +40,12 @@ from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
     ALLWISE,
+    DE_BLOK_2008,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
     GALAXY_SOURCES,
     METADATA,
+    OH_2015,
     REDSHIFT,
     REDSHIFT_TABLE,
     SALO_2015,
@@ -313,6 +315,8 @@ class TestTable:
                 GALAXY_LITERATURE_CLAIMS,
                 *GALAXY_SOURCES,
                 ALLWISE,
+                DE_BLOK_2008,
+                OH_2015,
                 SALO_2015,
                 SGA_2020,
             }

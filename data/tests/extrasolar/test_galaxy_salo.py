@@ -1,4 +1,4 @@
-"""The bulges of Salo et al. 2015 as a galaxy source."""
+"""The bulges and outer discs of Salo et al. 2015 as a galaxy source."""
 
 import logging
 import math
@@ -24,7 +24,7 @@ from tests.extrasolar.test_galaxy_groups import NO_FLOW, hecate_line, write_gz
 COMPONENTS = ["Name", "Mod", "Q", "C", "Fn", "f1", "Re", "n", "f2", "hr2", "f3", "hr3"]
 # The fractions of the bar and the nucleus functions, blank here.
 BLANK = ["f4", "f5"]
-GALAXY_COLUMNS = ["Name", "_RA", "_DE", "Rmax"]
+GALAXY_COLUMNS = ["Name", "_RA", "_DE", "Rmax", "PA", "Ell", "Flag"]
 # Each galaxy's model name and components as in table 7.
 MODELS = {
     # M 51: a Sérsic bulge and an exponential disc.
@@ -86,14 +86,15 @@ LABELLED = {
         ],
     ),
 }
-# Salo's position (VizieR's, from SIMBAD) and outer isophote radius.
+# Salo's position (VizieR's, from SIMBAD), outer isophote radius, and its
+# position angle, ellipticity and inclination flag (table 1).
 PLACES = {
-    "NGC5194": (202.46957, 47.19526, 195.0),
-    "NGC0300": (13.7229, -37.6844, 600.0),
-    "IC0051": (11.5, -13.4, 40.0),
-    "NGC4486": (187.7059, 12.3911, 300.0),
-    "PGC999999": (40.0, 10.0, 20.0),
-    "NGC5744": (220.98272, -18.48390, 37.0),
+    "NGC5194": (202.46957, 47.19526, 195.0, 39.1, 0.160, "ok"),
+    "NGC0300": (13.7229, -37.6844, 600.0, 114.3, 0.312, "u "),
+    "IC0051": (11.5, -13.4, 40.0, 20.0, 0.700, "z "),
+    "NGC4486": (187.7059, 12.3911, 300.0, 150.0, 0.100, "ok"),
+    "PGC999999": (40.0, 10.0, 20.0, 10.0, 0.5, "ok"),
+    "NGC5744": (220.98272, -18.48390, 37.0, 80.0, 0.400, "ok"),
 }
 # SIMBAD objects: oid, main id, ra, dec, names, PGC numbers.
 OBJECTS = [
@@ -157,8 +158,16 @@ def write_salo(directory: Path, models: dict = MODELS) -> Path:
         directory / "galaxies.tsv",
         GALAXY_COLUMNS,
         [
-            [f"{name:10s}", f"{ra:9.5f}", f"{dec:+9.5f}", f"{outer:4.0f}"]
-            for name, (ra, dec, outer) in PLACES.items()
+            [
+                f"{name:10s}",
+                f"{ra:9.5f}",
+                f"{dec:+9.5f}",
+                f"{outer:4.0f}",
+                f"{angle:5.1f}",
+                f"{ellipticity:6.3f}",
+                flag,
+            ]
+            for name, (ra, dec, outer, angle, ellipticity, flag) in PLACES.items()
         ],
     )
     return directory
@@ -219,11 +228,13 @@ class TestRows:
         with caplog.at_level(logging.WARNING):
             (table,) = reader.batches(idents())
         assert "PGC999999" in caplog.text
+        # NGC 5744 has an outer disc and no model.
         assert table["catalogue_id"].to_pylist() == [
             "NGC5194",
             "NGC0300",
             "IC0051",
             "NGC4486",
+            "NGC5744",
         ]
         assert not any(table["mint"].to_pylist())
         assert table["claims"][0].as_py() == [
@@ -231,8 +242,16 @@ class TestRows:
             {"catalogue": "simbad", "release": "oid", "catalogue_id": "11"},
         ]
         assert table["bulge_share"].to_pylist()[:2] == pytest.approx([0.128, 0.0])
-        assert table["bulge_fit_quality"].to_pylist() == [5, 5, 4, 5]
+        assert table["bulge_fit_quality"].to_pylist() == [5, 5, 4, 5, None]
         assert table["bulge_radius_ratio"][1].as_py() is None
+        assert table["bulge_share"][4].as_py() is None
+        assert table["disc_position_angle"].to_pylist() == pytest.approx(
+            [39.1, 114.3, 20.0, 150.0, 80.0]
+        )
+        # The axis ratio only where the inclination is flagged reliable.
+        ratios = table["disc_axis_ratio"].to_pylist()
+        assert ratios[0] == pytest.approx(0.84)
+        assert ratios[1:3] == [None, None]
 
     def test_a_galaxy_that_a_catalogue_puts_elsewhere_adds_nothing(
         self, tmp_path, caplog
@@ -255,7 +274,12 @@ class TestRows:
         )
         with caplog.at_level(logging.WARNING):
             (table,) = reader.batches(idents())
-        assert table["catalogue_id"].to_pylist() == ["NGC5194", "NGC0300"]
+        assert table["catalogue_id"].to_pylist() == [
+            "NGC5194",
+            "NGC0300",
+            "IC0051",
+            "NGC4486",
+        ]
         assert "NGC5744 2318″ (outer 37″)" in caplog.text
 
 
@@ -291,6 +315,9 @@ class TestIngest:
         assert m51["bulge_sersic_index"] == pytest.approx(0.995)
         assert m51["bulge_radius_ratio"] == pytest.approx(21.62 / 84.20)
         assert m51["bulge_fit_quality"] == 5
+        assert m51["disc_source"] == SALO_2015
+        assert m51["disc_axis_ratio"] == pytest.approx(0.84)
+        assert m51["disc_position_angle"] == pytest.approx(39.1)
         assert m51["z"] == pytest.approx(600.0 / C)
         bare = redshift[id_of(root, catalogues[0].source, 3238)]
         assert (bare["bulge_source"], bare["bulge_share"]) == (SALO_2015, 0.0)

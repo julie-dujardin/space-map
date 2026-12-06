@@ -199,10 +199,14 @@ SDSS_DR17 = "sdss-dr17"
 GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4, NED_LVS, DESI_DR1, SDSS_DR17)
 # The AllWISE W1 of survey galaxies that the other catalogues give none.
 ALLWISE = "allwise"
-# The g and r of the galaxies of the Siena Galaxy Atlas (`galaxies/sources/sga.py`).
+# The g, r and light moments of the galaxies of the Siena Galaxy Atlas
+# (`galaxies/sources/sga.py`).
 SGA_2020 = "sga-2020"
 # The bulges of the S4G decompositions (`galaxies/sources/salo.py`).
 SALO_2015 = "salo-2015"
+# The HI tilted rings of THINGS and LITTLE THINGS (`galaxies/sources/kinematics.py`).
+DE_BLOK_2008 = "de-blok-2008"
+OH_2015 = "oh-2015"
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
@@ -1423,11 +1427,18 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
-# `bulge_share` is B/T, the bulge's share of the 3.6 µm light of a model of
-# Salo et al. 2015, 0 in a model with no bulge. `bulge_sersic_index` is the
-# bulge's Sérsic n, `bulge_radius_ratio` its half-light radius over the
-# disc's scale length, and `bulge_fit_quality` the paper's quality flag of
-# the model, 3 to 5 (5 the most reliable).
+# `disc_axis_ratio` and `disc_position_angle` are the outer-disc isophotes
+# of Salo et al. 2015 at 3.6 µm; the axis ratio only where the paper flags it
+# a reliable inclination (`ok`). `moment_axis_ratio` and
+# `moment_position_angle` are of the second moments of the galaxy's light in
+# the Siena Galaxy Atlas, where it measured them. `kinematic_inclination` and
+# `kinematic_position_angle` are the mean tilted rings of an HI velocity
+# field, the angle that of the receding side. `bulge_share` is B/T, the
+# bulge's share of the 3.6 µm light of a model of Salo et al. 2015, 0 in a
+# model with no bulge. `bulge_sersic_index` is the bulge's Sérsic n,
+# `bulge_radius_ratio` its half-light radius over the disc's scale length,
+# and `bulge_fit_quality` the paper's quality flag of the model, 3 to 5 (5
+# the most reliable).
 REDSHIFT = TableDef(
     number=REDSHIFT_TABLE,
     slug="redshift",
@@ -1543,6 +1554,21 @@ REDSHIFT = TableDef(
             "morphology",
             (pa.field("morphological_type", pa.string()),),
             (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, LVG, HECATE),
+        ),
+        ColumnGroup(
+            "disc",
+            _fields(pa.float32(), "disc_axis_ratio", "disc_position_angle"),
+            (SALO_2015,),
+        ),
+        ColumnGroup(
+            "moments",
+            _fields(pa.float32(), "moment_axis_ratio", "moment_position_angle"),
+            (SGA_2020,),
+        ),
+        ColumnGroup(
+            "kinematics",
+            _fields(pa.float32(), "kinematic_inclination", "kinematic_position_angle"),
+            (DE_BLOK_2008, OH_2015),
         ),
         ColumnGroup(
             "bulge",

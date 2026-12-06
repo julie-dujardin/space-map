@@ -29,7 +29,14 @@ def _table(**columns) -> pa.Table:
         "axis_ratio": nan,
         "position_angle": nan,
         "inclination": nan,
+        "shape_source": ["hecate"] * n,
         "morphological_type": ["Sbc"] * n,
+        "disc_axis_ratio": nan,
+        "disc_position_angle": nan,
+        "moment_axis_ratio": nan,
+        "moment_position_angle": nan,
+        "kinematic_inclination": nan,
+        "kinematic_position_angle": nan,
         "bulge_share": nan,
         "bulge_sersic_index": nan,
         "bulge_radius_ratio": nan,
@@ -115,6 +122,190 @@ class TestRows:
         assert -normals[0] @ sight[0] == pytest.approx(cos_i, abs=3e-3)
         assert -normals[1] @ sight[1] == pytest.approx(0, abs=1e-4)
         assert (rows["flags"] == structure.INCLINATION_FROM_AXIS_RATIO).all()
+
+    def test_the_outer_disc_of_salo_wins(self):
+        # M 51: HECATE's PA 163° and inclination 22°, Salo's PA 39.1° and b/a
+        # 0.84; a second row with Salo's PA only (an uncertain inclination).
+        table = _table(
+            ra=[202.4696, 202.4696],
+            dec=[47.1952, 47.1952],
+            position_angle=[163.0, 163.0],
+            inclination=[22.0, 22.0],
+            disc_axis_ratio=[0.84, math.nan],
+            disc_position_angle=[39.1, 39.1],
+        )
+        rows, counted = structure.shape_rows(table, np.full(2, 0.01), np.zeros(2))
+        normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        angle, tilt = structure.sky_geometry(
+            np.array([202.4696] * 2),
+            np.array([47.1952] * 2),
+            normals,
+            np.zeros(2, bool),
+        )
+        q0 = rows["thickness"] / 255
+        own = structure.hubble_inclination(np.array([0.84]), q0[:1])[0]
+        assert angle == pytest.approx([39.1, 39.1], abs=0.05)
+        assert tilt == pytest.approx([own, 22.0], abs=0.05)
+        assert rows["flags"][0] & structure.INCLINATION_FROM_AXIS_RATIO
+        assert not rows["flags"][1] & structure.INCLINATION_FROM_AXIS_RATIO
+        assert counted["disc position angle of salo-2015"].tolist() == [True, True]
+        assert counted["disc inclination of salo-2015"].tolist() == [True, False]
+
+    def test_the_tilted_rings_win(self):
+        # M 81: THINGS i 59.0° and receding side 330.2°, over Salo's outer
+        # disc (PA 156.3°, b/a 0.543) and HECATE's.
+        table = _table(
+            ra=[148.8882],
+            dec=[69.0653],
+            position_angle=[157.0],
+            inclination=[62.0],
+            disc_axis_ratio=[0.543],
+            disc_position_angle=[156.3],
+            kinematic_inclination=[59.0],
+            kinematic_position_angle=[330.2],
+        )
+        rows, counted = structure.shape_rows(table, np.full(1, 0.01), np.zeros(1))
+        normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        angle, tilt = structure.sky_geometry(
+            np.array([148.8882]), np.array([69.0653]), normals, np.zeros(1, bool)
+        )
+        assert angle == pytest.approx([150.2], abs=0.05)
+        assert tilt == pytest.approx([59.0], abs=0.05)
+        assert not rows["flags"][0] & structure.INCLINATION_FROM_AXIS_RATIO
+        assert counted["kinematic inclination"].tolist() == [True]
+        assert counted["disc inclination of salo-2015"].tolist() == [False]
+        assert counted["disc position angle of salo-2015"].tolist() == [False]
+
+    def test_the_moments_of_sga_follow_salo(self):
+        # NGC 4565: HECATE's PA 135.5° and i 86°, SGA-2020's moments PA 134.7°
+        # and b/a 0.169. Then Salo's PA with no reliable b/a over the moments,
+        # and Salo's PA and b/a over them.
+        table = _table(
+            ra=[189.0866] * 3,
+            dec=[25.9876] * 3,
+            position_angle=[135.5] * 3,
+            inclination=[86.0] * 3,
+            moment_axis_ratio=[0.169] * 3,
+            moment_position_angle=[134.7] * 3,
+            disc_axis_ratio=[math.nan, math.nan, 0.3],
+            disc_position_angle=[math.nan, 136.0, 136.0],
+        )
+        rows, counted = structure.shape_rows(table, np.full(3, 0.01), np.zeros(3))
+        normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        angle, tilt = structure.sky_geometry(
+            np.array([189.0866] * 3),
+            np.array([25.9876] * 3),
+            normals,
+            np.zeros(3, bool),
+        )
+        q0 = rows["thickness"] / 255
+        moments = structure.hubble_inclination(np.full(2, 0.169), q0[:2])
+        salo = structure.hubble_inclination(0.3, q0[2])
+        assert angle == pytest.approx([134.7, 136.0, 136.0], abs=0.05)
+        assert tilt == pytest.approx([*moments, salo], abs=0.05)
+        assert (rows["flags"] == structure.INCLINATION_FROM_AXIS_RATIO).all()
+        assert counted["moment position angle of sga-2020"].tolist() == [
+            True,
+            False,
+            False,
+        ]
+        assert counted["moment inclination of sga-2020"].tolist() == [
+            True,
+            True,
+            False,
+        ]
+
+    def test_sga_and_hyperleda_agreeing_over_a_low_salo_take_its_place(self):
+        # NGC 1300: Salo b/a 0.835, PA 106.1°; SGA-2020 b/a 0.558, PA 98.7°;
+        # HyperLEDA (HECATE) b/a 0.514. NGC 4314: Salo 0.937, PA 51.6°;
+        # SGA-2020 0.760, PA 139.6°; HyperLEDA 0.964. NGC 1672: Salo 0.894,
+        # PA 148.5°; SGA-2020 0.602, PA 90.7°; HyperLEDA 0.883. Salo is under
+        # the mean of the two by over 10° only for NGC 1672, where they
+        # disagree. Row 3 is NGC 1300 with the shape group of another catalogue.
+        table = _table(
+            axis_ratio=[0.514, 0.964, 0.883, 0.514],
+            position_angle=[104.6, 0.0, 154.9, 104.6],
+            shape_source=["hecate", "hecate", "hecate", "lvg"],
+            disc_axis_ratio=[0.835, 0.937, 0.894, 0.835],
+            disc_position_angle=[106.1, 51.6, 148.5, 106.1],
+            moment_axis_ratio=[0.558, 0.760, 0.602, 0.558],
+            moment_position_angle=[98.7, 139.6, 90.7, 98.7],
+        )
+        rows, counted = structure.shape_rows(table, np.full(4, 0.01), np.zeros(4))
+        normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        angle, tilt = structure.sky_geometry(
+            np.zeros(4), np.zeros(4), normals, np.zeros(4, bool)
+        )
+        q0 = rows["thickness"] / 255
+        moments = structure.hubble_inclination(0.558, q0[0])
+        salo = structure.hubble_inclination(np.array([0.937, 0.894, 0.835]), q0[1:])
+        assert angle == pytest.approx([98.7, 51.6, 148.5, 106.1], abs=0.05)
+        assert tilt == pytest.approx([moments, *salo], abs=0.05)
+        assert counted[
+            "disc geometry of salo-2015 under sga-2020 and hyperleda"
+        ].tolist() == [True, False, False, False]
+        assert counted["moment inclination of sga-2020"].tolist() == [
+            True,
+            False,
+            False,
+            False,
+        ]
+
+    def test_the_moments_outrank_a_measured_map(self):
+        # Row 0 has moments, row 1 none: the map's geometry fills row 1 only.
+        table = _table(
+            moment_axis_ratio=[0.5, math.nan], moment_position_angle=[30.0, math.nan]
+        )
+        imaged = {
+            "position_angle": np.array([80.0, 80.0]),
+            "axis_ratio": np.array([0.7, 0.7]),
+            "inclination": np.array([46.0, 46.0]),
+        }
+        rows, counted = structure.shape_rows(
+            table, np.full(2, 0.01), np.zeros(2), imaged
+        )
+        normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        angle, tilt = structure.sky_geometry(
+            np.zeros(2), np.zeros(2), normals, np.zeros(2, bool)
+        )
+        own = structure.hubble_inclination(0.5, rows["thickness"][0] / 255)
+        assert angle == pytest.approx([30.0, 80.0], abs=0.05)
+        assert tilt == pytest.approx([own, 46.0], abs=0.05)
+        assert not (rows["flags"] & structure.TILT_GUESSED).any()
+        assert counted["geometry of the image"].tolist() == [False, True]
+        assert counted["geometry of the image outranked (rebake)"].tolist() == [
+            True,
+            False,
+        ]
+
+    def test_an_ellipticals_axis_ratio_from_the_moments(self):
+        table = _table(
+            morphological_type=["E3", "E3"],
+            axis_ratio=[0.7, 0.7],
+            position_angle=[45.0, 45.0],
+            moment_axis_ratio=[0.62, math.nan],
+            moment_position_angle=[50.0, math.nan],
+        )
+        rows, _ = structure.shape_rows(table, np.full(2, 0.01), np.zeros(2))
+        majors = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        assert _sky_angle(majors[0], 0.0, 0.0) == pytest.approx(50, abs=0.01)
+        assert rows["thickness"].tolist() == [round(0.62 * 255), round(0.7 * 255)]
+
+    def test_sky_geometry_reads_back_the_orientation(self):
+        rng = np.random.default_rng(3)
+        n = 500
+        ra, dec = rng.uniform(0, 360, n), rng.uniform(-89, 89, n)
+        angle, tilt = rng.uniform(0, 180, n), rng.uniform(0, 90, n)
+        near = rng.choice([-1.0, 1.0], n)
+        normal, major = structure.orientation(ra, dec, tilt, angle, near)
+        found = structure.sky_geometry(ra, dec, normal, np.zeros(n, bool))
+        apart = (found[0] - angle + 90) % 180 - 90
+        # A face-on disc has no position angle.
+        assert np.abs(apart[tilt > 1]).max() < 1e-6
+        np.testing.assert_allclose(found[1], tilt, atol=1e-6)
+        found = structure.sky_geometry(ra, dec, major, np.ones(n, bool))
+        assert np.abs((found[0] - angle + 90) % 180 - 90).max() < 1e-6
+        assert np.isnan(found[1]).all()
 
     def test_with_no_orientation_the_hash_picks_one(self):
         n = 4000

@@ -43,19 +43,39 @@ type's Re / h. A model that is all bulge
 gives the bulge the galaxy's half-light radius. An elliptical takes the n of
 a model that is all bulge, as Salo fits ellipticals, and keeps B/T 1.
 
-The near side of a disc is not measured for any galaxy yet: a hash of the ID
-picks it. A galaxy with no inclination takes the one of its axis ratio for a
-disc of its thickness (Hubble 1926). A galaxy with neither takes one from the
-hash, even over the sphere, and a galaxy with no position angle takes one
-from the hash too.
+The disc's position angle and inclination, in this order of sources:
+1. The mean tilted rings of an HI velocity field (Redshift's kinematics
+   group: THINGS, LITTLE THINGS). The gas's motion gives the tilt, so the
+   bar, the arms and the bulge do not bias it. The position angle of the
+   receding side, modulo 180°, is the major axis.
+2. The outer-disc isophotes of Salo et al. 2015 (Redshift's disc group):
+   their position angle, and the inclination of their axis ratio where the
+   paper flags it as reliable (`ok`). They are measured at 3.6 µm, deeper
+   than the RC3 values of HyperLEDA, so less affected by bulges, bars and
+   arms. A row skips them where SGA-2020's inclination and HyperLEDA's
+   (HECATE's axis ratio) agree and Salo's is far under both (SALO_LOW_DEG).
+3. The second moments of the light in SGA-2020 (Redshift's moments group),
+   down to 27 r mag/arcsec² with the neighbours subtracted. Against Salo's
+   discs they are nearer than HyperLEDA's values (`sources/sga.py`).
+4. The shape group.
+The inclination of an axis ratio is that of a disc of the row's thickness
+(Hubble 1926). The near side of a disc is not measured for any galaxy yet: a
+hash of the ID picks it. A galaxy with no inclination and no axis ratio takes
+one from the hash, even over the sphere, and a galaxy with no position angle
+takes one from the hash too. The level-2 bake takes its geometry back from
+the row (`sky_geometry`), so the image lies in the sprite's plane. A row
+whose tilt would be from the hash and that has a map takes the geometry that
+the bake measured instead (`images.summaries`).
 """
 
+from collections.abc import Mapping
 from statistics import NormalDist
 
 import numpy as np
 import pyarrow as pa
 
 from space_map_data.extrasolar.galaxies import brightness, cosmology
+from space_map_data.extrasolar.tables import HECATE
 from space_map_data.utils.arrays import floats
 
 # Half-light radius over scale length of an exponential profile.
@@ -116,10 +136,20 @@ THICKNESS_MEASURED = 2
 BULGE_SHARE_MEASURED = 4
 # The position angle or the inclination is from the hash.
 TILT_GUESSED = 8
+# The inclination is of an axis ratio: Salo's, SGA-2020's, the shape group's
+# or the map's.
 INCLINATION_FROM_AXIS_RATIO = 16
 TYPE_UNKNOWN = 32
 # n and Re / h are both the galaxy's own model's.
 BULGE_SHAPE_MEASURED = 64
+
+# Salo's isophotes can follow a bar or a ring under the disc's tilt (NGC 1300:
+# Salo i 33.8°, SGA-2020 57.1°, HyperLEDA 60.2°). Where SGA-2020 and HyperLEDA
+# agree within CONSENSUS_DEG, Salo is over SALO_LOW_DEG under their mean in 5 %
+# of barred discs, 3 % of the others and 13 % at Qb > 0.4 (36 of 1,386 rows).
+# There the row takes SGA-2020's position angle and inclination.
+CONSENSUS_DEG = 5.0
+SALO_LOW_DEG = 10.0
 
 # A client loads the shapes of a node where the half-light diameter of one of
 # its galaxies spans SPRITE_FROM_PX pixels of REFERENCE_PIXEL_RAD (60° over
@@ -189,6 +219,31 @@ def orientation(
     # With near = +1 the side of the disc at +minor on the sky is the near side.
     normal = -np.cos(i) * sight - near[:, None] * np.sin(i) * minor
     return normal, major
+
+
+def hubble_inclination(
+    ratio: np.ndarray | float, thickness: np.ndarray | float
+) -> np.ndarray:
+    """The inclination (deg) of a disc of `thickness` (h_z / h_R) seen at axis
+    ratio `ratio` (Hubble 1926); 90° under the thickness."""
+    cos2 = (ratio**2 - thickness**2) / (1 - thickness**2)
+    return np.degrees(np.arccos(np.sqrt(np.clip(cos2, 0, 1))))
+
+
+def sky_geometry(
+    ra: np.ndarray, dec: np.ndarray, vectors: np.ndarray, elliptical: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The position angle (deg east of north, 0 to 180) and inclination (deg)
+    of shape rows' vectors (n, 3) as `orientation` builds them: a disc's
+    normal, an elliptical's major axis, whose inclination is NaN."""
+    sight, north, east = sky_axes(ra, dec)
+    along = np.einsum("ij,ij->i", vectors, sight)
+    across = vectors - along[:, None] * sight
+    n, e = np.einsum("ij,ij->i", across, north), np.einsum("ij,ij->i", across, east)
+    # A disc's normal leans along its minor axis b = −sin PA · N + cos PA · E.
+    angle = np.where(elliptical, np.arctan2(e, n), np.arctan2(-n, e))
+    inclination = np.degrees(np.arccos(np.clip(np.abs(along), 0, 1)))
+    return np.degrees(angle) % 180, np.where(elliptical, np.nan, inclination)
 
 
 def octahedral(v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -268,15 +323,21 @@ def broad_types(types: pa.Array | pa.ChunkedArray) -> np.ndarray:
 
 
 def shape_rows(
-    table: pa.Table, radius_mpc: np.ndarray, z: np.ndarray
+    table: pa.Table,
+    radius_mpc: np.ndarray,
+    z: np.ndarray,
+    imaged: Mapping[str, np.ndarray] | None = None,
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
     """The side-file columns of Redshift rows (`id`, `ra`, `dec`, `axis_ratio`,
-    `position_angle`, `inclination`, `morphological_type` and the bulge
-    group), and `reach`: the distance (Mpc) at which the half-light diameter
-    spans SPRITE_FROM_PX reference pixels, 0 with no shape. `radius_mpc` is
-    the proper half-light radius; a row serves it comoving (times 1 + z), so
-    that it spans its catalogue angle from the Sun. Then the rows to count,
-    by what they take of the bulge group."""
+    `position_angle`, `inclination`, `morphological_type`, and the disc,
+    moments, kinematics and bulge groups), and `reach`: the distance (Mpc) at
+    which the half-light diameter spans SPRITE_FROM_PX reference pixels, 0
+    with no shape. `radius_mpc` is the proper half-light radius; a row serves
+    it comoving (times 1 + z), so that it spans its catalogue angle from the
+    Sun. `imaged` is the geometry that the bake of each row's map measured
+    (`position_angle`, `axis_ratio`, `inclination`, NaN where none): a row
+    whose tilt would be from the hash takes it. Then the rows to count, by
+    what they take of the bulge group and where their orientation is from."""
     ids = table["id"].to_numpy()
     bits = _mix(ids)
     code = broad_types(table["morphological_type"])
@@ -328,32 +389,89 @@ def shape_rows(
         "bulge Re/h clipped": _clipped(size, RATIO_LOW),
     }
     ratio = floats(table, "axis_ratio")
-    angle = floats(table, "position_angle")
-    given = floats(table, "inclination")
-    cos2 = (ratio**2 - thickness**2) / (1 - thickness**2)
-    from_ratio = np.degrees(np.arccos(np.sqrt(np.clip(cos2, 0, 1))))
-    tilted = np.isfinite(given) | np.isfinite(ratio)
-    guessed = ~np.isfinite(angle) | ~tilted
-    # Even over the sphere: cos i even in [0, 1).
-    from_hash = np.degrees(np.arccos(_unit(bits, 0)))
-    inclination = np.where(
-        np.isfinite(given), given, np.where(np.isfinite(ratio), from_ratio, from_hash)
+    moment_ratio = floats(table, "moment_axis_ratio")
+    moment_tilt = hubble_inclination(moment_ratio, thickness)
+    # HECATE's axis ratio is HyperLEDA's.
+    leda_tilt = np.where(
+        table["shape_source"].to_numpy(zero_copy_only=False) == HECATE,
+        hubble_inclination(ratio, thickness),
+        np.nan,
     )
-    angle = np.where(np.isfinite(angle), angle, 180 * _unit(bits, 24))
+    salo_low = (np.abs(moment_tilt - leda_tilt) <= CONSENSUS_DEG) & (
+        hubble_inclination(floats(table, "disc_axis_ratio"), thickness)
+        < (moment_tilt + leda_tilt) / 2 - SALO_LOW_DEG
+    )
+    disc_ratio = np.where(salo_low, np.nan, floats(table, "disc_axis_ratio"))
+    angle, angle_from = brightness.first_finite(
+        floats(table, "kinematic_position_angle") % 180,
+        np.where(salo_low, np.nan, floats(table, "disc_position_angle")),
+        floats(table, "moment_position_angle"),
+        floats(table, "position_angle"),
+    )
+    inclination, tilt_from = brightness.first_finite(
+        floats(table, "kinematic_inclination"),
+        hubble_inclination(disc_ratio, thickness),
+        moment_tilt,
+        floats(table, "inclination"),
+        hubble_inclination(ratio, thickness),
+    )
+    counted["disc geometry of salo-2015 under sga-2020 and hyperleda"] = salo_low
+    for at, name in enumerate(
+        ("kinematic {}", "disc {} of salo-2015", "moment {} of sga-2020")
+    ):
+        counted[name.format("position angle")] = angle_from == at
+        counted[name.format("inclination")] = tilt_from == at
+    # The inclinations of an axis ratio.
+    from_ratio = np.isin(tilt_from, (1, 2, 4))
+    guessed = (angle_from < 0) | (tilt_from < 0)
+    # Even over the sphere: cos i even in [0, 1).
+    inclination = np.where(
+        tilt_from < 0, np.degrees(np.arccos(_unit(bits, 0))), inclination
+    )
+    angle = np.where(angle_from < 0, 180 * _unit(bits, 24), angle)
+    imaged = imaged or {
+        name: np.full(len(ids), np.nan)
+        for name in ("position_angle", "axis_ratio", "inclination")
+    }
+    # The bake measures the region above 24 r mag/arcsec², which a companion
+    # can join (M 51); SGA-2020 weights the light to 27 with the neighbours
+    # subtracted. So SGA-2020 and every source above it outrank a map.
+    image_ratio = imaged["axis_ratio"]
+    from_image = guessed & np.isfinite(image_ratio)
+    inclination = np.where(
+        from_image,
+        np.where(
+            np.isfinite(imaged["inclination"]),
+            imaged["inclination"],
+            hubble_inclination(image_ratio, thickness),
+        ),
+        inclination,
+    )
+    angle = np.where(from_image, imaged["position_angle"], angle)
+    guessed &= ~from_image
+    counted["geometry of the image"] = from_image
+    counted["geometry of the image outranked (rebake)"] = (
+        np.isfinite(image_ratio) & ~from_image
+    )
     near = np.where((bits >> np.uint64(63)) == 1, 1.0, -1.0)
     ra, dec = floats(table, "ra"), floats(table, "dec")
     normal, major = orientation(ra, dec, inclination, angle, near)
     normal_u, normal_v = octahedral(np.where(elliptical[:, None], major, normal))
 
     flags = np.where(guessed, TILT_GUESSED, 0)
-    flags |= np.where(
-        ~np.isfinite(given) & np.isfinite(ratio), INCLINATION_FROM_AXIS_RATIO, 0
-    )
+    flags |= np.where(from_ratio | from_image, INCLINATION_FROM_AXIS_RATIO, 0)
     flags |= np.where(code == 0, TYPE_UNKNOWN, 0)
     flags |= np.where(own, BULGE_SHARE_MEASURED, 0)
     flags |= np.where(own_index & own_ratio, BULGE_SHAPE_MEASURED, 0)
     # An elliptical's thickness byte is its axis ratio on the sky.
-    flat = np.where(elliptical, np.where(np.isfinite(ratio), ratio, 1.0), thickness)
+    sky_ratio = np.where(
+        from_image,
+        image_ratio,
+        brightness.first_finite(disc_ratio, moment_ratio, ratio)[0],
+    )
+    flat = np.where(
+        elliptical, np.where(np.isfinite(sky_ratio), sky_ratio, 1.0), thickness
+    )
     radius = radius_mpc * (1 + z)
     shape = np.isfinite(radius) & (radius > 0)
     reach = 2 * radius / (SPRITE_FROM_PX * REFERENCE_PIXEL_RAD)

@@ -1,4 +1,5 @@
-"""The bulges of the S4G decompositions (Salo et al. 2015) as a galaxy source.
+"""The bulges and outer discs of the S4G decompositions (Salo et al. 2015) as
+a galaxy source.
 
 Salo et al. 2015 (ApJS 219, 4) fit the 3.6 µm images of the 2,352 S4G
 galaxies with models of up to four components. Table 7 gives each galaxy's
@@ -26,6 +27,17 @@ decides, and the reader logs each such model. A model of the galaxy gives:
 
 `derive_galaxy_structure_relations.py` takes the relations by type from the
 same values.
+
+Table 1 (`galaxies`) gives the orientation of each galaxy's outer disc, its
+outer isophotes at 3.6 µm, which the decompositions hold fixed:
+
+- `disc_position_angle`: their position angle, east of north.
+- `disc_axis_ratio`: 1 − their ellipticity, where the paper flags it a
+  reliable inclination (`ok`). It is null where the paper calls the
+  inclination uncertain (`u`) or the galaxy near edge-on (`z`, where the
+  outer isophotes give its thickness rather than its tilt).
+
+A galaxy of table 1 with no model in table 7 has a disc and no bulge.
 
 A row claims the PGC numbers and the SIMBAD oid of the object of its name,
 which the catalogue rows of that galaxy carry as links. So it adds its values
@@ -179,6 +191,17 @@ def _fit(name: str, parts: list[dict[str, str]]) -> tuple[Fit, bool]:
     return fit, named != bool(labelled)
 
 
+def outer_discs(path: Path) -> dict[str, tuple[float, float]]:
+    """The outer-disc axis ratio and position angle (deg) of each galaxy of
+    table 1; the axis ratio NaN where the paper does not flag it reliable."""
+    return {
+        name: (1 - _number(ellipticity) if flag == "ok" else np.nan, _number(angle))
+        for name, angle, ellipticity, flag in vizier_rows(
+            path, ["Name", "PA", "Ell", "Flag"]
+        )
+    }
+
+
 def sky_places(path: Path) -> dict[str, tuple[float, float, float]]:
     """The position (deg) that VizieR adds from SIMBAD to each galaxy, and the
     radius (arcsec) of its outer isophote."""
@@ -190,7 +213,8 @@ def sky_places(path: Path) -> dict[str, tuple[float, float, float]]:
 
 @dataclass
 class Salo:
-    """The bulges of the galaxies with a model."""
+    """The outer discs of the S4G galaxies, and the bulges of those with a
+    model."""
 
     directory: Path = DIRECTORY
     source: Source = SOURCE
@@ -198,13 +222,14 @@ class Salo:
     places: Places = field(default_factory=Places)
 
     def names(self) -> pa.Array:
-        cells = vizier_rows(self.directory / "table7.tsv", ["Name"])
+        cells = vizier_rows(self.directory / "galaxies.tsv", ["Name"])
         return pa.array(list(dict.fromkeys(name for (name,) in cells)), pa.string())
 
     def batches(self, idents: Idents) -> list[pa.Table]:
         found = fits(self.directory / "table7.tsv")
+        discs = outer_discs(self.directory / "galaxies.tsv")
         places = sky_places(self.directory / "galaxies.tsv")
-        names = list(found)
+        names = list(discs)
         ra, dec, outer = (np.array([places[n][k] for n in names]) for k in range(3))
         linked = idents.link(
             self.source.name,
@@ -242,12 +267,21 @@ class Salo:
             int((linked_rows & np.isnan(apart)).sum()),
         )
         keep = np.flatnonzero(linked_rows & ~far)
-        kept = [found[names[at]] for at in keep]
+        kept = [found.get(names[at]) for at in keep]
+        disc = np.array([discs[names[at]] for at in keep]).reshape(-1, 2)
         logger.info(
-            "Salo 2015: %d galaxies; of quality 5, 4 and 3: %s",
+            "Salo 2015: %d galaxies, %d with a reliable disc inclination; %d"
+            " models, of quality 5, 4 and 3: %s",
             keep.size,
-            ", ".join(str(sum(f.quality == q for f in kept)) for q in (5, 4, 3)),
+            int(np.isfinite(disc[:, 0]).sum()),
+            sum(f is not None for f in kept),
+            ", ".join(
+                str(sum(f is not None and f.quality == q for f in kept))
+                for q in (5, 4, 3)
+            ),
         )
+        missing = Fit(quality=0, share=np.nan, index=np.nan, ratio=np.nan)
+        models = [f or missing for f in kept]
         return [
             rows.staged(
                 self.source,
@@ -257,10 +291,12 @@ class Salo:
                     "match_ra": ra[keep],
                     "match_dec": dec[keep],
                     "claims": linked.links.take(pa.array(keep)),
-                    "bulge_share": [f.share for f in kept],
-                    "bulge_sersic_index": [f.index for f in kept],
-                    "bulge_radius_ratio": [f.ratio for f in kept],
-                    "bulge_fit_quality": [f.quality for f in kept],
+                    "disc_axis_ratio": disc[:, 0],
+                    "disc_position_angle": disc[:, 1],
+                    "bulge_share": [f.share for f in models],
+                    "bulge_sersic_index": [f.index for f in models],
+                    "bulge_radius_ratio": [f.ratio for f in models],
+                    "bulge_fit_quality": [f.quality or None for f in models],
                 },
                 None,
                 None,

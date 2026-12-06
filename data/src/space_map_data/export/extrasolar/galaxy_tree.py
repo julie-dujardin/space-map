@@ -20,8 +20,10 @@ distance of its point, so the same rule gives its absolute magnitude. A star
 cluster takes `population.magnitude` at the luminosity distance, as in `mw`.
 Both are V, so the range of every row is to V 6.5, the limit of `mw`.
 
-`colour` is the rest g − r (AB): the row's own, else the typical g − r of its
-morphological type (TYPE_G_R, already rest-frame), else NaN. A client draws
+`colour` is the rest g − r (AB): the light-weighted one of the galaxy's
+level-2 map where it has one (`galaxies/images.py`), so that its point,
+sprite and card show one colour, else the row's own, else the typical g − r
+of its morphological type (TYPE_G_R, already rest-frame), else NaN. A client draws
 NaN in a neutral colour. A row with no colour takes the atlas's median rest
 g − r for its V and K-corrections.
 
@@ -35,6 +37,7 @@ its rows, when one of its galaxies has a size.
 """
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,6 +58,7 @@ from space_map_data.extrasolar.galaxies import (
     appearance,
     brightness,
     cosmology,
+    images,
     structure,
 )
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
@@ -68,7 +72,7 @@ from space_map_data.extrasolar.tables import (
     POPULATION,
     REDSHIFT,
 )
-from space_map_data.utils.arrays import floats
+from space_map_data.utils.arrays import floats, map_sorted
 
 # The root reaches past the DESI galaxies, about 4.5 Gpc comoving. A node at
 # the deepest level is 2^14 / 2^21 Mpc, about 8 kpc, wide. Few galaxies are
@@ -124,6 +128,12 @@ REDSHIFT_COLUMNS = [
     "inclination",
     "shape_source",
     "morphological_type",
+    "disc_axis_ratio",
+    "disc_position_angle",
+    "moment_axis_ratio",
+    "moment_position_angle",
+    "kinematic_inclination",
+    "kinematic_position_angle",
     "bulge_share",
     "bulge_sersic_index",
     "bulge_radius_ratio",
@@ -148,8 +158,11 @@ def visibility_range(abs_mag: np.ndarray) -> np.ndarray:
     return render.visibility_range(abs_mag) / PC_PER_MPC
 
 
-def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
-    """The render rows of Redshift rows, without the key. The counts are of
+def galaxy_rows(
+    table: pa.Table, maps: Mapping[str, np.ndarray] | None = None
+) -> tuple[dict[str, np.ndarray], Counter]:
+    """The render rows of Redshift rows, without the key. `maps` is what the
+    galaxies' maps give their rows (`images.summaries`). The counts are of
     the rows with a distance."""
     counts: Counter = Counter()
     distance = floats(table, "adopted_distance")
@@ -157,10 +170,21 @@ def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     z = cosmology.redshift_of_comoving(distance / PC_PER_MPC)
     observed = floats(table, "g_mag") - floats(table, "r_mag")
     own = appearance.rest_colour(observed, z)
-    colour, way = brightness.first_finite(
-        own, brightness.by_type(table["morphological_type"], TYPE_G_R, np.nan)
+    ids = table["id"].to_numpy()
+    imaged = (
+        {
+            name: map_sorted(maps["id"], maps[name], ids, np.nan)
+            for name in images.SUMMARY_COLUMNS
+        }
+        if maps is not None
+        else None
     )
-    for index, name in enumerate(("colour: g - r", "colour: type")):
+    colour, way = brightness.first_finite(
+        imaged["rest_gr"] if imaged else np.full(len(ids), np.nan),
+        own,
+        brightness.by_type(table["morphological_type"], TYPE_G_R, np.nan),
+    )
+    for index, name in enumerate(("colour: image", "colour: g - r", "colour: type")):
         counts[name] = int((placed & (way == index)).sum())
     counts["colour: none"] = int((placed & (way < 0)).sum())
     rest = np.where(np.isfinite(colour), colour, appearance.typical_rest_colour())
@@ -191,7 +215,7 @@ def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     size = _half_light_radius(table, distance, z)
     counts["size: half-light radius"] = int((placed & np.isfinite(size)).sum())
     rows = _rows(table, distance, mag, colour, size, CLASS_GALAXY)
-    shapes, counted = structure.shape_rows(table, size, z)
+    shapes, counted = structure.shape_rows(table, size, z, imaged)
     for name, mask in counted.items():
         counts[f"shape: {name}"] = int((placed & mask).sum())
     return rows | shapes, counts
@@ -263,6 +287,8 @@ class RowsJob:
     scratch: Path
     # The galaxy of the Sun. This tree leaves out its star clusters.
     home: int | None
+    # What the galaxies' level-2 maps give their rows (`images.summaries`).
+    maps: Mapping[str, np.ndarray] | None = None
 
 
 def regions(registry: Registry) -> list[int]:
@@ -283,7 +309,10 @@ def region_rows(job: RowsJob) -> tuple[int, Counter]:
     )
     clusters = clusters.filter(pa.array(keep))
     parts = []
-    for rows, found in (galaxy_rows(galaxies), cluster_rows(clusters)):
+    for rows, found in (
+        galaxy_rows(galaxies, job.maps),
+        cluster_rows(clusters),
+    ):
         parts.append(rows)
         counts.update(found)
     rows = {name: np.concatenate([part[name] for part in parts]) for name in parts[0]}

@@ -23,6 +23,7 @@ from space_map_data.extrasolar.galaxies import (
     appearance,
     brightness,
     cosmology,
+    images,
     structure,
 )
 from tests.extrasolar.export_registry import (
@@ -585,6 +586,12 @@ def _galaxy_table(**columns) -> pa.Table:
         "position_angle": nan,
         "inclination": nan,
         "morphological_type": ["E"] * n,
+        "disc_axis_ratio": nan,
+        "disc_position_angle": nan,
+        "moment_axis_ratio": nan,
+        "moment_position_angle": nan,
+        "kinematic_inclination": nan,
+        "kinematic_position_angle": nan,
         "bulge_share": nan,
         "bulge_sersic_index": nan,
         "bulge_radius_ratio": nan,
@@ -655,6 +662,68 @@ class TestGalaxyMagnitude:
         assert rows["colour"][0] == pytest.approx(0.3, abs=1e-3)
         assert (counts["magnitude: W1 chain"], counts["magnitude: V"]) == (1, 1)
         assert counts["magnitude: g and r"] == 0
+
+    def test_an_imaged_galaxy_takes_its_maps_colour(self, tmp_path):
+        # Row 1 has a map, its colour 0.71 by its light; row 0 has none.
+        _write_map(tmp_path, 1, 0.71, "shape row (Redshift)")
+        found = images.summaries(tmp_path)
+        assert found["id"].tolist() == [1]
+        assert found["rest_gr"] == pytest.approx([0.71])
+        assert np.isnan(found["position_angle"]).all()
+        table = _galaxy_table(w1_mag=[12.0, 12.0], g_mag=[12.0] * 2, r_mag=[11.4] * 2)
+        rows, counts = galaxy_tree.galaxy_rows(table, found)
+        assert rows["colour"] == pytest.approx([0.6, 0.71], abs=1e-3)
+        assert (counts["colour: image"], counts["colour: g - r"]) == (1, 1)
+
+
+def _write_map(
+    root, id_: int, rest_gr: float, source: str, geometry=(50.0, 0.5, 62.0)
+) -> None:
+    """A map of two texels with its metadata, as the bake writes it."""
+    light = np.array([[3.0, 1.0], [0.0, 0.0]])
+    colour = np.full(light.shape, rest_gr)
+    meta = {
+        "id": id_,
+        "zero_point": 22.5,
+        "size": [2, 2],
+        "rest_gr": rest_gr,
+        "geometry_source": source,
+        "position_angle": geometry[0],
+        "axis_ratio": geometry[1],
+        "inclination": geometry[2],
+    }
+    images.write_images(images.Baked(light, colour, meta), root)
+
+
+class TestGalaxyMaps:
+    """The export reads the maps under the tree it replaces: a galaxy takes
+    its map's colour, and a row whose tilt is from the hash takes the
+    geometry that the bake measured."""
+
+    def test_the_irregular_takes_its_maps_colour_and_tilt(self, tmp_path, monkeypatch):
+        built = write_registry(
+            tmp_path / "reg", random_stars(4, seed=4), galaxies=GALAXIES, groups=GROUPS
+        )
+        monkeypatch.setattr(build, "home_galaxy", lambda _registry: built.galaxies[0])
+        out = tmp_path / "out"
+        irregular = built.galaxies[4]
+        _write_map(out / "v1" / "x", irregular, 0.33, "measured")
+        report = export_extrasolar(built.root, out, workers=1)
+        reader = ExportReader(out / "v1" / "x")
+        redshift = reader.row("redshift", irregular)
+        assert redshift is not None
+        drawn = _drawn(reader, irregular, redshift)
+        assert drawn["colour"] == pytest.approx(0.33, abs=1e-3)
+        assert report["galaxy_tree"]["render"]["colour: image"] == 1
+        row = TestGalaxyShapes()._walk(reader)[irregular]
+        assert row["flags"] == structure.INCLINATION_FROM_AXIS_RATIO
+        normal = structure.from_octahedral(
+            np.array([row["normal_u"]]), np.array([row["normal_v"]])
+        )
+        angle, tilt = structure.sky_geometry(
+            np.array([200.0]), np.array([-20.0]), normal, np.array([False])
+        )
+        assert (angle[0], tilt[0]) == pytest.approx((50.0, 62.0), abs=0.05)
 
 
 class TestHalfLightRadius:

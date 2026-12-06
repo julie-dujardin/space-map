@@ -89,6 +89,7 @@ from space_map_data.export.swap import ExportRefused
 from space_map_data.export.systems import TextureLayers
 from space_map_data.export.wikidata import WikidataEntityCache
 from space_map_data.extrasolar import surface
+from space_map_data.extrasolar.galaxies import images
 from space_map_data.extrasolar.interiors import schema as interior_schema
 from space_map_data.extrasolar.interiors import table as interiors
 from space_map_data.extrasolar.registry import Registry, RegistryError
@@ -105,6 +106,7 @@ from space_map_data.extrasolar.tables import (
     BOLOGNA,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
+    DE_BLOK_2008,
     DESI_DR1,
     EINASTO_2001,
     ERASS1,
@@ -125,6 +127,7 @@ from space_map_data.extrasolar.tables import (
     MSCC,
     MSCC_CLUSTERS,
     NED_LVS,
+    OH_2015,
     POINT_SOURCE,
     POPULATION,
     PSZ2,
@@ -208,6 +211,8 @@ GALAXY_SOURCE_CATALOGUES = {
     ALLWISE: "allwise",
     SGA_2020: "sga-2020",
     SALO_2015: "salo-2015",
+    DE_BLOK_2008: "de-blok-2008",
+    OH_2015: "oh-2015",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
     KOURKCHI_TULLY_2017: "kourkchi-tully-2017",
     KOURKCHI_TULLY_ASSOCIATIONS: "kourkchi-tully-2017",
@@ -958,6 +963,22 @@ CREDITS = (
         "citation": "Salo et al. 2015, ApJS 219, 4; doi:10.1088/0067-0049/219/1/4",
         "kind": CATALOGUE,
         "sources": ("salo-2015",),
+    },
+    {
+        "name": "THINGS: tilted-ring model parameters (arXiv:0810.2100)",
+        "organisation": "de Blok et al. 2008",
+        "source": "https://arxiv.org/abs/0810.2100",
+        "citation": "de Blok et al. 2008, AJ 136, 2648; doi:10.1088/0004-6256/136/6/2648",
+        "kind": CATALOGUE,
+        "sources": ("de-blok-2008",),
+    },
+    {
+        "name": "LITTLE THINGS: tilted-ring parameters (J/AJ/149/180)",
+        "organisation": "Oh et al. 2015",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/180",
+        "citation": "Oh et al. 2015, AJ 149, 180; doi:10.1088/0004-6256/149/6/180",
+        "kind": CATALOGUE,
+        "sources": ("oh-2015",),
     },
     {
         "name": "A Catalogue of Rich Clusters of Galaxies",
@@ -1851,8 +1872,10 @@ def _export(
         )
         galaxy_scratch = layout.scratch / galaxy_tree.TREE.name
         galaxy_rows = registry.table_rows(REDSHIFT.slug)
+        maps = images.summaries(layout.live)
+        logger.info("galaxy maps: %d", len(maps["id"]))
         galaxy_jobs = [
-            galaxy_tree.RowsJob(registry, region, galaxy_scratch, home)
+            galaxy_tree.RowsJob(registry, region, galaxy_scratch, home, maps)
             for region in galaxy_tree.regions(registry)
         ]
         galaxies = _build_tree(
