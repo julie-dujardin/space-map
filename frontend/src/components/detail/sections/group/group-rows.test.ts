@@ -101,6 +101,7 @@ describe('a cluster of galaxies record', () => {
 describe('the sources of a place', () => {
 	const credit = (name: string, source: string): ExtrasolarCredit => ({
 		name,
+		kind: 'catalogue',
 		organisation: 'Test',
 		source
 	});

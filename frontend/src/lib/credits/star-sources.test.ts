@@ -4,6 +4,7 @@ import {
 	isGalaxyCredit,
 	isInteriorCredit,
 	isStarCredit,
+	type CreditKind,
 	type ExtrasolarCredit,
 	type ExtrasolarMetadata
 } from '#lib/fetch/extrasolar/files.ts';
@@ -83,8 +84,9 @@ describe('star sources', () => {
 	});
 
 	it('credits Gaia where the record has an orbit', () => {
-		const gaia = {
+		const gaia: ExtrasolarCredit = {
 			name: 'Gaia Data Release 4',
+			kind: 'catalogue',
 			organisation: 'ESA/Gaia/DPAC',
 			source: 'https://www.cosmos.esa.int/web/gaia/dr4'
 		};
@@ -97,24 +99,52 @@ describe('star sources', () => {
 	});
 
 	it('credits the catalogues of the joined rows and their ids', () => {
-		const credits = [
+		const credits: ExtrasolarCredit[] = [
 			{
 				name: 'PASTEL',
+				kind: 'catalogue',
 				organisation: 'a',
 				source: 'https://cdsarc.cds.unistra.fr/viz-bin/cat/B/pastel'
 			},
-			{ name: 'SIMBAD', organisation: 'b', source: 'https://simbad.cds.unistra.fr/simbad/' },
+			{
+				name: 'SIMBAD',
+				kind: 'catalogue',
+				organisation: 'b',
+				source: 'https://simbad.cds.unistra.fr/simbad/'
+			},
 			{
 				name: 'LAMOST M dwarfs',
+				kind: 'catalogue',
 				organisation: 'c',
 				source: 'https://doi.org/10.5281/zenodo.14030249'
 			},
-			{ name: 'LAMOST M stars', organisation: 'd', source: 'https://www.lamost.org/dr10/v2.0/' },
-			{ name: 'APOGEE DR17', organisation: 'e', source: 'https://www.sdss4.org/dr17/irspec/' },
-			{ name: 'GCVS 5.1', organisation: 'f', source: 'http://www.sai.msu.su/gcvs/gcvs/' },
-			{ name: 'SPICY', organisation: 'g', source: 'https://doi.org/10.26131/IRSA556' },
+			{
+				name: 'LAMOST M stars',
+				kind: 'catalogue',
+				organisation: 'd',
+				source: 'https://www.lamost.org/dr10/v2.0/'
+			},
+			{
+				name: 'APOGEE DR17',
+				kind: 'catalogue',
+				organisation: 'e',
+				source: 'https://www.sdss4.org/dr17/irspec/'
+			},
+			{
+				name: 'GCVS 5.1',
+				kind: 'catalogue',
+				organisation: 'f',
+				source: 'http://www.sai.msu.su/gcvs/gcvs/'
+			},
+			{
+				name: 'SPICY',
+				kind: 'catalogue',
+				organisation: 'g',
+				source: 'https://doi.org/10.26131/IRSA556'
+			},
 			{
 				name: 'ATNF Pulsar Catalogue',
+				kind: 'catalogue',
 				organisation: 'h',
 				source: 'https://www.atnf.csiro.au/research/pulsar/psrcat'
 			}
@@ -131,18 +161,25 @@ describe('star sources', () => {
 	});
 
 	it('credits the catalogue of a Pulsar timing row', () => {
-		const credits = [
+		const credits: ExtrasolarCredit[] = [
 			{
 				name: 'ATNF Pulsar Catalogue',
+				kind: 'catalogue',
 				organisation: 'a',
 				source: 'https://www.atnf.csiro.au/research/pulsar/psrcat'
 			},
 			{
 				name: 'McGill Online Magnetar Catalog',
+				kind: 'catalogue',
 				organisation: 'b',
 				source: 'http://www.physics.mcgill.ca/~pulsar/magnetar/main.html'
 			},
-			{ name: 'GPPS', organisation: 'c', source: 'http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html' }
+			{
+				name: 'GPPS',
+				kind: 'catalogue',
+				organisation: 'c',
+				source: 'http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html'
+			}
 		];
 		const labels = (source: string) => {
 			const record = pointSourceRecord([], credits);
@@ -162,6 +199,7 @@ describe('star credits', () => {
 	// One credit per page, labelled with its page's key.
 	const credits: ExtrasolarCredit[] = Object.entries(CREDIT_PAGES).map(([key, page]) => ({
 		name: key,
+		kind: 'catalogue',
 		organisation: 'Test',
 		source: `https://example.org${page}`
 	}));
@@ -597,29 +635,42 @@ describe('the credits of a star system', () => {
 describe('inSceneCredits', () => {
 	const source = 'https://example.org/';
 
-	it('keeps the catalogues, and leaves papers and Wikidata to /credits', () => {
+	it("keeps the catalogues, a paper's too, and leaves papers and Wikidata to /credits", () => {
 		const credits: ExtrasolarCredit[] = [
-			{ name: 'Gaia Data Release 4', organisation: 'ESA/Gaia/DPAC', source },
-			{ name: 'The 10 parsec sample in the Gaia era', organisation: 'Reylé et al. 2021', source },
-			{ name: 'Wide binaries', organisation: 'El-Badry, Rix & Heintz 2021', source },
+			{ name: 'Gaia Data Release 4', kind: 'catalogue', organisation: 'ESA/Gaia/DPAC', source },
+			{
+				name: 'The 10 parsec sample',
+				kind: 'catalogue',
+				organisation: 'Reylé et al. 2021',
+				source
+			},
+			{ name: 'YMW16', kind: 'paper', organisation: 'Yao, Manchester & Wang 2017', source },
+			{ name: 'Wide binaries', kind: 'catalogue', organisation: 'El-Badry, Rix & Heintz', source },
 			{
 				name: 'Published papers',
+				kind: 'paper',
 				organisation: 'Cited on each page',
 				source: `${source}constants/stars/literature.py`
 			},
 			{
 				name: 'Wikidata',
+				kind: 'catalogue',
 				organisation: 'Wikidata contributors',
 				source: 'https://www.wikidata.org/'
 			}
 		];
-		expect(credits.filter(inSceneCredits).map((c) => c.name)).toEqual(['Gaia Data Release 4']);
+		expect(credits.filter(inSceneCredits).map((c) => c.name)).toEqual([
+			'Gaia Data Release 4',
+			'The 10 parsec sample',
+			'Wide binaries'
+		]);
 	});
 });
 
 describe('referenceCount', () => {
-	const credit = (organisation: string, source: string, citation?: string) => ({
+	const credit = (kind: CreditKind, organisation: string, source: string, citation?: string) => ({
 		name: organisation,
+		kind,
 		organisation,
 		source,
 		citation
@@ -634,9 +685,10 @@ describe('referenceCount', () => {
 			star_references: [row('https://doi.org/a'), row('https://doi.org/b')]
 		};
 		const stars = [
-			credit('Tokovinin 2018', 'https://doi.org/b', 'Tokovinin 2018, cited'),
-			credit('Hunt & Reffert 2024', 'https://doi.org/c', 'Hunt & Reffert 2024, cited'),
-			credit('ESA', 'https://example.org/catalogue', 'ESA 1997')
+			credit('paper', 'Torres 2010', 'https://doi.org/b', 'Torres 2010, cited'),
+			credit('paper', 'Flower 1996', 'https://doi.org/c', 'Flower 1996, cited'),
+			// A catalogue is no reference, whoever publishes it.
+			credit('catalogue', 'Hunt & Reffert 2024', 'https://doi.org/d', 'Hunt & Reffert 2024')
 		];
 		expect(referenceCount(credits, stars)).toBe(3);
 	});
@@ -659,6 +711,7 @@ describe('the references of the galaxies', () => {
 
 	const paper = (organisation: string, source: string, objects: string[]) => ({
 		name: organisation,
+		kind: 'paper' as const,
 		organisation,
 		source,
 		citation: `${organisation}, cited`,
@@ -709,52 +762,62 @@ describe('the credits of a star interior', () => {
 	const credits: ExtrasolarCredit[] = [
 		{
 			name: 'Gaia Data Release 4',
+			kind: 'catalogue',
 			organisation: 'ESA/Gaia/DPAC',
 			source: 'https://www.cosmos.esa.int/web/gaia/dr4'
 		},
 		{
 			name: 'JMDC',
+			kind: 'catalogue',
 			organisation: 'Chelli et al. 2016',
 			source: 'https://cdsarc.cds.unistra.fr/viz-bin/cat/II/345'
 		},
 		{
 			name: 'SIMBAD',
+			kind: 'catalogue',
 			organisation: 'CDS',
 			source: 'https://simbad.cds.unistra.fr/'
 		},
 		{
 			name: 'Hipparcos 2007',
+			kind: 'catalogue',
 			organisation: 'van Leeuwen 2007',
 			source: 'https://cdsarc.cds.unistra.fr/viz-bin/cat/I/311'
 		},
 		{
 			name: 'Hipparcos 1997',
+			kind: 'catalogue',
 			organisation: 'ESA 1997',
 			source: 'https://cdsarc.cds.unistra.fr/viz-bin/cat/I/239'
 		},
 		{
 			name: 'NASA Exoplanet Archive',
+			kind: 'catalogue',
 			organisation: 'NExScI',
 			source: 'https://exoplanetarchive.ipac.caltech.edu/'
 		},
 		{
 			name: 'MIST v2.5 stellar evolution tracks',
+			kind: 'catalogue',
 			organisation: 'MESA Isochrones and Stellar Tracks',
 			source: 'https://mist.science/',
 			citation: 'Dotter et al. 2026, ApJS 283, 64; Choi et al. 2016, ApJ 823, 102'
 		},
 		{
 			name: 'Teff scale',
+			kind: 'paper',
 			organisation: 'Casagrande et al. 2010',
 			source: 'https://doi.org/10.1051/0004-6361/200913204'
 		},
 		{
 			name: 'Transformations',
+			kind: 'paper',
 			organisation: 'Flower 1996',
 			source: 'https://doi.org/10.1086/177785'
 		},
 		{
 			name: 'Bolometric corrections',
+			kind: 'paper',
 			organisation: 'Torres 2010',
 			source: 'https://doi.org/10.1088/0004-6256/140/5/1158'
 		}
@@ -866,7 +929,10 @@ describe('the credits of a star interior', () => {
 	it('keeps the models out of the scene credits, which draw no interior', () => {
 		expect(credits.filter(inSceneCredits).map((c) => c.name)).toEqual([
 			'Gaia Data Release 4',
+			'JMDC',
 			'SIMBAD',
+			'Hipparcos 2007',
+			'Hipparcos 1997',
 			'NASA Exoplanet Archive'
 		]);
 		expect(credits.filter(isInteriorCredit).map((c) => c.name)).toEqual([
@@ -937,15 +1003,16 @@ describe('the sections of the catalogue credits', () => {
 
 describe('the catalogues that a compare row credits', () => {
 	afterEach(() => configureHost({}));
-	const credit = (name: string, objects: string[]) =>
-		({ name, source: name, organisation: name, objects }) as never as ExtrasolarCredit;
+	const credit = (name: string, objects: string[], kind: CreditKind = 'catalogue') =>
+		({ name, kind, source: name, organisation: name, objects }) as never as ExtrasolarCredit;
 	const meta = {
 		tables: { 'point-source': { number: 1, distribution: 'non-commercial' } },
 		credits: [
 			credit('Gaia', ['star', 'star_system', 'planet']),
 			credit('HECATE', ['galaxy']),
 			credit('SDSS', ['star', 'galaxy']),
-			credit('Abell', ['galaxy_group'])
+			credit('Abell', ['galaxy_group']),
+			credit('YMW16', ['star'], 'paper')
 		]
 	} as never as ExtrasolarMetadata;
 	const names = (ids: string[]) => compareCatalogueCredits(meta, ids).map((c) => c.name);

@@ -23,6 +23,7 @@ vi.mock('./lookup', () => ({
 
 const credit = {
 	name: 'Maya',
+	kind: 'catalogue' as const,
 	organisation: 'Stellarium',
 	source: 'https://s',
 	license: 'CC BY-SA'
@@ -154,9 +155,25 @@ describe('the chart of a figure page', () => {
 			{ ...file.members[3], position: [0, 0, 3] }
 		]
 	} as unknown as SkyCultureFile;
-	const places = { name: 'Gaia Data Release 4', organisation: 'ESA', source: 'https://g' };
-	const deepSky = { name: 'OpenNGC', organisation: 'o', source: 'https://d', deep_sky: true };
-	const international = { name: 'Stellarium sky cultures', organisation: 's', source: 'https://i' };
+	const places = {
+		name: 'Gaia Data Release 4',
+		kind: 'catalogue' as const,
+		organisation: 'ESA',
+		source: 'https://g'
+	};
+	const deepSky = {
+		name: 'OpenNGC',
+		kind: 'catalogue' as const,
+		organisation: 'o',
+		source: 'https://d',
+		deep_sky: true
+	};
+	const international = {
+		name: 'Stellarium sky cultures',
+		kind: 'catalogue' as const,
+		organisation: 's',
+		source: 'https://i'
+	};
 
 	function loadPlaced(): void {
 		const culture = {

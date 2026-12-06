@@ -1,22 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configureHost } from '#lib/host.ts';
-import { inSceneCredits } from '#lib/fetch/extrasolar/files.ts';
+import { inSceneCredits, type CreditKind } from '#lib/fetch/extrasolar/files.ts';
 import { nestCredits, type NestCredit, type NestMetadata } from '#lib/scene/dust/nest.ts';
 import { eachSourceOnce, fetchGlowCredits, glowCredits } from './credits';
 import { GLOW_FORMAT, fetchGlowMetadata } from './volume';
 
-const paper = (key: string, citation: string, license: string | null = null): NestCredit => ({
+const work = (
+	key: string,
+	kind: CreditKind,
+	citation: string,
+	license: string | null = null
+): NestCredit => ({
 	key,
 	name: `${key} work`,
+	kind,
 	citation,
 	source: `https://example.org/${key}`,
 	license,
 	distribution: 'open'
 });
 
-const shape = paper('reid-2019', 'Reid et al. 2019, arXiv:1910.03357');
-const model = paper('lian-2024', 'Lian et al. 2024, arXiv:2406.05604');
-const dataset = paper('lvdb', 'Pace 2025, OJAp 8, 142', 'CC0 1.0');
+const shape = work('reid-2019', 'paper', 'Reid et al. 2019, arXiv:1910.03357');
+const model = work('lian-2024', 'paper', 'Lian et al. 2024, arXiv:2406.05604');
+const dataset = work('lvdb', 'catalogue', 'Pace 2025, OJAp 8, 142', 'CC0 1.0');
 const META = {
 	format: GLOW_FORMAT,
 	token: '0123456789abcdef',
@@ -36,27 +42,32 @@ describe('glowCredits', () => {
 		expect(glowCredits(META)).toEqual(expected);
 	});
 
-	it('keeps the papers and datasets of the model off the credit bar', () => {
+	it('tells the catalogues of the model from its papers', () => {
 		const credits = glowCredits(META);
 		expect(credits.map((credit) => credit.organisation)).toEqual([
 			'Reid et al. 2019',
 			'Lian et al. 2024',
 			'Pace 2025'
 		]);
-		expect(credits.some(inSceneCredits)).toBe(false);
+		expect(credits.filter(inSceneCredits).map((credit) => credit.name)).toEqual(['lvdb work']);
 		expect(credits[2].license).toBe('CC0 1.0');
 	});
 
-	it('keeps the emission’s datasets, with no licence stated, off the credit bar too', () => {
-		const wise = paper('wise-hii-v3', 'Anderson et al. 2014, arXiv:1312.6202');
-		const mccallum = paper('mccallum-2025', 'McCallum et al. 2025, arXiv:2503.14348', 'CC BY 4.0');
+	it('keeps the kind of the emission’s datasets, with no licence stated too', () => {
+		const wise = work('wise-hii-v3', 'catalogue', 'Anderson et al. 2014, arXiv:1312.6202');
+		const mccallum = work(
+			'mccallum-2025',
+			'catalogue',
+			'McCallum et al. 2025, arXiv:2503.14348',
+			'CC BY 4.0'
+		);
 		const credits = glowCredits({ credits: [...META.credits, mccallum, wise] });
 		expect(credits.map((credit) => credit.organisation).slice(3)).toEqual([
 			'McCallum et al. 2025',
 			'Anderson et al. 2014'
 		]);
 		expect(credits[4].license).toBeUndefined();
-		expect(credits.some(inSceneCredits)).toBe(false);
+		expect(credits.slice(3).every(inSceneCredits)).toBe(true);
 	});
 });
 
@@ -107,7 +118,7 @@ describe('fetchGlowCredits', () => {
 describe('eachSourceOnce', () => {
 	it('lists a paper of the nest and the model once, where the nest lists it', () => {
 		const nest = nestCredits({
-			credits: [paper('planck-2013', 'Planck 2014'), shape]
+			credits: [work('planck-2013', 'catalogue', 'Planck 2014'), shape]
 		} as NestMetadata);
 		const merged = eachSourceOnce([...nest, ...glowCredits(META)]);
 		expect(merged.map((credit) => credit.source)).toEqual([

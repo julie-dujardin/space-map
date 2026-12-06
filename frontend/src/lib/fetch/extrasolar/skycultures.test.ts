@@ -71,7 +71,7 @@ describe('the figures of a star', () => {
 });
 
 describe('the credits of a culture', () => {
-	const catalogue = (name: string) => ({ name, organisation: 'o', source: 's' });
+	const catalogue = (name: string) => ({ name, kind: 'catalogue', organisation: 'o', source: 's' });
 	const metadata = {
 		credits: [catalogue('Gaia Data Release 4'), catalogue('Wikidata')],
 		skycultures: {
@@ -80,7 +80,8 @@ describe('the credits of a culture', () => {
 			token: 't',
 			credits: [
 				{ ...catalogue('OpenNGC'), deep_sky: true },
-				{ name: 'HECATE', organisation: 'Kovlakas et al. 2021', source: 'h', deep_sky: true },
+				{ ...catalogue('HECATE'), organisation: 'Kovlakas et al. 2021', deep_sky: true },
+				{ name: 'A paper', kind: 'paper', organisation: 'o', source: 'p', deep_sky: true },
 				catalogue('Stellarium sky cultures')
 			]
 		}
@@ -94,7 +95,7 @@ describe('the credits of a culture', () => {
 		return (await fetchSkyCulture('chinese'))?.credits.map(({ name }) => name);
 	};
 
-	it('names a deep-sky catalogue only for a culture that draws such an object, and no paper', async () => {
+	it('names the deep-sky catalogues only for a culture that draws such an object, and no paper', async () => {
 		expect(await names([{ id: 1, position: [1, 0, 0] }])).toEqual([
 			'chinese',
 			'Gaia Data Release 4'
@@ -103,7 +104,8 @@ describe('the credits of a culture', () => {
 		expect(await names([{ ref: 'M44', position: [1, 0, 0] }])).toEqual([
 			'chinese',
 			'Gaia Data Release 4',
-			'OpenNGC'
+			'OpenNGC',
+			'HECATE'
 		]);
 	});
 

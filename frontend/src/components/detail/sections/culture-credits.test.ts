@@ -3,6 +3,7 @@ import { cultureSource, datasetSources } from './culture-credits';
 
 const credit = (organisation: string, repo: string, license: string, name = 'A') => ({
 	name,
+	kind: 'catalogue' as const,
 	organisation,
 	source: `${repo}/tree/abc/skycultures/${name}`,
 	license

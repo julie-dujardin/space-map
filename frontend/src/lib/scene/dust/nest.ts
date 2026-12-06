@@ -12,6 +12,7 @@ import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
 import {
 	extrasolarAllowed,
 	fetchExtrasolarFile,
+	type CreditKind,
 	type ExtrasolarCredit
 } from '#lib/fetch/extrasolar/files.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
@@ -61,6 +62,7 @@ export interface NestFarEntry {
 export interface NestCredit {
 	key: string;
 	name: string;
+	kind: CreditKind;
 	citation: string;
 	source: string;
 	attribution?: string;
@@ -151,14 +153,13 @@ function citedWork(citation: string): string {
 }
 
 /**
- * The nest's sources as export credits. A source goes by its citation, which
- * makes it a paper for `inSceneCredits`, so it stays off the credit bar. A
- * source that asks for its own attribution keeps its name, so the popover
- * names it; the bar shows only licensed credits.
+ * The nest's sources as export credits. A source goes by the authors and year
+ * of its citation, and one that asks for its own attribution by its name.
  */
 export function nestCredits(meta: NestMetadata): ExtrasolarCredit[] {
 	return meta.credits.map((credit) => ({
 		name: credit.name,
+		kind: credit.kind,
 		organisation: credit.attribution ? credit.name : citedWork(credit.citation),
 		source: credit.source,
 		citation: credit.citation,

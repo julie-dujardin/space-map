@@ -12,7 +12,6 @@ import {
 	fetchExtrasolarMetadata,
 	inSceneCredits,
 	isGalaxyCredit,
-	isPaperCredit,
 	isStarCredit,
 	isWikidataCredit,
 	LITERATURE_PAGE,
@@ -690,7 +689,7 @@ function catalogueReferences(
 	const listed = CATALOGUE_SECTIONS[section];
 	if (!listed) return [];
 	return credits
-		.filter((credit) => isPaperCredit(credit) && listed(credit))
+		.filter((credit) => credit.kind === 'paper' && listed(credit))
 		.flatMap((credit) =>
 			credit.citation
 				? [

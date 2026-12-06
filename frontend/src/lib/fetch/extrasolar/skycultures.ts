@@ -10,7 +10,6 @@ import {
 	extrasolarPath,
 	fetchExtrasolarJson,
 	fetchExtrasolarMetadata,
-	isPaperCredit,
 	type ExtrasolarCredit
 } from './files';
 
@@ -219,7 +218,7 @@ export async function fetchSkyCulture(key: string): Promise<LoadedSkyCulture | n
 	const places = metadata.credits.filter((credit) => POSITION_CATALOGUE.test(credit.name));
 	// These go to the attribution bar. A paper is cited on /credits only.
 	const deepSky = drawsDeepSky(file)
-		? table.credits.filter((credit) => credit.deep_sky && !isPaperCredit(credit))
+		? table.credits.filter((credit) => credit.deep_sky && credit.kind === 'catalogue')
 		: [];
 	return { file, entry, credits: [entry.credit, ...places, ...deepSky] };
 }

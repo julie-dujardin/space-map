@@ -21,7 +21,6 @@
 	import {
 		isGalaxyCredit,
 		isStarCredit,
-		isPaperCredit,
 		type ExtrasolarCredit
 	} from '#lib/fetch/extrasolar/files.ts';
 	import { getLocale } from '#lib/host.ts';
@@ -115,7 +114,7 @@
 	});
 
 	// The galaxy catalogues have their own section, as in the scene's credits.
-	const catalogues = $derived(stars.filter((credit) => !isPaperCredit(credit)));
+	const catalogues = $derived(stars.filter((credit) => credit.kind === 'catalogue'));
 	const starCatalogues = $derived(catalogues.filter(isStarCredit));
 	const galaxyCatalogues = $derived(catalogues.filter(isGalaxyCredit));
 

@@ -73,8 +73,13 @@ export interface ExtrasolarTree {
 	distribution?: string;
 }
 
+/** What a credit is: a data set, which the scene credits while its objects
+ *  draw, or a work that is not one, which /credits cites. */
+export type CreditKind = 'catalogue' | 'paper';
+
 export interface ExtrasolarCredit {
 	name: string;
+	kind: CreditKind;
 	organisation: string;
 	source: string;
 	license?: string;
@@ -94,11 +99,6 @@ export const LITERATURE_PAGE = '/constants/stars/literature.py';
 /** Wikidata is credited on its own, as the source of the object metadata. */
 export function isWikidataCredit(credit: ExtrasolarCredit): boolean {
 	return credit.source === 'https://www.wikidata.org/';
-}
-
-/** A work cited by author and year names a paper, not who runs a catalogue. */
-export function isPaperCredit(credit: ExtrasolarCredit): boolean {
-	return /\b\d{4}$/.test(credit.organisation) || credit.source.includes(LITERATURE_PAGE);
 }
 
 /** The page of the stellar models that the Interior table is fitted to. */
@@ -127,7 +127,7 @@ export function isStarCredit(credit: ExtrasolarCredit): boolean {
 
 /** The bar and popover: papers would crowd out the credits we owe. */
 export function inSceneCredits(credit: ExtrasolarCredit): boolean {
-	return !isPaperCredit(credit) && !isWikidataCredit(credit) && !isInteriorCredit(credit);
+	return credit.kind === 'catalogue' && !isWikidataCredit(credit) && !isInteriorCredit(credit);
 }
 
 /** The planet files: the index and one file per planetary system. */

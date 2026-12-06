@@ -288,7 +288,14 @@ export function syntheticExport(
 			system: table('system', 3, TOKENS.systems)
 		},
 		trees: {},
-		credits: [{ name: 'Test catalogue', organisation: 'Test', source: 'https://example.org/' }]
+		credits: [
+			{
+				name: 'Test catalogue',
+				kind: 'catalogue',
+				organisation: 'Test',
+				source: 'https://example.org/'
+			}
+		]
 	};
 	const payloads: Record<string, Uint8Array> = {
 		'metadata/split.bin.gz': split(TOKENS.metadata),

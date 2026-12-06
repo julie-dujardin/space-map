@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSceneCredits } from '#lib/fetch/extrasolar/files.ts';
+import { inSceneCredits, type CreditKind } from '#lib/fetch/extrasolar/files.ts';
 import {
 	columnBetween,
 	densityAt,
@@ -119,9 +119,10 @@ describe('column', () => {
 });
 
 describe('credits', () => {
-	const credit = (key: string, citation: string, attribution?: string) => ({
+	const credit = (key: string, kind: CreditKind, citation: string, attribution?: string) => ({
 		key,
 		name: `${key} map`,
+		kind,
 		citation,
 		source: `https://example.org/${key}`,
 		attribution,
@@ -130,27 +131,34 @@ describe('credits', () => {
 	});
 	const meta = {
 		credits: [
-			credit('paper', 'Edenhofer et al. 2024, arXiv:2308.01295'),
-			credit('asks', 'Planck Collaboration XI 2014, doi:10.1051', 'Based on observations.'),
-			credit('commas', 'Zhang, Green & Rix 2023, MNRAS 524, 1855')
+			credit('map', 'catalogue', 'Edenhofer et al. 2024, arXiv:2308.01295'),
+			credit(
+				'asks',
+				'catalogue',
+				'Planck Collaboration XI 2014, doi:10.1051',
+				'Based on observations.'
+			),
+			credit('curve', 'paper', 'Zhang, Green & Rix 2023, MNRAS 524, 1855')
 		]
 	} as unknown as NestMetadata;
 
-	it('keeps a map cited as a paper off the credit bar', () => {
-		const [paper] = nestCredits(meta);
-		expect(paper.organisation).toBe('Edenhofer et al. 2024');
-		expect(inSceneCredits(paper)).toBe(false);
+	it('names a source by the authors and year of its citation, commas and all', () => {
+		const [map, , curve] = nestCredits(meta);
+		expect(map.organisation).toBe('Edenhofer et al. 2024');
+		expect(curve.organisation).toBe('Zhang, Green & Rix 2023');
 	});
 
-	it('reads a citation with commas in its author list to the year', () => {
-		const commas = nestCredits(meta)[2];
-		expect(commas.organisation).toBe('Zhang, Green & Rix 2023');
-		expect(inSceneCredits(commas)).toBe(false);
-	});
-
-	it('keeps a source that asks for its attribution on the bar', () => {
+	it('names a source that asks for its attribution by its name', () => {
 		const [, asks] = nestCredits(meta);
+		expect(asks.organisation).toBe('asks map');
 		expect(asks.attribution).toBe('Based on observations.');
-		expect(inSceneCredits(asks)).toBe(true);
+	});
+
+	it('credits the maps in the scene and leaves the papers to /credits', () => {
+		expect(
+			nestCredits(meta)
+				.filter(inSceneCredits)
+				.map((c) => c.name)
+		).toEqual(['map map', 'asks map']);
 	});
 });

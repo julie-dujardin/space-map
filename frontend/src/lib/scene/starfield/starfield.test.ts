@@ -221,7 +221,15 @@ vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => {
 					...(treeListed && { mw: tree }),
 					...(galaxiesListed && { gx: galaxyTree })
 				},
-				credits: [{ name: 'Gaia', organisation: 'ESA', source: 'https://x', license: 'CC' }],
+				credits: [
+					{
+						name: 'Gaia',
+						kind: 'catalogue',
+						organisation: 'ESA',
+						source: 'https://x',
+						license: 'CC'
+					}
+				],
 				...(homeGalaxy !== undefined && { home_galaxy: homeGalaxy })
 			};
 		},
