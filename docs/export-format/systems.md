@@ -67,10 +67,10 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
       "id": "naif-399_specular",
       "tiers": ["low", "medium", "high"],
       "source": "https://osmdata.openstreetmap.de/data/water-polygons.html",
-      "organisation": "OpenStreetMap contributors, HydroSHEDS",
+      "organisation": "OpenStreetMap contributors, EC JRC/Google",
       "type": "cylindrical_specular",
-      "license": "ODbL 1.0 (coastlines), CC BY 4.0 (lakes and rivers)",
-      "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Lakes and rivers from HydroLAKES and HydroRIVERS (HydroSHEDS v1.0)."
+      "license": "ODbL 1.0 (coastlines), free use with citation (surface water)",
+      "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water from the Global Surface Water dataset (EC JRC/Google): Pekel, Cottam, Gorelick & Belward, High-resolution mapping of global surface water and its long-term changes, Nature 540, 418–422 (2016)."
     },
     "orientation": {
       "pole_ra_0": 0.0, "pole_ra_1": -0.641,

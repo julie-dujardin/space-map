@@ -263,7 +263,7 @@ SOURCE_CATALOG: dict[str, SourceInfo] = {
         "imagery",
     ),
     PROVIDERS.EARTH_WATER: SourceInfo(
-        "OpenStreetMap water polygons",
+        "OpenStreetMap water polygons and JRC Global Surface Water",
         "https://osmdata.openstreetmap.de/data/water-polygons.html",
         "imagery",
     ),

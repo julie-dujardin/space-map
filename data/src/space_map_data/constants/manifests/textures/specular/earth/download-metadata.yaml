@@ -1,5 +1,5 @@
 # The water mask that the earth_water downloader renders from OpenStreetMap
-# coastlines and the HydroSHEDS lake and river vectors. It is built here, not
+# coastlines and JRC Global Surface Water. It is built here, not
 # fetched, so its credit is in this file. `file` gives the tiers. The full mask
 # in `tiles_alpha` is the alpha of Earth's colour tiles, so it has no pyramid
 # of its own.
@@ -7,10 +7,10 @@ bodies:
 - body: naif-399
   body_name: earth
   source: https://osmdata.openstreetmap.de/data/water-polygons.html
-  organisation: OpenStreetMap contributors, HydroSHEDS
-  license: ODbL 1.0 (coastlines), CC BY 4.0 (lakes and rivers)
-  attribution: "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Lakes and rivers from HydroLAKES and HydroRIVERS (HydroSHEDS v1.0)."
-  description: "Water mask built from OpenStreetMap coastlines, HydroLAKES and HydroRIVERS — bright over water, matte over land, with partial values where water covers part of a texel."
+  organisation: OpenStreetMap contributors, EC JRC/Google
+  license: ODbL 1.0 (coastlines), free use with citation (surface water)
+  attribution: "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water from the Global Surface Water dataset (EC JRC/Google): Pekel, Cottam, Gorelick & Belward, High-resolution mapping of global surface water and its long-term changes, Nature 540, 418–422 (2016)."
+  description: "Water mask built from OpenStreetMap coastlines and JRC Global Surface Water (water in at least half of the Landsat looks, 1984–2021) — bright over water, matte over land, with partial values where water covers part of a texel."
   file: water-mask.png
   tiles_alpha: water-mask.tif
   type: cylindrical_specular
