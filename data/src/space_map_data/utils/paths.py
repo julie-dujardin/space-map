@@ -80,6 +80,9 @@ EXPORT_METADATA_DIR = PROJECT_ROOT.parent / "space-map-export-metadata"
 # v1/dust/, v1/glow/): millions of files, which the export's host caps, so the
 # tile host serves them. Like DOWNLOAD_DIR this may sit on a network mount.
 TILES_DIR = PROJECT_ROOT.parent / "space-map-tiles"
+# Scratch of the extrasolar export into TILES_DIR, tens of GB that it writes
+# and reads back: on local disk, as TILES_DIR may sit on a network mount.
+EXTRASOLAR_SCRATCH_DIR = CACHE_DIR / "extrasolar-export-scratch"
 
 # Frequently-changing data published on its own, away from the export: a
 # re-export is a whole-catalogue rebuild, and this changes every few minutes.

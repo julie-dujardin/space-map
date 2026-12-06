@@ -3,8 +3,13 @@
 import json
 import logging.config
 import os
+import shutil
 import signal
+import subprocess
+import sys
+import uuid
 from concurrent.futures.process import BrokenProcessPool
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -26,6 +31,10 @@ from space_map_data.export import dust as dust_export
 from space_map_data.export import swap
 from space_map_data.export.extrasolar import build, container
 from space_map_data.galaxy.volumes import Box
+from tests.conftest import removals_done
+
+# The fixtures put a stub in its place: no test but its own starts a unit.
+SYSTEMD_UNIT = swap._unit
 
 SMALL = Level(0, (10.0, 10.0, 5.0), (4, 4, 2))
 SMALL_FAR = {"high": Box((24000.0, 24000.0, 3000.0), (4, 4, 2), 150.0)}
@@ -259,24 +268,31 @@ class TestEdenhoferCopy:
 
 
 class TestSwap:
+    """A swap frees the name of the replaced tree at once, and another process
+    removes the tree."""
+
     def _tree(self, path, text):
         path.mkdir(parents=True)
         (path / "file").write_text(text)
+
+    def _names(self, directory):
+        return sorted(path.name for path in directory.iterdir())
 
     def test_a_stopped_swap_gives_the_old_tree_back(self, tmp_path):
         self._tree(tmp_path / "old", "served")
         self._tree(tmp_path / "staging", "half")
         swap.recover(tmp_path / "live", tmp_path / "old", (tmp_path / "staging",))
         assert (tmp_path / "live" / "file").read_text() == "served"
-        assert not (tmp_path / "old").exists()
-        assert not (tmp_path / "staging").exists()
+        assert self._names(tmp_path) == ["live"]
 
     def test_a_finished_swap_drops_the_old_tree(self, tmp_path):
         self._tree(tmp_path / "live", "new")
         self._tree(tmp_path / "old", "replaced")
         swap.recover(tmp_path / "live", tmp_path / "old")
-        assert (tmp_path / "live" / "file").read_text() == "new"
         assert not (tmp_path / "old").exists()
+        removals_done(tmp_path)
+        assert (tmp_path / "live" / "file").read_text() == "new"
+        assert self._names(tmp_path) == ["live"]
 
     def test_a_failed_rename_keeps_the_served_tree(self, tmp_path, monkeypatch):
         self._tree(tmp_path / "live", "served")
@@ -292,7 +308,149 @@ class TestSwap:
         with pytest.raises(OSError, match="rename failed"):
             swap.swap(tmp_path / "live", tmp_path / "staging", tmp_path / "old")
         assert (tmp_path / "live" / "file").read_text() == "served"
-        assert not (tmp_path / "old").exists()
+        assert self._names(tmp_path) == ["live", "staging"]
+
+    def test_the_swap_moves_the_replaced_tree_aside_and_does_not_remove_it(
+        self, tmp_path, monkeypatch
+    ):
+        started = []
+        monkeypatch.setattr(swap, "_remove", started.append)
+        self._tree(tmp_path / "live", "served")
+        self._tree(tmp_path / "staging", "new")
+        swap.swap(tmp_path / "live", tmp_path / "staging", tmp_path / "old")
+        assert (tmp_path / "live" / "file").read_text() == "new"
+        [aside] = started
+        assert aside.name.startswith("old-")
+        assert self._names(tmp_path) == sorted(["live", aside.name])
+        assert (aside / "file").read_text() == "served"
+
+    def test_the_replaced_tree_goes_in_the_background(self, tmp_path, caplog):
+        self._tree(tmp_path / "live", "served")
+        self._tree(tmp_path / "staging", "new")
+        with caplog.at_level(logging.INFO, logger=swap.logger.name):
+            swap.swap(tmp_path / "live", tmp_path / "staging", tmp_path / "old")
+        removals_done(tmp_path)
+        assert self._names(tmp_path) == ["live"]
+        # The log names the tree, for the one who finds what a stop left.
+        assert f"removing {tmp_path / 'old-'}" in caplog.text
+        assert "a detached process" in caplog.text
+
+    def test_the_removal_outlives_the_process_that_swapped(self, tmp_path):
+        """`rm` waits for the gate, and the process that swapped is gone by then."""
+        root = tmp_path / "root"
+        self._tree(root / "live", "served")
+        self._tree(root / "staging", "new")
+        gate = tmp_path / "gate"
+        fake = tmp_path / "bin" / "rm"
+        fake.parent.mkdir()
+        fake.write_text(
+            "#!/bin/sh\n"
+            f'while [ ! -e "{gate}" ]; do sleep 0.01; done\n'
+            f'exec "{shutil.which("rm")}" "$@"\n'
+        )
+        fake.chmod(0o755)
+        script = (
+            "import sys; from pathlib import Path;"
+            "from space_map_data.export import swap;"
+            "root = Path(sys.argv[1]);"
+            "swap._unit = lambda trash: None;"
+            "swap.swap(root / 'live', root / 'staging', root / 'old')"
+        )
+        subprocess.run(
+            [sys.executable, "-c", script, str(root)],
+            env={**os.environ, "PATH": f"{fake.parent}:{os.environ['PATH']}"},
+            check=True,
+            timeout=60,
+        )
+        [aside] = root.glob("old-*")
+        assert (aside / "file").read_text() == "served"
+        assert (root / "live" / "file").read_text() == "new"
+        gate.touch()
+        removals_done(root)
+        assert self._names(root) == ["live"]
+
+    def test_a_removal_that_stopped_is_started_again(self, tmp_path):
+        self._tree(tmp_path / "live", "new")
+        self._tree(tmp_path / "old-0123456789ab" / "deep", "half removed")
+        self._tree(tmp_path / "old-ba9876543210", "another")
+        swap.recover(tmp_path / "live", tmp_path / "old")
+        removals_done(tmp_path)
+        assert (tmp_path / "live" / "file").read_text() == "new"
+        assert self._names(tmp_path) == ["live"]
+
+    def test_a_removal_of_another_tree_is_left_alone(self, tmp_path, monkeypatch):
+        started = []
+        monkeypatch.setattr(swap, "_remove", started.append)
+        self._tree(tmp_path / "live", "new")
+        self._tree(tmp_path / ".dust-old-0123456789ab", "of the dust export")
+        swap.recover(tmp_path / "live", tmp_path / ".x-old")
+        assert started == []
+
+    @pytest.mark.parametrize(
+        "name", ["old-2026-12-06", "old-kept", "old-0123456789abc", "old-0123456789AB"]
+    )
+    def test_a_tree_that_no_swap_moved_aside_is_kept(self, tmp_path, name):
+        self._tree(tmp_path / "live", "new")
+        self._tree(tmp_path / name, "put there by hand")
+        self._tree(tmp_path / "old-0123456789ab", "replaced")
+        swap.recover(tmp_path / "live", tmp_path / "old")
+        removals_done(tmp_path, "old-0123456789ab")
+        assert self._names(tmp_path) == sorted(["live", name])
+        assert (tmp_path / name / "file").read_text() == "put there by hand"
+
+    def test_a_removal_that_does_not_start_leaves_the_swap_done(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        def no_shell(*args, **kwargs):
+            raise FileNotFoundError("sh")
+
+        self._tree(tmp_path / "live", "served")
+        self._tree(tmp_path / "staging", "new")
+        with monkeypatch.context() as broken:
+            broken.setattr(swap.subprocess, "run", no_shell)
+            swap.swap(tmp_path / "live", tmp_path / "staging", tmp_path / "old")
+        assert (tmp_path / "live" / "file").read_text() == "new"
+        [aside] = tmp_path.glob("old-*")
+        assert f"{aside} stays until the next export" in caplog.text
+        # The next export starts it again.
+        swap.recover(tmp_path / "live", tmp_path / "old")
+        removals_done(tmp_path)
+        assert self._names(tmp_path) == ["live"]
+
+    def test_without_a_systemd_of_the_user_a_child_removes_the_tree(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        refusing = tmp_path / "bin" / "systemd-run"
+        refusing.parent.mkdir()
+        refusing.write_text("#!/bin/sh\necho 'no bus to connect to' >&2\nexit 1\n")
+        refusing.chmod(0o755)
+        monkeypatch.setattr(swap, "_unit", SYSTEMD_UNIT)
+        monkeypatch.setenv("PATH", f"{refusing.parent}:{os.environ['PATH']}")
+        root = tmp_path / "root"
+        self._tree(root / "old-0123456789ab", "replaced")
+        swap._remove(root / "old-0123456789ab")
+        removals_done(root)
+        # A service that runs the export kills the child: the log says why.
+        assert (
+            f"no systemd unit removes {root / 'old-0123456789ab'}: no bus to connect to"
+            in caplog.text
+        )
+
+    def test_a_systemd_unit_removes_the_tree(self, tmp_path, monkeypatch, caplog):
+        monkeypatch.setattr(swap, "_unit", SYSTEMD_UNIT)
+        # A relative path, as from `--out`: the unit starts in another directory,
+        # and systemd replaces a `${NAME}` in the arguments of a unit.
+        root = tmp_path / "a ${HOME} b"
+        root.mkdir()
+        monkeypatch.chdir(root)
+        aside = Path(f".x-old-{uuid.uuid4().hex[:12]}")
+        self._tree(aside / "deep", "replaced")
+        with caplog.at_level(logging.INFO, logger=swap.logger.name):
+            swap._remove(aside)
+        if "(systemd unit " not in caplog.text:
+            pytest.skip("no systemd of the user here")
+        assert f"systemd unit space-map-remove-{aside.name[1:]}" in caplog.text
+        removals_done(root, ".x-old-*")
 
 
 def _recorded() -> Recorded:
@@ -374,6 +532,7 @@ class TestDustExport:
         first = dust_export.export_dust("open", root)
         second = dust_export.export_dust("open", root)
         assert first["token"] == second["token"]
+        removals_done(root / "v1")
         assert self._tree(root) == [
             ".lock",
             "v1",
@@ -383,6 +542,17 @@ class TestDustExport:
             "v1/dust/high/l0.bin.gz",
             "v1/dust/metadata.json",
         ]
+
+    def test_the_export_passes_a_removal_of_the_extrasolar_export(self, export):
+        root, _ = export
+        left = root / "v1" / ".x-old-0123456789ab"
+        left.mkdir(parents=True)
+        (left / "tile").write_text("half removed")
+        dust_export.export_dust("open", root)
+        dust_export.export_dust("open", root)
+        removals_done(root / "v1", ".dust-old-*")
+        assert sorted(p.name for p in (root / "v1").iterdir()) == [left.name, "dust"]
+        assert (left / "tile").read_text() == "half removed"
 
     def test_a_stopped_swap_does_not_destroy_the_served_nest(self, export, monkeypatch):
         root, _ = export

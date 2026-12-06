@@ -1,6 +1,8 @@
 """Shared test factories and the in-memory database fixtures."""
 
+import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -132,6 +134,27 @@ def _isolated_panorama_digests(tmp_path, monkeypatch):
     monkeypatch.setattr(
         panoramas, "_HORIZON_CACHE_PATH", tmp_path / "panorama_horizons.json"
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolated_export_removals(tmp_path, monkeypatch):
+    """Keep an export off the machine it is tested on: a replaced tree is
+    removed by a detached child and never by a unit in the systemd of the
+    user, and the scratch of an export into a patched TILES_DIR is not the
+    real one, which a running export holds."""
+    from space_map_data.export import swap
+    from space_map_data.export.extrasolar import build
+
+    monkeypatch.setattr(swap, "_unit", lambda trash: None)
+    monkeypatch.setattr(build, "EXTRASOLAR_SCRATCH_DIR", tmp_path / "local-scratch")
+
+
+def removals_done(directory: Path, pattern: str = "*old-*") -> None:
+    """Wait for the background removals of the replaced trees in `directory`."""
+    deadline = time.monotonic() + 20
+    while any(directory.glob(pattern)):
+        assert time.monotonic() < deadline, sorted(directory.glob(pattern))
+        time.sleep(0.005)
 
 
 @pytest.fixture(scope="session")

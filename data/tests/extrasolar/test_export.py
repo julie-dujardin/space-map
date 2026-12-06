@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import socket
 import time
 from pathlib import Path
@@ -12,6 +13,7 @@ from space_map_data.constants.planets.families import SOLAR_RADIUS_KM
 from space_map_data.constants.stars import binaries
 from space_map_data.constants.stars.binaries import BINARIES
 from space_map_data.constants.stars.families import FAMILIES
+from space_map_data.export import sitemap, swap
 from space_map_data.export.extrasolar import (
     build,
     census,
@@ -29,7 +31,7 @@ from space_map_data.export.extrasolar.build import (
 )
 from space_map_data.export.extrasolar.container import Column
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
-from space_map_data.export.groups import star_lineup
+from space_map_data.export.groups import star_family, star_lineup
 from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar import families, ids, placement, sky, surface
 from space_map_data.extrasolar.interiors import inputs
@@ -50,6 +52,7 @@ from space_map_data.extrasolar.tables import (
     WHITE_DWARF_FIT,
     X_RAY_BINARY,
 )
+from tests.conftest import removals_done
 from tests.extrasolar.export_registry import (
     HOST,
     Held,
@@ -1013,6 +1016,7 @@ class TestChecks:
         (out / "v1" / "x").rename(out / "v1" / ".x-old")
         (out / "v1" / ".x-staging").mkdir()
         export_extrasolar(built.root, out, workers=1)
+        removals_done(out / "v1")
         assert sorted(p.name for p in (out / "v1").iterdir()) == ["x"]
 
     def test_a_failed_swap_keeps_the_served_export(self, tmp_path, out, monkeypatch):
@@ -1043,6 +1047,144 @@ class TestChecks:
         )
         with pytest.raises(container.FormatError, match="metadata/split.bin.gz"):
             export_extrasolar(built.root, out, workers=1)
+
+
+class TestReplacedExport:
+    """The export that a swap replaces is removed in the background, and what
+    runs next does not wait for the removal or meet its tree."""
+
+    def test_the_full_export_reads_the_new_export_past_a_removal(
+        self, tmp_path, out, monkeypatch
+    ):
+        # A removal that never runs: the most that the next step can find.
+        monkeypatch.setattr(swap, "_remove", lambda trash: None)
+        stars = random_stars(20, seed=6)
+        export_extrasolar(write_registry(tmp_path / "a", stars).root, out, workers=1)
+        replaced = _files(out / "v1" / "x")
+        stars[3]["name"] = "Renamed"
+        export_extrasolar(write_registry(tmp_path / "b", stars).root, out, workers=1)
+        [aside] = (out / "v1").glob(".x-old-*")
+        assert _files(aside) == replaced
+        new = _files(out / "v1" / "x")
+        assert new != replaced
+        tokens = json.loads(new["metadata.json"])["tables"]
+        stamp = star_family.served_families_stamp(out)
+        assert stamp is not None
+        assert stamp["metadata"] == tokens["metadata"]["token"]
+        assert sitemap.available_planet_pages(out).planets == []
+        with build.served(out):
+            assert ExportReader(out / "v1" / "x").metadata == json.loads(
+                new["metadata.json"]
+            )
+
+    def test_the_next_export_removes_what_a_stopped_removal_left(
+        self, tmp_path, out, monkeypatch
+    ):
+        built = write_registry(tmp_path / "reg", random_stars(10, seed=3))
+        export_extrasolar(built.root, out, workers=1)
+        with monkeypatch.context() as stopped:
+            stopped.setattr(swap, "_remove", lambda trash: None)
+            export_extrasolar(built.root, out, workers=1)
+        [left] = (out / "v1").glob(".x-old-*")
+        # Half removed.
+        shutil.rmtree(left / "metadata")
+        (left / "metadata.json").unlink()
+        started = []
+        real = swap._remove
+
+        def remove(trash):
+            started.append((trash, (out / "v1" / ".x-staging").exists()))
+            real(trash)
+
+        monkeypatch.setattr(swap, "_remove", remove)
+        export_extrasolar(built.root, out, workers=1)
+        # Before the build, and again for the export that this one replaced.
+        assert [(left, False)] == started[:1]
+        assert len(started) == 2
+        removals_done(out / "v1")
+        assert sorted(p.name for p in (out / "v1").iterdir()) == ["x"]
+        assert ExportReader(out / "v1" / "x").lookup(str(built.ids[0])) is not None
+
+
+class TestScratch:
+    """The scratch of an export into the served root is on local disk, and no
+    file of the export comes from it."""
+
+    @pytest.fixture
+    def local(self, tmp_path, out, monkeypatch):
+        monkeypatch.setattr(build, "TILES_DIR", out)
+        monkeypatch.setattr(build, "EXTRASOLAR_SCRATCH_DIR", tmp_path / "local")
+        return tmp_path / "local"
+
+    @pytest.fixture
+    def used(self, monkeypatch):
+        """The scratch of each region job, and whether `stale` was in it."""
+        seen = []
+        real = render.region_rows
+
+        def region_rows(job):
+            seen.append((job.scratch, (job.scratch / "stale").exists()))
+            return real(job)
+
+        monkeypatch.setattr(render, "region_rows", region_rows)
+        return seen
+
+    def test_the_served_root_has_its_scratch_on_local_disk(
+        self, tmp_path, out, local, used
+    ):
+        built = write_registry(tmp_path / "reg", random_stars(10))
+        export_extrasolar(built.root, out, workers=1)
+        assert used and all(path == local for path, _ in used)
+        assert not local.exists()
+        assert sorted(p.name for p in out.iterdir()) == [".lock", "v1"]
+
+    def test_another_root_keeps_its_scratch_beside_the_export(
+        self, tmp_path, out, used, monkeypatch
+    ):
+        monkeypatch.setattr(build, "EXTRASOLAR_SCRATCH_DIR", tmp_path / "local")
+        built = write_registry(tmp_path / "reg", random_stars(10))
+        export_extrasolar(built.root, out, workers=1)
+        assert used and all(path == out / ".build" for path, _ in used)
+        assert not (tmp_path / "local").exists()
+        assert sorted(p.name for p in out.iterdir()) == [".lock", "v1"]
+
+    def test_the_files_are_those_of_a_scratch_beside_the_export(
+        self, tmp_path, out, local
+    ):
+        built = write_registry(
+            tmp_path / "reg",
+            _special() + random_stars(60, seed=2),
+            galaxies=[galaxy(266.4, -29.0)],
+        )
+        export_extrasolar(built.root, out, workers=1)
+        export_extrasolar(built.root, tmp_path / "other", workers=1)
+        local_files = _files(out / "v1" / "x")
+        beside = _files(tmp_path / "other" / "v1" / "x")
+        for files in (local_files, beside):
+            metadata = json.loads(files[build.METADATA_FILE])
+            files[build.METADATA_FILE] = {**metadata, "exported": None}
+        assert local_files == beside
+
+    def test_what_a_stopped_export_left_is_removed_at_the_start(
+        self, tmp_path, out, local, used
+    ):
+        local.mkdir()
+        (local / "stale").write_text("of a stopped export")
+        built = write_registry(tmp_path / "reg", random_stars(10))
+        export_extrasolar(built.root, out, workers=1)
+        assert used and not any(stale for _, stale in used)
+        assert not local.exists()
+
+    def test_a_failed_build_removes_it(self, tmp_path, out, local, monkeypatch):
+        def broken(job):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(render, "build_batch", broken)
+        built = write_registry(tmp_path / "reg", random_stars(30, seed=7))
+        with pytest.raises(OSError, match="disk full"):
+            export_extrasolar(built.root, out, workers=1)
+        assert not local.exists()
+        assert not (out / "v1" / ".x-staging").exists()
 
 
 class TestRegistryLock:

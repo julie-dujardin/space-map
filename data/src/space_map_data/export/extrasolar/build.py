@@ -26,11 +26,11 @@ ingest starts and no table version changes under it. Every job gets the
 registry object that the export read under the lock, so all jobs read the
 table versions that metadata.json names.
 
-Scratch goes in `.build/` beside `v1/`. Before the tiles: the Interior rows
-and the surface values (`surface`), one file for each sky region. Then the
-render rows and the radii of the Metadata rows, which the planets read for
-their hosts, and the render rows of the galaxy tree in `.build/gx/`. Then it
-is removed.
+Scratch goes in `Layout.scratch`, on local disk for the served root. Before
+the tiles: the Interior rows and the surface values (`surface`), one file for
+each sky region. Then the render rows and the radii of the Metadata rows,
+which the planets read for their hosts, and the render rows of the galaxy
+tree in `gx/`. Then it is removed.
 """
 
 import fcntl
@@ -141,7 +141,12 @@ from space_map_data.extrasolar.tables import (
     TableDef,
 )
 from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN, UNDECIDED
-from space_map_data.utils.paths import EXPORT_DIR, REGISTRY_ROOT, TILES_DIR
+from space_map_data.utils.paths import (
+    EXPORT_DIR,
+    EXTRASOLAR_SCRATCH_DIR,
+    REGISTRY_ROOT,
+    TILES_DIR,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -938,6 +943,12 @@ class Layout:
 
     @property
     def scratch(self) -> Path:
+        """Files that the build writes and reads back, none of them a file of
+        the export. The served root may be a network mount, so its scratch is
+        on local disk. Another root keeps its own, as two roots may be
+        exported at once."""
+        if self.root.resolve() == TILES_DIR.resolve():
+            return EXTRASOLAR_SCRATCH_DIR
         return self.root / ".build"
 
     @property
