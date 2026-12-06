@@ -1,11 +1,21 @@
-"""The galaxy list as an ingest source.
+"""The galaxy list as two ingest sources.
 
-A row holds one galaxy of the list (`constants/galaxies/literature.py`). It
-mints: no catalogue here holds these galaxies. Its id is the key of its
-entry, which never changes, so each ingest finds the galaxy that an earlier
-one minted. A row never matches by position, and its kind agrees only with
-itself, so no star at its point joins it. The point of a galaxy is at the
-Gaia epoch, as the rows of the stars it is matched among.
+A row of GALAXY_LIST holds a galaxy that the list places
+(`constants/galaxies/literature.py`). It mints: no catalogue here holds these
+galaxies. Its id is the key of its entry, which never changes, so each
+ingest finds the galaxy that an earlier one minted. A row never matches by
+position, and its kind agrees only with itself, so no star at its point
+joins it. The point of a galaxy is at the Gaia epoch, as the rows of the
+stars it is matched among.
+
+A row of GALAXY_CLAIMS holds an entry with a PGC number: it claims the
+catalogues' galaxy of that number and adds its values, which win each group
+that they fill (`tables.REDSHIFT`). The source is not permanent, so it never
+mints, matches or joins, and its pass comes after the catalogues', so the
+galaxy can be one that they mint in the same ingest. The row stages at the
+first catalogue row of the number (`galaxies/ingest.prepare`). A number that
+no catalogue row has, or whose galaxy the claim does not reach, fails the
+ingest.
 
 The Wikidata item of a galaxy is a row of the Wikidata pass (`with_items`).
 It claims the galaxy by its key, as the item of a star claims its star.
@@ -27,7 +37,8 @@ import pyarrow.compute as pc
 
 from space_map_data.constants.galaxies.literature import GALAXIES, Galaxy, Value
 from space_map_data.extrasolar import sky
-from space_map_data.extrasolar.engine import MATCH_FIELDS, Source
+from space_map_data.extrasolar.engine import MATCH_FIELDS, IngestRun, Source
+from space_map_data.extrasolar.galaxies.idents import PGC
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.match import GALAXY_KIND
 from space_map_data.extrasolar.measured_radius import KM_PER_PC
@@ -37,6 +48,7 @@ from space_map_data.extrasolar.tables import (
     CROSS_ID,
     GALAXY_CATALOGUE,
     GALAXY_LITERATURE,
+    GALAXY_LITERATURE_CLAIMS,
     METADATA,
     REDSHIFT,
     REDSHIFT_TABLE,
@@ -50,12 +62,25 @@ class GalaxyMoved(ValueError):
     point in the list."""
 
 
+class UnheldClaim(ValueError):
+    """An entry of the list claims a PGC number whose galaxy the catalogues
+    do not hold."""
+
+
 GALAXY_LIST = Source(
     name=GALAXY_LITERATURE,
     catalogue=GALAXY_CATALOGUE,
     release="key",
     home=REDSHIFT_TABLE,
     kind=GALAXY_KIND,
+)
+GALAXY_CLAIMS = Source(
+    name=GALAXY_LITERATURE_CLAIMS,
+    catalogue=GALAXY_CATALOGUE,
+    release="claim",
+    home=REDSHIFT_TABLE,
+    kind=GALAXY_KIND,
+    permanent=False,
 )
 CLASS = "galaxy"
 # The fields with bounds. Each fills the group and the columns of its name.
@@ -86,6 +111,19 @@ SCHEMA = pa.schema(
         ),
     ]
 )
+CLAIM_SCHEMA = pa.schema(
+    [
+        *(
+            _MATCH[name]
+            for name in ("catalogue_id", "mint", "match_ra", "match_dec", "claims")
+        ),
+        *(
+            column
+            for group in REDSHIFT.groups_of(GALAXY_LITERATURE_CLAIMS)
+            for column in group.columns
+        ),
+    ]
+)
 ITEM_SCHEMA = pa.schema(
     [
         *(_MATCH[name] for name in ("catalogue_id", "match_ra", "match_dec", "claims")),
@@ -98,6 +136,8 @@ ITEM_SCHEMA = pa.schema(
 def position(galaxy: Galaxy) -> tuple[float, float]:
     """The point of the galaxy at the Gaia epoch: ICRS, deg."""
     given = galaxy.position
+    if given is None:
+        raise ValueError(f"{galaxy.name} has no point: the catalogues place it")
     ra, dec = to_gaia_epoch(
         np.array([given.ra]),
         np.array([given.dec]),
@@ -225,50 +265,123 @@ def facts(galaxy: Galaxy) -> dict[str, Value]:
     return {**galaxy.facts, **estimates(galaxy)}
 
 
+def _values(galaxy: Galaxy, modulus: float) -> dict:
+    """The Redshift values of the groups of GALAXY_CLAIMS. `modulus` turns
+    the list's magnitudes into apparent ones."""
+    kind = galaxy.morphological_type
+    row: dict = {"morphological_type": None if kind is None else kind.value}
+    if galaxy.w1 is not None:
+        w1, lower, upper = _range(galaxy.w1)
+        row |= {
+            "w1_mag": w1 + modulus,
+            "w1_mag_error": (upper - lower) / 2,
+            "w1_partial": False,
+        }
+    if galaxy.colour is not None:
+        g, r = galaxy.colour.magnitudes()
+        row |= {"g_mag": g + modulus, "r_mag": r + modulus}
+    for name in BOUNDED:
+        value = getattr(galaxy, name)
+        if value is not None:
+            row |= {
+                name: value.value,
+                f"{name}_lower": value.lower,
+                f"{name}_upper": value.upper,
+            }
+    return row
+
+
 def engine_rows(galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
-    """A row for each galaxy of the list, with its Redshift values."""
+    """A row for each galaxy that the list places, with its Redshift
+    values."""
     rows = []
     for key, galaxy in galaxies.items():
-        ra, dec = position(galaxy)
         distance = galaxy.distance
-        kind = galaxy.morphological_type
-        row = {
-            "catalogue_id": key,
-            "mint": True,
-            "match_ra": ra,
-            "match_dec": dec,
-            "name": galaxy.name,
-            "class": CLASS,
-            "ra": ra,
-            "dec": dec,
-            "distance": distance.value,
-            "distance_lower": distance.lower,
-            "distance_upper": distance.upper,
-            "distance_method": distance.method,
-            "morphological_type": None if kind is None else kind.value,
-        }
-        # The table holds apparent magnitudes at the distance of the point.
-        modulus = 5 * math.log10(distance.value / 10)
-        if galaxy.w1 is not None:
-            w1, lower, upper = _range(galaxy.w1)
-            row |= {
-                "w1_mag": w1 + modulus,
-                "w1_mag_error": (upper - lower) / 2,
-                "w1_partial": False,
+        if distance is None:
+            continue
+        ra, dec = position(galaxy)
+        rows.append(
+            {
+                "catalogue_id": key,
+                "mint": True,
+                "match_ra": ra,
+                "match_dec": dec,
+                "name": galaxy.name,
+                "class": CLASS,
+                "ra": ra,
+                "dec": dec,
+                "distance": distance.value,
+                "distance_lower": distance.lower,
+                "distance_upper": distance.upper,
+                "distance_method": distance.method,
+                # The table holds apparent magnitudes at the distance of the
+                # point.
+                **_values(galaxy, 5 * math.log10(distance.value / 10)),
             }
-        if galaxy.colour is not None:
-            r = galaxy.colour.r + modulus
-            row |= {"g_mag": r + galaxy.colour.g_r, "r_mag": r}
-        for name in BOUNDED:
-            value = getattr(galaxy, name)
-            if value is not None:
-                row |= {
-                    name: value.value,
-                    f"{name}_lower": value.lower,
-                    f"{name}_upper": value.upper,
-                }
-        rows.append(row)
+        )
     return pa.Table.from_pylist(rows, SCHEMA)
+
+
+def claimed(galaxies: Mapping[str, Galaxy] = GALAXIES) -> dict[int, str]:
+    """The key of each PGC number that an entry claims. Two entries of one
+    number raise."""
+    found: dict[int, str] = {}
+    for key, galaxy in galaxies.items():
+        if galaxy.pgc is None:
+            continue
+        if galaxy.pgc in found:
+            raise ValueError(
+                f"the galaxy list claims PGC {galaxy.pgc} twice:"
+                f" {found[galaxy.pgc]} and {key}"
+            )
+        found[galaxy.pgc] = key
+    return found
+
+
+def claim_rows(
+    places: Mapping[int, tuple[float, float]],
+    galaxies: Mapping[str, Galaxy] = GALAXIES,
+) -> pa.Table:
+    """A row of GALAXY_CLAIMS for each entry with a PGC number, at the place
+    (ICRS, deg) of the catalogue row of its number. Raises `UnheldClaim`
+    when `places` lacks a number."""
+    rows = []
+    for pgc, key in claimed(galaxies).items():
+        if pgc not in places:
+            raise UnheldClaim(
+                f"the galaxy list's {key} claims PGC {pgc}, which no catalogue row has"
+            )
+        ra, dec = places[pgc]
+        rows.append(
+            {
+                "catalogue_id": key,
+                "mint": False,
+                "match_ra": ra,
+                "match_dec": dec,
+                "claims": [dict(zip(CROSS_ID.names, (*PGC, str(pgc))))],
+                **_values(galaxies[key], 0.0),
+            }
+        )
+    return pa.Table.from_pylist(rows, CLAIM_SCHEMA)
+
+
+def add_claims(run: IngestRun, rows: pa.Table, complete: bool) -> None:
+    """Run the pass of GALAXY_CLAIMS over `rows` (`claim_rows`). Raises
+    `UnheldClaim` when a row reaches no galaxy, as when the catalogue row of
+    its number made none."""
+    run.add(GALAXY_CLAIMS, [rows], complete)
+    keys = run.row_keys(GALAXY_CLAIMS.name)
+    # A row that reached no object made one of its own, which never mints.
+    unheld = keys.filter(keys["new"])["catalogue_id"].to_pylist()
+    if unheld:
+        raise UnheldClaim(
+            f"the galaxy list's {', '.join(unheld)} reach no galaxy by their PGC"
+            " numbers"
+        )
+    logger.info(
+        "galaxy list: %d entries add their values to catalogued galaxies",
+        keys.num_rows,
+    )
 
 
 def with_items(

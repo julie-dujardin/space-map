@@ -1,12 +1,16 @@
-"""Galaxies that no catalogue here holds, with their values read from papers.
+"""The galaxy list: values read from papers, of galaxies that no catalogue
+here holds and of galaxies that the catalogues hold.
 
-An entry is keyed by a name of ours that never changes: the registry keeps it
-as the id of the galaxy, so each ingest finds the ID that an earlier one
-minted. The ingest mints each galaxy in the Redshift table as the source
-`galaxy-literature` and gives the values to their column groups. `facts`
-holds the values that no column takes, because no galaxy catalogue gives
-them, by a name of FACTS. Each value cites works of REFERENCES by their keys.
-The galaxy's object entry cites them beside the value.
+An entry is keyed by a name of ours that never changes, which the registry
+keeps as an id of the galaxy. The ingest mints a galaxy that no catalogue
+holds in the Redshift table as the source `galaxy-literature`, so each ingest
+finds the ID that an earlier one minted. An entry with a PGC number mints
+nothing: the source `galaxy-literature-claims` adds its values to the
+catalogues' galaxy of that number (`extrasolar/sources/galaxies.py`). Either
+gives the values to their column groups. `facts` holds the values that no
+column takes, because no galaxy catalogue gives them, by a name of FACTS.
+Each value cites works of REFERENCES by their keys. The galaxy's object entry
+cites them beside the value.
 
 No paper counts the stars or the planets of the Milky Way. The export
 estimates each as a range from the cited values
@@ -64,21 +68,37 @@ class Text(NamedTuple):
 
 
 class Colour(NamedTuple):
-    """The absolute r and the g − r (AB) of the whole galaxy seen from
-    outside, in the SDSS passbands at rest (z = 0)."""
+    """The g − r (AB) of the whole galaxy in the SDSS passbands, with the one
+    of g and r that the work prints."""
 
-    r: float
     g_r: float
     references: tuple[str, ...]
+    g: float | None = None
+    r: float | None = None
+
+    def magnitudes(self) -> tuple[float, float]:
+        """g and r, the one that the work does not print from its g − r."""
+        if self.g is not None:
+            return self.g, self.g - self.g_r
+        if self.r is not None:
+            return self.r + self.g_r, self.r
+        raise ValueError(f"{self} gives neither g nor r")
 
 
 @dataclass(frozen=True)
 class Galaxy:
+    """A galaxy that the list places, or, with `pgc`, a galaxy of the
+    catalogues. The catalogues give the latter its point, distance, Wikidata
+    item and parent. The magnitudes of a placed galaxy are absolute, seen
+    from outside it; those of a catalogued one are apparent, as printed."""
+
     name: str
     # The Wikidata item, checked against Wikidata.
     qid: str | None
-    position: Position
-    distance: Distance
+    position: Position | None = None
+    distance: Distance | None = None
+    # The PGC number (HyperLEDA's) that the catalogues claim for the galaxy.
+    pgc: int | None = None
     morphological_type: Text | None = None
     # Solar masses.
     stellar_mass: Value | None = None
@@ -94,12 +114,30 @@ class Galaxy:
     # `circular_speed`. The period takes both from that fit: it measures
     # their ratio.
     sun_orbit_radius: Value | None = None
-    # The absolute magnitude in WISE W1, Vega, seen from outside the galaxy.
+    # WISE W1, Vega.
     w1: Value | None = None
     colour: Colour | None = None
     # (catalogue, release, id) of the next level up in the tree of systems.
     parent: tuple[str, str, str] | None = None
     facts: Mapping[str, Value] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        placed = (self.position, self.distance)
+        if self.pgc is None and None in placed:
+            raise ValueError(
+                f"{self.name}: a placed galaxy needs a point and a distance"
+            )
+        if self.pgc is not None and (
+            placed != (None, None) or self.qid or self.parent or self.holds_sun
+        ):
+            raise ValueError(
+                f"{self.name}: the catalogues place PGC {self.pgc}, so its entry"
+                " gives no point, distance, item, parent or Sun"
+            )
+        if self.colour is not None and (self.colour.g is None) == (
+            self.colour.r is None
+        ):
+            raise ValueError(f"{self.name}: a colour gives one of g and r")
 
 
 def around(value: float, error: float, *references: str) -> Value:
@@ -286,6 +324,11 @@ REFERENCES: dict[str, Reference] = {
         " Galactic bulge (AJ 166, 108)",
         "https://doi.org/10.3847/1538-3881/ace688",
     ),
+    "tempel_2011": Reference(
+        "Tempel et al. 2011",
+        "SDSS surface photometry of M 31 with absorption corrections (A&A 526, A155)",
+        "https://doi.org/10.1051/0004-6361/201016067",
+    ),
     "wegg_2015": Reference(
         "Wegg, Gerhard & Portail 2015",
         "The structure of the Milky Way's bar outside the bulge (MNRAS 450, 4050)",
@@ -375,11 +418,14 @@ GALAXIES: dict[str, Galaxy] = {
         sun_orbit_radius=around(8150, 150, "reid_2019"),
         # log νLν in W1 of the predicted face-on SED (Table 1).
         w1=_w1(35.59, 0.08, 3.368, "fielder_2021", "jarrett_2011"),
-        # 0M_r and 0(g − r) of the Milky Way analogues, free of the dust that
-        # hides the Galaxy from inside (Table 1). The colour is the paper's
-        # own, from model magnitudes, not 0M_g − 0M_r (Sect. 5).
+        # 0M_r and 0(g − r) of the Milky Way analogues, at rest (z = 0) and
+        # free of the dust that hides the Galaxy from inside (Table 1). The
+        # colour is the paper's own, from model magnitudes, not 0M_g − 0M_r
+        # (Sect. 5).
         colour=Colour(
-            round(-21.00 + 5 * math.log10(LICQUIA_H), 2), 0.682, ("licquia_2015",)
+            0.682,
+            ("licquia_2015",),
+            r=round(-21.00 + 5 * math.log10(LICQUIA_H), 2),
         ),
         parent=LOCAL_GROUP,
         facts={
@@ -422,6 +468,14 @@ GALAXIES: dict[str, Galaxy] = {
             # (Sect. 3).
             "isophotal_diameter": around(26800, 1100, "goodwin_1998"),
         },
+    ),
+    "m31": Galaxy(
+        "M 31",
+        None,
+        pgc=2557,
+        # Table 2, the "visible" row: the integral g and g − r (± 0.06) from
+        # the SDSS mosaics, with M 31's own dust and less the Milky Way's.
+        colour=Colour(0.80, ("tempel_2011",), g=3.86),
     ),
 }
 

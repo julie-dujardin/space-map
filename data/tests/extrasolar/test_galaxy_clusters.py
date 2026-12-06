@@ -329,7 +329,9 @@ def ingest(root: Path, backup: Path, given) -> None:
         tree = galaxy_ingest.add_passes(
             run,
             True,
-            galaxy_ingest.prepare(given, [], lambda families, names: no_idents()),
+            galaxy_ingest.prepare(
+                given, [], lambda families, names: no_idents(), galaxies={}
+            ),
         )
         tree.flow = lambda: NO_FLOW
         run.commit()

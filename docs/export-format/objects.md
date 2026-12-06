@@ -1199,10 +1199,12 @@ The global entry holds:
   `relation_mass`;
 - on a galaxy of the galaxy list, `references`, the works that the list cites
   for the values of its Redshift row, by column group (`position`, `distance`,
-  `morphology`, `stellar_mass`, `total_mass`, `star_formation_rate`). A group
-  can cite two works: the distance of the Milky Way has its value from one
-  and its systematic error from another. A value of the list has the source
-  `galaxy-literature` in its `*_source` column;
+  `w1`, `colour`, `morphology`, `stellar_mass`, `total_mass`,
+  `star_formation_rate`). A group can cite two works: the distance of the
+  Milky Way has its value from one and its systematic error from another. A
+  value of the list has the source `galaxy-literature` in its `*_source`
+  column, and `galaxy-literature-claims` on a galaxy of the catalogues that an
+  entry of the list adds values to (M 31's `colour`);
 - on a galaxy of the galaxy list, `facts`, the values that no table holds
   because no galaxy catalogue gives them (below);
 - on a planet with a map, `map_texture_available: true` and the texture keys

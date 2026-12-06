@@ -416,6 +416,7 @@ class TestGalaxyEntries:
             "position",
             "distance",
             "w1",
+            "colour",
             "morphology",
             "stellar_mass",
             "total_mass",
@@ -467,6 +468,14 @@ class TestGalaxyEntries:
         assert (period["value"], period["estimate"]) == (212.0, True)
         assert period["references"] == [works["reid_2019"]._asdict()]
         assert "estimate" not in entries[0]["x-9"]["facts"]["planets_per_star"]
+
+    def test_a_catalogued_galaxy_cites_the_values_that_the_list_adds(self):
+        m31 = StarObject(
+            8, "Andromeda Galaxy", "Q2469", object_type="galaxy", galaxy="m31"
+        )
+        tempel = galaxy_literature.REFERENCES["tempel_2011"]._asdict()
+        assert star_references(m31) == {"colour": [tempel]}
+        assert star_facts(m31) == {}
 
     def test_a_star_has_no_facts(self):
         assert star_facts(StarObject(7, "η Carinae", "Q1", ETA_CAR)) == {}

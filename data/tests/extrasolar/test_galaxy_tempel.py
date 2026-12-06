@@ -371,7 +371,7 @@ class TestIngest:
                 run,
                 True,
                 galaxy_ingest.prepare(
-                    catalogues, [], lambda families, names: no_idents()
+                    catalogues, [], lambda families, names: no_idents(), galaxies={}
                 ),
             )
             tree.flow = lambda: NO_FLOW
@@ -658,7 +658,7 @@ class TestAllwiseIngest:
                 run,
                 True,
                 galaxy_ingest.prepare(
-                    catalogues, [], lambda families, names: no_idents()
+                    catalogues, [], lambda families, names: no_idents(), galaxies={}
                 ),
             )
             tree.flow = lambda: NO_FLOW
@@ -762,7 +762,7 @@ class TestClusterTiers:
                 run,
                 True,
                 galaxy_ingest.prepare(
-                    catalogues, [], lambda families, names: no_idents()
+                    catalogues, [], lambda families, names: no_idents(), galaxies={}
                 ),
             )
             tree.flow = lambda: NO_FLOW

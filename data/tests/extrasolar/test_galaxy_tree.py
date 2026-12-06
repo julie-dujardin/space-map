@@ -740,6 +740,7 @@ class TestAddPasses:
             lambda families, names: (
                 asked.append((families, names.to_pylist())) or found
             ),
+            galaxies={},
         )
         nuclei = prepared.nuclei
         assert list(zip(nuclei.ra, nuclei.dec)) == [place(0), place(1)]
@@ -757,10 +758,14 @@ class TestAddPasses:
         # `rows.finish` and `places` leave out stars and misplaced rows.
         found = fake_idents()
         catalogues = (self.catalogue(found, galaxies([{"id": "a"}])),)
-        prepared = galaxy_ingest.prepare(catalogues, [], lambda f, n: found)
+        prepared = galaxy_ingest.prepare(
+            catalogues, [], lambda f, n: found, galaxies={}
+        )
         assert prepared.nuclei.near(np.array([RA]), np.array([DEC])).tolist() == [True]
         catalogues = (self.catalogue(found, galaxies([])),)
-        prepared = galaxy_ingest.prepare(catalogues, [], lambda f, n: found)
+        prepared = galaxy_ingest.prepare(
+            catalogues, [], lambda f, n: found, galaxies={}
+        )
         assert prepared.nuclei.near(np.array([RA]), np.array([DEC])).tolist() == [False]
 
     def test_the_galaxy_list_gives_the_milky_way_its_group(self):

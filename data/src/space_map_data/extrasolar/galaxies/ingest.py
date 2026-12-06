@@ -9,21 +9,26 @@ or that sits far from its PGC number, is no galaxy row and so no centre. The
 surveys' rows stay on disk until their pass reads them (`RegionBatches`);
 their centres come from the surveys' index.
 `add_passes` runs the passes of `catalogues()` after the galaxy list, in
-their order, and adds the tree extension. The galaxy list gives the parents
-of its galaxies first, and the star clusters' member stars come after the
-catalogues' own parents. The Wikidata rows of the galaxies and clusters go
-into the Wikidata pass, which runs later.
+their order, then the list's values of catalogued galaxies, and adds the tree
+extension. The galaxy list gives the parents of its galaxies first, and the
+star clusters' member stars come after the catalogues' own parents. The
+Wikidata rows of the galaxies and clusters go into the Wikidata pass, which
+runs later.
 """
 
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import NamedTuple, Protocol
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from space_map_data.constants.galaxies.literature import GALAXIES, galaxy_qids
+from space_map_data.constants.galaxies.literature import (
+    GALAXIES,
+    Galaxy,
+    galaxy_qids,
+)
 from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
@@ -64,6 +69,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     parent_links,
 )
 from space_map_data.extrasolar.report import Tally
+from space_map_data.extrasolar.sources import galaxies as galaxy_list
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
 from space_map_data.extrasolar.systems.pairs import el_badry_members
 from space_map_data.extrasolar.tables import REDSHIFT_TABLE
@@ -152,6 +158,8 @@ class Prepared(NamedTuple):
     items: pa.Table
     # The per-row events of linking the rows, for the ingest report.
     events: list[Tally]
+    # The rows of the list's values of catalogued galaxies (`claim_rows`).
+    claims: pa.Table
 
 
 def list_parents() -> Parents:
@@ -175,10 +183,12 @@ def prepare(
     given: Sequence[Catalogue] | None = None,
     items: Sequence[SimbadItem] | None = None,
     idents: Callable[[frozenset[str], pa.Array], Idents] = Idents.read,
+    galaxies: Mapping[str, Galaxy] = GALAXIES,
 ) -> Prepared:
     """Link the rows of the catalogues. `given` are the catalogues,
     `catalogues()` when not given. `items` are the Wikidata items with a
-    SIMBAD identifier, read from the download when not given."""
+    SIMBAD identifier, read from the download when not given. The entries of
+    `galaxies` that claim a PGC number stage at its first catalogue row."""
     found = catalogues() if given is None else given
     items = wikidata_simbad.read_items() if items is None else items
     item_names = pa.array([item.simbad for item in items], pa.string())
@@ -226,13 +236,43 @@ def prepare(
     rows = [
         item_rows(items, read[family], linked, galaxy_qids()) for family in families
     ]
+    places = _pgc_places(found, batches, read, set(galaxy_list.claimed(galaxies)))
+    claims = galaxy_list.claim_rows(places, galaxies)
     return Prepared(
         found,
         batches,
         nuclei,
         _first_of_each_item(rows),
         [idents.events for idents in read.values()],
+        claims,
     )
+
+
+def _pgc_places(
+    found: Sequence[Catalogue],
+    batches: Sequence[list[pa.Table] | RegionBatches],
+    read: dict[frozenset[str], Idents],
+    wanted: set[int],
+) -> dict[int, tuple[float, float]]:
+    """The match position of the first galaxy row in pass order of each
+    PGC number of `wanted` that a row has (`_pgc_numbers`)."""
+    places: dict[int, tuple[float, float]] = {}
+    for catalogue, given in zip(found, batches):
+        source = catalogue.source
+        if (
+            source.home != REDSHIFT_TABLE
+            or not source.permanent
+            or isinstance(given, RegionBatches)
+        ):
+            continue
+        for table in given:
+            if len(places) == len(wanted):
+                return places
+            numbers = _pgc_numbers(table, read[catalogue.families])
+            ra, dec = floats(table, "match_ra"), floats(table, "match_dec")
+            for at in np.flatnonzero(np.isin(numbers, list(wanted - set(places)))):
+                places.setdefault(int(numbers[at]), (float(ra[at]), float(dec[at])))
+    return places
 
 
 def galaxy_redshifts(
@@ -339,6 +379,7 @@ def add_passes(
     for catalogue, batches in zip(found, prepared.batches, strict=True):
         run.add(catalogue.source, batches, complete)
         parents += catalogue.parents()
+    galaxy_list.add_claims(run, prepared.claims, complete)
     parents += cluster_ingest.member_parents(found)
     (home,) = [key for key, galaxy in GALAXIES.items() if galaxy.holds_sun]
     tree = GalaxyTreeExtension(

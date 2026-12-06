@@ -51,7 +51,7 @@ from space_map_data.extrasolar.sources.gaia import (
     GAIA_DR4,
     BestNeighbours,
 )
-from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
+from space_map_data.extrasolar.sources.galaxies import GALAXY_CLAIMS, GALAXY_LIST
 from space_map_data.extrasolar.sources.hipparcos import HIPPARCOS, HIPPARCOS_1997
 from space_map_data.extrasolar.sources.jmdc import JMDC
 from space_map_data.extrasolar.sources.literature import LITERATURE
@@ -408,6 +408,7 @@ class TestTables:
                     STAR_SYSTEMS,
                     JMDC.name,
                     GALAXY_LIST.name,
+                    GALAXY_CLAIMS.name,
                     *(c.source.name for c in galaxy_ingest.catalogues()),
                     ATNF.name,
                     MCGILL.name,

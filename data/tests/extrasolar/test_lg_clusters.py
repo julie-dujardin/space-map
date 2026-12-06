@@ -437,7 +437,7 @@ class TestHosts:
                 run,
                 True,
                 galaxy_ingest.prepare(
-                    catalogues, [], lambda families, names: no_idents()
+                    catalogues, [], lambda families, names: no_idents(), galaxies={}
                 ),
             )
             run.commit()

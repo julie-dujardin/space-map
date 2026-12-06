@@ -180,9 +180,12 @@ HOST_ERRORS = {"host_radius": ("host_radius_error",)}
 # System table.
 STAR_SYSTEMS = "star-systems"
 SYSTEM_TABLE = 3
-# The source of the galaxy list (`constants/galaxies/literature.py`). It mints
-# its galaxies in the Redshift table.
+# The sources of the galaxy list (`constants/galaxies/literature.py`): the
+# galaxies that it mints in the Redshift table, and the cited values that it
+# adds to galaxies of the catalogues, which win each group that they fill
+# (`sources/galaxies.py`).
 GALAXY_LITERATURE = "galaxy-literature"
+GALAXY_LITERATURE_CLAIMS = "galaxy-literature-claims"
 REDSHIFT_TABLE = 4
 # The galaxy catalogues (`galaxies/sources/`), in their pass order, and the
 # group catalogues, in their order of membership (`galaxies/sources/groups.py`).
@@ -1399,7 +1402,9 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # brightness sets how far away the point stays drawn (`gx` tree); g − r sets
 # the colour. Each band has its own group, as a catalogue can hold one and not
 # the others. The Milky Way's W1 and r are its absolute magnitudes at the
-# distance of its point, its g that r plus its published g − r. `w1_partial`
+# distance of its point, its g that r plus its published g − r. A paper's
+# magnitudes of a catalogued galaxy are apparent, as printed, the other band
+# of g and r from the printed g − r. `w1_partial`
 # marks a W1 that misses part of the light: HECATE's forced photometry of a
 # galaxy that it treats as a point source or whose D25
 # semi-major axis is 1′ or more, NED-LVS's AllWISE W1 of a galaxy whose
@@ -1464,7 +1469,14 @@ REDSHIFT = TableDef(
                 *_fields(pa.float32(), "w1_mag", "w1_mag_error"),
                 pa.field("w1_partial", pa.bool_()),
             ),
-            (GALAXY_LITERATURE, HECATE, NED_LVS, DESI_DR1, ALLWISE),
+            (
+                GALAXY_LITERATURE,
+                GALAXY_LITERATURE_CLAIMS,
+                HECATE,
+                NED_LVS,
+                DESI_DR1,
+                ALLWISE,
+            ),
             best_by="w1_partial",
             last_resort=(ALLWISE,),
         ),
@@ -1487,7 +1499,7 @@ REDSHIFT = TableDef(
         ColumnGroup(
             "colour",
             _fields(pa.float32(), "g_mag", "r_mag"),
-            (GALAXY_LITERATURE, HECATE, DESI_DR1),
+            (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, HECATE, DESI_DR1),
         ),
         # HECATE gives the position angle, which the LVG lacks. An isophotal
         # diameter wins over a half-light one, which measures a smaller part
@@ -1519,11 +1531,13 @@ REDSHIFT = TableDef(
         ColumnGroup(
             "morphology",
             (pa.field("morphological_type", pa.string()),),
-            (GALAXY_LITERATURE, LVG, HECATE),
+            (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, LVG, HECATE),
         ),
         # One group each: a catalogue can hold one value and not the others.
         *(
-            ColumnGroup(name, _bounded(name), (GALAXY_LITERATURE,))
+            ColumnGroup(
+                name, _bounded(name), (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS)
+            )
             for name in ("stellar_mass", "total_mass", "star_formation_rate")
         ),
     ),

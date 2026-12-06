@@ -109,6 +109,7 @@ from space_map_data.extrasolar.tables import (
     ERASS1,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
+    GALAXY_LITERATURE_CLAIMS,
     HARRIS,
     HECATE,
     HUNT_REFFERT_CLUSTERS,
@@ -261,13 +262,14 @@ def source_tier(table: TableDef) -> str:
     distance. The best source wins whatever its tier, so there is no open
     fallback."""
     tables = (table, *DISTANCE_INPUTS[table.slug])
+    papers = {GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS}
     sources = {
         s
         for t in tables
         for group in t.groups
         for s in set(group.sources) - {d.place for d in group.demoted}
     }
-    keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources - {GALAXY_LITERATURE}}
+    keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources - papers}
     tiers = [_catalogue_tier(key) for key in sorted({*keys, FLOW_CATALOGUE})]
     return skycultures.combined(OPEN, *tiers)
 

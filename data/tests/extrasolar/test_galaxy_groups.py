@@ -700,7 +700,7 @@ def ingest_groups(
         cosmicflows.cosmicflows_4_groups(membership, directories["cf4"]),
     )
     prepared = galaxy_ingest.prepare(
-        catalogues, list(items), lambda families, names: idents
+        catalogues, list(items), lambda families, names: idents, galaxies={}
     )
     with IngestRun.start(root, backup) as run:
         run.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])

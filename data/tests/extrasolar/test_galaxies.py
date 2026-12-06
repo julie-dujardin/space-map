@@ -25,6 +25,8 @@ from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.match import (
     GALAXY_KIND,
@@ -39,6 +41,7 @@ from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
     ALLWISE,
     GALAXY_LITERATURE,
+    GALAXY_LITERATURE_CLAIMS,
     GALAXY_SOURCES,
     METADATA,
     REDSHIFT,
@@ -47,6 +50,8 @@ from space_map_data.extrasolar.tables import (
 )
 from space_map_data.galaxy.geometry import R0
 from tests.extrasolar.conftest import HIP, POINT, hip_rows, id_of, table_rows
+from tests.extrasolar.test_galaxy_groups import NO_FLOW, hecate_line, write_gz
+from tests.extrasolar.test_lg_clusters import no_idents
 
 # A point that moves 10 mas/yr east, 16 years before J2016.0.
 SPIRAL = Galaxy(
@@ -113,6 +118,7 @@ class TestList:
 
     def test_its_distance_is_r0(self):
         distance = GALAXIES[MILKY_WAY].distance
+        assert distance is not None
         assert distance.value == R0
         assert (distance.lower, distance.upper) == (R0 - 34, R0 + 34)
         assert distance.references == ("gravity_2022", "gravity_2021")
@@ -131,9 +137,10 @@ class TestList:
             assert {work for works in cited for work in works} <= set(REFERENCES)
 
     def test_every_work_is_cited(self):
-        galaxy = GALAXIES[MILKY_WAY]
-        cited = [*galaxies.cited(galaxy).values()]
-        cited += [fact.references for fact in galaxies.facts(galaxy).values()]
+        cited = []
+        for galaxy in GALAXIES.values():
+            cited += [*galaxies.cited(galaxy).values()]
+            cited += [fact.references for fact in galaxies.facts(galaxy).values()]
         assert {work for works in cited for work in works} == set(REFERENCES)
 
     def test_references(self):
@@ -170,7 +177,45 @@ class TestList:
     def test_the_colour(self):
         # Licquia et al. 2015, Table 1: 0M_r − 5 log h −21.00, 5 log 0.7 =
         # −0.77, and 0(g − r) 0.682.
-        assert GALAXIES[MILKY_WAY].colour == Colour(-21.77, 0.682, ("licquia_2015",))
+        colour = GALAXIES[MILKY_WAY].colour
+        assert colour == Colour(0.682, ("licquia_2015",), r=-21.77)
+        assert colour.magnitudes() == pytest.approx((-21.77 + 0.682, -21.77))
+
+    def test_m31_takes_its_colour_from_tempel_2011(self):
+        # Tempel et al. 2011, Table 2, the visible row: g 3.86, g − r 0.80.
+        m31 = GALAXIES["m31"]
+        assert (m31.pgc, m31.qid, m31.position, m31.distance) == (
+            2557,
+            None,
+            None,
+            None,
+        )
+        assert m31.colour == Colour(0.80, ("tempel_2011",), g=3.86)
+        assert m31.colour.magnitudes() == pytest.approx((3.86, 3.06))
+        assert galaxies.cited(m31) == {"colour": ("tempel_2011",)}
+
+    @pytest.mark.parametrize(
+        "given",
+        [
+            {"position": BARE.position},
+            {"distance": BARE.distance},
+            {"qid": "Q1"},
+            {"parent": LOCAL_GROUP},
+            {"holds_sun": True},
+        ],
+    )
+    def test_the_catalogues_place_a_claimed_galaxy(self, given):
+        with pytest.raises(ValueError, match="the catalogues place PGC 7"):
+            Galaxy(**({"name": "Claimed", "qid": None, "pgc": 7} | given))
+
+    def test_a_placed_galaxy_needs_a_point_and_a_distance(self):
+        with pytest.raises(ValueError, match="needs a point and a distance"):
+            Galaxy("Nowhere", None, BARE.position)
+
+    @pytest.mark.parametrize("bands", [{}, {"g": 12.0, "r": 11.0}])
+    def test_a_colour_gives_one_of_g_and_r(self, bands):
+        with pytest.raises(ValueError, match="one of g and r"):
+            Galaxy("Claimed", None, pgc=7, colour=Colour(0.8, ("paper",), **bands))
 
     def test_the_mean_mass_of_a_star(self):
         # Chabrier 2003, Table 3: 0.047 M☉ pc⁻³ over 0.141 pc⁻³.
@@ -261,12 +306,27 @@ class TestTable:
         for group in REDSHIFT.groups:
             places = {demotion.place for demotion in group.demoted}
             fed = set(group.sources) - places
-            assert fed <= {GALAXY_LITERATURE, *GALAXY_SOURCES, ALLWISE}
+            assert fed <= {
+                GALAXY_LITERATURE,
+                GALAXY_LITERATURE_CLAIMS,
+                *GALAXY_SOURCES,
+                ALLWISE,
+            }
             assert names[names.index(group.names[-1]) + 1] == group.source_column
 
     def test_the_source_fills_every_group_of_its_name(self):
         fed = {g.name for g in REDSHIFT.groups if GALAXY_LITERATURE in g.sources}
         assert set(galaxies.GROUP_FIELDS) == fed
+
+    def test_a_cited_value_of_a_catalogued_galaxy_wins_but_places_nothing(self):
+        claimed = {
+            g.name: g.sources[:2]
+            for g in REDSHIFT.groups
+            if GALAXY_LITERATURE_CLAIMS in g.sources
+        }
+        assert set(claimed) == set(galaxies.GROUP_FIELDS) - {"position", "distance"}
+        assert set(claimed.values()) == {(GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS)}
+        assert not any(GALAXY_LITERATURE_CLAIMS in g.sources for g in METADATA.groups)
 
 
 class TestKind:
@@ -376,6 +436,149 @@ class TestRows:
             ("Q7", "Star"),
             ("Q42", None),
         ]
+
+
+# Adds a colour and a type to the catalogued galaxy PGC 300.
+CLAIMED = Galaxy(
+    "Claimed",
+    None,
+    pgc=300,
+    morphological_type=Text("Sb", ("type_paper",)),
+    colour=Colour(0.8, ("colour_paper",), g=12.0),
+)
+
+
+class TestClaimRows:
+    """The rows of an entry that adds values to a catalogued galaxy."""
+
+    def test_values(self):
+        (row,) = galaxies.claim_rows(
+            {300: (10.0, 5.0)}, {"claimed": CLAIMED}
+        ).to_pylist()
+        assert (row["catalogue_id"], row["mint"]) == ("claimed", False)
+        assert (row["match_ra"], row["match_dec"]) == (10.0, 5.0)
+        assert row["claims"] == [
+            {"catalogue": "pgc", "release": "leda", "catalogue_id": "300"}
+        ]
+        # Apparent, as printed: r is g less the printed g − r.
+        assert (row["g_mag"], row["r_mag"]) == pytest.approx((12.0, 11.2))
+        assert row["morphological_type"] == "Sb" and row["w1_mag"] is None
+        assert "distance" not in row and "name" not in row
+
+    def test_the_placed_galaxies_are_rows_of_the_other_pass(self):
+        both = {**LIST, "claimed": CLAIMED}
+        assert galaxies.engine_rows(both).column("catalogue_id").to_pylist() == [
+            "spiral",
+            "bare",
+        ]
+        rows = galaxies.claim_rows({300: (10.0, 5.0)}, both)
+        assert rows.column("catalogue_id").to_pylist() == ["claimed"]
+        assert galaxies.claim_rows({}, LIST).num_rows == 0
+
+    def test_a_number_that_no_catalogue_row_has_is_refused(self):
+        with pytest.raises(galaxies.UnheldClaim, match="claimed claims PGC 300"):
+            galaxies.claim_rows({301: (10.0, 5.0)}, {"claimed": CLAIMED})
+
+    def test_two_entries_of_one_number_are_refused(self):
+        with pytest.raises(ValueError, match="claims PGC 300 twice: one and two"):
+            galaxies.claimed({"one": CLAIMED, "two": CLAIMED})
+
+
+def ingest_hecate(root, backup, directory, listed) -> tuple[int, pa.Table]:
+    """Ingest the HECATE galaxies of `directory` after the galaxy list, with
+    the entries `listed` that claim a PGC number. Gives the ID of PGC 300 and
+    the Redshift rows."""
+    hecate = Hecate(directory)
+    prepared = galaxy_ingest.prepare(
+        (hecate,), [], lambda families, names: no_idents(), galaxies=listed
+    )
+    with IngestRun.start(root, backup) as run:
+        run.add(GALAXY_LIST, [galaxies.engine_rows()])
+        tree = galaxy_ingest.add_passes(run, True, prepared)
+        tree.flow = lambda: NO_FLOW
+        run.commit()
+    return id_of(root, hecate.source, 300), table_rows(root, REDSHIFT.slug)
+
+
+class TestClaimIngest:
+    """An entry with a PGC number adds its values to the catalogues' galaxy
+    of that number and mints nothing."""
+
+    @pytest.fixture
+    def directory(self, tmp_path):
+        write_gz(
+            tmp_path / "hecate.dat.gz",
+            [
+                hecate_line(300, 10.0, 5.0, 1000.0, g=13.0, r=12.5, t=1.0),
+                hecate_line(301, 20.0, 5.0, 1000.0, g=14.0, r=13.6),
+            ],
+        )
+        return tmp_path
+
+    def row_of(self, rows: pa.Table, id_: int) -> dict:
+        (row,) = [row for row in rows.to_pylist() if row["id"] == id_]
+        return row
+
+    def test_a_galaxy_that_the_catalogues_mint_in_the_same_ingest(
+        self, root, backup, directory
+    ):
+        id_, rows = ingest_hecate(root, backup, directory, {"claimed": CLAIMED})
+        # The Milky Way and the two HECATE galaxies: none more.
+        assert rows.num_rows == 3
+        row = self.row_of(rows, id_)
+        assert (row["g_mag"], row["r_mag"]) == pytest.approx((12.0, 11.2))
+        assert row["colour_source"] == GALAXY_LITERATURE_CLAIMS
+        assert (row["morphological_type"], row["morphology_source"]) == (
+            "Sb",
+            GALAXY_LITERATURE_CLAIMS,
+        )
+        # The catalogue's values stay where the entry gives none.
+        assert row["position_source"] == "hecate"
+        other = self.row_of(rows, id_of(root, Hecate(directory).source, 301))
+        assert other["colour_source"] == "hecate"
+        meta = {r["id"]: r for r in table_rows(root, "metadata").to_pylist()}
+        assert {
+            "catalogue": "galaxy",
+            "release": "claim",
+            "catalogue_id": "claimed",
+        } in (meta[id_]["cross_ids"])
+        assert meta[id_]["object"]
+
+    def test_a_galaxy_of_the_registry(self, root, backup, directory):
+        first, _ = ingest_hecate(root, backup, directory, {})
+        id_, rows = ingest_hecate(root, backup, directory, {"claimed": CLAIMED})
+        assert id_ == first and rows.num_rows == 3
+        assert self.row_of(rows, id_)["colour_source"] == GALAXY_LITERATURE_CLAIMS
+        assert Registry(root).lookup("galaxy", "claim", ["claimed"])[0] == id_
+
+    def test_a_removed_entry_leaves_the_galaxy_and_its_id(
+        self, root, backup, directory
+    ):
+        first, _ = ingest_hecate(root, backup, directory, {"claimed": CLAIMED})
+        id_, rows = ingest_hecate(root, backup, directory, {})
+        assert id_ == first and rows.num_rows == 3
+        assert self.row_of(rows, id_)["colour_source"] == "hecate"
+        assert Registry(root).lookup("galaxy", "claim", ["claimed"])[0] == 0
+
+    def test_a_number_that_no_catalogue_holds_is_refused(self, directory):
+        unheld = replace(CLAIMED, pgc=999)
+        with pytest.raises(galaxies.UnheldClaim, match="claims PGC 999"):
+            galaxy_ingest.prepare(
+                (Hecate(directory),),
+                [],
+                lambda families, names: no_idents(),
+                galaxies={"claimed": unheld},
+            )
+
+    def test_a_claim_that_reaches_no_galaxy_fails_the_ingest(self, root, backup):
+        rows = galaxies.claim_rows({300: (10.0, 5.0)}, {"claimed": CLAIMED})
+        with (
+            IngestRun.start(root, backup) as run,
+            pytest.raises(galaxies.UnheldClaim, match="claimed reach no galaxy"),
+        ):
+            run.add(GALAXY_LIST, [galaxies.engine_rows()])
+            galaxies.add_claims(run, rows, True)
+        assert Registry(root).last_ingest == 0
 
 
 class TestIngest:

@@ -538,7 +538,10 @@ class TestRegionIndex:
     def test_prepare_keeps_the_rows_on_disk(self, tmp_path):
         path = desi_file(tmp_path / "zall.fits", [{}, {"TARGET_DEC": OTHER_DEC}])
         prepared = galaxy_ingest.prepare(
-            [Desi(path, scratch=tmp_path)], [], lambda families, names: fake_idents()
+            [Desi(path, scratch=tmp_path)],
+            [],
+            lambda families, names: fake_idents(),
+            galaxies={},
         )
         (batches,) = prepared.batches
         assert isinstance(batches, RegionBatches)
