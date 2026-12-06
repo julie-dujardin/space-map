@@ -73,8 +73,8 @@ const CONTRAST = 0.75;
 /** Core brightness of a star at the limit, before the fade. */
 const CORE_AT_LIMIT = 0.06;
 /** Dot diameter (CSS px) of every star whose core is not yet full. */
-const DOT_PX = 2.5;
-const MAX_DOT_PX = 14;
+export const DOT_PX = 2.5;
+export const MAX_DOT_PX = 14;
 /** Angular half-light radius (radians) of a cluster under which its point
  *  draws whole, and over which it draws nothing. */
 export const CLUSTER_WHOLE_RAD = (0.1 * Math.PI) / 180;

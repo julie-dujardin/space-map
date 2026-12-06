@@ -107,7 +107,17 @@ import {
 	targetLimitMag,
 	starsTakeSky
 } from './band';
+import { blueshift } from '#lib/scene/black-hole/blueshift.ts';
 import { galaxyColours, photosphereColour, starColours } from './colour';
+import {
+	disposeStarGrid,
+	lensSurfaceMaterial,
+	MIN_IMAGE_PX,
+	setSurfaceLens,
+	starGridGeometry,
+	surfaceLensUniforms,
+	type SurfaceLensUniforms
+} from './lens-surface';
 import {
 	FOCUS_FLOOR_MAG,
 	NO_FLOOR,
@@ -116,6 +126,14 @@ import {
 	starUniforms,
 	type StarUniforms
 } from './material';
+import {
+	lensStarShader,
+	pixelAngle,
+	StarLensing,
+	type NodeLensing,
+	type StarImage,
+	type StarLens
+} from './lens';
 import { adoptedPlace } from './record';
 import type { PickDraw } from '#lib/scene/interaction/gpu-pick.ts';
 import type { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
@@ -181,6 +199,12 @@ const NO_MAGNITUDE = 99;
 const DUST_RAYS_MS = 2;
 /** First of the transparent objects, because the stars are behind everything. */
 export const STAR_RENDER_ORDER = -1;
+/** Under the star points: a fading photosphere is transparent, and its point
+ *  draws over it. */
+const PHOTOSPHERE_RENDER_ORDER = STAR_RENDER_ORDER - 1;
+/** A black hole's shadow, under the photospheres: a star in front of the hole
+ *  draws over it. */
+export const HOLE_RENDER_ORDER = PHOTOSPHERE_RENDER_ORDER - 1;
 /** Pick ranges: a node's rows, by tree, and the point of each exact star. */
 const NODE_PICK_PREFIX = 'star:';
 const EXACT_PICK_PREFIX = 'star-exact:';
@@ -221,6 +245,16 @@ interface Loaded {
 interface PickRange {
 	base: number;
 	material: ShaderMaterial | null;
+	/** The draw material that `material` was made from. */
+	draw: ShaderMaterial | null;
+}
+
+/** A drawn node's materials under a lens. Its points draw `plain` or `primary`. */
+interface NodeLens {
+	plain: ShaderMaterial;
+	primary: ShaderMaterial;
+	/** The secondary images, made when the node first comes near the hole. */
+	second: Points | null;
 }
 
 /** An object a click picked: an exact star, or a row of a drawn node. */
@@ -231,10 +265,33 @@ export type PickedStar = { id: number } | { tree: string; node: string; row: num
 interface ExactStar {
 	star: StarAnchor;
 	points: Points;
-	surface: Mesh<SphereGeometry, ShaderMaterial> | null;
+	surface: Mesh<BufferGeometry, ShaderMaterial> | null;
 	pick: PickRange | null;
 	dust: DustShift;
 	walk: TreeWalk | null;
+	/** Its materials under a lens, kept while it is exact. */
+	lens: ExactLens | null;
+}
+
+/** What an exact star's point and photosphere draw with, plain and under a lens. */
+interface ExactLens {
+	point: PointLens;
+	surface: {
+		plain: ShaderMaterial;
+		sphere: BufferGeometry;
+		uniforms: SurfaceLensUniforms;
+		lensed: ShaderMaterial;
+		/** The secondary image, made when the tier first asks for it. */
+		second: Mesh<BufferGeometry, ShaderMaterial> | null;
+		/** How much wider than the star its image is this frame: 1 with no lens. */
+		stretch: number;
+	} | null;
+}
+
+/** A star point's material, and the one that draws its primary image. */
+interface PointLens {
+	plain: ShaderMaterial;
+	primary: ShaderMaterial;
 }
 
 /** A change of dust column from CPU rays, and the origin it is for. */
@@ -276,6 +333,8 @@ interface StarNode {
 	pick: PickRange | null;
 	ids: { column: Float64Array; bytes: number } | null;
 	dust: NodeDust;
+	/** Set while a lens reaches the drawn node. */
+	lens: NodeLens | null;
 }
 
 /** Whether the stars can draw. `unknown` until the tree's metadata is in. */
@@ -316,6 +375,10 @@ export interface StarfieldStats {
 }
 
 const _view = new Vector3();
+const _eye = new Vector3();
+const _star = new Vector3();
+const _axis = new Vector3();
+const _lensing: NodeLensing = { lensed: false, second: false, reach: 0 };
 
 /** The Sun in tree coordinates. */
 const SUN_TREE: Vec3 = [0, 0, 0];
@@ -325,6 +388,26 @@ function shiftPoint(dust: StarDust, state: DustShift, at: Vec3): void {
 	if (state.epoch === dust.epoch) return;
 	state.shift = dust.pointShift(at);
 	state.epoch = dust.epoch;
+}
+
+/** The pick material of `range` for the points that draw with `draw`, made
+ *  again when `draw` changed. Points that draw `primary`, their lensed
+ *  material, are picked where their primary images are. */
+function pickMaterial(
+	range: PickRange,
+	draw: ShaderMaterial,
+	primary: ShaderMaterial | undefined
+): ShaderMaterial {
+	if (range.draw !== draw) {
+		range.material?.dispose();
+		range.material = null;
+		range.draw = draw;
+	}
+	if (!range.material) {
+		range.material = makeStarPickMaterial(draw, range.base);
+		if (draw === primary) lensStarShader(range.material, 'primary');
+	}
+	return range.material;
 }
 
 /** A tree's exposure in a frame: the walk's target limit, and the glow's
@@ -347,6 +430,12 @@ interface WalkHost {
 	exactStars(): Iterable<ExactStar>;
 	/** A walk found the row of an exact galaxy or star cluster. */
 	foundRow(exact: ExactStar, walk: TreeWalk, node: StarNode, row: number): void;
+	/** The frame's lens; null while it moves no star by a share of a pixel. */
+	lensing(): StarLensing | null;
+	/** A lensed material for star points: the uniforms of its `plain` one, and the lens's. */
+	lensMaterial(plain: ShaderMaterial, image: StarImage): ShaderMaterial;
+	/** Dispose a lensed material, unless it holds its program for the next one. */
+	dropLensMaterial(material: ShaderMaterial): void;
 }
 
 /**
@@ -452,13 +541,11 @@ class TreeWalk {
 			if (!this.group.visible || !points?.visible || !node.data) continue;
 			node.pick ??= {
 				base: this.host.pickRegistry.allocateRows(this.pickGroup(node), node.data.container.rows),
-				material: null
+				material: null,
+				draw: null
 			};
-			node.pick.material ??= makeStarPickMaterial(
-				points.material as ShaderMaterial,
-				node.pick.base
-			);
-			out.push({ points, material: node.pick.material });
+			const draw = points.material as ShaderMaterial;
+			out.push({ points, material: pickMaterial(node.pick, draw, node.lens?.primary) });
 		}
 	}
 
@@ -837,9 +924,52 @@ class TreeWalk {
 			}
 			const points = node.points!;
 			(points.material as ShaderMaterial).uniforms.uFade.value = node.fade;
-			points.visible = view.sees(node, focus, this.scale);
+			points.visible = this.placeUnderLens(node, view, focus);
 		}
 		return added;
+	}
+
+	/** Give a drawn node the programs that its place about the lens asks for.
+	 *  Returns whether the node can show in the view. */
+	private placeUnderLens(node: StarNode, view: ViewCone, focus: Vec3): boolean {
+		const at = view.centre(node, focus, this.scale);
+		const radius = node.half * Math.sqrt(3) * PC_SCENE * this.scale;
+		const lensing = this.host.lensing();
+		if (!lensing) {
+			if (node.lens) this.dropLens(node);
+			return view.sees(at, radius);
+		}
+		const how = lensing.node(at, radius, _lensing);
+		// A node that leaves the lens keeps its materials while the lens is on.
+		if (!node.lens && !how.lensed && !how.second) return view.sees(at, radius);
+		const points = node.points!;
+		const lens = (node.lens ??= {
+			plain: points.material as ShaderMaterial,
+			primary: this.host.lensMaterial(points.material as ShaderMaterial, 'primary'),
+			second: null
+		});
+		points.material = how.lensed ? lens.primary : lens.plain;
+		if (how.second && !lens.second) {
+			lens.second = new Points(points.geometry, this.host.lensMaterial(lens.plain, 'secondary'));
+			lens.second.matrix.copy(points.matrix);
+			lens.second.matrixAutoUpdate = false;
+			lens.second.frustumCulled = false;
+			lens.second.renderOrder = STAR_RENDER_ORDER;
+			this.group.add(lens.second);
+		}
+		if (lens.second) lens.second.visible = how.second;
+		return how.reach === Infinity || view.sees(at, radius + how.reach);
+	}
+
+	private dropLens(node: StarNode): void {
+		const lens = node.lens!;
+		node.points!.material = lens.plain;
+		this.host.dropLensMaterial(lens.primary);
+		if (lens.second) {
+			lens.second.removeFromParent();
+			this.host.dropLensMaterial(lens.second.material as ShaderMaterial);
+		}
+		node.lens = null;
 	}
 
 	private draw(node: StarNode): void {
@@ -945,6 +1075,7 @@ class TreeWalk {
 	private undraw(node: StarNode): void {
 		const points = node.points;
 		if (!points) return;
+		if (node.lens) this.dropLens(node);
 		points.removeFromParent();
 		(points.material as ShaderMaterial).dispose();
 		// It holds the uniforms of the material that went; a redraw makes both again.
@@ -996,6 +1127,7 @@ class TreeWalk {
 			hidden: new Map(),
 			home: undefined,
 			pick: null,
+			lens: null,
 			ids: null,
 			dust: { sample: null, shift: 0, epoch: -1 }
 		};
@@ -1018,6 +1150,8 @@ export class StarfieldSystem {
 	private mw: TreeWalk | null = null;
 	private gx: TreeWalk | null = null;
 	private readonly exactGain = { value: 0 };
+	/** The uniforms of a point that draws as an exact star does. */
+	readonly pointUniforms: StarUniforms = { ...this.uniforms, uGain: this.exactGain };
 	private credits: ExtrasolarCredit[] = [];
 	private galaxyCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
 	private dustCredits: readonly ExtrasolarCredit[] = NO_CREDITS;
@@ -1074,6 +1208,15 @@ export class StarfieldSystem {
 	private readonly dustQueue: StarNode[] = [];
 	/** The Sun's point, seen from the origin in use. */
 	private readonly sunDust: DustShift = { shift: 0, epoch: -1 };
+	private lens: StarLens | null = null;
+	private readonly lensing = new StarLensing();
+	/** The lens moves a star of this frame by a share of a pixel or more. */
+	private lensed = false;
+	/** The first material drawn with each lensed program. It holds the
+	 *  program while no node does: a compile is a hitch. */
+	private readonly lensKept: Partial<Record<StarImage, ShaderMaterial>> = {};
+	/** The local star's point under the lens. */
+	private localLens: (PointLens & { points: Points }) | null = null;
 	private readonly host: WalkHost;
 
 	constructor(
@@ -1107,8 +1250,24 @@ export class StarfieldSystem {
 				this.cachedBytes += bytes;
 			},
 			exactStars: () => this.exact.values(),
-			foundRow: (exact, walk, node, row) => this.adoptRow(exact, walk, node, row)
+			foundRow: (exact, walk, node, row) => this.adoptRow(exact, walk, node, row),
+			lensing: () => (this.lensed ? this.lensing : null),
+			lensMaterial: (plain, image) => this.lensMaterial(plain, image),
+			dropLensMaterial: (material) => this.dropLensMaterial(material)
 		};
+	}
+
+	/**
+	 * The black hole that lenses the stars, or null for none. Each frame, the
+	 * nodes of every tree that it moves by a share of a pixel draw with the
+	 * lensed programs: every row at its primary image, with the image's flux
+	 * and the static observer's blueshift, and near the hole the secondary
+	 * images too. An exact star's point and the local star's draw their
+	 * primary image. A photosphere draws both (`lens-surface.ts`).
+	 */
+	setLens(lens: StarLens | null): void {
+		this.lens = lens;
+		this.onChange();
 	}
 
 	setBudget(budget: StarfieldBudget): void {
@@ -1147,6 +1306,7 @@ export class StarfieldSystem {
 		}
 		const floored = new Set(stars.map((star) => star.id));
 		for (const [id, { points }] of this.exact) {
+			// The plain and the lensed material share it.
 			const { uFloor } = (points.material as ShaderMaterial).uniforms;
 			uFloor.value = floored.has(id) ? FOCUS_FLOOR_MAG : NO_FLOOR;
 		}
@@ -1171,10 +1331,18 @@ export class StarfieldSystem {
 			surface.updateMatrix();
 			surface.matrixAutoUpdate = false;
 			surface.visible = false;
-			surface.renderOrder = STAR_RENDER_ORDER - 1;
+			surface.renderOrder = PHOTOSPHERE_RENDER_ORDER;
 			this.exactGroup.add(surface);
 		}
-		return { star, points, surface, pick: null, dust: { shift: 0, epoch: -1 }, walk: null };
+		return {
+			star,
+			points,
+			surface,
+			pick: null,
+			dust: { shift: 0, epoch: -1 },
+			walk: null,
+			lens: null
+		};
 	}
 
 	/** A walk found the row of an exact galaxy or star cluster: its point
@@ -1190,12 +1358,16 @@ export class StarfieldSystem {
 			to.needsUpdate = true;
 		}
 		if (exact.walk !== walk) {
-			const old = point.material as ShaderMaterial;
+			const old = exact.lens?.point.plain ?? (point.material as ShaderMaterial);
 			const material = this.exactMaterial(walk.uniforms);
 			material.uniforms.uFloor.value = old.uniforms.uFloor.value;
 			(material.uniforms.uStarBase.value as Vector3).copy(old.uniforms.uStarBase.value);
 			point.material = material;
 			old.dispose();
+			if (exact.lens) {
+				this.dropLensMaterial(exact.lens.point.primary);
+				exact.lens.point = this.pointLens(material);
+			}
 			exact.pick?.material?.dispose();
 			if (exact.pick) exact.pick.material = null;
 			exact.dust.shift = 0;
@@ -1206,14 +1378,19 @@ export class StarfieldSystem {
 	}
 
 	private dropExact(exact: ExactStar): void {
+		const lens = exact.lens;
 		if (exact.surface) {
 			exact.surface.removeFromParent();
-			exact.surface.geometry.dispose();
-			exact.surface.material.dispose();
+			(lens?.surface?.sphere ?? exact.surface.geometry).dispose();
+			(lens?.surface?.plain ?? exact.surface.material).dispose();
+			lens?.surface?.lensed.dispose();
+			lens?.surface?.second?.removeFromParent();
+			lens?.surface?.second?.material.dispose();
 		}
 		exact.points.removeFromParent();
 		exact.points.geometry.dispose();
-		(exact.points.material as ShaderMaterial).dispose();
+		(lens?.point.plain ?? (exact.points.material as ShaderMaterial)).dispose();
+		if (lens) this.dropLensMaterial(lens.point.primary);
 		if (exact.pick) {
 			exact.pick.material?.dispose();
 			this.pickRegistry.release(EXACT_PICK_PREFIX + exact.star.id);
@@ -1260,13 +1437,12 @@ export class StarfieldSystem {
 			if (!this.exactGroup.visible || !exact.points.visible) continue;
 			exact.pick ??= {
 				base: this.pickRegistry.allocateRows(EXACT_PICK_PREFIX + exact.star.id, 1),
-				material: null
+				material: null,
+				draw: null
 			};
-			exact.pick.material ??= makeStarPickMaterial(
-				exact.points.material as ShaderMaterial,
-				exact.pick.base
-			);
-			out.push({ points: exact.points, material: exact.pick.material });
+			const draw = exact.points.material as ShaderMaterial;
+			const material = pickMaterial(exact.pick, draw, exact.lens?.point.primary);
+			out.push({ points: exact.points, material });
 		}
 		return out;
 	}
@@ -1357,6 +1533,12 @@ export class StarfieldSystem {
 		}
 		uniforms.uFloor.value = focused ? FOCUS_FLOOR_MAG : NO_FLOOR;
 		uniforms.uDustNode.value = this.sunDust.shift * (this.dust?.share ?? 0);
+		if (this.localLens?.points !== points) {
+			if (!this.lensed) return;
+			this.dropLocalLens();
+			this.localLens = { points, ...this.pointLens(points.material as ShaderMaterial) };
+		}
+		points.material = this.lensed ? this.localLens.primary : this.localLens.plain;
 	}
 
 	/** Whether the stars can draw, so that the camera may leave the solar system. */
@@ -1465,8 +1647,12 @@ export class StarfieldSystem {
 		if (this.homeLookup !== null && !this.retries.waiting(HOME)) {
 			void this.findHome(this.homeLookup);
 		}
+		this.lensed =
+			this.lens !== null && this.lensing.frame(this.lens, camera, viewportHeight, pixelRatio);
+		const pixel = pixelAngle(camera, viewportHeight) / pixelRatio;
 		for (const exact of this.exact.values()) {
 			this.moveExact(exact);
+			this.lensExact(exact, camera, focus, pixel);
 			this.updateSurface(exact, camera, focus, viewportHeight);
 		}
 
@@ -1683,6 +1869,63 @@ export class StarfieldSystem {
 		surface.updateMatrix();
 	}
 
+	/** Give an exact star what it draws with under this frame's lens. `pixel`:
+	 *  the angle of a device pixel. */
+	private lensExact(exact: ExactStar, camera: PerspectiveCamera, focus: Vec3, pixel: number): void {
+		const { star, points, surface } = exact;
+		if (!this.lensed) {
+			if (!exact.lens) return;
+			points.material = exact.lens.point.plain;
+			if (!surface || !exact.lens.surface) return;
+			surface.material = exact.lens.surface.plain;
+			surface.geometry = exact.lens.surface.sphere;
+			surface.frustumCulled = true;
+			exact.lens.surface.stretch = 1;
+			return;
+		}
+		const lens = (exact.lens ??= {
+			point: this.pointLens(points.material as ShaderMaterial),
+			surface: surface && this.surfaceLens(surface)
+		});
+		points.material = lens.point.primary;
+		const at = star.drawnAt ?? star.scene;
+		if (!surface || !lens.surface || !at || star.radiusKm === null) return;
+		const { plain, lensed, uniforms } = lens.surface;
+		surface.material = lensed;
+		surface.geometry = starGridGeometry();
+		// The image is not where the sphere is.
+		surface.frustumCulled = false;
+		if (this.lens!.secondImages && !lens.surface.second) {
+			const second = new Mesh(
+				surface.geometry,
+				lensSurfaceMaterial(plain, this.lensing.uniforms, uniforms, 'secondary')
+			);
+			second.name = 'star-photosphere-second';
+			second.matrixAutoUpdate = false;
+			second.frustumCulled = false;
+			second.renderOrder = PHOTOSPHERE_RENDER_ORDER;
+			this.exactGroup.add(second);
+			lens.surface.second = second;
+		}
+		if (lens.surface.second) lens.surface.second.geometry = surface.geometry;
+		camera.getWorldPosition(_eye);
+		_star.set(at[0] - focus[0], at[1] - focus[1], at[2] - focus[2]).sub(_eye);
+		_axis.copy(this.lens!.position).sub(_eye).normalize();
+		const radius = kmToScene(star.radiusKm);
+		setSurfaceLens(uniforms, _star, _axis, radius);
+		const range = _star.length();
+		const { uLensU, uLensRange, uLensShift } = this.lensing.uniforms;
+		const reach = Math.min(Math.max(1 - uLensRange.value / range, 0), 1);
+		const ring = Math.sqrt(2 * uLensU.value * reach);
+		uniforms.uLensThin.value = MIN_IMAGE_PX * pixel;
+		const seen = blueshift((plain.uniforms.uColor.value as Vector3).toArray(), uLensShift.value);
+		uniforms.uColor.value.fromArray(seen.rgb).multiplyScalar(seen.gain);
+		// The point lens stretches the image about the hole by image angle over source angle.
+		const beta = _star.angleTo(_axis);
+		const image = 0.5 * (beta + Math.hypot(beta, 2 * ring));
+		lens.surface.stretch = Math.max(image / Math.max(beta, radius / range), 1);
+	}
+
 	private updateSurface(
 		exact: ExactStar,
 		camera: PerspectiveCamera,
@@ -1703,13 +1946,21 @@ export class StarfieldSystem {
 			at[1] - focus[1] - camera.position.y,
 			at[2] - focus[2] - camera.position.z
 		);
+		// A star too small for a disc can have an image wide enough for one.
 		const radiusPx =
-			((kmToScene(star.radiusKm) / distance) *
-				camera.projectionMatrix.elements[5] *
-				viewportHeight) /
+			((exact.lens?.surface?.stretch ?? 1) *
+				((kmToScene(star.radiusKm) / distance) *
+					camera.projectionMatrix.elements[5] *
+					viewportHeight)) /
 			2;
 		const share = updateStarTransition(surface.material, null, point, radiusPx);
 		surface.visible = share > 0;
+		const second = exact.lens?.surface?.second;
+		if (second) {
+			second.visible = surface.visible && this.lensed && this.lens!.secondImages;
+			second.material.transparent = surface.material.transparent;
+			second.material.depthWrite = surface.material.depthWrite;
+		}
 		surface.material.uniforms.uGain.value = this.exactGain.value;
 		surface.material.uniforms.uFade.value *= light;
 		fade.value *= light;
@@ -1721,6 +1972,11 @@ export class StarfieldSystem {
 		this.setExactStars([]);
 		for (const walk of this.walks) walk.dispose();
 		this.walks.length = 0;
+		if (this.localLens) this.localLens.points.material = this.localLens.plain;
+		this.dropLocalLens();
+		this.lensKept.primary?.dispose();
+		this.lensKept.secondary?.dispose();
+		disposeStarGrid();
 		this.glow?.dispose();
 		this.dust?.dispose();
 		this.group.removeFromParent();
@@ -1857,6 +2113,45 @@ export class StarfieldSystem {
 		this.onChange();
 	}
 
+	private dropLocalLens(): void {
+		if (this.localLens) this.dropLensMaterial(this.localLens.primary);
+		this.localLens = null;
+	}
+
+	/** The materials of a photosphere, plain and under a lens. */
+	private surfaceLens(surface: Mesh<BufferGeometry, ShaderMaterial>): ExactLens['surface'] {
+		const uniforms = surfaceLensUniforms();
+		return {
+			plain: surface.material,
+			sphere: surface.geometry,
+			uniforms,
+			lensed: lensSurfaceMaterial(surface.material, this.lensing.uniforms, uniforms, 'primary'),
+			second: null,
+			stretch: 1
+		};
+	}
+
+	private pointLens(plain: ShaderMaterial): PointLens {
+		return { plain, primary: this.lensMaterial(plain, 'primary') };
+	}
+
+	private lensMaterial(plain: ShaderMaterial, image: StarImage): ShaderMaterial {
+		const material = makeStarMaterial(this.uniforms);
+		material.uniforms = { ...plain.uniforms, ...this.lensing.uniforms };
+		lensStarShader(material, image);
+		// A material has its program from its first draw.
+		material.onBeforeRender = () => {
+			this.lensKept[image] ??= material;
+		};
+		return material;
+	}
+
+	private dropLensMaterial(material: ShaderMaterial): void {
+		if (material !== this.lensKept.primary && material !== this.lensKept.secondary) {
+			material.dispose();
+		}
+	}
+
 	private exactMaterial(uniforms: StarUniforms): ShaderMaterial {
 		const material = makeStarMaterial({ ...uniforms, uGain: this.exactGain }, FOCUS_FLOOR_MAG);
 		material.uniforms.uFade.value = 1;
@@ -1983,18 +2278,21 @@ class ViewCone {
 		this.inverse = camera.matrixWorldInverse;
 	}
 
-	/** Whether the bounding sphere of a node's box meets the view, in a tree
-	 *  of `scale` parsecs to the unit. */
-	sees(node: StarNode, focus: Vec3, scale: number): boolean {
+	/** The centre of a node's box on view axes, scene units, in a tree of
+	 *  `scale` parsecs to the unit. The vector is reused. */
+	centre(node: StarNode, focus: Vec3, scale: number): Vector3 {
 		const [cx, cy, cz] = node.centre;
 		const at = treeToScene(cx, cy, cz, _view, scale);
-		_view.set(at.x - focus[0], at.y - focus[1], at.z - focus[2]).applyMatrix4(this.inverse);
-		const r = node.half * Math.sqrt(3) * PC_SCENE * scale;
-		const depth = -_view.z;
+		return _view.set(at.x - focus[0], at.y - focus[1], at.z - focus[2]).applyMatrix4(this.inverse);
+	}
+
+	/** Whether the sphere of radius `r` about `at` (view axes) meets the view. */
+	sees(at: Vector3, r: number): boolean {
+		const depth = -at.z;
 		if (depth < -r) return false;
 		// Distance from the centre to each side plane, along its normal.
-		const sideX = (Math.abs(_view.x) - depth * this.tanX) / Math.hypot(1, this.tanX);
-		const sideY = (Math.abs(_view.y) - depth * this.tanY) / Math.hypot(1, this.tanY);
+		const sideX = (Math.abs(at.x) - depth * this.tanX) / Math.hypot(1, this.tanX);
+		const sideY = (Math.abs(at.y) - depth * this.tanY) / Math.hypot(1, this.tanY);
 		return sideX <= r && sideY <= r;
 	}
 }
