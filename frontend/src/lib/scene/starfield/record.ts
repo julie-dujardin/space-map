@@ -8,6 +8,7 @@
 
 import { starDistance, type MetadataRow, type TableRow } from '#lib/fetch/extrasolar/lookup.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
+import type { PrintedAge } from '#lib/format/age.ts';
 import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { bpRpFromTeff } from './colour';
 import { icrsToTree, treeToScene, type Vec3 } from './tree';
@@ -57,21 +58,31 @@ export interface StarMass {
 	source: StarMassSource;
 }
 
-/** Whether FLAME's digit C marks the run's mass as under 0.5 M☉, outside
- *  FLAME's validity. In DR4 every mass under 0.5 M☉ has C 2 or 3, and no
+/** Whether FLAME's digit C marks the run's mass as under 0.5 M☉, where "one
+ *  should be aware that ages are very uncertain" (Gaia DR4 documentation,
+ *  Sect. 16.3.5.7). In DR4 every mass under 0.5 M☉ has C 2 or 3, and no
  *  other mass has. */
-function flameOutsideValidity(row: TableRow, run: FlameRun): boolean {
+export function flameLowMass(row: TableRow, run: FlameRun): boolean {
 	const c = row.text(`flags_flame${run}`)?.[2];
 	return c === '2' || c === '3';
 }
 
-/** FLAME's runs, the photometric one first, a run outside its validity
- *  after the other. The flag digits drop nothing, as "a non-zero flag does
- *  not mean that the result is bad or should be discarded" (Gaia DR4
- *  documentation, Sect. 16.3.5.7). */
+/** FLAME's runs, the photometric one first, a run with a low mass after the
+ *  other. The flag digits drop no mass, as "a non-zero flag does not mean
+ *  that the result is bad or should be discarded" (same section). */
 export function flameRuns(row: TableRow): FlameRun[] {
 	const runs: FlameRun[] = ['', '_spec'];
-	return runs.sort((a, b) => +flameOutsideValidity(row, a) - +flameOutsideValidity(row, b));
+	return runs.sort((a, b) => +flameLowMass(row, a) - +flameLowMass(row, b));
+}
+
+/** The age of a star from a paper, as the paper prints it. Null with none. */
+export function literatureAge(row: TableRow): PrintedAge | null {
+	const age = {
+		value: row.number('age_literature'),
+		lower: row.number('age_literature_lower'),
+		upper: row.number('age_literature_upper')
+	};
+	return Object.values(age).some((figure) => figure !== null) ? age : null;
 }
 
 /**

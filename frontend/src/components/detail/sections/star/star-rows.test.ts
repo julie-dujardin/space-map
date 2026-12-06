@@ -315,12 +315,11 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 			source: 'host_mass'
 		});
 		expect(rows.surface['Apparent magnitude (V)']).toBe('11.01');
-		// The planet catalogues give no age, so FLAME's fit outside its validity
-		// gives the age and the stage: kept, as no flag drops a value.
-		expect(rows.classification).toMatchObject({
-			'Evolutionary stage': 'Main sequence',
-			Age: '12.58 Ga (10.55–13.46 Ga)'
-		});
+		// FLAME's fit of a mass under 0.5 M☉ gives the stage. The age is α Cen's,
+		// from a paper: FLAME flags its own as very uncertain.
+		expect(rows.classification['Evolutionary stage']).toBe('Main sequence');
+		expect(rows.classification['System age']).toBe('5.3 ± 0.3 Ga');
+		expect(rows.classification.Age).toBeUndefined();
 	});
 
 	it('shows a lone available stat without padding', async () => {
@@ -890,7 +889,7 @@ describe("a star's sections", () => {
 		});
 	});
 
-	it('take the age and stage of a run outside its validity after the other run', () => {
+	it('take the age and stage of a run with a low mass after the other run', () => {
 		const spec = {
 			mass_flame_spec: 0.97,
 			age_flame_spec: 3.9,
@@ -910,10 +909,55 @@ describe("a star's sections", () => {
 			'Evolutionary stage': 'Main sequence',
 			Age: '3.90 Ga'
 		});
-		expect(section(low, 'classification')).toMatchObject({
-			'Evolutionary stage': 'Red giant',
-			Age: '9.00 Ga'
-		});
+		// FLAME flags the age of a mass under 0.5 M☉ as very uncertain.
+		expect(section(low, 'classification')).toEqual({ 'Evolutionary stage': 'Red giant' });
+	});
+
+	it("show a paper's age first, as the paper prints it", () => {
+		const paper = (age: Values) => ({ ...flame, host_age: 0.4, ...age });
+		const age = (values: Values) => section(paper(values), 'classification').Age;
+		const tooltip = (values: Values, label = 'Age') =>
+			entry(paper(values), 'classification', label)!.tooltip;
+		const alphaCen = {
+			age_literature: 5.3,
+			age_literature_lower: 5.0,
+			age_literature_upper: 5.6
+		};
+		expect(age(alphaCen)).toBe('5.3 ± 0.3 Ga');
+		expect(plain(tooltip(alphaCen)!)).toBe('Formed 5.3 ± 0.3 billion years ago');
+		const siriusB = {
+			age_literature: 0.228,
+			age_literature_lower: 0.22,
+			age_literature_upper: 0.238
+		};
+		expect(age(siriusB)).toBe('228 Ma (220–238 Ma)');
+		expect(plain(tooltip(siriusB)!)).toBe('Formed 228 (220–238) million years ago');
+		expect(age({ age_literature: 1.8 })).toBe('1.8 Ga');
+		const barnard = { age_literature_lower: 7, age_literature_upper: 10 };
+		expect(age(barnard)).toBe('7–10 Ga');
+		expect(plain(tooltip(barnard)!)).toBe('Formed 7–10 billion years ago');
+		const canopus = { age_literature_lower: 0.024, age_literature_upper: 0.034 };
+		expect(age(canopus)).toBe('24–34 Ma');
+		expect(age({ age_literature_lower: 5 })).toBe('> 5 Ga');
+		expect(plain(tooltip({ age_literature_lower: 5 })!)).toBe('More than 5 billion years ago');
+		expect(age({ age_literature_upper: 0.5 })).toBe('< 500 Ma');
+		expect(tooltip({ age_literature_upper: 0.5 })).toBeUndefined();
+	});
+
+	it("label the age of a star's system", () => {
+		const proxima = {
+			...flame,
+			age_literature: 5.3,
+			age_literature_lower: 5.0,
+			age_literature_upper: 5.6,
+			age_literature_system: true
+		};
+		const rows = section(proxima, 'classification');
+		expect(rows['System age']).toBe('5.3 ± 0.3 Ga');
+		expect(rows.Age).toBeUndefined();
+		expect(section({ ...proxima, age_literature_system: false }, 'classification').Age).toBe(
+			'5.3 ± 0.3 Ga'
+		);
 	});
 
 	it('show no stage where FLAME fitted no mass', () => {

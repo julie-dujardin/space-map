@@ -17,8 +17,10 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import {
+	flameLowMass,
 	flameRuns,
 	isCompact,
+	literatureAge,
 	starMass,
 	starTeff,
 	type FlameRun
@@ -39,6 +41,7 @@ import {
 	powerOfTen,
 	sigFigures
 } from '#lib/format/quantities.ts';
+import { printedAge } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	formatKelvin,
@@ -421,6 +424,16 @@ function ageRow(ps: TableRow, name: string): StarRowEntry | null {
 	};
 }
 
+/** A paper's age of the star, or of its system for a star that the paper
+ *  does not date itself. */
+function literatureAgeRow(ps: TableRow): StarRowEntry | null {
+	const age = literatureAge(ps);
+	const printed = age && printedAge(age);
+	if (!printed) return null;
+	const system = ps.flag('age_literature_system');
+	return { label: system ? m.star_row_system_age() : m.star_row_age(), ...printed };
+}
+
 /** A planet catalogue's age of its host in Gyr, and when the star formed. */
 export function hostAgeRow(age: number | null): StarRowEntry | null {
 	const gyr = float32Value(age);
@@ -475,7 +488,8 @@ type FlameRows = Record<'age' | 'stage' | 'redshift', StarRowEntry | null>;
 
 /** The rows of one FLAME run; none for a compact star, which FLAME fits as a
  *  normal star. The age and the stage come from the mass's fit, so a run
- *  with no mass shows neither.
+ *  with no mass shows neither. A run with a mass under 0.5 M☉ shows no age:
+ *  FLAME flags that age as very uncertain.
  *  The mass row is {@link massRow}, the diameter row {@link diameterRow}. */
 function flameRows(ps: TableRow, u: ReturnType<typeof units>, run: FlameRun): FlameRows {
 	if (isCompact(ps)) return { age: null, stage: null, redshift: null };
@@ -483,7 +497,7 @@ function flameRows(ps: TableRow, u: ReturnType<typeof units>, run: FlameRun): Fl
 	const fit = ps.number(column('mass')) !== null;
 	const stage = ps.number(column('evolstage'));
 	return {
-		age: fit ? ageRow(ps, column('age')) : null,
+		age: fit && !flameLowMass(ps, run) ? ageRow(ps, column('age')) : null,
 		stage:
 			fit && stage !== null ? row(m.star_row_evolutionary_stage(), evolutionaryStage(stage)) : null,
 		redshift: bounded(ps, m.star_row_gravitational_redshift(), column('gravredshift'), u.kms)
@@ -910,12 +924,13 @@ function pointSourceSections(
 	const fits = flameRuns(ps).map((run) => flameRows(ps, u, run));
 	const fitted = (quantity: keyof FlameRows) => fits[0][quantity] ?? fits[1][quantity];
 
-	// The planet catalogue's age comes from a study of the star, so it ranks
-	// before FLAME's grid fit, as the mass does (`starMass`).
+	// A paper on the star ranks first. The planet catalogue's age comes from a
+	// study of the star, so it ranks before FLAME's grid fit, as the mass does
+	// (`starMass`).
 	const classification = rows([
 		row(m.star_stat_spectral_type(), spType),
 		fitted('stage'),
-		hostAgeRow(ps.number('host_age')) ?? fitted('age'),
+		literatureAgeRow(ps) ?? hostAgeRow(ps.number('host_age')) ?? fitted('age'),
 		variabilityRow(ps)
 	]);
 

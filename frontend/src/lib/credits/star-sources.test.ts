@@ -335,6 +335,14 @@ describe('star credits', () => {
 		]);
 		// A FLAME mass that the panel shows cites no paper mass.
 		expect(cited({ mass_flame: 1 }, { paper_mass: [mass] })).toEqual([]);
+		// The age of a system cites the age, then the work that binds the star.
+		const age = { short: 'Joyce & Chaboyer 2018', title: 'α Cen', url: 'https://doi.org/c' };
+		const bond = { short: 'Kervella et al. 2017', title: 'Proxima', url: 'https://doi.org/d' };
+		expect(cited({ age_literature_lower: 5 }, { paper_age: [age, bond] })).toEqual([
+			'Joyce & Chaboyer 2018',
+			'Kervella et al. 2017'
+		]);
+		expect(cited({ mass_flame: 1 }, { paper_age: [age, bond] })).toEqual([]);
 	});
 
 	it('credits each surface value by its source', () => {

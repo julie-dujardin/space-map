@@ -32,7 +32,7 @@ import {
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 import type { SystemCitation, SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { GlobalObjectData, ValueReference } from '#lib/fetch/objects/object-data.ts';
-import { starMass } from '#lib/scene/starfield/record.ts';
+import { literatureAge, starMass } from '#lib/scene/starfield/record.ts';
 import {
 	REFERENCE_SECTIONS,
 	type Credits,
@@ -305,6 +305,7 @@ export function starCredits(
 				...(distance?.source === LITERATURE ? (references?.distance ?? []) : []),
 				...(radius?.source === LITERATURE ? (references?.paper_radius ?? []) : []),
 				...(starMass(home)?.source === 'mass_literature' ? (references?.paper_mass ?? []) : []),
+				...(home && literatureAge(home) ? (references?.paper_age ?? []) : []),
 				...cited.papers,
 				...(measured?.radiusPapers ?? [])
 			])
