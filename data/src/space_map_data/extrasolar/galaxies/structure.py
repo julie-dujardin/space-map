@@ -142,6 +142,8 @@ INCLINATION_FROM_AXIS_RATIO = 16
 TYPE_UNKNOWN = 32
 # n and Re / h are both the galaxy's own model's.
 BULGE_SHAPE_MEASURED = 64
+# The galaxy has a level-2 image (`images.summaries`).
+HAS_IMAGE = 128
 
 # Salo's isophotes can follow a bar or a ring under the disc's tilt (NGC 1300:
 # Salo i 33.8°, SGA-2020 57.1°, HyperLEDA 60.2°). Where SGA-2020 and HyperLEDA
@@ -334,9 +336,9 @@ def shape_rows(
     which the half-light diameter spans SPRITE_FROM_PX reference pixels, 0
     with no shape. `radius_mpc` is the proper half-light radius; a row serves
     it comoving (times 1 + z), so that it spans its catalogue angle from the
-    Sun. `imaged` is the geometry that the bake of each row's map measured
-    (`position_angle`, `axis_ratio`, `inclination`, NaN where none): a row
-    whose tilt would be from the hash takes it. Then the rows to count, by
+    Sun. `imaged` is what each row's map gives (`images.SUMMARY_COLUMNS`,
+    NaN where none): a row with a map has HAS_IMAGE, and a row whose tilt
+    would be from the hash takes the geometry that the bake measured. Then the rows to count, by
     what they take of the bulge group and where their orientation is from."""
     ids = table["id"].to_numpy()
     bits = _mix(ids)
@@ -431,8 +433,10 @@ def shape_rows(
     angle = np.where(angle_from < 0, 180 * _unit(bits, 24), angle)
     imaged = imaged or {
         name: np.full(len(ids), np.nan)
-        for name in ("position_angle", "axis_ratio", "inclination")
+        for name in ("rest_gr", "position_angle", "axis_ratio", "inclination")
     }
+    has_image = np.isfinite(imaged["rest_gr"])
+    counted["image"] = has_image
     # The bake measures the region above 24 r mag/arcsec², which a companion
     # can join (M 51); SGA-2020 weights the light to 27 with the neighbours
     # subtracted. So SGA-2020 and every source above it outrank a map.
@@ -463,6 +467,7 @@ def shape_rows(
     flags |= np.where(code == 0, TYPE_UNKNOWN, 0)
     flags |= np.where(own, BULGE_SHARE_MEASURED, 0)
     flags |= np.where(own_index & own_ratio, BULGE_SHAPE_MEASURED, 0)
+    flags |= np.where(has_image, HAS_IMAGE, 0)
     # An elliptical's thickness byte is its axis ratio on the sky.
     sky_ratio = np.where(
         from_image,

@@ -3,9 +3,10 @@
 A data release of the Legacy Surveys (`legacy-dr11` in the galaxy-structure
 manifest) cuts the sky into bricks of 0.25° in declination. Each brick has
 a coadd per band in nanomaggies (AB zero point 22.5), its inverse variance,
-its `maskbits`, and a Tractor catalogue of the sources in it. A brick's
-primary area is the box RA1 to RA2, DEC1 to DEC2 of `survey-bricks.fits.gz`;
-the coadds reach a little past it.
+its `maskbits`, and a Tractor catalogue of the sources in it, stored in the
+folder of the brick's first three digits (`brick_file`). A brick's primary
+area is the box RA1 to RA2, DEC1 to DEC2 of `survey-bricks.fits.gz`; the
+coadds reach a little past it.
 
 `mosaic` resamples the bricks onto one gnomonic grid centred on the galaxy,
 north up, east left. Each pixel takes the brick whose primary area holds its
@@ -46,6 +47,12 @@ BIN_FACTORS = (1, 2, 3, 4, 5, 6, 8, 9, 10, 12)
 # The grid's side, at most, in pixels.
 MAX_SIDE = 8192
 BANDS = ("g", "r")
+# The files of a brick that `mosaic` and `sources` read.
+BRICK_FILES = (
+    *(f"{kind}-{band}" for kind in ("image", "invvar") for band in BANDS),
+    "maskbits",
+    "tractor",
+)
 _TRACTOR_COLUMNS = (
     "brick_primary",
     "type",
@@ -61,6 +68,26 @@ _TRACTOR_COLUMNS = (
     "gaia_phot_g_mean_mag",
     "flux_r",
 )
+
+
+def brick_file(root: Path, brick: str, file: str) -> Path:
+    """A brick's coadd `file` (`image-g`, `maskbits`, ...) or, for `tractor`,
+    its catalogue."""
+    name = (
+        f"tractor-{brick}.fits"
+        if file == "tractor"
+        else f"legacysurvey-{brick}-{file}.fits.fz"
+    )
+    return root / brick[:3] / name
+
+
+def absent_bricks(root: Path, bricks: Sequence[str]) -> list[str]:
+    """The `bricks` that lack one of BRICK_FILES under `root`."""
+    return [
+        b
+        for b in bricks
+        if not all(brick_file(root, b, f).exists() for f in BRICK_FILES)
+    ]
 
 
 def _bounds(root: Path, bricks: Sequence[str]) -> dict[str, tuple[float, ...]]:
@@ -163,14 +190,13 @@ def mosaic(
         plane[:] = 0 if name == "maskbits" else np.nan
     boxes = _bounds(root, bricks)
     for brick in bricks:
-        prefix = f"legacysurvey-{brick}"
         binned = {}
         for band in BANDS:
-            image, brick_wcs = _read(root / f"{prefix}-image-{band}.fits.fz")
-            invvar, _ = _read(root / f"{prefix}-invvar-{band}.fits.fz")
+            image, brick_wcs = _read(brick_file(root, brick, f"image-{band}"))
+            invvar, _ = _read(brick_file(root, brick, f"invvar-{band}"))
             binned[band] = _binned(image, invvar > 0, factor)
             del image, invvar
-        bits, _ = _read(root / f"{prefix}-maskbits.fits.fz")
+        bits, _ = _read(brick_file(root, brick, "maskbits"))
         binned["maskbits"] = _ored(bits, factor)
         del bits
         _place(planes, binned, brick_wcs, boxes[brick], wcs, factor)
@@ -232,7 +258,7 @@ def sources(
     neither a STAR nor a POINT are left out."""
     out = []
     for brick in bricks:
-        with fits.open(root / f"tractor-{brick}.fits", memmap=True) as hdus:
+        with fits.open(brick_file(root, brick, "tractor"), memmap=True) as hdus:
             table = hdus[1].data
             cols = {c: np.asarray(table[c]) for c in _TRACTOR_COLUMNS}
         east, north = images.standard(cols["ra"], cols["dec"], ra, dec)

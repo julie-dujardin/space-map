@@ -389,8 +389,9 @@ catalogues:
 
 # The pixels of the level-2 images: the bricks over the field of each pilot
 # galaxy, a square of 1.6 times its map's radius
-# (`space-map-cache/galaxies-3d/chunk-5/dr11/scripts/plan_bricks.py`).
-# NGC 891 is outside DR11.
+# (`space-map-cache/galaxies-3d/chunk-5/dr11/scripts/plan_bricks.py`), and
+# those of the image set in `list` (`scripts/galaxy_image_set.py`). NGC 891 is
+# outside DR11. The region tables give each brick's exposures.
 - key: legacy-dr11
   title: DESI Legacy Imaging Surveys DR11, coadds and Tractor catalogues
   reference: Dey et al. 2019, AJ 157, 168
@@ -403,9 +404,12 @@ catalogues:
   distribution: open
   urls:
   - https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr11/survey-bricks.fits.gz
+  - https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr11/north/survey-bricks-dr11-north.fits.gz
+  - https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr11/south/survey-bricks-dr11-south.fits.gz
   legacy_bricks:
     release: dr11
     files: [image-g, image-r, invvar-g, invvar-r, maskbits]
+    list: legacy-dr11-bricks.txt.gz
     north:
     # M51
     - '2019p475'

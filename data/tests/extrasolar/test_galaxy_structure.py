@@ -257,6 +257,7 @@ class TestRows:
             moment_axis_ratio=[0.5, math.nan], moment_position_angle=[30.0, math.nan]
         )
         imaged = {
+            "rest_gr": np.array([0.6, 0.6]),
             "position_angle": np.array([80.0, 80.0]),
             "axis_ratio": np.array([0.7, 0.7]),
             "inclination": np.array([46.0, 46.0]),
@@ -264,6 +265,7 @@ class TestRows:
         rows, counted = structure.shape_rows(
             table, np.full(2, 0.01), np.zeros(2), imaged
         )
+        assert (rows["flags"] & structure.HAS_IMAGE).all()
         normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
         angle, tilt = structure.sky_geometry(
             np.zeros(2), np.zeros(2), normals, np.zeros(2, bool)

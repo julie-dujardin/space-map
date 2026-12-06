@@ -1,5 +1,7 @@
 """Tests for the catalogue manifests and their loader."""
 
+import gzip
+
 import pytest
 import yaml
 
@@ -134,16 +136,41 @@ class TestLoader:
         assert entry.urls == (
             RemoteFile(
                 f"{south}/coadd/189/1890p260/legacysurvey-1890p260-image-g.fits.fz",
-                "legacysurvey-1890p260-image-g.fits.fz",
+                "189/legacysurvey-1890p260-image-g.fits.fz",
             ),
             RemoteFile(
                 f"{south}/coadd/189/1890p260/legacysurvey-1890p260-maskbits.fits.fz",
-                "legacysurvey-1890p260-maskbits.fits.fz",
+                "189/legacysurvey-1890p260-maskbits.fits.fz",
             ),
             RemoteFile(
-                f"{south}/tractor/189/tractor-1890p260.fits", "tractor-1890p260.fits"
+                f"{south}/tractor/189/tractor-1890p260.fits",
+                "189/tractor-1890p260.fits",
             ),
         )
+
+    def test_a_brick_list_file_adds_its_bricks(self, load, tmp_path):
+        with gzip.open(tmp_path / "bricks.txt.gz", "wt") as f:
+            f.write("north 2019p475\nsouth 0001m010\n")
+        bricks = {"release": "dr11", "files": ["image-g"], "list": "bricks.txt.gz"}
+        (entry,) = load(
+            ENTRY | {"urls": None, "legacy_bricks": bricks | {"south": ["1890p260"]}}
+        )
+        assert [f.name for f in entry.urls[::2]] == [
+            "000/legacysurvey-0001m010-image-g.fits.fz",
+            "189/legacysurvey-1890p260-image-g.fits.fz",
+            "201/legacysurvey-2019p475-image-g.fits.fz",
+        ]
+        assert "/north/coadd/201/" in entry.urls[4].url
+
+    def test_a_brick_of_both_regions_is_refused(self, load, tmp_path):
+        with gzip.open(tmp_path / "bricks.txt.gz", "wt") as f:
+            f.write("north 1890p260\n")
+        bricks = {"release": "dr11", "files": ["image-g"], "list": "bricks.txt.gz"}
+        with pytest.raises(ValueError, match="named in north and south"):
+            load(
+                ENTRY
+                | {"urls": None, "legacy_bricks": bricks | {"south": ["1890p260"]}}
+            )
 
     @pytest.mark.parametrize(
         "change,message",
@@ -159,7 +186,7 @@ class TestLoader:
             ),
             (
                 {"legacy_bricks": {"release": "dr11", "files": ["image-g"]}},
-                "no `north` or `south` bricks",
+                "`legacy_bricks` names no bricks",
             ),
             ({"license": ""}, "`license` is missing"),
             ({"terms_url": None}, "`terms_url` is missing"),

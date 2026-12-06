@@ -161,6 +161,8 @@ METADATA_FILE = "metadata.json"
 # The brightest stars of each family, for the family pages of the main
 # export. Clients do not read it, so it is not in METADATA_FILE.
 FAMILIES_FILE = "families.json"
+# The galaxies' level-2 images, beside `x` under `v1` (`images.write_images`).
+IMAGE_TREE = "gximg"
 # The `v1` of the main export, whose texture bundles hold the planets' maps.
 TEXTURES_ROOT = EXPORT_DIR / "v1"
 # A worker holds the rows of a whole region, and the dense regions of the
@@ -1207,6 +1209,11 @@ class Layout:
         return self.root / "v1" / ".x-staging"
 
     @property
+    def images(self) -> Path:
+        """The galaxies' level-2 images, baked apart; the swap never touches it."""
+        return self.root / "v1" / IMAGE_TREE
+
+    @property
     def old(self) -> Path:
         return self.root / "v1" / ".x-old"
 
@@ -1644,6 +1651,21 @@ def _shape_entry(tree: render.TreeShape) -> dict:
     }
 
 
+def _image_entry(maps: dict[str, np.ndarray]) -> dict:
+    """The galaxy tree's level-2 images, where the image tree has cards."""
+    if not len(maps["id"]):
+        return {}
+    return {
+        "image": {
+            "tree": IMAGE_TREE,
+            "card": images.CARD_PATH,
+            "map": images.MAP_PATH,
+            "token": str(maps["token"][0]),
+            "distribution": skycultures.combined(*maps["distribution"]),
+        }
+    }
+
+
 def _tree_bytes(mw: TreeResult, galaxies: TreeResult) -> Counter[str]:
     """The bytes of the trees by census kind. A tree splits by its rows of
     each class."""
@@ -1681,6 +1703,7 @@ def _metadata(
     index_bytes: int,
     interior_credits: list[dict],
     home: int | None,
+    maps: dict[str, np.ndarray],
 ) -> dict:
     tables_out = {}
     for result in tables_built:
@@ -1700,7 +1723,9 @@ def _metadata(
         }
     trees = {render.MW.name: _tree_entry(mw, tokens, mw_tree_info())}
     if galaxies.nodes:
-        trees[galaxy_tree.TREE.name] = _tree_entry(galaxies, tokens, galaxy_tree_info())
+        trees[galaxy_tree.TREE.name] = _tree_entry(
+            galaxies, tokens, galaxy_tree_info()
+        ) | _image_entry(maps)
     metadata = {
         "format": container.VERSION,
         "exported": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -1872,7 +1897,7 @@ def _export(
         )
         galaxy_scratch = layout.scratch / galaxy_tree.TREE.name
         galaxy_rows = registry.table_rows(REDSHIFT.slug)
-        maps = images.summaries(layout.live)
+        maps = images.summaries(layout.images)
         logger.info("galaxy maps: %d", len(maps["id"]))
         galaxy_jobs = [
             galaxy_tree.RowsJob(registry, region, galaxy_scratch, home, maps)
@@ -1943,6 +1968,7 @@ def _export(
             index_file.size,
             interiors.credits(interior_counts),
             home,
+            maps,
         )
         (layout.staging / METADATA_FILE).write_text(
             json.dumps(metadata, indent=1) + "\n"

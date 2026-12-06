@@ -684,6 +684,8 @@ def _write_map(
     colour = np.full(light.shape, rest_gr)
     meta = {
         "id": id_,
+        "token": "t",
+        "distribution": "open",
         "zero_point": 22.5,
         "size": [2, 2],
         "rest_gr": rest_gr,
@@ -696,9 +698,10 @@ def _write_map(
 
 
 class TestGalaxyMaps:
-    """The export reads the maps under the tree it replaces: a galaxy takes
-    its map's colour, and a row whose tilt is from the hash takes the
-    geometry that the bake measured."""
+    """The export reads the maps of the image tree beside the one it
+    replaces: a galaxy takes its map's colour, a row whose tilt is from the
+    hash takes the geometry that the bake measured, and the galaxy tree
+    names the images and their token."""
 
     def test_the_irregular_takes_its_maps_colour_and_tilt(self, tmp_path, monkeypatch):
         built = write_registry(
@@ -707,16 +710,26 @@ class TestGalaxyMaps:
         monkeypatch.setattr(build, "home_galaxy", lambda _registry: built.galaxies[0])
         out = tmp_path / "out"
         irregular = built.galaxies[4]
-        _write_map(out / "v1" / "x", irregular, 0.33, "measured")
+        _write_map(out / "v1" / build.IMAGE_TREE, irregular, 0.33, "measured")
         report = export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
+        assert reader.metadata["trees"][galaxy_tree.TREE.name]["image"] == {
+            "tree": "gximg",
+            "card": "card/{id}.webp",
+            "map": "map/{id}.webp",
+            "token": "t",
+            "distribution": "open",
+        }
+        assert (out / "v1" / build.IMAGE_TREE / f"card/{irregular}.webp").exists()
         redshift = reader.row("redshift", irregular)
         assert redshift is not None
         drawn = _drawn(reader, irregular, redshift)
         assert drawn["colour"] == pytest.approx(0.33, abs=1e-3)
         assert report["galaxy_tree"]["render"]["colour: image"] == 1
         row = TestGalaxyShapes()._walk(reader)[irregular]
-        assert row["flags"] == structure.INCLINATION_FROM_AXIS_RATIO
+        assert (
+            row["flags"] == structure.INCLINATION_FROM_AXIS_RATIO | structure.HAS_IMAGE
+        )
         normal = structure.from_octahedral(
             np.array([row["normal_u"]]), np.array([row["normal_v"]])
         )

@@ -1,0 +1,389 @@
+"""Tests for the record of the image bakes and their driver (`bake_state`,
+`scripts/bake_galaxy_images.py`, `scripts/galaxy_image_sheets.py`)."""
+
+import argparse
+import importlib.util
+import json
+import logging
+import os
+import signal
+from functools import partial
+from pathlib import Path
+from typing import ClassVar
+
+import numpy as np
+import pytest
+
+from space_map_data.extrasolar.galaxies import bake_state, image_set, images, legacy
+from tests.extrasolar.test_galaxy_image_set import _bricks
+
+SCRIPTS = Path(__file__).parents[2] / "scripts"
+
+
+def _script(name: str):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+driver = _script("bake_galaxy_images")
+sheets = _script("galaxy_image_sheets")
+
+
+def fake_bake(entry: dict, out: Path) -> dict:
+    """A stand-in for `bake_one`: writes a card that holds its metadata. The
+    galaxy `fails` fails after it wrote the card, `faint` is not detected,
+    `waits` needs two bricks; `kills` kills its worker."""
+    if entry["name"] == "kills":
+        os.kill(os.getpid(), signal.SIGKILL)
+    meta = {
+        "token": entry["token"],
+        "id": entry["id"],
+        "distribution": "open",
+        "geometry_source": "shape row",
+        "rest_gr": 0.5,
+        "position_angle": 0.0,
+        "axis_ratio": 1.0,
+        "inclination": 0.0,
+    }
+    path = out / images.CARD_PATH.format(id=entry["id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = json.dumps(meta)
+    path.write_text(f"{images.META_SENTINEL}{len(body)}:{body}")
+    head = {k: entry[k] for k in ("id", "name", "token")}
+    if entry["name"] == "fails":
+        return head | {
+            "outcome": bake_state.FAILED,
+            "error": "ValueError: no light",
+            "trace": "Traceback",
+        }
+    if entry["name"] == "faint":
+        return head | {"outcome": bake_state.NOT_DETECTED, "error": "no ring"}
+    if entry["name"] == "waits":
+        bricks = [["south", "b12"], ["north", "b11"]]
+        return head | {
+            "outcome": bake_state.NEEDS_BRICKS,
+            "error": "bricks not on disk",
+            "bricks": bricks,
+        }
+    if entry["name"] == "masked":
+        return head | {"outcome": bake_state.MASKED, "error": "fill"}
+    return head | {"seconds": 0.0, "bytes": {}, "flags": []}
+
+
+def _entries(names: list[str], token: str = "new") -> list[dict]:
+    return [
+        {"id": k + 1, "name": name, "pgc": 0, "token": token}
+        for k, name in enumerate(names)
+    ]
+
+
+def _lines(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_the_image_tree_keeps_only_the_baked_galaxies_of_the_token(tmp_path):
+    out, state_dir = tmp_path / "out", tmp_path / "state"
+    old = _entries(["a", "b", "c"], "old") + [
+        {"id": 99, "name": "gone", "pgc": 0, "token": "old"}
+    ]
+    for entry in old:
+        fake_bake(entry, out)
+    state = bake_state.BakeState(state_dir, writer=True)
+    for entry in old:
+        state.add({k: entry[k] for k in ("id", "name", "token")} | {"flags": []})
+    # M 81 (PGC 28630) has a seam in the defect list.
+    manifest = _entries(["a", "fails", "c", "faint", "waits", "masked"])
+    manifest[0]["pgc"] = 28630
+    task = partial(fake_bake, out=out)
+
+    driver.run(manifest, task, out, state_dir, workers=2)
+    assert images.summaries(out)["token"].tolist() == ["new"]
+    assert sorted(p.name for p in (out / "card").iterdir()) == ["1.webp", "3.webp"]
+    baked, unbaked = bake_state.BakeState(state_dir).latest("new")
+    assert sorted(baked) == [1, 3]
+    assert {i: r["outcome"] for i, r in unbaked.items()} == {
+        2: bake_state.FAILED,
+        4: bake_state.NOT_DETECTED,
+        5: bake_state.NEEDS_BRICKS,
+        6: bake_state.MASKED,
+    }
+    assert baked[1]["known_defects"] == ["seam"]
+    assert baked[3]["known_defects"] == []
+    needed = (state_dir / bake_state.NEEDED_BRICKS).read_text()
+    assert needed == "north b11\nsouth b12\n"
+
+    # A second run bakes again the failed galaxy and the one that waits for
+    # bricks, not the galaxies at level 1 (too faint, or masked).
+    lines = len(_lines(state_dir / bake_state.BAKED))
+    driver.run(manifest, task, out, state_dir, workers=2)
+    assert len(_lines(state_dir / bake_state.BAKED)) == lines
+    again = [r["name"] for r in _lines(state_dir / bake_state.UNBAKED)[4:]]
+    assert sorted(again) == ["fails", "waits"]
+
+
+def test_a_map_that_is_mostly_fill_writes_no_card(tmp_path, monkeypatch):
+    share = images.FILL_SHARE
+    entry = {"id": 7, "pgc": 7, "name": "dense", "token": "t", "sga2020": None}
+    args = argparse.Namespace(
+        sga=None,
+        legacy=None,
+        mosaics=tmp_path / "m",
+        out=tmp_path / "out",
+        keep_mosaics=False,
+    )
+    galaxy = argparse.Namespace(
+        name="dense", id=7, z=0.01, r26_arcsec=10.0, neighbours=[]
+    )
+    baked = argparse.Namespace(meta={"outer_masked_share": share + 0.01})
+    written = []
+    monkeypatch.setattr(driver, "_load_sga", lambda _: None)
+    monkeypatch.setattr(driver, "_galaxy", lambda *_: (galaxy, [], None, None))
+    monkeypatch.setattr(images, "bake", lambda *_: baked)
+    monkeypatch.setattr(images, "write_images", lambda *a: written.append(a))
+
+    record = driver.bake_one(entry, args, "open")
+    assert record["outcome"] == bake_state.MASKED
+    assert written == []
+
+    # At the share itself the map is kept.
+    baked.meta["outer_masked_share"] = share
+    monkeypatch.setattr(images, "write_images", lambda *a: {})
+    baked.meta |= {
+        k: 0
+        for k in ("size", "texel_arcsec", "frame", "v_mag", "rest_gr", "masked_share")
+    }
+    assert "outcome" not in driver.bake_one(entry, args, "open")
+
+    # A galaxy on the defect list keeps its card past the share.
+    baked.meta["outer_masked_share"] = share + 0.01
+    monkeypatch.setattr(images, "defects", lambda: {7: ()})
+    assert "outcome" not in driver.bake_one(entry, args, "open")
+
+
+def test_a_manifest_of_two_tokens_is_refused(tmp_path):
+    manifest = _entries(["a"]) + _entries(["b"], "other")
+    with pytest.raises(ValueError, match="one token"):
+        driver.run(manifest, fake_bake, tmp_path / "out", tmp_path / "state", 1)
+
+
+def test_a_killed_worker_fails_only_its_galaxy(tmp_path):
+    out, state_dir = tmp_path / "out", tmp_path / "state"
+    manifest = _entries(["a", "b", "kills", "d", "e", "f"])
+    driver.run(manifest, partial(fake_bake, out=out), out, state_dir, workers=2)
+    baked = _lines(state_dir / bake_state.BAKED)
+    assert sorted(r["name"] for r in baked) == ["a", "b", "d", "e", "f"]
+    (killed,) = _lines(state_dir / bake_state.UNBAKED)
+    assert (killed["name"], killed["outcome"], killed["error"]) == (
+        "kills",
+        bake_state.FAILED,
+        driver.KILLED,
+    )
+    assert not (out / images.CARD_PATH.format(id=3)).exists()
+
+
+def test_a_later_unbaked_attempt_outranks_a_bake(tmp_path):
+    # Galaxy 1 baked, lost its card, then waits for bricks, then is masked.
+    out, state_dir = tmp_path / "out", tmp_path / "state"
+    task = partial(fake_bake, out=out)
+    driver.run(_entries(["a"]), task, out, state_dir, workers=1)
+    (out / images.CARD_PATH.format(id=1)).unlink()
+    driver.run(_entries(["waits"]), task, out, state_dir, workers=1)
+    baked, unbaked = bake_state.BakeState(state_dir).latest("new")
+    assert baked == {} and unbaked[1]["outcome"] == bake_state.NEEDS_BRICKS
+    needed = (state_dir / bake_state.NEEDED_BRICKS).read_text()
+    assert needed == "north b11\nsouth b12\n"
+    assert sheets.picks(bake_state.BakeState(state_dir), "sample", 5, 0)[0] == []
+
+    driver.run(_entries(["masked"]), task, out, state_dir, workers=1)
+    driver.run(_entries(["masked"]), task, out, state_dir, workers=1)
+    assert [r["outcome"] for r in _lines(state_dir / bake_state.UNBAKED)] == [
+        bake_state.NEEDS_BRICKS,
+        bake_state.MASKED,
+    ]
+
+
+class _Pool:
+    """A stand-in for ProcessPoolExecutor that runs a task at submit. The
+    pools made follow `plans`: `idle` breaks at its first submit, as when an
+    idle worker died; `dies` breaks under its first task."""
+
+    plans: ClassVar[list[str]] = []
+
+    def __init__(self, *args, **kwargs) -> None:
+        self.plan = _Pool.plans.pop(0) if _Pool.plans else "ok"
+
+    def submit(self, task, entry):
+        if self.plan == "idle":
+            raise driver.BrokenProcessPool("a worker died")
+        future = driver.Future()
+        if self.plan == "dies":
+            self.plan = "idle"
+            future.set_exception(driver.BrokenProcessPool("a worker died"))
+        else:
+            future.set_result(task(entry))
+        return future
+
+    def shutdown(self, cancel_futures: bool = False) -> None:
+        pass
+
+
+@pytest.mark.parametrize("plans", [["idle"], ["dies", "idle"]])
+def test_a_pool_that_breaks_while_idle_is_replaced(monkeypatch, plans):
+    monkeypatch.setattr(driver, "ProcessPoolExecutor", _Pool)
+    monkeypatch.setattr(_Pool, "plans", list(plans))
+    entries = _entries(["a", "b", "c"])
+    done = list(driver.results(lambda e: {"name": e["name"]}, entries, 2))
+    assert sorted(r["name"] for _, r in done) == ["a", "b", "c"]
+
+
+def test_a_torn_last_line_is_cut_and_the_run_resumes(tmp_path, caplog):
+    out, state_dir = tmp_path / "out", tmp_path / "state"
+    manifest = _entries(["a", "b"])
+    fake_bake(manifest[0], out)
+    state_dir.mkdir()
+    done = {"id": 1, "name": "a", "token": "new", "flags": [], "seq": 0}
+    (state_dir / bake_state.BAKED).write_text(json.dumps(done) + "\n" + '{"id": 2, "na')
+    with caplog.at_level(logging.WARNING):
+        assert bake_state.BakeState(state_dir).latest("new")[0] == {1: done}
+    assert "torn last line" in caplog.text
+    driver.run(manifest, partial(fake_bake, out=out), out, state_dir, workers=1)
+    assert [r["name"] for r in _lines(state_dir / bake_state.BAKED)] == ["a", "b"]
+
+
+def test_the_latest_record_of_the_token_counts(tmp_path):
+    state = bake_state.BakeState(tmp_path, writer=True)
+    flag = {"kind": "seam", "value": 0.6, "detail": ""}
+    failed = {"outcome": bake_state.FAILED, "error": "ValueError", "trace": ""}
+    for record in (
+        {"id": 1, "name": "a", "token": "old", "flags": [flag]},
+        {"id": 1, "name": "a", "token": "new"} | failed,
+        {"id": 1, "name": "a", "token": "new", "flags": []},
+        {"id": 2, "name": "b", "token": "new", "flags": []},
+        {"id": 2, "name": "b", "token": "new", "flags": [flag]},
+        {"id": 3, "name": "c", "token": "new"} | failed,
+        {"id": 4, "name": "d", "token": "new"} | failed,
+        {"id": 4, "name": "d", "token": "new", "outcome": "not detected", "error": ""},
+    ):
+        state.add(record)
+    baked, unbaked = state.latest("new")
+    assert baked[1]["flags"] == [] and baked[2]["flags"] == [flag]
+    assert {i: r["outcome"] for i, r in unbaked.items()} == {
+        3: bake_state.FAILED,
+        4: bake_state.NOT_DETECTED,
+    }
+    # The sheets show the flags of the last record only, and list the
+    # galaxies with no map by outcome.
+    picked, flags, unbaked = sheets.picks(state, "flagged", 0, 0)
+    assert picked == [2] and flags[1] == [] and sorted(unbaked) == [3, 4]
+    assert sheets.unbaked_list(unbaked).splitlines() == [
+        "## failed: 1",
+        "c 3 ValueError",
+        "## not detected: 1",
+        "d 4 ",
+        "## needs bricks: 0",
+        "## masked: 0",
+    ]
+    assert sheets.picks(state, "flagged", 0, 0, "old")[0] == [1]
+    assert sheets.picks(state, "sample", 5, 0)[0] == [1, 2]
+    assert len(_lines(tmp_path / bake_state.FLAGS)) == 2
+
+
+def _on_disk(root: Path, brick: str, files=legacy.BRICK_FILES) -> None:
+    for name in files:
+        path = legacy.brick_file(root, brick, name)
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+
+
+def test_a_field_with_no_brick_list_takes_the_brick_tables(tmp_path):
+    _bricks(tmp_path)
+    entry = {
+        "name": "G",
+        "ra": 0.7,
+        "dec": 0.0,
+        "field_arcsec": image_set.FIELD_SHARE * 100,
+    }
+    # b02 is covered and not on disk; b03 is covered by no region.
+    with pytest.raises(driver.BricksAbsent) as absent:
+        driver.field(tmp_path, entry)
+    assert absent.value.bricks == [["south", "b02"]]
+    # A brick of a partial fetch is not on disk until it has every file.
+    _on_disk(tmp_path, "b02", legacy.BRICK_FILES[1:])
+    with pytest.raises(driver.BricksAbsent, match="b02"):
+        driver.field(tmp_path, entry)
+    _on_disk(tmp_path, "b02")
+    found = driver.field(tmp_path, entry)
+    assert (found["region"], found["bricks"], found["missing"]) == (
+        "south",
+        [["south", "b02"]],
+        ["b03"],
+    )
+    with pytest.raises(driver.BricksAbsent, match="b01"):
+        driver.field(tmp_path, entry | {"bricks": [["south", "b01"]], "missing": []})
+
+
+@pytest.mark.parametrize(
+    ("outgrown", "outcome", "fields"),
+    [
+        # R26 50″: the field grows to 92″, all on b02.
+        ([50.0], None, [36.8, 92.0]),
+        # R26 300″: the field of 552″ reaches the bricks of the upper row.
+        ([300.0], bake_state.NEEDS_BRICKS, [36.8, 552.0]),
+        # A map that outgrows every field fails after FIELD_GROWTHS growths.
+        ([50.0, 60.0, 70.0], bake_state.FAILED, [36.8, 92.0, 110.4]),
+    ],
+)
+def test_an_outgrown_field_grows_or_waits_for_its_bricks(
+    tmp_path, monkeypatch, outgrown, outcome, fields
+):
+    _bricks(tmp_path)
+    _on_disk(tmp_path, "b02")
+    survey = images.Survey("s", "c", "l", "u", "open")
+    galaxy = images.Galaxy(1, "G", 0.7, 0.0, 0.0, 0.1, False, {}, {}, survey)
+    seen = []
+
+    def fake_galaxy(entry, root, mosaics, tier):
+        seen.append(entry["field_arcsec"])
+        return galaxy, np.zeros((0, 4)), {}, driver.field(root, entry)
+
+    def fake_bake(galaxy, stars, token):
+        if len(seen) <= len(outgrown):
+            raise images.FieldOutgrown("G", outgrown[len(seen) - 1])
+        meta = {"half_arcsec": [1.0, 1.0], "id": 1} | dict.fromkeys(
+            (
+                "size",
+                "texel_arcsec",
+                "frame",
+                "v_mag",
+                "rest_gr",
+                "masked_share",
+            )
+        )
+        meta["outer_masked_share"] = 0.0
+        return images.Baked(np.ones((2, 2)), np.zeros((2, 2)), meta)
+
+    monkeypatch.setattr(driver, "_load_sga", lambda path: None)
+    monkeypatch.setattr(driver, "_galaxy", fake_galaxy)
+    monkeypatch.setattr(driver.images, "bake", fake_bake)
+    monkeypatch.setattr(driver.image_checks, "check", lambda *a: [])
+    monkeypatch.setattr(driver.images, "write_images", lambda baked, out: {})
+    entry = {"id": 1, "name": "G", "token": "t", "ra": 0.7, "dec": 0.0}
+    entry["field_arcsec"] = round(image_set.field_half(20.0), 2)
+    args = argparse.Namespace(
+        sga=None,
+        legacy=tmp_path,
+        mosaics=tmp_path / "mosaics",
+        out=tmp_path / "out",
+        keep_mosaics=False,
+    )
+
+    record = driver.bake_one(entry, args, "open")
+    assert seen == fields
+    assert record.get("outcome") == outcome
+    if outcome is None:
+        assert (record["field_growths"], record["field_arcsec"]) == (1, 92.0)
+    if outcome == bake_state.NEEDS_BRICKS:
+        assert record["bricks"] == [["south", "b12"], ["south", "b13"]]

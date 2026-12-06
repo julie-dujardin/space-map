@@ -35,13 +35,17 @@ pass through it too.
   because the form answer and the files it makes share one session.
 - `legacy_bricks`: bricks of a Legacy Surveys data release. `release` is
   its directory (`dr11`), `files` the coadd files of each brick (`image-g`,
-  `maskbits`, ...), and `north` and `south` the brick names of each region.
-  Each brick also gives its Tractor catalogue. They load as `urls`.
+  `maskbits`, ...), `north` and `south` the brick names of each region, and
+  `list` a gzip file beside the manifests with more of them, one
+  `<region> <brick>` line each (`image_set.write`). Each brick also gives its
+  Tractor catalogue. They load as `urls`, each file in the folder of the
+  brick's first three digits, as the release stores them.
 - `refresh_days`: for a catalogue that changes. Absent means fetch once.
 
 A file name is used once in an entry. `ReadMe` and `record.json` are taken.
 """
 
+import gzip
 import re
 from collections import Counter
 from collections.abc import Mapping
@@ -143,7 +147,9 @@ _FIELDS = frozenset(
 )
 _URL_FIELDS = frozenset({"url", "name", "method", "data", "records"})
 LEGACY_URL = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey"
-_LEGACY_FIELDS = frozenset({"release", "files", "north", "south"})
+_LEGACY_FIELDS = frozenset({"release", "files", "north", "south", "list"})
+# The brick list of the level-2 image set (`image_set.write`).
+BRICK_LIST = MANIFESTS_DIR / "legacy-dr11-bricks.txt.gz"
 
 
 @dataclass(frozen=True)
@@ -318,21 +324,37 @@ def _legacy_bricks(bricks: dict, where: str) -> tuple[RemoteFile, ...]:
     for name in ("release", "files"):
         if not bricks.get(name):
             raise ValueError(f"{where}: `legacy_bricks.{name}` is missing")
-    if not (bricks.get("north") or bricks.get("south")):
-        raise ValueError(f"{where}: `legacy_bricks` names no `north` or `south` bricks")
+    region_of = {}
+    named = [(r, b) for r in ("north", "south") for b in bricks.get(r) or []]
+    if bricks.get("list"):
+        with gzip.open(MANIFESTS_DIR / bricks["list"], "rt", encoding="ascii") as f:
+            for line in f:
+                if line.strip():
+                    region, brick = line.split()
+                    named.append((region, brick))
+    if not named:
+        raise ValueError(f"{where}: `legacy_bricks` names no bricks")
+    for region, brick in named:
+        if region not in ("north", "south"):
+            raise ValueError(f"{where}: brick {brick} of no region ({region})")
+        if region_of.setdefault(brick, region) != region:
+            raise ValueError(f"{where}: brick {brick} named in north and south")
     base = f"{LEGACY_URL}/{bricks['release']}"
     out = []
-    for region in ("north", "south"):
-        for brick in bricks.get(region) or []:
-            folder = f"{base}/{region}"
-            out += [
-                RemoteFile(f"{folder}/coadd/{brick[:3]}/{brick}/{name}", name=name)
-                for name in (
-                    f"legacysurvey-{brick}-{file}.fits.fz" for file in bricks["files"]
-                )
-            ]
-            name = f"tractor-{brick}.fits"
-            out.append(RemoteFile(f"{folder}/tractor/{brick[:3]}/{name}", name=name))
+    for brick, region in sorted(region_of.items()):
+        folder = f"{base}/{region}"
+        out += [
+            RemoteFile(
+                f"{folder}/coadd/{brick[:3]}/{brick}/{name}", f"{brick[:3]}/{name}"
+            )
+            for name in (
+                f"legacysurvey-{brick}-{file}.fits.fz" for file in bricks["files"]
+            )
+        ]
+        name = f"tractor-{brick}.fits"
+        out.append(
+            RemoteFile(f"{folder}/tractor/{brick[:3]}/{name}", f"{brick[:3]}/{name}")
+        )
     return tuple(out)
 
 

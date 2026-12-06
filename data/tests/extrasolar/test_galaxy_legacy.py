@@ -25,6 +25,7 @@ def _brick_wcs(ra: float) -> WCS:
 
 
 def _write(path, data, wcs) -> None:
+    path.parent.mkdir(exist_ok=True)
     fits.HDUList(
         # Lossless: quantized floats would blur the constant levels.
         [fits.PrimaryHDU(), fits.CompImageHDU(data, wcs.to_header(), quantize_level=0)]
@@ -56,9 +57,9 @@ def bricks(tmp_path):
             invvar[68:72, 116:120] = 0
             bits[68:72, 116:120] = 0x8
         for band in legacy.BANDS:
-            _write(tmp_path / f"legacysurvey-{name}-image-{band}.fits.fz", image, wcs)
-            _write(tmp_path / f"legacysurvey-{name}-invvar-{band}.fits.fz", invvar, wcs)
-        _write(tmp_path / f"legacysurvey-{name}-maskbits.fits.fz", bits, wcs)
+            _write(legacy.brick_file(tmp_path, name, f"image-{band}"), image, wcs)
+            _write(legacy.brick_file(tmp_path, name, f"invvar-{band}"), invvar, wcs)
+        _write(legacy.brick_file(tmp_path, name, "maskbits"), bits, wcs)
         ras, decs = wcs.all_pix2world([30, 60, 100], [70, 70, 70], 0)
         Table(
             {
@@ -76,7 +77,7 @@ def bricks(tmp_path):
                 "gaia_phot_g_mean_mag": [15.0, 0.0, 0.0],
                 "flux_r": [100.0, 50.0, 10.0],
             }
-        ).write(tmp_path / f"tractor-{name}.fits")
+        ).write(legacy.brick_file(tmp_path, name, "tractor"))
     return tmp_path, names
 
 

@@ -3,17 +3,18 @@
 # an image with a defect is better than the sprite. A new source or a fix can
 # find them here. Not served.
 #
-# Each entry: `name`, the galaxy's name in the bake manifest; `survey`, the
-# manifest's `survey`; `defects`, each with `kind` (`images.DEFECT_KINDS`),
-# `where` (place and size on the sky) and `bricks` (the survey bricks that
-# hold it, absent where it spans the field).
+# Each entry: `pgc`, the galaxy's PGC number (the bake manifest's `pgc`), with
+# its common name in a comment; `survey`, the manifest's `survey`; `defects`,
+# each with `kind` (`images.DEFECT_KINDS`), `where` (place and size on the
+# sky) and `bricks` (the survey bricks that hold it, absent where it spans
+# the field).
 #
 # Kinds: `seam`, a step in the light or the colour across the galaxy;
 # `over-subtraction`, the survey's sky takes off the galaxy's outer light;
 # `block`, a rectangle of offset light from one exposure or CCD; `holes`,
 # pixels with no data; `missing-brick`, a brick with no coadd in the release.
 
-- name: M81
+- pgc: 28630  # M 81
   survey: legacy-dr11
   defects:
   - kind: seam
@@ -23,7 +24,7 @@
       and g − r steps too.
     bricks: ['1485p690', '1491p690']
 
-- name: M101
+- pgc: 50063  # M 101
   survey: legacy-dr11
   defects:
   - kind: over-subtraction
@@ -31,7 +32,7 @@
       Outer disc past 400″: median r 26.2 mag/arcsec² at 300–400″, then 28.2
       at 400–500″; dark gaps between the outer arms. All position angles.
 
-- name: M104
+- pgc: 42407  # M 104
   survey: legacy-dr11
   defects:
   - kind: block
@@ -41,7 +42,7 @@
       and r, so it is in the coadds.
     bricks: ['1898m117', '1900m117']
 
-- name: M33
+- pgc: 5818  # M 33
   survey: legacy-dr11
   defects:
   - kind: holes

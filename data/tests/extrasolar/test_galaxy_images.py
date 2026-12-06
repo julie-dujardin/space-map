@@ -42,7 +42,11 @@ def _disc(pa: float, tilt: float, scale: float, total_r: float) -> np.ndarray:
 
 @pytest.fixture
 def galaxy(tmp_path):
-    r = _disc(30.0, 60.0, 12.0, 10 ** (-0.4 * (11.0 - ZP)))
+    return _galaxy(tmp_path, 11.0)
+
+
+def _galaxy(tmp_path, r_mag: float) -> tuple[images.Galaxy, np.ndarray]:
+    r = _disc(30.0, 60.0, 12.0, 10 ** (-0.4 * (r_mag - ZP)))
     # A foreground star east of the centre.
     star = np.zeros_like(r)
     star[SIDE // 2, SIDE // 2 - 120] = 10 ** (-0.4 * (13.0 - ZP))
@@ -107,6 +111,90 @@ def test_fill_has_no_steps():
     np.testing.assert_allclose(out[88:169, 128], 228.0, atol=0.05)
 
 
+def _round_disc(side: int, scale: float) -> tuple[np.ndarray, np.ndarray]:
+    """Each pixel's radius from the middle (px) and an exponential disc."""
+    y, x = np.mgrid[0:side, 0:side] - (side / 2 - 0.5)
+    radius = np.hypot(x, y)
+    return radius, np.exp(-radius / scale).astype(np.float32)
+
+
+def test_fill_under_a_galaxy_takes_its_profile_not_its_slope():
+    # A mask on the side of a steep disc. The light about it alone takes too
+    # much from the bright side; the profile and the structure about it do not.
+    radius, disc = _round_disc(256, 10.0)
+    y, x = np.mgrid[0:256, 0:256]
+    mask = np.hypot(x - 168, y - 128) < 16
+    out = images.fill(disc, mask, radius, 1.0)
+    np.testing.assert_allclose(out[mask], disc[mask], rtol=0.1)
+    plain = images.fill(disc, mask)
+    assert plain[mask].sum() > 1.2 * disc[mask].sum()
+
+
+def test_fill_never_paints_a_halo():
+    # A bright star's halo about its mask, beside a small disc in noise.
+    radius, disc = _round_disc(256, 6.0)
+    y, x = np.mgrid[0:256, 0:256]
+    star = np.hypot(x - 170, y - 128)
+    halo = (1 + (star / 4.0) ** 2) ** -3 * 2000
+    noise = np.random.default_rng(3).normal(0, 1e-3, disc.shape)
+    image = (disc + halo + noise).astype(np.float32)
+    mask = star < 25
+    out = images.fill(image, mask, radius, 1.0)
+    plain = images.fill(image, mask)
+    # Past the disc (the median under 1e-3 from 45 px), the mask is the sky.
+    far = mask & (radius > 50)
+    assert np.abs(out[far]).max() < 1e-3 < plain[far].min()
+    # Nowhere brighter than the disc at its radius, give or take the noise and
+    # the smoothing.
+    assert (out[mask] <= 1.1 * disc[mask] + 1e-3).all()
+    # At the mask's rim most of the halo comes off too (the light read is
+    # smoothed); past the halo, nothing does.
+    rim = ~mask & (star < 27)
+    assert np.abs(out[rim] - disc[rim]).mean() < 0.2 * image[rim].mean()
+    past = star > 52
+    np.testing.assert_array_equal(out[past], image[past])
+
+
+def test_fill_on_the_bright_side_of_a_lopsided_galaxy_takes_that_side():
+    # Seven times the ring's median on one side: a mask there holds most of
+    # that side's light, not the median's.
+    radius, disc = _round_disc(256, 20.0)
+    y, x = np.mgrid[0:256, 0:256] - 127.5
+    image = (disc * np.exp(2 * x / np.maximum(radius, 1))).astype(np.float32)
+    mask = np.hypot(x - 40, y) < 8
+    out = images.fill(image, mask, radius, 1.0)
+    assert 0.7 * image[mask].mean() < out[mask].mean() < image[mask].max()
+
+
+def test_the_extent_ignores_masks_and_their_halos():
+    radius, disc = _round_disc(256, 6.0)
+    y, x = np.mgrid[0:256, 0:256]
+    star = np.hypot(x - 160, y - 128)
+    lit = (disc + (1 + (star / 4.0) ** 2) ** -2.5 * 2000).astype(np.float32)
+    mask = star < 25
+    alone = images.map_radius(disc, np.ones(mask.shape, bool), radius, 1.0, ZP)
+    clean = images._mask_depths(mask, 1.0)[2] >= 1
+    assert images.map_radius(lit, clean, radius, 1.0, ZP) == alone
+    assert images.map_radius(lit, ~mask, radius, 1.0, ZP) > alone
+
+
+def test_the_shape_ignores_masks_and_their_halos():
+    # A flat disc with a star mask on each side of its minor axis, filled
+    # round: read from the fill, the disc looks twice as round as it is. The
+    # holes cost a little.
+    y, x = np.mgrid[0:256, 0:256] - 127.5
+    flat = np.exp(-np.hypot(x, y / 0.3) / 10.0) * 40
+    stars = (np.hypot(x, y - 25) < 10) | (np.hypot(x, y + 25) < 10)
+    filled = np.where(stars, np.exp(-np.hypot(x, y) / 10.0) * 40, flat)
+    clean = images._mask_depths(stars, 1.0)[2] >= 1
+    everywhere = np.ones(stars.shape, bool)
+    alone, _ = images.measure_geometry(flat, everywhere, x, y, 1.0, ZP)
+    ratio, _ = images.measure_geometry(filled, clean, x, y, 1.0, ZP)
+    assert ratio == pytest.approx(alone, abs=0.1)
+    rounder, _ = images.measure_geometry(filled, everywhere, x, y, 1.0, ZP)
+    assert rounder > 2 * alone
+
+
 def test_non_finite_pixels_stay_masked_at_the_nucleus(galaxy):
     g, _ = galaxy
     band = images.read_binned(g.images["r"], 1)
@@ -135,6 +223,30 @@ def test_point_sources_and_defects_are_masked_outside_the_galaxy(galaxy):
     assert [bool(mask[SIDE // 2, x]) for x, _ in at] == [False, True, True]
     assert not mask[SIDE // 2 + 40, SIDE // 2]
     assert mask[SIDE // 2 + 200, SIDE // 2]
+
+
+def test_a_neighbour_is_masked_inside_a_share_of_its_r26(galaxy):
+    g, _ = galaxy
+    band = images.read_binned(g.images["r"], 1)
+    east, north = images._offsets(band.wcs, band.data.shape, RA, DEC)
+    # D26 1′ 100″ east: R26 30″, masked to 21″.
+    ra, dec = band.wcs.all_pix2world(SIDE // 2 - 200, SIDE // 2, 0)
+    g = replace(g, neighbours=(images.Ellipse(float(ra), float(dec), 1.0, 1.0, 0.0),))
+    mask = images._mask(g, band, east, north, np.zeros((0, 4)), None, None)
+    # 20″ and 22″ from its centre.
+    assert mask[SIDE // 2, SIDE // 2 - 160]
+    assert not mask[SIDE // 2, SIDE // 2 - 156]
+
+
+def test_the_first_pass_keeps_point_sources_inside_the_r26(galaxy):
+    g, _ = galaxy
+    # A point source 20″ east, inside an R26 of 50″ with no geometry given.
+    ra, dec = _wcs().all_pix2world(SIDE // 2 - 40, SIDE // 2, 0)
+    point = np.array([[float(ra), float(dec), 20.0, images.POINT]])
+    at = (SIDE // 2, SIDE // 2 - 40)
+    assert not images._cleaned(replace(g, r26_arcsec=50.0), 1, point, None).mask[at]
+    # With no R26, the first pass has no galaxy to keep it in.
+    assert images._cleaned(g, 1, point, None).mask[at]
 
 
 def test_ps1_point_sources(tmp_path):
@@ -175,13 +287,14 @@ def test_gaia_foreground_stars(tmp_path):
 
 def test_defect_list():
     known = images.defects()
-    assert {"M33", "M81", "M101", "M104"} <= set(known)
+    # M 33, M 81, M 101 and M 104, by the PGC numbers of the set's fields.
+    assert {5818, 28630, 50063, 42407} <= set(known)
     bricks = {
-        remote.name.removeprefix("tractor-").removesuffix(".fits")
+        remote.name.split("/")[-1].removeprefix("tractor-").removesuffix(".fits")
         for remote in next(
             c for c in load_catalogues("galaxy-structure") if c.key == "legacy-dr11"
         ).urls
-        if remote.name.startswith("tractor-")
+        if "/tractor-" in remote.name
     }
     for name, found in known.items():
         for defect in found:
@@ -196,7 +309,8 @@ def test_the_map_ends_where_the_light_does():
     y, x = np.mgrid[0:200, 0:200].astype(float)
     radius = np.hypot(x - 100, y - 100)
     r = np.where(radius < 40, 1.0, np.where(radius < 50, -0.01, 1.0))
-    assert images.map_radius(r, radius, 1.0, 22.5) == pytest.approx(
+    clean = np.ones(r.shape, bool)
+    assert images.map_radius(r, clean, radius, 1.0, 22.5) == pytest.approx(
         images.MAP_EDGE * 40, abs=images.MAP_EDGE * 2
     )
 
@@ -267,8 +381,10 @@ def test_files_round_trip(galaxy, tmp_path):
     for path, meta in ((card_path, written["card"]), (map_path, written["map"])):
         data = path.read_bytes()
         assert images.read_metadata(data) == meta
+        # Lossless WebP (a VP8L chunk): lossy mixes the light and colour codes.
+        assert data[8:12] == b"WEBP" and b"VP8L" in data
         rgba = np.asarray(Image.open(path))
-        assert rgba.shape == (meta["size"][1], meta["size"][0], 4)
+        assert rgba.shape == (meta["size"][1], meta["size"][0], 3)
         lo, hi = meta["light"]["log_range"]
         code = rgba[..., 0].astype(float)
         decoded = np.where(code > 0, 10 ** (lo + (code - 1) / 254 * (hi - lo)), 0)
@@ -284,6 +400,24 @@ def test_files_round_trip(galaxy, tmp_path):
     # The bake measured the geometry, so a row takes it.
     assert found["position_angle"].tolist() == [card["position_angle"]]
     assert found["inclination"].tolist() == [card["inclination"]]
+    assert found["token"].tolist() == ["t"]
+    assert found["distribution"].tolist() == [card["distribution"]]
+    # Cards of two bakes in one tree are refused.
+    images.write_images(images.bake(g, stars, "u"), tmp_path / "other")
+    (tmp_path / "other" / images.CARD_PATH.format(id=g.id)).rename(
+        tmp_path / images.CARD_PATH.format(id=g.id + 1)
+    )
+    with pytest.raises(ValueError, match="tokens"):
+        images.summaries(tmp_path)
+    # Pruning to the galaxies of one bake leaves one token, and no partial file.
+    (tmp_path / images.CARD_PATH.format(id=5)).with_suffix(".webp.part").touch()
+    assert images.prune_images(tmp_path, {g.id}) == [g.id + 1]
+    assert images.summaries(tmp_path)["token"].tolist() == ["t"]
+    assert sorted(p.name for p in (tmp_path / "card").iterdir()) == [card_path.name]
+    # A bake with no map takes away the map of an earlier one.
+    factor = int(np.ceil(max(baked.light.shape) / images.CARD_SIDE))
+    assert set(images.write_images(images.reduced(baked, factor), tmp_path)) == {"card"}
+    assert not map_path.exists()
 
 
 def test_a_reduced_map_keeps_its_light_and_centre():
@@ -311,10 +445,30 @@ def test_bake_refuses_a_map_with_no_extent_or_no_light(galaxy, tmp_path):
         blank = np.zeros((SIDE, SIDE), np.float32)
         fits.PrimaryHDU(blank, _wcs().to_header()).writeto(paths[band])
     blank = replace(g, images=paths)
-    with pytest.raises(ValueError, match="no extent"):
+    with pytest.raises(images.NotDetected, match="no extent"):
         images.bake(blank, stars, "t")
     with pytest.raises(ValueError, match="no light"):
         images.bake(replace(blank, r26_arcsec=60.0), stars, "t")
+
+
+def test_a_galaxy_too_faint_for_a_ring_is_not_detected(tmp_path):
+    # Its centre is at about 26.6 r mag/arcsec², under EDGE_R.
+    faint, stars = _galaxy(tmp_path, 20.0)
+    with pytest.raises(images.NotDetected):
+        images.bake(faint, stars, "t")
+
+
+def test_a_map_whose_sky_passes_the_field_edge_is_refused(galaxy):
+    g, stars = galaxy
+    # The field's half-side is 180″: an R26 of 140″ puts the sky past it.
+    with pytest.raises(images.FieldOutgrown) as outgrown:
+        images.bake(replace(g, r26_arcsec=140.0), stars, "t")
+    assert outgrown.value.r26_arcsec == pytest.approx(140.0)
+    # At an R26 of 120″ the sky starts at 166″, inside the field.
+    meta = images.bake(replace(g, r26_arcsec=120.0), stars, "t").meta
+    assert meta["half_arcsec"][0] == pytest.approx(
+        images.MAP_EDGE * 120.0, abs=images.TEXEL_ARCSEC
+    )
 
 
 def test_the_tier_is_the_pixels(galaxy):
@@ -377,7 +531,7 @@ class TestAtlasField:
 
 class TestShapeGeometry:
     """A bake takes the geometry of its shape row, unless the row's tilt is
-    from the hash."""
+    from the hash or from its map, or it has no shape."""
 
     def _row(self, flags: int) -> dict[str, int]:
         normal, _ = structure.orientation(
@@ -408,3 +562,16 @@ class TestShapeGeometry:
         row = self._row(structure.TILT_GUESSED)
         _, geometry, _ = images.shape_geometry(row, RA, DEC, "row")
         assert geometry is None
+
+    def test_a_row_that_took_its_maps_geometry_is_measured_again(self):
+        # Taken as given, its card's source would not be MEASURED, and the
+        # next export would put the row back on the hash.
+        row = self._row(structure.INCLINATION_FROM_AXIS_RATIO | structure.HAS_IMAGE)
+        _, geometry, _ = images.shape_geometry(row, RA, DEC, images.MEASURED)
+        assert geometry is None
+
+    def test_a_row_with_no_shape_is_measured(self):
+        row = dict.fromkeys(self._row(0), 0)
+        thickness, geometry, spheroid = images.shape_geometry(row, RA, DEC, "row")
+        assert geometry is None and not spheroid
+        assert thickness == pytest.approx(0.5 / structure.H_PER_Z0_UNTYPED[0])

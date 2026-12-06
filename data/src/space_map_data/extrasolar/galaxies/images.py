@@ -19,27 +19,34 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
    (DEFECT_MASKBITS: bleed trails, star cores) outside the galaxy. A pixel
    with no data is always masked: the coadd holds a constant there, such as
    over a saturated nucleus. A neighbour is masked inside NEIGHBOUR_SHARE of
-   its D26 ellipse. Nothing but pixels with no data is masked within
-   NUCLEUS_ARCSEC of the galaxy's centre. The galaxy is the ellipse of its
-   map's radius, or before that is known, of its catalogue R26. A masked
-   pixel takes the light about it, blended smoothly over the levels of a
-   pyramid (pull-push); inside a large mask, such as a neighbour's, it goes
-   over to the galaxy's median at its radius towards the mask's middle.
+   its R26 ellipse (half its D26). Nothing but pixels with no data is masked
+   within NUCLEUS_ARCSEC of the galaxy's centre. The galaxy is the ellipse
+   of its map's radius; in the first pass, which measures that radius, it is
+   its catalogue R26 on the shape row's ellipse, else on a circle, and with
+   no R26 there is none: that pass masks the point sources and defects over
+   the galaxy too. A masked pixel takes the galaxy's median at its radius
+   and the light about the mask over that median (`fill`), never more than
+   the galaxy holds there; a star's halo past its mask loses its light over
+   that too. In the first pass, the radius is the circular one.
 3. Subtract the sky: the median of the unmasked pixels outside SKY_FROM
-   times the map's radius.
+   times the map's radius. Where that ellipse passes the field's edge, or
+   leaves fewer than MIN_SKY_PIXELS, the bake raises FieldOutgrown: a map
+   with no sky taken off is never written.
 4. The geometry is the galaxy's shape row's (`structure.py`): its position
    angle, its inclination and, for a spheroid, its axis ratio on the sky, so
    that the map lies in the plane of the sprite. A row whose tilt is from
-   the hash (`structure.TILT_GUESSED`) gives none: the bake measures it, and
+   the hash (`structure.TILT_GUESSED`), one that took it from its map, and
+   one with no shape give none (`shape_geometry`): the bake measures it, and
    the row takes it from the map's metadata (`summaries`). The second
-   moments of the connected region brighter than ISOPHOTE_R (r,
+   moments of the clean pixels of the connected region brighter than ISOPHOTE_R (r,
    mag/arcsec², smoothed) give the axis ratio and the position angle, and
    the inclination is the axis ratio's for a disc of the galaxy's thickness
    (`structure.hubble_inclination`). The map ends at MAP_EDGE times the
    radius where the median surface brightness along the ellipse falls under
-   EDGE_R, or the catalogue's R26 if that is larger. Past 1 / MAP_EDGE of
-   the map's half, the light fades to none at its rim: there it is the
-   sky's noise.
+   EDGE_R, or the catalogue's R26 if that is larger. That median reads no
+   filled pixel and none in a mask's halo (`profile`). A galaxy with neither
+   raises NotDetected: it stays at level 1. Past 1 / MAP_EDGE of the map's
+   half, the light fades to none at its rim: there it is the sky's noise.
 5. Resample onto the map. A disc is deprojected to its own face-on frame: x
    along the major axis, y along the normal × the major axis. A galaxy that
    the catalogue calls edge-on, one tilted past EDGE_ON_DEG, and a spheroid
@@ -57,11 +64,14 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
 The texel is TEXEL_ARCSEC, the resolution element of the zoom floor, unless
 the map would pass MAX_SIDE texels or the image's pixels are coarser.
 
-Each galaxy has two PNGs (`docs/export-format/extrasolar.md`, "Images"): a
+Each galaxy has two lossless WebP files (`docs/export-format/extrasolar.md`,
+"Images") in the image tree, `v1/gximg`, which an export never replaces: a
 card of at most CARD_SIDE texels on its long side, which a client fetches
-first, and the map at full resolution where it is finer. Each is 8-bit RGBA,
+first, and the map at full resolution where it is finer. Each is 8-bit RGB,
 red the log of the V light, green the rest g − r, with its own metadata in
-its EXIF ImageDescription, as `export/images.py` writes it.
+its EXIF ImageDescription, as `export/images.py` writes it. Both channels
+are data: lossy WebP mixes them in its chroma (pilot cards lost up to 4 % of
+their light at quality 100).
 
 A map's `distribution` is the tier of the survey of its pixels
 (`Survey.distribution`). The catalogues that only choose the pixels to fill
@@ -72,7 +82,7 @@ their tiers do not count.
 import io
 import itertools
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -97,7 +107,9 @@ SPHEROID_SHARE = 0.5
 FILL_COVER = 0.25
 NUCLEUS_ARCSEC = 3.0
 MIN_STAR_ARCSEC = 2.0
-NEIGHBOUR_SHARE = 0.35
+# Of a neighbour's R26: at 0.35, a ring of a bright companion's outer light
+# stays about its filled core (NGC 5195 in M 51's map).
+NEIGHBOUR_SHARE = 0.7
 # An SGA-2020 entry within OWN_ARCSEC of the centre, or OWN_SHARE of its own
 # D26 radius, is the galaxy itself. SGA can put a large galaxy's centre off
 # its nucleus (M 33 18″).
@@ -119,9 +131,32 @@ POINT = 2
 # A mask deeper than this goes over from the light about it to the galaxy's
 # median at the same elliptical radius.
 PROFILE_FILL_ARCSEC = 30.0
+# The fill reads no light over this quantile of the galaxy's at the same
+# elliptical radius: a lopsided galaxy holds many times its median on its
+# bright side, but no more than its brightest.
+FILL_QUANTILE = 0.95
+# A mask's halo is the band about it this many times as wide as the mask is
+# deep: a bright star's light reaches past its mask.
+HALO_SHARE = 1.0
+# The rings of a profile are this many pixels wide at least, and a ring with
+# fewer than MIN_RING clean pixels has no median.
+RING_PIXELS = 2
+MIN_RING = 8
+# The fill takes each ring's light as the median of this many rings about
+# it: a ring with few clean pixels can lie on one bright knot, and its
+# level would cross a large mask as an arc.
+PROFILE_RINGS = 5
+# A measured shape of fewer pixels is a line or a dot.
+MIN_SHAPE_PIXELS = 20
+# The fill and the shape read the light smoothed over this many pixels (σ):
+# a quantile of single pixels is the sky's noise.
+SMOOTH_PIXELS = 2.0
 ISOPHOTE_R = 24.0
 EDGE_R = 26.0
 MAP_EDGE = 1.15
+# A map whose `outer_masked_share` is over this is mostly a model past the
+# half-light radius: the bake leaves the galaxy at level 1 (MASKED).
+FILL_SHARE = 0.3
 SKY_FROM = 1.2
 MIN_SKY_PIXELS = 100
 # Pixels across the fine pass, at most: it holds about 40 bytes a pixel.
@@ -136,6 +171,9 @@ COLOUR_RANGE = (-0.2, 1.1)
 # 2 and 6 texels.
 COLOUR_SMOOTH_R = (22.0, 24.0)
 META_SENTINEL = "SPACEMAP-META:v1:"
+# The `geometry_source` of a map whose bake measured its geometry, and of a
+# manifest row that took its geometry from its map.
+MEASURED = "measured"
 DEFECTS = Path(__file__).parents[2] / "constants" / "galaxies" / "image_defects.yaml"
 DEFECT_KINDS = ("seam", "over-subtraction", "block", "holes", "missing-brick")
 
@@ -203,6 +241,23 @@ class Galaxy:
     r26_arcsec: float | None = None
 
 
+class NotDetected(ValueError):
+    """No ring about the galaxy's centre is brighter than EDGE_R and no R26
+    is given, so its map has no extent."""
+
+
+class FieldOutgrown(ValueError):
+    """The map's sky region does not fit in the field. `r26_arcsec` is the
+    R26 of the map's radius, for a field that holds it."""
+
+    def __init__(self, name: str, r26_arcsec: float) -> None:
+        super().__init__(
+            f"{name}: the sky outside {SKY_FROM} map radii passes the field's"
+            f" edge (R26 {r26_arcsec:.1f}″)"
+        )
+        self.r26_arcsec = r26_arcsec
+
+
 def atlas_field(
     atlas: Mapping[str, np.ndarray],
     name: str | None,
@@ -251,12 +306,20 @@ def shape_geometry(
     shape: Mapping[str, int], ra: float, dec: float, source: str
 ) -> tuple[float, Geometry | None, bool]:
     """The thickness, geometry and spheroid flag of a bake, from the bytes of
-    a galaxy's shape row (`structure.COLUMNS`). A row whose tilt is from the
-    hash gives no geometry, so that the bake measures it."""
+    a galaxy's shape row (`structure.COLUMNS`) and where the row took its
+    geometry (`source`). The bake measures the geometry of a row whose tilt
+    is from the hash, of one that took it from its map (MEASURED), and of a
+    row with no shape. A remeasured map keeps MEASURED, so the row keeps
+    taking its geometry on every export (`summaries`)."""
+    if shape["thickness"] == 0:
+        # `structure.shape_rows` writes a row with no shape as zeros; a shaped
+        # row's thickness byte is never 0. Such a galaxy takes the untyped
+        # median thickness.
+        return 0.5 / structure.H_PER_Z0_UNTYPED[0], None, False
     elliptical = shape["type"] == structure.BROAD_TYPES.index("E") + 1
     thickness = shape["thickness"] / 255
     spheroid = elliptical or shape["bulge"] / 255 > SPHEROID_SHARE
-    if shape["flags"] & structure.TILT_GUESSED:
+    if shape["flags"] & structure.TILT_GUESSED or source == MEASURED:
         return thickness, None, spheroid
     vector = structure.from_octahedral(
         np.array([shape["normal_u"]], np.int16), np.array([shape["normal_v"]], np.int16)
@@ -282,17 +345,19 @@ class Defect:
     bricks: tuple[str, ...] = ()
 
 
-def defects() -> dict[str, tuple[Defect, ...]]:
-    """The known defects of each galaxy, by its name in the bake manifest."""
+def defects() -> dict[int, tuple[Defect, ...]]:
+    """The known defects of each galaxy, by its PGC number (the bake
+    manifest's `pgc`)."""
     found = {}
     for entry in yaml.safe_load(DEFECTS.read_text()):
-        found[entry["name"]] = tuple(
+        pgc = entry["pgc"]
+        found[pgc] = tuple(
             Defect(d["kind"], d["where"], entry["survey"], tuple(d.get("bricks", ())))
             for d in entry["defects"]
         )
-        unknown = {d.kind for d in found[entry["name"]]} - set(DEFECT_KINDS)
+        unknown = {d.kind for d in found[pgc]} - set(DEFECT_KINDS)
         if unknown:
-            raise ValueError(f"{entry['name']}: unknown defect kinds {unknown}")
+            raise ValueError(f"PGC {pgc}: unknown defect kinds {unknown}")
     return found
 
 
@@ -337,7 +402,8 @@ def read_binned(
 ) -> _Band:
     """A band binned `factor` × `factor` (the flux of each binned pixel), read in strips so a large mosaic is
     never whole in memory, inside `window` (ra, dec, radius in arcsec) if
-    given. `any` ORs the integer bits of a mask."""
+    given. `any` ORs the integer bits of a mask; `finite` is the share of
+    pixels with data."""
     with fits.open(path, memmap=True) as hdus:
         hdu = _image_hdu(hdus)
         ny, nx = hdu.shape
@@ -363,6 +429,8 @@ def read_binned(
                 out[y : y + rows] = np.bitwise_or.reduce(
                     np.bitwise_or.reduce(bits, axis=3), axis=1
                 )
+            elif reduce == "finite":
+                out[y : y + rows] = np.isfinite(block).mean(axis=(1, 3))
             else:
                 out[y : y + rows] = (
                     block.astype(np.float32).mean(axis=(1, 3)) * factor**2
@@ -477,14 +545,12 @@ def _offsets(
     ny, nx = shape
     east = np.empty(shape, np.float32)
     north = np.empty(shape, np.float32)
-    x = np.arange(nx, dtype=np.float64)
     for y0 in range(0, ny, 256):
         yy, xx = np.mgrid[y0 : min(y0 + 256, ny), 0:nx]
         w = wcs.all_pix2world(xx.ravel().astype(float), yy.ravel().astype(float), 0)
         e, n = standard(w[0], w[1], ra, dec)
         east[y0 : y0 + yy.shape[0]] = e.reshape(yy.shape)
         north[y0 : y0 + yy.shape[0]] = n.reshape(yy.shape)
-    del x
     return east, north
 
 
@@ -507,7 +573,7 @@ def _mask(
     ratio, position angle), none where it is not known yet."""
     mask = np.zeros(band.data.shape, bool)
     outside = (
-        _elliptical_radius(east, north, body[1], body[2]) > body[0]
+        elliptical_radius(east, north, body[1], body[2]) > body[0]
         if body is not None
         else np.ones(band.data.shape, bool)
     )
@@ -539,7 +605,7 @@ def _mask(
             continue
         a, b = _axes(n.pa_deg)
         dx, dy = east - float(de), north - float(dn)
-        semi = NEIGHBOUR_SHARE * n.d26_arcmin * 60
+        semi = NEIGHBOUR_SHARE * n.d26_arcmin * 30
         along = dx * a[0] + dy * a[1]
         across = (dx * b[0] + dy * b[1]) / max(n.axis_ratio, 0.05)
         mask |= along**2 + across**2 <= semi * semi
@@ -557,12 +623,49 @@ def fill(
     them by pull-push (Gortler et al. 1996): each level of a 2 × 2 pyramid
     holds the mean of its unmasked pixels, and going down, a block takes its
     own mean as far as FILL_COVER of it is unmasked and the level above's,
-    interpolated, for the rest, so the fill has no steps. With `radius`
-    (each pixel's elliptical radius), a mask deeper than PROFILE_FILL_ARCSEC
-    goes over to the median of the unmasked pixels at the same radius
-    towards its deepest pixel."""
-    sums = [np.where(mask, 0.0, image).astype(np.float32)]
-    weights = [(~mask).astype(np.float32)]
+    interpolated, for the rest, so the fill has no steps.
+
+    With `radius` (each pixel's elliptical radius, arcsec), the fill is the
+    galaxy's median at the pixel's radius plus the pull-push of the light
+    over that median, so it keeps the structure about a mask but not the
+    slope of the galaxy's light across it. The light is smoothed over
+    SMOOTH_PIXELS and no pixel of it counts for more than the galaxy's
+    FILL_QUANTILE at its radius, outside NUCLEUS_ARCSEC: a bright star's
+    halo past its mask paints no more than the galaxy holds there, and
+    past the galaxy, the sky. The halo's own light over that comes off
+    the unmasked pixels too, all of it at the mask's rim and none at the
+    halo's outer edge, so the fill meets its rim. The median and the
+    quantile are of the light outside the masks and their halos
+    (`_ring_light`). A mask deeper than PROFILE_FILL_ARCSEC goes over to
+    the median towards its deepest pixel."""
+    if radius is None or mask.all() or not mask.any():
+        return np.where(mask, _pull_push(image, ~mask), image).astype(np.float32)
+    depth, deepest, across = _mask_depths(mask, pixel_arcsec)
+    light = _smoothed(image, ~mask)
+    rings = _ring_light(light, mask, across >= 1, radius, pixel_arcsec)
+    if rings is None:
+        return np.where(mask, _pull_push(image, ~mask), image).astype(np.float32)
+    level, high = rings
+    high[radius <= NUCLEUS_ARCSEC] = np.inf
+    out = image.astype(np.float32)
+    halo = ~mask & (across < 1)
+    edge = 1 - across[halo]
+    out[halo] -= edge * edge * (3 - 2 * edge) * np.maximum(light - high, 0)[halo]
+    del across, halo, edge
+    light = np.minimum(light, high) - level
+    base = level[mask]
+    filled = np.clip(_pull_push(light, ~mask)[mask] + base, 0, high[mask])
+    del light, level, high
+    span = np.maximum(deepest[mask] - PROFILE_FILL_ARCSEC, PROFILE_FILL_ARCSEC)
+    share = np.clip((depth[mask] - PROFILE_FILL_ARCSEC) / span, 0, 1)
+    out[mask] = filled + share * share * (3 - 2 * share) * (base - filled)
+    return out
+
+
+def _pull_push(image: np.ndarray, known: np.ndarray) -> np.ndarray:
+    """The pull-push estimate at each pixel from the `known` ones."""
+    sums = [np.where(known, image, 0.0).astype(np.float32)]
+    weights = [known.astype(np.float32)]
     while max(sums[-1].shape) > 1:
         sums.append(_pool(sums[-1]))
         weights.append(_pool(weights[-1]))
@@ -572,35 +675,99 @@ def fill(
         cover = np.clip(weight / (FILL_COVER * 4.0**level), 0, 1)
         mean = sums[level] / np.maximum(weight, 1e-30)
         out = cover * mean + (1 - cover) * _upsample(out, 2, weight.shape)
-    out = out.astype(np.float32)
-    del sums, weights
-    if radius is None or mask.all() or not mask.any():
-        return out
-    depth = ndimage.distance_transform_edt(mask) * pixel_arcsec
+    return out.astype(np.float32)
+
+
+def _mask_depths(
+    mask: np.ndarray, pixel_arcsec: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Each masked pixel's depth into its mask and the depth of that mask's
+    deepest pixel (arcsec), 0 outside the masks; and how far across the
+    nearest mask's halo each pixel is, 0 in a mask and 1 or more where no
+    halo reaches."""
+    depth = (ndimage.distance_transform_edt(mask) * pixel_arcsec).astype(np.float32)
     labels, count = ndimage.label(mask)
     deepest = np.concatenate(
         [[0.0], ndimage.maximum(depth, labels, np.arange(1, count + 1))]
+    ).astype(np.float32)[labels]
+    del labels
+    near, (rows, cols) = ndimage.distance_transform_edt(~mask, return_indices=True)
+    across = (near * pixel_arcsec / (HALO_SHARE * deepest[rows, cols])).astype(
+        np.float32
     )
-    span = np.maximum(deepest[labels] - PROFILE_FILL_ARCSEC, 1e-6)
-    share = np.clip((depth - PROFILE_FILL_ARCSEC) / span, 0, 1)
-    share = share * share * (3 - 2 * share)
-    blend = share > 0
-    step = max(float(np.ptp(radius)) / 400, 1e-6)
-    rings = (radius / step).astype(np.int64)
-    free = ~mask
-    order = np.argsort(rings[free])
-    values, keys = image[free][order], rings[free][order]
-    starts = np.searchsorted(keys, np.arange(rings.max() + 2))
-    medians = np.array(
-        [
-            np.median(values[a:b]) if b > a else np.nan
-            for a, b in itertools.pairwise(starts)
-        ]
+    del near, rows, cols
+    return depth, deepest, np.where(mask, 0.0, across).astype(np.float32)
+
+
+def _smoothed(image: np.ndarray, known: np.ndarray) -> np.ndarray:
+    """`image` smoothed over SMOOTH_PIXELS from its `known` pixels only."""
+    weight = ndimage.gaussian_filter(known.astype(np.float32), SMOOTH_PIXELS)
+    light = ndimage.gaussian_filter(
+        np.where(known, image, 0.0).astype(np.float32), SMOOTH_PIXELS
     )
-    known = np.isfinite(medians)
-    medians = np.interp(np.arange(len(medians)), np.flatnonzero(known), medians[known])
-    out[blend] += share[blend] * (medians[rings[blend]] - out[blend])
-    return out
+    return light / np.maximum(weight, 1e-6)
+
+
+def _ring_light(
+    light: np.ndarray,
+    mask: np.ndarray,
+    clean: np.ndarray,
+    radius: np.ndarray,
+    pixel_arcsec: float,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """The median of `light` at each pixel's elliptical radius (`profile`),
+    and that plus the FILL_QUANTILE of the light over it, so a ring's own
+    slope does not count, each over PROFILE_RINGS rings: of the `clean`
+    pixels, outside the masks and their halos, or in a ring with too few of
+    them (a star on the nucleus), outside the masks. None with no ring."""
+
+    def at_radius(values: np.ndarray, which: int) -> np.ndarray | None:
+        edges, *clean_rings = profile(values, clean, radius, pixel_arcsec)
+        _, *unmasked = profile(values, ~mask, radius, pixel_arcsec)
+        ring = clean_rings[which]
+        ring = np.where(np.isfinite(ring), ring, unmasked[which])
+        known = np.isfinite(ring)
+        if not known.any():
+            return None
+        middles = ((edges[:-1] + edges[1:]) / 2)[known]
+        ring = ndimage.median_filter(ring[known], PROFILE_RINGS, mode="nearest")
+        return np.interp(radius, middles, ring).astype(np.float32)
+
+    level = at_radius(light, 0)
+    if level is None:
+        return None
+    over = at_radius(light - level, 1)
+    return level, level + (0 if over is None else over)
+
+
+def profile(
+    image: np.ndarray, clean: np.ndarray, radius: np.ndarray, pixel_arcsec: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The light of the `clean` pixels in rings of the elliptical `radius`
+    (arcsec), RING_PIXELS or more wide, at least 2″: the ring edges, and the
+    median and FILL_QUANTILE of each ring, no less than the sky, NaN where
+    fewer than MIN_RING pixels are clean. The clean pixels are those with
+    data, outside the masks and their halos."""
+    step = max(RING_PIXELS * pixel_arcsec, 2.0)
+    edges = np.arange(0, float(radius.max()), step)
+    use = clean & np.isfinite(image)
+    rings = np.digitize(radius[use], edges) - 1
+    order = np.argsort(rings, kind="stable")
+    values, keys = image[use][order], rings[order]
+    starts = np.searchsorted(keys, np.arange(len(edges)))
+    medians, highs = (
+        np.array(
+            [
+                np.quantile(values[a:b], (0.5, FILL_QUANTILE))
+                if b - a >= MIN_RING
+                else (np.nan, np.nan)
+                for a, b in itertools.pairwise(starts)
+            ]
+        )
+        .reshape(-1, 2)
+        .T
+    )
+    return edges, np.maximum(medians, 0.0), np.maximum(highs, 0.0)
 
 
 def _pool(values: np.ndarray) -> np.ndarray:
@@ -628,23 +795,29 @@ def _sb(flux: np.ndarray, pixel_arcsec: float, zero_point: float) -> np.ndarray:
 
 def measure_geometry(
     r: np.ndarray,
+    clean: np.ndarray,
     east: np.ndarray,
     north: np.ndarray,
     pixel_arcsec: float,
     zero_point: float,
 ) -> tuple[float, float]:
-    """Axis ratio and position angle (deg, east of north) of the region
-    brighter than ISOPHOTE_R that holds most of the pixels within
-    NUCLEUS_ARCSEC × 3 of the centre (a dust lane can cross the centre)."""
-    smooth = ndimage.gaussian_filter(r, 2.0)
-    labels, _ = ndimage.label(_sb(smooth, pixel_arcsec, zero_point) < ISOPHOTE_R)
+    """Axis ratio and position angle (deg, east of north) of the `clean`
+    pixels of the region brighter than ISOPHOTE_R that holds most of the
+    pixels within NUCLEUS_ARCSEC × 3 of the centre (a dust lane can cross the
+    centre). The other pixels join the region, so a mask does not cut it,
+    but never count: a fill would round it. Round with fewer than
+    MIN_SHAPE_PIXELS."""
+    bright = _sb(_smoothed(r, clean), pixel_arcsec, zero_point) < ISOPHOTE_R
+    labels, _ = ndimage.label(bright | ~clean)
     near = labels[
         (np.hypot(east, north) < max(3 * NUCLEUS_ARCSEC, 2 * pixel_arcsec))
         & (labels > 0)
     ]
     if not near.size:
         return 1.0, 0.0
-    region = labels == np.bincount(near).argmax()
+    region = (labels == np.bincount(near).argmax()) & bright & clean
+    if region.sum() < MIN_SHAPE_PIXELS:
+        return 1.0, 0.0
     x, y = east[region].astype(float), north[region].astype(float)
     cxx, cyy, cxy = np.mean(x * x), np.mean(y * y), np.mean(x * y)
     root = np.sqrt(((cxx - cyy) / 2) ** 2 + cxy**2)
@@ -653,7 +826,7 @@ def measure_geometry(
     return float(np.sqrt(max(minor, 0) / major)), pa
 
 
-def _elliptical_radius(
+def elliptical_radius(
     east: np.ndarray, north: np.ndarray, ratio: float, pa_deg: float
 ) -> np.ndarray:
     a, b = _axes(pa_deg)
@@ -663,25 +836,20 @@ def _elliptical_radius(
 
 
 def map_radius(
-    r: np.ndarray, radius: np.ndarray, pixel_arcsec: float, zero_point: float
+    r: np.ndarray,
+    clean: np.ndarray,
+    radius: np.ndarray,
+    pixel_arcsec: float,
+    zero_point: float,
 ) -> float:
     """MAP_EDGE times the radius (arcsec, major axis) where the median r
-    surface brightness along the ellipse falls under EDGE_R, or the median
-    flux to none."""
-    step = max(2 * pixel_arcsec, 2.0)
-    edges = np.arange(0, radius.max(), step)
-    which = np.digitize(radius.ravel(), edges)
-    flat = r.ravel()
-    last = edges[-1]
-    for k in range(1, len(edges)):
-        ring = flat[which == k]
-        if ring.size < 8:
-            continue
-        median = np.median(ring)
-        if median <= 0 or _sb(median, pixel_arcsec, zero_point) > EDGE_R:
-            last = edges[k - 1]
-            break
-    return float(MAP_EDGE * last)
+    surface brightness of the `clean` pixels along the ellipse (`profile`)
+    falls under EDGE_R, or the median flux to none."""
+    edges, medians, _ = profile(r, clean, radius, pixel_arcsec)
+    with np.errstate(invalid="ignore"):
+        faint = (medians <= 0) | (_sb(medians, pixel_arcsec, zero_point) > EDGE_R)
+    ends = np.flatnonzero(faint)
+    return float(MAP_EDGE * (edges[ends[0]] if ends.size else edges[-1]))
 
 
 def _sample(
@@ -703,7 +871,8 @@ class _Cleaned:
     mask: np.ndarray
     east: np.ndarray
     north: np.ndarray
-    sky: tuple[float, float]
+    # None where a band has no sky taken off.
+    sky: tuple[float, float] | None
 
 
 def _cleaned(
@@ -713,9 +882,11 @@ def _cleaned(
     outside: tuple[float, float, float] | None,
     window: float | None = None,
 ) -> _Cleaned:
-    """g and r binned by `factor`, masked and filled, and the sky taken off:
-    the median outside the ellipse `outside` (radius, axis ratio, position
-    angle), none without it or with fewer than MIN_SKY_PIXELS there."""
+    """g and r binned by `factor`, masked and filled, and the sky taken off
+    each band: the median outside the ellipse `outside` (radius, axis ratio,
+    position angle), none without it or with fewer than MIN_SKY_PIXELS
+    there. The fill's rings are that ellipse's, or circles without it: a
+    first measure of the geometry must not read it from the fill."""
     box = None if window is None else (galaxy.ra, galaxy.dec, window)
     g = read_binned(galaxy.images["g"], factor, window=box)
     r = read_binned(galaxy.images["r"], factor, window=box)
@@ -732,33 +903,38 @@ def _cleaned(
     given = galaxy.geometry
     if outside is not None:
         body = (outside[0] / SKY_FROM, outside[1], outside[2])
-    elif given is not None and galaxy.r26_arcsec:
-        body = (galaxy.r26_arcsec, given.axis_ratio, given.position_angle)
+    elif galaxy.r26_arcsec:
+        shape = (given.axis_ratio, given.position_angle) if given else (1.0, 0.0)
+        body = (galaxy.r26_arcsec, *shape)
     else:
         body = None
     mask = _mask(galaxy, r, east, north, stars, bits, body) | ~np.isfinite(g.data)
     sky_region = (
-        _elliptical_radius(east, north, outside[1], outside[2]) > outside[0]
+        elliptical_radius(east, north, outside[1], outside[2]) > outside[0]
         if outside is not None
         else np.zeros_like(mask)
     )
     radius = (
-        _elliptical_radius(east, north, outside[1], outside[2])
+        elliptical_radius(east, north, outside[1], outside[2])
         if outside is not None
-        else None
+        else np.hypot(east, north)
     )
     skies = []
     for band in (g, r):
         free = sky_region & ~mask & np.isfinite(band.data)
-        sky = float(np.median(band.data[free])) if free.sum() > MIN_SKY_PIXELS else 0.0
+        sky = (
+            float(np.median(band.data[free])) if free.sum() >= MIN_SKY_PIXELS else None
+        )
         band.data = fill(
-            np.where(np.isfinite(band.data), band.data - sky, 0.0),
+            np.where(np.isfinite(band.data), band.data - (sky or 0.0), 0.0),
             mask,
             radius,
             band.pixel_arcsec,
         )
         skies.append(sky)
-    return _Cleaned(g, r, mask, east, north, (skies[0], skies[1]))
+    g_sky, r_sky = skies
+    found = None if g_sky is None or r_sky is None else (g_sky, r_sky)
+    return _Cleaned(g, r, mask, east, north, found)
 
 
 def _shape(c: _Cleaned, galaxy: Galaxy) -> tuple[float, float, float, float, float]:
@@ -766,20 +942,31 @@ def _shape(c: _Cleaned, galaxy: Galaxy) -> tuple[float, float, float, float, flo
     image, with the galaxy's given geometry over the measured one, and the
     measured one."""
     zp = galaxy.zero_points["r"]
-    measured = measure_geometry(c.r.data, c.east, c.north, c.r.pixel_arcsec, zp)
+    clean = _mask_depths(c.mask, c.r.pixel_arcsec)[2] >= 1
+    measured = measure_geometry(c.r.data, clean, c.east, c.north, c.r.pixel_arcsec, zp)
     given = galaxy.geometry
     ratio, pa = (given.axis_ratio, given.position_angle) if given else measured
-    radius = _elliptical_radius(c.east, c.north, ratio, pa)
+    radius = elliptical_radius(c.east, c.north, ratio, pa)
     reach = max(
-        map_radius(c.r.data, radius, c.r.pixel_arcsec, zp),
+        map_radius(c.r.data, clean, radius, c.r.pixel_arcsec, zp),
         MAP_EDGE * (galaxy.r26_arcsec or 0),
     )
     if not reach > 0:
-        raise ValueError(
+        raise NotDetected(
             f"{galaxy.name}: no ring about the centre is brighter than"
             f" {EDGE_R} r mag/arcsec² and no R26 is given, so the map has no extent"
         )
     return ratio, pa, reach, *measured
+
+
+def _sky(c: _Cleaned, galaxy: Galaxy, reach: float) -> tuple[float, float]:
+    """The sky taken off a cleaned image, whose sky region is outside SKY_FROM
+    × `reach`; FieldOutgrown where that ellipse passes the image's nearest
+    edge or there is no sky."""
+    edge = min(c.east.max(), -c.east.min(), c.north.max(), -c.north.min())
+    if c.sky is None or SKY_FROM * reach > edge:
+        raise FieldOutgrown(galaxy.name, reach / MAP_EDGE)
+    return c.sky
 
 
 def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
@@ -793,6 +980,7 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     ratio, pa, reach, _, _ = _shape(c, galaxy)
     c = _cleaned(galaxy, coarse, stars, (SKY_FROM * reach, ratio, pa))
     ratio, pa, reach, measured_ratio, measured_pa = _shape(c, galaxy)
+    _sky(c, galaxy, reach)
     given = galaxy.geometry
     tilt = (
         given.inclination
@@ -829,10 +1017,14 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
         int(np.ceil(2 * WINDOW * reach / native / MAX_FINE)),
     )
     f = _cleaned(galaxy, fine, stars, (SKY_FROM * reach, ratio, pa), WINDOW * reach)
-    inside = _elliptical_radius(f.east, f.north, ratio, pa) < reach
-    light_in = np.maximum(f.r.data, 0) * inside
-    masked_share = float(np.sum(light_in * f.mask) / max(np.sum(light_in), 1e-30))
-    del f.east, f.north, inside, light_in
+    sky = _sky(f, galaxy, reach)
+    # The r light within the reach by elliptical radius, and its filled part.
+    at = elliptical_radius(f.east, f.north, ratio, pa)
+    rings = np.linspace(0, reach, 257)
+    lit = np.maximum(f.r.data, 0)
+    whole = np.histogram(at, rings, weights=lit)[0]
+    filled = np.histogram(at, rings, weights=lit * f.mask)[0]
+    del f.east, f.north, at, lit
 
     # Sub-samples a binned pixel apart, so that no pixel falls between texels.
     pixel = f.r.pixel_arcsec
@@ -881,6 +1073,7 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     order = np.argsort(radius)
     cumulative = np.cumsum(light.ravel()[order])
     half_light = float(radius[order][np.searchsorted(cumulative, cumulative[-1] / 2)])
+    outer = rings[:-1] >= half_light
     meta = {
         "format": FORMAT,
         "token": token,
@@ -894,14 +1087,17 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
         "position_angle": round(pa, 2),
         "axis_ratio": round(ratio, 4),
         "inclination": None if galaxy.spheroid else round(tilt, 2),
-        "geometry_source": given.source if given else "measured",
+        "geometry_source": given.source if given else MEASURED,
         "measured_geometry": [round(measured_ratio, 4), round(measured_pa, 2)],
         "zero_point": zp,
         "v_mag": round(float(zp - 2.5 * np.log10(light.sum())), 3),
         "half_light_arcsec": round(half_light, 2),
         "rest_gr": round(float(np.sum(light * rest) / light.sum()), 4),
-        "masked_share": round(masked_share, 4),
-        "sky": [round(v, 6) for v in f.sky],
+        "masked_share": round(float(filled.sum() / max(whole.sum(), 1e-30)), 4),
+        "outer_masked_share": round(
+            float(filled[outer].sum() / max(whole[outer].sum(), 1e-30)), 4
+        ),
+        "sky": [round(v, 6) for v in sky],
         "source": galaxy.survey.name,
         "credit": galaxy.survey.credit,
         "license": galaxy.survey.license,
@@ -955,7 +1151,7 @@ def reduced(baked: Baked, factor: int) -> Baked:
 
 
 def encode(baked: Baked) -> tuple[np.ndarray, dict]:
-    """The 8-bit codes (rows, columns, RGBA) and the metadata with the code
+    """The 8-bit codes (rows, columns, RGB) and the metadata with the code
     ranges. Light: 0 is none, then 1 to 255 over log10 [lo, hi]."""
     light = baked.light
     hi = round(float(np.log10(light.max())), 5)
@@ -965,10 +1161,9 @@ def encode(baked: Baked) -> tuple[np.ndarray, dict]:
     code = np.where(light > 10**lo, 1 + np.round((logs - lo) / (hi - lo) * 254), 0)
     c0, c1 = COLOUR_RANGE
     colour = np.round(np.clip((baked.colour - c0) / (c1 - c0), 0, 1) * 255)
-    rgba = np.zeros((*light.shape, 4), np.uint8)
-    rgba[..., 0] = code
-    rgba[..., 1] = colour
-    rgba[..., 3] = 255
+    rgb = np.zeros((*light.shape, 3), np.uint8)
+    rgb[..., 0] = code
+    rgb[..., 1] = colour
     decoded = np.where(code > 0, 10 ** (lo + (code - 1) / 254 * (hi - lo)), 0.0)
     meta = dict(baked.meta)
     meta["light"] = {
@@ -978,17 +1173,18 @@ def encode(baked: Baked) -> tuple[np.ndarray, dict]:
         "total": float(decoded.sum()),
     }
     meta["colour"] = {"quantity": "rest g - r", "range": list(COLOUR_RANGE)}
-    return rgba, meta
+    return rgb, meta
 
 
-# The files of a galaxy under a tree's directory, by its ID.
-CARD_PATH = "gx/card/{id}.png"
-MAP_PATH = "gx/map/{id}.png"
+# The files of a galaxy under the image tree, by its ID.
+CARD_PATH = "card/{id}.webp"
+MAP_PATH = "map/{id}.webp"
 
 
 def write_images(baked: Baked, root: Path) -> dict[str, dict]:
-    """Write a galaxy's card and, where finer, its map under `root` (a tree's
-    directory, as `v1/x`); returns the metadata of each by its kind."""
+    """Write a galaxy's card and, where finer, its map under the image tree
+    `root`, in place of any of an earlier bake; returns the metadata of each
+    by its kind."""
     factor = int(np.ceil(max(baked.light.shape) / CARD_SIDE))
     card = reduced(baked, factor) if factor > 1 else baked
     card = Baked(
@@ -997,23 +1193,46 @@ def write_images(baked: Baked, root: Path) -> dict[str, dict]:
         card.meta
         | {"kind": "card", "map_size": baked.meta["size"] if factor > 1 else None},
     )
-    written = {"card": _write_png(card, root / CARD_PATH.format(id=baked.meta["id"]))}
+    written = {"card": _write_webp(card, root / CARD_PATH.format(id=baked.meta["id"]))}
+    map_path = root / MAP_PATH.format(id=baked.meta["id"])
     if factor > 1:
         whole = Baked(baked.light, baked.colour, baked.meta | {"kind": "map"})
-        written["map"] = _write_png(whole, root / MAP_PATH.format(id=baked.meta["id"]))
+        written["map"] = _write_webp(whole, map_path)
+    else:
+        map_path.unlink(missing_ok=True)
     return written
 
 
-def _write_png(baked: Baked, path: Path) -> dict:
-    rgba, meta = encode(baked)
+def prune_images(root: Path, keep: Collection[int]) -> list[int]:
+    """Delete from the image tree `root` the card and map of each galaxy not
+    in `keep`, and every partial file; returns the IDs deleted."""
+    gone = set()
+    for pattern in (CARD_PATH, MAP_PATH):
+        folder = root / Path(pattern).parent
+        for path in folder.glob("*.part"):
+            path.unlink()
+        for path in folder.glob("*" + Path(pattern).suffix):
+            if int(path.stem) not in keep:
+                path.unlink()
+                gone.add(int(path.stem))
+    return sorted(gone)
+
+
+def _write_webp(baked: Baked, path: Path) -> dict:
+    rgb, meta = encode(baked)
     body = json.dumps(meta, ensure_ascii=True, separators=(",", ":"))
-    image = Image.fromarray(rgba, "RGBA")
     exif = Image.Exif()
     exif[0x010E] = f"{META_SENTINEL}{len(body)}:{body}"
     buffer = io.BytesIO()
-    image.save(buffer, format="PNG", exif=exif.tobytes(), compress_level=9)
+    # Method 4 keeps the encode a small part of each bake's time.
+    Image.fromarray(rgb, "RGB").save(
+        buffer, "WEBP", lossless=True, quality=100, method=4, exif=exif.tobytes()
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(buffer.getvalue())
+    # A stopped bake leaves no partial file under the served name.
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(buffer.getvalue())
+    part.replace(path)
     return meta
 
 
@@ -1031,16 +1250,24 @@ SUMMARY_COLUMNS = ("rest_gr", "position_angle", "axis_ratio", "inclination")
 
 
 def summaries(root: Path) -> dict[str, np.ndarray]:
-    """What the rows take from the maps under `root`, from the metadata of
-    each card: `id` (sorted) and SUMMARY_COLUMNS. The geometry is only that
-    of a map whose bake measured it, for a row whose tilt is from the hash;
-    NaN otherwise, and the inclination NaN for a spheroid."""
+    """What the rows take from the maps of the image tree `root`, from the
+    metadata of each card: `id` (sorted), SUMMARY_COLUMNS, and the images'
+    `token` and the tiers of their pixels (`distribution`). The geometry is
+    only that of a map whose bake measured it, for a row whose tilt is from
+    the hash; NaN otherwise, and the inclination NaN for a spheroid. A tree
+    holds the cards of one token (`scripts/bake_galaxy_images.py` prunes the
+    others): a card of a second token raises."""
     found = {name: [] for name in ("id", *SUMMARY_COLUMNS)}
-    for path in (root / Path(CARD_PATH).parent).glob("*.png"):
+    tokens, tiers = set(), set()
+    for path in (root / Path(CARD_PATH).parent).glob("*.webp"):
         meta = read_metadata(path.read_bytes())
         if meta is None:
             continue
-        measured = meta["geometry_source"] == "measured"
+        tokens.add(meta["token"])
+        tiers.add(meta["distribution"])
+        if len(tokens) > 1:
+            raise ValueError(f"{root}: cards of the tokens {sorted(tokens)}")
+        measured = meta["geometry_source"] == MEASURED
         found["id"].append(int(meta["id"]))
         found["rest_gr"].append(float(meta["rest_gr"]))
         for name in ("position_angle", "axis_ratio", "inclination"):
@@ -1050,4 +1277,4 @@ def summaries(root: Path) -> dict[str, np.ndarray]:
     return {
         name: np.array(values, np.int64 if name == "id" else float)[order]
         for name, values in found.items()
-    }
+    } | {"token": np.array(sorted(tokens)), "distribution": np.array(sorted(tiers))}

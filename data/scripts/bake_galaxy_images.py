@@ -1,100 +1,174 @@
 """Bake the level-2 images of the galaxies of a manifest (`extrasolar/galaxies/images.py`).
 
-The manifest is a JSON list. Each entry names a galaxy's node ID (`id`), its
-centre (`ra`, `dec`) and redshift `z` as its row holds them, its `shape` row
+The manifest is a JSON list (gzip if it ends in `.gz`). Each entry names a
+galaxy's node ID (`id`), its PGC number (`pgc`, 0 for none), its centre
+(`ra`, `dec`) and redshift `z` as its row holds them, its `shape` row
 (`structure.COLUMNS`: `normal_u`, `normal_v`, `thickness`, `bulge`, `type`,
 `flags`, as the export writes them) and where its geometry comes from
-(`geometry_source`), whether a catalogue calls it near edge-on (`edge_on`),
-the AB magnitude of one image unit in each band (`zero_points`), and the
-survey of the pixels as the map credits it: `source` (its name), `credit`,
-`license` and `credit_url` (the page of its terms). The bake takes the shape
+(`geometry_source`: `images.MEASURED` where the row took it from its map,
+`structure.shape_rows`' "geometry of the image"), whether a catalogue calls
+it near edge-on (`edge_on`), the AB magnitude of one image unit in each band
+(`zero_points`), the survey of the pixels as the map credits it: `source`
+(its name), `credit`, `license` and `credit_url` (the page of its terms),
+and the bake's `token`, one for the whole manifest. The bake takes the shape
 row's position angle and inclination (`structure.sky_geometry`), so that the
 map lies in the plane of the sprite. A row whose tilt is from the hash
-(`structure.TILT_GUESSED`) has the bake measure it.
+(`structure.TILT_GUESSED`), one that took it from its map and one with no
+shape have the bake measure it (`images.shape_geometry`).
 
 The pixels: `survey: legacy-dr11` mosaics the DR11 bricks over a square of
 half-side `field_arcsec` (`legacy.mosaic`) and masks the stars of their
 Tractor catalogues; the map takes the tier of the `legacy-dr11` catalogue
-entry. Otherwise `distribution` is the tier of the pixels, `images` names
-the g and r FITS, `ps1_sources` a Pan-STARRS1 mean-object table of the field
-and `gaia_sources` a Gaia DR3 table of it, whose astrometry picks the stars;
-`colour_terms` (a, b, c) take that survey's g − r x to SDSS's,
-x + a + b x + c x².
+entry. The bricks are the entry's field (`bricks`, `missing` and `region`,
+as `image_set.field` gives them), else those of the DR11 brick tables. A
+brick that DR11 lacks is a `missing-brick` flag. A map that outgrows its
+field (`images.FieldOutgrown`) is baked again in the field of its own R26
+(`image_set.field_half`), at most FIELD_GROWTHS times, from the brick
+tables. A field with a brick that DR11 covers and that lacks a file on disk
+(`legacy.BRICK_FILES`) leaves the galaxy NEEDS_BRICKS (`bake_state`): its
+bricks go to the state's NEEDED_BRICKS, which the brick fetch reads, and a
+later run bakes it. Otherwise `distribution` is the tier of the pixels,
+`images` names the g and r FITS, `ps1_sources` a Pan-STARRS1 mean-object
+table of the field and `gaia_sources` a Gaia DR3 table of it, whose
+astrometry picks the stars; `colour_terms` (a, b, c) take that survey's
+g − r x to SDSS's, x + a + b x + c x².
 
 `sga2020` is the galaxy's name (GALAXY) in SGA-2020, null where SGA-2020 has
 no entry at its centre. That gives the radius where SGA-2020 measures r at
-26 mag/arcsec² (SMA_SB26), which the map reaches at least. The other
-SGA-2020 galaxies of the field are masked: all but those at the centre,
-which are the galaxy itself (`images.atlas_field`).
+26 mag/arcsec² (SMA_SB26), which the map reaches at least, and the g and r
+that the checks compare with. The other SGA-2020 galaxies of the field are
+masked: all but those at the centre, which are the galaxy itself
+(`images.atlas_field`). A galaxy with no ring brighter than 26 r
+mag/arcsec² and no SMA_SB26 is NOT_DETECTED: it stays at level 1. So does
+a MASKED one, whose map is mostly fill past its half-light radius
+(`images.FILL_SHARE`): a star's or a neighbour's mask over a dense field
+swallows the galaxy, and no card is written. Galaxies with known defects
+(`images.defects`) are exempt.
 
 Run it from `data/`:
 
     uv run python scripts/bake_galaxy_images.py --manifest <json> \\
         --sga <downloads>/sources/catalogues/galaxy-structure/sga-2020/SGA-2020.fits \\
         --legacy <downloads>/sources/catalogues/galaxy-structure/legacy-dr11 \\
-        --mosaics <scratch> --out <tiles>/v1/x
+        --mosaics <scratch> --out <scratch tiles>/v1/gximg --state <dir> --workers 4
 
-It writes each galaxy's card and map under `--out` (`images.write_images`),
-and names the galaxy's known survey defects (`images.defects`) in its line.
+Each galaxy is baked in one of `--workers` processes: the checks of
+`image_checks` run on its mosaic, then its card and map go under `--out`
+(`images.write_images`), and the mosaic is deleted unless `--keep-mosaics`.
+`--state` records each galaxy (`bake_state`), with the known defects of
+`images.defects`. A galaxy recorded as baked with the manifest's token, and
+whose card is there, is skipped, so running again resumes; so is one
+recorded NOT_DETECTED or MASKED. `--out` holds only the images of the baked: the
+driver deletes the others when it starts, and a galaxy's images when it
+ends unbaked. So bake into a tree of its own, never into the served one.
+
+A worker killed by the kernel (out of memory) breaks the pool. The
+galaxies it held then run again one at a time, and one that kills its
+worker alone fails; a new pool takes the rest.
 """
 
 import argparse
+import functools
+import gzip
 import json
 import logging
+import multiprocessing
+import resource
+import shutil
+import time
+import traceback
+from collections import Counter
+from collections.abc import Callable, Collection, Generator
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
 
 from space_map_data.constants.manifests.catalogues import load_catalogues
-from space_map_data.extrasolar.galaxies import images, legacy
+from space_map_data.extrasolar.galaxies import (
+    bake_state,
+    image_checks,
+    image_set,
+    images,
+    legacy,
+)
 
 logger = logging.getLogger(__name__)
 
+# Bakes a worker process runs before a fresh one takes over: numpy and
+# astropy keep some memory between bakes.
+TASKS_PER_WORKER = 20
+KILLED = "BrokenProcessPool: its worker was killed, most likely out of memory"
+# A map with no sky taken off grows its reach, so a second growth can be needed.
+FIELD_GROWTHS = 2
+_SGA_COLUMNS = ("GALAXY", "RA", "DEC", "D26", "BA", "PA", "SMA_SB26")
+_sga: dict[str, np.ndarray] = {}
+_sga_rows: dict[str, int] = {}
 
-def _sga(path: Path) -> dict[str, np.ndarray]:
-    columns = ("GALAXY", "RA", "DEC", "D26", "BA", "PA", "SMA_SB26")
+
+def _load_sga(path: Path) -> None:
+    """SGA-2020's ELLIPSE columns, once per process."""
+    if _sga:
+        return
     with fits.open(path, memmap=True) as hdus:
         data = hdus["ELLIPSE"].data
-        return {c: np.asarray(data[c]) for c in columns}
+        for c in (*_SGA_COLUMNS, "G_MAG_SB26", "R_MAG_SB26"):
+            _sga[c] = np.asarray(data[c])
+    names = np.char.strip(_sga["GALAXY"].astype(str))
+    _sga_rows.update({name: k for k, name in enumerate(names)})
 
 
-def _bricks(root: Path, ra: float, dec: float, half: float) -> list[str]:
-    """The bricks on disk whose primary area meets the field's square."""
-    with fits.open(root / legacy.BRICKS, memmap=True) as hdus:
-        table = hdus[1].data
-        names = np.char.strip(np.asarray(table["BRICKNAME"]).astype(str))
-        ra1, ra2, dec1, dec2 = (
-            np.asarray(table[c]) for c in ("RA1", "RA2", "DEC1", "DEC2")
+@functools.cache
+def _brick_tables(root: Path) -> image_set.Bricks:
+    return image_set.Bricks(root)
+
+
+class BricksAbsent(Exception):
+    """Bricks of a field that DR11 covers and that are not on disk:
+    `bricks`, [region, brick] each."""
+
+    def __init__(self, bricks: list[list[str]]) -> None:
+        super().__init__(f"bricks not on disk: {', '.join(b for _, b in bricks)}")
+        self.bricks = bricks
+
+
+def field(root: Path, entry: dict) -> dict:
+    """The bricks of a legacy-dr11 entry's field (`image_set.field`). A
+    brick that DR11 covers and that lacks a file under `root` raises
+    BricksAbsent."""
+    found = (
+        entry
+        if "bricks" in entry
+        else image_set.field(
+            _brick_tables(root), entry["ra"], entry["dec"], entry["field_arcsec"]
         )
-    h = half / 3600
-    span = h / np.cos(np.radians(min(abs(dec) + h, 89.0)))
-    lo, hi = (ra1 - ra + 180) % 360 - 180, (ra2 - ra + 180) % 360 - 180
-    hit = (dec2 > dec - h) & (dec1 < dec + h) & (hi > -span) & (lo < span)
-    found = [b for b in names[hit] if (root / f"tractor-{b}.fits").exists()]
-    missing = sorted(set(names[hit]) - set(found))
-    if missing:
-        logger.warning("no bricks on disk for %s", ", ".join(missing))
+    )
+    if not found["bricks"]:
+        raise ValueError(f"{entry['name']}: DR11 covers no brick of the field")
+    absent = set(legacy.absent_bricks(root, [b for _, b in found["bricks"]]))
+    if absent:
+        raise BricksAbsent([[r, b] for r, b in found["bricks"] if b in absent])
     return found
 
 
 def _galaxy(
-    entry: dict,
-    sga: dict[str, np.ndarray],
-    legacy_root: Path,
-    mosaics: Path,
-    tiers: dict[str, str],
-) -> tuple[images.Galaxy, np.ndarray]:
+    entry: dict, legacy_root: Path, mosaics: Path, tier: str
+) -> tuple[images.Galaxy, np.ndarray, dict[str, Path] | None, dict | None]:
     ra, dec, z = entry["ra"], entry["dec"], entry["z"]
+    mosaic = bricked = None
     if entry.get("survey") == "legacy-dr11":
         half = entry["field_arcsec"]
-        bricks = _bricks(legacy_root, ra, dec, half)
+        bricked = field(legacy_root, entry)
+        bricks = [b for _, b in bricked["bricks"]]
         paths = legacy.mosaic(
             legacy_root, bricks, ra, dec, half, mosaics / entry["name"]
         )
+        mosaic = dict(paths)
         stars = legacy.sources(legacy_root, bricks, ra, dec, half)
         maskbits = paths.pop("maskbits")
-        tier = tiers["legacy-dr11"]
     else:
         paths = {band: Path(file) for band, file in entry["images"].items()}
         stars = np.concatenate(
@@ -105,9 +179,14 @@ def _galaxy(
         )
         maskbits = None
         tier = entry["distribution"]
-    field = images.native_pixel_arcsec(paths["r"]) * _side(paths["r"]) / np.sqrt(2)
+    extent = images.native_pixel_arcsec(paths["r"]) * _side(paths["r"]) / np.sqrt(2)
     neighbours, r26 = images.atlas_field(
-        sga, entry.get("sga2020"), entry["name"], ra, dec, field
+        {c: _sga[c] for c in _SGA_COLUMNS},
+        entry.get("sga2020"),
+        entry["name"],
+        ra,
+        dec,
+        extent,
     )
     thickness, geometry, spheroid = images.shape_geometry(
         entry["shape"], ra, dec, entry["geometry_source"]
@@ -136,12 +215,291 @@ def _galaxy(
         spheroid=spheroid,
         r26_arcsec=r26,
     )
-    return galaxy, stars
+    return galaxy, stars, mosaic, bricked
 
 
 def _side(path: Path) -> int:
     with fits.open(path, memmap=True) as hdus:
         return max(images._image_hdu(hdus).shape)
+
+
+def _atlas(name: str | None) -> image_checks.Atlas | None:
+    if name is None:
+        return None
+    k = _sga_rows[name]
+    return image_checks.Atlas(
+        float(_sga["G_MAG_SB26"][k]), float(_sga["R_MAG_SB26"][k])
+    )
+
+
+def _unbaked(entry: dict, outcome: str, error: str, **more) -> dict:
+    return {
+        "id": entry["id"],
+        "name": entry["name"],
+        "token": entry["token"],
+        "outcome": outcome,
+        "error": error,
+        **more,
+    }
+
+
+def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
+    """Bake, check and write one galaxy: its record (`bake_state`), unbaked
+    with its outcome when it raises."""
+    started = time.time()
+    growths = 0
+    try:
+        _load_sga(args.sga)
+        while True:
+            galaxy, stars, mosaic, bricked = _galaxy(
+                entry, args.legacy, args.mosaics, tier
+            )
+            try:
+                baked = images.bake(galaxy, stars, entry["token"])
+                break
+            except images.FieldOutgrown as outgrown:
+                half = round(image_set.field_half(outgrown.r26_arcsec), 2)
+                if (
+                    mosaic is None
+                    or growths == FIELD_GROWTHS
+                    or half <= entry["field_arcsec"]
+                ):
+                    raise
+                grown = image_set.field(
+                    _brick_tables(args.legacy), entry["ra"], entry["dec"], half
+                )
+                entry = entry | grown | {"field_arcsec": half}
+                growths += 1
+        outer = baked.meta["outer_masked_share"]
+        # A galaxy on the defect list keeps its card: its survey image, holes
+        # and all, still beats the sprite.
+        if outer > images.FILL_SHARE and entry["pgc"] not in images.defects():
+            return _unbaked(
+                entry,
+                bake_state.MASKED,
+                f"{outer:.0%} of the light past the half-light radius is fill",
+            )
+        flags = []
+        if mosaic is not None and bricked is not None:
+            checked = {
+                "missing": bricked["missing"],
+                "region": bricked["region"],
+                "r26_arcsec": galaxy.r26_arcsec
+                or baked.meta["half_arcsec"][0] / images.MAP_EDGE,
+            }
+            flags = image_checks.check(
+                mosaic, baked.meta, checked, _atlas(entry.get("sga2020")), galaxy.z
+            )
+        written = images.write_images(baked, args.out)
+        return {
+            "name": galaxy.name,
+            "id": galaxy.id,
+            "token": entry["token"],
+            "seconds": round(time.time() - started, 1),
+            "worker_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024,
+            "sources": len(stars),
+            "neighbours": len(galaxy.neighbours),
+            "field_growths": growths,
+            "field_arcsec": entry.get("field_arcsec"),
+            "bytes": {
+                kind: (args.out / path.format(id=galaxy.id)).stat().st_size
+                for kind, path in (("card", images.CARD_PATH), ("map", images.MAP_PATH))
+                if kind in written
+            },
+            "map": {
+                k: baked.meta[k]
+                for k in (
+                    "size",
+                    "texel_arcsec",
+                    "frame",
+                    "v_mag",
+                    "rest_gr",
+                    "masked_share",
+                    "outer_masked_share",
+                )
+            },
+            "flags": flags,
+        }
+    except images.NotDetected as exc:
+        return _unbaked(entry, bake_state.NOT_DETECTED, str(exc))
+    except BricksAbsent as exc:
+        return _unbaked(
+            entry,
+            bake_state.NEEDS_BRICKS,
+            str(exc),
+            bricks=exc.bricks,
+            field_arcsec=entry["field_arcsec"],
+        )
+    except Exception as exc:
+        return _unbaked(
+            entry,
+            bake_state.FAILED,
+            f"{type(exc).__name__}: {exc}",
+            trace=traceback.format_exc(),
+        )
+    finally:
+        if not args.keep_mosaics:
+            shutil.rmtree(args.mosaics / entry["name"], ignore_errors=True)
+
+
+def _pooled(
+    task: Callable[[dict], dict], queue: list[dict], workers: int
+) -> Generator[tuple[dict, dict], None, list[dict]]:
+    """`task` on the entries popped off `queue`, at most `workers` at once:
+    each entry and its result as it ends. Returns the entries in flight when
+    a worker died, none if it was idle; the others stay in `queue`."""
+    pool = ProcessPoolExecutor(
+        workers,
+        mp_context=multiprocessing.get_context("forkserver"),
+        max_tasks_per_child=TASKS_PER_WORKER,
+    )
+    running: dict[Future, dict] = {}
+    try:
+        while queue or running:
+            while queue and len(running) < workers:
+                entry = queue.pop()
+                try:
+                    running[pool.submit(task, entry)] = entry
+                except BrokenProcessPool:
+                    queue.append(entry)
+                    return list(running.values())
+            ended, _ = wait(running, return_when=FIRST_COMPLETED)
+            broken = []
+            for future in ended:
+                entry = running.pop(future)
+                try:
+                    result = future.result()
+                except BrokenProcessPool:
+                    broken.append(entry)
+                    continue
+                yield entry, result
+            if broken:
+                return broken + list(running.values())
+        return []
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+def results(
+    task: Callable[[dict], dict], entries: list[dict], workers: int
+) -> Generator[tuple[dict, dict]]:
+    """`task` over `entries` in `workers` processes: each entry and its
+    result as it ends. A killed worker breaks the pool: the entries in
+    flight then run again one at a time, and one that kills its worker
+    alone gets a KILLED failure."""
+    queue = entries[::-1]
+    while queue:
+        suspects = yield from _pooled(task, queue, workers)
+        if suspects:
+            logger.warning(
+                "a worker died: %d galaxies run again one at a time", len(suspects)
+            )
+        for entry in suspects:
+            # A pool that breaks before it takes the entry leaves it in `alone`.
+            alone = [entry]
+            while alone:
+                if (yield from _pooled(task, alone, 1)):
+                    yield entry, _unbaked(entry, bake_state.FAILED, KILLED, trace="")
+                    break
+
+
+def run(
+    manifest: list[dict],
+    task: Callable[[dict], dict],
+    out: Path,
+    state_dir: Path,
+    workers: int,
+    only: Collection[str] = (),
+) -> None:
+    """Bake the galaxies of `manifest` (or its `only` names) that are not
+    baked, NOT_DETECTED or MASKED with its token, record them in `state_dir` with
+    the bricks that NEEDS_BRICKS galaxies wait for, and keep in the image
+    tree `out` the images of the baked galaxies of the manifest only."""
+    tokens = {e["token"] for e in manifest}
+    if len(tokens) != 1:
+        raise ValueError(f"a manifest has one token, not {sorted(tokens)}")
+    token = tokens.pop()
+    state = bake_state.BakeState(state_dir, writer=True)
+    baked, unbaked = state.latest(token)
+    done = {
+        e["id"]
+        for e in manifest
+        if e["id"] in baked and (out / images.CARD_PATH.format(id=e["id"])).exists()
+    }
+    pruned = images.prune_images(out, done)
+    level1 = {
+        i
+        for i, r in unbaked.items()
+        if r["outcome"] in (bake_state.NOT_DETECTED, bake_state.MASKED)
+    }
+    known = images.defects()
+    defects = {e["id"]: [d.kind for d in known.get(e["pgc"], ())] for e in manifest}
+    todo = [
+        e
+        for e in manifest
+        if e["id"] not in done | level1 and (not only or e["name"] in only)
+    ]
+    logger.info(
+        "%d to bake, %d done and %d not detected or masked before; images of %d others deleted",
+        len(todo),
+        len(done),
+        len(level1),
+        len(pruned),
+    )
+    outcomes = Counter()
+    with closing(results(task, todo, workers)) as stream:
+        for count, (entry, record) in enumerate(stream, 1):
+            if "outcome" in record:
+                outcomes[record["outcome"]] += 1
+                for path in (images.CARD_PATH, images.MAP_PATH):
+                    (out / path.format(id=entry["id"])).unlink(missing_ok=True)
+                state.add(record)
+                logger.warning(
+                    "%d/%d %s %s: %s",
+                    count,
+                    len(todo),
+                    entry["name"],
+                    record["outcome"],
+                    record["error"],
+                )
+                continue
+            outcomes["baked"] += 1
+            record["known_defects"] = defects[entry["id"]]
+            state.add(record)
+            logger.info(
+                "%d/%d %s %.0f s, %s, flags %s",
+                count,
+                len(todo),
+                record["name"],
+                record["seconds"],
+                record["bytes"],
+                ", ".join(f["kind"] for f in record["flags"]) or "none",
+            )
+    _, unbaked = state.latest(token)
+    needed = sorted(
+        {
+            f"{region} {brick}"
+            for r in unbaked.values()
+            if r["outcome"] == bake_state.NEEDS_BRICKS
+            for region, brick in r["bricks"]
+        }
+    )
+    (state_dir / bake_state.NEEDED_BRICKS).write_text(
+        "".join(f"{line}\n" for line in needed)
+    )
+    logger.info(
+        "%s; %d bricks needed (%s)",
+        ", ".join(f"{n} {kind}" for kind, n in sorted(outcomes.items())) or "none",
+        len(needed),
+        bake_state.NEEDED_BRICKS,
+    )
+
+
+def _read_manifest(path: Path) -> list[dict]:
+    if path.suffix == ".gz":
+        with gzip.open(path, "rt") as f:
+            return json.load(f)
+    return json.loads(path.read_text())
 
 
 def main() -> None:
@@ -151,33 +509,27 @@ def main() -> None:
     parser.add_argument("--legacy", type=Path, required=True)
     parser.add_argument("--mosaics", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--keep-mosaics", action="store_true")
     parser.add_argument(
         "--only", nargs="*", default=(), help="Names of the manifest to bake."
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    catalogue = _sga(args.sga)
-    tiers = {c.key: c.distribution for c in load_catalogues("galaxy-structure")}
-    known = images.defects()
-    for entry in json.loads(args.manifest.read_text()):
-        if args.only and entry["name"] not in args.only:
-            continue
-        galaxy, stars = _galaxy(entry, catalogue, args.legacy, args.mosaics, tiers)
-        written = images.write_images(
-            images.bake(galaxy, stars, entry.get("token", "1")), args.out
-        )
-        sizes = ", ".join(
-            f"{kind} {(args.out / path.format(id=galaxy.id)).stat().st_size / 1024:.0f} kB"
-            for kind, path in (("card", images.CARD_PATH), ("map", images.MAP_PATH))
-            if kind in written
-        )
-        flaws = ", ".join(d.kind for d in known.get(galaxy.name, ())) or "none"
-        print(
-            f"{galaxy.name}: {len(stars)} sources, {len(galaxy.neighbours)} neighbours,"
-            f" {sizes}, known defects {flaws},"
-            f" {json.dumps(written.get('map', written['card']))}",
-            flush=True,
-        )
+    tier = next(
+        c.distribution
+        for c in load_catalogues("galaxy-structure")
+        if c.key == "legacy-dr11"
+    )
+    run(
+        _read_manifest(args.manifest),
+        functools.partial(bake_one, args=args, tier=tier),
+        args.out,
+        args.state,
+        args.workers,
+        args.only,
+    )
 
 
 if __name__ == "__main__":
