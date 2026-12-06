@@ -13,10 +13,11 @@ list that no table holds (`facts`), each with its work.
 
 The registry's Metadata rows say which stars, systems and galaxies have an
 entry (`object`), and give their English name, class, QID and literature or
-galaxy key. A node of a star system, a resolved system or a point that holds
-several stars, takes its class as its type, as a planet host does in search. A
-galaxy has the type `galaxy`. A planet has an entry when its planets table row
-has a Wikidata QID among its cross ids.
+galaxy key. Of the literature or galaxy keys of an ID, it keeps the one that
+its table holds (`_current`). A node of a star system, a resolved system or a
+point that holds several stars, takes its class as its type, as a planet host
+does in search. A galaxy has the type `galaxy`. A planet has an entry when its
+planets table row has a Wikidata QID among its cross ids.
 """
 
 import gzip
@@ -24,9 +25,10 @@ import logging
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -91,9 +93,12 @@ from space_map_data.extrasolar.sources import galaxies
 from space_map_data.extrasolar.sources.literature import (
     LITERATURE,
     MEASURED_TABLES,
+    catalogue_id,
     drawn_magnitude,
     key_of,
     measured_reference,
+    measured_tables,
+    star_keys,
 )
 from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
@@ -250,25 +255,73 @@ def _read_part(path: Path) -> list[StarObject]:
         ids = defaultdict(list)
         for x in cross_ids:
             ids[x["catalogue"]].append(x["catalogue_id"])
-        qids, keys = ids[WIKIDATA.catalogue], ids[LITERATURE.catalogue]
-        listed = ids[galaxies.GALAXY_LIST.catalogue]
-        if max(map(len, (qids, keys, listed))) > 1 or not (qids or keys or listed):
+        qids = ids[WIKIDATA.catalogue]
+        if len(qids) > 1:
+            raise ValueError(f"{path}: ID {id_} has the Wikidata items {qids}")
+        key = _current(
+            path,
+            id_,
+            "literature",
+            ids[LITERATURE.catalogue],
+            _literature_ids,
+        )
+        listed = _current(
+            path,
+            id_,
+            "galaxy",
+            ids[galaxies.GALAXY_LIST.catalogue],
+            lambda: galaxy_literature.GALAXIES,
+        )
+        if not (qids or key or listed):
             raise ValueError(
-                f"{path}: ID {id_} has the Wikidata items {qids}, the literature"
-                f" keys {keys} and the galaxy keys {listed}"
+                f"{path}: ID {id_} is an object with no Wikidata item, literature"
+                " key or galaxy key"
             )
         out.append(
             StarObject(
                 id_,
                 name,
                 qids[0] if qids else None,
-                key_of(keys[0]) if keys else None,
+                None if key is None else key_of(key),
                 _TABLE_TYPES.get(table_of(id_)) or _TYPES.get(cls, TYPE),
                 name_source == IAU_WGSN.name,
-                galaxy=listed[0] if listed else None,
+                galaxy=listed,
             )
         )
     return out
+
+
+@cache
+def _literature_ids() -> frozenset[str]:
+    """The ids of the stars of the literature table, white-dwarf sample
+    included. The sample needs its download, so only an ID with several
+    keys reads it."""
+    return frozenset(map(catalogue_id, star_keys(measured=measured_tables())))
+
+
+def _current(
+    path: Path,
+    id_: int,
+    kind: str,
+    keys: list[str],
+    held: Callable[[], Collection[str]],
+) -> str | None:
+    """The key of `keys` that its table holds (`held`), else the first.
+
+    An ID keeps the keys of the IDs merged into it and those that its table
+    no longer uses, so it can hold several. Two that the table holds are two
+    objects on one ID."""
+    if len(keys) < 2:
+        return keys[0] if keys else None
+    table = held()
+    current = [k for k in keys if k in table]
+    if len(current) > 1:
+        raise ValueError(f"{path}: ID {id_} has the {kind} keys {current}")
+    kept = current[0] if current else keys[0]
+    logger.warning(
+        "%s: ID %d has the %s keys %s; it keeps %s", path, id_, kind, keys, kept
+    )
+    return kept
 
 
 def _star_objects(registry: Registry) -> list[StarObject]:

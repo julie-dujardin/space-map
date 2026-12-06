@@ -1,6 +1,7 @@
 """A small registry with real Metadata, Point source, Binary orbit, System,
-Redshift, Population, Galaxy group and planets tables, written directly in
-the layout of `extrasolar.registry`."""
+Redshift, Population, Galaxy group, Pulsar timing, X-ray binary, White-dwarf
+fit and planets tables, written directly in the layout of
+`extrasolar.registry`."""
 
 import json
 from collections import defaultdict
@@ -28,6 +29,7 @@ from space_map_data.extrasolar.registry import (
 from space_map_data.extrasolar.sources.gaia import MAX_RUWE
 from space_map_data.extrasolar.store import region_file
 from space_map_data.extrasolar.tables import (
+    ATNF_PSRCAT,
     BINARY_ORBIT,
     COSMICFLOWS_4_GROUPS,
     GALAXY_CATALOGUE,
@@ -39,10 +41,14 @@ from space_map_data.extrasolar.tables import (
     POINT_SOURCE,
     POPULATION,
     POPULATION_TABLE,
+    PULSAR_TABLE,
+    PULSAR_TIMING,
     REDSHIFT,
     REDSHIFT_TABLE,
     SYSTEM,
     SYSTEM_TABLE,
+    WHITE_DWARF_FIT,
+    X_RAY_BINARY,
 )
 from space_map_data.utils.files import write_parquet
 
@@ -213,6 +219,27 @@ def group(ra: float, dec: float, distance: float) -> dict:
     }
 
 
+def pulsar(
+    ra: float, dec: float, distance: float = 1000.0, name: str = "J0000+00"
+) -> dict:
+    """A Pulsar timing row of ATNF at a DM `distance` (pc)."""
+    return {
+        "pulsar_name": name,
+        "ra": ra,
+        "dec": dec,
+        "period": 0.5,
+        "period_derivative": 1e-15,
+        "dm": 20.0,
+        "distance": distance,
+        "distance_lower": 0.8 * distance,
+        "distance_upper": 1.2 * distance,
+        "distance_method": "dm",
+        "distance_catalogue": ATNF_PSRCAT,
+        "type_atnf": None,
+        "radio": True,
+    }
+
+
 def planet(
     host: int | tuple[str, int],
     number: int,
@@ -267,14 +294,15 @@ def planet(
 
 @dataclass(frozen=True)
 class Held:
-    """A held star: its name, its System `star` value, its Wikidata item and
-    the magnitudes of its member."""
+    """A held star: its name, its System `star` value, its Wikidata item,
+    the magnitudes of its member and its Metadata class."""
 
     name: str | None = None
     star: Mapping[str, Any] | None = None
     qid: str | None = None
     g_mag: float | None = None
     v_mag: float | None = None
+    class_: str = "star"
 
 
 def _star_values(held: Held) -> Mapping[str, Any] | None:
@@ -301,7 +329,9 @@ class Node:
     and its members are entries or held stars. A resolved node and a held
     star get an ID of table 3 in the cell of the node's primary star. `held`
     gives a held star by its letter, `orbit` the System `orbit` value, and
-    `basis` what a root's distance rests on."""
+    `basis` what a root's distance rests on. `place` (ra, dec, distance) is
+    the catalogue place of an X-ray binary that is no point: such a node has
+    no primary."""
 
     members: tuple[tuple[str, int | None, str], ...]
     point: int | None = None
@@ -311,6 +341,7 @@ class Node:
     orbit: Mapping[str, Any] | None = None
     held: Mapping[str, Held] = field(default_factory=dict)
     basis: Basis | None = None
+    place: tuple[float, float, float] | None = None
 
 
 @dataclass
@@ -323,15 +354,19 @@ class Built:
     nodes: list[int] = field(default_factory=list)
     # The ID of each held star, by node index and letter.
     held: dict[tuple[int, str], int] = field(default_factory=dict)
-    # The ID of each row of `galaxies`, `clusters` and `groups`.
+    # The ID of each row of `galaxies`, `clusters`, `groups` and `pulsars`.
     galaxies: list[int] = field(default_factory=list)
     clusters: list[int] = field(default_factory=list)
     groups: list[int] = field(default_factory=list)
+    pulsars: list[int] = field(default_factory=list)
 
 
-def _primary(nodes: Sequence[Node], at: int) -> int:
-    """The star index of a node's primary: its point, else its first member's."""
+def _primary(nodes: Sequence[Node], at: int) -> int | None:
+    """The star index of a node's primary: its point, else its first
+    member's. A node with a `place` has none."""
     node = nodes[at]
+    if node.place is not None:
+        return None
     if node.point is not None:
         return node.point
     kind, index, _ = node.members[0]
@@ -341,6 +376,17 @@ def _primary(nodes: Sequence[Node], at: int) -> int:
 
 def _distance(star: dict) -> float:
     return star.get("distance") or 1000 / star["parallax"]
+
+
+def _place(nodes: Sequence[Node], at: int, stars: list[dict]) -> tuple[float, ...]:
+    """The ra, dec and distance of a node: its `place`, else its primary's."""
+    node = nodes[at]
+    if node.place is not None:
+        return node.place
+    primary = _primary(nodes, at)
+    assert primary is not None
+    star = stars[primary]
+    return star["ra"], star["dec"], _distance(star)
 
 
 def _basis_columns(basis: Basis | None, minted: list[int]) -> dict[str, Any]:
@@ -367,14 +413,12 @@ def _system_rows(
         if node.point is not None:
             node_ids.append(minted[node.point])
             continue
-        primary = stars[_primary(nodes, at)]
-        cell = _cell(primary["ra"], primary["dec"])
+        cell = _cell(*_place(nodes, at, stars)[:2])
         node_ids.append(ids.encode(serials[cell], SYSTEM_TABLE, cell))
         serials[cell] += 1
     held_ids: dict[tuple[int, str], int] = {}
     for at, node in enumerate(nodes):
-        primary = stars[_primary(nodes, at)]
-        cell = _cell(primary["ra"], primary["dec"])
+        cell = _cell(*_place(nodes, at, stars)[:2])
         for kind, _, letter in node.members:
             if kind == "held":
                 held_ids[at, letter] = ids.encode(serials[cell], SYSTEM_TABLE, cell)
@@ -401,7 +445,8 @@ def _system_rows(
     meta: dict[int, dict] = {}
     rows: list[dict[str, Any]] = []
     for at, node in enumerate(nodes):
-        primary = stars[_primary(nodes, at)]
+        ra, dec, distance = _place(nodes, at, stars)
+        primary = _primary(nodes, at)
         top = node_ids[root(at)]
         members = []
         for kind, index, letter in node.members:
@@ -445,16 +490,16 @@ def _system_rows(
                 "point": node.point is not None,
                 "depth": depth(at),
                 "stars": stars_below,
-                "ra": primary["ra"],
-                "dec": primary["dec"],
+                "ra": ra,
+                "dec": dec,
                 "label": node.label,
                 "evidence": "msc" if node.point is not None else None,
                 "sources": ["msc"],
                 "tree_source": "star-systems",
                 "parent": node_ids[parent[at]] if at in parent else None,
                 "root": top,
-                "primary": minted[_primary(nodes, at)],
-                "distance": _distance(primary),
+                "primary": None if primary is None else minted[primary],
+                "distance": distance,
                 **_basis_columns(node.basis, minted),
                 "members": members,
                 "orbit": node.orbit,
@@ -462,7 +507,8 @@ def _system_rows(
         )
     for (at, letter), held_id in held_ids.items():
         node_row = rows[at]
-        meta[held_id] = {"system": node_row["root"], "class": "star"}
+        held = nodes[at].held.get(letter, Held())
+        meta[held_id] = {"system": node_row["root"], "class": held.class_}
         rows.append(
             {
                 "id": held_id,
@@ -478,7 +524,7 @@ def _system_rows(
                 "root": node_row["root"],
                 "distance": node_row["distance"],
                 "members": [],
-                "star": _star_values(nodes[at].held.get(letter, Held())),
+                "star": _star_values(held),
             }
         )
     for at, row in enumerate(rows):
@@ -534,6 +580,9 @@ def write_registry(
     galaxies: Sequence[dict] = (),
     clusters: Sequence[dict] = (),
     groups: Sequence[dict] = (),
+    pulsars: Sequence[dict] = (),
+    xray_binaries: Mapping[int | tuple[str, int], dict] | None = None,
+    white_dwarf_fits: Mapping[int, dict] | None = None,
 ) -> Built:
     """Write a registry of one ingest. `aliases` are (loser, survivor) pairs of
     star indexes: the loser's ID is an alias and has no data rows. A `retired`
@@ -550,7 +599,10 @@ def write_registry(
     Metadata rows for the resolved ones. `tamper` may change the System rows
     and the Metadata rows before they are written. `galaxies` are rows of
     `galaxy`, each with an ID of table 4, `clusters` rows of `cluster` with
-    IDs of table 5, and `groups` rows of `group` with IDs of table 6."""
+    IDs of table 5, `groups` rows of `group` with IDs of table 6, and
+    `pulsars` rows of `pulsar` with IDs of table 7. `xray_binaries` gives the
+    X-ray binary row of a star index or ("node", n), `white_dwarf_fits` the
+    White-dwarf fit row of a star index."""
     serials: dict[int, int] = defaultdict(int)
     minted = []
     for row in stars:
@@ -565,6 +617,7 @@ def write_registry(
             ("galaxy", galaxies, REDSHIFT_TABLE),
             ("cluster", clusters, POPULATION_TABLE),
             ("group", groups, GALAXY_GROUP_TABLE),
+            ("pulsar", pulsars, PULSAR_TABLE),
         )
     }
     galaxy_ids = deep_ids["galaxy"]
@@ -697,7 +750,7 @@ def write_registry(
                 "id": held_id,
                 "name": held.name,
                 "name_source": "star-systems",
-                "class": "star",
+                "class": held.class_,
                 "class_source": "star-systems",
                 "cross_ids": [
                     {
@@ -752,6 +805,7 @@ def write_registry(
     for kind, rows, table, class_ in (
         ("cluster", clusters, POPULATION_TABLE, "star cluster"),
         ("group", groups, GALAXY_GROUP_TABLE, "galaxy group"),
+        ("pulsar", pulsars, PULSAR_TABLE, "pulsar"),
     ):
         for at, (id_, row) in enumerate(zip(deep_ids[kind], rows)):
             meta_rows.append(
@@ -782,6 +836,23 @@ def write_registry(
                     "parent": parent_id(row),
                 }
             )
+
+    def object_id(index: int | tuple[str, int]) -> int:
+        """A star index, or ("node", n) for node n of `systems`."""
+        return node_ids[index[1]] if isinstance(index, tuple) else minted[index]
+
+    extra = {
+        table: {object_id(index): values for index, values in found.items()}
+        for table, found in (
+            (X_RAY_BINARY, xray_binaries or {}),
+            (WHITE_DWARF_FIT, white_dwarf_fits or {}),
+        )
+    }
+    for row in meta_rows:
+        for table, found in extra.items():
+            if row["id"] in found:
+                assert table.number is not None
+                row["mask"] |= 1 << table.number
     for loser, target in alias_map.items():
         meta_rows.append(
             {"id": loser, "mask": 0, "alias_target": target}
@@ -806,6 +877,8 @@ def write_registry(
         (REDSHIFT, galaxies, galaxy_ids),
         (POPULATION, clusters, deep_ids["cluster"]),
         (GALAXY_GROUP, groups, deep_ids["group"]),
+        (PULSAR_TIMING, pulsars, deep_ids["pulsar"]),
+        *((table, list(by_id.values()), list(by_id)) for table, by_id in extra.items()),
     ):
         if rows:
             tables[table.slug] = pa.Table.from_pylist(
@@ -821,10 +894,6 @@ def write_registry(
             write_parquet(part, region_file(root / "tables" / slug / "000001", region))
 
     versions = dict.fromkeys(tables, 1)
-
-    def object_id(index: int | tuple[str, int]) -> int:
-        """A star index, or ("node", n) for node n of `systems`."""
-        return node_ids[index[1]] if isinstance(index, tuple) else minted[index]
 
     if planets:
         rows = []
@@ -911,6 +980,7 @@ def write_registry(
         galaxy_ids,
         deep_ids["cluster"],
         deep_ids["group"],
+        deep_ids["pulsar"],
     )
 
 

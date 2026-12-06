@@ -30,7 +30,7 @@ from space_map_data.export.objects.wikipedia import WikipediaSummary
 from space_map_data.export.objects.writer import hash_bucket
 from space_map_data.export.wikidata import StarEntity, WikidataEntityCache
 from space_map_data.extrasolar.registry import Registry, RegistryBusy
-from space_map_data.extrasolar.tables import CROSS_ID
+from space_map_data.extrasolar.tables import CROSS_ID, GALAXY_CATALOGUE
 from tests.extrasolar.export_registry import (
     Held,
     Node,
@@ -641,6 +641,19 @@ class TestPlanetEntries:
         assert "aliases" not in localized["es"]["x-9-b-1"]
 
 
+# The Metadata columns that `_read_part` reads.
+METADATA_PART = pa.schema(
+    [
+        ("id", pa.int64()),
+        ("name", pa.string()),
+        ("name_source", pa.string()),
+        ("class", pa.string()),
+        ("cross_ids", pa.list_(CROSS_ID)),
+        ("object", pa.bool_()),
+    ]
+)
+
+
 class TestReadStarObjects:
     """The IDs with an entry, from the registry."""
 
@@ -736,13 +749,50 @@ class TestReadStarObjects:
             ]
         )
         pq.write_table(pa.Table.from_pylist(rows, schema), path)
-        with pytest.raises(ValueError, match="ID 9 has the Wikidata items"):
+        with pytest.raises(ValueError, match="ID 9 is an object with no Wikidata"):
             _read_part(path)
         pq.write_table(pa.Table.from_pylist(rows[:2], schema), path)
         assert _read_part(path) == [
             StarObject(7, "η Car", None, ETA_CAR),
             StarObject(8, "Vega", "Q9", ETA_CAR),
         ]
+
+    def test_an_id_keeps_the_key_that_its_table_holds(
+        self, tmp_path, caplog, monkeypatch
+    ):
+        """A key that the table no longer uses stays a link of its ID, and the
+        Metadata row sorts it first here. The white-dwarf sample counts."""
+        sample = ("gaia", "dr3", "77")
+        monkeypatch.setattr(stars, "measured_tables", lambda: {"teff": {sample: None}})
+        stars._literature_ids.cache_clear()
+        path = tmp_path / "part.parquet"
+        key = {"catalogue": "literature", "release": "star"}
+        stale = key | {"catalogue_id": "gaia/dr2/1"}
+        current = key | {"catalogue_id": "gaia/dr3/5350358584482202880"}
+        white_dwarf = key | {"catalogue_id": "gaia/dr3/77"}
+        galaxy = {"catalogue": GALAXY_CATALOGUE, "release": "key"}
+        gone = galaxy | {"catalogue_id": "a-gone-galaxy"}
+        listed = galaxy | {"catalogue_id": "milky-way"}
+        rows = [
+            {"id": 7, "name": "η Car", "cross_ids": [stale, current], "object": True},
+            {"id": 8, "name": "WD", "cross_ids": [stale, white_dwarf], "object": True},
+            {"id": 9, "name": "Milky Way", "cross_ids": [gone, listed], "object": True},
+        ]
+        try:
+            pq.write_table(pa.Table.from_pylist(rows, METADATA_PART), path)
+            assert _read_part(path) == [
+                StarObject(7, "η Car", None, ETA_CAR),
+                StarObject(8, "WD", None, sample),
+                StarObject(9, "Milky Way", None, galaxy="milky-way"),
+            ]
+            assert "ID 7 has the literature keys" in caplog.text
+            # Two keys that the table holds are two stars on one ID.
+            rows[0]["cross_ids"] = [current, white_dwarf]
+            pq.write_table(pa.Table.from_pylist(rows, METADATA_PART), path)
+            with pytest.raises(ValueError, match="ID 7 has the literature keys"):
+                _read_part(path)
+        finally:
+            stars._literature_ids.cache_clear()
 
     def test_a_held_star_with_an_item_is_a_star(self, tmp_path):
         """A held star has an entry as a star has: by its Wikidata item."""

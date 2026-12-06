@@ -163,6 +163,29 @@ def _position(
     return positions[number]
 
 
+def star_keys(
+    table: Mapping[StarKey, Distance] = DISTANCES,
+    radii: Mapping[StarKey, Radius] = RADII,
+    measured: Mapping[str, Mapping[StarKey, Measured | Bounds]] = MEASURED_TABLES,
+    magnitudes: Mapping[StarKey, Sequence[Magnitude | MagnitudeRange]] = MAGNITUDES,
+    related: Mapping[str, Mapping[StarKey, Estimate]] = RELATION_TABLES,
+) -> list[StarKey]:
+    """The keys of the stars of the tables, in table order, each once. By
+    default those of the constants, without the white-dwarf sample of
+    `measured_tables`."""
+    return list(
+        dict.fromkeys(
+            [
+                *table,
+                *radii,
+                *(k for m in measured.values() for k in m),
+                *magnitudes,
+                *(k for name in RELATION_TABLES for k in related.get(name, {})),
+            ]
+        )
+    )
+
+
 def engine_rows(
     hip_positions: dict[str, tuple[float, float]],
     hd_positions: dict[str, tuple[float, float]],
@@ -180,17 +203,7 @@ def engine_rows(
     HIP number, HD number and SIMBAD oid. `age_literature_system` is true
     where the age of a star is the age of its system (`system_ages`), and null
     where the star has no age."""
-    keys = list(
-        dict.fromkeys(
-            [
-                *table,
-                *radii,
-                *(k for m in measured.values() for k in m),
-                *magnitudes,
-                *(k for name in RELATION_TABLES for k in related.get(name, {})),
-            ]
-        )
-    )
+    keys = star_keys(table, radii, measured, magnitudes, related)
     none = Distance(float("nan"), float("nan"), float("nan"), None, "")
     given = [table.get(key, none) for key in keys]
     found = np.array(

@@ -6,7 +6,7 @@ at the same size here as in the scene.
 
 import pytest
 
-from space_map_data.constants.stars import binaries
+from space_map_data.constants.stars import binaries, compact_masses
 from space_map_data.constants.stars.literature import REFERENCES
 from space_map_data.export.groups.star_lineup import (
     JMDC,
@@ -281,3 +281,48 @@ class TestLineupFields:
         for member in stars[:2]:
             assert member.radii is not None and "reference" not in member.radii
         assert stars[2].radii is not None and "reference" not in stars[2].radii
+
+    def test_keys_and_papers_that_no_radius_table_holds(self) -> None:
+        """A literature key with no paper radius, on the star or on the point
+        a held star stands for, credits no work; a held black hole's paper is
+        in the compact-object masses."""
+        stars = [star(i) for i in (6, 7, 8)]
+        no_radius = [
+            {"catalogue": "literature", "release": "star", "catalogue_id": "gaia/dr3/1"}
+        ]
+        black_hole = [{"source": "literature", "reference": "casares_2004"}]
+        reader = FakeReader(
+            {
+                "metadata": {
+                    5: size(None, cross_ids=no_radius),
+                    6: size(0.65, "literature", cross_ids=no_radius),
+                    7: size(1.2, "literature"),
+                    8: size(0.9, "literature"),
+                },
+                "system": {
+                    7: {
+                        "parent": 5,
+                        "star": [
+                            {"teff": 3000.0, "radius_source": None, "references": []}
+                        ],
+                    },
+                    8: {
+                        "parent": 4,
+                        "star": [
+                            {
+                                "teff": 4450.0,
+                                "radius_source": "literature",
+                                "references": black_hole,
+                            }
+                        ],
+                    },
+                },
+            }
+        )
+        add_lineup_fields(reader, {"page": stars})  # ty: ignore[invalid-argument-type]
+        for member in stars[:2]:
+            assert member.radii is not None and "reference" not in member.radii
+        assert stars[2].radii is not None
+        assert stars[2].radii["reference"] == dict(
+            compact_masses.REFERENCES["casares_2004"]._asdict()
+        )

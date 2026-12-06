@@ -35,6 +35,7 @@ from tests.extrasolar.export_registry import (
     Held,
     Node,
     planet,
+    pulsar,
     random_stars,
     star,
     write_registry,
@@ -434,6 +435,114 @@ class TestPairOrbitsAndHeldStars:
                 (built.nodes[PAIR], f"System {PAIR}", []),
             ]
         )
+
+
+# A dormant black hole that a paper finds, as `drawn` cites it.
+DORMANT = Node(
+    (("held", None, "A"), ("held", None, "B")),
+    point=10,
+    held={
+        "A": Held("Point A", {"spectral_type": "G"}, v_mag=13.8),
+        "B": Held(
+            "Point B",
+            {
+                "mass": 9.6,
+                "mass_source": "literature",
+                "class_basis": "confirmed",
+                "references": [{"source": "literature", "reference": "casares_2004"}],
+            },
+            class_="black hole",
+        ),
+    },
+)
+# An X-ray binary that is no point: a root at its catalogue place, with no
+# primary, that holds its donor and its black hole.
+XRAY_ROOT = Node(
+    (("held", None, "A"), ("held", None, "B")),
+    label="AB",
+    name="IGR J18175-1530",
+    place=(274.39, -15.5, 4000.0),
+    held={
+        "A": Held("IGR J18175-1530 A"),
+        "B": Held("IGR J18175-1530 B", class_="black hole"),
+    },
+)
+DORMANT_AT, XRAY_AT = len(SYSTEMS), len(SYSTEMS) + 1
+XRAY_ROW = {
+    "kind": None,
+    "variability": "transient",
+    "compact_type": "black hole",
+    "compact_status": "confirmed",
+    "compact_evidence": [
+        {"source": "watchdog", "evidence": "class A", "reference": "casares_2004"}
+    ],
+}
+WHITE_DWARF = {
+    "pwd": 0.99,
+    "teff_h": 12000.0,
+    "logg_h": 8.0,
+    "mass_h": 0.6,
+    "spectral_class": "DA",
+    "class_basis": "spectrum",
+}
+
+
+class TestRemnants:
+    """An X-ray binary root, a held dormant black hole, a pulsar and a white
+    dwarf pass the checks, and each ID is found with its rows."""
+
+    @pytest.fixture
+    def exported(self, tmp_path, out):
+        built = _registry(
+            tmp_path / "reg",
+            systems=[*SYSTEMS, DORMANT, XRAY_ROOT],
+            pulsars=[pulsar(150.0, 10.0)],
+            xray_binaries={("node", XRAY_AT): XRAY_ROW},
+            white_dwarf_fits={11: WHITE_DWARF},
+        )
+        report = export_extrasolar(built.root, out, workers=1)
+        return built, ExportReader(out / "v1" / "x"), report
+
+    def test_the_counts(self, exported):
+        _, _, report = exported
+        assert report["systems"]["nodes"] == 10
+        assert report["systems"]["held stars"] == 4
+        assert report["systems"]["roots"] == 5
+
+    def test_the_x_ray_binary_root(self, exported):
+        built, reader, _ = exported
+        root = built.nodes[XRAY_AT]
+        found = reader.lookup(str(root))
+        assert found is not None and set(found.rows) == {"system", "x-ray-binary"}
+        row = found.rows["system"]
+        assert row["primary"] is None and row["parent"] is None
+        assert (row["ra"], row["dec"], row["distance"]) == (274.39, -15.5, 4000.0)
+        assert found.rows["x-ray-binary"]["compact_type"] == "black hole"
+        assert found.metadata["mask"] >> 8 & 1
+        hole = reader.lookup(str(built.held[XRAY_AT, "B"]))
+        assert hole is not None and hole.metadata["class"] == "black hole"
+        assert hole.metadata["system"] == root
+
+    def test_the_dormant_black_hole(self, exported):
+        built, reader, _ = exported
+        found = reader.lookup(str(built.held[DORMANT_AT, "B"]))
+        assert found is not None and found.metadata["class"] == "black hole"
+        (values,) = found.rows["system"]["star"]
+        (cited,) = values["references"]
+        assert cited["short"] == "Casares et al. 2004"
+        tree = reader.lookup(str(built.ids[10])).rows["system"]["tree"]
+        assert [n["class"] for n in tree] == ["binary star", "star", "black hole"]
+
+    def test_the_pulsar_and_the_white_dwarf(self, exported):
+        built, reader, _ = exported
+        (pulsar_id,) = built.pulsars
+        found = reader.lookup(str(pulsar_id))
+        assert found is not None and set(found.rows) == {"pulsar-timing"}
+        assert found.metadata["class"] == "pulsar"
+        white_dwarf = reader.lookup(str(built.ids[11]))
+        assert white_dwarf is not None
+        assert set(white_dwarf.rows) == {"point-source", "white-dwarf-fit"}
+        assert white_dwarf.rows["white-dwarf-fit"]["spectral_class"] == "DA"
 
 
 class TestTiers:

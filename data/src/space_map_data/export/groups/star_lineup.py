@@ -3,8 +3,9 @@
 The size is the star's `radius` in its Metadata row, which the extrasolar
 export takes from `export.extrasolar.radius`, and its work follows
 `radius_source`. A paper's work is that of the paper's star: the star of a
-literature cross-id, else the pair of a held star, which its System row cites
-first, else the point whose measurement the held star takes. A relation
+literature cross-id that RADII holds, else the pair of a held star, the first
+known paper that its System row cites, else the point whose measurement the
+held star takes. A relation
 estimate's work is that of the star of the literature cross-id, else of the
 point that the held star stands for. A radius that none of these traces
 credits no work. Teff is the computed `teff` of
@@ -20,10 +21,9 @@ from collections import defaultdict
 import pyarrow as pa
 
 from space_map_data.constants.planets.families import SOLAR_RADIUS_KM
-from space_map_data.constants.stars import binaries
 from space_map_data.constants.stars.literature import RADII, REFERENCES, Reference
 from space_map_data.constants.stars.relations import RELATION_TABLES
-from space_map_data.export.extrasolar.citations import GAIA_DR4_PAPER
+from space_map_data.export.extrasolar.citations import GAIA_DR4_PAPER, PAPERS
 from space_map_data.export.extrasolar.radius import FLAME, FLAME_SPEC, GSPPHOT
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.extrasolar.render import photometric_bp_rp
@@ -82,6 +82,19 @@ def _literature_key(cross_ids: list[dict]) -> str | None:
     )
 
 
+def _radius_key(cross_ids: list[dict]) -> str | None:
+    """The first literature cross-id whose star has a paper radius (RADII)."""
+    return next(
+        (
+            c["catalogue_id"]
+            for c in cross_ids
+            if c["catalogue"] == LITERATURE.catalogue
+            and key_of(c["catalogue_id"]) in RADII
+        ),
+        None,
+    )
+
+
 def _relation_works(
     reader: ExportReader, metadata: dict[int, dict]
 ) -> dict[int, Reference]:
@@ -116,7 +129,7 @@ def _works(reader: ExportReader, metadata: dict[int, dict]) -> dict[int, Referen
         id_: key
         for id_, row in metadata.items()
         if row["radius_source"] == LITERATURE.name
-        and (key := _literature_key(row["cross_ids"])) is not None
+        and (key := _radius_key(row["cross_ids"])) is not None
     }
     held_ids = [
         id_
@@ -133,9 +146,9 @@ def _works(reader: ExportReader, metadata: dict[int, dict]) -> dict[int, Referen
         and (
             work := next(
                 (
-                    r["reference"]
+                    PAPERS[r["reference"]]
                     for r in star["references"] or []
-                    if r["source"] == LITERATURE.name
+                    if r["source"] == LITERATURE.name and r["reference"] in PAPERS
                 ),
                 None,
             )
@@ -152,10 +165,10 @@ def _works(reader: ExportReader, metadata: dict[int, dict]) -> dict[int, Referen
     points = reader.rows(METADATA.slug, sorted(set(parents.values())), ["cross_ids"])
     for id_, parent in parents.items():
         found = points.get(parent)
-        if found and (key := _literature_key(found["cross_ids"] or [])) is not None:
+        if found and (key := _radius_key(found["cross_ids"] or [])) is not None:
             papers[id_] = key
     out = {id_: REFERENCES[RADII[key_of(key)].reference] for id_, key in papers.items()}
-    out |= {id_: binaries.REFERENCES[work] for id_, work in pairs.items()}
+    out |= pairs
     out |= _relation_works(reader, metadata)
     out |= {
         id_: WORKS[row["radius_source"]]
