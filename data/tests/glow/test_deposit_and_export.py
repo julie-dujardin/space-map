@@ -655,10 +655,26 @@ def _emission_build(directory, glow_dir, model_dir, monkeypatch) -> None:
 
 
 class TestExportWithEmission:
-    """The emission goes in `v1/glow/` with the grid and the model."""
+    """The emission goes in `v1/glow/` with the grid and the model, and the light
+    renderer's maps in `v1/glow/lite/`."""
 
     @pytest.fixture
-    def emission(self, small, tmp_path, monkeypatch):
+    def lite(self, monkeypatch):
+        """The maps' builder, which reads the real nest: it records its inputs."""
+        from space_map_data.galaxy import faceon
+
+        calls = []
+
+        def build(out, model_dir, emission_dir, emission, distribution):
+            out.mkdir()
+            (out / "metadata.json").write_text(json.dumps({"run": len(calls)}))
+            calls.append((model_dir, emission_dir, emission, distribution))
+
+        monkeypatch.setattr(faceon, "build", build)
+        return calls
+
+    @pytest.fixture
+    def emission(self, small, tmp_path, monkeypatch, lite):
         model = tmp_path / "model"
         _model_build(model, small)
         directory = tmp_path / "emission"
@@ -753,6 +769,40 @@ class TestExportWithEmission:
             )
         assert "emission" not in metadata and "model" not in metadata
         assert "no model" in caplog.text
+
+    def test_the_lite_maps_are_made_from_the_served_builds(
+        self, small, emission, lite, tmp_path
+    ):
+        root = _root(tmp_path / "out")
+        metadata = self._export(small, emission, root)
+        lite_meta = root / "v1" / "glow" / glow_export.LITE_DIR / "metadata.json"
+        assert json.loads(lite_meta.read_text()) == {"run": 0}
+        [(model_dir, emission_dir, read, distribution)] = lite
+        assert (model_dir, emission_dir) == emission
+        assert read["encoding"]["j"]["shield"]["factor"][-1] == pytest.approx(0.6)
+        assert read["regions"]["light"].tolist() == [1.0, 2.0, 3.0]
+        assert distribution == metadata["distribution"]
+
+    def test_a_glow_export_rebuilds_the_lite_maps(
+        self, small, emission, lite, tmp_path
+    ):
+        root = _root(tmp_path / "out")
+        self._export(small, emission, root)
+        stale = root / "v1" / "glow" / glow_export.LITE_DIR / "stale.png"
+        stale.write_bytes(b"old")
+        self._export(small, emission, root)
+        lite_dir = root / "v1" / "glow" / glow_export.LITE_DIR
+        assert json.loads((lite_dir / "metadata.json").read_text()) == {"run": 1}
+        assert not stale.exists()
+
+    def test_without_the_emission_there_are_no_lite_maps(
+        self, small, emission, lite, tmp_path
+    ):
+        model, _ = emission
+        root = _root(tmp_path / "out")
+        glow_export.export_glow(root, small, model, tmp_path / "none")
+        assert not (root / "v1" / "glow" / glow_export.LITE_DIR).exists()
+        assert lite == []
 
     def test_a_changed_catalogue_is_refused(self, small, emission, tmp_path):
         from space_map_data.emission import build as emission_build

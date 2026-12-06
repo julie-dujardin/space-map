@@ -17,9 +17,12 @@ v1/glow/
   high/scatter.bin.gz    J, the light that dust scatters, tier high
   low/halpha.bin.gz, scatter.bin.gz the same for tier low
   regions.bin.gz         the far H II regions, both tiers
+  lite/                  face-on maps of the light renderer, with its own metadata.json
 ```
 
 A build with no model writes the grid alone and no `model` key; a client then draws no glow. A build with no emission writes no `emission` key and none of its files; the emission goes only with a model, since its scattered light takes the model's light.
+
+`lite/` goes with the emission. Its PNG maps and small dust volume (`data/.../galaxy/faceon.py`) hold the model's surface densities, the dust nest as columns, the H II regions and J as the dust sees it, for phones that cannot hold the volumes. Its `metadata.json` (`format` 3) has its own `token`, and its `distribution` is the glow's.
 
 ## Volume files
 

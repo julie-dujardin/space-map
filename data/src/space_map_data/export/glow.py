@@ -7,7 +7,9 @@ with an emission build, H-alpha near the Sun and the mean intensity J that dust
 scatters, in the extrasolar container; one table of far H II regions serves both
 tiers. `metadata.json` holds the rest under `model` and `emission`. One token covers
 all of them: the scattered light is defined against this model and the nest, so
-they are never served apart.
+they are never served apart. With the emission, `lite/` holds the face-on maps of
+the light renderer (`galaxy.faceon`), made from the same builds; they hold their
+own token.
 Sizes, extents and the emission's constants come from each build's `encoding.json`,
 so the metadata describes the files as they were encoded. The metadata holds no
 time, so a rerun on the same inputs gives the same bytes.
@@ -32,7 +34,7 @@ from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.render import MW
 from space_map_data.export.extrasolar.skycultures import UNDECIDED, combined
 from space_map_data.galaxy import build as model_build
-from space_map_data.galaxy import calibrate, geometry
+from space_map_data.galaxy import calibrate, faceon, geometry
 from space_map_data.galaxy.credits import WORKS, work_credits
 from space_map_data.glow import build, form, light, sky_map
 from space_map_data.utils.paths import TILES_DIR
@@ -45,6 +47,7 @@ MODEL_BOXES = {"inner": 2, "outer": 3}
 # The emission's volumes, by texture index.
 EMISSION_VOLUMES = {"halpha": 4, "scatter": 5}
 REGIONS_PATH = "regions.bin.gz"
+LITE_DIR = "lite"
 # The layout of the metadata and its files, apart from the container's version: a
 # client refuses any other, so it never reads a model of another meaning.
 FORMAT = 2
@@ -432,6 +435,13 @@ def _write(root: Path, build_dir: Path, model_dir: Path, emission_dir: Path) -> 
         if inputs.emission is not None:
             payload = regions_payload(inputs.emission["regions"])
             files[("all", "regions")] = container.write(staging, REGIONS_PATH, payload)
+            faceon.build(
+                staging / LITE_DIR,
+                model_dir,
+                emission_dir,
+                inputs.emission,
+                inputs.distribution,
+            )
         return files
 
     def metadata_of(

@@ -7,7 +7,8 @@ the client from the constants in the metadata, so this map and `model` are one
 model. Map `b` holds the dust nest's density as one Gaussian layer a column (its
 A0, mean height and spread) with the catalogued H II regions; `local-dust` holds
 the nest's level 1 the same way, finer, about the Sun. Map `c` holds the model's
-dust, which the client draws from far, where the nest's spokes from the Sun show.
+dust, which the client draws from far, where the nest's spokes from the Sun show,
+and the starlight that dust scatters per unit of A0, from the glow's J grid.
 
 `local-volume` holds the nest's level 2 as a small 3D texture: a column of one
 layer cannot hold clouds at several heights, and the clouds near the Sun are
@@ -15,9 +16,11 @@ what a view from inside the disc shows of the dust.
 
 Densities are stored as log10 in 8 bits over each channel's own range, so a faint
 outer disc keeps its arms next to the bright centre.
+
+The glow export writes the maps to `v1/glow/lite/` (`export.glow`): they read the
+model, the emission and the nest builds that the glow serves.
 """
 
-import argparse
 import gzip
 import hashlib
 import json
@@ -30,8 +33,10 @@ from scipy.ndimage import map_coordinates
 
 from space_map_data.dust import far
 from space_map_data.dust.encode import Encoding, compensate
+from space_map_data.dust.march import linear_fetch
 from space_map_data.dust.merge import merged_dir
 from space_map_data.dust.nest import LEVELS
+from space_map_data.emission import build as emission_build
 from space_map_data.export.dust import galactic_to_icrs
 from space_map_data.galaxy import (
     calibrate,
@@ -41,20 +46,18 @@ from space_map_data.galaxy import (
     photometry,
     volumes,
 )
-from space_map_data.galaxy.build import BUILD_DIR
 from space_map_data.galaxy.geometry import R0, Z0
-from space_map_data.utils.paths import CACHE_DIR
 
 logger = logging.getLogger(__name__)
 
-FORMAT = 2
+FORMAT = 3
+SIZES = (1024, 2048)
 HALF_PC = 20_000.0
 # Decades kept below each channel's peak: past them a texel reads as empty.
 DECADES = 5.0
 WARP_RANGE_PC = 2_000.0
 SUPERSAMPLE = 3
 THIN_LUT = 128
-REGIONS = CACHE_DIR / "milky-way-3d" / "emission-build" / "regions.table.npz"
 # The nest's density, not its codes: those are compensated for a filtered
 # read, so a plain read of them reads high.
 NEST_VARIANT = "open"
@@ -76,12 +79,13 @@ VOLUME_FLOOR = 1e-6
 LEAST_SPREAD_PC = 20.0
 # The lines' colour as the glow's emission holds it: R + G + B is 1.
 LINES_RGB = (0.793347, 0.071671, 0.134982)
+# Gauss-Hermite nodes through a column's dust layer for the scattered light.
+LAYER_NODES = 5
 
 
-def regions_map(size: int) -> np.ndarray:
+def regions_map(size: int, table: dict[str, np.ndarray]) -> np.ndarray:
     """The catalogued H II regions' light (R + G + B at 10 pc, no dust) per pc²,
     each a Gaussian of its size, at least a texel wide."""
-    table = np.load(REGIONS)
     texel = 2 * HALF_PC / size
     out = np.zeros((size, size))
     centres = -HALF_PC + (np.arange(size) + 0.5) * texel
@@ -241,6 +245,35 @@ def dust_map(size: int) -> np.ndarray:
     return out.reshape(size, size, 3)
 
 
+def scatter_map(
+    dust: np.ndarray, j: np.ndarray, box: volumes.Box, shield: dict
+) -> np.ndarray:
+    """J (R + G + B) as the volume glow reads it, times its shield at the dust's
+    density, mean over each column's dust layer of `dust_map`. Times A0, albedo,
+    K and tau per mag, and the J colour table, it is the column's scattered light.
+    `j` is the J grid on `box`, indexed [x, y, z]."""
+    size = dust.shape[0]
+    texel = 2 * HALF_PC / size
+    centres = -HALF_PC + (np.arange(size) + 0.5) * texel
+    nodes, weights = np.polynomial.hermite_e.hermegauss(LAYER_NODES)
+    weights = weights / weights.sum()
+    log_nodes = np.asarray(shield["log10_density_nodes"])
+    factor = np.asarray(shield["factor"])
+    out = np.zeros(size * size)
+    rows = 64
+    for start in range(0, size, rows):
+        at = slice(start * size, (start + rows) * size)
+        column, mean, spread = dust[start : start + rows].reshape(-1, 3).T
+        gy, gx = np.meshgrid(centres[start : start + rows], centres + R0, indexing="ij")
+        for node, weight in zip(nodes, weights, strict=True):
+            points = np.column_stack((gx.ravel(), gy.ravel(), mean + node * spread))
+            rho = column * np.exp(-0.5 * node * node) / (np.sqrt(2 * np.pi) * spread)
+            got = linear_fetch(j, box.uvw(points)) * box.inside(points)
+            shielded = np.interp(np.log10(np.maximum(rho, 1e-12)), log_nodes, factor)
+            out[at] += weight * got * shielded
+    return out.reshape(size, size)
+
+
 def local_dust() -> np.ndarray:
     """Level 1 about the Sun, as `dust_map` holds it, on its own grid."""
     level1, half1 = nest_moments(1)
@@ -345,15 +378,20 @@ def clouds_record() -> dict:
     }
 
 
-def metadata(m: model.Model, size: int, ranges: dict[str, list[float]]) -> dict:
+def metadata(
+    m: model.Model,
+    size: int,
+    ranges: dict[str, list[float]],
+    encoding: dict,
+    distribution: str,
+) -> dict:
     colours = {
         name: np.round(photometry.display(m.bp_rp[name])[0], 5).tolist()
         for name in m.bp_rp
     }
     return {
         "format": FORMAT,
-        # The dust nest's terms: the H II table and the model are open.
-        "distribution": "non-commercial",
+        "distribution": distribution,
         "size": size,
         "half_pc": HALF_PC,
         "frame": {
@@ -374,8 +412,14 @@ def metadata(m: model.Model, size: int, ranges: dict[str, list[float]]) -> dict:
             },
             "c": {
                 "file": f"faceon-c.{size}.png",
-                "channels": ["dust_disc", "dust_arms", None, None],
+                "channels": ["dust_disc", "dust_arms", "scatter", None],
             },
+        },
+        "scatter": {
+            "quantity": "J (R + G + B) seen by the dust, per texel; times A0 (mag), albedo, K, tau per mag and the colour, the scattered light",
+            "albedo": encoding["albedo"],
+            "tau_per_mag": encoding["tau_per_mag"],
+            "colour": encoding["j"]["colour"],
         },
         "log_ranges": ranges,
         "warp_range_pc": WARP_RANGE_PC,
@@ -409,8 +453,21 @@ def metadata(m: model.Model, size: int, ranges: dict[str, list[float]]) -> dict:
     }
 
 
-def build(out: Path, sizes: list[int]) -> None:
-    m = model.Model.load(BUILD_DIR / calibrate.CALIBRATION)
+def build(
+    out: Path,
+    model_dir: Path,
+    emission_dir: Path,
+    emission: dict,
+    distribution: str,
+    sizes: tuple[int, ...] = SIZES,
+) -> None:
+    """Write the maps to `out` from the model build, and from the emission build as
+    `export.glow.read_emission` returns it."""
+    m = model.Model.load(model_dir / calibrate.CALIBRATION)
+    j_form = emission["encoding"]["j"]
+    j_bits = np.load(emission_dir / emission_build.j_bits_name("high"))
+    j = j_bits.view(np.float16).astype(np.float32) / j_form["texture_scale"]
+    j_box = emission_build.j_box("high")
     out.mkdir(parents=True, exist_ok=True)
     meta = None
     tiers = {}
@@ -426,7 +483,7 @@ def build(out: Path, sizes: list[int]) -> None:
         code, ranges["dust"] = encode_log(dust[..., 0])
         b_codes.append(code)
         b_codes.append(encode_linear(dust[..., 1], DUST_HEIGHT_PC))
-        code, ranges["hii"] = encode_log(regions_map(size))
+        code, ranges["hii"] = encode_log(regions_map(size, emission["regions"]))
         b_codes.append(code)
         code, ranges["dust_spread"] = encode_log(dust[..., 2])
         b_codes.append(code)
@@ -434,7 +491,10 @@ def build(out: Path, sizes: list[int]) -> None:
         for name in ("dust_disc", "dust_arms"):
             code, ranges[name] = encode_log(cols[name])
             c_codes.append(code)
-        c_codes += [np.zeros_like(c_codes[0]), np.full_like(c_codes[0], 255)]
+        code, ranges["scatter"] = encode_log(
+            scatter_map(dust, j, j_box, j_form["shield"])
+        )
+        c_codes += [code, np.full_like(code, 255)]
         Image.fromarray(np.stack(c_codes, -1), "RGBA").save(
             out / f"faceon-c.{size}.png", optimize=True
         )
@@ -444,7 +504,7 @@ def build(out: Path, sizes: list[int]) -> None:
         Image.fromarray(np.stack(b_codes, -1), "RGBA").save(
             out / f"faceon-b.{size}.png", optimize=True
         )
-        meta = metadata(m, size, ranges)
+        meta = metadata(m, size, ranges, emission["encoding"], distribution)
         nxy, nz = VOLUME_SIZES[size]
         volume_file = f"local-volume.{nxy}.bin.gz"
         levels = local_volume(nxy, nz)
@@ -498,16 +558,3 @@ def build(out: Path, sizes: list[int]) -> None:
     )
     meta.pop("size")
     (out / "metadata.json").write_text(json.dumps(meta, indent=1))
-
-
-def main() -> None:
-    logging.basicConfig(level=logging.INFO)
-    parser = argparse.ArgumentParser()
-    parser.add_argument("out", type=Path)
-    parser.add_argument("--sizes", type=int, nargs="+", default=sorted(VOLUME_SIZES))
-    args = parser.parse_args()
-    build(args.out, args.sizes)
-
-
-if __name__ == "__main__":
-    main()
