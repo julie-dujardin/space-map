@@ -1558,7 +1558,7 @@ def mw_tree_info() -> TreeInfo:
 
 def galaxy_tree_info() -> TreeInfo:
     return TreeInfo(
-        galaxy_tree.RANGE_LIMIT_MAG,
+        render.RANGE_LIMIT_MAG,
         galaxy_tree.UNITS,
         galaxy_tree.FRAME,
         dict(galaxy_tree.CLASSES),

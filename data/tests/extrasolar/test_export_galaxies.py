@@ -12,7 +12,7 @@ from space_map_data.export.extrasolar import build, galaxy_tree, population, ren
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
 from space_map_data.extrasolar.clusters.rows import GLOBULAR
-from space_map_data.extrasolar.galaxies import brightness, cosmology
+from space_map_data.extrasolar.galaxies import appearance, brightness, cosmology
 from tests.extrasolar.export_registry import (
     cluster,
     galaxy,
@@ -123,7 +123,7 @@ class TestGalaxyTree:
         assert entry["centre"] == list(GX.centre)
         assert entry["offsets"] == "nearest-to-origin"
         assert entry["root"] == "gx/node/r.bin.gz"
-        assert entry["range_limit_mag"] == galaxy_tree.RANGE_LIMIT_MAG
+        assert entry["range_limit_mag"] == render.RANGE_LIMIT_MAG
         assert entry["classes"] == {"galaxy": 2, "star_cluster": 3}
         # Five galaxies and the two clusters of M 31 and of its dwarf.
         assert entry["rows"] == 7
@@ -132,7 +132,9 @@ class TestGalaxyTree:
         assert report["galaxy_tree"]["render"]["rendered: star_cluster"] == 2
         assert reader.metadata["trees"]["mw"]["units"] == "pc"
 
-    def test_a_galaxy_takes_w1_then_v_then_the_placeholder(self, exported):
+    def test_a_galaxy_takes_its_v_from_g_and_r_then_w1_then_the_placeholder(
+        self, exported
+    ):
         built, reader, _ = exported
         rows = [reader.row("redshift", id_) for id_ in built.galaxies]
         drawn = [
@@ -140,11 +142,19 @@ class TestGalaxyTree:
             for id_, row in zip(built.galaxies, rows, strict=True)
         ]
         assert all(d["class"] == render.CLASS_GALAXY for d in drawn)
+        z = float(cosmology.redshift_of_comoving(FAR_DISTANCE / 1e6))
+        rest = float(appearance.rest_colour(0.7, z))
+        g = 15.3 - float(appearance.k_g(rest, 0.7, z))
+        typical = appearance.typical_rest_colour()
+        placeholder = galaxy_tree.GALAXY_PLACEHOLDER_MAG
         expected = [
-            _absolute(-8.0, MW_DISTANCE),
-            # M 31's V less the V − W1 of an Sbc.
-            _absolute(3.4 - brightness.V_W1["Sbc"], M31_DISTANCE),
-            *[galaxy_tree.GALAXY_PLACEHOLDER_MAG] * 3,
+            # The Milky Way's W1 by the colour of an SBbc.
+            _absolute(-8.0 + 2.46 + 1.44 * 0.52, MW_DISTANCE),
+            # M 31's V as it is.
+            _absolute(3.4, M31_DISTANCE),
+            _absolute(float(appearance.v_from_g(g, rest)), FAR_DISTANCE),
+            placeholder + 2.46 + 1.44 * typical,
+            placeholder + 2.46 + 1.44 * 0.20,
         ]
         assert [d["mag"] for d in drawn] == pytest.approx(expected, abs=2e-3)
         for d in drawn:
@@ -152,14 +162,17 @@ class TestGalaxyTree:
                 galaxy_tree.visibility_range(np.array([d["mag"]]))[0], rel=1e-6
             )
 
-    def test_the_colour_is_g_minus_r_then_the_type(self, exported):
+    def test_the_colour_is_the_rest_g_minus_r_then_the_type(self, exported):
         built, reader, _ = exported
         colours = [
             _drawn(reader, id_, reader.row("redshift", id_))["colour"]
             for id_ in built.galaxies
         ]
-        # SBbc, M 31's SBbc, g − r of an E, no type, Ir.
-        assert colours[:3] == pytest.approx([0.52, 0.52, 0.7], abs=1e-3)
+        z = float(cosmology.redshift_of_comoving(FAR_DISTANCE / 1e6))
+        # SBbc, M 31's SBbc, the rest g − r of the far E, no type, Ir.
+        expected = [0.52, 0.52, float(appearance.rest_colour(0.7, z))]
+        assert colours[:3] == pytest.approx(expected, abs=1e-3)
+        assert expected[2] < 0.7
         assert np.isnan(colours[3])
         assert colours[4] == pytest.approx(0.20, abs=1e-3)
 
@@ -183,6 +196,7 @@ class TestGalaxyTree:
             render.visibility_range(mag)[0] / 1e6, rel=1e-6
         )
         assert dwarf["size"] == pytest.approx(10.0 / 1e6)
+        # The galaxy list's diameter has no half-light radius.
         galaxy_row = reader.row("redshift", built.galaxies[1])
         assert np.isnan(_drawn(reader, built.galaxies[1], galaxy_row)["size"])
 
@@ -436,44 +450,65 @@ class TestBroadType:
         assert np.isnan(colours[[1, 2]]).all()
 
 
+def _galaxy_table(**columns) -> pa.Table:
+    """Redshift rows at 10 pc, with no band but those given."""
+    n = len(next(iter(columns.values())))
+    nan = [math.nan] * n
+    base = {
+        "id": pa.array(range(n), pa.int64()),
+        "ra": [0.0] * n,
+        "dec": [0.0] * n,
+        "adopted_distance": [10.0] * n,
+        "w1_mag": nan,
+        "w1_partial": pa.array([None] * n, pa.bool_()),
+        "ks_mag": nan,
+        "ks_estimated": pa.array([None] * n, pa.bool_()),
+        "v_mag": nan,
+        "g_mag": nan,
+        "r_mag": nan,
+        "diameter": nan,
+        "shape_source": pa.array([None] * n, pa.string()),
+        "morphological_type": ["E"] * n,
+    }
+    return pa.table(base | columns)
+
+
 class TestGalaxyMagnitude:
-    """W1, else measured Ks, else V, else Ks estimated from B, else a partial
-    W1, each less the offset of the broad type; else the placeholder. V wins
-    over W1 and Ks when it is brighter."""
+    """The brighter of the V from the galaxy's own g and r and the V of the
+    chain: its W1 (W1, measured Ks, V, Ks estimated from B, a partial W1; V
+    wins when brighter) by the rest colour, or its V as it is. Else the
+    placeholder W1."""
 
     def test_the_bands_in_order(self):
         nan = math.nan
-        n = 8
-        table = pa.table(
-            {
-                "id": pa.array(range(n), pa.int64()),
-                "ra": [0.0] * n,
-                "dec": [0.0] * n,
-                "adopted_distance": [10.0] * n,
-                "w1_mag": [1.0, nan, 1.0, 2.0, nan, nan, 4.0, nan],
-                "w1_partial": [False, None, True, False, None, None, True, None],
-                "ks_mag": [5.0, 2.0, 2.0, nan, 2.0, 2.0, nan, nan],
-                "ks_estimated": [False, False, False, None, True, True, None, None],
-                "v_mag": [9.0, nan, nan, 3.0, 3.0, nan, nan, nan],
-                "g_mag": [nan] * n,
-                "r_mag": [nan] * n,
-                "morphological_type": ["E", "Im", None, "E", "E", "E", "E", "E"],
-            }
+        table = _galaxy_table(
+            w1_mag=[1.0, nan, 1.0, 2.0, nan, nan, 4.0, nan],
+            w1_partial=[False, None, True, False, None, None, True, None],
+            ks_mag=[5.0, 2.0, 2.0, nan, 2.0, 2.0, nan, nan],
+            ks_estimated=[False, False, False, None, True, True, None, None],
+            v_mag=[9.0, nan, nan, 3.0, 3.0, nan, nan, nan],
+            morphological_type=["E", "Im", None, "E", "E", "E", "E", "E"],
         )
         rows, counts = galaxy_tree.galaxy_rows(table)
-        ks_w1, v_w1 = brightness.KS_W1, brightness.V_W1
-        expected = [
-            1.0,
-            2.0 - ks_w1["Im"],
-            2.0 - brightness.KS_W1_UNTYPED,
-            3.0 - v_w1["E"],
-            3.0 - v_w1["E"],
-            2.0 - ks_w1["E"],
-            4.0,
-            galaxy_tree.GALAXY_PLACEHOLDER_MAG,
-        ]
+        ks_w1 = brightness.KS_W1
+        rest = np.array([0.77, 0.20, appearance.typical_rest_colour(), *[0.77] * 5])
+        w1 = np.array(
+            [
+                1.0,
+                2.0 - ks_w1["Im"],
+                2.0 - brightness.KS_W1_UNTYPED,
+                nan,
+                nan,
+                2.0 - ks_w1["E"],
+                4.0,
+                galaxy_tree.GALAXY_PLACEHOLDER_MAG,
+            ]
+        )
+        expected = np.where(np.isnan(w1), 3.0, w1 + 2.46 + 1.44 * rest)
         assert rows["mag"] == pytest.approx(expected, abs=1e-3)
         assert {k: v for k, v in counts.items() if k.startswith("magnitude")} == {
+            "magnitude: g and r": 0,
+            "magnitude: W1 chain": 7,
             "magnitude: W1": 1,
             "magnitude: Ks": 2,
             "magnitude: V": 2,
@@ -481,6 +516,53 @@ class TestGalaxyMagnitude:
             "magnitude: partial W1": 1,
             "magnitude: placeholder": 1,
         }
+
+    def test_own_g_and_r_win_when_brighter(self):
+        table = _galaxy_table(w1_mag=[12.0], g_mag=[12.0], r_mag=[11.4])
+        rows, counts = galaxy_tree.galaxy_rows(table)
+        assert rows["mag"][0] == pytest.approx(12.0 + 0.045 - 0.629 * 0.6, abs=1e-3)
+        assert rows["colour"][0] == pytest.approx(0.6, abs=1e-3)
+        assert counts["magnitude: g and r"] == 1
+
+    def test_a_shredded_dwarf_takes_the_brighter_chain(self):
+        # WLM: the survey g and r catch a fraction of its light, 5.8 mag less
+        # than the LVDB V.
+        table = _galaxy_table(
+            v_mag=[10.6], g_mag=[16.6], r_mag=[16.3], morphological_type=["IB(s)m"]
+        )
+        rows, counts = galaxy_tree.galaxy_rows(table)
+        assert rows["mag"][0] == pytest.approx(10.6, abs=1e-3)
+        assert rows["colour"][0] == pytest.approx(0.3, abs=1e-3)
+        assert (counts["magnitude: W1 chain"], counts["magnitude: V"]) == (1, 1)
+        assert counts["magnitude: g and r"] == 0
+
+
+class TestHalfLightRadius:
+    """A galaxy's `size` is its proper half-light radius in Mpc, from its
+    diameter by the diameter's source."""
+
+    def test_by_source(self):
+        n = 6
+        table = _galaxy_table(
+            adopted_distance=[10e6] * n,
+            diameter=[2.0, 2.0, 2.0, 2.0, 2.0, math.nan],
+            shape_source=[
+                "hecate",
+                "ned-lvs",
+                "lvg",
+                "lvdb",
+                "galaxy-literature",
+                "lvdb",
+            ],
+        )
+        rows, counts = galaxy_tree.galaxy_rows(table)
+        z = float(cosmology.redshift_of_comoving(10.0))
+        # 1′ in radians at the angular-diameter distance, in Mpc.
+        arcmin = math.radians(1 / 60) * 10.0 / (1 + z)
+        expected = [arcmin / 1.84, arcmin / 1.84, arcmin / 2.66, arcmin]
+        assert rows["size"][:4] == pytest.approx(expected, rel=1e-5)
+        assert np.isnan(rows["size"][4:]).all()
+        assert counts["size: half-light radius"] == 4
 
 
 class TestRoot:

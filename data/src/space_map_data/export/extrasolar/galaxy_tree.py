@@ -7,20 +7,28 @@ ICRS direction from the barycentre. Groups, clusters and superclusters of
 galaxies are no light sources, so they draw no point. The Milky Way draws at
 Sgr A*, the point of its row.
 
-A galaxy is at its adopted distance. Its absolute magnitude is a W1, from
-its apparent W1 (`galaxies/brightness.py`), else GALAXY_PLACEHOLDER_MAG, so
-every placed galaxy draws. The magnitude uses the luminosity distance of the
-adopted distance, with no K-correction. The Milky Way's W1 is an apparent
-value at the distance of its point, so the same rule gives its absolute W1.
-A star cluster takes
-`population.magnitude` at the luminosity distance, as in `mw`. That is a V
-magnitude, so its range is to V 6.5, the limit of `mw`, as RANGE_LIMIT_MAG
-is for W1. Its `size` is its radius in Mpc (`population.size`); a galaxy
-has NaN.
+A galaxy is at its adopted distance, and its light is rest-frame
+(`galaxies/appearance.py`), K-corrected at the redshift of that distance. Its
+`mag` is an absolute V: the brighter of the V from its own g and r and the V
+of its brightness chain (`galaxies/brightness.py`), as that chain takes the
+brighter band. Survey photometry misses the light of large or faint extended
+galaxies. The chain's V is from its W1 by the rest g − r, or an LVDB V as it
+is. With neither, the V is from GALAXY_PLACEHOLDER_MAG, so every placed
+galaxy draws. The magnitude uses the luminosity distance of the adopted
+distance. The Milky Way's W1 is an apparent value at the
+distance of its point, so the same rule gives its absolute magnitude. A star
+cluster takes `population.magnitude` at the luminosity distance, as in `mw`.
+Both are V, so the range of every row is to V 6.5, the limit of `mw`.
 
-The colour is g − r (AB). It is the row's own, else the typical g − r of its
-morphological type (TYPE_G_R), else NaN. A client draws NaN in a neutral
-colour.
+`colour` is the rest g − r (AB): the row's own, else the typical g − r of its
+morphological type (TYPE_G_R, already rest-frame), else NaN. A client draws
+NaN in a neutral colour. A row with no colour takes the atlas's median rest
+g − r for its V and K-corrections.
+
+`size` is a radius in Mpc. For a star cluster it is `population.size`. For a
+galaxy it is the half-light radius along the major axis, proper (the angle
+times the angular-diameter distance), from `diameter` by its source
+(HALF_LIGHT_PER_RADIUS); NaN with no diameter.
 """
 
 from collections import Counter
@@ -40,10 +48,18 @@ from space_map_data.export.extrasolar.render import (
     offset_centre,
     round_mag,
 )
-from space_map_data.extrasolar.galaxies import brightness, cosmology
+from space_map_data.extrasolar.galaxies import appearance, brightness, cosmology
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.tables import POPULATION, REDSHIFT
+from space_map_data.extrasolar.tables import (
+    DESI_DR1,
+    HECATE,
+    LVDB,
+    LVG,
+    NED_LVS,
+    POPULATION,
+    REDSHIFT,
+)
 from space_map_data.utils.arrays import floats
 
 # The root reaches past the DESI galaxies, about 4.5 Gpc comoving. A node at
@@ -62,17 +78,24 @@ UNITS = "Mpc"
 FRAME = "ICRS equatorial axes, origin at the solar system barycentre, comoving"
 # Keyed by census kind, so the census splits the tree's bytes by them.
 CLASSES = {GALAXY: CLASS_GALAXY, STAR_CLUSTER: CLASS_STAR_CLUSTER}
-# The naked-eye limit of the stars, 6.5 in V, less 3 mag, a typical V − W1
-# of a galaxy. V − K is 3.0 to 3.3 from Sbc to E (Fukugita, Shimasaku &
-# Ichikawa 1995, Table 3), and K − W1 is about 0.1. A client sets its own
-# limit.
-RANGE_LIMIT_MAG = 3.5
-# The absolute magnitude of a galaxy with no W1, Ks or V. It is that of a
+# The absolute W1 of a galaxy with no W1, Ks, V, or g and r. It is that of a
 # faint dwarf, so the galaxy draws only near.
 GALAXY_PLACEHOLDER_MAG = -12.0
 # The g − r (AB, z = 0) of each broad morphological type (Fukugita, Shimasaku
 # & Ichikawa 1995, PASP 107, 945, Table 3, SDSS).
 TYPE_G_R = {"E": 0.77, "S0": 0.68, "Sab": 0.66, "Sbc": 0.52, "Scd": 0.48, "Im": 0.20}
+# The radius in a `diameter` over the half-light radius, by shape source. An
+# exponential disc of the Freeman central surface brightness (μ0,B 21.65)
+# has R25 = 1.84 r_e and the Holmberg radius (26.5) 2.66 r_e; a disc 1 mag
+# fainter 1.37 and 2.20 (space-map-cache/galaxies-3d/reports/appearance.md
+# §4). NED-LVS's fiducial diameter is taken as a D25.
+HALF_LIGHT_PER_RADIUS = {
+    HECATE: 1.84,
+    NED_LVS: 1.84,
+    LVG: 2.66,
+    LVDB: 1.0,
+    DESI_DR1: 1.0,
+}
 REDSHIFT_COLUMNS = [
     "id",
     "ra",
@@ -85,6 +108,8 @@ REDSHIFT_COLUMNS = [
     "v_mag",
     "g_mag",
     "r_mag",
+    "diameter",
+    "shape_source",
     "morphological_type",
 ]
 
@@ -100,9 +125,9 @@ def absolute(apparent: np.ndarray, distance_pc: np.ndarray) -> np.ndarray:
     return apparent - 5 * np.log10(luminosity_distance(distance_pc) / 10)
 
 
-def visibility_range(abs_mag: np.ndarray, limit: float = RANGE_LIMIT_MAG) -> np.ndarray:
-    """Megaparsecs at which an object of `abs_mag` reaches `limit`."""
-    return 10.0 ** ((limit - abs_mag) / 5 + 1) / PC_PER_MPC
+def visibility_range(abs_mag: np.ndarray) -> np.ndarray:
+    """Megaparsecs at which an object of `abs_mag` reaches the limit of `mw`."""
+    return render.visibility_range(abs_mag) / PC_PER_MPC
 
 
 def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
@@ -111,21 +136,54 @@ def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     counts: Counter = Counter()
     distance = floats(table, "adopted_distance")
     placed = np.isfinite(distance)
-    apparent, band = brightness.apparent(table)
-    for index, name in enumerate(brightness.BANDS):
-        counts[f"magnitude: {name}"] = int((placed & (band == index)).sum())
-    counts["magnitude: placeholder"] = int((placed & (band < 0)).sum())
-    mag = np.where(band < 0, GALAXY_PLACEHOLDER_MAG, absolute(apparent, distance))
+    z = cosmology.redshift_of_comoving(distance / PC_PER_MPC)
+    observed = floats(table, "g_mag") - floats(table, "r_mag")
+    own = appearance.rest_colour(observed, z)
     colour, way = brightness.first_finite(
-        floats(table, "g_mag") - floats(table, "r_mag"),
-        brightness.by_type(table["morphological_type"], TYPE_G_R, np.nan),
+        own, brightness.by_type(table["morphological_type"], TYPE_G_R, np.nan)
     )
     for index, name in enumerate(("colour: g - r", "colour: type")):
         counts[name] = int((placed & (way == index)).sum())
     counts["colour: none"] = int((placed & (way < 0)).sum())
-    size = np.full(table.num_rows, np.nan)
-    rows = _rows(table, distance, mag, colour, size, CLASS_GALAXY, RANGE_LIMIT_MAG)
+    rest = np.where(np.isfinite(colour), colour, appearance.typical_rest_colour())
+
+    apparent, band = brightness.apparent(table)
+    w1 = np.where(band < 0, np.nan, apparent - appearance.k_w1(rest, z))
+    v = np.where(
+        band == brightness.BANDS.index("V"),
+        floats(table, "v_mag"),
+        appearance.v_from_w1(w1, rest),
+    )
+    g = floats(table, "g_mag") - appearance.k_g(own, observed, z)
+    from_g = appearance.v_from_g(g, own)
+    v = np.fmin(from_g, v)
+    how = np.select([v == from_g, np.isfinite(v)], [0, 1], -1)
+    for index, name in enumerate(("g and r", "W1 chain")):
+        counts[f"magnitude: {name}"] = int((placed & (how == index)).sum())
+    for index, name in enumerate(brightness.BANDS):
+        counts[f"magnitude: {name}"] = int(
+            (placed & (how == 1) & (band == index)).sum()
+        )
+    counts["magnitude: placeholder"] = int((placed & (how < 0)).sum())
+    mag = np.where(
+        how < 0,
+        appearance.v_from_w1(GALAXY_PLACEHOLDER_MAG, rest),
+        absolute(v, distance),
+    )
+    size = _half_light_radius(table, distance, z)
+    counts["size: half-light radius"] = int((placed & np.isfinite(size)).sum())
+    rows = _rows(table, distance, mag, colour, size, CLASS_GALAXY)
     return rows, counts
+
+
+def _half_light_radius(
+    table: pa.Table, distance_pc: np.ndarray, z: np.ndarray
+) -> np.ndarray:
+    """The proper half-light radius in Mpc of each row, NaN with no diameter."""
+    source = table["shape_source"].to_numpy(zero_copy_only=False)
+    per = np.array([HALF_LIGHT_PER_RADIUS.get(s, np.nan) for s in source], float)
+    angle = np.radians(floats(table, "diameter") / 2 / 60) / per
+    return angle * distance_pc / (1 + z) / PC_PER_MPC
 
 
 def cluster_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
@@ -142,8 +200,7 @@ def cluster_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     )
     colour = np.full(table.num_rows, np.nan)
     size = population.size(table) / PC_PER_MPC
-    limit = render.RANGE_LIMIT_MAG
-    return _rows(table, distance, mag, colour, size, CLASS_STAR_CLUSTER, limit), counts
+    return _rows(table, distance, mag, colour, size, CLASS_STAR_CLUSTER), counts
 
 
 def _rows(
@@ -153,7 +210,6 @@ def _rows(
     colour: np.ndarray,
     size: np.ndarray,
     class_: int,
-    limit: float,
 ) -> dict[str, np.ndarray]:
     mpc = distance_pc / PC_PER_MPC
     x, y, z = cosmology.unit_vectors(floats(table, "ra"), floats(table, "dec")).T * mpc
@@ -163,7 +219,7 @@ def _rows(
         "x": x,
         "y": y,
         "z": z,
-        "range": visibility_range(mag, limit).astype(np.float32),
+        "range": visibility_range(mag).astype(np.float32),
         "mag": mag.astype(np.float32),
         "colour": round_mag(colour).astype(np.float32),
         "class": np.full(table.num_rows, class_, np.uint8),

@@ -7,8 +7,9 @@ V − W1 (V_W1); an LVG Ks estimated from B, less KS_W1; a partial W1
 brighter magnitude. Each of them fails on the faint side: W1 and Ks miss the
 light of faint extended dwarfs (WLM by 5.8 mag), and V has dust, extinction
 or a bad value (M 105 by 4.4 mag). The order of the rest is by their scatter
-against W1. The render tree `gx` draws a galaxy at this magnitude
-(`export/extrasolar/galaxy_tree.py`), and `members` lists put the brightest
+against W1. The render tree `gx` turns it into a V and takes it where it is
+brighter than the V of the galaxy's own g and r
+(`export/extrasolar/galaxy_tree.py`). `members` lists put the brightest
 first (`galaxies/tree.py`).
 """
 
