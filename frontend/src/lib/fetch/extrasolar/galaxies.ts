@@ -82,10 +82,18 @@ export interface MeasuredDistance {
 	source: string | null;
 }
 
+/** What a galaxy's `diameter` measures: the major axis at the isophote of
+ *  25 mag/arcsec² in B (D25) or in r, or of 26.5 in B (Holmberg); 2MASS's
+ *  total extent in Ks; twice the half-light radius. */
+export const DIAMETER_DEFINITIONS = ['d25', 'd25-r', 'holmberg', 'total-ks', 'half-light'] as const;
+export type DiameterDefinition = (typeof DIAMETER_DEFINITIONS)[number];
+
 /** The size and orientation on the sky. */
 export interface Shape {
 	/** Major axis, arcmin. */
 	diameter: number;
+	/** Null where the row gives none that this client knows. */
+	definition: DiameterDefinition | null;
 	axisRatio: number | null;
 	/** Degrees east of north. */
 	positionAngle: number | null;
@@ -193,8 +201,10 @@ export function galaxyRow(record: ExtrasolarRecord): GalaxyRow | null {
 export function galaxyShape(row: TableRow): Shape | null {
 	const diameter = figure(row, 'diameter');
 	if (diameter === null) return null;
+	const definition = row.text('diameter_definition');
 	return {
 		diameter,
+		definition: DIAMETER_DEFINITIONS.find((known) => known === definition) ?? null,
 		axisRatio: figure(row, 'axis_ratio'),
 		positionAngle: figure(row, 'position_angle'),
 		inclination: figure(row, 'inclination'),

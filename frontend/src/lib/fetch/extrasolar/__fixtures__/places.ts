@@ -81,6 +81,7 @@ export const ANDROMEDA_COLUMNS = [
 		axis_ratio: 0.32,
 		position_angle: 35,
 		inclination: 77,
+		diameter_definition: 'd25',
 		shape_source: 'hecate',
 		morphological_type: 'SA(s)b',
 		morphology_source: 'hecate',

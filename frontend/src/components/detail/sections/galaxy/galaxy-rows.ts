@@ -10,6 +10,7 @@ import * as m from '#lib/paraglide/messages.js';
 import type {
 	BoundedValue,
 	CatalogueCounts,
+	DiameterDefinition,
 	GalaxyGroup,
 	GalaxyRow
 } from '#lib/fetch/extrasolar/galaxies.ts';
@@ -250,12 +251,20 @@ function catalogueRows(entries: (StarRowEntry | null)[]): (CitedRow | null)[] {
 	return entries.map((entry) => entry && { row: entry, works: [] });
 }
 
+const DIAMETER_NOTES: Record<DiameterDefinition, () => string> = {
+	d25: m.galaxy_diameter_d25,
+	'd25-r': m.galaxy_diameter_d25_r,
+	holmberg: m.galaxy_diameter_holmberg,
+	'total-ks': m.galaxy_diameter_total_ks,
+	'half-light': m.galaxy_diameter_half_light
+};
+
 /** The size and orientation on the sky. */
 function shapeRows(shape: GalaxyRow['shape']): (StarRowEntry | null)[] {
 	if (!shape) return [];
 	const angle = (label: string, value: number | null): StarRowEntry | null =>
 		value === null ? null : { label, value: ltrIsolate(`${sigFigures(value)}°`) };
-	const { diameter, axisRatio } = shape;
+	const { diameter, definition, axisRatio } = shape;
 	return [
 		{
 			label: m.galaxy_row_angular_diameter(),
@@ -263,7 +272,8 @@ function shapeRows(shape: GalaxyRow['shape']): (StarRowEntry | null)[] {
 				value: sigFigures(diameter),
 				unit: m.symbol_arcminute(),
 				tight: true
-			})
+			}),
+			note: definition ? DIAMETER_NOTES[definition]() : undefined
 		},
 		axisRatio === null
 			? null

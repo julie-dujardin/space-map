@@ -299,7 +299,7 @@ describe('a galaxy of the catalogues', () => {
 			['Redshift', '-0.001001 ± 0.000013', 'heliocentric']
 		]);
 		expect(rowsOf(all, 'structure')).toEqual([
-			['Apparent diameter', '191′', undefined],
+			['Apparent diameter', '191′', 'D25 isophote, B band'],
 			['Axis ratio', '0.32', undefined],
 			['Inclination', '77°', undefined],
 			['Position angle', '35°', undefined]

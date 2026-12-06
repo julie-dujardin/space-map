@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { discAxes, farSide } from './galaxy-discs';
+import { discAxes, edgeAngle, farSide } from './galaxy-discs';
 import type { Vec3 } from '#lib/scene/starfield/tree.ts';
 
 const DEG = Math.PI / 180;
@@ -99,5 +99,22 @@ describe('the near side of a disc', () => {
 		const sight = new Vector3(...at);
 		expect(discAxes(at, shape, FAR).minor.dot(sight)).toBeCloseTo(Math.sin(50 * DEG), 12);
 		expect(discAxes(at, shape, NEAR).minor.dot(sight)).toBeCloseTo(-Math.sin(50 * DEG), 12);
+	});
+});
+
+describe('the edge of a disc', () => {
+	const ARCMIN = DEG / 60;
+
+	it('is the end of an isophotal diameter', () => {
+		for (const definition of ['d25', 'd25-r', 'holmberg', 'total-ks', null] as const) {
+			expect(edgeAngle({ diameter: 10, definition })).toBeCloseTo(5 * ARCMIN, 15);
+		}
+	});
+
+	it('puts a half-light radius at the half-light radius of its exponential', () => {
+		// The shader draws exp(−3 r / edge); an exponential without an edge holds half its light within 1.678 scale lengths.
+		const edge = edgeAngle({ diameter: 2, definition: 'half-light' });
+		const x = (3 * ARCMIN) / edge;
+		expect((1 + x) * Math.exp(-x)).toBeCloseTo(0.5, 3);
 	});
 });

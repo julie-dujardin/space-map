@@ -1,12 +1,12 @@
 /**
  * Debug: a galaxy near enough to have a size on screen draws as a flat disc.
  *
- * A disc takes its galaxy's Redshift row: the major axis, the axis ratio and
- * the position angle, tilted by the inclination (HECATE's, else the one of a
- * thin disc with that axis ratio). The data does not say which side of the
- * minor axis is near, so a hash of the ID picks it. The centre is the gx
- * row's place. The tree is comoving, so the diameter's angle from the
- * barycentre gives the size there.
+ * A disc takes its galaxy's Redshift row: the major axis (`edgeAngle`), the
+ * axis ratio and the position angle, tilted by the inclination (HECATE's,
+ * else the one of a thin disc with that axis ratio). The data does not say
+ * which side of the minor axis is near, so a hash of the ID picks it. The
+ * centre is the gx row's place. The tree is comoving, so the edge's angle
+ * from the barycentre gives the size there.
  *
  * Candidates are the brightest galaxy rows of the drawn gx nodes, seen from
  * the camera, within the distance where the largest disc can show. Their
@@ -63,6 +63,20 @@ const FULL_PX = 21;
 const LARGEST_RADIUS_MPC = 0.1;
 /** The D25 edge of an exponential disc is about 3 scale lengths out. */
 const SCALE_LENGTHS = 3;
+/** Half the light of an exponential disc lies within this many scale lengths: (1 + x) e^−x = 1/2. */
+const HALF_LIGHT_SCALE_LENGTHS = 1.678;
+
+/**
+ * The angle (rad) from a disc's centre to its drawn edge. An isophotal
+ * diameter ends there. A half-light diameter sets the scale length of the
+ * drawn exponential disc, so that its half-light radius is the catalogue's.
+ */
+export function edgeAngle(shape: Pick<Shape, 'diameter' | 'definition'>): number {
+	const half = (shape.diameter * ARCMIN) / 2;
+	return shape.definition === 'half-light'
+		? (half * SCALE_LENGTHS) / HALF_LIGHT_SCALE_LENGTHS
+		: half;
+}
 
 /** Where a disc is and how it lies, in the tree's ICRS frame. */
 export interface DiscAxes {
@@ -212,7 +226,7 @@ export class GalaxyDiscs {
 			const known = this.shapes.get(candidate.key);
 			if (!known || known === LOADING || !known.shape) continue;
 			const [x, y, z] = candidate.at;
-			const radius = Math.hypot(x, y, z) * Math.tan((known.shape.diameter * ARCMIN) / 2);
+			const radius = Math.hypot(x, y, z) * Math.tan(edgeAngle(known.shape));
 			const depth = ((x - cam[0]) * f[0] + (y - cam[1]) * f[1] + (z - cam[2]) * f[2]) / fLength;
 			// A disc wholly behind the camera would take the slot of one in view.
 			if (depth < -radius) continue;
@@ -249,7 +263,7 @@ export class GalaxyDiscs {
 		const shape = known.shape!;
 		const { major, minor, normal } = discAxes(candidate.at, shape, known.id);
 		const [x, y, z] = candidate.at;
-		const radius = Math.hypot(x, y, z) * Math.tan((shape.diameter * ARCMIN) / 2);
+		const radius = Math.hypot(x, y, z) * Math.tan(edgeAngle(shape));
 		const material = new ShaderMaterial({
 			uniforms: { uColour: { value: candidate.colour }, uLight: { value: 0 } },
 			vertexShader: VERTEX(),
