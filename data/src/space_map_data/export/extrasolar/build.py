@@ -409,8 +409,6 @@ CREDITS = (
         "organisation": "S. Chatterjee, Cornell University",
         "source": "https://hosting.astro.cornell.edu/research/parallax/",
     },
-    # The distances of the pulsars in globular clusters.
-    skycultures.BAUMGARDT,
     {
         "name": "Pulsars in globular clusters",
         "organisation": "P. C. C. Freire, MPIfR",
@@ -766,6 +764,7 @@ CREDITS = (
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/122/2222",
         "citation": "Einasto et al. 2001, AJ 122, 2222",
     },
+    # The globular clusters, and the distances of their pulsars.
     skycultures.BAUMGARDT,
     # The member stars of the globular clusters.
     {

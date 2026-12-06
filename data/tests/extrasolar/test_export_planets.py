@@ -450,8 +450,9 @@ class TestPlanetFiles:
         assert entry["distribution"] == "non-commercial"
         assert entry["frame"] == build.FRAME
         assert "credits" not in entry
-        sources = {credit["source"] for credit in reader.metadata["credits"]}
-        assert {credit["source"] for credit in planets.CREDITS} <= sources
+        sources = [credit["source"] for credit in reader.metadata["credits"]]
+        assert len(set(sources)) == len(sources)
+        assert {credit["source"] for credit in planets.CREDITS} <= set(sources)
 
     def test_every_file_carries_the_token(self, tmp_path, out):
         _, report, reader = _export(tmp_path, out)
