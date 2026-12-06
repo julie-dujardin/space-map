@@ -16,7 +16,8 @@ region in 3 digits):
     registry/segments/<n>/positions/<r>.parquet
     registry/segments/<n>/merges.parquet    only when the ingest merged IDs
     registry/segments/<n>/report.txt
-    registry/staging/<n>/                   scratch of the running ingest
+    registry/staging/<n>/                   scratch of an ingest, kept after a stop
+                                            until the next ingest starts
     tables/<slug>/<n>/<r>.parquet           the tables that ingest <n> built
 
 Parts, each sorted by cell and then ID inside a region file:

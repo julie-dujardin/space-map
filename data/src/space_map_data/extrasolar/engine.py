@@ -206,9 +206,9 @@ SEQ = "_seq"
 
 # Rows held in memory before the staging writes them out.
 FLUSH_ROWS = 2_000_000
-# Rows of the regions kept in memory for lookups and matching, for the
-# registry and for the earlier passes each.
-CACHE_ROWS = 10_000_000
+# Rows of the regions kept in memory during a pass for lookups and matching,
+# for the registry and for the earlier passes each. A row takes about 60 bytes.
+CACHE_ROWS = 30_000_000
 # Threads that build the regions of a commit.
 COMMIT_THREADS = 8
 # Staged rows of the regions that the commit builds at one time. A row takes
@@ -299,6 +299,12 @@ SHAPES = pa.schema(
     ]
 )
 SHAPE_DIR = "shapes"
+# The staging directory of the registry part of the view of each region:
+# `xids` (VIEW_XIDS and VIEW_RETIRED, true where the ID of the key is retired)
+# and `candidates` (CANDIDATES). Stored once: the registry does not change
+# before the commit.
+VIEW_DIR = "views"
+VIEW_RETIRED = "retired"
 VIEW_XIDS = pa.schema(
     [
         ("catalogue", pa.string()),
@@ -861,6 +867,9 @@ class IngestRun:
         self.citations: dict[str, str] = {}
         # The evidence of each join of two objects.
         self.joins: list[str] = []
+        # The regions of the views of the pass under way. `add` empties them
+        # at its end: the dead IDs and the rows of the run change between
+        # passes, and the work between passes needs the memory.
         self._cache: dict[int, tuple[pa.Table, pa.Table | None, np.ndarray]] = {}
         self._cache_rows = 0
         self._run_cache: dict[
@@ -915,12 +924,18 @@ class IngestRun:
             self.abort()
 
     def abort(self) -> None:
-        """Remove the files of the run and release the lock."""
+        """Remove the segment and the tables of the run and release the lock.
+        The staging stays for a look at what the passes wrote, until the next
+        run starts (`Registry.clean`). No run takes up the passes of another."""
         if not self._committed:
-            logger.warning(
-                "extrasolar ingest %d stopped before its commit", self.ingest
+            kept = (
+                f"; its staging stays in {self.staging} until the next ingest starts"
+                if self.staging.exists()
+                else ""
             )
-            shutil.rmtree(self.staging, ignore_errors=True)
+            logger.warning(
+                "extrasolar ingest %d stopped before its commit%s", self.ingest, kept
+            )
             shutil.rmtree(self.registry.segment_dir(self.ingest), ignore_errors=True)
             for slug in self._slugs():
                 shutil.rmtree(
@@ -987,8 +1002,6 @@ class IngestRun:
         )
         self.passes.append(state)
         self._stage(state, batches)
-        self._run_cache.clear()
-        self._run_cache_rows = 0
         self._roots = None
         if not source.permanent:
             self._settle(state)
@@ -1002,6 +1015,10 @@ class IngestRun:
         for region in self._sweep(state.regions):
             self._resolve(state, region)
         self._finish_pass(state)
+        self._cache.clear()
+        self._cache_rows = 0
+        self._run_cache.clear()
+        self._run_cache_rows = 0
         logger.info("%s: %s", source.name, dict(state.counts))
         return dict(state.counts)
 
@@ -1081,8 +1098,6 @@ class IngestRun:
             found.append(left[~states.has_status(left, RETIRED)])
         live = np.unique(np.concatenate(found))
         self._superseded = live
-        self._cache.clear()
-        self._cache_rows = 0
         logger.warning(
             "%d live IDs that %s minted were not reached by a row of the passes"
             " that supersede it: they are superseded and retire. First ones: %s",
@@ -1253,32 +1268,12 @@ class IngestRun:
         Without `matching`, the candidates can be None."""
         entry = self._cache.pop(region, None)
         if entry is None or (matching and entry[1] is None):
-            registry = self.registry
             if entry is None:
-                xids = registry.read_xids(
-                    region,
-                    ["catalogue", "release", "catalogue_id", "id", "ingest", "link"],
-                    rebuild=True,
-                )
-                keys = registry.live_end(xids["id"].to_numpy())
-                view_xids = pa.table(
-                    [
-                        xids["catalogue"],
-                        xids["release"],
-                        xids["catalogue_id"],
-                        pa.array(keys, pa.int64()),
-                        xids["ingest"].cast(pa.int64()),
-                        pc.equal(xids["link"], MINT).fill_null(False),
-                    ],
-                    schema=VIEW_XIDS,
-                )
-                entry = (view_xids, None, self.dead(keys))
+                view_xids, dead = self._registry_xids(region)
+                entry = (view_xids, None, dead)
                 self._cache_rows += view_xids.num_rows
             if matching:
-                positions = self._live_positions(
-                    region, ["ra", "dec", "mag", "pos_error", "size", "kind"]
-                )
-                candidates = _candidates(positions.rename_columns({"id": KEY}))
+                candidates = self._registry_candidates(region)
                 entry = (entry[0], candidates, entry[2])
                 self._cache_rows += candidates.num_rows
         self._cache[region] = entry
@@ -1288,25 +1283,80 @@ class IngestRun:
     def dead(self, keys: np.ndarray) -> np.ndarray:
         """The registry IDs of `keys` that no link of the run reaches, sorted:
         those that are retired, superseded or dropped (`drop_unreached`)."""
+        return unique_sorted(keys[self._retired(keys) | self._gone(keys)])
+
+    def _retired(self, keys: np.ndarray) -> np.ndarray:
+        """Whether the registry ID of each key is retired."""
         # An alias can lead to an ID in another region.
         regions = np.flatnonzero(np.bincount(region_of(cell_of(keys)))).tolist()
         retired = pa.array(self.registry.retired(regions), pa.int64())
-        dead = pc.is_in(pa.array(keys, pa.int64()), value_set=retired).to_numpy(
+        return pc.is_in(pa.array(keys, pa.int64()), value_set=retired).to_numpy(
             zero_copy_only=False
         )
+
+    def _gone(self, ids: np.ndarray) -> np.ndarray:
+        """Whether each registry ID is superseded or dropped."""
+        gone = find_sorted(self._dropped, ids) >= 0
         if self._superseded is not None:
-            dead = dead | (find_sorted(self._superseded, keys) >= 0)
-        dead = dead | (find_sorted(self._dropped, keys) >= 0)
-        return unique_sorted(keys[dead])
+            gone |= find_sorted(self._superseded, ids) >= 0
+        return gone
+
+    def _registry_xids(self, region: int) -> tuple[pa.Table, np.ndarray]:
+        """The registry xids of `region` that hold, by live key (VIEW_XIDS),
+        and their dead keys (`dead`).
+
+        The superseded and dropped IDs change during the run, so each read
+        applies them."""
+        path = region_file(self.staging / VIEW_DIR / "xids", region)
+        if path.exists():
+            stored = pq.read_table(path)
+            view_xids = stored.select(VIEW_XIDS.names)
+            keys = view_xids[KEY].to_numpy()
+            retired = _bools(stored, VIEW_RETIRED)
+        else:
+            xids = self.registry.read_xids(
+                region,
+                ["catalogue", "release", "catalogue_id", "id", "ingest", "link"],
+                rebuild=True,
+            )
+            keys = self.registry.live_end(xids["id"].to_numpy())
+            view_xids = pa.table(
+                [
+                    xids["catalogue"],
+                    xids["release"],
+                    xids["catalogue_id"],
+                    pa.array(keys, pa.int64()),
+                    xids["ingest"].cast(pa.int64()),
+                    pc.equal(xids["link"], MINT).fill_null(False),
+                ],
+                schema=VIEW_XIDS,
+            )
+            retired = self._retired(keys)
+            write_parquet(
+                view_xids.append_column(VIEW_RETIRED, pa.array(retired)), path
+            )
+        return view_xids, unique_sorted(keys[retired | self._gone(keys)])
+
+    def _registry_candidates(self, region: int) -> pa.Table:
+        """The match candidates of the live registry IDs of `region` that are
+        not superseded or dropped. The stored view holds every live ID."""
+        path = region_file(self.staging / VIEW_DIR / "candidates", region)
+        if path.exists():
+            candidates = pq.read_table(path)
+        else:
+            positions = self.registry.positions(
+                region, ["id", "ra", "dec", "mag", "pos_error", "size", "kind"]
+            )
+            candidates = _candidates(positions.rename_columns({"id": KEY}))
+            write_parquet(candidates, path)
+        gone = self._gone(candidates[KEY].to_numpy())
+        return candidates.filter(pa.array(~gone)) if gone.any() else candidates
 
     def _live_positions(self, region: int, columns: list[str]) -> pa.Table:
         """`columns` of the registry positions of the live IDs of `region`
         that are not superseded or dropped."""
         positions = self.registry.positions(region, ["id", *columns])
-        ids = positions["id"].to_numpy()
-        gone = find_sorted(self._dropped, ids) >= 0
-        if self._superseded is not None:
-            gone |= find_sorted(self._superseded, ids) >= 0
+        gone = self._gone(positions["id"].to_numpy())
         return positions.filter(pa.array(~gone)) if gone.any() else positions
 
     def _run_region(
@@ -1490,11 +1540,7 @@ class IngestRun:
             dropped.size,
             waiting.size,
         )
-        if dropped.size:
-            self._dropped = np.union1d(self._dropped, dropped)
-            # The cached views hold the dead IDs of their regions.
-            self._cache.clear()
-            self._cache_rows = 0
+        self._dropped = np.union1d(self._dropped, dropped)
         return dropped, waiting
 
     def merged(self, table: TableDef, rows_of: dict[str, pa.Table]) -> pa.Table:
@@ -1527,23 +1573,15 @@ class IngestRun:
                 "registry", pa.array(np.full(xids.num_rows, registry))
             )
 
-        names = VIEW_XIDS.names[:3]
-        xids = keep(self.registry.read_xids(region, [*names, "id"], rebuild=True))
-        keys = self.registry.live_end(xids["id"].to_numpy())
-        if keys.size:
-            dead = self.dead(keys)
-            alive = pa.array(~np.isin(keys, dead))
-            xids, keys = xids.filter(alive), keys[alive.to_numpy(zero_copy_only=False)]
-        parts = [
-            flagged(
-                xids.select(names).append_column(KEY, pa.array(keys, pa.int64())), True
-            )
-        ]
+        names = VIEW_XIDS.names[:4]
+        stored, dead = self._registry_xids(region)
+        xids = keep(stored.select(names))
+        alive = pc.invert(pc.is_in(xids[KEY], value_set=pa.array(dead, pa.int64())))
+        parts = [flagged(xids.filter(alive), True)]
         for state in self.passes:
             directory = self._pass_dir(state.number) / "xids" / f"{region:03d}"
             files = sorted(directory.glob("*.parquet"))
-            xids = keep(read_parquet(files, RUN_XIDS, VIEW_XIDS.names[:4]))
-            parts.append(flagged(xids, False))
+            parts.append(flagged(keep(read_parquet(files, RUN_XIDS, names)), False))
         found = pa.concat_tables(parts)
         roots = self._object_root(found[KEY].to_numpy())
         return found.set_column(3, KEY, pa.array(roots, pa.int64()))
@@ -2723,11 +2761,6 @@ class IngestRun:
         joins = np.array(sorted(self.mintable_joins), np.int64)
         totals: dict[str, int] = defaultdict(int)
         retired: list[int] = []
-        # The commit reads no views. This frees their memory for the builds.
-        self._cache.clear()
-        self._cache_rows = 0
-        self._run_cache.clear()
-        self._run_cache_rows = 0
         regions = self._commit_regions()
         # The results go in region order, so the report and the extensions do
         # not depend on the threads.

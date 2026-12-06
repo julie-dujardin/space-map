@@ -1,5 +1,6 @@
 import json
 import logging
+import shutil
 import sys
 import threading
 import time
@@ -36,10 +37,13 @@ from tests.extrasolar.conftest import (
 
 CELL = 5_000_123
 RA, DEC = centre(CELL)
+REGION = int(sky.region_of(np.array([CELL]))[0])
+HOOD = (REGION, *sky.neighbour_regions(REGION))
 GAIA_SUBSET = Source("gaia", "gaia", "dr3", home=1, kind="star", subset=True)
 GAIA_NEXT = Source(
     "gaia", "gaia", "dr4", home=1, kind="star", supersedes=(("gaia", "dr3"),)
 )
+NOTES = Source("notes", "notes", "1", home=1, permanent=False)
 
 
 def near(arcsec: float, angle: float = 0.0) -> tuple[float, float]:
@@ -852,6 +856,105 @@ class TestMerges:
         assert copied["ingests"][1]["reviewed"] == registry.ingests[1]["reviewed"]
 
 
+class TestRegistryViews:
+    """A run stores the registry part of the view of each region at its first
+    read. A later read gives what the registry gives then, without the IDs
+    that the run superseded or dropped since."""
+
+    def views(self, run: IngestRun) -> list[tuple]:
+        found = []
+        for region in HOOD:
+            xids, dead = run._registry_xids(region)
+            candidates = run._registry_candidates(region)
+            found.append((xids.to_pylist(), dead.tolist(), candidates.to_pylist()))
+        return found
+
+    def stored_and_built(self, run: IngestRun) -> list[tuple]:
+        """The views read from the staging, which the registry gives again."""
+        directory = run.staging / engine.VIEW_DIR
+        self.views(run)
+        assert len(list(directory.glob("*/*.parquet"))) == 2 * len(HOOD)
+        stored = self.views(run)
+        shutil.rmtree(directory)
+        assert stored == self.views(run)
+        return stored
+
+    def test_a_stored_view_reads_as_the_registry_builds_it(self, root, backup, ingest):
+        gaia = [star(1, mag=3.0), star(2, 30, mag=4.0)]
+        hip = [star(7, 60, mag=5.0), star(8, 90, mag=6.0)]
+        note = star("n", claims=[claim("gaia", "dr3", 1)])
+        passes = [(GAIA, gaia_rows(gaia)), (HIP, hip_rows(hip))]
+        ingest([*passes, (NOTES, name_rows([note]))])
+        alias, retired = id_of(root, HIP, 7), id_of(root, HIP, 8)
+        # Gaia 2 takes Hipparcos 7, and Hipparcos 8 has no row.
+        gaia[1]["claims"] = [claim("hip", "2007", 7)]
+        ingest([(GAIA, gaia_rows(gaia)), (HIP, hip_rows(hip[:1]))], max_retired=1)
+        survivor = id_of(root, GAIA, 2)
+        assert id_of(root, HIP, 7) == survivor != alias
+
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            views = self.stored_and_built(run)
+        xids = [row for view in views for row in view[0]]
+        assert {row["catalogue"] for row in xids} == {"gaia", "hip"}
+        keys = {row["key"] for row in xids}
+        assert survivor in keys and alias not in keys
+        assert [id_ for view in views for id_ in view[1]] == [retired]
+        candidates = {row["key"] for view in views for row in view[2]}
+        assert candidates == {id_of(root, GAIA, 1), survivor}
+
+    def test_a_later_pass_reads_the_stored_view_and_the_rows_of_the_run(
+        self, root, backup, ingest, monkeypatch
+    ):
+        ingest([(GAIA, gaia_rows([star(1, mag=3.0)]))])
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0), star(2, 30, mag=4.0)])])
+            assert not run._cache and not run._run_cache
+
+            def unread(*args, **kwargs):
+                raise AssertionError("read the xids of the registry")
+
+            with monkeypatch.context() as patched:
+                patched.setattr(run.registry, "read_xids", unread)
+                both = [star(7, 0.3, mag=3.1), star(8, 30.3, mag=4.1)]
+                counts = run.add(HIP, [hip_rows(both)])
+            assert counts["by_position"] == 2
+            run.commit()
+        assert id_of(root, HIP, 7) == id_of(root, GAIA, 1)
+        assert id_of(root, HIP, 8) == id_of(root, GAIA, 2)
+
+    def test_a_stored_view_leaves_out_a_superseded_id(self, root, backup, ingest):
+        ingest([(GAIA, gaia_rows([star(1, mag=3.0), star(2, 30, mag=4.0)]))])
+        kept, superseded = id_of(root, GAIA, 1), id_of(root, GAIA, 2)
+        dr3 = [("gaia", "dr3")]
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            dr4 = star(1, mag=3.0, claims=[claim("gaia", "dr3", 1)])
+            run.add(GAIA_NEXT, [gaia_rows([dr4])])
+            assert run.links(REGION, dr3)["catalogue_id"].to_pylist() == ["1", "2"]
+            # The superseded IDs settle at the first pass that supersedes nothing.
+            run.add(HIP, [hip_rows([star(7, 200, mag=5.0)])])
+            assert run.links(REGION, dr3)["catalogue_id"].to_pylist() == ["1"]
+            views = self.stored_and_built(run)
+        assert [id_ for view in views for id_ in view[1]] == [superseded]
+        assert [row["key"] for view in views for row in view[2]] == [kept]
+
+    def test_a_stored_view_leaves_out_a_dropped_id(self, root, backup, ingest):
+        ingest([(GAIA, gaia_rows([star(1, mag=3.0), star(2, 30, mag=4.0)]))])
+        kept, unreached = id_of(root, GAIA, 1), id_of(root, GAIA, 2)
+        dr3 = [("gaia", "dr3")]
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            assert run.links(REGION, dr3)["catalogue_id"].to_pylist() == ["1", "2"]
+            dropped, _ = run.drop_unreached(np.array([kept, unreached]))
+            assert dropped.tolist() == [unreached]
+            assert run.links(REGION, dr3)["catalogue_id"].to_pylist() == ["1"]
+            views = self.stored_and_built(run)
+            # No row of a later pass matches the dropped star.
+            counts = run.add(HIP, [hip_rows([star(7, 30.3, mag=4.1)])])
+            assert "by_position" not in counts and counts["new"] == 1
+        assert [id_ for view in views for id_ in view[1]] == [unreached]
+        assert [row["key"] for view in views for row in view[2]] == [kept]
+
+
 class TestRetire:
     """An ID with no row left retires and never comes back."""
 
@@ -939,6 +1042,38 @@ class TestFailures:
         assert not (root / "tables" / "point" / "000002").exists()
         assert not (root / "registry" / "segments" / "000002").exists()
 
+    def test_a_stopped_run_keeps_its_staging_until_the_next_run(
+        self, root, backup, caplog
+    ):
+        staging = root / "registry" / "staging" / "000001"
+        with (
+            caplog.at_level(logging.WARNING),
+            pytest.raises(RuntimeError),
+            IngestRun.start(root, backup, (POINT,), META) as run,
+        ):
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            raise RuntimeError("stopped")
+        assert list((staging / "p00").rglob("*.parquet"))
+        assert f"its staging stays in {staging}" in caplog.text
+
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            assert not staging.exists()
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            run.commit()
+        assert id_of(root, GAIA, 1) != 0 and not staging.exists()
+
+    def test_a_run_stopped_before_its_first_pass_names_no_staging(
+        self, root, backup, caplog
+    ):
+        with (
+            caplog.at_level(logging.WARNING),
+            pytest.raises(RuntimeError),
+            IngestRun.start(root, backup, (POINT,), META),
+        ):
+            raise RuntimeError("stopped")
+        assert "stopped before its commit" in caplog.text
+        assert "staging" not in caplog.text
+
     def test_crash_before_commit(self, root, backup, monkeypatch):
         gaia = gaia_rows([star(1, mag=3.0)])
         with IngestRun.start(root, backup, (POINT,), META) as run:
@@ -961,6 +1096,7 @@ class TestFailures:
             run.commit()
         assert (root / "registry" / "manifest.json").read_text() == manifest
         assert (root / "registry" / "segments" / "000002").exists()
+        assert list((root / "registry" / "staging").glob(f"*/{engine.VIEW_DIR}/*"))
         assert id_of(root, GAIA, 2) == 0
         assert table_rows(root, "point").num_rows == 1
 
@@ -1147,9 +1283,6 @@ class TestCommitThreads:
         assert ended.index(1) < ended.index(0)
         assert not any(over)
         assert 1 < most[0] <= 4
-
-
-NOTES = Source("notes", "notes", "1", home=1, permanent=False)
 
 
 class TestNotPermanent:
