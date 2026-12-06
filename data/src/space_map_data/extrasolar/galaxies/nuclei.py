@@ -4,12 +4,19 @@ Gaia measures the nucleus of many galaxies as a point source. Such a row is
 not a star. The Gaia pass does not stage it, so it mints and claims nothing,
 and a DR3 ID that only it claims is not kept. A Gaia row within RADIUS of a
 galaxy centre is a nucleus. It is a Milky Way star in front of the galaxy
-when its parallax or its proper motion is significant, Gaia's classifier
-does not call it a galaxy, and Gaia does not list it in its galaxy
-candidates. The astrometry of a nucleus is spurious. Most rows at a centre
-that Gaia calls galaxies have a proper motion of more than 20σ, so the
+when it has a DR4 orbital solution, or when its parallax or its proper
+motion is significant, Gaia's classifier does not call it a galaxy, and
+Gaia does not list it in its galaxy candidates. An orbit outranks the galaxy
+flags, so a galaxy candidate with an orbit is a star: an orbit is the motion
+of a star around a companion, and the star systems look its star up by its
+DR4 id. The astrometry of a nucleus is spurious. Most rows at a centre that
+Gaia calls galaxies have a proper motion of more than 20σ, so the
 classifier is necessary. The rule reads only the row's own values, so it
 holds at each ingest.
+
+The `named_dr4` rows carry no orbit columns. They are the rows that the
+regions' gaia_source files lack, and the NSS tables hold only the solutions
+of the stars of those files, so none of them has an orbit.
 
 The thresholds separate the Gaia DR3 rows near 263,045 HECATE, LVDB, LVG and
 Cosmicflows-4 centres from the chance stars 10-30″ from a centre.
@@ -24,6 +31,7 @@ import pyarrow as pa
 from scipy.spatial import KDTree
 
 from space_map_data.extrasolar.galaxies.cosmology import unit_vectors
+from space_map_data.extrasolar.sources.gaia_orbits import SOLUTION_TYPE
 from space_map_data.utils.arrays import floats
 
 logger = logging.getLogger(__name__)
@@ -63,7 +71,8 @@ def star(rows: pa.Table) -> np.ndarray:
     galaxy = (values["classprob_dsc_combmod_galaxy"] > GALAXY_PROBABILITY) | rows[
         "in_galaxy_candidates"
     ].fill_null(False).to_numpy(zero_copy_only=False)
-    return significant & ~galaxy
+    orbit = rows[SOLUTION_TYPE].is_valid().to_numpy(zero_copy_only=False)
+    return orbit | (significant & ~galaxy)
 
 
 @dataclass

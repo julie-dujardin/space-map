@@ -230,6 +230,7 @@ def ingest(
     simbad: dict | None = None,
     gaia: dict | None = None,
     passes: tuple[tuple[Source, Callable[[IngestRun], pa.Table]], ...] = (),
+    after: tuple[tuple[Source, Callable[[IngestRun], pa.Table]], ...] = (),
     items: tuple[StarItem, ...] = (),
     item_simbad: SimbadList | None = None,
     record: dict | None = None,
@@ -240,10 +241,11 @@ def ingest(
 ) -> tuple[systems_ingest.SystemsExtension, str]:
     """An ingest of `stars`, with a P-type planet of `host`, the SIMBAD rows
     `simbad` (oid → ra, dec, V), the Gaia DR3 rows `gaia`, the rows of
-    `passes` (a superseding source first) and, after the systems, the Wikidata `items`. `item_simbad`
-    stands in for the SIMBAD list of the items. `record` replaces values of
-    the planet, `record_qid` is its item, about a star, and `planet_qids`
-    are its items as a planet. `more` goes to `inputs`."""
+    `passes` (a superseding source first), and after the systems the rows of
+    `after`, then the Wikidata `items`. `item_simbad` stands in for the SIMBAD
+    list of the items. `record` replaces values of the planet, `record_qid` is
+    its item, about a star, and `planet_qids` are its items as a planet.
+    `more` goes to `inputs`."""
     with IngestRun.start(root, root / "backup") as run:
         if gaia:
             run.add(GAIA_DR4, [gaia_rows(run, gaia)])
@@ -280,6 +282,8 @@ def ingest(
         )
         found, index = inputs(planets, **more)
         extension = systems_ingest.add_systems(run, found, index, True)
+        for source, rows in after:
+            run.add(source, [rows(run)])
         if items or record_qid:
             positions = {hip: values[:2] for hip, values in stars.items()}
             rows = wikidata.engine_rows(items, positions, {})
@@ -1043,14 +1047,14 @@ class TestUnmintedObjects:
 
     def test_counts(self, unminted_two):
         report = unminted_two[2]
-        assert "pass: entries whose id reaches an object that is not minted 3\n" in (
+        assert "pass: entries whose id reaches an object that gets no ID 3\n" in (
             report
         )
         # B of both new WDS pairs goes to the position pass.
-        assert "ids of objects that are not minted wds/id 2," in report
+        assert "ids of objects that get no ID wds/id 2," in report
         # The pair's and the orbit's source, each once, though the builder
         # looks up one of them twice.
-        assert "ids of objects that are not minted gaia/dr3 2," in report
+        assert "ids of objects that get no ID gaia/dr3 2," in report
 
     def test_second_ingest_keeps_the_ids_and_the_entries(self, unminted_two):
         registry, first, _, report_two = unminted_two
@@ -1113,14 +1117,17 @@ SIMBAD_PAIR = (
 
 
 class TestStarWhoseIdRetires:
-    """A SIMBAD star that the next ingest has no row for. The builder reaches
-    its ID through the registry's link, and the commit retires it: the star
-    is an entry. The DR4 switch gave Cl* NGC 3603 BLW A1 no ID this way."""
+    """A SIMBAD star that the next ingest has no row for. Its ID is reached
+    only through the registry's link, so the resolver gives no object for it
+    and the commit retires it: the star is an entry, which its SIMBAD name
+    makes a held star. The DR4 switch gave Cl* NGC 3603 BLW A1 no ID this
+    way."""
 
-    def test_it_is_an_entry(self, tmp_path):
+    def test_it_is_a_held_star(self, tmp_path):
         root = tmp_path / "registry"
         rows = {"21": (50.0, 20.0, 8.0), "22": (50.002, 20.0, 9.0)}
         ingest(root, simbad=rows, simbad_more=SIMBAD_PAIR)
+        (old,) = Registry(root).lookup("simbad", "oid", ["21"]).tolist()
         _, report = ingest(
             root, simbad={"22": rows["22"]}, simbad_more=SIMBAD_PAIR, max_retired=1
         )
@@ -1129,13 +1136,97 @@ class TestStarWhoseIdRetires:
         assert a == 0
         system = table(registry, SYSTEM.slug)
         node = node_of(system, b)
-        assert [(m["letter"], m["kind"], m["id"]) for m in node["members"]] == [
-            ("A", "entry", None),
-            ("B", "star", b),
-        ]
-        assert ("simbad", "oid", "21") in entry_ids(node["members"][0])
+        held, star = sorted(node["members"], key=lambda m: m["letter"])
+        assert (held["letter"], held["kind"]) == ("A", "held star")
+        assert held["id"] not in (None, old)
+        assert ("simbad", "oid", "21") in entry_ids(held)
+        assert (star["kind"], star["id"]) == ("star", b)
         assert not export_systems.Systems.of(system).check()
-        assert "stars and points with no ID, entries instead: 1\n" in report
+        assert "stars and points with no ID, entries instead: 0\n" in report
+        assert "pass: entries whose id reaches an object that gets no ID 1\n" in report
+
+
+class TestOrbitOfAStarWithNoRow:
+    """A Gaia DR4 orbit whose star has a registry ID but no row in this
+    ingest, as a Gaia row that the galaxies take as a nucleus. The orbit
+    reaches the ID through the registry's link: the star is no point, and the
+    ID retires, even when a later Wikidata item claims the star."""
+
+    DR4 = GAIA["orbit"]
+    ORBITS = orbit_pairs(
+        pa.table(
+            {
+                "dr4_source_id": [DR4],
+                "nss_solution_type": ["SB1"],
+                "period": [10.0],
+                "eccentricity": [0.1],
+                "m1": [1.0],
+                "m2": [0.5],
+            }
+        )
+    )
+    IDS = np.array([DR4], np.int64)
+
+    def star(self, root) -> int:
+        star_row = {self.DR4: (*GAIA_ROWS["orbit"][:4], 0.9)}
+        ingest(root, gaia=star_row, orbits=self.ORBITS, orbit_dr4_ids=self.IDS)
+        registry = Registry(root)
+        (star,) = registry.lookup("gaia", "dr4", [str(self.DR4)]).tolist()
+        system = table(registry, SYSTEM.slug)
+        assert star in system.filter(system["point"])["id"].to_pylist()
+        return star
+
+    def check(self, root, star: int, report: str) -> None:
+        registry = Registry(root)
+        for release in ("dr3", "dr4"):
+            assert registry.lookup("gaia", release, [str(self.DR4)]).tolist() == [0]
+        system = table(registry, SYSTEM.slug)
+        assert star not in system["id"].to_pylist()
+        assert not export_systems.Systems.of(system).check()
+        assert "orbits of no object 1" in report
+
+    def test_no_point(self, tmp_path):
+        root = tmp_path / "registry"
+        star = self.star(root)
+        _, report = ingest(
+            root, max_retired=3, orbits=self.ORBITS, orbit_dr4_ids=self.IDS
+        )
+        self.check(root, star, report)
+
+    def test_a_later_row_keeps_no_id_alive(self, tmp_path):
+        """A paper after the systems that claims the star's DR3 id, with a
+        distance, which would otherwise keep the ID with no point."""
+        root = tmp_path / "registry"
+        star = self.star(root)
+
+        def paper_rows(run: IngestRun) -> pa.Table:
+            ra, dec = GAIA_ROWS["orbit"][:2]
+            claim = ("gaia", "dr3", str(self.DR4))
+            return rows_for(
+                run,
+                LITERATURE,
+                {
+                    "catalogue_id": ["a paper"],
+                    "mint": [False],
+                    "match_ra": [ra],
+                    "match_dec": [dec],
+                    "claims": [[dict(zip(CROSS_ID.names, claim))]],
+                    "distance": [125.0],
+                    "distance_lower": [120.0],
+                    "distance_upper": [130.0],
+                    "distance_method": ["parallax"],
+                },
+            )
+
+        _, report = ingest(
+            root,
+            max_retired=3,
+            orbits=self.ORBITS,
+            orbit_dr4_ids=self.IDS,
+            after=((LITERATURE, paper_rows),),
+        )
+        self.check(root, star, report)
+        assert Registry(root).lookup("literature", "star", ["a paper"]).tolist() == [0]
 
 
 class TestUnmintedKeys:
@@ -1191,6 +1282,40 @@ class TestHeldStarOfANodeWithNoID:
             (901, 500, 500, 2.0)
         ]
         assert kinds["kind"].to_pylist() == ["entry", "held star"]
+
+
+class TestStarThatHeldLeavesOut:
+    """A planet's star that `drawn.held` leaves out, as an entry that no
+    source names, has no row: its planet stays on its point, and a record
+    drawn as it is a planet."""
+
+    def test_it_has_no_label(self):
+        held = pa.Table.from_pylist(
+            [{"member": 3, "number": 1, "letter": "B"}], schema=drawn.HELD_STARS
+        )
+        claim = {"catalogue": "star-system", "release": "member", "catalogue_id": "B"}
+        part = pa.table(
+            {
+                "catalogue_id": ["x | B"],
+                "claims": [[claim]],
+                "match_ra": [1.0],
+                "match_dec": [2.0],
+            }
+        )
+        found = drawn.Drawn(
+            held, pa.table({}), hosts={10: 3, 11: 7}, stars={12: 3, 13: 7}
+        )
+        counts: Counter = Counter()
+        hosts, stars, claims = systems_ingest._held_links(
+            found, part, pa.array(["x | B"]), counts
+        )
+        assert hosts == {10: "x | B"}
+        assert stars == {12: "x | B"}
+        assert claims == {12: systems_ingest.StarClaim(claim, 1.0, 2.0)}
+        assert counts["planets kept on their point: their star has no row"] == 1
+        assert (
+            counts["planet records drawn as planets: their held star has no row"] == 1
+        )
 
 
 class TestPointsWithNoClaim:

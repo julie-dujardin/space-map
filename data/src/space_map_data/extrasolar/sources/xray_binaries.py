@@ -881,6 +881,11 @@ def gaia_near(run: IngestRun, binaries: XrayBinaries) -> dict[int, list[Near]]:
     if not hits:
         return {}
     keys = np.unique([key for _, key in hits])
+    # A registry position that no row of the run reaches is no star of the
+    # run: the star systems drop its ID, so a claim of it would reach nothing.
+    keys = np.setdiff1d(keys, run.unreached(keys))
+    if not keys.size:
+        return {}
     ids: dict[int, set[int]] = defaultdict(set)
     for region in np.unique(key_region(keys)).tolist():
         links = run.links(region, [GAIA_DR3])

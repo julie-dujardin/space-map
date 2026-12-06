@@ -941,6 +941,15 @@ class TestIngest:
             fortin(Main_ID="Lost digit", Gaia_ID=99, RAdeg=150.0, DEdeg=5.0),
         ]
         root = tmp_path / "registry"
+        counts = TestIngest.ingest(root, stars, rows)
+        return Registry(root), counts
+
+    @staticmethod
+    def ingest(
+        root, stars: dict, rows: list[dict], max_retired: int | None = None
+    ) -> Counter:
+        """An ingest of the Gaia rows `stars` and the Fortin rows `rows`, with
+        its counts of the binaries."""
         with IngestRun.start(root, root / "backup") as run:
             run.add(GAIA_DR4, [gaia_rows(run, stars)])
             found = xrb.read_xray_binaries(lmxb=rows, hmxb=[], watchdog=[], blackcat=[])
@@ -956,8 +965,31 @@ class TestIngest:
             held = added.plan.drawn.xray_points
             rows = xrb.engine_rows(found, FORTIN_LMXB, held)
             run.add(xrb.SOURCES[FORTIN_LMXB], [rows])
-            run.commit()
-        return Registry(root), found.counts
+            run.commit(max_retired)
+        return found.counts
+
+    def test_a_counterpart_with_no_row_of_the_run(self, tmp_path):
+        """The counterpart has a registry ID but no row in the next ingest, as
+        a Gaia row that the galaxies take as a nucleus. The star systems drop
+        its ID, so the binary is a root of its own."""
+        seen, other = source_id(200.0, -20.0, 1), source_id(100.0, 10.0, 1)
+        star = (200.0, -20.0 + 0.3 / 3600, 12.0, 0.5, 1.0)
+        rest = {other: (100.0, 10.0, 15.0, 0.2, 1.0)}
+        rows = [
+            fortin(Main_ID="Seen", Gaia_ID=seen, RAdeg=200.0, DEdeg=-20.0, Compact="BH")
+        ]
+        root = tmp_path / "registry"
+        counts = self.ingest(root, {seen: star, **rest}, rows)
+        assert counts[f"{FORTIN_LMXB}: seen by Gaia"] == 1
+        # The star, and the donor and black hole that its point held.
+        counts = self.ingest(root, rest, rows, max_retired=3)
+        assert counts[f"{FORTIN_LMXB}: not seen by Gaia"] == 1
+        registry = Registry(root)
+        assert registry.lookup("gaia", "dr3", [str(seen)]).tolist() == [0]
+        (binary,) = table(registry, X_RAY_BINARY.slug)["id"].to_pylist()
+        system = {row["id"]: row for row in table(registry, SYSTEM.slug).to_pylist()}
+        assert system[binary]["primary"] is None
+        assert (system[binary]["ra"], system[binary]["dec"]) == (200.0, -20.0)
 
     def test_the_counterparts(self, tmp_path):
         _, counts = self.registry(tmp_path)

@@ -10,12 +10,15 @@ from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies.idents import PGC, SIMBAD_OID
 from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.systems.ingest import RunResolver
 from space_map_data.extrasolar.tables import ColumnGroup, TableDef
 from tests.extrasolar.conftest import (
     CLAIMS,
+    GAIA,
     META,
     centre,
     claim,
+    gaia_rows,
     id_of,
     offset,
     straddle,
@@ -473,3 +476,30 @@ class TestRegionOrder:
         result = ingest([(HECATE, rows([{"id": 1, "claims": given, "links": given}]))])
         assert holders(root, PGC, 9) == {id_of(root, HECATE, 1)}
         assert result.entry["counts"]["conflicts"] == 0
+
+
+class TestStarSystemsBeforeTheGalaxies:
+    """The star systems run before the galaxy passes and reach a galaxy
+    through its SIMBAD oid. Their resolver drops only the IDs of the tables
+    of the passes before it, so the galaxy keeps its ID."""
+
+    def test_a_galaxy_keeps_its_id(self, root, backup):
+        galaxy = rows([{"id": 1, "links": [link(SIMBAD_OID, 999)]}])
+        star = gaia_rows([{"id": 5, "ra": RA + 1.0, "dec": DEC, "mint": False}])
+
+        def run_once(galaxy_id: int) -> None:
+            """An ingest whose star systems find no row of `galaxy_id` yet."""
+            with IngestRun.start(root, backup, (GALAXY,), META) as run:
+                run.add(GAIA, [star])
+                resolver = RunResolver(run, True)
+                found = resolver.objects(np.array([galaxy_id], np.int64))
+                assert found.tolist() == [0]
+                run.add(HECATE, [galaxy])
+                run.commit()
+
+        run_once(0)
+        first = id_of(root, HECATE, 1)
+        assert first
+        assert Registry(root).lookup(*SIMBAD_OID, ["999"]).tolist() == [first]
+        run_once(first)
+        assert id_of(root, HECATE, 1) == first

@@ -6,9 +6,10 @@
    registry and of the passes. The WDS and MSC components with no other id
    are the rows of the wds-components and msc-components passes, which never
    mint and match by position. The facts of an object are its rows so far,
-   merged by source
-   order. An object that the commit does not mint is no object for the
-   builder, so a star of it is an entry.
+   merged by source order. An object that the commit does not mint, or a
+   registry ID that no row so far reaches, is no object for the builder, so
+   a star of it is an entry. Such an ID of the star or pulsar tables is
+   dropped: no later row reaches it.
 2. The star-systems pass gives a row to each node and to each star of a
    system. A resolved system mints an ID of the System table, in the cell of
    its primary's position, or of its catalogue position for an X-ray binary
@@ -22,14 +23,13 @@
 3. `SystemsExtension` sets the links between IDs at the commit, when every
    ID is minted: `parent`, `root`, `primary`, `distance_paper`, `members`
    and `tree` of System, and `system` of Metadata. A member star or point
-   whose row gets no ID is an entry, such as a registry ID whose rows carry
-   no value and that this commit retires. It sets `distance` on
-   every System row, what a root's shared distance rests on, `orbit` on the
-   pairs, with the assumed node of the planets where an orbit has none, and
-   `star` on the held stars. It gives the planets
-   extension the host of a circumbinary planet, the held star of a planet of
-   a point that holds several stars, the root of each host, the node of each
-   drawn pair and the star that a planet record also is.
+   whose row gets no ID is an entry. It sets `distance` on every System
+   row, what a root's shared distance rests on, `orbit` on the pairs, with
+   the assumed node of the planets where an orbit has none, and `star` on
+   the held stars. It gives the planets extension the host of a
+   circumbinary planet, the held star of a planet of a point that holds
+   several stars, the root of each host, the node of each drawn pair and the
+   star that a planet record also is.
 """
 
 import json
@@ -240,10 +240,15 @@ class RunResolver:
 
     An object that the commit does not mint, such as a Gaia DR4 row that
     fails `dr4_quality` and that no minting row claims, has no ID to draw or
-    to link. So the resolver gives no object for it, and the builder makes its
-    star an entry. Each key that it gives has a claim. A key of a lookup has
-    the id that the lookup asked for, and a planet host has at least the id
-    of its row in an exoplanet catalogue.
+    to link. Nor has a registry ID that a link reaches and no row of the
+    passes so far does, such as the star of a Gaia row that the galaxies take
+    as a nucleus. When the passes so far mint its table, the resolver drops
+    it from the run (`drop_unreached`), so no later row reaches it, not even
+    a paper's row that never mints, and a complete ingest retires it. An ID
+    of a table that later passes mint, such as a galaxy that a SIMBAD oid
+    links, stays for them. So the resolver gives no object for either, and
+    the builder makes its star an entry. Each key that it gives has a row
+    of the run, whose own id it can claim (`_own_ids`).
     """
 
     def __init__(
@@ -261,11 +266,17 @@ class RunResolver:
         )
         self._dr4 = (np.zeros(0, np.int64), np.zeros(0, np.int64))
         self._unminted: np.ndarray | None = None
+        # Sorted registry IDs that the links reach and no row of the run does:
+        # all of them, and those that wait for later passes.
+        self._unreached = np.zeros(0, np.int64)
+        self._waiting = np.zeros(0, np.int64)
         # The ids that the lookups gave, then the own ids of the facts' rows.
         self._found: list[tuple[str, str, pa.Array, np.ndarray]] = []
         self._own: list[tuple[str, str, pa.Array, np.ndarray]] = []
-        # "<catalogue>/<release>/<id>" of each id whose object is not minted.
+        # "<catalogue>/<release>/<id>" of each id whose object `objects` drops.
         self._lost: set[str] = set()
+        # The same of each id whose object waits for later passes.
+        self._later: set[str] = set()
         self.facts_table: pa.Table | None = None
         # The merged class of each fact key before the star-systems pass.
         self.classes = CLASS.schema.empty_table()
@@ -279,7 +290,9 @@ class RunResolver:
         return sorted(found)
 
     def objects(self, keys: np.ndarray) -> np.ndarray:
-        """`keys` with 0 for each object that the commit does not mint."""
+        """`keys` with 0 for each object that the commit does not mint, and
+        for each registry ID that no row of the run reaches."""
+        self._links()
         if self._unminted is None:
             started = time.monotonic()
             self._unminted = self.run.unminted()
@@ -289,26 +302,36 @@ class RunResolver:
                 time.monotonic() - started,
             )
         keys = np.asarray(keys, np.int64)
-        return np.where(find_sorted(self._unminted, keys) >= 0, 0, keys)
+        gone = (find_sorted(self._unminted, keys) >= 0) | (
+            find_sorted(self._unreached, keys) >= 0
+        )
+        return np.where(gone, 0, keys)
 
     def _drop_unminted(
         self, catalogue: str, release: str, ids: pa.Array, keys: np.ndarray
     ) -> np.ndarray:
-        """`keys` of `ids` with 0 for each object that is not minted. Keeps
-        the ids that lose their object."""
+        """`keys` of `ids` with 0 for each object that `objects` drops. Keeps
+        the ids that lose their object, and counts apart those of objects that
+        wait for later passes, which keep their ID."""
         minted = self.objects(keys)
-        lost = (keys != 0) & (minted == 0)
-        if lost.any():
-            texts = ids.filter(pa.array(lost)).cast(pa.string())
-            new = set(_id_texts(catalogue, release, texts).to_pylist()) - self._lost
-            self._lost |= new
-            name = f"ids of objects that are not minted {catalogue}/{release}"
-            self.counts[name] += len(new)
+        gone = (keys != 0) & (minted == 0)
+        waiting = gone & (find_sorted(self._waiting, keys) >= 0)
+        for found, held, what in (
+            (gone & ~waiting, self._lost, "get no ID"),
+            (waiting, self._later, "later passes reach"),
+        ):
+            if found.any():
+                texts = ids.filter(pa.array(found)).cast(pa.string())
+                new = set(_id_texts(catalogue, release, texts).to_pylist()) - held
+                held |= new
+                self.counts[f"ids of objects that {what} {catalogue}/{release}"] += len(
+                    new
+                )
         return minted
 
     @property
     def lost(self) -> pa.Array:
-        """ "<catalogue>/<release>/<id>" of each id whose object is not minted."""
+        """ "<catalogue>/<release>/<id>" of each id whose object gets no ID."""
         return pa.array(sorted(self._lost), pa.string())
 
     def keys(self, catalogue: str, release: str, ids: pa.Array) -> np.ndarray:
@@ -332,6 +355,7 @@ class RunResolver:
         return keys
 
     def listed_keys(self, ids: pa.Array) -> np.ndarray:
+        self._links()
         values = ids.cast(pa.int64()).to_numpy()
         return self.objects(gaia_keys(values, self._gaia_region))
 
@@ -339,7 +363,8 @@ class RunResolver:
         """The ids of each LINKED catalogue with their objects, oldest first.
 
         The first call also writes the sorted Gaia DR3 ids of each region with
-        their objects, and keeps the links of the wanted Gaia DR4 ids.
+        their objects, keeps the links of the wanted Gaia DR4 ids, and finds
+        the registry IDs that the links reach and no row of the run does.
         """
         if self._others is not None:
             return self._others
@@ -349,9 +374,13 @@ class RunResolver:
             pa.schema(list(CROSS_ID))
             .empty_table()
             .append_column("key", pa.array([], pa.int64()))
+            .append_column("registry", pa.array([], pa.bool_()))
         ]
         gaia_ids = 0
         dr4_ids, dr4_keys = [np.zeros(0, np.int64)], [np.zeros(0, np.int64)]
+        dr4_old = [np.zeros(0, bool)]
+        # The keys of the links that hold and are the registry's.
+        old_keys = [np.zeros(0, np.int64)]
         kinds = [
             GAIA_DR3,
             *LINKED,
@@ -368,6 +397,7 @@ class RunResolver:
             hit = find_sorted(self._dr4_wanted, ids) >= 0
             dr4_ids.append(ids[hit])
             dr4_keys.append(found["key"].to_numpy()[hit])
+            dr4_old.append(found["registry"].to_numpy()[hit])
             links = links.filter(pc.invert(dr4))
             gaia = pc.and_(
                 pc.equal(links["catalogue"], GAIA_DR3[0]),
@@ -376,14 +406,20 @@ class RunResolver:
             found = links.filter(gaia)
             ids = found["catalogue_id"].cast(pa.int64()).to_numpy()
             keys = found["key"].to_numpy()
+            old = found["registry"].to_numpy()
             order = np.argsort(ids, kind="stable")
-            ids, keys = ids[order], keys[order]
+            ids, keys, old = ids[order], keys[order], old[order]
             # The latest link of an id holds.
             last = np.r_[ids[1:] != ids[:-1], True] if ids.size else ids.astype(bool)
             np.save(self._gaia_path(region), np.stack([ids[last], keys[last]]))
+            old_keys.append(keys[last & old])
             gaia_ids += int(last.sum())
             parts.append(links.filter(pc.invert(gaia)).cast(parts[0].schema))
-        self._dr4 = _latest(np.concatenate(dr4_ids), np.concatenate(dr4_keys))
+        ids, keys, old = _latest(
+            np.concatenate(dr4_ids), np.concatenate(dr4_keys), np.concatenate(dr4_old)
+        )
+        self._dr4 = (ids, keys)
+        old_keys.append(keys[old])
         others = pa.concat_tables(parts)
         self._others = {}
         for catalogue, release in LINKED:
@@ -393,22 +429,36 @@ class RunResolver:
                     pc.equal(others["release"], release),
                 )
             )
-            self._others[(catalogue, release)] = (
-                picked["catalogue_id"].combine_chunks(),
-                picked["key"].to_numpy(),
-            )
+            ids = picked["catalogue_id"].combine_chunks()
+            keys = picked["key"].to_numpy()
+            self._others[(catalogue, release)] = (ids, keys)
+            last = latest_index(pc.unique(ids.drop_null()), ids)
+            old_keys.append(keys[last[picked["registry"].to_numpy()[last]]])
+        old = np.unique(np.concatenate(old_keys))
+        old = old[old > 0]
         logger.info(
-            "systems: links of gaia/dr3 %d, gaia/dr4 %d, %s in %.0f s",
+            "systems: %d registry IDs that only the registry's links reach;"
+            " looking for rows of the run that reach them",
+            old.size,
+        )
+        dropped, self._waiting = self.run.drop_unreached(old)
+        self._unreached = np.union1d(dropped, self._waiting)
+        logger.info(
+            "systems: links of gaia/dr3 %d, gaia/dr4 %d, %s; registry IDs that"
+            " the links reach and no row of the run: %d dropped, %d for later"
+            " passes, in %.0f s",
             gaia_ids,
             self._dr4[0].size,
             {f"{c}/{r}": len(v[1]) for (c, r), v in self._others.items()},
+            dropped.size,
+            self._waiting.size,
             time.monotonic() - started,
         )
         return self._others
 
     def dr4_keys(self, ids: np.ndarray) -> np.ndarray:
         """The run's key of each of the Gaia DR4 `ids` given at the start, 0
-        where none."""
+        where none or where `objects` drops it."""
         ids = np.asarray(ids, np.int64)
         if not ids.size:
             return np.zeros(0, np.int64)
@@ -417,7 +467,7 @@ class RunResolver:
         at = find_sorted(known, ids)
         out = np.zeros(ids.size, np.int64)
         out[at >= 0] = keys[at[at >= 0]]
-        return out
+        return self.objects(out)
 
     def _gaia_path(self, region: int) -> Path:
         return self._links_dir / f"{region:03d}.npy"
@@ -911,7 +961,7 @@ def pass_rows(
     distances = distances.filter(pa.array(placed))
     distances = distances.take(pc.sort_indices(distances["key"]))
     distance_keys = distances["key"].to_numpy()
-    counts["entries whose id reaches an object that is not minted"] = _lost_entries(
+    counts["entries whose id reaches an object that gets no ID"] = _lost_entries(
         systems.members, resolver.lost
     )
 
@@ -1085,12 +1135,17 @@ def _held_links(
 ) -> tuple[dict[int, str], dict[int, str], dict[int, StarClaim]]:
     """The label of the held star that each planet record orbits, of the
     held star that a record is drawn as, and the claim of the latter.
-    `part` and `labels` are those of `_held_rows`. A held star with no row
-    leaves its planet on its point, and a record drawn as it a planet."""
+    `part` and `labels` are those of `_held_rows`. A star with no row, held
+    or left out of `drawn.held`, leaves its planet on its point, and a record
+    drawn as it a planet."""
     at = {row: n for n, row in enumerate(drawn.held["member"].to_pylist())}
+
+    def label_of(member: int) -> str | None:
+        return labels[at[member]].as_py() if member in at else None
+
     hosts: dict[int, str] = {}
     for record, member in drawn.hosts.items():
-        label = labels[at[member]].as_py()
+        label = label_of(member)
         if label is None:
             counts["planets kept on their point: their star has no row"] += 1
             logger.warning(
@@ -1109,7 +1164,7 @@ def _held_links(
     }
     stars: dict[int, str] = {}
     for record, member in drawn.stars.items():
-        label = labels[at[member]].as_py()
+        label = label_of(member)
         if label is None:
             counts["planet records drawn as planets: their held star has no row"] += 1
         else:
@@ -1833,12 +1888,12 @@ def check_inputs(directories: Iterable[Path] = INPUT_DIRS) -> None:
             )
 
 
-def _latest(ids: np.ndarray, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The sorted unique `ids` with the key of the latest link of each."""
+def _latest(ids: np.ndarray, *values: np.ndarray) -> tuple[np.ndarray, ...]:
+    """The sorted unique `ids` with the `values` of the latest link of each."""
     order = np.argsort(ids, kind="stable")
-    ids, keys = ids[order], keys[order]
+    ids = ids[order]
     last = np.r_[ids[1:] != ids[:-1], True] if ids.size else ids.astype(bool)
-    return ids[last], keys[last]
+    return ids[last], *(v[order][last] for v in values)
 
 
 def read_inputs(
@@ -1917,10 +1972,11 @@ def add_systems(
     inputs = replace(inputs, planets=planets)
     if inputs.orbits is not None:
         at = inputs.orbits.schema.get_field_index("key1")
-        keys = inputs.orbits["key1"].to_numpy()
-        if dr4_ids is not None:
-            keys = resolver.dr4_keys(dr4_ids)
-        keys = resolver.objects(keys)
+        keys = (
+            resolver.objects(inputs.orbits["key1"].to_numpy())
+            if dr4_ids is None
+            else resolver.dr4_keys(dr4_ids)
+        )
         orbits = inputs.orbits.set_column(at, "key1", pa.array(keys, pa.int64()))
         inputs = replace(inputs, orbits=orbits)
     systems = build(inputs, resolver)

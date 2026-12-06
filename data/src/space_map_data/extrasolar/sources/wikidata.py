@@ -39,8 +39,6 @@ from space_map_data.download.providers.stars.wikidata_stars import (
 )
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestRun, Source
-from space_map_data.extrasolar.ids import cell_of
-from space_map_data.extrasolar.registry import RETIRED
 from space_map_data.extrasolar.sources.hipparcos import GAIA_DR3, HD
 from space_map_data.extrasolar.sources.names import HIP
 from space_map_data.extrasolar.sources.simbad import SimbadList
@@ -421,10 +419,9 @@ def _ingests(
             region, [*CROSS_ID.names, "id", "ingest"], rebuild=True
         )
         xids = xids.filter(pc.is_in(xids["catalogue_id"], value_set=ids))
-        # As in `run.links`, a retired ID holds no link.
+        # As in `run.links`, a dead ID holds no link.
         ends = registry.live_end(xids["id"].to_numpy())
-        states = registry.id_states(np.unique(sky.region_of(cell_of(ends))).tolist())
-        live = ~states.has_status(ends, RETIRED)
+        live = find_sorted(run.dead(ends), ends) < 0
         counts: Counter = Counter()
         newest: dict[Claim, int] = {}
         for catalogue, release, catalogue_id, ingest, alive in zip(

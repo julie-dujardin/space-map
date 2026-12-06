@@ -363,6 +363,10 @@ def ingest(
         exoplanets.add_passes(run, planets, complete)
         for source, rows in distance_rows:
             run.add(source, [rows], complete)
+        for source, rows in white_dwarfs.engine_rows(stored):
+            run.add(source, [_keep(rows, ranges)], complete)
+        # After every pass that the systems read, so that a counterpart is a
+        # star that they keep.
         binaries = xray_binaries.read_xray_binaries()
         if ranges is not None:
             inside = in_ranges(
@@ -374,11 +378,14 @@ def ingest(
         binaries = xray_binaries.keep_counterparts(
             binaries, xray_binaries.gaia_near(run, binaries)
         )
+        # A counterpart is a star of the run, which a partial ingest keeps
+        # only in its ranges.
+        staged = set(simbad_rows["catalogue_id"].to_pylist())
         binaries = xray_binaries.simbad_counterparts(
-            binaries, simbad_list, simbad_positions
+            binaries,
+            simbad_list,
+            {oid: at for oid, at in simbad_positions.items() if oid in staged},
         )
-        for source, rows in white_dwarfs.engine_rows(stored):
-            run.add(source, [_keep(rows, ranges)], complete)
         # The systems read the rows of every pass that places a star.
         inputs, index = read_inputs(
             run, simbad_list, planets, read.hub, reader, binaries

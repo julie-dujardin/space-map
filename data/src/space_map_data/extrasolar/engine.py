@@ -59,7 +59,9 @@ passes reached is then superseded: no id, claim or position of a later pass
 reaches it, the old release's own pass included, so it has no row and
 retires. A row of the new source that never mints keeps an old ID only when
 a row of another pass reaches it too: the old ID is stored or referenced
-like a new one.
+like a new one. A pass can drop the registry IDs of the tables of the passes
+so far that its links reach and no row so far does (`drop_unreached`): they
+are dead to the later passes in the same way.
 
 A row that links two objects joins them. Each join is logged with its
 evidence and shown in the report. The evidence names the work of a claim in
@@ -880,6 +882,8 @@ class IngestRun:
         # Registry IDs that a superseding source left, sorted; None until the
         # passes of the superseding sources and their old releases end.
         self._superseded: np.ndarray | None = None
+        # Registry IDs that `drop_unreached` took from the later passes, sorted.
+        self._dropped = np.zeros(0, np.int64)
 
     @classmethod
     def start(
@@ -1268,7 +1272,7 @@ class IngestRun:
                     ],
                     schema=VIEW_XIDS,
                 )
-                entry = (view_xids, None, self._dead(keys))
+                entry = (view_xids, None, self.dead(keys))
                 self._cache_rows += view_xids.num_rows
             if matching:
                 positions = self._live_positions(
@@ -1281,8 +1285,9 @@ class IngestRun:
         self._cache_rows = _evict(self._cache, self._cache_rows, self._next_use)
         return entry
 
-    def _dead(self, keys: np.ndarray) -> np.ndarray:
-        """The registry IDs of `keys` that are retired, sorted."""
+    def dead(self, keys: np.ndarray) -> np.ndarray:
+        """The registry IDs of `keys` that no link of the run reaches, sorted:
+        those that are retired, superseded or dropped (`drop_unreached`)."""
         # An alias can lead to an ID in another region.
         regions = np.flatnonzero(np.bincount(region_of(cell_of(keys)))).tolist()
         retired = pa.array(self.registry.retired(regions), pa.int64())
@@ -1291,16 +1296,18 @@ class IngestRun:
         )
         if self._superseded is not None:
             dead = dead | (find_sorted(self._superseded, keys) >= 0)
+        dead = dead | (find_sorted(self._dropped, keys) >= 0)
         return unique_sorted(keys[dead])
 
     def _live_positions(self, region: int, columns: list[str]) -> pa.Table:
         """`columns` of the registry positions of the live IDs of `region`
-        that are not superseded."""
+        that are not superseded or dropped."""
         positions = self.registry.positions(region, ["id", *columns])
-        if self._superseded is None:
-            return positions
-        gone = find_sorted(self._superseded, positions["id"].to_numpy()) >= 0
-        return positions.filter(pa.array(~gone))
+        ids = positions["id"].to_numpy()
+        gone = find_sorted(self._dropped, ids) >= 0
+        if self._superseded is not None:
+            gone |= find_sorted(self._superseded, ids) >= 0
+        return positions.filter(pa.array(~gone)) if gone.any() else positions
 
     def _run_region(
         self, state: PassState, region: int, matching: bool
@@ -1440,6 +1447,56 @@ class IngestRun:
                 found[state.source.name] = pa.concat_tables(parts)
         return found
 
+    def unreached(self, keys: np.ndarray) -> np.ndarray:
+        """The registry IDs of `keys` that no staged row of the passes so far
+        links to, sorted, which `pass_rows` would give nothing."""
+        wanted = np.unique(self._object_root(keys))
+        regions = sorted(
+            {
+                near
+                for region in np.unique(key_region(wanted)).tolist()
+                for near in self._hood(region)
+            }
+        )
+        reached = np.zeros(wanted.size, bool)
+        for state in self.passes:
+            for region in regions:
+                if region in state.regions:
+                    roots = self._object_root(self._read_keys(state.number, region))
+                    at = find_sorted(wanted, roots)
+                    reached[at[at >= 0]] = True
+        return wanted[~reached & (wanted > 0)]
+
+    def drop_unreached(self, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The IDs of `keys` that are `unreached`: those dropped, and those
+        that wait for later passes, each sorted.
+
+        Those of a table that a pass so far is the home of are dropped. Like
+        superseded IDs, they are dead to the passes that follow: no id, claim
+        or position of a later row reaches them, so they have no row, and a
+        complete ingest retires them. A later row that never mints, such as a
+        paper's, then cannot keep with no position an ID that the rows before
+        it left. An ID of another table waits for the passes of its table,
+        such as a galaxy that a SIMBAD oid links, which the galaxy passes
+        reach after the star systems."""
+        gone = self.unreached(keys)
+        homes = np.array(sorted({s.home for s in self.sources.values()}), np.int64)
+        ours = np.isin(table_of(gone), homes)
+        dropped, waiting = gone[ours], gone[~ours]
+        logger.info(
+            "%d registry IDs that no row so far reaches: %d dropped, %d of"
+            " tables that later passes mint wait for them",
+            gone.size,
+            dropped.size,
+            waiting.size,
+        )
+        if dropped.size:
+            self._dropped = np.union1d(self._dropped, dropped)
+            # The cached views hold the dead IDs of their regions.
+            self._cache.clear()
+            self._cache_rows = 0
+        return dropped, waiting
+
     def merged(self, table: TableDef, rows_of: dict[str, pa.Table]) -> pa.Table:
         """The rows of `table` from the rows of each source that `pass_rows`
         gives, merged by source order. `id` holds the key."""
@@ -1457,25 +1514,36 @@ class IngestRun:
     ) -> pa.Table:
         """The catalogue ids of `region` in the registry and the passes so far,
         with the key of their object (`catalogue`, `release`, `catalogue_id`,
-        `key`), oldest first. Only these catalogue releases, or all others when
-        `exclude`. A retired ID holds none."""
+        `key`, and `registry`, true for a link of the registry), oldest first.
+        Only these catalogue releases, or all others when `exclude`. A dead ID
+        (`dead`) holds none."""
 
         def keep(xids: pa.Table) -> pa.Table:
             hit = of_releases(xids, catalogues)
             return xids.filter(pc.invert(hit) if exclude else hit)
 
+        def flagged(xids: pa.Table, registry: bool) -> pa.Table:
+            return xids.append_column(
+                "registry", pa.array(np.full(xids.num_rows, registry))
+            )
+
         names = VIEW_XIDS.names[:3]
         xids = keep(self.registry.read_xids(region, [*names, "id"], rebuild=True))
         keys = self.registry.live_end(xids["id"].to_numpy())
         if keys.size:
-            dead = self._dead(keys)
+            dead = self.dead(keys)
             alive = pa.array(~np.isin(keys, dead))
             xids, keys = xids.filter(alive), keys[alive.to_numpy(zero_copy_only=False)]
-        parts = [xids.select(names).append_column(KEY, pa.array(keys, pa.int64()))]
+        parts = [
+            flagged(
+                xids.select(names).append_column(KEY, pa.array(keys, pa.int64())), True
+            )
+        ]
         for state in self.passes:
             directory = self._pass_dir(state.number) / "xids" / f"{region:03d}"
             files = sorted(directory.glob("*.parquet"))
-            parts.append(keep(read_parquet(files, RUN_XIDS, VIEW_XIDS.names[:4])))
+            xids = keep(read_parquet(files, RUN_XIDS, VIEW_XIDS.names[:4]))
+            parts.append(flagged(xids, False))
         found = pa.concat_tables(parts)
         roots = self._object_root(found[KEY].to_numpy())
         return found.set_column(3, KEY, pa.array(roots, pa.int64()))
@@ -1617,7 +1685,8 @@ class IngestRun:
             keys, dead = np.zeros(len(ids), np.int64), np.zeros(len(ids), bool)
         if dead.any():
             logger.warning(
-                "%s: %d catalogue ids belong to retired IDs and get new ones",
+                "%s: %d catalogue ids belong to dead IDs (retired, superseded or"
+                " dropped) and get new ones",
                 source.name,
                 int(dead.sum()),
             )

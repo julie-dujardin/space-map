@@ -23,8 +23,8 @@ GAIA_DR4 = Source(
 
 def with_astrometry(rows: pa.Table, values: list[dict]) -> pa.Table:
     """`rows` with the parallax and pmra of `values` in mas and mas/yr, each
-    error 0.1, the galaxy probability of Gaia's classifier, and whether Gaia
-    lists it as a galaxy candidate."""
+    error 0.1, the galaxy probability of Gaia's classifier, whether Gaia
+    lists it as a galaxy candidate, and the type of its DR4 orbit."""
     columns = {
         "parallax_error": [0.1] * len(values),
         "pmra": [v.get("pmra", 0.0) for v in values],
@@ -36,6 +36,8 @@ def with_astrometry(rows: pa.Table, values: list[dict]) -> pa.Table:
     rows = rows.append_column(
         "in_galaxy_candidates",
         pa.array([v.get("candidate") for v in values], pa.bool_()),
+    ).append_column(
+        "nss_solution_type", pa.array([v.get("orbit") for v in values], pa.string())
     )
     rows = rows.set_column(
         rows.schema.get_field_index("parallax"),
@@ -87,6 +89,19 @@ class TestStar:
             False,
             True,
         ]
+
+    def test_a_row_with_a_dr4_orbit_is_a_star(self):
+        """Even where Gaia calls it a galaxy: the star systems look its star
+        up by its DR4 id."""
+        rows = stars(
+            [(RA, DEC)] * 3,
+            [
+                {"orbit": "SB1"},
+                {"orbit": "Orbital", "galaxy": 0.9, "candidate": True},
+                {"galaxy": 0.9},
+            ],
+        )
+        assert star(rows).tolist() == [True, True, False]
 
 
 class TestDrop:
