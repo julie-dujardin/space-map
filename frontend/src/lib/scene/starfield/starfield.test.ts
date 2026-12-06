@@ -16,7 +16,7 @@ import {
 	type SphereGeometry
 } from 'three';
 import { kmToScene } from '#lib/math/units.ts';
-import { GALAXY_RANGE_LIMIT_V, galaxyLimitMag, glowLimitMag, targetLimitMag } from './band';
+import { galaxyLimitMag, glowLimitMag, targetLimitMag } from './band';
 import { photosphereColour } from './colour';
 import { FOCUS_FLOOR_MAG, NO_FLOOR, makeStarMaterial, starUniforms } from './material';
 import { Container } from '#lib/fetch/extrasolar/container.ts';
@@ -168,7 +168,7 @@ const galaxyTree: ExtrasolarTree = {
 	centre: [GX_C, GX_C, GX_C],
 	half_size: GX_HALF,
 	offsets: 'nearest-to-origin',
-	range_limit_mag: 3.5,
+	range_limit_mag: 6.5,
 	units: 'Mpc',
 	classes: { galaxy: 2, star_cluster: 3 }
 };
@@ -1555,12 +1555,14 @@ describe('the galaxy tree', () => {
 		expect(Math.hypot(p[1], p[2])).toBeLessThan(1e-6 * p[0]);
 	});
 
-	it("puts a galaxy's W1 on the stars' V scale, and leaves a cluster's V", async () => {
+	it('draws the V of the file and redshifts every row from the camera', async () => {
 		const { system } = await outside(40_000);
 		const view = system.drawnNodes().find((v) => v.tree === 'gx')!;
 		const mag = view.points.geometry.getAttribute('mag').array as Float32Array;
-		const offset = GALAXY_RANGE_LIMIT_V - galaxyTree.range_limit_mag;
-		expect([...mag]).toEqual([-21 + offset, -22 + offset, -10]);
+		expect([...mag]).toEqual([-21, -22, -10]);
+		const rest = view.points.geometry.getAttribute('restColour').array as Float32Array;
+		expect([...rest]).toEqual([0, 0, 0]);
+		expect((view.points.material as ShaderMaterial).uniforms.uRedshift.value).toBe(true);
 		// A cluster fades by its half-light radius in pc; a galaxy never does.
 		const fade = view.points.geometry.getAttribute('fadeSize').array as Float32Array;
 		expect([fade[0], fade[1]]).toEqual([0, 0]);
@@ -1964,8 +1966,7 @@ describe('the galaxy tree', () => {
 		await settle(system, camera, focus);
 		expect(fetched).toContain('gx:r7');
 		expect(exact().visible).toBe(true);
-		const offset = GALAXY_RANGE_LIMIT_V - galaxyTree.range_limit_mag;
-		expect(exact().geometry.getAttribute('mag').array[0]).toBe(-8 + offset);
+		expect(exact().geometry.getAttribute('mag').array[0]).toBe(-8);
 	});
 });
 

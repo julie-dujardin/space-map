@@ -207,7 +207,7 @@ void main() {`
 	if (uLensProbe == 1) vColour = lensGain > 0.0 ? normalize(mv.xyz) : vec3(0.0);
 	else if (uLensProbe == 2) vColour = vec3(lensGain / lensLight.a, lensLight.a, 1.0);
 	else if (uLensProbe == 3) vColour = lensLight.rgb;
-	else if (uLensProbe == 4) vColour = dustColour(starColour, dust);
+	else if (uLensProbe == 4) vColour = dustColour(colour, dust);
 	else vColour = lensStar;
 	gl_Position = vec4(
 		(vec2(gl_VertexID % ${PROBE_SIZE}, gl_VertexID / ${PROBE_SIZE}) + 0.5) / ${PROBE_SIZE}.0 * 2.0 - 1.0,
@@ -247,7 +247,7 @@ void main() {`
 				`float lensGain = lensAngle.y > uLensEdge ? lensFlux.y : 0.0;
 	vec3 lensImage = cos(lensAngle.y) * lensHole - sin(lensAngle.y) * lensSide;`
 	}
-	vec4 lensLight = bhBlueshift(dustColour(starColour, dust), uLensShift);
+	vec4 lensLight = bhBlueshift(dustColour(colour, dust), uLensShift);
 	lensGain *= lensLight.a;
 	mv.xyz = lensRange * lensImage;${probe ? probeBlock : ''}
 	// A star with no image goes behind the camera, where the test below drops it.
@@ -257,7 +257,7 @@ void main() {`
 	);
 	return replaceOnce(
 		out,
-		'vColour = dustColour(starColour, dust) * uTint',
+		'vColour = dustColour(colour, dust) * uTint',
 		'vColour = lensLight.rgb * uTint'
 	);
 }

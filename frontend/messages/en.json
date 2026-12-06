@@ -2134,6 +2134,7 @@
 	"source_bolometric_correction_name": "V magnitude and bolometric correction",
 	"source_riello_2021_name": "G and BP − RP, Riello et al. 2021",
 	"source_allwise_name": "AllWISE",
+	"source_sga_2020_name": "Siena Galaxy Atlas 2020",
 	"source_kourkchi_tully_2017_name": "Kourkchi & Tully 2017",
 	"source_tully_2015_name": "Tully 2015",
 	"source_nasa_exoplanet_archive_name": "NASA Exoplanet Archive",

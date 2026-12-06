@@ -7,7 +7,10 @@
  * before the limit test, so a star that dust hides also leaves the pick pass.
  * The limit is the dots' (`dotLimit` in `band.ts`): away from the Sun it is
  * set by the glow's exposure. A galaxy's limit is the galaxy tree's
- * (`galaxyLimitMag`).
+ * (`galaxyLimitMag`). In the galaxy tree the distance is comoving, so a row
+ * there also takes the redshift between it and the camera (`galaxy-light.ts`):
+ * the luminosity distance and K_V dim it, and a galaxy with a rest g − r
+ * reddens.
  *
  * A star cluster's point fades out as its half-light radius grows on the sky
  * (`clusterPointShare`). There its members are resolved and carry its light.
@@ -30,6 +33,12 @@ import {
 import { BOUND_MAX, DUST_COLOUR_GLSL, K_G } from '#lib/scene/dust/extinction.ts';
 import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
 import { clampToFarGlsl, isReversedDepth } from '#lib/scene/setup/depth-mode.ts';
+import {
+	GALAXY_LIGHT_GLSL,
+	NO_REST_COLOUR,
+	TYPICAL_REST_GR,
+	galaxyLightTexture
+} from './galaxy-light';
 import { PC_SCENE } from './tree';
 
 /** Uniforms every node shares; a node adds its own fade. */
@@ -50,9 +59,12 @@ export interface StarUniforms {
 	uDustOrigin: IUniform<Vector3>;
 	/** Share of the sky maps' effect. At 0 a star reads no texture. */
 	uDustShare: IUniform<number>;
+	/** The rows are at comoving distances and redshift (`galaxy-light.ts`). */
+	uRedshift: IUniform<boolean>;
+	uGalaxyLight: IUniform<Texture | null>;
 }
 
-export function starUniforms(): StarUniforms {
+export function starUniforms(redshift = false): StarUniforms {
 	return {
 		uLimit: { value: 7 },
 		uPixelRatio: { value: 1 },
@@ -61,7 +73,9 @@ export function starUniforms(): StarUniforms {
 		uDustSun: { value: null },
 		uDustAxes: { value: new Matrix3() },
 		uDustOrigin: { value: new Vector3() },
-		uDustShare: { value: 0 }
+		uDustShare: { value: 0 },
+		uRedshift: { value: redshift },
+		uGalaxyLight: { value: redshift ? galaxyLightTexture() : null }
 	};
 }
 
@@ -125,14 +139,18 @@ uniform highp float uDustNode;
 uniform highp vec3 uStarBase;
 uniform int uShareRow;
 uniform float uRowShare;
+uniform bool uRedshift;
+uniform highp sampler2D uGalaxyLight;
 attribute float mag;
 attribute float fadeSize;
 attribute vec3 starColour;
 attribute float dustBound;
+attribute float restColour;
 varying vec3 vColour;
 ${pick ? 'uniform highp uint uPickBase;\nflat varying highp uint vPick;' : ''}
 ${DUST_COLUMN_GLSL}
 ${DUST_COLOUR_GLSL}
+${GALAXY_LIGHT_GLSL}
 
 void main() {
 	${pick ? 'vPick = uPickBase + uint(gl_VertexID);' : ''}
@@ -147,6 +165,13 @@ void main() {
 	// A gain past what the star's colour and brightness allow is an error of the nest.
 	dust = max(dust, -dustBound * ${BOUND_MAX.toFixed(1)});
 	float m = mag + 5.0 * log2(max(pc, 1e-9)) * 0.30103 - 5.0 + ${K_G.toFixed(3)} * dust;
+	vec3 colour = starColour;
+	if (uRedshift) {
+		bool own = restColour > ${(NO_REST_COLOUR + 1).toFixed(1)};
+		vec4 light = galaxyLight(uGalaxyLight, own ? restColour : ${TYPICAL_REST_GR.toFixed(3)}, pc * 1e-6);
+		m += light.a;
+		if (own) colour = light.rgb;
+	}
 	float above = max(uLimit - m, uFloor);
 	ivec4 vertex = ivec4(gl_VertexID);
 	bool hidden = ${Array.from({ length: HIDDEN_VECTORS }, (_, k) => `any(equal(vertex, uHidden[${k}]))`).join(' || ')};
@@ -167,7 +192,7 @@ void main() {
 	float energy = ${CORE_AT_LIMIT.toFixed(3)} * exp2(above * ${(0.4 * CONTRAST * Math.log2(10)).toFixed(5)});
 	float core = min(energy, 1.0);
 	float size = ${DOT_PX.toFixed(2)} * sqrt(max(energy, 1.0));
-	vColour = dustColour(starColour, dust) * uTint * core * fade * uGain;
+	vColour = dustColour(colour, dust) * uTint * core * fade * uGain;
 	gl_Position = projectionMatrix * mv;
 	// Past the far plane a star stays on it, behind everything else.
 	${clampToFarGlsl()}

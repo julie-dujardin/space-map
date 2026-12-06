@@ -27,8 +27,8 @@
  * exposure draw, and the walk fetches only the boxes that hold them.
  *
  * The galaxy tree (`gx`, megaparsecs) holds the galaxies and the star
- * clusters of other galaxies. A galaxy draws at its W1 on the stars' V scale
- * (`GALAXY_RANGE_LIMIT_V`). Its limit rises with the camera's distance from
+ * clusters of other galaxies, in V as the stars are, at rest frame: the
+ * shader redshifts them from the camera (`galaxy-light.ts`). Its limit rises with the camera's distance from
  * its target up to a cap (`galaxyLimitMag`), so the Local Group shows its
  * dwarfs and a survey's cone does not burn out. It takes the point budget
  * that the stars leave, and at least a share of it. Far from the Galactic
@@ -94,7 +94,6 @@ import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
 import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
 import {
 	BASE_LIMIT_MAG,
-	GALAXY_RANGE_LIMIT_V,
 	MILKY_WAY_PREFETCH_AU,
 	PREFETCH_AU,
 	RELEASE_AU,
@@ -108,7 +107,8 @@ import {
 	starsTakeSky
 } from './band';
 import { blueshift } from '#lib/scene/black-hole/blueshift.ts';
-import { galaxyColours, photosphereColour, starColours } from './colour';
+import { photosphereColour, starColours } from './colour';
+import { NO_REST_COLOUR, galaxyColours } from './galaxy-light';
 import {
 	disposeStarGrid,
 	lensSurfaceMaterial,
@@ -463,9 +463,6 @@ class TreeWalk {
 	/** ID files on their way, by node: a second click in the node waits for the same one. */
 	private readonly idLoads = new Map<string, Promise<Float64Array>>();
 	private readonly matrix: number[] = [];
-	private readonly rangeLimitMag: number;
-	/** Added to a galaxy's W1 to put it on the stars' V scale; 0 in a tree without galaxies. */
-	private readonly galaxyOffset: number;
 	private readonly galaxyClass: number | null;
 	private readonly clusterClass: number | null;
 	/** The walk made its group, and removes it on dispose. */
@@ -487,9 +484,6 @@ class TreeWalk {
 		this.drawnLimit = uniforms.uLimit.value;
 		this.galaxyClass = tree.classes[GALAXY_CLASS] ?? null;
 		this.clusterClass = tree.classes[CLUSTER_CLASS] ?? null;
-		const galaxies = this.galaxyClass !== null;
-		this.rangeLimitMag = galaxies ? GALAXY_RANGE_LIMIT_V : tree.range_limit_mag;
-		this.galaxyOffset = galaxies ? GALAXY_RANGE_LIMIT_V - tree.range_limit_mag : 0;
 		this.ownsGroup = !(parent instanceof Group);
 		if (parent instanceof Group) {
 			this.group = parent;
@@ -683,7 +677,7 @@ class TreeWalk {
 				return -Infinity;
 			}
 			const near = boxDistance(cam, node.centre, node.half);
-			const brightest = boxMagnitude(near, node.range, this.rangeLimitMag);
+			const brightest = boxMagnitude(near, node.range, this.tree.range_limit_mag);
 			return boxDrawMag(brightest, exposure.glowShare, exposure.glowLimit);
 		};
 		const heap = new NodeHeap();
@@ -804,17 +798,15 @@ class TreeWalk {
 			position[3 * i + 2] = z[i];
 		}
 		const colours = container.float32('colour');
-		const fileMag = container.float32('mag');
+		const mag = container.float32('mag');
 		const kind = container.has('class') ? container.uint8('class') : null;
 		const size = container.has('size') ? container.float32('size') : null;
-		let mag = fileMag;
-		if (this.galaxyOffset !== 0 && kind) {
-			mag = Float32Array.from(fileMag);
-			for (let i = 0; i < rows; i++) if (kind[i] === this.galaxyClass) mag[i] += this.galaxyOffset;
-		}
 		const colour = this.stars
 			? starColours(colours, new Uint8Array(3 * rows))
 			: galaxyColours(colours, new Uint8Array(3 * rows));
+		const restColour = this.stars
+			? null
+			: colours.map((c) => (Number.isNaN(c) ? NO_REST_COLOUR : c));
 		const bound = this.stars
 			? dustBounds(colours, mag, new Uint8Array(rows))
 			: new Uint8Array(rows);
@@ -830,13 +822,14 @@ class TreeWalk {
 		geometry.setAttribute('starColour', new BufferAttribute(colour, 3, true));
 		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
 		geometry.setAttribute('fadeSize', new BufferAttribute(fadeSize, 1));
+		if (restColour) geometry.setAttribute('restColour', new BufferAttribute(restColour, 1));
 		const bytes =
 			container.buffer.byteLength +
 			position.byteLength +
-			(mag === fileMag ? 0 : mag.byteLength) +
 			colour.byteLength +
 			bound.byteLength +
-			fadeSize.byteLength;
+			fadeSize.byteLength +
+			(restColour?.byteLength ?? 0);
 		node.data = { container, info, origin, geometry, bytes };
 		node.state = 'loaded';
 		node.centre = info.centre;
@@ -1352,8 +1345,9 @@ export class StarfieldSystem {
 	private adoptRow(exact: ExactStar, walk: TreeWalk, node: StarNode, row: number): void {
 		const geometry = node.data!.geometry;
 		const point = exact.points;
-		for (const name of ['mag', 'starColour', 'dustBound', 'fadeSize']) {
-			const from = geometry.getAttribute(name) as BufferAttribute;
+		for (const name of ['mag', 'starColour', 'dustBound', 'fadeSize', 'restColour']) {
+			const from = geometry.getAttribute(name) as BufferAttribute | undefined;
+			if (!from) continue;
 			const to = point.geometry.getAttribute(name) as BufferAttribute;
 			const size = from.itemSize;
 			to.array.set(from.array.subarray(row * size, (row + 1) * size));
@@ -2068,7 +2062,7 @@ export class StarfieldSystem {
 			const stars = name === MILKY_WAY_TREE;
 			const walk = stars
 				? new TreeWalk(name, tree, scale, this.host, this.group, this.uniforms, true)
-				: new TreeWalk(name, tree, scale, this.host, this.scene, starUniforms(), false);
+				: new TreeWalk(name, tree, scale, this.host, this.scene, starUniforms(true), false);
 			this.walks.push(walk);
 			if (stars) this.mw = walk;
 			else this.gx = walk;
@@ -2173,6 +2167,7 @@ export class StarfieldSystem {
 		const bound = dustBounds(bpRp, [mag], new Uint8Array(1));
 		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
 		geometry.setAttribute('fadeSize', new BufferAttribute(new Float32Array(1), 1));
+		geometry.setAttribute('restColour', new BufferAttribute(new Float32Array([NO_REST_COLOUR]), 1));
 		const material = this.exactMaterial(uniforms);
 		const points = new Points(geometry, material);
 		const at = star.drawnAt ? sceneToTree(...star.drawnAt) : star.tree!;

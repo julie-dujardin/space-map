@@ -2,3 +2,5 @@ build
 .svelte-kit
 dist
 node_modules
+# Written by data/scripts/generate_galaxy_light_tables.py.
+src/lib/scene/starfield/galaxy-light.json

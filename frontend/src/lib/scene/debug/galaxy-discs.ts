@@ -11,8 +11,9 @@
  * Candidates are the brightest galaxy rows of the drawn gx nodes, seen from
  * the camera, within the distance where the largest disc can show. Their
  * shapes load from the Redshift table. A disc has its point's colour and its
- * point's core light at its centre. It fades in as it grows past the point's
- * dot, so the point does not flash into a disc.
+ * point's core light at its centre, both redshifted from the camera as the
+ * point's are (`galaxyLight`). It fades in as it grows past the point's dot, so
+ * the point does not flash into a disc.
  */
 
 import {
@@ -36,6 +37,8 @@ import { REDSHIFT_SLUG, extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { hashString } from '#lib/math/orbit/partition.ts';
 import { clampToFarGlsl } from '#lib/scene/setup/depth-mode.ts';
+import { planckianRgb } from '#lib/scene/starfield/colour.ts';
+import { NO_REST_COLOUR, TYPICAL_REST_GR, galaxyLight } from '#lib/scene/starfield/galaxy-light.ts';
 import { starCoreLight } from '#lib/scene/starfield/material.ts';
 import { STAR_RENDER_ORDER, type StarfieldSystem } from '#lib/scene/starfield/starfield.ts';
 import {
@@ -138,7 +141,10 @@ interface Candidate {
 	mag: number;
 	/** Rank of its apparent magnitude from the camera at the scan. */
 	seen: number;
+	/** The point's colour at z = 0. */
 	colour: Vector3;
+	/** Rest g − r, NO_REST_COLOUR for none. */
+	restColour: number;
 }
 
 interface Known {
@@ -193,6 +199,7 @@ export class GalaxyDiscs {
 	private loads = 0;
 	private disposed = false;
 	private readonly forward = new Vector3();
+	private readonly rgb: [number, number, number] = [0, 0, 0];
 
 	constructor(
 		private readonly scene: Scene,
@@ -245,7 +252,9 @@ export class GalaxyDiscs {
 			// The tree's group hides at once when the stars go, while their gain fades out.
 			if (!view?.points.parent?.visible) continue;
 			const uniforms = (view.points.material as ShaderMaterial).uniforms;
-			const mag = candidate.mag + 5 * Math.log10(distance * MPC_PC) - 5;
+			const own = candidate.restColour > NO_REST_COLOUR + 1;
+			const { cct, dimming } = galaxyLight(own ? candidate.restColour : TYPICAL_REST_GR, distance);
+			const mag = candidate.mag + 5 * Math.log10(distance * MPC_PC) - 5 + dimming;
 			const t = Math.min(Math.max((px - FROM_PX) / (FULL_PX - FROM_PX), 0), 1);
 			const light =
 				starCoreLight(uniforms.uLimit.value - mag) *
@@ -257,6 +266,9 @@ export class GalaxyDiscs {
 			if (light <= 0) continue;
 			const disc = this.discs.get(candidate.key) ?? this.makeDisc(candidate, known);
 			disc.material.uniforms.uLight.value = light;
+			const colour = disc.material.uniforms.uColour.value as Vector3;
+			if (own) colour.fromArray(planckianRgb(cct, this.rgb));
+			else colour.copy(candidate.colour);
 			disc.visible = true;
 		}
 	}
@@ -267,7 +279,7 @@ export class GalaxyDiscs {
 		const [x, y, z] = candidate.at;
 		const radius = Math.hypot(x, y, z) * Math.tan(edgeAngle(shape));
 		const material = new ShaderMaterial({
-			uniforms: { uColour: { value: candidate.colour }, uLight: { value: 0 } },
+			uniforms: { uColour: { value: new Vector3() }, uLight: { value: 0 } },
 			vertexShader: VERTEX(),
 			fragmentShader: FRAGMENT,
 			// The stars' screen blending: a disc over its point brightens toward white, never past it.
@@ -311,6 +323,7 @@ export class GalaxyDiscs {
 			const at = geometry.getAttribute('position').array as Float32Array;
 			const mags = geometry.getAttribute('mag').array as Float32Array;
 			const colours = geometry.getAttribute('starColour').array as Uint8Array;
+			const rest = geometry.getAttribute('restColour').array as Float32Array;
 			const [ox, oy, oz] = view.origin;
 			for (let row = 0; row < view.rows; row++) {
 				if (kind[row] !== galaxy) continue;
@@ -334,7 +347,8 @@ export class GalaxyDiscs {
 						colours[3 * row],
 						colours[3 * row + 1],
 						colours[3 * row + 2]
-					).divideScalar(255)
+					).divideScalar(255),
+					restColour: rest[row]
 				});
 				best.length = Math.min(best.length, CANDIDATES);
 			}

@@ -91,14 +91,6 @@ export function targetLimitMag(fromSunPc: number): number {
 }
 
 /**
- * The visibility range of a star cluster of the galaxy tree is to this V, the
- * stars' own limit; a galaxy's W1 range is to the tree's `range_limit_mag`,
- * the same limit less a galaxy's V − W1. So a galaxy draws at its W1 plus that
- * difference, on the stars' scale.
- */
-export const GALAXY_RANGE_LIMIT_V = 6.5;
-
-/**
  * Distance (pc) of the camera from its target up to which the galaxies draw
  * to the stars' base limit, as the sky from the Sun has them: the Clouds,
  * M 31 and M 33. Past it their limit rises 5 mag a decade, so a view of the
