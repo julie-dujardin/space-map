@@ -12,7 +12,7 @@ import { tilesBase } from '#lib/fetch/data-base.ts';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { textureAllowed } from '#lib/host.ts';
 import { FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '#lib/scene/lod/tile-window.ts';
-import { maxTileWindows } from '#lib/scene/render-tier.ts';
+import { maxEmissiveWindows, maxTileWindows } from '#lib/scene/render-tier.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
@@ -30,76 +30,97 @@ import {
 	restChain,
 	updateChain
 } from './tile-chain';
+import { nightInView } from './night-lights';
 import { probeTileAlpha, tileAlphaKept } from './tile-alpha';
 
 /**
- * Surface tiles drawn over a body's whole-globe map, from the first distance
- * at which the screen needs more than its low tier.
+ * Surface tiles drawn over a body's whole-globe maps, from the first distance
+ * at which the screen needs more than their low tier: the colour map, and the
+ * emissive map of night lights or a glow.
  *
- * The map stays bound as it is. On top of it sits a chain of tile windows
+ * The maps stay bound as they are. On top of each sits a chain of tile windows
  * (see `tile-chain.ts`). A fragment blends the two windows on either side of
  * the level its own footprint asks for, and takes the map where no window
  * covers it or a tile is missing.
  *
- * A pyramid with `alpha: 'specular'` holds the water mask in the alpha of its
- * tiles. The shader then gives that mask to the specular patch in place of
- * the whole-globe mask, where the tiles cover the fragment.
+ * A colour pyramid with `alpha: 'specular'` holds the water mask in the alpha
+ * of its tiles. The shader then gives that mask to the specular patch in place
+ * of the whole-globe mask, where the tiles cover the fragment.
  */
 
-export interface TileOverlay {
+/** One chain of tile windows hooked into a material's shader. */
+export interface TileLayer {
 	material: MeshStandardMaterial;
 	chain: TileChain;
+}
+
+export interface TileOverlay extends TileLayer {
 	water: { value: number };
 }
 
-const PARS = /* glsl */ `
-#define SURFACE_TILES
-varying vec3 vTileOff;
-uniform float uTileWater;
-float tileWater = 0.0;
-float tileCovered = 0.0;
-uniform sampler2DArray uTileMap;
-uniform sampler2DArray uTileMask;
-uniform vec4 uTileGrid[ ${MAX_DRAWN} ];
-uniform vec4 uTileWindow[ ${MAX_DRAWN} ];
-uniform vec2 uTileHome[ ${MAX_DRAWN} ];
-uniform vec3 uTileAnchor;
-uniform vec2 uTileFilter;
+/** The uniforms of the chain whose names start with `u${name}`, and `fn`,
+ *  which blends its tiles over the map's own value: it also gives how much of
+ *  the fragment they cover and the alpha they carry there. */
+function layerGlsl(name: string, fn: string): string {
+	return /* glsl */ `
+varying vec3 v${name}Off;
+uniform sampler2DArray u${name}Map;
+uniform sampler2DArray u${name}Mask;
+uniform vec4 u${name}Grid[ ${MAX_DRAWN} ];
+uniform vec4 u${name}Window[ ${MAX_DRAWN} ];
+uniform vec2 u${name}Home[ ${MAX_DRAWN} ];
+uniform vec3 u${name}Anchor;
+uniform vec2 u${name}Filter;
 ${TILE_CHAIN_GLSL}
-vec3 tileColour( vec3 below ) {
-	if ( uTileWindow[ 0 ].w < 0.5 ) return below;
+vec3 ${fn}( vec3 below, out float covered, out float carried ) {
+	covered = 0.0;
+	carried = 0.0;
+	if ( u${name}Window[ 0 ].w < 0.5 ) return below;
 	mat3x2 map;
 	mat3x2 cap;
 	float side;
-	tileChartsFrom( uTileAnchor, vTileOff, map, cap, side );
+	tileChartsFrom( u${name}Anchor, v${name}Off, map, cap, side );
 
 	float rows = ${WINDOW_TILES.toFixed(1)};
 	vec3 colour = vec3( 0.0 );
-	float water = 0.0;
-	float covered = 0.0;
 	for ( int i = 0; i < ${MAX_DRAWN}; i ++ ) {
-		vec4 window = uTileWindow[ i ];
+		vec4 window = u${name}Window[ i ];
 		if ( window.w < 0.5 ) break;
 		vec2 spot;
 		vec2 major;
 		vec2 minor;
-		float alpha = tileWindowWeight( map, cap, side, window, uTileGrid[ i ], uTileHome[ i ], uTileFilter, spot, major, minor );
+		float alpha = tileWindowWeight( map, cap, side, window, u${name}Grid[ i ], u${name}Home[ i ], u${name}Filter, spot, major, minor );
 		if ( alpha <= 0.0 ) continue;
 		ivec3 slot = ivec3( int( mod( spot.x, rows ) ), int( mod( spot.y, rows ) ), int( window.y ) );
-		alpha *= texelFetch( uTileMask, slot, 0 ).r;
+		alpha *= texelFetch( u${name}Mask, slot, 0 ).r;
 		if ( alpha <= 0.0 ) continue;
 
 		vec3 st = vec3( spot.x / rows, - spot.y / rows, window.y );
-		vec2 texel = vec2( 1.0, - 1.0 ) / ( rows * uTileFilter.y );
-		vec4 texelTile = textureGrad( uTileMap, st, major * texel, minor * texel );
+		vec2 texel = vec2( 1.0, - 1.0 ) / ( rows * u${name}Filter.y );
+		vec4 texelTile = textureGrad( u${name}Map, st, major * texel, minor * texel );
 		colour += ( 1.0 - covered ) * alpha * texelTile.rgb;
-		water += ( 1.0 - covered ) * alpha * texelTile.a;
+		carried += ( 1.0 - covered ) * alpha * texelTile.a;
 		covered += ( 1.0 - covered ) * alpha;
 		if ( covered > 0.995 ) break;
 	}
+	return colour + ( 1.0 - covered ) * below;
+}
+`;
+}
+
+const COLOUR_PARS = /* glsl */ `
+#define SURFACE_TILES
+uniform float uTileWater;
+float tileWater = 0.0;
+float tileCovered = 0.0;
+${layerGlsl('Tile', 'tileLayer')}
+vec3 tileColour( vec3 below ) {
+	float covered;
+	float water;
+	vec3 colour = tileLayer( below, covered, water );
 	tileWater = water * uTileWater;
 	tileCovered = covered * uTileWater;
-	return colour + ( 1.0 - covered ) * below;
+	return colour;
 }
 // The part of the fragment under water, from the tiles where they cover it.
 float tileWaterOver( float below ) {
@@ -112,6 +133,18 @@ const MAP_FRAGMENT = /* glsl */ `
 	vec4 sampledDiffuseColor = texture2D( map, vMapUv );
 	sampledDiffuseColor.rgb = tileColour( sampledDiffuseColor.rgb );
 	diffuseColor *= sampledDiffuseColor;
+#endif
+`;
+
+const EMISSIVE_PARS = layerGlsl('EmissiveTile', 'emissiveTileLayer');
+
+// The night lights' gate comes after this, so it covers the tiles too.
+const EMISSIVE_FRAGMENT = /* glsl */ `
+#ifdef USE_EMISSIVEMAP
+	float emissiveCovered;
+	float emissiveCarried;
+	vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv );
+	totalEmissiveRadiance *= emissiveTileLayer( emissiveColor.rgb, emissiveCovered, emissiveCarried );
 #endif
 `;
 
@@ -145,39 +178,67 @@ const COLOUR_TILES: TileKind = {
 	load: loadColourTile
 };
 
-function createOverlay(material: MeshStandardMaterial): TileOverlay {
-	const chain = createChain(COLOUR_TILES);
-	const water = { value: 0 };
-	chainShaderHook(material, 'surfaceTiles', (shader) => {
-		Object.assign(shader.uniforms, {
-			uTileWater: water,
-			uTileMap: chain.uniforms.map,
-			uTileMask: chain.uniforms.mask,
-			uTileGrid: chain.uniforms.grid,
-			uTileWindow: chain.uniforms.window,
-			uTileHome: chain.uniforms.home,
-			uTileAnchor: chain.uniforms.anchor,
-			uTileFilter: chain.uniforms.filter
+/** Hook a chain into `material`: its uniforms under `u${name}`, its varying
+ *  `v${name}Off`, and `fragment` for the rest of the fragment shader. */
+function hookChain(
+	material: MeshStandardMaterial,
+	mod: string,
+	name: string,
+	chain: TileChain,
+	uniforms: Record<string, { value: unknown }>,
+	fragment: (shader: string) => string
+): void {
+	chainShaderHook(material, mod, (shader) => {
+		Object.assign(shader.uniforms, uniforms, {
+			[`u${name}Map`]: chain.uniforms.map,
+			[`u${name}Mask`]: chain.uniforms.mask,
+			[`u${name}Grid`]: chain.uniforms.grid,
+			[`u${name}Window`]: chain.uniforms.window,
+			[`u${name}Home`]: chain.uniforms.home,
+			[`u${name}Anchor`]: chain.uniforms.anchor,
+			[`u${name}Filter`]: chain.uniforms.filter
 		});
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'#include <common>',
-				'#include <common>\nvarying vec3 vTileOff;\nuniform vec3 uTileAnchor;'
+				`#include <common>\nvarying vec3 v${name}Off;\nuniform vec3 u${name}Anchor;`
 			)
 			.replace(
 				'#include <begin_vertex>',
-				'#include <begin_vertex>\nvTileOff = position - uTileAnchor;'
+				`#include <begin_vertex>\nv${name}Off = position - u${name}Anchor;`
 			);
-		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${PARS}`)
-			.replace('#include <map_fragment>', MAP_FRAGMENT);
+		shader.fragmentShader = fragment(shader.fragmentShader);
 	});
+}
+
+function createOverlay(material: MeshStandardMaterial): TileOverlay {
+	const chain = createChain(COLOUR_TILES);
+	const water = { value: 0 };
+	hookChain(material, 'surfaceTiles', 'Tile', chain, { uTileWater: water }, (fragment) =>
+		fragment
+			.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${COLOUR_PARS}`)
+			.replace('#include <map_fragment>', MAP_FRAGMENT)
+	);
 	return { material, chain, water };
 }
 
-/** Free a body's tile windows. The shader hook stays, switched off. */
+function createEmissiveLayer(material: MeshStandardMaterial): TileLayer {
+	const chain = createChain(COLOUR_TILES);
+	hookChain(material, 'emissiveTiles', 'EmissiveTile', chain, {}, (fragment) =>
+		fragment
+			.replace(
+				'#include <emissivemap_pars_fragment>',
+				`#include <emissivemap_pars_fragment>\n${EMISSIVE_PARS}`
+			)
+			.replace('#include <emissivemap_fragment>', EMISSIVE_FRAGMENT)
+	);
+	return { material, chain };
+}
+
+/** Free a body's tile windows. The shader hooks stay, switched off. */
 export function disposeTileOverlay(bo: BodyObjects): void {
 	if (bo.tileOverlay) disposeChain(bo.tileOverlay.chain);
+	if (bo.emissiveTiles) disposeChain(bo.emissiveTiles.chain);
 }
 
 /** Whether surface tiles draw at all: they need a tile host, and memory this
@@ -218,13 +279,26 @@ export function updateTileOverlay(
 	drawable: boolean,
 	invalidate: () => void
 ): void {
-	const tiles = bo.surfaceTiles;
 	const mesh = bo.mesh;
 	const material = mesh?.material as MeshStandardMaterial | undefined;
-	let over: Vector3 | undefined;
+	// A shape model takes the sphere's maps and no windows.
+	const over = mesh && material && !bo.model ? pointUnderCamera(mesh, camera) : undefined;
+	updateColour(bo, material, over, drawable, renderer, projScale, invalidate);
+	updateEmissive(bo, camera, material, over, renderer, projScale, invalidate);
+}
+
+function updateColour(
+	bo: BodyObjects,
+	material: MeshStandardMaterial | undefined,
+	over: Vector3 | undefined,
+	drawable: boolean,
+	renderer: WebGLRenderer,
+	projScale: number,
+	invalidate: () => void
+): void {
+	const tiles = bo.surfaceTiles;
 	let level = -1;
-	if (tiles && mesh && material?.map && drawable && tilesServe(bo)) {
-		over = pointUnderCamera(mesh, camera);
+	if (tiles && over && material?.map && drawable && tilesServe(bo)) {
 		const finest = finestLevelAt(bo.tileOverlay?.chain, tiles, over);
 		level = neededLevel(bo.radiusScene, bo.cachedDist, projScale, finest);
 	}
@@ -236,7 +310,7 @@ export function updateTileOverlay(
 
 	// A rebuilt mesh has a new material, without the hook.
 	if (bo.tileOverlay && bo.tileOverlay.material !== material) {
-		disposeTileOverlay(bo);
+		disposeChain(bo.tileOverlay.chain);
 		bo.tileOverlay = undefined;
 	}
 	const overlay = (bo.tileOverlay ??= createOverlay(material));
@@ -250,6 +324,59 @@ export function updateTileOverlay(
 		bo.radiusScene,
 		horizonOf(bo),
 		tiles.frames ? bo.textureFrame : undefined,
+		renderer,
+		invalidate
+	);
+}
+
+/** The emissive map's windows: only while night lights can show, or for a
+ *  glow, which shows on both sides. */
+function updateEmissive(
+	bo: BodyObjects,
+	camera: PerspectiveCamera,
+	material: MeshStandardMaterial | undefined,
+	over: Vector3 | undefined,
+	renderer: WebGLRenderer,
+	projScale: number,
+	invalidate: () => void
+): void {
+	const own = bo.emissive;
+	const tiles = own?.tiles;
+	let level = -1;
+	if (
+		own &&
+		tiles &&
+		over &&
+		bo.mesh &&
+		// A host's night picture can stand on the material in the map's place.
+		material?.emissiveMap === own.map &&
+		tilesDrawable(tiles) &&
+		!bo.emissiveTiles?.chain.dead &&
+		(own.layer === 'glow' || nightInView(bo.mesh, camera, horizonOf(bo)))
+	) {
+		const finest = finestLevelAt(bo.emissiveTiles?.chain, tiles, over);
+		level = neededLevel(bo.radiusScene, bo.cachedDist, projScale, finest);
+	}
+
+	if (!tiles || !over || !material || level < FIRST_TILE_LEVEL) {
+		if (bo.emissiveTiles) restChain(bo.emissiveTiles.chain, performance.now());
+		return;
+	}
+
+	if (bo.emissiveTiles && bo.emissiveTiles.material !== material) {
+		disposeChain(bo.emissiveTiles.chain);
+		bo.emissiveTiles = undefined;
+	}
+	const layer = (bo.emissiveTiles ??= createEmissiveLayer(material));
+	updateChain(
+		layer.chain,
+		tiles,
+		chainLength(tiles, maxEmissiveWindows()),
+		level,
+		over,
+		bo.radiusScene,
+		horizonOf(bo),
+		undefined,
 		renderer,
 		invalidate
 	);

@@ -1,9 +1,12 @@
 import {
+	type Camera,
 	Color,
 	SRGBColorSpace,
 	type MeshStandardMaterial,
+	type Object3D,
 	type Texture,
-	type TextureLoader
+	type TextureLoader,
+	Vector3
 } from 'three';
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
@@ -33,6 +36,18 @@ type PatchedMaterial = MeshStandardMaterial & { [NIGHT_HOOK]?: { value: number }
  * strength.
  */
 export type EmissiveLayer = 'night' | 'glow';
+
+const toCamera = new Vector3();
+
+/** Whether the camera sees any of the night side of `mesh`, out to the
+ *  horizon whose cosine from the point under the camera is `horizon`. */
+export function nightInView(mesh: Object3D, camera: Camera, horizon: number): boolean {
+	mesh.getWorldPosition(toCamera);
+	toCamera.subVectors(camera.position, toCamera).normalize();
+	const sunDir = getEclipseSceneUniforms().uSunDir.value;
+	const fromSun = Math.acos(Math.min(Math.max(toCamera.dot(sunDir), -1), 1));
+	return Math.cos(Math.min(Math.PI, fromSun + Math.acos(horizon))) < TERMINATOR_HIGH;
+}
 
 /** Load an emissive bundle's map at `tier`. Null when it fails to load. */
 export async function loadEmissiveTexture(
@@ -113,16 +128,17 @@ function installNightHook(material: PatchedMaterial): void {
 				uniform float uNightGate;
 				varying vec3 vNightOutwardWorld;`
 			)
+			// Past the emissive map's own chunk, which the tiles' hook replaces.
 			.replace(
-				'#include <emissivemap_fragment>',
-				`#include <emissivemap_fragment>
-				#ifdef USE_EMISSIVEMAP
+				'#include <lights_physical_fragment>',
+				`#ifdef USE_EMISSIVEMAP
 					// Modulate by unlit-side factor: 1 night, 0 day. A glow has the gate off.
 					vec3 nightOutward = normalize(vNightOutwardWorld);
 					float nightDot = dot(nightOutward, uSunDir);
 					float nightFactor = 1.0 - smoothstep(${TERMINATOR_LOW.toFixed(2)}, ${TERMINATOR_HIGH.toFixed(2)}, nightDot);
 					totalEmissiveRadiance *= mix(1.0, nightFactor * uNightIntensity, uNightGate);
-				#endif`
+				#endif
+				#include <lights_physical_fragment>`
 			);
 	});
 }

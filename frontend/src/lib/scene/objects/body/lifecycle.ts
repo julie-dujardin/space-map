@@ -316,6 +316,7 @@ export function downgradeBodyMesh(
 		// The windows hang off the material that is about to go.
 		disposeTileOverlay(bo);
 		bo.tileOverlay = undefined;
+		bo.emissiveTiles = undefined;
 		disposeReliefTiles(bo);
 		bo.reliefTiles = undefined;
 		bo.terrainWindow = null;

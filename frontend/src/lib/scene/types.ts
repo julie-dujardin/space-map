@@ -13,7 +13,7 @@ import type { PlanetshineUniforms } from './objects/surface/planetshine';
 import type { PhotometryUniforms } from './objects/surface/photometry';
 import type { SunTransmittanceUniforms } from './objects/surface/sun-transmittance';
 import type { SelfShadowUniforms } from './objects/surface/self-shadow';
-import type { TileOverlay } from './objects/surface/tile-overlay';
+import type { TileLayer, TileOverlay } from './objects/surface/tile-overlay';
 import type { ReliefTiles } from './objects/surface/relief-tiles';
 import type { DisplacementMeta } from './objects/surface/displacement';
 import type { TerrainWindowState } from './lod/terrain-window';
@@ -184,10 +184,13 @@ export interface BodyObjects {
 	atmosphere: AtmosphereNode | null;
 	/** Specular/roughness map. Stays at the low tier — binary mask doesn't benefit from LOD. */
 	specularMap: Texture | null;
-	/** The map's own emissive layer and its map: night lights or a glow, one
-	 *  owner for the slot. Stays at the low tier. A host's night picture can
-	 *  stand on the material in its place. */
-	emissive: { layer: EmissiveLayer; map: Texture } | null;
+	/** The map's own emissive layer, its map and that map's tile pyramid:
+	 *  night lights or a glow, one owner for the slot. The map stays at the
+	 *  low tier; the tiles carry the detail. A host's night picture can stand
+	 *  on the material in its place. */
+	emissive: { layer: EmissiveLayer; map: Texture; tiles?: TilesBlock } | null;
+	/** The tile windows drawn over the emissive map while the camera is close. */
+	emissiveTiles?: TileLayer;
 	/** The host's own pictures on this body, and the map's own that they
 	 *  displaced. Undefined on a body no host has re-dressed. */
 	appearance?: AppliedAppearance;

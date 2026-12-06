@@ -31,6 +31,7 @@ import {
 	type EmissiveLayer
 } from '../surface/night-lights';
 import { disposeReliefTiles, reliefTilesOf } from '../surface/relief-tiles';
+import { disposeChain } from '../surface/tile-chain';
 import { attachSelfShadowToBody, detachSelfShadow } from '../surface/self-shadow';
 import { attachSpecularMap, disposeSpecularFromMaterial } from '../surface/specular';
 import { attachSunTransmittanceToBody } from '../surface/sun-transmittance';
@@ -90,7 +91,7 @@ function emissiveLayer(layer: EmissiveLayer): LayerSpec<TextureBundleMeta> {
 			const map = await loadEmissiveTexture(meta, 'low', env.textureLoader);
 			if (!map) return;
 			if (bo.emissive) return void map.dispose();
-			bo.emissive = { layer, map };
+			bo.emissive = { layer, map, tiles: meta.tiles };
 			if (bo.appearance?.nightUrl === undefined) {
 				attachEmissiveTexture(mesh.material as MeshStandardMaterial, map, layer);
 			}
@@ -100,6 +101,7 @@ function emissiveLayer(layer: EmissiveLayer): LayerSpec<TextureBundleMeta> {
 			if (!own) return;
 			const material = mesh?.material as MeshStandardMaterial | undefined;
 			if (material?.emissiveMap === own.map) detachEmissiveTexture(material);
+			if (bo.emissiveTiles) disposeChain(bo.emissiveTiles.chain);
 			own.map.dispose();
 			bo.emissive = null;
 		}

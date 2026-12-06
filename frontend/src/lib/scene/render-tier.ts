@@ -34,6 +34,10 @@ export interface RenderTierPreset {
 	/** Height tile windows drawn for one body, and one more held: 32 MB each,
 	 *  64 MB near a patch. */
 	reliefWindows: number;
+	/** Night-light or glow tile windows drawn for one body, and one more held:
+	 *  64 MB each, beside the surface's own. Past them the ground takes the
+	 *  emissive map's low tier. */
+	emissiveWindows: number;
 	/** Samples of the ray that finds the ground's own shadow in the height
 	 *  tiles, for each pixel of lit ground. None: the whole-globe map casts
 	 *  the shadows there too. */
@@ -74,6 +78,7 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		maxTextureTier: 'medium',
 		tileWindows: 3,
 		reliefWindows: 2,
+		emissiveWindows: 2,
 		reliefShadowSteps: 12,
 		terrainBandCells: 16,
 		maxSkyboxFace: 2048,
@@ -94,6 +99,7 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		maxTextureTier: 'medium',
 		tileWindows: 4,
 		reliefWindows: 3,
+		emissiveWindows: 2,
 		reliefShadowSteps: 16,
 		terrainBandCells: 24,
 		maxSkyboxFace: 2048,
@@ -114,6 +120,7 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		maxTextureTier: 'high',
 		tileWindows: 6,
 		reliefWindows: 4,
+		emissiveWindows: 3,
 		reliefShadowSteps: 32,
 		terrainBandCells: 32,
 		maxSkyboxFace: Infinity,
@@ -142,6 +149,12 @@ export function maxTileWindows(): number {
 export function maxReliefWindows(): number {
 	if (isLowEndDevice()) return 0;
 	return currentRenderTier().reliefWindows;
+}
+
+/** Emissive tile windows a body may hold; none where memory is short. */
+export function maxEmissiveWindows(): number {
+	if (isLowEndDevice()) return 0;
+	return currentRenderTier().emissiveWindows;
 }
 
 /** Samples of a shadow ray through the height tiles; see the preset. */

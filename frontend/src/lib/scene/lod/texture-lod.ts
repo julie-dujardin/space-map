@@ -38,6 +38,10 @@ export function bodyLoading(bo: BodyObjects): boolean {
 	if (bo.appearance?.loading || bo.modelLoadPromise) return true;
 	const surface = bo.tileOverlay;
 	if (surface && bo.surfaceTiles && !chainSettled(surface.chain, bo.surfaceTiles)) return true;
+	const emissive = bo.emissiveTiles;
+	if (emissive && bo.emissive?.tiles && !chainSettled(emissive.chain, bo.emissive.tiles)) {
+		return true;
+	}
 	const relief = bo.reliefTiles;
 	if (relief && !chainSettled(relief.chain, relief.tiles)) return true;
 	return !terrainSettled(bo);

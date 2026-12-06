@@ -11,7 +11,7 @@ import { getLabelVariant, hasLargeLabel, setLabelName } from '../../label/factor
 import { syncAtmosphereEllipsoid } from '../surface/atmosphere';
 import { attachRingBundles } from '../surface/ring-attach';
 import { syncSunTransmittanceUniforms } from '../surface/sun-transmittance';
-import { disposeTileOverlay } from '../surface/tile-overlay';
+import { disposeChain } from '../surface/tile-chain';
 import { setShapeModelMap, setSurfaceMap } from './model-texture';
 import { untexturedSurfaceColour } from './surface-albedo';
 import { isModelBearing } from './model';
@@ -287,7 +287,8 @@ export function unloadBodyTexture(bo: BodyObjects): void {
 	bo.textureLoadGen = (bo.textureLoadGen ?? 0) + 1;
 	const material = bo.mesh.material as MeshStandardMaterial;
 	unloadSiblingLayer('topography', bo);
-	disposeTileOverlay(bo);
+	// The emissive map stays, and its windows with it.
+	if (bo.tileOverlay) disposeChain(bo.tileOverlay.chain);
 	if (!material.map) return;
 	material.map.dispose();
 	material.map = null;
