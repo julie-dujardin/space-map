@@ -30,7 +30,13 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from space_map_data.constants.stars.families import FAMILIES, ROOT_FAMILY
-from space_map_data.export.extrasolar import citations, container, radius, render
+from space_map_data.export.extrasolar import (
+    citations,
+    container,
+    disks,
+    radius,
+    render,
+)
 from space_map_data.export.extrasolar.container import Column, Written
 from space_map_data.extrasolar import families, surface
 from space_map_data.extrasolar.ids import CELL_LEVEL, CELL_MASK, table_of
@@ -54,6 +60,7 @@ from space_map_data.extrasolar.tables import (
     SYSTEM_TABLE,
     TABLES,
     WHITE_DWARF_FIT,
+    X_RAY_BINARY,
     TableDef,
 )
 
@@ -146,6 +153,16 @@ DICTIONARY = frozenset(
         "distance_catalogue",
         "compact_evidence.source",
         "compact_evidence.evidence",
+        "inclination_source",
+        "outburst_band",
+        "quiescent_band",
+        "disk_axis_kind",
+        "star.assumed.item",
+        "disk.state",
+        "disk.inclination_source",
+        "disk.position_angle_source",
+        "disk.abs_mag_source",
+        "disk.assumed.item",
         *(
             f"{name}.{f.name}"
             for name, kind in (("orbit", SYSTEM_ORBIT), ("star", SYSTEM_STAR))
@@ -154,7 +171,7 @@ DICTIONARY = frozenset(
         ),
         *(
             f"{name}.references.{f.name}"
-            for name in ("orbit", "star")
+            for name in ("orbit", "star", "disk")
             for f in citations.CITATION
             if f.name != "reference"
         ),
@@ -164,8 +181,12 @@ DICTIONARY = frozenset(
 COMPUTED = {
     METADATA.slug: (*families.FIELDS, *radius.FIELDS),
     POINT_SOURCE.slug: surface.FIELDS,
+    SYSTEM.slug: (disks.FIELD,),
 }
 _ID = pa.field("id", pa.int64())
+# The source of an X-ray binary row, which its compact object's System
+# `sources` lists.
+XRAY_SOURCE = X_RAY_BINARY.group("x_ray_binary").source_column
 # Columns of the registry that no client reads, so the tiles leave them out.
 DROPPED = {
     POINT_SOURCE.slug: frozenset(
@@ -694,6 +715,8 @@ def build_unit(job: UnitJob) -> UnitResult:
         )
     if job.scratch is not None:
         radius.save(job.scratch, job.unit.regions, rows)
+    if job.slug == SYSTEM.slug:
+        rows = with_disks(registry, job.unit.regions, rows)
     if job.computed_dir is not None:
         rows = with_computed(
             rows,
@@ -808,6 +831,60 @@ def led_point_ids(
         registry, SYSTEM, regions, system.select(list(HELD_COLUMNS)), held
     )
     return radius.led_points(stars).to_numpy()
+
+
+def with_disks(
+    registry: Registry, regions: tuple[int, ...], rows: pa.Table
+) -> pa.Table:
+    """System `rows` with the `disk` of each black hole of an X-ray binary
+    (`disks.disk`): a held star with a `class_basis` whose parent has an
+    X-ray binary row, in `regions` or in the region of the parent's ID, and
+    whose `sources` hold the row's source: a point of a binary can hold
+    another pair, such as a Gaia orbit with a dark companion. It logs the
+    disks by state and by source of `abs_mag`, those with no `distance`, and
+    the holes with none by reason."""
+    out: list[list[dict] | None] = [None] * rows.num_rows
+    is_hole = pc.struct_field(rows["star"], "class_basis").is_valid()
+    holes = np.flatnonzero(is_hole.to_numpy(zero_copy_only=False))
+    if holes.size:
+        held = rows.take(holes).select(["parent", "distance", "sources", "star"])
+        held = held.to_pylist()
+        parents = np.unique([row["parent"] for row in held if row["parent"]])
+        names = ("id", XRAY_SOURCE, *disks.COLUMNS)
+        binaries = _read(registry, X_RAY_BINARY, regions, names)
+        binaries = _with_other_regions(
+            registry, X_RAY_BINARY, regions, binaries, parents
+        )
+        by_id = {row["id"]: row for row in binaries.to_pylist()}
+        counts: Counter = Counter()
+        for at, row in zip(holes.tolist(), held):
+            binary, star = by_id.get(row["parent"]), row["star"]
+            if binary is None:
+                counts["black holes of no X-ray binary"] += 1
+                continue
+            if binary[XRAY_SOURCE] not in (row["sources"] or ()):
+                counts["black holes of another pair than their X-ray binary"] += 1
+                continue
+            found = disks.disk(
+                binary, star["mass"], row["distance"], "mass" in star["assumed"]
+            )
+            if isinstance(found, disks.NoDisk):
+                counts[f"no disk: {found}"] += 1
+                continue
+            out[at] = [found]
+            counts[f"{found['state']} disks"] += 1
+            counts[f"abs_mag from {found['abs_mag_source'] or 'a flat disk'}"] += 1
+            if not row["distance"]:
+                counts["disks with no distance"] += 1
+        for name, count in sorted(counts.items()):
+            logger.info(
+                "disks of regions %d to %d: %s: %d",
+                regions[0],
+                regions[-1],
+                name,
+                count,
+            )
+    return rows.append_column(disks.FIELD, pa.array(out, disks.FIELD.type))
 
 
 def held_rows(system: pa.Table, points: pa.Table) -> pa.Table:

@@ -295,7 +295,8 @@ def planet(
 @dataclass(frozen=True)
 class Held:
     """A held star: its name, its System `star` value, its Wikidata item,
-    the magnitudes of its member and its Metadata class."""
+    the magnitudes of its member, its Metadata class and its System
+    `sources`."""
 
     name: str | None = None
     star: Mapping[str, Any] | None = None
@@ -303,6 +304,7 @@ class Held:
     g_mag: float | None = None
     v_mag: float | None = None
     class_: str = "star"
+    sources: tuple[str, ...] = ("msc",)
 
 
 def _star_values(held: Held) -> Mapping[str, Any] | None:
@@ -518,7 +520,7 @@ def _system_rows(
                 "ra": node_row["ra"],
                 "dec": node_row["dec"],
                 "label": letter,
-                "sources": ["msc"],
+                "sources": list(held.sources),
                 "tree_source": "star-systems",
                 "parent": node_row["id"],
                 "root": node_row["root"],

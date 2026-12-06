@@ -1249,19 +1249,22 @@ SYSTEM_ORBIT = pa.struct(
     ]
 )
 # The values of a held star, each with its source: solar masses, nominal
-# solar radii, K, dex, log(cm/s²), Gyr. `host_radius` is the first radius of
-# a planet catalogue, with its larger error, also when a paper gives
-# `radius`: a transit host takes it first. V and G are its member's, in mag:
-# the export reads them for the star families, which should not read every
-# member. `dark` is true for a dark companion of a Gaia orbit and for a black
-# hole: it has none of its point's light. `dominant` is true for the first
-# member of a point when it dominates the point's light
-# (`host_stars.dominates`), dark members left out: the point's measurements
-# are then its own. The ingest decides it, as the members' own V and mass
-# codes are not in this table. `class_basis` is what the class of a black hole
-# rests on (`constants.stars.black_holes`): `candidate` for its Gaia orbit,
-# `confirmed` for a paper's masses, which `references` cites, or the
-# `compact_status` of an X-ray binary's. Null for a star and a neutron star.
+# solar radii, K, dex, log(cm/s²), Gyr.
+# - `host_radius` is the first radius of a planet catalogue, with its larger
+#   error, also when a paper gives `radius`: a transit host takes it first.
+# - `v_mag` and `g_mag` are its member's: the export reads them for the star
+#   families, which should not read every member.
+# - `dark` is true for a dark companion of a Gaia orbit and for a black hole:
+#   it has none of its point's light. `dominant` is true for the first member
+#   of a point that dominates the point's light, dark members left out
+#   (`host_stars.dominates`): the point's measurements are then its own. The
+#   ingest decides it, as the members' own V and mass codes are not here.
+# - `class_basis` is what the class of a black hole rests on
+#   (`constants.stars.black_holes`): `candidate` for its Gaia orbit,
+#   `confirmed` for a paper's masses, which `references` cites, or the
+#   `compact_status` of an X-ray binary's. Null for a star and a neutron star.
+# - `assumed` lists the values that a rule fills: `mass` when it is the
+#   middle of the mass range of an X-ray binary's compact object.
 SYSTEM_STAR = pa.struct(
     [
         pa.field("mass", pa.float32()),
@@ -1287,6 +1290,7 @@ SYSTEM_STAR = pa.struct(
         pa.field("dominant", pa.bool_()),
         pa.field("class_basis", pa.string()),
         pa.field("dark", pa.bool_()),
+        pa.field("assumed", pa.list_(pa.string())),
     ]
 )
 # A node of a whole system, in the root's row.
@@ -1875,26 +1879,44 @@ PULSAR_TIMING = TableDef(
     ),
 )
 
-# An X-ray binary: the facts of its X-rays and of its compact object, in
-# the row of the point or the root that is the binary
-# (`sources.xray_binaries`). `kind` is `low-mass` or `high-mass`, the Fortin
-# catalogue that lists it, null for a black hole that only WATCHDOG or
-# BlackCAT lists. `donor_class` is the high-mass catalogue's class of the
-# donor (Be, sg, SFXT, …). `orbital_period` is in d, `spin_period` in s,
-# with 1σ errors, null where the catalogue gives none.
-# `variability` is `transient` or `persistent` (WATCHDOG; a BlackCAT binary
-# is transient). `discovery_year`, and `outbursts` with WATCHDOG's label and
-# the MJDs of their start and end (null where not covered). `peak_flux` is
-# BlackCAT's 2-10 keV flux at the peak of the discovery outburst, in
-# erg s⁻¹ cm⁻². `compact_type` is `black hole`, `neutron star`, `compact
-# object` or `star` (a paper finds one there); `compact_status` is `confirmed` or `candidate` for a black
-# hole; `compact_evidence` lists what each source says, with a paper's key of
-# `constants.stars.compact_masses` as `reference`. `compact_mass` is in solar
-# masses, with its 1σ bounds or a range (no value), from a paper or Fortin,
-# whose reference code `compact_mass_reference` keeps. `distance_catalogue`
-# names the catalogue of the catalogue distance. `gaia_association` is
-# Fortin's flag of how the Gaia counterpart was found: 0 a secure
-# position, 1 a Swift position, 2 a historical one.
+# An X-ray binary: the facts of its X-rays, of its orbit and of its compact
+# object, in the row of the point or the root that is the binary
+# (`sources.xray_binaries`).
+# - `kind` is `low-mass` or `high-mass`, the Fortin catalogue that lists it,
+#   null for a black hole that only WATCHDOG or BlackCAT lists. `donor_class`
+#   is the high-mass catalogue's class of the donor (Be, sg, SFXT, …).
+# - `orbital_period` is in d, `spin_period` in s, with 1σ errors, null where
+#   the catalogue gives none. `orbital_period_assumed` and
+#   `donor_mass_assumed` are true where Fortin flags the value as assumed in
+#   a model.
+# - `inclination` is the orbit's, in deg, with its 1σ bounds. A range has the
+#   bounds and no value, a limit one bound. `inclination_source` is
+#   `literature`, with the paper's key of `constants.stars.compact_masses` in
+#   `inclination_reference`, else `watchdog` or `blackcat`.
+# - `variability` is `transient` or `persistent` (WATCHDOG; a BlackCAT binary
+#   is transient). `discovery_year`, and `outbursts` with WATCHDOG's label and
+#   the MJDs of their start and end (null where not covered). `peak_flux` is
+#   BlackCAT's 2-10 keV flux at the peak of the discovery outburst, in
+#   erg s⁻¹ cm⁻². `mean_luminosity` is WATCHDOG's bolometric luminosity
+#   averaged over 1996-2015, in erg s⁻¹, with its 1σ bounds.
+# - `outburst_mag` and `quiescent_mag` are BlackCAT's AB magnitudes at the
+#   peak of the outburst and in quiescence, each in its `_band`, with a 1σ
+#   error. A limit has no value. `reddening` is BlackCAT's E(B−V): a range
+#   has the bounds and no value, a limit one bound.
+# - `disk_axis` is the position angle of the axis of the accretion disk, in
+#   deg east of north, with its 1σ error: the end of the axis on the Sun's
+#   side of the plane of the sky. `disk_axis_kind` is `orbit` or `jet`, and
+#   `disk_axis_references` has the papers' keys (`constants.stars.disk_axes`).
+# - `compact_type` is `black hole`, `neutron star`, `compact object` or
+#   `star` (a paper finds one there). `compact_status` is `confirmed` or
+#   `candidate` for a black hole. `compact_evidence` lists what each source
+#   says, with a paper's key of `constants.stars.compact_masses` as
+#   `reference`. `compact_mass` is in solar masses, with its 1σ bounds or a
+#   range (no value), from a paper or Fortin, whose reference code
+#   `compact_mass_reference` keeps.
+# - `distance_catalogue` names the catalogue of the catalogue distance.
+#   `gaia_association` is Fortin's flag of how the Gaia counterpart was
+#   found: 0 a secure position, 1 a Swift position, 2 a historical one.
 OUTBURST = pa.struct(
     [
         pa.field("label", pa.string()),
@@ -1940,6 +1962,23 @@ X_RAY_BINARY = TableDef(
                     "distance_catalogue",
                 ),
                 pa.field("gaia_association", pa.int8()),
+                *_bounded("inclination"),
+                *_fields(pa.string(), "inclination_source", "inclination_reference"),
+                *_fields(pa.bool_(), "orbital_period_assumed", "donor_mass_assumed"),
+                *_fields(
+                    pa.float64(),
+                    "mean_luminosity",
+                    "mean_luminosity_lower",
+                    "mean_luminosity_upper",
+                ),
+                *_fields(pa.float32(), "outburst_mag", "outburst_mag_error"),
+                pa.field("outburst_band", pa.string()),
+                *_fields(pa.float32(), "quiescent_mag", "quiescent_mag_error"),
+                pa.field("quiescent_band", pa.string()),
+                *_bounded("reddening"),
+                *_fields(pa.float32(), "disk_axis", "disk_axis_error"),
+                pa.field("disk_axis_kind", pa.string()),
+                pa.field("disk_axis_references", pa.list_(pa.string())),
             ),
             X_RAY_BINARIES,
         ),

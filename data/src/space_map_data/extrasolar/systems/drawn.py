@@ -1566,6 +1566,13 @@ class Drawer:
             kind, basis, paper = self._class(row, black_holes)
             out["class"].append(kind)
             values["class_basis"] = basis
+            binary = self.compact.get(row)
+            ranged = (
+                binary is not None
+                and binary.mass_from_range
+                and values["mass_source"] == entry["source"]
+            )
+            values["assumed"] = ["mass"] if ranged else []
             cited = {"source": LITERATURE, "reference": paper}
             if paper and cited not in values["references"]:
                 values["references"].append(cited)

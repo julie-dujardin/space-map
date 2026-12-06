@@ -1,4 +1,5 @@
-"""The citations of the orbits and the held stars in the System tiles.
+"""The citations of the orbits, the held stars and the disks in the System
+tiles.
 
 A `references` item of the System table names a source and a key in it
 (`tables.REFERENCE`). The tiles serve each item as a CITATION: the source and
@@ -8,7 +9,8 @@ DOI or an ADS page). A page shows `short` and `title`, else the key, and
 links them to `url`. The keys by source:
 
 - literature: a key of the paper tables (`binaries.REFERENCES`,
-  `compact_masses.REFERENCES`, `literature.REFERENCES`);
+  `compact_masses.REFERENCES`, `disk_axes.REFERENCES`,
+  `literature.REFERENCES`);
 - gaia-dr4-orbits: a Gaia DR4 solution id, cited as the Gaia DR4 release;
 - sbx: a bibcode, linked to its ADS page;
 - msc: the note of an MSC orbit. A bibcode in the note links to its ADS page,
@@ -23,7 +25,12 @@ from urllib.parse import quote
 
 import pyarrow as pa
 
-from space_map_data.constants.stars import binaries, compact_masses, literature
+from space_map_data.constants.stars import (
+    binaries,
+    compact_masses,
+    disk_axes,
+    literature,
+)
 from space_map_data.constants.stars.literature import Reference
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import LITERATURE, MSC, SBX
@@ -42,6 +49,7 @@ PAPERS: dict[str, Reference] = {
     **literature.REFERENCES,
     **binaries.REFERENCES,
     **compact_masses.REFERENCES,
+    **disk_axes.REFERENCES,
 }
 # The DR4 papers have no journal reference yet.
 GAIA_DR4_PAPER = Reference(

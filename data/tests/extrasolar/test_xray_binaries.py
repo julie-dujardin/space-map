@@ -1,8 +1,11 @@
 """Tests for the X-ray binaries: the class of the compact object, the papers'
-masses, the catalogue distance, the pass rows and the pairs of the points."""
+masses, the catalogue distance, the facts of the accretion disk, the pass
+rows and the pairs of the points."""
 
 import json
+import re
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
@@ -12,10 +15,14 @@ import pytest
 from space_map_data.constants.stars import compact_masses
 from space_map_data.constants.stars.binaries import Value
 from space_map_data.constants.stars.compact_masses import (
+    LMXB_CATALOGUE,
+    Inclination,
     Measurement,
     Method,
     says_black_hole,
 )
+from space_map_data.constants.stars.disk_axes import Axis, Kind
+from space_map_data.download.cds import README
 from space_map_data.extrasolar import stars
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.placement import placement, star_distance
@@ -51,7 +58,7 @@ def fortin(**values) -> dict:
             "Period_err", "Eccentricity", "Spectype", "Class", "Gaia_flag",
             "Other_Distance", "Other_Distance_err", "Other_Distance_flag",
         )
-    )  # fmt: skip
+    )  # fmt: skip # the columns side by side
     return row | {"Main_ID": "X", "Gaia_ID": 0, "RAdeg": 10.0, "DEdeg": 20.0} | values
 
 
@@ -64,11 +71,13 @@ def watchdog(cls: str, **values) -> dict:
         "variability": None,
         "year": None,
         "distance": None,
+        "inclination": None,
+        "luminosity": None,
         "outbursts": [],
     } | values
 
 
-def blackcat(dynamical: bool, **values) -> dict:
+def blackcat(dynamical: bool | None, **values) -> dict:
     return {
         "names": ["B"],
         "dynamical": dynamical,
@@ -77,6 +86,10 @@ def blackcat(dynamical: bool, **values) -> dict:
         "year": None,
         "distance": None,
         "peak_flux": None,
+        "outburst": None,
+        "quiescent": None,
+        "reddening": None,
+        "inclination": None,
     } | values
 
 
@@ -329,7 +342,7 @@ def binaries() -> xrb.XrayBinaries:
             Compact="BH",
             Gaia_ID=172650748928103552,
             Mo=0.5,
-            Period=0.2121,
+            Period=5.0904,
         ),
         fortin(Main_ID="4U 1700+24", Gaia_ID=7),
         fortin(Main_ID="MAXI J1305-704", Compact="BH"),
@@ -479,7 +492,7 @@ class TestLoneBlackHoles:
                 blackcat(False, names=["XTE J1817-155"], ra=274.4, dec=-15.5),
                 blackcat(False, names=["Cen X-2"], ra=210.12, dec=-64.79, year=1966),
             ],
-        )  # fmt: skip
+        )  # fmt: skip # one object per line
 
     def test_the_galactic_ones_have_a_row(self):
         found = self.found()
@@ -827,20 +840,407 @@ class TestOnlineBlackcat:
         )
         assert swift["distance"] == (3.4, 0.3)
         assert swift["peak_flux"] == 1.65e-07
+        assert swift["outburst"] == {"mag": 12.57, "error": 0.01, "band": "i'"}
+        assert swift["quiescent"] == {"mag": 19.41, "error": 0.2, "band": "i"}
+        assert (maxi["outburst"], maxi["quiescent"]) == (None, None)
         assert maxi["names"] == ["MAXI J1305-704", "N. Mus 2012", "V9 Mus"]
         assert (maxi["distance"], maxi["peak_flux"]) == (None, None)
 
-    def test_the_online_flag_and_transients(self, tmp_path, monkeypatch):
+    def test_the_online_table_comes_before_the_paper(self, tmp_path, monkeypatch):
         page = tmp_path / "transients.html"
         page.write_text(BLACKCAT_PAGE)
-        paper = [blackcat(False, names=["MAXI J1305-704"], ra=196.73, dec=-70.45)]
-        monkeypatch.setattr(xrb, "_read_blackcat_paper", lambda directory: paper)
-        found = xrb.read_blackcat(tmp_path, page)
-        assert [item["names"][0] for item in found] == [
-            "MAXI J1305-704",
-            "Swift J1727.8-1613",
+        red = (0.9, None, None)
+        paper = [
+            blackcat(
+                False,
+                names=["MAXI J1305-704", "V9 Mus"],
+                ra=196.73,
+                dec=-70.45,
+                year=2012,
+                distance=(7.5, 1.6),
+                reddening=red,
+            ),
+            # Only in the paper's table of photometry: no position.
+            blackcat(
+                None,
+                names=["SWIFT J1727.8-1613"],
+                ra=None,
+                dec=None,
+                quiescent={"mag": 20.0, "error": None, "band": "R"},
+                reddening=red,
+            ),
+            blackcat(None, names=["Nowhere"], ra=None, dec=None),
         ]
-        assert found[0]["dynamical"] is True
+        monkeypatch.setattr(xrb, "_read_blackcat_paper", lambda directory: paper)
+        maxi, swift = xrb.read_blackcat(tmp_path, page)
+        # The paper's name stays first: it is the catalogue id.
+        assert maxi["names"] == ["MAXI J1305-704", "V9 Mus", "N. Mus 2012"]
+        assert maxi["dynamical"] is True
+        assert (maxi["ra"], maxi["year"]) == (pytest.approx(196.730417), 2012)
+        # The online distance is a limit: the paper's measurement stays.
+        assert maxi["distance"] == (7.5, 1.6)
+        assert maxi["reddening"] == red
+        assert swift["names"] == ["SWIFT J1727.8-1613", "Swift J1727.8-1613"]
+        assert swift["distance"] == (3.4, 0.3)
+        # The online magnitude comes before the paper's.
+        assert swift["quiescent"] == {"mag": 19.41, "error": 0.2, "band": "i"}
+        assert swift["reddening"] == red
+
+    def test_a_transient_only_online(self, tmp_path, monkeypatch):
+        page = tmp_path / "transients.html"
+        page.write_text(BLACKCAT_PAGE)
+        monkeypatch.setattr(xrb, "_read_blackcat_paper", lambda directory: [])
+        swift, maxi = xrb.read_blackcat(tmp_path, page)
+        assert swift["outburst"] == {"mag": 12.57, "error": 0.01, "band": "i'"}
+        assert (maxi["reddening"], maxi["inclination"]) == (None, None)
+
+
+def write_cds(directory: Path, tables: dict[str, tuple[tuple, list[dict]]]) -> Path:
+    """A ReadMe and its data files. A table gives its fields, each a label
+    and a format, and its rows by label."""
+    directory.mkdir()
+    readme = []
+    for name, (fields, rows) in tables.items():
+        readme += [
+            f"Byte-by-byte Description of file: {name}",
+            "-" * 80,
+            "Bytes",
+            "-" * 80,
+        ]
+        starts, start = {}, 1
+        for label, kind in fields:
+            found = re.match(r"[A-Z](\d+)", kind)
+            assert found is not None
+            starts[label] = start
+            end = start + int(found[1]) - 1
+            readme.append(f"{start:4d}-{end:3d}  {kind:6s} ---  {label}  x")
+            start = end + 2
+        readme.append("-" * 80)
+        lines = []
+        for row in rows:
+            line = [" "] * start
+            for label, value in row.items():
+                at = starts[label] - 1
+                line[at : at + len(str(value))] = str(value)
+            lines.append("".join(line))
+        (directory / name).write_text("\n".join(lines) + "\n", encoding="latin-1")
+    (directory / README).write_text("\n".join(readme) + "\n")
+    return directory
+
+
+WATCHDOG_TABLES = {
+    "table12.dat": (
+        (
+            ("Name", "A22"), ("OName", "A20"), ("Class", "A1"), ("Type", "A11"),
+            ("RAh", "I2"), ("RAm", "I2"), ("RAs", "F6.3"), ("DE-", "A1"),
+            ("DEd", "I2"), ("DEm", "I2"), ("DEs", "F6.3"), ("Obs.Y", "I4"),
+        ),
+        [
+            {"Name": "1A 0620-00", "Class": "A", "Type": "BH,T", "RAh": 6,
+             "RAm": 22, "RAs": 44.5, "DE-": "-", "DEd": 0, "DEm": 20, "DEs": 44.7},
+            {"Name": "GS 1124-684", "Class": "A", "Type": "BH,T", "RAh": 11,
+             "RAm": 26, "RAs": 26.6, "DE-": "-", "DEd": 68, "DEm": 40, "DEs": 32.6},
+            {"Name": "4U 2030+40", "Class": "B", "Type": "BHC,P", "RAh": 20,
+             "RAm": 32, "RAs": 25.8, "DE-": "+", "DEd": 40, "DEm": 57, "DEs": 27.9},
+            {"Name": "MWC 656", "Class": "B", "Type": "BHC,P", "RAh": 22,
+             "RAm": 42, "RAs": 57.3, "DE-": "+", "DEd": 44, "DEm": 43, "DEs": 18.3},
+        ],
+    ),
+    "table13.dat": (
+        (
+            ("Name", "A22"), ("Dist1", "F5.2"), ("B_Dist", "F4.1"),
+            ("e_Dist", "F4.2"), ("l_i", "A1"), ("i", "F5.2"), ("B_i", "F4.1"),
+            ("e_i", "F4.2"), ("e_i2", "F4.1"),
+        ),
+        [
+            {"Name": "1A 0620-00", "Dist1": 1.06, "e_Dist": 0.12, "i": 51.0,
+             "e_i": 0.9},
+            {"Name": "GS 1124-684", "Dist1": 5.89, "e_Dist": 0.26, "i": 54.0,
+             "B_i": 65.0},
+            {"Name": "4U 2030+40", "Dist1": 7.4, "e_Dist": 1.1, "i": 43.0,
+             "e_i": 9.0, "e_i2": 11.0},
+            {"Name": "MWC 656", "Dist1": 2.6, "e_Dist": 0.6, "l_i": ">", "i": 66.0},
+        ],
+    ),
+    "table14.dat": (
+        (("Name", "A22"), ("tBeg", "F7.1"), ("tEnd", "F7.1"), ("ID", "A10")),
+        [],
+    ),
+    "table9.dat": (
+        (
+            ("Name", "A22"), ("<Lbol>t", "F10.5"), ("E_<Lbol>t", "F9.5"),
+            ("e_<Lbol>t", "F9.5"),
+        ),
+        [{"Name": "4U 2030+40", "<Lbol>t": 206.05, "E_<Lbol>t": 1.0,
+          "e_<Lbol>t": 0.74}],
+    ),
+}  # fmt: skip # the fields and the rows side by side
+BLACKCAT_TABLES = {
+    "tablea2.dat": (
+        (
+            ("Name", "A22"), ("FX", "E8.3"), ("BandOut", "A4"), ("l_magOut", "A1"),
+            ("magOut", "F6.3"), ("e_magOut", "F4.2"), ("n_magOut", "A1"),
+            ("BandQui", "A2"), ("l_magQui", "A2"), ("magQui", "F6.3"),
+            ("e_magQui", "F5.3"), ("l_E(B-V)", "A2"), ("E(B-V)", "F6.3"),
+            ("E(B-V)u", "F4.2"),
+        ),
+        [
+            {"Name": "3A 0620-003", "FX": "2.65E-06", "BandOut": "V",
+             "l_magOut": "~", "magOut": 11.12, "BandQui": "R", "l_magQui": "=",
+             "magQui": 17.12, "e_magQui": 0.04, "E(B-V)": 0.35},
+            {"Name": "GRS 1915+105", "BandOut": "K", "l_magOut": "=",
+             "magOut": 11.4, "n_magOut": "N", "BandQui": "I", "l_magQui": "~",
+             "magQui": 23.7, "e_magQui": 0.4, "l_E(B-V)": ">>", "E(B-V)": 6.45},
+            {"Name": "1H 1659-487", "BandOut": "V", "l_magOut": "=",
+             "magOut": 14.7, "e_magOut": 0.1, "BandQui": "r~", "magQui": 19.9,
+             "e_magQui": 0.1, "E(B-V)": 1.2},
+            {"Name": "SAX J1819.3-2525", "BandOut": "V", "l_magOut": "=",
+             "magOut": 8.756, "BandQui": "R", "l_magQui": ">~", "magQui": 20.0,
+             "E(B-V)": 0.32, "E(B-V)u": 0.38},
+        ],
+    ),
+    "tablea4.dat": (
+        (("Name", "A18"), ("l_i", "A2"), ("i", "F4.1"), ("e_i", "F3.1"), ("iu", "I2")),
+        [
+            {"Name": "3A 0620-003", "i": 51.0, "e_i": 0.9},
+            {"Name": "GRS 1915+105", "i": 66.0, "e_i": 2.0},
+            {"Name": "1H 1659-487"},
+            {"Name": "SAX J1819.3-2525", "l_i": "<=", "i": 79.0},
+        ],
+    ),
+    "tablea1.dat": (
+        (
+            ("Year", "I4"), ("Name", "A22"), ("f_Name", "A1"), ("Ctp", "A30"),
+            ("RAh", "I2"), ("RAm", "I2"), ("RAs", "F5.2"), ("DE-", "A1"),
+            ("DEd", "I2"), ("DEm", "I2"), ("DEs", "F4.1"), ("l_Dist", "A1"),
+            ("Dist", "F5.2"), ("e_Dist", "F4.2"), ("u_Dist", "A1"),
+        ),
+        [
+            {"Year": 1975, "Name": "3A 0620-003", "f_Name": "*",
+             "Ctp": "(N. Mon 1975=V616 Mon)", "RAh": 6, "RAm": 22, "RAs": 44.5,
+             "DE-": "-", "DEd": 0, "DEm": 20, "DEs": 44.7, "Dist": 1.06,
+             "e_Dist": 0.12},
+            {"Year": 1992, "Name": "GRS 1915+105", "RAh": 19, "RAm": 15,
+             "RAs": 11.55, "DE-": "+", "DEd": 10, "DEm": 56, "DEs": 44.8,
+             "l_Dist": ">", "Dist": 6.0},
+            {"Year": 1972, "Name": "1H 1659-487", "RAh": 17, "RAm": 2,
+             "RAs": 49.38, "DE-": "-", "DEd": 48, "DEm": 47, "DEs": 23.2},
+        ],
+    ),
+}  # fmt: skip # the fields and the rows side by side
+
+
+class TestDiskFacts:
+    """What the accretion disk reads: the inclination, the magnitudes, the
+    reddening, the mean luminosity and the period in days."""
+
+    def test_watchdogs_tables(self, tmp_path):
+        found = {
+            item["names"][0]: item
+            for item in xrb.read_watchdog(write_cds(tmp_path / "w", WATCHDOG_TABLES))
+        }
+        assert found["1A 0620-00"]["inclination"] == pytest.approx((51.0, 50.1, 51.9))
+        assert found["GS 1124-684"]["inclination"] == (None, 54.0, 65.0)
+        # The first error is the lower one.
+        assert found["4U 2030+40"]["inclination"] == (43.0, 34.0, 54.0)
+        assert found["MWC 656"]["inclination"] == (None, 66.0, None)
+        assert found["4U 2030+40"]["luminosity"] == pytest.approx(
+            (2.0605e38, 2.0531e38, 2.0705e38)
+        )
+        assert found["1A 0620-00"]["luminosity"] is None
+
+    def test_blackcats_tables(self, tmp_path):
+        rows = xrb._read_blackcat_paper(write_cds(tmp_path / "b", BLACKCAT_TABLES))
+        a0620, grs, gx, v4641 = rows
+        assert a0620["names"] == ["3A 0620-003", "N. Mon 1975", "V616 Mon"]
+        assert (a0620["dynamical"], a0620["year"]) == (True, 1975)
+        assert a0620["distance"] == (1.06, 0.12)
+        assert a0620["outburst"] == {"mag": 11.12, "error": None, "band": "V"}
+        assert a0620["quiescent"] == {"mag": 17.12, "error": 0.04, "band": "R"}
+        assert a0620["reddening"] == (0.35, None, None)
+        assert a0620["peak_flux"] == 2.65e-06
+        assert a0620["inclination"] == pytest.approx((51.0, 50.1, 51.9))
+        # A magnitude that is not in the AB system, and limits on E(B−V) and
+        # on the distance.
+        assert (grs["outburst"], grs["distance"]) == (None, None)
+        assert grs["reddening"] == (None, 6.45, None)
+        assert grs["quiescent"]["band"] == "I"
+        # The sign in the band's column.
+        assert gx["quiescent"] == {"mag": 19.9, "error": 0.1, "band": "r"}
+        assert gx["inclination"] is None
+        # Only in the table of photometry: a limit, a range of E(B−V), and a
+        # limit on i.
+        assert (v4641["names"], v4641["ra"]) == (["SAX J1819.3-2525"], None)
+        assert v4641["quiescent"] is None
+        assert v4641["reddening"] == pytest.approx((None, 0.32, 0.38))
+        assert v4641["inclination"] == (None, None, 79.0)
+
+    @pytest.mark.parametrize(
+        ("text", "band"),
+        [
+            ("V∼", "V"),
+            ("i’=", "i'"),
+            ("r>", None),
+            ("i’≥", None),
+            ("K (not AB)=", None),
+        ],
+    )
+    def test_a_magnitude_of_the_online_table(self, text, band):
+        found = xrb._magnitude(text, 16.1, None)
+        assert (found and found["band"]) == band
+
+    def test_the_tightest_inclination_wins(self):
+        value, wide = (51.0, 50.1, 51.9), (63.7, 58.5, 68.9)
+        span, alone, limit = (None, 10.0, 50.0), (90.0, None, None), (None, 47.0, None)
+
+        def picked(of_watchdog, of_blackcat):
+            found = xrb._inclination(
+                None,
+                watchdog("A", inclination=of_watchdog),
+                blackcat(True, inclination=of_blackcat),
+            )
+            return found.get("inclination_source")
+
+        assert picked(wide, value) == "blackcat"
+        assert picked(wide, span) == "watchdog"
+        assert picked(span, alone) == "watchdog"
+        assert picked(limit, alone) == "blackcat"
+        # WATCHDOG first among equals.
+        assert picked(value, value) == "watchdog"
+        assert picked(None, limit) == "blackcat"
+        assert picked(None, None) is None
+
+    def test_a_papers_inclination_comes_first(self):
+        tight = watchdog("A", inclination=(80.1, 75.0, 85.2))
+        found = xrb._inclination(Inclination("p", Value(67.0, 3.0, 1.0)), tight, None)
+        assert found == {
+            "inclination": 67.0,
+            "inclination_lower": 66.0,
+            "inclination_upper": 70.0,
+            "inclination_source": "literature",
+            "inclination_reference": "p",
+        }
+        ranged = xrb._inclination(Inclination("p", low=66.0, high=81.0), tight, None)
+        assert [ranged[f"inclination{end}"] for end in ("", "_lower", "_upper")] == [
+            None,
+            66.0,
+            81.0,
+        ]
+
+    def test_the_facts_of_a_binary(self):
+        row = fortin(Main_ID="W", Compact="BH", Period=7.752336, Period_err=0.24)
+        of_watchdog = watchdog(
+            "A", inclination=(None, 54.0, 65.0), luminosity=(2e37, 1e37, 3e37)
+        )
+        of_blackcat = blackcat(
+            True,
+            names=["W"],
+            outburst={"mag": 11.12, "error": None, "band": "V"},
+            quiescent={"mag": 17.12, "error": 0.04, "band": "R"},
+            reddening=(None, 0.32, 0.38),
+            inclination=(90.0, None, None),
+        )
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[row], hmxb=[], watchdog=[of_watchdog], blackcat=[of_blackcat]
+        ).rows
+        (served,) = xrb.engine_rows(
+            xrb.XrayBinaries([found], Counter()), FORTIN_LMXB, frozenset()
+        ).to_pylist()
+        # Fortin's low-mass catalogue gives hours.
+        assert served["orbital_period"] == pytest.approx(0.323014)
+        assert served["orbital_period_error"] == pytest.approx(0.01)
+        assert [served[f"inclination{end}"] for end in ("", "_lower", "_upper")] == [
+            None,
+            54.0,
+            65.0,
+        ]
+        assert served["inclination_source"] == "watchdog"
+        assert served["inclination_reference"] is None
+        assert served["orbital_period_assumed"] is False
+        assert served["mean_luminosity"] == 2e37
+        assert served["mean_luminosity_upper"] == 3e37
+        assert (served["outburst_mag"], served["outburst_band"]) == (
+            pytest.approx(11.12),
+            "V",
+        )
+        assert served["quiescent_mag_error"] == pytest.approx(0.04)
+        assert served["quiescent_band"] == "R"
+        assert [served[f"reddening{end}"] for end in ("", "_lower", "_upper")] == [
+            None,
+            pytest.approx(0.32),
+            pytest.approx(0.38),
+        ]
+        assert (served["disk_axis"], served["disk_axis_kind"]) == (None, None)
+
+    def test_fortins_assumed_values_are_flagged(self):
+        row = fortin(Compact="BH", Period=13.0, Period_flag=2, Mo=0.66, Mo_flag=2)
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[row], hmxb=[], watchdog=[], blackcat=[]
+        ).rows
+        assert found.facts["orbital_period"] == pytest.approx(13 / 24)
+        assert found.facts["orbital_period_assumed"] is True
+        assert found.facts["donor_mass_assumed"] is True
+
+    def test_the_high_mass_catalogue_gives_days(self):
+        row = fortin(Main_ID="Cyg X-1", Compact="BH", Period=5.5998)
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[], hmxb=[row], watchdog=[], blackcat=[]
+        ).rows
+        assert found.facts["orbital_period"] == 5.5998
+
+    def test_a_papers_axis(self, monkeypatch):
+        axis = Axis(("doe_2020", "roe_2021"), Kind.JET, 25.0, 1.5)
+        monkeypatch.setitem(xrb.AXES, (*LMXB_CATALOGUE, "X"), axis)
+        binaries = xrb.read_xray_binaries(
+            lmxb=[fortin()], hmxb=[], watchdog=[], blackcat=[]
+        )
+        (served,) = xrb.engine_rows(binaries, FORTIN_LMXB, frozenset()).to_pylist()
+        assert (served["disk_axis"], served["disk_axis_error"]) == (25.0, 1.5)
+        assert served["disk_axis_kind"] == "jet"
+        assert served["disk_axis_references"] == ["doe_2020", "roe_2021"]
+
+    def test_every_paper_key_names_a_binary_of_its_catalogue(self):
+        keys = {*xrb.AXES, *xrb.INCLINATIONS, *xrb.MEASUREMENTS}
+        assert {key[:2] for key in keys} <= set(xrb.CATALOGUES.values())
+
+
+class TestMassRange:
+    """A black hole whose mass is a range takes its middle; a limit gives
+    none. The row keeps the range."""
+
+    @staticmethod
+    def of(*papers: Measurement, monkeypatch) -> xrb.XrayBinary:
+        monkeypatch.setitem(xrb.MEASUREMENTS, (*LMXB_CATALOGUE, "X"), papers)
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[fortin(Compact="BH")], hmxb=[], watchdog=[], blackcat=[]
+        ).rows
+        return found
+
+    def test_a_range(self, monkeypatch):
+        found = self.of(Measurement("p", low=6.9, high=8.2), monkeypatch=monkeypatch)
+        assert found.compact_mass == pytest.approx(7.55)
+        assert found.mass_from_range
+        assert "compact_mass" not in found.facts
+        assert found.facts["compact_mass_upper"] == 8.2
+
+    def test_a_limit(self, monkeypatch):
+        found = self.of(Measurement("p", low=5.01), monkeypatch=monkeypatch)
+        assert found.compact_mass is None and not found.mass_from_range
+
+    def test_a_value(self, monkeypatch):
+        found = self.of(Measurement("p", mass=Value(9.0, 0.2)), monkeypatch=monkeypatch)
+        assert found.compact_mass == 9.0 and not found.mass_from_range
+
+    def test_the_held_star_says_so(self, monkeypatch):
+        key = (*LMXB_CATALOGUE, "MAXI J1305-704")
+        papers = (Measurement("p", low=6.9, high=8.2),)
+        monkeypatch.setitem(xrb.MEASUREMENTS, key, papers)
+        _, held = xrb.system_pairs(binaries())
+        systems = TestRootOfItsOwn.systems()
+        found = drawn.draw(systems, Inputs(xray=held), FakeResolver({}, []))
+        donor, compact = found.held.to_pylist()
+        assert compact["mass"] == pytest.approx(7.55)
+        assert (donor["assumed"], compact["assumed"]) == ([], ["mass"])
 
 
 class TestInputs:

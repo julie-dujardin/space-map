@@ -1,8 +1,15 @@
 """The citations of the orbits and held stars that the System tiles serve."""
 
+from itertools import combinations
+
 import pytest
 
-from space_map_data.constants.stars import binaries, literature
+from space_map_data.constants.stars import (
+    binaries,
+    compact_masses,
+    disk_axes,
+    literature,
+)
 from space_map_data.export.extrasolar import citations
 from space_map_data.export.extrasolar.citations import cite
 
@@ -27,8 +34,20 @@ class TestPapers:
         for value in (value for table in tables for value in table.values()):
             assert value.reference in citations.PAPERS
 
+    def test_every_inclination_cites_a_paper_of_its_table(self):
+        for inclination in compact_masses.INCLINATIONS.values():
+            assert inclination.reference in compact_masses.REFERENCES
+
+    def test_every_disk_axis_cites_papers_of_its_table(self):
+        for axis in disk_axes.AXES.values():
+            assert axis.references
+            assert set(axis.references) <= set(disk_axes.REFERENCES)
+
     def test_the_paper_tables_share_no_key(self):
-        assert not set(literature.REFERENCES) & set(binaries.REFERENCES)
+        tables = (literature, binaries, compact_masses, disk_axes)
+        for one, other in combinations(tables, 2):
+            assert not set(one.REFERENCES) & set(other.REFERENCES)
+        assert len(citations.PAPERS) == sum(len(t.REFERENCES) for t in tables)
 
     def test_a_paper_key(self):
         assert cite({"source": "literature", "reference": "doyle_2011"}) == {

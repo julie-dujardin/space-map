@@ -52,6 +52,25 @@ uncertain one) and Fortin's (not an assumed one). A Fortin distance with no
 error comes last, with no bounds. Fortin writes -1 or -99, and the high-mass
 catalogue 0, for no error. Fortin's Gaia distances are Bailer-Jones's from
 the DR3 parallax, which the point's own DR4 parallax supersedes.
+
+The other facts:
+- The orbital period is in days: Fortin's low-mass catalogue gives hours,
+  the high-mass one days. A period or a donor mass that Fortin flags as
+  assumed in a model keeps its value, with `orbital_period_assumed` or
+  `donor_mass_assumed`.
+- A paper's range of the compact object's mass is kept, and its middle is
+  the mass of the held star (`XrayBinary.mass_from_range`). A lower limit
+  gives no mass.
+- The orbital inclination (`_inclination`) is a paper's
+  (`constants.stars.compact_masses`), else WATCHDOG's or BlackCAT's with the
+  tightest bounds: a value with its 1σ error, then a range, then a value
+  with no error, then a limit. WATCHDOG's comes first among equals.
+- For the accretion disk of the export (`export.extrasolar.disks`):
+  BlackCAT's optical and infrared AB magnitudes at the peak of the outburst
+  and in quiescence, but no limit and none that BlackCAT did not bring to
+  AB; its E(B−V); WATCHDOG's bolometric luminosity averaged over 1996-2015;
+  and the axis of the disk on the sky where a paper measures it
+  (`constants.stars.disk_axes`).
 """
 
 import html
@@ -76,12 +95,16 @@ from space_map_data.constants.stars.black_holes import (
     CONFIRMED,
 )
 from space_map_data.constants.stars.compact_masses import (
+    BLACKCAT_CATALOGUE,
     HMXB_CATALOGUE,
+    INCLINATIONS,
     LMXB_CATALOGUE,
     MEASUREMENTS,
+    Inclination,
     Measurement,
     says_black_hole,
 )
+from space_map_data.constants.stars.disk_axes import AXES
 from space_map_data.download.cds import README, read_fixed_width
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import (
@@ -121,7 +144,7 @@ CATALOGUES = {
     FORTIN_LMXB: LMXB_CATALOGUE,
     FORTIN_HMXB: HMXB_CATALOGUE,
     WATCHDOG: (WATCHDOG, "2016"),
-    BLACKCAT: (BLACKCAT, "2016"),
+    BLACKCAT: BLACKCAT_CATALOGUE,
 }
 # A binary that no point is mints a root of the System table, in the
 # star-systems pass.
@@ -184,6 +207,12 @@ WATCHDOG_STAND_IN = (5.0, 3.0)
 # Fortin's catalogues and BlackCAT give kpc.
 PC_PER_KPC = 1000.0
 KIND = {FORTIN_LMXB: "low-mass", FORTIN_HMXB: "high-mass"}
+# Days in the unit of each Fortin catalogue's `Period`.
+PERIOD_DAYS = {FORTIN_LMXB: 1 / 24, FORTIN_HMXB: 1.0}
+# WATCHDOG gives luminosities in 10³⁶ erg/s.
+WATCHDOG_LUMINOSITY = 1e36
+# BlackCAT's note of a magnitude that is not in the AB system.
+NOT_AB = "N"
 # What each source says of the compact object (`compact_evidence`).
 SAYS_BLACK_HOLE = "black hole"
 SAYS_NEUTRON_STAR = "neutron star"
@@ -233,6 +262,14 @@ class XrayBinary:
         return self.compact.kind in RESOLVED
 
     @property
+    def mass_from_range(self) -> bool:
+        """Whether `compact_mass` is the middle of the row's range."""
+        return None not in (
+            self.compact_mass,
+            self.facts.get("compact_mass_upper"),
+        ) and (self.facts.get("compact_mass") is None)
+
+    @property
     def point(self) -> bool:
         """Whether a point of the run is the binary."""
         return bool(self.gaia or self.simbad)
@@ -276,6 +313,41 @@ def _error(value: float | str | None) -> float | None:
     """An error, None where the catalogue writes none as 0 or less."""
     error = _number(value)
     return error if error is not None and error > 0 else None
+
+
+type Bounded = tuple[float | None, float | None, float | None]
+
+
+def _bounded(
+    value: float | None,
+    minus: float | None = None,
+    plus: float | None = None,
+    top: float | None = None,
+    limit: str | None = None,
+) -> Bounded | None:
+    """A catalogue value as (value, lower, upper): with its 1σ bounds, where
+    `plus` is `minus` when the catalogue gives one error; a range from
+    `value` to `top`, with no value; or a limit, with one bound."""
+    if value is None:
+        return None
+    if limit and "<" in limit:
+        return None, None, value
+    if limit and ">" in limit:
+        return None, value, None
+    if top is not None:
+        return None, value, top
+    if minus is None:
+        return value, None, None
+    return value, value - minus, value + (minus if plus is None else plus)
+
+
+def _looseness(found: Bounded) -> tuple[int, float]:
+    """The rank of a bounded value: a value with bounds, a range, a value
+    alone, a limit; then the width of its bounds."""
+    value, lower, upper = found
+    if lower is None or upper is None:
+        return (2 if value is not None else 3), 0.0
+    return (0 if value is not None else 1), upper - lower
 
 
 def _text(value: object) -> str | None:
@@ -326,20 +398,39 @@ def _readme(directory: Path) -> str:
 
 def read_watchdog(directory: Path = WATCHDOG_DIR) -> list[dict]:
     """The WATCHDOG black holes (Tetarenko et al. 2016): names, class,
-    position, transient or persistent, discovery year, distance and
+    position, transient or persistent, discovery year, distance, orbital
+    inclination, mean bolometric luminosity (erg/s, with its 1σ bounds) and
     outbursts."""
     readme = _readme(directory)
     objects = read_fixed_width(
         directory / "table12.dat",
         readme,
         [
-            "Name", "OName", "Class", "Type", "RAh", "RAm", "RAs", "DE-",
-            "DEd", "DEm", "DEs", "Obs.Y",
+            "Name",
+            "OName",
+            "Class",
+            "Type",
+            "RAh",
+            "RAm",
+            "RAs",
+            "DE-",
+            "DEd",
+            "DEm",
+            "DEs",
+            "Obs.Y",
         ],
-    ).to_pylist()  # fmt: skip
-    distances = read_fixed_width(
-        directory / "table13.dat", readme, ["Name", "Dist1", "e_Dist", "B_Dist"]
     ).to_pylist()
+    distances = read_fixed_width(
+        directory / "table13.dat",
+        readme,
+        ["Name", "Dist1", "e_Dist", "B_Dist", "l_i", "i", "B_i", "e_i", "e_i2"],
+    ).to_pylist()
+    luminosities = read_fixed_width(
+        directory / "table9.dat",
+        readme,
+        {"Name": "name", "<Lbol>t": "value", "E_<Lbol>t": "plus", "e_<Lbol>t": "minus"},
+    ).to_pylist()
+    luminosity = {row["name"]: row for row in luminosities}
     outbursts = read_fixed_width(
         directory / "table14.dat", readme, ["Name", "tBeg", "tEnd", "ID"]
     ).to_pylist()
@@ -361,6 +452,7 @@ def read_watchdog(directory: Path = WATCHDOG_DIR) -> list[dict]:
             and (value, error) != WATCHDOG_STAND_IN
         )
         types = (row["Type"] or "").split(",")
+        mean = luminosity.get(row["Name"])
         out.append(
             {
                 "names": [
@@ -377,6 +469,24 @@ def read_watchdog(directory: Path = WATCHDOG_DIR) -> list[dict]:
                 else None,
                 "year": row["Obs.Y"],
                 "distance": (value, error) if known else None,
+                # The first error of an uneven pair is the lower one: the
+                # paper prints e_i 9.0 and e_i2 11.0 of 4U 2030+40 as 43 +11 -9.
+                "inclination": _bounded(
+                    distance.get("i"),
+                    distance.get("e_i"),
+                    distance.get("e_i2"),
+                    distance.get("B_i"),
+                    distance.get("l_i"),
+                ),
+                "luminosity": mean
+                and tuple(
+                    WATCHDOG_LUMINOSITY * v
+                    for v in (
+                        mean["value"],
+                        mean["value"] - mean["minus"],
+                        mean["value"] + mean["plus"],
+                    )
+                ),
                 "outbursts": found.get(row["Name"], []),
             }
         )
@@ -387,43 +497,129 @@ def read_blackcat(
     directory: Path = BLACKCAT_DIR, online: Path = BLACKCAT_ONLINE_FILE
 ) -> list[dict]:
     """The BlackCAT transients (Corral-Santana et al. 2016): names, the
-    dynamical flag, position, discovery year, distance and the peak flux of
-    the discovery outburst. Those of the paper's tables take the dynamical
-    flag of the online catalogue, which is newer; those that only the online
-    catalogue lists follow, joined by name, else by position."""
+    dynamical flag, position, discovery year, distance, the peak flux of the
+    discovery outburst, the magnitudes in outburst and in quiescence
+    (`_magnitude`), the reddening and the orbital inclination. The online
+    table is the current edition of the catalogue, and the paper's tables the
+    first. Each value is the online table's, else the paper's. A limit is no
+    value, so a measurement comes before it. The two join by name, else by
+    position. A transient of the paper keeps the paper's name first: its
+    catalogue id."""
     paper = _read_blackcat_paper(directory)
     newer = _read_blackcat_online(online)
     counts: Counter = Counter()
     found = _join([_catalogue_row(item) for item in paper], newer, BLACKCAT, counts)
-    for at, item in found.items():
-        paper[at]["dynamical"] = item["dynamical"]
+    out = []
+    for at, old in enumerate(paper):
+        new = found.get(at)
+        if new is None:
+            if old["ra"] is None:
+                counts["BlackCAT transients with no position, left out"] += 1
+                logger.info(
+                    "x-ray binaries: BlackCAT %s has no position", old["names"][0]
+                )
+                continue
+            out.append(old)
+            continue
+        merged = {name: old[name] if new[name] is None else new[name] for name in old}
+        merged["names"] = list(dict.fromkeys([*old["names"], *new["names"]]))
+        out.append(merged)
     taken = {id(item) for item in found.values()}
     lone = [item for item in newer if id(item) not in taken]
     counts["BlackCAT transients only online"] = len(lone)
     _log(counts)
-    return paper + lone
+    return out + lone
+
+
+# What the paper's tables of photometry and of dynamics give a transient.
+_LIGHT = ("peak_flux", "outburst", "quiescent", "reddening", "inclination")
 
 
 def _read_blackcat_paper(directory: Path) -> list[dict]:
+    """The transients of the paper's tables: those of its table of
+    positions, then those that only its table of photometry lists, which
+    have no position."""
     readme = _readme(directory)
+    photometry = read_fixed_width(
+        directory / "tablea2.dat",
+        readme,
+        [
+            "Name",
+            "FX",
+            "BandOut",
+            "l_magOut",
+            "magOut",
+            "e_magOut",
+            "n_magOut",
+            "BandQui",
+            "l_magQui",
+            "magQui",
+            "e_magQui",
+            "l_E(B-V)",
+            "E(B-V)",
+            "E(B-V)u",
+        ],
+    ).to_pylist()
+    dynamics = read_fixed_width(
+        directory / "tablea4.dat", readme, ["Name", "l_i", "i", "e_i", "iu"]
+    ).to_pylist()
+    orbit = {_key(row["Name"]): row for row in dynamics}
+    light = {}
+    for row in photometry:
+        tilt = orbit.get(_key(row["Name"]), {})
+        light[row["Name"]] = {
+            # mW/m², which is erg/s/cm².
+            "peak_flux": row["FX"],
+            "outburst": _magnitude(
+                f"{row['BandOut'] or ''}{row['l_magOut'] or ''}",
+                None if row["n_magOut"] == NOT_AB else row["magOut"],
+                row["e_magOut"],
+            ),
+            "quiescent": _magnitude(
+                f"{row['BandQui'] or ''}{row['l_magQui'] or ''}",
+                row["magQui"],
+                row["e_magQui"],
+            ),
+            "reddening": _bounded(
+                row["E(B-V)"], top=row["E(B-V)u"], limit=row["l_E(B-V)"]
+            ),
+            "inclination": _bounded(
+                tilt.get("i"),
+                tilt.get("e_i"),
+                top=tilt.get("iu"),
+                limit=tilt.get("l_i"),
+            ),
+        }
+    names = {_key(name): name for name in light}
+    no_light = dict.fromkeys(_LIGHT)
     objects = read_fixed_width(
         directory / "tablea1.dat",
         readme,
         [
-            "Year", "Name", "f_Name", "Ctp", "RAh", "RAm", "RAs", "DE-", "DEd",
-            "DEm", "DEs", "l_Dist", "Dist", "e_Dist", "u_Dist",
+            "Year",
+            "Name",
+            "f_Name",
+            "Ctp",
+            "RAh",
+            "RAm",
+            "RAs",
+            "DE-",
+            "DEd",
+            "DEm",
+            "DEs",
+            "l_Dist",
+            "Dist",
+            "e_Dist",
+            "u_Dist",
         ],
-    ).to_pylist()  # fmt: skip
-    fluxes = read_fixed_width(
-        directory / "tablea2.dat", readme, ["Name", "FX"]
     ).to_pylist()
-    flux = {_key(row["Name"]): row["FX"] for row in fluxes}
     out = []
     for row in objects:
         ra, dec = _position(row)
         sure = row["l_Dist"] is None and row["u_Dist"] is None
         # "(N. Oph 1993=V2293 Oph)": the counterpart's names.
         others = (row["Ctp"] or "").strip("()").split("=")
+        name = names.pop(_key(row["Name"]), None)
         out.append(
             {
                 "names": [row["Name"], *(n.strip() for n in others if n.strip())],
@@ -434,17 +630,41 @@ def _read_blackcat_paper(directory: Path) -> list[dict]:
                 "distance": (row["Dist"], row["e_Dist"])
                 if sure and row["Dist"] is not None and row["e_Dist"]
                 else None,
-                # mW/m², which is erg/s/cm².
-                "peak_flux": flux.get(_key(row["Name"])),
             }
+            | (no_light if name is None else light[name])
         )
-    return out
+    placed = dict.fromkeys(("dynamical", "ra", "dec", "year", "distance"))
+    return out + [{"names": [name]} | placed | light[name] for name in names.values()]
+
+
+def _middle(found: Bounded) -> float | None:
+    """The value, else the middle of a range, None for a limit."""
+    value, lower, upper = found
+    if value is not None or lower is None or upper is None:
+        return value
+    return (lower + upper) / 2
+
+
+# A band and the sign before its magnitude ("r'>", "V∼", "K (not AB)=").
+_BAND = re.compile(r"^([A-Za-z0-9']+)\s*(\(not AB\))?\s*([=~<>≥≤]*)$")
+
+
+def _magnitude(band: str, value: float | None, error: float | None) -> dict | None:
+    """A BlackCAT magnitude in the AB system: `mag`, `error` and `band`.
+    `band` holds the sign before the value too. None for a limit and for a
+    magnitude that is not in the AB system."""
+    found = _BAND.match(band.replace("’", "'").replace("∼", "~").strip())
+    if value is None or found is None or found[2] or set(found[3]) & set("<>≥≤"):
+        return None
+    return {"mag": value, "error": error, "band": found[1]}
 
 
 _ROW = re.compile(r"<tr style=font-weight:(\w+)>(.*?)</tr>", re.DOTALL)
 _CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 _TAG = re.compile(r"<[^>]+>")
 _MEASURED = re.compile(r"^([\d.]+)±([\d.]+)$")
+# A magnitude of the online table: its band and sign, its value, its error.
+_ONLINE_MAG = re.compile(r"^(.*?[=∼~<>≥≤])\s*([\d.]+)(?:±([\d.]+))?$")
 
 
 def _sexagesimal(text: str, scale: float) -> float:
@@ -455,7 +675,7 @@ def _sexagesimal(text: str, scale: float) -> float:
 
 def _read_blackcat_online(path: Path) -> list[dict]:
     """The transients of the online BlackCAT's table: names, the dynamical
-    flag, position, distance and peak flux."""
+    flag, position, magnitudes, distance and peak flux."""
     out = []
     for weight, row in _ROW.findall(path.read_text(encoding="utf-8")):
         cells = [
@@ -467,6 +687,13 @@ def _read_blackcat_online(path: Path) -> list[dict]:
         ]
         name, counterpart = cells[1][0], " ".join(cells[1][1:]).strip("() ")
         distance = _MEASURED.match(cells[8][0])
+        outburst, quiescent = (
+            found
+            and _magnitude(
+                found[1], float(found[2]), float(found[3]) if found[3] else None
+            )
+            for found in (_ONLINE_MAG.match(cells[at][0]) for at in (6, 7))
+        )
         flux = cells[9][0]
         out.append(
             {
@@ -482,6 +709,11 @@ def _read_blackcat_online(path: Path) -> list[dict]:
                 "year": None,
                 "distance": tuple(map(float, distance.groups())) if distance else None,
                 "peak_flux": float(flux) if flux else None,
+                "outburst": outburst,
+                "quiescent": quiescent,
+                # The online table gives neither.
+                "reddening": None,
+                "inclination": None,
             }
         )
     return out
@@ -671,6 +903,53 @@ def _compact_mass(source: str, row: dict, papers: tuple[Measurement, ...]) -> di
     }
 
 
+def _inclination(
+    paper: Inclination | None, watchdog: dict | None, blackcat: dict | None
+) -> dict:
+    """The orbital inclination, in deg, and its source: `paper`'s, else the
+    catalogue's with the tightest bounds (`_looseness`)."""
+    names = ("inclination", "inclination_lower", "inclination_upper")
+    if paper is not None:
+        found = (None, paper.low, paper.high)
+        if (value := paper.value) is not None:
+            minus = value.upper if value.lower is None else value.lower
+            found = _bounded(value.value, minus, value.upper)
+        # `_bounded` of a value is not None, which the type does not say.
+        return dict(zip(names, found)) | {  # ty: ignore[invalid-argument-type]
+            "inclination_source": LITERATURE.name,
+            "inclination_reference": paper.reference,
+        }
+    given = [
+        (item["inclination"], catalogue)
+        for catalogue, item in ((WATCHDOG, watchdog), (BLACKCAT, blackcat))
+        if item is not None and item["inclination"] is not None
+    ]
+    if not given:
+        return {}
+    found, catalogue = min(given, key=lambda f: _looseness(f[0]))
+    return dict(zip(names, found)) | {"inclination_source": catalogue}
+
+
+def _light(watchdog: dict | None, blackcat: dict | None) -> dict:
+    """WATCHDOG's mean luminosity, and BlackCAT's magnitudes and reddening."""
+    out: dict = {}
+    if watchdog is not None and watchdog["luminosity"]:
+        names = ("mean_luminosity", "mean_luminosity_lower", "mean_luminosity_upper")
+        out |= dict(zip(names, watchdog["luminosity"]))
+    if blackcat is None:
+        return out
+    for state in ("outburst", "quiescent"):
+        if found := blackcat[state]:
+            out |= {
+                f"{state}_mag": found["mag"],
+                f"{state}_mag_error": found["error"],
+                f"{state}_band": found["band"],
+            }
+    if reddening := blackcat["reddening"]:
+        out |= dict(zip(("reddening", "reddening_lower", "reddening_upper"), reddening))
+    return out
+
+
 def _name(source: str, row: dict) -> str:
     """The catalogue name: the popular one of a low-mass binary, else the
     SIMBAD main identifier, spelled as a star's."""
@@ -698,18 +977,24 @@ def _binary(
     watchdog: dict | None,
     blackcat: dict | None,
 ) -> XrayBinary:
-    papers = MEASUREMENTS.get((*CATALOGUES[source], row["Main_ID"]), ())
+    key = (*CATALOGUES[source], row["Main_ID"])
+    papers = MEASUREMENTS.get(key, ())
+    axis = AXES.get(key)
     compact = compact_object(source, row, watchdog, blackcat, papers)
     distance, catalogue = _distance(source, row, watchdog, blackcat)
     mass = _compact_mass(source, row, papers)
     spin = _number(row.get("Spin_period"))
+    period = _number(row.get("Period"))
+    period_error = _error(row.get("Period_err"))
     facts = {
         "kind": KIND.get(source),
         "donor_class": _donor_class(row.get("Class")),
         "donor_spectral_type": _text(row.get("Spectype")),
         "donor_mass": _number(row.get("Mo")),
-        "orbital_period": _number(row.get("Period")),
-        "orbital_period_error": _error(row.get("Period_err")),
+        "donor_mass_assumed": row.get("Mo_flag") == ASSUMED,
+        "orbital_period": period and period * PERIOD_DAYS[source],
+        "orbital_period_error": period_error and period_error * PERIOD_DAYS[source],
+        "orbital_period_assumed": row.get("Period_flag") == ASSUMED,
         "eccentricity": _number(row.get("Eccentricity")),
         "spin_period": spin,
         "spin_period_error": _error(row.get("Spin_period_err")) if spin else None,
@@ -724,6 +1009,12 @@ def _binary(
         **mass,
         "distance_catalogue": catalogue,
         "gaia_association": row.get("Gaia_flag"),
+        **_inclination(INCLINATIONS.get(key), watchdog, blackcat),
+        **_light(watchdog, blackcat),
+        "disk_axis": axis and axis.angle,
+        "disk_axis_error": axis and axis.error,
+        "disk_axis_kind": axis and axis.kind.value,
+        "disk_axis_references": axis and list(axis.references),
     }
     return XrayBinary(
         source=source,
@@ -736,7 +1027,13 @@ def _binary(
         distance=distance,
         facts=facts,
         donor_mass=facts["donor_mass"],
-        compact_mass=mass.get("compact_mass"),
+        compact_mass=_middle(
+            (
+                mass.get("compact_mass"),
+                mass.get("compact_mass_lower"),
+                mass.get("compact_mass_upper"),
+            )
+        ),
     )
 
 
@@ -851,9 +1148,29 @@ def read_xray_binaries(
         if found.compact.status:
             what += f", {found.compact.status}"
         counts[f"{source}: {what}"] += 1
+        if found.compact.kind == BLACK_HOLE:
+            counts[f"black holes with {_mass_kind(found)}"] += 1
         out.append(found)
+    keys = {(*CATALOGUES[item.source], item.main_id) for item in out}
+    lost = sorted({*MEASUREMENTS, *INCLINATIONS, *AXES} - keys)
+    if lost:
+        logger.info(
+            "x-ray binaries: %d binaries of the paper tables have no row: %s",
+            len(lost),
+            ", ".join(key[2] for key in lost),
+        )
     _log(counts)
     return XrayBinaries(out, counts)
+
+
+def _mass_kind(binary: XrayBinary) -> str:
+    if binary.mass_from_range:
+        return "the middle of a mass range"
+    if binary.compact_mass is not None:
+        return "a mass"
+    if binary.facts.get("compact_mass_lower") is not None:
+        return "only a mass limit"
+    return "no mass"
 
 
 def _log(counts: Counter) -> None:

@@ -1,19 +1,25 @@
-"""The masses of the compact objects of X-ray binaries, read from papers.
+"""The masses of the compact objects of X-ray binaries, and the inclinations
+of their orbits, read from papers.
 
-An entry is one X-ray binary, keyed by the catalogue and Main_ID of its row in
-Fortin's catalogues (`extrasolar.sources.xray_binaries`). It lists what each
-paper of REFERENCES finds of the compact object: a mass with its 1σ errors
-(`mass`), a range (`low` and `high`), or a lower limit (`low` alone, such as a
-mass function or M sin³ i). `compact` is False where a paper shows the
-companion to be a star, not a compact object: its mass is the star's. When
-the newest paper finds a star, the binary has no compact object.
+An entry is one X-ray binary, keyed by the catalogue and Main_ID of its row
+(`extrasolar.sources.xray_binaries`). MEASUREMENTS lists what each paper of
+REFERENCES finds of the compact object: a mass with its 1σ errors (`mass`), a
+range (`low` and `high`), or a lower limit (`low` alone, such as a mass
+function or M sin³ i). `compact` is False where a paper shows the companion
+to be a star, not a compact object: its mass is the star's. When the newest
+paper finds a star, the binary has no compact object.
 
 `says_black_hole` is the rule: a measurement over MIN_MASS confirms a black
 hole, and one under it disagrees. An entry is here when a paper gives a
 mass of the compact object, or disagrees with another source's. Each lists
-its papers oldest first. The research behind them
-is space-map-cache/compact-objects/bh-confirmations.tsv, with its notes: add
-an object there, then its entry here, citing the filed paper.
+its papers oldest first.
+
+INCLINATIONS has the inclination of the orbit that a paper gives, in deg: a
+value with its 1σ errors, or a range. It comes before the catalogues'.
+
+The research behind both is space-map-cache/compact-objects/bh-confirmations.tsv
+(`inclination_deg` for INCLINATIONS), with its notes: add an object or an
+inclination there, then its entry here, citing the filed paper.
 """
 
 from enum import StrEnum
@@ -25,6 +31,7 @@ from space_map_data.constants.stars.literature import Reference, StarKey
 
 LMXB_CATALOGUE = ("fortin-lmxb", "2024")
 HMXB_CATALOGUE = ("fortin-hmxb", "2023")
+BLACKCAT_CATALOGUE = ("blackcat", "2016")
 
 
 class Method(StrEnum):
@@ -48,6 +55,14 @@ class Measurement(NamedTuple):
     low: float | None = None
     high: float | None = None
     compact: bool = True
+
+
+class Inclination(NamedTuple):
+    reference: str
+    # Deg.
+    value: Value | None = None
+    low: float | None = None
+    high: float | None = None
 
 
 def says_black_hole(item: Measurement) -> bool | None:
@@ -317,4 +332,13 @@ MEASUREMENTS: dict[StarKey, tuple[Measurement, ...]] = {
         Measurement("gomez_2021", mass=Value(6.2, 0.9, 0.7)),
         Measurement("naze_2025", low=4.5, high=4.8, compact=False),
     ),
+}
+
+INCLINATIONS: dict[StarKey, Inclination] = {
+    # GRO J0422+32: from the depth of the Hα trough, as the paper's mass.
+    _lmxb("V* V518 Per"): Inclination("casares_2022", Value(55.6, 4.1)),
+    # The eclipse limits, with the disk out to its 3:1 resonance radius.
+    _lmxb("MAXI J1820+070"): Inclination("torres_2020", low=66.0, high=81.0),
+    # The H-band light curve with the donor's share of the light.
+    _lmxb("V* V404 Cyg"): Inclination("khargharia_2010", Value(67.0, 3.0, 1.0)),
 }

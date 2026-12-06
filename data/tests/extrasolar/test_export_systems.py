@@ -2,6 +2,7 @@
 the tier, the render tree and the planet files of systems."""
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pyarrow as pa
@@ -11,6 +12,7 @@ from space_map_data.download.providers.stars import el_badry, msc, wds
 from space_map_data.export.extrasolar import (
     build,
     citations,
+    disks,
     render,
     skycultures,
     system_index,
@@ -172,11 +174,11 @@ def _registry(path, systems=SYSTEMS, **kwargs):
 
 
 def _served(table: pa.Table) -> dict[int, dict]:
-    """System rows as the tiles serve them, by ID."""
+    """System rows as the tiles serve them, by ID, with no disk."""
     served = pa.table(
         {f.name: tiles.served_values(f, table[f.name]) for f in SYSTEM.schema}
     )
-    return {row["id"]: row for row in served.to_pylist()}
+    return {row["id"]: row | {"disk": None} for row in served.to_pylist()}
 
 
 def _registry_rows(root) -> dict[int, dict]:
@@ -464,13 +466,32 @@ XRAY_ROOT = Node(
     place=(274.39, -15.5, 4000.0),
     held={
         "A": Held("IGR J18175-1530 A"),
-        "B": Held("IGR J18175-1530 B", class_="black hole"),
+        "B": Held(
+            "IGR J18175-1530 B",
+            {
+                "mass": 6.0,
+                "mass_source": "watchdog",
+                "class_basis": "confirmed",
+                "assumed": ["mass"],
+            },
+            class_="black hole",
+            sources=("watchdog",),
+        ),
     },
 )
 DORMANT_AT, XRAY_AT = len(SYSTEMS), len(SYSTEMS) + 1
 XRAY_ROW = {
-    "kind": None,
+    "x_ray_binary_source": "watchdog",
+    "kind": "low-mass",
     "variability": "transient",
+    "orbital_period": 0.323,
+    "donor_mass": 0.34,
+    "inclination": 51.0,
+    "inclination_source": "watchdog",
+    "disk_axis": 160.3,
+    "disk_axis_error": 1.2,
+    "disk_axis_kind": "orbit",
+    "disk_axis_references": ["poutanen_2022"],
     "compact_type": "black hole",
     "compact_status": "confirmed",
     "compact_evidence": [
@@ -523,15 +544,66 @@ class TestRemnants:
         assert hole is not None and hole.metadata["class"] == "black hole"
         assert hole.metadata["system"] == root
 
+    def test_the_disk_of_the_x_ray_binarys_black_hole(self, exported):
+        built, reader, _ = exported
+        hole = reader.lookup(str(built.held[XRAY_AT, "B"]))
+        (disk,) = hole.rows["system"]["disk"]
+        assert (disk["state"], disk["inclination"]) == ("quiescent", 51.0)
+        assert disk["inner_radius"] == pytest.approx(1e3 * 6.0 * disks.RS_KM)
+        assert disk["outer_radius"] == pytest.approx(1.26e6, rel=0.01)
+        assert disk["position_angle"] == pytest.approx(70.3)
+        assert disk["position_angle_source"] == "orbit"
+        assert disk["inclination_source"] == "watchdog"
+        # The hole's mass is the middle of a range.
+        assert hole.rows["system"]["star"][0]["assumed"] == ["mass"]
+        assert disk["assumed"] == ["inner_radius", "outer_radius", "abs_mag"]
+        (cited,) = disk["references"]
+        assert cited["short"] == "Poutanen et al. 2022"
+        assert cited["url"] == "https://arxiv.org/abs/2109.07511"
+        types = {
+            c["name"]: c["type"] for c in reader.metadata["tables"]["system"]["columns"]
+        }
+        assert types["disk"] == types["disk.assumed"] == "list"
+        assert types["disk.state"] == types["disk.assumed.item"] == "dict"
+        assert types["disk.outer_radius"] == "float64"
+        donor = reader.lookup(str(built.held[XRAY_AT, "A"]))
+        root = reader.lookup(str(built.nodes[XRAY_AT]))
+        assert donor.rows["system"]["disk"] is None
+        assert root.rows["system"]["disk"] is None
+
     def test_the_dormant_black_hole(self, exported):
         built, reader, _ = exported
         found = reader.lookup(str(built.held[DORMANT_AT, "B"]))
         assert found is not None and found.metadata["class"] == "black hole"
+        assert found.rows["system"]["disk"] is None
         (values,) = found.rows["system"]["star"]
         (cited,) = values["references"]
         assert cited["short"] == "Casares et al. 2004"
         tree = reader.lookup(str(built.ids[10])).rows["system"]["tree"]
         assert [n["class"] for n in tree] == ["binary star", "star", "black hole"]
+
+    @pytest.mark.parametrize(
+        ("sources", "has_disk"), [("msc", False), ("watchdog", True)]
+    )
+    def test_a_black_hole_of_another_pair_than_the_x_ray_binary(
+        self, tmp_path, out, sources, has_disk
+    ):
+        """The point of an X-ray binary that holds another pair, such as a
+        Gaia orbit with a dark companion: its black hole has no disk, unless
+        it is the binary's."""
+        held = DORMANT.held["B"]
+        assert held.star is not None and DORMANT.point is not None
+        hole = replace(held, star={**held.star, "assumed": []}, sources=(sources,))
+        point = replace(DORMANT, held={**DORMANT.held, "B": hole})
+        built = _registry(
+            tmp_path / "reg",
+            systems=[*SYSTEMS, point],
+            xray_binaries={DORMANT.point: XRAY_ROW},
+        )
+        export_extrasolar(built.root, out, workers=1)
+        found = ExportReader(out / "v1" / "x").lookup(str(built.held[DORMANT_AT, "B"]))
+        assert found is not None
+        assert (found.rows["system"]["disk"] is not None) == has_disk
 
     def test_the_pulsar_and_the_white_dwarf(self, exported):
         built, reader, _ = exported
