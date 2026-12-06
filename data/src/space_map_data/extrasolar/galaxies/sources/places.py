@@ -98,12 +98,17 @@ class Places:
         if wrong.any():
             logger.warning(
                 "%s: %d rows sit far from where another catalogue and SIMBAD put"
-                " their PGC number, so they mint nothing: PGC %s",
+                " their PGC number, so they add nothing: PGC %s",
                 name,
                 int(wrong.sum()),
                 ", ".join(map(str, pgc[wrong][:20].tolist())),
             )
         return wrong
+
+    def numbers(self) -> np.ndarray:
+        """The PGC numbers that the catalogues give a place, sorted."""
+        given = [p.pgc for p in self._positions()]
+        return np.unique(np.concatenate([np.zeros(0, np.int64), *given]))
 
     def near_links(
         self,

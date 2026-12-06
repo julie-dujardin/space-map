@@ -199,6 +199,8 @@ SDSS_DR17 = "sdss-dr17"
 GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4, NED_LVS, DESI_DR1, SDSS_DR17)
 # The AllWISE W1 of survey galaxies that the other catalogues give none.
 ALLWISE = "allwise"
+# The g and r of the galaxies of the Siena Galaxy Atlas (`galaxies/sources/sga.py`).
+SGA_2020 = "sga-2020"
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
@@ -1496,10 +1498,12 @@ REDSHIFT = TableDef(
                 ("b", (HECATE,), ()),
             )
         ),
+        # The g and r of HECATE (SDSS) and DESI (Tractor) are of one survey
+        # source, which in a large galaxy is a part of it.
         ColumnGroup(
             "colour",
             _fields(pa.float32(), "g_mag", "r_mag"),
-            (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, HECATE, DESI_DR1),
+            (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, SGA_2020, HECATE, DESI_DR1),
         ),
         # HECATE gives the position angle, which the LVG lacks. An isophotal
         # diameter wins over a half-light one, which measures a smaller part

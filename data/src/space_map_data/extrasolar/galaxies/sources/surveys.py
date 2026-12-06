@@ -63,7 +63,7 @@ TRUE = ord("T")
 
 @dataclass(frozen=True)
 class FitsTable:
-    """The rows of the first table extension of a FITS file."""
+    """The rows of one table extension of a FITS file."""
 
     path: Path
     records: np.ndarray
@@ -73,12 +73,14 @@ class FitsTable:
     unread: frozenset[str]
 
     @classmethod
-    def open(cls, path: Path) -> FitsTable:
+    def open(cls, path: Path, extension: int | str = 1) -> FitsTable:
+        """The table of `extension`, by number or name."""
         with fits.open(path, memmap=False, lazy_load_hdus=True) as hdul:
-            columns = hdul[1].columns
-            count = hdul[1].header["NAXIS2"]
-            width = hdul[1].header["NAXIS1"]
-            offset = hdul.fileinfo(1)["datLoc"]
+            at = hdul.index_of(extension)
+            columns = hdul[at].columns
+            count = hdul[at].header["NAXIS2"]
+            width = hdul[at].header["NAXIS1"]
+            offset = hdul.fileinfo(at)["datLoc"]
         dtype = np.dtype(columns.dtype).newbyteorder(">")
         if dtype.itemsize != width:
             raise ValueError(
