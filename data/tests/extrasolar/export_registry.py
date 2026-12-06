@@ -1,6 +1,6 @@
 """A small registry with real Metadata, Point source, Binary orbit, System,
 Redshift, Population, Galaxy group, Pulsar timing, X-ray binary, White-dwarf
-fit and planets tables, written directly in the layout of
+fit, Extended and planets tables, written directly in the layout of
 `extrasolar.registry`."""
 
 import json
@@ -23,6 +23,7 @@ from space_map_data.extrasolar.registry import (
     MERGES_FILE,
     PLANETS,
     RETIRED,
+    XIDS,
     ingest_name,
     sort_by_cell,
 )
@@ -32,6 +33,8 @@ from space_map_data.extrasolar.tables import (
     ATNF_PSRCAT,
     BINARY_ORBIT,
     COSMICFLOWS_4_GROUPS,
+    EXTENDED,
+    EXTENDED_TABLE,
     GALAXY_CATALOGUE,
     GALAXY_GROUP,
     GALAXY_GROUP_TABLE,
@@ -207,6 +210,44 @@ def cluster(
     }
 
 
+def nebula(
+    ra: float,
+    dec: float,
+    distance: float | None,
+    *,
+    class_: str = "H II region",
+    axes: tuple[float, float] | None = None,
+    angle: float | None = None,
+    frew: tuple[float, float, float, float] | None = None,
+    parent: int | None = None,
+    xids: Sequence[tuple[str, str, str]] = (),
+) -> dict:
+    """An Extended row of a nebula of `class_` at an adopted `distance` (pc),
+    with its major and minor `axes` (arcsec), position `angle` (deg) and
+    Frew 2016's log H-alpha surface brightness with the axes (arcsec) and
+    E(B-V) it rests on, `frew`. `parent` is the index of its host galaxy,
+    `xids` its (catalogue, release, id) claims."""
+    major, minor = axes or (None, None)
+    surface, surface_major, surface_minor, ebv = frew or (None,) * 4
+    return {
+        "ra": ra,
+        "dec": dec,
+        "major_axis": major,
+        "minor_axis": minor,
+        "position_angle": angle,
+        "log_halpha_surface_brightness": surface,
+        "halpha_surface_major_axis": surface_major,
+        "halpha_surface_minor_axis": surface_minor,
+        "halpha_surface_ebv": ebv,
+        "adopted_distance": distance,
+        "adopted_distance_error": None if distance is None else 0.1 * distance,
+        "adopted_method": None if distance is None else "test",
+        "_parent": None if parent is None else ("galaxy", parent),
+        "_class": class_,
+        "_xids": xids,
+    }
+
+
 def group(ra: float, dec: float, distance: float) -> dict:
     """A Galaxy group row of Cosmicflows-4 at an adopted `distance` (pc)."""
     return {
@@ -358,11 +399,13 @@ class Built:
     nodes: list[int] = field(default_factory=list)
     # The ID of each held star, by node index and letter.
     held: dict[tuple[int, str], int] = field(default_factory=dict)
-    # The ID of each row of `galaxies`, `clusters`, `groups` and `pulsars`.
+    # The ID of each row of `galaxies`, `clusters`, `groups`, `pulsars` and
+    # `nebulae`.
     galaxies: list[int] = field(default_factory=list)
     clusters: list[int] = field(default_factory=list)
     groups: list[int] = field(default_factory=list)
     pulsars: list[int] = field(default_factory=list)
+    nebulae: list[int] = field(default_factory=list)
 
 
 def _primary(nodes: Sequence[Node], at: int) -> int | None:
@@ -587,6 +630,7 @@ def write_registry(
     pulsars: Sequence[dict] = (),
     xray_binaries: Mapping[int | tuple[str, int], dict] | None = None,
     white_dwarf_fits: Mapping[int, dict] | None = None,
+    nebulae: Sequence[dict] = (),
 ) -> Built:
     """Write a registry of one ingest. `aliases` are (loser, survivor) pairs of
     star indexes: the loser's ID is an alias and has no data rows. A `retired`
@@ -606,7 +650,8 @@ def write_registry(
     IDs of table 5, `groups` rows of `group` with IDs of table 6, and
     `pulsars` rows of `pulsar` with IDs of table 7. `xray_binaries` gives the
     X-ray binary row of a star index or ("node", n), `white_dwarf_fits` the
-    White-dwarf fit row of a star index."""
+    White-dwarf fit row of a star index. `nebulae` are rows of `nebula` with
+    IDs of table 10."""
     serials: dict[int, int] = defaultdict(int)
     minted = []
     for row in stars:
@@ -622,6 +667,7 @@ def write_registry(
             ("cluster", clusters, POPULATION_TABLE),
             ("group", groups, GALAXY_GROUP_TABLE),
             ("pulsar", pulsars, PULSAR_TABLE),
+            ("nebula", nebulae, EXTENDED_TABLE),
         )
     }
     galaxy_ids = deep_ids["galaxy"]
@@ -656,6 +702,14 @@ def write_registry(
     segment = root / "registry" / "segments" / ingest_name(1)
     for region, part in by_region(id_table).items():
         write_parquet(part, region_file(segment / "ids", region))
+    claims = [
+        {"catalogue": c, "release": r, "catalogue_id": i, "id": id_, "ingest": 1}
+        for id_, row in zip(deep_ids["nebula"], nebulae)
+        for c, r, i in row["_xids"]
+    ]
+    if claims:
+        for region, part in by_region(pa.Table.from_pylist(claims, XIDS)).items():
+            write_parquet(part, region_file(segment / "xids", region))
     if alias_map:
         write_parquet(
             pa.table(
@@ -810,6 +864,7 @@ def write_registry(
         ("cluster", clusters, POPULATION_TABLE, "star cluster"),
         ("group", groups, GALAXY_GROUP_TABLE, "galaxy group"),
         ("pulsar", pulsars, PULSAR_TABLE, "pulsar"),
+        ("nebula", nebulae, EXTENDED_TABLE, "nebula"),
     ):
         for at, (id_, row) in enumerate(zip(deep_ids[kind], rows)):
             meta_rows.append(
@@ -821,6 +876,10 @@ def write_registry(
                     "class_source": None,
                     "cross_ids": [
                         {"catalogue": kind, "release": "test", "catalogue_id": str(at)},
+                        *(
+                            {"catalogue": c, "release": r, "catalogue_id": i}
+                            for c, r, i in row.get("_xids", ())
+                        ),
                         *(
                             [
                                 {
@@ -883,6 +942,7 @@ def write_registry(
         (GALAXY_GROUP, groups, deep_ids["group"]),
         (PULSAR_TIMING, pulsars, deep_ids["pulsar"]),
         *((table, list(by_id.values()), list(by_id)) for table, by_id in extra.items()),
+        (EXTENDED, nebulae, deep_ids["nebula"]),
     ):
         if rows:
             tables[table.slug] = pa.Table.from_pylist(
@@ -985,6 +1045,7 @@ def write_registry(
         deep_ids["cluster"],
         deep_ids["group"],
         deep_ids["pulsar"],
+        deep_ids["nebula"],
     )
 
 

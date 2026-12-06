@@ -19,6 +19,7 @@ from space_map_data.export.extrasolar import (
     census,
     container,
     galaxy_tree,
+    nebulae,
     population,
     radius,
     render,
@@ -40,6 +41,7 @@ from space_map_data.extrasolar.sky import propagate
 from space_map_data.extrasolar.sources.gaia import MAX_RUWE
 from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.tables import (
+    EXTENDED,
     GALAXY_GROUP,
     METADATA,
     POINT_SOURCE,
@@ -58,6 +60,7 @@ from tests.extrasolar.export_registry import (
     Held,
     Node,
     galaxy,
+    nebula,
     planet,
     random_stars,
     star,
@@ -274,6 +277,7 @@ class TestExport:
             "pulsar-timing",
             "x-ray-binary",
             "white-dwarf-fit",
+            "extended",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -499,11 +503,12 @@ class TestExport:
         assert tokens["tables"]["metadata"]["token"] == first["tokens"]["metadata"]
 
     def test_only_the_tiles_read_every_column(self, tmp_path, out, monkeypatch):
-        # A system, so that the readers of System rows run.
+        # A system and a nebula, so that the readers of their rows run.
         built = write_registry(
             tmp_path / "reg",
             random_stars(30, seed=15),
             systems=[Node((("star", 0, "A"), ("star", 1, "B")))],
+            nebulae=[nebula(83.6, 22.0, 2000.0)],
         )
         reads = set()
         real = Registry.read_table
@@ -522,6 +527,10 @@ class TestExport:
             ("point-source", tiles.FAMILY_COLUMNS),
             ("point-source", render.COLUMNS),
             ("population", tuple(population.COLUMNS)),
+            ("extended", tuple(nebulae.COLUMNS)),
+            ("extended", ("id", *nebulae.CITED_COLUMNS)),
+            ("metadata", ("id", *population.METADATA_COLUMNS)),
+            ("metadata", ("id", *nebulae.METADATA)),
             ("binary-orbit", ("id",)),
             ("binary-orbit", None),
             ("binary-orbit", placement.ORBIT_PARALLAX_COLUMNS),
@@ -544,6 +553,7 @@ class TestExport:
                     PULSAR_TIMING,
                     X_RAY_BINARY,
                     WHITE_DWARF_FIT,
+                    EXTENDED,
                 )
                 for columns in (("id",), None)
             ),
@@ -1302,14 +1312,14 @@ class TestRenderScratch:
                 np.save(path, np.full(1, region + 1, dtype))
             np.save(render.scratch_file(scratch, region, "node"), np.zeros(1, np.int32))
             render.split_region(
-                render.SplitJob(scratch, region, (0, 1), render.BATCH_ARRAYS)
+                render.SplitJob(scratch, region, (0, 1), render.MW.arrays)
             )
         open_files = []
         real = render.node_payloads
 
-        def node_payloads(tree, node, rows):
+        def node_payloads(tree, node, rows, names):
             open_files.append(len(os.listdir("/proc/self/fd")))
-            return real(tree, node, rows)
+            return real(tree, node, rows, names)
 
         monkeypatch.setattr(render, "node_payloads", node_payloads)
         node = render.Node("r", 0, (0.0, 0.0, 0.0), render.MW.half_size, rows=regions)

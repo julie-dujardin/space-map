@@ -11,6 +11,7 @@ from space_map_data.export.extrasolar.build import (
     CREDITS,
     FAMILIES_FILE,
     export_extrasolar,
+    nebula_credits,
 )
 from space_map_data.export.extrasolar.planets import read_planets
 from space_map_data.export.extrasolar.reader import ExportReader
@@ -28,6 +29,7 @@ from tests.extrasolar.export_registry import (
     cluster,
     galaxy,
     group,
+    nebula,
     planet,
     star,
     write_registry,
@@ -37,8 +39,8 @@ from tests.extrasolar.export_registry import (
 def _registry(root, held: bool = False) -> Built:
     """A Gaia and Hipparcos star with a Gaia orbit, a Gaia star named from
     Wikidata, a SIMBAD star that is a point of two stars, the resolved pair
-    of the first two, a planet of the first, a galaxy, a star cluster and a
-    group of galaxies. With `held`, the two stars of the point are held
+    of the first two, a planet of the first, a galaxy, a star cluster, a
+    group of galaxies and a nebula. With `held`, the two stars of the point are held
     stars."""
 
     def names(_systems, meta):
@@ -67,6 +69,7 @@ def _registry(root, held: bool = False) -> Built:
         galaxies=[galaxy(266.4, -29.0)],
         clusters=[cluster(56.75, 24.1, 136.0)],
         groups=[group(11.0, 41.0, 760_000.0)],
+        nebulae=[nebula(83.8, -5.4, 410.0, axes=(600.0, 400.0))],
     )
 
 
@@ -112,6 +115,7 @@ class TestCensus:
             "galaxy": 1,
             "star_cluster": 1,
             "galaxy_group": 1,
+            "nebula": 1,
         }
 
     def test_a_galaxy_is_fed_by_the_papers_of_its_list(self, objects):
@@ -144,6 +148,7 @@ class TestCensus:
             "galaxy": 1,
             "star_cluster": 1,
             "galaxy_group": 1,
+            "nebula": 1,
         }
         assert counted.rows["system", "star"] == 1
         assert counted.objects["star"]["sources"]["star-systems"] == 1
@@ -163,6 +168,7 @@ class TestServedCensus:
             "galaxy": 1,
             "star_cluster": 1,
             "galaxy_group": 1,
+            "nebula": 1,
         }
         assert objects["star"]["sources"]["gaia-dr4"] == 2
         files = [
@@ -182,24 +188,30 @@ class TestServedCensus:
                 p.stat().st_size for p in (root / name).rglob("*") if p.is_file()
             )
 
-        # The pair and the point: two System rows, two of seven live IDs, the index.
+        # The pair and the point: two System rows, two of eight live IDs, the index.
         assert objects["star_system"]["size_bytes"] == pytest.approx(
-            tree("system") + tree("metadata") * 2 / 7 + tree("systems"), abs=1
+            tree("system") + tree("metadata") * 2 / 8 + tree("systems"), abs=1
         )
-        # The galaxy: one Redshift row, one of seven live IDs, the galaxy tree.
+        # The galaxy: one Redshift row, one of eight live IDs, the galaxy tree.
         assert objects["galaxy"]["size_bytes"] == pytest.approx(
-            tree("redshift") + tree("metadata") / 7 + tree("gx"), abs=1
+            tree("redshift") + tree("metadata") / 8 + tree("gx"), abs=1
         )
-        # The cluster: one Population row, one of seven live IDs, its rows of `mw`.
+        # The cluster: one Population row, one of eight live IDs, its rows of
+        # `mw`, whose directory also holds the nebula tree.
+        stars = tree("mw/node") + tree("mw/id")
         drawn = report["render"]
         share = drawn["rendered: star_cluster"] / (
             drawn["rendered: star"] + drawn["rendered: star_cluster"]
         )
         assert objects["star_cluster"]["size_bytes"] == pytest.approx(
-            tree("population") + tree("metadata") / 7 + tree("mw") * share, abs=1
+            tree("population") + tree("metadata") / 8 + stars * share, abs=1
+        )
+        # The nebula: one Extended row, one of eight live IDs, the nebula tree.
+        assert objects["nebula"]["size_bytes"] == pytest.approx(
+            tree("extended") + tree("metadata") / 8 + tree("mw/nebula"), abs=1
         )
         assert objects["galaxy_group"]["size_bytes"] == pytest.approx(
-            tree("galaxy-group") + tree("metadata") / 7, abs=1
+            tree("galaxy-group") + tree("metadata") / 8, abs=1
         )
 
 
@@ -224,7 +236,7 @@ class TestCreditKinds:
         assert census.kinds(_COUNTED, ["tempel-2017"]) == []
 
     def test_every_credit_names_its_sources_or_its_kinds(self):
-        for credit in (*CREDITS, *planets.CREDITS):
+        for credit in (*CREDITS, *planets.CREDITS, *nebula_credits()):
             assert ("sources" in credit) != ("objects" in credit), credit["name"]
 
     def test_the_credits_cover_the_sources_that_a_table_can_name(self):
@@ -240,7 +252,7 @@ class TestCreditKinds:
         named = (named | {IAU_NAMES}) - {None, WIKIDATA_CATALOGUE_NUMBER}
         credited = {
             source
-            for credit in (*CREDITS, *planets.CREDITS)
+            for credit in (*CREDITS, *planets.CREDITS, *nebula_credits())
             for source in credit.get("sources", ())
         }
         assert credited == named
@@ -270,6 +282,10 @@ class TestCreditKinds:
         # No row of the registry is from the DESI catalogue.
         assert served["DESI Data Release 1 redshift catalogue"] == []
         assert served[planets.CREDITS[0]["name"]] == ["planet"]
+        # SNRcat only links a remnant to its pulsar: no group of Extended
+        # names it.
+        (snrcat,) = (c for c in credits if c.get("key") == "snrcat")
+        assert snrcat["objects"] == ["nebula"]
 
 
 class TestServedCreditKind:

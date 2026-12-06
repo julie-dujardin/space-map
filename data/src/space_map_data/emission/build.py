@@ -2,7 +2,9 @@
 reads it, so a step can run again alone.
 
     local     McCallum's cube on the level 2 box, both tiers, bare
-    regions   the far H II regions and their light through the nest
+    regions   the far H II regions, their light through the nest and the ID of the
+              nebula of each, read from the registry after the extrasolar export
+              of its ingest
     sun       the bare cube's projection from the Sun through the nest
     scale     the factor per sightline, the scaled cube
     scatter   the mean intensity of the glow's light, for scattered starlight
@@ -33,14 +35,17 @@ from space_map_data.emission import (
     sky,
     sources,
 )
-from space_map_data.export.extrasolar.build import served
+from space_map_data.export.extrasolar.build import Layout, served
 from space_map_data.export.swap import ExportRefused
+from space_map_data.extrasolar.nebulae import wise
+from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.store import write_json
 from space_map_data.galaxy import build as model_build
 from space_map_data.galaxy import volumes
 from space_map_data.galaxy.light import StoredLight
 from space_map_data.glow import sky_map
-from space_map_data.utils.paths import CACHE_DIR, TILES_DIR
+from space_map_data.skycultures.resolve import registry_ids
+from space_map_data.utils.paths import CACHE_DIR, REGISTRY_ROOT, TILES_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -108,10 +113,43 @@ def _served(root: Path = TILES_DIR):
         return sky_map.load_nest("high", root), StoredFar.load(root, "high")
 
 
+def nebula_ids(
+    names: list[str], registry_root: Path = REGISTRY_ROOT
+) -> tuple[np.ndarray, int]:
+    """The Extended ID of the nebula of each WISE name, 0 for none
+    (`extrasolar/nebulae/wise.py`), and the registry ingest they are from."""
+    catalogue = (wise.SOURCE.catalogue, wise.SOURCE.release)
+    with Registry(registry_root).reader() as registry:
+        found = registry_ids(registry, catalogue, set(names))
+        ingest = registry.last_ingest
+    return np.array([found.get(name, 0) for name in names], np.int64), ingest
+
+
+def served_ingest(root: Path = TILES_DIR) -> int | None:
+    """The registry ingest of the served extrasolar export, None for none.
+    Read with no lock, as `nest_token`: the glow export holds the export lock."""
+    path = Layout(root).live / "metadata.json"
+    if not path.exists():
+        return None
+    return json.loads(path.read_text())["registry"]["ingest"]
+
+
+def _check_ingest(found: int, step: str, root: Path = TILES_DIR) -> None:
+    """Refuse nebula IDs of another registry ingest than the served export's."""
+    live = served_ingest(root)
+    if found != live:
+        raise StaleEmission(
+            f"the region IDs are from registry ingest {found}, the served "
+            f"extrasolar export from {live}: run {step} after that export"
+        )
+
+
 def build_regions(out: Path, workers: int) -> None:
-    """The far regions, the column from the Sun to each, and their sky from the Sun."""
-    wise = file_digest(sources.WISE_FILE)
+    """The far regions, the column from the Sun to each, their sky from the Sun,
+    and the ID of the nebula of each."""
+    wise_digest = file_digest(sources.WISE_FILE)
     found, summary = regions.load()
+    ids, ingest = nebula_ids(found.names)
     nest, far = _served()
     column = project.column_to(nest, far, found.position)
     seen = found.halpha_erg_s * 10.0 ** (-0.4 * lines.K_LINE["halpha"] * column)
@@ -119,6 +157,7 @@ def build_regions(out: Path, workers: int) -> None:
     np.savez(
         out / REGIONS_DATA,
         names=np.array(found.names),
+        id=ids,
         position=found.position,
         sigma_pc=found.sigma_pc,
         rate=found.rate,
@@ -132,7 +171,13 @@ def build_regions(out: Path, workers: int) -> None:
     write_json(
         out / REGIONS_FILE,
         summary
-        | {"nest": nest.token, "wise": wise, "data": file_digest(out / REGIONS_DATA)},
+        | {
+            "nebulae": int((ids > 0).sum()),
+            "registry": ingest,
+            "nest": nest.token,
+            "wise": wise_digest,
+            "data": file_digest(out / REGIONS_DATA),
+        },
     )
 
 
@@ -141,6 +186,7 @@ def read_regions(out: Path) -> dict[str, np.ndarray]:
     _check(record, "data", file_digest(out / REGIONS_DATA), "regions")
     _check(record, "nest", nest_token(), "regions")
     _check(record, "wise", file_digest(sources.WISE_FILE), "regions")
+    _check_ingest(record["registry"], "regions")
     with np.load(out / REGIONS_DATA) as data:
         return dict(data)
 
@@ -332,7 +378,7 @@ def build_scatter(out: Path, workers: int) -> None:
 
 
 ENCODING_FILE = "encoding.json"
-REGION_COLUMNS = ("x", "y", "z", "sigma_pc", "light", "source")
+REGION_COLUMNS = ("x", "y", "z", "sigma_pc", "light", "source", "id")
 
 
 def halpha_name(tier: str) -> str:
@@ -403,6 +449,7 @@ def write_encoding(
         sigma_pc=found["sigma_pc"].astype(np.float32),
         light=found["display"].astype(np.float32),
         source=found["source"].astype(np.uint8),
+        id=found["id"].astype(np.int64),
     )
     names = [halpha_name(t) for t in TIERS] + [j_bits_name(t) for t in TIERS]
     names.append(REGIONS_TABLE)
@@ -414,6 +461,7 @@ def write_encoding(
             "light": scatter_record["light"],
             "sources": {
                 "wise": regions_record["wise"],
+                "registry": regions_record["registry"],
                 "finkbeiner": scale_record["finkbeiner"],
             },
             "lines": {
@@ -451,8 +499,9 @@ def read_encoding(
 ) -> dict:
     """The encoding. It refuses files it does not list, an emission made on another
     nest or model build (H-alpha is scaled through that dust, and the scattered
-    light is defined against that light and dust), and one made from a WISE
-    catalogue or a Finkbeiner map that has changed since."""
+    light is defined against that light and dust), one made from a WISE
+    catalogue or a Finkbeiner map that has changed since, and one whose region
+    IDs are from another registry ingest than the served extrasolar export."""
     raw = json.loads((out / ENCODING_FILE).read_text())
     for name, digest in raw["digests"].items():
         if file_digest(out / name) != digest:
@@ -468,4 +517,5 @@ def read_encoding(
     found = raw["sources"]
     _check(found, "wise", file_digest(sources.WISE_FILE), "regions scale encode")
     _check(found, "finkbeiner", file_digest(sources.FINKBEINER_FILE), "scale encode")
+    _check_ingest(found["registry"], "regions scale encode", root)
     return raw

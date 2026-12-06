@@ -158,6 +158,7 @@ class TestGalaxyTables:
             "pulsar-timing": 7,
             "x-ray-binary": 8,
             "white-dwarf-fit": 9,
+            "extended": 10,
         }
 
     def test_adopted_distance_columns(self):

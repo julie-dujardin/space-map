@@ -132,18 +132,24 @@ def test_the_power_law_index_of_a_known_sample():
     assert n == 20_000
 
 
+INGEST = 5
+
+
 @pytest.fixture
 def source_files(tmp_path, monkeypatch):
-    """The WISE catalogue and Finkbeiner's map as small files."""
+    """The WISE catalogue and Finkbeiner's map as small files, and the registry
+    ingest of a served extrasolar export."""
     for name, attribute in (
         ("wise.csv", "WISE_FILE"),
         ("fink.fits", "FINKBEINER_FILE"),
     ):
         (tmp_path / name).write_text(name)
         monkeypatch.setattr(sources, attribute, tmp_path / name)
+    monkeypatch.setattr(build, "served_ingest", lambda root=None: INGEST)
     return {
         "wise": file_digest(sources.WISE_FILE),
         "finkbeiner": file_digest(sources.FINKBEINER_FILE),
+        "registry": INGEST,
     }
 
 
@@ -190,6 +196,11 @@ class TestRefusals:
         with pytest.raises(build.StaleEmission, match=name):
             build.read_encoding(built)
 
+    def test_region_ids_of_another_ingest_are_refused(self, built, monkeypatch):
+        monkeypatch.setattr(build, "served_ingest", lambda root=None: INGEST + 1)
+        with pytest.raises(build.StaleEmission, match="registry ingest 5"):
+            build.read_encoding(built)
+
     def test_the_glow_export_leaves_out_an_emission_without_a_model(
         self, built, caplog
     ):
@@ -210,7 +221,12 @@ class TestStepRefusals:
         regions = file_digest(tmp_path / build.REGIONS_DATA)
         (tmp_path / build.REGIONS_FILE).write_text(
             json.dumps(
-                {"nest": "nest-a", "wise": source_files["wise"], "data": regions}
+                {
+                    "nest": "nest-a",
+                    "wise": source_files["wise"],
+                    "data": regions,
+                    "registry": INGEST,
+                }
             )
         )
         for tier in build.TIERS:
@@ -233,6 +249,13 @@ class TestStepRefusals:
     def test_regions_of_a_changed_catalogue_are_refused(self, stepped):
         sources.WISE_FILE.write_text("V3.1")
         with pytest.raises(build.StaleEmission, match="wise"):
+            build.read_regions(stepped)
+
+    def test_regions_before_the_export_of_their_ingest_are_refused(
+        self, stepped, monkeypatch
+    ):
+        monkeypatch.setattr(build, "served_ingest", lambda root=None: None)
+        with pytest.raises(build.StaleEmission, match="after that export"):
             build.read_regions(stepped)
 
     def test_a_scale_of_other_regions_is_refused(self, stepped):

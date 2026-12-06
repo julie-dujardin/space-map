@@ -1,5 +1,6 @@
 """Object entries of the extrasolar objects with a Wikidata item or a value
-from a paper: stars, star systems and galaxies, and planets with an item.
+from a paper: stars, star systems, galaxies and nebulae, and planets with an
+item.
 
 They live in the object bundles, under `x-<id>` like the `/x/<id>` pages and
 `x-<host>-b-<n>` like the `/x/<host>/b/<n>` ones, so these pages read their
@@ -11,13 +12,14 @@ record tiles and the planet files of the extrasolar export hold the values,
 under their own terms. A galaxy of the galaxy list also has the values of the
 list that no table holds (`facts`), each with its work.
 
-The registry's Metadata rows say which stars, systems and galaxies have an
-entry (`object`), and give their English name, class, QID and literature or
-galaxy key. Of the literature or galaxy keys of an ID, it keeps the one that
-its table holds (`_current`). A node of a star system, a resolved system or a
-point that holds several stars, takes its class as its type, as a planet host
-does in search. A galaxy has the type `galaxy`. A planet has an entry when its
-planets table row has a Wikidata QID among its cross ids.
+The registry's Metadata rows say which stars, systems, galaxies and nebulae
+have an entry (`object`), and give their English name, class, QID and
+literature or galaxy key. Of the literature or galaxy keys of an ID, it keeps
+the one that its table holds (`_current`). A node of a star system, a
+resolved system or a point that holds several stars, takes its class as its
+type, as a planet host does in search. A galaxy has the type `galaxy`, a
+nebula `nebula`. A planet has an entry when its planets table row has a
+Wikidata QID among its cross ids.
 """
 
 import gzip
@@ -104,6 +106,7 @@ from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
 from space_map_data.extrasolar.tables import (
+    EXTENDED_TABLE,
     GALAXY_GROUP_TABLE,
     METADATA,
     POINT_SOURCE,
@@ -121,6 +124,7 @@ SYSTEM_TYPES = {cls: cls.replace(" ", "_") for cls in NODE_CLASSES}
 GALAXY_TYPE = "galaxy"
 STAR_CLUSTER_TYPE = "star_cluster"
 GALAXY_GROUP_TYPE = "galaxy_group"
+NEBULA_TYPE = "nebula"
 # The type of an entry whose class is no star's.
 BLACK_HOLE_TYPE = "black_hole"
 _TYPES = {**SYSTEM_TYPES, galaxies.CLASS: GALAXY_TYPE, BLACK_HOLE: BLACK_HOLE_TYPE}
@@ -128,6 +132,7 @@ _TYPES = {**SYSTEM_TYPES, galaxies.CLASS: GALAXY_TYPE, BLACK_HOLE: BLACK_HOLE_TY
 _TABLE_TYPES = {
     POPULATION_TABLE: STAR_CLUSTER_TYPE,
     GALAXY_GROUP_TABLE: GALAXY_GROUP_TYPE,
+    EXTENDED_TABLE: NEBULA_TYPE,
 }
 # The key of the claim that names the IAU constellation of an object.
 CONSTELLATION_CLAIM = "iau_constellation"
@@ -177,7 +182,7 @@ class StarObject:
     # The key of the star in the literature table.
     literature: StarKey | None = None
     # The entry's type: a star, the class of a node of a star system, a
-    # galaxy, a star cluster or a group of galaxies.
+    # galaxy, a star cluster, a group of galaxies or a nebula.
     object_type: str = TYPE
     # True when its name is the IAU proper name.
     iau_named: bool = False
@@ -876,6 +881,7 @@ def star_entries(
         GALAXY_TYPE: "Galaxy",
         STAR_CLUSTER_TYPE: "Star cluster",
         GALAXY_GROUP_TYPE: "Galaxy group",
+        NEBULA_TYPE: "Nebula",
     }
     by_label: dict[str, list[str]] = {"Star": []}
     for star in stars:

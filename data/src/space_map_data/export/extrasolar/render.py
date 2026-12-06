@@ -3,18 +3,20 @@
 A render tree is an octree by visibility range (`TreeShape`). The root is a
 cube centred near the solar system barycentre, `half_size` from its centre to
 each face. Positions are in ICRS equatorial axes from the barycentre: x to RA
-0° Dec 0°, y to RA 90° Dec 0°, z to Dec +90°. A node keeps the NODE_ROWS
+0° Dec 0°, y to RA 90° Dec 0°, z to Dec +90°. A node keeps the `node_rows`
 objects with the largest visibility range of the objects in its box that no
 ancestor keeps, and passes the rest to its eight children. Ties go by the
 order of the rows (cell, then ID). The `mw` tree is in parsecs. The galaxy
-tree (`galaxy_tree.py`) uses the same code in megaparsecs.
+tree (`galaxy_tree.py`) uses the same code in megaparsecs, and so do the
+nebula trees (`nebulae.py`), with columns of their own.
 
 A node is named "r" for the root, and a child adds its octant digit k to the
 name of its parent: bit 0 of k is set when the child is on the +x side of the
 centre, bit 1 the +y side, bit 2 the +z side. A node file lists which children
 exist and the largest visibility range in each child's subtree, which is the
 largest in the child itself. A row's place is a float32 offset from a point
-of its node (`offsets_origin`).
+of its node (`offsets_origin`). A tree whose ID files have a `name` column
+gives each row the name that its region's scratch names file holds.
 
 The visibility range of a light source is the distance at which its apparent
 magnitude reaches the tree's limit (RANGE_LIMIT_MAG for `mw`). The rows of a
@@ -52,6 +54,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
 from space_map_data.export.extrasolar import container, population
 from space_map_data.export.extrasolar.census import STAR, STAR_CLUSTER
@@ -73,9 +76,23 @@ OFFSETS_FROM_CENTRE = "centre"
 OFFSETS_FROM_NEAREST = "nearest-to-origin"
 
 
+NODE_ROWS = 10_000
+NODE_COLUMNS = (
+    ("x", "float32"),
+    ("y", "float32"),
+    ("z", "float32"),
+    ("range", "float32"),
+    ("mag", "float32"),
+    ("colour", "float32"),
+    ("class", "uint8"),
+    ("size", "float32"),
+)
+ID_COLUMNS = (("id", "id"),)
+
+
 @dataclass(frozen=True)
 class TreeShape:
-    """The name, root and depth of a render tree."""
+    """The name, root, depth and columns of a render tree."""
 
     name: str
     # From the root's centre to each face, in the tree's unit.
@@ -90,6 +107,25 @@ class TreeShape:
     # distance at which its shape spans `shape_pixel` (rad), 0 for none.
     shape_columns: tuple[tuple[str, str], ...] = ()
     shape_pixel: float = 0.0
+    # None: NODE_ROWS, read when the tree builds.
+    rows_per_node: int | None = None
+    # The columns of the node files and of the ID files: name, container type.
+    columns: tuple[tuple[str, str], ...] = NODE_COLUMNS
+    id_columns: tuple[tuple[str, str], ...] = ID_COLUMNS
+
+    @property
+    def node_rows(self) -> int:
+        """The rows that a node keeps."""
+        return NODE_ROWS if self.rows_per_node is None else self.rows_per_node
+
+    @property
+    def arrays(self) -> tuple[str, ...]:
+        """The scratch arrays of a row that the node, ID and shape files take."""
+        return (
+            "id",
+            *(name for name, _ in self.columns),
+            *(name for name, _ in self.shape_columns),
+        )
 
 
 def offsets_origin(
@@ -121,7 +157,6 @@ def offset_centre(half_size: float, step: float) -> tuple[float, float, float]:
 
 
 MW = TreeShape("mw", float(2**18), offset_centre(float(2**18), 2**-8), 21)
-NODE_ROWS = 10_000
 # Naked-eye limit for a dark sky. A client that draws fainter stars scales
 # every range by 10^((its limit - RANGE_LIMIT_MAG) / 5).
 RANGE_LIMIT_MAG = 6.5
@@ -280,21 +315,10 @@ ROW_ARRAYS = {
     "colour": np.float32,
     "class": np.uint8,
     "size": np.float32,
+    "minor": np.float32,
+    "angle": np.float32,
     "key": np.uint64,
 }
-# The row arrays of a batch file. Only `assign` reads the key.
-BATCH_ARRAYS = tuple(name for name in ROW_ARRAYS if name != "key")
-NODE_COLUMNS = (
-    ("x", "float32"),
-    ("y", "float32"),
-    ("z", "float32"),
-    ("range", "float32"),
-    ("mag", "float32"),
-    ("colour", "float32"),
-    ("class", "uint8"),
-    ("size", "float32"),
-)
-ID_COLUMNS = (("id", "id"),)
 
 
 def node_path(tree: TreeShape, name: str) -> str:
@@ -307,11 +331,6 @@ def ids_path(tree: TreeShape, name: str) -> str:
 
 def shape_path(tree: TreeShape, name: str) -> str:
     return f"{tree.name}/shape/{name}.bin.gz"
-
-
-def batch_arrays(tree: TreeShape) -> tuple[str, ...]:
-    """The row arrays of a batch file of the tree."""
-    return BATCH_ARRAYS + tuple(name for name, _ in tree.shape_columns)
 
 
 def bp_rp_from_v_i(v_i: np.ndarray) -> np.ndarray:
@@ -564,6 +583,25 @@ def scratch_file(scratch: Path, region: int, name: str) -> Path:
     return scratch / "rows" / f"{region:03d}.{name}.npy"
 
 
+def save_rows(scratch: Path, region: int, rows: dict[str, np.ndarray]) -> None:
+    for name, values in rows.items():
+        path = scratch_file(scratch, region, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(path, np.ascontiguousarray(values, ROW_ARRAYS[name]))
+
+
+def names_file(scratch: Path, region: int) -> Path:
+    """The IDs and names of a region's rows, for a tree with a `name` ID
+    column."""
+    return scratch / "rows" / f"{region:03d}.names.parquet"
+
+
+def save_names(scratch: Path, region: int, ids: np.ndarray, names: pa.Array) -> None:
+    path = names_file(scratch, region)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.table({"id": pa.array(ids, pa.int64()), "name": names}), path)
+
+
 @dataclass(frozen=True)
 class RowsJob:
     registry: Registry
@@ -596,10 +634,7 @@ def region_rows(job: RowsJob) -> tuple[int, Counter]:
     found, cluster_counts = cluster_rows(clusters.filter(pa.array(~other)))
     counts.update(cluster_counts)
     rows = {name: np.concatenate([rows[name], found[name]]) for name in rows}
-    for name, values in rows.items():
-        path = scratch_file(job.scratch, job.region, name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(path, np.ascontiguousarray(values, ROW_ARRAYS[name]))
+    save_rows(job.scratch, job.region, rows)
     return job.region, counts
 
 
@@ -688,14 +723,15 @@ def assign(
         index = len(nodes)
         nodes.append(node)
         weights = prio[lo:hi]
-        if n <= NODE_ROWS or depth == levels:
+        quota = tree.node_rows
+        if n <= quota or depth == levels:
             take = free
-            if n > NODE_ROWS:
+            if n > quota:
                 full += 1
         else:
             candidates = weights[free]
-            candidates.partition(n - NODE_ROWS)
-            take = free & (weights >= candidates[n - NODE_ROWS])
+            candidates.partition(n - quota)
+            take = free & (weights >= candidates[n - quota])
             del candidates
         segment[take] = index
         kept = weights[take]
@@ -739,7 +775,7 @@ def assign(
             tree.name,
             full,
             levels,
-            NODE_ROWS,
+            tree.node_rows,
         )
     out = np.empty(count, np.int32)
     out[order] = node_of
@@ -800,32 +836,27 @@ class BatchJob:
 
 
 def node_payloads(
-    tree: TreeShape, node: Node, rows: dict[str, np.ndarray]
+    tree: TreeShape, node: Node, rows: dict[str, np.ndarray], names: dict[int, str]
 ) -> dict[str, bytes]:
-    """The files of one node by path: node, IDs, and shapes when it has one."""
+    """The files of one node by path: node, IDs, and shapes when it has one.
+    `names` gives the name of a row by ID, for a tree with a `name` ID column."""
     origin = offsets_origin(tree, node.centre, node.half)
-    values = {
-        "x": (rows["x"] - origin[0]).astype(np.float32),
-        "y": (rows["y"] - origin[1]).astype(np.float32),
-        "z": (rows["z"] - origin[2]).astype(np.float32),
-        "range": rows["range"],
-        "mag": rows["mag"],
-        "colour": rows["colour"],
-        "class": rows["class"],
-        "size": rows["size"],
-    }
+    values = {name: pa.array(rows[name]) for name in tree.arrays}
+    for axis, name in enumerate("xyz"):
+        values[name] = pa.array((rows[name] - origin[axis]).astype(np.float32))
+    if ("name", "string") in tree.id_columns:
+        values["name"] = pa.array(
+            [names.get(id_) for id_ in rows["id"].tolist()], pa.string()
+        )
     n = len(rows["id"])
-    columns = [
-        Column(name, kind, pa.array(values[name])) for name, kind in NODE_COLUMNS
-    ]
+    columns = [Column(name, kind, values[name]) for name, kind in tree.columns]
+    ids = [Column(name, kind, values[name]) for name, kind in tree.id_columns]
     shapes = bool(tree.shape_columns)
     out = {
         node_path(tree, node.name): container.encode(
             container.KIND_NODE, n, columns, node.info(shapes)
         ),
-        ids_path(tree, node.name): container.encode(
-            container.KIND_IDS, n, [Column("id", "id", pa.array(rows["id"]))]
-        ),
+        ids_path(tree, node.name): container.encode(container.KIND_IDS, n, ids),
     }
     if node.shape_range > 0:
         out[shape_path(tree, node.name)] = container.encode(
@@ -847,12 +878,19 @@ def _load(path: Path) -> dict[str, np.ndarray]:
 def build_batch(job: BatchJob) -> list[Written]:
     """Write the files of one batch of nodes."""
     pieces = sorted((job.scratch / "batch" / f"{job.batch:04d}").glob("*.npz"))
+    names: dict[int, str] = {}
+    if ("name", "string") in job.tree.id_columns:
+        for piece in pieces:
+            table = pq.read_table(names_file(job.scratch, int(piece.stem)))
+            names.update(
+                zip(table["id"].to_pylist(), table["name"].to_pylist(), strict=True)
+            )
     # A batch has a piece per region, so each file closes after its read.
     loaded = [_load(path) for path in pieces]
     # pop frees the arrays of a piece once the batch holds them.
     rows = {
         name: np.concatenate([piece.pop(name) for piece in loaded])
-        for name in ("node", *batch_arrays(job.tree))
+        for name in ("node", *job.tree.arrays)
     }
     # In a node, the largest range first.
     order = np.lexsort((rows["id"], -rows["range"], rows["node"]))
@@ -867,6 +905,6 @@ def build_batch(job: BatchJob) -> list[Written]:
             raise RuntimeError(
                 f"node {node.name}: {len(part['id'])} rows, not {node.rows}"
             )
-        for path, payload in node_payloads(job.tree, node, part).items():
+        for path, payload in node_payloads(job.tree, node, part, names).items():
             files.append(container.write(job.out, path, payload))
     return files

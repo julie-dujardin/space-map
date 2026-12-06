@@ -1,19 +1,20 @@
-"""The galaxy and star-cluster passes of the star ingest and their tree.
+"""The galaxy, star-cluster and nebula passes of the star ingest and their
+tree.
 
 `prepare` runs before the Gaia passes. It reads SIMBAD's identifiers of the
 names that the catalogues and the Wikidata items give, once for each set of
-SIMBAD families, matches the star clusters of all catalogues and links the
-rows of each catalogue. The centres of the galaxy rows are the nuclei, so
-that the Gaia rows at a centre never stage. A row that SIMBAD calls a star,
-or that sits far from its PGC number, is no galaxy row and so no centre. The
-surveys' rows stay on disk until their pass reads them (`RegionBatches`);
-their centres come from the surveys' index.
+SIMBAD families, matches the star clusters and the nebulae of all
+catalogues and links the rows of each catalogue. The centres of the galaxy
+rows are the nuclei, so that the Gaia rows at a centre never stage. A row
+that SIMBAD calls a star, or that sits far from its PGC number, is no galaxy
+row and so no centre. The surveys' rows stay on disk until their pass reads
+them (`RegionBatches`); their centres come from the surveys' index.
 `add_passes` runs the passes of `catalogues()` after the galaxy list, in
 their order, then the list's values of catalogued galaxies, and adds the tree
 extension. The galaxy list gives the parents of its galaxies first, and the
-star clusters' member stars come after the catalogues' own parents. The
-Wikidata rows of the galaxies and clusters go into the Wikidata pass, which
-runs later.
+star clusters' member stars and the parts of nebulae come after the
+catalogues' own parents. The Wikidata rows of the galaxies and clusters go
+into the Wikidata pass, which runs later.
 """
 
 import logging
@@ -71,6 +72,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     cmb_redshifts,
     parent_links,
 )
+from space_map_data.extrasolar.nebulae import ingest as nebula_ingest
 from space_map_data.extrasolar.report import Tally
 from space_map_data.extrasolar.sources import galaxies as galaxy_list
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
@@ -147,6 +149,7 @@ def catalogues() -> tuple[Catalogue, ...]:
         *superclusters.superclusters(),
         tully.AssociationCatalogue(membership),
         *cluster_ingest.catalogues(),
+        *nebula_ingest.catalogues(),
         Allwise(),
         Salo(places=places),
         kinematics.de_blok(places),
@@ -213,6 +216,7 @@ def prepare(
         for family in families
     }
     cluster_ingest.match(found, read)
+    nebula_ingest.match(found, read)
     batches: list[list[pa.Table] | RegionBatches] = []
     given_redshifts: set[int] = set()
     for catalogue in found:
@@ -391,6 +395,7 @@ def add_passes(
         parents += catalogue.parents()
     galaxy_list.add_claims(run, prepared.claims, complete)
     parents += cluster_ingest.member_parents(found)
+    parents += nebula_ingest.part_parents(found)
     (home,) = [key for key, galaxy in GALAXIES.items() if galaxy.holds_sun]
     tree = GalaxyTreeExtension(
         (GALAXY_LIST, *(catalogue.source for catalogue in found)),
@@ -398,6 +403,7 @@ def add_passes(
         systems,
         (GALAXY_LIST.catalogue, GALAXY_LIST.release, home),
         prepared.nuclei.counts,
+        links=nebula_ingest.links(found),
     )
     run.extend(tree)
     return tree

@@ -16,6 +16,15 @@ class TestLines:
         assert lines.K_EMISSION[1] == lines.K_EMISSION[2] == lines.K_LINE["hbeta"]
         assert lines.K_LINE["nii_6584"] < lines.K_EMISSION[0] < lines.K_LINE["nii_6548"]
 
+    def test_the_table_gives_each_line_a_colour_and_a_k(self):
+        table = lines.line_table()
+        assert set(table) >= {"halpha", "nii_6584", "hbeta", "sii_6716", "sii_6731"}
+        assert table["halpha"]["rgb"] == [1.0, 0.0, 0.0]
+        assert table["sii_6716"]["rgb"] == [1.0, 0.0, 0.0]
+        assert table["hbeta"]["rgb"] == pytest.approx(lines.HBETA_RGB, abs=1e-6)
+        assert table["sii_6731"]["k"] == lines.K_LINE["sii_6731"]
+        assert all(set(table) >= set(r) for r in (lines.RATIO, lines.K_LINE))
+
     def test_the_colour_sums_to_one(self):
         assert lines.COLOUR.sum() == pytest.approx(1.0)
 

@@ -1175,8 +1175,9 @@ The global entry holds:
 - `id`, `type` (`star`; `binary_star` or `multiple_star` for a node of a star
   system whose Metadata class is `binary star` or `multiple star`;
   `black_hole` for the class `black hole`; `galaxy`;
-  `star_cluster` for an ID of Population and `galaxy_group` for one of
-  Galaxy group ([extrasolar.md](extrasolar.md)); or `exoplanet`), `name` (a star or a galaxy: the name of its Metadata row; a planet: its
+  `star_cluster` for an ID of Population, `galaxy_group` for one of
+  Galaxy group and `nebula` for one of Extended ([extrasolar.md](extrasolar.md));
+  or `exoplanet`), `name` (a star or a galaxy: the name of its Metadata row; a planet: its
   global name, see "Names", as in its system file) and `cross_refs.wikidata_qid` when it has an
   item;
 - `sitelinks_count`, the item's sitelinks on all Wikimedia projects, as for a

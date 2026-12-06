@@ -36,6 +36,7 @@ from space_map_data.export.extrasolar import (
     disks,
     radius,
     render,
+    shapes,
 )
 from space_map_data.export.extrasolar.container import Column, Written
 from space_map_data.extrasolar import families, surface
@@ -47,6 +48,7 @@ from space_map_data.extrasolar.sky import REGION_LEVEL, REGION_SHIFT, region_of
 from space_map_data.extrasolar.store import region_file, with_computed
 from space_map_data.extrasolar.systems.assemble import HELD, NODE_CLASSES
 from space_map_data.extrasolar.tables import (
+    EXTENDED,
     GALAXY_GROUP,
     METADATA,
     POINT_SOURCE,
@@ -73,10 +75,10 @@ ROOTS = 12
 # 40 B. So the median tiles are about 92 kB, 73 kB, 34 kB, 51 kB and, at most,
 # 60 kB. The Binary orbit and System rows are sparse on the sky, and at these
 # counts their largest tiles, 111 kB and 124 kB, stay under the largest Point
-# source tile. The Redshift, Population and Galaxy group tables hold too few
-# rows to measure, so they take the count of System, and so does White-dwarf
-# fit, which no export has measured yet. Every table needs an entry: the
-# export leaves out no table.
+# source tile. The Redshift, Population, Galaxy group and Extended tables hold
+# too few rows to measure, so they take the count of System, and so does
+# White-dwarf fit, which no export has measured yet. Every table needs an
+# entry: the export leaves out no table.
 MAX_ROWS = {
     METADATA.slug: 7_500,
     "point-source": 900,
@@ -88,6 +90,7 @@ MAX_ROWS = {
     "pulsar-timing": 1_500,
     "x-ray-binary": 1_500,
     WHITE_DWARF_FIT.slug: 1_500,
+    "extended": 1_500,
     INTERIOR.slug: 1_500,
 }
 # String columns with few distinct values, besides the group source columns.
@@ -182,6 +185,7 @@ COMPUTED = {
     METADATA.slug: (*families.FIELDS, *radius.FIELDS),
     POINT_SOURCE.slug: surface.FIELDS,
     SYSTEM.slug: (disks.FIELD,),
+    EXTENDED.slug: shapes.FIELDS,
 }
 _ID = pa.field("id", pa.int64())
 # The source of an X-ray binary row, which its compact object's System

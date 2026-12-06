@@ -37,6 +37,7 @@ import fcntl
 import json
 import logging
 import multiprocessing
+import re
 import shutil
 import time
 from collections import Counter
@@ -69,8 +70,10 @@ from space_map_data.export.extrasolar import (
     census,
     container,
     galaxy_tree,
+    nebulae,
     planets,
     render,
+    shapes,
     skycultures,
     system_index,
     systems,
@@ -92,28 +95,39 @@ from space_map_data.extrasolar import surface
 from space_map_data.extrasolar.galaxies import images
 from space_map_data.extrasolar.interiors import schema as interior_schema
 from space_map_data.extrasolar.interiors import table as interiors
+from space_map_data.extrasolar.nebulae.shapes import build as shape_build
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sky import GAIA_EPOCH, REGION_COUNT, REGION_SHIFT
 from space_map_data.extrasolar.sources import xray_binaries
 from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
 from space_map_data.extrasolar.tables import (
     ABELL,
+    ACKER_1992,
     ALLWISE,
+    BARNARD,
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
     BICA_2008,
     BICA_2020,
     BOLOGNA,
+    BOZZETTO_2017,
+    CEDERBLAD,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
     DE_BLOK_2008,
+    DENG_2026,
     DESI_DR1,
+    DOBASHI,
     EINASTO_2001,
     ERASS1,
+    EXTENDED,
+    FREW_2016,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
+    GREEN,
     HARRIS,
+    HASH,
     HECATE,
     HUNT_REFFERT_CLUSTERS,
     KOURKCHI_TULLY_2017,
@@ -121,6 +135,9 @@ from space_map_data.extrasolar.tables import (
     LVDB,
     LVDB_CLUSTERS,
     LVG,
+    LYNDS_BRIGHT,
+    LYNDS_DARK,
+    MAGGI_2019,
     MCXC_II,
     METADATA,
     MOCADB,
@@ -128,23 +145,36 @@ from space_map_data.extrasolar.tables import (
     MSCC_CLUSTERS,
     NED_LVS,
     OH_2015,
+    OPENNGC_PARTS,
     POINT_SOURCE,
     POPULATION,
     PSZ2,
     QUINTANA,
+    RANASINGHE_LEAHY_2022,
+    RCW,
     REDSHIFT,
+    REID_2019,
+    REIPURTH,
     SALO_2015,
     SDSS_DR17,
     SGA_2020,
+    SHARPLESS,
+    SHEN_2025,
     SSCC,
     TABLES,
     TEMPEL_2017,
     TULLY_2015,
+    TYLENDA_2003,
     UCC,
+    VAN_DEN_BERGH,
     VINCENT_2024,
+    WANG_2025,
     WHITE_DWARF_FIT,
     WHITE_DWARF_SPECTRA,
+    WISE_HII,
     WRIGHT,
+    ZUCKER_2019,
+    ZUCKER_2020,
     TableDef,
 )
 from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN, UNDECIDED
@@ -198,10 +228,11 @@ DISTRIBUTION = skycultures.combined(
     *xray_binaries.TIERS,
     *(_REMNANT_TIERS[name] for name in WHITE_DWARF_SPECTRA),
 )
-# The catalogue of each source of the galaxy tables: its entry in the galaxy,
-# galaxy-structure or star-cluster manifest, or the AllWISE provider. The tier of a source is the
-# `distribution` of its catalogue (GALAXY_CATALOGUE_TIERS). The galaxy list
-# holds values of papers, so it is open.
+# The catalogue of each source of the galaxy, star-cluster and nebula tables:
+# its entry in the galaxy, galaxy-structure, star-cluster or nebula manifest, or
+# the AllWISE provider. The tier of a source is the `distribution` of its
+# catalogue (GALAXY_CATALOGUE_TIERS). The galaxy list holds values of papers,
+# so it is open.
 GALAXY_SOURCE_CATALOGUES = {
     LVDB: "lvdb",
     LVG: "lvg",
@@ -240,6 +271,31 @@ GALAXY_SOURCE_CATALOGUES = {
     BICA_2020: "bica-2020",
     BICA_2008: "bica-2008",
     BOLOGNA: "bologna-rbc-v5",
+    HASH: "hash",
+    GREEN: "green-2024",
+    WISE_HII: "wise-hii",
+    WANG_2025: "wang-2025",
+    VAN_DEN_BERGH: "van-den-bergh-1966",
+    REIPURTH: "reipurth-1999",
+    SHARPLESS: "sharpless-1959",
+    RCW: "rcw-1960",
+    LYNDS_BRIGHT: "lynds-bright-1965",
+    CEDERBLAD: "cederblad-1946",
+    LYNDS_DARK: "lynds-dark-1962",
+    BARNARD: "barnard-1927",
+    DOBASHI: "dobashi-2005",
+    BOZZETTO_2017: "bozzetto-2017",
+    MAGGI_2019: "maggi-2019",
+    OPENNGC_PARTS: "openngc",
+    REID_2019: "reid-2019",
+    SHEN_2025: "shen-2025",
+    RANASINGHE_LEAHY_2022: "ranasinghe-leahy-2022",
+    ZUCKER_2020: "zucker-2020",
+    ZUCKER_2019: "zucker-2019",
+    FREW_2016: "frew-2016",
+    DENG_2026: "deng-2026",
+    TYLENDA_2003: "tylenda-2003",
+    ACKER_1992: "acker-1992",
 }
 # The flow model gives the redshift distance of each table.
 FLOW_CATALOGUE = "2mpp"
@@ -249,16 +305,28 @@ DISTANCE_INPUTS = {
     REDSHIFT.slug: (GALAXY_GROUP,),
     POPULATION.slug: (REDSHIFT, GALAXY_GROUP),
     GALAXY_GROUP.slug: (REDSHIFT,),
+    EXTENDED.slug: (REDSHIFT, GALAXY_GROUP),
 }
+GAIA_CATALOGUE = "gaia-dr4"
+# The catalogues that feed a table outside its groups: the links of Extended
+# (`nebulae/distances.py`), and the Gaia parallaxes of its linked stars, which
+# give adopted distances.
+OTHER_INPUTS = {EXTENDED.slug: ("chornay-walton-2021", "snrcat", GAIA_CATALOGUE)}
 
+
+# A manifest `license` that opens with a licence, and the acknowledgement it
+# asks for.
+_LICENCE = re.compile(r"^(?:GPL-\d\.\d|CC0 1\.0|CC BY(?:-[A-Z]+)* \d\.\d)")
+_ACKNOWLEDGEMENT = re.compile(r'acknowledgement: "([^"]+)"')
 
 GALAXY_CATALOGUE_TIERS = {
     **{
         c.key: c.distribution
-        for group in ("galaxies", "galaxy-structure", "star-clusters")
+        for group in ("galaxies", "galaxy-structure", "star-clusters", "nebulae")
         for c in load_catalogues(group)
     },
     "allwise": allwise.DISTRIBUTION,
+    GAIA_CATALOGUE: NON_COMMERCIAL,
 }
 
 
@@ -282,7 +350,8 @@ def source_tier(table: TableDef) -> str:
         for s in set(group.sources) - {d.place for d in group.demoted}
     }
     keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources - papers}
-    tiers = [_catalogue_tier(key) for key in sorted({*keys, FLOW_CATALOGUE})]
+    keys |= {FLOW_CATALOGUE, *OTHER_INPUTS.get(table.slug, ())}
+    tiers = [_catalogue_tier(key) for key in sorted(keys)]
     return skycultures.combined(OPEN, *tiers)
 
 
@@ -292,7 +361,9 @@ INTERIOR_DISTRIBUTION = skycultures.combined(DISTRIBUTION, interior_schema.DISTR
 WHITE_DWARF_FIT_DISTRIBUTION = skycultures.combined(
     DISTRIBUTION, _REMNANT_TIERS[VINCENT_2024]
 )
-GALAXY_TABLES = {table.slug: table for table in (REDSHIFT, POPULATION, GALAXY_GROUP)}
+GALAXY_TABLES = {
+    table.slug: table for table in (REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED)
+}
 
 
 def table_distribution(slug: str) -> str:
@@ -306,6 +377,66 @@ def table_distribution(slug: str) -> str:
     if slug in GALAXY_TABLES:
         return source_tier(GALAXY_TABLES[slug])
     return DISTRIBUTION
+
+
+# A rebuilt shape's own kind is `rebuilt-from-paper`.
+MEASURED_SHAPE = "measured"
+
+
+def shape_distribution(shape_files: shapes.Result) -> str:
+    """The shape files take Extended's tier, as their scale is its adopted
+    distance, and that of each measured shape's catalogue. A shape rebuilt
+    from the numbers a paper prints is open, as the galaxy list is."""
+    measured = [
+        _catalogue_tier(source)
+        for source, kind in shape_files.sources.items()
+        if kind == MEASURED_SHAPE
+    ]
+    return skycultures.combined(table_distribution(EXTENDED.slug), *measured)
+
+
+OPENNGC_KEY = GALAXY_SOURCE_CATALOGUES[OPENNGC_PARTS]
+
+
+def nebula_credits() -> list[dict]:
+    """The credits of the catalogues that Extended reads: OpenNGC's, and each
+    nebula catalogue's from its manifest entry, with its authors and year as
+    organisation, as for a paper. `key` is the value of the catalogue in the
+    `*_source` columns. A CDS catalogue links its VizieR page: CDS's terms
+    page is the same for all of them. A catalogue of Extended's groups names
+    its `sources`; one that only links a nebula to its distance serves the
+    nebulae (`OTHER_INPUTS`)."""
+    sources = {s for group in EXTENDED.groups for s in group.sources}
+    keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources}
+    keys |= set(OTHER_INPUTS[EXTENDED.slug]) - {GAIA_CATALOGUE}
+
+    def credited(key: str) -> dict:
+        own = tuple(sorted(s for s in sources if GALAXY_SOURCE_CATALOGUES[s] == key))
+        return {"sources": own} if own else {"objects": [census.NEBULA]}
+
+    out = []
+    if OPENNGC_KEY in keys:
+        out.append({**skycultures.OPENNGC, "key": OPENNGC_KEY, **credited(OPENNGC_KEY)})
+    for c in load_catalogues("nebulae"):
+        if c.key not in keys:
+            continue
+        entry = {
+            **credited(c.key),
+            "key": c.key,
+            "name": c.title,
+            "kind": CATALOGUE,
+            "organisation": shapes.authors_year(c.reference),
+            "source": c.terms_url
+            if c.cds is None
+            else f"https://cdsarc.cds.unistra.fr/viz-bin/cat/{c.cds.catalogue}",
+            "citation": c.reference,
+        }
+        if licence := _LICENCE.match(c.license):
+            entry["license"] = licence[0]
+        if thanks := _ACKNOWLEDGEMENT.search(" ".join(c.license.split())):
+            entry["attribution"] = thanks[1]
+        out.append(entry)
+    return out
 
 
 def galaxy_tree_distribution() -> str:
@@ -1525,8 +1656,7 @@ def _build_tree[J](
 
     groups = render.batches(nodes) if nodes else []
     edges = tuple([group.start for group in groups] + [len(nodes)])
-    arrays = render.batch_arrays(tree)
-    split_jobs = [render.SplitJob(scratch, r, edges, arrays) for r in regions]
+    split_jobs = [render.SplitJob(scratch, r, edges, tree.arrays) for r in regions]
     _run(workers, render.split_region, split_jobs, f"{tree.name} batches")
     batch_jobs = [
         render.BatchJob(
@@ -1584,7 +1714,8 @@ def _sizes(files: list[Written]) -> dict:
 class TreeInfo:
     """What `metadata.json` says of a tree beside its shape and nodes."""
 
-    range_limit_mag: float
+    # None for a tree whose ranges a client does not scale.
+    range_limit_mag: float | None
     units: str
     frame: str
     classes: dict[str, int]
@@ -1612,9 +1743,22 @@ def galaxy_tree_info() -> TreeInfo:
     )
 
 
+def nebula_tree_info(tree: render.TreeShape) -> TreeInfo:
+    """A nebula tree places the rows of Extended. Its ranges are distances."""
+    units = galaxy_tree.UNITS if tree is nebulae.GX_TREE else "pc"
+    frame = galaxy_tree.FRAME if tree is nebulae.GX_TREE else FRAME
+    return TreeInfo(
+        None,
+        units,
+        frame,
+        dict(nebulae.CLASS_NAMES),
+        table_distribution(EXTENDED.slug),
+    )
+
+
 def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> dict:
     tree, nodes = result.tree, result.nodes
-    return {
+    entry = {
         "token": tokens[tree.name],
         "root": render.node_path(tree, "r"),
         "node": render.node_path(tree, "{name}"),
@@ -1622,7 +1766,7 @@ def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> d
         "centre": list(tree.centre),
         "half_size": tree.half_size,
         "offsets": tree.offsets,
-        "node_rows": render.NODE_ROWS,
+        "node_rows": tree.node_rows,
         "range_limit_mag": info.range_limit_mag,
         "units": info.units,
         "frame": info.frame,
@@ -1630,12 +1774,13 @@ def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> d
         "nodes": len(nodes),
         "depth": max((node.depth for node in nodes), default=0),
         "rows": sum(node.rows for node in nodes),
-        "columns": [{"name": name, "type": kind} for name, kind in render.NODE_COLUMNS],
-        "id_columns": [
-            {"name": name, "type": kind} for name, kind in render.ID_COLUMNS
-        ],
+        "columns": [{"name": name, "type": kind} for name, kind in tree.columns],
+        "id_columns": [{"name": name, "type": kind} for name, kind in tree.id_columns],
         "distribution": info.distribution,
     } | _shape_entry(tree)
+    if info.range_limit_mag is None:
+        del entry["range_limit_mag"]
+    return entry
 
 
 def _shape_entry(tree: render.TreeShape) -> dict:
@@ -1666,9 +1811,11 @@ def _image_entry(maps: dict[str, np.ndarray]) -> dict:
     }
 
 
-def _tree_bytes(mw: TreeResult, galaxies: TreeResult) -> Counter[str]:
+def _tree_bytes(
+    mw: TreeResult, galaxies: TreeResult, nebula_trees: list[TreeResult]
+) -> Counter[str]:
     """The bytes of the trees by census kind. A tree splits by its rows of
-    each class."""
+    each class. The nebula trees hold nebulae only."""
     out: Counter[str] = Counter()
     for result, classes in ((mw, render.CLASSES), (galaxies, galaxy_tree.CLASSES)):
         size = sum(f.size for f in result.files)
@@ -1676,6 +1823,7 @@ def _tree_bytes(mw: TreeResult, galaxies: TreeResult) -> Counter[str]:
         for kind, n in rows.items():
             if n:
                 out[kind] += round(size * n / sum(rows.values()))
+    out[census.NEBULA] += sum(f.size for r in nebula_trees for f in r.files)
     return out
 
 
@@ -1695,6 +1843,7 @@ def _metadata(
     family_counts: np.ndarray,
     mw: TreeResult,
     galaxies: TreeResult,
+    nebula_trees: list[TreeResult],
     tokens: dict[str, str],
     cultures: skycultures.Result | None,
     planet_files: planets.Result | None,
@@ -1704,6 +1853,7 @@ def _metadata(
     interior_credits: list[dict],
     home: int | None,
     maps: dict[str, np.ndarray],
+    shape_files: shapes.Result,
 ) -> dict:
     tables_out = {}
     for result in tables_built:
@@ -1726,6 +1876,10 @@ def _metadata(
         trees[galaxy_tree.TREE.name] = _tree_entry(
             galaxies, tokens, galaxy_tree_info()
         ) | _image_entry(maps)
+    for result in nebula_trees:
+        if result.nodes:
+            info = nebula_tree_info(result.tree)
+            trees[result.tree.name] = _tree_entry(result, tokens, info)
     metadata = {
         "format": container.VERSION,
         "exported": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -1745,7 +1899,8 @@ def _metadata(
         "objects": census.with_bytes(
             counted,
             {r.slug: sum(f.size for f in r.files) for r in tables_built},
-            _tree_bytes(mw, galaxies),
+            _tree_bytes(mw, galaxies, nebula_trees)
+            + Counter({census.NEBULA: shape_files.entry["bytes"]}),
             0 if planet_files is None else sum(f.size for f in planet_files.files),
             index_bytes,
         ),
@@ -1753,7 +1908,14 @@ def _metadata(
             *CREDITS,
             # The Interior table is the stars'.
             *({**credit, "objects": [census.STAR]} for credit in interior_credits),
+            *nebula_credits(),
+            # The shapes and the works of their light are the nebulae's.
+            *({**credit, "objects": [census.NEBULA]} for credit in shape_files.credits),
         ],
+        shapes.SECTION: {
+            **shape_files.entry,
+            "distribution": shape_distribution(shape_files),
+        },
     }
     # A page of a star finds the galaxy above it here: no row names it.
     if home is not None:
@@ -1791,6 +1953,8 @@ class Built:
     tables: list[TableResult]
     tree: TreeResult
     galaxies: TreeResult
+    nebula_trees: list[TreeResult]
+    shape_files: list[Written]
     cultures: skycultures.Result | None
     planet_files: planets.Result | None
     tokens: dict[str, str]
@@ -1853,6 +2017,12 @@ def _export(
         interior_dir = layout.scratch / interior_schema.SLUG
         surface_dir = layout.scratch / surface.SCRATCH
         families_dir = layout.scratch / interiors.FAMILIES_SCRATCH
+        shape_dir = layout.scratch / shapes.SECTION
+        shape_files = shapes.build(
+            registry, layout.staging, shape_dir, shape_build.fitted(catalogued=True)
+        )
+        for reason, count in sorted(shape_files.counts.items()):
+            logger.info("shapes: %s %d", reason, count)
         interior_counts = interiors.write_rows(
             registry,
             interior_dir,
@@ -1870,7 +2040,7 @@ def _export(
             refs,
             listed.ids,
             {interior_schema.SLUG: interior_dir},
-            {POINT_SOURCE.slug: surface_dir},
+            {POINT_SOURCE.slug: surface_dir, EXTENDED.slug: shape_dir},
             families_dir,
         )
         del refs
@@ -1912,6 +2082,25 @@ def _export(
             galaxy_jobs,
             [galaxy_rows.get(job.region, 0) for job in galaxy_jobs],
         )
+        nebula_rows = registry.table_rows(EXTENDED.slug)
+        nebula_trees = []
+        for nebula_tree in (nebulae.MW_TREE, nebulae.GX_TREE):
+            nebula_scratch = layout.scratch / nebula_tree.name
+            nebula_jobs = [
+                nebulae.RowsJob(registry, region, nebula_scratch, home, nebula_tree)
+                for region in sorted(registry.table_regions(EXTENDED.slug))
+            ]
+            nebula_trees.append(
+                _build_tree(
+                    layout,
+                    workers,
+                    nebula_tree,
+                    nebula_scratch,
+                    nebulae.region_rows,
+                    nebula_jobs,
+                    [nebula_rows.get(job.region, 0) for job in nebula_jobs],
+                )
+            )
         wikidata = WikidataEntityCache()
         planet_files = planets.build(
             registry,
@@ -1937,7 +2126,7 @@ def _export(
                 "census: %s %d, %d sources", kind, entry["count"], len(entry["sources"])
             )
         cultures = skycultures.build(
-            registry, layout.staging, wikidata, hidden, cultures_dir
+            registry, layout.staging, wikidata, hidden, home, cultures_dir
         )
         index_file, index_entry = system_index.write(listed, names, layout.staging)
         logger.info(
@@ -1948,7 +2137,10 @@ def _export(
         groups = {result.slug: result.files for result in built}
         groups[render.MW.name] = tree.files
         groups[galaxy_tree.TREE.name] = galaxies.files
+        for result in nebula_trees:
+            groups[result.tree.name] = result.files
         tokens = _patch(layout.staging, groups, workers)
+        tokens[shapes.SECTION] = shape_files.entry["token"]
         if cultures is not None:
             tokens[skycultures.TABLE] = cultures.entry["token"]
         if planet_files is not None:
@@ -1960,6 +2152,7 @@ def _export(
             family_stars.counts,
             tree,
             galaxies,
+            nebula_trees,
             tokens,
             cultures,
             planet_files,
@@ -1969,6 +2162,7 @@ def _export(
             interiors.credits(interior_counts),
             home,
             maps,
+            shape_files,
         )
         (layout.staging / METADATA_FILE).write_text(
             json.dumps(metadata, indent=1) + "\n"
@@ -1986,6 +2180,8 @@ def _export(
         built,
         tree,
         galaxies,
+        nebula_trees,
+        shape_files.files,
         cultures,
         planet_files,
         tokens,
@@ -2051,6 +2247,15 @@ def export_extrasolar(
                 sorted(Counter(node.depth for node in galaxies.nodes).items())
             ),
         },
+        "nebula_trees": {
+            r.tree.name: {
+                "nodes": _sizes([f for f in r.files if "/node/" in f.path]),
+                "ids": _sizes([f for f in r.files if "/id/" in f.path]),
+                "render": dict(r.counts),
+                "depths": dict(sorted(Counter(n.depth for n in r.nodes).items())),
+            }
+            for r in result.nebula_trees
+        },
     }
     culture_files = [] if cultures is None else cultures.files
     report["skycultures"] = _sizes(culture_files)
@@ -2074,6 +2279,8 @@ def export_extrasolar(
         sum(len(r.files) for r in built)
         + len(tree.files)
         + len(galaxies.files)
+        + sum(len(r.files) for r in result.nebula_trees)
+        + len(result.shape_files)
         + len(culture_files)
         + len(planet_files)
         # METADATA_FILE, FAMILIES_FILE and the system index.
@@ -2083,6 +2290,8 @@ def export_extrasolar(
         sum(f.size for r in built for f in r.files)
         + sum(f.size for f in tree.files)
         + sum(f.size for f in galaxies.files)
+        + sum(f.size for r in result.nebula_trees for f in r.files)
+        + sum(f.size for f in result.shape_files)
         + sum(f.size for f in culture_files)
         + sum(f.size for f in planet_files)
         + result.index_file.size

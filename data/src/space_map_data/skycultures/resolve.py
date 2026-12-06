@@ -6,13 +6,15 @@ object's HIP number, so that it meets the same star as Stellarium's figures.
 Else it goes through its Gaia DR3 number, its HD number (the registry's
 hd/1949 claims, from Hipparcos), or the HIP number of the star system that
 holds it: SIMBAD often puts the number of a double star on the system and not
-on its components. Deep-sky objects and the bodies of the solar system have
-no extrasolar ID yet.
+on its components. A deep-sky object has the ID of the nebula that links its
+SIMBAD object (`nebula_ids`). Other deep-sky objects and the bodies of the
+solar system have no extrasolar ID yet.
 
 A resolved object becomes its ID. An unresolved one becomes
 {"ref": <as published>, "reason": <one of REASONS>} with the designation of a
 deep-sky object, for a SIMBAD identifier the object that SIMBAD gives, and
-`place`, its `deep_sky.Place` as a dict, when a catalogue positions it.
+`place`, its `deep_sky.Place` as a dict without its oid, when a catalogue
+positions it.
 """
 
 import csv
@@ -23,13 +25,17 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from space_map_data.extrasolar.galaxies.idents import NEBULA_FAMILIES
+from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.tables import EXTENDED_TABLE
 from space_map_data.skycultures.deep_sky import Place
 from space_map_data.skycultures.refs import Kind, Ref
 
 logger = logging.getLogger(__name__)
 
 HIP, GAIA, HD = ("hip", "2007"), ("gaia", "dr3"), ("hd", "1949")
+SIMBAD_OID = ("simbad", "oid")
 
 MATCHED = "matched"
 NOT_IN_REGISTRY = "not-in-registry"
@@ -42,7 +48,7 @@ UNKNOWN = "unknown-designation"
 REASONS = {
     NOT_IN_REGISTRY: "a HIP, Gaia DR3 or HD number with no live ID in the registry",
     COMPONENT: "a component letter after a HIP number other than A",
-    DEEP_SKY: "a deep-sky object; the registry has none yet",
+    DEEP_SKY: "a deep-sky object that no nebula of the registry links",
     SOLAR_SYSTEM: "the Sun, the Moon or a planet",
     NOT_IN_SIMBAD: "SIMBAD has no object with this identifier",
     NO_STAR_NUMBER: "a SIMBAD star with no HIP, Gaia DR3 or HD number",
@@ -52,6 +58,7 @@ REASONS = {
 PLACEABLE = frozenset({DEEP_SKY, UNKNOWN})
 # How a SIMBAD identifier reached its ID.
 VIA_HIP, VIA_GAIA, VIA_HD, VIA_PARENT = "hip", "gaia", "hd", "parent-hip"
+VIA_NEBULA = "nebula"
 
 _HIP_ID = re.compile(r"HIP\s+(\d+)")
 _GAIA_ID = re.compile(r"Gaia DR3\s+(\d+)")
@@ -97,10 +104,13 @@ class SimbadCrosswalk:
     @classmethod
     def read(cls, directory: Path) -> SimbadCrosswalk:
         oid_of = {r["name"]: r["oid"] for r in _rows(directory / "names.csv")}
+        # SIMBAD files the planetary nebulae and the Herbig-Haro objects under
+        # the stars; they are nebulae here.
         star_types = {
             r["otype"]
             for r in _rows(directory / "otypedef.csv")
-            if r["path"].strip().startswith("*")
+            if (path := [node.strip() for node in r["path"].split(">")])[0] == "*"
+            and not NEBULA_FAMILIES & set(path)
         }
         ids = {r["oidref"]: r["ids"].split("|") for r in _rows(directory / "ids.csv")}
         basic = {r["oid"]: r for r in _rows(directory / "basic.csv")}
@@ -184,6 +194,19 @@ def registry_ids(
     return {value: id_ for value, id_ in found.items() if id_}
 
 
+def nebula_ids(registry: Registry, places: Mapping[str, Place]) -> dict[str, int]:
+    """The Extended ID of each designation of `places` whose SIMBAD object a
+    nebula links. An object that a star cluster or a galaxy links keeps its
+    stand-in."""
+    oids = {name: str(p.oid) for name, p in places.items() if p.oid is not None}
+    ids = registry_ids(registry, SIMBAD_OID, set(oids.values()))
+    return {
+        name: ids[oid]
+        for name, oid in oids.items()
+        if oid in ids and table_of(ids[oid]) == EXTENDED_TABLE
+    }
+
+
 @dataclass
 class Lookup:
     hip: dict[str, int]
@@ -192,6 +215,8 @@ class Lookup:
     simbad: SimbadCrosswalk | None = None
     # By designation, as `designations` gives it.
     places: Mapping[str, Place] = field(default_factory=dict)
+    # The nebula of a designation (`nebula_ids`).
+    nebulae: Mapping[str, int] = field(default_factory=dict)
 
     def resolve(self, ref: Ref) -> tuple[int | None, str, dict]:
         """(ID, MATCHED or a reason, fields to keep) of `ref`."""
@@ -204,12 +229,19 @@ class Lookup:
             id_ = self.gaia.get(ref.value)
             return (id_, MATCHED, {}) if id_ else (None, NOT_IN_REGISTRY, {})
         if ref.kind == Kind.DEEP_SKY:
-            return None, DEEP_SKY, {"designation": ref.value}
+            return self._deep_sky(ref.value, {})
         if ref.kind == Kind.SOLAR_SYSTEM:
             return None, SOLAR_SYSTEM, {"designation": ref.value}
         if ref.kind == Kind.SIMBAD:
             return self._simbad(ref)
+        if id_ := self.nebulae.get(ref.value):
+            return id_, MATCHED, {"via": VIA_NEBULA}
         return None, UNKNOWN, {}
+
+    def _deep_sky(self, designation: str, seen: dict) -> tuple[int | None, str, dict]:
+        if id_ := self.nebulae.get(designation):
+            return id_, MATCHED, {"via": VIA_NEBULA}
+        return None, DEEP_SKY, {"designation": designation, **seen}
 
     def designations(self, refs: Iterable[Ref]) -> set[str]:
         """The designations of `refs` that have no ID and that can have a place."""
@@ -253,7 +285,7 @@ class Lookup:
             return None, NOT_IN_SIMBAD, {}
         seen = {"simbad": {"main_id": found.main_id, "otype": found.otype}}
         if not found.is_star:
-            return None, DEEP_SKY, {"designation": found.main_id, **seen}
+            return self._deep_sky(found.main_id, seen)
         by_hip = self.hip.get(found.hip) if found.hip else None
         by_gaia = self.gaia.get(found.gaia) if found.gaia else None
         by_hd = self.hd.get(found.hd) if found.hd else None
@@ -294,7 +326,10 @@ class Matcher:
         if outcome in PLACEABLE:
             found = self.lookup.places.get(kept.get("designation", ref.value))
             if found is not None:
-                point["place"] = found._asdict()
+                # The oid served `nebula_ids`; a member keeps its place only.
+                stored = found._asdict()
+                del stored["oid"]
+                point["place"] = stored
         return point
 
     def summary(self) -> dict:

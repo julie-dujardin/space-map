@@ -20,7 +20,7 @@ import pyarrow as pa
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "data" / "src"))
 
-from space_map_data.export.extrasolar import container, render
+from space_map_data.export.extrasolar import container, nebulae, render
 from space_map_data.export.extrasolar.container import Column
 from space_map_data.extrasolar.galaxies import structure
 from space_map_data.extrasolar.tables import CROSS_ID
@@ -36,6 +36,10 @@ NODE_CENTRE = (-8.0, 8.0, -8.0)
 NODE_HALF = 8.0
 NODE_CHILD_RANGE = (0.0, 12.5, 0.0, 0.0, 3.25, 0.0, 0.0, 0.0)
 NODE_DEPTH = 14
+# A node of the nebula tree: its ranges are those of the nebulae.
+NEBULA_CHILD_RANGE = (0.0, 0.0, 0.0, 0.0, 6.5, 0.0, 0.0, 0.0)
+NEBULA_IDS = (2**40 + 3, 2**40 + 9)
+NEBULA_NAMES = ("Ring Nebula", None)
 
 
 def tile_columns() -> list[Column]:
@@ -140,15 +144,15 @@ def node_columns() -> list[Column]:
     ]
 
 
-def node_info() -> bytes:
+def node_info(min_range: float, max_range: float, child_range) -> bytes:
     return render.NODE_INFO.pack(
         *NODE_CENTRE,
         NODE_HALF,
-        13.0,
-        40.0,
-        *NODE_CHILD_RANGE,
+        min_range,
+        max_range,
+        *child_range,
         NODE_DEPTH,
-        sum(1 << k for k, r in enumerate(NODE_CHILD_RANGE) if r > 0),
+        sum(1 << k for k, r in enumerate(child_range) if r > 0),
     )
 
 
@@ -186,6 +190,28 @@ def shape_rows() -> dict[str, np.ndarray]:
     return rows
 
 
+def nebula_node_columns() -> list[Column]:
+    f32 = pa.float32()
+    values = {
+        "x": [0.5, -1.0],
+        "y": [-0.25, 2.0],
+        "z": [7.0, 0.0],
+        "range": [25.0, 8.0],
+        "mag": [-1.5, None],
+        "class": [4, 8],
+        "size": [0.1, None],
+        "minor": [0.075, None],
+        "angle": [60.0, None],
+    }
+    assert [name for name, _ in nebulae.NODE_COLUMNS] == list(values)
+    return [
+        Column(
+            name, kind, pa.array(values[name], pa.uint8() if kind == "uint8" else f32)
+        )
+        for name, kind in nebulae.NODE_COLUMNS
+    ]
+
+
 def write(name: str, payload: bytes) -> None:
     (OUTPUT_DIR / name).write_bytes(container.gzip_payload(payload))
 
@@ -201,7 +227,33 @@ def main() -> None:
     node = node_columns()
     write(
         "node.bin.gz",
-        container.encode(container.KIND_NODE, 5, node, node_info(), TOKEN),
+        container.encode(
+            container.KIND_NODE, 5, node, node_info(13.0, 40.0, NODE_CHILD_RANGE), TOKEN
+        ),
+    )
+    nebula = nebula_node_columns()
+    write(
+        "nebula-node.bin.gz",
+        container.encode(
+            container.KIND_NODE,
+            2,
+            nebula,
+            node_info(8.0, 25.0, NEBULA_CHILD_RANGE),
+            TOKEN,
+        ),
+    )
+    write(
+        "nebula-ids.bin.gz",
+        container.encode(
+            container.KIND_IDS,
+            2,
+            [
+                Column("id", "id", pa.array(NEBULA_IDS, pa.int64())),
+                Column("name", "string", pa.array(NEBULA_NAMES, pa.string())),
+            ],
+            b"",
+            TOKEN,
+        ),
     )
     write(
         "lists.bin.gz",
@@ -217,7 +269,8 @@ def main() -> None:
             container.KIND_NODE,
             shape_count,
             node,
-            node_info() + render.SHAPE_INFO.pack(*SHAPE_RANGES),
+            node_info(13.0, 40.0, NODE_CHILD_RANGE)
+            + render.SHAPE_INFO.pack(*SHAPE_RANGES),
             TOKEN,
         ),
     )
@@ -282,6 +335,13 @@ def main() -> None:
             "depth": NODE_DEPTH,
             "columns": values(node),
         },
+        "nebula_node": {
+            "min_range": 8.0,
+            "max_range": 25.0,
+            "child_range": NEBULA_CHILD_RANGE,
+            "columns": values(nebula),
+        },
+        "nebula_ids": {"id": [str(i) for i in NEBULA_IDS], "name": NEBULA_NAMES},
         "split": [bool(b) for b in bits],
         "shape": {
             "shape_range": SHAPE_RANGES[0],

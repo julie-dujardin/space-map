@@ -60,12 +60,14 @@ _OPENNGC_NAME = re.compile(r"(NGC|IC)0*(\d+.*)")
 
 
 class Place(NamedTuple):
-    """ICRS degrees; pc and its catalogue, None when no catalogue lists one."""
+    """ICRS degrees; pc and its catalogue, None when no catalogue lists one;
+    the SIMBAD object, None when the local SIMBAD has none."""
 
     ra: float
     dec: float
     distance: float | None = None
     source: str | None = None
+    oid: int | None = None
 
 
 def compact(identifier: str) -> str:
@@ -256,11 +258,12 @@ def read_places(
             logger.warning("sky cultures: no catalogue places %s", name)
             continue
         ids = {_catalogue_key(i) for i in found.identifiers} if found else {key}
+        oid = found.oid if found else None
         for source, table in tables:
             hit = next((table[i] for i in sorted(ids) if i in table), None)
             if hit is not None:
-                places[name] = Place(*position, hit, source)
+                places[name] = Place(*position, hit, source, oid)
                 break
         else:
-            places[name] = Place(*position)
+            places[name] = Place(*position, oid=oid)
     return places

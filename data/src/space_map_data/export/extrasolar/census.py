@@ -8,8 +8,8 @@ a star. `star` also holds the classes white dwarf, brown dwarf, pulsar and
 black hole (a held star): the page counts stellar objects as one kind. A node
 of a star system is no star: a resolved system has its home in System, and a
 point that holds two or more stars in Point source. A galaxy has its home in
-Redshift, a star cluster or an association in Population, and a group, a
-cluster or a supercluster of galaxies in Galaxy group.
+Redshift, a star cluster or an association in Population, a group, a cluster
+or a supercluster of galaxies in Galaxy group, and a nebula in Extended.
 A source feeds an object when one of its values comes from it. Wikidata is
 left out: every object with an item has an object entry, and the main export
 counts the items from the entries.
@@ -35,6 +35,7 @@ from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
+    EXTENDED,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
@@ -59,7 +60,8 @@ from space_map_data.extrasolar.tables import (
 )
 
 STAR, STAR_SYSTEM, PLANET, GALAXY = "star", "star_system", "planet", "galaxy"
-STAR_CLUSTER, GROUP = "star_cluster", "galaxy_group"
+STAR_CLUSTER, GROUP, NEBULA = "star_cluster", "galaxy_group", "nebula"
+KINDS = (STAR, STAR_SYSTEM, PLANET, GALAXY, STAR_CLUSTER, GROUP, NEBULA)
 
 KIND_OF_HOME = {
     POINT_SOURCE.number: STAR,
@@ -68,12 +70,13 @@ KIND_OF_HOME = {
     POPULATION.number: STAR_CLUSTER,
     GALAXY_GROUP.number: GROUP,
     PULSAR_TIMING.number: STAR,
+    EXTENDED.number: NEBULA,
 }
 # The tables whose rows are all of one kind: the drawn points, their
 # white-dwarf fits, the pulsars and the stars' interiors, the galaxies, the
-# star clusters and the groups of galaxies. Metadata, System and X-ray binary
-# hold several kinds by row: an X-ray binary is a star's point, the node of a
-# point or a root of its own.
+# star clusters, the groups of galaxies and the nebulae. Metadata, System and
+# X-ray binary hold several kinds by row: an X-ray binary is a star's point,
+# the node of a point or a root of its own.
 _KIND_TABLES = {
     STAR: (
         POINT_SOURCE.slug,
@@ -85,6 +88,7 @@ _KIND_TABLES = {
     GALAXY: (REDSHIFT.slug,),
     STAR_CLUSTER: (POPULATION.slug,),
     GROUP: (GALAXY_GROUP.slug,),
+    NEBULA: (EXTENDED.slug,),
 }
 _SHARED_TABLES = (METADATA.slug, SYSTEM.slug, X_RAY_BINARY.slug)
 # Another pass of a catalogue counts as that catalogue. The galaxy list holds
@@ -268,7 +272,7 @@ def census(registry: Registry, run: Runner, planets: pa.Table | None) -> Census:
                 sorted(sources[kind].items(), key=lambda item: (-item[1], item[0]))
             ),
         }
-        for kind in (STAR, STAR_SYSTEM, PLANET, GALAXY, STAR_CLUSTER, GROUP)
+        for kind in KINDS
         if count[kind]
     }
     return Census(objects, rows)

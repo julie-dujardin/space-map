@@ -58,14 +58,16 @@ from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 logger = logging.getLogger(__name__)
 
 SIMBAD_DIR = provider.OUT_DIR
-# Top nodes of SIMBAD's type tree. An object is of a family when its main
-# type is the node or below it.
+# Nodes of SIMBAD's type tree. An object is of a family when its main type
+# is the node or below it.
 GALAXY_FAMILIES = frozenset({"G", "IG", "PaG"})
 GROUP_FAMILIES = frozenset({"GrG", "ClG", "PCG", "SCG"})
 # The groups, without the clusters and superclusters, which their own
 # catalogues name.
 GALAXY_GROUP_FAMILIES = frozenset({"GrG"})
 CLUSTER_FAMILIES = frozenset({"Cl*", "As*"})
+# The interstellar medium, the planetary nebulae and the Herbig-Haro objects.
+NEBULA_FAMILIES = frozenset({"ISM", "PN", "HH"})
 # Every type of star, white dwarf and other stellar object, less the
 # supernovae: a supernova sits in a galaxy, and a catalogue can give its host
 # the name that SIMBAD gives the supernova.
@@ -170,7 +172,7 @@ def otypes(
     return frozenset(
         otype
         for otype, path in paths.items()
-        if path[0] in wanted and not without & set(path)
+        if wanted & set(path) and not without & set(path)
     )
 
 

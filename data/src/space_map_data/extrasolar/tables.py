@@ -92,6 +92,9 @@ class TableDef:
     groups: tuple[ColumnGroup, ...]
     # Columns that the engine fills, not a source.
     computed: tuple[pa.Field, ...] = ()
+    # The new IDs of a cell take their serials largest extent (the match
+    # size) first, then brightest first.
+    largest_first: bool = False
 
     def __post_init__(self) -> None:
         if self.number is not None and not FIRST_TABLE <= self.number <= LAST_TABLE:
@@ -298,6 +301,85 @@ GENTILE_FUSILLO_2021 = "gentile-fusillo-2021"
 DESI_DR1_WHITE_DWARFS = "desi-dr1-white-dwarfs"
 VINCENT_2024 = "vincent-2024"
 WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
+# The nebula catalogues (`extrasolar/nebulae/`), in their pass order: the
+# modern catalogues of one class each, then the classic lists, which mint only
+# what the catalogues before them lack. Dobashi's dark clouds come next, for
+# the clouds south of the Lynds and Barnard surveys, then the parts of
+# nebulae that only OpenNGC lists.
+HASH = "hash"
+GREEN = "green-2024"
+WISE_HII = "wise-hii"
+WANG_2025 = "wang-2025"
+VAN_DEN_BERGH = "van-den-bergh-1966"
+REIPURTH = "reipurth-1999"
+SHARPLESS = "sharpless-1959"
+RCW = "rcw-1960"
+LYNDS_BRIGHT = "lynds-bright-1965"
+CEDERBLAD = "cederblad-1946"
+LYNDS_DARK = "lynds-dark-1962"
+BARNARD = "barnard-1927"
+DOBASHI = "dobashi-2005"
+BOZZETTO_2017 = "bozzetto-2017"
+MAGGI_2019 = "maggi-2019"
+OPENNGC_PARTS = "openngc"
+NEBULA_SOURCES = (
+    HASH,
+    GREEN,
+    BOZZETTO_2017,
+    MAGGI_2019,
+    WISE_HII,
+    WANG_2025,
+    VAN_DEN_BERGH,
+    REIPURTH,
+    SHARPLESS,
+    RCW,
+    LYNDS_BRIGHT,
+    CEDERBLAD,
+    LYNDS_DARK,
+    BARNARD,
+    DOBASHI,
+    OPENNGC_PARTS,
+)
+NEBULA_NAME_SOURCES = (
+    HASH,
+    GREEN,
+    BOZZETTO_2017,
+    MAGGI_2019,
+    VAN_DEN_BERGH,
+    REIPURTH,
+    SHARPLESS,
+    RCW,
+    LYNDS_BRIGHT,
+    CEDERBLAD,
+    BARNARD,
+    LYNDS_DARK,
+    WISE_HII,
+    WANG_2025,
+    DOBASHI,
+    OPENNGC_PARTS,
+)
+# The nebula catalogues that only add values to the nebulae of those above
+# (`nebulae/values.py`): distances, sizes and brightness.
+REID_2019 = "reid-2019"
+SHEN_2025 = "shen-2025"
+RANASINGHE_LEAHY_2022 = "ranasinghe-leahy-2022"
+ZUCKER_2020 = "zucker-2020"
+ZUCKER_2019 = "zucker-2019"
+FREW_2016 = "frew-2016"
+DENG_2026 = "deng-2026"
+TYLENDA_2003 = "tylenda-2003"
+ACKER_1992 = "acker-1992"
+NEBULA_VALUE_SOURCES = (
+    REID_2019,
+    SHEN_2025,
+    RANASINGHE_LEAHY_2022,
+    ZUCKER_2020,
+    ZUCKER_2019,
+    FREW_2016,
+    DENG_2026,
+    TYLENDA_2003,
+    ACKER_1992,
+)
 # The exoplanet catalogues, in their source order.
 EXOPLANET_SOURCES = (
     "nasa-exoplanet-archive",
@@ -339,7 +421,9 @@ LVG_BELOW_HOLMBERG = "lvg-below-holmberg"
 # A group takes the Wikidata label, else the name that its catalogues in
 # GROUP_SOURCES give it after its brightest galaxy ("NGC 4697 Group",
 # `rows.group_name`). An association of groups takes its name after the
-# brightest galaxy of its most luminous group ("M 81 Association").
+# brightest galaxy of its most luminous group ("M 81 Association"). A nebula
+# takes the Wikidata label, else the name of its catalogues in
+# NEBULA_NAME_SOURCES: the classic designations before the survey ones.
 # A pulsar that SIMBAD does not list takes the name of its pulsar catalogue:
 # McGill names the magnetars as people know them.
 # An X-ray binary takes the Wikidata label, else its catalogue name, as
@@ -350,11 +434,12 @@ LVG_BELOW_HOLMBERG = "lvg-below-holmberg"
 # brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular cluster,
 # "X-ray binary" for one whose compact object is not known, or black hole,
 # which only the star systems give a held star. A group that is a cluster of
-# galaxies is a "galaxy cluster". The pulsar catalogues come before SIMBAD,
-# which knows no binary pulsar or magnetar, and McGill before ATNF, whose twin
-# of a magnetar may lack the AXP code. The generic "star" and "star cluster"
-# of any source come last. STAR_SYSTEMS gives the class of a node and of a
-# held star.
+# galaxies is a "galaxy cluster". A nebula takes the class of the catalogue
+# that minted it. The pulsar catalogues come before SIMBAD, which knows no
+# binary pulsar or magnetar, and McGill before ATNF, whose twin of a magnetar
+# may lack the AXP code. The generic "star", "star cluster" and "nebula" of
+# any source come last. STAR_SYSTEMS gives the class of a node and of a held
+# star.
 # A white-dwarf catalogue gives its confirmed and candidate white dwarfs the
 # class `white dwarf` (`constants.stars.white_dwarfs`).
 METADATA = TableDef(
@@ -376,6 +461,7 @@ METADATA = TableDef(
                 *GROUP_SOURCES,
                 KOURKCHI_TULLY_ASSOCIATIONS,
                 *X_RAY_BINARIES,
+                *NEBULA_NAME_SOURCES,
                 "simbad",
                 MCGILL_MAGNETARS,
                 ATNF_PSRCAT,
@@ -406,6 +492,7 @@ METADATA = TableDef(
                 *GROUP_SOURCES,
                 *CLUSTER_SOURCES,
                 *X_RAY_BINARIES,
+                *NEBULA_SOURCES,
                 *EXOPLANET_SOURCES,
                 MCGILL_MAGNETARS,
                 ATNF_PSRCAT,
@@ -416,7 +503,7 @@ METADATA = TableDef(
                 "hipparcos-2007",
                 "hipparcos-1997",
             ),
-            generic=frozenset({"star", "star cluster"}),
+            generic=frozenset({"star", "star cluster", "nebula"}),
         ),
     ),
     computed=(
@@ -2100,6 +2187,180 @@ WHITE_DWARF_FIT = TableDef(
     ),
 )
 
+EXTENDED_TABLE = 10
+# A nebula. `ra` and `dec` are the ICRS centre in deg as its first catalogue
+# gives it, not moved to an epoch; a big nebula keeps that point
+# (`nebulae/match.py`). The sky shape is the catalogue's own: `major_axis` and
+# `minor_axis` in arcsec with `position_angle` east of north in deg, else
+# `radius` in arcsec, else `area` in deg². A catalogue that gives one diameter
+# of a round nebula gives it as both axes, one that gives only the largest
+# extent as the major axis. The catalogues that measure sizes (HASH, Tylenda
+# 2003) rank before the one that compiles them (Acker 1992). A `*_reference`
+# column holds the works that a compiling catalogue cites for the value,
+# joined by `;`: their bibcodes where the catalogue gives them or they follow
+# from its reference, else its own words for them. It is null for the
+# catalogue's own value; HASH names Parker 2016 for its own. A value whose
+# catalogue neither cites a work for it nor claims it is left out. `distance`
+# is in pc with its 1σ error (half the bounds where they differ); a limit is
+# never a distance.
+# `distance_method` is `parallax` (of a maser or of the nebula's stars),
+# `kinematic` (a velocity through a rotation curve), `association` (the
+# catalogue's distance of a nearby object or complex), `dust` (the rise of
+# extinction along the line of sight), `statistical` (Frew 2016's H-alpha
+# surface brightness-radius relation) or another method that its catalogue
+# names. `distance_low_accuracy` marks the kinematic and statistical
+# distances, a planetary nebula's dust distance (the dust in front of it,
+# Deng 2026), and the remnant distances of other indirect methods
+# (`nebulae/remnants.py`). The dust distance of a cloud (Zucker, Wang) is its
+# own dust's, so it is not marked. `status`
+# is `confirmed` or `candidate`, and `catalogue_status` the catalogue's own
+# word for it (HASH: `true`, `likely`, `possible`). `morphology` is the
+# catalogue's class of the shape: HASH's main class (E, B, R, I, A, S) with its
+# sub-classes in `morphology_detail`, Green's radio type (`shell`, `composite`,
+# `filled`, a `?` when uncertain), Sharpless's form (`circular`, `elliptical`,
+# `irregular`) with its structure. The brightness is as each catalogue gives it
+# and never converted: the log10 H-alpha flux in erg cm⁻² s⁻¹ with its error,
+# without [N II] (`halpha_confused` when a nearby object adds light), the log10
+# H-alpha surface brightness in erg cm⁻² s⁻¹ sr⁻¹ corrected for extinction with
+# the axes in arcsec and the E(B-V) it rests on (Frew 2016's own, so not the
+# nebula's size), the log10 H-beta flux in erg cm⁻² s⁻¹ with its error, the 1 GHz
+# flux density in Jy (`flux_1ghz_lower_limit` for a lower limit) with the radio
+# spectral index, the catalogue's brightness class (Sharpless 1–3 brightest
+# last, LBN 1–6 brightest first, RCW's `vb`, `b`, `m`, `f`, van den Bergh's
+# `vBr` to `vF`), Lynds's opacity class (1 lightest to 6 darkest) and Dobashi's
+# peak A_V in mag. `local_bubble_wall` marks a molecular cloud of Wang et al.
+# 2025 on the boundary of the Local Bubble. The links are IDs: the central star
+# of a planetary nebula, the pulsar of a remnant, the star that lights a
+# reflection nebula and the cluster that ionises an H II region, each only
+# where a source names it. The adopted distance is the one with the smallest
+# error of the nebula's own and the trigonometric distance of its central or
+# illuminating star. A nebula with neither takes its whole's, for a part, or
+# its host's, for a nebula of another galaxy (`nebulae/distances.py`).
+# `adopted_low_accuracy` carries the mark of the distance it takes, and
+# `adopted_source` and `adopted_reference` the catalogue and the paper that
+# gave it. The export adds the 3D shape and the citations
+# (`export/extrasolar/shapes.py`).
+EXTENDED = TableDef(
+    number=EXTENDED_TABLE,
+    slug="extended",
+    groups=(
+        ColumnGroup("position", _fields(pa.float64(), "ra", "dec"), NEBULA_SOURCES),
+        ColumnGroup(
+            "sky_shape",
+            (
+                *_fields(
+                    pa.float32(),
+                    "major_axis",
+                    "minor_axis",
+                    "position_angle",
+                    "radius",
+                    "area",
+                ),
+                *_fields(pa.string(), "axes_reference", "position_angle_reference"),
+            ),
+            (HASH, TYLENDA_2003, ACKER_1992, *NEBULA_SOURCES[1:]),
+        ),
+        ColumnGroup(
+            "distance",
+            (
+                *_fields(pa.float64(), "distance", "distance_error"),
+                pa.field("distance_method", pa.string()),
+                pa.field("distance_low_accuracy", pa.bool_()),
+                pa.field("distance_reference", pa.string()),
+            ),
+            (
+                REID_2019,
+                SHEN_2025,
+                WISE_HII,
+                RANASINGHE_LEAHY_2022,
+                ZUCKER_2020,
+                ZUCKER_2019,
+                WANG_2025,
+                FREW_2016,
+                DENG_2026,
+            ),
+            best_by="distance_error",
+        ),
+        ColumnGroup(
+            "status",
+            _fields(pa.string(), "status", "catalogue_status"),
+            (HASH, BOZZETTO_2017, MAGGI_2019),
+        ),
+        ColumnGroup(
+            "morphology",
+            _fields(
+                pa.string(), "morphology", "morphology_detail", "morphology_reference"
+            ),
+            (HASH, GREEN, SHARPLESS),
+        ),
+        ColumnGroup(
+            "halpha",
+            (
+                *_fields(pa.float32(), "log_halpha_flux", "log_halpha_flux_error"),
+                pa.field("halpha_reference", pa.string()),
+                pa.field("halpha_confused", pa.bool_()),
+            ),
+            (HASH,),
+        ),
+        ColumnGroup(
+            "halpha_surface",
+            _fields(
+                pa.float32(),
+                "log_halpha_surface_brightness",
+                "log_halpha_surface_brightness_error",
+                "halpha_surface_major_axis",
+                "halpha_surface_minor_axis",
+                "halpha_surface_ebv",
+            ),
+            (FREW_2016,),
+        ),
+        ColumnGroup(
+            "hbeta",
+            (
+                *_fields(pa.float32(), "log_hbeta_flux", "log_hbeta_flux_error"),
+                pa.field("hbeta_reference", pa.string()),
+            ),
+            (ACKER_1992,),
+        ),
+        ColumnGroup(
+            "radio",
+            (
+                pa.field("flux_1ghz", pa.float32()),
+                pa.field("flux_1ghz_lower_limit", pa.bool_()),
+                pa.field("spectral_index", pa.float32()),
+            ),
+            (GREEN, BOZZETTO_2017, MAGGI_2019),
+        ),
+        ColumnGroup(
+            "brightness_class",
+            (pa.field("brightness_class", pa.string()),),
+            (SHARPLESS, RCW, LYNDS_BRIGHT, VAN_DEN_BERGH),
+        ),
+        ColumnGroup("opacity", (pa.field("opacity_class", pa.int8()),), (LYNDS_DARK,)),
+        ColumnGroup(
+            "extinction", (pa.field("peak_extinction", pa.float32()),), (DOBASHI,)
+        ),
+        ColumnGroup(
+            "local_bubble",
+            (pa.field("local_bubble_wall", pa.bool_()),),
+            (WANG_2025,),
+        ),
+    ),
+    computed=(
+        *_fields(
+            pa.int64(),
+            "central_star",
+            "pulsar",
+            "illuminating_star",
+            "ionising_cluster",
+        ),
+        *ADOPTED_DISTANCE,
+        pa.field("adopted_low_accuracy", pa.bool_()),
+        *_fields(pa.string(), "adopted_source", "adopted_reference"),
+    ),
+    largest_first=True,
+)
+
 TABLES: tuple[TableDef, ...] = (
     POINT_SOURCE,
     BINARY_ORBIT,
@@ -2110,6 +2371,7 @@ TABLES: tuple[TableDef, ...] = (
     PULSAR_TIMING,
     X_RAY_BINARY,
     WHITE_DWARF_FIT,
+    EXTENDED,
 )
 
 

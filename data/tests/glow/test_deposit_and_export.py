@@ -620,6 +620,7 @@ def _emission_build(directory, glow_dir, model_dir, monkeypatch) -> None:
         (directory / name).write_text(name)
         monkeypatch.setattr(sources, attribute, directory / name)
     monkeypatch.setattr(encode, "GAIN_POINTS", 4096)
+    monkeypatch.setattr(emission_build, "served_ingest", lambda root=None: 5)
     rng = np.random.default_rng(8)
     for tier, n in (("high", 4), ("low", 2)):
         cube = rng.uniform(1e-6, 1e-3, (n, n, n)).astype(np.float32)
@@ -632,6 +633,7 @@ def _emission_build(directory, glow_dir, model_dir, monkeypatch) -> None:
             "used": 3,
             "by_source": {"radio": 1, "infrared": 1, "size": 1},
             "wise": file_digest(sources.WISE_FILE),
+            "registry": 5,
         },
     )
     found = {
@@ -639,6 +641,7 @@ def _emission_build(directory, glow_dir, model_dir, monkeypatch) -> None:
         "sigma_pc": np.array([5.0, 10.0, 20.0]),
         "display": np.array([1.0, 2.0, 3.0]),
         "source": np.array([0, 1, 2]),
+        "id": np.array([0, 2**40 + 7, 0]),
     }
     scale = {
         "smooth_deg": 2.0,
@@ -724,6 +727,7 @@ class TestExportWithEmission:
         assert (read.kind, read.rows, block["rows"]) == (container.KIND_TABLE, 3, 3)
         assert read.numpy("source").tolist() == [0, 1, 2]
         assert read.numpy("light").tolist() == [1.0, 2.0, 3.0]
+        assert read.numpy("id").tolist() == [0, 2**40 + 7, 0]
         assert block["bytes"] == (root / "v1" / "glow" / block["path"]).stat().st_size
         assert block["sources"] == ["radio", "infrared", "size"]
 

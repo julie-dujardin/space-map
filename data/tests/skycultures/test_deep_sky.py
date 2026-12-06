@@ -139,23 +139,23 @@ class TestReadPlaces:
         return read_places(names, catalogue_files(tmp_path))
 
     def test_an_open_cluster_by_another_identifier(self, places):
-        assert places["M44"] == (130.05, 19.62, 183.5, HUNT_REFFERT)
+        assert places["M44"] == (130.05, 19.62, 183.5, HUNT_REFFERT, 1)
 
     def test_a_moving_group_is_no_cluster(self, places):
-        assert places["M17"] == (275.2, -16.2, None, None)
+        assert places["M17"] == (275.2, -16.2, None, None, 6)
 
     def test_a_shared_alias_takes_the_row_of_that_name(self, places):
-        assert places["Stock 2"] == (33.6, 59.5, 370.0, HUNT_REFFERT)
+        assert places["Stock 2"] == (33.6, 59.5, 370.0, HUNT_REFFERT, 7)
 
     def test_a_globular_cluster(self, places):
-        assert places["NGC 5139"] == (201.7, -47.5, 5430.0, BAUMGARDT)
+        assert places["NGC 5139"] == (201.7, -47.5, 5430.0, BAUMGARDT, 2)
 
     def test_a_galaxy_by_its_leda_number(self, places):
-        assert places["M31"] == pytest.approx((10.68, 41.27, 772200.0, HECATE))
+        assert places["M31"] == pytest.approx((10.68, 41.27, 772200.0, HECATE, 3))
 
     def test_no_distance_keeps_the_direction(self, places):
-        assert places["M42"] == (83.8, -5.4, None, None)
-        assert places["B33"] == (85.2, -2.5, None, None)
+        assert places["M42"][:4] == (83.8, -5.4, None, None)
+        assert places["B33"][:4] == (85.2, -2.5, None, None)
 
     def test_openngc_gives_what_simbad_lacks(self, places):
         place = places["NGC6888"]

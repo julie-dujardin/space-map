@@ -22,7 +22,12 @@ import pyarrow.compute as pc
 from space_map_data.extrasolar import ids
 from space_map_data.extrasolar.clusters.rows import GLOBULAR
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.tables import METADATA, POPULATION, REDSHIFT_TABLE
+from space_map_data.extrasolar.tables import (
+    METADATA,
+    POPULATION,
+    REDSHIFT_TABLE,
+    TableDef,
+)
 from space_map_data.utils.arrays import floats
 
 COLUMNS = [
@@ -59,20 +64,26 @@ SIZE_FITS = {
 FROM_V, FROM_MEMBERS, FROM_SIZE, PLACEHOLDER = "V", "members", "size", "placeholder"
 
 
-def read(registry: Registry, region: int) -> pa.Table:
-    """The Population rows of a region, as COLUMNS, with the Metadata
-    METADATA_COLUMNS of each."""
-    rows = registry.read_table(POPULATION.slug, region, COLUMNS)
+def read(
+    registry: Registry,
+    region: int,
+    table: TableDef = POPULATION,
+    columns: list[str] = COLUMNS,
+    metadata: list[str] = METADATA_COLUMNS,
+) -> pa.Table:
+    """The `columns` of the rows of `table` in a region, with the Metadata
+    `metadata` columns of each."""
+    rows = registry.read_table(table.slug, region, columns)
     if rows is None:
-        rows = POPULATION.schema.empty_table().select(COLUMNS)
-    # A region with no star cluster reads no Metadata.
+        rows = table.schema.empty_table().select(columns)
+    # A region with no row reads no Metadata.
     meta = None
     if rows.num_rows:
-        meta = registry.read_table(METADATA.slug, region, ["id", *METADATA_COLUMNS])
+        meta = registry.read_table(METADATA.slug, region, ["id", *metadata])
     if meta is None:
-        meta = METADATA.schema.empty_table().select(["id", *METADATA_COLUMNS])
+        meta = METADATA.schema.empty_table().select(["id", *metadata])
     at = pc.index_in(rows["id"], meta["id"])
-    for name in METADATA_COLUMNS:
+    for name in metadata:
         rows = rows.append_column(name, meta[name].combine_chunks().take(at))
     return rows
 

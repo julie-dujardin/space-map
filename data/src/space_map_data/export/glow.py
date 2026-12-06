@@ -89,11 +89,16 @@ def half_payload(bits: np.ndarray, texture: int, tier: str) -> bytes:
     return container.volume_payload(column, (nx, ny, nz), texture, tier)
 
 
+# The type of each region column that is no float32.
+_REGION_TYPES = {"source": "uint8", "id": "id"}
+
+
 def regions_payload(table: Mapping[str, np.ndarray]) -> bytes:
-    """The far H II regions, one row each."""
+    """The far H II regions, one row each, with the ID of the nebula of each,
+    0 for none."""
     columns = [
         container.Column(
-            name, "uint8" if name == "source" else "float32", pa.array(table[name])
+            name, _REGION_TYPES.get(name, "float32"), pa.array(table[name])
         )
         for name in emission_build.REGION_COLUMNS
     ]

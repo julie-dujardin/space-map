@@ -28,6 +28,7 @@ from space_map_data.skycultures.resolve import (
     VIA_GAIA,
     VIA_HD,
     VIA_HIP,
+    VIA_NEBULA,
     VIA_PARENT,
     Lookup,
     Matcher,
@@ -56,6 +57,7 @@ def simbad_files(directory: Path) -> Path:
         "* no number": "5",
         "M  45": "6",
         "* lost": "7",
+        "M  57": "8",
         "NAME Milky Way": "",
     }
     _write(directory / "names.csv", ["name", "oid"], [[k, v] for k, v in names.items()])
@@ -67,6 +69,8 @@ def simbad_files(directory: Path) -> Path:
         "5": ("* no number", "*", "TYC 1-2-3"),
         "6": ("Cl Melotte   22", "OpC", "M  45"),
         "7": ("* lost", "*", "HIP 999"),
+        # A planetary nebula with its central star's number.
+        "8": ("M  57", "PN", "HIP 92000"),
         "40": ("* component", "**", "HIP 400"),
     }
     _write(
@@ -85,7 +89,13 @@ def simbad_files(directory: Path) -> Path:
     _write(
         directory / "otypedef.csv",
         ["otype", "path"],
-        [["*", "*"], ["PM*", "* > PM*"], ["**", "* > **"], ["OpC", "Cl* > OpC"]],
+        [
+            ["*", "*"],
+            ["PM*", "* > PM*"],
+            ["**", "* > **"],
+            ["OpC", "Cl* > OpC"],
+            ["PN", "* > Ev* > PN"],
+        ],
     )
     return directory
 
@@ -118,6 +128,8 @@ class TestCrosswalk:
 
     def test_cluster_is_not_a_star_and_unknown_name_is_none(self, lookup):
         assert not lookup.simbad.get("M  45").is_star
+        # SIMBAD files it under the stars.
+        assert not lookup.simbad.get("M  57").is_star
         assert lookup.simbad.get("NAME Milky Way") is None
 
     def test_wanted_numbers(self, lookup):
@@ -126,7 +138,11 @@ class TestCrosswalk:
             stellarium_name("HIP 5 B"),
             bucur_ref("* by hd"),
         ]
-        refs += [bucur_ref("* component A"), stellarium_point("200")]
+        refs += [
+            bucur_ref("* component A"),
+            stellarium_point("200"),
+            bucur_ref("M  57"),
+        ]
         hips, gaias, hds = wanted(refs, lookup.simbad)
         assert hips == {"32349", "400"}
         assert gaias == {"200"}
@@ -177,6 +193,13 @@ class TestResolve:
                 "simbad": {"main_id": "Cl Melotte   22", "otype": "OpC"},
             },
         )
+
+    def test_a_deep_sky_object_takes_the_id_of_its_nebula(self, lookup):
+        lookup.nebulae = {"M44": 5, "Cl Melotte   22": 6, "coalsack nebula": 7}
+        matched = (MATCHED, {"via": VIA_NEBULA})
+        assert lookup.resolve(stellarium_point("DSO:M44")) == (5, *matched)
+        assert lookup.resolve(bucur_ref("M  45")) == (6, *matched)
+        assert lookup.resolve(stellarium_name("coalsack nebula")) == (7, *matched)
 
     def test_disagreeing_numbers_are_listed(self, lookup):
         assert lookup.disagreements() == ["* by hip: HIP 100 is 11, Gaia DR3 900 is 99"]

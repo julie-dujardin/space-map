@@ -1,0 +1,585 @@
+"""Tests for the nebula catalogues and their passes."""
+
+import gzip
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pytest
+
+from space_map_data.constants.galaxies.literature import MILKY_WAY
+from space_map_data.export.extrasolar import build
+from space_map_data.extrasolar.clusters.rows import LMC
+from space_map_data.extrasolar.engine import IngestRun
+from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.galaxies.idents import Idents, spelling
+from space_map_data.extrasolar.ids import cell_of, serial_of, table_of
+from space_map_data.extrasolar.nebulae import ingest as nebula_ingest
+from space_map_data.extrasolar.nebulae.barnard import Barnard
+from space_map_data.extrasolar.nebulae.cederblad import Cederblad
+from space_map_data.extrasolar.nebulae.dobashi import Dobashi
+from space_map_data.extrasolar.nebulae.green import Green
+from space_map_data.extrasolar.nebulae.hash import PARKER_2016, Hash
+from space_map_data.extrasolar.nebulae.lynds import LyndsBright, LyndsDark
+from space_map_data.extrasolar.nebulae.match import (
+    DARK,
+    MOLECULAR,
+    NEBULA,
+    PLANETARY,
+    REMNANT,
+    NebulaMatcher,
+)
+from space_map_data.extrasolar.nebulae.rcw import Rcw
+from space_map_data.extrasolar.nebulae.reipurth import Reipurth
+from space_map_data.extrasolar.nebulae.sharpless import Sharpless
+from space_map_data.extrasolar.nebulae.van_den_bergh import VanDenBergh
+from space_map_data.extrasolar.nebulae.wang import Wang
+from space_map_data.extrasolar.nebulae.wise import Wise
+from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.sources import galaxies as galaxies_list
+from space_map_data.extrasolar.tables import (
+    EXTENDED_TABLE,
+    NEBULA_SOURCES,
+    NEBULA_VALUE_SOURCES,
+)
+from space_map_data.skycultures import licences
+from tests.extrasolar.conftest import id_of, table_rows
+
+
+def column(table: pa.Table, name: str) -> list:
+    return table[name].to_pylist()
+
+
+def fixed(fields: dict[int, str]) -> str:
+    """A fixed-width line with each text at its 1-based start byte."""
+    line = ""
+    for start, text in sorted(fields.items()):
+        line = line.ljust(start - 1) + text
+    return line
+
+
+def write(path: Path, lines: list[str]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(lines) + "\n"
+    if path.suffix == ".gz":
+        path.write_bytes(gzip.compress(text.encode("latin-1")))
+    else:
+        path.write_text(text, encoding="latin-1")
+    return path
+
+
+WISE_COLUMNS = (
+    "WISE_Name",
+    "Catalog",
+    "RA (J2000)",
+    "Dec (J2000)",
+    "Radius",
+    "Group",
+    "All_Names",
+    "Distance",
+    "e_Distance",
+    "DMethod",
+    "DAuthor",
+)
+
+
+def hash_line(id_: str, status: str, domain: str, **given: str) -> str:
+    fields = {
+        1: id_,
+        7: given.get("png", "000.0+02.0"),
+        19: given.get("ra", "266.0"),
+        29: given.get("dec", "-29.0"),
+        100: given.get("name", f"PN {id_}"),
+        216: status,
+        221: domain,
+        228: given.get("morphology", ""),
+        236: given.get("morphology_ref", ""),
+        381: given.get("major", "99999.9"),
+        394: given.get("minor", "99999.9"),
+        407: given.get("axes_ref", ""),
+        427: given.get("axes_table", ""),
+        454: given.get("angle", "999"),
+        467: given.get("angle_ref", ""),
+        962: given.get("flux", "999.9999"),
+        971: given.get("flag", ""),
+        977: "99.999999",
+        994: given.get("flux_ref", ""),
+    }
+    if "simbad" in given:
+        fields[181] = given["simbad"]
+    return fixed(fields)
+
+
+def green_line(id_: str, names: str, size: str = "  230", minor: str = "  160") -> str:
+    return fixed(
+        {
+            1: id_,
+            14: "20 51 00",
+            24: "+30 40",
+            31: size,
+            37: minor,
+            44: "S",
+            47: ">",
+            48: "   210",
+            56: "0.40",
+            63: names,
+        }
+    )
+
+
+class TestReaders:
+    """Each reader keeps the rows it reads and gives their sizes, classes and
+    names."""
+
+    def test_hash_reads_the_planetary_nebulae(self, tmp_path):
+        frew_2016, frew_2013 = "2016MNRAS.455.1459F", "2013MNRAS.431....2F"
+        path = write(
+            tmp_path / "pnmain.dat",
+            [
+                hash_line(
+                    "1",
+                    "T",
+                    "Galaxy",
+                    major="60.0",
+                    minor="40.0",
+                    axes_ref=frew_2016,
+                    angle="30",
+                    angle_ref="2008PASP..120..380W",
+                    morphology="E",
+                    morphology_ref="2006MNRAS.373...79P",
+                    simbad="PN K 6-4",
+                ),
+                hash_line("2", "L", "LMC"),
+                hash_line(
+                    "3", "P", "Galaxy", flux="-11.5", flag="conf", flux_ref=frew_2013
+                ),
+                hash_line("4", "N", "Galaxy"),
+                hash_line("5", "T", "Other"),
+            ],
+        )
+        staged = Hash(path=path).staged()
+        rows = staged.rows
+        assert column(rows, "catalogue_id") == ["1", "2", "3"]
+        assert column(rows, "status") == ["confirmed", "candidate", "candidate"]
+        assert column(rows, "catalogue_status") == ["true", "likely", "possible"]
+        assert column(rows, "major_axis")[:2] == [60.0, None]
+        assert column(rows, "axes_reference")[0] == frew_2016
+        assert column(rows, "position_angle")[0] == 30
+        assert column(rows, "morphology")[0] == "E"
+        assert column(rows, "log_halpha_flux")[2] == pytest.approx(-11.5)
+        assert column(rows, "halpha_reference")[2] == frew_2013
+        assert column(rows, "halpha_confused") == [None, None, True]
+        assert column(rows, "class") == [PLANETARY] * 3
+        assert column(rows, "names")[0] == ["PN 1", "PN G000.0+02.0", "PN K 6-4"]
+        assert staged.sky.radius[0] == pytest.approx(30 / 3600)
+        assert staged.hosts == [None, LMC, None]
+
+    def test_hash_leaves_out_values_with_no_cited_work(self, tmp_path):
+        path = write(
+            tmp_path / "pnmain.dat",
+            [
+                hash_line(
+                    "1",
+                    "T",
+                    "Galaxy",
+                    major="60.0",
+                    axes_ref="FrenchAmateurs",
+                    angle="30",
+                    angle_ref="2008PASP..120..380W",
+                    morphology="B",
+                    morphology_ref="ziggy",
+                ),
+                hash_line(
+                    "2",
+                    "T",
+                    "Galaxy",
+                    flux="-11.5",
+                    flag="noNII",
+                    flux_ref="2013MNRAS.431....2F",
+                ),
+                hash_line("3", "T", "Galaxy", major="20.0", axes_table="DSHPNe"),
+                hash_line("4", "T", "Galaxy", flux="-12.0"),
+            ],
+        )
+        staged = Hash(path=path).staged()
+        rows = staged.rows
+        assert column(rows, "major_axis") == [None] * 4
+        # A position angle needs the axes.
+        assert column(rows, "position_angle") == [None] * 4
+        assert column(rows, "morphology") == [None] * 4
+        # H-alpha and [N II] together, and a flux with no reference.
+        assert column(rows, "log_halpha_flux") == [None] * 4
+        assert np.isnan(staged.sky.radius[0])
+
+    def test_hash_credits_its_own_sizes_and_morphologies(self, tmp_path):
+        path = write(
+            tmp_path / "pnmain.dat",
+            [
+                hash_line(
+                    "1",
+                    "T",
+                    "Galaxy",
+                    major="60.0",
+                    minor="40.0",
+                    angle="30",
+                    morphology="B",
+                ),
+            ],
+        )
+        rows = Hash(path=path).staged().rows
+        assert column(rows, "major_axis") == [60.0]
+        assert column(rows, "axes_reference") == [PARKER_2016]
+        assert column(rows, "morphology") == ["B"]
+        assert column(rows, "morphology_reference") == [PARKER_2016]
+        # Parker 2016 claims no position angles of its own.
+        assert column(rows, "position_angle") == [None]
+
+    def test_green_names_and_sizes(self, tmp_path):
+        path = write(
+            tmp_path / "snrs.dat",
+            [
+                green_line("G074.0-08.5", "Cygnus Loop"),
+                green_line("G263.9-03.3", "Vela (XYZ), (Pup A)", minor=""),
+            ],
+        )
+        rows = Green(path=path).staged().rows
+        assert column(rows, "names") == [
+            ["Cygnus Loop", "SNR G074.0-08.5"],
+            ["Vela", "SNR G263.9-03.3"],
+        ]
+        assert column(rows, "minor_axis") == [160 * 60, 230 * 60]
+        assert column(rows, "morphology") == ["shell", "shell"]
+        assert column(rows, "flux_1ghz_lower_limit") == [True, True]
+        assert column(rows, "class") == [REMNANT, REMNANT]
+        assert column(rows, "ra")[0] == pytest.approx(312.75)
+
+    def test_wise_keeps_known_and_group_regions(self, tmp_path):
+        path = write(
+            tmp_path / "WISE_HII_V3.0.csv",
+            [
+                ",".join(WISE_COLUMNS),
+                "G1,K,10,1,360,,S17;RCW138;W1,2.9,0.4,Parallax,Wu et al. (2019)",
+                "G2,G,10.1,1,60,G1,W1;M16,,,,",
+                "G3,C,30,1,60,,,,,,",
+                "G4,K,40,1,60,,,1.5,0.2,Rot/Kinematic,WISE Catalog",
+            ],
+        )
+        rows = Wise(path=path).staged().rows
+        assert column(rows, "catalogue_id") == ["G1", "G2", "G4"]
+        # W1 is on two regions, so it names neither.
+        assert column(rows, "names")[:2] == [
+            ["Sh 2-17", "RCW 138", "WISE G1", "[ABB2014] WISE G1"],
+            ["M 16", "WISE G2", "[ABB2014] WISE G2"],
+        ]
+        assert column(rows, "distance") == [2900.0, None, 1500.0]
+        assert column(rows, "distance_method") == ["parallax", None, "kinematic"]
+        assert column(rows, "distance_reference") == ["Wu et al. (2019)", None, None]
+
+    def test_wang_reads_area_and_dust_distance(self, tmp_path):
+        path = tmp_path / "table2.csv"
+        path.write_text(
+            "recno,Seq,GLON,GLAT,Dist,Rad,Area,Mass,Sigma,rho,Flag,_RA_icrs,_DE_icrs\n"
+            "1,793,0.1,1.0,0.25,3.0,3.14159,100,1,1,0,266.0,-28.4\n"
+        )
+        staged = Wang(path=path).staged()
+        assert column(staged.rows, "distance") == [250.0]
+        assert column(staged.rows, "distance_method") == ["dust"]
+        assert column(staged.rows, "local_bubble_wall") == [False]
+        assert column(staged.rows, "class") == [MOLECULAR]
+        assert staged.sky.radius[0] == pytest.approx(1.0)
+
+    def test_the_classic_lists(self, tmp_path):
+        sharpless = write(
+            tmp_path / "sh2.dat.gz",
+            [fixed({1: "   1", 35: "1555492", 42: "-255843", 49: "  15", 53: "323"})],
+        )
+        rows = Sharpless(path=sharpless).staged().rows
+        assert column(rows, "names") == [["Sh 2-1"]]
+        assert column(rows, "morphology") == ["irregular"]
+        assert column(rows, "brightness_class") == ["3"]
+        # B1950 15h55m49.2s −25°58′43″ is J2000 15h58m51s −26°07′.
+        assert column(rows, "ra")[0] == pytest.approx(239.71, abs=0.01)
+        assert column(rows, "dec")[0] == pytest.approx(-26.12, abs=0.01)
+
+        rcw = write(
+            tmp_path / "rcw.dat.gz",
+            [
+                fixed(
+                    {
+                        1: "1",
+                        20: "07",
+                        23: "02.1",
+                        28: "-11 26",
+                        36: " 10",
+                        40: "  8",
+                        45: "b",
+                        48: "NGC 2327; G2,3",
+                    }
+                )
+            ],
+        )
+        assert column(Rcw(path=rcw).staged().rows, "names") == [["RCW 1", "NGC 2327"]]
+
+        lbn = write(
+            tmp_path / "lbn.dat",
+            [
+                fixed(
+                    {
+                        2: "191",
+                        7: " 74.00",
+                        14: " -8.50",
+                        36: " 210",
+                        41: "160",
+                        45: "  7.000",
+                        55: "0",
+                        61: "NGC 6960",
+                    }
+                ),
+                fixed(
+                    {
+                        2: "1",
+                        7: "  0.00",
+                        14: "  1.00",
+                        36: "  10",
+                        41: " 10",
+                        45: "  0.020",
+                        55: "3",
+                        61: "S 17",
+                    }
+                ),
+            ],
+        )
+        rows = LyndsBright(path=lbn).staged().rows
+        assert column(rows, "names") == [["LBN 191", "NGC 6960"], ["LBN 1", "Sh 2-17"]]
+        assert column(rows, "brightness_class") == [None, "3"]
+        assert column(rows, "class") == [NEBULA, NEBULA]
+
+        ldn = write(
+            tmp_path / "ldn",
+            [
+                fixed(
+                    {
+                        1: "1495",
+                        23: "168.50",
+                        30: "-15.50",
+                        37: "  0.500",
+                        45: "5",
+                        51: "1001",
+                        61: " 209 211",
+                    }
+                ),
+                fixed({23: " 10.00", 30: "  5.00", 37: "  0.010", 45: "3", 51: "1790"}),
+            ],
+        )
+        rows = LyndsDark(path=ldn).staged().rows
+        assert column(rows, "catalogue_id") == ["1495", "seq 1790"]
+        # The Barnard objects in a cloud are no names of it.
+        assert column(rows, "names") == [["LDN 1495"], []]
+        assert column(rows, "opacity_class") == [5, 3]
+
+        ced = write(
+            tmp_path / "ced.dat",
+            [
+                fixed(
+                    {
+                        1: "  1",
+                        6: "+64 13",
+                        17: "00 01.0",
+                        25: "+64 13",
+                        96: "  2.0",
+                        102: "  1.0",
+                    }
+                ),
+                fixed({1: "182", 4: "a", 6: "NGC 6960", 17: "20 41.0", 25: "+30 21"}),
+                fixed({1: "182", 4: "b", 6: "NGC 6992", 17: "20 51.0", 25: "+31 21"}),
+                fixed(
+                    {1: "  4", 4: "a", 6: "IC 59", 17: "00 51.0", 25: "+60 21", 31: ":"}
+                ),
+            ],
+        )
+        staged = Cederblad(path=ced).staged()
+        assert column(staged.rows, "names") == [
+            ["Ced 1"],
+            ["Ced 182a", "NGC 6960"],
+            ["Ced 182b", "NGC 6992"],
+            ["Ced 4a", "Ced 4", "IC 59"],
+        ]
+        assert staged.sky.error[3] > staged.sky.error[0]
+
+        barnard = write(
+            tmp_path / "barnard.dat",
+            [
+                fixed({2: "33", 23: "05 40 59", 33: "-02 28", 40: "  4"}),
+                fixed({2: "67a", 23: "17 21", 33: "-26 52", 40: " 30"}),
+            ],
+        )
+        staged = Barnard(path=barnard).staged()
+        assert column(staged.rows, "names") == [["Barnard 33"], ["Barnard 67a"]]
+        assert column(staged.rows, "class") == [DARK, DARK]
+        assert staged.sky.error[1] > staged.sky.error[0]
+
+    def test_reflection_and_herbig_haro(self, tmp_path):
+        vdb = write(
+            tmp_path / "vdb.dat",
+            [
+                fixed(
+                    {
+                        2: "  1",
+                        25: "117.0",
+                        30: " -1.9",
+                        58: "Br",
+                        71: "  2.0",
+                        77: "  3.0",
+                    }
+                )
+            ],
+        )
+        staged = VanDenBergh(path=vdb).staged()
+        assert column(staged.rows, "radius") == [180.0]
+        assert column(staged.rows, "brightness_class") == ["Br"]
+        reipurth = write(
+            tmp_path / "hh.dat.gz",
+            [fixed({4: "  1", 8: "HH 1", 28: "05 33 53.6", 39: "-06 47 13"})],
+        )
+        staged = Reipurth(path=reipurth).staged()
+        assert column(staged.rows, "names") == [["HH 1"]]
+        # HH 1 is at J2000 05h36m20s −06°45′.
+        assert column(staged.rows, "ra")[0] == pytest.approx(84.08, abs=0.02)
+        assert np.isnan(staged.sky.radius[0])
+
+    def test_dobashi_reads_the_clouds_not_their_clumps(self, tmp_path):
+        directory = tmp_path / "dobashi"
+        cloud = {
+            1: "H2",
+            7: "  2",
+            16: "  0.50",
+            23: "  1.00",
+            42: "    0.20",
+            51: " 1.5",
+        }
+        write(directory / "hclumps.dat", [fixed(cloud), fixed({**cloud, 11: "P1"})])
+        write(directory / "lclumps.dat", [fixed({**cloud, 1: "L1", 42: "    2.00"})])
+        staged = Dobashi(directory=directory).staged()
+        assert column(staged.rows, "catalogue_id") == ["H2", "L1"]
+        assert column(staged.rows, "names") == [["TGU H2"], ["TGU L1"]]
+        assert column(staged.rows, "peak_extinction") == [1.5, 1.5]
+        assert staged.sky.error[1] > staged.sky.error[0]
+
+
+def no_idents() -> Idents:
+    names = pa.array([], pa.string())
+    basic = pa.table(
+        {
+            "oid": pa.array([], pa.int64()),
+            "main_id": pa.array([], pa.string()),
+            "otype": pa.array([], pa.string()),
+            "ra": pa.array([], pa.float64()),
+            "dec": pa.array([], pa.float64()),
+        }
+    )
+    empty = np.zeros(0, np.int64)
+    return Idents.of(spelling(names), empty, empty, empty, basic, empty)
+
+
+class TestPasses:
+    """The nebula passes, matched, minted in the Extended table under the
+    Milky Way, with the parts under their whole."""
+
+    @pytest.fixture
+    def catalogues(self, tmp_path):
+        green = write(
+            tmp_path / "snrs.dat",
+            [
+                green_line("G074.0-08.5", "Cygnus Loop"),
+                # A smaller remnant in the same cell takes the later serial.
+                green_line("G074.1-08.5", "Small", size="   10", minor="   10"),
+            ],
+        )
+        ced = write(
+            tmp_path / "ced.dat",
+            [
+                fixed({1: "182", 4: "a", 6: "NGC 6960", 17: "20 41.0", 25: "+30 21"}),
+                fixed({1: "182", 4: "b", 6: "NGC 6992", 17: "20 51.0", 25: "+31 21"}),
+            ],
+        )
+        lbn = write(
+            tmp_path / "lbn.dat",
+            [
+                fixed(
+                    {
+                        2: "191",
+                        7: " 74.00",
+                        14: " -8.50",
+                        36: " 210",
+                        41: "160",
+                        45: "  7.000",
+                        55: "0",
+                        61: "NGC 6960",
+                    }
+                )
+            ],
+        )
+        matcher = NebulaMatcher(nebula_ingest.PARTS)
+        return (
+            Green(matcher=matcher, path=green),
+            LyndsBright(matcher=matcher, path=lbn),
+            Cederblad(matcher=matcher, path=ced),
+        )
+
+    @pytest.fixture
+    def ingested(self, catalogues, root, backup):
+        with IngestRun.start(root, backup) as run:
+            run.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
+            galaxy_ingest.add_passes(
+                run,
+                True,
+                galaxy_ingest.prepare(
+                    catalogues, [], lambda families, names: no_idents()
+                ),
+            )
+            run.commit()
+        return root
+
+    def test_one_id_per_nebula_under_the_milky_way(self, catalogues, ingested):
+        root = ingested
+        green, lbn, ced = catalogues
+        loop = id_of(root, green.source, "G074.0-08.5")
+        small = id_of(root, green.source, "G074.1-08.5")
+        assert table_of(np.array([loop]))[0] == EXTENDED_TABLE
+        # LBN 191 is the whole loop by its size, under the name of a part.
+        assert id_of(root, lbn.source, "191") == loop
+        veil = id_of(root, ced.source, "182a")
+        assert veil not in (loop, 0)
+        # The larger of two new nebulae of a cell takes the first serial.
+        assert cell_of(loop) == cell_of(small)
+        assert serial_of(loop) < serial_of(small)
+        meta = table_rows(root, "metadata")
+        parents = dict(zip(column(meta, "id"), column(meta, "parent")))
+        classes = dict(zip(column(meta, "id"), column(meta, "class")))
+        names = dict(zip(column(meta, "id"), column(meta, "name")))
+        milky_way = id_of(root, galaxies_list.GALAXY_LIST, MILKY_WAY)
+        assert parents[loop] == milky_way
+        assert parents[veil] == loop
+        assert parents[id_of(root, ced.source, "182b")] == loop
+        assert classes[loop] == REMNANT
+        assert classes[veil] == NEBULA
+        assert names[loop] == "Cygnus Loop"
+        extended = table_rows(root, "extended")
+        assert loop in column(extended, "id")
+        assert Registry(root).lookup("lbn", "1965", ["191"])[0] == loop
+
+
+def test_the_passes_follow_the_source_order_and_have_manifest_entries():
+    found = nebula_ingest.catalogues()
+    assert [c.source.name for c in found] == [
+        *NEBULA_SOURCES,
+        *NEBULA_VALUE_SOURCES,
+    ]
+    assert {c.source.home for c in found} == {EXTENDED_TABLE}
+    assert len({id(c.matcher) for c in found}) == 1
+    for catalogue in found:
+        key = build.GALAXY_SOURCE_CATALOGUES[catalogue.source.name]
+        assert build.GALAXY_CATALOGUE_TIERS[key] in (
+            licences.OPEN,
+            licences.NON_COMMERCIAL,
+        )

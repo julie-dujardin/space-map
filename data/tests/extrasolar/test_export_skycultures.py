@@ -14,9 +14,11 @@ from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
 from space_map_data.export.swap import ExportRefused
 from space_map_data.export.wikidata import WikidataEntityCache
+from space_map_data.extrasolar import ids
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_of
+from space_map_data.extrasolar.tables import EXTENDED_TABLE, POINT_SOURCE
 from space_map_data.skycultures import translations
 from space_map_data.skycultures.licences import NON_COMMERCIAL, UNDECIDED
 from space_map_data.skycultures.translations import Catalogues
@@ -227,17 +229,30 @@ class TestStandIns:
         assert member["stand_in"] == "hecate"
 
     def test_other_points_take_the_median_of_the_stars(self):
-        stars = [{"id": n, "position": [d, 0.0, 0.0]} for n, d in enumerate((1, 3, 9))]
+        star_table = POINT_SOURCE.number
+        assert star_table is not None
+        stars = [
+            {"id": ids.encode(n, star_table, 0), "position": [d, 0.0, 0.0]}
+            for n, d in enumerate((1, 3, 9))
+        ]
+        # A drawn nebula is no star of the median.
+        drawn = {"id": ids.encode(0, EXTENDED_TABLE, 0), "position": [400.0, 0, 0]}
         sky = {"ra_hours": 6.0, "dec": 0.0}
         nebula = {
             "ref": "B33",
             "reason": "deep-sky",
             "place": {**PLACE, "distance": None, "source": None},
         }
-        skycultures.place_stand_ins([*stars, sky, nebula])
-        for point in (sky, nebula):
+        # A nebula that `mw` does not draw keeps its ID.
+        undrawn = {
+            "id": ids.encode(1, EXTENDED_TABLE, 0),
+            "place": {**PLACE, "distance": None, "source": None},
+        }
+        skycultures.place_stand_ins([*stars, drawn, sky, nebula, undrawn])
+        for point in (sky, nebula, undrawn):
             assert point["position"] == pytest.approx([0, 3, 0], abs=1e-9)
             assert point["stand_in"] == skycultures.CULTURE_STARS
+        assert drawn["position"] == [400.0, 0, 0] and "stand_in" not in drawn
 
     def test_with_no_star_a_point_stays_unplaced(self):
         sky = {"ra_hours": 6.0, "dec": 0.0}

@@ -16,7 +16,12 @@ the diffuse gas and bright regions, so no one value holds.
 
 The red channel holds only the 656 nm lines and the green and blue channels only
 H-beta, so a K per channel dims each line at its own wavelength.
+
+The 3D shapes of the nebulae also carry [S II] 6716 and 6731 A. `line_table` gives
+every line's display flux, colour and K, for the clients that colour each line.
 """
+
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -33,15 +38,20 @@ HALPHA_PHOTON_J = H_PLANCK * C_LIGHT / HALPHA_M
 # dlambda) / F_lambda(Vega), with the SVO GAIA/GAIA3.G response and its Vega zero
 # point of 3228.7465 Jy at 6217.59 A (2.50386e-9 erg s^-1 cm^-2 A^-1).
 G_PER_CGS = {"halpha": 9.271303e4, "nii_6584": 9.305623e4, "nii_6548": 9.248748e4,
-             "hbeta": 6.039621e4}  # fmt: skip
+             "hbeta": 6.039621e4, "sii_6716": 9.489931e4,
+             "sii_6731": 9.518841e4}  # fmt: skip  # a compact table
 # ZGR23 extinction at the line over A0 at 550 nm.
-K_LINE = {"halpha": 0.7960, "nii_6584": 0.7918, "nii_6548": 0.7990, "hbeta": 1.2237}
+K_LINE = {"halpha": 0.7960, "nii_6584": 0.7918, "nii_6548": 0.7990, "hbeta": 1.2237,
+          "sii_6716": 0.7623, "sii_6731": 0.7599}  # fmt: skip  # a compact table
 # Energy flux of each line over H-alpha.
 RATIO = {"halpha": 1.0, "nii_6584": 0.25, "nii_6548": 0.25 / 3.0, "hbeta": 1 / 2.87}
 
 # CIE 1931 2 deg colour matching values at the line (CVRL table, linear between 1 nm
 # rows), and the matrix of `glow.colour.planckian_rgb`.
-_XYZ = {"red": (0.203968, 0.075918, 0.0), "hbeta": (0.051137, 0.177194, 0.578180)}
+_XYZ = {"halpha": (0.203968, 0.075918, 0.0), "nii_6584": (0.181604, 0.067351, 0.0),
+        "nii_6548": (0.221045, 0.082510, 0.0), "hbeta": (0.051137, 0.177194, 0.578180),
+        "sii_6716": (0.078619, 0.028748, 0.0),
+        "sii_6731": (0.071717, 0.026196, 0.0)}  # fmt: skip  # a compact table
 _XYZ_TO_RGB = np.array(
     (
         (3.2404542, -1.5371385, -0.4985314),
@@ -57,7 +67,7 @@ def line_rgb(xyz: tuple[float, float, float]) -> np.ndarray:
     return rgb / rgb.max()
 
 
-RED_RGB = line_rgb(_XYZ["red"])
+RED_RGB = line_rgb(_XYZ["halpha"])
 HBETA_RGB = line_rgb(_XYZ["hbeta"])
 
 
@@ -81,6 +91,21 @@ FLUX_PER_HALPHA, K_EMISSION = _channels()
 # The colour of the emission, rows summing to 1, and R + G + B per unit of H-alpha.
 COLOUR = FLUX_PER_HALPHA / FLUX_PER_HALPHA.sum()
 TOTAL_PER_HALPHA = float(FLUX_PER_HALPHA.sum())
+
+
+def line_table() -> dict[str, dict[str, Any]]:
+    """Each line's display flux per erg s^-1 cm^-2 (`display_per_cgs`), its colour
+    (`rgb`, as `line_rgb`) and its `k`."""
+    return {
+        name: {
+            "display_per_cgs": G_PER_CGS[name],
+            "rgb": [round(float(c), 6) for c in line_rgb(_XYZ[name])],
+            "k": K_LINE[name],
+        }
+        for name in G_PER_CGS
+    }
+
+
 # Flux at 10 pc per erg s^-1 of luminosity.
 AT_TEN_PC = 1.0 / (4 * np.pi * (10.0 * PC_CM) ** 2)
 

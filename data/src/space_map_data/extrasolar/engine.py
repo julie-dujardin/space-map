@@ -77,11 +77,12 @@ logged with both IDs and its evidence, kept in the ingest log and shown in the
 report. It stays unreviewed until `space-map-extrasolar review`.
 
 `commit` then works region by region. Each new object with a table row takes
-the next free serial in its home table and cell: brightest first, ties by
-catalogue id. A rerun of a first ingest therefore gives the same IDs. Every
-table is rebuilt and merged by source order, the live IDs with no row left
-retire, and the manifest commits the segment and the tables together. A
-failure before that leaves the previous registry and tables in force.
+the next free serial in its home table and cell: brightest first, or largest
+first in a table that says so, ties by catalogue id. A rerun of a first
+ingest therefore gives the same IDs. Every table is rebuilt and merged by
+source order, the live IDs with no row left retire, and the manifest commits
+the segment and the tables together. A failure before that leaves the
+previous registry and tables in force.
 
 Input batches are Arrow tables with the columns of MATCH_FIELDS, plus the
 columns of every group whose source order names the source.
@@ -123,6 +124,7 @@ from space_map_data.extrasolar.match import (
     CLUSTER_KIND,
     GALAXY_KIND,
     GROUP_KIND,
+    NEBULA_KIND,
     Matcher,
     Pairs,
     assign,
@@ -269,7 +271,7 @@ RUN_XIDS = pa.schema(
 CLAIM_DIR, MOVE_DIR, LINK_DIR = "claims", "moves", "links"
 # The kinds of source whose rows in two regions can give one id, as the
 # cluster rows that claim one group.
-_ACROSS_REGIONS = frozenset({GALAXY_KIND, GROUP_KIND, CLUSTER_KIND})
+_ACROSS_REGIONS = frozenset({GALAXY_KIND, GROUP_KIND, CLUSTER_KIND, NEBULA_KIND})
 CLAIM_MISSES = pa.schema(
     [
         ("row", pa.int64()),
@@ -3610,7 +3612,8 @@ class IngestRun:
         return pa.concat_tables(tables) if tables else RUN_XIDS.empty_table()
 
     def _serials(self, new: pa.Table, records: pa.Table) -> np.ndarray:
-        """IDs of new objects: the next free serials, brightest first."""
+        """IDs of new objects: the next free serials, brightest first, or
+        largest first in a `largest_first` table."""
         if not new.num_rows:
             return np.zeros(0, np.int64)
         names = list(self.sources)
@@ -3619,9 +3622,16 @@ class IngestRun:
         ]
         cells = new["cell"].to_numpy()
         slot = (homes << CELL_BITS) | cells
+        largest = np.array([t.number for t in self.tables if t.largest_first], np.int64)
         keyed = pa.table(
             {
                 "slot": slot,
+                # Null outside a largest-first table, so there mag decides.
+                "extent": pa.array(
+                    np.where(np.isin(homes, largest), -floats(new, "size"), np.nan),
+                    pa.float64(),
+                    from_pandas=True,
+                ),
                 "mag": new["mag"],
                 "catalogue": new["catalogue"],
                 # Ids of equal length sort as numbers when they are numbers.

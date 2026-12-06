@@ -290,8 +290,8 @@ catalogues:
   terms_url: http://astro.phys.wvu.edu/wise/
   distribution: open
   makers: [United States]
-  refresh_days: 30
   urls:
+  # V3.0 is final, and the site answers 404 since 2026-12: fetched once.
   - http://astro.phys.wvu.edu/wise/WISE_HII_V3.0.csv
   # The database has 241 columns, the CSV 86 of them.
   - http://astro.phys.wvu.edu/wise/WISE_HII_V3.0.db
@@ -489,3 +489,137 @@ catalogues:
   zenodo:
     record: 10658339
     files: [readme.md, interp2box.py, interp2lbd.py, mean_and_std_healpix.fits]
+
+- key: acker-1992
+  title: Strasbourg-ESO Catalogue of Galactic Planetary Nebulae
+  reference: Acker, Ochsenbein, Stenholm, Tylenda, Marcout & Schohn 1992, ESO, Garching
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY."
+  terms_url: https://vizier.cfa.harvard.edu/ftp/cats/V/84/ReadMe
+  distribution: open
+  urls:
+  # The main CDS host is down; the CfA mirror serves the archive.
+  # `ReadMe` is the name the provider keeps for its CDS fetch.
+  - url: https://vizier.cfa.harvard.edu/ftp/cats/V/84/ReadMe
+    name: ReadMe.txt
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/main.dat.gz
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/diam.dat.gz
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/hbeta.dat.gz
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/intens.dat.gz
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/cstar.dat.gz
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/notes.dat.gz
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/errata.txt
+  - https://vizier.cfa.harvard.edu/ftp/cats/V/84/refs.dat.gz
+
+- key: tylenda-2003
+  title: Angular dimensions of 312 planetary nebulae
+  reference: Tylenda, Siódmiak, Górny, Corradi & Schwarz 2003, A&A 405, 627
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY."
+  terms_url: https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/405/627
+  distribution: open
+  urls:
+  # The CfA mirror has no journal catalogues under /ftp; its VizieR service does.
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/405/627/table1&-out.max=unlimited&-out.all
+    name: table1.tsv
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/405/627/table2&-out.max=unlimited&-out.all
+    name: table2.tsv
+
+- key: dobashi-2005
+  title: Atlas and Catalog of Dark Clouds Based on Digitized Sky Survey I
+  reference: Dobashi, Uehara, Kandori et al. 2005, PASJ 57, S1
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY."
+  terms_url: https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/ReadMe
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/ReadMe
+    name: ReadMe.txt
+  - https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/lassoc.dat
+  - https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/lclumps.dat
+  - https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/hassoc.dat
+  - https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/hclumps.dat
+
+- key: martin-2021-crab
+  title: "3D mapping of the Crab Nebula with SITELLE: point clouds"
+  reference: Martin, Milisavljevic & Drissen 2021, MNRAS 502, 1864
+  license: GPL-3.0 (the repository's LICENSE file).
+  terms_url: https://github.com/thomasorb/M1_paper
+  distribution: open
+  urls:
+  # The paper points readers to this repository for the 3D data.
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/LICENSE
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/3dmap_XYZflux.fits
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/3dmap_XYZvel.fits
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/3dmap_XYZnii_ha.fits
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/3dmap_XYZsii_ha.fits
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/3dmap_XYZsii_sii.fits
+  - https://raw.githubusercontent.com/thomasorb/M1_paper/master/m1.deep_frame.fits
+  - url: https://raw.githubusercontent.com/thomasorb/M1_paper/master/3d%20maps.ipynb
+    name: 3d_maps.ipynb
+
+- key: monteiro-2025-ngc3132
+  title: NGC 3132 3D density structure and photoionisation model inputs
+  reference: Monteiro et al. 2025, MNRAS (arXiv 2503.20640)
+  license: None stated (the repository has no licence file).
+  terms_url: https://github.com/hektor-monteiro/NGC3132_model
+  distribution: open
+  makers: [Brazil]
+  urls:
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/README.md
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/input.in
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/plot.in
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/dust_grainsizes-50.dat
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/SiC-peg.dat
+  - url: https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/CS-shell-140kK_Rauch_nH(-22.92)-He6.6e-3.dat
+    name: CS-shell-140kK_Rauch.dat
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/ngc3132_density_structure_101.dat
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/ngc3132_BTFI_N2Ha_strut_101.dat
+  - https://raw.githubusercontent.com/hektor-monteiro/NGC3132_model/main/mocassin_files/ngc3132_BTFI_N2Ha_dust_strut_101.dat
+
+- key: delaney-2010-casa
+  title: Cassiopeia A 3D model (ASCII VTK surfaces)
+  reference: DeLaney et al. 2010, ApJ 725, 2038
+  license: >-
+    None stated for the files. Chandra's image use policy: "no claim to
+    copyright is being asserted" for its materials.
+  terms_url: https://chandra.si.edu/photo/image_use.html
+  distribution: open
+  makers: [United States]
+  urls:
+  - https://chandra.si.edu/graphics/resources/illustrations/3d_files/CasA_supernova_remnant-ascii_vtks.zip
+
+- key: steffen-2014-homunculus
+  title: Eta Carinae Homunculus 3D model (OBJ)
+  reference: Steffen et al. 2014, MNRAS 442, 3316
+  license: None stated on the model's page. Credit NASA GSFC (Ed Campion) and UNAM (W. Steffen).
+  terms_url: https://eso.org/public/products/models3d/3dmodel_004
+  distribution: open
+  makers: [United States, Mexico]
+  urls:
+  - https://www.eso.org/public/archives/models3d/model_3d_obj/3dmodel_004.zip
+
+- key: danehkar-2022-wr-pn
+  title: Kinematic models of planetary nebulae with [WR] central stars
+  reference: Danehkar 2022, ApJS 260, 14
+  license: None stated beyond Zenodo's "other-open".
+  terms_url: https://zenodo.org/records/6032650
+  distribution: open
+  makers: [United States]
+  zenodo:
+    record: 6032650

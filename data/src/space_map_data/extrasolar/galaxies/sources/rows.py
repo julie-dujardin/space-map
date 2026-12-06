@@ -1,4 +1,4 @@
-"""The pass rows of a galaxy or star-cluster catalogue.
+"""The pass rows of a galaxy, star-cluster or nebula catalogue.
 
 A reader stages its rows (`staged`) with two extra columns: the names of each
 row for SIMBAD's identifiers and the row's own name. `finish` links the names
@@ -26,6 +26,7 @@ from space_map_data.extrasolar.galaxies.tree import check_frames
 from space_map_data.extrasolar.match import GalaxyMatcher
 from space_map_data.extrasolar.sources.simbad import GENITIVE, GREEK, NOMINATIVE
 from space_map_data.extrasolar.tables import (
+    EXTENDED,
     GALAXY_GROUP,
     METADATA,
     POPULATION,
@@ -141,7 +142,7 @@ def schema(source: Source) -> pa.Schema:
             *(_MATCH[name] for name in _MATCH_COLUMNS),
             *(
                 column
-                for table in (METADATA, REDSHIFT, POPULATION, GALAXY_GROUP)
+                for table in (METADATA, REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED)
                 for group in table.groups_of(source.name)
                 for column in group.columns
             ),

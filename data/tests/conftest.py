@@ -172,6 +172,15 @@ def _empty_stellar_grid(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_nebula_shapes(monkeypatch):
+    """Keep the export off the shape sources in the downloads, whose fits take
+    minutes. A test that needs shapes gives its own."""
+    from space_map_data.extrasolar.nebulae.shapes import build
+
+    monkeypatch.setattr(build, "fitted", lambda **_: iter(()))
+
+
+@pytest.fixture(autouse=True)
 def _no_stellar_tracks(_empty_stellar_grid, monkeypatch):
     """Keep the export's Interior table off the real MIST tracks and tables,
     which take minutes to build. A test that needs a grid gives its own."""

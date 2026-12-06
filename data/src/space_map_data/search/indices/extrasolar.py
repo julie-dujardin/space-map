@@ -60,6 +60,7 @@ from space_map_data.export.groups.star_lineup import drawable_star_radii
 from space_map_data.export.objects.stars import (
     GALAXY_GROUP_TYPE,
     GALAXY_TYPE,
+    NEBULA_TYPE,
     PLANET_ID,
     STAR_CLUSTER_TYPE,
     SYSTEM_TYPES,
@@ -85,7 +86,9 @@ NUMBERED = {
     ("hd", "1949"): "HD {}",
 }
 # The types that are on no class page.
-_TYPE_ALONE = frozenset({GALAXY_TYPE, STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE})
+_TYPE_ALONE = frozenset(
+    {GALAXY_TYPE, STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE, NEBULA_TYPE}
+)
 
 
 def _read(root: Path, path: str, token: str) -> dict:

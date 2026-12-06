@@ -29,7 +29,10 @@ luminosity-weighted centre of the galaxies below it (`distance.MEMBERS`), the
 centre that Kourkchi & Tully 2017 give a group, with each galaxy at its
 adopted distance. A star cluster in a galaxy that does not hold the Sun
 takes the galaxy's distance only when it has no distance of its own. Its own
-distance places it better than the distance of the galaxy's centre.
+distance places it better than the distance of the galaxy's centre. The
+Extended rows take their links and adopted distance from
+`nebulae/distances.py`; the ends of each link resolve in the same call as the
+parents.
 """
 
 import logging
@@ -50,9 +53,13 @@ from space_map_data.extrasolar.galaxies.distance import Candidate
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher, Pairs, assign
+from space_map_data.extrasolar.nebulae import distances as nebula_distances
+from space_map_data.extrasolar.nebulae.distances import Links
 from space_map_data.extrasolar.registry import Registry, ingest_name
 from space_map_data.extrasolar.tables import (
     CROSS_ID,
+    EXTENDED,
+    EXTENDED_TABLE,
     GALAXY_GROUP,
     GALAXY_GROUP_TABLE,
     METADATA,
@@ -73,7 +80,8 @@ MAX_DEPTH = 16
 HELIOCENTRIC = "heliocentric"
 CMB = "cmb"
 MEMBERS_COLUMN = "members"
-GALAXY_TABLES = (REDSHIFT_TABLE, POPULATION_TABLE, GALAXY_GROUP_TABLE)
+# The tables whose rows are no stars of a system.
+GALAXY_TABLES = (REDSHIFT_TABLE, POPULATION_TABLE, GALAXY_GROUP_TABLE, EXTENDED_TABLE)
 # arcsec. The position error of a listed child and of a galaxy's point in
 # `place_children`. Tully 2015 and NED-LVS put one galaxy 0.5″ apart
 # (median), 1.6″ (p95). With the places moved 1°, no member of Tully 2015 or
@@ -291,6 +299,8 @@ class GalaxyTreeExtension:
     # The counts of `Nuclei.drop`.
     nuclei: dict[str, int] = field(default_factory=dict)
     flow: Callable[[], FlowModel] = FlowModel.load
+    # The IDs that the nebula catalogues name in the Extended link columns.
+    links: list[Links] = field(default_factory=list)
     name: str = "galaxy tree"
     sources: tuple[str, ...] = field(init=False)
 
@@ -313,6 +323,11 @@ class GalaxyTreeExtension:
             for given in self.parents
             for end in ("child", "parent")
         ]
+        names += [
+            _names(given.links[end])
+            for given in self.links
+            for end in ("child", "parent")
+        ]
         # One call: each call that misses the run reads all of Metadata.
         # The catalogues of the children that a `Parents` places.
         holding = pa.array(
@@ -329,6 +344,8 @@ class GalaxyTreeExtension:
             registry, ids, ingest, pa.concat_arrays(names), holding
         )
         home_id, *ends = np.split(found, np.cumsum([len(n) for n in names])[:-1])
+        link_ends = ends[2 * len(self.parents) :]
+        ends = ends[: 2 * len(self.parents)]
         home = int(home_id[0]) if home_id.size else 0
         redshift = _read(registry, ingest, REDSHIFT, REDSHIFT_COLUMNS)
         self._place(redshift, held, ends, counts, lines)
@@ -381,6 +398,40 @@ class GalaxyTreeExtension:
         clusters = _cluster_distances(
             population, child, parent, redshift["id"].to_numpy(), galaxies, home
         )
+        nebulae = _read(registry, ingest, EXTENDED, nebula_distances.EXTENDED_COLUMNS)
+        links: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        for given, nebula, target in zip(
+            self.links, link_ends[::2], link_ends[1::2], strict=True
+        ):
+            known = links.get(given.column, (np.zeros(0, np.int64),) * 2)
+            links[given.column] = (
+                np.concatenate([known[0], nebula]),
+                np.concatenate([known[1], target]),
+            )
+            counts[f"{given.name} links"] = int(((nebula > 0) & (target > 0)).sum())
+            lines.append(
+                f"{given.name}: {given.links.num_rows:,} links, nebula without ID"
+                f" {int((nebula == 0).sum()):,}, target without ID"
+                f" {int((target == 0).sum()):,}"
+            )
+        hosts = map_sorted(child, parent, nebulae["id"].to_numpy(), 0)
+        extended, nebula_adopted = nebula_distances.columns(
+            registry,
+            ingest,
+            nebulae,
+            links,
+            hosts,
+            redshift["id"].to_numpy(),
+            galaxies,
+            home,
+        )
+        if extended.num_rows:
+            patches[EXTENDED.slug] = extended
+            placed = int(np.isfinite(nebula_adopted.distance).sum())
+            counts[f"{EXTENDED.slug} with an adopted distance"] = placed
+            lines.append(f"{EXTENDED.slug}: {placed:,} of {nebulae.num_rows:,} placed")
+            methods = pc.value_counts(nebula_adopted.method.drop_null()).to_pylist()
+            lines += [f"  by {m['values']}: {m['counts']:,}" for m in methods]
         for table, rows, adopted in (
             (GALAXY_GROUP, groups, group_adopted),
             (REDSHIFT, redshift, galaxies),

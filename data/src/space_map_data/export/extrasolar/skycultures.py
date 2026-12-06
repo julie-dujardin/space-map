@@ -3,16 +3,18 @@
 The input is the matched cultures that `space-map-ingest` writes at the end of
 the extrasolar target, or with `--targets skycultures`. A culture
 file holds its figures, the members that the figures and the star names point
-to, and the star names. A member is a star with its ID and its position in the
-frame of the render tree, or an object with no ID, kept with its reference so
-that no line is cut. The position comes from `render.render_rows`, run over
-the whole Point source region as the tree build runs it, so a line ends on
-the rendered star. A star that the tree does not draw keeps its ID and has no
-position.
+to, and the star names. A member is a star or a nebula with its ID and its
+position in the frame of the render tree, or an object with no ID, kept with
+its reference so that no line is cut. The position comes from
+`render.render_rows` and `nebulae.tree_rows`, run over the whole region as
+the tree builds run them, so a line ends on the rendered point. A star that
+the tree does not draw keeps its ID and has no position.
 
 A member with no ID that has a direction, a deep-sky object or a point of the
-sky, has a stand-in position until the registry holds its object. `stand_in`
-names the source of its distance.
+sky, has a stand-in position until the registry holds its object, and so does
+a nebula that `mw/nebula` does not draw (no distance, or drawn in
+`gx/nebula`), in its direction, so that no line is cut. `stand_in` names the
+source of its distance.
 
 All files share one directory. A Bucur culture that has the key of a
 Stellarium culture, or that is a copy of one under another key, is left out,
@@ -68,14 +70,15 @@ from space_map_data.constants.stars.cultures import (
     sky_culture_page,
 )
 from space_map_data.export.credit_kind import CATALOGUE, classified
-from space_map_data.export.extrasolar import container, render
+from space_map_data.export.extrasolar import container, nebulae, population, render
 from space_map_data.export.extrasolar.container import Written
 from space_map_data.export.extrasolar.skyculture_authors import AUTHORS
 from space_map_data.export.names import Names
 from space_map_data.export.wikidata import WikidataEntityCache, entity_label
-from space_map_data.extrasolar.ids import cell_of
+from space_map_data.extrasolar.ids import cell_of, table_of
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_of
+from space_map_data.extrasolar.tables import EXTENDED, POINT_SOURCE
 from space_map_data.skycultures import translations
 from space_map_data.skycultures.build import COMMON_NAMES, INDEX_FILE
 from space_map_data.skycultures.licences import (
@@ -88,6 +91,7 @@ from space_map_data.skycultures.licences import (
     UNKNOWN_LICENCE,
 )
 from space_map_data.skycultures.translations import Catalogues
+from space_map_data.utils.arrays import floats
 from space_map_data.utils.paths import DERIVED_SKYCULTURES_DIR
 
 logger = logging.getLogger(__name__)
@@ -168,19 +172,20 @@ HECATE = {
     "license": "CC BY 4.0",
     "citation": "Kovlakas et al. 2021, MNRAS 506, 1896",
 }
+OPENNGC = {
+    "name": "OpenNGC",
+    "kind": CATALOGUE,
+    "organisation": "Mattia Verga",
+    "source": "https://github.com/mattiaverga/OpenNGC",
+    "license": "CC BY-SA 4.0",
+}
 # What places the deep-sky stand-ins, which a culture that draws one credits.
 DEEP_SKY_CREDITS = (
     SIMBAD,
     HUNT_REFFERT,
     BAUMGARDT,
     HECATE,
-    {
-        "name": "OpenNGC",
-        "kind": CATALOGUE,
-        "organisation": "Mattia Verga",
-        "source": "https://github.com/mattiaverga/OpenNGC",
-        "license": "CC BY-SA 4.0",
-    },
+    OPENNGC,
 )
 CREDITS = (
     {
@@ -668,27 +673,45 @@ def layout(record: dict, naming: Naming) -> tuple[dict, Members]:
 
 
 def positions(
-    registry: Registry, ids: Iterable[int], hidden: np.ndarray
-) -> dict[int, list[float]]:
-    """The render-tree position (pc) of each ID that the tree draws.
+    registry: Registry, ids: Iterable[int], hidden: np.ndarray, home: int | None
+) -> tuple[dict[int, list[float]], dict[int, dict]]:
+    """The render-tree position (pc) of each ID that `mw` or `mw/nebula`
+    draws, a star or a nebula, and the stand-in place of each nebula that
+    neither draws: its direction, with no distance.
 
-    Each region is rendered whole, as `render.region_rows` renders it, with
-    the same `hidden` stars, so the float64 positions are the tree's.
+    Each region is rendered whole, as the tree builds render it, with the
+    same `hidden` stars and galaxy of the Sun `home`, so the float64
+    positions are the trees'.
     """
     wanted = np.unique(np.fromiter(ids, np.int64))
     found: dict[int, list[float]] = {}
+    places: dict[int, dict] = {}
     regions = region_of(cell_of(wanted))
     for region in np.unique(regions).tolist():
-        rows, _ = render.render_rows(render.region_table(registry, region, hidden))
-        hit = np.isin(rows["id"], wanted[regions == region])
-        for id_, x, y, z in zip(
-            rows["id"][hit].tolist(),
-            rows["x"][hit].tolist(),
-            rows["y"][hit].tolist(),
-            rows["z"][hit].tolist(),
+        here = wanted[regions == region]
+        stars, _ = render.render_rows(render.region_table(registry, region, hidden))
+        table = population.read(
+            registry, region, EXTENDED, nebulae.COLUMNS, nebulae.METADATA
+        )
+        drawn, _, _ = nebulae.tree_rows(table, home, nebulae.MW_TREE)
+        for rows in (stars, drawn):
+            hit = np.isin(rows["id"], here)
+            for id_, x, y, z in zip(
+                rows["id"][hit].tolist(),
+                rows["x"][hit].tolist(),
+                rows["y"][hit].tolist(),
+                rows["z"][hit].tolist(),
+            ):
+                found[id_] = [x, y, z]
+        held = table["id"].to_numpy()
+        hit = np.isin(held, here) & ~np.isin(held, drawn["id"])
+        for id_, ra, dec in zip(
+            held[hit].tolist(),
+            floats(table, "ra")[hit].tolist(),
+            floats(table, "dec")[hit].tolist(),
         ):
-            found[id_] = [x, y, z]
-    return found
+            places[id_] = {"ra": ra, "dec": dec, "distance": None, "source": None}
+    return found, places
 
 
 def _cartesian(ra: float, dec: float, distance: float) -> list[float]:
@@ -701,13 +724,18 @@ def _cartesian(ra: float, dec: float, distance: float) -> list[float]:
 
 
 def place_stand_ins(members: list[dict]) -> None:
-    """Give each member with a direction and no ID its stand-in position.
+    """Give each member with a direction and no position its stand-in
+    position.
 
     Its distance is that of its catalogue, else the median of the culture's
-    stars. A culture with no star cannot give that, so such a member has no
-    position.
+    stars, which no nebula moves. A culture with no star cannot give that, so
+    such a member has no position.
     """
-    stars = [np.linalg.norm(m["position"]) for m in members if "position" in m]
+    stars = [
+        np.linalg.norm(m["position"])
+        for m in members
+        if "position" in m and table_of(m["id"]) == POINT_SOURCE.number
+    ]
     median = float(np.median(stars)) if stars else None
     for member in members:
         place = member.pop("place", None)
@@ -867,10 +895,12 @@ def build(
     out: Path,
     wikidata: WikidataEntityCache,
     hidden: np.ndarray,
+    home: int | None,
     cultures_dir: Path | None = None,
 ) -> Result | None:
     """Write the culture files below `out` with their token, or None with no input.
-    `hidden` are the stars drawn as planets (`planets.hidden_stars`).
+    `hidden` are the stars drawn as planets (`planets.hidden_stars`), `home`
+    the galaxy of the Sun.
 
     The returned entry goes to `skycultures` in metadata.json.
     """
@@ -898,19 +928,25 @@ def build(
     translated = translated_cultures(records, translations.load(translations.CULTURES))
     laid_out = [layout(record, naming) for record in (*records, common)]
     ids = {id_ for _, members in laid_out for id_ in members.ids()}
-    logger.info("sky cultures: positions of %d stars", len(ids))
-    found = positions(registry, ids, hidden)
+    logger.info("sky cultures: positions of %d stars and nebulae", len(ids))
+    found, places = positions(registry, ids, hidden, home)
     logger.info(
-        "sky cultures: %d of %d stars are in the render tree", len(found), len(ids)
+        "sky cultures: %d of %d stars and nebulae are in the render tree",
+        len(found),
+        len(ids),
     )
     contents = []
     for content, members in laid_out:
         for entry in members.entries:
-            if "id" in entry and entry["id"] in found:
+            if "id" not in entry:
+                continue
+            if entry["id"] in found:
                 entry["position"] = found[entry["id"]]
+            elif entry["id"] in places:
+                entry["place"] = places[entry["id"]]
         place_stand_ins(members.entries)
         contents.append(content)
-    unplaced = sorted(ids - set(found))
+    unplaced = sorted(ids - set(found) - set(places))
     logger.debug("sky cultures: stars that the tree does not draw: %s", unplaced)
 
     paths = [path_of(c["key"]) for c in contents]

@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from space_map_data.download.providers.skycultures import bucur, simbad, stellarium
-from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.registry import Registry, RegistryBusy
 from space_map_data.extrasolar.store import write_json
 from space_map_data.skycultures import read
 from space_map_data.skycultures.deep_sky import read_places
@@ -45,6 +45,7 @@ from space_map_data.skycultures.resolve import (
     Lookup,
     Matcher,
     SimbadCrosswalk,
+    nebula_ids,
     registry_ids,
     wanted,
 )
@@ -198,12 +199,22 @@ def ingest(
             crosswalk,
         )
         registry_ingest = registry.last_ingest
+    # The catalogues are read with no lock, so an ingest may start meanwhile.
     designations = lookup.designations(refs)
     lookup.places = read_places(designations, sources.catalogues)
+    with registry.reader():
+        if registry.last_ingest != registry_ingest:
+            raise RegistryBusy(
+                f"registry ingest {registry.last_ingest} ran during the match of"
+                f" ingest {registry_ingest}: match again"
+            )
+        lookup.nebulae = nebula_ids(registry, lookup.places)
     logger.info(
-        "catalogues place %d of %d deep-sky designations",
+        "catalogues place %d of %d deep-sky designations; %d are nebulae of the"
+        " registry",
         len(lookup.places),
         len(designations),
+        len(lookup.nebulae),
     )
     logger.info(
         "registry ingest %d: IDs for %d of %d HIP, %d of %d Gaia DR3 and %d of %d"
