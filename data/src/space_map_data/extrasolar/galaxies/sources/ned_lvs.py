@@ -32,10 +32,13 @@ SIMBAD links is a galaxy of its own, so it is never a part. The engine
 matches no two rows of one pass, so of two rows of the catalogue at one
 centre and redshift (`surveys.twins`, within the matcher's twin radius) one
 is left out: the row with no SIMBAD object, or with the object of the other,
-then the one with no distance, then the one with no diameter. A row far from
-where HECATE or Cosmicflows-4 and SIMBAD put each PGC number of its SIMBAD
-object mints nothing, and a link to a PGC number that they put far from the
-row is dropped (`places`). A row on a star spectrum loses its redshift or
+then the one with no distance, then the one with no diameter. The row that
+stays lists the other as its twin, so the ID of an earlier ingest that the
+other row held joins its own (`engine`).
+
+A row far from where HECATE or Cosmicflows-4 and SIMBAD put each PGC number
+of its SIMBAD object mints nothing, and a link to a PGC number that they put
+far from the row is dropped (`places`). A row on a star spectrum loses its redshift or
 mints nothing, as a HECATE row does (`rows.finish`).
 
 The W1 is AllWISE's 22″ aperture or profile fit (`APER`), or the z0MGS total
@@ -388,7 +391,14 @@ class NedLvs:
             table["links"].combine_chunks(),
         )
         table = table.set_column(table.schema.get_field_index("links"), "links", links)
-        table = table.filter(pa.array(~_twins(table)))
+        partner = _twins(table)
+        names = np.array(table["catalogue_id"].to_pylist(), object)
+        twins: list[list[str] | None] = [None] * table.num_rows
+        for drop in np.flatnonzero(partner >= 0).tolist():
+            twins[partner[drop]] = [*(twins[partner[drop]] or []), names[drop]]
+        at = table.schema.get_field_index("twins")
+        table = table.set_column(at, "twins", pa.array(twins, pa.list_(pa.string())))
+        table = table.filter(pa.array(partner < 0))
         yield from batches.by_region(
             table["match_ra"].to_numpy(), table["match_dec"].to_numpy(), table.take
         )
@@ -398,7 +408,7 @@ class NedLvs:
 
 
 def _twins(table: pa.Table) -> np.ndarray:
-    """Whether each pass row is the twin of another row that stays."""
+    """The row that stays of which each pass row is the twin, -1 for none."""
     links = table["links"].combine_chunks()
     flat = pc.list_flatten(links)
     is_oid = pc.and_(
@@ -411,7 +421,7 @@ def _twins(table: pa.Table) -> np.ndarray:
     )
     measured = np.isfinite(floats(table, "distance_modulus"))
     sized = np.isfinite(floats(table, "diameter"))
-    twin = surveys.twins(
+    partner = surveys.twins(
         floats(table, "match_ra"),
         floats(table, "match_dec"),
         floats(table, "match_z"),
@@ -419,6 +429,7 @@ def _twins(table: pa.Table) -> np.ndarray:
         radius=MATCHER.twin_radius,
         objects=oid,
     )
+    twin = partner >= 0
     logger.info(
         "%s: %d rows are twins of another row within %g″ and %g km/s, so they"
         " are left out: %d with its SIMBAD object, %d with a distance and %d"
@@ -431,4 +442,4 @@ def _twins(table: pa.Table) -> np.ndarray:
         int((twin & measured).sum()),
         int((twin & sized).sum()),
     )
-    return twin
+    return partner

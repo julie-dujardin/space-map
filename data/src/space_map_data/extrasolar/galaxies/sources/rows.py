@@ -49,6 +49,7 @@ _MATCH_COLUMNS = (
     "match_size",
     "claims",
     "links",
+    "twins",
     "match_z",
     "match_axis_ratio",
     "match_position_angle",

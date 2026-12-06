@@ -25,6 +25,12 @@ registry and the earlier passes, the neighbouring regions included:
    do when they reach at most one object, the row's own if it has one, and
    no other row of the pass took it. Else the row keeps no link, and the
    ingest logs the conflict. Links never join two objects.
+   A row's twins are ids of its own catalogue that the source left out
+   because they list the row's object again. A twin joins the object that
+   holds its id to the row's object, as a claim does. The twin's id does not
+   keep the two apart. The join is a conflict when another row of the pass
+   took that object, or the object holds an id of the catalogue that is no
+   twin of the row.
 3. A row with no link goes to the source's matcher, which searches the
    positions of the registry and of the earlier passes. A galaxy candidate
    takes its redshift and shape from the rows of the earlier passes, and its
@@ -193,6 +199,9 @@ MATCH_FIELDS = (
     # Keys of objects of the run that the row is not. It never matches them
     # by position.
     pa.field("match_exclude", pa.list_(pa.int64())),
+    # Ids of the source's own catalogue that list the row's object again. The
+    # source left their rows out.
+    pa.field("twins", pa.list_(pa.string())),
     # The heliocentric redshift, and the axis ratio and the position angle
     # (deg) of the extent, whose semi-major axis is `match_size`.
     *SHAPE_FIELDS,
@@ -1696,7 +1705,9 @@ class IngestRun:
         """
         source = state.source
         rows, order = self._match_rows(
-            state.number, region, ["catalogue_id", "mint", "match_exclude", "claims"]
+            state.number,
+            region,
+            ["catalogue_id", "mint", "match_exclude", "claims", "twins"],
         )
         ids = rows["catalogue_id"].combine_chunks()
         if pc.count(ids).as_py() != pc.count_distinct(ids).as_py():
@@ -1734,6 +1745,8 @@ class IngestRun:
         self.mintable_joins.update(keys[(keys < 0) & mints].tolist())
 
         claim_hit, misses, moves = self._claims(state, region, view, rows, keys, mints)
+        if view is not None:
+            claim_hit |= self._twins(state, region, view, rows, keys, mints)
         state.counts["by_claim"] += int(claim_hit.sum())
         for kind, found in ((CLAIM_DIR, misses), (MOVE_DIR, moves)):
             if found is not None:
@@ -2013,6 +2026,79 @@ class IngestRun:
             return claim_hit, None, None
         missed = np.flatnonzero((hit == 0) & usable)
         return claim_hit, of(missed), of(np.array(moved, np.int64))
+
+    def _twins(
+        self,
+        state: PassState,
+        region: int,
+        view: _View,
+        rows: pa.Table,
+        keys: np.ndarray,
+        mints: np.ndarray,
+    ) -> np.ndarray:
+        """Join the object of each twin to its row's object; `keys` is
+        updated in place. A row with no object takes its twin's. Returns the
+        rows that a twin alone linked."""
+        source = state.source
+        own = (source.catalogue, source.release)
+        linked = np.zeros(rows.num_rows, bool)
+        twins = rows["twins"].combine_chunks()
+        if not pc.sum(pc.list_value_length(twins)).as_py():
+            return linked
+        flat = pc.list_flatten(twins)
+        parent = pc.list_parent_indices(twins).to_numpy()
+        hit, _ = view.lookup(*own, flat)
+        held_xids = view.with_keys(hit[hit != 0]).of(*own)
+        held: defaultdict[int, set[str]] = defaultdict(set)
+        for key, held_id in zip(
+            held_xids[KEY].to_pylist(), held_xids["catalogue_id"].to_pylist()
+        ):
+            held[key].add(held_id)
+        names = flat.to_pylist()
+        of_row: defaultdict[int, set[str]] = defaultdict(set)
+        for at, name in zip(parent.tolist(), names):
+            of_row[at].add(name)
+        row_ids = rows["catalogue_id"].to_pylist()
+        before = state.claimed.rows(hit)
+        # The keys that rows of this region take, by sorted row.
+        here: dict[int, int] = {}
+        for c in np.flatnonzero(hit).tolist():
+            at, target = int(parent[c]), int(hit[c])
+            row_key = int(keys[at])
+            if target == row_key:
+                continue
+            name = _row_name(source, row_ids[at])
+            twin = f"{source.catalogue}/{source.release}/{names[c]}"
+            text = f"{name} has the twin {twin} → {target}"
+            if target in here or before[c] >= 0:
+                taker = (
+                    _row_name(source, row_ids[here[target]])
+                    if target in here
+                    else self._claimant(state, int(before[c]))
+                )
+                self._conflict(f"{text}, which {taker} took in this pass")
+                continue
+            others = sorted(held[target] - of_row[at])
+            if others:
+                self._conflict(
+                    f"{text}, which also holds {source.catalogue}/{source.release}"
+                    f"/{others[0]}; not joined"
+                )
+                continue
+            here[target] = at
+            if not row_key:
+                keys[at] = target
+                linked[at] = True
+                if mints[at] and target < 0:
+                    self.mintable_joins.add(target)
+                continue
+            evidence = f"{name} → {row_key}; twin {twin} → {target}"
+            self._union(view, row_key, target, own, evidence, True)
+        state.claimed.add(
+            np.fromiter(here, np.int64, len(here)),
+            (region << _ROW_BITS) | np.fromiter(here.values(), np.int64, len(here)),
+        )
+        return linked
 
     def _outranked(
         self,
@@ -2330,10 +2416,16 @@ class IngestRun:
         target: int,
         own: tuple[str, str] | None,
         evidence: str,
+        twin: bool = False,
     ) -> None:
+        """Record a join of `target` to `primary`. With `twin`, the ids of
+        `own` that `target` holds are twins of the row, so they do not keep
+        the two apart."""
         found = view.catalogues([primary, target])
         if own is not None:
             found[primary].add(own)
+            if twin:
+                found[target].discard(own)
         for key, catalogues in found.items():
             self.union_catalogues.setdefault(key, set()).update(catalogues)
         self.unions.append((primary, target, evidence))

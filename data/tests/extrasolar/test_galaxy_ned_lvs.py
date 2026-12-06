@@ -307,12 +307,13 @@ class TestBatches:
         )
         with caplog.at_level(logging.INFO):
             (table,) = NedLvs(path=path, places=Places()).batches(fake_idents())
-        assert sorted(table["catalogue_id"].to_pylist()) == [
-            "MESSIER 031",
-            "SDSS J1",
-            "SDSS J2",
-            "SDSS J3",
-        ]
+        twins = dict(zip(table["catalogue_id"].to_pylist(), table["twins"].to_pylist()))
+        assert twins == {
+            "MESSIER 031": ["WISEA J4", "PGC 2557"],
+            "SDSS J1": ["WISEA J1"],
+            "SDSS J2": None,
+            "SDSS J3": None,
+        }
         assert "3 rows are twins of another row within 4″" in caplog.text
 
     def test_a_row_far_from_its_pgc_number_mints_nothing(self, tmp_path):

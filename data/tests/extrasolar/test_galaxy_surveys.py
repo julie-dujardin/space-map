@@ -494,13 +494,13 @@ class TestRegionIndex:
         found = surveys.twins(
             np.full(3, RA), dec, np.full(3, Z), np.array([3.0, 2.0, 1.0])
         )
-        assert found.tolist() == [False, True, False]
+        assert found.tolist() == [-1, 0, -1]
 
     def test_a_nan_rank_is_left_out(self):
         found = surveys.twins(
             np.full(2, RA), np.full(2, DEC), np.full(2, Z), np.array([np.nan, 1.0])
         )
-        assert found.tolist() == [True, False]
+        assert found.tolist() == [1, -1]
 
     def test_a_row_of_a_known_object_is_the_twin_only_of_that_object(self):
         # Three pairs 3″ apart, twins within 4″: of two objects, of one, and
@@ -515,8 +515,8 @@ class TestRegionIndex:
             radius=4.0,
             objects=np.array([7, 8, 7, 7, 7, 0]),
         )
-        assert found.tolist() == [False, False, False, True, False, True]
-        assert not surveys.twins(ra, dec, np.full(6, Z), np.ones(6)).any()
+        assert found.tolist() == [-1, -1, -1, 2, -1, 4]
+        assert (surveys.twins(ra, dec, np.full(6, Z), np.ones(6)) < 0).all()
 
     def test_prepare_keeps_the_rows_on_disk(self, tmp_path):
         path = desi_file(tmp_path / "zall.fits", [{}, {"TARGET_DEC": OTHER_DEC}])

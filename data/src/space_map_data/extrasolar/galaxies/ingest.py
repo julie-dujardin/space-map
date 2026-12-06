@@ -64,6 +64,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     parent_links,
 )
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
+from space_map_data.extrasolar.systems.pairs import el_badry_members
 from space_map_data.extrasolar.tables import REDSHIFT_TABLE
 from space_map_data.utils.arrays import floats
 
@@ -216,7 +217,7 @@ def prepare(
         if galaxy:
             ra += [floats(b, "match_ra") for b in given_batches]
             dec += [floats(b, "match_dec") for b in given_batches]
-    nuclei = Nuclei(np.concatenate(ra), np.concatenate(dec))
+    nuclei = Nuclei(np.concatenate(ra), np.concatenate(dec), el_badry_members)
     # A group's row links a SIMBAD group, whose item the group families hold.
     linked = linked_objects([table for given in tables.values() for table in given])
     rows = [

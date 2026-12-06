@@ -140,12 +140,12 @@ def twins(
     radius: float = TWIN_RADIUS,
     objects: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Whether each row is the twin of a higher-ranked row that stays: within
-    `radius` arcsec, with a redshift that agrees. A twin is one galaxy under
-    two targets, or a shred of it. The higher rank stays, on a tie the first
-    row, and a NaN rank comes last. `objects` gives the object that a row is
-    known as, 0 for none: such a row is the twin only of a row of its
-    object."""
+    """The higher-ranked row that stays of which each row is the twin, -1 for
+    none: within `radius` arcsec, with a redshift that agrees. A twin is one
+    galaxy under two targets, or a shred of it. The higher rank stays, on a
+    tie the first row, and a NaN rank comes last. `objects` gives the object
+    that a row is known as, 0 for none: such a row is the twin only of a row
+    of its object."""
     r, d = np.radians(ra), np.radians(dec)
     points = np.column_stack([np.cos(d) * np.cos(r), np.cos(d) * np.sin(r), np.sin(d)])
     chord = 2 * np.sin(np.radians(radius / 3600) / 2)
@@ -164,12 +164,12 @@ def twins(
         same = (objects[low] == 0) | (objects[low] == objects[high])
         high, low = high[same], low[same]
     order = np.argsort(priority[high], kind="stable")
-    found = np.zeros(ra.size, bool)
+    found = np.full(ra.size, -1, np.int64)
     # Best pair first, so a row is final before it drops its twin. A row whose
     # only twin was dropped is another galaxy, as in a chain of three.
     for keep, drop in zip(high[order].tolist(), low[order].tolist()):
-        if not found[keep]:
-            found[drop] = True
+        if found[keep] < 0 and found[drop] < 0:
+            found[drop] = keep
     return found
 
 
@@ -201,7 +201,7 @@ class Index:
             for key, v in parts.items()
         }
         del parts
-        twin = twins(*(found[column] for column in layout))
+        twin = twins(*(found[column] for column in layout)) >= 0
         logger.info(
             "%s: %d rows are twins of a row with a higher %s within %g″ and %g"
             " km/s, so they are left out",

@@ -2,7 +2,7 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.extrasolar.engine import Source, key_region
-from space_map_data.extrasolar.galaxies.nuclei import Nuclei, star
+from space_map_data.extrasolar.galaxies.nuclei import Nuclei, no_members, star
 from space_map_data.extrasolar.registry import RETIRED, Registry
 from tests.extrasolar.conftest import (
     GAIA,
@@ -79,7 +79,7 @@ class TestStar:
                 {"pmra": 5.0, "candidate": False},
             ],
         )
-        assert star(rows).tolist() == [
+        assert star(rows, no_members()).tolist() == [
             True,
             True,
             False,
@@ -101,7 +101,30 @@ class TestStar:
                 {"galaxy": 0.9},
             ],
         )
-        assert star(rows).tolist() == [True, True, False]
+        assert star(rows, no_members()).tolist() == [True, True, False]
+
+    def test_a_parallax_over_20_sigma_outranks_the_galaxy_flags(self):
+        rows = stars(
+            [(RA, DEC)] * 3,
+            [
+                {"parallax": 2.5, "galaxy": 0.9, "candidate": True},
+                {"parallax": 2.5, "candidate": True},
+                {"parallax": 1.5, "galaxy": 0.9},
+            ],
+        )
+        assert star(rows, no_members()).tolist() == [True, True, False]
+
+    def test_a_member_of_a_pair_is_a_star(self):
+        """Even where Gaia calls it a galaxy and its astrometry is weak."""
+        values = [
+            {"galaxy": 0.9, "candidate": True, "claims": [claim("gaia", "dr3", 7)]},
+            {"galaxy": 0.9, "claims": [claim("gaia", "dr3", 8)]},
+            {"galaxy": 0.9},
+        ]
+        rows = stars([(RA, DEC)] * 3, values)
+        members = np.array([5, 7], np.int64)
+        assert star(rows, members).tolist() == [True, False, False]
+        assert not star(rows, no_members()).any()
 
 
 class TestDrop:
@@ -125,6 +148,21 @@ class TestDrop:
         # with no position stay.
         assert kept["catalogue_id"].to_pylist() == ["2", "3", "1"]
         assert nuclei.counts == {"dropped": 2, "kept as stars": 1}
+
+    def test_the_members_are_read_once_at_a_centre(self):
+        read = []
+
+        def members() -> np.ndarray:
+            read.append(1)
+            return np.array([1], np.int64)
+
+        nuclei = Nuclei(np.array([RA]), np.array([DEC]), members)
+        far = stars([offset(RA, DEC, 60.0, 0.0)], [{}])
+        assert list(nuclei.drop([far])) == [far] and not read
+        values = [{"galaxy": 0.9, "claims": [claim("gaia", "dr3", i)]} for i in (1, 2)]
+        rows = stars([(RA, DEC)] * 2, values)
+        kept = [b["catalogue_id"].to_pylist() for b in nuclei.drop([rows, rows])]
+        assert kept == [["1"], ["1"]] and read == [1]
 
     def test_a_centre_with_no_position(self):
         nuclei = Nuclei(np.array([RA, np.nan]), np.array([DEC, 0.0]))

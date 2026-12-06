@@ -34,7 +34,7 @@ GALAXY = TableDef(
         ColumnGroup(
             "w1",
             (pa.field("w1", pa.float32()),),
-            ("lvdb", "lvg", "hecate", "desi"),
+            ("lvdb", "lvg", "hecate", "ned", "desi"),
         ),
     ),
 )
@@ -52,6 +52,7 @@ def source(name: str, find_parts: bool = False) -> Source:
 
 
 LVDB, LVG, HECATE = source("lvdb"), source("lvg"), source("hecate")
+NED = source("ned")
 DESI = source("desi", find_parts=True)
 WIKIDATA = Source("wikidata", "wikidata", "qid", home=4, permanent=False)
 
@@ -90,6 +91,7 @@ def rows(found: list[dict]) -> pa.Table:
             },
             "claims": pa.array([r.get("claims") for r in found], CLAIMS),
             "links": pa.array([r.get("links") for r in found], CLAIMS),
+            "twins": pa.array([r.get("twins") for r in found], pa.list_(pa.string())),
             # A value, so that each row has a table row and mints.
             "w1": pa.array([10.0] * len(found), pa.float32()),
         }
@@ -519,6 +521,109 @@ class TestRegionOrder:
         result = ingest([(HECATE, rows([{"id": 1, "claims": given, "links": given}]))])
         assert holders(root, PGC, 9) == {id_of(root, HECATE, 1)}
         assert result.entry["counts"]["conflicts"] == 0
+
+
+class TestTwins:
+    """A row's twin joins the ID that the twin's row held in a past ingest."""
+
+    def test_the_twin_s_id_and_its_other_rows_join_the_row_s(self, root, ingest):
+        ned = rows([{"id": "A", "z": Z}, {"id": "B", "arcsec": 3, "z": Z}])
+        desi = rows([{"id": "t", "arcsec": 3, "z": Z}])
+        ingest([(NED, ned), (DESI, desi)])
+        first, second = id_of(root, NED, "A"), id_of(root, NED, "B")
+        assert id_of(root, DESI, "t") == second != first
+        ned = rows([{"id": "A", "z": Z, "twins": ["B"]}])
+        result = ingest([(NED, ned), (DESI, desi)])
+        assert id_of(root, NED, "A") == id_of(root, DESI, "t") == first
+        assert id_of(root, NED, "B") == first
+        assert result.entry["counts"]["merged"] == 1
+        assert result.entry["counts"]["conflicts"] == 0
+
+    def test_a_row_with_no_id_takes_its_twin_s(self, root, ingest):
+        ingest([(NED, rows([{"id": "B", "arcsec": 3, "z": Z}]))])
+        second = id_of(root, NED, "B")
+        result = ingest([(NED, rows([{"id": "A", "z": Z, "twins": ["B"]}]))])
+        assert id_of(root, NED, "A") == second
+        assert result.entry["counts"]["minted"] == 0
+
+    def test_a_twin_that_no_id_holds_does_nothing(self, root, ingest):
+        result = ingest([(NED, rows([{"id": "A", "z": Z, "twins": ["B"]}]))])
+        assert id_of(root, NED, "A") != 0
+        assert id_of(root, NED, "B") == 0
+        assert result.entry["counts"]["minted"] == 1
+
+    def test_an_object_with_another_id_of_the_catalogue_stays(
+        self, root, ingest, caplog
+    ):
+        claims = [claim("ned", "1", "B"), claim("ned", "1", "C")]
+        ingest([(HECATE, rows([{"id": "h", "arcsec": 3, "z": Z, "claims": claims}]))])
+        held = id_of(root, HECATE, "h")
+        assert id_of(root, NED, "B") == id_of(root, NED, "C") == held
+        with caplog.at_level(logging.WARNING):
+            ingest(
+                [
+                    (HECATE, rows([{"id": "h", "arcsec": 3, "z": Z}])),
+                    (NED, rows([{"id": "A", "z": Z, "twins": ["B"]}])),
+                ]
+            )
+        assert id_of(root, NED, "A") not in (0, held)
+        assert "also holds ned/1/C; not joined" in caplog.text
+
+    def test_two_simbad_objects_stay_apart(self, root, ingest, caplog):
+        ned = rows(
+            [
+                {"id": "A", "z": Z, "links": [link(SIMBAD_OID, 9)]},
+                {"id": "B", "arcsec": 3, "z": Z, "links": [link(SIMBAD_OID, 8)]},
+            ]
+        )
+        desi = rows([{"id": "t", "arcsec": 3, "z": Z}])
+        ingest([(NED, ned), (DESI, desi)])
+        first, second = id_of(root, NED, "A"), id_of(root, NED, "B")
+        ned = rows(
+            [{"id": "A", "z": Z, "links": [link(SIMBAD_OID, 9)], "twins": ["B"]}]
+        )
+        with caplog.at_level(logging.WARNING):
+            result = ingest([(NED, ned), (DESI, desi)])
+        assert id_of(root, NED, "A") == first
+        assert id_of(root, DESI, "t") == second
+        assert result.entry["counts"]["merged"] == 0
+        assert "not joined" in caplog.text
+
+    def test_two_spectra_of_a_survey_stay_apart(self, root, ingest, caplog):
+        ned = rows([{"id": "A", "z": Z}, {"id": "B", "arcsec": 3, "z": Z}])
+        desi = rows([{"id": "s", "z": Z}, {"id": "t", "arcsec": 3, "z": Z}])
+        ingest([(NED, ned), (DESI, desi)])
+        first, second = id_of(root, NED, "A"), id_of(root, NED, "B")
+        assert first != second == id_of(root, DESI, "t")
+        with caplog.at_level(logging.WARNING):
+            result = ingest(
+                [(NED, rows([{"id": "A", "z": Z, "twins": ["B"]}])), (DESI, desi)]
+            )
+        assert id_of(root, NED, "A") == first
+        assert id_of(root, DESI, "t") == second
+        assert result.entry["counts"]["merged"] == 0
+        assert "both objects hold [('desi', '1')], not joined" in caplog.text
+
+    def test_two_rows_with_one_twin(self, root, ingest, caplog):
+        ned = rows(
+            [
+                {"id": "A", "z": Z},
+                {"id": "B", "arcsec": 3, "z": Z},
+                {"id": "C", "arcsec": 6, "z": Z},
+            ]
+        )
+        ingest([(NED, ned)])
+        ned = rows(
+            [
+                {"id": "A", "z": Z, "twins": ["B"]},
+                {"id": "C", "arcsec": 6, "z": Z, "twins": ["B"]},
+            ]
+        )
+        with caplog.at_level(logging.WARNING):
+            result = ingest([(NED, ned)])
+        assert id_of(root, NED, "A") != id_of(root, NED, "C")
+        assert result.entry["counts"]["merged"] == 1
+        assert "took in this pass" in caplog.text
 
 
 class TestStarSystemsBeforeTheGalaxies:

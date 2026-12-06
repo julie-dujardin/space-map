@@ -130,6 +130,15 @@ def read_el_badry(
     return el_badry_pairs(raw)
 
 
+def el_badry_members() -> np.ndarray:
+    """The sorted Gaia DR3 ids of the stars of `read_el_badry`. Reads only
+    the ids and R: the whole table peaks at twice the memory."""
+    ids = ["source_id1", "source_id2"]
+    raw = el_badry.read_pairs(columns=[*ids, "R_chance_align"])
+    keep = raw["R_chance_align"].to_numpy() < MAX_CHANCE
+    return np.unique(np.concatenate([raw[n].to_numpy()[keep] for n in ids]))
+
+
 def el_badry_pairs(raw: pa.Table) -> pa.Table:
     """PAIRS from rows with the columns of EL_BADRY_COLUMNS."""
     n = raw.num_rows
