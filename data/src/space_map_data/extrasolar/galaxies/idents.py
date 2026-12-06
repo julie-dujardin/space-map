@@ -23,7 +23,7 @@ Names compare in one spelling (`spelling`): upper case, no spaces, no SIMBAD
 `NAME` prefix, no leading zeros in a number, SIMBAD's short form of some
 catalogue names (MESSIER031 is M 31, PGC 2557 is LEDA 2557, CGCG 456-032
 is Z 456-32), and a Roman number after a constellation name (HyperLEDA's
-ANDROMEDA31 is SIMBAD's And XXXI).
+ANDROMEDA31 is SIMBAD's And XXXI, LVG's Hydrus 1 dw is Hydrus I).
 
 SIMBAD's hierarchy gives the parents of an object (`group_parents`): the
 groups that a galaxy is a member of.
@@ -101,9 +101,10 @@ _SPELLINGS = (
     (r"^KDG(\d+)$", r"K68\1"),
     (r"^MB(\d+)$", r"[MB95]\1"),
 )
-# A constellation name and a number, as the names of dwarf galaxies are.
+# A constellation name and a number, as the names of dwarf galaxies are. LVG
+# ends one with "dw" (Hydrus 1 dw).
 _NUMBERED = re.compile(
-    "^({})([1-9][0-9]?)$".format(
+    "^({})([1-9][0-9]?)(?:DW)?$".format(
         "|".join(name.replace("-", "").upper() for name in MODERN_IAU_CONSTELLATIONS)
     )
 )
@@ -432,6 +433,19 @@ class Idents:
             floats(self.basic, "dec")[at],
         )
         return apart
+
+    def placed(
+        self,
+        names: pa.ListArray,
+        ra: np.ndarray,
+        dec: np.ndarray,
+        size: np.ndarray,
+        radius: float = LINK_RADIUS,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The object of each row (`objects`), and whether the row is within
+        the reach of `link` of it."""
+        oid, _ = self.objects(names)
+        return oid, self._apart(oid, ra, dec) <= np.fmax(radius, size)
 
     def link(
         self,

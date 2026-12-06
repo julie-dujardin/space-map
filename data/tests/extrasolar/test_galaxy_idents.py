@@ -93,6 +93,7 @@ class TestSpelling:
             "NAME Dwarf Galaxy": "",
             # HyperLEDA numbers the dwarfs of a constellation in Arabic.
             "ANDROMEDA31": "ANDROMEDAXXXI",
+            "Hydrus 1 dw": "HYDRUSI",
             "NAME Andromeda XXXI": "ANDROMEDAXXXI",
             "BOOTES 3": "BOOTESIII",
             "CANESVENATICI2": "CANESVENATICIII",

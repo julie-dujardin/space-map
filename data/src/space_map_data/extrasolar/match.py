@@ -198,6 +198,12 @@ class GalaxyMatcher:
     holds the galaxy, as when a catalogue lists one galaxy twice. An ellipse
     with no axis ratio or angle is a circle. A galaxy agrees only with a
     galaxy.
+
+    With `extent_share`, a pair also matches out to that share of the smaller
+    of its two extents (of the one extent, when a side has none), with two
+    redshifts that agree: catalogues put the centre of a galaxy that covers
+    degrees of sky at places that differ by a part of its extent. Such a pair
+    scores after every pair within the position error.
     """
 
     n_sigma: float = 3.0
@@ -214,17 +220,23 @@ class GalaxyMatcher:
     twin_radius: float = 4.0
     # km/s. A spectrum off the centre carries the galaxy's rotation.
     part_z_tolerance: float | None = None
+    extent_share: float = 0.0
 
     def _error(self, error: np.ndarray) -> np.ndarray:
         return np.fmax(error, self.min_error)
 
     def radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
-        return self.n_sigma * np.hypot(self._error(error), self.reach)
+        found = self.n_sigma * np.hypot(self._error(error), self.reach)
+        return np.fmax(found, self.extent_share * size)
 
     def key_radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
+        # The radius of a row finds every candidate with a smaller reach.
+        least = self.n_sigma * np.hypot(self.min_error, self.reach)
+        extent = np.nan_to_num(self.extent_share * size)
+        extent[extent <= least] = 0
         if not self.find_parts:
-            return np.zeros(error.size)
-        return np.nan_to_num(self.ellipse * size)
+            return extent
+        return np.fmax(extent, np.nan_to_num(self.ellipse * size))
 
     def _velocity(self, pairs: Pairs) -> np.ndarray:
         """km/s between the two redshifts, NaN where one is unknown."""
@@ -235,12 +247,23 @@ class GalaxyMatcher:
         error = np.hypot(self._error(pairs.row_error), self._error(pairs.key_error))
         sigma = pairs.separation / error
         velocity = self._velocity(pairs)
-        ok = sigma <= self.n_sigma
-        ok &= ~(velocity > self.z_tolerance)
+        near = sigma <= self.n_sigma
+        ok = near & ~(velocity > self.z_tolerance)
         ok &= (error <= self.blind_error) | (velocity <= self.z_tolerance)
+        extent = self.extent_share * np.fmin(pairs.row_size, pairs.key_size)
+        inside = ~near & (pairs.separation <= extent)
+        inside &= velocity <= self.z_tolerance
+        ok |= inside
         ok &= kinds_agree(pairs.row_kind, pairs.key_kind)
         z_term = np.nan_to_num(velocity / self.z_tolerance) ** 2
-        return np.where(ok, sigma**2 + z_term, np.nan)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            # A pair within the position error scores at most n_sigma² + 1.
+            place = np.where(
+                inside,
+                self.n_sigma**2 + 1 + (pairs.separation / extent) ** 2,
+                sigma**2,
+            )
+        return np.where(ok, place + z_term, np.nan)
 
     def parts(self, pairs: Pairs) -> np.ndarray:
         if not self.find_parts:

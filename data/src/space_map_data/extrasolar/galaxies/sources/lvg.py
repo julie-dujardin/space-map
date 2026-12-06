@@ -45,6 +45,7 @@ from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
+from space_map_data.extrasolar.galaxies.sources.places import Namesakes
 from space_map_data.extrasolar.galaxies.tree import (
     HELIOCENTRIC,
     Parents,
@@ -214,6 +215,7 @@ class Lvg:
     directory: Path = DIRECTORY
     source: Source = SOURCE
     families: frozenset[str] = GALAXY_FAMILIES
+    namesakes: Namesakes = field(default_factory=Namesakes)
     _galaxies: list[Galaxy] = field(default_factory=list)
 
     def _read(self) -> list[Galaxy]:
@@ -317,7 +319,7 @@ class Lvg:
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:
-        return [rows.finish(self.source, self.staged(), idents)]
+        return [self.namesakes.finish(self.source, self.staged(), idents)]
 
     def parents(self) -> list[Parents]:
         """Each satellite's main disturber, among the galaxies of the source

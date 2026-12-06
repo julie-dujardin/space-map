@@ -35,6 +35,7 @@ from space_map_data.extrasolar.galaxies.idents import (
     Idents,
 )
 from space_map_data.extrasolar.galaxies.sources import rows
+from space_map_data.extrasolar.galaxies.sources.places import Namesakes
 from space_map_data.extrasolar.galaxies.tree import (
     HELIOCENTRIC,
     Parents,
@@ -118,6 +119,7 @@ class Lvdb:
     path: Path = PATH
     source: Source = SOURCE
     families: frozenset[str] = GALAXY_FAMILIES
+    namesakes: Namesakes = field(default_factory=Namesakes)
     _rows: list[dict[str, str]] = field(default_factory=list)
     _all: dict[str, dict[str, str]] = field(default_factory=dict)
     _parents: list[Parents] = field(default_factory=list)
@@ -223,7 +225,7 @@ class Lvdb:
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:
-        table = rows.finish(self.source, self.staged(), idents)
+        table = self.namesakes.finish(self.source, self.staged(), idents)
         self._parents = [self._host_links(idents)]
         return [table]
 

@@ -132,15 +132,23 @@ class Layout(NamedTuple):
 
 
 def twins(
-    ra: np.ndarray, dec: np.ndarray, z: np.ndarray, rank: np.ndarray
+    ra: np.ndarray,
+    dec: np.ndarray,
+    z: np.ndarray,
+    rank: np.ndarray,
+    *,
+    radius: float = TWIN_RADIUS,
+    objects: np.ndarray | None = None,
 ) -> np.ndarray:
     """Whether each row is the twin of a higher-ranked row that stays: within
-    TWIN_RADIUS, with a redshift that agrees. A twin is one galaxy under two
-    targets, or a shred of it. The higher rank stays, on a tie the first row,
-    and a NaN rank comes last."""
+    `radius` arcsec, with a redshift that agrees. A twin is one galaxy under
+    two targets, or a shred of it. The higher rank stays, on a tie the first
+    row, and a NaN rank comes last. `objects` gives the object that a row is
+    known as, 0 for none: such a row is the twin only of a row of its
+    object."""
     r, d = np.radians(ra), np.radians(dec)
     points = np.column_stack([np.cos(d) * np.cos(r), np.cos(d) * np.sin(r), np.sin(d)])
-    chord = 2 * np.sin(np.radians(TWIN_RADIUS / 3600) / 2)
+    chord = 2 * np.sin(np.radians(radius / 3600) / 2)
     pairs = KDTree(points).query_pairs(chord, output_type="ndarray")
     del points
     i, j = pairs[:, 0], pairs[:, 1]
@@ -152,6 +160,9 @@ def twins(
     )
     first = priority[i] < priority[j]
     high, low = np.where(first, i, j), np.where(first, j, i)
+    if objects is not None:
+        same = (objects[low] == 0) | (objects[low] == objects[high])
+        high, low = high[same], low[same]
     order = np.argsort(priority[high], kind="stable")
     found = np.zeros(ra.size, bool)
     # Best pair first, so a row is final before it drops its twin. A row whose

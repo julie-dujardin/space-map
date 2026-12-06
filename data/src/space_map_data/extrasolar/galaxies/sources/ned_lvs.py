@@ -23,7 +23,11 @@ Names link through SIMBAD. A row whose names reach no galaxy matches by its
 centre and its redshift (MATCHER). Inside the ellipse of a galaxy at that
 redshift, it is a part, and so is a row at the centre of a galaxy that
 another row holds: NED lists some galaxies twice. A row that keeps its
-SIMBAD links is a galaxy of its own, so it is never a part. A row far from
+SIMBAD links is a galaxy of its own, so it is never a part. The engine
+matches no two rows of one pass, so of two rows of the catalogue at one
+centre and redshift (`surveys.twins`, within the matcher's twin radius) one
+is left out: the row with no SIMBAD object, or with the object of the other,
+then the one with no distance, then the one with no diameter. A row far from
 where HECATE or Cosmicflows-4 and SIMBAD put each PGC number of its SIMBAD
 object mints nothing, and a link to a PGC number that they put far from the
 row is dropped (`places`). A row on a star spectrum loses its redshift or
@@ -58,12 +62,16 @@ from astropy.io import fits
 
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies import batches, distance
-from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, Idents
-from space_map_data.extrasolar.galaxies.sources import rows
+from space_map_data.extrasolar.galaxies.idents import (
+    GALAXY_FAMILIES,
+    SIMBAD_OID,
+    Idents,
+)
+from space_map_data.extrasolar.galaxies.sources import rows, surveys
 from space_map_data.extrasolar.galaxies.sources.places import Places
 from space_map_data.extrasolar.galaxies.sources.sdss import Spectra, no_spectra
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
-from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher
+from space_map_data.extrasolar.match import GALAXY_KIND, Z_TOLERANCE, GalaxyMatcher
 from space_map_data.extrasolar.tables import NED_LVS, REDSHIFT_TABLE
 from space_map_data.utils.arrays import floats
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
@@ -324,7 +332,7 @@ class NedLvs:
         """The rows by sky region. A row is left out when HECATE or
         Cosmicflows-4 and SIMBAD put each PGC number of its SIMBAD object far
         from it. A link to a PGC number that they put far from the row is
-        dropped."""
+        dropped. Of two rows that are twins, one is left out."""
         staged = self.staged()
         c = self._read()
         # Free the columns for the passes that follow.
@@ -355,9 +363,47 @@ class NedLvs:
             table["links"].combine_chunks(),
         )
         table = table.set_column(table.schema.get_field_index("links"), "links", links)
+        table = table.filter(pa.array(~_twins(table)))
         yield from batches.by_region(
             table["match_ra"].to_numpy(), table["match_dec"].to_numpy(), table.take
         )
 
     def parents(self) -> list[Parents]:
         return []
+
+
+def _twins(table: pa.Table) -> np.ndarray:
+    """Whether each pass row is the twin of another row that stays."""
+    links = table["links"].combine_chunks()
+    flat = pc.list_flatten(links)
+    is_oid = pc.and_(
+        pc.equal(flat.field("catalogue"), SIMBAD_OID[0]),
+        pc.equal(flat.field("release"), SIMBAD_OID[1]),
+    ).to_numpy(zero_copy_only=False)
+    oid = np.zeros(table.num_rows, np.int64)
+    oid[pc.list_parent_indices(links).to_numpy()[is_oid]] = (
+        flat.field("catalogue_id").filter(pa.array(is_oid)).cast(pa.int64()).to_numpy()
+    )
+    measured = np.isfinite(floats(table, "distance_modulus"))
+    sized = np.isfinite(floats(table, "diameter"))
+    twin = surveys.twins(
+        floats(table, "match_ra"),
+        floats(table, "match_dec"),
+        floats(table, "match_z"),
+        4 * (oid > 0) + 2 * measured + sized,
+        radius=MATCHER.twin_radius,
+        objects=oid,
+    )
+    logger.info(
+        "%s: %d rows are twins of another row within %g″ and %g km/s, so they"
+        " are left out: %d with its SIMBAD object, %d with a distance and %d"
+        " with a diameter",
+        NAME,
+        int(twin.sum()),
+        MATCHER.twin_radius,
+        Z_TOLERANCE,
+        int((twin & (oid > 0)).sum()),
+        int((twin & measured).sum()),
+        int((twin & sized).sum()),
+    )
+    return twin

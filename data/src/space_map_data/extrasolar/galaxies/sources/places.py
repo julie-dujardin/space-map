@@ -12,6 +12,16 @@ object, and it is misplaced when each of them is. It drops each SIMBAD link
 to a PGC number that one of these catalogues puts far from it: the engine
 finds an id only near the row, so such a link would give the number to a
 second ID.
+
+LVDB and LVG name their galaxies (`Namesakes`). A row is misplaced when its
+SIMBAD object is beyond the reach of a link and a row of the other catalogue
+links that object: LVG puts Carina II and III 2° north of where LVDB and
+SIMBAD have them. It mints nothing and claims nothing. A row claims the row
+of the earlier catalogue that shares a name with it within that reach, else
+the one that its matcher pairs with it. A claim joins two IDs, which a
+position match or a SIMBAD link never does: SIMBAD knows no name of some
+dwarfs whose two centres are 1′ apart, and each catalogue has its own name
+for others (LVG's UMin is LVDB's Ursa Minor).
 """
 
 import logging
@@ -24,8 +34,17 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.extrasolar import sky
-from space_map_data.extrasolar.galaxies.idents import LINK_RADIUS, PGC, Idents
-from space_map_data.utils.arrays import map_sorted
+from space_map_data.extrasolar.engine import Source
+from space_map_data.extrasolar.galaxies.idents import (
+    LINK_RADIUS,
+    PGC,
+    Idents,
+    spelling,
+)
+from space_map_data.extrasolar.galaxies.sources import rows
+from space_map_data.extrasolar.match import Pairs, assign
+from space_map_data.extrasolar.tables import CROSS_ID
+from space_map_data.utils.arrays import floats, map_sorted
 
 logger = logging.getLogger(__name__)
 
@@ -134,3 +153,195 @@ def _place(positions: Positions, pgc: np.ndarray) -> tuple[np.ndarray, np.ndarra
         map_sorted(keys, positions.ra[order], pgc, np.nan),
         map_sorted(keys, positions.dec[order], pgc, np.nan),
     )
+
+
+@dataclass
+class Namesakes:
+    """The catalogues that name their galaxies, in pass order, each with the
+    reader of its staged rows."""
+
+    catalogues: Sequence[tuple[Source, Callable[[], pa.Table]]] = ()
+    # The catalogue ids of the pass rows of each catalogue, by source name.
+    _kept: dict[str, list[str]] = field(default_factory=dict)
+
+    def finish(self, source: Source, staged: pa.Table, idents: Idents) -> pa.Table:
+        """The pass rows of `source` (`rows.finish`) without its misplaced
+        rows. A row claims the row of an earlier catalogue that shares a name
+        with it within the reach of a link, else the one that the source's
+        matcher pairs with it: the two rows are one galaxy, also when a past
+        ingest gave them two IDs. It claims none when SIMBAD links the two
+        rows to two objects, or when its names are those of two rows."""
+        wrong = self._misplaced(source, staged, idents)
+        if wrong.any():
+            logger.warning(
+                "%s: %d rows sit far from their SIMBAD object, which a row of"
+                " another catalogue links, so they mint nothing: %s",
+                source.name,
+                int(wrong.sum()),
+                ", ".join(staged["catalogue_id"].filter(pa.array(wrong)).to_pylist()),
+            )
+        kept = staged.filter(pa.array(~wrong))
+        table = rows.finish(source, kept, idents)
+        self._kept[source.name] = table["catalogue_id"].to_pylist()
+        found = self._claims(source, kept, idents)
+        if not found:
+            return table
+        logger.info(
+            "%s: %d rows claim the row of an earlier catalogue",
+            source.name,
+            len(found),
+        )
+        at = table.schema.get_field_index("claims")
+        claims = [
+            (given or []) + found.get(row, []) or None
+            for row, given in zip(self._kept[source.name], table["claims"].to_pylist())
+        ]
+        return table.set_column(at, "claims", pa.array(claims, table.schema.types[at]))
+
+    def _misplaced(
+        self, source: Source, staged: pa.Table, idents: Idents
+    ) -> np.ndarray:
+        """Whether each staged row of `source` is misplaced."""
+        oid, near = _placed(staged, idents)
+        linked = [np.zeros(0, np.int64)]
+        for other, read in self.catalogues:
+            if other.name != source.name:
+                theirs, there = _placed(read(), idents)
+                linked.append(theirs[there])
+        return (oid > 0) & ~near & np.isin(oid, np.concatenate(linked))
+
+    def _claims(
+        self, source: Source, staged: pa.Table, idents: Idents
+    ) -> dict[str, list[dict]]:
+        """The claims of the staged rows of `source`, by row."""
+        mine = _by_name(staged)
+        ids = staged["catalogue_id"].to_pylist()
+        ra, dec = floats(staged, "match_ra"), floats(staged, "match_dec")
+        reach = np.fmax(LINK_RADIUS, floats(staged, "match_size"))
+        mine_oid, mine_near = _placed(staged, idents)
+        mine_oid = np.where(mine_near, mine_oid, 0)
+        found: dict[str, list[dict]] = {}
+        for other, read in self.catalogues:
+            if other.name == source.name:
+                break
+            theirs = read()
+            if other.name not in self._kept:
+                self.finish(other, theirs, idents)
+            theirs = theirs.filter(
+                pc.is_in(
+                    theirs["catalogue_id"],
+                    pa.array(self._kept[other.name], pa.string()),
+                )
+            )
+            their_ids = theirs["catalogue_id"].to_pylist()
+            named = sorted(
+                (row, their)
+                for name, their in _by_name(theirs).items()
+                if (row := mine.get(name)) is not None
+            )
+            at = np.array([row for row, _ in named], np.int64)
+            to = np.array([their for _, their in named], np.int64)
+            apart = sky.separation(
+                ra[at],
+                dec[at],
+                floats(theirs, "match_ra")[to],
+                floats(theirs, "match_dec")[to],
+            )
+            far = apart > reach[at]
+            for row, their, gap in zip(
+                at[far].tolist(), to[far].tolist(), apart[far].tolist()
+            ):
+                logger.warning(
+                    "%s: %s shares its name with %s of %s, %.0f″ away, so it"
+                    " claims nothing",
+                    source.name,
+                    ids[row],
+                    their_ids[their],
+                    other.name,
+                    gap,
+                )
+            placed_at, placed_to = _matched(
+                source,
+                staged,
+                np.setdiff1d(np.arange(len(ids)), at),
+                theirs,
+                np.setdiff1d(np.arange(len(their_ids)), to),
+            )
+            at, to = np.r_[at[~far], placed_at], np.r_[to[~far], placed_to]
+            their_oid, their_near = _placed(theirs, idents)
+            their_oid = np.where(their_near, their_oid, 0)
+            refused = (mine_oid[at] > 0) & (their_oid[to] > 0)
+            refused &= mine_oid[at] != their_oid[to]
+            refused |= np.bincount(at, minlength=len(ids))[at] > 1
+            for row, their in zip(at[refused].tolist(), to[refused].tolist()):
+                logger.warning(
+                    "%s: %s claims nothing of %s %s: SIMBAD links them to two"
+                    " objects, or it shares its names with two rows",
+                    source.name,
+                    ids[row],
+                    other.name,
+                    their_ids[their],
+                )
+            for row, their in zip(at[~refused].tolist(), to[~refused].tolist()):
+                claim = (other.catalogue, other.release, their_ids[their])
+                found.setdefault(ids[row], []).append(dict(zip(CROSS_ID.names, claim)))
+        return found
+
+
+def _placed(staged: pa.Table, idents: Idents) -> tuple[np.ndarray, np.ndarray]:
+    return idents.placed(
+        staged[rows.NAMES].combine_chunks(),
+        floats(staged, "match_ra"),
+        floats(staged, "match_dec"),
+        floats(staged, "match_size"),
+    )
+
+
+def _by_name(staged: pa.Table) -> dict[str, int]:
+    """The staged row of each spelled name that one row has."""
+    names = staged[rows.NAMES].combine_chunks()
+    parent = pc.list_parent_indices(names).to_pylist()
+    found: dict[str, set[int]] = {}
+    for name, row in zip(spelling(pc.list_flatten(names)).to_pylist(), parent):
+        if name:
+            found.setdefault(name, set()).add(row)
+    return {name: min(given) for name, given in found.items() if len(given) == 1}
+
+
+def _matched(
+    source: Source,
+    staged: pa.Table,
+    mine: np.ndarray,
+    theirs: pa.Table,
+    free: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """The rows `mine` of `staged` that the source's matcher pairs with the
+    rows `free` of `theirs`, and the row of each."""
+    matcher = source.matcher
+    if matcher is None or not mine.size or not free.size:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    row, key = (side.ravel() for side in np.meshgrid(mine, free, indexing="ij"))
+    kind = pa.array([source.kind] * row.size, pa.string())
+    unknown = np.full(row.size, np.nan)
+    score = matcher.score(
+        Pairs(
+            separation=sky.separation(
+                floats(staged, "match_ra")[row],
+                floats(staged, "match_dec")[row],
+                floats(theirs, "match_ra")[key],
+                floats(theirs, "match_dec")[key],
+            ),
+            row_error=floats(staged, "match_error")[row],
+            row_size=floats(staged, "match_size")[row],
+            row_mag=unknown,
+            row_kind=kind,
+            key_error=floats(theirs, "match_error")[key],
+            key_size=floats(theirs, "match_size")[key],
+            key_mag=unknown,
+            key_kind=kind,
+            row_z=floats(staged, "match_z")[row],
+            key_z=floats(theirs, "match_z")[key],
+        )
+    )
+    kept = assign(row, key, score)
+    return row[kept], key[kept]

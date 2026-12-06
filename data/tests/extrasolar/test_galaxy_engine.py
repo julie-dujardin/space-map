@@ -141,6 +141,49 @@ def holders(root, catalogue: tuple[str, str], id_: object) -> set[int]:
     return found
 
 
+class TestExtent:
+    """An extended galaxy whose centre differs between two catalogues."""
+
+    wide = GalaxyMatcher(extent_share=0.25)
+    first = Source("lvdb", "lvdb", "1", home=4, matcher=wide, kind=GALAXY_KIND)
+    second = Source("lvg", "lvg", "1", home=4, matcher=wide, kind=GALAXY_KIND)
+
+    def test_a_centre_within_the_share_of_the_extent_is_the_galaxy(self, root, ingest):
+        lvdb = rows([{"id": "dwarf", "z": Z, "size": 2200.0}])
+        lvg = rows(
+            [
+                {"id": "Dwarf", "arcsec": 80, "z": Z, "size": 900.0},
+                # A small neighbour at the same redshift, and a row with no
+                # redshift.
+                {"id": "Small", "arcsec": 120, "at": 90, "z": Z, "size": 40.0},
+                {"id": "Blind", "arcsec": 100, "at": 180, "size": 900.0},
+            ]
+        )
+        result = ingest([(self.first, lvdb), (self.second, lvg)])
+        dwarf = id_of(root, self.first, "dwarf")
+        assert id_of(root, self.second, "Dwarf") == dwarf
+        assert id_of(root, self.second, "Small") not in (0, dwarf)
+        assert id_of(root, self.second, "Blind") not in (0, dwarf)
+        assert result.entry["counts"]["minted"] == 3
+
+    def test_a_claim_joins_the_two_ids_of_a_past_ingest(self, root, ingest):
+        lvdb = rows([{"id": "dwarf", "z": Z, "size": 2200.0}])
+        ingest([(LVDB, lvdb), (LVG, rows([{"id": "Dwarf", "arcsec": 80, "z": Z}]))])
+        first, second = id_of(root, LVDB, "dwarf"), id_of(root, LVG, "Dwarf")
+        assert 0 != first != second != 0
+        claimed = [claim("lvdb", "1", "dwarf")]
+        lvg = rows([{"id": "Dwarf", "arcsec": 80, "z": Z, "claims": claimed}])
+        result = ingest([(LVDB, lvdb), (LVG, lvg)])
+        assert id_of(root, LVG, "Dwarf") == id_of(root, LVDB, "dwarf")
+        assert result.entry["counts"]["merged"] == 1
+
+    def test_a_row_with_no_extent_joins_an_extended_galaxy(self, root, ingest):
+        lvdb = rows([{"id": "dwarf", "z": Z, "size": 1000.0}])
+        hecate = rows([{"id": "7", "arcsec": 150, "z": Z}])
+        ingest([(self.first, lvdb), (self.second, hecate)])
+        assert id_of(root, self.second, "7") == id_of(root, self.first, "dwarf")
+
+
 class TestLinks:
     """A link that reaches one object links the row; links never join two."""
 

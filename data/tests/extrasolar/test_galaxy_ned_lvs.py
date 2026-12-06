@@ -1,5 +1,6 @@
 """NED-LVS as a galaxy source: selection, columns and SIMBAD links."""
 
+import logging
 import math
 from pathlib import Path
 
@@ -257,6 +258,34 @@ class TestBatches:
         ]
         assert other["name"] == "WISEA J100000.00+020000.0"
         assert other["links"] is None
+
+    def test_one_galaxy_listed_twice_is_one_row(self, tmp_path, caplog):
+        arcsec = 1 / 3600
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                # 2″ apart at one redshift: the row with a distance stays.
+                {"objname": "WISEA J1", "Diam": np.nan},
+                {"objname": "SDSS J1", "dec": 2 + 2 * arcsec, "ziDist": 40.0},
+                # At another redshift, and 6″ away.
+                {"objname": "SDSS J2", "dec": 2 + 3 * arcsec, "z": 0.05},
+                {"objname": "SDSS J3", "dec": 2 + 8 * arcsec},
+                # A row that SIMBAD links stays, and the other row of its
+                # object goes.
+                {"objname": "MESSIER 031", "ra": 10.68, "dec": 41.27},
+                {"objname": "WISEA J4", "ra": 10.68, "dec": 41.27, "ziDist": 0.8},
+                {"objname": "PGC 2557", "ra": 10.68, "dec": 41.27 + arcsec},
+            ],
+        )
+        with caplog.at_level(logging.INFO):
+            (table,) = NedLvs(path=path, places=Places()).batches(fake_idents())
+        assert sorted(table["catalogue_id"].to_pylist()) == [
+            "MESSIER 031",
+            "SDSS J1",
+            "SDSS J2",
+            "SDSS J3",
+        ]
+        assert "3 rows are twins of another row within 4″" in caplog.text
 
     def test_a_row_far_from_its_pgc_number_mints_nothing(self, tmp_path):
         path = write_fits(

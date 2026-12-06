@@ -52,7 +52,7 @@ from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
 from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
-from space_map_data.extrasolar.galaxies.sources.places import Places
+from space_map_data.extrasolar.galaxies.sources.places import Namesakes, Places
 from space_map_data.extrasolar.galaxies.sources.sdss import Sdss
 from space_map_data.extrasolar.galaxies.sources.tempel import TempelGroups
 from space_map_data.extrasolar.galaxies.tree import (
@@ -93,20 +93,24 @@ class Catalogue(Protocol):
 def catalogues() -> tuple[Catalogue, ...]:
     """The catalogues of one ingest, in pass order. The group catalogues share
     one membership, in its order, and the clusters of galaxies take their
-    groups. HECATE and Cosmicflows-4 claim PGC numbers and share their
-    places, which NED-LVS checks its rows against. A HECATE or NED-LVS row
-    with the velocity of an SDSS star spectrum on its centre loses that
-    redshift (`rows.finish`). DESI comes before SDSS,
-    so an SDSS spectrum joins the galaxy of a DESI one. Tempel 2017 comes after
-    the groups that it joins, and the clusters can be its groups. The
-    superclusters come before the associations, so a group takes its
-    supercluster first. AllWISE adds a W1 to the survey galaxies through their
-    spectra's ids. It is not permanent, so it comes last (`IngestRun.add`)."""
+    groups. LVDB and LVG share their names and places (`Namesakes`). HECATE
+    and Cosmicflows-4 claim PGC numbers and share their places, which NED-LVS
+    checks its rows against. A HECATE or NED-LVS row with the velocity of an
+    SDSS star spectrum on its centre loses that redshift (`rows.finish`).
+    DESI comes before SDSS, so an SDSS spectrum joins the galaxy of a DESI
+    one. Tempel 2017 comes after the groups that it joins, and the clusters
+    can be its groups. The superclusters come before the associations, so a
+    group takes its supercluster first. AllWISE adds a W1 to the survey
+    galaxies through their spectra's ids. It is not permanent, so it comes
+    last (`IngestRun.add`)."""
     membership = Membership(
         (tully.kt17_listing, tully.t15_listing, cosmicflows.listing), group_parents
     )
     places = Places((hecate.positions, cosmicflows.positions))
     lvdb, lvg, sdss = Lvdb(), Lvg(), Sdss()
+    lvdb.namesakes = lvg.namesakes = Namesakes(
+        ((lvdb.source, lvdb.staged), (lvg.source, lvg.staged))
+    )
     cf4 = Cosmicflows4(places=places)
     ned = NedLvs(places=places, stars=sdss.stars)
     groups = (

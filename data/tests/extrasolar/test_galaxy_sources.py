@@ -17,7 +17,11 @@ from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
 from space_map_data.extrasolar.galaxies.sources.groups import Membership
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb, method_of
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
-from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
+from space_map_data.extrasolar.galaxies.sources.places import (
+    Namesakes,
+    Places,
+    Positions,
+)
 from space_map_data.extrasolar.galaxies.tree import CMB, HELIOCENTRIC
 
 # SIMBAD objects: oid, main id, ra, dec, names, PGC numbers.
@@ -55,6 +59,12 @@ def fake_idents() -> Idents:
 def links_of(table: pa.Table, key: str) -> set[str]:
     at = table["catalogue_id"].to_pylist().index(key)
     found = table["links"][at].as_py() or []
+    return {f"{x['catalogue']}/{x['release']}/{x['catalogue_id']}" for x in found}
+
+
+def claims_of(table: pa.Table, key: str) -> set[str]:
+    at = table["catalogue_id"].to_pylist().index(key)
+    found = table["claims"][at].as_py() or []
     return {f"{x['catalogue']}/{x['release']}/{x['catalogue_id']}" for x in found}
 
 
@@ -680,6 +690,158 @@ class TestCosmicflows:
             "2557": "pgc-group/1pgc/2557",
             "2555": "pgc-group/1pgc/2557",
         }
+
+
+class TestNamesakes:
+    """LVDB and LVG rows that name one galaxy at two places."""
+
+    # SIMBAD knows Carina III, KK 17 and KK 18, at 114.63 -57.90, 30.04
+    # +28.83 and 18″ north of KK 17.
+    idents = Idents.of(
+        spelling(pa.array(["NAME Car III", "Carina III", "KK 17", "KK 18"])),
+        np.array([3, 3, 17, 18]),
+        np.zeros(0, np.int64),
+        np.zeros(0, np.int64),
+        pa.table(
+            {
+                "oid": pa.array([3, 17, 18], pa.int64()),
+                "main_id": ["NAME Car III", "KK 17", "KK 18"],
+                "otype": ["G", "G", "G"],
+                "ra": [114.63, 30.04, 30.04],
+                "dec": [-57.90, 28.83, 28.835],
+            }
+        ),
+        np.zeros(0, np.int64),
+    )
+
+    @staticmethod
+    def staged(source, found: list[tuple]) -> pa.Table:
+        """Rows of a name (or a tuple of names, the first its id), a place in
+        deg, an extent in arcsec and a velocity in km/s, if any."""
+        names = [row[0] if isinstance(row[0], tuple) else (row[0],) for row in found]
+        return rows.staged(
+            source,
+            {
+                "catalogue_id": [given[0] for given in names],
+                "mint": [True] * len(found),
+                "match_ra": [row[1] for row in found],
+                "match_dec": [row[2] for row in found],
+                "match_error": [rows.MATCH_ERROR] * len(found),
+                "match_size": [row[3] for row in found],
+                "match_z": [row[4] / C if len(row) > 4 else None for row in found],
+            },
+            [list(given) for given in names],
+            [given[0] for given in names],
+        )
+
+    def finish(self, first: list[tuple], second: list[tuple]) -> tuple:
+        first_rows = self.staged(lvdb.SOURCE, first)
+        second_rows = self.staged(lvg.SOURCE, second)
+        namesakes = Namesakes(
+            ((lvdb.SOURCE, lambda: first_rows), (lvg.SOURCE, lambda: second_rows))
+        )
+        return (
+            namesakes.finish(lvdb.SOURCE, first_rows, self.idents),
+            namesakes.finish(lvg.SOURCE, second_rows, self.idents),
+        )
+
+    def test_a_row_far_from_where_the_other_catalogue_and_simbad_agree(self, caplog):
+        first, second = self.finish(
+            [("Carina III", 114.63, -57.90, 450.0), ("KK 17", 330.04, 28.83, 30.0)],
+            # 1.8° north of SIMBAD's place.
+            [("Carina III", 114.63, -56.10, 225.0), ("KK 17", 30.04, 28.83, 30.0)],
+        )
+        assert first["catalogue_id"].to_pylist() == ["Carina III"]
+        assert second["catalogue_id"].to_pylist() == ["KK 17"]
+        assert links_of(second, "KK 17") == {"simbad/oid/17"}
+        # The row of its name mints nothing, so it claims none.
+        assert claims_of(second, "KK 17") == set()
+        assert caplog.text.count("lvg: 1 rows sit far from their SIMBAD object") == 1
+        assert caplog.text.count("lvdb: 1 rows sit far from their SIMBAD object") == 1
+
+    def test_a_far_row_that_no_other_row_contradicts_stays(self):
+        first, second = self.finish(
+            [("Carina III", 114.63, -56.10, 450.0)],
+            [("Carina III", 114.63, -56.11, 225.0)],
+        )
+        assert first.num_rows == second.num_rows == 1
+        assert links_of(first, "Carina III") == set()
+        assert claims_of(second, "Carina III") == {"lvdb/key/Carina III"}
+
+    def test_a_shared_name_claims_the_earlier_row(self, caplog):
+        first, second = self.finish(
+            [
+                ("cena_dw1322-39", 200.6558, -39.9084, 41.0),
+                ("dw 9", 10.0, 20.0, 20.0),
+                ("Antlia 2", 143.89, -36.77, 12552.0),
+                ("KK 17", 30.04, 28.83, 30.0),
+            ],
+            [
+                # 63″, 1° and 334″ from the row of its name.
+                ("CenA dw1322-39", 200.6333, -39.9056, 21.0),
+                ("Dw9", 10.0, 21.0, 20.0),
+                ("ANTLIA2", 143.81, -36.70, 4536.0),
+                ("KK17", 30.04, 28.83, 30.0),
+            ],
+        )
+        assert claims_of(first, "cena_dw1322-39") == set()
+        assert claims_of(second, "CenA dw1322-39") == {"lvdb/key/cena_dw1322-39"}
+        assert claims_of(second, "Dw9") == set()
+        assert "Dw9 shares its name with dw 9 of lvdb, 3600″ away" in caplog.text
+        assert claims_of(second, "ANTLIA2") == {"lvdb/key/Antlia 2"}
+        assert claims_of(second, "KK17") == {"lvdb/key/KK 17"}
+        assert links_of(second, "KK17") == {"simbad/oid/17"}
+
+    def test_a_name_of_two_rows_claims_nothing(self):
+        _, second = self.finish(
+            [("dw 9", 10.0, 20.0, 20.0), ("DW9", 10.0, 21.0, 20.0)],
+            [("Dw9", 10.0, 22.0, 20.0)],
+        )
+        assert claims_of(second, "Dw9") == set()
+
+    def test_another_name_at_the_place_claims_the_earlier_row(self):
+        _, second = self.finish(
+            [
+                ("Ursa Minor", 227.2420, 67.2221, 2196.0, -246.0),
+                ("Sculptor", 15.0, -33.7, 1340.0, 110.0),
+                ("dw 1", 50.0, 10.0, 20.0),
+            ],
+            [
+                # 82″ inside the extent at its velocity, the same at another
+                # velocity, and 20″ away.
+                ("UMin", 227.2971, 67.2144, 906.0, -255.0),
+                ("Scl-b", 15.02, -33.7, 900.0, 900.0),
+                ("KK 300", 50.0, 10.0055, 20.0),
+            ],
+        )
+        assert claims_of(second, "UMin") == {"lvdb/key/Ursa Minor"}
+        assert claims_of(second, "Scl-b") == set()
+        assert claims_of(second, "KK 300") == {"lvdb/key/dw 1"}
+
+    def test_two_simbad_objects_or_two_namesakes_claim_nothing(self, caplog):
+        _, second = self.finish(
+            [
+                ("KK 17", 30.04, 28.83, 30.0),
+                ("dw 1", 50.0, 10.0, 20.0),
+                ("dw 2", 50.0, 10.001, 20.0),
+            ],
+            [
+                # Within the matcher's reach of KK 17, which SIMBAD tells
+                # apart, and a row with the names of two rows.
+                ("KK 18", 30.04, 28.835, 30.0),
+                (("dw1", "dw2"), 50.0, 10.0005, 20.0),
+            ],
+        )
+        assert links_of(second, "KK 18") == {"simbad/oid/18"}
+        assert claims_of(second, "KK 18") == set()
+        assert claims_of(second, "dw1") == set()
+        assert caplog.text.count("claims nothing of lvdb") == 3
+
+    def test_no_namesakes(self):
+        staged = self.staged(lvg.SOURCE, [("KK17", 30.04, 28.83, 30.0)])
+        table = Namesakes().finish(lvg.SOURCE, staged, self.idents)
+        assert links_of(table, "KK17") == {"simbad/oid/17"}
+        assert table["claims"].null_count == 1
 
 
 class TestStaged:

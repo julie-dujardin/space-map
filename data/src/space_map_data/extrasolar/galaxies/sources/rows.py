@@ -65,7 +65,18 @@ MATCH_ERROR = 10.0
 # arcsec. Past this position error the position does not identify a galaxy,
 # so a pair also needs two redshifts that agree.
 BLIND_ERROR = 300.0
-MATCHER = GalaxyMatcher(n_sigma=3.0, reach=MATCH_ERROR, blind_error=BLIND_ERROR)
+# The share of a galaxy's extent that two catalogues put its centre apart.
+# LVG's centres of Ursa Minor and the Sagittarius dwarf sit at 0.09 and 0.08
+# of their LVG radius from LVDB's, and HECATE's of Ursa Major I at 0.16 of
+# its LVDB extent. Past the matcher's radius, 0.25 and 0.5 pair the same
+# three rows of LVDB, LVG, HECATE and Cosmicflows-4, and no two galaxies.
+EXTENT_SHARE = 0.25
+MATCHER = GalaxyMatcher(
+    n_sigma=3.0,
+    reach=MATCH_ERROR,
+    blind_error=BLIND_ERROR,
+    extent_share=EXTENT_SHARE,
+)
 # SIMBAD's prefix of a name, and the spaces that pad its identifiers.
 _SIMBAD_NAME = re.compile(r"^NAME\s+")
 _SPACES = re.compile(r"\s+")

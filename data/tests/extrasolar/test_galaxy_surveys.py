@@ -486,6 +486,22 @@ class TestRegionIndex:
         )
         assert found.tolist() == [True, False]
 
+    def test_a_row_of_a_known_object_is_the_twin_only_of_that_object(self):
+        # Three pairs 3″ apart, twins within 4″: of two objects, of one, and
+        # one object and none.
+        dec = DEC + np.array([0.0, 3.0, 0.0, 3.0, 0.0, 3.0]) / 3600
+        ra = RA + np.repeat([0.0, 1.0, 2.0], 2)
+        found = surveys.twins(
+            ra,
+            dec,
+            np.full(6, Z),
+            np.array([2.0, 1.0, 2.0, 1.0, 2.0, 1.0]),
+            radius=4.0,
+            objects=np.array([7, 8, 7, 7, 7, 0]),
+        )
+        assert found.tolist() == [False, False, False, True, False, True]
+        assert not surveys.twins(ra, dec, np.full(6, Z), np.ones(6)).any()
+
     def test_prepare_keeps_the_rows_on_disk(self, tmp_path):
         path = desi_file(tmp_path / "zall.fits", [{}, {"TARGET_DEC": OTHER_DEC}])
         prepared = galaxy_ingest.prepare(

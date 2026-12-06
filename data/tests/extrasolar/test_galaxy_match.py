@@ -125,6 +125,61 @@ class TestGalaxyMatcher:
         assert not self.matcher.parts(star).any()
 
 
+class TestExtentShare:
+    """A galaxy's centre in two catalogues, a share of its extent apart."""
+
+    matcher = GalaxyMatcher(n_sigma=3.0, min_error=1.0, extent_share=0.25)
+
+    def sized(self, separation, row_size, key_size, **kwargs) -> Pairs:
+        found = pairs(separation, **kwargs)
+        found.row_size = np.full(len(separation), row_size, float)
+        found.key_size = np.full(len(separation), key_size, float)
+        return found
+
+    def test_within_the_share_of_the_smaller_extent(self):
+        # A quarter of 900″ is 225″.
+        score = self.matcher.score(self.sized([80.0, 230.0], 900.0, 2200.0))
+        assert np.isfinite(score[0]) and np.isnan(score[1])
+
+    def test_a_small_galaxy_inside_a_large_one_is_another_galaxy(self):
+        assert np.isnan(self.matcher.score(self.sized([80.0], 40.0, 2200.0))[0])
+
+    def test_an_unknown_extent_takes_the_other(self):
+        assert np.isfinite(self.matcher.score(self.sized([150.0], np.nan, 1000.0))[0])
+        assert np.isnan(self.matcher.score(self.sized([150.0], np.nan, np.nan))[0])
+
+    def test_it_needs_two_redshifts_that_agree(self):
+        for kwargs in (
+            {"row_z": np.nan},
+            {"key_z": np.nan},
+            {"row_z": shifted(KEY_Z, 2 * self.matcher.z_tolerance)},
+        ):
+            found = self.sized([80.0], 900.0, 2200.0, **kwargs)
+            assert np.isnan(self.matcher.score(found)[0])
+
+    def test_a_pair_within_the_position_error_scores_first(self):
+        near, wide = self.matcher.score(self.sized([2.0, 80.0], 900.0, 2200.0))
+        assert near < wide
+        # 3σ is 4.24″: at the edge of the error and of the velocity
+        # tolerance, against just past the error at one velocity.
+        edge = shifted(KEY_Z, 0.99 * self.matcher.z_tolerance)
+        row_z = np.array([edge, KEY_Z])
+        near, wide = self.matcher.score(
+            self.sized([4.2, 4.3], 900.0, 2200.0, row_z=row_z)
+        )
+        assert near < wide
+
+    def test_the_radius_reaches_the_share_of_an_extent(self):
+        error, size = np.array([1.0, 1.0, 1.0]), np.array([2200.0, 8.0, np.nan])
+        base = GalaxyMatcher(n_sigma=3.0, min_error=1.0).radius(error, size)
+        assert self.matcher.radius(error, size).tolist() == [550.0, base[1], base[2]]
+        assert self.matcher.key_radius(error, size).tolist() == [550.0, 0.0, 0.0]
+
+    def test_no_share_by_default(self):
+        found = self.sized([80.0], 900.0, 2200.0)
+        assert np.isnan(GalaxyMatcher(n_sigma=3.0, min_error=1.0).score(found)[0])
+
+
 class TestPairs:
     """A shape left out is unknown for every pair."""
 
