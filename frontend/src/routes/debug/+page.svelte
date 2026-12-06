@@ -7,6 +7,11 @@
 			note: 'Tune body atmosphere shells in a live WebGL scene.'
 		},
 		{
+			path: '/debug/black-hole',
+			title: 'Black hole',
+			note: 'Fly about a bare Schwarzschild hole and check the lens shader against the geodesic.'
+		},
+		{
 			path: '/debug/benchmark',
 			title: 'Perf benchmark',
 			note: 'Measure atmosphere tier cost on this device and preview the calibrated pick.'
