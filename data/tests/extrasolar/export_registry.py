@@ -140,11 +140,13 @@ def galaxy(
     v: float | None = None,
     g_r: tuple[float, float] | None = None,
     parent: tuple[str, int] | None = None,
+    shape: dict | None = None,
 ) -> dict:
     """A Redshift row of a galaxy of the galaxy list, with its key, its name
     and its Wikidata item. Its adopted distance is `distance`. `w1` and `v`
     are apparent magnitudes, `g_r` the g and r magnitudes. `parent` is
-    ("galaxy", n) or ("group", n), the Metadata parent."""
+    ("galaxy", n) or ("group", n), the Metadata parent. `shape` replaces the
+    shape columns."""
     return {
         "ra": ra,
         "dec": dec,
@@ -171,7 +173,7 @@ def galaxy(
         "_name": name,
         "_qid": qid,
         "_parent": parent,
-    }
+    } | (shape or {})
 
 
 def cluster(

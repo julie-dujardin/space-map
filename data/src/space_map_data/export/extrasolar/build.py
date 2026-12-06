@@ -130,6 +130,7 @@ from space_map_data.extrasolar.tables import (
     PSZ2,
     QUINTANA,
     REDSHIFT,
+    SALO_2015,
     SDSS_DR17,
     SGA_2020,
     SSCC,
@@ -206,6 +207,7 @@ GALAXY_SOURCE_CATALOGUES = {
     SDSS_DR17: "sdss-dr17",
     ALLWISE: "allwise",
     SGA_2020: "sga-2020",
+    SALO_2015: "salo-2015",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
     KOURKCHI_TULLY_2017: "kourkchi-tully-2017",
     KOURKCHI_TULLY_ASSOCIATIONS: "kourkchi-tully-2017",
@@ -950,6 +952,14 @@ CREDITS = (
         "sources": ("allwise",),
     },
     {
+        "name": "S4G pipeline 4: multi-component decompositions (J/ApJS/219/4)",
+        "organisation": "Salo et al. 2015",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/219/4",
+        "citation": "Salo et al. 2015, ApJS 219, 4; doi:10.1088/0067-0049/219/1/4",
+        "kind": CATALOGUE,
+        "sources": ("salo-2015",),
+    },
+    {
         "name": "A Catalogue of Rich Clusters of Galaxies",
         "organisation": "Abell, Corwin & Olowin 1989",
         "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/110A",
@@ -1457,15 +1467,21 @@ def _build_tree[J](
         np.load(render.scratch_file(scratch, r, "key"), mmap_mode="r").size
         for r in regions
     ]
+    shapes = bool(tree.shape_columns)
     keys = np.empty(sum(sizes), np.uint64)
     ranges = np.empty(sum(sizes), np.float32)
+    reach = np.empty(sum(sizes), np.float32) if shapes else None
     at = 0
     for region, size in zip(regions, sizes, strict=True):
         keys[at : at + size] = np.load(render.scratch_file(scratch, region, "key"))
         ranges[at : at + size] = np.load(render.scratch_file(scratch, region, "range"))
+        if reach is not None:
+            reach[at : at + size] = np.load(
+                render.scratch_file(scratch, region, "reach")
+            )
         at += size
-    node_of, nodes = render.assign(tree, keys, ranges)
-    del keys, ranges
+    node_of, nodes = render.assign(tree, keys, ranges, reach)
+    del keys, ranges, reach
     at = 0
     for region, size in zip(regions, sizes, strict=True):
         np.save(render.scratch_file(scratch, region, "node"), node_of[at : at + size])
@@ -1481,7 +1497,8 @@ def _build_tree[J](
 
     groups = render.batches(nodes) if nodes else []
     edges = tuple([group.start for group in groups] + [len(nodes)])
-    split_jobs = [render.SplitJob(scratch, r, edges) for r in regions]
+    arrays = render.batch_arrays(tree)
+    split_jobs = [render.SplitJob(scratch, r, edges, arrays) for r in regions]
     _run(workers, render.split_region, split_jobs, f"{tree.name} batches")
     batch_jobs = [
         render.BatchJob(
@@ -1529,6 +1546,7 @@ def _sizes(files: list[Written]) -> dict:
         "bytes": int(sizes.sum()),
         "median_bytes": int(np.median(sizes)) if sizes.size else 0,
         "p90_bytes": int(np.percentile(sizes, 90)) if sizes.size else 0,
+        "p95_bytes": int(np.percentile(sizes, 95)) if sizes.size else 0,
         "max_bytes": int(sizes.max()) if sizes.size else 0,
         "median_rows": int(np.median(rows)) if rows.size else 0,
     }
@@ -1589,6 +1607,19 @@ def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> d
             {"name": name, "type": kind} for name, kind in render.ID_COLUMNS
         ],
         "distribution": info.distribution,
+    } | _shape_entry(tree)
+
+
+def _shape_entry(tree: render.TreeShape) -> dict:
+    """The shape files of a tree that has them."""
+    if not tree.shape_columns:
+        return {}
+    return {
+        "shape": render.shape_path(tree, "{name}"),
+        "shape_columns": [
+            {"name": name, "type": kind} for name, kind in tree.shape_columns
+        ],
+        "shape_pixel": tree.shape_pixel,
     }
 
 
@@ -1965,6 +1996,7 @@ def export_extrasolar(
         "galaxy_tree": {
             "nodes": _sizes([f for f in galaxies.files if "/node/" in f.path]),
             "ids": _sizes([f for f in galaxies.files if "/id/" in f.path]),
+            "shapes": _sizes([f for f in galaxies.files if "/shape/" in f.path]),
             "render": dict(galaxies.counts),
             "depths": dict(
                 sorted(Counter(node.depth for node in galaxies.nodes).items())

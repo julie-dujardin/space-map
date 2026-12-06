@@ -58,6 +58,7 @@ from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
 from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
 from space_map_data.extrasolar.galaxies.sources.places import Namesakes, Places
+from space_map_data.extrasolar.galaxies.sources.salo import Salo
 from space_map_data.extrasolar.galaxies.sources.sdss import Sdss
 from space_map_data.extrasolar.galaxies.sources.sga import Sga
 from space_map_data.extrasolar.galaxies.sources.tempel import TempelGroups
@@ -103,16 +104,17 @@ def catalogues() -> tuple[Catalogue, ...]:
     """The catalogues of one ingest, in pass order. The group catalogues share
     one membership, in its order, and the clusters of galaxies take their
     groups. LVDB and LVG share their names and places (`Namesakes`). HECATE
-    and Cosmicflows-4 claim PGC numbers and share their places, which NED-LVS
-    and SGA-2020 check their rows against. A HECATE or NED-LVS row with the
-    velocity of an SDSS star spectrum on its centre loses that redshift
-    (`rows.finish`). DESI comes before SDSS, so an SDSS spectrum joins the
-    galaxy of a DESI one. Tempel 2017 comes after the groups that it joins,
-    and the clusters can be its groups. The superclusters come before the
-    associations, so a group takes its supercluster first. AllWISE adds a W1
-    to the survey galaxies through their spectra's ids, and SGA-2020 the g and
-    r to the galaxies of its PGC numbers. They are not permanent, so they come
-    last (`IngestRun.add`)."""
+    and Cosmicflows-4 claim PGC numbers and share their places, which NED-LVS,
+    Salo 2015 and SGA-2020 check their rows against. A HECATE or NED-LVS row
+    with the velocity of an SDSS star spectrum on its centre loses that
+    redshift (`rows.finish`). DESI comes before SDSS, so an SDSS spectrum
+    joins the galaxy of a DESI one. Tempel 2017 comes after the groups that it
+    joins, and the clusters can be its groups. The superclusters come before
+    the associations, so a group takes its supercluster first. AllWISE adds a
+    W1 to the survey galaxies through their spectra's ids, Salo 2015 the
+    bulges to the galaxies of its names, and SGA-2020 the g and r to the
+    galaxies of its PGC numbers. They are not permanent, so they come last
+    (`IngestRun.add`)."""
     membership = Membership(
         (tully.kt17_listing, tully.t15_listing, cosmicflows.listing), group_parents
     )
@@ -144,6 +146,7 @@ def catalogues() -> tuple[Catalogue, ...]:
         tully.AssociationCatalogue(membership),
         *cluster_ingest.catalogues(),
         Allwise(),
+        Salo(places=places),
         Sga(places=places),
     )
 

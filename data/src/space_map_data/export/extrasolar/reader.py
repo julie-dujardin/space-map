@@ -52,10 +52,22 @@ class NodeInfo:
     child_range: tuple[float, ...]
     depth: int
     child_mask: int
+    # A tree with shapes only.
+    shape_range: float = 0.0
+    child_shape_range: tuple[float, ...] = (0.0,) * 8
 
     @classmethod
     def of(cls, node: Container) -> NodeInfo:
-        values = render.NODE_INFO.unpack(node.info)
+        size = len(node.info)
+        if size not in (
+            render.NODE_INFO.size,
+            render.NODE_INFO.size + render.SHAPE_INFO.size,
+        ):
+            raise container.FormatError(f"a node info block of {size} bytes")
+        values = render.NODE_INFO.unpack_from(node.info)
+        shapes = (0.0,) * 9
+        if size > render.NODE_INFO.size:
+            shapes = render.SHAPE_INFO.unpack_from(node.info, render.NODE_INFO.size)
         return cls(
             tuple(values[0:3]),
             values[3],
@@ -64,6 +76,8 @@ class NodeInfo:
             tuple(values[6:14]),
             values[14],
             values[15],
+            shapes[0],
+            tuple(shapes[1:]),
         )
 
 
@@ -230,6 +244,13 @@ class ExportReader:
     def node_ids(self, name: str, tree: TreeShape = render.MW) -> np.ndarray:
         token = self.metadata["trees"][tree.name]["token"]
         return self.read(render.ids_path(tree, name), token).numpy("id")
+
+    def node_shapes(self, name: str, tree: TreeShape) -> Container | None:
+        """The shape file of a node, None for a node with no shape."""
+        path = render.shape_path(tree, name)
+        if not (self.root / path).exists():
+            return None
+        return self.read(path, self.metadata["trees"][tree.name]["token"])
 
     def find_render(
         self,

@@ -22,6 +22,7 @@ sys.path.insert(0, str(REPO_ROOT / "data" / "src"))
 
 from space_map_data.export.extrasolar import container, render
 from space_map_data.export.extrasolar.container import Column
+from space_map_data.extrasolar.galaxies import structure
 from space_map_data.extrasolar.tables import CROSS_ID
 
 OUTPUT_DIR = REPO_ROOT / "frontend/src/lib/fetch/extrasolar/__fixtures__"
@@ -151,6 +152,32 @@ def node_info() -> bytes:
     )
 
 
+# The shapes of the node's 5 rows as a `gx` node: M 51, NGC 891, M 31, an
+# elliptical, and a star cluster with none. M 51 has its bulge of Salo et al.
+# 2015 (table 7: B/T 0.128, n 0.995, Re 21.62″ over the disc's h 84.20″).
+SHAPE_GALAXIES = {
+    "ra": [202.4696, 35.6392, 10.6847, 187.7059, 10.8],
+    "dec": [47.1952, 42.3491, 41.269, 12.3911, 41.2],
+    "axis_ratio": [0.8, 0.2, 0.3, 0.8, None],
+    "position_angle": [163.0, 22.0, 38.0, 158.0, None],
+    "inclination": [22.0, 89.0, 77.0, None, None],
+    "morphological_type": ["SAbc", "SAb", "SAb", "E0", None],
+    "bulge_share": [0.128, None, None, None, None],
+    "bulge_sersic_index": [0.995, None, None, None, None],
+    "bulge_radius_ratio": [21.62 / 84.20, None, None, None, None],
+    "bulge_fit_quality": pa.array([5, None, None, None, None], pa.int8()),
+}
+SHAPE_RADIUS_MPC = [0.0045, 0.0062, 0.0061, 0.0078, float("nan")]
+SHAPE_RANGES = (40.5, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 12.25)
+
+
+def shape_rows() -> dict[str, np.ndarray]:
+    n = len(SHAPE_RADIUS_MPC)
+    table = pa.table({"id": pa.array(range(1, n + 1), pa.int64())} | SHAPE_GALAXIES)
+    rows, _ = structure.shape_rows(table, np.array(SHAPE_RADIUS_MPC), np.zeros(n))
+    return rows
+
+
 def write(name: str, payload: bytes) -> None:
     (OUTPUT_DIR / name).write_bytes(container.gzip_payload(payload))
 
@@ -174,6 +201,32 @@ def main() -> None:
             container.KIND_TILE, LIST_ROWS, list_columns(), tile_info, TOKEN
         ),
     )
+    shapes = shape_rows()
+    shape_count = len(SHAPE_RADIUS_MPC)
+    write(
+        "shape-node.bin.gz",
+        container.encode(
+            container.KIND_NODE,
+            shape_count,
+            node,
+            node_info() + render.SHAPE_INFO.pack(*SHAPE_RANGES),
+            TOKEN,
+        ),
+    )
+    write(
+        "shape.bin.gz",
+        container.encode(
+            container.KIND_SHAPE,
+            shape_count,
+            [
+                Column(name, kind, pa.array(shapes[name]))
+                for name, kind in structure.COLUMNS
+            ],
+            b"",
+            TOKEN,
+        ),
+    )
+    normals = structure.from_octahedral(shapes["normal_u"], shapes["normal_v"])
     bits = np.array([1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0], bool)
     write(
         "split.bin.gz",
@@ -222,6 +275,20 @@ def main() -> None:
             "columns": values(node),
         },
         "split": [bool(b) for b in bits],
+        "shape": {
+            "shape_range": SHAPE_RANGES[0],
+            "child_shape_range": SHAPE_RANGES[1:],
+            "radius_pc": [
+                None if np.isnan(r) else float(r) * 1e3 for r in shapes["radius"]
+            ],
+            "normal": normals.tolist(),
+            "type": shapes["type"].tolist(),
+            "flags": shapes["flags"].tolist(),
+            "thickness": shapes["thickness"].tolist(),
+            "bulge": shapes["bulge"].tolist(),
+            "bulge_index": shapes["bulge_index"].tolist(),
+            "bulge_ratio": shapes["bulge_ratio"].tolist(),
+        },
         "lists": {
             "columns": [[c.name, c.kind] for c in list_columns()],
             "members": list_values()[0].to_pylist(),
@@ -230,7 +297,7 @@ def main() -> None:
     }
     text = json.dumps(expected, indent="\t", ensure_ascii=False) + "\n"
     (OUTPUT_DIR / "expected.json").write_text(text)
-    print(f"Wrote 4 files and expected.json to {OUTPUT_DIR}")
+    print(f"Wrote 6 files and expected.json to {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":

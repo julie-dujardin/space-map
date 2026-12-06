@@ -62,6 +62,8 @@ KIND_IDS = 4
 KIND_VOLUME = 5
 # A table of rows with no info block, such as the far H II regions of the glow.
 KIND_TABLE = 6
+# The side file of a render node: a row for each of its rows, no info block.
+KIND_SHAPE = 7
 # The info block of a volume: uint16 width, height and depth, then uint8 index (the
 # level of a nest volume, the texture of a glow volume) and uint8 tier.
 VOLUME_INFO = struct.Struct("<HHHBB")
@@ -101,10 +103,12 @@ TYPES = {
     "uint64": 15,
     "float32_list": 16,
     "list": 17,
+    "float16": 18,
 }
 TYPE_NAMES = {code: name for name, code in TYPES.items()}
 NUMPY = {
     "bool": np.uint8,
+    "float16": np.float16,
     "int8": np.int8,
     "int16": np.int16,
     "int32": np.int32,
@@ -133,6 +137,7 @@ ARROW = {
     "bits": pa.bool_(),
     "uint64": pa.uint64(),
     "float32_list": pa.list_(pa.float32()),
+    "float16": pa.float16(),
 }
 _FROM_ARROW = {
     pa.bool_(): "bool",
@@ -148,6 +153,7 @@ _FROM_ARROW = {
     pa.uint64(): "uint64",
     pa.string(): "string",
     pa.list_(pa.float32()): "float32_list",
+    pa.float16(): "float16",
 }
 
 

@@ -201,6 +201,8 @@ GALAXY_SOURCES = (LVDB, LVG, HECATE, COSMICFLOWS_4, NED_LVS, DESI_DR1, SDSS_DR17
 ALLWISE = "allwise"
 # The g and r of the galaxies of the Siena Galaxy Atlas (`galaxies/sources/sga.py`).
 SGA_2020 = "sga-2020"
+# The bulges of the S4G decompositions (`galaxies/sources/salo.py`).
+SALO_2015 = "salo-2015"
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
@@ -1421,6 +1423,11 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
+# `bulge_share` is B/T, the bulge's share of the 3.6 µm light of a model of
+# Salo et al. 2015, 0 in a model with no bulge. `bulge_sersic_index` is the
+# bulge's Sérsic n, `bulge_radius_ratio` its half-light radius over the
+# disc's scale length, and `bulge_fit_quality` the paper's quality flag of
+# the model, 3 to 5 (5 the most reliable).
 REDSHIFT = TableDef(
     number=REDSHIFT_TABLE,
     slug="redshift",
@@ -1536,6 +1543,19 @@ REDSHIFT = TableDef(
             "morphology",
             (pa.field("morphological_type", pa.string()),),
             (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, LVG, HECATE),
+        ),
+        ColumnGroup(
+            "bulge",
+            (
+                *_fields(
+                    pa.float32(),
+                    "bulge_share",
+                    "bulge_sersic_index",
+                    "bulge_radius_ratio",
+                ),
+                pa.field("bulge_fit_quality", pa.int8()),
+            ),
+            (SALO_2015,),
         ),
         # One group each: a catalogue can hold one value and not the others.
         *(

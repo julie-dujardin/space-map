@@ -85,6 +85,11 @@ class TreeShape:
     # rows.
     key_levels: int
     offsets: str = OFFSETS_FROM_CENTRE
+    # The columns of the shape file of a node (`shape_path`); none for a tree
+    # with no shapes. The rows job also writes `reach` for each row: the
+    # distance at which its shape spans `shape_pixel` (rad), 0 for none.
+    shape_columns: tuple[tuple[str, str], ...] = ()
+    shape_pixel: float = 0.0
 
 
 def offsets_origin(
@@ -233,6 +238,9 @@ PARALLAX = "parallax"
 SUSPECT_PARALLAX = "parallax flagged as spurious"
 CATALOGUE_DISTANCE = "catalogue distance"
 NODE_INFO = struct.Struct("<4d2f8fBB6x")
+# After NODE_INFO in a tree with shapes: the node's shape range, then each
+# child's.
+SHAPE_INFO = struct.Struct("<9f4x")
 BATCH_ROWS = 4_000_000
 
 COLUMNS = (
@@ -295,6 +303,15 @@ def node_path(tree: TreeShape, name: str) -> str:
 
 def ids_path(tree: TreeShape, name: str) -> str:
     return f"{tree.name}/id/{name}.bin.gz"
+
+
+def shape_path(tree: TreeShape, name: str) -> str:
+    return f"{tree.name}/shape/{name}.bin.gz"
+
+
+def batch_arrays(tree: TreeShape) -> tuple[str, ...]:
+    """The row arrays of a batch file of the tree."""
+    return BATCH_ARRAYS + tuple(name for name, _ in tree.shape_columns)
 
 
 def bp_rp_from_v_i(v_i: np.ndarray) -> np.ndarray:
@@ -596,13 +613,16 @@ class Node:
     min_range: float = 0.0
     max_range: float = 0.0
     child_range: list[float] = field(default_factory=lambda: [0.0] * 8)
+    # The largest `reach` of the node's rows, and that of each child.
+    shape_range: float = 0.0
+    child_shape_range: list[float] = field(default_factory=lambda: [0.0] * 8)
 
     @property
     def child_mask(self) -> int:
         return sum(1 << k for k, r in enumerate(self.child_range) if r > 0)
 
-    def info(self) -> bytes:
-        return NODE_INFO.pack(
+    def info(self, shapes: bool) -> bytes:
+        info = NODE_INFO.pack(
             *self.centre,
             self.half,
             self.min_range,
@@ -611,6 +631,9 @@ class Node:
             self.depth,
             self.child_mask,
         )
+        if not shapes:
+            return info
+        return info + SHAPE_INFO.pack(self.shape_range, *self.child_shape_range)
 
 
 def _range_of(prio: np.ndarray) -> float:
@@ -632,11 +655,15 @@ def _priorities(ranges: np.ndarray, order: np.ndarray) -> np.ndarray:
 
 
 def assign(
-    tree: TreeShape, keys: np.ndarray, ranges: np.ndarray
+    tree: TreeShape,
+    keys: np.ndarray,
+    ranges: np.ndarray,
+    reach: np.ndarray | None = None,
 ) -> tuple[np.ndarray, list[Node]]:
     """The node of each row, and the nodes in pre-order.
 
-    `keys` and `ranges` are in table order. `keys` is sorted in place.
+    `keys`, `ranges` and the shape `reach` of a tree with shapes are in table
+    order. `keys` is sorted in place.
     """
     count = keys.size
     levels = tree.key_levels
@@ -645,6 +672,7 @@ def assign(
     order = np.argsort(keys, kind="stable")
     keys[:] = keys[order]
     prio = _priorities(ranges, order)
+    reach = None if reach is None else reach[order]
     node_of = np.full(count, -1, np.int32)
     nodes: list[Node] = []
     full = 0
@@ -674,6 +702,8 @@ def assign(
         node.rows = int(kept.size)
         node.min_range = _range_of(kept.min())
         node.max_range = _range_of(kept.max())
+        if reach is not None:
+            node.shape_range = float(reach[lo:hi][take].max())
         del free, take, kept
         if n == node.rows:
             return node
@@ -699,6 +729,7 @@ def assign(
             )
             if child is not None:
                 node.child_range[k] = child.max_range
+                node.child_shape_range[k] = child.shape_range
         return node
 
     visit(0, count, 0, tree.centre, tree.half_size, "r")
@@ -738,6 +769,7 @@ class SplitJob:
     region: int
     # The first node of each batch, and the end of the last.
     edges: tuple[int, ...]
+    arrays: tuple[str, ...]
 
 
 def split_region(job: SplitJob) -> None:
@@ -747,7 +779,7 @@ def split_region(job: SplitJob) -> None:
         return
     rows = {
         name: np.load(scratch_file(job.scratch, job.region, name))
-        for name in BATCH_ARRAYS
+        for name in job.arrays
     }
     batch = np.searchsorted(np.array(job.edges), node, side="right") - 1
     for b in np.unique(batch).tolist():
@@ -769,7 +801,8 @@ class BatchJob:
 
 def node_payloads(
     tree: TreeShape, node: Node, rows: dict[str, np.ndarray]
-) -> tuple[bytes, bytes]:
+) -> dict[str, bytes]:
+    """The files of one node by path: node, IDs, and shapes when it has one."""
     origin = offsets_origin(tree, node.centre, node.half)
     values = {
         "x": (rows["x"] - origin[0]).astype(np.float32),
@@ -785,11 +818,25 @@ def node_payloads(
     columns = [
         Column(name, kind, pa.array(values[name])) for name, kind in NODE_COLUMNS
     ]
-    node_payload = container.encode(container.KIND_NODE, n, columns, node.info())
-    id_payload = container.encode(
-        container.KIND_IDS, n, [Column("id", "id", pa.array(rows["id"]))]
-    )
-    return node_payload, id_payload
+    shapes = bool(tree.shape_columns)
+    out = {
+        node_path(tree, node.name): container.encode(
+            container.KIND_NODE, n, columns, node.info(shapes)
+        ),
+        ids_path(tree, node.name): container.encode(
+            container.KIND_IDS, n, [Column("id", "id", pa.array(rows["id"]))]
+        ),
+    }
+    if node.shape_range > 0:
+        out[shape_path(tree, node.name)] = container.encode(
+            container.KIND_SHAPE,
+            n,
+            [
+                Column(name, kind, pa.array(rows[name]))
+                for name, kind in tree.shape_columns
+            ],
+        )
+    return out
 
 
 def _load(path: Path) -> dict[str, np.ndarray]:
@@ -798,14 +845,14 @@ def _load(path: Path) -> dict[str, np.ndarray]:
 
 
 def build_batch(job: BatchJob) -> list[Written]:
-    """Write the node and ID files of one batch of nodes."""
+    """Write the files of one batch of nodes."""
     pieces = sorted((job.scratch / "batch" / f"{job.batch:04d}").glob("*.npz"))
     # A batch has a piece per region, so each file closes after its read.
     loaded = [_load(path) for path in pieces]
     # pop frees the arrays of a piece once the batch holds them.
     rows = {
         name: np.concatenate([piece.pop(name) for piece in loaded])
-        for name in ("node", *BATCH_ARRAYS)
+        for name in ("node", *batch_arrays(job.tree))
     }
     # In a node, the largest range first.
     order = np.lexsort((rows["id"], -rows["range"], rows["node"]))
@@ -820,11 +867,6 @@ def build_batch(job: BatchJob) -> list[Written]:
             raise RuntimeError(
                 f"node {node.name}: {len(part['id'])} rows, not {node.rows}"
             )
-        node_payload, id_payload = node_payloads(job.tree, node, part)
-        files.append(
-            container.write(job.out, node_path(job.tree, node.name), node_payload)
-        )
-        files.append(
-            container.write(job.out, ids_path(job.tree, node.name), id_payload)
-        )
+        for path, payload in node_payloads(job.tree, node, part).items():
+            files.append(container.write(job.out, path, payload))
     return files

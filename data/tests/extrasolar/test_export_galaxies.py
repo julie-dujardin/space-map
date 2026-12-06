@@ -2,17 +2,29 @@
 the galaxy render tree `gx`, the star clusters of `mw`, the Population and
 Galaxy group tiles and the Metadata `parent`."""
 
+import dataclasses
 import math
 
 import numpy as np
 import pyarrow as pa
 import pytest
 
-from space_map_data.export.extrasolar import build, galaxy_tree, population, render
+from space_map_data.export.extrasolar import (
+    build,
+    container,
+    galaxy_tree,
+    population,
+    render,
+)
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
 from space_map_data.extrasolar.clusters.rows import GLOBULAR
-from space_map_data.extrasolar.galaxies import appearance, brightness, cosmology
+from space_map_data.extrasolar.galaxies import (
+    appearance,
+    brightness,
+    cosmology,
+    structure,
+)
 from tests.extrasolar.export_registry import (
     cluster,
     galaxy,
@@ -31,12 +43,46 @@ GALAXIES = [
     galaxy(266.4, -29.0, MW_DISTANCE, key="milky-way", name="Milky Way", w1=-8.0),
     # 1: M 31 with a V, in the group.
     galaxy(10.7, 41.3, M31_DISTANCE, name="M 31", v=3.4, parent=("group", 0)),
-    # 2: a far galaxy with g and r and no magnitude.
-    galaxy(150.0, 2.0, FAR_DISTANCE, name="Far", morphology="E", g_r=(15.3, 14.6)),
-    # 3: a satellite of M 31 with no type and no magnitude.
-    galaxy(10.0, 40.0, 780_000.0, name="Dwarf", morphology=None, parent=("galaxy", 1)),
-    # 4: an irregular with no magnitude.
-    galaxy(200.0, -20.0, 3e6, name="Irregular", morphology="Ir"),
+    # 2: a far galaxy with g and r and no magnitude, and a DESI shape.
+    galaxy(
+        150.0,
+        2.0,
+        FAR_DISTANCE,
+        name="Far",
+        morphology="E",
+        g_r=(15.3, 14.6),
+        shape={
+            "diameter": 0.5,
+            "shape_source": "desi-dr1",
+            "axis_ratio": 0.7,
+            "position_angle": 100.0,
+        },
+    ),
+    # 3: a satellite of M 31 with no type and no magnitude, and an inclination.
+    galaxy(
+        10.0,
+        40.0,
+        780_000.0,
+        name="Dwarf",
+        morphology=None,
+        parent=("galaxy", 1),
+        shape={
+            "diameter": 2.0,
+            "shape_source": "lvdb",
+            "axis_ratio": 0.5,
+            "position_angle": 30.0,
+            "inclination": 60.0,
+        },
+    ),
+    # 4: an irregular with no magnitude and no position angle.
+    galaxy(
+        200.0,
+        -20.0,
+        3e6,
+        name="Irregular",
+        morphology="Ir",
+        shape={"diameter": 5.0, "shape_source": "hecate", "axis_ratio": 0.6},
+    ),
 ]
 CLUSTERS = [
     # 0: a globular cluster of M 31.
@@ -130,6 +176,8 @@ class TestGalaxyTree:
         assert entry["distribution"] == "non-commercial"
         assert report["galaxy_tree"]["render"]["rendered: galaxy"] == 5
         assert report["galaxy_tree"]["render"]["rendered: star_cluster"] == 2
+        shapes = report["galaxy_tree"]["shapes"]
+        assert shapes["files"] >= 1 and shapes["p95_bytes"] >= shapes["median_bytes"]
         assert reader.metadata["trees"]["mw"]["units"] == "pc"
 
     def test_a_galaxy_takes_its_v_from_g_and_r_then_w1_then_the_placeholder(
@@ -238,6 +286,71 @@ def _in_mw(reader: ExportReader, id_: int) -> dict:
     return {
         c: node.numpy(c)[hit[1]] for c in ("range", "mag", "colour", "class", "size")
     }
+
+
+class TestGalaxyShapes:
+    """A node of `gx` has a shape file, row for row, with the node's shape
+    range in its header."""
+
+    def _walk(self, reader: ExportReader) -> dict[int, dict]:
+        """The shape row and node shape range of each row of `gx`, by ID."""
+        out: dict[int, dict] = {}
+        names = ["r"]
+        while names:
+            name = names.pop()
+            info = NodeInfo.of(reader.node(name, GX))
+            ids = reader.node_ids(name, GX).tolist()
+            shapes = reader.node_shapes(name, GX)
+            assert (shapes is None) == (info.shape_range == 0)
+            for at, id_ in enumerate(ids):
+                row = {"node": info.shape_range}
+                if shapes is not None:
+                    assert shapes.rows == len(ids)
+                    row |= {c: shapes.numpy(c)[at] for c, _ in GX.shape_columns}
+                out[id_] = row
+            for k in range(8):
+                if info.child_mask >> k & 1:
+                    child = NodeInfo.of(reader.node(f"{name}{k}", GX))
+                    assert info.child_shape_range[k] == child.shape_range
+                    names.append(f"{name}{k}")
+        return out
+
+    def test_the_tree_entry(self, exported):
+        _, reader, _ = exported
+        entry = reader.metadata["trees"]["gx"]
+        assert entry["shape"] == "gx/shape/{name}.bin.gz"
+        assert entry["shape_columns"][0] == {"name": "radius", "type": "float16"}
+        assert entry["shape_pixel"] == pytest.approx(math.pi / 3 / 1080)
+        assert "shape" not in reader.metadata["trees"]["mw"]
+
+    def test_the_rows(self, exported):
+        built, reader, _ = exported
+        rows = self._walk(reader)
+        far, dwarf, irregular = (rows[built.galaxies[k]] for k in (2, 3, 4))
+        # The Milky Way and M 31 have no half-light radius, nor the clusters.
+        for id_ in [*built.galaxies[:2], built.clusters[0], built.clusters[3]]:
+            assert "radius" not in rows[id_] or np.isnan(rows[id_]["radius"])
+        dwarf_row = reader.row("redshift", built.galaxies[3])
+        size = _drawn(reader, built.galaxies[3], dwarf_row)["size"]
+        z = float(cosmology.redshift_of_comoving(0.78))
+        assert float(dwarf["radius"]) == pytest.approx(size * (1 + z) * 1e3, rel=1e-3)
+        assert dwarf["node"] >= 2 * size / structure.REFERENCE_PIXEL_RAD * 0.999
+        assert (dwarf["type"], dwarf["flags"]) == (0, structure.TYPE_UNKNOWN)
+        normal = structure.from_octahedral(
+            np.array([dwarf["normal_u"]]), np.array([dwarf["normal_v"]])
+        )[0]
+        sight = structure.sky_axes(np.array([10.0]), np.array([40.0]))[0][0]
+        assert math.degrees(math.acos(-normal @ sight)) == pytest.approx(60, abs=0.05)
+        assert (far["type"], far["bulge"], far["thickness"]) == (1, 255, 178)
+        guessed = structure.TILT_GUESSED | structure.INCLINATION_FROM_AXIS_RATIO
+        assert irregular["flags"] == guessed
+
+    def test_a_node_info_of_another_size_is_refused(self, exported):
+        _, reader, _ = exported
+        node = reader.node("r", GX)
+        for info in (node.info[:-8], node.info + bytes(8)):
+            with pytest.raises(container.FormatError, match="node info"):
+                NodeInfo.of(dataclasses.replace(node, info=info))
 
 
 class TestMilkyWayClusters:
@@ -468,7 +581,14 @@ def _galaxy_table(**columns) -> pa.Table:
         "r_mag": nan,
         "diameter": nan,
         "shape_source": pa.array([None] * n, pa.string()),
+        "axis_ratio": nan,
+        "position_angle": nan,
+        "inclination": nan,
         "morphological_type": ["E"] * n,
+        "bulge_share": nan,
+        "bulge_sersic_index": nan,
+        "bulge_radius_ratio": nan,
+        "bulge_fit_quality": pa.nulls(n, pa.int8()),
     }
     return pa.table(base | columns)
 

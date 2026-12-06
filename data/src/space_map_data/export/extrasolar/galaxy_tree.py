@@ -29,6 +29,9 @@ g − r for its V and K-corrections.
 galaxy it is the half-light radius along the major axis, proper (the angle
 times the angular-diameter distance), from `diameter` by its source
 (HALF_LIGHT_PER_RADIUS); NaN with no diameter.
+
+A node also has a shape file (`galaxies/structure.py`) with a row for each of
+its rows, when one of its galaxies has a size.
 """
 
 from collections import Counter
@@ -48,7 +51,12 @@ from space_map_data.export.extrasolar.render import (
     offset_centre,
     round_mag,
 )
-from space_map_data.extrasolar.galaxies import appearance, brightness, cosmology
+from space_map_data.extrasolar.galaxies import (
+    appearance,
+    brightness,
+    cosmology,
+    structure,
+)
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.tables import (
@@ -73,6 +81,8 @@ TREE = TreeShape(
     offset_centre(float(2**13), 2**-16),
     21,
     render.OFFSETS_FROM_NEAREST,
+    structure.COLUMNS,
+    structure.REFERENCE_PIXEL_RAD * structure.SPRITE_FROM_PX,
 )
 UNITS = "Mpc"
 FRAME = "ICRS equatorial axes, origin at the solar system barycentre, comoving"
@@ -109,9 +119,17 @@ REDSHIFT_COLUMNS = [
     "g_mag",
     "r_mag",
     "diameter",
+    "axis_ratio",
+    "position_angle",
+    "inclination",
     "shape_source",
     "morphological_type",
+    "bulge_share",
+    "bulge_sersic_index",
+    "bulge_radius_ratio",
+    "bulge_fit_quality",
 ]
+SCRATCH_ARRAYS = ROW_ARRAYS | structure.ARRAYS
 
 
 def luminosity_distance(distance_pc: np.ndarray) -> np.ndarray:
@@ -173,7 +191,10 @@ def galaxy_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     size = _half_light_radius(table, distance, z)
     counts["size: half-light radius"] = int((placed & np.isfinite(size)).sum())
     rows = _rows(table, distance, mag, colour, size, CLASS_GALAXY)
-    return rows, counts
+    shapes, counted = structure.shape_rows(table, size, z)
+    for name, mask in counted.items():
+        counts[f"shape: {name}"] = int((placed & mask).sum())
+    return rows | shapes, counts
 
 
 def _half_light_radius(
@@ -200,7 +221,8 @@ def cluster_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     )
     colour = np.full(table.num_rows, np.nan)
     size = population.size(table) / PC_PER_MPC
-    return _rows(table, distance, mag, colour, size, CLASS_STAR_CLUSTER), counts
+    rows = _rows(table, distance, mag, colour, size, CLASS_STAR_CLUSTER)
+    return rows | structure.empty_rows(table.num_rows), counts
 
 
 def _rows(
@@ -276,5 +298,5 @@ def region_rows(job: RowsJob) -> tuple[int, Counter]:
     for name, values in rows.items():
         path = render.scratch_file(job.scratch, job.region, name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.save(path, np.ascontiguousarray(values, ROW_ARRAYS[name]))
+        np.save(path, np.ascontiguousarray(values, SCRATCH_ARRAYS[name]))
     return job.region, counts

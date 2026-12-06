@@ -46,6 +46,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     REDSHIFT,
     REDSHIFT_TABLE,
+    SALO_2015,
     SGA_2020,
     TABLES,
 )
@@ -312,6 +313,7 @@ class TestTable:
                 GALAXY_LITERATURE_CLAIMS,
                 *GALAXY_SOURCES,
                 ALLWISE,
+                SALO_2015,
                 SGA_2020,
             }
             assert names[names.index(group.names[-1]) + 1] == group.source_column

@@ -11,7 +11,8 @@ stay. A NED-LVS row has no PGC number, so it takes those of its SIMBAD
 object, and it is misplaced when each of them is. It drops each SIMBAD link
 to a PGC number that one of these catalogues puts far from it: the engine
 finds an id only near the row, so such a link would give the number to a
-second ID.
+second ID. A Salo 2015 row is dropped when a catalogue puts a PGC number of
+its object outside the row's outer isophote (`farthest`).
 
 LVDB and LVG name their galaxies (`Namesakes`). A row is misplaced when its
 SIMBAD object is beyond the reach of a link and a row of the other catalogue
@@ -122,14 +123,7 @@ class Places:
         numbers that a catalogue puts farther from the row than LINK_RADIUS
         and its extent. SIMBAD gives some objects the number of another
         galaxy too (MCG+09-19-108 holds PGC 35595 and 39595)."""
-        flat = pc.list_flatten(links)
-        parent = pc.list_parent_indices(links).to_numpy()
-        is_pgc = pc.and_(
-            pc.equal(flat.field("catalogue"), PGC[0]),
-            pc.equal(flat.field("release"), PGC[1]),
-        ).to_numpy(zero_copy_only=False)
-        texts = flat.field("catalogue_id").to_pylist()
-        number = np.array([int(t) if p else 0 for t, p in zip(texts, is_pgc)], np.int64)
+        flat, parent, number = _pgc_links(links)
         reach = np.fmax(LINK_RADIUS, size)[parent]
         far = np.zeros(number.size, bool)
         for other in self._positions():
@@ -148,6 +142,32 @@ class Places:
         return pa.ListArray.from_arrays(
             offsets, flat.filter(pa.array(~far)), mask=links.is_null()
         )
+
+    def farthest(
+        self, ra: np.ndarray, dec: np.ndarray, links: pa.ListArray
+    ) -> np.ndarray:
+        """Arcsec from each row to the farthest place that a catalogue gives a
+        PGC number of its `links`, NaN where none gives one."""
+        _, parent, number = _pgc_links(links)
+        out = np.full(len(links), np.nan)
+        for other in self._positions():
+            other_ra, other_dec = _place(other, number)
+            apart = sky.separation(ra[parent], dec[parent], other_ra, other_dec)
+            np.fmax.at(out, parent, apart)
+        return out
+
+
+def _pgc_links(links: pa.ListArray) -> tuple[pa.Array, np.ndarray, np.ndarray]:
+    """The flat links, the row of each and its PGC number, 0 for another id."""
+    flat = pc.list_flatten(links)
+    parent = pc.list_parent_indices(links).to_numpy()
+    is_pgc = pc.and_(
+        pc.equal(flat.field("catalogue"), PGC[0]),
+        pc.equal(flat.field("release"), PGC[1]),
+    ).to_numpy(zero_copy_only=False)
+    texts = flat.field("catalogue_id").to_pylist()
+    number = np.array([int(t) if p else 0 for t, p in zip(texts, is_pgc)], np.int64)
+    return flat, parent, number
 
 
 def _place(positions: Positions, pgc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

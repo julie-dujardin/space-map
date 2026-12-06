@@ -1301,7 +1301,9 @@ class TestRenderScratch:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 np.save(path, np.full(1, region + 1, dtype))
             np.save(render.scratch_file(scratch, region, "node"), np.zeros(1, np.int32))
-            render.split_region(render.SplitJob(scratch, region, (0, 1)))
+            render.split_region(
+                render.SplitJob(scratch, region, (0, 1), render.BATCH_ARRAYS)
+            )
         open_files = []
         real = render.node_payloads
 
