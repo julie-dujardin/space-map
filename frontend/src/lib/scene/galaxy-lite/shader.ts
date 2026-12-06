@@ -3,7 +3,8 @@
  * across each segment in closed form, so its thin layers hold with a handful
  * of steps. The bulge has no closed form, and the clouds about the Sun lie at
  * several heights, so each has steps of its own, merged in order with the
- * disc's. Light within a segment comes through part of the segment's own dust.
+ * disc's. Light within a segment comes through part of the segment's own dust,
+ * and the dust scatters starlight as the volume glow's does (`emission.ts`).
  */
 
 import { glslFloat as f, glslVec3 } from '#lib/scene/dust/glsl.ts';
@@ -13,7 +14,7 @@ import type { LiteMaps } from './data';
 /** Flux per sr from flux per pc³ along a ray in pc: (10 pc)². */
 const AT_TEN_PC = 100;
 /** Slab and cylinder that hold the disc and the bulge's sphere (pc). */
-const SLAB_HALF_PC = 5_000;
+export const SLAB_HALF_PC = 5_000;
 const BULGE_REACH_PC = 5_000;
 
 /** Steps through each Magellanic Cloud. */
@@ -35,13 +36,17 @@ export interface LiteSteps {
 	volume: number;
 }
 
+/** The target covers the part of the screen `uBox` names: its centre and
+ *  half size in the screen's device coordinates. */
 export const LITE_VERTEX = /* glsl */ `
 uniform highp mat3 uRayAxes;
 uniform highp vec4 uLens;
+uniform highp vec4 uBox;
 varying highp vec3 vRay;
 void main() {
 	gl_Position = vec4(position.xy, 0.0, 1.0);
-	vRay = uRayAxes * vec3((position.xy + uLens.zw) * uLens.xy, -1.0);
+	vec2 screen = uBox.xy + position.xy * uBox.zw;
+	vRay = uRayAxes * vec3((screen + uLens.zw) * uLens.xy, -1.0);
 }
 `;
 
@@ -58,6 +63,9 @@ export function liteFragment(maps: LiteMaps, steps: LiteSteps, byteTarget = fals
 	const lr = meta.local_dust.log_ranges;
 	const lv = meta.local_volume;
 	const vol = maps.volume;
+	const sc = meta.scatter;
+	const tint = sc.colour;
+	const scatterK = sc.albedo.map((a, i) => a * K_RGB[i] * sc.tau_per_mag);
 	const lrange = (name: string) => `vec2(${f(lr[name][0])}, ${f(lr[name][1] - lr[name][0])})`;
 	const range = (name: string) =>
 		`vec2(${f(ranges[name][0])}, ${f(ranges[name][1] - ranges[name][0])})`;
@@ -88,6 +96,8 @@ uniform float uCentreGain;
 uniform float uOldGain;
 uniform float uDetail;
 uniform sampler2D uNoise;
+// Share of the Magellanic Clouds' light: from far the galaxy tree draws them.
+uniform float uClouds;
 varying highp vec3 vRay;
 
 #define DISC_STEPS ${steps.disc}
@@ -130,6 +140,10 @@ const float V_SPACING = ${f(VOLUME_SPACING_PC)};
 const vec2 R_DDISC = ${range('dust_disc')};
 const vec2 R_DARMS = ${range('dust_arms')};
 const vec2 R_HII = ${range('hii')};
+const vec2 R_SCATTER = ${range('scatter')};
+const vec3 SCATTER_K = ${glslVec3(scatterK)};
+#define TINT_RADII ${tint.radii}
+const vec3 TINT[${tint.radii * tint.distances}] = vec3[](${tint.rgb.flat().map(glslVec3).join(', ')});
 const vec3 C_LINES = ${glslVec3(meta.lines_rgb)};
 const vec3 K_RGB = ${glslVec3(K_RGB)};
 const vec3 C_THICK = ${glslVec3(c.thick)};
@@ -223,6 +237,20 @@ float sech2Across(float z0, float z1, float ds, float h) {
 		return ds / (c * c);
 	}
 	return max(h * (tanh(clamp(z1 / h, -20.0, 20.0)) - tanh(clamp(z0 / h, -20.0, 20.0))) / dz, 0.0) * ds;
+}
+
+// The J colour table by radius from the centre and distance from the Sun,
+// bilinear and clamped as the volume glow's texture reads it.
+vec3 scatterTint(float R, float fromSun) {
+	float a = clamp(R * ${f(1 / tint.r_max_pc)}, 0.0, 1.0) * ${(tint.radii - 1).toFixed(1)};
+	float b = clamp(log(1.0 + fromSun * ${f(1 / tint.d_scale_pc)}) * ${f(1 / Math.log1p(tint.d_max_pc / tint.d_scale_pc))}, 0.0, 1.0) * ${(tint.distances - 1).toFixed(1)};
+	int i = min(int(a), TINT_RADII - 2);
+	int j = min(int(b), ${tint.distances - 2});
+	int k = j * TINT_RADII + i;
+	float fa = a - float(i);
+	vec3 near = mix(TINT[k], TINT[k + 1], fa);
+	vec3 far = mix(TINT[k + TINT_RADII], TINT[k + TINT_RADII + 1], fa);
+	return mix(near, far, b - float(j));
 }
 
 float flare(float R) {
@@ -453,15 +481,17 @@ void segment(vec3 o, vec3 d, float t0, float t1) {
 		}
 		nest = column * gaussAcross(p0.z - mean, p1.z - mean, ds, spread);
 	}
+	vec4 cm = textureLod(uC, uv, lod);
 	float model = 0.0;
 	if (uModelDust > 0.0) {
-		vec4 cm = textureLod(uC, uv, lod);
 		model = uDustK * (decode(cm.r, R_DDISC) * sech2Across(z0, z1, ds, DUST_H + flare(R))
 			+ decode(cm.g, R_DARMS) * 2.5066283 * (DUST_ARM_SIGMA + flare(R))
 				* gaussAcross(z0, z1, ds, DUST_ARM_SIGMA + flare(R)));
 	}
 	float dust = mix(nest, model, uModelDust) * mix(1.0, lanes, uModelDust)
 		* (1.0 - volumeShare(pm));
+	// Starlight this dust scatters, by its A0 before the look's lift.
+	col += SCATTER_K * scatterTint(R, length(pm)) * (decode(cm.b, R_SCATTER) * dust);
 	vec3 tau = K_RGB * (TAU_PER_MAG * uDustGain * dust);
 	vec3 through = exp(-tau);
 	vec3 mixed = mix(vec3(1.0) - 0.5 * tau, (vec3(1.0) - through) / max(tau, vec3(1e-6)), step(vec3(1e-3), tau));
@@ -558,16 +588,22 @@ void main() {
 		}
 	}
 	// The Clouds hold no dust; the disc's dims a Cloud behind it.
-	float jc = noise(gl_FragCoord.yx);
-	vec3 clouds = lmcLight(o, d, jc) + smcLight(o, d, jc);
-	float behind = span.y > span.x && dot(LMC_C - o, d) > span.y ? 1.0 : 0.0;
-	light += clouds * mix(vec3(1.0), trans, behind);
+	float cloudShare = 0.0;
+	if (uClouds > 0.0) {
+		float jc = noise(gl_FragCoord.yx);
+		vec3 clouds = lmcLight(o, d, jc) + smcLight(o, d, jc);
+		float behind = span.y > span.x && dot(LMC_C - o, d) > span.y ? 1.0 : 0.0;
+		clouds *= uClouds * mix(vec3(1.0), trans, behind);
+		light += clouds;
+		cloudShare = dot(clouds, vec3(1.0)) / max(dot(light, vec3(1.0)), 1e-30);
+	}
 	vec3 sb = min(light * AT_TEN_PC, vec3(6e4));
 #ifdef BYTE_TARGET
 	// A target of bytes holds the light's log, about 6% a code.
 	sb = log2(1.0 + sb / BYTE_FLOOR) / BYTE_SPAN;
 #endif
-	gl_FragColor = vec4(sb, 1.0);
+	// Alpha: the Clouds' share of the light, which the point's law leaves out.
+	gl_FragColor = vec4(sb, cloudShare);
 }
 `;
 }

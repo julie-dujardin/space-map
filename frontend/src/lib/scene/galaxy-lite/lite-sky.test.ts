@@ -6,7 +6,7 @@ import {
 	lookYoungGain,
 	outsideness
 } from '#lib/scene/glow/look.ts';
-import { lookTuning, modelDustShare, volumeDustShare } from './lite-sky';
+import { POINT_LAW_PX, lookTuning, modelDustShare, pointWeight, volumeDustShare } from './lite-sky';
 
 describe('the look by place', () => {
 	it('is none at the Sun, so the join with the skybox holds', () => {
@@ -72,5 +72,24 @@ describe('the local volume by place', () => {
 		const mid = volumeDustShare([3_500, 0, 0]);
 		expect(mid).toBeGreaterThan(0);
 		expect(mid).toBeLessThan(1);
+	});
+});
+
+describe("the point's law from outside", () => {
+	it('holds all the light where the point starts to take it, none past its reach', () => {
+		expect(pointWeight(0.5)).toBe(1);
+		expect(pointWeight(POINT_LAW_PX[0])).toBe(1);
+		expect(pointWeight(POINT_LAW_PX[1])).toBe(0);
+		expect(pointWeight(1_000)).toBe(0);
+	});
+
+	it('falls without a step as the Milky Way grows', () => {
+		let last = 1;
+		for (let px = POINT_LAW_PX[0]; px <= POINT_LAW_PX[1]; px *= 1.05) {
+			const w = pointWeight(px);
+			expect(w).toBeLessThanOrEqual(last);
+			expect(last - w).toBeLessThan(0.05);
+			last = w;
+		}
 	});
 });

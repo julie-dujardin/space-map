@@ -8,6 +8,11 @@
  * (`joinShare`). It reads no catalogue grid: all of its
  * light is model light, so stars the dots draw count twice. Their share of
  * the sky is small past the Sun's neighbourhood, where the march takes over.
+ *
+ * From outside it draws the Milky Way until its point takes it over
+ * (`MilkyWayPoint`): from POINT_LAW_PX on, its light moves from the place's
+ * exposure onto the light the point would draw. Its Clouds draw the share
+ * that the galaxy tree's rows of them leave (`GlowFrame.clouds`).
  */
 
 import { Euler, Matrix3, Matrix4, Vector2, type Scene, type WebGLRenderer } from 'three';
@@ -21,6 +26,7 @@ import { SUN_EXPOSURE, joinShare, placeGain } from '#lib/scene/glow/exposure.ts'
 import type { GlowFrame, SkyboxSource } from '#lib/scene/glow/glow-sky.ts';
 import { CENTRE, LOOK_SOFTEN, lookGain, lookYoungGain, outsideness } from '#lib/scene/glow/look.ts';
 import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
+import { SPRITE_FULL_PX } from '#lib/scene/starfield/galaxy-shape.ts';
 import type { StarlessSky } from '#lib/scene/glow/starless.ts';
 import {
 	disposeLiteMaps,
@@ -96,6 +102,19 @@ export function lookTuning(at: Vec3, photo: boolean, detail: boolean): LiteTunin
 	};
 }
 
+/** Half-light diameters (CSS px) of the Milky Way over which its light moves
+ *  onto the point's law: all of it at the first, where the point starts to
+ *  take it, none at the second. */
+export const POINT_LAW_PX: [number, number] = [SPRITE_FULL_PX, 16];
+
+/** Share (0 to 1) of the point's law at half-light diameter `px`: smooth on
+ *  the log of `px`. */
+export function pointWeight(px: number): number {
+	const [a, b] = POINT_LAW_PX;
+	const t = Math.min(Math.max(Math.log(px / b) / Math.log(a / b), 0), 1);
+	return t * t * (3 - 2 * t);
+}
+
 const FADE_MS = 800;
 const SKYBOX_FACE_TEXELS = 256;
 /** Share of the march past which the label says the view is model. */
@@ -118,7 +137,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 	private cube: GlowComposite | null = null;
 	private cubeShown = false;
 	private readonly cubeRays = { axes: new Matrix3(), lens: null as unknown as ViewRays['lens'] };
-	private readonly fade = new SwitchFade(false, FADE_MS);
+	private fade = new SwitchFade(false, FADE_MS);
 	/** The glow's share in the last frame. */
 	private share = 0;
 	/** What a hole's lens draws, for the galaxy that is built. */
@@ -152,6 +171,12 @@ export class LiteGalaxySky implements MilkyWayGlow {
 			},
 			onChange
 		);
+	}
+
+	/** Share (0 to 1) of its glow that it draws: none until the maps are in,
+	 *  then it fades in. */
+	get outside(): number {
+		return this.load.phase === 'ready' ? this.fade.share : 0;
 	}
 
 	setPlan(plan: LiteSkyPlan): void {
@@ -190,7 +215,9 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		this.cube = new GlowComposite(this.scene, { kind: 'cube' }, this.cubeRays);
 	}
 
-	update(frame: GlowFrame): void {
+	/** `beside`: another glow draws under this one in the frame, so this one
+	 *  adds its light to that one's. */
+	update(frame: GlowFrame, beside = false): void {
 		const { load } = this;
 		if (load.phase === 'idle' && frame.active) {
 			const size = this.plan.size;
@@ -210,15 +237,21 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		const join = joinShare(Math.hypot(...this.at));
 		const marched = share * join;
 		const exposure = SUN_EXPOSURE * this.gain * this.calibration;
+		const { point } = frame;
+		const weight = point ? pointWeight(point.px) * point.arrival : 0;
 		if (marched > 0) {
 			galaxy.rayAxes.copy(rays.axes);
 			galaxy.lens.copy(rays.lens);
 			galaxy.camera.set(...this.at);
 			this.renderer.getDrawingBufferSize(this.buffer);
 			galaxy.tuning = lookTuning(this.at, this.photo, this.detail);
-			galaxy.update(this.buffer.x, this.buffer.y, 0);
-			galaxy.show(exposure, marched);
-		} else galaxy.show(exposure, 0);
+			galaxy.update(this.buffer.x, this.buffer.y, 0, {
+				clouds: frame.clouds,
+				weight,
+				blurPx2: point?.blurPx2 ?? 0
+			});
+			galaxy.show(exposure, marched, beside, weight, point?.light);
+		} else galaxy.show(exposure, 0, beside);
 		this.drawSkyFromSun(frame, share * (1 - join));
 	}
 
@@ -307,6 +340,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		}
 		this.cube?.dispose();
 		this.cubeShown = false;
+		this.fade = new SwitchFade(false, FADE_MS);
 		this.galaxy = null;
 		this.lensedSky = null;
 		this.cube = null;

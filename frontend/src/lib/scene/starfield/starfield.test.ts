@@ -17,7 +17,14 @@ import {
 	type SphereGeometry
 } from 'three';
 import { kmToScene } from '#lib/math/units.ts';
-import { galaxyLimitMag, glowLimitMag, targetLimitMag } from './band';
+import {
+	galaxyLimitMag,
+	glowLimitMag,
+	milkyWayPointShare,
+	milkyWayPx,
+	targetLimitMag
+} from './band';
+import { spriteShare } from './galaxy-shape';
 import { photosphereColour } from './colour';
 import { FOCUS_FLOOR_MAG, NO_FLOOR, makeStarMaterial, starUniforms } from './material';
 import { Container } from '#lib/fetch/extrasolar/container.ts';
@@ -1726,6 +1733,102 @@ describe('the galaxy tree', () => {
 			expect(system.stats().galaxies!.homeShare).toBeCloseTo(point, 9);
 			expect(glowShare).toBeCloseTo(1 - point, 9);
 		}
+	});
+
+	it("takes the Milky Way's light from a glow that draws it from outside by its size", async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		let last!: GlowFrame;
+		const glow = {
+			...fakeGlow(1),
+			outside: 1,
+			update: (frame: GlowFrame) => (last = frame)
+		};
+		const heightPx = 1_080;
+		const pixelRad = (2 * Math.tan(Math.PI / 6)) / heightPx;
+		// Past the limit of the galaxies, as at 40 Mpc with this short view, the point has no light.
+		for (const [fromCentre, point, starsDark, lit] of [
+			[40_000, 0, false, true],
+			[400_000, 0, true, true],
+			[40e6, 1, true, false]
+		] as const) {
+			const place: Vec3 = [centre[0] + fromCentre, centre[1], centre[2]];
+			const { system, camera, at } = await outside(
+				place,
+				new PickRegistry(),
+				glow as unknown as GlowSky
+			);
+			for (let i = 0; i < 10; i++) {
+				clock += 200;
+				system.update(camera, [at.x, at.y, at.z], 1, 1, clock, heightPx);
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			}
+			const px = milkyWayPx(fromCentre, pixelRad);
+			expect(system.stats().galaxies!.homeShare).toBeCloseTo(point, 9);
+			expect(last.share).toBeCloseTo(1 - point, 9);
+			expect(last.fromCentrePc).toBeCloseTo(fromCentre, 3);
+			expect(last.clouds).toBeCloseTo(1 - milkyWayPointShare(fromCentre), 9);
+			expect(last.point!.px).toBeCloseTo(px, 3);
+			expect(last.point!.arrival).toBe(1);
+			if (lit) expect(last.point!.light[0]).toBeGreaterThan(0);
+			else expect(last.point!.light).toEqual([0, 0, 0]);
+			// The stars give their light away by the distance, as with no glow from outside.
+			const stars = system.drawnNodes().filter((v) => v.tree === 'mw');
+			expect(stars.length === 0).toBe(starsDark);
+		}
+	});
+
+	it('moves the point from the law by distance to the law by size as the glow from outside arrives', async () => {
+		homeGalaxy = 42;
+		homeValues = HOME;
+		const centre = icrsToTree(266.41683, -29.00781, 8277);
+		let last!: GlowFrame;
+		const glow = { ...fakeGlow(1), outside: 0, update: (frame: GlowFrame) => (last = frame) };
+		const fromCentre = 1e6;
+		const place: Vec3 = [centre[0] + fromCentre, centre[1], centre[2]];
+		const heightPx = 1_080;
+		const px = milkyWayPx(fromCentre, (2 * Math.tan(Math.PI / 6)) / heightPx);
+		const { system, camera, at } = await outside(
+			place,
+			new PickRegistry(),
+			glow as unknown as GlowSky
+		);
+		const step = async () => {
+			clock += 200;
+			system.update(camera, [at.x, at.y, at.z], 1, 1, clock, heightPx);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		};
+		await step();
+		expect(system.stats().galaxies!.homeShare).toBeCloseTo(1, 9);
+		expect(last.point).toBeNull();
+		glow.outside = 0.5;
+		await step();
+		expect(system.stats().galaxies!.homeShare).toBeCloseTo(1 - 0.5 * spriteShare(px), 9);
+		expect(last.share).toBeCloseTo(0.5 * spriteShare(px), 9);
+		expect(last.point!.px).toBeCloseTo(px, 3);
+	});
+
+	it('gives the glow all the Clouds where no galaxy tree draws them', async () => {
+		buildTree(new Array(8).fill(10));
+		const camera = new PerspectiveCamera(60, 1, 1e-6, 1e18);
+		camera.position.set(0, 0, 1e-3);
+		camera.updateMatrixWorld();
+		let last!: GlowFrame;
+		const glow = { ...fakeGlow(1), outside: 1, update: (frame: GlowFrame) => (last = frame) };
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry(),
+			null,
+			glow as unknown as GlowSky
+		);
+		const at = treeToScene(400_000, 0, 0, { x: 0, y: 0, z: 0 });
+		await settle(system, camera, [at.x, at.y, at.z]);
+		expect(last.clouds).toBe(1);
+		expect(last.point).toBeNull();
 	});
 
 	it("keeps the Milky Way's light in the glow and the stars until its point's node draws", async () => {

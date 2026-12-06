@@ -132,8 +132,14 @@ export class ViewRays {
 }
 
 /** Where the sky draws, before every opaque object: a glow's composites,
- *  their lensed image behind a black hole over them, then the far regions. */
-export const GLOW_ORDER = { composite: -1e6, lensed: -1e6 + 0.5, regions: -1e6 + 1 };
+ *  the lite Galaxy, which adds its light to theirs, their lensed image behind
+ *  a black hole over them, then the far regions. */
+export const GLOW_ORDER = {
+	composite: -1e6,
+	lite: -1e6 + 0.25,
+	lensed: -1e6 + 0.5,
+	regions: -1e6 + 1
+};
 
 export class GlowComposite {
 	private readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;

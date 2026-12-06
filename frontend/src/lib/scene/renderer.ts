@@ -71,6 +71,7 @@ import {
 import { ConstellationSystem } from './constellations/constellations';
 import { StarDust } from './dust/star-dust';
 import { GlowSky, type SkyboxSource } from './glow/glow-sky';
+import { JoinedGlow } from './glow/joined-glow';
 import type { MilkyWayGlow } from './glow/milky-way';
 import { LiteGalaxySky } from './galaxy-lite/lite-sky';
 import { StarlessSky } from './glow/starless';
@@ -3474,23 +3475,13 @@ export class SceneRenderer {
 	}
 
 	/**
-	 * The Milky Way's renderer: the volume glow where the tier can hold it, the
-	 * light one where it cannot or when the debug switch asks for it. A switch
-	 * disposes the one that drew.
+	 * The Milky Way's renderer: the volume glow joined to the light Galaxy
+	 * where the tier holds the volume and the dust is in, else the light
+	 * Galaxy alone, as also by the debug switch. A switch disposes the one
+	 * that drew.
 	 */
 	private makeGlow(dust: StarDust | null): MilkyWayGlow | null {
 		const plan = glowPlan();
-		if (plan && !this.liteForced && dust) {
-			return new GlowSky(
-				this.renderer,
-				this.scene,
-				plan,
-				dust,
-				this.invalidate,
-				() => this.skyboxSource(),
-				new StarlessSky(loadStarlessSky, this.invalidate)
-			);
-		}
 		const lite = new LiteGalaxySky(
 			this.renderer,
 			this.scene,
@@ -3500,7 +3491,17 @@ export class SceneRenderer {
 			new StarlessSky(loadStarlessSky, this.invalidate)
 		);
 		lite.setStyle(this.liteDetail, this.litePhoto);
-		return lite;
+		if (!plan || this.liteForced || !dust) return lite;
+		const volume = new GlowSky(
+			this.renderer,
+			this.scene,
+			plan,
+			dust,
+			this.invalidate,
+			() => this.skyboxSource(),
+			new StarlessSky(loadStarlessSky, this.invalidate)
+		);
+		return new JoinedGlow(volume, lite);
 	}
 
 	setLiteMilkyWay(forced: boolean, detail: boolean, photo: boolean): void {
@@ -3509,7 +3510,8 @@ export class SceneRenderer {
 		this.liteDetail = detail;
 		this.litePhoto = photo;
 		const glow = this.starfield?.glow;
-		if (glow instanceof LiteGalaxySky) glow.setStyle(detail, photo);
+		const lite = glow instanceof JoinedGlow ? glow.lite : glow;
+		if (lite instanceof LiteGalaxySky) lite.setStyle(detail, photo);
 		if (!changed || !this.starfield) return;
 		glow?.dispose();
 		this.starfield.glow = this.makeGlow(this.starfield.dust);
@@ -3655,9 +3657,10 @@ export class SceneRenderer {
 		this.starfield.dust?.setPlan(dustPlan());
 		const glow = this.starfield.glow;
 		const plan = glowPlan();
-		if (glow instanceof GlowSky && plan) glow.setPlan(plan);
-		else if (glow instanceof LiteGalaxySky) glow.setPlan(litePlan());
-		if (glow instanceof GlowSky !== (!!plan && !this.liteForced)) {
+		if (glow instanceof JoinedGlow && plan) glow.volume.setPlan(plan);
+		const lite = glow instanceof JoinedGlow ? glow.lite : glow;
+		if (lite instanceof LiteGalaxySky) lite.setPlan(litePlan());
+		if (glow instanceof JoinedGlow !== (!!plan && !this.liteForced && !!this.starfield.dust)) {
 			glow?.dispose();
 			this.starfield.glow = this.makeGlow(this.starfield.dust);
 		}

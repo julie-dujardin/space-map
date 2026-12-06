@@ -20,12 +20,13 @@ import { gunzip } from '#lib/fetch/gz.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import { fetchStoredMetadata } from '#lib/scene/dust/nest.ts';
+import type { GlowEmission } from '#lib/scene/glow/emission.ts';
 import { LINEAR_CODEC, logCodec, mipChain } from './mips';
 import { decodePng } from './png';
 
 type Vec3 = [number, number, number];
 
-export const LITE_FORMAT = 2;
+export const LITE_FORMAT = 3;
 /** Under the glow's folder of the tile host, beside the volumes. */
 export const LITE_PREFIX = 'glow/lite';
 
@@ -86,6 +87,13 @@ export interface LiteMetadata {
 	thin_colour_lut: [number, number, number][];
 	colours: Record<string, [number, number, number]>;
 	lines_rgb: [number, number, number];
+	/** Starlight that dust scatters: map c's `scatter` is J seen by the dust, the
+	 *  glow's J colour table colours it (`emission.ts`). */
+	scatter: {
+		albedo: Vec3;
+		tau_per_mag: number;
+		colour: GlowEmission['scatter']['form']['colour'];
+	};
 	flux: Record<string, number>;
 	clouds: {
 		lmc: {

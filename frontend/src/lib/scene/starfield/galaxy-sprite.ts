@@ -153,6 +153,15 @@ export function spriteLight(
 	return light;
 }
 
+/** The total light (device px², of 1) that an extended image of a galaxy
+ *  draws in place of its point, `above` magnitudes over the limit with a
+ *  half-light diameter of `px` CSS px: the point's before the caps of its
+ *  dot, grown past the full handover. */
+export function extendedLight(above: number, px: number, pixelRatio = 1): number {
+	const full = ((DOT_PX * pixelRatio) / 2) ** 2 * DOT_LIGHT * starFade(above);
+	return starEnergy(above) * full * spriteGrowth(px);
+}
+
 /** The total light (device px², of 1) that a galaxy's point and sprite
  *  draw, `above` magnitudes over the limit with a half-light diameter of `px`
  *  CSS px. The point and sprite shaders draw the same. */
@@ -165,8 +174,7 @@ export function handoverLight(
 	const radius = (spot.sizePx * pixelRatio) / 2;
 	const share = spriteShare(px);
 	const point = (1 - share) * spot.light * radius * radius * DOT_LIGHT;
-	const full = ((DOT_PX * pixelRatio) / 2) ** 2 * DOT_LIGHT * starFade(above);
-	return { point, sprite: share * starEnergy(above) * full * spriteGrowth(px) };
+	return { point, sprite: share * extendedLight(above, px, pixelRatio) };
 }
 
 const glslList = (values: readonly number[]) => values.map((v) => v.toExponential(6)).join(', ');

@@ -77,7 +77,7 @@ import {
 import type { CloudBox } from './clouds';
 import type { FarDustEntry } from './far-dust';
 import { GlowMarch, subTexel, type MarchView } from './march';
-import type { MilkyWayGlow } from './milky-way';
+import type { MilkyWayGlow, MilkyWayPoint } from './milky-way';
 import { GlowRegions } from './regions';
 
 /** How a device draws the glow. */
@@ -108,8 +108,16 @@ export interface GlowFrame {
 	 *  on top would dim the sky as the stars take it from the skybox. */
 	drawing: boolean;
 	/** Share of the sky, with the daylight gain, less the light that the Milky
-	 *  Way's point holds (`milkyWayPointShare`, once its node draws). */
+	 *  Way's point holds (once its node draws). */
 	share: number;
+	/** Distance (pc) of the camera from the Galactic centre. */
+	fromCentrePc: number;
+	/** The Milky Way's point while a glow that draws from outside takes its
+	 *  light; null otherwise. */
+	point: MilkyWayPoint | null;
+	/** Share (0 to 1) of the Magellanic Clouds' light that the glow draws.
+	 *  The galaxy tree's rows of them draw the rest. */
+	clouds: number;
 	/** Share of the sky that the skybox holds, with the daylight gain. */
 	skybox: number;
 	/** Height of the view in CSS pixels. */
@@ -193,6 +201,10 @@ export function stepDown(plan: GlowPlan, rung: number): GlowPlan {
 }
 
 export class GlowSky implements MilkyWayGlow {
+	readonly outside = 0;
+	/** Another glow draws in the same frames. Their length is not this
+	 *  glow's cost, so they judge no plan. */
+	shared = false;
 	private enabled = true;
 	/** The tier's plan, and the plan that draws: the tier's, stepped down on a
 	 *  slow device. */
@@ -503,7 +515,7 @@ export class GlowSky implements MilkyWayGlow {
 
 	/** Per drawn frame, after the dust has updated and the camera has its pose. */
 	update(frame: GlowFrame): void {
-		if (this.marchedPose) this.judge(frame.dtMs);
+		if (this.marchedPose && !this.shared) this.judge(frame.dtMs);
 		this.marchedPose = false;
 		const { load, plan, model } = this;
 		const nest = this.dust.marchNest;

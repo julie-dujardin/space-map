@@ -17,7 +17,9 @@ import {
 	galaxyLimitMag,
 	glowExposureShare,
 	glowLimitMag,
+	MILKY_WAY_HALF_LIGHT_PC,
 	milkyWayPointShare,
+	milkyWayPx,
 	starsTakeSky,
 	targetLimitMag
 } from './band';
@@ -132,5 +134,10 @@ describe("the Milky Way's point", () => {
 			expect(share - last).toBeLessThan(0.008);
 			last = share;
 		}
+	});
+
+	it('spans its half-light diameter over the pixel', () => {
+		expect(milkyWayPx(2 * MILKY_WAY_HALF_LIGHT_PC, 0.5)).toBeCloseTo(2, 12);
+		expect(milkyWayPx(1e6, 1e-3) / milkyWayPx(2e6, 1e-3)).toBeCloseTo(2, 12);
 	});
 });

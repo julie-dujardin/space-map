@@ -8,8 +8,26 @@ import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowFrame } from './glow-sky';
 
+/** The Milky Way's point, as a glow that draws the Milky Way from outside
+ *  takes its light (`galaxy-sprite.ts`, `extendedLight`). */
+export interface MilkyWayPoint {
+	/** Half-light diameter (CSS px). */
+	px: number;
+	/** Share (0 to 1) of its row in: the point's law takes the image by it. */
+	arrival: number;
+	/** Light (device px², of 1) of each channel at the glow's whole share;
+	 *  0 under the limit or with no row. */
+	light: [number, number, number];
+	/** Variance (device px²) of the point's dot. */
+	blurPx2: number;
+}
+
 export interface MilkyWayGlow {
 	update(frame: GlowFrame): void;
+	/** Share (0 to 1) of the Milky Way from outside that it draws until its
+	 *  point takes it over (`MilkyWayPoint`). For the rest, the point takes it
+	 *  at `milkyWayPointShare`. */
+	readonly outside: number;
 	/** The gain by place for the dots, or null where no glow can draw. */
 	dotsGain(at: Vec3): number | null;
 	/** Model light holds a visible share of the glow that shows. */

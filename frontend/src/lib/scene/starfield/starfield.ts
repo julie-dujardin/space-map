@@ -32,8 +32,9 @@
  * its target up to a cap (`galaxyLimitMag`), so the Local Group shows its
  * dwarfs and a survey's cone does not burn out. It takes the point budget
  * that the stars leave, and at least a share of it. Far from the Galactic
- * centre the Milky Way's own point takes its light from the glow and the
- * stars (`milkyWayPointShare`).
+ * centre the Milky Way's own point takes its light: from the glow once it is
+ * a few pixels (`MilkyWayPoint`), or at `milkyWayPointShare` where no glow
+ * draws it from outside. The stars give theirs away at `milkyWayPointShare`.
  *
  * Inside the solar system the skybox is the sky. The starfield loads the
  * naked-eye sky there once the boot is over, so the stars are in when the
@@ -97,7 +98,7 @@ import { dustBounds } from '#lib/scene/dust/extinction.ts';
 import type { StarDust } from '#lib/scene/dust/star-dust.ts';
 import type { NodeSample } from '#lib/scene/dust/node-shift.ts';
 import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
-import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
+import type { MilkyWayGlow, MilkyWayPoint } from '#lib/scene/glow/milky-way.ts';
 import {
 	BASE_LIMIT_MAG,
 	MILKY_WAY_PREFETCH_AU,
@@ -109,14 +110,21 @@ import {
 	glowExposureShare,
 	glowLimitMag,
 	milkyWayPointShare,
+	milkyWayPx,
 	targetLimitMag,
 	starsTakeSky
 } from './band';
 import { blueshift } from '#lib/scene/black-hole/blueshift.ts';
-import { photosphereColour, starColours } from './colour';
-import { NO_REST_COLOUR, galaxyColours } from './galaxy-light';
-import { shapeRows, type ShapeRows } from './galaxy-shape';
-import { makeGalaxySprites, noRows, showSprites, type GalaxySprites } from './galaxy-sprite';
+import { photosphereColour, planckianRgb, starColours } from './colour';
+import { NO_REST_COLOUR, TYPICAL_REST_GR, galaxyColours, galaxyLight } from './galaxy-light';
+import { shapeRows, spriteShare, type ShapeRows } from './galaxy-shape';
+import {
+	extendedLight,
+	makeGalaxySprites,
+	noRows,
+	showSprites,
+	type GalaxySprites
+} from './galaxy-sprite';
 import {
 	disposeStarGrid,
 	lensSurfaceMaterial,
@@ -129,6 +137,7 @@ import {
 import {
 	FOCUS_FLOOR_MAG,
 	NO_FLOOR,
+	starDot,
 	makeStarMaterial,
 	makeStarPickMaterial,
 	starUniforms,
@@ -1206,23 +1215,48 @@ class TreeWalk {
 	 * row: then the row is too faint to draw, or its place is unknown.
 	 */
 	homeArrival(): number {
-		const place = this.homePlace;
-		const cls = this.galaxyClass;
-		if (!place || cls === null) return 1;
+		if (!this.homePlace || this.galaxyClass === null) return 1;
 		// The walk always wants the root while it runs.
 		if (!this.root.wanted) return 0;
+		const node = this.homeStop();
+		if (!node || !node.wanted) return 1;
+		if (!node.data) return 0;
+		return node.points ? node.fade : 0;
+	}
+
+	/** The node on the Milky Way's path down the tree where the search stops:
+	 *  the one that holds its row, or the first not wanted or not in. Null
+	 *  past the last node, or with no place. */
+	private homeStop(): StarNode | null {
+		const place = this.homePlace;
+		const cls = this.galaxyClass;
+		if (!place || cls === null) return null;
 		let node: StarNode | undefined = this.root;
 		while (node) {
-			if (!node.wanted) return 1;
-			if (!node.data) return 0;
+			if (!node.wanted || !node.data) return node;
 			node.home ??= findClassRow(node.data, place, cls);
-			if (node.home >= 0) return node.points ? node.fade : 0;
+			if (node.home >= 0) return node;
 			const [cx, cy, cz] = node.centre;
 			// A place on a split plane is in the upper child, as the export files it.
 			const k = (place[0] >= cx ? 1 : 0) | (place[1] >= cy ? 2 : 0) | (place[2] >= cz ? 4 : 0);
 			node = this.nodes.get(node.name + k);
 		}
-		return 1;
+		return null;
+	}
+
+	/** The Milky Way's row as its point draws it: magnitude, rest g − r
+	 *  (NO_REST_COLOUR for none) and colour. Null until a node holds it. */
+	homeRow(): { mag: number; rest: number; colour: [number, number, number] } | null {
+		const node = this.homeStop();
+		const row = node?.home;
+		if (!node?.data || row === undefined || row < 0) return null;
+		const { attributes } = node.data.geometry;
+		const colour = attributes.starColour.array as Uint8Array;
+		return {
+			mag: attributes.mag.array[row],
+			rest: attributes.restColour?.array[row] ?? NO_REST_COLOUR,
+			colour: [colour[3 * row] / 255, colour[3 * row + 1] / 255, colour[3 * row + 2] / 255]
+		};
 	}
 
 	/** The Milky Way's place arrived: look for its row in every node. */
@@ -1348,8 +1382,16 @@ export class StarfieldSystem {
 	 *  that its point does not show from inside the Milky Way meanwhile. */
 	private homeTried = true;
 	/** Share (0 to 1) of the Milky Way's light that its point draws. The glow
-	 *  and the Milky Way tree's dots draw the rest. */
+	 *  draws the rest. */
 	private homeLight = 0;
+	/** Share (0 to 1) of the Milky Way's light out of its tree's dots. */
+	private starsLight = 0;
+	/** Distance (pc) of the camera from the Galactic centre, this frame. */
+	private fromCentrePc = 0;
+	/** The Milky Way's point while the glow takes its light from outside. */
+	private homePoint: MilkyWayPoint | null = null;
+	/** Share (0 to 1) of the Magellanic Clouds' light that the glow draws. */
+	private cloudsShare = 1;
 	/** The dots' share of the glow's exposure, and their limit at it, this frame. */
 	private glowExposure = 0;
 	private glowLimit = BASE_LIMIT_MAG;
@@ -1863,13 +1905,12 @@ export class StarfieldSystem {
 			walk.targetLimit = target;
 		}
 
-		this.updateHome(cam);
+		this.updateHome(cam, pixelRatio);
 		const due = this.dirty || nowMs - this.lastSelectMs >= SELECT_EVERY_MS;
 		if (this.loads && due) this.select(cam, stars, galaxies, nowMs);
 
-		const milkyWayShare = 1 - this.homeLight;
 		for (const walk of this.walks) {
-			const share = walk === mw ? milkyWayShare : 1;
+			const share = walk === mw ? 1 - this.starsLight : 1;
 			walk.ease(dtMs, walk === mw ? stars : galaxies, gain * skyShare * share);
 		}
 		this.exactGain.value = gain * this.exactFade.share;
@@ -1895,7 +1936,7 @@ export class StarfieldSystem {
 		// An exact object counts for the tree whose walk found its row; a star has
 		// no walk. A galaxy or a cluster that waits for its row draws nothing, and
 		// nor do the stars' nodes once the Milky Way's point holds all its light.
-		let drawing = this.homeLight < 1 && this.walkDraws(this.mw);
+		let drawing = this.starsLight < 1 && this.walkDraws(this.mw);
 		let drawingGalaxies = this.walkDraws(this.gx);
 		if (this.exactGroup.visible) {
 			for (const exact of this.exact.values()) {
@@ -1912,7 +1953,10 @@ export class StarfieldSystem {
 			treeScale: PC_SCENE,
 			active: this.milkyWay,
 			drawing: shown && mw !== null,
-			share: gain * skyShare * milkyWayShare,
+			share: gain * skyShare * (1 - this.homeLight),
+			fromCentrePc: this.fromCentrePc,
+			point: this.homePoint,
+			clouds: this.cloudsShare,
 			skybox: this.ctx.layers.isVisible('stars') ? gain * this.skyboxShare() : 0,
 			heightPx: viewportHeight,
 			skyboxLayer: this.ctx.layers.isVisible('stars'),
@@ -1953,7 +1997,7 @@ export class StarfieldSystem {
 		const galaxyShare = this.whole && this.gx ? this.budget.points * GALAXY_LEAST_POINTS : 0;
 		for (const walk of this.walks) {
 			const others = this.loadingNodes() - walk.loading;
-			const starsDark = this.homeLight >= 1;
+			const starsDark = this.starsLight >= 1;
 			if (walk === this.mw && starsDark && walk.pendingPlaces().length === 0) {
 				walk.dropWalk();
 			} else if (walk === this.mw) {
@@ -1993,16 +2037,61 @@ export class StarfieldSystem {
 		return walk !== null && walk.group.visible && walk.drawn.size > 0;
 	}
 
-	/** The Milky Way's point takes its share by the camera's distance from the
-	 *  Galactic centre, as the node with its row fades in. Its exact point
-	 *  draws that light too, and the glow and the stars the rest. */
-	private updateHome(cam: Vec3): void {
-		const gx = this.gx;
-		if (!gx) return;
+	/**
+	 * The Milky Way's point takes its share as the node with its row fades in,
+	 * and its exact point draws that light too. The share of the glow that
+	 * draws the Milky Way from outside (`MilkyWayGlow.outside`) gives the
+	 * point the light as a galaxy's sprite hands it over, by its half-light
+	 * diameter (`spriteShare`). The rest goes by the camera's distance from
+	 * the Galactic centre (`milkyWayPointShare`). The glow draws what the
+	 * point does not; the stars and the glow's Clouds leave by the distance.
+	 */
+	private updateHome(cam: Vec3, pixelRatio: number): void {
 		const [x, y, z] = GALACTIC_CENTRE;
-		gx.rowShare.value = milkyWayPointShare(Math.hypot(cam[0] - x, cam[1] - y, cam[2] - z));
+		const fromCentre = Math.hypot(cam[0] - x, cam[1] - y, cam[2] - z);
+		this.fromCentrePc = fromCentre;
+		const gx = this.gx;
+		// With no galaxy tree, nothing else draws the Clouds.
+		this.cloudsShare = 1;
+		if (!gx) return;
+		const outside = this.glow?.outside ?? 0;
+		const px = milkyWayPx(fromCentre, this.pixelRad);
+		const farShare = milkyWayPointShare(fromCentre);
+		this.cloudsShare = 1 - farShare;
+		gx.rowShare.value = farShare + outside * (1 - spriteShare(px) - farShare);
 		// While the first lookup of its place runs, the point cannot draw.
-		this.homeLight = this.homeTried ? gx.rowShare.value * gx.homeArrival() : 0;
+		const arrival = this.homeTried ? gx.homeArrival() : 0;
+		this.homeLight = gx.rowShare.value * arrival;
+		this.starsLight = this.homeLight + outside * Math.max(farShare - this.homeLight, 0);
+		this.homePoint =
+			outside > 0 ? this.milkyWayPoint(gx, fromCentre, px, pixelRatio, arrival) : null;
+	}
+
+	/** The light the Milky Way's point would draw, `fromCentrePc` away with a
+	 *  half-light diameter of `px`, as the shader draws its row. */
+	private milkyWayPoint(
+		gx: TreeWalk,
+		fromCentrePc: number,
+		px: number,
+		pixelRatio: number,
+		arrival: number
+	): MilkyWayPoint {
+		const row = gx.homeRow();
+		if (!row) return { px, arrival, light: [0, 0, 0], blurPx2: 0 };
+		const own = row.rest > NO_REST_COLOUR + 1;
+		const light = galaxyLight(own ? row.rest : TYPICAL_REST_GR, fromCentrePc * 1e-6);
+		const m = row.mag + 5 * Math.log10(fromCentrePc) - 5 + light.dimming;
+		const above = gx.uniforms.uLimit.value - m;
+		const colour = own ? planckianRgb(light.cct, [0, 0, 0]) : row.colour;
+		// Under the limit the fade in of the light is 0.
+		const total = extendedLight(above, px, pixelRatio);
+		const dotPx = starDot(above).sizePx * pixelRatio;
+		return {
+			px,
+			arrival,
+			light: [total * colour[0], total * colour[1], total * colour[2]],
+			blurPx2: 0.025 * dotPx * dotPx
+		};
 	}
 
 	/** Stars and the dust in front of them draw together. A store takes this on

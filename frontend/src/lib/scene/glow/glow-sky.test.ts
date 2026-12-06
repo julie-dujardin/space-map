@@ -324,6 +324,9 @@ function frame(at: Vec3, extra: Partial<GlowFrame> = {}): GlowFrame {
 		active: true,
 		drawing: true,
 		share: 1,
+		fromCentrePc: 8_277,
+		point: null,
+		clouds: 1,
 		skybox: 0,
 		heightPx: 900,
 		skyboxLayer: false,
@@ -700,6 +703,17 @@ describe('a slow device', () => {
 		await ready(glow);
 		for (let i = 0; i < 100; i++) glow.update(frame(OUT, { dtMs: 60 }));
 		expect(glow.stats()).toMatchObject({ rung: 0, judging: true });
+	});
+
+	it('judges no frame that another glow shares', async () => {
+		const glow = make();
+		await ready(glow);
+		glow.shared = true;
+		fly(glow, 31, 40, 0);
+		expect(glow.stats()).toMatchObject({ rung: 0, judging: true });
+		glow.shared = false;
+		fly(glow, 31, 40, 100);
+		expect(glow.stats().rung).toBe(1);
 	});
 
 	it('keeps its steps down on a change of tier', async () => {

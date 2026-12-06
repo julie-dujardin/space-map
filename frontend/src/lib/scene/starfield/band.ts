@@ -107,20 +107,30 @@ export const GALAXY_EXPOSURE_PC = 1e5;
 export const GALAXY_MAX_LIMIT_MAG = 17.5;
 
 /**
- * Distances (pc) from the Galactic centre over which the Milky Way's point
- * takes its light from the glow. Nearer, the glow draws the Milky Way; past
- * the second, the point alone.
+ * Distances (pc) from the Galactic centre over which the Milky Way's stars
+ * and the glow's Magellanic Clouds give their light away. Where no glow draws
+ * the Milky Way from outside, its point takes the glow's light here too.
  */
 export const MILKY_WAY_POINT_FROM_PC = 100_000;
 export const MILKY_WAY_POINT_FULL_PC = 300_000;
 
-/** Share (0 to 1) of the Milky Way's light in its point, with the camera
- *  `fromCentrePc` from the Galactic centre. The glow draws the rest. */
+/** Share (0 to 1) of the Milky Way's light out of its stars and its glow's
+ *  Clouds, with the camera `fromCentrePc` from the Galactic centre. */
 export function milkyWayPointShare(fromCentrePc: number): number {
 	const t =
 		(fromCentrePc - MILKY_WAY_POINT_FROM_PC) / (MILKY_WAY_POINT_FULL_PC - MILKY_WAY_POINT_FROM_PC);
 	const c = Math.min(Math.max(t, 0), 1);
 	return c * c * (3 - 2 * c);
+}
+
+/** Half-light radius (pc) of the Milky Way's disc: Lian et al. 2024, from
+ *  APOGEE. The export has no shape row for it. */
+export const MILKY_WAY_HALF_LIGHT_PC = 5_750;
+
+/** The Milky Way's half-light diameter in CSS px, `fromCentrePc` from its
+ *  centre with a CSS pixel of `pixelRad`. */
+export function milkyWayPx(fromCentrePc: number, pixelRad: number): number {
+	return (2 * MILKY_WAY_HALF_LIGHT_PC) / Math.max(fromCentrePc, 1e-9) / pixelRad;
 }
 
 /** The galaxy tree's target limit (V) with the camera `viewPc` from its target. */
