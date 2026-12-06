@@ -27,6 +27,18 @@ export function illuminanceOfMagnitude(mag: number): number {
 	return SUN_ILLUMINANCE_LX * 10 ** (-0.4 * (mag - SUN_APPARENT_G));
 }
 
+/** Apparent G magnitude of a point of illuminance `lux`. */
+export function magnitudeOfIlluminance(lux: number): number {
+	return SUN_APPARENT_G - 2.5 * Math.log10(lux / SUN_ILLUMINANCE_LX);
+}
+
+/** Mean luminance (cd/m²) of the disc of a star of absolute G magnitude
+ *  `absMag` and radius `radiusKm`. The disc then sends the light of the star's
+ *  point from any distance. */
+export function starDiscLuminance(absMag: number, radiusKm: number): number {
+	return (illuminanceOfMagnitude(absMag) * ((10 * KM_PER_PC) / radiusKm) ** 2) / Math.PI;
+}
+
 /** Exposure at which a sunlit surface at 1 AU draws at the level of the fixed
  *  lights. A light of three is an illuminance, so their ratio is an exposure. */
 export const DAY_EXPOSURE = SUN_LIGHT_INTENSITY / SUN_ILLUMINANCE_LX;

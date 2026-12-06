@@ -103,6 +103,9 @@ export interface SurfaceLensUniforms {
 	uLensThin: IUniform<number>;
 	/** The photosphere's colour as the camera sees it. */
 	uColor: IUniform<Vector3>;
+	/** The photosphere's mean luminance (cd/m²) as the camera sees it. The
+	 *  physical exposure takes the light from it, not from `uColor`. */
+	uLuminance: IUniform<number>;
 }
 
 export function surfaceLensUniforms(): SurfaceLensUniforms {
@@ -114,7 +117,8 @@ export function surfaceLensUniforms(): SurfaceLensUniforms {
 		uStarAlong: { value: 1 },
 		uStarRadius: { value: 1 },
 		uLensThin: { value: 0 },
-		uColor: { value: new Vector3(1, 1, 1) }
+		uColor: { value: new Vector3(1, 1, 1) },
+		uLuminance: { value: 0 }
 	};
 }
 
@@ -180,7 +184,7 @@ export function gridVertex(
 /**
  * The photosphere material `plain` for the grid under the lens, drawing one
  * image: its uniforms, the lens's and the star's own `star`
- * (`setSurfaceLens`), whose `uColor` has the blueshift.
+ * (`setSurfaceLens`), whose `uColor` and `uLuminance` have the blueshift.
  */
 export function lensSurfaceMaterial(
 	plain: ShaderMaterial,

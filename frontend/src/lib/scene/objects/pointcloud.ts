@@ -10,6 +10,7 @@ import {
 	Vector3
 } from 'three';
 import type { PositionedBody } from '#lib/types/objects.ts';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
 const F32_MAX = 3.4028235e38;
 
@@ -90,6 +91,7 @@ export function makePointCloud(
 		depthTest: true,
 		depthWrite: false
 	});
+	keepOutOfMeter(material);
 	const points = new Points(geometry, material);
 	points.frustumCulled = false; // visibility managed by context-manager thresholds
 	points.renderOrder = POINT_CLOUD_RENDER_ORDER;
@@ -147,6 +149,7 @@ export function makePointCloudFromBuffer(
 		depthTest: true,
 		depthWrite: false
 	});
+	keepOutOfMeter(material);
 	const points = new Points(geometry, material);
 	points.frustumCulled = false;
 	points.renderOrder = POINT_CLOUD_RENDER_ORDER;

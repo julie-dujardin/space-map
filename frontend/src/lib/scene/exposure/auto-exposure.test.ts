@@ -5,8 +5,11 @@ import {
 	NIGHT_EXPOSURE,
 	SUN_ILLUMINANCE_LX,
 	SUN_LUMINANCE,
-	illuminanceOfMagnitude
+	illuminanceOfMagnitude,
+	magnitudeOfIlluminance,
+	starDiscLuminance
 } from './units';
+import { SUN_ABS_G } from '#lib/constants.ts';
 
 /** A frame of `n` cells: the share `lit` at `luminance`, the rest black. */
 function frame(n: number, lit: number, luminance: number): Float32Array {
@@ -22,6 +25,11 @@ describe('units', () => {
 	it('gives the Sun from 1 AU the illuminance of sunlight', () => {
 		expect(illuminanceOfMagnitude(-26.89)).toBeCloseTo(SUN_ILLUMINANCE_LX, -3);
 		expect(illuminanceOfMagnitude(0) / illuminanceOfMagnitude(5)).toBeCloseTo(100, 9);
+		expect(magnitudeOfIlluminance(illuminanceOfMagnitude(3.2))).toBeCloseTo(3.2, 12);
+	});
+
+	it("gives the Sun's disc its luminance from its magnitude and radius", () => {
+		expect(starDiscLuminance(SUN_ABS_G, 695_700) / SUN_LUMINANCE).toBeCloseTo(1, 12);
 	});
 
 	it('puts the night sky about 20 stops over a sunlit surface', () => {

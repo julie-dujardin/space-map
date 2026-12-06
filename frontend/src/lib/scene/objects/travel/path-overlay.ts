@@ -59,6 +59,7 @@ import { systemOf } from '#lib/state/nav-end.ts';
 // by the renderer from the first frame.
 import type { HazardSeverity, LabelledHazard } from '#lib/travel/hazards.ts';
 import './hazards.css';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
 /** Wide enough to read against a trail crossing it, not so wide it hides one. */
 const LINE_WIDTH = 3;
@@ -215,14 +216,14 @@ function spanPoints(
 }
 
 function makeSprite(texture: CanvasTexture, scale: number): Sprite {
-	const sprite = new Sprite(
-		new SpriteMaterial({
-			map: texture,
-			transparent: true,
-			sizeAttenuation: false,
-			depthTest: false
-		})
-	);
+	const material = new SpriteMaterial({
+		map: texture,
+		transparent: true,
+		sizeAttenuation: false,
+		depthTest: false
+	});
+	keepOutOfMeter(material);
+	const sprite = new Sprite(material);
 	sprite.scale.setScalar(scale);
 	sprite.renderOrder = PATH_RENDER_ORDER;
 	return sprite;

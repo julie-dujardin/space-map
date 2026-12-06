@@ -17,6 +17,8 @@ import {
 import { SUN_ABS_G } from '#lib/constants.ts';
 import { SUN_LIGHT_COLOUR, SUN_LIGHT_INTENSITY } from '#lib/scene/lighting.ts';
 import { dustBounds } from '#lib/scene/dust/extinction.ts';
+import { EXPOSURE_GLSL, EXPOSURE_UNIFORMS, LUMA_GLSL } from '#lib/scene/exposure/uniforms.ts';
+import { HDR_MOST } from '#lib/scene/setup/hdr-range.ts';
 import { SUN_BP_RP, starColours } from '../starfield/colour';
 import { makeStarMaterial, starUniforms } from '../starfield/material';
 import { POINT_CLOUD_RENDER_ORDER } from './pointcloud';
@@ -69,15 +71,21 @@ function withAlpha(rgbColor: string, alpha: number): string {
 	return rgbColor.replace(')', `, ${alpha})`).replace('rgb(', 'rgba(');
 }
 
-/** A star's photosphere in `colour`. The limb reddens only where its
- *  limb-darkening exponents differ per channel, as the Sun's exported ones do. */
-export function makeStarSurfaceMaterial(colour: Color): ShaderMaterial {
+/**
+ * A star's photosphere in `colour`. The limb reddens only where its
+ * limb-darkening exponents differ per channel, as the Sun's exported ones do.
+ * Under the physical exposure the disc's mean luminance is `luminance`
+ * (cd/m², `starDiscLuminance`), so the disc sends the light of the star's point.
+ */
+export function makeStarSurfaceMaterial(colour: Color, luminance: number): ShaderMaterial {
 	return new ShaderMaterial({
 		uniforms: {
+			...EXPOSURE_UNIFORMS,
 			uFade: { value: 1 },
 			uGain: { value: 1 },
 			uColor: { value: new Vector3(colour.r, colour.g, colour.b) },
 			uLimbAlpha: { value: new Vector3(0.5, 0.5, 0.5) },
+			uLuminance: { value: luminance },
 			// Per-fragment atmospheric chroma, aimed at a nearby shell each frame by
 			// updateAtmosphereShaders — a single colour can't work since the disc
 			// outsizes the atmosphere band from orbit.
@@ -101,10 +109,12 @@ export function makeStarSurfaceMaterial(colour: Color): ShaderMaterial {
 		fragmentShader: `
 			#include <common>
 			#include <logdepthbuf_pars_fragment>
+			${EXPOSURE_GLSL}
 			uniform float uFade;
 			uniform float uGain;
 			uniform vec3 uColor;
 			uniform vec3 uLimbAlpha;
+			uniform float uLuminance;
 			varying vec3 vNormalView;
 			varying vec3 vViewDir;
 			varying vec3 vWorldPos;
@@ -114,10 +124,11 @@ export function makeStarSurfaceMaterial(colour: Color): ShaderMaterial {
 				float mu = max(dot(normalize(vNormalView), normalize(vViewDir)), 0.0);
 				// Hestroffer & Magnan power law, per channel — steeper blue exponent warms the rim.
 				vec3 darkening = pow(vec3(max(mu, 1e-4)), uLimbAlpha);
-				// HDR over-bright: anything past 1.0 blooms and tone-maps via ACES,
-				// saturating the centre to white with bleeding light, like a camera on the Sun.
-				vec3 hdr = uColor * darkening * ${SUN_HDR_MULTIPLIER.toFixed(1)} * uGain;
-				gl_FragColor = vec4(atmoViewTint(vWorldPos) * hdr, uFade);
+				// The physical level is the mean luminance over the mean darkening 2 / (alpha + 2), on a colour of unit luminance.
+				vec3 level = vec3(${SUN_HDR_MULTIPLIER.toFixed(1)});
+				if (uPhysical) level = uLuminance * uExposure * 0.5 * (uLimbAlpha + 2.0) / dot(uColor, ${LUMA_GLSL});
+				vec3 hdr = uColor * darkening * level * uGain;
+				gl_FragColor = vec4(min(atmoViewTint(vWorldPos) * hdr, ${HDR_MOST.toFixed(1)}), uFade);
 			}
 		`
 	});
@@ -214,7 +225,8 @@ export function updateStarTransition(
 	point.visible = discShare < 1;
 	(point.material as ShaderMaterial).uniforms.uFade.value = 1 - discShare;
 	if (corona) {
-		corona.visible = discShare > 0;
+		// The glare stands in for the corona under the physical exposure.
+		corona.visible = discShare > 0 && !EXPOSURE_UNIFORMS.uPhysical.value;
 		(corona.material as SpriteMaterial).opacity = CORONA_OPACITY * discShare;
 	}
 	return discShare;

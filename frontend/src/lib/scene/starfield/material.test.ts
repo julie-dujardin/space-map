@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { AU_KM, KM_PER_PC } from '#lib/math/units.ts';
+import {
+	NIGHT_EXPOSURE,
+	illuminanceOfMagnitude,
+	starDiscLuminance
+} from '#lib/scene/exposure/units.ts';
+import { LIGHT_AT_LIMIT, REFERENCE_PIXEL_SR } from '#lib/scene/glow/exposure.ts';
+import { BASE_LIMIT_MAG } from './band';
 import {
 	CLUSTER_GONE_RAD,
 	CLUSTER_WHOLE_RAD,
 	clusterPointShare,
+	exposedDot,
+	exposedMags,
 	starDot,
 	starVertexShader
 } from './material';
@@ -69,5 +79,83 @@ describe("a star's dot", () => {
 		expect(starDot(1).sizePx).toBe(starDot(4).sizePx);
 		expect(starDot(8).sizePx).toBeGreaterThan(starDot(5).sizePx);
 		expect(starDot(40).sizePx).toBe(starDot(60).sizePx);
+	});
+});
+
+/** Sum of a dot's profile `exp(-5 r²)` over the pixel centres of its sprite, at
+ *  a sub-pixel offset `(dx, dy)`, times its peak. */
+function pixelSum(radiusPx: number, peak: number, dx: number, dy: number): number {
+	let sum = 0;
+	const reach = Math.ceil(radiusPx) + 1;
+	for (let y = -reach; y <= reach; y++) {
+		for (let x = -reach; x <= reach; x++) {
+			const r2 = ((x + 0.5 - dx) ** 2 + (y + 0.5 - dy) ** 2) / radiusPx ** 2;
+			if (r2 <= 1) sum += Math.exp(-5 * r2);
+		}
+	}
+	return sum * peak;
+}
+
+describe('a star under the physical exposure', () => {
+	it('draws to the skybox limit at the night exposure', () => {
+		expect(exposedMags(NIGHT_EXPOSURE, REFERENCE_PIXEL_SR).cut).toBeCloseTo(BASE_LIMIT_MAG, 9);
+	});
+
+	it('draws 2.5 mag fainter for each tenfold exposure, and smaller pixels', () => {
+		const night = exposedMags(NIGHT_EXPOSURE, REFERENCE_PIXEL_SR);
+		expect(exposedMags(NIGHT_EXPOSURE / 10, REFERENCE_PIXEL_SR).cut).toBeCloseTo(
+			night.cut - 2.5,
+			9
+		);
+		expect(exposedMags(NIGHT_EXPOSURE, REFERENCE_PIXEL_SR / 10).cut).toBeCloseTo(
+			night.cut + 2.5,
+			9
+		);
+	});
+
+	it('has the light of its magnitude: the cut star sends `LIGHT_AT_LIMIT`', () => {
+		const { unit, cut } = exposedMags(NIGHT_EXPOSURE, REFERENCE_PIXEL_SR);
+		expect(10 ** (0.4 * (unit - cut))).toBeCloseTo(LIGHT_AT_LIMIT, 12);
+		const lux = illuminanceOfMagnitude(unit);
+		expect((lux * NIGHT_EXPOSURE) / REFERENCE_PIXEL_SR).toBeCloseTo(1, 9);
+	});
+
+	it('keeps its light over the pixels for any PSF and place in the pixel', () => {
+		for (const psf of [0.6, 1, 2]) {
+			for (const light of [0.06, 1, 40]) {
+				const { radiusPx, peak } = exposedDot(light, psf, false);
+				for (const [dx, dy] of [
+					[0, 0],
+					[0.5, 0.5],
+					[0.3, 0.8]
+				]) {
+					expect(pixelSum(radiusPx, peak, dx, dy) / light).toBeCloseTo(1, 2);
+				}
+			}
+		}
+	});
+
+	it('grows past a peak of 1 with the same light, up to its largest dot', () => {
+		const fixed = exposedDot(10, 0.5, false);
+		const grown = exposedDot(10, 0.5, true);
+		expect(fixed.peak).toBeGreaterThan(1);
+		expect(grown.peak).toBeCloseTo(1, 9);
+		expect(grown.radiusPx ** 2 * grown.peak).toBeCloseTo(fixed.radiusPx ** 2 * fixed.peak, 9);
+		const huge = exposedDot(1e6, 0.5, true);
+		expect(huge.radiusPx).toBe(7);
+		expect(huge.peak).toBeGreaterThan(1);
+		expect(exposedDot(0.1, 0.5, true)).toEqual(exposedDot(0.1, 0.5, false));
+	});
+
+	it('sends as a disc the light it sends as a point, at any distance', () => {
+		const absMag = 1.4;
+		const radiusKm = 1.7 * 695_700;
+		const luminance = starDiscLuminance(absMag, radiusKm);
+		for (const au of [0.05, 1, 30]) {
+			const km = au * AU_KM;
+			const pc = km / KM_PER_PC;
+			const point = illuminanceOfMagnitude(absMag + 5 * Math.log10(pc / 10));
+			expect((luminance * Math.PI * (radiusKm / km) ** 2) / point).toBeCloseTo(1, 9);
+		}
 	});
 });

@@ -31,6 +31,7 @@ import type { LabelledHazard } from '#lib/travel/hazards.ts';
 import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { AutoExposure, type MeteredSource } from '#lib/scene/exposure/auto-exposure.ts';
 import { DAY_EXPOSURE, SUN_ILLUMINANCE_LX } from '#lib/scene/exposure/units.ts';
+import { EXPOSURE_UNIFORMS } from '#lib/scene/exposure/uniforms.ts';
 import { setBloomLaw } from '#lib/scene/setup/bloom-high-pass.ts';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { LEVEL_LOOK, LookOrbitControls, type LookAngles } from './camera/look-controls';
@@ -1542,6 +1543,8 @@ export class SceneRenderer {
 
 		this.physical = sceneSettings().physicalExposure ?? false;
 		this.exposureGain = this.physical ? this.exposure.value / DAY_EXPOSURE : 1;
+		EXPOSURE_UNIFORMS.uPhysical.value = this.physical;
+		EXPOSURE_UNIFORMS.uExposure.value = this.exposure.value;
 		// An exposure for the place needs the sunlight of the place.
 		const realistic = this.physical || sceneSettings().realisticLighting;
 		const sunScale = this.sunIntensityScale * this.exposureGain;
@@ -1671,7 +1674,8 @@ export class SceneRenderer {
 			this.renderer.getPixelRatio(),
 			atmoState.skyboxIntensity,
 			nowMs,
-			this.viewportH
+			this.viewportH,
+			this.physical ? this.exposure : null
 		);
 		// After the starfield's update, which can free the glow that the hole lensed.
 		this.blackHole.updateSky(this.camera, this.viewportH * this.renderer.getPixelRatio());

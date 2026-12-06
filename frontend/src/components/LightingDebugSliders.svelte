@@ -310,7 +310,30 @@
 				class="w-full h-3"
 			/>
 			<span class="text-end tabular-nums w-14">{tuning.nightLights.toPrecision(2)}</span>
+
+			<span class="text-muted-foreground" title="Sigma of a star dot's PSF (CSS px)">Star PSF</span>
+			<input
+				type="range"
+				min="0.3"
+				max="3"
+				step="0.05"
+				value={tuning.starPsf}
+				oninput={(e) => tune({ starPsf: Number(e.currentTarget.value) })}
+				class="w-full h-3"
+			/>
+			<span class="text-end tabular-nums w-14">{tuning.starPsf.toFixed(2)} px</span>
 		</div>
+		<label
+			class="flex items-center gap-2 cursor-pointer mt-1.5"
+			title="A star dot past white grows, with the same light"
+		>
+			<input
+				type="checkbox"
+				checked={tuning.starGrow}
+				onchange={(e) => tune({ starGrow: e.currentTarget.checked })}
+			/>
+			<span>Bright stars grow</span>
+		</label>
 	{/if}
 
 	<div class="flex items-center justify-between mt-3 mb-2 pt-2 border-t border-border/40">

@@ -23,11 +23,12 @@ export const HDR_HELD_GLSL = /* glsl */ `
 const OUTPUT_READ = 'gl_FragColor = texture2D( tDiffuse, vUv );';
 
 /** Make the output pass read the scene through `hdrHeld`: the tone map gives
- *  NaN for infinity. */
+ *  NaN for infinity. It writes alpha 1: the scene alpha is the weight of the
+ *  meter, and the canvas blends with the page by its alpha. */
 export function installOutputHdrRange(pass: OutputPass): void {
 	const shader = pass.material.fragmentShader;
 	if (!shader.includes(OUTPUT_READ)) throw new Error('output pass: scene read not found');
 	pass.material.fragmentShader = shader
 		.replace('varying vec2 vUv;', `varying vec2 vUv;\n${HDR_HELD_GLSL}`)
-		.replace(OUTPUT_READ, `${OUTPUT_READ}\ngl_FragColor.rgb = hdrHeld(gl_FragColor.rgb);`);
+		.replace(OUTPUT_READ, `${OUTPUT_READ}\ngl_FragColor = vec4(hdrHeld(gl_FragColor.rgb), 1.0);`);
 }

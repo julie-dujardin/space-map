@@ -60,7 +60,7 @@ function scene(): {
 	const sun = {
 		body: { position: [0, 0, 500], data: { id: SUN_ID } },
 		root: new Group(),
-		mesh: { material: makeStarSurfaceMaterial(new Color()) }
+		mesh: { material: makeStarSurfaceMaterial(new Color(), 1) }
 	} as unknown as BodyObjects;
 	return {
 		bodyObjects: new Map([

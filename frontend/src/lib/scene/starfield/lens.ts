@@ -23,6 +23,7 @@ import { BH_SHIFT_GLSL, blueshiftFactor, SHIFT_FLOOR } from '#lib/scene/black-ho
 import { shadowAngle } from '#lib/scene/black-hole/geodesic.ts';
 import { BH_IMAGE_GLSL, imageTexture } from '#lib/scene/black-hole/image-glsl.ts';
 import { IMAGE_U_MAX } from '#lib/scene/black-hole/image-table.ts';
+import { LUMA_GLSL } from '#lib/scene/exposure/uniforms.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import { DOT_PX, MAX_DOT_PX } from './material';
 
@@ -250,6 +251,11 @@ void main() {`
 	vec4 lensLight = bhBlueshift(dustColour(colour, dust), uLensShift);
 	lensGain *= lensLight.a;
 	mv.xyz = lensRange * lensImage;${probe ? probeBlock : ''}
+	// The physical dot puts its light on the unshifted colour's luminance: give it the shifted one's.
+	if (uPhysical) {
+		lensGain *= max(dot(dustColour(colour, dust), ${LUMA_GLSL}), 1e-3)
+			/ max(dot(lensLight.rgb, ${LUMA_GLSL}), 1e-3);
+	}
 	// A star with no image goes behind the camera, where the test below drops it.
 	if (lensGain <= 0.0) mv.z = 1.0;
 	m -= 2.5 * log2(max(lensGain, 1e-30)) * 0.30103;

@@ -21,6 +21,11 @@
  * light to its sprite as the galaxy grows on screen, and dims a dusty disc by
  * its tilt from the camera. The pick pass keeps the whole point, so a resolved
  * galaxy stays clickable.
+ *
+ * Under the physical exposure (`uPhysical`) a star's light is its true
+ * illuminance times the exposure, spread over a Gaussian PSF. The limit is
+ * then the magnitude whose light is `LIGHT_AT_LIMIT`, so it moves with the
+ * exposure. The blend is additive, as the light can pass 1.
  */
 
 import {
@@ -38,7 +43,11 @@ import {
 } from 'three';
 import { BOUND_MAX, DUST_COLOUR_GLSL, K_G } from '#lib/scene/dust/extinction.ts';
 import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
+import { EXPOSURE_UNIFORMS, LUMA_GLSL } from '#lib/scene/exposure/uniforms.ts';
+import { magnitudeOfIlluminance } from '#lib/scene/exposure/units.ts';
+import { LIGHT_AT_LIMIT } from '#lib/scene/glow/exposure.ts';
 import { clampToFarGlsl, isReversedDepth } from '#lib/scene/setup/depth-mode.ts';
+import { HDR_MOST } from '#lib/scene/setup/hdr-range.ts';
 import {
 	GALAXY_LIGHT_GLSL,
 	NO_REST_COLOUR,
@@ -71,11 +80,22 @@ export interface StarUniforms {
 	uGalaxyLight: IUniform<Texture | null>;
 	/** Size of the view, device px. */
 	uViewportPx: IUniform<Vector2>;
+	/** The `physicalExposure` setting. The Milky Way's stars share the one of `EXPOSURE_UNIFORMS`. */
+	uPhysical: IUniform<boolean>;
+	/** Under the physical exposure: the magnitude whose light sums to 1 over CSS pixels. */
+	uLightMag: IUniform<number>;
+	/** Under the physical exposure: the PSF's sigma (CSS px). */
+	uPsf: IUniform<number>;
+	/** Under the physical exposure: a dot past a peak of 1 grows, up to `MAX_DOT_PX`. */
+	uGrow: IUniform<boolean>;
 }
+
+/** Limit of the dots before a tree draws. */
+export const NO_TREE_LIMIT = 7;
 
 export function starUniforms(redshift = false): StarUniforms {
 	return {
-		uLimit: { value: 7 },
+		uLimit: { value: NO_TREE_LIMIT },
 		uPixelRatio: { value: 1 },
 		uGain: { value: 1 },
 		uDustCam: { value: null },
@@ -85,7 +105,11 @@ export function starUniforms(redshift = false): StarUniforms {
 		uDustShare: { value: 0 },
 		uRedshift: { value: redshift },
 		uGalaxyLight: { value: redshift ? galaxyLightTexture() : null },
-		uViewportPx: { value: new Vector2(1, 1) }
+		uViewportPx: { value: new Vector2(1, 1) },
+		uPhysical: EXPOSURE_UNIFORMS.uPhysical,
+		uLightMag: { value: 0 },
+		uPsf: { value: 0.6 },
+		uGrow: { value: false }
 	};
 }
 
@@ -155,6 +179,39 @@ vec2 starDot(float above) {
 
 /** Fade in over the first magnitude over the limit, as `starDot`. */
 export const STAR_FADE_GLSL = `smoothstep(0.0, ${FADE_MAG.toFixed(1)}, above)`;
+
+/** The sprite's radius over the PSF's sigma: the profile `exp(-5 r²)` is a Gaussian. */
+const RADIUS_PER_SIGMA = Math.sqrt(10);
+
+/** Magnitudes of the star whose light sums to 1 over CSS pixels of `pixelSr`
+ *  sr each (`uLightMag`), and of the faintest star drawn, at `exposure` (m²/cd).
+ *  The faintest star has the light of a display-level star at the limit, so
+ *  the night exposure puts the limit at the skybox's. */
+export function exposedMags(exposure: number, pixelSr: number): { unit: number; cut: number } {
+	const unit = magnitudeOfIlluminance(pixelSr / exposure);
+	return { unit, cut: unit - 2.5 * Math.log10(LIGHT_AT_LIMIT) };
+}
+
+/**
+ * A dot under the physical exposure, of `light` summed over CSS pixels and a
+ * PSF of `psfPx` (CSS px). The sprite's radius in CSS px, and its peak. With
+ * `grow`, a peak past 1 widens the dot up to `MAX_DOT_PX`. The light stays
+ * the same. The vertex shader has the same function.
+ */
+export function exposedDot(
+	light: number,
+	psfPx: number,
+	grow: boolean
+): { radiusPx: number; peak: number } {
+	let radiusPx = psfPx * RADIUS_PER_SIGMA;
+	let peak = light / (radiusPx * radiusPx * DOT_LIGHT);
+	if (grow && peak > 1) {
+		radiusPx = Math.min(radiusPx * Math.sqrt(peak), MAX_DOT_PX / 2);
+		peak = light / (radiusPx * radiusPx * DOT_LIGHT);
+	}
+	return { radiusPx, peak };
+}
+
 /** Rows a node hides at once (`uHidden`): exact stars past this draw twice. */
 export const HIDDEN_ROWS = 8;
 const HIDDEN_VECTORS = HIDDEN_ROWS / 4;
@@ -169,6 +226,25 @@ export function hiddenGlsl(row: string): string {
 	).join(' || ');
 }
 
+/** The vertex shader's `exposedDot`. The pick pass keeps the dot of the
+ *  display level, which needs no exposure. */
+const PHYSICAL_DOT = /* glsl */ `
+	if (uPhysical) {
+		// Light summed over CSS pixels, from the magnitude that the floor keeps.
+		float light = exp2((uLightMag - uLimit + above) * ${(0.4 * Math.log2(10)).toFixed(5)});
+		// A colour of unit luminance, so the light is the illuminance.
+		light /= max(dot(dustColour(colour, dust), ${LUMA_GLSL}), 1e-3);
+		float radius = uPsf * ${RADIUS_PER_SIGMA.toFixed(5)};
+		float peak = light / (radius * radius * ${DOT_LIGHT.toFixed(5)});
+		if (uGrow && peak > 1.0) {
+			radius = min(radius * sqrt(peak), ${(MAX_DOT_PX / 2).toFixed(1)});
+			peak = light / (radius * radius * ${DOT_LIGHT.toFixed(5)});
+		}
+		core = peak;
+		pointSize = 2.0 * radius * uPixelRatio;
+	}
+`;
+
 /**
  * Built for each material, because the depth mode is set when three boots.
  * The pick pass draws with this same shader, so it tests and sizes a star as
@@ -178,6 +254,10 @@ export const starVertexShader = (pick = false): string => /* glsl */ `
 uniform float uLimit;
 uniform float uPixelRatio;
 uniform float uGain;
+uniform bool uPhysical;
+uniform float uLightMag;
+uniform float uPsf;
+uniform bool uGrow;
 uniform float uFade;
 uniform float uFloor;
 uniform float uDistancePc;
@@ -266,11 +346,15 @@ void main() {
 	${pick ? '' : '#ifdef GALAXY_SHAPES\n\tfade *= 1.0 - sprite;\n#endif'}
 	// Past a full core, the dot grows.
 	vec2 spot = starDot(above);
-	vColour = dustColour(colour, dust) * uTint * spot.x * fade * uGain;
+	float core = spot.x;
+	float pointSize = spot.y * uPixelRatio;
+	${pick ? '' : PHYSICAL_DOT}
+	vColour = dustColour(colour, dust) * uTint * core * fade * uGain;
+	vColour = min(vColour, ${HDR_MOST.toFixed(1)});
 	gl_Position = projectionMatrix * mv;
 	// Past the far plane a star stays on it, behind everything else.
 	${clampToFarGlsl()}
-	gl_PointSize = spot.y * uPixelRatio;
+	gl_PointSize = pointSize;
 }
 `;
 
@@ -325,7 +409,7 @@ export function makeStarMaterial(
 	floor = NO_FLOOR,
 	shapes = false
 ): ShaderMaterial {
-	return new ShaderMaterial({
+	const material = new ShaderMaterial({
 		defines: shapes ? { GALAXY_SHAPES: '' } : {},
 		uniforms: {
 			...shared,
@@ -347,8 +431,6 @@ export function makeStarMaterial(
 		},
 		vertexShader: starVertexShader(),
 		fragmentShader: FRAGMENT,
-		// Screen blending: overlapping stars brighten toward white but never
-		// past it, so a dense field does not set off the bloom, which starts at 1.
 		blending: CustomBlending,
 		blendEquation: AddEquation,
 		blendSrc: OneMinusDstColorFactor,
@@ -357,6 +439,11 @@ export function makeStarMaterial(
 		depthTest: true,
 		depthWrite: false
 	});
+	// Screen blending holds a dense field under 1. Exposed light over 1 adds, as its screen blend is negative.
+	material.onBeforeRender = () => {
+		material.blendSrc = material.uniforms.uPhysical.value ? OneFactor : OneMinusDstColorFactor;
+	};
+	return material;
 }
 
 /**

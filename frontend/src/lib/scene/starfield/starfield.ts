@@ -141,6 +141,8 @@ import {
 import {
 	FOCUS_FLOOR_MAG,
 	NO_FLOOR,
+	NO_TREE_LIMIT,
+	exposedMags,
 	starDot,
 	makeStarMaterial,
 	makeStarPickMaterial,
@@ -155,6 +157,9 @@ import {
 	type StarImage,
 	type StarLens
 } from './lens';
+import { SUN_TEFF } from '#lib/constants.ts';
+import type { ExposureTuning } from '#lib/scene/exposure/auto-exposure.ts';
+import { SUN_LUMINANCE, starDiscLuminance } from '#lib/scene/exposure/units.ts';
 import { adoptedPlace } from './record';
 import type { PickDraw } from '#lib/scene/interaction/gpu-pick.ts';
 import type { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
@@ -454,12 +459,21 @@ function pickMaterial(
 	return range.material;
 }
 
-/** A tree's exposure in a frame: the walk's target limit, and the glow's
- *  share and limit that the dots move onto (0 and any for no glow). */
+/** A tree's exposure in a frame: the walk's target limit, the glow's share
+ *  and limit that the dots move onto (0 and any for no glow), and the limit
+ *  of the physical exposure (Infinity for none). */
 interface Exposure {
 	target: number;
 	glowShare: number;
 	glowLimit: number;
+	cut: number;
+}
+
+/** The physical exposure that the stars draw at. */
+export interface StarExposure {
+	/** Exposure of the frame (m²/cd). */
+	value: number;
+	tuning: Pick<ExposureTuning, 'starPsf' | 'starGrow'>;
 }
 
 /** What a walk asks of the starfield that holds it. */
@@ -799,7 +813,8 @@ class TreeWalk {
 		const easeMs = this.allowedLimit < this.drawnLimit ? LIMIT_FALL_MS : LIMIT_RISE_MS;
 		const ease = dtMs > 0 ? 1 - Math.exp(-dtMs / easeMs) : 1;
 		this.drawnLimit += (this.allowedLimit - this.drawnLimit) * ease;
-		this.uniforms.uLimit.value = dotLimit(this.drawnLimit, exposure.glowShare, exposure.glowLimit);
+		const limit = dotLimit(this.drawnLimit, exposure.glowShare, exposure.glowLimit);
+		this.uniforms.uLimit.value = Math.min(limit, exposure.cut);
 		this.uniforms.uGain.value = gain;
 	}
 
@@ -1689,9 +1704,14 @@ export class StarfieldSystem {
 		let surface: ExactStar['surface'] = null;
 		if (star.radiusKm !== null && Number.isFinite(star.radiusKm) && star.radiusKm > 0) {
 			const colour = new Color(...photosphereColour(star.teff, star.colour));
+			// A star with no magnitude gets the disc of its Teff.
+			const luminance =
+				star.absMag !== null
+					? starDiscLuminance(star.absMag, star.radiusKm)
+					: SUN_LUMINANCE * ((star.teff ?? SUN_TEFF) / SUN_TEFF) ** 4;
 			surface = new Mesh(
 				new SphereGeometry(kmToScene(star.radiusKm) / PC_SCENE, 96, 64),
-				makeStarSurfaceMaterial(colour)
+				makeStarSurfaceMaterial(colour, luminance)
 			);
 			surface.name = 'star-photosphere';
 			surface.position.copy(points.position);
@@ -1994,7 +2014,8 @@ export class StarfieldSystem {
 
 	/**
 	 * Per drawn frame. `focus` is the floating origin (scene units from the
-	 * barycentre); `gain` dims the stars with the sky.
+	 * barycentre); `gain` dims the stars with the sky. `exposure` is the
+	 * physical exposure, null with the setting off.
 	 *
 	 * The layer switch only decides what draws, as for every other layer. The
 	 * nodes follow the camera while the layer is hidden, so a switch never
@@ -2007,7 +2028,8 @@ export class StarfieldSystem {
 		pixelRatio: number,
 		gain: number,
 		nowMs: number,
-		viewportHeight = 1
+		viewportHeight = 1,
+		exposure: StarExposure | null = null
 	): void {
 		const dtMs = this.lastFrameMs ? Math.min(nowMs - this.lastFrameMs, 250) : 0;
 		this.lastFrameMs = nowMs;
@@ -2041,8 +2063,12 @@ export class StarfieldSystem {
 		this.uniforms.uViewportPx.value.set(heightPx * camera.aspect, heightPx);
 		this.pixelRad = centrePixelRad(camera, viewportHeight);
 		this.exactGroup.visible = shown && this.exactFade.share > 0;
+		const cut = this.expose(camera, viewportHeight, exposure);
 		const mw = this.mw;
-		if (!drawsTrees) return;
+		if (!drawsTrees) {
+			this.uniforms.uLimit.value = Math.min(NO_TREE_LIMIT, cut);
+			return;
+		}
 
 		for (const walk of this.walks) walk.setMatrix(focus);
 		this.exactGroup.matrix.fromArray(treeMatrixElements(focus, this.matrix));
@@ -2050,11 +2076,12 @@ export class StarfieldSystem {
 
 		const cam = sceneToTree(wx, wy, wz);
 		const fromSunPc = Math.hypot(wx, wy, wz) / PC_SCENE;
-		const stars = this.starExposure(cam, fromSunPc);
+		const stars = this.starExposure(cam, fromSunPc, cut);
 		const galaxies: Exposure = {
 			target: galaxyLimitMag(camera.position.length() / PC_SCENE),
 			glowShare: 0,
-			glowLimit: BASE_LIMIT_MAG
+			glowLimit: BASE_LIMIT_MAG,
+			cut: Infinity
 		};
 		for (const walk of this.walks) {
 			const target = walk === mw ? stars.target : galaxies.target;
@@ -2146,8 +2173,29 @@ export class StarfieldSystem {
 		return this.mergedGalaxyCredits;
 	}
 
-	/** The Milky Way tree's exposure from the camera at `cam` (pc), `fromSunPc` from the Sun. */
-	private starExposure(cam: Vec3, fromSunPc: number): Exposure {
+	/**
+	 * Give the stars' uniforms the physical exposure. Returns the limit it
+	 * draws to, Infinity with none. The pixel is the CSS pixel at the centre
+	 * of the view.
+	 */
+	private expose(
+		camera: PerspectiveCamera,
+		viewportHeight: number,
+		exposure: StarExposure | null
+	): number {
+		if (!exposure) return Infinity;
+		const pixelSr = (2 / (camera.projectionMatrix.elements[5] * viewportHeight)) ** 2;
+		const { unit, cut } = exposedMags(exposure.value, pixelSr);
+		const uniforms = this.uniforms;
+		uniforms.uLightMag.value = unit;
+		uniforms.uPsf.value = exposure.tuning.starPsf;
+		uniforms.uGrow.value = exposure.tuning.starGrow;
+		return cut;
+	}
+
+	/** The Milky Way tree's exposure from the camera at `cam` (pc), `fromSunPc`
+	 *  from the Sun, with the physical limit `cut`. */
+	private starExposure(cam: Vec3, fromSunPc: number, cut: number): Exposure {
 		// With no glow the dots hold all the catalogue's light, so they keep the drawn limit's exposure.
 		const glowGain = this.glow?.dotsGain(cam) ?? null;
 		this.glowExposure = glowGain === null ? 0 : glowExposureShare(fromSunPc);
@@ -2155,7 +2203,8 @@ export class StarfieldSystem {
 		return {
 			target: targetLimitMag(fromSunPc),
 			glowShare: this.glowExposure,
-			glowLimit: this.glowLimit
+			glowLimit: this.glowLimit,
+			cut
 		};
 	}
 
@@ -2421,6 +2470,7 @@ export class StarfieldSystem {
 		uniforms.uLensThin.value = MIN_IMAGE_PX * pixel;
 		const seen = blueshift((plain.uniforms.uColor.value as Vector3).toArray(), uLensShift.value);
 		uniforms.uColor.value.fromArray(seen.rgb).multiplyScalar(seen.gain);
+		uniforms.uLuminance.value = (plain.uniforms.uLuminance.value as number) * seen.gain;
 		// The point lens stretches the image about the hole by image angle over source angle.
 		const beta = _star.angleTo(_axis);
 		const image = 0.5 * (beta + Math.hypot(beta, 2 * ring));
@@ -2564,9 +2614,18 @@ export class StarfieldSystem {
 			const scale = tree && treeScale(tree.units);
 			if (!tree || !scale || !knownOffsets(tree.offsets) || !extrasolarAllowed(tree)) continue;
 			const stars = name === MILKY_WAY_TREE;
+			// The galaxies stay at the display level under the physical exposure.
 			const walk = stars
 				? new TreeWalk(name, tree, scale, this.host, this.group, this.uniforms, true)
-				: new TreeWalk(name, tree, scale, this.host, this.scene, starUniforms(true), false);
+				: new TreeWalk(
+						name,
+						tree,
+						scale,
+						this.host,
+						this.scene,
+						{ ...starUniforms(true), uPhysical: { value: false } },
+						false
+					);
 			this.walks.push(walk);
 			if (stars) this.mw = walk;
 			else this.gx = walk;
@@ -2643,8 +2702,10 @@ export class StarfieldSystem {
 		const material = makeStarMaterial(this.uniforms);
 		material.uniforms = { ...plain.uniforms, ...this.lensing.uniforms };
 		lensStarShader(material, image);
-		// A material has its program from its first draw.
-		material.onBeforeRender = () => {
+		// A material has its program from its first draw. The star material's own hook sets the blend.
+		const blend = material.onBeforeRender;
+		material.onBeforeRender = (...args) => {
+			blend.apply(material, args);
 			this.lensKept[image] ??= material;
 		};
 		return material;

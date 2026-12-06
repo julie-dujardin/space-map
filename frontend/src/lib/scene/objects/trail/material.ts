@@ -1,6 +1,7 @@
 import { Color, DoubleSide, Matrix3, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { CAMERA_NEAR } from '#lib/scene/setup/camera-near.ts';
 import { FULL_TRAIL_ALPHA, PARTIAL_TRAIL_ALPHA } from './points';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
 // Trails read as the body's halo colour under ACES; scale down so they're a
 // darker shade, not a match. Planned trajectories pass their own scale — they
@@ -76,7 +77,7 @@ export function fadeAlong(material: ShaderMaterial): void {
 }
 
 export function makeTrailMaterial(color: string, brightness = TRAIL_DIM): ShaderMaterial {
-	return new ShaderMaterial({
+	const material = new ShaderMaterial({
 		transparent: true,
 		// Transparent line must not write depth, or it culls clouds/point clouds behind it.
 		depthWrite: false,
@@ -122,6 +123,8 @@ export function makeTrailMaterial(color: string, brightness = TRAIL_DIM): Shader
 			}
 		`
 	});
+	keepOutOfMeter(material);
+	return material;
 }
 
 /** Depth under which a fat line's end counts as behind the camera, where it has
@@ -151,7 +154,7 @@ export function makeFatTrailMaterial(
 	brightness = TRAIL_DIM,
 	dash?: readonly [number, number]
 ): ShaderMaterial {
-	return new ShaderMaterial({
+	const material = new ShaderMaterial({
 		defines: dash ? { DASHED: '' } : {},
 		transparent: true,
 		// Transparent line must not write depth, or it culls clouds/point clouds behind it.
@@ -351,4 +354,6 @@ export function makeFatTrailMaterial(
 			}
 		`
 	});
+	keepOutOfMeter(material);
+	return material;
 }

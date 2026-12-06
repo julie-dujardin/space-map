@@ -8,6 +8,9 @@
  * A capture draws frame by frame. There the grid comes back at once and the
  * exposure takes the metered value with no easing, so the same scene gives
  * the same frame.
+ *
+ * A pixel counts by its alpha. Decorative things write alpha 0
+ * (`keepOutOfMeter`), so their display level does not move the exposure.
  */
 
 import {
@@ -23,6 +26,7 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { HDR_HELD_GLSL } from '#lib/scene/setup/hdr-range.ts';
 import { CITY_LUMINANCE } from '#lib/scene/objects/surface/night-lights.ts';
+import { LUMA_GLSL } from './uniforms';
 import { DAY_EXPOSURE, NIGHT_EXPOSURE, SUN_LUMINANCE } from './units';
 
 /** `area` exposes for the brightest part that covers a set share of the frame,
@@ -42,6 +46,10 @@ export interface ExposureTuning {
 	glare: number;
 	/** Luminance (cd/m²) of a night-light texel of 1. */
 	nightLights: number;
+	/** Sigma (CSS px) of a star dot's PSF. */
+	starPsf: number;
+	/** A star dot past a screen value of 1 grows in place of its peak. */
+	starGrow: boolean;
 }
 
 /** Light that the scene target does not hold: the spacecraft overlay. */
@@ -108,7 +116,9 @@ export class AutoExposure {
 		locked: false,
 		clippedShare: 0.003,
 		glare: 0.03,
-		nightLights: CITY_LUMINANCE
+		nightLights: CITY_LUMINANCE,
+		starPsf: 0.6,
+		starGrow: false
 	};
 
 	/** Exposure of the frame in draw (m²/cd). */
@@ -148,7 +158,8 @@ export class AutoExposure {
 				for (int y = 0; y < ${TAPS}; y++) {
 					for (int x = 0; x < ${TAPS}; x++) {
 						vec2 at = vUv + ((vec2(float(x), float(y)) + 0.5) / ${TAPS}.0 - 0.5) * uCell;
-						sum += dot(hdrHeld(texture2D(tScene, at).rgb), vec3(0.2126, 0.7152, 0.0722));
+						vec4 texel = texture2D(tScene, at);
+						sum += dot(hdrHeld(texel.rgb), ${LUMA_GLSL}) * clamp(texel.a, 0.0, 1.0);
 					}
 				}
 				gl_FragColor = vec4(sum / ${TAPS * TAPS}.0, 0.0, 0.0, 1.0);
@@ -219,8 +230,12 @@ export class AutoExposure {
 		const cells = this.reduce(renderer, scene);
 		this.reading = true;
 		const { width, height } = this.target;
-		renderer
-			.readRenderTargetPixelsAsync(this.target, 0, 0, width, height, cells)
+		const read = renderer.readRenderTargetPixelsAsync(this.target, 0, 0, width, height, cells);
+		// three keeps its pack buffer bound until the read ends, and a read to memory
+		// (the GPU pick) fails while one is bound. three binds it again to copy it out.
+		const gl = renderer.getContext() as WebGL2RenderingContext;
+		gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+		read
 			.then(() => {
 				if (this.disposed) return;
 				const first = this.metered === null;

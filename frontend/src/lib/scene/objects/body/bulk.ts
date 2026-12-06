@@ -1,4 +1,11 @@
-import { type CanvasTexture, type Points, type PointsMaterial, type Scene } from 'three';
+import {
+	NormalBlending,
+	type CanvasTexture,
+	type Points,
+	type PointsMaterial,
+	type Scene
+} from 'three';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 import { resolveBodyColor } from '#lib/body-color.ts';
 import { BODY_COLORS } from '#lib/constants.ts';
 import { ObjectType, isExtrasolar, type PositionedBody } from '#lib/types/objects.ts';
@@ -147,13 +154,14 @@ export function buildPointClouds(
 		const pts = makePointCloud(moons, circleTexture, resolveBodyColor(moons[0].data), basisPos);
 		setMoonPositions(pts, moons, basisPos);
 		const mat = pts.material as PointsMaterial;
-		// Opaque pass + alpha-tested cutout: lets the depth test occlude the dot
-		// behind its own mesh once close enough to fill the sprite footprint —
-		// the transparent pass would punch through at center.
+		// Opaque with an alpha cutout, so the moon's mesh hides the dot behind it.
 		mat.transparent = false;
 		mat.alphaTest = 0.5;
 		mat.depthTest = true;
 		mat.depthWrite = true;
+		// `makePointCloud` set the blend of a transparent dot.
+		mat.blending = NormalBlending;
+		keepOutOfMeter(mat);
 		pts.visible = false;
 		moonPoints.set(parentId, pts);
 		scene.add(pts);

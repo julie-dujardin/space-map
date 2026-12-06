@@ -45,6 +45,7 @@ import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts'
 import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
 import { liveScreenOccluders } from '#lib/scene/visibility/update.ts';
 import '#lib/scene/label/label.css';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
 const LINE_COLOUR = new Color(0.16, 0.24, 0.38);
 /** Added on top of the lines of a hovered label's figure. */
@@ -211,7 +212,7 @@ export function cullLabels(
 }
 
 function lineMaterial(colour: Color): ShaderMaterial {
-	return new ShaderMaterial({
+	const material = new ShaderMaterial({
 		uniforms: { uColour: { value: colour }, uGain: { value: 0 } },
 		vertexShader: /* glsl */ `
 void main() {
@@ -233,6 +234,8 @@ void main() {
 		depthTest: true,
 		depthWrite: false
 	});
+	keepOutOfMeter(material);
+	return material;
 }
 
 /** A link where the host has pages. Every label takes the mouse, which lights

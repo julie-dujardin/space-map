@@ -11,6 +11,7 @@ import {
 	PointsMaterial
 } from 'three';
 import { POINT_CLOUD_RENDER_ORDER } from '#lib/scene/objects/pointcloud.ts';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
 /** Diameter of the dot, device px. */
 const DOT_PX = 4;
@@ -46,6 +47,7 @@ export function makePlanetDot(color: string): Points {
 		depthTest: true,
 		depthWrite: false
 	});
+	keepOutOfMeter(material);
 	const dot = new Points(geometry, material);
 	dot.frustumCulled = false;
 	dot.renderOrder = POINT_CLOUD_RENDER_ORDER;

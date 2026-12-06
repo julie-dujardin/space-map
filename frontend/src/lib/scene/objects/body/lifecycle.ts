@@ -8,7 +8,8 @@ import {
 	SphereGeometry
 } from 'three';
 import { resolveBodyColor } from '#lib/body-color.ts';
-import { MINOR_PROMOTED_IDS, SUN_TEFF } from '#lib/constants.ts';
+import { MINOR_PROMOTED_IDS, SUN_ABS_G, SUN_TEFF } from '#lib/constants.ts';
+import { starDiscLuminance } from '#lib/scene/exposure/units.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import {
 	ObjectType,
@@ -119,7 +120,10 @@ export function buildMajorBodies(
 			const segments = isStar ? STAR_SPHERE_SEGMENTS : BODY_SPHERE_SEGMENTS;
 			const geometry = new SphereGeometry(radius, segments, segments);
 			const material = isStar
-				? makeStarSurfaceMaterial(new Color(...photosphereColour(SUN_TEFF, null)))
+				? makeStarSurfaceMaterial(
+						new Color(...photosphereColour(SUN_TEFF, null)),
+						starDiscLuminance(SUN_ABS_G, effectiveRadiusKm(body.data))
+					)
 				: new MeshStandardMaterial({ color: untexturedSurfaceColour(body.data) });
 			mesh = new Mesh(geometry, material);
 			// Model-bearing types use the model overlay — hide the sphere so it can't flash.

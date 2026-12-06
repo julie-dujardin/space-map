@@ -10,9 +10,10 @@
  */
 
 import { Color, DoubleSide, ShaderMaterial, Vector3 } from 'three';
+import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
 export function makeAreaMaterial(color: string, opacity: number): ShaderMaterial {
-	return new ShaderMaterial({
+	const material = new ShaderMaterial({
 		transparent: true,
 		depthWrite: false,
 		// An area seen edge-on from behind is still the area the host drew.
@@ -42,4 +43,6 @@ export function makeAreaMaterial(color: string, opacity: number): ShaderMaterial
 			}
 		`
 	});
+	keepOutOfMeter(material);
+	return material;
 }

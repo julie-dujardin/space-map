@@ -8,7 +8,7 @@ describe('installOutputHdrRange', () => {
 		installOutputHdrRange(pass);
 		const src = pass.material.fragmentShader;
 		const declared = src.indexOf('vec3 hdrHeld(');
-		const held = src.indexOf('gl_FragColor.rgb = hdrHeld(gl_FragColor.rgb);');
+		const held = src.indexOf('gl_FragColor = vec4(hdrHeld(gl_FragColor.rgb), 1.0);');
 		expect(declared).toBeGreaterThan(-1);
 		expect(declared).toBeLessThan(src.indexOf('void main()'));
 		expect(held).toBeGreaterThan(src.indexOf('texture2D( tDiffuse, vUv )'));
