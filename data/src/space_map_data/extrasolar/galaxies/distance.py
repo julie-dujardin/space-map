@@ -9,13 +9,22 @@ group candidate never takes its own redshift. In a cluster, that velocity
 carries internal motions of up to ±1,000 km/s. Callers give group candidates
 only to members of a group of two or more galaxies. A galaxy whose own
 distance has no error does not take its own redshift either: its catalogue
-chose that distance over the Hubble law.
+chose that distance over the Hubble law. Nor does a galaxy whose own distance
+is that of the group or cluster where its catalogue puts it (`membership`).
 
 A measured distance modulus is a luminosity distance. Its comoving distance
 is d_L / (1 + z). The error of a redshift distance is the leftover velocity
 scatter of the flow model, with the redshift's own error, over dz/dr. The
 span of the roots near a cluster adds to it, and so does the bias of the flow
 model within about 12 Mpc (`Bias`).
+
+A redshift distance that is not larger than its error is no candidate: the
+redshift does not tell it from zero. For a galaxy outside a cluster, that is
+a distance below 3.0 Mpc: the scatter of 150 km/s (Carrick et al. 2015) is
+2.0 Mpc at H0, and the bias adds 75% from 2 to 4 Mpc. For a group it is
+3.5 Mpc. Against the TRGB, Cepheid, maser, SBF and SN Ia distances of the
+galaxies in no group of two or more, 51% of the 35 redshift distances below
+3.0 Mpc are within a factor of 2, and 89% of the 135 from 3.0 to 10 Mpc.
 """
 
 from collections.abc import Sequence
@@ -52,6 +61,8 @@ SUPERNOVA = "supernova"
 BARYONIC_TULLY_FISHER = "baryonic-tully-fisher"
 BRIGHTEST_STARS = "brightest-stars"
 NUMERICAL_ACTION = "numerical-action"
+# The distance of the group or cluster where the catalogue puts the galaxy.
+MEMBERSHIP = "membership"
 MEASURED = "measured"
 # The methods of the other candidates, as `adopted_method` names them.
 GROUP = "group"
@@ -201,7 +212,8 @@ def from_redshift(
     measurement error, the leftover velocity scatter `sigma_v` in km/s and
     the flow's `bias`. A missing z_error counts as none. A redshift that no
     distance past the observer gives has no candidate: it is below what the
-    flow predicts at the observer, as a velocity near zero is."""
+    flow predicts at the observer, as a velocity near zero is. A distance
+    that is not larger than its error has none either."""
     solved = flow.solve(ra, dec, z_cmb)
     placed = (solved.roots > 0) & (solved.distance > 0)
     solved = solved._replace(distance=np.where(placed, solved.distance, np.nan))
@@ -214,7 +226,10 @@ def from_redshift(
         np.hypot(spread, bias.at(solved.distance)),
         per_z * np.hypot((1.0 + z) * sigma_v / C, np.nan_to_num(z_error)),
     )
-    return Candidate(solved.distance, error, method)
+    sure = error < solved.distance
+    return Candidate(
+        np.where(sure, solved.distance, np.nan), np.where(sure, error, np.nan), method
+    )
 
 
 def adopt(candidates: Sequence[Candidate]) -> Adopted:
@@ -245,11 +260,14 @@ def adopt_galaxy(
 ) -> Adopted:
     """The adopted distance of galaxies. A galaxy with a usable group
     candidate drops its own redshift. So does a galaxy whose own distance
-    has no error: its catalogue chose that distance over the Hubble law."""
+    has no error or is a MEMBERSHIP distance: its catalogue chose that
+    distance over the Hubble law."""
     grouped = group.usable() | group_redshift.usable()
     bare = np.isfinite(own.distance) & ~own.usable()
+    member = pc.equal(_methods(own.method, own.distance.size), MEMBERSHIP)
+    member = member.fill_null(False).to_numpy(zero_copy_only=False)
     redshift = redshift._replace(
-        distance=np.where(grouped | bare, np.nan, redshift.distance)
+        distance=np.where(grouped | bare | member, np.nan, redshift.distance)
     )
     return adopt([own, group, group_redshift, redshift])
 

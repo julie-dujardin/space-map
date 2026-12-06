@@ -217,12 +217,27 @@ class TestDesiSelection:
                 {"DESINAME": "repeat", "ZCAT_PRIMARY": False},
                 {"DESINAME": "sky", "OBJTYPE": "SKY"},
                 {"DESINAME": "slow", "Z": 0.0005},
+                {"DESINAME": "near", "Z": 0.0015},
+                {"DESINAME": "near point", "Z": 0.0015, "MORPHTYPE": "PSF"},
+                {
+                    "DESINAME": "near, no profile",
+                    "Z": 0.0015,
+                    "MORPHTYPE": "",
+                    "SHAPE_R": 0.0,
+                },
+                {"DESINAME": "point", "MORPHTYPE": "PSF", "SHAPE_R": 0.0},
             ],
         )
         return staged(Desi(path, scratch=tmp_path / "scratch"))
 
     def test_kept_rows(self, table):
-        assert sorted(table["name"].to_pylist()) == ["bgs", "lrg", "sv3 lrg and bgs"]
+        assert sorted(table["name"].to_pylist()) == [
+            "bgs",
+            "lrg",
+            "near",
+            "point",
+            "sv3 lrg and bgs",
+        ]
 
     def test_columns(self, table):
         row = next(r for r in table.to_pylist() if r["name"] == "bgs")
@@ -285,6 +300,7 @@ class TestSdss:
                 {"SPECPRIMARY": 0},
                 {"CLASS": "STAR", "ZWARNING": 4},
                 {"Z": -0.0001},
+                {"Z_ERR": -1.0},
             ],
         )
 

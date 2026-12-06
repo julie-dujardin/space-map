@@ -8,6 +8,13 @@ W1, 2MASS Ks, total B and SDSS g and r magnitudes. Each galaxy claims its PGC
 number. Its distance is left out: the measured ones come from NED-D, which
 NED-LVS gives, and the others from the velocity.
 
+The exception is a galaxy of the Extended Virgo Cluster Catalog with no NED-D
+distance, the distance method `Zv`: the mean distance of the cluster's
+members with a measured distance, at the galaxy's velocity, with their
+scatter as the error (Kovlakas et al. 2021, Sect. 3.2.1). That is a
+`membership` distance. A member's velocity is its motion in the cluster: the
+flow model puts the 617 such galaxies from 0.1 to 40 Mpc, and 58 nowhere.
+
 A galaxy with a Gaia star within 1″ of its centre still mints: the catalogue
 calls it a galaxy, and the star stays a star.
 
@@ -48,6 +55,7 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.extrasolar.engine import Source
+from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.lvg import HUBBLE_TYPES
@@ -83,6 +91,8 @@ NUMBERS = {
     "inclination": (239, 243),
     "velocity": (245, 251),
     "velocity_error": (253, 260),
+    "distance": (286, 293),
+    "distance_error": (295, 302),
     "b": (350, 355),
     "b_error": (377, 381),
     "w1": (459, 467),
@@ -93,6 +103,10 @@ NUMBERS = {
     "g": (593, 598),
     "r": (600, 605),
 }
+# The bytes of the distance method, and the method of a Virgo cluster member
+# with no NED-D distance.
+METHOD = (340, 341)
+VIRGO_MEMBER = "Zv"
 # The ellipse flag of a row with no minor axis and no position angle.
 CIRCULAR = 2
 # arcmin, the D25 semi-major axis from which the W1 is partial.
@@ -134,11 +148,18 @@ class Hecate:
     _pgc: list[int] = field(default_factory=list)
     _names: list[list[str]] = field(default_factory=list)
     _numbers: dict[str, np.ndarray] = field(default_factory=dict)
+    _virgo: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
 
     def _read(self) -> dict[str, np.ndarray]:
         if not self._numbers:
             found = _lines(self.directory)
             self._pgc = [int(line[0:7]) for line in found]
+            self._virgo = np.array(
+                [
+                    line[METHOD[0] - 1 : METHOD[1]].strip() == VIRGO_MEMBER
+                    for line in found
+                ]
+            )
             self._names = [
                 [
                     f"PGC {pgc}",
@@ -168,6 +189,16 @@ class Hecate:
             int((~shaped).sum()),
         )
         z = rows.redshift(n["velocity"])
+        member = self._virgo & (n["distance"] > 0)
+        logger.info(
+            "HECATE: %d members of the Virgo cluster take the distance of the cluster",
+            int(member.sum()),
+        )
+        with np.errstate(invalid="ignore", divide="ignore"):
+            modulus = np.where(member, 5 * np.log10(n["distance"]) + 25, np.nan)
+            modulus_error = np.where(
+                member, 5 / np.log(10) * n["distance_error"] / n["distance"], np.nan
+            )
         error = np.fmax(rows.MATCH_ERROR, 10.0 ** n["astrometry"])
         partial = (n["point_source"] == 1) | (n["major"] >= PARTIAL_W1)
         logger.info(
@@ -204,6 +235,11 @@ class Hecate:
                 "z": z,
                 "z_error": rows.redshift(n["velocity_error"]),
                 "z_frame": [HELIOCENTRIC] * count,
+                "distance_modulus": modulus,
+                "distance_modulus_error": modulus_error,
+                "measured_distance_method": [
+                    distance.MEMBERSHIP if m else None for m in member.tolist()
+                ],
                 "w1_mag": n["w1"],
                 "w1_mag_error": n["w1_error"],
                 "w1_partial": np.where(np.isnan(n["w1"]), None, partial),

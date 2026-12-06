@@ -29,6 +29,7 @@ TEXT = {
     "objname": "30A",
     "objtype": "6A",
     "z_tech": "4A",
+    "z_refcode": "19A",
     "ziDist_method": "30A",
     "ziDist_indicator": "1A",
     "ziDist_refcode": "19A",
@@ -36,6 +37,7 @@ TEXT = {
     "tMASSphot": "5A",
 }
 FLAGS = ("z_qual", "Diam_qual")
+DESI = ned_lvs.DESI_REFCODES[0].decode()
 DEFAULTS = {
     "objtype": "G",
     "z_tech": "SPEC",
@@ -95,6 +97,20 @@ class TestSelection:
                 },
                 {"objname": "pair", "objtype": "GPair"},
                 {"objname": "source", "objtype": "IrS"},
+                {"objname": "placeholder", "z": 0.0, "z_unc": math.nan},
+                {"objname": "at rest", "z": 0.0},
+                {"objname": "desi star", "z": 0.0005, "z_refcode": DESI},
+                {"objname": "desi", "z": 0.0015, "z_refcode": DESI},
+                {"objname": "slow", "z": 0.0005, "z_refcode": "2016SDSSD.C...0000:"},
+                {
+                    "objname": "desi star, measured",
+                    "z": -0.0002,
+                    "z_refcode": DESI,
+                    "ziDist": 0.8,
+                    "ziDist_unc": 0.04,
+                    "ziDist_method": "TRGB",
+                    "ziDist_indicator": "P",
+                },
                 {
                     "objname": "model",
                     "z_tech": "UNKN",
@@ -108,7 +124,19 @@ class TestSelection:
         return NedLvs(path=path, places=Places()).staged()
 
     def test_kept_rows(self, table):
-        assert table["catalogue_id"].to_pylist() == ["spectrum", "measured"]
+        assert table["catalogue_id"].to_pylist() == [
+            "spectrum",
+            "measured",
+            "at rest",
+            "desi",
+            "slow",
+            "desi star, measured",
+        ]
+
+    def test_a_slow_desi_redshift_is_left_out(self, table):
+        row = table.to_pylist()[-1]
+        assert (row["z"], row["z_frame"], row["match_z"]) == (None, None, None)
+        assert row["distance_modulus"] == pytest.approx(5 * math.log10(0.8e6 / 10))
 
     def test_a_spectroscopic_redshift(self, table):
         row = table.to_pylist()[0]

@@ -14,8 +14,10 @@ under z = 1.5 (DESI Collaboration 2024, AJ 168, 58, Sect. 4.2, which the DR1
 paper cites for the criteria of each class). The emission-line galaxies' own criterion
 needs the [O II] flux, which this file lacks; they and the other classes
 take OTHER_FLOOR. A galaxy with a cz under `surveys.MIN_VELOCITY`, also a
-blueshifted one, is left out: such rows are mostly stars. Of two rows of one galaxy under two TARGETIDs, the one with the larger
-Δχ² stays (`surveys.twins`).
+blueshifted one, is left out: such rows are mostly stars. Under STAR_RANGE,
+Redrock chooses between a star and a galaxy template, so a row stays only
+when its Tractor profile has an extent. Of two rows of one galaxy under two
+TARGETIDs, the one with the larger Δχ² stays (`surveys.twins`).
 
 A row matches by its centre and its redshift (MATCHER). Inside the ellipse
 of a galaxy at its redshift, it is a part. The TARGETID is the row's cross
@@ -100,6 +102,9 @@ BGS = 1 << 60
 FLOORS = {BGS: 40.0, LRG: 15.0}
 LRG_MAX_Z = 1.5
 OTHER_FLOOR = 40.0
+# Redrock fits its star templates to |z| under this: the good STAR fits of
+# DR1 span cz -588 to 588 km/s, and 20,689 are over MIN_VELOCITY.
+STAR_RANGE = 0.002
 GALAXY = b"GALAXY"
 TARGET = b"TGT"
 SPECTROSCOPIC = "SPEC"
@@ -133,18 +138,24 @@ class Selection:
             given = lrg if bit == LRG else (classes & bit).astype(bool)
             floor = np.where(given, np.fmin(floor, value), floor)
         sure = table.read("DELTACHI2", at) > floor
+        kept = galaxy & good & sure & ~slow
+        near = at.start + np.flatnonzero(kept & (z < STAR_RANGE))
+        point = ~extended(table.read("MORPHTYPE", near), table.read("SHAPE_R", near))
+        kept[near[point] - at.start] = False
         self.counts["rows"] += galaxy.size
         self.counts["not a galaxy"] += int((good & ~galaxy).sum())
         self.counts["flagged or repeat"] += int((galaxy & ~good).sum())
         self.counts["under the Δχ² floor"] += int((galaxy & good & ~sure).sum())
         self.counts["too slow"] += int((galaxy & good & sure & slow).sum())
-        return galaxy & good & sure & ~slow
+        self.counts["point in the star range"] += int(point.sum())
+        return kept
 
     def log(self) -> None:
         logger.info(
             "%s: of %d rows, left out: %d good fits that are not galaxies,"
             " %d galaxies with a warning, a repeat spectrum or no target,"
-            " %d galaxies under the Δχ² floor of their classes, %d under %g km/s",
+            " %d galaxies under the Δχ² floor of their classes, %d under %g km/s,"
+            " %d under z = %g with no extent",
             NAME,
             self.counts["rows"],
             self.counts["not a galaxy"],
@@ -152,6 +163,8 @@ class Selection:
             self.counts["under the Δχ² floor"],
             self.counts["too slow"],
             MIN_VELOCITY,
+            self.counts["point in the star range"],
+            STAR_RANGE,
         )
 
 
@@ -165,19 +178,23 @@ def magnitude(flux: np.ndarray, ivar: np.ndarray) -> tuple[np.ndarray, np.ndarra
     return mag, error
 
 
+def extended(profile: np.ndarray, radius: np.ndarray) -> np.ndarray:
+    """Whether each Tractor profile has an extent. A target with no Legacy
+    Surveys photometry has no profile and a radius of 0."""
+    return ~np.isin(profile, POINT_PROFILES) & (radius > 0)
+
+
 def shape(
     radius: np.ndarray, e1: np.ndarray, e2: np.ndarray, profile: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The diameter in arcmin, b/a and the position angle east of north in
     deg of Tractor shapes; NaN for a point, and no angle for a round shape
     (REX)."""
-    extended = ~np.isin(profile, POINT_PROFILES) & (radius > 0)
+    wide = extended(profile, radius)
     e = np.hypot(e1, e2)
-    diameter = np.where(extended, 2 * radius / 60, np.nan)
-    axis_ratio = np.where(extended, (1 - e) / (1 + e), np.nan)
-    angle = np.where(
-        extended & (e > 0), np.degrees(np.arctan2(e2, e1) / 2) % 180, np.nan
-    )
+    diameter = np.where(wide, 2 * radius / 60, np.nan)
+    axis_ratio = np.where(wide, (1 - e) / (1 + e), np.nan)
+    angle = np.where(wide & (e > 0), np.degrees(np.arctan2(e2, e1) / 2) % 180, np.nan)
     return diameter, axis_ratio, angle
 
 

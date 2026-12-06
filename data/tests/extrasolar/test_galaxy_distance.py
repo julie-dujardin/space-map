@@ -67,7 +67,7 @@ class TestCandidates:
         assert solved.error == pytest.approx([300 / H0], rel=0.01)
 
     def test_a_redshift_error_adds_the_bias_of_the_flow(self):
-        z = cosmology.redshift_of_comoving(np.array([3.0, 20.0]))
+        z = cosmology.redshift_of_comoving(np.array([3.5, 20.0]))
         plain, biased = (
             distance.from_redshift(
                 NO_FLOW, np.zeros(2), np.zeros(2), z, np.zeros(2), REDSHIFT, bias=b
@@ -76,7 +76,7 @@ class TestCandidates:
         )
         assert biased.distance == pytest.approx(plain.distance)
         # 2 to 4 Mpc: redshift distances run 75% short.
-        assert biased.error[0] == pytest.approx(np.hypot(plain.error[0], 0.75 * 3.0))
+        assert biased.error[0] == pytest.approx(np.hypot(plain.error[0], 0.75 * 3.5))
         assert biased.error[1] == pytest.approx(plain.error[1])
 
     def test_a_redshift_below_the_flow_at_the_observer_gives_no_distance(self):
@@ -87,6 +87,30 @@ class TestCandidates:
         assert np.isnan(solved.distance[:2]).all()
         assert np.isnan(solved.error[:2]).all()
         assert solved.distance[2] == pytest.approx(300 / H0, rel=0.01)
+
+    def test_a_redshift_distance_within_its_error_gives_no_distance(self):
+        mpc = np.array([0.001, 1.0, 1.9, 2.2, 3.0, 3.1, 20.0])
+        z = cosmology.redshift_of_comoving(mpc)
+        plain, biased = (
+            distance.from_redshift(
+                NO_FLOW, np.zeros(7), np.zeros(7), z, np.zeros(7), REDSHIFT, bias=b
+            )
+            for b in (distance.NO_BIAS, distance.OWN_BIAS)
+        )
+        # The scatter alone is SIGMA_V / H0 = 2.0 Mpc.
+        assert np.isnan(plain.distance).tolist() == [True] * 3 + [False] * 4
+        # With the bias of a galaxy's own velocity, 3.0 Mpc.
+        assert np.isnan(biased.distance).tolist() == [True] * 5 + [False] * 2
+        assert np.isnan(biased.error).tolist() == [True] * 5 + [False] * 2
+        assert biased.distance[5:] == pytest.approx(mpc[5:], rel=1e-3)
+
+    def test_a_redshift_within_its_own_error_gives_no_distance(self):
+        z = np.array([1.9, 1.9])
+        z_error = np.array([0.4, 4.7])
+        solved = distance.from_redshift(
+            NO_FLOW, np.zeros(2), np.zeros(2), z, z_error, REDSHIFT
+        )
+        assert np.isnan(solved.distance).tolist() == [False, True]
 
     def test_a_bias_by_distance(self):
         bias = distance.Bias((0.0, 4.0, 10.0), (0.5, 0.1))
@@ -128,6 +152,25 @@ class TestRule:
         assert winner(6.0) == TULLY_FISHER
         assert winner(30.0) == REDSHIFT
 
+    def test_a_measured_distance_beats_a_redshift_near_zero(self):
+        # Z 158-48: cz 131 km/s in Virgo, Tully-Fisher 17 Mpc.
+        adopted = distance.adopt_galaxy(
+            _own(17.3, 0.54, TULLY_FISHER),
+            _none(GROUP),
+            _none(GROUP_REDSHIFT),
+            _redshift(0.09),
+        )
+        assert adopted.method.to_pylist() == [TULLY_FISHER]
+        assert adopted.distance == pytest.approx([17.3], rel=0.01)
+
+    def test_a_redshift_near_zero_alone_gives_no_distance(self):
+        adopted = distance.adopt_galaxy(
+            _none(TRGB), _none(GROUP), _none(GROUP_REDSHIFT), _redshift(0.5)
+        )
+        assert adopted.method.to_pylist() == [None]
+        assert np.isnan(adopted.distance[0])
+        assert adopted.columns()["adopted_distance"].null_count == 1
+
     def test_a_member_takes_its_group(self):
         own_z = _redshift(15.0, sigma_v=10.0)
         adopted = distance.adopt_galaxy(
@@ -156,7 +199,7 @@ class TestRule:
         assert adopted.method.to_pylist() == [REDSHIFT]
 
     def test_a_distance_without_error_is_the_last_resort(self):
-        bare = Candidate(np.array([3.0, 3.0]), np.full(2, np.nan), "membership")
+        bare = Candidate(np.array([3.0, 3.0]), np.full(2, np.nan), distance.MEMBERSHIP)
         group = Candidate(np.array([np.nan, 4.0]), np.array([np.nan, 0.2]), GROUP)
         adopted = distance.adopt([bare, group])
         assert adopted.method.to_pylist() == ["membership", GROUP]
@@ -170,6 +213,18 @@ class TestRule:
         )
         assert adopted.method.to_pylist() == ["membership"]
         assert adopted.distance.tolist() == [3.0]
+
+    def test_a_membership_distance_drops_the_own_redshift(self):
+        # A Virgo member at cz 1,100 km/s: the cluster at 16.5 ± 2.8 Mpc.
+        own = _own(16.5, 0.37, distance.MEMBERSHIP)
+        own_z = _redshift(15.0)
+        assert own_z.error[0] < own.error[0]
+        adopted = distance.adopt_galaxy(own, _none(GROUP), _none(GROUP_REDSHIFT), own_z)
+        assert adopted.method.to_pylist() == [distance.MEMBERSHIP]
+        grouped = distance.adopt_galaxy(
+            own, _own(16.0, 0.1, GROUP), _none(GROUP_REDSHIFT), own_z
+        )
+        assert grouped.method.to_pylist() == [GROUP]
 
     @pytest.mark.parametrize(
         "methods",

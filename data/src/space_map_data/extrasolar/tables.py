@@ -1441,8 +1441,11 @@ REDSHIFT = TableDef(
                     "measured_distance_reference",
                 ),
             ),
-            (LVDB, LVG, COSMICFLOWS_4, NED_LVS),
+            (LVDB, LVG, COSMICFLOWS_4, NED_LVS, HECATE),
             best_by="distance_modulus_error",
+            # HECATE's is a cluster-membership distance: a galaxy's own
+            # measurement stands before it.
+            last_resort=(HECATE,),
         ),
         # A W1 that is not partial wins before the source order. AllWISE is
         # for the galaxies that only SDSS holds.

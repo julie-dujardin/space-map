@@ -13,7 +13,7 @@ from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.constants.galaxies.literature import LOCAL_GROUP
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.engine import IngestRun
-from space_map_data.extrasolar.galaxies import cosmology
+from space_map_data.extrasolar.galaxies import cosmology, distance
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
@@ -45,7 +45,7 @@ NO_FLOW = FlowModel(np.zeros((3, 5, 5, 5)), 10.0)
 
 
 def hecate_line(
-    pgc, ra, dec, velocity, *, flag=1, ned="", astrometry=0, point=0, **given
+    pgc, ra, dec, velocity, *, flag=1, ned="", astrometry=0, point=0, method="", **given
 ) -> str:
     fields = {
         0: f"{pgc:>7}",
@@ -60,7 +60,11 @@ def hecate_line(
     }
     if ned:
         fields[39] = ned
+    if method:
+        fields[339] = method
     places = {
+        "distance": (285, "8.4f"),
+        "distance_error": (294, "8.4f"),
         "major": (201, "7.3f"),
         "minor": (209, "7.3f"),
         "angle": (217, "5.1f"),
@@ -261,6 +265,26 @@ class TestHecate:
         )
         types = Hecate(tmp_path).staged()["morphological_type"].to_pylist()
         assert types == ["Sb", "S0-"]
+
+    def test_a_virgo_member_takes_the_distance_of_the_cluster(self, tmp_path):
+        given = {"distance": 16.5, "distance_error": 2.8}
+        write_gz(
+            tmp_path / "hecate.dat.gz",
+            [
+                hecate_line(5, 187.0, 12.0, 378.6, method="Zv", **given),
+                hecate_line(6, 187.5, 12.0, 378.6, method="Z", **given),
+                hecate_line(7, 188.0, 12.0, 378.6, method="N", **given),
+            ],
+        )
+        member, hubble, ned = Hecate(tmp_path).staged().to_pylist()
+        assert member["distance_modulus"] == pytest.approx(5 * math.log10(16.5e5))
+        error = 5 / math.log(10) * 2.8 / 16.5
+        assert member["distance_modulus_error"] == pytest.approx(error)
+        assert member["measured_distance_method"] == distance.MEMBERSHIP
+        assert member["z"] == pytest.approx(378.6 / C)
+        for row in (hubble, ned):
+            assert row["distance_modulus"] is None
+            assert row["measured_distance_method"] is None
 
     def test_names(self, directory):
         reader = Hecate(directory)

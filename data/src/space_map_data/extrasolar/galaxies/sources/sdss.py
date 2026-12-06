@@ -4,8 +4,9 @@
 BOSS, eBOSS, SEGUE). Each row gives the SPECOBJID, the plug position (the
 target's position), the redshift with its error, the class (GALAXY, QSO,
 STAR) and the warning bits. A row is kept when its class is GALAXY, it has
-no warning (ZWARNING = 0), it is the best spectrum of its object
-(SPECPRIMARY) and its cz is `surveys.MIN_VELOCITY` or more, so no blueshift.
+no warning (ZWARNING = 0), its fit is valid (the data model gives an invalid
+fit a negative Z_ERR), it is the best spectrum of its object (SPECPRIMARY)
+and its cz is `surveys.MIN_VELOCITY` or more, so no blueshift.
 
 A row matches by its centre and its redshift, as a DESI row does. The
 SPECOBJID is the row's cross id. The row is named from its position in the
@@ -129,6 +130,7 @@ class Selection:
         galaxy = table.read("CLASS", at) == GALAXY
         z = table.read("Z", at)
         good = (table.read("ZWARNING", at) == 0) & np.isfinite(z)
+        good &= table.read("Z_ERR", at) >= 0
         primary = table.read("SPECPRIMARY", at) == 1
         slow = too_slow(z)
         self.counts["rows"] += galaxy.size
@@ -141,7 +143,8 @@ class Selection:
     def log(self) -> None:
         logger.info(
             "%s: of %d spectra, left out: %d good primary spectra that are not"
-            " galaxies, %d galaxies with a warning, %d repeat galaxy spectra,"
+            " galaxies, %d galaxies with a warning or an invalid fit, %d repeat"
+            " galaxy spectra,"
             " %d galaxies under %g km/s",
             NAME,
             self.counts["rows"],

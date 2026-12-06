@@ -12,6 +12,11 @@ or more methods).
 A row is kept when it is a galaxy (type G) and has a spectroscopic redshift
 that NED does not flag, or a redshift-independent distance. Pairs and
 triples are groups, so they are left out, and so are photometric redshifts.
+Two more redshifts count as flagged. A redshift of exactly 0 with no
+uncertainty is no measurement (Cook et al. 2023, App. A.2.2, who flag those
+that they inspected). A DESI redshift under `surveys.MIN_VELOCITY` is left
+out as in the DESI reader: the 1,119 such rows are mostly Redrock's galaxy
+fits of stars and of parts of near galaxies, which NED lists as galaxies.
 A distance of Tully's Nearby Galaxies Catalog (`Tully est`) comes from the
 velocity through a model, so it is no measurement. A distance error of 0
 counts as none: the typical error of the method applies. The error is at
@@ -70,6 +75,7 @@ from space_map_data.extrasolar.galaxies.idents import (
 from space_map_data.extrasolar.galaxies.sources import rows, surveys
 from space_map_data.extrasolar.galaxies.sources.places import Places
 from space_map_data.extrasolar.galaxies.sources.sdss import Spectra, no_spectra
+from space_map_data.extrasolar.galaxies.sources.surveys import MIN_VELOCITY, too_slow
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
 from space_map_data.extrasolar.match import GALAXY_KIND, Z_TOLERANCE, GalaxyMatcher
 from space_map_data.extrasolar.tables import NED_LVS, REDSHIFT_TABLE
@@ -106,6 +112,7 @@ COLUMNS = (
     "z_unc",
     "z_tech",
     "z_qual",
+    "z_refcode",
     "ziDist",
     "ziDist_unc",
     "ziDist_method",
@@ -124,6 +131,8 @@ COLUMNS = (
 )
 GALAXY = b"G"
 SPECTROSCOPIC = "SPEC"
+# NED's reference codes of DESI's redshifts: the Early Data Release.
+DESI_REFCODES = (b"2023arXiv230606308D",)
 # Rows read at a time.
 STEP = 250_000
 # The catalogue's methods of a distance, as `measured_distance_method` names
@@ -175,7 +184,14 @@ def read(path: Path = PATH, step: int = STEP) -> dict[str, np.ndarray]:
     """The columns of the kept rows, read `step` rows at a time. Text
     columns are stripped bytes."""
     found: dict[str, list[np.ndarray]] = {name: [] for name in COLUMNS}
-    counts = {"rows": 0, "not a galaxy": 0, "flagged z": 0, "model distance": 0}
+    counts = {
+        "rows": 0,
+        "not a galaxy": 0,
+        "flagged z": 0,
+        "placeholder z": 0,
+        "slow DESI z": 0,
+        "model distance": 0,
+    }
     with fits.open(path, memmap=True) as hdul:
         data = hdul[1].data
         for start in range(0, len(data), step):
@@ -193,13 +209,18 @@ def read(path: Path = PATH, step: int = STEP) -> dict[str, np.ndarray]:
             spectrum = (column["z_tech"] == SPECTROSCOPIC.encode()) & np.isfinite(
                 column["z"]
             )
-            flagged = spectrum & column["z_qual"]
+            placeholder = (column["z"] == 0) & np.isnan(column["z_unc"])
+            slow = np.isin(column["z_refcode"], DESI_REFCODES) & too_slow(column["z"])
+            flagged = spectrum & (column["z_qual"] | placeholder | slow)
             model = np.isin(column["ziDist_method"], MODEL_DISTANCES)
             measured = np.isfinite(column["ziDist"]) & (column["ziDist"] > 0) & ~model
             keep = galaxy & ((spectrum & ~flagged) | measured)
+            unflagged = galaxy & spectrum & ~column["z_qual"]
             counts["rows"] += len(part)
             counts["not a galaxy"] += int((~galaxy).sum())
             counts["flagged z"] += int((galaxy & flagged & ~measured).sum())
+            counts["placeholder z"] += int((unflagged & placeholder).sum())
+            counts["slow DESI z"] += int((unflagged & slow).sum())
             counts["model distance"] += int((galaxy & model).sum())
             column["z"] = np.where(spectrum & ~flagged, column["z"], np.nan)
             column["ziDist"] = np.where(measured, column["ziDist"], np.nan)
@@ -208,13 +229,17 @@ def read(path: Path = PATH, step: int = STEP) -> dict[str, np.ndarray]:
     kept = {name: np.concatenate(values) for name, values in found.items()}
     logger.info(
         "NED-LVS: %d of %d rows kept; left out: %d not galaxies (pairs, triples,"
-        " sources), %d galaxies whose only redshift NED flags as unreliable,"
-        " the rest with no spectroscopic redshift and no distance; %d model"
-        " distances (`Tully est`) dropped",
+        " sources), %d galaxies whose only redshift is flagged, the rest with no"
+        " spectroscopic redshift and no distance; of the redshifts that NED does"
+        " not flag, %d are placeholders (0, no uncertainty) and %d are DESI's"
+        " under %g km/s; %d model distances (`Tully est`) dropped",
         kept["objname"].size,
         counts["rows"],
         counts["not a galaxy"],
         counts["flagged z"],
+        counts["placeholder z"],
+        counts["slow DESI z"],
+        MIN_VELOCITY,
         counts["model distance"],
     )
     return kept

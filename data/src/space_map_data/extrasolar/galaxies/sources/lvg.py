@@ -77,7 +77,7 @@ METHODS = {
     "geom": "geometric",
     "SN": distance.SUPERNOVA,
     "SBF": distance.SBF,
-    "mem": "membership",
+    "mem": distance.MEMBERSHIP,
     "TF": distance.TULLY_FISHER,
     "BTF": distance.BARYONIC_TULLY_FISHER,
     "FP": distance.FUNDAMENTAL_PLANE,
