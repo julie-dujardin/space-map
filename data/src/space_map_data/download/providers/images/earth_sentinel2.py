@@ -148,9 +148,11 @@ def read_overview(s3, key: str, level: int) -> tuple[np.ndarray, dict[int, Any]]
         with tifffile.TiffFile(io.BufferedReader(fh)) as tif:
             full = tif.pages.first
             page = tif.series[0].levels[level].keyframe
+            # A sparse COG stores no block of an empty area: offset 0.
             offsets = [o for o in page.dataoffsets if o]
             ends = [o + c for o, c in zip(page.dataoffsets, page.databytecounts) if o]
-            fh.prefetch(min(offsets), max(ends))
+            if offsets:
+                fh.prefetch(min(offsets), max(ends))
             pixels = tif.series[0].levels[level].asarray(maxworkers=1)
             tags = {
                 code: full.tags[code].value
@@ -278,7 +280,11 @@ class EarthSentinel2Downloader(Downloader):
                 tiles = tiles[:limit]
             quarter_dir = self.out_dir / quarter
             quarter_dir.mkdir(exist_ok=True)
-            todo = [t for t in tiles if not (quarter_dir / f"{t.name}.tif").exists()]
+            todo = [
+                t
+                for t in tiles
+                if force or not (quarter_dir / f"{t.name}.tif").exists()
+            ]
             logger.info("%s: %d tiles, %d to fetch", quarter, len(tiles), len(todo))
             written = 0
             with ThreadPoolExecutor(WORKERS) as pool:
