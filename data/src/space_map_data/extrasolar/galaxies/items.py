@@ -18,14 +18,21 @@ catalogues give a name. Both compare in one style (`rows.display_name`), so
 
 import logging
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from typing import NamedTuple
 
 import numpy as np
 import pyarrow as pa
 
+from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
-from space_map_data.extrasolar.galaxies.idents import SIMBAD_OID, Idents
+from space_map_data.extrasolar.galaxies.idents import (
+    CLUSTER_FAMILIES,
+    GALAXY_FAMILIES,
+    GROUP_FAMILIES,
+    SIMBAD_OID,
+    Idents,
+)
 from space_map_data.extrasolar.galaxies.sources.rows import (
     display_name,
     is_designation,
@@ -64,6 +71,41 @@ def linked_objects(tables: Sequence[pa.Table]) -> LinkedObjects:
     return LinkedObjects(oids, places[:, 0], places[:, 1])
 
 
+def _objects(
+    names: dict[str, list[str]], idents: Idents
+) -> tuple[dict[str, int], list[str]]:
+    """The oid of each item whose identifiers (`names`, by QID) reach one
+    object, and the items that reach two or more."""
+    qids = list(names)
+    found, both = idents.objects(
+        pa.array([names[qid] for qid in qids], pa.list_(pa.string()))
+    )
+    single = {qid: oid for qid, oid in zip(qids, found.tolist()) if oid}
+    return single, [qid for qid, conflict in zip(qids, both.tolist()) if conflict]
+
+
+def item_qids(
+    items: Sequence[SimbadItem] | None = None,
+    idents: Callable[[Iterable[str], pa.Array], Idents] = Idents.read,
+) -> set[str]:
+    """The items that reach one SIMBAD galaxy, star cluster or group: those
+    that `item_rows` can put on an object, whatever the catalogues place. The
+    Wikidata download fetches their entities. Empty before the first download
+    of the list."""
+    if items is None:
+        if not wikidata_simbad.items_path().exists():
+            return set()
+        items = wikidata_simbad.read_items()
+    names: dict[str, list[str]] = defaultdict(list)
+    for item in items:
+        names[item.qid].append(item.simbad)
+    wanted = pa.array([item.simbad for item in items], pa.string())
+    qids: set[str] = set()
+    for families in (GALAXY_FAMILIES, CLUSTER_FAMILIES, GROUP_FAMILIES):
+        qids.update(_objects(names, idents(families, wanted))[0])
+    return qids
+
+
 def item_rows(
     items: Sequence[SimbadItem],
     idents: Idents,
@@ -77,11 +119,7 @@ def item_rows(
     for item in items:
         names[item.qid].append(item.simbad)
         by_qid[item.qid] = item
-    qids = list(names)
-    found, both = idents.objects(
-        pa.array([names[qid] for qid in qids], pa.list_(pa.string()))
-    )
-    two = [qid for qid, conflict in zip(qids, both.tolist()) if conflict]
+    single, two = _objects(names, idents)
     for qid in two:
         logger.warning(
             "Wikidata galaxy item %s: its identifiers %s reach two or more SIMBAD"
@@ -89,7 +127,6 @@ def item_rows(
             qid,
             names[qid],
         )
-    single = {qid: oid for qid, oid in zip(qids, found.tolist()) if oid}
     placed = set(linked.oids.tolist())
     wanted = {
         qid: oid for qid, oid in single.items() if qid not in taken and oid in placed

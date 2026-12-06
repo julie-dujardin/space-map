@@ -4,10 +4,12 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.items import (
     LinkedObjects,
+    item_qids,
     item_rows,
     linked_objects,
 )
@@ -23,6 +25,30 @@ def item(qid: str, simbad: str, articles: int = 1, label: str | None = None):
 def linked(*oids: int) -> LinkedObjects:
     """Objects that rows at (0, 0) link."""
     return LinkedObjects(np.array(oids), np.zeros(len(oids)), np.zeros(len(oids)))
+
+
+class TestItemQids:
+    """The items that the Wikidata download fetches."""
+
+    def test_items_that_reach_one_object(self):
+        items = [
+            item("Q2469", "M 31"),
+            # No catalogue row has to link the object.
+            item("Q7", "M 101"),
+            # Two objects.
+            item("Q5", "LMC"),
+            item("Q5", "M 101"),
+            # No object of the families.
+            item("Q8", "* alf Cen"),
+        ]
+        assert item_qids(items, lambda families, wanted: fake_idents()) == {
+            "Q2469",
+            "Q7",
+        }
+
+    def test_empty_before_the_first_download(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(wikidata_simbad, "OUT_DIR", tmp_path)
+        assert item_qids() == set()
 
 
 class TestItemRows:

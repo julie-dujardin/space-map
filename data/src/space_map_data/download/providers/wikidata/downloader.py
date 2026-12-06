@@ -48,6 +48,7 @@ from space_map_data.export.objects.wikidata_claims import (
     PID_TO_KEY,
     STAR_ENTITY_REF_CLAIMS,
 )
+from space_map_data.extrasolar.galaxies.items import item_qids
 from space_map_data.probes.probe_id import (
     load_mission_qids as load_probe_mission_qids,
 )
@@ -117,14 +118,15 @@ class WikidataDownloader(Downloader):
             nomenclature_qids, nomenclature_dir, limit=limit, fetch_desc="nomenclature"
         )
 
-        # The extrasolar ingest and export link the stars, planets and
-        # galaxies, not the database, so their items come from their own
-        # lists. All keep their entities in stars/, which the Wikipedia and
-        # Commons downloads read.
+        # The extrasolar ingest and export link the stars, planets, galaxies,
+        # star clusters and groups of galaxies, not the database, so their
+        # items come from their own lists. All keep their entities in stars/,
+        # which the Wikipedia and Commons downloads read.
         extrasolar_qids = (
             wikidata_stars.star_qids()
             | wikidata_exoplanets.exoplanet_qids()
             | galaxy_qids()
+            | item_qids()
         )
         stars_dir = self.out_dir / "stars"
         stars_dir.mkdir(exist_ok=True)
