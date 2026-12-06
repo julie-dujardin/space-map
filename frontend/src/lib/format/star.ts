@@ -148,7 +148,15 @@ const CLASS_LABELS: Record<string, () => string> = {
 	'galaxy group': m.galaxy_group_class_group,
 	'galaxy cluster': m.galaxy_group_class_cluster,
 	supercluster: m.galaxy_group_class_supercluster,
-	'galaxy association': m.galaxy_group_class_association
+	'galaxy association': m.galaxy_group_class_association,
+	'planetary nebula': m.nebula_class_planetary_nebula,
+	'supernova remnant': m.nebula_class_supernova_remnant,
+	'H II region': m.nebula_class_h_ii_region,
+	'reflection nebula': m.nebula_class_reflection_nebula,
+	'dark nebula': m.nebula_class_dark_nebula,
+	'molecular cloud': m.nebula_class_molecular_cloud,
+	'Herbig-Haro object': m.nebula_class_herbig_haro_object,
+	nebula: m.nebula_class_nebula
 };
 
 /** The class a Metadata row names, in words. */

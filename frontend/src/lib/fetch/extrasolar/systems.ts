@@ -218,7 +218,8 @@ function words(row: TableRow, list: string): string[] {
 	return (items(row, list) ?? []).flatMap((item) => item.text(`${list}.item`) ?? []);
 }
 
-function citations(row: TableRow, list: string): SystemCitation[] {
+/** The citations of a list column of CITATION items on `row`. */
+export function citations(row: TableRow, list: string): SystemCitation[] {
 	return (items(row, list) ?? []).map((item) => ({
 		source: item.text(`${list}.source`),
 		reference: item.text(`${list}.reference`),

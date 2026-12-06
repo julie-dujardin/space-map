@@ -1280,6 +1280,7 @@ export interface SceneSettings {
 	liteMilkyWayPhoto?: boolean;
 	// (undocumented)
 	maxPartsPerZone: number;
+	nebulaColour?: NebulaColour;
 	// (undocumented)
 	overexposeRings: boolean;
 	pageSky?: PageSky | null;

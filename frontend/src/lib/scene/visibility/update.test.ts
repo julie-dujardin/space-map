@@ -21,7 +21,7 @@ import {
 	virgoRecord
 } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { pointSourceRecord } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
-import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { EXTENDED_SLUG, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import { makeStarBody } from '../focus/star-focus';
 import type { BodyObjects } from '../types';
 import type { ContextManager } from '../state/context-manager.svelte';
@@ -147,6 +147,11 @@ describe('the halo of an extrasolar object', () => {
 		expect(focused(andromedaRecord()).visible).toBe(true);
 		expect(focused(tucanaeRecord()).visible).toBe(true);
 		expect(focused(virgoRecord()).visible).toBe(true);
+	});
+
+	it('does not show on a nebula, which its own label marks', () => {
+		const nebula = { ...pointSourceRecord([]), home: EXTENDED_SLUG };
+		expect(focused(nebula).visible).toBe(false);
 	});
 });
 

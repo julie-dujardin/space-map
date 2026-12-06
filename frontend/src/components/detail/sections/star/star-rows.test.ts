@@ -471,6 +471,69 @@ describe('the metallicity row', () => {
 	});
 });
 
+describe('the identifiers of a nebula', () => {
+	const nebula = (crossIds: [catalogue: string, release: string, id: string][]) =>
+		({
+			id: STAR,
+			metadata: {
+				id: STAR,
+				name: null,
+				nameSource: null,
+				class: 'H II region',
+				classSource: null,
+				crossIds: crossIds.map(([catalogue, release, catalogueId]) => ({
+					catalogue,
+					release,
+					catalogueId
+				})),
+				mask: 1024,
+				system: null,
+				families: 0n,
+				familiesEstimated: 0n,
+				radius: null,
+				spectralType: null,
+				object: false,
+				aliasTarget: null,
+				parent: null
+			},
+			rows: new Map(),
+			home: null,
+			credits: []
+		}) as ExtrasolarRecord;
+
+	it('writes each id as the literature does, under its catalogue', () => {
+		const record = nebula([
+			['green', '2024', 'G184.6-05.8'],
+			['hash', 'v163', '8'],
+			['ldn', '1962', '1622'],
+			['sh2', '1959', '276'],
+			['simbad', 'oid', '42'],
+			['barnard', '1927', '33']
+		]);
+		expect(starIdentifiers(record).map((r) => [r.label, r.value])).toEqual([
+			['HASH', '8'],
+			['Green', 'G184.6-05.8'],
+			['Sharpless', 'Sh 2-276'],
+			['LDN', 'LDN 1622'],
+			['Barnard', 'B 33']
+		]);
+	});
+
+	it('links SIMBAD by the first id that SIMBAD knows', () => {
+		const simbad = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
+		const href = (ids: [string, string, string][]) => starLinks(nebula(ids))[0]?.href;
+		expect(
+			href([
+				['hash', 'v163', '8'],
+				['green', '2024', 'G184.6-05.8']
+			])
+		).toBe(`${simbad}SNR%20G184.6-05.8`);
+		expect(href([['sh2', '1959', '276']])).toBe(`${simbad}Sh%202-276`);
+		expect(href([['hh', 'reipurth-1999', 'HH 1']])).toBe(`${simbad}HH%201`);
+		expect(href([['wise-hii', 'v3.0', 'G000.003+00.112']])).toBeUndefined();
+	});
+});
+
 describe('the identifiers of the catalogues that join the Point source row', () => {
 	const identifiers = (r: ExtrasolarRecord) =>
 		starIdentifiers(r).map((x) => [x.label, x.value, x.href]);

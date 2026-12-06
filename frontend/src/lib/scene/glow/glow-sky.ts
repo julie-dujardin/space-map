@@ -18,7 +18,8 @@
  * system the skybox is the sky, and it holds none of it, so a map of the
  * emission alone from the Sun draws over the skybox, and the far H II regions
  * (`regions.ts`) draw from the camera on both sides of the join. So the join
- * does not step by them.
+ * does not step by them. The nebulae's sprites and 3D shapes draw past the
+ * join only, as the stars do.
  *
  * Past the join the sky from the Sun shares the glow with the march, by the
  * camera's distance from the Sun (`joinShare`): the sky without its bright
@@ -77,8 +78,9 @@ import {
 import type { CloudBox } from './clouds';
 import type { FarDustEntry } from './far-dust';
 import { GlowMarch, subTexel, type MarchView } from './march';
-import type { MilkyWayGlow, MilkyWayPoint } from './milky-way';
-import { GlowRegions } from './regions';
+import type { MilkyWayGlow, MilkyWayPoint, NebulaGlow } from './milky-way';
+import { GlowRegions, ballSprites, glowBands, type GaussianSet, type Bands } from './regions';
+import type { ShapeDraw } from '#lib/scene/nebulae/shapes.ts';
 
 /** How a device draws the glow. */
 export interface GlowPlan {
@@ -91,6 +93,9 @@ export interface GlowPlan {
 	passes: number;
 	/** Edge of the map of the emission alone at the Sun. */
 	sunSize: number;
+	/** The most Gaussians of the nebulae's 3D shapes drawn at once: their
+	 *  detail stops there. */
+	shapes: number;
 }
 
 /** What the starfield knows of this frame. */
@@ -160,6 +165,7 @@ export interface SkyboxSource {
 const _euler = new Euler();
 const _matrix = new Matrix4();
 const _camera = new Matrix3();
+const _shapeFrame = new Matrix3();
 /** Three's cube background flips x (`flipEnvMap`). */
 const FLIP_X = new Matrix3().set(-1, 0, 0, 0, 1, 0, 0, 0, 1);
 
@@ -196,7 +202,8 @@ export function stepDown(plan: GlowPlan, rung: number): GlowPlan {
 	return {
 		...plan,
 		divisor: plan.divisor * 2,
-		steps: rung >= 2 ? Math.max(Math.round(plan.steps / 2), 8) : plan.steps
+		steps: rung >= 2 ? Math.max(Math.round(plan.steps / 2), 8) : plan.steps,
+		shapes: Math.round(plan.shapes / 2 ** rung)
 	};
 }
 
@@ -230,6 +237,13 @@ export class GlowSky implements MilkyWayGlow {
 	private sunPass = 0;
 	private inside: GlowComposite | null = null;
 	private regions: GlowRegions | null = null;
+	/** The nebulae's sprites, on tree axes, and their bands; null bands are the glow's. */
+	private nebulaSprites: { set: GaussianSet; bands: Bands | null } | null = null;
+	private nebulae: GlowRegions | null = null;
+	private nebulaeStale = false;
+	/** The nebulae's 3D shapes, and their meshes by key. */
+	private shapeDraws: readonly ShapeDraw[] = [];
+	private readonly shapes = new Map<string, { mesh: GlowRegions; draw: ShapeDraw }>();
 	private insideFade = new SwitchFade(false, FADE_MS);
 	private far: { textures: VolumeTextures; entry: FarDustEntry } | null = null;
 	/** The dust's nest that the march reads. */
@@ -274,9 +288,14 @@ export class GlowSky implements MilkyWayGlow {
 	private readonly cubeRays = { axes: new Matrix3(), lens: new Vector4() };
 	/** Gain by the camera's place, this frame. */
 	private placeGain = 1;
+	/** How the nebulae drew in the last frame; null for not at all. */
+	private nebulaDraw: NebulaGlow | null = null;
 	private arms: ArmsTexture | null = null;
 	private fade = new SwitchFade(false, FADE_MS);
 	private readonly sceneToTree = new Matrix4();
+	/** Tree axes to nest axes, and the rows it comes from. */
+	private readonly treeToNest = new Matrix3();
+	private rotation: Mat3Rows | null = null;
 	private readonly buffer = new Vector2();
 	/** The camera on nest axes, this frame. */
 	private at: Vec3 = [0, 0, 0];
@@ -373,9 +392,13 @@ export class GlowSky implements MilkyWayGlow {
 		this.cubeShown = false;
 		this.inside?.dispose();
 		this.regions?.dispose();
+		this.nebulae?.dispose();
+		this.nebulaeStale = true;
+		for (const { mesh } of this.shapes.values()) mesh.dispose();
+		this.shapes.clear();
 		this.screen = null;
 		this.march = this.nest = this.composite = this.cube = this.rays = this.view = null;
-		this.sunEmission = this.inside = this.regions = null;
+		this.sunEmission = this.inside = this.regions = this.nebulae = null;
 	}
 
 	/** Build the march, the targets and the composites again on the data as it
@@ -495,7 +518,12 @@ export class GlowSky implements MilkyWayGlow {
 			this.inside = new GlowComposite(scene, { kind: 'sky', size: plan.sunSize }, this.rays);
 		}
 		if (meta.emission && this.regionRows && parts.regions) {
-			this.regions = new GlowRegions(scene, this.regionRows, meta.emission, this.rays);
+			this.regions = new GlowRegions(
+				scene,
+				ballSprites(this.regionRows),
+				glowBands(meta.emission),
+				this.rays
+			);
 		}
 		const cells = nest.levels.flatMap(({ half, size }) => half.map((h, i) => (2 * h) / size[i]));
 		this.poseShift = POSE_SHIFT_CELLS * Math.min(...cells);
@@ -535,6 +563,9 @@ export class GlowSky implements MilkyWayGlow {
 		}
 		if (load.phase !== 'ready' || !rotation || !plan || !meta) return;
 		this.at = treeToNest(rotation, frame.at);
+		this.setTreeToNest(rotation);
+		if (this.nebulaeStale) this.placeNebulae(meta);
+		this.placeShapes();
 		this.placeGain = placeGain(this.at, meta.model.centre_pc);
 		this.setSceneToTree(frame);
 		this.rays?.set(frame.camera, this.sceneToTree);
@@ -613,6 +644,67 @@ export class GlowSky implements MilkyWayGlow {
 		this.aroundMap.value = this.around.external;
 		// Its cost is not the plan's.
 		this.marchedPose = false;
+	}
+
+	/** The nebulae's sprites, on tree axes, and the bands that light them (null
+	 *  for the glow's own); null for none. */
+	setNebulae(sprites: { set: GaussianSet; bands: Bands | null } | null): void {
+		this.nebulaSprites = sprites;
+		this.nebulaeStale = true;
+	}
+
+	/** The nebulae's 3D shapes to draw from now on. */
+	setShapes(draws: readonly ShapeDraw[]): void {
+		this.shapeDraws = draws;
+	}
+
+	/** Hand the nebulae's sprites to their mesh. */
+	private placeNebulae(meta: GlowMetadata): void {
+		const sprites = this.nebulaSprites;
+		if (!this.rays || !meta.emission) return;
+		this.nebulaeStale = false;
+		if (!sprites || sprites.set.at.length === 0 || !this.parts.regions) {
+			this.nebulae?.dispose();
+			this.nebulae = null;
+			return;
+		}
+		const bands = sprites.bands ?? glowBands(meta.emission);
+		if (this.nebulae) {
+			this.nebulae.set(sprites.set);
+			this.nebulae.setBands(bands);
+		} else {
+			this.nebulae = new GlowRegions(this.scene, sprites.set, bands, this.rays, 'glow-nebulae');
+		}
+		this.nebulae.place(this.treeToNest, [0, 0, 0]);
+	}
+
+	/** A mesh for each shape, made, changed and dropped as the list changes. */
+	private placeShapes(): void {
+		const keep = new Set<string>();
+		for (const draw of this.parts.regions && this.rays ? this.shapeDraws : []) {
+			keep.add(draw.key);
+			const held = this.shapes.get(draw.key);
+			if (!held) {
+				const mesh = new GlowRegions(this.scene, draw.set, draw.bands, this.rays!, 'glow-shape');
+				this.shapes.set(draw.key, { mesh, draw });
+				continue;
+			}
+			if (held.draw.set !== draw.set) held.mesh.set(draw.set);
+			if (held.draw.bands !== draw.bands) held.mesh.setBands(draw.bands);
+			held.draw = draw;
+		}
+		for (const [key, { mesh }] of this.shapes) {
+			if (keep.has(key)) continue;
+			mesh.dispose();
+			this.shapes.delete(key);
+		}
+	}
+
+	private setTreeToNest(rotation: Mat3Rows): void {
+		if (rotation === this.rotation) return;
+		this.rotation = rotation;
+		const [a, b, c] = rotation;
+		this.treeToNest.set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]);
 	}
 
 	/** The rotation only: the transpose of tree to scene. */
@@ -769,6 +861,26 @@ export class GlowSky implements MilkyWayGlow {
 			const pixel = (2 * this.rays.lens.y) / Math.max(frame.heightPx, 1);
 			this.regions.show(this.at, columns, exposure * lookGain(this.at), regions, pixel);
 		} else this.regions?.hide();
+		// The nebulae draw out of the solar system only, with the stars.
+		const pixel = this.rays ? (2 * this.rays.lens.y) / Math.max(frame.heightPx, 1) : 0;
+		const gain = exposure * lookGain(this.at);
+		const drawn = !!(this.rays && columns && this.parts.regions) && share > 0;
+		this.nebulaDraw = drawn ? { gain, shapes: this.plan?.shapes ?? 0 } : null;
+		if (this.nebulae && drawn) {
+			this.nebulae.show(this.at, columns!, gain, share, pixel);
+		} else this.nebulae?.hide();
+		for (const { mesh, draw } of this.shapes.values()) {
+			if (!drawn || draw.share <= 0) {
+				mesh.hide();
+				continue;
+			}
+			mesh.place(
+				_shapeFrame.multiplyMatrices(this.treeToNest, draw.frame),
+				treeToNest(this.rotation!, draw.origin)
+			);
+			// The shape's share scales its light before the curve, as the sprite's.
+			mesh.show(this.at, columns!, gain * draw.share, share, pixel);
+		}
 	}
 
 	/** View to the cube's axes, as three draws the skybox. */
@@ -778,6 +890,10 @@ export class GlowSky implements MilkyWayGlow {
 		_camera.setFromMatrix4(camera.matrixWorld);
 		this.cubeRays.axes.setFromMatrix4(_matrix.makeRotationFromEuler(_euler));
 		this.cubeRays.axes.multiply(FLIP_X).multiply(_camera);
+	}
+
+	nebulaGlow(): NebulaGlow | null {
+		return this.load.phase === 'ready' ? this.nebulaDraw : null;
 	}
 
 	/** The sky from the Sun draws in the glow, so the UI credits it. */

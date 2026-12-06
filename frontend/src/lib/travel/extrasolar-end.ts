@@ -50,6 +50,7 @@ import {
 	placeNodes
 } from '#lib/scene/exoplanets/pair-orbits.ts';
 import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
 import { starMass, starRadiusKm, type StarMass } from '#lib/scene/starfield/record.ts';
 import type {
 	BodyData,
@@ -208,9 +209,9 @@ function muOf(mass: StarMass | null): number | null {
 }
 
 function starEnd(body: PositionedBody, star: StarAnchor): ExtrasolarEnd | null {
-	// A galaxy, a star cluster or a group is no object to fly to: its place is
-	// a point inside it.
-	if (!star.scene || isPlace(star.record)) return null;
+	// A galaxy, a star cluster, a group or a nebula is no object to fly to: its
+	// place is a point inside it.
+	if (!star.scene || isPlace(star.record) || isNebula(star.record)) return null;
 	return {
 		body: body.data,
 		systemId: systemOf(body.data.id),

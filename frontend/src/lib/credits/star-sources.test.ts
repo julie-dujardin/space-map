@@ -692,6 +692,16 @@ describe('referenceCount', () => {
 		];
 		expect(referenceCount(credits, stars)).toBe(3);
 	});
+
+	it('keeps the acknowledgement that a paper credit asks for', () => {
+		const hash = {
+			...credit('paper', 'Parker et al. 2016', 'https://hashpn.space', 'Parker et al. 2016, cited'),
+			attribution: 'This research has made use of the HASH PN database'
+		};
+		const empty = { systems: [], ephemeris_archives: [] };
+		const [row] = referenceRows(empty, 'star_references', [{ ...hash, objects: ['nebula'] }]);
+		expect(row.attribution).toBe(hash.attribution);
+	});
 });
 
 describe('the references of the galaxies', () => {

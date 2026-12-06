@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	Container,
 	ContainerFormatError,
+	KIND_IDS,
 	KIND_NODE,
 	KIND_SPLIT,
 	KIND_TILE,
@@ -166,6 +167,24 @@ describe('Container', () => {
 			expect(read(node, name), name).toEqual(column.values);
 		}
 		expect(Number.isNaN(node.float32('colour')[3])).toBe(true);
+	});
+
+	it('reads a node of the nebula tree and its ID file', async () => {
+		const node = await load('nebula-node.bin.gz');
+		const info = nodeInfo(node);
+		expect(info.minRange).toBe(expected.nebula_node.min_range);
+		expect(info.maxRange).toBe(expected.nebula_node.max_range);
+		expect([...info.childRange]).toEqual(expected.nebula_node.child_range);
+		for (const [name, column] of Object.entries(
+			expected.nebula_node.columns as Record<string, Expected>
+		)) {
+			expect(read(node, name), name).toEqual(column.values);
+		}
+		const ids = await load('nebula-ids.bin.gz');
+		expect(ids.kind).toBe(KIND_IDS);
+		expect([...ids.ids('id')].map(String)).toEqual(expected.nebula_ids.id);
+		const names = ids.strings('name');
+		expect([names.get(0), names.get(1)]).toEqual(expected.nebula_ids.name);
 	});
 
 	it('reads a split table as bits', async () => {

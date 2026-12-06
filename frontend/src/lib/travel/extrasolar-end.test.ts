@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
 import {
+	EXTENDED_SLUG,
 	ExtrasolarLookup,
 	extrasolarLookup,
 	type ExtrasolarRecord,
@@ -12,7 +13,8 @@ import {
 	pointSourceRecord,
 	resolvedSystemRecord,
 	systemRow,
-	tableRow
+	tableRow,
+	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
 import { elementsOffset } from '#lib/math/orbit/offset.ts';
@@ -242,6 +244,30 @@ describe('a star end', () => {
 			expect(place.extrasolar?.scene).not.toBeNull();
 			expect(extrasolarEndOf(place)).toBeNull();
 		}
+	});
+
+	it('is no nebula: its place is a point inside it, not an object to fly to', () => {
+		const galaxy = galaxyRecord();
+		const nebula = makeStarBody(
+			{
+				...galaxy,
+				metadata: { ...galaxy.metadata, class: 'planetary nebula' },
+				rows: new Map([
+					[
+						EXTENDED_SLUG,
+						tableRow(EXTENDED_SLUG, 10, [
+							...valueColumns({ ra: 283.4, dec: 33.03, adopted_distance: 790 }),
+							// The export computes it for every nebula.
+							{ name: 'citations', type: 'list', values: [0] }
+						])
+					]
+				]),
+				home: EXTENDED_SLUG
+			},
+			null
+		);
+		expect(nebula.extrasolar?.scene).not.toBeNull();
+		expect(extrasolarEndOf(nebula)).toBeNull();
 	});
 
 	it('is met, passed or orbited at will between two systems', () => {

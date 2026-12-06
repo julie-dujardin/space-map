@@ -8,6 +8,7 @@ import {
 } from '#lib/time/calendars/index.ts';
 import { getLocale } from '#lib/host.ts';
 import type { PageSky, SceneSettings } from '#lib/scene/settings.svelte.ts';
+import type { NebulaColour } from '#lib/scene/nebulae/colour.ts';
 import type {
 	AtmosphereCalibration,
 	AtmosphereQualityConfig,
@@ -57,6 +58,7 @@ interface SettingValues {
 	constellationCulture: string;
 	pageSky: PageSky | null;
 	clearSky: boolean;
+	nebulaColour: NebulaColour;
 	showAtmospheres: boolean;
 	atmosphereQuality: AtmosphereQualityTier;
 	atmosphereAutoTier: ResolvedAtmosphereTier | null;
@@ -109,6 +111,7 @@ const SETTING_SPEC = {
 	constellationCulture: { default: DEFAULT_SKY_CULTURE, persist: true },
 	pageSky: { default: null, persist: false },
 	clearSky: { default: true, persist: true },
+	nebulaColour: { default: 'narrowband', persist: true },
 	showAtmospheres: { default: true, persist: true },
 	atmosphereQuality: { default: 'auto', persist: true },
 	atmosphereAutoTier: { default: null, persist: true },
@@ -191,6 +194,7 @@ class SettingsState implements SceneSettings, SettingValues {
 	constellationCulture = $state<string>(SETTING_SPEC.constellationCulture.default);
 	pageSky = $state.raw<PageSky | null>(SETTING_SPEC.pageSky.default);
 	clearSky = $state<boolean>(SETTING_SPEC.clearSky.default);
+	nebulaColour = $state<NebulaColour>(SETTING_SPEC.nebulaColour.default);
 	/** Per-body atmospheric-scattering shells (sky glow, sunset limb). */
 	showAtmospheres = $state<boolean>(SETTING_SPEC.showAtmospheres.default);
 	/** Shell quality tier; 'auto' resolves from device capability. */

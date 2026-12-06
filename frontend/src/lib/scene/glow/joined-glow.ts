@@ -13,7 +13,9 @@ import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { LiteGalaxySky } from '#lib/scene/galaxy-lite/lite-sky.ts';
 import type { GlowFrame, GlowSky } from './glow-sky';
-import type { MilkyWayGlow } from './milky-way';
+import type { MilkyWayGlow, NebulaGlow } from './milky-way';
+import type { Bands, GaussianSet } from './regions';
+import type { ShapeDraw } from '#lib/scene/nebulae/shapes.ts';
 
 /** Distances (pc) from the Galactic centre over which the light Galaxy
  *  takes the glow's share from the volume glow. Outside the disc it draws
@@ -63,6 +65,19 @@ export class JoinedGlow implements MilkyWayGlow {
 	/** A black hole lenses the glow that carries most of the light. */
 	lensed(past: number): DrawnSky | null {
 		return this.liteShare > 0.5 ? this.lite.lensed() : this.volume.lensed(past);
+	}
+
+	/** The volume glow draws the nebulae; the light one has none. */
+	setNebulae(sprites: { set: GaussianSet; bands: Bands | null } | null): void {
+		this.volume.setNebulae(sprites);
+	}
+
+	setShapes(draws: readonly ShapeDraw[]): void {
+		this.volume.setShapes(draws);
+	}
+
+	nebulaGlow(): NebulaGlow | null {
+		return this.volume.nebulaGlow();
 	}
 
 	get outside(): number {

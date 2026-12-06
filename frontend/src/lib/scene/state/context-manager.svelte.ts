@@ -80,6 +80,8 @@ export class ContextManager {
 
 	loading = $state(true);
 	error = $state<string | null>(null);
+	/** Nebula light that follows the colour mode shows: the map offers the modes. */
+	nebulaColoursShown = $state(false);
 
 	/** Set by MapPage; fired when data looks stale mid-session so it can prompt a reload. */
 	onDataStale: (() => void) | null = null;

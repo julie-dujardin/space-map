@@ -88,7 +88,9 @@ export class PointerInteraction {
 		/** The stars as the pick pass draws them; empty while none draw. */
 		private readonly getStars: () => PickDraw[],
 		/** Takes a star's pick-id; false when it names no star. */
-		private readonly onStarPick: (pickId: number) => boolean
+		private readonly onStarPick: (pickId: number) => boolean,
+		/** Takes a click in canvas pixels for the nebulae; false when none is there. */
+		private readonly onNebulaPick: (x: number, y: number, radiusPx: number) => boolean = () => false
 	) {}
 
 	attach(): void {
@@ -210,6 +212,11 @@ export class PointerInteraction {
 			if (!this.isDotVisible(c.ndcX, c.ndcY, Infinity)) continue;
 			if (this.onStarPick(c.pickId)) return;
 		}
+		// A nebula is behind its stars: it takes what they leave.
+		if (!this.isDotVisible(this.pointer.x, this.pointer.y, Infinity)) return;
+		const x = e.clientX - rect.left;
+		const y = e.clientY - rect.top;
+		this.onNebulaPick(x, y, pickRadiusPx(e.pointerType) / 2);
 	}
 
 	/** Nearer of two point-cloud candidates: smaller cursor distance wins, depth

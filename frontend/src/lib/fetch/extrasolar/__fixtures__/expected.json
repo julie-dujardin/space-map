@@ -140,6 +140,53 @@
 			}
 		}
 	},
+	"nebula_node": {
+		"min_range": 8.0,
+		"max_range": 25.0,
+		"child_range": [0.0, 0.0, 0.0, 0.0, 6.5, 0.0, 0.0, 0.0],
+		"columns": {
+			"x": {
+				"type": "float32",
+				"values": [0.5, -1.0]
+			},
+			"y": {
+				"type": "float32",
+				"values": [-0.25, 2.0]
+			},
+			"z": {
+				"type": "float32",
+				"values": [7.0, 0.0]
+			},
+			"range": {
+				"type": "float32",
+				"values": [25.0, 8.0]
+			},
+			"mag": {
+				"type": "float32",
+				"values": [-1.5, null]
+			},
+			"class": {
+				"type": "uint8",
+				"values": [4, 8]
+			},
+			"size": {
+				"type": "float32",
+				"values": [0.10000000149011612, null]
+			},
+			"minor": {
+				"type": "float32",
+				"values": [0.07500000298023224, null]
+			},
+			"angle": {
+				"type": "float32",
+				"values": [60.0, null]
+			}
+		}
+	},
+	"nebula_ids": {
+		"id": ["1099511627779", "1099511627785"],
+		"name": ["Ring Nebula", null]
+	},
 	"split": [true, false, false, true, false, true, true, false, true, false, false],
 	"shape": {
 		"shape_range": 40.5,

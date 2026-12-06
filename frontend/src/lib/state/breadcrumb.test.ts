@@ -31,7 +31,7 @@ import { ObjectType } from '#lib/types/objects.ts';
 import type { Focusable } from './focusable';
 import { ALPHA_CEN } from '#lib/scene/exoplanets/__fixtures__/system.ts';
 import { GALAXY, galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
-import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { EXTENDED_SLUG, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	ANDROMEDA,
 	VIRGO,
@@ -288,6 +288,52 @@ describe('parentCrumb: the stars of a star system', () => {
 
 	it('has no crumb while the name of its root loads, not the galaxy for a moment', () => {
 		expect(parentCrumb(toliman, undefined, null, null, null, undefined, MILKY_WAY)).toBeNull();
+	});
+});
+
+describe('parentCrumb: a nebula', () => {
+	const nebula = (parent: number | null): Focusable => {
+		const record = galaxyRecord();
+		return starFocusable({
+			...record,
+			metadata: { ...record.metadata, class: 'H II region', parent },
+			rows: new Map(),
+			home: EXTENDED_SLUG
+		});
+	};
+	const LMC = {
+		id: 31,
+		name: 'Grand Nuage de Magellan',
+		urlName: 'Grand Nuage de Magellan',
+		home: false
+	};
+
+	it('climbs to its galaxy where that is not the Sun’s, once its name loads', () => {
+		const crumb = parentCrumb(
+			nebula(LMC.id),
+			undefined,
+			null,
+			null,
+			null,
+			undefined,
+			MILKY_WAY,
+			LMC
+		);
+		expect(crumb).toEqual({
+			label: 'Grand Nuage de Magellan',
+			target: { kind: 'focus', id: 'x-31', name: 'Grand Nuage de Magellan' }
+		});
+		expect(
+			parentCrumb(nebula(LMC.id), undefined, null, null, null, undefined, MILKY_WAY, null)
+		).toBeNull();
+	});
+
+	it('climbs to the galaxy of the Sun where that is its parent, or it has none', () => {
+		for (const parent of [GALAXY, null]) {
+			expect(
+				parentCrumb(nebula(parent), undefined, null, null, null, undefined, MILKY_WAY)
+			).toEqual(galaxyCrumb);
+		}
 	});
 });
 

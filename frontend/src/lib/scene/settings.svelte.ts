@@ -1,5 +1,6 @@
 import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
 import type { MapLayerId } from '#lib/scene/layers.ts';
+import type { NebulaColour } from '#lib/scene/nebulae/colour.ts';
 import type {
 	AtmosphereCalibration,
 	AtmosphereQualityConfig,
@@ -40,6 +41,9 @@ export interface SceneSettings {
 	/** The constellation layer hides the asteroids, comets and probes, and the
 	 *  cloud of Earth satellites, which bury its faint figures. */
 	clearSky?: boolean;
+	/** The colour of the nebulae's light: a fixed colour per line, or each
+	 *  line's own. */
+	nebulaColour?: NebulaColour;
 	showAtmospheres: boolean;
 	atmosphereQuality: AtmosphereQualityTier;
 	atmosphereAutoTier: ResolvedAtmosphereTier | null;
@@ -121,6 +125,7 @@ export function defaultSceneSettings(): SceneSettings {
 		constellationCulture: DEFAULT_SKY_CULTURE,
 		pageSky: null,
 		clearSky: true,
+		nebulaColour: 'narrowband',
 		showAtmospheres: true,
 		atmosphereQuality: 'auto',
 		atmosphereAutoTier: null,

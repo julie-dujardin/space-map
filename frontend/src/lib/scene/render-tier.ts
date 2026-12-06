@@ -115,7 +115,7 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starBytes: 160 * MB,
 		starFetches: 4,
 		dust: { mode: 'map', nest: 'low', passes: 4 },
-		glow: { tier: 'low', divisor: 4, steps: 32, passes: 4, sunSize: 256 },
+		glow: { tier: 'low', divisor: 4, steps: 32, passes: 4, sunSize: 256, shapes: 16_000 },
 		lite: { size: 1024, disc: 40, bulge: 20, volume: 32, divisor: 3 },
 		blackHoleSecondImages: true,
 		blackHoleDiskOrders: 2
@@ -138,7 +138,7 @@ export const RENDER_TIER_PRESETS: Record<RenderTier, RenderTierPreset> = {
 		starBytes: 400 * MB,
 		starFetches: 6,
 		dust: { mode: 'map', nest: 'high', passes: 8 },
-		glow: { tier: 'high', divisor: 2, steps: 192, passes: 8, sunSize: 512 },
+		glow: { tier: 'high', divisor: 2, steps: 192, passes: 8, sunSize: 512, shapes: 64_000 },
 		lite: { size: 2048, disc: 64, bulge: 32, volume: 48, divisor: 2 },
 		blackHoleSecondImages: true,
 		blackHoleDiskOrders: 2

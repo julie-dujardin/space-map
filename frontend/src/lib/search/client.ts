@@ -353,14 +353,15 @@ export async function search(
  * Leaves out the objects of the extrasolar catalogue by type: a planet host
  * and a star system take the type of their class, so pulsars, magnetars, brown
  * dwarfs, binary and multiple stars and black holes go too, and so do galaxies,
- * star clusters and groups of galaxies. The Sun is the one star with an orbit
- * the kernel can read. It uses only attributes that every deployed index can
- * filter on; `object.extrasolar` is not one, and only planet hosts carry it.
+ * star clusters, groups of galaxies and nebulae. The Sun is the one star with
+ * an orbit the kernel can read. It uses only attributes that every deployed
+ * index can filter on; `object.extrasolar` is not one, and only planet hosts
+ * carry it.
  */
-const NOT_EXTRASOLAR = `(object.type NOT IN ["star", "pulsar", "binary_pulsar", "magnetar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy", "star_cluster", "galaxy_group"] OR object.id = "${SUN_ID}")`;
+const NOT_EXTRASOLAR = `(object.type NOT IN ["star", "pulsar", "binary_pulsar", "magnetar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy", "star_cluster", "galaxy_group", "nebula"] OR object.id = "${SUN_ID}")`;
 
-/** A galaxy, a star cluster or a group of galaxies is no end of a trip. */
-const NOT_PLACE = 'object.type NOT IN ["galaxy", "star_cluster", "galaxy_group"]';
+/** A galaxy, a star cluster, a group of galaxies or a nebula is no end of a trip. */
+const NOT_PLACE = 'object.type NOT IN ["galaxy", "star_cluster", "galaxy_group", "nebula"]';
 
 /**
  * Everywhere a trip can start or end, for the planner's endpoint pickers.

@@ -82,6 +82,8 @@ export interface Reference {
 	url: string;
 	contribution: string;
 	license?: string;
+	/** The acknowledgement the work asks for. */
+	attribution?: string;
 }
 
 /** Wire field names of the reference bundles, as `export/credits.py` writes them. */

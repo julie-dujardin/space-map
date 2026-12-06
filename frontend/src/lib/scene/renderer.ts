@@ -79,6 +79,10 @@ import { pixelAngle } from './starfield/lens';
 import { StarfieldSystem } from './starfield/starfield';
 import { deflectionFormat } from './black-hole/deflection-table';
 import { BlackHoleLayer } from './black-hole/layer';
+import { NebulaLayer } from './nebulae/nebulae';
+import { NEBULA_TREES, NebulaTree } from './nebulae/tree';
+import { ShapeLayer } from './nebulae/shapes';
+import type { NebulaColour } from './nebulae/colour';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { ExoplanetSystems } from '#lib/scene/exoplanets/systems.ts';
 import { systemShown } from './visibility/system-fade';
@@ -318,6 +322,8 @@ export class SceneRenderer {
 	readonly starfield: StarfieldSystem;
 	private readonly blackHole: BlackHoleLayer;
 	private readonly constellations: ConstellationSystem;
+	private readonly nebulae: NebulaLayer;
+	private readonly nebulaShapes: ShapeLayer;
 	/** The planetary system of another star that draws. */
 	private readonly exoplanetSystems: ExoplanetSystems;
 	private systemData!: SystemDataLoader;
@@ -692,6 +698,17 @@ export class SceneRenderer {
 			(direction, instant) => this.aimAt(direction, instant),
 			() => this.focus.camOriginWorld !== null
 		);
+		this.nebulaShapes = new ShapeLayer(this.invalidate);
+		this.nebulae = new NebulaLayer(
+			ctx,
+			this.scene,
+			SceneRenderer.MAP_LAYER,
+			canvas,
+			NEBULA_TREES.map((name) => new NebulaTree(name, () => starBudget().bytes, this.invalidate)),
+			this.nebulaShapes,
+			() => this.starfield.glow,
+			(id) => this.extrasolarSelectable() && this.pickExtrasolar(id)
+		);
 
 		// OrbitControls — target always at origin
 		this.controls = new LookOrbitControls(
@@ -860,13 +877,13 @@ export class SceneRenderer {
 			this.gpuPick,
 			() => [...this.pointClouds.asteroids().values(), ...this.pointClouds.spacecraft().values()],
 			this.pointClouds.pickRegistry,
-			// Inside another star's planetary system the other stars are its sky,
-			// as the skybox is in the solar system: they take no clicks.
-			() =>
-				this.starSelectEnabled && this.bodySelectEnabled && this.ctx.visibility.insideShare === 0
-					? this.starfield.pickDraws()
-					: [],
-			(pickId) => this.pickStar(pickId)
+			() => (this.extrasolarSelectable() ? this.starfield.pickDraws() : []),
+			(pickId) => {
+				const star = this.starfield.pickedStar(pickId);
+				return this.pickExtrasolar(star && this.starfield.starId(star));
+			},
+			(x, y, radiusPx) =>
+				this.extrasolarSelectable() && this.pickExtrasolar(this.nebulae.pick(x, y, radiusPx))
 		);
 		this.pointerInteraction.attach();
 
@@ -1649,6 +1666,15 @@ export class SceneRenderer {
 			atmoState.skyboxIntensity,
 			nowMs,
 			this.viewportH
+		);
+		// Inside another star's system the stars are its sky, with no names.
+		this.nebulae.update(
+			this.camera,
+			this.focus.focusTruePos,
+			atmoState.skyboxIntensity * this.starfield.share() * (1 - this.ctx.visibility.insideShare),
+			this.viewportH,
+			this.extrasolarSelectable(),
+			nowMs
 		);
 		this.updateSky(atmoState.skyboxIntensity);
 		if (sunBo?.starPoint) {
@@ -2491,27 +2517,35 @@ export class SceneRenderer {
 		this.focusController.handleFocus(body);
 	};
 
+	/** Whether a click may take a star or a nebula. Inside another star's
+	 *  planetary system the other stars are its sky, as the skybox is in the
+	 *  solar system: they take no clicks. */
+	private extrasolarSelectable(): boolean {
+		return (
+			this.starSelectEnabled && this.bodySelectEnabled && this.ctx.visibility.insideShare === 0
+		);
+	}
+
 	/**
-	 * A click on a star. The node's ID file gives its ID, and the lookup that
-	 * a link to it uses gives its body. Then it is a picked body like a dot. A
-	 * later pick or any change of focus before the loads end drops it. False
-	 * when `pickId` names no star.
+	 * A click on a star or a nebula, with the ID that its node's ID file
+	 * gives. The lookup that a link to it uses gives its body. Then it is a
+	 * picked body like a dot. A later pick or any change of focus before the
+	 * loads end drops it. False for none.
 	 */
-	private pickStar(pickId: number): boolean {
-		const star = this.starfield.pickedStar(pickId);
-		if (!star) return false;
+	private pickExtrasolar(id: Promise<number> | null): boolean {
+		if (!id) return false;
 		const serial = ++this.pickSerial;
 		const focusChanges = this.focusController.focusChanges;
 		const current = (): boolean =>
 			serial === this.pickSerial && focusChanges === this.focusController.focusChanges;
 		void (async () => {
-			const objectId = extrasolarObjectId(await this.starfield.starId(star));
+			const objectId = extrasolarObjectId(await id);
 			if (!current()) return;
 			await this.ctx.ensureBody(objectId, jdToDate(this.clock.jd));
 			const body = this.ctx.getBody(objectId);
 			if (!body) throw new Error(`no record for ${objectId}`);
 			if (current()) this.pickBody(body);
-		})().catch((err: unknown) => console.warn('[starfield] the picked star did not load:', err));
+		})().catch((err: unknown) => console.warn('[extrasolar] the picked object did not load:', err));
 		return true;
 	}
 
@@ -3477,6 +3511,11 @@ export class SceneRenderer {
 		this.haloDebug.setVisible(visible);
 	}
 
+	/** The colour of the nebulae's light: narrowband or true. */
+	setNebulaColour(mode: NebulaColour): void {
+		this.nebulaShapes.setColour(mode);
+	}
+
 	/**
 	 * The Milky Way's renderer: the volume glow joined to the light Galaxy
 	 * where the tier holds the volume and the dust is in, else the light
@@ -3595,7 +3634,9 @@ export class SceneRenderer {
 		if (this.ctx.bodies.minorStreaming) out.push('minor bodies');
 		if (this.pointClouds.hasPendingSceneAdds()) out.push('point clouds');
 		if (this.starfield.loadingData()) out.push('stars');
+		if (this.nebulae.busy()) out.push('nebulae');
 		if (this.skyLoading) out.push('sky');
+		if (this.nebulaShapes.busy()) out.push('nebula shapes');
 		for (const bo of this.bodyObjects.values()) {
 			if (bo.group.visible && bodyLoading(bo)) out.push(bo.body.data.id);
 		}
@@ -3719,6 +3760,7 @@ export class SceneRenderer {
 		this.blackHole.dispose();
 		this.starfield.dispose();
 		this.constellations.dispose();
+		this.nebulae.dispose();
 		// renderer.dispose() frees only its own caches, not our geometries/
 		// materials/textures. Env maps aren't scene children — dispose explicitly.
 		this.disposeScene(this.scene);

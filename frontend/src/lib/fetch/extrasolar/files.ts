@@ -87,6 +87,8 @@ export interface ExtrasolarTree {
 export type CreditKind = 'catalogue' | 'paper';
 
 export interface ExtrasolarCredit {
+	/** A nebula catalogue's value in the `*_source` columns of Extended. */
+	key?: string;
 	name: string;
 	kind: CreditKind;
 	organisation: string;
@@ -179,6 +181,20 @@ export interface ExtrasolarMetadata {
 	planets?: ExtrasolarPlanets;
 	/** Absent when the export has no matched sky cultures. */
 	skycultures?: ExtrasolarSkyCultures;
+	/** The 3D shapes of the nebulae; absent when the export has none. */
+	shapes?: ExtrasolarShapes;
+}
+
+/** The `shapes` section: where the files are, which nebula has which, and the
+ *  lines that light the shapes and the sprites. */
+export interface ExtrasolarShapes {
+	token: string;
+	path: string;
+	distribution?: string;
+	index?: { id: number; file: string }[];
+	lines?: Record<string, { display_per_cgs: number; rgb: [number, number, number]; k: number }>;
+	/** The lines of a nebula row's light, as energy over H-alpha. */
+	sprite_lines?: Record<string, number>;
 }
 
 /** A file whose header token is not the one `metadata.json` lists. */
@@ -270,10 +286,15 @@ export function onExtrasolarStale(listener: () => void): () => void {
 	return () => staleListeners.delete(listener);
 }
 
-function reportStale(): void {
-	if (staleReported) return;
-	staleReported = true;
-	for (const listener of staleListeners) listener();
+/** Throw {@link ExtrasolarStaleError} when a file's token is not the one that
+ *  `metadata.json` lists, and tell the listeners once. */
+export function checkExtrasolarToken(path: string, found: string, wanted: string): void {
+	if (found === wanted) return;
+	if (!staleReported) {
+		staleReported = true;
+		for (const listener of staleListeners) listener();
+	}
+	throw new ExtrasolarStaleError(path, found, wanted);
 }
 
 export interface ExtrasolarFetchOptions {
@@ -298,10 +319,7 @@ export async function fetchExtrasolarFile(
 	if (!res.ok) throw new ExtrasolarStatusError(url, res.status);
 	// The server sends no Content-Encoding. The payload is decoded here, into its own buffer.
 	const container = new Container(await gunzip(res).arrayBuffer());
-	if (container.token !== token) {
-		reportStale();
-		throw new ExtrasolarStaleError(path, container.token, token);
-	}
+	checkExtrasolarToken(path, container.token, token);
 	return container;
 }
 
@@ -318,9 +336,6 @@ export async function fetchExtrasolarJson<T extends { token: string }>(
 	const res = await fetchWithTimeout(url, { signal: options.signal, priority: options.priority });
 	if (!res.ok) throw new ExtrasolarStatusError(url, res.status);
 	const value = await gunzipJson<T>(res);
-	if (value.token !== token) {
-		reportStale();
-		throw new ExtrasolarStaleError(path, value.token, token);
-	}
+	checkExtrasolarToken(path, value.token, token);
 	return value;
 }

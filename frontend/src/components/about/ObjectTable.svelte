@@ -57,6 +57,7 @@
 		galaxy: m.about_data_kind_galaxies,
 		star_cluster: m.about_data_kind_star_clusters,
 		galaxy_group: m.about_data_kind_galaxy_groups,
+		nebula: m.about_data_kind_nebulae,
 		star: () => ucfirst(m.search_cat_star()),
 		star_system: m.about_data_kind_star_systems,
 		barycenter: () => ucfirst(m.search_cat_barycenter())

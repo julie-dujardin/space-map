@@ -182,8 +182,8 @@ describe('endpoint search', () => {
 			limit: 5,
 			locales: ['en'],
 			filter:
-				'kind != "group" AND object.type NOT IN ["galaxy", "star_cluster", "galaxy_group"] AND kind != "planet" AND ' +
-				'(object.type NOT IN ["star", "pulsar", "binary_pulsar", "magnetar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy", "star_cluster", "galaxy_group"] OR object.id = "naif-10")'
+				'kind != "group" AND object.type NOT IN ["galaxy", "star_cluster", "galaxy_group", "nebula"] AND kind != "planet" AND ' +
+				'(object.type NOT IN ["star", "pulsar", "binary_pulsar", "magnetar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy", "star_cluster", "galaxy_group", "nebula"] OR object.id = "naif-10")'
 		});
 		expect(hits.map((h) => h.id)).toEqual(['naif-10']);
 	});
@@ -199,11 +199,12 @@ describe('endpoint search', () => {
 
 		const hits = await searchEndpoints('Centauri', 'en', 5);
 
-		// A galaxy is no end of a trip, where the host serves it too.
+		// A galaxy or a nebula is no end of a trip, where the host serves it too.
 		expect(search).toHaveBeenLastCalledWith('Centauri', {
 			limit: 5,
 			locales: ['en'],
-			filter: 'kind != "group" AND object.type NOT IN ["galaxy", "star_cluster", "galaxy_group"]'
+			filter:
+				'kind != "group" AND object.type NOT IN ["galaxy", "star_cluster", "galaxy_group", "nebula"]'
 		});
 		expect(hits.map((h) => [h.kind, h.id])).toEqual([
 			['object', 'naif-10'],

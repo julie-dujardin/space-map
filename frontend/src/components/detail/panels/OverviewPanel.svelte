@@ -54,6 +54,7 @@
 	import { groupSections, groupStats } from '../sections/group/group-rows';
 	import Section from '../sections/kit/Section.svelte';
 	import PaginatedMemberList from '../members/PaginatedMemberList.svelte';
+	import { nebulaCredits, nebulaSections, nebulaStats } from '../sections/nebula/nebula-rows';
 	import PlanetSections from '../sections/planet/PlanetSections.svelte';
 	import {
 		planetAliases,
@@ -86,6 +87,13 @@
 	} from '#lib/fetch/extrasolar/galaxies.ts';
 	import { fetchAboutData } from '#lib/about/data-payload.ts';
 	import { planetCatalogue, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+	import {
+		fetchShapeHeader,
+		isNebula,
+		linkedNames,
+		nebulaRow,
+		type ShapeInfo
+	} from '#lib/fetch/extrasolar/nebulae.ts';
 	import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
 	import {
 		radiusPaperPoint,
@@ -188,6 +196,53 @@
 	// A galaxy, a cluster or a group of galaxies: its catalogue rows, not a star's.
 	let place = $derived(!!star && isPlace(star));
 	let placeMembers = $derived(star && place ? memberIds(star) : []);
+	// A nebula's home row is its Extended row. Its links name other objects,
+	// and its 3D shape says in its own file what it rests on.
+	let isNebulaPage = $derived(!!star && isNebula(star));
+	let nebula = $derived(star ? nebulaRow(star) : null);
+	// "Part of the Milky Way" says nothing, so the Sun's galaxy is no parent here.
+	let nebulaParent = $derived.by(() => {
+		const parent = isNebulaPage ? (star?.metadata.parent ?? null) : null;
+		return exportMeta && parent !== exportMeta.home_galaxy ? parent : null;
+	});
+	let nebulaNames = $state.raw<ReadonlyMap<number, string>>(new Map());
+	let shapeInfo = $state.raw<ShapeInfo | null>(null);
+	$effect(() => {
+		const linked = nebula
+			? [
+					nebula.centralStar,
+					nebula.pulsar,
+					nebula.illuminatingStar,
+					nebula.ionisingCluster,
+					nebulaParent,
+					...nebula.parts
+				].filter((id) => id !== null)
+			: [];
+		nebulaNames = new Map();
+		if (linked.length === 0) return;
+		let current = true;
+		untrack(() => linkedNames(linked)).then((names) => {
+			if (current) nebulaNames = names;
+		});
+		return () => {
+			current = false;
+		};
+	});
+	$effect(() => {
+		const file = nebula?.shape?.file ?? null;
+		shapeInfo = null;
+		if (!file) return;
+		let current = true;
+		untrack(() => fetchShapeHeader(file)).then(
+			(info) => {
+				if (current) shapeInfo = info;
+			},
+			(e: unknown) => console.warn(`[nebula] no header of shape ${file}:`, e)
+		);
+		return () => {
+			current = false;
+		};
+	});
 
 	// A star's system file lists its planets. The export metadata names the
 	// catalogues behind a planet and behind the charts of the Planets page, and
@@ -219,6 +274,7 @@
 		if (isGalaxyPage) return galaxyStats(galaxy, data?.global ?? null, isHomeGalaxy);
 		if (isCluster(star)) return clusterStats(cluster);
 		if (isGalaxyGroup(star)) return groupStats(galaxyGroup);
+		if (isNebulaPage) return nebulaStats(nebula);
 		return systemRow ? systemStats(star, systemRow, planetCount) : starStats(star);
 	});
 	let starPanelSections = $derived.by(() => {
@@ -233,6 +289,7 @@
 		}
 		if (isCluster(star)) return clusterSections(cluster);
 		if (isGalaxyGroup(star)) return groupSections(galaxyGroup);
+		if (isNebulaPage) return nebulaSections(nebula, nebulaParent, nebulaNames, shapeInfo);
 		return systemRow
 			? systemSections(star, systemRow, system)
 			: starSections(star, { structure: starStructure });
@@ -261,7 +318,7 @@
 		};
 	});
 	$effect(() => {
-		const wanted = [!!planet, cat.planets, isGalaxyPage].some(Boolean);
+		const wanted = [!!planet, cat.planets, isGalaxyPage, isNebulaPage].some(Boolean);
 		exportMeta = null;
 		if (!wanted) return;
 		let current = true;
@@ -381,6 +438,8 @@
 		if (star && place) {
 			const works = isGalaxyPage ? galaxyWorks(galaxy, data?.global ?? null, isHomeGalaxy) : [];
 			out.push(...galaxyCredits(star, works));
+		} else if (star && isNebulaPage) {
+			out.push(...nebulaCredits(nebula, star.credits, shapeInfo));
 		} else if (star) {
 			const nodes = system ? [...system.nodes.values()] : citedNodes;
 			const measured = systemRow?.star

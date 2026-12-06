@@ -326,6 +326,15 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		return placeGain(treeToNest(this.rotation, at), CENTRE);
 	}
 
+	/** The light galaxy draws no sprites and no shapes. */
+	setNebulae(): void {}
+
+	setShapes(): void {}
+
+	nebulaGlow(): null {
+		return null;
+	}
+
 	busy(): boolean {
 		const { phase } = this.load;
 		return phase === 'uploading' || this.fade.fading || !!this.starless?.loading;

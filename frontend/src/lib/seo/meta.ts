@@ -71,6 +71,7 @@ import type { SkyCultureFile } from '#lib/fetch/extrasolar/skycultures.ts';
 import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 import { ExtrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
 import { PlanetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
 
 /** Localized shapes share this description source (object + group bundles).
@@ -932,6 +933,10 @@ function galaxyDescription(name: string): string {
 	return m.seo_galaxy_description({ name });
 }
 
+function nebulaDescription(name: string): string {
+	return m.seo_nebula_description({ name });
+}
+
 /** Where an alias goes: the live page, with the query of the request. */
 function aliasPage(href: string, url: URL): ExtrasolarPage {
 	const to = new URL(href);
@@ -956,7 +961,11 @@ export async function loadStarSeo(idText: string, url: URL): Promise<ExtrasolarP
 	const meta = await entryMeta(
 		metadata.object ? fileId : null,
 		metadata.name ?? '',
-		isGalaxy(found.record) ? galaxyDescription : starDescription,
+		isGalaxy(found.record)
+			? galaxyDescription
+			: isNebula(found.record)
+				? nebulaDescription
+				: starDescription,
 		url
 	);
 	return {

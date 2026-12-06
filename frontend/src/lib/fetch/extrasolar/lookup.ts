@@ -59,8 +59,9 @@ export interface MetadataRow {
 	mask: number;
 	/** The root of the ID's star system; null for a root and for an ID in no system. */
 	system: number | null;
-	/** The next place up in the tree of galaxies and clusters: a satellite's
-	 *  host, a galaxy's group, a star's cluster. Null at the top. */
+	/** The next place up in the tree of galaxies, clusters and nebulae: a
+	 *  satellite's host, a galaxy's group, a star's cluster, a part's whole
+	 *  nebula. Null at the top. */
 	parent: number | null;
 	/** The published star families: bit n is entry n of `families` in
 	 *  `metadata.json`. 0 where the tile has no such column. */
@@ -445,15 +446,20 @@ export function memberIds(record: ExtrasolarRecord): number[] {
 	return Array.from(home.container.ids('members.item').subarray(span[0], span[1]));
 }
 
+/** The home table of a nebula. */
+export const EXTENDED_SLUG = 'extended';
+
 /** The ID of the primary point of a star system node. A point that holds
  *  several stars is its own primary. Null for an ID that is not a node. */
 export function systemPrimary(record: ExtrasolarRecord): number | null {
 	return record.rows.get(SYSTEM_SLUG)?.number('primary') ?? null;
 }
 
-/** Whether the record places the object in 3D. */
+/** Whether the record places the object in 3D. A nebula is at its adopted
+ *  distance (`nebulae.ts`). */
 export function hasDistance(record: ExtrasolarRecord): boolean {
 	const home = homeRow(record);
+	if (record.home === EXTENDED_SLUG) return home?.number('adopted_distance') != null;
 	return home !== null && starDistance(home, astrometricOrbit(record)) !== null;
 }
 

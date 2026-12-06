@@ -649,6 +649,20 @@ export function planetCatalogueCredits(credits: readonly ExtrasolarCredit[]): St
 	);
 }
 
+/** The export's credits of the catalogues that `sources` name, each once: a
+ *  nebula catalogue by the key of its credit, then any other `*_source` value
+ *  by its page. */
+export function sourceCredits(
+	sources: readonly (string | null)[],
+	credits: readonly ExtrasolarCredit[]
+): StarCredit[] {
+	const keyed = credits.filter((credit) => credit.key && sources.includes(credit.key));
+	return [
+		...keyed.map(starCredit),
+		...creditsOf(new Set(sources.map((source) => SOURCE_PAGES[source ?? ''])), credits)
+	];
+}
+
 /** The export's credits of these pages, in the order of CREDIT_PAGES. */
 function creditsOf(
 	pages: ReadonlySet<CreditPage | undefined>,
@@ -681,7 +695,7 @@ function findCredit(
 	return credits.find((credit) => credit.source.includes(page));
 }
 
-function starCredit(credit: ExtrasolarCredit): StarCredit {
+export function starCredit(credit: ExtrasolarCredit): StarCredit {
 	const note = credit.license ? `${credit.organisation} · ${credit.license}` : credit.organisation;
 	return { key: credit.source, label: credit.name, url: credit.source, note };
 }
@@ -709,7 +723,8 @@ function catalogueReferences(
 							title: credit.citation,
 							url: credit.source,
 							contribution: credit.name,
-							license: credit.license
+							license: credit.license,
+							attribution: credit.attribution
 						}
 					]
 				: []

@@ -217,10 +217,15 @@ vi.mock('./emission', async (importActual) => ({
 }));
 
 vi.mock('./regions', () => ({
+	ballSprites: (rows: unknown) => rows,
+	glowBands: () => ({ colour: [], k: [], observed: [] }),
 	GlowRegions: class {
 		constructor() {
 			gl.live.add(this);
 		}
+		set() {}
+		setBands() {}
+		place() {}
 		show(...args: unknown[]) {
 			gl.regions.push(args[3] as number);
 		}
@@ -259,7 +264,14 @@ const META = {
 	distribution: 'open',
 	model: { centre_pc: CENTRE }
 };
-const PLAN: GlowPlan = { tier: 'high', divisor: 2, steps: 32, passes: 4, sunSize: 64 };
+const PLAN: GlowPlan = {
+	tier: 'high',
+	divisor: 2,
+	steps: 32,
+	passes: 4,
+	sunSize: 64,
+	shapes: 1000
+};
 /** The finest cell of the fake nest is 2 pc. */
 const nest = () => ({ levels: [{ half: [250, 250, 250], size: [250, 250, 250] }] });
 /** Past the join, where the stars draw. */

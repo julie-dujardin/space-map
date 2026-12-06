@@ -56,11 +56,12 @@ const REBASE_PC = 1e-3;
 const MAX_STEP_MS = 50;
 /** The text box of a 12px label. */
 const LABEL_HALF_HEIGHT_PX = 7;
-const UNMEASURED_LABEL_PX = 60;
+/** The width taken for a label not yet laid out. */
+export const UNMEASURED_LABEL_PX = 60;
 /** Under this share, a label is not worth a DOM element on screen. */
-const LABEL_MIN_SHARE = 0.02;
+export const LABEL_MIN_SHARE = 0.02;
 /** Under this share, a label is too faint to take a click from the map. */
-const LABEL_CLICK_SHARE = 0.2;
+export const LABEL_CLICK_SHARE = 0.2;
 
 const NO_CREDITS: readonly ExtrasolarCredit[] = [];
 

@@ -38,6 +38,28 @@
 	}
 }
 
+.scene-nebula-label {
+	left: 0; /* see .scene-label */
+	pointer-events: auto;
+	cursor: pointer;
+	touch-action: none; /* see .scene-label */
+	user-select: none;
+	white-space: nowrap;
+	color: #e6d4de;
+	font-size: 11px;
+	font-style: italic;
+	letter-spacing: 0.03em;
+	text-decoration: none; /* it's an <a> */
+	/* A small nebula's label sits on its light: the body names' contrast. */
+	text-shadow:
+		0 0 4px #000,
+		0 0 4px #000;
+}
+
+.scene-nebula-label:hover {
+	color: #fff;
+}
+
 .scene-label {
 	display: block; /* the root is an <a>; keep block sizing (width/height below) */
 	position: relative;

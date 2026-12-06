@@ -444,6 +444,9 @@
 								{#if ref.license}<span class="text-xs text-muted-foreground">
 										· {ref.license}</span
 									>{/if}
+								{#if ref.attribution}
+									<div class="text-xs text-muted-foreground mt-0.5">{ref.attribution}</div>
+								{/if}
 							</li>
 						{/each}
 					</ul>

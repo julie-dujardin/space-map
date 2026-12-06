@@ -7,6 +7,15 @@
 import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowFrame } from './glow-sky';
+import type { Bands, GaussianSet } from './regions';
+import type { ShapeDraw } from '#lib/scene/nebulae/shapes.ts';
+
+/** How a glow draws the nebulae's sprites and shapes: the gain of their light
+ *  (its exposure with the look's), and the most shape Gaussians at once. */
+export interface NebulaGlow {
+	gain: number;
+	shapes: number;
+}
 
 /** The Milky Way's point, as a glow that draws the Milky Way from outside
  *  takes its light (`galaxy-sprite.ts`, `extendedLight`). */
@@ -39,6 +48,13 @@ export interface MilkyWayGlow {
 	 *  how far (rad) the lens reaches past the view's edge for the sky
 	 *  (`skyPastView`). */
 	lensed(past: number): DrawnSky | null;
+	/** The nebulae's sprites, on tree axes, and the bands that light them (null
+	 *  for the glow's own); null for none. */
+	setNebulae(sprites: { set: GaussianSet; bands: Bands | null } | null): void;
+	/** The nebulae's 3D shapes to draw from now on. */
+	setShapes(draws: readonly ShapeDraw[]): void;
+	/** How the last frame drew the nebulae; null where it drew none. */
+	nebulaGlow(): NebulaGlow | null;
 	/** True while a frame would change what draws. */
 	busy(): boolean;
 	dispose(): void;

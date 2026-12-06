@@ -39,6 +39,22 @@
 			/>
 		{/if}
 	{/snippet}
+	{#snippet notes()}
+		<dl class="flex flex-col gap-2.5 text-sm">
+			{#each section.notes ?? [] as note (note.label)}
+				<div class="flex flex-col gap-1">
+					<dt class="text-muted-foreground">{note.label}</dt>
+					<dd>
+						<ul class="flex list-disc flex-col gap-1 ps-4 text-xs leading-relaxed">
+							{#each note.items as item, i (i)}
+								<li>{item}</li>
+							{/each}
+						</ul>
+					</dd>
+				</div>
+			{/each}
+		</dl>
+	{/snippet}
 	<!-- Section leaves space for each snippet it gets, so it gets only the ones with content. -->
 	<Section
 		title={section.title}
@@ -46,6 +62,6 @@
 		onActivate={section.structure ? openStructure : undefined}
 		activateLabel={section.structure ? m.structure_see_layers() : undefined}
 		children={section.rows.length ? rowList : undefined}
-		footer={section.temperature ? scale : undefined}
+		footer={section.temperature ? scale : section.notes?.length ? notes : undefined}
 	/>
 {/each}

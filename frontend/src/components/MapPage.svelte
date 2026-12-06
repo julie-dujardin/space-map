@@ -45,6 +45,7 @@
 	import { frameOptions } from './travel-frame/frame-options';
 	import { ringBrightnessOptions } from './rings/brightness-options';
 	import { clearSkyOptions } from './layers/clear-sky-options';
+	import { nebulaColourOptions } from './nebulae/colour-options';
 	import { constellationsWanted } from '#lib/scene/settings.svelte.ts';
 	import type { Hazard } from '#lib/travel/hazards.ts';
 	import { labelHazards } from '#lib/travel/hazard-labels.ts';
@@ -377,7 +378,10 @@
 	// be zoomed back.
 	$effect(lockPageZoom);
 	let clearSkyPillShown = $derived(constellationsWanted(settings, (id) => visibleLayers.has(id)));
-	let mapPillShown = $derived(framesDiffer || ringPillShown || clearSkyPillShown);
+	let nebulaPillShown = $derived(ctx.nebulaColoursShown);
+	// A pill row above the nebula pill pushes it down among the phone buttons.
+	let pillAboveNebula = $derived(framesDiffer || ringPillShown || clearSkyPillShown);
+	let mapPillShown = $derived(pillAboveNebula || nebulaPillShown);
 	// A runtime switch: it hides the stars, and they go on loading as the camera moves.
 	$effect(() => {
 		map.setLayerVisible('starfield', settings.showStarfield);
@@ -1676,6 +1680,19 @@
 								options={clearSkyOptions()}
 								value={settings.clearSky}
 								onSelect={(next) => settings.setClearSky(next)}
+							/>
+						</div>
+					{/if}
+					{#if nebulaPillShown}
+						<div
+							class="flex justify-center {pillAboveNebula ? 'max-md:clear-of-phone-buttons' : ''}"
+						>
+							<SegmentedPill
+								label={m.nebula_colour()}
+								shortLabel={m.nebula_colour_short()}
+								options={nebulaColourOptions()}
+								value={settings.nebulaColour}
+								onSelect={(next) => settings.set('nebulaColour', next)}
 							/>
 						</div>
 					{/if}

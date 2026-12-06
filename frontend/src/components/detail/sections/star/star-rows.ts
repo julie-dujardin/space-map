@@ -102,24 +102,34 @@ export interface StarSection {
 	temperature?: StarTemperature;
 	/** The section links to the Structure tab. */
 	structure?: true;
+	/** Prose under the rows, each list under its label: too long for a value. */
+	notes?: { label: string; items: readonly string[] }[];
 }
 
-/** The shown catalogues, in the order of their rows. `prefix` is the SIMBAD
- *  name before the id, absent where SIMBAD does not know the id. */
-const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
+interface Catalogue {
+	label: () => string;
+	/** Written before the id in the row, as the literature writes it. */
+	designation?: string;
+	/** Written before the id in SIMBAD's name; absent where SIMBAD does not know the id. */
+	simbad?: string;
+}
+
+/** The shown catalogues, in the order of their rows, by catalogue and release,
+ *  or by catalogue alone for every release. */
+const CATALOGUES: Record<string, Catalogue> = {
 	// SIMBAD has no DR4 ids yet.
 	'gaia/dr4': { label: m.star_xid_gaia_dr4 },
 	// The DR3 id that the DR4 row claims. SIMBAD and the papers use it.
-	'gaia/dr3': { label: m.star_xid_gaia_dr3, prefix: 'Gaia DR3' },
-	'hip/2007': { label: m.star_xid_hip, prefix: 'HIP' },
-	'hd/1949': { label: m.star_xid_hd, prefix: 'HD' },
+	'gaia/dr3': { label: m.star_xid_gaia_dr3, simbad: 'Gaia DR3 ' },
+	'hip/2007': { label: m.star_xid_hip, simbad: 'HIP ' },
+	'hd/1949': { label: m.star_xid_hd, simbad: 'HD ' },
 	'iau/wgsn': { label: m.star_xid_iau },
 	'star-system/msc': { label: m.star_xid_msc },
 	'star-system/wds': { label: m.star_xid_wds },
-	'atnf/psrcat': { label: m.star_xid_atnf, prefix: 'PSR' },
+	'atnf/psrcat': { label: m.star_xid_atnf, simbad: 'PSR ' },
 	'mcgill/magnetar': { label: m.star_xid_mcgill },
 	'gpps/number': { label: m.star_xid_gpps },
-	'pgc/leda': { label: m.star_xid_pgc, prefix: 'PGC' },
+	'pgc/leda': { label: m.star_xid_pgc, simbad: 'PGC ' },
 	'pgc-group/1pgc': { label: m.star_xid_1pgc },
 	'pgc-association/1pgc': { label: m.star_xid_1pgc },
 	'lvdb/key': { label: m.star_xid_lvdb },
@@ -149,7 +159,24 @@ const CATALOGUES: Record<string, { label: () => string; prefix?: string }> = {
 	'wright/2020': { label: m.star_xid_wright },
 	'bica/2008': { label: m.star_xid_bica_2008 },
 	'bica/2020': { label: m.star_xid_bica_2020 },
-	'bologna-rbc': { label: m.star_xid_bologna }
+	'bologna-rbc': { label: m.star_xid_bologna },
+	// The nebula catalogues that mint IDs (`extrasolar/nebulae/ingest.py`).
+	hash: { label: m.nebula_xid_hash },
+	green: { label: m.nebula_xid_green, simbad: 'SNR ' },
+	'wise-hii': { label: m.nebula_xid_wise },
+	'wang-2025': { label: m.nebula_xid_wang },
+	vdb: { label: m.nebula_xid_van_den_bergh, designation: 'vdB ', simbad: 'vdB ' },
+	hh: { label: m.nebula_xid_reipurth, simbad: '' },
+	sh2: { label: m.nebula_xid_sharpless, designation: 'Sh 2-', simbad: 'Sh 2-' },
+	rcw: { label: m.nebula_xid_rcw, designation: 'RCW ', simbad: 'RCW ' },
+	lbn: { label: m.nebula_xid_lbn, designation: 'LBN ', simbad: 'LBN ' },
+	ced: { label: m.nebula_xid_cederblad, designation: 'Ced ', simbad: 'Ced ' },
+	ldn: { label: m.nebula_xid_ldn, designation: 'LDN ', simbad: 'LDN ' },
+	barnard: { label: m.nebula_xid_barnard, designation: 'B ', simbad: 'Barnard ' },
+	tgu: { label: m.nebula_xid_dobashi },
+	'bozzetto-2017': { label: m.nebula_xid_mcsnr, simbad: '' },
+	'maggi-2019': { label: m.nebula_xid_mcsnr, simbad: '' },
+	openngc: { label: m.nebula_xid_openngc, simbad: '' }
 };
 
 /** The catalogues that join the Point source row hold their ids in its columns.
@@ -187,26 +214,28 @@ const SIMBAD = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
 const SIMBAD_TYPE_PREFIX = /^(?:[A-Za-z]*\*+|NAME) /;
 /** The links section shows the Wikidata item, from the object entry. */
 const LINKED_CATALOGUES = new Set(['wikidata']);
-const CATALOGUE_ORDER = Object.keys(CATALOGUES);
+const CATALOGUE_ORDER = Object.values(CATALOGUES);
 
-/** The CATALOGUES key of a cross-id: its release's, else its catalogue's. */
-function catalogueKey(x: CrossId): string | undefined {
-	const key = `${x.catalogue}/${x.release}`;
-	return key in CATALOGUES ? key : x.catalogue in CATALOGUES ? x.catalogue : undefined;
+/** The catalogue of a cross-id: its release's, else its catalogue's. */
+function catalogueOf(x: CrossId): Catalogue | undefined {
+	return CATALOGUES[`${x.catalogue}/${x.release}`] ?? CATALOGUES[x.catalogue];
 }
 
 /** Shown catalogues come first, in CATALOGUES order. */
 function catalogueRank(x: CrossId): number {
-	const key = catalogueKey(x);
-	return key === undefined ? CATALOGUE_ORDER.length : CATALOGUE_ORDER.indexOf(key);
+	const catalogue = catalogueOf(x);
+	return catalogue ? CATALOGUE_ORDER.indexOf(catalogue) : CATALOGUE_ORDER.length;
 }
 
 function crossIdRow(x: CrossId): StarRowEntry | null {
 	if (HIDDEN_CATALOGUES.has(`${x.catalogue}/${x.release}`)) return null;
-	const key = catalogueKey(x);
-	const catalogue = key === undefined ? undefined : CATALOGUES[key];
+	const catalogue = catalogueOf(x);
 	if (!catalogue) return { label: `${x.catalogue} ${x.release}`, value: x.catalogueId };
-	return { label: catalogue.label(), value: x.catalogueId, labelIsName: true };
+	return {
+		label: catalogue.label(),
+		value: (catalogue.designation ?? '') + x.catalogueId,
+		labelIsName: true
+	};
 }
 
 /** Catalogue identifiers shown with the object's other links. */
@@ -232,9 +261,8 @@ export function starLinks(record: ExtrasolarRecord): { href: string; label: stri
 		...record.metadata.crossIds
 			.toSorted((a, b) => catalogueRank(a) - catalogueRank(b))
 			.map((x) => {
-				const key = catalogueKey(x);
-				const prefix = key === undefined ? undefined : CATALOGUES[key].prefix;
-				return prefix && `${prefix} ${x.catalogueId}`;
+				const simbad = catalogueOf(x)?.simbad;
+				return simbad === undefined ? null : simbad + x.catalogueId;
 			}),
 		...JOINED_IDS.map(([column, , simbad]) => {
 			const id = ps?.text(column);

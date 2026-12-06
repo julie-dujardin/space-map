@@ -71,6 +71,7 @@
 	import { StarSystemLoad } from './state/star-system.svelte';
 	import { StarInteriorLoad } from './state/star-interior.svelte';
 	import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+	import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
 	import { MembersState } from './state/members-state.svelte';
 	import { buildLineup, geometryFromMember } from './charts/lineup';
 	import { starClassLabel } from '#lib/format/star.ts';
@@ -236,12 +237,13 @@
 	);
 
 	// A star shows its class where Wikidata gives it no type, as a place with no
-	// name has none: with no badge the header shows "Object". A galaxy always
-	// shows its class: Wikidata's types of one also call it a celestial body.
+	// name has none: with no badge the header shows "Object". A galaxy and a
+	// nebula always show their class: Wikidata's types of one also call it a
+	// celestial body.
 	let heroBadges = $derived.by(() => {
 		if (planet) return planetBadges(planet.planet);
 		if (!star) return undefined;
-		const typed = !isGalaxy(star) && !!data?.localized?.instance_of?.length;
+		const typed = !isGalaxy(star) && !isNebula(star) && !!data?.localized?.instance_of?.length;
 		return typed ? undefined : [starClassLabel(star.metadata.class)];
 	});
 

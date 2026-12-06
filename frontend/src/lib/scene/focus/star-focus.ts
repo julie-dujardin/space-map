@@ -23,9 +23,11 @@ import { cartesianToSpherical } from '#lib/math/spherical.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import { diskDraws, holeDisk } from '#lib/scene/black-hole/disk.ts';
 import { HOLE_DISK_VIEW_RADII, HOLE_VIEW_RS, holeRsKm } from '#lib/scene/black-hole/hole.ts';
+import { nebulaRow, nebulaSemiAxesPc, type NebulaRow } from '#lib/fetch/extrasolar/nebulae.ts';
+import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
 import { planeView } from '#lib/scene/exoplanets/view.ts';
-import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
+import { PC_SCENE, icrsToTree, treeToScene } from '#lib/scene/starfield/tree.ts';
 import {
 	adoptedPlace,
 	drawnAbsoluteG,
@@ -63,9 +65,23 @@ export function holeDiskView({ holeRsKm: rsKm, holeDisk: disk }: StarAnchor): nu
 	return km > HOLE_VIEW_RS * rsKm ? kmToScene(km) : null;
 }
 
+/** The camera's distance from a nebula it frames, in its major semi-axis: the
+ *  ellipse then fills about a third of the view's height. */
+const NEBULA_VIEW_SEMI_AXES = 6;
+
+/** Where the scene places a nebula: at its adopted distance along its point. */
+export function nebulaPlace(row: NebulaRow): { tree: Vec3; scene: Vec3 } | null {
+	const { ra, dec, adopted } = row;
+	if (ra === null || dec === null || !adopted) return null;
+	const tree = icrsToTree(ra, dec, adopted.value.pc);
+	const s = treeToScene(tree[0], tree[1], tree[2], { x: 0, y: 0, z: 0 });
+	return { tree, scene: [s.x, s.y, s.z] };
+}
+
 /** The camera place that frames an extrasolar object with no planetary system
- *  to show. A star has a distance only. So has a black hole: where its shadow
- *  is a disc, or farther where its disk needs that to fit the view. In a star
+ *  to show. A star has a distance only, and a nebula one from its size. So
+ *  has a black hole: where its shadow is a disc, or farther where its disk
+ *  needs that to fit the view. In a star
  *  system that farther place can be on a companion's orbit, so only
  *  `ExoplanetStore.view`, which looks from near the pair's pole, frames such
  *  a disk. A galaxy is seen from above the Galactic plane, the one plane of a
@@ -81,6 +97,11 @@ export function extrasolarView(body: PositionedBody): {
 	if (extrasolar?.holeRsKm) {
 		const disk = systemRoot(extrasolar.record) === null ? holeDiskView(extrasolar) : null;
 		return { distance: disk ?? kmToScene(HOLE_VIEW_RS * extrasolar.holeRsKm) };
+	}
+	const nebula = extrasolar && nebulaRow(extrasolar.record);
+	if (nebula) {
+		const major = nebulaSemiAxesPc(nebula)?.[0] ?? 0;
+		return { distance: Math.max(STAR_VIEW_DISTANCE, NEBULA_VIEW_SEMI_AXES * major * PC_SCENE) };
 	}
 	const scene = extrasolar?.scene;
 	if (!extrasolar || !scene) return { distance: STAR_VIEW_DISTANCE };
@@ -103,17 +124,19 @@ export function extrasolarView(body: PositionedBody): {
 }
 
 /** The starfield draws extrasolar bodies at their catalogue positions. A
- *  resolved system, a held star or a black hole of any home table has a place
- *  but no point, so it draws nothing, and has no radius for the camera to
- *  frame: a held star takes its radius where its system draws it
- *  (`holdStarSystem`). A galaxy or a star cluster is at its adopted distance,
+ *  resolved system, a held star, a nebula or a black hole of any home table
+ *  has a place but no point, so it draws nothing, and has no radius for the
+ *  camera to frame: a held star takes its radius where its system draws it
+ *  (`holdStarSystem`), a nebula draws in the nebula trees. A galaxy or a star cluster is at its adopted distance,
  *  and its point is its row of a render tree, found by place and class: a
  *  cluster of the galaxy `homeGalaxy` (the export's Milky Way), or of none, in
- *  the stars' tree, any other in the galaxies'. A group of galaxies is at its
- *  adopted distance too, but no tree draws it: its members are its light. The
+ *  the stars' tree, any other in the galaxies'. A group of galaxies and a nebula
+ *  are at their adopted distance too, but no tree draws a group: its members
+ *  are its light. The
  *  Metadata row gives the radius and says whether the object bundles hold a
  *  localized entry. */
 export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null): PositionedBody {
+	const nebula = nebulaRow(record);
 	const home = homeRow(record);
 	const orbit = astrometricOrbit(record);
 	const rowClass = isGalaxy(record)
@@ -127,11 +150,13 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			? MILKY_WAY_TREE
 			: GALAXY_TREE;
 	const group = record.home === GALAXY_GROUP_SLUG;
-	const star = home !== null && rowClass === undefined && !group;
-	const place = home && (star ? starPlace(home, orbit) : adoptedPlace(home));
+	const star = home !== null && rowClass === undefined && !group && nebula === null;
+	const place = nebula
+		? nebulaPlace(nebula)
+		: home && (star ? starPlace(home, orbit) : adoptedPlace(home));
 	const hole = holeRsKm(record);
 	const disk = holeDisk(record);
-	const pointless = record.home === SYSTEM_SLUG || group || hole !== undefined;
+	const pointless = record.home === SYSTEM_SLUG || group || nebula !== null || hole !== undefined;
 	const radiusKm = pointless || rowClass !== undefined ? null : starRadiusKm(record.metadata);
 	const data: BodyData = {
 		id: extrasolarObjectId(record.id),
