@@ -97,10 +97,9 @@ catalogues:
 - key: bologna-rbc-v5
   title: Revised Bologna Catalogue of M31 globular clusters and candidates, V.5
   reference: Galleti et al. 2004, A&A 416, 917
-  license: None stated. "Please acknowledge the use of this catalogue."
+  license: Credit only. "Please acknowledge the use of this catalogue."
   terms_url: http://www.bo.astro.it/M31/
-  # The makers are in Italy: the EU database right covers it.
-  distribution: non-commercial
+  distribution: open
   # The CDS copy (V/143) is the master table only, with one header line.
   urls:
   - http://www.bo.astro.it/M31/m31rbcV5.dat
@@ -140,10 +139,16 @@ catalogues:
 - key: wright-2020
   title: OB Associations and their origins, census of known OB associations
   reference: Wright 2020, New Astronomy Reviews 90, 101549
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/other/NewAR/90.1549/ReadMe
-  # The UK database right covers it until 2035.
-  distribution: non-commercial
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/other/NewAR/90.1549
     files: [table1.dat]
@@ -163,9 +168,11 @@ catalogues:
 - key: ibata-2024
   title: STREAMFINDER atlas of stellar streams detected in Gaia DR3
   reference: Ibata et al. 2024, ApJ 967, 89
-  license: None stated. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
+  license: >-
+    CC BY 4.0, the licence of the article that publishes the table. Derived
+    from Gaia DR3 (CC BY-NC 3.0 IGO), which keeps it non-commercial.
   terms_url: https://doi.org/10.3847/1538-4357/ad382d
-  distribution: undecided
+  distribution: non-commercial
   urls:
   - https://content.cld.iop.org/journals/0004-637X/967/2/89/revision1/apjad382dt1_mrt.txt
   # The table of the 87 streams exists only as LaTeX, in the preprint source.

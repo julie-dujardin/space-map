@@ -66,9 +66,9 @@ catalogues:
 - key: cosmicflows-4-basins
   title: Watershed basins of attraction and repulsion of the Cosmicflows-4 velocity field
   reference: Dupuy & Courtois 2023, A&A 678, A176
-  license: None stated. "If you use this data cite the article above".
+  license: Credit only. "If you use this data cite the article above".
   terms_url: https://projets.ip2i.in2p3.fr/cosmicflows/
-  distribution: undecided
+  distribution: open
   urls:
   - https://projets.ip2i.in2p3.fr/cosmicflows/CF4_new_128-z008_watersheds-fits.zip
 
@@ -117,10 +117,16 @@ catalogues:
 - key: tempel-2017
   title: Merging groups and clusters of galaxies from the SDSS data
   reference: Tempel et al. 2017, A&A 602, A100
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/602/A100/ReadMe
-  # The makers are in Estonia: the EU database right covers it until 2032.
-  distribution: non-commercial
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   urls:
   - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/602/A100/table1&-out.max=unlimited&-out=GalID,GroupID,Ngal,Rank,zobs,e_zobs,RAJ2000,DEJ2000
     name: galaxies.tsv
@@ -151,10 +157,16 @@ catalogues:
 - key: mcxc-ii
   title: "MCXC-II: second release of the Meta-Catalogue of X-ray detected Clusters of galaxies"
   reference: Sadibekova et al. 2024, A&A 688, A187
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/688/A187/ReadMe
-  # The makers are in France: the EU database right covers it until 2039.
-  distribution: non-commercial
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/A+A/688/A187
     files: [mcxcii.dat.gz, tableb1.dat, tableb2.dat, tableb3.dat]
@@ -163,12 +175,11 @@ catalogues:
   title: Second Planck catalogue of Sunyaev-Zeldovich sources (PSZ2)
   reference: Planck Collaboration 2016, A&A 594, A27
   license: >-
-    None stated. "If you use any of these results for presentations, please
+    Credit only. "If you use any of these results for presentations, please
     acknowledge the corresponding paper, ESA/Planck, and the Planck
     Collaboration."
   terms_url: https://www.cosmos.esa.int/web/planck/publications
-  # ESA and makers in the EU: the EU database right covers it until 2031.
-  distribution: non-commercial
+  distribution: open
   cds:
     catalogue: J/A+A/594/A27
     files: [psz2.dat, pszmmf1.dat, pszmmf3.dat, pszpws.dat]
@@ -177,15 +188,14 @@ catalogues:
   title: SRG/eROSITA All-Sky Survey, first catalogue of galaxy clusters and groups
   reference: Bulbul et al. 2024, A&A 685, A106
   license: >-
-    None stated. "All publications based on eROSITA-DE data must include the
+    Credit only. "All publications based on eROSITA-DE data must include the
     following text: This work is based on data from eROSITA, the soft X-ray
-    instrument aboard SRG, a joint Russian-German science mission supported
-    by the Russian Space Agency (Roskosmos), in the interests of the Russian
-    Academy of Sciences represented by its Space Research Institute (IKI),
-    and the Deutsches Zentrum für Luft- und Raumfahrt (DLR)."
+    instrument aboard SRG, a joint Russian-German science mission supported by
+    the Russian Space Agency (Roskosmos), in the interests of the Russian
+    Academy of Sciences represented by its Space Research Institute (IKI), and
+    the Deutsches Zentrum für Luft- und Raumfahrt (DLR)."
   terms_url: https://erosita.mpe.mpg.de/dr1/AllSkySurveyData_dr1/acknowledgement.html
-  # The makers are in Germany: the EU database right covers it until 2039.
-  distribution: non-commercial
+  distribution: open
   cds:
     catalogue: J/A+A/685/A106
     files: [emain.dat.gz, ecosmos.dat.gz]
@@ -219,9 +229,16 @@ catalogues:
 - key: pustilnik-2019
   title: Void galaxies in the nearby Universe. I. Sample description
   reference: Pustilnik, Tepliakova & Makarov 2019, MNRAS 482, 4329
-  license: None stated.
-  terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/482/4329/ReadMe
-  distribution: undecided
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
   cds:
     catalogue: J/MNRAS/482/4329
     files: [table1.dat, table2.dat, table3.dat]
