@@ -90,9 +90,10 @@ class TestCells:
         n = 3000
         ra = rng.uniform(0, 360, n)
         dec = np.degrees(np.arcsin(rng.uniform(-1, 1, n)))
-        # Points near the poles and radii from a fraction of a cell to degrees.
+        # Points near the poles and radii from a fraction of a cell to a third
+        # of the sky.
         dec[:200] = np.sign(dec[:200]) * rng.uniform(89, 90, 200)
-        radius = 10 ** rng.uniform(-1, 4.5, n)
+        radius = 10 ** rng.uniform(-1, 5.6, n)
         row, low, high = sky.disc_ranges(ra, dec, radius, level)
         for k in range(8):
             angle = rng.uniform(0, 360, n)
@@ -103,6 +104,14 @@ class TestCells:
             covered = np.zeros(n, bool)
             np.logical_or.at(covered, row, inside)
             assert covered.all()
+
+    def test_a_wide_disc_touches_the_regions_near_it(self):
+        # HECATE's PGC 2802304, whose 10^4″ error gives an 8.3° disc. A 3×3
+        # block of level-1 cells around it touches 128 regions.
+        _, low, high = sky.disc_ranges(
+            np.array([201.95295]), np.array([-31.4874]), np.array([30000.0])
+        )
+        assert len(sky.regions_of_ranges(low, high)) <= 16
 
     def test_position_angle(self):
         for angle in (0.0, 45.0, 90.0, 200.0, 359.0):

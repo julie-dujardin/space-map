@@ -103,7 +103,10 @@ def disc_ranges(
     Returns (row, low, high): row indexes into the inputs, and half-open cell
     ranges. Each disc takes the 3×3 block around its centre at the finest
     level up to `level` whose cells are wide enough for it, so the ranges hold
-    more than the disc.
+    more than the disc. A disc whose block would be wider than a region and
+    its neighbours takes the cells of a cone search instead: such a block
+    holds tens of times the disc, and `IngestRun._pairs` reads every region
+    that the ranges touch.
     """
     ra = np.asarray(ra, np.float64)
     dec = np.asarray(dec, np.float64)
@@ -112,14 +115,24 @@ def disc_ranges(
         fit = np.floor(np.log2(COVER * LEVEL0_SIZE / radius_deg))
     fits = np.clip(fit, -1, level).astype(np.int64)
 
-    rows, lows, highs = [], [], []
-    whole = np.flatnonzero(fits < 0)
-    rows.append(whole)
-    lows.append(np.zeros(whole.size, np.int64))
-    highs.append(np.full(whole.size, 12 * 4**level, np.int64))
+    rows, lows, highs = ([np.zeros(0, np.int64)] for _ in range(3))
+    for at in np.flatnonzero(fits < min(REGION_LEVEL, level)).tolist():
+        # Cells a quarter to half of the radius wide, so the cover hugs the disc.
+        depth = min(level, max(int(fits[at]), 0) + 3)
+        ipix, depths, _ = nested.cone_search(
+            Longitude(ra[at] * u.deg),
+            Latitude(dec[at] * u.deg),
+            min(radius_deg[at], 180.0) * u.deg,
+            depth,
+        )
+        shift = 2 * (level - depths.astype(np.int64))
+        ipix = ipix.astype(np.int64)
+        rows.append(np.full(ipix.size, at, np.int64))
+        lows.append(ipix << shift)
+        highs.append((ipix + 1) << shift)
 
     centre = cells(ra, dec, level)
-    for fit_level in np.unique(fits[fits >= 0]).tolist():
+    for fit_level in np.unique(fits[fits >= min(REGION_LEVEL, level)]).tolist():
         picked = np.flatnonzero(fits == fit_level)
         shift = 2 * (level - fit_level)
         block = nested.neighbours(
