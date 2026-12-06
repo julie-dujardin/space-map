@@ -250,6 +250,7 @@ class TestDesiSelection:
         assert row["g_mag"] == pytest.approx(22.5 - 2.5 * math.log10(100))
         assert row["r_mag"] == pytest.approx(22.5 - 2.5 * math.log10(200))
         assert row["diameter"] == pytest.approx(4 / 60)
+        assert row["diameter_definition"] == "half-light"
         assert row["match_size"] == pytest.approx(2.0)
         assert row["axis_ratio"] == pytest.approx(0.8 / 1.2)
         assert row["position_angle"] == pytest.approx(0.0)
@@ -278,6 +279,7 @@ class TestDesiColumns:
             None,
             None,
         )
+        assert row["diameter_definition"] is None
 
     def test_the_angle_is_east_of_north(self, tmp_path):
         (row,) = self.rows(tmp_path, [{"SHAPE_E1": 0.0, "SHAPE_E2": 0.3}])

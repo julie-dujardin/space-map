@@ -12,6 +12,7 @@ from space_map_data.constants.galaxies.literature import (
     LOCAL_GROUP,
     MILKY_WAY,
     REFERENCES,
+    Colour,
     Distance,
     Galaxy,
     Position,
@@ -166,6 +167,11 @@ class TestList:
             26800, 25700, 27900, ("goodwin_1998",)
         )
 
+    def test_the_colour(self):
+        # Licquia et al. 2015, Table 1: 0M_r − 5 log h −21.00, 5 log 0.7 =
+        # −0.77, and 0(g − r) 0.682.
+        assert GALAXIES[MILKY_WAY].colour == Colour(-21.77, 0.682, ("licquia_2015",))
+
     def test_the_mean_mass_of_a_star(self):
         # Chabrier 2003, Table 3: 0.047 M☉ pc⁻³ over 0.141 pc⁻³.
         mean = GALAXIES[MILKY_WAY].mean_star_mass
@@ -319,6 +325,15 @@ class TestRows:
         # −23.53 + 5 log10(8277 / 10).
         assert milky_way["w1_mag"] == pytest.approx(-23.53 + 14.5895, abs=1e-3)
         assert milky_way["w1_mag_error"] == pytest.approx(0.2)
+
+    def test_g_and_r_are_at_the_distance_of_the_point(self):
+        rows = galaxies.engine_rows().to_pylist()
+        (milky_way,) = rows
+        # 5 log10(8277 / 10) = 14.5895.
+        assert milky_way["g_mag"] == pytest.approx(-21.77 + 0.682 + 14.5895, abs=1e-3)
+        assert milky_way["r_mag"] == pytest.approx(-21.77 + 14.5895, abs=1e-3)
+        bare = galaxies.engine_rows({"bare": BARE}).to_pylist()[0]
+        assert bare["g_mag"] is None and bare["r_mag"] is None
 
     def test_the_works_by_group(self):
         assert galaxies.cited(SPIRAL) == {

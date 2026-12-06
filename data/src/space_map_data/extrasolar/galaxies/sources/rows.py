@@ -290,6 +290,29 @@ def radius(mpc: np.ndarray, definition: str) -> dict[str, object]:
     }
 
 
+# The definitions of a galaxy's `diameter`: the major axis at the isophote of
+# 25 mag/arcsec² in B (D25), in r, or of 26.5 in B (Holmberg); 2MASS's total
+# diameter in Ks, out to where its light profile is extrapolated; twice the
+# half-light radius along the major axis.
+D25 = "d25"
+D25_R = "d25-r"
+HOLMBERG = "holmberg"
+TOTAL_KS = "total-ks"
+HALF_LIGHT = "half-light"
+
+
+def diameter(arcmin: np.ndarray, definition: str | np.ndarray) -> dict[str, object]:
+    """The `diameter` (arcmin) and `diameter_definition` columns, a definition
+    for each row or one for all. A row with no diameter has none."""
+    arcmin = np.asarray(arcmin, float)
+    defined = np.isfinite(arcmin)
+    names = np.full(arcmin.shape, None, object)
+    names[defined] = np.broadcast_to(np.asarray(definition, object), arcmin.shape)[
+        defined
+    ]
+    return {"diameter": arcmin, "diameter_definition": names}
+
+
 def is_designation(identifier: str) -> bool:
     """Whether a SIMBAD identifier is a catalogue designation: it has no
     `NAME` prefix, or it is SIMBAD's upper-case short form of a name

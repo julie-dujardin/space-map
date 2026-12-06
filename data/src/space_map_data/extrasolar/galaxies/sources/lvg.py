@@ -309,7 +309,7 @@ class Lvg:
                 "ks_estimated": [
                     None if math.isnan(g.ks) else g.ks_estimated for g in found
                 ],
-                "diameter": diameter,
+                **rows.diameter(diameter, rows.HOLMBERG),
                 "axis_ratio": axis_ratio,
                 "inclination": [inclination.get(g.name, math.nan) for g in found],
                 "morphological_type": [morphology(g) for g in found],

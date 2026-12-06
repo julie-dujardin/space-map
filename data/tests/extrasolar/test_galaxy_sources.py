@@ -291,6 +291,7 @@ class TestLvdb:
         assert row["z"] == pytest.approx(-300 / C)
         assert row["z_frame"] == HELIOCENTRIC
         assert row["diameter"] == pytest.approx(200)
+        assert row["diameter_definition"] == "half-light"
         assert row["axis_ratio"] == pytest.approx(0.4)
         # A row with no method takes the method of its reference.
         assert row["measured_distance_method"] == "rr-lyrae"
@@ -502,6 +503,7 @@ class TestLvg:
         assert m31["measured_distance_reference"] == "2006AJ....131.1361K"
         assert m31["morphological_type"] == "Sb"
         assert m31["inclination"] == 77
+        assert m31["diameter_definition"] == "holmberg"
         assert m31["ks_mag"] == pytest.approx(0.80)
         assert ddo1["ks_mag"] is None
         assert kk1["ks_mag"] == pytest.approx(6.70)

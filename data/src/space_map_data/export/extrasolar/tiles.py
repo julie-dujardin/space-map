@@ -100,6 +100,7 @@ DICTIONARY = frozenset(
         "measured_distance_reference",
         "adopted_method",
         "mass_definition",
+        "diameter_definition",
         "simbad_otype",
         "simbad_system_otype",
         "feh_xhip_quality",

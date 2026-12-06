@@ -17,8 +17,10 @@ from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC
 from space_map_data.extrasolar.ids import encode
 from space_map_data.extrasolar.tables import (
+    DESI_DR1,
     GALAXY_LITERATURE,
     HECATE,
+    LVDB,
     NED_LVS,
     REDSHIFT,
     merge_by_source_order,
@@ -35,6 +37,7 @@ TEXT = {
     "ziDist_refcode": "19A",
     "WISEphot": "5A",
     "tMASSphot": "5A",
+    "Diam_survey": "5A",
 }
 FLAGS = ("z_qual", "Diam_qual")
 DESI = ned_lvs.DESI_REFCODES[0].decode()
@@ -48,6 +51,7 @@ DEFAULTS = {
     "Diam": 30.0,
     "Diam_ba": 0.5,
     "Diam_pa": 40.0,
+    "Diam_survey": "SDSS",
     "m_W1": 14.0,
     "m_W1_unc": 0.02,
     "WISEphot": "APER",
@@ -254,6 +258,26 @@ class TestColumns:
         assert (shaped["axis_ratio"], shaped["position_angle"]) == (0.5, 40.0)
         assert uncertain["diameter"] is None
         assert uncertain["match_size"] is None
+        assert shaped["diameter_definition"] == "d25-r"
+        assert uncertain["diameter_definition"] is None
+
+    def test_each_survey_names_its_definition(self, tmp_path):
+        found = self.staged(
+            tmp_path,
+            [{"Diam_survey": s} for s in ("SGA", "SDSS", "2MASS", "PLATE")]
+            + [{"Diam": np.nan, "Diam_survey": ""}],
+        )
+        assert [row["diameter_definition"] for row in found] == [
+            "d25-r",
+            "d25-r",
+            "total-ks",
+            "d25",
+            None,
+        ]
+
+    def test_a_diameter_of_an_unknown_survey_fails(self, tmp_path):
+        with pytest.raises(ValueError, match="unknown surveys"):
+            self.staged(tmp_path, [{"Diam_survey": "HST"}])
 
     def test_rows_are_read_in_steps(self, tmp_path):
         path = write_fits(
@@ -387,27 +411,30 @@ class TestBatches:
         ]
 
 
+def merged(sources: list[str], columns: dict[str, pa.Array]) -> dict:
+    """The Redshift row that the rows of one galaxy from `sources`, with
+    these columns, merge into."""
+    rows = pa.table({"id": [encode(0, 4, 1)] * len(sources), "source": sources})
+    for name in (n for g in REDSHIFT.groups for n in g.names):
+        field = REDSHIFT.schema.field(name)
+        rows = rows.append_column(
+            field, columns.get(name, pa.nulls(len(sources), field.type))
+        )
+    return merge_by_source_order(REDSHIFT, rows).to_pylist()[0]
+
+
 class TestW1Order:
     """A W1 that is not partial wins before the source order."""
 
     def merged(self, given: list[tuple[str, float, bool | None]]) -> dict:
-        found = encode(0, 4, 1)
-        rows = pa.table(
+        row = merged(
+            [source for source, *_ in given],
             {
-                "id": [found] * len(given),
-                "source": [source for source, *_ in given],
                 "w1_mag": pa.array([w1 for _, w1, _ in given], pa.float32()),
-                "w1_mag_error": pa.nulls(len(given), pa.float32()),
                 "w1_partial": pa.array([p for *_, p in given], pa.bool_()),
-            }
+            },
         )
-        names = [n for g in REDSHIFT.groups for n in (*g.names, g.source_column)]
-        for name in names:
-            if name not in rows.column_names and not name.endswith("_source"):
-                field = REDSHIFT.schema.field(name)
-                rows = rows.append_column(field, pa.nulls(len(given), field.type))
-        merged = merge_by_source_order(REDSHIFT, rows).to_pylist()[0]
-        return {k: merged[k] for k in ("w1_mag", "w1_source")}
+        return {k: row[k] for k in ("w1_mag", "w1_source")}
 
     def test_hecate_before_ned_lvs(self):
         assert self.merged([(NED_LVS, 12.0, False), (HECATE, 11.0, False)]) == {
@@ -431,3 +458,33 @@ class TestW1Order:
         assert self.merged(
             [(HECATE, 11.0, False), (GALAXY_LITERATURE, 3.0, False)]
         ) == {"w1_mag": 3.0, "w1_source": GALAXY_LITERATURE}
+
+
+class TestShapeOrder:
+    """An isophotal diameter wins over a half-light one."""
+
+    def merged(self, given: list[tuple[str, float, str]]) -> dict:
+        row = merged(
+            [source for source, *_ in given],
+            {
+                "diameter": pa.array([d for _, d, _ in given], pa.float32()),
+                "diameter_definition": pa.array([d for *_, d in given], pa.string()),
+            },
+        )
+        return {k: row[k] for k in ("diameter", "diameter_definition", "shape_source")}
+
+    def test_ned_lvs_before_the_lvdb_and_desi(self):
+        assert self.merged(
+            [
+                (DESI_DR1, 0.2, "half-light"),
+                (LVDB, 0.3, "half-light"),
+                (NED_LVS, 1.0, "d25-r"),
+            ]
+        ) == {"diameter": 1.0, "diameter_definition": "d25-r", "shape_source": NED_LVS}
+
+    def test_hecate_first(self):
+        assert self.merged([(NED_LVS, 1.2, "total-ks"), (HECATE, 1.0, "d25")]) == {
+            "diameter": 1.0,
+            "diameter_definition": "d25",
+            "shape_source": HECATE,
+        }

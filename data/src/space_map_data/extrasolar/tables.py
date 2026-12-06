@@ -1391,17 +1391,19 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # 3.4 µm), V, 2MASS Ks and total B are in Vega mag, g and r in AB mag. The
 # brightness sets how far away the point stays drawn (`gx` tree); g − r sets
 # the colour. Each band has its own group, as a catalogue can hold one and not
-# the others. The Milky Way's W1 is its absolute magnitude at the distance of
-# its point. `w1_partial` marks a W1 that misses part of the light: HECATE's
-# forced photometry of a galaxy that it treats as a point source or whose D25
+# the others. The Milky Way's W1 and r are its absolute magnitudes at the
+# distance of its point, its g that r plus its published g − r. `w1_partial`
+# marks a W1 that misses part of the light: HECATE's forced photometry of a
+# galaxy that it treats as a point source or whose D25
 # semi-major axis is 1′ or more, NED-LVS's AllWISE W1 of a galaxy whose
 # diameter is 1.5′ or more, and an AllWISE profile fit of a source that
 # AllWISE resolves (`galaxies/sources/allwise.py`). `ks_estimated` marks an
 # LVG Ks that the catalogue estimates from B and the type.
-# `diameter` is the major axis in arcmin: the D25 diameter of HECATE, the
-# Holmberg diameter of the LVG, twice the half-light radius of the LVDB and
-# of DESI's Tractor profile, NED-LVS's diameter (Siena Galaxy Atlas, SDSS r,
-# 2MASS Ks or plates).
+# `diameter` is the major axis in arcmin, `diameter_definition` what it
+# measures (`galaxies/sources/rows.py`): `d25` (HECATE, NED-LVS's plates),
+# `d25-r` (NED-LVS's Siena Galaxy Atlas and SDSS), `total-ks` (NED-LVS's
+# 2MASS), `holmberg` (the LVG), `half-light` (the LVDB, DESI's Tractor
+# profile).
 # `axis_ratio` is b/a, `position_angle` east of north and
 # `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
 # type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
@@ -1476,15 +1478,26 @@ REDSHIFT = TableDef(
             )
         ),
         ColumnGroup(
-            "colour", _fields(pa.float32(), "g_mag", "r_mag"), (HECATE, DESI_DR1)
+            "colour",
+            _fields(pa.float32(), "g_mag", "r_mag"),
+            (GALAXY_LITERATURE, HECATE, DESI_DR1),
         ),
-        # HECATE gives the position angle, which the LVG lacks.
+        # HECATE gives the position angle, which the LVG lacks. An isophotal
+        # diameter wins over a half-light one, which measures a smaller part
+        # of the galaxy (DESI's is 0.39 of HECATE's D25, median of 47,553).
         ColumnGroup(
             "shape",
-            _fields(
-                pa.float32(), "diameter", "axis_ratio", "position_angle", "inclination"
+            (
+                *_fields(
+                    pa.float32(),
+                    "diameter",
+                    "axis_ratio",
+                    "position_angle",
+                    "inclination",
+                ),
+                pa.field("diameter_definition", pa.string()),
             ),
-            (HECATE, LVG, LVDB, NED_LVS, DESI_DR1),
+            (HECATE, LVG, NED_LVS, LVDB, DESI_DR1),
         ),
         ColumnGroup(
             "morphology",

@@ -277,7 +277,7 @@ class Desi:
                 "w1_partial": pa.array(np.zeros(count, bool), mask=np.isnan(w1)),
                 "g_mag": g,
                 "r_mag": r,
-                "diameter": diameter,
+                **rows.diameter(diameter, rows.HALF_LIGHT),
                 "axis_ratio": axis_ratio,
                 "position_angle": angle,
             },

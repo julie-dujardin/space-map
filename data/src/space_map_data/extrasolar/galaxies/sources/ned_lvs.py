@@ -50,9 +50,13 @@ The median Ks − W1 of AllWISE W1 falls from 0.30 under 0.5′ to −0.02 at
 The Ks of the 2MASS Large Galaxy Atlas and Extended Source Catalog is a
 total. The Point Source Catalog's is in a 4″ aperture, so it is left out.
 
-The diameter is NED's fiducial one, from the Siena Galaxy Atlas, SDSS r,
-2MASS Ks or photographic plates. A diameter that NED flags as uncertain gives
-no shape.
+The diameter is NED's fiducial one: the major axis at the isophote of
+25 mag/arcsec² in r of the Siena Galaxy Atlas, else of SDSS, else 2MASS's
+total diameter in Ks, else the isophote of 25 in B of photographic plates
+(DIAMETER_DEFINITIONS). NED picks these as they agree: the median ratio to
+the Atlas's is 0.9 for SDSS, 1.0 for 2MASS and 0.75 for the plates, with 10
+to 30% scatter (the NED-LVS page, 2026). A diameter that NED flags as
+uncertain gives no shape.
 
 Licence: none stated. Cite Cook et al. 2023 (ApJS 268, 14) and the DOI
 10.26132/NED8.
@@ -125,6 +129,7 @@ COLUMNS = (
     "Diam_ba",
     "Diam_pa",
     "Diam_qual",
+    "Diam_survey",
     "m_W1",
     "m_W1_unc",
     "WISEphot",
@@ -168,6 +173,13 @@ PARTIAL_W1 = 1.5
 # Extended Source Catalog.
 TOTAL_KS = (b"LGA", b"XSC")
 APERTURE_W1 = b"APER"
+# What the diameter of each survey (`Diam_survey`) measures.
+DIAMETER_DEFINITIONS = {
+    b"SGA": rows.D25_R,
+    b"SDSS": rows.D25_R,
+    b"2MASS": rows.TOTAL_KS,
+    b"PLATE": rows.D25,
+}
 
 
 def _method(name: bytes, indicator: bytes) -> str:
@@ -301,6 +313,11 @@ class NedLvs:
             int((c["Diam_qual"] & (c["Diam"] > 0)).sum()),
         )
         diameter = np.where(shaped, c["Diam"] / 60, np.nan)
+        surveys = c["Diam_survey"]
+        unknown = set(surveys[shaped]) - set(DIAMETER_DEFINITIONS)
+        if unknown:
+            raise ValueError(f"NED-LVS: diameters of unknown surveys {sorted(unknown)}")
+        definitions = np.array([DIAMETER_DEFINITIONS.get(s) for s in surveys], object)
         axis_ratio = np.where(shaped, c["Diam_ba"], np.nan)
         angle = np.where(shaped, c["Diam_pa"], np.nan)
         w1 = c["m_W1"]
@@ -348,7 +365,7 @@ class NedLvs:
                 "w1_partial": np.where(np.isnan(w1), None, partial),
                 "ks_mag": np.where(total, c["m_Ks"], np.nan),
                 "ks_mag_error": np.where(total, c["m_Ks_unc"], np.nan),
-                "diameter": diameter,
+                **rows.diameter(diameter, definitions),
                 "axis_ratio": axis_ratio,
                 "position_angle": angle,
             },

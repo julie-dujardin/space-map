@@ -65,6 +65,7 @@ GROUP_FIELDS = {
     "position": "position",
     "distance": "distance",
     "w1": "w1",
+    "colour": "colour",
     "morphology": "morphological_type",
     **{name: name for name in BOUNDED},
 }
@@ -246,14 +247,18 @@ def engine_rows(galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
             "distance_method": distance.method,
             "morphological_type": None if kind is None else kind.value,
         }
+        # The table holds apparent magnitudes at the distance of the point.
+        modulus = 5 * math.log10(distance.value / 10)
         if galaxy.w1 is not None:
-            # The table holds the apparent W1 at the distance of the point.
             w1, lower, upper = _range(galaxy.w1)
             row |= {
-                "w1_mag": w1 + 5 * math.log10(distance.value / 10),
+                "w1_mag": w1 + modulus,
                 "w1_mag_error": (upper - lower) / 2,
                 "w1_partial": False,
             }
+        if galaxy.colour is not None:
+            r = galaxy.colour.r + modulus
+            row |= {"g_mag": r + galaxy.colour.g_r, "r_mag": r}
         for name in BOUNDED:
             value = getattr(galaxy, name)
             if value is not None:

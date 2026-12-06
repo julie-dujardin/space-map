@@ -63,6 +63,15 @@ class Text(NamedTuple):
     references: tuple[str, ...]
 
 
+class Colour(NamedTuple):
+    """The absolute r and the g − r (AB) of the whole galaxy seen from
+    outside, in the SDSS passbands at rest (z = 0)."""
+
+    r: float
+    g_r: float
+    references: tuple[str, ...]
+
+
 @dataclass(frozen=True)
 class Galaxy:
     name: str
@@ -87,6 +96,7 @@ class Galaxy:
     sun_orbit_radius: Value | None = None
     # The absolute magnitude in WISE W1, Vega, seen from outside the galaxy.
     w1: Value | None = None
+    colour: Colour | None = None
     # (catalogue, release, id) of the next level up in the tree of systems.
     parent: tuple[str, str, str] | None = None
     facts: Mapping[str, Value] = field(default_factory=dict)
@@ -121,6 +131,11 @@ def _w1(log_power: float, error: float, wavelength: float, *references: str) -> 
     ab = AB_AT_10_PC - 2.5 * (log_power - math.log10(frequency))
     ab += 5 * math.log10(FIELDER_H)
     return around(round(ab - W1_AB_OFFSET, 2), round(2.5 * error, 2), *references)
+
+
+# Licquia et al. 2015 print M − 5 log h, and match the Galaxy to its
+# analogues at h = 0.7 (Sect. 1).
+LICQUIA_H = 0.7
 
 
 # The facts, with the unit of each. The export estimates the last three: the
@@ -222,6 +237,12 @@ REFERENCES: dict[str, Reference] = {
         "The broken-exponential radial structure and larger size of the Milky"
         " Way galaxy (Nature Astronomy 8, 1302)",
         "https://doi.org/10.1038/s41550-024-02315-7",
+    ),
+    "licquia_2015": Reference(
+        "Licquia, Newman & Brinchmann 2015",
+        "Unveiling the Milky Way: a new technique for determining the optical"
+        " color and luminosity of our Galaxy (ApJ 809, 96)",
+        "https://doi.org/10.1088/0004-637X/809/1/96",
     ),
     "licquia_newman_2015": Reference(
         "Licquia & Newman 2015",
@@ -354,6 +375,12 @@ GALAXIES: dict[str, Galaxy] = {
         sun_orbit_radius=around(8150, 150, "reid_2019"),
         # log νLν in W1 of the predicted face-on SED (Table 1).
         w1=_w1(35.59, 0.08, 3.368, "fielder_2021", "jarrett_2011"),
+        # 0M_r and 0(g − r) of the Milky Way analogues, free of the dust that
+        # hides the Galaxy from inside (Table 1). The colour is the paper's
+        # own, from model magnitudes, not 0M_g − 0M_r (Sect. 5).
+        colour=Colour(
+            round(-21.00 + 5 * math.log10(LICQUIA_H), 2), 0.682, ("licquia_2015",)
+        ),
         parent=LOCAL_GROUP,
         facts={
             # Sgr A*, at R0 = 8277 pc, with the statistical error (Sect. 4,

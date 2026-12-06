@@ -249,7 +249,7 @@ class Hecate:
                 "b_mag_error": n["b_error"],
                 "g_mag": n["g"],
                 "r_mag": n["r"],
-                "diameter": 2 * n["major"],
+                **rows.diameter(2 * n["major"], rows.D25),
                 "axis_ratio": axis_ratio,
                 "position_angle": angle,
                 "inclination": n["inclination"],

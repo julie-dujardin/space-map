@@ -230,6 +230,7 @@ class TestHecate:
         assert m31["z"] == pytest.approx(-290.0 / C)
         assert m31["z_frame"] == HELIOCENTRIC
         assert m31["diameter"] == pytest.approx(2 * 88.914)
+        assert m31["diameter_definition"] == "d25"
         assert m31["axis_ratio"] == pytest.approx(34.831 / 88.914)
         assert m31["position_angle"] == 35.0
         assert m31["inclination"] == pytest.approx(72.17)

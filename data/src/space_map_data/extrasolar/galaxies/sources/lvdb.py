@@ -216,7 +216,7 @@ class Lvdb:
                     column("apparent_magnitude_v_em"),
                     column("apparent_magnitude_v_ep"),
                 ),
-                "diameter": 2 * half_light,
+                **rows.diameter(2 * half_light, rows.HALF_LIGHT),
                 "axis_ratio": axis_ratio,
                 "position_angle": column("position_angle"),
             },
