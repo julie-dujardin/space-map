@@ -7,6 +7,8 @@ import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { tilesDrawable } from '#lib/scene/objects/surface/tile-overlay.ts';
 import { cartesianToSpherical, clampLongitude, sphericalToCartesian } from '#lib/math/spherical.ts';
+import { galaxyShape, isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { homeRow } from '#lib/fetch/extrasolar/lookup.ts';
 
 /** Default surface clearance in km, by object type. */
 const SURFACE_CLEARANCE_KM: Partial<Record<ObjectType, number>> = {
@@ -131,6 +133,45 @@ export function smallestRadiusKm(bo: BodyObjects): number {
 /** Closest the orbit controls may bring the camera to a focus with no body: it
  *  has no surface to keep off. */
 export const POINT_MIN_DISTANCE = kmToScene(0.01);
+
+/** One resolution element of the images that the galaxy shapes come from:
+ *  the seeing of the surveys, 0.6″. */
+export const GALAXY_RESOLUTION_RAD = (0.6 / 3600) * (Math.PI / 180);
+/** Pixels that a resolution element may span. */
+const GALAXY_RESOLUTION_PX = 2;
+/** The shape sources whose diameter the export turns into a half-light
+ *  radius, so that the galaxy has a sprite (`HALF_LIGHT_PER_RADIUS` in
+ *  `export/extrasolar/galaxy_tree.py`). */
+const SPRITE_SHAPE_SOURCES = new Set(['hecate', 'ned-lvs', 'lvg', 'lvdb', 'desi-dr1']);
+
+/** A CSS pixel at the middle of the view of `camera`, `heightCss` px high, in
+ *  radians. */
+export function centrePixelRad(camera: PerspectiveCamera, heightCss: number): number {
+	return (2 * Math.tan(((camera.fov / 2) * Math.PI) / 180)) / camera.zoom / heightCss;
+}
+
+/**
+ * Closest the camera may come to a focused galaxy, scene units: where one
+ * resolution element of its data spans GALAXY_RESOLUTION_PX pixels at the
+ * middle of the view of `camera`, `heightCss` px high. Closer, the view would
+ * show detail that no data holds. The element spans its angle from the Sun,
+ * at the galaxy's comoving distance. 0 for an object that is not a galaxy
+ * with a sprite.
+ */
+export function galaxyZoomFloor(
+	body: PositionedBody,
+	camera: PerspectiveCamera,
+	heightCss: number
+): number {
+	const extrasolar = body.extrasolar;
+	const scene = extrasolar?.scene;
+	if (!extrasolar || !scene || !isGalaxy(extrasolar.record)) return 0;
+	const row = homeRow(extrasolar.record);
+	const source = row && galaxyShape(row)?.source;
+	if (!source || !SPRITE_SHAPE_SOURCES.has(source)) return 0;
+	const size = GALAXY_RESOLUTION_RAD * Math.hypot(...scene);
+	return size / (GALAXY_RESOLUTION_PX * centrePixelRad(camera, heightCss));
+}
 
 /** Closest the orbit controls may bring the camera to `body`'s centre.
  *  `minRadiusKm` (a shape model's inscribed radius) replaces the quoted radius:

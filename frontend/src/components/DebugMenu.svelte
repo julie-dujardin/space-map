@@ -200,12 +200,6 @@
 			set: (v) => settings.setShowHaloDebug(v)
 		},
 		{
-			label: 'Galaxy discs',
-			hint: '(size, axis ratio, angle and tilt from the catalogues)',
-			get: () => settings.showGalaxyDiscs,
-			set: (v) => settings.set('showGalaxyDiscs', v)
-		},
-		{
 			label: 'Lighting tuner',
 			get: () => settings.showLightingTuner,
 			set: (v) => settings.setShowLightingTuner(v)

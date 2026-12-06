@@ -49,6 +49,11 @@
  *
  * A click picks an object as it is drawn: the pick pass draws each node with
  * the same shader and uniforms. A node's ID file loads on the first pick in it.
+ *
+ * A drawn `gx` node loads its shape file once the camera is within its shape
+ * range, and draws the sprites of its galaxies (`galaxy-sprite.ts`), which
+ * take their points' light as they grow on screen. An exact galaxy draws its
+ * own sprite beside its point, so that the two always draw together.
  */
 
 import {
@@ -85,6 +90,7 @@ import { tilesBase } from '#lib/fetch/data-base.ts';
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { eagerMinorsDone } from '#lib/scene/setup/load-gates.ts';
 import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
+import { centrePixelRad } from '#lib/scene/visibility/camera-limits.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
 import { dustBounds } from '#lib/scene/dust/extinction.ts';
@@ -109,6 +115,8 @@ import {
 import { blueshift } from '#lib/scene/black-hole/blueshift.ts';
 import { photosphereColour, starColours } from './colour';
 import { NO_REST_COLOUR, galaxyColours } from './galaxy-light';
+import { shapeRows, type ShapeRows } from './galaxy-shape';
+import { makeGalaxySprites, noRows, showSprites, type GalaxySprites } from './galaxy-sprite';
 import {
 	disposeStarGrid,
 	lensSurfaceMaterial,
@@ -189,6 +197,8 @@ const BOOT_GATE_MS = 10_000;
 const PRELOAD_LIMIT_MAG = 6.5;
 /** Node fetches at once inside the solar system, where they are not the view. */
 const PRELOAD_FETCHES = 2;
+/** Shape file fetches of a walk at once. */
+const SHAPE_FETCHES = 2;
 /** The galaxy walk's least share of the point budget: the stars take the rest. */
 const GALAXY_LEAST_POINTS = 0.25;
 /** Sgr A* (ICRS, GRAVITY 2022 distance) in the Milky Way tree, pc. */
@@ -271,6 +281,8 @@ interface ExactStar {
 	walk: TreeWalk | null;
 	/** Its materials under a lens, kept while it is exact. */
 	lens: ExactLens | null;
+	/** The sprite of an exact galaxy with a shape, a child of `points`. */
+	sprite: GalaxySprites | null;
 }
 
 /** What an exact star's point and photosphere draw with, plain and under a lens. */
@@ -335,6 +347,16 @@ interface StarNode {
 	dust: NodeDust;
 	/** Set while a lens reaches the drawn node. */
 	lens: NodeLens | null;
+	/** Distance (tree units) within which the shape file loads, at the tree's
+	 *  `shape_pixel`; 0 for none. */
+	shapeRange: number;
+	shapeState: 'idle' | 'loading' | 'loaded';
+	shapeAbort: AbortController | null;
+	shapes: ShapeRows | null;
+	sprites: GalaxySprites | null;
+	/** Share of the light that the shapes take, eased in as they come. The
+	 *  node's points and sprites and its exact galaxies read it. */
+	shapeShare: { value: number };
 }
 
 /** Whether the stars can draw. `unknown` until the tree's metadata is in. */
@@ -465,6 +487,7 @@ class TreeWalk {
 	private readonly matrix: number[] = [];
 	private readonly galaxyClass: number | null;
 	private readonly clusterClass: number | null;
+	private shapeLoads = 0;
 	/** The walk made its group, and removes it on dispose. */
 	private readonly ownsGroup: boolean;
 
@@ -494,7 +517,7 @@ class TreeWalk {
 			this.group.visible = false;
 			parent.add(this.group);
 		}
-		this.root = this.record(ROOT, 0, tree.centre, tree.half_size, Infinity, null);
+		this.root = this.record(ROOT, 0, tree.centre, tree.half_size, Infinity, 0, null);
 	}
 
 	/** Render class number of a class name in this tree; null where it has none. */
@@ -637,6 +660,7 @@ class TreeWalk {
 		for (const node of this.drawn) {
 			if (node.fade !== (node.wanted ? 1 : 0)) return true;
 			if (node.wanted && node.data && !node.points) return true;
+			if (node.shapes && node.shapeShare.value < 1) return true;
 		}
 		return false;
 	}
@@ -823,18 +847,29 @@ class TreeWalk {
 		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
 		geometry.setAttribute('fadeSize', new BufferAttribute(fadeSize, 1));
 		if (restColour) geometry.setAttribute('restColour', new BufferAttribute(restColour, 1));
+		let shapeBytes = 0;
+		if (this.tree.shape) {
+			// Zero until the shape file is in: no row has a shape.
+			const radius = new Float32Array(rows);
+			const tilt = new Int16Array(4 * rows);
+			geometry.setAttribute('shapeRadius', new BufferAttribute(radius, 1));
+			geometry.setAttribute('shapeTilt', new BufferAttribute(tilt, 4, true));
+			shapeBytes = radius.byteLength + tilt.byteLength;
+		}
 		const bytes =
 			container.buffer.byteLength +
 			position.byteLength +
 			colour.byteLength +
 			bound.byteLength +
 			fadeSize.byteLength +
-			(restColour?.byteLength ?? 0);
+			(restColour?.byteLength ?? 0) +
+			shapeBytes;
 		node.data = { container, info, origin, geometry, bytes };
 		node.state = 'loaded';
 		node.centre = info.centre;
 		node.half = info.half;
 		node.range = info.maxRange;
+		node.shapeRange = info.shapeRange;
 		this.host.addBytes(bytes);
 		node.children = [];
 		for (let k = 0; k < 8; k++) {
@@ -846,6 +881,7 @@ class TreeWalk {
 					childCentre(info.centre, info.half, k),
 					info.half / 2,
 					info.childRange[k],
+					info.childShapeRange[k],
 					node
 				)
 			);
@@ -869,6 +905,7 @@ class TreeWalk {
 		this.host.addBytes(-data.bytes);
 		node.data = null;
 		node.state = 'idle';
+		this.dropShapes(node);
 		node.hidden.clear();
 		node.home = undefined;
 		this.dropPick(node);
@@ -918,6 +955,17 @@ class TreeWalk {
 			const points = node.points!;
 			(points.material as ShaderMaterial).uniforms.uFade.value = node.fade;
 			points.visible = this.placeUnderLens(node, view, focus);
+			if (node.shapes) {
+				node.shapeShare.value = Math.min(node.shapeShare.value + step, 1);
+				node.sprites ??= this.drawSprites(node, points);
+				const sprites = node.sprites;
+				if (sprites) {
+					const at = view.centre(node, focus, this.scale);
+					const reach =
+						(node.half * Math.sqrt(3) + sprites.reachPc / this.scale) * PC_SCENE * this.scale;
+					sprites.mesh.visible = view.sees(at, reach);
+				}
+			}
 		}
 		return added;
 	}
@@ -965,10 +1013,129 @@ class TreeWalk {
 		node.lens = null;
 	}
 
+	/** The sprites of a drawn node's galaxies, null for a node with none.
+	 *  They share the points' uniforms. */
+	private drawSprites(node: StarNode, points: Points): GalaxySprites | null {
+		const data = node.data!;
+		const u = (points.material as ShaderMaterial).uniforms;
+		const sprites = makeGalaxySprites(data.geometry, node.shapes!, data.origin, this.uniforms, {
+			uFade: u.uFade,
+			uShapeShare: u.uShapeShare,
+			uFloor: u.uFloor,
+			uHidden: u.uHidden,
+			uShareRow: u.uShareRow
+		});
+		if (!sprites) return null;
+		sprites.mesh.renderOrder = STAR_RENDER_ORDER;
+		this.group.add(sprites.mesh);
+		return sprites;
+	}
+
+	/** Each frame, with the camera at `cam` (tree units) and pixels of
+	 *  `pixelRad` (CSS px, radians): draw only the sprites that can span
+	 *  SPRITE_FROM_PX. */
+	countSprites(cam: Vec3, pixelRad: number): void {
+		for (const node of this.drawn) {
+			if (!node.sprites) continue;
+			const distance = boxDistance(cam, node.centre, node.half) * this.scale;
+			showSprites(node.sprites, distance, pixelRad);
+		}
+	}
+
+	/** Load the shape files of the drawn nodes that hold a galaxy whose
+	 *  half-light diameter can span SPRITE_FROM_PX from `cam` (tree units),
+	 *  with pixels of `pixelRad`. */
+	loadShapes(cam: Vec3, pixelRad: number): void {
+		const { shape, shape_pixel: pixel } = this.tree;
+		if (!shape || !pixel) return;
+		const scale = pixel / pixelRad;
+		for (const node of this.drawn) {
+			if (this.shapeLoads >= SHAPE_FETCHES || this.host.stale) return;
+			if (!node.wanted || !node.data || node.shapeState !== 'idle' || node.shapeRange <= 0)
+				continue;
+			if (this.retries.waiting(shapeKey(node))) continue;
+			if (boxDistance(cam, node.centre, node.half) > node.shapeRange * scale) continue;
+			this.loadShape(node, shape);
+		}
+	}
+
+	private loadShape(node: StarNode, pattern: string): void {
+		node.shapeState = 'loading';
+		this.shapeLoads++;
+		const abort = new AbortController();
+		node.shapeAbort = abort;
+		fetchExtrasolarFile(extrasolarPath(pattern, { name: node.name }), this.tree.token, {
+			signal: abort.signal,
+			priority: 'low'
+		})
+			.then((container) => {
+				const data = node.data;
+				if (this.nodes.get(node.name) !== node || !data) {
+					node.shapeState = 'idle';
+					return;
+				}
+				if (container.rows !== data.container.rows) {
+					throw new Error(`${container.rows} shape rows, not ${data.container.rows}`);
+				}
+				this.retries.clear(shapeKey(node));
+				const shapes = shapeRows(container);
+				const geometry = data.geometry;
+				for (const [name, values] of [
+					['shapeRadius', shapes.radiusPc],
+					['shapeTilt', shapes.tilt]
+				] as const) {
+					const attribute = geometry.getAttribute(name) as BufferAttribute;
+					attribute.array.set(values);
+					attribute.needsUpdate = true;
+				}
+				node.shapes = shapes;
+				node.shapeState = 'loaded';
+				this.host.addBytes(shapes.bytes);
+				// The exact galaxies of the node take their rows' shapes again.
+				node.hidden.clear();
+				if (node.points) this.applyHidden(node);
+			})
+			.catch((err: unknown) => {
+				node.shapeState = 'idle';
+				if (abort.signal.aborted) return;
+				if (err instanceof ExtrasolarStaleError) {
+					this.host.stale = true;
+					return;
+				}
+				this.retries.fail(shapeKey(node));
+				console.warn(`[starfield] shapes of node ${this.name}/${node.name} did not load:`, err);
+			})
+			.finally(() => {
+				this.shapeLoads--;
+				node.shapeAbort = null;
+				this.host.markDirty();
+			});
+	}
+
+	/** Forget a node's shapes: its rows draw as points again. */
+	private dropShapes(node: StarNode): void {
+		node.shapeAbort?.abort();
+		this.undrawSprites(node);
+		if (node.shapes) this.host.addBytes(-node.shapes.bytes);
+		node.shapes = null;
+		node.shapeState = 'idle';
+		node.shapeShare.value = 0;
+	}
+
+	private undrawSprites(node: StarNode): void {
+		const mesh = node.sprites?.mesh;
+		if (!mesh) return;
+		mesh.removeFromParent();
+		mesh.material.dispose();
+		mesh.geometry.dispose();
+		node.sprites = null;
+	}
+
 	private draw(node: StarNode): void {
 		const data = node.data!;
-		const material = makeStarMaterial(this.uniforms);
+		const material = makeStarMaterial(this.uniforms, NO_FLOOR, this.tree.shape !== undefined);
 		material.uniforms.uRowShare = this.rowShare;
+		material.uniforms.uShapeShare = node.shapeShare;
 		(material.uniforms.uStarBase.value as Vector3).set(...data.origin);
 		const points = new Points(data.geometry, material);
 		points.position.set(...data.origin);
@@ -1080,11 +1247,13 @@ class TreeWalk {
 		node.data?.geometry.dispose();
 		node.points = null;
 		node.fade = 0;
+		this.undrawSprites(node);
 	}
 
 	dispose(): void {
 		for (const node of this.nodes.values()) {
 			node.abort?.abort();
+			node.shapeAbort?.abort();
 			this.undraw(node);
 			this.dropPick(node);
 			node.data?.geometry.dispose();
@@ -1099,6 +1268,7 @@ class TreeWalk {
 		centre: Vec3,
 		half: number,
 		range: number,
+		shapeRange: number,
 		parent: StarNode | null
 	): StarNode {
 		const node: StarNode = {
@@ -1122,7 +1292,13 @@ class TreeWalk {
 			pick: null,
 			lens: null,
 			ids: null,
-			dust: { sample: null, shift: 0, epoch: -1 }
+			dust: { sample: null, shift: 0, epoch: -1 },
+			shapeRange,
+			shapeState: 'idle',
+			shapeAbort: null,
+			shapes: null,
+			sprites: null,
+			shapeShare: { value: 0 }
 		};
 		this.nodes.set(name, node);
 		return node;
@@ -1162,6 +1338,8 @@ export class StarfieldSystem {
 	private dirty = true;
 	private lastSelectMs = -Infinity;
 	private lastFrameMs = 0;
+	/** A CSS pixel at the middle of the view, radians (`centrePixelRad`). */
+	private pixelRad = 0;
 	/** The ID of the Milky Way, whose point draws only far from its centre. */
 	private homeId: number | null = null;
 	/** The Milky Way's ID while its record is still to look up. */
@@ -1336,7 +1514,8 @@ export class StarfieldSystem {
 			pick: null,
 			dust: { shift: 0, epoch: -1 },
 			walk: null,
-			lens: null
+			lens: null,
+			sprite: null
 		};
 	}
 
@@ -1345,7 +1524,15 @@ export class StarfieldSystem {
 	private adoptRow(exact: ExactStar, walk: TreeWalk, node: StarNode, row: number): void {
 		const geometry = node.data!.geometry;
 		const point = exact.points;
-		for (const name of ['mag', 'starColour', 'dustBound', 'fadeSize', 'restColour']) {
+		for (const name of [
+			'mag',
+			'starColour',
+			'dustBound',
+			'fadeSize',
+			'restColour',
+			'shapeRadius',
+			'shapeTilt'
+		]) {
 			const from = geometry.getAttribute(name) as BufferAttribute | undefined;
 			if (!from) continue;
 			const to = point.geometry.getAttribute(name) as BufferAttribute;
@@ -1355,7 +1542,7 @@ export class StarfieldSystem {
 		}
 		if (exact.walk !== walk) {
 			const old = exact.lens?.point.plain ?? (point.material as ShaderMaterial);
-			const material = this.exactMaterial(walk.uniforms);
+			const material = this.exactMaterial(walk.uniforms, walk.tree.shape !== undefined);
 			material.uniforms.uFloor.value = old.uniforms.uFloor.value;
 			(material.uniforms.uStarBase.value as Vector3).copy(old.uniforms.uStarBase.value);
 			point.material = material;
@@ -1370,10 +1557,52 @@ export class StarfieldSystem {
 			exact.dust.epoch = -1;
 			exact.walk = walk;
 		}
+		(point.material as ShaderMaterial).uniforms.uShapeShare = node.shapeShare;
+		this.drawExactSprite(exact, walk, node, row);
 		point.visible = true;
 	}
 
+	/** The sprite of an exact galaxy, drawn from its point with the point's
+	 *  uniforms. The Milky Way's point draws alone. */
+	private drawExactSprite(exact: ExactStar, walk: TreeWalk, node: StarNode, row: number): void {
+		this.dropExactSprite(exact);
+		const data = node.data!;
+		const point = exact.points;
+		const home = exact.star.id === this.homeId;
+		if (home) (point.geometry.getAttribute('shapeRadius').array as Float32Array).fill(0);
+		if (!node.shapes || home) return;
+		const u = (point.material as ShaderMaterial).uniforms;
+		const sprite = makeGalaxySprites(
+			data.geometry,
+			node.shapes,
+			data.origin,
+			{ ...walk.uniforms, uGain: this.exactGain },
+			{ uFade: u.uFade, uShapeShare: u.uShapeShare, uFloor: u.uFloor, ...noRows() },
+			[row]
+		);
+		if (!sprite) return;
+		// In the point's frame, at the row's place in the walk's units.
+		const s = walk.scale;
+		const [x, y, z] = data.origin;
+		sprite.mesh.position.set(x * s, y * s, z * s).sub(point.position);
+		sprite.mesh.scale.setScalar(s);
+		sprite.mesh.updateMatrix();
+		sprite.mesh.renderOrder = STAR_RENDER_ORDER;
+		point.add(sprite.mesh);
+		exact.sprite = sprite;
+	}
+
+	private dropExactSprite(exact: ExactStar): void {
+		const mesh = exact.sprite?.mesh;
+		if (!mesh) return;
+		mesh.removeFromParent();
+		mesh.material.dispose();
+		mesh.geometry.dispose();
+		exact.sprite = null;
+	}
+
 	private dropExact(exact: ExactStar): void {
+		this.dropExactSprite(exact);
 		const lens = exact.lens;
 		if (exact.surface) {
 			exact.surface.removeFromParent();
@@ -1603,11 +1832,15 @@ export class StarfieldSystem {
 		this.exactFade.step(shown && drawsTrees && this.outside, dtMs);
 		const skyShare = this.sky.share;
 		this.group.visible = shown && drawsTrees && skyShare > 0;
+		const heightPx = viewportHeight * pixelRatio;
 		for (const walk of this.walks) {
 			walk.group.visible = shown && skyShare > 0;
 			walk.uniforms.uPixelRatio.value = pixelRatio;
+			walk.uniforms.uViewportPx.value.set(heightPx * camera.aspect, heightPx);
 		}
 		this.uniforms.uPixelRatio.value = pixelRatio;
+		this.uniforms.uViewportPx.value.set(heightPx * camera.aspect, heightPx);
+		this.pixelRad = centrePixelRad(camera, viewportHeight);
 		this.exactGroup.visible = shown && this.exactFade.share > 0;
 		const mw = this.mw;
 		if (!drawsTrees) return;
@@ -1654,7 +1887,11 @@ export class StarfieldSystem {
 
 		const view = new ViewCone(camera);
 		let adds = ADDS_PER_FRAME;
-		for (const walk of this.walks) adds -= walk.applyFades(dtMs, view, focus, adds);
+		for (const walk of this.walks) {
+			adds -= walk.applyFades(dtMs, view, focus, adds);
+			const s = walk.scale;
+			walk.countSprites([cam[0] / s, cam[1] / s, cam[2] / s], this.pixelRad);
+		}
 		// An exact object counts for the tree whose walk found its row; a star has
 		// no walk. A galaxy or a cluster that waits for its row draws nothing, and
 		// nor do the stars' nodes once the Milky Way's point holds all its light.
@@ -1727,6 +1964,7 @@ export class StarfieldSystem {
 				const s = walk.scale;
 				const at: Vec3 = [cam[0] / s, cam[1] / s, cam[2] / s];
 				walk.select(at, galaxies, left, galaxies.target, fetches, others, priority, nowMs);
+				walk.loadShapes(at, this.pixelRad);
 			} else {
 				walk.dropWalk();
 			}
@@ -2148,8 +2386,12 @@ export class StarfieldSystem {
 		}
 	}
 
-	private exactMaterial(uniforms: StarUniforms): ShaderMaterial {
-		const material = makeStarMaterial({ ...uniforms, uGain: this.exactGain }, FOCUS_FLOOR_MAG);
+	private exactMaterial(uniforms: StarUniforms, shapes = false): ShaderMaterial {
+		const material = makeStarMaterial(
+			{ ...uniforms, uGain: this.exactGain },
+			FOCUS_FLOOR_MAG,
+			shapes
+		);
 		material.uniforms.uFade.value = 1;
 		return material;
 	}
@@ -2168,6 +2410,9 @@ export class StarfieldSystem {
 		geometry.setAttribute('dustBound', new BufferAttribute(bound, 1, true));
 		geometry.setAttribute('fadeSize', new BufferAttribute(new Float32Array(1), 1));
 		geometry.setAttribute('restColour', new BufferAttribute(new Float32Array([NO_REST_COLOUR]), 1));
+		// A galaxy takes its row's shape (`adoptRow`).
+		geometry.setAttribute('shapeRadius', new BufferAttribute(new Float32Array(1), 1));
+		geometry.setAttribute('shapeTilt', new BufferAttribute(new Int16Array(4), 4, true));
 		const material = this.exactMaterial(uniforms);
 		const points = new Points(geometry, material);
 		const at = star.drawnAt ? sceneToTree(...star.drawnAt) : star.tree!;
@@ -2261,6 +2506,11 @@ function findRowAt(
 		}
 	}
 	return best;
+}
+
+/** The retry key of a node's shape file. */
+function shapeKey(node: StarNode): string {
+	return `shape:${node.name}`;
 }
 
 /** The camera's view without its far plane, for culling node boxes. */

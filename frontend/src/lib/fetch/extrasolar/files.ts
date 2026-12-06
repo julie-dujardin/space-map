@@ -71,6 +71,11 @@ export interface ExtrasolarTree {
 	columns: ExtrasolarColumn[];
 	id_columns: ExtrasolarColumn[];
 	distribution?: string;
+	/** Path pattern of a node's shape file; in `gx` only. */
+	shape?: string;
+	shape_columns?: ExtrasolarColumn[];
+	/** The angle (rad) a galaxy's half-light diameter spans at its shape range. */
+	shape_pixel?: number;
 }
 
 /** What a credit is: a data set, which the scene credits while its objects

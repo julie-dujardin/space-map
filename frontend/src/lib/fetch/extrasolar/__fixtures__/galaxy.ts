@@ -150,6 +150,22 @@ export function galaxyRecord(columns: ColumnSpec[] = MILKY_WAY_COLUMNS): Extraso
 	};
 }
 
+/** The columns of a galaxy like the Milky Way at `distancePc` with a
+ *  diameter of `diameterArcmin` from the shape source `source`. */
+export function sizedGalaxyColumns(
+	distancePc: number,
+	diameterArcmin: number,
+	source = 'hecate'
+): ColumnSpec[] {
+	return [
+		...MILKY_WAY_COLUMNS.map((c) =>
+			c.name === 'adopted_distance' ? float64('adopted_distance', distancePc) : c
+		),
+		float32('diameter', diameterArcmin),
+		dict('shape_source', source)
+	];
+}
+
 /** The kinds of `about-data.json` that the page of the Sun's galaxy counts. */
 export const ABOUT_KINDS = [
 	{ id: 'galaxy', count: 1 },

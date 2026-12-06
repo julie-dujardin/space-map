@@ -21,12 +21,16 @@ export const KIND_IDS = 4;
 export const KIND_VOLUME = 5;
 /** A table of rows with no info block, such as the far H II regions of the glow. */
 export const KIND_TABLE = 6;
+/** The side file of a render node: a row for each of its rows. */
+export const KIND_SHAPE = 7;
 
 const HEADER_SIZE = 32;
 const TOKEN_AT = 8;
 const TOKEN_SIZE = 16;
 const HAS_VALIDITY = 1;
 const NODE_INFO_SIZE = 80;
+/** A tree with shapes adds its shape ranges. */
+const SHAPE_INFO_SIZE = 40;
 const TILE_INFO_SIZE = 8;
 
 export type ColumnType =
@@ -46,7 +50,8 @@ export type ColumnType =
 	| 'bits'
 	| 'uint64'
 	| 'float32_list'
-	| 'list';
+	| 'list'
+	| 'float16';
 
 const TYPE_CODES: Record<number, ColumnType> = {
 	1: 'bool',
@@ -65,7 +70,8 @@ const TYPE_CODES: Record<number, ColumnType> = {
 	14: 'bits',
 	15: 'uint64',
 	16: 'float32_list',
-	17: 'list'
+	17: 'list',
+	18: 'float16'
 };
 
 export class ContainerFormatError extends Error {
@@ -228,6 +234,10 @@ export interface NodeInfo {
 	childRange: Float32Array;
 	depth: number;
 	childMask: number;
+	/** Largest shape range of the node's rows, and of each child's; 0 in a
+	 *  tree with no shapes. */
+	shapeRange: number;
+	childShapeRange: Float32Array;
 }
 
 /** Info block of a record tile. */
@@ -345,6 +355,11 @@ export class Container {
 		return this.numbers(name, 'float32', Float32Array);
 	}
 
+	/** IEEE half floats as raw bits, for a half-float vertex attribute. */
+	float16Bits(name: string): Uint16Array {
+		return this.numbers(name, 'float16', Uint16Array);
+	}
+
 	float64(name: string): Float64Array {
 		return this.numbers(name, 'float64', Float64Array);
 	}
@@ -450,11 +465,22 @@ export class Container {
 /** The info block of a render node (kind 3). */
 export function nodeInfo(container: Container): NodeInfo {
 	const info = container.info;
-	if (container.kind !== KIND_NODE || info.byteLength !== NODE_INFO_SIZE) {
+	const size = info.byteLength;
+	if (
+		container.kind !== KIND_NODE ||
+		(size !== NODE_INFO_SIZE && size !== NODE_INFO_SIZE + SHAPE_INFO_SIZE)
+	) {
 		throw new ContainerFormatError('not a render node');
 	}
 	const childRange = new Float32Array(8);
 	for (let k = 0; k < 8; k++) childRange[k] = info.getFloat32(40 + 4 * k, true);
+	const shapes = size > NODE_INFO_SIZE;
+	const childShapeRange = new Float32Array(8);
+	if (shapes) {
+		for (let k = 0; k < 8; k++) {
+			childShapeRange[k] = info.getFloat32(NODE_INFO_SIZE + 4 + 4 * k, true);
+		}
+	}
 	return {
 		centre: [info.getFloat64(0, true), info.getFloat64(8, true), info.getFloat64(16, true)],
 		half: info.getFloat64(24, true),
@@ -462,7 +488,9 @@ export function nodeInfo(container: Container): NodeInfo {
 		maxRange: info.getFloat32(36, true),
 		childRange,
 		depth: info.getUint8(72),
-		childMask: info.getUint8(73)
+		childMask: info.getUint8(73),
+		shapeRange: shapes ? info.getFloat32(NODE_INFO_SIZE, true) : 0,
+		childShapeRange
 	};
 }
 

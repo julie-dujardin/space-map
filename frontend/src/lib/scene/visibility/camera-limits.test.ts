@@ -9,11 +9,16 @@ import {
 	clampCameraOutsideBody,
 	clampCameraToLimits,
 	finestTexelKm,
+	galaxyZoomFloor,
+	GALAXY_RESOLUTION_RAD,
 	LANDED_KEEP_AWAY_KM,
 	surfaceClearanceKm,
 	type SurfaceClampContext
 } from './camera-limits';
 import type { BodyObjects } from '#lib/scene/types.ts';
+import { galaxyRecord, sizedGalaxyColumns } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
+import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
 
 function mkBody(
 	data: Partial<BodyData> & Pick<BodyData, 'id'>,
@@ -423,5 +428,44 @@ describe('surfaceClearanceKm', () => {
 	it('never lets a coarse map hold the camera farther out than its type', () => {
 		const bo = tiled(6371, 0);
 		expect(surfaceClearanceKm(bo.body, finestTexelKm(bo))).toBe(100);
+	});
+});
+
+describe('galaxyZoomFloor', () => {
+	const camera = new PerspectiveCamera(60, 16 / 9);
+	const heightCss = 1080;
+
+	/** CSS px between two points `size` apart across the sight, `distance`
+	 *  ahead of the camera at the middle of its view. */
+	function spanPx(size: number, distance: number): number {
+		const a = new Vector3(-size / 2, 0, -distance).project(camera);
+		const b = new Vector3(size / 2, 0, -distance).project(camera);
+		return ((b.x - a.x) / 2) * heightCss * camera.aspect;
+	}
+
+	it('holds the camera where 0.6″ of the galaxy spans 2 px at the middle of the view', () => {
+		const m31 = makeStarBody(galaxyRecord(sizedGalaxyColumns(760e3, 190)), null);
+		const floor = galaxyZoomFloor(m31, camera, heightCss);
+		// 1.0 kpc for M 31 on a view 60° and 1,080 px high.
+		expect(floor / PC_SCENE).toBeCloseTo(1034, -1);
+		const element = GALAXY_RESOLUTION_RAD * Math.hypot(...m31.extrasolar!.scene!);
+		expect(spanPx(element, floor)).toBeCloseTo(2, 6);
+		// A view zoomed in twice lets the camera twice as far, as the pixel follows.
+		camera.zoom = 2;
+		camera.updateProjectionMatrix();
+		const zoomed = galaxyZoomFloor(m31, camera, heightCss);
+		expect(zoomed).toBeCloseTo(2 * floor, 6);
+		expect(spanPx(element, zoomed)).toBeCloseTo(2, 6);
+		camera.zoom = 1;
+		camera.updateProjectionMatrix();
+	});
+
+	it('holds nothing for a galaxy with no sprite, or another object', () => {
+		const milkyWay = makeStarBody(galaxyRecord(), null);
+		expect(galaxyZoomFloor(milkyWay, camera, heightCss)).toBe(0);
+		// The export gives a diameter of this source no half-light radius.
+		const pointOnly = makeStarBody(galaxyRecord(sizedGalaxyColumns(760e3, 190, 'gwgc')), null);
+		expect(galaxyZoomFloor(pointOnly, camera, heightCss)).toBe(0);
+		expect(galaxyZoomFloor(mkBody({ id: 'naif-399' }), camera, heightCss)).toBe(0);
 	});
 });

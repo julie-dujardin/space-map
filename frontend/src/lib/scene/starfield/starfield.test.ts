@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	BufferGeometry,
+	InstancedBufferGeometry,
 	Mesh,
 	PerspectiveCamera,
 	Points,
@@ -48,17 +49,23 @@ interface FakeNode {
 	sizes?: number[];
 	/** Offsets of the first rows; the others are at the offsets' origin. */
 	offsets?: Vec3[];
+	/** A galaxy tree node's shape range: its info block is then 120 bytes. */
+	shapeRange?: number;
+	/** Half-light radii (kpc) of the first rows of its shape file; the others
+	 *  have none. */
+	shapeRadii?: number[];
 }
 
-/** A render node payload: the container header, the 80-byte info block and
- *  the eight columns of a render tree. */
+/** A render node payload: the container header, the info block (80 bytes,
+ *  120 with a shape range) and the eight columns of a render tree. */
 function encodeNode(node: FakeNode, depth: number): ArrayBuffer {
 	const columns = ['x', 'y', 'z', 'range', 'mag', 'colour', 'class', 'size'];
 	const n = node.rows;
+	const info = node.shapeRange === undefined ? 80 : 120;
 	const pad = (v: number) => v + ((8 - (v % 8)) % 8);
 	let dir = 0;
 	for (const name of columns) dir += 4 + name.length + 8;
-	let at = pad(32 + 80 + dir);
+	let at = pad(32 + info + dir);
 	const places = columns.map((name) => {
 		const length = name === 'class' ? n : 4 * n;
 		const place = { offset: at, length };
@@ -74,7 +81,8 @@ function encodeNode(node: FakeNode, depth: number): ArrayBuffer {
 	bytes.set(new TextEncoder().encode(TOKEN), 8);
 	view.setUint32(24, n, true);
 	view.setUint16(28, columns.length, true);
-	view.setUint16(30, 80, true);
+	view.setUint16(30, info, true);
+	if (node.shapeRange !== undefined) view.setFloat32(112, node.shapeRange, true);
 	node.centre.forEach((c, i) => view.setFloat64(32 + 8 * i, c, true));
 	view.setFloat64(56, node.half, true);
 	view.setFloat32(64, node.range, true);
@@ -85,7 +93,7 @@ function encodeNode(node: FakeNode, depth: number): ArrayBuffer {
 		105,
 		node.childRange.reduce((mask, r, k) => (r > 0 ? mask | (1 << k) : mask), 0)
 	);
-	let d = 112;
+	let d = 32 + info;
 	columns.forEach((name, c) => {
 		view.setUint8(d, name === 'class' ? 5 : 8);
 		view.setUint8(d + 2, 1);
@@ -153,6 +161,8 @@ const GX_HALF = 64;
 const GX_C = 32;
 const gxNodes = new Map<string, FakeNode>();
 let galaxiesListed = false;
+/** The galaxy tree lists its shape files. */
+let shapesListed = false;
 /** The Milky Way's ID and its Redshift row's values, for its record. */
 let homeGalaxy: number | undefined;
 let homeValues: Record<string, number> = {};
@@ -219,7 +229,11 @@ vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => {
 				tables: {},
 				trees: {
 					...(treeListed && { mw: tree }),
-					...(galaxiesListed && { gx: galaxyTree })
+					...(galaxiesListed && {
+						gx: shapesListed
+							? { ...galaxyTree, shape: 'gx/shape/{name}.bin.gz', shape_pixel: Math.PI / 3 / 1080 }
+							: galaxyTree
+					})
 				},
 				credits: [
 					{
@@ -237,9 +251,27 @@ vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => {
 			await nodeGate;
 			if (path.startsWith('gx/')) await galaxyGate;
 			// The Milky Way tree's files go by bare name, the galaxy tree's by `gx:`.
-			const [, treeName, kind, file] = path.match(/^(mw|gx)\/(node|id)\/(\w+)\.bin\.gz$/)!;
+			const [, treeName, kind, file] = path.match(/^(mw|gx)\/(node|id|shape)\/(\w+)\.bin\.gz$/)!;
 			const prefix = treeName === 'gx' ? 'gx:' : '';
 			const node = (treeName === 'gx' ? gxNodes : nodes).get(file);
+			if (kind === 'shape') {
+				fetched.push(`shape:${prefix}${file}`);
+				if (!node?.shapeRadii) throw new Error(`no shape file ${file}`);
+				const radius = Array.from({ length: node.rows }, (_, i) => node.shapeRadii![i] ?? NaN);
+				const zeros = new Array<number>(node.rows).fill(0);
+				const payload = encode(7, TOKEN, node.rows, [
+					{ name: 'radius', type: 'float16', values: radius },
+					{ name: 'normal_u', type: 'int16', values: zeros },
+					{ name: 'normal_v', type: 'int16', values: zeros },
+					{ name: 'thickness', type: 'uint8', values: zeros },
+					{ name: 'bulge', type: 'uint8', values: zeros },
+					{ name: 'bulge_index', type: 'uint8', values: zeros },
+					{ name: 'bulge_ratio', type: 'uint8', values: zeros },
+					{ name: 'type', type: 'uint8', values: zeros },
+					{ name: 'flags', type: 'uint8', values: zeros }
+				]);
+				return new Container(payload.buffer as ArrayBuffer);
+			}
 			if (kind === 'id') {
 				fetched.push(`id:${prefix}${file}`);
 				if (!node) throw new Error(`no ID file ${file}`);
@@ -321,6 +353,7 @@ function setup(): { camera: PerspectiveCamera; focus: Vec3 } {
 beforeEach(() => {
 	fetched.length = 0;
 	galaxiesListed = false;
+	shapesListed = false;
 	homeGalaxy = undefined;
 	homeValues = {};
 	lookupGate = Promise.resolve();
@@ -1847,6 +1880,58 @@ describe('the galaxy tree', () => {
 		expect(exact.visible).toBe(true);
 		expect(exact.geometry.getAttribute('mag').array[0]).toBe(-8);
 		expect(fetched).not.toContain('r7');
+	});
+
+	it("draws an exact galaxy's sprite from its point, and leaves its row out of its node's sprites", async () => {
+		shapesListed = true;
+		const { system, camera, at } = await outside(40_000, undefined, undefined, () => {
+			const root = gxNodes.get('r')!;
+			root.shapeRange = 1e9;
+			root.shapeRadii = [5, 6];
+		});
+		expect(fetched).toContain('shape:gx:r');
+		const galaxy = (id: number, row: number): StarAnchor => ({
+			id,
+			record: null!,
+			scene: [0, 0, 0],
+			tree: (row === 0 ? homeMpc : [10, 0, 0]).map((v) => v * 1e6) as Vec3,
+			absMag: null,
+			rowClass: 'galaxy',
+			rowTree: 'gx',
+			point: id,
+			colour: null,
+			radiusKm: null,
+			teff: null
+		});
+		// The focused galaxy and a trip's other end, in the same node.
+		system.setExactStars([galaxy(21, 1)], [galaxy(22, 0)]);
+		await settle(system, camera, [at.x, at.y, at.z]);
+
+		const view = system.drawnNodes().find((v) => v.tree === 'gx')!;
+		// The node's sprites, beside its points in the walk's group.
+		const nodeSprites = view.points.parent!.children.find(
+			(c) => c.name === 'galaxy-sprites'
+		) as Mesh;
+		const nodeUniforms = (nodeSprites.material as ShaderMaterial).uniforms;
+		const pointUniforms = (view.points.material as ShaderMaterial).uniforms;
+		expect(nodeUniforms.uHidden).toBe(pointUniforms.uHidden);
+		expect([...(nodeUniforms.uHidden.value as Int32Array)].slice(0, 2).sort()).toEqual([0, 1]);
+		for (const [id, row, floor] of [
+			[21, 1, FOCUS_FLOOR_MAG],
+			[22, 0, NO_FLOOR]
+		]) {
+			const point = system.exactGroup.children.find((c) => c.userData.exactStar === id) as Points;
+			const sprite = point.children.find((c) => c.name === 'galaxy-sprites') as Mesh;
+			const geometry = sprite.geometry as InstancedBufferGeometry;
+			expect([...(geometry.getAttribute('row').array as Float32Array)]).toEqual([row]);
+			const own = (point.material as ShaderMaterial).uniforms;
+			const uniforms = (sprite.material as ShaderMaterial).uniforms;
+			for (const name of ['uFloor', 'uFade', 'uGain', 'uShapeShare']) {
+				expect(uniforms[name]).toBe(own[name]);
+			}
+			expect(uniforms.uFloor.value).toBe(floor);
+			expect(uniforms.uShapeShare.value).toBe(1);
+		}
 	});
 
 	it('fades the stars with the glow as the point takes the light', async () => {

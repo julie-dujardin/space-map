@@ -16,6 +16,11 @@
  * (`clusterPointShare`). There its members are resolved and carry its light.
  * One row, the Milky Way's point, takes a share of its light: it takes over
  * from the glow far from the Galactic centre (`milkyWayPointShare`).
+ *
+ * A material for galaxy rows with shapes (`galaxy-shape.ts`) hands a row's
+ * light to its sprite as the galaxy grows on screen, and dims a dusty disc by
+ * its tilt from the camera. The pick pass keeps the whole point, so a resolved
+ * galaxy stays clickable.
  */
 
 import {
@@ -26,6 +31,7 @@ import {
 	OneFactor,
 	OneMinusDstColorFactor,
 	ShaderMaterial,
+	Vector2,
 	Vector3,
 	type IUniform,
 	type Texture
@@ -39,6 +45,7 @@ import {
 	TYPICAL_REST_GR,
 	galaxyLightTexture
 } from './galaxy-light';
+import { GALAXY_SHAPE_GLSL } from './galaxy-shape';
 import { PC_SCENE } from './tree';
 
 /** Uniforms every node shares; a node adds its own fade. */
@@ -62,6 +69,8 @@ export interface StarUniforms {
 	/** The rows are at comoving distances and redshift (`galaxy-light.ts`). */
 	uRedshift: IUniform<boolean>;
 	uGalaxyLight: IUniform<Texture | null>;
+	/** Size of the view, device px. */
+	uViewportPx: IUniform<Vector2>;
 }
 
 export function starUniforms(redshift = false): StarUniforms {
@@ -75,7 +84,8 @@ export function starUniforms(redshift = false): StarUniforms {
 		uDustOrigin: { value: new Vector3() },
 		uDustShare: { value: 0 },
 		uRedshift: { value: redshift },
-		uGalaxyLight: { value: redshift ? galaxyLightTexture() : null }
+		uGalaxyLight: { value: redshift ? galaxyLightTexture() : null },
+		uViewportPx: { value: new Vector2(1, 1) }
 	};
 }
 
@@ -83,7 +93,7 @@ export function starUniforms(redshift = false): StarUniforms {
 const FADE_MAG = 1;
 /** A star's drawn energy goes as its flux to this power. This fits the
  *  eye's range into the range of the screen. */
-const CONTRAST = 0.75;
+export const CONTRAST = 0.75;
 /** Core brightness of a star at the limit, before the fade. */
 const CORE_AT_LIMIT = 0.06;
 /** Dot diameter (CSS px) of every star whose core is not yet full. */
@@ -105,16 +115,59 @@ export function clusterPointShare(sizePc: number, distancePc: number): number {
 	return 1 - t * t * (3 - 2 * t);
 }
 
-/** Core light (0 to 1) of a star `above` magnitudes over the limit, with its
- *  fade in. The vertex shader has the same function. */
-export function starCoreLight(above: number): number {
-	if (above <= 0) return 0;
-	const t = Math.min(above / FADE_MAG, 1);
-	return Math.min(CORE_AT_LIMIT * 10 ** (0.4 * CONTRAST * above), 1) * t * t * (3 - 2 * t);
+/** Light of a dot of core 1 and radius 1 px: the integral of its profile. */
+export const DOT_LIGHT = (Math.PI * (1 - Math.exp(-5))) / 5;
+
+/** The light of a star `above` magnitudes over the limit, before the fade
+ *  in, in dots of DOT_PX: the core of the dot until it is full, then its
+ *  area. The dot draws it up to MAX_DOT_PX. */
+export function starEnergy(above: number): number {
+	return CORE_AT_LIMIT * 10 ** (0.4 * CONTRAST * above);
 }
+
+/** The fade in (0 to 1) of a star `above` magnitudes over the limit. */
+export function starFade(above: number): number {
+	const t = Math.min(Math.max(above / FADE_MAG, 0), 1);
+	return t * t * (3 - 2 * t);
+}
+
+/** Core light (0 to 1, with its fade in) and dot diameter (CSS px) of a star
+ *  `above` magnitudes over the limit. The shaders have the same function. */
+export function starDot(above: number): { light: number; sizePx: number } {
+	const energy = starEnergy(above);
+	return {
+		light: Math.min(energy, 1) * starFade(above),
+		sizePx: Math.min(DOT_PX * Math.sqrt(Math.max(energy, 1)), MAX_DOT_PX)
+	};
+}
+
+/** `starEnergy`, and `starDot` as (light without the fade in, diameter). */
+export const STAR_DOT_GLSL = /* glsl */ `
+float starEnergy(float above) {
+	return ${CORE_AT_LIMIT.toFixed(3)} * exp2(above * ${(0.4 * CONTRAST * Math.log2(10)).toFixed(5)});
+}
+
+vec2 starDot(float above) {
+	float energy = starEnergy(above);
+	return vec2(min(energy, 1.0), min(${DOT_PX.toFixed(2)} * sqrt(max(energy, 1.0)), ${MAX_DOT_PX.toFixed(1)}));
+}
+`;
+
+/** Fade in over the first magnitude over the limit, as `starDot`. */
+export const STAR_FADE_GLSL = `smoothstep(0.0, ${FADE_MAG.toFixed(1)}, above)`;
 /** Rows a node hides at once (`uHidden`): exact stars past this draw twice. */
 export const HIDDEN_ROWS = 8;
 const HIDDEN_VECTORS = HIDDEN_ROWS / 4;
+/** The declaration of `uHidden`. */
+export const HIDDEN_UNIFORM_GLSL = `uniform ivec4 uHidden[${HIDDEN_VECTORS}];`;
+
+/** GLSL: whether the row `row` (int) is in `uHidden`. */
+export function hiddenGlsl(row: string): string {
+	return Array.from(
+		{ length: HIDDEN_VECTORS },
+		(_, k) => `any(equal(ivec4(${row}), uHidden[${k}]))`
+	).join(' || ');
+}
 
 /**
  * Built for each material, because the depth mode is set when three boots.
@@ -129,7 +182,7 @@ uniform float uFade;
 uniform float uFloor;
 uniform float uDistancePc;
 uniform vec3 uTint;
-uniform ivec4 uHidden[${HIDDEN_VECTORS}];
+${HIDDEN_UNIFORM_GLSL}
 uniform highp sampler2DArray uDustCam;
 uniform highp sampler2DArray uDustSun;
 uniform highp mat3 uDustAxes;
@@ -146,11 +199,19 @@ attribute float fadeSize;
 attribute vec3 starColour;
 attribute float dustBound;
 attribute float restColour;
+#ifdef GALAXY_SHAPES
+uniform float uShapeShare;
+uniform vec2 uViewportPx;
+attribute float shapeRadius;
+attribute vec4 shapeTilt;
+#endif
 varying vec3 vColour;
 ${pick ? 'uniform highp uint uPickBase;\nflat varying highp uint vPick;' : ''}
 ${DUST_COLUMN_GLSL}
 ${DUST_COLOUR_GLSL}
 ${GALAXY_LIGHT_GLSL}
+${GALAXY_SHAPE_GLSL}
+${STAR_DOT_GLSL}
 
 void main() {
 	${pick ? 'vPick = uPickBase + uint(gl_VertexID);' : ''}
@@ -172,9 +233,23 @@ void main() {
 		m += light.a;
 		if (own) colour = light.rgb;
 	}
+#ifdef GALAXY_SHAPES
+	// The share of the light that the sprite draws.
+	float sprite = 0.0;
+	// The Milky Way's row draws its point alone.
+	if (shapeRadius > 0.0 && gl_VertexID != uShareRow) {
+		if (shapeTilt.w >= 0.0) {
+			vec3 axis = normalize(mat3(modelViewMatrix) * shapeTilt.xyz);
+			float cCam = dot(axis, mv.xyz) / length(mv.xyz);
+			float cEarth = dot(normalize(shapeTilt.xyz), normalize(uStarBase + position));
+			m += uShapeShare * (tiltAttenuation(cCam, shapeTilt.w) - tiltAttenuation(cEarth, shapeTilt.w));
+		}
+		float px = 2.0 * shapeRadius / pc * projectionMatrix[1][1] * 0.5 * uViewportPx.y / uPixelRatio;
+		sprite = uShapeShare * galaxySpriteShare(px);
+	}
+#endif
 	float above = max(uLimit - m, uFloor);
-	ivec4 vertex = ivec4(gl_VertexID);
-	bool hidden = ${Array.from({ length: HIDDEN_VECTORS }, (_, k) => `any(equal(vertex, uHidden[${k}]))`).join(' || ')};
+	bool hidden = ${hiddenGlsl('gl_VertexID')};
 	if (above <= 0.0 || mv.z >= 0.0 || hidden) {
 		// Too faint, behind the camera, or drawn on its own: put it off screen.
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -182,21 +257,20 @@ void main() {
 		vColour = vec3(0.0);
 		return;
 	}
-	float fade = smoothstep(0.0, ${FADE_MAG.toFixed(1)}, above) * uFade;
+	float fade = ${STAR_FADE_GLSL} * uFade;
 	// A cluster's half-light radius in pc; 0 for a row that never fades (clusterPointShare).
 	if (fadeSize > 0.0) {
 		fade *= 1.0 - smoothstep(${CLUSTER_WHOLE_RAD.toExponential(6)}, ${CLUSTER_GONE_RAD.toExponential(6)}, fadeSize / max(pc, 1e-9));
 	}
 	if (gl_VertexID == uShareRow) fade *= uRowShare;
-	// Energy relative to a star at the limit. Past a full core, the dot grows.
-	float energy = ${CORE_AT_LIMIT.toFixed(3)} * exp2(above * ${(0.4 * CONTRAST * Math.log2(10)).toFixed(5)});
-	float core = min(energy, 1.0);
-	float size = ${DOT_PX.toFixed(2)} * sqrt(max(energy, 1.0));
-	vColour = dustColour(colour, dust) * uTint * core * fade * uGain;
+	${pick ? '' : '#ifdef GALAXY_SHAPES\n\tfade *= 1.0 - sprite;\n#endif'}
+	// Past a full core, the dot grows.
+	vec2 spot = starDot(above);
+	vColour = dustColour(colour, dust) * uTint * spot.x * fade * uGain;
 	gl_Position = projectionMatrix * mv;
 	// Past the far plane a star stays on it, behind everything else.
 	${clampToFarGlsl()}
-	gl_PointSize = min(size, ${MAX_DOT_PX.toFixed(1)}) * uPixelRatio;
+	gl_PointSize = spot.y * uPixelRatio;
 }
 `;
 
@@ -243,9 +317,16 @@ export const NO_FLOOR = -1e9;
 /** Keeps the selected star visible even below the magnitude limit. */
 export const FOCUS_FLOOR_MAG = 3;
 
-/** Shared exposure keeps local stars and catalogue nodes on the same brightness scale. */
-export function makeStarMaterial(shared: StarUniforms, floor = NO_FLOOR): ShaderMaterial {
+/** Shared exposure keeps local stars and catalogue nodes on the same brightness scale.
+ *  `shapes` draws galaxy rows that have shape attributes (`shapeRadius`,
+ *  `shapeTilt`), with the share `uShapeShare` of the node's shapes. */
+export function makeStarMaterial(
+	shared: StarUniforms,
+	floor = NO_FLOOR,
+	shapes = false
+): ShaderMaterial {
 	return new ShaderMaterial({
+		defines: shapes ? { GALAXY_SHAPES: '' } : {},
 		uniforms: {
 			...shared,
 			uFade: { value: 0 },
@@ -261,7 +342,8 @@ export function makeStarMaterial(shared: StarUniforms, floor = NO_FLOOR): Shader
 			uHidden: { value: new Int32Array(HIDDEN_ROWS).fill(-1) },
 			// The row that draws `uRowShare` of its light, -1 for none.
 			uShareRow: { value: -1 },
-			uRowShare: { value: 1 }
+			uRowShare: { value: 1 },
+			uShapeShare: { value: 0 }
 		},
 		vertexShader: starVertexShader(),
 		fragmentShader: FRAGMENT,
@@ -284,6 +366,7 @@ export function makeStarMaterial(shared: StarUniforms, floor = NO_FLOOR): Shader
  */
 export function makeStarPickMaterial(draw: ShaderMaterial, base: number): ShaderMaterial {
 	return new ShaderMaterial({
+		defines: { ...draw.defines },
 		uniforms: {
 			...draw.uniforms,
 			uPixelRatio: { value: 1 },

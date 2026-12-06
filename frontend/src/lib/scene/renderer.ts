@@ -136,7 +136,6 @@ import { SkyboxAdjuster } from './debug/skybox-adjust';
 import { CubeSkySource } from '#lib/star-chart/cube-sky.ts';
 import { SkyDebugMarkers } from './debug/sky-markers';
 import { HaloDebugOverlay } from './debug/halo-overlay';
-import { GalaxyDiscs } from './debug/galaxy-discs';
 import { collectDebugStats, type DebugStats } from './debug/stats';
 import { PointCloudSystem, type CloudViewInfo } from './pointclouds/system';
 import { rebaseTrailLocals, type TrailView } from './objects/trail/refresh';
@@ -208,6 +207,7 @@ import {
 	clampCameraOutsideBody,
 	clampCameraToLimits,
 	finestTexelKm,
+	galaxyZoomFloor,
 	reliefRadiiKm,
 	smallestRadiusKm,
 	surfaceClearanceKm,
@@ -402,8 +402,6 @@ export class SceneRenderer {
 	private cubeSky!: CubeSkySource;
 	private skyDebugMarkers!: SkyDebugMarkers;
 	private haloDebug!: HaloDebugOverlay;
-	/** The debug galaxy discs; null while off. */
-	private galaxyDiscs: GalaxyDiscs | null = null;
 	private travelPath!: TravelPathOverlay;
 	private orbitPreview!: OrbitPreviewOverlay;
 	/** Where the last preview framing flew, so the same transition is never
@@ -1642,7 +1640,6 @@ export class SceneRenderer {
 		);
 		// After the starfield's update, which can free the glow that the hole lensed.
 		this.blackHole.updateSky(this.camera, this.viewportH * this.renderer.getPixelRatio());
-		this.galaxyDiscs?.update(this.camera, this.focus.focusTruePos, this.viewportH, nowMs);
 		this.constellations.update(
 			this.camera,
 			this.focus.focusTruePos,
@@ -1732,10 +1729,15 @@ export class SceneRenderer {
 
 	/** Closest the orbit comes to the focus: off its shape model or the lowest
 	 *  of its relief, by the clearance its maps allow. The clamps hold the
-	 *  surface itself. */
+	 *  surface itself. A galaxy holds the reader off where its data ends
+	 *  (`galaxyZoomFloor`); a host's move lands where it was told. */
 	private minCameraDistance(): number {
 		const body = this.focusController?.current;
 		if (!body) return POINT_MIN_DISTANCE;
+		if (body.extrasolar) {
+			const floor = this.limitsArmed ? galaxyZoomFloor(body, this.camera, this.viewportH) : 0;
+			if (floor > 0) return floor;
+		}
 		const bo = this.bodyObjects.get(body.data.id);
 		// Until its relief is in, the lowest the ground may go is not known: a
 		// link into a basin must not open pushed up to the equator's height.
@@ -3031,7 +3033,11 @@ export class SceneRenderer {
 		// Settle a pending time jump first so the fly starts from the focus's
 		// new-time position, not its pre-jump one (else it swoops the orbital arc).
 		this.applyJdUpdate();
-		return this.focusController.focusOnBody(id, zoom, latitude, longitude);
+		// A galaxy is framed no nearer than the reader may go.
+		const body = this.ctx.getBody(id);
+		const floor = body ? galaxyZoomFloor(body, this.camera, this.viewportH) : 0;
+		const distance = floor > 0 ? Math.max(zoom ?? 0, floor) : zoom;
+		return this.focusController.focusOnBody(id, distance, latitude, longitude);
 	}
 
 	/** Move the camera onto a surface feature of `anchor.hostId`. `turn` turns
@@ -3467,13 +3473,6 @@ export class SceneRenderer {
 		this.haloDebug.setVisible(visible);
 	}
 
-	setGalaxyDiscs(on: boolean): void {
-		if (on === (this.galaxyDiscs !== null)) return;
-		this.galaxyDiscs?.dispose();
-		this.galaxyDiscs = on ? new GalaxyDiscs(this.scene, this.starfield, this.invalidate) : null;
-		this.invalidate();
-	}
-
 	/**
 	 * The Milky Way's renderer: the volume glow where the tier can hold it, the
 	 * light one where it cannot or when the debug switch asks for it. A switch
@@ -3711,7 +3710,6 @@ export class SceneRenderer {
 		}
 		// Worker pool + cloud buffers — the biggest per-navigation leak.
 		this.pointClouds.dispose();
-		this.galaxyDiscs?.dispose();
 		this.blackHole.dispose();
 		this.starfield.dispose();
 		this.constellations.dispose();

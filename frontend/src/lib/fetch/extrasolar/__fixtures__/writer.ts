@@ -4,6 +4,7 @@
  * writer; this one only has to agree with the reader.
  */
 
+import { DataUtils } from 'three';
 import type { CrossId } from '../container';
 
 type Value = number | bigint | string | boolean | CrossId[] | number[] | null;
@@ -13,9 +14,11 @@ export interface ColumnSpec {
 	type:
 		| 'bool'
 		| 'int8'
+		| 'uint8'
 		| 'int16'
 		| 'int32'
 		| 'uint32'
+		| 'float16'
 		| 'float32'
 		| 'float64'
 		| 'id'
@@ -34,6 +37,7 @@ const CODES: Record<ColumnSpec['type'], number> = {
 	bool: 1,
 	int8: 2,
 	int16: 3,
+	uint8: 5,
 	int32: 4,
 	uint32: 7,
 	float32: 8,
@@ -45,7 +49,8 @@ const CODES: Record<ColumnSpec['type'], number> = {
 	bits: 14,
 	uint64: 15,
 	float32_list: 16,
-	list: 17
+	list: 17,
+	float16: 18
 };
 
 const encoder = new TextEncoder();
@@ -90,8 +95,16 @@ function buffers(spec: ColumnSpec): Uint8Array[] {
 			return [bitmap(v.map(Boolean))];
 		case 'int8':
 			return [new Uint8Array(Int8Array.from(v.map((x) => (x as number | null) ?? 0)).buffer)];
+		case 'uint8':
+			return [Uint8Array.from(v.map((x) => (x as number | null) ?? 0))];
 		case 'int16':
 			return [new Uint8Array(Int16Array.from(v.map((x) => (x as number | null) ?? 0)).buffer)];
+		case 'float16':
+			return [
+				new Uint8Array(
+					Uint16Array.from(v.map((x) => DataUtils.toHalfFloat((x as number | null) ?? NaN))).buffer
+				)
+			];
 		case 'int32':
 			return [new Uint8Array(Int32Array.from(v.map((x) => (x as number | null) ?? 0)).buffer)];
 		case 'uint32':
