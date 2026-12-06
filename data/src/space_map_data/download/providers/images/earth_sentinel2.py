@@ -144,18 +144,23 @@ def read_overview(s3, key: str, level: int) -> tuple[np.ndarray, dict[int, Any]]
     """The pixels of overview ``level`` of a COG, and the GeoTIFF tags of its
     full-resolution page with the pixel scale of the overview."""
     fh = RangeFile(s3, key)
-    with tifffile.TiffFile(io.BufferedReader(fh)) as tif:
-        full = tif.pages.first
-        page = tif.series[0].levels[level].keyframe
-        offsets = [o for o in page.dataoffsets if o]
-        ends = [o + c for o, c in zip(page.dataoffsets, page.databytecounts) if o]
-        fh.prefetch(min(offsets), max(ends))
-        pixels = tif.series[0].levels[level].asarray()
-        tags = {
-            code: full.tags[code].value
-            for code in (_PIXEL_SCALE, _TIEPOINT, _GEOKEYS, _GEO_ASCII, _GEO_DOUBLE)
-            if code in full.tags
-        }
+    try:
+        with tifffile.TiffFile(io.BufferedReader(fh)) as tif:
+            full = tif.pages.first
+            page = tif.series[0].levels[level].keyframe
+            offsets = [o for o in page.dataoffsets if o]
+            ends = [o + c for o, c in zip(page.dataoffsets, page.databytecounts) if o]
+            fh.prefetch(min(offsets), max(ends))
+            pixels = tif.series[0].levels[level].asarray(maxworkers=1)
+            tags = {
+                code: full.tags[code].value
+                for code in (_PIXEL_SCALE, _TIEPOINT, _GEOKEYS, _GEO_ASCII, _GEO_DOUBLE)
+                if code in full.tags
+            }
+    finally:
+        # TiffFile keeps reference cycles, so the fetched bytes would otherwise
+        # wait for a full collection; across threads that is gigabytes.
+        fh.spans.clear()
     factor = full.shape[1] / pixels.shape[1]
     scale = tags[_PIXEL_SCALE]
     tags[_PIXEL_SCALE] = (scale[0] * factor, scale[1] * factor, scale[2])
@@ -184,6 +189,9 @@ def write_tile(path: Path, bands: list[np.ndarray], tags: Mapping[int, Any]) -> 
             compression="zlib",
             predictor=True,
             extratags=extratags,
+            # Parallel across tiles already; a thread per core per tile makes
+            # glibc keep an arena for each.
+            maxworkers=1,
         )
         # Unwritten NFS pages count against a capped run's memory.
         fh.flush()
