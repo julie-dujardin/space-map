@@ -296,8 +296,9 @@ function bounded(
 	return { label, value: boundedValue(value, lower, upper, unit, scale, power) };
 }
 
-/** The bounds of a Gaia radius, by its source. */
+/** The column whose bounds a radius has on the Point source row, by its source. */
 const FIT_RADII: Partial<Record<StarRadiusSource, string>> = {
+	'literature-relation': 'radius_relation',
 	'gaia-dr4-flame': 'radius_flame',
 	'gaia-dr4-flame-spec': 'radius_flame_spec',
 	'gaia-dr4-gspphot': 'radius_gspphot'
@@ -310,8 +311,8 @@ const CATALOGUE_RADII = new Set<StarRadiusSource>([
 
 /**
  * The diameter row of a star's radius, the same on a star's page and a held
- * star's. A Gaia radius takes its bounds from the Point source row `fit`, a
- * catalogue's its `error`.
+ * star's. A Gaia radius and a relation estimate take their bounds from the
+ * Point source row `fit`, a catalogue's its `error`.
  */
 export function diameterRow(
 	radius: StarRadius | null,

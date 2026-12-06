@@ -48,6 +48,7 @@ export type FlameRun = '' | '_spec';
 /** The column that gives a star's mass. */
 export type StarMassSource =
 	| 'mass_literature'
+	| 'mass_relation'
 	| 'mass_flame'
 	| 'mass_flame_spec'
 	| 'host_mass'
@@ -92,16 +93,19 @@ export function literatureAge(row: TableRow): PrintedAge | null {
  * The rank is by method, as the sources give no comparable errors: the
  * planet catalogues print none, and FLAME's percentiles leave out the
  * systematics of its grid. A paper on the star comes first: a dynamical,
- * eclipsing, asteroseismic or interferometric mass where one exists. Then
- * the planet catalogue's host mass, from a study of that star, such as Mann
- * et al. 2019's relation for M dwarfs. Then FLAME, a grid fit to Gaia's
- * survey parameters, by {@link flameRuns}, not for a compact star. The star
- * mass of `planet`'s fit comes last, so that a planet's host has the mass of
- * the host's own view.
+ * eclipsing, asteroseismic or interferometric mass where one exists. Then a
+ * paper's estimate from an empirical relation, such as Mann et al. 2019's
+ * for M dwarfs, which names its method and its interval. Then the planet
+ * catalogue's host mass, from a study of that star that the catalogue does
+ * not tell apart. Then FLAME, a grid fit to Gaia's survey parameters, by
+ * {@link flameRuns}, not for a compact star. The star mass of `planet`'s fit
+ * comes last, so that a planet's host has the mass of the host's own view.
  */
 export function starMass(row: TableRow | null, planet: Planet | null = null): StarMass | null {
 	const paper = row && positiveNumber(row, 'mass_literature');
 	if (paper) return { solar: paper, source: 'mass_literature' };
+	const relation = row && positiveNumber(row, 'mass_relation');
+	if (relation) return { solar: relation, source: 'mass_relation' };
 	const host = row && positiveNumber(row, 'host_mass');
 	if (host) return { solar: host, source: 'host_mass' };
 	if (row !== null && !isCompact(row)) {

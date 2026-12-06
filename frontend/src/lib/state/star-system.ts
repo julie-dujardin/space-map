@@ -8,7 +8,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { planetCatalogue, type Planet, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
-import { LITERATURE, type StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
+import { LITERATURE, RELATION, type StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	loadSystemNodes,
 	measuresPoint,
@@ -58,7 +58,10 @@ export function radiusPaperPoint(
 	held: SystemNode,
 	radius: StarRadius | null
 ): SystemNode | null {
-	if (radius?.source !== LITERATURE || !measuresPoint(held, radius)) return null;
+	// A held star has no relation estimate of its own.
+	const fromPoint =
+		radius?.source === RELATION || (radius?.source === LITERATURE && measuresPoint(held, radius));
+	if (!fromPoint) return null;
 	return (held.parent !== null && system?.nodes.get(held.parent)) || null;
 }
 
@@ -150,7 +153,9 @@ async function withRadiusPapers(node: SystemNode): Promise<SystemNode> {
 		console.warn(`[systems] no papers for ${node.id}:`, e);
 		return null;
 	});
-	return { ...node, radiusPapers: detail?.global?.references?.paper_radius ?? [] };
+	const references = detail?.global?.references;
+	// The measurement comes first, as in the export's radius order.
+	return { ...node, radiusPapers: references?.paper_radius ?? references?.relation_radius ?? [] };
 }
 
 /** The system of `rootId`. Null when the host may not show its rows. The stars

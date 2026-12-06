@@ -114,6 +114,17 @@ describe('starMass', () => {
 		});
 	});
 
+	it("takes a paper's relation estimate after its measurement and before the catalogue", () => {
+		// Wolf 359 in Pineda et al. 2021.
+		const row = pointSourceRow({ mass_relation: 0.11, host_mass: 0.09, mass_flame: 0.2 });
+		expect(starMass(row, fit)).toEqual({
+			solar: expect.closeTo(0.11, 5),
+			source: 'mass_relation'
+		});
+		const measured = pointSourceRow({ mass_literature: 0.12, mass_relation: 0.11 });
+		expect(starMass(measured)?.source).toBe('mass_literature');
+	});
+
 	it('takes no FLAME mass for a compact star', () => {
 		const row = pointSourceRow({ mass_flame: 0.9, host_mass: 1.5, compact: true });
 		expect(starMass(row)).toEqual({ solar: 1.5, source: 'host_mass' });

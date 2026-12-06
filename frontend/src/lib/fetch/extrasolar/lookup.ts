@@ -32,6 +32,7 @@ export const METADATA_SLUG = 'metadata';
 export type StarRadiusSource =
 	| 'literature'
 	| 'jmdc'
+	| 'literature-relation'
 	| 'nasa-exoplanet-archive'
 	| 'exoplanet-eu'
 	| 'open-exoplanet-catalogue'
@@ -219,6 +220,8 @@ const MIN_PARALLAX_SNR = 5;
 const MAX_RUWE = 1.4;
 /** The source of the values that the literature table gives. */
 export const LITERATURE = 'literature';
+/** The source of a paper's estimate from an empirical relation: not a measurement. */
+export const RELATION = 'literature-relation';
 /** The source of the values of a star's system, as its tree and its shared distance. */
 export const STAR_SYSTEMS = 'star-systems';
 /** The `distance_method` of a distance that a measured parallax gives. */

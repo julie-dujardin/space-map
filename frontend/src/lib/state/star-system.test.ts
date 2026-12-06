@@ -191,6 +191,11 @@ describe('radiusPaperPoint', () => {
 		expect(radiusPaperPoint(system, held(null), paper)?.id).toBe(AB);
 	});
 
+	it("gives the point of a held star with the point's relation estimate", () => {
+		const estimate = { solar: 0.144, source: 'literature-relation' } as const;
+		expect(radiusPaperPoint(system, held(null), estimate)?.id).toBe(AB);
+	});
+
 	it('gives none for a paper of its own, for another source, or before the system loads', () => {
 		expect(radiusPaperPoint(system, held('literature'), paper)).toBeNull();
 		expect(radiusPaperPoint(system, held(null), { solar: 800, source: 'jmdc' })).toBeNull();

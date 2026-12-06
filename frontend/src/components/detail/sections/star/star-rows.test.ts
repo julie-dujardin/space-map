@@ -306,13 +306,13 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		expect(rows.position.Parallax).toBe('768.024 ± 0.010 mas');
 		expect(rows.position['Right ascension']).toMatch(/^14ʰ 29ᵐ 33\.\d+ˢ ± 0\.0049 mas$/);
 		expect(rows.position['Radial velocity']).toBe('-20.89 ± 0.17 km/s');
-		// FLAME fits its radius from the parallax. Its mass is the planet
-		// catalogue's: FLAME's 0.24 M☉ is outside its validity.
+		// Its radius and mass are the relation estimates of Pineda et al. 2021,
+		// before the planet catalogue's and FLAME's.
 		expect(rows.surface.Diameter).toMatch(/^[\d,]+ ± [\d,]+ km$/);
-		expect(rows.interior.Mass).toBe('2.428×10²⁹ kg');
+		expect(rows.interior.Mass).toBe('(2.446 ± 0.060)×10²⁹ kg');
 		expect(starMass(homeRow(proxima))).toEqual({
-			solar: expect.closeTo(0.122, 3),
-			source: 'host_mass'
+			solar: expect.closeTo(0.123, 3),
+			source: 'mass_relation'
 		});
 		expect(rows.surface['Apparent magnitude (V)']).toBe('11.01');
 		// FLAME's fit of a mass under 0.5 M☉ gives the stage. The age is α Cen's,
@@ -565,6 +565,16 @@ describe("a star's diameter", () => {
 		};
 		const diameter = row(spec, { solar: 0.95, source: 'gaia-dr4-flame-spec' })!;
 		expect(plain(diameter.value)).toBe('1,322,000 ± 70,000 km');
+	});
+
+	it('gives a relation estimate the bounds of its 68% interval', () => {
+		const wolf359 = {
+			radius_relation: 0.144,
+			radius_relation_lower: 0.14,
+			radius_relation_upper: 0.148
+		};
+		const diameter = row(wolf359, { solar: 0.144, source: 'literature-relation' })!;
+		expect(plain(diameter.value)).toBe('200,400 ± 5,600 km');
 	});
 
 	it('has no row and no card without a radius, whatever the columns hold', () => {

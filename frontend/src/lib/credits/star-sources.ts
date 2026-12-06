@@ -20,6 +20,7 @@ import {
 import { CURATED_TIER, INTERIOR_SLUG, type StarInterior } from '#lib/fetch/extrasolar/interior.ts';
 import {
 	LITERATURE,
+	RELATION,
 	STAR_SYSTEMS,
 	SYSTEM_SLUG,
 	astrometricOrbit,
@@ -298,13 +299,16 @@ export function starCredits(
 	if (home && hipparcosType(record.metadata.spectralType, home)) pages.add('hipparcosPhotometry');
 	const cited: Cited = { pages, papers: [], references };
 	if (home) addSurfaceCredits(home, distance, cited);
+	const mass = starMass(home);
 	return [
 		...creditsOf(pages, record.credits),
 		...paperCredits(
 			unique([
 				...(distance?.source === LITERATURE ? (references?.distance ?? []) : []),
 				...(radius?.source === LITERATURE ? (references?.paper_radius ?? []) : []),
-				...(starMass(home)?.source === 'mass_literature' ? (references?.paper_mass ?? []) : []),
+				...(radius?.source === RELATION ? (references?.relation_radius ?? []) : []),
+				...(oneStar && mass?.source === 'mass_literature' ? (references?.paper_mass ?? []) : []),
+				...(oneStar && mass?.source === 'mass_relation' ? (references?.relation_mass ?? []) : []),
 				...(home && literatureAge(home) ? (references?.paper_age ?? []) : []),
 				...cited.papers,
 				...(measured?.radiusPapers ?? [])
@@ -422,6 +426,7 @@ function addInput(
 	for (const page of FIT_INPUT_PAGES[source ?? ''] ?? []) pages.add(page);
 	if (source === 'host-star') pages.add(SOURCE_PAGES[row.text(`host_${quantity}_source`) ?? '']);
 	if (source === LITERATURE) papers.push(...(references?.[`paper_${quantity}`] ?? []));
+	if (source === RELATION) papers.push(...(references?.[`relation_${quantity}`] ?? []));
 	if (source === 'casagrande-2010' || source === 'flower-1996') {
 		pages.add(photometryPage(row, 'b_v'));
 		addReddening(row, pages);

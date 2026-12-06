@@ -179,6 +179,19 @@ describe('star credits', () => {
 		expect(radiusLabels('literature')).toEqual(['Radii']);
 	});
 
+	it('cites the paper of a relation estimate under its own groups', () => {
+		const pineda = { short: 'Pineda et al. 2021', title: 'MUSS', url: 'https://doi.org/p' };
+		const references = {
+			relation_radius: [pineda],
+			relation_mass: [pineda],
+			paper_radius: [paper]
+		};
+		const labels = (columns: ReturnType<typeof valueColumns>) =>
+			starCredits(sized('literature-relation', columns), references).map((c) => c.label);
+		expect(labels(valueColumns({ mass_relation: 0.11 }))).toEqual(['MUSS']);
+		expect(labels(valueColumns({ mass_flame: 0.2 }))).toEqual(['MUSS']);
+	});
+
 	it('cites the paper of the point that gives a held star its radius', () => {
 		const point = systemNodeOf(1, { point: true, paperRadius: true, radiusPapers: [paper] });
 		const star = sized('literature', []);

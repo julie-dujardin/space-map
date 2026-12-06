@@ -195,8 +195,8 @@ export interface SystemNode {
 	orbit: PairOrbit | null;
 	/** On a held star. */
 	star: HeldStarValues | null;
-	/** Whether its Point source row has a paper's radius. A held star of the
-	 *  point can take it. */
+	/** Whether its Point source row has a paper's radius, measured or from a
+	 *  relation. A held star of the point can take it. */
 	paperRadius: boolean;
 	/** The papers of that radius, once a system's load fills them. */
 	radiusPapers: ValueReference[];
@@ -366,7 +366,7 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 		tree: items(row, 'tree')?.map(treeNode) ?? null,
 		orbit: orbit ? pairOrbit(orbit) : null,
 		star: star ? heldStarValues(star) : null,
-		paperRadius: ps?.number('radius_literature') != null,
+		paperRadius: ps?.number('radius_literature') != null || ps?.number('radius_relation') != null,
 		radiusPapers: []
 	};
 }
