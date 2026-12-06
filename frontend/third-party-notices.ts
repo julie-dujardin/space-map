@@ -22,6 +22,8 @@ const ADAPTED = [
 		license: 'BSD-3-Clause',
 		modules: [
 			'src/lib/scene/black-hole/deflection-table.ts',
+			'src/lib/scene/black-hole/disk-glsl.ts',
+			'src/lib/scene/black-hole/disk-table.ts',
 			'src/lib/scene/black-hole/lens-glsl.ts'
 		]
 	}

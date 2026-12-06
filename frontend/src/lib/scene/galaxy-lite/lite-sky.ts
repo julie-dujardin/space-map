@@ -11,6 +11,7 @@
  */
 
 import { Euler, Matrix3, Matrix4, Vector2, type Scene, type WebGLRenderer } from 'three';
+import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import { GpuLoad, type LoadPhase } from '#lib/scene/dust/gpu-load.ts';
 import { treeToNest, type Mat3Rows } from '#lib/scene/dust/nest.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
@@ -120,6 +121,8 @@ export class LiteGalaxySky implements MilkyWayGlow {
 	private readonly fade = new SwitchFade(false, FADE_MS);
 	/** The glow's share in the last frame. */
 	private share = 0;
+	/** What a hole's lens draws, for the galaxy that is built. */
+	private lensedSky: DrawnSky | null = null;
 	private readonly sceneToTree = new Matrix4();
 	private readonly buffer = new Vector2();
 	private at: Vec3 = [0, 0, 0];
@@ -264,6 +267,14 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		);
 	}
 
+	/** Null while the sky from the Sun shares the glow: the lensed sky draws
+	 *  over that too. */
+	lensed(): DrawnSky | null {
+		const { galaxy } = this;
+		if (!galaxy?.composite.visible || joinShare(Math.hypot(...this.at)) < 1) return null;
+		return (this.lensedSky ??= galaxy.lensed());
+	}
+
 	get skyFromSun(): boolean {
 		return this.cubeShown;
 	}
@@ -297,6 +308,7 @@ export class LiteGalaxySky implements MilkyWayGlow {
 		this.cube?.dispose();
 		this.cubeShown = false;
 		this.galaxy = null;
+		this.lensedSky = null;
 		this.cube = null;
 		this.maps = null;
 		this.rays = null;

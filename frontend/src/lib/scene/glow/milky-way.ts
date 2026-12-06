@@ -4,6 +4,7 @@
  * needs 2D textures only and so draws on phones.
  */
 
+import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { GlowFrame } from './glow-sky';
 
@@ -15,6 +16,11 @@ export interface MilkyWayGlow {
 	readonly modelInView: boolean;
 	/** The glow draws the sky from the Sun, so the UI credits the skybox. */
 	readonly skyFromSun: boolean;
+	/** The glow that draws, for the lens of a black hole, or null while none
+	 *  does. Asked in each frame that the lens draws, after `update`. `past`:
+	 *  how far (rad) the lens reaches past the view's edge for the sky
+	 *  (`skyPastView`). */
+	lensed(past: number): DrawnSky | null;
 	/** True while a frame would change what draws. */
 	busy(): boolean;
 	dispose(): void;

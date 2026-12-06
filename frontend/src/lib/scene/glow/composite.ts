@@ -23,6 +23,7 @@ import {
 	OneMinusDstColorFactor,
 	ShaderMaterial,
 	Vector4,
+	type IUniform,
 	type Matrix4,
 	type PerspectiveCamera,
 	type Scene,
@@ -49,9 +50,10 @@ void main() {
 }
 `;
 
-/** Weights of a Gaussian of one texel's sigma, at 0 and 1 texel. */
-const BLUR = [1, Math.exp(-0.5)];
-const BLUR_SUM = (BLUR[0] + 2 * BLUR[1]) ** 2;
+/** The blur of a glow's screen target: the weight of a Gaussian of one
+ *  texel's sigma a texel off its centre, on each axis. */
+export const BLUR_SIDE = Math.exp(-0.5);
+const BLUR_SUM = (1 + 2 * BLUR_SIDE) ** 2;
 
 /** The screen target, with a Gaussian of one target texel: the march's noise is
  *  per texel, and this takes most of it out of a single pass. */
@@ -61,7 +63,7 @@ highp vec3 readScreen() {
 	highp vec3 sum = vec3(0.0);
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
-			highp float w = (i == 0 ? ${glslFloat(BLUR[0])} : ${glslFloat(BLUR[1])}) * (j == 0 ? ${glslFloat(BLUR[0])} : ${glslFloat(BLUR[1])});
+			highp float w = (i == 0 ? 1.0 : ${glslFloat(BLUR_SIDE)}) * (j == 0 ? 1.0 : ${glslFloat(BLUR_SIDE)});
 			sum += w * textureLod(uMap, vUv + vec2(float(i), float(j)) * texel, 0.0).rgb;
 		}
 	}
@@ -129,11 +131,14 @@ export class ViewRays {
 	}
 }
 
-/** Before every opaque object. */
-const RENDER_ORDER = -1e6;
+/** Where the sky draws, before every opaque object: a glow's composites,
+ *  their lensed image behind a black hole over them, then the far regions. */
+export const GLOW_ORDER = { composite: -1e6, lensed: -1e6 + 0.5, regions: -1e6 + 1 };
 
 export class GlowComposite {
 	private readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
+	/** What the composite draws with: they follow each `show` and `setLook`. */
+	readonly uniforms: Record<string, IUniform>;
 
 	constructor(scene: Scene, source: CompositeSource, rays: Pick<ViewRays, 'axes' | 'lens'>) {
 		const geometry = new BufferGeometry();
@@ -165,10 +170,11 @@ export class GlowComposite {
 			toneMapped: false
 		});
 		this.mesh = new Mesh(geometry, material);
+		this.uniforms = material.uniforms;
 		this.mesh.name = 'glow';
 		this.mesh.frustumCulled = false;
 		this.mesh.matrixAutoUpdate = false;
-		this.mesh.renderOrder = RENDER_ORDER;
+		this.mesh.renderOrder = GLOW_ORDER.composite;
 		this.mesh.visible = false;
 		scene.add(this.mesh);
 	}
@@ -180,7 +186,7 @@ export class GlowComposite {
 	/** Draw `map` at `exposure`, times `share`. The rays are this frame's. A
 	 *  cube reads its mip `lod` and takes `intensity` before the exposure. */
 	show(map: Texture, exposure: number, share: number, lod = 0, intensity = 1): void {
-		const { uniforms } = this.mesh.material;
+		const { uniforms } = this;
 		uniforms.uMap.value = map;
 		uniforms.uExposure.value = exposure;
 		uniforms.uShare.value = share;
@@ -191,7 +197,7 @@ export class GlowComposite {
 
 	/** The look by place: the share of the curve's bend, and the gain. */
 	setLook(curve: number, lift: number): void {
-		const { uniforms } = this.mesh.material;
+		const { uniforms } = this;
 		uniforms.uCurve.value = curve;
 		uniforms.uLift.value = lift;
 	}

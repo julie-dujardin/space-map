@@ -15,6 +15,7 @@ import {
 	type Vector2,
 	type WebGLRenderer
 } from 'three';
+import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { StarDust } from '#lib/scene/dust/star-dust.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { GLOW_CUT_MAG } from '#lib/scene/starfield/band.ts';
@@ -36,6 +37,12 @@ const gl = vi.hoisted(() => ({
 		/** Where in its texel the ray goes. */
 		offset: number[] | null;
 	}[],
+	/** The passes of the all-sky map for a lens. */
+	arounds: [] as { origin: Vec3; jitter: number; weight: number; size: number }[],
+	/** The all-sky map's program does not link. */
+	failAround: false,
+	/** Each composite's uniforms, by the order they were made in. */
+	uniforms: [] as Record<string, { value: unknown }>[],
 	uploadFrames: 2,
 	/** What each composite showed, by the order they were made in. */
 	composites: [] as { share: number; exposure: number; map: unknown; lod: number }[][],
@@ -105,7 +112,10 @@ vi.mock('#lib/scene/dust/march.ts', () => {
 		},
 		FloatTarget,
 		SkyMap: class extends FloatTarget {
-			constructor(renderer: unknown, size: number) {
+			constructor(
+				renderer: unknown,
+				readonly size: number
+			) {
 				super(renderer, size, size);
 			}
 		}
@@ -146,6 +156,16 @@ vi.mock('./march', async (importActual) => ({
 				offset: view ? [...view.offset] : null
 			});
 		}
+		runAround(
+			target: { size: number },
+			origin: Vec3,
+			_cut: number,
+			jitter: number,
+			weight: number
+		) {
+			if (gl.failAround) throw new Error('dust march: link failed');
+			gl.arounds.push({ origin: [...origin] as Vec3, jitter, weight, size: target.size });
+		}
 		dispose() {
 			gl.live.delete(this);
 		}
@@ -156,12 +176,18 @@ vi.mock('./composite', async (importActual) => ({
 	...(await importActual<typeof import('./composite')>()),
 	GlowComposite: class {
 		private readonly shown: { share: number; exposure: number; map: unknown; lod: number }[] = [];
+		readonly uniforms: Record<string, { value: unknown }> = {};
 		constructor() {
+			for (const name of ['uMap', 'uExposure', 'uShare', 'uCurve', 'uLift', 'uSoften', 'uLens']) {
+				this.uniforms[name] = { value: null };
+			}
 			gl.live.add(this);
 			gl.composites.push(this.shown);
+			gl.uniforms.push(this.uniforms);
 		}
 		show(map: unknown, exposure: number, share: number, lod = 0) {
 			this.shown.push({ share, exposure, map, lod });
+			this.uniforms.uMap.value = map;
 		}
 		hide() {}
 		setLook(curve: number, lift: number) {
@@ -331,6 +357,9 @@ beforeEach(() => {
 	turn(0);
 	gl.live.clear();
 	gl.runs = [];
+	gl.arounds = [];
+	gl.failAround = false;
+	gl.uniforms = [];
 	gl.composites = [];
 	gl.regions = [];
 	gl.parts = [];
@@ -1072,5 +1101,259 @@ describe('light that is not starlight', () => {
 		expect(gl.composites.length).toBe(2);
 		expect(gl.regions.length).toBe(0);
 		expect(glow.stats().emission).toBeNull();
+	});
+});
+
+describe('the glow behind a black hole', () => {
+	/** How far (rad) a lens reaches past the view for the sky: close to the
+	 *  hole, and far from it. */
+	const CLOSE = 1;
+	const FAR = 0;
+	/** A frame at `at`, after which a lens asks for the glow, as the scene does. */
+	const lensedFrame = (glow: GlowSky, at: Vec3, past = CLOSE, extra: Partial<GlowFrame> = {}) => {
+		glow.update(frame(at, extra));
+		return glow.lensed(past);
+	};
+	/** The target that `sky` reads is one that the glow holds. */
+	const live = (sky: DrawnSky) =>
+		[...gl.live].some((held) => 'external' in held && held.external === sky.uniforms.uMap.value);
+
+	it('keeps no all-sky map and marches none while no lens asks', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		const held = gl.live.size;
+		for (let i = 0; i < 5; i++) glow.update(frame(OUT));
+		expect(gl.arounds).toHaveLength(0);
+		expect(gl.live.size).toBe(held);
+	});
+
+	it('keeps none for a lens whose sky is all in view, or in the band where the edge stands in', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		const held = gl.live.size;
+		// The band: 3% of the view's half-height, tan 30°.
+		const band = 0.03 * Math.tan(Math.PI / 6);
+		for (const past of [-Infinity, FAR, 0.99 * band]) {
+			for (let i = 0; i < 3; i++) expect(lensedFrame(glow, OUT, past)).not.toBeNull();
+		}
+		expect(gl.arounds).toHaveLength(0);
+		expect(gl.live.size).toBe(held);
+		expect(glow.stats().around).toBeNull();
+		expect(glow.busy()).toBe(false);
+		lensedFrame(glow, OUT, 1.01 * band);
+		expect(glow.busy()).toBe(true);
+		glow.update(frame(OUT));
+		expect(gl.arounds).toHaveLength(1);
+	});
+
+	it('gives a lens nothing while no march shows, and marches no map for it', async () => {
+		const glow = make();
+		await ready(glow);
+		expect(glow.lensed(CLOSE)).toBeNull();
+		expect(lensedFrame(glow, OUT, CLOSE, { share: 0 })).toBeNull();
+		glow.update(frame(OUT));
+		expect(gl.arounds).toHaveLength(0);
+	});
+
+	it('gives a lens nothing where the sky from the Sun still shares the glow', async () => {
+		const glow = make();
+		await ready(glow);
+		// 3 pc from the Sun: the march has most of the glow, not all.
+		expect(lensedFrame(glow, [3, 0, 0])).toBeNull();
+		expect(screenRuns()).toHaveLength(1);
+	});
+
+	it('gives a lens one sky, on the uniforms of the composite that shows the march', async () => {
+		const glow = make();
+		await ready(glow);
+		const sky = lensedFrame(glow, OUT)!;
+		expect(sky).not.toBeNull();
+		expect(sky.uniforms.uMap).toBe(gl.uniforms[0].uMap);
+		expect(live(sky)).toBe(true);
+		expect(sky.uniforms.uGlowAround.value).toBeNull();
+		expect(lensedFrame(glow, OUT)).toBe(sky);
+		expect(sky.uniforms.uGlowAround.value).not.toBeNull();
+	});
+
+	it('marches the map from the camera in the update after the lens asks, then a pass a frame at rest', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		const held = gl.live.size;
+		lensedFrame(glow, OUT);
+		expect(gl.arounds).toHaveLength(0);
+		expect(glow.busy()).toBe(true);
+		lensedFrame(glow, OUT);
+		expect(gl.arounds).toHaveLength(1);
+		expect(gl.arounds[0]).toMatchObject({ origin: OUT, weight: 1, size: 512 });
+		expect(gl.live.size).toBe(held + 1);
+		expect(glow.stats().around).toEqual({ size: 512, pass: 1 });
+		expect(glow.busy()).toBe(true);
+		for (let i = 0; i < 10; i++) lensedFrame(glow, OUT);
+		expect(gl.arounds.map((run) => run.weight)).toEqual([1, 1 / 2, 1 / 3, 1 / 4]);
+		expect(gl.arounds.map((run) => run.jitter)).toEqual(screenRuns().map((run) => run.jitter));
+		expect(glow.busy()).toBe(false);
+	});
+
+	it('sizes the map from the plan’s divisor, with each step down of a slow device', async () => {
+		const glow = make();
+		await ready(glow);
+		for (let i = 0; i < 3; i++) lensedFrame(glow, OUT);
+		const first = glow.lensed(CLOSE)!;
+		expect(first.glsl).toContain((510 / 512).toFixed(8));
+		// A new divisor is no new build: the map and its sky follow it alone.
+		glow.setPlan({ ...PLAN, divisor: 4 });
+		const second = lensedFrame(glow, OUT)!;
+		expect(gl.arounds.at(-1)).toMatchObject({ weight: 1, size: 256 });
+		expect(glow.stats().around).toEqual({ size: 256, pass: 1 });
+		expect(second).not.toBe(first);
+		expect(second.glsl).toContain((254 / 256).toFixed(8));
+		expect(second.uniforms.uMap).toBe(first.uniforms.uMap);
+		// Slow moving frames, with a lens that stays in view: a step down.
+		for (let i = 0; i < 33; i++) lensedFrame(glow, [200 + i, 0, 10], FAR, { dtMs: 40 });
+		expect(glow.stats().rung).toBe(1);
+		for (let i = 0; i < 2; i++) lensedFrame(glow, [300, 0, 10]);
+		expect(gl.arounds.at(-1)).toMatchObject({ weight: 1, size: 128 });
+		glow.dispose();
+		expect(gl.live.size).toBe(0);
+	});
+
+	it('marches its first pass in a flight, and the rest when the camera rests', async () => {
+		const glow = make();
+		await ready(glow);
+		// Under a tenth of the finest cell from the first place.
+		for (let i = 0; i < 6; i++) lensedFrame(glow, [100 + i * 0.01, 0, 10]);
+		expect(gl.arounds).toHaveLength(1);
+		for (let i = 0; i < 6; i++) lensedFrame(glow, [100.05, 0, 10]);
+		expect(gl.arounds).toHaveLength(PLAN.passes);
+		expect(new Set(gl.arounds.map((run) => run.origin.join())).size).toBe(1);
+	});
+
+	it('marches the map again from a place over a tenth of the finest cell away', async () => {
+		const glow = make();
+		await ready(glow);
+		for (let i = 0; i < 8; i++) lensedFrame(glow, OUT);
+		const far: Vec3 = [OUT[0] + 0.3, OUT[1], OUT[2]];
+		lensedFrame(glow, far);
+		expect(gl.arounds.at(-1)).toMatchObject({ origin: far, weight: 1 });
+	});
+
+	it('does not count the map’s first pass in the frames that judge the plan', async () => {
+		const glow = make();
+		await ready(glow);
+		for (let i = 0; i < 41; i++) lensedFrame(glow, [100 + i, 0, 10], CLOSE, { dtMs: 60 });
+		// Each frame after the first marches a first pass of the map: none is judged.
+		expect(gl.arounds).toHaveLength(40);
+		expect(glow.stats().rung).toBe(0);
+	});
+
+	it('frees the map in the first update after a frame where no lens reaches past the view', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		const held = gl.live.size;
+		let sky: DrawnSky | null = null;
+		for (let i = 0; i < 6; i++) sky = lensedFrame(glow, OUT);
+		expect(gl.live.size).toBe(held + 1);
+		// The lens stays, with its sky in view again.
+		expect(lensedFrame(glow, OUT, FAR)).toBe(sky);
+		expect(gl.live.size).toBe(held + 1);
+		expect(glow.busy()).toBe(true);
+		glow.update(frame(OUT));
+		expect(gl.live.size).toBe(held);
+		expect(sky!.uniforms.uGlowAround.value).toBeNull();
+		expect(glow.busy()).toBe(false);
+		// The next lens gets a new one, from its first pass.
+		for (let i = 0; i < 2; i++) lensedFrame(glow, OUT);
+		expect(gl.arounds.at(-1)?.weight).toBe(1);
+	});
+
+	it('leaves the lens the screen alone where the map’s program does not link', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		const held = gl.live.size;
+		gl.failAround = true;
+		lensedFrame(glow, OUT);
+		expect(() => lensedFrame(glow, OUT)).not.toThrow();
+		expect(warn).toHaveBeenCalledWith(
+			'[glow] no all-sky map for a lens on this device:',
+			expect.any(Error)
+		);
+		expect(gl.live.size).toBe(held);
+		gl.failAround = false;
+		for (let i = 0; i < 3; i++) {
+			const sky = lensedFrame(glow, OUT)!;
+			expect(sky.uniforms.uGlowAround.value).toBeNull();
+		}
+		expect(gl.arounds).toHaveLength(0);
+		expect(glow.busy()).toBe(false);
+		expect(glow.stats().phase).toBe('ready');
+	});
+
+	it('tries the map again after a context that was lost while it marched', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		const held = gl.live.size;
+		gl.failAround = gl.lost = true;
+		for (let i = 0; i < 2; i++) lensedFrame(glow, OUT);
+		expect(warn).not.toHaveBeenCalled();
+		expect(gl.live.size).toBe(held);
+		gl.failAround = gl.lost = false;
+		for (let i = 0; i < 2; i++) lensedFrame(glow, OUT);
+		expect(gl.arounds.map((run) => run.weight)).toEqual([1, 1 / 2]);
+	});
+
+	it('gives the lens no sky of a build that an update freed', async () => {
+		const glow = make();
+		await ready(glow);
+		const first = lensedFrame(glow, OUT, FAR)!;
+		// A flight on a slow device, with a lens in view: the second step down
+		// builds the march again inside an update.
+		for (let i = 0; i < 70; i++) {
+			const sky = lensedFrame(glow, [200 + i, 0, 10], FAR, { dtMs: 40 });
+			expect(sky === null || live(sky)).toBe(true);
+		}
+		expect(glow.stats().rung).toBe(2);
+		expect(gl.marches).toBe(2);
+		expect(live(first)).toBe(false);
+		const second = glow.lensed(FAR)!;
+		expect(second).not.toBe(first);
+		expect(second.uniforms.uMap).toBe(gl.uniforms.at(-2)!.uMap);
+		// The dust's nest changes under it: the same.
+		dust.marchNest = nest();
+		const third = lensedFrame(glow, OUT, CLOSE);
+		expect(third === null || (third !== second && live(third))).toBe(true);
+		// A build freed between two frames gives nothing until the next is made.
+		glow.setPlan({ ...PLAN, steps: 64 });
+		expect(glow.lensed(CLOSE)).toBeNull();
+		glow.update(frame(OUT));
+		expect(gl.arounds).toHaveLength(0);
+	});
+
+	it('gives the lens nothing in the frame that the glow fades out', async () => {
+		const glow = make();
+		await ready(glow);
+		for (let i = 0; i < 6; i++) lensedFrame(glow, OUT);
+		const held = gl.live.size;
+		expect(lensedFrame(glow, OUT, CLOSE, { share: 0 })).toBeNull();
+		expect(gl.live.size).toBe(held - 1);
+	});
+
+	it('frees the map with the build, and gives the next composite its own sky', async () => {
+		const glow = make();
+		await ready(glow);
+		for (let i = 0; i < 6; i++) lensedFrame(glow, OUT);
+		const first = glow.lensed(CLOSE);
+		glow.setPlan({ ...PLAN, steps: 64 });
+		await ready(glow);
+		const second = lensedFrame(glow, OUT);
+		expect(second).not.toBeNull();
+		expect(second).not.toBe(first);
+		glow.dispose();
+		expect(gl.live.size).toBe(0);
 	});
 });

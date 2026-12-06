@@ -28,6 +28,12 @@
  * loads, and where the export has none, the skybox stands in for it, blurred
  * past the size of its stars.
  *
+ * A black hole close by bends rays out of the view, where the screen target
+ * holds nothing. While its lens reaches past the view (`lensed`), an all-sky
+ * map of the march from the camera's place stands in for those directions.
+ * It is made in the frame after the lens first does, and freed in the first
+ * that follows a frame where it does not.
+ *
  * A device too slow for its plan while the camera moves steps down at most
  * twice a session (`stepDown`).
  *
@@ -43,6 +49,7 @@ import {
 	type CubeTexture,
 	type PerspectiveCamera,
 	type Scene,
+	type Texture,
 	type WebGLRenderer
 } from 'three';
 import { GpuLoad, type LoadPhase } from '#lib/scene/dust/gpu-load.ts';
@@ -50,10 +57,12 @@ import { FloatTarget, SkyMap, VolumeTextures, type NestTextures } from '#lib/sce
 import { treeToNest, type Mat3Rows } from '#lib/scene/dust/nest.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { passJitter, type StarDust } from '#lib/scene/dust/star-dust.ts';
+import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import { GLOW_CUT_MAG } from '#lib/scene/starfield/band.ts';
 import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
 import { ArmsTexture } from './arms';
 import { GlowComposite, ViewRays } from './composite';
+import { EDGE_BAND, lensedGlow } from './lensed';
 import { SUN_EXPOSURE, joinShare, placeGain } from './exposure';
 import { lookGain, lookYoungGain, outsideness } from './look';
 import type { StarlessSky } from './starless';
@@ -119,6 +128,14 @@ const SUN_STEPS = 48;
 /** Texels on a face of the sky's cube as the glow reads it: 0.35 degrees
  *  each, wider than the parallax of the bright stars near the join. */
 const SKYBOX_FACE_TEXELS = 256;
+/** Edge of the all-sky map for a hole's lens, times the plan's divisor: a
+ *  pass of it marches half the rays of a 1080p screen target's. A divisor of
+ *  2 gives 0.35 degrees a texel at most; the lens squeezes the sky out of
+ *  view, so it draws smaller than that. */
+const AROUND_TEXELS = 1024;
+/** Share of the finest cell of the dust that the camera moves before the
+ *  all-sky map is marched again from its new place. */
+const AROUND_SHIFT_CELLS = 0.1;
 /** Share of the march past which the label says the view is model: the label
  *  needs 0.25 of the glow, and the march's glow is all model. */
 const LABEL_JOIN_SHARE = 0.25;
@@ -225,6 +242,20 @@ export class GlowSky implements MilkyWayGlow {
 	/** The glow's share in the last frame. */
 	private share = 0;
 	private composite: GlowComposite | null = null;
+	/** A hole's lens reached past the view since the last update. */
+	private lensAsked = false;
+	/** What the lens draws, for the composite that is built and a map of `size`. */
+	private lensedSky: { sky: DrawnSky; size: number } | null = null;
+	/** The march in every direction about `aroundOrigin`, its passes, and the
+	 *  texture as the lensed sky reads it: none until the first pass. */
+	private around: SkyMap | null = null;
+	private aroundPass = 0;
+	private readonly aroundOrigin: Vec3 = [0, 0, 0];
+	private readonly aroundMap = { value: null as Texture | null };
+	/** Least move (pc) of the camera that marches the map again. */
+	private aroundShift = 0;
+	/** No all-sky map on this device: its target or its program failed. */
+	private aroundFailed = false;
 	/** The sky from the Sun past the join, and its rays: view to the cube's axes. */
 	private cube: GlowComposite | null = null;
 	private cubeShown = false;
@@ -295,6 +326,8 @@ export class GlowSky implements MilkyWayGlow {
 		this.posed = false;
 		this.pass = 0;
 		this.sunPass = 0;
+		this.aroundPass = 0;
+		this.lensAsked = false;
 	}
 
 	/** Free the GPU objects. A lost context took them already. */
@@ -320,7 +353,9 @@ export class GlowSky implements MilkyWayGlow {
 			this.screen?.dispose();
 			this.march?.dispose();
 			this.sunEmission?.dispose();
+			this.around?.dispose();
 		}
+		this.around = this.lensedSky = this.aroundMap.value = null;
 		this.composite?.dispose();
 		this.cube?.dispose();
 		this.cubeShown = false;
@@ -452,6 +487,7 @@ export class GlowSky implements MilkyWayGlow {
 		}
 		const cells = nest.levels.flatMap(({ half, size }) => half.map((h, i) => (2 * h) / size[i]));
 		this.poseShift = POSE_SHIFT_CELLS * Math.min(...cells);
+		this.aroundShift = AROUND_SHIFT_CELLS * Math.min(...cells);
 		this.nest = nest;
 	}
 
@@ -496,7 +532,75 @@ export class GlowSky implements MilkyWayGlow {
 		this.share = share;
 		this.marching = share * joinShare(Math.hypot(...this.at)) > 0;
 		if (this.marching) this.marchScreen(plan);
+		this.marchAround(plan);
 		this.draw(frame, share);
+	}
+
+	/**
+	 * The glow that the composite shows, for the lens of a black hole, or null
+	 * while the march does not draw all of the sky: the lensed sky draws over
+	 * the sky from the Sun too. Asked after `update`, in each frame that the
+	 * lens draws. `past`: how far (rad) the lens reaches past the view's edge
+	 * for the sky (`skyPastView`). Past the band where the view's edge stands
+	 * in, the next update marches the all-sky map.
+	 */
+	lensed(past: number): DrawnSky | null {
+		const { composite, rays, plan } = this;
+		if (!composite || !rays || !plan || !this.screen || !this.marching) return null;
+		if (joinShare(Math.hypot(...this.at)) < 1) return null;
+		this.lensAsked = past > EDGE_BAND * Math.min(rays.lens.x, rays.lens.y);
+		const size = Math.round(AROUND_TEXELS / plan.divisor);
+		if (this.lensedSky?.size !== size) {
+			const sky = lensedGlow(composite.uniforms, { map: this.aroundMap, size, axes: rays.axes });
+			this.lensedSky = { sky, size };
+		}
+		return this.lensedSky.sky;
+	}
+
+	/**
+	 * The all-sky map for a lens that reached past the view: its first pass
+	 * in the update after it does, then one a frame at rest. Else it is freed.
+	 */
+	private marchAround(plan: GlowPlan): void {
+		const asked = this.lensAsked;
+		this.lensAsked = false;
+		const { march, at, aroundOrigin: origin } = this;
+		const size = Math.round(AROUND_TEXELS / plan.divisor);
+		const wanted = asked && this.marching && !this.aroundFailed;
+		if (!wanted || this.around?.size !== size) {
+			this.around?.dispose();
+			this.around = this.aroundMap.value = null;
+		}
+		if (!wanted || !march) return;
+		const moved = Math.hypot(at[0] - origin[0], at[1] - origin[1], at[2] - origin[2]);
+		if (!this.around || moved > this.aroundShift) this.aroundPass = 0;
+		if (this.aroundPass >= Math.min(plan.passes, this.passLimit)) return;
+		// A later pass waits for a frame with no new pose to march.
+		if (this.aroundPass > 0 && this.marchedPose) return;
+		const pass = this.aroundPass++;
+		if (pass === 0) origin.splice(0, 3, ...at);
+		try {
+			this.around ??= new SkyMap(this.renderer, size);
+			march.young = lookYoungGain(origin)[0] - 1;
+			march.runAround(
+				this.around,
+				origin,
+				GLOW_CUT_MAG,
+				passJitter(pass, plan.passes),
+				1 / (pass + 1)
+			);
+		} catch (err) {
+			this.around?.dispose();
+			this.around = this.aroundMap.value = null;
+			// A lost context is no fault of the device: the restore builds again.
+			if (this.renderer.getContext().isContextLost()) return;
+			console.warn('[glow] no all-sky map for a lens on this device:', err);
+			this.aroundFailed = true;
+			return;
+		}
+		this.aroundMap.value = this.around.external;
+		// Its cost is not the plan's.
+		this.marchedPose = false;
 	}
 
 	/** The rotation only: the transpose of tree to scene. */
@@ -700,8 +804,14 @@ export class GlowSky implements MilkyWayGlow {
 		if (this.load.phase !== 'ready' || !this.plan) return false;
 		if (this.fade.fading || this.insideFade.fading || this.starless?.loading) return true;
 		if (this.enabled && this.sunEmission && this.sunPass < this.plan.passes) return true;
+		const passes = Math.min(this.plan.passes, this.passLimit);
+		// The next update marches a pass of the all-sky map, or frees it.
+		const { around, lensAsked } = this;
+		if (around ? !lensAsked || this.aroundPass < passes : lensAsked && !this.aroundFailed) {
+			return true;
+		}
 		// The passes at rest blend in, one a frame, while the march shows.
-		return this.marching && this.posed && this.pass < Math.min(this.plan.passes, this.passLimit);
+		return this.marching && this.posed && this.pass < passes;
 	}
 
 	/** For the gates and the bench. */
@@ -715,6 +825,7 @@ export class GlowSky implements MilkyWayGlow {
 			poses: this.poses,
 			pass: this.pass,
 			target: this.screen ? [this.screen.width, this.screen.height] : null,
+			around: this.around ? { size: this.around.size, pass: this.aroundPass } : null,
 			origin: this.posed ? [...this.origin] : null,
 			poseShift: this.poseShift,
 			cut: GLOW_CUT_MAG,

@@ -28,6 +28,10 @@ import {
 	WebGLRenderTarget,
 	type WebGLRenderer
 } from 'three';
+import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
+import { BLUR_SIDE, GLOW_ORDER } from '#lib/scene/glow/composite.ts';
+import { glslFloat } from '#lib/scene/dust/glsl.ts';
+import { lensedGlow } from '#lib/scene/glow/lensed.ts';
 import { LOOK_GLSL, LOOK_SOFTEN } from '#lib/scene/glow/look.ts';
 import { uploadLiteMaps, type LiteMaps } from './data';
 import { detailNoise } from './noise';
@@ -86,6 +90,7 @@ uniform float uShare;
 uniform float uByteTarget;
 const float BYTE_FLOOR = ${BYTE_FLOOR};
 const float BYTE_SPAN = ${BYTE_SPAN.toFixed(4)};
+const float BLUR_SIDE = ${glslFloat(BLUR_SIDE)};
 varying highp vec2 vUv;
 ${LOOK_GLSL}
 
@@ -95,7 +100,7 @@ void main() {
 	float w = 0.0;
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
-			float k = exp(-0.5 * float(i * i + j * j));
+			float k = (i == 0 ? 1.0 : BLUR_SIDE) * (j == 0 ? 1.0 : BLUR_SIDE);
 			sum += k * texture(uMap, vUv + vec2(i, j) * texel).rgb;
 			w += k;
 		}
@@ -127,10 +132,6 @@ function triangle(): BufferGeometry {
 	);
 	return g;
 }
-
-/** Before every opaque object, as the skybox: the material is opaque, so it
- *  sorts with them, and the bodies drawn after it hide the Galaxy. */
-const RENDER_ORDER = -1e6;
 
 export class LiteGalaxy {
 	readonly rayAxes = new Matrix3();
@@ -213,7 +214,9 @@ export class LiteGalaxy {
 			})
 		);
 		this.composite.frustumCulled = false;
-		this.composite.renderOrder = RENDER_ORDER;
+		// The material is opaque, so it sorts with the opaque objects, and the
+		// bodies drawn after it hide the Galaxy.
+		this.composite.renderOrder = GLOW_ORDER.composite;
 	}
 
 	/** The next update marches even if nothing changed. */
@@ -324,6 +327,16 @@ export class LiteGalaxy {
 		u.uLift.value = this.tuning.lift;
 		u.uSoften.value = this.tuning.soften;
 		this.composite.visible = share > 0;
+	}
+
+	/** What the composite shows, behind a black hole (`glow/lensed.ts`). It
+	 *  has no light from the directions out of view. */
+	lensed(): DrawnSky {
+		return lensedGlow(
+			{ ...this.composite.material.uniforms, uLens: { value: this.lens } },
+			null,
+			this.byteTarget ? { floor: BYTE_FLOOR, span: BYTE_SPAN } : null
+		);
 	}
 
 	dispose(): void {

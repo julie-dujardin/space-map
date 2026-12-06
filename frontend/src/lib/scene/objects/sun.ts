@@ -14,6 +14,7 @@ import {
 	SpriteMaterial,
 	Vector3
 } from 'three';
+import { SUN_ABS_G } from '#lib/constants.ts';
 import { SUN_LIGHT_COLOUR, SUN_LIGHT_INTENSITY } from '#lib/scene/lighting.ts';
 import { dustBounds } from '#lib/scene/dust/extinction.ts';
 import { SUN_BP_RP, starColours } from '../starfield/colour';
@@ -29,8 +30,6 @@ export const SUN_HDR_MULTIPLIER = 6;
 /** Smaller discs have too few stable HDR samples. */
 const STAR_DISC_MIN_RADIUS_PX = 2;
 const STAR_DISC_FULL_RADIUS_PX = 6;
-/** The Sun's absolute magnitude in Gaia G. */
-const SUN_ABS_G = 4.68;
 const CORONA_OPACITY = 0.6;
 
 /** Bundle of scene objects the Sun contributes beyond the photosphere sphere. */

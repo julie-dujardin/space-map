@@ -22,7 +22,9 @@
  * fixed per pixel and its place in the texel per pass, so a pose always gives
  * the same pixels, and the passes together cover each texel. The octahedral
  * sky map holds the emission alone from the Sun, for the sky inside the solar
- * system, where the skybox holds none of it.
+ * system, where the skybox holds none of it. A second octahedral map holds
+ * the screen's light in every direction about a place (`runAround`), for the
+ * rays that a black hole bends out of the view.
  *
  * Alpha is 0: nothing reads it.
  *
@@ -36,6 +38,7 @@ import {
 	FullscreenPass,
 	type NestTextures,
 	type PassTarget,
+	type SkyMap,
 	type VolumeTextures
 } from '#lib/scene/dust/march.ts';
 import { octDirectionGlsl, type Vec3 } from '#lib/scene/dust/octahedral.ts';
@@ -70,8 +73,9 @@ export function cloudSteps(steps: number): number {
  *  Magellanic Cloud, has light about it, so the steps start fine there too. */
 const OUTER_SCALE_PC = 100;
 
-/** Which target a program fills: the screen, or an octahedral sky map. */
-export type MapKind = 'screen' | 'sky';
+/** Which target a program fills: the screen, an octahedral sky map, or an
+ *  octahedral map sampled as the screen is. */
+export type MapKind = 'screen' | 'sky' | 'around';
 
 /** What a program marches: everything, or the emission alone. */
 interface MarchLight {
@@ -83,23 +87,25 @@ interface MarchLight {
 }
 
 function directionGlsl(kind: MapKind, size: number): string {
-	if (kind === 'sky') {
-		return `${octDirectionGlsl(size)}
+	const octahedral = `${octDirectionGlsl(size)}
 uniform float uJitter;
-vec3 rayDirection() { return dustOctDirection(gl_FragCoord.xy / ${size.toFixed(1)}); }
-float rayJitter() { return uJitter; }`;
-	}
-	return /* glsl */ `
+vec3 rayDirection() { return dustOctDirection(gl_FragCoord.xy / ${size.toFixed(1)}); }`;
+	if (kind === 'sky') return `${octahedral}\nfloat rayJitter() { return uJitter; }`;
+	const direction =
+		kind === 'around'
+			? octahedral
+			: /* glsl */ `
 uniform highp mat3 uRayAxes;
 uniform highp vec4 uLens;
 uniform highp vec2 uTexel;
 uniform highp vec2 uSubTexel;
 uniform float uJitter;
-uniform highp sampler2D uNoise;
 vec3 rayDirection() {
 	highp vec2 q = (gl_FragCoord.xy + uSubTexel) * uTexel * 2.0 - 1.0;
 	return normalize(uRayAxes * vec3((q + uLens.zw) * uLens.xy, -1.0));
-}
+}`;
+	return /* glsl */ `${direction}
+uniform highp sampler2D uNoise;
 // The jitter is fixed per texel, so a pose always gives the same pixels: a
 // tile of blue noise (blue-noise.ts) plus the pass's offset.
 float rayJitter() {
@@ -257,7 +263,7 @@ function fragmentShader(
 	arms: ArmsTexture | null
 ): string {
 	const levels = nest.levels;
-	const twin = kind === 'screen';
+	const twin = kind !== 'sky';
 	const step = stepGlsl(marched, twin);
 	const emission = marched.emission ? emissionGlsl(marched.emission, marched.parts, tier) : '';
 	const cloud = cloudGlsl(marched.stars ? clouds : [], cloudSteps(steps));
@@ -402,6 +408,10 @@ export class GlowMarch {
 	private readonly screen: MarchProgram;
 	/** The emission alone, for the sky map at the Sun inside the solar system. */
 	private readonly alone: MarchProgram | null;
+	/** The screen's light into an all-sky map of one size, made at the first
+	 *  `runAround`: a hole in range is rare. */
+	private around: { program: MarchProgram; size: number } | null = null;
+	private readonly program: (kind: MapKind, size: number, stars: boolean) => MarchProgram;
 	private readonly textures: { target: number; texture: WebGLTexture }[];
 	private readonly noise: WebGLTexture;
 	/** Gain of the young arms' light over the model's own, by place. */
@@ -441,13 +451,12 @@ export class GlowMarch {
 			...(arms ? [{ target: gl.TEXTURE_2D, texture: arms.texture }] : []),
 			{ target: gl.TEXTURE_2D, texture: this.noise }
 		];
-		const made: MarchProgram[] = [];
-		const program = (kind: MapKind, size: number, stars: boolean) => {
+		this.program = (kind, size, stars) => {
 			const light = { stars, arms: stars && !!arms, parts, emission: emission?.meta ?? null };
 			const fragment = fragmentShader(
 				nest,
 				meta,
-				kind === 'screen' ? steps.screen : steps.sky,
+				kind === 'sky' ? steps.sky : steps.screen,
 				kind,
 				size,
 				far?.entry ?? null,
@@ -456,15 +465,14 @@ export class GlowMarch {
 				clouds,
 				arms
 			);
-			const marched = new MarchProgram(renderer, fragment, samplers, meta);
-			made.push(marched);
-			return marched;
+			return new MarchProgram(renderer, fragment, samplers, meta);
 		};
+		let screen: MarchProgram | null = null;
 		try {
-			this.screen = program('screen', 0, true);
-			this.alone = parts.halpha || parts.scatter ? program('sky', sunSize, false) : null;
+			this.screen = screen = this.program('screen', 0, true);
+			this.alone = parts.halpha || parts.scatter ? this.program('sky', sunSize, false) : null;
 		} catch (err) {
-			for (const p of made) p.pass.dispose();
+			screen?.pass.dispose();
 			gl.deleteTexture(this.noise);
 			throw err;
 		}
@@ -490,7 +498,33 @@ export class GlowMarch {
 		view: MarchView | null
 	): void {
 		const program = view ? this.screen : this.alone;
-		if (!program) return;
+		if (program) this.march(program, target, origin, cut, jitter, weight, view);
+	}
+
+	/**
+	 * As `run`, into an octahedral map of every direction about `origin`: the
+	 * light, the steps and the jitter of the screen target. Throws where the
+	 * program does not link.
+	 */
+	runAround(target: SkyMap, origin: Vec3, cut: number, jitter: number, weight: number): void {
+		if (this.around?.size !== target.size) {
+			this.around?.program.pass.dispose();
+			// A throw below leaves none.
+			this.around = null;
+			this.around = { program: this.program('around', target.size, true), size: target.size };
+		}
+		this.march(this.around.program, target, origin, cut, jitter, weight, null);
+	}
+
+	private march(
+		program: MarchProgram,
+		target: PassTarget,
+		origin: Vec3,
+		cut: number,
+		jitter: number,
+		weight: number,
+		view: MarchView | null
+	): void {
 		program.pass.run(
 			target,
 			(gl) => {
@@ -516,6 +550,7 @@ export class GlowMarch {
 	dispose(): void {
 		this.screen.pass.dispose();
 		this.alone?.pass.dispose();
+		this.around?.program.pass.dispose();
 		this.renderer.getContext().deleteTexture(this.noise);
 	}
 }

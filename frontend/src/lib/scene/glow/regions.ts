@@ -27,7 +27,7 @@ import {
 } from 'three';
 import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
-import type { ViewRays } from './composite';
+import { GLOW_ORDER, type ViewRays } from './composite';
 import { lineDepth, type EmissionRegions, type GlowEmission } from './emission';
 import { glslFloat, glslVec3 } from '#lib/scene/dust/glsl.ts';
 
@@ -37,8 +37,6 @@ const AT_TEN_PC = 100;
 const EXTENT_SIGMA = 3;
 /** The share of a Gaussian's light inside a disc of `EXTENT_SIGMA`. */
 const INSIDE = 1 - Math.exp(-0.5 * EXTENT_SIGMA * EXTENT_SIGMA);
-/** Drawn after the glow, before every opaque object. */
-const RENDER_ORDER = -1e6 + 1;
 
 const vertex = (emission: GlowEmission): string => /* glsl */ `
 uniform highp mat3 uNestToView;
@@ -143,7 +141,7 @@ export class GlowRegions {
 		this.mesh.name = 'glow-regions';
 		this.mesh.frustumCulled = false;
 		this.mesh.matrixAutoUpdate = false;
-		this.mesh.renderOrder = RENDER_ORDER;
+		this.mesh.renderOrder = GLOW_ORDER.regions;
 		this.mesh.visible = false;
 		scene.add(this.mesh);
 	}
