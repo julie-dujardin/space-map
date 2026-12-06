@@ -38,6 +38,7 @@ const METHODS: Record<string, () => string> = {
 	'group-redshift': m.galaxy_method_group_redshift,
 	redshift: m.galaxy_method_redshift,
 	host: m.galaxy_method_host,
+	members: m.galaxy_method_members,
 	'rr-lyrae': m.galaxy_method_rr_lyrae,
 	'eclipsing-binary': m.galaxy_method_eclipsing_binary,
 	'horizontal-branch': m.galaxy_method_horizontal_branch,

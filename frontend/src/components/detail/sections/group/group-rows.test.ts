@@ -34,9 +34,9 @@ describe('the sections of a cluster of galaxies', () => {
 		]);
 	});
 
-	it('show its members, mass and dynamics, the mass with what it is the mass of', () => {
+	it("show its catalogue's member count, mass and dynamics, the mass with what it is the mass of", () => {
 		expect(rowsOf(groupSections(virgo()), 'mass')).toEqual([
-			['Members', '1,386', undefined],
+			['Members in the catalogue', '1,386', undefined],
 			['Mass', '(6.3 ± 1.2)×10¹⁴ M☉', 'virial'],
 			['Velocity dispersion', '757 km/s', undefined],
 			['R500 radius', '2.52 Mly', undefined],
@@ -50,7 +50,7 @@ describe('the sections of a cluster of galaxies', () => {
 			virgoRecord(VIRGO_COLUMNS.filter(({ name }) => !/^(mass|r500|richness)/.test(name)))
 		);
 		expect(rowsOf(groupSections(bare), 'mass').map(([label]) => label)).toEqual([
-			'Members',
+			'Members in the catalogue',
 			'Velocity dispersion'
 		]);
 		expect(groupSections(null)).toEqual([]);
@@ -62,10 +62,23 @@ describe('the cards of a cluster of galaxies', () => {
 		const cards = groupStats(virgo()).flat();
 		expect(cards.map((c) => [c.label, plain(c.value), c.note])).toEqual([
 			['Distance', '53.8 Mly', undefined],
-			['Members', '1,386', undefined],
+			['Members', '3', undefined],
 			['Mass', '6.3×10¹⁴ M☉', undefined]
 		]);
 		expect(plain(cards[0].tooltip!)).toBe('53.8 million light years');
+	});
+
+	it('count the members that the row lists, and none where it lists none', () => {
+		expect(virgo()?.held).toBe(VIRGO_MEMBERS.length);
+		const empty = groupRow(
+			virgoRecord(VIRGO_COLUMNS.filter(({ name }) => !name.startsWith('members')))
+		);
+		expect(empty?.memberCount?.value).toBe(1386);
+		expect(
+			groupStats(empty)
+				.flat()
+				.map((c) => c.label)
+		).toEqual(['Distance', 'Mass']);
 	});
 });
 

@@ -41,9 +41,15 @@ function massRow(mass: GroupMass | null): StarRowEntry | null {
 	};
 }
 
-function membersRow(group: GroupRow): StarRowEntry | null {
+function catalogueMembersRow(group: GroupRow): StarRowEntry | null {
 	const count = group.memberCount;
-	return count && { label: m.group_stat_members(), value: formatNumber(count.value) };
+	return (
+		count && {
+			label: m.galaxy_group_row_catalogue_members(),
+			definition: m.tooltip_catalogue_members(),
+			value: formatNumber(count.value)
+		}
+	);
 }
 
 /** The sections of a group's panel, in order; an empty one is left out. */
@@ -66,7 +72,7 @@ export function groupSections(group: GroupRow | null): StarSection[] {
 			key: 'mass',
 			title: m.star_stat_mass(),
 			rows: rows([
-				membersRow(group),
+				catalogueMembersRow(group),
 				massRow(group.mass),
 				group.velocityDispersion && {
 					label: m.galaxy_group_row_velocity_dispersion(),
@@ -96,16 +102,16 @@ export function groupSections(group: GroupRow | null): StarSection[] {
 	return sections.filter((section) => section.rows.length > 0);
 }
 
-/** The cards, one row: how far, how many members, how heavy. A card holds
- *  the value alone, as the distance card does: a note would not fit, so the
- *  bounds and the mass's definition are in the row. */
+/** The cards, one row: how far, how many members, how heavy. The members
+ *  are those that the panel lists, so the card and the list agree. A card
+ *  holds the value alone, as the distance card does: a note would not fit,
+ *  so the bounds and the mass's definition are in the row. */
 export function groupStats(group: GroupRow | null): Stat[][] {
 	if (!group) return [];
-	const members = membersRow(group);
-	const { mass } = group;
+	const { mass, held } = group;
 	const cards: (Stat | null)[] = [
 		distanceCard(group.adopted),
-		members && { label: members.label, value: members.value },
+		held > 0 ? { label: m.group_stat_members(), value: formatNumber(held) } : null,
 		mass && { label: m.star_stat_mass(), ...solarMassValue(mass.value, null, null, CARD_FIGURES) }
 	];
 	const shown = cards.filter((card): card is Stat => card !== null);

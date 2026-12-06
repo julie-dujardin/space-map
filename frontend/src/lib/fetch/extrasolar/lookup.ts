@@ -442,7 +442,7 @@ export function placeRoot(record: ExtrasolarRecord): number | null {
 	return record.metadata.parent;
 }
 
-/** The IDs of the direct members that the home row lists, in its order;
+/** The IDs of the members that the home row lists, in its order;
  *  empty for a home table with no `members` list. */
 export function memberIds(record: ExtrasolarRecord): number[] {
 	const home = homeRow(record);

@@ -34,8 +34,11 @@ export interface GroupRow {
 	/** The luminosity distance from the members with a measured distance. */
 	measured: MeasuredDistance | null;
 	adopted: AdoptedDistance | null;
-	/** The catalogue's count of members. */
+	/** The catalogue's count of members. It counts what the catalogue saw, so
+	 *  it can differ from `held`. */
 	memberCount: Measured | null;
+	/** The count of the members that the row lists. */
+	held: number;
 	/** km/s, along the line of sight. */
 	velocityDispersion: Measured | null;
 	/** Solar masses. */
@@ -85,6 +88,7 @@ export function groupRow(record: ExtrasolarRecord): GroupRow | null {
 					},
 		adopted: adoptedDistance(row),
 		memberCount: measured(row, 'member_count', 'member_count_source'),
+		held: memberIds(record).length,
 		velocityDispersion: measured(row, 'velocity_dispersion', 'velocity_dispersion_source'),
 		mass:
 			mass === null
