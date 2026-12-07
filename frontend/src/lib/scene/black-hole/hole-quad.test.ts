@@ -27,7 +27,7 @@ function setup() {
 	/** A frame as the scene runs it: the quad, then the sky's own update, then the sky. */
 	const frame = (sky: ((past: number) => DrawnSky | null) | null) => {
 		const reach = quad.update(camera, HEIGHT);
-		quad.updateSky(camera, HEIGHT, sky);
+		quad.updateSky(camera, HEIGHT, sky && { lensed: sky });
 		return reach;
 	};
 	return { quad, camera, at, drawn, skies, frame };
@@ -101,13 +101,13 @@ describe('the lensed image of a drawn sky', () => {
 		let live: DrawnSky | null = drawn;
 		const sky = vi.fn(() => live);
 		quad.update(camera, HEIGHT);
-		quad.updateSky(camera, HEIGHT, sky);
+		quad.updateSky(camera, HEIGHT, { lensed: sky });
 		const [pass] = skies() as Mesh[];
 		// The next frame: the quad fits, then the sky's update frees what it drew with.
 		quad.update(camera, HEIGHT);
 		expect(sky).toHaveBeenCalledOnce();
 		live = null;
-		quad.updateSky(camera, HEIGHT, sky);
+		quad.updateSky(camera, HEIGHT, { lensed: sky });
 		expect(pass.visible).toBe(false);
 	});
 

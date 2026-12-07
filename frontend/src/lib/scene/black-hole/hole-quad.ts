@@ -403,6 +403,8 @@ export class BlackHoleQuad {
 			this.point?.material.dispose();
 			this.point = null;
 			this.pointUniforms = uniforms;
+			// The gain's own uniform: the starfield sets it after the quad's update.
+			this.uniforms.uDiskGain = uniforms?.uGain ?? { value: 1 };
 		}
 		if (made && uniforms) {
 			const geometry = new BufferGeometry();
@@ -433,7 +435,7 @@ export class BlackHoleQuad {
 			colour?.setXYZ(0, ...disk.colour);
 			if (colour) colour.needsUpdate = true;
 		}
-		const built = !!disk === !!this.disk && orders === this.orders;
+		const built = !made && !!disk === !!this.disk && orders === this.orders;
 		this.disk = disk;
 		this.orders = orders;
 		if (!built) this.rebuild();
@@ -481,14 +483,15 @@ export class BlackHoleQuad {
 	/**
 	 * Fit the lensed image of the sky that the scene draws unlensed, or hide
 	 * it. Call it after `update` and after that sky's own update of the frame:
-	 * a sky taken before it can be freed by the render. `sky` is asked in the
-	 * frames where the lens moves the sky by `EDGE_SHIFT_PX` over a box of a
-	 * pixel or more, with `skyPastView`; null from it leaves the sky as drawn.
+	 * a sky taken before it can be freed by the render. `sky.lensed` is asked
+	 * in the frames where the lens moves the sky by `EDGE_SHIFT_PX` over a box
+	 * of a pixel or more, with `skyPastView`; null from it leaves the sky as
+	 * drawn.
 	 */
 	updateSky(
 		camera: PerspectiveCamera,
 		viewportHeightPx: number,
-		sky: ((past: number) => DrawnSky | null) | null
+		sky: { lensed(past: number): DrawnSky | null } | null
 	): void {
 		const distance = this.aim(camera);
 		const pixel = pixelAngle(camera, viewportHeightPx);
@@ -503,7 +506,7 @@ export class BlackHoleQuad {
 				-(toCamera.x * e[8] + toCamera.y * e[9] + toCamera.z * e[10]),
 				camera
 			);
-			drawn = sky(skyPastView(r, edge, pixel));
+			drawn = sky.lensed(skyPastView(r, edge, pixel));
 		}
 		if (drawn && drawn !== this.drawnSky) {
 			if (this.sky && drawn.glsl === this.drawnSky?.glsl) {
@@ -594,7 +597,6 @@ export class BlackHoleQuad {
 			}
 			// The colour, the cover and the depth go with the share together.
 			uniforms.uDiskLight.value.set(BAND_KELVIN / disk.tempScale, disk.flat ? 1 : 0, image * light);
-			uniforms.uDiskGain.value = this.pointUniforms?.uGain.value ?? 1;
 			box = diskBox(disk.outerRs, r, cosTilt, FULL_SCREEN_REACH);
 			if (box) {
 				box.along += SHADOW_MARGIN_PX * pixel;

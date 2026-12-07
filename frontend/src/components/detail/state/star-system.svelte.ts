@@ -3,7 +3,6 @@
  *  the breadcrumb needs only those. */
 
 import { untrack } from 'svelte';
-import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import { readyToRetry } from '#lib/fetch/online.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { extrasolarLookup, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
@@ -22,7 +21,10 @@ const PLANET_CLASS = 'planet';
 async function placeName(parent: number): Promise<PlacePage | null> {
 	const found = await extrasolarLookup.live(parent, { data: false });
 	if (found.kind !== 'live') return null;
-	const [urlName, homeId] = await Promise.all([starPageName(found.record), homeGalaxyId()]);
+	const [urlName, homeId] = await Promise.all([
+		starPageName(found.record),
+		extrasolarLookup.homeGalaxy()
+	]);
 	return {
 		id: parent,
 		name: urlName || recordName(found.record),

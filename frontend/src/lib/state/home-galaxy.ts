@@ -2,8 +2,8 @@
  *  system and a lone star climb to. */
 
 import { tilesBase } from '#lib/fetch/data-base.ts';
-import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 import { getLocale } from '#lib/host.ts';
 import type { GalaxyPage } from './breadcrumb';
 import { fetchPageName } from './page-name';
@@ -12,7 +12,7 @@ let pendingKey: string | null = null;
 let pending: Promise<GalaxyPage | null> | null = null;
 
 async function loadHomeGalaxy(): Promise<GalaxyPage | null> {
-	const id = await homeGalaxyId();
+	const id = await extrasolarLookup.homeGalaxy();
 	if (id === null) return null;
 	const name = await fetchPageName({ kind: 'body', id: extrasolarObjectId(id) });
 	return name ? { id, name } : null;

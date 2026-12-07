@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import { SYSTEM_SLUG } from '#lib/fetch/extrasolar/lookup.ts';
-import { AU_SCALE } from '#lib/math/units.ts';
+import { Vector3 } from 'three';
+import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
+import { sphericalToCartesian } from '#lib/math/spherical.ts';
+import { AU_KM, AU_SCALE } from '#lib/math/units.ts';
+import type { DiskRecord } from '#lib/scene/black-hole/disk.ts';
+import { HOLE_DISK_VIEW_RADII, RS_KM_PER_SOLAR_MASS } from '#lib/scene/black-hole/hole.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import { PlanetCatalogue, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
@@ -10,7 +15,8 @@ import type { ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
 import type { ExtrasolarLookupResult } from '#lib/fetch/extrasolar/lookup.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
 import { ExoplanetStore } from './store';
-import { FRAME_OUTER_ORBITS } from './view';
+import { pairElements } from './pair-orbits';
+import { FRAME_OUTER_ORBITS, POLE_ELEVATION_DEG, orbitNormal } from './view';
 import { elements, host, planet } from './__fixtures__/system';
 
 /** The store frames a node of a star system by its drawn pair. */
@@ -20,6 +26,16 @@ const PAIR = 61023167;
 const FIRST = 27468735;
 const SECOND = 564339647;
 const WIDE = 27424668;
+const DEG = Math.PI / 180;
+const DISK: DiskRecord = {
+	state: 'bright',
+	innerKm: null,
+	outerKm: 0,
+	inclination: 27,
+	positionAngle: 90,
+	absMag: 0,
+	assumed: []
+};
 const PLACES = new Map<number, [number, number, number]>([
 	[FIRST, [100, 0, 0]],
 	[SECOND, [300, 0, 0]]
@@ -59,9 +75,12 @@ function body(id: number): PositionedBody {
 	} as unknown as PositionedBody;
 }
 
-function setup(barycentre: number) {
+/** `a`: the pair's semi-major axis, AU; `i`: its inclination, degrees. */
+function setup(barycentre: number, a = 5, i = 30) {
 	const member = (id: number, kind: string) => ({ id, kind, gMag: null, vMag: null, mass: null });
-	const orbit = { first: 0, second: 1, a: 5, i: 30, om: 40, w: 0, period: 100, barycentre };
+	const period = 100;
+	const kepler = { a, e: 0, i, om: 40, w: 0, ma: 0, n: 360 / period, epoch: 0 };
+	const orbit = { first: 0, second: 1, ...kepler, period, barycentre };
 	nodes.rows = [
 		{
 			id: ROOT,
@@ -110,6 +129,62 @@ describe('the view of a node', () => {
 		await store.ensureStarSystem(ROOT);
 		expect(store.view(`x-${FIRST}`)).toBeNull();
 		expect(store.view(`x-${WIDE}`)).toBeNull();
+	});
+});
+
+describe('the view of a black hole on a pair', () => {
+	// Cyg X-1-like: 21.2 and 40.6 M☉, 5.6 days apart, a donor of 22.2 R☉.
+	const [HOLE, DONOR] = [21.2, 40.6];
+	const A = Math.cbrt((HOLE + DONOR) * (5.6 / 365.25) ** 2);
+	const DONOR_RADIUS = ((22.2 * 695_700) / AU_KM) * AU_SCALE;
+	// Eggleton's Roche lobe, the outer edge of a bright disk at 0.9 of it.
+	const Q = (HOLE / DONOR) ** (1 / 3);
+	const DISK_OUTER = (0.9 * 0.49 * Q * Q * A) / (0.6 * Q * Q + Math.log(1 + Q));
+
+	/** The pair, its hole with a disk of `outer` AU, and the hole's view. */
+	async function framed(outer: number, i = 30) {
+		const { store, bodies } = setup(HOLE / (HOLE + DONOR), A, i);
+		const anchor = bodies.get(`x-${SECOND}`)!.extrasolar!;
+		anchor.holeRsKm = HOLE * RS_KM_PER_SOLAR_MASS;
+		anchor.holeDisk = { ...DISK, outerKm: outer * AU_KM };
+		const plan = await store.ensureStarSystem(ROOT);
+		return { view: store.view(`x-${SECOND}`), pair: plan.pairs[0] };
+	}
+
+	it('keeps a donor the size of Cyg X-1’s clear of the camera that frames the disk', async () => {
+		const { view, pair } = await framed(DISK_OUTER);
+		expect(view!.distance / AU_SCALE / (HOLE_DISK_VIEW_RADII * DISK_OUTER)).toBeCloseTo(1, 9);
+		// In the pair's plane the donor would sweep over that place.
+		expect(Math.abs(view!.distance - A * AU_SCALE)).toBeLessThan(DONOR_RADIUS);
+		// The members on the orbits that draw them, the camera on the hole.
+		const [ofDonor, ofHole] = pairElements(pair.orbit);
+		const from = sphericalToCartesian([0, 0, 0], view!.latitude, view!.longitude, view!.distance);
+		for (let k = 0; k < 360; k++) {
+			const jd = (k / 360) * pair.orbit.period;
+			const donor = new Vector3(...orbitalElementsToPositionJD(ofDonor, jd)!);
+			const hole = new Vector3(...orbitalElementsToPositionJD(ofHole, jd)!);
+			expect(donor.distanceTo(hole) / AU_SCALE).toBeCloseTo(A, 6);
+			const camera = hole.clone().add(new Vector3(...from));
+			expect(donor.distanceTo(camera)).toBeGreaterThan(2 * DONOR_RADIUS);
+		}
+	});
+
+	it('is framed from the way the camera comes in where its shadow frames it', async () => {
+		// A disk 10 r_s across fits the view from 50 r_s.
+		const { view } = await framed((10 * HOLE * RS_KM_PER_SOLAR_MASS) / AU_KM);
+		expect(view).toBeNull();
+	});
+
+	it('of a pair near face-on is off the scene’s up, so the camera has a roll', async () => {
+		for (const i of [0, 5, 10, 170, 175, 180]) {
+			const { view, pair } = await framed(DISK_OUTER, i);
+			const from = new Vector3(
+				...sphericalToCartesian([0, 0, 0], view!.latitude, view!.longitude, 1)
+			);
+			const normal = new Vector3(...orbitNormal(pair.orbit.i, pair.orbit.om));
+			expect(Math.abs(from.dot(normal))).toBeCloseTo(Math.sin(POLE_ELEVATION_DEG * DEG), 9);
+			expect(Math.abs(from.y)).toBeLessThanOrEqual(Math.sin(POLE_ELEVATION_DEG * DEG) + 1e-9);
+		}
 	});
 });
 

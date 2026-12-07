@@ -1,7 +1,12 @@
-import { ObjectType, type BodyData, type PositionedBody } from '#lib/types/objects.ts';
+import {
+	ObjectType,
+	type BodyData,
+	type PositionedBody,
+	type StarAnchor
+} from '#lib/types/objects.ts';
 import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
-import { pointOf } from '#lib/fetch/extrasolar/systems.ts';
+import { pointOf, systemRoot } from '#lib/fetch/extrasolar/systems.ts';
 import {
 	GALAXY_GROUP_SLUG,
 	POPULATION_SLUG,
@@ -16,8 +21,8 @@ import { clusterRow, clusterSize } from '#lib/fetch/extrasolar/clusters.ts';
 import { groupSize } from '#lib/fetch/extrasolar/groups.ts';
 import { cartesianToSpherical } from '#lib/math/spherical.ts';
 import { kmToScene } from '#lib/math/units.ts';
-import { holeDisk } from '#lib/scene/black-hole/disk.ts';
-import { HOLE_VIEW_RS, holeRsKm } from '#lib/scene/black-hole/hole.ts';
+import { diskDraws, holeDisk } from '#lib/scene/black-hole/disk.ts';
+import { HOLE_DISK_VIEW_RADII, HOLE_VIEW_RS, holeRsKm } from '#lib/scene/black-hole/hole.ts';
 import { galacticNorthVector } from '#lib/scene/camera/north-reference.ts';
 import { planeView } from '#lib/scene/exoplanets/view.ts';
 import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
@@ -50,19 +55,33 @@ const GROUP_FRAMES = 3;
 /** The radius of a group that gives none, pc. */
 const GROUP_SIZE = 1e6;
 
+/** The camera distance (scene units) that frames the disk of a black hole,
+ *  where it is farther than the distance that frames its shadow; else null. */
+export function holeDiskView({ holeRsKm: rsKm, holeDisk: disk }: StarAnchor): number | null {
+	if (!rsKm || !disk || !diskDraws(disk, rsKm)) return null;
+	const km = HOLE_DISK_VIEW_RADII * disk.outerKm;
+	return km > HOLE_VIEW_RS * rsKm ? kmToScene(km) : null;
+}
+
 /** The camera place that frames an extrasolar object with no planetary system
- *  to show. A star has a distance only. A black hole is seen from where its
- *  shadow is a disc. A galaxy is seen from above the Galactic plane, the one
- *  plane of a disc that the scene knows. A star cluster is framed by its
- *  size, and a group of galaxies by its size from the side of the Sun, so
- *  that its members spread out as the sky shows them. */
+ *  to show. A star has a distance only. So has a black hole: where its shadow
+ *  is a disc, or farther where its disk needs that to fit the view. In a star
+ *  system that farther place can be on a companion's orbit, so only
+ *  `ExoplanetStore.view`, which looks from near the pair's pole, frames such
+ *  a disk. A galaxy is seen from above the Galactic plane, the one plane of a
+ *  disc that the scene knows. A star cluster is framed by its size, and a
+ *  group of galaxies by its size from the side of the Sun, so that its
+ *  members spread out as the sky shows them. */
 export function extrasolarView(body: PositionedBody): {
 	distance: number;
 	latitude?: number;
 	longitude?: number;
 } {
 	const extrasolar = body.extrasolar;
-	if (extrasolar?.holeRsKm) return { distance: kmToScene(HOLE_VIEW_RS * extrasolar.holeRsKm) };
+	if (extrasolar?.holeRsKm) {
+		const disk = systemRoot(extrasolar.record) === null ? holeDiskView(extrasolar) : null;
+		return { distance: disk ?? kmToScene(HOLE_VIEW_RS * extrasolar.holeRsKm) };
+	}
 	const scene = extrasolar?.scene;
 	if (!extrasolar || !scene) return { distance: STAR_VIEW_DISTANCE };
 	const { record } = extrasolar;

@@ -75,6 +75,7 @@ import { JoinedGlow } from './glow/joined-glow';
 import type { MilkyWayGlow } from './glow/milky-way';
 import { LiteGalaxySky } from './galaxy-lite/lite-sky';
 import { StarlessSky } from './glow/starless';
+import { pixelAngle } from './starfield/lens';
 import { StarfieldSystem } from './starfield/starfield';
 import { deflectionFormat } from './black-hole/deflection-table';
 import { BlackHoleLayer } from './black-hole/layer';
@@ -678,7 +679,8 @@ export class SceneRenderer {
 		this.blackHole = new BlackHoleLayer(
 			this.scene,
 			this.starfield,
-			deflectionFormat(this.renderer.extensions.has('OES_texture_float_linear'))
+			deflectionFormat(this.renderer.extensions.has('OES_texture_float_linear')),
+			ctx.bodies
 		);
 		this.constellations = new ConstellationSystem(
 			ctx,
@@ -920,7 +922,7 @@ export class SceneRenderer {
 		this.travelPath.set(plan, options, hazards, steps);
 		// The barycentre a crossing is drawn about is neither end of the trip.
 		const centerId = this.travelPath.centerId;
-		this.ctx.bodies.pinTripCentre(centerId);
+		this.ctx.bodies.pinExtrasolarFor('trip', centerId);
 		if (centerId !== null && !this.ctx.getBody(centerId)) {
 			const at = jdToDate(this.sceneJd);
 			void this.ctx
@@ -1919,6 +1921,7 @@ export class SceneRenderer {
 			fovDeg: this.camera.fov,
 			dtMs,
 			outside: 1 - this.starfield.skyboxShare(),
+			lensPixel: pixelAngle(this.camera, this.viewportH * this.renderer.getPixelRatio()),
 			focused: this.focusController.current ?? this.tripEndInView()
 		});
 	}

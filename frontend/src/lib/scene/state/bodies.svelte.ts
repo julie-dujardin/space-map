@@ -43,6 +43,9 @@ export function adoptRow(held: PositionedBody, fresh: PositionedBody): void {
 /** Extrasolar objects kept for lookups by id. */
 export const EXTRASOLAR_KEPT = 64;
 
+/** Who keeps an object with `pinExtrasolarFor`. */
+export type ExtrasolarHolder = 'trip' | 'hole';
+
 /**
  * The scene's body store: every loaded `PositionedBody` plus the parent/child
  * graph. Loaders write through it; visibility and per-frame loops read from it.
@@ -72,8 +75,8 @@ export class BodyIndex {
 	private readonly extrasolar = new Map<string, PositionedBody>();
 	/** Extrasolar objects that planets orbit now: they stay past the LRU. */
 	private pinnedExtrasolar: ReadonlySet<string> = new Set();
-	/** The object a trip is drawn about. It stays past the LRU too. */
-	private tripCentreId: string | null = null;
+	/** The object of each holder: see `pinExtrasolarFor`. */
+	private readonly heldExtrasolar = new Map<ExtrasolarHolder, string>();
 
 	/** Planets of the loaded planetary systems, by id. Off `bodiesById` too:
 	 *  the renderer draws the ones of the focused system. */
@@ -180,16 +183,21 @@ export class BodyIndex {
 		this.trimExtrasolar();
 	}
 
-	/** Keep the object a trip is drawn about past the LRU. The frame loop only reads
-	 *  it, so an evicted centre would hide the line until the next plan. */
-	pinTripCentre(id: string | null): void {
-		this.tripCentreId = id;
+	/** Keep `id` past the LRU for `holder` in place of the one it kept, or none
+	 *  for null. Each holder draws its object every frame without looking it
+	 *  up: a trip the object it is drawn about, the black hole layer the hole
+	 *  it draws on once the focus has left it. Evicted, the object would lose
+	 *  its line, label or pick, and a new lookup would make a second body. */
+	pinExtrasolarFor(holder: ExtrasolarHolder, id: string | null): void {
+		if (id === null) this.heldExtrasolar.delete(holder);
+		else this.heldExtrasolar.set(holder, id);
 	}
 
 	private trimExtrasolar(): void {
+		const held = new Set(this.heldExtrasolar.values());
 		for (const id of this.extrasolar.keys()) {
 			if (this.extrasolar.size - this.pinnedExtrasolar.size <= EXTRASOLAR_KEPT) break;
-			if (id !== this.tripCentreId && !this.pinnedExtrasolar.has(id)) this.extrasolar.delete(id);
+			if (!held.has(id) && !this.pinnedExtrasolar.has(id)) this.extrasolar.delete(id);
 		}
 	}
 

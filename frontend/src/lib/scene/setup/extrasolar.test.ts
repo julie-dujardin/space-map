@@ -10,7 +10,9 @@ const { lookup, makeStarBody } = vi.hoisted(() => ({
 		extrasolar: { record }
 	}))
 }));
-vi.mock('#lib/fetch/extrasolar/lookup.ts', () => ({ extrasolarLookup: { lookup } }));
+vi.mock('#lib/fetch/extrasolar/lookup.ts', () => ({
+	extrasolarLookup: { lookup, homeGalaxy: async () => null }
+}));
 vi.mock('#lib/scene/focus/star-focus.ts', () => ({ makeStarBody }));
 
 describe('ensureExtrasolarBody', () => {

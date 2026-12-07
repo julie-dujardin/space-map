@@ -261,11 +261,16 @@ export class DiskModel {
 	}
 }
 
-/** The model of `record`, or null for a disk whose outer edge is inside its
- *  inner one. */
-export function diskModel(record: DiskRecord, rsKm: number, sight: Triple): DiskModel | null {
+/** Whether `record` draws about a hole of `rsKm`: its outer edge is outside
+ *  its inner one. */
+export function diskDraws(record: DiskRecord, rsKm: number): boolean {
 	const inner = Math.max((record.innerKm ?? 0) / rsKm, DISK_ISCO_RS);
-	return record.outerKm / rsKm > inner * 1.001 ? new DiskModel(record, rsKm, sight) : null;
+	return record.outerKm / rsKm > inner * 1.001;
+}
+
+/** The model of `record`, or null for a disk that does not draw. */
+export function diskModel(record: DiskRecord, rsKm: number, sight: Triple): DiskModel | null {
+	return diskDraws(record, rsKm) ? new DiskModel(record, rsKm, sight) : null;
 }
 
 /**

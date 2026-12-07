@@ -166,9 +166,9 @@
 	let systemNote = $state('');
 	// log2 of the factor on the sky's light: the star map is dim next to a test grid.
 	let skyGain = $state(num('gain', 0));
-	let format = $state<DeflectionFormat>(
-		FORMATS.find((f) => f === initial.get('fmt')) ?? DEFLECTION_FORMAT
-	);
+	// A table the link names, else the device's (`onMount`).
+	const askedFormat = FORMATS.find((f) => f === initial.get('fmt'));
+	let format = $state<DeflectionFormat>(askedFormat ?? DEFLECTION_FORMAT);
 	// The disk's values start as the fixture's and the controls change them;
 	// the radii are in r_s.
 	let diskName = $state(fixture ? initial.get('disk')! : '');
@@ -318,9 +318,15 @@
 		placeCamera();
 		applyStarLens();
 		applySkyGain();
+		clearChecks();
+	}
+
+	/** What the checks found holds for the sky and table they ran with. */
+	function clearChecks(): void {
 		check = null;
 		starCheck = null;
 		glowCheck = null;
+		diskCheck = null;
 	}
 
 	/** The app's starfield about the hole's place: with no dust and no glow,
@@ -354,8 +360,9 @@
 
 	/** The lensed glow that the quad last drew with. */
 	let drawnGlow: DrawnSky | null = null;
-	const lensedGlow = (past: number): DrawnSky | null =>
-		(drawnGlow = starfield?.glow?.lensed(past) ?? null);
+	const lensedGlow = {
+		lensed: (past: number): DrawnSky | null => (drawnGlow = starfield?.glow?.lensed(past) ?? null)
+	};
 
 	/** Fit the quad's draw of the glow to the frame, where the sky has one and
 	 *  `lensed` asks for it. After the starfield's update, as the scene does. */
@@ -522,7 +529,8 @@
 
 	function applyFormat(): void {
 		quad.mesh.material.uniforms.uDeflection.value = deflectionTexture(format);
-		check = null;
+		system?.setFormat(format);
+		clearChecks();
 	}
 
 	function placeCamera(): void {
@@ -760,7 +768,7 @@
 		setReversedDepth(renderer.capabilities.reversedDepthBuffer);
 		depthMode = renderer.capabilities.reversedDepthBuffer ? 'reversed-Z' : 'log depth';
 		floatLinear = renderer.extensions.has('OES_texture_float_linear');
-		if (initial.get('fmt') === null || (!floatLinear && format === 'r32f')) {
+		if (!askedFormat || (!floatLinear && format === 'r32f')) {
 			format = deflectionFormat(floatLinear);
 		}
 		const pixelRatio = Math.min(window.devicePixelRatio, 2);

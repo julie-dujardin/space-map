@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 import { VIRGO, virgoRecord } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { placePage } from './star-system.svelte.ts';
@@ -6,12 +6,12 @@ import { placePage } from './star-system.svelte.ts';
 vi.mock('#lib/fetch/extrasolar/star-name.ts', () => ({
 	starPageName: async () => 'Virgo Cluster'
 }));
-vi.mock('#lib/fetch/extrasolar/galaxies.ts', () => ({ homeGalaxyId: async () => null }));
 
 const live = () => vi.spyOn(extrasolarLookup, 'live');
 const VIRGO_PAGE = { id: VIRGO, name: 'Virgo Cluster', urlName: 'Virgo Cluster', home: false };
 
 describe('the page of the place that holds an object', () => {
+	beforeEach(() => vi.spyOn(extrasolarLookup, 'homeGalaxy').mockResolvedValue(null));
 	afterEach(() => vi.restoreAllMocks());
 
 	it('is named by its page', async () => {

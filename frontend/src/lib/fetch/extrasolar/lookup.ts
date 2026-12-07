@@ -501,6 +501,12 @@ export class ExtrasolarLookup {
 		this.results = new LruPromiseCache(limits.results);
 	}
 
+	/** The ID of the galaxy that holds the Sun in this lookup's export. Null
+	 *  where it has none or names none. */
+	async homeGalaxy(): Promise<number | null> {
+		return (await this.source.metadata())?.home_galaxy ?? null;
+	}
+
 	/** The records of the live ID that `id` names: its own, or its alias
 	 *  target's. Chains are collapsed at export, so one hop is enough. */
 	async live(id: string | number, options: LookupOptions = {}): Promise<ExtrasolarLookupResult> {

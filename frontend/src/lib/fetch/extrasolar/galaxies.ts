@@ -5,7 +5,6 @@
  * (`docs/export-format/objects.md`).
  */
 
-import { fetchExtrasolarMetadata } from './files';
 import { REDSHIFT_SLUG, type ExtrasolarRecord, type TableRow } from './lookup';
 
 /** Significant figures a float32 column holds: 5.04e10 reads back 50400002048. */
@@ -218,12 +217,6 @@ export function galaxyShape(row: TableRow): Shape | null {
 		inclination: figure(row, 'inclination'),
 		source: row.text('shape_source')
 	};
-}
-
-/** The ID of the galaxy that holds the Sun. Null where the host serves no
- *  extrasolar export, or the export names no such galaxy. */
-export async function homeGalaxyId(): Promise<number | null> {
-	return (await fetchExtrasolarMetadata())?.home_galaxy ?? null;
 }
 
 /** How many objects of each kind the app holds; null for a kind with none. */

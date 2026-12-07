@@ -142,16 +142,24 @@ describe('BodyIndex, the stars and planets of other systems', () => {
 		expect(bodies.getBody(star(0).data.id)).toBeUndefined();
 	});
 
-	it('keeps the centre of a trip past the LRU until the trip goes', () => {
+	it('keeps the object of each holder past the LRU until it lets go', () => {
 		const bodies = new BodyIndex();
 		bodies.addExtrasolar(star(0));
-		bodies.pinTripCentre(star(0).data.id);
-		bodies.pinExtrasolar(new Set([star(1).data.id]));
-		for (let n = 1; n <= 100; n++) bodies.addExtrasolar(star(n));
+		bodies.addExtrasolar(star(1));
+		bodies.pinExtrasolarFor('trip', star(0).data.id);
+		bodies.pinExtrasolarFor('hole', star(1).data.id);
+		bodies.pinExtrasolar(new Set([star(2).data.id]));
+		for (let n = 2; n <= 100; n++) bodies.addExtrasolar(star(n));
 		expect(bodies.getBody(star(0).data.id)).toBeDefined();
-		bodies.pinTripCentre(null);
+		expect(bodies.getBody(star(1).data.id)).toBeDefined();
+		bodies.pinExtrasolarFor('trip', null);
 		bodies.addExtrasolar(star(101));
 		expect(bodies.getBody(star(0).data.id)).toBeUndefined();
+		expect(bodies.getBody(star(1).data.id)).toBeDefined();
+		// A holder keeps one object: the next takes the place of the last.
+		bodies.pinExtrasolarFor('hole', star(101).data.id);
+		bodies.addExtrasolar(star(102));
+		expect(bodies.getBody(star(1).data.id)).toBeUndefined();
 	});
 
 	it('announces the stars and the planets it adds, so that a pin can build them', () => {

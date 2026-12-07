@@ -6,7 +6,6 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
-import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 
 /**
  * Look up the extrasolar object `objectId` (`x-<id>`) in `lookup`, the page's
@@ -17,10 +16,10 @@ import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 export async function ensureExtrasolarBody(
 	ctx: ContextManager,
 	objectId: string,
-	lookup: Pick<ExtrasolarLookup, 'lookup' | 'live'> = extrasolarLookup
+	lookup: Pick<ExtrasolarLookup, 'lookup' | 'live' | 'homeGalaxy'> = extrasolarLookup
 ): Promise<ExtrasolarLookupResult> {
 	const text = objectId.slice(EXTRASOLAR_PREFIX.length);
-	const [first, home] = await Promise.all([lookup.lookup(text), homeGalaxyId()]);
+	const [first, home] = await Promise.all([lookup.lookup(text), lookup.homeGalaxy()]);
 	const result = first.kind === 'alias' ? await lookup.live(text) : first;
 	if (result.kind === 'live') {
 		// No await from here to the add, or two asks at once make two bodies.

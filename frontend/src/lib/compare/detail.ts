@@ -14,7 +14,6 @@ import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 import { bodyDataFromGlobal, pageOnlyBodyData } from '#lib/fetch/objects/global-body.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
-import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import type { Focusable } from '#lib/state/focusable.ts';
 import { rocketBySlug } from './rockets';
 
@@ -27,7 +26,7 @@ export async function compareFocusable(id: string): Promise<CompareFocus | null>
 	if (isStarObjectId(id)) {
 		const found = await extrasolarLookup.live(extrasolarIdOf(id) ?? id).catch(() => null);
 		if (found?.kind !== 'live') return null;
-		const body = makeStarBody(found.record, await homeGalaxyId());
+		const body = makeStarBody(found.record, await extrasolarLookup.homeGalaxy());
 		return { kind: 'star', body, record: found.record };
 	}
 	const detail = await fetchObjectDetail(id).catch(() => null);

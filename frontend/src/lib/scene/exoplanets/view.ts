@@ -2,7 +2,8 @@
  * Where a link to a planetary system puts the camera: about four outer
  * orbits from the target, 45° above the system's plane, on the side of the
  * Sun. Most systems are edge-on as seen from the Sun, so from home the
- * orbits would show as lines.
+ * orbits would show as lines. A black hole whose disk frames it is seen from
+ * near the pole of its pair (`poleView`).
  */
 
 import { AU_SCALE } from '#lib/math/units.ts';
@@ -13,6 +14,10 @@ import type { Vec3 } from '#lib/scene/animation/math.ts';
 export const FRAME_OUTER_ORBITS = 4;
 /** Camera height above the system's plane. */
 export const FRAME_ELEVATION_DEG = 45;
+/** Camera height above a pair's plane that looks from near its pole. Off the
+ *  pole itself, which for a pair in the ecliptic is the scene's up, about
+ *  which the camera has no roll. */
+export const POLE_ELEVATION_DEG = 80;
 
 /** A camera place about a body: scene units, and degrees in scene axes. */
 export interface SystemView {
@@ -74,7 +79,35 @@ export function planeView(
 	normal: Readonly<Vec3>,
 	distance: number
 ): SystemView {
-	const d = frameDirection(host, normal, FRAME_ELEVATION_DEG);
+	return viewAlong(frameDirection(host, normal, FRAME_ELEVATION_DEG), distance);
+}
+
+/**
+ * The view of `host` from `POLE_ELEVATION_DEG` above the plane of `normal`,
+ * on the barycentre's side, `distance` away. It leans off the pole toward the
+ * scene's horizontal, so it is at least `90° − POLE_ELEVATION_DEG` from the
+ * scene's up whatever the plane's tilt.
+ */
+export function poleView(
+	host: Readonly<Vec3>,
+	normal: Readonly<Vec3>,
+	distance: number
+): SystemView {
+	const side = host[0] * normal[0] + host[1] * normal[1] + host[2] * normal[2] > 0 ? -1 : 1;
+	const n: Vec3 = [side * normal[0], side * normal[1], side * normal[2]];
+	const k = n[1] < 0 ? -1 : 1;
+	let p: Vec3 = [k * n[1] * n[0], k * (n[1] * n[1] - 1), k * n[1] * n[2]];
+	let plen = Math.hypot(p[0], p[1], p[2]);
+	if (plen < 1e-9) {
+		p = [1, 0, 0];
+		plen = 1;
+	}
+	const c = Math.cos(POLE_ELEVATION_DEG * DEG) / plen;
+	const h = Math.sin(POLE_ELEVATION_DEG * DEG);
+	return viewAlong([c * p[0] + h * n[0], c * p[1] + h * n[1], c * p[2] + h * n[2]], distance);
+}
+
+function viewAlong(d: Readonly<Vec3>, distance: number): SystemView {
 	const { latitude, longitude } = cartesianToSpherical([d[0], d[1], d[2]], [0, 0, 0]);
 	return { distance, latitude, longitude };
 }

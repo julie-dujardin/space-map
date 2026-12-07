@@ -37,6 +37,7 @@ import { ExoplanetSystems } from '#lib/scene/exoplanets/systems.ts';
 import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
 import { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
+import { pixelAngle } from '#lib/scene/starfield/lens.ts';
 import { StarfieldSystem } from '#lib/scene/starfield/starfield.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
@@ -47,6 +48,8 @@ const MB = 1024 * 1024;
 const ORBIT_POINTS = 720;
 /** Half-angle of the marker from the camera, in shadow radii of a far hole. */
 const MARKER_SHADOWS = 0.6;
+/** The page holds its bodies itself, with no LRU to keep them from. */
+const NO_PINS = { pinExtrasolarFor() {} };
 
 /** A disc on the camera's side of the hole, or on the far side. */
 export type Marker = 'none' | 'front' | 'behind';
@@ -72,7 +75,7 @@ export interface SystemView {
 export class DebugSystem {
 	private readonly bodies = new Map<string, PositionedBody>();
 	private readonly systems: ExoplanetSystems;
-	readonly layer: BlackHoleLayer;
+	private layer: BlackHoleLayer;
 	readonly starfield: StarfieldSystem;
 	/** Stands in for the orbit line of the app, to show the depth order. */
 	private readonly orbit: LineLoop<BufferGeometry, LineBasicMaterial>;
@@ -83,7 +86,12 @@ export class DebugSystem {
 	private focus: Vec3 = [0, 0, 0];
 
 	/** `holeMass`: solar masses, in place of the fixture's. */
-	constructor(scene: Scene, starPoints: number, format: DeflectionFormat, holeMass?: number) {
+	constructor(
+		private readonly scene: Scene,
+		starPoints: number,
+		format: DeflectionFormat,
+		holeMass?: number
+	) {
 		const lookup = gaiaBh1Lookup(holeMass);
 		const ctx = {
 			getBody: (id: string) => this.bodies.get(id),
@@ -116,7 +124,7 @@ export class DebugSystem {
 			() => {},
 			new PickRegistry()
 		);
-		this.layer = new BlackHoleLayer(scene, this.starfield, format);
+		this.layer = new BlackHoleLayer(scene, this.starfield, format, NO_PINS);
 		this.orbit = new LineLoop(
 			new BufferGeometry(),
 			new LineBasicMaterial({ color: 0x3f7fbf, transparent: true, opacity: 0.6 })
@@ -128,9 +136,16 @@ export class DebugSystem {
 		this.marker.visible = false;
 		scene.add(this.marker);
 		// As a page of the hole does: its body first, and the system follows the focus.
-		void ensureExtrasolarBody(ctx, extrasolarObjectId(BH1_HOLE), lookup).then(
-			() => (this.loaded = true)
+		ensureExtrasolarBody(ctx, extrasolarObjectId(BH1_HOLE), lookup).then(
+			() => (this.loaded = true),
+			(error) => console.warn('[bh-debug] the fixture did not load:', error)
 		);
+	}
+
+	/** Draw with the lens table `format`, which the layer takes when it is built. */
+	setFormat(format: DeflectionFormat): void {
+		this.layer.dispose();
+		this.layer = new BlackHoleLayer(this.scene, this.starfield, format, NO_PINS);
 	}
 
 	private get hole(): PositionedBody | undefined {
@@ -217,6 +232,7 @@ export class DebugSystem {
 			fovDeg: camera.fov,
 			dtMs: view.dtMs,
 			outside: 1,
+			lensPixel: pixelAngle(camera, view.heightPx * view.pixelRatio),
 			focused: hole
 		});
 		// The pair's fade put the hole on its orbit.

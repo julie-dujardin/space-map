@@ -50,7 +50,6 @@ import {
 	placeNodes
 } from '#lib/scene/exoplanets/pair-orbits.ts';
 import { makeStarBody } from '#lib/scene/focus/star-focus.ts';
-import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import { starMass, starRadiusKm, type StarMass } from '#lib/scene/starfield/record.ts';
 import type {
 	BodyData,
@@ -283,7 +282,9 @@ export function extrasolarEndOf(
  *  places it. */
 async function recordBody(objectId: string): Promise<PositionedBody | null> {
 	const found = await extrasolarLookup.live(objectId.slice(EXTRASOLAR_PREFIX.length));
-	return found.kind === 'live' ? makeStarBody(found.record, await homeGalaxyId()) : null;
+	return found.kind === 'live'
+		? makeStarBody(found.record, await extrasolarLookup.homeGalaxy())
+		: null;
 }
 
 /** A star or a star system, placed as the scene places it. A host with no

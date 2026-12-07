@@ -1,8 +1,9 @@
 /**
- * The black hole that the scene draws: of the holes it is given, the nearest
- * one whose lens shows. It gets the shadow quad, and the starfield gets its
- * lens. Farther than `lensRange` a hole draws nothing, but one with a disk
- * draws at any distance: its disk is then a star point.
+ * The black hole that the scene draws, one at a time (`nearestHole`): it gets
+ * the shadow quad, and the starfield gets its lens. The camera often stays by
+ * a hole once the focus has moved on, so the layer keeps the hole it drew
+ * last (`KeptHole`). A hole on a drawn pair is given while the camera is in
+ * its lens range anyway (`FocusedStarSystem`): this keeps one with no pair.
  *
  * The quad fades a shadow under a pixel by its area, and the starfield turns
  * the lens off under a quarter pixel of Einstein angle, so the range has no
@@ -12,15 +13,18 @@
  * (`updateSky`, `glow/lensed.ts`). Nothing else of the sky does.
  */
 import { type Object3D, type PerspectiveCamera, Vector3 } from 'three';
+import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
-import { EDGE_SHIFT_PX, pixelAngle, type StarLens } from '#lib/scene/starfield/lens.ts';
+import { pixelAngle, type StarLens } from '#lib/scene/starfield/lens.ts';
 import type { StarUniforms } from '#lib/scene/starfield/material.ts';
 import { HOLE_RENDER_ORDER } from '#lib/scene/starfield/starfield.ts';
+import type { BodyIndex } from '#lib/scene/state/bodies.svelte.ts';
 import type { StarAnchor } from '#lib/types/objects.ts';
 import type { DrawnSky } from './background.ts';
 import type { DeflectionFormat } from './deflection-table.ts';
-import { type DiskModel, diskModel, type DiskRecord } from './disk.ts';
+import { type DiskModel, diskDraws, diskModel, type DiskRecord } from './disk.ts';
+import { lensRange } from './hole.ts';
 import { BlackHoleQuad, type DiskOrders } from './hole-quad.ts';
 import { imageTexture } from './image-glsl.ts';
 
@@ -28,33 +32,71 @@ import { imageTexture } from './image-glsl.ts';
  *  built, ahead of the 10,400 where a 1 mrad pixel starts to read it. */
 const TABLE_AHEAD_RS = 1e5;
 
-/** The farthest (scene units) that the lens of a hole of `rsScene` shows on a
- *  view of `pixel` rad a device pixel: its Einstein angle `√(2 r_s / D)` is
- *  `EDGE_SHIFT_PX` pixels. */
-export function lensRange(rsScene: number, pixel: number): number {
-	return (2 * rsScene) / (EDGE_SHIFT_PX * pixel) ** 2;
+/** Where the disk of a kept hole starts to dim at the nearest, in its lens
+ *  ranges. */
+const KEPT_DIM_FROM = 0.5;
+
+/** The hole drawn last from inside its lens range. Its disk dims out from
+ *  `dimFrom` lens ranges, the farther of where it was let go and
+ *  `KEPT_DIM_FROM`, so that its light goes on from what it was. */
+export interface KeptHole {
+	hole: StarAnchor;
+	dimFrom: number;
 }
 
-/** The hole of `holes` to draw from `camera` (floating-origin scene, as
- *  `focus` is its origin): the nearest that has a disk or is inside its lens
- *  range, or null. */
+/** A hole that draws: its centre in the scene (barycentre origin), its
+ *  distance from the camera and its lens range (scene units), the share of
+ *  its disk's light that draws, and whether it was given or kept. */
+export interface FoundHole {
+	hole: StarAnchor;
+	at: Readonly<Vec3>;
+	distance: number;
+	range: number;
+	light: number;
+	given: boolean;
+}
+
+/**
+ * The hole to draw from `camera` (floating-origin scene, as `focus` is its
+ * origin), or null. A hole of `holes` or `kept` that the camera is inside the
+ * lens range of draws: `focused` first, else the nearest. With none, a hole
+ * of `holes` whose disk draws is a star point at any distance: `focused`
+ * first, else the nearest.
+ */
 export function nearestHole(
 	holes: readonly StarAnchor[],
 	camera: Vector3,
 	focus: Readonly<Vec3>,
-	pixel: number
-): { hole: StarAnchor; at: Readonly<Vec3>; distance: number } | null {
-	let best: { hole: StarAnchor; at: Readonly<Vec3>; distance: number } | null = null;
-	for (const hole of holes) {
+	pixel: number,
+	{ focused, kept }: { focused?: StarAnchor; kept?: KeptHole | null } = {}
+): FoundHole | null {
+	const reach = (hole: StarAnchor, given: boolean): FoundHole | null => {
 		const at = hole.drawnAt ?? hole.scene;
-		if (!hole.holeRsKm || !at) continue;
+		if (!hole.holeRsKm || !at) return null;
 		const distance = Math.hypot(
 			at[0] - focus[0] - camera.x,
 			at[1] - focus[1] - camera.y,
 			at[2] - focus[2] - camera.z
 		);
-		if (!hole.holeDisk && distance > lensRange(kmToScene(hole.holeRsKm), pixel)) continue;
-		if (!best || distance < best.distance) best = { hole, at, distance };
+		const range = lensRange(kmToScene(hole.holeRsKm), pixel);
+		const point = given && hole.holeDisk && diskDraws(hole.holeDisk, hole.holeRsKm);
+		if (distance > range && !point) return null;
+		return { hole, at, distance, range, light: hole.light ?? 1, given };
+	};
+	const rank = (found: FoundHole) =>
+		(found.distance > found.range ? 2 : 0) + (found.hole === focused ? 0 : 1);
+	const better = (found: FoundHole | null, than: FoundHole | null): FoundHole | null => {
+		if (!found || !than) return found ?? than;
+		const ahead = rank(found) - rank(than);
+		return ahead < 0 || (ahead === 0 && found.distance < than.distance) ? found : than;
+	};
+	let best: FoundHole | null = null;
+	for (const hole of holes) best = better(reach(hole, true), best);
+	// Last, so that a kept hole that is given too draws as given.
+	if (kept) best = better(reach(kept.hole, false), best);
+	if (best && !best.given) {
+		const t = Math.max(best.distance / best.range - kept!.dimFrom, 0) / (1 - kept!.dimFrom);
+		best.light *= 1 - t * t * (3 - 2 * t);
 	}
 	return best;
 }
@@ -65,6 +107,7 @@ export class BlackHoleLayer {
 	private quad: BlackHoleQuad | null = null;
 	/** The lens that the starfield has, or null. Its position is the quad's. */
 	private lens: StarLens | null = null;
+	private kept: KeptHole | null = null;
 	private readonly disks = new WeakMap<DiskRecord, { rsKm: number; model: DiskModel | null }>();
 
 	constructor(
@@ -74,11 +117,9 @@ export class BlackHoleLayer {
 			readonly pointUniforms: StarUniforms;
 			readonly glow: { lensed(past: number): DrawnSky | null } | null;
 		},
-		private readonly format: DeflectionFormat
+		private readonly format: DeflectionFormat,
+		private readonly bodies: Pick<BodyIndex, 'pinExtrasolarFor'>
 	) {}
-
-	private readonly glow = (past: number): DrawnSky | null =>
-		this.starfield.glow?.lensed(past) ?? null;
 
 	private disk(hole: StarAnchor, at: Readonly<Vec3>): DiskModel | null {
 		const record = hole.holeDisk;
@@ -113,7 +154,11 @@ export class BlackHoleLayer {
 		diskOrders: DiskOrders
 	): void {
 		const pixel = pixelAngle(camera, heightPx);
-		const found = nearestHole(holes, camera.getWorldPosition(eye), focus, pixel);
+		const found = nearestHole(holes, camera.getWorldPosition(eye), focus, pixel, {
+			focused,
+			kept: this.kept
+		});
+		this.keep(found);
 		if (!found) {
 			if (this.quad) this.quad.mesh.visible = false;
 			if (this.lens) this.starfield.setLens((this.lens = null));
@@ -134,7 +179,7 @@ export class BlackHoleLayer {
 			uniforms: this.starfield.pointUniforms,
 			focused: found.hole === focused
 		});
-		quad.update(camera, heightPx, found.hole.light ?? 1);
+		quad.update(camera, heightPx, found.light);
 		if (found.distance < TABLE_AHEAD_RS * rsScene) imageTexture();
 		if (!this.lens) {
 			this.lens = { position: quad.mesh.position, rsScene, secondImages };
@@ -144,16 +189,34 @@ export class BlackHoleLayer {
 		this.lens.secondImages = secondImages;
 	}
 
+	/** Keep the hole that `found` draws from inside its lens range. A far disk
+	 *  point draws only with the kept hole out of its range, which lets it go. */
+	private keep(found: FoundHole | null): void {
+		const reach = found ? found.distance / found.range : Infinity;
+		let kept = reach > 1 ? null : this.kept;
+		// Strictly inside: a kept hole dims over (dimFrom, 1].
+		if (found?.given && reach < 1) {
+			const dimFrom = Math.max(KEPT_DIM_FROM, reach);
+			if (kept?.hole === found.hole) kept.dimFrom = dimFrom;
+			else kept = { hole: found.hole, dimFrom };
+		}
+		if (kept?.hole !== this.kept?.hole) {
+			this.bodies.pinExtrasolarFor('hole', kept && extrasolarObjectId(kept.hole.id));
+		}
+		this.kept = kept;
+	}
+
 	/** The glow's lensed image for the hole that `update` drew. Per frame,
 	 *  after the starfield's update: the glow it shows is then this frame's,
 	 *  and one taken before can be freed by the render. */
 	updateSky(camera: PerspectiveCamera, heightPx: number): void {
-		if (this.quad?.mesh.visible) this.quad.updateSky(camera, heightPx, this.glow);
+		if (this.quad?.mesh.visible) this.quad.updateSky(camera, heightPx, this.starfield.glow);
 	}
 
 	dispose(): void {
 		if (this.lens) this.starfield.setLens(null);
 		this.lens = null;
+		this.keep(null);
 		this.quad?.mesh.removeFromParent();
 		this.quad?.dispose();
 		this.quad = null;

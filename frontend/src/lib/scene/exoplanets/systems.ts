@@ -39,6 +39,9 @@ export interface SystemsFrame {
 	dtMs: number;
 	/** 0 to 1: the share of the view outside the solar system. */
 	outside: number;
+	/** Rad a drawing-buffer pixel at the view's centre, by which a black hole's
+	 *  lens shows within its `lensRange`. */
+	lensPixel: number;
 	focused: PositionedBody | undefined;
 }
 
@@ -189,7 +192,7 @@ export class ExoplanetSystems {
 	}
 
 	/** The black holes that can draw: the focused one, and those among the
-	 *  stars of the focused star system. Asked on each frame, so the list is
+	 *  stars of the drawn star systems. Asked on each frame, so the list is
 	 *  one array, filled again by the next call. */
 	holes(focused: PositionedBody | undefined): readonly StarAnchor[] {
 		const out = this.holeList;

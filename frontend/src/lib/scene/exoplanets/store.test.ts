@@ -217,7 +217,7 @@ describe('ExoplanetStore', () => {
 		const promotion = { syncSystemBodies: vi.fn() } as unknown as PromotionRegistry;
 		const systems = new ExoplanetSystems(ctx, promotion, () => {});
 		const frame = { jd: 0, camera: [0, 0, 0] as const, viewportPx: 1000, fovDeg: 60, dtMs: 16 };
-		systems.update({ ...frame, outside: 1, focused: body });
+		systems.update({ ...frame, outside: 1, lensPixel: 1e-3, focused: body });
 		await vi.waitFor(() =>
 			expect(bodies.getBody(extrasolarObjectId(PAIR))?.extrasolar?.scene).toEqual(
 				sceneOf(PAIR_PLACE)
@@ -283,7 +283,15 @@ describe('the drawn planetary system', () => {
 		const promotion = { syncSystemBodies: vi.fn() } as unknown as PromotionRegistry;
 		const systems = new ExoplanetSystems(ctx, promotion, () => {});
 		const camera = sceneOf(INDEX.hosts[0].position!);
-		const step = { jd: 0, camera, viewportPx: 1000, fovDeg: 60, dtMs: 100, outside: 1 };
+		const step = {
+			jd: 0,
+			camera,
+			viewportPx: 1000,
+			fovDeg: 60,
+			dtMs: 100,
+			outside: 1,
+			lensPixel: 1e-3
+		};
 		// Toliman, a companion with no map, has the focus.
 		const companion = bodies.getBody(extrasolarObjectId(TOLIMAN));
 		for (let k = 0; k < 30; k++) systems.update({ ...step, focused: companion });

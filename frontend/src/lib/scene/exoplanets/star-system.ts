@@ -6,8 +6,10 @@
  * Each drawn pair of the system puts its two members on its orbit about the
  * pair's body, as a planet orbits its star. The star bodies keep their IDs, so
  * focus, labels, trails and picks take them by the paths of the planets. A
- * star takes its orbit once the focus is in its system, and leaves it once the
- * focus has left and the orbit has faded out.
+ * star takes its orbit once the focus is in its system. It leaves it once the
+ * focus has left, the camera is out of the lens range of each black hole on a
+ * drawn pair, and the orbit has faded out: till then a hole that shows keeps
+ * its place, its companion and its disk's share of the light.
  *
  * The body of the root is the centre of the system, as the Sun is the centre of
  * the solar system. It carries the halo and name of the system while the focus
@@ -24,7 +26,6 @@
  */
 
 import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
-import { homeGalaxyId } from '#lib/fetch/extrasolar/galaxies.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import {
 	GALAXY_GROUP_SLUG,
@@ -45,8 +46,9 @@ import {
 	type SystemNode
 } from '#lib/fetch/extrasolar/systems.ts';
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
-import { AU_SCALE } from '#lib/math/units.ts';
+import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { lensRange } from '#lib/scene/black-hole/hole.ts';
 import { putOnOrbit, takeOffOrbit } from '#lib/scene/position/placement.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
 import { bpRpFromTeff, starCssColour } from '#lib/scene/starfield/colour.ts';
@@ -125,11 +127,11 @@ export const PLACE_MEMBERS = EXTRASOLAR_KEPT / 2;
  *  already. The rows come from `lookup`: the page's by default. */
 export async function loadStarSystem(
 	root: number,
-	lookup: Pick<ExtrasolarLookup, 'lookup' | 'live'> = extrasolarLookup
+	lookup: Pick<ExtrasolarLookup, 'lookup' | 'live' | 'homeGalaxy'> = extrasolarLookup
 ): Promise<StarSystemPlan> {
 	const found = await lookup.lookup(root);
 	if (found.kind === 'live' && isPlace(found.record)) {
-		const home = (await homeGalaxyId()) === root;
+		const home = (await lookup.homeGalaxy()) === root;
 		return placePlan(found.record, home ? [] : memberIds(found.record).slice(0, PLACE_MEMBERS));
 	}
 	const rows = await loadSystemNodes(root, lookup);
@@ -189,7 +191,7 @@ export async function holdStarSystem(
 	ctx: ContextManager,
 	plan: StarSystemPlan,
 	index: Pick<PlanetIndex, 'host'> | null = null,
-	lookup?: Pick<ExtrasolarLookup, 'lookup' | 'live'>
+	lookup?: Pick<ExtrasolarLookup, 'lookup' | 'live' | 'homeGalaxy'>
 ): Promise<StarSystemPlan> {
 	await Promise.all(
 		plan.ids.map((id) => ensureExtrasolarBody(ctx, extrasolarObjectId(id), lookup))
@@ -555,12 +557,21 @@ export class FocusedStarSystem {
 
 	/** Move the stars of a system and hand its light over for this frame. */
 	private step(system: DrawnSystem, frame: SystemsFrame): void {
-		const { camera, jd, dtMs, viewportPx, fovDeg, outside } = frame;
-		const wanted = system.plan.root === this.root;
+		const { camera, jd, dtMs, viewportPx, fovDeg, outside, lensPixel } = frame;
 		const placeOf = (id: number): Readonly<Vec3> | null => {
 			const body = this.body(id);
 			return body ? this.ctx.place(body, jd) : null;
 		};
+		const lenses = (id: number): boolean => {
+			const rsKm = this.star(id)?.holeRsKm;
+			const at = rsKm ? placeOf(id) : null;
+			if (!at) return false;
+			const distance = Math.hypot(at[0] - camera[0], at[1] - camera[1], at[2] - camera[2]);
+			return distance <= lensRange(kmToScene(rsKm!), lensPixel);
+		};
+		const wanted =
+			system.plan.root === this.root ||
+			system.pairs.some(({ pair }) => lenses(pair.first) || lenses(pair.second));
 		for (const id of system.stars) {
 			const star = this.star(id);
 			if (star) star.drawnAt = placeOf(id) ?? undefined;

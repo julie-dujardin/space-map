@@ -1958,8 +1958,8 @@ export class StarfieldSystem {
 		uniforms.uFloor.value = focused ? FOCUS_FLOOR_MAG : NO_FLOOR;
 		uniforms.uDustNode.value = this.sunDust.shift * (this.dust?.share ?? 0);
 		if (this.localLens?.points !== points) {
-			if (!this.lensed) return;
 			this.dropLocalLens();
+			if (!this.lensed) return;
 			this.localLens = { points, ...this.pointLens(points.material as ShaderMaterial) };
 		}
 		points.material = this.lensed ? this.localLens.primary : this.localLens.plain;
@@ -2076,6 +2076,12 @@ export class StarfieldSystem {
 		}
 		this.lensed =
 			this.lens !== null && this.lensing.frame(this.lens, camera, viewportHeight, pixelRatio);
+		const view = new ViewCone(camera);
+		let adds = ADDS_PER_FRAME;
+		// Before the exact stars: a node that comes in can give an exact galaxy
+		// or cluster its row and a new material, which takes this frame's lens
+		// and fade below.
+		for (const walk of this.walks) adds -= walk.applyFades(dtMs, view, focus, adds);
 		const pixel = pixelAngle(camera, viewportHeight) / pixelRatio;
 		for (const exact of this.exact.values()) {
 			this.moveExact(exact);
@@ -2083,10 +2089,7 @@ export class StarfieldSystem {
 			this.updateSurface(exact, camera, focus, viewportHeight);
 		}
 
-		const view = new ViewCone(camera);
-		let adds = ADDS_PER_FRAME;
 		for (const walk of this.walks) {
-			adds -= walk.applyFades(dtMs, view, focus, adds);
 			const s = walk.scale;
 			const at: Vec3 = [cam[0] / s, cam[1] / s, cam[2] / s];
 			walk.countSprites(at, view, focus, this.pixelRad, nowMs);
@@ -2470,7 +2473,6 @@ export class StarfieldSystem {
 		this.setExactStars([]);
 		for (const walk of this.walks) walk.dispose();
 		this.walks.length = 0;
-		if (this.localLens) this.localLens.points.material = this.localLens.plain;
 		this.dropLocalLens();
 		this.lensKept.primary?.dispose();
 		this.lensKept.secondary?.dispose();
@@ -2611,8 +2613,12 @@ export class StarfieldSystem {
 		this.onChange();
 	}
 
+	/** The local star's point gets its own material back, which the
+	 *  renderer's disposal frees with the point. */
 	private dropLocalLens(): void {
-		if (this.localLens) this.dropLensMaterial(this.localLens.primary);
+		if (!this.localLens) return;
+		this.localLens.points.material = this.localLens.plain;
+		this.dropLensMaterial(this.localLens.primary);
 		this.localLens = null;
 	}
 

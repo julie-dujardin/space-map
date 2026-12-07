@@ -40,19 +40,16 @@ vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 
 const rows = vi.hoisted(() => ({ nodes: [] as unknown[] }));
 const records = vi.hoisted(() => new Map<number, unknown>());
+const home = vi.hoisted(() => ({ galaxy: null as number | null }));
 vi.mock('#lib/fetch/extrasolar/lookup.ts', async (original) => ({
 	...(await original<typeof import('#lib/fetch/extrasolar/lookup.ts')>()),
 	extrasolarLookup: {
 		lookup: vi.fn(async (id: number) => {
 			const record = records.get(Number(id));
 			return record ? { kind: 'live', record } : { kind: 'missing', reason: 'id' };
-		})
+		}),
+		homeGalaxy: vi.fn(async () => home.galaxy)
 	}
-}));
-const home = vi.hoisted(() => ({ galaxy: null as number | null }));
-vi.mock('#lib/fetch/extrasolar/galaxies.ts', async (original) => ({
-	...(await original<typeof import('#lib/fetch/extrasolar/galaxies.ts')>()),
-	homeGalaxyId: vi.fn(async () => home.galaxy)
 }));
 vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
 	...(await original<typeof import('#lib/fetch/extrasolar/systems.ts')>()),
@@ -181,6 +178,7 @@ const frame = (focused: PositionedBody | undefined, cameraX: number, dtMs = 50):
 	fovDeg: 60,
 	dtMs,
 	outside: 1,
+	lensPixel: 1e-3,
 	focused
 });
 
