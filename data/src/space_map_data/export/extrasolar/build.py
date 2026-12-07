@@ -52,6 +52,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 
+from space_map_data.constants.galaxies import families as galaxy_families
 from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.constants.stars.families import (
     FAMILIES,
@@ -208,6 +209,9 @@ METADATA_FILE = "metadata.json"
 # The brightest stars of each family, for the family pages of the main
 # export. Clients do not read it, so it is not in METADATA_FILE.
 FAMILIES_FILE = "families.json"
+# The brightest galaxies of each galaxy family, for the main export, as
+# FAMILIES_FILE.
+GALAXY_FAMILIES_FILE = "galaxy-families.json"
 # The galaxies' level-2 images, beside `x` under `v1` (`images.write_images`).
 IMAGE_TREE = "gximg"
 # The `v1` of the main export, whose texture bundles hold the planets' maps.
@@ -1640,14 +1644,18 @@ def _build_tables(
     rows_dirs: dict[str, Path],
     computed_dirs: dict[str, Path],
     families_dir: Path,
-) -> tuple[list[TableResult], tiles.FamilyStars, pa.Table]:
-    """The record tiles of every table, the stars of each family, and the
-    names of the IDs `named`. `refs` are the IDs of the system trees, which
-    the Metadata tiles check. `rows_dirs` holds the scratch files of each
-    export table, `computed_dirs` those of a table's computed columns, and
-    `families_dir` the family masks of the Point source rows."""
+) -> tuple[list[TableResult], tiles.FamilyStars, tiles.GalaxyKinds, pa.Table]:
+    """The record tiles of every table, the stars of each family, the
+    galaxies of each galaxy family, and the names of the IDs `named`. `refs`
+    are the IDs of the system trees, which the Metadata tiles check.
+    `rows_dirs` holds the scratch files of each export table, `computed_dirs`
+    those of a table's computed columns, and `families_dir` the family masks
+    of the Point source rows."""
     results = []
     family_stars = tiles.FamilyStars(np.zeros((2, len(FAMILIES)), np.int64), {})
+    galaxy_kinds = tiles.GalaxyKinds(
+        np.zeros((2, len(galaxy_families.FAMILIES)), np.int64), {}
+    )
     names = [METADATA.schema.empty_table().select(tiles.NAME_COLUMNS)]
     # The export tables' rows come from the registry's, so they hold no other region.
     held = registry.regions()
@@ -1708,6 +1716,8 @@ def _build_tables(
             problems.update(result.problems)
             if result.family_stars is not None:
                 family_stars = family_stars.merge(result.family_stars)
+            if result.galaxy_kinds is not None:
+                galaxy_kinds = galaxy_kinds.merge(result.galaxy_kinds)
             if result.names is not None:
                 names.append(result.names)
         if dropped:
@@ -1718,7 +1728,7 @@ def _build_tables(
         " of its lists",
         family_stars.unranked,
     )
-    return results, family_stars, pa.concat_tables(names)
+    return results, family_stars, galaxy_kinds, pa.concat_tables(names)
 
 
 @dataclass
@@ -1971,6 +1981,7 @@ def _metadata(
     registry: Registry,
     tables_built: list[TableResult],
     family_counts: np.ndarray,
+    galaxy_counts: np.ndarray,
     mw: TreeResult,
     galaxies: TreeResult,
     nebula_trees: list[TreeResult],
@@ -2050,6 +2061,17 @@ def _metadata(
             "distribution": shape_distribution(shape_files),
         },
     }
+    metadata["galaxy_families"] = [
+        {
+            "slug": slug,
+            "wikidata": list(galaxy_families.GALAXY_FAMILY_PAGES.get(slug, ())),
+            "parents": list(galaxy_families.PARENTS.get(slug, ())),
+            "published": int(galaxy_counts[0, bit]),
+            "estimated": int(galaxy_counts[1, bit]),
+            "page": slug in galaxy_families.GALAXY_FAMILY_PAGES,
+        }
+        for bit, slug in enumerate(galaxy_families.FAMILIES)
+    ]
     # A page of a star finds the galaxy above it here: no row names it.
     if home is not None:
         metadata["home_galaxy"] = home
@@ -2081,6 +2103,18 @@ def _family_lists(brightest: dict[int, list[tiles.Listed]]) -> dict:
     }
 
 
+def _galaxy_family_lists(brightest: dict[int, list[tiles.ListedGalaxy]]) -> dict:
+    """The content of GALAXY_FAMILIES_FILE."""
+    return {
+        "brightest": {
+            galaxy_families.FAMILIES[bit]: [
+                {"id": id_, "name": name} for _, id_, name in galaxies
+            ]
+            for bit, galaxies in sorted(brightest.items())
+        }
+    }
+
+
 @dataclass
 class Built:
     tables: list[TableResult]
@@ -2094,6 +2128,7 @@ class Built:
     # The nodes, members and trees of the System table.
     systems: dict[str, int]
     family_stars: tiles.FamilyStars
+    galaxy_kinds: tiles.GalaxyKinds
     index_file: Written
     # The section of the system index in METADATA_FILE.
     index_entry: dict
@@ -2164,7 +2199,7 @@ def _export(
             partial(_run, workers),
         )
         problems = Problems()
-        built, family_stars, names = _build_tables(
+        built, family_stars, galaxy_kinds, names = _build_tables(
             registry,
             layout,
             workers,
@@ -2283,6 +2318,7 @@ def _export(
             registry,
             built,
             family_stars.counts,
+            galaxy_kinds.counts,
             tree,
             galaxies,
             nebula_trees,
@@ -2303,6 +2339,9 @@ def _export(
         (layout.staging / FAMILIES_FILE).write_text(
             json.dumps(_family_lists(family_stars.brightest), indent=1) + "\n"
         )
+        (layout.staging / GALAXY_FAMILIES_FILE).write_text(
+            json.dumps(_galaxy_family_lists(galaxy_kinds.brightest), indent=1) + "\n"
+        )
         swap.swap(layout.live, layout.staging, layout.old)
     except BaseException:
         for path in (layout.staging, layout.scratch):
@@ -2320,6 +2359,7 @@ def _export(
         tokens,
         system_counts,
         family_stars,
+        galaxy_kinds,
         index_file,
         index_entry,
     )
@@ -2369,6 +2409,12 @@ def export_extrasolar(
             slug: [int(n) for n in counts]
             for slug, counts in zip(FAMILIES, result.family_stars.counts.T)
         },
+        "galaxy_families": {
+            slug: [int(n) for n in counts]
+            for slug, counts in zip(
+                galaxy_families.FAMILIES, result.galaxy_kinds.counts.T
+            )
+        },
         "depths": dict(sorted(Counter(node.depth for node in tree.nodes).items())),
         "systems": result.systems,
         "galaxy_tree": {
@@ -2416,8 +2462,9 @@ def export_extrasolar(
         + len(result.shape_files)
         + len(culture_files)
         + len(planet_files)
-        # METADATA_FILE, FAMILIES_FILE and the system index.
-        + 3
+        # METADATA_FILE, FAMILIES_FILE, GALAXY_FAMILIES_FILE and the system
+        # index.
+        + 4
     )
     report["bytes"] = (
         sum(f.size for r in built for f in r.files)

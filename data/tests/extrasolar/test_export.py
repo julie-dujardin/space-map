@@ -557,6 +557,7 @@ class TestExport:
             ("metadata", inputs.CLASS_COLUMNS),
             ("white-dwarf-fit", inputs.BASIS_COLUMNS),
             ("planets", radius.TRANSIT_COLUMNS),
+            ("redshift", tiles.GALAXY_KIND_COLUMNS),
             *(
                 (table.slug, columns)
                 for table in (

@@ -1,20 +1,24 @@
 """Tests for the galaxies, star clusters and groups of the extrasolar export:
 the galaxy render tree `gx`, the star clusters of `mw`, the Population and
-Galaxy group tiles and the Metadata `parent`."""
+Galaxy group tiles, the Metadata `parent` and the galaxy families."""
 
 import dataclasses
+import json
 import math
+from unittest.mock import MagicMock
 
 import numpy as np
 import pyarrow as pa
 import pytest
 
+from space_map_data.constants.galaxies import families as rules
 from space_map_data.export.extrasolar import (
     build,
     container,
     galaxy_tree,
     population,
     render,
+    tiles,
 )
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
@@ -24,8 +28,10 @@ from space_map_data.extrasolar.galaxies import (
     brightness,
     cosmology,
     images,
+    kinds,
     structure,
 )
+from space_map_data.extrasolar.tables import GALAXY_ZOO_DESI, REDSHIFT
 from tests.extrasolar.export_registry import (
     cluster,
     galaxy,
@@ -44,7 +50,8 @@ GALAXIES = [
     galaxy(266.4, -29.0, MW_DISTANCE, key="milky-way", name="Milky Way", w1=-8.0),
     # 1: M 31 with a V, in the group.
     galaxy(10.7, 41.3, M31_DISTANCE, name="M 31", v=3.4, parent=("group", 0)),
-    # 2: a far galaxy with g and r and no magnitude, and a DESI shape.
+    # 2: a far galaxy with g and r and no magnitude, a DESI shape and a
+    # merger vote.
     galaxy(
         150.0,
         2.0,
@@ -58,7 +65,8 @@ GALAXIES = [
             "axis_ratio": 0.7,
             "position_angle": 100.0,
         },
-    ),
+    )
+    | {"interacting": True, "interaction_source": GALAXY_ZOO_DESI},
     # 3: a satellite of M 31 with no type and no magnitude, and an inclination.
     galaxy(
         10.0,
@@ -517,6 +525,148 @@ class TestDeepTables:
         counts = {kind: entry["count"] for kind, entry in objects.items()}
         assert (counts["galaxy"], counts["star_cluster"]) == (5, 5)
         assert counts["galaxy_group"] == 1
+
+
+def _names(mask: int) -> set[str]:
+    return {f for f in rules.FAMILIES if mask & int(kinds.BIT[f])}
+
+
+class TestGalaxyFamilies:
+    """The Metadata row of a galaxy holds its galaxy family masks, and
+    metadata.json and galaxy-families.json list the families."""
+
+    def _families(self, reader: ExportReader, id_: int) -> tuple[set[str], ...]:
+        row = reader.row("metadata", id_)
+        assert row is not None
+        return tuple(_names(row[field.name]) for field in kinds.FIELDS)
+
+    def test_the_masks(self, exported):
+        built, reader, _ = exported
+        galaxies = built.galaxies
+        # The galaxy list's SBbc is a barred spiral.
+        barred = {"spiral", "barred-spiral"}
+        assert self._families(reader, galaxies[0]) == (barred, set())
+        assert self._families(reader, galaxies[1]) == (barred, set())
+        assert self._families(reader, galaxies[2]) == ({"elliptical"}, {"interacting"})
+        assert self._families(reader, galaxies[3]) == ({"satellite"}, set())
+        assert self._families(reader, galaxies[4]) == ({"irregular"}, set())
+        assert self._families(reader, built.clusters[0]) == (set(), set())
+        assert self._families(reader, built.ids[0]) == (set(), set())
+        types = {
+            column["name"]: column["type"]
+            for column in reader.metadata["tables"]["metadata"]["columns"]
+        }
+        assert types["galaxy_families"] == "uint64"
+        assert types["galaxy_families_estimated"] == "uint64"
+
+    def test_metadata_lists_the_families(self, exported):
+        _, reader, report = exported
+        listed = reader.metadata["galaxy_families"]
+        assert [entry["slug"] for entry in listed] == list(rules.FAMILIES)
+        by_slug = {entry["slug"]: entry for entry in listed}
+        assert by_slug["barred-spiral"] == {
+            "slug": "barred-spiral",
+            "wikidata": ["Q2490"],
+            "parents": ["spiral"],
+            "published": 2,
+            "estimated": 0,
+            "page": True,
+        }
+        assert (
+            by_slug["interacting"]["published"],
+            by_slug["interacting"]["estimated"],
+        ) == (0, 1)
+        assert by_slug["ultra-faint-dwarf"]["wikidata"] == []
+        assert by_slug["ultra-faint-dwarf"]["page"] is False
+        assert report["galaxy_families"]["spiral"] == [2, 0]
+
+    def test_the_brightest_galaxies(self, exported):
+        built, reader, _ = exported
+        galaxies = built.galaxies
+        lists = json.loads((reader.root / build.GALAXY_FAMILIES_FILE).read_text())
+        brightest = lists["brightest"]
+        # The Milky Way's W1 is the brightest. M 31's W1 comes from its V.
+        assert brightest["spiral"] == [
+            {"id": galaxies[0], "name": "Milky Way"},
+            {"id": galaxies[1], "name": "M 31"},
+        ]
+        assert brightest["satellite"] == [{"id": galaxies[3], "name": "Dwarf"}]
+        # Only a published family lists its galaxies.
+        assert set(brightest) == {
+            "elliptical",
+            "spiral",
+            "barred-spiral",
+            "irregular",
+            "satellite",
+        }
+
+
+class TestGalaxyLists:
+    """The brightest galaxies of each family, by W1."""
+
+    BIT = list(rules.FAMILIES).index("spiral")
+
+    def _galaxies(self):
+        spiral = kinds.BIT["spiral"]
+        ids = np.array([5, 4, 3, 2, 1])
+        names = pa.array(["e", "d", "c", "b", "a"])
+        published = np.array([spiral, spiral, spiral, kinds.NONE, spiral], np.uint64)
+        w1 = np.array([9.0, np.nan, 7.0, 1.0, 7.0])
+        return ids, names, published, w1
+
+    def test_the_order(self):
+        found = tiles.brightest_galaxies(*self._galaxies())
+        assert list(found) == [self.BIT]
+        assert [id_ for _, id_, _ in found[self.BIT]] == [1, 3, 5, 4]
+
+    def test_a_row_kind_has_no_list(self):
+        fsrq = kinds.BIT["flat-spectrum-radio-quasar"]
+        found = tiles.brightest_galaxies(
+            np.array([1]), pa.array(["a"]), np.array([fsrq]), np.array([5.0])
+        )
+        assert found == {}
+
+    def test_merged_jobs_give_the_galaxies_of_one_job(self, monkeypatch):
+        monkeypatch.setattr(tiles, "LISTED_GALAXIES", 3)
+        ids, names, published, w1 = self._galaxies()
+
+        def part(at: slice) -> tiles.GalaxyKinds:
+            counts = np.stack([kinds.counts(published[at])] * 2)
+            found = tiles.brightest_galaxies(ids[at], names[at], published[at], w1[at])
+            return tiles.GalaxyKinds(counts, found)
+
+        merged = part(slice(0, 2)).merge(part(slice(2, 4))).merge(part(slice(4, 5)))
+        whole = part(slice(0, 5))
+        assert merged.brightest == whole.brightest
+        assert (merged.counts == whole.counts).all()
+
+    def test_a_galaxy_without_w1_ranks_by_its_v(self, monkeypatch):
+        given = {
+            "id": [1, 2],
+            "morphological_type": ["Sbc", "Sbc"],
+            "morphology_source": ["hecate", "hecate"],
+            "w1_mag": [5.0, None],
+            "v_mag": [None, 6.0],
+        }
+        galaxies = pa.table(
+            {
+                name: pa.array(
+                    given.get(name, [None, None]), REDSHIFT.schema.field(name).type
+                )
+                for name in tiles.GALAXY_KIND_COLUMNS
+            }
+        )
+        monkeypatch.setattr(tiles, "_read", lambda *_: galaxies)
+        rows = pa.table(
+            {
+                "id": pa.array([1, 2], pa.int64()),
+                "parent": pa.array([0, 0], pa.int64()),
+                "name": ["W1", "V"],
+            }
+        )
+        _, found = tiles.with_galaxy_kinds(MagicMock(), (), rows)
+        # V − W1 of an Sbc is 2.97, so the V of 6.0 is a W1 of 3.03.
+        assert [name for _, _, name in found.brightest[self.BIT]] == ["V", "W1"]
 
 
 class TestBroadType:

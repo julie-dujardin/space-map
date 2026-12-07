@@ -29,6 +29,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from space_map_data.constants.galaxies.families import GALAXY_FAMILY_PAGES
 from space_map_data.constants.stars.families import (
     FAMILIES,
     NEUTRON_STAR,
@@ -45,6 +46,7 @@ from space_map_data.export.extrasolar import (
 )
 from space_map_data.export.extrasolar.container import Column, Written
 from space_map_data.extrasolar import families, surface
+from space_map_data.extrasolar.galaxies import brightness, kinds
 from space_map_data.extrasolar.ids import CELL_LEVEL, CELL_MASK, table_of
 from space_map_data.extrasolar.interiors.schema import INTERIOR
 from space_map_data.extrasolar.measured_radius import MEASURED_COLUMNS
@@ -191,7 +193,7 @@ DICTIONARY = frozenset(
 )
 # Columns that the export computes, after the columns of the table.
 COMPUTED = {
-    METADATA.slug: (*families.FIELDS, *radius.FIELDS),
+    METADATA.slug: (*families.FIELDS, *radius.FIELDS, *kinds.FIELDS),
     POINT_SOURCE.slug: surface.FIELDS,
     SYSTEM.slug: (disks.FIELD,),
     EXTENDED.slug: shapes.FIELDS,
@@ -229,6 +231,8 @@ FAMILY_COLUMNS = tuple(
     dict.fromkeys((*families.COLUMNS, *render.MAG_COLUMNS, *radius.COLUMNS))
 )
 FAMILY_SCHEMA = pa.schema([POINT_SOURCE.schema.field(name) for name in FAMILY_COLUMNS])
+# The Redshift columns of the galaxy family masks and of the brightest galaxies.
+GALAXY_KIND_COLUMNS = tuple(dict.fromkeys((*kinds.COLUMNS, *brightness.COLUMNS)))
 # The System columns of the held stars, and of the points that hold them.
 HELD_COLUMNS = ("id", "parent", "star")
 NODE_COLUMNS = (*HELD_COLUMNS, "point", "members", "distance", "sources")
@@ -248,6 +252,10 @@ type Listed = tuple[float, float, int, str | None]
 STAR_TREE = families.mask_of(TREES[ROOT_FAMILY])
 # The Pulsar timing columns of the distances that order a family list.
 TIMING_DISTANCE_COLUMNS = ("id", "distance")
+# The length of each galaxy family list.
+LISTED_GALAXIES = 20
+# The W1, ID and name of a galaxy of a family list.
+type ListedGalaxy = tuple[float, int, str | None]
 TILE_INFO = struct.Struct("<IBBxx")
 SPLIT_FILE = "split.bin.gz"
 EXAMPLES = 10
@@ -519,6 +527,30 @@ class FamilyStars:
 
 
 @dataclass
+class GalaxyKinds:
+    """The galaxies of each galaxy family in some Metadata rows. `counts`
+    holds the number of published galaxies of each family, then of estimated
+    galaxies. `brightest` holds the brightest published galaxies of each
+    family with a page, by bit."""
+
+    counts: np.ndarray
+    brightest: dict[int, list[ListedGalaxy]]
+
+    def merge(self, other: GalaxyKinds) -> GalaxyKinds:
+        """The galaxy kinds of both sets of rows."""
+        return GalaxyKinds(
+            self.counts + other.counts,
+            {
+                bit: sorted(
+                    self.brightest.get(bit, []) + other.brightest.get(bit, []),
+                    key=itemgetter(0, 1),
+                )[:LISTED_GALAXIES]
+                for bit in self.brightest.keys() | other.brightest.keys()
+            },
+        )
+
+
+@dataclass
 class UnitResult:
     files: list[Written]
     rows: int
@@ -527,6 +559,7 @@ class UnitResult:
     # Metadata only.
     family_stars: FamilyStars | None = None
     names: pa.Table | None = None
+    galaxy_kinds: GalaxyKinds | None = None
 
 
 def _states_of(registry: Registry, ids: np.ndarray):
@@ -686,7 +719,7 @@ def check_previous(
 
 
 def tile_payload(table: TableDef, level: int, pixel: int, rows: pa.Table) -> bytes:
-    kinds = dict(column_types(table))
+    column_kinds = dict(column_types(table))
     stored = {f.name: f for f in table.schema}
     columns = [
         column
@@ -696,7 +729,7 @@ def tile_payload(table: TableDef, level: int, pixel: int, rows: pa.Table) -> byt
             served_values(stored[field_.name], rows[field_.name])
             if field_.name in stored
             else rows[field_.name].cast(field_.type),
-            kinds,
+            column_kinds,
         )
     ]
     info = TILE_INFO.pack(pixel, level, table.number or 0)
@@ -724,13 +757,15 @@ def build_unit(job: UnitJob) -> UnitResult:
         problems.update(job.check(rows))
     if job.previous is not None:
         problems.update(check_previous(registry, job.unit.regions, rows, job.previous))
-    family_stars = names = None
+    family_stars = names = galaxy_kinds = None
     if job.names is not None:
         names = names_of(rows, job.names)
     if job.families_dir is not None:
         rows, family_stars = with_families(
             registry, job.unit.regions, rows, problems, job.families_dir
         )
+    if job.slug == METADATA.slug:
+        rows, galaxy_kinds = with_galaxy_kinds(registry, job.unit.regions, rows)
     if job.scratch is not None:
         radius.save(job.scratch, job.unit.regions, rows)
     if job.slug == SYSTEM.slug:
@@ -759,7 +794,9 @@ def build_unit(job: UnitJob) -> UnitResult:
                 job.out, tile_path(job.slug, int(level), int(pixel)), payload
             )
         )
-    return UnitResult(files, rows.num_rows, dropped, problems, family_stars, names)
+    return UnitResult(
+        files, rows.num_rows, dropped, problems, family_stars, names, galaxy_kinds
+    )
 
 
 def names_of(rows: pa.Table, ids: np.ndarray) -> pa.Table:
@@ -1038,7 +1075,9 @@ def with_families(
         sizes,
         size_sources,
     )
-    for column, values in zip(COMPUTED[METADATA.slug], computed, strict=True):
+    for column, values in zip(
+        (*families.FIELDS, *radius.FIELDS), computed, strict=True
+    ):
         rows = rows.append_column(column, pa.array(values, column.type))
     counts = np.stack([families.counts(published), families.counts(estimated)])
     held = table_of(rows["id"].to_numpy()) == SYSTEM_TABLE
@@ -1160,6 +1199,61 @@ def brightest(
         out[index] = list(
             zip(mag[at].tolist(), near[at].tolist(), ids[at].tolist(), names)
         )
+    return out
+
+
+def with_galaxy_kinds(
+    registry: Registry, regions: tuple[int, ...], rows: pa.Table
+) -> tuple[pa.Table, GalaxyKinds]:
+    """Metadata `rows` with their galaxy family masks (`kinds.masks`), and the
+    galaxies of each family. A row with no Redshift row has none.
+    `check_marked` reports a Redshift row with no Metadata row."""
+    galaxies = _read(registry, REDSHIFT, regions, GALAXY_KIND_COLUMNS)
+    at = pc.index_in(galaxies["id"], value_set=rows["id"].combine_chunks())
+    held = at.is_valid()
+    galaxies, at = galaxies.filter(held), at.filter(held).to_numpy()
+    parents = rows["parent"].take(pa.array(at)).fill_null(0).to_numpy()
+    published, estimated = kinds.masks(galaxies, parents)
+    for column, values in zip(kinds.FIELDS, (published, estimated), strict=True):
+        placed = np.zeros(rows.num_rows, np.uint64)
+        placed[at] = values
+        rows = rows.append_column(column, pa.array(placed, column.type))
+    mags = brightness.apparent(galaxies)[0]
+    names = rows["name"].take(pa.array(at))
+    counts = np.stack([kinds.counts(published), kinds.counts(estimated)])
+    ids = galaxies["id"].to_numpy()
+    return rows, GalaxyKinds(counts, brightest_galaxies(ids, names, published, mags))
+
+
+def brightest_galaxies(
+    ids: np.ndarray,
+    names: pa.Array | pa.ChunkedArray,
+    published: np.ndarray,
+    mags: np.ndarray,
+) -> dict[int, list[ListedGalaxy]]:
+    """The LISTED_GALAXIES brightest galaxies in each published family with a
+    page, by bit, brightest first. `mags` holds the apparent W1 of each galaxy
+    (`brightness.apparent`). Each listed galaxy has its magnitude, ID and
+    name.
+
+    The W1 of the Milky Way is absolute (`tables.REDSHIFT`), so it comes
+    first: it is the brightest galaxy in the sky. A galaxy without a
+    magnitude comes last, and a tie goes by ID, so the lists do not depend on
+    how the rows are cut into jobs.
+    """
+    mags = np.where(np.isnan(mags), np.inf, mags)
+    out = {}
+    for bit, family in enumerate(GALAXY_FAMILY_PAGES):
+        at = np.flatnonzero(published & kinds.BIT[family])
+        if not at.size:
+            continue
+        if at.size > LISTED_GALAXIES:
+            # The galaxies tied at the cut stay, so the ID picks among them.
+            cut = np.partition(mags[at], LISTED_GALAXIES - 1)[LISTED_GALAXIES - 1]
+            at = at[mags[at] <= cut]
+        at = at[np.lexsort((ids[at], mags[at]))[:LISTED_GALAXIES]]
+        listed = names.take(pa.array(at)).to_pylist()
+        out[bit] = list(zip(mags[at].tolist(), ids[at].tolist(), listed))
     return out
 
 

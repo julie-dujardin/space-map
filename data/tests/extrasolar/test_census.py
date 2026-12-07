@@ -10,6 +10,7 @@ from space_map_data.export.extrasolar import build, census, planets
 from space_map_data.export.extrasolar.build import (
     CREDITS,
     FAMILIES_FILE,
+    GALAXY_FAMILIES_FILE,
     export_extrasolar,
     nebula_credits,
 )
@@ -175,7 +176,7 @@ class TestServedCensus:
             path
             for path in root.rglob("*")
             if path.is_file()
-            and path.name not in ("metadata.json", FAMILIES_FILE)
+            and path.name not in ("metadata.json", FAMILIES_FILE, GALAXY_FAMILIES_FILE)
             and "skycultures" not in path.parts
         ]
         total = sum(path.stat().st_size for path in files)

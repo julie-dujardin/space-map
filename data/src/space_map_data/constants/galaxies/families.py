@@ -7,7 +7,10 @@ list) or a dwarf class of the Local Volume Galaxies catalogue (LVG). A kind
 family comes from a catalogue flag (`bar`, `ring`, `interacting`, `in_void`),
 a class of the nucleus (`activity_class`, and `radio_class` for a radio
 galaxy or a blazar) or the Local Volume Database sample (`dwarf_sample`,
-`absolute_v_mag`). A satellite is a galaxy whose Metadata parent is a galaxy.
+`absolute_v_mag`). A revised Hubble type that states a family gives the bar
+(`bar_of_type`) where `bar` is null, or where `bar` is an estimate and the
+type is not. A satellite is a galaxy whose Metadata parent is a galaxy.
+`extrasolar/galaxies/kinds.py` applies the rules.
 
 A row kind has a bit and no page: no Wikidata item names it. The object page
 shows it as a row. Every family without a parent is below the Galaxies
@@ -134,8 +137,27 @@ LVDB_DWARF_SAMPLES = frozenset(
     }
 )
 # Ultra-faint dwarf: fainter than M_V = −7.7 (Simon 2019, ARA&A 57, 375). The
-# LVDB has no flag of its own.
+# LVDB has no flag of its own. The tree puts an ultra-faint dwarf below
+# `dwarf-spheroidal`, so a dwarf with an irregular or a transition LVG class
+# is not one.
 ULTRA_FAINT_MAX_ABS_V = -7.7
+NOT_ULTRA_FAINT_CLASSES = frozenset(
+    (*DWARF_CLASSES["irregular"], *DWARF_CLASSES["transition-dwarf"])
+)
+
+# The families of an `activity_class`, by the class before its type: a
+# `seyfert-1.9` is a `seyfert`.
+ACTIVITY_FAMILIES: dict[str, tuple[str, ...]] = {
+    "seyfert": ("seyfert",),
+    "liner": ("liner",),
+}
+# The families of each `radio_class`. A `blazar` is a blazar of uncertain type.
+RADIO_FAMILIES: dict[str, tuple[str, ...]] = {
+    **dict.fromkeys(("fr-i", "fr-ii", "radio-galaxy"), ("radio",)),
+    "bl-lac": ("bl-lac",),
+    "fsrq": ("flat-spectrum-radio-quasar",),
+    "blazar": ("blazar",),
+}
 
 # Galaxy Zoo DESI predicted vote fractions over this make a flag: a bar
 # (strong plus weak) and a merger. It is a majority of the votes. Walmsley et
