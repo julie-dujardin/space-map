@@ -110,6 +110,8 @@ DICTIONARY = frozenset(
         "mag_literature_band",
         "mag_literature_system",
         "morphological_type",
+        "activity_class",
+        "dwarf_sample",
         "z_frame",
         "z_technique",
         "measured_distance_method",

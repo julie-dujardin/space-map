@@ -36,6 +36,11 @@ least `rows.MATCH_ERROR`. The precision of 607 rows is 100″ or worse. A row
 with an error over `rows.BLIND_ERROR` matches only a galaxy with a redshift
 that agrees.
 
+The activity class of the nucleus (`CLASS_SP`) is the emission-line class
+of Stampoulis et al. 2019 (MNRAS 485, 1085): `ACTIVITY_CLASSES` gives a
+Seyfert and a LINER their `activity_class`. A star-forming or composite
+nucleus is no active one, so it gives none.
+
 The W1 is WISE forced photometry. It misses part of the light of a galaxy
 that it treats as a point source, or whose semi-major axis is PARTIAL_W1
 or more, so such a W1 is `w1_partial`. The median 2MASS Ks − W1 is 0.32 to
@@ -102,7 +107,10 @@ NUMBERS = {
     "ks_error": (578, 582),
     "g": (593, 598),
     "r": (600, 605),
+    "activity": (793, 794),
 }
+# The `activity_class` of each CLASS_SP: 1 Seyfert, 2 LINER.
+ACTIVITY_CLASSES = {1: "seyfert", 2: "liner"}
 # The bytes of the distance method, and the method of a Virgo cluster member
 # with no NED-D distance.
 METHOD = (340, 341)
@@ -254,6 +262,10 @@ class Hecate:
                 "position_angle": angle,
                 "inclination": n["inclination"],
                 "morphological_type": types,
+                "activity_class": [
+                    ACTIVITY_CLASSES.get(int(c)) if np.isfinite(c) else None
+                    for c in n["activity"]
+                ],
             },
             self._names,
             [names[-1] for names in self._names],

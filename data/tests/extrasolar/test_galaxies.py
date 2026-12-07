@@ -44,6 +44,10 @@ from space_map_data.extrasolar.tables import (
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
     GALAXY_SOURCES,
+    GALAXY_ZOO_DESI,
+    HECATE,
+    KIND_SOURCES,
+    LVDB,
     METADATA,
     OH_2015,
     REDSHIFT,
@@ -319,8 +323,28 @@ class TestTable:
                 OH_2015,
                 SALO_2015,
                 SGA_2020,
+                *KIND_SOURCES,
             }
             assert names[names.index(group.names[-1]) + 1] == group.source_column
+
+    def test_the_kind_groups(self):
+        groups = {g.name: g for g in REDSHIFT.groups}
+        assert {
+            name: groups[name].names
+            for name in ("bar", "ring", "interaction", "activity", "local_volume")
+        } == {
+            "bar": ["bar"],
+            "ring": ["ring"],
+            "interaction": ["interacting"],
+            "activity": ["activity_class"],
+            "local_volume": ["dwarf_sample", "absolute_v_mag"],
+        }
+        # The machine votes come last.
+        assert groups["bar"].sources[-1] == GALAXY_ZOO_DESI
+        assert groups["interaction"].sources[-1] == GALAXY_ZOO_DESI
+        assert groups["activity"].sources == (HECATE,)
+        assert groups["local_volume"].sources == (LVDB,)
+        assert set(KIND_SOURCES) <= {s for g in REDSHIFT.groups for s in g.sources}
 
     def test_the_source_fills_every_group_of_its_name(self):
         fed = {g.name for g in REDSHIFT.groups if GALAXY_LITERATURE in g.sources}

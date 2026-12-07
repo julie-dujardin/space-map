@@ -47,6 +47,8 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     MSCC,
     MSCC_CLUSTERS,
+    OPENNGC_GALAXIES,
+    OPENNGC_PARTS,
     POINT_SOURCE,
     POPULATION,
     PULSAR_TIMING,
@@ -105,6 +107,7 @@ _CATALOGUE_OF_PASS = {
     SSCC: MSCC,
     KOURKCHI_TULLY_ASSOCIATIONS: KOURKCHI_TULLY_2017,
     COSMICFLOWS_4_GROUPS: COSMICFLOWS_4,
+    OPENNGC_GALAXIES: OPENNGC_PARTS,
 }
 # Groups of the star tables that a pass carries for a catalogue of their own,
 # which the star panels credit apart.

@@ -117,6 +117,7 @@ from space_map_data.extrasolar.tables import (
     BICA_2020,
     BOLOGNA,
     BOZZETTO_2017,
+    BUTA_2015,
     CEDERBLAD,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
@@ -131,10 +132,12 @@ from space_map_data.extrasolar.tables import (
     GALAXY_GROUP,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
+    GALAXY_ZOO_DESI,
     GREEN,
     HARRIS,
     HASH,
     HECATE,
+    HERRERA_ENDOQUI_2015,
     HUNT_REFFERT_CLUSTERS,
     KOURKCHI_TULLY_2017,
     KOURKCHI_TULLY_ASSOCIATIONS,
@@ -149,8 +152,10 @@ from space_map_data.extrasolar.tables import (
     MOCADB,
     MSCC,
     MSCC_CLUSTERS,
+    NAIR_ABRAHAM_2010,
     NED_LVS,
     OH_2015,
+    OPENNGC_GALAXIES,
     OPENNGC_PARTS,
     POINT_SOURCE,
     POPULATION,
@@ -235,10 +240,10 @@ DISTRIBUTION = skycultures.combined(
     *(_REMNANT_TIERS[name] for name in WHITE_DWARF_SPECTRA),
 )
 # The catalogue of each source of the galaxy, star-cluster and nebula tables:
-# its entry in the galaxy, galaxy-structure, star-cluster or nebula manifest, or
-# the AllWISE provider. The tier of a source is the `distribution` of its
-# catalogue (GALAXY_CATALOGUE_TIERS). The galaxy list holds values of papers,
-# so it is open.
+# its key in the galaxy, galaxy-structure, star-cluster or nebula manifest, or
+# the AllWISE provider. Two passes of one catalogue share its key. The tier of
+# a source is the `distribution` of its catalogue (GALAXY_CATALOGUE_TIERS).
+# The galaxy list holds values of papers, so it is open.
 GALAXY_SOURCE_CATALOGUES = {
     LVDB: "lvdb",
     LVG: "lvg",
@@ -252,6 +257,11 @@ GALAXY_SOURCE_CATALOGUES = {
     SALO_2015: "salo-2015",
     DE_BLOK_2008: "de-blok-2008",
     OH_2015: "oh-2015",
+    BUTA_2015: "buta-2015",
+    HERRERA_ENDOQUI_2015: "herrera-endoqui-2015",
+    NAIR_ABRAHAM_2010: "nair-abraham-2010",
+    OPENNGC_GALAXIES: "openngc",
+    GALAXY_ZOO_DESI: "galaxy-zoo-desi",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
     KOURKCHI_TULLY_2017: "kourkchi-tully-2017",
     KOURKCHI_TULLY_ASSOCIATIONS: "kourkchi-tully-2017",
@@ -405,13 +415,14 @@ OPENNGC_KEY = GALAXY_SOURCE_CATALOGUES[OPENNGC_PARTS]
 
 
 def nebula_credits() -> list[dict]:
-    """The credits of the catalogues that Extended reads: OpenNGC's, and each
-    nebula catalogue's from its manifest entry, with its authors and year as
-    organisation, as for a paper. `key` is the value of the catalogue in the
-    `*_source` columns. A CDS catalogue links its VizieR page: CDS's terms
-    page is the same for all of them. A catalogue of Extended's groups names
-    its `sources`; one that only links a nebula to its distance serves the
-    nebulae (`OTHER_INPUTS`)."""
+    """The credits of the catalogues that Extended reads. OpenNGC has one
+    credit, which also serves its galaxy pass: the census counts that pass
+    as OpenNGC. A nebula catalogue takes its credit from its manifest entry,
+    with its authors and year as organisation, as for a paper. A CDS
+    catalogue links its VizieR page, as CDS's terms page is the same for all
+    of them. `key` is the value of the catalogue in the `*_source` columns. A
+    catalogue of Extended's groups names its `sources`. A catalogue that only
+    links a nebula to its distance serves the nebulae (`OTHER_INPUTS`)."""
     sources = {s for group in EXTENDED.groups for s in group.sources}
     keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources}
     keys |= set(OTHER_INPUTS[EXTENDED.slug]) - {GAIA_CATALOGUE}
@@ -1118,6 +1129,39 @@ CREDITS = (
         "citation": "Oh et al. 2015, AJ 149, 180; doi:10.1088/0004-6256/149/6/180",
         "kind": CATALOGUE,
         "sources": ("oh-2015",),
+    },
+    {
+        "name": "S4G galaxy morphologies in the CVRHS system (J/ApJS/217/32)",
+        "organisation": "Buta et al. 2015",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/217/32",
+        "citation": "Buta et al. 2015, ApJS 217, 32",
+        "kind": CATALOGUE,
+        "sources": ("buta-2015",),
+    },
+    {
+        "name": "Catalogue of features in the S4G (J/A+A/582/A86)",
+        "organisation": "Herrera-Endoqui et al. 2015",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/582/A86",
+        "citation": "Herrera-Endoqui et al. 2015, A&A 582, A86",
+        "kind": CATALOGUE,
+        "sources": ("herrera-endoqui-2015",),
+    },
+    {
+        "name": "Detailed morphology of 14,034 SDSS galaxies (J/ApJS/186/427)",
+        "organisation": "Nair & Abraham 2010",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/186/427",
+        "citation": "Nair & Abraham 2010, ApJS 186, 427",
+        "kind": CATALOGUE,
+        "sources": ("nair-abraham-2010",),
+    },
+    {
+        "name": "Galaxy Zoo DESI: detailed morphology for 8.7M galaxies",
+        "organisation": "Walmsley et al. 2023",
+        "source": "https://zenodo.org/records/8360385",
+        "license": "CC BY 4.0",
+        "citation": "Walmsley et al. 2023, MNRAS 526, 4768",
+        "kind": CATALOGUE,
+        "sources": ("galaxy-zoo-desi",),
     },
     {
         "name": "A Catalogue of Rich Clusters of Galaxies",

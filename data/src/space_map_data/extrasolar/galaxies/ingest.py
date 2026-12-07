@@ -44,10 +44,16 @@ from space_map_data.extrasolar.galaxies.idents import (
 from space_map_data.extrasolar.galaxies.items import item_rows, linked_objects
 from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.galaxies.sources import (
+    buta,
+    centres,
     clusters,
     cosmicflows,
+    galaxy_zoo,
     hecate,
+    herrera_endoqui,
     kinematics,
+    nair_abraham,
+    openngc,
     superclusters,
     tully,
 )
@@ -61,7 +67,7 @@ from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
 from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
 from space_map_data.extrasolar.galaxies.sources.places import Namesakes, Places
 from space_map_data.extrasolar.galaxies.sources.salo import Salo
-from space_map_data.extrasolar.galaxies.sources.sdss import Sdss
+from space_map_data.extrasolar.galaxies.sources.sdss import Sdss, specobjids
 from space_map_data.extrasolar.galaxies.sources.sga import Sga
 from space_map_data.extrasolar.galaxies.sources.tempel import TempelGroups
 from space_map_data.extrasolar.galaxies.tree import (
@@ -116,14 +122,15 @@ def catalogues() -> tuple[Catalogue, ...]:
     the associations, so a group takes its supercluster first. AllWISE adds a
     W1 to the survey galaxies through their spectra's ids, Salo 2015 the
     bulges and THINGS and LITTLE THINGS the tilted rings to the galaxies of
-    their names, and SGA-2020 the g and r to the
-    galaxies of its PGC numbers. They are not permanent, so they come last
-    (`IngestRun.add`)."""
+    their names, SGA-2020 the g and r to the galaxies of its PGC numbers, and
+    the catalogues of kinds their flags and classes to the galaxies that the
+    others place (`centres.Centres`). They are not permanent, so they come
+    last (`IngestRun.add`)."""
     membership = Membership(
         (tully.kt17_listing, tully.t15_listing, cosmicflows.listing), group_parents
     )
     places = Places((hecate.positions, cosmicflows.positions))
-    lvdb, lvg, sdss = Lvdb(), Lvg(), Sdss()
+    lvdb, lvg, desi, sdss = Lvdb(), Lvg(), Desi(), Sdss()
     lvdb.namesakes = lvg.namesakes = Namesakes(
         ((lvdb.source, lvdb.staged), (lvg.source, lvg.staged))
     )
@@ -135,13 +142,28 @@ def catalogues() -> tuple[Catalogue, ...]:
         cosmicflows.cosmicflows_4_groups(membership),
     )
     tempel = TempelGroups(membership)
+    placed = centres.Centres(
+        places,
+        (
+            lambda: centres.survey_centres(
+                desi.source,
+                desi.survey,
+                lambda table, at: table.read("TARGETID", at).astype(str),
+            ),
+            lambda: centres.survey_centres(
+                sdss.source,
+                sdss.survey,
+                lambda table, at: specobjids(table.read("SPECOBJID", at)).astype(str),
+            ),
+        ),
+    )
     return (
         lvdb,
         lvg,
         Hecate(places=places, stars=sdss.stars),
         cf4,
         ned,
-        Desi(),
+        desi,
         sdss,
         *groups,
         tempel,
@@ -155,6 +177,11 @@ def catalogues() -> tuple[Catalogue, ...]:
         kinematics.de_blok(places),
         kinematics.little_things(places),
         Sga(places=places),
+        buta.catalogue(placed),
+        herrera_endoqui.catalogue(placed),
+        nair_abraham.catalogue(placed),
+        openngc.catalogue(placed),
+        galaxy_zoo.catalogue(placed),
     )
 
 
@@ -228,7 +255,17 @@ def prepare(
                 given_redshifts.add(id(membership))
                 membership.set_redshifts(*galaxy_redshifts(found, batches, read))
                 membership.set_names(*galaxy_names(found, batches, read))
+        if isinstance(catalogue, centres.Values):
+            catalogue.centres.place(
+                (c.source, given)
+                for c, given in zip(found, batches)
+                if not isinstance(given, RegionBatches)
+            )
         batches.append(_held(catalogue.batches(read[catalogue.families])))
+    # Free the index of the catalogues of values before the passes.
+    for catalogue in found:
+        if isinstance(catalogue, centres.Values):
+            catalogue.centres.close()
     tables: dict[frozenset[str], list[pa.Table]] = {family: [] for family in families}
     ra: list[np.ndarray] = [np.zeros(0)]
     dec: list[np.ndarray] = [np.zeros(0)]

@@ -105,6 +105,8 @@ LVDB_COLUMNS = [
     "apparent_magnitude_v_em",
     "apparent_magnitude_v_ep",
     "ref_distance",
+    "table",
+    "M_V",
 ]
 
 
@@ -135,6 +137,8 @@ class TestLvdb:
                 "",
                 "",
                 "",
+                "misc",
+                "",
             ),
             (
                 "m_031",
@@ -157,6 +161,8 @@ class TestLvdb:
                 "0.1",
                 "0.1",
                 "Savino2022ApJ...938..101S",
+                "misc",
+                "-21.5",
             ),
             (
                 "andromeda_01",
@@ -179,6 +185,8 @@ class TestLvdb:
                 "",
                 "",
                 "Tully2009AJ....138..323T",
+                "dwarf_m31",
+                "-11.7",
             ),
             (
                 "lmc",
@@ -201,6 +209,8 @@ class TestLvdb:
                 "",
                 "",
                 "Pietrzynski2019Natur.567..200P",
+                "dwarf_mw",
+                "-18.1",
             ),
             (
                 "dw_101",
@@ -222,6 +232,8 @@ class TestLvdb:
                 "19",
                 "",
                 "",
+                "",
+                "dwarf_local_field_distant",
                 "",
             ),
             (
@@ -245,6 +257,8 @@ class TestLvdb:
                 "",
                 "",
                 "",
+                "misc",
+                "",
             ),
             (
                 "cand",
@@ -266,6 +280,8 @@ class TestLvdb:
                 "",
                 "",
                 "",
+                "",
+                "candidate",
                 "",
             ),
         ]
@@ -308,6 +324,23 @@ class TestLvdb:
         assert dwarf["measured_distance_method"] == "host"
         # A host distance has no typical error.
         assert dwarf["distance_modulus_error"] is None
+        # A dwarf gives its table and absolute V; a galaxy of `misc` neither.
+        assert [
+            (r["dwarf_sample"], r["absolute_v_mag"]) for r in table.to_pylist()
+        ] == [
+            (None, None),
+            ("dwarf_m31", pytest.approx(-11.7)),
+            ("dwarf_mw", pytest.approx(-18.1)),
+            ("dwarf_local_field_distant", None),
+        ]
+
+    def test_a_confirmed_candidate_is_a_dwarf(self, path):
+        text = path.read_text().replace(
+            "cand,1.0,1.0,Cand 1,,0,", "cand,1.0,1.0,Cand 1,,1,"
+        )
+        path.write_text(text)
+        row = Lvdb(path).staged().to_pylist()[-1]
+        assert (row["catalogue_id"], row["dwarf_sample"]) == ("cand", "candidate")
 
     def test_a_distance_with_no_error_takes_the_typical_one(self, path):
         text = path.read_text().replace(",24.36,0.05,0.07,trgb,", ",24.36,,,tf,")

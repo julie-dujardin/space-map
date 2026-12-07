@@ -210,6 +210,21 @@ SALO_2015 = "salo-2015"
 # The HI tilted rings of THINGS and LITTLE THINGS (`galaxies/sources/kinematics.py`).
 DE_BLOK_2008 = "de-blok-2008"
 OH_2015 = "oh-2015"
+# The catalogues of the kind values (`constants/galaxies/families.py`): bars,
+# rings and interactions. OPENNGC_GALAXIES reads the galaxy rows of OpenNGC,
+# whose other rows the nebula pass OPENNGC_PARTS reads.
+BUTA_2015 = "buta-2015"
+HERRERA_ENDOQUI_2015 = "herrera-endoqui-2015"
+NAIR_ABRAHAM_2010 = "nair-abraham-2010"
+OPENNGC_GALAXIES = "openngc-galaxies"
+GALAXY_ZOO_DESI = "galaxy-zoo-desi"
+KIND_SOURCES = (
+    BUTA_2015,
+    HERRERA_ENDOQUI_2015,
+    NAIR_ABRAHAM_2010,
+    OPENNGC_GALAXIES,
+    GALAXY_ZOO_DESI,
+)
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
 COSMICFLOWS_4_GROUPS = "cosmicflows-4-groups"
@@ -1483,58 +1498,66 @@ ADOPTED_DISTANCE = (
 # Galaxy group row also lists the satellites of its member galaxies.
 MEMBERS = pa.field("members", pa.list_(pa.int64()))
 
-# A galaxy. Its point is one chosen place inside it: the Milky Way's is
+# A galaxy. Its point is one chosen place inside it; the Milky Way's point is
 # Sgr A*. `ra` and `dec` are the ICRS position of the point at
-# sky.GAIA_EPOCH, in deg.
-# `distance` is from the Sun to the point, in pc, with its 1σ bounds.
-# `distance_method`: `dynamical` (the orbits of stars about the central black
-# hole, in angle and in velocity). `morphological_type` is the revised Hubble
-# type as published. The masses are in solar masses: `total_mass` is all the
-# mass inside the radius where the mean density is 200 times the critical
-# density. `star_formation_rate` is in solar masses per year. `*_lower` and
-# `*_upper` are the bounds that the source prints. A value of the galaxy list
-# is a paper's, and the galaxy's object entry cites it by group.
-# `z` is the redshift as published, with its 1σ error. `z_frame` is
-# `heliocentric` or `cmb`. `z_technique` names how it was measured, as the
-# source gives it. `distance_modulus` is a luminosity distance
-# from one method, in mag with its 1σ error. The smallest error wins across
-# the sources. `measured_distance_method` is a method of `galaxies/distance.py`
-# or of the catalogue's own list, `measured` when the catalogue names none.
-# `measured_distance_reference` is the paper of the distance, as the catalogue
-# cites it, null when it cites none. W1 (WISE
-# 3.4 µm), V, 2MASS Ks and total B are in Vega mag, g and r in AB mag. The
-# brightness sets how far away the point stays drawn (`gx` tree); g − r sets
-# the colour. Each band has its own group, as a catalogue can hold one and not
-# the others. The Milky Way's W1 and r are its absolute magnitudes at the
-# distance of its point, its g that r plus its published g − r. A paper's
-# magnitudes of a catalogued galaxy are apparent, as printed, the other band
-# of g and r from the printed g − r. `w1_partial`
-# marks a W1 that misses part of the light: HECATE's forced photometry of a
-# galaxy that it treats as a point source or whose D25
-# semi-major axis is 1′ or more, NED-LVS's AllWISE W1 of a galaxy whose
-# diameter is 1.5′ or more, and an AllWISE profile fit of a source that
-# AllWISE resolves (`galaxies/sources/allwise.py`). `ks_estimated` marks an
-# LVG Ks that the catalogue estimates from B and the type.
-# `diameter` is the major axis in arcmin, `diameter_definition` what it
-# measures (`galaxies/sources/rows.py`): `d25` (HECATE, NED-LVS's plates),
+# sky.GAIA_EPOCH, in deg. `distance` is from the Sun to the point, in pc,
+# with its 1σ bounds. `distance_method` is `dynamical`: the orbits of stars
+# about the central black hole, in angle and in velocity.
+#
+# `z` is the published redshift with its 1σ error, `z_frame` is
+# `heliocentric` or `cmb`, and `z_technique` is the method that the source
+# names. `distance_modulus` is a luminosity distance from one method, in mag
+# with its 1σ error. The smallest error of the sources wins.
+# `measured_distance_method` is a method of `galaxies/distance.py` or of the
+# catalogue's own list, `measured` when the catalogue names none.
+# `measured_distance_reference` is the paper that the catalogue cites for the
+# distance, null for none.
+#
+# W1 (WISE 3.4 µm), V, 2MASS Ks and total B are in Vega mag, g and r in AB
+# mag. Each band is a group of its own. The brightness sets how far away the
+# point stays drawn (`gx` tree), and g − r sets its colour. The Milky Way's W1
+# and r are absolute magnitudes at the distance of its point, and its g is r
+# plus the published g − r. A paper's magnitudes of a catalogued galaxy are
+# apparent, and its g − r gives the other band of g and r. `w1_partial` marks
+# a W1 that misses part of the light: HECATE's forced photometry of a point
+# source or of a D25 semi-major axis of 1′ or more, NED-LVS's AllWISE W1 of a
+# diameter of 1.5′ or more, and an AllWISE profile fit of a resolved source
+# (`galaxies/sources/allwise.py`). `ks_estimated` marks an LVG Ks that the
+# catalogue estimates from B and the type.
+#
+# `diameter` is the major axis in arcmin, and `diameter_definition` is what
+# it measures (`galaxies/sources/rows.py`): `d25` (HECATE, NED-LVS's plates),
 # `d25-r` (NED-LVS's Siena Galaxy Atlas and SDSS), `total-ks` (NED-LVS's
 # 2MASS), `holmberg` and `below-holmberg` (the LVG), `half-light` (the LVDB,
-# DESI's Tractor profile).
-# `axis_ratio` is b/a, `position_angle` east of north and
-# `inclination` from face-on, in deg. `morphological_type` is a revised Hubble
-# type, or the LVG's dwarf class (Ir, Im, BCD, Tr, Sph, dE ...).
-# `disc_axis_ratio` and `disc_position_angle` are the outer-disc isophotes
-# of Salo et al. 2015 at 3.6 µm; the axis ratio only where the paper flags it
-# a reliable inclination (`ok`). `moment_axis_ratio` and
-# `moment_position_angle` are of the second moments of the galaxy's light in
-# the Siena Galaxy Atlas, where it measured them. `kinematic_inclination` and
+# DESI's Tractor profile). `axis_ratio` is b/a. `position_angle` is east of
+# north and `inclination` is from face-on, in deg. `morphological_type` is a
+# revised Hubble type as published, or an LVG dwarf class (Ir, Im, BCD, Tr,
+# Sph, dE ...). `disc_axis_ratio` and `disc_position_angle` are the outer-disc
+# isophotes of Salo et al. 2015 at 3.6 µm. The axis ratio is there only where
+# the paper flags a reliable inclination (`ok`). `moment_axis_ratio` and
+# `moment_position_angle` are the second moments of the light in the Siena
+# Galaxy Atlas, where it measured them. `kinematic_inclination` and
 # `kinematic_position_angle` are the mean tilted rings of an HI velocity
-# field, the angle that of the receding side. `bulge_share` is B/T, the
-# bulge's share of the 3.6 µm light of a model of Salo et al. 2015, 0 in a
-# model with no bulge. `bulge_sersic_index` is the bulge's Sérsic n,
-# `bulge_radius_ratio` its half-light radius over the disc's scale length,
-# and `bulge_fit_quality` the paper's quality flag of the model, 3 to 5 (5
-# the most reliable).
+# field. The angle is that of the receding side. `bulge_share` is B/T of a
+# 3.6 µm model of Salo et al. 2015, 0 for a model with no bulge.
+# `bulge_sersic_index` is the bulge's Sérsic n, `bulge_radius_ratio` its
+# half-light radius over the disc's scale length, and `bulge_fit_quality` the
+# paper's quality flag of the model, 3 to 5 (5 the most reliable).
+#
+# The masses are in solar masses. `total_mass` is the mass inside the radius
+# where the mean density is 200 times the critical density.
+# `star_formation_rate` is in solar masses per year. `*_lower` and `*_upper`
+# are the bounds that the source prints. A value of the galaxy list is a
+# paper's, and the galaxy's object entry cites it by group.
+#
+# The kind values are catalogue flags and classes. The first source with a
+# value wins. Expert classifications come before the machine votes of Galaxy
+# Zoo DESI. `bar` is a bar of SAB or stronger. `ring` is an inner, outer or
+# nuclear ring or pseudoring. `interacting` is a tidal feature or a merger
+# vote. `activity_class` is the optical class of the nucleus, `seyfert` or
+# `liner`. `dwarf_sample` is the LVDB table of a dwarf (`dwarf_mw`,
+# `dwarf_m31`, `dwarf_local_field`, `dwarf_local_field_distant`), and
+# `absolute_v_mag` is its absolute V.
 REDSHIFT = TableDef(
     number=REDSHIFT_TABLE,
     slug="redshift",
@@ -1678,6 +1701,36 @@ REDSHIFT = TableDef(
                 pa.field("bulge_fit_quality", pa.int8()),
             ),
             (SALO_2015,),
+        ),
+        ColumnGroup(
+            "bar",
+            (pa.field("bar", pa.bool_()),),
+            (
+                BUTA_2015,
+                HERRERA_ENDOQUI_2015,
+                NAIR_ABRAHAM_2010,
+                OPENNGC_GALAXIES,
+                GALAXY_ZOO_DESI,
+            ),
+        ),
+        ColumnGroup(
+            "ring",
+            (pa.field("ring", pa.bool_()),),
+            (BUTA_2015, HERRERA_ENDOQUI_2015, NAIR_ABRAHAM_2010),
+        ),
+        ColumnGroup(
+            "interaction",
+            (pa.field("interacting", pa.bool_()),),
+            (NAIR_ABRAHAM_2010, GALAXY_ZOO_DESI),
+        ),
+        ColumnGroup("activity", (pa.field("activity_class", pa.string()),), (HECATE,)),
+        ColumnGroup(
+            "local_volume",
+            (
+                pa.field("dwarf_sample", pa.string()),
+                pa.field("absolute_v_mag", pa.float32()),
+            ),
+            (LVDB,),
         ),
         # One group each: a catalogue can hold one value and not the others.
         *(

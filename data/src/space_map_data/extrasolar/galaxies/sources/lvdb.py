@@ -1,15 +1,18 @@
 """The Local Volume Database (Pace 2025, v1.1.1) as a galaxy source.
 
 `comb_all.csv` joins the tables of the database. A row is a galaxy when
-`confirmed_galaxy` is 1: the dwarfs and the big galaxies of its `misc`
-table. Its candidates and its star clusters are left out. Its row of the
-Milky Way is the galaxy list's Milky Way, so it is left out too.
+`confirmed_galaxy` is 1: the dwarfs, two rows of its `candidate` table and
+the big galaxies of its `misc` table. Its other candidates and its star
+clusters are left out. Its row of the Milky Way is the galaxy list's Milky
+Way, so it is left out too.
 
 A row gives its position, its systemic velocity (heliocentric), its distance
 modulus with the method and the reference, its V magnitude and its shape: the
 half-light radius along the major axis, the ellipticity and the position
 angle. Its `host` names the galaxy that it orbits: a row of the database, or
-the Milky Way.
+the Milky Way. A dwarf gives its table as `dwarf_sample`, one of
+LVDB_DWARF_SAMPLES, and its absolute V (`M_V`) as `absolute_v_mag`. The rows
+of `misc`, the large galaxies, give neither.
 
 A row with no method takes the method of its reference
 (`REFERENCE_METHODS`), else `measured`. A distance with no error takes the
@@ -26,6 +29,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 
+from space_map_data.constants.galaxies.families import LVDB_DWARF_SAMPLES
 from space_map_data.constants.galaxies.literature import MILKY_WAY
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies import distance
@@ -183,6 +187,7 @@ class Lvdb:
         error = rows.modulus_error(
             column("distance_modulus_em"), column("distance_modulus_ep")
         )
+        dwarf = np.array([row["table"] in LVDB_DWARF_SAMPLES for row in found])
         typical = np.array([distance.typical_modulus_error(m) for m in methods])
         return rows.staged(
             self.source,
@@ -219,6 +224,10 @@ class Lvdb:
                 **rows.diameter(2 * half_light, rows.HALF_LIGHT),
                 "axis_ratio": axis_ratio,
                 "position_angle": column("position_angle"),
+                "dwarf_sample": [
+                    row["table"] if d else None for row, d in zip(found, dwarf)
+                ],
+                "absolute_v_mag": np.where(dwarf, column("M_V"), np.nan),
             },
             [[row["name"]] for row in found],
             [row["name"] for row in found],

@@ -210,6 +210,7 @@ LVDB_FIELDS = [
     "apparent_magnitude_v",
     "apparent_magnitude_v_em",
     "apparent_magnitude_v_ep",
+    "M_V",
     "pmra",
     "pmra_em",
     "pmra_ep",
