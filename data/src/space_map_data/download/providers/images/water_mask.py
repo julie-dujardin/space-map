@@ -10,11 +10,11 @@ Two layers stack. Each one only adds water:
   shallow banks (the Bahamas, the Florida shelf) that a bathymetry threshold
   reads as land.
 * JRC Global Surface Water (Pekel et al. 2016): where Landsat saw water in at
-  least half of its looks, 1984–2021, at 30 m. Lakes, reservoirs, rivers and
+  least half of its looks, 1984–2024, at 30 m. Lakes, reservoirs, rivers and
   braided channels as they look from orbit, and the estuaries and deltas that
   the OSM coastline closes off at the mouth (the Amazon and Pará, the Orinoco,
-  the Mekong). Spread over 1984–2021, it is close to the water of the 2004
-  Blue Marble colour map.
+  the Mekong). Spread over 1984–2024, it spans the 2004 Blue Marble colour
+  map and comes close to the 2025–26 Sentinel-2 mosaics.
 
 Both are area-averaged to the output grid, so a texel holds the fraction of
 its area under water: the polygons drawn supersampled and box-averaged down,
@@ -85,7 +85,7 @@ def surface_water_tile_name(west: int, north: int) -> str:
     """The occurrence file of the tile at ``west``, ``north``, as the JRC names it."""
     lon = f"{abs(west)}{'W' if west < 0 else 'E'}"
     lat = f"{abs(north)}{'S' if north < 0 else 'N'}"
-    return f"occurrence_{lon}_{lat}v1_4_2021.tif"
+    return f"occurrence_{lon}_{lat}_v1_5_2024.tif"
 
 
 def _occurrence_fraction(occurrence: np.ndarray, out: int) -> np.ndarray:

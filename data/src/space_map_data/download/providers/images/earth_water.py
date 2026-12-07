@@ -6,7 +6,7 @@ it as a roughness map. A bathymetry threshold has no inland water and reads
 shallow banks (the Bahamas, the Florida shelf, the Persian Gulf) as land.
 
 The coastline archive and the 504 surface-water tiles are pulled and
-rasterised locally (see ``water_mask``). Global Surface Water v1.4 is a frozen
+rasterised locally (see ``water_mask``). Global Surface Water v1.5 is a frozen
 release, so only the OSM extract expires.
 
 Licensing: OSM water polygons are ODbL, Global Surface Water free of
@@ -56,7 +56,8 @@ COASTLINE_PAGE = "https://osmdata.openstreetmap.de/data/water-polygons.html"
 MIN_ARCHIVE_BYTES = 10 * 1024 * 1024
 
 SURFACE_WATER_URL = (
-    "https://storage.googleapis.com/global-surface-water/downloads2021/occurrence/"
+    "https://s3.waw4-1.cloudferro.com/swift/v1/global-surface-water/"
+    "download2024/Aggregated/VER1-5/occurrence/"
 )
 SURFACE_WATER_PAGE = "https://global-surface-water.appspot.com/download"
 # The smallest tiles, open ocean only, are about 11 MB.
