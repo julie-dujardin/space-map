@@ -149,6 +149,7 @@ from space_map_data.extrasolar.tables import (
     merge_by_source_order,
 )
 from space_map_data.utils.arrays import find_sorted, map_sorted
+from space_map_data.utils.heap import release_free_memory
 
 logger = logging.getLogger(__name__)
 
@@ -444,7 +445,8 @@ class RunResolver:
             # The latest link of an id holds.
             last = np.r_[ids[1:] != ids[:-1], True] if ids.size else ids.astype(bool)
             np.save(self._gaia_path(region), np.stack([ids[last], keys[last]]))
-            old_keys.append(keys[last & old])
+            held = keys[last & old]
+            old_keys.append(self.run.unreached_in(region, held[held > 0]))
             gaia_ids += int(last.sum())
             parts.append(links.filter(pc.invert(gaia)).cast(parts[0].schema))
         ids, keys, old = _latest(
@@ -474,6 +476,7 @@ class RunResolver:
             old.size,
         )
         dropped, self._waiting = self.run.drop_unreached(old)
+        release_free_memory("the links of the systems")
         self._unreached = np.union1d(dropped, self._waiting)
         logger.info(
             "systems: links of gaia/dr3 %d, gaia/dr4 %d, %s; registry IDs that"

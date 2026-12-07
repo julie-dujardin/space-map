@@ -9,6 +9,8 @@ import ctypes
 import gc
 import logging
 
+import pyarrow as pa
+
 logger = logging.getLogger(__name__)
 
 # From malloc.h.
@@ -30,11 +32,13 @@ def limit_arenas(count: int) -> None:
 
 
 def release_free_memory(step: str) -> None:
-    """Collect garbage, give the free heap pages back, and log the anon size."""
+    """Collect garbage, give the free heap pages and Arrow's unused pool
+    memory back, and log the anon size."""
     gc.collect()
     if _MALLOC_TRIM is None:
         return
     before = _rss_anon_gb()
+    pa.default_memory_pool().release_unused()
     _MALLOC_TRIM(0)
     logger.info("memory after %s: anon %.1f -> %.1f GB", step, before, _rss_anon_gb())
 

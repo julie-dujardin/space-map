@@ -994,6 +994,20 @@ class TestRegistryViews:
         assert [id_ for view in views for id_ in view[1]] == [unreached]
         assert [row["key"] for view in views for row in view[2]] == [kept]
 
+    def test_a_region_leaves_the_keys_its_rows_do_not_reach(self, root, backup, ingest):
+        ingest([(GAIA, gaia_rows([star(1, mag=3.0), star(2, 30, mag=4.0)]))])
+        kept, unreached = id_of(root, GAIA, 1), id_of(root, GAIA, 2)
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            run.add(GAIA, [gaia_rows([star(1, mag=3.0)])])
+            keys = np.array([unreached, kept, kept])
+            left = run.unreached_in(REGION, keys)
+            assert left.tolist() == [unreached]
+            assert run.unreached(left).tolist() == run.unreached(keys).tolist()
+            # Another region's rows reach nothing of these.
+            assert run.unreached_in(REGION + 1, keys).tolist() == sorted(
+                [kept, unreached]
+            )
+
 
 class TestRetire:
     """An ID with no row left retires and never comes back."""

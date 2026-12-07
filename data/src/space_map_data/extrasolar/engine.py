@@ -1557,6 +1557,20 @@ class IngestRun:
                     reached[at[at >= 0]] = True
         return wanted[~reached & (wanted > 0)]
 
+    def unreached_in(self, region: int, keys: np.ndarray) -> np.ndarray:
+        """The objects of `keys` that no staged row of `region` in the passes
+        so far links to, sorted: a first cut of `unreached` while the links
+        of `region` are read. Nearly every key is reached here, so the sky's
+        keys are never held at once."""
+        wanted = np.unique(self._object_root(keys))
+        reached = np.zeros(wanted.size, bool)
+        for state in self.passes:
+            if region in state.regions:
+                roots = self._object_root(self._read_keys(state.number, region))
+                at = find_sorted(wanted, roots)
+                reached[at[at >= 0]] = True
+        return wanted[~reached]
+
     def drop_unreached(self, keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The IDs of `keys` that are `unreached`: those dropped, and those
         that wait for later passes, each sorted.
