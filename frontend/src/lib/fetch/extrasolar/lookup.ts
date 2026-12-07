@@ -73,6 +73,11 @@ export interface MetadataRow {
 	 *  column. */
 	compactFamilies: bigint;
 	compactFamiliesEstimated: bigint;
+	/** The published galaxy families: bit n is entry n of `galaxy_families`
+	 *  in `metadata.json`. 0 where the tile has no such column. */
+	galaxyFamilies: bigint;
+	/** The galaxy families that only an estimate gives. */
+	galaxyFamiliesEstimated: bigint;
 	/** The MK spectral type that gives the star families; null for none. */
 	spectralType: string | null;
 	/** Null for a star with none, a resolved node, and a point whose dominant
@@ -547,6 +552,10 @@ export function readMetadataRow(c: Container, row: number): MetadataRow {
 		compactFamilies: c.has('compact_families') ? c.uint64('compact_families')[row] : 0n,
 		compactFamiliesEstimated: c.has('compact_families_estimated')
 			? c.uint64('compact_families_estimated')[row]
+			: 0n,
+		galaxyFamilies: c.has('galaxy_families') ? c.uint64('galaxy_families')[row] : 0n,
+		galaxyFamiliesEstimated: c.has('galaxy_families_estimated')
+			? c.uint64('galaxy_families_estimated')[row]
 			: 0n,
 		spectralType: c.strings('spectral_type').get(row),
 		radius: c.isValid('radius', row)

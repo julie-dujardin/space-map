@@ -74,6 +74,7 @@
 	import { isPlace, memberIds, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 	import { clusterRow, isCluster } from '#lib/fetch/extrasolar/clusters.ts';
 	import { groupRow, isGalaxyGroup } from '#lib/fetch/extrasolar/groups.ts';
+	import { familiesOf } from '#lib/fetch/extrasolar/families.ts';
 	import {
 		extrasolarAllowed,
 		fetchExtrasolarMetadata,
@@ -277,6 +278,13 @@
 		if (isNebulaPage) return nebulaStats(nebula);
 		return systemRow ? systemStats(star, systemRow, planetCount, system) : starStats(star);
 	});
+	// A galaxy's families from its masks. Its rows show those with no page.
+	let galaxyKinds = $derived.by(() => {
+		const families = exportMeta?.galaxy_families;
+		if (!star || !isGalaxyPage || !families) return [];
+		const { galaxyFamilies, galaxyFamiliesEstimated } = star.metadata;
+		return familiesOf(galaxyFamilies | galaxyFamiliesEstimated, families);
+	});
 	let starPanelSections = $derived.by(() => {
 		if (!star) return [];
 		if (isGalaxyPage) {
@@ -284,7 +292,8 @@
 			return galaxySections(galaxy, data?.global ?? null, {
 				home: isHomeGalaxy,
 				counts: homeCounts,
-				partOf: groups
+				partOf: groups,
+				kinds: galaxyKinds
 			});
 		}
 		if (isCluster(star)) return clusterSections(cluster);

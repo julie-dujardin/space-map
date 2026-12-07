@@ -10,6 +10,7 @@ import type { Locale } from '#lib/paraglide/runtime.js';
 import { startProof } from './proof.svelte';
 import { pickedThumbnailUrl, type PickedThumbnail } from '#lib/fetch/objects/images.ts';
 import {
+	CAT_GALAXIES,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_PLANETS,
 	CAT_SOLAR_SYSTEM,
@@ -510,6 +511,7 @@ const CATEGORY_MEMBER_FILTER: Record<string, string> = {
 /** The category pages that `classes` tags, as it does the family pages. */
 const CLASS_PAGES: ReadonlySet<string> = new Set([
 	CAT_STARS,
+	CAT_GALAXIES,
 	CAT_PLANETS,
 	CAT_STAR_SYSTEMS,
 	CAT_PLANETARY_SYSTEMS

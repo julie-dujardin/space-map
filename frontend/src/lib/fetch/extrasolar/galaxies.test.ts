@@ -3,7 +3,14 @@ import { Container } from './container';
 import { catalogueCounts, galaxyRow, isGalaxy } from './galaxies';
 import { ExtrasolarLookup, hasDistance, homeRow, starDistance, type LookupSource } from './lookup';
 import { own } from './__fixtures__/export';
-import { ABOUT_KINDS, GALAXY, galaxyExport, galaxyRecord } from './__fixtures__/galaxy';
+import {
+	ABOUT_KINDS,
+	GALAXY,
+	GALAXY_FAMILIES,
+	GALAXY_FAMILIES_ESTIMATED,
+	galaxyExport,
+	galaxyRecord
+} from './__fixtures__/galaxy';
 import { pointSourceRecord } from './__fixtures__/record';
 import { idOf } from './__fixtures__/synthetic';
 
@@ -50,6 +57,13 @@ describe('the lookup of a galaxy', () => {
 		);
 	});
 
+	it('reads its galaxy family masks whole', async () => {
+		const result = await new ExtrasolarLookup(source()).lookup(String(GALAXY));
+		const metadata = result.kind === 'live' ? result.record.metadata : null;
+		expect(metadata?.galaxyFamilies).toBe(GALAXY_FAMILIES);
+		expect(metadata?.galaxyFamiliesEstimated).toBe(GALAXY_FAMILIES_ESTIMATED);
+	});
+
 	it('gives no page to a table-4 ID that was never minted', async () => {
 		const result = await new ExtrasolarLookup(source()).lookup(String(idOf(7, 4)));
 		expect(result).toEqual({ kind: 'missing', reason: 'no-row' });
@@ -88,7 +102,42 @@ describe('the Redshift row of a galaxy', () => {
 			morphologySource: 'galaxy-literature',
 			stellarMass: { value: 5.04e10, lower: 4.52e10, upper: 5.47e10 },
 			totalMass: { value: 1.08e12, lower: 0.94e12, upper: 1.28e12 },
-			starFormationRate: { value: 1.65, lower: 1.46, upper: 1.84 }
+			starFormationRate: { value: 1.65, lower: 1.46, upper: 1.84 },
+			bar: null,
+			ring: null,
+			interacting: null,
+			inVoid: null,
+			activityClass: null,
+			radioClass: null,
+			absoluteV: null
+		});
+	});
+
+	it('reads the kind values with the catalogue of each flag', () => {
+		const row = galaxyRow(
+			galaxyRecord([
+				{ name: 'bar', type: 'bool', values: [true] },
+				{ name: 'bar_source', type: 'dict', values: ['galaxy-zoo-desi'] },
+				{ name: 'ring', type: 'bool', values: [false] },
+				{ name: 'ring_source', type: 'dict', values: ['buta-2015'] },
+				{ name: 'interacting', type: 'bool', values: [null] },
+				{ name: 'interaction_source', type: 'dict', values: [null] },
+				{ name: 'in_void', type: 'bool', values: [true] },
+				{ name: 'void_source', type: 'dict', values: ['pustilnik-2019'] },
+				{ name: 'activity_class', type: 'dict', values: ['seyfert-1.9'] },
+				{ name: 'radio_class', type: 'dict', values: ['fsrq'] },
+				{ name: 'dwarf_sample', type: 'dict', values: ['dwarf_mw'] },
+				{ name: 'absolute_v_mag', type: 'float32', values: [-5.4] }
+			])
+		);
+		expect(row).toMatchObject({
+			bar: { value: true, source: 'galaxy-zoo-desi' },
+			ring: { value: false, source: 'buta-2015' },
+			interacting: null,
+			inVoid: { value: true, source: 'pustilnik-2019' },
+			activityClass: 'seyfert-1.9',
+			radioClass: 'fsrq',
+			absoluteV: -5.4
 		});
 	});
 

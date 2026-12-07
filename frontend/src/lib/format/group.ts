@@ -4,6 +4,7 @@ import {
 	CAT_ASTRONOMICAL_OBJECTS,
 	CAT_ATMOSPHERES,
 	CAT_COMETS,
+	CAT_GALAXIES,
 	CAT_DEBRIS,
 	CAT_DWARF_PLANETS,
 	CAT_MAGNETIC_FIELDS,
@@ -56,18 +57,20 @@ const GROUP_TYPE_NAME: Record<GroupType, { one: () => string; many: () => string
 	feature_type: { one: m.group_type_feature_type, many: m.group_type_plural_feature_type },
 	star_family: { one: m.group_type_star_family, many: m.group_type_plural_star_family },
 	planet_family: { one: m.group_type_planet_family, many: m.group_type_plural_planet_family },
+	galaxy_family: { one: m.group_type_galaxy_family, many: m.group_type_plural_galaxy_family },
 	sky_constellation: { one: m.star_constellation, many: m.group_type_plural_sky_constellation },
 	sky_culture: { one: m.layers_sky_culture, many: m.group_type_plural_sky_culture }
 };
 
-/** A group's badge. The `slug` of a category page gives the category badge. */
+/** A group's badge. The `slug` of a category page gives the category badge.
+ *  A type from a newer export has no label and shows as it is. */
 export function groupTypeLabel(type: GroupType, slug = ''): string {
-	return GROUP_TYPE_NAME[isCategoryPage(slug) ? 'category' : type].one();
+	return GROUP_TYPE_NAME[isCategoryPage(slug) ? 'category' : type]?.one() ?? type;
 }
 
 /** For headers over a list of groups ("Constellations", "Launch sites"). */
 export function groupTypeLabelPlural(type: GroupType): string {
-	return GROUP_TYPE_NAME[type].many();
+	return GROUP_TYPE_NAME[type]?.many() ?? type;
 }
 
 /** Where the Collections filter names a type its own way. Satellite
@@ -117,6 +120,7 @@ const CATEGORY_NAME: Record<string, () => string> = {
 	[CAT_SOLAR_SYSTEM]: m.category_name_solar_system,
 	[CAT_SATELLITE_SYSTEMS]: m.category_name_satellite_systems,
 	[CAT_STARS]: m.category_name_stars,
+	[CAT_GALAXIES]: m.category_name_galaxies,
 	[CAT_STAR_SYSTEMS]: m.category_name_star_systems,
 	[CAT_PLANETARY_SYSTEMS]: m.category_name_planetary_systems,
 	[CAT_CONSTELLATIONS]: m.layers_constellations,
@@ -160,8 +164,9 @@ export function groupNameMessage(slug: string): string | undefined {
 	return messages[`group_name_${slug}`]?.();
 }
 
-/** A star or planet family's name, or the slug before the export writes it.
- *  The parent of a top family is the Stars or the Planets category. */
+/** A star, planet or galaxy family's name, or the slug before the export
+ *  writes it. The parent of a top family is the Stars, the Planets or the
+ *  Galaxies category. */
 export function familyLabel(slug: string): string {
 	if (isCategoryPage(slug)) return categoryLabel(slug);
 	return groupNameMessage(slug) ?? slug;

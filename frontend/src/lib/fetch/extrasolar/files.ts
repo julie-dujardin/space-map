@@ -156,9 +156,9 @@ export interface ExtrasolarPlanets {
 	distribution?: string;
 }
 
-/** A star or compact-object family of the Metadata masks, where entry n of
- *  `families` or `compact_families` is bit n of its mask, or a planet family
- *  of the planet records. */
+/** A star, compact-object or galaxy family of the Metadata masks, where
+ *  entry n of `families`, `compact_families` or `galaxy_families` is bit n
+ *  of its mask, or a planet family of the planet records. */
 export interface ExtrasolarFamily {
 	slug: string;
 	wikidata: string[];
@@ -166,6 +166,8 @@ export interface ExtrasolarFamily {
 	parents?: string[];
 	published: number;
 	estimated: number;
+	/** Galaxy families only: false for a row kind, which has no page. */
+	page?: boolean;
 }
 
 export interface ExtrasolarMetadata {
@@ -177,6 +179,8 @@ export interface ExtrasolarMetadata {
 	credits: ExtrasolarCredit[];
 	families?: ExtrasolarFamily[];
 	compact_families?: ExtrasolarFamily[];
+	/** Absent in an export from before the galaxy families. */
+	galaxy_families?: ExtrasolarFamily[];
 	/** The ID of the galaxy that holds the Sun. Absent when the export has none. */
 	home_galaxy?: number;
 	/** Absent when the export has no planets. */

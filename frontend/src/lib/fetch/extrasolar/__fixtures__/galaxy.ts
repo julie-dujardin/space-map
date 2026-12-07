@@ -19,6 +19,11 @@ import { encode, tileInfoBytes, type ColumnSpec } from './writer';
 
 export const GALAXY = idOf(0, 4);
 
+/** The galaxy family masks of the galaxy: bits 63 and 0 published, bit 1
+ *  estimated. Bit 63 is past the digits of a double. */
+export const GALAXY_FAMILIES = (1n << 63n) | 1n;
+export const GALAXY_FAMILIES_ESTIMATED = 2n;
+
 const TOKENS = { metadata: 'a'.repeat(16), redshift: 'e'.repeat(16) };
 const SOURCE = 'galaxy-literature';
 
@@ -141,6 +146,8 @@ export function galaxyRecord(columns: ColumnSpec[] = MILKY_WAY_COLUMNS): Extraso
 			familiesEstimated: 0n,
 			compactFamilies: 0n,
 			compactFamiliesEstimated: 0n,
+			galaxyFamilies: 0n,
+			galaxyFamiliesEstimated: 0n,
 			spectralType: null,
 			radius: null,
 			object: true,
@@ -209,7 +216,8 @@ export function galaxyExport(): SyntheticExport {
 					class: 'galaxy',
 					mask: 16,
 					object: true,
-					crossIds: [{ catalogue: 'galaxy', release: 'key', catalogueId: 'milky-way' }]
+					crossIds: [{ catalogue: 'galaxy', release: 'key', catalogueId: 'milky-way' }],
+					galaxyFamilies: [GALAXY_FAMILIES, GALAXY_FAMILIES_ESTIMATED]
 				}
 			]),
 			'redshift/0/0.bin.gz': redshift

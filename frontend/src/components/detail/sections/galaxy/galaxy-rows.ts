@@ -1,9 +1,10 @@
 /**
- * What the panel of a galaxy shows: its Redshift row, the facts of its object
- * entry, and what the catalogue holds of it. The works behind the values are
- * listed in the sources footer. A value that the export works out is marked as
- * an estimate. The galaxy of the Sun has no adopted distance: its rows give
- * the distance to its centre instead.
+ * The panel of a galaxy. It shows the Redshift row, the facts of the object
+ * entry, the families of the galaxy that have no page, and what the catalogue
+ * holds of the galaxy. The sources footer lists the works behind the values.
+ * A value that the export works out, or that Galaxy Zoo DESI predicts, is
+ * marked as an estimate. The galaxy of the Sun has no adopted distance, so its
+ * rows give the distance to its centre.
  */
 
 import * as m from '#lib/paraglide/messages.js';
@@ -12,7 +13,8 @@ import type {
 	CatalogueCounts,
 	DiameterDefinition,
 	GalaxyGroup,
-	GalaxyRow
+	GalaxyRow,
+	KindFlag
 } from '#lib/fetch/extrasolar/galaxies.ts';
 import {
 	CAT_PLANETARY_SYSTEMS,
@@ -246,6 +248,78 @@ function groupRow(
 	return { row, works };
 }
 
+/** Mirrors ``ESTIMATED_SOURCES`` in ``data/extrasolar/galaxies/kinds.py``. */
+const ESTIMATED_SOURCE = 'galaxy-zoo-desi';
+
+const SEYFERT_PREFIX = 'seyfert-';
+
+function activityName(value: string): string {
+	if (value === 'liner') return m.galaxy_activity_liner();
+	if (value === 'seyfert') return m.galaxy_activity_seyfert();
+	if (value.startsWith(SEYFERT_PREFIX)) {
+		return m.galaxy_activity_seyfert_type({ type: value.slice(SEYFERT_PREFIX.length) });
+	}
+	return value;
+}
+
+/** The values of `radio_class`: radio galaxies, then blazars. */
+const RADIO_CLASSES: Record<string, () => string> = {
+	'fr-i': m.galaxy_radio_fr_i,
+	'fr-ii': m.galaxy_radio_fr_ii,
+	'radio-galaxy': m.galaxy_radio_galaxy,
+	'bl-lac': m.galaxy_radio_bl_lac,
+	fsrq: m.galaxy_kind_fsrq,
+	blazar: m.galaxy_blazar_uncertain
+};
+
+/** The row kinds of the dwarfs. The FSRQ row kind is the radio class `fsrq`. */
+const DWARF_KINDS: Record<string, () => string> = {
+	'ultra-faint-dwarf': m.galaxy_kind_ultra_faint_dwarf,
+	'transition-dwarf': m.galaxy_kind_transition_dwarf
+};
+
+function flagRow(label: string, flag: KindFlag | null): StarRowEntry | null {
+	if (!flag) return null;
+	return {
+		label,
+		value: flag.value ? m.galaxy_value_yes() : m.galaxy_value_no(),
+		note: flag.source === ESTIMATED_SOURCE ? m.exoplanet_estimated() : undefined
+	};
+}
+
+/** The family letters of a revised Hubble type. Mirrors `_FAMILY_LETTERS` in
+ *  `data/constants/galaxies/families.py`. */
+const FAMILY_LETTERS = /^[SI](AB|A|B)/;
+
+/** The bar of the family masks. A type that states a family gives the bar
+ *  where `bar` is null, or where `bar` is an estimate and the type is
+ *  published. Mirrors the bar rule in `data/extrasolar/galaxies/kinds.py`. */
+function barOf(row: GalaxyRow): KindFlag | null {
+	const family = FAMILY_LETTERS.exec(row.morphologicalType ?? '')?.[1];
+	const { bar, morphologySource } = row;
+	const typeWins =
+		!bar || (bar.source === ESTIMATED_SOURCE && morphologySource !== ESTIMATED_SOURCE);
+	if (!family || !typeWins) return bar;
+	return { value: family !== 'A', source: morphologySource };
+}
+
+/** The kind values of the Redshift row, and the dwarf class of `kinds`, the
+ *  galaxy's families from its masks. */
+function kindRows(row: GalaxyRow | null, kinds: readonly string[]): (StarRowEntry | null)[] {
+	const dwarf = kinds.map((kind) => DWARF_KINDS[kind]).find(Boolean);
+	const activity = row?.activityClass;
+	const radio = row?.radioClass;
+	return [
+		dwarf ? { label: m.galaxy_row_dwarf_class(), value: dwarf() } : null,
+		flagRow(m.galaxy_row_bar(), row && barOf(row)),
+		flagRow(m.galaxy_row_ring(), row?.ring ?? null),
+		flagRow(m.galaxy_row_interacting(), row?.interacting ?? null),
+		flagRow(m.galaxy_row_void(), row?.inVoid ?? null),
+		activity ? { label: m.galaxy_row_activity(), value: activityName(activity) } : null,
+		radio ? { label: m.galaxy_row_radio_class(), value: RADIO_CLASSES[radio]?.() ?? radio } : null
+	];
+}
+
 /** Rows of the catalogue columns, whose catalogues the sources footer credits. */
 function catalogueRows(entries: (StarRowEntry | null)[]): (CitedRow | null)[] {
 	return entries.map((entry) => entry && { row: entry, works: [] });
@@ -284,9 +358,9 @@ function shapeRows(shape: GalaxyRow['shape']): (StarRowEntry | null)[] {
 	];
 }
 
-/** The V and W1 magnitudes. */
+/** The V and W1 magnitudes, and the absolute V of a dwarf. */
 function brightnessRows(galaxy: GalaxyRow | null): (StarRowEntry | null)[] {
-	const { w1, v } = galaxy ?? { w1: null, v: null };
+	const { w1, v, absoluteV } = galaxy ?? { w1: null, v: null, absoluteV: null };
 	return [
 		v && {
 			label: m.star_row_apparent_v(),
@@ -297,7 +371,14 @@ function brightnessRows(galaxy: GalaxyRow | null): (StarRowEntry | null)[] {
 			label: m.galaxy_row_w1(),
 			value: magnitudeValue(w1.mag, w1.error),
 			note: w1.partial ? m.galaxy_w1_partial() : undefined
-		}
+		},
+		absoluteV === null
+			? null
+			: {
+					label: m.star_row_absolute_v(),
+					definition: m.tooltip_absolute_magnitude(),
+					value: magnitudeValue(absoluteV, null)
+				}
 	];
 }
 
@@ -315,7 +396,8 @@ interface CitedSection {
 function citedSections(
 	row: GalaxyRow | null,
 	entry: GalaxyEntry | null,
-	home: boolean
+	home: boolean,
+	kinds: readonly string[] = []
 ): CitedSection[] {
 	const type = row?.morphologicalType;
 	const { ra, dec } = row ?? { ra: null, dec: null };
@@ -329,6 +411,7 @@ function citedSections(
 			title: m.classification(),
 			rows: [
 				groupRow(m.galaxy_row_morphology(), type ? ltrIsolate(type) : null, 'morphology', entry),
+				...catalogueRows(kindRows(row, kinds)),
 				...factRows('classification', entry)
 			]
 		},
@@ -441,19 +524,23 @@ export interface GalaxyPlace {
 	counts?: CatalogueCounts | null;
 	/** Wikidata's "part of": the groups of the galaxy, which say what it is. */
 	partOf?: readonly EntityRef[];
+	/** The galaxy's families from its masks, the row kinds included. */
+	kinds?: readonly string[];
 }
 
 /** The sections of a galaxy's panel, in order; an empty one is left out. */
 export function galaxySections(
 	row: GalaxyRow | null,
 	entry: GalaxyEntry | null,
-	{ home = false, counts = null, partOf = [] }: GalaxyPlace = {}
+	{ home = false, counts = null, partOf = [], kinds = [] }: GalaxyPlace = {}
 ): StarSection[] {
-	const sections: StarSection[] = citedSections(row, entry, home).map(({ key, title, rows }) => ({
-		key,
-		title,
-		rows: present(rows).map((cited) => cited.row)
-	}));
+	const sections: StarSection[] = citedSections(row, entry, home, kinds).map(
+		({ key, title, rows }) => ({
+			key,
+			title,
+			rows: present(rows).map((cited) => cited.row)
+		})
+	);
 	if (partOf.length > 0) {
 		const groups = { label: m.property_name_part_of(), value: '', entities: [...partOf] };
 		sections.find((section) => section.key === 'classification')?.rows.push(groups);

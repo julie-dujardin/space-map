@@ -62,6 +62,25 @@ export interface GalaxyRow {
 	totalMass: BoundedValue | null;
 	/** Solar masses per year. */
 	starFormationRate: BoundedValue | null;
+	/** A bar of SAB or stronger. */
+	bar: KindFlag | null;
+	/** An inner, outer or nuclear ring or pseudoring. */
+	ring: KindFlag | null;
+	interacting: KindFlag | null;
+	inVoid: KindFlag | null;
+	/** The optical class of the nucleus: `seyfert`, `seyfert-<type>` or `liner`. */
+	activityClass: string | null;
+	/** A radio galaxy (`fr-i`, `fr-ii`, `radio-galaxy`) or a blazar (`bl-lac`,
+	 *  `fsrq`, `blazar` of uncertain type). */
+	radioClass: string | null;
+	/** The absolute V of a dwarf of the Local Volume Database, Vega mag. */
+	absoluteV: number | null;
+}
+
+/** A yes or no of a kind catalogue, with the catalogue that gives it. */
+export interface KindFlag {
+	value: boolean;
+	source: string | null;
 }
 
 /** A redshift as its source gives it. */
@@ -158,6 +177,11 @@ function magnitude(row: TableRow, band: string): Magnitude | null {
 	};
 }
 
+function kindFlag(row: TableRow, name: string, group: string): KindFlag | null {
+	const value = row.flag(name);
+	return value === null ? null : { value, source: row.text(`${group}_source`) };
+}
+
 function redshift(row: TableRow): Redshift | null {
 	const z = row.number('z');
 	if (z === null) return null;
@@ -200,7 +224,14 @@ export function galaxyRow(record: ExtrasolarRecord): GalaxyRow | null {
 		morphologySource: row.text('morphology_source'),
 		stellarMass: bounded(row, 'stellar_mass'),
 		totalMass: bounded(row, 'total_mass'),
-		starFormationRate: bounded(row, 'star_formation_rate')
+		starFormationRate: bounded(row, 'star_formation_rate'),
+		bar: kindFlag(row, 'bar', 'bar'),
+		ring: kindFlag(row, 'ring', 'ring'),
+		interacting: kindFlag(row, 'interacting', 'interaction'),
+		inVoid: kindFlag(row, 'in_void', 'void'),
+		activityClass: row.text('activity_class'),
+		radioClass: row.text('radio_class'),
+		absoluteV: figure(row, 'absolute_v_mag')
 	};
 }
 

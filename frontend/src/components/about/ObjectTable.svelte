@@ -18,6 +18,7 @@
 		CAT_COMETS,
 		CAT_DEBRIS,
 		CAT_DWARF_PLANETS,
+		CAT_GALAXIES,
 		CAT_MOONS,
 		CAT_PLANETS,
 		CAT_PROBES,
@@ -41,6 +42,7 @@
 	// The category page of each kind that has one.
 	const CATEGORIES: Record<string, string> = {
 		star: CAT_STARS,
+		galaxy: CAT_GALAXIES,
 		planet: CAT_PLANETS,
 		dwarf_planet: CAT_DWARF_PLANETS,
 		moon: CAT_MOONS,

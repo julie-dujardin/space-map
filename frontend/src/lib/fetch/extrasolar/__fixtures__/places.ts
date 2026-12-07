@@ -194,6 +194,8 @@ function record(
 			familiesEstimated: 0n,
 			compactFamilies: 0n,
 			compactFamiliesEstimated: 0n,
+			galaxyFamilies: 0n,
+			galaxyFamiliesEstimated: 0n,
 			spectralType: null,
 			radius: null,
 			object: false,

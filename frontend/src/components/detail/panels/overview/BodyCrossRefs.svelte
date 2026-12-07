@@ -12,7 +12,13 @@
 	import SatCrossRefs from '../../sections/SatCrossRefs.svelte';
 	import FamilyTile from '../../sections/crossref/FamilyTile.svelte';
 	import { fetchExtrasolarMetadata, type ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
-	import { familyLinks, starFamilyLinks, type FamilyLink } from '#lib/fetch/extrasolar/families.ts';
+	import {
+		familiesOf,
+		familyLinks,
+		starFamilyLinks,
+		type FamilyLink
+	} from '#lib/fetch/extrasolar/families.ts';
+	import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
 	import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
 	import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 	import { isStarSystem } from '#lib/fetch/extrasolar/systems.ts';
@@ -87,9 +93,9 @@
 	// primary and the moon list rather than the barycenter's own (empty) pages.
 	let system = $derived(planetarySystem.isSystemPage ? planetarySystem.system : null);
 
-	// A star's or a planet's most specific families. Two tiles at most, as
-	// three in a row look uneven; a system's category or the Sun's Solar System
-	// tile takes one of them.
+	// A star's, a planet's or a galaxy's most specific families. Two tiles at
+	// most, as three in a row look uneven. A system's category or the Sun's
+	// Solar System tile takes one of them.
 	let sunLinks = $derived(
 		(isStarBody ? (data?.global?.star_families ?? []) : []).slice(0, 1).map(
 			(family): FamilyLink => ({
@@ -106,10 +112,21 @@
 			star && isStarSystem(star)
 				? { ...star.metadata, families: 0n, familiesEstimated: 0n }
 				: star?.metadata;
+		const galaxy = star !== null && isGalaxy(star);
 		const record = planet;
 		familyTiles = [];
 		const linksOf = row
-			? (meta: ExtrasolarMetadata | null) => starFamilyLinks(row, meta)
+			? galaxy
+				? (meta: ExtrasolarMetadata | null) => {
+						const families = meta?.galaxy_families ?? [];
+						return familyLinks(
+							'galaxy_family',
+							familiesOf(row.galaxyFamilies, families),
+							familiesOf(row.galaxyFamiliesEstimated, families),
+							families
+						);
+					}
+				: (meta: ExtrasolarMetadata | null) => starFamilyLinks(row, meta)
 			: record
 				? (meta: ExtrasolarMetadata | null) =>
 						familyLinks(
@@ -176,9 +193,13 @@
 		{/each}
 	</div>
 {:else if galaxyTiles.length}
+	{@const wide = (galaxyTiles.length + familyTiles.length) % 2 === 1}
 	<div class="grid grid-cols-2 gap-2">
 		{#each galaxyTiles as slug (slug)}
 			<BodyCategoryTile {slug} />
+		{/each}
+		{#each familyTiles as link, i (link.slug)}
+			<FamilyTile {link} class={wide && i === familyTiles.length - 1 ? 'col-span-2' : ''} />
 		{/each}
 	</div>
 {:else if systemCategories.length || familyTiles.length}

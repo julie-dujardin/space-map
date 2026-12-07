@@ -18,6 +18,7 @@ import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import type { StarSection } from '../star/star-rows';
 import { HOME_GALAXY_TILES, galaxySections, galaxyStats, galaxyWorks } from './galaxy-rows';
 import { magnitudeValue } from './place-rows';
+import type { ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
 
 /** The text without its bidi isolates and word joiners, with plain spaces. */
 const CONTROLS = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
@@ -53,6 +54,7 @@ describe('the sections of a galaxy', () => {
 		const all = sections();
 		expect(rowsOf(all, 'classification')).toEqual([
 			['Morphological type', 'SAB(rs)bc', undefined],
+			['Bar', 'Yes', undefined],
 			['Age', '13 Ga', undefined]
 		]);
 		expect(rowsOf(all, 'mass')).toEqual([
@@ -254,7 +256,8 @@ describe('the sections of a galaxy', () => {
 
 	it('show the row of a galaxy with no entry, and nothing where the row is barred', () => {
 		expect(rowsOf(galaxySections(row(), null, { home: true }), 'classification')).toEqual([
-			['Morphological type', 'SAB(rs)bc', undefined]
+			['Morphological type', 'SAB(rs)bc', undefined],
+			['Bar', 'Yes', undefined]
 		]);
 		expect(galaxySections(null, null)).toEqual([]);
 	});
@@ -336,6 +339,100 @@ describe('a galaxy of the catalogues', () => {
 		expect(rowsOf(away, 'position').map(([label]) => label)).not.toContain(
 			'Distance to the centre'
 		);
+	});
+});
+
+describe('the kinds of a galaxy', () => {
+	const flag = (name: string, value: boolean, source: string): ColumnSpec[] => [
+		{ name, type: 'bool', values: [value] },
+		{
+			name: `${name === 'interacting' ? 'interaction' : name}_source`,
+			type: 'dict',
+			values: [source]
+		}
+	];
+	const kinded = (more: ColumnSpec[]) => galaxyRow(galaxyRecord([...MILKY_WAY_COLUMNS, ...more]));
+
+	it('follow the type, each with its own row', () => {
+		const row = kinded([
+			...flag('bar', false, 'galaxy-zoo-desi'),
+			...flag('ring', false, 'buta-2015'),
+			...flag('interacting', true, 'nair-abraham-2010'),
+			{ name: 'in_void', type: 'bool', values: [false] },
+			{ name: 'void_source', type: 'dict', values: ['desivast'] },
+			{ name: 'activity_class', type: 'dict', values: ['seyfert-1.9'] },
+			{ name: 'radio_class', type: 'dict', values: ['fsrq'] }
+		]);
+		expect(rowsOf(galaxySections(row, MILKY_WAY_ENTRY), 'classification')).toEqual([
+			['Morphological type', 'SAB(rs)bc', undefined],
+			['Bar', 'Yes', undefined],
+			['Ring', 'No', undefined],
+			['Interacting', 'Yes', undefined],
+			['In a void', 'No', undefined],
+			['Nuclear activity', 'Seyfert 1.9', undefined],
+			['Radio class', 'Flat-spectrum radio quasar', undefined],
+			['Age', '13 Ga', undefined]
+		]);
+	});
+
+	it('name each radio class and each class of the nucleus', () => {
+		const value = (column: string, text: string) =>
+			rowsOf(
+				galaxySections(kinded([{ name: column, type: 'dict', values: [text] }]), null),
+				'classification'
+			)[2][1];
+		expect(
+			['fr-i', 'fr-ii', 'radio-galaxy', 'bl-lac', 'blazar'].map((c) => value('radio_class', c))
+		).toEqual(['FR I', 'FR II', 'Radio galaxy', 'BL Lac', 'Blazar of uncertain type']);
+		expect(['seyfert', 'seyfert-2', 'liner'].map((c) => value('activity_class', c))).toEqual([
+			'Seyfert',
+			'Seyfert 2',
+			'LINER'
+		]);
+	});
+
+	it('give a dwarf the class that has no page, and its absolute V', () => {
+		const row = kinded([{ name: 'absolute_v_mag', type: 'float32', values: [-5.4] }]);
+		const all = galaxySections(row, null, {
+			kinds: ['dwarf', 'dwarf-spheroidal', 'ultra-faint-dwarf', 'satellite']
+		});
+		expect(rowsOf(all, 'classification')[1]).toEqual([
+			'Dwarf class',
+			'Ultra-faint dwarf',
+			undefined
+		]);
+		expect(rowsOf(all, 'brightness')).toEqual([['Absolute magnitude (V)', '-5.40', undefined]]);
+		const transition = galaxySections(row, null, { kinds: ['dwarf', 'transition-dwarf'] });
+		expect(rowsOf(transition, 'classification')[1][1]).toBe('Transition dwarf');
+	});
+
+	it('have no rows where the catalogues say nothing', () => {
+		const labels = rowsOf(
+			galaxySections(row(), MILKY_WAY_ENTRY, { kinds: ['spiral'] }),
+			'classification'
+		);
+		expect(labels.map(([label]) => label)).toEqual(['Morphological type', 'Bar', 'Age']);
+	});
+
+	it('take the bar of the family masks from a type that states a family', () => {
+		const bar = (type: string, source: string, vote?: boolean) => {
+			const columns = [
+				...MILKY_WAY_COLUMNS.filter(({ name }) => !name.startsWith('morpholog')),
+				{ name: 'morphological_type', type: 'dict', values: [type] },
+				{ name: 'morphology_source', type: 'dict', values: [source] },
+				...(vote === undefined ? [] : flag('bar', vote, 'galaxy-zoo-desi'))
+			] satisfies ColumnSpec[];
+			const all = galaxySections(galaxyRow(galaxyRecord(columns)), null);
+			return rowsOf(all, 'classification').find(([label]) => label === 'Bar');
+		};
+		expect(bar('SA(s)b', 'hecate', true)).toEqual(['Bar', 'No', undefined]);
+		expect(bar('SB(r)c', 'hecate', false)).toEqual(['Bar', 'Yes', undefined]);
+		expect(bar('SAB(rs)bc', 'galaxy-literature')).toEqual(['Bar', 'Yes', undefined]);
+		// An estimated type keeps the vote. An estimated type alone gives an estimate.
+		expect(bar('SA(s)b', 'galaxy-zoo-desi', true)).toEqual(['Bar', 'Yes', 'estimated']);
+		expect(bar('SB(s)b', 'galaxy-zoo-desi')).toEqual(['Bar', 'Yes', 'estimated']);
+		expect(bar('Sb', 'hecate', true)).toEqual(['Bar', 'Yes', 'estimated']);
+		expect(bar('Sb', 'hecate')).toBeUndefined();
 	});
 });
 

@@ -206,6 +206,12 @@ describe('ExtrasolarLookup on synthetic tiles', () => {
 		expect(result.kind === 'live' && result.record.metadata.object).toBe(false);
 	});
 
+	it('reads 0 for the galaxy family masks of a tile with no such columns', async () => {
+		const result = await new ExtrasolarLookup(synthetic().source).lookup(STAR);
+		const metadata = result.kind === 'live' ? result.record.metadata : null;
+		expect([metadata?.galaxyFamilies, metadata?.galaxyFamiliesEstimated]).toEqual([0n, 0n]);
+	});
+
 	it('reads exports from before object files were added', async () => {
 		const result = await new ExtrasolarLookup(synthetic({ objectColumn: 'none' }).source).lookup(
 			STAR

@@ -7,6 +7,7 @@ import {
 	CAT_PLANETARY_SYSTEMS,
 	CAT_STAR_SYSTEMS,
 	CAT_STARS,
+	CAT_GALAXIES,
 	CAT_PLANETS,
 	CAT_MOONS,
 	CAT_DWARF_PLANETS,
@@ -108,6 +109,7 @@ const BY_SLUG: Record<string, Partial<CategoryConfig>> = {
 	// The root family of the compact objects stands for a category.
 	[COMPACT_OBJECTS]: { childTiles: true },
 	[CAT_STARS]: { stars: true, crossRefs: true },
+	[CAT_GALAXIES]: { crossRefs: true },
 	// The sibling links are the Solar System's, so they sit on its tab.
 	[CAT_PLANETS]: { planets: true, lineup: true },
 	[CAT_MOONS]: { moons: true, lineup: true, crossRefs: true },

@@ -23,6 +23,7 @@ export type GroupType =
 	| 'feature_type'
 	| 'star_family'
 	| 'planet_family'
+	| 'galaxy_family'
 	| 'sky_constellation'
 	| 'sky_culture';
 
@@ -35,7 +36,8 @@ export type GroupCategory =
 	| 'probe'
 	| 'surface_feature'
 	| 'star'
-	| 'planet';
+	| 'planet'
+	| 'galaxy';
 
 /** Mirrors ``CONSTELLATION_SLUG_PREFIX`` in
  *  ``data/constants/earth_sats/constellations.py``. */
@@ -68,6 +70,9 @@ export const COMPACT_OBJECTS = `${STAR_FAMILY_SLUG_PREFIX}${COMPACT_ROOT}`;
 /** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/planets/families.py``. */
 export const PLANET_FAMILY_SLUG_PREFIX = 'planet-';
 
+/** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/galaxies/families.py``. */
+export const GALAXY_FAMILY_SLUG_PREFIX = 'galaxy-';
+
 /** Mirrors ``SKY_CONSTELLATION_SLUG_PREFIX`` in
  *  ``data/constants/stars/constellations.py``. */
 export const SKY_CONSTELLATION_SLUG_PREFIX = 'sky-';
@@ -82,9 +87,15 @@ export function figureKey(slug: string, figure: string): string {
 	return `figure-${slug}/${figure}`;
 }
 
-/** A star or planet family page. */
+const FAMILY_SLUG_PREFIXES = [
+	STAR_FAMILY_SLUG_PREFIX,
+	PLANET_FAMILY_SLUG_PREFIX,
+	GALAXY_FAMILY_SLUG_PREFIX
+];
+
+/** A star, planet or galaxy family page. */
 export function isFamilySlug(slug: string): boolean {
-	return slug.startsWith(STAR_FAMILY_SLUG_PREFIX) || slug.startsWith(PLANET_FAMILY_SLUG_PREFIX);
+	return FAMILY_SLUG_PREFIXES.some((prefix) => slug.startsWith(prefix));
 }
 
 /** Mirrors ``CATEGORY_SLUG_PREFIX`` in ``data/constants/categories.py``. */
@@ -93,6 +104,7 @@ export const CAT_ASTRONOMICAL_OBJECTS = `${CATEGORY_SLUG_PREFIX}astronomical-obj
 export const CAT_SOLAR_SYSTEM = `${CATEGORY_SLUG_PREFIX}solar-system`;
 export const CAT_SATELLITE_SYSTEMS = `${CATEGORY_SLUG_PREFIX}satellite-systems`;
 export const CAT_STARS = `${CATEGORY_SLUG_PREFIX}stars`;
+export const CAT_GALAXIES = `${CATEGORY_SLUG_PREFIX}galaxies`;
 export const CAT_STAR_SYSTEMS = `${CATEGORY_SLUG_PREFIX}star-systems`;
 export const CAT_PLANETARY_SYSTEMS = `${CATEGORY_SLUG_PREFIX}planetary-systems`;
 export const CAT_CONSTELLATIONS = `${CATEGORY_SLUG_PREFIX}constellations`;

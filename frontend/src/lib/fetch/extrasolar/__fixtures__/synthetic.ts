@@ -73,6 +73,8 @@ interface MetaRow {
 	spectralType?: string;
 	radius?: number;
 	radiusSource?: string;
+	/** The published and the estimated galaxy family masks. */
+	galaxyFamilies?: [bigint, bigint];
 }
 
 /** The column of the Metadata tile that says whether an ID has an object
@@ -111,7 +113,13 @@ export function metadataTile(
 			col('alias_target', 'id', (r) => r.alias ?? null),
 			col('spectral_type', 'string', (r) => r.spectralType ?? null),
 			col('radius', 'float32', (r) => r.radius ?? null),
-			col('radius_source', 'dict', (r) => r.radiusSource ?? null)
+			col('radius_source', 'dict', (r) => r.radiusSource ?? null),
+			...(sorted.some((r) => r.galaxyFamilies)
+				? [
+						col('galaxy_families', 'uint64', (r) => r.galaxyFamilies?.[0] ?? 0n),
+						col('galaxy_families_estimated', 'uint64', (r) => r.galaxyFamilies?.[1] ?? 0n)
+					]
+				: [])
 		],
 		tileInfoBytes(0, 0, 0)
 	);

@@ -13,7 +13,8 @@
 
 	const ESTIMATED: Record<FamilyType, () => string> = {
 		star_family: m.crossref_star_family_estimated,
-		planet_family: m.crossref_planet_family_estimated
+		planet_family: m.crossref_planet_family_estimated,
+		galaxy_family: m.crossref_galaxy_family_estimated
 	};
 </script>
 

@@ -44,6 +44,7 @@
 	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { classNameFromSlug } from '#lib/charts/orbit-zones.ts';
 	import {
+		CAT_GALAXIES,
 		CAT_PLANETARY_SYSTEMS,
 		CAT_PLANETS,
 		CAT_SATELLITE_SYSTEMS,
@@ -449,6 +450,7 @@
 				ranges: ['stars', 'planets', 'moons']
 			},
 			classNode('star', typeLabelPlural('star'), CAT_STARS),
+			classNode('galaxy', typeLabelPlural('galaxy'), CAT_GALAXIES),
 			classNode('planet', typeLabelPlural('planet'), CAT_PLANETS, [
 				classLeaf('planet-dwarf', 'dwarf_planet', typeLabelPlural('dwarf_planet'))
 			])

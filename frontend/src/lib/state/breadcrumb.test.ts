@@ -131,6 +131,39 @@ describe('parentCrumb: compact objects', () => {
 	});
 });
 
+describe('parentCrumb: galaxy families', () => {
+	const family = (parents: string[]) =>
+		({ slug: 'galaxy-bl-lac', type: 'galaxy_family', parent_families: parents }) as never;
+
+	it('climbs to the first family that contains it', () => {
+		const crumb = parentCrumb(
+			{ kind: 'group', slug: 'galaxy-bl-lac' },
+			undefined,
+			null,
+			family(['galaxy-blazar'])
+		);
+		expect(crumb?.target).toMatchObject({ kind: 'group', slug: 'galaxy-blazar' });
+	});
+
+	it('climbs from a top family to the Galaxies page, by its name', () => {
+		const crumb = parentCrumb(
+			{ kind: 'group', slug: 'galaxy-active' },
+			undefined,
+			null,
+			family(['cat-galaxies'])
+		);
+		expect(crumb).toEqual({
+			label: 'Galaxies',
+			target: { kind: 'group', slug: 'cat-galaxies', name: 'Galaxies' }
+		});
+	});
+
+	it('climbs from the Galaxies page to the astronomical objects', () => {
+		const crumb = parentCrumb({ kind: 'group', slug: 'cat-galaxies' }, undefined, null, null);
+		expect(crumb?.target).toMatchObject({ kind: 'group', slug: CAT_ASTRONOMICAL_OBJECTS });
+	});
+});
+
 describe('parentCrumb: sky pages', () => {
 	it('climbs from a figure to its culture, by the name of the culture', () => {
 		const crumb = parentCrumb(

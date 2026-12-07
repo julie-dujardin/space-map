@@ -76,6 +76,28 @@ describe('familyLinks', () => {
 		]);
 	});
 
+	it('links a galaxy to the galaxy- pages, past a row kind to the family above it', () => {
+		const galaxies = [
+			family('active', [], 900),
+			family('blazar', ['active'], 840),
+			family('bl-lac', ['blazar'], 790),
+			{ ...family('flat-spectrum-radio-quasar', ['blazar'], 50), page: false },
+			family('spiral', [], 70000),
+			family('barred-spiral', ['spiral'], 15000)
+		];
+		const links = familyLinks(
+			'galaxy_family',
+			['active', 'blazar', 'flat-spectrum-radio-quasar', 'spiral'],
+			['barred-spiral'],
+			galaxies
+		);
+		expect(links).toEqual([
+			{ type: 'galaxy_family', slug: 'galaxy-blazar', estimated: false },
+			{ type: 'galaxy_family', slug: 'galaxy-spiral', estimated: false },
+			{ type: 'galaxy_family', slug: 'galaxy-barred-spiral', estimated: true }
+		]);
+	});
+
 	it('gives nothing without the tree', () => {
 		const old = FAMILIES.map((entry) => ({ ...entry, parents: undefined }));
 		expect(familyLinks('star_family', ['classification', 'giant'], [], old)).toEqual([]);

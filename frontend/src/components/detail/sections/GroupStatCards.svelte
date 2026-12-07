@@ -10,6 +10,7 @@
 		CAT_COMETS,
 		CAT_DEBRIS,
 		CAT_DWARF_PLANETS,
+		CAT_GALAXIES,
 		CAT_MOONS,
 		CAT_PLANETS,
 		CAT_CONSTELLATIONS,
@@ -119,7 +120,7 @@
 		return { label, value: formatNumber(n), tooltip };
 	}
 
-	/** A star count. Tens of millions do not fit a card in full. */
+	/** A count of stars or galaxies. Tens of millions do not fit a card in full. */
 	function stars(label: string, n: number | undefined): Stat | null {
 		if (!n) return null;
 		return { label, ...countReading(n) };
@@ -508,6 +509,8 @@
 				];
 			case CAT_STARS:
 				return [stars(m.group_stat_stars(), g.member_count), classifiedShare(g), largestStar(g)];
+			case CAT_GALAXIES:
+				return [stars(m.group_stat_galaxies(), g.member_count)];
 			case CAT_STAR_SYSTEMS:
 				return [
 					stars(m.group_stat_systems(), g.member_count),
@@ -675,10 +678,23 @@
 						m.tooltip_group_stat_estimated_planets()
 					)
 				];
+			case 'galaxy_family':
+				return [
+					stars(m.group_stat_galaxies(), g.member_count),
+					estimatedShare(
+						g,
+						g.estimated_galaxy_count,
+						m.group_stat_estimated_galaxies(),
+						m.tooltip_group_stat_estimated_galaxies()
+					)
+				];
 			case 'sky_constellation':
 				return [stars(m.group_stat_stars(), g.member_count)];
 			case 'sky_culture':
 				return [count(m.group_stat_figures(), g.member_count)];
+			default:
+				// A type from a newer export.
+				return [];
 		}
 	}
 

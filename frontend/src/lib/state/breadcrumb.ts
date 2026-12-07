@@ -18,6 +18,7 @@ import {
 	CATEGORY_SLUG_PREFIX,
 	CAT_ASTEROIDS,
 	CAT_ASTRONOMICAL_OBJECTS,
+	CAT_GALAXIES,
 	CAT_COMETS,
 	CAT_DEBRIS,
 	CAT_DWARF_PLANETS,
@@ -55,6 +56,7 @@ const PARENT_CATEGORY: Record<string, string> = {
 	[CAT_STARS]: CAT_ASTRONOMICAL_OBJECTS,
 	[CAT_STAR_SYSTEMS]: CAT_ASTRONOMICAL_OBJECTS,
 	[COMPACT_OBJECTS]: CAT_ASTRONOMICAL_OBJECTS,
+	[CAT_GALAXIES]: CAT_ASTRONOMICAL_OBJECTS,
 	[CAT_PLANETS]: CAT_PLANETARY_SYSTEMS,
 	[CAT_DWARF_PLANETS]: CAT_PLANETARY_SYSTEMS,
 	[CAT_ASTEROIDS]: CAT_PLANETARY_SYSTEMS,
@@ -185,7 +187,7 @@ export function parentCrumb(
 		if (slug.startsWith(COMET_FAMILY_SLUG_PREFIX)) return categoryCrumb(CAT_COMETS);
 		if (slug.startsWith(FEATURE_TYPE_SLUG_PREFIX)) return categoryCrumb(CAT_SURFACE_FEATURES);
 		// A family climbs to the first family that contains it. A top family
-		// climbs to the Stars or the Planets page.
+		// climbs to the Stars, the Planets or the Galaxies page.
 		if (isFamilySlug(slug)) {
 			const parent = groupGlobal?.parent_families?.[0];
 			if (!parent) return null;
