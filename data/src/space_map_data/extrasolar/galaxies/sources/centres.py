@@ -4,7 +4,10 @@ place them.
 A catalogue of bars, rings, voids or nuclei places no galaxy. Its rows add
 their values to the galaxies of the other catalogues, which they claim. The
 engine never matches the row of such a source by position (`engine.py`), so
-`Centres` finds each row's galaxy before the passes, first of:
+`Centres` finds each row's galaxy before the passes. A row whose id is the id
+of a survey row (`Listed.claim`, as DESIVAST's DESI TARGETIDs) claims that id
+when the survey index holds it within the catalogue's radius. Such a row
+and the survey row share a position. Another row takes the first of:
 
 1. its PGC number, when a pass row of a galaxy catalogue claims or links it.
    The row claims the number.
@@ -143,7 +146,8 @@ class Listed(NamedTuple):
     """The rows of a catalogue of values: each row's id, centre (deg) and
     values by column, null as None or NaN. `names` are each row's names for
     SIMBAD, `pgc` its PGC number (0 for none) and `z` its heliocentric
-    redshift (NaN for none), where the catalogue gives them."""
+    redshift (NaN for none), where the catalogue gives them. `claim` is the
+    catalogue and release of the ids, where they are those of a survey."""
 
     ids: list[str]
     ra: np.ndarray
@@ -152,6 +156,7 @@ class Listed(NamedTuple):
     names: list[list[str]] | None = None
     pgc: np.ndarray | None = None
     z: np.ndarray | None = None
+    claim: tuple[str, str] | None = None
 
 
 @dataclass
@@ -236,6 +241,48 @@ class Centres:
                 claims[at] = dict(zip(CROSS_ID.names, (*placed.claim, str(given))))
         return claims, z
 
+    def _query(
+        self, ra: np.ndarray, dec: np.ndarray, radius: float
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """The positions with a centre, and the chords and the points of the
+        NEIGHBOURS nearest centres of each within `radius` (arcsec); an
+        infinite chord for none. None when nothing is asked."""
+        asked = np.flatnonzero(np.isfinite(ra) & np.isfinite(dec))
+        tree = self._index() if asked.size else None
+        if tree is None:
+            return None
+        chord, point = tree.query(
+            unit_vectors(ra[asked], dec[asked]),
+            k=NEIGHBOURS,
+            distance_upper_bound=2 * np.sin(np.radians(radius / 3600) / 2),
+        )
+        return asked, chord, point
+
+    def _own(
+        self,
+        pair: tuple[str, str],
+        ids: np.ndarray,
+        ra: np.ndarray,
+        dec: np.ndarray,
+        radius: float,
+    ) -> np.ndarray:
+        """Whether a row of catalogue `pair` within `radius` (arcsec) of each
+        position has the id given for it."""
+        held = np.zeros(ids.size, bool)
+        found = self._query(ra, dec, radius)
+        if found is None:
+            return held
+        asked, chord, point = found
+        mine = [n for n, placed in enumerate(self._placed) if placed.claim == pair]
+        for nth in range(NEIGHBOURS):
+            near = np.flatnonzero(np.isfinite(chord[:, nth]))
+            for n in mine:
+                here = near[self._catalogue[point[near, nth]] == n]
+                given, _ = self._placed[n].take(self._row[point[here, nth]])
+                same = np.asarray(given, object) == ids[asked[here]]
+                held[asked[here[same]]] = True
+        return held
+
     def _nearest(
         self,
         ra: np.ndarray,
@@ -247,15 +294,10 @@ class Centres:
         """The claim of the nearest centre of each position within `radius`
         (arcsec) whose z agrees within `dz`, None for none."""
         found: list[dict | None] = [None] * ra.size
-        tree = self._index()
-        asked = np.flatnonzero(np.isfinite(ra) & np.isfinite(dec))
-        if tree is None or not asked.size:
+        queried = self._query(ra, dec, radius)
+        if queried is None:
             return found
-        chord, point = tree.query(
-            unit_vectors(ra[asked], dec[asked]),
-            k=NEIGHBOURS,
-            distance_upper_bound=2 * np.sin(np.radians(radius / 3600) / 2),
-        )
+        asked, chord, point = queried
         pending = np.arange(asked.size)
         for nth in range(NEIGHBOURS):
             pending = pending[np.isfinite(chord[pending, nth])]
@@ -284,13 +326,19 @@ class Centres:
         radius: float,
         dz: float = np.inf,
     ) -> pa.Table:
-        """The pass rows of `listed` that reach a galaxy, with their claims.
-        A row's position matches within `radius` (arcsec) and `dz`."""
+        """The pass rows of `listed` that claim a galaxy row, with their
+        claims. A row's position matches within `radius` (arcsec) and `dz`."""
         n = len(listed.ids)
         ids = np.array(listed.ids, object)
         claims: list[list[dict] | None] = [None] * n
-        counts = {"PGC number": 0, "name": 0, "position": 0}
+        counts = {"their own id": 0, "PGC number": 0, "name": 0, "position": 0}
         open_ = np.ones(n, bool)
+        if listed.claim is not None:
+            held = self._own(listed.claim, ids, listed.ra, listed.dec, radius)
+            for at in np.flatnonzero(held).tolist():
+                claims[at] = [dict(zip(CROSS_ID.names, (*listed.claim, ids[at])))]
+            counts["their own id"] = int(held.sum())
+            open_ &= ~held
         if listed.pgc is not None:
             held = (listed.pgc > 0) & np.isin(listed.pgc, self._pgc)
             for at in np.flatnonzero(held).tolist():
@@ -336,8 +384,8 @@ class Centres:
         twin = _twins(claims, reached)
         keep = np.flatnonzero(reached & ~twin)
         logger.info(
-            "%s: %d of %d rows reach a galaxy, by %s; %d claim the galaxy of an"
-            " earlier row; %d reach none, e.g. %s",
+            "%s: %d of %d rows claim a galaxy row, by %s; %d claim the row of an"
+            " earlier row; %d claim none, e.g. %s",
             source.name,
             keep.size,
             n,

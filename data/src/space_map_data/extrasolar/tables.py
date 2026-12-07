@@ -211,19 +211,32 @@ SALO_2015 = "salo-2015"
 DE_BLOK_2008 = "de-blok-2008"
 OH_2015 = "oh-2015"
 # The catalogues of the kind values (`constants/galaxies/families.py`): bars,
-# rings and interactions. OPENNGC_GALAXIES reads the galaxy rows of OpenNGC,
-# whose other rows the nebula pass OPENNGC_PARTS reads.
+# rings, interactions, voids and the classes of the nucleus. OPENNGC_GALAXIES
+# reads the galaxy rows of OpenNGC, whose other rows the nebula pass
+# OPENNGC_PARTS reads.
 BUTA_2015 = "buta-2015"
 HERRERA_ENDOQUI_2015 = "herrera-endoqui-2015"
 NAIR_ABRAHAM_2010 = "nair-abraham-2010"
 OPENNGC_GALAXIES = "openngc-galaxies"
 GALAXY_ZOO_DESI = "galaxy-zoo-desi"
+PUSTILNIK_2019 = "pustilnik-2019"
+DESIVAST = "desivast"
+BASS_DR2 = "bass-dr2"
+THREE_CRR = "3crr"
+FERMI_4LAC = "fermi-4lac-dr3"
+ROMA_BZCAT = "roma-bzcat-5"
 KIND_SOURCES = (
     BUTA_2015,
     HERRERA_ENDOQUI_2015,
     NAIR_ABRAHAM_2010,
     OPENNGC_GALAXIES,
     GALAXY_ZOO_DESI,
+    PUSTILNIK_2019,
+    DESIVAST,
+    BASS_DR2,
+    THREE_CRR,
+    FERMI_4LAC,
+    ROMA_BZCAT,
 )
 KOURKCHI_TULLY_2017 = "kourkchi-tully-2017"
 TULLY_2015 = "tully-2015"
@@ -1554,10 +1567,17 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # value wins. Expert classifications come before the machine votes of Galaxy
 # Zoo DESI. `bar` is a bar of SAB or stronger. `ring` is an inner, outer or
 # nuclear ring or pseudoring. `interacting` is a tidal feature or a merger
-# vote. `activity_class` is the optical class of the nucleus, `seyfert` or
-# `liner`. `dwarf_sample` is the LVDB table of a dwarf (`dwarf_mw`,
-# `dwarf_m31`, `dwarf_local_field`, `dwarf_local_field_distant`), and
-# `absolute_v_mag` is its absolute V.
+# vote. `in_void` is a galaxy in a cosmic void. `activity_class` is the
+# optical class of the nucleus: `seyfert-<type>` (1, 1.9, 2 ...), `seyfert`
+# for a Seyfert of no type, or `liner`. `radio_class` is the class of a
+# radio-loud nucleus. A radio galaxy is `fr-i`, `fr-ii` (Fanaroff-Riley) or
+# `radio-galaxy` (no FR class). A blazar is `bl-lac`, `fsrq` or `blazar` (of
+# uncertain type). A catalogue gives a source one of these classes, so they
+# share one column. A radio galaxy of an earlier catalogue then blocks the
+# blazar class of a later one. A `blazar` ranks after the other classes.
+# `dwarf_sample` is the LVDB table of a dwarf (`dwarf_mw`, `dwarf_m31`,
+# `dwarf_local_field`, `dwarf_local_field_distant`), and `absolute_v_mag` is
+# its absolute V.
 REDSHIFT = TableDef(
     number=REDSHIFT_TABLE,
     slug="redshift",
@@ -1723,7 +1743,20 @@ REDSHIFT = TableDef(
             (pa.field("interacting", pa.bool_()),),
             (NAIR_ABRAHAM_2010, GALAXY_ZOO_DESI),
         ),
-        ColumnGroup("activity", (pa.field("activity_class", pa.string()),), (HECATE,)),
+        ColumnGroup(
+            "void", (pa.field("in_void", pa.bool_()),), (PUSTILNIK_2019, DESIVAST)
+        ),
+        ColumnGroup(
+            "activity",
+            (pa.field("activity_class", pa.string()),),
+            (BASS_DR2, HECATE),
+        ),
+        ColumnGroup(
+            "radio",
+            (pa.field("radio_class", pa.string()),),
+            (THREE_CRR, FERMI_4LAC, ROMA_BZCAT, BASS_DR2),
+            generic=frozenset({"blazar"}),
+        ),
         ColumnGroup(
             "local_volume",
             (

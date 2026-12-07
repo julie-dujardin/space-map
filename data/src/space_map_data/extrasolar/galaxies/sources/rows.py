@@ -82,6 +82,8 @@ MATCHER = GalaxyMatcher(
 # SIMBAD's prefix of a name, and the spaces that pad its identifiers.
 _SIMBAD_NAME = re.compile(r"^NAME\s+")
 _SPACES = re.compile(r"\s+")
+# The separators of the parts of a sexagesimal angle.
+_SEXAGESIMAL = re.compile(r"[:\s]+")
 # The catalogues whose designation of a galaxy names a group after it, as
 # SIMBAD spells them: Messier, NGC, IC, UGC, UGCA, Markarian, ESO, MCG, CGCG
 # and Zwicky (Z). Survey designations (2MASX, SDSS, WISEA, NVSS, 6dF ...)
@@ -171,6 +173,16 @@ def numbers(lines: Sequence[str], start: int, end: int) -> np.ndarray:
 
 def integers(lines: Sequence[str], start: int, end: int) -> np.ndarray:
     return np.array([int(text) for text in texts(lines, start, end)], np.int64)
+
+
+def degrees(text: str, hours: bool) -> float:
+    """The degrees of a sexagesimal angle, its parts apart by colons or
+    spaces; NaN for none."""
+    if not text.strip():
+        return np.nan
+    sign = -1.0 if text.lstrip().startswith("-") else 1.0
+    a, b, c = (float(v) for v in _SEXAGESIMAL.split(text.strip().lstrip("+-")))
+    return sign * (a + b / 60 + c / 3600) * (15 if hours else 1)
 
 
 def redshift(velocity: np.ndarray) -> np.ndarray:

@@ -111,6 +111,7 @@ from space_map_data.extrasolar.tables import (
     ACKER_1992,
     ALLWISE,
     BARNARD,
+    BASS_DR2,
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
     BICA_2008,
@@ -124,10 +125,12 @@ from space_map_data.extrasolar.tables import (
     DE_BLOK_2008,
     DENG_2026,
     DESI_DR1,
+    DESIVAST,
     DOBASHI,
     EINASTO_2001,
     ERASS1,
     EXTENDED,
+    FERMI_4LAC,
     FREW_2016,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
@@ -160,12 +163,14 @@ from space_map_data.extrasolar.tables import (
     POINT_SOURCE,
     POPULATION,
     PSZ2,
+    PUSTILNIK_2019,
     QUINTANA,
     RANASINGHE_LEAHY_2022,
     RCW,
     REDSHIFT,
     REID_2019,
     REIPURTH,
+    ROMA_BZCAT,
     SALO_2015,
     SDSS_DR17,
     SGA_2020,
@@ -174,6 +179,7 @@ from space_map_data.extrasolar.tables import (
     SSCC,
     TABLES,
     TEMPEL_2017,
+    THREE_CRR,
     TULLY_2015,
     TYLENDA_2003,
     UCC,
@@ -240,10 +246,11 @@ DISTRIBUTION = skycultures.combined(
     *(_REMNANT_TIERS[name] for name in WHITE_DWARF_SPECTRA),
 )
 # The catalogue of each source of the galaxy, star-cluster and nebula tables:
-# its key in the galaxy, galaxy-structure, star-cluster or nebula manifest, or
-# the AllWISE provider. Two passes of one catalogue share its key. The tier of
-# a source is the `distribution` of its catalogue (GALAXY_CATALOGUE_TIERS).
-# The galaxy list holds values of papers, so it is open.
+# its key in the galaxy, galaxy-structure, black-hole, star-cluster or nebula
+# manifest, or the AllWISE provider. Two passes of one catalogue share its
+# key. The tier of a source is the `distribution` of its catalogue
+# (GALAXY_CATALOGUE_TIERS). The galaxy list holds values of papers, so it is
+# open.
 GALAXY_SOURCE_CATALOGUES = {
     LVDB: "lvdb",
     LVG: "lvg",
@@ -262,6 +269,12 @@ GALAXY_SOURCE_CATALOGUES = {
     NAIR_ABRAHAM_2010: "nair-abraham-2010",
     OPENNGC_GALAXIES: "openngc",
     GALAXY_ZOO_DESI: "galaxy-zoo-desi",
+    PUSTILNIK_2019: "pustilnik-2019",
+    DESIVAST: "desivast",
+    BASS_DR2: "bass-dr2",
+    THREE_CRR: "3crr",
+    FERMI_4LAC: "fermi-4lac-dr3",
+    ROMA_BZCAT: "roma-bzcat-5",
     COSMICFLOWS_4_GROUPS: "cosmicflows-4",
     KOURKCHI_TULLY_2017: "kourkchi-tully-2017",
     KOURKCHI_TULLY_ASSOCIATIONS: "kourkchi-tully-2017",
@@ -338,7 +351,13 @@ _ACKNOWLEDGEMENT = re.compile(r'acknowledgement: "([^"]+)"')
 GALAXY_CATALOGUE_TIERS = {
     **{
         c.key: c.distribution
-        for group in ("galaxies", "galaxy-structure", "star-clusters", "nebulae")
+        for group in (
+            "galaxies",
+            "galaxy-structure",
+            "black-holes",
+            "star-clusters",
+            "nebulae",
+        )
         for c in load_catalogues(group)
     },
     "allwise": allwise.DISTRIBUTION,
@@ -470,6 +489,34 @@ LITERATURE_URL = (
     "https://github.com/julie-dujardin/space-map/blob/main/data/src/space_map_data"
     "/constants/stars/literature.py"
 )
+# The text that DESI's acknowledgments page asks for, in full.
+_DESI_ACKNOWLEDGEMENT = (
+    "This research used data obtained with the Dark Energy Spectroscopic"
+    " Instrument (DESI). DESI construction and operations is managed by"
+    " the Lawrence Berkeley National Laboratory. This material is based"
+    " upon work supported by the U.S. Department of Energy, Office of"
+    " Science, Office of High-Energy Physics, under Contract No."
+    " DE–AC02–05CH11231, and by the National Energy Research Scientific"
+    " Computing Center, a DOE Office of Science User Facility under the"
+    " same contract. Additional support for DESI was provided by the U.S."
+    " National Science Foundation (NSF), Division of Astronomical Sciences"
+    " under Contract No. AST-0950945 to the NSF’s National Optical-Infrared"
+    " Astronomy Research Laboratory; the Science and Technology Facilities"
+    " Council of the United Kingdom; the Gordon and Betty Moore Foundation;"
+    " the Heising-Simons Foundation; the French Alternative Energies and"
+    " Atomic Energy Commission (CEA); the National Council of Humanities,"
+    " Science and Technology of Mexico (CONAHCYT); the Ministry of Science"
+    " and Innovation of Spain (MICINN), and by the DESI Member"
+    " Institutions: www.desi.lbl.gov/collaborating-institutions. The DESI"
+    " collaboration is honored to be permitted to conduct scientific"
+    " research on I’oligam Du’ag (Kitt Peak), a mountain with particular"
+    " significance to the Tohono O’odham Nation. Any opinions, findings,"
+    " and conclusions or recommendations expressed in this material are"
+    " those of the author(s) and do not necessarily reflect the views of"
+    " the U.S. National Science Foundation, the U.S. Department of Energy,"
+    " or any of the listed funding agencies."
+)
+
 # Each credit states its `kind` (`credit_kind`). A catalogue names its
 # `sources` as the census does, and a work that the census does not count the
 # `objects` it serves (`_served`).
@@ -865,33 +912,7 @@ CREDITS = (
         "organisation": "DESI Collaboration",
         "source": "https://data.desi.lbl.gov/doc/releases/dr1/",
         "license": "CC BY 4.0",
-        # The text that DESI's acknowledgments page asks for, in full.
-        "attribution": (
-            "This research used data obtained with the Dark Energy Spectroscopic"
-            " Instrument (DESI). DESI construction and operations is managed by"
-            " the Lawrence Berkeley National Laboratory. This material is based"
-            " upon work supported by the U.S. Department of Energy, Office of"
-            " Science, Office of High-Energy Physics, under Contract No."
-            " DE–AC02–05CH11231, and by the National Energy Research Scientific"
-            " Computing Center, a DOE Office of Science User Facility under the"
-            " same contract. Additional support for DESI was provided by the U.S."
-            " National Science Foundation (NSF), Division of Astronomical Sciences"
-            " under Contract No. AST-0950945 to the NSF’s National Optical-Infrared"
-            " Astronomy Research Laboratory; the Science and Technology Facilities"
-            " Council of the United Kingdom; the Gordon and Betty Moore Foundation;"
-            " the Heising-Simons Foundation; the French Alternative Energies and"
-            " Atomic Energy Commission (CEA); the National Council of Humanities,"
-            " Science and Technology of Mexico (CONAHCYT); the Ministry of Science"
-            " and Innovation of Spain (MICINN), and by the DESI Member"
-            " Institutions: www.desi.lbl.gov/collaborating-institutions. The DESI"
-            " collaboration is honored to be permitted to conduct scientific"
-            " research on I’oligam Du’ag (Kitt Peak), a mountain with particular"
-            " significance to the Tohono O’odham Nation. Any opinions, findings,"
-            " and conclusions or recommendations expressed in this material are"
-            " those of the author(s) and do not necessarily reflect the views of"
-            " the U.S. National Science Foundation, the U.S. Department of Energy,"
-            " or any of the listed funding agencies."
-        ),
+        "attribution": _DESI_ACKNOWLEDGEMENT,
         "citation": (
             "DESI Collaboration 2026, AJ 171, 285; doi:10.3847/1538-3881/ae4c43"
         ),
@@ -1162,6 +1183,64 @@ CREDITS = (
         "citation": "Walmsley et al. 2023, MNRAS 526, 4768",
         "kind": CATALOGUE,
         "sources": ("galaxy-zoo-desi",),
+    },
+    {
+        "name": "Void galaxies in the nearby Universe (J/MNRAS/482/4329)",
+        "organisation": "Pustilnik, Tepliakova & Makarov 2019",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/482/4329",
+        "citation": "Pustilnik, Tepliakova & Makarov 2019, MNRAS 482, 4329",
+        "kind": CATALOGUE,
+        "sources": ("pustilnik-2019",),
+    },
+    {
+        "name": (
+            "DESIVAST: catalogues of low-redshift voids from the DESI DR1 Bright"
+            " Galaxy Survey"
+        ),
+        "organisation": "Rincon et al. 2025",
+        "source": "https://data.desi.lbl.gov/public/dr1/vac/dr1/desivast/v1.0/",
+        "license": "CC BY 4.0",
+        "attribution": _DESI_ACKNOWLEDGEMENT,
+        "citation": "Rincon et al. 2025, ApJ 982, 38",
+        "kind": CATALOGUE,
+        "sources": ("desivast",),
+    },
+    {
+        "name": "BASS DR2 AGN catalog and data (J/ApJS/261/2)",
+        "organisation": "Koss et al. 2022",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/261/2",
+        "license": "CC BY 4.0",
+        "citation": "Koss et al. 2022, ApJS 261, 2",
+        "kind": CATALOGUE,
+        "sources": ("bass-dr2",),
+    },
+    {
+        "name": "The online 3CRR catalogue",
+        "organisation": "Laing, Riley & Longair 1983",
+        "source": "https://3crr.extragalactic.info/",
+        "citation": "Laing, Riley & Longair 1983, MNRAS 204, 151",
+        "kind": CATALOGUE,
+        "sources": ("3crr",),
+    },
+    {
+        "name": (
+            "The Fourth Catalog of Active Galactic Nuclei Detected by the Fermi"
+            " Large Area Telescope, Data Release 3 (4LAC-DR3)"
+        ),
+        "organisation": "Ajello et al. 2022",
+        "source": "https://fermi.gsfc.nasa.gov/ssc/data/access/lat/4LACDR3/",
+        "license": "CC BY 4.0",
+        "citation": "Ajello et al. 2022, ApJS 263, 24",
+        "kind": CATALOGUE,
+        "sources": ("fermi-4lac-dr3",),
+    },
+    {
+        "name": "The Roma-BZCAT, 5th edition (VII/274)",
+        "organisation": "Massaro et al. 2015",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/274",
+        "citation": "Massaro et al. 2015, Ap&SS 357, 75",
+        "kind": CATALOGUE,
+        "sources": ("roma-bzcat-5",),
     },
     {
         "name": "A Catalogue of Rich Clusters of Galaxies",

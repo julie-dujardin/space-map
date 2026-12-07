@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from space_map_data.constants.galaxies.families import bar_of_type
-from space_map_data.extrasolar.galaxies.sources import centres
+from space_map_data.extrasolar.galaxies.sources import centres, rows
 from space_map_data.extrasolar.galaxies.sources.centres import Centres, Listed, Values
 from space_map_data.extrasolar.tables import OPENNGC_GALAXIES
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
@@ -34,15 +34,6 @@ GALAXY = "G"
 # arcsec.
 RADIUS = 10.0
 _PGC = re.compile(r"\bPGC 0*(\d+)\b")
-
-
-def _degrees(text: str, hours: bool) -> float:
-    """The degrees of a sexagesimal position, NaN for none."""
-    if not text:
-        return np.nan
-    sign = -1.0 if text.startswith("-") else 1.0
-    a, b, c = (float(v) for v in text.lstrip("+-").split(":"))
-    return sign * (a + b / 60 + c / 3600) * (15 if hours else 1)
 
 
 def galaxies(path: Path = PATH) -> list[dict[str, str]]:
@@ -69,8 +60,8 @@ def read(path: Path = PATH) -> Listed:
     pgc = [_PGC.search(row["Identifiers"]) for row in found]
     return Listed(
         ids=[row["Name"] for row in found],
-        ra=np.array([_degrees(row["RA"], True) for row in found]),
-        dec=np.array([_degrees(row["Dec"], False) for row in found]),
+        ra=np.array([rows.degrees(row["RA"], True) for row in found]),
+        dec=np.array([rows.degrees(row["Dec"], False) for row in found]),
         values={
             "bar": np.array(
                 [bar_of_type(row["Hubble"]) for row in found],

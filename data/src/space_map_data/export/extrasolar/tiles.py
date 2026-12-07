@@ -112,6 +112,7 @@ DICTIONARY = frozenset(
         "morphological_type",
         "activity_class",
         "dwarf_sample",
+        "radio_class",
         "z_frame",
         "z_technique",
         "measured_distance_method",

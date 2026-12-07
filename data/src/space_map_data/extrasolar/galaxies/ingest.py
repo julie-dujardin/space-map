@@ -44,17 +44,23 @@ from space_map_data.extrasolar.galaxies.idents import (
 from space_map_data.extrasolar.galaxies.items import item_rows, linked_objects
 from space_map_data.extrasolar.galaxies.nuclei import Nuclei
 from space_map_data.extrasolar.galaxies.sources import (
+    bass,
     buta,
+    bzcat,
     centres,
     clusters,
     cosmicflows,
+    desivast,
+    fermi_4lac,
     galaxy_zoo,
     hecate,
     herrera_endoqui,
     kinematics,
     nair_abraham,
     openngc,
+    pustilnik,
     superclusters,
+    three_crr,
     tully,
 )
 from space_map_data.extrasolar.galaxies.sources.allwise import Allwise
@@ -182,6 +188,12 @@ def catalogues() -> tuple[Catalogue, ...]:
         nair_abraham.catalogue(placed),
         openngc.catalogue(placed),
         galaxy_zoo.catalogue(placed),
+        pustilnik.catalogue(placed),
+        desivast.catalogue(placed),
+        bass.catalogue(placed),
+        three_crr.catalogue(placed),
+        fermi_4lac.catalogue(placed),
+        bzcat.catalogue(placed),
     )
 
 

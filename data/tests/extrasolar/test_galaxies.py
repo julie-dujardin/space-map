@@ -40,7 +40,10 @@ from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
 from space_map_data.extrasolar.tables import (
     ALLWISE,
+    BASS_DR2,
     DE_BLOK_2008,
+    DESIVAST,
+    FERMI_4LAC,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
     GALAXY_SOURCES,
@@ -50,11 +53,14 @@ from space_map_data.extrasolar.tables import (
     LVDB,
     METADATA,
     OH_2015,
+    PUSTILNIK_2019,
     REDSHIFT,
     REDSHIFT_TABLE,
+    ROMA_BZCAT,
     SALO_2015,
     SGA_2020,
     TABLES,
+    THREE_CRR,
 )
 from space_map_data.galaxy.geometry import R0
 from tests.extrasolar.conftest import HIP, POINT, hip_rows, id_of, table_rows
@@ -329,20 +335,31 @@ class TestTable:
 
     def test_the_kind_groups(self):
         groups = {g.name: g for g in REDSHIFT.groups}
-        assert {
-            name: groups[name].names
-            for name in ("bar", "ring", "interaction", "activity", "local_volume")
-        } == {
+        kinds = (
+            "bar",
+            "ring",
+            "interaction",
+            "void",
+            "activity",
+            "radio",
+            "local_volume",
+        )
+        assert {name: groups[name].names for name in kinds} == {
             "bar": ["bar"],
             "ring": ["ring"],
             "interaction": ["interacting"],
+            "void": ["in_void"],
             "activity": ["activity_class"],
+            "radio": ["radio_class"],
             "local_volume": ["dwarf_sample", "absolute_v_mag"],
         }
         # The machine votes come last.
         assert groups["bar"].sources[-1] == GALAXY_ZOO_DESI
         assert groups["interaction"].sources[-1] == GALAXY_ZOO_DESI
-        assert groups["activity"].sources == (HECATE,)
+        assert groups["void"].sources == (PUSTILNIK_2019, DESIVAST)
+        assert groups["activity"].sources == (BASS_DR2, HECATE)
+        assert groups["radio"].sources == (THREE_CRR, FERMI_4LAC, ROMA_BZCAT, BASS_DR2)
+        assert groups["radio"].generic == {"blazar"}
         assert groups["local_volume"].sources == (LVDB,)
         assert set(KIND_SOURCES) <= {s for g in REDSHIFT.groups for s in g.sources}
 

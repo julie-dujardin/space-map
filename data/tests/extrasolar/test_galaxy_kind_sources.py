@@ -11,19 +11,28 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from astropy.io import fits
 
+from space_map_data.constants.galaxies.cosmology import H0
 from space_map_data.constants.galaxies.families import HUBBLE_TYPES
 from space_map_data.export.extrasolar import build
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.galaxies.cosmology import redshift_of_comoving
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.sources import (
+    bass,
     buta,
+    bzcat,
     centres,
+    desivast,
+    fermi_4lac,
     galaxy_zoo,
     herrera_endoqui,
     nair_abraham,
     openngc,
+    pustilnik,
+    three_crr,
 )
 from space_map_data.extrasolar.galaxies.sources.centres import (
     Centres,
@@ -35,17 +44,23 @@ from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.tables import (
+    BASS_DR2,
     BUTA_2015,
     CROSS_ID,
+    DESIVAST,
+    FERMI_4LAC,
     HECATE,
     KIND_SOURCES,
     NAIR_ABRAHAM_2010,
     REDSHIFT,
+    ROMA_BZCAT,
     SGA_2020,
+    THREE_CRR,
 )
 from space_map_data.skycultures import licences
 from tests.extrasolar.conftest import id_of, table_rows
 from tests.extrasolar.test_galaxy_groups import NO_FLOW, hecate_line, write_gz
+from tests.extrasolar.test_galaxy_ned_lvs import merged
 from tests.extrasolar.test_galaxy_salo import vizier
 
 # SIMBAD objects: oid, main id, ra, dec, names, PGC numbers.
@@ -576,17 +591,429 @@ class TestHecateActivity:
         assert staged["activity_class"].to_pylist() == ["seyfert", "liner", None, None]
 
 
+class TestOwnIds:
+    """A row whose id is a survey row's claims that id where the survey
+    holds it; else it matches by position."""
+
+    def test_claims(self, caplog):
+        found = Centres(
+            surveys=(
+                survey(
+                    ["1001", "1002", "1003"],
+                    [10.0, 20.0, 30.0],
+                    [0.0, 0.0, 0.0],
+                    [0.05, 0.02, 0.02],
+                ),
+            ),
+        )
+        rows = listed(
+            4,
+            # 1″ off survey row 1002; 1″ off 1003 at another z; far from all.
+            ra=np.array([10.0, 20.0 + 1 / 3600, 30.0 + 1 / 3600, 40.0]),
+            dec=np.array([0.0, 0.0, 0.0, 0.0]),
+            z=np.array([0.05, 0.0201, 0.05, 0.02]),
+            claim=("desi", "targetid"),
+        )._replace(
+            ids=["1001", "2002", "2003", "2004"],
+            values={"in_void": np.ones(4, bool)},
+        )
+        with caplog.at_level(logging.INFO):
+            table = found.rows(centres.source(DESIVAST), idents(), rows, 1.5, dz=0.001)
+        assert claims(table) == {
+            "1001": {"desi/targetid/1001"},
+            "2002": {"desi/targetid/1002"},
+        }
+        assert "their own id 1" in caplog.text
+        assert "position 1" in caplog.text
+
+
+PUSTILNIK_LINES = {
+    "table2.dat": [
+        (
+            "PGC000083                    J000106.5+322241  542   8  815  667 17.14"
+            "  0.22 -12.89 -14.72  4.09 25"
+        ),
+        (
+            "AGC102728                    J000021.4+310119  566   5  836  685 19.40"
+            "  0.20 -10.66         4.17 25"
+        ),
+    ],
+    "table3.dat": [
+        (
+            "NGC0055                      J001453.6-391148  129   1  111  153  8.39"
+            "  0.06 -18.28 -20.14  1.69 10"
+        ),
+        (
+            "SDSS                         J070623.4+302051  952  15  916 1269 19.15"
+            "  0.32 -12.31         8.53 12 pair with J070627.5+301920"
+        ),
+    ],
+}
+
+
+class TestPustilnik:
+    """Each galaxy of tables 2 and 3 is in a void."""
+
+    def test_rows(self, tmp_path):
+        for name, lines in PUSTILNIK_LINES.items():
+            (tmp_path / name).write_text("\n".join(lines) + "\n")
+        found = pustilnik.read(tmp_path)
+        assert found.ids == [
+            "PGC000083",
+            "AGC102728",
+            "NGC0055",
+            "SDSS J070623.4+302051",
+        ]
+        assert found.values["in_void"].tolist() == [True] * 4
+        assert found.pgc is not None
+        assert found.pgc.tolist() == [83, 0, 0, 0]
+        assert found.names == [["PGC000083"], ["AGC102728"], ["NGC0055"], []]
+        assert found.z is not None
+        assert found.z[2] == pytest.approx(129 / 299792.458)
+        assert found.ra[2] == pytest.approx(15 * (14 / 60 + 53.6 / 3600))
+        assert found.dec[2] == pytest.approx(-(39 + 11 / 60 + 48 / 3600))
+
+
+def write_desivast(directory: Path) -> Path:
+    """One cap: a hole of radius 10 at x = 100 and five galaxies of the sample.
+    The last two are outside the void search (OUT 1), one in the hole."""
+    holes = fits.BinTableHDU.from_columns(
+        [
+            fits.Column(name=c, format="D", array=np.array([v]))
+            for c, v in (("X", 100.0), ("Y", 0.0), ("Z", 0.0), ("RADIUS", 10.0))
+        ],
+        name="HOLES",
+    )
+    fits.HDUList([fits.PrimaryHDU(), holes]).writeto(
+        directory / desivast.HOLES.format("NGC")
+    )
+    x = [105.0, 0.0, 0.0, 300.0, 95.0]
+    y = [0.0, 100.0, 0.0, 0.0, 0.0]
+    z = [0.0, 0.0, 100.0, 0.0, 0.0]
+    galaxies = fits.BinTableHDU.from_columns(
+        [
+            fits.Column(
+                name="TARGET", format="K", array=np.array([11, 12, 13, 14, 15])
+            ),
+            fits.Column(name="X", format="D", array=np.array(x)),
+            fits.Column(name="Y", format="D", array=np.array(y)),
+            fits.Column(name="Z", format="D", array=np.array(z)),
+            fits.Column(name="OUT", format="K", array=np.array([0, 0, 0, 1, 1])),
+        ],
+        name="GALZONE",
+    )
+    fits.HDUList([fits.PrimaryHDU(), galaxies]).writeto(
+        directory / desivast.GALAXIES.format("NGC")
+    )
+    return directory
+
+
+class TestDesivast:
+    """A VoidFinder hole holds a void galaxy; the rest of the sample inside
+    the void search is not in a void. A galaxy outside it gives nothing."""
+
+    def test_rows(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(desivast, "CAPS", ("NGC",))
+        found = desivast.read(write_desivast(tmp_path))
+        assert found.ids == ["11", "12", "13"]
+        assert found.values["in_void"].tolist() == [True, False, False]
+        assert found.claim == ("desi", "targetid")
+        assert found.ra.tolist() == pytest.approx([0.0, 90.0, 0.0])
+        assert found.dec.tolist() == pytest.approx([0.0, 0.0, 90.0])
+        # 100 Mpc/h comoving.
+        assert found.z is not None
+        assert found.z[1] == pytest.approx(redshift_of_comoving(100 * 100 / H0))
+        assert found.z[1] == pytest.approx(0.0336, abs=1e-4)
+
+    def test_in_holes(self):
+        inside = desivast.in_holes(
+            np.array([[0.0, 0, 0], [3.0, 0, 0], [9.0, 0, 0]]),
+            np.array([[0.0, 0, 0], [10.0, 0, 0]]),
+            np.array([1.0, 2.0]),
+        )
+        assert inside.tolist() == [True, False, True]
+
+
+BASS_LINES = [
+    (
+        "   4  2MASXJ00032742+2739173              0.8642482  27.6547253   Sy2       "
+        " 0.03978371 OIII         175.6  7.89 Vdisp    44.52 -1.55"
+    ),
+    (
+        " 547  2MASXJ11315154-1231587            172.964776  -12.532959    Sy1/Lense "
+        " 0.65427467 OIII Broad  3922.4  8.79 Hb       47.18  0.21"
+    ),
+    (
+        " 115  2MASXJ02141794+5144520             33.5747538  51.747763    BZG       "
+        " 0.04976134 Gal Temp     221.2                44.71"
+    ),
+    (
+        "1077B MCG+04-48-002               d     307.146087   25.733383    Sy1.9     "
+        " 0.01327178 OIII          57.4  7.98 Vdisp    44.25 -1.91"
+    ),
+]
+
+
+def bass_line(number: int, name: str, ra: float, dec: float, kind: str, z: float):
+    """A line of table 9, its fields at the bytes of the ReadMe."""
+    return f"{number:>4}  {name:<27} {'':5} {ra:11.7f} {dec:13.9f} {kind:<9} {z:11.8f}"
+
+
+class TestBass:
+    """A Seyfert type gives the activity class, a beamed type the radio
+    class of a blazar."""
+
+    def test_rows(self, tmp_path):
+        path = tmp_path / "table9.dat"
+        # A beamed AGN with broad lines and no redshift.
+        quasar = BASS_LINES[2].replace("115 ", "99  ").replace("BZG", "BZQ")
+        quasar = quasar[:76] + " " * 11 + quasar[87:]
+        path.write_text("\n".join([*BASS_LINES, quasar]) + "\n")
+        found = bass.read(path)
+        assert found.ids == ["4", "547", "115", "1077B", "99"]
+        assert found.values["activity_class"].tolist() == [
+            "seyfert-2",
+            "seyfert-1",
+            None,
+            "seyfert-1.9",
+            None,
+        ]
+        assert found.values["radio_class"].tolist() == [
+            None,
+            None,
+            "bl-lac",
+            None,
+            "fsrq",
+        ]
+        assert found.names is not None
+        assert found.names[3] == ["MCG+04-48-002"]
+        assert found.z is not None
+        assert found.z[0] == pytest.approx(0.03978371)
+        assert math.isnan(found.z[4])
+        assert found.ra[3] == pytest.approx(307.146087)
+
+    def test_an_unknown_type_fails(self, tmp_path):
+        path = tmp_path / "table9.dat"
+        path.write_text(BASS_LINES[0].replace("Sy2 ", "LIN ") + "\n")
+        with pytest.raises(ValueError, match="LIN"):
+            bass.read(path)
+
+
+def three_crr_line(name, z, fr, ra, dec, kind) -> str:
+    """A line of the ASCII table, with the other fields as in the file."""
+    return (
+        f"{name:<10}0000+000 {z:<9}18.3         0.57      {fr:<9}92              "
+        f"[155]              [606]            {ra} {dec} [44]             {kind:<5}"
+        "2700  917   0.340  72.4                908e21             13.28       "
+        "12.15       11.52       --          01 07 24.955 +32 24 45.15 J0107+324    "
+    )
+
+
+class TestThreeCrr:
+    """A radio galaxy gives its FR class; a quasar or a compact source gives
+    no row. The B1950 positions move to ICRS."""
+
+    def test_rows(self, tmp_path):
+        path = tmp_path / "database.txt"
+        lines = [
+            "3CRR name IAU name Redshift ...",
+            "-" * 40,
+            three_crr_line("3C31", "0.0167", "1", "01 04 39.100", "+32 08 43.30", "0"),
+            three_crr_line("3C48", "0.367", "0", "01 34 49.823", "+32 54 20.39", "3"),
+            three_crr_line("3C9", "2.012", "2", "00 17 49.944", "+15 24 16.21", "3"),
+            three_crr_line(
+                "4C74.16", "0.81", "2", "10 09 49.660", "+74 52 29.80", "-1"
+            ),
+        ]
+        path.write_text("\n".join(lines) + "\n")
+        found = three_crr.read(path)
+        assert found.ids == ["3C31", "4C74.16"]
+        assert found.values["radio_class"].tolist() == ["fr-i", "fr-ii"]
+        assert found.names == [["3C31"], ["4C74.16"]]
+        assert found.z is not None
+        assert found.z.tolist() == pytest.approx([0.0167, 0.81])
+        # SIMBAD's NGC 383, the host of 3C 31: 01 07 24.959 +32 24 45.21.
+        assert found.ra[0] == pytest.approx(15 * (1 + 7 / 60 + 24.959 / 3600), abs=1e-3)
+        assert found.dec[0] == pytest.approx(32 + 24 / 60 + 45.21 / 3600, abs=1e-3)
+
+    def test_a_line_of_another_format_fails(self, tmp_path):
+        path = tmp_path / "database.txt"
+        path.write_text("header\n----\n3C31 0104+321 0.0167\n")
+        with pytest.raises(ValueError, match="no 3CRR row"):
+            three_crr.read(path)
+
+
+def write_4lac(path: Path, given: list[tuple[str, str, str, float, float, float]]):
+    """A 4LAC table: name, class, ASSOC1, counterpart position and z."""
+    names, classes, assoc, ra, dec, z = map(list, zip(*given))
+    fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.BinTableHDU.from_columns(
+                [
+                    fits.Column(name="Source_Name", format="18A", array=names),
+                    fits.Column(name="CLASS", format="5A", array=classes),
+                    fits.Column(name="ASSOC1", format="30A", array=assoc),
+                    fits.Column(name="RA_Counterpart", format="D", array=ra),
+                    fits.Column(name="DEC_Counterpart", format="D", array=dec),
+                    fits.Column(name="Redshift", format="E", array=z),
+                ]
+            ),
+        ]
+    ).writeto(path)
+
+
+class TestFermi4lac:
+    """rdg, bll, fsrq and bcu give the radio class; other classes stage
+    nothing."""
+
+    def test_rows(self, tmp_path):
+        write_4lac(
+            tmp_path / fermi_4lac.FILES[0],
+            [
+                ("4FGL J0001.2-0747", "bll", "PMN J0001-0746", 0.33, -7.77, 0.0),
+                ("4FGL J0319.8+4130", "RDG", "NGC 1275", 49.95, 41.51, 0.0176),
+                ("4FGL J1104.4+3812", "BLL", "Mkn 421", 166.11, 38.21, 0.03),
+                ("4FGL J0010.6+2043", "nlsy1", "TXS 0007+205", 2.65, 20.73, 0.6),
+            ],
+        )
+        write_4lac(
+            tmp_path / fermi_4lac.FILES[1],
+            [
+                ("4FGL J0000.3+6345", "bcu", "", 0.1, 63.7, 0.0),
+                ("4FGL J0001.0+6314", "FSRQ", "TXS 2358+629", 0.2, 63.2, 1.1),
+            ],
+        )
+        found = fermi_4lac.read(tmp_path)
+        assert found.ids == [
+            "4FGL J0001.2-0747",
+            "4FGL J0319.8+4130",
+            "4FGL J1104.4+3812",
+            "4FGL J0000.3+6345",
+            "4FGL J0001.0+6314",
+        ]
+        assert found.values["radio_class"].tolist() == [
+            "bl-lac",
+            "radio-galaxy",
+            "bl-lac",
+            "blazar",
+            "fsrq",
+        ]
+        assert found.names == [
+            ["PMN J0001-0746"],
+            ["NGC 1275"],
+            ["Mkn 421"],
+            [],
+            ["TXS 2358+629"],
+        ]
+        assert found.z is not None
+        assert math.isnan(found.z[0])
+        assert found.z[1] == pytest.approx(0.0176)
+        assert found.ra[1] == pytest.approx(49.95)
+
+
+BZCAT_LINES = [
+    (
+        "   4 5BZB J0001-0746 00 01 18.0  -07 46 26.68  89.08 -67.29 0.     17.9 BL Lac"
+        "                      208.      0   0.35 5e-10    0.553"
+    ),
+    (
+        "   5 5BZB J0001-0011 00 01 21.48 -00 11 39.91  96.81 -60.5  0.462? 19.6 BL Lac"
+        "                      111.      0   0.   0        0.706"
+    ),
+    (
+        "  68 5BZU J0023+4456 00 23 35.44 +44 56 35.8  117.76 -17.65 2.023? 21.7 Blazar"
+        " Uncertain type       140.      0   0.   7e-10    0.761"
+    ),
+    (
+        "   1 5BZQ J0000-3221 00 00 20.39 -32 21 01.0    4.64 -77.76 1.275  18.2 QSO R"
+        "Loud flat radio sp.    521.      0   0.05 0        0.707"
+    ),
+    (
+        "  99 5BZG J0001+0000 00 01 00.00 +00 00 00.0    0.00   0.00 0.050  15.0 BL La"
+        "c-galaxy dominated     10.      0   0.   0        0.5"
+    ),
+]
+
+
+class TestBzcat:
+    """The prefix of a name gives the radio class of a blazar."""
+
+    def test_rows(self, tmp_path):
+        path = tmp_path / "bzcat5.dat"
+        # A second blazar of the name 5BZB J0001-0746.
+        twin = BZCAT_LINES[0].replace("   4 ", "   6 ").replace("18.0 ", "28.0 ")
+        path.write_text("\n".join([*BZCAT_LINES, twin]) + "\n")
+        found = bzcat.read(path)
+        assert found.ids == [
+            "5BZB J0001-0746 (4)",
+            "5BZB J0001-0011",
+            "5BZU J0023+4456",
+            "5BZQ J0000-3221",
+            "5BZG J0001+0000",
+            "5BZB J0001-0746 (6)",
+        ]
+        assert found.values["radio_class"].tolist() == [
+            "bl-lac",
+            "bl-lac",
+            "blazar",
+            "fsrq",
+            "bl-lac",
+            "bl-lac",
+        ]
+        assert found.names is None
+        assert found.z is not None
+        assert math.isnan(found.z[0])
+        assert found.z[1:5].tolist() == pytest.approx([0.462, 2.023, 1.275, 0.05])
+        assert found.ra[3] == pytest.approx(15 * (20.39 / 3600))
+        assert found.dec[3] == pytest.approx(-(32 + 21 / 60 + 1.0 / 3600))
+
+
+class TestRadioClass:
+    """A catalogue gives one class of a radio-loud nucleus. A radio galaxy
+    blocks the blazar class of a later catalogue; a blazar of uncertain type
+    ranks after a definite one."""
+
+    def radio(self, given: list[tuple[str, str]]) -> tuple[str, str]:
+        sources, values = zip(*given)
+        row = merged(list(sources), {"radio_class": pa.array(values, pa.string())})
+        return row["radio_class"], row["radio_source"]
+
+    def test_a_radio_galaxy_blocks_a_blazar(self):
+        # Centaurus A: 4LAC rdg, BZCAT 5BZU.
+        given = [(FERMI_4LAC, "radio-galaxy"), (ROMA_BZCAT, "blazar")]
+        assert self.radio(given) == ("radio-galaxy", FERMI_4LAC)
+        # A 4LAC radio galaxy that BZCAT calls a 5BZG, and BASS a BZB.
+        given = [
+            (BASS_DR2, "bl-lac"),
+            (ROMA_BZCAT, "bl-lac"),
+            (FERMI_4LAC, "radio-galaxy"),
+        ]
+        assert self.radio(given) == ("radio-galaxy", FERMI_4LAC)
+
+    def test_3crr_gives_the_fr_class(self):
+        # NGC 1275: 3C 84, FR I.
+        given = [
+            (ROMA_BZCAT, "blazar"),
+            (FERMI_4LAC, "radio-galaxy"),
+            (THREE_CRR, "fr-i"),
+        ]
+        assert self.radio(given) == ("fr-i", THREE_CRR)
+
+    def test_a_definite_blazar_beats_an_uncertain_one(self):
+        given = [(FERMI_4LAC, "blazar"), (ROMA_BZCAT, "bl-lac")]
+        assert self.radio(given) == ("bl-lac", ROMA_BZCAT)
+        given = [(FERMI_4LAC, "blazar"), (BASS_DR2, "fsrq")]
+        assert self.radio(given) == ("fsrq", BASS_DR2)
+        given = [(ROMA_BZCAT, "blazar"), (FERMI_4LAC, "blazar")]
+        assert self.radio(given) == ("blazar", FERMI_4LAC)
+
+
 def test_the_kind_catalogues_come_last_and_have_tiers():
     found = galaxy_ingest.catalogues()
     names = [c.source.name for c in found]
     after = names[names.index(SGA_2020) + 1 :]
-    assert after == [
-        "buta-2015",
-        "herrera-endoqui-2015",
-        "nair-abraham-2010",
-        "openngc-galaxies",
-        "galaxy-zoo-desi",
-    ]
+    assert after == list(KIND_SOURCES)
     assert not any(c.source.permanent for c in found[names.index(SGA_2020) + 1 :])
     for name in KIND_SOURCES:
         tier = build.GALAXY_CATALOGUE_TIERS[build.GALAXY_SOURCE_CATALOGUES[name]]
@@ -595,7 +1022,8 @@ def test_the_kind_catalogues_come_last_and_have_tiers():
 
 class TestIngest:
     """A catalogue of kinds adds its flags to the galaxies that HECATE places:
-    Buta by name, Nair & Abraham at the nearest centre."""
+    Buta and BASS by name, Nair & Abraham at the nearest centre. BASS's class
+    of the nucleus wins over HECATE's."""
 
     def test_flags(self, root, backup, tmp_path):
         hecate_dir = tmp_path / "hecate"
@@ -603,9 +1031,10 @@ class TestIngest:
         write_gz(
             hecate_dir / "hecate.dat.gz",
             [
-                hecate_line(12412, 49.92081, -19.41111, 1577.0, ned="NGC1300"),
-                hecate_line(40153, 185.72875, 15.82181, 1571.0, ned="NGC4321")[:792]
+                hecate_line(12412, 49.92081, -19.41111, 1577.0, ned="NGC1300")[:792]
                 + " 2",
+                hecate_line(40153, 185.72875, 15.82181, 1571.0, ned="NGC4321")[:792]
+                + " 1",
             ],
         )
         vizier(
@@ -628,11 +1057,15 @@ class TestIngest:
                 ]
             ],
         )
+        (tmp_path / "table9.dat").write_text(
+            bass_line(1, "NGC4321", 185.72875, 15.82181, "Sy2", 0.00524) + "\n"
+        )
         placed = Centres(Places((hecate_places,)))
         catalogues = (
             Hecate(hecate_dir),
             buta.catalogue(placed, tmp_path / "cvrhs.tsv"),
             nair_abraham.catalogue(placed, tmp_path / "na.tsv"),
+            bass.catalogue(placed, tmp_path / "table9.dat"),
         )
         prepared = galaxy_ingest.prepare(
             catalogues, [], lambda families, names: idents(), galaxies={}
@@ -649,7 +1082,14 @@ class TestIngest:
         assert (ngc1300["bar"], ngc1300["bar_source"]) == (True, BUTA_2015)
         assert (ngc1300["ring"], ngc1300["ring_source"]) == (False, BUTA_2015)
         assert ngc1300["interacting"] is None
+        assert (ngc1300["activity_class"], ngc1300["activity_source"]) == (
+            "liner",
+            HECATE,
+        )
         m100 = redshift[id_of(root, catalogues[0].source, 40153)]
         assert (m100["bar"], m100["bar_source"]) == (False, NAIR_ABRAHAM_2010)
         assert (m100["ring"], m100["ring_source"]) == (True, NAIR_ABRAHAM_2010)
-        assert (m100["activity_class"], m100["activity_source"]) == ("liner", HECATE)
+        assert (m100["activity_class"], m100["activity_source"]) == (
+            "seyfert-2",
+            BASS_DR2,
+        )
