@@ -8,9 +8,9 @@ at the document root; per-kind fields nest under ``object`` / ``feature`` /
 ``group`` (see base.py for the primary-key scheme).
 
 ``classes`` is what the class filter reads: a document's type and the star,
-planet and system pages it is on. The planets of the Solar System and of other
-stars, two kinds of document, are then one class, and any two classes OR in one
-facet. ``star_count``, ``planet_count`` and ``moon_count`` are each on one kind
+galaxy (``galaxy-*`` families and ``cat-galaxies``), planet and system pages
+it is on. The planets of the Solar System and of other stars, two kinds of
+document, are then one class, and any two classes OR in one facet. ``star_count``, ``planet_count`` and ``moon_count`` are each on one kind
 of system only.
 
 Cross-kind ranking leans on ``sitelinks_count`` (Wikidata prominence) as the

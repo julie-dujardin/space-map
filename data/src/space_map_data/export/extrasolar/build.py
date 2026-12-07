@@ -222,9 +222,10 @@ TEXTURES_ROOT = EXPORT_DIR / "v1"
 ROWS_IN_FLIGHT = 8_000_000
 
 
-def families_file(root: Path) -> Path:
-    """FAMILIES_FILE of the served export at `root` (its `v1/x`)."""
-    path = root / FAMILIES_FILE
+def families_file(root: Path, name: str = FAMILIES_FILE) -> Path:
+    """The family lists `name` (FAMILIES_FILE or GALAXY_FAMILIES_FILE) of the
+    served export at `root` (its `v1/x`)."""
+    path = root / name
     if not path.exists():
         raise FileNotFoundError(
             f"{path} is missing: run `space-map-export --only extrasolar` before"

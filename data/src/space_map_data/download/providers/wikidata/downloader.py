@@ -19,6 +19,7 @@ from space_map_data.constants.earth_sats.launch_vehicles import (
 )
 from space_map_data.constants.earth_sats.orbit_class import EarthOrbitClass
 from space_map_data.constants.earth_sats.reusable_vehicles import REUSABLE_VEHICLE_QIDS
+from space_map_data.constants.galaxies.families import GALAXY_FAMILY_PAGES
 from space_map_data.constants.galaxies.literature import galaxy_qids
 from space_map_data.constants.minor_planet_moons import minor_planet_moon_qids
 from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
@@ -65,10 +66,10 @@ AFTER_REQUEST_DELAY_SECONDS = 2  # pls don't ban me
 
 
 def family_page_qids() -> set[str]:
-    """Return the QIDs of the star and planet family pages."""
+    """Return the QIDs of the star, planet and galaxy family pages."""
     return {
         qid
-        for pages in (STAR_FAMILY_PAGES, PLANET_FAMILY_PAGES)
+        for pages in (STAR_FAMILY_PAGES, PLANET_FAMILY_PAGES, GALAXY_FAMILY_PAGES)
         for qids in pages.values()
         for qid in qids
     }
@@ -283,12 +284,13 @@ class WikidataDownloader(Downloader):
             limit=None,
             fetch_desc="spacecraft catalogue",
         )
-        # Star and planet family pages. Type claims reach only some of them.
+        # Star, planet and galaxy family pages. Type claims reach only some
+        # of them.
         self._fetch_entities(
             family_page_qids(),
             referenced_dir,
             limit=None,
-            fetch_desc="star and planet families",
+            fetch_desc="star, planet and galaxy families",
         )
         # Topic pages for the detail panels (atmosphere, interior, rings, and
         # the concepts the stat cards name). No object claim reaches them —

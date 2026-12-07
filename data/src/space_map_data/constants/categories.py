@@ -30,6 +30,7 @@ ASTRONOMICAL_OBJECTS_SLUG = f"{CATEGORY_SLUG_PREFIX}astronomical-objects"
 SOLAR_SYSTEM_SLUG = f"{CATEGORY_SLUG_PREFIX}solar-system"
 SATELLITE_SYSTEMS_SLUG = f"{CATEGORY_SLUG_PREFIX}satellite-systems"
 STARS_SLUG = f"{CATEGORY_SLUG_PREFIX}stars"
+GALAXIES_SLUG = f"{CATEGORY_SLUG_PREFIX}galaxies"
 STAR_SYSTEMS_SLUG = f"{CATEGORY_SLUG_PREFIX}star-systems"
 PLANETARY_SYSTEMS_SLUG = f"{CATEGORY_SLUG_PREFIX}planetary-systems"
 CONSTELLATIONS_SLUG = f"{CATEGORY_SLUG_PREFIX}constellations"
@@ -67,6 +68,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
     # describes the wrong system.
     CategorySpec(SATELLITE_SYSTEMS_SLUG, "Satellite Systems", "Q25346003"),
     CategorySpec(STARS_SLUG, "Stars", "Q523"),
+    CategorySpec(GALAXIES_SLUG, "Galaxies", "Q318"),
     CategorySpec(STAR_SYSTEMS_SLUG, "Star Systems", "Q595871"),
     CategorySpec(PLANETARY_SYSTEMS_SLUG, "Planetary Systems", "Q206717"),
     CategorySpec(CONSTELLATIONS_SLUG, "Constellations", "Q8928"),

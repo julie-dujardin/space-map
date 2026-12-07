@@ -47,7 +47,8 @@ class GroupExtraStats:
     perihelion_au: float | None = None
     # Sky cultures: the page's text, as {text, distribution, credit}.
     culture_text: dict | None = None
-    # Star family pages and the Stars page: the reuse tier of their Gaia values.
+    # Star and galaxy family pages, and the Stars and Galaxies pages: the
+    # reuse tier of the extrasolar values that they show.
     distribution: str | None = None
     # Constellation pages: the figure whose URL is the page's own, as
     # {culture, figure, name}.
@@ -152,6 +153,11 @@ class GroupExtraStats:
     most_planets_system: dict | None = None
     # Planets category: the planet families that have planets.
     planet_family_count: int | None = None
+    # Galaxy families: the galaxies that catalogue values put in the family,
+    # and the others that only an estimate (Galaxy Zoo DESI) puts there.
+    # member_count is their sum, as no galaxy is in both.
+    published_galaxy_count: int | None = None
+    estimated_galaxy_count: int | None = None
 
     def to_dict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v is not None}

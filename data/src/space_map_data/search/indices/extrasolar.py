@@ -27,11 +27,12 @@ The names are those of the pages (`export.names`), from the `name` and
 
 The root `classes` of a document are its type and the class pages it is on. A
 star has the pages of its families, published and estimated. A node of a star
-system has no family: its stars do. A galaxy, a star cluster and a group of
-galaxies are on no class page, so each has its type alone. A planet of the
-IAU class `planet` has its families. A companion of another class gets no
-family from the export, but it is a brown dwarf or lighter, so the Stars row
-lists it with the brown dwarfs. A host of a planet of the class planet is on
+system has no family: its stars do. A galaxy has the pages of its galaxy
+families, published and estimated, and the Galaxies page. A star cluster, a
+group of galaxies and a nebula are on no class page, so each has its type
+alone. A planet of the IAU class `planet` has its families. A companion of
+another class gets no family from the export, but it is a brown dwarf or
+lighter, so the Stars row lists it with the brown dwarfs. A host of a planet of the class planet is on
 the Planetary Systems page, a pair that a planet circles too.
 
 The root `star_count` is on a star system and `planet_count`, of the class
@@ -54,6 +55,10 @@ from space_map_data.constants.categories import (
 )
 from space_map_data.export.extrasolar.build import served
 from space_map_data.export.extrasolar.reader import ExportReader
+from space_map_data.export.groups.galaxy_family import (
+    galaxy_pages,
+    listed_galaxy_families,
+)
 from space_map_data.export.groups.planet_family import PAGES as PLANET_PAGES
 from space_map_data.export.groups.planet_family import measured_diameter_km
 from space_map_data.export.groups.star_family import (
@@ -91,9 +96,7 @@ NUMBERED = {
     ("hd", "1949"): "HD {}",
 }
 # The types that are on no class page.
-_TYPE_ALONE = frozenset(
-    {GALAXY_TYPE, STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE, NEBULA_TYPE}
-)
+_TYPE_ALONE = frozenset({STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE, NEBULA_TYPE})
 
 
 def _read(root: Path, path: str, token: str) -> dict:
@@ -222,9 +225,13 @@ def _add_class_facts(
     together."""
     singles = {}
     systems = {}
+    galaxies = {}
     for doc in stars:
         id_ = int(doc["id"].removeprefix(STAR_PREFIX))
-        if doc["object"]["type"] in _TYPE_ALONE:
+        if doc["object"]["type"] == GALAXY_TYPE:
+            doc["classes"] = [GALAXY_TYPE, *galaxy_pages(())]
+            galaxies[id_] = doc
+        elif doc["object"]["type"] in _TYPE_ALONE:
             doc["classes"] = [doc["object"]["type"]]
         elif doc["object"]["type"] in SYSTEM_TYPES.values():
             doc["classes"] = [doc["object"]["type"], STAR_SYSTEMS_SLUG]
@@ -257,6 +264,19 @@ def _add_class_facts(
                 else:
                     # A system is no star of the Stars page.
                     systems[id_]["classes"] += [p for p in pages if p != STARS_SLUG]
+            bits = [
+                entry["slug"] for entry in listed_galaxy_families(reader.metadata, root)
+            ]
+            columns = ["galaxy_families", "galaxy_families_estimated"]
+            rows = reader.rows(METADATA.slug, sorted(galaxies), columns)
+            for id_, row in rows.items():
+                mask = row["galaxy_families"] | row["galaxy_families_estimated"]
+                galaxies[id_]["classes"] = [
+                    GALAXY_TYPE,
+                    *galaxy_pages(
+                        family for bit, family in enumerate(bits) if mask >> bit & 1
+                    ),
+                ]
     hosted = Counter(
         doc["planet"]["host_id"]
         for doc in planets.values()

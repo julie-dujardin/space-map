@@ -29,6 +29,7 @@ from space_map_data.constants.categories import (
     COMETS_SLUG,
     DEBRIS_SLUG,
     DWARF_PLANETS_SLUG,
+    GALAXIES_SLUG,
     MAGNETIC_FIELDS_SLUG,
     MOONS_SLUG,
     OCEANS_SLUG,
@@ -1509,6 +1510,7 @@ def build_category_data(
             STARS_SLUG,
             STAR_SYSTEMS_SLUG,
             f"{FAMILY_SLUG_PREFIX}{COMPACT_ROOT}",
+            GALAXIES_SLUG,
         ],
         STAR_SYSTEMS_SLUG: [f"{FAMILY_SLUG_PREFIX}{X_RAY_BINARY}"],
         # Systems and spacecraft lead: what the map is made of, then what we

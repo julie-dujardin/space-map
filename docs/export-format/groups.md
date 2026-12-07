@@ -2,12 +2,12 @@
 
 Aggregation entities behind `/g/<slug>` pages (constellations, launch vehicles,
 organizations, launch sites, countries, orbit classes, small-body flags, IAU
-surface-feature types, star families, planet families, the constellations of
-the sky and the sky cultures). The group type `constellation` is a satellite
+surface-feature types, star families, planet families, galaxy families, the
+constellations of the sky and the sky cultures). The group type `constellation` is a satellite
 fleet; a constellation of the sky is `sky_constellation`.
 Every group type's slug carries a type prefix (`const-`, `lv-`, `org-`, `site-`,
 `bus-`, `country-`, `class-`, `flag-`, `cat-`, `comet-family-`, `ft-`, `star-`,
-`planet-`, `sky-`, `culture-`) so slugs never collide across types and a slug's type is
+`planet-`, `galaxy-`, `sky-`, `culture-`) so slugs never collide across types and a slug's type is
 recognizable on sight. A launch vehicle (`lv-<slug>`) merges a rocket's spent stages tracked in orbit (the
 former ROCKET `const-` page) with its GCAT launchlog history; `UPPER_STAGE`
 constellations stay `const-`. Earth orbiters split across two category pages by
@@ -36,9 +36,9 @@ Small, **ungzipped** map written once. Loaded eagerly to validate
 
 ```typescript
 interface GroupIndexEntry {
-  type: GroupType;            // "constellation" | "launch_vehicle" | "organization" | "launch_site" | "bus" | "country" | "orbit_class" | "small_body_flag" | "split_comet" | "mission" | "feature_type" | "star_family" | "planet_family" | "sky_constellation" | "sky_culture"
-  applies_to: GroupCategory;  // "earth_sat" | "small_body" | "probe" | "category" | "surface_feature" | "star" | "planet"
-  n: number;                  // member count (surface features on a feature_type group, stars on a star_family group, planets on a planet_family group)
+  type: GroupType;            // "constellation" | "launch_vehicle" | "organization" | "launch_site" | "bus" | "country" | "orbit_class" | "small_body_flag" | "split_comet" | "mission" | "feature_type" | "star_family" | "planet_family" | "galaxy_family" | "sky_constellation" | "sky_culture"
+  applies_to: GroupCategory;  // "earth_sat" | "small_body" | "probe" | "category" | "surface_feature" | "star" | "planet" | "galaxy"
+  n: number;                  // member count (surface features on a feature_type group, stars on a star_family group, planets on a planet_family group, galaxies on a galaxy_family group)
   code?: string;              // feature_type groups only: the 2-letter IAU descriptor code (slug ↔ code without a duplicated table)
 }
 // File body: Record<slug, GroupIndexEntry>
@@ -302,8 +302,9 @@ interface GlobalGroupData {
   // year, and Uranus and Neptune would stretch the axis back to 1781: they
   // are in `listed_discoveries` instead). The
   // Planetary Systems category counts each host by the year its first planet
-  // was found; the Solar System has none. Stars carry no discovery year, so
-  // the Stars, Star Systems and star- pages have no histogram.
+  // was found; the Solar System has none. Stars and galaxies carry no
+  // discovery year, so the Stars, Star Systems, Galaxies, star- and galaxy-
+  // pages have no histogram.
   discovery_histogram?: Record<string, number>;  // year string → count, sorted ascending
   // Discoveries named below the histogram rather than counted in it, earliest
   // first: Uranus and Neptune on the Planets category and on their planet-
@@ -485,11 +486,11 @@ interface GlobalGroupData {
   // index into `stages`, null without one of them) of the stars of 60 random
   // Point source tiles, and `named`: {id, bp_rp, abs_g} of the Sun and of the
   // listed stars with Gaia colours, and `distribution`, as on the pages.
-  parent_families?: string[];       // the star- or planet- pages of the families that contain this one; the breadcrumb takes the first; `cat-stars` on a star family without a parent family; `cat-planets` on a planet family without a parent family
+  parent_families?: string[];       // the star-, planet- or galaxy- pages of the families that contain this one; the breadcrumb takes the first; `cat-stars`, `cat-planets` or `cat-galaxies` on a family without a parent family
   family_tree?: "classification" | "compact-object"; // star- pages only: the root family of the page's tree
   published_star_count?: number;    // stars that a catalogued classification puts in the family
   estimated_star_count?: number;    // the other stars, which only an estimate (Gaia DR4 or a SIMBAD candidate type) puts there
-  distribution?: string;            // star- pages and cat-stars, with an extrasolar export served: the `distribution` of the extrasolar files (`non-commercial`), since the pages show Gaia values
+  distribution?: string;            // star- pages and cat-stars, with an extrasolar export served: the `distribution` of the extrasolar files (`non-commercial`), since the pages show Gaia values; galaxy- pages and cat-galaxies: the stricter of the served Metadata and Redshift tiers
   largest_star?: { primary_type: "object"; primary_id: string; name: string; radius_sun: number }; // cat-stars only: the star with an entry and the largest Metadata `radius` that is precise: a measurement (`literature`, `jmdc`), a planet catalogue's radius whose larger error (`host_radius_error`, a held star's `star.host_radius_error`) is within 10%, or FLAME (either run) or a relation estimate (`literature-relation`) with both bounds within 10% (for a held star, those of the point it stands for); never GSP-Phot; a point that stands for a held star has none
 
   // Planet families (planet-<family>, one per family of the planet records'
@@ -523,6 +524,36 @@ interface GlobalGroupData {
   // `cat-planets` lists it in `child_groups`.
   published_planet_count?: number;  // planets that measured values put in the family; on cat-planets, planets with a published family
   estimated_planet_count?: number;  // the other planets, whose family needs an estimate; on cat-planets, planets with only estimated families
+
+  // Galaxy families (galaxy-<family>, one per family of
+  // `GALAXY_FAMILY_PAGES` in `constants/galaxies/families.py`, the families of
+  // the Metadata `galaxy_families` mask with a Wikidata item). A row kind
+  // (`page: false` in metadata.json, extrasolar.md) has no page. The counts
+  // are the served extrasolar export's `metadata.json` `galaxy_families`
+  // entry, read under the export's shared lock, as for the star families; a
+  // served export without `galaxy_families` or without `galaxy-families.json`
+  // stops the whole main export (the tier-B fingerprint reads them first) and
+  // the search build. member_count is their sum: the two masks of a galaxy never
+  // share a family. `notable_members` (top 20, `id` = `x-<id>`) are the
+  // galaxies that a *published* family puts here: first the galaxies with a
+  // Wikipedia article in one of the site's languages, most sitelinks first;
+  // then the galaxies of the family in `galaxy-families.json` that are not
+  // listed yet, brightest first. A galaxy with an entry takes its Wikidata
+  // entity and pictures from that entry; one without has the `name` of its
+  // Metadata row. A galaxy entry has no `diameter_km` and no `first_obs`.
+  // `child_groups` (localized) lists the families it contains that have
+  // galaxies, most galaxies first. There is no root family: a family without
+  // a parent family has `cat-galaxies` in `parent_families`.
+  published_galaxy_count?: number;  // galaxies that catalogue values put in the family
+  estimated_galaxy_count?: number;  // the other galaxies, which only an estimate (Galaxy Zoo DESI) puts there
+
+  // Galaxies (`cat-galaxies`): a category under `cat-astronomical-objects`.
+  // member_count is every served galaxy (`objects.galaxy.count` of
+  // metadata.json), also those in no family. `child_groups` lists the families
+  // without a parent family that have galaxies, most galaxies first.
+  // `notable_members` are the 20 served galaxies with a Wikipedia article and
+  // the most sitelinks, in any family or none. It has `distribution`, as the
+  // galaxy- pages.
 
   // Constellations of the sky (sky-<slug>, from `sky_constellation_pages` in
   // `constants/stars/constellations.py`): the 88 of the IAU, and the Chinese
@@ -598,8 +629,8 @@ interface GlobalGroupData {
   };
   planet_family_count?: number;      // planet families with at least one planet
   // `cat-astronomical-objects` (Q6999) lists `cat-planetary-systems`,
-  // `cat-stars`, `cat-star-systems` and `star-compact-object` in
-  // `child_groups`, with a member_count of 0. `cat-star-systems` lists
+  // `cat-stars`, `cat-star-systems`, `star-compact-object` and `cat-galaxies`
+  // in `child_groups`, with a member_count of 0. `cat-star-systems` lists
   // `star-x-ray-binary`, which is also in the compact tree.
   multiple_star_system_count?: number;  // cat-star-systems: the systems of three or more stars
   multi_planet_system_count?: number;   // cat-planetary-systems: the systems of two or more planets, the Solar System too

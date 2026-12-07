@@ -36,6 +36,7 @@ from space_map_data.export.groups.earth_sat import (
     write_earth_orbit_samples,
 )
 from space_map_data.export.groups.feature_type import build_feature_type_groups
+from space_map_data.export.groups.galaxy_family import build_galaxy_family_groups
 from space_map_data.export.groups.launch_site import build_launch_site_stats
 from space_map_data.export.groups.launch_vehicle import build_launch_vehicle_stats
 from space_map_data.export.groups.membership import (
@@ -474,6 +475,7 @@ def run_groups_tier(
         )
     missions = _mission_groups(names)
     star_families = build_star_family_groups(star_objects or [], names, sun=sun)
+    galaxy_families = build_galaxy_family_groups(star_objects or [], names)
     planet_families = build_planet_family_groups(
         names,
         SolarPlanets(
@@ -502,6 +504,7 @@ def run_groups_tier(
     extra_member_counts.update(missions.member_counts)
     extra_member_counts.update(feature_types.member_counts)
     extra_member_counts.update(star_families.member_counts)
+    extra_member_counts.update(galaxy_families.member_counts)
     extra_member_counts.update(planet_families.member_counts)
     extra_member_counts.update(system_pages.member_counts)
     extra_member_counts.update(sky_pages.member_counts)
@@ -513,6 +516,7 @@ def run_groups_tier(
     extra_notable_members.update(missions.notable_members)
     extra_notable_members.update(feature_types.notable_members)
     extra_notable_members.update(star_families.notable_members)
+    extra_notable_members.update(galaxy_families.notable_members)
     extra_notable_members.update(planet_families.notable_members)
     extra_notable_members.update(system_pages.notable_members)
     extra_notable_members.update(sky_pages.notable_members)
@@ -551,6 +555,7 @@ def run_groups_tier(
         **split_comets.extra_stats,
         **missions.extra_stats,
         **star_families.extra_stats,
+        **galaxy_families.extra_stats,
         **planet_families.extra_stats,
         **system_pages.extra_stats,
         **sky_pages.extra_stats,
@@ -653,6 +658,7 @@ def run_groups_tier(
             **ORGANIZATION_BUS_CHILDREN,
             **constellation_bus_children,
             **star_families.children,
+            **galaxy_families.children,
             **planet_families.children,
             **sky_pages.children,
         },

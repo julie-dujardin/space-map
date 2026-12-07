@@ -480,7 +480,7 @@ class TestGalaxy:
         docs = list(CATALOG_INDEX.build_documents(tmp_path / "export", out))
         assert key not in {doc["id"] for doc in docs}
 
-    def test_an_entry_with_an_extract_is_a_document_of_its_type_alone(
+    def test_an_entry_with_an_extract_is_a_document_on_its_family_pages(
         self, milky_way, tmp_path, monkeypatch
     ):
         monkeypatch.setattr(objects, "LANGUAGES", ("en",))
@@ -492,8 +492,13 @@ class TestGalaxy:
         (doc,) = (doc for doc in docs if doc["id"] == key)
         assert (doc["kind"], doc["name"]) == ("object", "Milky Way")
         assert doc["object"] == {"id": key, "type": "galaxy"}
-        # No star page, no size.
-        assert doc["classes"] == ["galaxy"]
+        # Its type SBbc makes it a barred spiral. No star page, no size.
+        assert doc["classes"][0] == "galaxy"
+        assert set(doc["classes"][1:]) == {
+            "cat-galaxies",
+            "galaxy-spiral",
+            "galaxy-barred-spiral",
+        }
         assert "diameter_km" not in doc
 
     def test_a_star_cluster_and_a_group_are_on_no_star_page(self, tmp_path):
@@ -504,6 +509,11 @@ class TestGalaxy:
         _add_class_facts(docs, {}, tmp_path)
         assert [doc["classes"] for doc in docs] == [["star_cluster"], ["galaxy_group"]]
 
+    def test_a_galaxy_with_no_served_row_is_on_the_galaxies_page(self, tmp_path):
+        docs = [{"id": "x-1", "object": {"type": "galaxy"}}]
+        _add_class_facts(docs, {}, tmp_path)
+        assert docs[0]["classes"] == ["galaxy", "cat-galaxies"]
+
 
 class FakeReader:
     """An export of a neutron star (1) and an X-ray binary system (2) with
@@ -513,6 +523,7 @@ class FakeReader:
         self.metadata = {
             "families": [{"slug": "classification"}],
             "compact_families": [{"slug": "compact-object"}, {"slug": "x-ray-binary"}],
+            "galaxy_families": [],
         }
 
     @staticmethod

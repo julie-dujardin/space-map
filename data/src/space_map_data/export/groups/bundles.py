@@ -58,7 +58,7 @@ from space_map_data.constants.stars.cultures import (
     SKY_CULTURE_SLUG_PREFIX,
 )
 from space_map_data.constants.stars.families import FAMILY_NAMES, FAMILY_SLUG_PREFIX
-from space_map_data.export.groups import planet_family, star_family
+from space_map_data.export.groups import galaxy_family, planet_family, star_family
 from space_map_data.export.groups.feature_type import FeatureTypeStats
 from space_map_data.export.groups.launch_site import LaunchSiteStats
 from space_map_data.export.groups.launch_vehicle import LaunchVehicleStats
@@ -137,6 +137,7 @@ def _sky_page_parent(group: Group) -> str | None:
 _FAMILY_PAGES = {
     GroupType.STAR_FAMILY: star_family.PAGES,
     GroupType.PLANET_FAMILY: planet_family.PAGES,
+    GroupType.GALAXY_FAMILY: galaxy_family.PAGES,
 }
 
 # Lagrange classes name from frontend i18n (Wikidata label is the bare "L1"/"L2").
@@ -864,11 +865,10 @@ def _extract_group_claims(
     group: Group, wikidata_entities: WikidataEntityCache
 ) -> dict | None:
     """Run the shared object-claim extractor on the group's Wikidata entity."""
-    # Country entities carry many object-style claims (population, area, …)
-    # that the shared extractor can't disambiguate; none are surfaced on the
-    # country-page UI anyway. Orbit-class, star-family and planet-family
-    # entities point to encyclopedic concept pages whose claims (e.g.
-    # discoverer, named after) describe the category, not its members.
+    # A country has object claims (population, area) that the extractor
+    # cannot read, and its page shows none. The claims of an orbit class, a
+    # category or a family (discoverer, named after) are about the concept,
+    # not about its members.
     if group.type in (
         GroupType.COUNTRY,
         GroupType.ORBIT_CLASS,
@@ -876,6 +876,7 @@ def _extract_group_claims(
         GroupType.CATEGORY,
         GroupType.STAR_FAMILY,
         GroupType.PLANET_FAMILY,
+        GroupType.GALAXY_FAMILY,
     ):
         return None
     if not group.wikidata_qid:
