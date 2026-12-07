@@ -545,7 +545,7 @@ class TreeWalk {
 		const image = tree.image;
 		this.cards =
 			image && extrasolarAllowed({ distribution: image.distribution })
-				? new GalaxyCards(image, tree.token, host, uniforms)
+				? new GalaxyCards(image, host, uniforms)
 				: null;
 	}
 

@@ -1,6 +1,5 @@
-import { deflateSync } from 'node:zlib';
 import { DataUtils, Object3D } from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CARD_FADE_MS,
 	CARD_FROM_PX,
@@ -12,6 +11,7 @@ import {
 	cardImage,
 	cardShare,
 	cardSlot,
+	CardFormatError,
 	decodeCard,
 	type CardMeta,
 	type CardRow
@@ -43,44 +43,51 @@ function meta(over: Partial<CardMeta> = {}): CardMeta {
 	};
 }
 
-function chunk(type: string, body: Uint8Array): number[] {
-	const out = new Uint8Array(12 + body.length);
-	new DataView(out.buffer).setUint32(0, body.length);
-	out.set(
-		[...type].map((c) => c.charCodeAt(0)),
-		4
+const PIXELS = 'TEST-PIXELS:';
+
+/** A stand-in for a WebP file: the metadata envelope as the EXIF chunk holds
+ *  it, then the RGBA texels for the stub decoder of `stubDecoder`. */
+function file(m: CardMeta, data: Uint8Array, size = m.size): Uint8Array {
+	const body = JSON.stringify(m);
+	const pixels = JSON.stringify({ size, data: [...data] });
+	return new TextEncoder().encode(
+		`RIFF\0\0\0\0WEBPEXIF SPACEMAP-META:v1:${body.length}:${body}${PIXELS}${pixels}`
 	);
-	out.set(body, 8);
-	return [...out];
 }
 
-/** An 8-bit RGBA PNG of `data`, `size` texels, with the metadata in a text chunk. */
-function file(m: CardMeta, data: Uint8Array, size = m.size): Uint8Array {
-	const [width, height] = size;
-	const header = new Uint8Array(13);
-	new DataView(header.buffer).setUint32(0, width);
-	new DataView(header.buffer).setUint32(4, height);
-	header.set([8, 6, 0, 0, 0], 8);
-	const raw = new Uint8Array(height * (4 * width + 1));
-	for (let y = 0; y < height; y++)
-		raw.set(data.subarray(4 * width * y, 4 * width * (y + 1)), y * (4 * width + 1) + 1);
-	const body = JSON.stringify(m);
-	const text = new TextEncoder().encode(`Description\0SPACEMAP-META:v1:${body.length}:${body}`);
-	return Uint8Array.from([
-		137,
-		80,
-		78,
-		71,
-		13,
-		10,
-		26,
-		10,
-		...chunk('IHDR', header),
-		...chunk('tEXt', text),
-		...chunk('IDAT', deflateSync(raw)),
-		...chunk('IEND', new Uint8Array())
-	]);
+/** The options of each `createImageBitmap` call. */
+let decodeOptions: (ImageBitmapOptions | undefined)[] = [];
+
+/** A canvas whose 2D context reads back the texels of the stub bitmap drawn on it. */
+class StubCanvas {
+	width = 0;
+	height = 0;
+	getContext() {
+		let drawn: { data: number[] } | null = null;
+		return {
+			globalCompositeOperation: 'source-over',
+			drawImage: (bitmap: { data: number[] }) => (drawn = bitmap),
+			getImageData: () => ({ data: Uint8ClampedArray.from(drawn!.data) })
+		};
+	}
 }
+
+/** `createImageBitmap` and `OffscreenCanvas` as a browser has them, reading `file`'s texels. */
+function stubDecoder() {
+	decodeOptions = [];
+	vi.stubGlobal('createImageBitmap', async (blob: Blob, options?: ImageBitmapOptions) => {
+		decodeOptions.push(options);
+		if (blob.type !== 'image/webp') throw new Error(`type ${blob.type}`);
+		const text = await blob.text();
+		const at = text.indexOf(PIXELS);
+		if (at < 0) throw new Error('cannot decode');
+		const { size, data } = JSON.parse(text.slice(at + PIXELS.length));
+		return { width: size[0], height: size[1], data, close: vi.fn() };
+	});
+	vi.stubGlobal('OffscreenCanvas', StubCanvas);
+}
+
+beforeEach(stubDecoder);
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: Vec3): Vec3 => a.map((v) => v / Math.hypot(...a)) as Vec3;
@@ -104,6 +111,37 @@ describe('decodeCard', () => {
 		const m = meta();
 		await expect(decodeCard(file(m, new Uint8Array(16)))).resolves.toBeTruthy();
 		await expect(decodeCard(file(m, new Uint8Array(16), [1, 4]))).rejects.toThrow();
+	});
+
+	it('decodes as WebP with no colour conversion and no premultiplied alpha', async () => {
+		await decodeCard(file(meta(), new Uint8Array(16)));
+		expect(decodeOptions).toEqual([{ premultiplyAlpha: 'none', colorSpaceConversion: 'none' }]);
+	});
+
+	it('takes a file the browser cannot decode as a format error', async () => {
+		const bytes = file(meta(), new Uint8Array(16));
+		const cut = bytes.subarray(0, new TextDecoder().decode(bytes).indexOf(PIXELS));
+		await expect(decodeCard(cut)).rejects.toBeInstanceOf(CardFormatError);
+	});
+
+	describe('with no 2D OffscreenCanvas (Safari before 16.4)', () => {
+		afterEach(() => vi.unstubAllGlobals());
+
+		it('reads the texels back through a canvas of the page', async () => {
+			const made: StubCanvas[] = [];
+			vi.stubGlobal('OffscreenCanvas', undefined);
+			vi.stubGlobal('document', {
+				createElement: (tag: string) => {
+					expect(tag).toBe('canvas');
+					made.push(new StubCanvas());
+					return made.at(-1);
+				}
+			});
+			const data = new Uint8Array([0, 0, 0, 255, 255, 255, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
+			const out = await decodeCard(file(meta(), data));
+			expect(made.map((c) => [c.width, c.height])).toEqual([[2, 2]]);
+			expect(out.light[1]).toBeCloseTo(1e2, 3);
+		});
 	});
 });
 
@@ -255,7 +293,7 @@ describe('shaders', () => {
 });
 
 describe('GalaxyCards', () => {
-	const PATHS = { card: 'gx/card/{id}.png', map: 'gx/map/{id}.png' };
+	const IMAGES = { tree: 'gximg', card: 'card/{id}.webp', map: 'map/{id}.webp', token: 'x' };
 	// A galaxy 10 Mpc out (tree units of 1 pc), half-light radius 5 kpc.
 	const row: CardRow = {
 		origin: [0, 0, 0],
@@ -331,27 +369,27 @@ describe('GalaxyCards', () => {
 		const card = meta({ token: 'x', map_size: [4, 4], half_arcsec: [2, 2] });
 		const map = meta({ token: 'x', kind: 'map', size: [4, 4], half_arcsec: [2, 2] });
 		const asked = serve({
-			'gx/card/7.png': file(card, data),
-			'gx/map/7.png': file(map, new Uint8Array(64).fill(255))
+			'gximg/card/7.webp': file(card, data),
+			'gximg/map/7.webp': file(map, new Uint8Array(64).fill(255))
 		});
-		const cards = new GalaxyCards(PATHS, 'x', host(), starUniforms(true));
+		const cards = new GalaxyCards(IMAGES, host(), starUniforms(true));
 		const slot = cardSlot();
 		expect(await frames(cards, slot, CARD_FULL_PX)).toBe(1);
-		expect(asked).toEqual(['gx/card/7.png']);
+		expect(asked).toEqual(['gximg/card/7.webp']);
 		expect(slot.shown?.image?.meta.kind).toBe('card');
 		// 2″ spans MAP_FROM_TEXEL_PX at a half-light diameter of this many px.
 		const texelRad = 2 * (Math.PI / 648_000);
 		const px = (MAP_FROM_TEXEL_PX * PIXEL_RAD * 2 * row.radiusPc) / (texelRad * 1e7 * PIXEL_RAD);
 		await frames(cards, slot, px * 1.1);
-		expect(asked).toEqual(['gx/card/7.png', 'gx/map/7.png']);
+		expect(asked).toEqual(['gximg/card/7.webp', 'gximg/map/7.webp']);
 		expect(slot.shown?.image?.meta.kind).toBe('map');
 		expect(slot.mesh!.material.uniforms.uSize.value.x).toBe(4);
 	});
 
-	it('takes an image of another export as a failed card, not a stale tree', async () => {
-		serve({ 'gx/card/7.png': file(meta({ token: 'old' }), data) });
+	it('takes an image of another bake as a failed card, not a stale tree', async () => {
+		serve({ 'gximg/card/7.webp': file(meta({ token: 'old' }), data) });
 		const h = host();
-		const cards = new GalaxyCards(PATHS, 'x', h, starUniforms(true));
+		const cards = new GalaxyCards(IMAGES, h, starUniforms(true));
 		const slot = cardSlot();
 		expect(await frames(cards, slot, CARD_FULL_PX)).toBe(0);
 		expect(h.stale).toBe(false);
@@ -359,8 +397,8 @@ describe('GalaxyCards', () => {
 	});
 
 	it('never sweeps an image that a card draws', async () => {
-		serve({ 'gx/card/7.png': file(meta({ token: 'x' }), data) });
-		const cards = new GalaxyCards(PATHS, 'x', host(), starUniforms(true));
+		serve({ 'gximg/card/7.webp': file(meta({ token: 'x' }), data) });
+		const cards = new GalaxyCards(IMAGES, host(), starUniforms(true));
 		const slot = cardSlot();
 		await frames(cards, slot, CARD_FULL_PX);
 		const texture = slot.shown!.image!.texture;
@@ -382,8 +420,8 @@ describe('GalaxyCards', () => {
 		expect(slot.shown).toBeNull();
 	});
 	it('credits the survey of each card that draws, and none once it is hidden', async () => {
-		serve({ 'gx/card/7.png': file(meta({ token: 'x' }), data) });
-		const cards = new GalaxyCards(PATHS, 'x', host(), starUniforms(true));
+		serve({ 'gximg/card/7.webp': file(meta({ token: 'x' }), data) });
+		const cards = new GalaxyCards(IMAGES, host(), starUniforms(true));
 		const slot = cardSlot();
 		await frames(cards, slot, CARD_FULL_PX);
 		const credits = cards.credits(LAST_MS);
@@ -417,7 +455,7 @@ describe('GalaxyCards', () => {
 					return new Response(null, { status });
 				});
 				vi.stubGlobal('fetch', asked);
-				const cards = new GalaxyCards(PATHS, 'x', host(), starUniforms(true));
+				const cards = new GalaxyCards(IMAGES, host(), starUniforms(true));
 				const slot = cardSlot();
 				expect(await frames(cards, slot, CARD_FULL_PX)).toBe(0);
 				// Past the first wait of the backoff.
@@ -431,9 +469,9 @@ describe('GalaxyCards', () => {
 	});
 
 	it('drops an image that a dispose let go while it loaded', async () => {
-		serve({ 'gx/card/7.png': file(meta({ token: 'x' }), data) });
+		serve({ 'gximg/card/7.webp': file(meta({ token: 'x' }), data) });
 		const h = host();
-		const cards = new GalaxyCards(PATHS, 'x', h, starUniforms(true));
+		const cards = new GalaxyCards(IMAGES, h, starUniforms(true));
 		const slot = cardSlot();
 		frame(cards, slot, CARD_FULL_PX, 1e6);
 		await settle();

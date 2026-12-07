@@ -76,9 +76,10 @@ export interface ExtrasolarTree {
 	shape_columns?: ExtrasolarColumn[];
 	/** The angle (rad) a galaxy's half-light diameter spans at its shape range. */
 	shape_pixel?: number;
-	/** Path patterns, with `{id}`, of a galaxy's card and its full map, and
-	 *  the images' `distribution`; in `gx` only, absent without images. */
-	image?: { card: string; map: string; distribution: string };
+	/** The galaxies' images: their tree's directory under `v1`, the path
+	 *  patterns (with `{id}`) of a galaxy's card and its full map, their token
+	 *  and `distribution`; in `gx` only, absent without images. */
+	image?: { tree: string; card: string; map: string; token: string; distribution: string };
 }
 
 /** What a credit is: a data set, which the scene credits while its objects

@@ -4,6 +4,13 @@
  * diameter passes CARD_FROM_PX. A galaxy has a small card file, fetched
  * first, and a full-resolution map where that is finer, fetched once a
  * texel of the card spans MAP_FROM_TEXEL_PX: the card would be magnified.
+ * The files are lossless WebP in the image tree that the galaxy tree's
+ * `image` entry names.
+ *
+ * A file's bytes are codes, not colours: the decode takes them as stored,
+ * with no colour conversion, and the file has no alpha to premultiply. A
+ * browser that adds noise to canvas reads (Brave, Firefox with
+ * `resistFingerprinting`) moves some codes.
  *
  * The card takes its light from the galaxy's sprite, from CARD_FROM_PX to
  * CARD_FULL_PX, so the total stays the same: the sprite's, which follows the
@@ -55,7 +62,6 @@ import {
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { extractEmbeddedImageMetadata } from '#lib/fetch/objects/images.ts';
 import { clampToFarGlsl } from '#lib/scene/setup/depth-mode.ts';
-import { decodePng } from '#lib/scene/galaxy-lite/png.ts';
 import { GALAXY_LIGHT_GLSL, NO_REST_COLOUR, TYPICAL_REST_GR } from './galaxy-light';
 import { GALAXY_SHAPE_GLSL } from './galaxy-shape';
 import { DOT_LIGHT, DOT_PX, STAR_DOT_GLSL, STAR_FADE_GLSL, type StarUniforms } from './material';
@@ -140,13 +146,51 @@ export class CardFormatError extends Error {
 	}
 }
 
+/** A 2D context to read pixels back from. It is off the page where the
+ *  browser can make one; Safari before 16.4 can not. */
+function readbackContext(
+	width: number,
+	height: number
+): OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null {
+	if (typeof OffscreenCanvas !== 'undefined') {
+		const context = new OffscreenCanvas(width, height).getContext('2d', {
+			willReadFrequently: true
+		});
+		if (context) return context;
+	}
+	const canvas = document.createElement('canvas');
+	canvas.width = width;
+	canvas.height = height;
+	return canvas.getContext('2d', { willReadFrequently: true });
+}
+
+/** The RGBA bytes of a WebP file as stored. */
+async function decodeWebp(
+	bytes: Uint8Array
+): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
+	const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/webp' }), {
+		premultiplyAlpha: 'none',
+		colorSpaceConversion: 'none'
+	});
+	try {
+		const { width, height } = bitmap;
+		const context = readbackContext(width, height);
+		if (!context) throw new Error('no 2d canvas');
+		context.globalCompositeOperation = 'copy';
+		context.drawImage(bitmap, 0, 0);
+		return { data: context.getImageData(0, 0, width, height).data, width, height };
+	} finally {
+		bitmap.close();
+	}
+}
+
 /** Decode an image file. */
 export async function decodeCard(bytes: Uint8Array): Promise<CardPixels> {
 	const meta = extractEmbeddedImageMetadata<CardMeta>(bytes);
 	if (!meta || meta.format !== FORMAT)
 		throw new CardFormatError(`image format ${meta?.format}, not ${FORMAT}`);
-	const { data, width, height } = await decodePng(bytes).catch((err: unknown) => {
-		throw new CardFormatError('not a PNG', { cause: err });
+	const { data, width, height } = await decodeWebp(bytes).catch((err: unknown) => {
+		throw new CardFormatError('not a WebP image', { cause: err });
 	});
 	if (width !== meta.size[0] || height !== meta.size[1]) {
 		throw new CardFormatError(`image of ${width} × ${height}, metadata ${meta.size.join(' × ')}`);
@@ -461,10 +505,13 @@ interface CardHost {
 	addBytes(bytes: number): void;
 }
 
-/** Path patterns (with `{id}`) of the cards and the maps. */
-export interface CardPaths {
+/** The image tree: its directory under `v1`, the path patterns (with `{id}`)
+ *  of the cards and the maps, and the images' token. */
+export interface CardTree {
+	tree: string;
 	card: string;
 	map: string;
+	token: string;
 }
 
 /**
@@ -479,8 +526,7 @@ export class GalaxyCards {
 	private drawnKey = '';
 
 	constructor(
-		private readonly paths: CardPaths,
-		private readonly token: string,
+		private readonly images: CardTree,
 		private readonly host: CardHost,
 		private readonly shared: StarUniforms
 	) {}
@@ -645,7 +691,7 @@ export class GalaxyCards {
 	}
 
 	/** An image's entry, loading it if it is not yet asked for. */
-	private want(kind: keyof CardPaths, id: number, nowMs: number): Entry | null {
+	private want(kind: 'card' | 'map', id: number, nowMs: number): Entry | null {
 		const key = `${kind}:${id}`;
 		let entry = this.entries.get(key);
 		if (!entry) {
@@ -659,14 +705,14 @@ export class GalaxyCards {
 				users: 0
 			};
 			this.entries.set(key, entry);
-			this.load(key, this.paths[kind], id, entry);
+			this.load(key, this.images[kind], id, entry);
 		}
 		entry.wantedMs = nowMs;
 		return entry;
 	}
 
 	/** An image's entry if it is already in, without loading it. */
-	private held(kind: keyof CardPaths, id: number, nowMs: number): Entry | null {
+	private held(kind: 'card' | 'map', id: number, nowMs: number): Entry | null {
 		const entry = this.entries.get(`${kind}:${id}`) ?? null;
 		if (entry) entry.wantedMs = nowMs;
 		return entry;
@@ -678,14 +724,15 @@ export class GalaxyCards {
 		this.loads++;
 		const abort = entry.abort!;
 		this.retries.trying(key);
+		const { tree, token } = this.images;
 		const path = extrasolarPath(pattern, { id });
-		const url = extrasolarUrl(path, this.token);
+		const url = extrasolarUrl(path, token, tree);
 		fetchWithTimeout(url, { signal: abort.signal, priority: 'low' })
 			.then(async (res) => {
 				if (!res.ok) throw new ExtrasolarStatusError(url, res.status);
 				const pixels = await decodeCard(new Uint8Array(await res.arrayBuffer()));
-				if (pixels.meta.token !== this.token) {
-					throw new ExtrasolarStaleError(path, pixels.meta.token, this.token);
+				if (pixels.meta.token !== token) {
+					throw new ExtrasolarStaleError(path, pixels.meta.token, token);
 				}
 				// A sweep or a dispose let it go while it decoded.
 				if (abort.signal.aborted) return;
@@ -697,8 +744,8 @@ export class GalaxyCards {
 			.catch((err: unknown) => {
 				entry.state = 'failed';
 				if (abort.signal.aborted) return;
-				// An image of another export is only this galaxy's loss: until the
-				// export writes images with the tree's token, the sprite draws it.
+				// An image of another bake is only this galaxy's loss: the sprite
+				// draws it until an export names that bake's token.
 				if (!extrasolarPermanent(err) && !(err instanceof CardFormatError)) {
 					this.retries.fail(key);
 					if (this.entries.get(key) === entry) this.entries.delete(key);
