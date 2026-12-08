@@ -144,7 +144,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { jdToDate } from '#lib/time/jd.ts';
 	import { isExtrasolarObjectId, isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
-	import { extrasolarView } from '#lib/scene/focus/star-focus.ts';
+	import { extrasolarView, type ExtrasolarView } from '#lib/scene/focus/star-focus.ts';
 
 	const searchEnabled = isSearchEnabled();
 	/** A link to a search opens on the search, with no panel for the body behind it. */
@@ -263,11 +263,7 @@
 
 	/** The view a link to an object of another star lands on: its planetary
 	 *  system where one is drawn, else the star at a distance. */
-	function starSystemView(body: PositionedBody): {
-		distance: number;
-		latitude?: number;
-		longitude?: number;
-	} {
+	function starSystemView(body: PositionedBody): ExtrasolarView {
 		return ctx.exoplanets.view(body.data.id) ?? extrasolarView(body);
 	}
 

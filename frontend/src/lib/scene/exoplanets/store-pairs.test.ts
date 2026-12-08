@@ -33,8 +33,10 @@ const DISK: DiskRecord = {
 	outerKm: 0,
 	inclination: 27,
 	positionAngle: 90,
+	nodeSource: null,
 	absMag: 0,
-	assumed: []
+	assumed: [],
+	references: []
 };
 const PLACES = new Map<number, [number, number, number]>([
 	[FIRST, [100, 0, 0]],
@@ -141,14 +143,17 @@ describe('the view of a black hole on a pair', () => {
 	const Q = (HOLE / DONOR) ** (1 / 3);
 	const DISK_OUTER = (0.9 * 0.49 * Q * Q * A) / (0.6 * Q * Q + Math.log(1 + Q));
 
-	/** The pair, its hole with a disk of `outer` AU, and the hole's view. */
-	async function framed(outer: number, i = 30) {
+	/** The pair, its hole with a disk of `outer` AU, and the hole's view.
+	 *  `drawn`: the pair's row has its orbit. */
+	async function framed(outer: number, i = 30, drawn = true) {
 		const { store, bodies } = setup(HOLE / (HOLE + DONOR), A, i);
+		if (!drawn) (nodes.rows[1] as SystemNode).orbit = null;
 		const anchor = bodies.get(`x-${SECOND}`)!.extrasolar!;
 		anchor.holeRsKm = HOLE * RS_KM_PER_SOLAR_MASS;
 		anchor.holeDisk = { ...DISK, outerKm: outer * AU_KM };
+		const before = store.view(`x-${SECOND}`);
 		const plan = await store.ensureStarSystem(ROOT);
-		return { view: store.view(`x-${SECOND}`), pair: plan.pairs[0] };
+		return { before, view: store.view(`x-${SECOND}`), pair: plan.pairs[0] };
 	}
 
 	it('keeps a donor the size of Cyg X-1’s clear of the camera that frames the disk', async () => {
@@ -158,7 +163,7 @@ describe('the view of a black hole on a pair', () => {
 		expect(Math.abs(view!.distance - A * AU_SCALE)).toBeLessThan(DONOR_RADIUS);
 		// The members on the orbits that draw them, the camera on the hole.
 		const [ofDonor, ofHole] = pairElements(pair.orbit);
-		const from = sphericalToCartesian([0, 0, 0], view!.latitude, view!.longitude, view!.distance);
+		const from = sphericalToCartesian([0, 0, 0], view!.latitude!, view!.longitude!, view!.distance);
 		for (let k = 0; k < 360; k++) {
 			const jd = (k / 360) * pair.orbit.period;
 			const donor = new Vector3(...orbitalElementsToPositionJD(ofDonor, jd)!);
@@ -167,6 +172,15 @@ describe('the view of a black hole on a pair', () => {
 			const camera = hole.clone().add(new Vector3(...from));
 			expect(donor.distanceTo(camera)).toBeGreaterThan(2 * DONOR_RADIUS);
 		}
+	});
+
+	it('is framed by its disk from the way the camera comes in on a pair that does not draw', async () => {
+		const { before, view, pair } = await framed(DISK_OUTER, 30, false);
+		expect(pair).toBeUndefined();
+		expect(Object.keys(view!)).toEqual(['distance']);
+		expect(view!.distance / AU_SCALE / (HOLE_DISK_VIEW_RADII * DISK_OUTER)).toBeCloseTo(1, 9);
+		// Until the plan is in, a drawn companion could be there.
+		expect(before).toBeNull();
 	});
 
 	it('is framed from the way the camera comes in where its shadow frames it', async () => {
@@ -179,7 +193,7 @@ describe('the view of a black hole on a pair', () => {
 		for (const i of [0, 5, 10, 170, 175, 180]) {
 			const { view, pair } = await framed(DISK_OUTER, i);
 			const from = new Vector3(
-				...sphericalToCartesian([0, 0, 0], view!.latitude, view!.longitude, 1)
+				...sphericalToCartesian([0, 0, 0], view!.latitude!, view!.longitude!, 1)
 			);
 			const normal = new Vector3(...orbitNormal(pair.orbit.i, pair.orbit.om));
 			expect(Math.abs(from.dot(normal))).toBeCloseTo(Math.sin(POLE_ELEVATION_DEG * DEG), 9);

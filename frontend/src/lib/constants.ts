@@ -62,7 +62,7 @@ export const SUN_ID = 'naif-10';
 /** The Sun's effective temperature, K (IAU 2015 Resolution B3). */
 export const SUN_TEFF = 5772;
 /** The Sun's absolute magnitude in Gaia G. */
-export const SUN_ABS_G = 4.68;
+export const SUN_ABS_G = 4.67;
 export const EARTH_ID = 'naif-399';
 export const SSB_ID = 'naif-0';
 

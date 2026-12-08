@@ -23,7 +23,7 @@ import {
 import type { ExtrasolarLookupResult } from '#lib/fetch/extrasolar/lookup.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { systemRoot } from '#lib/fetch/extrasolar/systems.ts';
-import { holeDiskView } from '#lib/scene/focus/star-focus.ts';
+import { holeDiskView, type ExtrasolarView } from '#lib/scene/focus/star-focus.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { PositionedBody, StarAnchor } from '#lib/types/objects.ts';
@@ -36,7 +36,7 @@ import {
 } from './bodies';
 import { framedPair, type DrawnPair } from './pair-orbits';
 import { holdStarSystem, loadStarSystem, type StarSystemPlan } from './star-system';
-import { orbitNormal, poleView, systemView, type SystemView } from './view';
+import { orbitNormal, poleView, systemView } from './view';
 
 /** System files held past the ones in use. */
 const SYSTEMS_KEPT = 16;
@@ -174,30 +174,33 @@ export class ExoplanetStore {
 
 	/** The camera place of a link to a host star, one of its planets, a point
 	 *  that a held host took over, a node of a star system with a drawn orbit,
-	 *  or a black hole on one that its disk frames, once its system and its
-	 *  place are in. The plane is the planet's own, else the plane of the pair,
-	 *  else that of the star's outermost orbit. */
-	view(objectId: string): SystemView | null {
+	 *  or a black hole of a star system that its disk frames, once its system
+	 *  and its place are in. The plane is the planet's own, else the plane of
+	 *  the pair, else that of the star's outermost orbit. */
+	view(objectId: string): ExtrasolarView | null {
 		const body = this.ctx.getBody(objectId);
 		const hole = body?.extrasolar;
 		if (hole?.holeRsKm) {
-			// Only a disk's distance, from near the pair's pole: see `extrasolarView`.
 			const distance = holeDiskView(hole);
 			const root = systemRoot(hole.record);
-			const pairs = root === null ? [] : (this.plans.get(root)?.pairs ?? []);
-			const pair = pairs.find(({ first, second }) => first === hole.id || second === hole.id);
-			if (distance === null || !pair || !hole.scene) return null;
-			const normal = orbitNormal(pair.orbit.i, pair.orbit.om);
-			return poleView(hole.scene, normal, distance);
+			const plan = root === null ? undefined : this.plans.get(root);
+			// Until the plan says which pairs draw, the companion can be on an
+			// orbit through the disk's distance: see `extrasolarView`.
+			if (distance === null || !plan) return null;
+			const pair = plan.pairs.find(({ first, second }) => first === hole.id || second === hole.id);
+			if (!pair) return { distance };
+			// From near the pair's pole, off the companion's orbit.
+			if (!hole.scene) return null;
+			return poleView(hole.scene, orbitNormal(pair.orbit.i, pair.orbit.om), distance);
 		}
 		const frame = this.frameOf(objectId);
 		return frame && systemView(frame.at, frame.normal ?? [0, 1, 0], frame.outer || NO_ORBIT_AU);
 	}
 
 	/** The unit normal of the plane that {@link view} looks at. Null where it
-	 *  looks at none: it has no view, it frames a black hole from near its
-	 *  pair's pole, or no orbit gives a plane, and the ecliptic it then looks
-	 *  at is no plane of the system. */
+	 *  looks at none: it has no view, it frames a black hole by its disk, or
+	 *  no orbit gives a plane, and the ecliptic it then looks at is no plane
+	 *  of the system. */
 	planeNormal(objectId: string): Vec3 | null {
 		return this.frameOf(objectId)?.normal ?? null;
 	}

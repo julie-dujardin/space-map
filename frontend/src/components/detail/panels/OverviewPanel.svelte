@@ -43,7 +43,7 @@
 		starSections,
 		starStats
 	} from '../sections/star/star-rows';
-	import { systemSections, systemStats } from '../sections/star/system-rows';
+	import { systemCitations, systemSections, systemStats } from '../sections/star/system-rows';
 	import {
 		HOME_GALAXY_TILES,
 		galaxySections,
@@ -450,11 +450,7 @@
 			if (!systemRow && starStructure && shownCentreTemperature(starStructure)) {
 				out.push(...starStructure.credits);
 			}
-			out.push(
-				...citationCredits(
-					citedNodes.flatMap((n) => [...(n.orbit?.references ?? []), ...(n.star?.references ?? [])])
-				)
-			);
+			out.push(...citationCredits(systemCitations(star, citedNodes)));
 		}
 		if (planet) out.push(...planetCredits(planet.planet, exportCredits));
 		if (cat.planets) out.push(...planetCatalogueCredits(exportCredits));

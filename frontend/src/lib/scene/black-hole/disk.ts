@@ -1,7 +1,6 @@
 /**
- * The thin accretion disk of a black hole: the record the export would hold
- * (`holeDisk` is the one place that reads it), and what the renderer draws
- * from it.
+ * The thin accretion disk of a black hole: the `disk` item of its System row,
+ * which `holeDisk` alone reads, and what the renderer draws from it.
  *
  * The disk is flat, opaque and in circular Keplerian orbits, and its surface
  * is a black body. A bright disk has the temperature of a steady thin disk
@@ -17,6 +16,7 @@
 import { Vector3 } from 'three';
 import { SUN_ABS_G, SUN_TEFF } from '#lib/constants.ts';
 import { type ExtrasolarRecord, SYSTEM_SLUG, TableRow } from '#lib/fetch/extrasolar/lookup.ts';
+import { citations, type SystemCitation } from '#lib/fetch/extrasolar/systems.ts';
 import { equatorialToScene, SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { planckianRgb } from '#lib/scene/starfield/colour.ts';
 import { BAND_X } from './blueshift.ts';
@@ -35,6 +35,11 @@ export const DISK_STATES = ['quiescent', 'bright'] as const;
 /** A transient draws quiescent, a persistent source bright. */
 export type DiskState = (typeof DISK_STATES)[number];
 
+const NODE_SOURCES = ['orbit', 'jet'] as const;
+/** What a paper measures a disk's node from: the axis of the orbit, the
+ *  approaching jet, which stands for it, or a kind this build does not name. */
+export type DiskNodeSource = (typeof NODE_SOURCES)[number] | 'other';
+
 /** A black hole's disk in the state the object is drawn in. */
 export interface DiskRecord {
 	state: DiskState;
@@ -48,11 +53,16 @@ export interface DiskRecord {
 	/** Position angle (degrees east of north, ICRS) of the node where the
 	 *  disk's gas crosses the plane of the sky away from the Sun. */
 	positionAngle: number;
+	/** Null where no paper measures the node: `positionAngle` is the
+	 *  convention. */
+	nodeSource: DiskNodeSource | null;
 	/** Absolute magnitude of the disk's own light in Gaia G, with no dust and
 	 *  no companion, as the Sun's side sees it at `inclination`. */
 	absMag: number;
 	/** The fields that are a convention or a model's value, not a measurement. */
 	assumed: readonly DiskField[];
+	/** The papers of the inclination and of the node. */
+	references: readonly SystemCitation[];
 }
 
 /** Position angle of a disk whose node nobody measured: its long axis lies
@@ -86,18 +96,18 @@ export function holeDisk(record: ExtrasolarRecord): DiskRecord | null {
 	const absMag = item.number('disk.abs_mag');
 	if (!state || !outerKm || outerKm < 0 || inclination === null || absMag === null) return null;
 	const node = item.number('disk.position_angle');
+	const kind = NODE_SOURCES.find((name) => name === item.text('disk.position_angle_source'));
 	const named = listItems(item, 'disk.assumed').map((entry) => entry.text('disk.assumed.item'));
-	const assumed = DISK_FIELDS.filter(
-		(field) => named.includes(field) || (field === 'position_angle' && node === null)
-	);
 	return {
 		state,
 		innerKm: item.number('disk.inner_radius'),
 		outerKm,
 		inclination,
 		positionAngle: node ?? DISK_NODE_CONVENTION,
+		nodeSource: node === null ? null : (kind ?? 'other'),
 		absMag,
-		assumed
+		assumed: DISK_FIELDS.filter((field) => named.includes(field)),
+		references: citations(item, 'disk.references')
 	};
 }
 

@@ -25,8 +25,10 @@ export const DISK_FIXTURES: Record<string, DiskFixture> = {
 			outerKm: 1.2e6,
 			inclination: 51,
 			positionAngle: 90,
+			nodeSource: null,
 			absMag: 8,
-			assumed: ['inner_radius', 'position_angle']
+			assumed: ['inner_radius', 'position_angle'],
+			references: []
 		}
 	},
 	persistent: {
@@ -40,8 +42,10 @@ export const DISK_FIXTURES: Record<string, DiskFixture> = {
 			outerKm: 1.25e6,
 			inclination: 27.5,
 			positionAngle: 90,
+			nodeSource: null,
 			absMag: 1,
-			assumed: ['outer_radius', 'position_angle', 'abs_mag']
+			assumed: ['outer_radius', 'position_angle', 'abs_mag'],
+			references: []
 		}
 	}
 };

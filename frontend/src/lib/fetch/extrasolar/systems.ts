@@ -12,6 +12,7 @@ import {
 	PULSAR_TIMING_SLUG,
 	SYSTEM_SLUG,
 	TableRow,
+	X_RAY_BINARY_SLUG,
 	astrometricOrbit,
 	extrasolarLookup,
 	starDistance,
@@ -170,6 +171,9 @@ export interface HeldStarValues {
 	/** True for a dark companion or a black hole: it has none of its point's
 	 *  light. */
 	dark: boolean;
+	/** The values that a rule fills: `mass`, the middle of the range of the
+	 *  X-ray binary row of its parent. */
+	assumed: string[];
 }
 
 /** A System row: a point, a resolved system or a held star. */
@@ -203,6 +207,9 @@ export interface SystemNode {
 	/** The Pulsar timing row of a point. A held pulsar of the point reads its
 	 *  timing there. */
 	timing: TableRow | null;
+	/** The X-ray binary row of a point or a root. A held compact object of
+	 *  the binary reads its mass range there. */
+	xRayBinary: TableRow | null;
 	/** The `distance_method` of the timing distance that places a point; null
 	 *  for any other distance. */
 	timingDistanceMethod: string | null;
@@ -330,7 +337,9 @@ function heldStarValues(item: TableRow): HeldStarValues {
 		references: citations(item, 'star.references'),
 		dominant: item.flag('star.dominant') === true,
 		classBasis: item.text('star.class_basis'),
-		dark: item.flag('star.dark') === true
+		dark: item.flag('star.dark') === true,
+		// The published export predates the column.
+		assumed: item.has('star.assumed') ? words(item, 'star.assumed') : []
 	};
 }
 
@@ -383,6 +392,7 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 		orbit: orbit ? pairOrbit(orbit) : null,
 		star: star ? heldStarValues(star) : null,
 		timing,
+		xRayBinary: record.rows.get(X_RAY_BINARY_SLUG) ?? null,
 		timingDistanceMethod: byTiming ? timing.text('distance_method') : null,
 		paperRadius: ps?.number('radius_literature') != null || ps?.number('radius_relation') != null,
 		radiusPapers: []

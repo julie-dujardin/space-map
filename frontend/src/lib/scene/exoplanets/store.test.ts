@@ -173,7 +173,7 @@ describe('ExoplanetStore', () => {
 		await store.ensureHost(PROXIMA);
 		const look = (objectId: string) => {
 			const view = store.view(objectId)!;
-			return { view, at: sphericalToCartesian([0, 0, 0], view.latitude, view.longitude, 1) };
+			return { view, at: sphericalToCartesian([0, 0, 0], view.latitude!, view.longitude!, 1) };
 		};
 		const star = look('x-27424668');
 		expect(star.view.distance).toBeCloseTo(4 * 1.5 * AU_SCALE, 9);

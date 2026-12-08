@@ -23,7 +23,7 @@ const SUNLIT = SUN_ILLUMINANCE_LX / Math.PI;
 
 describe('units', () => {
 	it('gives the Sun from 1 AU the illuminance of sunlight', () => {
-		expect(illuminanceOfMagnitude(-26.89)).toBeCloseTo(SUN_ILLUMINANCE_LX, -3);
+		expect(illuminanceOfMagnitude(-26.9)).toBeCloseTo(SUN_ILLUMINANCE_LX, -3);
 		expect(illuminanceOfMagnitude(0) / illuminanceOfMagnitude(5)).toBeCloseTo(100, 9);
 		expect(magnitudeOfIlluminance(illuminanceOfMagnitude(3.2))).toBeCloseTo(3.2, 12);
 	});

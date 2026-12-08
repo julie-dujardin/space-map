@@ -484,6 +484,8 @@ export const GALAXY_GROUP_SLUG = 'galaxy-group';
 export const PULSAR_TIMING_SLUG = 'pulsar-timing';
 /** The table of the white-dwarf fits of stored stars. */
 export const WHITE_DWARF_FIT_SLUG = 'white-dwarf-fit';
+/** The table of the X-ray binaries, on the row of the binary's point or root. */
+export const X_RAY_BINARY_SLUG = 'x-ray-binary';
 
 /** The home tables of a galaxy, a star cluster and a group of galaxies. */
 const PLACE_HOMES = new Set([REDSHIFT_SLUG, POPULATION_SLUG, GALAXY_GROUP_SLUG]);

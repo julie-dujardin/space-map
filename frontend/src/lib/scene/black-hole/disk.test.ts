@@ -29,8 +29,18 @@ const RECORD: DiskRecord = {
 	outerKm: 1.25e6,
 	inclination: 27.5,
 	positionAngle: 40,
+	nodeSource: 'jet',
 	absMag: 1,
-	assumed: ['outer_radius']
+	assumed: ['outer_radius'],
+	references: [
+		{
+			source: 'literature',
+			reference: 'disk2022',
+			short: 'Disk et al. 2022',
+			title: 'A disk',
+			url: 'https://example.org/disk'
+		}
+	]
 };
 const QUIET: DiskRecord = {
 	state: 'quiescent',
@@ -38,8 +48,10 @@ const QUIET: DiskRecord = {
 	outerKm: 1.2e6,
 	inclination: 51,
 	positionAngle: 90,
+	nodeSource: null,
 	absMag: 8,
-	assumed: []
+	assumed: [],
+	references: []
 };
 const RS_KM = 62.6;
 const SIGHT = [0.3, -0.5, 0.8] as const;
@@ -60,8 +72,10 @@ describe('the disk of a record', () => {
 		expect(disk.outerKm).toBe(1.25e6);
 		expect(disk.inclination).toBeCloseTo(27.5, 5);
 		expect(disk.positionAngle).toBeCloseTo(40, 5);
+		expect(disk.nodeSource).toBe('jet');
 		expect(disk.absMag).toBeCloseTo(1, 5);
 		expect(disk.assumed).toEqual(['outer_radius']);
+		expect(disk.references).toEqual(RECORD.references);
 		expect(makeStarBody(hole, null).extrasolar!.holeDisk).toEqual(disk);
 		const star = await record(lookup, BH1_STAR);
 		expect(holeDisk(star)).toBeNull();
@@ -74,11 +88,26 @@ describe('the disk of a record', () => {
 		expect(makeStarBody(hole, null).extrasolar!.holeDisk).toBeUndefined();
 	});
 
-	it('takes the convention for a node that nobody measured, and says so', async () => {
-		const hole = await record(gaiaBh1Lookup(undefined, RECORD, null), BH1_HOLE);
+	it('takes the convention for a node that nobody measured', async () => {
+		const unmeasured: DiskRecord = {
+			...RECORD,
+			nodeSource: null,
+			assumed: ['outer_radius', 'position_angle']
+		};
+		const hole = await record(gaiaBh1Lookup(undefined, unmeasured, null), BH1_HOLE);
 		const disk = holeDisk(hole)!;
 		expect(disk.positionAngle).toBe(DISK_NODE_CONVENTION);
+		expect(disk.nodeSource).toBeNull();
 		expect(disk.assumed).toEqual(['outer_radius', 'position_angle']);
+	});
+
+	it('names a measured node of a kind it does not know as measured', async () => {
+		// The fixture writes `other` as the source, which is no kind it names.
+		const unknown: DiskRecord = { ...RECORD, nodeSource: 'other' };
+		const hole = await record(gaiaBh1Lookup(undefined, unknown, 40), BH1_HOLE);
+		expect(holeDisk(hole)!.nodeSource).toBe('other');
+		const unmeasured = await record(gaiaBh1Lookup(undefined, RECORD, null), BH1_HOLE);
+		expect(holeDisk(unmeasured)!.nodeSource).toBeNull();
 	});
 
 	it('draws no disk on a hole with no mass', async () => {

@@ -123,8 +123,7 @@ function pointTile(): Uint8Array {
 	);
 }
 
-/** The columns of a disk on the hole's row. No export has them: they are the
- *  ones that `holeDisk` reads. */
+/** The columns of a disk on the hole's row that `holeDisk` reads. */
 function diskColumns(disk: DiskRecord, node: number | null): ColumnSpec[] {
 	return [
 		column('disk', 'list', [null, null, 1]),
@@ -133,9 +132,18 @@ function diskColumns(disk: DiskRecord, node: number | null): ColumnSpec[] {
 		column('disk.outer_radius', 'float64', [disk.outerKm]),
 		column('disk.inclination', 'float32', [disk.inclination]),
 		column('disk.position_angle', 'float32', [node]),
+		column('disk.position_angle_source', 'dict', [disk.nodeSource]),
 		column('disk.abs_mag', 'float32', [disk.absMag]),
 		column('disk.assumed', 'list', [disk.assumed.length]),
-		column('disk.assumed.item', 'dict', [...disk.assumed])
+		column('disk.assumed.item', 'dict', [...disk.assumed]),
+		column('disk.references', 'list', [disk.references.length]),
+		...(['source', 'reference', 'short', 'title', 'url'] as const).map((field) =>
+			column(
+				`disk.references.${field}`,
+				field === 'reference' ? 'string' : 'dict',
+				disk.references.map((paper) => paper[field])
+			)
+		)
 	];
 }
 

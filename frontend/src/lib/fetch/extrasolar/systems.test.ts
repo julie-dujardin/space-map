@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Container } from './container';
 import { ExtrasolarLookup, type ExtrasolarRecord, type LookupSource } from './lookup';
 import { HAS_EXPORT, diskSource, own } from './__fixtures__/export';
-import { resolvedSystemRecord } from './__fixtures__/record';
+import { resolvedSystemRecord, tableRow, valueColumns } from './__fixtures__/record';
 import { COMPANION, PULSAR, binaryPulsarPoint, heldRecord } from './__fixtures__/binary-pulsar';
 import { BINARY, HELD, SECOND, STAR, SYSTEM, syntheticExport } from './__fixtures__/synthetic';
 import { heldValues, systemNodeOf } from './__fixtures__/system-node';
@@ -194,7 +194,8 @@ describe('the System row', () => {
 			],
 			dominant: true,
 			classBasis: 'candidate',
-			dark: false
+			dark: false,
+			assumed: ['mass']
 		});
 		expect((await node(lookup, SYSTEM)).star).toBeNull();
 		// Its radius is the one of its Metadata row.
@@ -216,6 +217,21 @@ describe('the System row', () => {
 	it("keeps a point's Pulsar timing row for its held pulsar", () => {
 		expect(systemNode(binaryPulsarPoint())!.timing?.text('pulsar_name')).toBe('J1012+5307');
 		expect(systemNode(heldRecord(PULSAR))!.timing).toBeNull();
+	});
+
+	it("keeps a binary's X-ray binary row for its held compact object", () => {
+		const base = binaryPulsarPoint();
+		const binary = tableRow('x-ray-binary', 8, valueColumns({ compact_mass_lower: 2.3 }));
+		const rows = new Map([...base.rows, ['x-ray-binary', binary]]);
+		expect(systemNode({ ...base, rows })!.xRayBinary?.number('compact_mass_lower')).toBeCloseTo(
+			2.3,
+			5
+		);
+		expect(systemNode(base)!.xRayBinary).toBeNull();
+	});
+
+	it('reads no assumed values from an export that predates them', () => {
+		expect(systemNode(heldRecord(PULSAR))!.star!.assumed).toEqual([]);
 	});
 
 	it('has no System row on a star', async () => {

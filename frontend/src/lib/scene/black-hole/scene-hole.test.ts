@@ -42,8 +42,10 @@ const DISK: DiskRecord = {
 	outerKm: 1e4 * RS_KM,
 	inclination: 60,
 	positionAngle: 90,
+	nodeSource: null,
 	absMag: 5,
-	assumed: []
+	assumed: [],
+	references: []
 };
 /** The tests hold their bodies themselves, with no LRU to keep them from. */
 const NO_PINS = { pinExtrasolarFor() {} };
@@ -260,8 +262,8 @@ describe('the camera at a hole', () => {
 		}
 		// A wide disk fills most of the view.
 		expect(Math.asin(1e4 / r())).toBeGreaterThan(0.5 * (Math.PI / 6));
-		// With no pole to look from, a hole on a pair is framed by its shadow:
-		// the disk's distance can be on the companion's orbit.
+		// With no plan to say which pairs draw, a hole of a star system is
+		// framed by its shadow: the disk's distance can be on a drawn orbit.
 		expect(extrasolarView(hole).distance / kmToScene(RS_KM)).toBeCloseTo(HOLE_VIEW_RS, 9);
 		// A hole in no star system.
 		const { record } = hole.extrasolar!;

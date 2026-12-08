@@ -26,7 +26,10 @@ import {
 	heldRecord
 } from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
 import type { ExtrasolarRecord, StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
-import { memberFigures, systemSections, systemStats } from './system-rows';
+import { tableRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { BH1_HOLE, gaiaBh1Lookup } from '#lib/scene/black-hole/__fixtures__/gaia-bh1.ts';
+import type { DiskRecord } from '#lib/scene/black-hole/disk.ts';
+import { memberFigures, systemCitations, systemSections, systemStats } from './system-rows';
 import type { StarRowEntry, StarSection } from './star-rows';
 import type { Stat } from '../kit/StatCard.svelte';
 
@@ -372,6 +375,120 @@ describe('a held star', () => {
 	it('shows no class row for a star', () => {
 		const rows = section(systemSections(record, held, null), 'classification')!.rows;
 		expect(entry(rows, 'Class')).toBeUndefined();
+	});
+
+	describe('the compact object of an X-ray binary', () => {
+		const binary = tableRow(
+			'x-ray-binary',
+			8,
+			valueColumns({ compact_mass_lower: 2.3, compact_mass_upper: 9.5 })
+		);
+		const withBinary = (): StarSystem => {
+			const base = threeStars();
+			const pair = { ...base.nodes.get(AB)!, xRayBinary: binary };
+			return { ...base, nodes: new Map([...base.nodes, [AB, pair]]) };
+		};
+		const massRow = (star: ReturnType<typeof heldValues>, system: StarSystem | null) =>
+			entry(
+				section(systemSections(heldRecord(null), { ...held, star }, system), 'interior')?.rows,
+				'Mass'
+			);
+		const middle = heldValues({ mass: 5.9, assumed: ['mass'] });
+		/** The plain text without the word joiner that keeps a span on one line. */
+		const joined = (s: string) => plain(s).replace(new RegExp('\\u2060', 'g'), '');
+
+		it('shows the range of a mass taken from its middle, and flags the mass', () => {
+			const mass = massRow(middle, withBinary())!;
+			expect(joined(mass.value)).toBe('1.17×10³¹ kg (0.46–1.89×10³¹ kg)');
+			expect(joined(mass.tooltip!)).toBe('2.3–9.5× the Sun');
+			expect(mass.note).toBe('assumed');
+		});
+
+		it('shows no such mass on a row until the range is known, and flags its card', () => {
+			expect(massRow(middle, null)).toBeUndefined();
+			const [cards] = systemStats(heldRecord(null), { ...held, star: middle }, 0);
+			expect(cards.find((c) => c.label === 'Mass')?.note).toBe('assumed');
+		});
+
+		it('shows a measured mass as it is', () => {
+			const mass = massRow(heldValues({ mass: 5.9 }), withBinary())!;
+			expect(plain(mass.value)).not.toMatch(/[±–]/);
+			expect(mass.note).toBeUndefined();
+		});
+	});
+
+	describe('the disk of a black hole', () => {
+		const DISK: DiskRecord = {
+			state: 'quiescent',
+			innerKm: 2e4,
+			outerKm: 1.2e6,
+			inclination: 60,
+			positionAngle: 70.3,
+			nodeSource: 'orbit',
+			absMag: 7,
+			assumed: ['inner_radius'],
+			references: [
+				{
+					source: 'literature',
+					reference: 'casares2022',
+					short: 'Casares et al. 2022',
+					title: 'A title',
+					url: 'https://example.org/casares'
+				}
+			]
+		};
+		const hole = async (disk: DiskRecord | null, node?: number | null) => {
+			const found = await gaiaBh1Lookup(undefined, disk, node).lookup(BH1_HOLE);
+			if (found.kind !== 'live') throw new Error('no hole');
+			return found.record;
+		};
+		const note = async (disk: DiskRecord | null, node?: number | null) => {
+			const star = heldValues({ teff: null, spectralType: null, mass: 9.62 });
+			return section(systemSections(await hole(disk, node), { ...held, star }, null), 'disk');
+		};
+
+		it('says how its orientation on the sky is known', async () => {
+			expect((await note(DISK))?.notes).toEqual([
+				{
+					label: 'Orientation',
+					items: ['Its orientation on the sky is measured from the orbit of the binary.']
+				}
+			]);
+			expect((await note({ ...DISK, nodeSource: 'jet' }))?.notes?.[0].items[0]).toMatch(
+				/taken from the jet/
+			);
+			expect((await note({ ...DISK, nodeSource: 'other' }))?.notes?.[0].items[0]).toBe(
+				'Its orientation on the sky is measured.'
+			);
+			const none = { ...DISK, nodeSource: null, assumed: ['position_angle' as const] };
+			expect((await note(none, null))?.notes?.[0].items).toEqual([
+				'Its orientation on the sky has not been measured; it is drawn with its long axis east–west.'
+			]);
+		});
+
+		it('says when its inclination is assumed', async () => {
+			const tilted = { ...DISK, assumed: ['inclination' as const] };
+			expect((await note(tilted))?.notes?.[0].items[1]).toBe(
+				'Its inclination has not been measured; it is drawn at 60°.'
+			);
+		});
+
+		it('has no section for a hole with no disk', async () => {
+			expect(await note(null)).toBeUndefined();
+		});
+
+		it('cites the papers of its orientation after those of the System rows', async () => {
+			const star = heldValues({ references: [DISK.references[0]] });
+			const orbit = pairOrbit({ references: [{ ...DISK.references[0], short: 'Orbit 2020' }] });
+			const nodes = [{ ...held, star }, systemNodeOf(1, { orbit })];
+			const cited = systemCitations(await hole(DISK), nodes);
+			expect(cited.map(({ short }) => short)).toEqual([
+				'Casares et al. 2022',
+				'Orbit 2020',
+				'Casares et al. 2022'
+			]);
+			expect(systemCitations(await hole(null), [])).toEqual([]);
+		});
 	});
 });
 

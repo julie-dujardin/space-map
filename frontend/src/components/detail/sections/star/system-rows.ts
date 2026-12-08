@@ -17,15 +17,26 @@ import {
 	pairMembers,
 	type HeldStarValues,
 	type PairOrbit,
+	type SystemCitation,
 	type SystemMember,
 	type SystemNode
 } from '#lib/fetch/extrasolar/systems.ts';
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
+import { holeDisk, type DiskNodeSource } from '#lib/scene/black-hole/disk.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import { formatDeclination, formatRightAscension, starClassLabel } from '#lib/format/star.ts';
+import { SUN_WORDS } from '#lib/format/light.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
-import { formatUnit, joinParts, sigFigures } from '#lib/format/quantities.ts';
+import {
+	earthRatioSpan,
+	errorDecimals,
+	formatUnit,
+	formatValueSpan,
+	joinParts,
+	powerOfTen,
+	sigFigures
+} from '#lib/format/quantities.ts';
 import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
@@ -105,7 +116,12 @@ function distanceCard(
 }
 
 function massCard(star: HeldStarValues): Stat | null {
-	return star.mass === null ? null : massStat(star.mass);
+	if (star.mass === null) return null;
+	return { ...massStat(star.mass), note: assumedMass(star) };
+}
+
+function assumedMass(star: HeldStarValues): string | undefined {
+	return star.assumed.includes('mass') ? m.exoplanet_assumed() : undefined;
 }
 
 function heldStarStats(
@@ -334,6 +350,69 @@ function heldTiming(
 	return system?.nodes.get(node.parent)?.timing ?? null;
 }
 
+/** A held star's mass. An assumed one is the middle of the mass range on the
+ *  X-ray binary row of its parent and shows that range, so the row waits for
+ *  `system`; the Orbit rows appear with it. */
+function heldMassRow(
+	node: SystemNode,
+	star: HeldStarValues,
+	system: StarSystem | null
+): StarRowEntry | null {
+	if (star.mass === null) return null;
+	const kg = star.mass * SOLAR_MASS_KG;
+	const label = m.star_stat_mass();
+	const note = assumedMass(star);
+	if (!note) return { label, ...massReading(kg) };
+	if (!system) return null;
+	const binary = node.parent === null ? undefined : system.nodes.get(node.parent)?.xRayBinary;
+	const lower = binary?.number('compact_mass_lower') ?? null;
+	const upper = binary?.number('compact_mass_upper') ?? null;
+	if (lower === null || upper === null || !(upper > lower)) {
+		return { label, ...massReading(kg), note };
+	}
+	const power = powerOfTen(kg, 3);
+	const scale = SOLAR_MASS_KG * 10 ** -power;
+	return {
+		label,
+		value: formatValueSpan(
+			star.mass * scale,
+			lower * scale,
+			upper * scale,
+			errorDecimals(((upper - lower) * scale) / 2, true),
+			{ unit: formatUnit('kilogram', true) },
+			power
+		),
+		tooltip: earthRatioSpan(lower, upper, { words: SUN_WORDS }) ?? undefined,
+		note
+	};
+}
+
+const NODE_NOTES: Record<DiskNodeSource | 'none', () => string> = {
+	orbit: m.hole_disk_node_orbit,
+	jet: m.hole_disk_node_jet,
+	other: m.hole_disk_node_measured,
+	none: m.hole_disk_node_none
+};
+
+/** How the orientation of a black hole's disk is known, as a note: a paper
+ *  measures it, or the drawing takes a convention. */
+function diskSections(record: ExtrasolarRecord): StarSection[] {
+	const disk = holeDisk(record);
+	if (!disk) return [];
+	const items = [NODE_NOTES[disk.nodeSource ?? 'none']()];
+	if (disk.assumed.includes('inclination')) {
+		items.push(m.hole_disk_inclination_assumed({ inclination: degrees(disk.inclination, 2) }));
+	}
+	return [
+		{
+			key: 'disk',
+			title: m.hole_disk_section(),
+			rows: [],
+			notes: [{ label: m.hole_disk_orientation(), items }]
+		}
+	];
+}
+
 function heldStarSections(
 	node: SystemNode,
 	star: HeldStarValues,
@@ -342,10 +421,7 @@ function heldStarSections(
 ): StarSection[] {
 	const radius = record.metadata.radius;
 	const diameter = diameterRow(radius, null, star.hostRadiusError);
-	const mass =
-		star.mass === null
-			? null
-			: { label: m.star_stat_mass(), ...massReading(star.mass * SOLAR_MASS_KG) };
+	const mass = heldMassRow(node, star, system);
 	const type = row(m.star_stat_spectral_type(), spectralType(star.spectralType));
 	const pair = pairRows(node, system);
 	const pulsar = pulsarRows(heldTiming(record, node, system));
@@ -379,6 +455,7 @@ function heldStarSections(
 			title: m.interior(),
 			rows: rows([mass, meanDensityRow(star.mass, radius?.solar ?? null)])
 		},
+		...diskSections(record),
 		positionSection(node, system)
 	];
 }
@@ -391,7 +468,7 @@ export function systemSections(
 ): StarSection[] {
 	if (node.star) {
 		return heldStarSections(node, node.star, record, system).filter(
-			({ rows, temperature }) => rows.length > 0 || temperature
+			({ rows, temperature, notes }) => rows.length > 0 || temperature || notes?.length
 		);
 	}
 	const orbit = node.orbit ? orbitRows(node.orbit) : [];
@@ -405,6 +482,18 @@ export function systemSections(
 		{ key: 'orbit', title: m.orbital_elements(), rows: orbit },
 		...(point.length > 0 ? point : [positionSection(node, system)])
 	].filter(({ rows }) => rows.length > 0);
+}
+
+/** The papers behind the values that the panel of `record` shows from the
+ *  System rows `nodes` and from its black hole's disk. */
+export function systemCitations(
+	record: ExtrasolarRecord,
+	nodes: readonly SystemNode[]
+): SystemCitation[] {
+	return [
+		...nodes.flatMap((n) => [...(n.orbit?.references ?? []), ...(n.star?.references ?? [])]),
+		...(holeDisk(record)?.references ?? [])
+	];
 }
 
 /** A held star's class in a list, with what it rests on where it has a

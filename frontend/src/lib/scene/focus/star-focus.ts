@@ -81,21 +81,24 @@ export function nebulaPlace(row: NebulaRow): { tree: Vec3; scene: Vec3 } | null 
 	return { tree, scene: [s.x, s.y, s.z] };
 }
 
-/** The camera place that frames an extrasolar object with no planetary system
- *  to show. A star has a distance only, and a nebula one from its size. So
- *  has a black hole: where its shadow is a disc, or farther where its disk
- *  needs that to fit the view. In a star
- *  system that farther place can be on a companion's orbit, so only
- *  `ExoplanetStore.view`, which looks from near the pair's pole, frames such
- *  a disk. A galaxy is seen from above the Galactic plane, the one plane of a
- *  disc that the scene knows. A star cluster is framed by its size, and a
- *  group of galaxies by its size from the side of the Sun, so that its
- *  members spread out as the sky shows them. */
-export function extrasolarView(body: PositionedBody): {
+/** A camera place about an object: scene units, and body-fixed degrees where
+ *  the direction matters. */
+export interface ExtrasolarView {
 	distance: number;
 	latitude?: number;
 	longitude?: number;
-} {
+}
+
+/** The camera place that frames an extrasolar object with no planetary system
+ *  to show. A star has a distance only, and a nebula one from its size. So
+ *  has a black hole: where its shadow is a disc, or farther where its disk
+ *  needs that to fit the view. In a star system that farther place can be on
+ *  a companion's drawn orbit, and only `ExoplanetStore.view`, which holds the
+ *  system's plan, knows whether one draws. A galaxy is seen from above the
+ *  Galactic plane, the one plane of a disc that the scene knows. A star
+ *  cluster is framed by its size, and a group of galaxies by its size from
+ *  the side of the Sun, so that its members spread out as the sky shows them. */
+export function extrasolarView(body: PositionedBody): ExtrasolarView {
 	const extrasolar = body.extrasolar;
 	if (extrasolar?.holeRsKm) {
 		const disk = systemRoot(extrasolar.record) === null ? holeDiskView(extrasolar) : null;

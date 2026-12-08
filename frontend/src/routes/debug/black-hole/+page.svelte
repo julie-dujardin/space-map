@@ -220,8 +220,10 @@
 					outerKm: diskOuter * rsKm,
 					inclination: diskInclination,
 					positionAngle: diskAngle,
+					nodeSource: null,
 					absMag: diskMag,
-					assumed: DISK_FIXTURES[diskName]?.disk.assumed ?? []
+					assumed: DISK_FIXTURES[diskName]?.disk.assumed ?? [],
+					references: []
 				}
 			: null
 	);

@@ -52,6 +52,7 @@ export function systemNodeOf(id: number, values: Partial<SystemNode> = {}): Syst
 		orbit: null,
 		star: null,
 		timing: null,
+		xRayBinary: null,
 		timingDistanceMethod: null,
 		paperRadius: false,
 		radiusPapers: [],
@@ -126,6 +127,7 @@ export function heldValues(values: Partial<HeldStarValues> = {}): HeldStarValues
 		dominant: false,
 		classBasis: null,
 		dark: false,
+		assumed: [],
 		...values
 	};
 }
