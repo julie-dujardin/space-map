@@ -47,6 +47,7 @@ from space_map_data.export.groups.moon_discovery import (
     build_moon_discovery,
     write_moon_discovery,
 )
+from space_map_data.export.groups.nebula_family import build_nebula_family_groups
 from space_map_data.export.groups.planet_family import (
     SolarPlanets,
     build_planet_family_groups,
@@ -483,6 +484,7 @@ def run_groups_tier(
             solar_planet_records(radii, body_masses, planet_elements, planet_years),
         ),
     )
+    nebula_families = build_nebula_family_groups(star_objects or [], names)
     planets_page = planet_families.planets
     system_pages = build_system_pages(
         star_objects or [],
@@ -506,6 +508,7 @@ def run_groups_tier(
     extra_member_counts.update(star_families.member_counts)
     extra_member_counts.update(galaxy_families.member_counts)
     extra_member_counts.update(planet_families.member_counts)
+    extra_member_counts.update(nebula_families.member_counts)
     extra_member_counts.update(system_pages.member_counts)
     extra_member_counts.update(sky_pages.member_counts)
     extra_named_counts = dict(small_body_stats.named_counts)
@@ -518,6 +521,7 @@ def run_groups_tier(
     extra_notable_members.update(star_families.notable_members)
     extra_notable_members.update(galaxy_families.notable_members)
     extra_notable_members.update(planet_families.notable_members)
+    extra_notable_members.update(nebula_families.notable_members)
     extra_notable_members.update(system_pages.notable_members)
     extra_notable_members.update(sky_pages.notable_members)
     extra_notable_members.update(
@@ -557,6 +561,7 @@ def run_groups_tier(
         **star_families.extra_stats,
         **galaxy_families.extra_stats,
         **planet_families.extra_stats,
+        **nebula_families.extra_stats,
         **system_pages.extra_stats,
         **sky_pages.extra_stats,
     }
@@ -660,6 +665,7 @@ def run_groups_tier(
             **star_families.children,
             **galaxy_families.children,
             **planet_families.children,
+            **nebula_families.children,
             **sky_pages.children,
         },
         child_counts_by_group={

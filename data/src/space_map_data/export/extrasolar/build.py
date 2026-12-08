@@ -63,6 +63,7 @@ import pyarrow as pa
 
 from space_map_data.constants.galaxies import families as galaxy_families
 from space_map_data.constants.manifests.catalogues import load_catalogues
+from space_map_data.constants.nebulae import families as nebula_families
 from space_map_data.constants.stars.families import (
     FAMILIES,
     MASK_COLUMNS,
@@ -2112,6 +2113,19 @@ def _metadata(
             "page": slug in galaxy_families.GALAXY_FAMILY_PAGES,
         }
         for bit, slug in enumerate(galaxy_families.FAMILIES)
+    ]
+    # No estimate puts a nebula in a family.
+    metadata["nebula_families"] = [
+        {
+            "slug": slug,
+            "wikidata": list(nebula_families.NEBULA_FAMILY_PAGES[slug]),
+            "parents": list(nebula_families.PARENTS.get(slug, ())),
+            "published": int(count),
+            "estimated": 0,
+        }
+        for slug, count in zip(
+            nebula_families.FAMILIES, shape_files.family_counts, strict=True
+        )
     ]
     # A page of a star finds the galaxy above it here: no row names it.
     if home is not None:

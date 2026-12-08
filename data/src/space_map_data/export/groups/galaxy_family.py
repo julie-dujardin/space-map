@@ -13,10 +13,7 @@ every galaxy and lists the galaxies with an article.
 
 import json
 import logging
-from collections import defaultdict
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 
 from space_map_data.constants.categories import GALAXIES_SLUG
@@ -36,8 +33,8 @@ from space_map_data.export.extrasolar.tiles import LISTED_GALAXIES
 from space_map_data.export.groups.family_pages import (
     FamilyGroups,
     FamilyPages,
+    ranked_members,
     served_metadata,
-    sitelink_rank,
 )
 from space_map_data.export.groups.stats import GroupExtraStats
 from space_map_data.export.names import Names, ObjectNames
@@ -163,18 +160,6 @@ def build_galaxy_family_groups(
     return out
 
 
-def _member(galaxy: StarObject, names: ObjectNames, sitelinks: int) -> NotableObject:
-    return NotableObject(
-        object_id=galaxy.obj_id,
-        wikidata_qid=galaxy.qid,
-        names=names.star(galaxy),
-        diameter_km=None,
-        first_obs=None,
-        extrasolar=True,
-        sitelinks_count=sitelinks,
-    )
-
-
 def _notable_galaxies(
     reader: ExportReader,
     bits: list[str],
@@ -183,44 +168,24 @@ def _notable_galaxies(
 ) -> dict[str, list[NotableObject]]:
     """The served galaxies with a Wikipedia article on each page, most
     sitelinks first: on the Galaxies page, and on the page of each of their
-    published families. A page lists what catalogues say."""
+    published families."""
     linked = {id_: g for id_, g in galaxies.items() if g.qid}
     rows = reader.rows(METADATA.slug, sorted(linked), ["galaxy_families"])
     if missing := len(linked) - len(rows):
         logger.info(
             "Galaxy family pages: %d galaxies with an item are not served", missing
         )
-    rank = partial(sitelink_rank, names.entities)
-    with ThreadPoolExecutor(8) as pool:
-        ranks = dict(zip(rows, pool.map(rank, [linked[id_].qid for id_ in rows])))
-    ranked = sorted(
-        (
-            (sitelinks, linked[id_])
-            for id_, (sitelinks, article) in ranks.items()
-            if article
-        ),
-        key=lambda each: (-each[0], each[1].obj_id),
-    )
-    pages = [
-        (bit, PAGES.slug(f)) for bit, f in enumerate(bits) if f in GALAXY_FAMILY_PAGES
-    ]
-    out: dict[str, list[NotableObject]] = defaultdict(list)
-    for sitelinks, galaxy in ranked:
-        mask = rows[galaxy.id]["galaxy_families"]
-        lists = [
-            members
-            for slug in (
-                GALAXIES_SLUG,
-                *(slug for bit, slug in pages if mask >> bit & 1),
+    return ranked_members(
+        {
+            id_: galaxy_pages(
+                f for bit, f in enumerate(bits) if row["galaxy_families"] >> bit & 1
             )
-            if len(members := out[slug]) < LISTED_GALAXIES
-        ]
-        # Names read the item into the shared LRU, so only a listed galaxy gets them.
-        if lists:
-            member = _member(galaxy, names, sitelinks)
-            for members in lists:
-                members.append(member)
-    return out
+            for id_, row in rows.items()
+        },
+        linked,
+        names,
+        LISTED_GALAXIES,
+    )
 
 
 def _add_brightest(

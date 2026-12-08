@@ -39,8 +39,9 @@ the shapes and the sprites by line.
 
 The Extended tiles get FIELDS: the name of the nebula's whole or coarse file,
 its `kind` and its source, null for a nebula with no shape, the IDs of its
-parts (`nebulae.PARTS`), null for none, and the works that it cites
-(`nebulae.cited`).
+parts (`nebulae.PARTS`), null for none, the works that it cites
+(`nebulae.cited`) and its families (`nebulae.family_masks`), which the
+metadata counts.
 """
 
 import gzip
@@ -60,7 +61,7 @@ import pyarrow.parquet as pq
 from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.emission import lines
 from space_map_data.export.credit_kind import CATALOGUE, PAPER
-from space_map_data.export.extrasolar import container, nebulae
+from space_map_data.export.extrasolar import container, nebulae, population
 from space_map_data.export.extrasolar.container import Written
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.nebulae import green
@@ -83,7 +84,10 @@ FIELDS = (
     pa.field("shape_reference", pa.string()),
     nebulae.PARTS,
     nebulae.CITATIONS,
+    nebulae.FAMILY_MASKS,
 )
+# The Extended columns that FIELDS read, with the Metadata class and parent.
+READ_COLUMNS = ["id", *nebulae.CITED_COLUMNS, "morphology"]
 ZERO_TOKEN = "0" * container.TOKEN_SIZE
 HALPHA_ASSUMES = (
     "H-alpha follows the H-beta geometry; its total is our flux S0 π θ² from Frew "
@@ -107,6 +111,8 @@ class Result:
     # The `kind` of each written shape's manifest source.
     sources: dict[str, str]
     counts: Counter
+    # The nebulae of each family, in `nebulae.FAMILIES` order.
+    family_counts: np.ndarray
 
 
 def _ids(registry: Registry, identities: list[dict]) -> list[int]:
@@ -303,7 +309,6 @@ def build(
 ) -> Result:
     """Write the shape files below `out`, and FIELDS of every Extended row to
     `scratch`, one file per region."""
-    wholes = nebulae.parts(registry)
     shapes = list(fitted)
     ids = _ids(registry, [entry["identity"] for _, entry, _ in shapes])
     counts: Counter = Counter()
@@ -357,16 +362,22 @@ def build(
     credits += work_credits(by_work, credited)
     token, files_written = _write(out, named)
     unresolved: Counter = Counter()
-    for region in registry.table_regions(EXTENDED.slug):
-        rows = registry.read_table(
-            EXTENDED.slug, region, ["id", *nebulae.CITED_COLUMNS]
-        )
-        held = [] if rows is None else rows["id"].to_pylist()
-        works, missing = ([], Counter()) if rows is None else nebulae.cited(rows)
+    family_counts = np.zeros(len(nebulae.FAMILIES), np.int64)
+    # Held for every region: a part's whole can be in another region.
+    regions = {
+        region: population.read(registry, region, EXTENDED, READ_COLUMNS)
+        for region in registry.table_regions(EXTENDED.slug)
+    }
+    wholes = nebulae.parts(regions.values())
+    for region, rows in regions.items():
+        held = rows["id"].to_pylist()
+        works, missing = nebulae.cited(rows)
         unresolved += missing
+        masks = nebulae.family_masks(rows)
+        family_counts += nebulae.family_counts(masks)
         values = [
-            (*pointers.get(id_, (None, None, None)), wholes.get(id_), cited)
-            for id_, cited in zip(held, works, strict=True)
+            (*pointers.get(id_, (None, None, None)), wholes.get(id_), cited, mask)
+            for id_, cited, mask in zip(held, works, masks.tolist(), strict=True)
         ]
         columns = {"id": pa.array(held, pa.int64())}
         for k, field in enumerate(FIELDS):
@@ -386,7 +397,7 @@ def build(
         "lines": lines.line_table(),
         "sprite_lines": lines.RATIO,
     }
-    return Result(files_written, entry, credits, sources, counts)
+    return Result(files_written, entry, credits, sources, counts, family_counts)
 
 
 def _write(

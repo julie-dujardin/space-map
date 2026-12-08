@@ -34,6 +34,7 @@ GALAXIES_SLUG = f"{CATEGORY_SLUG_PREFIX}galaxies"
 STAR_SYSTEMS_SLUG = f"{CATEGORY_SLUG_PREFIX}star-systems"
 PLANETARY_SYSTEMS_SLUG = f"{CATEGORY_SLUG_PREFIX}planetary-systems"
 CONSTELLATIONS_SLUG = f"{CATEGORY_SLUG_PREFIX}constellations"
+NEBULAE_SLUG = f"{CATEGORY_SLUG_PREFIX}nebulae"
 PLANETS_SLUG = f"{CATEGORY_SLUG_PREFIX}planets"
 DWARF_PLANETS_SLUG = f"{CATEGORY_SLUG_PREFIX}dwarf-planets"
 MOONS_SLUG = f"{CATEGORY_SLUG_PREFIX}moons"
@@ -55,8 +56,8 @@ TIDAL_HEATING_SLUG = f"{CATEGORY_SLUG_PREFIX}tidal-heating"
 RADIATION_SLUG = f"{CATEGORY_SLUG_PREFIX}radiation"
 
 CATEGORIES: tuple[CategorySpec, ...] = (
-    # The root of the natural kinds: the systems, the stars and the compact
-    # objects. Its item has an article in all twelve locales.
+    # The root of the natural kinds. Its item has an article in all twelve
+    # locales.
     CategorySpec(ASTRONOMICAL_OBJECTS_SLUG, "Astronomical Objects", "Q6999"),
     CategorySpec(SOLAR_SYSTEM_SLUG, "Solar System", "Q544"),
     # The barycenter pages: a primary with what orbits it. Its own parent is
@@ -72,6 +73,7 @@ CATEGORIES: tuple[CategorySpec, ...] = (
     CategorySpec(STAR_SYSTEMS_SLUG, "Star Systems", "Q595871"),
     CategorySpec(PLANETARY_SYSTEMS_SLUG, "Planetary Systems", "Q206717"),
     CategorySpec(CONSTELLATIONS_SLUG, "Constellations", "Q8928"),
+    CategorySpec(NEBULAE_SLUG, "Nebulae", "Q42372"),
     CategorySpec(PLANETS_SLUG, "Planets", "Q634"),
     CategorySpec(DWARF_PLANETS_SLUG, "Dwarf Planets", "Q2199"),  # "dwarf planet"
     CategorySpec(MOONS_SLUG, "Moons", "Q2537"),  # "natural satellite"

@@ -42,12 +42,15 @@ visible light never shows, and else it shows to where a point of its light
 has the apparent magnitude LIGHT_LIMIT_MAG. A nebula with neither distance has
 FLOOR_RANGE_PC, so it loads only near.
 
-`parts` lists the nebulae whose Metadata parent a nebula is, and `cited`
-the works that its reference columns name, for the Extended tiles.
+`parts` lists the nebulae whose Metadata parent a nebula is, `cited` the
+works that its reference columns name, and `family_masks` the families
+(`constants/nebulae/families.py`) of its class and morphology, none for a
+part, for the Extended tiles.
 """
 
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -55,6 +58,7 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.constants.nebulae import literature
+from space_map_data.constants.nebulae.families import FAMILIES, PARENTS
 from space_map_data.emission import lines
 from space_map_data.export.extrasolar import citations, galaxy_tree, population, render
 from space_map_data.export.extrasolar.census import NEBULA
@@ -62,7 +66,7 @@ from space_map_data.export.extrasolar.render import TreeShape
 from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.ids import table_of
-from space_map_data.extrasolar.nebulae import match
+from space_map_data.extrasolar.nebulae import green, match
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.tables import EXTENDED, EXTENDED_TABLE
 from space_map_data.utils.arrays import floats
@@ -78,6 +82,31 @@ CLASSES = {
     match.HERBIG_HARO: 10,
     match.NEBULA: 11,
 }
+# The family of each Metadata class of a nebula. A bright nebula whose
+# catalogue names no kind is a diffuse nebula.
+CLASS_FAMILIES = {
+    match.PLANETARY: "planetary",
+    match.REMNANT: "supernova-remnant",
+    match.HII: "h-ii-region",
+    match.REFLECTION: "reflection",
+    match.DARK: "dark",
+    match.MOLECULAR: "molecular-cloud",
+    match.HERBIG_HARO: "herbig-haro-object",
+    match.NEBULA: "diffuse",
+}
+# The family below its class that a nebula's morphology gives: HASH's main
+# class B, and Green's filled-centre and composite remnants, sure or not.
+MORPHOLOGY_FAMILIES = {
+    (match.PLANETARY, "B"): "bipolar",
+    **{
+        (match.REMNANT, green.TYPES[code] + sure): "pulsar-wind"
+        for code in "FC"
+        for sure in ("", "?")
+    },
+}
+# The computed column of the Extended tiles with a nebula's families: bit n is
+# FAMILIES[n].
+FAMILY_MASKS = pa.field("nebula_families", pa.uint64())
 # The columns of Frew et al. 2016 that `frew_halpha` takes its flux from.
 FREW_HALPHA = [
     "log_halpha_surface_brightness",
@@ -294,17 +323,59 @@ def cited(table: pa.Table) -> tuple[list[list[dict] | None], Counter]:
     return found, unresolved
 
 
-def parts(registry: Registry) -> dict[int, list[int]]:
-    """The IDs of the parts of each nebula that has some, in ID order."""
+def _with_parents(family: str) -> int:
+    mask = 1 << FAMILIES.index(family)
+    for parent in PARENTS.get(family, ()):
+        mask |= _with_parents(parent)
+    return mask
+
+
+_MASKS = {family: _with_parents(family) for family in FAMILIES}
+
+
+def _wholes(rows: pa.Table) -> np.ndarray:
+    """The whole of each of `rows` that is a part of a nebula, 0 for the
+    others."""
+    parent = rows["parent"].fill_null(0).to_numpy()
+    return np.where(table_of(parent) == EXTENDED_TABLE, parent, 0)
+
+
+def family_masks(rows: pa.Table) -> np.ndarray:
+    """The family mask of each Extended row of `population.read` with its
+    `morphology`: the families of its Metadata class and morphology, and those
+    above them. A part of a nebula is in none, so a family counts its whole
+    alone."""
+    masks = np.array(
+        [
+            _MASKS.get(CLASS_FAMILIES.get(cls), 0)
+            | _MASKS.get(MORPHOLOGY_FAMILIES.get((cls, morphology)), 0)
+            for cls, morphology in zip(
+                rows["class"].to_pylist(), rows["morphology"].to_pylist(), strict=True
+            )
+        ],
+        np.uint64,
+    )
+    masks[_wholes(rows) != 0] = 0
+    return masks
+
+
+def family_counts(masks: np.ndarray) -> np.ndarray:
+    """The nebulae of each family, in FAMILIES order."""
+    bits = np.arange(len(FAMILIES), dtype=np.uint64)
+    return ((masks[:, None] >> bits) & np.uint64(1)).sum(axis=0).astype(np.int64)
+
+
+def parts(tables: Iterable[pa.Table]) -> dict[int, list[int]]:
+    """The IDs of the parts of each nebula that has some, in ID order, from
+    the Extended rows of every region as `population.read` gives them."""
     found: dict[int, list[int]] = {}
-    for region in registry.table_regions(EXTENDED.slug):
-        table = population.read(registry, region, EXTENDED, ["id"])
-        parent = table["parent"].fill_null(0).to_numpy()
-        part = table_of(parent) == EXTENDED_TABLE
-        for id_, whole in zip(
-            table["id"].to_numpy()[part].tolist(), parent[part].tolist(), strict=True
+    for rows in tables:
+        whole = _wholes(rows)
+        part = whole != 0
+        for id_, of in zip(
+            rows["id"].to_numpy()[part].tolist(), whole[part].tolist(), strict=True
         ):
-            found.setdefault(whole, []).append(id_)
+            found.setdefault(of, []).append(id_)
     return {whole: sorted(ids) for whole, ids in found.items()}
 
 

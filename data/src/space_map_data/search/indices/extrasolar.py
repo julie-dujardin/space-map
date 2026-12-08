@@ -28,11 +28,13 @@ The names are those of the pages (`export.names`), from the `name` and
 The root `classes` of a document are its type and the class pages it is on. A
 star has the pages of its families, published and estimated. A node of a star
 system has no family: its stars do. A galaxy has the pages of its galaxy
-families, published and estimated, and the Galaxies page. A star cluster, a
-group of galaxies and a nebula are on no class page, so each has its type
-alone. A planet of the IAU class `planet` has its families. A companion of
-another class gets no family from the export, but it is a brown dwarf or
-lighter, so the Stars row lists it with the brown dwarfs. A host of a planet of the class planet is on
+families, published and estimated, and the Galaxies page. A nebula has the
+pages of its families (`nebula_families` of its Extended row) and the Nebulae
+page. A star cluster and a group of galaxies are on no class page, so each has
+its type alone. A planet of the IAU class `planet` has its families. A
+companion of another class gets no family from the export, but it is a brown
+dwarf or lighter, so the Stars row lists it with the brown dwarfs. A host of a
+planet of the class planet is on
 the Planetary Systems page, a pair that a planet circles too.
 
 The root `star_count` is on a star system and `planet_count`, of the class
@@ -54,10 +56,15 @@ from space_map_data.constants.categories import (
     STARS_SLUG,
 )
 from space_map_data.export.extrasolar.build import served
+from space_map_data.export.extrasolar.nebulae import FAMILY_MASKS
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.groups.galaxy_family import (
     galaxy_pages,
     listed_galaxy_families,
+)
+from space_map_data.export.groups.nebula_family import (
+    listed_nebula_families,
+    nebula_pages,
 )
 from space_map_data.export.groups.planet_family import PAGES as PLANET_PAGES
 from space_map_data.export.groups.planet_family import measured_diameter_km
@@ -77,7 +84,7 @@ from space_map_data.export.objects.stars import (
 )
 from space_map_data.export.objects.stars import PREFIX as STAR_PREFIX
 from space_map_data.extrasolar.exoplanets.iau import PLANET
-from space_map_data.extrasolar.tables import METADATA, SYSTEM
+from space_map_data.extrasolar.tables import EXTENDED, METADATA, SYSTEM
 
 from .base import extrasolar_pk, planet_pk
 from .objects import build_object_documents
@@ -96,7 +103,7 @@ NUMBERED = {
     ("hd", "1949"): "HD {}",
 }
 # The types that are on no class page.
-_TYPE_ALONE = frozenset({STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE, NEBULA_TYPE})
+_TYPE_ALONE = frozenset({STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE})
 
 
 def _read(root: Path, path: str, token: str) -> dict:
@@ -219,13 +226,14 @@ def _add_class_facts(
     planets: dict[str, dict[str, Any]],
     extrasolar_dir: Path,
 ) -> None:
-    """Put the `classes` on each star, system, galaxy, star cluster and group
-    of galaxies, its stars on each system and the planets of the class planet
-    on each planetary system. A tile holds many of them, so they are read
-    together."""
+    """Put the `classes` on each star, system, galaxy, star cluster, group of
+    galaxies and nebula, its stars on each system and the planets of the class
+    planet on each planetary system. A tile holds many of them, so they are
+    read together."""
     singles = {}
     systems = {}
     galaxies = {}
+    nebulae = {}
     for doc in stars:
         id_ = int(doc["id"].removeprefix(STAR_PREFIX))
         if doc["object"]["type"] == GALAXY_TYPE:
@@ -233,6 +241,9 @@ def _add_class_facts(
             galaxies[id_] = doc
         elif doc["object"]["type"] in _TYPE_ALONE:
             doc["classes"] = [doc["object"]["type"]]
+        elif doc["object"]["type"] == NEBULA_TYPE:
+            doc["classes"] = [NEBULA_TYPE, *nebula_pages(0, [])]
+            nebulae[id_] = doc
         elif doc["object"]["type"] in SYSTEM_TYPES.values():
             doc["classes"] = [doc["object"]["type"], STAR_SYSTEMS_SLUG]
             systems[id_] = doc
@@ -276,6 +287,14 @@ def _add_class_facts(
                     *galaxy_pages(
                         family for bit, family in enumerate(bits) if mask >> bit & 1
                     ),
+                ]
+            listed = listed_nebula_families(reader.metadata, root)
+            column = FAMILY_MASKS.name
+            rows = reader.rows(EXTENDED.slug, sorted(nebulae), [column])
+            for id_, row in rows.items():
+                nebulae[id_]["classes"] = [
+                    NEBULA_TYPE,
+                    *nebula_pages(row[column] or 0, listed),
                 ]
     hosted = Counter(
         doc["planet"]["host_id"]

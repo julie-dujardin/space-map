@@ -26,7 +26,13 @@ from space_map_data.search.indices.extrasolar import (
     host_document,
     planet_document,
 )
-from tests.extrasolar.export_registry import Node, galaxy, planet, write_registry
+from tests.extrasolar.export_registry import (
+    Node,
+    galaxy,
+    nebula,
+    planet,
+    write_registry,
+)
 from tests.extrasolar.test_export_planets import PLANETS, STARS
 from tests.extrasolar.test_export_systems import (
     ALPHA_CEN,
@@ -514,6 +520,22 @@ class TestGalaxy:
         _add_class_facts(docs, {}, tmp_path)
         assert docs[0]["classes"] == ["galaxy", "cat-galaxies"]
 
+    def test_a_nebula_is_on_the_pages_of_its_families(self, tmp_path):
+        bipolar = nebula(10.0, 5.0, 100.0, class_="planetary nebula")
+        built = write_registry(
+            tmp_path / "reg", STARS, nebulae=[bipolar | {"morphology": "B"}]
+        )
+        out = tmp_path / "out"
+        export_extrasolar(built.root, out, workers=1, cultures_dir=tmp_path / "none")
+        docs = [{"id": f"x-{built.nebulae[0]}", "object": {"type": "nebula"}}]
+        _add_class_facts(docs, {}, out)
+        assert set(docs[0]["classes"]) == {
+            "nebula",
+            "cat-nebulae",
+            "nebula-planetary",
+            "nebula-bipolar",
+        }
+
 
 class FakeReader:
     """An export of a neutron star (1) and an X-ray binary system (2) with
@@ -524,6 +546,7 @@ class FakeReader:
             "families": [{"slug": "classification"}],
             "compact_families": [{"slug": "compact-object"}, {"slug": "x-ray-binary"}],
             "galaxy_families": [],
+            "nebula_families": [],
         }
 
     @staticmethod
@@ -551,6 +574,25 @@ def test_a_compact_object_and_its_system_are_on_their_family_pages(
     assert set(docs[0]["classes"][1:]) == set(compact)
     assert docs[1]["classes"][:2] == ["binary_star", STAR_SYSTEMS_SLUG]
     assert set(docs[1]["classes"][2:]) == set(compact)
+
+
+def test_an_export_without_nebula_families_says_to_rerun_it(tmp_path, monkeypatch):
+    class OldReader(FakeReader):
+        def __init__(self, root):
+            super().__init__(root)
+            del self.metadata["nebula_families"]
+
+    monkeypatch.setattr(extrasolar, "ExportReader", OldReader)
+    root = tmp_path / "v1" / "x"
+    root.mkdir(parents=True)
+    (root / "metadata.json").write_text("{}")
+    docs: list[dict] = [
+        {"id": "x-1", "object": {"type": "neutron_star"}},
+        {"id": "x-2", "object": {"type": "binary_star"}},
+        {"id": "x-3", "object": {"type": "nebula"}},
+    ]
+    with pytest.raises(FileNotFoundError, match="no nebula_families.*only extrasolar"):
+        _add_class_facts(docs, {}, tmp_path)
 
 
 class TestDesignations:

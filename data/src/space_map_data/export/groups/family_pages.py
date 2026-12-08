@@ -1,19 +1,23 @@
-"""What the star family and the planet family group pages share.
+"""What the star, planet, galaxy and nebula family group pages share.
 
-The extrasolar export tags the stars and the planets with families. Each
-family has a page, and the pages of one tree count and list their members
-from the served export.
+The extrasolar export tags the stars, the planets, the galaxies and the
+nebulae with families. Each family has a page, and the pages of one tree
+count and list their members from the served export.
 """
 
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export.groups.stats import GroupExtraStats
+from space_map_data.export.names import ObjectNames
 from space_map_data.export.notable import NotableObject
+from space_map_data.export.objects.stars import StarObject
 from space_map_data.export.wikidata import WikidataEntityCache
 
 
@@ -31,14 +35,15 @@ class FamilyGroups:
 @dataclass(frozen=True)
 class FamilyPages:
     """The pages of one family tree. `published` and `estimated` are the
-    GroupExtraStats fields of the two member counts of a page. `root` is the
-    page above the families without a parent, None when the tree has its
-    root family in `parents`."""
+    GroupExtraStats fields of the two member counts of a page, None for a
+    tree whose pages show their member count alone. `root` is the page above
+    the families without a parent, None when the tree has its root family in
+    `parents`."""
 
     prefix: str
     parents: Mapping[str, tuple[str, ...]]
-    published: str
-    estimated: str
+    published: str | None = None
+    estimated: str | None = None
     root: str | None = None
 
     def slug(self, family: str) -> str:
@@ -71,9 +76,13 @@ class FamilyPages:
         for family, published, estimated in counts:
             slug = self.slug(family)
             out.member_counts[slug] = published + estimated
-            out.extra_stats[slug] = replace(
-                GroupExtraStats(),
-                **{self.published: published, self.estimated: estimated},
+            out.extra_stats[slug] = (
+                replace(
+                    GroupExtraStats(),
+                    **{self.published: published, self.estimated: estimated},
+                )
+                if self.published and self.estimated
+                else GroupExtraStats()
             )
             if published + estimated:
                 for parent in self.parent_slugs(slug):
@@ -102,6 +111,47 @@ def sitelink_rank(
     if found is None or found.entity is None:
         return 0, False
     return found.sitelinks, not set(found.entity["sitelinks"]).isdisjoint(LANGUAGES)
+
+
+def ranked_members(
+    pages: Mapping[int, list[str]],
+    entries: Mapping[int, StarObject],
+    names: ObjectNames,
+    limit: int,
+) -> dict[str, list[NotableObject]]:
+    """The extrasolar objects of `pages` (ID: the pages it is on) whose entry
+    has a Wikipedia article, most sitelinks first, up to `limit` on each
+    page. A page lists what catalogues say."""
+    rank = partial(sitelink_rank, names.entities)
+    with ThreadPoolExecutor(8) as pool:
+        ranks = dict(zip(pages, pool.map(rank, [entries[id_].qid for id_ in pages])))
+    ranked = sorted(
+        (
+            (sitelinks, entries[id_])
+            for id_, (sitelinks, article) in ranks.items()
+            if article
+        ),
+        key=lambda each: (-each[0], each[1].obj_id),
+    )
+    out: dict[str, list[NotableObject]] = defaultdict(list)
+    for sitelinks, entry in ranked:
+        lists = [
+            members for slug in pages[entry.id] if len(members := out[slug]) < limit
+        ]
+        # Names read the item into the shared LRU, so only a listed object gets them.
+        if lists:
+            member = NotableObject(
+                object_id=entry.obj_id,
+                wikidata_qid=entry.qid,
+                names=names.star(entry),
+                diameter_km=None,
+                first_obs=None,
+                extrasolar=True,
+                sitelinks_count=sitelinks,
+            )
+            for members in lists:
+                members.append(member)
+    return dict(out)
 
 
 def object_sitelink_rank(

@@ -23,6 +23,7 @@ from space_map_data.export.extrasolar import (
     population,
     radius,
     render,
+    shapes,
     systems,
     tiles,
 )
@@ -535,7 +536,7 @@ class TestExport:
             ("point-source", render.COLUMNS),
             ("population", tuple(population.COLUMNS)),
             ("extended", tuple(nebulae.COLUMNS)),
-            ("extended", ("id", *nebulae.CITED_COLUMNS)),
+            ("extended", tuple(shapes.READ_COLUMNS)),
             ("metadata", ("id", *population.METADATA_COLUMNS)),
             ("metadata", ("id", *nebulae.METADATA)),
             ("binary-orbit", ("id",)),

@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from space_map_data.constants import body_ages, body_literature
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export.groups.galaxy_family import served_galaxy_families_stamp
+from space_map_data.export.groups.nebula_family import served_nebula_families_stamp
 from space_map_data.export.groups.planet_family import served_planet_families_stamp
 from space_map_data.export.groups.sky_pages import served_sky_pages_stamp
 from space_map_data.export.groups.star_family import served_families_stamp
@@ -165,6 +166,9 @@ def tier_b_fingerprint(
     - `galaxy_families`: the family counts, the galaxy count, the family
       lists, the tier and the Metadata token of the served extrasolar export,
       which the galaxy family pages read.
+    - `nebula_families`: the family counts, the nebula count, the tier and the
+      Extended token of the served extrasolar export, which the nebula family
+      pages read.
     - `planet_families`: the family counts and the planet files, which the
       planet family pages read.
     """
@@ -234,6 +238,7 @@ def tier_b_fingerprint(
         "star_families": served_families_stamp(),
         "planet_families": served_planet_families_stamp(),
         "galaxy_families": served_galaxy_families_stamp(),
+        "nebula_families": served_nebula_families_stamp(),
         "system_pages": served_system_pages_stamp(),
         "sky_pages": served_sky_pages_stamp(),
     }

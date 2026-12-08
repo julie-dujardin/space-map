@@ -2,8 +2,8 @@
 
 Every group type's ``/g/`` slug carries a prefix
 (``const-``/``org-``/``site-``/``country-``/``class-``/``flag-``/``cat-``/
-``bus-``/``comet-family-``/``ft-``/``star-``/``planet-``/``galaxy-``/``sky-``/
-``culture-``), so one entity can have several roles without a slug collision,
+``bus-``/``comet-family-``/``ft-``/``star-``/``planet-``/``galaxy-``/``nebula-``/
+``sky-``/``culture-``), so one entity can have several roles without a slug collision,
 and the type of a slug shows in the slug.
 """
 
@@ -36,6 +36,7 @@ from space_map_data.constants.earth_sats.satellite_models import (
     SATELLITE_BUSES,
 )
 from space_map_data.constants.galaxies import families as galaxy_families
+from space_map_data.constants.nebulae import families as nebula_families
 from space_map_data.constants.nomenclature.feature_types import (
     FEATURE_TYPE_SLUGS,
     FEATURE_TYPES,
@@ -92,6 +93,8 @@ class GroupType(StrEnum):
     PLANET_FAMILY = "planet_family"
     # One page per galaxy family of the extrasolar export with a Wikidata item.
     GALAXY_FAMILY = "galaxy_family"
+    # One page per nebula family of the extrasolar export.
+    NEBULA_FAMILY = "nebula_family"
     # One page per IAU constellation. `CONSTELLATION` is a satellite fleet.
     SKY_CONSTELLATION = "sky_constellation"
     # One page per sky culture of the picker.
@@ -108,6 +111,7 @@ CAPITALIZED_LABEL_TYPES = frozenset(
         GroupType.STAR_FAMILY,
         GroupType.PLANET_FAMILY,
         GroupType.GALAXY_FAMILY,
+        GroupType.NEBULA_FAMILY,
     }
 )
 
@@ -131,6 +135,7 @@ class GroupCategory(StrEnum):
     STAR = "star"  # members are stars of the extrasolar export
     PLANET = "planet"  # members are planets of the extrasolar export
     GALAXY = "galaxy"  # members are galaxies of the extrasolar export
+    NEBULA = "nebula"  # members are nebulae of the extrasolar export
 
 
 __all__ = [
@@ -299,6 +304,15 @@ def _build_groups() -> tuple[Group, ...]:
         )
         for family, qids in galaxy_families.GALAXY_FAMILY_PAGES.items()
     )
+    nebula_family_groups = tuple(
+        Group(
+            slug=f"{nebula_families.FAMILY_SLUG_PREFIX}{family}",
+            type=GroupType.NEBULA_FAMILY,
+            applies_to=GroupCategory.NEBULA,
+            wikidata_qid=qids[0],
+        )
+        for family, qids in nebula_families.NEBULA_FAMILY_PAGES.items()
+    )
     sky_constellations = tuple(
         Group(
             slug=f"{SKY_CONSTELLATION_SLUG_PREFIX}{slug}",
@@ -337,6 +351,7 @@ def _build_groups() -> tuple[Group, ...]:
         + star_families
         + planet_family_groups
         + galaxy_family_groups
+        + nebula_family_groups
         + sky_constellations
         + sky_cultures
     )

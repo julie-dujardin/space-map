@@ -25,7 +25,7 @@ from space_map_data.extrasolar import ids
 from space_map_data.extrasolar.nebulae.shapes import build as shape_build
 from space_map_data.extrasolar.nebulae.shapes import format, sources
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.tables import REDSHIFT_TABLE
+from space_map_data.extrasolar.tables import EXTENDED_TABLE, REDSHIFT_TABLE
 from space_map_data.skycultures.deep_sky import Place
 from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN
 from space_map_data.skycultures.resolve import nebula_ids
@@ -43,7 +43,8 @@ GALAXIES = [
 ]
 HASH_ID = "8"
 NEBULAE = [
-    # 0: a planetary nebula of the Milky Way with a size and a surface brightness.
+    # 0: a bipolar planetary nebula of the Milky Way with a size and a surface
+    # brightness.
     nebula(
         30.0,
         10.0,
@@ -54,9 +55,11 @@ NEBULAE = [
         frew=(-3.0, 50.0, 30.0, 0.2),
         parent=0,
         xids=[("hash", "v163", HASH_ID), ("simbad", "oid", "42")],
-    ),
-    # 1: a remnant with no distance.
-    nebula(40.0, 12.0, None, class_="supernova remnant", axes=(600.0, 600.0)),
+    )
+    | {"morphology": "B"},
+    # 1: a filled-centre remnant with no distance.
+    nebula(40.0, 12.0, None, class_="supernova remnant", axes=(600.0, 600.0))
+    | {"morphology": "filled?"},
     # 2: an H II region of the LMC.
     nebula(
         81.0,
@@ -70,6 +73,9 @@ NEBULAE = [
     nebula(60.0, 25.0, 150.0, class_="dark nebula"),
     # 4: a part of the planetary nebula, with no distance of its own.
     {**nebula(30.01, 10.0, None, class_="planetary nebula"), "_parent": ("nebula", 0)},
+    # 5: a bipolar candidate planetary nebula.
+    nebula(35.0, 15.0, None, class_="planetary nebula")
+    | {"morphology": "B", "status": "candidate"},
 ]
 SHAPE_DISTANCE = 2000.0
 PAPER = "Smith 2020, ApJ 1, 2, doi 10.1/smith"
@@ -253,6 +259,88 @@ def test_a_nebula_cites_each_known_work_once():
     ]
 
 
+class TestFamilies:
+    """A nebula is in the family of its class, of its morphology, and above."""
+
+    @staticmethod
+    def _rows(classes: list, morphologies: list, parents: list | None = None):
+        parents = parents or [None] * len(classes)
+        return pa.table(
+            {
+                "class": pa.array(classes, pa.string()),
+                "morphology": pa.array(morphologies, pa.string()),
+                "parent": pa.array(parents, pa.int64()),
+            }
+        )
+
+    def _families(
+        self, cls: str | None, morphology: str | None = None, parent: int | None = None
+    ) -> set[str]:
+        rows = self._rows([cls], [morphology], [parent])
+        (mask,) = nebulae.family_masks(rows).tolist()
+        return {f for n, f in enumerate(nebulae.FAMILIES) if mask >> n & 1}
+
+    @pytest.mark.parametrize(
+        ("cls", "families"),
+        [
+            ("planetary nebula", {"planetary"}),
+            ("supernova remnant", {"supernova-remnant"}),
+            ("H II region", {"h-ii-region", "diffuse"}),
+            ("reflection nebula", {"reflection", "diffuse"}),
+            ("dark nebula", {"dark", "diffuse"}),
+            ("molecular cloud", {"molecular-cloud"}),
+            ("Herbig-Haro object", {"herbig-haro-object"}),
+            # A bright nebula whose catalogue names no kind.
+            ("nebula", {"diffuse"}),
+            (None, set()),
+        ],
+    )
+    def test_each_class_has_its_family(self, cls, families):
+        assert self._families(cls) == families
+
+    def test_hash_class_b_is_a_bipolar_nebula(self):
+        assert self._families("planetary nebula", "B") == {"bipolar", "planetary"}
+        assert self._families("planetary nebula", "E") == {"planetary"}
+
+    @pytest.mark.parametrize(
+        "morphology", ["filled", "filled?", "composite", "composite?"]
+    )
+    def test_a_filled_or_composite_remnant_is_a_pulsar_wind_nebula(self, morphology):
+        assert self._families("supernova remnant", morphology) == {
+            "pulsar-wind",
+            "supernova-remnant",
+        }
+
+    def test_a_shell_or_another_class_has_no_sub_family(self):
+        assert self._families("supernova remnant", "shell") == {"supernova-remnant"}
+        # Sharpless's forms and HASH's classes name no family of another class.
+        assert self._families("H II region", "B") == {"h-ii-region", "diffuse"}
+        assert self._families("planetary nebula", "filled") == {"planetary"}
+
+    def test_a_part_of_a_nebula_is_in_no_family(self):
+        whole = ids.encode(1, EXTENDED_TABLE, 0)
+        assert self._families("supernova remnant", parent=whole) == set()
+        # A nebula in a galaxy is no part.
+        galaxy = ids.encode(1, REDSHIFT_TABLE, 0)
+        assert self._families("H II region", parent=galaxy) == {
+            "h-ii-region",
+            "diffuse",
+        }
+
+    def test_the_counts_follow_the_bits(self):
+        masks = nebulae.family_masks(
+            self._rows(
+                ["planetary nebula", "planetary nebula", "dark nebula"],
+                ["B", None, None],
+            )
+        )
+        counts = dict(zip(nebulae.FAMILIES, nebulae.family_counts(masks).tolist()))
+        assert counts["planetary"] == 2
+        assert counts["bipolar"] == 1
+        assert counts["diffuse"] == counts["dark"] == 1
+        assert counts["supernova-remnant"] == 0
+
+
 def test_a_nebula_node_keeps_its_own_quota():
     tree = dataclasses.replace(nebulae.MW_TREE, rows_per_node=2)
     # One cell.
@@ -305,6 +393,39 @@ class TestExport:
         whole = reader.row("extended", built.nebulae[0])
         assert whole["parts"] == [built.nebulae[4]]
         assert reader.row("extended", built.nebulae[3])["parts"] is None
+
+    def test_each_nebula_has_its_families_and_the_metadata_counts_them(self, exported):
+        built, reader, _ = exported
+        listed = reader.metadata["nebula_families"]
+        bits = [entry["slug"] for entry in listed]
+        assert bits == list(nebulae.FAMILIES)
+
+        def families(at: int) -> set[str]:
+            mask = reader.row("extended", built.nebulae[at])["nebula_families"]
+            return {f for n, f in enumerate(bits) if mask >> n & 1}
+
+        assert families(0) == {"planetary", "bipolar"}
+        assert families(1) == {"supernova-remnant", "pulsar-wind"}
+        assert families(2) == {"h-ii-region", "diffuse"}
+        assert families(3) == {"dark", "diffuse"}
+        # A part counts in its whole alone.
+        assert families(4) == set()
+        # A candidate is in the families of its class.
+        assert families(5) == {"planetary", "bipolar"}
+        counts = {entry["slug"]: entry for entry in listed}
+        assert counts["planetary"]["published"] == 2
+        assert counts["bipolar"]["published"] == 2
+        assert counts["diffuse"]["published"] == 2
+        assert counts["pulsar-wind"] == {
+            "slug": "pulsar-wind",
+            "wikidata": ["Q1810024"],
+            "parents": ["supernova-remnant"],
+            "published": 1,
+            "estimated": 0,
+        }
+        assert counts["molecular-cloud"]["published"] == 0
+        columns = reader.metadata["tables"]["extended"]["columns"]
+        assert {c["name"]: c["type"] for c in columns}["nebula_families"] == "uint64"
 
     def test_a_nebula_with_no_distance_draws_nowhere(self, exported):
         built, reader, report = exported

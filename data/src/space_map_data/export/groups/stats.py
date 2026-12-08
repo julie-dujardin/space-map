@@ -47,7 +47,7 @@ class GroupExtraStats:
     perihelion_au: float | None = None
     # Sky cultures: the page's text, as {text, distribution, credit}.
     culture_text: dict | None = None
-    # Star and galaxy family pages, and the Stars and Galaxies pages: the
+    # Star, galaxy and nebula family pages, and their category pages: the
     # reuse tier of the extrasolar values that they show.
     distribution: str | None = None
     # Constellation pages: the figure whose URL is the page's own, as
