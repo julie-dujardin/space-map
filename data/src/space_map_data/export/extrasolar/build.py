@@ -31,6 +31,9 @@ the tiles: the Interior rows and the surface values (`surface`), one file for
 each sky region. Then the render rows and the radii of the Metadata rows,
 which the planets read for their hosts, and the render rows of the galaxy
 tree in `gx/`. Then it is removed.
+
+The files of the tables and render trees wait in `Layout.pending`, on local
+disk too, until the token of their table or tree is known (`_publish`).
 """
 
 import fcntl
@@ -42,7 +45,13 @@ import shutil
 import time
 from collections import Counter
 from collections.abc import Callable, Generator
-from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    Future,
+    ProcessPoolExecutor,
+    ThreadPoolExecutor,
+    wait,
+)
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -1493,6 +1502,12 @@ class Layout:
         return self.root / ".build"
 
     @property
+    def pending(self) -> Path:
+        """The files of the tables and trees until their tokens are known
+        (`_publish`), on local disk as `scratch` is."""
+        return self.scratch.with_name(f"{self.scratch.name}-pending")
+
+    @property
     def lock(self) -> Path:
         return self.root / swap.LOCK_FILE
 
@@ -1674,7 +1689,7 @@ def _build_tables(
             "%s: %d tiles from %d split bits", slug, split.level.size, split.bits.size
         )
         split_file = container.write(
-            layout.staging, f"{slug}/{tiles.SPLIT_FILE}", split.payload()
+            layout.pending, f"{slug}/{tiles.SPLIT_FILE}", split.payload()
         )
         units = tiles.units(split)
         metadata = slug == METADATA.slug
@@ -1692,7 +1707,7 @@ def _build_tables(
                 registry,
                 slug,
                 unit,
-                layout.staging,
+                layout.pending,
                 None
                 if previous is None or not metadata
                 else Previous(layout.live, _previous_paths(previous, unit.regions)),
@@ -1804,7 +1819,7 @@ def _build_tree[J](
             tree,
             scratch,
             b,
-            layout.staging,
+            layout.pending,
             group.start,
             tuple(nodes[i] for i in group),
         )
@@ -1820,20 +1835,44 @@ def _build_tree[J](
     return TreeResult(tree, nodes, files, counts)
 
 
-def _patch_job(job: tuple[Path, str, list[Written]]) -> int:
-    root, token, files = job
-    for item in files:
-        container.patch_token(root, item, token)
-    return len(files)
+# Threads that write the files to staging, each mostly waiting on the NAS.
+PUBLISH_THREADS = 32
+PUBLISH_CHUNK = 500
 
 
-def _patch(root: Path, groups: dict[str, list[Written]], workers: int) -> dict:
+def _publish(
+    pending: Path, staging: Path, groups: dict[str, list[Written]]
+) -> dict[str, str]:
+    """Write the files of each group from `pending` to `staging` with the
+    group's token in them, and remove `pending`. Returns the tokens."""
     tokens = {name: container.token_of(files) for name, files in groups.items()}
-    jobs = []
-    for name, files in groups.items():
-        for at in range(0, len(files), 5000):
-            jobs.append((root, tokens[name], files[at : at + 5000]))
-    _run(workers, _patch_job, jobs, "tokens")
+    chunks = [
+        (tokens[name], files[at : at + PUBLISH_CHUNK])
+        for name, files in groups.items()
+        for at in range(0, len(files), PUBLISH_CHUNK)
+    ]
+    for parent in sorted(
+        {Path(item.path).parent for files in groups.values() for item in files}
+    ):
+        (staging / parent).mkdir(parents=True, exist_ok=True)
+
+    def place(chunk: tuple[str, list[Written]]) -> None:
+        token, files = chunk
+        for item in files:
+            container.place(pending, staging, item, token)
+
+    started = time.monotonic()
+    step = max(1, len(chunks) // 10)
+    with ThreadPoolExecutor(PUBLISH_THREADS) as pool:
+        for done, _ in enumerate(pool.map(place, chunks), 1):
+            if done % step == 0 or done == len(chunks):
+                logger.info(
+                    "tokens: %d of %d, %.0f s",
+                    done,
+                    len(chunks),
+                    time.monotonic() - started,
+                )
+    shutil.rmtree(pending)
     return tokens
 
 
@@ -2158,7 +2197,9 @@ def _export(
     registry: Registry, layout: Layout, workers: int, cultures_dir: Path | None
 ) -> Built:
     """Build into staging, check, and swap. Removes staging on a failure."""
-    swap.recover(layout.live, layout.old, (layout.staging, layout.scratch))
+    swap.recover(
+        layout.live, layout.old, (layout.staging, layout.scratch, layout.pending)
+    )
     stale = skycultures.check(registry, cultures_dir or skycultures.CULTURES_DIR)
     if stale is not None:
         raise ExportRefused(stale)
@@ -2309,7 +2350,7 @@ def _export(
         groups[galaxy_tree.TREE.name] = galaxies.files
         for result in nebula_trees:
             groups[result.tree.name] = result.files
-        tokens = _patch(layout.staging, groups, workers)
+        tokens = _publish(layout.pending, layout.staging, groups)
         tokens[shapes.SECTION] = shape_files.entry["token"]
         if cultures is not None:
             tokens[skycultures.TABLE] = cultures.entry["token"]
@@ -2346,7 +2387,7 @@ def _export(
         )
         swap.swap(layout.live, layout.staging, layout.old)
     except BaseException:
-        for path in (layout.staging, layout.scratch):
+        for path in (layout.staging, layout.scratch, layout.pending):
             if path.exists():
                 shutil.rmtree(path)
         raise

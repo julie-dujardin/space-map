@@ -1035,7 +1035,7 @@ class TestChecks:
             export_extrasolar(built.root, out, workers=1)
         assert _files(out / "v1" / "x") == served
         assert sorted(p.name for p in (out / "v1").iterdir()) == ["x"]
-        assert not (out / ".build").exists()
+        assert sorted(p.name for p in out.iterdir()) == [".lock", "v1"]
 
     def test_a_stopped_swap_is_undone(self, tmp_path, out):
         built = write_registry(tmp_path / "reg", random_stars(30, seed=8))
@@ -1157,12 +1157,25 @@ class TestScratch:
         return seen
 
     def test_the_served_root_has_its_scratch_on_local_disk(
-        self, tmp_path, out, local, used
+        self, tmp_path, out, local, used, monkeypatch
     ):
+        # The node files wait there for their token too.
+        outs = []
+        real = render.build_batch
+
+        def build_batch(job):
+            outs.append(job.out)
+            return real(job)
+
+        monkeypatch.setattr(render, "build_batch", build_batch)
         built = write_registry(tmp_path / "reg", random_stars(10))
         export_extrasolar(built.root, out, workers=1)
         assert used and all(path == local for path, _ in used)
-        assert not local.exists()
+        assert outs and all(path == tmp_path / "local-pending" for path in outs)
+        assert sorted(p.name for p in tmp_path.iterdir()) == [
+            "reg",
+            "space-map-extrasolar",
+        ]
         assert sorted(p.name for p in out.iterdir()) == [".lock", "v1"]
 
     def test_another_root_keeps_its_scratch_beside_the_export(

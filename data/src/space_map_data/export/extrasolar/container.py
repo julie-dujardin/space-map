@@ -410,7 +410,7 @@ class Written:
     digest: bytes
     rows: int
     size: int
-    # CRC-32 and length of the zero-token payload, for `patch_token`. A file
+    # CRC-32 and length of the zero-token payload, to write the token in. A file
     # that takes no patch, such as a JSON file, leaves them 0.
     crc: int = 0
     length: int = 0
@@ -443,24 +443,42 @@ def token_of(files: list[Written]) -> str:
     return digest.hexdigest()[:TOKEN_SIZE]
 
 
-def patch_token(root: Path, item: Written, token: str) -> None:
-    """Write `token` into the file `item` under `root`.
+def _crc_with(item: Written, token: bytes) -> bytes:
+    """The gzip CRC of `item` with `token` in its payload.
 
-    CRC-32 is affine, so the new CRC is the zero-token one xor the CRC of the
-    change xor the CRC of zeros of the same length. It starts from the
-    zero-token CRC that `write` kept, so the file is never read: a read-write
-    open over NFS reads the whole file back.
+    CRC-32 is affine, so it is the zero-token CRC that `write` kept xor the
+    CRC of the change xor the CRC of zeros of the same length.
     """
-    new = token.encode()
     tail = bytes(item.length - TOKEN_AT - TOKEN_SIZE)
-    change = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT) + new))
+    change = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT) + token))
     zeros = zlib.crc32(tail, zlib.crc32(bytes(TOKEN_AT + TOKEN_SIZE)))
+    return struct.pack("<I", item.crc ^ change ^ zeros)
+
+
+def patch_token(root: Path, item: Written, token: str) -> None:
+    """Write `token` into the file `item` under `root`, which is never read: a
+    read-write open over NFS reads the whole file back."""
+    new = token.encode()
     handle = os.open(root / item.path, os.O_WRONLY)
     try:
         os.pwrite(handle, new, TOKEN_IN_FILE)
-        os.pwrite(handle, struct.pack("<I", item.crc ^ change ^ zeros), item.size - 8)
+        os.pwrite(handle, _crc_with(item, new), item.size - 8)
     finally:
         os.close(handle)
+
+
+def place(pending: Path, root: Path, item: Written, token: str) -> None:
+    """Write the file `item` of `pending` to `root` with `token` in it. The
+    directory it goes in must exist.
+
+    A file patched in place on the NAS costs a read of its cold ZFS records
+    there, so the files wait on local disk until their token is known.
+    """
+    data = bytearray((pending / item.path).read_bytes())
+    new = token.encode()
+    data[TOKEN_IN_FILE : TOKEN_IN_FILE + TOKEN_SIZE] = new
+    data[-8:-4] = _crc_with(item, new)
+    (root / item.path).write_bytes(data)
 
 
 # Reading

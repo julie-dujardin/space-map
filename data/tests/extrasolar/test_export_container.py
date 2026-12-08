@@ -186,6 +186,20 @@ class TestContainer:
         assert container.read(path).token == "fedcba9876543210"
         assert written.rows == 3
 
+    def test_a_placed_file_is_the_patched_one(self, tmp_path):
+        payload = container.encode(container.KIND_TILE, 3, _sample())
+        written = container.write(tmp_path / "pending", "a/b.bin.gz", payload)
+        (tmp_path / "out" / "a").mkdir(parents=True)
+        container.place(
+            tmp_path / "pending", tmp_path / "out", written, "0123456789abcdef"
+        )
+        container.patch_token(tmp_path / "pending", written, "0123456789abcdef")
+        placed = (tmp_path / "out" / "a" / "b.bin.gz").read_bytes()
+        assert placed == (tmp_path / "pending" / "a" / "b.bin.gz").read_bytes()
+        assert placed == container.gzip_payload(
+            payload[:8] + b"0123456789abcdef" + payload[24:]
+        )
+
     def test_token_ignores_order_and_follows_bytes(self, tmp_path):
         one = container.write(tmp_path, "x", container.encode(1, 0, []))
         two = container.write(tmp_path, "y", container.encode(2, 0, []))
