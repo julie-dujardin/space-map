@@ -6,8 +6,14 @@ import type { PanoramaBodySummary } from '#lib/fetch/panoramas.ts';
 
 export interface AboutFigures {
 	generatedAt: string;
-	/** Objects of the solar system, without the surface features. */
+	/** Every object but the surface features and barycentres. */
 	objects: number;
+	galaxyGroups: number;
+	galaxies: number;
+	starClusters: number;
+	stars: number;
+	starSystems: number;
+	/** The solar system's and the exoplanets. */
 	planets: number;
 	dwarfPlanets: number;
 	/** Moons of planets, dwarf planets and small bodies. */
@@ -28,9 +34,8 @@ export interface AboutFigures {
 	panoramas: number;
 }
 
-/** The planets are the 8 of the planet kind that SPICE positions; the others
- *  are exoplanets. */
-const NAIF = 'naif';
+/** Kinds that are not objects of their own. */
+const NOT_OBJECTS = new Set(['surface_feature', 'barycenter']);
 
 const PLANET_ID = /^naif-[1-8]99$/;
 const MOON_ID = /^naif-[1-9]\d\d$/;
@@ -52,15 +57,20 @@ function fromSourceInAll(data: AboutData, key: string): number {
 }
 
 export function aboutFigures(data: AboutData, panoramas: PanoramaBodySummary[]): AboutFigures {
-	const planets = fromSource(kindOf(data, 'planet'), NAIF);
-	const solar = ['dwarf_planet', 'moon', 'asteroid', 'comet', 'satellite', 'probe', 'debris'];
 	const worlds = data.systems.flatMap((system) => system.worlds).map((world) => world.id);
 	const texturedMoons = worlds.filter((id) => MOON_ID.test(id) && !id.endsWith('99')).length;
 	const texturedPlanets = worlds.filter((id) => PLANET_ID.test(id)).length;
 	return {
 		generatedAt: data.generated_at,
-		objects: planets + solar.reduce((sum, id) => sum + count(data, id), 0),
-		planets,
+		objects: data.objects
+			.filter((kind) => !NOT_OBJECTS.has(kind.id))
+			.reduce((sum, kind) => sum + kind.count, 0),
+		galaxyGroups: count(data, 'galaxy_group'),
+		galaxies: count(data, 'galaxy'),
+		starClusters: count(data, 'star_cluster'),
+		stars: count(data, 'star'),
+		starSystems: count(data, 'star_system'),
+		planets: count(data, 'planet'),
 		dwarfPlanets: count(data, 'dwarf_planet'),
 		moons: count(data, 'moon'),
 		asteroids: count(data, 'asteroid'),

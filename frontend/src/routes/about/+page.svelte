@@ -7,15 +7,19 @@
 	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import { groupHref } from '#lib/state/page-href.ts';
 	import { categoryLabel } from '#lib/format/group.ts';
+	import TourVideo from '../../components/about/TourVideo.svelte';
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
 		CAT_DEBRIS,
 		CAT_DWARF_PLANETS,
+		CAT_GALAXIES,
 		CAT_MOONS,
 		CAT_PLANETS,
 		CAT_RING_SYSTEMS,
 		CAT_SPACECRAFT,
+		CAT_STAR_SYSTEMS,
+		CAT_STARS,
 		CAT_STRUCTURE_ACTIVITY,
 		CAT_SURFACE_FEATURES
 	} from '#lib/fetch/groups/registry.ts';
@@ -42,15 +46,78 @@
 	const SEP = ', ';
 	const SOURCES: {
 		type: string;
-		category: string;
+		/** Left out for a kind that has no page. */
+		category?: string;
 		count: (f: AboutFigures) => number;
 		links: [string, string][];
 	}[] = [
 		{
+			type: 'Galaxy groups and clusters',
+			count: (f) => f.galaxyGroups,
+			links: [
+				['Tempel et al. 2017', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/602/A100'],
+				['eROSITA eRASS1', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/685/A106'],
+				['Cosmicflows-4', 'https://edd.ifa.hawaii.edu/'],
+				['Tully 2015', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171']
+			]
+		},
+		{
+			type: 'Galaxies',
+			category: CAT_GALAXIES,
+			count: (f) => f.galaxies,
+			links: [
+				['DESI DR1', 'https://data.desi.lbl.gov/doc/releases/dr1/'],
+				['SDSS DR17', 'https://www.sdss4.org/dr17/spectro/'],
+				['NED Local Volume Sample (NASA/IPAC)', 'https://ned.ipac.caltech.edu/NED::LVS/'],
+				['HECATE', 'https://hecate.ia.forth.gr/'],
+				['Cosmicflows-4', 'https://edd.ifa.hawaii.edu/']
+			]
+		},
+		{
+			type: 'Star clusters',
+			count: (f) => f.starClusters,
+			links: [
+				['Unified Cluster Catalogue', 'https://ucc.ar'],
+				['Hunt & Reffert 2024', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/686/A42'],
+				['Bica et al. 2008', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/389/678'],
+				['MOCAdb', 'https://mocadb.ca']
+			]
+		},
+		{
+			type: 'Stars',
+			category: CAT_STARS,
+			count: (f) => f.stars,
+			links: [
+				['Gaia DR4 (ESA)', 'https://www.cosmos.esa.int/web/gaia/dr4'],
+				['Hipparcos (ESA)', 'https://www.cosmos.esa.int/web/hipparcos'],
+				['SIMBAD (CDS)', 'https://simbad.cds.unistra.fr/simbad/'],
+				['APOGEE DR17 (SDSS)', 'https://www.sdss4.org/dr17/irspec/'],
+				['LAMOST DR10', 'https://www.lamost.org/dr10/']
+			]
+		},
+		{
+			type: 'Star systems',
+			category: CAT_STAR_SYSTEMS,
+			count: (f) => f.starSystems,
+			links: [
+				['Gaia DR4 (ESA)', 'https://www.cosmos.esa.int/web/gaia/dr4'],
+				['Washington Double Star Catalog', 'http://www.astro.gsu.edu/wds/'],
+				['Multiple Star Catalogue', 'https://www.ctio.noirlab.edu/~atokovin/stars/']
+			]
+		},
+		{
 			type: 'Planets',
 			category: CAT_PLANETS,
 			count: (f) => f.planets,
-			links: [['NASA SPICE kernels (NAIF)', 'https://naif.jpl.nasa.gov/naif/']]
+			links: [
+				['NASA SPICE kernels (NAIF)', 'https://naif.jpl.nasa.gov/naif/'],
+				['NASA Exoplanet Archive', 'https://exoplanetarchive.ipac.caltech.edu/'],
+				['Exoplanet.eu', 'https://exoplanet.eu/'],
+				[
+					'Open Exoplanet Catalogue',
+					'https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue'
+				]
+			]
 		},
 		{
 			type: 'Dwarf planets',
@@ -140,15 +207,16 @@
 	<div
 		lang="en"
 		dir="ltr"
-		class="max-w-prose text-sm leading-relaxed text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border [&_a]:underline-offset-2 [&_a:hover]:decoration-current [&_h2]:mt-10 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_h3]:text-foreground [&_li]:mt-1.5 [&_p]:mt-3 [&_ul]:list-disc [&_ul]:ps-5"
+		class="text-sm leading-relaxed [&>:not(figure)]:max-w-prose text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border [&_a]:underline-offset-2 [&_a:hover]:decoration-current [&_h2]:mt-10 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_h3]:text-foreground [&_li]:mt-1.5 [&_p]:mt-3 [&_ul]:list-disc [&_ul]:ps-5"
 	>
 		<p class="text-base text-foreground">
-			Space Map is a real-time, real-scale, fully continuous map of the solar system, mapping {@render num(
-				figures.value?.objects
-			)} objects and {@render num(figures.value?.surfaceFeatures)} surface features as of {@render num(
-				asOf
-			)}.
+			Space Map is a real-time, real-scale, fully continuous map of the solar system & milky way,
+			mapping {@render num(figures.value?.objects)} objects and {@render num(
+				figures.value?.surfaceFeatures
+			)} surface features as of {@render num(asOf)}.
 		</p>
+
+		<TourVideo />
 
 		<h2>Features</h2>
 		<p>
@@ -167,7 +235,9 @@
 				{#each SOURCES as row (row.type)}
 					<tr class="border-b border-border/50 align-baseline">
 						<td class="py-1.5 pe-4 text-foreground"
-							><a href={groupHref(row.category, categoryLabel(row.category))}>{row.type}</a></td
+							>{#if row.category}<a href={groupHref(row.category, categoryLabel(row.category))}
+									>{row.type}</a
+								>{:else}{row.type}{/if}</td
 						>
 						<td class="py-1.5 pe-4 text-end tabular-nums"
 							>{@render num(figures.value && row.count(figures.value))}</td
