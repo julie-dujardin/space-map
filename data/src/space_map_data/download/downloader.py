@@ -36,6 +36,17 @@ class DownloadSkipped(Exception):
     """A provider has work left and did none. The runner records it as skipped."""
 
 
+def transient_wait(response: httpx.Response, default: float) -> float | None:
+    """Seconds to wait before a retry if the status is transient, else None.
+
+    Transient: 408, 429 and 5xx. A numeric Retry-After header sets the wait.
+    """
+    if response.status_code not in (408, 429) and response.status_code < 500:
+        return None
+    header = response.headers.get("retry-after", "")
+    return float(header) if header.isdigit() else default
+
+
 def require_inputs(paths: Iterable[Path]) -> None:
     for path in paths:
         if not path.exists():
