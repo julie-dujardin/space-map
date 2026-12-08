@@ -1401,6 +1401,7 @@ class TestMassRange:
         donor, compact = found.held.to_pylist()
         assert compact["mass"] == pytest.approx(7.55)
         assert (donor["assumed"], compact["assumed"]) == ([], ["mass"])
+        assert {"source": "literature", "reference": "p"} in compact["references"]
 
 
 class TestInputs:

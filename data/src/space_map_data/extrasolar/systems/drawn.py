@@ -1654,9 +1654,12 @@ class Drawer:
                 and values["mass_source"] == entry["source"]
             )
             values["assumed"] = ["mass"] if ranged else []
-            cited = {"source": LITERATURE, "reference": paper}
-            if paper and cited not in values["references"]:
-                values["references"].append(cited)
+            # The middle of a range cites the paper of the range.
+            range_paper = binary.facts.get("compact_mass_reference") if ranged else None
+            for work in (paper, range_paper):
+                cited = {"source": LITERATURE, "reference": work}
+                if work and cited not in values["references"]:
+                    values["references"].append(cited)
             if basis is not None:
                 self.counts[f"black holes, {basis}"] += 1
             for name, value in values.items():
