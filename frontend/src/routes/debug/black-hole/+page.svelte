@@ -166,6 +166,10 @@
 	let systemNote = $state('');
 	// log2 of the factor on the sky's light: the star map is dim next to a test grid.
 	let skyGain = $state(num('gain', 0));
+	// Stops on the tone mapping's exposure, which the app holds at 0. It scales
+	// the whole frame after the bloom; the disk is not on the physical
+	// exposure's path, so the app's auto-exposure would not move it.
+	let exposureEv = $state(num('ev', 0));
 	// A table the link names, else the device's (`onMount`).
 	const askedFormat = FORMATS.find((f) => f === initial.get('fmt'));
 	let format = $state<DeflectionFormat>(askedFormat ?? DEFLECTION_FORMAT);
@@ -529,6 +533,10 @@
 		scene.backgroundIntensity = 2 ** skyGain;
 	}
 
+	function applyExposure(): void {
+		renderer.toneMappingExposure = 2 ** exposureEv;
+	}
+
 	function applyFormat(): void {
 		quad.mesh.material.uniforms.uDeflection.value = deflectionTexture(format);
 		system?.setFormat(format);
@@ -707,6 +715,7 @@
 		p.set('sky', sky);
 		p.set('fmt', format);
 		p.set('gain', round(skyGain));
+		if (exposureEv) p.set('ev', round(exposureEv));
 		if (sky === 'system') {
 			p.set('ph', round(phase));
 			if (behind) p.set('off', round(offLine));
@@ -777,7 +786,7 @@
 		renderer.setPixelRatio(pixelRatio);
 		renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 		renderer.toneMapping = ACESFilmicToneMapping;
-		renderer.toneMappingExposure = 1.0;
+		applyExposure();
 
 		scene = new Scene();
 		scene.backgroundRotation.setFromQuaternion(SKYBOX_BASE_ROTATION);
@@ -977,18 +986,15 @@
 				<span class="val">{fov.toPrecision(3)}°</span>
 
 				<span class="lbl">Distance</span>
-				<span></span>
-				<span class="val">{lengthLabel(r * rsKm)}</span>
+				<span class="val wide">{lengthLabel(r * rsKm)}</span>
 
 				<span class="lbl" title="Angle from the hole's centre to the edge of its shadow"
 					>Shadow</span
 				>
-				<span></span>
-				<span class="val">{shadowDeg.toPrecision(4)}°</span>
+				<span class="val wide">{shadowDeg.toPrecision(4)}°</span>
 
 				<span class="lbl" title="Half-angle the quad covers about the hole">Quad</span>
-				<span></span>
-				<span class="val"
+				<span class="val wide"
 					>{cover >= Math.PI ? 'full screen' : `±${(cover / DEG).toPrecision(3)}°`}</span
 				>
 			</div>
@@ -1007,30 +1013,27 @@
 				<span class="val">{(10 ** massExp).toPrecision(2)} M☉</span>
 
 				<span class="lbl">r_s</span>
-				<span></span>
-				<span class="val">{lengthLabel(rsKm)}</span>
+				<span class="val wide">{lengthLabel(rsKm)}</span>
 			</div>
 
 			<div class="section"><span>Disk</span></div>
 			<div class="grid">
 				<span class="lbl">Disk</span>
-				<select bind:value={diskName} onchange={pickDisk}>
+				<select class="wide" bind:value={diskName} onchange={pickDisk}>
 					<option value="">none</option>
 					{#each Object.entries(DISK_FIXTURES) as [name, entry] (name)}
 						<option value={name}>{entry.label}</option>
 					{/each}
 				</select>
-				<span></span>
 				{#if diskName}
 					<span class="lbl" title="Quiescent: one cold temperature. Bright: a steady thin disk"
 						>State</span
 					>
-					<select bind:value={diskState}>
+					<select class="wide" bind:value={diskState}>
 						{#each DISK_STATES as name (name)}
 							<option value={name}>{name}</option>
 						{/each}
 					</select>
-					<span></span>
 
 					<span class="lbl" title="Angle from the direction of the Sun to the spin axis"
 						>Inclination</span
@@ -1077,22 +1080,20 @@
 					<span class="val">M {diskMag.toFixed(1)}</span>
 
 					<span class="lbl" title="The render tier's count of the disk's images">Images</span>
-					<label
+					<label class="wide"
 						><input
 							type="checkbox"
 							checked={diskOrders === 2}
 							onchange={(e) => (diskOrders = e.currentTarget.checked ? 2 : 1)}
 						/> around the hole</label
 					>
-					<span></span>
 
 					<span class="lbl" title="Put the camera at an angle from the disk's spin axis">View</span>
-					<div class="actions">
+					<div class="wide actions">
 						{#each [10, 50, 80, 89] as tilt (tilt)}
 							<button type="button" onclick={() => viewDisk(tilt)}>{tilt}°</button>
 						{/each}
 					</div>
-					<span></span>
 				{/if}
 			</div>
 			{#if diskName}<p class="hint">Test data. {diskReadout}</p>{/if}
@@ -1100,14 +1101,13 @@
 			<div class="section"><span>Render</span></div>
 			<div class="grid">
 				<span class="lbl">Sky</span>
-				<select bind:value={sky} onchange={applySky}>
+				<select class="wide" bind:value={sky} onchange={applySky}>
 					<option value="cube">skybox cube</option>
 					<option value="grid">grid</option>
 					<option value="stars">star points</option>
 					<option value="glow">Milky Way glow</option>
 					<option value="system">star system (test data)</option>
 				</select>
-				<span></span>
 
 				{#if sky === 'system'}
 					<span class="lbl" title="Where the companion is on its orbit, from periastron">Phase</span
@@ -1118,16 +1118,16 @@
 					<span class="lbl" title="Keep the camera on the line through the hole and the companion"
 						>Camera</span
 					>
-					<label><input type="checkbox" bind:checked={behind} /> companion behind the hole</label>
-					<span></span>
+					<label class="wide"
+						><input type="checkbox" bind:checked={behind} /> companion behind the hole</label
+					>
 
 					<span class="lbl" title="The same line from the companion's side: it is before the hole"
 						>Side</span
 					>
-					<label
+					<label class="wide"
 						><input type="checkbox" bind:checked={front} disabled={!behind} /> companion in front</label
 					>
-					<span></span>
 
 					<span
 						class="lbl"
@@ -1147,44 +1147,37 @@
 					<span class="lbl" title="A disc before or behind the hole, to show the depth order"
 						>Marker</span
 					>
-					<select bind:value={marker}>
+					<select class="wide" bind:value={marker}>
 						{#each MARKERS as m (m)}
 							<option value={m}>{m}</option>
 						{/each}
 					</select>
-					<span></span>
 
 					<span class="lbl" title="The render tier's switch for the secondary images">Images</span>
-					<label><input type="checkbox" bind:checked={secondImages} /> second</label>
-					<span></span>
+					<label class="wide"><input type="checkbox" bind:checked={secondImages} /> second</label>
 				{/if}
 
 				{#if sky === 'glow'}
 					<span class="lbl" title="The glow of the render tier in the gt parameter">Glow</span>
-					<span></span>
-					<span class="val">{glowTier}: {glowState}</span>
+					<span class="val wide">{glowTier}: {glowState}</span>
 
 					<span class="lbl" title="Off: the glow as the app draws it with no hole">Glow lens</span>
-					<label><input type="checkbox" bind:checked={glowLens} /> lensed</label>
-					<span></span>
+					<label class="wide"><input type="checkbox" bind:checked={glowLens} /> lensed</label>
 				{/if}
 
 				{#if pointSky}
 					<span class="lbl" title="Stars the starfield draws now">Stars</span>
-					<span></span>
-					<span class="val">{starStats}</span>
+					<span class="val wide">{starStats}</span>
 
 					<span class="lbl" title="Off: the stars as the app draws them with no hole">Lens</span>
-					<label
+					<label class="wide"
 						><input type="checkbox" bind:checked={starLens} onchange={applyStarLens} /> lensed</label
 					>
-					<span></span>
 
 					<span class="lbl" title="The render tier's switch for the secondary images">Images</span>
-					<label
+					<label class="wide"
 						><input type="checkbox" bind:checked={secondImages} onchange={applyStarLens} /> second</label
 					>
-					<span></span>
 				{/if}
 
 				<span class="lbl" title="Factor on the skybox cube's light">Sky gain</span>
@@ -1199,13 +1192,27 @@
 				/>
 				<span class="val">×{(2 ** skyGain).toPrecision(2)}</span>
 
+				<span
+					class="lbl"
+					title="Stops on the tone mapping's exposure, over the whole frame after the bloom"
+					>Exposure</span
+				>
+				<input
+					type="range"
+					min="-16"
+					max="8"
+					step="0.1"
+					bind:value={exposureEv}
+					oninput={applyExposure}
+				/>
+				<span class="val">{exposureEv > 0 ? '+' : ''}{exposureEv.toFixed(1)} EV</span>
+
 				<span class="lbl" title="How the deflection table is stored on the GPU">Table</span>
-				<select bind:value={format} onchange={applyFormat}>
+				<select class="wide" bind:value={format} onchange={applyFormat}>
 					{#each FORMATS as f (f)}
 						<option value={f} disabled={f === 'r32f' && !floatLinear}>{f}</option>
 					{/each}
 				</select>
-				<span></span>
 			</div>
 			{#if skyNote}<p class="hint">{skyNote}</p>{/if}
 			{#if sky === 'system'}<p class="hint">Gaia BH1, test data. {systemNote}</p>{/if}
@@ -1220,52 +1227,43 @@
 			{#if check}
 				<div class="grid">
 					<span class="lbl" title="Pixels compared, off the photon ring">Pixels</span>
-					<span></span>
-					<span class="val">{check.compared}</span>
+					<span class="val wide">{check.compared}</span>
 
 					<span class="lbl" title="Shader and geodesic agree on captured or not">Shadow</span>
-					<span></span>
-					<span class="val">{(check.fateAgreement * 100).toFixed(2)}%</span>
+					<span class="val wide">{(check.fateAgreement * 100).toFixed(2)}%</span>
 
 					<span class="lbl" title="Angle between the shader's far direction and the geodesic's"
 						>Median</span
 					>
-					<span></span>
-					<span class="val">{(check.median * 1e3).toPrecision(2)} mrad</span>
+					<span class="val wide">{(check.median * 1e3).toPrecision(2)} mrad</span>
 
 					<span class="lbl">99%</span>
-					<span></span>
-					<span class="val">{(check.p99 * 1e3).toPrecision(2)} mrad</span>
+					<span class="val wide">{(check.p99 * 1e3).toPrecision(2)} mrad</span>
 
 					<span class="lbl">Max</span>
-					<span></span>
-					<span class="val">{(check.max * 1e3).toPrecision(2)} mrad</span>
+					<span class="val wide">{(check.max * 1e3).toPrecision(2)} mrad</span>
 
 					<span class="lbl" title="Pixels within 1e-3 of the critical ray, and their largest error"
 						>Ring</span
 					>
-					<span></span>
-					<span class="val">{check.ring} · {(check.ringMax * 1e3).toPrecision(2)} mrad</span>
+					<span class="val wide">{check.ring} · {(check.ringMax * 1e3).toPrecision(2)} mrad</span>
 
 					<span class="lbl" title="Pixels outside the quad, and the largest bend they miss"
 						>Outside</span
 					>
-					<span></span>
-					<span class="val"
+					<span class="val wide"
 						>{check.uncovered} · {(check.uncoveredMaxBend * 1e3).toPrecision(2)} mrad</span
 					>
 
 					<span class="lbl" title="Escaping pixels with no finite direction">Invalid</span>
-					<span></span>
-					<span class="val">{check.invalid}</span>
+					<span class="val wide">{check.invalid}</span>
 
 					<span
 						class="lbl"
 						title="bhPointLens on the GPU against pointLens, largest relative difference"
 						>Point lens</span
 					>
-					<span></span>
-					<span class="val">{pointLensError?.toExponential(1)}</span>
+					<span class="val wide">{pointLensError?.toExponential(1)}</span>
 				</div>
 			{/if}
 
@@ -1284,8 +1282,7 @@
 							title="Pixels on the disk in shader and geodesic · in one only · in the ring band · that the quad misses"
 							>{k ? 'Around' : 'Direct'}</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{image.compared} · {image.edge} · {image.ring} · {image.uncovered}</span
 						>
 
@@ -1294,8 +1291,7 @@
 							title="Error of the radius, as pixels of 1 mrad on the screen: median · 99% · max"
 							>radius</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{(image.radius.median * 1e3).toPrecision(2)} · {(image.radius.p99 * 1e3).toPrecision(
 								2
 							)} · {(image.radius.max * 1e3).toPrecision(2)} px</span
@@ -1304,8 +1300,7 @@
 						<span class="lbl" title="Relative error of the radius: median · 99% · max"
 							>relative</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{image.radiusRelative.median.toExponential(1)} · {image.radiusRelative.p99.toExponential(
 								1
 							)} · {image.radiusRelative.max.toExponential(1)}</span
@@ -1316,8 +1311,7 @@
 							title="Error of the angle about the hole, as pixels of 1 mrad on the screen: median · max"
 							>azimuth</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{(image.azimuth.median * 1e3).toPrecision(2)} · {(
 								image.azimuth.max * 1e3
 							).toPrecision(2)} px</span
@@ -1326,8 +1320,7 @@
 						<span class="lbl" title="Relative error of the shift of the light: median · 99% · max"
 							>shift</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{image.shift.median.toExponential(1)} · {image.shift.p99.toExponential(1)} · {image.shift.max.toExponential(
 								1
 							)}</span
@@ -1350,15 +1343,13 @@
 						<span class="lbl" title="Pixels compared · in the ring band · that the draw leaves out"
 							>Pixels</span
 						>
-						<span></span>
-						<span class="val">{lensed.compared} · {lensed.ring} · {lensed.uncovered}</span>
+						<span class="val wide">{lensed.compared} · {lensed.ring} · {lensed.uncovered}</span>
 
 						<span
 							class="lbl"
 							title="Screen value of the plain glow along the geodesic: median · max">Level</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{lensed.level.median.toPrecision(2)} · {lensed.level.max.toPrecision(2)}</span
 						>
 
@@ -1367,8 +1358,7 @@
 							title="Largest channel difference from the plain glow along the geodesic: median · 99% · max"
 							>Error</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{lensed.error.median.toExponential(1)} · {lensed.error.p99.toExponential(1)} · {lensed.error.max.toExponential(
 								1
 							)}</span
@@ -1380,8 +1370,7 @@
 								title="The all-sky map against the frame's target, in the view: median · 99% · max"
 								>Map</span
 							>
-							<span></span>
-							<span class="val"
+							<span class="val wide"
 								>{lensed.sources.median.toExponential(1)} · {lensed.sources.p99.toExponential(1)} ·
 								{lensed.sources.max.toExponential(1)}</span
 							>
@@ -1393,16 +1382,14 @@
 						title="Largest change of the frame from the lensed glow: anywhere · at the box's edge · outside it"
 						>Frame</span
 					>
-					<span></span>
-					<span class="val"
+					<span class="val wide"
 						>{frames.changed.toExponential(1)} · {frames.edge.toExponential(1)} · {frames.outside.toExponential(
 							1
 						)}</span
 					>
 
 					<span class="lbl" title="Largest value inside the shadow">Shadow</span>
-					<span></span>
-					<span class="val">{frames.shadow.toExponential(1)}</span>
+					<span class="val wide">{frames.shadow.toExponential(1)}</span>
 				</div>
 			{/if}
 
@@ -1418,22 +1405,19 @@
 					<span class="lbl" title="Share of the image table in the lens, and the blueshift factor"
 						>Table · g</span
 					>
-					<span></span>
-					<span class="val">{starCheck.table.toFixed(2)} · {starCheck.g.toPrecision(5)}</span>
+					<span class="val wide">{starCheck.table.toFixed(2)} · {starCheck.g.toPrecision(5)}</span>
 					{#each [['Primary', starCheck.primary], ['Secondary', starCheck.secondary]] as const as [name, image] (name)}
 						<span class="lbl" title="Stars compared · stars with no image in the shader"
 							>{name}</span
 						>
-						<span></span>
-						<span class="val">{image.stars} · {image.missing}</span>
+						<span class="val wide">{image.stars} · {image.missing}</span>
 
 						<span
 							class="lbl"
 							title="Angle from the shader's image to the reference's: median · 99% · max"
 							>direction</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{(image.direction.median * 1e3).toPrecision(2)} · {(
 								image.direction.p99 * 1e3
 							).toPrecision(2)} · {(image.direction.max * 1e3).toPrecision(2)} mrad</span
@@ -1442,8 +1426,7 @@
 						<span class="lbl" title="Relative error of the magnification: median · 99% · max"
 							>flux</span
 						>
-						<span></span>
-						<span class="val"
+						<span class="val wide"
 							>{image.flux.median.toExponential(1)} · {image.flux.p99.toExponential(1)} · {image.flux.max.toExponential(
 								1
 							)}</span
@@ -1454,8 +1437,7 @@
 						title="Error of a star's own direction in the shader, with no lens: median · max"
 						>Star place</span
 					>
-					<span></span>
-					<span class="val"
+					<span class="val wide"
 						>{(starCheck.source.median * 1e3).toPrecision(2)} · {(
 							starCheck.source.max * 1e3
 						).toPrecision(2)} mrad</span
@@ -1464,30 +1446,26 @@
 					<span class="lbl" title="Relative error of the blueshift's flux factor: median · max"
 						>Blueshift</span
 					>
-					<span></span>
-					<span class="val"
+					<span class="val wide"
 						>{starCheck.shift.median.toExponential(1)} · {starCheck.shift.max.toExponential(
 							1
 						)}</span
 					>
 
 					<span class="lbl" title="Largest channel error of the colour seen">Colour</span>
-					<span></span>
-					<span class="val">{starCheck.colour.toExponential(1)}</span>
+					<span class="val wide">{starCheck.colour.toExponential(1)}</span>
 
 					<span class="lbl" title="Largest flux factor of a checked star: lens and blueshift"
 						>Brightest</span
 					>
-					<span></span>
-					<span class="val">×{starCheck.brightest.toPrecision(3)}</span>
+					<span class="val wide">×{starCheck.brightest.toPrecision(3)}</span>
 
 					<span
 						class="lbl"
 						title="Stars no farther than the hole · the largest shift and flux change that the shader gives one"
 						>In front</span
 					>
-					<span></span>
-					<span class="val"
+					<span class="val wide"
 						>{starCheck.front.stars} · {(starCheck.front.shift * 1e3).toPrecision(2)} mrad · {starCheck.front.flux.toExponential(
 							1
 						)}</span
@@ -1498,16 +1476,14 @@
 						title="Checked stars of the lensed nodes with an image in the view · pixels that those nodes light in a 512 px target"
 						>Drawn</span
 					>
-					<span></span>
-					<span class="val">{starCheck.drawn.inView} · {starCheck.drawn.pixels}</span>
+					<span class="val wide">{starCheck.drawn.inView} · {starCheck.drawn.pixels}</span>
 
 					<span
 						class="lbl"
 						title="Nodes on the plain program · the largest shift and flux change that the reference has for their stars"
 						>Unlensed</span
 					>
-					<span></span>
-					<span class="val"
+					<span class="val wide"
 						>{starCheck.unlensed.nodes} · {(starCheck.unlensed.shift / starCheck.pixel).toPrecision(
 							2
 						)} px · {starCheck.unlensed.flux.toExponential(1)}</span
@@ -1587,6 +1563,8 @@
 		border-radius: 6px;
 		padding: 3px 6px;
 		font: inherit;
+		width: 100%;
+		text-overflow: ellipsis;
 	}
 	.hint {
 		color: #9aa1ad;
@@ -1636,11 +1614,17 @@
 		background: #2b313a;
 		color: #e7e9ee;
 	}
+	/* Label, control, value. The label and value columns have the same least
+	   width in every section, so the sliders line up from one to the next. */
 	.grid {
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: minmax(11ch, max-content) minmax(0, 1fr) minmax(10ch, auto);
 		gap: 6px 10px;
 		align-items: center;
+	}
+	/* A cell that takes the control's column and the value's. */
+	.wide {
+		grid-column: 2 / -1;
 	}
 	.lbl {
 		color: #9aa1ad;
@@ -1648,8 +1632,10 @@
 	.val {
 		text-align: end;
 		font-variant-numeric: tabular-nums;
-		min-width: 56px;
 		white-space: nowrap;
+	}
+	.val.wide {
+		white-space: normal;
 	}
 	input[type='range'] {
 		width: 100%;
