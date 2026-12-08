@@ -13,7 +13,6 @@ import {
 	Vector3,
 	type WebGLRenderer
 } from 'three';
-import { ObjectType } from '#lib/types/objects.ts';
 import { galaxyRecord } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
 import {
 	andromedaRecord,
@@ -22,6 +21,10 @@ import {
 } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { pointSourceRecord } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import { EXTENDED_SLUG, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import { kmToScene } from '#lib/math/units.ts';
+import { ObjectType, discRadiusKm } from '#lib/types/objects.ts';
+import { BH1_HOLE, gaiaBh1Lookup } from '../black-hole/__fixtures__/gaia-bh1';
+import { holeRsKm } from '../black-hole/hole';
 import { makeStarBody } from '../focus/star-focus';
 import type { BodyObjects } from '../types';
 import type { ContextManager } from '../state/context-manager.svelte';
@@ -107,7 +110,7 @@ function scene(objectType: ObjectType, starPoint = false) {
 			const pos = bo.body.position!;
 			pos[0] = offset[0];
 			pos[1] = offset[1];
-			pos[2] = -500 / radiusPx + offset[2];
+			pos[2] = (-500 * bo.radiusScene) / radiusPx + offset[2];
 			fades.beginFrame(dtMs);
 			focused = focusedId;
 			updateBodyVisibility(
@@ -152,6 +155,24 @@ describe('the halo of an extrasolar object', () => {
 	it('does not show on a nebula, which its own label marks', () => {
 		const nebula = { ...pointSourceRecord([]), home: EXTENDED_SLUG };
 		expect(focused(nebula).visible).toBe(false);
+	});
+});
+
+describe('the halo of a black hole', () => {
+	it('goes once its Schwarzschild radius spans the halo', async () => {
+		const found = await gaiaBh1Lookup().live(BH1_HOLE);
+		if (found.kind !== 'live') throw new Error('no hole in the fixture');
+		const hole = makeStarBody(found.record, null);
+		const { bo, frame } = scene(ObjectType.EXTRASOLAR);
+		bo.mesh = null;
+		Object.assign(bo.body, { data: { ...hole.data, id: 'body' }, extrasolar: hole.extrasolar });
+		bo.radiusScene = kmToScene(discRadiusKm(bo.body));
+		expect(bo.radiusScene).toBe(kmToScene(holeRsKm(found.record)!));
+		frame(15.9, 100);
+		expect(bo.haloShare).toBe(1);
+		frame(16.1, 100);
+		expect(bo.haloShare).toBe(0);
+		expect(bo.label!.visible).toBe(true);
 	});
 });
 

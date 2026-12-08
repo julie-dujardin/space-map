@@ -13,9 +13,9 @@ import { starDiscLuminance } from '#lib/scene/exposure/units.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import {
 	ObjectType,
+	discRadiusKm,
 	effectiveRadiusKm,
 	isAsteroid,
-	isDiscless,
 	isNaturalBody,
 	type PositionedBody
 } from '#lib/types/objects.ts';
@@ -89,7 +89,7 @@ export function buildMajorBodies(
 			body.data.orbitalSource === OrbitalSource.SPICE_PROBE;
 		const color = resolveBodyColor(body.data);
 		const radiusKnown = Number.isFinite(body.data.radiusKm) && body.data.radiusKm > 0;
-		const radius = isDiscless(body.data) ? 0 : kmToScene(effectiveRadiusKm(body.data));
+		const radius = kmToScene(discRadiusKm(body));
 		const isStar = t === ObjectType.STAR;
 		// No measured size → halo only, no fallback sphere (model-bearing types
 		// use the overlay instead, so an unknown radius there is expected).

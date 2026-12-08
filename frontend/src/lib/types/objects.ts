@@ -442,6 +442,14 @@ export function isDiscless(data: Pick<BodyData, 'radiusKm' | 'objectType' | 'map
 	return t === ObjectType.EXTRASOLAR && !radiusKnown;
 }
 
+/** Radius in km of the disc that takes over from the body's halo on screen: a
+ *  black hole's Schwarzschild radius, 0 for any other discless body. */
+export function discRadiusKm(body: PositionedBody): number {
+	const rsKm = body.extrasolar?.holeRsKm;
+	if (rsKm) return rsKm;
+	return isDiscless(body.data) ? 0 : effectiveRadiusKm(body.data);
+}
+
 /** Returns true for any asteroid subtype. */
 export function isAsteroid(type: ObjectType): boolean {
 	return type >= ObjectType.ASTEROID && type <= ObjectType.ASTEROID_TNO;
