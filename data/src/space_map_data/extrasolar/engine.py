@@ -407,7 +407,7 @@ def _merge_table(table: TableDef, rows_of: dict[str, pa.Table]) -> pa.Table | No
         if not has.any():
             continue
         if not has.all():
-            rows = rows.filter(pa.array(has))
+            rows = rows.select([KEY, *fed]).filter(pa.array(has))
         columns = {
             "id": rows[KEY],
             SOURCE_COLUMN: pa.array([name] * rows.num_rows, pa.string()),
@@ -3443,12 +3443,24 @@ class IngestRun:
         }, alone
 
     def _merge_tables(self, rows_of: dict[str, pa.Table]) -> dict[str, pa.Table]:
-        """Each table's rows of `region`, merged by source order, by kept key."""
+        """Each table's rows of `region`, merged by source order, by kept key.
+
+        Each column leaves `rows_of` once the last table that reads it is
+        merged, so the rows and the tables are not held whole together.
+        """
+        last = {
+            f.name: table.slug for table in self.all_tables for f in table.group_fields
+        }
         merged: dict[str, pa.Table] = {}
         for table in self.all_tables:
             found = _merge_table(table, rows_of)
             if found is not None:
                 merged[table.slug] = found
+            done = {name for name, slug in last.items() if slug == table.slug}
+            for name, rows in rows_of.items():
+                rows_of[name] = rows.drop_columns(
+                    [c for c in rows.column_names if c in done]
+                )
         return merged
 
     def _build_region(
@@ -3472,13 +3484,13 @@ class IngestRun:
         rows_of = self._region_rows(region)
         rows_of, unreferenced = self._without_unreferenced(rows_of)
         counts["unreferenced"] = unreferenced.size
-        merged = self._merge_tables(rows_of)
         wanted = {name for e in self.extensions for name in e.sources}
         extension_rows = {
             name: rows.select(["catalogue_id", KEY])
             for name, rows in rows_of.items()
             if name in wanted
         }
+        merged = self._merge_tables(rows_of)
         del rows_of
         with_data = np.unique(
             np.concatenate(
@@ -3526,12 +3538,13 @@ class IngestRun:
             for name, rows in extension_rows.items()
         }
 
+        # Each table is held once: merged, then with its IDs.
         out: dict[str, pa.Table] = {}
-        for slug, rows in merged.items():
+        for slug in list(merged):
+            rows = merged.pop(slug)
             ids = to_ids(rows["id"].to_numpy())
-            out[slug] = rows.set_column(0, "id", pa.array(ids)).filter(
-                pa.array(ids > 0)
-            )
+            rows = rows.set_column(0, "id", pa.array(ids))
+            out[slug] = rows if (ids > 0).all() else rows.filter(pa.array(ids > 0))
         live_ids = np.unique(
             np.concatenate(
                 [np.zeros(0, np.int64)]
@@ -3610,7 +3623,7 @@ class IngestRun:
             xid_records,
         )
         for table in self.all_tables:
-            rows = out.get(table.slug)
+            rows = out.pop(table.slug, None)
             if rows is not None and rows.num_rows:
                 path = region_file(self._table_dir(table), region)
                 rows = _with_computed(table, rows)

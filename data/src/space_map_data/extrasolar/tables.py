@@ -2500,13 +2500,14 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
         return pa.schema(
             [f for f in table.schema if f.name not in {c.name for c in table.computed}]
         ).empty_table()
+    # `rows` stays in its order: only the column values picked are taken,
+    # which spares a sorted copy of every column.
     ids = rows["id"].to_numpy()
     order = np.lexsort((ids, ids & CELL_MASK))
-    rows = rows.take(order)
     ids = ids[order]
     starts = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
     group_of_row = np.repeat(np.arange(starts.size), np.diff(np.r_[starts, ids.size]))
-    sources = rows[SOURCE_COLUMN].combine_chunks()
+    sources = rows[SOURCE_COLUMN].take(order).combine_chunks()
 
     columns: dict[str, pa.Array] = {}
     any_value = np.zeros(starts.size, bool)
@@ -2517,18 +2518,19 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
             rank[pc.equal(sources, name).to_numpy(zero_copy_only=False)] = position
         for demotion in group.demoted:
             matches = pc.and_(
-                pc.equal(sources, demotion.source), demotion.matches(rows)
+                pc.equal(sources, demotion.source), demotion.matches(rows).take(order)
             ).fill_null(False)
             rank[matches.to_numpy(zero_copy_only=False)] = group.sources.index(
                 demotion.place
             )
         has = np.zeros(rows.num_rows, bool)
         for name in group.names:
-            has |= rows[name].is_valid().to_numpy(zero_copy_only=False)
+            has |= rows[name].is_valid().to_numpy(zero_copy_only=False)[order]
         has &= rank < last
         if group.generic:
             generic = pc.is_in(
-                rows[group.names[0]], value_set=pa.array(sorted(group.generic))
+                rows[group.names[0]].take(order),
+                value_set=pa.array(sorted(group.generic)),
             ).fill_null(False)
             rank += len(group.sources) * generic.to_numpy(zero_copy_only=False)
         # In each ID, a source of last resort loses; then the smallest
@@ -2536,7 +2538,9 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
         keys = [np.where(has, rank, last)]
         if group.best_by is not None:
             best_by = (
-                rows[group.best_by].cast(pa.float64()).to_numpy(zero_copy_only=False)
+                rows[group.best_by]
+                .cast(pa.float64())
+                .to_numpy(zero_copy_only=False)[order]
             )
             keys.append(np.where(has & ~np.isnan(best_by), best_by, np.inf))
         resort = pc.is_in(sources, value_set=pa.array(group.last_resort, pa.string()))
@@ -2548,7 +2552,9 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
         any_value |= chosen
         mask = pa.array(~chosen)
         for field in group.columns:
-            values = rows[field.name].take(pick).combine_chunks().cast(field.type)
+            values = (
+                rows[field.name].take(order[pick]).combine_chunks().cast(field.type)
+            )
             columns[field.name] = pc.if_else(
                 mask, pa.nulls(starts.size, field.type), values
             )
@@ -2558,5 +2564,8 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
 
     keep = np.flatnonzero(any_value)
     out = {"id": pa.array(ids[starts][keep], pa.int64())}
-    out.update({name: array.take(keep) for name, array in columns.items()})
+    # Popped one by one, so a column is not held twice for long.
+    for name in list(columns):
+        array = columns.pop(name)
+        out[name] = array if keep.size == starts.size else array.take(keep)
     return pa.table(out)
