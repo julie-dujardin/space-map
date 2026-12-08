@@ -4,6 +4,7 @@
 import {
 	CAT_ASTRONOMICAL_OBJECTS,
 	CAT_CONSTELLATIONS,
+	CAT_NEBULAE,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_STAR_SYSTEMS,
 	CAT_STARS,
@@ -127,6 +128,7 @@ const BY_SLUG: Record<string, Partial<CategoryConfig>> = {
 	[CAT_ASTEROIDS]: { smallBody: true, sphereLineup: true, crossRefs: true },
 	[CAT_COMETS]: { smallBody: true, sphereLineup: true, crossRefs: true },
 	[CAT_CONSTELLATIONS]: { crossRefs: true },
+	[CAT_NEBULAE]: { crossRefs: true },
 	[CAT_SATELLITES]: { crossRefs: true },
 	[CAT_DEBRIS]: { crossRefs: true },
 	[CAT_PROBES]: { crossRefs: true },

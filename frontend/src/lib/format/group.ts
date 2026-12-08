@@ -13,6 +13,7 @@ import {
 	CAT_PLANETS,
 	CAT_STARS,
 	CAT_CONSTELLATIONS,
+	CAT_NEBULAE,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_STAR_SYSTEMS,
 	CAT_PROBES,
@@ -58,6 +59,7 @@ const GROUP_TYPE_NAME: Record<GroupType, { one: () => string; many: () => string
 	star_family: { one: m.group_type_star_family, many: m.group_type_plural_star_family },
 	planet_family: { one: m.group_type_planet_family, many: m.group_type_plural_planet_family },
 	galaxy_family: { one: m.group_type_galaxy_family, many: m.group_type_plural_galaxy_family },
+	nebula_family: { one: m.group_type_nebula_family, many: m.group_type_plural_nebula_family },
 	sky_constellation: { one: m.star_constellation, many: m.group_type_plural_sky_constellation },
 	sky_culture: { one: m.layers_sky_culture, many: m.group_type_plural_sky_culture }
 };
@@ -125,6 +127,7 @@ const CATEGORY_NAME: Record<string, () => string> = {
 	[CAT_PLANETARY_SYSTEMS]: m.category_name_planetary_systems,
 	[CAT_CONSTELLATIONS]: m.layers_constellations,
 	[COMPACT_OBJECTS]: m.category_name_compact_objects,
+	[CAT_NEBULAE]: m.category_name_nebulae,
 	[CAT_PLANETS]: m.category_name_planets,
 	[CAT_DWARF_PLANETS]: m.category_name_dwarf_planets,
 	[CAT_MOONS]: m.category_name_moons,
@@ -164,9 +167,8 @@ export function groupNameMessage(slug: string): string | undefined {
 	return messages[`group_name_${slug}`]?.();
 }
 
-/** A star, planet or galaxy family's name, or the slug before the export
- *  writes it. The parent of a top family is the Stars, the Planets or the
- *  Galaxies category. */
+/** A family's name, or the slug before the export writes it. The parent of a
+ *  top family is its category page. */
 export function familyLabel(slug: string): string {
 	if (isCategoryPage(slug)) return categoryLabel(slug);
 	return groupNameMessage(slug) ?? slug;

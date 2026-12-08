@@ -69,6 +69,24 @@ const METHODS: Record<string, () => string> = {
 	host: m.nebula_method_host
 };
 
+/** The catalogues' morphologies in words: HASH's main classes of a
+ *  planetary nebula, Green's radio structures of a remnant and Sharpless's
+ *  forms of an H II region. */
+const MORPHOLOGIES: Record<string, () => string> = {
+	B: m.nebula_morphology_bipolar,
+	E: m.nebula_morphology_elliptical,
+	R: m.nebula_morphology_round,
+	A: m.nebula_morphology_asymmetric,
+	I: m.nebula_morphology_irregular,
+	S: m.nebula_morphology_quasi_stellar,
+	shell: m.nebula_morphology_shell,
+	composite: m.nebula_morphology_composite,
+	filled: m.nebula_morphology_filled_centre,
+	circular: m.nebula_morphology_circular,
+	elliptical: m.nebula_morphology_elliptical,
+	irregular: m.nebula_morphology_irregular
+};
+
 /** The names of linked objects, by ID. */
 export type LinkedNames = ReadonlyMap<number, string>;
 
@@ -77,6 +95,15 @@ export type LinkedNames = ReadonlyMap<number, string>;
 export function methodLabel(method: string | null): string | null {
 	if (!method) return null;
 	return METHODS[method]?.() ?? ltrIsolate(method);
+}
+
+/** A morphology in words, where Green marks an uncertain one with `?`; the
+ *  catalogue's own words for one the export added after this client. */
+export function morphologyLabel(value: string): string {
+	const sure = value.replace(/\?$/, '');
+	const word = MORPHOLOGIES[sure]?.();
+	if (!word) return ltrIsolate(value);
+	return sure === value ? word : m.nebula_morphology_uncertain({ morphology: word });
 }
 
 /** Both axes of an angle on the sky in the unit of the larger one. */
@@ -201,7 +228,7 @@ export function nebulaSections(
 								status === 'candidate' ? m.nebula_status_candidate() : m.nebula_status_confirmed()
 						}
 					: null,
-				cited(m.galaxy_row_morphology(), row.morphology, ltrIsolate),
+				cited(m.galaxy_row_morphology(), row.morphology, morphologyLabel),
 				cited(m.nebula_row_brightness_class(), row.brightnessClass, ltrIsolate),
 				cited(m.nebula_row_opacity_class(), row.opacityClass, formatNumber),
 				row.localBubbleWall?.value

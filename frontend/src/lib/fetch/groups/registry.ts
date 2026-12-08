@@ -24,6 +24,7 @@ export type GroupType =
 	| 'star_family'
 	| 'planet_family'
 	| 'galaxy_family'
+	| 'nebula_family'
 	| 'sky_constellation'
 	| 'sky_culture';
 
@@ -37,7 +38,8 @@ export type GroupCategory =
 	| 'surface_feature'
 	| 'star'
 	| 'planet'
-	| 'galaxy';
+	| 'galaxy'
+	| 'nebula';
 
 /** Mirrors ``CONSTELLATION_SLUG_PREFIX`` in
  *  ``data/constants/earth_sats/constellations.py``. */
@@ -73,6 +75,9 @@ export const PLANET_FAMILY_SLUG_PREFIX = 'planet-';
 /** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/galaxies/families.py``. */
 export const GALAXY_FAMILY_SLUG_PREFIX = 'galaxy-';
 
+/** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/nebulae/families.py``. */
+export const NEBULA_FAMILY_SLUG_PREFIX = 'nebula-';
+
 /** Mirrors ``SKY_CONSTELLATION_SLUG_PREFIX`` in
  *  ``data/constants/stars/constellations.py``. */
 export const SKY_CONSTELLATION_SLUG_PREFIX = 'sky-';
@@ -90,10 +95,11 @@ export function figureKey(slug: string, figure: string): string {
 const FAMILY_SLUG_PREFIXES = [
 	STAR_FAMILY_SLUG_PREFIX,
 	PLANET_FAMILY_SLUG_PREFIX,
-	GALAXY_FAMILY_SLUG_PREFIX
+	GALAXY_FAMILY_SLUG_PREFIX,
+	NEBULA_FAMILY_SLUG_PREFIX
 ];
 
-/** A star, planet or galaxy family page. */
+/** A star, planet, galaxy or nebula family page. */
 export function isFamilySlug(slug: string): boolean {
 	return FAMILY_SLUG_PREFIXES.some((prefix) => slug.startsWith(prefix));
 }
@@ -108,6 +114,7 @@ export const CAT_GALAXIES = `${CATEGORY_SLUG_PREFIX}galaxies`;
 export const CAT_STAR_SYSTEMS = `${CATEGORY_SLUG_PREFIX}star-systems`;
 export const CAT_PLANETARY_SYSTEMS = `${CATEGORY_SLUG_PREFIX}planetary-systems`;
 export const CAT_CONSTELLATIONS = `${CATEGORY_SLUG_PREFIX}constellations`;
+export const CAT_NEBULAE = `${CATEGORY_SLUG_PREFIX}nebulae`;
 export const CAT_PLANETS = `${CATEGORY_SLUG_PREFIX}planets`;
 export const CAT_DWARF_PLANETS = `${CATEGORY_SLUG_PREFIX}dwarf-planets`;
 export const CAT_MOONS = `${CATEGORY_SLUG_PREFIX}moons`;

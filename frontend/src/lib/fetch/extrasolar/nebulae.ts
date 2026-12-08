@@ -68,6 +68,8 @@ export interface NebulaRow {
 	illuminatingStar: number | null;
 	ionisingCluster: number | null;
 	parts: number[];
+	/** Bit n is entry n of `nebula_families` in `metadata.json`. */
+	families: bigint;
 	shape: { file: string; kind: string; reference: string | null } | null;
 	/** The works that the references name, by bibcode. A bibcode with none
 	 *  names no work that the export knows. */
@@ -173,6 +175,7 @@ export function nebulaRow(record: ExtrasolarRecord): NebulaRow | null {
 		illuminatingStar: row.number('illuminating_star'),
 		ionisingCluster: row.number('ionising_cluster'),
 		parts: ids(row, 'parts'),
+		families: row.bigint('nebula_families') ?? 0n,
 		shape: shapeFile
 			? {
 					file: shapeFile,

@@ -98,6 +98,16 @@ describe('familyLinks', () => {
 		]);
 	});
 
+	it('links a nebula to its most specific nebula- page', () => {
+		const tree = [
+			family('planetary', [], 10),
+			family('bipolar', ['planetary'], 3),
+			family('supernova-remnant', [], 5)
+		];
+		const links = familyLinks('nebula_family', familiesOf(0b011n, tree), [], tree);
+		expect(links).toEqual([{ type: 'nebula_family', slug: 'nebula-bipolar', estimated: false }]);
+	});
+
 	it('gives nothing without the tree', () => {
 		const old = FAMILIES.map((entry) => ({ ...entry, parents: undefined }));
 		expect(familyLinks('star_family', ['classification', 'giant'], [], old)).toEqual([]);

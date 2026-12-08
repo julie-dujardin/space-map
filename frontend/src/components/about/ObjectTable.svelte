@@ -20,6 +20,7 @@
 		CAT_DWARF_PLANETS,
 		CAT_GALAXIES,
 		CAT_MOONS,
+		CAT_NEBULAE,
 		CAT_PLANETS,
 		CAT_PROBES,
 		CAT_RING_SYSTEMS,
@@ -52,14 +53,14 @@
 		surface_feature: CAT_SURFACE_FEATURES,
 		satellite: CAT_SATELLITES,
 		probe: CAT_PROBES,
-		debris: CAT_DEBRIS
+		debris: CAT_DEBRIS,
+		nebula: CAT_NEBULAE
 	};
 
 	const NAMES: Record<string, () => string> = {
 		galaxy: m.about_data_kind_galaxies,
 		star_cluster: m.about_data_kind_star_clusters,
 		galaxy_group: m.about_data_kind_galaxy_groups,
-		nebula: m.about_data_kind_nebulae,
 		star: () => ucfirst(m.search_cat_star()),
 		star_system: m.about_data_kind_star_systems,
 		barycenter: () => ucfirst(m.search_cat_barycenter())

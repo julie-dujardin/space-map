@@ -5,6 +5,7 @@ import {
 	CAT_CONSTELLATIONS,
 	CAT_DEBRIS,
 	CAT_GALAXIES,
+	CAT_NEBULAE,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_PROBES,
 	CAT_SATELLITES,
@@ -57,6 +58,7 @@ export const COLLECTION_SECTIONS: readonly {
 	},
 	{ category: CAT_STARS, types: ['star_family'] },
 	{ category: CAT_GALAXIES, types: ['galaxy_family'] },
+	{ category: CAT_NEBULAE, types: ['nebula_family'] },
 	{ category: CAT_CONSTELLATIONS, types: ['sky_culture', 'sky_constellation'] },
 	{ category: CAT_SURFACE_FEATURES, types: ['feature_type'] },
 	{

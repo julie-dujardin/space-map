@@ -11,16 +11,18 @@
 	}
 	let { link, class: className }: Props = $props();
 
-	const ESTIMATED: Record<FamilyType, () => string> = {
+	// No estimate puts a nebula in a family.
+	const ESTIMATED: Partial<Record<FamilyType, () => string>> = {
 		star_family: m.crossref_star_family_estimated,
 		planet_family: m.crossref_planet_family_estimated,
 		galaxy_family: m.crossref_galaxy_family_estimated
 	};
+	let estimated = $derived(link.estimated ? ESTIMATED[link.type] : undefined);
 </script>
 
 <GroupTile
 	slug={link.slug}
 	name={familyLabel(link.slug)}
-	label={link.estimated ? ESTIMATED[link.type]() : groupTypeLabel(link.type, link.slug)}
+	label={estimated ? estimated() : groupTypeLabel(link.type, link.slug)}
 	class={className}
 />

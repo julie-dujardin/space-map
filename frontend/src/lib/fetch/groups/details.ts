@@ -116,9 +116,9 @@ export interface GlobalGroupData {
 	/** Earth-orbiter groups only: the `cat-` slug the breadcrumb climbs to.
 	 *  `applies_to` can't say — satellites and debris share it. */
 	parent_category?: string;
-	/** Star, planet and galaxy families only: the families that contain this
-	 *  one. The breadcrumb climbs to the first. A top family names `cat-stars`,
-	 *  `cat-planets` or `cat-galaxies` here. */
+	/** Star, planet, galaxy and nebula families only: the families that
+	 *  contain this one. The breadcrumb climbs to the first. A top family names
+	 *  `cat-stars`, `cat-planets`, `cat-galaxies` or `cat-nebulae` here. */
 	parent_families?: string[];
 	/** Star family pages: the root family of the page's tree, `classification`
 	 *  or `compact-object`. */

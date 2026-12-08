@@ -8,6 +8,7 @@
 		CAT_DWARF_PLANETS,
 		CAT_GALAXIES,
 		CAT_MOONS,
+		CAT_NEBULAE,
 		CAT_PLANETARY_SYSTEMS,
 		CAT_STAR_SYSTEMS,
 		CAT_SATELLITE_SYSTEMS,
@@ -39,7 +40,8 @@
 	// spacecraft collections link to each other. A page outside the Solar System
 	// in the breadcrumb links to it here. Stars links to the remnants of stars,
 	// which have a tree of their own, and to the planetary systems of stars.
-	// Galaxies also links the galaxy that holds the Sun.
+	// Constellations links what the sky's constellations hold. Galaxies also
+	// links the galaxy that holds the Sun.
 	const SIBLINGS: Record<string, string[]> = {
 		[CAT_PLANETS]: [CAT_DWARF_PLANETS, CAT_MOONS],
 		[CAT_DWARF_PLANETS]: [CAT_PLANETS, CAT_ASTEROIDS],
@@ -54,7 +56,8 @@
 		[CAT_STAR_SYSTEMS]: [CAT_STARS, CAT_PLANETARY_SYSTEMS],
 		[CAT_PLANETARY_SYSTEMS]: [CAT_PLANETS, CAT_STAR_SYSTEMS],
 		[CAT_GALAXIES]: [CAT_CONSTELLATIONS],
-		[CAT_CONSTELLATIONS]: [CAT_STARS, CAT_GALAXIES],
+		[CAT_CONSTELLATIONS]: [CAT_STARS, CAT_STAR_SYSTEMS, CAT_GALAXIES, CAT_NEBULAE],
+		[CAT_NEBULAE]: [CAT_STARS, CAT_CONSTELLATIONS],
 		[CAT_SATELLITES]: [CAT_DEBRIS, CAT_PROBES],
 		[CAT_DEBRIS]: [CAT_SATELLITES, CAT_PROBES],
 		[CAT_PROBES]: [CAT_SATELLITES, CAT_DEBRIS]

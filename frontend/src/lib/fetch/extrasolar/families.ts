@@ -1,10 +1,11 @@
 /**
- * The families that a star's, a planet's or a galaxy's page links to, from
- * the family trees of `metadata.json`.
+ * The families that a star's, a planet's, a galaxy's or a nebula's page links
+ * to, from the family trees of `metadata.json`.
  */
 
 import {
 	GALAXY_FAMILY_SLUG_PREFIX,
+	NEBULA_FAMILY_SLUG_PREFIX,
 	PLANET_FAMILY_SLUG_PREFIX,
 	STAR_FAMILY_SLUG_PREFIX,
 	type GroupIndex
@@ -12,17 +13,18 @@ import {
 import type { ExtrasolarFamily, ExtrasolarMetadata } from './files';
 import type { MetadataRow } from './lookup';
 
-export type FamilyType = 'star_family' | 'planet_family' | 'galaxy_family';
+export type FamilyType = 'star_family' | 'planet_family' | 'galaxy_family' | 'nebula_family';
 
 const SLUG_PREFIX: Record<FamilyType, string> = {
 	star_family: STAR_FAMILY_SLUG_PREFIX,
 	planet_family: PLANET_FAMILY_SLUG_PREFIX,
-	galaxy_family: GALAXY_FAMILY_SLUG_PREFIX
+	galaxy_family: GALAXY_FAMILY_SLUG_PREFIX,
+	nebula_family: NEBULA_FAMILY_SLUG_PREFIX
 };
 
 export interface FamilyLink {
 	type: FamilyType;
-	/** The family's page: `star-`, `planet-` or `galaxy-<family>`. */
+	/** The family's page: `star-`, `planet-`, `galaxy-` or `nebula-<family>`. */
 	slug: string;
 	/** True when only an estimate puts the object in it. */
 	estimated: boolean;
@@ -33,7 +35,7 @@ function rarestFirst(members: (slug: string) => number): (a: string, b: string) 
 	return (a, b) => members(a) - members(b) || a.localeCompare(b);
 }
 
-/** The families whose bits the star or galaxy mask `mask` sets. */
+/** The families whose bits the star, galaxy or nebula mask `mask` sets. */
 export function familiesOf(mask: bigint, families: readonly ExtrasolarFamily[]): string[] {
 	return families.filter((_, n) => (mask >> BigInt(n)) & 1n).map((family) => family.slug);
 }

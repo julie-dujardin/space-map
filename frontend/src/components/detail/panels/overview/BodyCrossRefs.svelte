@@ -20,6 +20,7 @@
 	} from '#lib/fetch/extrasolar/families.ts';
 	import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
 	import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+	import { isNebula, nebulaRow } from '#lib/fetch/extrasolar/nebulae.ts';
 	import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 	import { isStarSystem } from '#lib/fetch/extrasolar/systems.ts';
 	import { CAT_SOLAR_SYSTEM, STAR_FAMILY_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
@@ -93,9 +94,9 @@
 	// primary and the moon list rather than the barycenter's own (empty) pages.
 	let system = $derived(planetarySystem.isSystemPage ? planetarySystem.system : null);
 
-	// A star's, a planet's or a galaxy's most specific families. Two tiles at
-	// most, as three in a row look uneven. A system's category or the Sun's
-	// Solar System tile takes one of them.
+	// The most specific families of a star, a planet, a galaxy or a nebula. Two
+	// tiles at most, as three in a row look uneven. A system's category or the
+	// Sun's Solar System tile takes one of them.
 	let sunLinks = $derived(
 		(isStarBody ? (data?.global?.star_families ?? []) : []).slice(0, 1).map(
 			(family): FamilyLink => ({
@@ -107,6 +108,7 @@
 	);
 	let familyTiles = $state.raw<FamilyLink[]>([]);
 	$effect(() => {
+		const nebula = star && isNebula(star) ? nebulaRow(star) : null;
 		// A node is in no star family, but it can be in a compact family.
 		const row =
 			star && isStarSystem(star)
@@ -115,27 +117,32 @@
 		const galaxy = star !== null && isGalaxy(star);
 		const record = planet;
 		familyTiles = [];
-		const linksOf = row
-			? galaxy
-				? (meta: ExtrasolarMetadata | null) => {
-						const families = meta?.galaxy_families ?? [];
-						return familyLinks(
-							'galaxy_family',
-							familiesOf(row.galaxyFamilies, families),
-							familiesOf(row.galaxyFamiliesEstimated, families),
-							families
-						);
-					}
-				: (meta: ExtrasolarMetadata | null) => starFamilyLinks(row, meta)
-			: record
-				? (meta: ExtrasolarMetadata | null) =>
-						familyLinks(
-							'planet_family',
-							record.families,
-							record.families_estimated,
-							meta?.planets?.families ?? []
-						)
-				: null;
+		const linksOf = nebula
+			? (meta: ExtrasolarMetadata | null) => {
+					const families = meta?.nebula_families ?? [];
+					return familyLinks('nebula_family', familiesOf(nebula.families, families), [], families);
+				}
+			: row
+				? galaxy
+					? (meta: ExtrasolarMetadata | null) => {
+							const families = meta?.galaxy_families ?? [];
+							return familyLinks(
+								'galaxy_family',
+								familiesOf(row.galaxyFamilies, families),
+								familiesOf(row.galaxyFamiliesEstimated, families),
+								families
+							);
+						}
+					: (meta: ExtrasolarMetadata | null) => starFamilyLinks(row, meta)
+				: record
+					? (meta: ExtrasolarMetadata | null) =>
+							familyLinks(
+								'planet_family',
+								record.families,
+								record.families_estimated,
+								meta?.planets?.families ?? []
+							)
+					: null;
 		if (!linksOf) return;
 		let current = true;
 		untrack(fetchExtrasolarMetadata).then(

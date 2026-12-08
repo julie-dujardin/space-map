@@ -14,7 +14,9 @@ import {
 	CAT_CONSTELLATIONS,
 	CAT_DEBRIS,
 	CAT_DWARF_PLANETS,
+	CAT_GALAXIES,
 	CAT_MOONS,
+	CAT_NEBULAE,
 	CAT_PLANETS,
 	CAT_PROBES,
 	CAT_RING_SYSTEMS,
@@ -210,6 +212,51 @@ describe('parentCrumb: planet families', () => {
 	});
 });
 
+describe('parentCrumb: nebula families', () => {
+	// The parent families of each page, as the export writes them.
+	const PARENTS: Record<string, string> = {
+		'nebula-h-ii-region': 'nebula-diffuse',
+		'nebula-reflection': 'nebula-diffuse',
+		'nebula-dark': 'nebula-diffuse',
+		'nebula-diffuse': CAT_NEBULAE,
+		'nebula-molecular-cloud': CAT_NEBULAE,
+		'nebula-bipolar': 'nebula-planetary',
+		'nebula-planetary': CAT_NEBULAE,
+		'nebula-pulsar-wind': 'nebula-supernova-remnant',
+		'nebula-supernova-remnant': CAT_NEBULAE,
+		'nebula-herbig-haro-object': CAT_NEBULAE
+	};
+	const climb = (slug: string): string[] => {
+		const crumb = parentCrumb({ kind: 'group', slug }, undefined, null, {
+			slug,
+			type: 'nebula_family',
+			parent_families: PARENTS[slug] ? [PARENTS[slug]] : undefined
+		} as never);
+		const target = crumb?.target;
+		if (!target || target.kind !== 'group') return [];
+		return [target.slug, ...climb(target.slug)];
+	};
+
+	it('climbs each family to the Nebulae page, then Astronomical Objects', () => {
+		const top = [CAT_NEBULAE, CAT_ASTRONOMICAL_OBJECTS];
+		expect(climb('nebula-bipolar')).toEqual(['nebula-planetary', ...top]);
+		expect(climb('nebula-pulsar-wind')).toEqual(['nebula-supernova-remnant', ...top]);
+		expect(climb('nebula-dark')).toEqual(['nebula-diffuse', ...top]);
+		for (const slug of Object.keys(PARENTS)) expect(climb(slug).slice(-2), slug).toEqual(top);
+	});
+
+	it('names the Nebulae page as the category', () => {
+		const crumb = parentCrumb({ kind: 'group', slug: 'nebula-planetary' }, undefined, null, {
+			slug: 'nebula-planetary',
+			parent_families: [CAT_NEBULAE]
+		} as never);
+		expect(crumb).toEqual({
+			label: 'Nebulae',
+			target: { kind: 'group', slug: CAT_NEBULAE, name: 'Nebulae' }
+		});
+	});
+});
+
 describe('parentCrumb: the category tree', () => {
 	const parentOf = (slug: string) => parentCrumb({ kind: 'group', slug }, undefined, null, null);
 
@@ -226,8 +273,14 @@ describe('parentCrumb: the category tree', () => {
 		}
 	});
 
-	it('climbs from the systems and the stars to Astronomical Objects', () => {
-		for (const slug of [CAT_PLANETARY_SYSTEMS, CAT_STARS, CAT_STAR_SYSTEMS]) {
+	it('climbs from the natural kinds to Astronomical Objects', () => {
+		for (const slug of [
+			CAT_PLANETARY_SYSTEMS,
+			CAT_STARS,
+			CAT_STAR_SYSTEMS,
+			CAT_GALAXIES,
+			CAT_NEBULAE
+		]) {
 			expect(parentOf(slug)?.target, slug).toMatchObject({ slug: CAT_ASTRONOMICAL_OBJECTS });
 		}
 	});

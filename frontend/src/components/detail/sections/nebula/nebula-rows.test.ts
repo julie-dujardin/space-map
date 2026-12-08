@@ -5,6 +5,7 @@ import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import {
 	angularSize,
 	methodLabel,
+	morphologyLabel,
 	nebulaCredits,
 	nebulaSections,
 	nebulaStats,
@@ -36,7 +37,7 @@ function row(over: Partial<NebulaRow> = {}): NebulaRow {
 			reference: '1973PASP...85..579T'
 		},
 		status: null,
-		morphology: { value: 'F', source: 'green-2024', reference: null },
+		morphology: { value: 'filled', source: 'green-2024', reference: null },
 		brightnessClass: null,
 		opacityClass: null,
 		peakExtinction: null,
@@ -47,6 +48,7 @@ function row(over: Partial<NebulaRow> = {}): NebulaRow {
 		illuminatingStar: null,
 		ionisingCluster: null,
 		parts: [],
+		families: 0n,
 		shape: { file: 'crab', kind: 'measured', reference: 'Martin et al. 2021, MNRAS 502, 1864' },
 		citations: [
 			{
@@ -105,6 +107,19 @@ describe('a nebula’s panel', () => {
 		} finally {
 			overwriteGetLocale(base);
 		}
+	});
+
+	it('names each catalogue’s morphology in words, Green’s uncertain ones marked', () => {
+		expect(morphologyLabel('B')).toBe('Bipolar');
+		expect(morphologyLabel('S')).toBe('Quasi-stellar');
+		expect(morphologyLabel('filled')).toBe('Filled-centre');
+		expect(morphologyLabel('composite?')).toBe('Composite (uncertain)');
+		expect(morphologyLabel('circular')).toBe('Circular');
+		expect(plain(morphologyLabel('Z?'))).toBe('Z?');
+		const classification = nebulaSections(row(), null, new Map(), null).find(
+			(s) => s.key === 'classification'
+		)!;
+		expect(classification.rows.map((r) => r.value)).toContain('Filled-centre');
 	});
 
 	it('keeps the source’s words for a method it does not know', () => {

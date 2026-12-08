@@ -14,6 +14,7 @@
 		CAT_MOONS,
 		CAT_PLANETS,
 		CAT_CONSTELLATIONS,
+		CAT_NEBULAE,
 		CAT_STARS,
 		CAT_STAR_SYSTEMS,
 		CAT_PLANETARY_SYSTEMS,
@@ -529,6 +530,8 @@
 				];
 			case CAT_CONSTELLATIONS:
 				return [members(g, m.group_type_plural_sky_culture())];
+			case CAT_NEBULAE:
+				return [members(g, m.group_stat_nebulae())];
 			case CAT_PLANETS:
 				return planetsStats(g);
 			case CAT_DWARF_PLANETS:
@@ -688,6 +691,8 @@
 						m.tooltip_group_stat_estimated_galaxies()
 					)
 				];
+			case 'nebula_family':
+				return [members(g, m.group_stat_nebulae())];
 			case 'sky_constellation':
 				return [stars(m.group_stat_stars(), g.member_count)];
 			case 'sky_culture':

@@ -11,6 +11,7 @@ import { startProof } from './proof.svelte';
 import { pickedThumbnailUrl, type PickedThumbnail } from '#lib/fetch/objects/images.ts';
 import {
 	CAT_GALAXIES,
+	CAT_NEBULAE,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_PLANETS,
 	CAT_SOLAR_SYSTEM,
@@ -514,7 +515,8 @@ const CLASS_PAGES: ReadonlySet<string> = new Set([
 	CAT_GALAXIES,
 	CAT_PLANETS,
 	CAT_STAR_SYSTEMS,
-	CAT_PLANETARY_SYSTEMS
+	CAT_PLANETARY_SYSTEMS,
+	CAT_NEBULAE
 ]);
 
 /** A paginated slice of a group's members (small-body class/flag, earth-sat
