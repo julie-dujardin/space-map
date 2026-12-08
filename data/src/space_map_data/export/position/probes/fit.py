@@ -18,6 +18,7 @@ rewriting": a kernel edit on Voyager 2 only re-fits Voyager 2, even when its
 interplanetary chunks are shared with Voyager 1, Pioneer, etc.
 """
 
+import dataclasses
 import logging
 import multiprocessing
 from collections import defaultdict
@@ -107,13 +108,16 @@ def expected_fit_sigs(
             if p.kernels:
                 presence[key]["kernels"] = True
 
+    entries_by_probe = {
+        probe_id: fit_cache.kernel_entries(kernels, download_dir)
+        for probe_id, kernels in kernels_by_probe.items()
+    }
     sigs: dict[tuple[int, str, int], dict] = {}
     for (probe_id, zone_key, chunk_idx), kinds in presence.items():
         zone = ZONES_BY_KEY[zone_key]
         sigs[(probe_id, zone_key, chunk_idx)] = fit_cache.build_fit_signature(
             zone=zone,
-            kernels=kernels_by_probe[probe_id] if kinds["kernels"] else [],
-            download_dir=download_dir,
+            kernels=entries_by_probe[probe_id] if kinds["kernels"] else [],
             candidates_hash=candidates_hash_by_zone.get(zone_key, ""),
             events_hash=events_hash,
             has_flying=kinds["flying"],
@@ -135,10 +139,10 @@ def stale_fits(
     }
 
 
-# (zone, chunk) keys per worker task. Each task re-furnishes the probe's
-# kernels, so batches amortise that; small enough that one slow probe still
-# spreads across the pool.
-_KEYS_PER_TASK = 24
+# (zone, chunk) keys per worker task. Small: one key of a low lunar orbiter
+# takes ~40 s, and a big batch of them holds up the end of the pass. Workers
+# keep a plan's kernels furnished between tasks, so most batches reload nothing.
+_KEYS_PER_TASK = 4
 
 _worker_ctx: dict = {}
 
@@ -154,6 +158,21 @@ def _fit_worker_init(
     _worker_ctx["generic"] = generic_spk_paths
     _worker_ctx["start_jd"] = start_jd
     _worker_ctx["candidates"] = candidates_by_zone
+
+
+def _furnish(paths: list[str]) -> None:
+    """Make `paths`, in this order, the worker's furnished SPKs on top of the
+    LSK/PCK. Kept loaded for the next task: furnishing a plan's few hundred
+    kernels over NFS costs seconds, and tasks of one probe run back to back.
+    """
+    furnished: list[str] = _worker_ctx.setdefault("furnished", [])
+    if furnished == paths:
+        return
+    while furnished:
+        spiceypy.unload(furnished.pop())
+    for p in paths:
+        spiceypy.furnsh(p)
+        furnished.append(p)
 
 
 def _fit_worker(
@@ -211,135 +230,142 @@ def _fit_probe_keys(
     warnings: list[str] = []
 
     for plan_idx, plan in enumerate(plans_for_probe):
-        for k in plan.kernels:
-            spiceypy.furnsh(str(k))
-        for p in generic_spk_paths:
-            spiceypy.furnsh(p)
-        try:
-            for c in plan.contributions:
-                key = (c.zone_key, c.chunk_idx)
-                if key not in stale_keys:
+        # Generic SPKs last, so they win over a mission kernel on a shared target.
+        _furnish([*map(str, plan.kernels), *generic_spk_paths])
+        for c in plan.contributions:
+            key = (c.zone_key, c.chunk_idx)
+            if key not in stale_keys:
+                continue
+            if c.kind == "flying":
+                owner = flying_owner_by_key.get(key)
+                if owner is not None and owner != plan_idx:
                     continue
-                if c.kind == "flying":
-                    owner = flying_owner_by_key.get(key)
-                    if owner is not None and owner != plan_idx:
+            zone = ZONES_BY_KEY[c.zone_key]
+            chunk_start_et = (
+                jd_to_et(start_jd) + c.chunk_idx * zone.chunk_days * S_PER_DAY
+            )
+            rec = by_chunk.get(key)
+            if c.kind == "flying":
+                sub_s = zone.kepler_subchunk_days * S_PER_DAY
+                if key not in fit_center_naif_by_key:
+                    if zone.key == SMALL_BODIES.key:
+                        # Nearest-target attachment, and never the zone
+                        # default: a Sun-relative record in this f32 zone
+                        # would quantize at ~10 km, so a chunk with no
+                        # matchable body is dropped.
+                        chosen = detect_nearest_center(
+                            candidates_by_zone.get(c.zone_key, []),
+                            plan.naif_id,
+                            c.c_start_et,
+                            c.c_end_et,
+                            SMALL_BODY_ZONE_RADIUS_KM,
+                        )
+                        if chosen is None:
+                            warnings.append(
+                                f"small-bodies chunk {key} for naif="
+                                f"{plan.naif_id} has no matchable target; dropped"
+                            )
+                    else:
+                        chosen = detect_fit_center(
+                            candidates_by_zone.get(c.zone_key, []),
+                            plan.naif_id,
+                            c.c_start_et,
+                            c.c_end_et,
+                        )
+                    center_naif = (
+                        chosen.naif_id
+                        if chosen is not None
+                        else zone.fit_center_naif_id
+                    )
+                    center_id_value, center_id_type = fit_center_header_fields(chosen)
+                    fit_center_naif_by_key[key] = (
+                        None
+                        if chosen is None and zone.key == SMALL_BODIES.key
+                        else center_naif
+                    )
+                    fit_center_fields_by_key[key] = (
+                        center_id_value,
+                        center_id_type,
+                    )
+                    if fit_center_naif_by_key[key] is None:
                         continue
-                zone = ZONES_BY_KEY[c.zone_key]
-                chunk_start_et = (
-                    jd_to_et(start_jd) + c.chunk_idx * zone.chunk_days * S_PER_DAY
+                else:
+                    cached_center = fit_center_naif_by_key[key]
+                    if cached_center is None:
+                        continue
+                    center_naif = cached_center
+                    center_id_value, center_id_type = fit_center_fields_by_key[key]
+                chunk_sizing = size_chunk(
+                    plan.naif_id,
+                    zone,
+                    c.c_start_et,
+                    c.c_end_et,
+                    fit_center_naif_id=center_naif,
                 )
-                rec = by_chunk.get(key)
-                if c.kind == "flying":
-                    sub_s = zone.kepler_subchunk_days * S_PER_DAY
-                    if key not in fit_center_naif_by_key:
-                        if zone.key == SMALL_BODIES.key:
-                            # Nearest-target attachment, and never the zone
-                            # default: a Sun-relative record in this f32 zone
-                            # would quantize at ~10 km, so a chunk with no
-                            # matchable body is dropped.
-                            chosen = detect_nearest_center(
-                                candidates_by_zone.get(c.zone_key, []),
-                                plan.naif_id,
-                                c.c_start_et,
-                                c.c_end_et,
-                                SMALL_BODY_ZONE_RADIUS_KM,
-                            )
-                            if chosen is None:
-                                warnings.append(
-                                    f"small-bodies chunk {key} for naif="
-                                    f"{plan.naif_id} has no matchable target; dropped"
-                                )
-                        else:
-                            chosen = detect_fit_center(
-                                candidates_by_zone.get(c.zone_key, []),
-                                plan.naif_id,
-                                c.c_start_et,
-                                c.c_end_et,
-                            )
-                        center_naif = (
-                            chosen.naif_id
-                            if chosen is not None
-                            else zone.fit_center_naif_id
-                        )
-                        center_id_value, center_id_type = fit_center_header_fields(
-                            chosen
-                        )
-                        fit_center_naif_by_key[key] = (
-                            None
-                            if chosen is None and zone.key == SMALL_BODIES.key
-                            else center_naif
-                        )
-                        fit_center_fields_by_key[key] = (
-                            center_id_value,
-                            center_id_type,
-                        )
-                        if fit_center_naif_by_key[key] is None:
-                            continue
-                    else:
-                        cached_center = fit_center_naif_by_key[key]
-                        if cached_center is None:
-                            continue
-                        center_naif = cached_center
-                        center_id_value, center_id_type = fit_center_fields_by_key[key]
-                    chunk_sizing = size_chunk(
-                        plan.naif_id,
-                        zone,
-                        c.c_start_et,
-                        c.c_end_et,
-                        fit_center_naif_id=center_naif,
+                if not chunk_sizing.sub_chunks:
+                    continue
+                first_offset = round(
+                    (chunk_sizing.sub_chunks[0].t_start_et - chunk_start_et) / sub_s
+                )
+                if rec is None:
+                    rec = ChunkProbeRecord(probe_id=probe_id, first_offset=0)
+                    by_chunk[key] = rec
+                if not rec.flying:
+                    # The record may come from a landed contribution of a
+                    # plan sorted first, which knows no grid or center.
+                    rec.first_offset = first_offset
+                    rec.fit_center_id_value = center_id_value
+                    rec.fit_center_id_type = center_id_type
+                rec.flying.extend(chunk_sizing.sub_chunks)
+                flying_owner_by_key.setdefault(key, plan_idx)
+                if plan_idx not in contributing[key]:
+                    contributing[key].append(plan_idx)
+            elif c.kind == "landed":
+                assert c.landed_body_id_value is not None
+                assert c.landed_body_id_type is not None
+                if c.site_lat_lng is not None:
+                    landed_fit = sited_landed_chunk(
+                        body_id_value=c.landed_body_id_value,
+                        body_id_type=c.landed_body_id_type,
+                        is_destroyed=c.landed_destroyed,
+                        chunk_start_et=chunk_start_et,
+                        c_start_et=c.c_start_et,
+                        c_end_et=c.c_end_et,
+                        site_lat_lng=c.site_lat_lng,
+                        waypoints=c.waypoints,
                     )
-                    if not chunk_sizing.sub_chunks:
-                        continue
-                    first_offset = round(
-                        (chunk_sizing.sub_chunks[0].t_start_et - chunk_start_et) / sub_s
+                else:
+                    landed_fit = fit_landed_chunk(
+                        probe_naif_id=plan.naif_id,
+                        body_naif_id=c.landed_body_id_value,
+                        chunk_start_et=chunk_start_et,
+                        c_start_et=c.c_start_et,
+                        c_end_et=c.c_end_et,
                     )
-                    if rec is None:
-                        rec = ChunkProbeRecord(probe_id=probe_id, first_offset=0)
-                        by_chunk[key] = rec
-                    if not rec.flying:
-                        # The record may come from a landed contribution of a
-                        # plan sorted first, which knows no grid or center.
-                        rec.first_offset = first_offset
-                        rec.fit_center_id_value = center_id_value
-                        rec.fit_center_id_type = center_id_type
-                    rec.flying.extend(chunk_sizing.sub_chunks)
-                    flying_owner_by_key.setdefault(key, plan_idx)
-                    if plan_idx not in contributing[key]:
-                        contributing[key].append(plan_idx)
-                elif c.kind == "landed":
-                    assert c.landed_body_id_value is not None
-                    assert c.landed_body_id_type is not None
-                    if c.site_lat_lng is not None:
-                        landed_fit = sited_landed_chunk(
-                            body_id_value=c.landed_body_id_value,
-                            body_id_type=c.landed_body_id_type,
-                            is_destroyed=c.landed_destroyed,
-                            chunk_start_et=chunk_start_et,
-                            c_start_et=c.c_start_et,
-                            c_end_et=c.c_end_et,
-                            site_lat_lng=c.site_lat_lng,
-                            waypoints=c.waypoints,
-                        )
-                    else:
-                        landed_fit = fit_landed_chunk(
-                            probe_naif_id=plan.naif_id,
-                            body_naif_id=c.landed_body_id_value,
-                            chunk_start_et=chunk_start_et,
-                            c_start_et=c.c_start_et,
-                            c_end_et=c.c_end_et,
-                        )
-                    if landed_fit is None:
-                        continue
-                    if rec is None:
-                        rec = ChunkProbeRecord(probe_id=probe_id, first_offset=0)
-                        by_chunk[key] = rec
-                    rec.landed = landed_fit
-        finally:
-            for p in generic_spk_paths:
-                spiceypy.unload(p)
-            for k in plan.kernels:
-                spiceypy.unload(str(k))
+                if landed_fit is None:
+                    continue
+                if rec is None:
+                    rec = ChunkProbeRecord(probe_id=probe_id, first_offset=0)
+                    by_chunk[key] = rec
+                rec.landed = landed_fit
     return by_chunk, dict(contributing), warnings
+
+
+def _task_plans(
+    plans_for_probe: list[ProbePlan], keys: list[tuple[str, int]]
+) -> list[ProbePlan]:
+    """`plans_for_probe` cut to the contributions on `keys`, so a task pickles
+    only what it fits. Every plan stays, as the workers index them."""
+    wanted = set(keys)
+    return [
+        dataclasses.replace(
+            p,
+            contributions=[
+                c for c in p.contributions if (c.zone_key, c.chunk_idx) in wanted
+            ],
+        )
+        for p in plans_for_probe
+    ]
 
 
 def _finish_probe(
@@ -492,7 +518,9 @@ def build_fits(
         ),
     ) as ex:
         futures = [
-            ex.submit(_fit_worker, probe_id, sorted_plans[probe_id], keys)
+            ex.submit(
+                _fit_worker, probe_id, _task_plans(sorted_plans[probe_id], keys), keys
+            )
             for probe_id, keys in tasks
         ]
         done_probes = 0

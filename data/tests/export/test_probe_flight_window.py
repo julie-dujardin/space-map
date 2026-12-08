@@ -192,8 +192,7 @@ def test_only_a_cut_chunk_carries_the_window_in_its_signature(tmp_path: Path):
     def signature(window: tuple[float, float] | None, *, flying: bool) -> dict:
         return fit_cache.build_fit_signature(
             zone=ZONES_BY_KEY["jupiter"],
-            kernels=[kernel],
-            download_dir=tmp_path,
+            kernels=fit_cache.kernel_entries([kernel], tmp_path),
             candidates_hash="c",
             events_hash="e",
             has_flying=flying,

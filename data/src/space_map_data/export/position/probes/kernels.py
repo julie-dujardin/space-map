@@ -212,12 +212,19 @@ def enumerate_probes() -> list[tuple[Path, list[Path], int]]:
         # last-loaded-wins where ET coverage overlaps (EDL window).
         combined = trajectory_kernels + landed_kernels
         for naif_id in spacecraft_ids:
-            if name == "HORIZONS-SYNTH" and naif_id in synth_qid_dups:
+            if name != "HORIZONS-SYNTH":
+                out.append((mdir, combined, naif_id))
+                continue
+            if naif_id in synth_qid_dups:
                 logger.debug(
                     "skipping HORIZONS-SYNTH naif=%d: QID already covered "
                     "by an agency mission probe",
                     naif_id,
                 )
                 continue
-            out.append((mdir, combined, naif_id))
+            # Each synth SPK holds only the craft it is named after, so the
+            # others cannot move it; listing them would refit and reclassify
+            # every synth craft whenever Horizons revises any one of them.
+            own = {f"{naif_id}.bsp", f"{naif_id}-extrap.bsp"}
+            out.append((mdir, [k for k in combined if k.name in own], naif_id))
     return out

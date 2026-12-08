@@ -7,9 +7,12 @@ synthetic `<naif>-extrap.bsp` entry, so discovery falls back to disk presence.
 import json
 from pathlib import Path
 
+import pytest
+
 from space_map_data.download.providers.spice.probes.downloader import (
     _existing_extrap_records,
 )
+from space_map_data.export.position.probes import kernels
 from space_map_data.export.position.probes.kernels import (
     collect_generic_kernels,
     kernels_from_index,
@@ -89,3 +92,24 @@ def test_landed_missions_excluded_from_generic_pool(tmp_path: Path) -> None:
     names = {p.name for p in generic_spk}
     assert names == {"de440.bsp"}
     assert [p.name for p in lsk_pck] == ["naif.tls"]
+
+
+def test_a_synth_craft_lists_only_its_own_kernels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Horizons revision of one synth craft must not touch the others' caches."""
+    synth = tmp_path / "missions" / "HORIZONS-SYNTH"
+    _write_index(
+        synth,
+        files=[{"name": "-23.bsp"}, {"name": "-24.bsp"}, {"name": "-23-extrap.bsp"}],
+        targets={"-23": ["-23.bsp"], "-24": ["-24.bsp"]},
+    )
+    for name in ("-23.bsp", "-24.bsp", "-23-extrap.bsp"):
+        (synth / name).touch()
+    monkeypatch.setattr(kernels, "MISSIONS_DIR", tmp_path / "missions")
+    monkeypatch.setattr(kernels, "LANDED_MISSIONS_DIR", tmp_path / "landed")
+    monkeypatch.setattr(kernels, "qid_deduped_synth_naifs", set)
+    monkeypatch.setattr(kernels, "load_excluded_naif_ids", lambda _: set())
+
+    listed = {naif: [p.name for p in ks] for _, ks, naif in kernels.enumerate_probes()}
+    assert listed == {-24: ["-24.bsp"], -23: ["-23-extrap.bsp", "-23.bsp"]}

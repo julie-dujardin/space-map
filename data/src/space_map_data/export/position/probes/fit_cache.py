@@ -45,10 +45,17 @@ def sig_path(probe_id: int, zone_key: str, chunk_idx: int) -> Path:
     return FITS_ROOT / str(probe_id) / zone_key / f"{chunk_idx}.fit.meta.json"
 
 
+def kernel_entries(kernels: list[Path], download_dir: Path) -> list[dict]:
+    """The `kernels` part of a fit signature. Shared by every (zone, chunk) of
+    a probe, so callers build it once per probe: each entry stats the file."""
+    return sorted(
+        (_kernel_entry(k, download_dir) for k in kernels), key=lambda d: d["path"]
+    )
+
+
 def build_fit_signature(
     zone: Zone,
-    kernels: list[Path],
-    download_dir: Path,
+    kernels: list[dict],
     candidates_hash: str,
     events_hash: str,
     has_flying: bool,
@@ -57,6 +64,7 @@ def build_fit_signature(
 ) -> dict:
     """Per-probe signature for the cached `ChunkProbeRecord` — captures only
     inputs that affect the fit (trajectory data), not the wire-header bits.
+    `kernels` is the probe's `kernel_entries`.
 
     `candidates_hash`/`events_hash` only fold in when the probe has a
     flying/landed contribution respectively, keeping invalidation tight (a
@@ -65,15 +73,11 @@ def build_fit_signature(
     live in `sidecar.build_chunk_signature` so an i18n change repacks the
     chunk binary without re-fitting the trajectory.
     """
-    entries = sorted(
-        (_kernel_entry(k, download_dir) for k in kernels),
-        key=lambda d: d["path"],
-    )
     sig: dict = {
         "fit_version": FIT_VERSION,
         "intermediate_version": INTERMEDIATE_VERSION,
         "zone_hash": zone_signature(zone),
-        "kernels": entries,
+        "kernels": kernels,
     }
     if has_flying:
         sig["candidates_hash"] = candidates_hash
