@@ -15,8 +15,10 @@ then reads the other columns of whole regions.
 """
 
 import logging
+import os
 import tempfile
 from collections.abc import Callable, Collection, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -38,6 +40,11 @@ logger = logging.getLogger(__name__)
 SCRATCH_DIR = CACHE_DIR / "surveys"
 # Rows that the pre-pass reads at a time.
 STEP = 1_000_000
+# `FitsTable.prefetch` reads through gaps under this many bytes, in requests
+# of at most PREFETCH_BYTES, on PREFETCH_THREADS threads.
+PREFETCH_GAP = 32 * 1024
+PREFETCH_BYTES = 8 * 1024 * 1024
+PREFETCH_THREADS = 16
 # arcsec. Pairs of DESI rows at one redshift within this radius are one
 # galaxy: 26,000 of the 32,900 within 1.5″ sit within 0.05″ (one object under
 # two TARGETIDs), and two galaxies 1.5″ apart are 3 kpc apart at z = 0.1.
@@ -71,6 +78,8 @@ class FitsTable:
     # The raw bytes of these columns are not their values: TSCAL or TZERO
     # scales them, or they point into the heap.
     unread: frozenset[str]
+    # The byte offset of the first row in the file.
+    offset: int
 
     @classmethod
     def open(cls, path: Path, extension: int | str = 1) -> FitsTable:
@@ -93,10 +102,44 @@ class FitsTable:
             for c in columns
             if c.bzero or c.bscale not in (None, 1) or c.format.format in "PQ"
         )
-        return cls(path, records, logical, unread)
+        return cls(path, records, logical, unread, offset)
 
     def __len__(self) -> int:
         return len(self.records)
+
+    def prefetch(self, rows: np.ndarray) -> None:
+        """Read the records of `rows`, sorted, into the page cache in large
+        requests side by side. A page fault of the map reads a page at a time
+        and waits for it: the rows of a DESI batch, spread over its 22 GB file
+        on NFS, come at ~20 MB/s that way."""
+        if not rows.size:
+            return
+        width = self.records.dtype.itemsize
+        cut = np.flatnonzero(np.diff(rows) * width > PREFETCH_GAP)
+        starts = self.offset + rows[np.r_[0, cut + 1]] * width
+        ends = self.offset + (rows[np.r_[cut, rows.size - 1]] + 1) * width
+        requests = [
+            (at, min(end, at + PREFETCH_BYTES))
+            for start, end in zip(starts.tolist(), ends.tolist())
+            for at in range(start, end, PREFETCH_BYTES)
+        ]
+        fd = os.open(self.path, os.O_RDONLY)
+
+        def read(request: tuple[int, int]) -> None:
+            at, end = request
+            buffer = bytearray(end - at)
+            while at < end:
+                done = os.preadv(fd, [memoryview(buffer)[: end - at]], at)
+                if not done:
+                    break
+                at += done
+
+        try:
+            with ThreadPoolExecutor(PREFETCH_THREADS) as pool:
+                for _ in pool.map(read, requests):
+                    pass
+        finally:
+            os.close(fd)
 
     def read(self, name: str, rows: np.ndarray | slice) -> np.ndarray:
         """Column `name` of `rows`, in native byte order. A logical column is
@@ -190,6 +233,7 @@ class Index:
         scratch: Path = SCRATCH_DIR,
         step: int = STEP,
     ) -> None:
+        self.table = table
         parts: dict[str, list[np.ndarray]] = {key: [] for key in ("rows", *layout)}
         for start in range(0, len(table), step):
             at = slice(start, min(start + step, len(table)))
@@ -256,7 +300,9 @@ class Index:
 
         def read() -> Iterator[pa.Table]:
             for at in batches.groups(np.asarray(self.region), max_rows):
-                yield take(np.sort(self.rows[at]))
+                rows = np.sort(self.rows[at])
+                self.table.prefetch(rows)
+                yield take(rows)
 
         return RegionBatches(self.ra, self.dec, read)
 
