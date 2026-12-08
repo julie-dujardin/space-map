@@ -434,7 +434,9 @@ def _evict(cache: dict[int, tuple], rows: int, next_use: Callable[[int], float])
     Returns the rows left."""
     while rows > CACHE_ROWS and len(cache) > 1:
         dropped = cache.pop(max(cache, key=next_use))
-        rows -= sum(part.num_rows for part in dropped if isinstance(part, pa.Table))
+        rows -= sum(
+            part.num_rows for part in dropped if isinstance(part, pa.Table | _Part)
+        )
     return rows
 
 
@@ -560,6 +562,10 @@ def _with_shapes(candidates: pa.Table, shapes: pa.Table) -> pa.Table:
     The axis ratio and the angle come from one pass, so that the ellipse is
     of one catalogue."""
     keys = candidates[KEY].to_numpy()
+    # Few candidates have a shape: the others are searched once.
+    shaped = np.flatnonzero(
+        find_sorted(unique_sorted(shapes[KEY].to_numpy()), keys) >= 0
+    )
     oriented = pc.and_(
         pc.is_finite(shapes["axis_ratio"]), pc.is_finite(shapes["position_angle"])
     ).fill_null(False)
@@ -575,7 +581,8 @@ def _with_shapes(candidates: pa.Table, shapes: pa.Table) -> pa.Table:
         given_keys = given[KEY].to_numpy()[order]
         sorted_keys, first = np.unique(given_keys, return_index=True)
         values = floats(given, name)[order][first]
-        found = map_sorted(sorted_keys, values, keys, np.nan)
+        found = np.full(keys.size, np.nan)
+        found[shaped] = map_sorted(sorted_keys, values, keys[shaped], np.nan)
         if name == "size":
             own = floats(candidates, name)
             found = np.where(np.isfinite(own), own, found)
@@ -766,42 +773,93 @@ def _in_order[T, R](
             yield ordered.popleft().result()
 
 
+class _Part:
+    """The xids of one region of the registry or of the earlier passes in a
+    view. The rows of a catalogue release, and the rows by key from the
+    second search on, are indexed on first use, and the cache keeps them with
+    the region: a lookup then reads only the rows that it can find."""
+
+    def __init__(self, xids: pa.Table) -> None:
+        self.xids = xids
+        self.num_rows = xids.num_rows
+        self._releases: dict[tuple[str, str], np.ndarray] = {}
+        self._searched = False
+        self._keys: np.ndarray | None = None
+        self._key_rows: np.ndarray | None = None
+
+    def release_rows(self, catalogue: str, release: str) -> np.ndarray:
+        """The rows of a catalogue release, ascending."""
+        rows = self._releases.get((catalogue, release))
+        if rows is None:
+            hit = pc.and_(
+                pc.equal(self.xids["catalogue"], catalogue),
+                pc.equal(self.xids["release"], release),
+            ).fill_null(False)
+            rows = np.flatnonzero(hit.to_numpy()).astype(np.int32)
+            self._releases[catalogue, release] = rows
+        return rows
+
+    def key_rows(self, keys: np.ndarray) -> np.ndarray:
+        """The rows whose key is one of `keys`, sorted and unique, ascending."""
+        # Sorting the keys costs a few searches, which a part searched once,
+        # as most are in a small pass, never repays.
+        if not self._searched:
+            self._searched = True
+            hit = pc.is_in(self.xids[KEY], value_set=pa.array(keys, pa.int64()))
+            return np.flatnonzero(hit.to_numpy()).astype(np.int32)
+        if self._keys is None:
+            keys_of = self.xids[KEY].to_numpy()
+            self._key_rows = np.argsort(keys_of, kind="stable").astype(np.int32)
+            self._keys = keys_of[self._key_rows]
+        assert self._key_rows is not None
+        low = np.searchsorted(self._keys, keys, "left")
+        count = np.searchsorted(self._keys, keys, "right") - low
+        at = np.repeat(low - np.cumsum(count) + count, count) + np.arange(count.sum())
+        return np.sort(self._key_rows[at])
+
+
 @dataclass
 class _View:
     """What the registry and the earlier passes hold in some regions."""
 
     # The xids of each region in turn, not sorted by order.
-    xids: pa.Table
+    parts: list[_Part]
     # Keys whose ID is retired.
     dead: np.ndarray
     # Sorted by cell. Empty unless `_view` reads them for matching.
     candidates: pa.Table
 
-    def of(self, catalogue: str, release: str) -> pa.Table:
-        return self.xids.filter(
-            pc.and_(
-                pc.equal(self.xids["catalogue"], catalogue),
-                pc.equal(self.xids["release"], release),
-            )
+    @property
+    def xids(self) -> pa.Table:
+        return pa.concat_tables(
+            [VIEW_XIDS.empty_table(), *(part.xids for part in self.parts)]
         )
 
-    def with_ids(self, catalogue_ids: pa.Array) -> _View:
-        """The view with only the xids of these catalogue ids, sorted by
-        order. A lookup of them gives the same result, faster."""
-        xids = self.xids.filter(
-            pc.is_in(self.xids["catalogue_id"], value_set=catalogue_ids)
+    def of(self, catalogue: str, release: str) -> pa.Table:
+        return pa.concat_tables(
+            [VIEW_XIDS.empty_table()]
+            + [
+                part.xids.take(part.release_rows(catalogue, release))
+                for part in self.parts
+            ]
         )
-        xids = xids.take(pc.sort_indices(xids["order"]))
-        return _View(xids, self.dead, self.candidates)
 
     def lookup(
         self, catalogue: str, release: str, catalogue_ids: pa.Array
     ) -> tuple[np.ndarray, np.ndarray]:
         """(key, dead) of each catalogue id: key 0 where none or retired."""
-        xids = self.with_ids(catalogue_ids).of(catalogue, release)
+        found = [VIEW_XIDS.empty_table()]
+        for part in self.parts:
+            rows = part.release_rows(catalogue, release)
+            if rows.size:
+                ids = part.xids["catalogue_id"].take(rows)
+                hit = pc.is_in(ids, value_set=catalogue_ids).to_numpy()
+                found.append(part.xids.take(rows[hit]))
+        xids = pa.concat_tables(found)
         n = len(catalogue_ids)
         if not xids.num_rows:
             return np.zeros(n, np.int64), np.zeros(n, bool)
+        xids = xids.take(pc.sort_indices(xids["order"]))
         at = latest_index(catalogue_ids, xids["catalogue_id"].combine_chunks())
         keys = np.where(at >= 0, xids[KEY].to_numpy()[np.maximum(at, 0)], 0)
         dead = np.isin(keys, self.dead) & (keys != 0)
@@ -810,31 +868,26 @@ class _View:
     def with_keys(self, keys: np.ndarray) -> _View:
         """The view with only the xids of these keys. `holds` of them gives
         the same result, faster."""
-        wanted = pa.array(np.unique(keys), pa.int64())
-        found = pc.is_in(self.xids[KEY], value_set=wanted)
-        return _View(self.xids.filter(found), self.dead, self.candidates)
+        wanted = np.unique(np.asarray(keys, np.int64))
+        parts = [_Part(part.xids.take(part.key_rows(wanted))) for part in self.parts]
+        return _View(parts, self.dead, self.candidates)
 
     def holds(
         self, catalogues: Iterable[tuple[str, str]], keys: np.ndarray
     ) -> np.ndarray:
         """Whether each key already holds an id of one of these catalogue
         releases."""
-        xids = self.xids
-        hold = np.zeros(xids.num_rows, bool)
+        held = [np.zeros(0, np.int64)]
         for catalogue, release in catalogues:
-            hold |= (
-                pc.and_(
-                    pc.equal(xids["catalogue"], catalogue),
-                    pc.equal(xids["release"], release),
-                )
-                .fill_null(False)
-                .to_numpy(zero_copy_only=False)
-            )
-        return np.isin(keys, xids[KEY].to_numpy()[hold])
+            held += [
+                part.xids[KEY].to_numpy()[part.release_rows(catalogue, release)]
+                for part in self.parts
+            ]
+        return np.isin(keys, np.concatenate(held))
 
     def catalogues(self, keys: list[int]) -> dict[int, set[tuple[str, str]]]:
         found: dict[int, set[tuple[str, str]]] = {key: set() for key in keys}
-        picked = self.xids.filter(pc.is_in(self.xids[KEY], pa.array(keys, pa.int64())))
+        picked = self.with_keys(np.array(keys, np.int64)).xids
         for key, catalogue, release in zip(
             picked[KEY].to_pylist(),
             picked["catalogue"].to_pylist(),
@@ -897,11 +950,9 @@ class IngestRun:
         # The regions of the views of the pass under way. `add` empties them
         # at its end: the dead IDs and the rows of the run change between
         # passes, and the work between passes needs the memory.
-        self._cache: dict[int, tuple[pa.Table, pa.Table | None, np.ndarray]] = {}
+        self._cache: dict[int, tuple[_Part, pa.Table | None, np.ndarray]] = {}
         self._cache_rows = 0
-        self._run_cache: dict[
-            int, tuple[pa.Table, pa.Table | None, pa.Table | None]
-        ] = {}
+        self._run_cache: dict[int, tuple[_Part, pa.Table | None, pa.Table | None]] = {}
         self._run_cache_rows = 0
         # The centre regions of the views of the sweep under way that read
         # each region, and the centre at hand: see `_sweep`.
@@ -1303,14 +1354,14 @@ class IngestRun:
 
     def _registry_region(
         self, region: int, matching: bool
-    ) -> tuple[pa.Table, pa.Table | None, np.ndarray]:
+    ) -> tuple[_Part, pa.Table | None, np.ndarray]:
         """The xids by live key, the candidates and the dead keys of a region.
         Without `matching`, the candidates can be None."""
         entry = self._cache.pop(region, None)
         if entry is None or (matching and entry[1] is None):
             if entry is None:
                 view_xids, dead = self._registry_xids(region)
-                entry = (view_xids, None, dead)
+                entry = (_Part(view_xids), None, dead)
                 self._cache_rows += view_xids.num_rows
             if matching:
                 candidates = self._registry_candidates(region)
@@ -1401,7 +1452,7 @@ class IngestRun:
 
     def _run_region(
         self, state: PassState, region: int, matching: bool
-    ) -> tuple[pa.Table, pa.Table | None, pa.Table | None]:
+    ) -> tuple[_Part, pa.Table | None, pa.Table | None]:
         """The xids, the candidates and the shapes of the earlier passes in a
         region. Without `matching`, the candidates and shapes can be None."""
         entry = self._run_cache.pop(region, None)
@@ -1421,7 +1472,7 @@ class IngestRun:
                 ],
                 schema=VIEW_XIDS,
             )
-            entry = (xids, None, None)
+            entry = (_Part(xids), None, None)
             self._run_cache_rows += xids.num_rows
         if matching and entry[1] is None:
             files = [
@@ -1463,15 +1514,17 @@ class IngestRun:
                 assert run_shapes is not None
                 candidates += [reg_candidates, run_candidates]
                 shapes.append(run_shapes)
-        all_xids = pa.concat_tables(xids)
         if not matching:
-            return _View(all_xids, np.concatenate(dead), CANDIDATES.empty_table())
+            return _View(xids, np.concatenate(dead), CANDIDATES.empty_table())
         all_candidates = pa.concat_tables(candidates)
-        all_candidates = all_candidates.take(pc.sort_indices(all_candidates["fine"]))
+        # Each region's candidates are sorted, which a stable sort of numpy
+        # takes as runs.
+        fine = all_candidates["fine"].to_numpy()
+        all_candidates = all_candidates.take(np.argsort(fine, kind="stable"))
         all_shapes = pa.concat_tables(shapes)
         if all_shapes.num_rows:
             all_candidates = _with_shapes(all_candidates, all_shapes)
-        return _View(all_xids, np.concatenate(dead), all_candidates)
+        return _View(xids, np.concatenate(dead), all_candidates)
 
     # The objects so far, for a source that reads them before its pass
 
@@ -1936,8 +1989,14 @@ class IngestRun:
                 outranked = self._outranked(state, near, parent, hit, claim_texts, keys)
         starts = np.flatnonzero(np.r_[True, parent[1:] != parent[:-1]])
         ends = np.r_[starts[1:], parent.size]
+        # Only a row with a claim of another object than its own does
+        # anything below, which few rows of a large pass have.
+        reaching = (hit != 0) & (hit != keys[parent])
+        busy = np.add.reduceat(reaching.astype(np.int64), starts) > 0
+        of_busy = np.flatnonzero(np.repeat(busy, ends - starts))
+        texts = dict(zip(of_busy.tolist(), claim_texts.take(of_busy).to_pylist()))
+        starts, ends = starts[busy], ends[busy]
         row_ids = rows["catalogue_id"].take(parent[starts]).to_pylist()
-        texts = claim_texts.to_pylist()
         before = state.claimed.rows(hit)
         # The keys that rows of this region take, by sorted row.
         here: dict[int, int] = {}
@@ -2417,9 +2476,9 @@ class IngestRun:
         claimed_id = flat.field("catalogue_id")
         hit = np.zeros(len(flat), np.int64)
         usable = claimed_id.is_valid().to_numpy(zero_copy_only=False)
-        if view is not None:
-            view = view.with_ids(claimed_id)
-        for pair in sorted(set(zip(catalogue.to_pylist(), release.to_pylist()))):
+        pairs = pa.table({"c": catalogue, "r": release}).group_by(["c", "r"])
+        pairs = pairs.aggregate([])
+        for pair in sorted(zip(pairs["c"].to_pylist(), pairs["r"].to_pylist())):
             picked = np.flatnonzero(
                 pc.and_(pc.equal(catalogue, pair[0]), pc.equal(release, pair[1]))
                 .fill_null(False)
