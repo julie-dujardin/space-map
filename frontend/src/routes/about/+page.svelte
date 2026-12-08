@@ -216,7 +216,7 @@
 			)} surface features as of {@render num(asOf)}.
 		</p>
 
-		<TourVideo />
+		<TourVideo figures={figures.value} />
 
 		<h2>Features</h2>
 		<p>
