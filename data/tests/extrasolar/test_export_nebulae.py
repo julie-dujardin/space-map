@@ -4,6 +4,7 @@
 import dataclasses
 import gzip
 import math
+import pickle
 
 import numpy as np
 import pyarrow as pa
@@ -20,9 +21,11 @@ from space_map_data.export.extrasolar import (
 )
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader, NodeInfo
+from space_map_data.extrasolar import ids
 from space_map_data.extrasolar.nebulae.shapes import build as shape_build
 from space_map_data.extrasolar.nebulae.shapes import format, sources
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.tables import REDSHIFT_TABLE
 from space_map_data.skycultures.deep_sky import Place
 from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN
 from space_map_data.skycultures.resolve import nebula_ids
@@ -195,6 +198,35 @@ class TestRows:
         assert found[:2] == pytest.approx([point, point])
         assert np.isnan(found[2])
         assert np.isnan(nebulae.lit_range(np.array([np.nan]), major[:1], major[:1]))
+
+
+def test_a_tree_copied_into_a_worker_takes_the_nebulae_of_its_galaxy():
+    home = ids.encode(1, REDSHIFT_TABLE, 0)
+    lmc = ids.encode(2, REDSHIFT_TABLE, 0)
+    table = pa.table(
+        {
+            "id": [1, 2],
+            "parent": [home, lmc],
+            "adopted_distance": [1000.0, LMC_DISTANCE],
+            "ra": [10.0, 80.0],
+            "dec": [20.0, -69.0],
+            "class": ["H II region", "H II region"],
+            "name": ["Milky Way's", "the LMC's"],
+            "position_angle": [None, None],
+            "major_axis": [60.0, 60.0],
+            "minor_axis": [40.0, 40.0],
+            "radius": pa.array([None, None], pa.float32()),
+            "area": pa.array([None, None], pa.float32()),
+            "log_halpha_surface_brightness": pa.array([None, None], pa.float32()),
+            "halpha_surface_major_axis": pa.array([None, None], pa.float32()),
+            "halpha_surface_minor_axis": pa.array([None, None], pa.float32()),
+        }
+    )
+    for tree, own in ((nebulae.MW_TREE, 1), (nebulae.GX_TREE, 2)):
+        found, _names, _counts = nebulae.tree_rows(
+            table, home, pickle.loads(pickle.dumps(tree))
+        )
+        assert found["id"].tolist() == [own]
 
 
 def test_a_nebula_cites_each_known_work_once():

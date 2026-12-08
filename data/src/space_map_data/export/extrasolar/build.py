@@ -1886,8 +1886,9 @@ def galaxy_tree_info() -> TreeInfo:
 
 def nebula_tree_info(tree: render.TreeShape) -> TreeInfo:
     """A nebula tree places the rows of Extended. Its ranges are distances."""
-    units = galaxy_tree.UNITS if tree is nebulae.GX_TREE else "pc"
-    frame = galaxy_tree.FRAME if tree is nebulae.GX_TREE else FRAME
+    gx = tree.name == nebulae.GX_TREE.name
+    units = galaxy_tree.UNITS if gx else "pc"
+    frame = galaxy_tree.FRAME if gx else FRAME
     return TreeInfo(
         None,
         units,

@@ -314,7 +314,8 @@ def tree_rows(
     """The render rows of `tree` (MW_TREE or GX_TREE) from Extended rows as
     `population.read` gives them, with their key, and their names."""
     other = population.hosted(table, home)
-    gx = tree is GX_TREE
+    # By name: a job runs in a worker, where the tree is an unpickled copy.
+    gx = tree.name == GX_TREE.name
     found, names, counts = rows(table.filter(pa.array(other if gx else ~other)), gx)
     left = "the galaxy of the Sun, in mw" if gx else "another galaxy, in gx"
     counts[f"left out: nebulae of {left}"] = int((~other if gx else other).sum())
