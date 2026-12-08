@@ -3,10 +3,11 @@
 Two sub-passes:
 
   * ``stale_fits`` + ``build_fits`` — per-probe granularity. Each (probe,
-    zone, chunk) contribution gets a signature over just that probe's
-    inputs (kernels + the zone/candidates/events hashes it depends on). A
-    cache match skips the expensive ``size_chunk``/``fit_landed_chunk``
-    work; a miss re-furnishes, re-fits, and saves the result.
+    zone, chunk) contribution gets a signature over just the inputs its fit
+    reads (the probe's classify output there, the kernels with a segment
+    near the chunk, the zone/candidates/events hashes). A cache match skips
+    the expensive ``size_chunk``/``fit_landed_chunk`` work; a miss
+    re-furnishes, re-fits, and saves the result.
 
   * ``decide_dirty_chunks`` + ``collect_for_repack`` — chunk granularity.
     The chunk sidecar records each contributing probe's fit-signature hash;
@@ -19,8 +20,12 @@ interplanetary chunks are shared with Voyager 1, Pioneer, etc.
 """
 
 import dataclasses
+import hashlib
+import json
 import logging
+import math
 import multiprocessing
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -29,16 +34,18 @@ import spiceypy
 from tqdm import tqdm
 
 from space_map_data.export.position.probes import fit_cache, sidecar
+from space_map_data.export.position.probes.kernels import Segments, spk_segments
 from space_map_data.export.position.probes.landed import (
     fit_landed_chunk,
     sited_landed_chunk,
 )
 from space_map_data.export.position.probes.plan import (
+    ChunkContribution,
     ChunkProbeRecord,
     ProbeMeta,
     ProbePlan,
 )
-from space_map_data.export.position.probes.sizing import size_chunk
+from space_map_data.export.position.probes.sizing import size_chunk, truth_reach_s
 from space_map_data.probes.fit_centers import (
     FitCenterCandidate,
     detect_fit_center,
@@ -47,6 +54,7 @@ from space_map_data.probes.fit_centers import (
 )
 from space_map_data.probes.small_bodies import SMALL_BODY_ZONE_RADIUS_KM
 from space_map_data.probes.zones import INTERPLANETARY, SMALL_BODIES, ZONES_BY_KEY
+from space_map_data.utils.spk import merge_intervals
 from space_map_data.utils.time import S_PER_DAY, jd_to_et
 
 logger = logging.getLogger(__name__)
@@ -68,62 +76,168 @@ def _clip_system_intervals(
     return out
 
 
+def _claim_order(
+    plans_for_probe: list[ProbePlan], canonical_naif: int | None
+) -> list[ProbePlan]:
+    """The order a probe's plans claim a (zone, chunk) in; see `build_fits`."""
+    return sorted(
+        plans_for_probe,
+        key=lambda p: (
+            p.naif_id != canonical_naif,
+            str(p.kernels[0]) if p.kernels else "",
+        ),
+    )
+
+
+def _read_spans(
+    plan: ProbePlan, segments: dict[Path, Segments | None]
+) -> list[list[tuple[float, float]] | None]:
+    """Per kernel of `plan`, the spans of its segments the fit can read: every
+    natural body, and each spacecraft or site in the centre chain of the
+    plan's NAIF. None where the kernel is unreadable."""
+    rows_by_kernel = [segments.get(k) for k in plan.kernels]
+    # An unreadable kernel can extend the chain to any body.
+    readable = all(rows is not None for rows in rows_by_kernel)
+    chain = {plan.naif_id}
+    grew = readable
+    while grew:
+        grew = False
+        for rows in rows_by_kernel:
+            for body, center, _, _ in rows or []:
+                if body in chain and center < 0 and center not in chain:
+                    chain.add(center)
+                    grew = True
+    return [
+        None
+        if rows is None
+        else merge_intervals(
+            [
+                (s, e)
+                for body, _, s, e in rows
+                if body >= 0 or body in chain or not readable
+            ]
+        )
+        for rows in rows_by_kernel
+    ]
+
+
+def _kernels_by_key(
+    plan: ProbePlan,
+    segments: dict[Path, Segments | None],
+    keys: list[tuple[str, int]],
+    anchor_et: float,
+) -> dict[tuple[str, int], list[int]]:
+    """Indexes into `plan.kernels` of those with a segment the fit of each of
+    `keys` reads: in its chunk widened by `truth_reach_s`."""
+    kernel_spans = _read_spans(plan, segments)
+    out: dict[tuple[str, int], set[int]] = defaultdict(set)
+    chunks_by_zone: dict[str, list[int]] = defaultdict(list)
+    for zone_key, chunk_idx in keys:
+        chunks_by_zone[zone_key].append(chunk_idx)
+    for zone_key, chunks in chunks_by_zone.items():
+        chunks.sort()
+        zone = ZONES_BY_KEY[zone_key]
+        chunk_s = zone.chunk_days * S_PER_DAY
+        reach = truth_reach_s(zone.kepler_subchunk_days * S_PER_DAY)
+        for i, spans in enumerate(kernel_spans):
+            if spans is None:
+                for c in chunks:
+                    out[(zone_key, c)].add(i)
+                continue
+            for start, end in spans:
+                # Bisect on a chunk either side, then test exactly.
+                lo = math.floor((start - reach - anchor_et) / chunk_s) - 1
+                hi = math.floor((end + reach - anchor_et) / chunk_s) + 1
+                for c in chunks[bisect_left(chunks, lo) : bisect_right(chunks, hi)]:
+                    chunk_start = anchor_et + c * chunk_s
+                    if start <= chunk_start + chunk_s + reach and (
+                        end >= chunk_start - reach
+                    ):
+                        out[(zone_key, c)].add(i)
+    return {key: sorted(idx) for key, idx in out.items()}
+
+
+def _classify_hash(
+    contributions: list[ChunkContribution],
+    system_intervals: list[tuple[float, float, int]],
+) -> str:
+    """Hash of the classify output that the fit of one chunk reads. A kernel
+    change can move it in chunks the kernel does not reach."""
+    payload = json.dumps(
+        [[dataclasses.astuple(c) for c in contributions], system_intervals]
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
 def expected_fit_sigs(
     plans: list[ProbePlan],
     download_dir: Path,
     candidates_hash_by_zone: dict[str, str],
+    start_jd: float,
+    canonical_naif_by_probe_id: dict[int, int],
 ) -> dict[tuple[int, str, int], dict]:
     """Build the expected per-(probe, zone, chunk) signature for every
     contribution in `plans` — see `fit_cache.build_fit_signature`.
 
-    When multiple plans share a probe_id (Cassini classified across two
-    mission dirs), the kernel list folded in is the union of all plans'
-    kernels. A chunk only kernel-less plans reach (a curated landing site)
-    reads none of them, so a kernel update leaves its fit alone.
+    The signature's `plans` holds one entry per plan of the probe on the
+    chunk, in claim order. An entry has the NAIF the plan fits, a hash of its
+    classify output on the chunk, and the kernels with a segment in the span
+    the fit reads. A kernel with no segment in that span does not change the
+    signature.
     """
     events_hash = sidecar.events_files_hash()
-    kernels_by_probe: dict[int, list[Path]] = defaultdict(list)
-    seen_kernels: dict[int, set[Path]] = defaultdict(set)
+    anchor_et = jd_to_et(start_jd)
+    paths = list(dict.fromkeys(k for p in plans for k in p.kernels))
+    segments = spk_segments(paths)
+    kernel_entries = {k: sidecar.kernel_entry(k, download_dir) for k in paths}
+    plans_by_probe: dict[int, list[ProbePlan]] = defaultdict(list)
     for p in plans:
-        for k in p.kernels:
-            if k in seen_kernels[p.probe_id]:
-                continue
-            seen_kernels[p.probe_id].add(k)
-            kernels_by_probe[p.probe_id].append(k)
-    presence: dict[tuple[int, str, int], dict[str, bool]] = defaultdict(
-        lambda: {"flying": False, "landed": False, "kernels": False}
-    )
+        plans_by_probe[p.probe_id].append(p)
     cut_windows: dict[tuple[int, str, int], tuple[float, float]] = {
         (p.probe_id, *key): window
         for p in plans
         for key, window in p.cut_chunks.items()
     }
-    for p in plans:
-        for c in p.contributions:
-            key = (p.probe_id, c.zone_key, c.chunk_idx)
-            if c.kind == "flying":
-                presence[key]["flying"] = True
-            elif c.kind == "landed":
-                presence[key]["landed"] = True
-            if p.kernels:
-                presence[key]["kernels"] = True
 
-    entries_by_probe = {
-        probe_id: fit_cache.kernel_entries(kernels, download_dir)
-        for probe_id, kernels in kernels_by_probe.items()
-    }
     sigs: dict[tuple[int, str, int], dict] = {}
-    for (probe_id, zone_key, chunk_idx), kinds in presence.items():
-        zone = ZONES_BY_KEY[zone_key]
-        sigs[(probe_id, zone_key, chunk_idx)] = fit_cache.build_fit_signature(
-            zone=zone,
-            kernels=entries_by_probe[probe_id] if kinds["kernels"] else [],
-            candidates_hash=candidates_hash_by_zone.get(zone_key, ""),
-            events_hash=events_hash,
-            has_flying=kinds["flying"],
-            has_landed=kinds["landed"],
-            flight_window=cut_windows.get((probe_id, zone_key, chunk_idx)),
-        )
+    for probe_id, probe_plans in plans_by_probe.items():
+        plan_entries: dict[tuple[str, int], list[dict]] = defaultdict(list)
+        kinds: dict[tuple[str, int], set[str]] = defaultdict(set)
+        for plan in _claim_order(probe_plans, canonical_naif_by_probe_id.get(probe_id)):
+            by_key: dict[tuple[str, int], list[ChunkContribution]] = defaultdict(list)
+            for c in plan.contributions:
+                by_key[(c.zone_key, c.chunk_idx)].append(c)
+                kinds[(c.zone_key, c.chunk_idx)].add(c.kind)
+            reaching = _kernels_by_key(plan, segments, list(by_key), anchor_et)
+            for key, contributions in by_key.items():
+                zone_key, chunk_idx = key
+                intervals: list[tuple[float, float, int]] = []
+                if zone_key == INTERPLANETARY.key:
+                    chunk_s = ZONES_BY_KEY[zone_key].chunk_days * S_PER_DAY
+                    chunk_start = anchor_et + chunk_idx * chunk_s
+                    intervals = _clip_system_intervals(
+                        plan.system_intervals, chunk_start, chunk_start + chunk_s
+                    )
+                plan_entries[key].append(
+                    {
+                        "naif_id": plan.naif_id,
+                        "kernels": [
+                            kernel_entries[plan.kernels[i]]
+                            for i in reaching.get(key, [])
+                        ],
+                        "classify": _classify_hash(contributions, intervals),
+                    }
+                )
+        for (zone_key, chunk_idx), entries in plan_entries.items():
+            sigs[(probe_id, zone_key, chunk_idx)] = fit_cache.build_fit_signature(
+                zone=ZONES_BY_KEY[zone_key],
+                plans=entries,
+                candidates_hash=candidates_hash_by_zone.get(zone_key, ""),
+                events_hash=events_hash,
+                has_flying="flying" in kinds[(zone_key, chunk_idx)],
+                has_landed="landed" in kinds[(zone_key, chunk_idx)],
+                flight_window=cut_windows.get((probe_id, zone_key, chunk_idx)),
+            )
     return sigs
 
 
@@ -485,13 +599,7 @@ def build_fits(
     tasks: list[tuple[int, list[tuple[str, int]]]] = []
     for probe_id in probe_ids:
         canonical_naif = canonical_naif_by_probe_id.get(probe_id)
-        sorted_plans[probe_id] = sorted(
-            plans_by_probe[probe_id],
-            key=lambda p: (
-                p.naif_id != canonical_naif,
-                str(p.kernels[0]) if p.kernels else "",
-            ),
-        )
+        sorted_plans[probe_id] = _claim_order(plans_by_probe[probe_id], canonical_naif)
         keys = sorted(stale_by_probe[probe_id])
         for i in range(0, len(keys), _KEYS_PER_TASK):
             tasks.append((probe_id, keys[i : i + _KEYS_PER_TASK]))

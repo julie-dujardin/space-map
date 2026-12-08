@@ -3,13 +3,18 @@
 Walks `missions/`, `landed_missions/`, and the generic-kernel tree under
 `kernels/`, applying the active include patterns and the recon/predict
 precedence rule. `enumerate_probes` yields one record per spacecraft NAIF
-ID with its furnish-ready kernel list.
+ID with its furnish-ready kernel list. `spk_segments` gives the bodies and
+time spans each SPK holds.
 """
 
 import json
 import logging
+import math
 import re
+from collections import defaultdict
 from pathlib import Path
+
+import spiceypy
 
 from space_map_data.download.providers.spice.bodies.names import (
     load_excluded_naif_ids,
@@ -28,8 +33,11 @@ from space_map_data.download.providers.spice.probes.layout import (
     collect_generic_kernels as collect_generic_kernels,  # noqa: PLC0414
 )
 from space_map_data.download.providers.spice.synth import qid_deduped_synth_naifs
+from space_map_data.export.sidecar_io import write_atomic
 from space_map_data.probes.probe_id import is_spacecraft_naif
-from space_map_data.utils.paths import DERIVED_POSITION_DIR
+from space_map_data.utils.content_stamp import content_stamps
+from space_map_data.utils.paths import CACHE_DIR, DERIVED_POSITION_DIR
+from space_map_data.utils.spk import merge_intervals
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +56,10 @@ _RECON_TOKENS: frozenset[str] = frozenset(
 _PREDICT_TOKENS: frozenset[str] = frozenset(
     {"pre", "pred", "predict", "predicted", "flp", "ref", "forecast", "extrap"}
 )
+
+# Keyed by content stamp: reading the segment summaries of every mission SPK
+# over NFS takes minutes.
+_SEGMENTS_MEMO_PATH = CACHE_DIR / "spk_segments.json"
 
 
 def kernel_precedence(name: str) -> int:
@@ -228,3 +240,64 @@ def enumerate_probes() -> list[tuple[Path, list[Path], int]]:
             own = {f"{naif_id}.bsp", f"{naif_id}-extrap.bsp"}
             out.append((mdir, [k for k in combined if k.name in own], naif_id))
     return out
+
+
+type Segments = list[tuple[int, int, float, float]]
+
+
+def spk_segments(paths: list[Path]) -> dict[Path, Segments | None]:
+    """Each SPK's `(body, center, start_et, end_et)` spans, merged per body
+    and center.
+
+    SPICE serves an epoch only from a segment whose span holds it. None for a
+    file that cannot be read as an SPK: the caller has to take it as holding
+    every body at all times.
+    """
+    stamps = content_stamps(paths)
+    try:
+        memo: dict[str, list[list]] = json.loads(_SEGMENTS_MEMO_PATH.read_bytes())
+    except OSError, json.JSONDecodeError:
+        memo = {}
+    n_memo = len(memo)
+    out: dict[Path, Segments | None] = {}
+    for path in paths:
+        stamp = stamps[path]
+        key = f"{stamp['size']}:{stamp['digest']}" if stamp else None
+        rows = memo.get(key) if key else None
+        if key and rows is None:
+            rows = _read_spk_segments(path)
+            if rows is not None:
+                memo[key] = rows
+        out[path] = (
+            None
+            if rows is None
+            else [(int(b), int(c), float(s), float(e)) for b, c, s, e in rows]
+        )
+    if len(memo) > n_memo:
+        write_atomic(_SEGMENTS_MEMO_PATH, json.dumps(memo).encode())
+    return out
+
+
+def _read_spk_segments(path: Path) -> list[list] | None:
+    spans: dict[tuple[int, int], list[tuple[float, float]]] = defaultdict(list)
+    try:
+        if spiceypy.getfat(str(path)) != ("DAF", "SPK"):
+            return None
+        handle = spiceypy.dafopr(str(path))
+        try:
+            spiceypy.dafbfs(handle)
+            while spiceypy.daffna():
+                (start, end), ints = spiceypy.dafus(spiceypy.dafgs(), 2, 6)
+                spans[(int(ints[0]), int(ints[1]))].append((float(start), float(end)))
+        finally:
+            spiceypy.dafcls(handle)
+    except spiceypy.exceptions.SpiceyError, OSError:
+        return None
+    rows = [
+        [body, center, start, end]
+        for (body, center), raw in sorted(spans.items())
+        for start, end in merge_intervals(raw)
+    ]
+    if not all(math.isfinite(v) for row in rows for v in row[2:]):
+        return None
+    return rows

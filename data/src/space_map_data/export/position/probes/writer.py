@@ -321,11 +321,17 @@ def write_probes(
             for chunk_idx, plan_list in by_chunk.items():
                 chunk_index[zone_key][chunk_idx].extend(plan_list)
 
-        sigs = expected_fit_sigs(plans, download_dir, candidates_hash_by_zone)
-        stale = stale_fits(sigs)
         canonical_naif_by_probe_id = {
             int(e["probe_id"]): int(e["naif_id"]) for e in probe_registry
         }
+        sigs = expected_fit_sigs(
+            plans,
+            download_dir,
+            candidates_hash_by_zone,
+            start_jd,
+            canonical_naif_by_probe_id,
+        )
+        stale = stale_fits(sigs)
         build_fits(
             plans,
             stale,

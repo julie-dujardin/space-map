@@ -97,8 +97,11 @@ def test_a_chunk_only_the_landing_reaches_carries_no_kernel(
     plans[0].contributions[0] = dataclasses.replace(
         plans[0].contributions[0], chunk_idx=_CHUNK + 1
     )
-    sigs = fit.expected_fit_sigs(plans, kernel.parent, {})
-    assert sigs[(_PROBE, "venus", _CHUNK + 1)]["kernels"] == []
-    assert [k["path"] for k in sigs[(_PROBE, "venus", _CHUNK)]["kernels"]] == [
-        "conic.bsp"
-    ]
+    sigs = fit.expected_fit_sigs(plans, kernel.parent, {}, _START_JD, {})
+
+    def kernels(chunk_idx: int) -> list[list[str]]:
+        sig = sigs[(_PROBE, "venus", chunk_idx)]
+        return [[k["path"] for k in p["kernels"]] for p in sig["plans"]]
+
+    assert kernels(_CHUNK + 1) == [[]]
+    assert kernels(_CHUNK) == [["conic.bsp"]]

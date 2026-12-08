@@ -86,7 +86,7 @@ def events_files_hash() -> str:
     return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def _kernel_entry(path: Path, download_dir: Path) -> dict:
+def kernel_entry(path: Path, download_dir: Path) -> dict:
     """One kernel as `{path, size, digest}`, with the path made relative
     to `download_dir` so the sidecar survives moving the data tree."""
     return {"path": kernel_rel_path(path, download_dir), **(content_stamp(path) or {})}

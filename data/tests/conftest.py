@@ -124,6 +124,14 @@ def _isolated_stamp_memo(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_spk_segments_memo(tmp_path, monkeypatch):
+    """Keep the segments of test kernels out of the real CACHE_DIR memo."""
+    from space_map_data.export.position.probes import kernels
+
+    monkeypatch.setattr(kernels, "_SEGMENTS_MEMO_PATH", tmp_path / "spk_segments.json")
+
+
+@pytest.fixture(autouse=True)
 def _isolated_panorama_digests(tmp_path, monkeypatch):
     """Keep what test files measure out of the real CACHE_DIR memos."""
     from space_map_data.export import panoramas

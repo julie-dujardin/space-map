@@ -90,6 +90,13 @@ SAMPLES_PER_CHUNK = 50
 METHOD_C_HALF_WINDOW_S = 0.5 * 365.25 * S_PER_DAY
 
 
+def truth_reach_s(sub_s: float) -> float:
+    """Half-width of the period-estimate window around a sub-chunk's midpoint,
+    the widest span `size_chunk` reads SPICE over. The fit signature keys a
+    chunk on the kernels covering it."""
+    return max(2.0 * sub_s, 2 * S_PER_DAY, 15 * S_PER_DAY)
+
+
 @dataclass(frozen=True)
 class SubChunkFit:
     """One sub-chunk's fit — either Method-C Kepler (snapshot + optional
@@ -768,7 +775,7 @@ def _fit_sub_chunk_to_threshold(
     # the max period across a broad sample set biases toward the stable
     # apogee-side samples; for genuinely short-period orbits every sample
     # agrees anyway.
-    prelim_window_s = max(default_half_s, 15 * S_PER_DAY)
+    prelim_window_s = truth_reach_s(sub_s)
     prelim_ets = np.linspace(sub_mid - prelim_window_s, sub_mid + prelim_window_s, 21)
     max_period_s = 0.0
     for et in prelim_ets:
