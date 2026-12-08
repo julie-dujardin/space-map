@@ -299,16 +299,30 @@ class CommonsDownloader(Downloader):
             logger.error("Failed to download %d images", failed)
 
     def _download_one(self, url: str, out_path: Path) -> bool:
-        """Download a single image URL to disk. Returns True on success."""
+        """Download a single image URL to disk. Returns True on success.
+
+        Streams to a `.part` file renamed when complete: originals run to
+        hundreds of MB, and a killed run must not leave a truncated file that
+        `exists()` takes for done.
+        """
         if out_path.exists():
             return True
+        partial = out_path.with_name(f"{out_path.name}.part")
         try:
-            response = self._request(url)
-            response.raise_for_status()
+            while True:
+                with self.client.stream("GET", url, timeout=60.0) as response:
+                    if (wait := _retry_after(response)) is None:
+                        response.raise_for_status()
+                        with partial.open("wb") as out:
+                            for chunk in response.iter_bytes(1 << 20):
+                                out.write(chunk)
+                        break
+                time.sleep(wait)
         except Exception:
+            partial.unlink(missing_ok=True)
             logger.error("Failed to download %s", url)
             return False
-        out_path.write_bytes(response.content)
+        partial.replace(out_path)
         return True
 
     def _request(
@@ -317,12 +331,9 @@ class CommonsDownloader(Downloader):
         """HTTP request with retry on 429 Too Many Requests."""
         while True:
             response = self.client.get(url, params=params, timeout=60.0)
-            if response.status_code == 429:
-                retry_after = int(response.headers.get("retry-after", 60))
-                logger.warning("Commons 429 — sleeping %ds", retry_after)
-                time.sleep(retry_after)
-                continue
-            return response
+            if (wait := _retry_after(response)) is None:
+                return response
+            time.sleep(wait)
 
     def _fetch_metadata(self, filenames: list[str]) -> set[str]:
         """Fetch metadata for ``filenames`` and follow derivative links transitively.
@@ -678,6 +689,15 @@ class CommonsDownloader(Downloader):
                 continue
             meta["sdc"] = sdc
             write_download_metadata(filename, meta)
+
+
+def _retry_after(response: Response) -> int | None:
+    """The seconds to wait before retrying a 429, else None."""
+    if response.status_code != 429:
+        return None
+    wait = int(response.headers.get("retry-after", 60))
+    logger.warning("Commons 429 — sleeping %ds", wait)
+    return wait
 
 
 def _needs_metadata_refresh(filename: str) -> bool:
