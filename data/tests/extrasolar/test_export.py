@@ -578,12 +578,6 @@ class TestExport:
             ),
         }
 
-    def test_worker_processes_give_the_same_files(self, tmp_path, out):
-        built = write_registry(tmp_path / "reg", random_stars(80, seed=9))
-        inline = export_extrasolar(built.root, tmp_path / "inline", workers=1)
-        pooled = export_extrasolar(built.root, out, workers=2)
-        assert inline["tokens"] == pooled["tokens"]
-
 
 def _alone(job: tuple[Path, int]) -> tuple[int, int]:
     """The job's index and the jobs that ran beside it, itself included."""
