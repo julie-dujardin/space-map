@@ -7,7 +7,7 @@
 	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import { groupHref } from '#lib/state/page-href.ts';
 	import { categoryLabel } from '#lib/format/group.ts';
-	import TourVideo from '../../components/about/TourVideo.svelte';
+	import VideoCarousel from '../../components/about/VideoCarousel.svelte';
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
@@ -216,7 +216,7 @@
 			)} surface features as of {@render num(asOf)}.
 		</p>
 
-		<TourVideo figures={figures.value} />
+		<VideoCarousel figures={figures.value} />
 
 		<h2>Features</h2>
 		<p>
