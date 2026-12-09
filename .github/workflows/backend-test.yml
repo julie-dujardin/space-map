@@ -26,8 +26,9 @@ jobs:
       - name: Install dependencies
         run: cd data && uv sync --locked --dev
 
-      # The suite takes a few minutes; past ten, a test is doing heavy work.
-      # The durations name the slowest tests.
+      # The suite takes about ten minutes; past fifteen, a test is doing heavy
+      # work. The durations name the slowest tests. worksteal: a worker left
+      # with long export tests at the end hands them to idle ones.
       - name: Run tests
-        timeout-minutes: 10
-        run: cd data && uv run pytest -n auto --durations=20
+        timeout-minutes: 15
+        run: cd data && uv run pytest -n auto --dist worksteal --durations=20

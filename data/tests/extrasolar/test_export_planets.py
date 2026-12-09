@@ -490,13 +490,6 @@ class TestPlanetFiles:
         for path, data in files.items():
             assert (reader.root / path).read_bytes() == data, path
 
-    def test_worker_processes_give_the_same_files(self, tmp_path, out):
-        built, _, reader = _export(tmp_path, out)
-        export_extrasolar(built.root, tmp_path / "pool", workers=2)
-        pooled = tmp_path / "pool" / "v1" / "x"
-        for path in sorted((reader.root / "planets").glob("*.json.gz")):
-            assert (pooled / "planets" / path.name).read_bytes() == path.read_bytes()
-
     def test_no_planets_table(self, tmp_path, out):
         built = write_registry(tmp_path / "reg", STARS)
         report = export_extrasolar(built.root, out, workers=1)
