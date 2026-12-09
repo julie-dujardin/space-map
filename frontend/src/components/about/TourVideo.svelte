@@ -79,21 +79,21 @@
 	// times; a new render of it needs them checked again. What holds the others
 	// comes first.
 	const CUES: Cue[] = [
-		body([0, 69], MARS, 'Mars', 'Planet'),
+		body([0, 66], MARS, 'Mars', 'Planet'),
 		feature([0, 22], 2071, 'Gale', 'Crater'),
 		body([0, 22], 'probe-100265984', 'Curiosity', 'Rover'),
-		feature([43, 51], VALLES_MARINERIS, 'Valles Marineris', 'Canyon system'),
-		body([51, 69], 'naif-401', 'Phobos', 'Moon'),
-		group([71, 85], 'class-MBA', 'Main belt', 'Asteroids'),
-		body([71, 76], 'spkid-20000004', '4 Vesta', 'Asteroid'),
-		body([71, 82], 'naif-2000001', 'Ceres', 'Dwarf planet'),
-		body([85, 103], 'naif-699', 'Saturn', 'Planet'),
-		body([92, 103], 'naif-618', 'Pan', 'Moon'),
-		body([103, 121], 'naif-999', 'Pluto', 'Dwarf planet'),
-		body([105, 115], 'naif-901', 'Charon', 'Moon'),
-		body([105, 121], 'probe-104804352', 'New Horizons', 'Probe'),
-		body([137, END], 'x-74489380', 'Milky Way', 'Galaxy'),
-		group([121, 142], CAT_SOLAR_SYSTEM, 'Solar System', 'Planetary system')
+		feature([42, 47], VALLES_MARINERIS, 'Valles Marineris', 'Canyon system'),
+		body([47, 66], 'naif-401', 'Phobos', 'Moon'),
+		group([68, 82], 'class-MBA', 'Main belt', 'Asteroids'),
+		body([68, 73], 'spkid-20000004', '4 Vesta', 'Asteroid'),
+		body([68, 79], 'naif-2000001', 'Ceres', 'Dwarf planet'),
+		body([82, 100], 'naif-699', 'Saturn', 'Planet'),
+		body([89, 100], 'naif-618', 'Pan', 'Moon'),
+		body([100, 118], 'naif-999', 'Pluto', 'Dwarf planet'),
+		body([102, 112], 'naif-901', 'Charon', 'Moon'),
+		body([102, 118], 'probe-104804352', 'New Horizons', 'Probe'),
+		body([134, END], 'x-74489380', 'Milky Way', 'Galaxy'),
+		group([118, 139], CAT_SOLAR_SYSTEM, 'Solar System', 'Planetary system')
 	];
 
 	// One fetch per cue, kept for when the video comes back to it.
@@ -157,62 +157,63 @@
 				quote`${m(figures?.marsDetailM)}m per pixel global Mars texture (MRO CTX) with level-of-detail streaming`
 		},
 		{ from: 29, to: 37, text: plain('Surface feature names from IAU') },
-		{ from: 35, to: 50, text: plain('System-scale lighting with sunsets, eclipses, and more') },
+		{ from: 35, to: 47, text: plain('System-scale lighting with sunsets, eclipses, and more') },
 		{
-			from: 43,
-			to: 50,
+			from: 42,
+			to: 48,
 			text: () =>
 				quote`Valles Marineris: one of the largest canyons in the solar system. Up to ${km(VALLES_MARINERIS_DEPTH_KM)}km deep, ${km(canyonWidth)}km across`
 		},
+		{ from: 54, text: plain("Mars's red light shines onto Phobos's night side") },
 		{
-			from: 56,
+			from: 57,
 			text: () => quote`3D models for ${n(figures?.shapedBodies)} moons, asteroids, and comets`
 		},
 		{
-			from: 71,
+			from: 68,
 			text: () =>
 				quote`${n(figures && figures.asteroids + figures.comets)} asteroids and comets, all clickable and drawn in real time along their orbit`
 		},
 		{
-			from: 86,
+			from: 83,
 			text: () =>
 				quote`${n(figures?.moons)} moons in the solar system, including ${n(saturnMoons)} orbiting Saturn`
 		},
 		{
-			from: 88,
+			from: 85,
 			text: () => quote`${n(figures?.ringedWorlds)} ring systems in the solar system`
 		},
 		{
-			from: 94,
-			to: 99,
+			from: 91,
+			to: 96,
 			text: plain("Ringshine on Saturn's night side, ring shadows on the day side")
 		},
-		{ from: 97, text: plain("Saturn's moon Pan orbiting inside a gap in the rings") },
-		{ from: 106, text: plain("New Horizons' 2015 Pluto flyby") },
-		{ from: 116, to: 121, text: plain("Pluto's very faint atmosphere") },
+		{ from: 94, text: plain("Saturn's moon Pan orbiting inside a gap in the rings") },
+		{ from: 103, text: plain("New Horizons' 2015 Pluto flyby") },
+		{ from: 113, to: 118, text: plain("Pluto's very faint atmosphere") },
 		{
-			from: 122,
+			from: 119,
 			text: () =>
 				quote`${n(figures?.solarObjects)} objects in the solar system, in one continuous zoom`
 		},
 		{
-			from: 132,
-			to: 142,
+			from: 129,
+			to: 139,
 			text: plain(
 				'The edge of the solar system: Kuiper Belt, Pioneers, Voyagers, non-periodic comets'
 			)
 		},
 		{
-			from: 143,
+			from: 140,
 			text: () => quote`${n(figures?.stars)} stars from Gaia DR4 & Hipparcos: also all clickable`
 		},
 		{
-			from: 147,
+			from: 144,
 			text: () =>
 				quote`${n(figures && figures.starSystems + figures.starClusters)} star systems & star clusters`
 		},
-		{ from: 151, text: () => quote`${n(figures?.nebulae)} dust clouds & nebulae` },
-		{ from: 158, to: Infinity, text: plain('Volumetric 3D model of the Milky Way') }
+		{ from: 148, text: () => quote`${n(figures?.nebulae)} dust clouds & nebulae` },
+		{ from: 155, to: Infinity, text: plain('Volumetric 3D model of the Milky Way') }
 	];
 
 	let time = $state(0);
