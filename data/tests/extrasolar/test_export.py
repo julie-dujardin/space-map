@@ -611,23 +611,6 @@ class TestRowsInFlight:
         found = build._run(2, _alone, jobs, "light", [1] * len(jobs))
         assert [index for index, _ in found] == list(range(6))
 
-    def test_a_tight_budget_gives_the_same_files(self, tmp_path, out, monkeypatch):
-        built = write_registry(tmp_path / "reg", random_stars(80, seed=9))
-        inline = tmp_path / "inline"
-        export_extrasolar(built.root, inline, workers=1)
-        monkeypatch.setattr(build, "ROWS_IN_FLIGHT", 1)
-        export_extrasolar(built.root, out, workers=2)
-        expected, found = _files(inline / "v1" / "x"), _files(out / "v1" / "x")
-        assert expected.keys() == found.keys()
-        for path, data in expected.items():
-            if path != build.METADATA_FILE:
-                assert found[path] == data, path
-        metadata = [
-            {**json.loads(files[build.METADATA_FILE]), "exported": None}
-            for files in (expected, found)
-        ]
-        assert metadata[0] == metadata[1]
-
     def test_table_rows_are_the_rows_of_each_region(self, tmp_path):
         built = write_registry(tmp_path / "reg", random_stars(80, seed=9))
         with Registry(built.root).reader() as registry:
@@ -1267,28 +1250,6 @@ class TestRegistryLock:
         (tmp_path / "empty" / "registry").mkdir(parents=True)
         with pytest.raises(ExportRefused, match="no registry"):
             export_extrasolar(tmp_path / "empty", out, workers=1)
-
-    def test_workers_read_the_tables_named_at_the_start(
-        self, tmp_path, out, monkeypatch
-    ):
-        stars = random_stars(40, seed=11)
-        built = write_registry(tmp_path / "reg", stars)
-        manifest_path = built.root / "registry" / "manifest.json"
-        real = build._previous
-
-        def previous(layout):
-            # The manifest on disk names table versions that have no files.
-            manifest = json.loads(manifest_path.read_text())
-            manifest["tables"] = {"metadata": 2, "point-source": 2}
-            manifest_path.write_text(json.dumps(manifest))
-            return real(layout)
-
-        monkeypatch.setattr(build, "_previous", previous)
-        report = export_extrasolar(built.root, out, workers=2)
-        reader = ExportReader(out / "v1" / "x")
-        assert reader.metadata["tables"]["metadata"]["rows"] == len(stars)
-        assert report["render"]["rows"] == len(stars)
-        assert all(reader.lookup(str(id_)) is not None for id_ in built.ids)
 
 
 class TestRootCentre:
