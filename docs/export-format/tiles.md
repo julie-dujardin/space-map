@@ -2,11 +2,11 @@
 
 A tile pyramid holds one surface layer of a body at the full detail of its source. The renderer fetches only the tiles that its camera needs.
 
-Each surface layer of each body has a pyramid: the colour map (one pyramid for each month of a monthly map), the height map, the night-lights map and the specular mask. Cloud overlays do not have one. The star map has one too, on the same grid: see *Star map*. A specular mask can instead be the alpha of the colour tiles of its body: see *Alpha*.
+Each surface layer of each body has a pyramid: the colour map (one pyramid for each frame of a map with frames), the height map, the night-lights map and the specular mask. Cloud overlays do not have one. The star map has one too, on the same grid: see *Star map*. A specular mask can instead be the alpha of the colour tiles of its body: see *Alpha*.
 
 Ingest builds the pyramids (`space-map-ingest --targets tiles`). They are not part of the export directory: a pyramid is thousands of files, and the host of the export has a file limit. They are written to `space-map-tiles/`, which has the same `v1/` layout as the export. The tile host (`infrastructure/tiles/`) serves that directory as it is, so a pyramid is public when its build ends.
 
-**Path:** `tiles/{id}/{z}/{x}/{y}.webp` for the map, and `tiles/{id}/{cap}/{z}/{x}/{y}.webp` for a polar cap (`cap` = `north` or `south`). A monthly map has one such tree for each month, in `tiles/{id}/{NN}/` (`NN` = `01`..`frames`).
+**Path:** `tiles/{id}/{z}/{x}/{y}.webp` for the map, and `tiles/{id}/{cap}/{z}/{x}/{y}.webp` for a polar cap (`cap` = `north` or `south`). A map with frames has one such tree for each frame, in `tiles/{id}/{NN}/` (`NN` = `01`..`frames`). The frames divide the year into equal parts, from January: with 12 frames, frame `01` is January, and with 4 frames, frame `01` is January to March and frame `04` is October to December. A sparse pyramid also has a file `presence.bin` in the root of the map and of each cap: see *Sparse pyramids*.
 
 `id` is the id of the [texture](textures.md) bundle of the same layer: `naif-499` for the colour map of Mars, `naif-499_displacement` for its height map. The tiers of that bundle stay in the export and are the fallback when the tile host is not available.
 
@@ -127,6 +127,20 @@ The builder resamples the mask apart from the colour and adds it as a fourth cha
 
 A renderer that draws the tiles as colour must ignore their alpha. A 2D canvas keeps no colour under a clear pixel: remove the `ALPH` chunk (and the `VP8X` header) before such a decode, which leaves a WebP in the simple format.
 
+## Sparse pyramids
+
+A colour pyramid can be sparse: it has tiles only where its source has data. Earth's colour pyramid has no tiles over the open ocean. In place of a tile that does not exist, the renderer draws the colour `ocean` of the descriptor.
+
+A tile of `max_level` exists when its source has data in the tile or within 8 pixels of it. Where a tile that exists has no data, it shows the ocean colour. Within 8 pixels of the data, the colour of the nearest pixel with data fades into the ocean colour, so the water at a coast has no edge. A pixel with data over a part of its area shows its own colour over that part. A tile of a coarser level exists when one of the four tiles under it exists. It is the average of these four, with the ocean colour for each one that does not exist. Thus a tile exists if and only if a tile of `max_level` under it exists.
+
+The alpha of a tile that exists holds the mask as in *Alpha*. The ground of a tile that does not exist is open water.
+
+**Presence:** `presence.bin` tells which tiles of `max_level` exist. There is one in the root of the map and one in the root of each cap: `tiles/{id}/presence.bin` and `tiles/{id}/{cap}/presence.bin`, after `{NN}/` for a map with frames. The renderer appends `?v=` to its URL as to a tile.
+
+The file is a zlib stream (RFC 1950, `DecompressionStream("deflate")` in a browser). Its data has one bit for each tile of `max_level`, in rows from the top, and in each row from the left. Tile `(x, y)` is bit `y·W + x`, where `W` is the number of columns: `2^(max_level+1)` on the map and `2^(max_level-1)` on a cap. Bit 0 is the high bit of the first byte. A set bit means that the tile exists. For Earth at level 9, the data of the map is 1024 × 512 bits (64 KiB), and that of a cap is 256 × 256 bits (8 KiB).
+
+Tile `(z, x, y)` exists when a bit is set in the square of `max_level` tiles under it: columns `x·2^n` to `(x+1)·2^n − 1` and rows `y·2^n` to `(y+1)·2^n − 1`, with `n = max_level − z`. A renderer reads `presence.bin` before it requests a tile of the map or of the cap, and does not request a tile that does not exist. The tile host gives 404 for such a tile. To test a coarse tile in one step, a renderer can make the bits of each coarser level once: a bit is set when one of the four bits under it is set.
+
 ## Build
 
 The builder resamples the finest level from the sources one row of tiles at a time. It makes each level below from the level above.
@@ -172,8 +186,9 @@ Build metadata. It is in the metadata mirror, not in the tile tree.
 - `version` — a digest of the inputs that decide the bytes of the tiles: source files, alignment, level limit and the build recipe. The renderer appends it to each tile URL as `?v=`, so tiles can be cached with no expiry.
 - `layers` — the source files. The first one covers the whole body. An entry with no `role` after it is an inset. An entry with `"role": "brightness"` is a brightness layer. An entry with `"role": "alpha"` is the mask in the alpha of the tiles. `dimensions` is the size of the files in pixels. `full_width` is the width that a map of the whole body has at the pixel size of the layer: for an equirectangular layer it is the width of the files, and for a polar stereographic image it follows from the pixel size at the pole.
 - `levels` — the tiles of the map. `cap_levels` — the tiles of the two caps together, from level 1.
-- `frames` — monthly maps only: the number of frames. `levels` and `cap_levels` count the tiles of all frames.
+- `frames` — maps with frames only: the number of frames, which divide the year into equal parts from January. `levels` and `cap_levels` count the tiles of all frames.
 - `alpha` — the layer that the alpha of the tiles holds: `specular`. Absent when the tiles have no alpha.
+- `ocean` — sparse pyramids only: the colour `[r, g, b]` (sRGB, 0–255) of the tiles that do not exist and of the ground with no data in the tiles that exist. See *Sparse pyramids*. `levels` and `cap_levels` count only the tiles that exist.
 - `patches` — present when the pyramid has patches. Each has an `id`, a display `name`, its own credit fields (`source`, `organisation`, `license`, `attribution`), a `version`, its `max_level`, the tile ranges `x` and `y` at that level, its `map_levels`, its source `files` and its `levels`. `cap` is `north` or `south` for a patch on a cap, and is absent for a patch on the map. `full_width` is that of its finest file, as on a layer. `bounds` are the `west`, `east`, `south` and `north` edges of its files together, in degrees. For a file on a cap they are the edges of the ground along its border.
 - `displacement_bias_km`, `displacement_scale_km`, `absolute_radius` — height pyramids only. See *Tile content*.
 - `light_gamma` — the star map only: the exponent of the curve of its tiles. See *Tile content*.
@@ -222,7 +237,7 @@ A pyramid with patches has a `patches` array in the block. Each patch has `id`, 
 
 The tiles of a patch use the `version` of the patch in `?v=`, not that of the pyramid. A patch also changes tiles of the pyramid: the tiles of the map that are in its range at the last `map_levels` levels of the pyramid, with the range found as for the levels of the patch. Such a tile uses the versions of the patches that have it, in the order of the array, with a `.` between them. A patch on a cap changes the tiles of that cap in the same way.
 
-The `tiles` block has its own credit fields because a pyramid can come from a different source than the tiers. The star map is not a layer of a body: its `tiles` block is in the `skybox` block of [`metadata.json`](metadata.md), with `light_gamma`. `scale_km` and `bias_km` are present for height pyramids only, `frames` for monthly maps only, and `alpha` for a colour pyramid whose tiles hold a mask in their alpha. `distribution` is present when the source has a restricted licence, with the same meaning as on a texture.
+The `tiles` block has its own credit fields because a pyramid can come from a different source than the tiers. The star map is not a layer of a body: its `tiles` block is in the `skybox` block of [`metadata.json`](metadata.md), with `light_gamma`. `scale_km` and `bias_km` are present for height pyramids only, `frames` for maps with frames only, `alpha` for a colour pyramid whose tiles hold a mask in their alpha, and `ocean` for a sparse pyramid. `distribution` is present when the source has a restricted licence, with the same meaning as on a texture.
 
 ## Manifest fields
 
@@ -231,6 +246,8 @@ No field is necessary to get a pyramid. These fields change how it is built:
 - `tiles: only` — the entry is the source of the pyramid of its body, in place of the entry that the tiers come from. It makes no tiers.
 - `tiles_max_level` — limit on the finest level.
 - `tiles_alpha` — specular entries only: the file of the mask that goes in the alpha of the colour tiles of the body, in place of a pyramid of its own. See *Alpha*.
+- `tiles_ocean` — colour maps only: the colour `[r, g, b]` that makes the pyramid sparse. See *Sparse pyramids*. Each layer of the pyramid must then give RGBA: A is the part of the pixel that has data, and RGB is the colour of that part.
+- `frames` — `cylindrical_monthly` entries only: the number of frames, 12 by default. It must divide 12. In `file`, `grid` and `download_dir`, `{frame}` is the number of the frame from 1, and `{month}` and `{month_name}` are the first month of the frame: `4` and `april` for frame 2 of 4.
 - `sharpen_sigma` — width of the blur that separates the detail of the brightness layers from the colour map, in pixels of the colour map. The default is 0.7. Use a larger value when the colour map is much softer than its pixel size.
 - `soften_colour` — blurs the colour map by `sharpen_sigma` before the brightness layers go on it. Use it when the colour map and a brightness layer disagree on the position of features by some pixels of the colour map: the colour map then gives the tint only, and no feature shows twice. It has no effect on an entry without brightness layers.
 - `insets` — list of finer maps, each with `file`, `source` and `lat_range: [south, north]`.

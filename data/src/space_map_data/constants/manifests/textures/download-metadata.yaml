@@ -118,7 +118,7 @@ bodies:
   description: See https://science.nasa.gov/earth/earth-observatory/collections/blue-marble/
   file: "world.2004{month:02d}.3x21600x10800_geo.tif"
   type: cylindrical_monthly
-  months: 12
+  frames: 12
 # The same maps at 500 m for the tile pyramid, in eight files a month.
 - body: naif-399
   body_name: earth
@@ -128,7 +128,7 @@ bodies:
   attribution: "NASA Earth Observatory — Blue Marble: Next Generation monthly composites (2004)."
   description: See https://science.nasa.gov/earth/earth-observatory/collections/blue-marble/
   type: cylindrical_monthly
-  months: 12
+  frames: 12
   tiles: only
   dir: bmng-500m
   grid:

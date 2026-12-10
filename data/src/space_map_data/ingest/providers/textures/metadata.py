@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
-from space_map_data.constants.manifests.textures import layer_files, month_layers
+from space_map_data.constants.manifests.textures import frame_layers, layer_files
 from space_map_data.export.sidecar_io import mirror_path
 
 from . import config
@@ -87,11 +87,10 @@ def refresh_metadata_from_yaml(out_dir: Path, entry: dict, src_file_name: str) -
 def expand_entry_files(entry: dict) -> list[str]:
     """Resolve an entry's ``file`` field into the concrete raw filenames it covers.
 
-    Single-frame entries return ``[entry["file"]]``. ``cylindrical_monthly``
-    entries python-format ``{month:02d}`` (and the unpadded ``{month}``) for
-    ``range(1, months+1)``, in each file of a ``grid`` if they have one.
+    Single-frame entries return ``[entry["file"]]``. A ``cylindrical_monthly``
+    entry gives the files of each frame: see ``frame_layers``.
     """
-    return [name for layer in month_layers(entry) for name, _ in layer_files(layer)]
+    return [name for layer in frame_layers(entry) for name, _ in layer_files(layer)]
 
 
 def stale_metadata_reason(existing: dict, entry: dict) -> str | None:
@@ -125,7 +124,7 @@ def stale_metadata_reason(existing: dict, entry: dict) -> str | None:
             return "source file changed"
     if type_ == "cylindrical_monthly" and (
         existing.get("type") != type_
-        or existing.get("frames") != entry.get("months", 12)
+        or existing.get("frames") != entry.get("frames", 12)
         or existing.get("source_file") != entry["file"]
     ):
         return "yaml entry shape changed"

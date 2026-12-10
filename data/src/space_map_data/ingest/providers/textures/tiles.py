@@ -13,8 +13,8 @@ footprint of a single tile a few levels down, and can resume after a stop.
 
 A colour pyramid can take its fine detail from sharper greyscale maps: see
 ``PyramidBuilder._sharpen``. It can also hold a mask in the alpha of its
-tiles: see ``PyramidBuilder``. The star map is a pyramid of linear light: see
-``LightCoding``.
+tiles, and it can be sparse: see ``PyramidBuilder``. The star map is a
+pyramid of linear light: see ``LightCoding``.
 
 Each pyramid also has a cap over each pole, in a projection that does not
 stretch there: see ``Cap``.
@@ -27,6 +27,7 @@ import math
 import os
 import shutil
 import threading
+import zlib
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,8 @@ RECIPE = 1
 SHARPEN_RECIPE = 2
 # The same, for the terrain models that fill their gaps from a coarser one.
 FILL_RECIPE = 2
+# The same, for the sparse pyramids.
+OCEAN_RECIPE = 1
 
 # Bicubic reach in source pixels at unit scale; it widens when shrinking.
 _FILTER_SUPPORT = 2.0
@@ -130,6 +133,11 @@ _CAP_MIN_WIDTH = 16
 _CAP_WORKERS = 8
 # Where a pyramid keeps each cap, and whether it is the north one.
 CAP_FOLDERS = {"north": True, "south": False}
+# Pixels of the finest level over which a sparse pyramid fades from its data
+# to the ocean.
+_OCEAN_FADE = 8
+# The file in the root of a sparse pyramid that tells which tiles it has.
+PRESENCE_FILE = "presence.bin"
 
 _SRGB_TO_LINEAR = np.where(
     np.arange(256) <= 10,
@@ -203,7 +211,11 @@ class Cap:
 
 
 class Source(Protocol):
-    """A raster the builder can sample into rows of the output grid."""
+    """A raster the builder can sample into rows of the output grid.
+
+    The layers of a sparse pyramid give RGBA. A is the share of the pixel that
+    has data, and RGB is the colour of that share.
+    """
 
     @property
     def placement(self) -> Placement: ...
@@ -1938,6 +1950,40 @@ def _with_alpha(colour: np.ndarray, alpha: np.ndarray) -> np.ndarray:
     return np.concatenate([colour, alpha[..., None]], axis=-1)
 
 
+def _over_ocean(
+    part: np.ndarray, ocean: tuple[int, int, int], reach: int
+) -> tuple[np.ndarray, bool]:
+    """The RGB of ``part`` inside a margin of ``reach`` pixels, over the ocean,
+    and whether it shows more than the ocean.
+
+    ``part`` is RGBA as a sparse layer gives it. A pixel shows its own colour
+    over the share that has data. Over the rest it shows the colour of the
+    nearest pixel with full data, faded to the ocean over ``reach`` pixels.
+    """
+    inner = (slice(reach, part.shape[0] - reach), slice(reach, part.shape[1] - reach))
+    share = part[..., 3]
+    if not share.any():
+        return np.full((*share[inner].shape, 3), ocean, dtype=np.uint8), False
+    if (share[inner] == 255).all():
+        return part[inner][..., :3], True
+    own = share[inner] / 255.0
+    shown = bool(own.any())
+    sea = np.asarray(ocean, dtype=np.float64)
+    under = sea
+    full = share == 255
+    if full.any():
+        distance, (rows, columns) = ndimage.distance_transform_edt(
+            ~full, return_indices=True
+        )
+        fade = np.clip(1.0 - distance[inner] / reach, 0.0, 1.0)
+        shown = shown or bool(fade.any())
+        under = sea + (part[rows[inner], columns[inner], :3] - sea) * fade[..., None]
+    if not shown:
+        return np.full((*own.shape, 3), ocean, dtype=np.uint8), False
+    colour = under + (part[inner][..., :3] - under) * own[..., None]
+    return np.rint(colour).astype(np.uint8), True
+
+
 def _halve(band: np.ndarray) -> np.ndarray:
     """2×2 box average."""
     if band.dtype == np.uint8:
@@ -2006,6 +2052,13 @@ class PyramidBuilder:
     alpha of each colour tile. It is resampled apart from the colour, and the
     RGB under a clear pixel stays as it is.
 
+    ``ocean`` makes the pyramid sparse. Its layers give the share of each
+    pixel that has data (see ``Source``), and the ocean colour shows where
+    they have none. A tile that shows only the ocean is not written. At the
+    end the builder writes ``PRESENCE_FILE``: one bit for each tile of the
+    finest level, set when the tile is written. A coarser tile is written when
+    a tile under it is.
+
     ``checkpoint`` names the inputs. A block build saves its progress under
     that name after each row of blocks, and any build saves when it is done.
     A build picks up from a save of the same name and writes again the tiles
@@ -2029,10 +2082,18 @@ class PyramidBuilder:
         sharpen_sigma: float | None = None,
         checkpoint: str = "",
         alpha: Layer | None = None,
+        ocean: tuple[int, int, int] | None = None,
+        base: Source | None = None,
+        block_levels: int | None = None,
+        block_workers: int | None = None,
     ) -> None:
         self.name = name
         self.layers = layers
+        self.base = base
+        self.block_levels = BLOCK_LEVELS if block_levels is None else block_levels
+        self.block_workers = BLOCK_WORKERS if block_workers is None else block_workers
         self.alpha = alpha
+        self.ocean = ocean
         self.brightness = brightness
         self.out_dir = out_dir
         self.max_level = max_level
@@ -2060,6 +2121,13 @@ class PyramidBuilder:
         self._settled = 0
         self._stats = PyramidStats.empty(max_level)
         self._lock = threading.Lock()
+        # A sparse pyramid's tiles of the finest level that show more than the
+        # ocean, as [column, row].
+        self._covered = (
+            None
+            if ocean is None
+            else np.zeros((self._columns(max_level), self._rows(max_level)), bool)
+        )
 
     def build(self) -> PyramidStats:
         # A blur hundreds of pixels wide takes minutes on a row of tiles. A
@@ -2067,10 +2135,12 @@ class PyramidBuilder:
         wide_blur = (
             bool(self.brightness)
             and self._sigma() >= 2 * _REDUCED_SIGMA
-            and self.max_level - BLOCK_LEVELS >= self.min_level
+            and self.max_level - self.block_levels >= self.min_level
         )
         blocked = self.max_level > MAX_BAND_LEVEL or wide_blur
-        rows = self._rows(self.max_level - BLOCK_LEVELS if blocked else self.max_level)
+        rows = self._rows(
+            self.max_level - self.block_levels if blocked else self.max_level
+        )
         start = self._restore()
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             if start < rows:
@@ -2081,6 +2151,12 @@ class PyramidBuilder:
                 level: self._changed_at(pool, level)
                 for level in range(self.min_level, self.max_level + 1)
             }
+        if self._covered is not None:
+            path = self.out_dir / PRESENCE_FILE
+            part = path.with_name(f".{path.name}")
+            # Bit ``row · columns + column``, from the high bit of each byte.
+            part.write_bytes(zlib.compress(np.packbits(self._covered.T).tobytes(), 9))
+            part.replace(path)
         self._save(rows)
         return self._stats
 
@@ -2116,7 +2192,7 @@ class PyramidBuilder:
         for level, found in present.items():
             for x in np.flatnonzero(~found.all(axis=1)).tolist():
                 (self.out_dir / str(level) / str(x)).mkdir(parents=True, exist_ok=True)
-        depth = min(BLOCK_LEVELS, self.max_level - self.min_level)
+        depth = min(self.block_levels, self.max_level - self.min_level)
         top = self.max_level - depth
         blocks = {
             (x >> (level - top), y >> (level - top))
@@ -2143,7 +2219,7 @@ class PyramidBuilder:
                 if level > top:
                     values = _halve(values)
 
-        with ThreadPoolExecutor(BLOCK_WORKERS) as workers:
+        with ThreadPoolExecutor(self.block_workers) as workers:
             list(workers.map(block, sorted(blocks)))
         missing = {level: np.argwhere(~found) for level, found in present.items()}
         for level in range(top - 1, self.min_level - 1, -1):
@@ -2162,8 +2238,9 @@ class PyramidBuilder:
             list(pool.map(coarser, missing[level].tolist()))
 
     def _present(self, pool: ThreadPoolExecutor, level: int) -> np.ndarray:
-        """Which tiles of ``level`` are on disk, as [column, row]. A folder
-        that has not changed since the save is whole."""
+        """Which tiles of ``level`` are on disk or left out of a sparse
+        pyramid, as [column, row]. A folder that has not changed since the
+        save is whole."""
         found = np.zeros((self._columns(level), self._rows(level)), dtype=bool)
         listed = self._listed.get(level)
 
@@ -2180,7 +2257,8 @@ class PyramidBuilder:
             found[x, [int(stem) for stem in stems if stem.isdigit()]] = True
 
         list(pool.map(scan, range(found.shape[0])))
-        return found
+        kept = self._kept(level)
+        return found if kept is None else found | ~kept
 
     def _changed_at(self, pool: ThreadPoolExecutor, level: int) -> np.ndarray:
         """The change time of each column folder of ``level``, in ns."""
@@ -2191,13 +2269,31 @@ class PyramidBuilder:
         return np.array(list(pool.map(changed, range(self._columns(level)))))
 
     def _load(self, level: int, x: int, y: int) -> np.ndarray:
-        """The values of a tile on disk."""
+        """The values of a tile on disk, or the ocean for a tile left out."""
+        kept = self._kept(level)
+        if kept is not None and not kept[x, y]:
+            assert self.ocean is not None
+            # A tile left out is open water. A water mask holds 255 there.
+            colour = self.ocean if self.alpha is None else (*self.ocean, 255)
+            size = config.TILE_SIZE
+            return np.full((size, size, len(colour)), colour, dtype=np.uint8)
         with Image.open(self._tile_path(level, x, y)) as image:
             rgb = np.asarray(image.convert("RGB" if self.alpha is None else "RGBA"))
         return rgb if self.coding is None else self.coding.unpack(rgb)
 
     def _tile_path(self, level: int, x: int, y: int) -> Path:
         return self.out_dir / str(level) / str(x) / f"{y}.webp"
+
+    def _kept(self, level: int) -> np.ndarray | None:
+        """Which tiles of ``level`` a sparse pyramid writes, as [column, row]:
+        those over a tile of the finest level that shows more than the ocean.
+        None for a pyramid that writes them all."""
+        if self._covered is None:
+            return None
+        span = 1 << (self.max_level - level)
+        columns, rows = self._covered.shape
+        blocks = self._covered.reshape(columns // span, span, rows // span, span)
+        return np.asarray(blocks.any(axis=(1, 3)))
 
     def _put(self, level: int, x: int, y: int, tile: np.ndarray) -> int:
         """Encode one tile and return its size. It takes its name once whole:
@@ -2228,12 +2324,9 @@ class PyramidBuilder:
     def _finest_rows(self) -> Iterator[np.ndarray]:
         size = config.TILE_SIZE
         width = level_width(self.max_level)
-        base, *insets = self.layers
         for row in range(1 << self.max_level):
             y0, y1 = row * size, (row + 1) * size
-            band = self._composite(
-                base, insets, width, self._lat_edges(y0, y1), 0, width
-            )
+            band = self._colour(y0, y1, 0, width)
             if self.brightness:
                 band = self._sharpen(band, y0, y1)
             if self.alpha is not None:
@@ -2243,11 +2336,11 @@ class PyramidBuilder:
 
     def _build_blocks(self, pool: ThreadPoolExecutor, start: int) -> None:
         """Build the finest levels block by block. Each block is the footprint
-        of one tile ``BLOCK_LEVELS`` down; a row of those tiles then feeds the
+        of one tile ``block_levels`` down; a row of those tiles then feeds the
         coarser levels like any tile row."""
-        band_level = self.max_level - BLOCK_LEVELS
+        band_level = self.max_level - self.block_levels
         columns, rows = self._columns(band_level), self._rows(band_level)
-        with ThreadPoolExecutor(BLOCK_WORKERS) as workers:
+        with ThreadPoolExecutor(self.block_workers) as workers:
             for row in range(start, rows):
                 parts = workers.map(partial(self._block, pool, row), range(columns))
                 self._emit(pool, band_level, row, np.concatenate(list(parts), axis=1))
@@ -2256,12 +2349,12 @@ class PyramidBuilder:
 
     def _block(self, pool: ThreadPoolExecutor, row: int, col: int) -> np.ndarray:
         """Write one block's tiles at the finest levels; return its single tile
-        ``BLOCK_LEVELS`` down, not yet encoded."""
-        side = config.TILE_SIZE << BLOCK_LEVELS
+        ``block_levels`` down, not yet encoded."""
+        side = config.TILE_SIZE << self.block_levels
         y0, x0 = row * side, col * side
         values = self._window(y0, y0 + side, x0, x0 + side)
-        for depth in range(BLOCK_LEVELS):
-            span = 1 << (BLOCK_LEVELS - depth)
+        for depth in range(self.block_levels):
+            span = 1 << (self.block_levels - depth)
             self._write_tiles(
                 pool, self.max_level - depth, col * span, row * span, values
             )
@@ -2270,10 +2363,7 @@ class PyramidBuilder:
 
     def _window(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
         """Rows ``y0:y1`` and columns ``x0:x1`` of the finest level."""
-        base, *insets = self.layers
-        values = self._composite(
-            base, insets, level_width(self.max_level), self._lat_edges(y0, y1), x0, x1
-        )
+        values = self._colour(y0, y1, x0, x1)
         if self.brightness:
             values = self._sharpen_block(values, y0, y1, x0, x1)
         if self.alpha is not None:
@@ -2281,6 +2371,47 @@ class PyramidBuilder:
             alpha = self.alpha.window(width, self._lat_edges(y0, y1), x0, x1)
             values = _with_alpha(values, alpha)
         return values
+
+    def _colour(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+        """The layers over rows ``y0:y1`` and columns ``x0:x1`` of the finest
+        level. A sparse pyramid puts them over the ocean, and notes the tiles
+        that show more than the ocean."""
+        if self._covered is None:
+            return self._composite_at(y0, y1, x0, x1)
+        assert self.ocean is not None
+        reach = _OCEAN_FADE
+        size = config.TILE_SIZE
+        top, bottom = (
+            max(y0 - reach, 0),
+            min(y1 + reach, size * self._rows(self.max_level)),
+        )
+        part = self._composite_at(top, bottom, x0 - reach, x1 + reach)
+        if top > y0 - reach or bottom < y1 + reach:
+            # Past a pole there is no data.
+            rows = (top - y0 + reach, y1 + reach - bottom)
+            part = np.pad(part, (rows, (0, 0), (0, 0)))
+        out = np.empty((y1 - y0, x1 - x0, 3), dtype=np.uint8)
+        for j in range(0, y1 - y0, size):
+            for i in range(0, x1 - x0, size):
+                around = part[j : j + size + 2 * reach, i : i + size + 2 * reach]
+                tile, shown = _over_ocean(around, self.ocean, reach)
+                out[j : j + size, i : i + size] = tile
+                self._covered[(x0 + i) // size, (y0 + j) // size] = shown
+        return out
+
+    def _composite_at(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+        """The layers over rows ``y0:y1`` and columns ``x0:x1`` of the finest
+        level, insets over the base."""
+        if self.base is not None:
+            return self._filled(
+                self.base.window(
+                    level_width(self.max_level), self._lat_edges(y0, y1), x0, x1
+                )
+            )
+        base, *insets = self.layers
+        return self._composite(
+            base, insets, level_width(self.max_level), self._lat_edges(y0, y1), x0, x1
+        )
 
     def _composite(
         self,
@@ -2469,15 +2600,24 @@ class PyramidBuilder:
         ``(tile_x, tile_y)``."""
         size = config.TILE_SIZE
         across = values.shape[1] // size
+        at = [
+            divmod(index, across) for index in range(across * (values.shape[0] // size))
+        ]
+        kept = self._kept(level)
+        if kept is not None:
+            at = [
+                (down, right)
+                for down, right in at
+                if kept[tile_x + right, tile_y + down]
+            ]
 
-        def save(index: int) -> int:
-            down, right = divmod(index, across)
+        def save(down: int, right: int) -> int:
             tile = values[
                 down * size : (down + 1) * size, right * size : (right + 1) * size
             ]
             return self._put(level, tile_x + right, tile_y + down, tile)
 
-        sizes = list(pool.map(save, range(across * (values.shape[0] // size))))
+        sizes = list(pool.map(save, *zip(*at))) if at else []
         with self._lock:
             self._stats.tiles[level] += len(sizes)
             self._stats.size_bytes[level] += sum(sizes)
@@ -2495,6 +2635,7 @@ class PyramidBuilder:
             "size_bytes": np.array(self._stats.size_bytes),
             **{f"held_{level}": band for level, band in self._held.items()},
             **{f"listed_{level}": times for level, times in self._listed.items()},
+            **({} if self._covered is None else {"covered": self._covered}),
         }
         np.savez(partial, allow_pickle=False, **arrays)
         partial.replace(state / _CHECKPOINT)
@@ -2520,6 +2661,8 @@ class PyramidBuilder:
                 for key in saved.files
                 if key.startswith("listed_")
             }
+            if self._covered is not None:
+                self._covered = saved["covered"]
             return int(saved["next_row"])
 
 
@@ -2567,7 +2710,7 @@ class CapBuilder(PyramidBuilder):
         # In pieces: the blur of a whole row would hold several copies of it.
         for left in range(x0, x1, _SHARPEN_COLUMNS):
             right = min(left + _SHARPEN_COLUMNS, x1)
-            values = self._gather(self._composite_square, y0, y1, left, right)
+            values = self._colour(y0, y1, left, right)
             if self.brightness:
                 values = self._sharpen_block(values, y0, y1, left, right)
             if self.alpha is not None:
@@ -2575,6 +2718,9 @@ class CapBuilder(PyramidBuilder):
                 values = _with_alpha(values, alpha)
             parts.append(values)
         return parts[0] if len(parts) == 1 else np.concatenate(parts, axis=1)
+
+    def _composite_at(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+        return self._gather(self._composite_square, y0, y1, x0, x1)
 
     def _gather(
         self,
@@ -2600,6 +2746,8 @@ class CapBuilder(PyramidBuilder):
         return out
 
     def _composite_square(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
+        if self.base is not None:
+            return self._filled(self.base.cap(self.cap, y0, y1, x0, x1))
         base, *insets = self.layers
         values = self._filled(base.cap(self.cap, y0, y1, x0, x1))
         if not insets:

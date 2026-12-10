@@ -42,7 +42,7 @@ def source_layers(entry: dict) -> list[dict]:
     ``brightness`` layers replace only its fine detail, and the files of its
     ``patches`` take the pyramid deeper over a small area."""
     return [
-        *month_layers(entry),
+        *frame_layers(entry),
         *(entry.get("insets") or []),
         *(entry.get("brightness") or []),
         *patch_files(entry),
@@ -65,15 +65,28 @@ _MONTH_NAMES = (
 )
 
 
-def month_layers(entry: dict) -> list[dict]:
-    """The layer of each month of a ``cylindrical_monthly`` entry, its file or
-    ``grid`` named from ``{month}`` and its ``download_dir`` from
-    ``{month_name}``; any other entry as its one layer."""
+def frame_layers(entry: dict) -> list[dict]:
+    """The layer of each frame of a ``cylindrical_monthly`` entry; any other
+    entry as its one layer.
+
+    The ``frames`` of an entry (default 12) split the year into equal parts
+    from January. Its file, ``grid`` and ``download_dir`` name the files of a
+    frame with ``{frame}`` (from 1), and with ``{month}`` and ``{month_name}``
+    of the first month of the frame.
+    """
     if entry.get("type") != "cylindrical_monthly":
         return [entry]
+    count = entry.get("frames", 12)
+    if 12 % count:
+        raise ValueError(f"{entry.get('file')}: {count} frames do not split a year")
     layers = []
-    for month in range(1, entry.get("months", 12) + 1):
-        names = {"month": month, "month_name": _MONTH_NAMES[month - 1]}
+    for frame in range(1, count + 1):
+        month = (frame - 1) * 12 // count + 1
+        names = {
+            "frame": frame,
+            "month": month,
+            "month_name": _MONTH_NAMES[month - 1],
+        }
         layer = dict(entry)
         if "grid" in entry:
             layer["grid"] = [
