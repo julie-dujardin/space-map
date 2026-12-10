@@ -1,9 +1,12 @@
 """Global deep-ocean classification for Earth colour."""
 
 import logging
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+import tifffile
 from scipy import ndimage
 
 from space_map_data.download.providers.images.earth_etopo import (
@@ -12,10 +15,12 @@ from space_map_data.download.providers.images.earth_etopo import (
     tile_names,
 )
 
-from .earth_rasters import Raster, raster_pixels
+from .earth_rasters import raster_pixels
 from .image_io import ChunkedTiff
 
 log = logging.getLogger(__name__)
+_TILE_ROWS = 180 // TILE_DEGREES
+_TILE_COLUMNS = 360 // TILE_DEGREES
 _COARSE_STEP = 12
 _COARSE_TILE = TILE_PIXELS // _COARSE_STEP
 _ELEVATION_MIN = -12000
@@ -39,18 +44,26 @@ def _connected_ocean(deep: np.ndarray) -> np.ndarray:
         seed[:, [0, -1]] |= across & deep[:, [0, -1]]
 
 
+def _coarse_masks(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    values = tifffile.imread(path, maxworkers=1)
+    samples = values[
+        _COARSE_STEP // 2 :: _COARSE_STEP, _COARSE_STEP // 2 :: _COARSE_STEP
+    ]
+    deep = (samples < -_KEEP_DEPTH_M) & (samples >= _ELEVATION_MIN)
+    cells = values.reshape(_COARSE_TILE, _COARSE_STEP, _COARSE_TILE, _COARSE_STEP)
+    uniform = ((cells <= -_DROP_DEPTH_M) & (cells >= _ELEVATION_MIN)).all(axis=(1, 3))
+    return deep, np.asarray(uniform)
+
+
 class Bathymetry:
     def __init__(self, folder: Path, cache: Path) -> None:
         self.folder = folder
-        self.depth: dict[tuple[int, int], Raster] = {}
-        for name in tile_names():
-            raster = Raster.open(folder / name)
-            self.depth[
-                (
-                    round((raster.west + 180) / TILE_DEGREES),
-                    round((90 - raster.north) / TILE_DEGREES),
-                )
-            ] = raster
+        # NOAA names the 15° tiles by their northwest corner.
+        self.depth = {
+            (index % _TILE_COLUMNS, _TILE_ROWS - 1 - index // _TILE_COLUMNS): folder
+            / name
+            for index, name in enumerate(tile_names())
+        }
         self.ocean, self.deep = self._baseline(cache)
 
     def _baseline(self, cache: Path) -> np.ndarray:
@@ -61,46 +74,48 @@ class Bathymetry:
         ):
             return np.load(cache, allow_pickle=False)
         log.info("Classifying connected oceans from ETOPO")
-        deep = np.empty((12 * _COARSE_TILE, 24 * _COARSE_TILE), dtype=bool)
+        deep = np.empty(
+            (_TILE_ROWS * _COARSE_TILE, _TILE_COLUMNS * _COARSE_TILE), dtype=bool
+        )
         uniform = np.empty_like(deep)
-        for (x, y), raster in self.depth.items():
-            values = raster_pixels(raster.path)
-            samples = values[
-                _COARSE_STEP // 2 :: _COARSE_STEP, _COARSE_STEP // 2 :: _COARSE_STEP
-            ]
-            region = (
-                slice(y * _COARSE_TILE, (y + 1) * _COARSE_TILE),
-                slice(x * _COARSE_TILE, (x + 1) * _COARSE_TILE),
-            )
-            deep[region] = (samples < -_KEEP_DEPTH_M) & (samples >= _ELEVATION_MIN)
-            cells = values.reshape(
-                _COARSE_TILE, _COARSE_STEP, _COARSE_TILE, _COARSE_STEP
-            )
-            uniform[region] = (
-                (cells <= -_DROP_DEPTH_M) & (cells >= _ELEVATION_MIN)
-            ).all(axis=(1, 3))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            masks = pool.map(_coarse_masks, self.depth.values(), buffersize=8)
+            for index, ((x, y), (tile_deep, tile_uniform)) in enumerate(
+                zip(self.depth, masks, strict=True), start=1
+            ):
+                region = (
+                    slice(y * _COARSE_TILE, (y + 1) * _COARSE_TILE),
+                    slice(x * _COARSE_TILE, (x + 1) * _COARSE_TILE),
+                )
+                deep[region] = tile_deep
+                uniform[region] = tile_uniform
+                if index % 48 == 0:
+                    log.info("Classified %d of %d ETOPO tiles", index, len(self.depth))
         ocean = _connected_ocean(deep)
         uniform &= ocean
         uniform = ndimage.binary_erosion(
-            np.pad(uniform, ((0, 0), (1, 1)), mode="wrap")
+            np.pad(uniform, ((0, 0), (1, 1)), mode="wrap"),
+            structure=np.ones((3, 3), dtype=bool),
         )[:, 1:-1]
         masks = np.stack((ocean, uniform))
         cache.parent.mkdir(parents=True, exist_ok=True)
-        partial = cache.with_suffix(".partial.npy")
+        partial = cache.with_name(f".{cache.stem}.{os.getpid()}.npy")
         np.save(partial, masks, allow_pickle=False)
         partial.replace(cache)
         return masks
 
     def _centres(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        width, height = 24 * TILE_PIXELS, 12 * TILE_PIXELS
+        width, height = _TILE_COLUMNS * TILE_PIXELS, _TILE_ROWS * TILE_PIXELS
         x = x % width
         y = y.clip(0, height - 1)
-        buckets = (y // TILE_PIXELS) * 24 + x // TILE_PIXELS
+        buckets = (y // TILE_PIXELS) * _TILE_COLUMNS + x // TILE_PIXELS
         out = np.empty(x.shape, dtype=np.float32)
         for bucket in np.unique(buckets):
             where = buckets == bucket
-            raster = self.depth[(int(bucket % 24), int(bucket // 24))]
-            values = raster_pixels(raster.path)
+            path = self.depth[
+                (int(bucket % _TILE_COLUMNS), int(bucket // _TILE_COLUMNS))
+            ]
+            values = raster_pixels(path)
             out[where] = values[y[where] % TILE_PIXELS, x[where] % TILE_PIXELS]
         out[out < _ELEVATION_MIN] = np.nan
         return out
