@@ -17,6 +17,10 @@ from .earth_rasters import SentinelIndex, indexed_rasters
 
 log = logging.getLogger(__name__)
 
+# Smaller blocks leave space for reprojection and the separate water alpha.
+_BLOCK_LEVELS = 3
+_BLOCK_WORKERS = 2
+
 
 def prerequisites() -> tuple[dict, list[str]]:
     surfaces = SOURCES_TEXTURES_DIR / "surfaces"
@@ -69,6 +73,7 @@ def build(output: Path, level: int, metadata: dict) -> None:
             "ocean": OCEAN,
             "tile_recipe": tiles.RECIPE,
             "ocean_recipe": tiles.OCEAN_RECIPE,
+            "block_levels": _BLOCK_LEVELS,
         }
     )
     descriptor = output / "metadata.json"
@@ -127,6 +132,8 @@ def build(output: Path, level: int, metadata: dict) -> None:
                 alpha=alpha,
                 ocean=OCEAN,
                 base=source,
+                block_levels=_BLOCK_LEVELS,
+                block_workers=_BLOCK_WORKERS,
             ).build()
         )
         parts.append(folder)
@@ -143,6 +150,8 @@ def build(output: Path, level: int, metadata: dict) -> None:
                         alpha=alpha,
                         ocean=OCEAN,
                         base=source,
+                        block_levels=_BLOCK_LEVELS,
+                        block_workers=_BLOCK_WORKERS,
                     ).build()
                 )
                 parts.append(folder / name)

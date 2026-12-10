@@ -2084,10 +2084,14 @@ class PyramidBuilder:
         alpha: Layer | None = None,
         ocean: tuple[int, int, int] | None = None,
         base: Source | None = None,
+        block_levels: int | None = None,
+        block_workers: int | None = None,
     ) -> None:
         self.name = name
         self.layers = layers
         self.base = base
+        self.block_levels = BLOCK_LEVELS if block_levels is None else block_levels
+        self.block_workers = BLOCK_WORKERS if block_workers is None else block_workers
         self.alpha = alpha
         self.ocean = ocean
         self.brightness = brightness
@@ -2131,10 +2135,12 @@ class PyramidBuilder:
         wide_blur = (
             bool(self.brightness)
             and self._sigma() >= 2 * _REDUCED_SIGMA
-            and self.max_level - BLOCK_LEVELS >= self.min_level
+            and self.max_level - self.block_levels >= self.min_level
         )
         blocked = self.max_level > MAX_BAND_LEVEL or wide_blur
-        rows = self._rows(self.max_level - BLOCK_LEVELS if blocked else self.max_level)
+        rows = self._rows(
+            self.max_level - self.block_levels if blocked else self.max_level
+        )
         start = self._restore()
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             if start < rows:
@@ -2186,7 +2192,7 @@ class PyramidBuilder:
         for level, found in present.items():
             for x in np.flatnonzero(~found.all(axis=1)).tolist():
                 (self.out_dir / str(level) / str(x)).mkdir(parents=True, exist_ok=True)
-        depth = min(BLOCK_LEVELS, self.max_level - self.min_level)
+        depth = min(self.block_levels, self.max_level - self.min_level)
         top = self.max_level - depth
         blocks = {
             (x >> (level - top), y >> (level - top))
@@ -2213,7 +2219,7 @@ class PyramidBuilder:
                 if level > top:
                     values = _halve(values)
 
-        with ThreadPoolExecutor(BLOCK_WORKERS) as workers:
+        with ThreadPoolExecutor(self.block_workers) as workers:
             list(workers.map(block, sorted(blocks)))
         missing = {level: np.argwhere(~found) for level, found in present.items()}
         for level in range(top - 1, self.min_level - 1, -1):
@@ -2330,11 +2336,11 @@ class PyramidBuilder:
 
     def _build_blocks(self, pool: ThreadPoolExecutor, start: int) -> None:
         """Build the finest levels block by block. Each block is the footprint
-        of one tile ``BLOCK_LEVELS`` down; a row of those tiles then feeds the
+        of one tile ``block_levels`` down; a row of those tiles then feeds the
         coarser levels like any tile row."""
-        band_level = self.max_level - BLOCK_LEVELS
+        band_level = self.max_level - self.block_levels
         columns, rows = self._columns(band_level), self._rows(band_level)
-        with ThreadPoolExecutor(BLOCK_WORKERS) as workers:
+        with ThreadPoolExecutor(self.block_workers) as workers:
             for row in range(start, rows):
                 parts = workers.map(partial(self._block, pool, row), range(columns))
                 self._emit(pool, band_level, row, np.concatenate(list(parts), axis=1))
@@ -2343,12 +2349,12 @@ class PyramidBuilder:
 
     def _block(self, pool: ThreadPoolExecutor, row: int, col: int) -> np.ndarray:
         """Write one block's tiles at the finest levels; return its single tile
-        ``BLOCK_LEVELS`` down, not yet encoded."""
-        side = config.TILE_SIZE << BLOCK_LEVELS
+        ``block_levels`` down, not yet encoded."""
+        side = config.TILE_SIZE << self.block_levels
         y0, x0 = row * side, col * side
         values = self._window(y0, y0 + side, x0, x0 + side)
-        for depth in range(BLOCK_LEVELS):
-            span = 1 << (BLOCK_LEVELS - depth)
+        for depth in range(self.block_levels):
+            span = 1 << (self.block_levels - depth)
             self._write_tiles(
                 pool, self.max_level - depth, col * span, row * span, values
             )

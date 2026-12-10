@@ -2138,7 +2138,7 @@ class TestSparsePyramid:
     def test_block_build_writes_the_tiles_of_the_row_build(self, tmp_path, monkeypatch):
         self._build(tmp_path / "rows")
         monkeypatch.setattr(tiles, "MAX_BAND_LEVEL", 0)
-        self._build(tmp_path / "blocks")
+        self._build(tmp_path / "blocks", block_levels=3, block_workers=2)
         self._check(tmp_path / "blocks")
         for level in range(self.LEVEL + 1):
             for x, y in self._expected()[level]:
