@@ -168,6 +168,12 @@ export class NebulaTree {
 		return { epoch: this.epoch, nodes: this.wanted };
 	}
 
+	/** The codes of the classes `names` in the tree's metadata. */
+	classCodes(names: readonly string[]): ReadonlySet<number> {
+		const classes = this.tree?.classes ?? {};
+		return new Set(names.filter((name) => name in classes).map((name) => classes[name]));
+	}
+
 	/** True while a node or an ID file loads. */
 	busy(): boolean {
 		return this.loading > 0 || this.idLoads.size > 0;

@@ -9,7 +9,9 @@
  * already, or nothing does. A nebula with a 3D shape hands its sprite over to
  * the shape as the camera nears it, once the shape draws. Every nebula with a
  * size takes a label once its ellipse is a few pixels across, also when it is
- * the focus, and a click where no star takes it. A nebula that draws light
+ * the focus, and a click where no star takes it. A cloud, dark or molecular,
+ * takes its label only as the focus: thousands of them are named by catalogue
+ * number alone. A nebula that draws light
  * takes its label under the ellipse once the ellipse is taller than it, off
  * its brightest part.
  *
@@ -47,6 +49,8 @@ import type { NebulaNode, NebulaTree } from './tree';
 import type { ShapeDraw, ShapeLayer, ShapedNebula } from './shapes';
 import '#lib/scene/label/label.css';
 
+/** The classes whose rows take a label only as the focus. */
+const FOCUS_LABEL_CLASSES = ['dark_nebula', 'molecular_cloud'];
 /** A label shows once the catalogue's ellipse is this wide on screen. */
 const LABEL_MIN_PX = 8;
 /** The largest ellipses on screen that may take a label. */
@@ -80,6 +84,8 @@ interface Rows {
 	light: Float64Array;
 	/** Past this distance it neither shows nor takes a click. */
 	range: Float64Array;
+	/** 1 where it takes a label only as the focus. */
+	focusLabel: Uint8Array;
 }
 
 /** A row as the camera sees it. */
@@ -117,7 +123,8 @@ const NO_ROWS: Rows = {
 	drawn: new Uint8Array(0),
 	sigma: new Float64Array(0),
 	light: new Float64Array(0),
-	range: new Float64Array(0)
+	range: new Float64Array(0),
+	focusLabel: new Uint8Array(0)
 };
 
 const ZERO_AXES: readonly number[] = new Array(9).fill(0);
@@ -167,11 +174,13 @@ export class NebulaLayer {
 
 	/**
 	 * Per drawn frame. `focus` is the focus in scene units from the
-	 * barycentre. `selectable` says whether a click may take a nebula.
+	 * barycentre and `focusId` its scene ID. `selectable` says whether a click
+	 * may take a nebula.
 	 */
 	update(
 		camera: PerspectiveCamera,
 		focus: Vec3,
+		focusId: string | undefined,
 		share: number,
 		viewportH: number,
 		selectable: boolean,
@@ -225,7 +234,7 @@ export class NebulaLayer {
 				this.spriteSeen(drawn, pxPerRad, viewportH * camera.aspect, viewportH));
 		if (this.ctx.nebulaColoursShown !== shown) this.ctx.nebulaColoursShown = shown;
 		const labelShare = this.ctx.layers.isVisible('labels') ? share : 0;
-		this.placeLabels(camera, cam, viewportH, labelShare, selectable);
+		this.placeLabels(camera, cam, viewportH, labelShare, selectable, focusId);
 	}
 
 	/**
@@ -300,7 +309,8 @@ export class NebulaLayer {
 			drawn: new Uint8Array(n),
 			sigma: new Float64Array(n),
 			light: new Float64Array(n),
-			range: new Float64Array(n)
+			range: new Float64Array(n),
+			focusLabel: new Uint8Array(n)
 		};
 		const at: number[] = [];
 		const axes: number[] = [];
@@ -308,7 +318,9 @@ export class NebulaLayer {
 		const handover: number[] = [];
 		const shaped: ShapedNebula[] = [];
 		let i = 0;
-		for (const [k, { container, origin, pcPerUnit, ids }] of nodes.entries()) {
+		for (const [k, { tree, container, origin, pcPerUnit, ids }] of nodes.entries()) {
+			const classes = container.uint8('class');
+			const focusOnly = tree.classCodes(FOCUS_LABEL_CLASSES);
 			const [x, y, z, size, minor, angle, mag, range] = [
 				'x',
 				'y',
@@ -332,6 +344,7 @@ export class NebulaLayer {
 				const shape = nebulaAxes(place, size[r] * u, minor[r] * u, angle[r]);
 				rows.node[i] = k;
 				rows.row[i] = r;
+				rows.focusLabel[i] = focusOnly.has(classes[r]) ? 1 : 0;
 				rows.range[i] = range[r] * u * PC_SCENE;
 				treeToScene(place[0], place[1], place[2], _a).toArray(rows.at, 3 * i);
 				const sprite = shape ? [...shape.a, ...shape.b, ...shape.c] : ZERO_AXES;
@@ -483,7 +496,8 @@ export class NebulaLayer {
 		cam: Vec3,
 		viewportH: number,
 		share: number,
-		selectable: boolean
+		selectable: boolean,
+		focusId: string | undefined
 	): void {
 		this.group.visible = share >= LABEL_MIN_SHARE;
 		const width = viewportH * camera.aspect;
@@ -503,6 +517,7 @@ export class NebulaLayer {
 			const name = node.ids?.name.get(row);
 			const id = node.ids?.id[row];
 			if (!name || !id) continue;
+			if (rows.focusLabel[seen.index] && extrasolarObjectId(id) !== focusId) continue;
 			const key = `${node.tree.name}/${node.name}:${row}`;
 			const label = this.labels.get(key) ?? this.makeLabel(name, id);
 			kept.set(key, label);

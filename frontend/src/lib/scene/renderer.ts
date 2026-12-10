@@ -1690,6 +1690,7 @@ export class SceneRenderer {
 		this.nebulae.update(
 			this.camera,
 			this.focus.focusTruePos,
+			focusedStar?.data.id,
 			atmoState.skyboxIntensity * this.starfield.share() * (1 - this.ctx.visibility.insideShare),
 			this.viewportH,
 			this.extrasolarSelectable(),
