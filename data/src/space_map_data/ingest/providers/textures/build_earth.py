@@ -5,6 +5,7 @@ import fcntl
 import json
 import logging
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from space_map_data.download.providers.images.earth_water import SURFACE_WATER_URL
@@ -60,6 +61,39 @@ def prerequisites() -> tuple[dict, list[str]]:
     return ready, pending
 
 
+def _write_descriptor(path: Path, info: dict) -> None:
+    partial = path.with_suffix(".partial")
+    partial.write_text(json.dumps(info, indent=2))
+    partial.replace(path)
+
+
+def _water_alpha(land: LandMask) -> tiles.Layer:
+    return tiles.Layer(land.raster, tiles.Placement(lat_top=90, lat_bottom=-90))
+
+
+def _describe_sources(info: dict, alpha: tiles.Layer, source: str) -> dict:
+    return {
+        **info,
+        "layers": [
+            {
+                "file": "sentinel2-mosaics",
+                "source": info["source"],
+                "dimensions": [QuarterlyEarth.width, QuarterlyEarth.width // 2],
+                "full_width": QuarterlyEarth.width,
+                "lat_range": [-80, 84],
+            },
+            {
+                "file": "water-mask.tif",
+                "source": source,
+                "dimensions": alpha.dimensions,
+                "full_width": alpha.width,
+                "role": "alpha",
+            },
+        ],
+        "processed_at": datetime.now(UTC).isoformat(),
+    }
+
+
 def build(output: Path, level: int, metadata: dict) -> None:
     surfaces = SOURCES_TEXTURES_DIR / "surfaces"
     specular = SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif"
@@ -78,12 +112,19 @@ def build(output: Path, level: int, metadata: dict) -> None:
     )
     descriptor = output / "metadata.json"
     signature = output / ".earth-build"
-    if (
-        descriptor.is_file()
-        and json.loads(descriptor.read_text()).get("version") == version
-    ):
-        log.info("The %s pyramid is already built", output)
-        return
+    if descriptor.is_file():
+        existing = json.loads(descriptor.read_text())
+        if existing.get("version") == version:
+            if "layers" not in existing or "processed_at" not in existing:
+                alpha = _water_alpha(LandMask(specular))
+                _write_descriptor(
+                    descriptor,
+                    _describe_sources(
+                        existing, alpha, metadata["water-mask"]["source_url"]
+                    ),
+                )
+            log.info("The %s pyramid is already built", output)
+            return
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()) and (
         not signature.is_file() or signature.read_text() != version
@@ -105,7 +146,7 @@ def build(output: Path, level: int, metadata: dict) -> None:
     bathymetry = Bathymetry(surfaces / "etopo-2022", cache / "etopo-ocean-masks.npy")
     land = LandMask(specular)
     antarctica = AntarcticFill(surfaces)
-    alpha = tiles.Layer(land.raster, tiles.Placement(lat_top=90, lat_bottom=-90))
+    alpha = _water_alpha(land)
     combined = tiles.PyramidStats.empty(level)
     polar = tiles.PyramidStats.empty(level)
     parts = []
@@ -176,9 +217,10 @@ def build(output: Path, level: int, metadata: dict) -> None:
         "levels": combined.levels(),
         "cap_levels": polar.levels(tiles.CapBuilder.min_level),
     }
-    partial = descriptor.with_suffix(".partial")
-    partial.write_text(json.dumps(info, indent=2))
-    partial.replace(descriptor)
+    _write_descriptor(
+        descriptor,
+        _describe_sources(info, alpha, metadata["water-mask"]["source_url"]),
+    )
     for folder in parts:
         tiles.clear_state(folder)
     log.info("Built the level %d Earth pyramid in %s", level, output)

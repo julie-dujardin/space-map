@@ -10,6 +10,7 @@ from dataclasses import astuple, dataclass
 from functools import lru_cache
 from math import floor
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import tifffile
@@ -150,17 +151,23 @@ def indexed_rasters(folder: Path, cache: Path) -> list[Raster]:
     log.info("Indexing %s: %d Sentinel-2 rasters", folder.name, len(paths))
     with ThreadPoolExecutor(max_workers=12) as pool:
         rasters = list(pool.map(Raster.open, paths, buffersize=48))
-    partial = cache.with_suffix(".partial")
-    partial.write_text(
-        json.dumps(
-            {
-                "metadata": metadata.decode(),
-                "mtime_ns": state,
-                "rasters": [[r.path.name, *astuple(r)[1:]] for r in rasters],
-            }
-        )
-    )
-    partial.replace(cache)
+    with NamedTemporaryFile(
+        dir=cache.parent, encoding="utf-8", mode="w", delete=False
+    ) as file:
+        partial = Path(file.name)
+        try:
+            json.dump(
+                {
+                    "metadata": metadata.decode(),
+                    "mtime_ns": state,
+                    "rasters": [[r.path.name, *astuple(r)[1:]] for r in rasters],
+                },
+                file,
+            )
+            file.flush()
+            partial.replace(cache)
+        finally:
+            partial.unlink(missing_ok=True)
     return rasters
 
 
