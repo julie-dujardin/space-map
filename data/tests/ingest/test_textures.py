@@ -252,7 +252,7 @@ class TestExpandEntryFiles:
         entry = {
             "file": "world.2004{month:02d}.tif",
             "type": "cylindrical_monthly",
-            "months": 12,
+            "frames": 12,
         }
         result = expand_entry_files(entry)
         assert len(result) == 12
@@ -260,12 +260,12 @@ class TestExpandEntryFiles:
         assert result[5] == "world.200406.tif"
         assert result[11] == "world.200412.tif"
 
-    def test_monthly_grid_expands_every_file_of_every_month(self):
+    def test_monthly_grid_expands_every_file_of_every_frame(self):
         entry = {
             "type": "cylindrical_monthly",
-            "months": 2,
+            "frames": 2,
             "dir": "bm",
-            "grid": [["w.{month:02d}.A.tif", "w.{month:02d}.B.tif"]],
+            "grid": [["w.{frame:02d}.A.tif", "w.{frame:02d}.B.tif"]],
         }
         assert expand_entry_files(entry) == [
             "bm/w.01.A.tif",
@@ -274,21 +274,28 @@ class TestExpandEntryFiles:
             "bm/w.02.B.tif",
         ]
 
-    def test_monthly_grid_links_name_the_month(self):
+    def test_grid_links_name_the_first_month_of_a_frame(self):
         entry = {
             "type": "cylindrical_monthly",
-            "months": 2,
-            "grid": [["w.{month:02d}.A.tif"]],
+            "frames": 4,
+            "grid": [["w.{month:02d}.{frame}.tif"]],
             "download_dir": "https://example.com/{month_name}",
         }
         links = [url for layer in source_layers(entry) for _, url in layer_files(layer)]
         assert links == [
-            "https://example.com/january/w.01.A.tif",
-            "https://example.com/february/w.02.A.tif",
+            "https://example.com/january/w.01.1.tif",
+            "https://example.com/april/w.04.2.tif",
+            "https://example.com/july/w.07.3.tif",
+            "https://example.com/october/w.10.4.tif",
         ]
 
-    def test_monthly_default_months_is_twelve(self):
-        """`months` defaults to 12 when omitted — matches the Blue Marble cycle."""
+    def test_frames_that_do_not_split_the_year_are_refused(self):
+        entry = {"file": "x.{frame}.tif", "type": "cylindrical_monthly", "frames": 5}
+        with pytest.raises(ValueError, match="do not split a year"):
+            expand_entry_files(entry)
+
+    def test_monthly_default_frames_is_twelve(self):
+        """`frames` defaults to 12 when omitted: the Blue Marble cycle."""
         entry = {
             "file": "x.{month}.tif",
             "type": "cylindrical_monthly",
@@ -317,10 +324,10 @@ class TestProcessMonthly:
         monkeypatch.setattr(proc, "_reset_texture_available", lambda: None)
         return proc
 
-    def _seed_frames(self, raw_dir, template: str, months: int) -> None:
-        for m in range(1, months + 1):
+    def _seed_frames(self, raw_dir, template: str, frames: int) -> None:
+        for m in range(1, frames + 1):
             img = Image.new("RGB", (256, 128), color=(20 * m, 100, 200))
-            img.save(raw_dir / template.format(month=m))
+            img.save(raw_dir / template.format(frame=m))
 
     def test_emits_per_frame_tier_files_and_nested_metadata(
         self, tmp_path, monkeypatch
@@ -331,12 +338,12 @@ class TestProcessMonthly:
             "source": "https://example.com",
             "organisation": "NASA",
             "attribution": "Test attribution",
-            "file": "world.{month:02d}.tif",
+            "file": "world.{frame:02d}.tif",
             "type": "cylindrical_monthly",
-            "months": 3,
+            "frames": 3,
         }
         proc = self._make_processor(monkeypatch, tmp_path, entry)
-        self._seed_frames(config.RAW_DIR, entry["file"], entry["months"])
+        self._seed_frames(config.RAW_DIR, entry["file"], entry["frames"])
 
         proc._process_monthly(entry)
 
@@ -359,12 +366,12 @@ class TestProcessMonthly:
             "body_name": "earth",
             "source": "https://example.com",
             "organisation": "NASA",
-            "file": "w.{month:02d}.tif",
+            "file": "w.{frame:02d}.tif",
             "type": "cylindrical_monthly",
-            "months": 2,
+            "frames": 2,
         }
         proc = self._make_processor(monkeypatch, tmp_path, entry)
-        self._seed_frames(config.RAW_DIR, entry["file"], entry["months"])
+        self._seed_frames(config.RAW_DIR, entry["file"], entry["frames"])
         body_dir = config.PROCESSED_DIR / "naif-399"
         body_dir.mkdir()
         for stale in ("low.webp", "medium.webp", "high.webp"):
@@ -384,15 +391,15 @@ class TestProcessMonthly:
             "body_name": "earth",
             "source": "https://example.com",
             "organisation": "NASA",
-            "file": "m.{month:02d}.tif",
+            "file": "m.{frame:02d}.tif",
             "type": "cylindrical_monthly",
-            "months": 3,
+            "frames": 3,
         }
         proc = self._make_processor(monkeypatch, tmp_path, entry)
-        # Seed only months 1 and 3; 2 is missing.
+        # Seed only frames 1 and 3; 2 is missing.
         for m in (1, 3):
             img = Image.new("RGB", (128, 64), color="blue")
-            img.save(config.RAW_DIR / entry["file"].format(month=m))
+            img.save(config.RAW_DIR / entry["file"].format(frame=m))
 
         proc._process_monthly(entry)
 
@@ -404,27 +411,27 @@ class TestProcessMonthly:
         assert any("m.02.tif" in r.message for r in caplog.records)
 
     def test_reprocess_when_yaml_shape_changes(self, tmp_path, monkeypatch):
-        """If the yaml entry switches `months` or template, the body must
+        """If the yaml entry switches `frames` or template, the body must
         reprocess even without force — otherwise stale frame files linger."""
         entry = {
             "body": "naif-399",
             "body_name": "earth",
             "source": "https://example.com",
             "organisation": "NASA",
-            "file": "m.{month:02d}.tif",
+            "file": "m.{frame:02d}.tif",
             "type": "cylindrical_monthly",
-            "months": 2,
+            "frames": 2,
         }
         proc = self._make_processor(monkeypatch, tmp_path, entry)
-        self._seed_frames(config.RAW_DIR, entry["file"], entry["months"])
+        self._seed_frames(config.RAW_DIR, entry["file"], entry["frames"])
         proc._process_monthly(entry)
 
         body_dir = config.PROCESSED_DIR / "naif-399"
         # Mutate yaml to claim 3 frames; add a 3rd source so the processor can
         # produce it.
         img = Image.new("RGB", (128, 64), color="green")
-        img.save(config.RAW_DIR / entry["file"].format(month=3))
-        new_entry = {**entry, "months": 3}
+        img.save(config.RAW_DIR / entry["file"].format(frame=3))
+        new_entry = {**entry, "frames": 3}
 
         proc._process_monthly(new_entry)
         meta = json.loads((body_dir / "metadata.json").read_text())

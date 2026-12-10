@@ -218,6 +218,8 @@ def tiles_block(meta: dict) -> dict:
     than the tiers. URLs, on the tile host:
     ``/v1/tiles/{tiles.id}/{z}/{x}/{y}.webp?v={tiles.version}``, with a
     ``{NN}/`` frame directory before ``{z}`` when ``frames`` is set.
+    ``ocean`` is set on a sparse pyramid: the sRGB colour of the tiles that it
+    leaves out, which ``presence.bin`` beside ``{z}`` lists.
     ``light_gamma`` is set on the star map's pyramid, whose tiles hold linear
     light: ``light = (byte / 255) ** light_gamma``.
     """
@@ -235,6 +237,7 @@ def tiles_block(meta: dict) -> dict:
     for key in (
         "frames",
         "alpha",
+        "ocean",
         "light_gamma",
         "license",
         "distribution",

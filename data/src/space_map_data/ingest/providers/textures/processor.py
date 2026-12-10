@@ -17,10 +17,10 @@ from PIL import Image
 from space_map_data.constants.manifests.textures import (
     TILES_ONLY,
     builds_tiers,
+    frame_layers,
     layer_files,
     layer_grid,
     load_entries,
-    month_layers,
     rank_by_body,
 )
 from space_map_data.export.sidecar_io import mirror_path
@@ -532,8 +532,8 @@ class TextureProcessor:
         frames: dict[str, list[dict]]
         if entry["type"] == "cylindrical_monthly":
             frames = {
-                f"{month:02d}": [layer]
-                for month, layer in enumerate(month_layers(entry), 1)
+                f"{frame:02d}": [layer]
+                for frame, layer in enumerate(frame_layers(entry), 1)
             }
         else:
             frames = {"": [entry, *(entry.get("insets") or [])]}
@@ -627,6 +627,12 @@ class TextureProcessor:
             }
         if light is not None:
             signature["light_gamma"] = light.gamma
+        # The colour a sparse pyramid shows where its layers have no data.
+        ocean: tuple[int, int, int] | None = None
+        if entry.get("tiles_ocean"):
+            red, green, blue = entry["tiles_ocean"]
+            ocean = (red, green, blue)
+            signature["ocean"] = {"recipe": tiles.OCEAN_RECIPE, "colour": ocean}
         version = tiles.signature_version(signature)
         credit = {
             "id": pyramid_id,
@@ -785,7 +791,12 @@ class TextureProcessor:
             name = f"{pyramid_id} {frame}".strip()
             shared = (layers, max_level, coding, brightness, sharpen_sigma, version)
             builder = tiles.PyramidBuilder(
-                name, layers, building / frame, *shared[1:], alpha=alpha_layer
+                name,
+                layers,
+                building / frame,
+                *shared[1:],
+                alpha=alpha_layer,
+                ocean=ocean,
             )
             stats.add(builder.build())
             parts.append(Path(frame))
@@ -798,6 +809,7 @@ class TextureProcessor:
                         building / frame / folder,
                         *shared[1:],
                         alpha=alpha_layer,
+                        ocean=ocean,
                     )
                     cap_stats.add(cap.build())
                     parts.append(Path(frame, folder))
@@ -830,6 +842,8 @@ class TextureProcessor:
         if alpha is not None:
             # The layer that the alpha of the tiles holds.
             metadata["alpha"] = "specular"
+        if ocean:
+            metadata["ocean"] = list(ocean)
         if isinstance(coding, tiles.HeightCoding):
             metadata["displacement_bias_km"] = coding.bias_km
             metadata["displacement_scale_km"] = coding.step_km * tiles.HEIGHT_LEVELS
@@ -1418,7 +1432,7 @@ class TextureProcessor:
         return out_dir
 
     def _process_monthly(self, entry: dict, force: bool = False) -> Path:
-        """Process a ``cylindrical_monthly`` entry: one body, ``months`` frames.
+        """Process a ``cylindrical_monthly`` entry: one body, ``frames`` frames.
 
         Each frame's tier files land as ``{tier}_{NN}.webp`` in the body's
         directory; one ``metadata.json`` records all of them with ``exports``
@@ -1431,7 +1445,7 @@ class TextureProcessor:
         """
         object_id = entry["body"]
         out_dir = config.PROCESSED_DIR / object_id
-        months = entry.get("months", 12)
+        layers = frame_layers(entry)
         file_template = entry["file"]
         expected_files = expand_entry_files(entry)
         source_dir: Path = entry["_source_dir"]
@@ -1440,7 +1454,7 @@ class TextureProcessor:
         if missing:
             for f in missing:
                 log.warning("monthly source missing: %s", f)
-            if len(missing) == months:
+            if len(missing) == len(layers):
                 # Nothing to process at all; bail before touching out_dir.
                 return config.PROCESSED_DIR
 
@@ -1467,18 +1481,17 @@ class TextureProcessor:
         source_dims: list[int] | None = None
 
         align = entry_alignment(entry)
-        for m in range(1, months + 1):
-            fname = file_template.format(month=m)
-            src = source_dir / fname
+        for frame, layer in enumerate(layers, 1):
+            src = source_dir / layer["file"]
             if not src.exists():
                 continue
             img = open_image(src)
             if source_dims is None:
                 source_dims = [img.width, img.height]
             img = align_cylindrical(img, **align)
-            suffix = f"_{m:02d}"
+            suffix = f"_{frame:02d}"
             exports = self._export(img, object_id, out_dir, suffix)
-            all_exports[f"{m:02d}"] = exports
+            all_exports[f"{frame:02d}"] = exports
 
         if not all_exports:
             # Every source was missing — we logged per-file warnings above.
@@ -1492,7 +1505,7 @@ class TextureProcessor:
             attribution_file=expected_files[0],
             source_dims=source_dims,
             exports=all_exports,
-            extra_fields={"frames": months, "alignment": align},
+            extra_fields={"frames": len(layers), "alignment": align},
         )
         log.info(
             "processed %s → %s monthly (%d frames × %d tiers)",

@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import time
+import zlib
 from pathlib import Path
 
 import Imath
@@ -12,6 +13,7 @@ import OpenEXR  # ty: ignore[unresolved-import]  # C extension, no stubs
 import pytest
 import tifffile
 from PIL import Image
+from scipy import ndimage
 
 from space_map_data.ingest.providers.textures import (
     TextureProcessor,
@@ -1658,10 +1660,11 @@ class TestProcessTiles:
         proc.process_tiles(force=True)
         assert json.loads(meta_path.read_text())["version"] == plain
 
-    def test_monthly_map_gets_a_pyramid_per_frame(self, tmp_path, monkeypatch):
+    def test_quarterly_map_gets_a_pyramid_per_quarter(self, tmp_path, monkeypatch):
         raw = tmp_path / "raw"
         raw.mkdir()
-        for month, red in ((1, 250), (2, 10)):
+        quarters = {1: 250, 4: 170, 7: 90, 10: 10}
+        for month, red in quarters.items():
             Image.new("RGB", (4 * TILE, 2 * TILE), color=(red, 90, 40)).save(
                 raw / f"earth_{month:02d}.png"
             )
@@ -1671,7 +1674,7 @@ class TestProcessTiles:
             "organisation": "NASA",
             "file": "earth_{month:02d}.png",
             "type": "cylindrical_monthly",
-            "months": 2,
+            "frames": 4,
         }
         proc = self._processor(monkeypatch, tmp_path, [entry])
         proc.process_tiles()
@@ -1679,11 +1682,41 @@ class TestProcessTiles:
         meta = json.loads(
             (tmp_path / "meta" / "naif-399" / "metadata.json").read_text()
         )
-        assert meta["frames"] == 2
-        assert [level["tiles"] for level in meta["levels"]] == [4, 16]
+        assert meta["frames"] == 4
+        assert [level["tiles"] for level in meta["levels"]] == [8, 32]
         root = tmp_path / "tiles" / "naif-399"
-        assert _stitch(root / "01", 1)[0, 0, 0] > 200
-        assert _stitch(root / "02", 1)[0, 0, 0] < 60
+        assert sorted(path.name for path in root.iterdir()) == ["01", "02", "03", "04"]
+        for frame, red in enumerate(quarters.values(), 1):
+            assert abs(int(_stitch(root / f"{frame:02d}", 1)[0, 0, 0]) - red) < 8
+
+    def test_twelve_months_keep_a_pyramid_each(self, tmp_path, monkeypatch):
+        raw = tmp_path / "raw"
+        raw.mkdir()
+        for month in range(1, 13):
+            Image.new("RGB", (4 * TILE, 2 * TILE), color=(20 * month, 90, 40)).save(
+                raw / f"earth_{month:02d}.png"
+            )
+        entry = {
+            "body": "naif-399",
+            "source": "https://example.com/earth",
+            "organisation": "NASA",
+            "file": "earth_{month:02d}.png",
+            "type": "cylindrical_monthly",
+            "frames": 12,
+        }
+        proc = self._processor(monkeypatch, tmp_path, [entry])
+        proc.process_tiles()
+
+        meta = json.loads(
+            (tmp_path / "meta" / "naif-399" / "metadata.json").read_text()
+        )
+        assert meta["frames"] == 12
+        assert "ocean" not in meta
+        root = tmp_path / "tiles" / "naif-399"
+        for month in range(1, 13):
+            red = _stitch(root / f"{month:02d}", 1)[0, 0, 0]
+            assert abs(int(red) - 20 * month) < 8
+        assert not list(root.rglob(tiles.PRESENCE_FILE))
 
     @staticmethod
     def _monthly_grid(tmp_path) -> dict:
@@ -1704,10 +1737,10 @@ class TestProcessTiles:
             "source": "https://example.com/earth",
             "organisation": "NASA",
             "type": "cylindrical_monthly",
-            "months": 2,
+            "frames": 2,
             "tiles": "only",
             "dir": "bm",
-            "grid": [["earth_{month:02d}_A.tif", "earth_{month:02d}_B.tif"]],
+            "grid": [["earth_{frame:02d}_A.tif", "earth_{frame:02d}_B.tif"]],
         }
 
     def test_each_month_lets_go_of_its_files(self, tmp_path, monkeypatch):
@@ -1955,3 +1988,309 @@ class TestSkyPyramid:
         assert got.shape == (cap.size, cap.size, 3)
         for channel in range(3):
             assert np.abs(got[..., channel] - (channel + 1) * expected).max() < 0.07
+
+
+OCEAN = (10, 30, 90)
+LAND = (40, 200, 60)
+
+
+def _land(width: int, rows: slice, columns: slice) -> np.ndarray:
+    """RGBA at ``width`` px: land with full data over a rectangle, no data
+    elsewhere. The RGB without data is magenta, which must never show."""
+    pixels = np.zeros((width // 2, width, 4), dtype=np.uint8)
+    pixels[..., :3] = (255, 0, 255)
+    pixels[rows, columns] = (*LAND, 255)
+    return pixels
+
+
+def _expected_tiles(share: np.ndarray, level: int, top: int) -> dict[int, set]:
+    """The tiles of each level that hold data or lie within the fade of it."""
+    full = share == 255
+    near = ndimage.distance_transform_edt(~full) < tiles._OCEAN_FADE
+    shown = (share > 0) | near
+    rows, columns = share.shape[0] // TILE, share.shape[1] // TILE
+    finest = shown.reshape(rows, TILE, columns, TILE).any(axis=(1, 3)).T
+    expected = {}
+    for z in range(level, top - 1, -1):
+        span = 1 << (level - z)
+        kept = finest.reshape(columns // span, span, rows // span, span).any(
+            axis=(1, 3)
+        )
+        expected[z] = {(int(x), int(y)) for x, y in np.argwhere(kept)}
+    return expected
+
+
+def _stitch_sparse(root: Path, level: int, mode: str = "RGB") -> np.ndarray:
+    """A whole level of a sparse pyramid, with the ocean (and full alpha) in
+    place of the tiles that are not there."""
+    fill = np.array((*OCEAN, 255)[: len(mode)], dtype=np.uint8)
+    rows = []
+    for y in range(1 << level):
+        row = []
+        for x in range(2 << level):
+            path = root / str(level) / str(x) / f"{y}.webp"
+            row.append(
+                np.asarray(Image.open(path).convert(mode))
+                if path.exists()
+                else np.broadcast_to(fill, (TILE, TILE, len(mode)))
+            )
+        rows.append(np.concatenate(row, axis=1))
+    return np.concatenate(rows, axis=0)
+
+
+def _written(root: Path, level: int) -> set:
+    return {
+        (int(path.parent.name), int(path.stem))
+        for path in (root / str(level)).glob("*/*.webp")
+    }
+
+
+def _presence(root: Path, columns: int, rows: int) -> set:
+    bits = np.unpackbits(
+        np.frombuffer(
+            zlib.decompress((root / tiles.PRESENCE_FILE).read_bytes()), np.uint8
+        )
+    )[: columns * rows].reshape(rows, columns)
+    return {(int(x), int(y)) for y, x in np.argwhere(bits)}
+
+
+class TestOverOcean:
+    """Pixels without data show the ocean, faded in from the nearest data."""
+
+    REACH = 8
+
+    def _part(self) -> np.ndarray:
+        """Full data over the western columns of a tile and its margin."""
+        side = TILE + 2 * self.REACH
+        part = np.zeros((side, side, 4), dtype=np.uint8)
+        part[..., :3] = (255, 0, 255)
+        part[:, :12] = (*LAND, 255)
+        return part
+
+    def test_colour_fades_from_the_data_to_the_ocean(self):
+        tile, shown = tiles._over_ocean(self._part(), OCEAN, self.REACH)
+        assert shown
+        # Inner column c is distance c + REACH - 11 from the last full column.
+        for column in range(TILE):
+            distance = column + self.REACH - 11
+            weight = max(0.0, 1.0 - distance / self.REACH) if distance > 0 else 1.0
+            expected = np.rint(np.asarray(OCEAN) + (np.asarray(LAND) - OCEAN) * weight)
+            assert np.array_equal(tile[:, column], np.tile(expected, (TILE, 1)))
+
+    def test_part_of_a_pixel_with_data_shows_its_colour_over_that_part(self):
+        part = self._part()
+        part[:, :12, 3] = 0
+        part[5 + self.REACH, 5 + self.REACH] = (*LAND, 51)
+        tile, shown = tiles._over_ocean(part, OCEAN, self.REACH)
+        assert shown
+        mixed = np.asarray(OCEAN) + (np.asarray(LAND) - OCEAN) * 0.2
+        assert np.array_equal(tile[5, 5], np.rint(mixed))
+        assert (tile[0, 0] == OCEAN).all()
+
+    def test_tile_without_data_near_it_shows_only_the_ocean(self):
+        # Data only in the margin, as far from the tile as the fade reaches.
+        part = self._part()
+        part[:, 1:] = 0
+        tile, shown = tiles._over_ocean(part, OCEAN, self.REACH)
+        assert not shown
+        assert (tile == OCEAN).all()
+
+
+class TestSparsePyramid:
+    """A sparse pyramid writes only the tiles that show more than the ocean,
+    and lists the tiles of its finest level in its presence file."""
+
+    LEVEL = 5
+
+    @staticmethod
+    def _layer(width: int) -> tiles.Layer:
+        """An island in the northern half, west of the middle."""
+        land = _land(
+            width, slice(width // 8, width // 5), slice(width // 3, width // 2)
+        )
+        return tiles.Layer(land, tiles.Placement())
+
+    def _build(self, out: Path, **kwargs) -> tiles.PyramidStats:
+        width = tiles.level_width(self.LEVEL)
+        return tiles.PyramidBuilder(
+            "t", [self._layer(width)], out, self.LEVEL, ocean=OCEAN, **kwargs
+        ).build()
+
+    def _expected(self) -> dict[int, set]:
+        pixels = self._layer(tiles.level_width(self.LEVEL)).pixels
+        assert isinstance(pixels, np.ndarray)
+        return _expected_tiles(pixels[..., 3], self.LEVEL, 0)
+
+    def _check(self, out: Path) -> None:
+        for level, expected in self._expected().items():
+            assert _written(out, level) == expected, level
+        columns, rows = 2 << self.LEVEL, 1 << self.LEVEL
+        assert _presence(out, columns, rows) == self._expected()[self.LEVEL]
+
+    def test_tiles_without_data_are_not_written_at_any_level(self, tmp_path):
+        stats = self._build(tmp_path / "out")
+        self._check(tmp_path / "out")
+        expected = self._expected()
+        assert stats.tiles == [len(expected[z]) for z in range(self.LEVEL + 1)]
+        # Most of the globe is ocean.
+        assert len(expected[self.LEVEL]) < (2 << self.LEVEL) * (1 << self.LEVEL) // 4
+
+    def test_block_build_writes_the_tiles_of_the_row_build(self, tmp_path, monkeypatch):
+        self._build(tmp_path / "rows")
+        monkeypatch.setattr(tiles, "MAX_BAND_LEVEL", 0)
+        self._build(tmp_path / "blocks")
+        self._check(tmp_path / "blocks")
+        for level in range(self.LEVEL + 1):
+            for x, y in self._expected()[level]:
+                name = Path(str(level), str(x), f"{y}.webp")
+                rows = np.asarray(Image.open(tmp_path / "rows" / name)).astype(int)
+                blocks = np.asarray(Image.open(tmp_path / "blocks" / name)).astype(int)
+                assert np.abs(rows - blocks).max() <= 2, name
+
+    def test_coast_fades_to_the_ocean_and_coarse_tiles_average_it(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(tiles, "webp_kwargs", lambda lossless: {"lossless": True})
+        out = tmp_path / "out"
+        self._build(out)
+        width = tiles.level_width(self.LEVEL)
+        fine = _stitch_sparse(out, self.LEVEL).astype(int)
+        # A row through the island, from its west coast out to sea.
+        row = fine[(width // 8 + width // 5) // 2]
+        coast = width // 3
+        land, ocean = np.asarray(LAND), np.asarray(OCEAN)
+        assert np.abs(row[coast + 2] - land).max() < 12
+        assert np.abs(row[coast - 4] - (ocean + land) / 2).max() < 16
+        assert np.abs(row[coast - 12] - ocean).max() < 12
+        # No magenta from under the pixels without data.
+        assert fine[..., 0].max() < 120 and fine[..., 2].max() < 120
+        coarse = _stitch_sparse(out, 0).astype(int)
+        mean = fine.reshape(TILE, 32, 2 * TILE, 32, 3).mean(axis=(1, 3))
+        assert np.abs(coarse - mean).max() < 8
+
+    def test_stopped_build_resumes_without_writing_tiles_again(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(tiles, "MAX_BAND_LEVEL", 0)
+        out = tmp_path / "out"
+
+        class Stop(Exception):
+            pass
+
+        stopped = tiles.PyramidBuilder(
+            "t",
+            [self._layer(tiles.level_width(self.LEVEL))],
+            out,
+            self.LEVEL,
+            ocean=OCEAN,
+            checkpoint="v1",
+        )
+        save = stopped._save
+
+        def save_then_stop(next_row: int) -> None:
+            save(next_row)
+            if next_row == 1:
+                raise Stop
+
+        monkeypatch.setattr(stopped, "_save", save_then_stop)
+        with pytest.raises(Stop):
+            stopped.build()
+        before = {
+            (level, *at)
+            for level in range(self.LEVEL + 1)
+            for at in _written(out, level)
+        }
+
+        written = []
+        put = tiles.PyramidBuilder._put
+
+        def spy(builder, level, x, y, tile):
+            written.append((level, x, y))
+            return put(builder, level, x, y, tile)
+
+        monkeypatch.setattr(tiles.PyramidBuilder, "_put", spy)
+        stats = self._build(out, checkpoint="v1")
+        expected = self._expected()
+        assert not set(written) & before
+        assert all((x, y) in expected[level] for level, x, y in written)
+        assert stats.tiles == [len(expected[z]) for z in range(self.LEVEL + 1)]
+        self._check(out)
+
+        # A finished build picks up its save and finds nothing to write.
+        written.clear()
+        self._build(out, checkpoint="v1")
+        assert written == []
+
+    def test_deleted_tile_over_absent_ones_comes_back(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(tiles, "MAX_BAND_LEVEL", 0)
+        out = tmp_path / "out"
+        self._build(out, checkpoint="v1")
+        path = out / "0" / "0" / "0.webp"
+        values = np.asarray(Image.open(path)).astype(int)
+        path.unlink()
+        self._build(out, checkpoint="v1")
+        again = np.asarray(Image.open(path)).astype(int)
+        assert np.abs(again - values).mean() < 2.5
+        self._check(out)
+
+    def test_water_alpha_rides_on_the_tiles_that_exist(self, tmp_path):
+        width = tiles.level_width(self.LEVEL)
+        # Water over the eastern part of the island.
+        water = np.zeros((width // 2, width), dtype=np.uint8)
+        water[:, width * 5 // 12 :] = 255
+        out = tmp_path / "out"
+        self._build(out, alpha=tiles.Layer(water, tiles.Placement()))
+        self._check(out)
+        island = _stitch_sparse(out, self.LEVEL, "RGBA")[140:200, 345:505]
+        assert island[:, :70, 3].max() < 20
+        assert island[:, 90:, 3].min() > 235
+        assert np.abs(island[..., :3].astype(int) - LAND).max() < 12
+
+    def test_cap_leaves_out_its_corners(self, tmp_path):
+        level = 3
+        width = tiles.level_width(level)
+        # Data north of 70°.
+        land = _land(width, slice(0, width // 18), slice(0, width))
+        out = tmp_path / "out"
+        tiles.CapBuilder(
+            "t", True, [tiles.Layer(land, tiles.Placement())], out, level, ocean=OCEAN
+        ).build()
+        side = 1 << (level - 1)
+        corners = {(0, 0), (0, side - 1), (side - 1, 0), (side - 1, side - 1)}
+        every = {(x, y) for x in range(side) for y in range(side)}
+        assert _written(out, level) == every - corners
+        assert _presence(out, side, side) == every - corners
+        assert _written(out, 2) == {(0, 0), (0, 1), (1, 0), (1, 1)}
+        assert _written(out, 1) == {(0, 0)}
+
+    def test_processor_names_the_ocean_in_the_descriptor(self, tmp_path, monkeypatch):
+        entry = TestProcessTiles._colour_entry(tmp_path, tiles_ocean=list(OCEAN))
+        proc = TestProcessTiles._processor(monkeypatch, tmp_path, [entry])
+        monkeypatch.setattr(
+            tiles,
+            "open_colour_grid",
+            lambda grid, placement, dead: self._layer(4 * TILE),
+        )
+        proc.process_tiles()
+        meta_path = tmp_path / "meta" / "naif-499" / "metadata.json"
+        meta = json.loads(meta_path.read_text())
+        assert meta["ocean"] == list(OCEAN)
+        out = tmp_path / "tiles" / "naif-499"
+        for root in (out, out / "north", out / "south"):
+            assert (root / tiles.PRESENCE_FILE).exists()
+
+        sparse = meta["version"]
+        del entry["tiles_ocean"]
+        pixels = self._layer(4 * TILE).pixels
+        assert isinstance(pixels, np.ndarray)
+        monkeypatch.setattr(
+            tiles,
+            "open_colour_grid",
+            lambda grid, placement, dead: tiles.Layer(
+                pixels[..., :3].copy(), placement
+            ),
+        )
+        proc.process_tiles()
+        meta = json.loads(meta_path.read_text())
+        assert meta["version"] != sparse
+        assert "ocean" not in meta
