@@ -56,6 +56,7 @@ class SourceInfo:
 UNLISTED: frozenset[str] = frozenset(
     {
         PROVIDERS.BJJ_RINGS,
+        PROVIDERS.EARTH_ETOPO,
         PROVIDERS.EARTH_LIMA,
         PROVIDERS.EARTH_MOA,
         PROVIDERS.EARTH_SEA_ICE,

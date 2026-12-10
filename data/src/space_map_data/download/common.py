@@ -71,6 +71,7 @@ from space_map_data.download.providers.images.commons import CommonsDownloader
 from space_map_data.download.providers.images.earth_clouds import (
     EarthCloudsDownloader,
 )
+from space_map_data.download.providers.images.earth_etopo import EarthEtopoDownloader
 from space_map_data.download.providers.images.earth_lima import EarthLimaDownloader
 from space_map_data.download.providers.images.earth_moa import EarthMoaDownloader
 from space_map_data.download.providers.images.earth_sea_ice import (
@@ -232,6 +233,7 @@ PROVIDERS_CLASSES = [
     EarthCloudsDownloader,
     EarthWaterDownloader,
     EarthSentinel2Downloader,
+    EarthEtopoDownloader,
     EarthLimaDownloader,
     EarthMoaDownloader,
     EarthSeaIceDownloader,
@@ -312,14 +314,12 @@ PROVIDERS_CLASSES = [
 ]
 SOURCES: dict[str, type[Downloader]] = {cls.name: cls for cls in PROVIDERS_CLASSES}
 
-# Run only when named with --sources.
-# Gaia DR4 (about 1 TB upstream) and the Sentinel-2 mosaics (2.5 TB) are too
-# large for a default run. The LIMA, MOA and sea-ice downloads are one-shot
-# sources for the Earth colour build, so no routine run needs them.
+# Large or one-shot sources stay out of routine downloads.
 EXPLICIT_ONLY: frozenset[str] = frozenset(
     cls.name
     for cls in (
         EarthSentinel2Downloader,
+        EarthEtopoDownloader,
         EarthLimaDownloader,
         EarthMoaDownloader,
         EarthSeaIceDownloader,

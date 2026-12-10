@@ -32,6 +32,7 @@ class PROVIDERS(StrEnum):
     EARTH_CLOUDS = "earth_clouds"
     EARTH_WATER = "earth_water"
     EARTH_SENTINEL2 = "earth_sentinel2"
+    EARTH_ETOPO = "earth_etopo"
     EARTH_LIMA = "earth_lima"
     EARTH_MOA = "earth_moa"
     EARTH_SEA_ICE = "earth_sea_ice"

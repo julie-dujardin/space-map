@@ -23,6 +23,7 @@ On-disk layout::
     sources/textures/specular/earth/metadata.json
 """
 
+import json
 import logging
 import os
 import zipfile
@@ -82,6 +83,16 @@ class EarthWaterDownloader(Downloader):
         self.coastlines = self.vectors_dir / COASTLINE_LAYER
         self.surface_water_dir = self.out_dir / "surface-water"
         self.out_dir.mkdir(parents=True, exist_ok=True)
+
+    def is_complete(self, limit: int | None) -> bool:
+        if not super().is_complete(limit):
+            return False
+        metadata = json.loads(self.metadata_file.read_text())
+        return (
+            metadata.get("surface_water_source") == SURFACE_WATER_URL
+            and (self.out_dir / MASK_FILE).is_file()
+            and (self.out_dir / TILES_MASK_FILE).is_file()
+        )
 
     def _fetch_coastlines(self) -> None:
         """Download and extract the coastline archive, unless it is on disk and current."""
@@ -169,6 +180,7 @@ class EarthWaterDownloader(Downloader):
             COASTLINE_PAGE,
             record_count=2,
             complete=True,
+            surface_water_source=SURFACE_WATER_URL,
             layers={
                 COASTLINE_KEY: COASTLINE_PAGE,
                 "global-surface-water-occurrence": SURFACE_WATER_PAGE,
