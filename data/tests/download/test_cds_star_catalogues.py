@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from space_map_data.download.cds import CDS_URL
+from space_map_data.download.cds import CDS_ARCHIVE_MIRROR
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.stars import cds
 from space_map_data.download.providers.stars.cds import CDSStarCataloguesDownloader
@@ -46,7 +46,7 @@ def downloader(tmp_path, monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert "bot" not in request.headers["User-Agent"]
-        path = str(request.url).removeprefix(CDS_URL + "/")
+        path = str(request.url).removeprefix(CDS_ARCHIVE_MIRROR + "/")
         requested.append(path)
         if path not in FILES:
             return httpx.Response(404)
@@ -128,7 +128,7 @@ class TestDownload:
         calls: list[str] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
-            path = str(request.url).removeprefix(CDS_URL + "/")
+            path = str(request.url).removeprefix(CDS_ARCHIVE_MIRROR + "/")
             calls.append(path)
             if calls.count(path) == 1 and path.endswith("hip7p.dat"):
                 return httpx.Response(503)

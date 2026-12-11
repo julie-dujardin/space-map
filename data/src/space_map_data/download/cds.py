@@ -9,6 +9,7 @@ service gives as TSV.
 import fnmatch
 import gzip
 import io
+import os
 import re
 from collections.abc import Mapping
 from contextlib import nullcontext
@@ -21,6 +22,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as pcsv
 
 CDS_URL = "https://cdsarc.cds.unistra.fr/ftp"
+CDS_ARCHIVE_MIRROR = "https://vizier.cfa.harvard.edu/vizier/ftp/cats"
 README = "ReadMe"
 
 _SUMMARY_ROW = re.compile(r"^\s*(\S+)\s+\d+\s+(\d+)(?:\s|$)")
@@ -32,6 +34,15 @@ _FIELD_ROW = re.compile(
 )
 _FORMAT = re.compile(r"^(\d*)([AIFED])(\d+)(?:\.\d+)?$")
 BLOCK_LINES = 100_000
+
+
+def archive_url(url: str) -> str:
+    """Keep the original catalogue URL as the cache key across mirrors."""
+    prefix = f"{CDS_URL}/"
+    if not url.startswith(prefix):
+        return url
+    root = os.environ.get("SPACE_MAP_CDS_ARCHIVE_URL") or CDS_ARCHIVE_MIRROR
+    return f"{root.rstrip('/')}/{url.removeprefix(prefix)}"
 
 
 def record_counts(readme: str) -> dict[str, int]:

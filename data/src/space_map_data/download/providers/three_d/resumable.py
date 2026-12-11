@@ -4,6 +4,7 @@ Sized for the slow backup uplink: kill-safe (``.part`` + Range), sequential
 callers, generous retries on transient errors.
 """
 
+import hashlib
 import logging
 import time
 from collections.abc import Callable, Mapping
@@ -34,6 +35,7 @@ def download_resumable(
     html: bool = False,
     check: Callable[[Path], None] | None = None,
     sync_bytes: int | None = None,
+    isolate_partial: bool = False,
 ) -> bool:
     """Fetch ``url`` → ``dest``. Returns False on a non-retryable failure.
 
@@ -45,7 +47,10 @@ def download_resumable(
     """
     if not replace and dest.exists() and dest.stat().st_size > 0:
         return True
-    part = dest.with_suffix(dest.suffix + ".part")
+    # Different mirrors can reuse validators for different bytes.
+    key = hashlib.sha256(url.encode()).hexdigest()[:16] if isolate_partial else ""
+    suffix = f".{key}.part" if key else ".part"
+    part = dest.with_suffix(dest.suffix + suffix)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     # Validator sidecar: resuming across a server-side regeneration of the

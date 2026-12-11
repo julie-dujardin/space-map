@@ -14,7 +14,7 @@ from space_map_data.constants.manifests.catalogues import (
     RemoteFile,
     ZenodoFiles,
 )
-from space_map_data.download.cds import CDS_URL
+from space_map_data.download.cds import CDS_ARCHIVE_MIRROR
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.catalogues import fetch, provider
 from space_map_data.download.providers.catalogues.fetch import post_lines_gz
@@ -40,7 +40,7 @@ See also:
 ARCHIVE = b"zip bytes"
 PAGE = b"<html><table></table></html>"
 EXPORT = b"a,b\n1,2\n"
-MAIN = f"{CDS_URL}/J/A+A/1/A1/main.dat.gz"
+MAIN = f"{CDS_ARCHIVE_MIRROR}/J/A+A/1/A1/main.dat.gz"
 LIST = "https://example.test/list.html"
 HTML = {"content-type": "text/html; charset=UTF-8"}
 
@@ -92,9 +92,9 @@ class Server:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.files: dict[str, bytes] = {
-            f"{CDS_URL}/J/A+A/1/A1/ReadMe": README.encode(),
+            f"{CDS_ARCHIVE_MIRROR}/J/A+A/1/A1/ReadMe": README.encode(),
             MAIN: gzip.compress(b"a\nb\nc\n"),
-            f"{CDS_URL}/J/A+A/1/A1/notes.dat": b"x\ny\n",
+            f"{CDS_ARCHIVE_MIRROR}/J/A+A/1/A1/notes.dat": b"x\ny\n",
             "https://zenodo.test/42/archive.zip": ARCHIVE,
             LIST: PAGE,
             "https://example.test/table.csv": EXPORT,
@@ -200,9 +200,19 @@ class TestDownload:
     def test_cds_requests_carry_no_bot_token(self, make, server):
         make(CDS, PLAIN).download()
         agents = {r.url.host: r.headers["User-Agent"] for r in server.requests}
-        assert "bot" not in agents["cdsarc.cds.unistra.fr"]
-        assert "a@b.test" in agents["cdsarc.cds.unistra.fr"]
+        assert "bot" not in agents["vizier.cfa.harvard.edu"]
+        assert "a@b.test" in agents["vizier.cfa.harvard.edu"]
         assert agents["example.test"] == "space-map-bot/0.1 (a@b.test)"
+
+    def test_cds_mirror_does_not_resume_a_legacy_partial(self, make, server, tmp_path):
+        root = tmp_path / "test/cds-one"
+        root.mkdir(parents=True)
+        (root / "main.dat.gz.part").write_bytes(b"old host")
+        make(CDS).download()
+        request = next(
+            request for request in server.requests if str(request.url) == MAIN
+        )
+        assert "Range" not in request.headers
 
     def test_a_forced_run_fetches_no_file_again(self, make, server):
         downloader = make(CDS, ZENODO, PLAIN)

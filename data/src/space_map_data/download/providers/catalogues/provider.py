@@ -41,7 +41,13 @@ from space_map_data.constants.manifests.catalogues import (
     load_catalogues,
 )
 from space_map_data.constants.providers import PROVIDERS
-from space_map_data.download.cds import CDS_URL, README, count_records, record_counts
+from space_map_data.download.cds import (
+    CDS_URL,
+    README,
+    archive_url,
+    count_records,
+    record_counts,
+)
 from space_map_data.download.downloader import (
     Downloader,
     DownloadError,
@@ -176,9 +182,10 @@ class CatalogueDownloader(Downloader):
         return record
 
     def _fetch_file(self, item: Fetch, dest: Path) -> None:
+        url = archive_url(item.url)
         fetched = download_resumable(
             self.client,
-            item.url,
+            url,
             dest,
             method=item.method,
             data=item.data or None,
@@ -187,9 +194,10 @@ class CatalogueDownloader(Downloader):
             html=item.name.endswith(_HTML_NAMES),
             check=_accept(item),
             sync_bytes=SYNC_BYTES,
+            isolate_partial=item.url.startswith(f"{CDS_URL}/"),
         )
         if not fetched:
-            raise DownloadError(f"{item.url}: the fetch failed")
+            raise DownloadError(f"{url}: the fetch failed")
 
     def _fetches(self, catalogue: Catalogue, directory: Path) -> list[Fetch]:
         items: list[Fetch] = []

@@ -21,7 +21,13 @@ from pathlib import Path
 import httpx
 
 from space_map_data.constants.providers import PROVIDERS
-from space_map_data.download.cds import CDS_URL, README, count_records, record_counts
+from space_map_data.download.cds import (
+    CDS_URL,
+    README,
+    archive_url,
+    count_records,
+    record_counts,
+)
 from space_map_data.download.downloader import (
     Downloader,
     DownloadError,
@@ -159,7 +165,7 @@ class CDSStarCataloguesDownloader(Downloader):
         for attempt in range(1, ATTEMPTS + 1):
             try:
                 response = self.client.get(
-                    f"{CDS_URL}/{path}",
+                    archive_url(f"{CDS_URL}/{path}"),
                     headers={"User-Agent": self._agent},
                     timeout=600.0,
                 )
