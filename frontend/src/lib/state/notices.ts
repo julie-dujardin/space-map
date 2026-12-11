@@ -2,12 +2,7 @@ import { toast } from 'svelte-sonner';
 import * as m from '#lib/paraglide/messages.js';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import type {
-	ArtistImpressionNotice,
-	Notice,
-	OutOfRangeNotice,
-	UncoveredBodies
-} from '#lib/scene/notice.ts';
+import type { Impression, Notice, OutOfRangeNotice, UncoveredBodies } from '#lib/scene/notice.ts';
 
 /** Names shown in full on a line; past this many, the rest are counted. */
 const NAMES_SHOWN = 3;
@@ -57,7 +52,7 @@ function outOfRangeLines(notice: OutOfRangeNotice): string[] {
 export const UNPLACED_TOAST = 'object-unplaced';
 
 /** The notices shown as toasts. The page shows an artist's impression in a box. */
-type ToastNotice = Exclude<Notice, ArtistImpressionNotice>;
+type ToastNotice = Exclude<Notice, Impression>;
 type ToastTopic = ToastNotice['topic'];
 
 /** Core notices as sticky toasts, keyed by topic so a repeat updates in place. */

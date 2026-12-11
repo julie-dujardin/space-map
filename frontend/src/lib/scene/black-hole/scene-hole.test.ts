@@ -459,8 +459,9 @@ describe('the hole that draws', () => {
 		expect(frame(hole)?.position.length()).toBeLessThan(1e-3 * rs);
 		const [star, point] = [body(BH1_STAR), body(BH1_POINT)];
 		const drawnAt = hole.extrasolar!.drawnAt!;
-		const [x, y, z] = hole.extrasolar!.scene!;
-		expect(Math.hypot(x - drawnAt[0], y - drawnAt[1], z - drawnAt[2])).toBeGreaterThan(range);
+		// Off its orbit the hole is at its point.
+		expect(hole.extrasolar!.scene).toEqual(point.extrasolar!.scene);
+		expect(drawnAt).not.toEqual(hole.extrasolar!.scene);
 		const light = diskLight(parent);
 		expect(light).toBeCloseTo(1, 9);
 		const companion = star.extrasolar!.drawnAt!;

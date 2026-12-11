@@ -7,17 +7,19 @@ describe('ImpressionNotifier', () => {
 	it('notifies once per body while in view and dismisses once after', () => {
 		const sink = { notify: vi.fn(), dismiss: vi.fn() };
 		const notifier = new ImpressionNotifier(sink);
+		const surface = (id: string) => ({ topic: 'artist-impression' as const, id });
 		notifier.update(null);
-		notifier.update('x-1-b-1');
-		notifier.update('x-1-b-1');
-		notifier.update('x-1-b-2');
+		notifier.update(surface('x-1-b-1'));
+		notifier.update(surface('x-1-b-1'));
+		notifier.update(surface('x-1-b-2'));
+		notifier.update({ topic: 'orbital-placement', id: 'x-2' });
 		notifier.update(null);
 		notifier.update(null);
 		expect(sink.notify.mock.calls).toEqual([
 			[{ topic: 'artist-impression', id: 'x-1-b-1' }],
-			[{ topic: 'artist-impression', id: 'x-1-b-2' }]
+			[{ topic: 'artist-impression', id: 'x-1-b-2' }],
+			[{ topic: 'orbital-placement', id: 'x-2' }]
 		]);
-		expect(sink.dismiss).toHaveBeenCalledTimes(1);
-		expect(sink.dismiss).toHaveBeenCalledWith('artist-impression');
+		expect(sink.dismiss.mock.calls).toEqual([['artist-impression'], ['orbital-placement']]);
 	});
 });

@@ -16,6 +16,7 @@
 	import { featureStandoff } from '#lib/scene/objects/surface/nomenclature.ts';
 	import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
 	import { DEFAULT_VIEW, UrlType, isOverView, pageOf } from '#lib/state/view.ts';
+	import type { Impression } from '#lib/scene/notice.ts';
 	import { UNPLACED_TOAST } from '#lib/state/notices.ts';
 	import {
 		DEFAULT_FRAMING_LAT,
@@ -449,8 +450,8 @@
 	// That search overlay is opaque, so the map under it can stop drawing.
 	mapCover.hold(() => bgInert);
 	let userPromotedCount = $state(0);
-	/** The body an artist's impression is drawn on in view, for its warning. */
-	let impressionId = $state<string | null>(null);
+	/** The artist's impression in view, for its warning. */
+	let impression = $state<Impression | null>(null);
 
 	// Resolved feature record for the currently URL-pinned featureId. Driven by
 	// the effect below; cleared when the URL has no feature or the lookup fails.
@@ -1381,13 +1382,13 @@
 					}}
 					onConstellationSelect={(slug, figure, name) => appState.setGroup(slug, name, { figure })}
 					onUserPromotedChange={(count) => (userPromotedCount = count)}
-					onImpression={(id) => (impressionId = id)}
+					onImpression={(found) => (impression = found)}
 				/>
 			</div>
 			{#if !isMobileViewport}
 				<TimeControls {clock} panelOpen={sidebarOpen} onFitChange={(v) => (timeBarFits = v)} />
 			{/if}
-			{#if impressionId}
+			{#if impression}
 				<!-- On a desktop its gap to the time bar matches the bar's gap to the
 				     screen edge. On a phone it sits beside the button column and rides up
 				     with the sheet, as the column does. -->
@@ -1404,7 +1405,7 @@
 						md:center-clear-of-panel md:left-1/2 md:bottom-[calc(var(--safe-bottom)_+_5.5rem)] md:w-[min(44rem,calc(100vw_-_var(--panel-inset)_-_2rem))]
 						{isMobileViewport && panelHeightDvh > 12 ? 'pointer-events-none opacity-0' : ''}"
 				>
-					<ImpressionNotice id={impressionId} collapsible={isMobileViewport} />
+					<ImpressionNotice {impression} collapsible={isMobileViewport} />
 				</div>
 			{/if}
 			<!-- Inert under the sidebar: Tab would open search behind it. -->

@@ -197,6 +197,37 @@ def system_titles() -> dict[str, tuple[str, str]]:
     return titles
 
 
+# Keep compact-member names consistent with their pages.
+HELD_NAMES = {
+    "black hole": "held_star_name_black_hole",
+    "neutron star": "held_star_name_neutron_star",
+    "pulsar": "held_star_name_pulsar",
+    "white dwarf": "held_star_name_white_dwarf",
+}
+
+
+@cache
+def _held_titles(key: str) -> dict[str, str]:
+    return {
+        lang: orjson.loads((MESSAGES_DIR / f"{lang}.json").read_bytes())[key]
+        for lang in LANGUAGES
+    }
+
+
+def held_names(cls: str, system: Names, designation: str | None = None) -> Names:
+    """Use a pulsar's designation or its system name and compact class."""
+    if cls == "pulsar" and designation:
+        return Names(
+            f"PSR {designation}" if re.match(r"[BJ]\d", designation) else designation
+        )
+    titles = _held_titles(HELD_NAMES[cls])
+
+    def title(lang: str) -> str:
+        return titles[lang].replace("{system}", system.get(lang))
+
+    return Names(title(BASE_LOCALE), {lang: title(lang) for lang in LANGUAGES})
+
+
 def system_names(primary_id: str, primary: Names) -> Names:
     """The names of a planetary system barycenter. Its page is the page of the
     whole system, so it takes the name of its planet: "Jupiter system"."""

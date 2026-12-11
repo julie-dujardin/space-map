@@ -14,10 +14,8 @@ record is in the state that the binary is drawn in, by its X-ray binary row:
   A quiescent disk ends at QUIESCENT_REACH of the distance from the hole to
   L1. It is assumed for a high-mass binary, whose disk is fed by a wind and
   is smaller than its lobe allows, and with an assumed period, donor mass or
-  hole mass. A low-mass donor with no mass is the main-sequence star that
-  fills its lobe at that period, M = 0.11 M☉ per hour (Frank, King & Raine
-  2002, Accretion Power in Astrophysics, eq. 4.11), at most LOW_MASS_DONOR. A
-  high-mass donor with no mass gives no disk.
+  hole mass. The donor's mass is `xray_binaries.donor_mass`: with none, a
+  high-mass binary has no disk.
 - `inner_radius` (km): 6 GM/c², the innermost stable orbit of a hole with no
   spin, for a bright disk. A quiescent disk is cut at TRUNCATION_RS
   Schwarzschild radii, assumed: the inner end of the 10³ to 10⁴ where a hot,
@@ -25,10 +23,10 @@ record is in the state that the binary is drawn in, by its X-ray binary row:
   ApJ 482, 448). It is assumed with an assumed hole mass too. With the inner
   edge outside the outer edge, as a cut quiescent disk of a close orbit can
   have, there is no disk.
-- `inclination` (deg): the orbit's, from `inclination_source`: a paper, which
-  `references` cites, else WATCHDOG or BlackCAT. A range gives its middle.
-  With none, or a limit, it is ISOTROPIC_MEDIAN, held inside the limit,
-  assumed. The sources give 0 to 90°: the sense of the rotation is not known.
+- `inclination` (deg): the orbit's (`xray_binaries.orbit_inclination`), from
+  `inclination_source`: a paper, which `references` cites, else WATCHDOG or
+  BlackCAT. The sources give 0 to 90°: the sense of the rotation is not
+  known.
 - `position_angle` (deg east of north), with its 1σ error: the node of the
   disk where the gas recedes from the Sun. It is 90° less than the position
   angle of the disk's axis, the row's `disk_axis`, whose papers `references`
@@ -70,15 +68,17 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.constants.planets.families import SOLAR_RADIUS_KM, SUN_TEFF
-from space_map_data.constants.stars.disk_axes import Kind
 from space_map_data.constants.stars.families import SUN_ABSOLUTE_G
 from space_map_data.export.extrasolar import citations
-from space_map_data.extrasolar.sources.xray_binaries import KIND
+from space_map_data.extrasolar.sources.xray_orbits import (
+    HIGH_MASS,
+    disk_node,
+    donor_mass,
+    orbit_inclination,
+)
 from space_map_data.extrasolar.systems.orbits import LITERATURE
 from space_map_data.extrasolar.tables import (
     BLACKCAT,
-    FORTIN_HMXB,
-    FORTIN_LMXB,
     WATCHDOG,
 )
 
@@ -149,7 +149,6 @@ GM_SUN = 1.32712440018e11
 LIGHT_SPEED = 299792.458
 RS_KM = 2 * GM_SUN / LIGHT_SPEED**2
 SECONDS_PER_DAY = 86400.0
-HOURS_PER_DAY = 24.0
 # W m⁻² K⁻⁴.
 STEFAN_BOLTZMANN = 5.670374419e-8
 WATTS_PER_ERG_S = 1e-7
@@ -164,11 +163,6 @@ TIDAL_REACH = 0.9
 # (arXiv:0905.1491) find for the hot spot at the edge of the quiescent disk
 # of XTE J1118+480, by its Hα line.
 QUIESCENT_REACH = 0.65
-# M☉ per hour of period, and the most that a low-mass donor has.
-MAIN_SEQUENCE_DONOR = 0.11
-LOW_MASS_DONOR = 1.0
-# The median inclination of orbits with no preferred direction.
-ISOTROPIC_MEDIAN = 60.0
 # The disk's share of the light of A0620-00 in quiescence: 35.8 ± 6.6 % in V
 # (Zheng et al., arXiv:2112.07842) and 37 ± 13 % at 550 nm (Shahbaz et al.
 # 2004, arXiv:astro-ph/0408057). No catalogue gives the share of a binary.
@@ -200,7 +194,6 @@ BAND_KELVIN = 14387.77 / 0.6218
 # The least share of its face that a disk shows: its gas has a height.
 EDGE_ON_SHARE = 0.1
 RINGS = 256
-LOW_MASS, HIGH_MASS = KIND[FORTIN_LMXB], KIND[FORTIN_HMXB]
 
 
 def roche_lobe(ratio: float) -> float:
@@ -322,21 +315,20 @@ def disk(
     COLUMNS, by the rules of the module docstring, or why it has none.
     `mass` is the hole's, in M☉, `mass_assumed` when it is the middle of a
     range, and `distance` its System distance, in pc."""
-    period, donor, kind = (binary[n] for n in ("orbital_period", "donor_mass", "kind"))
+    period, kind = binary["orbital_period"], binary["kind"]
     if mass is None or mass <= 0:
         return NoDisk.MASS
     if period is None or period <= 0:
         return NoDisk.PERIOD
     axis, axis_kind = binary["disk_axis"], binary["disk_axis_kind"]
-    assumed = set() if axis_kind == Kind.ORBIT else {"position_angle"}
+    node, node_assumed = disk_node(binary)
+    assumed = {"position_angle"} if node_assumed else set()
     if mass_assumed:
         assumed |= {"inner_radius", "outer_radius"}
-    if donor is None or donor <= 0:
-        if kind != LOW_MASS:
-            return NoDisk.DONOR
-        donor = min(MAIN_SEQUENCE_DONOR * period * HOURS_PER_DAY, LOW_MASS_DONOR)
-        assumed.add("outer_radius")
-    elif kind == HIGH_MASS or binary["donor_mass_assumed"]:
+    donor, donor_assumed = donor_mass(binary)
+    if donor is None:
+        return NoDisk.DONOR
+    if donor_assumed or kind == HIGH_MASS:
         assumed.add("outer_radius")
     if binary["orbital_period_assumed"]:
         assumed.add("outer_radius")
@@ -357,13 +349,9 @@ def disk(
     if outer <= inner:
         return NoDisk.WIDTH
 
-    inclination = _middle(binary, "inclination")
-    measured = inclination is not None
-    if not measured:
-        lower, upper = binary["inclination_lower"], binary["inclination_upper"]
-        inclination = min(
-            max(ISOTROPIC_MEDIAN, lower or 0.0), 90.0 if upper is None else upper
-        )
+    inclination, guessed = orbit_inclination(binary)
+    measured = not guessed
+    if guessed:
         assumed.add("inclination")
 
     def flat(kelvin: float) -> float:
@@ -402,7 +390,7 @@ def disk(
         "inner_radius": inner,
         "outer_radius": outer,
         "inclination": inclination,
-        "position_angle": None if axis is None else (axis - 90) % 360,
+        "position_angle": None if axis is None else node,
         "position_angle_error": binary["disk_axis_error"],
         "abs_mag": abs_mag,
         "inclination_source": binary["inclination_source"] if measured else None,

@@ -233,6 +233,7 @@ class TestSystem:
         assert orbit["mass_ratio_source"] == ATNF_PSRCAT
         assert orbit["inclination"] == pytest.approx(137.506)
         assert orbit["semi_major_axis"] == pytest.approx(0.0744, abs=1e-4)
+        assert orbit["computed"] == ["semi_major_axis"]
         assert orbit["barycentre"] == pytest.approx(0.224 / 1.669, abs=1e-3)
         assert orbit["assumed"] == ["node"]
         _, found = systems_of([WHITE_DWARF], "PSR J0001+0001")

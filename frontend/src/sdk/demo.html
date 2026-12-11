@@ -427,6 +427,12 @@
 					case 'artist-impression':
 						notices.set(notice.topic, `The map of ${notice.id} is an artist's impression.`);
 						break;
+					case 'orbital-placement':
+						notices.set(
+							notice.topic,
+							`The orbital placement of the pair at ${notice.id} uses assumed elements.`
+						);
+						break;
 					case 'out-of-range': {
 						const parts = [];
 						if (notice.focusedOutOfRange) parts.push('the focused object has no data here');

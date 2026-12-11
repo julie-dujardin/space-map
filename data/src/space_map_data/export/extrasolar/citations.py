@@ -8,9 +8,10 @@ the key, and the work as a page names it, where the constants give it:
 DOI or an ADS page). A page shows `short` and `title`, else the key, and
 links them to `url`. The keys by source:
 
-- literature: a key of the paper tables (`binaries.REFERENCES`,
-  `compact_masses.REFERENCES`, `disk_axes.REFERENCES`,
-  `literature.REFERENCES`);
+- literature and the X-ray binary catalogues: a key of the paper tables
+  (`binaries.REFERENCES`, `compact_masses.REFERENCES`,
+  `disk_axes.REFERENCES`, `literature.REFERENCES`,
+  `xray_ephemerides.REFERENCES`);
 - gaia-dr4-orbits: a Gaia DR4 solution id, cited as the Gaia DR4 release;
 - sbx: a bibcode, linked to its ADS page;
 - msc: the note of an MSC orbit. A bibcode in the note links to its ADS page,
@@ -32,10 +33,12 @@ from space_map_data.constants.stars import (
     compact_masses,
     disk_axes,
     literature,
+    xray_ephemerides,
 )
 from space_map_data.constants.stars.literature import Reference
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import LITERATURE, MSC, SBX
+from space_map_data.extrasolar.tables import X_RAY_BINARIES
 
 CITATION = pa.struct(
     [
@@ -52,6 +55,7 @@ PAPERS: dict[str, Reference] = {
     **binaries.REFERENCES,
     **compact_masses.REFERENCES,
     **disk_axes.REFERENCES,
+    **xray_ephemerides.REFERENCES,
 }
 # The DR4 papers have no journal reference yet.
 GAIA_DR4_PAPER = Reference(
@@ -84,7 +88,7 @@ def work(source: str, reference: str | None) -> dict[str, str | None] | None:
     `source` names, None when the constants do not give it."""
     if not reference:
         return None
-    if source == LITERATURE:
+    if source == LITERATURE or source in X_RAY_BINARIES:
         paper = PAPERS.get(reference)
         return None if paper is None else paper._asdict()
     if source == GAIA_ORBITS:

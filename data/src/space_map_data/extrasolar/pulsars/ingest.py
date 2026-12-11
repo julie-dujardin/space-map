@@ -332,6 +332,7 @@ def same_pulsar(
     found: tuple[float, float, float | None, float | None],
     tolerance: float = PERIOD_TOLERANCE,
     loose: np.ndarray | None = None,
+    eligible: np.ndarray | None = None,
 ) -> int | None:
     """The nearest of the pulsars (arrays, NaN where unknown) within
     MATCH_ARCMIN of `found` (ra, dec, P, DM) that is that pulsar: its P
@@ -354,6 +355,8 @@ def same_pulsar(
     if at_period is not None:
         same |= _agrees(period, at_period, tolerance)
     ok = (separation <= MATCH_ARCMIN * 60) & same
+    if eligible is not None:
+        ok &= eligible
     if not ok.any():
         return None
     return int(np.flatnonzero(ok)[np.argmin(separation[ok])])
@@ -614,26 +617,43 @@ def _magnetar_records(
 def _gpps_records(
     found: Catalogues, atnf_rows: list[Record], counts: Counter[str]
 ) -> list[Record]:
-    """The GPPS rows. One that ATNF lists claims ATNF's J name, so the ID
-    that it minted before ATNF listed it stays. ATNF's values come first. A
-    loose ATNF period (`_loose_periods`) is no test of a twin, and the GPPS
-    period replaces it. Other periods that disagree (`_agrees`) make a J name
-    no twin. GPPS gives some J names to two pulsars, and some names of ATNF
-    pulsars to new ones."""
+    """Keep earlier GPPS IDs when ATNF adds those pulsars. Reserve a shared
+    name for the matching period because distinct GPPS pulsars can share it."""
     names = {r.catalogue_id: at for at, r in enumerate(atnf_rows)}
     ra, dec, period, dm = _arrays(atnf_rows, "ra", "dec", "period", "dm")
     loose = _loose_periods(atnf_rows)
+
+    def candidates_of(pulsar: GppsPulsar) -> list[str]:
+        base = pulsar.name.removesuffix(GPPS_SUFFIX)
+        return sorted(names.keys() & {pulsar.name, base, base + BEAM_SUFFIX})
+
+    def agrees(name: str, pulsar: GppsPulsar) -> bool:
+        found = period[names[name]]
+        return bool(
+            pulsar.period is not None
+            and np.isfinite(found)
+            and _agrees(found, pulsar.period, NAME_PERIOD_TOLERANCE)
+        )
+
+    preferred = {
+        pulsar.number: [name for name in candidates_of(pulsar) if agrees(name, pulsar)]
+        for pulsar in found.gpps
+    }
+    reserved = {name for matched in preferred.values() for name in matched}
+    available = np.array([name not in reserved for name in names], dtype=bool)
     records = []
     for pulsar in found.gpps:
-        base = pulsar.name.removesuffix(GPPS_SUFFIX)
-        candidates = sorted(names.keys() & {pulsar.name, base, base + BEAM_SUFFIX})
-        named = [
+        candidates = candidates_of(pulsar)
+        matching = preferred[pulsar.number]
+        named = matching or [
             name
             for name in candidates
-            if pulsar.period is None
-            or loose[names[name]]
-            or not np.isfinite(period[names[name]])
-            or _agrees(period[names[name]], pulsar.period, NAME_PERIOD_TOLERANCE)
+            if name not in reserved
+            and (
+                pulsar.period is None
+                or not np.isfinite(period[names[name]])
+                or loose[names[name]]
+            )
         ]
         counts["gpps: ATNF names of another period"] += len(candidates) - len(named)
         at = names[named[0]] if named else None
@@ -647,6 +667,7 @@ def _gpps_records(
                 dm,
                 (pulsar.ra, pulsar.dec, pulsar.period, pulsar.dm),
                 loose=loose,
+                eligible=available,
             )
         ) is not None:
             counts["gpps: in ATNF by position"] += 1

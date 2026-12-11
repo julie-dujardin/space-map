@@ -852,22 +852,26 @@ export function pointDistanceStat(ps: TableRow, orbit: TableRow | null): Distanc
 	};
 }
 
-/** At most three of `cards`. A distance of low accuracy keeps its card and
- *  the first other card, and adds an accuracy card with the reason, as a small
- *  body's condition code does. */
-export function withAccuracy(cards: (Stat | null)[], distance: DistanceCard): Stat[] {
+/** At most three of `cards`. An accuracy card keeps the distance card and the
+ *  first other card, as a small body's condition code does. A distance of low
+ *  accuracy gives one with the reason, else `accuracy` is it. */
+export function withAccuracy(
+	cards: (Stat | null)[],
+	distance: DistanceCard,
+	accuracy?: Stat
+): Stat[] {
 	const shown = cards.filter((card): card is Stat => card !== null);
-	if (!distance.reason) return shown.slice(0, 3);
-	const other = shown.find((card) => card !== distance.card);
-	return [
-		...shown.filter((card) => card === distance.card || card === other),
-		{
-			label: m.position_accuracy(),
-			value: m.position_accuracy_low(),
-			tooltip: distance.reason,
-			dot: 'bg-rose-400'
-		}
-	];
+	const card: Stat | undefined = distance.reason
+		? {
+				label: m.position_accuracy(),
+				value: m.position_accuracy_low(),
+				tooltip: distance.reason,
+				dot: 'bg-rose-400'
+			}
+		: accuracy;
+	if (!card) return shown.slice(0, 3);
+	const other = shown.find((found) => found !== distance.card);
+	return [...shown.filter((found) => found === distance.card || found === other), card];
 }
 
 /** The diameter card of a star of `radius` solar radii. */

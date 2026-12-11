@@ -580,25 +580,46 @@ describe('a binary pulsar', () => {
 		);
 	});
 
+	it('grades the place of a held star on an orbit of measured elements', () => {
+		const point = { ...system.nodes.get(POINT)!, timingDistanceMethod: null };
+		const card = (assumed: string[], nodeAscending = true) => {
+			const orbit = pairOrbit({ assumed, nodeAscending });
+			const nodes = new Map([...system.nodes, [POINT, { ...point, orbit }]]);
+			const [cards] = systemStats(heldRecord(PULSAR), nodes.get(PULSAR)!, 0, {
+				...system,
+				nodes
+			});
+			return cards.find((c) => c.label === 'Position accuracy');
+		};
+		expect(card([])?.value).toBe('High');
+		expect(card([], false)?.value).toBe('Medium');
+		expect([card(['node'])?.value, card(['node'])?.tooltip]).toEqual([
+			'Medium',
+			'The two bodies are placed on their orbit from its measured elements.' +
+				' Assumed: the orientation on the sky.'
+		]);
+		expect(card(['epoch'])).toBeUndefined();
+	});
+
 	it('gives a distance from YMW16 an accuracy card, as a lone pulsar has', () => {
 		const accuracy = (cards: Stat[]) => {
 			expect(cards.map((c) => c.label)).toContain('Distance');
 			expect(cards.find((c) => c.label === 'Distance')!.tooltip).toBeUndefined();
 			const card = cards.at(-1)!;
-			expect([card.label, card.value]).toEqual(['Accuracy', 'Low']);
+			expect([card.label, card.value]).toEqual(['Position accuracy', 'Low']);
 			expect(card.tooltip).toMatch(/YMW16/);
 			return cards.map((c) => c.label);
 		};
 		const held = system.nodes.get(PULSAR)!;
 		expect(accuracy(systemStats(heldRecord(PULSAR), held, 0, system)[0])).toEqual([
 			'Distance',
-			'Accuracy'
+			'Position accuracy'
 		]);
 		const point = system.nodes.get(POINT)!;
 		expect(accuracy(systemStats(binaryPulsarPoint(), point, 1, system)[0])).toEqual([
 			'Stars',
 			'Distance',
-			'Accuracy'
+			'Position accuracy'
 		]);
 	});
 });

@@ -13,6 +13,7 @@
 	import PlanetarySystemMap from '../charts/PlanetarySystemMap.svelte';
 	import {
 		groupTypeLabel,
+		labelType,
 		organizationRoleLabel,
 		satelliteCategoryLabel
 	} from '#lib/format/group.ts';
@@ -74,7 +75,7 @@
 	let groupHeaderBadges = $derived.by(() => {
 		const g = load.groupDetail?.global;
 		if (!g) return undefined;
-		const out: string[] = [groupTypeLabel(g.type, g.slug)];
+		const out: string[] = [groupTypeLabel(labelType(g), g.slug)];
 		for (const role of g.roles ?? []) out.push(organizationRoleLabel(role));
 		for (const c of g.categories ?? []) out.push(satelliteCategoryLabel(c));
 		return out;

@@ -40,6 +40,7 @@ import {
 import type { PlanetIndex } from '#lib/fetch/extrasolar/planets.ts';
 import {
 	loadSystemNodes,
+	orbitPlacement,
 	systemPointIds,
 	systemRoot,
 	type HeldStarValues,
@@ -399,6 +400,19 @@ export class FocusedStarSystem {
 			for (const { fade } of pairs) largest = Math.max(largest, fade.share);
 		}
 		return largest;
+	}
+
+	/** The most visible pair with an assumed placement. */
+	get placementInView(): number | null {
+		let found: number | null = null;
+		let largest = 0;
+		for (const { pairs } of this.drawn.values()) {
+			for (const { pair, fade } of pairs) {
+				if (fade.share <= largest || orbitPlacement(pair.orbit) === 'measured') continue;
+				[found, largest] = [pair.node.id, fade.share];
+			}
+		}
+		return found;
 	}
 
 	/** The share of the centre of each system in view that shows, by object ID:

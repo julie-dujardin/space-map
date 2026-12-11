@@ -149,6 +149,7 @@ export class ExoplanetSystems {
 		this.ctx.visibility.systemShares = byId;
 		this.ctx.visibility.insideShare = Math.max(0, ...hosts.values(), this.starSystem.orbitShare);
 		this.ctx.visibility.systemCentres = this.starSystem.centres;
+		this.ctx.visibility.placementInView = this.starSystem.placementInView;
 	}
 
 	/** Keep the bodies of `hosts` and of the focused star system. */

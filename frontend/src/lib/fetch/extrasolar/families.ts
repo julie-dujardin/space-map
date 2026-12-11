@@ -13,10 +13,17 @@ import {
 import type { ExtrasolarFamily, ExtrasolarMetadata } from './files';
 import type { MetadataRow } from './lookup';
 
-export type FamilyType = 'star_family' | 'planet_family' | 'galaxy_family' | 'nebula_family';
+/** Compact-object families share the star-family page prefix. */
+export type FamilyType =
+	| 'star_family'
+	| 'compact_family'
+	| 'planet_family'
+	| 'galaxy_family'
+	| 'nebula_family';
 
 const SLUG_PREFIX: Record<FamilyType, string> = {
 	star_family: STAR_FAMILY_SLUG_PREFIX,
+	compact_family: STAR_FAMILY_SLUG_PREFIX,
 	planet_family: PLANET_FAMILY_SLUG_PREFIX,
 	galaxy_family: GALAXY_FAMILY_SLUG_PREFIX,
 	nebula_family: NEBULA_FAMILY_SLUG_PREFIX
@@ -80,7 +87,8 @@ export function familyLinks(
 
 /**
  * The family tiles of a star, by the rule of `familyLinks`, from the masks of
- * both trees. The trees share no family, and both have `star-` pages.
+ * both trees. The trees share no family, and both have `star-` pages. A tile
+ * of the compact-object tree is a `compact_family`.
  */
 export function starFamilyLinks(
 	row: Pick<
@@ -91,6 +99,7 @@ export function starFamilyLinks(
 ): FamilyLink[] {
 	const stars = meta?.families ?? [];
 	const compact = meta?.compact_families ?? [];
+	const compactPages = new Set(compact.map(({ slug }) => `${STAR_FAMILY_SLUG_PREFIX}${slug}`));
 	return familyLinks(
 		'star_family',
 		[...familiesOf(row.families, stars), ...familiesOf(row.compactFamilies, compact)],
@@ -99,7 +108,7 @@ export function starFamilyLinks(
 			...familiesOf(row.compactFamiliesEstimated, compact)
 		],
 		[...stars, ...compact]
-	);
+	).map((link) => (compactPages.has(link.slug) ? { ...link, type: 'compact_family' } : link));
 }
 
 /**

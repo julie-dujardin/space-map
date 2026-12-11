@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
 	import { sortNames } from '#lib/format/name.ts';
+	import { labelType } from '#lib/format/group.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat, StatSize } from './kit/StatCard.svelte';
@@ -614,7 +615,7 @@
 	// alone: they carry neither an IAU-named count nor a hazardous subset, and
 	// the discovery span they could show is the timeline chart's own x-axis.
 	function statsFor(g: GlobalGroupData): (Stat | null)[] {
-		switch (g.type) {
+		switch (labelType(g)) {
 			case 'constellation':
 			case 'organization':
 			case 'country':
@@ -669,6 +670,16 @@
 						g.estimated_star_count,
 						m.group_stat_estimated(),
 						m.tooltip_group_stat_estimated()
+					)
+				];
+			case 'compact_family':
+				return [
+					stars(m.group_stat_objects(), g.member_count),
+					estimatedShare(
+						g,
+						g.estimated_star_count,
+						m.group_stat_estimated(),
+						m.tooltip_group_stat_estimated_compact()
 					)
 				];
 			case 'planet_family':

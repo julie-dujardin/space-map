@@ -1,6 +1,7 @@
 """Tests for the star family (``star-``) group pages."""
 
 import json
+from dataclasses import replace
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -27,6 +28,14 @@ from space_map_data.export.notable import NotableObject, notable_entries
 from space_map_data.export.objects.stars import StarObject
 from space_map_data.export.wikidata import StarEntity
 from tests.extrasolar.export_registry import star, write_registry
+from tests.extrasolar.test_export_systems import (
+    DORMANT,
+    SYSTEMS,
+    XRAY_AT,
+    XRAY_ROOT,
+    XRAY_ROW,
+    _registry,
+)
 
 
 def _entities(sitelinks: dict[str, tuple[int, list[str]]]) -> MagicMock:
@@ -489,3 +498,32 @@ class TestStarPages:
             "star-compact-object",
         }
         assert "cat-stars" in star_family.star_pages(["neutron-star", "red-dwarf"])
+
+
+class TestHeldCompact:
+    """A held compact object with no name of its own is listed through the
+    article of its system."""
+
+    def test_the_black_hole_of_an_x_ray_binary(self, tmp_path, session):
+        hole = replace(XRAY_ROOT.held["B"], name=None, class_="black hole")
+        root = replace(XRAY_ROOT, held={**XRAY_ROOT.held, "B": hole})
+        built = _registry(
+            tmp_path / "reg",
+            systems=[*SYSTEMS, DORMANT, root],
+            xray_binaries={("node", XRAY_AT): XRAY_ROW},
+        )
+        out = tmp_path / "space-map-extrasolar"
+        export_extrasolar(built.root, out, workers=1, cultures_dir=tmp_path / "none")
+        node = built.nodes[XRAY_AT]
+        stars = [StarObject(node, "IGR J18175-1530", "Q7")]
+        groups = star_family.build_star_family_groups(
+            stars, ObjectNames(_entities({"Q7": (30, ["en"])}), session), out
+        )
+        member = next(
+            m
+            for m in groups.notable_members["star-black-hole"]
+            if m.object_id == f"x-{built.held[XRAY_AT, 'B']}"
+        )
+        assert member.names.name == "IGR J18175-1530 black hole"
+        assert member.names.get("fr") == "Trou noir de IGR J18175-1530"
+        assert (member.sitelinks_count, member.image_qid) == (30, "Q7")

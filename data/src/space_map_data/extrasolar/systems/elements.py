@@ -18,6 +18,7 @@ Whose ω each source gives:
   ω + ν = 90°, and Kepler-16 has the ω of its Gaia orbit.
 - OEC: the secondary's with a node (a visual orbit), else the primary's.
 - ATNF: the pulsar's, the primary's (`timing_elements`).
+- an X-ray binary: the compact object's, the secondary's (`xray_elements`).
 - a Gaia astrometric orbit: the photocentre's. The photocentre is at
   −(B − β) times the secondary's offset, with B = m2 / (m1 + m2) and β the
   secondary's share of the light. Its i and Ω are the secondary's. Its ω
@@ -35,9 +36,18 @@ longitude λ.
 """
 
 import math
-from typing import NamedTuple
+import statistics
+from collections import defaultdict
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, NamedTuple
 
 from space_map_data.constants.stars import binaries
+from space_map_data.constants.stars.families import NEUTRON_STAR
+from space_map_data.constants.stars.xray_ephemerides import (
+    EPHEMERIDES,
+    Ephemeris,
+    Event,
+)
 from space_map_data.download.providers.stars import orb6
 from space_map_data.extrasolar import frame
 from space_map_data.extrasolar.exoplanets.catalogues import OEC
@@ -50,6 +60,11 @@ from space_map_data.extrasolar.sources.gaia_orbits import (
     REFERENCE_JD,
     VIMO,
 )
+from space_map_data.extrasolar.sources.xray_orbits import (
+    disk_node,
+    donor_mass,
+    orbit_inclination,
+)
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS, VISUAL_ORBIT
 from space_map_data.extrasolar.systems.orbits import (
     LITERATURE,
@@ -60,8 +75,18 @@ from space_map_data.extrasolar.systems.orbits import (
 )
 from space_map_data.extrasolar.tables import ATNF_PSRCAT
 
+if TYPE_CHECKING:
+    # A cycle: xray_binaries reads the pairs, which read these elements.
+    from space_map_data.extrasolar.sources.xray_binaries import XrayBinary
+
 # Where the mean anomaly at the epoch comes from.
 PERIASTRON, ECLIPSE, OSCULATING = "periastron", "eclipse", "osculating"
+CONJUNCTION = "conjunction"
+# An ephemeris fixes the phase while its error stays under this share of an
+# orbit at PHASE_CHECK (JD of 2030.0), a fixed date, so that an export does
+# not depend on the day it runs.
+PHASE_TOLERANCE = 0.1
+PHASE_CHECK = 2462502.5
 # A secondary in front of the primary is at this ω + ν.
 IN_FRONT = 270.0
 # ω of a circular orbit, which draws the same for any value.
@@ -432,6 +457,136 @@ def timing_elements(pulsar: Pulsar, at: int) -> Elements | None:
         mass1=total - m2,
         mass2=m2,
         assumed=assumed | masses,
+    )
+
+
+class Typical(NamedTuple):
+    """Catalogue medians for X-ray binaries missing a period or mass."""
+
+    period: dict[str | None, float]
+    donor: dict[str | None, float]
+    compact: dict[str, float]
+
+
+def typical_xray(binaries: Iterable[XrayBinary]) -> Typical:
+    """The `Typical` values of `binaries`, from values that no model assumes."""
+    periods: dict[str | None, list[float]] = defaultdict(list)
+    donors: dict[str | None, list[float]] = defaultdict(list)
+    compacts: dict[str, list[float]] = defaultdict(list)
+    for binary in binaries:
+        facts, kind = binary.facts, binary.facts.get("kind")
+        period, donor = facts.get("orbital_period"), facts.get("donor_mass")
+        if period and period > 0 and not facts.get("orbital_period_assumed"):
+            if kind is not None:
+                periods[kind].append(period)
+            periods[None].append(period)
+        if donor and donor > 0 and not facts.get("donor_mass_assumed"):
+            if kind is not None:
+                donors[kind].append(donor)
+            donors[None].append(donor)
+        compact = binary.compact_mass
+        if compact and compact > 0 and not binary.mass_from_range:
+            compacts[binary.compact.kind].append(compact)
+
+    def medians[K](found: dict[K, list[float]]) -> dict[K, float]:
+        return {key: statistics.median(values) for key, values in found.items()}
+
+    return Typical(medians(periods), medians(donors), medians(compacts))
+
+
+def phase_known(ephemeris: Ephemeris) -> bool:
+    """Whether the linear orbit stays within the phase tolerance."""
+    epoch, period = ephemeris.epoch, ephemeris.period
+    if epoch.upper is None or period.upper is None or period.value <= 0:
+        return False
+    cycles = abs(PHASE_CHECK - epoch.value) / period.value
+    error = math.hypot(epoch.upper, cycles * period.upper)
+    error += abs(ephemeris.quadratic) * cycles**2
+    return error < PHASE_TOLERANCE * period.value
+
+
+def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | None:
+    """Model the compact object's orbit in its disk's plane."""
+    facts, kind = binary.facts, binary.facts.get("kind")
+    e, omega, shape = _circular(facts["eccentricity"], None)
+    if omega is None:
+        omega, shape = CIRCULAR_OMEGA, shape | {"arg_periastron"}
+    paper = EPHEMERIDES.get(binary.key)
+    ephemeris = (
+        paper
+        if paper is not None
+        and phase_known(paper)
+        and (e == 0 or paper.event == Event.DONOR_IN_FRONT)
+        else None
+    )
+    assumed = set()
+    period = facts["orbital_period"]
+    period_paper = ephemeris
+    if period_paper is None and (
+        not period or period <= 0 or facts["orbital_period_assumed"]
+    ):
+        period_paper = paper
+    if period_paper is not None:
+        period = period_paper.period.value
+    elif not period or period <= 0:
+        period = typical.period.get(kind) or typical.period.get(None)
+        if period is None:
+            return None
+        assumed.add("period")
+    elif facts["orbital_period_assumed"]:
+        assumed.add("period")
+    compact = binary.compact_mass
+    if binary.mass_from_range:
+        assumed.add(ASSUMED_MASSES)
+    if compact is None or compact <= 0:
+        compact = (
+            ASSUMED_PULSAR_MASS
+            if binary.compact.kind == NEUTRON_STAR
+            else typical.compact.get(binary.compact.kind)
+        )
+        if compact is None:
+            return None
+        assumed.add(ASSUMED_MASSES)
+    donor, donor_assumed = donor_mass({**facts, "orbital_period": period})
+    if donor is None:
+        donor = typical.donor.get(kind) or typical.donor.get(None)
+        if donor is None:
+            return None
+    if donor_assumed:
+        assumed.add(ASSUMED_MASSES)
+    inclination, guessed = orbit_inclination(facts)
+    node, unoriented = disk_node(facts)
+    if guessed:
+        assumed.add("inclination")
+    if unoriented:
+        assumed.add("node")
+    epoch = anomaly = None
+    if ephemeris is not None:
+        # The compact object, the secondary, is behind the donor.
+        anomaly = eclipse_anomaly((omega + 180.0) % 360.0, e)
+        if ephemeris.event == Event.DONOR_RECEDING:
+            anomaly = (anomaly + 90.0) % 360.0
+        epoch = ephemeris.epoch.value
+    reference = None if guessed else facts.get("inclination_reference")
+    return Elements(
+        source=binary.source,
+        row=at,
+        reference=period_paper.reference if period_paper else reference,
+        period=period,
+        a_au=None,
+        a_arcsec=None,
+        eccentricity=e,
+        inclination=inclination,
+        node=node,
+        node_ascending=True,
+        arg_periastron=omega,
+        omega_fixed=False,
+        epoch=epoch,
+        mean_anomaly=anomaly,
+        phase=None if epoch is None else CONJUNCTION,
+        mass1=donor,
+        mass2=compact,
+        assumed=frozenset(assumed) | shape,
     )
 
 

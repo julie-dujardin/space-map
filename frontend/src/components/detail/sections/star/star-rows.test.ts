@@ -1276,7 +1276,7 @@ describe('the timing distance of a pulsar', () => {
 		});
 		expect(cards(pulsar)).toEqual([
 			['Distance', '5,940 ly', undefined, undefined],
-			['Accuracy', 'Low', YMW16, 'bg-rose-400']
+			['Position accuracy', 'Low', YMW16, 'bg-rose-400']
 		]);
 		const rows = position(pulsar);
 		expect(rows.map((r) => r.label)).toEqual([
@@ -1298,7 +1298,7 @@ describe('the timing distance of a pulsar', () => {
 			distance_source: 'atnf-psrcat'
 		});
 		expect(cards(pulsar)[1]).toEqual([
-			'Accuracy',
+			'Position accuracy',
 			'Low',
 			'Placed at the middle of the range that the catalogue gives for its distance.',
 			'bg-rose-400'
@@ -1341,7 +1341,7 @@ describe('the timing distance of a pulsar', () => {
 		};
 		expect(cards(point({}))).toEqual([
 			['Distance', '5,940 ly', undefined, undefined],
-			['Accuracy', 'Low', YMW16, 'bg-rose-400']
+			['Position accuracy', 'Low', YMW16, 'bg-rose-400']
 		]);
 		expect(position(point({})).find((r) => r.label === 'Distance')?.tooltip).toBe(YMW16);
 		// Its own 5σ parallax places it, so the timing distance is not shown.

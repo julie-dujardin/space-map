@@ -481,6 +481,7 @@ export type {
 	CoveragePauseNotice,
 	Notice,
 	NoticeTopic,
+	OrbitalPlacementNotice,
 	OutOfRangeNotice,
 	UncoveredBodies
 } from '#lib/scene/notice.ts';

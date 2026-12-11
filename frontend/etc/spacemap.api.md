@@ -945,7 +945,11 @@ export function neighboursOf(
 ): Neighbours;
 
 // @public (undocumented)
-export type Notice = OutOfRangeNotice | CoveragePauseNotice | ArtistImpressionNotice;
+export type Notice =
+	| OutOfRangeNotice
+	| CoveragePauseNotice
+	| ArtistImpressionNotice
+	| OrbitalPlacementNotice;
 
 // @public (undocumented)
 export type NoticeTopic = Notice['topic'];
@@ -980,6 +984,13 @@ export interface OrbitalElements {
 	w: number;
 	// (undocumented)
 	wDot?: number;
+}
+
+// @public
+export interface OrbitalPlacementNotice {
+	id: string;
+	// (undocumented)
+	topic: 'orbital-placement';
 }
 
 // @public

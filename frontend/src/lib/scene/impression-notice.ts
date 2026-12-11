@@ -1,16 +1,16 @@
-import type { NoticeSink } from './notice';
+import type { Impression, NoticeSink } from './notice';
 
-/** Sends the artist-impression notice for the body a sphere in view wears one
- *  on, again when that body changes, and dismisses it once none does. */
+/** The scene shares one warning slot for surfaces and orbital placements. */
 export class ImpressionNotifier {
-	private shown: string | null = null;
+	private shown: Impression | null = null;
 
 	constructor(private readonly notices: NoticeSink) {}
 
-	update(id: string | null): void {
-		if (id === this.shown) return;
-		this.shown = id;
-		if (id !== null) this.notices.notify({ topic: 'artist-impression', id });
-		else this.notices.dismiss('artist-impression');
+	update(impression: Impression | null): void {
+		const { shown } = this;
+		if (impression?.id === shown?.id && impression?.topic === shown?.topic) return;
+		this.shown = impression;
+		if (shown && shown.topic !== impression?.topic) this.notices.dismiss(shown.topic);
+		if (impression) this.notices.notify(impression);
 	}
 }

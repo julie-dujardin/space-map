@@ -294,6 +294,33 @@ class TestSamePulsar:
             assert twin.columns["period_error"] is None
             assert record.columns["period"] == 0.358389
 
+    @pytest.mark.parametrize("other_period", [1.642508, None])
+    def test_a_loose_period_tells_a_twin_of_two_namesakes(self, other_period):
+        """Only the timing match can claim an ATNF row shared by namesakes."""
+        columns: dict[str, object] = {
+            "ra": 292.37,
+            "dec": 13.62,
+            "period": 0.20332,
+            "dm": 282.4,
+        }
+        atnf = Record(
+            ATNF,
+            "J1929+1337_P",
+            "PSR J1929+1337_P",
+            PULSAR,
+            columns,
+            entry=Pulsar("J1929+1337_P", type="RRAT"),
+        )
+        gpps = [
+            GppsPulsar("gpps0472", "J1929+1337g", 292.42, 13.62, other_period, 282.4),
+            GppsPulsar("gpps0495", "J1929+1337g", 292.37, 13.62, 0.203318, 282.4),
+        ]
+        found = Catalogues([], {}, [], gpps, {}, [], [], frozenset(), frozenset())
+        other, twin = _gpps_records(found, [atnf], Counter())
+        claim = (ATNF.catalogue, ATNF.release, "J1929+1337_P")
+        assert claim not in other.claims and other.others == ["J1929+1337_P"]
+        assert claim in twin.claims and not twin.others
+
     @staticmethod
     def one(
         period: float, dm: float

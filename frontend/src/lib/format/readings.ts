@@ -71,6 +71,11 @@ function onCard(reading: Reading, card: boolean | undefined): Reading {
 	return { value: reading.value, tooltip };
 }
 
+/** Convert a distance to kilometres in the tooltip so the value can keep its catalogue unit. */
+export function distanceKmReading(km: number, text: string): Reading {
+	return { value: text, tooltip: formatCompactKm(km) };
+}
+
 /** A diameter in km against the Sun, Jupiter, Earth or the Moon, other than
  *  `self`. A `planet` never reads against the Sun. `compact` writes a star's
  *  millions of km short. */

@@ -1,8 +1,6 @@
 /**
- * Conditions the scene reports while it runs: the clock has left the data, it
- * stopped at a probe's data wall, or a sphere in view wears an artist's
- * impression. A notice holds raw dates and ids, not sentences. The page
- * around the map words them and decides how to show them.
+ * The scene reports coverage and estimated visuals so the host can supply
+ * localized wording and choose how to display it.
  */
 
 /** A coverage edge the clock has crossed, and where it lies. */
@@ -41,19 +39,27 @@ export interface CoveragePauseNotice {
 	jd: number;
 }
 
-/**
- * A body drawn as a sphere wears an artist's impression, not a picture of it.
- * Sent again when the body it speaks of changes, and dismissed once no such
- * sphere is in view.
- */
+/** A sphere in view wears an artist's impression. */
 export interface ArtistImpressionNotice {
 	topic: 'artist-impression';
-	/** The body: the focused one when it wears an impression, else the
-	 *  nearest that does. */
+	/** The focused body, else the nearest sphere wearing an impression. */
 	id: string;
 }
 
-export type Notice = OutOfRangeNotice | CoveragePauseNotice | ArtistImpressionNotice;
+/** A pair in view has an assumed orbital placement. */
+export interface OrbitalPlacementNotice {
+	topic: 'orbital-placement';
+	/** The pair's system node. */
+	id: string;
+}
+
+export type Impression = ArtistImpressionNotice | OrbitalPlacementNotice;
+
+export type Notice =
+	| OutOfRangeNotice
+	| CoveragePauseNotice
+	| ArtistImpressionNotice
+	| OrbitalPlacementNotice;
 export type NoticeTopic = Notice['topic'];
 
 /** Where the scene sends them. One live notice per topic: a repeat replaces

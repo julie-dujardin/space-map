@@ -3,46 +3,56 @@
 	import PaletteIcon from '@lucide/svelte/icons/palette';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
-	import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { extrasolarIdOf, planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 	import { planetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
-	import {
-		impressionFacts,
-		impressionText,
-		type ImpressionFact
-	} from '#lib/format/impression-facts.ts';
+	import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
+	import { impressionFacts, impressionText } from '#lib/format/impression-facts.ts';
+	import { placementText } from '#lib/format/placement.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import type { Impression } from '#lib/scene/notice.ts';
 
-	/** The warning while a sphere in view wears an artist's impression. It
-	 *  speaks of the body `id`, and lists what its record measures. */
+	/** The warning while what is in view is an artist's impression: a sphere's
+	 *  surface, with what its record measures, or the placement of a pair on
+	 *  its orbit, with what of it is assumed. */
 	interface Props {
-		id: string;
+		impression: Impression;
 		/** Show the title alone until a tap opens the text. For a phone, where
-		 *  the full text covers the planet. */
+		 *  the full text covers the body. */
 		collapsible?: boolean;
 	}
 
-	let { id, collapsible = false }: Props = $props();
+	let { impression, collapsible = false }: Props = $props();
 
-	/** Null until the planet's record is read. */
-	let facts = $state<ImpressionFact[] | null>(null);
+	/** Null until the record is read. */
+	let text = $state<string | null>(null);
 	let open = $state(false);
 
-	$effect(() => {
-		const at = planetOfObjectId(id);
-		let live = true;
-		facts = null;
-		if (!at) {
-			facts = [];
-			return;
+	/** The text of `impression`, from its record. None for a pair whose
+	 *  orbit is gone. */
+	async function describe({ topic, id }: Impression): Promise<string | null> {
+		if (topic === 'orbital-placement') {
+			const node = extrasolarIdOf(id);
+			const found = node === null ? null : await extrasolarLookup.live(node);
+			const orbit = found?.kind === 'live' ? systemNode(found.record)?.orbit : null;
+			return orbit ? placementText(orbit) : null;
 		}
-		planetCatalogue.planet(at.host, at.n).then(
+		const at = planetOfObjectId(id);
+		if (!at) return impressionText([]);
+		const found = await planetCatalogue.planet(at.host, at.n);
+		const host = found?.system.hosts.find((h) => h.id === found.planet.host);
+		return impressionText(found ? impressionFacts(found.planet, host) : []);
+	}
+
+	$effect(() => {
+		let live = true;
+		text = null;
+		describe(impression).then(
 			(found) => {
-				if (!live) return;
-				const host = found?.system.hosts.find((h) => h.id === found.planet.host);
-				facts = found ? impressionFacts(found.planet, host) : [];
+				if (live) text = found;
 			},
 			() => {
-				if (live) facts = [];
+				if (live) text = impression.topic === 'artist-impression' ? impressionText([]) : null;
 			}
 		);
 		return () => {
@@ -51,7 +61,7 @@
 	});
 </script>
 
-{#if facts && collapsible}
+{#if text && collapsible}
 	<Collapsible.Root bind:open>
 		<Alert.Root
 			class="bg-card/95 p-0 text-start shadow-lg backdrop-blur {open ? '' : 'w-fit max-w-full'}"
@@ -68,14 +78,14 @@
 				/>
 			</Collapsible.Trigger>
 			<Collapsible.Content class="px-2.5 pb-2 ps-8.5">
-				<Alert.Description>{impressionText(facts)}</Alert.Description>
+				<Alert.Description>{text}</Alert.Description>
 			</Collapsible.Content>
 		</Alert.Root>
 	</Collapsible.Root>
-{:else if facts}
+{:else if text}
 	<Alert.Root class="bg-card/95 text-start shadow-lg backdrop-blur">
 		<PaletteIcon />
 		<Alert.Title>{m.artist_impression_title()}</Alert.Title>
-		<Alert.Description>{impressionText(facts)}</Alert.Description>
+		<Alert.Description>{text}</Alert.Description>
 	</Alert.Root>
 {/if}

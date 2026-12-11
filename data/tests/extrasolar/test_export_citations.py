@@ -9,6 +9,7 @@ from space_map_data.constants.stars import (
     compact_masses,
     disk_axes,
     literature,
+    xray_ephemerides,
 )
 from space_map_data.export.extrasolar import citations
 from space_map_data.export.extrasolar.citations import cite
@@ -44,10 +45,14 @@ class TestPapers:
             assert set(axis.references) <= set(disk_axes.REFERENCES)
 
     def test_the_paper_tables_share_no_key(self):
-        tables = (literature, binaries, compact_masses, disk_axes)
+        tables = (literature, binaries, compact_masses, disk_axes, xray_ephemerides)
         for one, other in combinations(tables, 2):
             assert not set(one.REFERENCES) & set(other.REFERENCES)
         assert len(citations.PAPERS) == sum(len(t.REFERENCES) for t in tables)
+
+    def test_an_x_ray_binary_orbit_cites_its_ephemeris(self):
+        found = cite({"source": "fortin-lmxb", "reference": "torres_2019"})
+        assert found["short"] == "Torres et al. 2019"
 
     def test_a_paper_key(self):
         assert cite({"source": "literature", "reference": "doyle_2011"}) == {

@@ -97,6 +97,8 @@ class NotableObject:
     # Tile art in place of a photo: cutaway or limb profile, trimmed to 60 px scale.
     cutaway: list[dict] | None = None  # `interior.cutaway_layers`
     limb: dict | None = None  # `atmosphere.limb_profile`
+    # A compact member can borrow its system's thumbnail.
+    image_qid: str | None = None
     activity: dict | None = (
         None  # `activity.collection_row`; shared by the 3 heat pages
     )
@@ -357,8 +359,8 @@ def notable_entries(
         if textured_ids is not None:
             entry["texture"] = member.object_id in textured_ids
         thumbnail = pick_thumbnail(
-            collect_star_images(member.wikidata_qid)
-            if member.extrasolar and member.wikidata_qid
+            collect_star_images(qid)
+            if member.extrasolar and (qid := member.wikidata_qid or member.image_qid)
             else collect_object_images(member.image_of or member.object_id)
         )
         if thumbnail:

@@ -203,9 +203,9 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 	};
 }
 
-/** The body of `record`, as {@link makeStarBody} makes it. A held star whose
- *  row gives no place takes the place of its node, as a held host takes the
- *  place of its point (`holdStarSystem`). */
+/** The body of `record`, as {@link makeStarBody} makes it. A held star takes
+ *  its node's place, as a held host takes its point's (`holdStarSystem`):
+ *  its own row's can sit a fraction of a mas off, which shows up close. */
 export async function loadStarBody(
 	record: ExtrasolarRecord,
 	homeGalaxy: number | null,
@@ -215,11 +215,12 @@ export async function loadStarBody(
 	const anchor = body.extrasolar!;
 	const held = record.home === SYSTEM_SLUG && systemPrimary(record) === null;
 	const node = held ? (homeRow(record)?.number('parent') ?? null) : null;
-	if (anchor.scene !== null || node === null) return body;
+	if (node === null) return body;
 	try {
 		const found = await lookup.live(node);
-		if (found.kind === 'live')
-			anchor.scene = makeStarBody(found.record, homeGalaxy).extrasolar!.scene;
+		const at =
+			found.kind === 'live' ? makeStarBody(found.record, homeGalaxy).extrasolar!.scene : null;
+		if (at) anchor.scene = at;
 	} catch (e) {
 		console.warn(`[extrasolar] ${record.id}: its node ${node} did not load:`, e);
 	}

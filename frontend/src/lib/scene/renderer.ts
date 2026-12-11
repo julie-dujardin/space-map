@@ -1531,7 +1531,14 @@ export class SceneRenderer {
 			this.tightFar
 		);
 		this.nearbyModels.update(this.bodyObjects, this.pxPerRad());
-		this.impressionNotice.update(this.ctx.visibility.impressionInView);
+		const { impressionInView: surface, placementInView: pair } = this.ctx.visibility;
+		this.impressionNotice.update(
+			surface !== null
+				? { topic: 'artist-impression', id: surface }
+				: pair !== null
+					? { topic: 'orbital-placement', id: extrasolarObjectId(pair) }
+					: null
+		);
 		this.pointClouds.updateVisibility(renderedDtMs);
 
 		// Point visibility just changed above; the budget spreads over what shows.

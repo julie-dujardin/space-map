@@ -92,6 +92,7 @@ function orbit(fields: Partial<PairOrbit> = {}): PairOrbit {
 		...elements,
 		period: 360,
 		barycentre: 0.25,
+		assumed: [],
 		...fields
 	} as PairOrbit;
 }
@@ -101,7 +102,7 @@ function held(id: number, values: Partial<HeldStarValues> = {}): SystemNode {
 	return { id, orbit: null, members: [], star } as unknown as SystemNode;
 }
 
-function pointPair(): Map<number, SystemNode> {
+function pointPair(fields: Partial<PairOrbit> = {}): Map<number, SystemNode> {
 	const members = [
 		{ id: HELD_A, kind: 'held star', gMag: null, vMag: null, mass: null },
 		{ id: HELD_B, kind: 'held star', gMag: null, vMag: null, mass: null }
@@ -112,7 +113,7 @@ function pointPair(): Map<number, SystemNode> {
 		depth: 0,
 		primary: POINT,
 		distance: 10,
-		orbit: orbit(),
+		orbit: orbit(fields),
 		members
 	} as unknown as SystemNode;
 	return new Map([
@@ -1079,6 +1080,25 @@ describe('FocusedStarSystem', () => {
 		const system = new FocusedStarSystem(ctx, () => {});
 		system.update(frame(undefined, 100));
 		expect(system.centres.size).toBe(0);
+	});
+
+	it('names a drawn pair whose placement is not measured', async () => {
+		const inView = async (assumed: string[]) => {
+			const [point, a, b] = [
+				body(POINT, [0, 0, 0]),
+				body(HELD_A, [0, 0, 0]),
+				body(HELD_B, [0, 10, 0])
+			];
+			const { ctx } = scene([point, a, b], planOf(pointPair({ assumed }), [POINT]));
+			const promotion = { syncSystemBodies: vi.fn() } as unknown as PromotionRegistry;
+			const systems = new ExoplanetSystems(ctx, promotion, () => {});
+			systems.update(frame(a, 100));
+			await landed();
+			for (let i = 0; i < 10; i++) systems.update(frame(a, 100));
+			return ctx.visibility.placementInView;
+		};
+		expect(await inView(['epoch', 'node'])).toBe(POINT);
+		expect(await inView(['node'])).toBeNull();
 	});
 
 	it('draws a held star on an orbit on its own, and its point too', async () => {

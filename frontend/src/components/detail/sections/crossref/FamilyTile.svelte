@@ -14,6 +14,7 @@
 	// No estimate puts a nebula in a family.
 	const ESTIMATED: Partial<Record<FamilyType, () => string>> = {
 		star_family: m.crossref_star_family_estimated,
+		compact_family: m.crossref_compact_family_estimated,
 		planet_family: m.crossref_planet_family_estimated,
 		galaxy_family: m.crossref_galaxy_family_estimated
 	};

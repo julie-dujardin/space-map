@@ -97,6 +97,9 @@ export class VisibilityController {
 	/** The body an artist's impression draws on with no halo: the focused one,
 	 *  else the nearest. Null for none. Set by the visibility pass each frame. */
 	impressionInView: string | null = null;
+	/** The node of a drawn pair that shows, placed on an orbit that is not of
+	 *  measured elements. Null for none. Set by the renderer each frame. */
+	placementInView: number | null = null;
 	/** The starfield's share of the sky, 0 to 1. Set by the renderer each frame. */
 	starShare = 0;
 	/** The share of the stars the starfield draws on their own. Set by the

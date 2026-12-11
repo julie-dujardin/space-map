@@ -161,6 +161,37 @@ describe('a held star with no place of its own', () => {
 	});
 });
 
+describe('a held star with a place of its own', () => {
+	/** A held star of the point whose row is a hair off the point's place. */
+	function offPoint(): ExtrasolarRecord {
+		const row = tableRow('system', 3, [
+			{ name: 'ra', type: 'float64', values: [153.14 + 1e-7] },
+			{ name: 'dec', type: 'float64', values: [53.12] },
+			{ name: 'distance', type: 'float64', values: [800] },
+			{ name: 'parent', type: 'id', values: [POINT] },
+			{ name: 'primary', type: 'id', values: [null] }
+		]);
+		return { ...heldRecord(PULSAR), rows: new Map([['system', row]]) };
+	}
+	const live = (record: () => ExtrasolarRecord) => ({
+		live: async () => ({ kind: 'live', record: record() }) as const
+	});
+
+	it('takes the place of its point', async () => {
+		expect(makeStarBody(offPoint(), null).extrasolar?.scene).not.toBeNull();
+		const body = await loadStarBody(offPoint(), null, live(binaryPulsarPoint) as never);
+		const point = makeStarBody(binaryPulsarPoint(), null).extrasolar!.scene;
+		expect(point).not.toBeNull();
+		expect(body.extrasolar?.scene).toEqual(point);
+	});
+
+	it('keeps its own where its point has none', async () => {
+		const own = makeStarBody(offPoint(), null).extrasolar!.scene;
+		const body = await loadStarBody(offPoint(), null, live(() => heldRecord(PULSAR)) as never);
+		expect(body.extrasolar?.scene).toEqual(own);
+	});
+});
+
 describe('a focused stellar photosphere', () => {
 	const flameSpec = { solar: 2, source: 'gaia-dr4-flame-spec' } as const;
 

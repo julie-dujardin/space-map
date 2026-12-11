@@ -39,6 +39,19 @@ describe('the timing of a pulsar', () => {
 		]);
 	});
 
+	it('says what its spin, field, axis and companion come to', () => {
+		const { timing, orbit } = pulsarRows(timingRow());
+		const tooltips = (rows: StarRowEntry[]) => rows.map((r) => r.tooltip && plain(r.tooltip));
+		expect(tooltips(timing)[0]).toBe('190 turns a second');
+		expect(tooltips(timing)[3]).toMatch(/× Earth|×Earth|Earth/);
+		expect(tooltips(orbit)[1]).toMatch(/km$/);
+		expect(tooltips(orbit)[3]).not.toMatch(/ — /);
+		const planet = pulsarRows(timingRow({ companion_mass: 0.002 })).orbit[3];
+		expect(plain(planet.tooltip ?? '')).toMatch(/^The median mass.* — .*Jupiter/);
+		const slow = pulsarRows(timingRow({ period: 120 })).timing[0];
+		expect(plain(slow.tooltip ?? '')).toBe('30 turns an hour');
+	});
+
 	it('takes the unit of an age after rounding it', () => {
 		const age = pulsarRows(timingRow({ age: 999.6e6 })).timing[2];
 		expect([age.label, plain(age.value)]).toEqual(['Characteristic age', '1 Ga']);

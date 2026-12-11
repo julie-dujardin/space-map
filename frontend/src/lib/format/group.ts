@@ -30,6 +30,7 @@ import {
 	CAT_VOLCANISM,
 	CATEGORY_SLUG_PREFIX,
 	COMPACT_OBJECTS,
+	COMPACT_ROOT,
 	type GroupType,
 	type OrganizationRole,
 	type SatelliteCategory
@@ -39,7 +40,7 @@ import {
  *  object-detail field/link key instead of a `group_type_*` one, so badge and
  *  detail row cannot drift apart. The count sits in its own column, so `many`
  *  is an invariant plural. */
-const GROUP_TYPE_NAME: Record<GroupType, { one: () => string; many: () => string }> = {
+const GROUP_TYPE_NAME: Record<LabelType, { one: () => string; many: () => string }> = {
 	constellation: { one: m.group_type_constellation, many: m.group_type_plural_constellation },
 	launch_vehicle: { one: m.launch_vehicle, many: m.group_type_plural_launch_vehicle },
 	organization: { one: m.group_type_organization, many: m.group_type_plural_organization },
@@ -57,6 +58,10 @@ const GROUP_TYPE_NAME: Record<GroupType, { one: () => string; many: () => string
 	mission: { one: m.mission, many: m.group_type_plural_mission },
 	feature_type: { one: m.group_type_feature_type, many: m.group_type_plural_feature_type },
 	star_family: { one: m.group_type_star_family, many: m.group_type_plural_star_family },
+	compact_family: {
+		one: m.group_type_compact_family,
+		many: m.group_type_plural_compact_family
+	},
 	planet_family: { one: m.group_type_planet_family, many: m.group_type_plural_planet_family },
 	galaxy_family: { one: m.group_type_galaxy_family, many: m.group_type_plural_galaxy_family },
 	nebula_family: { one: m.group_type_nebula_family, many: m.group_type_plural_nebula_family },
@@ -64,14 +69,23 @@ const GROUP_TYPE_NAME: Record<GroupType, { one: () => string; many: () => string
 	sky_culture: { one: m.layers_sky_culture, many: m.group_type_plural_sky_culture }
 };
 
+/** A group type as its labels name it. The compact-object tree's families
+ *  are star families in the export, with `star-` pages. */
+export type LabelType = GroupType | 'compact_family';
+
+/** The label type of a group, from its type and family tree. */
+export function labelType(group: { type: GroupType; family_tree?: string }): LabelType {
+	return group.family_tree === COMPACT_ROOT ? 'compact_family' : group.type;
+}
+
 /** A group's badge. The `slug` of a category page gives the category badge.
  *  A type from a newer export has no label and shows as it is. */
-export function groupTypeLabel(type: GroupType, slug = ''): string {
+export function groupTypeLabel(type: LabelType, slug = ''): string {
 	return GROUP_TYPE_NAME[isCategoryPage(slug) ? 'category' : type]?.one() ?? type;
 }
 
 /** For headers over a list of groups ("Constellations", "Launch sites"). */
-export function groupTypeLabelPlural(type: GroupType): string {
+export function groupTypeLabelPlural(type: LabelType): string {
 	return GROUP_TYPE_NAME[type]?.many() ?? type;
 }
 

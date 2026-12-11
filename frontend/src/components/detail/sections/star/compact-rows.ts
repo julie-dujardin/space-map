@@ -12,6 +12,7 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
+import { SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import {
 	formatCatalogueQuantity,
 	formatMeasuredQuantity,
@@ -20,7 +21,13 @@ import {
 	powerOfTen,
 	sigFigures
 } from '#lib/format/quantities.ts';
-import { luminosityReading, massReading, starTemperatureReading } from '#lib/format/readings.ts';
+import {
+	distanceKmReading,
+	fieldReading,
+	luminosityReading,
+	massReading,
+	starTemperatureReading
+} from '#lib/format/readings.ts';
 import { formatPeriod } from '../planet/planet-rows';
 import {
 	float32Value,
@@ -45,6 +52,8 @@ const DERIVED_FIGURES = 3;
 const ERG_PER_JOULE = 1e7;
 /** G in one T. */
 const GAUSS_PER_TESLA = 1e4;
+/** Solar masses from which a mass comparison reads against the Sun. */
+const SUN_RUNG = 0.1;
 
 /** A timing value with its error, at most {@link TIMING_FIGURES} figures. An
  *  error finer than that is left off. `power` as for `formatMeasuredQuantity`. */
@@ -63,7 +72,21 @@ function timingValue(value: number, error: number | null, unit: string, power?: 
 	});
 }
 
-/** A rotation period, in ms under a second. */
+/** How often a period comes round, a second, a minute or an hour: whichever
+ *  unit gives at least one turn. */
+const SPIN_RATES: [seconds: number, words: (inputs: { value: string }) => string][] = [
+	[1, m.pulsar_spin_per_second],
+	[60, m.pulsar_spin_per_minute],
+	[3600, m.pulsar_spin_per_hour]
+];
+
+function spinRate(period: number): string | undefined {
+	if (period <= 0) return undefined;
+	const rate = SPIN_RATES.find(([seconds]) => seconds >= period);
+	return rate && rate[1]({ value: sigFigures(rate[0] / period, DERIVED_FIGURES) });
+}
+
+/** A rotation period, in ms under a second, with its turns a second. */
 function periodRow(timing: TableRow): StarRowEntry | null {
 	const period = timing.number('period');
 	if (period === null) return null;
@@ -77,7 +100,8 @@ function periodRow(timing: TableRow): StarRowEntry | null {
 			period * scale,
 			error === null ? null : error * scale,
 			ms ? m.symbol_millisecond() : m.symbol_second()
-		)
+		),
+		tooltip: spinRate(period)
 	};
 }
 
@@ -125,7 +149,8 @@ function magneticFieldRow(timing: TableRow): StarRowEntry | null {
 			unit: m.symbol_tesla(),
 			power: powerOfTen(tesla, DERIVED_FIGURES),
 			maxSignificantDigits: DERIVED_FIGURES
-		})
+		}),
+		tooltip: fieldReading({ value: tesla }).tooltip
 	};
 }
 
@@ -171,13 +196,19 @@ function companionRow(timing: TableRow): StarRowEntry | null {
 	return label ? { label: m.pulsar_row_companion(), value: label() } : null;
 }
 
+/** A companion's mass in solar masses. Under a tenth of the Sun's, which
+ *  the value's unit already says, the tooltip reads it against Jupiter or
+ *  Earth. */
 function companionMassRow(timing: TableRow): StarRowEntry | null {
 	const mass = float32Value(timing.number('companion_mass'));
 	if (mass === null) return null;
+	const value = ltrIsolate(`${sigFigures(mass, DERIVED_FIGURES)}\u00a0${m.symbol_solar_mass()}`);
+	const against =
+		mass < SUN_RUNG ? massReading(mass * SOLAR_MASS_KG, { text: value }).tooltip : undefined;
 	return {
 		label: m.pulsar_row_companion_mass(),
-		value: ltrIsolate(`${sigFigures(mass, DERIVED_FIGURES)}\u00a0${m.symbol_solar_mass()}`),
-		tooltip: m.pulsar_companion_mass_median()
+		value,
+		tooltip: [m.pulsar_companion_mass_median(), against].filter(Boolean).join(' — ')
 	};
 }
 
@@ -195,11 +226,14 @@ function binaryRows(timing: TableRow): StarRowEntry[] {
 			: {
 					label: m.pulsar_row_projected_axis(),
 					definition: m.tooltip_pulsar_projected_axis(),
-					value: formatMeasuredQuantity({
-						value: axis,
-						unit: m.symbol_light_second(),
-						maxSignificantDigits: AXIS_FIGURES
-					})
+					...distanceKmReading(
+						axis * SPEED_OF_LIGHT_KM_S,
+						formatMeasuredQuantity({
+							value: axis,
+							unit: m.symbol_light_second(),
+							maxSignificantDigits: AXIS_FIGURES
+						})
+					)
 				},
 		eccentricity === null
 			? null

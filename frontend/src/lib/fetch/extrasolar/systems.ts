@@ -98,7 +98,7 @@ export interface PairOrbit {
 	n: number;
 	/** JD of `ma`, in the time scale of its source. */
 	epoch: number;
-	/** What fixes `ma`: `periastron`, `eclipse`, `osculating` or `assumed`. */
+	/** What fixes `ma`: `periastron`, `eclipse`, `osculating`, `conjunction` or `assumed`. */
 	phase: string;
 	/** Days. */
 	period: number;
@@ -135,6 +135,18 @@ export interface PairOrbit {
 	/** The elements that other values give. */
 	computed: string[];
 	references: SystemCitation[];
+}
+
+/** An assumed node alone leaves the separation and phase constrained. */
+export function orbitPlacement({
+	assumed,
+	eccentricity
+}: Pick<PairOrbit, 'assumed' | 'eccentricity'>): 'measured' | 'partial' | 'illustrative' {
+	if (assumed.includes('period')) return 'illustrative';
+	if (eccentricity > 0 && assumed.includes('arg_periastron')) return 'partial';
+	return assumed.some((element) => ['epoch', 'inclination', 'masses'].includes(element))
+		? 'partial'
+		: 'measured';
 }
 
 /** The values of a held star. */

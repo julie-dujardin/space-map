@@ -15,6 +15,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
+	import type { Impression } from '#lib/scene/notice.ts';
 	import { dismissNotice, showNotice } from '#lib/state/notices.ts';
 	import { setTiltTuning } from '#lib/scene/camera/two-finger.ts';
 
@@ -62,8 +63,8 @@
 			diameterM: number
 		) => void;
 		onConstellationSelect?: (slug: string, figure: string, name: string) => void;
-		/** The body an artist's impression is drawn on in view, or null for none. */
-		onImpression?: (id: string | null) => void;
+		/** The artist's impression in view, or null for none. */
+		onImpression?: (impression: Impression | null) => void;
 	}
 
 	let {
@@ -193,11 +194,12 @@
 			),
 			// The page shows the artist's impression in a box of its own.
 			map.on('notice', (notice) => {
-				if (notice.topic === 'artist-impression') onImpression?.(notice.id);
+				if (notice.topic === 'artist-impression' || notice.topic === 'orbital-placement')
+					onImpression?.(notice);
 				else showNotice(notice);
 			}),
 			map.on('noticedismiss', (topic) => {
-				if (topic === 'artist-impression') onImpression?.(null);
+				if (topic === 'artist-impression' || topic === 'orbital-placement') onImpression?.(null);
 				else dismissNotice(topic);
 			})
 		];

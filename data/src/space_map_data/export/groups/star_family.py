@@ -57,13 +57,21 @@ from space_map_data.export.groups.family_pages import (
 )
 from space_map_data.export.groups.star_lineup import RADIUS_COLUMNS, add_lineup_fields
 from space_map_data.export.groups.stats import GroupExtraStats
-from space_map_data.export.names import Names, ObjectNames
+from space_map_data.export.names import HELD_NAMES, Names, ObjectNames, held_names
 from space_map_data.export.notable import NotableObject
 from space_map_data.export.objects.stars import PREFIX, TYPE, StarObject
 from space_map_data.extrasolar.families import of_spectral_type
+from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.measured_radius import MEASURED_SOURCES
 from space_map_data.extrasolar.sources.literature import RELATION
-from space_map_data.extrasolar.tables import METADATA, POINT_SOURCE, SYSTEM
+from space_map_data.extrasolar.systems.assemble import HELD
+from space_map_data.extrasolar.tables import (
+    METADATA,
+    POINT_SOURCE,
+    PULSAR_TIMING,
+    SYSTEM,
+    SYSTEM_TABLE,
+)
 from space_map_data.utils.content_stamp import content_stamp
 from space_map_data.utils.paths import TILES_DIR
 
@@ -439,16 +447,24 @@ def _notable_stars(
     Stars page. A published family only: a page lists what catalogues say.
 
     The stars with a Wikipedia article and the Sun come first, most sitelinks
-    first. The brightest other stars of the family fill the rest of the list
-    (`_add_brightest`)."""
+    first. A held compact object with no name of its own ranks as its
+    system's article (`_held_compact`). The brightest other stars of the
+    family fill the rest of the list (`_add_brightest`)."""
     wikidata_entities = names.entities
     entries = {star.id: star for star in star_objects}
     stars = {id_: star for id_, star in entries.items() if star.qid}
     columns = list(MASK_COLUMNS.values())
-    rows = reader.rows(METADATA.slug, sorted(stars), columns)
+    rows = reader.rows(METADATA.slug, sorted(stars), [*columns, "mask"])
     if missing := len(stars) - len(rows):
         logger.info("Star family pages: %d stars with an entry are not served", missing)
-    tagged = [id_ for id_, row in rows.items() if any(row[c] for c in columns)]
+    nodes = [
+        id_
+        for id_, row in rows.items()
+        if table_of(id_) == SYSTEM_TABLE or (row["mask"] or 0) & (1 << SYSTEM_TABLE)
+    ]
+    held = _held_compact(reader, nodes, listed)
+    tagged = {id_ for id_, row in rows.items() if any(row[c] for c in columns)}
+    tagged.update(node for node, _ in held.values())
     rank = partial(sitelink_rank, wikidata_entities)
     with ThreadPoolExecutor(8) as pool:
         ranks = dict(zip(tagged, pool.map(rank, [stars[id_].qid for id_ in tagged])))
@@ -476,6 +492,41 @@ def _notable_stars(
         for id_, (sitelinks, article) in ranks.items()
         if article
     ]
+    articled = {
+        id_: sitelinks for id_, (sitelinks, article) in ranks.items() if article
+    }
+    pulsars = [
+        node
+        for node, found in held.values()
+        if node in articled and found["class"] == "pulsar"
+    ]
+    timing = (
+        reader.rows(PULSAR_TIMING.slug, pulsars, ["pulsar_b_name", "pulsar_name"])
+        if pulsars
+        else {}
+    )
+
+    def compact_member(id_: str, cls: str, node: int) -> NotableObject:
+        system = stars[node]
+        history = timing.get(node, {})
+        designation = history.get("pulsar_b_name") or history.get("pulsar_name")
+        return NotableObject(
+            object_id=id_,
+            wikidata_qid=None,
+            names=held_names(cls, names.star(system), designation),
+            diameter_km=None,
+            first_obs=None,
+            extrasolar=True,
+            sitelinks_count=articled[node],
+            image_qid=system.qid,
+        )
+
+    for member_id, (node, found) in held.items():
+        if node in articled:
+            object_id = f"{PREFIX}{member_id}"
+            families = {entry["slug"] for entry in listed if _has(found, entry)}
+            make = partial(compact_member, object_id, found["class"], node)
+            ranked.append((articled[node], families, object_id, make))
     if sun is not None:
         sitelinks, _ = object_sitelink_rank(wikidata_entities, sun.wikidata_qid)
         families = set(of_spectral_type(SUN_SPECTRAL_TYPE))
@@ -493,6 +544,35 @@ def _notable_stars(
                 members.append(found)
     _add_brightest(reader, out, entries, names)
     return {slug: members for slug, members in out.items() if members}
+
+
+def _held_compact(
+    reader: ExportReader, nodes: list[int], listed: list[dict]
+) -> dict[int, tuple[int, dict]]:
+    """Unlabelled compact members can borrow their immediate system's name."""
+    compact = [
+        entry for entry in listed if entry["column"] == MASK_COLUMNS[COMPACT_ROOT]
+    ]
+    if not nodes or not compact:
+        return {}
+    systems = reader.rows(SYSTEM.slug, nodes, ["members"])
+    node_of = {
+        entry["id"]: node
+        for node, row in systems.items()
+        for entry in row["members"] or ()
+        if entry["kind"] == HELD and entry["id"] is not None
+    }
+    if not node_of:
+        return {}
+    columns = [*MASK_COLUMNS.values(), "name", "class"]
+    rows = reader.rows(METADATA.slug, sorted(node_of), columns)
+    return {
+        id_: (node_of[id_], row)
+        for id_, row in rows.items()
+        if row["name"] is None
+        and row["class"] in HELD_NAMES
+        and any(_has(row, entry) for entry in compact)
+    }
 
 
 def _add_brightest(

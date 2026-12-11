@@ -118,6 +118,8 @@ from space_map_data.constants.stars.compact_masses import (
 )
 from space_map_data.constants.stars.disk_axes import AXES
 from space_map_data.constants.stars.families import NEUTRON_STAR, X_RAY_TRANSIENT
+from space_map_data.constants.stars.literature import StarKey
+from space_map_data.constants.stars.xray_ephemerides import EPHEMERIDES
 from space_map_data.download.cds import README, read_fixed_width
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import (
@@ -143,6 +145,7 @@ from space_map_data.extrasolar.sources.simbad import (
     SimbadObject,
     star_name,
 )
+from space_map_data.extrasolar.sources.xray_orbits import HIGH_MASS, LOW_MASS
 from space_map_data.extrasolar.systems.nodes import SYSTEM_CLAIMS
 from space_map_data.extrasolar.systems.pairs import PAIRS
 from space_map_data.extrasolar.tables import (
@@ -239,7 +242,7 @@ PC_PER_KPC = 1000.0
 # The `distance_method` of a catalogue distance of low accuracy.
 ESTIMATE = "estimate"
 _RANKS = {None: 0, ESTIMATE: 1, GEOMETRIC: 2}
-KIND = {FORTIN_LMXB: "low-mass", FORTIN_HMXB: "high-mass"}
+KIND = {FORTIN_LMXB: LOW_MASS, FORTIN_HMXB: HIGH_MASS}
 # Days in the unit of each Fortin catalogue's `Period`.
 PERIOD_DAYS = {FORTIN_LMXB: 1 / 24, FORTIN_HMXB: 1.0}
 # WATCHDOG gives luminosities in 10³⁶ erg/s.
@@ -340,6 +343,11 @@ class XrayBinary:
         return self.compact.kind in RESOLVED
 
     @property
+    def key(self) -> StarKey:
+        """The key of its row in the paper tables (`compact_masses`)."""
+        return (*CATALOGUES[self.source], self.main_id)
+
+    @property
     def mass_from_range(self) -> bool:
         """Whether `compact_mass` is the middle of the row's range."""
         return None not in (
@@ -389,7 +397,10 @@ class XrayBinaries:
 
 
 def _number(value: float | str | None) -> float | None:
-    return None if value is None or isinstance(value, str) else float(value)
+    if value is None or isinstance(value, str):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def _error(value: float | str | None) -> float | None:
@@ -1324,8 +1335,8 @@ def read_xray_binaries(
         if found.compact.kind == BLACK_HOLE:
             counts[f"black holes with {_mass_kind(found)}"] += 1
         out.append(found)
-    keys = {(*CATALOGUES[item.source], item.main_id) for item in out}
-    lost = sorted({*MEASUREMENTS, *INCLINATIONS, *AXES} - keys)
+    keys = {item.key for item in out}
+    lost = sorted({*MEASUREMENTS, *INCLINATIONS, *AXES, *EPHEMERIDES} - keys)
     if lost:
         logger.info(
             "x-ray binaries: %d binaries of the paper tables have no row: %s",

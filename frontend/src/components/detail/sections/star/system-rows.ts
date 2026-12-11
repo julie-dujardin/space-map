@@ -4,6 +4,7 @@
  * rows are what is true of its point.
  */
 
+import { placementText } from '#lib/format/placement.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
 	POINT_SOURCE_SLUG,
@@ -14,6 +15,7 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import {
+	orbitPlacement,
 	pairMembers,
 	type HeldStarValues,
 	type PairOrbit,
@@ -160,7 +162,23 @@ export function systemStats(
 	const cards = node.star
 		? heldStarStats(node.star, record.metadata.radius, distance.card)
 		: nodeStats(node, planets, distance.card);
-	return [withAccuracy(cards, distance)];
+	return [withAccuracy(cards, distance, distance.card ? placementCard(node, system) : undefined)];
+}
+
+/** The scene already flags a held star whose orbital placement is assumed. */
+function placementCard(node: SystemNode, system: StarSystem | null): Stat | undefined {
+	const parent = node.star && node.parent !== null ? system?.nodes.get(node.parent) : null;
+	if (!parent?.orbit) return undefined;
+	const { orbit } = parent;
+	if (!pairMembers(parent, orbit).some((member) => member?.id === node.id)) return undefined;
+	if (orbitPlacement(orbit) !== 'measured') return undefined;
+	const oriented = orbit.nodeAscending && !orbit.assumed.includes('node');
+	return {
+		label: m.position_accuracy(),
+		value: oriented ? m.position_accuracy_high() : m.position_accuracy_medium(),
+		tooltip: placementText(orbit),
+		dot: oriented ? 'bg-emerald-400' : 'bg-amber-400'
+	};
 }
 
 function degrees(value: number, digits: number): string {
@@ -180,7 +198,9 @@ function orbitElements(orbit: PairOrbit): {
 } {
 	const assumed = (name: string) =>
 		orbit.assumed.includes(name) ||
-		(name === 'semi_major_axis' && orbit.assumed.includes('masses'));
+		(name === 'semi_major_axis' &&
+			orbit.computed.includes(name) &&
+			(orbit.assumed.includes('masses') || orbit.assumed.includes('period')));
 	const computed = (name: string) => orbit.computed.includes(name);
 	const note = (name: string) =>
 		assumed(name) ? m.exoplanet_assumed() : computed(name) ? m.exoplanet_computed() : undefined;

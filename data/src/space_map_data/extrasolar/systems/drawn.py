@@ -88,7 +88,10 @@ The point of a resolved X-ray binary, or its root where Gaia does not see
 it (`catalogue`), holds its donor and its compact object (`match_xray`). The
 compact object takes the kind and status that `sources.xray_binaries` gives
 it, and no name and no letter: a page names it by the binary. The donor
-takes its point's name, as the binary's name replaces it on the point.
+takes its point's name, as the binary's name replaces it on the point. The
+pair's orbit is `elements.xray_elements`, from its period, its two masses
+and its disk's plane, else the catalogue's typical ones, where no other
+source gives one.
 The point of a resolved binary pulsar (`pulsars.binaries`) holds the pulsar
 and its companion (`match_pulsars`) in the same way: the pulsar with no
 name, the companion of the class that ATNF gives and with its point's name.
@@ -130,8 +133,11 @@ from space_map_data.extrasolar.systems.assemble import ENTRY, STAR, SYSTEM, Syst
 from space_map_data.extrasolar.systems.elements import (
     ASSUMED_MASSES,
     Elements,
+    Typical,
     catalogue_elements,
     gaia_elements,
+    typical_xray,
+    xray_elements,
 )
 from space_map_data.extrasolar.systems.nodes import (
     GAIA_DR3,
@@ -165,9 +171,14 @@ from space_map_data.extrasolar.tables import (
 
 logger = logging.getLogger(__name__)
 
-# Papers first, then pulsar timing, which fits the orbit far more precisely
-# than the catalogues. Gaia DR3 last.
-DRAW_SOURCES = (LITERATURE, ATNF_PSRCAT, *ORBIT_SOURCES[1:], GAIA_ORBITS)
+# Papers and pulsar timing come first. X-ray models are whole-orbit fallbacks.
+DRAW_SOURCES = (
+    LITERATURE,
+    ATNF_PSRCAT,
+    *ORBIT_SOURCES[1:],
+    GAIA_ORBITS,
+    *X_RAY_BINARIES,
+)
 # The MSC's code of a mass from the absolute V magnitude.
 MSC_V_MASS = "v"
 # What gives a pair's mass ratio, first to last: two masses of a source, or
@@ -195,6 +206,8 @@ PULSAR_SIDES = ("pulsar", "companion")
 # The start of the name of a star that only Gaia names (`sources.gaia`).
 GAIA_NAME = "Gaia DR4 "
 ASSUMED_PHASE = "assumed"
+# The elements that an orbit can fill itself (`Elements.assumed`).
+ASSUMABLE = ("period", "eccentricity", "inclination", "node", "arg_periastron")
 ELEMENTS = (
     "period",
     "semi_major_axis",
@@ -1009,6 +1022,7 @@ class Drawer:
         the binary's: the binary takes the point's name in Metadata. A donor
         with no point has no name of its own. A point that holds no pair of
         its binary keeps the class "X-ray binary" (`xray_points`)."""
+        typical = typical_xray(self.inputs.xray.values())
         for number, main_id in self.systems.xray_nodes.items():
             pair = self.pairs.get(number)
             if pair is None:
@@ -1023,6 +1037,7 @@ class Drawer:
             )
             self.own_names[pair.first] = None
             self.counts[f"x-ray binaries held, {compact.kind}"] += 1
+            self._add_xray(number, binary, typical)
         if not self.inputs.xray:
             return
         for system, number, own in self._point_pairs(X_RAY_BINARIES, "x-ray binaries"):
@@ -1039,6 +1054,14 @@ class Drawer:
             self.binary_names[number] = binary.name
             self.xray_points.add(binary.main_id)
             self.counts[f"x-ray binaries held, {compact.kind}"] += 1
+            self._add_xray(number, binary, typical)
+
+    def _add_xray(self, number: int, binary: XrayBinary, typical: Typical) -> None:
+        item = xray_elements(binary, len(self.compact_binaries), typical)
+        if item is None:
+            self.counts["x-ray binaries held with no orbit"] += 1
+        elif self._of_pair(number, item):
+            self._add(number, item, False)
 
     def match_pulsars(self) -> None:
         """The binary pulsars whose point holds their pair: the pulsar, with
@@ -1100,11 +1123,29 @@ class Drawer:
 
     def orbit(self, number: int, pair: _Pair) -> dict | None:
         """The PAIR_ORBITS row of a pair, None when it cannot be drawn."""
-        items = sorted(pair.orbits, key=_order)
         at = int(np.searchsorted(self.number, number))
         if not (math.isfinite(self.ra[at]) and math.isfinite(self.dec[at])):
             self.counts["pairs with orbits and no position"] += 1
             return None
+        regular, xray = [], []
+        for item in sorted(pair.orbits, key=_order):
+            (xray if item.source in X_RAY_BINARIES else regular).append(item)
+        found = self._orbit(number, pair, at, regular)
+        # A model's epoch and separation depend on its own period and geometry.
+        if isinstance(found, str):
+            for item in xray:
+                found = self._orbit(number, pair, at, [item])
+                if isinstance(found, dict):
+                    break
+        if isinstance(found, str):
+            self.counts[f"pairs with orbits and no {found}"] += 1
+            return None
+        return found
+
+    def _orbit(
+        self, number: int, pair: _Pair, at: int, items: list[Elements]
+    ) -> dict | str:
+        """Build an orbit or return the first missing element."""
         distance = float(self.distance[at])
         chosen: dict[str, Elements] = {}
 
@@ -1131,11 +1172,15 @@ class Drawer:
         }
         assumed = [
             name
-            for name in ("eccentricity", "arg_periastron")
+            for name in ASSUMABLE
             if name in chosen and name in chosen[name].assumed
         ]
-        if values["eccentricity"] and "arg_periastron" in assumed:
-            # A circular orbit's ω, which the measured e makes no ω.
+        if (
+            values["eccentricity"]
+            and "arg_periastron" in assumed
+            and chosen["arg_periastron"].source not in X_RAY_BINARIES
+        ):
+            # A circular orbit's argument can't orient another source's ellipse.
             values["arg_periastron"] = None
         arcsec = None
         for item in items:
@@ -1148,14 +1193,16 @@ class Drawer:
                 break
         ratio, ratio_from, total, total_source = self._masses(pair, items)
         computed = []
-        if values["semi_major_axis"] is None and total and values["period"]:
+        axis = chosen.get("semi_major_axis")
+        if axis is not None and axis.source == ATNF_PSRCAT:
+            computed.append("semi_major_axis")
+        elif axis is None and total and values["period"]:
             years = values["period"] / JULIAN_YEAR
             values["semi_major_axis"] = (total * years * years) ** (1 / 3)
             computed.append("semi_major_axis")
         reason = _missing(values)
         if reason:
-            self.counts[f"pairs with orbits and no {reason}"] += 1
-            return None
+            return reason
         node = chosen.get("node")
         ascending = node is not None and node.node_ascending
         fixed = next((i for i in items if i.omega_fixed), None)
@@ -1181,17 +1228,22 @@ class Drawer:
             anomaly, phase = epoch.mean_anomaly, epoch.phase
         if node is None:
             assumed.append("node")
-        guessed = next((i for i in items if ASSUMED_MASSES in i.assumed), None)
-        if guessed is not None and (
-            chosen.get("semi_major_axis") is guessed
-            or (ratio_from is not None and ratio_from[0] == guessed.source)
+        ratio_source = None if ratio_from is None else ratio_from[0]
+        if any(
+            ASSUMED_MASSES in item.assumed
+            and (
+                chosen.get("semi_major_axis") is item
+                or (computed and total_source == item.source)
+                or ratio_source == item.source
+            )
+            for item in items
         ):
             assumed.append(ASSUMED_MASSES)
         sources = {
             f"{name}_source": chosen[name].source if name in chosen else None
             for name in ELEMENTS
         }
-        if computed:
+        if computed and axis is None:
             sources["semi_major_axis_source"] = total_source
         used = {item.source: item for item in chosen.values()}
         references = [
@@ -1217,7 +1269,7 @@ class Drawer:
             "mean_anomaly": anomaly,
             "phase": phase,
             "barycentre": ratio,
-            "mass_ratio_source": None if ratio_from is None else ratio_from[0],
+            "mass_ratio_source": ratio_source,
             **sources,
             "assumed": sorted(assumed),
             "computed": computed,
@@ -1250,6 +1302,11 @@ class Drawer:
     ) -> tuple[float | None, tuple[str, str] | None, float | None, str | None]:
         """The barycentre's share of the separation and what gave it (an
         item of MASS_RATIO_SOURCES), and the total mass with its source."""
+        if items and items[0].source in X_RAY_BINARIES:
+            item = items[0]
+            assert item.mass1 is not None and item.mass2 is not None
+            total = item.mass1 + item.mass2
+            return item.mass2 / total, (item.source, MASSES), total, item.source
         ratio = ratio_from = None
         for name, kind in MASS_RATIO_SOURCES:
             if kind == VELOCITIES:

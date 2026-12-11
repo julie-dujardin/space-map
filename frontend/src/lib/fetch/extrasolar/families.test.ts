@@ -132,7 +132,7 @@ describe('starFamilyLinks', () => {
 
 	it('reads the compact-object masks against their own list', () => {
 		expect(starFamilyLinks(row, meta)).toEqual([
-			{ type: 'star_family', slug: 'star-millisecond-pulsar', estimated: false }
+			{ type: 'compact_family', slug: 'star-millisecond-pulsar', estimated: false }
 		]);
 	});
 

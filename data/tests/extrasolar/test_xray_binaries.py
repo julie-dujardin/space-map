@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
 
-from space_map_data.constants.stars import compact_masses
+from space_map_data.constants.stars import compact_masses, xray_ephemerides
 from space_map_data.constants.stars.binaries import Value
 from space_map_data.constants.stars.compact_masses import (
     LMXB_CATALOGUE,
@@ -22,6 +22,7 @@ from space_map_data.constants.stars.compact_masses import (
     says_black_hole,
 )
 from space_map_data.constants.stars.disk_axes import Axis, Kind
+from space_map_data.constants.stars.xray_ephemerides import Ephemeris, Event, _lmxb
 from space_map_data.download.cds import README
 from space_map_data.extrasolar import stars
 from space_map_data.extrasolar.engine import IngestRun
@@ -30,7 +31,7 @@ from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import xray_binaries as xrb
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.simbad import SimbadList, SimbadObject
-from space_map_data.extrasolar.systems import assemble, drawn
+from space_map_data.extrasolar.systems import assemble, drawn, elements
 from space_map_data.extrasolar.systems import ingest as systems_ingest
 from space_map_data.extrasolar.systems.build import build
 from space_map_data.extrasolar.systems.distance import DISTANCES
@@ -1735,3 +1736,242 @@ class TestPointDistance:
         summary = stars.summary(Registry(tmp_path / "registry"), [], 0)
         assert f"Point source row with a place: {counts[0]}\n" in summary
         assert f"places its Point source row: {counts[1]}\n" in summary
+
+
+def _orbit(**values) -> dict | None:
+    """The drawn orbit of a low-mass binary that Gaia does not see, from a
+    Fortin row with `values`. Its name has no paper."""
+    row = fortin(Main_ID="XRB TEST-1", **({"Compact": "BH"} | values))
+    found = xrb.read_xray_binaries(lmxb=[row], hmxb=[], watchdog=[], blackcat=[])
+    held = {"XRB TEST-1": found.rows[0]}
+    systems = build(Inputs(xray=held), FakeResolver({}, []))
+    orbits = drawn.draw(systems, Inputs(xray=held), FakeResolver({}, [])).orbits
+    return orbits.to_pylist()[0] if orbits.num_rows else None
+
+
+class TestOrbit:
+    """The orbit of a resolved binary's compact object about its donor, in
+    the plane of its disk."""
+
+    def test_kepler_gives_the_axis(self):
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        years = 9.74 / 24 / 365.25
+        assert orbit["semi_major_axis"] == pytest.approx((9.33 * years**2) ** (1 / 3))
+        assert orbit["barycentre"] == pytest.approx(8.9 / 9.33)
+        assert orbit["period_source"] == "fortin-lmxb"
+        assert orbit["semi_major_axis_source"] == "fortin-lmxb"
+        assert orbit["computed"] == ["semi_major_axis"]
+
+    @pytest.mark.parametrize("has_axis", [True, False])
+    def test_xray_fallback_preserves_orbit_source_coherence(
+        self, monkeypatch, has_axis
+    ):
+        def literature(drawer):
+            number = next(iter(drawer.pairs))
+            drawer._add(
+                number,
+                elements.Elements(
+                    source=drawn.LITERATURE,
+                    row=0,
+                    reference=None,
+                    period=5.0,
+                    a_au=0.1 if has_axis else None,
+                    a_arcsec=None,
+                    eccentricity=0.1,
+                    inclination=75.0,
+                    node=30.0,
+                    node_ascending=True,
+                    arg_periastron=22.0,
+                    omega_fixed=True,
+                    epoch=2458550.0,
+                    mean_anomaly=0.0,
+                    phase=elements.PERIASTRON,
+                ),
+                False,
+            )
+
+        monkeypatch.setattr(drawn.Drawer, "match_catalogues", literature)
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        if has_axis:
+            assert (
+                orbit["period_source"]
+                == orbit["semi_major_axis_source"]
+                == "literature"
+            )
+            assert orbit["semi_major_axis"] == 0.1
+            assert orbit["mass_ratio_source"] is None
+        else:
+            assert (
+                orbit["period_source"]
+                == orbit["semi_major_axis_source"]
+                == "fortin-lmxb"
+            )
+            assert orbit["epoch_source"] is None
+            assert orbit["period"] == pytest.approx(9.74 / 24)
+
+    @pytest.mark.parametrize("kind", [Kind.ORBIT, Kind.JET])
+    def test_a_jet_is_a_proxy_for_the_orbital_node(self, monkeypatch, kind):
+        key = (*LMXB_CATALOGUE, "XRB TEST-1")
+        monkeypatch.setattr(xrb, "AXES", {key: Axis((), kind, 42.0, 1.0)})
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        assert orbit["node"] == 312
+        assert ("node" in orbit["assumed"]) == (kind == Kind.JET)
+
+    def test_the_plane_is_the_disks_assumed_one(self):
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        assert (orbit["eccentricity"], orbit["inclination"], orbit["node"]) == (
+            0.0,
+            60.0,
+            90.0,
+        )
+        assert orbit["node_ascending"]
+        assert orbit["assumed"] == [
+            "arg_periastron",
+            "eccentricity",
+            "epoch",
+            "inclination",
+            "node",
+        ]
+
+    def test_a_low_mass_donor_with_no_mass_fills_its_lobe(self):
+        orbit = _orbit(Mx=8.9, Period=5.0)
+        assert orbit is not None
+        assert orbit["barycentre"] == pytest.approx(8.9 / (8.9 + 0.55))
+        assert "masses" in orbit["assumed"]
+
+    def test_an_eccentric_orbit_takes_an_assumed_omega(self):
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74, Eccentricity=0.3)
+        assert orbit is not None
+        assert (orbit["eccentricity"], orbit["arg_periastron"]) == (
+            pytest.approx(0.3),
+            90.0,
+        )
+        assert "eccentricity" not in orbit["assumed"]
+        assert "arg_periastron" in orbit["assumed"]
+
+    def test_a_neutron_star_with_no_mass_has_the_pulsars(self):
+        orbit = _orbit(Compact="NS", Bursts="yes", Mo=0.43, Period=9.74)
+        assert orbit is not None
+        assert orbit["barycentre"] == pytest.approx(1.35 / 1.78)
+        assert "masses" in orbit["assumed"]
+
+    @pytest.mark.parametrize(
+        "values", [{"Mx": 8.9, "Mo": 0.43}, {"Mo": 0.43, "Period": 9.74}]
+    )
+    def test_no_period_or_no_hole_mass_no_orbit(self, values):
+        assert _orbit(**values) is None
+
+
+class TestTypical:
+    """A binary that lacks a period or a mass takes the catalogue's median."""
+
+    @staticmethod
+    def binaries(*rows: dict) -> list:
+        found = xrb.read_xray_binaries(
+            lmxb=[
+                fortin(Main_ID=f"XRB TEST-{n}", **({"Compact": "BH"} | row))
+                for n, row in enumerate(rows)
+            ],
+            hmxb=[],
+            watchdog=[],
+            blackcat=[],
+        )
+        return found.rows
+
+    def test_the_medians_of_measured_values(self):
+        found = self.binaries(
+            {"Mx": 6.0, "Mo": 0.4, "Period": 6.0},
+            {"Mx": 8.0, "Mo": 0.6, "Period": 12.0},
+            {"Mx": 30.0, "Period": 96.0, "Period_flag": 2},
+        )
+        typical = elements.typical_xray(found)
+        assert typical.period == pytest.approx({"low-mass": 0.375, None: 0.375})
+        assert typical.donor == pytest.approx({"low-mass": 0.5, None: 0.5})
+        assert typical.compact == pytest.approx({"black hole": 8.0})
+
+    def test_a_binary_with_no_period_takes_the_typical_one(self):
+        *others, lone = self.binaries(
+            {"Mx": 6.0, "Mo": 0.4, "Period": 6.0},
+            {"Mx": 8.0, "Mo": 0.6, "Period": 12.0},
+            {},
+        )
+        item = elements.xray_elements(lone, 0, elements.typical_xray(others))
+        assert item is not None
+        assert item.period == pytest.approx(0.375)
+        assert {"period", drawn.ASSUMED_MASSES} <= item.assumed
+        assert (item.mass1, item.mass2) == pytest.approx((0.99, 7.0))
+
+    def test_no_typical_value_no_orbit(self):
+        (lone,) = self.binaries({})
+        assert elements.xray_elements(lone, 0, elements.Typical({}, {}, {})) is None
+
+
+class TestEphemeris:
+    """A published ephemeris places the pair along its orbit while its errors
+    still fix the phase."""
+
+    KEY = ("fortin-lmxb", "2024", "XRB TEST-1")
+
+    @staticmethod
+    def ephemeris(event: Event, period_error: float) -> Ephemeris:
+        return Ephemeris(
+            "torres_2019",
+            Value(2458540.043, 0.002),
+            "HJD",
+            event,
+            Value(0.4, period_error),
+        )
+
+    def test_the_table_cites_its_papers(self):
+        papers = {**compact_masses.REFERENCES, **xray_ephemerides.REFERENCES}
+        assert {e.reference for e in xray_ephemerides.EPHEMERIDES.values()} <= set(
+            papers
+        )
+        assert elements.phase_known(xray_ephemerides.EPHEMERIDES[_lmxb("1A 0620-00")])
+        assert not elements.phase_known(
+            xray_ephemerides.EPHEMERIDES[_lmxb("V* IL Lup")]
+        )
+        assert not elements.phase_known(
+            xray_ephemerides.EPHEMERIDES[_lmxb("V* KV UMa")]
+        )
+
+    @pytest.mark.parametrize(
+        ("event", "anomaly"),
+        [(Event.DONOR_IN_FRONT, 0.0), (Event.DONOR_RECEDING, 90.0)],
+    )
+    def test_the_donor_in_front_at_the_epoch(self, monkeypatch, event, anomaly):
+        table = {self.KEY: self.ephemeris(event, 1e-8)}
+        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        assert (orbit["period"], orbit["epoch"], orbit["phase"]) == (
+            0.4,
+            2458540.043,
+            "conjunction",
+        )
+        assert orbit["mean_anomaly"] == pytest.approx(anomaly)
+        assert "epoch" not in orbit["assumed"]
+        assert orbit["references"] == [
+            {"source": "fortin-lmxb", "reference": "torres_2019"}
+        ]
+
+    def test_a_lost_phase_is_assumed(self, monkeypatch):
+        table = {self.KEY: self.ephemeris(Event.DONOR_IN_FRONT, 1e-4)}
+        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        assert "epoch" in orbit["assumed"]
+        assert orbit["period"] == pytest.approx(9.74 / 24)
+
+    def test_a_lost_phase_still_supplies_a_missing_period(self, monkeypatch):
+        table = {self.KEY: self.ephemeris(Event.DONOR_IN_FRONT, 1e-4)}
+        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+        orbit = _orbit(Mx=8.9, Mo=0.43)
+        assert orbit is not None
+        assert "epoch" in orbit["assumed"]
+        assert "period" not in orbit["assumed"]
+        assert orbit["period"] == 0.4
