@@ -13,6 +13,10 @@ export interface Leg {
 	seconds: number;
 	/** Called with the fraction of the leg, from 0 to 1. */
 	move: Move;
+	/** The most seconds each side of this leg's start that the seam with the
+	 *  leg before may take: a leg that meets the one before at its pace
+	 *  needs little, and keeps what is near the seam. */
+	seam?: number;
 }
 
 export interface Chain {
@@ -84,7 +88,8 @@ export function chain(legs: Leg[], overlap = 2): Chain {
 	// One frame: finer steps pick up the noise of places read at AU scales.
 	const h = 1 / 60;
 	// The most each side of seam `i` a blend may take, within half of either leg.
-	const widest = (i: number) => Math.min(overlap / 2, legs[i - 1].seconds / 2, legs[i].seconds / 2);
+	const widest = (i: number) =>
+		Math.min(legs[i].seam ?? overlap / 2, legs[i - 1].seconds / 2, legs[i].seconds / 2);
 	// What each seam takes, set when the tour first comes near it.
 	const halves: number[] = [];
 	const half = (i: number, sky: Sky): number => (halves[i] ??= fit(i, sky));

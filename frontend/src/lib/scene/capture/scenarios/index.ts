@@ -7,5 +7,6 @@ export const scenarios: Record<string, () => Promise<{ default: Scenario }>> = {
 	'eclipse-2024': () => import('./eclipse-2024'),
 	'grand-finale': () => import('./grand-finale'),
 	'iss-dawn': () => import('./iss-dawn'),
-	tour: () => import('./tour')
+	tour: () => import('./tour'),
+	'tour-short': () => import('./tour-short')
 };

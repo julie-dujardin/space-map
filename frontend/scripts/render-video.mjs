@@ -15,6 +15,8 @@
  *   --out <file>        .mp4 to write (default <scenario>.mp4)
  *   --fps <n>           frames per second (60)
  *   --size <w>x<h>      frame size in pixels (1920x1080)
+ *   --scale <n>         labels and overlay drawn <n> times larger, for a small
+ *                       player; the frame keeps its size (1)
  *   --from <s> --to <s> render only that part, in seconds
  *   --preroll <s>       frames drawn and not kept before --from, so that what
  *                       fades in with time has (3)
@@ -45,6 +47,7 @@ const { values: opt, positionals } = parseArgs({
 		out: { type: 'string' },
 		fps: { type: 'string', default: '60' },
 		size: { type: 'string', default: '1920x1080' },
+		scale: { type: 'string', default: '1' },
 		from: { type: 'string' },
 		to: { type: 'string' },
 		stills: { type: 'string' },
@@ -67,6 +70,7 @@ const URL_BASE = process.env.SM_URL ?? 'http://localhost:5173';
 const CDP = process.env.SM_CDP ?? 'http://127.0.0.1:9222';
 const fps = Number(opt.fps);
 const [width, height] = opt.size.split('x').map(Number);
+const scale = Number(opt.scale);
 const every = Number(opt.every);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -85,10 +89,12 @@ class Tab {
 		});
 		await tab.send('Page.enable');
 		await tab.send('Runtime.enable');
+		// A page of the frame's size over `scale`, drawn at `scale` device
+		// pixels to each: the scene keeps every pixel, the page's text grows.
 		await tab.send('Emulation.setDeviceMetricsOverride', {
-			width,
-			height,
-			deviceScaleFactor: 1,
+			width: Math.round(width / scale),
+			height: Math.round(height / scale),
+			deviceScaleFactor: scale,
 			mobile: false
 		});
 		return tab;

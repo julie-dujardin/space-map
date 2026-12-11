@@ -120,6 +120,8 @@ export interface AroundParams {
 	 *  on a part of it, such as a rover's arm. */
 	eastKm?: number;
 	northKm?: number;
+	/** Degrees the view is turned about its own axis, its top to the right. */
+	roll?: number;
 }
 
 /** Looking at `target`, which stands at `lat`, `lon` on `host`, from a place
@@ -134,7 +136,11 @@ export const around =
 			add(scale(east, kmToScene(p.eastKm ?? 0)), scale(north, kmToScene(p.northKm ?? 0)))
 		);
 		const dir = pointing(frame, p.azimuth, p.elevation);
-		return { ref: target, eye: add(look, scale(dir, kmToScene(p.distanceKm))), look, up };
+		const r = (p.roll ?? 0) * RAD;
+		// The eye looks along -dir.
+		const right = normalize(cross(up, dir));
+		const top = r ? add(scale(up, Math.cos(r)), scale(right, Math.sin(r))) : up;
+		return { ref: target, eye: add(look, scale(dir, kmToScene(p.distanceKm))), look, up: top };
 	};
 
 export interface ChaseParams {

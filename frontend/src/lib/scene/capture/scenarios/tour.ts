@@ -4,7 +4,8 @@
  * lines, and crosses the main belt without slowing.
  *
  * Its dates are the moments, found in the SPICE kernels, when Phobos stands
- * 78° up over Ius Chasma at sunset and Pan over Saturn's dusk side.
+ * over Mars's afternoon ahead of the canyon flown at sunset, and Pan over
+ * Saturn's dusk side.
  */
 
 import { AU_KM, kmToScene } from '#lib/math/units.ts';
@@ -51,24 +52,45 @@ const PHOBOS = 'naif-401';
 const SATURN = 'naif-699';
 const PAN = 'naif-618';
 const PLUTO = 'naif-999';
-const CURIOSITY = 'probe-100265984';
+export const CURIOSITY = 'probe-100265984';
 const NEW_HORIZONS = 'probe-104804352';
 
 const HOUR = 1 / 24;
 const MINUTE = HOUR / 60;
 
 // Curiosity's place in the rover kernel's runout, which carries it to today.
-const ROVER = { lat: -4.8144, lon: 137.3816 };
+export const ROVER = { lat: -4.8144, lon: 137.3816 };
 // The arm's turret, seen from above: 2.2 m from the mast toward 237°. Its
 // name plate faces 245°.
-const ARM = { eastKm: -0.00184, northKm: -0.0012, lookUpKm: 0.0009 };
-const PLATE_AZIMUTH = 245;
+export const ARM = { eastKm: -0.00184, northKm: -0.0012, lookUpKm: 0.0009 };
+// Straight in front of the arm's name plate, its text running down the arm:
+// turned a quarter round, the name reads level.
+export const ON_PLATE = {
+	eastKm: -0.00133,
+	northKm: -0.00123,
+	lookUpKm: 0.00132,
+	distanceKm: 0.0004,
+	azimuth: 245,
+	elevation: 0,
+	roll: 90
+};
+// Back off the plate, level, a little above it: looking down from there the
+// ground would fill the frame.
+export const OFF_PLATE = {
+	...ARM,
+	lookUpKm: 0.0015,
+	distanceKm: 0.0024,
+	azimuth: 245,
+	elevation: 2,
+	roll: 0
+};
 const ON_ROVER = { eastKm: 0, northKm: 0, lookUpKm: 0.0012 };
 // Ius Chasma, the western Valles Marineris.
 const IUS = { lat: -7.0, lon: 279.0 };
 
-// Phobos is highest, 78° up over Ius Chasma, ten minutes before sunset.
-const ARRIVE = jdOf('2026-12-12T04:22:52Z');
+// Ten minutes before sunset over Ius Chasma: the hour the flight west and
+// the canyon keep to.
+const DUSK = jdOf('2026-11-23T16:29:00Z');
 const FLIGHT_HOURS = 17.5;
 // Down the canyon the Sun must outrun the camera toward the terminator ahead,
 // so that it stays in daylight.
@@ -94,7 +116,19 @@ const CANYON: [number, number, number][] = [
 ];
 const CANYON_SECONDS = 18;
 // How much of the canyon the camera flies before it climbs out to Phobos.
-const CANYON_PART = 0.45;
+const CANYON_PART = 0.28;
+const CLIMB_SECONDS = 6;
+// Under Phobos at the climb's end, the clock having kept the canyon's pace.
+// Phobos then stands 35° up ahead, over Mars's afternoon, its Mars-facing
+// side in night and lit by Mars.
+const ARRIVE =
+	DUSK -
+	2 * MINUTE -
+	((1 - CANYON_PART) * CANYON_RATE * CANYON_SECONDS) / 86400 +
+	daysOver(CANYON_RATE, 60, CLIMB_SECONDS);
+// How close the camera comes to Phobos's centre: nearer, its shape model and
+// map turn soft.
+export const PHOBOS_KM = 26;
 
 // From the cut through the main belt the clock runs at a week a second, so
 // that the asteroids move from the moment they show.
@@ -247,15 +281,47 @@ function overSolarSystem(p: { l: number; b: number; au: number; up: number }): V
 	};
 }
 
+/** The whole solar system from within the Galactic plane, the Milky Way
+ *  lying level across the view with the Galactic north up. */
+export const LEVEL = overSolarSystem({ l: 186, b: 0, au: 320, up: 1 });
+
+/** Backing away from the Sun on the line through the Taurus clouds' core,
+ *  140 pc off, still looking at the Sun and the Galactic centre. */
+const behindTaurus = (pc: number) =>
+	galactic({
+		eye: galacticPoint(TAURUS.l, TAURUS.b, pc),
+		look: galacticPoint(TAURUS.l, TAURUS.b, pc - 60)
+	});
+
+/** From {@link LEVEL} out along the plane through the Taurus clouds and up
+ *  out of it, looking at the Galactic centre; it rests only at the very end. */
+export function outOfTheGalaxy({ along = 8, out = 19 } = {}): Leg[] {
+	return [
+		{
+			name: 'along the plane',
+			seconds: along,
+			move: travel(LEVEL, behindTaurus(95), { eased: false, rho: 1.1 })
+		},
+		{
+			name: 'out through taurus',
+			seconds: out,
+			move: travel(behindTaurus(95), galactic({ eye: [-9, 0, 14], look: [8.2, 0, 0] }), {
+				rho: 1.2,
+				eased: [0, 1]
+			})
+		}
+	];
+}
+
 const scenario: Scenario = {
 	title: 'Tour',
 	url: '/b/499?at=2026-12-11T10:00:00Z',
 	shots(skyAt, options) {
 		const clean = options.ui === 'clean';
-		const depart = ARRIVE - FLIGHT_HOURS * HOUR;
-		// Into the canyon in time to reach Ius as the Sun touches its horizon,
-		// and out of it partway.
-		const intoCanyon = ARRIVE - 2 * MINUTE - (CANYON_RATE * CANYON_SECONDS) / 86400;
+		const depart = DUSK - FLIGHT_HOURS * HOUR;
+		// Into the canyon in time for a whole flight of it to reach Ius as the
+		// Sun touches its horizon, and out of it partway.
+		const intoCanyon = DUSK - 2 * MINUTE - (CANYON_RATE * CANYON_SECONDS) / 86400;
 		const outOfCanyon = intoCanyon + (CANYON_PART * CANYON_RATE * CANYON_SECONDS) / 86400;
 
 		// The local solar time at a place on Mars.
@@ -358,8 +424,8 @@ const scenario: Scenario = {
 		const west = solarTrack(MARS, westKeys);
 		const westLeg = 'west to the sunset';
 
-		const underPhobos = aroundPhobos({ angle: 0, distanceKm: 160, aim: 0 });
-		// Out of the canyon straight up to Phobos high ahead, on one smooth
+		const underPhobos = aroundPhobos({ angle: 0, distanceKm: PHOBOS_KM, aim: 0 });
+		// Out of the canyon up to Phobos ahead, on one smooth
 		// curve: it leaves along the canyon, pulls up, and comes in under
 		// Phobos; the view turns up to Phobos early and stays on it, so that
 		// Mars is seen again only from Phobos.
@@ -392,7 +458,7 @@ const scenario: Scenario = {
 			);
 			return { ref: MARS, eye, look: add(eye, scale(dir, span)), up: top };
 		};
-		const beyondPhobos = aroundPhobos({ angle: 168, distanceKm: 140, aim: 1 });
+		const beyondPhobos = aroundPhobos({ angle: 168, distanceKm: 100, aim: 1 });
 		// Saturn's way is 149° from straight up over Ius, nearly through Mars:
 		// out past Mars's side, the view turning once from Mars to that way,
 		// so that Mars slides out of the frame before the cut.
@@ -413,26 +479,22 @@ const scenario: Scenario = {
 			{
 				name: 'round the arm and the rover',
 				seconds: 15,
-				// Clockwise round the arm, close, to its name plate; then, the
-				// centre sliding over to the rover, on round the rover to its
-				// east side, looking west over it.
+				// Out from the name plate, turning level, on round the arm; then,
+				// the centre sliding over to the rover, round the rover to its east
+				// side, looking west over it.
 				move: keyed(
 					rover,
 					[
-						// Over the arm, nearly level, to the hills and the crater wall
-						// through the gap between them, then down onto the arm.
+						[0, ON_PLATE],
+						[0.08, { ...ON_PLATE, distanceKm: 0.00045 }],
+						[0.27, OFF_PLATE],
 						[
-							0,
-							{ ...ARM, lookUpKm: 0.001165, distanceKm: 0.002138, azimuth: 81.8, elevation: 11.9 }
+							0.379,
+							{ ...ARM, lookUpKm: 0.0012, distanceKm: 0.0026, azimuth: 262, elevation: 8, roll: 0 }
 						],
-						[0.037, { ...ARM, lookUpKm: 0.0011, distanceKm: 0.0022, azimuth: 95, elevation: 14 }],
-						[0.184, { ...ARM, distanceKm: 0.0024, azimuth: 160, elevation: 22 }],
-						[0.297, { ...ARM, distanceKm: 0.0024, azimuth: 220, elevation: 12 }],
-						[0.388, { ...ARM, distanceKm: 0.0024, azimuth: PLATE_AZIMUTH, elevation: 10 }],
-						[0.479, { ...ARM, distanceKm: 0.0026, azimuth: 262, elevation: 11 }],
-						[0.615, { ...ON_ROVER, distanceKm: 0.0055, azimuth: 290, elevation: 14 }],
-						[0.807, { ...ON_ROVER, distanceKm: 0.009, azimuth: 380, elevation: 20 }],
-						[1, { ...roverEnd, ...ON_ROVER, azimuth: 455 }]
+						[0.541, { ...ON_ROVER, distanceKm: 0.0055, azimuth: 290, elevation: 14, roll: 0 }],
+						[0.77, { ...ON_ROVER, distanceKm: 0.009, azimuth: 380, elevation: 20, roll: 0 }],
+						[1, { ...roverEnd, ...ON_ROVER, azimuth: 455, roll: 0 }]
 					],
 					{ logKeys: ['distanceKm'] }
 				)
@@ -455,15 +517,21 @@ const scenario: Scenario = {
 				seconds: CANYON_SECONDS * CANYON_PART,
 				move: (t, sky) => canyon(t * CANYON_PART, sky)
 			},
-			{ name: 'up to phobos', seconds: 6, move: climb },
+			{ name: 'up to phobos', seconds: CLIMB_SECONDS, move: climb },
 			{
 				name: 'round phobos',
 				seconds: 10,
-				move: keyed(aroundPhobos, [
-					[0, { angle: 0, distanceKm: 160, aim: 0 }],
-					[0.55, { angle: 100, distanceKm: 150, aim: 0.15 }],
-					[1, { angle: 168, distanceKm: 140, aim: 1 }]
-				])
+				// Close round its night side to its sunlit one, then back enough
+				// for Mars to show round it.
+				move: keyed(
+					aroundPhobos,
+					[
+						[0, { angle: 0, distanceKm: PHOBOS_KM, aim: 0 }],
+						[0.55, { angle: 100, distanceKm: PHOBOS_KM + 4, aim: 0.15 }],
+						[1, { angle: 168, distanceKm: 100, aim: 1 }]
+					],
+					{ logKeys: ['distanceKm'] }
+				)
 			},
 			{
 				name: 'away from mars',
@@ -576,11 +644,9 @@ const scenario: Scenario = {
 		const nhEnd = shoulder({ backKm: 0.022, upKm: 0.006, sideKm: 0.004 });
 
 		// Out: straight back from the craft until the whole solar system is in
-		// view, then round the Sun until the Milky Way lies level with the
-		// Galactic north up, then out along the plane through the Taurus
-		// clouds and up out of it, looking at the Galactic centre.
+		// view, then round the Sun until the Milky Way lies level, then out of
+		// the Galaxy.
 		const BACK_AU = 150;
-		const level = overSolarSystem({ l: 186, b: 0, au: 320, up: 1 });
 		// From where the way out ends, read once New Horizons is in.
 		const roundTheSun = (sky: Sky): Move => {
 			const outward = galacticOf(sub(sky.centre(NEW_HORIZONS), sky.centre(SUN_ID)));
@@ -594,14 +660,6 @@ const scenario: Scenario = {
 			);
 		};
 		let round: Move | null = null;
-		// Backing away from the Sun on the line through the Taurus clouds'
-		// core, 140 pc off, still looking at the Sun and the Galactic centre.
-		const behind = (pc: number) =>
-			galactic({
-				eye: galacticPoint(TAURUS.l, TAURUS.b, pc),
-				look: galacticPoint(TAURUS.l, TAURUS.b, pc - 60)
-			});
-		const outside = galactic({ eye: [-9, 0, 14], look: [8.2, 0, 0] });
 		legs.push(
 			{
 				name: 'zoom out',
@@ -613,18 +671,7 @@ const scenario: Scenario = {
 				seconds: 11,
 				move: (t, sky) => (round ??= roundTheSun(sky))(t, sky)
 			},
-			{
-				name: 'along the plane',
-				seconds: 8,
-				move: travel(level, behind(95), { eased: false, rho: 1.1 })
-			},
-			{
-				name: 'out through taurus',
-				seconds: 19,
-				// Through the cloud and up out of the plane in one move: it rests
-				// only at the very end.
-				move: travel(behind(95), outside, { rho: 1.2, eased: [0, 1] })
-			}
+			...outOfTheGalaxy()
 		);
 
 		const tour = chain(legs, 2);
@@ -685,8 +732,7 @@ const scenario: Scenario = {
 				r0: CANYON_RATE,
 				r1: CANYON_RATE
 			},
-			// The climb catches up the canyon left out: Phobos is over Ius, and
-			// Ius at sunset, by the time the camera is round it.
+			// The climb keeps the canyon's pace, slowing to the round's.
 			{
 				x0: phobosStart,
 				x1: roundStart,
