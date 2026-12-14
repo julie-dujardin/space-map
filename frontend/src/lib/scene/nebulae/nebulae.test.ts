@@ -20,8 +20,6 @@ import type { ShapeLayer, ShapedNebula } from './shapes';
 import type { NebulaNode, NebulaTree } from './tree';
 
 const VIEW_PX = 1000;
-/** The class code of an H II region in the trees' metadata. */
-const H_II = 6;
 
 interface Row {
 	towards: [number, number, number];
@@ -68,21 +66,13 @@ function layer(
 		3,
 		'0123456789abcdef',
 		rows.length,
-		[
-			...Object.entries(columns).map(([name, values]) => ({
-				name,
-				type: 'float32' as const,
-				values
-			})),
-			{ name: 'class', type: 'uint8' as const, values: rows.map(() => H_II) }
-		],
+		Object.entries(columns).map(([name, values]) => ({ name, type: 'float32', values })),
 		new Uint8Array(80)
 	);
 	const tree = {
 		name: 'mw/nebula',
 		update: vi.fn(),
 		loaded: () => ({ epoch: 1, nodes: [node] }),
-		classCodes: () => new Set([8, 9]),
 		id: vi.fn(async (_name: string, row: number) => 100 + row)
 	} as unknown as NebulaTree;
 	const node: NebulaNode = {

@@ -7,13 +7,11 @@
  * A nebula with a render brightness draws a sprite; the export gives one only
  * where a measured flux is corrected for extinction. The glow draws the rest
  * already, or nothing does. A nebula with a 3D shape hands its sprite over to
- * the shape as the camera nears it, once the shape draws. Every nebula with a
- * size takes a label once its ellipse is a few pixels across, also when it is
- * the focus, and a click where no star takes it. A cloud, dark or molecular,
- * takes its label only as the focus: thousands of them are named by catalogue
- * number alone. A nebula that draws light
- * takes its label under the ellipse once the ellipse is taller than it, off
- * its brightest part.
+ * the shape as the camera nears it, once the shape draws. A nebula with a size
+ * takes a click where no star takes it, and a label only as the focus, once
+ * its ellipse is a few pixels across: most are named by catalogue number
+ * alone. A nebula that draws light takes its label under the ellipse once the
+ * ellipse is taller than it, off its brightest part.
  *
  * Sprites and shapes draw only through a glow that draws them, so with none no
  * shape loads. Their colour follows the mode of the map's pill, which shows
@@ -51,12 +49,8 @@ import { inEachColour, type NebulaColour } from './colour';
 import { shapeShows, spriteShows, type SeenView } from './seen';
 import '#lib/scene/label/label.css';
 
-/** The classes whose rows take a label only as the focus. */
-const FOCUS_LABEL_CLASSES = ['dark_nebula', 'molecular_cloud'];
 /** A label shows once the catalogue's ellipse is this wide on screen. */
 const LABEL_MIN_PX = 8;
-/** The largest ellipses on screen that may take a label. */
-const MAX_LABELS = 40;
 /** The text box of an 11px label. */
 const LABEL_HALF_HEIGHT_PX = 7;
 /** Between an ellipse's lower edge and the label under it. */
@@ -85,8 +79,6 @@ interface Rows {
 	handover: Float64Array;
 	/** Past this distance it neither shows nor takes a click. */
 	range: Float64Array;
-	/** 1 where it takes a label only as the focus. */
-	focusLabel: Uint8Array;
 }
 
 /** A row as the camera sees it. */
@@ -125,8 +117,7 @@ const NO_ROWS: Rows = {
 	sigma: new Float64Array(0),
 	light: new Float64Array(0),
 	handover: new Float64Array(0),
-	range: new Float64Array(0),
-	focusLabel: new Uint8Array(0)
+	range: new Float64Array(0)
 };
 
 const ZERO_AXES: readonly number[] = new Array(9).fill(0);
@@ -315,8 +306,7 @@ export class NebulaLayer {
 			sigma: new Float64Array(n),
 			light: new Float64Array(n),
 			handover: new Float64Array(n),
-			range: new Float64Array(n),
-			focusLabel: new Uint8Array(n)
+			range: new Float64Array(n)
 		};
 		const at: number[] = [];
 		const axes: number[] = [];
@@ -324,9 +314,7 @@ export class NebulaLayer {
 		const handover: number[] = [];
 		const shaped: ShapedNebula[] = [];
 		let i = 0;
-		for (const [k, { tree, container, origin, pcPerUnit, ids }] of nodes.entries()) {
-			const classes = container.uint8('class');
-			const focusOnly = tree.classCodes(FOCUS_LABEL_CLASSES);
+		for (const [k, { container, origin, pcPerUnit, ids }] of nodes.entries()) {
 			const [x, y, z, size, minor, angle, mag, range] = [
 				'x',
 				'y',
@@ -350,7 +338,6 @@ export class NebulaLayer {
 				const shape = nebulaAxes(place, size[r] * u, minor[r] * u, angle[r]);
 				rows.node[i] = k;
 				rows.row[i] = r;
-				rows.focusLabel[i] = focusOnly.has(classes[r]) ? 1 : 0;
 				rows.range[i] = range[r] * u * PC_SCENE;
 				treeToScene(place[0], place[1], place[2], _a).toArray(rows.at, 3 * i);
 				const sprite = shape ? [...shape.a, ...shape.b, ...shape.c] : ZERO_AXES;
@@ -507,7 +494,7 @@ export class NebulaLayer {
 	): void {
 		this.group.visible = share >= LABEL_MIN_SHARE;
 		const width = viewportH * camera.aspect;
-		const wanted = this.group.visible ? this.labelled : [];
+		const wanted = this.group.visible && focusId ? this.labelled : [];
 		const kept = new Map<string, NebulaLabel>();
 		const boxes: LabelBox[] = [];
 		const order: NebulaLabel[] = [];
@@ -517,13 +504,12 @@ export class NebulaLayer {
 		const pointerEvents = selectable && share >= LABEL_CLICK_SHARE ? '' : 'none';
 		const { rows } = this;
 		for (const seen of wanted) {
-			if (kept.size >= MAX_LABELS) break;
 			const node = rows.nodes[rows.node[seen.index]];
 			const row = rows.row[seen.index];
-			const name = node.ids?.name.get(row);
 			const id = node.ids?.id[row];
-			if (!name || !id) continue;
-			if (rows.focusLabel[seen.index] && extrasolarObjectId(id) !== focusId) continue;
+			if (!id || extrasolarObjectId(id) !== focusId) continue;
+			const name = node.ids?.name.get(row);
+			if (!name) continue;
 			const key = `${node.tree.name}/${node.name}:${row}`;
 			const label = this.labels.get(key) ?? this.makeLabel(name, id);
 			kept.set(key, label);
