@@ -71,6 +71,13 @@ const CDP = process.env.SM_CDP ?? 'http://127.0.0.1:9222';
 const fps = Number(opt.fps);
 const [width, height] = opt.size.split('x').map(Number);
 const scale = Number(opt.scale);
+// The page is sized in whole CSS pixels: a scale that does not divide the
+// frame would hand ffmpeg frames a pixel off, or of odd width.
+const fits = (n) => Math.abs(n / scale - Math.round(n / scale)) < 1e-6;
+if (!(scale > 0) || !fits(width) || !fits(height)) {
+	console.error(`--scale ${opt.scale} does not divide --size ${opt.size}`);
+	process.exit(2);
+}
 const every = Number(opt.every);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

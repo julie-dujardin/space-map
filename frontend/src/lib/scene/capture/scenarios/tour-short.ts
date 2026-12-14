@@ -4,9 +4,9 @@
  * through the solar system into the Galactic plane and out of the Milky Way.
  */
 
-import { SUN_ID } from '$lib/constants';
-import { kmToScene, sceneToKm } from '$lib/math/units';
-import type { MapLayerId } from '$lib/scene/layers';
+import { SUN_ID } from '#lib/constants.ts';
+import { kmToScene, sceneToKm } from '#lib/math/units.ts';
+import type { MapLayerId } from '#lib/scene/layers.ts';
 import { daysOver, pieceClock } from '../clock';
 import { keyed, travel } from '../moves';
 import {
