@@ -4,8 +4,11 @@ import argparse
 import fcntl
 import json
 import logging
+import multiprocessing
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from space_map_data.download.providers.images.earth_water import SURFACE_WATER_URL
@@ -21,6 +24,9 @@ log = logging.getLogger(__name__)
 # Smaller blocks leave space for reprojection and the separate water alpha.
 _BLOCK_LEVELS = 3
 _BLOCK_WORKERS = 2
+# Quarters built at once, one process each: a process's block workers share
+# one GIL.
+_QUARTER_WORKERS = 2
 
 
 def prerequisites() -> tuple[dict, list[str]]:
@@ -94,10 +100,81 @@ def _describe_sources(info: dict, alpha: tiles.Layer, source: str) -> dict:
     }
 
 
-def build(output: Path, level: int, metadata: dict) -> None:
+def _frame(output: Path, index: int) -> Path:
+    return output / f"{index + 1:02d}"
+
+
+def _build_quarter(
+    output: Path, level: int, version: str, block_workers: int, index: int
+) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
+    """Build one quarter's map and caps; return their stats."""
     surfaces = SOURCES_TEXTURES_DIR / "surfaces"
-    specular = SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif"
     cache = CACHE_DIR / "earth-sentinel2"
+    indexes = tuple(
+        SentinelIndex(
+            indexed_rasters(
+                surfaces / "sentinel2-mosaics" / quarter,
+                cache / "raster-index" / f"{quarter}.json",
+            )
+        )
+        for quarter in QUARTERS
+    )
+    land = LandMask(SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif")
+    alpha = _water_alpha(land)
+    quarter = QUARTERS[index]
+    source = QuarterlyEarth(
+        tuple(indexes[(index + offset) % 4] for offset in (0, -1, 1, 2)),
+        Bathymetry(surfaces / "etopo-2022", cache / "etopo-ocean-masks.npy"),
+        land,
+        AntarcticFill(surfaces),
+        (
+            IceField.from_quarter(surfaces / "sea-ice" / "north", quarter),
+            IceField.from_quarter(surfaces / "sea-ice" / "south", quarter),
+        ),
+    )
+    folder = _frame(output, index)
+    frame = tiles.PyramidBuilder(
+        quarter,
+        [],
+        folder,
+        level,
+        checkpoint=version,
+        alpha=alpha,
+        ocean=OCEAN,
+        base=source,
+        block_levels=_BLOCK_LEVELS,
+        block_workers=block_workers,
+    ).build()
+    caps = tiles.PyramidStats.empty(level)
+    if level >= tiles.CapBuilder.min_level:
+        for name, north in tiles.CAP_FOLDERS.items():
+            caps.add(
+                tiles.CapBuilder(
+                    f"{quarter} {name}",
+                    north,
+                    [],
+                    folder / name,
+                    level,
+                    checkpoint=version,
+                    alpha=alpha,
+                    ocean=OCEAN,
+                    base=source,
+                    block_levels=_BLOCK_LEVELS,
+                    block_workers=block_workers,
+                ).build()
+            )
+    source.release()
+    return frame, caps
+
+
+def build(
+    output: Path,
+    level: int,
+    metadata: dict,
+    quarter_workers: int = _QUARTER_WORKERS,
+    block_workers: int = _BLOCK_WORKERS,
+) -> None:
+    specular = SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif"
     version = tiles.signature_version(
         {
             "recipe": 3,
@@ -127,69 +204,21 @@ def build(output: Path, level: int, metadata: dict) -> None:
         )
     signature.write_text(version)
 
-    indexes = tuple(
-        SentinelIndex(
-            indexed_rasters(
-                surfaces / "sentinel2-mosaics" / quarter,
-                cache / "raster-index" / f"{quarter}.json",
+    # Forked children share the lock: no new run starts while one survives.
+    with ProcessPoolExecutor(
+        quarter_workers, mp_context=multiprocessing.get_context("fork")
+    ) as pool:
+        built = list(
+            pool.map(
+                partial(_build_quarter, output, level, version, block_workers),
+                range(len(QUARTERS)),
             )
         )
-        for quarter in QUARTERS
-    )
-    bathymetry = Bathymetry(surfaces / "etopo-2022", cache / "etopo-ocean-masks.npy")
-    land = LandMask(specular)
-    antarctica = AntarcticFill(surfaces)
-    alpha = _water_alpha(land)
     combined = tiles.PyramidStats.empty(level)
     polar = tiles.PyramidStats.empty(level)
-    parts = []
-    for index, quarter in enumerate(QUARTERS):
-        order = tuple(indexes[(index + offset) % 4] for offset in (0, -1, 1, 2))
-        source = QuarterlyEarth(
-            order,
-            bathymetry,
-            land,
-            antarctica,
-            (
-                IceField.from_quarter(surfaces / "sea-ice" / "north", quarter),
-                IceField.from_quarter(surfaces / "sea-ice" / "south", quarter),
-            ),
-        )
-        folder = output / f"{index + 1:02d}"
-        combined.add(
-            tiles.PyramidBuilder(
-                quarter,
-                [],
-                folder,
-                level,
-                checkpoint=version,
-                alpha=alpha,
-                ocean=OCEAN,
-                base=source,
-                block_levels=_BLOCK_LEVELS,
-                block_workers=_BLOCK_WORKERS,
-            ).build()
-        )
-        parts.append(folder)
-        if level >= tiles.CapBuilder.min_level:
-            for name, north in tiles.CAP_FOLDERS.items():
-                polar.add(
-                    tiles.CapBuilder(
-                        f"{quarter} {name}",
-                        north,
-                        [],
-                        folder / name,
-                        level,
-                        checkpoint=version,
-                        alpha=alpha,
-                        ocean=OCEAN,
-                        base=source,
-                        block_levels=_BLOCK_LEVELS,
-                        block_workers=_BLOCK_WORKERS,
-                    ).build()
-                )
-                parts.append(folder / name)
-        source.release()
+    for frame, caps in built:
+        combined.add(frame)
+        polar.add(caps)
 
     info = {
         "id": "naif-399",
@@ -214,10 +243,15 @@ def build(output: Path, level: int, metadata: dict) -> None:
     }
     _write_descriptor(
         descriptor,
-        _describe_sources(info, alpha, metadata["water-mask"]["source_url"]),
+        _describe_sources(
+            info, _water_alpha(LandMask(specular)), metadata["water-mask"]["source_url"]
+        ),
     )
-    for folder in parts:
+    for index in range(len(QUARTERS)):
+        folder = _frame(output, index)
         tiles.clear_state(folder)
+        for name in tiles.CAP_FOLDERS:
+            tiles.clear_state(folder / name)
     log.info("Built the level %d Earth pyramid in %s", level, output)
 
 
@@ -226,6 +260,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-level", type=int, choices=range(10), default=9)
     parser.add_argument("--wait-for-sources", action="store_true")
+    parser.add_argument("--quarter-workers", type=int, default=_QUARTER_WORKERS)
+    parser.add_argument("--block-workers", type=int, default=_BLOCK_WORKERS)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -246,7 +282,13 @@ def main() -> None:
                 log.info("Waiting for source data: %s", ", ".join(pending))
             previous = pending
             time.sleep(60)
-        build(args.output, args.max_level, metadata)
+        build(
+            args.output,
+            args.max_level,
+            metadata,
+            args.quarter_workers,
+            args.block_workers,
+        )
 
 
 if __name__ == "__main__":
