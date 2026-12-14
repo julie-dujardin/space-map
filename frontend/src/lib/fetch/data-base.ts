@@ -17,15 +17,16 @@ export function tilesBase(): string {
 	return host().tilesUrl;
 }
 
-/** Folder of a pyramid on the tile host. */
-export function tileRoot(tiles: { id: string }): string {
-	return `${tilesBase()}/v1/tiles/${tiles.id}/`;
+/** Folder of a pyramid on the tile host, or of one frame of it: `frame` is
+ *  from 1, the frames dividing the year into equal parts from January. */
+export function tileRoot(tiles: { id: string }, frame?: number): string {
+	const folder = frame === undefined ? '' : `${String(frame).padStart(2, '0')}/`;
+	return `${tilesBase()}/v1/tiles/${tiles.id}/${folder}`;
 }
 
 /**
  * URL of one tile of a pyramid. The pyramid's own version rides along, so a
- * rebuilt pyramid is never served from cache. `frame` is the 1-based month of
- * a monthly map.
+ * rebuilt pyramid is never served from cache.
  */
 export function tileUrl(
 	tiles: { id: string; version: string },
@@ -35,8 +36,7 @@ export function tileUrl(
 	y: number,
 	frame?: number
 ): string {
-	const month = frame === undefined ? '' : `${String(frame).padStart(2, '0')}/`;
-	return `${tileRoot(tiles)}${month}${tilePath(cap, level, x, y)}?v=${tiles.version}`;
+	return `${tileRoot(tiles, frame)}${tilePath(cap, level, x, y)}?v=${tiles.version}`;
 }
 
 /**

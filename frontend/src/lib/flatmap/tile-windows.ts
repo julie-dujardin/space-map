@@ -6,14 +6,17 @@
  * shows a fraction of it. For a map that the reader can move, the shared
  * store keeps the decoded tiles that fit its budget, so a pan near the last
  * frame does not decode them again.
+ *
+ * A sparse pyramid's ocean colour stands in for each tile it leaves out.
  */
 
 import { tileUrl } from '#lib/fetch/data-base.ts';
 import { CHART_FOLDER, type Chart, tileVersion } from '#lib/scene/lod/tile-window.ts';
-import type { TilesBlock } from '#lib/scene/types.ts';
+import { tilePresence } from '#lib/scene/lod/tile-presence.ts';
+import type { TilePatch, TilesBlock } from '#lib/scene/types.ts';
 import type { DetailCanvas, DetailRaster } from './raster';
 import { acquireBitmap, releaseBitmap } from './texture-cache';
-import { covers, windowTiles, type WindowSpec } from './tile-plan';
+import { covers, windowTiles, type WindowSpec, type WindowTile } from './tile-plan';
 
 /** Failed fetches in a row before the tile host is given up. */
 const MAX_FAILURES = 4;
@@ -26,7 +29,7 @@ export type WindowKind = 'canvas' | 'pixels';
 
 interface HeldWindow extends WindowSpec {
 	tileSize: number;
-	/** Month of a monthly map. */
+	/** Frame of a map with frames, from 1. */
 	frame: number | undefined;
 	/** The canvas of a window that is drawn. */
 	ctx?: CanvasRenderingContext2D;
@@ -40,6 +43,26 @@ interface HeldWindow extends WindowSpec {
 }
 
 let scratch: CanvasRenderingContext2D | null = null;
+
+/** Paint the part of a tile that is inside a window with one opaque colour. */
+function fillTile(win: HeldWindow, colour: [number, number, number], dx: number, dy: number): void {
+	if (win.ctx) {
+		win.ctx.fillStyle = `rgb(${colour.join(' ')})`;
+		win.ctx.fillRect(dx, dy, win.tileSize, win.tileSize);
+		return;
+	}
+	const x0 = Math.max(dx, 0);
+	const y0 = Math.max(dy, 0);
+	const x1 = Math.min(dx + win.tileSize, win.width);
+	const y1 = Math.min(dy + win.tileSize, win.height);
+	if (x1 <= x0 || y1 <= y0 || !win.data) return;
+	const pixel = [...colour, 255];
+	const first = (y0 * win.width + x0) * 4;
+	const row = (x1 - x0) * 4;
+	for (let i = 0; i < row; i += 4) win.data.set(pixel, first + i);
+	for (let y = y0 + 1; y < y1; y++)
+		win.data.copyWithin((y * win.width + x0) * 4, first, first + row);
+}
 
 /** Copy the part of a tile that is inside a window into its pixels. */
 function copyTile(win: HeldWindow, tile: ImageBitmap, dx: number, dy: number): void {
@@ -162,21 +185,32 @@ export class LayerTiles {
 			const url = tileUrl(pyramid, tile.cap, tile.level, tile.x, tile.y, frame);
 			if (this.failed.has(url)) continue;
 			win.pending++;
-			void this.load(win, url, tile.dx, tile.dy);
+			void this.load(win, chart, tile, url);
 		}
 		return win;
 	}
 
-	private async load(win: HeldWindow, url: string, dx: number, dy: number): Promise<void> {
+	private async load(
+		win: HeldWindow,
+		chart: Chart,
+		tile: WindowTile<TilePatch>,
+		url: string
+	): Promise<void> {
+		const { dx, dy } = tile;
 		try {
-			// Every tile: the tiles of a pyramid can hold alpha before the export says so.
-			const held = await acquireBitmap(url, null, true);
-			if (held) {
-				try {
-					if (win.ctx && !win.dropped) win.ctx.drawImage(held.bitmap, dx, dy);
-					else if (!win.dropped) copyTile(win, held.bitmap, dx, dy);
-				} finally {
-					releaseBitmap(held.key, this.moves());
+			const presence = await tilePresence(this.block, chart, win.frame).promise;
+			if (this.block.ocean && !presence.has(tile.level, tile.x, tile.y)) {
+				if (!win.dropped) fillTile(win, this.block.ocean, dx, dy);
+			} else {
+				// Every tile: the tiles of a pyramid can hold alpha before the export says so.
+				const held = await acquireBitmap(url, null, true);
+				if (held) {
+					try {
+						if (win.ctx && !win.dropped) win.ctx.drawImage(held.bitmap, dx, dy);
+						else if (!win.dropped) copyTile(win, held.bitmap, dx, dy);
+					} finally {
+						releaseBitmap(held.key, this.moves());
+					}
 				}
 			}
 			this.failures = 0;

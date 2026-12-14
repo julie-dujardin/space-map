@@ -68,10 +68,14 @@ export interface TilesBlock extends CreditFields {
 	/** Cache token of this build of the pyramid. */
 	version: string;
 	patches?: TilePatch[];
-	/** Monthly maps only: one pyramid per month. */
+	/** Maps with frames only: one pyramid per frame, the frames dividing the
+	 *  year into equal parts from January. */
 	frames?: number;
 	/** The layer that the alpha of the tiles holds. Without it, alpha is opaque. */
 	alpha?: 'specular';
+	/** Sparse pyramids only: the sRGB colour of the open water whose tiles it
+	 *  leaves out (see `tile-presence.ts`). */
+	ocean?: [number, number, number];
 	/** Height pyramids only: `km = bias_km + scale_km · value / 65535`. */
 	scale_km?: number;
 	bias_km?: number;

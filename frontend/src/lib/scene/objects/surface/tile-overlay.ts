@@ -31,6 +31,7 @@ import {
 	updateChain
 } from './tile-chain';
 import { nightInView } from './night-lights';
+import { textureFrameForJd } from '../body/textures';
 import { probeTileAlpha, tileAlphaKept } from './tile-alpha';
 
 /**
@@ -46,6 +47,9 @@ import { probeTileAlpha, tileAlphaKept } from './tile-alpha';
  * A colour pyramid with `alpha: 'specular'` holds the water mask in the alpha
  * of its tiles. The shader then gives that mask to the specular patch in place
  * of the whole-globe mask, where the tiles cover the fragment.
+ *
+ * The frames of a pyramid need not be those of the tiers: each picks its own
+ * for the date.
  */
 
 /** One chain of tile windows hooked into a material's shader. */
@@ -269,7 +273,7 @@ export function tilesServe(bo: BodyObjects): boolean {
  * Per-frame: keep `bo`'s tile windows on the ground under the camera, at the
  * levels the screen needs. `projScale` is in device pixels. `drawable` is
  * false where the surface map must not be touched (hidden, replaced by a
- * host's picture).
+ * host's picture). `jd` picks the frame of a map with frames.
  */
 export function updateTileOverlay(
 	bo: BodyObjects,
@@ -277,13 +281,14 @@ export function updateTileOverlay(
 	renderer: WebGLRenderer,
 	projScale: number,
 	drawable: boolean,
+	jd: number,
 	invalidate: () => void
 ): void {
 	const mesh = bo.mesh;
 	const material = mesh?.material as MeshStandardMaterial | undefined;
 	// A shape model takes the sphere's maps and no windows.
 	const over = mesh && material && !bo.model ? pointUnderCamera(mesh, camera) : undefined;
-	updateColour(bo, material, over, drawable, renderer, projScale, invalidate);
+	updateColour(bo, material, over, drawable, renderer, projScale, jd, invalidate);
 	updateEmissive(bo, camera, material, over, renderer, projScale, invalidate);
 }
 
@@ -294,6 +299,7 @@ function updateColour(
 	drawable: boolean,
 	renderer: WebGLRenderer,
 	projScale: number,
+	jd: number,
 	invalidate: () => void
 ): void {
 	const tiles = bo.surfaceTiles;
@@ -323,7 +329,7 @@ function updateColour(
 		over,
 		bo.radiusScene,
 		horizonOf(bo),
-		tiles.frames ? bo.textureFrame : undefined,
+		textureFrameForJd(jd, tiles.frames),
 		renderer,
 		invalidate
 	);

@@ -122,6 +122,7 @@ export function updateTextureLOD(
 			renderer,
 			devicePx,
 			settings.showSurfaceTexture && !bo.appearance?.surfaceOwned,
+			jd,
 			invalidate
 		);
 		updateReliefTiles(bo, camera, renderer, devicePx, invalidate);

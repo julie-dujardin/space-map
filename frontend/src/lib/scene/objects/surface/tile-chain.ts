@@ -3,12 +3,14 @@ import {
 	Box3,
 	type ColorSpace,
 	DataArrayTexture,
+	DataTexture,
 	LinearFilter,
 	LinearMipmapLinearFilter,
 	Matrix4,
 	type Object3D,
 	type PerspectiveCamera,
 	FloatType,
+	RGBAFormat,
 	RedFormat,
 	RepeatWrapping,
 	type Texture,
@@ -17,6 +19,7 @@ import {
 	Vector2,
 	Vector3,
 	Vector4,
+	SRGBColorSpace,
 	type WebGLRenderer
 } from 'three';
 import { tileUrl } from '#lib/fetch/data-base.ts';
@@ -43,6 +46,7 @@ import {
 	windowChain,
 	windowHome
 } from '#lib/scene/lod/tile-window.ts';
+import { type PresenceLoad, tilePresence } from '#lib/scene/lod/tile-presence.ts';
 import type { TilesBlock } from '#lib/scene/types.ts';
 import { MAX_ANISOTROPY } from './anisotropy';
 
@@ -63,6 +67,9 @@ import { MAX_ANISOTROPY } from './anisotropy';
  * window still reaches the patch. Those levels have tiles on the ground of the
  * patch only, so the chain's last windows stay on the pyramid's own levels,
  * for the ground around it.
+ *
+ * A sparse pyramid has no tiles of open ocean: its slots there take the
+ * pyramid's ocean colour, as open water, once its list of tiles is in.
  */
 
 /** Windows a chain can hold. A device holds as many as its tier allows. */
@@ -130,6 +137,8 @@ interface WindowStore {
 	windows: TileWindow[];
 	free: number[];
 	tileSize: number;
+	/** A tile of a sparse pyramid's ocean, made at its first use. */
+	ocean?: DataTexture;
 }
 
 export interface TileChain {
@@ -446,12 +455,25 @@ function patchOf(tiles: TilesBlock, win: TileWindow, tile: { x: number; y: numbe
 	return patchOfTile(tiles.patches, win.chart, win.level, tile.x, tile.y);
 }
 
-/** Whether the tile of a slot exists at all. */
-function exists(tiles: TilesBlock, win: TileWindow, slot: number): boolean {
-	if (!win.placement) return false;
+/** The list of tiles that a window's chart and frame have. */
+function presenceOf(tiles: TilesBlock, win: TileWindow): PresenceLoad {
+	return tilePresence(tiles, win.chart, win.frame);
+}
+
+/** What fills a slot: its tile, the ocean of a sparse pyramid, or nothing.
+ *  Undefined while the list of tiles loads. */
+function slotHolds(
+	tiles: TilesBlock,
+	win: TileWindow,
+	presence: PresenceLoad,
+	slot: number
+): 'tile' | 'ocean' | 'none' | undefined {
+	if (!win.placement) return 'none';
 	const tile = slotTile(win.placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
-	if (!onChart(win.chart, win.level, tile.x, tile.y)) return false;
-	return win.level <= tiles.max_level || patchOf(tiles, win, tile) !== undefined;
+	if (!onChart(win.chart, win.level, tile.x, tile.y)) return 'none';
+	if (win.level > tiles.max_level) return patchOf(tiles, win, tile) ? 'tile' : 'none';
+	if (!presence.settled) return undefined;
+	return presence.settled.has(win.level, tile.x, tile.y) ? 'tile' : 'ocean';
 }
 
 /** Whether every tile of the window is in, or will not come. */
@@ -461,13 +483,37 @@ function settled(
 	tiles: TilesBlock,
 	win: TileWindow
 ): boolean {
+	const presence = presenceOf(tiles, win);
+	if (presence.settled === null) return true;
 	for (let slot = 0; slot < SLOTS; slot++) {
 		const key = win.wanted[slot];
 		if (!key) return false;
 		if (isLoaded(store, win.layer, slot) || chain.failed.has(key)) continue;
-		if (exists(tiles, win, slot)) return false;
+		if (slotHolds(tiles, win, presence, slot) !== 'none') return false;
 	}
 	return true;
+}
+
+/** Put the ocean colour of a sparse pyramid in a slot, as open water. */
+function fillOcean(
+	store: WindowStore,
+	colour: [number, number, number],
+	win: TileWindow,
+	slot: number,
+	renderer: WebGLRenderer
+): void {
+	if (!store.ocean) {
+		const size = store.tileSize;
+		const data = new Uint8Array(size * size * 4);
+		new Uint32Array(data.buffer).fill(new Uint32Array(new Uint8Array([...colour, 255]).buffer)[0]);
+		store.ocean = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+		store.ocean.colorSpace = SRGBColorSpace;
+	}
+	const sx = slot % WINDOW_TILES;
+	const sy = Math.floor(slot / WINDOW_TILES);
+	copyAt.set(sx * store.tileSize, (WINDOW_TILES - 1 - sy) * store.tileSize, win.layer);
+	renderer.copyTextureToTexture(store.ocean, store.texture, null, copyAt);
+	setLoaded(store, win.layer, slot, true);
 }
 
 const queue: { slot: number; far: number }[] = [];
@@ -486,6 +532,13 @@ function pump(
 ): void {
 	const placement = win.placement;
 	if (!placement) return;
+	const presence = presenceOf(tiles, win);
+	// Without its list, the host's 404s for the ocean would end the chain anyway.
+	if (presence.settled === null) {
+		chain.dead = true;
+		return;
+	}
+	if (presence.settled === undefined) void presence.promise.then(invalidate, invalidate);
 	const columns = chartColumns(win.chart, win.level);
 	const cx = x * columns;
 	const cy = y * chartRows(win.chart, win.level);
@@ -494,7 +547,13 @@ function pump(
 	for (let slot = 0; slot < SLOTS; slot++) {
 		const key = win.wanted[slot];
 		if (!key || win.pending.has(slot) || chain.failed.has(key)) continue;
-		if (isLoaded(store, win.layer, slot) || !exists(tiles, win, slot)) continue;
+		if (isLoaded(store, win.layer, slot)) continue;
+		const holds = slotHolds(tiles, win, presence, slot);
+		if (holds === 'ocean' && tiles.ocean) {
+			fillOcean(store, tiles.ocean, win, slot, renderer);
+			invalidate();
+		}
+		if (holds !== 'tile') continue;
 		const tile = slotTile(placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
 		let dx = tile.x + 0.5 - cx;
 		if (win.chart === MAP) dx -= columns * Math.round(dx / columns);
@@ -561,6 +620,7 @@ export function disposeChain(chain: TileChain): void {
 	for (const win of store.windows) for (const { abort } of win.pending.values()) abort.abort();
 	store.texture.dispose();
 	store.mask.dispose();
+	store.ocean?.dispose();
 	chain.store = undefined;
 	chain.uniforms.map.value = null;
 	chain.uniforms.mask.value = null;
@@ -628,7 +688,7 @@ export function chainLength(tiles: TilesBlock, limit: number, deep = true): numb
  * `level` the level the screen needs there. Up to `count` windows are held,
  * and one layer more for a window that changes chart. `radius` is that of the
  * mesh, in its own frame, and `horizon` the cosine of the angle from `over`
- * to the horizon. `frame` is the month of a monthly map.
+ * to the horizon. `frame` is that of a map with frames, from 1.
  */
 export function updateChain(
 	chain: TileChain,
@@ -714,7 +774,7 @@ export function updateChain(
 			store.windows.push(win);
 		}
 		const point = chartPoint(link.chart, over.x, over.y, over.z);
-		// Also on a new month: the keys carry the frame, so every slot reloads.
+		// Also on a new frame: the keys carry it, so every slot reloads.
 		retarget(
 			store,
 			win,

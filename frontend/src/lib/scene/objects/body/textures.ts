@@ -56,13 +56,12 @@ function textureUrlFor(id: string, tier: string, frame: number | undefined): str
 }
 
 /**
- * Which frame of a multi-frame texture to show for `jd`. Only 12 (monthly)
- * is supported today, so the answer is just the UTC month.
+ * Which frame of a multi-frame texture to show for `jd`, from 1. The frames
+ * divide the year into equal parts from January: 12 are months, 4 quarters.
  */
 export function textureFrameForJd(jd: number, frames: number | undefined): number | undefined {
 	if (!frames || frames < 2) return undefined;
-	if (frames === 12) return jdToDate(jd).getUTCMonth() + 1;
-	return 1;
+	return Math.floor((jdToDate(jd).getUTCMonth() * frames) / 12) + 1;
 }
 
 /** Load a texture tier/frame and swap it onto the body's material, disposing the prior map. */
