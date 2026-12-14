@@ -1,7 +1,5 @@
 """Georeferenced raster windows used by the quarterly Earth compositor."""
 
-from __future__ import annotations
-
 import json
 import logging
 import os

@@ -1,7 +1,5 @@
 """Sentinel-2 quarterly albedo with shallow water and polar fills."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +22,10 @@ OCEAN = (24, 53, 78)
 _ICE = np.array([231, 243, 250], dtype=np.float32)
 _SAMPLE = 256
 _FEATHER = 8
+# Northern winter ice reaches below 40°N. The Bremen grids end near 31°N and
+# 39°S.
+_ICE_NORTH = 30
+_ICE_SOUTH = -50
 
 
 class AntarcticFill:
@@ -140,7 +142,7 @@ class QuarterlyEarth:
         base = rgba[:, 3] / 255.0 * keep
         ice = np.zeros(lon.shape, dtype=np.float32)
         for north, field in zip((True, False), self.ice):
-            region = lat >= 50 if north else lat <= -50
+            region = lat >= _ICE_NORTH if north else lat <= _ICE_SOUTH
             ice[region] = field.sample(lon[region], lat[region])
         icy = ice > 0
         if icy.any():

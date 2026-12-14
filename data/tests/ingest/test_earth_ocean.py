@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import numpy as np
 import tifffile
 
@@ -59,3 +61,32 @@ def test_quarterly_descriptor_supports_pyramid_export():
     assert len(pyramid["sources"]) == 1
     assert pyramid["sources"][0]["role"] == "base"
     assert descriptor["processed_at"]
+
+
+def test_quarterly_sea_ice_reaches_south_of_fifty_north():
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    class Water:
+        def land(self, lon, lat):
+            return np.zeros(lon.shape, dtype=bool)
+
+    class Nothing:
+        def fill(self, lon, lat, rgba):
+            pass
+
+    class Frozen:
+        def sample(self, lon, lat):
+            return np.ones(lon.shape, dtype=np.float32)
+
+    earth = earth_quarterly.QuarterlyEarth(
+        sentinel=(),
+        bathymetry=cast(Any, None),
+        land=cast(Any, Water()),
+        antarctica=cast(Any, Nothing()),
+        ice=cast(Any, (Frozen(), Frozen())),
+    )
+    lat = np.array([[45.0, 20.0, -45.0, -60.0]])
+    rgba = earth._sample(np.zeros_like(lat), lat, np.zeros_like(lat))
+
+    np.testing.assert_array_equal(rgba[0, :, 3], [255, 0, 0, 255])
+    np.testing.assert_array_equal(rgba[0, 0, :3], [231, 243, 250])

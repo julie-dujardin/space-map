@@ -100,7 +100,7 @@ def build(output: Path, level: int, metadata: dict) -> None:
     cache = CACHE_DIR / "earth-sentinel2"
     version = tiles.signature_version(
         {
-            "recipe": 1,
+            "recipe": 2,
             "sources": metadata,
             "level": level,
             "quarters": QUARTERS,
@@ -112,19 +112,12 @@ def build(output: Path, level: int, metadata: dict) -> None:
     )
     descriptor = output / "metadata.json"
     signature = output / ".earth-build"
-    if descriptor.is_file():
-        existing = json.loads(descriptor.read_text())
-        if existing.get("version") == version:
-            if "layers" not in existing or "processed_at" not in existing:
-                alpha = _water_alpha(LandMask(specular))
-                _write_descriptor(
-                    descriptor,
-                    _describe_sources(
-                        existing, alpha, metadata["water-mask"]["source_url"]
-                    ),
-                )
-            log.info("The %s pyramid is already built", output)
-            return
+    if (
+        descriptor.is_file()
+        and json.loads(descriptor.read_text()).get("version") == version
+    ):
+        log.info("The %s pyramid is already built", output)
+        return
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()) and (
         not signature.is_file() or signature.read_text() != version
@@ -203,9 +196,11 @@ def build(output: Path, level: int, metadata: dict) -> None:
         "source": "https://dataspace.copernicus.eu/",
         "organisation": "Copernicus Sentinel-2",
         "attribution": (
-            "Copernicus Sentinel-2 quarterly mosaics; NOAA NCEI ETOPO 2022; "
-            "USGS LIMA and MODIS Mosaic of Antarctica; University of Bremen AMSR2 "
-            "(Spreen, Kaleschke and Heygster 2008); OpenStreetMap and JRC Global Surface Water."
+            "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 "
+            "quarterly mosaics); NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic "
+            "of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and "
+            "Heygster 2008); © OpenStreetMap contributors (ODbL) and JRC Global "
+            "Surface Water."
         ),
         "type": "cylindrical_monthly",
         "version": version,
