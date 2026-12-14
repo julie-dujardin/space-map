@@ -18,6 +18,8 @@ import {
 } from './galaxy-sprite';
 import { SPRITE_FROM_PX, SPRITE_FULL_PX, type ShapeRows } from './galaxy-shape';
 import { NO_FLOOR, starUniforms } from './material';
+import { GALAXY_CARD_SHADERS } from './galaxy-card';
+import { setReversedDepth } from '#lib/scene/setup/depth-mode.ts';
 
 /** The light of a sprite summed over a grid of device pixels. */
 function summed(
@@ -228,5 +230,15 @@ describe('the sprite shaders', () => {
 		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('attribute vec2 bulgeShape');
 		const varyings = GALAXY_SPRITE_SHADERS.vertex.match(/vBulge\d+ = /g);
 		expect(varyings).toHaveLength(BULGE_VARIANCES.length);
+	});
+
+	it('hold a sprite past the far plane on it in the depth mode set after load', () => {
+		setReversedDepth(true);
+		try {
+			expect(GALAXY_SPRITE_SHADERS.vertex).toContain('max(gl_Position.z, 0.0)');
+			expect(GALAXY_CARD_SHADERS.vertex).toContain('max(gl_Position.z, 0.0)');
+		} finally {
+			setReversedDepth(false);
+		}
 	});
 });

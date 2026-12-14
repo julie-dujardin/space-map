@@ -214,7 +214,8 @@ function reachCode(e: string, out: string): string {
 	return lines.join('\n\t') + ' }';
 }
 
-const VERTEX = /* glsl */ `
+// Built per material: the far clamp follows the depth mode, set after this module loads.
+const vertexShader = (): string => /* glsl */ `
 uniform float uLimit;
 uniform float uPixelRatio;
 uniform float uGain;
@@ -508,7 +509,7 @@ export function makeGalaxySprites(
 			uStarBase: { value: new Vector3(...origin) },
 			...own
 		},
-		vertexShader: VERTEX,
+		vertexShader: vertexShader(),
 		fragmentShader: FRAGMENT,
 		// Screen blending, as the points.
 		blending: CustomBlending,
@@ -545,4 +546,9 @@ export function showSprites(sprites: GalaxySprites, distance: number, pixelRad: 
 }
 
 /** The vertex and fragment shaders, for a compile check. */
-export const GALAXY_SPRITE_SHADERS = { vertex: VERTEX, fragment: FRAGMENT };
+export const GALAXY_SPRITE_SHADERS = {
+	get vertex(): string {
+		return vertexShader();
+	},
+	fragment: FRAGMENT
+};

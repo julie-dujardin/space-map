@@ -378,7 +378,8 @@ export function cardShare(
 	return size * view * smoothstep(0, 1, sinceMs / CARD_FADE_MS);
 }
 
-const VERTEX = /* glsl */ `
+// Built per material: the far clamp follows the depth mode, set after this module loads.
+const vertexShader = (): string => /* glsl */ `
 uniform float uLimit;
 uniform float uPixelRatio;
 uniform float uGain;
@@ -789,7 +790,7 @@ export class GalaxyCards {
 				uSize: { value: new Vector2() },
 				uSum: { value: 1 }
 			},
-			vertexShader: VERTEX,
+			vertexShader: vertexShader(),
 			fragmentShader: FRAGMENT,
 			// Screen blending, as the points and sprites.
 			blending: CustomBlending,
@@ -810,4 +811,9 @@ export class GalaxyCards {
 }
 
 /** The vertex and fragment shaders, for a compile check. */
-export const GALAXY_CARD_SHADERS = { vertex: VERTEX, fragment: FRAGMENT };
+export const GALAXY_CARD_SHADERS = {
+	get vertex(): string {
+		return vertexShader();
+	},
+	fragment: FRAGMENT
+};
