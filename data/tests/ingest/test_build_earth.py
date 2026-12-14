@@ -1,5 +1,6 @@
-"""Tests for the quarterly Earth build's processes."""
+"""Tests for the quarterly Earth build's processes and hosts."""
 
+import fcntl
 import json
 import os
 import time
@@ -19,7 +20,7 @@ class _Land:
         self.raster = np.zeros((2, 4), dtype=np.uint8)
 
 
-def _quarter(
+def _frame(
     output: Path, level: int, version: str, block_workers: int, index: int
 ) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
     # Long enough that the pool starts its second process.
@@ -36,13 +37,24 @@ def _quarter(
 
 
 def _unbuilt(*args) -> None:
-    raise AssertionError("a finished build ran again")
+    raise AssertionError("a finished frame ran again")
 
 
-def test_quarters_build_in_parallel_processes(tmp_path, monkeypatch):
-    monkeypatch.setattr(build_earth, "_build_quarter", _quarter)
+@pytest.fixture
+def fake(monkeypatch):
+    monkeypatch.setattr(build_earth, "_build_frame", _frame)
     monkeypatch.setattr(build_earth, "LandMask", _Land)
 
+
+def _built(output: Path) -> list[int]:
+    return [i for i in range(4) if (build_earth._frame(output, i) / "worker").exists()]
+
+
+def _descriptor(output: Path) -> dict:
+    return json.loads((output / "metadata.json").read_text())
+
+
+def test_quarters_build_in_parallel_processes(tmp_path, fake, monkeypatch):
     build_earth.build(tmp_path, _LEVEL, _METADATA, quarter_workers=2, block_workers=3)
 
     version = (tmp_path / ".earth-build").read_text()
@@ -54,18 +66,48 @@ def test_quarters_build_in_parallel_processes(tmp_path, monkeypatch):
     assert len(pids) == 2
     assert str(os.getpid()) not in pids
     assert {(blocks, token) for _, blocks, token in workers} == {("3", version)}
-    descriptor = json.loads((tmp_path / "metadata.json").read_text())
+    descriptor = _descriptor(tmp_path)
     assert descriptor["version"] == version
     assert descriptor["levels"][_LEVEL]["tiles"] == 1 + 2 + 3 + 4
     assert descriptor["cap_levels"][-1]["tiles"] == 10 + 20 + 30 + 40
     assert not list(tmp_path.glob("*/.build")) + list(tmp_path.glob("*/*/.build"))
+    assert not list(tmp_path.glob(".*.done"))
 
-    monkeypatch.setattr(build_earth, "_build_quarter", _unbuilt)
+    monkeypatch.setattr(build_earth, "_build_frame", _unbuilt)
     build_earth.build(tmp_path, _LEVEL, _METADATA)
 
 
+def test_the_last_run_to_complete_a_frame_finishes_the_build(tmp_path, fake):
+    build_earth.build(tmp_path, _LEVEL, _METADATA, quarters=[0, 2])
+
+    assert _built(tmp_path) == [0, 2]
+    assert not (tmp_path / "metadata.json").exists()
+    assert list(tmp_path.glob("*/.build"))
+
+    build_earth.build(tmp_path, _LEVEL, _METADATA, quarters=[1, 3])
+
+    assert _built(tmp_path) == [0, 1, 2, 3]
+    assert _descriptor(tmp_path)["levels"][_LEVEL]["tiles"] == 1 + 2 + 3 + 4
+    assert not list(tmp_path.glob("*/.build"))
+
+
+def test_a_frame_another_host_holds_is_left_to_it(tmp_path, fake):
+    build_earth.build(tmp_path, _LEVEL, _METADATA, quarters=[0, 2, 3])
+    with (tmp_path / ".02.lock").open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        build_earth.build(tmp_path, _LEVEL, _METADATA, quarters=[1])
+
+        assert _built(tmp_path) == [0, 2, 3]
+        assert not (tmp_path / "metadata.json").exists()
+
+    build_earth.build(tmp_path, _LEVEL, _METADATA, quarters=[1])
+
+    assert _built(tmp_path) == [0, 1, 2, 3]
+    assert (tmp_path / "metadata.json").exists()
+
+
 def test_a_different_build_is_not_resumed(tmp_path, monkeypatch):
-    monkeypatch.setattr(build_earth, "_build_quarter", _unbuilt)
+    monkeypatch.setattr(build_earth, "_build_frame", _unbuilt)
     (tmp_path / ".earth-build").write_text("other")
 
     with pytest.raises(ValueError, match="different build"):

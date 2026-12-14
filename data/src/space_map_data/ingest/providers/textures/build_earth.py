@@ -6,7 +6,10 @@ import json
 import logging
 import multiprocessing
 import time
+from collections.abc import Generator, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -104,7 +107,48 @@ def _frame(output: Path, index: int) -> Path:
     return output / f"{index + 1:02d}"
 
 
+def _done(output: Path, index: int) -> Path:
+    return output / f".{index + 1:02d}.done"
+
+
+@contextmanager
+def _exclusive(path: Path) -> Generator[None]:
+    """Hold an flock on ``path``, which NFS shares between hosts."""
+    with path.open("a") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def _finished(output: Path, index: int, version: str) -> dict | None:
+    """The stats a frame of this build recorded once complete."""
+    try:
+        done = json.loads(_done(output, index).read_text())
+    except FileNotFoundError:
+        return None
+    return done if done["version"] == version else None
+
+
 def _build_quarter(
+    output: Path, level: int, version: str, block_workers: int, index: int
+) -> None:
+    """Build one frame and record its stats, unless another process, on any
+    host, holds it."""
+    with (output / f".{index + 1:02d}.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log.info("%s: built elsewhere", QUARTERS[index])
+            return
+        if _finished(output, index, version):
+            return
+        frame, caps = _build_frame(output, level, version, block_workers, index)
+        _write_descriptor(
+            _done(output, index),
+            {"version": version, "map": asdict(frame), "caps": asdict(caps)},
+        )
+
+
+def _build_frame(
     output: Path, level: int, version: str, block_workers: int, index: int
 ) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
     """Build one quarter's map and caps; return their stats."""
@@ -171,10 +215,12 @@ def build(
     output: Path,
     level: int,
     metadata: dict,
+    quarters: Sequence[int] = range(len(QUARTERS)),
     quarter_workers: int = _QUARTER_WORKERS,
     block_workers: int = _BLOCK_WORKERS,
 ) -> None:
-    specular = SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif"
+    """Build the frames ``quarters`` (indexes into ``QUARTERS``). Hosts may
+    share ``output``: the last to complete a frame writes the descriptor."""
     version = tiles.signature_version(
         {
             "recipe": 3,
@@ -189,37 +235,62 @@ def build(
     )
     descriptor = output / "metadata.json"
     signature = output / ".earth-build"
-    if (
-        descriptor.is_file()
-        and json.loads(descriptor.read_text()).get("version") == version
-    ):
-        log.info("The %s pyramid is already built", output)
-        return
-    output.mkdir(parents=True, exist_ok=True)
-    if any(output.iterdir()) and (
-        not signature.is_file() or signature.read_text() != version
-    ):
-        raise ValueError(
-            f"{output} contains a different build; use a new staging directory"
-        )
-    signature.write_text(version)
+    lock = output.with_name(f".{output.name}.lock")
 
-    # Forked children share the lock: no new run starts while one survives.
-    with ProcessPoolExecutor(
-        quarter_workers, mp_context=multiprocessing.get_context("fork")
-    ) as pool:
-        built = list(
-            pool.map(
-                partial(_build_quarter, output, level, version, block_workers),
-                range(len(QUARTERS)),
-            )
+    def built() -> bool:
+        return (
+            descriptor.is_file()
+            and json.loads(descriptor.read_text()).get("version") == version
         )
+
+    output.mkdir(parents=True, exist_ok=True)
+    with _exclusive(lock):
+        if built():
+            log.info("The %s pyramid is already built", output)
+            return
+        if any(output.iterdir()) and (
+            not signature.is_file() or signature.read_text() != version
+        ):
+            raise ValueError(
+                f"{output} contains a different build; use a new staging directory"
+            )
+        signature.write_text(version)
+
+    pending = [index for index in quarters if not _finished(output, index, version)]
+    if pending:
+        with ProcessPoolExecutor(
+            min(quarter_workers, len(pending)),
+            mp_context=multiprocessing.get_context("fork"),
+        ) as pool:
+            list(
+                pool.map(
+                    partial(_build_quarter, output, level, version, block_workers),
+                    pending,
+                )
+            )
+
+    with _exclusive(lock):
+        if built():
+            return
+        done = [_finished(output, index, version) for index in range(len(QUARTERS))]
+        waiting = [QUARTERS[i] for i, frame in enumerate(done) if frame is None]
+        if waiting:
+            log.info("Left for other runs: %s", ", ".join(waiting))
+            return
+        _finish(output, level, metadata, version, [f for f in done if f])
+
+
+def _finish(
+    output: Path, level: int, metadata: dict, version: str, frames: list[dict]
+) -> None:
+    """Write the descriptor from every frame's stats and drop the saved
+    progress."""
     combined = tiles.PyramidStats.empty(level)
     polar = tiles.PyramidStats.empty(level)
-    for frame, caps in built:
-        combined.add(frame)
-        polar.add(caps)
-
+    for frame in frames:
+        combined.add(tiles.PyramidStats(**frame["map"]))
+        polar.add(tiles.PyramidStats(**frame["caps"]))
+    specular = SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif"
     info = {
         "id": "naif-399",
         "source": "https://dataspace.copernicus.eu/",
@@ -242,7 +313,7 @@ def build(
         "cap_levels": polar.levels(tiles.CapBuilder.min_level),
     }
     _write_descriptor(
-        descriptor,
+        output / "metadata.json",
         _describe_sources(
             info, _water_alpha(LandMask(specular)), metadata["water-mask"]["source_url"]
         ),
@@ -252,6 +323,7 @@ def build(
         tiles.clear_state(folder)
         for name in tiles.CAP_FOLDERS:
             tiles.clear_state(folder / name)
+        _done(output, index).unlink()
     log.info("Built the level %d Earth pyramid in %s", level, output)
 
 
@@ -260,35 +332,38 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-level", type=int, choices=range(10), default=9)
     parser.add_argument("--wait-for-sources", action="store_true")
+    parser.add_argument(
+        "--quarters",
+        type=int,
+        nargs="+",
+        choices=range(1, len(QUARTERS) + 1),
+        default=range(1, len(QUARTERS) + 1),
+        help="frames to build, 1 for the first quarter",
+    )
     parser.add_argument("--quarter-workers", type=int, default=_QUARTER_WORKERS)
     parser.add_argument("--block-workers", type=int, default=_BLOCK_WORKERS)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    lock = args.output.with_name(f".{args.output.name}.lock")
-    with lock.open("a") as file:
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            parser.exit(1, f"An Earth build already holds {lock}\n")
-        previous = []
-        while True:
-            metadata, pending = prerequisites()
-            if not pending:
-                break
-            if not args.wait_for_sources:
-                parser.exit(1, f"Waiting for source data: {', '.join(pending)}\n")
-            if pending != previous:
-                log.info("Waiting for source data: %s", ", ".join(pending))
-            previous = pending
-            time.sleep(60)
-        build(
-            args.output,
-            args.max_level,
-            metadata,
-            args.quarter_workers,
-            args.block_workers,
-        )
+    previous = []
+    while True:
+        metadata, pending = prerequisites()
+        if not pending:
+            break
+        if not args.wait_for_sources:
+            parser.exit(1, f"Waiting for source data: {', '.join(pending)}\n")
+        if pending != previous:
+            log.info("Waiting for source data: %s", ", ".join(pending))
+        previous = pending
+        time.sleep(60)
+    build(
+        args.output,
+        args.max_level,
+        metadata,
+        [quarter - 1 for quarter in args.quarters],
+        args.quarter_workers,
+        args.block_workers,
+    )
 
 
 if __name__ == "__main__":
