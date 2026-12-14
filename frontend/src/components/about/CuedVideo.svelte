@@ -64,22 +64,40 @@
 	$effect(() => {
 		const v = player;
 		if (!v) return;
-		const sync = () => (fullscreen = document.fullscreenElement === v);
+		// Safari before 16.4 has only the prefixed names.
+		const doc = document as Document & { webkitFullscreenElement?: Element | null };
+		const sync = () =>
+			(fullscreen = (document.fullscreenElement ?? doc.webkitFullscreenElement) === v);
 		// iPhones have no element fullscreen: Safari takes the video alone.
 		const begin = () => (fullscreen = true);
 		const end = () => (fullscreen = false);
 		document.addEventListener('fullscreenchange', sync);
+		document.addEventListener('webkitfullscreenchange', sync);
 		v.addEventListener('webkitbeginfullscreen', begin);
 		v.addEventListener('webkitendfullscreen', end);
 		return () => {
 			document.removeEventListener('fullscreenchange', sync);
+			document.removeEventListener('webkitfullscreenchange', sync);
 			v.removeEventListener('webkitbeginfullscreen', begin);
 			v.removeEventListener('webkitendfullscreen', end);
 		};
 	});
-	// Hidden inline, where the boxes under the video say the same.
+	// Hidden inline, where the boxes under the video say the same, even when the
+	// player's own captions button turns it on; in fullscreen that button rules.
 	$effect(() => {
-		if (track) track.mode = fullscreen ? 'showing' : 'hidden';
+		const t = track;
+		if (!t) return;
+		t.mode = fullscreen ? 'showing' : 'hidden';
+		if (fullscreen) return;
+		const keepHidden = () => {
+			if (t.mode === 'showing') t.mode = 'hidden';
+		};
+		t.addEventListener('change', keepHidden);
+		player?.textTracks.addEventListener('change', keepHidden);
+		return () => {
+			t.removeEventListener('change', keepHidden);
+			player?.textTracks.removeEventListener('change', keepHidden);
+		};
 	});
 </script>
 
