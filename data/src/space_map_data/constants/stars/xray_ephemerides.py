@@ -1,7 +1,9 @@
 """Published X-ray binary ephemerides with an identifiable phase zero.
 
-Epochs are full Julian dates on the stated time scale. Periods are in days.
-The source notes are in space-map-cache/compact-objects/xray-ephemerides.tsv.
+Each value is the paper's own, not one that a later paper quotes. Epochs are
+full Julian dates (an MJD written as its JD). The time scale is recorded only:
+HJD, BJD and JD differ by minutes. Periods are in days. The source notes are
+in space-map-cache/compact-objects/xray-ephemerides.tsv.
 """
 
 from enum import StrEnum

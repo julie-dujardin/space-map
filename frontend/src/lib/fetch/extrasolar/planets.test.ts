@@ -174,8 +174,12 @@ describe.skipIf(!HAS_EXPORT)('the planet files of the export', () => {
 		expect(b.elements?.n).toBeCloseTo(360 / 11.18465, 6);
 	});
 
+	// Any fixed ID goes stale once a new source gives it a distance.
 	it('gives a host with no distance no place', async () => {
 		const index = (await catalogue.index())!;
-		expect(index.host(1091633172)?.position).toBeNull();
+		const unplaced = [...index.hosts.values()].find((h) => h.position === null)!;
+		expect(unplaced).toBeDefined();
+		const file = (await catalogue.hostSystem(unplaced.id))!;
+		expect(file.hosts.find((h) => h.id === unplaced.id)?.distance).toBeNull();
 	});
 });
