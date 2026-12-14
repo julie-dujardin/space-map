@@ -24,6 +24,15 @@ import { BANDS, type Bands } from '#lib/scene/glow/regions.ts';
 
 export type NebulaColour = 'narrowband' | 'true';
 
+/** `make` in each colour; null where either is null. */
+export function inEachColour<T>(
+	make: (mode: NebulaColour) => T | null
+): Record<NebulaColour, T> | null {
+	const narrowband = make('narrowband');
+	const trueColour = make('true');
+	return narrowband && trueColour ? { narrowband, true: trueColour } : null;
+}
+
 /** A line as the export gives it (`shapes.lines` of `metadata.json`). */
 export interface LineInfo {
 	display_per_cgs: number;

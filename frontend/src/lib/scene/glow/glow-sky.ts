@@ -865,7 +865,7 @@ export class GlowSky implements MilkyWayGlow {
 		const pixel = this.rays ? (2 * this.rays.lens.y) / Math.max(frame.heightPx, 1) : 0;
 		const gain = exposure * lookGain(this.at);
 		const drawn = !!(this.rays && columns && this.parts.regions) && share > 0;
-		this.nebulaDraw = drawn ? { gain, shapes: this.plan?.shapes ?? 0 } : null;
+		this.nebulaDraw = drawn ? { gain, shapes: this.plan?.shapes ?? 0, dust: this.dust } : null;
 		if (this.nebulae && drawn) {
 			this.nebulae.show(this.at, columns!, gain, share, pixel);
 		} else this.nebulae?.hide();

@@ -56,7 +56,7 @@ import type { EmissionRegions, GlowEmission } from './emission';
 import { glslFloat } from '#lib/scene/dust/glsl.ts';
 
 /** Flux from flux at 10 pc: (10 pc)². */
-const AT_TEN_PC = 100;
+export const AT_TEN_PC = 100;
 /** A Gaussian's quad ends where its light, before the curve, falls to this:
  *  under one display step of the darkest grey. */
 const EDGE = 1 / 1024;

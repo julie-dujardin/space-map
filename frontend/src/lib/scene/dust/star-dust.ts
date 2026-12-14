@@ -449,6 +449,17 @@ export class StarDust {
 		return columnBetween(cpu, this.origin, at) - columnBetween(cpu, SUN, at);
 	}
 
+	/** The column (mag at 550 nm) to a place in tree coordinates (pc), by a CPU
+	 *  ray from the origin of the column map the glow reads, or from the Sun.
+	 *  0 while there is no CPU nest or no map. */
+	columnTo(tree: readonly [number, number, number], fromSun = false): number {
+		const { cpu } = this;
+		const { meta } = this.load;
+		const from = fromSun ? SUN : this.columns?.origin;
+		if (!cpu || !meta || !from) return 0;
+		return columnBetween(cpu, from, treeToNest(meta.frame.rotation_to_icrs, tree));
+	}
+
 	/** For the gates and the bench. */
 	stats() {
 		return {

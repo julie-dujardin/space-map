@@ -41,7 +41,14 @@ import {
 	type GaussianSet
 } from '#lib/scene/glow/regions.ts';
 import { icrsToTree, type Vec3 } from '#lib/scene/starfield/tree.ts';
-import { bandLight, drawnBands, spriteBands, type LineTable, type NebulaColour } from './colour';
+import {
+	bandLight,
+	drawnBands,
+	inEachColour,
+	spriteBands,
+	type LineTable,
+	type NebulaColour
+} from './colour';
 import { skyAxes } from './geometry';
 
 /** A nebula without a sprite loads its shape once its semi-major axis is this
@@ -74,13 +81,15 @@ export interface ShapedNebula {
 	sprite: boolean;
 }
 
-/** A shape as the glow draws it: its Gaussians on their own axes, the frame
- *  from those axes to tree axes (pc, with the scale), its origin on tree axes,
- *  and its share of light this frame. */
+/** A shape as the glow draws it: its Gaussians on their own axes, its bands
+ *  in the colour shown and in each colour, the frame from its axes to tree axes
+ *  (pc, with the scale), its origin on tree axes, and its share of light this
+ *  frame. */
 export interface ShapeDraw {
 	key: string;
 	set: GaussianSet;
 	bands: Bands;
+	colours: Record<NebulaColour, Bands>;
 	frame: Matrix3;
 	origin: Vec3;
 	share: number;
@@ -372,12 +381,12 @@ export class ShapeLayer {
 		return !!this.shapes.get(id)?.draw;
 	}
 
-	/** The bands of the nebulae's sprites in this colour; null until the lines
-	 *  are in, and where the export has none. */
-	spriteBands(): Bands | null {
+	/** The bands of the nebulae's sprites in `mode`, by default the colour
+	 *  shown; null until the lines are in, and where the export has none. */
+	spriteBands(mode = this.mode): Bands | null {
 		const lines = this.section?.lines;
 		const ratios = this.section?.sprite_lines;
-		return lines && ratios ? spriteBands(lines, ratios, this.mode) : null;
+		return lines && ratios ? spriteBands(lines, ratios, mode) : null;
 	}
 
 	/** Colour the shapes and the sprites in this mode from now on. */
@@ -385,12 +394,7 @@ export class ShapeLayer {
 		if (mode === this.mode) return;
 		this.mode = mode;
 		for (const shape of this.shapes.values()) {
-			const main = shape.main.data;
-			const placed = main && shape.draw ? this.placement(shape, main) : null;
-			if (!placed || !shape.draw) continue;
-			// A drawn band draws in both modes, so a draw stays a draw.
-			const bands = shapeBands(main!.header, placed.distance, this.lines(), mode)!;
-			shape.draw = { ...shape.draw, bands };
+			if (shape.draw) shape.draw = { ...shape.draw, bands: shape.draw.colours[mode] };
 		}
 		this.draws = this.drawn();
 		this.epoch++;
@@ -569,13 +573,16 @@ export class ShapeLayer {
 			ready.length === shape.drawn.size && ready.every((r) => shape.drawn.has(r.octant.region));
 		if (shape.draw && same) return false;
 		const placed = this.placement(shape, main);
-		const bands = placed && shapeBands(main.header, placed.distance, this.lines(), this.mode);
-		if (!placed || !bands) return false;
+		const colours =
+			placed &&
+			inEachColour((mode) => shapeBands(main.header, placed.distance, this.lines(), mode));
+		if (!placed || !colours) return false;
 		shape.drawn = new Set(ready.map((r) => r.octant.region));
 		shape.draw = {
 			key: shape.main.file,
 			set: assemble(main, ready),
-			bands,
+			bands: colours[this.mode],
+			colours,
 			frame: placed.frame,
 			origin: placed.origin,
 			share

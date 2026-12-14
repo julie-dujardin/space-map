@@ -6,15 +6,18 @@
 
 import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
+import type { StarDust } from '#lib/scene/dust/star-dust.ts';
 import type { GlowFrame } from './glow-sky';
 import type { Bands, GaussianSet } from './regions';
 import type { ShapeDraw } from '#lib/scene/nebulae/shapes.ts';
 
 /** How a glow draws the nebulae's sprites and shapes: the gain of their light
- *  (its exposure with the look's), and the most shape Gaussians at once. */
+ *  (its exposure with the look's), the most shape Gaussians at once, and the
+ *  dust that dims them. */
 export interface NebulaGlow {
 	gain: number;
 	shapes: number;
+	dust: Pick<StarDust, 'columnTo'>;
 }
 
 /** The Milky Way's point, as a glow that draws the Milky Way from outside

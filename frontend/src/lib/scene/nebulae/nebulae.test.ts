@@ -13,8 +13,9 @@ import { encode } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
 import { PC_SCENE, sceneToTree, type Vec3 } from '#lib/scene/starfield/tree.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { MilkyWayGlow, NebulaGlow } from '#lib/scene/glow/milky-way.ts';
-import type { GaussianSet } from '#lib/scene/glow/regions.ts';
+import type { Bands, GaussianSet } from '#lib/scene/glow/regions.ts';
 import { labelDrop, NebulaLayer } from './nebulae';
+import type { NebulaColour } from './colour';
 import type { ShapeLayer, ShapedNebula } from './shapes';
 import type { NebulaNode, NebulaTree } from './tree';
 
@@ -29,8 +30,14 @@ interface Row {
 	mag?: number;
 }
 
-/** The glow as a host with the volume glow draws it. */
-const GLOW: NebulaGlow = { gain: 1, shapes: 1000 };
+/** The glow as a host with the volume glow draws it, with no dust. */
+const GLOW: NebulaGlow = { gain: 1, shapes: 1000, dust: { columnTo: () => 0 } };
+/** The sprites' bands: red in true colour, dark in narrowband. */
+const spriteBands = (mode: NebulaColour): Bands => ({
+	colour: [mode === 'true' ? [1, 0, 0] : [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+	k: [1, 1, 1, 1],
+	observed: [false, false, false, false]
+});
 
 /** Rows by direction from the camera (scene axes), distance and semi-major
  *  axis in pc; IDs from 100. `files` are the shapes' by ID, `ready` those that
@@ -97,7 +104,7 @@ function layer(
 		fileOf: (id: number) => files[id],
 		setNebulae: (list: ShapedNebula[]) => shaped.push(list),
 		ready: (id: number) => ready.includes(id),
-		spriteBands: () => null,
+		spriteBands,
 		update: vi.fn(() => []),
 		dispose() {}
 	} as unknown as ShapeLayer;
@@ -175,12 +182,22 @@ describe('the sprites of the nebulae', () => {
 });
 
 describe('the colour pill', () => {
-	it('shows while a sprite in the view is bright enough to see', () => {
-		// 1 at 10 pc from 10 pc, a pixel wide: far over the threshold.
-		const bright = layer([{ towards: [0, 0, -1], pc: 10, size: 0.001, mag: 0 }]);
+	it('shows while a sprite in the view is wide and bright enough to see, in either colour', () => {
+		// 1 at 10 pc from 10 pc, tens of pixels wide: far over the threshold.
+		const bright = layer([{ towards: [0, 0, -1], pc: 10, size: 1, mag: 0 }]);
 		expect(bright.context.nebulaColoursShown).toBe(true);
 		const faint = layer([{ towards: [0, 0, -1], pc: 1000, size: 2, mag: 20 }]);
 		expect(faint.context.nebulaColoursShown).toBe(false);
+	});
+
+	it('stays off for a sprite as small as a star, or behind dust', () => {
+		const dot = layer([{ towards: [0, 0, -1], pc: 10, size: 0.001, mag: 0 }]);
+		expect(dot.context.nebulaColoursShown).toBe(false);
+		const dusty = layer([{ towards: [0, 0, -1], pc: 10, size: 1, mag: 0 }], {}, [], {
+			...GLOW,
+			dust: { columnTo: () => 30 }
+		});
+		expect(dusty.context.nebulaColoursShown).toBe(false);
 	});
 
 	it('stays off, and no shape loads, where the glow draws no nebulae', () => {

@@ -17,10 +17,10 @@
  *
  * Sprites and shapes draw only through a glow that draws them, so with none no
  * shape loads. Their colour follows the mode of the map's pill, which shows
- * while a shape draws or a sprite in the view is bright enough to see.
+ * while a change of colour would show in the view (`seen.ts`).
  */
 
-import { Group, Matrix3, Vector3, type PerspectiveCamera, type Scene } from 'three';
+import { Group, MathUtils, Matrix3, Vector3, type PerspectiveCamera, type Scene } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { host } from '#lib/host.ts';
@@ -38,8 +38,8 @@ import {
 	UNMEASURED_LABEL_PX,
 	type LabelBox
 } from '#lib/scene/constellations/constellations.ts';
-import { BANDS, type GaussianSet } from '#lib/scene/glow/regions.ts';
-import type { MilkyWayGlow, NebulaGlow } from '#lib/scene/glow/milky-way.ts';
+import { BANDS, handoverShare, type Bands, type GaussianSet } from '#lib/scene/glow/regions.ts';
+import type { MilkyWayGlow } from '#lib/scene/glow/milky-way.ts';
 import { PC_SCENE, sceneToTree, treeToScene } from '#lib/scene/starfield/tree.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { liveScreenOccluders } from '#lib/scene/visibility/update.ts';
@@ -47,6 +47,8 @@ import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { insideEllipse, nebulaAxes, planeCovariance, principal, type Covariance } from './geometry';
 import type { NebulaNode, NebulaTree } from './tree';
 import type { ShapeDraw, ShapeLayer, ShapedNebula } from './shapes';
+import { inEachColour, type NebulaColour } from './colour';
+import { shapeShows, spriteShows, type SeenView } from './seen';
 import '#lib/scene/label/label.css';
 
 /** The classes whose rows take a label only as the focus. */
@@ -63,9 +65,6 @@ const LABEL_GAP_PX = 2;
 const ELLIPSE_SIGMA = 2;
 /** Inside this many sigma the camera is in the nebula, which then takes no click. */
 const INSIDE_SIGMA = 1;
-/** A sprite in the view counts as seen, for the colour pill, once its peak
- *  light before the glow's curve reaches this. */
-const SEEN_PEAK = 0.02;
 
 /** The rows of the loaded nodes, on scene axes in scene units from the barycentre. */
 interface Rows {
@@ -82,6 +81,8 @@ interface Rows {
 	sigma: Float64Array;
 	/** The sprite's display flux at 10 pc, 0 for none. */
 	light: Float64Array;
+	/** The sprite's handover scale, pc, 0 for none. */
+	handover: Float64Array;
 	/** Past this distance it neither shows nor takes a click. */
 	range: Float64Array;
 	/** 1 where it takes a label only as the focus. */
@@ -123,6 +124,7 @@ const NO_ROWS: Rows = {
 	drawn: new Uint8Array(0),
 	sigma: new Float64Array(0),
 	light: new Float64Array(0),
+	handover: new Float64Array(0),
 	range: new Float64Array(0),
 	focusLabel: new Uint8Array(0)
 };
@@ -152,6 +154,8 @@ export class NebulaLayer {
 	private readonly seenFrom = new Float64Array(36);
 	private readonly viewNow = new Float64Array(36);
 	private sprites: GaussianSet | null = null;
+	/** The sprites' bands in each colour; null where they take the glow's. */
+	private spriteColours: Record<NebulaColour, Bands> | null = null;
 	private spritesSentTo: unknown = null;
 	private shapeDraws: readonly ShapeDraw[] = [];
 	private shapesSentTo: unknown = null;
@@ -228,10 +232,11 @@ export class NebulaLayer {
 		} else if (this.moved(camera, cam, viewportH) || changed) {
 			this.see(camera, cam, viewportH);
 		}
+		const view: SeenView | null = drawn && { cam: at, cone, pxPerRad, glow: drawn };
 		const shown =
-			!!drawn &&
-			(draws.some((draw) => draw.share > 0) ||
-				this.spriteSeen(drawn, pxPerRad, viewportH * camera.aspect, viewportH));
+			!!view &&
+			(draws.some((draw) => shapeShows(draw, view)) ||
+				this.spriteSeen(view, viewportH * camera.aspect, viewportH));
 		if (this.ctx.nebulaColoursShown !== shown) this.ctx.nebulaColoursShown = shown;
 		const labelShare = this.ctx.layers.isVisible('labels') ? share : 0;
 		this.placeLabels(camera, cam, viewportH, labelShare, selectable, focusId);
@@ -309,6 +314,7 @@ export class NebulaLayer {
 			drawn: new Uint8Array(n),
 			sigma: new Float64Array(n),
 			light: new Float64Array(n),
+			handover: new Float64Array(n),
 			range: new Float64Array(n),
 			focusLabel: new Uint8Array(n)
 		};
@@ -358,13 +364,15 @@ export class NebulaLayer {
 				}
 				if (!lit) continue;
 				rows.light[i] = 10 ** (-0.4 * mag[r]);
+				rows.handover[i] = id && this.shapes.ready(id) ? size[r] * u : 0;
 				at.push(...place);
 				axes.push(...sprite);
 				light.push(rows.light[i]);
-				handover.push(id && this.shapes.ready(id) ? size[r] * u : 0);
+				handover.push(rows.handover[i]);
 			}
 		}
 		this.rows = rows;
+		this.spriteColours = inEachColour((mode) => this.shapes.spriteBands(mode));
 		this.shapes.setNebulae(shaped);
 		// The glow's sprites are on tree axes, in pc, each its light in every band.
 		const weights = new Float32Array(BANDS * light.length);
@@ -468,25 +476,23 @@ export class NebulaLayer {
 			.sort((a, b) => b.widthPx - a.widthPx);
 	}
 
-	/**
-	 * Whether a sprite in the view shows: its peak light before the glow's curve,
-	 * as the glow draws it (`regions.ts`, without the dust), reaches SEEN_PEAK.
-	 * Each axis is at least a pixel.
-	 */
-	private spriteSeen(
-		{ gain }: NebulaGlow,
-		pxPerRad: number,
-		width: number,
-		height: number
-	): boolean {
+	/** Whether a sprite on screen shows (`spriteShows`). */
+	private spriteSeen(view: SeenView, width: number, height: number): boolean {
+		const { rows, spriteColours } = this;
+		if (!spriteColours) return false;
 		for (const seen of this.seen) {
-			const light = this.rows.light[seen.index];
+			const i = seen.index;
+			const light = rows.light[i];
 			const onScreen = seen.x >= 0 && seen.x <= width && seen.y >= 0 && seen.y <= height;
-			if (!light || seen.inside || !onScreen) continue;
-			const [major, minor] = seen.covariance ? principal(seen.covariance) : [1, 1];
-			const area = 2 * Math.PI * Math.sqrt(Math.max(major, 1) * Math.max(minor, 1));
-			const peak = ((light * 100) / seen.distance ** 2) * gain * pxPerRad ** 2;
-			if (peak / area >= SEEN_PEAK) return true;
+			if (!light || seen.inside || !onScreen || !seen.covariance) continue;
+			const d = seen.distance;
+			// The fades of regions.ts: near the camera, and as its shape takes over.
+			const kept =
+				MathUtils.smoothstep(d / (rows.sigma[i] / PC_SCENE), 1, 3) *
+				handoverShare(d, rows.handover[i]);
+			const place = sceneToTree(rows.at[3 * i], rows.at[3 * i + 1], rows.at[3 * i + 2]);
+			const variances = principal(seen.covariance);
+			if (spriteShows(spriteColours, light, place, d, variances, kept, view)) return true;
 		}
 		return false;
 	}
