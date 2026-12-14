@@ -51,7 +51,12 @@ class _Busy(Exception):
 
 
 class TooLarge(DownloadError):
-    """The service ran out of memory on the query. A smaller one may pass."""
+    """The service ran out of memory or time on the query. A smaller one may
+    pass."""
+
+
+class _GatewayTimeout(_Busy):
+    """A proxy in front of the service stopped waiting for the answer."""
 
 
 def votable(
@@ -96,6 +101,9 @@ def _check(url: str, status: int, body: str) -> None:
         if _TOO_LARGE_RE.search(message):
             raise TooLarge(f"TAP query failed at {url}: {message}")
         raise DownloadError(f"TAP query failed at {url}: {message}")
+    # Harvard's SIMBAD mirror answers 504 after 60 s.
+    if status == 504:
+        raise _GatewayTimeout(f"HTTP {status}")
     if status == 429 or status >= 500:
         raise _Busy(f"HTTP {status}")
     if status >= 400 or body.lstrip().startswith("<"):
@@ -107,6 +115,7 @@ def _check(url: str, status: int, body: str) -> None:
 def _with_retry[T](url: str, send: Callable[[], T]) -> T:
     """Call `send`. Call it again after a pause if the service does not answer."""
     reason = ""
+    timed_out = False
     for attempt in range(1, ATTEMPTS + 1):
         if attempt > 1:
             time.sleep(RETRY_PAUSE_SECONDS)
@@ -114,6 +123,7 @@ def _with_retry[T](url: str, send: Callable[[], T]) -> T:
             return send()
         except (httpx.TransportError, _Busy) as exc:
             reason = str(exc) or type(exc).__name__
+            timed_out = isinstance(exc, _GatewayTimeout)
             logger.warning(
                 "TAP query to %s got no answer (%s), attempt %d of %d",
                 url,
@@ -121,6 +131,8 @@ def _with_retry[T](url: str, send: Callable[[], T]) -> T:
                 attempt,
                 ATTEMPTS,
             )
+    if timed_out:
+        raise TooLarge(f"TAP service at {url} timed out: {reason}")
     raise DownloadError(f"TAP service at {url} did not answer: {reason}")
 
 
@@ -267,15 +279,29 @@ def tap_join(
     values: Sequence[object],
     chunk: int,
 ) -> Rows:
-    """Run `query` against `values`, uploaded `chunk` at a time."""
+    """Run `query` against `values`, uploaded `chunk` at a time.
+
+    A chunk the service cannot answer within its limits is sent again in
+    halves, and so is every chunk after it.
+    """
     if not values:
         raise DownloadError(f"No {column} to send to {url}")
     header: list[str] = []
     rows: list[list[str]] = []
-    for start in range(0, len(values), chunk):
-        upload = votable(column, datatype, values[start : start + chunk])
-        header, part = parse_csv(tap_sync(client, url, query, upload=upload))
+    start = 0
+    while start < len(values):
+        piece = values[start : start + chunk]
+        try:
+            body = tap_sync(client, url, query, upload=votable(column, datatype, piece))
+        except TooLarge:
+            if len(piece) == 1:
+                raise
+            chunk = (len(piece) + 1) // 2
+            logger.info("Sending %d %s values at a time to %s", chunk, column, url)
+            continue
+        header, part = parse_csv(body)
         rows.extend(part)
+        start += len(piece)
     return header, rows
 
 

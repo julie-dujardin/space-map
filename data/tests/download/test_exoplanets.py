@@ -289,6 +289,21 @@ class TestTapJoin:
         assert header == ["name", "oid"]
         assert rows == [["HD 1", "1"], ["HD 2", "2"], ["HD 3", "3"]]
 
+    def test_halves_the_chunks_after_a_gateway_timeout(self):
+        sizes: list[int] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            size = request.content.count(b"<TR>")
+            sizes.append(size)
+            if size > 2:
+                return httpx.Response(504, text="Gateway Time-out")
+            return httpx.Response(200, text=f"name\n{size}\n")
+
+        with _client(handler) as client:
+            _, rows = tap_join(client, _URL, "q", "name", "char", list("abcde"), 4)
+        assert sizes == [4, 4, 4, 2, 2, 1]
+        assert rows == [["2"], ["2"], ["1"]]
+
     def test_nothing_to_send_raises(self):
         with (
             _answer(200, "name\n") as client,
