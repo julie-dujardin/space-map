@@ -5,7 +5,8 @@
 <script lang="ts">
 	import CrossRefCard from '../detail/sections/crossref/CrossRefCard.svelte';
 	import { fade, fly } from 'svelte/transition';
-	import type { AboutVideo, Cue } from '#lib/about/about-videos.svelte.ts';
+	import { saidAt, type AboutVideo, type Cue } from '#lib/about/about-videos.svelte.ts';
+	import { calloutCues, vttCue } from '#lib/about/callout-track.ts';
 
 	interface Props {
 		video: AboutVideo;
@@ -18,10 +19,6 @@
 	// Browsers without AV1 skip to the H.264 copy.
 	const AV1 = 'video/mp4; codecs="av01.0.09M.08"';
 	const H264 = 'video/mp4; codecs="avc1.640020"';
-
-	const READ_SECONDS = 7;
-	/** The callouts' times keep to it; past it the newest win. */
-	const AT_ONCE = 2;
 
 	// One fetch per cue, kept for when the video comes back to it.
 	const heroes = new Map<Cue, Promise<string | undefined>>();
@@ -38,17 +35,52 @@
 	});
 
 	const shownCues = $derived(video.cues.filter((c) => c.from <= time && time < c.to));
-	const said = $derived(
-		video.callouts
-			.filter((c) => c.from <= time && time < (c.to ?? c.from + READ_SECONDS))
-			.flatMap((callout) => {
-				const text = callout.text(time);
-				return text === undefined ? [] : [{ callout, text }];
-			})
-			.slice(-AT_ONCE)
-			// The newest nearest the video.
-			.reverse()
+	// The newest nearest the video.
+	const said = $derived(saidAt(video, time).reverse());
+
+	// The callouts again as a text track, for fullscreen, where the page's boxes
+	// are not shown. Rebuilt as the figures they quote come in. Added from here,
+	// not by a <track>: the CSP lets no blob: media load.
+	let player = $state<HTMLVideoElement>();
+	let duration = $state<number>();
+	const cues = $derived(
+		duration !== undefined && Number.isFinite(duration) ? calloutCues(video, duration) : []
 	);
+	let track = $state<TextTrack>();
+	$effect(() => {
+		if (player) track = player.addTextTrack('captions', 'Notes', 'en');
+	});
+	$effect(() => {
+		const t = track;
+		if (!t) return;
+		const added = cues.map(vttCue);
+		for (const cue of added) t.addCue(cue);
+		return () => {
+			for (const cue of added) t.removeCue(cue);
+		};
+	});
+
+	let fullscreen = $state(false);
+	$effect(() => {
+		const v = player;
+		if (!v) return;
+		const sync = () => (fullscreen = document.fullscreenElement === v);
+		// iPhones have no element fullscreen: Safari takes the video alone.
+		const begin = () => (fullscreen = true);
+		const end = () => (fullscreen = false);
+		document.addEventListener('fullscreenchange', sync);
+		v.addEventListener('webkitbeginfullscreen', begin);
+		v.addEventListener('webkitendfullscreen', end);
+		return () => {
+			document.removeEventListener('fullscreenchange', sync);
+			v.removeEventListener('webkitbeginfullscreen', begin);
+			v.removeEventListener('webkitendfullscreen', end);
+		};
+	});
+	// Hidden inline, where the boxes under the video say the same.
+	$effect(() => {
+		if (track) track.mode = fullscreen ? 'showing' : 'hidden';
+	});
 </script>
 
 <div class={shown ? undefined : 'hidden'}>
@@ -58,7 +90,9 @@
 		playsinline
 		preload="metadata"
 		poster="/about/{video.file}-poster.webp"
+		bind:this={player}
 		bind:currentTime={time}
+		bind:duration
 		bind:paused
 	>
 		<source src="/about/{video.file}-av1.mp4" type={AV1} />

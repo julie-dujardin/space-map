@@ -42,6 +42,21 @@ export interface AboutVideo {
 	callouts: Callout[];
 }
 
+const READ_SECONDS = 7;
+/** The callouts' times keep to it; past it the newest win. */
+const AT_ONCE = 2;
+
+/** The callouts on screen at `time`, oldest first, with their text then. */
+export function saidAt(video: AboutVideo, time: number): { callout: Callout; text: string }[] {
+	return video.callouts
+		.filter((c) => c.from <= time && time < (c.to ?? c.from + READ_SECONDS))
+		.flatMap((callout) => {
+			const text = callout.text(time);
+			return text === undefined ? [] : [{ callout, text }];
+		})
+		.slice(-AT_ONCE);
+}
+
 const MARS = 'naif-499';
 const VALLES_MARINERIS = 6288;
 // Wikidata has no depth for it; NASA: https://science.nasa.gov/mars/valles-marineris/
