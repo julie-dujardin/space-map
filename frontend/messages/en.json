@@ -2324,6 +2324,8 @@
 	"source_xhip_name": "XHIP (Anderson & Francis 2012)",
 	"source_hipparcos_1997_name": "Hipparcos (1997)",
 	"source_simbad_name": "SIMBAD",
+	"source_ned_name": "NED",
+	"source_sdss_skyserver_name": "SDSS SkyServer",
 	"source_reyle_2021_name": "Reylé et al. 2021",
 	"source_ultracoolsheet_name": "UltracoolSheet",
 	"source_hunt_reffert_2024_name": "Hunt & Reffert 2024",

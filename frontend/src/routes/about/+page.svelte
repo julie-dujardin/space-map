@@ -55,10 +55,13 @@
 			type: 'Galaxy groups and clusters',
 			count: (f) => f.galaxyGroups,
 			links: [
-				['Tempel et al. 2017', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/602/A100'],
-				['eROSITA eRASS1', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/685/A106'],
+				[
+					'Tempel et al. 2017',
+					'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/602/A100'
+				],
+				['eROSITA eRASS1', 'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/685/A106'],
 				['Cosmicflows-4', 'https://edd.ifa.hawaii.edu/'],
-				['Tully 2015', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/AJ/149/171']
+				['Tully 2015', 'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/AJ/149/171']
 			]
 		},
 		{
@@ -78,8 +81,14 @@
 			count: (f) => f.starClusters,
 			links: [
 				['Unified Cluster Catalogue', 'https://ucc.ar'],
-				['Hunt & Reffert 2024', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/686/A42'],
-				['Bica et al. 2008', 'https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/389/678'],
+				[
+					'Hunt & Reffert 2024',
+					'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/686/A42'
+				],
+				[
+					'Bica et al. 2008',
+					'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/MNRAS/389/678'
+				],
 				['MOCAdb', 'https://mocadb.ca']
 			]
 		},
@@ -90,7 +99,7 @@
 			links: [
 				['Gaia DR4 (ESA)', 'https://www.cosmos.esa.int/web/gaia/dr4'],
 				['Hipparcos (ESA)', 'https://www.cosmos.esa.int/web/hipparcos'],
-				['SIMBAD (CDS)', 'https://simbad.cds.unistra.fr/simbad/'],
+				['SIMBAD (CDS)', 'https://simbad.cfa.harvard.edu/simbad/'],
 				['APOGEE DR17 (SDSS)', 'https://www.sdss4.org/dr17/irspec/'],
 				['LAMOST DR10', 'https://www.lamost.org/dr10/']
 			]

@@ -218,7 +218,7 @@ describe("a star's identifiers", () => {
 		]);
 		expect(starLinks(star)).toEqual([
 			{
-				href: 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Gaia%20DR3%205940106041452150272',
+				href: 'https://simbad.cfa.harvard.edu/simbad/sim-id?Ident=Gaia%20DR3%205940106041452150272',
 				label: 'SIMBAD'
 			}
 		]);
@@ -235,6 +235,7 @@ describe("a star's identifiers", () => {
 					{ catalogue: 'lvg', release: 'name', catalogueId: 'MESSIER031' },
 					{ catalogue: 'ned-lvs', release: 'name', catalogueId: 'MESSIER 031' },
 					{ catalogue: 'pgc', release: 'leda', catalogueId: '2557' },
+					{ catalogue: 'sdss', release: 'specobjid', catalogueId: '1487434494712506368' },
 					{ catalogue: 'ucc', release: '270101', catalogueId: 'UBC 1' }
 				]
 			}
@@ -244,10 +245,16 @@ describe("a star's identifiers", () => {
 			['LVG', 'MESSIER031'],
 			['Cosmicflows-4', '2557'],
 			['NED-LVS', 'MESSIER 031'],
+			['SDSS DR17', '1487434494712506368'],
 			['UCC', 'UBC 1']
 		]);
-		expect(starLinks(record).map((l) => l.href)).toEqual([
-			'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=PGC%202557'
+		expect(starLinks(record).map((l) => [l.label, l.href])).toEqual([
+			['SIMBAD', 'https://simbad.cfa.harvard.edu/simbad/sim-id?Ident=PGC%202557'],
+			['NED', 'https://ned.ipac.caltech.edu/byname?objname=MESSIER%20031'],
+			[
+				'SDSS SkyServer',
+				'https://skyserver.sdss.org/dr17/VisualTools/explore/summary?sid=1487434494712506368'
+			]
 		]);
 	});
 });
@@ -534,7 +541,7 @@ describe('the identifiers of a nebula', () => {
 	});
 
 	it('links SIMBAD by the first id that SIMBAD knows', () => {
-		const simbad = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
+		const simbad = 'https://simbad.cfa.harvard.edu/simbad/sim-id?Ident=';
 		const href = (ids: [string, string, string][]) => starLinks(nebula(ids))[0]?.href;
 		expect(
 			href([
@@ -576,7 +583,7 @@ describe('the identifiers of the catalogues that join the Point source row', () 
 					columns.map(([name, value]) => ({ name, type: 'string', values: [value] }))
 				)
 			)[0]?.href;
-		const simbad = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
+		const simbad = 'https://simbad.cfa.harvard.edu/simbad/sim-id?Ident=';
 		expect(
 			href([
 				['apogee_id', '2M03003170+0008161'],
@@ -1217,7 +1224,7 @@ describe('a pulsar', () => {
 			['FAST GPPS', 'gpps0867']
 		]);
 		expect(starLinks(pulsar)[0]?.href).toBe(
-			'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=PSR%20J1808-2024'
+			'https://simbad.cfa.harvard.edu/simbad/sim-id?Ident=PSR%20J1808-2024'
 		);
 	});
 

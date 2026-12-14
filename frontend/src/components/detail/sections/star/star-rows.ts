@@ -116,7 +116,24 @@ interface Catalogue {
 	designation?: string;
 	/** Written before the id in SIMBAD's name; absent where SIMBAD does not know the id. */
 	simbad?: string;
+	/** The object's page in the catalogue's own service, found by the id. */
+	page?: Page;
 }
+
+interface Page {
+	label: () => string;
+	href: (id: string) => string;
+}
+
+/** NED-LVS names a galaxy by NED's preferred name. */
+const NED: Page = {
+	label: m.source_ned_name,
+	href: (id) => `https://ned.ipac.caltech.edu/byname?objname=${encodeURIComponent(id)}`
+};
+const SKYSERVER: Page = {
+	label: m.source_sdss_skyserver_name,
+	href: (id) => `https://skyserver.sdss.org/dr17/VisualTools/explore/summary?sid=${id}`
+};
 
 /** The shown catalogues, in the order of their rows, by catalogue and release,
  *  or by catalogue alone for every release. */
@@ -149,9 +166,9 @@ const CATALOGUES: Record<string, Catalogue> = {
 	'lvg/name': { label: m.star_xid_lvg },
 	'hecate/pgc': { label: m.star_xid_hecate },
 	'cosmicflows-4/pgc': { label: m.star_xid_cosmicflows },
-	'ned-lvs/name': { label: m.star_xid_ned_lvs },
+	'ned-lvs/name': { label: m.star_xid_ned_lvs, page: NED },
 	'desi/targetid': { label: m.star_xid_desi },
-	'sdss/specobjid': { label: m.star_xid_sdss },
+	'sdss/specobjid': { label: m.star_xid_sdss, page: SKYSERVER },
 	'tempel-group/2017': { label: m.star_xid_tempel },
 	'tempel-galaxy/2017': { label: m.star_xid_tempel },
 	'aco/1989': { label: m.star_xid_abell },
@@ -229,7 +246,8 @@ const HIDDEN_CATALOGUES = new Set([
 	'desi-white-dwarfs/dr1'
 ]);
 
-const SIMBAD = 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=';
+// Harvard's mirror: Strasbourg's SIMBAD is down since the CDS incident of December 2026.
+const SIMBAD = 'https://simbad.cfa.harvard.edu/simbad/sim-id?Ident=';
 /** SIMBAD's object-type prefix, as in "* alf CMa" or "Cl* NGC 188 1": not part
  *  of the name. */
 const SIMBAD_TYPE_PREFIX = /^(?:[A-Za-z]*\*+|NAME) /;
@@ -275,23 +293,33 @@ export function starIdentifiers(record: ExtrasolarRecord): StarRowEntry[] {
 }
 
 /** The object's pages in other datasets: SIMBAD's, found by the first id that
- *  SIMBAD knows, in the order of the identifier rows. */
+ *  SIMBAD knows in the order of the identifier rows, then one page per
+ *  catalogue service. */
 export function starLinks(record: ExtrasolarRecord): { href: string; label: string }[] {
 	const ps = pointSource(record);
+	const crossIds = record.metadata.crossIds.toSorted((a, b) => catalogueRank(a) - catalogueRank(b));
 	const names = [
-		...record.metadata.crossIds
-			.toSorted((a, b) => catalogueRank(a) - catalogueRank(b))
-			.map((x) => {
-				const simbad = catalogueOf(x)?.simbad;
-				return simbad === undefined ? null : simbad + x.catalogueId;
-			}),
+		...crossIds.map((x) => {
+			const simbad = catalogueOf(x)?.simbad;
+			return simbad === undefined ? null : simbad + x.catalogueId;
+		}),
 		...JOINED_IDS.map(([column, , simbad]) => {
 			const id = ps?.text(column);
 			return simbad !== null && id ? simbad + id : null;
 		})
 	];
 	const name = names.find((n) => !!n);
-	return name ? [{ href: SIMBAD + encodeURIComponent(name), label: m.source_simbad_name() }] : [];
+	const links = name
+		? [{ href: SIMBAD + encodeURIComponent(name), label: m.source_simbad_name() }]
+		: [];
+	const pages = new Set<Page>();
+	for (const x of crossIds) {
+		const page = catalogueOf(x)?.page;
+		if (!page || pages.has(page)) continue;
+		pages.add(page);
+		links.push({ href: page.href(x.catalogueId), label: page.label() });
+	}
+	return links;
 }
 
 /** Names from the planet catalogues belong with the object's other names. */
