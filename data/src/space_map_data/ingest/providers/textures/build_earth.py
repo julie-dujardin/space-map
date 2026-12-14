@@ -100,7 +100,7 @@ def build(output: Path, level: int, metadata: dict) -> None:
     cache = CACHE_DIR / "earth-sentinel2"
     version = tiles.signature_version(
         {
-            "recipe": 2,
+            "recipe": 3,
             "sources": metadata,
             "level": level,
             "quarters": QUARTERS,

@@ -24,8 +24,12 @@ _TILE_COLUMNS = 360 // TILE_DEGREES
 _COARSE_STEP = 12
 _COARSE_TILE = TILE_PIXELS // _COARSE_STEP
 _ELEVATION_MIN = -12000
-_KEEP_DEPTH_M = 30
+# Every sea cell joined to the open ocean takes the sea rule, up to the coast.
+# Lakes and basins below sea level stay out.
+_CONNECT_DEPTH_M = 0
 _DROP_DEPTH_M = 60
+# Clear water can show the seafloor down to here.
+_VISIBLE_DEPTH_M = 40
 
 
 def _connected_ocean(deep: np.ndarray) -> np.ndarray:
@@ -49,7 +53,7 @@ def _coarse_masks(path: Path) -> tuple[np.ndarray, np.ndarray]:
     samples = values[
         _COARSE_STEP // 2 :: _COARSE_STEP, _COARSE_STEP // 2 :: _COARSE_STEP
     ]
-    deep = (samples < -_KEEP_DEPTH_M) & (samples >= _ELEVATION_MIN)
+    deep = (samples < -_CONNECT_DEPTH_M) & (samples >= _ELEVATION_MIN)
     cells = values.reshape(_COARSE_TILE, _COARSE_STEP, _COARSE_TILE, _COARSE_STEP)
     uniform = ((cells <= -_DROP_DEPTH_M) & (cells >= _ELEVATION_MIN)).all(axis=(1, 3))
     return deep, np.asarray(uniform)
@@ -64,9 +68,17 @@ class Bathymetry:
             / name
             for index, name in enumerate(tile_names())
         }
-        self.ocean, self.deep = self._baseline(cache)
+        ocean, self.deep = self._baseline(cache)
+        # A cell whose centre sample lies on land can still hold sea. One cell
+        # of reach covers it, and sampling bilinearly fades the rule out
+        # inland without cell-shaped steps.
+        self.near = ndimage.binary_dilation(
+            np.pad(ocean, ((0, 0), (1, 1)), mode="wrap"),
+            structure=np.ones((3, 3), dtype=bool),
+        )[:, 1:-1].astype(np.float32)
 
     def _baseline(self, cache: Path) -> np.ndarray:
+        cache = cache.with_stem(f"{cache.stem}-{_CONNECT_DEPTH_M}-{_DROP_DEPTH_M}m")
         if (
             cache.is_file()
             and cache.stat().st_mtime_ns
@@ -120,39 +132,66 @@ class Bathymetry:
         out[out < _ELEVATION_MIN] = np.nan
         return out
 
-    def keep(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        height, width = self.ocean.shape
-        y = ((90 - lat) * height / 180).astype(np.int32).clip(0, height - 1)
-        x = ((lon + 180) * width / 360).astype(np.int32) % width
-        # The coarse grid supplies connectivity; native elevations set the fade.
-        deep = self.deep[y, x]
-        eligible = self.ocean[y, x] & ~deep
-        out = (~deep).astype(np.float32)
-        if not eligible.any():
-            return out
-        col = (lon[eligible] + 180) * 240 - 0.5
-        row = (90 - lat[eligible]) * 240 - 0.5
+    def water(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """How much the sea rule applies at each point, and how much of the
+        seafloor depth lets it show. Lakes away from the sea get no reach."""
+        height, width = self.near.shape
+        fy = ((90 - lat) * height / 180 - 0.5).clip(0, height - 1)
+        fx = (lon + 180) * width / 360 - 0.5
+        y, x = np.floor(fy).astype(np.int32), np.floor(fx).astype(np.int32)
+        b, a = fy - y, fx - x
+        y1 = np.minimum(y + 1, height - 1)
+        x, x1 = x % width, (x + 1) % width
+        reach = (self.near[y, x] * (1 - a) + self.near[y, x1] * a) * (1 - b) + (
+            self.near[y1, x] * (1 - a) + self.near[y1, x1] * a
+        ) * b
+        deep = self.deep[
+            ((90 - lat) * height / 180).astype(np.int32).clip(0, height - 1),
+            ((lon + 180) * width / 360).astype(np.int32) % width,
+        ]
+        reach[deep] = 1
+        shallow = np.zeros(lon.shape, dtype=np.float32)
+        near = (reach > 0) & ~deep
+        if not near.any():
+            return reach, shallow
+        col = (lon[near] + 180) * 240 - 0.5
+        row = (90 - lat[near]) * 240 - 0.5
         c, r = np.floor(col).astype(np.int32), np.floor(row).astype(np.int32)
         a, b = col - c, row - r
         elevation = (self._centres(c, r) * (1 - a) + self._centres(c + 1, r) * a) * (
             1 - b
         ) + (self._centres(c, r + 1) * (1 - a) + self._centres(c + 1, r + 1) * a) * b
         weight = np.nan_to_num(
-            (elevation + _DROP_DEPTH_M) / (_DROP_DEPTH_M - _KEEP_DEPTH_M), nan=1
+            (elevation + _DROP_DEPTH_M) / (_DROP_DEPTH_M - _VISIBLE_DEPTH_M), nan=1
         ).clip(0, 1)
-        out[eligible] = weight * weight * (3 - 2 * weight)
-        return out
+        shallow[near] = weight * weight * (3 - 2 * weight)
+        return reach, shallow
 
 
 class LandMask:
     def __init__(self, path: Path) -> None:
         self.raster = ChunkedTiff(path)
 
-    def land(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    def share(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        """The share of land at each point, bilinear so that its 0.5 contour
+        is a smooth coastline."""
         height, width = self.raster.shape[:2]
-        x = ((lon + 180) * width / 360).astype(np.int32) % width
-        y = ((90 - lat) * height / 180).astype(np.int32).clip(0, height - 1)
-        out = np.empty(x.shape, dtype=bool)
+        fx = (lon + 180) * width / 360 - 0.5
+        fy = ((90 - lat) * height / 180 - 0.5).clip(0, height - 1)
+        x, y = np.floor(fx).astype(np.int32), np.floor(fy).astype(np.int32)
+        a, b = fx - x, fy - y
+        corners = self._values(
+            np.concatenate((x, x + 1, x, x + 1)) % width,
+            np.concatenate((y, y, y + 1, y + 1)).clip(0, height - 1),
+        ).reshape(4, *x.shape)
+        water = (corners[0] * (1 - a) + corners[1] * a) * (1 - b) + (
+            corners[2] * (1 - a) + corners[3] * a
+        ) * b
+        return 1 - water / 255
+
+    def _values(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        width = self.raster.shape[1]
+        out = np.empty(x.shape, dtype=np.float32)
         # Keep polar requests bounded when nearby pixels cross many longitudes.
         size = 480
         buckets = (y // size) * ((width + size - 1) // size) + x // size
@@ -161,5 +200,5 @@ class LandMask:
             cx, cy = x[where], y[where]
             left, top = int(cx.min()), int(cy.min())
             rows = self.raster[top : int(cy.max()) + 1, left : int(cx.max()) + 1]
-            out[where] = rows[cy - top, cx - left] < 128
+            out[where] = rows[cy - top, cx - left]
         return out
