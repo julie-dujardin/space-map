@@ -1,5 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { ObjectType } from '#lib/types/objects.ts';
+import { isVolume } from '#lib/fetch/extrasolar/lookup.ts';
 import { projectVisible } from '#lib/scene/setup/depth-mode.ts';
 import { VISIBILITY } from '#lib/scene/visibility/thresholds.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -162,8 +163,15 @@ export function applyLabelDisplay(
 	if (!label) return false;
 	const wasVisible = label.visible;
 
-	// The resolved disc replaces the halo; its name stays on the limb.
+	// The resolved disc replaces the halo; its name stays on the limb. A volume
+	// has no limb to see: its name goes across its middle.
 	const hideHaloRing = screenR >= HALO_RADIUS_PX;
+	const record = bo.body.extrasolar?.record;
+	const centred = hideHaloRing && !!record && isVolume(record);
+	if ((bo.labelCentred ?? false) !== centred) {
+		bo.labelCentred = centred;
+		label.element.classList.toggle('scene-label--volume', centred);
+	}
 
 	// Once the disc replaces the halo, the name is anchored on the right limb. If
 	// that limb has left the viewport the name would be off screen anyway (the body
@@ -186,7 +194,7 @@ export function applyLabelDisplay(
 	// The anchor already sits on the near limb (see updateBodyVisibility); the name
 	// only needs a small fixed gap past it — 4px clear of the 32px halo box, always
 	// to the right (may run off screen, which is fine).
-	label.center.x = hideHaloRing ? 1 - 4 / 32 : 0.5;
+	label.center.x = hideHaloRing && !centred ? 1 - 4 / 32 : 0.5;
 	return show && !wasVisible;
 }
 
@@ -286,9 +294,15 @@ export function labelScreenRect(
 	const visible = projectVisible(_tmpProj, camera);
 	out.x = (_tmpProj.x * 0.5 + 0.5) * screenW;
 	out.y = (-_tmpProj.y * 0.5 + 0.5) * screenH;
-	const rootLeft = out.x - label.center.x * 32;
-	out.left = rootLeft;
-	out.right = rootLeft + 40 + (bo.labelTextWidth || 50);
+	if (bo.labelCentred) {
+		const half = (bo.labelTextWidth || 50) / 2;
+		out.left = out.x - half;
+		out.right = out.x + half;
+	} else {
+		const rootLeft = out.x - label.center.x * 32;
+		out.left = rootLeft;
+		out.right = rootLeft + 40 + (bo.labelTextWidth || 50);
+	}
 	out.h = LH;
 	return visible;
 }

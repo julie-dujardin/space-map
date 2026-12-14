@@ -142,6 +142,21 @@
 	font-size: 16px;
 }
 
+/* A volume that outgrew its halo, named across its middle as a nebula is. */
+.scene-label--volume .scene-label__name {
+	left: 50%;
+	padding-left: 0;
+	transform: translate(-50%, -50%);
+	color: #e6d4de;
+	font-size: 13px;
+	font-weight: normal;
+	font-style: italic;
+	letter-spacing: 0.03em;
+}
+.scene-label--volume .scene-label__annotations {
+	display: none;
+}
+
 /* Captions under a body's name — whose position it is drawn at, what it has
  * nothing of. One stack, so a body carrying two of them reads as two lines
  * instead of one on top of the other. Dim, not red: they are informational,

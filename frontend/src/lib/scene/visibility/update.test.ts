@@ -26,6 +26,7 @@ import { ObjectType, discRadiusKm } from '#lib/types/objects.ts';
 import { BH1_HOLE, gaiaBh1Lookup } from '../black-hole/__fixtures__/gaia-bh1';
 import { holeRsKm } from '../black-hole/hole';
 import { makeStarBody } from '../focus/star-focus';
+import { PC_SCENE } from '../starfield/tree';
 import type { BodyObjects } from '../types';
 import type { ContextManager } from '../state/context-manager.svelte';
 import { VisibilityThresholdFades } from './threshold-fade';
@@ -42,7 +43,7 @@ vi.mock('../objects/body/model', () => ({ modelUnitScene: () => 1 }));
 function scene(objectType: ObjectType, starPoint = false) {
 	const label = Object.assign(new Object3D(), {
 		center: new Vector2(0.5, 0.5),
-		element: { style: { opacity: '' }, remove() {} }
+		element: { style: { opacity: '' }, classList: { toggle() {} }, remove() {} }
 	});
 	const group = new Group();
 	group.add(label);
@@ -86,6 +87,7 @@ function scene(objectType: ObjectType, starPoint = false) {
 			starShareOf: () => 1,
 			systemShares: new Map(),
 			systemCentres: new Map(),
+			ladder: [],
 			isPinned: () => false,
 			inFocus: (id: string) => id === focused,
 			planetarySystemShare: () => 0,
@@ -155,6 +157,108 @@ describe('the halo of an extrasolar object', () => {
 	it('does not show on a nebula, which its own label marks', () => {
 		const nebula = { ...pointSourceRecord([]), home: EXTENDED_SLUG };
 		expect(focused(nebula).visible).toBe(false);
+	});
+});
+
+describe('the ladder above the Sun', () => {
+	/** The Sun and its galaxy side by side, `galaxyPx` the radius of the
+	 *  galaxy's disc on screen. */
+	function ladder() {
+		const sun = scene(ObjectType.STAR, true);
+		const galaxy = scene(ObjectType.EXTRASOLAR);
+		sun.bo.body.data.id = 'sun';
+		sun.bo.radiusScene = 1e-9;
+		galaxy.bo.body.data.id = 'galaxy';
+		galaxy.bo.mesh = null;
+		galaxy.bo.radiusScene = NaN;
+		galaxy.bo.body.extrasolar = {
+			...makeStarBody(galaxyRecord(), null).extrasolar!,
+			placeRadiusPc: 1 / PC_SCENE
+		};
+		const { ctx, fades } = sun;
+		Object.assign(ctx.visibility, { ladder: ['sun', 'galaxy'] });
+		const bodies = new Map([
+			['sun', sun.bo],
+			['galaxy', galaxy.bo]
+		]);
+		return {
+			sun: sun.bo,
+			galaxy: galaxy.bo,
+			frame(galaxyPx: number, dtMs: number) {
+				const z = -500 / galaxyPx;
+				Object.assign(sun.bo.body.position!, [-0.5 * z, 0, z]);
+				Object.assign(galaxy.bo.body.position!, [0, 0, z]);
+				fades.beginFrame(dtMs);
+				updateBodyVisibility(
+					bodies,
+					new PerspectiveCamera(90, 1, 0.1, 1e6),
+					ctx,
+					[0, 0, 0],
+					'sun',
+					false,
+					new Set(),
+					0,
+					{ domElement: { clientWidth: 1000, clientHeight: 1000 } } as WebGLRenderer,
+					new Vector3(),
+					false,
+					false
+				);
+			}
+		};
+	}
+
+	it('keeps the Sun named while its galaxy is larger than a halo', () => {
+		const { sun, galaxy, frame } = ladder();
+		frame(20, 16);
+		expect(sun.label!.visible).toBe(true);
+		expect(sun.haloShare).toBe(1);
+		expect(galaxy.haloShare).toBe(0);
+		// The galaxy is named on its edge.
+		expect(galaxy.label!.visible).toBe(true);
+	});
+
+	it('takes the Sun halo and name away as the galaxy halo appears', () => {
+		const { sun, galaxy, frame } = ladder();
+		frame(20, 16);
+		frame(10, 50);
+		expect(galaxy.haloShare).toBeCloseTo(0.5);
+		expect(sun.haloShare).toBeCloseTo(0.5);
+		frame(10, 50);
+		expect(galaxy.haloShare).toBe(1);
+		expect(sun.haloShare).toBe(0);
+		expect(sun.label!.visible).toBe(false);
+	});
+
+	it('does not name a galaxy whose disc fills the view', () => {
+		const { galaxy, frame } = ladder();
+		frame(400, 16);
+		expect(galaxy.label!.visible).toBe(false);
+	});
+});
+
+describe('the name of a volume', () => {
+	/** A group of galaxies, `px` the radius of its disc on screen. */
+	function group(px: number) {
+		const { bo, frame } = scene(ObjectType.EXTRASOLAR);
+		bo.mesh = null;
+		bo.body.extrasolar = makeStarBody(virgoRecord(), null).extrasolar;
+		frame(px, 16);
+		return bo;
+	}
+
+	it('sits right of the halo while the group is smaller than it', () => {
+		const bo = group(10);
+		expect(bo.labelCentred).toBeFalsy();
+		expect(bo.label!.center.x).toBe(0.5);
+		expect(bo.label!.position.toArray()).toEqual([0, 0, 0]);
+	});
+
+	it('goes across the middle once the group outgrows its halo', () => {
+		const bo = group(40);
+		expect(bo.labelCentred).toBe(true);
+		expect(bo.label!.visible).toBe(true);
+		expect(bo.label!.center.x).toBe(0.5);
+		expect(bo.label!.position.toArray()).toEqual([0, 0, 0]);
 	});
 });
 

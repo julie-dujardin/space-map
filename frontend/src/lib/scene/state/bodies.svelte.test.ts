@@ -146,18 +146,18 @@ describe('BodyIndex, the stars and planets of other systems', () => {
 		const bodies = new BodyIndex();
 		bodies.addExtrasolar(star(0));
 		bodies.addExtrasolar(star(1));
-		bodies.pinExtrasolarFor('trip', star(0).data.id);
-		bodies.pinExtrasolarFor('hole', star(1).data.id);
+		bodies.pinExtrasolarFor('trip', [star(0).data.id]);
+		bodies.pinExtrasolarFor('hole', [star(1).data.id]);
 		bodies.pinExtrasolar(new Set([star(2).data.id]));
 		for (let n = 2; n <= 100; n++) bodies.addExtrasolar(star(n));
 		expect(bodies.getBody(star(0).data.id)).toBeDefined();
 		expect(bodies.getBody(star(1).data.id)).toBeDefined();
-		bodies.pinExtrasolarFor('trip', null);
+		bodies.pinExtrasolarFor('trip', []);
 		bodies.addExtrasolar(star(101));
 		expect(bodies.getBody(star(0).data.id)).toBeUndefined();
 		expect(bodies.getBody(star(1).data.id)).toBeDefined();
-		// A holder keeps one object: the next takes the place of the last.
-		bodies.pinExtrasolarFor('hole', star(101).data.id);
+		// A holder's next objects take the place of its last.
+		bodies.pinExtrasolarFor('hole', [star(101).data.id]);
 		bodies.addExtrasolar(star(102));
 		expect(bodies.getBody(star(1).data.id)).toBeUndefined();
 	});

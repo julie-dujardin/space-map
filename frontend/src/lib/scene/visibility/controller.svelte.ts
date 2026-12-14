@@ -117,6 +117,9 @@ export class VisibilityController {
 	 *  star takes over has 0, also when it is the focus. Set by the renderer each
 	 *  frame. */
 	systemCentres: ReadonlyMap<string, number> = new Map();
+	/** The Sun and the places that hold it, from the bottom up (`ladder.ts`).
+	 *  Set by the renderer once they load. */
+	ladder: readonly string[] = [SUN_ID];
 
 	private focusedBodyIdPlain: string = SUN_ID;
 	private focusedSystemIdPlain: string | null = null;

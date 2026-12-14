@@ -201,7 +201,7 @@ export class BlackHoleLayer {
 			else kept = { hole: found.hole, dimFrom };
 		}
 		if (kept?.hole !== this.kept?.hole) {
-			this.bodies.pinExtrasolarFor('hole', kept && extrasolarObjectId(kept.hole.id));
+			this.bodies.pinExtrasolarFor('hole', kept ? [extrasolarObjectId(kept.hole.id)] : []);
 		}
 		this.kept = kept;
 	}

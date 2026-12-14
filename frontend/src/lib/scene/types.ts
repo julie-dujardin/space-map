@@ -154,6 +154,9 @@ export interface BodyObjects {
 	 *  projects outside the viewport, so the name would be off screen too. Drives
 	 *  dropping it. */
 	labelAnchorOffscreen?: boolean;
+	/** The name sits across the middle of a volume that outgrew its halo
+	 *  (`applyLabelDisplay`), not right of the halo or limb. */
+	labelCentred?: boolean;
 	/** Width/height segment count of the mesh's current SphereGeometry; undefined for virtual bodies. */
 	currentSegments?: number;
 	availableTiers?: string[];

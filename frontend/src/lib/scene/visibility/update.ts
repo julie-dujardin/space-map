@@ -5,6 +5,7 @@ import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { ObjectType, isExoplanet, isExtrasolar, isMajorBody } from '#lib/types/objects.ts';
 import { sceneToKm } from '#lib/math/units.ts';
 import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
+import { isVolume } from '#lib/fetch/extrasolar/lookup.ts';
 import { host } from '#lib/host.ts';
 import { setLabelAnnotation } from '../label/annotations';
 import {
@@ -28,7 +29,7 @@ import {
 	type ScreenOccluder
 } from '../label/culling';
 import { poolSlot } from '../pool';
-import { HALO_RADIUS_PX, isDrawn, type BodyObjects } from '../types';
+import { HALO_RADIUS_PX, HIDE_LABEL_BODY_HALO_FACTOR, isDrawn, type BodyObjects } from '../types';
 import { moonVisFlags, bodyVisFlags } from './flags';
 import {
 	updateNomenclatureVisibility,
@@ -81,6 +82,18 @@ function sphereInView(c: Vector3, r: number, projScale: number, halfW: number, h
 	const outY = (projScale * Math.abs(c.y) + halfH * c.z) / Math.hypot(projScale, halfH);
 	return outX <= r && outY <= r;
 }
+
+/** The radius (scene units) of the disc that takes over from the halo: a
+ *  body's, else a place's. */
+function discRadiusScene(bo: BodyObjects): number {
+	if (bo.noPhysical) return 0;
+	if (bo.radiusScene > 0) return bo.radiusScene;
+	return (bo.body.extrasolar?.placeRadiusPc ?? 0) * PC_SCENE;
+}
+
+/** The share of each rung of the ladder that the halo of the rung above
+ *  leaves, by id. Rebuilt in place each pass. */
+const _ladderLeft = new Map<string, number>();
 
 /** Avoids redundant label style writes. */
 function fadeLabel(label: CSS2DObject, share: number): void {
@@ -159,9 +172,11 @@ export function updateBodyVisibility(
 		const label = bo.label;
 		if (!label) continue;
 		bo.labelAnchorOffscreen = false;
-		// No disc to anchor to — keep the label on-center.
-		const r = bo.noPhysical ? 0 : bo.radiusScene;
-		if (!r) {
+		// No disc to anchor to — keep the label on-center. A volume is named
+		// across its middle.
+		const r = discRadiusScene(bo);
+		const record = bo.body.extrasolar?.record;
+		if (!r || (record && isVolume(record))) {
 			label.position.set(0, 0, 0);
 			continue;
 		}
@@ -357,6 +372,23 @@ export function updateBodyVisibility(
 	// from being suppressed by the CLOSE-and-not-focused gate in bodyVisFlags.
 	const focusedSystemId = ctx.visibility.focusedSystemId;
 
+	// A rung leaves as the halo of the rung above appears: when that place
+	// shrinks to a halo.
+	_ladderLeft.clear();
+	const ladder = ctx.visibility.ladder;
+	for (let i = 0; i < ladder.length; i++) {
+		const above = i + 1 < ladder.length ? bodyObjects.get(ladder[i + 1]) : undefined;
+		const r = above && isDrawn(above) ? discRadiusScene(above) : 0;
+		const halo =
+			above && r > 0
+				? ctx.visibility.haloThresholdShare(
+						ladder[i + 1],
+						(r / above.cachedDist) * projScale < HALO_RADIUS_PX
+					)
+				: 0;
+		_ladderLeft.set(ladder[i], 1 - halo);
+	}
+
 	// Set when a label flips hidden→visible this frame: forces the cull below so
 	// freshly-shown labels render already-culled instead of flashing maximized
 	// for the 1–2 frames until the throttled (every-3rd-frame) cull would run.
@@ -365,7 +397,10 @@ export function updateBodyVisibility(
 	for (const bo of bodyObjects.values()) {
 		const { body, group, trail } = bo;
 		const dist = bo.cachedDist;
-		const screenR = !bo.noPhysical && bo.radiusScene > 0 ? (bo.radiusScene / dist) * projScale : 0;
+		const discR = discRadiusScene(bo);
+		const screenR = discR > 0 ? (discR / dist) * projScale : 0;
+		const ladderLeft = _ladderLeft.get(body.data.id);
+		const onLadder = ladderLeft !== undefined;
 		// The one gate for everything the body draws in the main scene.
 		const drawn = isDrawn(bo);
 		bo.root.visible = drawn;
@@ -392,15 +427,22 @@ export function updateBodyVisibility(
 		if (isExtrasolar(body) && !onOrbit) {
 			// A host that is not the focus shows with its planetary system. Inside
 			// a system the other stars are its sky, with no halo or name, as the
-			// stars are in the solar system.
-			zoneShare = isHeldStar
-				? 1
-				: (centreShare ?? ctx.visibility.systemShares.get(body.data.id) ?? 1 - insideShare);
-			const visible = ctx.visibility.starShareOf(body.data.id, isHeldStar) > 0 && zoneShare > 0;
+			// stars are in the solar system. A place of the ladder shows from
+			// anywhere, as a planet does.
+			zoneShare =
+				isHeldStar || onLadder
+					? 1
+					: (centreShare ?? ctx.visibility.systemShares.get(body.data.id) ?? 1 - insideShare);
+			const visible =
+				onLadder || (ctx.visibility.starShareOf(body.data.id, isHeldStar) > 0 && zoneShare > 0);
 			group.visible = visible;
-			// A nebula has its own label: a halo would mark it as a point.
+			// A nebula has its own label: a halo would mark it as a point. A place
+			// that fills the view has no name, as a planet's disc has none.
 			const record = body.extrasolar?.record;
-			showLabel = visible && !(record && isNebula(record));
+			const fills =
+				body.extrasolar?.placeRadiusPc !== undefined &&
+				screenR >= HALO_RADIUS_PX * HIDE_LABEL_BODY_HALO_FACTOR;
+			showLabel = visible && !(record && isNebula(record)) && !fills;
 		} else if (
 			bo.mesh === null &&
 			!isMajorBody(body.data.objectType) &&
@@ -559,14 +601,18 @@ export function updateBodyVisibility(
 			trail.userData.haloShare = haloShare;
 			if (haloShare === 0) trail.visible = false;
 		}
-		if (applyLabelDisplay(bo, showLabel, screenR, haloShare)) {
+		const left = ladderLeft ?? 1;
+		if (left === 0) showLabel = false;
+		if (applyLabelDisplay(bo, showLabel, screenR, haloShare * left)) {
 			newlyShownLabel = true;
 		}
-		const labelShare = bo.starPoint
-			? 1
-			: isExtrasolar(body) && !onOrbit
-				? ctx.visibility.starShareOf(body.data.id, isHeldStar) * zoneShare
-				: ctx.visibility.systemShareOf(body) * zoneShare * labelThresholdShare;
+		const labelShare =
+			left *
+			(bo.starPoint || onLadder
+				? 1
+				: isExtrasolar(body) && !onOrbit
+					? ctx.visibility.starShareOf(body.data.id, isHeldStar) * zoneShare
+					: ctx.visibility.systemShareOf(body) * zoneShare * labelThresholdShare);
 		if (bo.label) fadeLabel(bo.label, labelShare);
 		// The dot sits in the halo and fades with it.
 		if (bo.planetDot) (bo.planetDot.material as PointsMaterial).opacity = labelShare;

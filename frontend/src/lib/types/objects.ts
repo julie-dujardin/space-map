@@ -278,6 +278,10 @@ export interface StarAnchor {
 	holeRsKm?: number | null;
 	/** The disk of a black hole that has one. */
 	holeDisk?: DiskRecord;
+	/** The radius of a place (a galaxy, a group, a star cluster) in pc: what
+	 *  the halo hands over to as it grows, as a planet's disc does. Absent
+	 *  where none is known. */
+	placeRadiusPc?: number;
 }
 
 /** An object of the extrasolar catalogue — see {@link StarAnchor}. */

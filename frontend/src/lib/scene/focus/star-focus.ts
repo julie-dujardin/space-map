@@ -18,7 +18,7 @@ import {
 	type ExtrasolarLookup,
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
-import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { adoptedDistance, isGalaxy, spriteShape } from '#lib/fetch/extrasolar/galaxies.ts';
 import { GALAXY_TREE, MILKY_WAY_TREE } from '#lib/fetch/extrasolar/files.ts';
 import { clusterRow, clusterSize } from '#lib/fetch/extrasolar/clusters.ts';
 import { groupSize } from '#lib/fetch/extrasolar/groups.ts';
@@ -129,6 +129,27 @@ export function extrasolarView(body: PositionedBody): ExtrasolarView {
 	return { distance: STAR_VIEW_DISTANCE };
 }
 
+/** The radius of a place, pc: a galaxy's at the isophote of its diameter,
+ *  a group's or a star cluster's as a view frames it. Undefined for no place,
+ *  for a galaxy drawn as a point, which has no disc to take over from its
+ *  halo, and for a place with no size: the Milky Way's row has no diameter,
+ *  which is an angle seen from the Sun. */
+function placeRadiusPc(record: ExtrasolarRecord): number | undefined {
+	if (isGalaxy(record)) {
+		const row = homeRow(record);
+		const shape = spriteShape(record);
+		const adopted = row && adoptedDistance(row);
+		if (!shape || !adopted) return undefined;
+		return adopted.pc * Math.tan(((shape.diameter / 120) * Math.PI) / 180);
+	}
+	if (record.home === GALAXY_GROUP_SLUG) return groupSize(record) ?? undefined;
+	if (record.home === POPULATION_SLUG) {
+		const cluster = clusterRow(record);
+		return (cluster && clusterSize(cluster)) ?? undefined;
+	}
+	return undefined;
+}
+
 /** The starfield draws extrasolar bodies at their catalogue positions. A
  *  resolved system, a held star, a nebula or a black hole of any home table
  *  has a place but no point, so it draws nothing, and has no radius for the
@@ -164,6 +185,7 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 	const disk = holeDisk(record);
 	const pointless = record.home === SYSTEM_SLUG || group || nebula !== null || hole !== undefined;
 	const radiusKm = pointless || rowClass !== undefined ? null : starRadiusKm(record.metadata);
+	const placeRadius = placeRadiusPc(record);
 	const data: BodyData = {
 		id: extrasolarObjectId(record.id),
 		name: record.metadata.name,
@@ -198,7 +220,8 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			radiusKm,
 			teff: star ? starTeff(home) : null,
 			...(hole === undefined ? {} : { holeRsKm: hole }),
-			...(hole && disk ? { holeDisk: disk } : {})
+			...(hole && disk ? { holeDisk: disk } : {}),
+			...(placeRadius === undefined ? {} : { placeRadiusPc: placeRadius })
 		}
 	};
 }

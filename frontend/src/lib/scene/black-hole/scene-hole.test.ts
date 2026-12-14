@@ -416,12 +416,12 @@ describe('the hole that draws', () => {
 		const { hole } = await system();
 		const anchor = { ...hole.extrasolar!, scene: [0, 0, 0] as [number, number, number] };
 		const lenses: unknown[] = [];
-		const pins: [string, string | null][] = [];
+		const pins: [string, readonly string[]][] = [];
 		const layer = new BlackHoleLayer(
 			new Object3D(),
 			{ setLens: (lens) => lenses.push(lens), pointUniforms: starUniforms(), glow: null },
 			DEFLECTION_FORMAT,
-			{ pinExtrasolarFor: (holder, id) => pins.push([holder, id]) }
+			{ pinExtrasolarFor: (holder, ids) => pins.push([holder, ids]) }
 		);
 		const rs = kmToScene(RS_KM);
 		const camera = new PerspectiveCamera(60, 16 / 9, rs, 1e9 * rs);
@@ -434,17 +434,17 @@ describe('the hole that draws', () => {
 		expect(frame(HOLE_VIEW_RS, [anchor], anchor)).not.toBeNull();
 		// Its body stays past the LRU while it is kept, so a page of it finds it.
 		const id = extrasolarObjectId(anchor.id);
-		expect(pins).toEqual([['hole', id]]);
+		expect(pins).toEqual([['hole', [id]]]);
 		// The focus is elsewhere: the systems give no hole.
 		expect(frame(HOLE_VIEW_RS, [])).not.toBeNull();
 		expect(frame(1e6, [])?.rsScene).toBeCloseTo(rs, 15);
 		expect(lenses).toHaveLength(1);
-		expect(pins).toEqual([['hole', id]]);
+		expect(pins).toEqual([['hole', [id]]]);
 		expect(frame(4e7, [])).toBeNull();
 		// Out of range once, it is let go.
 		expect(pins).toEqual([
-			['hole', id],
-			['hole', null]
+			['hole', [id]],
+			['hole', []]
 		]);
 		expect(frame(HOLE_VIEW_RS, [])).toBeNull();
 		expect(lenses).toEqual([expect.anything(), null]);
@@ -539,12 +539,12 @@ describe('the hole that draws', () => {
 		const lone = { ...hole.extrasolar!, scene: [0, 0, 0] as [number, number, number] };
 		const far = { ...lone, id: 2, holeDisk: DISK };
 		far.scene = [0, 0, -1e9 * rs];
-		const pins: (string | null)[] = [];
+		const pins: (readonly string[])[] = [];
 		const layer = new BlackHoleLayer(
 			new Object3D(),
 			{ setLens() {}, pointUniforms: starUniforms(), glow: null },
 			DEFLECTION_FORMAT,
-			{ pinExtrasolarFor: (_, id) => pins.push(id) }
+			{ pinExtrasolarFor: (_, ids) => pins.push(ids) }
 		);
 		const camera = new PerspectiveCamera(60, 16 / 9, rs, 1e10 * rs);
 		/** The drawn hole's place along z, in radii. */
@@ -558,10 +558,10 @@ describe('the hole that draws', () => {
 		// The focus goes to a star whose system holds the far hole, then to that hole.
 		expect(frame(HOLE_VIEW_RS, [far], star.extrasolar)).toBeCloseTo(0, 6);
 		expect(frame(HOLE_VIEW_RS, [far], far)).toBeCloseTo(0, 6);
-		expect(pins).toEqual([extrasolarObjectId(lone.id)]);
+		expect(pins).toEqual([[extrasolarObjectId(lone.id)]]);
 		// Out of the kept one's range the far one draws, and the kept one is let go.
 		expect(frame(4e7, [far], far)).toBeCloseTo(-1e9, -2);
-		expect(pins).toEqual([extrasolarObjectId(lone.id), null]);
+		expect(pins).toEqual([[extrasolarObjectId(lone.id)], []]);
 		expect(frame(HOLE_VIEW_RS, [far], far)).toBeCloseTo(-1e9, -2);
 		layer.dispose();
 	});

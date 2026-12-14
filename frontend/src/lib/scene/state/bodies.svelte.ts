@@ -44,7 +44,7 @@ export function adoptRow(held: PositionedBody, fresh: PositionedBody): void {
 export const EXTRASOLAR_KEPT = 64;
 
 /** Who keeps an object with `pinExtrasolarFor`. */
-export type ExtrasolarHolder = 'trip' | 'hole';
+export type ExtrasolarHolder = 'trip' | 'hole' | 'ladder';
 
 /**
  * The scene's body store: every loaded `PositionedBody` plus the parent/child
@@ -75,8 +75,8 @@ export class BodyIndex {
 	private readonly extrasolar = new Map<string, PositionedBody>();
 	/** Extrasolar objects that planets orbit now: they stay past the LRU. */
 	private pinnedExtrasolar: ReadonlySet<string> = new Set();
-	/** The object of each holder: see `pinExtrasolarFor`. */
-	private readonly heldExtrasolar = new Map<ExtrasolarHolder, string>();
+	/** The objects of each holder: see `pinExtrasolarFor`. */
+	private readonly heldExtrasolar = new Map<ExtrasolarHolder, readonly string[]>();
 
 	/** Planets of the loaded planetary systems, by id. Off `bodiesById` too:
 	 *  the renderer draws the ones of the focused system. */
@@ -183,18 +183,18 @@ export class BodyIndex {
 		this.trimExtrasolar();
 	}
 
-	/** Keep `id` past the LRU for `holder` in place of the one it kept, or none
-	 *  for null. Each holder draws its object every frame without looking it
-	 *  up: a trip the object it is drawn about, the black hole layer the hole
-	 *  it draws on once the focus has left it. Evicted, the object would lose
-	 *  its line, label or pick, and a new lookup would make a second body. */
-	pinExtrasolarFor(holder: ExtrasolarHolder, id: string | null): void {
-		if (id === null) this.heldExtrasolar.delete(holder);
-		else this.heldExtrasolar.set(holder, id);
+	/** Keep `ids` past the LRU for `holder` in place of the ones it kept. Each
+	 *  holder draws its objects every frame without looking them up: a trip the
+	 *  object it is drawn about, the black hole layer the hole it draws on once
+	 *  the focus has left it, the ladder the places that hold the Sun. Evicted,
+	 *  an object would lose its line, label or pick, and a new lookup would
+	 *  make a second body. */
+	pinExtrasolarFor(holder: ExtrasolarHolder, ids: readonly string[]): void {
+		this.heldExtrasolar.set(holder, ids);
 	}
 
 	private trimExtrasolar(): void {
-		const held = new Set(this.heldExtrasolar.values());
+		const held = new Set([...this.heldExtrasolar.values()].flat());
 		for (const id of this.extrasolar.keys()) {
 			if (this.extrasolar.size - this.pinnedExtrasolar.size <= EXTRASOLAR_KEPT) break;
 			if (!held.has(id) && !this.pinnedExtrasolar.has(id)) this.extrasolar.delete(id);

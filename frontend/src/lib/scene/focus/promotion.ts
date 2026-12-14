@@ -88,6 +88,8 @@ export class PromotionRegistry {
 	private pinned: ReadonlySet<string> = new Set();
 	/** Bodies built for a pin, and taken down when the host lets go of it. */
 	private readonly pinPromoted = new Set<string>();
+	/** The places of the ladder above the Sun (`ladder.ts`): they stay. */
+	private readonly ladderPromoted = new Set<string>();
 	/** Planets of the drawn planetary systems and their host stars, taken
 	 *  down when their system leaves the view. */
 	private readonly systemPromoted = new Set<string>();
@@ -471,6 +473,20 @@ export class PromotionRegistry {
 			this.pinPromoted
 		);
 		this.buildPinned();
+	}
+
+	/** Build the places of the ladder above the Sun, and keep them: one built
+	 *  for another reason moves over, so that its teardown leaves it. */
+	buildLadder(bodies: readonly PositionedBody[]): void {
+		let built = false;
+		const others = [this.userPromoted, this.pinPromoted, this.systemPromoted, this.autoPromoted];
+		for (const body of bodies) {
+			const id = body.data.id;
+			if (this.buildBodyInstance(body, undefined, false, this.ladderPromoted)) built = true;
+			else if (others.map((held) => held.delete(id)).some(Boolean)) this.ladderPromoted.add(id);
+		}
+		this.emitUserPromotedCount();
+		if (built) this.finalizeBuilds();
 	}
 
 	private buildPinned(): void {

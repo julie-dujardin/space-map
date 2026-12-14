@@ -91,6 +91,7 @@ import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { ExoplanetSystems } from '#lib/scene/exoplanets/systems.ts';
 import { systemShown } from './visibility/system-fade';
 import { SwitchFade } from './visibility/switch-fade';
+import { loadSunLadder } from './visibility/ladder';
 import { PointerInteraction } from './interaction/pointer';
 import { GpuPickPass } from './interaction/gpu-pick';
 import { CameraUpController } from './camera/up-controller';
@@ -544,6 +545,9 @@ export class SceneRenderer {
 	 *  its camera sits at the barycentre, which is no sight of the solar system. */
 	private viewOpen = false;
 	private readonly systemFade = new SwitchFade();
+	/** The ladder above the Sun loads once the solar system first leaves the
+	 *  view: nothing hands over to it before. */
+	private ladderAsked = false;
 	private namesShown = true;
 	private halosShown = true;
 	private readonly textureLoader = new TextureLoader();
@@ -951,7 +955,7 @@ export class SceneRenderer {
 		this.travelPath.set(plan, options, hazards, steps);
 		// The barycentre a crossing is drawn about is neither end of the trip.
 		const centerId = this.travelPath.centerId;
-		this.ctx.bodies.pinExtrasolarFor('trip', centerId);
+		this.ctx.bodies.pinExtrasolarFor('trip', centerId === null ? [] : [centerId]);
 		if (centerId !== null && !this.ctx.getBody(centerId)) {
 			const at = jdToDate(this.sceneJd);
 			void this.ctx
@@ -2022,6 +2026,15 @@ export class SceneRenderer {
 		this.pointClouds.setFade(share);
 		if (share > 0) this.ctx.showSolarSystem();
 		if (wasHidden && share > 0) this.ctx.refreshTick(jdToDate(this.clock.jd));
+		if (share === 0 && !this.ladderAsked) {
+			this.ladderAsked = true;
+			void loadSunLadder(this.ctx).then((ids) => {
+				if (this.disposed) return;
+				visibility.ladder = ids;
+				const bodies = ids.map((id) => this.ctx.getBody(id)).filter((b) => b !== undefined);
+				this.focusController.promotion.buildLadder(bodies);
+			});
+		}
 	}
 
 	/** Hysteresis gate for the tight-far regime (`distance` = camera to focus,

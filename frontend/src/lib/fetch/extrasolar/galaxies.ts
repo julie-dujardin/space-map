@@ -235,6 +235,19 @@ export function galaxyRow(record: ExtrasolarRecord): GalaxyRow | null {
 	};
 }
 
+/** The shape sources whose diameter the export turns into a half-light
+ *  radius, so that the galaxy has a sprite (`HALF_LIGHT_PER_RADIUS` in
+ *  `export/extrasolar/galaxy_tree.py`). */
+const SPRITE_SHAPE_SOURCES = new Set(['hecate', 'ned-lvs', 'lvg', 'lvdb', 'desi-dr1']);
+
+/** The shape of a galaxy that draws as a sprite; null for one drawn as a point. */
+export function spriteShape(record: ExtrasolarRecord): Shape | null {
+	if (!isGalaxy(record)) return null;
+	const row = record.rows.get(REDSHIFT_SLUG);
+	const shape = row ? galaxyShape(row) : null;
+	return shape?.source && SPRITE_SHAPE_SOURCES.has(shape.source) ? shape : null;
+}
+
 /** The size and orientation on the sky of a Redshift row; null with no diameter. */
 export function galaxyShape(row: TableRow): Shape | null {
 	const diameter = figure(row, 'diameter');
