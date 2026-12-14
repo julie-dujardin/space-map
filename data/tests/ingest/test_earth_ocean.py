@@ -257,6 +257,14 @@ def test_ice_shows_over_deep_water_where_the_ice_grids_see_it(
     assert (np.abs(alpha - expected) <= 1).all()
 
 
+def test_ice_shows_alone_where_sentinel_has_no_data():
+    ice = _Ice(0.5)
+    earth = _earth(bathymetry=_Deep(), ice=(ice, ice))
+    grid = _grid(lambda c: c * 0.001, lambda r: 70 - r * 0.001)
+
+    assert (earth._window(8, 8, grid)[..., 3] == round(255 * 0.5)).all()
+
+
 def test_sea_ice_is_bilinear_between_cells():
     from pathlib import Path
 

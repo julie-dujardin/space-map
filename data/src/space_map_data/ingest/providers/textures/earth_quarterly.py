@@ -286,10 +286,10 @@ class QuarterlyEarth:
         )
         for quarter in self.sentinel:
             quarter.fill(lon, lat, eligible, rgba)
-        seafloor = least = np.zeros(lon.shape, dtype=np.float32)
+        light = None
         if tested.any():
             if rgba[:, 3].any():
-                seafloor, least = (
+                light = tuple(
                     part[inner].ravel()
                     for part in _water_light(
                         rgba.reshape(*shape, 4), (1 - coast).reshape(shape)
@@ -301,6 +301,7 @@ class QuarterlyEarth:
                 for a in (lon, lat, reach, shallow, coast, ice)
             )
             shape = shape[0] - 2 * _MARGIN, shape[1] - 2 * _MARGIN
+        seafloor, least = light or (np.zeros(lon.shape, dtype=np.float32),) * 2
         icy = ice > 0
         if icy.any():
             ice[icy] = np.where(self.land.share(lon[icy], lat[icy]) >= 0.5, 0, ice[icy])
