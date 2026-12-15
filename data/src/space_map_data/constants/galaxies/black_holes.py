@@ -49,8 +49,6 @@ SCALED = frozenset({MASER, SHADOW, STELLAR_DYNAMICS, GAS_DYNAMICS})
 class BlackHole(NamedTuple):
     # None for a hole that has no name of its own.
     name: str | None
-    # The Wikidata item, checked against Wikidata.
-    qid: str | None
     # A key of the galaxy list, or None for a galaxy of the catalogues.
     host: str | None
     # The names of a galaxy of the catalogues, as SIMBAD knows them.
@@ -88,7 +86,6 @@ LITERATURE: dict[str, BlackHole] = {
     # error (Sect. 4, Table B.1).
     "sgr-a-star": BlackHole(
         "Sgr A*",
-        "Q237284",
         literature.MILKY_WAY,
         (),
         4.297e6,
@@ -102,7 +99,6 @@ LITERATURE: dict[str, BlackHole] = {
     # (abstract).
     "m87-star": BlackHole(
         "M87*",
-        "Q3841190",
         None,
         ("M 87",),
         6.5e9,
@@ -116,7 +112,6 @@ LITERATURE: dict[str, BlackHole] = {
     "ngc-4258": BlackHole(
         None,
         None,
-        None,
         ("NGC 4258",),
         4.00e7,
         0.09e7,
@@ -126,8 +121,3 @@ LITERATURE: dict[str, BlackHole] = {
         True,
     ),
 }
-
-
-def black_hole_qids() -> set[str]:
-    """The Wikidata items of the holes of the paper table."""
-    return {hole.qid for hole in LITERATURE.values() if hole.qid}

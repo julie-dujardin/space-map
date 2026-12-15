@@ -390,16 +390,9 @@ def add_claims(run: IngestRun, rows: pa.Table, complete: bool) -> None:
     )
 
 
-def with_items(
-    rows: pa.Table,
-    catalogued: pa.Table | None = None,
-    galaxies: Mapping[str, Galaxy] = GALAXIES,
-) -> pa.Table:
-    """The rows of the Wikidata pass, a row for the item of each galaxy of
-    the list and the rows of `catalogued`, the items of the catalogues'
-    galaxies (`galaxies/items.py`). The list names its galaxy, so its row
-    gives no name. The engine refuses an id that is in a pass twice, so a row
-    of the star list with a galaxy's item goes."""
+def list_items(galaxies: Mapping[str, Galaxy] = GALAXIES) -> pa.Table:
+    """The rows of the Wikidata pass for the item of each galaxy of the list.
+    The list names its galaxy, so a row gives no name."""
     items = []
     for key, galaxy in galaxies.items():
         if galaxy.qid is None:
@@ -415,7 +408,19 @@ def with_items(
                 "mint": False,
             }
         )
-    added = pa.Table.from_pylist(items, ITEM_SCHEMA)
+    return pa.Table.from_pylist(items, ITEM_SCHEMA)
+
+
+def with_items(
+    rows: pa.Table,
+    catalogued: pa.Table | None = None,
+    galaxies: Mapping[str, Galaxy] = GALAXIES,
+) -> pa.Table:
+    """The rows of the Wikidata pass: the items of the galaxies of the list
+    (`list_items`) and the rows of `catalogued`, the items of the catalogues'
+    galaxies (`galaxies/items.py`). The engine refuses an id that is in a
+    pass twice, so a row of the star list with a galaxy's item goes."""
+    added = list_items(galaxies)
     if catalogued is not None:
         added = pa.concat_tables([added, catalogued.select(ITEM_SCHEMA.names)])
     kept = rows.filter(

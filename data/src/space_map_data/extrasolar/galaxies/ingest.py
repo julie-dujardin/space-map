@@ -19,8 +19,8 @@ from the objects of the passes before them (`BlackHoles.settle`,
 `Ulxs.settle`). The galaxy list gives the parents of its galaxies first, and
 the star clusters' member stars and the parts of nebulae come after the
 catalogues' own parents. The Wikidata rows of the galaxies, the clusters and
-the central black holes of the paper table (`items`) go into the Wikidata
-pass, which runs later.
+the central black holes (`items`) go into the Wikidata pass, which runs
+later.
 """
 
 import logging
@@ -31,7 +31,6 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from space_map_data.constants.galaxies.black_holes import black_hole_qids
 from space_map_data.constants.galaxies.literature import (
     GALAXIES,
     Galaxy,
@@ -330,7 +329,9 @@ def prepare(
     nuclei = Nuclei(np.concatenate(ra), np.concatenate(dec), el_badry_members)
     # A group's row links a SIMBAD group, whose item the group families hold.
     linked = linked_objects([table for given in tables.values() for table in given])
-    taken = galaxy_qids() | black_hole_qids()
+    # The items of holes compete for their SIMBAD objects: `BlackHoles.settle`
+    # gives a hole only an item that no row here carries.
+    taken = galaxy_qids()
     rows = [item_rows(items, read[family], linked, taken) for family in families]
     places = _pgc_places(found, batches, read, set(galaxy_list.claimed(galaxies)))
     claims = galaxy_list.claim_rows(places, galaxies)
@@ -541,7 +542,9 @@ def add_passes(
     for catalogue, batches in zip(found, prepared.batches, strict=True):
         # The holes and the candidates are in the objects that the galaxy
         # passes made.
-        if isinstance(catalogue, BlackHoles | Masses | Ulxs):
+        if isinstance(catalogue, BlackHoles):
+            batches = catalogue.settle(run, prepared.items)
+        elif isinstance(catalogue, Masses | Ulxs):
             batches = catalogue.settle(run)
         run.add(catalogue.source, batches, complete)
         parents += catalogue.parents()

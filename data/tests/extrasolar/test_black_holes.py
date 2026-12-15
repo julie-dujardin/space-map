@@ -7,6 +7,10 @@ import numpy as np
 import pyarrow as pa
 
 from space_map_data.constants.galaxies import black_holes as constants
+from space_map_data.download.providers.catalogues.wikidata_simbad import (
+    HoleItem,
+    SimbadItem,
+)
 from space_map_data.export.extrasolar import citations
 from space_map_data.extrasolar import families
 from space_map_data.extrasolar.engine import IngestRun
@@ -15,7 +19,11 @@ from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.holes import mass_factor
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.sources import black_holes
-from space_map_data.extrasolar.galaxies.sources.black_holes import BlackHoles, Entry
+from space_map_data.extrasolar.galaxies.sources.black_holes import (
+    BlackHoles,
+    Entry,
+    hole_items,
+)
 from space_map_data.extrasolar.galaxies.sources.centres import Centres, Placed
 from space_map_data.extrasolar.galaxies.sources.hecate import Hecate
 from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
@@ -198,6 +206,8 @@ OBJECTS = [
     # A galaxy that SIMBAD knows with no position.
     (34, "NGC 7777", math.nan, math.nan, ["NGC 7777"], [70777]),
 ]
+# The NED names of HECATE rows, by PGC number.
+NED = {41361: "NGC 4486", 51074: "NGC 5548"}
 # Two galaxies 3″ apart, each with a nucleus, and a survey galaxy that no pass
 # keeps: ra, dec, velocity.
 PAIR = ((250.0, 2.0, 7000.0), (250.0, 2.0 + 3 / 3600, 7300.0))
@@ -257,12 +267,56 @@ def survey() -> Placed:
     )
 
 
+def hole_item(qid, host, articles=1):
+    return HoleItem(qid, host, None, None, articles)
+
+
+class TestHoleItems:
+    """An item of a hole takes the hole of the galaxy item that it is tied
+    to, when it reaches one hole only and no item with more articles takes
+    it. A galaxy's own item is never a hole's."""
+
+    def test_items(self):
+        found, two = hole_items(
+            [
+                hole_item("Q237284", "Q321", 12),
+                hole_item("Q237284", "Q649112", 12),
+                hole_item("Q3841190", "Q14041", 4),
+                # Fewer articles than M87*.
+                hole_item("Q900", "Q14041", 2),
+                # Tied to two galaxies with holes.
+                hole_item("Q901", "Q321"),
+                hole_item("Q901", "Q14041"),
+                # Tied to a galaxy with no hole.
+                hole_item("Q902", "Q2469"),
+                # The item of a galaxy.
+                hole_item("Q14041", "Q321"),
+            ],
+            {"Q321": 1, "Q14041": 2},
+            {"Q321", "Q14041", "Q2469"},
+        )
+        assert {key: item.qid for key, item in found.items()} == {
+            1: "Q237284",
+            2: "Q3841190",
+        }
+        assert two == ["Q901"]
+
+    def test_a_tie_goes_to_the_lowest_qid(self):
+        found, _ = hole_items(
+            [hole_item("Q20", "Q1"), hole_item("Q3", "Q1")], {"Q1": 7}, ()
+        )
+        assert found[7].qid == "Q3"
+
+
 class TestIngest:
     """One hole per host galaxy, whatever the sources that list it and the
     claims that reach it: the paper table wins with a better method or a tie,
     a hole sits at its host's point and distance, and its key is its host's.
     An entry that claims no galaxy row, whose claim reaches no galaxy, or
-    whose host has no position, gives no hole."""
+    whose host has no position, gives no hole. A hole takes the item of a
+    hole that is tied to its galaxy's item: the galaxy list's, or the item
+    of the galaxy's SIMBAD object. An item of a hole that the Wikidata pass
+    puts on an object keeps that object."""
 
     def test_holes(self, root, backup, tmp_path):
         hecate_dir = tmp_path / "hecate"
@@ -273,7 +327,9 @@ class TestIngest:
         galaxies_in += [(80001, *PAIR[0]), (80002, *PAIR[1])]
         write_gz(
             hecate_dir / "hecate.dat.gz",
-            [hecate_line(*galaxy) for galaxy in galaxies_in]
+            # NED's names link the rows of M 87 and NGC 5548 to their SIMBAD
+            # objects.
+            [hecate_line(*galaxy, ned=NED.get(galaxy[0], "")) for galaxy in galaxies_in]
             + [hecate_line(70777, 300.0, -40.0, 900.0)],
         )
         numbers = [g[0] for g in galaxies_in] + [70777]
@@ -354,10 +410,28 @@ class TestIngest:
                     entry("NGC9999", ["NGC9999"], constants.GAS_DYNAMICS, 1e8, 3e7),
                 ],
             },
+            lambda: [
+                hole_item("Q237284", "Q321", 12),
+                hole_item("Q3841190", "Q14041", 4),
+                hole_item("Q900", "Q14041", 2),
+                hole_item("Q901", "Q321"),
+                hole_item("Q901", "Q14041"),
+                # NGC 4258's item, which no galaxy row carries.
+                hole_item("Q902", "Q14042"),
+                # More articles than M87*, but the item of NGC 5548's SIMBAD
+                # object.
+                hole_item("Q903", "Q14041", 9),
+            ],
         )
         catalogues = (Hecate(hecate_dir), holes, *holes.masses())
         prepared = galaxy_ingest.prepare(
-            catalogues, [], lambda families, names: idents(), galaxies={}
+            catalogues,
+            [
+                SimbadItem("Q14041", "M 87", "Messier 87", None, 30),
+                SimbadItem("Q903", "NGC 5548", None, None, 9),
+            ],
+            lambda families, names: idents(),
+            galaxies={},
         )
         assert holes.unmatched == [(VAN_DEN_BOSCH_2016, "NGC9999")]
         with IngestRun.start(root, backup) as run:
@@ -421,6 +495,18 @@ class TestIngest:
         assert math.isclose(found[ngc4258]["mass"], 4.0e7, rel_tol=1e-6)
         assert meta[found[m87]["id"]]["name"] == "M87*"
         assert meta[found[ngc4258]["id"]]["name"] is None
+        assert {
+            row["catalogue_id"]: row["claims"][0]["catalogue_id"]
+            for row in holes.items.to_pylist()
+        } == {
+            "Q237284": "galaxy:key:milky-way",
+            "Q3841190": "pgc:leda:41361",
+        }
+        assert {
+            row["catalogue_id"]: row["claims"][0]["catalogue_id"]
+            for row in galaxy_ingest.items(prepared).to_pylist()
+            if row["catalogue_id"] == "Q903"
+        } == {"Q903": "33"}
 
         # The database reaches NGC 5548 by position, van den Bosch by name:
         # one hole. The database comes first, and reverberation does not

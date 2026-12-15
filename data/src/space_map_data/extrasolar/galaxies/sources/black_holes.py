@@ -19,7 +19,7 @@ so only its names place its entries. An entry whose host is in the galaxy
 list claims the list's key: the Milky Way, "MW" in van den Bosch.
 
 A hole is the hole of one galaxy. After the galaxy passes, `settle` finds the
-object that each entry's claims reach in the run (`_hosts`), and the entries
+object that each entry's claims reach in the run (`hosts`), and the entries
 that reach one object are one hole. An entry whose claims reach no object
 gives no hole. The hole's key is its galaxy's first cross id by `_priority`,
 so it does not depend on the claim that reached the galaxy. GALAXY_BLACK_HOLES
@@ -27,6 +27,13 @@ mints the hole at its galaxy's position, with the galaxy as its parent. The
 hole takes the mass of the best method, then of the first source of
 BLACK_HOLE_MASS_SOURCES. Only that entry stages a row of its source, which
 claims the hole.
+
+A hole takes the Wikidata item of a supermassive black hole that is tied to
+the item of its galaxy (`wikidata_simbad.read_holes`, `hole_items`). The
+galaxy's item is a row of the Wikidata pass: the galaxy list's, or the item
+of the galaxy's SIMBAD object. A hole with no such item has none. An item
+that the pass puts on an object, such as a galaxy's own, keeps that object
+and is no hole's.
 
 Both catalogues ask for a citation. The AGN database also asks for the papers
 of each measurement, which each of its masses cites (`mass_reference`).
@@ -38,7 +45,7 @@ import logging
 import math
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -51,6 +58,8 @@ import pyarrow.compute as pc
 from space_map_data.constants.galaxies import black_holes
 from space_map_data.constants.galaxies.literature import GALAXIES, MILKY_WAY
 from space_map_data.constants.stars.class_basis import CONFIRMED
+from space_map_data.download.providers.catalogues import wikidata_simbad
+from space_map_data.download.providers.catalogues.wikidata_simbad import HoleItem
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies.idents import (
@@ -66,6 +75,7 @@ from space_map_data.extrasolar.match import BLACK_HOLE_KIND
 from space_map_data.extrasolar.sources.galaxies import (
     GALAXY_LIST,
     ITEM_SCHEMA,
+    list_items,
     position,
 )
 from space_map_data.extrasolar.tables import (
@@ -77,7 +87,7 @@ from space_map_data.extrasolar.tables import (
     GALAXY_BLACK_HOLES,
     VAN_DEN_BOSCH_2016,
 )
-from space_map_data.utils.arrays import find_sorted
+from space_map_data.utils.arrays import find_sorted, floats
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 logger = logging.getLogger(__name__)
@@ -447,6 +457,53 @@ def hosts(
     return keys, names
 
 
+def hole_items(
+    items: Iterable[HoleItem],
+    galaxy_holes: Mapping[str, int],
+    galaxies: Collection[str],
+) -> tuple[dict[int, HoleItem], list[str]]:
+    """The item of each hole, by its key, and the items that reach two holes
+    or more.
+
+    `galaxy_holes` gives the key of the hole of each galaxy item. An item reaches
+    the hole of each galaxy item that it is tied to. An item of `galaxies`,
+    the items that the Wikidata pass puts on objects, reaches nothing. An
+    item that reaches two holes claims none. Of the items on one hole, the
+    item with the most articles keeps it, then the lowest QID.
+    """
+    reached: dict[str, set[int]] = defaultdict(set)
+    of: dict[str, HoleItem] = {}
+    for item in items:
+        of[item.qid] = item
+        if item.qid not in galaxies and item.host in galaxy_holes:
+            reached[item.qid].add(galaxy_holes[item.host])
+    found: dict[int, HoleItem] = {}
+    for qid in sorted(reached, key=lambda qid: (-of[qid].articles, int(qid[1:]))):
+        if len(reached[qid]) == 1:
+            found.setdefault(next(iter(reached[qid])), of[qid])
+    return found, sorted(qid for qid, keys in reached.items() if len(keys) > 1)
+
+
+def _galaxy_keys(run: IngestRun, items: pa.Table, wanted: set[str]) -> dict[str, int]:
+    """The key of the object of each galaxy item of `wanted` in the run."""
+    items = items.filter(
+        pc.is_in(items["catalogue_id"], value_set=pa.array(sorted(wanted), pa.string()))
+    )
+    if not items.num_rows:
+        return {}
+    keys, _ = hosts(
+        run,
+        [[tuple(c.values()) for c in claims] for claims in items["claims"].to_pylist()],
+        floats(items, "match_ra"),
+        floats(items, "match_dec"),
+    )
+    return {
+        qid: key
+        for qid, key in zip(items["catalogue_id"].to_pylist(), keys.tolist())
+        if key
+    }
+
+
 def _staged(source: Source, found: list[dict], keys: Sequence[str]) -> pa.Table:
     return rows.staged(source, {k: [row[k] for row in found] for k in keys}, None, None)
 
@@ -484,6 +541,8 @@ class BlackHoles:
     readers: dict[str, Callable[[], list[Entry]]] = field(
         default_factory=lambda: dict(READERS)
     )
+    # The Wikidata items of supermassive black holes, read by `batches`.
+    read_items: Callable[[], list[HoleItem]] = wikidata_simbad.read_holes
     source: Source = HOLES
     families: frozenset[str] = GALAXY_FAMILIES
     # The rows of each source of masses, set by `settle`.
@@ -495,11 +554,11 @@ class BlackHoles:
     # (source, id) of the entries whose galaxy an earlier entry of the same
     # source reaches, by method.
     shared: list[tuple[str, str]] = field(default_factory=list)
-    # The rows of the Wikidata pass for the items of the paper table's holes,
-    # set by `settle`.
+    # The rows of the Wikidata pass for the items of the holes, set by `settle`.
     items: pa.Table = field(default_factory=ITEM_SCHEMA.empty_table)
     _entries: dict[str, list[Entry]] | None = None
     _reached: list[Reached] = field(default_factory=list)
+    _holes: list[HoleItem] = field(default_factory=list)
     _parents: list[Parents] = field(default_factory=list)
 
     def masses(self) -> list[Masses]:
@@ -520,7 +579,10 @@ class BlackHoles:
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:
-        """No rows: `settle` gives them. Finds the claims of the entries."""
+        """No rows: `settle` gives them. Finds the claims of the entries and
+        reads the items of holes, so that a missing list fails before the
+        passes."""
+        self._holes = self.read_items()
         claimed: list[tuple[str, Entry, list[Claim]]] = []
         for name, entries in self._read().items():
             listed = [e for e in entries if e.host is None]
@@ -562,9 +624,11 @@ class BlackHoles:
         self._entries = None
         return []
 
-    def settle(self, run: IngestRun) -> list[pa.Table]:
+    def settle(self, run: IngestRun, galaxy_items: pa.Table) -> list[pa.Table]:
         """The hole rows, one for each object of the run that the entries
-        reach. Sets the rows of the sources of masses and the items."""
+        reach. Sets the rows of the sources of masses and the items of the
+        holes. `galaxy_items` are the rows of the Wikidata pass for the
+        objects of the catalogues."""
         reached = self._reached
         keys, names = hosts(
             run,
@@ -582,6 +646,19 @@ class BlackHoles:
         for found, key in zip(reached, keys.tolist(), strict=True):
             if key:
                 groups[key].append(found)
+        galaxies = pa.concat_tables(
+            [list_items(), galaxy_items.select(ITEM_SCHEMA.names)]
+        )
+        held = {
+            qid: key
+            for qid, key in _galaxy_keys(
+                run, galaxies, {item.host for item in self._holes}
+            ).items()
+            if key in groups
+        }
+        found_items, two = hole_items(
+            self._holes, held, set(galaxies["catalogue_id"].to_pylist())
+        )
         places = run.positions(np.array(sorted(groups), np.int64))
         at = dict(
             zip(
@@ -612,18 +689,17 @@ class BlackHoles:
                 if r.source == BLACK_HOLE_LITERATURE
             ]
             named = [paper.name for paper in papers if paper.name]
-            items += [
-                {
-                    "catalogue_id": paper.qid,
-                    "match_ra": ra,
-                    "match_dec": dec,
-                    "claims": [hole],
-                    "name": None,
-                    "mint": False,
-                }
-                for paper in papers
-                if paper.qid
-            ]
+            if key in found_items:
+                items.append(
+                    {
+                        "catalogue_id": found_items[key].qid,
+                        "match_ra": ra,
+                        "match_dec": dec,
+                        "claims": [hole],
+                        "name": None,
+                        "mint": False,
+                    }
+                )
             holes.append(
                 {
                     "catalogue_id": hole["catalogue_id"],
@@ -679,6 +755,19 @@ class BlackHoles:
             len(placeless),
             _examples(placeless),
             ", ".join(f"{name} {len(found)}" for name, found in values.items()),
+        )
+        kept = {item.qid for item in found_items.values()}
+        left = sorted({item.qid for item in self._holes} - kept - set(two))
+        logger.info(
+            "Central black holes: %d Wikidata items of holes keep a hole%s; %d"
+            " reach two%s; %d reach none, are items of objects or lose theirs to"
+            " an item with more articles%s",
+            len(kept),
+            _examples(sorted(kept)),
+            len(two),
+            _examples(two),
+            len(left),
+            _examples(left),
         )
         return [_staged(self.source, holes, HOLE_COLUMNS)]
 

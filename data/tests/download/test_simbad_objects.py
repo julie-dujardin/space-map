@@ -241,42 +241,69 @@ class TestPasses:
 
 
 class TestWikidataSimbadIds:
-    """The items with a SIMBAD identifier and an article, from QLever."""
+    """The items with a SIMBAD identifier and an article, and the items of
+    supermassive black holes with the items that they are tied to, from
+    QLever."""
 
     BODY = (
         "?item\t?simbad\t?label_en\t?label_mul\t?articles\n"
         '<http://www.wikidata.org/entity/Q2469>\t"M 31"\t"Andromeda Galaxy"@en'
         '\t"NGC 224"@mul\t12\n'
     )
+    HOLES = (
+        "?item\t?host\t?label_en\t?label_mul\t?articles\n"
+        "<http://www.wikidata.org/entity/Q3841190>"
+        '\t<http://www.wikidata.org/entity/Q14041>\t"M87*"@en\t"M87*"@mul\t4\n'
+        "<http://www.wikidata.org/entity/Q237284>"
+        '\t<http://www.wikidata.org/entity/Q321>\t"Sagittarius A*"@en\t\t12\n'
+    )
 
     @pytest.fixture
     def run(self, tmp_path, monkeypatch):
         monkeypatch.setattr(wikidata_simbad, "OUT_DIR", tmp_path)
 
-        def build(counted: int) -> WikidataSimbadIdsDownloader:
+        def build(counted: int, holes: int = 2) -> WikidataSimbadIdsDownloader:
             def handler(request: httpx.Request) -> httpx.Response:
                 form = parse_qs(request.content.decode())
+                of_holes = "Q40392" in form["query"][0]
                 if "action" not in form:
-                    return httpx.Response(200, text=f"?rows\n{counted}\n")
+                    return httpx.Response(
+                        200, text=f"?rows\n{holes if of_holes else counted}\n"
+                    )
                 assert form["action"] == ["tsv_export"]
-                return httpx.Response(200, text=self.BODY)
+                return httpx.Response(200, text=self.HOLES if of_holes else self.BODY)
 
             client = httpx.Client(transport=httpx.MockTransport(handler))
             return WikidataSimbadIdsDownloader(client)
 
         return build
 
-    def test_writes_the_list(self, run, tmp_path):
-        run(1).download()
+    def test_writes_the_lists(self, run, tmp_path):
+        downloader = run(1)
+        assert not downloader.is_complete(None)
+        downloader.download()
         body = gzip.decompress((tmp_path / "items.tsv.gz").read_bytes())
         assert body == self.BODY.encode()
         meta = json.loads((tmp_path / "metadata.json").read_text())
-        assert meta["record_count"] == 1
+        assert (meta["record_count"], meta["holes"]) == (1, 2)
         assert wikidata_simbad.read_items() == [
             wikidata_simbad.SimbadItem(
                 "Q2469", "M 31", "Andromeda Galaxy", "NGC 224", 12
             )
         ]
+        assert wikidata_simbad.read_holes() == [
+            wikidata_simbad.HoleItem("Q3841190", "Q14041", "M87*", "M87*", 4),
+            wikidata_simbad.HoleItem("Q237284", "Q321", "Sagittarius A*", None, 12),
+        ]
+        assert wikidata_simbad.hole_qids() == {"Q3841190", "Q237284"}
+        assert downloader.is_complete(None)
+
+    def test_a_list_without_holes_is_incomplete(self, run, tmp_path):
+        downloader = run(1)
+        downloader.download()
+        (tmp_path / "holes.tsv.gz").unlink()
+        assert not downloader.is_complete(None)
+        assert wikidata_simbad.hole_qids() == set()
 
     def test_a_short_list_keeps_the_last_one(self, run, tmp_path):
         run(1).download()
@@ -285,3 +312,8 @@ class TestWikidataSimbadIds:
         body = gzip.decompress((tmp_path / "items.tsv.gz").read_bytes())
         assert body == self.BODY.encode()
         assert not (tmp_path / "items.tsv.gz.part").exists()
+
+    def test_no_holes_is_a_failed_query(self, run, tmp_path):
+        with pytest.raises(DownloadError, match="QLever counts 0 items"):
+            run(1, holes=0).download()
+        assert not (tmp_path / "holes.tsv.gz").exists()
