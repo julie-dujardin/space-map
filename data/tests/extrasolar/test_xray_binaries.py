@@ -27,6 +27,7 @@ from space_map_data.constants.stars.compact_masses import (
 from space_map_data.constants.stars.disk_axes import Axis, Kind
 from space_map_data.constants.stars.xray_ephemerides import Ephemeris, Event, _lmxb
 from space_map_data.download.cds import README
+from space_map_data.export.extrasolar import disks
 from space_map_data.extrasolar import stars
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.placement import GEOMETRIC, placement, star_distance
@@ -1190,7 +1191,8 @@ class TestBuild:
         assert entries["kind"].to_pylist() == ["entry"] * 2
         assert entries["source"].to_pylist() == [FORTIN_LMXB] * 2
         assert entries["known"].to_pylist() == [None, ["x-ray"]]
-        assert entries["period"].to_pylist() == [None, pytest.approx(0.2121)]
+        # Webb et al. 2000's period, before the catalogue's 0.2121 d.
+        assert entries["period"].to_pylist() == [None, pytest.approx(0.21216)]
 
     def test_the_donor_keeps_its_name_beside_the_binarys(self):
         """The binary's name is its point's, so the donor's own name, its
@@ -1595,7 +1597,7 @@ class TestDiskFacts:
         assert found.facts["donor_mass_assumed"] is True
 
     def test_the_high_mass_catalogue_gives_days(self):
-        row = fortin(Main_ID="Cyg X-1", Compact="BH", Period=5.5998)
+        row = fortin(Main_ID="X", Compact="BH", Period=5.5998)
         (found,) = xrb.read_xray_binaries(
             lmxb=[], hmxb=[row], watchdog=[], blackcat=[]
         ).rows
@@ -1662,6 +1664,119 @@ class TestMassRange:
         assert compact["mass"] == pytest.approx(7.55)
         assert (donor["assumed"], compact["assumed"]) == ([], ["mass"])
         assert {"source": "literature", "reference": "p"} in compact["references"]
+
+
+class TestPaperOrbit:
+    """A paper's period and donor mass come before the catalogue's. The
+    donor's mass comes with its paper's mass, range or limit of the compact
+    object."""
+
+    KEY = (*LMXB_CATALOGUE, "X")
+
+    @staticmethod
+    def read(**values) -> xrb.XrayBinary:
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[fortin(Compact="BH", **values)], hmxb=[], watchdog=[], blackcat=[]
+        ).rows
+        return found
+
+    def test_the_papers_period(self, monkeypatch):
+        paper = Ephemeris(
+            "p", Value(2454454.9964, 0.0011), "HJD", Event.DONOR_IN_FRONT,
+            Value(1.7048089, 0.0000011),
+        )  # fmt: skip # the ephemeris on two lines
+        monkeypatch.setitem(xrb.EPHEMERIDES, self.KEY, paper)
+        facts = self.read(Period=40.0, Period_err=0.5, Period_flag=xrb.ASSUMED).facts
+        assert facts["orbital_period"] == 1.7048089
+        assert facts["orbital_period_error"] == 0.0000011
+        assert not facts["orbital_period_assumed"]
+        assert facts["orbital_period_reference"] == "p"
+
+    def test_the_catalogues_period(self):
+        facts = self.read(Period=24.0).facts
+        assert facts["orbital_period"] == 1.0
+        assert "orbital_period_reference" not in facts
+
+    def test_the_donor_of_the_papers_mass(self, monkeypatch):
+        paper = Measurement("p", mass=Value(6.98, 0.56), donor=Value(3.63, 0.57))
+        monkeypatch.setitem(xrb.MEASUREMENTS, self.KEY, (paper,))
+        found = self.read(Mo=1.0, Mo_flag=xrb.ASSUMED)
+        assert found.donor_mass == found.facts["donor_mass"] == 3.63
+        assert not found.facts["donor_mass_assumed"]
+        assert found.facts["donor_mass_reference"] == "p"
+
+    def test_the_row_serves_the_papers(self, monkeypatch):
+        paper = Measurement("p", mass=Value(6.98, 0.56), donor=Value(3.63, 0.57))
+        monkeypatch.setitem(xrb.MEASUREMENTS, self.KEY, (paper,))
+        monkeypatch.setitem(xrb.EPHEMERIDES, self.KEY, TestEphemeris.ephemeris(
+            Event.DONOR_IN_FRONT, 1e-8
+        ))  # fmt: skip # the table and its key
+        binaries = xrb.read_xray_binaries(
+            lmxb=[fortin(Compact="BH")], hmxb=[], watchdog=[], blackcat=[]
+        )
+        (served,) = xrb.engine_rows(binaries, FORTIN_LMXB, frozenset()).to_pylist()
+        assert (served["orbital_period"], served["orbital_period_reference"]) == (
+            0.4,
+            "torres_2019",
+        )
+        assert served["donor_mass_reference"] == "p"
+
+    @pytest.mark.parametrize("high", [8.2, None])
+    def test_the_donor_comes_with_a_range_or_a_limit(self, monkeypatch, high):
+        paper = Measurement("p", low=6.9, high=high, donor=Value(0.5, 0.1))
+        monkeypatch.setitem(xrb.MEASUREMENTS, self.KEY, (paper,))
+        found = self.read(Mo=1.0)
+        assert found.donor_mass == 0.5
+        assert found.facts["donor_mass_reference"] == "p"
+
+    def test_an_older_papers_donor_is_not_taken(self, monkeypatch):
+        papers = (
+            Measurement("old", mass=Value(10.0, 1.0), donor=Value(30.0, 3.0)),
+            Measurement("new", mass=Value(9.0, 1.0)),
+        )
+        monkeypatch.setitem(xrb.MEASUREMENTS, self.KEY, papers)
+        found = self.read(Mo=1.0)
+        assert (found.compact_mass, found.donor_mass) == (9.0, 1.0)
+        assert "donor_mass_reference" not in found.facts
+
+    @pytest.mark.parametrize(
+        ("names", "period", "donor", "mass"),
+        [
+            (["4U 0540-697", "LMC X-1"], 3.90917, 31.79, 10.91),
+            (["4U 0538-641", "LMC X-3"], 1.7048089, 3.63, 6.98),
+        ],
+    )
+    def test_the_clouds_black_holes_have_a_disk(self, names, period, donor, mass):
+        """The tables give LMC X-1 and LMC X-3 the period and the donor's mass
+        that WATCHDOG lacks: the export gives each a disk."""
+        row = watchdog(
+            "A",
+            names=names,
+            variability="persistent",
+            luminosity=(2e38, 1.9e38, 2.1e38),
+        )
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[], hmxb=[], watchdog=[row], blackcat=[]
+        ).rows
+        facts = found.facts
+        assert (facts["orbital_period"], facts["donor_mass"]) == (period, donor)
+        assert found.compact_mass == mass
+        served = {name: facts.get(name) for name in disks.COLUMNS}
+        record = disks.disk(served, found.compact_mass, 49590.0)
+        assert isinstance(record, dict)
+        assert record["state"] == "bright"
+        assert {"inner_radius", "inclination"}.isdisjoint(record["assumed"])
+        assert "outer_radius" in record["assumed"]
+
+    def test_swift_j1727_has_a_period_and_no_mass(self):
+        row = blackcat(True, names=["Swift J1727.8-1613"])
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[], hmxb=[], watchdog=[], blackcat=[row]
+        ).rows
+        assert found.facts["orbital_period"] == 0.45016
+        assert found.facts["compact_mass_lower"] == 3.12
+        assert found.compact_mass is None and found.donor_mass is None
+        assert found.compact.status == "confirmed"
 
 
 class TestInputs:
@@ -2095,6 +2210,42 @@ class TestOrbit:
         assert orbit["semi_major_axis_source"] == "fortin-lmxb"
         assert orbit["computed"] == ["semi_major_axis"]
 
+    def test_the_orbit_cites_the_papers_of_its_elements(self, monkeypatch):
+        key = (*LMXB_CATALOGUE, "XRB TEST-1")
+        ephemeris = TestEphemeris.ephemeris(Event.DONOR_IN_FRONT, 1e-8)
+        monkeypatch.setitem(xrb.EPHEMERIDES, key, ephemeris)
+        monkeypatch.setitem(
+            xrb.INCLINATIONS, key, Inclination("tilt", Value(69.0, 0.7))
+        )
+        paper = Measurement("masses", mass=Value(7.0, 0.6), donor=Value(3.6, 0.6))
+        monkeypatch.setitem(xrb.MEASUREMENTS, key, (paper,))
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
+        assert orbit is not None
+        assert [item["reference"] for item in orbit["references"]] == [
+            "torres_2019",
+            "masses",
+            "tilt",
+        ]
+
+    def test_a_catalogue_mass_cites_its_paper(self):
+        orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74, Mx_ref="2003ApJ...588..452H")
+        assert orbit is not None
+        assert orbit["references"] == [
+            {"source": "fortin-lmxb", "reference": "2003ApJ...588..452H"}
+        ]
+
+    def test_an_assumed_mass_cites_no_paper(self, monkeypatch):
+        key = (*LMXB_CATALOGUE, "XRB TEST-1")
+        monkeypatch.setitem(xrb.MEASUREMENTS, key, (Measurement("limit", low=3.1),))
+        row = fortin(Main_ID="XRB TEST-1", Compact="BH", Period=9.74)
+        (binary,) = xrb.read_xray_binaries(
+            lmxb=[row], hmxb=[], watchdog=[], blackcat=[]
+        ).rows
+        typical = elements.Typical({}, {}, {binary.compact.kind: 8.0})
+        found = elements.xray_elements(binary, 0, typical)
+        assert found is not None
+        assert found.mass2 == 8.0 and found.references == ()
+
     @pytest.mark.parametrize("has_axis", [True, False])
     def test_xray_fallback_preserves_orbit_source_coherence(
         self, monkeypatch, has_axis
@@ -2106,7 +2257,7 @@ class TestOrbit:
                 elements.Elements(
                     source=drawn.LITERATURE,
                     row=0,
-                    reference=None,
+                    references=(),
                     period=5.0,
                     a_au=0.1 if has_axis else None,
                     a_arcsec=None,
@@ -2258,6 +2409,12 @@ class TestEphemeris:
             Value(0.4, period_error),
         )
 
+    @staticmethod
+    def use(monkeypatch, table: dict) -> None:
+        """Read `table` for the binary's period and for its phase."""
+        monkeypatch.setattr(xrb, "EPHEMERIDES", table)
+        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+
     def test_the_table_cites_its_papers(self):
         papers = {**compact_masses.REFERENCES, **xray_ephemerides.REFERENCES}
         assert {e.reference for e in xray_ephemerides.EPHEMERIDES.values()} <= set(
@@ -2276,8 +2433,7 @@ class TestEphemeris:
         [(Event.DONOR_IN_FRONT, 0.0), (Event.DONOR_RECEDING, 90.0)],
     )
     def test_the_donor_in_front_at_the_epoch(self, monkeypatch, event, anomaly):
-        table = {self.KEY: self.ephemeris(event, 1e-8)}
-        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+        self.use(monkeypatch, {self.KEY: self.ephemeris(event, 1e-8)})
         orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
         assert orbit is not None
         assert (orbit["period"], orbit["epoch"], orbit["phase"]) == (
@@ -2291,17 +2447,18 @@ class TestEphemeris:
             {"source": "fortin-lmxb", "reference": "torres_2019"}
         ]
 
-    def test_a_lost_phase_is_assumed(self, monkeypatch):
-        table = {self.KEY: self.ephemeris(Event.DONOR_IN_FRONT, 1e-4)}
-        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+    def test_a_lost_phase_keeps_the_papers_period(self, monkeypatch):
+        self.use(monkeypatch, {self.KEY: self.ephemeris(Event.DONOR_IN_FRONT, 1e-4)})
         orbit = _orbit(Mx=8.9, Mo=0.43, Period=9.74)
         assert orbit is not None
         assert "epoch" in orbit["assumed"]
-        assert orbit["period"] == pytest.approx(9.74 / 24)
+        assert orbit["period"] == 0.4
+        assert orbit["references"] == [
+            {"source": "fortin-lmxb", "reference": "torres_2019"}
+        ]
 
     def test_a_lost_phase_still_supplies_a_missing_period(self, monkeypatch):
-        table = {self.KEY: self.ephemeris(Event.DONOR_IN_FRONT, 1e-4)}
-        monkeypatch.setattr(elements, "EPHEMERIDES", table)
+        self.use(monkeypatch, {self.KEY: self.ephemeris(Event.DONOR_IN_FRONT, 1e-4)})
         orbit = _orbit(Mx=8.9, Mo=0.43)
         assert orbit is not None
         assert "epoch" in orbit["assumed"]

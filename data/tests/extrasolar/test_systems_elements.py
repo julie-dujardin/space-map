@@ -64,7 +64,7 @@ class TestConventions:
         table = catalogue_orbits(tmp_path)
         rows = table.filter(pc.equal(table["system"], "14396-6050"))
         found = {
-            (item.source, item.reference): item
+            (item.source, *item.references): item
             for item in _elements(rows)
             if _known(item.period) < 40_000
         }
@@ -294,7 +294,7 @@ class TestTiming:
     def test_an_orbit_with_m2(self):
         found = elements.timing_elements(_pulsar(**J0437), 3)
         assert found is not None
-        assert (found.source, found.row, found.reference) == ("atnf-psrcat", 3, "r")
+        assert (found.source, found.row, found.references) == ("atnf-psrcat", 3, ("r",))
         assert found.mass1 == pytest.approx(1.445, abs=1e-3)
         assert found.mass2 == pytest.approx(0.224)
         assert found.a_au == pytest.approx(0.0744, abs=1e-4)

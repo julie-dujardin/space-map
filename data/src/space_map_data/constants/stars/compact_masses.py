@@ -7,7 +7,10 @@ REFERENCES finds of the compact object: a mass with its 1σ errors (`mass`), a
 range (`low` and `high`), or a lower limit (`low` alone, such as a mass
 function or M sin³ i). `compact` is False where a paper shows the companion
 to be a star, not a compact object: its mass is the star's. When the newest
-paper finds a star, the binary has no compact object.
+paper finds a star, the binary has no compact object. `donor` is the donor's
+mass from the same solution. The binary takes it with that paper's mass,
+range or limit of the compact object, so the two masses come from one
+solution.
 
 `says_black_hole` is the rule: a measurement over MIN_MASS confirms a black
 hole, and one under it disagrees. An entry is here when a paper gives a
@@ -66,6 +69,8 @@ class Measurement(NamedTuple):
     low: float | None = None
     high: float | None = None
     compact: bool = True
+    # Solar masses.
+    donor: Value | None = None
 
 
 class DistanceMethod(StrEnum):
@@ -229,6 +234,12 @@ REFERENCES: dict[str, Reference] = {
         "Dynamical confirmation of a stellar-mass black hole in the transient"
         " X-ray dipping binary MAXI J1305-704 (MNRAS 506, 581)",
         "https://doi.org/10.1093/mnras/stab1714",
+    ),
+    "mata_sanchez_2025": Reference(
+        "Mata Sánchez et al. 2025",
+        "Dynamical confirmation of a black hole in the X-ray transient"
+        " Swift J1727.8-1613 (A&A 693, A129)",
+        "https://doi.org/10.1051/0004-6361/202451960",
     ),
     "miller_jones_2009": Reference(
         "Miller-Jones et al. 2009",
@@ -426,8 +437,16 @@ MEASUREMENTS: dict[StarKey, tuple[Measurement, ...]] = {
         Measurement("naze_2025", low=4.5, high=4.8, compact=False),
     ),
     # LMC X-1 and LMC X-3.
-    _watchdog("4U 0540-697"): (Measurement("orosz_2009", mass=Value(10.91, 1.41)),),
-    _watchdog("4U 0538-641"): (Measurement("orosz_2014", mass=Value(6.98, 0.56)),),
+    _watchdog("4U 0540-697"): (
+        Measurement("orosz_2009", mass=Value(10.91, 1.41), donor=Value(31.79, 3.48)),
+    ),
+    _watchdog("4U 0538-641"): (
+        Measurement("orosz_2014", mass=Value(6.98, 0.56), donor=Value(3.63, 0.57)),
+    ),
+    # The mass function with the jet's limit on the inclination, under 74°.
+    (*BLACKCAT_CATALOGUE, "Swift J1727.8-1613"): (
+        Measurement("mata_sanchez_2025", low=3.12),
+    ),
 }
 
 INCLINATIONS: dict[StarKey, Inclination] = {

@@ -1,9 +1,11 @@
 """Published X-ray binary ephemerides with an identifiable phase zero.
 
 Each value is the paper's own, not one that a later paper quotes. Epochs are
-full Julian dates (an MJD written as its JD). The time scale is recorded only:
-HJD, BJD and JD differ by minutes. Periods are in days. The source notes are
-in space-map-cache/compact-objects/xray-ephemerides.tsv.
+full Julian dates (an MJD written as its JD). The time scale is for the record
+only, as HJD, BJD and JD differ by minutes. Periods are in days. The binary
+takes the period as its orbital period, before the catalogue's
+(`extrasolar.sources.xray_binaries`). The source notes are in
+space-map-cache/compact-objects/xray-ephemerides.tsv.
 """
 
 from enum import StrEnum
@@ -11,8 +13,10 @@ from typing import NamedTuple
 
 from space_map_data.constants.stars.binaries import Value
 from space_map_data.constants.stars.compact_masses import (
+    BLACKCAT_CATALOGUE,
     HMXB_CATALOGUE,
     LMXB_CATALOGUE,
+    WATCHDOG_CATALOGUE,
 )
 from space_map_data.constants.stars.literature import Reference, StarKey
 
@@ -90,6 +94,12 @@ REFERENCES: dict[str, Reference] = {
         " for the Black Hole Primary (ApJ 477, 876)",
         "https://doi.org/10.1086/303741",
     ),
+    "song_2010": Reference(
+        "Song et al. 2010",
+        "Variable O VI and N V emission from the X-ray binary LMC X-3: heating"
+        " of the black hole companion (AJ 140, 794)",
+        "https://doi.org/10.1088/0004-6256/140/3/794",
+    ),
     "torres_2019": Reference(
         "Torres et al. 2019",
         "Dynamical Confirmation of a Black Hole in MAXI J1820+070 (ApJL 882, L21)",
@@ -119,6 +129,10 @@ def _lmxb(main_id: str) -> StarKey:
 
 def _hmxb(main_id: str) -> StarKey:
     return (*HMXB_CATALOGUE, main_id)
+
+
+def _watchdog(main_id: str) -> StarKey:
+    return (*WATCHDOG_CATALOGUE, main_id)
 
 
 EPHEMERIDES: dict[StarKey, Ephemeris] = {
@@ -285,5 +299,29 @@ EPHEMERIDES: dict[StarKey, Ephemeris] = {
         "MJD",
         IN_FRONT,
         Value(1.7587, 0.0005),
+    ),
+    # LMC X-1: the adopted values of the paper's Table 3.
+    _watchdog("4U 0540-697"): Ephemeris(
+        "orosz_2009",
+        Value(2453391.3436, 0.0080),
+        "HJD",
+        IN_FRONT,
+        Value(3.90917, 0.00005),
+    ),
+    # LMC X-3: the ephemeris that Orosz et al. 2014 adopt.
+    _watchdog("4U 0538-641"): Ephemeris(
+        "song_2010",
+        Value(2454454.9964, 0.0011),
+        "HJD",
+        IN_FRONT,
+        Value(1.7048089, 0.0000011),
+    ),
+    # Its fit V = γ + K sin(2π(t − T0)/P) rises through γ at T0.
+    (*BLACKCAT_CATALOGUE, "Swift J1727.8-1613"): Ephemeris(
+        "mata_sanchez_2025",
+        Value(2460464.5313, 0.0021),
+        "HJD",
+        IN_FRONT,
+        Value(0.45016, 0.00004),
     ),
 }

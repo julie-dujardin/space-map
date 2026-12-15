@@ -1247,9 +1247,10 @@ class Drawer:
             sources["semi_major_axis_source"] = total_source
         used = {item.source: item for item in chosen.values()}
         references = [
-            {"source": source, "reference": used[source].reference}
+            {"source": source, "reference": work}
             for source in DRAW_SOURCES
-            if source in used and used[source].reference
+            if source in used
+            for work in used[source].references
         ]
         self.counts[f"pairs drawn, period from {chosen['period'].source}"] += 1
         if ratio_from is not None:

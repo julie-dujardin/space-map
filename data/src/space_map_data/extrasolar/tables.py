@@ -2169,9 +2169,12 @@ PULSAR_TIMING = TableDef(
 #   null for a black hole that only WATCHDOG or BlackCAT lists. `donor_class`
 #   is the high-mass catalogue's class of the donor (Be, sg, SFXT, …).
 # - `orbital_period` is in d, `spin_period` in s, with 1σ errors, null where
-#   the catalogue gives none. `orbital_period_assumed` and
-#   `donor_mass_assumed` are true where Fortin flags the value as assumed in
-#   a model.
+#   no source gives one. `orbital_period_assumed` and `donor_mass_assumed` are
+#   true where Fortin flags the value as assumed in a model.
+#   `orbital_period_reference` is the paper's key of a period from
+#   `constants.stars.xray_ephemerides`. `donor_mass_reference` is the paper's
+#   key of a donor's mass from `constants.stars.compact_masses`. A paper's
+#   value comes before the catalogue's.
 # - `bursts` is the low-mass catalogue's flag of type I bursts, null for a
 #   binary of another catalogue.
 # - `inclination` is the orbit's, in deg, with its 1σ bounds. A range has the
@@ -2256,6 +2259,9 @@ X_RAY_BINARY = TableDef(
                 *_bounded("inclination"),
                 *_fields(pa.string(), "inclination_source", "inclination_reference"),
                 *_fields(pa.bool_(), "orbital_period_assumed", "donor_mass_assumed"),
+                *_fields(
+                    pa.string(), "orbital_period_reference", "donor_mass_reference"
+                ),
                 *_fields(
                     pa.float64(),
                     "mean_luminosity",

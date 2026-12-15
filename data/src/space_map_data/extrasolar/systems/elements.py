@@ -128,7 +128,8 @@ class Elements(NamedTuple):
     source: str
     # The row of the source's table, for the order and the report.
     row: int
-    reference: str | None
+    # The source's keys of the works that give its values.
+    references: tuple[str, ...]
     period: float | None
     a_au: float | None
     a_arcsec: float | None
@@ -261,7 +262,7 @@ def catalogue_elements(row: dict) -> Elements | None:
     return Elements(
         source=source,
         row=row["row"],
-        reference=row["reference"],
+        references=tuple(filter(None, [row["reference"]])),
         period=row["period"],
         a_au=a_au,
         a_arcsec=a_arcsec,
@@ -314,7 +315,7 @@ def gaia_elements(row: dict, at: int) -> Elements | None:
     item = Elements(
         source=GAIA_ORBITS,
         row=at,
-        reference=str(row["solution_id"]) if row["solution_id"] else None,
+        references=(str(row["solution_id"]),) if row["solution_id"] else (),
         period=row["period"],
         a_au=None,
         a_arcsec=None,
@@ -441,7 +442,7 @@ def timing_elements(pulsar: Pulsar, at: int) -> Elements | None:
     return Elements(
         source=ATNF_PSRCAT,
         row=at,
-        reference=pulsar.reference(key),
+        references=tuple(filter(None, [pulsar.reference(key)])),
         period=period,
         a_au=(total * years * years) ** (1 / 3),
         a_arcsec=None,
@@ -461,7 +462,8 @@ def timing_elements(pulsar: Pulsar, at: int) -> Elements | None:
 
 
 class Typical(NamedTuple):
-    """Catalogue medians for X-ray binaries missing a period or mass."""
+    """Medians of the measured periods and masses, from papers and catalogues,
+    for X-ray binaries that lack one."""
 
     period: dict[str | None, float]
     donor: dict[str | None, float]
@@ -506,7 +508,8 @@ def phase_known(ephemeris: Ephemeris) -> bool:
 
 
 def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | None:
-    """Model the compact object's orbit in its disk's plane."""
+    """Model the compact object's orbit in its disk's plane. It cites the
+    papers of its period, its masses and its inclination."""
     facts, kind = binary.facts, binary.facts.get("kind")
     e, omega, shape = _circular(facts["eccentricity"], None)
     if omega is None:
@@ -521,14 +524,7 @@ def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | N
     )
     assumed = set()
     period = facts["orbital_period"]
-    period_paper = ephemeris
-    if period_paper is None and (
-        not period or period <= 0 or facts["orbital_period_assumed"]
-    ):
-        period_paper = paper
-    if period_paper is not None:
-        period = period_paper.period.value
-    elif not period or period <= 0:
+    if not period or period <= 0:
         period = typical.period.get(kind) or typical.period.get(None)
         if period is None:
             return None
@@ -536,6 +532,7 @@ def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | N
     elif facts["orbital_period_assumed"]:
         assumed.add("period")
     compact = binary.compact_mass
+    works = [facts.get("orbital_period_reference")]
     if binary.mass_from_range:
         assumed.add(ASSUMED_MASSES)
     if compact is None or compact <= 0:
@@ -547,6 +544,8 @@ def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | N
         if compact is None:
             return None
         assumed.add(ASSUMED_MASSES)
+    else:
+        works.append(facts.get("compact_mass_reference"))
     donor, donor_assumed = donor_mass({**facts, "orbital_period": period})
     if donor is None:
         donor = typical.donor.get(kind) or typical.donor.get(None)
@@ -554,10 +553,14 @@ def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | N
             return None
     if donor_assumed:
         assumed.add(ASSUMED_MASSES)
+    else:
+        works.append(facts.get("donor_mass_reference"))
     inclination, guessed = orbit_inclination(facts)
     node, unoriented = disk_node(facts)
     if guessed:
         assumed.add("inclination")
+    else:
+        works.append(facts.get("inclination_reference"))
     if unoriented:
         assumed.add("node")
     epoch = anomaly = None
@@ -567,11 +570,10 @@ def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | N
         if ephemeris.event == Event.DONOR_RECEDING:
             anomaly = (anomaly + 90.0) % 360.0
         epoch = ephemeris.epoch.value
-    reference = None if guessed else facts.get("inclination_reference")
     return Elements(
         source=binary.source,
         row=at,
-        reference=period_paper.reference if period_paper else reference,
+        references=tuple(dict.fromkeys(filter(None, works))),
         period=period,
         a_au=None,
         a_arcsec=None,

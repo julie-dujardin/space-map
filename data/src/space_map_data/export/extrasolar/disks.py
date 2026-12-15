@@ -12,10 +12,12 @@ record is in the state that the binary is drawn in, by its X-ray binary row:
   from the period and the two masses. A bright disk ends at the tidal
   radius, TIDAL_REACH of the hole's Roche lobe (Eggleton 1983, ApJ 268, 368).
   A quiescent disk ends at QUIESCENT_REACH of the distance from the hole to
-  L1. It is assumed for a high-mass binary, whose disk is fed by a wind and
-  is smaller than its lobe allows, and with an assumed period, donor mass or
-  hole mass. The donor's mass is `xray_binaries.donor_mass`: with none, a
-  high-mass binary has no disk.
+  L1. The export assumes it for a binary that is not low-mass, and with an
+  assumed period, donor mass or hole mass. A wind feeds the disk of a
+  high-mass binary, and that disk is smaller than its lobe allows. A binary
+  that only WATCHDOG or BlackCAT lists has no kind, so the export does not
+  know how its disk is fed. The donor's mass is `xray_orbits.donor_mass`.
+  With none, a binary that is not low-mass has no disk.
 - `inner_radius` (km): 6 GM/c², the innermost stable orbit of a hole with no
   spin, for a bright disk. A quiescent disk is cut at TRUNCATION_RS
   Schwarzschild radii, assumed: the inner end of the 10³ to 10⁴ where a hot,
@@ -23,7 +25,7 @@ record is in the state that the binary is drawn in, by its X-ray binary row:
   ApJ 482, 448). It is assumed with an assumed hole mass too. With the inner
   edge outside the outer edge, as a cut quiescent disk of a close orbit can
   have, there is no disk.
-- `inclination` (deg): the orbit's (`xray_binaries.orbit_inclination`), from
+- `inclination` (deg): the orbit's (`xray_orbits.orbit_inclination`), from
   `inclination_source`: a paper, which `references` cites, else WATCHDOG or
   BlackCAT. The sources give 0 to 90°: the sense of the rotation is not
   known.
@@ -71,7 +73,7 @@ from space_map_data.constants.planets.families import SOLAR_RADIUS_KM, SUN_TEFF
 from space_map_data.constants.stars.families import SUN_ABSOLUTE_G
 from space_map_data.export.extrasolar import citations
 from space_map_data.extrasolar.sources.xray_orbits import (
-    HIGH_MASS,
+    LOW_MASS,
     disk_node,
     donor_mass,
     orbit_inclination,
@@ -328,7 +330,7 @@ def disk(
     donor, donor_assumed = donor_mass(binary)
     if donor is None:
         return NoDisk.DONOR
-    if donor_assumed or kind == HIGH_MASS:
+    if donor_assumed or kind != LOW_MASS:
         assumed.add("outer_radius")
     if binary["orbital_period_assumed"]:
         assumed.add("outer_radius")

@@ -98,10 +98,12 @@ older distance of the Cloud. WATCHDOG's 48.1 kpc of LMC X-3 is the LMC
 distance modulus of 18.41 that Orosz et al. adopt.
 
 The other facts:
-- The orbital period is in days: Fortin's low-mass catalogue gives hours,
-  the high-mass one days. A period or a donor mass that Fortin flags as
-  assumed in a model keeps its value, with `orbital_period_assumed` or
-  `donor_mass_assumed`.
+- The orbital period is in days: a paper's ephemeris
+  (`constants.stars.xray_ephemerides`), else Fortin's. Fortin's low-mass
+  catalogue gives hours, the high-mass one days. The donor's mass is that of
+  the paper that gives the compact object's mass, range or limit, else
+  Fortin's. A period or a donor mass that Fortin flags as assumed in a model
+  keeps its value, with `orbital_period_assumed` or `donor_mass_assumed`.
 - A paper's range of the compact object's mass is kept, and its middle is
   the mass of the held star (`XrayBinary.mass_from_range`). A lower limit
   gives no mass.
@@ -1168,25 +1170,32 @@ def _compact_mass(source: str, row: dict, papers: tuple[Measurement, ...]) -> di
     """The mass of the compact object, with its 1σ bounds or its range, from
     the latest paper that gives one, else from Fortin unless it is assumed.
     A paper that finds a star there gives the star's mass, and no older mass
-    of a compact object stands after it."""
+    of a compact object stands after it. The donor's mass of the paper that
+    gives the mass, range or limit replaces Fortin's."""
     for item in reversed(papers):
         mass = item.mass
+        found: dict = {
+            "compact_mass_source": LITERATURE.name,
+            "compact_mass_reference": item.reference,
+        }
+        if item.donor is not None:
+            found |= {
+                "donor_mass": item.donor.value,
+                "donor_mass_assumed": False,
+                "donor_mass_reference": item.reference,
+            }
         if mass is not None:
             upper = mass.upper
             lower = upper if mass.lower is None else mass.lower
-            return {
+            return found | {
                 "compact_mass": mass.value,
                 "compact_mass_lower": None if lower is None else mass.value - lower,
                 "compact_mass_upper": None if upper is None else mass.value + upper,
-                "compact_mass_source": LITERATURE.name,
-                "compact_mass_reference": item.reference,
             }
         if item.low is not None:
-            return {
+            return found | {
                 "compact_mass_lower": item.low,
                 "compact_mass_upper": item.high,
-                "compact_mass_source": LITERATURE.name,
-                "compact_mass_reference": item.reference,
             }
         if not item.compact:
             return {}
@@ -1297,15 +1306,25 @@ def _binary(
     spin = _number(row.get("Spin_period"))
     period = _number(row.get("Period"))
     period_error = _error(row.get("Period_err"))
+    orbit = {
+        "orbital_period": period and period * PERIOD_DAYS[source],
+        "orbital_period_error": period_error and period_error * PERIOD_DAYS[source],
+        "orbital_period_assumed": row.get("Period_flag") == ASSUMED,
+    }
+    if (ephemeris := EPHEMERIDES.get(key)) is not None:
+        orbit = {
+            "orbital_period": ephemeris.period.value,
+            "orbital_period_error": ephemeris.period.upper,
+            "orbital_period_assumed": False,
+            "orbital_period_reference": ephemeris.reference,
+        }
     facts = {
         "kind": KIND.get(source),
         "donor_class": _donor_class(row.get("Class")),
         "donor_spectral_type": _text(row.get("Spectype")),
         "donor_mass": _number(row.get("Mo")),
         "donor_mass_assumed": row.get("Mo_flag") == ASSUMED,
-        "orbital_period": period and period * PERIOD_DAYS[source],
-        "orbital_period_error": period_error and period_error * PERIOD_DAYS[source],
-        "orbital_period_assumed": row.get("Period_flag") == ASSUMED,
+        **orbit,
         "eccentricity": _number(row.get("Eccentricity")),
         "spin_period": spin,
         "spin_period_error": _error(row.get("Spin_period_err")) if spin else None,

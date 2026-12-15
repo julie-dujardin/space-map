@@ -120,6 +120,11 @@ class TestState:
         )
         assert "outer_radius" in record["assumed"]
 
+    def test_a_binary_of_no_kind_has_an_assumed_size(self):
+        """WATCHDOG and BlackCAT do not say how the disk is fed."""
+        assert "outer_radius" in found(kind=None)["assumed"]
+        assert "outer_radius" not in found()["assumed"]
+
 
 class TestMissingInputs:
     """A hole with no mass or no period has no disk; a low-mass donor with no

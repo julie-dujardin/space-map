@@ -675,7 +675,7 @@ def _orbit(source: str, period: float) -> elements.Elements:
     return elements.Elements(
         source=source,
         row=0,
-        reference=None,
+        references=(),
         period=period,
         a_au=None,
         a_arcsec=None,
