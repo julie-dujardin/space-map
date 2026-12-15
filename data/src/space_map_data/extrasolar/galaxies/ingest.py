@@ -3,18 +3,21 @@ tree.
 
 `prepare` runs before the Gaia passes. It reads SIMBAD's identifiers of the
 names that the catalogues and the Wikidata items give, once for each set of
-SIMBAD families, matches the star clusters and the nebulae of all
-catalogues and links the rows of each catalogue. The centres of the galaxy
-rows are the nuclei, so that the Gaia rows at a centre never stage. A row
-that SIMBAD calls a star, or that sits far from its PGC number, is no galaxy
-row and so no centre. The surveys' rows stay on disk until their pass reads
-them (`RegionBatches`); their centres come from the surveys' index.
-`add_passes` runs the passes of `catalogues()` after the galaxy list, in
-their order, then the list's values of catalogued galaxies, and adds the tree
-extension. The galaxy list gives the parents of its galaxies first, and the
-star clusters' member stars and the parts of nebulae come after the
-catalogues' own parents. The Wikidata rows of the galaxies and clusters go
-into the Wikidata pass, which runs later.
+SIMBAD families, matches the star clusters and the nebulae of all catalogues
+and links the rows of each catalogue. A galaxy row whose names name a star
+cluster of the cluster catalogues, and that sits within that cluster, is the
+cluster: it mints nothing (LVG's Crater is Baumgardt's), unless SIMBAD links
+it or it claims an id of another catalogue. The centres of the galaxy rows
+are the nuclei, so that the Gaia rows at a centre never stage. A row that
+SIMBAD calls a star, or that sits far from its PGC number, is no galaxy row
+and so no centre. The surveys' rows stay on disk until their pass reads them
+(`RegionBatches`); their centres come from the surveys' index. `add_passes`
+runs the passes of `catalogues()` after the galaxy list, in their order, then
+the list's values of catalogued galaxies, and adds the tree extension. The
+galaxy list gives the parents of its galaxies first, and the star clusters'
+member stars and the parts of nebulae come after the catalogues' own parents.
+The Wikidata rows of the galaxies and clusters go into the Wikidata pass,
+which runs later.
 """
 
 import logging
@@ -33,6 +36,8 @@ from space_map_data.constants.galaxies.literature import (
 from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
+from space_map_data.extrasolar.clusters.match import ClusterMatcher
+from space_map_data.extrasolar.clusters.rows import ClusterCatalogue
 from space_map_data.extrasolar.engine import IngestRun, Source
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
 from space_map_data.extrasolar.galaxies.idents import (
@@ -256,6 +261,8 @@ def prepare(
     }
     cluster_ingest.match(found, read)
     nebula_ingest.match(found, read)
+    clusters = next((c.matcher for c in found if isinstance(c, ClusterCatalogue)), None)
+    off_clusters: set[str] = set()
     batches: list[list[pa.Table] | RegionBatches] = []
     given_redshifts: set[int] = set()
     for catalogue in found:
@@ -273,7 +280,16 @@ def prepare(
                 for c, given in zip(found, batches)
                 if not isinstance(given, RegionBatches)
             )
-        batches.append(_held(catalogue.batches(read[catalogue.families])))
+        held = _held(catalogue.batches(read[catalogue.families]))
+        source = catalogue.source
+        if (
+            clusters is not None
+            and not isinstance(held, RegionBatches)
+            and source.home == REDSHIFT_TABLE
+            and source.permanent
+        ):
+            held = _off_clusters(source, held, clusters, off_clusters)
+        batches.append(held)
     # Free the index of the catalogues of values before the passes.
     for catalogue in found:
         if isinstance(catalogue, centres.Values):
@@ -421,6 +437,70 @@ def _pgc_numbers(table: pa.Table, idents: Idents) -> np.ndarray:
             # A claim comes before a link.
             out[row] = ids
     return out
+
+
+def _off_clusters(
+    source: Source, tables: list[pa.Table], clusters: ClusterMatcher, gone: set[str]
+) -> list[pa.Table]:
+    """The rows of `tables` less those that sit within a star cluster that
+    their id or name names, unless SIMBAD links them or they claim an id of
+    another catalogue: that object is theirs. A claim of a row left out
+    earlier, as in `gone`, is dropped first. The ids of the rows left out
+    join `gone`."""
+    out = []
+    dropped: list[str] = []
+    for table in tables:
+        table = _without_claims(table, gone)
+        columns = [c for c in ("catalogue_id", "name") if c in table.column_names]
+        names = pa.array(
+            [list(row) for row in zip(*(table[c].to_pylist() for c in columns))],
+            pa.list_(pa.string()),
+        )
+        own = [
+            (source.catalogue, source.release, i)
+            for i in table["catalogue_id"].to_pylist()
+        ]
+        held = clusters.holds(
+            names, own, floats(table, "match_ra"), floats(table, "match_dec")
+        )
+        held &= table["links"].is_null().to_numpy(zero_copy_only=False)
+        held &= pc.fill_null(pc.list_value_length(table["claims"]), 0).to_numpy() == 0
+        ids = table["catalogue_id"].filter(pa.array(held)).to_pylist()
+        gone.update(f"{source.catalogue}\t{source.release}\t{i}" for i in ids)
+        dropped += ids
+        out.append(table.filter(pa.array(~held)))
+    if dropped:
+        logger.warning(
+            "%s: %d rows name a star cluster that they sit in, so they mint"
+            " nothing: %s",
+            source.name,
+            len(dropped),
+            ", ".join(dropped[:20]),
+        )
+    return out
+
+
+def _without_claims(table: pa.Table, gone: set[str]) -> pa.Table:
+    """`table` less its claims of the ids of `gone`; a row left with none
+    claims nothing."""
+    claims = table["claims"].combine_chunks()
+    flat = pc.list_flatten(claims)
+    keys = pc.binary_join_element_wise(
+        flat.field("catalogue"), flat.field("release"), flat.field("catalogue_id"), "\t"
+    )
+    keep = ~pc.is_in(keys, pa.array(list(gone), pa.string())).to_numpy(
+        zero_copy_only=False
+    )
+    if keep.all():
+        return table
+    parents = pc.list_parent_indices(claims).to_numpy()
+    counts = np.bincount(parents[keep], minlength=len(claims))
+    offsets = np.concatenate([[0], np.cumsum(counts)]).astype(np.int32)
+    kept = pa.ListArray.from_arrays(
+        pa.array(offsets), flat.filter(pa.array(keep)), mask=pa.array(counts == 0)
+    )
+    at = table.schema.get_field_index("claims")
+    return table.set_column(at, "claims", kept.cast(table.schema.field(at).type))
 
 
 def _held(batches: Iterable[pa.Table]) -> list[pa.Table] | RegionBatches:

@@ -1,5 +1,7 @@
 """Tests for the matching of star clusters across catalogues."""
 
+import logging
+
 import numpy as np
 import pyarrow as pa
 
@@ -12,6 +14,9 @@ from space_map_data.extrasolar.clusters.match import (
     Astrometry,
     ClusterMatcher,
 )
+from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
+from space_map_data.extrasolar.galaxies.sources import lvdb, lvg
+from space_map_data.extrasolar.tables import CROSS_ID
 
 FIRST, SECOND, THIRD = ("first", "1"), ("second", "1"), ("third", "1")
 
@@ -21,6 +26,11 @@ def clusters(*rows: dict) -> Astrometry:
 
     def column(name: str, default=np.nan) -> np.ndarray:
         return np.array([row.get(name, default) for row in rows], float)
+
+    # Filled one by one: numpy would make the tuples a second axis.
+    host = np.empty(len(rows), object)
+    for at, row in enumerate(rows):
+        host[at] = row.get("host")
 
     return Astrometry(
         column("ra"),
@@ -35,7 +45,7 @@ def clusters(*rows: dict) -> Astrometry:
         np.array([row.get("association", False) for row in rows], bool),
         np.array([row.get("moving_group", False) for row in rows], bool),
         np.array([row.get("globular", False) for row in rows], bool),
-        np.array([row.get("hosted", False) for row in rows], bool),
+        host,
         column("min_radius", MIN_RADIUS),
     )
 
@@ -52,6 +62,7 @@ def match(
         np.array([row.get("oid", 0) for row in rows], np.int64),
         [row.get("claim") for row in rows],
         clusters(*rows),
+        np.array([row.get("star", False) for row in rows], bool),
     )
 
 
@@ -275,3 +286,133 @@ class TestSimbadLinks:
         ]
         found = match(ClusterMatcher(), FIRST, rows)
         assert found.foreign_oid.tolist() == [True, True]
+
+
+# The id of a galaxy row that hosts no cluster.
+OTHER = ("ned-lvs", "name", "x")
+CRATER = {"id": "Crater", "names": ["Crater"], "ra": 174.06875, "dec": -10.877}
+
+
+class TestHolds:
+    """A row of another kind of catalogue that names a cluster and sits in it."""
+
+    def test_a_name_of_a_cluster_that_the_row_sits_in(self):
+        matcher = ClusterMatcher()
+        crater = {"id": "Crater", "names": ["Crater"], "ra": 174.06875, "dec": -10.877}
+        match(matcher, FIRST, [PLEIADES, crater])
+        names = pa.array(
+            [["Crater"], ["Crater"], ["Pleiades"], ["M 31"], ["Melotte 22", "M45"]],
+            pa.list_(pa.string()),
+        )
+        # 11″ from Crater, 2′ from it, 0.5° inside the Pleiades, at Crater.
+        ra = np.array([174.0658, 174.0688, 57.18, 174.06875, 56.68])
+        dec = np.array([-10.8778, -10.844, 24.11, -10.877, 24.11])
+        held = matcher.holds(names, [OTHER] * 5, ra, dec)
+        assert held.tolist() == [True, False, True, False, True]
+
+    def test_an_association_holds_nothing(self):
+        # The Carina dwarf sits 1° from the centre of an association of its
+        # constellation's name.
+        matcher = ClusterMatcher()
+        carina = {
+            "id": "Carina",
+            "names": ["Carina"],
+            "ra": 101.4,
+            "dec": -51.0,
+            "radius": 3.0,
+            "association": True,
+        }
+        match(matcher, FIRST, [carina])
+        names = pa.array([["Carina"]], pa.list_(pa.string()))
+        held = matcher.holds(names, [OTHER], np.array([100.4]), np.array([-50.97]))
+        assert held.tolist() == [False]
+
+    def test_a_cluster_that_mints_nothing_holds_nothing(self):
+        # SIMBAD calls the cluster's one row a star, so it mints nothing.
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [{**CRATER, "star": True}])
+        names = pa.array([["Crater"]], pa.list_(pa.string()))
+        held = matcher.holds(names, [OTHER], np.array([174.0658]), np.array([-10.8778]))
+        assert held.tolist() == [False]
+
+    def test_a_nucleus_named_as_its_galaxy_holds_none_of_its_rows(self):
+        # A catalogue of Fornax's clusters lists its nucleus as "Fornax", and
+        # an LMC cluster keeps its own name.
+        fornax = ("lvdb", "key", "fornax_1")
+        lmc = ("lvdb", "key", "lmc")
+        matcher = ClusterMatcher()
+        nucleus = {"id": "Fornax", "names": ["Fornax"], "ra": 39.99, "dec": -34.45}
+        ngc_1775 = {"id": "NGC 1775", "names": ["NGC 1775"], "ra": 74.78, "dec": -66.0}
+        match(matcher, FIRST, [nucleus | {"host": fornax}, ngc_1775 | {"host": lmc}])
+        rows = [(["fornax_1", "Fornax"], fornax), (["LMC"], lmc)]
+        names = pa.array([n for n, _ in rows], pa.list_(pa.string()))
+        ra, dec = np.array([39.99, 80.89]), np.array([-34.45, -69.76])
+        assert matcher.holds(names, [o for _, o in rows], ra, dec).tolist() == [
+            False,
+            False,
+        ]
+        # Another catalogue's rows of Fornax, seen later, and of the cluster.
+        names = pa.array([["Fornax"], ["NGC 1775"]], pa.list_(pa.string()))
+        ra, dec = np.array([39.99, 74.78]), np.array([-34.45, -66.0])
+        assert matcher.holds(names, [OTHER, OTHER], ra, dec).tolist() == [False, True]
+
+
+SIMBAD = {"catalogue": "simbad", "release": "oid", "catalogue_id": "1"}
+
+
+def galaxy_rows(rows: list[dict]) -> pa.Table:
+    """Galaxy rows at Crater unless placed elsewhere."""
+    return pa.table(
+        {
+            "catalogue_id": [row["id"] for row in rows],
+            "name": [row.get("name", row["id"]) for row in rows],
+            "match_ra": [row.get("ra", 174.0658) for row in rows],
+            "match_dec": [row.get("dec", -10.8778) for row in rows],
+            "claims": pa.array([row.get("claims") for row in rows], pa.list_(CROSS_ID)),
+            "links": pa.array([row.get("links") for row in rows], pa.list_(CROSS_ID)),
+        }
+    )
+
+
+class TestOffClusters:
+    """Galaxy rows that are a star cluster of the cluster catalogues."""
+
+    def test_a_row_that_names_a_cluster_it_sits_in_mints_nothing(self, caplog):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [CRATER])
+        pgc = {"catalogue": "pgc", "release": "leda", "catalogue_id": "5"}
+        table = galaxy_rows(
+            [
+                {"id": "Crater"},
+                {"id": "Crater 2", "ra": 177.31, "dec": -18.41},
+                # SIMBAD links it to a galaxy, or it claims a PGC number.
+                {"id": "CRATER", "name": "NGC 1", "links": [SIMBAD]},
+                {"id": "Crater I", "claims": [pgc]},
+            ]
+        )
+        gone: set[str] = set()
+        with caplog.at_level(logging.WARNING):
+            (kept,) = galaxy_ingest._off_clusters(lvg.SOURCE, [table], matcher, gone)
+        assert kept["catalogue_id"].to_pylist() == ["Crater 2", "CRATER", "Crater I"]
+        assert gone == {"lvg\tname\tCrater"}
+        assert "lvg: 1 rows name a star cluster that they sit in" in caplog.text
+
+    def test_a_claim_of_a_row_left_out_is_dropped(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [CRATER])
+        gone: set[str] = set()
+        galaxy_ingest._off_clusters(
+            lvdb.SOURCE, [galaxy_rows([{"id": "crater"}])], matcher, gone
+        )
+        crater = {"catalogue": "lvdb", "release": "key", "catalogue_id": "crater"}
+        other = {"catalogue": "lvdb", "release": "key", "catalogue_id": "leo_1"}
+        table = galaxy_rows(
+            [
+                # Its one claim goes, so the cluster that it names holds it.
+                {"id": "Crater", "claims": [crater]},
+                {"id": "Leo I", "ra": 152.1, "dec": 12.3, "claims": [crater, other]},
+            ]
+        )
+        (kept,) = galaxy_ingest._off_clusters(lvg.SOURCE, [table], matcher, gone)
+        assert kept["catalogue_id"].to_pylist() == ["Leo I"]
+        assert kept["claims"].to_pylist() == [[other]]

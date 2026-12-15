@@ -98,8 +98,8 @@ class Astrometry:
     moving_group: np.ndarray
     # True for a globular cluster.
     globular: np.ndarray
-    # True for a cluster whose catalogue names a host galaxy.
-    hosted: np.ndarray
+    # The host galaxy that the cluster's catalogue names, None for none.
+    host: np.ndarray
     # deg. The smallest radius that the matcher uses for the cluster.
     min_radius: np.ndarray
 
@@ -173,8 +173,14 @@ class ClusterMatcher:
     _globular: set[int] = field(default_factory=set)
     # The clusters that a moving group or an association row joined.
     _loose: set[int] = field(default_factory=set)
-    # The clusters that a row with a host galaxy joined.
-    _hosted: set[int] = field(default_factory=set)
+    # The host galaxies of the rows that joined each cluster with one.
+    _hosts: dict[int, set[CrossId]] = field(default_factory=lambda: defaultdict(set))
+    # The clusters that a row that is no SIMBAD star joined: one of them mints.
+    _minting: set[int] = field(default_factory=set)
+    # The spelled names of the galaxy rows of the hosts that `holds` saw.
+    _host_names: dict[CrossId, set[str]] = field(
+        default_factory=lambda: defaultdict(set)
+    )
 
     def _known(self) -> Astrometry:
         return Astrometry.concat(self._astrometry) if self._astrometry else _empty()
@@ -262,11 +268,13 @@ class ClusterMatcher:
         oids: np.ndarray,
         claims: Sequence[CrossId | None],
         rows: Astrometry,
+        stars: np.ndarray | None = None,
     ) -> Matched:
         """Match the rows of the next catalogue, then add them: each row to
         its cluster, or as a new cluster. `names` lists the names of each
         row, `oids` gives its SIMBAD object or 0, `claims` the id of another
-        catalogue that the row's catalogue gives it."""
+        catalogue that the row's catalogue gives it. `stars` marks the rows
+        that SIMBAD calls a star, which mint nothing (`rows.finish`)."""
         n = len(ids)
         known = self._known()
         target = np.full(n, -1, np.int64)
@@ -339,6 +347,8 @@ class ClusterMatcher:
         ra = np.where(target >= 0, known.ra[at] if len(known) else 0, rows.ra)
         dec = np.where(target >= 0, known.dec[at] if len(known) else 0, rows.dec)
         cluster = self._add(catalogue, ids, keys, claims, target, rows)
+        minting = cluster if stars is None else cluster[~stars]
+        self._minting.update(minting.tolist())
         if lines:
             logger.info(
                 "%s: %d cluster match conflicts", "/".join(catalogue), len(lines)
@@ -366,6 +376,47 @@ class ClusterMatcher:
             if reached:
                 return None
         return None
+
+    def holds(
+        self,
+        names: pa.ListArray,
+        own: Sequence[CrossId],
+        ra: np.ndarray,
+        dec: np.ndarray,
+    ) -> np.ndarray:
+        """Whether the names of each row reach one cluster that mints and the
+        row sits within its radius, at least MIN_RADIUS. `own` is each row's
+        id. Associations and moving groups reach nothing: they span degrees,
+        and dwarf galaxies share their constellations' names. A cluster of
+        another galaxy reaches no row that shares a name with that galaxy's
+        own row, which an earlier call or this one gave: a nucleus can take
+        its galaxy's name."""
+        keys, _ = _row_keys(names, np.zeros(len(names), np.int64))
+        hosts = set().union(*self._hosts.values())
+        for at, mine in enumerate(own):
+            if mine in hosts:
+                self._host_names[mine] |= keys[at]
+        cluster = np.full(len(names), -1, np.int64)
+        for at, given in enumerate(keys):
+            reached = {
+                c
+                for k in given
+                for c in self._by_key.get(k, ())
+                if c in self._minting
+                and c not in self._loose
+                and not any(
+                    given & self._host_names.get(h, set())
+                    for h in self._hosts.get(c, ())
+                )
+            }
+            if len(reached) == 1:
+                cluster[at] = reached.pop()
+        hit = np.flatnonzero(cluster >= 0)
+        known = self._known().take(cluster[hit])
+        apart = sky.separation(ra[hit], dec[hit], known.ra, known.dec) / 3600
+        inside = np.zeros(len(names), bool)
+        inside[hit] = apart <= self._radius(known, clash=True)
+        return inside
 
     def _foreign_oids(self, oids: np.ndarray, target: np.ndarray) -> np.ndarray:
         """Whether each row's SIMBAD object is also that of another cluster,
@@ -409,8 +460,8 @@ class ClusterMatcher:
                 self._globular.add(cluster)
             if rows.moving_group[at] or rows.association[at]:
                 self._loose.add(cluster)
-            if rows.hosted[at]:
-                self._hosted.add(cluster)
+            if rows.host[at] is not None:
+                self._hosts[cluster].add(rows.host[at])
             self._by_id[(*catalogue, ids[at])] = cluster
             claim = claims[at]
             if claim is not None:
@@ -422,7 +473,7 @@ class ClusterMatcher:
         galaxy, joined each cluster so far."""
         return (
             np.isin(cluster, list(self._globular)),
-            np.isin(cluster, list(self._hosted)),
+            np.isin(cluster, list(self._hosts)),
         )
 
 
@@ -446,4 +497,6 @@ def _row_keys(
 
 def _empty() -> Astrometry:
     nothing = np.zeros(0)
-    return Astrometry(*([nothing] * 9), *([np.zeros(0, bool)] * 4), nothing)
+    return Astrometry(
+        *([nothing] * 9), *([np.zeros(0, bool)] * 3), np.zeros(0, object), nothing
+    )

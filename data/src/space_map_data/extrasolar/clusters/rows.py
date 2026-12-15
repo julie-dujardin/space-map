@@ -176,6 +176,11 @@ def astrometry(
     def given(values: np.ndarray | None) -> np.ndarray:
         return np.full(n, np.nan) if values is None else np.asarray(values, float)
 
+    # Filled one by one: numpy would make the tuples a second axis.
+    host = np.empty(n, object)
+    for at, galaxy in enumerate(hosts):
+        host[at] = galaxy
+
     return Astrometry(
         np.asarray(ra, float),
         np.asarray(dec, float),
@@ -189,7 +194,7 @@ def astrometry(
         np.array([c in ASSOCIATIONS for c in classes], bool),
         np.array([c == MOVING_GROUP for c in classes], bool),
         np.array([c == GLOBULAR for c in classes], bool),
-        np.array([host is not None for host in hosts], bool),
+        host,
         min_radius(hosts),
     )
 
@@ -263,6 +268,7 @@ class ClusterCatalogue:
             self._linked.oid,
             staged.claims,
             staged.astrometry,
+            self._linked.star,
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:
