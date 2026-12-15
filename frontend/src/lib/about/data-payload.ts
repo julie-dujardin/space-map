@@ -201,8 +201,11 @@ export interface ObjectKind {
 	/** The part of the size in position files. */
 	position_bytes?: number;
 	/** Items with a description or an article of their own, by language. `any`
-	 *  counts each item once. */
-	localized: Record<string, number>;
+	 *  counts each item once. Absent for a part of other kinds. */
+	localized?: Record<string, number>;
+	/** The kinds that also count these objects, for the white dwarfs, neutron
+	 *  stars and black holes. No sum of the kinds adds this one. */
+	part_of?: string[];
 	/** Most items first. */
 	sources: ObjectSource[];
 	/** The distinct works that the entries cite. */
@@ -370,6 +373,7 @@ export function totals(data: AboutData): DataTotals {
 		datasets: datasetCount(data)
 	};
 	for (const kind of data.objects) {
+		if (kind.part_of) continue;
 		sum.objects += kind.count;
 		sum.size_bytes += kind.size_bytes;
 	}

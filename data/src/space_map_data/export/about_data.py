@@ -645,7 +645,7 @@ def write_about_data(
         "Wrote about-data.json (%d objects in %d kinds, %d worlds, %d maps, "
         "%d with tiles, %d patches, %d ring bundles, %d shape models, "
         "%d from light curves, %d other models, %d bytes of downloads) in %.1fs",
-        sum(row["count"] for row in payload["objects"]),
+        sum(row["count"] for row in payload["objects"] if "part_of" not in row),
         len(payload["objects"]),
         payload["worlds"],
         len(maps),

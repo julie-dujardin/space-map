@@ -162,7 +162,9 @@ describe('totals', () => {
 			worlds: 12,
 			objects: [
 				{ id: 'asteroid', count: 4, size_bytes: 300, localized: {}, sources: [] },
-				{ id: 'probe', count: 2, size_bytes: 100, localized: {}, sources: [] }
+				{ id: 'probe', count: 2, size_bytes: 100, localized: {}, sources: [] },
+				// A part of other kinds adds neither objects nor bytes.
+				{ id: 'white_dwarf', count: 3, size_bytes: 50, part_of: ['star'], sources: [] }
 			],
 			rings: [
 				{

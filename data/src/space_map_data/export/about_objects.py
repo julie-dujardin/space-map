@@ -12,6 +12,13 @@ extrasolar export serves
 (`export/extrasolar/census.py`).
 Their object entries are a part of them, so an entry adds its bytes, text and
 sources but not to the count, and it goes to the row of its home table.
+
+The white dwarfs, neutron stars and black holes are a part of the stars, the
+star systems and, once their family holds them, the supermassive black holes,
+as their family pages count them (published or estimated). Each row names those kinds in `part_of`, and no
+sum of the rows adds it. Its sources are its own catalogues among those of the kinds, its
+bytes the table of its own, and it counts no text. The X-ray binaries have no
+row: they are star systems.
 """
 
 import gzip
@@ -22,11 +29,13 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import orjson
 
 from space_map_data.constants.providers import ID_TYPES, LANGUAGES
+from space_map_data.constants.stars.families import COMPACT_ROOT, MASK_COLUMNS
 from space_map_data.export.extrasolar.build import METADATA_FILE, served
 from space_map_data.export.extrasolar.census import (
     GALAXY,
@@ -57,9 +66,73 @@ from space_map_data.export.position.format import (
     unpack_elements_header,
 )
 from space_map_data.extrasolar.ids import table_of
+from space_map_data.extrasolar.tables import (
+    BLACKCAT,
+    PULSAR_TIMING,
+    WATCHDOG,
+    WHITE_DWARF_FIT,
+)
 from space_map_data.models.object import ObjectType
 
 logger = logging.getLogger(__name__)
+
+WHITE_DWARF, NEUTRON_STAR, BLACK_HOLE = "white_dwarf", "neutron_star", "black_hole"
+
+
+class Part(NamedTuple):
+    """A row whose objects other rows also count. `catalogues` are the census
+    sources of the stars and star systems that feed only its objects. A kind
+    of `holds` is wholly in the row, with all its sources, once its family
+    there has members."""
+
+    family: str
+    part_of: tuple[str, ...]
+    catalogues: frozenset[str]
+    tables: tuple[str, ...]
+    holds: tuple[tuple[str, str], ...] = ()
+
+
+# A pulsar of a resolved binary is the node of its system.
+PARTS = {
+    WHITE_DWARF: Part(
+        "white-dwarf",
+        (STAR,),
+        frozenset(
+            {
+                "gentile-fusillo-2021",
+                "obrien-2024",
+                "vincent-2024",
+                "desi-dr1-white-dwarfs",
+                "mwdd",
+            }
+        ),
+        (WHITE_DWARF_FIT.slug,),
+    ),
+    NEUTRON_STAR: Part(
+        "neutron-star",
+        (STAR, STAR_SYSTEM),
+        frozenset(
+            {
+                "atnf-psrcat",
+                "mcgill-magnetars",
+                "fast-gpps",
+                "freire-gc-pulsars",
+                "galactic-msps",
+                "cornell-pulsar-parallaxes",
+                "fermi-3pc",
+                "ioffe-cooling-neutron-stars",
+            }
+        ),
+        (PULSAR_TIMING.slug,),
+    ),
+    BLACK_HOLE: Part(
+        "black-hole",
+        (STAR,),
+        frozenset({BLACKCAT, "blackcat-2016", WATCHDOG}),
+        (),
+        ((SUPERMASSIVE_BLACK_HOLE, "supermassive-black-hole"),),
+    ),
+}
 
 # The rows in the order of the page. A kind that is not listed follows by name.
 KINDS = (
@@ -70,6 +143,9 @@ KINDS = (
     SUPERMASSIVE_BLACK_HOLE,
     STAR,
     STAR_SYSTEM,
+    WHITE_DWARF,
+    NEUTRON_STAR,
+    BLACK_HOLE,
     PLANET,
     "dwarf_planet",
     "moon",
@@ -240,6 +316,7 @@ class _Tally:
         self.sources: defaultdict[str, Counter[str]] = defaultdict(Counter)
         self.works: defaultdict[str, set[str]] = defaultdict(set)
         self.systems = 0
+        self.part_of: dict[str, list[str]] = {}
         # The entries of the extrasolar catalogue, which the census counts.
         self.catalogue_entries: Counter[str] = Counter()
 
@@ -251,6 +328,8 @@ class _Tally:
             self.wikipedia[kind].add(key)
 
     def row(self, kind: str) -> dict:
+        if kind in PARTS:
+            return self._part_row(kind)
         sources = self.sources[kind]
         if self.wikipedia[kind]:
             sources["wikipedia"] = len(self.wikipedia[kind])
@@ -264,17 +343,31 @@ class _Tally:
             row["position_bytes"] = position
         row["localized"] = {lang: self.localized[lang][kind] for lang in LANGUAGES}
         row["localized"]["any"] = len(self.any_localized[kind])
-        row["sources"] = [
-            {"key": key, "objects": objects}
-            for key, objects in sorted(
-                sources.items(), key=lambda item: (-item[1], item[0])
-            )
-        ]
+        row["sources"] = _ranked(sources)
         if self.works[kind]:
             row["works"] = len(self.works[kind])
         if kind == "ring_system":
             row["systems"] = self.systems
         return row
+
+    def _part_row(self, kind: str) -> dict:
+        return {
+            "id": kind,
+            "count": self.count[kind],
+            "size_bytes": round(self.detail_bytes[kind]),
+            "part_of": self.part_of[kind],
+            "sources": _ranked(self.sources[kind]),
+        }
+
+
+def _ranked(sources: Counter[str]) -> list[dict]:
+    """The sources of a row, most objects first."""
+    return [
+        {"key": key, "objects": objects}
+        for key, objects in sorted(
+            sources.items(), key=lambda item: (-item[1], item[0])
+        )
+    ]
 
 
 def _bundle(path: Path) -> tuple[int, dict]:
@@ -455,9 +548,9 @@ def _ordered(kinds: Iterable[str]) -> list[str]:
     return listed + sorted(set(kinds) - set(KINDS))
 
 
-def served_census(extrasolar_dir: Path) -> dict[str, dict] | None:
-    """The census of the extrasolar export below ``extrasolar_dir``, None
-    when none is served."""
+def _served_metadata(extrasolar_dir: Path) -> dict | None:
+    """The metadata.json of the extrasolar export below ``extrasolar_dir``,
+    None when none is served. It must hold the census."""
     root = extrasolar_dir / "v1" / "x"
     with served(extrasolar_dir):
         if not (root / METADATA_FILE).exists():
@@ -469,19 +562,58 @@ def served_census(extrasolar_dir: Path) -> dict[str, dict] | None:
             f"{root / METADATA_FILE} has no census: export it again with"
             " space-map-export --only extrasolar"
         )
-    return metadata["objects"]
+    return metadata
+
+
+def _family_members(metadata: dict) -> dict[str, int]:
+    """The published and estimated members of each family of the compact
+    tree."""
+    return {
+        entry["slug"]: entry["published"] + entry["estimated"]
+        for entry in metadata.get(MASK_COLUMNS[COMPACT_ROOT]) or ()
+    }
+
+
+def _add_parts(tally: _Tally, metadata: dict, extrasolar_dir: Path) -> None:
+    """The rows of `PARTS`, from the family counts, the census of the kinds
+    that hold them and the files of their tables. An export without a family
+    has no row for it."""
+    members = _family_members(metadata)
+    root = extrasolar_dir / "v1" / "x"
+    for kind, part in PARTS.items():
+        if not members.get(part.family):
+            continue
+        tally.count[kind] = members[part.family]
+        census = metadata["objects"]
+        held = [of for of, family in part.holds if members.get(family)]
+        tally.part_of[kind] = [of for of in (*part.part_of, *held) if of in census]
+        # A catalogue of a binary feeds its system's node too.
+        for of in dict.fromkeys((*part.part_of, STAR_SYSTEM)):
+            fed = census.get(of, {}).get("sources", {})
+            for key in part.catalogues & fed.keys():
+                tally.sources[kind][key] += fed[key]
+        for of in held:
+            tally.sources[kind].update(census.get(of, {}).get("sources", {}))
+        with served(extrasolar_dir):
+            tally.detail_bytes[kind] = sum(
+                path.stat().st_size
+                for slug in part.tables
+                for path in (root / slug).rglob("*")
+                if path.is_file()
+            )
 
 
 def _add_census(tally: _Tally, extrasolar_dir: Path) -> None:
-    census = served_census(extrasolar_dir)
-    if census is None:
+    metadata = _served_metadata(extrasolar_dir)
+    if metadata is None:
         # The entries stand for their kinds, so that each share has its whole.
         tally.count.update(tally.catalogue_entries)
         return
-    for kind, entry in census.items():
+    for kind, entry in metadata["objects"].items():
         tally.count[kind] += entry["count"]
         tally.detail_bytes[kind] += entry["size_bytes"]
         tally.sources[kind].update(entry["sources"])
+    _add_parts(tally, metadata, extrasolar_dir)
 
 
 def object_rows(out_dir: Path, extrasolar_dir: Path) -> list[dict]:

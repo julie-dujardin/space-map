@@ -488,3 +488,121 @@ class TestNoCensus:
         (served / "metadata.json").write_bytes(orjson.dumps({"format": 1}))
         with pytest.raises(ValueError, match="no census"):
             object_rows(tmp_path / "v1", tmp_path / "space-map-extrasolar")
+
+
+class TestCompactObjects:
+    """The white dwarfs, neutron stars and black holes: rows of their
+    own, also counted in the stars and the star systems."""
+
+    @pytest.fixture
+    def rows(self, tmp_path) -> dict[str, dict]:
+        served = tmp_path / "space-map-extrasolar" / "v1" / "x"
+        served.mkdir(parents=True)
+        census = {
+            "star": {
+                "count": 9,
+                "size_bytes": 500,
+                "sources": {
+                    "gaia-dr4": 9,
+                    "gentile-fusillo-2021": 3,
+                    "atnf-psrcat": 2,
+                    "blackcat": 1,
+                    "fortin-lmxb": 1,
+                    "walton-2022-ulx": 1,
+                },
+            },
+            "supermassive_black_hole": {
+                "count": 5,
+                "size_bytes": 10,
+                "sources": {"milliquas-v8": 5},
+            },
+            "star_system": {
+                "count": 2,
+                "size_bytes": 20,
+                "sources": {"star-systems": 2, "atnf-psrcat": 1, "watchdog": 1},
+            },
+        }
+        families = [
+            {"slug": "compact-object", "published": 7, "estimated": 1},
+            {"slug": "white-dwarf", "published": 3, "estimated": 1},
+            {"slug": "neutron-star", "published": 3, "estimated": 0},
+            {"slug": "black-hole", "published": 1, "estimated": 0},
+            {"slug": "x-ray-binary", "published": 1, "estimated": 0},
+        ]
+        metadata = {"objects": census, "compact_families": families}
+        (served / "metadata.json").write_bytes(orjson.dumps(metadata))
+        (served / "pulsar-timing" / "0").mkdir(parents=True)
+        (served / "pulsar-timing" / "0" / "0.bin.gz").write_bytes(b"x" * 40)
+        (served / "white-dwarf-fit").mkdir()
+        (served / "white-dwarf-fit" / "split.bin.gz").write_bytes(b"x" * 60)
+        return {
+            row["id"]: row
+            for row in object_rows(tmp_path / "v1", tmp_path / "space-map-extrasolar")
+        }
+
+    def test_after_the_star_systems(self, rows):
+        assert list(rows) == [
+            "supermassive_black_hole",
+            "star",
+            "star_system",
+            "white_dwarf",
+            "neutron_star",
+            "black_hole",
+        ]
+
+    def test_the_family_counts_and_their_kinds(self, rows):
+        assert {kind: rows[kind]["count"] for kind in list(rows)[3:]} == {
+            "white_dwarf": 4,
+            "neutron_star": 3,
+            "black_hole": 1,
+        }
+        assert rows["white_dwarf"]["part_of"] == ["star"]
+        assert rows["neutron_star"]["part_of"] == ["star", "star_system"]
+        # The family holds no supermassive black holes yet.
+        assert rows["black_hole"]["part_of"] == ["star"]
+        assert "localized" not in rows["white_dwarf"]
+        assert rows["star"]["count"] == 9
+
+    def test_each_row_takes_its_own_catalogues(self, rows):
+        assert _sources(rows["white_dwarf"]) == {"gentile-fusillo-2021": 3}
+        assert _sources(rows["neutron_star"]) == {"atnf-psrcat": 3}
+        # A black hole's catalogue feeds its binary's node.
+        assert _sources(rows["black_hole"]) == {"blackcat": 1, "watchdog": 1}
+
+    def test_the_supermassive_black_holes_once_the_family_holds_them(self, tmp_path):
+        served = tmp_path / "space-map-extrasolar" / "v1" / "x"
+        served.mkdir(parents=True)
+        census = {
+            "star": {"count": 1, "size_bytes": 1, "sources": {"blackcat": 1}},
+            "supermassive_black_hole": {
+                "count": 5,
+                "size_bytes": 10,
+                "sources": {"milliquas-v8": 5},
+            },
+        }
+        families = [
+            {"slug": "black-hole", "published": 6, "estimated": 0},
+            {"slug": "supermassive-black-hole", "published": 5, "estimated": 0},
+        ]
+        metadata = {"objects": census, "compact_families": families}
+        (served / "metadata.json").write_bytes(orjson.dumps(metadata))
+        rows = {
+            row["id"]: row
+            for row in object_rows(tmp_path / "v1", tmp_path / "space-map-extrasolar")
+        }
+        assert rows["black_hole"]["part_of"] == ["star", "supermassive_black_hole"]
+        assert _sources(rows["black_hole"]) == {"blackcat": 1, "milliquas-v8": 5}
+
+    def test_the_bytes_of_its_table(self, rows):
+        assert rows["white_dwarf"]["size_bytes"] == 60
+        assert rows["neutron_star"]["size_bytes"] == 40
+        assert rows["black_hole"]["size_bytes"] == 0
+
+    def test_no_rows_without_the_compact_tree(self, tmp_path):
+        _serve(tmp_path / "space-map-extrasolar")
+        rows = object_rows(tmp_path / "v1", tmp_path / "space-map-extrasolar")
+        assert not {row["id"] for row in rows} & {
+            "white_dwarf",
+            "neutron_star",
+            "black_hole",
+        }

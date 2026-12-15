@@ -16,6 +16,7 @@
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
+		STAR_FAMILY_SLUG_PREFIX,
 		CAT_DEBRIS,
 		CAT_DWARF_PLANETS,
 		CAT_GALAXIES,
@@ -40,7 +41,7 @@
 	const ANY = 'any';
 	let language = $state<string>(getLocale());
 
-	// The category page of each kind that has one.
+	// The category or family page of each kind that has one.
 	const CATEGORIES: Record<string, string> = {
 		star: CAT_STARS,
 		galaxy: CAT_GALAXIES,
@@ -54,7 +55,10 @@
 		satellite: CAT_SATELLITES,
 		probe: CAT_PROBES,
 		debris: CAT_DEBRIS,
-		nebula: CAT_NEBULAE
+		nebula: CAT_NEBULAE,
+		white_dwarf: `${STAR_FAMILY_SLUG_PREFIX}white-dwarf`,
+		neutron_star: `${STAR_FAMILY_SLUG_PREFIX}neutron-star`,
+		black_hole: `${STAR_FAMILY_SLUG_PREFIX}black-hole`
 	};
 
 	const NAMES: Record<string, () => string> = {
@@ -63,6 +67,9 @@
 		galaxy_group: m.about_data_kind_galaxy_groups,
 		star: () => ucfirst(m.search_cat_star()),
 		star_system: m.about_data_kind_star_systems,
+		white_dwarf: m.about_data_kind_white_dwarfs,
+		neutron_star: m.about_data_kind_neutron_stars,
+		black_hole: m.about_data_kind_black_holes,
 		barycenter: () => ucfirst(m.search_cat_barycenter())
 	};
 
@@ -73,10 +80,11 @@
 	const LOCALIZED = 'w-20 shrink-0 text-end sm:w-24';
 	const SOURCES = 'mt-1 w-full min-w-0 2xl:mt-0 2xl:w-auto 2xl:flex-1';
 
-	function kindName(kind: ObjectKind): string {
-		const slug = CATEGORIES[kind.id];
-		if (slug) return categoryLabel(slug);
-		return NAMES[kind.id]?.() ?? ucfirst(kind.id.replaceAll('_', ' '));
+	function kindName(id: string): string {
+		const named = NAMES[id];
+		if (named) return named();
+		const slug = CATEGORIES[id];
+		return slug ? categoryLabel(slug) : ucfirst(id.replaceAll('_', ' '));
 	}
 
 	function count(n: number): string {
@@ -87,8 +95,18 @@
 		return whole > 0 ? formatPercent(part / whole) : '—';
 	}
 
+	// A part of other kinds counts no text of its own.
+	function localizedShare(kind: ObjectKind): string {
+		return kind.localized ? share(kind.localized[language] ?? 0, kind.count) : '—';
+	}
+
 	function notes(kind: ObjectKind): string[] {
 		const out: string[] = [];
+		if (kind.part_of?.length) {
+			const kinds = kind.part_of.map(kindName);
+			const list = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(kinds);
+			out.push(m.about_data_part_of({ kinds: list }));
+		}
 		if (kind.systems !== undefined)
 			out.push(m.about_data_systems_count({ count: count(kind.systems) }));
 		if (kind.position_bytes)
@@ -162,7 +180,7 @@
 
 <!-- The size a narrow screen has no column for goes under the name. -->
 {#each kinds as kind (kind.id)}
-	{@const name = kindName(kind)}
+	{@const name = kindName(kind.id)}
 	{@const slug = CATEGORIES[kind.id]}
 	<div class="flex flex-wrap items-baseline gap-x-4 border-b border-border py-2.5">
 		<div class="{NAME} wrap-anywhere">
@@ -173,17 +191,21 @@
 			{:else}
 				<span class="font-medium">{name}</span>
 			{/if}
-			<div class="text-xs text-muted-subtle tabular-nums sm:hidden">
-				{m.about_data_size_stated({ size: formatBytes(kind.size_bytes) })}
-			</div>
+			{#if kind.size_bytes}
+				<div class="text-xs text-muted-subtle tabular-nums sm:hidden">
+					{m.about_data_size_stated({ size: formatBytes(kind.size_bytes) })}
+				</div>
+			{/if}
 			{#each notes(kind) as note (note)}
 				<div class="text-xs text-muted-subtle">{note}</div>
 			{/each}
 		</div>
 		<div class="{COUNT} tabular-nums">{count(kind.count)}</div>
-		<div class="{SIZE} text-muted-foreground tabular-nums">{formatBytes(kind.size_bytes)}</div>
+		<div class="{SIZE} text-muted-foreground tabular-nums">
+			{kind.size_bytes ? formatBytes(kind.size_bytes) : '—'}
+		</div>
 		<div class="{LOCALIZED} text-muted-foreground tabular-nums">
-			{share(kind.localized[language] ?? 0, kind.count)}
+			{localizedShare(kind)}
 		</div>
 		<div class={SOURCES}>{@render sources(kind)}</div>
 	</div>

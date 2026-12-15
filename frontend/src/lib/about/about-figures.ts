@@ -13,6 +13,10 @@ export interface AboutFigures {
 	starClusters: number;
 	stars: number;
 	starSystems: number;
+	/** Also counted among the stars and the star systems. */
+	whiteDwarfs: number;
+	neutronStars: number;
+	blackHoles: number;
 	/** Dark clouds included. */
 	nebulae: number;
 	/** Objects of the solar system, without the surface features. */
@@ -89,13 +93,16 @@ export function aboutFigures(data: AboutData, panoramas: PanoramaBodySummary[]):
 	return {
 		generatedAt: data.generated_at,
 		objects: data.objects
-			.filter((kind) => !NOT_OBJECTS.has(kind.id))
+			.filter((kind) => !NOT_OBJECTS.has(kind.id) && !kind.part_of)
 			.reduce((sum, kind) => sum + kind.count, 0),
 		galaxyGroups: count(data, 'galaxy_group'),
 		galaxies: count(data, 'galaxy'),
 		starClusters: count(data, 'star_cluster'),
 		stars: count(data, 'star'),
 		starSystems: count(data, 'star_system'),
+		whiteDwarfs: count(data, 'white_dwarf'),
+		neutronStars: count(data, 'neutron_star'),
+		blackHoles: count(data, 'black_hole'),
 		nebulae: count(data, 'nebula'),
 		solarObjects:
 			fromSource(kindOf(data, 'planet'), NAIF) +

@@ -6,7 +6,7 @@
 	import { SDK_NPM_URL, SPACEGUESSER_URL } from '#lib/constants.ts';
 	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import { groupHref } from '#lib/state/page-href.ts';
-	import { categoryLabel } from '#lib/format/group.ts';
+	import { categoryLabel, familyLabel } from '#lib/format/group.ts';
 	import VideoCarousel from '../../components/about/VideoCarousel.svelte';
 	import {
 		CAT_ASTEROIDS,
@@ -15,13 +15,15 @@
 		CAT_DWARF_PLANETS,
 		CAT_GALAXIES,
 		CAT_MOONS,
+		CAT_NEBULAE,
 		CAT_PLANETS,
 		CAT_RING_SYSTEMS,
 		CAT_SPACECRAFT,
 		CAT_STAR_SYSTEMS,
 		CAT_STARS,
 		CAT_STRUCTURE_ACTIVITY,
-		CAT_SURFACE_FEATURES
+		CAT_SURFACE_FEATURES,
+		STAR_FAMILY_SLUG_PREFIX
 	} from '#lib/fetch/groups/registry.ts';
 	import { roundCount, shortCount, type AboutFigures } from '#lib/about/about-figures.ts';
 
@@ -93,6 +95,19 @@
 			]
 		},
 		{
+			type: 'Nebulae',
+			category: CAT_NEBULAE,
+			count: (f) => f.nebulae,
+			links: [
+				['HASH', 'http://hashpn.space/'],
+				['WISE H II Regions', 'http://astro.phys.wvu.edu/wise/'],
+				['Wang et al. 2025', 'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/ApJS/280/16'],
+				['Dobashi et al. 2005', 'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VII/244A'],
+				['Lynds 1962', 'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=VII/7A'],
+				['Green 2024', 'https://www.mrao.cam.ac.uk/surveys/snrs/']
+			]
+		},
+		{
 			type: 'Stars',
 			category: CAT_STARS,
 			count: (f) => f.stars,
@@ -112,6 +127,41 @@
 				['Gaia DR4 (ESA)', 'https://www.cosmos.esa.int/web/gaia/dr4'],
 				['Washington Double Star Catalog', 'http://www.astro.gsu.edu/wds/'],
 				['Multiple Star Catalogue', 'https://www.ctio.noirlab.edu/~atokovin/stars/']
+			]
+		},
+		{
+			type: 'White dwarfs',
+			category: `${STAR_FAMILY_SLUG_PREFIX}white-dwarf`,
+			count: (f) => f.whiteDwarfs,
+			links: [
+				[
+					'Gentile Fusillo et al. 2021',
+					'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/MNRAS/508/3877'
+				],
+				[
+					'Vincent et al. 2024',
+					'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/682/A5'
+				],
+				['DESI DR1 white dwarfs', 'https://cygnus.astro.warwick.ac.uk/phsdaj/WhiteDwarfs/']
+			]
+		},
+		{
+			type: 'Neutron stars',
+			category: `${STAR_FAMILY_SLUG_PREFIX}neutron-star`,
+			count: (f) => f.neutronStars,
+			links: [
+				['ATNF Pulsar Catalogue', 'https://www.atnf.csiro.au/research/pulsar/psrcat/'],
+				['FAST GPPS', 'http://zmtt.bao.ac.cn/GPPS/GPPSnewPSR.html'],
+				['McGill Magnetar Catalog', 'https://www.physics.mcgill.ca/~pulsar/magnetar/main.html']
+			]
+		},
+		{
+			type: 'Black holes',
+			category: `${STAR_FAMILY_SLUG_PREFIX}black-hole`,
+			count: (f) => f.blackHoles,
+			links: [
+				['BlackCAT', 'https://www.astro.puc.cl/BlackCAT/'],
+				['WATCHDOG', 'https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/ApJS/222/15']
 			]
 		},
 		{
@@ -244,7 +294,7 @@
 				{#each SOURCES as row (row.type)}
 					<tr class="border-b border-border/50 align-baseline">
 						<td class="py-1.5 pe-4 text-foreground"
-							>{#if row.category}<a href={groupHref(row.category, categoryLabel(row.category))}
+							>{#if row.category}<a href={groupHref(row.category, familyLabel(row.category))}
 									>{row.type}</a
 								>{:else}{row.type}{/if}</td
 						>
