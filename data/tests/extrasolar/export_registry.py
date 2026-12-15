@@ -646,9 +646,10 @@ def write_registry(
     number). `systems` are the nodes of star systems, with System rows, and
     Metadata rows for the resolved ones. `tamper` may change the System rows
     and the Metadata rows before they are written. `galaxies` are rows of
-    `galaxy`, each with an ID of table 4, `clusters` rows of `cluster` with
-    IDs of table 5, `groups` rows of `group` with IDs of table 6, and
-    `pulsars` rows of `pulsar` with IDs of table 7. `xray_binaries` gives the
+    `galaxy`, each with an ID of table 4 and the xids of its `_xids`,
+    `clusters` rows of `cluster` with IDs of table 5, `groups` rows of
+    `group` with IDs of table 6, and `pulsars` rows of `pulsar` with IDs of
+    table 7. `xray_binaries` gives the
     X-ray binary row of a star index or ("node", n), `white_dwarf_fits` the
     White-dwarf fit row of a star index. `nebulae` are rows of `nebula` with
     IDs of table 10."""
@@ -704,8 +705,8 @@ def write_registry(
         write_parquet(part, region_file(segment / "ids", region))
     claims = [
         {"catalogue": c, "release": r, "catalogue_id": i, "id": id_, "ingest": 1}
-        for id_, row in zip(deep_ids["nebula"], nebulae)
-        for c, r, i in row["_xids"]
+        for id_, row in zip([*deep_ids["nebula"], *galaxy_ids], [*nebulae, *galaxies])
+        for c, r, i in row.get("_xids", ())
     ]
     if claims:
         for region, part in by_region(pa.Table.from_pylist(claims, XIDS)).items():

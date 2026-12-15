@@ -211,6 +211,17 @@ def sky_places(path: Path) -> dict[str, tuple[float, float, float]]:
     }
 
 
+def edge_on(path: Path) -> list[tuple[float, float, float]]:
+    """The position (deg) and outer-isophote radius (arcsec) of each galaxy of
+    table 1 that the paper flags near edge-on (`z`), as `sky_places` gives
+    them."""
+    return [
+        (_number(ra), _number(dec), _number(outer))
+        for ra, dec, outer, flag in vizier_rows(path, ["_RA", "_DE", "Rmax", "Flag"])
+        if flag == "z"
+    ]
+
+
 @dataclass
 class Salo:
     """The outer discs of the S4G galaxies, and the bulges of those with a

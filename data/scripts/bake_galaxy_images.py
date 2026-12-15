@@ -1,6 +1,7 @@
 """Bake the level-2 images of the galaxies of a manifest (`extrasolar/galaxies/images.py`).
 
-The manifest is a JSON list (gzip if it ends in `.gz`). Each entry names a
+The manifest is a JSON list (gzip if it ends in `.gz`), such as
+`scripts/galaxy_image_set.py` writes from the export's rows. Each entry names a
 galaxy's node ID (`id`), its PGC number (`pgc`, 0 for none), its centre
 (`ra`, `dec`) and redshift `z` as its row holds them, its `shape` row
 (`structure.COLUMNS`: `normal_u`, `normal_v`, `thickness`, `bulge`, `type`,

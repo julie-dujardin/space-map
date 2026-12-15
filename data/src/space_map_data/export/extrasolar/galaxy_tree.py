@@ -273,7 +273,8 @@ def _rows(
     }
 
 
-def _read(registry: Registry, region: int) -> pa.Table:
+def read(registry: Registry, region: int) -> pa.Table:
+    """The REDSHIFT_COLUMNS of the Redshift rows of `region`."""
     rows = registry.read_table(REDSHIFT.slug, region, REDSHIFT_COLUMNS)
     return (
         REDSHIFT.schema.empty_table().select(REDSHIFT_COLUMNS) if rows is None else rows
@@ -299,7 +300,7 @@ def regions(registry: Registry) -> list[int]:
 
 def region_rows(job: RowsJob) -> tuple[int, Counter]:
     """Write the render rows of one region to the scratch directory."""
-    galaxies = _read(job.registry, job.region)
+    galaxies = read(job.registry, job.region)
     clusters = population.read(job.registry, job.region)
     counts = Counter({"galaxies": galaxies.num_rows})
     keep = population.hosted(clusters, job.home)
