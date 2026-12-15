@@ -157,6 +157,12 @@ export interface BodyObjects {
 	/** The name sits across the middle of a volume that outgrew its halo
 	 *  (`applyLabelDisplay`), not right of the halo or limb. */
 	labelCentred?: boolean;
+	/** The name sits left of the halo or of the left limb, because a trip
+	 *  label holds its right (`cullOverlappingLabels`). */
+	labelLeft?: boolean;
+	/** Screen px from the disc's centre to the limb its name hangs on; 0 or
+	 *  unset while the name sits beside a halo. */
+	labelLimbPx?: number;
 	/** Width/height segment count of the mesh's current SphereGeometry; undefined for virtual bodies. */
 	currentSegments?: number;
 	availableTiers?: string[];

@@ -172,6 +172,7 @@ export function updateBodyVisibility(
 		const label = bo.label;
 		if (!label) continue;
 		bo.labelAnchorOffscreen = false;
+		bo.labelLimbPx = 0;
 		// No disc to anchor to — keep the label on-center. A volume is named
 		// across its middle.
 		const r = discRadiusScene(bo);
@@ -202,10 +203,11 @@ export function updateBodyVisibility(
 			continue;
 		}
 		if (screenRpx >= HALO_RADIUS_PX) {
-			// The disc has replaced the halo. The name always sits to the right, so
-			// anchor it on the right limb — the silhouette point in the camera +X
-			// direction — rather than the disc centre. ĉ tilted toward +X by the
-			// tangent half-angle α (sin α = r/d); may run off screen, which is fine.
+			// The disc has replaced the halo. The name sits to the right, or to the
+			// left where a trip label holds the right, so anchor it on that limb —
+			// the silhouette point in the camera ±X direction — rather than the disc
+			// centre. ĉ tilted toward ±X by the tangent half-angle α (sin α = r/d);
+			// may run off screen, which is fine.
 			const d = bo.cachedDist;
 			const inv = 1 / d;
 			const cx = camX * inv,
@@ -225,15 +227,16 @@ export function updateBodyVisibility(
 				tz = -cy * cz;
 				tl = Math.hypot(tx, ty, tz);
 			}
-			const tinv = sinA / tl;
-			// d_right = ĉ cosα + t̂ sinα — the tangent ray on the +X (right) side.
+			const tinv = ((bo.labelLeft ? -1 : 1) * sinA) / tl;
+			// d = ĉ cosα ± t̂ sinα — the tangent ray on the name's side.
 			const nx = cx * cosA + tx * tinv;
 			const ny = cy * cosA + ty * tinv;
 			const nz = cz * cosA + tz * tinv;
 			tmpV3.set(nx * d - camX, ny * d - camY, nz * d - camZ).applyQuaternion(camera.quaternion);
 			label.position.copy(tmpV3);
-			// Right limb off the viewport ⇒ the name would be off screen anyway
-			// (body fills the view or sits past the right edge); drop it.
+			bo.labelLimbPx = screenRpx;
+			// The limb off the viewport ⇒ the name would be off screen anyway
+			// (body fills the view or sits past the edge); drop it.
 			_anchorProj
 				.set(bx - fp[0] + tmpV3.x, by - fp[1] + tmpV3.y, bz - fp[2] + tmpV3.z)
 				.project(camera);

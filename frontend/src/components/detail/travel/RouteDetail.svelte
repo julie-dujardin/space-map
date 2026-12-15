@@ -47,7 +47,8 @@
 		formatSpeed,
 		formatTripDate,
 		isPastLight,
-		lightPercent,
+		lightSpeedParts,
+		type LightSpeedParts,
 		lightYearParts,
 		shipDuration
 	} from '#lib/travel/format.ts';
@@ -102,6 +103,7 @@
 	// The shield covers several hazards, so its rows come after all of them.
 	let shield = $derived(crossingShield(route));
 	let arrivalSpeed = $derived(arrivalSpeedKms(route));
+	let arrivalLight = $derived(arrivalSpeed === null ? null : lightSpeedParts(arrivalSpeed));
 	let shieldList = $derived(shield ? shieldRows(shield) : []);
 	// The id is the last resort rather than the first: it is at least unambiguous,
 	// where a blank would leave a sentence with a hole in it.
@@ -146,7 +148,13 @@
 			route.legs.find((leg) => leg.kind === 'boost')?.dvKms ??
 			0
 	);
-	let topSpeedPercentC = $derived(lightPercent(topSpeedKms));
+	let topSpeedLight = $derived(lightSpeedParts(topSpeedKms, route.interstellar?.gamma));
+
+	/** The name of "% c", or the percentage in full where the figure is the
+	 *  shortfall from c. */
+	function lightTooltip(light: LightSpeedParts): string {
+		return light.full ? m.travel_percent_c_full({ value: light.full }) : m.travel_percent_c_name();
+	}
 
 	// Launch energy is the third figure for a thrown arc; a drive held all the
 	// way leaves at exactly escape speed, so C3 zero says nothing — top speed does.
@@ -154,18 +162,18 @@
 		label: string;
 		value: string;
 		unit: string;
-		/** The full name of a short unit, such as "% c", or the technical term
-		 *  for the label. */
+		/** The full name of a short unit, such as "% c", the technical term or a
+		 *  short explainer for the label, or the figure in full. */
 		tooltip?: string;
 	}
 
 	let topSpeedTile = $derived<Tile>(
-		topSpeedPercentC !== null
+		topSpeedLight !== null
 			? {
 					label: m.travel_top_speed(),
-					value: topSpeedPercentC,
-					unit: m.travel_percent_c(),
-					tooltip: m.travel_percent_c_name()
+					value: topSpeedLight.value,
+					unit: topSpeedLight.unit,
+					tooltip: lightTooltip(topSpeedLight)
 				}
 			: {
 					label: m.travel_top_speed(),
@@ -199,7 +207,12 @@
 				tooltip: m.travel_earth_time_name()
 			},
 			topSpeedTile,
-			{ label: m.travel_lorentz_factor(), value: formatLorentzFactor(crossing.gamma), unit: '' },
+			{
+				label: m.travel_lorentz_factor(),
+				value: formatLorentzFactor(crossing.gamma),
+				unit: '',
+				tooltip: m.travel_lorentz_factor_name()
+			},
 			{ label: m.travel_star_distance(), ...lightYearParts(crossing.distanceKm) },
 			dvTile
 		];
@@ -526,10 +539,10 @@
 			{#if arrivalSpeed !== null}
 				<dt class="text-muted-foreground">{m.travel_arrival_speed()}</dt>
 				<dd class="text-end tabular-nums">
-					{#if lightPercent(arrivalSpeed) !== null}
+					{#if arrivalLight !== null}
 						<Tooltip.Root>
 							<Tooltip.Trigger class="cursor-help">{formatSpeed(arrivalSpeed)}</Tooltip.Trigger>
-							<Tooltip.Content>{m.travel_percent_c_name()}</Tooltip.Content>
+							<Tooltip.Content>{lightTooltip(arrivalLight)}</Tooltip.Content>
 						</Tooltip.Root>
 					{:else}
 						{formatSpeed(arrivalSpeed)}

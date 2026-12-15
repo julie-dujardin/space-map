@@ -142,6 +142,21 @@
 	font-size: 16px;
 }
 
+/* A name moved left of its halo, clear of a trip label on the same point. */
+.scene-label--name-left .scene-label__name {
+	left: auto;
+	right: 32px;
+	padding-left: 0;
+	padding-right: 8px;
+}
+.scene-label--name-left .scene-label__annotations {
+	inset-inline-start: auto;
+	inset-inline-end: 32px;
+	padding-inline-start: 0;
+	padding-inline-end: 8px;
+	text-align: end;
+}
+
 /* A volume that outgrew its halo, named across its middle as a nebula is. */
 .scene-label--volume .scene-label__name {
 	left: 50%;

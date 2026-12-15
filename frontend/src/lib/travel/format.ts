@@ -23,6 +23,7 @@ import { G0_M_S2 } from '#lib/math/travel/constants.ts';
 import type { EndOrbit } from '#lib/math/travel/maneuvers.ts';
 import { LIGHT_YEAR_KM, SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { jdToDate } from '#lib/time/jd.ts';
 
 /** A torch drive's budget runs to six figures of km/s, which fits nowhere it
@@ -166,10 +167,56 @@ export function lightPercent(kms: number): string | null {
 	return sigFigures(percent, digitsUnderHundred(percent, LIGHT_PERCENT_MAX_DIGITS));
 }
 
+/** 1 − v/c at Lorentz factor `gamma`, without the cancellation of 1 − v/c near c. */
+export function lightShortfall(gamma: number): number {
+	const inverse = 1 / (gamma * gamma);
+	return inverse / (1 + Math.sqrt(1 - inverse));
+}
+
+/** A speed as a share of c. `full` is the percentage in full, where `value`
+ *  gives the shortfall from c instead. */
+export interface LightSpeedParts extends Parts {
+	full?: string;
+}
+
+/**
+ * A speed as a share of c from 1% of c, else null: a percentage in "% c", or,
+ * where it would round up to 100 at its most figures, the shortfall from c,
+ * "1 − 3.1×10⁻¹³" in "c". `gamma` gives the shortfall past what km/s holds.
+ */
+export function lightSpeedParts(kms: number, gamma?: number): LightSpeedParts | null {
+	const percent = lightPercent(kms);
+	if (percent === null) return null;
+	const shortfall = gamma === undefined ? 1 - kms / SPEED_OF_LIGHT_KM_S : lightShortfall(gamma);
+	const roundsToC =
+		shortfall > 0 && Number((100 * (1 - shortfall)).toPrecision(LIGHT_PERCENT_MAX_DIGITS)) >= 100;
+	if (!roundsToC) return { value: percent, unit: m.travel_percent_c() };
+	return {
+		// Isolated: in RTL text the spaced minus would swap its sides.
+		value: ltrIsolate(`1 − ${scientificNotation(shortfall)}`),
+		unit: m.symbol_speed_of_light(),
+		full: fullPercent(shortfall)
+	};
+}
+
+/** 100 × (1 − `shortfall`) to three figures of the shortfall, past every nine
+ *  that a double cannot hold. */
+function fullPercent(shortfall: number): string {
+	const deficit = shortfall * 100;
+	const decimals = 2 - Math.floor(Math.log10(deficit));
+	const scaled = 100n * 10n ** BigInt(decimals) - BigInt(Math.round(deficit * 10 ** decimals));
+	const digits = scaled.toString().padStart(decimals + 1, '0');
+	const point =
+		new Intl.NumberFormat(getLocale()).formatToParts(1.5).find((p) => p.type === 'decimal')
+			?.value ?? '.';
+	return `${digits.slice(0, -decimals)}${point}${digits.slice(-decimals)}`;
+}
+
 /** A speed a craft is actually doing: km/s until it is a real fraction of c. */
 export function formatSpeed(kms: number): string {
-	const percent = lightPercent(kms);
-	return percent !== null ? m.travel_unit_percent_c({ value: percent }) : formatDv(kms);
+	const light = lightSpeedParts(kms);
+	if (!light) return formatDv(kms);
+	return light.full ? joinParts(light) : m.travel_unit_percent_c({ value: light.value });
 }
 
 /**

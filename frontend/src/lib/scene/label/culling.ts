@@ -191,10 +191,9 @@ export function applyLabelDisplay(
 		bo.loadingEl.style.display = hideHaloRing ? '' : 'none';
 		bo.loadingShown = hideHaloRing;
 	}
-	// The anchor already sits on the near limb (see updateBodyVisibility); the name
-	// only needs a small fixed gap past it — 4px clear of the 32px halo box, always
-	// to the right (may run off screen, which is fine).
-	label.center.x = hideHaloRing && !centred ? 1 - 4 / 32 : 0.5;
+	// The anchor already sits on the name's limb (see updateBodyVisibility); the
+	// name only needs a small fixed gap past it, which may run off screen.
+	label.center.x = hideHaloRing && !centred ? limbCentreX(bo.labelLeft ?? false) : 0.5;
 	return show && !wasVisible;
 }
 
@@ -299,12 +298,49 @@ export function labelScreenRect(
 		out.left = out.x - half;
 		out.right = out.x + half;
 	} else {
-		const rootLeft = out.x - label.center.x * 32;
-		out.left = rootLeft;
-		out.right = rootLeft + 40 + (bo.labelTextWidth || 50);
+		placeName(out, bo, bo.labelLeft ?? false);
 	}
 	out.h = LH;
 	return visible;
+}
+
+/** The halo box, the padding before the name, and the gap between a limb and
+ *  the name's box, px. */
+const HALO_BOX_PX = 32;
+const NAME_PADDING_PX = 8;
+const LIMB_GAP_PX = 4;
+
+/** The `center.x` of a label hung on a limb: its box 4px clear of it. */
+function limbCentreX(left: boolean): number {
+	return left ? LIMB_GAP_PX / HALO_BOX_PX : 1 - LIMB_GAP_PX / HALO_BOX_PX;
+}
+
+/**
+ * The rect of a name on the right or on the left, beside its halo or past the
+ * limb of its disc. `out.x` is the anchor the label has now. On the left it is
+ * the text alone: a name only goes there to clear a trip label on about the
+ * same point, whose box takes the halo in.
+ */
+function placeName(out: LabelScreenRect, bo: BodyObjects, left: boolean): void {
+	const limb = bo.labelLimbPx ?? 0;
+	const centre = out.x + (bo.labelLeft ? limb : -limb);
+	const anchor = centre + (left ? -limb : limb);
+	const rootLeft = anchor - (limb > 0 ? limbCentreX(left) : 0.5) * HALO_BOX_PX;
+	const text = bo.labelTextWidth || 50;
+	out.left = left ? rootLeft - NAME_PADDING_PX - text : rootLeft;
+	out.right = left ? rootLeft - NAME_PADDING_PX : rootLeft + HALO_BOX_PX + NAME_PADDING_PX + text;
+}
+
+/** The index of the first of the accepted rects that `rect` overlaps, or -1.
+ *  A trip label runs to two lines, so the heights are the rects' own. */
+function firstOverlap(rect: AcceptedRect): number {
+	for (let j = 0; j < _acceptedActive; j++) {
+		const a = _accepted[j];
+		if (rect.left < a.right && rect.right > a.left && Math.abs(rect.y - a.y) < (rect.h + a.h) / 2) {
+			return j;
+		}
+	}
+	return -1;
 }
 
 // Pool of Candidate / Accepted slots that grows on demand and never shrinks.
@@ -488,14 +524,25 @@ export function cullOverlappingLabels(
 			c.bo!.labelMaximized = false;
 			continue;
 		}
-		let overlaps = false;
-		for (let j = 0; j < _acceptedActive; j++) {
-			const a = _accepted[j];
-			if (c.rect.left < a.right && c.rect.right > a.left && Math.abs(c.rect.y - a.y) < LH) {
-				overlaps = true;
-				break;
-			}
+		// A name on the right that a trip label holds moves left of its halo or
+		// disc where that is free, so both are named. A volume's name is across
+		// its middle.
+		const bo = c.bo!;
+		const sided = !bo.labelCentred;
+		if (sided) placeName(c.rect, bo, false);
+		let blocker = firstOverlap(c.rect);
+		let left = false;
+		if (blocker !== -1 && blocker < _reservedActive && sided) {
+			placeName(c.rect, bo, true);
+			blocker = firstOverlap(c.rect);
+			left = blocker === -1;
+			if (!left) placeName(c.rect, bo, false);
 		}
+		if ((bo.labelLeft ?? false) !== left) {
+			bo.labelLeft = left;
+			bo.label!.element.classList.toggle('scene-label--name-left', left);
+		}
+		const overlaps = blocker !== -1;
 		if (!overlaps) {
 			copyRect(poolSlot(_accepted, _acceptedActive++, makeRect), c.rect);
 			restoreLabel(

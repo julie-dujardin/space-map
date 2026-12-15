@@ -19,6 +19,8 @@ import {
 	formatTripDate,
 	isPastLight,
 	lightPercent,
+	lightShortfall,
+	lightSpeedParts,
 	lightYearParts,
 	shipDuration
 } from './format';
@@ -101,6 +103,27 @@ describe('formatSpeed', () => {
 		expect(lightPercent(0.9495 * SPEED_OF_LIGHT_KM_S)).toBe('95');
 		expect(lightPercent(0.9952 * SPEED_OF_LIGHT_KM_S)).toBe('99.5');
 		expect(lightPercent(0.999991 * SPEED_OF_LIGHT_KM_S)).toBe('99.999');
+	});
+
+	it('gives the shortfall from c where the percentage would round up to 100', () => {
+		// Andromeda at 1 g: γ = 1.26 million.
+		const gamma = 1.26e6;
+		const light = lightSpeedParts(SPEED_OF_LIGHT_KM_S * (1 - lightShortfall(gamma)), gamma)!;
+		expect(light.value).toBe(ltrIsolate('1 − 3.1×10⁻¹³'));
+		expect(light.unit).toBe('c');
+		expect(light.full).toBe('99.9999999999685');
+		expect(formatSpeed(SPEED_OF_LIGHT_KM_S * (1 - 1e-13))).toBe(`${ltrIsolate('1 − 1×10⁻¹³')} c`);
+	});
+
+	it('keeps the percentage while its figures stay under 100', () => {
+		const gamma = 65_600;
+		const light = lightSpeedParts(SPEED_OF_LIGHT_KM_S * (1 - lightShortfall(gamma)), gamma)!;
+		expect(light).toEqual({ value: '99.99999999', unit: '% c' });
+	});
+
+	it('takes the shortfall from γ without cancellation', () => {
+		expect(lightShortfall(1e9) / 5e-19).toBeCloseTo(1, 9);
+		expect(lightShortfall(2)).toBeCloseTo(1 - Math.sqrt(3) / 2, 12);
 	});
 });
 

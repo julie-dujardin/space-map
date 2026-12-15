@@ -713,24 +713,27 @@
 		});
 	}
 
-	/** The trip's instant steps, as the map draws them: dots on the arc that
-	 *  press their own timeline card. The ends of the trip stay off it. They are
-	 *  places, not things that happen on it.
+	/** The trip's steps, as the map draws them: dots on the arc that press their
+	 *  own timeline card, a phase at its start. The end orbits stay off it: they
+	 *  are rings, not things that happen on it.
 	 *
 	 *  Steps at one instant and one body are one burn the engine made as one —
 	 *  a plane change and the insertion or raise it rides — so they share a dot
-	 *  named for both rather than stacking two labels on the same point. */
+	 *  named for both rather than stacking two labels on the same point. A phase
+	 *  or the arrival at a step's instant is already marked by that step's dot. */
 	function travelSteps(): PathStep[] {
 		if (!travelPlan) return [];
 		const steps: PathStep[] = [];
 		const entries = timeline?.entries ?? [];
 		for (const entry of entries) {
-			const place = ['start-orbit', 'final-orbit', 'arrival'].includes(entry.kind);
-			if (entry.isPhase || place) continue;
+			if (entry.kind === 'start-orbit' || entry.kind === 'final-orbit') continue;
 			const together = steps[steps.length - 1];
-			if (together && together.jd === entry.startJd && together.bodyId === entry.bodyId) {
-				together.name += m.travel_list_separator() + legLabel(entry.kind);
-				continue;
+			if (together && together.jd === entry.startJd) {
+				if (entry.isPhase || entry.kind === 'arrival') continue;
+				if (together.bodyId === entry.bodyId) {
+					together.name += m.travel_list_separator() + legLabel(entry.kind);
+					continue;
+				}
 			}
 			steps.push({
 				id: entry.id,

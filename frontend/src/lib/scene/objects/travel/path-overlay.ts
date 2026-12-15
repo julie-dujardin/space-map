@@ -54,6 +54,7 @@ import type { Vec3 } from '#lib/scene/animation/math.ts';
 // flying and reads warm to say so. Shared with the timeline under the map.
 import { ARC_COLORS } from '#lib/travel/arc-colors.ts';
 import { HAZARD_COLORS } from '#lib/travel/hazard-colors.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { systemOf } from '#lib/state/nav-end.ts';
 // Type only: `hazards.ts` reaches the trajectory kernel, and this module is held
 // by the renderer from the first frame.
@@ -300,6 +301,11 @@ interface DrawnLabel {
 	severityRank?: number;
 	/** The step's own dot, shown and hidden with the label. */
 	sprite?: Sprite;
+	/** A step's date, which settles a tie with a label as far from the camera. */
+	jd?: number;
+	/** The body outside the solar system a step happens at: the step is at its
+	 *  centre, which its far cap would otherwise hide. */
+	centreOf?: string;
 }
 
 /**
@@ -375,6 +381,23 @@ function makePathLabel(
 /** Where a label stands for screen space: ends first, then steps, then chips. */
 function rank(label: DrawnLabel): number {
 	return label.hazard ? 2 : label.step ? 1 : 0;
+}
+
+/** Labels whose distances from the camera differ by less than this share are
+ *  as near as each other. */
+const DISTANCE_TIE = 0.01;
+
+/** The nearer label first. Labels on one point, as a launch and the burn hours
+ *  after it seen from another galaxy, are as near as each other up to a
+ *  rounding that every camera move stirs, so the later step wins there. */
+function nearerFirst(
+	a: { label: DrawnLabel; distance: number },
+	b: { label: DrawnLabel; distance: number }
+): number {
+	if (Math.abs(a.distance - b.distance) > DISTANCE_TIE * Math.min(a.distance, b.distance)) {
+		return a.distance - b.distance;
+	}
+	return (b.label.jd ?? 0) - (a.label.jd ?? 0);
 }
 
 /** Whether a label box overlaps one of the first `count` of `rects`. */
@@ -698,7 +721,9 @@ export class TravelPathOverlay {
 				dimmed: false,
 				faint: false,
 				step: true,
-				sprite
+				sprite,
+				jd: step.jd,
+				centreOf: step.bodyId && isExtrasolarObjectId(step.bodyId) ? step.bodyId : undefined
 			});
 			this.drawnSteps.push({ step, label: this.labels[this.labels.length - 1] });
 		}
@@ -1153,7 +1178,13 @@ export class TravelPathOverlay {
 			// what the trajectory is. The occluders are the visibility pass's, which
 			// runs after this — a frame stale, sub-pixel at any real camera speed.
 			if (label.step) {
-				const occluded = isScreenOccluded(x, y, distance, '', liveScreenOccluders);
+				const occluded = isScreenOccluded(
+					x,
+					y,
+					distance,
+					label.centreOf ?? '',
+					liveScreenOccluders
+				);
 				this.setStepVisible(label, !occluded);
 				if (occluded) continue;
 			}
@@ -1171,7 +1202,7 @@ export class TravelPathOverlay {
 			(a, b) =>
 				rank(a.label) - rank(b.label) ||
 				(a.label.severityRank ?? 0) - (b.label.severityRank ?? 0) ||
-				a.distance - b.distance
+				nearerFirst(a, b)
 		);
 
 		// Ends and steps claim their space. Chips come after them in the order and
