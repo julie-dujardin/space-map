@@ -178,6 +178,29 @@ def test_the_extent_ignores_masks_and_their_halos():
     assert images.map_radius(lit, ~mask, radius, 1.0, ZP) > alone
 
 
+def test_each_mask_takes_the_depth_of_its_own_deepest_pixel():
+    y, x = np.mgrid[0:64, 0:64]
+    small, big = np.hypot(x - 10, y - 10) < 3, np.hypot(x - 40, y - 40) < 9
+    depth, deepest, across = images._mask_depths(small | big, 2.0)
+    assert set(deepest[small]) == {depth[small].max()}
+    assert set(deepest[big]) == {depth[big].max()}
+    assert depth[big].max() > 2 * depth[small].max()
+    assert not deepest[~(small | big)].any() and not across[small | big].any()
+
+
+def test_ring_statistics_over_hundreds_of_rings():
+    y, x = np.mgrid[0:700, 0:700] - 349.5
+    radius = np.hypot(x, y / 0.3)
+    image = (radius + np.where((x > 0) & (y > 0), 50.0, 0.0)).astype(np.float32)
+    clean = np.ones(image.shape, bool)
+    edges, medians, highs = images.profile(image, clean, radius, 1.0)
+    assert len(edges) > 256
+    rings = np.digitize(radius, edges) - 1
+    for k in (3, 100, 255, 256, 400):
+        expected = np.quantile(image[rings == k], (0.5, images.FILL_QUANTILE))
+        assert [medians[k], highs[k]] == expected.tolist()
+
+
 def test_the_shape_ignores_masks_and_their_halos():
     # A flat disc with a star mask on each side of its minor axis, filled
     # round: read from the fill, the disc looks twice as round as it is. The
@@ -367,6 +390,39 @@ def test_given_geometry_and_sky_frame(galaxy):
     spheroid = images.bake(replace(g, geometry=round_, spheroid=True), stars, "t")
     assert spheroid.meta["frame"] == "sky"
     assert spheroid.meta["inclination"] is None
+
+
+def test_a_round_elliptical_with_a_measured_geometry_bakes(galaxy):
+    g, stars = galaxy
+    # The shape row of an E whose tilt is from the hash and whose axis ratio
+    # byte is 255 (structure.TILT_GUESSED).
+    row = {
+        "normal_u": 0,
+        "normal_v": 0,
+        "thickness": 255,
+        "bulge": 255,
+        "type": 1,
+        "flags": structure.TILT_GUESSED,
+    }
+    thickness, geometry, spheroid = images.shape_geometry(row, RA, DEC, "shape row")
+    round_ = replace(g, thickness=thickness, geometry=geometry, spheroid=spheroid)
+    baked = images.bake(round_, stars, "t")
+    assert baked.meta["frame"] == "sky"
+    assert baked.meta["inclination"] is None
+
+
+def test_fill_past_the_half_light_radius():
+    rings = np.linspace(0, 100, 5)
+    whole = np.array([4.0, 2.0, 1.0, 1.0])
+    filled = np.array([0.0, 0.0, 0.5, 1.0])
+    assert images.fill_shares(whole, filled, rings, 50.0) == (0.1875, 0.75)
+
+
+def test_a_half_light_radius_past_the_rim_takes_the_whole_maps_fill():
+    rings = np.linspace(0, 100, 5)
+    whole = np.array([1.0, 1.0, 1.0, 5.0])
+    filled = np.array([0.0, 0.0, 1.0, 5.0])
+    assert images.fill_shares(whole, filled, rings, 120.0) == (0.75, 0.75)
 
 
 def test_files_round_trip(galaxy, tmp_path):

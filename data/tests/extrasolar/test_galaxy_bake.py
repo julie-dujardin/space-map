@@ -239,6 +239,32 @@ def test_a_pool_that_breaks_while_idle_is_replaced(monkeypatch, plans):
     assert sorted(r["name"] for _, r in done) == ["a", "b", "c"]
 
 
+def test_a_worker_starts_with_the_tables_of_the_driver(tmp_path, monkeypatch):
+    made = {}
+
+    class Pool(_Pool):
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__()
+            made.update(kwargs)
+
+    monkeypatch.setattr(driver, "ProcessPoolExecutor", Pool)
+
+    def task(entry: dict) -> dict:
+        return {"name": entry["name"]}
+
+    list(driver.results(task, _entries(["a"]), 1))
+    assert made["initializer"] is None
+    bricks = object()
+    monkeypatch.setitem(driver._bricks, tmp_path, bricks)
+    list(driver.results(task, _entries(["a"]), 1))
+    assert made["initializer"].func is driver._seed
+    # A new worker holds no tables until the seed, then loads none.
+    monkeypatch.setattr(driver, "_bricks", {})
+    monkeypatch.setattr(driver.image_set, "Bricks", None)
+    made["initializer"]()
+    assert driver._brick_tables(tmp_path) is bricks
+
+
 def test_a_torn_last_line_is_cut_and_the_run_resumes(tmp_path, caplog):
     out, state_dir = tmp_path / "out", tmp_path / "state"
     manifest = _entries(["a", "b"])
@@ -334,6 +360,8 @@ def test_a_field_with_no_brick_list_takes_the_brick_tables(tmp_path):
         ([300.0], bake_state.NEEDS_BRICKS, [36.8, 552.0]),
         # A map that outgrows every field fails after FIELD_GROWTHS growths.
         ([50.0, 60.0, 70.0], bake_state.FAILED, [36.8, 92.0, 110.4]),
+        # A field past MAX_FIELD_ARCSEC is not tried: the map fails.
+        ([3000.0], bake_state.FAILED, [36.8]),
     ],
 )
 def test_an_outgrown_field_grows_or_waits_for_its_bricks(

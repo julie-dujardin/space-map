@@ -24,8 +24,8 @@ entry. The bricks are the entry's field (`bricks`, `missing` and `region`,
 as `image_set.field` gives them), else those of the DR11 brick tables. A
 brick that DR11 lacks is a `missing-brick` flag. A map that outgrows its
 field (`images.FieldOutgrown`) is baked again in the field of its own R26
-(`image_set.field_half`), at most FIELD_GROWTHS times, from the brick
-tables. A field with a brick that DR11 covers and that lacks a file on disk
+(`image_set.field_half`), at most FIELD_GROWTHS times and up to
+`image_set.MAX_FIELD_ARCSEC`, from the brick tables. A field with a brick that DR11 covers and that lacks a file on disk
 (`legacy.BRICK_FILES`) leaves the galaxy NEEDS_BRICKS (`bake_state`): its
 bricks go to the state's NEEDED_BRICKS, which the brick fetch reads, and a
 later run bakes it. Otherwise `distribution` is the tier of the pixels,
@@ -106,12 +106,16 @@ KILLED = "BrokenProcessPool: its worker was killed, most likely out of memory"
 # A map with no sky taken off grows its reach, so a second growth can be needed.
 FIELD_GROWTHS = 2
 _SGA_COLUMNS = ("GALAXY", "RA", "DEC", "D26", "BA", "PA", "SMA_SB26")
+# Tables loaded once per process. A worker starts with the tables that the
+# driver loaded (`_seed`), because a load takes seconds and a worker bakes only
+# TASKS_PER_WORKER galaxies.
 _sga: dict[str, np.ndarray] = {}
 _sga_rows: dict[str, int] = {}
+_bricks: dict[Path, image_set.Bricks] = {}
 
 
 def _load_sga(path: Path) -> None:
-    """SGA-2020's ELLIPSE columns, once per process."""
+    """SGA-2020's ELLIPSE columns."""
     if _sga:
         return
     with fits.open(path, memmap=True) as hdus:
@@ -122,9 +126,20 @@ def _load_sga(path: Path) -> None:
     _sga_rows.update({name: k for k, name in enumerate(names)})
 
 
-@functools.cache
 def _brick_tables(root: Path) -> image_set.Bricks:
-    return image_set.Bricks(root)
+    if root not in _bricks:
+        _bricks[root] = image_set.Bricks(root)
+    return _bricks[root]
+
+
+def _seed(
+    sga: dict[str, np.ndarray],
+    sga_rows: dict[str, int],
+    bricks: dict[Path, image_set.Bricks],
+) -> None:
+    _sga.update(sga)
+    _sga_rows.update(sga_rows)
+    _bricks.update(bricks)
 
 
 class BricksAbsent(Exception):
@@ -165,7 +180,7 @@ def _galaxy(
         bricked = field(legacy_root, entry)
         bricks = [b for _, b in bricked["bricks"]]
         paths = legacy.mosaic(
-            legacy_root, bricks, ra, dec, half, mosaics / entry["name"]
+            legacy_root, bricks, ra, dec, half, mosaics / str(entry["id"])
         )
         mosaic = dict(paths)
         stars = legacy.sources(legacy_root, bricks, ra, dec, half)
@@ -264,6 +279,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
                     mosaic is None
                     or growths == FIELD_GROWTHS
                     or half <= entry["field_arcsec"]
+                    or half > image_set.MAX_FIELD_ARCSEC
                 ):
                     raise
                 grown = image_set.field(
@@ -340,7 +356,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
         )
     finally:
         if not args.keep_mosaics:
-            shutil.rmtree(args.mosaics / entry["name"], ignore_errors=True)
+            shutil.rmtree(args.mosaics / str(entry["id"]), ignore_errors=True)
 
 
 def _pooled(
@@ -349,10 +365,12 @@ def _pooled(
     """`task` on the entries popped off `queue`, at most `workers` at once:
     each entry and its result as it ends. Returns the entries in flight when
     a worker died, none if it was idle; the others stay in `queue`."""
+    tables = (_sga, _sga_rows, _bricks)
     pool = ProcessPoolExecutor(
         workers,
         mp_context=multiprocessing.get_context("forkserver"),
         max_tasks_per_child=TASKS_PER_WORKER,
+        initializer=functools.partial(_seed, *tables) if any(tables) else None,
     )
     running: dict[Future, dict] = {}
     try:
@@ -523,6 +541,8 @@ def main() -> None:
         for c in load_catalogues("galaxy-structure")
         if c.key == "legacy-dr11"
     )
+    _load_sga(args.sga)
+    _brick_tables(args.legacy)
     run(
         _read_manifest(args.manifest),
         functools.partial(bake_one, args=args, tier=tier),

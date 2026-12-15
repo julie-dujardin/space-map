@@ -114,10 +114,107 @@ def test_a_mosaic_is_kept_for_its_field_and_bricks(bricks, tmp_path):
         assert np.isnan(hdus[0].data[:, -10:]).all()
 
 
+@pytest.mark.parametrize(("max_side", "factor"), [(1000, 1), (40, 2), (26, 3)])
+def test_a_mosaic_reads_only_the_part_of_a_brick_under_the_field(
+    tmp_path, monkeypatch, max_side, factor
+):
+    side = 300
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = [RA, DEC]
+    wcs.wcs.crpix = [side / 2 + 0.5, side / 2 + 0.5]
+    wcs.wcs.cd = np.array([[-1, 0], [0, 1]]) * legacy.NATIVE_ARCSEC / 3600
+    half = 0.45 * side * legacy.NATIVE_ARCSEC / 3600
+    span = half / np.cos(np.radians(DEC))
+    Table(
+        {
+            "BRICKNAME": ["b"],
+            "RA1": [RA - span],
+            "RA2": [RA + span],
+            "DEC1": [DEC - half],
+            "DEC2": [DEC + half],
+        }
+    ).write(tmp_path / legacy.BRICKS)
+    rng = np.random.default_rng(3)
+    for band in legacy.BANDS:
+        image = rng.normal(1, 0.5, (side, side)).astype(np.float32)
+        invvar = (rng.random((side, side)) > 0.05).astype(np.float32)
+        for kind, data in (("image", image), ("invvar", invvar)):
+            path = legacy.brick_file(tmp_path, "b", f"{kind}-{band}")
+            path.parent.mkdir(exist_ok=True)
+            fits.HDUList(
+                [
+                    fits.PrimaryHDU(),
+                    fits.CompImageHDU(
+                        data, wcs.to_header(), quantize_level=0, tile_shape=(16, 16)
+                    ),
+                ]
+            ).writeto(path)
+    bits = rng.integers(0, 1 << 12, (side, side)).astype(np.int32)
+    fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.CompImageHDU(bits, wcs.to_header(), tile_shape=(16, 16)),
+        ]
+    ).writeto(legacy.brick_file(tmp_path, "b", "maskbits"))
+    monkeypatch.setattr(legacy, "MAX_SIDE", max_side)
+    # A field off the brick's centre, a fraction of its side.
+    ra, dec = RA + 20 / 3600, DEC - 15 / 3600
+
+    def planes(out):
+        paths = legacy.mosaic(tmp_path, ["b"], ra, dec, 10.0, out)
+        return {name: fits.getdata(path) for name, path in paths.items()}
+
+    windows = []
+    window = legacy._window
+    monkeypatch.setattr(
+        legacy, "_window", lambda *a: windows.append(window(*a)) or windows[-1]
+    )
+    cropped = planes(tmp_path / "cropped")
+    rows, cols = windows[0]
+    assert legacy.grid(ra, dec, 10.0)[2] == factor
+    assert 0 < rows.start and rows.stop < side // factor
+    assert 0 < cols.start and cols.stop < side // factor
+    whole = (slice(0, side // factor), slice(0, side // factor))
+    monkeypatch.setattr(legacy, "_window", lambda *a: whole)
+    for name, plane in planes(tmp_path / "whole").items():
+        np.testing.assert_array_equal(cropped[name], plane)
+
+
 def test_a_bin_keeps_its_flux_over_a_masked_pixel():
     values = np.array([[1.0, 1.0, 5.0, 5.0], [1.0, 9.0, 5.0, 5.0]])
     valid = np.array([[True, True, False, False], [True, False, False, False]])
     np.testing.assert_allclose(legacy._binned(values, valid, 2), [[4.0, np.nan]])
+
+
+def test_an_unknown_brick_is_refused(bricks):
+    root, names = bricks
+    assert legacy._bounds(root, names)["east"][1] > RA
+    with pytest.raises(KeyError, match="north"):
+        legacy._bounds(root, [*names, "north"])
+
+
+def test_table_columns_from_the_raw_rows(tmp_path):
+    columns = [
+        fits.Column("flag", "L", array=[True, False]),
+        fits.Column("kind", "3A", array=["PSF", "RE"]),
+        fits.Column("ra", "D", array=[1.5, -2.25]),
+    ]
+    fits.BinTableHDU.from_columns(columns).writeto(tmp_path / "t.fits")
+    found = legacy._columns(tmp_path / "t.fits", ["flag", "kind", "ra"])
+    assert found["flag"].tolist() == [True, False]
+    assert np.char.strip(found["kind"].astype(str)).tolist() == ["PSF", "RE"]
+    assert found["ra"].tolist() == [1.5, -2.25]
+    fits.BinTableHDU.from_columns([fits.Column("ra", "D", array=np.zeros(0))]).writeto(
+        tmp_path / "empty.fits"
+    )
+    assert legacy._columns(tmp_path / "empty.fits", ["ra"])["ra"].shape == (0,)
+    # The raw rows hold a scaled column's stored values, not its values.
+    fits.BinTableHDU.from_columns(
+        [fits.Column("n", "J", bzero=32768, array=[1, 2])]
+    ).writeto(tmp_path / "scaled.fits")
+    with pytest.raises(ValueError, match="scaled"):
+        legacy._columns(tmp_path / "scaled.fits", ["n"])
 
 
 def test_sources_by_kind(bricks):

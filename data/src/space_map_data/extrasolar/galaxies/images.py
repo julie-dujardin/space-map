@@ -687,9 +687,9 @@ def _mask_depths(
     halo reaches."""
     depth = (ndimage.distance_transform_edt(mask) * pixel_arcsec).astype(np.float32)
     labels, count = ndimage.label(mask)
-    deepest = np.concatenate(
-        [[0.0], ndimage.maximum(depth, labels, np.arange(1, count + 1))]
-    ).astype(np.float32)[labels]
+    deepest = np.zeros(count + 1, np.float32)
+    np.maximum.at(deepest, labels.ravel(), depth.ravel())
+    deepest = deepest[labels]
     del labels
     near, (rows, cols) = ndimage.distance_transform_edt(~mask, return_indices=True)
     across = (near * pixel_arcsec / (HALO_SHARE * deepest[rows, cols])).astype(
@@ -752,7 +752,8 @@ def profile(
     edges = np.arange(0, float(radius.max()), step)
     use = clean & np.isfinite(image)
     rings = np.digitize(radius[use], edges) - 1
-    order = np.argsort(rings, kind="stable")
+    # A key of 16 bits or less takes numpy's radix sort.
+    order = np.argsort(rings.astype(np.min_scalar_type(len(edges))), kind="stable")
     values, keys = image[use][order], rings[order]
     starts = np.searchsorted(keys, np.arange(len(edges)))
     medians, highs = (
@@ -959,6 +960,20 @@ def _shape(c: _Cleaned, galaxy: Galaxy) -> tuple[float, float, float, float, flo
     return ratio, pa, reach, *measured
 
 
+def fill_shares(
+    whole: np.ndarray, filled: np.ndarray, rings: np.ndarray, half_light: float
+) -> tuple[float, float]:
+    """The share of the r light filled over masks, in the map and past the
+    half-light radius, from the light `whole` and its `filled` part in the
+    rings of edges `rings`. A half-light radius at the rim leaves no ring past
+    it: there the fill outweighs the galaxy, and the whole map's share counts."""
+    outer = rings[:-1] >= half_light
+    if not outer.any():
+        outer[:] = True
+    share = float(filled.sum() / max(whole.sum(), 1e-30))
+    return share, float(filled[outer].sum() / max(whole[outer].sum(), 1e-30))
+
+
 def _sky(c: _Cleaned, galaxy: Galaxy, reach: float) -> tuple[float, float]:
     """The sky taken off a cleaned image, whose sky region is outside SKY_FROM
     × `reach`; FieldOutgrown where that ellipse passes the image's nearest
@@ -982,13 +997,16 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     ratio, pa, reach, measured_ratio, measured_pa = _shape(c, galaxy)
     _sky(c, galaxy, reach)
     given = galaxy.geometry
-    tilt = (
-        given.inclination
-        if given and given.inclination is not None
-        else float(structure.hubble_inclination(ratio, galaxy.thickness))
-    )
+    if galaxy.spheroid:
+        # A spheroid does not deproject. Its thickness is no disc's: a round
+        # elliptical's is 1, where the disc formula divides by zero.
+        tilt = None
+    elif given and given.inclination is not None:
+        tilt = given.inclination
+    else:
+        tilt = float(structure.hubble_inclination(ratio, galaxy.thickness))
 
-    sky_frame = galaxy.edge_on or galaxy.spheroid or tilt > EDGE_ON_DEG
+    sky_frame = galaxy.edge_on or tilt is None or tilt > EDGE_ON_DEG
     foreshorten = 1.0 if sky_frame else float(np.cos(np.radians(tilt)))
     if sky_frame:
         # A thin edge-on map is only as tall as its bright light.
@@ -1073,7 +1091,7 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     order = np.argsort(radius)
     cumulative = np.cumsum(light.ravel()[order])
     half_light = float(radius[order][np.searchsorted(cumulative, cumulative[-1] / 2)])
-    outer = rings[:-1] >= half_light
+    masked_share, outer_masked_share = fill_shares(whole, filled, rings, half_light)
     meta = {
         "format": FORMAT,
         "token": token,
@@ -1086,17 +1104,15 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
         "centre": [galaxy.ra, galaxy.dec],
         "position_angle": round(pa, 2),
         "axis_ratio": round(ratio, 4),
-        "inclination": None if galaxy.spheroid else round(tilt, 2),
+        "inclination": None if tilt is None else round(tilt, 2),
         "geometry_source": given.source if given else MEASURED,
         "measured_geometry": [round(measured_ratio, 4), round(measured_pa, 2)],
         "zero_point": zp,
         "v_mag": round(float(zp - 2.5 * np.log10(light.sum())), 3),
         "half_light_arcsec": round(half_light, 2),
         "rest_gr": round(float(np.sum(light * rest) / light.sum()), 4),
-        "masked_share": round(float(filled.sum() / max(whole.sum(), 1e-30)), 4),
-        "outer_masked_share": round(
-            float(filled[outer].sum() / max(whole[outer].sum(), 1e-30)), 4
-        ),
+        "masked_share": round(masked_share, 4),
+        "outer_masked_share": round(outer_masked_share, 4),
         "sky": [round(v, 6) for v in sky],
         "source": galaxy.survey.name,
         "credit": galaxy.survey.credit,
