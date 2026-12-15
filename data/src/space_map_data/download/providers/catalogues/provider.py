@@ -14,7 +14,10 @@ Writes, below sources/catalogues/<group>/:
 A file is checked before it takes its name. An empty file fails. A CDS data
 file is checked against the record count in its ReadMe, a file at a plain
 URL against its `records`. A Zenodo file is checked against the MD5 in its
-record. CDS and its VizieR services refuse a User-Agent that contains "bot".
+record. A file that its host sends as an attachment labelled text/html
+(`attachment`) must start as its name's type does (`_TYPES`), so that an
+HTML error page is never kept. CDS and its VizieR services refuse a
+User-Agent that contains "bot".
 
 A file is fetched again when its URL in the manifest changes. A file that the
 manifest no longer names is deleted.
@@ -67,6 +70,13 @@ logger = logging.getLogger(__name__)
 RECORD = "record.json"
 
 _HTML_NAMES = (".html", ".htm")
+# The first bytes of a file by its name's suffix. Other names must not be HTML.
+_TYPES = {
+    ".fits": b"SIMPLE  =",
+    ".fit": b"SIMPLE  =",
+    ".gz": b"\x1f\x8b",
+    ".tgz": b"\x1f\x8b",
+}
 # The hosts of CDS and of its mirrors.
 _CDS_HOSTS = re.compile(r"^https?://(cdsarc|vizier)\.")
 
@@ -81,6 +91,7 @@ class Fetch:
     data: dict[str, str] = field(default_factory=dict)
     headers: dict[str, str] = field(default_factory=dict)
     check: Callable[[Path], None] | None = None
+    attachment: bool = False
 
 
 class CatalogueDownloader(Downloader):
@@ -192,6 +203,7 @@ class CatalogueDownloader(Downloader):
             headers=item.headers or AS_STORED,
             replace=True,
             html=item.name.endswith(_HTML_NAMES),
+            attachment=item.attachment,
             check=_accept(item),
             sync_bytes=SYNC_BYTES,
             isolate_partial=item.url.startswith(f"{CDS_URL}/"),
@@ -217,6 +229,7 @@ class CatalogueDownloader(Downloader):
                     if remote.records is None
                     else _records_check(remote.name, remote.records)
                 ),
+                attachment=remote.attachment,
             )
             for remote in catalogue.urls
         ]
@@ -303,6 +316,13 @@ def _accept(item: Fetch) -> Callable[[Path], None]:
     def check(path: Path) -> None:
         if path.stat().st_size == 0:
             raise DownloadError(f"{item.name}: the file is empty")
+        if item.attachment:
+            with path.open("rb") as fh:
+                head = fh.read(64)
+            first = _TYPES.get(Path(item.name).suffix.lower())
+            html = head.lstrip().startswith(b"<")
+            if (first and not head.startswith(first)) or (not first and html):
+                raise DownloadError(f"{item.name}: the body is not of the file's type")
         if item.check is None:
             return
         try:

@@ -103,6 +103,7 @@ class Server:
         self.md5 = hashlib.md5(ARCHIVE).hexdigest()
         self.record: object = None
         self.posted = False
+        self.headers: dict[str, dict[str, str]] = {}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -123,7 +124,9 @@ class Server:
             self.posted = True
         if url not in self.files:
             return httpx.Response(404)
-        headers = HTML if url.endswith((".html", "/form")) else {}
+        headers = self.headers.get(url) or (
+            HTML if url.endswith((".html", "/form")) else {}
+        )
         return httpx.Response(200, content=self.files[url], headers=headers)
 
     def fetched(self, suffix: str) -> int:
@@ -279,6 +282,31 @@ class TestChecks:
         with pytest.raises(DownloadError, match="plain-one"):
             make(PLAIN).download()
         assert not (tmp_path / "test/plain-one/table.csv").exists()
+
+    @pytest.mark.parametrize(
+        ("name", "body", "kept"),
+        [
+            ("map.fits", b"SIMPLE  =                    T", True),
+            ("map.fits", PAGE, False),
+            ("ReadMe.txt", b"Title: a map\n", True),
+            ("ReadMe.txt", b"\n<!DOCTYPE html><html></html>", False),
+        ],
+    )
+    def test_an_html_labelled_attachment_must_be_of_its_type(
+        self, make, server, tmp_path, name, body, kept
+    ):
+        url = "https://example.test/download?id=1"
+        server.files[url] = body
+        server.headers[url] = HTML | {
+            "content-disposition": f"attachment; filename={name}"
+        }
+        entry = catalogue("nadc-one", urls=(RemoteFile(url, name, attachment=True),))
+        if kept:
+            make(entry).download()
+        else:
+            with pytest.raises(DownloadError, match="nadc-one"):
+                make(entry).download()
+        assert (tmp_path / "test/nadc-one" / name).exists() == kept
 
     def test_a_failed_refresh_keeps_the_last_good_file(self, make, server, tmp_path):
         living = catalogue("cds-one", cds=CDS.cds, refresh_days=7)

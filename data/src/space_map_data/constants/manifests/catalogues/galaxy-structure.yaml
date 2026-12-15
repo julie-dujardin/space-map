@@ -897,6 +897,163 @@ catalogues:
   urls:
   - https://www.aai.ee/~elmo/m31/m31_sdss.tar.gz
 
+# Dust maps of the level-2 cards (`galaxies/dust_maps.py`). KFdust and
+# z0MGS_Dust: the galaxies of HECATE D25 >= 5' that have a card, KFdust first.
+- key: sun-2026-m31
+  title: M 31 V-band stellar extinction map from PHAT and PHAST
+  reference: Sun et al. 2026, ApJS (arXiv:2611.26952); NADC doi:10.12149/101847
+  license: None stated. The NADC record gives the files and a ReadMe with no terms.
+  terms_url: https://nadc.china-vo.org/res/r101847/
+  distribution: open
+  makers: [China]
+  urls:
+  - url: https://nadc.china-vo.org/res/file_upload/download?id=1539014
+    name: M31_AV_map_PHAT_PHAST.fits
+    attachment: true
+  - url: https://nadc.china-vo.org/res/file_upload/download?id=1539015
+    name: ReadMe.txt
+    attachment: true
+
+- key: draine-2014-m31
+  title: Dust mass surface density of M 31 from Spitzer and Herschel
+  reference: Draine et al. 2014, ApJ 780, 172
+  license: >-
+    Credit only. "If you use them in your research, please cite the paper
+    describing the observations and model-fitting."
+  terms_url: https://www.astro.princeton.edu/~draine/m31dust/m31dust.html
+  distribution: open
+  makers: [United States, France, Germany, Australia]
+  urls:
+  - https://www.astro.princeton.edu/~draine/m31dust/M31_S350_110_SSS_110_Model_All_SurfBr_Mdust.fits.gz
+  - https://www.astro.princeton.edu/~draine/m31dust/M31_S350_110_SSS_110_Model_All_SurfBr_Ldust.fits.gz
+
+- key: wang-2026-m33
+  title: An extended extinction map of M 33
+  reference: Wang 2026, Universe (arXiv:2610.26571)
+  license: '"Creative Commons Attribution 4.0 International"'
+  terms_url: https://zenodo.org/records/22894226
+  distribution: open
+  zenodo:
+    record: 22894226
+    files:
+    - M33_extinction_map_merged.fits
+    - README_map_gas.md
+
+- key: kfdust
+  title: Dust and starlight maps for galaxies in the KINGFISH sample (KFdust)
+  reference: Aniano et al. 2020, ApJ 889, 150; doi:10.34770/kyb8-bw61
+  license: '"Creative Commons Attribution 4.0 International"'
+  terms_url: https://datacommons.princeton.edu/discovery/catalog/doi-10-34770-kyb8-bw61
+  distribution: open
+  urls:
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_IC2574.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC0628.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC1097.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC1291.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC1316.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC1404.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC1512.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC2146.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC2841.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC2976.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3077.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3184.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3198.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3351.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3521.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3621.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3627.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC3938.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4236.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4254.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4321.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4536.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4559.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4569.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4579.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4594.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4631.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4725.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4736.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC4826.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC5055.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC5457.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC5866.tgz
+  - https://g-ef94ef.f0ad1.36fe.data.globus.org/10.34770/kyb8-bw61/361/KFdust_S250_NGC7793.tgz
+
+- key: z0mgs-dust
+  title: "z0MGS_Dust: resolved dust properties of ~800 nearby galaxies"
+  reference: Chastenet et al. 2025, ApJS 276, 2; doi:10.26131/IRSA581
+  license: >-
+    Credit only. "please cite both the journal article and the dataset DOI".
+  terms_url: https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/overview.html
+  distribution: open
+  urls:
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/catalog/herschel_table_delivery_v3.dat
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/eso209-009/eso209-009_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ic5052/ic5052_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ic5201/ic5201_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc0253/ngc0253_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc0300/ngc0300_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc0625/ngc0625_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc1068/ngc1068_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc1365/ngc1365_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc1399/ngc1399_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc1566/ngc1566_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc1808/ngc1808_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc2403/ngc2403_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc2768/ngc2768_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc3031/ngc3031_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc3034/ngc3034_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc3079/ngc3079_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc3628/ngc3628_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc3945/ngc3945_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc3953/ngc3953_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4038/ngc4038_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4039/ngc4039_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4051/ngc4051_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4125/ngc4125_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4144/ngc4144_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4192/ngc4192_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4214/ngc4214_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4216/ngc4216_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4217/ngc4217_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4244/ngc4244_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4258/ngc4258_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4302/ngc4302_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4303/ngc4303_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4312/ngc4312_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4388/ngc4388_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4437/ngc4437_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4438/ngc4438_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4450/ngc4450_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4501/ngc4501_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4526/ngc4526_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4527/ngc4527_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4535/ngc4535_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4548/ngc4548_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4565/ngc4565_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4697/ngc4697_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4731/ngc4731_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4753/ngc4753_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4845/ngc4845_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4866/ngc4866_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4939/ngc4939_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc4945/ngc4945_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5023/ngc5023_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5033/ngc5033_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5128/ngc5128_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5194/ngc5194_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5195/ngc5195_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5236/ngc5236_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5253/ngc5253_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5566/ngc5566_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc5907/ngc5907_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc6300/ngc6300_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc7090/ngc7090_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ngc7582/ngc7582_dustparameters_conv250.fits
+  - https://irsa.ipac.caltech.edu/data/Herschel/z0MGS_Dust/images/ugc04305/ugc04305_dustparameters_conv250.fits
+
 - key: z0mgs
   title: "z0MGS: WISE and GALEX atlas of local galaxies, index table"
   reference: Leroy et al. 2019, ApJS 244, 24

@@ -73,6 +73,18 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
    the light is faint. The rest g − r is the observed one K-corrected at the
    galaxy's redshift (`appearance.rest_colour`). Neither takes out the
    Milky Way's dust, as the point's colour does not.
+7. A disc with a dust map (`Dust`, from `dust_maps.py`) holds the face-on
+   V extinction of its own dust in each texel: the map's A_V on the sky,
+   the column along Earth's line of sight, times the sky area of the texel
+   over its area in the disc, the cosine of that line to the disc's normal.
+   It is the mean over the texel's sub-samples that the map covers. A card
+   whose map covers under DUST_COVER of its light, and a sky card, has
+   none. Dust alone keeps a card at FORMAT: a client that reads no dust
+   draws the image as seen from Earth. A client that reads it dims each
+   texel by the layer's transmission at its view over that at Earth's
+   (`view_ratio`), so that from Earth the card stays the image. The card's
+   metadata holds that factor on its whole light by direction (`dust_view`),
+   for the galaxy's sprite and point to take before the card loads.
 
 The texel is TEXEL_ARCSEC, the resolution element of the zoom floor, unless
 the map would pass MAX_SIDE texels or the image's pixels are coarser.
@@ -82,9 +94,14 @@ Each galaxy has two lossless WebP files (`docs/export-format/extrasolar.md`,
 card of at most CARD_SIDE texels on its long side, which a client fetches
 first, and the map at full resolution where it is finer. Each is 8-bit RGB,
 red the log of the V light, green the rest g − r, with its own metadata in
-its EXIF ImageDescription, as `export/images.py` writes it. Both channels
-are data: lossy WebP mixes them in its chroma (pilot cards lost up to 4 % of
-their light at quality 100).
+its EXIF ImageDescription, as `export/images.py` writes it. Blue is the
+face-on A_V of a card with dust, as hi (blue / 255)²: the square root keeps
+the step under 0.4 % of hi + A_V at any A_V. hi is the A_V under which
+DUST_RANGE_SHARE of the card's light lies, so that no small deep spot sets
+it; deeper texels take hi. Alpha holds no data: a browser
+decodes through a premultiplied canvas, which loses the colour of a
+translucent texel. Red, green and blue are data: lossy WebP mixes them in
+its chroma (pilot cards lost up to 4 % of their light at quality 100).
 
 A map's `distribution` is the tier of the survey of its pixels
 (`Survey.distribution`). The catalogues that only choose the pixels to fill
@@ -117,6 +134,25 @@ logger = logging.getLogger(__name__)
 FORMAT = 1
 # A card whose disc is warped (`Rings`): a client that draws it flat misplaces its texels.
 RINGS_FORMAT = 2
+# The least share of a card's light in texels that its dust map covers.
+DUST_COVER = 0.9
+# The share of a card's light whose dust the blue code holds unclipped.
+DUST_RANGE_SHARE = 0.999
+# Gauss–Legendre points of `transmission`: within 0.25 % of the exact
+# integral for ζ 0.3 to 1 at depths to 50 (Earth views of the baked cards
+# reach 32), and within 1.4 % to depth 300 for ζ ≤ 0.5. For ζ near 1 the
+# error grows past 50: +1.5 % at 100 and −12 % at 300 for ζ 0.84.
+QUADRATURE_POINTS = 8
+# The ratio of A_V (mag) to the optical depth.
+MAG_PER_TAU = 2.5 / np.log(10)
+# The least |cos| of a line of sight to a texel's sheet, as a client takes it.
+LEAST_COS = 1e-3
+# The nodes of a card's view table (`dust_view`): VIEW_POLAR |cos| to the
+# normal, cubed steps from 1 to 0, by VIEW_AZIMUTH azimuths on a warped card
+# and one on a flat card. Bilinear steps between them hold M 31's and M 33's
+# F within 0.4 % of the exact sum up to 89° from the normal, 3 % past it.
+VIEW_POLAR = 25
+VIEW_AZIMUTH = 24
 # The most that a disc's rings may differ from its card at the reference radius.
 RING_AGREE_DEG = 15.0
 # The sky area of a warped texel, as a share of a texel in the card's plane.
@@ -266,6 +302,22 @@ class Rings:
     distribution: str
 
 
+@dataclass(frozen=True, eq=False)
+class Dust:
+    """A disc's dust map (`dust_maps.py`): A_V (mag) on the sky of the
+    galaxy's own dust along Earth's line of sight through the whole disc,
+    NaN where the map has no value, and its WCS. `height_ratio` is the dust
+    layer's scale height over the stars' (`transmission`).
+    `works` holds each work of the map as its credit, licence and page, and
+    `distribution` is their tier."""
+
+    av: np.ndarray
+    wcs: WCS
+    height_ratio: float
+    works: tuple[tuple[str, str, str], ...]
+    distribution: str
+
+
 @dataclass(frozen=True)
 class Galaxy:
     """One galaxy to bake. `images` holds the g and r FITS; `zero_points` the
@@ -295,6 +347,7 @@ class Galaxy:
     # False for a fixed image, such as an SDSS mosaic: the driver cannot grow it.
     field_grows: bool = True
     rings: Rings | None = None
+    dust: Dust | None = None
 
 
 class NotDetected(ValueError):
@@ -435,12 +488,14 @@ def defects() -> dict[int, tuple[Defect, ...]]:
 
 @dataclass
 class Baked:
-    """A baked map: V light per texel (`zero_point` units) and rest g − r,
-    indexed [row, column], and the metadata of the file."""
+    """A baked map: V light per texel (`zero_point` units), rest g − r and,
+    for a card with dust, face-on A_V, indexed [row, column], and the
+    metadata of the file."""
 
     light: np.ndarray
     colour: np.ndarray
     meta: dict = field(default_factory=dict)
+    dust: np.ndarray | None = None
 
 
 @dataclass
@@ -1166,6 +1221,10 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     flux = {"g": np.zeros((size[1], size[0])), "r": np.zeros((size[1], size[0]))}
     # Texels with a sub-sample off a band's image, or by a fixed image's blank.
     off = np.zeros((size[1], size[0]), dtype=bool)
+    dust = None if sky_frame else galaxy.dust
+    # The face-on A_V of the sub-samples on the dust map, and their count.
+    grid = (size[1], size[0]) if dust is not None else (0, 0)
+    face_on, covered = np.zeros(grid), np.zeros(grid)
     for i in range(steps[0]):
         for j in range(steps[1]):
             x, y = np.meshgrid(
@@ -1175,16 +1234,20 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
             if warp is None:
                 de = x * major[0] + y * foreshorten * minor[0]
                 dn = x * major[1] + y * foreshorten * minor[1]
-                area = texel * texel * foreshorten
+                unit = foreshorten
             else:
                 de, dn, _, unit = ring_map(warp[0], x, y)
-                area = texel * texel * unit
+            area = texel * texel * unit
             for name, band in (("g", f.g), ("r", f.r)):
                 per_pixel = _sample(band.data, band.wcs, galaxy.ra, galaxy.dec, de, dn)
                 off |= ~np.isfinite(per_pixel)
                 flux[name] += np.nan_to_num(per_pixel) * (area / pixel**2)
             if f.blank is not None:
                 off |= _sample(f.blank, f.r.wcs, galaxy.ra, galaxy.dec, de, dn) > 0
+            if dust is not None:
+                av = _sample(dust.av, dust.wcs, galaxy.ra, galaxy.dec, de, dn) * unit
+                face_on += np.nan_to_num(av)
+                covered += np.isfinite(av)
     for name in flux:
         flux[name] /= steps[0] * steps[1]
 
@@ -1241,14 +1304,9 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
         "credit_url": galaxy.survey.url,
         "distribution": galaxy.survey.distribution,
     }
+    tiers = {"survey": galaxy.survey.distribution}
     if warp is not None and galaxy.rings is not None:
-        tier = combined(galaxy.survey.distribution, galaxy.rings.distribution)
-        if tier == UNDECIDED:
-            raise ValueError(
-                f"{galaxy.name}: no tier for the survey's"
-                f" {galaxy.survey.distribution!r} and the rings'"
-                f" {galaxy.rings.distribution!r}"
-            )
+        tiers["rings"] = galaxy.rings.distribution
         meta |= {
             "format": RINGS_FORMAT,
             "rings": [[round(float(v), 2) for v in ring] for ring in warp[0]],
@@ -1256,9 +1314,33 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
             "rings_credit": dict(
                 zip(("credit", "license", "credit_url"), galaxy.rings.work, strict=True)
             ),
-            "distribution": tier,
         }
-    return Baked(light, rest, meta)
+    face_on_av = None
+    if dust is not None:
+        share = float(light[covered > 0].sum() / light.sum())
+        if share < DUST_COVER:
+            logger.info(
+                "%s: the dust map covers %.0f%% of the light", galaxy.name, 100 * share
+            )
+        else:
+            with np.errstate(invalid="ignore", divide="ignore"):
+                face_on_av = np.maximum(
+                    np.where(covered > 0, face_on / covered, 0.0), 0.0
+                )
+            tiers["dust"] = dust.distribution
+            meta["dust"] = {
+                "height_ratio": round(dust.height_ratio, 4),
+                "covered_share": round(share, 4),
+                "credits": [
+                    {"credit": credit, "license": terms, "credit_url": page}
+                    for credit, terms, page in dust.works
+                ],
+            }
+    if len(tiers) > 1:
+        meta["distribution"] = combined(*tiers.values())
+        if meta["distribution"] == UNDECIDED:
+            raise ValueError(f"{galaxy.name}: no tier for the tiers {tiers}")
+    return Baked(light, rest, meta, face_on_av)
 
 
 def _warp(
@@ -1409,6 +1491,27 @@ def ring_map(
     Jacobian of that map, d(east, north) / d(x, y) (2 × 2 × the shape of x),
     and the sky area of a unit of disc there: positive where the map keeps
     the card's handedness, negative in a fold."""
+    sky, jacobian = _ring_sheet(rings, x, y)
+    jacobian = jacobian[:2]
+    area = jacobian[0, 1] * jacobian[1, 0] - jacobian[0, 0] * jacobian[1, 1]
+    return sky[0], sky[1], jacobian, area
+
+
+def sheet_normals(rings: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The normal (east, north, away from Earth; 3 × the shape of x) of the
+    sheet of a disc card through `rings` at its disc points (x, y), as long
+    as the sheet's area per unit of disc: ∂P/∂x × ∂P/∂y of `ring_map`'s point
+    with the depth −y sin i(R), the near side +1. Constant rings give a flat
+    card's. Its component toward Earth is `ring_map`'s area."""
+    _, jacobian = _ring_sheet(rings, x, y)
+    return np.cross(jacobian[:, 0], jacobian[:, 1], axis=0)
+
+
+def _ring_sheet(
+    rings: np.ndarray, x: np.ndarray, y: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """`ring_map`'s sky offsets (2 × the shape of x) and the Jacobian of the
+    sheet's point (east, north, away from Earth) by (x, y) (3 × 2 × the shape)."""
     radius = np.hypot(x, y)
     r, pa, tilt = rings.T
     t = np.radians(np.interp(radius, r, pa))
@@ -1417,18 +1520,143 @@ def ring_map(
     inside = radius < r[-1]
     turn = np.where(inside, np.radians(np.diff(pa) / np.diff(r))[segment], 0.0)
     bend = np.where(inside, np.radians(np.diff(tilt) / np.diff(r))[segment], 0.0)
-    cos = np.cos(i)
-    major = np.array([np.sin(t), np.cos(t)])
-    minor = np.array([np.cos(t), -np.sin(t)])
-    sky = x * major + y * cos * minor
-    # How the sky point moves with R at fixed (x, y), as the rings turn and tilt.
-    outward = turn * (x * minor - y * cos * major) - y * np.sin(i) * bend * minor
+    cos, sin = np.cos(i), np.sin(i)
+    zero = np.zeros_like(t)
+    major = np.array([np.sin(t), np.cos(t), zero])
+    minor = np.array([np.cos(t), -np.sin(t), zero])
+    sky = x * major[:2] + y * cos * minor[:2]
+    # How the point moves with R at fixed (x, y), as the rings turn and tilt.
+    outward = turn * (x * minor - y * cos * major) - y * bend * (
+        sin * minor + cos * np.array([zero, zero, 1.0 + zero])
+    )
     with np.errstate(invalid="ignore", divide="ignore"):
         ux = np.where(radius > 0, x / radius, 0.0)
         uy = np.where(radius > 0, y / radius, 0.0)
-    jacobian = np.stack([major + outward * ux, cos * minor + outward * uy], axis=1)
-    area = jacobian[0, 1] * jacobian[1, 0] - jacobian[0, 0] * jacobian[1, 1]
-    return sky[0], sky[1], jacobian, area
+    across = cos * minor - sin * np.array([zero, zero, 1.0 + zero])
+    jacobian = np.stack([major + outward * ux, across + outward * uy], axis=1)
+    return sky, jacobian
+
+
+def transmission(depth: np.ndarray | float, height_ratio: float) -> np.ndarray:
+    """The share of a disc's light that leaves it along a line of sight that
+    crosses the dust layer with V optical depth `depth` (face-on depth over
+    |cos| of the angle to the disc's normal).
+
+    With u = e^(−|z|/h_stars), uniform over the stars, a star at height z has
+    the share u^(1/ζ)/2 of the column in front of it on the near side and
+    1 − u^(1/ζ)/2 on the far side, ζ = `height_ratio`:
+    T = ½ ∫₀¹ [exp(−depth/2 · u^(1/ζ)) + exp(−depth · (1 − u^(1/ζ)/2))] du,
+    by QUADRATURE_POINTS Gauss–Legendre points in u."""
+    x, w = np.polynomial.legendre.leggauss(QUADRATURE_POINTS)
+    s = ((x + 1) / 2) ** (1 / height_ratio)
+    t = np.asarray(depth, float)[..., None]
+    near = np.exp(-t / 2 * s)
+    far = np.exp(-t * (1 - s / 2))
+    return np.sum(w / 2 * (near + far) / 2, axis=-1)
+
+
+def view_ratio(
+    face_on_av: np.ndarray | float,
+    cos_camera: np.ndarray | float,
+    cos_earth: np.ndarray | float,
+    height_ratio: float,
+) -> np.ndarray:
+    """The factor on a texel's light seen from the camera: its transmission
+    there over that seen from Earth. `cos_*` is |n · d|, d the unit vector
+    to the camera or to Earth and n `sheet_normals` at the texel. From Earth
+    the depth is then the measured one."""
+    tau = np.asarray(face_on_av) / MAG_PER_TAU
+    return transmission(tau / cos_camera, height_ratio) / transmission(
+        tau / cos_earth, height_ratio
+    )
+
+
+def dust_view(rgb: np.ndarray, meta: Mapping) -> list[list[int]]:
+    """The view table of a disc card with dust, from its codes as a client
+    decodes them: −2.5 log10 F (millimag) toward each node of
+    `view_magnitude`, F = Σ L · `view_ratio` / Σ L over the lit texels, μ
+    at least LEAST_COS. A sprite takes it in place of the card, so the
+    camera's line is the same for every texel, as is Earth's. The table is
+    shifted so that `view_magnitude` toward Earth is 0."""
+    lo, hi = meta["light"]["log_range"]
+    code = rgb[..., 0].astype(float)
+    lit = code > 0
+    light = 10 ** (lo + (code[lit] - 1) / 254 * (hi - lo))
+    av = meta["dust"]["range"][1] * (rgb[..., 2][lit] / 255.0) ** 2
+    (columns, rows), (hx, hy) = meta["size"], meta["half_arcsec"]
+    x, y = np.meshgrid(
+        (np.arange(columns) + 0.5 - columns / 2) * (2 * hx / columns),
+        (np.arange(rows) + 0.5 - rows / 2) * (2 * hy / rows),
+    )
+    warped = bool(meta.get("rings"))
+    pa, tilt = meta["position_angle"], meta["inclination"]
+    rings = np.array(meta["rings"] if warped else [[0.0, pa, tilt], [1.0, pa, tilt]])
+    normals = sheet_normals(rings, x[lit], y[lit])
+    centre = sheet_normals(rings, np.zeros(1), np.zeros(1))[:, 0]
+    earth = np.array([0.0, 0.0, -1.0])
+    ratio = meta["dust"]["height_ratio"]
+    seen = np.maximum(np.abs(earth @ normals), LEAST_COS)
+    azimuths = VIEW_AZIMUTH if warped else 1
+    table = np.empty((VIEW_POLAR, azimuths))
+    for j, k in itertools.product(range(VIEW_POLAR), range(azimuths)):
+        toward = _view_node(_view_frame(centre, earth), j, k, azimuths)
+        camera = np.maximum(np.abs(toward @ normals), LEAST_COS)
+        factor = view_ratio(av, camera, seen, ratio)
+        table[j, k] = -2.5 * np.log10(np.sum(light * factor) / light.sum())
+    table -= view_magnitude((table * 1000).tolist(), centre, earth, earth)
+    return np.round(table * 1000).astype(int).tolist()
+
+
+def view_magnitude(
+    view: Sequence[Sequence[float]],
+    normal: np.ndarray,
+    earth: np.ndarray,
+    camera: np.ndarray,
+) -> float:
+    """The magnitude (mag) that a view table (`dust_view`, millimag) adds to
+    a galaxy seen along `camera`, the unit vector from the galaxy to the
+    camera, as a client takes it. `normal` is the disc's and `earth` the
+    unit vector to Earth. The table's frame has its y on Earth's line in the
+    disc's plane; a line and its reverse see the same. Its nodes are at
+    |cos| = (1 − j / (VIEW_POLAR − 1))³ to the normal, at the azimuths 2πk / n
+    from y toward x, n its columns; it is bilinear between them, in j and
+    in the azimuth."""
+    x, y, n = _view_frame(normal, earth)
+    toward = camera if camera @ n >= 0 else -camera
+    j = (1 - np.cbrt(min(float(toward @ n), 1.0))) * (VIEW_POLAR - 1)
+    table = np.asarray(view, float)
+    azimuths = table.shape[1]
+    p = np.arctan2(toward @ x, toward @ y) / (2 * np.pi) * azimuths % azimuths
+    j0, k0 = min(int(j), VIEW_POLAR - 2), int(p) % azimuths
+    a, b, k1 = j - j0, p - np.floor(p), (k0 + 1) % azimuths
+    near = (1 - b) * table[j0, k0] + b * table[j0, k1]
+    far = (1 - b) * table[j0 + 1, k0] + b * table[j0 + 1, k1]
+    return float((1 - a) * near + a * far) / 1000
+
+
+def _view_frame(
+    normal: np.ndarray, earth: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The axes (x, y, normal) of a view table (`view_magnitude`)."""
+    n = normal / np.linalg.norm(normal)
+    y = earth - (earth @ n) * n
+    if np.linalg.norm(y) < 1e-6:
+        # Face-on: any line in the plane.
+        y = np.cross(n, (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0))
+    y = y / np.linalg.norm(y)
+    return np.cross(y, n), y, n
+
+
+def _view_node(
+    frame: tuple[np.ndarray, np.ndarray, np.ndarray], j: int, k: int, azimuths: int
+) -> np.ndarray:
+    """The unit vector of a view table's node (`view_magnitude`)."""
+    x, y, n = frame
+    cos = (1 - j / (VIEW_POLAR - 1)) ** 3
+    azimuth = 2 * np.pi * k / azimuths
+    return (
+        np.sqrt(1 - cos * cos) * (np.sin(azimuth) * x + np.cos(azimuth) * y) + cos * n
+    )
 
 
 def _colour(
@@ -1452,8 +1680,8 @@ def _colour(
 
 def reduced(baked: Baked, factor: int) -> Baked:
     """The map in blocks of `factor` × `factor` texels: the light summed, the
-    colour weighted by it. Each side is padded evenly with dark texels to a
-    multiple of 2 × `factor`, so the centre stays a texel corner."""
+    colour and the dust weighted by it. Each side is padded evenly with dark
+    texels to a multiple of 2 × `factor`, so the centre stays a texel corner."""
     rows, cols = baked.light.shape
     pad = [(-n % (2 * factor)) // 2 for n in (rows, cols)]
     shape = ((rows + 2 * pad[0]) // factor, (cols + 2 * pad[1]) // factor)
@@ -1462,21 +1690,28 @@ def reduced(baked: Baked, factor: int) -> Baked:
         padded = np.pad(values, [(p, p) for p in pad])
         return padded.reshape(shape[0], factor, shape[1], factor).sum(axis=(1, 3))
 
+    def weighted(values: np.ndarray) -> np.ndarray:
+        flat = blocks(values) / factor**2
+        return np.where(
+            light > 0, blocks(baked.light * values) / np.maximum(light, 1e-300), flat
+        )
+
     light = blocks(baked.light)
-    weighted = blocks(baked.light * baked.colour)
-    flat = blocks(baked.colour) / factor**2
-    colour = np.where(light > 0, weighted / np.maximum(light, 1e-300), flat)
+    colour = weighted(baked.colour)
+    dust = None if baked.dust is None else weighted(baked.dust)
     meta = dict(baked.meta)
     texel = baked.meta["texel_arcsec"] * factor
     meta["size"] = [shape[1], shape[0]]
     meta["texel_arcsec"] = round(texel, 5)
     meta["half_arcsec"] = [round(n * texel / 2, 3) for n in meta["size"]]
-    return Baked(light, colour, meta)
+    return Baked(light, colour, meta, dust)
 
 
 def encode(baked: Baked) -> tuple[np.ndarray, dict]:
     """The 8-bit codes (rows, columns, RGB) and the metadata with the code
-    ranges. Light: 0 is none, then 1 to 255 over log10 [lo, hi]."""
+    ranges. Light: 0 is none, then 1 to 255 over log10 [lo, hi]. Dust:
+    A_V = hi (code / 255)², hi the A_V under which DUST_RANGE_SHARE of the
+    light lies."""
     light = baked.light
     hi = round(float(np.log10(light.max())), 5)
     lo = round(hi - LIGHT_DECADES, 5)
@@ -1497,6 +1732,17 @@ def encode(baked: Baked) -> tuple[np.ndarray, dict]:
         "total": float(decoded.sum()),
     }
     meta["colour"] = {"quantity": "rest g - r", "range": list(COLOUR_RANGE)}
+    if baked.dust is not None:
+        order = np.argsort(baked.dust, axis=None)
+        lit = np.cumsum(light.ravel()[order])
+        at = np.searchsorted(lit, DUST_RANGE_SHARE * lit[-1])
+        top = float(np.ceil(baked.dust.ravel()[order][at] * 1000) / 1000)
+        if top > 0:
+            rgb[..., 2] = np.round(np.sqrt(np.minimum(baked.dust, top) / top) * 255)
+        meta["dust"] = baked.meta["dust"] | {
+            "quantity": "face-on A_V of the galaxy's own dust, mag",
+            "range": [0.0, top],
+        }
     return rgb, meta
 
 
@@ -1516,11 +1762,14 @@ def write_images(baked: Baked, root: Path) -> dict[str, dict]:
         card.colour,
         card.meta
         | {"kind": "card", "map_size": baked.meta["size"] if factor > 1 else None},
+        card.dust,
     )
     written = {"card": _write_webp(card, root / CARD_PATH.format(id=baked.meta["id"]))}
     map_path = root / MAP_PATH.format(id=baked.meta["id"])
     if factor > 1:
-        whole = Baked(baked.light, baked.colour, baked.meta | {"kind": "map"})
+        whole = Baked(
+            baked.light, baked.colour, baked.meta | {"kind": "map"}, baked.dust
+        )
         written["map"] = _write_webp(whole, map_path)
     else:
         map_path.unlink(missing_ok=True)
@@ -1544,6 +1793,8 @@ def prune_images(root: Path, keep: Collection[int]) -> list[int]:
 
 def _write_webp(baked: Baked, path: Path) -> dict:
     rgb, meta = encode(baked)
+    if meta["kind"] == "card" and "dust" in meta:
+        meta["dust"] = meta["dust"] | {"view": dust_view(rgb, meta)}
     body = json.dumps(meta, ensure_ascii=True, separators=(",", ":"))
     exif = Image.Exif()
     exif[0x010E] = f"{META_SENTINEL}{len(body)}:{body}"

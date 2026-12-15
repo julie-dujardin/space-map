@@ -29,8 +29,10 @@ pass through it too.
 - `zenodo`: `record` is the record number, `files` the files to take. No
   `files` takes every file.
 - `urls`: plain URLs. An item is a URL, or a mapping with `url` and the
-  optional `name`, `method`, `data` (form fields of a POST) and `records`
-  (the lines of the file that are not blank and not `#` headlines). When one
+  optional `name`, `method`, `data` (form fields of a POST), `records`
+  (the lines of the file that are not blank and not `#` headlines) and
+  `attachment` (true: the host labels the file text/html and sends it as an
+  attachment; the fetch then checks the file's type by its name). When one
   item is a POST, the items are always fetched together and in order,
   because the form answer and the files it makes share one session.
 - `legacy_bricks`: bricks of a Legacy Surveys data release. `release` is
@@ -152,7 +154,7 @@ _FIELDS = frozenset(
         "refresh_days",
     }
 )
-_URL_FIELDS = frozenset({"url", "name", "method", "data", "records"})
+_URL_FIELDS = frozenset({"url", "name", "method", "data", "records", "attachment"})
 LEGACY_URL = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey"
 _LEGACY_FIELDS = frozenset({"release", "files", "north", "south", "list"})
 # The brick list of the level-2 image set (`image_set.write`).
@@ -171,6 +173,7 @@ class RemoteFile:
     method: str = "GET"
     data: tuple[tuple[str, str], ...] = ()
     records: int | None = None
+    attachment: bool = False
 
 
 @dataclass(frozen=True)
@@ -320,12 +323,16 @@ def _remote_file(item: str | dict, where: str) -> RemoteFile:
     # YAML reads `true` as a bool, which is an int.
     if records is not None and (type(records) is not int or records < 1):
         raise ValueError(f"{where}: `records` must be a whole number of lines")
+    attachment = item.get("attachment", False)
+    if type(attachment) is not bool:
+        raise ValueError(f"{where}: `attachment` must be true or false")
     return RemoteFile(
         url=url,
         name=item.get("name") or _last_segment(url),
         method=item.get("method", "GET"),
         data=tuple((item.get("data") or {}).items()),
         records=records,
+        attachment=attachment,
     )
 
 

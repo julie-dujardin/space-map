@@ -115,6 +115,13 @@ class TestLoader:
             ),
         )
 
+    def test_a_url_mapping_can_flag_an_html_labelled_attachment(self, load):
+        url = {"url": "https://example.test/get?id=1", "name": "a.fits"}
+        (entry,) = load(ENTRY | {"urls": [url | {"attachment": True}]})
+        assert entry.urls[0].attachment
+        (entry,) = load(ENTRY | {"urls": [url]})
+        assert not entry.urls[0].attachment
+
     def test_cds_and_zenodo_sources(self, load):
         source = {
             "urls": None,
@@ -268,6 +275,10 @@ class TestLoader:
             ({"refresh_days": "30"}, "whole number of days"),
             ({"distribution_reason": ""}, "`distribution_reason` must be text"),
             ({"urls": [{"url": "https://example.test/a", "nmae": "a"}]}, "URL fields"),
+            (
+                {"urls": [{"url": "https://example.test/a", "attachment": "yes"}]},
+                "true or false",
+            ),
             ({"urls": ["https://a.test/t.csv", "https://b.test/t.csv"]}, "repeated"),
             ({"urls": ["https://example.test/ReadMe"]}, "writes"),
             ({"makers": "Chile"}, "list of countries"),

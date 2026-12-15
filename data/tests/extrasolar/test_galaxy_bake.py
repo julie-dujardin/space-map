@@ -144,6 +144,7 @@ def test_a_map_that_is_mostly_fill_writes_no_card(tmp_path, monkeypatch):
     baked = argparse.Namespace(meta={"outer_masked_share": share + 0.01})
     written = []
     monkeypatch.setattr(driver, "_load_sga", lambda _: None)
+    monkeypatch.setattr(driver, "_structure", lambda *_: (None, None))
     monkeypatch.setattr(driver, "_galaxy", lambda *_: (galaxy, [], None, None))
     monkeypatch.setattr(images, "bake", lambda *_: baked)
     monkeypatch.setattr(images, "write_images", lambda *a: written.append(a))
@@ -377,7 +378,7 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
     galaxy = images.Galaxy(1, "G", 0.7, 0.0, 0.0, 0.1, False, {}, {}, survey)
     seen = []
 
-    def fake_galaxy(entry, root, mosaics, tier):
+    def fake_galaxy(entry, root, mosaics, tier, given):
         seen.append(entry["field_arcsec"])
         return galaxy, np.zeros((0, 4)), {}, driver.field(root, entry)
 
@@ -397,7 +398,11 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
         meta["outer_masked_share"] = 0.0
         return images.Baked(np.ones((2, 2)), np.zeros((2, 2)), meta)
 
+    built = []
     monkeypatch.setattr(driver, "_load_sga", lambda path: None)
+    monkeypatch.setattr(
+        driver, "_structure", lambda *a: built.append(a) or (None, None)
+    )
     monkeypatch.setattr(driver, "_galaxy", fake_galaxy)
     monkeypatch.setattr(driver.images, "bake", fake_bake)
     monkeypatch.setattr(driver.image_checks, "check", lambda *a: [])
@@ -415,6 +420,8 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
 
     record = driver.bake_one(entry, args, "open")
     assert seen == fields
+    # The rings and the dust are built once, however often the field grows.
+    assert len(built) == 1
     assert record.get("outcome") == outcome
     if outcome is None:
         assert (record["field_growths"], record["field_arcsec"]) == (1, 92.0)
@@ -432,7 +439,7 @@ def test_an_images_entry_needs_its_ps1_sources(tmp_path):
         "gaia_sources": ["gaia.csv"],
     }
     with pytest.raises(KeyError, match="ps1_sources"):
-        driver._galaxy(entry, tmp_path, tmp_path, "open")
+        driver._galaxy(entry, tmp_path, tmp_path, "open", (None, None))
 
 
 def _fixed_entry(tmp_path: Path) -> dict:
@@ -496,14 +503,18 @@ class TestFixedImageEntries:
         entry = _fixed_entry(tmp_path) | {
             "neighbours": [near, [RA, DEC + 0.2, 1.5, 0.5, 30.0]]
         }
-        galaxy, stars, _, _ = driver._galaxy(entry, tmp_path, tmp_path, "open")
+        galaxy, stars, _, _ = driver._galaxy(
+            entry, tmp_path, tmp_path, "open", (None, None)
+        )
         assert galaxy.neighbours == (
             images.Ellipse(*near, share=images.ROW_NEIGHBOUR_SHARE),
         )
         assert len(stars) == 1
         # SGA-2020 gives none: a fixed image's neighbours come with its entry.
         entry.pop("neighbours")
-        galaxy, _, _, _ = driver._galaxy(entry, tmp_path, tmp_path, "open")
+        galaxy, _, _, _ = driver._galaxy(
+            entry, tmp_path, tmp_path, "open", (None, None)
+        )
         assert galaxy.neighbours == ()
 
     @pytest.mark.usefixtures("no_sga")
@@ -513,7 +524,7 @@ class TestFixedImageEntries:
         monkeypatch.setattr(driver.image_set, "NEIGHBOUR_REACH_ARCSEC", 300.0)
         entry = _fixed_entry(tmp_path) | {"neighbours": []}
         with pytest.raises(ValueError, match="reaches 339″"):
-            driver._galaxy(entry, tmp_path, tmp_path, "open")
+            driver._galaxy(entry, tmp_path, tmp_path, "open", (None, None))
 
     @pytest.mark.usefixtures("no_sga")
     def test_its_archive_members_are_copied_to_the_scratch(self, tmp_path):
@@ -526,7 +537,9 @@ class TestFixedImageEntries:
             "images": {"g": "m-g.fit", "r": "m-r.fit"},
         }
         mosaics = tmp_path / "mosaics"
-        galaxy, _, mosaic, _ = driver._galaxy(entry, tmp_path, mosaics, "open")
+        galaxy, _, mosaic, _ = driver._galaxy(
+            entry, tmp_path, mosaics, "open", (None, None)
+        )
         assert galaxy.images == {b: mosaics / "1" / f"{b}.fits" for b in ("g", "r")}
         assert (mosaics / "1" / "r.fits").read_bytes() == (
             tmp_path / "r.fits"

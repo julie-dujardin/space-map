@@ -8,6 +8,7 @@ import hashlib
 import logging
 import time
 from collections.abc import Callable, Mapping
+from email.message import Message
 from pathlib import Path
 
 import httpx
@@ -33,6 +34,7 @@ def download_resumable(
     headers: Mapping[str, str] | None = None,
     replace: bool = False,
     html: bool = False,
+    attachment: bool = False,
     check: Callable[[Path], None] | None = None,
     sync_bytes: int | None = None,
     isolate_partial: bool = False,
@@ -40,8 +42,11 @@ def download_resumable(
     """Fetch ``url`` → ``dest``. Returns False on a non-retryable failure.
 
     ``replace`` fetches when ``dest`` exists. ``html`` accepts an HTML body.
-    ``check`` reads the partial file before it becomes ``dest``. When it
-    raises, the partial file is removed and ``dest`` stays as it was.
+    ``attachment`` accepts an HTML body only when the server sends it as an
+    attachment (``Content-Disposition``): some archives label every file
+    text/html. Give it a ``check`` of the file's type. ``check`` reads the
+    partial file before it becomes ``dest``. When it raises, the partial file
+    is removed and ``dest`` stays as it was.
     ``sync_bytes`` flushes the file to disk each time that many bytes arrive.
     Unflushed data on a network mount counts against a memory cap.
     """
@@ -73,9 +78,16 @@ def download_resumable(
                     break
                 resp.raise_for_status()
                 # Routers intercept dead uplinks with a 200 text/html error
-                # page; no model file is HTML, so retry rather than save it.
+                # page. Retry it unless the caller expects an HTML body.
                 ctype = resp.headers.get("content-type", "")
-                if not html and "text/html" in ctype:
+                header = Message()
+                header["content-disposition"] = resp.headers.get(
+                    "content-disposition", ""
+                )
+                attached = (
+                    attachment and header.get_content_disposition() == "attachment"
+                )
+                if not (html or attached) and "text/html" in ctype:
                     raise httpx.TransportError(
                         f"text/html response (captive portal?): {ctype}"
                     )

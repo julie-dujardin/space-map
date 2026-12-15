@@ -98,6 +98,31 @@ class TestResumable:
             client, "https://example.test/f", tmp_path / "b.html", html=True
         )
 
+    @pytest.mark.parametrize(
+        ("disposition", "option", "kept"),
+        [
+            ("attachment; filename=map.fits", True, True),
+            ('Attachment; filename="map.fits"', True, True),
+            ("attachment; filename=map.fits", False, False),
+            ("inline; filename=attachment.fits", True, False),
+            ("", True, False),
+        ],
+    )
+    def test_an_html_labelled_attachment_needs_the_attachment_option(
+        self, tmp_path, disposition, option, kept
+    ):
+        headers = HTML | ({"content-disposition": disposition} if disposition else {})
+        client = httpx.Client(
+            transport=httpx.MockTransport(
+                lambda r: httpx.Response(200, content=b"SIMPLE", headers=headers)
+            )
+        )
+        dest = tmp_path / "a"
+        got = download_resumable(
+            client, "https://example.test/f", dest, attachment=option
+        )
+        assert got == kept and dest.exists() == kept
+
     def test_a_server_error_is_tried_again(self, tmp_path):
         answers = [httpx.Response(503), httpx.Response(200, content=b"ok")]
         client = httpx.Client(transport=httpx.MockTransport(lambda r: answers.pop(0)))

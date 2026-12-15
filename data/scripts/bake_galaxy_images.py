@@ -50,7 +50,10 @@ NEIGHBOUR_REACH_ARCSEC fails. A relative path in `frames`, `archive`,
 `images` (with no `archive`), `gaia_sources` or `ps1_sources` is under
 `--structure`, the galaxy-structure downloads, as `image_set.fixed_images`
 names them. A galaxy that a table of tilted rings fits (`rings.TABLES`)
-deprojects through them (`images.Rings`).
+deprojects through them (`images.Rings`), and one with a dust map carries
+it (`images.Dust`), both read from `--structure`. A dust map goes to the
+galaxy that its source names, else to the manifest's galaxy nearest its
+centre (`dust_maps.dust`).
 
 `sga2020` is the galaxy's name (GALAXY) in SGA-2020, null where SGA-2020 has
 no entry at its centre. That gives the radius where SGA-2020 measures r at
@@ -110,6 +113,7 @@ from astropy.io import fits
 from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.extrasolar.galaxies import (
     bake_state,
+    dust_maps,
     image_checks,
     image_set,
     images,
@@ -192,6 +196,22 @@ def field(root: Path, entry: dict) -> dict:
     return found
 
 
+@functools.cache
+def _centres(manifest: Path) -> tuple[np.ndarray, np.ndarray]:
+    """The ra and dec of the manifest's galaxies, once per process."""
+    entries = _read_manifest(manifest)
+    return np.array([e["ra"] for e in entries]), np.array([e["dec"] for e in entries])
+
+
+def _structure(
+    entry: dict, args: argparse.Namespace
+) -> tuple[images.Rings | None, images.Dust | None]:
+    """The rings and the dust map of an entry's galaxy, from `--structure`."""
+    return rings.warp(entry["pgc"], args.structure), dust_maps.dust(
+        entry["pgc"], entry["ra"], entry["dec"], _centres(args.manifest), args.structure
+    )
+
+
 def _rooted(entry: dict, root: Path) -> dict:
     """The entry with its relative file paths under `root`."""
     out = dict(entry)
@@ -223,7 +243,11 @@ def _unpacked(archive: Path, members: dict[str, str], out: Path) -> dict[str, Pa
 
 
 def _galaxy(
-    entry: dict, legacy_root: Path, mosaics: Path, tier: str
+    entry: dict,
+    legacy_root: Path,
+    mosaics: Path,
+    tier: str,
+    given: tuple[images.Rings | None, images.Dust | None],
 ) -> tuple[images.Galaxy, np.ndarray, dict[str, Path] | None, dict | None]:
     ra, dec, z = entry["ra"], entry["dec"], entry["z"]
     mosaic = bricked = None
@@ -308,7 +332,8 @@ def _galaxy(
         spheroid=spheroid,
         r26_arcsec=r26,
         field_grows=mosaic is not None,
-        rings=rings.warp(entry["pgc"]),
+        rings=given[0],
+        dust=given[1],
     )
     return galaxy, stars, mosaic, bricked
 
@@ -345,9 +370,11 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
     growths = 0
     try:
         _load_sga(args.sga)
+        # The rings and the dust do not change when the field grows.
+        given = _structure(entry, args)
         while True:
             galaxy, stars, mosaic, bricked = _galaxy(
-                _rooted(entry, args.structure), args.legacy, args.mosaics, tier
+                _rooted(entry, args.structure), args.legacy, args.mosaics, tier, given
             )
             try:
                 baked = images.bake(galaxy, stars, entry["token"])
@@ -614,7 +641,8 @@ def main() -> None:
         "--structure",
         type=Path,
         default=SOURCES_CATALOGUES_DIR / "galaxy-structure",
-        help="The galaxy-structure downloads: the files of fixed images.",
+        help="The galaxy-structure downloads: ring tables, dust maps and the"
+        " files of fixed images.",
     )
     parser.add_argument(
         "--only", nargs="*", default=(), help="Names of the manifest to bake."
