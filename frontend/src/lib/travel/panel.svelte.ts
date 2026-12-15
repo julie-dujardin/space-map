@@ -95,8 +95,9 @@ export type BlockReason =
 	/** Both ends are on one body's ground: a suborbital hop, which is a
 	 *  different arc from the one this prices. */
 	| 'surface-hop'
-	/** An end is outside the Local Group, where the expansion of the universe
-	 *  carries it away during the trip (see `cosmic-reach.ts`). */
+	/** The ends are in no one group or cluster of galaxies, the Local Group
+	 *  included, so the expansion of the universe carries them apart during
+	 *  the trip (see `cosmic-reach.ts`). */
 	| 'receding'
 	/** The ends are farther apart than the cosmic event horizon: nothing leaving
 	 *  one now ever reaches the other. */

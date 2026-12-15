@@ -183,7 +183,8 @@ describe('a trip inside the system of another star', () => {
 			body: row(STAR_ID, { objectType: ObjectType.EXTRASOLAR, parentId: '', epoch: 0 }),
 			systemId: STAR_ID,
 			star: STAR(muKm3S2),
-			planet: null
+			planet: null,
+			group: null
 		};
 	}
 
@@ -211,7 +212,8 @@ describe('a trip inside the system of another star', () => {
 				class: 'planet',
 				classBasis: 'true mass',
 				rocky: true
-			}
+			},
+			group: null
 		};
 	}
 

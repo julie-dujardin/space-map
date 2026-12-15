@@ -2717,7 +2717,7 @@
 	"travel_hazard_radiation_ship_past_model": "Bis zu {value} pro Tag Bordzeit. Die Schätzung des Krebsrisikos gilt bei dieser Dosis nicht.",
 	"travel_surface_hop": "Zwei Punkte auf demselben Boden sind ein suborbitaler Sprung, der hier nicht berechnet wird.",
 	"travel_beyond_horizon": "Die beiden Enden liegen jenseits ihres gegenseitigen kosmischen Ereignishorizonts: Die Expansion des Universums trägt sie so schnell auseinander, dass nichts, was jetzt vom einen aufbricht, nicht einmal Licht, je das andere erreicht.",
-	"travel_receding": "Diese Reise verlässt die Lokale Gruppe. Jenseits davon trägt die Expansion des Universums die Orte während der Reise auseinander, und dieser Planer hält den Raum still, daher gibt er keine Route an.",
+	"travel_receding": "Diese Reise verlässt ihre Galaxiengruppe. Zwischen den Gruppen trägt die Expansion des Universums die Orte während der Reise auseinander, was dieser Planer nicht modelliert.",
 	"travel_not_modelled": "Nicht modelliert",
 	"travel_on_arrival": "Bei der Ankunft",
 	"travel_launch_pad": "Startrampe",

@@ -2745,7 +2745,7 @@
 	"travel_hazard_radiation_ship_past_model": "Fino a {value} al giorno di tempo a bordo. La stima del rischio di cancro non vale a questa dose.",
 	"travel_surface_hop": "Due punti sullo stesso suolo sono un salto suborbitale, che qui non viene calcolato.",
 	"travel_beyond_horizon": "I due estremi sono l'uno oltre l'orizzonte degli eventi cosmologico dell'altro: l'espansione dell'universo li allontana così in fretta che nulla che parta ora dall'uno, nemmeno la luce, raggiungerà mai l'altro.",
-	"travel_receding": "Questo viaggio esce dal Gruppo Locale. Oltre, l'espansione dell'universo allontana i luoghi durante il viaggio, e questo pianificatore tiene fermo lo spazio, quindi non indica alcuna rotta.",
+	"travel_receding": "Questo viaggio esce dal suo gruppo di galassie. Tra un gruppo e l'altro, l'espansione dell'universo allontana i luoghi durante il viaggio, cosa che questo pianificatore non modella.",
 	"travel_not_modelled": "Non modellato",
 	"travel_on_arrival": "All'arrivo",
 	"travel_launch_pad": "Rampa di lancio",

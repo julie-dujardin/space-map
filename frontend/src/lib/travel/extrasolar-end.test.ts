@@ -3,6 +3,9 @@ import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/expor
 import {
 	EXTENDED_SLUG,
 	ExtrasolarLookup,
+	GALAXY_GROUP_SLUG,
+	POPULATION_SLUG,
+	REDSHIFT_SLUG,
 	extrasolarLookup,
 	type ExtrasolarRecord,
 	type StarRadius
@@ -47,6 +50,7 @@ import { tucanaeRecord, virgoRecord } from '#lib/fetch/extrasolar/__fixtures__/p
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import type { PositionedBody } from '#lib/types/objects.ts';
 import {
+	boundGroupOf,
 	extrasolarEndAtRest,
 	extrasolarEndOf,
 	extrasolarTravelBody,
@@ -328,6 +332,93 @@ describe('a star end', () => {
 			}).map((c) => c.kind);
 			expect(kinds).toEqual(['rendezvous', 'flyby']);
 		});
+	});
+});
+
+describe('what gravity holds an end in', () => {
+	const MILKY_WAY = 10;
+
+	/** A record of `cls` in home table `home` whose `parent` is `parent`. */
+	function record(
+		id: number,
+		cls: string,
+		parent: number | null,
+		home = GALAXY_GROUP_SLUG
+	): ExtrasolarRecord {
+		const virgo = virgoRecord();
+		return { ...virgo, id, home, metadata: { ...virgo.metadata, id, class: cls, parent } };
+	}
+
+	/** The lookup holds `records`, by ID, and the Milky Way holds the Sun. */
+	function holding(...records: ExtrasolarRecord[]) {
+		const byId = new Map(records.map((r) => [r.id, r]));
+		vi.spyOn(extrasolarLookup, 'homeGalaxy').mockResolvedValue(MILKY_WAY);
+		vi.spyOn(extrasolarLookup, 'live').mockImplementation(async (id) => {
+			const found = byId.get(Number(id));
+			return found ? { kind: 'live', record: found } : { kind: 'missing', reason: 'no-row' };
+		});
+	}
+
+	it('is the place itself, for a group or a cluster', async () => {
+		holding();
+		expect(await boundGroupOf(record(6, 'galaxy cluster', null))).toBe(6);
+		expect(await boundGroupOf(record(6, 'galaxy group', 7))).toBe(6);
+	});
+
+	it('is the first group or cluster up the tree', async () => {
+		holding(
+			record(2, 'galaxy', 3, REDSHIFT_SLUG),
+			record(3, 'galaxy group', 4),
+			record(4, 'supercluster', null)
+		);
+		// A star cluster of a satellite galaxy of a group's galaxy.
+		expect(await boundGroupOf(record(1, 'globular cluster', 2, POPULATION_SLUG))).toBe(3);
+	});
+
+	it("is the Sun's galaxy's group for the solar system and a star with no parent", async () => {
+		holding(record(MILKY_WAY, 'galaxy', 3, REDSHIFT_SLUG), record(3, 'galaxy group', null));
+		expect(await boundGroupOf(null)).toBe(3);
+		expect(await boundGroupOf(pointSourceRecord([]))).toBe(3);
+	});
+
+	it('climbs from the root of a star system, which holds its parent', async () => {
+		holding(
+			record(20, 'binary star', 2, POPULATION_SLUG),
+			record(2, 'galaxy', 3, REDSHIFT_SLUG),
+			record(3, 'galaxy group', null)
+		);
+		const star = pointSourceRecord([]);
+		const inSystem = { ...star, metadata: { ...star.metadata, parent: null, system: 20 } };
+		expect(await boundGroupOf(inSystem)).toBe(3);
+	});
+
+	it("is the Sun's galaxy's group for a star cluster with no parent", async () => {
+		holding(record(MILKY_WAY, 'galaxy', 3, REDSHIFT_SLUG), record(3, 'galaxy group', null));
+		expect(await boundGroupOf(record(1, 'open cluster', null, POPULATION_SLUG))).toBe(3);
+	});
+
+	it('is the outermost galaxy where no group holds it', async () => {
+		holding(
+			record(2, 'galaxy', 4, REDSHIFT_SLUG),
+			record(4, 'supercluster', null),
+			record(5, 'galaxy association', null)
+		);
+		// A satellite of a galaxy in a supercluster.
+		expect(await boundGroupOf(record(1, 'galaxy', 2, REDSHIFT_SLUG))).toBe(2);
+		expect(await boundGroupOf(record(1, 'galaxy', 5, REDSHIFT_SLUG))).toBe(1);
+		expect(await boundGroupOf(record(1, 'galaxy', null, REDSHIFT_SLUG))).toBe(1);
+	});
+
+	it('is none for a supercluster or an association', async () => {
+		holding();
+		expect(await boundGroupOf(record(4, 'supercluster', null))).toBeNull();
+		expect(await boundGroupOf(record(5, 'galaxy association', null))).toBeNull();
+	});
+
+	it('is unknown when a place on the way is missing or loops', async () => {
+		holding(record(2, 'galaxy', 2, REDSHIFT_SLUG));
+		expect(await boundGroupOf(record(1, 'galaxy', 9, REDSHIFT_SLUG))).toBeUndefined();
+		expect(await boundGroupOf(record(1, 'galaxy', 2, REDSHIFT_SLUG))).toBeUndefined();
 	});
 });
 

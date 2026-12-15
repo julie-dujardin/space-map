@@ -161,6 +161,8 @@
 		ends: Record<TripRole, EndProps>;
 		/** The two ends and their chains up to the Sun, for resolving primaries. */
 		bodiesById: Map<string, BodyData>;
+		/** What gravity holds the solar system in, as `ExtrasolarEnd.group`. */
+		sunGroup: number | null | undefined;
 		/** Now, on the app's clock, as a Julian Date. */
 		nowJd: number;
 		/** The trip's terms as the URL has them — what the panel opens on, and what
@@ -217,6 +219,7 @@
 		isMobile = false,
 		ends,
 		bodiesById,
+		sunGroup,
 		nowJd,
 		trip,
 		viewFrame,
@@ -379,7 +382,15 @@
 	let reach = $derived.by(() => {
 		if (!interstellar) return 'bound';
 		const at = (role: TripRole) => ends[role].extrasolar?.star.positionKm ?? null;
-		return cosmicReach(at('origin'), at('target'));
+		const group = (role: TripRole) => {
+			const end = ends[role].extrasolar;
+			return end ? end.group : sunGroup;
+		};
+		// An end whose group did not load is not refused for it.
+		const [origin, target] = [group('origin'), group('target')];
+		const sameGroup =
+			origin === undefined || target === undefined || (origin !== null && origin === target);
+		return cosmicReach(at('origin'), at('target'), sameGroup);
 	});
 
 	// The route the picker judges each craft against. Between stars each craft

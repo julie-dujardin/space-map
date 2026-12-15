@@ -2745,7 +2745,7 @@
 	"travel_hazard_radiation_ship_past_model": "Jusqu'à {value} par jour de temps à bord. L'estimation du risque de cancer ne s'applique pas à cette dose.",
 	"travel_surface_hop": "Deux points sur le même sol forment un vol suborbital, que ceci ne chiffre pas.",
 	"travel_beyond_horizon": "Les deux extrémités sont au-delà de l'horizon des événements cosmologique l'une de l'autre : l'expansion de l'univers les éloigne si vite que rien ne partant maintenant de l'une, pas même la lumière, n'atteindra jamais l'autre.",
-	"travel_receding": "Ce voyage quitte le Groupe local. Au-delà, l'expansion de l'univers éloigne les lieux pendant le voyage, et ce planificateur tient l'espace immobile : il ne propose donc aucune trajectoire.",
+	"travel_receding": "Ce voyage quitte son groupe de galaxies. Entre les groupes, l'expansion de l'univers éloigne les lieux pendant le voyage, ce que ce planificateur ne modélise pas.",
 	"travel_not_modelled": "Non modélisé",
 	"travel_on_arrival": "À l'arrivée",
 	"travel_launch_pad": "Pas de tir",

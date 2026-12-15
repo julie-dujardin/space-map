@@ -3003,7 +3003,7 @@
 	"travel_hazard_radiation_ship_past_model": "Up to {value} per day of ship time. The cancer risk estimate does not hold at this dose.",
 	"travel_surface_hop": "Two points on the same ground is a suborbital hop, which this does not price.",
 	"travel_beyond_horizon": "The two ends are beyond each other's cosmic event horizon: the expansion of the universe carries them apart so fast that nothing leaving one now, not even light, ever reaches the other.",
-	"travel_receding": "This trip leaves the Local Group. Beyond it, the expansion of the universe carries places apart during the trip, and this planner holds space still, so it gives no route.",
+	"travel_receding": "This trip leaves its group of galaxies. Between groups, the expansion of the universe carries places apart during the trip, which this planner doesn't model.",
 	"travel_not_modelled": "Not modelled",
 	"travel_on_arrival": "On arrival",
 	"travel_launch_pad": "Launch pad",

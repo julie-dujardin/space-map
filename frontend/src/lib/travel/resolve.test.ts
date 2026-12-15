@@ -43,6 +43,7 @@ const away = new Map<string, BodyData>();
 const fetched: string[] = [];
 
 vi.mock('./extrasolar-end', () => ({
+	boundGroupOf: () => Promise.resolve(undefined),
 	resolveExtrasolarEnd: (id: string) => {
 		fetched.push(id);
 		const body = away.get(id);

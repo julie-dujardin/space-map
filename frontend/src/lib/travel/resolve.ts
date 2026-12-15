@@ -23,6 +23,9 @@ export interface TripBodies {
 	bodies: Map<string, BodyData>;
 	/** The ends outside the solar system, by the id they were asked by. */
 	extrasolar: Map<string, ExtrasolarEnd>;
+	/** What gravity holds the solar system in, as `ExtrasolarEnd.group`.
+	 *  Undefined when no end is outside the solar system. */
+	sunGroup: number | null | undefined;
 }
 
 /** Bundle-derived rows, kept for the session: the catalogue does not change
@@ -67,6 +70,7 @@ export async function resolveTripBodies(
 	// The Δv map also walks trips and never has an end outside the solar system,
 	// so its page does not load this module.
 	const outside = ids.some(isExtrasolarObjectId) ? await import('./extrasolar-end') : null;
+	const sunGroup = outside?.boundGroupOf(null);
 	await Promise.all(
 		ids.map(async (id) => {
 			if (!outside || !isExtrasolarObjectId(id)) return walk(id, resident, bodies);
@@ -76,7 +80,7 @@ export async function resolveTripBodies(
 			extrasolar.set(id, end);
 		})
 	);
-	return { bodies, extrasolar };
+	return { bodies, extrasolar, sunGroup: await sunGroup };
 }
 
 async function walk(

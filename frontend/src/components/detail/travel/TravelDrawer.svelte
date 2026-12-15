@@ -150,6 +150,7 @@
 	let tripBodies = $state(new Map<string, BodyData>());
 	/** The ends outside the solar system, by id. */
 	let extrasolarEnds = $state.raw(new Map<string, ExtrasolarEnd>());
+	let sunGroup = $state<number | null | undefined>(undefined);
 	let resolving = $state(true);
 
 	// What the scene already holds, as a row the kernel can use. A probe's chunk
@@ -253,7 +254,8 @@
 			// Untracked: `residentBody` reads the scene synchronously, which moves.
 			// Without this the effect depends on every body it looked up and re-runs
 			// forever as they change; the ids above are the whole real dependency.
-			const { bodies, extrasolar } = await untrack(() => resolveTripBodies(ids, residentBody));
+			const found = await untrack(() => resolveTripBodies(ids, residentBody));
+			const { bodies, extrasolar } = found;
 			if (cancelled || followEnds(extrasolar)) return;
 			// A later pass keeps a body that it cannot find. The scene's index is
 			// empty for a moment while it rebuilds, and a lost end stops the panel.
@@ -265,6 +267,7 @@
 			}
 			tripBodies = bodies;
 			extrasolarEnds = extrasolar;
+			sunGroup = found.sunGroup;
 			resolving = false;
 		})();
 		return () => {
@@ -692,6 +695,7 @@
 		{#if origin || fromId === null || resolvedOnce}
 			<TravelPanel
 				{isMobile}
+				{sunGroup}
 				ends={{
 					origin: {
 						body: origin,

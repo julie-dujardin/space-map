@@ -32,6 +32,8 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { planetCatalogue, type Planet } from '#lib/fetch/extrasolar/planets.ts';
 import { loadSystemNodes, systemRoot, type SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { isGalaxyGroup } from '#lib/fetch/extrasolar/groups.ts';
 import {
 	GM_SUN_KM3_S2,
 	type SystemEnd,
@@ -119,6 +121,9 @@ export interface ExtrasolarEnd {
 	star: ExtrasolarStar;
 	/** Null for a star. */
 	planet: ExtrasolarPlanet | null;
+	/** What gravity holds the end in, as `boundGroupOf` gives it. Undefined
+	 *  until `readEnd` reads it. */
+	group: number | null | undefined;
 }
 
 /** IAU 2015 nominal values, km³/s² and km. */
@@ -231,7 +236,8 @@ function starEnd(body: PositionedBody, star: StarAnchor): ExtrasolarEnd | null {
 			radiusKm: star.radiusKm,
 			class: star.record.metadata.class
 		},
-		planet: null
+		planet: null,
+		group: undefined
 	};
 }
 
@@ -270,7 +276,8 @@ function planetEnd(
 				planet.class === 'planet' &&
 				size !== null &&
 				size.radiusKm <= ROCKY_RADIUS_EARTH * EARTH_RADIUS_KM
-		}
+		},
+		group: undefined
 	};
 }
 
@@ -387,6 +394,47 @@ async function onItsOrbits(
 	}
 }
 
+/** Gravity holds a group or a cluster of galaxies together; the superclusters
+ *  and associations above them recede. */
+const BOUND_CLASSES = new Set(['galaxy group', 'galaxy cluster']);
+
+/** How many places up the tree to walk before calling it a cycle. */
+const MAX_HOPS = 8;
+
+/**
+ * What gravity holds a record in: the first group or cluster of galaxies up
+ * its `parent`s, the record itself included, else the outermost galaxy on the
+ * way. A star of a system climbs from its root, which holds the `parent`. A
+ * parentless object that is no galaxy and no group, as most stars, is in the
+ * Sun's galaxy, and so is the solar system: a null `record`. Null for none,
+ * as at a supercluster; undefined when a place on the way does not load.
+ */
+export async function boundGroupOf(
+	record: ExtrasolarRecord | null
+): Promise<number | null | undefined> {
+	try {
+		let at = record;
+		let galaxy: number | null = null;
+		for (let hop = 0; hop < MAX_HOPS; hop++) {
+			if (at?.metadata.class && BOUND_CLASSES.has(at.metadata.class)) return at.id;
+			if (at && isGalaxy(at)) galaxy = at.id;
+			const root = at && systemRoot(at);
+			let up = at === null ? null : (at.metadata.parent ?? (root !== at.id ? root : null));
+			if (up === null) {
+				if (galaxy !== null || (at && isGalaxyGroup(at))) return galaxy;
+				up = await extrasolarLookup.homeGalaxy();
+			}
+			if (up === null || up === at?.id) return undefined;
+			const found = await extrasolarLookup.live(up, { data: false });
+			if (found.kind !== 'live') return undefined;
+			at = found.record;
+		}
+	} catch (e) {
+		console.warn(`[travel] a place above ${record?.id ?? 'the Sun'} did not load:`, e);
+	}
+	return undefined;
+}
+
 /** The end that a scene id names, read from the extrasolar export, and the record
  *  of its star. The end of an alias is its live object, and the end of a star
  *  system is its primary star. Null when the export has no such object, when the
@@ -403,7 +451,8 @@ async function readEnd(
 			console.debug(`[travel] ${objectId} has no place in the extrasolar export.`);
 			return null;
 		}
-		return { end, record: (host ?? body)?.extrasolar?.record };
+		const record = (host ?? body)?.extrasolar?.record;
+		return { end: { ...end, group: record ? await boundGroupOf(record) : undefined }, record };
 	} catch (e) {
 		console.warn(`[travel] could not read ${objectId} from the extrasolar export:`, e);
 		return null;
