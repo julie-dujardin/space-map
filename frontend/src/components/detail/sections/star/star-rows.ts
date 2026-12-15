@@ -309,7 +309,7 @@ export function starLinks(record: ExtrasolarRecord): { href: string; label: stri
 		})
 	];
 	const name = names.find((n) => !!n);
-	const links = name
+	const links: { href: string; label: string }[] = name
 		? [{ href: SIMBAD + encodeURIComponent(name), label: m.source_simbad_name() }]
 		: [];
 	const pages = new Set<Page>();
