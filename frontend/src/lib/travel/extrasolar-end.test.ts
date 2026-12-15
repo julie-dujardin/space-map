@@ -232,21 +232,30 @@ describe('a star end', () => {
 		expect(extrasolarEndOf(makeStarBody(far, null))).toBeNull();
 	});
 
-	it('is no galaxy: its place is a point inside it, not an object to fly to', () => {
-		const galaxy = makeStarBody(galaxyRecord(), null);
-		expect(galaxy.extrasolar?.scene).not.toBeNull();
-		expect(extrasolarEndOf(galaxy)).toBeNull();
+	/** The end of a region: the point where the map places it, with no μ and no
+	 *  radius, so the kernel prices no orbit about it. */
+	function expectRegionEnd(place: ReturnType<typeof makeStarBody>) {
+		const end = extrasolarEndOf(place);
+		expect(end).not.toBeNull();
+		expect(end!.planet).toBeNull();
+		expect(end!.systemId).toBe(place.data.id);
+		expect(end!.star.positionKm).toEqual(sceneToEcliptic(place.extrasolar!.scene!));
+		expect(end!.star.muKm3S2).toBeNull();
+		expect(end!.star.radiusKm).toBeNull();
+		const travel = extrasolarTravelBody(end!)!;
+		expect(travel.mu).toBe(0);
+	}
+
+	it('is a galaxy: the point where the map places it', () => {
+		expectRegionEnd(makeStarBody(galaxyRecord(), null));
 	});
 
-	it('is no star cluster and no group of galaxies', () => {
-		for (const record of [tucanaeRecord(), virgoRecord()]) {
-			const place = makeStarBody(record, null);
-			expect(place.extrasolar?.scene).not.toBeNull();
-			expect(extrasolarEndOf(place)).toBeNull();
-		}
+	it('is a star cluster or a group of galaxies', () => {
+		for (const record of [tucanaeRecord(), virgoRecord()])
+			expectRegionEnd(makeStarBody(record, null));
 	});
 
-	it('is no nebula: its place is a point inside it, not an object to fly to', () => {
+	it('is a nebula: the point where the map places it', () => {
 		const galaxy = galaxyRecord();
 		const nebula = makeStarBody(
 			{
@@ -266,8 +275,7 @@ describe('a star end', () => {
 			},
 			null
 		);
-		expect(nebula.extrasolar?.scene).not.toBeNull();
-		expect(extrasolarEndOf(nebula)).toBeNull();
+		expectRegionEnd(nebula);
 	});
 
 	it('is met, passed or orbited at will between two systems', () => {

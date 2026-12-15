@@ -2592,6 +2592,8 @@
 	"travel_hazard_radiation_ship_detail": "按船上时间每天最多 {value}。终生癌症风险约增加 {risk}。",
 	"travel_hazard_radiation_ship_past_model": "按船上时间每天最多 {value}。在此剂量下，癌症风险估算不再适用。",
 	"travel_surface_hop": "同一地表上的两点之间属于亚轨道飞行，此处不作估算。",
+	"travel_beyond_horizon": "两端彼此位于对方的宇宙学事件视界之外：宇宙膨胀使它们分离得如此之快，以至于现在从一端出发的任何东西，即使是光，也永远无法到达另一端。",
+	"travel_receding": "此行程离开了本星系群。在其之外，宇宙膨胀会在旅途中让各处彼此远离，而本规划器假定空间静止，因此不给出路线。",
 	"travel_not_modelled": "未建模",
 	"travel_on_arrival": "抵达时",
 	"travel_launch_pad": "发射台",

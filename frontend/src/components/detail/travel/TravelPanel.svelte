@@ -16,6 +16,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import ArrowUpDownIcon from '@lucide/svelte/icons/arrow-up-down';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import MoveRightIcon from '@lucide/svelte/icons/move-right';
 	import type { BodyData } from '#lib/types/objects.ts';
 	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
@@ -83,6 +84,7 @@
 	} from '#lib/travel/extrasolar-end.ts';
 	import type { LaunchPad } from '#lib/travel/launch-pad.ts';
 	import { surfaceSiteAt } from '#lib/travel/surface-site.ts';
+	import { cosmicReach } from '#lib/travel/cosmic-reach.ts';
 	import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 	import {
 		choicePriceKms,
@@ -371,6 +373,14 @@
 	);
 	let frame = $derived(transferFrame(plan));
 	let interstellar = $derived(plan?.kind === 'interstellar');
+
+	/** What the expansion of the universe leaves of a trip between two systems.
+	 *  An end in the solar system has no star place. */
+	let reach = $derived.by(() => {
+		if (!interstellar) return 'bound';
+		const at = (role: TripRole) => ends[role].extrasolar?.star.positionKm ?? null;
+		return cosmicReach(at('origin'), at('target'));
+	});
 
 	// The route the picker judges each craft against. Between stars each craft
 	// flies a route of its own, so the chosen craft's route says nothing about
@@ -741,9 +751,11 @@
 					: 'same-place'
 				: plan.kind === 'blocked'
 					? plan.reason
-					: sizeless('origin') || sizeless('target')
-						? 'unknown-size'
-						: null
+					: reach !== 'bound'
+						? reach
+						: sizeless('origin') || sizeless('target')
+							? 'unknown-size'
+							: null
 	);
 
 	// A trip out to a body's own moon waits for nothing: the satellite comes round
@@ -1551,6 +1563,14 @@
 					<p class="text-muted-foreground text-xs">{m.travel_same_place()}</p>
 				{:else if panel.blocked === 'surface-hop'}
 					<p class="text-muted-foreground text-xs">{m.travel_surface_hop()}</p>
+					<!-- Not a gap in the data: the place is out of any flat-space price. -->
+				{:else if panel.blocked === 'receding' || panel.blocked === 'beyond-horizon'}
+					<p class="text-muted-foreground flex items-start gap-2 text-xs">
+						<TriangleAlertIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+						<span>
+							{panel.blocked === 'receding' ? m.travel_receding() : m.travel_beyond_horizon()}
+						</span>
+					</p>
 				{:else}
 					<p class="text-muted-foreground flex items-start gap-2 text-xs">
 						<CircleAlertIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />

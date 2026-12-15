@@ -2592,6 +2592,8 @@
 	"travel_hazard_radiation_ship_detail": "船内時間1日あたり最大 {value}。生涯発がんリスクが約{risk}上昇。",
 	"travel_hazard_radiation_ship_past_model": "船内時間1日あたり最大 {value}。この線量では発がんリスクの推定は成り立ちません。",
 	"travel_surface_hop": "同じ地表の2地点間は弾道飛行であり、ここでは計算しません。",
+	"travel_beyond_horizon": "両端は互いの宇宙論的事象の地平線の向こうにあります。宇宙の膨張が両者を非常に速く引き離すため、今一方を出発したものは、光でさえ、もう一方に決して届きません。",
+	"travel_receding": "この旅は局部銀河群の外に出ます。その先では宇宙の膨張が旅の間に場所どうしを引き離しますが、このプランナーは空間を静止したものとして扱うため、経路を示しません。",
 	"travel_not_modelled": "モデル化なし",
 	"travel_on_arrival": "到着時",
 	"travel_launch_pad": "発射台",

@@ -2772,6 +2772,8 @@
 	"travel_hazard_radiation_ship_detail": "Do {value} na dobę czasu pokładowego. Około {risk} dodatkowego ryzyka nowotworu w ciągu życia.",
 	"travel_hazard_radiation_ship_past_model": "Do {value} na dobę czasu pokładowego. Szacunek ryzyka nowotworu nie obowiązuje przy tej dawce.",
 	"travel_surface_hop": "Dwa punkty na tym samym gruncie to skok suborbitalny, którego to nie wycenia.",
+	"travel_beyond_horizon": "Oba końce leżą poza wzajemnym kosmologicznym horyzontem zdarzeń: ekspansja Wszechświata oddala je od siebie tak szybko, że nic, co wyruszy teraz z jednego, nawet światło, nigdy nie dotrze do drugiego.",
+	"travel_receding": "Ta podróż wychodzi poza Grupę Lokalną. Dalej ekspansja Wszechświata oddala od siebie miejsca w trakcie podróży, a ten planer traktuje przestrzeń jako nieruchomą, więc nie podaje trasy.",
 	"travel_not_modelled": "Nie modelowane",
 	"travel_on_arrival": "Po przybyciu",
 	"travel_launch_pad": "Stanowisko startowe",

@@ -1,7 +1,8 @@
 /**
  * A trip end outside the solar system: a star or a planet of the extrasolar
- * catalogue. A star system is not an end. A trip to a star system goes to its
- * primary star. An end is made from the bodies that the scene's own loaders
+ * catalogue, or a galaxy, a star cluster, a group of galaxies or a nebula,
+ * which is the point where the map places it. A star system is not an end. A
+ * trip to a star system goes to its primary star. An end is made from the bodies that the scene's own loaders
  * make (`loadStarBody`, `makePlanetBodies`), so the planner puts an end where
  * the map draws it.
  *
@@ -208,10 +209,16 @@ function muOf(mass: StarMass | null): number | null {
 	return mass && mass.solar * GM_SUN_KM3_S2;
 }
 
+/** A galaxy, a star cluster, a group or a nebula: a trip goes to the point
+ *  where the map places it. That point is inside it, and no mass of its own
+ *  sits there, so it has no μ and no radius: the kernel prices no orbit about it. */
+function isRegion(record: ExtrasolarRecord): boolean {
+	return isPlace(record) || isNebula(record);
+}
+
 function starEnd(body: PositionedBody, star: StarAnchor): ExtrasolarEnd | null {
-	// A galaxy, a star cluster, a group or a nebula is no object to fly to: its
-	// place is a point inside it.
-	if (!star.scene || isPlace(star.record) || isNebula(star.record)) return null;
+	if (!star.scene) return null;
+	const region = isRegion(star.record);
 	return {
 		body: body.data,
 		systemId: systemOf(body.data.id),
@@ -220,7 +227,7 @@ function starEnd(body: PositionedBody, star: StarAnchor): ExtrasolarEnd | null {
 			positionKm: sceneToEcliptic(star.scene),
 			orbits: [],
 			fixedId: body.data.id,
-			muKm3S2: muOf(starMass(homeRow(star.record))),
+			muKm3S2: region ? null : muOf(starMass(homeRow(star.record))),
 			radiusKm: star.radiusKm,
 			class: star.record.metadata.class
 		},
@@ -406,7 +413,8 @@ async function readEnd(
 /** The end that a scene id names, with its star on the orbits the map draws. */
 export async function resolveExtrasolarEnd(objectId: string): Promise<ExtrasolarEnd | null> {
 	const found = await readEnd(objectId);
-	if (!found?.record) return found?.end ?? null;
+	// A system row would give a region the mass of a pair it lists.
+	if (!found?.record || isRegion(found.record)) return found?.end ?? null;
 	return { ...found.end, star: await onItsOrbits(found.end.star, found.record) };
 }
 

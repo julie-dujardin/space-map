@@ -2744,6 +2744,8 @@
 	"travel_hazard_radiation_ship_detail": "Hasta {value} por día de tiempo a bordo. Alrededor de {risk} de riesgo de cáncer adicional de por vida.",
 	"travel_hazard_radiation_ship_past_model": "Hasta {value} por día de tiempo a bordo. La estimación del riesgo de cáncer no es válida con esta dosis.",
 	"travel_surface_hop": "Dos puntos sobre el mismo suelo son un salto suborbital, que aquí no se calcula.",
+	"travel_beyond_horizon": "Los dos extremos están más allá del horizonte de sucesos cosmológico el uno del otro: la expansión del universo los separa tan deprisa que nada que salga ahora de uno, ni siquiera la luz, llegará jamás al otro.",
+	"travel_receding": "Este viaje sale del Grupo Local. Más allá, la expansión del universo separa los lugares durante el viaje, y este planificador mantiene el espacio quieto, así que no ofrece ninguna ruta.",
 	"travel_not_modelled": "No modelado",
 	"travel_on_arrival": "A la llegada",
 	"travel_launch_pad": "Plataforma de lanzamiento",

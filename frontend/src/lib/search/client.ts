@@ -362,23 +362,21 @@ export async function search(
  */
 const NOT_EXTRASOLAR = `(object.type NOT IN ["star", "pulsar", "binary_pulsar", "magnetar", "white_dwarf", "brown_dwarf", "binary_star", "multiple_star", "black_hole", "galaxy", "star_cluster", "galaxy_group", "nebula"] OR object.id = "${SUN_ID}")`;
 
-/** A galaxy, a star cluster, a group of galaxies or a nebula is no end of a trip. */
-const NOT_PLACE = 'object.type NOT IN ["galaxy", "star_cluster", "galaxy_group", "nebula"]';
-
 /**
  * Everywhere a trip can start or end, for the planner's endpoint pickers.
  *
  * Collections are left out, because a trip cannot leave from one or go to
- * one. Pads stay, because a trip can leave from one. The stars, star systems and planets
- * of the extrasolar catalogue are trip ends only where the host serves the
- * extrasolar export.
+ * one. Pads stay, because a trip can leave from one. The stars, star systems,
+ * planets, galaxies, star clusters, groups of galaxies and nebulae of the
+ * extrasolar catalogue are trip ends only where the host serves the extrasolar
+ * export.
  */
 export async function searchEndpoints(
 	query: string,
 	locale: string,
 	limit: number = 8
 ): Promise<EndpointHit[]> {
-	const filter = `kind != "group" AND ${NOT_PLACE}`;
+	const filter = 'kind != "group"';
 	const hits = await searchServed(query, locale, limit, filter, 'kind != "planet"');
 	return hits as EndpointHit[];
 }
