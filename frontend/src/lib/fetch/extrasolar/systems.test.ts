@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from './container';
-import { ExtrasolarLookup, type ExtrasolarRecord, type LookupSource } from './lookup';
+import { ExtrasolarLookup, SYSTEM_SLUG, type ExtrasolarRecord, type LookupSource } from './lookup';
 import { HAS_EXPORT, diskSource, own } from './__fixtures__/export';
-import { resolvedSystemRecord, tableRow, valueColumns } from './__fixtures__/record';
+import {
+	pointSourceRecord,
+	resolvedSystemRecord,
+	systemRow,
+	tableRow,
+	valueColumns
+} from './__fixtures__/record';
 import { COMPANION, PULSAR, binaryPulsarPoint, heldRecord } from './__fixtures__/binary-pulsar';
 import { BINARY, HELD, SECOND, STAR, SYSTEM, syntheticExport } from './__fixtures__/synthetic';
 import { heldValues, systemNodeOf } from './__fixtures__/system-node';
 import {
 	citations,
+	isStarSystem,
 	loadSystemNodes,
 	measuresPoint,
 	pointOf,
@@ -244,6 +251,29 @@ describe('citations', () => {
 	it('reads none from an export without the column', () => {
 		const binary = tableRow('x-ray-binary', 8, valueColumns({ spin_period: 1.2 }));
 		expect(citations(binary, 'spin_period_reference')).toEqual([]);
+	});
+});
+
+describe('isStarSystem', () => {
+	function point(cls: string, system: boolean): ExtrasolarRecord {
+		const record = pointSourceRecord([]);
+		const rows = new Map(record.rows);
+		if (system) rows.set(SYSTEM_SLUG, systemRow(null));
+		return { ...record, metadata: { ...record.metadata, class: cls }, rows };
+	}
+
+	it('takes a binary or multiple star', () => {
+		expect(isStarSystem(point('binary star', false))).toBe(true);
+		expect(isStarSystem(resolvedSystemRecord(5, null))).toBe(true);
+	});
+
+	it('takes an X-ray binary with a System row, as the export does', () => {
+		expect(isStarSystem(point('X-ray binary', true))).toBe(true);
+	});
+
+	it('leaves out an X-ray binary with no System row, and a star', () => {
+		expect(isStarSystem(point('X-ray binary', false))).toBe(false);
+		expect(isStarSystem(point('star', true))).toBe(false);
 	});
 });
 

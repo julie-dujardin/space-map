@@ -26,9 +26,10 @@
  */
 
 import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
-import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { extrasolarObjectId, tableOf } from '#lib/fetch/extrasolar/ids.ts';
 import {
 	GALAXY_GROUP_SLUG,
+	ULX_SLUG,
 	extrasolarLookup,
 	homeRow,
 	isPlace,
@@ -125,15 +126,21 @@ export const PLACE_MEMBERS = EXTRASOLAR_KEPT / 2;
 /** The rows of the system of `root` and the pairs in them. A galaxy, a
  *  cluster or a group is a system of its members, with no pairs. The galaxy
  *  of the Sun draws no members. The view is inside it, and its clusters draw
- *  already. The rows come from `lookup`: the page's by default. */
+ *  already. A ULX candidate has no light, so it is not a drawn member. The
+ *  rows come from `lookup`: the page's by default. */
 export async function loadStarSystem(
 	root: number,
-	lookup: Pick<ExtrasolarLookup, 'lookup' | 'live' | 'homeGalaxy'> = extrasolarLookup
+	lookup: Pick<
+		ExtrasolarLookup,
+		'lookup' | 'live' | 'homeGalaxy' | 'tableNumber'
+	> = extrasolarLookup
 ): Promise<StarSystemPlan> {
 	const found = await lookup.lookup(root);
 	if (found.kind === 'live' && isPlace(found.record)) {
-		const home = (await lookup.homeGalaxy()) === root;
-		return placePlan(found.record, home ? [] : memberIds(found.record).slice(0, PLACE_MEMBERS));
+		if ((await lookup.homeGalaxy()) === root) return placePlan(found.record, []);
+		const ulx = await lookup.tableNumber(ULX_SLUG);
+		const lit = memberIds(found.record).filter((id) => tableOf(id) !== ulx);
+		return placePlan(found.record, lit.slice(0, PLACE_MEMBERS));
 	}
 	const rows = await loadSystemNodes(root, lookup);
 	const nodes = new Map(rows.map((node) => [node.id, node]));

@@ -15,6 +15,8 @@ import {
 	type StarRadius,
 	type StarRadiusSource,
 	type TableRow,
+	ULX_SLUG,
+	X_RAY_BINARY_SLUG,
 	X_RAY_BINARY_SOURCES
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
@@ -73,11 +75,16 @@ import { ROUGH_TIER } from '#lib/fetch/extrasolar/interior.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { chooseMetallicity, type MetallicityQuantity } from './metallicity';
 import {
+	ULX_DESIGNATIONS,
 	centralHoleRow,
 	centralHoleSections,
 	centralHoleStats,
 	pulsarRows,
-	whiteDwarfRows
+	ulxCandidateRow,
+	ulxSections,
+	ulxStats,
+	whiteDwarfRows,
+	withUlxSections
 } from './compact-rows';
 import type { EntityRef, InteriorBlock, Temperatures } from '#lib/fetch/objects/object-data.ts';
 import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
@@ -231,8 +238,9 @@ const JOINED_IDS: [column: string, label: () => string, simbad: string | null][]
  *  the galaxy list and the claim that keeps the ID of a system, a held star or
  *  a galaxy's central black hole are internal keys. A literature key, the
  *  other planet catalogues' keys, the claim of an X-ray binary that Gaia does
- *  not see and the key of a white dwarf in its catalogue repeat another id or
- *  the name of the star. */
+ *  not see, the key of a white dwarf in its catalogue and Walton's id of a ULX
+ *  repeat another id or the name of the star. The ULX row gives the ids of the
+ *  three X-ray catalogues. */
 const HIDDEN_CATALOGUES = new Set([
 	'simbad/oid',
 	'literature/star',
@@ -250,6 +258,9 @@ const HIDDEN_CATALOGUES = new Set([
 	'star-system/fortin-hmxb',
 	'star-system/watchdog',
 	'star-system/blackcat',
+	'star-system/xrb-papers',
+	'xrb-papers/2026',
+	'walton-2022-ulx/2022',
 	'gentile-fusillo/2021',
 	'obrien/2024',
 	'desi-white-dwarfs/dr1'
@@ -289,6 +300,7 @@ function crossIdRow(x: CrossId): StarRowEntry | null {
 /** Catalogue identifiers shown with the object's other links. */
 export function starIdentifiers(record: ExtrasolarRecord): StarRowEntry[] {
 	const ps = pointSource(record);
+	const ulx = record.rows.get(ULX_SLUG);
 	return rows([
 		...record.metadata.crossIds
 			.filter((x) => !LINKED_CATALOGUES.has(x.catalogue))
@@ -297,7 +309,8 @@ export function starIdentifiers(record: ExtrasolarRecord): StarRowEntry[] {
 		...JOINED_IDS.map(([column, label]) =>
 			row(label(), ps?.text(column)?.replace(SIMBAD_TYPE_PREFIX, ''))
 		),
-		row(m.star_xid_spicy(), ps?.number('spicy_id')?.toString())
+		row(m.star_xid_spicy(), ps?.number('spicy_id')?.toString()),
+		...ULX_DESIGNATIONS.map(([column, label]) => row(label(), ulx?.text(column)))
 	]);
 }
 
@@ -940,6 +953,8 @@ export function massStat(mass: number): Stat {
 export function starStats(record: ExtrasolarRecord): Stat[][] {
 	const hole = centralHoleRow(record);
 	if (hole) return centralHoleStats(hole);
+	const ulx = ulxCandidateRow(record);
+	if (ulx) return ulxStats(ulx);
 	const ps = placingRow(record);
 	if (!ps) return [];
 	const out: (Stat | null)[] = [];
@@ -977,38 +992,50 @@ export type StarStructureRows = Pick<StarStructure, 'interior' | 'block'>;
 
 /** The sections of rows, in panel order; an empty section is left out, but
  *  not one that links to the Structure tab. A galaxy's central black hole has
- *  the sections of its Black-hole mass row. The point of a `node` holds
- *  several stars, so it gives only what is true of the point: the fits of its
- *  row assume one star. `structure` adds the centre of the star and the link
- *  to its Structure tab. */
+ *  the sections of its Black-hole mass row, a ULX candidate those of its ULX
+ *  row, and another object that Walton et al. list adds the X-ray values of
+ *  its ULX row. The point of a `node` holds several stars, so it gives only
+ *  what is true of the point: the fits of its row assume one star.
+ *  `structure` adds the centre of the star and the link to its Structure
+ *  tab. */
 export function starSections(
 	record: ExtrasolarRecord,
 	{ node, structure }: { node?: SystemNode; structure?: StarStructureRows | null } = {}
 ): StarSection[] {
 	const hole = centralHoleRow(record);
 	if (hole) return centralHoleSections(record, hole);
+	const ulx = ulxCandidateRow(record);
+	if (ulx) return ulxSections(record, ulx);
 	const ps = pointSource(record);
 	const pulsar = pulsarSections(record);
-	if (!ps) {
+	let sections: StarSection[];
+	if (ps) {
+		sections = pointSourceSections(
+			ps,
+			record.metadata.radius,
+			astrometricOrbit(record),
+			spectralType(record.metadata.spectralType),
+			units(),
+			!node,
+			structure ?? null,
+			{ pulsar, whiteDwarf: whiteDwarfRows(record) }
+		).filter((section) => section.rows.length > 0 || section.temperature || section.structure);
+	} else {
 		const timing = placingRow(record);
 		const position = timing && positionSection(timing, null, units(), true);
-		return [...pulsar, ...(position ? [position] : [])].filter((s) => s.rows.length > 0);
+		sections = [...pulsar, ...(position ? [position] : [])].filter((s) => s.rows.length > 0);
 	}
-	return pointSourceSections(
-		ps,
-		record.metadata.radius,
-		astrometricOrbit(record),
-		spectralType(record.metadata.spectralType),
-		units(),
-		!node,
-		structure ?? null,
-		{ pulsar, whiteDwarf: whiteDwarfRows(record) }
-	).filter((section) => section.rows.length > 0 || section.temperature || section.structure);
+	// `systemSections` adds a node's once its orbit is in.
+	return node ? sections : withUlxSections(record, sections);
 }
 
-/** The sections of a pulsar's timing and of its binary orbit. */
+/** The sections of a pulsar's timing and of its binary orbit, or of the spin
+ *  of the pulsar of an X-ray binary. */
 function pulsarSections(record: ExtrasolarRecord): StarSection[] {
-	const { timing, orbit } = pulsarRows(record.rows.get(PULSAR_TIMING_SLUG) ?? null);
+	const { timing, orbit } = pulsarRows(
+		record.rows.get(PULSAR_TIMING_SLUG) ?? null,
+		record.rows.get(X_RAY_BINARY_SLUG) ?? null
+	);
 	return [
 		{ key: 'timing', title: m.exoplanet_method_pulsar_timing(), rows: timing },
 		{ key: 'binary', title: m.orbit(), rows: orbit }

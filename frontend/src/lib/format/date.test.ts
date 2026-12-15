@@ -81,6 +81,25 @@ describe('formatJulianDate', () => {
 		expect(result).toContain('44');
 		expect(result).toContain('BC');
 	});
+
+	it("gives the date at UTC, whatever the reader's zone", async () => {
+		// M101 ULX-1's first detection, MJD 51629.0278: 2000-03-26 00:40 UTC, the
+		// evening before in New York. Fresh modules, as formats cache their zone.
+		vi.stubEnv('TZ', 'America/New_York');
+		vi.resetModules();
+		try {
+			const date = await import('./date');
+			expect(date.formatJulianDate(51629.0278 + 2_400_000.5)).toBe('Mar 26, 2000');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it('gives the UTC time to the minute when asked', () => {
+		const value = formatJulianDate(2453639.119, true);
+		expect(value.replace(/\s/g, ' ')).toBe('Sep 25, 2005 2:51 PM UTC');
+		expect(value.split(' ')).toHaveLength(2);
+	});
 });
 
 describe('formatIsoDateShort', () => {

@@ -12,7 +12,7 @@ import {
 	PULSAR_TIMING_SLUG,
 	SYSTEM_SLUG,
 	WHITE_DWARF_FIT_SLUG,
-	withTimingDistance,
+	withDistanceGroup,
 	type ExtrasolarRecord,
 	type TableRow
 } from '../lookup';
@@ -175,7 +175,7 @@ export function binaryPulsarPoint(): ExtrasolarRecord {
 			class: 'binary star',
 			classSource: 'star-systems'
 		},
-		rows: withTimingDistance(
+		rows: withDistanceGroup(
 			new Map([
 				[POINT_SOURCE_SLUG, base.rows.get(POINT_SOURCE_SLUG)!],
 				[SYSTEM_SLUG, pointSystemRow()],

@@ -10,7 +10,7 @@ import {
 	homeRow,
 	starDistance,
 	systemPrimary,
-	withTimingDistance,
+	withDistanceGroup,
 	type LookupSource,
 	type TableRow
 } from './lookup';
@@ -30,7 +30,7 @@ import {
 	type ObjectColumn
 } from './__fixtures__/synthetic';
 import { HAS_EXPORT, diskSource, own } from './__fixtures__/export';
-import { pointSourceRecord } from './__fixtures__/record';
+import { pointSourceRecord, tableRow } from './__fixtures__/record';
 import type { ColumnSpec } from './__fixtures__/writer';
 
 // In level-0 pixel 0, the one tile of each synthetic table.
@@ -560,7 +560,7 @@ describe("a star's distance, by the render tree's rule", () => {
 
 describe("a pulsar's Point source row with no distance group", () => {
 	const rows = (ps: TableRow, timing = timingRow()) =>
-		withTimingDistance(
+		withDistanceGroup(
 			new Map([
 				['point-source', ps],
 				['pulsar-timing', timing]
@@ -587,5 +587,49 @@ describe("a pulsar's Point source row with no distance group", () => {
 		expect(placed(rows(own))).toEqual([80, 'literature', null]);
 		const none = rows(pointSourceRow({ ra: 1 }), timingRow({ distance: Number.NaN }));
 		expect(starDistance(none.get('point-source')!, null)).toBeNull();
+	});
+});
+
+describe("an X-ray binary's Point source row with no distance group", () => {
+	const binary = (adopted: number | null, error: number | null = 15_700) =>
+		tableRow('x-ray-binary', 9, [
+			{ name: 'adopted_distance', type: 'float64', values: [adopted] },
+			{ name: 'adopted_distance_error', type: 'float64', values: [error] },
+			{ name: 'adopted_method', type: 'dict', values: ['galaxy'] },
+			{ name: 'x_ray_binary_source', type: 'dict', values: ['xrb-papers'] }
+		]);
+	const point = (ps: TableRow, xrb: TableRow, timing?: TableRow) =>
+		withDistanceGroup(
+			new Map([
+				['point-source', ps],
+				['x-ray-binary', xrb],
+				...(timing ? [['pulsar-timing', timing] as const] : [])
+			])
+		).get('point-source')!;
+
+	it("reads its X-ray binary row's adopted distance, as `placement.xray_distances` does", () => {
+		const ps = point(pointSourceRow({ ra: 23.5 }), binary(852_526));
+		expect(starDistance(ps, null)).toMatchObject({
+			from: 'group',
+			pc: 852_526,
+			lower: 852_526 - 15_700,
+			upper: 852_526 + 15_700,
+			source: 'xrb-papers'
+		});
+		expect(ps.text('distance_method')).toBe('galaxy');
+		expect(ps.number('ra')).toBe(23.5);
+	});
+
+	it('has no bounds where the adopted distance has no error', () => {
+		const ps = point(pointSourceRow({ ra: 23.5 }), binary(852_526, null));
+		expect(starDistance(ps, null)).toMatchObject({ pc: 852_526, lower: null, upper: null });
+	});
+
+	it("keeps its own group, a timing row's first, and none with no adopted distance", () => {
+		const own = point(pointSourceRow({ distance: 80, distance_source: 'literature' }), binary(1));
+		expect(starDistance(own, null)).toMatchObject({ pc: 80, source: 'literature' });
+		const timed = point(pointSourceRow({ ra: 1 }), binary(852_526), timingRow());
+		expect(starDistance(timed, null)).toMatchObject({ pc: 1500, source: 'atnf-psrcat' });
+		expect(starDistance(point(pointSourceRow({ ra: 1 }), binary(null)), null)).toBeNull();
 	});
 });

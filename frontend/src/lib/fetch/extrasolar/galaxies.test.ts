@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from './container';
-import { catalogueCounts, centralHoleId, galaxyRow, isGalaxy } from './galaxies';
+import {
+	catalogueCounts,
+	centralHoleId,
+	galaxyRow,
+	hostDistance,
+	hostGalaxy,
+	isGalaxy,
+	xRayCandidates,
+	xRayMembers
+} from './galaxies';
 import { ExtrasolarLookup, hasDistance, homeRow, starDistance, type LookupSource } from './lookup';
 import { own } from './__fixtures__/export';
 import {
@@ -11,7 +20,7 @@ import {
 	galaxyExport,
 	galaxyRecord
 } from './__fixtures__/galaxy';
-import { pointSourceRecord } from './__fixtures__/record';
+import { pointSourceRecord, tableRow, valueColumns } from './__fixtures__/record';
 import { idOf, table } from './__fixtures__/synthetic';
 
 /** The galaxy export behind a lookup source, with the paths it reads. */
@@ -196,5 +205,132 @@ describe('the central black hole of a galaxy', () => {
 		expect(centralHoleId([idOf(0, 1), hole, idOf(1, 1)], { tables })).toBe(hole);
 		expect(centralHoleId([idOf(0, 1)], { tables })).toBeNull();
 		expect(centralHoleId([hole], { tables: {} })).toBeNull();
+	});
+});
+
+describe('the X-ray sources of a galaxy', () => {
+	const tables = {
+		'point-source': table('point-source', 1, 'a'.repeat(16)),
+		system: table('system', 3, 'b'.repeat(16)),
+		ulx: table('ulx', 12, 'c'.repeat(16))
+	};
+	const compact_families = [
+		{ slug: 'x-ray-binary', wikidata: [], parents: [], published: 1, estimated: 0 },
+		{ slug: 'ultraluminous-x-ray-source', wikidata: [], parents: [], published: 1, estimated: 0 }
+	];
+	const [satellite, binary, star, simbadUlx] = [idOf(0, 4), idOf(1, 3), idOf(2, 1), idOf(3, 1)];
+	const [ulxA, ulxB] = [idOf(4, 12), idOf(5, 12)];
+	const members = [satellite, ulxA, binary, star, ulxB, simbadUlx];
+	/** The records of the stars and systems, by their compact families. */
+	const families: Record<number, bigint> = { [binary]: 1n, [star]: 0n, [simbadUlx]: 2n };
+	const lookup = {
+		many: async (ids: readonly number[]) =>
+			ids.map((id) => ({
+				kind: 'live' as const,
+				record: {
+					...pointSourceRecord([]),
+					id,
+					metadata: {
+						...pointSourceRecord([]).metadata,
+						compactFamilies: families[id],
+						compactFamiliesEstimated: 0n
+					}
+				}
+			}))
+	};
+
+	it('can be any ULX candidate, star or system among its members', () => {
+		expect(xRayCandidates(members, { tables })).toEqual(
+			new Set([ulxA, binary, star, ulxB, simbadUlx])
+		);
+	});
+
+	it('are its X-ray binaries and its stars that are ULXs, then its ULX candidates', async () => {
+		expect(await xRayMembers(members, { tables, compact_families }, lookup)).toEqual([
+			binary,
+			simbadUlx,
+			ulxA,
+			ulxB
+		]);
+	});
+});
+
+describe('the galaxy of a record', () => {
+	const GALAXY_ID = 67887833;
+	const ROOT = 30619198169;
+	const at = (id: number, parent: number | null, system: number | null = null) => {
+		const base = pointSourceRecord([]);
+		return { ...base, id, metadata: { ...base.metadata, id, parent, system } };
+	};
+	const records = new Map([
+		[GALAXY_ID, at(GALAXY_ID, null)],
+		[ROOT, at(ROOT, GALAXY_ID)]
+	]);
+	const reads: number[] = [];
+	const lookup = {
+		live: async (id: string | number) => {
+			reads.push(Number(id));
+			const record = records.get(Number(id));
+			return record
+				? { kind: 'live' as const, record }
+				: { kind: 'missing' as const, reason: 'no-row' as const };
+		}
+	};
+
+	it('is its parent, or for a held star the parent of its root', async () => {
+		expect((await hostGalaxy(at(ROOT, GALAXY_ID), lookup))?.id).toBe(GALAXY_ID);
+		reads.length = 0;
+		expect((await hostGalaxy(at(587981529, null, ROOT), lookup))?.id).toBe(GALAXY_ID);
+		expect(reads).toEqual([ROOT, GALAXY_ID]);
+	});
+
+	it('is none for a record with no parent or one the lookup cannot find', async () => {
+		expect(await hostGalaxy(at(1, null), lookup)).toBeNull();
+		expect(await hostGalaxy(at(1, 5), lookup)).toBeNull();
+	});
+});
+
+describe('what gives the distance of the galaxy of a record', () => {
+	const at = (id: number, parent: number | null, home: string, values = {}) => {
+		const base = pointSourceRecord([]);
+		return {
+			...base,
+			id,
+			home,
+			metadata: { ...base.metadata, id, parent },
+			rows: new Map([[home, tableRow(home, 4, valueColumns(values))]])
+		};
+	};
+	const [STAR, SATELLITE, HOST, GROUP, MILKY_WAY] = [1, 2, 3, 4, 5];
+	const listed = { adopted_method: 'dynamical', distance_method: 'dynamical' };
+	const records = new Map([
+		[SATELLITE, at(SATELLITE, HOST, 'redshift', { adopted_method: 'group' })],
+		[HOST, at(HOST, GROUP, 'redshift', { adopted_method: 'group' })],
+		[GROUP, at(GROUP, null, 'galaxy-group')],
+		[MILKY_WAY, at(MILKY_WAY, GROUP, 'redshift', listed)]
+	]);
+	const lookup = {
+		live: async (id: string | number) => {
+			const record = records.get(Number(id));
+			return record
+				? { kind: 'live' as const, record }
+				: { kind: 'missing' as const, reason: 'no-row' as const };
+		}
+	};
+	const noWorks = async () => {
+		throw new Error('no distance of the galaxy list');
+	};
+
+	it("is the group above the galaxy, through its hosts, for a group's distance", async () => {
+		const found = await hostDistance(at(STAR, SATELLITE, 'ulx'), lookup, noWorks);
+		expect([found?.galaxy.id, found?.group?.id, found?.works]).toEqual([SATELLITE, GROUP, []]);
+	});
+
+	it("reads the galaxy's works for a distance of the galaxy list only", async () => {
+		const gravity = { short: 'GRAVITY 2022', title: 'R0', url: 'https://doi.org/g' };
+		const found = await hostDistance(at(STAR, MILKY_WAY, 'black-hole-mass'), lookup, async () => [
+			gravity
+		]);
+		expect([found?.group, found?.works]).toEqual([null, [gravity]]);
 	});
 });

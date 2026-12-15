@@ -49,6 +49,11 @@ function parseTab(raw: string | null): Exclude<DrawerTab, 'overview'> | null {
 	return raw && DEEP_LINK_TABS.includes(raw) ? (raw as Exclude<DrawerTab, 'overview'>) : null;
 }
 
+/** `&name=N` for a list paged past its first page, which is implicit. */
+function pageParam(name: string, page: number | null): string {
+	return typeof page === 'number' && Number.isInteger(page) && page > 1 ? `&${name}=${page}` : '';
+}
+
 /** Page 1 is implicit, so only integers > 1 carry meaning. */
 function parseMemberPage(raw: string | null): number | null {
 	if (!raw) return null;
@@ -255,6 +260,7 @@ export function parseUrl(): MapViewState | null {
 			featureId: focus?.featureId ?? null,
 			tab: parseTab(page.url.searchParams.get('tab')),
 			memberPage: parseMemberPage(page.url.searchParams.get('mp')),
+			xRayPage: parseMemberPage(page.url.searchParams.get('xp')),
 			quad: null,
 			featureType: null,
 			ring: null
@@ -298,6 +304,7 @@ export function parseUrl(): MapViewState | null {
 		gallery: page.url.searchParams.get('gal'),
 		tab: parseTab(page.url.searchParams.get('tab')),
 		memberPage: parseMemberPage(page.url.searchParams.get('mp')),
+		xRayPage: parseMemberPage(page.url.searchParams.get('xp')),
 		quad: page.url.searchParams.get('quad'),
 		featureType: page.url.searchParams.get('ftype'),
 		ring: page.url.searchParams.get('ring')
@@ -356,6 +363,7 @@ const CLEAR_TAB_SCOPE = {
 	imageIndex: null,
 	gallery: null,
 	memberPage: null,
+	xRayPage: null,
 	quad: null,
 	featureType: null,
 	ring: null
@@ -641,9 +649,9 @@ export function serializeUrl(state: MapViewState): string {
 		state.imageIndex === CHART_PICTURE || Number.isInteger(state.imageIndex)
 			? `&img=${state.imageIndex}`
 			: '';
-	// `mp` is only meaningful under the paginated lists (members / features),
-	// `quad`/`ftype` only under the features tab's surface hero + list, and
-	// `ring` only under the rings tab's drill path.
+	// A block is written only where its list or drill shows: `mp` under the
+	// members and features tabs and on an overview, `xp` on an overview,
+	// `quad`/`ftype` under the features tab, `ring` under the rings tab.
 	const tab = state.tab ? `&tab=${state.tab}` : '';
 	const surface =
 		state.tab === 'features'
@@ -653,14 +661,10 @@ export function serializeUrl(state: MapViewState): string {
 	const ring = state.tab === 'rings' && state.ring ? `&ring=${encodeURIComponent(state.ring)}` : '';
 	const gal =
 		state.tab === 'images' && state.gallery ? `&gal=${encodeURIComponent(state.gallery)}` : '';
-	const paginated = state.tab === 'members' || state.tab === 'features';
-	const mp =
-		paginated &&
-		typeof state.memberPage === 'number' &&
-		Number.isInteger(state.memberPage) &&
-		state.memberPage > 1
-			? `&mp=${state.memberPage}`
-			: '';
+	const paginated = state.tab === null || state.tab === 'members' || state.tab === 'features';
+	const pages =
+		(paginated ? pageParam('mp', state.memberPage) : '') +
+		(state.tab === null ? pageParam('xp', state.xRayPage) : '');
 
 	if (state.type === UrlType.Nav) {
 		// The departure slot is always written, as an id or as the unset marker:
@@ -686,7 +690,7 @@ export function serializeUrl(state: MapViewState): string {
 			state.featureId !== null ||
 			state.id !== groupAnchor(state.groupSlug).id;
 		const focus = focused ? `&focus=${formatNavEnd(state.id, state.featureId)}` : '';
-		return `${path}?at=${at}${north}${focus}${img}${tab}${gal}${surface}${ring}${mp}`;
+		return `${path}?at=${at}${north}${focus}${img}${tab}${gal}${surface}${ring}${pages}`;
 	}
 
 	if (state.type === UrlType.Feature && state.featureId !== null) {
@@ -698,5 +702,5 @@ export function serializeUrl(state: MapViewState): string {
 
 	const focus = state.pageId === null ? '' : `&focus=${formatNavEnd(state.id, state.featureId)}`;
 	const path = bodyHref(state.pageId ?? state.id, state.name);
-	return `${path}?at=${at}${north}${focus}${img}${tab}${gal}${surface}${ring}${mp}`;
+	return `${path}?at=${at}${north}${focus}${img}${tab}${gal}${surface}${ring}${pages}`;
 }

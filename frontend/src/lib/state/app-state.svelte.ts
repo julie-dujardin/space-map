@@ -3,11 +3,13 @@
 import { pushState as sveltePushState, replaceState as svelteReplaceState } from '$app/navigation';
 import {
 	DEFAULT_VIEW,
+	PAGED_LISTS,
 	UrlType,
 	isOverView,
 	type DrawerTab,
 	type MapViewState,
-	type NavPlace
+	type NavPlace,
+	type PagedList
 } from './view';
 import {
 	applyClose,
@@ -289,6 +291,7 @@ export class AppState {
 			gallery: null,
 			tab: null,
 			memberPage: null,
+			xRayPage: null,
 			quad: null,
 			featureType: null,
 			ring: null
@@ -323,6 +326,7 @@ export class AppState {
 		if (
 			next === this.view.tab &&
 			this.view.memberPage === null &&
+			this.view.xRayPage === null &&
 			this.view.gallery === null &&
 			this.view.imageIndex === null
 		) {
@@ -356,12 +360,13 @@ export class AppState {
 		this.replaceNow();
 	}
 
-	/** Persist members-list scroll depth so a shared link restores it.
-	 *  replaceState; no-op when unchanged. */
-	setMemberPage(page: number) {
+	/** Persist the scroll depth of the paginated `list` so a shared link
+	 *  restores it. replaceState; no-op when unchanged. */
+	setMemberPage(page: number, list: PagedList = 'members') {
+		const field = PAGED_LISTS[list];
 		const next = page > 1 ? page : null;
-		if (next === this.view.memberPage) return;
-		this.view = { ...this.view, memberPage: next };
+		if (next === this.view[field]) return;
+		this.view = { ...this.view, [field]: next };
 		this.replaceNow();
 	}
 

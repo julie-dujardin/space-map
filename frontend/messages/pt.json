@@ -1813,6 +1813,8 @@
 	"exoplanet_row_node": "Longitude do nó ascendente",
 	"exoplanet_row_node_inclination": "Inclinação astrométrica",
 	"exoplanet_row_periastron_time": "Passagem pelo periastro",
+	"tooltip_julian_day": "Dia juliano {value}",
+	"tooltip_ulx_position_error": "Um desvio padrão (1σ) em cada eixo: ascensão reta e declinação.",
 	"exoplanet_row_transit_time": "Instante do trânsito",
 	"exoplanet_row_density": "Densidade",
 	"exoplanet_row_equilibrium_temperature": "Temperatura de equilíbrio",

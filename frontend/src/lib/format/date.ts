@@ -40,8 +40,8 @@ function formatIso8601(
 	return out;
 }
 
-function formatLocaleDate(d: Date, month: 'long' | 'short' = 'long'): string {
-	const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month, day: 'numeric' };
+function formatLocaleDate(d: Date, month: 'long' | 'short' = 'long', timeZone?: string): string {
+	const opts: Intl.DateTimeFormatOptions = { year: 'numeric', month, day: 'numeric', timeZone };
 	// JS Date has no year 0; getUTCFullYear() < 1 means BCE (proleptic Gregorian).
 	if (d.getUTCFullYear() < 1) opts.era = 'short';
 	return cachedDateTimeFormat(opts).format(d);
@@ -207,13 +207,37 @@ export function formatApprovalDate(raw: string): string {
 	return formatIsoDate(raw.endsWith('-01-01') ? raw.slice(0, 4) : raw);
 }
 
-/** Format a Julian Date (TDB) as a localized date string (or ISO 8601 date). */
-export function formatJulianDate(jd: number): string {
+/** A UTC time to the minute. One object, as `formatterFor` caches on identity. */
+const UTC_MINUTE: Intl.DateTimeFormatOptions = {
+	hour: 'numeric',
+	minute: '2-digit',
+	timeZone: 'UTC',
+	timeZoneName: 'short'
+};
+const MS_PER_MINUTE = 60_000;
+const SPACES = /\s/g;
+
+/** Format a Julian Date (UTC, as the app's are: `jd.ts`) as its UTC date,
+ *  localized or ISO 8601. With `time`, the UTC time to the nearest minute
+ *  follows. A TDB date takes `tdbToUtc` first. */
+export function formatJulianDate(jd: number, time = false): string {
 	const d = jdToDate(jd);
-	if (getSettings().resolvedDateFormat === 'iso') {
-		return formatIso8601(d, { month: 1, day: 1, hasTime: false });
+	if (time) d.setTime(Math.round(d.getTime() / MS_PER_MINUTE) * MS_PER_MINUTE);
+	const settings = getSettings();
+	if (settings.resolvedDateFormat === 'iso') {
+		return formatIso8601(d, { month: 1, day: 1, hasTime: time, hasSeconds: false });
 	}
-	return formatLocaleDate(d, 'short');
+	const date = formatLocaleDate(d, 'short', 'UTC');
+	if (!time) return date;
+	const clock = formatterFor(
+		UTC_MINUTE,
+		getLocale(),
+		settings.resolvedCalendar,
+		settings.resolvedHour12,
+		settings.resolvedDecimalTime
+	).format(d);
+	// A narrow row breaks between the date and the time only.
+	return `${date.replace(SPACES, '\u00a0')} ${clock.replace(SPACES, '\u00a0')}`;
 }
 
 /**

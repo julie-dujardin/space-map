@@ -69,11 +69,14 @@
 	import {
 		citationCredits,
 		galaxyCredits,
+		hostDistanceCredits,
 		planetCatalogueCredits,
 		planetCredits,
+		showsHostDistance,
 		starCredits
 	} from '#lib/credits/star-sources.ts';
 	import {
+		ULX_SLUG,
 		extrasolarLookup,
 		isPlace,
 		memberIds,
@@ -82,6 +85,7 @@
 	import { clusterRow, isCluster } from '#lib/fetch/extrasolar/clusters.ts';
 	import { groupRow, isGalaxyGroup } from '#lib/fetch/extrasolar/groups.ts';
 	import { familiesOf } from '#lib/fetch/extrasolar/families.ts';
+	import { tableOf } from '#lib/fetch/extrasolar/ids.ts';
 	import {
 		extrasolarAllowed,
 		fetchExtrasolarMetadata,
@@ -91,8 +95,12 @@
 		catalogueCounts,
 		centralHoleId,
 		galaxyRow,
+		hostDistance,
 		isGalaxy,
-		type CatalogueCounts
+		xRayCandidates,
+		xRayMembers,
+		type CatalogueCounts,
+		type HostDistance
 	} from '#lib/fetch/extrasolar/galaxies.ts';
 	import { fetchAboutData } from '#lib/about/data-payload.ts';
 	import { planetCatalogue, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
@@ -196,6 +204,8 @@
 		const pair = held && held.parent !== null ? system?.nodes.get(held.parent) : null;
 		return [systemRow, pair].filter((n) => !!n);
 	});
+	// The System rows whose sources the credits name.
+	let creditNodes = $derived(system ? [...system.nodes.values()] : citedNodes);
 
 	// A galaxy's home row is its Redshift row, null where the host may not show it.
 	let isGalaxyPage = $derived(!!star && isGalaxy(star));
@@ -259,12 +269,57 @@
 	let hostSystem = $state.raw<PlanetSystem | null>(null);
 	let planetCount = $derived(node ? nodePlanetCount(system, hostSystem, node.id) : 0);
 	let exportMeta = $state.raw<ExtrasolarMetadata | null>(null);
-	// A galaxy's central black hole has a section of its own. Until the
-	// export's tables tell which member it is, the members wait.
+	// A galaxy's central black hole has a section of its own, and its X-ray
+	// sources a list apart from its other members. Until the export's tables
+	// tell which members can be either, and the records of those that can be
+	// an X-ray source load, they wait.
 	let centralHole = $derived(isGalaxyPage && exportMeta ? centralHoleId(listed, exportMeta) : null);
-	let placeMembers = $derived(
-		isGalaxyPage && !exportMeta ? [] : listed.filter((id) => id !== centralHole)
+	let xRayWaiting = $derived(
+		isGalaxyPage && exportMeta ? xRayCandidates(listed, exportMeta) : new Set<number>()
 	);
+	let xRaySources = $state.raw<readonly number[] | null>(null);
+	$effect(() => {
+		const [ids, meta] = [listed, exportMeta];
+		xRaySources = null;
+		if (!meta || xRayWaiting.size === 0) return;
+		let current = true;
+		untrack(() => xRayMembers(ids, meta)).then(
+			(found) => {
+				if (current) xRaySources = found;
+			},
+			(e: unknown) => console.warn('[galaxy] no X-ray sources:', e)
+		);
+		return () => {
+			current = false;
+		};
+	});
+	let listsUlx = $derived.by(() => {
+		const table = exportMeta?.tables[ULX_SLUG]?.number;
+		return !!xRaySources?.some((id) => tableOf(id) === table);
+	});
+	let placeMembers = $derived.by(() => {
+		if (isGalaxyPage && !exportMeta) return [];
+		const xRay = xRaySources ? new Set(xRaySources) : xRayWaiting;
+		return listed.filter((id) => id !== centralHole && !xRay.has(id));
+	});
+	// The galaxy whose distance the panel shows gives the credit of that distance.
+	let hostShown = $derived(star && showsHostDistance(star, creditNodes) ? star : null);
+	let distanceHost = $state.raw<HostDistance | null>(null);
+	$effect(() => {
+		const shown = hostShown;
+		distanceHost = null;
+		if (!shown) return;
+		let current = true;
+		untrack(() => hostDistance(shown)).then(
+			(found) => {
+				if (current) distanceHost = found;
+			},
+			(e: unknown) => console.warn(`[stars] no host galaxy of ${shown.id}:`, e)
+		);
+		return () => {
+			current = false;
+		};
+	});
 	// The section of the hole and the credit of its mass read its record.
 	let centralHoleRecord = $state.raw<ExtrasolarRecord | null>(null);
 	$effect(() => {
@@ -478,15 +533,15 @@
 		if (star && place) {
 			const works = isGalaxyPage ? galaxyWorks(galaxy, data?.global ?? null, isHomeGalaxy) : [];
 			const hole = centralHoleRecord && centralHoleRow(centralHoleRecord);
-			out.push(...galaxyCredits(star, works, hole));
+			out.push(...galaxyCredits(star, works, hole, listsUlx));
 		} else if (star && isNebulaPage) {
 			out.push(...nebulaCredits(nebula, star.credits, shapeInfo));
 		} else if (star) {
-			const nodes = system ? [...system.nodes.values()] : citedNodes;
 			const measured = systemRow?.star
 				? radiusPaperPoint(system, systemRow, star.metadata.radius)
 				: null;
-			out.push(...starCredits(star, data?.global?.references, nodes, measured));
+			out.push(...starCredits(star, data?.global?.references, creditNodes, measured));
+			out.push(...hostDistanceCredits(distanceHost));
 			// The centre temperature of the Interior section rests on the Structure tab's works.
 			if (!systemRow && starStructure && shownCentreTemperature(starStructure)) {
 				out.push(...starStructure.credits);
@@ -616,6 +671,19 @@
 						source={{ kind: 'ids', key: String(star.id), ids: placeMembers }}
 						totalCount={placeMembers.length}
 						fallback={[]}
+					/>
+				</Section>
+			{/if}
+			{#if xRaySources && xRaySources.length > 0}
+				<Section
+					title={m.galaxy_section_x_ray_sources()}
+					titleMeta={formatNumber(xRaySources.length)}
+				>
+					<PaginatedMemberList
+						source={{ kind: 'ids', key: `${star.id}:x-ray`, ids: xRaySources }}
+						totalCount={xRaySources.length}
+						fallback={[]}
+						list="x-ray"
 					/>
 				</Section>
 			{/if}

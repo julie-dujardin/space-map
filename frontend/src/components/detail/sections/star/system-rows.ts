@@ -8,11 +8,12 @@ import { placementText } from '#lib/format/placement.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
 	POINT_SOURCE_SLUG,
+	PULSAR_TIMING_SLUG,
+	X_RAY_BINARY_SLUG,
 	X_RAY_BINARY_SOURCES,
 	astrometricOrbit,
 	type ExtrasolarRecord,
-	type StarRadius,
-	type TableRow
+	type StarRadius
 } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	orbitPlacement,
@@ -27,6 +28,8 @@ import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import { holeDisk, type DiskNodeSource } from '#lib/scene/black-hole/disk.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
+import { formatJulianDate } from '#lib/format/date.ts';
+import { tdbToUtc } from '#lib/time/jd.ts';
 import { formatDeclination, formatRightAscension, starClassLabel } from '#lib/format/star.ts';
 import { SUN_WORDS } from '#lib/format/light.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
@@ -34,6 +37,7 @@ import {
 	earthRatioSpan,
 	errorDecimals,
 	formatUnit,
+	fractionDigits,
 	formatValueSpan,
 	joinParts,
 	powerOfTen,
@@ -43,7 +47,7 @@ import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { formatJulianDay, formatPeriod } from '../planet/planet-rows';
-import { pulsarRows } from './compact-rows';
+import { pulsarRows, spinCitations, withUlxSections } from './compact-rows';
 import {
 	PC_LY,
 	diameterRow,
@@ -210,7 +214,7 @@ function orbitElements(orbit: PairOrbit): {
 		value: degrees(value, digits(name)),
 		note: note(name)
 	});
-	const epoch = formatJulianDay(Number(orbit.periastronTime.toFixed(JD_DECIMALS)));
+	const epoch = Number(orbit.periastronTime.toFixed(JD_DECIMALS));
 	const angular = orbit.semiMajorAxisArcsec;
 	return {
 		period: {
@@ -242,9 +246,10 @@ function orbitElements(orbit: PairOrbit): {
 			angle(m.exoplanet_row_omega(), 'arg_periastron', orbit.argPeriastron),
 			{
 				label: m.exoplanet_row_periastron_time(),
-				value: epoch.value,
+				// A catalogue's epoch is TDB, the shown time UTC.
+				value: formatJulianDate(tdbToUtc(epoch), fractionDigits(epoch) > 0),
 				note: note('epoch'),
-				tooltip: epoch.tooltip
+				tooltip: m.tooltip_julian_day({ value: formatJulianDay(epoch).value })
 			},
 			orbit.centre === 'primary' ? row(m.system_orbit_centre(), m.system_member_primary()) : null
 		])
@@ -316,8 +321,9 @@ function positionSection(node: SystemNode, system: StarSystem | null): StarSecti
 }
 
 /** What a class rests on: a dark companion of a Gaia DR4 orbit, the compact
- *  object of an X-ray binary, or the mass of a galaxy's central black hole. */
-export type ClassEvidence = 'orbit' | 'x-ray' | 'central';
+ *  object of an X-ray binary, the mass of a galaxy's central black hole, or
+ *  the X-ray luminosity of a ULX candidate. */
+export type ClassEvidence = 'orbit' | 'x-ray' | 'central' | 'ulx';
 
 interface ClassBasis {
 	label: () => string;
@@ -328,14 +334,16 @@ interface ClassBasis {
 	dot: string;
 }
 
-/** What the class of a black hole rests on, graded as a position accuracy is. */
+/** What the class of a black hole or a ULX rests on, graded as a position
+ *  accuracy is. */
 const CLASS_BASES: Record<string, ClassBasis> = {
 	candidate: {
 		label: m.star_class_candidate,
 		figure: m.star_class_graded_candidate,
 		tooltips: {
 			orbit: m.tooltip_star_class_candidate,
-			'x-ray': m.tooltip_star_class_candidate_x_ray
+			'x-ray': m.tooltip_star_class_candidate_x_ray,
+			ulx: m.tooltip_star_class_candidate_ulx
 		},
 		dot: 'bg-amber-400'
 	},
@@ -373,15 +381,31 @@ function heldEvidence(node: SystemNode): ClassEvidence {
 	return node.sources.some((source) => X_RAY_BINARY_SOURCES.has(source)) ? 'x-ray' : 'orbit';
 }
 
-/** The Pulsar timing row of a held pulsar: its point's, where `system` has
- *  it. The point keeps the row, as the timing cannot tell its two stars apart. */
-function heldTiming(
+/** Classes of a held star that can be a pulsar. */
+const PULSAR_CLASSES = new Set(['pulsar', 'neutron star']);
+
+/** The point whose Pulsar timing and X-ray binary rows a held pulsar or
+ *  neutron star shows, of those that `nodeOf` finds. The point keeps both, as
+ *  they cannot tell its two stars apart. */
+function pulsarPoint(
+	record: ExtrasolarRecord,
+	node: SystemNode,
+	nodeOf: (id: number) => SystemNode | undefined
+): SystemNode | undefined {
+	const cls = record.metadata.class;
+	if (!cls || !PULSAR_CLASSES.has(cls) || node.parent === null) return undefined;
+	return nodeOf(node.parent);
+}
+
+/** The timing rows of a held pulsar or neutron star, where `system` has its
+ *  point. */
+function heldPulsarRows(
 	record: ExtrasolarRecord,
 	node: SystemNode,
 	system: StarSystem | null
-): TableRow | null {
-	if (record.metadata.class !== 'pulsar' || node.parent === null) return null;
-	return system?.nodes.get(node.parent)?.timing ?? null;
+): ReturnType<typeof pulsarRows> {
+	const point = pulsarPoint(record, node, (id) => system?.nodes.get(id));
+	return pulsarRows(point?.timing ?? null, point?.xRayBinary ?? null);
 }
 
 /** A held star's mass. An assumed one is the middle of the mass range on the
@@ -458,7 +482,7 @@ function heldStarSections(
 	const mass = heldMassRow(node, star, system);
 	const type = row(m.star_stat_spectral_type(), spectralType(star.spectralType));
 	const pair = pairRows(node, system);
-	const pulsar = pulsarRows(heldTiming(record, node, system));
+	const pulsar = heldPulsarRows(record, node, system);
 	const paired = new Set(pair.map(({ label }) => label));
 	const orbit = [...pair, ...pulsar.orbit.filter(({ label }) => !paired.has(label))];
 	return [
@@ -494,7 +518,8 @@ function heldStarSections(
 	];
 }
 
-/** The sections of a node or a held star, in panel order. */
+/** The sections of a node or a held star, in panel order. A node that is a
+ *  ULX shows its X-ray values before its place. */
 export function systemSections(
 	record: ExtrasolarRecord,
 	node: SystemNode,
@@ -512,20 +537,32 @@ export function systemSections(
 			? { ...section, rows: section.rows.filter(({ label }) => !shown.has(label)) }
 			: section
 	);
-	return [
+	return withUlxSections(record, [
 		{ key: 'orbit', title: m.orbital_elements(), rows: orbit },
 		...(point.length > 0 ? point : [positionSection(node, system)])
-	].filter(({ rows }) => rows.length > 0);
+	]).filter(({ rows }) => rows.length > 0);
 }
 
 /** The papers behind the values that the panel of `record` shows from the
- *  System rows `nodes` and from its black hole's disk. */
+ *  System rows `nodes`, from its black hole's disk and from the X-ray binary
+ *  row that gives its spin. A held star shows the spin of its point. */
 export function systemCitations(
 	record: ExtrasolarRecord,
 	nodes: readonly SystemNode[]
 ): SystemCitation[] {
+	const own = nodes.find(({ id }) => id === record.id);
+	const point = own?.star
+		? pulsarPoint(record, own, (id) => nodes.find((n) => n.id === id))
+		: undefined;
+	const spin = own?.star
+		? spinCitations(point?.timing ?? null, point?.xRayBinary ?? null)
+		: spinCitations(
+				record.rows.get(PULSAR_TIMING_SLUG) ?? null,
+				record.rows.get(X_RAY_BINARY_SLUG) ?? null
+			);
 	return [
 		...nodes.flatMap((n) => [...(n.orbit?.references ?? []), ...(n.star?.references ?? [])]),
+		...spin,
 		...(holeDisk(record)?.references ?? [])
 	];
 }

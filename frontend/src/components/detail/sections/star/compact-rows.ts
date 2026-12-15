@@ -1,24 +1,29 @@
 /**
  * The values of a compact object from the tables of its catalogues: the
- * Pulsar timing row of a pulsar, the White-dwarf fit row of a white dwarf and
- * the Black-hole mass row of a galaxy's central black hole
- * (`docs/export-format/extrasolar.md`, tables 7, 9 and 11).
+ * Pulsar timing row of a pulsar, the White-dwarf fit row of a white dwarf,
+ * the Black-hole mass row of a galaxy's central black hole and the ULX row of
+ * a ULX candidate (`docs/export-format/extrasolar.md`, tables 7, 9, 11 and 12).
  */
 
 import * as m from '#lib/paraglide/messages.js';
 import { adoptedDistance } from '#lib/fetch/extrasolar/galaxies.ts';
 import {
 	BLACK_HOLE_MASS_SLUG,
+	ULX_SLUG,
 	WHITE_DWARF_FIT_SLUG,
 	type ExtrasolarRecord,
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
+import { citations, type SystemCitation } from '#lib/fetch/extrasolar/systems.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
+import { formatJulianDate } from '#lib/format/date.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
+import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import { SPEED_OF_LIGHT_KM_S } from '#lib/math/units.ts';
 import {
 	formatCatalogueQuantity,
 	formatMeasuredQuantity,
+	formatSpan,
 	formatUnit,
 	joinParts,
 	powerOfTen,
@@ -42,10 +47,12 @@ import {
 } from '../galaxy/place-rows';
 import { formatPeriod } from '../planet/planet-rows';
 import {
+	distanceReason,
 	float32Value,
 	gravityRow,
 	rows,
 	spectralType,
+	withAccuracy,
 	type StarRowEntry,
 	type StarSection
 } from './star-rows';
@@ -99,11 +106,12 @@ function spinRate(period: number): string | undefined {
 	return rate && rate[1]({ value: sigFigures(rate[0] / period, DERIVED_FIGURES) });
 }
 
-/** A rotation period, in ms under a second, with its turns a second. */
-function periodRow(timing: TableRow): StarRowEntry | null {
-	const period = timing.number('period');
+/** The rotation period in the column `name` of `row`, in ms under a second,
+ *  with its turns a second. */
+function periodRow(row: TableRow, name: string): StarRowEntry | null {
+	const period = row.number(name);
 	if (period === null) return null;
-	const error = float32Value(timing.number('period_error'));
+	const error = float32Value(row.number(`${name}_error`));
 	const ms = period < 1;
 	const scale = ms ? 1000 : 1;
 	return {
@@ -256,16 +264,27 @@ function binaryRows(timing: TableRow): StarRowEntry[] {
 	]);
 }
 
+/** The papers of the spin that `pulsarRows` shows from the X-ray binary row
+ *  `binary`. */
+export function spinCitations(timing: TableRow | null, binary: TableRow | null): SystemCitation[] {
+	if (timing || !binary || binary.number('spin_period') === null) return [];
+	return citations(binary, 'spin_period_reference');
+}
+
 /** The rows of a Pulsar timing row: the spin and the dispersion measure, and
- *  the orbit of a binary pulsar. Empty for no row. */
-export function pulsarRows(timing: TableRow | null): {
+ *  the orbit of a binary pulsar. With no timing row, the spin of the pulsar
+ *  of the X-ray binary row `binary`. Empty for neither. */
+export function pulsarRows(
+	timing: TableRow | null,
+	binary: TableRow | null = null
+): {
 	timing: StarRowEntry[];
 	orbit: StarRowEntry[];
 } {
-	if (!timing) return { timing: [], orbit: [] };
+	if (!timing) return { timing: rows([binary && periodRow(binary, 'spin_period')]), orbit: [] };
 	return {
 		timing: rows([
-			periodRow(timing),
+			periodRow(timing, 'period'),
 			periodDerivativeRow(timing),
 			characteristicAgeRow(timing),
 			magneticFieldRow(timing),
@@ -498,5 +517,275 @@ export function centralHoleSections(record: ExtrasolarRecord, hole: TableRow): S
 			title: m.star_section_position(),
 			rows: rows(positionRows(hole.number('ra'), hole.number('dec')))
 		}
+	].filter((section) => section.rows.length > 0);
+}
+
+/** The ULX row of a ULX candidate; null for any other record. */
+export function ulxCandidateRow(record: ExtrasolarRecord): TableRow | null {
+	return record.home === ULX_SLUG ? (record.rows.get(ULX_SLUG) ?? null) : null;
+}
+
+/** One of Walton's three catalogues: the key of its peak luminosity and flux
+ *  columns, the column of its designation, and its band in keV. */
+interface UlxCatalogue {
+	key: string;
+	label: () => string;
+	designation: string;
+	band: [low: number, high: number];
+}
+
+/** In the order of Walton's position priority. */
+const ULX_CATALOGUES: UlxCatalogue[] = [
+	{ key: 'csc2', label: m.star_xid_csc2, designation: 'csc2_name', band: [0.5, 7] },
+	{ key: '4xmm', label: m.star_xid_4xmm, designation: 'xmm_name', band: [0.2, 12] },
+	{ key: '2sxps', label: m.star_xid_2sxps, designation: 'swift_name', band: [0.3, 10] }
+];
+
+/** Each `position_catalogue`, by the key of its catalogue. */
+const POSITION_CATALOGUES: Record<string, string> = {
+	csc2: 'csc2',
+	'4xmm-dr10': '4xmm',
+	'2sxps': '2sxps'
+};
+
+/** The designation columns of the ULX row, with their labels. */
+export const ULX_DESIGNATIONS: [column: string, label: () => string][] = ULX_CATALOGUES.map((c) => [
+	c.designation,
+	c.label
+]);
+
+function band({ band: [low, high] }: UlxCatalogue): string {
+	const unit = m.symbol_kiloelectronvolt();
+	return formatSpan({ value: sigFigures(low), unit }, { value: sigFigures(high), unit });
+}
+
+/** A catalogue's peak luminosity, erg/s, at the paper's distance. */
+interface UlxPeak {
+	catalogue: UlxCatalogue;
+	erg: number;
+}
+
+function ulxPeaks(ulx: TableRow): UlxPeak[] {
+	return ULX_CATALOGUES.flatMap((catalogue) => {
+		const erg = ulx.number(`peak_luminosity_${catalogue.key}`);
+		return erg !== null && erg > 0 ? [{ catalogue, erg }] : [];
+	});
+}
+
+/** The paper's luminosity in W, at the paper's distance. */
+function peakWatts(erg: number): number {
+	return erg / ERG_PER_JOULE;
+}
+
+/** What each code of a match between two catalogues says. 0, one source, is
+ *  no flag. */
+const MATCH_CODES: Record<number, () => string> = {
+	1: m.ulx_match_best,
+	2: m.ulx_match_unclear,
+	3: m.ulx_match_blend
+};
+
+const MATCHES: [column: string, pair: () => string][] = [
+	['swift_xmm_match', m.ulx_match_swift_xmm],
+	['swift_chandra_match', m.ulx_match_swift_chandra],
+	['xmm_chandra_match', m.ulx_match_xmm_chandra]
+];
+
+/** The earlier ULX catalogues of Walton's FLAG columns. */
+const ARCHIVAL: Record<string, () => string> = {
+	CP02: m.ulx_archival_cp02,
+	S04: m.ulx_archival_s04,
+	LB05: m.ulx_archival_lb05,
+	LM05: m.ulx_archival_lm05,
+	L11: m.ulx_archival_l11,
+	S11: m.ulx_archival_s11,
+	W11: m.ulx_archival_w11,
+	G16: m.ulx_archival_g16,
+	E19: m.ulx_archival_e19,
+	B19: m.ulx_archival_b19,
+	K20: m.ulx_archival_k20,
+	I21: m.ulx_archival_i21
+};
+
+function archivalCatalogues(ulx: TableRow): string[] {
+	if (!ulx.has('archival_catalogues')) return [];
+	const span = ulx.container.list('archival_catalogues').items(ulx.row);
+	if (!span) return [];
+	const codes = ulx.container.dict('archival_catalogues.item');
+	const out: string[] = [];
+	for (let i = span[0]; i < span[1]; i++) {
+		const code = codes.get(i);
+		if (code) out.push(ARCHIVAL[code]?.() ?? code);
+	}
+	return out;
+}
+
+function luminosityRows(peaks: UlxPeak[]): StarRowEntry[] {
+	return peaks.map(({ catalogue, erg }) => ({
+		label: catalogue.label(),
+		labelIsName: true,
+		...luminosityReading(peakWatts(erg)),
+		note: band(catalogue)
+	}));
+}
+
+/** The figures of Walton's fluxes, given as E10.3. */
+const FLUX_FIGURES = 4;
+
+/** Each catalogue's measured peak flux, W/m². */
+function fluxRows(ulx: TableRow): StarRowEntry[] {
+	return ULX_CATALOGUES.flatMap((catalogue) => {
+		const flux = ulx.number(`peak_flux_${catalogue.key}`);
+		if (flux === null || !(flux > 0)) return [];
+		return [
+			{
+				label: catalogue.label(),
+				labelIsName: true,
+				value: formatMeasuredQuantity({
+					value: flux,
+					unit: m.symbol_watt_per_square_metre(),
+					power: powerOfTen(flux, FLUX_FIGURES),
+					maxSignificantDigits: FLUX_FIGURES
+				}),
+				note: band(catalogue)
+			}
+		];
+	});
+}
+
+/** The rows of the paper's flags: how many missions saw the source over the
+ *  ULX limit, its first detection, the matches between catalogues that are
+ *  not one source, and the ULX catalogues before it. */
+function detectionRows(ulx: TableRow): StarRowEntry[] {
+	const missions = ulx.number('ulx_missions');
+	const first = ulx.number('first_detection');
+	const archival = archivalCatalogues(ulx);
+	return rows([
+		missions === null
+			? null
+			: {
+					label: m.ulx_row_missions(),
+					definition: m.tooltip_ulx_missions(),
+					value: m.ulx_missions_value({ count: missions, total: ULX_CATALOGUES.length })
+				},
+		first === null
+			? null
+			: { label: m.ulx_row_first_detection(), value: formatJulianDate(first + MJD_ZERO) },
+		...MATCHES.map(([column, pair]) => {
+			const words = MATCH_CODES[ulx.number(column) ?? 0];
+			return words ? { label: pair(), value: words() } : null;
+		}),
+		archival.length > 0
+			? {
+					label: m.ulx_row_archival(),
+					definition: m.tooltip_ulx_archival(),
+					value: archival.join(', ')
+				}
+			: null
+	]);
+}
+
+/** The JD of MJD 0. */
+const MJD_ZERO = 2_400_000.5;
+
+/** The sections of a ULX row that hold its X-ray values: the peak luminosity
+ *  and the peak flux of each catalogue, and the paper's flags. An X-ray
+ *  binary that is a ULX shows these with its own sections. */
+export function ulxXRaySections(ulx: TableRow): StarSection[] {
+	const peaks = ulxPeaks(ulx);
+	return [
+		{ key: 'ulx-luminosity', title: m.ulx_section_luminosity(), rows: luminosityRows(peaks) },
+		{ key: 'ulx-flux', title: m.ulx_section_flux(), rows: fluxRows(ulx) },
+		{ key: 'ulx-detection', title: m.ulx_section_detection(), rows: detectionRows(ulx) }
+	].filter((section) => section.rows.length > 0);
+}
+
+/** `sections` with the X-ray values of the ULX row of an object whose home is
+ *  another table, an X-ray binary or a star that Walton et al. list, before
+ *  its place. */
+export function withUlxSections(record: ExtrasolarRecord, sections: StarSection[]): StarSection[] {
+	const ulx = record.home === ULX_SLUG ? undefined : record.rows.get(ULX_SLUG);
+	if (!ulx) return sections;
+	const at = sections.findIndex(({ key }) => key === 'position');
+	return sections.toSpliced(at < 0 ? sections.length : at, 0, ...ulxXRaySections(ulx));
+}
+
+/** The paper's distance, where it differs from the adopted one: the
+ *  luminosities are at that distance. */
+function ulxPaperDistanceRow(ulx: TableRow): StarRowEntry | null {
+	const paper = ulx.number('paper_distance');
+	const adopted = ulx.number('adopted_distance');
+	if (paper === null || !(paper > 0) || adopted === null) return null;
+	if (sigFigures(paper, SAME_FIGURES) === sigFigures(adopted, SAME_FIGURES)) return null;
+	return {
+		label: m.hole_row_paper_distance(),
+		value: lengthReading(paper).value,
+		tooltip: m.tooltip_ulx_paper_distance()
+	};
+}
+
+/** Where the paper places the candidate: the position of its best catalogue,
+ *  with its error. */
+function ulxPositionRows(ulx: TableRow): StarRowEntry[] {
+	const ra = ulx.number('ra');
+	const dec = ulx.number('dec');
+	if (ra === null || dec === null) return [];
+	const error = float32Value(ulx.number('position_error'));
+	const mas = error === null ? null : error * 1000;
+	const key = POSITION_CATALOGUES[ulx.text('position_catalogue') ?? ''];
+	const catalogue = ULX_CATALOGUES.find((c) => c.key === key);
+	return rows([
+		{ label: m.star_row_ra(), value: formatRightAscension(ra, dec, mas) },
+		{ label: m.star_row_dec(), value: formatDeclination(dec, mas) },
+		error === null
+			? null
+			: {
+					label: m.ulx_row_position_error(),
+					definition: m.tooltip_ulx_position_error(),
+					value: joinParts({
+						value: sigFigures(error, 2),
+						unit: m.symbol_arcsecond(),
+						tight: true
+					})
+				},
+		catalogue ? { label: m.ulx_row_position_catalogue(), value: catalogue.label() } : null
+	]);
+}
+
+/** The cards of a ULX candidate: its highest peak luminosity, its host's
+ *  distance and the low accuracy of that distance. */
+export function ulxStats(ulx: TableRow): Stat[][] {
+	const peak = ulxPeaks(ulx).reduce<UlxPeak | null>((a, b) => (a && a.erg >= b.erg ? a : b), null);
+	const adopted = adoptedDistance(ulx);
+	const card = distanceCard(adopted);
+	const cards = withAccuracy(
+		[
+			peak && {
+				label: m.ulx_stat_peak_luminosity(),
+				...luminosityReading(peakWatts(peak.erg))
+			},
+			card
+		],
+		{ card, reason: distanceReason(adopted?.method ?? null) }
+	);
+	return cards.length ? [cards] : [];
+}
+
+/** The sections of a ULX candidate: its class, its X-ray values, its host's
+ *  distance and its place. */
+export function ulxSections(record: ExtrasolarRecord, ulx: TableRow): StarSection[] {
+	return [
+		{
+			key: 'classification',
+			title: m.classification(),
+			rows: rows([classRow(record.metadata.class, ulx.text('class_basis'), 'ulx')])
+		},
+		...ulxXRaySections(ulx),
+		{
+			key: 'distance',
+			title: m.star_stat_distance(),
+			rows: rows([...distanceRows(adoptedDistance(ulx), null, null), ulxPaperDistanceRow(ulx)])
+		},
+		{ key: 'position', title: m.star_section_position(), rows: ulxPositionRows(ulx) }
 	].filter((section) => section.rows.length > 0);
 }

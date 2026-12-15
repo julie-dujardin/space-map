@@ -26,6 +26,7 @@ import {
 	RELATION,
 	STAR_SYSTEMS,
 	SYSTEM_SLUG,
+	ULX_SLUG,
 	X_RAY_BINARY_SLUG,
 	X_RAY_BINARY_SOURCES,
 	astrometricOrbit,
@@ -35,6 +36,7 @@ import {
 	type StarDistance,
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
+import type { HostDistance } from '#lib/fetch/extrasolar/galaxies.ts';
 import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 import { citations, type SystemCitation, type SystemNode } from '#lib/fetch/extrasolar/systems.ts';
@@ -183,6 +185,7 @@ export const CREDIT_PAGES = {
 	fortinHmxb: '/HMXBwebcat/',
 	watchdog: '/J/ApJS/222/15',
 	blackcat: '/BlackCAT/',
+	walton: '/J/MNRAS/509/1587',
 	hipparcos: '/I/311',
 	hipparcosPhotometry: '/I/239',
 	xhip: '/V/137D',
@@ -288,6 +291,8 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'fortin-hmxb': 'fortinHmxb',
 	watchdog: 'watchdog',
 	blackcat: 'blackcat',
+	'walton-2022-ulx': 'walton',
+	'xrb-papers': 'literature',
 	'van-den-bosch-2016': 'vanDenBosch',
 	'agn-black-hole-mass-database': 'agnMass',
 	'nasa-exoplanet-archive': 'nasaExoplanetArchive',
@@ -383,15 +388,18 @@ export function censusCredits(
 const FLOW_METHODS = new Set(['redshift', 'group-redshift']);
 
 /** The credits of the catalogues that the `*_source` columns of a galaxy's,
- *  a cluster's or a group's home row name, then those of the mass of the
- *  galaxy's central black hole, from its row `hole`, then the papers of
- *  `works`: the values of the galaxy list. */
+ *  a cluster's or a group's home row name, and Walton et al. where the page
+ *  lists ULX candidates (`listsUlx`), then those of the mass of the galaxy's
+ *  central black hole, from its row `hole`, then the papers of `works`: the
+ *  values of the galaxy list. */
 export function galaxyCredits(
 	record: ExtrasolarRecord,
 	works: readonly ValueReference[],
-	hole: TableRow | null = null
+	hole: TableRow | null = null,
+	listsUlx = false
 ): StarCredit[] {
 	const pages = new Set<CreditPage | undefined>();
+	if (listsUlx) pages.add('walton');
 	const home = homeRow(record);
 	for (const name of home?.container.names() ?? []) {
 		if (name.endsWith('_source')) pages.add(GALAXY_SOURCE_PAGES[home!.text(name) ?? '']);
@@ -403,6 +411,47 @@ export function galaxyCredits(
 		...holeMassCredits(hole, record.credits),
 		...paperCredits(unique(works))
 	];
+}
+
+/** The credits of the distance of a galaxy, which a member at the galaxy's
+ *  distance takes, by its `adopted_method`: the catalogue of its measurement,
+ *  of its group's measurement, or of the galaxy's or its group's redshift with
+ *  the flow model, or the works of a distance of the galaxy list. */
+export function hostDistanceCredits(host: HostDistance | null): StarCredit[] {
+	const home = host && homeRow(host.galaxy);
+	if (!home) return [];
+	const group = host.group && homeRow(host.group);
+	const method = home.text('adopted_method');
+	const pages = new Set<CreditPage | undefined>();
+	const catalogue = (row: TableRow | null, column: string) =>
+		pages.add(GALAXY_SOURCE_PAGES[row?.text(column) ?? '']);
+	if (method === 'redshift') catalogue(home, 'redshift_source').add('flow');
+	else if (method === 'group-redshift') catalogue(group, 'redshift_source').add('flow');
+	else if (method === 'group') catalogue(group, 'group_distance_source');
+	else if (method !== null && method === home.text('measured_distance_method')) {
+		catalogue(home, 'measured_distance_source');
+	} else if (method !== null && method === home.text('distance_method')) {
+		return paperCredits(host.works);
+	}
+	return creditsOf(pages, host.galaxy.credits);
+}
+
+/** Whether the panel of `record` shows the distance of its galaxy, which
+ *  then gives its credit (`hostDistanceCredits`): a ULX candidate or a
+ *  central black hole, or a star or a node of `nodes` at the distance of a
+ *  galaxy beyond the Clouds. A Cloud's distance has the credit of its paper
+ *  (`cloudPage`). */
+export function showsHostDistance(record: ExtrasolarRecord, nodes: readonly SystemNode[]): boolean {
+	if (record.home === ULX_SLUG || record.home === BLACK_HOLE_MASS_SLUG) return true;
+	const beyondClouds = (method: string | null, pc: number | null) =>
+		method === GALAXY_METHOD && pc !== null && cloudPage(pc) === undefined;
+	const home = homeRow(record);
+	const distance = home && starDistance(home, astrometricOrbit(record));
+	const group = distance?.from === 'group' ? distance.pc : null;
+	return (
+		beyondClouds(home?.text('distance_method') ?? null, group) ||
+		nodes.some((node) => beyondClouds(node.distanceMethod, node.distance))
+	);
 }
 
 /** The credits of the mass on a Black-hole mass row: the catalogue of
@@ -433,6 +482,7 @@ const SYSTEM_PAGES: Partial<Record<string, CreditPage[]>> = {
 	'fortin-hmxb': ['fortinHmxb'],
 	watchdog: ['watchdog'],
 	blackcat: ['blackcat'],
+	'xrb-papers': ['literature'],
 	'nasa-exoplanet-archive': ['nasaExoplanetArchive'],
 	'exoplanet-eu': ['exoplanetEu'],
 	'open-exoplanet-catalogue': ['openExoplanetCatalogue'],
@@ -482,15 +532,18 @@ const HOST_VALUE_SOURCES = [
 	'host_age_source'
 ];
 
-/** The LMC is at 49.6 kpc and the SMC at 62.4 kpc. */
+/** The LMC is at 49.6 kpc and the SMC at 62.4 kpc. Every other galaxy whose
+ *  members take its distance is beyond CLOUDS_WITHIN_PC: M33 is at 850 kpc. */
 const SMC_BEYOND_PC = 56_000;
-/** The `distance_method` of a member of a Magellanic Cloud at the Cloud's distance. */
-const CLOUD_METHOD = 'galaxy';
+const CLOUDS_WITHIN_PC = 100_000;
+/** The `distance_method` of a member of a galaxy at the galaxy's distance. */
+const GALAXY_METHOD = 'galaxy';
 /** The catalogue of the Clouds' distances. */
 const CLOUD_CATALOGUE = 'magellanic-clouds';
 
-/** The paper of the distance of the Cloud at `pc`. */
-function cloudPage(pc: number): CreditPage {
+/** The paper of the distance of the Cloud at `pc`, none for another galaxy. */
+function cloudPage(pc: number): CreditPage | undefined {
+	if (pc > CLOUDS_WITHIN_PC) return undefined;
 	return pc > SMC_BEYOND_PC ? 'smc' : 'lmc';
 }
 
@@ -499,10 +552,11 @@ function cloudPage(pc: number): CreditPage {
  *  catalogue carries it. */
 function distancePage(distance: StarDistance | null, row: TableRow | null): CreditPage | undefined {
 	if (!distance?.source) return undefined;
-	if (distance.from === 'group' && row?.text('distance_method') === CLOUD_METHOD) {
-		return cloudPage(distance.pc);
-	}
-	return SOURCE_PAGES[distance.source];
+	const cloud =
+		distance.from === 'group' && row?.text('distance_method') === GALAXY_METHOD
+			? cloudPage(distance.pc)
+			: undefined;
+	return cloud ?? SOURCE_PAGES[distance.source];
 }
 
 /** The paper of an X-ray binary's distance, where the panel of `record` shows
@@ -575,7 +629,7 @@ export function starCredits(
 	}
 	// A node at its Cloud's distance, as the root of a binary that no point holds.
 	for (const { distanceMethod, distance: pc } of nodes) {
-		if (distanceMethod === CLOUD_METHOD && pc !== null) pages.add(cloudPage(pc));
+		if (distanceMethod === GALAXY_METHOD && pc !== null) pages.add(cloudPage(pc));
 	}
 	if (name === 'iau-wgsn') pages.add('starNames');
 	// A Hipparcos name is a designation from XHIP.
@@ -608,6 +662,7 @@ export function starCredits(
 		if (row.text('gcvs_source')) pages.add('gcvs').add('simbad');
 		if (row.text('spicy_source')) pages.add('spicy');
 		for (const column of TIMING_SOURCES) pages.add(SOURCE_PAGES[row.text(column) ?? '']);
+		pages.add(SOURCE_PAGES[row.text('ulx_source') ?? '']);
 		if (oneStar && row.text('xhip_metallicity_source')) pages.add('xhip');
 	}
 	if (home && hipparcosType(record.metadata.spectralType, home)) pages.add('hipparcosPhotometry');

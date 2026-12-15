@@ -220,7 +220,7 @@ export interface SystemNode {
 	 *  timing there. */
 	timing: TableRow | null;
 	/** The X-ray binary row of a point or a root. A held compact object of
-	 *  the binary reads its mass range there. */
+	 *  the binary reads its mass range and its spin there. */
 	xRayBinary: TableRow | null;
 	/** The `distance_method` of the distance that places the node: a point's
 	 *  group distance (a pulsar's timing distance among them), else the System
@@ -421,10 +421,17 @@ export function systemRoot(record: ExtrasolarRecord): number | null {
 	return record.metadata.system ?? (record.rows.has(SYSTEM_SLUG) ? record.id : null);
 }
 
-/** Whether a record is several stars. Such an object has no size, type or star
- *  family of its own: those belong to its members. */
-export function isStarSystem({ metadata }: ExtrasolarRecord): boolean {
-	return metadata.class === 'binary star' || metadata.class === 'multiple star';
+/** The classes of an object of several stars. */
+const NODE_CLASSES = new Set(['binary star', 'multiple star']);
+/** The class of an X-ray binary, a node where it has a System row. */
+const X_RAY_BINARY_CLASS = 'X-ray binary';
+
+/** Whether a record is several stars, as `assemble.is_node` of the export
+ *  decides. Such an object has no size, type or star family of its own: those
+ *  belong to its members. */
+export function isStarSystem({ metadata, rows }: ExtrasolarRecord): boolean {
+	const cls = metadata.class ?? '';
+	return NODE_CLASSES.has(cls) || (cls === X_RAY_BINARY_CLASS && rows.has(SYSTEM_SLUG));
 }
 
 /** The ID one step toward the light of a record: its own, the primary of a

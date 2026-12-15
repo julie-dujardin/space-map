@@ -5,6 +5,7 @@ import {
 	type ExtrasolarRecord,
 	type StarRadius
 } from '#lib/fetch/extrasolar/lookup.ts';
+import { tableOf } from '#lib/fetch/extrasolar/ids.ts';
 import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import {
 	ANDROMEDA,
@@ -40,7 +41,7 @@ vi.mock('#lib/scene/setup/extrasolar.ts', () => ({
 
 const rows = vi.hoisted(() => ({ nodes: [] as unknown[] }));
 const records = vi.hoisted(() => new Map<number, unknown>());
-const home = vi.hoisted(() => ({ galaxy: null as number | null }));
+const home = vi.hoisted(() => ({ galaxy: null as number | null, ulx: null as number | null }));
 vi.mock('#lib/fetch/extrasolar/lookup.ts', async (original) => ({
 	...(await original<typeof import('#lib/fetch/extrasolar/lookup.ts')>()),
 	extrasolarLookup: {
@@ -48,7 +49,8 @@ vi.mock('#lib/fetch/extrasolar/lookup.ts', async (original) => ({
 			const record = records.get(Number(id));
 			return record ? { kind: 'live', record } : { kind: 'missing', reason: 'id' };
 		}),
-		homeGalaxy: vi.fn(async () => home.galaxy)
+		homeGalaxy: vi.fn(async () => home.galaxy),
+		tableNumber: vi.fn(async () => home.ulx)
 	}
 }));
 vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
@@ -241,6 +243,21 @@ describe('the system of a place', () => {
 		records.set(ANDROMEDA, andromedaRecord());
 		const plan = await loadStarSystem(ANDROMEDA);
 		expect(plan.points).toEqual([ANDROMEDA, ...ANDROMEDA_MEMBERS]);
+	});
+
+	it('draws no ULX candidate of a galaxy, which has no light', async () => {
+		const [first, second, ulx] = ANDROMEDA_MEMBERS;
+		records.set(ANDROMEDA, andromedaRecord());
+		home.ulx = tableOf(ulx);
+		try {
+			const plan = await loadStarSystem(ANDROMEDA);
+			expect([plan.points, plan.ids]).toEqual([
+				[ANDROMEDA, first, second],
+				[ANDROMEDA, first, second]
+			]);
+		} finally {
+			home.ulx = null;
+		}
 	});
 
 	it('draws no members with the galaxy of the Sun, which the view is inside', async () => {

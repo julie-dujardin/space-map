@@ -141,6 +141,10 @@ export const DRAWER_TABS = [
 
 export type DrawerTab = (typeof DRAWER_TABS)[number];
 
+/** The paginated lists whose depth the view keeps, by the field of each. */
+export const PAGED_LISTS = { members: 'memberPage', 'x-ray': 'xRayPage' } as const;
+export type PagedList = keyof typeof PAGED_LISTS;
+
 /**
  * Shape of the URL-backed app state. One source of truth for what gets shared,
  * bookmarked, restored on reload, and pushed onto the browser history stack.
@@ -181,8 +185,12 @@ export interface MapViewState {
 	/** Active drawer tab; null = overview. Deep-linked as `&tab=`. */
 	tab: Exclude<DrawerTab, 'overview'> | null;
 	/** Pages loaded in a paginated list; null = first. Deep-linked as `&mp=` to
-	 *  restore scroll depth. Only meaningful under the members/features tabs. */
+	 *  restore scroll depth, under the members and features tabs and on an
+	 *  overview. */
 	memberPage: number | null;
+	/** Pages loaded in the list of X-ray binaries and ULX candidates on a
+	 *  galaxy's overview; null = first. Deep-linked as `&xp=`. */
+	xRayPage: number | null;
 	/** IAU quadrangle selected on the Surface tab; null = the whole body.
 	 *  Deep-linked as `&quad=` so a feature's Quadrangle row can target it. */
 	quad: string | null;
@@ -268,6 +276,7 @@ export const DEFAULT_VIEW: MapViewState = {
 	pageId: null,
 	tab: null,
 	memberPage: null,
+	xRayPage: null,
 	quad: null,
 	featureType: null,
 	ring: null,

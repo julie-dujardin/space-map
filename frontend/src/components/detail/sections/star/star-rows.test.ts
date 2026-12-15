@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	ExtrasolarLookup,
 	homeRow,
-	withTimingDistance,
+	withDistanceGroup,
 	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/export.ts';
@@ -1162,6 +1162,10 @@ describe('the class of a star', () => {
 		expect(starClassLabel('brown dwarf')).toBe('Brown dwarf');
 	});
 
+	it('names a point of two stars that an X-ray binary claims', () => {
+		expect(starClassLabel('X-ray binary')).toBe('X-ray binary');
+	});
+
 	it('names a galaxy, whose record a star panel also reads', () => {
 		expect(starClassLabel('galaxy')).toBe('Galaxy');
 	});
@@ -1386,7 +1390,7 @@ describe('the timing distance of a pulsar', () => {
 			const star = pointSourceRecord(valueColumns({ ra: 46.28, dec: 11.39, ...values }));
 			return {
 				...star,
-				rows: withTimingDistance(new Map([...star.rows, ['pulsar-timing', timing]]))
+				rows: withDistanceGroup(new Map([...star.rows, ['pulsar-timing', timing]]))
 			};
 		};
 		expect(cards(point({}))).toEqual([

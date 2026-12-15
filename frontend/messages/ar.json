@@ -1904,6 +1904,8 @@
 	"exoplanet_row_node": "خط طول العقدة الصاعدة",
 	"exoplanet_row_node_inclination": "الميل من القياس الفلكي",
 	"exoplanet_row_periastron_time": "وقت الحضيض النجمي",
+	"tooltip_julian_day": "اليوم اليولياني {value}",
+	"tooltip_ulx_position_error": "انحراف معياري واحد (‎1σ‎) على كل محور: المطلع المستقيم والميل.",
 	"exoplanet_row_transit_time": "وقت العبور",
 	"exoplanet_row_density": "الكثافة",
 	"exoplanet_row_equilibrium_temperature": "درجة حرارة التوازن",

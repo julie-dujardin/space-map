@@ -1836,6 +1836,8 @@
 	"exoplanet_row_node": "Długość węzła wstępującego",
 	"exoplanet_row_node_inclination": "Inklinacja z astrometrii",
 	"exoplanet_row_periastron_time": "Moment przejścia przez periastron",
+	"tooltip_julian_day": "Data juliańska {value}",
+	"tooltip_ulx_position_error": "Jedno odchylenie standardowe (1σ) na każdej osi: rektascensji i deklinacji.",
 	"exoplanet_row_transit_time": "Moment tranzytu",
 	"exoplanet_row_density": "Gęstość",
 	"exoplanet_row_equilibrium_temperature": "Temperatura równowagowa",

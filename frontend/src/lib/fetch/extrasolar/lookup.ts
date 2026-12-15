@@ -180,8 +180,8 @@ export class TableRow {
 	}
 }
 
-/** The Pulsar timing columns that stand for the distance group of Point source. */
-const TIMING_DISTANCE = new Set([
+/** The distance group of Point source. */
+const DISTANCE_GROUP = new Set([
 	'distance',
 	'distance_lower',
 	'distance_upper',
@@ -189,37 +189,67 @@ const TIMING_DISTANCE = new Set([
 	'distance_source'
 ]);
 
-/** A pulsar's Point source row that reads its distance group from its Pulsar
- *  timing row (`placement.with_timing_distance` of the export). */
-class TimingDistanceRow extends TableRow {
+/** Where a Point source row with none reads its distance group. */
+type DistanceGroup = Pick<TableRow, 'has' | 'number' | 'text'>;
+
+/** A Point source row that reads its distance group from another table
+ *  (`placement.with_distance_group` of the export). */
+class FilledDistanceRow extends TableRow {
 	constructor(
 		ps: TableRow,
-		private readonly timing: TableRow
+		private readonly group: DistanceGroup
 	) {
 		super(ps.slug, ps.table, ps.container, ps.row);
 	}
 
 	override has(name: string): boolean {
-		return TIMING_DISTANCE.has(name) ? this.timing.has(name) : super.has(name);
+		return DISTANCE_GROUP.has(name) ? this.group.has(name) : super.has(name);
 	}
 
 	override number(name: string): number | null {
-		return TIMING_DISTANCE.has(name) ? this.timing.number(name) : super.number(name);
+		return DISTANCE_GROUP.has(name) ? this.group.number(name) : super.number(name);
 	}
 
 	override text(name: string): string | null {
-		return TIMING_DISTANCE.has(name) ? this.timing.text(name) : super.text(name);
+		return DISTANCE_GROUP.has(name) ? this.group.text(name) : super.text(name);
 	}
 }
 
-/** The rows of a record, with a Point source row that has no distance group
- *  reading that of its Pulsar timing row, as the render tree places it. The
- *  served Point source tiles keep the null group. */
-export function withTimingDistance(rows: Map<string, TableRow>): Map<string, TableRow> {
+/** The distance group of an X-ray binary row (`placement.xray_distances`):
+ *  its adopted distance with the 1σ bounds, none with no error, its method
+ *  and the row's source. */
+function xRayDistanceGroup(binary: TableRow, distance: number): DistanceGroup {
+	const error = binary.number('adopted_distance_error');
+	const numbers: Record<string, number | null> = {
+		distance,
+		distance_lower: error === null ? null : distance - error,
+		distance_upper: error === null ? null : distance + error
+	};
+	const texts: Record<string, string | null> = {
+		distance_method: binary.text('adopted_method'),
+		distance_source: binary.text('x_ray_binary_source')
+	};
+	return {
+		has: () => true,
+		number: (name) => numbers[name] ?? null,
+		text: (name) => texts[name] ?? null
+	};
+}
+
+/** The rows of a record, as the render tree places them. A Point source row
+ *  with no distance group reads that of its Pulsar timing row, else the
+ *  adopted distance of its X-ray binary row. The served Point source tiles
+ *  keep the null group. */
+export function withDistanceGroup(rows: Map<string, TableRow>): Map<string, TableRow> {
 	const ps = rows.get(POINT_SOURCE_SLUG);
+	if (!ps || ps.number('distance') !== null) return rows;
 	const timing = rows.get(PULSAR_TIMING_SLUG);
-	if (ps && timing && ps.number('distance') === null && timing.number('distance') !== null) {
-		rows.set(POINT_SOURCE_SLUG, new TimingDistanceRow(ps, timing));
+	const binary = rows.get(X_RAY_BINARY_SLUG);
+	const adopted = binary?.number('adopted_distance') ?? null;
+	if (timing && timing.number('distance') !== null) {
+		rows.set(POINT_SOURCE_SLUG, new FilledDistanceRow(ps, timing));
+	} else if (binary && adopted !== null) {
+		rows.set(POINT_SOURCE_SLUG, new FilledDistanceRow(ps, xRayDistanceGroup(binary, adopted)));
 	}
 	return rows;
 }
@@ -296,7 +326,8 @@ export const X_RAY_BINARY_SOURCES: ReadonlySet<string> = new Set([
 	'fortin-lmxb',
 	'fortin-hmxb',
 	'watchdog',
-	'blackcat'
+	'blackcat',
+	'xrb-papers'
 ]);
 
 /** The catalogues of the compact objects. Their parallaxes are their objects'
@@ -511,6 +542,9 @@ export const WHITE_DWARF_FIT_SLUG = 'white-dwarf-fit';
 export const X_RAY_BINARY_SLUG = 'x-ray-binary';
 /** The home table of the central black hole of a galaxy. */
 export const BLACK_HOLE_MASS_SLUG = 'black-hole-mass';
+/** The table of the ULX candidates: the home of a candidate, and a row of an
+ *  X-ray binary that is one. */
+export const ULX_SLUG = 'ulx';
 
 /** The home tables of a galaxy, a star cluster and a group of galaxies. */
 const PLACE_HOMES = new Set([REDSHIFT_SLUG, POPULATION_SLUG, GALAXY_GROUP_SLUG]);
@@ -554,8 +588,12 @@ export function systemPrimary(record: ExtrasolarRecord): number | null {
 }
 
 /** The home tables whose objects are at their adopted distance: a nebula
- *  (`nebulae.ts`) and the central black hole of a galaxy. */
-const ADOPTED_HOMES = new Set([EXTENDED_SLUG, BLACK_HOLE_MASS_SLUG]);
+ *  (`nebulae.ts`), the central black hole of a galaxy and a ULX candidate. */
+export const ADOPTED_HOMES: ReadonlySet<string> = new Set([
+	EXTENDED_SLUG,
+	BLACK_HOLE_MASS_SLUG,
+	ULX_SLUG
+]);
 
 /** Whether the record places the object in 3D. */
 export function hasDistance(record: ExtrasolarRecord): boolean {
@@ -620,6 +658,13 @@ export class ExtrasolarLookup {
 	 *  where it has none or names none. */
 	async homeGalaxy(): Promise<number | null> {
 		return (await this.source.metadata())?.home_galaxy ?? null;
+	}
+
+	/** The number of the table `slug` in this lookup's export, which an ID of
+	 *  that home table holds (`tableOf`). Null where the export has no such
+	 *  table. */
+	async tableNumber(slug: string): Promise<number | null> {
+		return (await this.source.metadata())?.tables[slug]?.number ?? null;
 	}
 
 	/** The records of the live ID that `id` names: its own, or its alias
@@ -706,7 +751,7 @@ export class ExtrasolarLookup {
 			record: {
 				id,
 				metadata,
-				rows: withTimingDistance(rows),
+				rows: withDistanceGroup(rows),
 				home: home.slug,
 				credits: meta.credits
 			}

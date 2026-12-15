@@ -1950,6 +1950,8 @@
 	"exoplanet_row_node": "Longitude du nœud ascendant",
 	"exoplanet_row_node_inclination": "Inclinaison astrométrique",
 	"exoplanet_row_periastron_time": "Passage au périastre",
+	"tooltip_julian_day": "Jour julien {value}",
+	"tooltip_ulx_position_error": "Un écart type (1σ) sur chaque axe : ascension droite et déclinaison.",
 	"exoplanet_row_transit_time": "Instant du transit",
 	"exoplanet_row_density": "Densité",
 	"exoplanet_row_equilibrium_temperature": "Température d'équilibre",

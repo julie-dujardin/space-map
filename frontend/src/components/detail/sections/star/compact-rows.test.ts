@@ -10,12 +10,21 @@ import {
 	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import {
+	ULX_SLUG,
 	WHITE_DWARF_FIT_SLUG,
+	X_RAY_BINARY_SLUG,
 	type ExtrasolarRecord,
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
-import { centralHoleSections, pulsarRows, whiteDwarfRows } from './compact-rows';
-import { starSections, type StarRowEntry, type StarSection } from './star-rows';
+import {
+	centralHoleSections,
+	pulsarRows,
+	ulxSections,
+	ulxStats,
+	ulxXRaySections,
+	whiteDwarfRows
+} from './compact-rows';
+import { starIdentifiers, starSections, type StarRowEntry, type StarSection } from './star-rows';
 
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
@@ -88,6 +97,22 @@ describe('the timing of a pulsar', () => {
 
 	it('has no rows for a star with no timing', () => {
 		expect(pulsarRows(null)).toEqual({ timing: [], orbit: [] });
+	});
+
+	it('gives the spin of the pulsar of an X-ray binary that has no timing row', () => {
+		const binary = tableRow(X_RAY_BINARY_SLUG, 8, [
+			{ name: 'spin_period', type: 'float64', values: [0.417032] }
+		]);
+		const { timing, orbit } = pulsarRows(null, binary);
+		expect(values(timing)).toEqual([['Rotation period', '417.032 ms']]);
+		expect(timing[0].tooltip).toBe('2.4 turns a second');
+		expect(orbit).toEqual([]);
+		const page = section(starSections(withRow(X_RAY_BINARY_SLUG, binary)), 'timing');
+		expect(values(page!.rows)).toEqual([['Rotation period', '417.032 ms']]);
+		expect(pulsarRows(null, tableRow(X_RAY_BINARY_SLUG, 8, []))).toEqual({
+			timing: [],
+			orbit: []
+		});
 	});
 
 	it('shows on the page of a binary-pulsar point, after its position', () => {
@@ -219,5 +244,148 @@ describe('the mass of a central black hole', () => {
 			['Distance in the paper', '24.8 Mly']
 		]);
 		expect(rows[2].tooltip).toBe("The mass here is the paper's, as measured at this distance.");
+	});
+});
+
+describe('a ULX candidate', () => {
+	/** Walton's row of 2CXO J140332.3+542102 (M101 ULX-1), at M101's distance
+	 *  and at the paper's `paper` pc. */
+	function ulx(paper = 6950240): TableRow {
+		return tableRow(ULX_SLUG, 12, [
+			...valueColumns({
+				class_basis: 'candidate',
+				position_catalogue: 'csc2',
+				distance_origin: 'CosmicFlows',
+				adopted_method: 'galaxy'
+			}),
+			{ name: 'ra', type: 'float64', values: [210.884965452727] },
+			{ name: 'dec', type: 'float64', values: [54.3507897028299] },
+			{ name: 'position_error', type: 'float32', values: [0.3623666763305664] },
+			{ name: 'csc2_name', type: 'string', values: ['2CXO J140332.3+542102'] },
+			{ name: 'swift_name', type: 'string', values: ['2SXPS J140332.6+542103'] },
+			{ name: 'peak_luminosity_csc2', type: 'float64', values: [2.2520161703375236e39] },
+			{ name: 'peak_luminosity_2sxps', type: 'float64', values: [3.0081391786792886e39] },
+			{ name: 'peak_flux_csc2', type: 'float64', values: [3.896e-16] },
+			{ name: 'peak_flux_2sxps', type: 'float64', values: [5.205e-16] },
+			{ name: 'paper_distance', type: 'float64', values: [paper] },
+			{ name: 'adopted_distance', type: 'float64', values: [6752590.117725162] },
+			{ name: 'adopted_distance_error', type: 'float64', values: [111760.94467065018] },
+			{ name: 'ulx_missions', type: 'int8', values: [2] },
+			{ name: 'first_detection', type: 'float64', values: [51629.027786144674] },
+			{ name: 'swift_chandra_match', type: 'int8', values: [3] },
+			{ name: 'archival_catalogues', type: 'list', values: [2] },
+			{ name: 'archival_catalogues.item', type: 'dict', values: ['S04', 'LM05'] }
+		]);
+	}
+	const record = (row: TableRow): ExtrasolarRecord => {
+		const base = pointSourceRecord([]);
+		return {
+			...base,
+			home: ULX_SLUG,
+			metadata: { ...base.metadata, class: 'ultraluminous X-ray source' },
+			rows: new Map([[ULX_SLUG, row]])
+		};
+	};
+
+	it("has the cards of its brightest peak, its galaxy's distance and the low accuracy of that", () => {
+		const [cards] = ulxStats(ulx());
+		expect(cards.map((c) => [c.label, plain(c.value)])).toEqual([
+			['Peak luminosity', '3.01×10³² W'],
+			['Distance', '22 Mly'],
+			['Position accuracy', 'Low']
+		]);
+		expect(cards[2].tooltip).toMatch(/host galaxy/);
+	});
+
+	it("lists its catalogue designations, and not Walton et al.'s own key", () => {
+		const page = record(ulx());
+		const crossIds = [{ catalogue: 'walton-2022-ulx', release: '2022', catalogueId: '1234' }];
+		const ids = starIdentifiers({ ...page, metadata: { ...page.metadata, crossIds } });
+		expect(ids.map((r) => [r.label, r.value])).toEqual([
+			['CSC2', '2CXO J140332.3+542102'],
+			['2SXPS', '2SXPS J140332.6+542103']
+		]);
+	});
+
+	it('is a candidate, with its X-ray values, its distance and its place', () => {
+		const sections = ulxSections(record(ulx()), ulx());
+		expect(sections.map((s) => s.key)).toEqual([
+			'classification',
+			'ulx-luminosity',
+			'ulx-flux',
+			'ulx-detection',
+			'distance',
+			'position'
+		]);
+		const [cls] = section(sections, 'classification')!.rows;
+		expect([plain(cls.value), cls.note, cls.dot]).toEqual([
+			'Ultraluminous X-ray source',
+			'Candidate',
+			'bg-amber-400'
+		]);
+		expect(cls.tooltip).toMatch(/Walton et al\. \(2022\)/);
+		expect(values(section(sections, 'ulx-luminosity')!.rows)).toEqual([
+			['CSC2', '2.25×10³² W'],
+			['2SXPS', '3.01×10³² W']
+		]);
+		expect(section(sections, 'ulx-luminosity')!.rows.map((r) => plain(r.note!))).toEqual([
+			'0.5–⁠7 keV',
+			'0.3–⁠10 keV'
+		]);
+		// Walton's measured fluxes, to the four figures of the paper.
+		expect(values(section(sections, 'ulx-flux')!.rows)).toEqual([
+			['CSC2', '3.896×10⁻¹⁶ W/m²'],
+			['2SXPS', '5.205×10⁻¹⁶ W/m²']
+		]);
+		expect(values(section(sections, 'ulx-detection')!.rows)).toEqual([
+			['Missions above the ULX limit', '2 of 3'],
+			['First detection', expect.stringMatching(/2000/)],
+			['Swift and Chandra match', 'Blend of sources'],
+			['Earlier ULX catalogues', 'Swartz et al. 2004, Liu & Mirabel 2005']
+		]);
+		expect(values(section(sections, 'distance')!.rows)).toEqual([
+			['Distance', '22.02 ± 0.36 Mly'],
+			['Method', 'Distance of its host galaxy'],
+			['Distance in the paper', '22.7 Mly']
+		]);
+		expect(values(section(sections, 'position')!.rows)).toEqual([
+			['Right ascension', '14ʰ 03ᵐ 32.392ˢ'],
+			['Declination', '+54° 21′ 02.84″'],
+			['Position error', '0.36″'],
+			['Position from', 'CSC2']
+		]);
+		const error = section(sections, 'position')!.rows.find((r) => r.label === 'Position error');
+		expect(error!.definition).toMatch(/\(1σ\) on each axis/);
+	});
+
+	it('shows a measured flux with no luminosity, and no flux that the row lacks', () => {
+		const row = tableRow(ULX_SLUG, 12, [
+			{ name: 'peak_flux_4xmm', type: 'float64', values: [1.234e-15] },
+			{ name: 'paper_distance', type: 'float64', values: [6950240] }
+		]);
+		const sections = ulxXRaySections(row);
+		expect(sections.map((s) => s.key)).toEqual(['ulx-flux']);
+		expect(values(sections[0].rows)).toEqual([['4XMM-DR10', '1.234×10⁻¹⁵ W/m²']]);
+	});
+
+	it("leaves out the paper's distance where it is the adopted one", () => {
+		const rows = section(ulxSections(record(ulx()), ulx(6752590)), 'distance');
+		expect(rows!.rows.map((r) => r.label)).toEqual(['Distance', 'Method']);
+	});
+
+	it('gives its X-ray values on the page of the X-ray binary that it is', () => {
+		const sections = ulxXRaySections(ulx());
+		expect(sections.map((s) => s.key)).toEqual(['ulx-luminosity', 'ulx-flux', 'ulx-detection']);
+	});
+
+	it('gives its X-ray values on the page of the star of SIMBAD that it is, before its place', () => {
+		const star = withRow(ULX_SLUG, ulx());
+		const keys = starSections(star).map((s) => s.key);
+		expect(keys.filter((key) => key.startsWith('ulx-'))).toEqual([
+			'ulx-luminosity',
+			'ulx-flux',
+			'ulx-detection'
+		]);
+		expect(keys.indexOf('ulx-detection') + 1).toBe(keys.indexOf('position'));
 	});
 });

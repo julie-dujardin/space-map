@@ -1790,6 +1790,8 @@
 	"exoplanet_row_node": "Länge des aufsteigenden Knotens",
 	"exoplanet_row_node_inclination": "Astrometrische Bahnneigung",
 	"exoplanet_row_periastron_time": "Periastronzeit",
+	"tooltip_julian_day": "Julianisches Datum {value}",
+	"tooltip_ulx_position_error": "Eine Standardabweichung (1σ) je Achse: Rektaszension und Deklination.",
 	"exoplanet_row_transit_time": "Transitzeit",
 	"exoplanet_row_density": "Dichte",
 	"exoplanet_row_equilibrium_temperature": "Gleichgewichtstemperatur",

@@ -35,6 +35,7 @@ const view: MapViewState = {
 	pageId: null,
 	tab: null,
 	memberPage: null,
+	xRayPage: null,
 	quad: null,
 	featureType: null,
 	ring: null,

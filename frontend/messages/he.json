@@ -1737,6 +1737,8 @@
 	"exoplanet_row_node": "אורך הצומת העולה",
 	"exoplanet_row_node_inclination": "נטייה מאסטרומטריה",
 	"exoplanet_row_periastron_time": "זמן המעבר בפריאסטרון",
+	"tooltip_julian_day": "יום יוליאני {value}",
+	"tooltip_ulx_position_error": "סטיית תקן אחת (‎1σ‎) בכל ציר: עלייה ישרה ונטייה.",
 	"exoplanet_row_transit_time": "זמן המעבר",
 	"exoplanet_row_density": "צפיפות",
 	"exoplanet_row_equilibrium_temperature": "טמפרטורת שיווי משקל",

@@ -85,7 +85,7 @@ export interface ExtrasolarStar {
 	/** Null when unknown. */
 	radiusKm: number | null;
 	/** The Metadata class: `star`, `white dwarf`, `brown dwarf`, `pulsar`,
-	 *  `binary star` or `multiple star`. */
+	 *  `binary star`, `multiple star` or `X-ray binary`. */
 	class: string | null;
 }
 

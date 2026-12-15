@@ -1694,6 +1694,8 @@
 	"exoplanet_row_node": "升交点经度",
 	"exoplanet_row_node_inclination": "天体测量轨道倾角",
 	"exoplanet_row_periastron_time": "过近星点时刻",
+	"tooltip_julian_day": "儒略日 {value}",
+	"tooltip_ulx_position_error": "每个轴（赤经和赤纬）上的一个标准差（1σ）。",
 	"exoplanet_row_transit_time": "凌星时刻",
 	"exoplanet_row_density": "密度",
 	"exoplanet_row_equilibrium_temperature": "平衡温度",

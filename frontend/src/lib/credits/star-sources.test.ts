@@ -14,8 +14,9 @@ import {
 	BLACK_HOLE_MASS_SLUG,
 	ExtrasolarLookup,
 	TableRow,
+	ULX_SLUG,
 	X_RAY_BINARY_SLUG,
-	withTimingDistance,
+	withDistanceGroup,
 	type ExtrasolarRecord,
 	type StarRadius,
 	type StarRadiusSource
@@ -51,9 +52,11 @@ import {
 	citationCredits,
 	compareCatalogueCredits,
 	galaxyCredits,
+	hostDistanceCredits,
 	localizedStarCredit,
 	planetCredits,
 	shownStarCredits,
+	showsHostDistance,
 	starCredits,
 	starInteriorCredits,
 	starSourceName
@@ -271,6 +274,12 @@ describe('star credits', () => {
 	const labels = (values: Record<string, number | string | boolean>, nameSource: string | null) =>
 		starCredits(record(values, nameSource)).map((c) => c.label);
 	const noParallax = { parallax: 0.01, parallax_error: 0.05 };
+	/** A record at home in `home`, with one row of `values` there. */
+	const homeRecord = (home: string, values: Record<string, string>): ExtrasolarRecord => ({
+		...record({}, null),
+		home,
+		rows: new Map([[home, tableRow(home, 2, valueColumns(values))]])
+	});
 	const smith = { short: 'Smith 2006', title: 'The Homunculus', url: 'https://doi.org/x' };
 
 	it('credits SIMBAD and the paper of the cloud', () => {
@@ -570,6 +579,65 @@ describe('star credits', () => {
 		expect(galaxyCredits(star, [])).toEqual([]);
 	});
 
+	it("credits Walton et al. on a ULX candidate and on the galaxy that lists it, and the host's distance", () => {
+		const star = record(noParallax, null);
+		const ulx = {
+			...star,
+			home: ULX_SLUG,
+			rows: new Map([
+				[ULX_SLUG, tableRow(ULX_SLUG, 12, valueColumns({ ulx_source: 'walton-2022-ulx' }))]
+			])
+		};
+		expect(starCredits(ulx).map((c) => c.label)).toEqual(['walton']);
+		expect(galaxyCredits(star, [], null, true).map((c) => c.label)).toEqual(['walton']);
+		const host = (values: Record<string, string>) =>
+			hostDistanceCredits({ galaxy: homeRecord('galaxy', values), group: null, works: [] }).map(
+				(c) => c.label
+			);
+		const measured = {
+			measured_distance_method: 'trgb',
+			measured_distance_source: 'cosmicflows-4'
+		};
+		expect(host({ ...measured, adopted_method: 'trgb', distance_source: 'hecate' })).toEqual([
+			'cosmicflows'
+		]);
+		expect(host({ adopted_method: 'redshift', redshift_source: 'sdss-dr17' })).toEqual([
+			'sdss',
+			'flow'
+		]);
+		expect(hostDistanceCredits(null)).toEqual([]);
+	});
+
+	it("credits the catalogue of the group's distance that the host galaxy takes", () => {
+		const galaxy = (method: string) =>
+			homeRecord('galaxy', {
+				adopted_method: method,
+				measured_distance_method: 'trgb',
+				measured_distance_source: 'lvdb',
+				redshift_source: 'hecate'
+			});
+		const group = homeRecord('galaxy-group', {
+			group_distance_source: 'cosmicflows-4-groups',
+			redshift_source: 'tully-2015'
+		});
+		const credits = (method: string) =>
+			hostDistanceCredits({ galaxy: galaxy(method), group, works: [] }).map((c) => c.label);
+		expect(credits('group')).toEqual(['cosmicflows']);
+		expect(credits('group-redshift')).toEqual(['tully', 'flow']);
+		expect(hostDistanceCredits({ galaxy: galaxy('group'), group: null, works: [] })).toEqual([]);
+	});
+
+	it('cites the works of a distance of the galaxy list that the host galaxy takes', () => {
+		const galaxy = homeRecord('galaxy', {
+			adopted_method: 'dynamical',
+			distance_method: 'dynamical',
+			distance_source: 'galaxy-literature'
+		});
+		const gravity = { short: 'GRAVITY 2022', title: 'R0', url: 'https://doi.org/g' };
+		const credits = hostDistanceCredits({ galaxy, group: null, works: [gravity] });
+		expect(credits.map((c) => c.label)).toEqual(['R0']);
+	});
+
 	it('cites the paper of a magnitude from the literature table', () => {
 		const mcgill = { short: 'Olausen & Kaspi 2014', title: 'McGill', url: 'https://doi.org/m' };
 		const magnetar = record({ mag_literature: 25.7, paper_mag_source: 'literature' }, null);
@@ -608,6 +676,33 @@ describe('star credits', () => {
 		]);
 	});
 
+	it("credits the papers, not a Cloud, for an X-ray binary at a farther galaxy's distance", () => {
+		const xRay = { distance: 852_500, distance_source: 'xrb-papers', distance_method: 'galaxy' };
+		expect(labels({ ...noParallax, ...xRay, astrometry_source: 'simbad' }, 'simbad')).toEqual([
+			'simbad',
+			'literature'
+		]);
+	});
+
+	it("takes the credit of a farther galaxy's distance from that galaxy, not of a Cloud", () => {
+		const at = (pc: number, method = 'galaxy') =>
+			record(
+				{ ...noParallax, distance: pc, distance_source: 'xrb-papers', distance_method: method },
+				null
+			);
+		expect(showsHostDistance(at(852_500), [])).toBe(true);
+		expect(showsHostDistance(at(49_590), [])).toBe(false);
+		expect(showsHostDistance(at(852_500, 'cluster'), [])).toBe(false);
+		const nodes = [...binaryPulsarSystem().nodes.values()];
+		const pulsar = heldRecord(PULSAR);
+		const root = { ...nodes[0], distance: 768_983, distanceMethod: 'galaxy' };
+		expect(showsHostDistance(pulsar, [root])).toBe(true);
+		expect(showsHostDistance(pulsar, [{ ...root, distance: 49_590 }])).toBe(false);
+		expect(showsHostDistance(pulsar, nodes)).toBe(false);
+		expect(showsHostDistance({ ...at(1, 'cluster'), home: ULX_SLUG }, [])).toBe(true);
+		expect(showsHostDistance({ ...at(1, 'cluster'), home: BLACK_HOLE_MASS_SLUG }, [])).toBe(true);
+	});
+
 	it("credits the model where a pulsar's Point source row reads its timing distance", () => {
 		const timing = tableRow(
 			'pulsar-timing',
@@ -615,7 +710,7 @@ describe('star credits', () => {
 			valueColumns({ distance: 1821, distance_method: 'ymw16', distance_source: 'atnf-psrcat' })
 		);
 		const star = record({}, null);
-		const rows = withTimingDistance(new Map([...star.rows, ['pulsar-timing', timing]]));
+		const rows = withDistanceGroup(new Map([...star.rows, ['pulsar-timing', timing]]));
 		expect(starCredits({ ...star, rows }).map((c) => c.label)).toEqual(['atnf', 'ymw16']);
 	});
 

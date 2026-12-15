@@ -24,6 +24,7 @@
 	} from '#lib/search/client.ts';
 	import { inceptionYear } from '#lib/search/format.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
+	import { PAGED_LISTS, type PagedList } from '#lib/state/view.ts';
 	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 
 	/** A group's members (by slug), a body's moons / surface features (by id), a
@@ -44,8 +45,17 @@
 		fallback: NotableMemberEntry[];
 		/** Feature rows report hover/focus so the surface hero can mark them. */
 		onHoverFeature?: (featureId: number | null) => void;
+		/** The URL state that keeps this list's depth. */
+		list?: PagedList;
 	}
-	let { source, totalCount, localizedNames, fallback, onHoverFeature }: Props = $props();
+	let {
+		source,
+		totalCount,
+		localizedNames,
+		fallback,
+		onHoverFeature,
+		list = 'members'
+	}: Props = $props();
 
 	const appState = getContext<AppState | undefined>('appState');
 	const focusObject = getContext<FocusObject | undefined>('focusObject');
@@ -231,9 +241,9 @@
 			searchBacked = false;
 			// The old source's request no longer owns the flag.
 			loading = false;
-			// Restore deep-linked depth (?mp=N); untracked so our setMemberPage
-			// writes don't re-trigger this reload.
-			const targetPages = Math.max(1, appState?.view.memberPage ?? 1);
+			// Restore deep-linked depth; untracked so our setMemberPage writes
+			// don't re-trigger this reload.
+			const targetPages = Math.max(1, appState?.view[PAGED_LISTS[list]] ?? 1);
 			if (isList) {
 				rows = seed.slice(0, targetPages * PAGE_SIZE);
 				return;
@@ -290,7 +300,7 @@
 		const src = source;
 		if (src.kind === 'list') {
 			rows = fallbackRows().slice(0, rows.length + PAGE_SIZE);
-			appState?.setMemberPage(Math.ceil(rows.length / PAGE_SIZE));
+			appState?.setMemberPage(Math.ceil(rows.length / PAGE_SIZE), list);
 			return;
 		}
 		loading = true;
@@ -310,7 +320,10 @@
 			total = page.total;
 			next = offset + PAGE_SIZE;
 			// Mirror depth into the URL so a share/reload lands here.
-			appState?.setMemberPage(Math.ceil((src.kind === 'ids' ? next : rows.length) / PAGE_SIZE));
+			appState?.setMemberPage(
+				Math.ceil((src.kind === 'ids' ? next : rows.length) / PAGE_SIZE),
+				list
+			);
 		}
 		loading = false;
 	}

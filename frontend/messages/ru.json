@@ -1849,6 +1849,8 @@
 	"exoplanet_row_node": "Долгота восходящего узла",
 	"exoplanet_row_node_inclination": "Наклон по астрометрии",
 	"exoplanet_row_periastron_time": "Момент прохождения периастра",
+	"tooltip_julian_day": "Юлианская дата {value}",
+	"tooltip_ulx_position_error": "Одно стандартное отклонение (1σ) по каждой оси: прямому восхождению и склонению.",
 	"exoplanet_row_transit_time": "Момент транзита",
 	"exoplanet_row_density": "Плотность",
 	"exoplanet_row_equilibrium_temperature": "Равновесная температура",

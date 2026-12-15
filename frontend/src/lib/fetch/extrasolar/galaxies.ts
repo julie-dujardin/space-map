@@ -5,11 +5,20 @@
  * (`docs/export-format/objects.md`).
  */
 
+import { fetchObjectDetail, type ValueReference } from '#lib/fetch/objects/object-data.ts';
+import { familiesOf } from './families';
 import type { ExtrasolarMetadata } from './files';
-import { tableOf } from './ids';
+import { extrasolarObjectId, tableOf } from './ids';
 import {
 	BLACK_HOLE_MASS_SLUG,
+	GALAXY_GROUP_SLUG,
+	POINT_SOURCE_SLUG,
 	REDSHIFT_SLUG,
+	SYSTEM_SLUG,
+	ULX_SLUG,
+	extrasolarLookup,
+	homeRow,
+	type ExtrasolarLookup,
 	type ExtrasolarRecord,
 	type TableRow
 } from './lookup';
@@ -169,6 +178,118 @@ export function centralHoleId(
 ): number | null {
 	const table = meta.tables[BLACK_HOLE_MASS_SLUG]?.number;
 	return table == null ? null : (members.find((id) => tableOf(id) === table) ?? null);
+}
+
+/** The home tables of a star and of a star system. */
+const STAR_HOMES = [POINT_SOURCE_SLUG, SYSTEM_SLUG];
+/** The compact families of an X-ray source. */
+const X_RAY_FAMILIES = ['x-ray-binary', 'ultraluminous-x-ray-source'];
+
+/** The members of a galaxy that can be in its X-ray section: the ULX
+ *  candidates, by the home table of their ID, and the stars and systems. */
+export function xRayCandidates(
+	members: readonly number[],
+	meta: Pick<ExtrasolarMetadata, 'tables'>
+): Set<number> {
+	const tables = new Set(
+		[ULX_SLUG, ...STAR_HOMES].map((slug) => meta.tables[slug]?.number).filter((n) => n != null)
+	);
+	return new Set(members.filter((id) => tables.has(tableOf(id))));
+}
+
+/** The X-ray sources among the members of a galaxy, each list in the order
+ *  of `members`: first its stars and systems that are X-ray sources by their
+ *  compact families, read from `lookup`, then its ULX candidates. */
+export async function xRayMembers(
+	members: readonly number[],
+	meta: Pick<ExtrasolarMetadata, 'tables' | 'compact_families'>,
+	lookup: Pick<ExtrasolarLookup, 'many'> = extrasolarLookup
+): Promise<number[]> {
+	const ulx = meta.tables[ULX_SLUG]?.number;
+	const candidates = [...xRayCandidates(members, meta)];
+	const stars = candidates.filter((id) => tableOf(id) !== ulx);
+	const found = await lookup.many(stars, { data: false });
+	const sources = stars.filter((_, i) => {
+		const result = found[i];
+		if (result?.kind !== 'live') return false;
+		const { compactFamilies, compactFamiliesEstimated } = result.record.metadata;
+		const mask = compactFamilies | compactFamiliesEstimated;
+		return familiesOf(mask, meta.compact_families ?? []).some((f) => X_RAY_FAMILIES.includes(f));
+	});
+	return [...sources, ...candidates.filter((id) => tableOf(id) === ulx)];
+}
+
+/** The record of the galaxy of `record`: its parent, or for a held star the
+ *  parent of its root. Null where it has none or the lookup finds none. */
+export async function hostGalaxy(
+	record: ExtrasolarRecord,
+	lookup: Pick<ExtrasolarLookup, 'live'> = extrasolarLookup
+): Promise<ExtrasolarRecord | null> {
+	let parent = record.metadata.parent;
+	const root = record.metadata.system;
+	if (parent === null && root !== null) {
+		const found = await lookup.live(root, { data: false });
+		parent = found.kind === 'live' ? found.record.metadata.parent : null;
+	}
+	if (parent === null) return null;
+	const found = await lookup.live(parent);
+	return found.kind === 'live' ? found.record : null;
+}
+
+/** What gives the distance of a galaxy, which its members take: the galaxy;
+ *  the group whose distance it takes (`adopted_method` `group` or
+ *  `group-redshift`); and the works that its object entry cites for a
+ *  distance of the galaxy list (`adopted_method` its `distance_method`). */
+export interface HostDistance {
+	galaxy: ExtrasolarRecord;
+	group: ExtrasolarRecord | null;
+	works: readonly ValueReference[];
+}
+
+const GROUP_METHODS = new Set(['group', 'group-redshift']);
+/** Hosts that a galaxy climbs through to its group at most. */
+const MAX_HOSTS = 8;
+
+/** What gives the distance of the galaxy of `record` (`hostGalaxy`); null
+ *  where it has none. `works` reads a galaxy's object entry. */
+export async function hostDistance(
+	record: ExtrasolarRecord,
+	lookup: Pick<ExtrasolarLookup, 'live'> = extrasolarLookup,
+	works: (galaxy: ExtrasolarRecord) => Promise<readonly ValueReference[]> = distanceWorks
+): Promise<HostDistance | null> {
+	const galaxy = await hostGalaxy(record, lookup);
+	const row = galaxy && homeRow(galaxy);
+	if (!row) return null;
+	const method = row.text('adopted_method');
+	const [group, cited] = await Promise.all([
+		GROUP_METHODS.has(method ?? '') ? distanceGroup(galaxy, lookup) : null,
+		method !== null && method === row.text('distance_method') ? works(galaxy) : []
+	]);
+	return { galaxy, group, works: cited };
+}
+
+/** The group whose distance `galaxy` takes: the first above it, through its
+ *  hosts, as the export climbs to it. */
+async function distanceGroup(
+	galaxy: ExtrasolarRecord,
+	lookup: Pick<ExtrasolarLookup, 'live'>
+): Promise<ExtrasolarRecord | null> {
+	let parent = galaxy.metadata.parent;
+	for (let k = 0; parent !== null && k < MAX_HOSTS; k++) {
+		const found = await lookup.live(parent);
+		if (found.kind !== 'live') return null;
+		if (found.record.home === GALAXY_GROUP_SLUG) return found.record;
+		if (found.record.home !== REDSHIFT_SLUG) return null;
+		parent = found.record.metadata.parent;
+	}
+	return null;
+}
+
+/** The works that a galaxy's object entry cites for its distance. */
+async function distanceWorks(galaxy: ExtrasolarRecord): Promise<readonly ValueReference[]> {
+	if (!galaxy.metadata.object) return [];
+	const { global } = await fetchObjectDetail(extrasolarObjectId(galaxy.id));
+	return global?.references?.distance ?? [];
 }
 
 /** The adopted distance of a Redshift, Population, Galaxy group or

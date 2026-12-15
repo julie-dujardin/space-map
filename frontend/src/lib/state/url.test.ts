@@ -57,6 +57,7 @@ const baseView: MapViewState = {
 	pageId: null,
 	tab: null,
 	memberPage: null,
+	xRayPage: null,
 	quad: null,
 	featureType: null,
 	ring: null,
@@ -243,6 +244,14 @@ describe('serializeUrl', () => {
 		// other tabs even if the field is stale.
 		it('omits mp= when the active tab is not members', () => {
 			expect(serializeUrl({ ...baseView, tab: 'images', memberPage: 5 })).not.toContain('mp=');
+		});
+
+		it("gives each of an overview's two lists its own depth", () => {
+			const url = serializeUrl({ ...baseView, memberPage: 2, xRayPage: 4 });
+			expect(url).toContain('&mp=2&xp=4');
+			const members = serializeUrl({ ...baseView, tab: 'members', memberPage: 2, xRayPage: 4 });
+			expect(members).toContain('&mp=2');
+			expect(members).not.toContain('xp=');
 		});
 	});
 
@@ -650,12 +659,21 @@ describe('isBodyId', () => {
 describe('applyTab', () => {
 	it('clears the depth reached inside the tab being left', () => {
 		const next = applyTab(
-			{ ...baseView, tab: 'features', memberPage: 3, quad: 'H-5', featureType: 'AA', ring: 'c' },
+			{
+				...baseView,
+				tab: 'features',
+				memberPage: 3,
+				xRayPage: 2,
+				quad: 'H-5',
+				featureType: 'AA',
+				ring: 'c'
+			},
 			'members'
 		);
 		expect(next).toMatchObject({
 			tab: 'members',
 			memberPage: null,
+			xRayPage: null,
 			quad: null,
 			featureType: null,
 			ring: null

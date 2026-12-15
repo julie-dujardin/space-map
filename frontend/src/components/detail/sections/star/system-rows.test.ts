@@ -25,7 +25,7 @@ import {
 	binaryPulsarSystem,
 	heldRecord
 } from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
-import type { ExtrasolarRecord, StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
+import type { ExtrasolarRecord, StarRadius, TableRow } from '#lib/fetch/extrasolar/lookup.ts';
 import { tableRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import { BH1_HOLE, gaiaBh1Lookup } from '#lib/scene/black-hole/__fixtures__/gaia-bh1.ts';
 import type { DiskRecord } from '#lib/scene/black-hole/disk.ts';
@@ -97,6 +97,17 @@ describe('the sections of a node', () => {
 		]);
 	});
 
+	it('give the X-ray values of a ULX row once, before the place', () => {
+		const ulx = tableRow('ulx', 12, [{ name: 'peak_flux_4xmm', type: 'float64', values: [1e-15] }]);
+		const record = point();
+		const sections = systemSections(
+			{ ...record, rows: new Map([...record.rows, ['ulx', ulx]]) },
+			pointNode(),
+			null
+		);
+		expect(sections.map((s) => s.key)).toEqual(['ulx-flux', 'position', 'brightness']);
+	});
+
 	it('give no spectral type: that belongs to the members', () => {
 		const sections = systemSections(point(), pointNode({ spectralType: 'F5IV-V+DQZ' }), null);
 		expect(section(sections, 'classification')).toBeUndefined();
@@ -124,7 +135,7 @@ describe('the orbit of a node', () => {
 	it('shows each element, and names no source on it: the works are in the footer', () => {
 		const out = rows(pairOrbit());
 		expect(plain(entry(out, 'Orbital period')!.value)).toBe('41.0792 d');
-		// The date of the epoch is all a tooltip says here.
+		// The Julian day of the epoch is all a tooltip says here.
 		const hinted = out.filter((r) => r.tooltip !== undefined).map((r) => r.label);
 		expect(hinted).toEqual(['Time of periastron']);
 		expect(out.map((r) => r.tooltip).join(' ')).not.toContain('Source');
@@ -138,9 +149,19 @@ describe('the orbit of a node', () => {
 		expect(entry(either, 'Longitude of either node')).toBeDefined();
 	});
 
-	it('rounds a Julian day to under a second', () => {
+	it('gives the time of periastron in UTC, with its Julian day to under a second', () => {
+		// JD 2455190.56935 is 1:39:52 TDB, 1:38:46 UTC.
 		const time = entry(rows(pairOrbit()), 'Time of periastron');
-		expect(plain(time!.value)).toBe('2455190.56935');
+		expect(plain(time!.value)).toMatch(/^Dec 25, 2009 1:39\sAM UTC$/);
+		expect(plain(time!.tooltip!)).toBe('Julian day 2455190.56935');
+	});
+
+	it('gives a whole Julian day as a date', () => {
+		const time = entry(rows(pairOrbit({ periastronTime: 2451545 })), 'Time of periastron');
+		expect([plain(time!.value), plain(time!.tooltip!)]).toEqual([
+			'Jan 1, 2000',
+			'Julian day 2451545'
+		]);
 	});
 
 	it('writes a long period in years', () => {
@@ -566,6 +587,52 @@ describe('a binary pulsar', () => {
 		expect(orbit).toContain('Projected semi-major axis');
 		expect(new Set(orbit).size).toBe(orbit.length);
 		expect(section(page(COMPANION), 'timing')).toBeUndefined();
+	});
+
+	it('gives a held neutron star the spin of its X-ray binary, and its donor none', () => {
+		const binary = tableRow('x-ray-binary', 8, [
+			{ name: 'spin_period', type: 'float64', values: [0.417032] }
+		]);
+		const point = { ...system.nodes.get(POINT)!, timing: null, xRayBinary: binary };
+		const xRay = { ...system, nodes: new Map([...system.nodes, [POINT, point]]) };
+		const timing = (record: ExtrasolarRecord, id: typeof PULSAR | typeof COMPANION) =>
+			section(systemSections(record, xRay.nodes.get(id)!, xRay), 'timing')?.rows;
+		const pulsar = heldRecord(PULSAR);
+		const neutronStar = { ...pulsar, metadata: { ...pulsar.metadata, class: 'neutron star' } };
+		expect(timing(neutronStar, PULSAR)?.map((r) => [r.label, plain(r.value)])).toEqual([
+			['Rotation period', '417.032 ms']
+		]);
+		expect(timing(heldRecord(COMPANION), COMPANION)).toBeUndefined();
+	});
+
+	it('cites the paper of the spin where the spin of an X-ray binary shows', () => {
+		const binary = tableRow('x-ray-binary', 8, [
+			{ name: 'spin_period', type: 'float64', values: [0.4183891] },
+			{ name: 'spin_period_reference', type: 'list', values: [1] },
+			{ name: 'spin_period_reference.source', type: 'dict', values: ['xrb-papers'] },
+			{ name: 'spin_period_reference.reference', type: 'dict', values: ['israel_2017'] },
+			{ name: 'spin_period_reference.short', type: 'dict', values: ['Israel et al. 2017'] }
+		]);
+		const point = { ...system.nodes.get(POINT)!, timing: null, xRayBinary: binary };
+		const pulsar = heldRecord(PULSAR);
+		const neutronStar = { ...pulsar, metadata: { ...pulsar.metadata, class: 'neutron star' } };
+		const cited = (record: ExtrasolarRecord, id: typeof PULSAR | typeof COMPANION) =>
+			systemCitations(record, [{ ...system.nodes.get(id)!, orbit: null }, point]).map(
+				(c) => c.short
+			);
+		expect(cited(neutronStar, PULSAR)).toEqual(['Israel et al. 2017']);
+		expect(cited(heldRecord(COMPANION), COMPANION)).toEqual([]);
+		const page = (rows: [string, TableRow][]) => {
+			const record = binaryPulsarPoint();
+			return systemCitations({ ...record, rows: new Map(rows) }, []).map((c) => c.short);
+		};
+		expect(page([['x-ray-binary', binary]])).toEqual(['Israel et al. 2017']);
+		expect(
+			page([
+				['x-ray-binary', binary],
+				['pulsar-timing', binary]
+			])
+		).toEqual([]);
 	});
 
 	it("places a held star at its point's distance", () => {
