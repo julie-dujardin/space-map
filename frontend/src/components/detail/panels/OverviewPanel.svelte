@@ -34,6 +34,7 @@
 	import StarSections from '../sections/star/StarSections.svelte';
 	import StarConstellations from '../sections/star/StarConstellations.svelte';
 	import SystemStars from '../sections/star/SystemStars.svelte';
+	import CentralBlackHole from '../sections/galaxy/CentralBlackHole.svelte';
 	import Discovery from '../sections/Discovery.svelte';
 	import {
 		shownCentreTemperature,
@@ -44,6 +45,7 @@
 		starStats
 	} from '../sections/star/star-rows';
 	import { systemCitations, systemSections, systemStats } from '../sections/star/system-rows';
+	import { centralHoleRow } from '../sections/star/compact-rows';
 	import {
 		HOME_GALAXY_TILES,
 		galaxySections,
@@ -71,7 +73,12 @@
 		planetCredits,
 		starCredits
 	} from '#lib/credits/star-sources.ts';
-	import { isPlace, memberIds, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+	import {
+		extrasolarLookup,
+		isPlace,
+		memberIds,
+		type ExtrasolarRecord
+	} from '#lib/fetch/extrasolar/lookup.ts';
 	import { clusterRow, isCluster } from '#lib/fetch/extrasolar/clusters.ts';
 	import { groupRow, isGalaxyGroup } from '#lib/fetch/extrasolar/groups.ts';
 	import { familiesOf } from '#lib/fetch/extrasolar/families.ts';
@@ -82,6 +89,7 @@
 	} from '#lib/fetch/extrasolar/files.ts';
 	import {
 		catalogueCounts,
+		centralHoleId,
 		galaxyRow,
 		isGalaxy,
 		type CatalogueCounts
@@ -196,7 +204,7 @@
 	let galaxyGroup = $derived(star && isGalaxyGroup(star) ? groupRow(star) : null);
 	// A galaxy, a cluster or a group of galaxies: its catalogue rows, not a star's.
 	let place = $derived(!!star && isPlace(star));
-	let placeMembers = $derived(star && place ? memberIds(star) : []);
+	let listed = $derived(star && place ? memberIds(star) : []);
 	// A nebula's home row is its Extended row. Its links name other objects,
 	// and its 3D shape says in its own file what it rests on.
 	let isNebulaPage = $derived(!!star && isNebula(star));
@@ -251,6 +259,29 @@
 	let hostSystem = $state.raw<PlanetSystem | null>(null);
 	let planetCount = $derived(node ? nodePlanetCount(system, hostSystem, node.id) : 0);
 	let exportMeta = $state.raw<ExtrasolarMetadata | null>(null);
+	// A galaxy's central black hole has a section of its own. Until the
+	// export's tables tell which member it is, the members wait.
+	let centralHole = $derived(isGalaxyPage && exportMeta ? centralHoleId(listed, exportMeta) : null);
+	let placeMembers = $derived(
+		isGalaxyPage && !exportMeta ? [] : listed.filter((id) => id !== centralHole)
+	);
+	// The section of the hole and the credit of its mass read its record.
+	let centralHoleRecord = $state.raw<ExtrasolarRecord | null>(null);
+	$effect(() => {
+		const id = centralHole;
+		centralHoleRecord = null;
+		if (id === null) return;
+		let current = true;
+		untrack(() => extrasolarLookup.live(id)).then(
+			(found) => {
+				if (current && found.kind === 'live') centralHoleRecord = found.record;
+			},
+			(e: unknown) => console.warn(`[galaxy] no central black hole ${id}:`, e)
+		);
+		return () => {
+			current = false;
+		};
+	});
 	let exportCredits = $derived(exportMeta?.credits ?? []);
 	// The catalogue's stars, systems and planets are those of the Sun's galaxy.
 	let isHomeGalaxy = $derived(isGalaxyPage && exportMeta?.home_galaxy === star?.id);
@@ -446,7 +477,8 @@
 		out.push(...figureCredits);
 		if (star && place) {
 			const works = isGalaxyPage ? galaxyWorks(galaxy, data?.global ?? null, isHomeGalaxy) : [];
-			out.push(...galaxyCredits(star, works));
+			const hole = centralHoleRecord && centralHoleRow(centralHoleRecord);
+			out.push(...galaxyCredits(star, works, hole));
 		} else if (star && isNebulaPage) {
 			out.push(...nebulaCredits(nebula, star.credits, shapeInfo));
 		} else if (star) {
@@ -548,6 +580,9 @@
 		{/if}
 		{#if star && system && listsStars}
 			<SystemStars {system} {node} star={star.id} />
+		{/if}
+		{#if centralHoleRecord}
+			<CentralBlackHole hole={centralHoleRecord} />
 		{/if}
 		{#if system && node}
 			<SystemPlanets hosts={systemPlanets} pageId={node.id} />

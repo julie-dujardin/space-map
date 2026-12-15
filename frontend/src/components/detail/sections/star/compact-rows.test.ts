@@ -4,13 +4,17 @@ import {
 	timingRow,
 	whiteDwarfFitRow
 } from '#lib/fetch/extrasolar/__fixtures__/binary-pulsar.ts';
-import { pointSourceRecord, valueColumns } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import {
+	pointSourceRecord,
+	tableRow,
+	valueColumns
+} from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import {
 	WHITE_DWARF_FIT_SLUG,
 	type ExtrasolarRecord,
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
-import { pulsarRows, whiteDwarfRows } from './compact-rows';
+import { centralHoleSections, pulsarRows, whiteDwarfRows } from './compact-rows';
 import { starSections, type StarRowEntry, type StarSection } from './star-rows';
 
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
@@ -157,5 +161,63 @@ describe('the fit of a white dwarf', () => {
 		]);
 		const classification = section(sections, 'classification')!.rows;
 		expect(classification.some((r) => r.label === 'Spectral class')).toBe(true);
+	});
+});
+
+describe('the mass of a central black hole', () => {
+	/** The Mass rows of a hole of the paper's mass 4×10⁷ M☉ at `paper` pc. */
+	function massRows(
+		mass: number,
+		paper: number,
+		adopted: number,
+		fitted = false,
+		method = 'maser'
+	): StarRowEntry[] {
+		const columns = [
+			...valueColumns({ paper_mass: 4e7, mass, mass_method: method }),
+			{ name: 'paper_distance', type: 'float64' as const, values: [paper] },
+			{ name: 'paper_distance_fitted', type: 'bool' as const, values: [fitted] },
+			{ name: 'adopted_distance', type: 'float64' as const, values: [adopted] }
+		];
+		const hole = tableRow('black-hole-mass', 11, columns);
+		const record = { ...pointSourceRecord([]), home: 'black-hole-mass' };
+		return section(centralHoleSections(record, hole), 'mass')!.rows;
+	}
+
+	it("gives the paper's distance, and the paper's mass where it is scaled", () => {
+		const scaled = massRows(3.9e7, 7.6e6, 7.4e6);
+		expect(values(scaled)).toEqual([
+			['Mass', '3.9×10⁷ M☉'],
+			['Method', 'Water maser disc'],
+			['Distance in the paper', '24.8 Mly']
+		]);
+		expect(plain(scaled[2].tooltip!)).toContain('a mass of 4×10⁷ M☉');
+	});
+
+	it('leaves out the distance where the masses and the distances agree', () => {
+		expect(massRows(4e7, 7.6e6, 7.6e6).map((r) => r.label)).toEqual(['Mass', 'Method']);
+	});
+
+	it('gives the distance of a scaled mass whose distances agree to 3 figures', () => {
+		// M96: the mass is scaled to the angular-diameter distance, which is less than the adopted one.
+		const rows = massRows(3.99e7, 1.04e7, 1.042e7);
+		expect(rows[2].label).toBe('Distance in the paper');
+		expect(plain(rows[2].tooltip!)).toContain('a mass of 4×10⁷ M☉');
+	});
+
+	it("says that a mass with a fitted distance is the paper's", () => {
+		// NGC 4258: the masers fit the distance with the mass.
+		const rows = massRows(4e7, 7.6e6, 7.53e6, true);
+		expect(rows[2].tooltip).toBe("The mass here is the paper's, as measured at this distance.");
+	});
+
+	it("says that a mass the export does not scale is the paper's", () => {
+		// A reverberation mass does not depend on the distance.
+		const rows = massRows(4e7, 7.6e6, 9.1e6, false, 'reverberation');
+		expect(values(rows).slice(1)).toEqual([
+			['Method', 'Reverberation mapping'],
+			['Distance in the paper', '24.8 Mly']
+		]);
+		expect(rows[2].tooltip).toBe("The mass here is the paper's, as measured at this distance.");
 	});
 });

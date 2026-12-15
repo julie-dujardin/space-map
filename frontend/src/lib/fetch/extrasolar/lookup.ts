@@ -299,6 +299,17 @@ export const X_RAY_BINARY_SOURCES: ReadonlySet<string> = new Set([
 	'blackcat'
 ]);
 
+/** The catalogues of the compact objects. Their parallaxes are their objects'
+ *  own, so GAIA_MARGIN does not apply to them. */
+const COMPACT_SOURCES: ReadonlySet<string> = new Set([
+	'atnf-psrcat',
+	'mcgill-magnetars',
+	'fast-gpps',
+	...X_RAY_BINARY_SOURCES
+]);
+/** The `distance_method` of the distance of a globular cluster. */
+const CLUSTER = 'cluster';
+
 /** The Gaia astrometry source, which the cut and GAIA_MARGIN apply to. */
 const GAIA_ASTROMETRY = 'gaia-dr4';
 
@@ -389,9 +400,10 @@ function fromParallax(used: DistanceParallax, from: StarDistance['from']): StarD
  * planet host's catalogue distance, then a flagged 5σ parallax. A row is
  * flagged when its Gaia astrometry is marked unreliable or has a RUWE over
  * MAX_RUWE (the pipeline's `gaia.dr4_quality`). A flagged row has
- * a distance only from a paper or its system, or when Hipparcos, SIMBAD or an
- * exoplanet catalogue saw it. `orbit` is the record's `astrometricOrbit`, whose
- * 5σ parallax stands for the row's.
+ * a distance only from a paper or its system, or when Hipparcos, SIMBAD, an
+ * exoplanet catalogue, a white-dwarf spectrum or an X-ray binary's distance saw
+ * it, as `placement.seen` decides. `orbit` is the record's `astrometricOrbit`,
+ * whose 5σ parallax stands for the row's.
  */
 export function starDistance(row: TableRow, orbit: TableRow | null): StarDistance | null {
 	const group = groupDistance(row);
@@ -410,30 +422,36 @@ export function starDistance(row: TableRow, orbit: TableRow | null): StarDistanc
 		!flagged ||
 		row.text('hipparcos_photometry_source') !== null ||
 		row.text('simbad_photometry_source') !== null ||
-		row.text('host_star_source') !== null;
+		row.text('host_star_source') !== null ||
+		row.text('white_dwarf_spectrum_source') !== null ||
+		X_RAY_BINARY_SOURCES.has(row.text('distance_source') ?? '');
 	if (!seen) return null;
 	return group ?? hostDistance(row, orbit) ?? (used && fromParallax(used, 'suspect parallax'));
 }
 
-/** Whether the group is a distance more precise than the row's parallax.
- *  Against Gaia astrometry, a measured parallax must be twice as precise,
- *  because the distance catalogues copy Gaia's parallax with its error rounded
- *  down. SIMBAD's parallax and a distance from a prior or from a group of stars
- *  stay below the star's parallax. An X-ray binary's catalogue distance is its
- *  own measurement and needs no margin. The single-star values decide, as for
- *  the 5σ test. */
+/** Whether the group outranks the row's parallax, as the export's
+ *  `placement` decides. The distance of an X-ray binary's globular cluster
+ *  does: the ingest keeps it only when the point's parallax agrees with the
+ *  cluster's mean parallax. Else a
+ *  measured parallax must be more precise. Against Gaia astrometry, the
+ *  distance catalogues must be twice as precise, because they copy Gaia's
+ *  parallax with its error rounded down. A pulsar's or an X-ray binary's own
+ *  parallax competes with no margin. SIMBAD's parallax and a distance from a
+ *  prior or from a group of stars stay below the star's parallax. The
+ *  single-star values decide, as for the 5σ test. */
 function betterThanParallax(row: TableRow, group: StarDistance): boolean {
+	const method = row.text('distance_method');
+	const source = group.source ?? '';
+	if (X_RAY_BINARY_SOURCES.has(source) && method === CLUSTER) return true;
 	const parallax = row.number('parallax');
 	const error = row.number('parallax_error');
 	if (group.lower === null || group.upper === null || parallax === null || error === null) {
 		return false;
 	}
 	const spread = (group.upper - group.lower) / (2 * group.pc);
-	if (X_RAY_BINARY_SOURCES.has(group.source ?? '')) return spread > 0 && spread < error / parallax;
-	if (row.text('distance_method') !== MEASURED_PARALLAX || group.source === SIMBAD_PARALLAX) {
-		return false;
-	}
-	const margin = row.text('astrometry_source') === GAIA_ASTROMETRY ? GAIA_MARGIN : 1;
+	if (method !== MEASURED_PARALLAX || source === SIMBAD_PARALLAX) return false;
+	const gaia = row.text('astrometry_source') === GAIA_ASTROMETRY;
+	const margin = gaia && !COMPACT_SOURCES.has(source) ? GAIA_MARGIN : 1;
 	return margin * spread < error / parallax;
 }
 
@@ -491,6 +509,8 @@ export const PULSAR_TIMING_SLUG = 'pulsar-timing';
 export const WHITE_DWARF_FIT_SLUG = 'white-dwarf-fit';
 /** The table of the X-ray binaries, on the row of the binary's point or root. */
 export const X_RAY_BINARY_SLUG = 'x-ray-binary';
+/** The home table of the central black hole of a galaxy. */
+export const BLACK_HOLE_MASS_SLUG = 'black-hole-mass';
 
 /** The home tables of a galaxy, a star cluster and a group of galaxies. */
 const PLACE_HOMES = new Set([REDSHIFT_SLUG, POPULATION_SLUG, GALAXY_GROUP_SLUG]);
@@ -533,11 +553,14 @@ export function systemPrimary(record: ExtrasolarRecord): number | null {
 	return record.rows.get(SYSTEM_SLUG)?.number('primary') ?? null;
 }
 
-/** Whether the record places the object in 3D. A nebula is at its adopted
- *  distance (`nebulae.ts`). */
+/** The home tables whose objects are at their adopted distance: a nebula
+ *  (`nebulae.ts`) and the central black hole of a galaxy. */
+const ADOPTED_HOMES = new Set([EXTENDED_SLUG, BLACK_HOLE_MASS_SLUG]);
+
+/** Whether the record places the object in 3D. */
 export function hasDistance(record: ExtrasolarRecord): boolean {
 	const home = homeRow(record);
-	if (record.home === EXTENDED_SLUG) return home?.number('adopted_distance') != null;
+	if (ADOPTED_HOMES.has(record.home ?? '')) return home?.number('adopted_distance') != null;
 	return home !== null && starDistance(home, astrometricOrbit(record)) !== null;
 }
 

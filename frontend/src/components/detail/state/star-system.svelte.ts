@@ -1,6 +1,7 @@
-/** The star system of the drawer's extrasolar object, and the place that
- *  holds it. The names of the root and the place load apart from the rest, as
- *  the breadcrumb needs only those. */
+/** The star system of the drawer's extrasolar object, the place that holds
+ *  it, and its page name where its Metadata row has none. The names of the
+ *  root and the place load apart from the rest, as the breadcrumb needs only
+ *  those. */
 
 import { untrack } from 'svelte';
 import { readyToRetry } from '#lib/fetch/online.ts';
@@ -67,6 +68,9 @@ export class StarSystemLoad {
 	place = $state.raw<PlacePage | null>(null);
 	/** The record has a planet of its own. */
 	hostsPlanets = $state(false);
+	/** The page name of a record whose Metadata row has no name, once it
+	 *  loads (`starPageName`); empty till then and for any other record. */
+	name = $state('');
 
 	/** The categories of the record: a star system, a planetary system, or both
 	 *  for a pair that a planet circles. */
@@ -95,6 +99,21 @@ export class StarSystemLoad {
 					}
 				},
 				(e: unknown) => console.warn(`[systems] no planets for ${id}:`, e)
+			);
+			return () => {
+				live = false;
+			};
+		});
+		$effect(() => {
+			const current = record();
+			this.name = '';
+			if (!current || current.metadata.name) return;
+			let live = true;
+			starPageName(current).then(
+				(name) => {
+					if (live) this.name = name;
+				},
+				(e: unknown) => console.warn(`[stars] no name for ${current.id}:`, e)
 			);
 			return () => {
 				live = false;

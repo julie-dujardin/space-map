@@ -1811,7 +1811,6 @@
 	"galaxy_row_total_mass": "Masse totale",
 	"galaxy_row_stellar_mass": "Masse stellaire",
 	"galaxy_row_stellar_halo_mass": "Masse du halo stellaire",
-	"galaxy_row_black_hole_mass": "Masse du trou noir central",
 	"galaxy_row_circular_speed": "Vitesse de rotation au niveau du Soleil",
 	"galaxy_row_orbital_period": "Période orbitale du Soleil",
 	"galaxy_row_star_formation_rate": "Taux de formation d'étoiles",

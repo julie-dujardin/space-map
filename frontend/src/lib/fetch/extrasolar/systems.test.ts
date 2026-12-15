@@ -7,6 +7,7 @@ import { COMPANION, PULSAR, binaryPulsarPoint, heldRecord } from './__fixtures__
 import { BINARY, HELD, SECOND, STAR, SYSTEM, syntheticExport } from './__fixtures__/synthetic';
 import { heldValues, systemNodeOf } from './__fixtures__/system-node';
 import {
+	citations,
 	loadSystemNodes,
 	measuresPoint,
 	pointOf,
@@ -236,6 +237,13 @@ describe('the System row', () => {
 
 	it('has no System row on a star', async () => {
 		expect(systemNode(await record(syntheticLookup(), SECOND))).toBeNull();
+	});
+});
+
+describe('citations', () => {
+	it('reads none from an export without the column', () => {
+		const binary = tableRow('x-ray-binary', 8, valueColumns({ spin_period: 1.2 }));
+		expect(citations(binary, 'spin_period_reference')).toEqual([]);
 	});
 });
 

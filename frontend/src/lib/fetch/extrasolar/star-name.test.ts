@@ -34,6 +34,22 @@ function held(cls: string): ExtrasolarRecord {
 	return { ...record, metadata: { ...record.metadata, class: cls } };
 }
 
+describe('the name of a central black hole', () => {
+	it("is its galaxy's name with an asterisk where it has none", async () => {
+		const record = heldRecord(COMPANION);
+		const hole = {
+			...record,
+			home: 'black-hole-mass',
+			metadata: { ...record.metadata, name: null, class: 'black hole', parent: POINT },
+			rows: new Map()
+		} as ExtrasolarRecord;
+		expect(await starPageName(hole)).toBe('PSR J1012+5307*');
+		expect(await starPageName({ ...hole, metadata: { ...hole.metadata, name: 'Sgr A*' } })).toBe(
+			'Sgr A*'
+		);
+	});
+});
+
 describe('the name of a held compact object', () => {
 	it("names a pulsar by its point's timing row", async () => {
 		expect(await starPageName(heldRecord(PULSAR))).toBe('PSR J1012+5307');

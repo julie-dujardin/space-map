@@ -14,7 +14,8 @@ import {
 	PULSAR_TIMING_SLUG,
 	type StarRadius,
 	type StarRadiusSource,
-	type TableRow
+	type TableRow,
+	X_RAY_BINARY_SOURCES
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import {
@@ -71,7 +72,13 @@ import { G0_M_S2 } from '#lib/math/travel/constants.ts';
 import { ROUGH_TIER } from '#lib/fetch/extrasolar/interior.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { chooseMetallicity, type MetallicityQuantity } from './metallicity';
-import { pulsarRows, whiteDwarfRows } from './compact-rows';
+import {
+	centralHoleRow,
+	centralHoleSections,
+	centralHoleStats,
+	pulsarRows,
+	whiteDwarfRows
+} from './compact-rows';
 import type { EntityRef, InteriorBlock, Temperatures } from '#lib/fetch/objects/object-data.ts';
 import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import type { StarStructure } from '../../state/star-interior.svelte';
@@ -221,15 +228,17 @@ const JOINED_IDS: [column: string, label: () => string, simbad: string | null][]
 ];
 
 /** Cross-ids not shown. A SIMBAD oid, a NASA Exoplanet Archive row, the keys of
- *  the galaxy list and the claim that keeps the ID of a system or a held star
- *  are internal keys. A literature key, the other planet catalogues' keys, the
- *  claim of an X-ray binary that Gaia does not see and the key of a white
- *  dwarf in its catalogue repeat another id or the name of the star. */
+ *  the galaxy list and the claim that keeps the ID of a system, a held star or
+ *  a galaxy's central black hole are internal keys. A literature key, the
+ *  other planet catalogues' keys, the claim of an X-ray binary that Gaia does
+ *  not see and the key of a white dwarf in its catalogue repeat another id or
+ *  the name of the star. */
 const HIDDEN_CATALOGUES = new Set([
 	'simbad/oid',
 	'literature/star',
 	'galaxy/key',
 	'galaxy/claim',
+	'black-hole/host',
 	'nasa-exoplanet-archive/pscomppars',
 	'exoplanet-eu/catalog',
 	'open-exoplanet-catalogue/systems',
@@ -808,37 +817,49 @@ export function meanDensityRow(mass: number | null, radius: number | null): Star
  *  paper, a 5σ SIMBAD parallax, and the shared distance of the star's system. */
 const SURE_SOURCES = new Set([LITERATURE, 'simbad-parallax', STAR_SYSTEMS]);
 
-/** Why a pulsar's timing distance is of low accuracy, by its `distance_method`. */
-const LOW_ACCURACY_TIMING: Record<string, () => string> = {
+/** Why a distance is of low accuracy, by its `distance_method`. */
+const LOW_ACCURACY: Record<string, () => string> = {
 	ymw16: m.tooltip_pulsar_distance_ymw16,
-	bounds: m.tooltip_pulsar_distance_bounds
+	bounds: m.tooltip_pulsar_distance_bounds,
+	galaxy: m.tooltip_distance_galaxy
 };
 
 /** The sources of a pulsar's timing distance. A pulsar's Point source row
  *  with no distance group reads that of its Pulsar timing row. */
 const TIMING_DISTANCE_SOURCES = new Set(['atnf-psrcat', 'mcgill-magnetars', 'fast-gpps']);
 
-/** Whether `distance` is a pulsar's timing distance. */
-function fromTiming(distance: StarDistance | null): boolean {
-	return distance?.from === 'group' && TIMING_DISTANCE_SOURCES.has(distance.source ?? '');
+/** The `distance_method`s of an X-ray binary's measured distance: a paper's
+ *  radio parallax and its globular cluster's distance. */
+const XRAY_MEASURED_METHODS = new Set(['parallax', 'cluster']);
+
+/** Whether `distance` is a compact object's measured distance: a pulsar's
+ *  timing distance, or an X-ray binary's of XRAY_MEASURED_METHODS. */
+function measuredCompact(distance: StarDistance | null, row: TableRow): boolean {
+	if (distance?.from !== 'group') return false;
+	const source = distance.source ?? '';
+	return (
+		TIMING_DISTANCE_SOURCES.has(source) ||
+		(X_RAY_BINARY_SOURCES.has(source) &&
+			XRAY_MEASURED_METHODS.has(row.text('distance_method') ?? ''))
+	);
 }
 
-/** Why a pulsar's timing distance of `method` is of low accuracy; undefined
- *  for a measured one. */
-export function timingDistanceReason(method: string | null): string | undefined {
-	return LOW_ACCURACY_TIMING[method ?? '']?.();
+/** Why a distance of `method` is of low accuracy; undefined for any other. */
+export function distanceReason(method: string | null): string | undefined {
+	return LOW_ACCURACY[method ?? '']?.();
 }
 
-/** Why a pulsar's timing distance, which `row` gives, is of low accuracy;
- *  undefined for a measured one and for any other distance. */
+/** Why the group distance of `row` is of low accuracy; undefined for any other
+ *  distance. */
 function lowAccuracy(distance: StarDistance | null, row: TableRow): string | undefined {
-	return fromTiming(distance) ? timingDistanceReason(row.text('distance_method')) : undefined;
+	return distance?.from === 'group' ? distanceReason(row.text('distance_method')) : undefined;
 }
 
 /** Why the distance of `row` is uncertain; undefined for one from a 5σ
- *  parallax, a sure source, or a pulsar's measured distance. */
+ *  parallax, a sure source, or a compact object's measured distance. */
 function uncertainty(distance: StarDistance | null, row: TableRow): string | undefined {
-	if (fromTiming(distance)) return lowAccuracy(distance, row);
+	const reason = lowAccuracy(distance, row);
+	if (reason || measuredCompact(distance, row)) return reason;
 	if (!distance || distance.from === 'parallax' || SURE_SOURCES.has(distance.source ?? '')) {
 		return undefined;
 	}
@@ -917,6 +938,8 @@ export function massStat(mass: number): Stat {
 
 /** The three most useful available facts. */
 export function starStats(record: ExtrasolarRecord): Stat[][] {
+	const hole = centralHoleRow(record);
+	if (hole) return centralHoleStats(hole);
 	const ps = placingRow(record);
 	if (!ps) return [];
 	const out: (Stat | null)[] = [];
@@ -953,7 +976,8 @@ export function starStats(record: ExtrasolarRecord): Stat[][] {
 export type StarStructureRows = Pick<StarStructure, 'interior' | 'block'>;
 
 /** The sections of rows, in panel order; an empty section is left out, but
- *  not one that links to the Structure tab. The point of a `node` holds
+ *  not one that links to the Structure tab. A galaxy's central black hole has
+ *  the sections of its Black-hole mass row. The point of a `node` holds
  *  several stars, so it gives only what is true of the point: the fits of its
  *  row assume one star. `structure` adds the centre of the star and the link
  *  to its Structure tab. */
@@ -961,6 +985,8 @@ export function starSections(
 	record: ExtrasolarRecord,
 	{ node, structure }: { node?: SystemNode; structure?: StarStructureRows | null } = {}
 ): StarSection[] {
+	const hole = centralHoleRow(record);
+	if (hole) return centralHoleSections(record, hole);
 	const ps = pointSource(record);
 	const pulsar = pulsarSections(record);
 	if (!ps) {

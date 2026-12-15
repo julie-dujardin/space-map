@@ -222,9 +222,10 @@ export interface SystemNode {
 	/** The X-ray binary row of a point or a root. A held compact object of
 	 *  the binary reads its mass range there. */
 	xRayBinary: TableRow | null;
-	/** The `distance_method` of the timing distance that places a point; null
-	 *  for any other distance. */
-	timingDistanceMethod: string | null;
+	/** The `distance_method` of the distance that places the node: a point's
+	 *  group distance (a pulsar's timing distance among them), else the System
+	 *  row's. Null for a point that a parallax places. */
+	distanceMethod: string | null;
 	/** Whether its Point source row has a paper's radius, measured or from a
 	 *  relation. A held star of the point can take it. */
 	paperRadius: boolean;
@@ -233,8 +234,9 @@ export interface SystemNode {
 }
 
 /** The items of a list column on `row`; each item reads as a row of the item
- *  columns. Null for a null row. */
+ *  columns. Null for a null row, or an export that predates the column. */
 function items(row: TableRow, list: string): TableRow[] | null {
+	if (!row.has(list)) return null;
 	const span = row.container.list(list).items(row.row);
 	if (!span) return null;
 	const out: TableRow[] = [];
@@ -381,8 +383,6 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 	const ps = record.rows.get(POINT_SOURCE_SLUG);
 	const timing = record.rows.get(PULSAR_TIMING_SLUG) ?? null;
 	const placed = ps && starDistance(ps, astrometricOrbit(record));
-	const byTiming =
-		timing !== null && placed?.from === 'group' && placed.source === timing.text('distance_source');
 	return {
 		id: record.id,
 		point: row.flag('point')!,
@@ -405,7 +405,11 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 		star: star ? heldStarValues(star) : null,
 		timing,
 		xRayBinary: record.rows.get(X_RAY_BINARY_SLUG) ?? null,
-		timingDistanceMethod: byTiming ? timing.text('distance_method') : null,
+		distanceMethod: !placed
+			? row.text('distance_method')
+			: placed.from === 'group'
+				? (ps?.text('distance_method') ?? null)
+				: null,
 		paperRadius: ps?.number('radius_literature') != null || ps?.number('radius_relation') != null,
 		radiusPapers: []
 	};

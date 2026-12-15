@@ -8,6 +8,7 @@ import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { pointOf, systemRoot } from '#lib/fetch/extrasolar/systems.ts';
 import {
+	BLACK_HOLE_MASS_SLUG,
 	GALAXY_GROUP_SLUG,
 	POPULATION_SLUG,
 	SYSTEM_SLUG,
@@ -154,12 +155,12 @@ function placeRadiusPc(record: ExtrasolarRecord): number | undefined {
  *  resolved system, a held star, a nebula or a black hole of any home table
  *  has a place but no point, so it draws nothing, and has no radius for the
  *  camera to frame: a held star takes its radius where its system draws it
- *  (`holdStarSystem`), a nebula draws in the nebula trees. A galaxy or a star cluster is at its adopted distance,
- *  and its point is its row of a render tree, found by place and class: a
- *  cluster of the galaxy `homeGalaxy` (the export's Milky Way), or of none, in
- *  the stars' tree, any other in the galaxies'. A group of galaxies and a nebula
- *  are at their adopted distance too, but no tree draws a group: its members
- *  are its light. The
+ *  (`holdStarSystem`), a nebula draws in the nebula trees. A galaxy or a star
+ *  cluster is at its adopted distance, and its point is its row of a render
+ *  tree, found by place and class: a cluster of the galaxy `homeGalaxy` (the
+ *  export's Milky Way), or of none, in the stars' tree, any other in the
+ *  galaxies'. A group of galaxies, a nebula and the central black hole of a
+ *  galaxy are at their adopted distance too, but no tree draws them. The
  *  Metadata row gives the radius and says whether the object bundles hold a
  *  localized entry. */
 export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null): PositionedBody {
@@ -177,7 +178,8 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			? MILKY_WAY_TREE
 			: GALAXY_TREE;
 	const group = record.home === GALAXY_GROUP_SLUG;
-	const star = home !== null && rowClass === undefined && !group && nebula === null;
+	const adopted = group || record.home === BLACK_HOLE_MASS_SLUG;
+	const star = home !== null && rowClass === undefined && !adopted && nebula === null;
 	const place = nebula
 		? nebulaPlace(nebula)
 		: home && (star ? starPlace(home, orbit) : adoptedPlace(home));

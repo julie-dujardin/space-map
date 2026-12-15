@@ -2181,3 +2181,36 @@ describe('a star cluster of the Milky Way tree', () => {
 		expect([fade[0], fade[1], fade[2]]).toEqual([5, 0, 0]);
 	});
 });
+
+describe('the lensed star programs', () => {
+	it('keeps the first material drawn for each image and each galaxy-shapes define', () => {
+		buildTree(new Array(8).fill(10));
+		const system = new StarfieldSystem(
+			fakeCtx(),
+			new Scene(),
+			{ points: 1e6, bytes: 1e9, fetches: 8 },
+			() => {},
+			new PickRegistry()
+		);
+		// Private: the walk reaches them through its host.
+		const lens = system as unknown as {
+			lensMaterial(plain: ShaderMaterial, image: 'primary' | 'secondary'): ShaderMaterial;
+			dropLensMaterial(material: ShaderMaterial): void;
+		};
+		const disposed: ShaderMaterial[] = [];
+		const drawn = (shapes: boolean) => {
+			const plain = makeStarMaterial(starUniforms(), NO_FLOOR, shapes);
+			const material = lens.lensMaterial(plain, 'primary');
+			material.addEventListener('dispose', () => disposed.push(material));
+			(material.onBeforeRender as () => void)();
+			return material;
+		};
+		const star = drawn(false);
+		const galaxy = drawn(true);
+		const again = drawn(true);
+		for (const material of [star, galaxy, again]) lens.dropLensMaterial(material);
+		expect(disposed).toEqual([again]);
+		system.dispose();
+		expect(disposed).toEqual([again, star, galaxy]);
+	});
+});

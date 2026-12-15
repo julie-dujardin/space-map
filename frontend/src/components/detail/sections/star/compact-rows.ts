@@ -1,11 +1,14 @@
 /**
  * The values of a compact object from the tables of its catalogues: the
- * Pulsar timing row of a pulsar and the White-dwarf fit row of a white dwarf
- * (`docs/export-format/extrasolar.md`, tables 7 and 9).
+ * Pulsar timing row of a pulsar, the White-dwarf fit row of a white dwarf and
+ * the Black-hole mass row of a galaxy's central black hole
+ * (`docs/export-format/extrasolar.md`, tables 7, 9 and 11).
  */
 
 import * as m from '#lib/paraglide/messages.js';
+import { adoptedDistance } from '#lib/fetch/extrasolar/galaxies.ts';
 import {
+	BLACK_HOLE_MASS_SLUG,
 	WHITE_DWARF_FIT_SLUG,
 	type ExtrasolarRecord,
 	type TableRow
@@ -28,6 +31,15 @@ import {
 	massReading,
 	starTemperatureReading
 } from '#lib/format/readings.ts';
+import type { Stat } from '../kit/StatCard.svelte';
+import {
+	CARD_FIGURES,
+	distanceCard,
+	distanceRows,
+	lengthReading,
+	positionRows,
+	solarMassValue
+} from '../galaxy/place-rows';
 import { formatPeriod } from '../planet/planet-rows';
 import {
 	float32Value,
@@ -37,6 +49,7 @@ import {
 	type StarRowEntry,
 	type StarSection
 } from './star-rows';
+import { classRow } from './system-rows';
 
 /** Figures of a timing value at most. ATNF gives some periods to 17. */
 const TIMING_FIGURES = 10;
@@ -389,4 +402,101 @@ export function whiteDwarfRows(record: ExtrasolarRecord): {
 			{ key: 'white-dwarf-fit-other', title: ATMOSPHERES[other].title(), rows: fitRows(fit, other) }
 		]
 	};
+}
+
+/** Each `mass_method` of a central black hole. */
+const HOLE_METHODS: Record<string, () => string> = {
+	orbits: m.hole_method_orbits,
+	maser: m.hole_method_maser,
+	shadow: m.hole_method_shadow,
+	'stellar dynamics': m.hole_method_stellar_dynamics,
+	'gas dynamics': m.hole_method_gas_dynamics,
+	reverberation: m.hole_method_reverberation
+};
+
+/** Figures to which two masses or two distances must agree to be the same. */
+const SAME_FIGURES = 3;
+
+/** The Black-hole mass row of a galaxy's central black hole; null for any
+ *  other record. */
+export function centralHoleRow(record: ExtrasolarRecord): TableRow | null {
+	return record.home === BLACK_HOLE_MASS_SLUG
+		? (record.rows.get(BLACK_HOLE_MASS_SLUG) ?? null)
+		: null;
+}
+
+function holeMass(hole: TableRow, prefix = ''): [number, number | null, number | null] | null {
+	const value = float32Value(hole.number(`${prefix}mass`));
+	if (value === null) return null;
+	const bound = (name: string) => float32Value(hole.number(`${prefix}mass_${name}`));
+	return [value, bound('lower'), bound('upper')];
+}
+
+/** The paper's distance, where it or the paper's mass differs from the
+ *  adopted one. The tooltip tells whether the mass is the paper's or is
+ *  scaled to the host's distance; if scaled, it gives the paper's mass. */
+function paperDistanceRow(hole: TableRow): StarRowEntry | null {
+	const paper = hole.number('paper_distance');
+	const adopted = hole.number('adopted_distance');
+	const mass = holeMass(hole, 'paper_');
+	if (paper === null || !(paper > 0) || mass === null || adopted === null) return null;
+	const shown = holeMass(hole)?.[0];
+	const same = (a: number | undefined, b: number) =>
+		a !== undefined && sigFigures(a, SAME_FIGURES) === sigFigures(b, SAME_FIGURES);
+	if (same(paper, adopted) && same(shown, mass[0])) return null;
+	// The export copies `paper_mass` where it does not scale it.
+	return {
+		label: m.hole_row_paper_distance(),
+		value: lengthReading(paper).value,
+		tooltip:
+			shown === mass[0]
+				? m.tooltip_hole_paper_distance_kept()
+				: m.tooltip_hole_paper_distance({ mass: solarMassValue(...mass).value })
+	};
+}
+
+/** The cards of a galaxy's central black hole: its mass and its distance. */
+export function centralHoleStats(hole: TableRow): Stat[][] {
+	const mass = holeMass(hole);
+	const cards = [
+		mass && { label: m.star_stat_mass(), ...solarMassValue(mass[0], null, null, CARD_FIGURES) },
+		distanceCard(adoptedDistance(hole))
+	].filter((card): card is Stat => card !== null);
+	return cards.length ? [cards] : [];
+}
+
+/** The sections of a galaxy's central black hole: its class and what it
+ *  rests on, its host's distance, its mass with the method of the mass, and
+ *  its place. */
+export function centralHoleSections(record: ExtrasolarRecord, hole: TableRow): StarSection[] {
+	const mass = holeMass(hole);
+	const method = hole.text('mass_method');
+	return [
+		{
+			key: 'classification',
+			title: m.classification(),
+			rows: rows([classRow(record.metadata.class, hole.text('class_basis'), 'central')])
+		},
+		{
+			key: 'distance',
+			title: m.star_stat_distance(),
+			rows: rows(distanceRows(adoptedDistance(hole), null, null))
+		},
+		{
+			key: 'mass',
+			title: m.star_stat_mass(),
+			rows: rows([
+				mass && { label: m.star_stat_mass(), ...solarMassValue(...mass) },
+				method
+					? { label: m.hole_row_mass_method(), value: HOLE_METHODS[method]?.() ?? method }
+					: null,
+				paperDistanceRow(hole)
+			])
+		},
+		{
+			key: 'position',
+			title: m.star_section_position(),
+			rows: rows(positionRows(hole.number('ra'), hole.number('dec')))
+		}
+	].filter((section) => section.rows.length > 0);
 }

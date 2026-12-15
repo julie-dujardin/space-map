@@ -201,20 +201,29 @@ describe('a member classed a black hole', () => {
 });
 
 describe('a hole with a row of its own', () => {
-	const record = (cls: string, mass: number | null) =>
+	const record = (
+		cls: string,
+		mass: number | null,
+		home = 'point-source',
+		column = 'mass_literature'
+	) =>
 		({
 			id: 7,
-			home: 'point-source',
+			home,
 			metadata: { class: cls },
-			rows: new Map([
-				['point-source', { number: (name: string) => (name === 'mass_literature' ? mass : null) }]
-			])
+			rows: new Map([[home, { number: (name: string) => (name === column ? mass : null) }]])
 		}) as unknown as ExtrasolarRecord;
 
 	it('has the size of the mass on that row', () => {
 		expect(holeRsKm(record('black hole', 10))).toBeCloseTo(29.5325, 9);
 		expect(holeRsKm(record('black hole', null))).toBeNull();
 		expect(holeRsKm(record('star', 10))).toBeUndefined();
+	});
+
+	it('takes the mass of a Black-hole mass row from its mass column', () => {
+		const hole = record('black hole', 10, 'black-hole-mass', 'mass');
+		expect(holeRsKm(hole)).toBeCloseTo(29.5325, 9);
+		expect(holeRsKm(record('black hole', 10, 'black-hole-mass'))).toBeNull();
 	});
 });
 

@@ -4,7 +4,11 @@
  * sphere, no point and no light; one with no mass draws nothing at all.
  */
 import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
-import { homeRow, type ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import {
+	BLACK_HOLE_MASS_SLUG,
+	homeRow,
+	type ExtrasolarRecord
+} from '#lib/fetch/extrasolar/lookup.ts';
 import { EDGE_SHIFT_PX } from '#lib/scene/starfield/lens.ts';
 import { positiveNumber } from '#lib/scene/starfield/record.ts';
 
@@ -22,11 +26,13 @@ export const HOLE_DISK_VIEW_RADII = 3;
 
 /** The Schwarzschild radius (km) of a record classed a black hole, null where
  *  it has no mass. Undefined for any other object. A held star has its mass
- *  on its System row, a hole with a row of its own in `mass_literature`. */
+ *  on its System row, a hole with a Point source row in `mass_literature`,
+ *  and the central hole of a galaxy in `mass` of its Black-hole mass row. */
 export function holeRsKm(record: ExtrasolarRecord): number | null | undefined {
 	if (record.metadata.class !== BLACK_HOLE_CLASS) return undefined;
 	const home = homeRow(record);
-	const mass = systemNode(record)?.star?.mass ?? (home && positiveNumber(home, 'mass_literature'));
+	const column = record.home === BLACK_HOLE_MASS_SLUG ? 'mass' : 'mass_literature';
+	const mass = systemNode(record)?.star?.mass ?? (home && positiveNumber(home, column));
 	return mass ? mass * RS_KM_PER_SOLAR_MASS : null;
 }
 

@@ -1652,7 +1652,6 @@
 	"galaxy_row_total_mass": "Gesamtmasse",
 	"galaxy_row_stellar_mass": "Stellare Masse",
 	"galaxy_row_stellar_halo_mass": "Masse des stellaren Halos",
-	"galaxy_row_black_hole_mass": "Masse des zentralen Schwarzen Lochs",
 	"galaxy_row_circular_speed": "Rotationsgeschwindigkeit am Ort der Sonne",
 	"galaxy_row_orbital_period": "Umlaufzeit der Sonne",
 	"galaxy_row_star_formation_rate": "Sternentstehungsrate",

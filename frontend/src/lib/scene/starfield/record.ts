@@ -216,9 +216,10 @@ export function starPlace(row: TableRow, orbit: TableRow | null): StarPlace | nu
 	return { ra, dec, distancePc, tree, scene: [s.x, s.y, s.z] };
 }
 
-/** Where a galaxy (Redshift) or a star cluster (Population) is drawn: at its
- *  `adopted_distance` along its `ra` and `dec`, which the tree does not move.
- *  Null where it has no adopted distance. */
+/** Where a galaxy (Redshift), a star cluster (Population), a group of
+ *  galaxies or a galaxy's central black hole (Black-hole mass) is drawn: at
+ *  its `adopted_distance` along its `ra` and `dec`, which the tree does not
+ *  move. Null where it has no adopted distance. */
 export function adoptedPlace(row: TableRow): StarPlace | null {
 	const distancePc = positiveNumber(row, 'adopted_distance');
 	const ra = row.number('ra');

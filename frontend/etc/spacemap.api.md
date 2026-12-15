@@ -241,6 +241,8 @@ export interface CoreMessages {
 	// (undocumented)
 	carried_by_scene_label: (inputs: { carrier: string }) => string;
 	// (undocumented)
+	central_black_hole_name: (inputs: { galaxy: string }) => string;
+	// (undocumented)
 	cooperative_touch: () => string;
 	// (undocumented)
 	cooperative_wheel: () => string;

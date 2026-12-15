@@ -91,7 +91,6 @@ export const MILKY_WAY_ENTRY: Pick<GlobalObjectData, 'references' | 'facts'> = {
 		star_formation_rate: [work('Licquia & Newman 2015')]
 	},
 	facts: {
-		black_hole_mass: fact({ value: 4297000, lower: 4285000, upper: 4309000 }, GRAVITY[0]),
 		age: fact({ value: 13 }, 'Xiang & Rix 2022'),
 		scale_length: fact({ value: 2640, lower: 2510, upper: 2770 }, 'Licquia & Newman 2016'),
 		thin_disc_scale_height: fact({ value: 300, lower: 240, upper: 360 }, 'Jurić et al. 2008'),

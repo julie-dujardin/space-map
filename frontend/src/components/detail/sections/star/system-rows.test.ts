@@ -581,7 +581,7 @@ describe('a binary pulsar', () => {
 	});
 
 	it('grades the place of a held star on an orbit of measured elements', () => {
-		const point = { ...system.nodes.get(POINT)!, timingDistanceMethod: null };
+		const point = { ...system.nodes.get(POINT)!, distanceMethod: null };
 		const card = (assumed: string[], nodeAscending = true) => {
 			const orbit = pairOrbit({ assumed, nodeAscending });
 			const nodes = new Map([...system.nodes, [POINT, { ...point, orbit }]]);

@@ -5,7 +5,14 @@
  * (`docs/export-format/objects.md`).
  */
 
-import { REDSHIFT_SLUG, type ExtrasolarRecord, type TableRow } from './lookup';
+import type { ExtrasolarMetadata } from './files';
+import { tableOf } from './ids';
+import {
+	BLACK_HOLE_MASS_SLUG,
+	REDSHIFT_SLUG,
+	type ExtrasolarRecord,
+	type TableRow
+} from './lookup';
 
 /** Significant figures a float32 column holds: 5.04e10 reads back 50400002048. */
 const FLOAT32_DIGITS = 7;
@@ -154,8 +161,18 @@ function bounded(row: TableRow, name: string): BoundedValue | null {
 	return { value, lower: figure(row, `${name}_lower`), upper: figure(row, `${name}_upper`) };
 }
 
-/** The adopted distance of a Redshift, Population or Galaxy group row; null
- *  where it has no candidate. */
+/** The member of a galaxy that is its central black hole: the one whose ID
+ *  has its home in the Black-hole mass table. Null for none. */
+export function centralHoleId(
+	members: readonly number[],
+	meta: Pick<ExtrasolarMetadata, 'tables'>
+): number | null {
+	const table = meta.tables[BLACK_HOLE_MASS_SLUG]?.number;
+	return table == null ? null : (members.find((id) => tableOf(id) === table) ?? null);
+}
+
+/** The adopted distance of a Redshift, Population, Galaxy group or
+ *  Black-hole mass row; null where it has no candidate. */
 export function adoptedDistance(row: TableRow): AdoptedDistance | null {
 	const pc = row.number('adopted_distance');
 	if (pc === null || !(pc > 0)) return null;

@@ -49,6 +49,7 @@ export interface CoreMessages {
 	held_star_name_white_dwarf: (inputs: { system: string }) => string;
 	held_star_name_donor: (inputs: { system: string }) => string;
 	held_star_name_companion: (inputs: { system: string }) => string;
+	central_black_hole_name: (inputs: { galaxy: string }) => string;
 }
 
 export interface Host {
@@ -137,7 +138,8 @@ const DEFAULT_HOST: Host = {
 		held_star_name_pulsar: ({ system }) => `${system} pulsar`,
 		held_star_name_white_dwarf: ({ system }) => `${system} white dwarf`,
 		held_star_name_donor: ({ system }) => `${system} donor star`,
-		held_star_name_companion: ({ system }) => `${system} companion star`
+		held_star_name_companion: ({ system }) => `${system} companion star`,
+		central_black_hole_name: ({ galaxy }) => `${galaxy}*`
 	},
 	// A bare embed has no pages to link to, so labels stay put.
 	bodyHref: () => '',

@@ -11,7 +11,10 @@ import {
 import { configureHost } from '#lib/host.ts';
 import type { StarInterior } from '#lib/fetch/extrasolar/interior.ts';
 import {
+	BLACK_HOLE_MASS_SLUG,
 	ExtrasolarLookup,
+	TableRow,
+	X_RAY_BINARY_SLUG,
 	withTimingDistance,
 	type ExtrasolarRecord,
 	type StarRadius,
@@ -47,6 +50,7 @@ import {
 	CREDIT_PAGES,
 	citationCredits,
 	compareCatalogueCredits,
+	galaxyCredits,
 	localizedStarCredit,
 	planetCredits,
 	shownStarCredits,
@@ -270,14 +274,47 @@ describe('star credits', () => {
 	const smith = { short: 'Smith 2006', title: 'The Homunculus', url: 'https://doi.org/x' };
 
 	it('credits SIMBAD and the paper of the cloud', () => {
-		const smc = { distance: 62_440, distance_source: 'magellanic-clouds' };
+		const smc = {
+			distance: 62_440,
+			distance_source: 'magellanic-clouds',
+			distance_method: 'galaxy'
+		};
 		expect(labels({ ...noParallax, ...smc, astrometry_source: 'simbad' }, 'simbad')).toEqual([
 			'simbad',
 			'smc'
 		]);
-		const lmc = { distance: 49_590, distance_source: 'magellanic-clouds' };
+		const lmc = {
+			distance: 49_590,
+			distance_source: 'magellanic-clouds',
+			distance_method: 'galaxy'
+		};
 		const gaia = { astrometry_source: 'gaia-dr4', gaia_photometry_source: 'gaia-dr4' };
 		expect(labels({ ...noParallax, ...lmc, ...gaia }, 'gaia-dr4')).toEqual(['gaia', 'lmc']);
+	});
+
+	it("credits the paper of an X-ray binary's distance where the panel shows it", () => {
+		const binary = (source: string, reference: string, title: string | null) =>
+			tableRow(X_RAY_BINARY_SLUG, 4, [
+				{ name: 'distance_reference', type: 'list', values: [1] },
+				{ name: 'distance_reference.source', type: 'dict', values: [source] },
+				{ name: 'distance_reference.reference', type: 'string', values: [reference] },
+				{ name: 'distance_reference.short', type: 'dict', values: [title && 'Bradshaw 1999'] },
+				{ name: 'distance_reference.title', type: 'dict', values: [title] },
+				{ name: 'distance_reference.url', type: 'dict', values: [null] }
+			]);
+		const shown = (row: Record<string, number | string | boolean>, xray: TableRow) => {
+			const star = record({ ...noParallax, ...row }, null);
+			const rows = new Map([...star.rows, [X_RAY_BINARY_SLUG, xray]]);
+			return starCredits({ ...star, rows }).map((c) => c.label);
+		};
+		const fortin = { distance: 2_800, distance_source: 'fortin-lmxb' };
+		const paper = binary('literature', 'bradshaw_1999', 'A VLBA parallax of Sco X-1');
+		expect(shown(fortin, paper)).toEqual(['fortinLmxb', 'A VLBA parallax of Sco X-1']);
+		// A 5σ parallax gives the distance.
+		const measured = { ...fortin, parallax: 0.38, parallax_error: 0.01 };
+		expect(shown(measured, paper)).toEqual([]);
+		const cloud = { distance: 49_590, distance_source: 'fortin-hmxb' };
+		expect(shown(cloud, binary('magellanic-clouds', 'lmc', null))).toEqual(['fortinHmxb']);
 	});
 
 	it('credits each distance catalogue when the panel shows its distance', () => {
@@ -511,6 +548,28 @@ describe('star credits', () => {
 		expect(withRow('white-dwarf-fit', 9, fit)).toEqual(['gentileFusillo', 'vincent']);
 	});
 
+	it("credits the catalogue and each paper of a central black hole's mass, also for its galaxy", () => {
+		const hole = tableRow(BLACK_HOLE_MASS_SLUG, 11, [
+			{ name: 'mass_source', type: 'dict', values: ['van-den-bosch-2016'] },
+			{ name: 'mass_reference', type: 'list', values: [2] },
+			{ name: 'mass_reference.source', type: 'dict', values: ['van-den-bosch-2016', null] },
+			{ name: 'mass_reference.reference', type: 'string', values: ['a', '2012MNRAS.419.2497B'] },
+			{ name: 'mass_reference.short', type: 'dict', values: ['Nowak et al. 2010', null] },
+			{ name: 'mass_reference.title', type: 'dict', values: ['NGC 3368', null] },
+			{ name: 'mass_reference.url', type: 'dict', values: [null, null] }
+		]);
+		const star = record(noParallax, null);
+		const page = {
+			...star,
+			home: BLACK_HOLE_MASS_SLUG,
+			rows: new Map([[BLACK_HOLE_MASS_SLUG, hole]])
+		};
+		const expected = ['vanDenBosch', 'NGC 3368', '2012MNRAS.419.2497B'];
+		expect(starCredits(page).map((c) => c.label)).toEqual(expected);
+		expect(galaxyCredits(star, [], hole).map((c) => c.label)).toEqual(expected);
+		expect(galaxyCredits(star, [])).toEqual([]);
+	});
+
 	it('cites the paper of a magnitude from the literature table', () => {
 		const mcgill = { short: 'Olausen & Kaspi 2014', title: 'McGill', url: 'https://doi.org/m' };
 		const magnetar = record({ mag_literature: 25.7, paper_mag_source: 'literature' }, null);
@@ -532,6 +591,23 @@ describe('star credits', () => {
 		expect(pulsar('cluster')).toEqual(['atnf']);
 	});
 
+	it("credits the paper of a Cloud for a pulsar or an X-ray binary at the Cloud's distance", () => {
+		const timing = tableRow(
+			'pulsar-timing',
+			7,
+			valueColumns({ distance: 62_440, distance_method: 'galaxy', distance_source: 'atnf-psrcat' })
+		);
+		const star = record({}, null);
+		const rows = new Map([['pulsar-timing', timing]]);
+		const pulsar = starCredits({ ...star, rows, home: 'pulsar-timing' });
+		expect(pulsar.map((c) => c.label)).toEqual(['smc']);
+		const xRay = { distance: 49_590, distance_source: 'watchdog', distance_method: 'galaxy' };
+		expect(labels({ ...noParallax, ...xRay, astrometry_source: 'simbad' }, 'simbad')).toEqual([
+			'simbad',
+			'lmc'
+		]);
+	});
+
 	it("credits the model where a pulsar's Point source row reads its timing distance", () => {
 		const timing = tableRow(
 			'pulsar-timing',
@@ -547,6 +623,14 @@ describe('star credits', () => {
 		const nodes = [...binaryPulsarSystem().nodes.values()];
 		const pulsar = { ...heldRecord(PULSAR), credits };
 		expect(starCredits(pulsar, undefined, nodes).map((c) => c.label)).toContain('ymw16');
+	});
+
+	it("credits the paper of a Cloud for a node at the Cloud's distance", () => {
+		const nodes = [...binaryPulsarSystem().nodes.values()];
+		const root = { ...nodes[0], distance: 49_590, distanceMethod: 'galaxy' };
+		const pulsar = { ...heldRecord(PULSAR), credits };
+		expect(starCredits(pulsar, undefined, [root]).map((c) => c.label)).toContain('lmc');
+		expect(starCredits(pulsar, undefined, nodes).map((c) => c.label)).not.toContain('lmc');
 	});
 
 	it("credits GSP-Phot's extinction of an absolute V where the export takes it", () => {

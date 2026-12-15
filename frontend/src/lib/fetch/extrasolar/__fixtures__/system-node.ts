@@ -53,7 +53,7 @@ export function systemNodeOf(id: number, values: Partial<SystemNode> = {}): Syst
 		star: null,
 		timing: null,
 		xRayBinary: null,
-		timingDistanceMethod: null,
+		distanceMethod: null,
 		paperRadius: false,
 		radiusPapers: [],
 		...values

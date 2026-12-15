@@ -173,10 +173,7 @@ const FACT_ROWS: Record<string, FactRow[]> = {
 		{ name: 'disc_radius', label: m.galaxy_row_disc_radius, reading: length },
 		{ name: 'bar_half_length', label: m.galaxy_row_bar_half_length, reading: length }
 	],
-	mass: [
-		{ name: 'stellar_halo_mass', label: m.galaxy_row_stellar_halo_mass, reading: mass },
-		{ name: 'black_hole_mass', label: m.galaxy_row_black_hole_mass, reading: mass }
-	],
+	mass: [{ name: 'stellar_halo_mass', label: m.galaxy_row_stellar_halo_mass, reading: mass }],
 	rotation: [
 		{
 			name: 'circular_speed',

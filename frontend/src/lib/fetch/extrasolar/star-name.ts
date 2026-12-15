@@ -5,6 +5,7 @@ import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { extrasolarObjectId } from './ids';
 import { systemNode } from './systems';
 import {
+	BLACK_HOLE_MASS_SLUG,
 	PULSAR_TIMING_SLUG,
 	SYSTEM_SLUG,
 	X_RAY_BINARY_SOURCES,
@@ -69,9 +70,9 @@ async function liveName(id: number): Promise<string> {
  *  with none takes the catalogue name of its point's Pulsar timing row. Any
  *  other held compact object with none takes its node's name and its class,
  *  and the star of an X-ray binary or a binary pulsar its node's name and
- *  its role.
- *  A star system with no name takes its primary's, without the component
- *  letter. */
+ *  its role. The central black hole of a galaxy with none takes its galaxy's
+ *  name with an asterisk. A star system with no name takes its primary's,
+ *  without the component letter. */
 export async function starPageName(record: ExtrasolarRecord): Promise<string> {
 	const meta = record.metadata;
 	const own = await fetchObjectDetail(
@@ -82,6 +83,10 @@ export async function starPageName(record: ExtrasolarRecord): Promise<string> {
 	).catch(() => null);
 	const name = own?.localized?.name ?? meta.name ?? pulsarName(record);
 	if (name) return name;
+	if (record.home === BLACK_HOLE_MASS_SLUG && meta.parent !== null) {
+		const galaxy = await liveName(meta.parent);
+		return galaxy ? host().messages.central_black_hole_name({ galaxy }) : '';
+	}
 	const held = heldName(record);
 	const node = record.rows.get(SYSTEM_SLUG)?.number('parent') ?? null;
 	if (held && node !== null) {

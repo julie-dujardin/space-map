@@ -1592,9 +1592,10 @@ export class StarfieldSystem {
 	private readonly lensing = new StarLensing();
 	/** The lens moves a star of this frame by a share of a pixel or more. */
 	private lensed = false;
-	/** The first material drawn with each lensed program. It holds the
-	 *  program while no node does: a compile is a hitch. */
-	private readonly lensKept: Partial<Record<StarImage, ShaderMaterial>> = {};
+	/** The first material drawn with each lensed program, by image and by
+	 *  GALAXY_SHAPES. It keeps the program while no node uses it, so the
+	 *  program does not compile again. */
+	private readonly lensKept = new Map<string, ShaderMaterial>();
 	/** The local star's point under the lens. */
 	private localLens: (PointLens & { points: Points }) | null = null;
 	private readonly host: WalkHost;
@@ -1773,7 +1774,10 @@ export class StarfieldSystem {
 			exact.dust.epoch = -1;
 			exact.walk = walk;
 		}
-		(point.material as ShaderMaterial).uniforms.uShapeShare = node.shapeShare;
+		// The lensed material holds a copy of the plain one's uniforms.
+		const plain = exact.lens?.point.plain ?? (point.material as ShaderMaterial);
+		plain.uniforms.uShapeShare = node.shapeShare;
+		if (exact.lens) exact.lens.point.primary.uniforms.uShapeShare = node.shapeShare;
 		exact.row = { node, row };
 		this.drawExactSprite(exact, walk, node, row);
 		point.visible = true;
@@ -2524,8 +2528,7 @@ export class StarfieldSystem {
 		for (const walk of this.walks) walk.dispose();
 		this.walks.length = 0;
 		this.dropLocalLens();
-		this.lensKept.primary?.dispose();
-		this.lensKept.secondary?.dispose();
+		for (const material of this.lensKept.values()) material.dispose();
 		disposeStarGrid();
 		this.glow?.dispose();
 		this.dust?.dispose();
@@ -2699,22 +2702,23 @@ export class StarfieldSystem {
 	}
 
 	private lensMaterial(plain: ShaderMaterial, image: StarImage): ShaderMaterial {
-		const material = makeStarMaterial(this.uniforms);
+		// A galaxy's point gives its light to the sprite when near, also under the lens.
+		const shapes = 'GALAXY_SHAPES' in plain.defines;
+		const material = makeStarMaterial(this.uniforms, NO_FLOOR, shapes);
+		const program = `${image}:${shapes}`;
 		material.uniforms = { ...plain.uniforms, ...this.lensing.uniforms };
 		lensStarShader(material, image);
 		// A material has its program from its first draw. The star material's own hook sets the blend.
 		const blend = material.onBeforeRender;
 		material.onBeforeRender = (...args) => {
 			blend.apply(material, args);
-			this.lensKept[image] ??= material;
+			if (!this.lensKept.has(program)) this.lensKept.set(program, material);
 		};
 		return material;
 	}
 
 	private dropLensMaterial(material: ShaderMaterial): void {
-		if (material !== this.lensKept.primary && material !== this.lensKept.secondary) {
-			material.dispose();
-		}
+		if (![...this.lensKept.values()].includes(material)) material.dispose();
 	}
 
 	private exactMaterial(uniforms: StarUniforms, shapes = false): ShaderMaterial {

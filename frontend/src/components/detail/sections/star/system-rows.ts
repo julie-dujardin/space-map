@@ -61,7 +61,7 @@ import {
 	rows,
 	spectralType,
 	starSections,
-	timingDistanceReason,
+	distanceReason,
 	units,
 	withAccuracy,
 	type DistanceCard,
@@ -90,9 +90,8 @@ function distanceNote(node: SystemNode): string | undefined {
 	return node.star ? m.star_distance_system() : undefined;
 }
 
-/** The distance of a node (pc), and why it is of low accuracy when a pulsar's
- *  timing gives it. A held star shows its node's distance, where `system` has
- *  the node. */
+/** The distance of a node (pc), and why it is of low accuracy. A held star
+ *  shows its node's distance, where `system` has the node. */
 function nodeDistance(
 	node: SystemNode,
 	system: StarSystem | null
@@ -100,7 +99,7 @@ function nodeDistance(
 	const parent = node.star && node.parent !== null ? system?.nodes.get(node.parent) : undefined;
 	const pc = node.distance ?? parent?.distance ?? null;
 	if (pc === null) return null;
-	return { pc, reason: timingDistanceReason((parent ?? node).timingDistanceMethod) };
+	return { pc, reason: distanceReason((parent ?? node).distanceMethod) };
 }
 
 /** The distance card of a node or a held star. A node takes the distance of
@@ -316,14 +315,16 @@ function positionSection(node: SystemNode, system: StarSystem | null): StarSecti
 	return { key: 'position', title: m.star_section_position(), rows: placeRows(node, system) };
 }
 
+/** What a class rests on: a dark companion of a Gaia DR4 orbit, the compact
+ *  object of an X-ray binary, or the mass of a galaxy's central black hole. */
+export type ClassEvidence = 'orbit' | 'x-ray' | 'central';
+
 interface ClassBasis {
 	label: () => string;
 	/** The class with its basis, in a list of stars. */
 	figure: (inputs: { class: string }) => string;
-	/** Why, for a dark companion of a Gaia DR4 orbit. */
-	tooltip: () => string;
-	/** Why, for the compact object of an X-ray binary. */
-	xRayTooltip: () => string;
+	/** Why, by the evidence. */
+	tooltips: Partial<Record<ClassEvidence, () => string>>;
 	dot: string;
 }
 
@@ -332,31 +333,44 @@ const CLASS_BASES: Record<string, ClassBasis> = {
 	candidate: {
 		label: m.star_class_candidate,
 		figure: m.star_class_graded_candidate,
-		tooltip: m.tooltip_star_class_candidate,
-		xRayTooltip: m.tooltip_star_class_candidate_x_ray,
+		tooltips: {
+			orbit: m.tooltip_star_class_candidate,
+			'x-ray': m.tooltip_star_class_candidate_x_ray
+		},
 		dot: 'bg-amber-400'
 	},
 	confirmed: {
 		label: m.star_class_confirmed,
 		figure: m.star_class_graded_confirmed,
-		tooltip: m.tooltip_star_class_confirmed,
-		xRayTooltip: m.tooltip_star_class_confirmed_x_ray,
+		tooltips: {
+			orbit: m.tooltip_star_class_confirmed,
+			'x-ray': m.tooltip_star_class_confirmed_x_ray,
+			central: m.tooltip_star_class_confirmed_central
+		},
 		dot: 'bg-emerald-400'
 	}
 };
 
-/** The class of a held star whose class has a basis. */
-function classRow(cls: string | null, node: SystemNode, basis: string | null): StarRowEntry | null {
+/** The class of an object whose class has a basis. */
+export function classRow(
+	cls: string | null,
+	basis: string | null,
+	evidence: ClassEvidence
+): StarRowEntry | null {
 	const graded = basis === null ? undefined : CLASS_BASES[basis];
 	if (!cls || !graded) return null;
-	const xRay = node.sources.some((source) => X_RAY_BINARY_SOURCES.has(source));
 	return {
 		label: m.exoplanet_row_class(),
 		value: starClassLabel(cls),
 		note: graded.label(),
-		tooltip: xRay ? graded.xRayTooltip() : graded.tooltip(),
+		tooltip: graded.tooltips[evidence]?.(),
 		dot: graded.dot
 	};
+}
+
+/** The evidence of a held star's class. */
+function heldEvidence(node: SystemNode): ClassEvidence {
+	return node.sources.some((source) => X_RAY_BINARY_SOURCES.has(source)) ? 'x-ray' : 'orbit';
 }
 
 /** The Pulsar timing row of a held pulsar: its point's, where `system` has
@@ -453,7 +467,7 @@ function heldStarSections(
 			key: 'classification',
 			title: m.classification(),
 			rows: rows([
-				classRow(record.metadata.class, node, star.classBasis),
+				classRow(record.metadata.class, star.classBasis, heldEvidence(node)),
 				type,
 				hostAgeRow(star.age)
 			])

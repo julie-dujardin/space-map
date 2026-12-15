@@ -93,6 +93,24 @@ describe("a star's distance", () => {
 		expect(position(star).find((r) => r.label === 'Distance source')).toBeUndefined();
 	});
 
+	it("is sure for an X-ray binary's radio parallax or cluster, not for a catalogue measure", () => {
+		const binary = (method?: string) =>
+			position(
+				record({
+					parallax: 0.1,
+					parallax_error: 0.05,
+					distance: 8020,
+					distance_lower: 7900,
+					distance_upper: 8140,
+					distance_source: 'fortin-lmxb',
+					...(method ? { distance_method: method } : {})
+				})
+			).find((r) => r.label === 'Distance')?.tooltip;
+		expect(binary('parallax')).toBeUndefined();
+		expect(binary('cluster')).toBeUndefined();
+		expect(binary()).toBe(UNCERTAIN);
+	});
+
 	it('shows the value alone where the group has no bounds', () => {
 		const star = record({ distance: 1.994, distance_source: 'reyle-2021' });
 		expect(plain(position(star).find((r) => r.label === 'Distance')!.value)).toBe('6.5 ly');
@@ -1310,6 +1328,31 @@ describe('the timing distance of a pulsar', () => {
 			'Placed at the middle of the range that the catalogue gives for its distance.',
 			'bg-rose-400'
 		]);
+	});
+
+	it("is of low accuracy at its Cloud's distance, as a Gaia star of the Cloud", () => {
+		const CLOUD =
+			'Placed at the distance of its host galaxy. Its own depth in the galaxy is not known.';
+		const pulsar = timed({
+			distance: 49_590,
+			distance_method: 'galaxy',
+			distance_source: 'atnf-psrcat'
+		});
+		expect(cards(pulsar)[1]).toEqual(['Position accuracy', 'Low', CLOUD, 'bg-rose-400']);
+		const star = pointSourceRecord(
+			valueColumns({
+				parallax: 0.01,
+				parallax_error: 0.05,
+				distance: 49_590,
+				distance_source: 'magellanic-clouds',
+				distance_method: 'galaxy'
+			})
+		);
+		expect(cards(star)).toEqual([
+			['Distance', '162,000 ly', undefined, undefined],
+			['Position accuracy', 'Low', CLOUD, 'bg-rose-400']
+		]);
+		expect(position(star).find((r) => r.label === 'Distance')?.tooltip).toBe(CLOUD);
 	});
 
 	it('has no grade when measured, and no card when nothing places it', () => {

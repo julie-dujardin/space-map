@@ -247,9 +247,10 @@
 		return typed ? undefined : [starClassLabel(star.metadata.class)];
 	});
 
-	// A star system with no name has the name that its System rows compose.
+	// A record with no name takes the name that its System rows compose, else its page name.
 	let fallbackName = $derived(
-		(star && starSystem.system?.names.get(star.id)) || focusableFallbackName(focusable)
+		(star && (starSystem.system?.names.get(star.id) || starSystem.name)) ||
+			focusableFallbackName(focusable)
 	);
 	// A planetary barycenter is the page for its whole system: the primary plus
 	// every moon the scene has under it, drawn as the overview hero.

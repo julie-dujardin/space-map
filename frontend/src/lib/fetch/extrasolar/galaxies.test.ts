@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Container } from './container';
-import { catalogueCounts, galaxyRow, isGalaxy } from './galaxies';
+import { catalogueCounts, centralHoleId, galaxyRow, isGalaxy } from './galaxies';
 import { ExtrasolarLookup, hasDistance, homeRow, starDistance, type LookupSource } from './lookup';
 import { own } from './__fixtures__/export';
 import {
@@ -12,7 +12,7 @@ import {
 	galaxyRecord
 } from './__fixtures__/galaxy';
 import { pointSourceRecord } from './__fixtures__/record';
-import { idOf } from './__fixtures__/synthetic';
+import { idOf, table } from './__fixtures__/synthetic';
 
 /** The galaxy export behind a lookup source, with the paths it reads. */
 function source(): LookupSource & { reads: string[] } {
@@ -186,5 +186,15 @@ describe('what the catalogue holds', () => {
 			starSystems: null,
 			planets: null
 		});
+	});
+});
+
+describe('the central black hole of a galaxy', () => {
+	it('is the member at home in the Black-hole mass table', () => {
+		const tables = { 'black-hole-mass': table('black-hole-mass', 11, 'e'.repeat(16)) };
+		const hole = idOf(3, 11);
+		expect(centralHoleId([idOf(0, 1), hole, idOf(1, 1)], { tables })).toBe(hole);
+		expect(centralHoleId([idOf(0, 1)], { tables })).toBeNull();
+		expect(centralHoleId([hole], { tables: {} })).toBeNull();
 	});
 });

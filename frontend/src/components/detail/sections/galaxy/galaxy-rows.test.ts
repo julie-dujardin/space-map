@@ -60,8 +60,7 @@ describe('the sections of a galaxy', () => {
 		expect(rowsOf(all, 'mass')).toEqual([
 			['Total mass', '1.08×10¹² M☉ (0.94–1.28×10¹² M☉)', undefined],
 			['Stellar mass', '5.04×10¹⁰ M☉ (4.52–5.47×10¹⁰ M☉)', undefined],
-			['Stellar halo mass', '(1.4 ± 0.4)×10⁹ M☉', undefined],
-			['Central black hole mass', '(4.297 ± 0.012)×10⁶ M☉', undefined]
+			['Stellar halo mass', '(1.4 ± 0.4)×10⁹ M☉', undefined]
 		]);
 		expect(rowsOf(all, 'position')).toEqual([
 			['Right ascension', '17ʰ 45ᵐ 40.03ˢ', undefined],
@@ -184,7 +183,6 @@ describe('the sections of a galaxy', () => {
 			['Total mass', '1.08 (0.94–1.28) trillion times the Sun'],
 			['Stellar mass', '50.4 (45.2–54.7) billion times the Sun'],
 			['Stellar halo mass', '(1.40 ± 0.40) billion times the Sun'],
-			['Central black hole mass', '(4.30 ± 0.01) million times the Sun'],
 			['Stars', '100–200 billion'],
 			['Planets', '80–500 billion'],
 			['Distance to the centre', '27,000 ± 110 light-years']

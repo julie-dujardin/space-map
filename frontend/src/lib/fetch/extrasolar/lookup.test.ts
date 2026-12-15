@@ -454,14 +454,26 @@ describe("a star's distance, by the render tree's rule", () => {
 		expect(from({ ...parallax, ...simbadParallax })).toEqual(['parallax', 100, null]);
 	});
 
-	it("takes an X-ray binary's catalogue distance over a less precise Gaia parallax", () => {
+	it("weighs a compact object's own parallax against the Gaia parallax with no margin", () => {
+		// The Gaia parallax is 1%: 0.8% wins, 1.2% loses.
+		const gaia = { ...parallax, astrometry_source: 'gaia-dr4', distance_method: 'parallax' };
+		const tight = { distance: 50, distance_lower: 49.6, distance_upper: 50.4 };
+		const loose = { distance: 50, distance_lower: 49.4, distance_upper: 50.6 };
+		for (const distance_source of ['watchdog', 'atnf-psrcat']) {
+			expect(from({ ...gaia, ...tight, distance_source })?.[0]).toBe('group');
+			expect(from({ ...gaia, ...loose, distance_source })?.[0]).toBe('parallax');
+		}
+	});
+
+	it("takes an X-ray binary's cluster over the Gaia parallax, and no other distance", () => {
 		const gaia = { ...parallax, astrometry_source: 'gaia-dr4' };
-		const xRay = { distance: 50, distance_source: 'watchdog' };
-		const close = { distance_lower: 49.6, distance_upper: 50.4 };
-		const loose = { distance_lower: 49, distance_upper: 51 };
-		expect(from({ ...gaia, ...xRay, ...close })?.[0]).toBe('group');
-		expect(from({ ...gaia, ...xRay, ...loose })?.[0]).toBe('parallax');
-		expect(from({ ...gaia, ...xRay })?.[0]).toBe('parallax');
+		const xRay = { distance: 50, distance_source: 'fortin-lmxb' };
+		const loose = { distance_lower: 40, distance_upper: 60 };
+		const tight = { distance_lower: 49.9, distance_upper: 50.1 };
+		expect(from({ ...gaia, ...xRay, ...loose, distance_method: 'cluster' })?.[0]).toBe('group');
+		for (const distance_method of ['independent', 'estimate', 'geometric', 'galaxy']) {
+			expect(from({ ...gaia, ...xRay, ...tight, distance_method })?.[0]).toBe('parallax');
+		}
 	});
 
 	it('keeps the parallax before a more precise distance from a prior or a cluster', () => {
@@ -515,6 +527,13 @@ describe("a star's distance, by the render tree's rule", () => {
 		expect(from({ ...parallax, ...hipparcos })?.[0]).toBe('suspect parallax');
 		const paper = { distance: 2350, distance_source: 'literature' };
 		expect(from({ ...parallax, ...suspect, ...paper })).toEqual(['group', 2350, 'literature']);
+	});
+
+	it("gives a flagged row a distance when a white-dwarf spectrum or an X-ray binary's distance saw it", () => {
+		const spectrum = { ...suspect, white_dwarf_spectrum_source: 'desi-white-dwarfs' };
+		expect(from({ ...parallax, ...spectrum })?.[0]).toBe('suspect parallax');
+		const xray = { distance: 8020, distance_source: 'fortin-lmxb' };
+		expect(from({ ...parallax, ...suspect, ...xray })).toEqual(['group', 8020, 'fortin-lmxb']);
 	});
 
 	it('flags only a Gaia parallax', () => {
