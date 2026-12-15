@@ -839,6 +839,7 @@ def _write_map(
         "distribution": "open",
         "zero_point": 22.5,
         "size": [2, 2],
+        "texel_arcsec": 0.6,
         "rest_gr": rest_gr,
         "geometry_source": source,
         "position_angle": geometry[0],
@@ -870,6 +871,9 @@ class TestGalaxyMaps:
             "map": "map/{id}.webp",
             "token": "t",
             "distribution": "open",
+            "tiers": {},
+            "texels": {},
+            "dust": {},
         }
         assert (out / "v1" / build.IMAGE_TREE / f"card/{irregular}.webp").exists()
         redshift = reader.row("redshift", irregular)
@@ -888,6 +892,45 @@ class TestGalaxyMaps:
             np.array([200.0]), np.array([-20.0]), normal, np.array([False])
         )
         assert (angle[0], tilt[0]) == pytest.approx((50.0, 62.0), abs=0.05)
+
+    def test_the_entry_gives_each_galaxys_tier_coarse_texel_and_view(self):
+        # Galaxy 3's images are non-commercial; 2's finest texel is coarser
+        # than the bake's own; 1 and 3 have view tables.
+        view = np.empty(3, object)
+        view[:] = [[[0], [5]], None, [[0, 1], [2, 3]]]
+        maps = {
+            "id": np.array([1, 2, 3]),
+            "distribution": np.array(["open", "open", "non-commercial"]),
+            "texel_arcsec": np.array([0.6, 7.736001, 0.6]),
+            "view": view,
+            "token": np.array(["t"]),
+        }
+        entry = build._image_entry(maps)["image"]
+        assert entry["distribution"] == "non-commercial"
+        assert entry["tiers"] == {"3": "non-commercial"}
+        assert entry["texels"] == {"2": 7.736}
+        assert entry["dust"] == {"1": [[0], [5]], "3": [[0, 1], [2, 3]]}
+
+    def test_the_export_lists_only_the_cards_of_the_served_tier(self):
+        # Galaxy 1's card is non-commercial; 2 and 3 have view tables.
+        view = np.empty(3, object)
+        view[:] = [[[0], [5]], [[0], [7]], [[0, 1], [2, 3]]]
+        maps = {
+            "id": np.array([1, 2, 3]),
+            "distribution": np.array(["non-commercial", "open", "open"]),
+            "texel_arcsec": np.array([7.0, 0.6, 0.6]),
+            "view": view,
+            "dust_view": np.array([1.0, 2.0, 3.0]),
+            "token": np.array(["t"]),
+        }
+        served = build.served_maps(maps)
+        assert served["id"].tolist() == [2, 3]
+        assert served["dust_view"].tolist() == [1.0, 2.0]
+        assert served["token"].tolist() == ["t"]
+        entry = build._image_entry(served)["image"]
+        assert entry["distribution"] == "open"
+        assert entry["tiers"] == {}
+        assert entry["dust"] == {"2": [[0], [7]], "3": [[0, 1], [2, 3]]}
 
 
 class TestHalfLightRadius:

@@ -471,6 +471,11 @@ def test_files_round_trip(galaxy, tmp_path):
     assert found["inclination"].tolist() == [card["inclination"]]
     assert found["token"].tolist() == ["t"]
     assert found["distribution"].tolist() == [card["distribution"]]
+    # The finest texel is the map's, from its card.
+    assert found["texel_arcsec"] == pytest.approx([full["texel_arcsec"]])
+    # A card with no dust has no view table.
+    assert found["view"].tolist() == [None]
+    assert np.isnan(found["dust_view"]).all()
     # Cards of two bakes in one tree are refused.
     images.write_images(images.bake(g, stars, "u"), tmp_path / "other")
     (tmp_path / "other" / images.CARD_PATH.format(id=g.id)).rename(

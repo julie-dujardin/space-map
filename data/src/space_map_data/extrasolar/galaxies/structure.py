@@ -182,6 +182,7 @@ COLUMNS = (
     ("bulge_ratio", "uint8"),
     ("type", "uint8"),
     ("flags", "uint8"),
+    ("dust_view", "uint16"),
 )
 LOG_STEPS = 32
 INDEX_LOW = 3
@@ -349,8 +350,9 @@ def shape_rows(
     shape. `radius_mpc` is the proper half-light radius; a row serves it
     comoving (times 1 + z), so that it spans its catalogue angle from the
     Sun. `imaged` is what each row's map gives (`images.SUMMARY_COLUMNS`, NaN
-    where none): a row with a map has HAS_IMAGE, and a row whose tilt would
-    be from the hash takes the geometry that the bake measured."""
+    where none): a row with a map has HAS_IMAGE and its `dust_view` (0 with
+    none), and a row whose tilt would be from the hash takes the geometry
+    that the bake measured."""
     ids = table["id"].to_numpy()
     bits = _mix(ids)
     code = broad_types(table["morphological_type"])
@@ -444,7 +446,13 @@ def shape_rows(
     angle = np.where(angle_from < 0, 180 * _unit(bits, 24), angle)
     imaged = imaged or {
         name: np.full(len(ids), np.nan)
-        for name in ("rest_gr", "position_angle", "axis_ratio", "inclination")
+        for name in (
+            "rest_gr",
+            "position_angle",
+            "axis_ratio",
+            "inclination",
+            "dust_view",
+        )
     }
     has_image = np.isfinite(imaged["rest_gr"])
     counted["image"] = has_image
@@ -517,6 +525,9 @@ def shape_rows(
         "bulge_ratio": np.where(shape, log_byte(size, RATIO_LOW), 0).astype(np.uint8),
         "type": np.where(shape, code, 0).astype(np.uint8),
         "flags": np.where(shape, flags, 0).astype(np.uint8),
+        "dust_view": np.where(shape, np.nan_to_num(imaged["dust_view"]), 0).astype(
+            np.uint16
+        ),
         "reach": np.where(shape, reach, 0).astype(np.float32),
     }
     return rows, {name: shape & mask for name, mask in counted.items()}

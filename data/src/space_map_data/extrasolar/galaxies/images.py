@@ -1821,25 +1821,35 @@ def read_metadata(data: bytes) -> dict | None:
     return json.loads(body[: int(length)])
 
 
-SUMMARY_COLUMNS = ("rest_gr", "position_angle", "axis_ratio", "inclination")
+SUMMARY_COLUMNS = (
+    "rest_gr",
+    "position_angle",
+    "axis_ratio",
+    "inclination",
+    "dust_view",
+)
 
 
 def summaries(root: Path) -> dict[str, np.ndarray]:
-    """What the rows take from the maps of the image tree `root`, from the
-    metadata of each card: `id` (sorted), SUMMARY_COLUMNS, and the images'
-    `token` and the tiers of their pixels (`distribution`). The geometry is
-    only that of a map whose bake measured it, for a row whose tilt is from
-    the hash; NaN otherwise, and the inclination NaN for a spheroid. A tree
-    holds the cards of one token (`scripts/bake_galaxy_images.py` prunes the
-    others): a card of a second token raises."""
-    found = {name: [] for name in ("id", *SUMMARY_COLUMNS)}
-    tokens, tiers = set(), set()
+    """What the export takes from the maps of the image tree `root`, from the
+    metadata of each card: `id` (sorted), SUMMARY_COLUMNS, the tier of its
+    pixels (`distribution`), the texel of its finest image (`texel_arcsec`,
+    its map's), the view table of its dust (`view`, `dust_view`), and the
+    images' `token`. The geometry is only that of a map whose bake measured
+    it, for a row whose tilt is from the hash; NaN otherwise, and the
+    inclination NaN for a spheroid. `view` is None for a card with no table,
+    and `dust_view` NaN; else it is 1 + the card's rank among those with one.
+    A tree holds the cards of one token (`scripts/bake_galaxy_images.py`
+    prunes the others): a card of a second token raises."""
+    names = ("id", *SUMMARY_COLUMNS[:-1], "distribution", "texel_arcsec")
+    found = {name: [] for name in names}
+    views = []
+    tokens = set()
     for path in (root / Path(CARD_PATH).parent).glob("*.webp"):
         meta = read_metadata(path.read_bytes())
         if meta is None:
             continue
         tokens.add(meta["token"])
-        tiers.add(meta["distribution"])
         if len(tokens) > 1:
             raise ValueError(f"{root}: cards of the tokens {sorted(tokens)}")
         measured = meta["geometry_source"] == MEASURED
@@ -1848,8 +1858,27 @@ def summaries(root: Path) -> dict[str, np.ndarray]:
         for name in ("position_angle", "axis_ratio", "inclination"):
             value = meta[name] if measured else None
             found[name].append(np.nan if value is None else float(value))
+        found["distribution"].append(meta["distribution"])
+        # A card sums blocks of its map as `write_images` sized them.
+        block = np.ceil(max(meta["map_size"]) / CARD_SIDE) if meta["map_size"] else 1
+        found["texel_arcsec"].append(round(meta["texel_arcsec"] / block, 5))
+        views.append(meta.get("dust", {}).get("view"))
     order = np.argsort(np.array(found["id"], np.int64))
-    return {
-        name: np.array(values, np.int64 if name == "id" else float)[order]
+    kinds = {"id": np.int64, "distribution": str}
+    out = {
+        name: np.array(values, kinds.get(name, float))[order]
         for name, values in found.items()
-    } | {"token": np.array(sorted(tokens)), "distribution": np.array(sorted(tiers))}
+    }
+    # Element by element: numpy would stack equal tables into one array.
+    out["view"] = np.empty(len(views), object)
+    for at, index in enumerate(order):
+        out["view"][at] = views[index]
+    out["dust_view"] = view_ranks(out["view"])
+    return out | {"token": np.array(sorted(tokens))}
+
+
+def view_ranks(views: np.ndarray) -> np.ndarray:
+    """1 + each card's rank among those with a view table, NaN for one with
+    none."""
+    viewed = np.array([view is not None for view in views], bool)
+    return np.where(viewed, np.cumsum(viewed), np.nan)

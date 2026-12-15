@@ -405,6 +405,7 @@ class TestFromRows:
             "position_angle": np.full(2, 20.0),
             "axis_ratio": np.full(2, 0.4),
             "inclination": np.full(2, 70.0),
+            "dust_view": np.full(2, np.nan),
         }
         selection, at = self._set(built, maps)
         # G0's catalogue geometry outranks its map; G4 has none of its own.

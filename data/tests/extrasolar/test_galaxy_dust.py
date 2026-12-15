@@ -401,6 +401,10 @@ class TestTheViewTable:
         big = np.kron(light, np.ones((6, 6))) / 36
         meta = {k: v for k, v in meta.items() if k not in ("light", "colour")} | {
             "id": 7,
+            "token": "t",
+            "distribution": "open",
+            "rest_gr": 0.5,
+            "geometry_source": "shape row (Redshift)",
             "size": [288, 288],
             "texel_arcsec": 2.5 / 6,
             "dust": {"height_ratio": 0.5},
@@ -415,6 +419,9 @@ class TestTheViewTable:
         assert (
             card is not None and card["dust"]["view"] == written["card"]["dust"]["view"]
         )
+        found = images.summaries(tmp_path)
+        assert found["view"].tolist() == [card["dust"]["view"]]
+        assert found["dust_view"].tolist() == [1]
 
     @pytest.mark.parametrize(
         "rings", [WARP, np.array([[0.0, PA, TILT], [1.0, PA, TILT]])]

@@ -50,6 +50,8 @@ def fake_bake(entry: dict, out: Path) -> dict:
         "position_angle": 0.0,
         "axis_ratio": 1.0,
         "inclination": 0.0,
+        "texel_arcsec": 0.6,
+        "map_size": None,
     }
     path = out / images.CARD_PATH.format(id=entry["id"])
     path.parent.mkdir(parents=True, exist_ok=True)

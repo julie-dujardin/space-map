@@ -255,6 +255,7 @@ class TestRows:
 
     def test_the_moments_outrank_a_measured_map(self):
         # Row 0 has moments, row 1 none: the map's geometry fills row 1 only.
+        # Row 1's card has the third view table.
         table = _table(
             moment_axis_ratio=[0.5, math.nan], moment_position_angle=[30.0, math.nan]
         )
@@ -263,11 +264,13 @@ class TestRows:
             "position_angle": np.array([80.0, 80.0]),
             "axis_ratio": np.array([0.7, 0.7]),
             "inclination": np.array([46.0, 46.0]),
+            "dust_view": np.array([np.nan, 3.0]),
         }
         rows, counted = structure.shape_rows(
             table, np.full(2, 0.01), np.zeros(2), imaged
         )
         assert (rows["flags"] & structure.HAS_IMAGE).all()
+        assert rows["dust_view"].tolist() == [0, 3]
         normals = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
         angle, tilt = structure.sky_geometry(
             np.zeros(2), np.zeros(2), normals, np.zeros(2, bool)
@@ -388,6 +391,7 @@ class TestRows:
             "position_angle": np.zeros(n),
             "axis_ratio": np.full(n, 0.6),
             "inclination": np.full(n, 50.0),
+            "dust_view": np.full(n, np.nan),
         }
         rows, _ = structure.shape_rows(table, np.full(n, 0.01), np.zeros(n), imaged)
         assert (rows["flags"] & structure.NEAR_SIDE_MEASURED).all()
