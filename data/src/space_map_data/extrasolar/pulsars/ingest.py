@@ -21,13 +21,18 @@ and DM (`catalogues.read_gpps_ymw16`), as ATNF's DIST_DM does.
 A pulsar of a Magellanic Cloud is ATNF's of an EXGAL:LMC or EXGAL:SMC
 association, or McGill's of an LMC or SMC one. It takes the Cloud's distance
 (`distance.in_cloud`), and the Cloud's galaxy is its parent
-(`cloud_parents`). The catalogues' own distances of Cloud members are older
+(`place_parents`). The catalogues' own distances of Cloud members are older
 distances of the Cloud: ATNF's DIST_A cites Walker 2012 (LMC) or Storm et
 al. 2004 (SMC), and McGill measures its two to the Cloud (its Table 7). So they are
 left out, as is YMW16's DM distance: its Galaxy holds no Cloud member. The
 ATNF twin of a McGill magnetar is the same object, which McGill places. The
 twin of a McGill Cloud magnetar is in that Cloud, also when ATNF names no
 Cloud (J0525-6607).
+
+A pulsar in a globular cluster is ATNF's of a GC: association, or of a J name
+of Freire's list. It takes the distance of the cluster of Baumgardt's
+catalogue whose centre is nearest, within its tidal radius (`_cluster`), and
+that cluster is its parent (`place_parents`), by the id of the cluster pass.
 
 A pulsar is a `pulsar`, a `magnetar` (a certain ATNF AXP code, or McGill) or
 a `binary pulsar` (ATNF's PB, FB0 or BINARY): the object of a pulsar and its
@@ -47,9 +52,10 @@ import pyarrow as pa
 from astropy.coordinates import ICRS, BarycentricMeanEcliptic, SkyCoord
 
 from space_map_data.extrasolar import sky
+from space_map_data.extrasolar.clusters import baumgardt
 from space_map_data.extrasolar.clusters.rows import cloud_links
 from space_map_data.extrasolar.engine import MATCH_FIELDS, IngestRun, Source
-from space_map_data.extrasolar.galaxies.tree import Parents
+from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
 from space_map_data.extrasolar.pulsars import atnf, catalogues
 from space_map_data.extrasolar.pulsars.atnf import Pulsar
 from space_map_data.extrasolar.pulsars.catalogues import (
@@ -202,6 +208,8 @@ class Record:
     entry: Pulsar | None = None
     # The name of the Magellanic Cloud that holds the pulsar.
     cloud: str | None = None
+    # The Baumgardt id of the globular cluster that holds the pulsar.
+    cluster: str | None = None
 
 
 @dataclass
@@ -551,6 +559,7 @@ def _atnf_record(
         oid,
         entry=pulsar,
         cloud=None if cloud is None else cloud.name,
+        cluster=None if cluster is None else cluster.name,
     )
 
 
@@ -932,17 +941,19 @@ def add_pulsars(
     return records
 
 
-def cloud_parents(records: Sequence[Record]) -> list[Parents]:
-    """The Cloud of each pulsar in one, by pass."""
+def place_parents(records: Sequence[Record]) -> list[Parents]:
+    """The Cloud and the globular cluster of each pulsar in one, by pass."""
+    clusters = (baumgardt.SOURCE.catalogue, baumgardt.SOURCE.release)
     found = []
     for source in PASSES:
-        mine = [
-            (r.catalogue_id, r.cloud)
-            for r in records
-            if r.source is source and r.cloud is not None
-        ]
-        if mine:
-            ids, clouds = zip(*mine)
-            links = cloud_links((source.catalogue, source.release), ids, clouds)
+        own = (source.catalogue, source.release)
+        mine = [r for r in records if r.source is source]
+        clouds = {r.catalogue_id: r.cloud for r in mine if r.cloud is not None}
+        if clouds:
+            links = cloud_links(own, list(clouds), list(clouds.values()))
             found.append(Parents(f"{source.name} Magellanic Clouds", links))
+        held = {r.catalogue_id: r.cluster for r in mine if r.cluster is not None}
+        if held:
+            links = parent_links(own, list(held), clusters, list(held.values()))
+            found.append(Parents(f"{source.name} globular clusters", links))
     return found

@@ -69,7 +69,7 @@ from space_map_data.extrasolar.pulsars.binaries import binary_pulsars
 from space_map_data.extrasolar.pulsars.ingest import (
     Catalogues,
     add_pulsars,
-    cloud_parents,
+    place_parents,
 )
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
@@ -441,7 +441,7 @@ def ingest(
             complete,
             galaxy_inputs,
             found,
-            [*cloud_parents(pulsars), *xray_binaries.galaxy_parents(binaries)],
+            [*place_parents(pulsars), *xray_binaries.galaxy_parents(binaries)],
         )
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()
         hosted = [at for at, host in enumerate(hosts) if host]

@@ -38,7 +38,7 @@ from space_map_data.extrasolar.pulsars.ingest import (
     _position,
     add_pulsars,
     build_records,
-    cloud_parents,
+    place_parents,
     same_pulsar,
     spin_down,
 )
@@ -269,22 +269,36 @@ def test_a_distance_from_the_paper_of_the_parallax_stands_for_it(
     assert found.distance == pytest.approx(placed)
 
 
-def test_the_cloud_parents():
+def test_the_place_parents():
+    """A Cloud member under its galaxy, a cluster member under the cluster of
+    the Baumgardt pass."""
     records = [
         Record(ATNF, "J0100-7211", "PSR J0100-7211", PULSAR, {}, cloud="SMC"),
         Record(ATNF, "J1000+1000", "PSR J1000+1000", PULSAR, {}),
+        Record(ATNF, "J1748-2446A", "PSR J1748-2446A", PULSAR, {}, cluster="Ter_5"),
         Record(MCGILL, "SGR 0526-66", "SGR 0526-66", "magnetar", {}, cloud="LMC"),
     ]
     found = {
         given.name: [
-            (link["child"]["catalogue_id"], link["parent"]["catalogue_id"])
+            (
+                link["child"]["catalogue"],
+                link["child"]["catalogue_id"],
+                link["parent"]["catalogue"],
+                link["parent"]["release"],
+                link["parent"]["catalogue_id"],
+            )
             for link in given.links.to_pylist()
         ]
-        for given in cloud_parents(records)
+        for given in place_parents(records)
     }
     assert found == {
-        "atnf-psrcat Magellanic Clouds": [("J0100-7211", "smc")],
-        "mcgill-magnetars Magellanic Clouds": [("SGR 0526-66", "lmc")],
+        "atnf-psrcat Magellanic Clouds": [("atnf", "J0100-7211", "lvdb", "key", "smc")],
+        "atnf-psrcat globular clusters": [
+            ("atnf", "J1748-2446A", "baumgardt", "4", "Ter_5")
+        ],
+        "mcgill-magnetars Magellanic Clouds": [
+            ("mcgill", "SGR 0526-66", "lvdb", "key", "lmc")
+        ],
     }
 
 
@@ -641,10 +655,28 @@ def test_the_twin_of_a_cloud_magnetar_is_in_its_cloud(tmp_path):
     assert counts["atnf: in the LMC, by McGill"] == 1
     links = {
         (link["child"]["catalogue_id"], link["parent"]["catalogue_id"])
-        for given in cloud_parents(records)
+        for given in place_parents(records)
         for link in given.links.to_pylist()
     }
     assert {("J0525-6607", "lmc"), ("SGR 0526-66", "lmc")} <= links
+
+
+def test_a_cluster_member_hangs_under_its_cluster(tmp_path):
+    """The cluster that places a member is its parent; a pulsar in no
+    cluster has none."""
+    found = Catalogues.read(write_inputs(tmp_path))
+    listed = SimbadList.read(write_simbad(tmp_path / "simbad", []))
+    records, _ = build_records(found, listed)
+    clusters = {r.catalogue_id: r.cluster for r in records if r.source is ATNF}
+    assert clusters["J1001+1001"] == "TestCluster"
+    assert clusters["J1000+1000"] is None
+    links = [
+        (link["child"]["catalogue_id"], link["parent"]["catalogue_id"])
+        for given in place_parents(records)
+        if given.name == f"{ATNF.name} globular clusters"
+        for link in given.links.to_pylist()
+    ]
+    assert links == [("J1001+1001", "TestCluster")]
 
 
 def write_inputs(tmp_path: Path) -> Inputs:
