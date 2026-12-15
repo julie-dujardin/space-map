@@ -75,6 +75,7 @@ from space_map_data.extrasolar.tables import (
     POINT_SOURCE,
     STAR_SYSTEMS,
     TABLES,
+    WALTON_2022_ULX,
     WIKIDATA_CATALOGUE_NUMBER,
     X_RAY_BINARIES,
 )
@@ -443,6 +444,7 @@ class TestTables:
             MCGILL_MAGNETARS,
             ATNF_PSRCAT,
             FAST_GPPS,
+            WALTON_2022_ULX,
             HIPPARCOS.name,
             HIPPARCOS_1997.name,
             WIKIDATA_CATALOGUE_NUMBER,

@@ -86,9 +86,10 @@ GAIA_DR3_ORBITS_PAPER = Reference(
     "https://ui.adsabs.harvard.edu/abs/2023A&A...674A..34G",
 )
 ADS_URL = "https://ui.adsabs.harvard.edu/abs/"
-# Year, journal, volume, qualifier, page and initial: 19 characters.
+# Year, journal, volume, qualifier, page and initial: 19 characters. A volume
+# of five digits takes the journal's last place ("2020ATel13452....1K").
 BIBCODE = re.compile(
-    r"(?<!\S)(\d{4}[A-Za-z&.]{5}[\w.]{4}[\w.][\w.]{4}[A-Z.])(?=[\s,]|$)"
+    r"(?<!\S)(\d{4}[A-Za-z&.]{4}[\w&.][\w.]{4}[\w.][\w.]{4}[A-Z.])(?=[\s,]|$)"
 )
 # An MSC note of an orbit from Gaia DR3.
 GAIA_NOTE = re.compile(r"^(NSS|DR3)\b")

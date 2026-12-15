@@ -37,6 +37,7 @@ import pyarrow.compute as pc
 
 from space_map_data.constants.stars.families import COMPOSITE_SPECTRAL_TYPE
 from space_map_data.extrasolar.sources.simbad import designation, normal
+from space_map_data.extrasolar.sources.xray_binaries import X_RAY_BINARY_CLASS
 from space_map_data.extrasolar.systems.distance import (
     BASIS,
     Shared,
@@ -78,7 +79,7 @@ from space_map_data.extrasolar.systems.reduce import (
 )
 from space_map_data.extrasolar.systems.resolve import GAIA_ASTROMETRY, Fact
 from space_map_data.extrasolar.systems.simbad import LETTER
-from space_map_data.extrasolar.tables import CROSS_ID
+from space_map_data.extrasolar.tables import CROSS_ID, SYSTEM_TABLE
 
 logger = logging.getLogger(__name__)
 
@@ -1499,3 +1500,15 @@ def orbit_values(orbits: pa.Table, rows: np.ndarray, sides: np.ndarray) -> pa.Ta
 
 def assemble(prepared: Prepared, merged: Merged, inputs: Inputs) -> Systems:
     return Assembler(prepared, merged, inputs).run()
+
+
+def is_node(
+    classes: pa.Array | pa.ChunkedArray, masks: pa.Array | pa.ChunkedArray
+) -> np.ndarray:
+    """Whether each object of Metadata `classes` and `masks` is a node: of
+    NODE_CLASSES, or an X-ray binary with a System row. Such a binary is a
+    point of two stars or a root."""
+    system = pc.not_equal(pc.bit_wise_and(masks, 1 << SYSTEM_TABLE), 0)
+    xray = pc.and_kleene(pc.equal(classes, X_RAY_BINARY_CLASS), system)
+    node = pc.or_kleene(pc.is_in(classes, value_set=pa.array(NODE_CLASSES)), xray)
+    return node.fill_null(False).to_numpy(zero_copy_only=False)

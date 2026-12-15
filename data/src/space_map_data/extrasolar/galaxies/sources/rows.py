@@ -32,6 +32,7 @@ from space_map_data.extrasolar.tables import (
     METADATA,
     POPULATION,
     REDSHIFT,
+    ULX,
 )
 from space_map_data.utils.arrays import floats
 
@@ -152,6 +153,7 @@ def schema(source: Source) -> pa.Schema:
                     GALAXY_GROUP,
                     EXTENDED,
                     BLACK_HOLE_MASS,
+                    ULX,
                 )
                 for group in table.groups_of(source.name)
                 for column in group.columns

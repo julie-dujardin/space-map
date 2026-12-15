@@ -82,6 +82,8 @@ from space_map_data.extrasolar.sources.distances import cluster_members
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, GaiaReader
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
 from space_map_data.extrasolar.sources.xray_binaries import (
+    STAR,
+    X_RAY_BINARY_CLASS,
     XrayBinaries,
     XrayBinary,
     system_pairs,
@@ -284,7 +286,8 @@ class RunResolver:
     ) -> None:
         self.run = run
         self.complete = complete
-        self.xray = [item for item in xray if item.point and item.distance]
+        # The X-ray binaries that are a point of the run.
+        self.xray = [item for item in xray if item.point]
         self.counts: Counter = Counter()
         self._links_dir = run.staging / "systems-links"
         self._others: dict[tuple[str, str], tuple[pa.Array, np.ndarray]] | None = None
@@ -585,21 +588,27 @@ class RunResolver:
 
         Not through `keys`, which would count the lookups and give `claims`
         the ids."""
-        by_kind: dict[tuple[str, str], list[XrayBinary]] = defaultdict(list)
-        for item in self.xray:
-            by_kind[item.claim[:2]].append(item)
         asked = set(keys.tolist())
         rows: dict[str, list[dict]] = defaultdict(list)
-        for (catalogue, release), items in sorted(by_kind.items()):
-            ids = pa.array([item.claim[2] for item in items], pa.string())
-            keys_of = self.objects(self._linked(catalogue, release, ids))
-            for item, key in zip(items, keys_of.tolist()):
-                if key in asked:
-                    rows[item.source].append({KEY: key, **item.point_columns})
+        for item, key in self.xray_keys():
+            if key in asked and item.distance:
+                rows[item.source].append({KEY: key, **item.point_columns})
         schema = pa.schema([(KEY, pa.int64()), *POINT_SOURCE.group("distance").columns])
         return {
             name: pa.Table.from_pylist(found, schema) for name, found in rows.items()
         }
+
+    def xray_keys(self) -> list[tuple[XrayBinary, int]]:
+        """Each binary of `self.xray` with the key of its point, 0 for none."""
+        by_kind: dict[tuple[str, str], list[XrayBinary]] = defaultdict(list)
+        for item in self.xray:
+            by_kind[item.claim[:2]].append(item)
+        found = []
+        for (catalogue, release), items in sorted(by_kind.items()):
+            ids = pa.array([item.claim[2] for item in items], pa.string())
+            keys = self.objects(self._linked(catalogue, release, ids))
+            found += zip(items, keys.tolist())
+        return found
 
     def _own_ids(self, rows_of: dict[str, pa.Table]) -> None:
         """Keep the own catalogue id of each row that links its object.
@@ -922,6 +931,26 @@ def _one_claim(claims: pa.Table) -> pa.ListArray:
     return pa.ListArray.from_arrays(offsets, struct)
 
 
+def _xray_classes(systems: Systems, keyed: list[tuple[XrayBinary, int]]) -> Systems:
+    """`systems` with the class X_RAY_BINARY_CLASS on each point of two stars
+    of a binary of `keyed` (each binary with the key of its point, 0 for
+    none). The two stars are the binary's donor and compact object. The point
+    of a binary whose compact object is a STAR keeps its class, as in
+    `xray_binaries.engine_rows`. A point of three or more stars stays a
+    multiple star."""
+    points = [key for item, key in keyed if key and item.compact.kind != STAR]
+    nodes = systems.nodes
+    binary = pc.and_(
+        pc.is_in(nodes["key"], value_set=pa.array(points, pa.int64())),
+        pc.equal(nodes["stars"], 2),
+    )
+    classes = pc.if_else(
+        pc.and_(nodes["point"], binary), X_RAY_BINARY_CLASS, nodes["class"]
+    )
+    at = nodes.schema.get_field_index("class")
+    return replace(systems, nodes=nodes.set_column(at, "class", classes))
+
+
 def pass_rows(
     systems: Systems,
     resolver: RunResolver,
@@ -930,6 +959,7 @@ def pass_rows(
 ) -> Plan:
     """The rows of the star-systems pass: one per node, one per star of a
     system and one per held star."""
+    systems = _xray_classes(systems, resolver.xray_keys())
     counts: Counter = Counter()
     facts = resolver.facts_table
     assert facts is not None
@@ -1527,6 +1557,8 @@ class SystemsExtension:
     _held_hosts: dict[int, int] = field(default_factory=dict)
     _root_keys: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
     _root_values: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
+    # The System rows: `id` and `root`.
+    _rows: pa.Table | None = None
     # The node on the sky of each drawn pair, by ID.
     _nodes: dict[int, float] = field(default_factory=dict)
 
@@ -1559,6 +1591,15 @@ class SystemsExtension:
         """The node on the sky of the drawn pair with this ID, else None."""
         return self._nodes.get(id_)
 
+    def rows(self, roots: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The IDs of the System rows of the systems of `roots`, and the root
+        of each."""
+        if self._rows is None:
+            return np.zeros(0, np.int64), np.zeros(0, np.int64)
+        root = self._rows["root"].fill_null(0).to_numpy()
+        kept = np.isin(root, roots) & (root > 0)
+        return self._rows["id"].to_numpy()[kept], root[kept]
+
     def build(
         self,
         registry: Registry,
@@ -1585,6 +1626,7 @@ class SystemsExtension:
         orphans = int((held_ids > 0).sum()) - (with_held.num_rows - nodes.num_rows)
         system, lost = _system_patch(with_held, members)
         system, drawn_counts = self._drawn_columns(system, with_held, held_ids, node_id)
+        self._rows = system.select(["id", "root"])
         metadata = _metadata_patch(with_held, points)
         records = list(self.plan.hosts)
         host_ids = _ids_of(
@@ -1986,7 +2028,9 @@ def read_inputs(
     inputs = Inputs(
         msc=read_msc(),
         refuted=refuted_pairs(),
-        simbad=read_simbad(simbad_list),
+        simbad=read_simbad(
+            simbad_list, frozenset(item.node for item in binaries.rows if item.node)
+        ),
         simbad_index=index,
         planet_systems=read_planet_systems(
             prepared.stars, prepared.systems, read_oec_trees()

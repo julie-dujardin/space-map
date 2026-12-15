@@ -22,18 +22,20 @@ A family states the spectral letter of a star, its stage, both or neither. A
 published family or MK value stops each estimate of what it states.
 
 The families form two trees, one per category. Every star family is below
-the root family stellar classification, which has no page: the Stars category
-is above the families. The compact objects are below the root family
-compact-object, which has a page: white dwarfs, neutron stars, black holes and
-X-ray binaries. A family is in one tree only. Each tree has a mask of its own
-(MASK_COLUMNS), as one mask holds 64 families.
+the root family stellar classification, which has no page. The Stars
+category is above the families. The compact objects (white dwarfs, neutron
+stars, black holes, X-ray binaries and ultraluminous X-ray sources) are
+below the root family compact-object, which has a page. A family is in one
+tree only. Each tree has a mask of its own (MASK_COLUMNS), as one mask holds
+64 families.
 
-A black hole is in its family by its Metadata class, a candidate too: its
+A black hole is in its family by its Metadata class, also a candidate. Its
 `class_basis` says how sure the class is. An X-ray binary is in its families
 by its row of the X-ray binary table, also when it is the node of its
-resolved pair. A pulsar is in its families by its row of the Pulsar timing
-table, also when it is a node. A white dwarf is in a family of its spectral
-class by its row of the White-dwarf fit table.
+resolved pair. A ULX candidate is in its family by its row of the ULX table.
+A pulsar is in its families by its row of the Pulsar timing table, also when
+it is a node. A white dwarf is in a family of its spectral class by its row
+of the White-dwarf fit table.
 
 See docs/stellar-qids.md for the QID research.
 """
@@ -106,6 +108,7 @@ STAR_FAMILY_PAGES: dict[str, tuple[str, ...]] = {
     "t-dwarf": ("Q11702990",),
     "t-tauri": ("Q6232",),
     "ultracompact-x-ray-binary": ("Q2477661",),
+    "ultraluminous-x-ray-source": ("Q129686",),
     "variable-star": ("Q6243",),
     "white-dwarf": ("Q5871",),
     "wolf-rayet": ("Q6251",),
@@ -600,7 +603,14 @@ PARENTS: dict[str, tuple[str, ...]] = {
     "flare-star": ("variable-star",),
     "luminous-blue-variable": ("variable-star",),
     **dict.fromkeys(
-        ("white-dwarf", "neutron-star", "black-hole", X_RAY_BINARY), (COMPACT_ROOT,)
+        (
+            "white-dwarf",
+            "neutron-star",
+            "black-hole",
+            X_RAY_BINARY,
+            "ultraluminous-x-ray-source",
+        ),
+        (COMPACT_ROOT,),
     ),
     "pg-1159-star": ("white-dwarf",),
     "pulsating-white-dwarf": ("white-dwarf",),

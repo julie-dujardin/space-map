@@ -160,6 +160,7 @@ class TestGalaxyTables:
             "white-dwarf-fit": 9,
             "extended": 10,
             "black-hole-mass": 11,
+            "ulx": 12,
         }
 
     def test_adopted_distance_columns(self):

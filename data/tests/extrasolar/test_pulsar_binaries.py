@@ -117,7 +117,9 @@ class TestResolved:
             fortin(Main_ID="PSR B1259-63", RAdeg=195.7, DEdeg=-63.7),
             fortin(Main_ID="XSS J12270-4859", RAdeg=10.0, DEdeg=20.0 + 0.1 * arcsec),
         ]
-        xray = xrb.read_xray_binaries(lmxb=[], hmxb=rows, watchdog=[], blackcat=[]).rows
+        xray = xrb.read_xray_binaries(
+            papers=[], lmxb=[], hmxb=rows, watchdog=[], blackcat=[]
+        ).rows
         near = record("J1227-4853", "MS[a]")
         apart = record("J0024-7204X", "He[a]", dec=20.0 + 1.4 * arcsec)
         found = binary_pulsars([named, near, apart], xray)
@@ -192,6 +194,7 @@ class TestSystem:
     def test_an_x_ray_binary_of_the_point_comes_first(self):
         xray, held = xrb.system_pairs(
             xrb.read_xray_binaries(
+                papers=[],
                 lmxb=[fortin(Main_ID="X", Compact="BH", Gaia_ID=5)],
                 hmxb=[],
                 watchdog=[],

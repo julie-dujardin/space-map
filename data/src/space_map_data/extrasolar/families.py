@@ -29,6 +29,7 @@ from space_map_data.extrasolar.placement import MIN_PARALLAX_SNR
 from space_map_data.extrasolar.tables import (
     BLACK_HOLE_MASS,
     PULSAR_TIMING,
+    ULX,
     VINCENT_2024,
     WHITE_DWARF_FIT,
     X_RAY_BINARY,
@@ -851,6 +852,13 @@ def _of_black_hole_masses(rows: pa.Table) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
+def _of_ulxs(rows: pa.Table) -> tuple[np.ndarray, np.ndarray]:
+    # Every row is a candidate of the ULX catalogue.
+    return np.tile(BIT["ultraluminous-x-ray-source"], (rows.num_rows, 1)), zeros(
+        rows.num_rows
+    )
+
+
 # The columns that `of_rows` reads of each table, and its rules.
 TABLE_RULES = {
     PULSAR_TIMING.slug: (
@@ -882,6 +890,7 @@ TABLE_RULES = {
         _of_white_dwarf_fits,
     ),
     BLACK_HOLE_MASS.slug: (("class_basis",), _of_black_hole_masses),
+    ULX.slug: (("class_basis",), _of_ulxs),
 }
 
 

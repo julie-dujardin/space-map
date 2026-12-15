@@ -314,14 +314,15 @@ ATNF_PSRCAT = "atnf-psrcat"
 MCGILL_MAGNETARS = "mcgill-magnetars"
 FAST_GPPS = "fast-gpps"
 PULSAR_TABLE = 7
-# Fortin's catalogues of low-mass and high-mass X-ray binaries, then the
-# black-hole catalogues for their black holes that Fortin lacks
-# (`sources.xray_binaries`).
+# Fortin's catalogues of low-mass and high-mass X-ray binaries, the
+# black-hole catalogues for their black holes that Fortin lacks, and the
+# binaries of other galaxies from papers (`sources.xray_binaries`).
 FORTIN_LMXB = "fortin-lmxb"
 FORTIN_HMXB = "fortin-hmxb"
 WATCHDOG = "watchdog"
 BLACKCAT = "blackcat"
-X_RAY_BINARIES = (FORTIN_LMXB, FORTIN_HMXB, WATCHDOG, BLACKCAT)
+XRB_PAPERS = "xrb-papers"
+X_RAY_BINARIES = (FORTIN_LMXB, FORTIN_HMXB, WATCHDOG, BLACKCAT, XRB_PAPERS)
 X_RAY_BINARY_TABLE = 8
 # The white-dwarf catalogues (`sources.white_dwarfs`). Their table never
 # mints. WHITE_DWARF_SPECTRA is in the source order of a spectral class.
@@ -343,6 +344,10 @@ BLACK_HOLE_MASS_SOURCES = (
     VAN_DEN_BOSCH_2016,
 )
 BLACK_HOLE_TABLE = 11
+# The ultraluminous X-ray source candidates of Walton et al. 2022
+# (`galaxies/sources/ulx.py`).
+WALTON_2022_ULX = "walton-2022-ulx"
+ULX_TABLE = 12
 WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
 # The nebula catalogues (`extrasolar/nebulae/`), in their pass order: the
 # modern catalogues of one class each, then the classic lists, which mint only
@@ -476,7 +481,8 @@ LVG_BELOW_HOLMBERG = "lvg-below-holmberg"
 # table. A client names a hole with neither after its host.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
-# objects are. Any other object takes a specific class of any source: white
+# objects are. A point of two stars that is an X-ray binary is an "X-ray
+# binary". Any other object takes a specific class of any source: white
 # dwarf, brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular
 # cluster, "X-ray binary" for one whose compact object is not known, or black
 # hole. The star systems give the class black hole to a held star, and
@@ -514,6 +520,7 @@ METADATA = TableDef(
                 MCGILL_MAGNETARS,
                 ATNF_PSRCAT,
                 FAST_GPPS,
+                WALTON_2022_ULX,
                 "hipparcos-2007",
                 "hipparcos-1997",
                 WIKIDATA_CATALOGUE_NUMBER,
@@ -547,6 +554,7 @@ METADATA = TableDef(
                 ATNF_PSRCAT,
                 FAST_GPPS,
                 "simbad",
+                WALTON_2022_ULX,
                 *WHITE_DWARF_SPECTRA,
                 "gaia-dr4",
                 "hipparcos-2007",
@@ -2190,9 +2198,11 @@ PULSAR_TIMING = TableDef(
 #   no source gives one. `orbital_period_assumed` and `donor_mass_assumed` are
 #   true where Fortin flags the value as assumed in a model.
 #   `orbital_period_reference` is the paper's key of a period from
-#   `constants.stars.xray_ephemerides`. `donor_mass_reference` is the paper's
-#   key of a donor's mass from `constants.stars.compact_masses`. A paper's
-#   value comes before the catalogue's.
+#   `constants.stars.xray_ephemerides`, else Fortin's bibcode.
+#   `spin_period_reference` cites the spin period: Fortin's bibcode, or the
+#   paper's key for a binary of `xrb-papers`. `donor_mass_reference` is the
+#   paper's key of a donor's mass from `constants.stars.compact_masses`. A
+#   paper's value comes before the catalogue's.
 # - `bursts` is the low-mass catalogue's flag of type I bursts, null for a
 #   binary of another catalogue.
 # - `inclination` is the orbit's, in deg, with its 1σ bounds. A range has the
@@ -2227,6 +2237,10 @@ PULSAR_TIMING = TableDef(
 #   distance.
 #   `gaia_association` is Fortin's flag of how the Gaia counterpart was
 #   found: 0 a secure position, 1 a Swift position, 2 a historical one.
+# - The commit sets the adopted distance of a binary with no catalogue
+#   distance in a galaxy that does not hold the Sun: its galaxy's, with the
+#   method `galaxy` (`galaxies/tree.py`). `placement.read_region` gives it to
+#   the binary's point as its distance group.
 OUTBURST = pa.struct(
     [
         pa.field("label", pa.string()),
@@ -2253,6 +2267,7 @@ X_RAY_BINARY = TableDef(
                 *_fields(pa.float64(), "orbital_period", "orbital_period_error"),
                 pa.field("eccentricity", pa.float32()),
                 *_fields(pa.float64(), "spin_period", "spin_period_error"),
+                pa.field("spin_period_reference", REFERENCE),
                 pa.field("bursts", pa.bool_()),
                 pa.field("variability", pa.string()),
                 pa.field("discovery_year", pa.int16()),
@@ -2298,6 +2313,7 @@ X_RAY_BINARY = TableDef(
             X_RAY_BINARIES,
         ),
     ),
+    computed=ADOPTED_DISTANCE,
 )
 
 # The confirmed and candidate white dwarfs of the white-dwarf catalogues,
@@ -2553,6 +2569,75 @@ BLACK_HOLE_MASS = TableDef(
     ),
 )
 
+# An ultraluminous X-ray source candidate of Walton et al. 2022: a point
+# source in a galaxy that one of Swift, XMM-Newton or Chandra saw over
+# 10³⁹ erg s⁻¹ at its galaxy's distance (`galaxies/sources/ulx.py`). Its
+# parent is its host galaxy. `class_basis` is `candidate`: about a fifth of
+# the catalogue are unknown sources in front of or behind the galaxy.
+# - `ra` and `dec` are the best position (J2000, deg): Chandra's, else
+#   XMM-Newton's, else Swift's, which `position_catalogue` names (`csc2`,
+#   `4xmm-dr10`, `2sxps`). `position_error` is its 1σ error on each axis in
+#   arcsec, converted from the catalogue's own convention
+#   (`galaxies/sources/ulx.py`, CATALOGUE_LABELS).
+# - `csc2_name`, `xmm_name` and `swift_name` are its sources in the three
+#   catalogues. `peak_luminosity_csc2` (0.5-7 keV), `_4xmm` (0.2-12 keV) and
+#   `_2sxps` (0.3-10 keV) are each catalogue's peak luminosity in erg s⁻¹ at
+#   `paper_distance`, the host's distance in pc that the paper adopts, from
+#   `distance_origin`. `peak_flux_csc2`, `_4xmm` and `_2sxps` are the
+#   measured peak fluxes in the same bands, in W m⁻².
+# - `ulx_missions` counts the missions that saw it over 10³⁹ erg s⁻¹.
+#   `first_detection` is the MJD of its first detection by any of them.
+# - `swift_xmm_match`, `swift_chandra_match` and `xmm_chandra_match` are the
+#   paper's codes of the match between two catalogues: 0 one source, 1 the
+#   best of several, 2 unclear, 3 a blend. `archival_catalogues` lists the
+#   ULX catalogues before it that hold it, by the paper's flag (`CP02`, `S04`,
+#   …, `I21`).
+# - The commit sets the adopted distance from the host, with the method
+#   `galaxy` (`galaxies/tree.py`).
+ULX = TableDef(
+    number=ULX_TABLE,
+    slug="ulx",
+    groups=(
+        ColumnGroup(
+            "ulx",
+            (
+                pa.field("class_basis", pa.string()),
+                *_fields(pa.float64(), "ra", "dec"),
+                pa.field("position_error", pa.float32()),
+                *_fields(
+                    pa.string(),
+                    "position_catalogue",
+                    "csc2_name",
+                    "xmm_name",
+                    "swift_name",
+                ),
+                *_fields(
+                    pa.float64(),
+                    "peak_luminosity_csc2",
+                    "peak_luminosity_4xmm",
+                    "peak_luminosity_2sxps",
+                    "peak_flux_csc2",
+                    "peak_flux_4xmm",
+                    "peak_flux_2sxps",
+                    "paper_distance",
+                ),
+                pa.field("distance_origin", pa.string()),
+                pa.field("ulx_missions", pa.int8()),
+                pa.field("first_detection", pa.float64()),
+                *_fields(
+                    pa.int8(),
+                    "swift_xmm_match",
+                    "swift_chandra_match",
+                    "xmm_chandra_match",
+                ),
+                pa.field("archival_catalogues", pa.list_(pa.string())),
+            ),
+            (WALTON_2022_ULX,),
+        ),
+    ),
+    computed=ADOPTED_DISTANCE,
+)
+
 TABLES: tuple[TableDef, ...] = (
     POINT_SOURCE,
     BINARY_ORBIT,
@@ -2565,6 +2650,7 @@ TABLES: tuple[TableDef, ...] = (
     WHITE_DWARF_FIT,
     EXTENDED,
     BLACK_HOLE_MASS,
+    ULX,
 )
 
 

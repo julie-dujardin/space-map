@@ -183,6 +183,10 @@ class FakeSystems:
     def root(self, id_: int) -> int:
         return self.roots.get(id_, 0)
 
+    def rows(self, roots: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        ids = np.array([i for i, r in self.roots.items() if r in roots], np.int64)
+        return ids, np.array([self.roots[i] for i in ids.tolist()], np.int64)
+
 
 @dataclass
 class SystemPatch:

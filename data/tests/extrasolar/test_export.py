@@ -53,6 +53,7 @@ from space_map_data.extrasolar.tables import (
     SYSTEM_MEMBER,
     SYSTEM_STAR,
     TABLES,
+    ULX,
     WHITE_DWARF_FIT,
     X_RAY_BINARY,
 )
@@ -288,6 +289,7 @@ class TestExport:
             "white-dwarf-fit",
             "extended",
             "black-hole-mass",
+            "ulx",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -545,8 +547,10 @@ class TestExport:
             ("binary-orbit", None),
             ("binary-orbit", placement.ORBIT_PARALLAX_COLUMNS),
             ("pulsar-timing", placement.TIMING_COLUMNS),
+            ("x-ray-binary", placement.XRAY_COLUMNS),
             ("pulsar-timing", tiles.TIMING_DISTANCE_COLUMNS),
-            ("black-hole-mass", tiles.HOLE_DISTANCE_COLUMNS),
+            ("black-hole-mass", tiles.ADOPTED_DISTANCE_COLUMNS),
+            ("ulx", tiles.ADOPTED_DISTANCE_COLUMNS),
             *(
                 (slug, ("id", *columns))
                 for slug, (columns, _) in families.TABLE_RULES.items()
@@ -573,6 +577,7 @@ class TestExport:
                     WHITE_DWARF_FIT,
                     EXTENDED,
                     BLACK_HOLE_MASS,
+                    ULX,
                 )
                 for columns in (("id",), None)
             ),

@@ -4,12 +4,13 @@ there are, the bytes of their files, and the objects that each source feeds.
 An object's kind is what it is, and each ID counts once. A star has its home
 in Point source, or in Pulsar timing for a pulsar that no other catalogue
 holds. A held star has no Point source row and its home in System, but it is
-a star. `star` also holds the classes white dwarf, brown dwarf, pulsar and
-black hole (a held star): the page counts stellar objects as one kind. A node
-of a star system is no star: a resolved system has its home in System, and a
-point that holds two or more stars in Point source. A galaxy has its home in
-Redshift, a star cluster or an association in Population, a group, a cluster
-or a supercluster of galaxies in Galaxy group, a nebula in Extended and the
+a star. A ULX candidate has its home in ULX and is a star. `star` also holds
+the classes white dwarf, brown dwarf, pulsar and black hole (a held star).
+The page counts stellar objects as one kind. A node of a star system is no
+star. A resolved system has its home in System, and a point that holds two
+or more stars in Point source. A galaxy has its home in Redshift, a star
+cluster or an association in Population, a group, a cluster or a
+supercluster of galaxies in Galaxy group, a nebula in Extended and the
 central black hole of a galaxy in Black-hole mass.
 A source feeds an object when one of its values comes from it. Wikidata is
 left out: every object with an item has an object entry, and the main export
@@ -30,7 +31,7 @@ from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.interiors.schema import SLUG as INTERIOR_SLUG
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
-from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
+from space_map_data.extrasolar.systems.assemble import is_node
 from space_map_data.extrasolar.tables import (
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
@@ -61,6 +62,7 @@ from space_map_data.extrasolar.tables import (
     SSCC,
     SYSTEM,
     TABLES,
+    ULX,
     WHITE_DWARF_FIT,
     X_RAY_BINARY,
     TableDef,
@@ -89,12 +91,14 @@ KIND_OF_HOME = {
     PULSAR_TIMING.number: STAR,
     EXTENDED.number: NEBULA,
     BLACK_HOLE_MASS.number: SUPERMASSIVE_BLACK_HOLE,
+    ULX.number: STAR,
 }
 # The tables whose rows are all of one kind: the drawn points, their
-# white-dwarf fits, the pulsars and the stars' interiors, the galaxies, the
-# star clusters, the groups of galaxies, the nebulae and the central black
-# holes. Metadata, System and X-ray binary hold several kinds by row: an
-# X-ray binary is a star's point, the node of a point or a root of its own.
+# white-dwarf fits, the pulsars, the stars' interiors, the ULX candidates,
+# the galaxies, the star clusters, the groups of galaxies, the nebulae and
+# the central black holes. Metadata, System and X-ray binary hold several
+# kinds by row. An X-ray binary is a star's point, the node of a point or a
+# root of its own.
 _KIND_TABLES = {
     STAR: (
         POINT_SOURCE.slug,
@@ -102,6 +106,7 @@ _KIND_TABLES = {
         PULSAR_TIMING.slug,
         WHITE_DWARF_FIT.slug,
         INTERIOR_SLUG,
+        ULX.slug,
     ),
     GALAXY: (REDSHIFT.slug,),
     STAR_CLUSTER: (POPULATION.slug,),
@@ -168,8 +173,8 @@ def read_columns(table: TableDef) -> tuple[str, ...]:
     """The columns of `table` that the census reads."""
     columns = ["id", *(group.source_column for group in table.groups)]
     if table is METADATA:
-        # `class` tells a node.
-        columns += ["alias_target", "class"]
+        # `class` and `mask` tell a node.
+        columns += ["alias_target", "class", "mask"]
     return tuple(columns)
 
 
@@ -228,8 +233,7 @@ def region_census(
             continue
         ids = rows["id"].to_numpy()
         if table is METADATA:
-            is_node = pc.is_in(rows["class"], value_set=pa.array(NODE_CLASSES))
-            nodes = rows["id"].filter(is_node).to_numpy()
+            nodes = rows["id"].to_numpy()[is_node(rows["class"], rows["mask"])]
         of_kind = _kinds(ids, held, nodes)
         if table.slug in _SHARED_TABLES:
             live = (

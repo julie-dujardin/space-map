@@ -441,7 +441,7 @@ def ingest(
             complete,
             galaxy_inputs,
             found,
-            [*cloud_parents(pulsars), *xray_binaries.cloud_parents(binaries)],
+            [*cloud_parents(pulsars), *xray_binaries.galaxy_parents(binaries)],
         )
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()
         hosted = [at for at, host in enumerate(hosts) if host]

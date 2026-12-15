@@ -104,7 +104,7 @@ from space_map_data.extrasolar.sources.literature import (
 )
 from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.wikidata import WIKIDATA
-from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
+from space_map_data.extrasolar.systems.assemble import BINARY, NODE_CLASSES, is_node
 from space_map_data.extrasolar.tables import (
     EXTENDED_TABLE,
     GALAXY_GROUP_TABLE,
@@ -119,7 +119,8 @@ logger = logging.getLogger(__name__)
 PREFIX = "x-"
 TYPE = "star"
 PLANET_TYPE = "exoplanet"
-# The type of the entry of a star system node, by its class.
+# The type of the entry of a star system node, by its class. A node of
+# another class is an X-ray binary, which holds two stars.
 SYSTEM_TYPES = {cls: cls.replace(" ", "_") for cls in NODE_CLASSES}
 GALAXY_TYPE = "galaxy"
 STAR_CLUSTER_TYPE = "star_cluster"
@@ -246,15 +247,16 @@ class _Read(NamedTuple):
 def _read_part(path: Path) -> list[StarObject]:
     rows = pq.read_table(
         path,
-        columns=["id", "name", "name_source", "class", "cross_ids"],
+        columns=["id", "name", "name_source", "class", "mask", "cross_ids"],
         filters=[("object", "=", True)],
     )
     out = []
-    for id_, name, name_source, cls, cross_ids in zip(
+    for id_, name, name_source, cls, node, cross_ids in zip(
         rows["id"].to_pylist(),
         rows["name"].to_pylist(),
         rows["name_source"].to_pylist(),
         rows["class"].to_pylist(),
+        is_node(rows["class"], rows["mask"]),
         rows["cross_ids"].to_pylist(),
     ):
         ids = defaultdict(list)
@@ -288,7 +290,12 @@ def _read_part(path: Path) -> list[StarObject]:
                 name,
                 qids[0] if qids else None,
                 None if key is None else key_of(key),
-                _TABLE_TYPES.get(table_of(id_)) or _TYPES.get(cls, TYPE),
+                _TABLE_TYPES.get(table_of(id_))
+                or (
+                    SYSTEM_TYPES.get(cls, SYSTEM_TYPES[BINARY])
+                    if node
+                    else _TYPES.get(cls, TYPE)
+                ),
                 name_source == IAU_WGSN.name,
                 galaxy=listed,
             )

@@ -98,6 +98,7 @@ class TestCatalogues:
             ("msc", "SB9_2192 2002AJ....124.1144L", ADS + "2002AJ....124.1144L"),
             ("msc", "2021A&A...653A..49B 12.68y", ADS + "2021A%26A...653A..49B"),
             ("msc", "2026arXiv260329274K", ADS + "2026arXiv260329274K"),
+            ("fortin-hmxb", "2020ATel13452....1K", ADS + "2020ATel13452....1K"),
             # Cut short in the MSC: no bibcode.
             ("msc", "2018A&A...619..32B = Del1999", None),
             ("msc", "VB6_Msn2023  I_1477 Gr.2", None),

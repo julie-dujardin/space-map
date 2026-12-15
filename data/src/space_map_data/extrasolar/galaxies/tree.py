@@ -14,7 +14,10 @@ the cluster through `system`.
 
 The extension patches Metadata `parent`, the `members` and the adopted
 distance of Redshift, Population and Galaxy group rows (`distance.py`), and
-the place, distance and mass of the central black holes (`holes.py`). The
+the place, distance and mass of the central black holes (`holes.py`). A ULX
+candidate, and an X-ray binary with no catalogue distance, takes the adopted
+distance of its galaxy with the method GALAXY, unless that galaxy holds the
+Sun. So do the System rows of that binary's system. The
 `members` of a row are the IDs whose parent it is. A Galaxy group row also
 lists the galaxies below its member galaxies, through their hosts: a
 satellite of a member is a member, as the group catalogues count it. A
@@ -57,6 +60,7 @@ from space_map_data.extrasolar.match import GALAXY_KIND, GalaxyMatcher, Pairs, a
 from space_map_data.extrasolar.nebulae import distances as nebula_distances
 from space_map_data.extrasolar.nebulae.distances import Links
 from space_map_data.extrasolar.registry import Registry, ingest_name
+from space_map_data.extrasolar.sources.distances import GALAXY
 from space_map_data.extrasolar.tables import (
     BLACK_HOLE_MASS,
     BLACK_HOLE_TABLE,
@@ -70,6 +74,10 @@ from space_map_data.extrasolar.tables import (
     POPULATION_TABLE,
     REDSHIFT,
     REDSHIFT_TABLE,
+    SYSTEM,
+    ULX,
+    ULX_TABLE,
+    X_RAY_BINARY,
     TableDef,
 )
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
@@ -90,6 +98,7 @@ GALAXY_TABLES = (
     GALAXY_GROUP_TABLE,
     EXTENDED_TABLE,
     BLACK_HOLE_TABLE,
+    ULX_TABLE,
 )
 # arcsec. The position error of a listed child and of a galaxy's point in
 # `place_children`. Tully 2015 and NED-LVS put one galaxy 0.5″ apart
@@ -168,6 +177,8 @@ class Systems(Protocol):
     """The star systems of the run (`SystemsExtension`)."""
 
     def root(self, id_: int) -> int: ...
+
+    def rows(self, roots: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
 
 
 def _names(xids: pa.ChunkedArray | pa.StructArray) -> pa.Array:
@@ -412,6 +423,19 @@ class GalaxyTreeExtension:
             patches[BLACK_HOLE_MASS.slug] = _hole_columns(
                 central, child, parent, redshift, galaxies, counts, lines
             )
+        hosted = _Hosted(self.systems, child, parent, redshift, galaxies, home)
+        candidates = _read(registry, ingest, ULX, ("id",))
+        if candidates.num_rows:
+            taken = hosted.distances(candidates["id"].to_numpy())
+            counts["ULX candidates without a host galaxy"] = int(
+                np.isnan(taken.distance).sum()
+            )
+            patches[ULX.slug] = _adopted_columns(
+                candidates["id"], distance.adopt([taken]), False
+            )
+        binaries = _read(registry, ingest, X_RAY_BINARY, XRAY_COLUMNS)
+        if binaries.num_rows:
+            patches |= _xray_patches(binaries, hosted, counts, lines)
         nebulae = _read(registry, ingest, EXTENDED, nebula_distances.EXTENDED_COLUMNS)
         links: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for given, nebula, target in zip(
@@ -927,6 +951,86 @@ def _hole_columns(
         + (f": {', '.join(map(str, shared[:20].tolist()))}" if shared.size else "")
     )
     return holes.columns(central, ra, dec, taken)
+
+
+@dataclass
+class _Hosted:
+    """The adopted distance of the galaxy of an ID: its parent, or for a star
+    of a system the parent of its root. `child` is sorted."""
+
+    systems: Systems | None
+    child: np.ndarray
+    parent: np.ndarray
+    redshift: pa.Table
+    galaxies: distance.Adopted
+    home: int
+
+    def roots(self, ids: np.ndarray) -> np.ndarray:
+        return ids if self.systems is None else _roots(self.systems, ids)
+
+    def distances(self, ids: np.ndarray) -> Candidate:
+        """The candidate of each ID, NaN where its parent is no galaxy or the
+        galaxy of the Sun."""
+        host = map_sorted(self.child, self.parent, self.roots(ids), 0)
+        host = np.where(
+            (table_of(host) == REDSHIFT_TABLE) & (host != self.home), host, 0
+        )
+        at = _position(self.redshift["id"].to_numpy(), host)
+        return _taken(_as_candidate(self.galaxies), at, GALAXY)
+
+
+# The X-ray binary columns that `_xray_patches` reads.
+XRAY_SOURCE = X_RAY_BINARY.group("x_ray_binary").source_column
+XRAY_COLUMNS = ("id", "distance_catalogue", XRAY_SOURCE)
+
+
+def _xray_patches(
+    binaries: pa.Table, hosted: _Hosted, counts: dict[str, int], lines: list[str]
+) -> dict[str, pa.Table]:
+    """The adopted distance of each X-ray binary with no catalogue distance:
+    its galaxy's. The System rows of its system take it as their `distance`,
+    and its root also the method GALAXY and the binary's source."""
+    ids = binaries["id"].to_numpy()
+    taken = hosted.distances(ids)
+    own = binaries["distance_catalogue"].is_valid().to_numpy(zero_copy_only=False)
+    taken = Candidate(
+        np.where(own, np.nan, taken.distance),
+        np.where(own, np.nan, taken.error),
+        taken.method,
+    )
+    adopted = distance.adopt([taken])
+    placed = np.isfinite(adopted.distance)
+    counts["X-ray binaries at their galaxy's distance"] = int(placed.sum())
+    lines.append(
+        f"{X_RAY_BINARY.slug}: {int(placed.sum()):,} binaries at their galaxy's"
+        " distance"
+    )
+    patches = {X_RAY_BINARY.slug: _adopted_columns(binaries["id"], adopted, False)}
+    if hosted.systems is None or not placed.any():
+        return patches
+    roots = hosted.roots(ids[placed])
+    node_ids, node_roots = hosted.systems.rows(roots)
+    if not node_ids.size:
+        return patches
+    order = np.argsort(roots)
+    at = order[find_sorted(roots[order], node_roots)]
+    is_root = node_ids == node_roots
+    sources = binaries[XRAY_SOURCE].to_numpy(zero_copy_only=False)[placed][at]
+    patches[SYSTEM.slug] = pa.table(
+        {
+            "id": pa.array(node_ids, pa.int64()),
+            "distance": adopted.distance[placed][at] * distance.PC_PER_MPC,
+            "distance_method": pa.array(
+                [GALAXY if root else None for root in is_root], pa.string()
+            ),
+            "distance_sources": pa.array(
+                [[source] if root else None for source, root in zip(sources, is_root)],
+                pa.list_(pa.string()),
+            ),
+        }
+    )
+    counts["System rows at their X-ray binary's galaxy distance"] = node_ids.size
+    return patches
 
 
 def _cluster_distances(

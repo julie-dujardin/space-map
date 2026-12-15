@@ -1020,8 +1020,8 @@ class Drawer:
         """The resolved X-ray binaries whose point or root holds their pair.
         The donor's own name is its point's, unless that is a Gaia number or
         the binary's: the binary takes the point's name in Metadata. A donor
-        with no point has no name of its own. A point that holds no pair of
-        its binary keeps the class "X-ray binary" (`xray_points`)."""
+        with no point has no name of its own. The star systems give the point
+        of a binary the class "X-ray binary" (`ingest.pass_rows`)."""
         typical = typical_xray(self.inputs.xray.values())
         for number, main_id in self.systems.xray_nodes.items():
             pair = self.pairs.get(number)

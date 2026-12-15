@@ -30,7 +30,7 @@ from space_map_data.export.objects.wikipedia import WikipediaSummary
 from space_map_data.export.objects.writer import hash_bucket
 from space_map_data.export.wikidata import StarEntity, WikidataEntityCache
 from space_map_data.extrasolar.registry import Registry, RegistryBusy
-from space_map_data.extrasolar.tables import CROSS_ID, GALAXY_CATALOGUE
+from space_map_data.extrasolar.tables import CROSS_ID, GALAXY_CATALOGUE, SYSTEM_TABLE
 from tests.extrasolar.export_registry import (
     Held,
     Node,
@@ -657,6 +657,7 @@ METADATA_PART = pa.schema(
         ("name", pa.string()),
         ("name_source", pa.string()),
         ("class", pa.string()),
+        ("mask", pa.uint32()),
         ("cross_ids", pa.list_(CROSS_ID)),
         ("object", pa.bool_()),
     ]
@@ -684,50 +685,47 @@ class TestReadStarObjects:
             {"id": 5, "name": "Vega", "cross_ids": qids[1:], "object": True},
             {"id": 6, "name": "Deneb", "cross_ids": qids, "object": True},
         ]
-        schema = pa.schema(
-            [
-                ("id", pa.int64()),
-                ("name", pa.string()),
-                ("name_source", pa.string()),
-                ("class", pa.string()),
-                ("cross_ids", pa.list_(CROSS_ID)),
-                ("object", pa.bool_()),
-            ]
-        )
-        pq.write_table(pa.Table.from_pylist(rows, schema), path)
+        pq.write_table(pa.Table.from_pylist(rows, METADATA_PART), path)
         with pytest.raises(ValueError, match=r"ID 6 has the Wikidata items \['Q10'"):
             _read_part(path)
-        pq.write_table(pa.Table.from_pylist(rows[:1], schema), path)
+        pq.write_table(pa.Table.from_pylist(rows[:1], METADATA_PART), path)
         assert _read_part(path) == [StarObject(5, "Vega", "Q2")]
 
     def test_a_node_of_a_star_system_takes_its_class_as_its_type(self, tmp_path):
+        """An X-ray binary with a System row is a node, as `is_node` says."""
         path = tmp_path / "part.parquet"
+        system = 1 << SYSTEM_TABLE
         rows = [
             {
                 "id": id_,
                 "name": name,
                 "name_source": source,
                 "class": cls,
+                "mask": mask,
                 "object": True,
                 "cross_ids": [item],
             }
-            for id_, name, source, cls, item in (
-                (5, "Capella", "iau-wgsn", "binary star", self._item("Q1")),
-                (6, "Alpha Centauri", "wikidata", "multiple star", self._item("Q2")),
-                (7, "Vega", "iau-wgsn", "star", self._item("Q3")),
-                (8, "Sirius B", "simbad", "white dwarf", self._item("Q4")),
+            for id_, name, source, cls, mask, item in (
+                (5, "Capella", "iau-wgsn", "binary star", system, self._item("Q1")),
+                (6, "Alpha Cen", "wikidata", "multiple star", system, self._item("Q2")),
+                (7, "Vega", "iau-wgsn", "star", 0, self._item("Q3")),
+                (8, "Sirius B", "simbad", "white dwarf", system, self._item("Q4")),
+                (9, "Cyg X-1", "simbad", "X-ray binary", system, self._item("Q5")),
+                (10, "Sco X-1", "simbad", "X-ray binary", 0, self._item("Q6")),
             )
         ]
-        pq.write_table(pa.Table.from_pylist(rows), path)
+        pq.write_table(pa.Table.from_pylist(rows, METADATA_PART), path)
         found = _read_part(path)
         assert [star.object_type for star in found] == [
             "binary_star",
             "multiple_star",
             "star",
             "star",
+            "binary_star",
+            "star",
         ]
         # The IAU name is kept in every language.
-        assert [star.iau_named for star in found] == [True, False, True, False]
+        assert [star.iau_named for star in found] == [True, False, True] + [False] * 3
 
     @staticmethod
     def _item(qid: str) -> dict:
@@ -747,20 +745,10 @@ class TestReadStarObjects:
             {"id": 8, "name": "Vega", "cross_ids": [key, item], "object": True},
             {"id": 9, "name": "Deneb", "cross_ids": [gaia], "object": True},
         ]
-        schema = pa.schema(
-            [
-                ("id", pa.int64()),
-                ("name", pa.string()),
-                ("name_source", pa.string()),
-                ("class", pa.string()),
-                ("cross_ids", pa.list_(CROSS_ID)),
-                ("object", pa.bool_()),
-            ]
-        )
-        pq.write_table(pa.Table.from_pylist(rows, schema), path)
+        pq.write_table(pa.Table.from_pylist(rows, METADATA_PART), path)
         with pytest.raises(ValueError, match="ID 9 is an object with no Wikidata"):
             _read_part(path)
-        pq.write_table(pa.Table.from_pylist(rows[:2], schema), path)
+        pq.write_table(pa.Table.from_pylist(rows[:2], METADATA_PART), path)
         assert _read_part(path) == [
             StarObject(7, "η Car", None, ETA_CAR),
             StarObject(8, "Vega", "Q9", ETA_CAR),

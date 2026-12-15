@@ -88,7 +88,6 @@ from space_map_data.extrasolar.placement import placement, read_region, star_dis
 from space_map_data.extrasolar.registry import ALIAS, LIVE, RETIRED, Registry
 from space_map_data.extrasolar.sky import region_of
 from space_map_data.extrasolar.store import with_computed
-from space_map_data.extrasolar.systems.assemble import NODE_CLASSES
 from space_map_data.extrasolar.tables import HOST_VALUES, METADATA, SYSTEM
 
 logger = logging.getLogger(__name__)
@@ -435,9 +434,9 @@ def host_rows(job: HostJob) -> HostRows:
             out.roots[id_] = meta["system"] or id_
         if id_ in places.points:
             size = sizes.get(id_)
-            if size is None and meta["class"] in NODE_CLASSES:
-                # It stands for a held star; its planets' host is the
-                # catalogues' star.
+            if size is None and meta["mask"] & SYSTEM_BIT:
+                # A point with a System row holds several stars. It stands for
+                # a held star; its planets' host is the catalogues' star.
                 size = places.host_radii.get(id_)
             out.hosts[id_] = _host(
                 meta,

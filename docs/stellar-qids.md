@@ -79,7 +79,10 @@ description: `compact-object` [Q368442](https://www.wikidata.org/wiki/Q368442),
 `low-mass-x-ray-binary` [Q1407562](https://www.wikidata.org/wiki/Q1407562),
 `high-mass-x-ray-binary` [Q845169](https://www.wikidata.org/wiki/Q845169),
 `intermediate-mass-black-hole` [Q1050633](https://www.wikidata.org/wiki/Q1050633),
-`supermassive-black-hole` [Q40392](https://www.wikidata.org/wiki/Q40392).
+`supermassive-black-hole` [Q40392](https://www.wikidata.org/wiki/Q40392),
+`ultraluminous-x-ray-source` [Q129686](https://www.wikidata.org/wiki/Q129686)
+(the item of the downloaded entity "ultraluminous X-ray source"; Q1142013 is an
+ice hockey club).
 
 The stellar entries overlap: luminosity classes, spectral types, evolution,
 variability and remnants are useful topics, not a proposed family hierarchy.

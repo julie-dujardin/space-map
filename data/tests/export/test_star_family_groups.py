@@ -146,6 +146,7 @@ class TestBuild:
         assert groups.children["star-compact-object"] == [
             "star-black-hole",
             "star-neutron-star",
+            "star-ultraluminous-x-ray-source",
             "star-white-dwarf",
             "star-x-ray-binary",
         ]

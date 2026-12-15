@@ -1,5 +1,5 @@
-"""The galaxy, star-cluster, nebula and central black-hole passes of the
-star ingest and their tree.
+"""The galaxy, star-cluster, nebula, central black-hole and ULX passes of
+the star ingest and their tree.
 
 `prepare` runs before the Gaia passes. It reads SIMBAD's identifiers of the
 names that the catalogues and the Wikidata items give, once for each set of
@@ -14,12 +14,13 @@ and so no centre. The surveys' rows stay on disk until their pass reads them
 (`RegionBatches`); their centres come from the surveys' index. `add_passes`
 runs the passes of `catalogues()` after the galaxy list, in their order, then
 the list's values of catalogued galaxies, and adds the tree extension. The
-passes of the central black holes take their rows from the objects of the
-passes before them (`BlackHoles.settle`). The galaxy list gives the parents
-of its galaxies first, and the star clusters' member stars and the parts of
-nebulae come after the catalogues' own parents. The Wikidata rows of the
-galaxies, the clusters and the central black holes of the paper table
-(`items`) go into the Wikidata pass, which runs later.
+passes of the central black holes and of the ULX candidates take their rows
+from the objects of the passes before them (`BlackHoles.settle`,
+`Ulxs.settle`). The galaxy list gives the parents of its galaxies first, and
+the star clusters' member stars and the parts of nebulae come after the
+catalogues' own parents. The Wikidata rows of the galaxies, the clusters and
+the central black holes of the paper table (`items`) go into the Wikidata
+pass, which runs later.
 """
 
 import logging
@@ -89,6 +90,7 @@ from space_map_data.extrasolar.galaxies.sources.salo import Salo
 from space_map_data.extrasolar.galaxies.sources.sdss import Sdss, specobjids
 from space_map_data.extrasolar.galaxies.sources.sga import Sga
 from space_map_data.extrasolar.galaxies.sources.tempel import TempelGroups
+from space_map_data.extrasolar.galaxies.sources.ulx import Ulxs
 from space_map_data.extrasolar.galaxies.tree import (
     PARENTS,
     GalaxyTreeExtension,
@@ -145,6 +147,7 @@ def catalogues() -> tuple[Catalogue, ...]:
     the catalogues of kinds their flags and classes to the galaxies that the
     others place (`centres.Centres`), and the sources of black-hole masses
     their masses to the central black holes, which BlackHoles mints in the
+    galaxies that the others place. Ulxs mints the ULX candidates in the
     galaxies that the others place. They are not permanent, so they come
     last (`IngestRun.add`)."""
     membership = Membership(
@@ -194,6 +197,7 @@ def catalogues() -> tuple[Catalogue, ...]:
         tully.AssociationCatalogue(membership),
         *cluster_ingest.catalogues(),
         holes,
+        Ulxs(placed),
         *nebula_ingest.catalogues(),
         Allwise(),
         Salo(places=places),
@@ -288,7 +292,7 @@ def prepare(
                 given_redshifts.add(id(membership))
                 membership.set_redshifts(*galaxy_redshifts(found, batches, read))
                 membership.set_names(*galaxy_names(found, batches, read))
-        if isinstance(catalogue, centres.Values | BlackHoles):
+        if isinstance(catalogue, centres.Values | BlackHoles | Ulxs):
             catalogue.centres.place(
                 (c.source, given)
                 for c, given in zip(found, batches)
@@ -306,7 +310,7 @@ def prepare(
         batches.append(held)
     # Free the index of the catalogues of values before the passes.
     for catalogue in found:
-        if isinstance(catalogue, centres.Values | BlackHoles):
+        if isinstance(catalogue, centres.Values | BlackHoles | Ulxs):
             catalogue.centres.close()
     tables: dict[frozenset[str], list[pa.Table]] = {family: [] for family in families}
     ra: list[np.ndarray] = [np.zeros(0)]
@@ -535,8 +539,9 @@ def add_passes(
     run.events += prepared.events
     parents = [list_parents()]
     for catalogue, batches in zip(found, prepared.batches, strict=True):
-        # The holes are the objects that the galaxy passes made.
-        if isinstance(catalogue, BlackHoles | Masses):
+        # The holes and the candidates are in the objects that the galaxy
+        # passes made.
+        if isinstance(catalogue, BlackHoles | Masses | Ulxs):
             batches = catalogue.settle(run)
         run.add(catalogue.source, batches, complete)
         parents += catalogue.parents()

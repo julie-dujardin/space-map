@@ -27,7 +27,9 @@ rows have no place.
 
 The distance group of a pulsar's Point source row with none is the distance
 of its Pulsar timing row (`with_distance_group`), with that row's method and
-source. It then places the row as the distance group of any catalogue does.
+source. That of an X-ray binary's point with none is the adopted distance of
+its X-ray binary row, its galaxy's (`xray_distances`). It then places the row
+as the distance group of any catalogue does.
 
 `star_distance` turns a placement into parsecs, and `distance_error` gives
 the error of that distance. A 5σ orbit parallax stands for the parallax of
@@ -55,6 +57,7 @@ from space_map_data.extrasolar.tables import (
     PULSAR_TIMING,
     STAR_SYSTEMS,
     X_RAY_BINARIES,
+    X_RAY_BINARY,
 )
 from space_map_data.utils.arrays import find_sorted
 
@@ -105,6 +108,15 @@ TIMING_COLUMNS = (
     "distance_upper",
     "distance_method",
     "distance_source",
+)
+XRAY_SOURCE = X_RAY_BINARY.group("x_ray_binary").source_column
+# The X-ray binary columns of `xray_distances`.
+XRAY_COLUMNS = (
+    "id",
+    "adopted_distance",
+    "adopted_distance_error",
+    "adopted_method",
+    XRAY_SOURCE,
 )
 
 
@@ -241,7 +253,29 @@ def read_region(registry: Registry, region: int, columns: list[str]) -> pa.Table
         BINARY_ORBIT.slug, region, list(ORBIT_PARALLAX_COLUMNS)
     )
     timing = registry.read_table(PULSAR_TIMING.slug, region, list(TIMING_COLUMNS))
-    return with_distance_group(with_orbit_parallax(table, orbits), timing)
+    binaries = registry.read_table(X_RAY_BINARY.slug, region, list(XRAY_COLUMNS))
+    table = with_distance_group(with_orbit_parallax(table, orbits), timing)
+    return with_distance_group(table, xray_distances(binaries))
+
+
+def xray_distances(rows: pa.Table | None) -> pa.Table | None:
+    """X-ray binary rows (XRAY_COLUMNS) as TIMING_COLUMNS: the adopted
+    distance with its 1σ bounds, its method and the row's source. A distance
+    with no error has no bounds."""
+    if rows is None:
+        return None
+    distance = rows["adopted_distance"]
+    error = rows["adopted_distance_error"]
+    return pa.table(
+        {
+            "id": rows["id"],
+            "distance": distance,
+            "distance_lower": pc.subtract(distance, error),
+            "distance_upper": pc.add(distance, error),
+            "distance_method": rows["adopted_method"],
+            "distance_source": rows[XRAY_SOURCE],
+        }
+    )
 
 
 def distance_parallax(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:

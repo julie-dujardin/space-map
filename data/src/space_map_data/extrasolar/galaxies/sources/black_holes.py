@@ -178,6 +178,11 @@ _NONE = "..."
 Claim = tuple[str, str, str]
 
 
+def cross_id(claim: Claim) -> dict[str, str]:
+    """A CROSS_ID item of `claim`."""
+    return dict(zip(CROSS_ID.names, claim))
+
+
 class Entry(NamedTuple):
     """A mass of one source. Masses in M☉ with their 1σ bounds; `distance`
     in pc, NaN for none; `references`, the keys or bibcodes of its works;
@@ -384,11 +389,12 @@ def _host_place(
     return math.nan, math.nan
 
 
-def _hosts(
-    run: IngestRun, reached: Sequence[Reached]
+def hosts(
+    run: IngestRun, claims: Sequence[list[Claim]], ra: np.ndarray, dec: np.ndarray
 ) -> tuple[np.ndarray, dict[int, Claim]]:
-    """The object that each entry's claims reach in the run, 0 for none, and
-    the cross id that names each object.
+    """The object that each entry's `claims` reach in the run, 0 for none,
+    and the cross id that names each object. `ra` and `dec` (deg) are each
+    entry's host place, NaN for none.
 
     As in the engine, the newest link in a region holds. The entry's region
     comes before its neighbours, and its first claim by `_priority` that
@@ -396,21 +402,16 @@ def _hosts(
     `_priority`, of the catalogues of NAMING and of the claims, in the regions
     where a claim reaches it.
     """
-    placed = [at for at, r in enumerate(reached) if math.isfinite(r.ra)]
+    placed = np.flatnonzero(np.isfinite(ra))
     homes = dict(
         zip(
-            placed,
-            sky.region_of(
-                sky.cells(
-                    np.array([reached[at].ra for at in placed]),
-                    np.array([reached[at].dec for at in placed]),
-                )
-            ).tolist(),
+            placed.tolist(),
+            sky.region_of(sky.cells(ra[placed], dec[placed])).tolist(),
             strict=True,
         )
     )
     hoods = {home: [home, *sky.neighbour_regions(home)] for home in homes.values()}
-    wanted = {claim for r in reached for claim in r.claims}
+    wanted = {claim for given in claims for claim in given}
     ids = pa.array(sorted({claim[2] for claim in wanted}), pa.string())
     kinds = sorted({claim[:2] for claim in wanted} | set(NAMING))
     # Region → claim → the key of its newest link there.
@@ -432,9 +433,9 @@ def _hosts(
             *(mine[name].to_pylist() for name in (*CROSS_ID.names, "key"))
         ):
             named[key].add((catalogue, release, catalogue_id))
-    keys = np.zeros(len(reached), np.int64)
+    keys = np.zeros(len(claims), np.int64)
     for at, home in homes.items():
-        for claim in sorted(reached[at].claims, key=_priority):
+        for claim in sorted(claims[at], key=_priority):
             held = [found[near][claim] for near in hoods[home] if claim in found[near]]
             if held:
                 keys[at] = held[0]
@@ -448,10 +449,6 @@ def _hosts(
 
 def _staged(source: Source, found: list[dict], keys: Sequence[str]) -> pa.Table:
     return rows.staged(source, {k: [row[k] for row in found] for k in keys}, None, None)
-
-
-def _cross_id(claim: Claim) -> dict[str, str]:
-    return dict(zip(CROSS_ID.names, claim))
 
 
 @dataclass
@@ -569,7 +566,12 @@ class BlackHoles:
         """The hole rows, one for each object of the run that the entries
         reach. Sets the rows of the sources of masses and the items."""
         reached = self._reached
-        keys, names = _hosts(run, reached)
+        keys, names = hosts(
+            run,
+            [r.claims for r in reached],
+            np.array([r.ra for r in reached], np.float64),
+            np.array([r.dec for r in reached], np.float64),
+        )
         placeless = [r.entry.id for r in reached if not math.isfinite(r.ra)]
         self.unreached += [
             (r.source, r.entry.id)
@@ -603,7 +605,7 @@ class BlackHoles:
                     self.shared.append((r.source, r.entry.id))
                 sources.add(r.source)
             ra, dec = at.get(key, (best.ra, best.dec))
-            hole = _cross_id((*HOST, ":".join(names[key])))
+            hole = cross_id((*HOST, ":".join(names[key])))
             papers = [
                 black_holes.LITERATURE[r.entry.id]
                 for r in found
@@ -654,7 +656,7 @@ class BlackHoles:
                     or None,
                 }
             )
-            links.append({"child": hole, "parent": _cross_id(names[key])})
+            links.append({"child": hole, "parent": cross_id(names[key])})
         self._parents = [
             Parents("central black holes", pa.Table.from_pylist(links, schema=PARENTS))
         ]

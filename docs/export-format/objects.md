@@ -1173,7 +1173,8 @@ or distance here.
 The global entry holds:
 
 - `id`, `type` (`star`; `binary_star` or `multiple_star` for a node of a star
-  system whose Metadata class is `binary star` or `multiple star`;
+  system whose Metadata class is `binary star` or `multiple star`, and
+  `binary_star` for an `X-ray binary` with bit 3 of its Metadata `mask`;
   `black_hole` for the class `black hole`; `galaxy`;
   `star_cluster` for an ID of Population, `galaxy_group` for one of
   Galaxy group and `nebula` for one of Extended ([extrasolar.md](extrasolar.md));

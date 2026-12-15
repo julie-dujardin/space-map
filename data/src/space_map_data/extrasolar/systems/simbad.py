@@ -5,7 +5,8 @@ listed parent down. An object with two parents stays under the first by oid.
 The brightest child of a node is its primary: the separations of the other
 children are from it, at J2000. `h_link.csv` also holds the members of a
 cluster or an association, which are not its components. So an object of a
-type that is not stellar is no node, and its children go on without it.
+type that is not stellar is no node, and its children go on without it. Nor
+is a node that an X-ray binary takes (`xray_binaries.simbad_counterparts`).
 
 `SimbadIndex` gives the SIMBAD objects that carry a catalogue id. Another
 source reaches a component through it: SIMBAD lists the components of close
@@ -99,18 +100,20 @@ def non_stellar_parents(stars: SimbadList) -> list[str]:
     return found
 
 
-def read_simbad(stars: SimbadList) -> pa.Table:
-    """The nodes of SIMBAD's trees."""
+def read_simbad(stars: SimbadList, taken: frozenset[int] = frozenset()) -> pa.Table:
+    """The nodes of SIMBAD's trees, without the objects of `taken`."""
+
+    def node(oid: int) -> bool:
+        return stars.is_stellar(oid) and oid not in taken
+
     parent_of = {}
     several = 0
     for child, parents in stars.parents.items():
-        parents = [p for p in parents if stars.is_stellar(p)]
-        if parents and stars.is_stellar(child):
+        parents = [p for p in parents if node(p)]
+        if parents and node(child):
             parent_of[child] = min(parents)
             several += len(parents) > 1
-    roots = sorted(
-        oid for oid in stars.children if oid not in parent_of and stars.is_stellar(oid)
-    )
+    roots = sorted(oid for oid in stars.children if oid not in parent_of and node(oid))
     out = NodeList(SIMBAD)
     seen: set[int] = set()
 

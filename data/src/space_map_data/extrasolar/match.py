@@ -43,6 +43,8 @@ CLUSTER_KIND = "star cluster"
 NEBULA_KIND = "nebula"
 # The kind of the central black hole of a galaxy. Its point is its galaxy's.
 BLACK_HOLE_KIND = "black hole"
+# The kind of an ultraluminous X-ray source candidate. Its point is its own.
+ULX_KIND = "ultraluminous X-ray source"
 # These kinds agree only with their own kind, also against a missing kind: a
 # star at the point of such an object is not that object.
 EXCLUSIVE_KINDS = (
@@ -52,6 +54,7 @@ EXCLUSIVE_KINDS = (
     CLUSTER_KIND,
     NEBULA_KIND,
     BLACK_HOLE_KIND,
+    ULX_KIND,
 )
 
 

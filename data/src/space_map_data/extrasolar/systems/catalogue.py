@@ -7,10 +7,12 @@ class is "X-ray binary", its name and its distance the catalogue's: its
 `distance_method` is CATALOGUE_METHOD for a measure, a paper's included,
 and `system-estimate` for an estimate (`xray_binaries.Quoted`). A root in a
 Magellanic Cloud has the Cloud's distance: method GALAXY, source
-MAGELLANIC_CLOUDS. A resolved one holds the donor and the compact object as
-entries, which the drawer makes held stars as in a binary that a point holds
-(`drawn.Drawer.match_xray`). An unresolved one holds nothing: its parts
-cannot be told apart.
+MAGELLANIC_CLOUDS. A root with no distance takes its galaxy's at the commit
+(`galaxies.tree`). A root also claims the SIMBAD node of several stars that
+its binary takes (`XrayBinary.node`). A resolved one holds the donor and the
+compact object as entries, which the drawer makes held stars as in a binary
+that a point holds (`drawn.Drawer.match_xray`). An unresolved one holds
+nothing: its parts cannot be told apart.
 """
 
 from collections.abc import Iterable
@@ -37,6 +39,7 @@ from space_map_data.extrasolar.systems.assemble import (
     orbit_values,
 )
 from space_map_data.extrasolar.systems.distance import CATALOGUE_METHOD, METHODS
+from space_map_data.extrasolar.systems.nodes import SIMBAD_OID
 from space_map_data.extrasolar.systems.reduce import ENTRY
 from space_map_data.extrasolar.systems.resolve import OTHER
 from space_map_data.extrasolar.tables import CROSS_ID
@@ -56,7 +59,7 @@ def _method(item: XrayBinary) -> str | None:
 def _sources(item: XrayBinary) -> list[str] | None:
     if item.distance is None:
         return None
-    return [MAGELLANIC_CLOUDS.name if item.distance_method == GALAXY else item.source]
+    return [MAGELLANIC_CLOUDS.name if item.cloud else item.source]
 
 
 def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Systems:
@@ -88,7 +91,13 @@ def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Syste
             "distance_sources": [_sources(item) for item in unseen],
             "label": pa.nulls(n, pa.string()),
             "catalogue_ids": [
-                [dict(zip(CROSS_ID.names, (*CATALOGUES[i.source], i.main_id)))]
+                [
+                    dict(zip(CROSS_ID.names, ids))
+                    for ids in (
+                        (*CATALOGUES[i.source], i.main_id),
+                        *([(*SIMBAD_OID, str(i.node))] if i.node else []),
+                    )
+                ]
                 for i in unseen
             ],
             "sources": [[item.source] for item in unseen],

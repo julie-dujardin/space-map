@@ -16,6 +16,7 @@ from space_map_data.constants.stars.compact_masses import (
     BLACKCAT_CATALOGUE,
     HMXB_CATALOGUE,
     LMXB_CATALOGUE,
+    PAPERS_CATALOGUE,
     WATCHDOG_CATALOGUE,
 )
 from space_map_data.constants.stars.literature import Reference, StarKey
@@ -76,6 +77,12 @@ REFERENCES: dict[str, Reference] = {
         " Ophiuchi 1977 (AJ 114, 1170)",
         "https://doi.org/10.1086/118548",
     ),
+    "laycock_2015a": Reference(
+        "Laycock, Cappallo & Moro 2015",
+        "Chandra and XMM monitoring of the black hole X-ray binary IC 10 X-1"
+        " (MNRAS 446, 1399)",
+        "https://doi.org/10.1093/mnras/stu2151",
+    ),
     "orosz_1998": Reference(
         "Orosz et al. 1998",
         "Orbital Parameters for the Soft X-Ray Transient 4U 1543-47: Evidence"
@@ -93,6 +100,12 @@ REFERENCES: dict[str, Reference] = {
         "Optical Observations of GRO J1655-40 in Quiescence. I. A Precise Mass"
         " for the Black Hole Primary (ApJ 477, 876)",
         "https://doi.org/10.1086/303741",
+    ),
+    "pietsch_2006": Reference(
+        "Pietsch et al. 2006",
+        "M33 X-7: ChASeM33 Reveals the First Eclipsing Black Hole X-Ray Binary"
+        " (ApJ 646, 420)",
+        "https://doi.org/10.1086/504704",
     ),
     "song_2010": Reference(
         "Song et al. 2010",
@@ -323,5 +336,30 @@ EPHEMERIDES: dict[StarKey, Ephemeris] = {
         "HJD",
         IN_FRONT,
         Value(0.45016, 0.00004),
+    ),
+    # The middle of the X-ray eclipse.
+    (*PAPERS_CATALOGUE, "M33 X-7"): Ephemeris(
+        "pietsch_2006",
+        Value(2453639.119, 0.005),
+        "HJD",
+        IN_FRONT,
+        Value(3.453014, 0.000020),
+    ),
+    # The middle of the X-ray eclipse, MJD 54040.87, with no error.
+    (*PAPERS_CATALOGUE, "IC 10 X-1"): Ephemeris(
+        "laycock_2015a",
+        Value(2454041.37),
+        "TT",
+        IN_FRONT,
+        Value(1.45175, 0.00001),
+    ),
+    # The deepest point of the X-ray dip, MJD 57742.00701, where the black
+    # hole is behind the Wolf-Rayet star's wind.
+    (*PAPERS_CATALOGUE, "NGC 300 X-1"): Ephemeris(
+        "binder_2021",
+        Value(2457742.50701),
+        "TT",
+        IN_FRONT,
+        Value(1.366338, 0.000013),
     ),
 }

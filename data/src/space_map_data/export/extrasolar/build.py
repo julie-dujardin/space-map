@@ -199,14 +199,17 @@ from space_map_data.extrasolar.tables import (
     TULLY_2015,
     TYLENDA_2003,
     UCC,
+    ULX,
     VAN_DEN_BERGH,
     VAN_DEN_BOSCH_2016,
     VINCENT_2024,
+    WALTON_2022_ULX,
     WANG_2025,
     WHITE_DWARF_FIT,
     WHITE_DWARF_SPECTRA,
     WISE_HII,
     WRIGHT,
+    XRB_PAPERS,
     ZUCKER_2019,
     ZUCKER_2020,
     TableDef,
@@ -359,6 +362,7 @@ GALAXY_SOURCE_CATALOGUES = {
     ACKER_1992: "acker-1992",
     AGN_BLACK_HOLE_MASSES: "agn-black-hole-mass-database",
     VAN_DEN_BOSCH_2016: "van-den-bosch-2016",
+    WALTON_2022_ULX: "walton-2022-ulx",
 }
 # The flow model gives the redshift distance of each table.
 FLOW_CATALOGUE = "2mpp"
@@ -370,6 +374,7 @@ DISTANCE_INPUTS = {
     GALAXY_GROUP.slug: (REDSHIFT,),
     EXTENDED.slug: (REDSHIFT, GALAXY_GROUP),
     BLACK_HOLE_MASS.slug: (REDSHIFT, GALAXY_GROUP),
+    ULX.slug: (REDSHIFT, GALAXY_GROUP),
 }
 GAIA_CATALOGUE = "gaia-dr4"
 # The catalogues that feed a table outside its groups: the links of Extended
@@ -436,7 +441,7 @@ INTERIOR_DISTRIBUTION = combined(DISTRIBUTION, interior_schema.DISTRIBUTION)
 WHITE_DWARF_FIT_DISTRIBUTION = combined(DISTRIBUTION, _REMNANT_TIERS[VINCENT_2024])
 GALAXY_TABLES = {
     table.slug: table
-    for table in (REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED, BLACK_HOLE_MASS)
+    for table in (REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED, BLACK_HOLE_MASS, ULX)
 }
 
 
@@ -1301,6 +1306,17 @@ CREDITS = (
         "sources": ("van-den-bosch-2016",),
     },
     {
+        "name": (
+            "A multimission catalogue of ultraluminous X-ray source candidates"
+            " (J/MNRAS/509/1587)"
+        ),
+        "organisation": "Walton et al. 2022",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/MNRAS/509/1587",
+        "citation": "Walton et al. 2022, MNRAS 509, 1587",
+        "kind": CATALOGUE,
+        "sources": (WALTON_2022_ULX,),
+    },
+    {
         "name": "The AGN Black Hole Mass Database",
         "organisation": "Bentz & Katz 2015",
         "source": "http://www.astro.gsu.edu/AGNmass/",
@@ -1489,14 +1505,15 @@ CREDITS = (
         "kind": CATALOGUE,
         "sources": ("vincent-2024",),
     },
-    # One credit for every paper of the literature table. Each star's page
-    # cites the paper of its value.
+    # One credit for every paper of the literature table and of the X-ray
+    # binaries of other galaxies. Each star's page cites the paper of its
+    # value.
     {
         "name": "Published papers",
         "organisation": "Cited on each star's page",
         "source": LITERATURE_URL,
         "kind": PAPER,
-        "sources": ("literature",),
+        "sources": ("literature", XRB_PAPERS),
     },
     {
         "name": "IAU Catalog of Star Names",
