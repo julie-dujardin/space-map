@@ -50,7 +50,7 @@ interface ObjectKind {
   localized?: Record<string, number>; // items with text of their own, by language; "any" counts each item once. Absent for a part of other kinds
   part_of?: string[];              // the kinds that also count these objects: no sum of the rows adds this one
   sources: Array<{                 // most items first, then by key
-    key: string;                   // an archive id, a provider key of the object panel, "pck", "damit", "wikipedia", "commons", "taxonomy:<id>" or a catalogue of the star panels ("gaia-dr4", "hipparcos-2007", "nasa-exoplanet-archive", …)
+    key: string;                   // "orbit:<archive id>" for the archive of the orbit, a provider key of the object panel, "pck", "damit", "wikipedia", "commons", "taxonomy:<id>" or a catalogue of the star panels ("gaia-dr4", "hipparcos-2007", "nasa-exoplanet-archive", …)
     objects: number;               // items that the source feeds
   }>;
   works?: number;                  // distinct URLs of the works that the entries cite

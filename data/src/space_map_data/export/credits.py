@@ -6,6 +6,7 @@ under `ephemeris_source`.
 """
 
 import logging
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -278,26 +279,30 @@ def _merge_references(sections: dict[str, list[dict]]) -> dict[str, list[dict]]:
 
 
 def _build_models_credits(model_metadata: dict[str, dict]) -> list[dict]:
-    """Emit one entry per 3D-model source catalog that has at least one bundle.
+    """Emit one entry per 3D-model source catalog that has at least one bundle,
+    with the number of bundles that take a tier from it.
 
     Per-body model lists aren't worth the noise on the credits page — only the
     catalog license matters. One-off sources (NASA resource pages, Google
     rehosts, …) omit ``catalog`` and credit via the payload in the bundle's GLBs
     instead of rolling up here.
     """
-    matched: set[str] = set()
+    models: Counter[str] = Counter()
     for meta in model_metadata.values():
-        for tier in (meta.get("exports") or {}).values():
-            if not isinstance(tier, dict):
-                continue
-            name = tier.get("catalog")
-            if isinstance(name, str) and name in MODEL_CATALOGS:
-                matched.add(name)
+        models.update(
+            {
+                tier.get("catalog")
+                for tier in (meta.get("exports") or {}).values()
+                if isinstance(tier, dict)
+            }
+            & MODEL_CATALOGS.keys()
+        )
     return [
         {"name": name, "url": catalog["url"]}
         | ({"license": catalog["license"]} if catalog.get("license") else {})
+        | {"models": models[name]}
         for name, catalog in MODEL_CATALOGS.items()
-        if name in matched
+        if name in models
     ]
 
 
@@ -312,7 +317,8 @@ def _contributor(attribution: str) -> str:
 
 
 def _build_model_contributors(model_metadata: dict[str, dict]) -> list[dict]:
-    """Emit one entry per author of a model that no catalog covers.
+    """Emit one entry per author of a model that no catalog covers, with the
+    number of bundles that take a tier from them.
 
     These models come under per-model terms, so the catalog roll-up cannot
     credit them. ``url`` is the source page of an author with one, else the
@@ -320,7 +326,9 @@ def _build_model_contributors(model_metadata: dict[str, dict]) -> list[dict]:
     """
     urls: dict[str, set[str]] = {}
     licenses: dict[str, set[str]] = {}
+    models: Counter[str] = Counter()
     for meta in model_metadata.values():
+        authors: set[str] = set()
         for tier in (meta.get("exports") or {}).values():
             if not isinstance(tier, dict) or tier.get("catalog") in MODEL_CATALOGS:
                 continue
@@ -328,10 +336,12 @@ def _build_model_contributors(model_metadata: dict[str, dict]) -> list[dict]:
             if not isinstance(credit.get("name"), str):
                 continue
             name = _contributor(credit["name"])
+            authors.add(name)
             urls.setdefault(name, set()).update(filter(None, [credit.get("url")]))
             licenses.setdefault(name, set()).update(
                 filter(None, [credit.get("license")])
             )
+        models.update(authors)
     out: list[dict] = []
     for name in sorted(urls, key=str.casefold):
         url = (
@@ -349,7 +359,7 @@ def _build_model_contributors(model_metadata: dict[str, dict]) -> list[dict]:
         out.append(
             {"name": name}
             | ({"url": url} if url else {})
-            | {"licenses": sorted(licenses[name])}
+            | {"licenses": sorted(licenses[name]), "models": models[name]}
         )
     return out
 
@@ -517,7 +527,8 @@ def write_credits(
 
     # By layer, then by bucket id.
     grouped: dict[str, dict[str | None, list[dict]]] = {
-        layer: {} for layer in ("textures", "rings", *TextureLayers.SIBLINGS)
+        layer: {}
+        for layer in ("textures", "alternates", "rings", *TextureLayers.SIBLINGS)
     }
     for layer in _CREDITED_LAYERS:
         # Sorted, so that a host page with no name takes the same name each run.
@@ -527,6 +538,14 @@ def write_credits(
                 grouped[layer].setdefault(bucket_id, []).append(
                     _layer_entry(layer, body_id, name, meta)
                 )
+    # A viewer that may not show a body's best map shows these instead. Apart
+    # from `textures`, which names the map that a body draws.
+    for body_id, metas in sorted(layers.alternates.items()):
+        if (found := placed(body_id, "Texture")) is not None:
+            name, bucket_id = found
+            grouped["alternates"].setdefault(bucket_id, []).extend(
+                _layer_entry("textures", body_id, name, meta) for meta in metas
+            )
 
     # A body may appear here for its render bundles, its catalogue, or both:
     # Saturn's Phoebe ring is catalogued and never drawn.

@@ -14,6 +14,7 @@ from space_map_data.export.credits import (
     _age_references,
     _atmosphere_references,
     _build_model_contributors,
+    _build_models_credits,
     _galaxy_references,
     _interior_references,
     _merge_references,
@@ -160,6 +161,20 @@ def _bundle(*credits: dict, catalog: str | None = None) -> dict:
     return {"exports": dict(zip(("high", "low"), tiers))}
 
 
+class TestModelCatalogs:
+    """A catalog counts each bundle that takes a tier from it once."""
+
+    def test_the_models_of_a_catalog_are_counted(self):
+        out = _build_models_credits(
+            {
+                "a": _bundle({"name": "NASA"}, {"name": "NASA"}, catalog="DAMIT"),
+                "b": _bundle({"name": "NASA"}, catalog="DAMIT"),
+                "c": _bundle({"name": "ann / Sketchfab"}),
+            }
+        )
+        assert [(c["name"], c["models"]) for c in out] == [("DAMIT", 2)]
+
+
 class TestModelContributors:
     """Models outside the catalogs are credited once per author."""
 
@@ -174,7 +189,9 @@ class TestModelContributors:
                 "b": _bundle({"name": "ann / Sketchfab", "url": "u2", "license": "L2"}),
             }
         )
-        assert out == [{"name": "ann / Sketchfab", "licenses": ["L1", "L2"]}]
+        assert out == [
+            {"name": "ann / Sketchfab", "licenses": ["L1", "L2"], "models": 2}
+        ]
 
     def test_an_author_with_several_models_links_their_own_page(self):
         name = "tashtego / Sketchfab"
@@ -189,7 +206,9 @@ class TestModelContributors:
     def test_a_single_source_page_is_linked(self):
         credit = {"name": "ann / Sketchfab", "url": "u1", "license": "L1"}
         out = _build_model_contributors({"a": _bundle(credit, credit)})
-        assert out == [{"name": "ann / Sketchfab", "url": "u1", "licenses": ["L1"]}]
+        assert out == [
+            {"name": "ann / Sketchfab", "url": "u1", "licenses": ["L1"], "models": 1}
+        ]
 
     def test_the_note_on_what_was_changed_does_not_split_an_author(self):
         out = _build_model_contributors(
@@ -254,6 +273,18 @@ class TestExtrasolarBuckets:
         assert (glow["body_id"], glow["artist_impression"]) == ("x-5-b-1", True)
         assert payload["names"]["ja"] == {"x-5-b-1": "ホスト b"}
         assert "x-9-b-1 is of no served planet" in caplog.text
+
+    def test_an_alternate_map_is_credited_apart(self, session, tmp_path):
+        pages = {"x-5": Names("Host"), "x-5-b-1": Names("Host b")}
+        alternate = self._meta("x-5-b-1_alt-a", "cylindrical") | {"source": "alt"}
+        layers = layers_of(
+            {"x-5-b-1": self._meta("x-5-b-1", "cylindrical")},
+            alternates={"x-5-b-1": [alternate]},
+        )
+        (bucket,) = self._credits(session, tmp_path, layers, pages)["systems"]
+        assert [e["body_id"] for e in bucket["textures"]] == ["x-5-b-1"]
+        (alt,) = bucket["alternates"]
+        assert (alt["body_id"], alt["source"]) == ("x-5-b-1", "alt")
 
     def test_a_page_with_no_name_keeps_its_credit(self, session, tmp_path, caplog):
         """The host takes its planet's name, and a planet its page id."""

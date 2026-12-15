@@ -247,8 +247,10 @@ def entry_sources(entry: dict, works: set[str]) -> set[str]:
     """Sources of a global entry, by the keys of the object panel's source list.
     The URLs of the works it cites go into ``works``."""
     keys: set[str] = set()
+    # Apart from the same archive's catalogue: CelesTrak's SATCAT names many
+    # satellites whose orbits are Space-Track's.
     if archive := entry.get("ephemeris_source"):
-        keys.add(archive)
+        keys.add(f"orbit:{archive}")
     refs = entry.get("cross_refs") or {}
     if refs.get("wikidata_qid") or entry.get("wikidata"):
         keys.add("wikidata")

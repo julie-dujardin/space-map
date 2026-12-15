@@ -26,6 +26,7 @@ interface Credits {
       artist_impression?: true;  // an artist made the map (textures.md)
       tiles?: TilesBlock;        // the tile pyramid of this map and its own credit, see tiles.md
     }>;
+    alternates?: Array<…>;       // the maps ranked below a body's best (shape of `textures`, no `tiles`), drawn where a host may not show the best; `textures` holds only the map a body draws
     rings?: Array<{
       body_id: string;           // real Object.id of the ringed host (e.g. "naif-699"); the array name is the disambiguator, not a synthetic "-rings" suffix
       name: string;              // English display name of the host body
@@ -79,11 +80,13 @@ interface Credits {
     name: string;                // "NASA-3D-Resources", "ESA SciFleet"
     url: string;                 // user-facing catalog landing page
     license?: string;            // Wikimedia-style short license when known
+    models: number;              // model bundles that take a tier from the catalog
   }>;
   model_contributors?: Array<{   // authors of models that no catalog covers, one entry each
     name: string;                // "tashtego / Sketchfab", "NASA/JPL-Caltech"
     url?: string;                // the source page, or the author's own page when they have several models
     licenses: string[];          // every short license their models carry, sorted
+    models: number;              // model bundles that take a tier from the author
   }>;
   skybox?: {                     // whole-sky cubemap backdrop — single global asset, no host body
     source: string;

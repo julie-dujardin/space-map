@@ -151,6 +151,7 @@ class TestEntrySources:
             works,
         )
         assert keys == {
+            "orbit:sbdb",
             "sbdb",
             "wikidata",
             "mpc",
@@ -164,7 +165,7 @@ class TestEntrySources:
         keys = entry_sources(
             {"ephemeris_source": "spacetrack", "celestrak": {}, "images": [{}]}, set()
         )
-        assert keys == {"spacetrack", "celestrak", "jonathan", "commons"}
+        assert keys == {"orbit:spacetrack", "celestrak", "jonathan", "commons"}
 
     def test_the_papers_of_the_ages_are_cited_works(self):
         works: set[str] = set()
@@ -457,7 +458,7 @@ class TestObjectRows:
         }
         assert _sources(rows["planet"]) == {
             "nasa-exoplanet-archive": 2,
-            "naif": 1,
+            "orbit:naif": 1,
             "wikidata": 2,
             "wikipedia": 1,
         }
