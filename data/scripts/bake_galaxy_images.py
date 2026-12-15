@@ -49,7 +49,8 @@ takes them (ra, dec, D26 in arcmin, axis ratio, position angle), out to
 NEIGHBOUR_REACH_ARCSEC fails. A relative path in `frames`, `archive`,
 `images` (with no `archive`), `gaia_sources` or `ps1_sources` is under
 `--structure`, the galaxy-structure downloads, as `image_set.fixed_images`
-names them.
+names them. A galaxy that a table of tilted rings fits (`rings.TABLES`)
+deprojects through them (`images.Rings`).
 
 `sga2020` is the galaxy's name (GALAXY) in SGA-2020, null where SGA-2020 has
 no entry at its centre. That gives the radius where SGA-2020 measures r at
@@ -113,6 +114,7 @@ from space_map_data.extrasolar.galaxies import (
     image_set,
     images,
     legacy,
+    rings,
     sdss,
 )
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
@@ -306,6 +308,7 @@ def _galaxy(
         spheroid=spheroid,
         r26_arcsec=r26,
         field_grows=mosaic is not None,
+        rings=rings.warp(entry["pgc"]),
     )
     return galaxy, stars, mosaic, bricked
 

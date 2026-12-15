@@ -3,8 +3,8 @@
 Each tile is a card (asinh of its V light, tinted by its rest g − r) beside
 the Legacy Surveys viewer's JPEG of the same field, the bake's flags under
 them. Both are on the sky, north up and east left: the card is turned by its
-position angle, and a `disc` card is foreshortened by its inclination. 48
-tiles a page.
+position angle, and a `disc` card is foreshortened by its inclination, or
+mapped through its rings where it has them. 48 tiles a page.
 
 Run it from `data/`:
 
@@ -32,7 +32,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy import ndimage
+from scipy import interpolate, ndimage
 
 from space_map_data.download.common import load_config
 from space_map_data.download.downloader import tls_context
@@ -66,13 +66,18 @@ def render(data: bytes, meta: dict) -> Image.Image:
     step = 2 * max(meta["half_arcsec"]) / SIDE
     offsets = (SIDE / 2 - 0.5 - np.arange(SIDE)) * step
     east, north = np.meshgrid(offsets, offsets)
-    # The card's x is along the major axis, its y along the sky minor axis,
-    # stretched by 1 / cos i in the disc frame (`images.bake`).
-    pa = np.radians(meta["position_angle"])
-    tilt = meta["inclination"] if meta["frame"] == "disc" else 0.0
-    x = east * np.sin(pa) + north * np.cos(pa)
-    y = (east * np.cos(pa) - north * np.sin(pa)) / np.cos(np.radians(tilt))
     nx, ny = meta["size"]
+    if "rings" in meta:
+        x, y, area = _through_rings(meta, east, north)
+        # Light per sky area: a warped texel covers its own share of sky.
+        texels = texels / area
+    else:
+        # The card's x is along the major axis, its y along the sky minor
+        # axis, stretched by 1 / cos i in the disc frame (`images.bake`).
+        pa = np.radians(meta["position_angle"])
+        tilt = meta["inclination"] if meta["frame"] == "disc" else 0.0
+        x = east * np.sin(pa) + north * np.cos(pa)
+        y = (east * np.cos(pa) - north * np.sin(pa)) / np.cos(np.radians(tilt))
     at = [
         y / meta["texel_arcsec"] + ny / 2 - 0.5,
         x / meta["texel_arcsec"] + nx / 2 - 0.5,
@@ -89,6 +94,27 @@ def render(data: bytes, meta: dict) -> Image.Image:
     return Image.fromarray(
         (np.clip(level[..., None] * tint, 0, 1) * 255).astype(np.uint8)
     )
+
+
+def _through_rings(
+    meta: dict, east: np.ndarray, north: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The disc point (x, y; arcsec) of each sky offset of a warped card, from
+    the sky points of its texels (`images.ring_map`), far off the card where
+    no texel lands; and the sky area of each texel, over a texel's."""
+    nx, ny = meta["size"]
+    texel = meta["texel_arcsec"]
+    xs, ys = np.meshgrid(
+        (np.arange(nx) + 0.5 - nx / 2) * texel, (np.arange(ny) + 0.5 - ny / 2) * texel
+    )
+    de, dn, _, area = images.ring_map(np.array(meta["rings"]), xs, ys)
+    found = interpolate.griddata(
+        (de.ravel(), dn.ravel()),
+        np.stack([xs.ravel(), ys.ravel()], axis=-1),
+        (east, north),
+        fill_value=1e9,
+    )
+    return found[..., 0], found[..., 1], area
 
 
 def viewer(client: httpx.Client, meta: dict, cache: Path) -> Image.Image:

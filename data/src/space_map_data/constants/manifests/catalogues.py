@@ -111,6 +111,7 @@ OUTSIDE_DATABASE_RIGHT = frozenset(
         "Armenia",
         "Australia",
         "Brazil",
+        "Burkina Faso",
         "Canada",
         "Chile",
         "China",

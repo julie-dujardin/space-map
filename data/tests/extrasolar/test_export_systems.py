@@ -15,7 +15,6 @@ from space_map_data.export.extrasolar import (
     citations,
     disks,
     render,
-    skycultures,
     system_index,
     tiles,
 )
@@ -34,6 +33,7 @@ from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_cells, region_of
 from space_map_data.extrasolar.systems import drawn
 from space_map_data.extrasolar.tables import METADATA, SYSTEM, SYSTEM_TABLE, TABLES
+from space_map_data.skycultures.licences import combined
 from tests.extrasolar.export_registry import (
     Basis,
     Held,
@@ -709,7 +709,7 @@ class TestTiers:
         tiers = [wds.DISTRIBUTION, msc.DISTRIBUTION, el_badry.DISTRIBUTION]
         assert tiers == ["open", "open", "open"]
         assert [m.TERMS["distribution"] for m in (wds, msc, el_badry)] == tiers
-        assert build.DISTRIBUTION == skycultures.combined("non-commercial", *tiers)
+        assert build.DISTRIBUTION == combined("non-commercial", *tiers)
         assert build.DISTRIBUTION == "non-commercial"
 
 

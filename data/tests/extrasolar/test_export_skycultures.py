@@ -20,7 +20,7 @@ from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_of
 from space_map_data.extrasolar.tables import EXTENDED_TABLE, POINT_SOURCE
 from space_map_data.skycultures import translations
-from space_map_data.skycultures.licences import NON_COMMERCIAL, UNDECIDED
+from space_map_data.skycultures.licences import NON_COMMERCIAL, UNDECIDED, combined
 from space_map_data.skycultures.translations import Catalogues
 from tests.extrasolar.export_registry import star, write_registry
 from tests.extrasolar.test_export import _expected_position
@@ -485,9 +485,9 @@ class TestCombined:
     """The tier of a file is the strictest of the culture and Gaia."""
 
     def test_ladder(self):
-        assert skycultures.combined("open", NON_COMMERCIAL) == NON_COMMERCIAL
-        assert skycultures.combined("site-only", NON_COMMERCIAL) == "site-only"
-        assert skycultures.combined(UNDECIDED, NON_COMMERCIAL) == UNDECIDED
+        assert combined("open", NON_COMMERCIAL) == NON_COMMERCIAL
+        assert combined("site-only", NON_COMMERCIAL) == "site-only"
+        assert combined(UNDECIDED, NON_COMMERCIAL) == UNDECIDED
 
 
 IAU_LABELS = {"bootes": {"en": "Boötes", "fr": "Bouvier"}}

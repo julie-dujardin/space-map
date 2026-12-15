@@ -22,7 +22,7 @@ from space_map_data.constants.galaxies.families import (
     GALAXY_FAMILY_PAGES,
     PARENTS,
 )
-from space_map_data.export.extrasolar import census, skycultures
+from space_map_data.export.extrasolar import census
 from space_map_data.export.extrasolar.build import (
     GALAXY_FAMILIES_FILE,
     families_file,
@@ -41,6 +41,7 @@ from space_map_data.export.names import Names, ObjectNames
 from space_map_data.export.notable import NotableObject
 from space_map_data.export.objects.stars import GALAXY_TYPE, PREFIX, StarObject
 from space_map_data.extrasolar.tables import METADATA, REDSHIFT
+from space_map_data.skycultures.licences import combined
 from space_map_data.utils.content_stamp import content_stamp
 from space_map_data.utils.paths import TILES_DIR
 
@@ -66,7 +67,7 @@ def _distribution(metadata: dict) -> str:
     """The tier of the pages. They show Metadata masks that come from Redshift
     values, so they take the stricter tier of the two tables."""
     tables = metadata["tables"]
-    return skycultures.combined(
+    return combined(
         tables[METADATA.slug]["distribution"], tables[REDSHIFT.slug]["distribution"]
     )
 

@@ -206,7 +206,12 @@ from space_map_data.extrasolar.tables import (
     ZUCKER_2020,
     TableDef,
 )
-from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN, UNDECIDED
+from space_map_data.skycultures.licences import (
+    NON_COMMERCIAL,
+    OPEN,
+    UNDECIDED,
+    combined,
+)
 from space_map_data.utils.paths import (
     EXPORT_DIR,
     EXTRASOLAR_SCRATCH_DIR,
@@ -253,7 +258,7 @@ _REMNANT_TIERS = {c.key: c.distribution for c in load_catalogues("stellar-remnan
 # reach Metadata, Point source and System, and of the catalogues of
 # white-dwarf spectra, which give Metadata its `white dwarf` classes. A file
 # takes the strictest of their tiers.
-DISTRIBUTION = skycultures.combined(
+DISTRIBUTION = combined(
     NON_COMMERCIAL,
     wds.DISTRIBUTION,
     msc.DISTRIBUTION,
@@ -404,15 +409,13 @@ def source_tier(table: TableDef) -> str:
     keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources - papers}
     keys |= {FLOW_CATALOGUE, *OTHER_INPUTS.get(table.slug, ())}
     tiers = [_catalogue_tier(key) for key in sorted(keys)]
-    return skycultures.combined(OPEN, *tiers)
+    return combined(OPEN, *tiers)
 
 
 # The Interior table holds the MIST tracks.
-INTERIOR_DISTRIBUTION = skycultures.combined(DISTRIBUTION, interior_schema.DISTRIBUTION)
+INTERIOR_DISTRIBUTION = combined(DISTRIBUTION, interior_schema.DISTRIBUTION)
 # The White-dwarf fit table also holds Vincent et al. 2024's classes.
-WHITE_DWARF_FIT_DISTRIBUTION = skycultures.combined(
-    DISTRIBUTION, _REMNANT_TIERS[VINCENT_2024]
-)
+WHITE_DWARF_FIT_DISTRIBUTION = combined(DISTRIBUTION, _REMNANT_TIERS[VINCENT_2024])
 GALAXY_TABLES = {
     table.slug: table for table in (REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED)
 }
@@ -444,7 +447,7 @@ def shape_distribution(shape_files: shapes.Result) -> str:
         for source, kind in shape_files.sources.items()
         if kind == MEASURED_SHAPE
     ]
-    return skycultures.combined(table_distribution(EXTENDED.slug), *measured)
+    return combined(table_distribution(EXTENDED.slug), *measured)
 
 
 OPENNGC_KEY = GALAXY_SOURCE_CATALOGUES[OPENNGC_PARTS]
@@ -494,7 +497,7 @@ def nebula_credits() -> list[dict]:
 
 def galaxy_tree_distribution() -> str:
     """The galaxy tree places the rows of Redshift and Population."""
-    return skycultures.combined(
+    return combined(
         table_distribution(REDSHIFT.slug), table_distribution(POPULATION.slug)
     )
 
@@ -1920,7 +1923,7 @@ def mw_tree_info() -> TreeInfo:
         "pc",
         FRAME,
         dict(render.CLASSES),
-        skycultures.combined(DISTRIBUTION, table_distribution(POPULATION.slug)),
+        combined(DISTRIBUTION, table_distribution(POPULATION.slug)),
     )
 
 
@@ -1998,7 +2001,7 @@ def _image_entry(maps: dict[str, np.ndarray]) -> dict:
             "card": images.CARD_PATH,
             "map": images.MAP_PATH,
             "token": str(maps["token"][0]),
-            "distribution": skycultures.combined(*maps["distribution"]),
+            "distribution": combined(*maps["distribution"]),
         }
     }
 

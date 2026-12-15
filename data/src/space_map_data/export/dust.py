@@ -45,9 +45,9 @@ from space_map_data.dust.sources import source_terms
 from space_map_data.export import swap
 from space_map_data.export.credit_kind import CATALOGUE, PAPER, classified
 from space_map_data.export.extrasolar import container
-from space_map_data.export.extrasolar.skycultures import UNDECIDED, combined
 from space_map_data.galaxy import geometry
 from space_map_data.galaxy.credits import work_credits
+from space_map_data.skycultures.licences import UNDECIDED, combined
 from space_map_data.utils.paths import TILES_DIR
 
 logger = logging.getLogger(__name__)

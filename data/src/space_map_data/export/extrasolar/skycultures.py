@@ -87,8 +87,8 @@ from space_map_data.skycultures.licences import (
     NON_COMMERCIAL,
     OPEN,
     TK_LABELS,
-    UNDECIDED,
     UNKNOWN_LICENCE,
+    combined,
 )
 from space_map_data.skycultures.translations import Catalogues
 from space_map_data.utils.arrays import floats
@@ -132,8 +132,6 @@ STAR_SHARDS = 64
 TITLE_NOTE = re.compile(r"\s*\([^)]*\)$")
 # Wikidata's Polish labels of constellations are article titles.
 POLISH_TITLE = "Gwiazdozbiór "
-# The tiers from the most open; an unknown tier is never served.
-LADDER = (OPEN, NON_COMMERCIAL, "site-only")
 DATASET_URLS = {
     "stellarium": "https://github.com/Stellarium/stellarium",
     "bucur": "https://github.com/doinab/constellation-lines",
@@ -296,13 +294,6 @@ def select(records: list[dict]) -> tuple[list[dict], list[str]]:
     for line in left_out:
         logger.info("sky cultures: left out %s", line)
     return kept, left_out
-
-
-def combined(*tiers: str) -> str:
-    """The tier that every one of `tiers` allows; undecided when one is unknown."""
-    if any(t not in LADDER for t in tiers):
-        return UNDECIDED
-    return max(tiers, key=LADDER.index)
 
 
 def check(registry: Registry, cultures_dir: Path) -> str | None:

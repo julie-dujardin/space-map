@@ -318,6 +318,60 @@ catalogues:
   - url: https://arxiv.org/e-print/0810.2100
     name: arxiv-0810.2100.tar.gz
 
+# The tilted rings of warped HI discs, each from the table in the paper's
+# LaTeX source (`extrasolar/galaxies/rings.py`).
+- key: corbelli-2010
+  title: "A wide-field HI mosaic of Messier 31: tilted-ring model"
+  reference: Corbelli et al. 2010, A&A 511, A89 (arXiv:0912.4133)
+  license: >-
+    None stated. arXiv distributes the source under its non-exclusive
+    distribution licence.
+  terms_url: http://arxiv.org/licenses/nonexclusive-distrib/1.0/
+  distribution: non-commercial
+  makers: [Italy, United States, Australia]
+  urls:
+  - url: https://arxiv.org/e-print/0912.4133
+    name: arxiv-0912.4133.tar.gz
+
+- key: kam-2017
+  title: "The HI kinematics of M 33: tilted-ring model"
+  reference: Kam et al. 2017, AJ 154, 41 (arXiv:1706.04248)
+  license: >-
+    None stated. arXiv distributes the source under its non-exclusive
+    distribution licence.
+  terms_url: http://arxiv.org/licenses/nonexclusive-distrib/1.0/
+  distribution: open
+  makers: [Burkina Faso, Canada, South Africa, Brazil, Chile]
+  urls:
+  - url: https://arxiv.org/e-print/1706.04248
+    name: arxiv-1706.04248.tar.gz
+
+- key: westmeier-2011
+  title: "Gas and dark matter in the Sculptor group: NGC 300, tilted-ring model"
+  reference: Westmeier, Braun & Koribalski 2011, MNRAS 410, 2217 (arXiv:1009.0317)
+  license: >-
+    None stated. arXiv distributes the source under its non-exclusive
+    distribution licence.
+  terms_url: http://arxiv.org/licenses/nonexclusive-distrib/1.0/
+  distribution: open
+  makers: [Australia]
+  urls:
+  - url: https://arxiv.org/e-print/1009.0317
+    name: arxiv-1009.0317.tar.gz
+
+- key: westmeier-2013
+  title: "Gas and dark matter in the Sculptor group: NGC 55, tilted-ring model"
+  reference: Westmeier, Koribalski & Braun 2013, MNRAS 434, 3511 (arXiv:1307.2962)
+  license: >-
+    None stated. arXiv distributes the source under its non-exclusive
+    distribution licence.
+  terms_url: http://arxiv.org/licenses/nonexclusive-distrib/1.0/
+  distribution: open
+  makers: [Australia]
+  urls:
+  - url: https://arxiv.org/e-print/1307.2962
+    name: arxiv-1307.2962.tar.gz
+
 - key: oh-2015
   title: "LITTLE THINGS dwarf galaxies: mass models and rotation curves"
   reference: Oh et al. 2015, AJ 149, 180

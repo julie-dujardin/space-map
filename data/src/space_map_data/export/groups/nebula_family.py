@@ -14,7 +14,7 @@ from pathlib import Path
 
 from space_map_data.constants.categories import NEBULAE_SLUG
 from space_map_data.constants.nebulae.families import FAMILY_SLUG_PREFIX, PARENTS
-from space_map_data.export.extrasolar import census, skycultures
+from space_map_data.export.extrasolar import census
 from space_map_data.export.extrasolar.build import served
 from space_map_data.export.extrasolar.nebulae import FAMILY_MASKS
 from space_map_data.export.extrasolar.reader import ExportReader
@@ -29,6 +29,7 @@ from space_map_data.export.groups.stats import GroupExtraStats
 from space_map_data.export.names import ObjectNames
 from space_map_data.export.objects.stars import NEBULA_TYPE, StarObject
 from space_map_data.extrasolar.tables import EXTENDED, METADATA
+from space_map_data.skycultures.licences import combined
 from space_map_data.utils.paths import TILES_DIR
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ def _distribution(metadata: dict) -> str:
     """The tier of the pages. Their masks come from the Metadata class and
     the Extended morphology, so they take the stricter tier of the two."""
     tables = metadata["tables"]
-    return skycultures.combined(
+    return combined(
         tables[METADATA.slug]["distribution"], tables[EXTENDED.slug]["distribution"]
     )
 

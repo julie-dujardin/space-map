@@ -21,6 +21,17 @@ import re
 from dataclasses import dataclass, field
 
 OPEN, NON_COMMERCIAL, UNDECIDED = "open", "non-commercial", "undecided"
+# The tiers from the most open; an unknown tier is never served.
+LADDER = (OPEN, NON_COMMERCIAL, "site-only")
+
+
+def combined(*tiers: str) -> str:
+    """The tier that every one of `tiers` allows; undecided when one is unknown."""
+    if any(t not in LADDER for t in tiers):
+        return UNDECIDED
+    return max(tiers, key=LADDER.index)
+
+
 ALL, DATA, ILLUSTRATIONS = "all", "data", "illustrations"
 NO_DERIVATIVES, NC, TK_LABELS, NO_LICENCE, UNKNOWN_LICENCE = (
     "no-derivatives",

@@ -558,3 +558,14 @@ class TestFixedImageEntries:
             "archive": "/s/t/a.tar.gz",
             "images": {"g": "g.fit"},
         }
+
+
+def test_a_warped_card_maps_back_through_its_rings():
+    rings = [[0.0, 30.0, 60.0], [20.0, 30.0, 60.0], [60.0, 45.0, 65.0]]
+    meta = {"size": [64, 64], "texel_arcsec": 2.0, "rings": rings}
+    xs, ys = np.array([10.0, -25.0, 40.0]), np.array([5.0, 30.0, -20.0])
+    east, north, _, _ = images.ring_map(np.array(rings), xs, ys)
+    x, y, texel_area = sheets._through_rings(meta, east, north)
+    np.testing.assert_allclose(x, xs, atol=0.1)
+    np.testing.assert_allclose(y, ys, atol=0.1)
+    assert texel_area.shape == (64, 64)

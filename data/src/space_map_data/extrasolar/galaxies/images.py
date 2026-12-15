@@ -62,6 +62,12 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
    SPHEROID_SHARE of its light in the bulge: a thin-disc deprojection would
    stretch its bulge along the minor axis by 1 / cos i. An S0 is a disc:
    its median B/T is 0.23 (Salo et al. 2015, `structure.BULGE_SHARE`).
+   A warped disc (`Rings`, from HI tilted rings) deprojects ring by ring: a
+   texel at radius R in the disc takes the position angle and inclination
+   of the rings at R, and the light of the sky that it covers there
+   (`ring_map`). The rings hold the card's own geometry inside a reference
+   radius and turn from it outside (`_warp`). A card with rings is
+   RINGS_FORMAT and lists them.
 6. Each texel holds its V light and its rest-frame g − r. V is
    r + 0.371 (g − r) + 0.045 (`appearance.V_G`), on the colour smoothed where
    the light is faint. The rest g − r is the observed one K-corrected at the
@@ -89,6 +95,7 @@ their tiers do not count.
 import io
 import itertools
 import json
+import logging
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -103,8 +110,26 @@ from scipy import ndimage
 
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.galaxies import appearance, structure
+from space_map_data.skycultures.licences import UNDECIDED, combined
+
+logger = logging.getLogger(__name__)
 
 FORMAT = 1
+# A card whose disc is warped (`Rings`): a client that draws it flat misplaces its texels.
+RINGS_FORMAT = 2
+# The most that a disc's rings may differ from its card at the reference radius.
+RING_AGREE_DEG = 15.0
+# The sky area of a warped texel, as a share of a texel in the card's plane.
+# At any azimuth it is at least LEAST_AREA: a smaller one stretches a sky
+# pixel over many texels, and a negative one is a fold that reads the sky
+# twice. Its mean over the azimuth is within MEAN_AREA of 1: that mean scales
+# the face-on light at the texel's radius, so a ring that tilts more than
+# its neighbours draws a bright or a dark band.
+LEAST_AREA = 0.5
+MEAN_AREA = 0.02
+# The step from the reference radius to the first ring past it is cut into
+# this many steps along a smoothstep, so that the face-on light has no step there.
+EASE_STEPS = 8
 TEXEL_ARCSEC = 0.6
 MAX_SIDE = 2048
 CARD_SIDE = 256
@@ -228,6 +253,20 @@ class Survey:
 
 
 @dataclass(frozen=True)
+class Rings:
+    """The tilted rings of a warped disc (`rings.py`): the radius of each
+    in its plane (arcsec), its position angle (deg east of north, continuous
+    from ring to ring) and its inclination (deg). `work` is the credit,
+    licence and page of the work they are from, and `distribution` its tier."""
+
+    radius: tuple[float, ...]
+    position_angle: tuple[float, ...]
+    inclination: tuple[float, ...]
+    work: tuple[str, str, str]
+    distribution: str
+
+
+@dataclass(frozen=True)
 class Galaxy:
     """One galaxy to bake. `images` holds the g and r FITS; `zero_points` the
     AB magnitude of one unit of each; `colour_terms` (a, b, c) turn the
@@ -255,6 +294,7 @@ class Galaxy:
     r26_arcsec: float | None = None
     # False for a fixed image, such as an SDSS mosaic: the driver cannot grow it.
     field_grows: bool = True
+    rings: Rings | None = None
 
 
 class NotDetected(ValueError):
@@ -820,7 +860,9 @@ def _upsample(values: np.ndarray, factor: int, shape: tuple[int, int]) -> np.nda
     return out
 
 
-def _sb(flux: np.ndarray, pixel_arcsec: float, zero_point: float) -> np.ndarray:
+def _sb(
+    flux: np.ndarray, pixel_arcsec: float | np.ndarray, zero_point: float
+) -> np.ndarray:
     """Surface brightness (mag/arcsec²) of a flux per pixel."""
     with np.errstate(invalid="ignore", divide="ignore"):
         return zero_point - 2.5 * np.log10(flux / pixel_arcsec**2)
@@ -1073,11 +1115,35 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     texel = max(TEXEL_ARCSEC, native, 2 * max(half) / MAX_SIDE)
     size = (int(np.ceil(half[0] / texel)) * 2, int(np.ceil(half[1] / texel)) * 2)
     half = (size[0] * texel / 2, size[1] * texel / 2)
+    warp = (
+        None
+        if sky_frame or galaxy.rings is None
+        else _warp(galaxy, galaxy.rings, c, (ratio, pa, tilt), max(half))
+    )
+    xs = (np.arange(size[0]) + 0.5 - size[0] / 2) * texel
+    ys = (np.arange(size[1]) + 0.5 - size[1] / 2) * texel
+    # Each texel's sky area over texel², and the shortest sky side of any
+    # texel and the longest along x and along y over the texel's side.
+    if warp is None:
+        share, least, longest = foreshorten, foreshorten, (1.0, foreshorten)
+    else:
+        _, _, jacobian, share = ring_map(warp[0], *np.meshgrid(xs, ys))
+        squares = np.sum(jacobian**2, axis=(0, 1))
+        least = float(
+            np.sqrt(
+                np.min(squares - np.sqrt(np.maximum(squares**2 - 4 * share**2, 0))) / 2
+            )
+        )
+        longest = (
+            float(np.hypot(*jacobian[:, 0]).max()),
+            float(np.hypot(*jacobian[:, 1]).max()),
+        )
+        del jacobian, squares
 
     # A binned pixel wider than a texel's foreshortened side blurs the map.
     fine = max(
         1,
-        int(np.floor(texel * foreshorten / native)),
+        int(np.floor(texel * least / native)),
         int(np.ceil(2 * WINDOW * reach / native / MAX_FINE)),
     )
     f = _cleaned(galaxy, fine, stars, (SKY_FROM * reach, ratio, pa), WINDOW * reach)
@@ -1093,13 +1159,10 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     # Sub-samples a binned pixel apart, so that no pixel falls between texels.
     pixel = f.r.pixel_arcsec
     steps = (
-        max(1, int(np.ceil(texel / pixel))),
-        max(1, int(np.ceil(texel * foreshorten / pixel))),
+        max(1, int(np.ceil(texel * longest[0] / pixel))),
+        max(1, int(np.ceil(texel * longest[1] / pixel))),
     )
     major, minor = _axes(pa)
-    area = texel * texel * foreshorten
-    xs = (np.arange(size[0]) + 0.5 - size[0] / 2) * texel
-    ys = (np.arange(size[1]) + 0.5 - size[1] / 2) * texel
     flux = {"g": np.zeros((size[1], size[0])), "r": np.zeros((size[1], size[0]))}
     # Texels with a sub-sample off a band's image, or by a fixed image's blank.
     off = np.zeros((size[1], size[0]), dtype=bool)
@@ -1109,8 +1172,13 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
                 xs + ((i + 0.5) / steps[0] - 0.5) * texel,
                 ys + ((j + 0.5) / steps[1] - 0.5) * texel,
             )
-            de = x * major[0] + y * foreshorten * minor[0]
-            dn = x * major[1] + y * foreshorten * minor[1]
+            if warp is None:
+                de = x * major[0] + y * foreshorten * minor[0]
+                dn = x * major[1] + y * foreshorten * minor[1]
+                area = texel * texel * foreshorten
+            else:
+                de, dn, _, unit = ring_map(warp[0], x, y)
+                area = texel * texel * unit
             for name, band in (("g", f.g), ("r", f.r)):
                 per_pixel = _sample(band.data, band.wcs, galaxy.ra, galaxy.dec, de, dn)
                 off |= ~np.isfinite(per_pixel)
@@ -1120,7 +1188,7 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     for name in flux:
         flux[name] /= steps[0] * steps[1]
 
-    observed = _colour(flux["g"], flux["r"], texel * np.sqrt(foreshorten), zp)
+    observed = _colour(flux["g"], flux["r"], texel * np.sqrt(share), zp)
     a, b, q = galaxy.colour_terms
     observed = observed + a + b * observed + q * observed**2
     light = np.maximum(flux["r"], 0) * 10 ** (
@@ -1173,11 +1241,198 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
         "credit_url": galaxy.survey.url,
         "distribution": galaxy.survey.distribution,
     }
+    if warp is not None and galaxy.rings is not None:
+        tier = combined(galaxy.survey.distribution, galaxy.rings.distribution)
+        if tier == UNDECIDED:
+            raise ValueError(
+                f"{galaxy.name}: no tier for the survey's"
+                f" {galaxy.survey.distribution!r} and the rings'"
+                f" {galaxy.rings.distribution!r}"
+            )
+        meta |= {
+            "format": RINGS_FORMAT,
+            "rings": [[round(float(v), 2) for v in ring] for ring in warp[0]],
+            "rings_reference_arcsec": round(warp[1], 2),
+            "rings_credit": dict(
+                zip(("credit", "license", "credit_url"), galaxy.rings.work, strict=True)
+            ),
+            "distribution": tier,
+        }
     return Baked(light, rest, meta)
 
 
+def _warp(
+    galaxy: Galaxy,
+    given: Rings,
+    c: _Cleaned,
+    card: tuple[float, float, float],
+    half: float,
+) -> tuple[np.ndarray, float] | None:
+    """The card's rings (radius, position angle, inclination; n × 3) out to
+    the first past `half`, and the reference radius (arcsec).
+
+    The reference radius is where the median r along the card's ellipse
+    falls under ISOPHOTE_R, about μ_B 25, where the catalogues measure the
+    geometry of the shape row; else the map's radius. The galaxy's rings
+    move so that at that radius they hold the card's position angle and
+    inclination (`card`: axis ratio, position angle, inclination). Inside it
+    they are the card's. Outside it a ring turns and tilts from the ring
+    inside it only as far as keeps every texel's sky area over LEAST_AREA
+    and its azimuthal mean within MEAN_AREA (`_areas`). The first step past
+    the reference eases in over EASE_STEPS rings. A turn keeps the mean, so
+    where the tilt changes the rings keep their turn and tilt less than the
+    table. None, logged, where the rings differ from the card at the
+    reference radius by over RING_AGREE_DEG: they then trace another disc
+    than the card's light. None also where they hold the card's plane out to
+    `half`: the card stays FORMAT."""
+    ratio, pa, tilt = card
+    rings = np.array([given.radius, given.position_angle, given.inclination]).T
+    clean = _mask_depths(c.mask, c.r.pixel_arcsec)[2] >= 1
+    radius = elliptical_radius(c.east, c.north, ratio, pa)
+    edges, medians, _ = profile(c.r.data, clean, radius, c.r.pixel_arcsec)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        sb = _sb(medians, c.r.pixel_arcsec, galaxy.zero_points["r"])
+        faint = (medians <= 0) | (sb > ISOPHOTE_R)
+    bright = np.flatnonzero(~faint)
+    ends = np.flatnonzero(faint[bright[0] :]) + bright[0] if bright.size else bright
+    reference = float(edges[ends[0]]) if ends.size else half / MAP_EDGE
+    at_pa, at_tilt = (np.interp(reference, rings[:, 0], rings[:, k]) for k in (1, 2))
+    turn = (at_pa - pa + 90) % 180 - 90
+    if max(abs(turn), abs(at_tilt - tilt)) > RING_AGREE_DEG:
+        logger.warning(
+            "%s: at %.0f″ the rings are at PA %.1f, i %.1f and the card at %.1f,"
+            " %.1f: no rings",
+            galaxy.name,
+            reference,
+            at_pa,
+            at_tilt,
+            pa,
+            tilt,
+        )
+        return None
+    rings[:, 1] += pa - at_pa
+    rings[:, 2] = np.clip(rings[:, 2] + tilt - at_tilt, 0.0, 90.0)
+    # Inside the reference radius the starlight outweighs the gas: the disc
+    # holds the card's plane, and an inner ring off it would sample one sky
+    # pixel twice.
+    rings = np.concatenate(
+        [[[0.0, pa, tilt], [reference, pa, tilt]], rings[rings[:, 0] > reference]]
+    )
+    # The share of MEAN_AREA that each ring may take.
+    ease = np.ones(len(rings))
+    if len(rings) > 2 and not np.array_equal(rings[1, 1:], rings[2, 1:]):
+        t = np.arange(1, EASE_STEPS)[:, None] / EASE_STEPS
+        smooth = t * t * (3 - 2 * t)
+        eased = rings[1] + t * (rings[2] - rings[1])
+        eased[:, 1:] = rings[1, 1:] + smooth * (rings[2, 1:] - rings[1, 1:])
+        rings = np.concatenate([rings[:2], eased, rings[2:]])
+        ease = np.concatenate([ease[:2], smooth[:, 0], ease[2:]])
+    wished = rings.copy()
+    flat = np.cos(np.radians(tilt))
+    for k in range(2, len(rings)):
+        inner, wish = rings[k - 1], wished[k]
+        # The tilt alone sets the mean area; the turn and the tilt the least.
+        spread = MEAN_AREA * ease[k] * flat
+        aim = _furthest(inner, wish, 2, -np.inf, (flat - spread, flat + spread))
+        rings[k] = _furthest(inner, aim, 1, LEAST_AREA * flat, (-np.inf, np.inf))
+    moved = np.abs(wished[:, 1:] - rings[:, 1:])
+    if moved.max() > 0:
+        logger.info(
+            "%s: %d rings turned or tilted less to keep the texels' sky area,"
+            " by up to %.1f° in PA and %.1f° in i",
+            galaxy.name,
+            np.count_nonzero(moved.max(axis=1) > 0),
+            moved[:, 0].max(),
+            moved[:, 1].max(),
+        )
+    beyond = np.flatnonzero(rings[:, 0] >= half)
+    kept = rings[: beyond[0] + 1] if beyond.size else rings
+    if (kept[:, 1:] == (pa, tilt)).all():
+        return None
+    return kept, reference
+
+
+def _furthest(
+    inner: np.ndarray,
+    outer: np.ndarray,
+    first: int,
+    least: float,
+    mean: tuple[float, float],
+) -> np.ndarray:
+    """`outer` (radius, position angle, inclination) with its columns from
+    `first` on moved back toward `inner`, by bisection, as little as keeps
+    the texels' least sky area over `least` and their mean in `mean` (`_areas`)."""
+
+    def ring(share: float) -> np.ndarray:
+        out = outer.copy()
+        out[first:] = inner[first:] + share * (outer[first:] - inner[first:])
+        return out
+
+    def keeps(share: float) -> bool:
+        low, lowest_mean, highest_mean = _areas(inner, ring(share))
+        return low >= least and mean[0] <= lowest_mean and highest_mean <= mean[1]
+
+    if keeps(1.0):
+        return outer
+    low, high = 0.0, 1.0
+    for _ in range(30):
+        mid = (low + high) / 2
+        low, high = (mid, high) if keeps(mid) else (low, mid)
+    return ring(low)
+
+
+def _areas(inner: np.ndarray, outer: np.ndarray) -> tuple[float, float, float]:
+    """The sky area of a texel between two rings (radius, position angle,
+    inclination), over a texel's: the least at any radius and azimuth, and
+    the least and the most of its mean over the azimuth.
+
+    With c = cos i(R) and θ = PA(R), linear in R, a texel at azimuth φ in the
+    disc covers c + R c′ sin² φ + R θ′ (1 − c²) sin φ cos φ of it
+    (`ring_map`). The least over φ is c + (a − √(a² + b²)) / 2 and the mean
+    c + a / 2, with a = R c′ and b = R θ′ (1 − c²)."""
+    (r0, pa0, i0), (r1, pa1, i1) = inner, outer
+    radius = np.linspace(r0, r1, 17)
+    tilt = np.radians(np.interp(radius, (r0, r1), (i0, i1)))
+    cos = np.cos(tilt)
+    a = -radius * np.sin(tilt) * np.radians(i1 - i0) / (r1 - r0)
+    b = radius * np.radians(pa1 - pa0) / (r1 - r0) * (1 - cos**2)
+    mean = cos + a / 2
+    least = float(np.min(cos + (a - np.hypot(a, b)) / 2))
+    return least, float(mean.min()), float(mean.max())
+
+
+def ring_map(
+    rings: np.ndarray, x: np.ndarray, y: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """The sky offsets (east, north; arcsec) of the disc points (x, y)
+    through the rings (`_warp`; linear in radius between rings), the
+    Jacobian of that map, d(east, north) / d(x, y) (2 × 2 × the shape of x),
+    and the sky area of a unit of disc there: positive where the map keeps
+    the card's handedness, negative in a fold."""
+    radius = np.hypot(x, y)
+    r, pa, tilt = rings.T
+    t = np.radians(np.interp(radius, r, pa))
+    i = np.radians(np.interp(radius, r, tilt))
+    segment = np.clip(np.searchsorted(r, radius, side="right") - 1, 0, len(r) - 2)
+    inside = radius < r[-1]
+    turn = np.where(inside, np.radians(np.diff(pa) / np.diff(r))[segment], 0.0)
+    bend = np.where(inside, np.radians(np.diff(tilt) / np.diff(r))[segment], 0.0)
+    cos = np.cos(i)
+    major = np.array([np.sin(t), np.cos(t)])
+    minor = np.array([np.cos(t), -np.sin(t)])
+    sky = x * major + y * cos * minor
+    # How the sky point moves with R at fixed (x, y), as the rings turn and tilt.
+    outward = turn * (x * minor - y * cos * major) - y * np.sin(i) * bend * minor
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ux = np.where(radius > 0, x / radius, 0.0)
+        uy = np.where(radius > 0, y / radius, 0.0)
+    jacobian = np.stack([major + outward * ux, cos * minor + outward * uy], axis=1)
+    area = jacobian[0, 1] * jacobian[1, 0] - jacobian[0, 0] * jacobian[1, 1]
+    return sky[0], sky[1], jacobian, area
+
+
 def _colour(
-    g: np.ndarray, r: np.ndarray, texel: float, zero_point: float
+    g: np.ndarray, r: np.ndarray, texel: float | np.ndarray, zero_point: float
 ) -> np.ndarray:
     """Observed g − r of each texel, smoothed over 0.7 texels, over 2 where r
     is fainter than the first of COLOUR_SMOOTH_R and over 6 past the second."""
