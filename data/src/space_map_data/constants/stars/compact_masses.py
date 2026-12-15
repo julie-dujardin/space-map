@@ -17,9 +17,19 @@ its papers oldest first.
 INCLINATIONS has the inclination of the orbit that a paper gives, in deg: a
 value with its 1σ errors, or a range. It comes before the catalogues'.
 
-The research behind both is space-map-cache/compact-objects/bh-confirmations.tsv
-(`inclination_deg` for INCLINATIONS), with its notes: add an object or an
-inclination there, then its entry here, citing the filed paper.
+DISTANCES has the distance of the binary that a paper gives, in kpc, with its
+1σ errors, and its method (`DistanceMethod`). It replaces the catalogues'
+distance. An entry is here when the catalogues disagree, or when they name no
+method for a radio parallax. OTHER_STARS drops a catalogue's distance that a
+paper shows to be another star's. OTHER_COUNTERPARTS drops a Gaia counterpart
+that a paper shows to be another star.
+
+The research behind MEASUREMENTS and INCLINATIONS is
+space-map-cache/compact-objects/bh-confirmations.tsv (`inclination_deg` for
+INCLINATIONS), with its notes: add an object or an inclination there, then its
+entry here, citing the filed paper. The research behind DISTANCES is in the
+section "X-ray placement and overrides" of
+space-map-cache/compact-objects/HANDOFF-magellanic.md.
 """
 
 from enum import StrEnum
@@ -32,6 +42,7 @@ from space_map_data.constants.stars.literature import Reference, StarKey
 LMXB_CATALOGUE = ("fortin-lmxb", "2024")
 HMXB_CATALOGUE = ("fortin-hmxb", "2023")
 BLACKCAT_CATALOGUE = ("blackcat", "2016")
+WATCHDOG_CATALOGUE = ("watchdog", "2016")
 
 
 class Method(StrEnum):
@@ -55,6 +66,23 @@ class Measurement(NamedTuple):
     low: float | None = None
     high: float | None = None
     compact: bool = True
+
+
+class DistanceMethod(StrEnum):
+    """The `distance_method` of a paper's distance."""
+
+    # A VLBI parallax of the radio source.
+    RADIO_PARALLAX = "parallax"
+    # Any other method, such as the donor's magnitude or the jets' motions.
+    PAPER = "independent"
+
+
+class Distance(NamedTuple):
+    # A key of REFERENCES or of `disk_axes.REFERENCES`.
+    reference: str
+    # kpc.
+    value: Value
+    method: DistanceMethod = DistanceMethod.PAPER
 
 
 class Inclination(NamedTuple):
@@ -82,11 +110,22 @@ def says_black_hole(item: Measurement) -> bool | None:
 
 
 REFERENCES: dict[str, Reference] = {
+    "atri_2020": Reference(
+        "Atri et al. 2020",
+        "A radio parallax to the black hole X-ray binary MAXI J1820+070"
+        " (MNRAS 493, L81)",
+        "https://doi.org/10.1093/mnrasl/slaa010",
+    ),
     "beer_2002": Reference(
         "Beer & Podsiadlowski 2002",
         "The quiescent light curve and evolutionary state of GRO J1655-40"
         " (MNRAS 331, 351)",
         "https://doi.org/10.1046/j.1365-8711.2002.05189.x",
+    ),
+    "bradshaw_1999": Reference(
+        "Bradshaw et al. 1999",
+        "High-resolution parallax measurements of Scorpius X-1 (ApJ 512, L121)",
+        "https://doi.org/10.1086/311889",
     ),
     "casares_2004": Reference(
         "Casares et al. 2004",
@@ -117,6 +156,12 @@ REFERENCES: dict[str, Reference] = {
         "The orbital period, black hole mass and distance to the X-ray"
         " transient GRS 1716-249 (=N Oph 93) (MNRAS 526, 5209)",
         "https://doi.org/10.1093/mnras/stad3068",
+    ),
+    "deller_2012": Reference(
+        "Deller et al. 2012",
+        "A parallax distance and mass estimate for the transitional millisecond"
+        " pulsar system J1023+0038 (ApJ 756, L25)",
+        "https://doi.org/10.1088/2041-8205/756/2/L25",
     ),
     "filippenko_1999": Reference(
         "Filippenko et al. 1999",
@@ -185,6 +230,11 @@ REFERENCES: dict[str, Reference] = {
         " X-ray dipping binary MAXI J1305-704 (MNRAS 506, 581)",
         "https://doi.org/10.1093/mnras/stab1714",
     ),
+    "miller_jones_2009": Reference(
+        "Miller-Jones et al. 2009",
+        "The first accurate parallax distance to a black hole (ApJ 706, L230)",
+        "https://doi.org/10.1088/0004-637X/706/2/L230",
+    ),
     "miller_jones_2021": Reference(
         "Miller-Jones et al. 2021",
         "Cygnus X-1 contains a 21-solar mass black hole - implications for"
@@ -207,10 +257,20 @@ REFERENCES: dict[str, Reference] = {
         "Inventory of black hole binaries (IAU Symp. 212, 365)",
         "https://doi.org/10.1017/s0074180900212448",
     ),
+    "orosz_2009": Reference(
+        "Orosz et al. 2009",
+        "A new dynamical model for the black hole binary LMC X-1 (ApJ 697, 573)",
+        "https://doi.org/10.1088/0004-637X/697/1/573",
+    ),
     "orosz_2011": Reference(
         "Orosz et al. 2011",
         "An improved dynamical model for the microquasar XTE J1550-564 (ApJ 730, 75)",
         "https://doi.org/10.1088/0004-637X/730/2/75",
+    ),
+    "orosz_2014": Reference(
+        "Orosz et al. 2014",
+        "The mass of the black hole in LMC X-3 (ApJ 794, 154)",
+        "https://doi.org/10.1088/0004-637X/794/2/154",
     ),
     "picchi_2020": Reference(
         "Picchi et al. 2020",
@@ -224,6 +284,23 @@ REFERENCES: dict[str, Reference] = {
         " estimate of its black hole mass (ApJ 796, 2)",
         "https://doi.org/10.1088/0004-637X/796/1/2",
     ),
+    "reid_2023": Reference(
+        "Reid & Miller-Jones 2023",
+        "On the distances to the X-ray binaries Cygnus X-3 and GRS 1915+105"
+        " (ApJ 959, 85)",
+        "https://doi.org/10.3847/1538-4357/acfe0c",
+    ),
+    "rodriguez_2020": Reference(
+        "Rodriguez et al. 2020",
+        "GS 2000+25: the least luminous black hole X-ray binary (ApJ 889, 58)",
+        "https://doi.org/10.3847/1538-4357/ab5db5",
+    ),
+    "russell_2022": Reference(
+        "Russell et al. 2022",
+        "Investigating the nature and properties of MAXI J1810-222 with radio"
+        " and X-ray observations (MNRAS 513, 6196)",
+        "https://doi.org/10.1093/mnras/stac1332",
+    ),
     "torres_2020": Reference(
         "Torres et al. 2020",
         "The binary mass ratio in the black hole transient MAXI J1820+070"
@@ -235,6 +312,18 @@ REFERENCES: dict[str, Reference] = {
         "Delimiting the black hole mass in the X-ray transient MAXI J1659-152"
         " with Hα spectroscopy (MNRAS 501, 2174)",
         "https://doi.org/10.1093/mnras/staa3786",
+    ),
+    "tremou_2018": Reference(
+        "Tremou et al. 2018",
+        "The MAVERIC survey: still no evidence for accreting intermediate-mass"
+        " black holes in globular clusters (ApJ 862, 16)",
+        "https://doi.org/10.3847/1538-4357/aac9b9",
+    ),
+    "van_den_berg_2024": Reference(
+        "van den Berg et al. 2024",
+        "Simultaneous Chandra and HST observations of the quiescent neutron-star"
+        " low-mass X-ray binaries in 47 Tucanae (MNRAS 531, 1)",
+        "https://doi.org/10.1093/mnras/stae1087",
     ),
     "van_grunsven_2017": Reference(
         "van Grunsven et al. 2017",
@@ -268,6 +357,10 @@ def _lmxb(main_id: str) -> StarKey:
 
 def _hmxb(main_id: str) -> StarKey:
     return (*HMXB_CATALOGUE, main_id)
+
+
+def _watchdog(main_id: str) -> StarKey:
+    return (*WATCHDOG_CATALOGUE, main_id)
 
 
 MEASUREMENTS: dict[StarKey, tuple[Measurement, ...]] = {
@@ -332,6 +425,9 @@ MEASUREMENTS: dict[StarKey, tuple[Measurement, ...]] = {
         Measurement("gomez_2021", mass=Value(6.2, 0.9, 0.7)),
         Measurement("naze_2025", low=4.5, high=4.8, compact=False),
     ),
+    # LMC X-1 and LMC X-3.
+    _watchdog("4U 0540-697"): (Measurement("orosz_2009", mass=Value(10.91, 1.41)),),
+    _watchdog("4U 0538-641"): (Measurement("orosz_2014", mass=Value(6.98, 0.56)),),
 }
 
 INCLINATIONS: dict[StarKey, Inclination] = {
@@ -341,4 +437,65 @@ INCLINATIONS: dict[StarKey, Inclination] = {
     _lmxb("MAXI J1820+070"): Inclination("torres_2020", low=66.0, high=81.0),
     # The H-band light curve with the donor's share of the light.
     _lmxb("V* V404 Cyg"): Inclination("khargharia_2010", Value(67.0, 3.0, 1.0)),
+    # LMC X-1, and LMC X-3 from the model with X-ray heating, which its paper
+    # adopts.
+    _watchdog("4U 0540-697"): Inclination("orosz_2009", Value(36.38, 1.92)),
+    _watchdog("4U 0538-641"): Inclination("orosz_2014", Value(69.24, 0.72)),
+}
+
+DISTANCES: dict[StarKey, Distance] = {
+    # VLBA parallaxes.
+    _lmxb("MAXI J1820+070"): Distance(
+        "atri_2020", Value(2.96, 0.33), DistanceMethod.RADIO_PARALLAX
+    ),
+    _lmxb("PSR J1023+0038"): Distance(
+        "deller_2012", Value(1.368, 0.042, 0.039), DistanceMethod.RADIO_PARALLAX
+    ),
+    _lmxb("V* V404 Cyg"): Distance(
+        "miller_jones_2009", Value(2.39, 0.14), DistanceMethod.RADIO_PARALLAX
+    ),
+    _hmxb("Cyg X-1"): Distance(
+        "miller_jones_2021", Value(2.22, 0.18, 0.17), DistanceMethod.RADIO_PARALLAX
+    ),
+    _hmxb("Cyg X-3"): Distance(
+        "reid_2023", Value(9.67, 0.53, 0.48), DistanceMethod.RADIO_PARALLAX
+    ),
+    # Sco X-1: 0.36 ± 0.04 mas.
+    _lmxb("V* V818 Sco"): Distance(
+        "bradshaw_1999", Value(2.8, 0.3), DistanceMethod.RADIO_PARALLAX
+    ),
+    # GRS 1915+105: the kinematic distance from its radial velocity and proper
+    # motion. The statistical and systematic errors add in quadrature.
+    _lmxb("Granat 1915+105"): Distance("reid_2023", Value(9.4, 1.0)),
+    # H1743-322: the motions of its two X-ray jets.
+    _lmxb("NAME XTE J17464-3213"): Distance("steiner_2012", Value(8.5, 0.8)),
+    # GU Mus and V4641 Sgr: the donor's absolute V magnitude from its size in
+    # the model of the binary, against its dereddened V.
+    _lmxb("V* GU Mus"): Distance("wu_2016", Value(4.95, 0.69, 0.65)),
+    _lmxb("V* V4641 Sgr"): Distance("macdonald_2014", Value(6.2, 0.7)),
+    # KY TrA and V2293 Oph: the donor's absolute r magnitude from the orbital
+    # period, against its quiescent r.
+    _lmxb("V* KY TrA"): Distance("yanes_rizo_2024", Value(8.0, 0.9)),
+    _lmxb("V* V2293 Oph"): Distance("casares_2023", Value(6.9, 1.1)),
+    # GS 2000+25: the donor's K magnitude and size (Harlaftis et al. 1996), as
+    # the paper adopts it after its own extinction and column checks.
+    _lmxb("V* QZ Vul"): Distance("rodriguez_2020", Value(2.0, 0.6, 0.4)),
+}
+
+# A catalogue distance of another star, by the paper that shows it. The key is
+# the catalogue and the first name of its row.
+OTHER_STARS: dict[StarKey, str] = {
+    # The Gaia distance of a star that the radio position excludes.
+    (*BLACKCAT_CATALOGUE, "MAXI J1810-222"): "russell_2022",
+}
+
+# A binary whose Gaia DR3 counterpart in its catalogue is another star, by the
+# paper that shows it. The key is the binary's (`xray_binaries.XrayBinary.key`).
+OTHER_COUNTERPARTS: dict[StarKey, str] = {
+    # 4U 1820-30: the HST and radio position is 4.6″ from the star, 0.43″ from
+    # the centre of NGC 6624.
+    _lmxb("X Sgr X-4"): "tremou_2018",
+    # 47 Tuc W17: the counterpart is a blue NUV source. The star is the bright
+    # neighbour 0.62″ away.
+    _lmxb("GEN# +2.01040017"): "van_den_berg_2024",
 }

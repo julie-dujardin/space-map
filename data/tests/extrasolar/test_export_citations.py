@@ -13,6 +13,7 @@ from space_map_data.constants.stars import (
 )
 from space_map_data.export.extrasolar import citations
 from space_map_data.export.extrasolar.citations import cite
+from space_map_data.extrasolar.sources import distances
 
 ADS = citations.ADS_URL
 GAIA_DR4 = citations.GAIA_DR4_PAPER
@@ -39,16 +40,35 @@ class TestPapers:
         for inclination in compact_masses.INCLINATIONS.values():
             assert inclination.reference in compact_masses.REFERENCES
 
+    def test_every_x_ray_distance_cites_a_known_paper(self):
+        found = [d.reference for d in compact_masses.DISTANCES.values()]
+        others = [*compact_masses.OTHER_STARS.values()]
+        others += compact_masses.OTHER_COUNTERPARTS.values()
+        for reference in [*found, *others]:
+            assert reference in citations.PAPERS
+
     def test_every_disk_axis_cites_papers_of_its_table(self):
         for axis in disk_axes.AXES.values():
             assert axis.references
             assert set(axis.references) <= set(disk_axes.REFERENCES)
 
     def test_the_paper_tables_share_no_key(self):
-        tables = (literature, binaries, compact_masses, disk_axes, xray_ephemerides)
+        tables = (
+            literature,
+            binaries,
+            compact_masses,
+            disk_axes,
+            xray_ephemerides,
+            distances,
+        )
         for one, other in combinations(tables, 2):
             assert not set(one.REFERENCES) & set(other.REFERENCES)
         assert len(citations.PAPERS) == sum(len(t.REFERENCES) for t in tables)
+
+    def test_a_clouds_distance_cites_its_paper(self):
+        for cloud in distances.CLOUDS:
+            found = cite({"source": "magellanic-clouds", "reference": cloud.reference})
+            assert found["url"] == distances.REFERENCES[cloud.reference].url
 
     def test_an_x_ray_binary_orbit_cites_its_ephemeris(self):
         found = cite({"source": "fortin-lmxb", "reference": "torres_2019"})

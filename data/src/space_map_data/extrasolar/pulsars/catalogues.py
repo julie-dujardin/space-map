@@ -12,7 +12,9 @@
   (Yao, Manchester & Wang 2017) come from `scripts/gpps_ymw16_distances.py`,
   which runs pygedm in its own venv (YMW16_COMMAND) after each download of
   the page.
-- Published pulsar parallaxes (Chatterjee, Cornell), Parallaxes.txt.
+- Published pulsar parallaxes (Chatterjee, Cornell), Parallaxes.txt. A
+  value that the list copies wrong from its paper takes the paper's value
+  (LIST_ERRATA).
 - Globular clusters (Baumgardt), combined_table.txt: the distance and the
   tidal radius of each cluster.
 - Pulsars in globular clusters (Freire), GCpsr.txt: the J names.
@@ -90,8 +92,8 @@ def _number(text: str | None) -> float | None:
 class Magnetar:
     """A McGill magnetar. Position ICRS in deg with errors in arcsec, P in s,
     Ṗ, B in G, Ė in erg/s, age in yr, distance in kpc with its 1σ errors
-    (none for a guess), whether it is in a Magellanic Cloud, and whether it
-    pulses in radio."""
+    (none for a guess), the Magellanic Cloud that holds it (`LMC`, `SMC`,
+    None), and whether it pulses in radio."""
 
     name: str
     ra: float
@@ -109,7 +111,7 @@ class Magnetar:
     distance_plus: float | None
     distance_minus: float | None
     distance_reference: str | None
-    clouds: bool
+    cloud: str | None
     radio: bool
 
 
@@ -131,6 +133,7 @@ def read_magnetars(path: Path = MCGILL_FILE) -> list[Magnetar]:
             dec = sexagesimal(row["Decl"].strip().replace(" ", ":"))
             ra_error = _number(row["RA_Err"])
             guess = row["Dist_lim"].strip() == _GUESS
+            cloud = _CLOUDS.search(row["Assoc"])
             found.append(
                 Magnetar(
                     name=name,
@@ -152,7 +155,7 @@ def read_magnetars(path: Path = MCGILL_FILE) -> list[Magnetar]:
                     distance_plus=None if guess else _number(row["Dist_EUp"]),
                     distance_minus=None if guess else _number(row["Dist_EDn"]),
                     distance_reference=row["Ref_Dist"].strip() or None,
-                    clouds=bool(_CLOUDS.search(row["Assoc"])),
+                    cloud=cloud[1] if cloud else None,
                     radio=_RADIO in row["Bands"],
                 )
             )
@@ -246,9 +249,17 @@ class Parallax:
         return max(self.plus, self.minus)
 
 
+# The paper's 1σ error (mas) of a value of the list, keyed by the pulsar's J
+# name, the value's method, and the parallax and error that the list prints.
+# J1738+0333: Ding et al. 2023 (MNRAS 519, 4982), Table 6, give 0.589(46).
+LIST_ERRATA = {("J1738+0333", "VLBI (VLBA) + Timing", 0.589, 0.46): 0.046}
+
+
 def read_parallaxes(path: Path = PARALLAX_FILE) -> list[Parallax]:
-    """Each parallax of the list, with the names of its pulsar."""
+    """Each parallax of the list, with the names of its pulsar
+    (LIST_ERRATA corrected)."""
     found: list[Parallax] = []
+    corrected: list[str] = []
     names: tuple[str, ...] = ()
     fields: dict[str, str] = {}
 
@@ -256,14 +267,15 @@ def read_parallaxes(path: Path = PARALLAX_FILE) -> list[Parallax]:
         values = [_number(fields.get(key)) for key in ("PI", "eplus", "eminus")]
         parallax, plus, minus = values
         if parallax is not None and plus is not None and minus is not None:
+            method = fields.get("Method", "")
+            plus, minus = abs(plus), abs(minus)
+            key = (names[0] if names else "", method, parallax, max(plus, minus))
+            if (error := LIST_ERRATA.get(key)) is not None:
+                plus = minus = error
+                corrected.append(key[0])
             found.append(
                 Parallax(
-                    names,
-                    parallax,
-                    abs(plus),
-                    abs(minus),
-                    fields.get("Refname", ""),
-                    fields.get("Method", ""),
+                    names, parallax, plus, minus, fields.get("Refname", ""), method
                 )
             )
         fields.clear()
@@ -287,7 +299,9 @@ def read_parallaxes(path: Path = PARALLAX_FILE) -> list[Parallax]:
         else:
             fields[key] = value
     flush()
-    logger.info("Parallaxes: %d values", len(found))
+    logger.info(
+        "Parallaxes: %d values, %d errors corrected", len(found), len(corrected)
+    )
     return found
 
 

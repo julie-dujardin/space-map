@@ -148,50 +148,65 @@ def test_a_more_precise_measured_parallax_in_the_group_wins():
     assert found.by_parallax.nonzero()[0].tolist() == [1, 3, 5, 6, 7, 8]
 
 
-def test_an_x_ray_binary_distance_competes_on_its_error():
-    """With no margin and no method: 1% against a 5% parallax wins, 10%
-    against it does not, and neither does one with no error or with its
-    bounds the wrong way round."""
-    rows = [
-        # (parallax, error, distance, lower, upper)
-        (10.0, 0.5, 100.0, 99.0, 101.0),
-        (10.0, 0.5, 100.0, 90.0, 110.0),
-        (10.0, 0.5, 100.0, None, None),
-        (10.0, 0.5, 100.0, 101.0, 99.0),
-    ]
-    columns = list(zip(*rows, strict=True))
+def test_an_x_ray_binary_parallax_competes_and_its_cluster_outranks():
+    """A radio parallax competes with the 5% Gaia parallax on its relative
+    error, with no GAIA_MARGIN: 4% wins, 6% loses. The cluster's distance
+    wins, as its point is in the cluster. A paper's or a catalogue's distance
+    stays below a 5σ parallax, however precise."""
+    methods = ["parallax", "parallax", "independent", "cluster", None]
     found = placement(
         table(
-            astrometry_source=[GAIA] * 4,
-            parallax=columns[0],
-            parallax_error=columns[1],
-            distance=columns[2],
-            distance_lower=columns[3],
-            distance_upper=columns[4],
-            distance_source=["fortin-lmxb"] * 4,
+            astrometry_source=[GAIA] * 5,
+            parallax=[10.0] * 5,
+            parallax_error=[0.5] * 5,
+            distance=[100.0] * 5,
+            distance_lower=[96.0, 94.0, 99.9, 80.0, 99.9],
+            distance_upper=[104.0, 106.0, 100.1, 120.0, 100.1],
+            distance_source=["fortin-lmxb"] * 5,
+            distance_method=methods,
         )
     )
-    assert found.by_group.tolist() == [True, False, False, False]
-    assert found.by_parallax.tolist() == [False, True, True, True]
+    assert found.by_group.tolist() == [True, False, False, True, False]
+    assert found.by_parallax.tolist() == [False, True, True, False, True]
 
 
-def test_a_gaia_distance_of_an_x_ray_binary_stays_below_the_parallax():
-    """Fortin's Gaia distance comes from a prior: a 5σ parallax outranks it,
-    however precise, and it places a row with no 5σ parallax."""
+def test_a_pulsar_parallax_competes_with_no_margin():
+    """A pulsar's own parallax (4%) beats a 5% Gaia parallax. A catalogue's
+    copy of Gaia must be twice as precise. A pulsar's cluster stays below."""
     found = placement(
         table(
-            astrometry_source=[GAIA] * 2,
-            parallax=[10.0, 1.0],
-            parallax_error=[0.5, 0.5],
-            distance=[100.0, 1000.0],
-            distance_lower=[99.0, 990.0],
-            distance_upper=[101.0, 1010.0],
-            distance_source=["fortin-hmxb"] * 2,
-            distance_method=["geometric"] * 2,
+            astrometry_source=[GAIA] * 3,
+            parallax=[10.0] * 3,
+            parallax_error=[0.5] * 3,
+            distance=[100.0] * 3,
+            distance_lower=[96.0, 96.0, 99.0],
+            distance_upper=[104.0, 104.0, 101.0],
+            distance_source=["atnf-psrcat", "reyle-2021", "atnf-psrcat"],
+            distance_method=["parallax", "parallax", "cluster"],
         )
     )
-    assert found.by_parallax.tolist() == [True, False]
-    assert found.by_group.tolist() == [False, True]
+    assert found.by_group.tolist() == [True, False, False]
+
+
+def test_a_gaia_or_cloud_distance_of_an_x_ray_binary_stays_below_the_parallax():
+    """Fortin's Gaia distance comes from a prior, and a Cloud's distance from
+    its galaxy. A 5σ parallax outranks either, however precise, and either
+    places a row with no 5σ parallax."""
+    for method in ("geometric", "galaxy"):
+        found = placement(
+            table(
+                astrometry_source=[GAIA] * 2,
+                parallax=[10.0, 1.0],
+                parallax_error=[0.5, 0.5],
+                distance=[100.0, 1000.0],
+                distance_lower=[99.0, 990.0],
+                distance_upper=[101.0, 1010.0],
+                distance_source=["watchdog"] * 2,
+                distance_method=[method] * 2,
+            )
+        )
+        assert found.by_parallax.tolist() == [True, False]
+        assert found.by_group.tolist() == [False, True]
 
 
 def test_an_x_ray_binary_distance_places_a_flagged_star():

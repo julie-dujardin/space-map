@@ -189,6 +189,11 @@ DICTIONARY = frozenset(
             for f in citations.CITATION
             if f.name != "reference"
         ),
+        *(
+            f"distance_reference.{f.name}"
+            for f in citations.CITATION
+            if f.name != "reference"
+        ),
     }
 )
 # Columns that the export computes, after the columns of the table.

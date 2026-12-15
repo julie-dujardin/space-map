@@ -57,6 +57,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.constants.stars.literature import Reference
 from space_map_data.download.cds import README, byte_by_byte, read_fixed_width
 from space_map_data.download.providers.stars import cds as cds_stars
 from space_map_data.download.providers.stars import gaia_bulk, ultracoolsheet
@@ -140,13 +141,52 @@ class Cloud:
     # pc.
     distance: float
     error: float
+    # The key of the paper of the distance in REFERENCES.
+    reference: str
 
 
 # The SMC first: the field of the LMC holds it.
 CLOUDS = (
-    Cloud("SMC", 12.80, -73.15, 11.0, (0.7321, -1.2256), (0.3728, 0.2992), 62_440, 936),
-    Cloud("LMC", 81.28, -69.78, 20.0, (1.7608, 0.3038), (0.4472, 0.6375), 49_590, 547),
+    Cloud(
+        "SMC",
+        12.80,
+        -73.15,
+        11.0,
+        (0.7321, -1.2256),
+        (0.3728, 0.2992),
+        62_440,
+        936,
+        "graczyk_2020",
+    ),
+    Cloud(
+        "LMC",
+        81.28,
+        -69.78,
+        20.0,
+        (1.7608, 0.3038),
+        (0.4472, 0.6375),
+        49_590,
+        547,
+        "pietrzynski_2019",
+    ),
 )
+REFERENCES: dict[str, Reference] = {
+    "graczyk_2020": Reference(
+        "Graczyk et al. 2020",
+        "A distance determination to the Small Magellanic Cloud with an accuracy"
+        " of better than 2 percent based on late-type eclipsing binary stars"
+        " (ApJ 904, 13)",
+        "https://doi.org/10.3847/1538-4357/abbb2b",
+    ),
+    "pietrzynski_2019": Reference(
+        "Pietrzyński et al. 2019",
+        "A distance to the Large Magellanic Cloud that is precise to one per cent"
+        " (Nature 567, 200)",
+        "https://doi.org/10.1038/s41586-019-0999-4",
+    ),
+}
+# The `distance_method` of a member of a Cloud at the Cloud's distance.
+GALAXY = "galaxy"
 MAX_G = 20.5
 # χ² of the 99% region for two degrees of freedom.
 MAX_PM_CHI2 = 9.21
@@ -573,7 +613,7 @@ def magellanic_rows(named: pa.Table) -> pa.Table:
         distance,
         distance - error,
         distance + error,
-        ["galaxy"] * at.size,
+        [GALAXY] * at.size,
     )
 
 

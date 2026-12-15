@@ -2199,7 +2199,11 @@ PULSAR_TIMING = TableDef(
 #   `reference`. `compact_mass` is in solar masses, with its 1σ bounds or a
 #   range (no value), from a paper or Fortin, whose reference code
 #   `compact_mass_reference` keeps.
-# - `distance_catalogue` names the catalogue of the catalogue distance.
+# - `distance_catalogue` names the catalogue of the catalogue distance:
+#   `literature` for a paper's (`constants.stars.compact_masses.DISTANCES`).
+#   `distance_reference` is that catalogue and its reference: the paper's
+#   key, Fortin's bibcode or the key of the paper of a Magellanic Cloud's
+#   distance.
 #   `gaia_association` is Fortin's flag of how the Gaia counterpart was
 #   found: 0 a secure position, 1 a Swift position, 2 a historical one.
 OUTBURST = pa.struct(
@@ -2247,6 +2251,7 @@ X_RAY_BINARY = TableDef(
                     "compact_mass_reference",
                     "distance_catalogue",
                 ),
+                pa.field("distance_reference", REFERENCE),
                 pa.field("gaia_association", pa.int8()),
                 *_bounded("inclination"),
                 *_fields(pa.string(), "inclination_source", "inclination_reference"),

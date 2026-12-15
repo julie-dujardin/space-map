@@ -74,6 +74,8 @@ LMC, SMC, FORNAX, M31 = (
     (lvdb.SOURCE.catalogue, lvdb.SOURCE.release, key)
     for key in ("lmc", "smc", "fornax_1", "m_031")
 )
+# The galaxy of each Magellanic Cloud of `sources.distances.CLOUDS`, by name.
+CLOUD_HOSTS = {"LMC": LMC, "SMC": SMC}
 # deg. The smallest match radius of a cluster of the Magellanic Clouds, and of
 # a cluster of any other galaxy (`min_radius`). Two catalogues of the Clouds
 # put 95% of the clusters that they share by name within 0.4′; the median
@@ -82,6 +84,15 @@ LMC, SMC, FORNAX, M31 = (
 # of NGC 205.
 CLOUDS_MIN_RADIUS = 0.5 / 60
 GALAXY_MIN_RADIUS = 0.1 / 60
+
+
+def cloud_links(
+    child: tuple[str, str], ids: Sequence[str], clouds: Sequence[str]
+) -> pa.Table:
+    """PARENTS rows from the catalogue ids of `child` to the galaxy of each
+    one's Cloud, a name of CLOUD_HOSTS."""
+    # Both hosts are LVDB keys.
+    return parent_links(child, ids, LMC[:2], [CLOUD_HOSTS[c][2] for c in clouds])
 
 
 def source(name: str, catalogue: str, release: str) -> Source:

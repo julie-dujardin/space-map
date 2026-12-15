@@ -15,6 +15,7 @@ from space_map_data.extrasolar.engine import IngestResult, IngestRun, Source
 from space_map_data.extrasolar.exoplanets import catalogues
 from space_map_data.extrasolar.match import PositionMatcher
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.sources import xray_binaries
 from space_map_data.extrasolar.tables import CROSS_ID, METADATA, ColumnGroup, TableDef
 
 GAIA = Source("gaia", "gaia", "dr3", home=1, kind="star")
@@ -157,6 +158,12 @@ def _no_sky_cultures(monkeypatch, tmp_path):
 def _no_planet_maps(monkeypatch, tmp_path):
     """An export reads no texture bundles unless a test gives some."""
     monkeypatch.setattr(build, "TEXTURES_ROOT", tmp_path / "no-textures")
+
+
+@pytest.fixture(autouse=True)
+def _no_cluster_parallaxes(monkeypatch):
+    """The X-ray binaries read no cluster parallaxes unless a test gives some."""
+    monkeypatch.setattr(xray_binaries, "mean_parallaxes", dict)
 
 
 @pytest.fixture(autouse=True)

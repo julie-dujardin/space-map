@@ -8,7 +8,13 @@ A row takes its distance from the first of these that it has:
    noise than the system is wide, so the system outranks the star's own
    parallax, but not a paper;
 3. a 5σ parallax, unless the row is flagged, or its distance group is a
-   measured parallax or an X-ray binary's distance that is more precise;
+   more precise measured parallax, or the distance of an X-ray binary's
+   globular cluster. A pulsar's or an X-ray binary's own parallax (VLBI,
+   timing) is the same kind of measurement as this one: the smaller relative
+   error wins. An X-ray binary has its cluster's distance only when the
+   cluster has a mean parallax and the point's parallax agrees with it
+   (`sources.xray_binaries.keep_cluster_members`). Its other distances
+   (a paper's, the catalogues', its Cloud's) come after this parallax;
 4. the distance group;
 5. for a planet host, the distance of its exoplanet catalogue;
 6. a 5σ parallax of a flagged row.
@@ -34,13 +40,17 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.extrasolar.pulsars.distance import CLUSTER
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources.distances import SIMBAD_PARALLAX
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, dr4_quality
 from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC
 from space_map_data.extrasolar.sources.literature import LITERATURE
 from space_map_data.extrasolar.tables import (
+    ATNF_PSRCAT,
     BINARY_ORBIT,
+    FAST_GPPS,
+    MCGILL_MAGNETARS,
     POINT_SOURCE,
     PULSAR_TIMING,
     STAR_SYSTEMS,
@@ -55,6 +65,9 @@ MEASURED_PARALLAX = "parallax"
 GEOMETRIC = "geometric"
 # How many times more precise than a Gaia parallax a group must be to win.
 GAIA_MARGIN = 2.0
+# The catalogues of the compact objects. Their parallaxes are their objects'
+# own, so GAIA_MARGIN does not apply to them.
+COMPACT_SOURCES = (ATNF_PSRCAT, MCGILL_MAGNETARS, FAST_GPPS, *X_RAY_BINARIES)
 # The Point source columns that `placement` reads.
 COLUMNS = (
     "parallax",
@@ -147,16 +160,16 @@ def placement(table: pa.Table) -> Placement:
     # A more precise measured parallax of the same star wins (α Cen B:
     # Hipparcos 2007 ±3%, the 10 pc sample ±0.2%). The distance catalogues
     # copy Gaia's parallax with its error rounded down, so against Gaia
-    # astrometry the group must be twice as precise. SIMBAD's parallax on a
+    # astrometry their group must be twice as precise. SIMBAD's parallax on a
     # row with its own is Gaia DR2's, with errors too small. A distance from a
-    # prior or from a group of stars stays below the star's own parallax. An
-    # X-ray binary's catalogue distance competes with the parallax on its
-    # stated error alone, unless it comes from a prior.
-    # Point source's single-star values decide, as for the 5σ test.
+    # prior or from a group of stars stays below the star's own parallax,
+    # except an X-ray binary's cluster. Point source's single-star values
+    # decide, as for the 5σ test.
     methods = table["distance_method"].to_numpy(zero_copy_only=False)
     distance = _floats(table, "distance")
     spread = _floats(table, "distance_upper") - _floats(table, "distance_lower")
-    margin = np.where(astrometry == GAIA_DR4.name, GAIA_MARGIN, 1.0)
+    compact = np.isin(sources, COMPACT_SOURCES)
+    margin = np.where((astrometry == GAIA_DR4.name) & ~compact, GAIA_MARGIN, 1.0)
     with np.errstate(divide="ignore", invalid="ignore"):
         error = spread / (2 * distance)
         parallax = (
@@ -164,15 +177,8 @@ def placement(table: pa.Table) -> Placement:
             & (sources != SIMBAD_PARALLAX.name)
             & (margin * error < 1 / snr)
         )
-        better = group & (
-            parallax
-            | (
-                np.isin(sources, X_RAY_BINARIES)
-                & (methods != GEOMETRIC)
-                & (error > 0)
-                & (error < 1 / snr)
-            )
-        )
+        member = np.isin(sources, X_RAY_BINARIES) & (methods == CLUSTER)
+        better = group & (parallax | member)
     by_parallax = positioned & ~flagged & ~chosen & ~better
     by_group = (seen | chosen) & ~by_parallax & group
     by_catalogue = ~by_parallax & ~by_group & (_floats(table, "host_distance") > 0)

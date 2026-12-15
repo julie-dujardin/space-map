@@ -66,7 +66,11 @@ from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.pulsars.binaries import binary_pulsars
-from space_map_data.extrasolar.pulsars.ingest import Catalogues, add_pulsars
+from space_map_data.extrasolar.pulsars.ingest import (
+    Catalogues,
+    add_pulsars,
+    cloud_parents,
+)
 from space_map_data.extrasolar.registry import Registry, RegistryError
 from space_map_data.extrasolar.sources import (
     apogee,
@@ -401,11 +405,16 @@ def ingest(
         # A counterpart is a star of the run, which a partial ingest keeps
         # only in its ranges.
         staged = set(simbad_rows["catalogue_id"].to_pylist())
+        staged_positions = {
+            oid: at for oid, at in simbad_positions.items() if oid in staged
+        }
         binaries = xray_binaries.simbad_counterparts(
             binaries,
             simbad_list,
-            {oid: at for oid, at in simbad_positions.items() if oid in staged},
+            staged_positions,
+            lambda ids: reader.positioned(ids) & ~reader.flagged(ids),
         )
+        binaries = xray_binaries.cluster_counterparts(run, binaries, staged_positions)
         # The systems read the rows of the passes so far, and the catalogue
         # distances of `binaries`, whose passes come after them.
         inputs, index = read_inputs(
@@ -427,7 +436,13 @@ def ingest(
             rows = xray_binaries.engine_rows(binaries, source.name, held)
             run.add(source, [rows], complete)
         run.add(galaxies.GALAXY_LIST, [galaxies.engine_rows()], complete)
-        galaxy_ingest.add_passes(run, complete, galaxy_inputs, found)
+        galaxy_ingest.add_passes(
+            run,
+            complete,
+            galaxy_inputs,
+            found,
+            [*cloud_parents(pulsars), *xray_binaries.cloud_parents(binaries)],
+        )
         hosts = [] if inputs.planets is None else inputs.planets["host"].to_pylist()
         hosted = [at for at, host in enumerate(hosts) if host]
         del inputs, index

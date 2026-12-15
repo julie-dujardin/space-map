@@ -15,7 +15,10 @@ import pytest
 from space_map_data.constants.stars import compact_masses, xray_ephemerides
 from space_map_data.constants.stars.binaries import Value
 from space_map_data.constants.stars.compact_masses import (
+    BLACKCAT_CATALOGUE,
     LMXB_CATALOGUE,
+    Distance,
+    DistanceMethod,
     Inclination,
     Measurement,
     Method,
@@ -29,6 +32,7 @@ from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.placement import GEOMETRIC, placement, star_distance
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import xray_binaries as xrb
+from space_map_data.extrasolar.sources.distances import CLOUDS, GALAXY
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.simbad import SimbadList, SimbadObject
 from space_map_data.extrasolar.systems import assemble, drawn, elements
@@ -92,6 +96,17 @@ def blackcat(dynamical: bool | None, **values) -> dict:
         "reddening": None,
         "inclination": None,
     } | values
+
+
+def first(source: str, row: dict, w=None, b=None, paper=None) -> xrb.Sourced | None:
+    """The best distance of `xrb._distances`."""
+    return next(iter(xrb._distances(source, row, w, b, paper)), None)
+
+
+def best(source: str, row: dict, w=None, b=None, paper=None) -> tuple:
+    """The best distance and its catalogue."""
+    found = first(source, row, w, b, paper)
+    return (None, None) if found is None else (found.distance, found.catalogue)
 
 
 def judged(row: dict, w=None, b=None, papers=()) -> tuple[str, str | None]:
@@ -198,18 +213,20 @@ class TestCompactObject:
 class TestCatalogueValues:
     """The catalogue distance, the compact mass and the joins."""
 
-    def test_the_smallest_relative_error_wins(self):
+    def test_the_preferred_catalogue_wins_over_a_smaller_error(self):
         row = fortin(Other_Distance=8.0, Other_Distance_err=2.0, Other_Distance_flag=0)
-        found, catalogue = xrb._distance(
-            FORTIN_LMXB, row, watchdog("A", distance=xrb.Quoted(2.0, 0.2, 0.2)), None
-        )
-        assert catalogue == "watchdog"
+        precise = watchdog("A", distance=xrb.Quoted(2.0, 0.2, 0.2))
+        found, catalogue = best(FORTIN_LMXB, row, precise, None)
+        assert catalogue == FORTIN_LMXB
         assert found is not None and found.method is None
-        assert found.columns == pytest.approx((2000.0, 1800.0, 2200.0))
+        assert found.columns == pytest.approx((8000.0, 6000.0, 10000.0))
+        newest = blackcat(False, distance=xrb.Quoted(5.0, 2.5, 2.5))
+        found, catalogue = best(FORTIN_LMXB, row, precise, newest)
+        assert catalogue == "blackcat"
 
     def test_an_assumed_distance_is_left_out(self):
         row = fortin(Other_Distance=8.0, Other_Distance_err=2.0, Other_Distance_flag=2)
-        assert xrb._distance(FORTIN_LMXB, row, None, None) == (None, None)
+        assert best(FORTIN_LMXB, row, None, None) == (None, None)
 
     @pytest.mark.parametrize("error", [-1.0, -99.0, 0.0, None])
     def test_a_distance_with_no_error_is_an_estimate_with_no_bounds(self, error):
@@ -218,13 +235,13 @@ class TestCatalogueValues:
         row = fortin(
             Other_Distance=8.0, Other_Distance_err=error, Other_Distance_flag=0
         )
-        found, catalogue = xrb._distance(FORTIN_LMXB, row, None, None)
+        found, catalogue = best(FORTIN_LMXB, row, None, None)
         assert (found, catalogue) == (
             xrb.Quoted(8.0, None, None, xrb.ESTIMATE),
             FORTIN_LMXB,
         )
         assert found is not None and found.columns == (8000.0, None, None)
-        found, catalogue = xrb._distance(
+        found, catalogue = best(
             FORTIN_LMXB, row, watchdog("A", distance=xrb.Quoted(2.0, 1.5, 1.5)), None
         )
         assert catalogue == "watchdog"
@@ -234,9 +251,9 @@ class TestCatalogueValues:
     def test_an_approximate_value_comes_after_a_measure(self):
         approximate = blackcat(False, distance=xrb._quoted(6.0, 0.1, 0.1, True))
         measured = watchdog("A", distance=xrb.Quoted(3.0, 2.0, 2.0))
-        found, catalogue = xrb._distance(FORTIN_LMXB, fortin(), measured, approximate)
+        found, catalogue = best(FORTIN_LMXB, fortin(), measured, approximate)
         assert catalogue == "watchdog"
-        found, catalogue = xrb._distance(FORTIN_LMXB, fortin(), None, approximate)
+        found, catalogue = best(FORTIN_LMXB, fortin(), None, approximate)
         assert catalogue == "blackcat"
         assert found == xrb.Quoted(6.0, 0.1, 0.1, xrb.ESTIMATE)
 
@@ -246,18 +263,112 @@ class TestCatalogueValues:
         `Distance` are in pc, the lower error negative. They count only for a
         row that names its Gaia star."""
         values = {name: 3401.0, f"{name}_err_lo": -171.0, f"{name}_err_up": 186.0}
-        found, catalogue = xrb._distance(
-            FORTIN_HMXB, fortin(Gaia_ID=5, **values), None, None
-        )
+        found, catalogue = best(FORTIN_HMXB, fortin(Gaia_ID=5, **values), None, None)
         assert catalogue == FORTIN_HMXB
         assert found is not None and found.method == GEOMETRIC
         assert found.columns == pytest.approx((3401.0, 3230.0, 3587.0))
         estimate = watchdog("A", distance=xrb._quoted(8.0, None, None))
-        _, catalogue = xrb._distance(
-            FORTIN_HMXB, fortin(Gaia_ID=5, **values), estimate, None
-        )
+        _, catalogue = best(FORTIN_HMXB, fortin(Gaia_ID=5, **values), estimate, None)
         assert catalogue == "watchdog"
-        assert xrb._distance(FORTIN_HMXB, fortin(**values), None, None) == (None, None)
+        assert best(FORTIN_HMXB, fortin(**values), None, None) == (None, None)
+
+    def test_a_papers_distance_replaces_the_catalogues(self):
+        """It keeps its method and names its paper. A radio parallax is
+        `parallax`."""
+        row = fortin(Other_Distance=8.0, Other_Distance_err=0.1)
+        paper = Distance("p", Value(2.0, 0.3, 0.2), DistanceMethod.RADIO_PARALLAX)
+        found = first(FORTIN_LMXB, row, None, None, paper)
+        assert found == xrb.Sourced(
+            xrb.Quoted(2.0, 0.2, 0.3, "parallax"), "literature", "p"
+        )
+        found = first(FORTIN_LMXB, row, None, None, Distance("q", Value(3.0)))
+        assert found is not None and found.distance.method == "independent"
+        assert found.distance.columns == (3000.0, None, None)
+
+    def test_fortins_reference_and_its_cluster_distance(self):
+        """Fortin's other distance names its paper. One from a catalogue of
+        clusters is `cluster` and comes before a measure."""
+        row = fortin(
+            Other_Distance=4.521, Other_Distance_err=0.031, Other_Distance_ref="R"
+        )
+        found = first(FORTIN_LMXB, row, None, None, None)
+        assert found is not None and (found.distance.method, found.reference) == (
+            None,
+            "R",
+        )
+        row["Other_Distance_ref"] = "2021MNRAS.505.5957B"
+        newest = blackcat(False, distance=xrb.Quoted(5.0, 0.1, 0.1))
+        found = next(iter(xrb._distances(FORTIN_LMXB, row, None, newest, None, True)))
+        assert found.distance.method == "cluster"
+        assert found.catalogue == FORTIN_LMXB
+
+    def test_a_cluster_with_no_mean_parallax_gives_a_measure(self):
+        """The point's parallax cannot test the membership, so the cluster's
+        distance does not outrank it."""
+        row = fortin(
+            Other_Distance=2.809,
+            Other_Distance_err=0.003,
+            Other_Distance_ref="2020A&A...633A..99C",
+        )
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[row], hmxb=[], watchdog=[], blackcat=[], parallaxes={}
+        ).rows
+        assert (found.distance_method, found.cluster_parallax) == (None, None)
+
+    def test_another_stars_distance_is_left_out(self, monkeypatch):
+        key = (*BLACKCAT_CATALOGUE, "B")
+        monkeypatch.setitem(compact_masses.OTHER_STARS, key, "p")
+        row = fortin(Other_Distance=6.0)
+        near = blackcat(False, distance=xrb.Quoted(0.73, 0.03, 0.03))
+        found, catalogue = best(FORTIN_LMXB, row, None, near)
+        assert (found, catalogue) == (xrb._quoted(6.0, None, None), FORTIN_LMXB)
+
+    def test_another_stars_counterpart_is_left_out(self, monkeypatch):
+        """The binary is no point of the star, and keeps the cluster's
+        distance and the cluster's parallax, but not the star's distance."""
+        monkeypatch.setitem(
+            compact_masses.OTHER_COUNTERPARTS, (*LMXB_CATALOGUE, "X"), "p"
+        )
+        row = fortin(
+            Gaia_ID=5,
+            Gaia_flag=2,
+            Gaia_Distance=1600.0,
+            Other_Distance=8.0,
+            Other_Distance_err=0.1,
+            Other_Distance_ref="2021MNRAS.505.5957B",
+            Globular_cluster="NGC  1",
+        )
+        (found,) = xrb.read_xray_binaries(
+            lmxb=[row],
+            hmxb=[],
+            watchdog=[],
+            blackcat=[],
+            parallaxes={"ngc 1": (0.13, 0.01)},
+        ).rows
+        assert (found.gaia, found.facts["gaia_association"]) == (0, None)
+        assert found.distance is not None
+        assert (found.distance_method, found.distance[0]) == ("cluster", 8000.0)
+        assert found.cluster_parallax == (0.13, 0.01)
+        assert found.field_distance is None
+        assert found.other_star == 5
+
+    def test_another_stars_simbad_object_is_left_out(self, monkeypatch):
+        """47 Tuc W17: the SIMBAD object of the star that the paper excludes
+        is 0.62″ away. It is no point of the binary."""
+        monkeypatch.setitem(
+            compact_masses.OTHER_COUNTERPARTS, (*LMXB_CATALOGUE, "X"), "p"
+        )
+        found = xrb.read_xray_binaries(
+            lmxb=[fortin(Gaia_ID=5)], hmxb=[], watchdog=[], blackcat=[]
+        )
+        dec = 20.0 + 0.62 / 3600
+        positions = {"7": (10.0, dec)}
+        for gaia, oid in (("5", 0), ("6", 7)):
+            stars = simbad_list((7, "Star", 10.0, dec, gaia))
+            (item,) = xrb.simbad_counterparts(
+                found, stars, positions, unpositioned
+            ).rows
+            assert item.simbad == oid
 
     def test_the_online_cells(self):
         """Lines and slashes part alternatives. A "~" makes an estimate. A
@@ -604,12 +715,15 @@ class TestDesignation:
 
 
 class TestLoneBlackHoles:
-    """A Galactic black hole of WATCHDOG or BlackCAT that joins no Fortin row
-    is a binary of its own catalogue; a Magellanic one waits for galaxies."""
+    """A black hole of WATCHDOG or BlackCAT that joins no Fortin row is a
+    binary of its own catalogue. One in a Magellanic Cloud is at the Cloud's
+    distance, under the Cloud's galaxy."""
 
     @staticmethod
-    def found() -> xrb.XrayBinaries:
-        return xrb.read_xray_binaries(
+    def found(*objects) -> xrb.XrayBinaries:
+        """The binaries after `simbad_counterparts` with the SIMBAD `objects`,
+        each a Gaia star with a 5σ DR4 parallax."""
+        found = xrb.read_xray_binaries(
             lmxb=[fortin()],
             hmxb=[],
             watchdog=[
@@ -624,31 +738,89 @@ class TestLoneBlackHoles:
                 blackcat(False, names=["Cen X-2"], ra=210.12, dec=-64.79, year=1966),
             ],
         )  # fmt: skip # one object per line
+        positions = {str(oid): (ra, dec) for oid, _, ra, dec, _ in objects}
+        return xrb.simbad_counterparts(
+            found, simbad_list(*objects), positions, lambda ids: np.ones(len(ids), bool)
+        )
 
-    def test_the_galactic_ones_have_a_row(self):
+    def test_each_has_a_row(self):
         found = self.found()
         rows = [item for item in found.rows if item.source != FORTIN_LMXB]
-        assert [(r.source, r.main_id) for r in rows] == [
-            ("watchdog", "IGR J18175-1530"),
-            ("blackcat", "Cen X-2"),
+        assert [(r.source, r.main_id, r.cloud) for r in rows] == [
+            ("watchdog", "IGR J18175-1530", None),
+            ("watchdog", "4U 0538-641", "LMC"),
+            ("blackcat", "Cen X-2", None),
         ]
-        assert [r.compact.kind for r in rows] == ["black hole"] * 2
+        assert [r.compact.kind for r in rows] == ["black hole"] * 3
         assert rows[0].facts["kind"] is None
         assert rows[0].facts["variability"] == "transient"
-        assert rows[1].facts["discovery_year"] == 1966
+        assert rows[2].facts["discovery_year"] == 1966
         assert not rows[0].point
         assert rows[0].claim == ("star-system", "watchdog", "IGR J18175-1530")
-        assert (
-            found.counts["watchdog: black holes in a Magellanic Cloud, left out"] == 1
+        assert found.counts["watchdog: black holes in the LMC"] == 1
+        assert found.counts["blackcat: black holes on no Fortin binary"] == 1
+
+    def test_a_5_sigma_parallax_is_galactic(self):
+        """The Gaia star of a binary in the LMC's field has a 5σ parallax."""
+        found = self.found((5, "X LMC X-3", 84.73, -64.08, "123"))
+        (item,) = [item for item in found.rows if item.main_id == "4U 0538-641"]
+        assert (item.simbad, item.cloud, item.distance_method) == (5, None, None)
+        assert item.facts["distance_catalogue"] == "watchdog"
+        assert xrb.cloud_parents(found) == []
+
+    def test_one_in_a_cloud(self):
+        (lmc_x3,) = [item for item in self.found().rows if item.cloud]
+        # WATCHDOG gives an older LMC distance, which the Cloud's replaces.
+        lmc = CLOUDS[1]
+        assert lmc_x3.distance == (
+            lmc.distance,
+            lmc.distance - lmc.error,
+            lmc.distance + lmc.error,
         )
-        assert found.counts["blackcat: Galactic black holes on no Fortin binary"] == 1
+        assert lmc_x3.distance_method == GALAXY
+        assert lmc_x3.facts["distance_catalogue"] == "magellanic-clouds"
+        # Orosz et al. 2014's dynamical mass.
+        assert (lmc_x3.compact.status, lmc_x3.compact_mass) == ("confirmed", 6.98)
+        assert lmc_x3.facts["inclination"] == 69.24
+        (parents,) = xrb.cloud_parents(self.found())
+        assert parents.links.to_pylist() == [
+            {
+                "child": {
+                    "catalogue": "watchdog",
+                    "release": "2016",
+                    "catalogue_id": "4U 0538-641",
+                },
+                "parent": {
+                    "catalogue": "lvdb",
+                    "release": "key",
+                    "catalogue_id": "lmc",
+                },
+            }
+        ]
+
+    def test_a_distance_nearer_than_the_cloud_is_galactic(self):
+        found = xrb.read_xray_binaries(
+            lmxb=[],
+            hmxb=[],
+            watchdog=[
+                watchdog(
+                    "B", names=["W"], ra=84.73, dec=-64.08,
+                    distance=xrb.Quoted(8.0, 1.0, 1.0),
+                ),
+            ],
+            blackcat=[],
+        )  # fmt: skip # one object per line
+        found = xrb.simbad_counterparts(found, simbad_list(), {}, unpositioned)
+        (item,) = found.rows
+        assert item.cloud is None
+        assert xrb.cloud_parents(found) == []
 
     def test_a_root_of_its_own(self):
         rows = [item for item in self.found().rows if item.source == "watchdog"]
         systems = build(
             Inputs(xray={item.main_id: item for item in rows}), FakeResolver({}, [])
         )
-        (root,) = systems.nodes.to_pylist()
+        root, lmc_x3 = systems.nodes.to_pylist()
         assert root["catalogue_ids"] == [
             {
                 "catalogue": "watchdog",
@@ -657,6 +829,11 @@ class TestLoneBlackHoles:
             }
         ]
         assert root["sources"] == ["watchdog"]
+        assert (lmc_x3["distance"], lmc_x3["distance_method"]) == (
+            CLOUDS[1].distance,
+            GALAXY,
+        )
+        assert lmc_x3["distance_sources"] == ["magellanic-clouds"]
 
     def test_the_rows(self):
         (row,) = xrb.engine_rows(self.found(), "blackcat", frozenset()).to_pylist()
@@ -668,6 +845,11 @@ class TestLoneBlackHoles:
                 "catalogue_id": "Cen X-2",
             }
         ]
+
+
+def unpositioned(ids: np.ndarray) -> np.ndarray:
+    """No positionable DR4 row claims any Gaia DR3 id."""
+    return np.zeros(len(ids), bool)
 
 
 def simbad_list(*objects: tuple[int, str, float, float, str | None]) -> SimbadList:
@@ -685,20 +867,60 @@ def simbad_list(*objects: tuple[int, str, float, float, str | None]) -> SimbadLi
 
 
 class TestSimbad:
-    """A binary that Gaia does not see is the SIMBAD row of its Main_ID, else
-    the one SIMBAD row within 1″: that object is the binary, with its ID."""
+    """A binary that Gaia does not see is the SIMBAD row of its Main_ID or an
+    alias, else the one SIMBAD row within 1″: that object is the binary, with
+    its ID."""
 
     @staticmethod
     def found(*objects, rows=None) -> xrb.XrayBinaries:
         stars = simbad_list(*objects)
         positions = {str(oid): (ra, dec) for oid, _, ra, dec, _ in objects if oid != 99}
-        return xrb.simbad_counterparts(binaries(), stars, rows or positions)
+        return xrb.simbad_counterparts(
+            binaries(), stars, rows or positions, unpositioned
+        )
 
     def test_by_main_id(self):
         far = (5, "MAXI   J1305-704", 50.0, 50.0, None)
         found = self.found(far)
         assert [item.simbad for item in found.rows] == [0, 0, 5]
-        assert found.counts[f"{FORTIN_LMXB}: SIMBAD objects, by Main_ID"] == 1
+        assert found.counts[f"{FORTIN_LMXB}: SIMBAD objects, by name"] == 1
+
+    def test_by_an_alias_of_a_black_hole_that_fortin_lacks(self):
+        """SIMBAD's LMC X-3 lies 2.2″ from WATCHDOG's 4U 0538-641."""
+        arcsec = 1 / 3600
+        found = xrb.read_xray_binaries(
+            lmxb=[],
+            hmxb=[],
+            watchdog=[
+                watchdog("A", names=["4U 0538-641", "LMC X-3"], ra=84.73, dec=-64.08)
+            ],
+            blackcat=[],
+        )
+        assert found.rows[0].aliases == ("LMC X-3",)
+        stars = simbad_list((5, "X LMC X-3", 84.73, -64.08 + 2.2 * arcsec, None))
+        positions = {"5": (84.73, -64.08 + 2.2 * arcsec)}
+        (item,) = xrb.simbad_counterparts(found, stars, positions, unpositioned).rows
+        assert (item.simbad, item.cloud) == (5, "LMC")
+        far = {"5": (84.73, -64.08 + 31 * arcsec)}
+        assert (
+            xrb.simbad_counterparts(found, stars, far, unpositioned).rows[0].simbad == 0
+        )
+
+    def test_a_name_that_another_binary_took_tries_the_next(self):
+        found = xrb.read_xray_binaries(
+            lmxb=[],
+            hmxb=[],
+            watchdog=[
+                watchdog("A", names=["X-1"], ra=10.0, dec=20.0),
+                watchdog("A", names=["X-9", "X-1", "X-2"], ra=10.0, dec=20.0),
+                watchdog("A", names=["X-3", "X-2"], ra=10.0, dec=20.0),
+            ],
+            blackcat=[],
+        )
+        stars = simbad_list((5, "X-1", 10.0, 20.0, None), (6, "X-2", 10.0, 20.0, None))
+        positions = {"5": (10.0, 20.0), "6": (10.0, 20.0)}
+        found = xrb.simbad_counterparts(found, stars, positions, unpositioned)
+        assert [item.simbad for item in found.rows] == [5, 6, 0]
 
     def test_by_position_when_one_row_is_there(self):
         arcsec = 1 / 3600
@@ -718,14 +940,17 @@ class TestSimbad:
         arcsec = 1 / 3600
         stars = simbad_list((5, "2E 3938", 10.0, 20.0 + 1.9 * arcsec, None))
         positions = {"5": (10.0, 20.0 + 1.9 * arcsec)}
-        found = xrb.simbad_counterparts(binaries(), stars, positions)
+        found = xrb.simbad_counterparts(binaries(), stars, positions, unpositioned)
         assert found.rows[2].simbad == 0
         stars.objects[5].row = {"coo_err_maj": "5000.0"}
-        found = xrb.simbad_counterparts(binaries(), stars, positions)
+        found = xrb.simbad_counterparts(binaries(), stars, positions, unpositioned)
         assert found.rows[2].simbad == 5
         stars.objects[5].row = {"coo_err_maj": "600000.0"}
         far = {"5": (10.0, 20.0 + 31 * arcsec)}
-        assert xrb.simbad_counterparts(binaries(), stars, far).rows[2].simbad == 0
+        assert (
+            xrb.simbad_counterparts(binaries(), stars, far, unpositioned).rows[2].simbad
+            == 0
+        )
 
     def test_only_a_row_of_the_run_and_not_a_seen_binarys_star(self):
         """The Gaia-seen GRO J0422+32's star is no other binary's."""
@@ -808,6 +1033,33 @@ class TestCounterparts:
         (dropped,) = xrb.keep_counterparts(one, {0: near((12, 0.2))}).rows
         assert (dropped.distance, dropped.distance_method) == (None, None)
         assert dropped.facts["distance_catalogue"] is None
+
+    def test_a_dropped_star_leaves_no_field_distance(self):
+        """A point that is no member of its cluster then has no distance of
+        that star to fall back on."""
+        row = fortin(
+            Main_ID="A",
+            Gaia_ID=11,
+            Gaia_Distance=1600.0,
+            Other_Distance=8.0,
+            Other_Distance_err=0.1,
+            Other_Distance_ref="2021MNRAS.505.5957B",
+            Globular_cluster="NGC 1",
+        )
+        one = xrb.read_xray_binaries(
+            lmxb=[row],
+            hmxb=[],
+            watchdog=[],
+            blackcat=[],
+            parallaxes={"ngc 1": (0.13, 0.01)},
+        )
+        assert one.rows[0].field_distance is not None
+        (dropped,) = xrb.keep_counterparts(one, {0: near((12, 0.2))}).rows
+        assert (dropped.distance_method, dropped.field_distance) == ("cluster", None)
+        (alone,) = xrb.keep_cluster_members(
+            xrb.XrayBinaries([dropped], Counter()), {0: (2.0, 0.1)}
+        ).rows
+        assert alone.distance is None
 
     def test_the_counts(self):
         found = xrb.keep_counterparts(binaries(), {0: near((172650748928103552, 0.1))})
@@ -1361,7 +1613,14 @@ class TestDiskFacts:
         assert served["disk_axis_references"] == ["doe_2020", "roe_2021"]
 
     def test_every_paper_key_names_a_binary_of_its_catalogue(self):
-        keys = {*xrb.AXES, *xrb.INCLINATIONS, *xrb.MEASUREMENTS}
+        keys = {
+            *xrb.AXES,
+            *xrb.INCLINATIONS,
+            *xrb.MEASUREMENTS,
+            *xrb.DISTANCES,
+            *xrb.OTHER_STARS,
+            *xrb.OTHER_COUNTERPARTS,
+        }
         assert {key[:2] for key in keys} <= set(xrb.CATALOGUES.values())
 
 
@@ -1409,11 +1668,19 @@ class TestInputs:
     def test_a_catalogue_not_downloaded(self, tmp_path):
         catalogues = {d.name: {} for d in xrb.INPUT_DIRS}
         (tmp_path / "metadata.json").write_text(json.dumps({"catalogues": catalogues}))
-        xrb.check_inputs(tmp_path)
+        parallaxes = tmp_path / "tablea1.tsv"
+        parallaxes.write_text("")
+        xrb.check_inputs(tmp_path, parallaxes)
         del catalogues["watchdog"]
         (tmp_path / "metadata.json").write_text(json.dumps({"catalogues": catalogues}))
         with pytest.raises(FileNotFoundError, match="watchdog"):
-            xrb.check_inputs(tmp_path)
+            xrb.check_inputs(tmp_path, parallaxes)
+
+    def test_the_mean_parallaxes_not_downloaded(self, tmp_path):
+        catalogues = {d.name: {} for d in xrb.INPUT_DIRS}
+        (tmp_path / "metadata.json").write_text(json.dumps({"catalogues": catalogues}))
+        with pytest.raises(FileNotFoundError, match="tablea1"):
+            xrb.check_inputs(tmp_path, tmp_path / "tablea1.tsv")
 
 
 class TestRootOfItsOwn:
@@ -1533,6 +1800,7 @@ class TestIngest:
             run.add(GAIA_DR4, [gaia_rows(run, stars)])
             found = xrb.read_xray_binaries(lmxb=rows, hmxb=[], watchdog=[], blackcat=[])
             found = xrb.gaia_counterparts(run, found)
+            found = xrb.cluster_counterparts(run, found, {})
             pairs, held = xrb.system_pairs(found)
             inputs = Inputs(
                 orbits=pairs,
@@ -1652,12 +1920,18 @@ class TestPointDistance:
 
     @staticmethod
     def distances(
-        tmp_path, parallax: float, distance: float, error: float
+        tmp_path,
+        parallax: float,
+        distance: float,
+        error: float,
+        score: float = 1.0,
+        **values,
     ) -> tuple[float, float | None, list[float | None]]:
         """An ingest of one black-hole binary on a Gaia star with `parallax`
-        ± 0.1 mas, whose catalogue distance is `distance` ± `error` kpc: the
-        place of its Point source row, and the System `distance` of its
-        point and of the stars that the point holds."""
+        ± 0.1 mas and quality `score` (`gaia_rows`), whose catalogue distance
+        is `distance` ± `error` kpc, and Fortin's other `values`: the place of
+        its Point source row, and the System `distance` of its point and of
+        the stars that the point holds."""
         star = source_id(200.0, -20.0, 1)
         row = fortin(
             Main_ID="Seen",
@@ -1668,9 +1942,10 @@ class TestPointDistance:
             Other_Distance=distance,
             Other_Distance_err=error,
             Other_Distance_flag=0,
+            **values,
         )
         root = tmp_path / "registry"
-        TestIngest.ingest(root, {star: (200.0, -20.0, 12.0, parallax, 1.0)}, [row])
+        TestIngest.ingest(root, {star: (200.0, -20.0, 12.0, parallax, score)}, [row])
         registry = Registry(root)
         (point,) = table(registry, X_RAY_BINARY.slug)["id"].to_pylist()
         rows = table(registry, POINT_SOURCE.slug)
@@ -1688,10 +1963,62 @@ class TestPointDistance:
         assert place == 2490.0
         assert [node, *held] == [2490.0] * 3
 
-    def test_a_catalogue_distance_better_than_the_parallax(self, tmp_path):
-        place, node, held = self.distances(tmp_path, 0.67, 1.06, 0.1)
-        assert place == 1060.0
-        assert [node, *held] == [1060.0] * 3
+    def test_a_precise_catalogue_distance_stays_below_the_parallax(self, tmp_path):
+        place, node, held = self.distances(tmp_path, 0.67, 1.06, 0.01)
+        assert place == pytest.approx(1000 / 0.67)
+        assert [node, *held] == [place] * 3
+
+    @pytest.mark.parametrize(("error", "radio"), [(0.2, True), (0.4, False)])
+    def test_a_radio_parallax_and_the_parallax_compete_on_precision(
+        self, tmp_path, monkeypatch, error, radio
+    ):
+        """The parallax is 0.67 ± 0.1 mas (15%). A radio parallax of 10%
+        wins, one of 20% loses."""
+        paper = Distance("p", Value(2.0, error), DistanceMethod.RADIO_PARALLAX)
+        monkeypatch.setitem(compact_masses.DISTANCES, (*LMXB_CATALOGUE, "Seen"), paper)
+        place, node, held = self.distances(tmp_path, 0.67, 1.06, 0.01)
+        assert place == pytest.approx(2000.0 if radio else 1000 / 0.67)
+        assert [node, *held] == [place] * 3
+
+    @pytest.mark.parametrize(
+        ("parallax", "member"),
+        [(0.6, True), (0.79, True), (0.81, False), (2.0, False), (0.3, True)],
+    )
+    def test_a_cluster_holds_a_point_whose_parallax_agrees(
+        self, tmp_path, monkeypatch, parallax, member
+    ):
+        """The cluster's mean parallax is 0.5 ± 0.01 mas, the point's error
+        0.1 mas: they agree within 3σ up to 0.8 mas. A point that agrees
+        takes the cluster's distance. One that does not is a star of the
+        field, at its parallax. A point under 5σ (0.3 mas) keeps the
+        cluster."""
+        monkeypatch.setattr(xrb, "mean_parallaxes", lambda: {"ngc 1": (0.5, 0.01)})
+        place, node, held = self.distances(
+            tmp_path,
+            parallax,
+            2.0,
+            0.05,
+            Other_Distance_ref="2021MNRAS.505.5957B",
+            Globular_cluster="NGC 1",
+        )
+        assert place == pytest.approx(2000.0 if member else 1000 / parallax)
+        assert [node, *held] == pytest.approx([place] * 3)
+
+    def test_a_flagged_parallax_does_not_test_the_cluster(self, tmp_path, monkeypatch):
+        """The point's DR4 row fails the cut against spurious stars, so its
+        parallax places nothing, and the cluster's distance stays."""
+        monkeypatch.setattr(xrb, "mean_parallaxes", lambda: {"ngc 1": (0.5, 0.01)})
+        place, node, held = self.distances(
+            tmp_path,
+            2.0,
+            2.0,
+            0.05,
+            score=0.0,
+            Other_Distance_ref="2021MNRAS.505.5957B",
+            Globular_cluster="NGC 1",
+        )
+        assert place == pytest.approx(2000.0)
+        assert [node, *held] == pytest.approx([place] * 3)
 
     def test_a_parallax_better_than_the_catalogue_distance(self, tmp_path):
         place, node, held = self.distances(tmp_path, 5.0, 0.25, 0.05)
@@ -1727,7 +2054,12 @@ class TestPointDistance:
         self, tmp_path, monkeypatch, parallax, distance, error, with_facts, counts
     ):
         """Without the catalogue distance in the facts, the System row has
-        no distance, or the distance of the parallax."""
+        no distance, or the distance of the parallax. A radio parallax places
+        the last point."""
+        if counts[1]:
+            paper = Distance("p", Value(distance, error), DistanceMethod.RADIO_PARALLAX)
+            key = (*LMXB_CATALOGUE, "Seen")
+            monkeypatch.setitem(compact_masses.DISTANCES, key, paper)
         if not with_facts:
             monkeypatch.setattr(
                 systems_ingest.RunResolver, "_xray_rows", lambda self, keys: {}

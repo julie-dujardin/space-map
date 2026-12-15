@@ -31,15 +31,19 @@ from space_map_data.extrasolar.pulsars.ingest import (
     Catalogues,
     Inputs,
     Record,
+    _atnf_measured,
     _ecliptic,
     _gpps_records,
     _loose_periods,
     _position,
     add_pulsars,
+    build_records,
+    cloud_parents,
     same_pulsar,
     spin_down,
 )
 from space_map_data.extrasolar.sources import simbad
+from space_map_data.extrasolar.sources.distances import CLOUDS, GALAXY
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
 from space_map_data.extrasolar.tables import (
@@ -155,30 +159,57 @@ ASSOC    GRS:4FGL_J0002.8+6217[aab+22],GC:NGC104
 
 
 class TestPlace:
-    """Measured first, by error; the bounds and YMW16 at low accuracy."""
+    """The best kind of distance first, then the smallest relative error; the
+    bounds and YMW16 at low accuracy."""
 
-    PARALLAX = Measured(0.5, 0.025, 0.025, distance.PARALLAX, "atnf-psrcat")
+    VLBI = Measured(0.5, 0.1, 0.1, distance.PARALLAX, distance.VLBI, "cornell")
 
     def test_a_parallax_under_the_cut_is_none(self):
-        assert distance.from_parallax(2.0, 0.5, "atnf-psrcat") is None
-        found = distance.from_parallax(2.0, 0.1, "atnf-psrcat")
+        assert distance.from_parallax(2.0, 0.5, distance.TIMING, "atnf") is None
+        found = distance.from_parallax(2.0, 0.1, distance.TIMING, "atnf")
         assert found is not None
         assert (found.distance, found.method) == (0.5, distance.PARALLAX)
 
-    def test_the_smallest_error_wins(self):
-        wide = Measured(0.6, 0.2, 0.2, distance.INDEPENDENT, "atnf-psrcat")
-        bare = Measured(0.7, None, None, distance.INDEPENDENT, "atnf-psrcat")
-        found = place([bare, wide, self.PARALLAX], "atnf-psrcat", ymw16=1.0)
-        assert (found.distance, found.method) == (500.0, distance.PARALLAX)
-        found = place([bare, wide], "atnf-psrcat")
+    @pytest.mark.parametrize(
+        ("method", "rank"),
+        [
+            ("VLBI (VLBA)", distance.VLBI),
+            ("VLBI (VLBA) + Timing", distance.VLBI_TIMING),
+            ("Timing", distance.TIMING),
+            ("Optical (HST)", distance.OPTICAL),
+            ("Gaia DR3", distance.OPTICAL),
+            ("Pbdot, GR, Gal potn.", distance.OWN),
+        ],
+    )
+    def test_the_ranks_of_the_list(self, method, rank):
+        assert distance.list_rank(method) == rank
+
+    def test_a_list_distance_that_is_no_parallax(self):
+        found = distance.from_parallax(1.0, 0.01, distance.OWN, "cornell")
+        assert found is not None
+        assert found.method == distance.INDEPENDENT
+
+    def test_a_better_kind_wins_over_a_smaller_error(self):
+        timing = Measured(0.6, 0.01, 0.01, distance.PARALLAX, distance.TIMING, "a")
+        paper = Measured(0.7, 0.001, 0.001, distance.INDEPENDENT, distance.OWN, "a")
+        found = place([paper, timing, self.VLBI], "atnf-psrcat", ymw16=1.0)
+        assert (found.distance, found.catalogue) == (500.0, "cornell")
+        assert place([paper, timing], "atnf-psrcat").distance == 600.0
+
+    def test_in_a_rank_the_smallest_relative_error_wins(self):
+        near = Measured(0.2, 0.05, 0.05, distance.PARALLAX, distance.VLBI, "near")
+        bare = Measured(0.4, None, None, distance.PARALLAX, distance.VLBI, "bare")
+        found = place([bare, near, self.VLBI], "atnf-psrcat")
         assert (found.distance, found.lower, found.upper) == pytest.approx(
-            (600.0, 400.0, 800.0)
+            (500.0, 400.0, 600.0)
         )
-        assert place([bare], "atnf-psrcat").distance == 700.0
+        assert place([bare], "atnf-psrcat").distance == 400.0
 
     def test_a_cluster_wins(self):
-        cluster = Measured(4.5, 0.03, 0.03, distance.CLUSTER, "baumgardt", "NGC_104")
-        found = place([self.PARALLAX], "atnf-psrcat", cluster=cluster)
+        cluster = Measured(
+            4.5, 0.03, 0.03, distance.CLUSTER, distance.CLUSTER_MEMBER, "b", "NGC_104"
+        )
+        found = place([self.VLBI, cluster], "atnf-psrcat")
         assert (found.distance, found.reference) == (4500.0, "NGC_104")
 
     @pytest.mark.parametrize(
@@ -195,6 +226,66 @@ class TestPlace:
         found = place([], "atnf-psrcat", ymw16=3.0)
         assert (found.distance, found.method) == (3000.0, distance.YMW16)
         assert place([], "atnf-psrcat", ymw16=25.0).distance is None
+
+    def test_a_cloud_member_is_at_the_cloud(self):
+        smc = CLOUDS[0]
+        cloud = distance.in_cloud(smc)
+        found = place([cloud], "atnf-psrcat", bounds=(56.2, 63.5), ymw16=4.0)
+        assert (found.distance, found.lower, found.upper) == pytest.approx(
+            (smc.distance, smc.distance - smc.error, smc.distance + smc.error)
+        )
+        assert (found.method, found.catalogue, found.reference) == (
+            GALAXY,
+            "magellanic-clouds",
+            "graczyk_2020",
+        )
+        # A paper's distance of the object itself comes before its Cloud's.
+        own = Measured(60.0, 3.0, 3.0, distance.INDEPENDENT, distance.OWN, "a")
+        assert place([cloud, own], "atnf-psrcat").distance == 60000.0
+
+
+@pytest.mark.parametrize(
+    ("parallax", "reference", "placed"),
+    [
+        ("dgb+19", "dgb+19", 3300.0),
+        ("dgb+19", "other", 1000 / 0.3),
+        ("", "", 1000 / 0.3),
+    ],
+)
+def test_a_distance_from_the_paper_of_the_parallax_stands_for_it(
+    parallax, reference, placed
+):
+    """Deller et al. 2019 give J1741-0840 a distance from their own parallax.
+    Two values with no reference are of no known paper."""
+    pulsar = atnf.parse_pulsars(
+        entry(
+            "J1741-0840",
+            ALONE,
+            f"PX       0.30                     5    {parallax}",
+            f"DIST_A   3.3                      8    {reference}",
+        )
+    )[0]
+    found = place(_atnf_measured(pulsar, [], None), "atnf-psrcat")
+    assert found.distance == pytest.approx(placed)
+
+
+def test_the_cloud_parents():
+    records = [
+        Record(ATNF, "J0100-7211", "PSR J0100-7211", PULSAR, {}, cloud="SMC"),
+        Record(ATNF, "J1000+1000", "PSR J1000+1000", PULSAR, {}),
+        Record(MCGILL, "SGR 0526-66", "SGR 0526-66", "magnetar", {}, cloud="LMC"),
+    ]
+    found = {
+        given.name: [
+            (link["child"]["catalogue_id"], link["parent"]["catalogue_id"])
+            for link in given.links.to_pylist()
+        ]
+        for given in cloud_parents(records)
+    }
+    assert found == {
+        "atnf-psrcat Magellanic Clouds": [("J0100-7211", "smc")],
+        "mcgill-magnetars Magellanic Clouds": [("SGR 0526-66", "lmc")],
+    }
 
 
 class TestSamePulsar:
@@ -494,7 +585,13 @@ PSRCAT = "\n".join(
             "PX       2.8                      4    ref",
             "DIST_DM  0.5                           ymw17",
         ),
-        entry("J0100-7211", at(70), "ASSOC    EXGAL:SMC", "DIST_DM  25.0  ymw17"),
+        entry(
+            "J0100-7211",
+            at(70),
+            "ASSOC    EXGAL:SMC",
+            "DIST_A   59.7                          scg+04",
+            "DIST_DM  25.0  ymw17",
+        ),
         entry(
             "J1000+1000",
             ALONE,
@@ -513,6 +610,41 @@ PSRCAT = "\n".join(
         entry("J0525-6607", LMC_MAGNETAR, "P0       8.0                ref"),
     ]
 )
+
+
+def test_the_twin_of_a_cloud_magnetar_is_in_its_cloud(tmp_path):
+    """ATNF names no Cloud for J0525-6607, McGill's SGR 0526-66. Its DIST_A
+    and YMW16 distance do not place either in the Galaxy."""
+    twin = entry("J0525-6607", LMC_MAGNETAR, "P0       8.0                ref")
+    galactic = entry(
+        "J0525-6607",
+        LMC_MAGNETAR,
+        "P0       8.0                ref",
+        "DIST_A   2.0                      1    ref",
+        "DIST_DM  4.0                           ymw17",
+    )
+    inputs = write_inputs(tmp_path)
+    psrcat = write_psrcat(tmp_path / "twin_pkg.tar.gz", PSRCAT.replace(twin, galactic))
+    found = Catalogues.read(replace(inputs, psrcat=psrcat))
+    listed = SimbadList.read(write_simbad(tmp_path / "simbad", []))
+    records, counts = build_records(found, listed)
+    by_name = {(r.source.name, r.catalogue_id): r for r in records}
+    atnf_twin = by_name[(ATNF.name, "J0525-6607")]
+    magnetar = by_name[(MCGILL.name, "SGR 0526-66")]
+    assert atnf_twin.cloud == magnetar.cloud == "LMC"
+    for record in (atnf_twin, magnetar):
+        assert (record.columns["distance"], record.columns["distance_method"]) == (
+            49590.0,
+            GALAXY,
+        )
+    assert atnf_twin.columns["distance_ymw16"] is None
+    assert counts["atnf: in the LMC, by McGill"] == 1
+    links = {
+        (link["child"]["catalogue_id"], link["parent"]["catalogue_id"])
+        for given in cloud_parents(records)
+        for link in given.links.to_pylist()
+    }
+    assert {("J0525-6607", "lmc"), ("SGR 0526-66", "lmc")} <= links
 
 
 def write_inputs(tmp_path: Path) -> Inputs:
@@ -599,7 +731,7 @@ class TestCatalogues:
         found = catalogues.read_magnetars(write_inputs(tmp_path).magnetars)
         # The candidate is left out.
         assert [m.name for m in found] == ["SGR 1003+10", "SGR 0526-66"]
-        assert found[1].clouds and not found[0].clouds
+        assert (found[0].cloud, found[1].cloud) == (None, "LMC")
         assert found[0].distance == 3.6
         assert found[0].ra_error == pytest.approx(
             1.5 * math.cos(math.radians(MAGNETAR[1]))
@@ -628,6 +760,25 @@ class TestCatalogues:
         (parallax,) = catalogues.read_parallaxes(inputs.parallaxes)
         assert parallax.names == ("J1000+1000",)
         assert parallax.error == 0.2
+
+    def test_the_list_takes_its_papers_error(self, tmp_path):
+        """J1738+0333's VLBI + timing error is 0.46 in the list, 0.046 in
+        Ding et al. 2023. Only the printed value is corrected."""
+        path = tmp_path / "Parallaxes.txt"
+        entry = "PI = {}\neplus = +{}\neminus = -{}\nRefname = D\nMethod = {}\n"
+        path.write_text(
+            "!!psr\nJName = J1738+0333\nBName =\n"
+            + entry.format(0.589, 0.46, 0.46, "VLBI (VLBA) + Timing")
+            + entry.format(0.50, 0.06, 0.06, "VLBI (VLBA)")
+            + "!!psr\nJName = J1738+0333\n"
+            + entry.format(0.589, 0.47, 0.47, "VLBI (VLBA) + Timing")
+        )
+        found = catalogues.read_parallaxes(path)
+        assert [(p.parallax, p.plus, p.minus) for p in found] == [
+            (0.589, 0.046, 0.046),
+            (0.50, 0.06, 0.06),
+            (0.589, 0.47, 0.47),
+        ]
 
     def test_the_ymw16_distances_fail_fast(self, tmp_path):
         inputs = write_inputs(tmp_path)
@@ -748,14 +899,18 @@ class TestIngest:
         edge = by_name["J1002+1002"]
         assert edge["distance"] is None
         assert edge["distance_ymw16"] == 25000.0
-        assert "J0100-7211" not in by_name
+        # At the SMC's distance, not ATNF's older one or YMW16's edge, which
+        # is no fact of a Cloud member.
+        smc = by_name["J0100-7211"]
+        assert (smc["distance"], smc["distance_method"]) == (62440.0, GALAXY)
+        assert smc["distance_ymw16"] is None
 
     def test_mcgill_joins_its_atnf_pulsar(self, root):
         magnetar = id_of(root, ATNF, "J1003+1003")
         assert magnetar == id_of(root, MCGILL, "SGR 1003+10")
-        # The Clouds wait for the galaxies, ATNF's twin of McGill's too.
-        assert id_of(root, MCGILL, "SGR 0526-66") == 0
-        assert id_of(root, ATNF, "J0525-6607") == 0
+        # ATNF lists no LMC association, McGill does.
+        lmc = id_of(root, MCGILL, "SGR 0526-66")
+        assert lmc == id_of(root, ATNF, "J0525-6607") != 0
         meta = table_rows(root, METADATA.slug)
         found = meta.filter(pc.equal(meta["id"], magnetar)).to_pylist()[0]
         assert (found["name"], found["class"]) == ("SGR 1003+10", "magnetar")
@@ -766,6 +921,9 @@ class TestIngest:
         # McGill's emission flags come first, so the J name hides no SGR.
         assert row["pulsar_name"] == "J1003+1003"
         assert row["soft_gamma_repeater"] is True
+        # McGill measures its 53.6 kpc to the LMC: the LMC's distance replaces it.
+        row = timing.filter(pc.equal(timing["id"], lmc)).to_pylist()[0]
+        assert (row["distance"], row["distance_method"]) == (49590.0, GALAXY)
 
     def test_gpps_adds_what_atnf_lacks(self, root):
         assert id_of(root, GPPS, "gpps0001") == id_of(root, ATNF, "J1000+1000")
@@ -828,4 +986,5 @@ class TestIngest:
             mask = found.metadata[column]
             assert mask & families.column_bit(family)[1] and mask & neutron_star
         counts = {e["slug"]: e for e in reader.metadata[column]}
-        assert counts["magnetar"]["published"] == 1
+        # SGR 1003+10 and SGR 0526-66 of the LMC.
+        assert counts["magnetar"]["published"] == 2

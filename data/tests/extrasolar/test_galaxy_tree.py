@@ -4,6 +4,8 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from space_map_data.constants.stars.compact_masses import WATCHDOG_CATALOGUE
+from space_map_data.extrasolar.clusters.rows import cloud_links
 from space_map_data.extrasolar.engine import ExtensionResult, IngestRun, Source
 from space_map_data.extrasolar.galaxies import cosmology, distance
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
@@ -15,6 +17,7 @@ from space_map_data.extrasolar.galaxies.tree import (
     parent_links,
     place_children,
 )
+from space_map_data.extrasolar.pulsars.ingest import ATNF
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.tables import (
@@ -622,6 +625,26 @@ class TestLinks:
         run_tree([(GAL, gal)], [Parents("by pgc", child)])
         assert Registry(root).lookup("pgc", "leda", ["5"])[0] == id_of(root, GAL, "a")
         assert parent_of(root, id_of(root, GAL, "a")) == id_of(root, GAL, "b")
+
+    def test_a_cloud_member_hangs_under_its_galaxy(self, root, run_tree):
+        """A Cloud pulsar and a Cloud X-ray binary under LVDB's LMC and SMC."""
+        lvdb = Source("gal", "lvdb", "key", home=REDSHIFT_TABLE)
+        atnf, watchdog = (ATNF.catalogue, ATNF.release), WATCHDOG_CATALOGUE
+        stars = gaia_rows(
+            [
+                {"id": 1, "ra": RA, "dec": DEC, "claims": [claim(*atnf, "J0045")]},
+                {"id": 2, "ra": RA, "dec": DEC + 0.1, "claims": [claim(*watchdog, "X-3")]},
+            ]
+        )  # fmt: skip # one star per line
+        run_tree(
+            [(GAIA, stars), (lvdb, galaxies([{"id": "lmc"}, {"id": "smc"}]))],
+            [
+                Parents("pulsars", cloud_links(atnf, ["J0045"], ["SMC"])),
+                Parents("binaries", cloud_links(watchdog, ["X-3"], ["LMC"])),
+            ],
+        )
+        assert parent_of(root, id_of(root, GAIA, 1)) == id_of(root, lvdb, "smc")
+        assert parent_of(root, id_of(root, GAIA, 2)) == id_of(root, lvdb, "lmc")
 
     def test_an_unknown_frame_fails(self, run_tree):
         gal = galaxies([{"id": "a", "z": 0.01, "frame": "lsr"}])

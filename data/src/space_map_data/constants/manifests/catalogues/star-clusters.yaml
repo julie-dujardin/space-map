@@ -41,6 +41,11 @@ catalogues:
   distribution: non-commercial
   zenodo:
     record: 4891252
+  urls:
+  # Table A1, the mean parallax and proper motion of each cluster, from the
+  # Harvard VizieR mirror.
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/MNRAS/505/5978/tablea1&-out.max=unlimited&-out.all
+    name: tablea1.tsv
 
 - key: baumgardt-globular-clusters
   title: Fundamental parameters of Galactic globular clusters, 4th version

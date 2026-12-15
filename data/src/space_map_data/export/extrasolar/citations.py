@@ -11,7 +11,10 @@ links them to `url`. The keys by source:
 - literature and the X-ray binary catalogues: a key of the paper tables
   (`binaries.REFERENCES`, `compact_masses.REFERENCES`,
   `disk_axes.REFERENCES`, `literature.REFERENCES`,
-  `xray_ephemerides.REFERENCES`);
+  `xray_ephemerides.REFERENCES`). Fortin's reference of a distance is a
+  bibcode, linked to its ADS page;
+- magellanic-clouds: the key of the paper of a Cloud's distance
+  (`sources.distances.REFERENCES`);
 - gaia-dr4-orbits: a Gaia DR4 solution id, cited as the Gaia DR4 release;
 - sbx: a bibcode, linked to its ADS page;
 - msc: the note of an MSC orbit. A bibcode in the note links to its ADS page,
@@ -36,6 +39,8 @@ from space_map_data.constants.stars import (
     xray_ephemerides,
 )
 from space_map_data.constants.stars.literature import Reference
+from space_map_data.extrasolar.sources import distances
+from space_map_data.extrasolar.sources.distances import MAGELLANIC_CLOUDS
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import LITERATURE, MSC, SBX
 from space_map_data.extrasolar.tables import X_RAY_BINARIES
@@ -56,6 +61,7 @@ PAPERS: dict[str, Reference] = {
     **compact_masses.REFERENCES,
     **disk_axes.REFERENCES,
     **xray_ephemerides.REFERENCES,
+    **distances.REFERENCES,
 }
 # The DR4 papers have no journal reference yet.
 GAIA_DR4_PAPER = Reference(
@@ -88,14 +94,15 @@ def work(source: str, reference: str | None) -> dict[str, str | None] | None:
     `source` names, None when the constants do not give it."""
     if not reference:
         return None
-    if source == LITERATURE or source in X_RAY_BINARIES:
+    if source in (LITERATURE, MAGELLANIC_CLOUDS.name) or source in X_RAY_BINARIES:
         paper = PAPERS.get(reference)
-        return None if paper is None else paper._asdict()
+        if paper is not None:
+            return paper._asdict()
     if source == GAIA_ORBITS:
         return GAIA_DR4_PAPER._asdict()
     if source == MSC and GAIA_NOTE.match(reference):
         return GAIA_DR3_ORBITS_PAPER._asdict()
-    if source in (SBX, MSC) and (url := _bibcode_url(reference)):
+    if source in (SBX, MSC, *X_RAY_BINARIES) and (url := _bibcode_url(reference)):
         return {"short": None, "title": None, "url": url}
     return None
 

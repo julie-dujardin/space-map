@@ -515,9 +515,11 @@ def add_passes(
     complete: bool,
     prepared: Prepared,
     systems: Systems | None = None,
+    given: Sequence[Parents] = (),
 ) -> GalaxyTreeExtension:
     """Run the catalogue passes and add the tree extension, after the pass of
-    the galaxy list."""
+    the galaxy list. `given` are the parents of the objects of earlier
+    passes, after those of the catalogues."""
     found = prepared.catalogues
     run.events += prepared.events
     parents = [list_parents()]
@@ -527,6 +529,7 @@ def add_passes(
     galaxy_list.add_claims(run, prepared.claims, complete)
     parents += cluster_ingest.member_parents(found)
     parents += nebula_ingest.part_parents(found)
+    parents += given
     (home,) = [key for key, galaxy in GALAXIES.items() if galaxy.holds_sun]
     tree = GalaxyTreeExtension(
         (GALAXY_LIST, *(catalogue.source for catalogue in found)),

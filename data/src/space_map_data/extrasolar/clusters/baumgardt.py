@@ -7,7 +7,8 @@ with their errors. Both are whitespace tables, one row per cluster, keyed by
 the cluster's name with `_` for spaces. The distance combines literature
 distances, Gaia parallaxes and kinematic distances (Baumgardt & Vasiliev
 2021), so its method is `measured`. The catalogue names no host. The
-member stars come from Vasiliev & Baumgardt 2021 (`members.py`).
+member stars come from Vasiliev & Baumgardt 2021 (`members.py`), and so does
+the mean parallax of each cluster (`mean_parallaxes`, their Table A1).
 
 Licence: none stated; "please give reference to the papers". The proper
 motions derive from Gaia EDR3. Cite Baumgardt & Hilker 2018 (MNRAS 478,
@@ -19,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from space_map_data.download.cds import read_asu_tsv
 from space_map_data.extrasolar.clusters import harris, lvdb_gc
 from space_map_data.extrasolar.clusters import members as member_lists
 from space_map_data.extrasolar.clusters import rows as cluster_rows
@@ -37,6 +39,7 @@ from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 DIRECTORY = SOURCES_CATALOGUES_DIR / "star-clusters" / "baumgardt-globular-clusters"
 COMBINED_FILE, ORBITS_FILE = "combined_table.txt", "orbits_table.txt"
+PARALLAX_FILE = member_lists.VASILIEV_BAUMGARDT_PATH.with_name("tablea1.tsv")
 SOURCE = cluster_rows.source(BAUMGARDT, "baumgardt", "4")
 # The catalogues of globular clusters, whose clusters hold the members of
 # Vasiliev & Baumgardt: this one, the Local Volume Database's and Harris's.
@@ -76,6 +79,27 @@ def read_table(path: Path, fields: dict[str, int]) -> dict[str, dict[str, float]
         parts = line.split()
         found[parts[0]] = {name: float(parts[at]) for name, at in fields.items()}
     return found
+
+
+def cluster_key(name: str) -> str:
+    """A cluster name as `mean_parallaxes` keys it."""
+    return " ".join(name.split()).lower()
+
+
+def mean_parallaxes(path: Path = PARALLAX_FILE) -> dict[str, tuple[float, float]]:
+    """The mean Gaia EDR3 parallax of each globular cluster and its error in
+    mas, by each of its names (`cluster_key`). The parallax has the zero-point
+    correction of Lindegren et al. The error holds the systematic error."""
+    table = read_asu_tsv(
+        path, {"Name": "name", "OName": "other", "plx": "plx", "e_plx": "error"}
+    ).to_pylist()
+    return {
+        cluster_key(name): (float(row["plx"]), float(row["error"]))
+        for row in table
+        if row["plx"] is not None and row["error"] is not None
+        for name in (row["name"], row["other"])
+        if name
+    }
 
 
 @dataclass

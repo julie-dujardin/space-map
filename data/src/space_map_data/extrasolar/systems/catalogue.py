@@ -4,9 +4,11 @@ own.
 Such a binary is a root at its catalogue position, which mints an ID of the
 System table and claims its catalogue id (`XrayBinary.claim`). Its
 class is "X-ray binary", its name and its distance the catalogue's: its
-`distance_method` is CATALOGUE_METHOD, or `system-estimate` for an estimate
-(`xray_binaries.Quoted`). A resolved one holds the donor and the compact
-object as entries, which the drawer makes held stars as in a binary that a point holds
+`distance_method` is CATALOGUE_METHOD for a measure, a paper's included,
+and `system-estimate` for an estimate (`xray_binaries.Quoted`). A root in a
+Magellanic Cloud has the Cloud's distance: method GALAXY, source
+MAGELLANIC_CLOUDS. A resolved one holds the donor and the compact object as
+entries, which the drawer makes held stars as in a binary that a point holds
 (`drawn.Drawer.match_xray`). An unresolved one holds nothing: its parts
 cannot be told apart.
 """
@@ -18,6 +20,9 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from space_map_data.constants.stars.compact_masses import DistanceMethod
+from space_map_data.extrasolar.pulsars.distance import CLUSTER
+from space_map_data.extrasolar.sources.distances import GALAXY, MAGELLANIC_CLOUDS
 from space_map_data.extrasolar.sources.xray_binaries import (
     CATALOGUES,
     X_RAY_BINARY_CLASS,
@@ -36,11 +41,22 @@ from space_map_data.extrasolar.systems.reduce import ENTRY
 from space_map_data.extrasolar.systems.resolve import OTHER
 from space_map_data.extrasolar.tables import CROSS_ID
 
+# The `distance_method`s of a measure: a catalogue's, a cluster's, a paper's.
+MEASURES = (None, CLUSTER, *DistanceMethod)
+
 
 def _method(item: XrayBinary) -> str | None:
     if item.distance is None:
         return None
-    return CATALOGUE_METHOD if item.distance_method is None else METHODS[OTHER]
+    if item.distance_method == GALAXY:
+        return GALAXY
+    return CATALOGUE_METHOD if item.distance_method in MEASURES else METHODS[OTHER]
+
+
+def _sources(item: XrayBinary) -> list[str] | None:
+    if item.distance is None:
+        return None
+    return [MAGELLANIC_CLOUDS.name if item.distance_method == GALAXY else item.source]
 
 
 def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Systems:
@@ -53,7 +69,6 @@ def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Syste
     first = int(pc.max(systems.nodes["node"]).as_py() or 0) + 1
     numbers = np.arange(first, first + n, dtype=np.int64)
     distance = [item.distance[0] if item.distance else None for item in unseen]
-    measured = [value is not None for value in distance]
     nodes = pa.table(
         {
             "node": numbers,
@@ -70,9 +85,7 @@ def catalogue_systems(systems: Systems, binaries: Iterable[XrayBinary]) -> Syste
             "distance": pa.array(distance, pa.float64()),
             "distance_method": [_method(item) for item in unseen],
             "distance_paper": np.zeros(n, np.int64),
-            "distance_sources": [
-                [item.source] if m else None for item, m in zip(unseen, measured)
-            ],
+            "distance_sources": [_sources(item) for item in unseen],
             "label": pa.nulls(n, pa.string()),
             "catalogue_ids": [
                 [dict(zip(CROSS_ID.names, (*CATALOGUES[i.source], i.main_id)))]

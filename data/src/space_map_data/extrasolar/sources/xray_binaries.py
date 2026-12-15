@@ -1,6 +1,6 @@
 """The X-ray binaries of Fortin et al.: the low-mass (2024) and high-mass
 (2023) catalogues, with what WATCHDOG and BlackCAT add to their black holes,
-and the Galactic black holes of WATCHDOG and BlackCAT that Fortin lacks.
+and the black holes of WATCHDOG and BlackCAT that Fortin lacks.
 
 A row is one X-ray binary. It gives the X-ray binary table its facts and
 its object a name (after a Wikidata label) and a class. A binary in both
@@ -16,11 +16,14 @@ one that Fortin gives a neighbour (MAXI J1631-479 and AX J1631.9-4752).
 - Gaia sees it when the Gaia DR3 counterpart that Fortin names is the one
   Gaia star of the run within COUNTERPART_RADIUS of the catalogue position
   (`keep_counterparts`): a catalogue can name a neighbour, or an id that
-  Gaia DR3 lacks.
+  Gaia DR3 lacks. OTHER_COUNTERPARTS (`constants.stars.compact_masses`)
+  drops a counterpart that a paper shows to be another star. That star is
+  then no SIMBAD object of the binary either (`XrayBinary.other_star`).
 - Else SIMBAD sees it when a SIMBAD row of the run is the object of its
-  Main_ID, SIMBAD's main identifier, or the one SIMBAD row within
-  SIMBAD_RADIUS or within its own position error, at most MATCH_RADIUS
-  (`simbad_counterparts`).
+  Main_ID, SIMBAD's main identifier. Else that row is the object whose main
+  identifier, as `name_key` compares, is its Main_ID or an alias, within
+  MATCH_RADIUS. Else it is the one SIMBAD row within SIMBAD_RADIUS or within
+  its own position error, at most MATCH_RADIUS (`simbad_counterparts`).
 - The point that Gaia or SIMBAD sees is the binary: the row claims it, and
   gives it the catalogue distance. The star systems, which come before the
   pass, read that distance too (`systems.ingest.RunResolver`). A Gaia star
@@ -50,23 +53,49 @@ its other sources.
 
 WATCHDOG and BlackCAT join a Fortin row by a name of their object, else by
 position: within 3σ of Fortin's position error, at least JOIN_FLOOR, at most
-MATCH_RADIUS. A Galactic black hole that joins none is a
-binary of its own catalogue, WATCHDOG's before BlackCAT's, which joins it
-the same way. Their LMC and SMC black holes wait for the galaxies.
+MATCH_RADIUS. A black hole that joins none is a binary of its own
+catalogue, WATCHDOG's before BlackCAT's, which joins it the same way. Its
+other names are its aliases. Such a binary is in a Magellanic Cloud when it
+is in the Cloud's field, its distance does not put it nearer, and its point
+has no 5σ parallax that passes `gaia.dr4_quality` (`_cloud`). The field and
+the parallax cut are those of a Gaia star (`sources.distances.cloud_of`). The Cloud's galaxy is its parent
+(`cloud_parents`). Fortin's catalogues hold Galactic binaries only, some of
+them in the field of a Cloud.
 
-The catalogue distance is the best of WATCHDOG's (not its assumed 5 ± 3
-kpc), BlackCAT's and Fortin's (not an assumed one), in this order (`_rank`):
-- a measure, by its relative error;
+The distance of a binary is a paper's when DISTANCES
+(`constants.stars.compact_masses`) has one: a radio parallax (`parallax`)
+or another method (`independent`). The catalogues name no method, so a
+paper settles their disagreements and labels their radio parallaxes.
+OTHER_STARS drops a catalogue distance of another star. A radio parallax
+and a 5σ Gaia parallax of the point are one kind of measurement: the
+smaller relative error wins (`placement`). The cluster's distance outranks
+that parallax. Every other distance ranks below it. Without a paper, the
+distance is the best of WATCHDOG's (not its assumed 5 ± 3 kpc), BlackCAT's
+and Fortin's (not an assumed one), by kind (`_RANKS`):
+- the distance of the binary's globular cluster (`cluster`), when Fortin's
+  cites a catalogue of clusters (CLUSTER_REFERENCES) and the cluster has a
+  mean parallax (Vasiliev & Baumgardt 2021). Fortin links a binary to a
+  cluster by its position alone. So a point with a 5σ parallax that passes
+  `gaia.dr4_quality` and is more than CLUSTER_SIGMA from the cluster's mean
+  parallax is a star of the field: the binary takes its best other distance
+  (`keep_cluster_members`). A point with no such parallax keeps the
+  cluster's distance. Fortin's distance of a cluster with no mean parallax
+  is a measure;
+- a measure;
 - an estimate (ESTIMATE): a value with no error, one that the catalogue
   marks approximate (`~`) or uncertain (`:`), or the middle of a range as
   narrow as the pulsars' (`pulsars.distance.MAX_BOUNDS_WIDTH`), whose ends
   are its bounds. It has no bounds without an error;
 - Fortin's Gaia distance (GEOMETRIC): Bailer-Jones's from the DR3 parallax
-  of the star that Fortin names. A 5σ DR4 parallax of the point outranks it
-  (`placement`).
-A limit or a wider range is no distance. A cell of the online BlackCAT can hold
-several values: the best one counts. Fortin writes -1 or -99, and the
-high-mass catalogue 0, for no error.
+  of the star that Fortin names.
+In a kind, the catalogue of PREFERENCE wins. Fortin cites a paper for its
+other distance (`distance_reference`). A limit or a wider range is no
+distance. A cell of the online BlackCAT can hold several values: the best
+kind counts, then the smallest relative error. Fortin writes -1 or -99, and
+the high-mass catalogue 0, for no error. A binary in a Cloud takes the
+Cloud's distance (`sources.distances.GALAXY`). The catalogues give it an
+older distance of the Cloud. WATCHDOG's 48.1 kpc of LMC X-3 is the LMC
+distance modulus of 18.41 that Orosz et al. adopt.
 
 The other facts:
 - The orbital period is in days: Fortin's low-mass catalogue gives hours,
@@ -94,6 +123,7 @@ import logging
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
@@ -108,10 +138,15 @@ from space_map_data.constants.stars.black_holes import BLACK_HOLE
 from space_map_data.constants.stars.class_basis import CANDIDATE, CONFIRMED
 from space_map_data.constants.stars.compact_masses import (
     BLACKCAT_CATALOGUE,
+    DISTANCES,
     HMXB_CATALOGUE,
     INCLINATIONS,
     LMXB_CATALOGUE,
     MEASUREMENTS,
+    OTHER_COUNTERPARTS,
+    OTHER_STARS,
+    WATCHDOG_CATALOGUE,
+    Distance,
     Inclination,
     Measurement,
     says_black_hole,
@@ -122,20 +157,33 @@ from space_map_data.constants.stars.literature import StarKey
 from space_map_data.constants.stars.xray_ephemerides import EPHEMERIDES
 from space_map_data.download.cds import README, read_fixed_width
 from space_map_data.extrasolar import sky
+from space_map_data.extrasolar.clusters.baumgardt import (
+    PARALLAX_FILE,
+    cluster_key,
+    mean_parallaxes,
+)
+from space_map_data.extrasolar.clusters.rows import cloud_links
 from space_map_data.extrasolar.engine import (
     MATCH_FIELDS,
     IngestRun,
     Source,
     key_region,
 )
-from space_map_data.extrasolar.placement import GEOMETRIC
-from space_map_data.extrasolar.pulsars.distance import MAX_BOUNDS_WIDTH
-from space_map_data.extrasolar.sources.distances import CLOUDS
+from space_map_data.extrasolar.galaxies.tree import Parents
+from space_map_data.extrasolar.placement import GEOMETRIC, MIN_PARALLAX_SNR
+from space_map_data.extrasolar.pulsars.distance import CLUSTER, MAX_BOUNDS_WIDTH
+from space_map_data.extrasolar.sources.distances import (
+    CLOUDS,
+    GALAXY,
+    MAGELLANIC_CLOUDS,
+    Cloud,
+)
 from space_map_data.extrasolar.sources.gaia import (
     DR3_EPOCH,
     DR3_NAMED_PASS,
     DR3_PASS,
     GAIA_DR4,
+    dr4_quality,
 )
 from space_map_data.extrasolar.sources.hipparcos import claim_lists
 from space_map_data.extrasolar.sources.literature import LITERATURE
@@ -167,7 +215,7 @@ GAIA_DR3 = ("gaia", "dr3")
 CATALOGUES = {
     FORTIN_LMXB: LMXB_CATALOGUE,
     FORTIN_HMXB: HMXB_CATALOGUE,
-    WATCHDOG: (WATCHDOG, "2016"),
+    WATCHDOG: WATCHDOG_CATALOGUE,
     BLACKCAT: BLACKCAT_CATALOGUE,
 }
 # A binary that no point is mints a root of the System table, in the
@@ -221,6 +269,8 @@ REACH = 2 * COUNTERPART_RADIUS
 # row this close, or within its own position error, when its Main_ID names
 # none.
 SIMBAD_RADIUS = 1.0
+# SIMBAD's prefix of an X-ray source's main identifier ("X LMC X-3").
+SIMBAD_X_RAY = re.compile(r"^X\s+")
 # A J2000 designation that gives the second of RA and the arcsecond of Dec:
 # "2CXO J174445.4-295045", "2MASS J17325067-2730015".
 DESIGNATION = re.compile(
@@ -241,7 +291,16 @@ WATCHDOG_STAND_IN = (5.0, 3.0)
 PC_PER_KPC = 1000.0
 # The `distance_method` of a catalogue distance of low accuracy.
 ESTIMATE = "estimate"
-_RANKS = {None: 0, ESTIMATE: 1, GEOMETRIC: 2}
+_RANKS = {CLUSTER: 0, None: 1, ESTIMATE: 2, GEOMETRIC: 3}
+# A point whose parallax differs from its cluster's mean parallax by more
+# than this many σ of the two errors in quadrature is not in the cluster.
+CLUSTER_SIGMA = 3.0
+# The cluster catalogues that Fortin cites for the distance of a member:
+# Baumgardt & Vasiliev 2021 (globular), Cantat-Gaudin & Anders 2020 (open).
+CLUSTER_REFERENCES = frozenset({"2021MNRAS.505.5957B", "2020A&A...633A..99C"})
+# The catalogues of a distance, best first in a kind: the online BlackCAT is
+# kept current, Fortin's catalogues are of 2023 and 2024, WATCHDOG of 2016.
+PREFERENCE = (BLACKCAT, FORTIN_LMXB, FORTIN_HMXB, WATCHDOG)
 KIND = {FORTIN_LMXB: LOW_MASS, FORTIN_HMXB: HIGH_MASS}
 # Days in the unit of each Fortin catalogue's `Period`.
 PERIOD_DAYS = {FORTIN_LMXB: 1 / 24, FORTIN_HMXB: 1.0}
@@ -305,6 +364,14 @@ def _rank(item: Quoted) -> tuple[int, float]:
     return _RANKS[item.method], max(item.minus, item.plus) / item.value
 
 
+class Sourced(NamedTuple):
+    """A distance, the catalogue that gives it and its reference."""
+
+    distance: Quoted
+    catalogue: str
+    reference: str | None = None
+
+
 class Compact(NamedTuple):
     kind: str
     # CONFIRMED or CANDIDATE for a black hole, else None.
@@ -337,6 +404,17 @@ class XrayBinary:
     # The run key of its Gaia star when no row of the run mints that star,
     # as its DR4 row fails the cut against spurious stars. Else 0.
     unminted: int = 0
+    # The name of the Magellanic Cloud that holds it.
+    cloud: str | None = None
+    # The other names of a black hole that Fortin lacks.
+    aliases: tuple[str, ...] = ()
+    # The mean parallax of the globular cluster that gives its distance, and
+    # its error, in mas (`clusters.baumgardt.mean_parallaxes`).
+    cluster_parallax: tuple[float, float] | None = None
+    # Its best distance that is not its cluster's.
+    field_distance: Sourced | None = None
+    # The Gaia DR3 id of the star of OTHER_COUNTERPARTS, else 0.
+    other_star: int = 0
 
     @property
     def resolved(self) -> bool:
@@ -471,9 +549,9 @@ def _position(row: dict) -> tuple[float, float]:
     return ra, -dec if row["DE-"] == "-" else dec
 
 
-def check_inputs(directory: Path = DIRECTORY) -> None:
+def check_inputs(directory: Path = DIRECTORY, parallaxes: Path = PARALLAX_FILE) -> None:
     """Fail before the ingest starts when a catalogue that it reads is not
-    downloaded."""
+    downloaded, or the clusters' mean parallaxes (`mean_parallaxes`)."""
     path = directory / "metadata.json"
     fetched = (
         json.loads(path.read_text()).get("catalogues", {}) if path.exists() else {}
@@ -484,6 +562,11 @@ def check_inputs(directory: Path = DIRECTORY) -> None:
                 f"{directory / name}: not downloaded; run space-map-download"
                 " --sources black_hole_catalogues"
             )
+    if not parallaxes.exists():
+        raise FileNotFoundError(
+            f"{parallaxes}: not downloaded; run space-map-download"
+            " --sources star_cluster_catalogues"
+        )
 
 
 def _readme(directory: Path) -> str:
@@ -1001,26 +1084,64 @@ def compact_object(
     return Compact(COMPACT_OBJECT, None, evidence, None)
 
 
-def _distance(
-    source: str, row: dict, watchdog: dict | None, blackcat: dict | None
-) -> tuple[Quoted | None, str | None]:
-    """The best catalogue distance (`_rank`), and the catalogue that gives
-    it."""
-    found: list[tuple[Quoted, str]] = [
-        (item["distance"], catalogue)
+def _distances(
+    source: str,
+    row: dict,
+    watchdog: dict | None,
+    blackcat: dict | None,
+    paper: Distance | None,
+    cluster: bool = False,
+) -> list[Sourced]:
+    """The paper's distance, else the catalogue distances, best first by kind
+    and then PREFERENCE, but none of OTHER_STARS. Fortin cites a paper for its
+    other distance. A cluster's distance is `cluster` only when `cluster`: the
+    cluster has a mean parallax to test the point against."""
+    if paper is not None:
+        value = paper.value
+        minus = value.upper if value.lower is None else value.lower
+        quoted = Quoted(value.value, minus, value.upper, paper.method.value)
+        return [Sourced(quoted, LITERATURE.name, paper.reference)]
+    found = [
+        Sourced(item["distance"], catalogue)
         for item, catalogue in ((watchdog, WATCHDOG), (blackcat, BLACKCAT))
-        if item is not None and item["distance"]
+        if item is not None
+        and item["distance"]
+        and (*CATALOGUES[catalogue], item["names"][0]) not in OTHER_STARS
     ]
     value = _number(row.get("Other_Distance"))
     if value and row.get("Other_Distance_flag") != ASSUMED:
         error = _error(row.get("Other_Distance_err"))
-        found.append((_quoted(value, error, error), source))
+        reference = _text(row.get("Other_Distance_ref"))
+        quoted = _quoted(value, error, error)
+        if cluster and reference in CLUSTER_REFERENCES:
+            quoted = quoted._replace(method=CLUSTER)
+        found.append(Sourced(quoted, source, reference))
     if (gaia := _gaia_distance(row)) is not None:
-        found.append((gaia, source))
-    if not found:
-        return None, None
-    best, catalogue = min(found, key=lambda f: _rank(f[0]))
-    return best, catalogue
+        found.append(Sourced(gaia, source))
+    return sorted(
+        found, key=lambda f: (_RANKS[f.distance.method], PREFERENCE.index(f.catalogue))
+    )
+
+
+def _with_distance(item: XrayBinary, found: Sourced | None) -> XrayBinary:
+    """`item` at the distance `found`, or at none. Its reference is a
+    `tables.REFERENCE` of the catalogue."""
+    cited = found is not None and found.reference is not None
+    return replace(
+        item,
+        distance=None if found is None else found.distance.columns,
+        distance_method=None if found is None else found.distance.method,
+        facts=item.facts
+        | {
+            "distance_catalogue": None if found is None else found.catalogue,
+            "distance_reference": {
+                "source": found.catalogue,
+                "reference": found.reference,
+            }
+            if cited
+            else None,
+        },
+    )
 
 
 def _gaia_distance(row: dict) -> Quoted | None:
@@ -1155,12 +1276,23 @@ def _binary(
     row: dict,
     watchdog: dict | None,
     blackcat: dict | None,
+    parallaxes: dict[str, tuple[float, float]],
 ) -> XrayBinary:
     key = (*CATALOGUES[source], row["Main_ID"])
+    other_star = 0
+    if key in OTHER_COUNTERPARTS:
+        other_star = int(row.get("Gaia_ID") or 0)
+        row = row | {"Gaia_ID": None, "Gaia_flag": None}
     papers = MEASUREMENTS.get(key, ())
     axis = AXES.get(key)
     compact = compact_object(source, row, watchdog, blackcat, papers)
-    distance, catalogue = _distance(source, row, watchdog, blackcat)
+    cluster = parallaxes.get(cluster_key(_text(row.get("Globular_cluster")) or ""))
+    ranked = _distances(
+        source, row, watchdog, blackcat, DISTANCES.get(key), cluster is not None
+    )
+    distance = next(iter(ranked), None)
+    if distance is None or distance.distance.method != CLUSTER:
+        cluster = None
     mass = _compact_mass(source, row, papers)
     spin = _number(row.get("Spin_period"))
     period = _number(row.get("Period"))
@@ -1187,7 +1319,6 @@ def _binary(
         "compact_status": compact.status,
         "compact_evidence": compact.evidence,
         **mass,
-        "distance_catalogue": catalogue,
         "gaia_association": row.get("Gaia_flag"),
         **_inclination(INCLINATIONS.get(key), watchdog, blackcat),
         **_light(watchdog, blackcat),
@@ -1196,7 +1327,7 @@ def _binary(
         "disk_axis_kind": axis and axis.kind.value,
         "disk_axis_references": axis and list(axis.references),
     }
-    return XrayBinary(
+    found = XrayBinary(
         source=source,
         main_id=row["Main_ID"],
         name=_name(source, row),
@@ -1204,8 +1335,7 @@ def _binary(
         ra=row["RAdeg"],
         dec=row["DEdeg"],
         compact=compact,
-        distance=None if distance is None else distance.columns,
-        distance_method=None if distance is None else distance.method,
+        distance=None,
         facts=facts,
         donor_mass=facts["donor_mass"],
         compact_mass=_middle(
@@ -1215,7 +1345,12 @@ def _binary(
                 mass.get("compact_mass_upper"),
             )
         ),
+        aliases=row.get("aliases", ()),
+        cluster_parallax=cluster,
+        field_distance=next((f for f in ranked if f.distance.method != CLUSTER), None),
+        other_star=other_star,
     )
+    return _with_distance(found, distance)
 
 
 def _in_low_mass(
@@ -1243,27 +1378,41 @@ def _catalogue_row(item: dict) -> dict:
     return {
         "Main_ID": item["names"][0],
         "best_ID": next(iter(item["names"][1:]), None),
+        "aliases": tuple(item["names"][1:]),
         "RAdeg": item["ra"],
         "DEdeg": item["dec"],
     }
 
 
-def _magellanic(item: dict) -> bool:
-    """Whether a black hole of WATCHDOG or BlackCAT is in a Magellanic Cloud:
-    in its field, unless its distance puts it nearer."""
+def _cloud(
+    item: XrayBinary,
+    star: SimbadObject | None,
+    trusted: Callable[[np.ndarray], np.ndarray],
+) -> Cloud | None:
+    """The Magellanic Cloud of a black hole that Fortin lacks: the one in
+    whose field it is, unless its distance puts it nearer or its point has a
+    5σ parallax. That point is the Gaia star of `star`, its SIMBAD object,
+    when a positionable DR4 row that passes `gaia.dr4_quality` claims it
+    (`trusted`)."""
+    if item.source not in (WATCHDOG, BLACKCAT):
+        return None
+    if star is not None and star.gaia and trusted(np.array([int(star.gaia)]))[0]:
+        return None
+    reach = item.distance and (item.distance[2] or item.distance[0])
     for cloud in CLOUDS:
-        apart = _separation(item["ra"], item["dec"], cloud.ra, cloud.dec)
-        if apart > cloud.radius * 3600:
+        if _separation(item.ra, item.dec, cloud.ra, cloud.dec) > cloud.radius * 3600:
             continue
-        distance = item["distance"]
-        nearer = (
-            distance is not None
-            and (distance.value + (distance.plus or 0)) * PC_PER_KPC
-            < cloud.distance - cloud.error
-        )
-        if not nearer:
-            return True
-    return False
+        if reach is None or reach >= cloud.distance - cloud.error:
+            return cloud
+    return None
+
+
+def _in_cloud(item: XrayBinary, cloud: Cloud) -> XrayBinary:
+    """`item` in `cloud`, at the Cloud's distance."""
+    error = cloud.error / PC_PER_KPC
+    there = Quoted(cloud.distance / PC_PER_KPC, error, error, GALAXY)
+    found = Sourced(there, MAGELLANIC_CLOUDS.name, cloud.reference)
+    return _with_distance(replace(item, cloud=cloud.name), found)
 
 
 def read_xray_binaries(
@@ -1271,10 +1420,12 @@ def read_xray_binaries(
     hmxb: list[dict] | None = None,
     watchdog: list[dict] | None = None,
     blackcat: list[dict] | None = None,
+    parallaxes: dict[str, tuple[float, float]] | None = None,
 ) -> XrayBinaries:
-    """Every binary of Fortin's catalogues, and every Galactic black hole of
-    WATCHDOG and BlackCAT that they lack, judged (`compact_object`), with
-    counts. The arguments stand in for the files in tests."""
+    """Every binary of Fortin's catalogues, and every black hole of WATCHDOG
+    and BlackCAT that they lack, judged (`compact_object`), with counts. The
+    arguments stand in for the files in tests."""
+    parallaxes = mean_parallaxes() if parallaxes is None else parallaxes
     lmxb = read_fortin(LMXB_FILE) if lmxb is None else lmxb
     hmxb = read_fortin(HMXB_FILE) if hmxb is None else hmxb
     watchdog = read_watchdog() if watchdog is None else watchdog
@@ -1314,15 +1465,11 @@ def read_xray_binaries(
         if id(item) not in taken
     ]
     for source, row, of_watchdog, of_blackcat in lone:
-        if _magellanic(of_watchdog or of_blackcat or {}):
-            counts[f"{source}: black holes in a Magellanic Cloud, left out"] += 1
-            continue
-        counts[f"{source}: Galactic black holes on no Fortin binary"] += 1
-        logger.info("x-ray binaries: %s %s on no Fortin binary", source, row["Main_ID"])
+        counts[f"{source}: black holes on no Fortin binary"] += 1
         entries.append((source, row, of_watchdog, of_blackcat))
     out = []
     for source, row, of_watchdog, of_blackcat in entries:
-        found = _binary(source, row, of_watchdog, of_blackcat)
+        found = _binary(source, row, of_watchdog, of_blackcat, parallaxes)
         named = "a Gaia DR3 id" if found.gaia else "no Gaia DR3 id"
         counts[f"{source}: with {named}"] += 1
         if found.ra is None:
@@ -1336,7 +1483,15 @@ def read_xray_binaries(
             counts[f"black holes with {_mass_kind(found)}"] += 1
         out.append(found)
     keys = {item.key for item in out}
-    lost = sorted({*MEASUREMENTS, *INCLINATIONS, *AXES, *EPHEMERIDES} - keys)
+    tables = (MEASUREMENTS, INCLINATIONS, AXES, EPHEMERIDES, DISTANCES)
+    lost = set(OTHER_COUNTERPARTS).union(*tables) - keys
+    # OTHER_STARS keys a row of WATCHDOG or BlackCAT by its first name.
+    named = {
+        (*CATALOGUES[catalogue], item["names"][0])
+        for catalogue, items in ((WATCHDOG, watchdog), (BLACKCAT, blackcat))
+        for item in items
+    }
+    lost = sorted(lost | (set(OTHER_STARS) - named))
     if lost:
         logger.info(
             "x-ray binaries: %d binaries of the paper tables have no row: %s",
@@ -1466,15 +1621,13 @@ def keep_counterparts(
             if why is not None:
                 counts[f"{item.source}: Gaia counterparts dropped, {why}"] += 1
                 item = replace(item, gaia=0)
-                # It ranks last (`_rank`), so the binary has no other distance.
+                # It ranks last (`_distances`), so the binary has no other distance.
                 if item.distance_method == GEOMETRIC:
                     counts[f"{item.source}: Gaia distances dropped"] += 1
-                    item = replace(
-                        item,
-                        distance=None,
-                        distance_method=None,
-                        facts=item.facts | {"distance_catalogue": None},
-                    )
+                    item = _with_distance(item, None)
+                field = item.field_distance
+                if field is not None and field.distance.method == GEOMETRIC:
+                    item = replace(item, field_distance=None)
             elif not stars[0].minted:
                 counts[f"{item.source}: Gaia counterparts that the binary mints"] += 1
                 item = replace(item, unminted=stars[0].key)
@@ -1485,33 +1638,68 @@ def keep_counterparts(
 
 
 def simbad_counterparts(
-    binaries: XrayBinaries, stars: SimbadList, rows: dict[str, tuple[float, float]]
+    binaries: XrayBinaries,
+    stars: SimbadList,
+    rows: dict[str, tuple[float, float]],
+    trusted: Callable[[np.ndarray], np.ndarray],
 ) -> XrayBinaries:
     """`binaries` where each that Gaia does not see is the SIMBAD object of
-    `rows`, SIMBAD's rows of the run by oid, that is the object of its Main_ID,
-    else the one row within its reach (`_simbad_reach`). An object is one
-    binary's, the Main_IDs first, and not the Gaia star of one that Gaia
-    sees."""
+    `rows`, SIMBAD's rows of the run by oid, whose main identifier is its
+    Main_ID. Else it is the object whose main identifier, as `name_key`
+    compares, is its Main_ID or an alias, within MATCH_RADIUS. Else it is the
+    one row within its reach (`_simbad_reach`). An object is one binary's,
+    the names first, and not the Gaia star of one that Gaia sees, nor the
+    binary's `other_star`. Then a black hole that Fortin lacks joins its
+    Cloud (`_cloud`, with `trusted`, whether a positionable DR4 row that
+    passes `gaia.dr4_quality` claims each Gaia DR3 id)."""
     counts = Counter(binaries.counts)
     seen = {str(item.gaia) for item in binaries.rows if item.gaia}
     oids = np.array(
         [int(oid) for oid in rows if stars.objects[int(oid)].gaia not in seen],
         np.int64,
     )
-    main = {" ".join(stars.objects[oid].main_id.split()): oid for oid in oids.tolist()}
+    unseen = [at for at, item in enumerate(binaries.rows) if not item.gaia]
+    wanted = {
+        name_key(name)
+        for at in unseen
+        for name in (binaries.rows[at].main_id, *binaries.rows[at].aliases)
+    }
+    main, keys = {}, {}
+    for oid in oids.tolist():
+        name = stars.objects[oid].main_id
+        main[" ".join(name.split())] = oid
+        if (key := name_key(SIMBAD_X_RAY.sub("", name))) in wanted:
+            keys[key] = oid
     ra = np.array([rows[str(oid)][0] for oid in oids.tolist()], np.float64)
     dec = np.array([rows[str(oid)][1] for oid in oids.tolist()], np.float64)
     reach = np.array([_simbad_reach(stars.objects[oid]) for oid in oids.tolist()])
     order = np.argsort(dec)
     oids, ra, dec, reach = oids[order], ra[order], dec[order], reach[order]
     widest = float(reach.max(initial=SIMBAD_RADIUS))
-    unseen = [at for at, item in enumerate(binaries.rows) if not item.gaia]
     found: dict[int, tuple[int, str]] = {}
     taken: set[int] = set()
+
+    def other(item: XrayBinary, oid: int) -> bool:
+        return bool(item.other_star) and stars.objects[oid].gaia == str(item.other_star)
+
     for at in unseen:
-        oid = main.get(" ".join(binaries.rows[at].main_id.split()))
-        if oid is not None and oid not in taken:
-            found[at] = (oid, "by Main_ID")
+        item = binaries.rows[at]
+        named = [main.get(" ".join(item.main_id.split()))] + [
+            oid
+            for name in (item.main_id, *item.aliases)
+            if (oid := keys.get(name_key(name))) is not None
+            and _separation(item.ra, item.dec, *rows[str(oid)]) <= MATCH_RADIUS
+        ]
+        oid = next(
+            (
+                o
+                for o in named
+                if o is not None and o not in taken and not other(item, o)
+            ),
+            None,
+        )
+        if oid is not None:
+            found[at] = (oid, "by name")
             taken.add(oid)
     for at in unseen:
         item = binaries.rows[at]
@@ -1521,7 +1709,11 @@ def simbad_counterparts(
             dec, [item.dec - widest / 3600, item.dec + widest / 3600]
         )
         apart = sky.separation(item.ra, item.dec, ra[low:high], dec[low:high])
-        near = oids[low:high][apart <= reach[low:high]].tolist()
+        near = [
+            oid
+            for oid in oids[low:high][apart <= reach[low:high]].tolist()
+            if not other(item, oid)
+        ]
         if len(near) > 1:
             counts[f"{item.source}: several SIMBAD rows there"] += 1
         elif near and near[0] in taken:
@@ -1537,9 +1729,110 @@ def simbad_counterparts(
             item = replace(item, simbad=oid)
         elif not item.gaia:
             counts[f"{item.source}: systems of their own"] += 1
+        cloud = _cloud(item, stars.objects.get(item.simbad), trusted)
+        if cloud is not None:
+            counts[f"{item.source}: black holes in the {cloud.name}"] += 1
+            item = _in_cloud(item, cloud)
         out.append(item)
     _log(counts - binaries.counts)
     return XrayBinaries(out, counts)
+
+
+def cluster_counterparts(
+    run: IngestRun, binaries: XrayBinaries, rows: dict[str, tuple[float, float]]
+) -> XrayBinaries:
+    """`binaries` where each at its cluster's distance keeps it only when its
+    point is in the cluster (`keep_cluster_members`). `rows` are the SIMBAD
+    positions of `simbad_counterparts`."""
+    return keep_cluster_members(binaries, point_parallaxes(run, binaries, rows))
+
+
+def point_parallaxes(
+    run: IngestRun, binaries: XrayBinaries, rows: dict[str, tuple[float, float]]
+) -> dict[int, tuple[float, float]]:
+    """The Gaia parallax and its error in mas of the point of each binary
+    at its cluster's distance, by its row of `binaries.rows`. A DR4 row that
+    fails `gaia.dr4_quality` gives none: its parallax places nothing
+    (`placement`). The point of a SIMBAD object is near `rows`, its SIMBAD
+    position."""
+    picked = [
+        at
+        for at, item in enumerate(binaries.rows)
+        if item.cluster_parallax is not None and item.point
+    ]
+    if not picked:
+        return {}
+    claims = [binaries.rows[at].claim for at in picked]
+    releases = sorted({claim[:2] for claim in claims})
+    ra, dec = np.array(
+        [
+            rows[str(item.simbad)] if item.simbad else (item.ra, item.dec)
+            for item in (binaries.rows[at] for at in picked)
+        ],
+        np.float64,
+    ).T
+    keys: dict[int, int] = {}
+    for region, near in sorted(sky.regions_near(ra, dec, REACH).items()):
+        links = run.links(region, releases)
+        found = dict(
+            zip(
+                zip(
+                    links["catalogue"].to_pylist(),
+                    links["release"].to_pylist(),
+                    links["catalogue_id"].to_pylist(),
+                ),
+                links["key"].to_pylist(),
+            )
+        )
+        for at in near:
+            if (key := found.get(claims[at])) is not None:
+                keys[picked[at]] = key
+    if not keys:
+        return {}
+    passes = run.pass_rows(
+        np.array(sorted(set(keys.values())), np.int64),
+        ["parallax", "parallax_error", "ruwe", "unreliable_astrometry"],
+    )
+    # DR4 comes last, so its row decides.
+    by_key: dict[int, tuple[float, float] | None] = {}
+    for name in reversed(GAIA_STARS):
+        if name not in passes:
+            continue
+        table = passes[name]
+        good = dr4_quality(table) if name == GAIA_DR4.name else [True] * len(table)
+        for row, ok in zip(table.to_pylist(), good):
+            if row["parallax"] is not None and row["parallax_error"]:
+                by_key[row["key"]] = (row["parallax"], row["parallax_error"])
+            if not ok:
+                by_key[row["key"]] = None
+    return {
+        at: value for at, key in keys.items() if (value := by_key.get(key)) is not None
+    }
+
+
+def keep_cluster_members(
+    binaries: XrayBinaries, parallaxes: dict[int, tuple[float, float]]
+) -> XrayBinaries:
+    """`binaries` where one at its cluster's distance takes its best other
+    distance (`field_distance`) when `parallaxes` gives its point a 5σ
+    parallax that differs from the cluster's by over CLUSTER_SIGMA. That
+    point is a star of the field."""
+    counts = Counter(binaries.counts)
+    rows = []
+    for at, item in enumerate(binaries.rows):
+        if item.cluster_parallax is not None and at in parallaxes:
+            parallax, error = parallaxes[at]
+            mean, spread = item.cluster_parallax
+            if parallax / error > MIN_PARALLAX_SNR:
+                pull = abs(parallax - mean) / math.hypot(error, spread)
+                inside = pull <= CLUSTER_SIGMA
+                where = "in" if inside else "not in"
+                counts[f"{item.source}: points {where} their cluster"] += 1
+                if not inside:
+                    item = _with_distance(item, item.field_distance)
+        rows.append(item)
+    _log(counts - binaries.counts)
+    return XrayBinaries(rows, counts)
 
 
 def _simbad_reach(star: SimbadObject) -> float:
@@ -1640,3 +1933,22 @@ def system_pairs(binaries: XrayBinaries) -> tuple[pa.Table, dict[str, XrayBinary
     holds the donor and the compact object, and every binary by Main_ID."""
     seen = [item for item in binaries.rows if item.resolved and item.point]
     return pair_rows(seen), {item.main_id: item for item in binaries.rows}
+
+
+def cloud_parents(binaries: XrayBinaries) -> list[Parents]:
+    """The Cloud of each binary in one, by catalogue."""
+    found = []
+    for source, release in CATALOGUES.items():
+        mine = [
+            (item.main_id, item.cloud)
+            for item in binaries.rows
+            if item.source == source and item.cloud is not None
+        ]
+        if mine:
+            ids, clouds = zip(*mine)
+            found.append(
+                Parents(
+                    f"{source} Magellanic Clouds", cloud_links(release, ids, clouds)
+                )
+            )
+    return found

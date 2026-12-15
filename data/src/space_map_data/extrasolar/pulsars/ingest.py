@@ -18,9 +18,16 @@ single pulses is no test of a GPPS twin, and the GPPS P replaces it
 (`_loose_periods`). A GPPS row takes the YMW16 distance of its beam position
 and DM (`catalogues.read_gpps_ymw16`), as ATNF's DIST_DM does.
 
-The pulsars of the Magellanic Clouds wait for the galaxies: they are no rows.
-They are ATNF's of an EXGAL:LMC or EXGAL:SMC association, McGill's of an LMC
-or SMC one, and the ATNF twins of the latter.
+A pulsar of a Magellanic Cloud is ATNF's of an EXGAL:LMC or EXGAL:SMC
+association, or McGill's of an LMC or SMC one. It takes the Cloud's distance
+(`distance.in_cloud`), and the Cloud's galaxy is its parent
+(`cloud_parents`). The catalogues' own distances of Cloud members are older
+distances of the Cloud: ATNF's DIST_A cites Walker 2012 (LMC) or Storm et
+al. 2004 (SMC), and McGill measures its two to the Cloud (its Table 7). So they are
+left out, as is YMW16's DM distance: its Galaxy holds no Cloud member. The
+ATNF twin of a McGill magnetar is the same object, which McGill places. The
+twin of a McGill Cloud magnetar is in that Cloud, also when ATNF names no
+Cloud (J0525-6607).
 
 A pulsar is a `pulsar`, a `magnetar` (a certain ATNF AXP code, or McGill) or
 a `binary pulsar` (ATNF's PB, FB0 or BINARY): the object of a pulsar and its
@@ -40,7 +47,9 @@ import pyarrow as pa
 from astropy.coordinates import ICRS, BarycentricMeanEcliptic, SkyCoord
 
 from space_map_data.extrasolar import sky
+from space_map_data.extrasolar.clusters.rows import cloud_links
 from space_map_data.extrasolar.engine import MATCH_FIELDS, IngestRun, Source
+from space_map_data.extrasolar.galaxies.tree import Parents
 from space_map_data.extrasolar.pulsars import atnf, catalogues
 from space_map_data.extrasolar.pulsars.atnf import Pulsar
 from space_map_data.extrasolar.pulsars.catalogues import (
@@ -52,13 +61,20 @@ from space_map_data.extrasolar.pulsars.catalogues import (
 from space_map_data.extrasolar.pulsars.counterparts import Claim, counterparts
 from space_map_data.extrasolar.pulsars.distance import (
     CLUSTER,
+    CLUSTER_MEMBER,
     INDEPENDENT,
+    OWN,
     PC_PER_KPC,
+    TIMING,
     Measured,
     from_parallax,
+    in_cloud,
+    list_rank,
     place,
 )
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.sources import distances
+from space_map_data.extrasolar.sources.distances import Cloud
 from space_map_data.extrasolar.sources.gaia import in_ranges
 from space_map_data.extrasolar.sources.simbad import SIMBAD, UNSEEN, SimbadList
 from space_map_data.extrasolar.tables import (
@@ -96,7 +112,8 @@ AXP, XINS, NRAD, RRAT = "AXP", "XINS", "NRAD", "RRAT"
 GLOBULAR_CLUSTER, EXTRAGALACTIC = "GC:", "EXGAL:"
 # McGill's designation of a soft gamma repeater, from its bursts.
 SOFT_GAMMA_REPEATER = "SGR "
-CLOUDS = frozenset({"LMC", "SMC"})
+# By the names of ATNF's and McGill's associations.
+CLOUDS = {cloud.name: cloud for cloud in distances.CLOUDS}
 # The cross-match of another catalogue's pulsar to ATNF.
 MATCH_ARCMIN = 5.0
 PERIOD_TOLERANCE = 1e-3
@@ -183,6 +200,8 @@ class Record:
     exclude: list[int] = field(default_factory=list)
     # The ATNF entry of an ATNF row.
     entry: Pulsar | None = None
+    # The name of the Magellanic Cloud that holds the pulsar.
+    cloud: str | None = None
 
 
 @dataclass
@@ -218,6 +237,19 @@ class Catalogues:
             catalogues.read_cluster_pulsars(inputs.cluster_pulsars),
             catalogues.read_gamma_ray(inputs.gamma_ray),
         )
+
+
+# The Pulsar timing columns of `_position` and `_ecliptic`.
+POSITION = (
+    "ra",
+    "dec",
+    "ra_error",
+    "dec_error",
+    "pmra",
+    "pmra_error",
+    "pmdec",
+    "pmdec_error",
+)
 
 
 def _position(pulsar: Pulsar) -> dict[str, float | None]:
@@ -386,7 +418,11 @@ def _parallaxes(parallaxes: list[Parallax], names: Iterable[str]) -> list[Measur
         if wanted & set(parallax.names)
         and (
             found := from_parallax(
-                parallax.parallax, parallax.error, CORNELL, parallax.reference
+                parallax.parallax,
+                parallax.error,
+                list_rank(parallax.method),
+                CORNELL,
+                parallax.reference,
             )
         )
         is not None
@@ -408,26 +444,35 @@ def _cluster(pulsar: Pulsar, position: dict, clusters: list[Cluster]) -> Cluster
     return clusters[int(inside[np.argmin(separation[inside])])]
 
 
-def _atnf_measured(pulsar: Pulsar, parallaxes: list[Parallax]) -> list[Measured]:
-    found = []
-    distance = pulsar.number("DIST_A")
-    if distance is not None:
+def _atnf_measured(
+    pulsar: Pulsar, parallaxes: list[Parallax], cloud: Cloud | None
+) -> list[Measured]:
+    """ATNF's measured distances of a pulsar, and those of Chatterjee's list.
+    A Cloud member has the Cloud's distance in place of DIST_A. A DIST_A from
+    the paper of PX is that paper's distance from its parallax, with priors
+    or a bias correction. It takes the place and the rank of PX."""
+    found = [] if cloud is None else [in_cloud(cloud)]
+    parallax, error = pulsar.number("PX"), pulsar.error("PX")
+    timing = None
+    if parallax is not None and error is not None:
+        timing = from_parallax(
+            parallax, error, TIMING, ATNF_PSRCAT, pulsar.reference("PX")
+        )
+    distance, reference = pulsar.number("DIST_A"), pulsar.reference("DIST_A")
+    if cloud is None and distance is not None:
+        rank = OWN
+        if (
+            timing is not None
+            and reference is not None
+            and timing.reference == reference
+        ):
+            rank, timing = TIMING, None
         error = pulsar.error("DIST_A")
         found.append(
-            Measured(
-                distance,
-                error,
-                error,
-                INDEPENDENT,
-                ATNF_PSRCAT,
-                pulsar.reference("DIST_A"),
-            )
+            Measured(distance, error, error, INDEPENDENT, rank, ATNF_PSRCAT, reference)
         )
-    parallax, error = pulsar.number("PX"), pulsar.error("PX")
-    if parallax is not None and error is not None:
-        timing = from_parallax(parallax, error, ATNF_PSRCAT, pulsar.reference("PX"))
-        if timing is not None:
-            found.append(timing)
+    if timing is not None:
+        found.append(timing)
     return found + _parallaxes(parallaxes, pulsar.names)
 
 
@@ -437,6 +482,7 @@ def _atnf_record(
     found: Catalogues,
     measured: list[Measured],
     oid: int | None,
+    cloud: Cloud | None,
 ) -> Record:
     period, period_error = pulsar.period
     derivative, derivative_error = pulsar.period_derivative
@@ -447,23 +493,28 @@ def _atnf_record(
         if member or pulsar.psrj in found.cluster_pulsars
         else None
     )
+    if cluster is not None:
+        error = cluster.distance_error
+        measured = [
+            *measured,
+            Measured(
+                cluster.distance,
+                error,
+                error,
+                CLUSTER,
+                CLUSTER_MEMBER,
+                BAUMGARDT,
+                cluster.name,
+            ),
+        ]
+    # YMW16's Galaxy holds no Cloud member.
+    ymw16 = None if cloud is not None else pulsar.number("DIST_DM")
     placed = place(
         measured,
         ATNF_PSRCAT,
-        cluster=None
-        if cluster is None
-        else Measured(
-            cluster.distance,
-            cluster.distance_error,
-            cluster.distance_error,
-            CLUSTER,
-            BAUMGARDT,
-            cluster.name,
-        ),
         bounds=(pulsar.number("DIST_AMN"), pulsar.number("DIST_AMX")),
-        ymw16=pulsar.number("DIST_DM"),
+        ymw16=ymw16,
     )
-    ymw16 = pulsar.number("DIST_DM")
     cls = MAGNETAR if AXP in codes else BINARY_PULSAR if pulsar.binary else PULSAR
     columns = {
         "pulsar_name": pulsar.psrj,
@@ -499,14 +550,17 @@ def _atnf_record(
         columns,
         oid,
         entry=pulsar,
+        cloud=None if cloud is None else cloud.name,
     )
 
 
-def _in_clouds(pulsar: Pulsar) -> bool:
-    return any(
-        a.startswith(EXTRAGALACTIC) and a.removeprefix(EXTRAGALACTIC) in CLOUDS
-        for a in pulsar.associations
-    )
+def _cloud(pulsar: Pulsar) -> Cloud | None:
+    for association in pulsar.associations:
+        if association.startswith(EXTRAGALACTIC):
+            found = CLOUDS.get(association.removeprefix(EXTRAGALACTIC))
+            if found is not None:
+                return found
+    return None
 
 
 def _atnf_records(
@@ -514,17 +568,22 @@ def _atnf_records(
 ) -> tuple[list[Record], dict[str, list[Measured]]]:
     """The ATNF rows, and the measured distances of each by J name."""
     oids = atnf.simbad_objects(found.pulsars, found.resolved)
-    kept = [p for p in found.pulsars if not _in_clouds(p)]
-    counts["atnf: in the Magellanic Clouds"] = len(found.pulsars) - len(kept)
-    equatorial = [_position(p) for p in kept]
-    ecliptic = iter(_ecliptic([p for p, at in zip(kept, equatorial) if not at]))
+    equatorial = [_position(p) for p in found.pulsars]
+    ecliptic = iter(
+        _ecliptic([p for p, at in zip(found.pulsars, equatorial) if not at])
+    )
     records, measured_of = [], {}
-    for pulsar, position in zip(kept, equatorial):
+    for pulsar, position in zip(found.pulsars, equatorial):
         position = position or next(ecliptic)
-        measured = _atnf_measured(pulsar, found.parallaxes)
+        cloud = _cloud(pulsar)
+        if cloud is not None:
+            counts[f"atnf: in the {cloud.name}"] += 1
+        measured = _atnf_measured(pulsar, found.parallaxes, cloud)
         measured_of[pulsar.psrj] = measured
         records.append(
-            _atnf_record(pulsar, position, found, measured, oids.get(pulsar.psrj))
+            _atnf_record(
+                pulsar, position, found, measured, oids.get(pulsar.psrj), cloud
+            )
         )
     return records, measured_of
 
@@ -544,11 +603,12 @@ def _magnetar_records(
     atnf_rows: list[Record],
     measured_of: dict[str, list[Measured]],
     counts: Counter[str],
-) -> tuple[list[Record], set[str]]:
-    """The McGill rows, and the J names of the ATNF twins of its magnetars
-    in the Magellanic Clouds, which ATNF may not place there."""
+) -> list[Record]:
+    """The McGill rows. The ATNF twin of a Cloud magnetar is in that Cloud
+    too: its row in `atnf_rows` and its `measured_of` are made again with
+    the Cloud."""
     ra, dec, period, dm = _arrays(atnf_rows, "ra", "dec", "period", "dm")
-    records, in_clouds = [], set()
+    records = []
     for magnetar in found.magnetars:
         at = same_pulsar(
             ra,
@@ -558,25 +618,34 @@ def _magnetar_records(
             (magnetar.ra, magnetar.dec, magnetar.period, None),
             MAGNETAR_PERIOD_TOLERANCE,
         )
-        twin = None if at is None else atnf_rows[at]
-        if magnetar.clouds:
-            counts["mcgill: in the Magellanic Clouds"] += 1
-            if twin is not None:
-                in_clouds.add(twin.catalogue_id)
-            continue
         measured = []
-        if magnetar.distance is not None:
+        if magnetar.cloud is not None:
+            counts[f"mcgill: in the {magnetar.cloud}"] += 1
+            measured.append(in_cloud(CLOUDS[magnetar.cloud]))
+        elif magnetar.distance is not None:
             measured.append(
                 Measured(
                     magnetar.distance,
                     magnetar.distance_minus,
                     magnetar.distance_plus,
                     INDEPENDENT,
+                    OWN,
                     MCGILL_MAGNETARS,
                     magnetar.distance_reference,
                 )
             )
         measured += _parallaxes(found.parallaxes, [magnetar.name])
+        if at is not None and magnetar.cloud is not None and not atnf_rows[at].cloud:
+            counts[f"atnf: in the {magnetar.cloud}, by McGill"] += 1
+            pulsar = atnf_rows[at].entry
+            assert pulsar is not None  # every ATNF row has its entry
+            cloud = CLOUDS[magnetar.cloud]
+            own = _atnf_measured(pulsar, found.parallaxes, cloud)
+            position = {key: atnf_rows[at].columns[key] for key in POSITION}
+            oid = atnf_rows[at].oid
+            atnf_rows[at] = _atnf_record(pulsar, position, found, own, oid, cloud)
+            measured_of[pulsar.psrj] = own
+        twin = None if at is None else atnf_rows[at]
         if twin is not None:
             measured += measured_of[twin.catalogue_id]
         placed = place(measured, MCGILL_MAGNETARS)
@@ -606,12 +675,19 @@ def _magnetar_records(
             "axp": True,
             "soft_gamma_repeater": magnetar.name.startswith(SOFT_GAMMA_REPEATER),
         }
-        record = Record(MCGILL, magnetar.name, magnetar.name, MAGNETAR, columns)
+        record = Record(
+            MCGILL,
+            magnetar.name,
+            magnetar.name,
+            MAGNETAR,
+            columns,
+            cloud=magnetar.cloud,
+        )
         if twin is not None:
             counts["mcgill: ATNF pulsars"] += 1
             record.claims.append((ATNF.catalogue, ATNF.release, twin.catalogue_id))
         records.append(record)
-    return records, in_clouds
+    return records
 
 
 def _gpps_records(
@@ -702,9 +778,7 @@ def build_records(
     """The rows of the three passes, in pass order, with their SIMBAD claims."""
     counts: Counter[str] = Counter()
     atnf_rows, measured_of = _atnf_records(found, counts)
-    magnetars, in_clouds = _magnetar_records(found, atnf_rows, measured_of, counts)
-    atnf_rows = [r for r in atnf_rows if r.catalogue_id not in in_clouds]
-    counts["atnf: twins of McGill's magnetars in the Clouds"] = len(in_clouds)
+    magnetars = _magnetar_records(found, atnf_rows, measured_of, counts)
     records = [*atnf_rows, *magnetars, *_gpps_records(found, atnf_rows, counts)]
     for record in records:
         if record.oid is None:
@@ -856,3 +930,19 @@ def add_pulsars(
         counts[f"distance: {method or 'none'}{'' if placed else ' (not placed)'}"] += 1
     logger.info("pulsars: %s", dict(sorted(counts.items())))
     return records
+
+
+def cloud_parents(records: Sequence[Record]) -> list[Parents]:
+    """The Cloud of each pulsar in one, by pass."""
+    found = []
+    for source in PASSES:
+        mine = [
+            (r.catalogue_id, r.cloud)
+            for r in records
+            if r.source is source and r.cloud is not None
+        ]
+        if mine:
+            ids, clouds = zip(*mine)
+            links = cloud_links((source.catalogue, source.release), ids, clouds)
+            found.append(Parents(f"{source.name} Magellanic Clouds", links))
+    return found
