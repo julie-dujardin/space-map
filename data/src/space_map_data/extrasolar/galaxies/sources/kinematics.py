@@ -31,7 +31,7 @@ al.'s VizieR table asks only for a citation, so `open`.
 import logging
 import re
 import tarfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -107,7 +107,7 @@ def little_things_discs(path: Path) -> list[Disc]:
     ]
 
 
-def _source(name: str) -> Source:
+def named_source(name: str) -> Source:
     return Source(
         name=name,
         catalogue=name,
@@ -119,24 +119,24 @@ def _source(name: str) -> Source:
 
 
 @dataclass
-class Kinematics:
-    """The tilted-ring orientations of one catalogue."""
+class NamedValues:
+    """The rows of a table of named galaxies (`read`): each a name, a centre
+    (deg) and the values of `columns`."""
 
     source: Source
     path: Path
-    read: Callable[[Path], list[Disc]]
+    read: Callable[[Path], Sequence[tuple]]
+    columns: tuple[str, ...] = ("kinematic_inclination", "kinematic_position_angle")
     families: frozenset[str] = GALAXY_FAMILIES
     places: Places = field(default_factory=Places)
 
     def names(self) -> pa.Array:
-        return pa.array([disc.name for disc in self.read(self.path)], pa.string())
+        return pa.array([row[0] for row in self.read(self.path)], pa.string())
 
     def batches(self, idents: Idents) -> list[pa.Table]:
-        discs = self.read(self.path)
-        names = [disc.name for disc in discs]
-        ra, dec, tilt, angle = (
-            np.array([disc[k] for disc in discs]) for k in range(1, 5)
-        )
+        found = self.read(self.path)
+        names = [row[0] for row in found]
+        ra, dec = (np.array([row[k] for row in found], float) for k in (1, 2))
         linked = idents.link(
             self.source.name,
             names,
@@ -159,7 +159,7 @@ class Kinematics:
         if far.any():
             logger.warning(
                 "%s: a catalogue puts %d galaxies farther than %.0f″ from their"
-                " rings, so they add nothing: %s",
+                " rows, so they add nothing: %s",
                 self.source.name,
                 int(far.sum()),
                 LINK_RADIUS,
@@ -175,7 +175,7 @@ class Kinematics:
             int((linked_rows & np.isnan(apart)).sum()),
         )
         keep = np.flatnonzero(linked_rows & ~far)
-        logger.info("%s: %d discs", self.source.name, keep.size)
+        logger.info("%s: %d galaxies", self.source.name, keep.size)
         return [
             rows.staged(
                 self.source,
@@ -185,8 +185,10 @@ class Kinematics:
                     "match_ra": ra[keep],
                     "match_dec": dec[keep],
                     "claims": linked.links.take(pa.array(keep)),
-                    "kinematic_inclination": tilt[keep],
-                    "kinematic_position_angle": angle[keep],
+                    **{
+                        column: [found[at][3 + k] for at in keep]
+                        for k, column in enumerate(self.columns)
+                    },
                 },
                 None,
                 None,
@@ -197,18 +199,18 @@ class Kinematics:
         return []
 
 
-def de_blok(places: Places, root: Path = ROOT) -> Kinematics:
-    return Kinematics(
-        _source(DE_BLOK_2008),
+def de_blok(places: Places, root: Path = ROOT) -> NamedValues:
+    return NamedValues(
+        named_source(DE_BLOK_2008),
         root / "de-blok-2008" / "arxiv-0810.2100.tar.gz",
         de_blok_discs,
         places=places,
     )
 
 
-def little_things(places: Places, root: Path = ROOT) -> Kinematics:
-    return Kinematics(
-        _source(OH_2015),
+def little_things(places: Places, root: Path = ROOT) -> NamedValues:
+    return NamedValues(
+        named_source(OH_2015),
         root / "oh-2015" / "galaxies.tsv",
         little_things_discs,
         places=places,

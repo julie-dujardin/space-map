@@ -92,6 +92,7 @@ GROUP_FIELDS = {
     "w1": "w1",
     "colour": "colour",
     "morphology": "morphological_type",
+    "near_side": "near_side",
     **{name: name for name in BOUNDED},
 }
 SECONDS_PER_MYR = 365.25 * 86400 * 1e6
@@ -280,6 +281,11 @@ def _values(galaxy: Galaxy, modulus: float) -> dict:
     if galaxy.colour is not None:
         g, r = galaxy.colour.magnitudes()
         row |= {"g_mag": g + modulus, "r_mag": r + modulus}
+    if galaxy.near_side is not None:
+        row |= {
+            "near_side": sky.COMPASS[galaxy.near_side.value],
+            "near_side_inferred": False,
+        }
     for name in BOUNDED:
         value = getattr(galaxy, name)
         if value is not None:

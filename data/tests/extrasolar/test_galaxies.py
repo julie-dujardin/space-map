@@ -49,6 +49,7 @@ from space_map_data.extrasolar.tables import (
     GALAXY_SOURCES,
     GALAXY_ZOO_DESI,
     HECATE,
+    IYE_2019,
     KIND_SOURCES,
     LVDB,
     METADATA,
@@ -206,7 +207,10 @@ class TestList:
         )
         assert m31.colour == Colour(0.80, ("tempel_2011",), g=3.86)
         assert m31.colour.magnitudes() == pytest.approx((3.86, 3.06))
-        assert galaxies.cited(m31) == {"colour": ("tempel_2011",)}
+        assert galaxies.cited(m31) == {
+            "colour": ("tempel_2011",),
+            "near_side": ("iye_2024",),
+        }
 
     @pytest.mark.parametrize(
         "given",
@@ -327,6 +331,7 @@ class TestTable:
                 ALLWISE,
                 DE_BLOK_2008,
                 OH_2015,
+                IYE_2019,
                 SALO_2015,
                 SGA_2020,
                 *KIND_SOURCES,

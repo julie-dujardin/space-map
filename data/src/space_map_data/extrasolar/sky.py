@@ -33,6 +33,11 @@ COVER = 0.5
 # the Gaia release that the ingest reads. A new ID takes its cell from the
 # position at this epoch. Old IDs keep their cells.
 GAIA_EPOCH = 2017.5
+# The position angle (deg east of north) of each compass direction.
+COMPASS = {
+    name: 45.0 * k
+    for k, name in enumerate(("N", "NE", "E", "SE", "S", "SW", "W", "NW"))
+}
 # Matching searches cells of this level, about 3.2″ wide, so a disc of a few
 # arcsec sees few candidates in the densest star fields.
 MATCH_LEVEL = 16

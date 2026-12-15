@@ -174,6 +174,7 @@ SHAPE_GALAXIES = {
     "moment_position_angle": [None] * 5,
     "kinematic_inclination": [None] * 5,
     "kinematic_position_angle": [None] * 5,
+    "near_side": [None] * 5,
     "bulge_share": [0.128, None, None, None, None],
     "bulge_sersic_index": [0.995, None, None, None, None],
     "bulge_radius_ratio": [21.62 / 84.20, None, None, None, None],

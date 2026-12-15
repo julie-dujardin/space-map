@@ -108,8 +108,8 @@ class TestRows:
     """A row claims the galaxy of its name and never mints."""
 
     def test_claims_and_values(self, tmp_path, caplog):
-        reader = kinematics.Kinematics(
-            kinematics._source(DE_BLOK_2008),
+        reader = kinematics.NamedValues(
+            kinematics.named_source(DE_BLOK_2008),
             write_de_blok(tmp_path),
             kinematics.de_blok_discs,
         )
@@ -137,8 +137,8 @@ class TestRows:
             np.array([148.88821, 166.95242]),
             np.array([69.06529, -0.03589]),
         )
-        reader = kinematics.Kinematics(
-            kinematics._source(DE_BLOK_2008),
+        reader = kinematics.NamedValues(
+            kinematics.named_source(DE_BLOK_2008),
             write_de_blok(tmp_path),
             kinematics.de_blok_discs,
             places=Places((lambda: hecate,)),
@@ -164,13 +164,13 @@ class TestIngest:
         )
         catalogues = (
             Hecate(hecate_dir),
-            kinematics.Kinematics(
-                kinematics._source(DE_BLOK_2008),
+            kinematics.NamedValues(
+                kinematics.named_source(DE_BLOK_2008),
                 write_de_blok(tmp_path / "de-blok"),
                 kinematics.de_blok_discs,
             ),
-            kinematics.Kinematics(
-                kinematics._source(OH_2015),
+            kinematics.NamedValues(
+                kinematics.named_source(OH_2015),
                 write_little_things(tmp_path / "oh"),
                 kinematics.little_things_discs,
             ),

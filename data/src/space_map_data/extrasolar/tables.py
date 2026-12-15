@@ -210,6 +210,8 @@ SALO_2015 = "salo-2015"
 # The HI tilted rings of THINGS and LITTLE THINGS (`galaxies/sources/kinematics.py`).
 DE_BLOK_2008 = "de-blok-2008"
 OH_2015 = "oh-2015"
+# The near sides of spiral discs (`galaxies/sources/iye.py`).
+IYE_2019 = "iye-2019"
 # The catalogues of the kind values (`constants/galaxies/families.py`): bars,
 # rings, interactions, voids and the classes of the nucleus. OPENNGC_GALAXIES
 # reads the galaxy rows of OpenNGC, whose other rows the nebula pass
@@ -1556,6 +1558,10 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # `bulge_sersic_index` is the bulge's Sérsic n, `bulge_radius_ratio` its
 # half-light radius over the disc's scale length, and `bulge_fit_quality` the
 # paper's quality flag of the model, 3 to 5 (5 the most reliable).
+# `near_side` is the direction on the sky (deg east of north) of the side of
+# the disc nearer to us. `near_side_inferred` is true where the source infers
+# it from the rotation and the winding of the arms, and false where it
+# measures the dust there: its lanes, or the reddening of what lies behind it.
 #
 # The masses are in solar masses. `total_mass` is the mass inside the radius
 # where the mean density is 200 times the critical density.
@@ -1708,6 +1714,14 @@ REDSHIFT = TableDef(
             "kinematics",
             _fields(pa.float32(), "kinematic_inclination", "kinematic_position_angle"),
             (DE_BLOK_2008, OH_2015),
+        ),
+        ColumnGroup(
+            "near_side",
+            (
+                pa.field("near_side", pa.float32()),
+                pa.field("near_side_inferred", pa.bool_()),
+            ),
+            (GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS, IYE_2019),
         ),
         ColumnGroup(
             "bulge",

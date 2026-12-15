@@ -59,13 +59,20 @@ The disc's position angle and inclination, in this order of sources:
    discs they are nearer than HyperLEDA's values (`sources/sga.py`).
 4. The shape group.
 The inclination of an axis ratio is that of a disc of the row's thickness
-(Hubble 1926). The near side of a disc is not measured for any galaxy yet: a
-hash of the ID picks it. A galaxy with no inclination and no axis ratio takes
-one from the hash, even over the sphere, and a galaxy with no position angle
-takes one from the hash too. The level-2 bake takes its geometry back from
-the row (`sky_geometry`), so the image lies in the sprite's plane. A row
-whose tilt would be from the hash and that has a map takes the geometry that
-the bake measured instead (`images.summaries`).
+(Hubble 1926). A galaxy with no inclination and no axis ratio takes one from
+the hash, even over the sphere, and a galaxy with no position angle takes one
+from the hash too. The level-2 bake takes its geometry back from the row
+(`sky_geometry`), so the image lies in the sprite's plane. A row whose tilt
+would be from the hash and that has a map takes the geometry that the bake
+measured instead (`images.summaries`).
+
+The near side comes from Redshift's near-side group (Iye et al. 2019 and
+2024): the direction on the sky of the dark dust lanes, seen or inferred from
+the rotation and the trailing arms. The near side of the disc is the half of
+its sky minor axis nearer to that direction (NEAR_SIDE_MEASURED). A hash of
+the ID picks the side where the group gives no direction, where the direction
+is within 90° − NEAR_SIDE_MAX_DEG (22.5°) of the major axis, and where the
+position angle is from the hash.
 """
 
 from collections.abc import Mapping
@@ -152,6 +159,9 @@ HAS_IMAGE = 128
 # There the row takes SGA-2020's position angle and inclination.
 CONSENSUS_DEG = 5.0
 SALO_LOW_DEG = 10.0
+# Iye et al. give the near side as one of 8 directions, 45° apart, on their
+# own position angle. Within 22.5° of the major axis it gives no side.
+NEAR_SIDE_MAX_DEG = 67.5
 
 # A client loads the shapes of a node where the half-light diameter of one of
 # its galaxies spans SPRITE_FROM_PX pixels of REFERENCE_PIXEL_RAD (60° over
@@ -332,14 +342,15 @@ def shape_rows(
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
     """The side-file columns of Redshift rows (`id`, `ra`, `dec`, `axis_ratio`,
     `position_angle`, `inclination`, `morphological_type`, and the disc,
-    moments, kinematics and bulge groups), and `reach`: the distance (Mpc) at
-    which the half-light diameter spans SPRITE_FROM_PX reference pixels, 0
-    with no shape. `radius_mpc` is the proper half-light radius; a row serves
-    it comoving (times 1 + z), so that it spans its catalogue angle from the
-    Sun. `imaged` is what each row's map gives (`images.SUMMARY_COLUMNS`,
-    NaN where none): a row with a map has HAS_IMAGE, and a row whose tilt
-    would be from the hash takes the geometry that the bake measured. Then the rows to count, by
-    what they take of the bulge group and where their orientation is from."""
+    moments, kinematics, near-side and bulge groups), with `reach`, and the
+    rows to count by what they take of the bulge group and where their
+    orientation is from. `reach` is the distance (Mpc) at which the
+    half-light diameter spans SPRITE_FROM_PX reference pixels, 0 with no
+    shape. `radius_mpc` is the proper half-light radius; a row serves it
+    comoving (times 1 + z), so that it spans its catalogue angle from the
+    Sun. `imaged` is what each row's map gives (`images.SUMMARY_COLUMNS`, NaN
+    where none): a row with a map has HAS_IMAGE, and a row whose tilt would
+    be from the hash takes the geometry that the bake measured."""
     ids = table["id"].to_numpy()
     bits = _mix(ids)
     code = broad_types(table["morphological_type"])
@@ -457,12 +468,26 @@ def shape_rows(
     counted["geometry of the image outranked (rebake)"] = (
         np.isfinite(image_ratio) & ~from_image
     )
-    near = np.where((bits >> np.uint64(63)) == 1, 1.0, -1.0)
+    # The side at +90° from the position angle is near where its cosine is positive.
+    toward = np.cos(np.radians(floats(table, "near_side") - angle - 90))
+    disc_angle = ~elliptical & ((angle_from >= 0) | from_image)
+    sided = disc_angle & (np.abs(toward) >= np.cos(np.radians(NEAR_SIDE_MAX_DEG)))
+    near = np.where(
+        sided, np.sign(toward), np.where((bits >> np.uint64(63)) == 1, 1.0, -1.0)
+    )
+    counted["near side"] = sided
+    counted["near side along the major axis"] = (
+        disc_angle & np.isfinite(toward) & ~sided
+    )
+    counted["near side of a position angle from the hash"] = (
+        ~elliptical & ~disc_angle & np.isfinite(toward)
+    )
     ra, dec = floats(table, "ra"), floats(table, "dec")
     normal, major = orientation(ra, dec, inclination, angle, near)
     normal_u, normal_v = octahedral(np.where(elliptical[:, None], major, normal))
 
     flags = np.where(guessed, TILT_GUESSED, 0)
+    flags |= np.where(sided, NEAR_SIDE_MEASURED, 0)
     flags |= np.where(from_ratio | from_image, INCLINATION_FROM_AXIS_RATIO, 0)
     flags |= np.where(code == 0, TYPE_UNKNOWN, 0)
     flags |= np.where(own, BULGE_SHARE_MEASURED, 0)

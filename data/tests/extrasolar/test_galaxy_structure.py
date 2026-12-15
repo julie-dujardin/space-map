@@ -8,6 +8,7 @@ import pytest
 
 from space_map_data.export.extrasolar import galaxy_tree, render
 from space_map_data.extrasolar.galaxies import structure
+from tests.extrasolar.test_galaxy_bake import _script
 
 # Position, position angle, inclination and type of known galaxies (HECATE
 # and the RC3).
@@ -37,6 +38,7 @@ def _table(**columns) -> pa.Table:
         "moment_position_angle": nan,
         "kinematic_inclination": nan,
         "kinematic_position_angle": nan,
+        "near_side": nan,
         "bulge_share": nan,
         "bulge_sersic_index": nan,
         "bulge_radius_ratio": nan,
@@ -341,6 +343,55 @@ class TestRows:
         # PA 0 at RA 0, Dec 0: the sky minor axis is east, +y.
         assert np.mean(normals[:, 1] > 0) == pytest.approx(0.5, abs=0.05)
 
+    def test_a_measured_near_side_is_nearer(self):
+        # M 31 and two discs at PA 120: near side NW, SW, and NE.
+        table = _table(
+            ra=[10.68, 150.0, 150.0],
+            dec=[41.27, -30.0, -30.0],
+            position_angle=[35.0, 120.0, 120.0],
+            inclination=[72.0, 50.0, 50.0],
+            near_side=[315.0, 225.0, 45.0],
+        )
+        rows, counted = structure.shape_rows(table, np.full(3, 0.01), np.zeros(3))
+        sight, north, east = structure.sky_axes(
+            table["ra"].to_numpy(), table["dec"].to_numpy()
+        )
+        normal = structure.from_octahedral(rows["normal_u"], rows["normal_v"])
+        side = np.radians(table["near_side"].to_numpy())[:, None]
+        toward = np.cos(side) * north + np.sin(side) * east
+        # The disc's own direction toward that side comes nearer than its centre.
+        in_disc = toward - np.einsum("ij,ij->i", toward, normal)[:, None] * normal
+        assert (np.einsum("ij,ij->i", in_disc, sight) < 0).all()
+        assert (rows["flags"] & structure.NEAR_SIDE_MEASURED).all()
+        assert counted["near side"].sum() == 3
+
+    def test_a_near_side_along_the_major_axis_is_no_side(self):
+        table = _table(
+            position_angle=[45.0, 45.0],
+            inclination=[60.0, 60.0],
+            near_side=[45.0, 90.0],
+        )
+        rows, counted = structure.shape_rows(table, np.full(2, 0.01), np.zeros(2))
+        assert list(rows["flags"] & structure.NEAR_SIDE_MEASURED) == [0, 1]
+        assert counted["near side along the major axis"].tolist() == [True, False]
+
+    def test_a_near_side_needs_a_position_angle_not_from_the_hash(self):
+        n = 20
+        table = _table(inclination=[50.0] * n, near_side=[90.0] * n)
+        rows, counted = structure.shape_rows(table, np.full(n, 0.01), np.zeros(n))
+        assert not (rows["flags"] & structure.NEAR_SIDE_MEASURED).any()
+        assert counted["near side of a position angle from the hash"].all()
+        assert not counted["near side along the major axis"].any()
+        # The position angle that the bake measured is not the hash's.
+        imaged = {
+            "rest_gr": np.full(n, 0.6),
+            "position_angle": np.zeros(n),
+            "axis_ratio": np.full(n, 0.6),
+            "inclination": np.full(n, 50.0),
+        }
+        rows, _ = structure.shape_rows(table, np.full(n, 0.01), np.zeros(n), imaged)
+        assert (rows["flags"] & structure.NEAR_SIDE_MEASURED).all()
+
     def test_an_elliptical_stores_its_major_axis_and_axis_ratio(self):
         table = _table(
             morphological_type=["E3"],
@@ -541,3 +592,13 @@ class TestShapeRange:
         info = root.info(shapes=True)
         assert len(info) == render.NODE_INFO.size + render.SHAPE_INFO.size
         assert len(root.info(shapes=False)) == render.NODE_INFO.size
+
+
+class TestContainerFixtures:
+    """The shape rows of the frontend's container fixtures
+    (`scripts/generate_extrasolar_container_fixtures.py`) build from the
+    columns that `shape_rows` reads."""
+
+    def test_the_fixture_rows_build(self):
+        rows = _script("generate_extrasolar_container_fixtures").shape_rows()
+        assert len(rows["normal_u"]) == 5

@@ -134,6 +134,7 @@ REDSHIFT_COLUMNS = [
     "moment_position_angle",
     "kinematic_inclination",
     "kinematic_position_angle",
+    "near_side",
     "bulge_share",
     "bulge_sersic_index",
     "bulge_radius_ratio",

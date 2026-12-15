@@ -117,6 +117,8 @@ class Galaxy:
     # WISE W1, Vega.
     w1: Value | None = None
     colour: Colour | None = None
+    # The side of the disc nearer to us: an intercardinal direction (`NW`).
+    near_side: Text | None = None
     # (catalogue, release, id) of the next level up in the tree of systems.
     parent: tuple[str, str, str] | None = None
     facts: Mapping[str, Value] = field(default_factory=dict)
@@ -258,6 +260,12 @@ REFERENCES: dict[str, Reference] = {
         "A new catalog of globular clusters in the Milky Way (arXiv:1012.3224)",
         # The 2010 edition has no DOI.
         "https://arxiv.org/abs/1012.3224",
+    ),
+    "iye_2024": Reference(
+        "Iye et al. 2024",
+        "Spin parity of spiral galaxies. IV. Differential reddening of globular"
+        " clusters (PASJ 76, 989)",
+        "https://doi.org/10.1093/pasj/psae064",
     ),
     "jarrett_2011": Reference(
         "Jarrett et al. 2011",
@@ -476,6 +484,15 @@ GALAXIES: dict[str, Galaxy] = {
         # Table 2, the "visible" row: the integral g and g − r (± 0.06) from
         # the SDSS mosaics, with M 31's own dust and less the Milky Way's.
         colour=Colour(0.80, ("tempel_2011",), g=3.86),
+        # Table 4: the globular clusters are redder on the NW side (p 0.0013).
+        near_side=Text("NW", ("iye_2024",)),
+    ),
+    "ngc-253": Galaxy(
+        "NGC 253",
+        None,
+        pgc=2789,
+        # Table 4: the globular clusters are redder on the NW side (p 0.009).
+        near_side=Text("NW", ("iye_2024",)),
     ),
 }
 

@@ -742,6 +742,7 @@ def _galaxy_table(**columns) -> pa.Table:
         "moment_position_angle": nan,
         "kinematic_inclination": nan,
         "kinematic_position_angle": nan,
+        "near_side": nan,
         "bulge_share": nan,
         "bulge_sersic_index": nan,
         "bulge_radius_ratio": nan,
