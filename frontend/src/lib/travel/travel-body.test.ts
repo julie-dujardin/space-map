@@ -486,14 +486,16 @@ describe('transferPlan', () => {
 		const rocks = new Map(rows.map((r) => [r.id, r]));
 		expect(transferPlan(rocks.get('rock-a')!, rocks.get('rock-b')!, lookupIn(rocks))).toEqual({
 			kind: 'blocked',
-			reason: 'unknown-primary'
+			reason: 'unknown-primary',
+			bodyId: 'rock'
 		});
 	});
 
 	it('blocks a body whose orbit cannot be resolved', () => {
 		expect(transferPlan(bodies.get('naif-399')!, body('naif-9999', 'naif-8888'), look)).toEqual({
 			kind: 'blocked',
-			reason: 'unknown-orbit'
+			reason: 'unknown-orbit',
+			bodyId: 'naif-9999'
 		});
 	});
 });
@@ -575,7 +577,7 @@ describe('a trip to another star', () => {
 		});
 
 		it('blocks a planet with no published orbit', () => {
-			const blocked = { kind: 'blocked', reason: 'unknown-orbit' };
+			const blocked = { kind: 'blocked', reason: 'unknown-orbit', bodyId: noOrbit.id };
 			expect(transferPlan(proximaB, noOrbit, none, MU)).toEqual(blocked);
 			expect(transferPlan(noOrbit, proximaB, none, MU)).toEqual(blocked);
 			expect(transferPlan(proxima, noOrbit, none, MU)).toEqual(blocked);

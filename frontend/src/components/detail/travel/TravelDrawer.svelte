@@ -350,26 +350,29 @@
 		};
 	});
 
-	// An end of another star has the name of its page, in the reader's language
-	// where the export has one.
-	let awayNames = $state<Record<string, string>>({});
-	function loadAwayName(id: string | null) {
-		if (id === null || untrack(() => awayNames[id])) return;
+	// Each end has the name of its page, in the reader's language where the
+	// export has one. Asked by the id in the URL, so an end that never resolves
+	// still reads as what was chosen, and by the object an extrasolar end leads to.
+	let pageNames = $state<Record<string, string>>({});
+	function loadPageName(id: string | null) {
+		if (id === null || untrack(() => pageNames[id])) return;
 		let cancelled = false;
 		fetchPageName({ kind: 'body', id })
 			.then((name) => {
-				if (name && !cancelled) awayNames = { ...awayNames, [id]: name };
+				if (name && !cancelled) pageNames = { ...pageNames, [id]: name };
 			})
 			.catch((e) => console.warn(`[travel] could not name ${id}:`, e));
 		return () => {
 			cancelled = true;
 		};
 	}
-	$effect(() => loadAwayName(originAway?.body.id ?? null));
-	$effect(() => loadAwayName(targetAway?.body.id ?? null));
+	$effect(() => loadPageName(fromId));
+	$effect(() => loadPageName(toId));
+	$effect(() => loadPageName(originAway?.body.id ?? null));
+	$effect(() => loadPageName(targetAway?.body.id ?? null));
 
 	function displayName(body: BodyData): string {
-		return names[body.id] ?? awayNames[body.id] ?? body.name ?? body.id;
+		return names[body.id] ?? pageNames[body.id] ?? body.name ?? body.id;
 	}
 
 	let excludeForOrigin = $derived(unplannedEnds(target, sceneBodies));
@@ -697,7 +700,7 @@
 								? null
 								: origin
 									? endpointName(origin, fromId, fromFeatureId, fromPlace, originPad)
-									: (originDetail?.name ?? fromId),
+									: (pageNames[fromId] ?? fromId),
 						site: originSite,
 						pads: originPads,
 						padCode: originPad?.code ?? null,
@@ -715,9 +718,9 @@
 								? null
 								: target
 									? endpointName(target, toId, toFeatureId, toPlace, targetPad)
-									: // Named but unplaceable: the bundle still knows what it is called, and
-										// a destination that reads as empty would look like nothing was chosen.
-										(targetDetail?.name ?? toId),
+									: // Named but unplaceable: a destination that reads as empty would
+										// look like nothing was chosen.
+										(pageNames[toId] ?? toId),
 						site: targetSite,
 						pads: targetPads,
 						padCode: targetPad?.code ?? null,
@@ -741,7 +744,7 @@
 				{onTimelineChange}
 				{onHazardsChange}
 				{onOrbitPreview}
-				resolveBodyName={(id) => names[id] ?? awayNames[id] ?? ctx?.getBody(id)?.data.name ?? id}
+				resolveBodyName={(id) => names[id] ?? pageNames[id] ?? ctx?.getBody(id)?.data.name ?? id}
 				onTripChange={(next) => appState?.setTrip(next)}
 				onSwap={() => {
 					if (!appState) return;
@@ -751,7 +754,9 @@
 		{:else if resolving}
 			<p class="text-muted-foreground text-xs">{m.travel_locating_ends()}</p>
 		{:else}
-			<p class="text-muted-foreground text-xs">{m.travel_unknown_orbit()}</p>
+			<p class="text-muted-foreground text-xs">
+				{m.travel_unknown_orbit({ name: (fromId && pageNames[fromId]) || fromId || '' })}
+			</p>
 		{/if}
 	</div>
 {/snippet}

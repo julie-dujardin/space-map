@@ -1,5 +1,6 @@
 import { Color, DoubleSide, Matrix3, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { CAMERA_NEAR } from '#lib/scene/setup/camera-near.ts';
+import { clampToFarGlsl } from '#lib/scene/setup/depth-mode.ts';
 import { FULL_TRAIL_ALPHA, PARTIAL_TRAIL_ALPHA } from './points';
 import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
@@ -316,6 +317,8 @@ export function makeFatTrailMaterial(
 				vec3 offset = cornerAt(din, dout, own.xy, joins);
 				vec4 clip = projectionMatrix * vec4(atEnd ? b : a, 1.0);
 				gl_Position = vec4((clip.xy / clip.w + offset.xy * 2.0 / uResolution) * clip.w, clip.zw);
+				// A trip to another galaxy runs past the far plane; it stays on it.
+				${clampToFarGlsl()}
 				vec2 aStart = alongAlphas(alphaStart);
 				vec2 aEnd = alongAlphas(alphaEnd);
 				vec2 alphas = atEnd ? mix(aEnd, aStart, cutB) : mix(aStart, aEnd, cutA);

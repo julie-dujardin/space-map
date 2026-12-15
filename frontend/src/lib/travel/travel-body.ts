@@ -299,7 +299,9 @@ export type TransferPlan =
 	| { kind: 'system'; primary: 'origin' | 'target'; centralMu?: number }
 	| { kind: 'sibling'; centreId: string; centralMu: number }
 	| { kind: 'orbit-change' }
-	| { kind: 'blocked'; reason: 'unknown-orbit' | 'unknown-primary' };
+	/** `bodyId` is what the trip cannot be priced without: an end with no orbit,
+	 *  or the body of unknown mass that both ends go round. */
+	| { kind: 'blocked'; reason: 'unknown-orbit' | 'unknown-primary'; bodyId: string };
 
 /** How the kernel is pointed at a pair: which orbit describes each end, which
  *  end the arc goes round when one of them does, and μ of whatever it goes
@@ -475,8 +477,8 @@ function planAtStar(
 	starMu: number | null | undefined
 ): TransferPlan {
 	const planets = [origin, target].filter((body) => body.id !== star);
-	if (planets.some((planet) => !(planet.n > 0)))
-		return { kind: 'blocked', reason: 'unknown-orbit' };
+	const unplaced = planets.find((planet) => !(planet.n > 0));
+	if (unplaced) return { kind: 'blocked', reason: 'unknown-orbit', bodyId: unplaced.id };
 	const centralMu = starMu && starMu > 0 ? starMu : muFromElements(planets[0]);
 	if (origin.id === star) return { kind: 'system', primary: 'origin', centralMu };
 	if (target.id === star) return { kind: 'system', primary: 'target', centralMu };
@@ -501,8 +503,9 @@ export function transferPlan(
 	const from = ancestry(origin, lookup);
 	const to = ancestry(target, lookup);
 	if (!from || !to) {
-		reportUnwalkableChain((from ? target : origin).id);
-		return { kind: 'blocked', reason: 'unknown-orbit' };
+		const bodyId = (from ? target : origin).id;
+		reportUnwalkableChain(bodyId);
+		return { kind: 'blocked', reason: 'unknown-orbit', bodyId };
 	}
 	if (from[from.length - 1].id !== to[to.length - 1].id) return { kind: 'heliocentric' };
 
@@ -510,7 +513,7 @@ export function transferPlan(
 	// either one of them, or, meeting at a barycentre, the planet inside it.
 	const shared = new Set(to.map((b) => b.id));
 	const meeting = from.find((b) => shared.has(b.id));
-	if (!meeting) return { kind: 'blocked', reason: 'unknown-primary' };
+	if (!meeting) return { kind: 'blocked', reason: 'unknown-primary', bodyId: from.at(-1)!.id };
 	const centre =
 		meeting.id === origin.id || meeting.id === target.id
 			? meeting.id
@@ -523,7 +526,7 @@ export function transferPlan(
 	const centralMu = centralMuFor(centre, origin);
 	if (!(centralMu > 0)) {
 		reportUnknownCentre(centre);
-		return { kind: 'blocked', reason: 'unknown-primary' };
+		return { kind: 'blocked', reason: 'unknown-primary', bodyId: centre };
 	}
 	return { kind: 'sibling', centreId: centre, centralMu };
 }

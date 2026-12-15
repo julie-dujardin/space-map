@@ -758,6 +758,37 @@
 							: null
 	);
 
+	/** The name of a body of the trip: an end by the name the page gives it. */
+	function nameOf(id: string): string {
+		for (const role of ['origin', 'target'] as const) {
+			if (ends[role].body?.id === id) return ends[role].name ?? id;
+		}
+		return resolveBodyName(id);
+	}
+
+	/** The end with no orbit to fly: one that did not resolve, the one the plan
+	 *  blocks on, else, for a search with no window, one whose orbit is no
+	 *  closed ellipse. */
+	function orbitlessEnd(): TripRole {
+		const roles = ['origin', 'target'] as const;
+		const unresolved = roles.find((role) => !ends[role].body || !travel[role]);
+		if (unresolved) return unresolved;
+		if (plan?.kind === 'blocked') {
+			return ends.origin.body?.id === plan.bodyId ? 'origin' : 'target';
+		}
+		const { a, e } = travel.origin!.elements;
+		return a > 0 && e < 1 ? 'target' : 'origin';
+	}
+
+	/** What the block is about, by name, for its message. */
+	let blockedName = $derived.by(() => {
+		const reason = panel.blocked;
+		if (reason === 'unknown-primary' && plan?.kind === 'blocked') return nameOf(plan.bodyId);
+		if (reason === 'unknown-size') return ends[sizeless('origin') ? 'origin' : 'target'].name ?? '';
+		if (reason !== 'unknown-orbit') return '';
+		return ends[orbitlessEnd()].name ?? '';
+	});
+
 	// A trip out to a body's own moon waits for nothing: the satellite comes round
 	// every orbit, so every departure date is a window and naming one would be
 	// noise. Two moons of one planet do have alignments, just fast ones.
@@ -1576,10 +1607,10 @@
 						<CircleAlertIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 						<span>
 							{panel.blocked === 'unknown-primary'
-								? m.travel_unknown_primary()
+								? m.travel_unknown_primary({ name: blockedName })
 								: panel.blocked === 'unknown-size'
-									? m.travel_unknown_size()
-									: m.travel_unknown_orbit()}
+									? m.travel_unknown_size({ name: blockedName })
+									: m.travel_unknown_orbit({ name: blockedName })}
 						</span>
 					</p>
 				{/if}
