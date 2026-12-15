@@ -42,6 +42,7 @@ from space_map_data.extrasolar.sky import propagate
 from space_map_data.extrasolar.sources.gaia import MAX_RUWE
 from space_map_data.extrasolar.sources.hipparcos import g_estimate
 from space_map_data.extrasolar.tables import (
+    BLACK_HOLE_MASS,
     EXTENDED,
     GALAXY_GROUP,
     METADATA,
@@ -286,6 +287,7 @@ class TestExport:
             "x-ray-binary",
             "white-dwarf-fit",
             "extended",
+            "black-hole-mass",
             "interior",
         }
         assert meta["tables"]["point-source"]["number"] == 1
@@ -544,6 +546,7 @@ class TestExport:
             ("binary-orbit", placement.ORBIT_PARALLAX_COLUMNS),
             ("pulsar-timing", placement.TIMING_COLUMNS),
             ("pulsar-timing", tiles.TIMING_DISTANCE_COLUMNS),
+            ("black-hole-mass", tiles.HOLE_DISTANCE_COLUMNS),
             *(
                 (slug, ("id", *columns))
                 for slug, (columns, _) in families.TABLE_RULES.items()
@@ -569,6 +572,7 @@ class TestExport:
                     X_RAY_BINARY,
                     WHITE_DWARF_FIT,
                     EXTENDED,
+                    BLACK_HOLE_MASS,
                 )
                 for columns in (("id",), None)
             ),

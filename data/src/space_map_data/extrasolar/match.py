@@ -41,9 +41,18 @@ CLUSTER_KIND = "star cluster"
 # The kind of a nebula. Its point is its centre, or a chosen point of a big
 # one.
 NEBULA_KIND = "nebula"
+# The kind of the central black hole of a galaxy. Its point is its galaxy's.
+BLACK_HOLE_KIND = "black hole"
 # These kinds agree only with their own kind, also against a missing kind: a
 # star at the point of such an object is not that object.
-EXCLUSIVE_KINDS = (SYSTEM_KIND, GALAXY_KIND, GROUP_KIND, CLUSTER_KIND, NEBULA_KIND)
+EXCLUSIVE_KINDS = (
+    SYSTEM_KIND,
+    GALAXY_KIND,
+    GROUP_KIND,
+    CLUSTER_KIND,
+    NEBULA_KIND,
+    BLACK_HOLE_KIND,
+)
 
 
 def _unknown() -> np.ndarray:

@@ -30,8 +30,9 @@ its id then reaches nothing. Such a row is in a galaxy's ellipse, so its
 galaxy's own centre is near and the loss is small.
 
 A row that reaches nothing adds nothing. Of the rows that claim one id, the
-first stays: the engine gives an object to one row of a source that is not
-permanent.
+first stays, as the engine gives an object to one row of a source that is
+not permanent. A caller that stages no row itself can keep the others
+(`twins`).
 """
 
 import logging
@@ -325,9 +326,11 @@ class Centres:
         listed: Listed,
         radius: float,
         dz: float = np.inf,
+        twins: bool = False,
     ) -> pa.Table:
         """The pass rows of `listed` that claim a galaxy row, with their
-        claims. A row's position matches within `radius` (arcsec) and `dz`."""
+        claims. A row's position matches within `radius` (arcsec) and `dz`.
+        `twins` keeps a row that claims an id of an earlier row."""
         n = len(listed.ids)
         ids = np.array(listed.ids, object)
         claims: list[list[dict] | None] = [None] * n
@@ -382,7 +385,7 @@ class Centres:
                 counts["position"] += 1
         reached = np.array([c is not None for c in claims], bool)
         twin = _twins(claims, reached)
-        keep = np.flatnonzero(reached & ~twin)
+        keep = np.flatnonzero(reached & (twins | ~twin))
         logger.info(
             "%s: %d of %d rows claim a galaxy row, by %s; %d claim the row of an"
             " earlier row; %d claim none, e.g. %s",

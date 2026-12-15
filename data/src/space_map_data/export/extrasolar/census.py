@@ -9,10 +9,12 @@ black hole (a held star): the page counts stellar objects as one kind. A node
 of a star system is no star: a resolved system has its home in System, and a
 point that holds two or more stars in Point source. A galaxy has its home in
 Redshift, a star cluster or an association in Population, a group, a cluster
-or a supercluster of galaxies in Galaxy group, and a nebula in Extended.
+or a supercluster of galaxies in Galaxy group, a nebula in Extended and the
+central black hole of a galaxy in Black-hole mass.
 A source feeds an object when one of its values comes from it. Wikidata is
 left out: every object with an item has an object entry, and the main export
-counts the items from the entries.
+counts the items from the entries. So is the pass that mints the central
+black holes, whose sources of masses feed them.
 """
 
 from collections import Counter, defaultdict
@@ -33,9 +35,12 @@ from space_map_data.extrasolar.tables import (
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
     BINARY_ORBIT,
+    BLACK_HOLE_LITERATURE,
+    BLACK_HOLE_MASS,
     COSMICFLOWS_4,
     COSMICFLOWS_4_GROUPS,
     EXTENDED,
+    GALAXY_BLACK_HOLES,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
@@ -63,7 +68,17 @@ from space_map_data.extrasolar.tables import (
 
 STAR, STAR_SYSTEM, PLANET, GALAXY = "star", "star_system", "planet", "galaxy"
 STAR_CLUSTER, GROUP, NEBULA = "star_cluster", "galaxy_group", "nebula"
-KINDS = (STAR, STAR_SYSTEM, PLANET, GALAXY, STAR_CLUSTER, GROUP, NEBULA)
+SUPERMASSIVE_BLACK_HOLE = "supermassive_black_hole"
+KINDS = (
+    STAR,
+    STAR_SYSTEM,
+    PLANET,
+    GALAXY,
+    STAR_CLUSTER,
+    GROUP,
+    NEBULA,
+    SUPERMASSIVE_BLACK_HOLE,
+)
 
 KIND_OF_HOME = {
     POINT_SOURCE.number: STAR,
@@ -73,12 +88,13 @@ KIND_OF_HOME = {
     GALAXY_GROUP.number: GROUP,
     PULSAR_TIMING.number: STAR,
     EXTENDED.number: NEBULA,
+    BLACK_HOLE_MASS.number: SUPERMASSIVE_BLACK_HOLE,
 }
 # The tables whose rows are all of one kind: the drawn points, their
 # white-dwarf fits, the pulsars and the stars' interiors, the galaxies, the
-# star clusters, the groups of galaxies and the nebulae. Metadata, System and
-# X-ray binary hold several kinds by row: an X-ray binary is a star's point,
-# the node of a point or a root of its own.
+# star clusters, the groups of galaxies, the nebulae and the central black
+# holes. Metadata, System and X-ray binary hold several kinds by row: an
+# X-ray binary is a star's point, the node of a point or a root of its own.
 _KIND_TABLES = {
     STAR: (
         POINT_SOURCE.slug,
@@ -91,6 +107,7 @@ _KIND_TABLES = {
     STAR_CLUSTER: (POPULATION.slug,),
     GROUP: (GALAXY_GROUP.slug,),
     NEBULA: (EXTENDED.slug,),
+    SUPERMASSIVE_BLACK_HOLE: (BLACK_HOLE_MASS.slug,),
 }
 _SHARED_TABLES = (METADATA.slug, SYSTEM.slug, X_RAY_BINARY.slug)
 # Another pass of a catalogue counts as that catalogue. The galaxy list holds
@@ -100,6 +117,7 @@ _CATALOGUE_OF_PASS = {
     "simbad-parallax": "simbad",
     GALAXY_LITERATURE: "literature",
     GALAXY_LITERATURE_CLAIMS: "literature",
+    BLACK_HOLE_LITERATURE: "literature",
     LVDB_CLUSTERS: LVDB,
     HUNT_REFFERT_CLUSTERS: "hunt-reffert-2024",
     BAUMGARDT_LOCAL_GROUP: BAUMGARDT,
@@ -138,8 +156,9 @@ type Runner = Callable[[Callable, list, str], list]
 
 def source_key(value: str, group: str | None = None) -> str | None:
     """The source of a value that the pass `value` brought, in `group` of a
-    star table. None for Wikidata."""
-    if value == WIKIDATA.name:
+    star table. None for Wikidata, and for the pass that mints the central
+    black holes: their sources of masses feed them."""
+    if value in (WIKIDATA.name, GALAXY_BLACK_HOLES):
         return None
     by_group = _CATALOGUE_OF_GROUP.get(group) if group else None
     return by_group or _CATALOGUE_OF_PASS.get(value, value)
@@ -302,7 +321,8 @@ def with_bytes(
     are the stars'. The Redshift, Population and Galaxy group tiles are those
     of the galaxies, the star clusters and the groups. The tiles of the
     shared tables go to the kinds by their rows, and the systems index to the
-    star systems. The sky cultures are not objects."""
+    star systems. The files of a kind with no object, such as empty tiles,
+    are the stars'. The sky cultures are not objects."""
     size: Counter[str] = Counter(
         {PLANET: planet_bytes, STAR_SYSTEM: index_bytes, **tree_bytes}
     )
@@ -317,6 +337,8 @@ def with_bytes(
         for kind, n in rows.items():
             if n:
                 size[kind] += round(table_bytes.get(slug, 0) * n / sum(rows.values()))
+    for kind in set(size) - set(counted.objects) - {STAR}:
+        size[STAR] += size.pop(kind)
     return {
         kind: {
             "count": entry["count"],

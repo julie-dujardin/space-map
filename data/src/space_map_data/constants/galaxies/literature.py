@@ -181,7 +181,6 @@ LICQUIA_H = 0.7
 # The facts, with the unit of each. The export estimates the last three: the
 # counts as ranges.
 FACTS = {
-    "black_hole_mass": "solar masses, of the central black hole",
     "age": "Gyr, since the disc began to form",
     "scale_length": "pc, of the exponential disc",
     "thin_disc_scale_height": "pc",
@@ -437,9 +436,6 @@ GALAXIES: dict[str, Galaxy] = {
         ),
         parent=LOCAL_GROUP,
         facts={
-            # Sgr A*, at R0 = 8277 pc, with the statistical error (Sect. 4,
-            # Table B.1).
-            "black_hole_mass": around(4.297e6, 0.012e6, "gravity_2022"),
             # When the old disc began to form, from the ages of subgiants.
             # The paper gives no error (abstract).
             "age": Value(13.0, None, None, ("xiang_rix_2022",)),

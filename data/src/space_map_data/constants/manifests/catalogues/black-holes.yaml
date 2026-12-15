@@ -65,6 +65,178 @@ catalogues:
     data: {filetype: csv, submit: Create File}
   - url: http://www.astro.gsu.edu/AGNmass/download.php
     name: mbh.csv
+  # The page of each AGN of agnmass.html, which names the papers of its
+  # reverberation measurements.
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=1
+    name: details-1.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=2
+    name: details-2.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=3
+    name: details-3.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=4
+    name: details-4.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=5
+    name: details-5.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=6
+    name: details-6.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=7
+    name: details-7.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=8
+    name: details-8.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=9
+    name: details-9.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=10
+    name: details-10.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=11
+    name: details-11.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=12
+    name: details-12.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=13
+    name: details-13.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=14
+    name: details-14.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=15
+    name: details-15.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=16
+    name: details-16.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=17
+    name: details-17.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=18
+    name: details-18.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=19
+    name: details-19.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=20
+    name: details-20.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=21
+    name: details-21.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=22
+    name: details-22.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=23
+    name: details-23.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=24
+    name: details-24.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=25
+    name: details-25.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=26
+    name: details-26.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=27
+    name: details-27.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=28
+    name: details-28.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=29
+    name: details-29.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=30
+    name: details-30.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=31
+    name: details-31.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=32
+    name: details-32.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=33
+    name: details-33.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=34
+    name: details-34.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=35
+    name: details-35.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=36
+    name: details-36.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=37
+    name: details-37.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=38
+    name: details-38.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=39
+    name: details-39.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=40
+    name: details-40.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=41
+    name: details-41.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=42
+    name: details-42.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=43
+    name: details-43.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=44
+    name: details-44.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=45
+    name: details-45.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=46
+    name: details-46.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=47
+    name: details-47.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=48
+    name: details-48.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=49
+    name: details-49.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=50
+    name: details-50.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=54
+    name: details-54.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=59
+    name: details-59.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=60
+    name: details-60.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=62
+    name: details-62.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=64
+    name: details-64.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=65
+    name: details-65.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=66
+    name: details-66.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=67
+    name: details-67.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=68
+    name: details-68.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=69
+    name: details-69.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=70
+    name: details-70.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=71
+    name: details-71.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=73
+    name: details-73.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=74
+    name: details-74.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=75
+    name: details-75.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=76
+    name: details-76.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=77
+    name: details-77.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=78
+    name: details-78.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=79
+    name: details-79.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=80
+    name: details-80.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=81
+    name: details-81.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=82
+    name: details-82.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=83
+    name: details-83.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=84
+    name: details-84.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=85
+    name: details-85.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=86
+    name: details-86.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=87
+    name: details-87.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=88
+    name: details-88.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=89
+    name: details-89.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=90
+    name: details-90.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=91
+    name: details-91.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=92
+    name: details-92.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=93
+    name: details-93.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=94
+    name: details-94.html
+  - url: http://www.astro.gsu.edu/AGNmass/details.php?varname=95
+    name: details-95.html
 
 - key: fortin-hmxb
   title: >-

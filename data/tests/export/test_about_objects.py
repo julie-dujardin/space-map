@@ -115,6 +115,11 @@ class TestCatalogueKind:
         assert catalogue_kind(f"x-{cluster}", "open_cluster") == "star_cluster"
         assert catalogue_kind(f"x-{group}", "galaxy_group") == "galaxy_group"
 
+    def test_a_central_black_hole_goes_by_its_home_table(self):
+        """Its entry has the type of a held black hole."""
+        hole = ids.encode(0, 11, 9)
+        assert catalogue_kind(f"x-{hole}", "black_hole") == "supermassive_black_hole"
+
     def test_solar_system(self):
         assert catalogue_kind("naif-10", "planet") is None
 

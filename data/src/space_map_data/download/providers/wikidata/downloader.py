@@ -19,6 +19,7 @@ from space_map_data.constants.earth_sats.launch_vehicles import (
 )
 from space_map_data.constants.earth_sats.orbit_class import EarthOrbitClass
 from space_map_data.constants.earth_sats.reusable_vehicles import REUSABLE_VEHICLE_QIDS
+from space_map_data.constants.galaxies.black_holes import black_hole_qids
 from space_map_data.constants.galaxies.families import GALAXY_FAMILY_PAGES
 from space_map_data.constants.galaxies.literature import galaxy_qids
 from space_map_data.constants.minor_planet_moons import minor_planet_moon_qids
@@ -126,13 +127,14 @@ class WikidataDownloader(Downloader):
         )
 
         # The extrasolar ingest and export link the stars, planets, galaxies,
-        # star clusters and groups of galaxies, not the database, so their
-        # items come from their own lists. All keep their entities in stars/,
-        # which the Wikipedia and Commons downloads read.
+        # central black holes, star clusters and groups of galaxies, not the
+        # database, so their items come from their own lists. All keep their
+        # entities in stars/, which the Wikipedia and Commons downloads read.
         extrasolar_qids = (
             wikidata_stars.star_qids()
             | wikidata_exoplanets.exoplanet_qids()
             | galaxy_qids()
+            | black_hole_qids()
             | item_qids()
         )
         stars_dir = self.out_dir / "stars"

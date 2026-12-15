@@ -55,6 +55,7 @@ from space_map_data.extrasolar.sky import REGION_LEVEL, REGION_SHIFT, region_of
 from space_map_data.extrasolar.store import region_file, with_computed
 from space_map_data.extrasolar.systems.assemble import HELD, NODE_CLASSES
 from space_map_data.extrasolar.tables import (
+    BLACK_HOLE_MASS,
     EXTENDED,
     GALAXY_GROUP,
     METADATA,
@@ -83,10 +84,10 @@ ROOTS = 12
 # 40 B. So the median tiles are about 92 kB, 73 kB, 34 kB, 51 kB and, at most,
 # 60 kB. The Binary orbit and System rows are sparse on the sky, and at these
 # counts their largest tiles, 111 kB and 124 kB, stay under the largest Point
-# source tile. The Redshift, Population, Galaxy group and Extended tables hold
-# too few rows to measure, so they take the count of System, and so does
-# White-dwarf fit, which no export has measured yet. Every table needs an
-# entry: the export leaves out no table.
+# source tile. The Redshift, Population, Galaxy group, Extended and
+# Black-hole mass tables hold too few rows to measure, so they take the count
+# of System, and so does White-dwarf fit, which no export has measured yet.
+# Every table needs an entry: the export leaves out no table.
 MAX_ROWS = {
     METADATA.slug: 7_500,
     "point-source": 900,
@@ -99,6 +100,7 @@ MAX_ROWS = {
     "x-ray-binary": 1_500,
     WHITE_DWARF_FIT.slug: 1_500,
     "extended": 1_500,
+    BLACK_HOLE_MASS.slug: 1_500,
     INTERIOR.slug: 1_500,
 }
 # String columns with few distinct values, besides the group source columns.
@@ -177,6 +179,7 @@ DICTIONARY = frozenset(
         "disk.position_angle_source",
         "disk.abs_mag_source",
         "disk.assumed.item",
+        "mass_method",
         *(
             f"{name}.{f.name}"
             for name, kind in (("orbit", SYSTEM_ORBIT), ("star", SYSTEM_STAR))
@@ -190,7 +193,8 @@ DICTIONARY = frozenset(
             if f.name != "reference"
         ),
         *(
-            f"distance_reference.{f.name}"
+            f"{name}.{f.name}"
+            for name in ("distance_reference", "mass_reference")
             for f in citations.CITATION
             if f.name != "reference"
         ),
@@ -257,6 +261,7 @@ type Listed = tuple[float, float, int, str | None]
 STAR_TREE = families.mask_of(TREES[ROOT_FAMILY])
 # The Pulsar timing columns of the distances that order a family list.
 TIMING_DISTANCE_COLUMNS = ("id", "distance")
+HOLE_DISTANCE_COLUMNS = ("id", "adopted_distance")
 # The length of each galaxy family list.
 LISTED_GALAXIES = 20
 # The W1, ID and name of a galaxy of a family list.
@@ -630,12 +635,13 @@ def check_ids(
     return problems
 
 
-# The tables of the galaxies, the star clusters and the groups, with their
-# names in the problems.
+# The tables of the galaxies, the star clusters, the groups and the central
+# black holes, with their names in the problems.
 MARKED_TABLES = (
     (REDSHIFT, "Redshift"),
     (POPULATION, "Population"),
     (GALAXY_GROUP, "Galaxy group"),
+    (BLACK_HOLE_MASS, "Black-hole mass"),
 )
 
 
@@ -1133,14 +1139,19 @@ def _held_compact_masks(
 def _distances(
     registry: Registry, regions: tuple[int, ...], rows: pa.Table, system: pa.Table
 ) -> np.ndarray:
-    """The distance (pc) of each Metadata row of `rows` from its System or
-    Pulsar timing row, NaN for the others."""
+    """The distance (pc) of each Metadata row of `rows` from its System,
+    Pulsar timing or Black-hole mass row, NaN for the others."""
     out = np.full(rows.num_rows, np.nan)
     timing = _read(registry, PULSAR_TIMING, regions, TIMING_DISTANCE_COLUMNS)
-    for found in (system, timing):
+    holes = _read(registry, BLACK_HOLE_MASS, regions, HOLE_DISTANCE_COLUMNS)
+    for found, column in (
+        (system, "distance"),
+        (timing, "distance"),
+        (holes, "adopted_distance"),
+    ):
         at = pc.index_in(found["id"], value_set=rows["id"].combine_chunks())
         kept = at.is_valid()
-        values = found["distance"].filter(kept).cast(pa.float64()).fill_null(np.nan)
+        values = found[column].filter(kept).cast(pa.float64()).fill_null(np.nan)
         out[at.filter(kept).to_numpy()] = values.to_numpy()
     return out
 
@@ -1152,7 +1163,7 @@ def _table_masks(
     tables of `families.TABLE_RULES` give each Metadata row of `rows`."""
     published = families.zeros(rows.num_rows)
     estimated = families.zeros(rows.num_rows)
-    for table in (PULSAR_TIMING, X_RAY_BINARY, WHITE_DWARF_FIT):
+    for table in (PULSAR_TIMING, X_RAY_BINARY, WHITE_DWARF_FIT, BLACK_HOLE_MASS):
         columns = families.TABLE_RULES[table.slug][0]
         found = _read(registry, table, regions, ("id", *columns))
         at = pc.index_in(found["id"], value_set=rows["id"].combine_chunks())

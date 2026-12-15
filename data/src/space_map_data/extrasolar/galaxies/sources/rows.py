@@ -26,6 +26,7 @@ from space_map_data.extrasolar.galaxies.tree import check_frames
 from space_map_data.extrasolar.match import GalaxyMatcher
 from space_map_data.extrasolar.sources.simbad import GENITIVE, GREEK, NOMINATIVE
 from space_map_data.extrasolar.tables import (
+    BLACK_HOLE_MASS,
     EXTENDED,
     GALAXY_GROUP,
     METADATA,
@@ -144,7 +145,14 @@ def schema(source: Source) -> pa.Schema:
             *(_MATCH[name] for name in _MATCH_COLUMNS),
             *(
                 column
-                for table in (METADATA, REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED)
+                for table in (
+                    METADATA,
+                    REDSHIFT,
+                    POPULATION,
+                    GALAXY_GROUP,
+                    EXTENDED,
+                    BLACK_HOLE_MASS,
+                )
                 for group in table.groups_of(source.name)
                 for column in group.columns
             ),

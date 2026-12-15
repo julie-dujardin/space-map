@@ -330,6 +330,19 @@ OBRIEN_2024 = "obrien-2024"
 GENTILE_FUSILLO_2021 = "gentile-fusillo-2021"
 DESI_DR1_WHITE_DWARFS = "desi-dr1-white-dwarfs"
 VINCENT_2024 = "vincent-2024"
+# The central black holes of galaxies (`galaxies/sources/black_holes.py`).
+# GALAXY_BLACK_HOLES mints them in the Black-hole mass table. The catalogues
+# of masses, in source order, add the mass to the hole that they claim.
+GALAXY_BLACK_HOLES = "galaxy-black-holes"
+BLACK_HOLE_LITERATURE = "black-hole-literature"
+AGN_BLACK_HOLE_MASSES = "agn-black-hole-mass-database"
+VAN_DEN_BOSCH_2016 = "van-den-bosch-2016"
+BLACK_HOLE_MASS_SOURCES = (
+    BLACK_HOLE_LITERATURE,
+    AGN_BLACK_HOLE_MASSES,
+    VAN_DEN_BOSCH_2016,
+)
+BLACK_HOLE_TABLE = 11
 WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
 # The nebula catalogues (`extrasolar/nebulae/`), in their pass order: the
 # modern catalogues of one class each, then the classic lists, which mint only
@@ -459,18 +472,21 @@ LVG_BELOW_HOLMBERG = "lvg-below-holmberg"
 # binary pulsar takes the pulsar's name from the star systems.
 # An X-ray binary takes the Wikidata label, else its catalogue name, as
 # SIMBAD's best name is often its donor's.
+# A central black hole takes the Wikidata label, else its name in the paper
+# table. A client names a hole with neither after its host.
 # A node of a star system is a "binary star" or a "multiple star", also when
 # a catalogue gives its point another class. Its members tell what its
-# objects are. Else the class is a specific class of any source: white dwarf,
-# brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular cluster,
-# "X-ray binary" for one whose compact object is not known, or black hole,
-# which only the star systems give a held star. A group that is a cluster of
-# galaxies is a "galaxy cluster". A nebula takes the class of the catalogue
-# that minted it. The pulsar catalogues come before SIMBAD, which knows no
-# binary pulsar or magnetar, and McGill before ATNF, whose twin of a magnetar
-# may lack the AXP code. The generic "star", "star cluster" and "nebula" of
-# any source come last. STAR_SYSTEMS gives the class of a node and of a held
-# star.
+# objects are. Any other object takes a specific class of any source: white
+# dwarf, brown dwarf, pulsar, binary pulsar, magnetar, galaxy, globular
+# cluster, "X-ray binary" for one whose compact object is not known, or black
+# hole. The star systems give the class black hole to a held star, and
+# GALAXY_BLACK_HOLES to the central black hole of a galaxy. A group that is a
+# cluster of galaxies is a "galaxy cluster". A nebula takes the class of the
+# catalogue that minted it. The pulsar catalogues come before SIMBAD, which
+# knows no binary pulsar or magnetar, and McGill before ATNF, whose twin of a
+# magnetar may lack the AXP code. The generic "star", "star cluster" and
+# "nebula" of any source come last. STAR_SYSTEMS gives the class of a node
+# and of a held star.
 # A white-dwarf catalogue gives its confirmed and candidate white dwarfs the
 # class `white dwarf` (`constants.stars.white_dwarfs`).
 METADATA = TableDef(
@@ -486,6 +502,7 @@ METADATA = TableDef(
                 "wikidata",
                 STAR_SYSTEMS,
                 GALAXY_LITERATURE,
+                GALAXY_BLACK_HOLES,
                 *GALAXY_SOURCES,
                 *CLUSTER_SOURCES,
                 *NAMED_GROUP_SOURCES,
@@ -516,6 +533,7 @@ METADATA = TableDef(
             (
                 STAR_SYSTEMS,
                 GALAXY_LITERATURE,
+                GALAXY_BLACK_HOLES,
                 *GALAXY_SOURCES,
                 *GALAXY_CLUSTER_SOURCES,
                 *SUPERCLUSTER_SOURCES,
@@ -2494,6 +2512,47 @@ EXTENDED = TableDef(
     largest_first=True,
 )
 
+# The central black hole of a galaxy, with a mass from the motions around it
+# or from reverberation (`galaxies/sources/black_holes.py`). Its parent is
+# its host galaxy. `class_basis` is `confirmed`.
+# - `paper_mass` is the mass that its work gives, in M☉, with its 1σ bounds.
+#   `paper_distance` is the distance in pc that the work adopts or fits, null
+#   for the AGN Black Hole Mass Database. `paper_distance_fitted` is true
+#   where the work fits that distance with the mass. `mass_method` is one of
+#   `constants.galaxies.black_holes.METHODS`. `mass_reference` lists the
+#   works of the mass: keys of the paper table, else bibcodes.
+# - The commit sets the computed columns from the host (`galaxies/holes.py`):
+#   `ra` and `dec` are the host's point at sky.GAIA_EPOCH in deg, the adopted
+#   distance is the host's, with the method `host`, and `mass` with its bounds
+#   is the paper's mass at the host's distance where the method allows it.
+BLACK_HOLE_MASS = TableDef(
+    number=BLACK_HOLE_TABLE,
+    slug="black-hole-mass",
+    groups=(
+        ColumnGroup(
+            "class_basis",
+            (pa.field("class_basis", pa.string()),),
+            (GALAXY_BLACK_HOLES,),
+        ),
+        ColumnGroup(
+            "mass",
+            (
+                *_bounded("paper_mass"),
+                pa.field("mass_method", pa.string()),
+                pa.field("paper_distance", pa.float64()),
+                pa.field("paper_distance_fitted", pa.bool_()),
+                pa.field("mass_reference", pa.list_(REFERENCE)),
+            ),
+            BLACK_HOLE_MASS_SOURCES,
+        ),
+    ),
+    computed=(
+        *_fields(pa.float64(), "ra", "dec"),
+        *ADOPTED_DISTANCE,
+        *_bounded("mass"),
+    ),
+)
+
 TABLES: tuple[TableDef, ...] = (
     POINT_SOURCE,
     BINARY_ORBIT,
@@ -2505,6 +2564,7 @@ TABLES: tuple[TableDef, ...] = (
     X_RAY_BINARY,
     WHITE_DWARF_FIT,
     EXTENDED,
+    BLACK_HOLE_MASS,
 )
 
 

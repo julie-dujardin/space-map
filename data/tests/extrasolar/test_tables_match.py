@@ -159,6 +159,7 @@ class TestGalaxyTables:
             "x-ray-binary": 8,
             "white-dwarf-fit": 9,
             "extended": 10,
+            "black-hole-mass": 11,
         }
 
     def test_adopted_distance_columns(self):

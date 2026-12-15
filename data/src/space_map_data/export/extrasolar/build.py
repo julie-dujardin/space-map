@@ -120,6 +120,7 @@ from space_map_data.extrasolar.sources.galaxies import GalaxyMoved, home_galaxy
 from space_map_data.extrasolar.tables import (
     ABELL,
     ACKER_1992,
+    AGN_BLACK_HOLE_MASSES,
     ALLWISE,
     BARNARD,
     BASS_DR2,
@@ -127,6 +128,8 @@ from space_map_data.extrasolar.tables import (
     BAUMGARDT_LOCAL_GROUP,
     BICA_2008,
     BICA_2020,
+    BLACK_HOLE_LITERATURE,
+    BLACK_HOLE_MASS,
     BOLOGNA,
     BOZZETTO_2017,
     BUTA_2015,
@@ -143,6 +146,7 @@ from space_map_data.extrasolar.tables import (
     EXTENDED,
     FERMI_4LAC,
     FREW_2016,
+    GALAXY_BLACK_HOLES,
     GALAXY_GROUP,
     GALAXY_LITERATURE,
     GALAXY_LITERATURE_CLAIMS,
@@ -196,6 +200,7 @@ from space_map_data.extrasolar.tables import (
     TYLENDA_2003,
     UCC,
     VAN_DEN_BERGH,
+    VAN_DEN_BOSCH_2016,
     VINCENT_2024,
     WANG_2025,
     WHITE_DWARF_FIT,
@@ -274,8 +279,9 @@ DISTRIBUTION = combined(
 # its key in the galaxy, galaxy-structure, black-hole, star-cluster or nebula
 # manifest, or the AllWISE provider. Two passes of one catalogue share its
 # key. The tier of a source is the `distribution` of its catalogue
-# (GALAXY_CATALOGUE_TIERS). The galaxy list holds values of papers, so it is
-# open.
+# (GALAXY_CATALOGUE_TIERS). The galaxy list and the paper table of central
+# black holes hold values of papers, so they are open, as is the pass that
+# mints the holes.
 GALAXY_SOURCE_CATALOGUES = {
     LVDB: "lvdb",
     LVG: "lvg",
@@ -351,6 +357,8 @@ GALAXY_SOURCE_CATALOGUES = {
     DENG_2026: "deng-2026",
     TYLENDA_2003: "tylenda-2003",
     ACKER_1992: "acker-1992",
+    AGN_BLACK_HOLE_MASSES: "agn-black-hole-mass-database",
+    VAN_DEN_BOSCH_2016: "van-den-bosch-2016",
 }
 # The flow model gives the redshift distance of each table.
 FLOW_CATALOGUE = "2mpp"
@@ -361,6 +369,7 @@ DISTANCE_INPUTS = {
     POPULATION.slug: (REDSHIFT, GALAXY_GROUP),
     GALAXY_GROUP.slug: (REDSHIFT,),
     EXTENDED.slug: (REDSHIFT, GALAXY_GROUP),
+    BLACK_HOLE_MASS.slug: (REDSHIFT, GALAXY_GROUP),
 }
 GAIA_CATALOGUE = "gaia-dr4"
 # The catalogues that feed a table outside its groups: the links of Extended
@@ -403,7 +412,12 @@ def source_tier(table: TableDef) -> str:
     distance. The best source wins whatever its tier, so there is no open
     fallback."""
     tables = (table, *DISTANCE_INPUTS[table.slug])
-    papers = {GALAXY_LITERATURE, GALAXY_LITERATURE_CLAIMS}
+    papers = {
+        GALAXY_LITERATURE,
+        GALAXY_LITERATURE_CLAIMS,
+        BLACK_HOLE_LITERATURE,
+        GALAXY_BLACK_HOLES,
+    }
     sources = {
         s
         for t in tables
@@ -421,7 +435,8 @@ INTERIOR_DISTRIBUTION = combined(DISTRIBUTION, interior_schema.DISTRIBUTION)
 # The White-dwarf fit table also holds Vincent et al. 2024's classes.
 WHITE_DWARF_FIT_DISTRIBUTION = combined(DISTRIBUTION, _REMNANT_TIERS[VINCENT_2024])
 GALAXY_TABLES = {
-    table.slug: table for table in (REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED)
+    table.slug: table
+    for table in (REDSHIFT, POPULATION, GALAXY_GROUP, EXTENDED, BLACK_HOLE_MASS)
 }
 
 
@@ -1273,6 +1288,25 @@ CREDITS = (
         "citation": "Massaro et al. 2015, Ap&SS 357, 75",
         "kind": CATALOGUE,
         "sources": ("roma-bzcat-5",),
+    },
+    {
+        "name": (
+            "Unification of the fundamental plane and supermassive black hole"
+            " masses (J/ApJ/831/134)"
+        ),
+        "organisation": "van den Bosch 2016",
+        "source": "https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJ/831/134",
+        "citation": "van den Bosch 2016, ApJ 831, 134",
+        "kind": CATALOGUE,
+        "sources": ("van-den-bosch-2016",),
+    },
+    {
+        "name": "The AGN Black Hole Mass Database",
+        "organisation": "Bentz & Katz 2015",
+        "source": "http://www.astro.gsu.edu/AGNmass/",
+        "citation": "Bentz & Katz 2015, PASP 127, 67",
+        "kind": CATALOGUE,
+        "sources": ("agn-black-hole-mass-database",),
     },
     {
         "name": "A Catalogue of Rich Clusters of Galaxies",

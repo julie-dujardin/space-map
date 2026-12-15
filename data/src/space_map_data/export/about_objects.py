@@ -37,6 +37,7 @@ from space_map_data.export.extrasolar.census import (
     STAR,
     STAR_CLUSTER,
     STAR_SYSTEM,
+    SUPERMASSIVE_BLACK_HOLE,
 )
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.objects.stars import BLACK_HOLE_TYPE, PLANET_ID
@@ -66,6 +67,7 @@ KINDS = (
     GROUP,
     STAR_CLUSTER,
     NEBULA,
+    SUPERMASSIVE_BLACK_HOLE,
     STAR,
     STAR_SYSTEM,
     PLANET,
@@ -127,16 +129,16 @@ def kind_of(object_type: str, satcat: bool) -> str:
 def catalogue_kind(object_id: str, object_type: str) -> str | None:
     """The row of an entry of the extrasolar catalogue, by the kind of its
     object as the census counts it. A galaxy, a star cluster, a group of
-    galaxies and a nebula go by their home table. In Point source and System,
-    a node of a star system has the type of its class, so a type that is no
-    star's or black hole's is a star system; a black hole is a held star. None
-    for an object of the solar system."""
+    galaxies, a nebula and a central black hole go by their home table. In
+    Point source and System, a node of a star system has the type of its class,
+    so a type that is no star's or black hole's is a star system. A held black
+    hole is a star. None for an object of the solar system."""
     if not object_id.startswith(STAR_PREFIX):
         return None
     if PLANET_ID.match(object_id):
         return PLANET
     kind = KIND_OF_HOME.get(table_of(int(object_id.removeprefix(STAR_PREFIX))))
-    if kind in (GALAXY, STAR_CLUSTER, GROUP, NEBULA):
+    if kind in (GALAXY, STAR_CLUSTER, GROUP, NEBULA, SUPERMASSIVE_BLACK_HOLE):
         return kind
     return STAR if object_type in (STAR_TYPE, BLACK_HOLE_TYPE) else STAR_SYSTEM
 

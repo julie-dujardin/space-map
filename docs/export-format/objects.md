@@ -1257,11 +1257,11 @@ facts?: Record<string, {
 
 The names and their units (`FACTS` in `constants/galaxies/literature.py`). A
 galaxy has only the facts that its entry in the list gives. The values are
-those of the Milky Way:
+those of the Milky Way. The mass of its central black hole is that of the
+object Sgr A* (`black-hole-mass` in `extrasolar.md`):
 
 | Name | Unit | Value | Work |
 |---|---|---|---|
-| `black_hole_mass` | solar masses | 4.297 ± 0.012 × 10⁶, Sgr A*, statistical error | GRAVITY Collaboration 2022 |
 | `age` | Gyr | 13, since the old disc began to form; no error | Xiang & Rix 2022 |
 | `scale_length` | pc | 2640 ± 130, of the exponential disc | Licquia & Newman 2016 |
 | `thin_disc_scale_height`, `thick_disc_scale_height` | pc | 300 ± 60 and 900 ± 180, near the Sun | Jurić et al. 2008 |

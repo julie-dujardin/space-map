@@ -45,6 +45,7 @@ from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.tables import (
     BASS_DR2,
+    BLACK_HOLE_MASS_SOURCES,
     BUTA_2015,
     CROSS_ID,
     DESIVAST,
@@ -1009,11 +1010,11 @@ class TestRadioClass:
         assert self.radio(given) == ("blazar", FERMI_4LAC)
 
 
-def test_the_kind_catalogues_come_last_and_have_tiers():
+def test_the_kind_and_mass_catalogues_come_last_and_have_tiers():
     found = galaxy_ingest.catalogues()
     names = [c.source.name for c in found]
     after = names[names.index(SGA_2020) + 1 :]
-    assert after == list(KIND_SOURCES)
+    assert after == [*KIND_SOURCES, *BLACK_HOLE_MASS_SOURCES]
     assert not any(c.source.permanent for c in found[names.index(SGA_2020) + 1 :])
     for name in KIND_SOURCES:
         tier = build.GALAXY_CATALOGUE_TIERS[build.GALAXY_SOURCE_CATALOGUES[name]]

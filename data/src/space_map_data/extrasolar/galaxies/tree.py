@@ -12,8 +12,9 @@ whose chain of parents loops or runs past MAX_DEPTH is dropped, so a later
 to the root of the system, so the system is the member and its stars reach
 the cluster through `system`.
 
-The extension patches Metadata `parent`, and the `members` and the adopted
-distance of Redshift, Population and Galaxy group rows (`distance.py`). The
+The extension patches Metadata `parent`, the `members` and the adopted
+distance of Redshift, Population and Galaxy group rows (`distance.py`), and
+the place, distance and mass of the central black holes (`holes.py`). The
 `members` of a row are the IDs whose parent it is. A Galaxy group row also
 lists the galaxies below its member galaxies, through their hosts: a
 satellite of a member is a member, as the group catalogues count it. A
@@ -48,7 +49,7 @@ from scipy.spatial import KDTree
 
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import ExtensionResult, Source
-from space_map_data.extrasolar.galaxies import brightness, cosmology, distance
+from space_map_data.extrasolar.galaxies import brightness, cosmology, distance, holes
 from space_map_data.extrasolar.galaxies.distance import Candidate
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.ids import table_of
@@ -57,6 +58,8 @@ from space_map_data.extrasolar.nebulae import distances as nebula_distances
 from space_map_data.extrasolar.nebulae.distances import Links
 from space_map_data.extrasolar.registry import Registry, ingest_name
 from space_map_data.extrasolar.tables import (
+    BLACK_HOLE_MASS,
+    BLACK_HOLE_TABLE,
     CROSS_ID,
     EXTENDED,
     EXTENDED_TABLE,
@@ -81,7 +84,13 @@ HELIOCENTRIC = "heliocentric"
 CMB = "cmb"
 MEMBERS_COLUMN = "members"
 # The tables whose rows are no stars of a system.
-GALAXY_TABLES = (REDSHIFT_TABLE, POPULATION_TABLE, GALAXY_GROUP_TABLE, EXTENDED_TABLE)
+GALAXY_TABLES = (
+    REDSHIFT_TABLE,
+    POPULATION_TABLE,
+    GALAXY_GROUP_TABLE,
+    EXTENDED_TABLE,
+    BLACK_HOLE_TABLE,
+)
 # arcsec. The position error of a listed child and of a galaxy's point in
 # `place_children`. Tully 2015 and NED-LVS put one galaxy 0.5″ apart
 # (median), 1.6″ (p95). With the places moved 1°, no member of Tully 2015 or
@@ -398,6 +407,11 @@ class GalaxyTreeExtension:
         clusters = _cluster_distances(
             population, child, parent, redshift["id"].to_numpy(), galaxies, home
         )
+        central = _read(registry, ingest, BLACK_HOLE_MASS, holes.COLUMNS)
+        if central.num_rows:
+            patches[BLACK_HOLE_MASS.slug] = _hole_columns(
+                central, child, parent, redshift, galaxies, counts, lines
+            )
         nebulae = _read(registry, ingest, EXTENDED, nebula_distances.EXTENDED_COLUMNS)
         links: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for given, nebula, target in zip(
@@ -874,6 +888,45 @@ def _position(ids: np.ndarray, keys: np.ndarray) -> np.ndarray:
     order = np.argsort(ids)
     at = find_sorted(ids[order], keys)
     return np.where(at >= 0, order[np.maximum(at, 0)], -1) if ids.size else at
+
+
+def _hole_columns(
+    central: pa.Table,
+    child: np.ndarray,
+    parent: np.ndarray,
+    redshift: pa.Table,
+    galaxies: distance.Adopted,
+    counts: dict[str, int],
+    lines: list[str],
+) -> pa.Table:
+    """The computed columns of the central black holes from their hosts
+    (`holes.py`). `child` is sorted."""
+    ids = central["id"].to_numpy()
+    host = map_sorted(child, parent, ids, 0)
+    at = _position(
+        redshift["id"].to_numpy(), np.where(table_of(host) == REDSHIFT_TABLE, host, 0)
+    )
+    ok = at >= 0
+    ra, dec = (
+        np.where(ok, floats(redshift, name)[np.maximum(at, 0)], np.nan)
+        if redshift.num_rows
+        else np.full(ids.size, np.nan)
+        for name in ("ra", "dec")
+    )
+    taken = _taken(_as_candidate(galaxies), at, distance.HOST)
+    found, many = np.unique(host[ok], return_counts=True)
+    shared = found[many > 1]
+    counts |= {
+        "central black holes": ids.size,
+        "central black holes without a host galaxy": int((~ok).sum()),
+        "galaxies with two central black holes": shared.size,
+    }
+    lines.append(
+        f"{BLACK_HOLE_MASS.slug}: {ids.size:,} holes, {int((~ok).sum()):,} without"
+        f" a host galaxy, {shared.size:,} galaxies with two"
+        + (f": {', '.join(map(str, shared[:20].tolist()))}" if shared.size else "")
+    )
+    return holes.columns(central, ra, dec, taken)
 
 
 def _cluster_distances(

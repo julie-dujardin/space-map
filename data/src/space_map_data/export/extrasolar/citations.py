@@ -1,12 +1,13 @@
 """The citations of the orbits, the held stars and the disks in the System
-tiles.
+tiles, and of the masses of the central black holes.
 
-A `references` item of the System table names a source and a key in it
-(`tables.REFERENCE`). The tiles serve each item as a CITATION: the source and
-the key, and the work as a page names it, where the constants give it:
-`short` (the authors and the year), `title` (with the journal) and `url` (a
-DOI or an ADS page). A page shows `short` and `title`, else the key, and
-links them to `url`. The keys by source:
+An item of the System `references` or of the Black-hole mass
+`mass_reference` names a source and a key in it (`tables.REFERENCE`). The
+tiles serve each item as a CITATION: the source and the key, and the work as
+a page names it, where the constants give it: `short` (the authors and the
+year), `title` (with the journal) and `url` (a DOI or an ADS page). A page
+shows `short` and `title`, else the key, and links them to `url`. The keys
+by source:
 
 - literature and the X-ray binary catalogues: a key of the paper tables
   (`binaries.REFERENCES`, `compact_masses.REFERENCES`,
@@ -23,7 +24,10 @@ links them to `url`. The keys by source:
 - orb6: a WDS reference code ("Msn2023"). Its work is not in the downloads,
   so it has no citation;
 - atnf-psrcat: the ATNF reference code of a timing orbit's inclination
-  ("rbs+24"). It has no citation either.
+  ("rbs+24"). It has no citation either;
+- black-hole-literature: a key of `constants.galaxies.black_holes.REFERENCES`;
+- van-den-bosch-2016 and agn-black-hole-mass-database: a bibcode, linked to
+  its ADS page.
 """
 
 import re
@@ -31,6 +35,7 @@ from urllib.parse import quote
 
 import pyarrow as pa
 
+from space_map_data.constants.galaxies import black_holes
 from space_map_data.constants.stars import (
     binaries,
     compact_masses,
@@ -43,7 +48,12 @@ from space_map_data.extrasolar.sources import distances
 from space_map_data.extrasolar.sources.distances import MAGELLANIC_CLOUDS
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.systems.orbits import LITERATURE, MSC, SBX
-from space_map_data.extrasolar.tables import X_RAY_BINARIES
+from space_map_data.extrasolar.tables import (
+    AGN_BLACK_HOLE_MASSES,
+    BLACK_HOLE_LITERATURE,
+    VAN_DEN_BOSCH_2016,
+    X_RAY_BINARIES,
+)
 
 CITATION = pa.struct(
     [
@@ -98,11 +108,15 @@ def work(source: str, reference: str | None) -> dict[str, str | None] | None:
         paper = PAPERS.get(reference)
         if paper is not None:
             return paper._asdict()
+    if source == BLACK_HOLE_LITERATURE:
+        paper = black_holes.REFERENCES.get(reference)
+        return None if paper is None else paper._asdict()
     if source == GAIA_ORBITS:
         return GAIA_DR4_PAPER._asdict()
     if source == MSC and GAIA_NOTE.match(reference):
         return GAIA_DR3_ORBITS_PAPER._asdict()
-    if source in (SBX, MSC, *X_RAY_BINARIES) and (url := _bibcode_url(reference)):
+    bibcodes = (SBX, MSC, VAN_DEN_BOSCH_2016, AGN_BLACK_HOLE_MASSES, *X_RAY_BINARIES)
+    if source in bibcodes and (url := _bibcode_url(reference)):
         return {"short": None, "title": None, "url": url}
     return None
 

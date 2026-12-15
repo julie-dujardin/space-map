@@ -463,7 +463,7 @@ def ingest(
             item_rows, items, [(qid, *claims[at]) for at, qid in record_items.items()]
         )
         found.items_placed([*lines, *more])
-        item_rows = galaxies.with_items(item_rows, galaxy_inputs.items)
+        item_rows = galaxies.with_items(item_rows, galaxy_ingest.items(galaxy_inputs))
         # A source that is not permanent comes after the permanent sources.
         run.add(WIKIDATA, [item_rows], complete)
         run.add(jmdc.JMDC, [_keep(jmdc.engine_rows(hd_positions), ranges)], complete)
