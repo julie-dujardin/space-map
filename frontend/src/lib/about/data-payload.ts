@@ -344,7 +344,8 @@ const UMBRELLA_SOURCES = new Set([LITERATURE, STAR_SYSTEMS]);
 function datasetCount(data: AboutData): number {
 	const sources = new Set<string | undefined>();
 	for (const key of data.objects.flatMap((kind) => kind.sources.map((source) => source.key))) {
-		if (!UMBRELLA_SOURCES.has(key)) sources.add(key);
+		// An archive gives orbits and other values: one dataset.
+		if (!UMBRELLA_SOURCES.has(key)) sources.add(key.replace(/^orbit:/, ''));
 	}
 	for (const map of data.systems.flatMap((system) => system.worlds).flatMap((w) => w.maps)) {
 		sources.add(map.source);

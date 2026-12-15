@@ -342,6 +342,37 @@ const GALAXY_SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'bologna-rbc': 'bologna'
 };
 
+/** The credits of the census keys of `/about/data` that are no `*_source`
+ *  value. `star-systems` is assembled from several catalogues, so it credits
+ *  none of them alone. */
+const CENSUS_PAGES: Partial<Record<string, CreditPage[]>> = {
+	'gaia-dr4-nss': ['gaia'],
+	'pastel-2020': ['pastel'],
+	'apogee-dr17': ['apogee'],
+	'lamost-dr10': ['lamost', 'lamostMStars'],
+	'gcvs-5.1': ['gcvs'],
+	spicy: ['spicy'],
+	'apokasc-3': ['apokasc3'],
+	'xiang-rix-2022': ['xiangRix'],
+	'david-hillenbrand-2015': ['davidHillenbrand'],
+	'mamajek-hillenbrand-2008': ['mamajekHillenbrand'],
+	'stock-2018': ['stock'],
+	'casagrande-2011': ['casagrande2011'],
+	xhip: ['xhip'],
+	'iau-wgsn': ['starNames']
+};
+
+/** The export's credits behind a census key of `/about/data`. */
+export function censusCredits(
+	key: string,
+	credits: readonly ExtrasolarCredit[]
+): ExtrasolarCredit[] {
+	const keyed = credits.filter((credit) => credit.key === key);
+	if (keyed.length > 0) return keyed;
+	const pages = CENSUS_PAGES[key] ?? [SOURCE_PAGES[key] ?? GALAXY_SOURCE_PAGES[key]];
+	return pages.flatMap((page) => (page && findCredit(credits, CREDIT_PAGES[page])) || []);
+}
+
 /** Distances from a redshift through the 2M++ flow model. */
 const FLOW_METHODS = new Set(['redshift', 'group-redshift']);
 

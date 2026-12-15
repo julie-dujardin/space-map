@@ -14,7 +14,9 @@
 		type Reference,
 		type ReferenceSection
 	} from '#lib/credits/credits-payload.ts';
-	import { referenceRows } from '#lib/credits/star-sources.ts';
+	import { censusCredits, referenceRows } from '#lib/credits/star-sources.ts';
+	import { objectCount } from '#lib/about/object-sources.ts';
+	import type { ObjectKind } from '#lib/about/data-payload.ts';
 	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
 	import { patchCredits, tileCredit } from '#lib/credits/tile-credit.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
@@ -29,9 +31,20 @@
 		credits: Credits;
 		/** The catalogues of the extrasolar export, from its own metadata. */
 		stars?: readonly ExtrasolarCredit[];
+		/** The objects of `/about/data`, for the count of each source. */
+		objects?: readonly ObjectKind[];
 	}
 
-	let { credits, stars = [] }: Props = $props();
+	let { credits, stars = [], objects = [] }: Props = $props();
+
+	// The census keys of each catalogue, by its source page.
+	const catalogueKeys = $derived.by(() => {
+		const out = new Map<string, string[]>();
+		for (const key of new Set(objects.flatMap((kind) => kind.sources.map(({ key }) => key))))
+			for (const { source } of censusCredits(key, stars))
+				out.set(source, [...(out.get(source) ?? []), key]);
+		return out;
+	});
 
 	// Merged imagery: one section per system, one row per body+layer. A layer
 	// qualifier only appears when a body contributes more than one.
@@ -71,7 +84,7 @@
 		for (const group of credits.systems) {
 			// Keyed by the export's array names; IMAGERY_LAYERS fixes the row order.
 			const lists: Record<ImageryLayer, BodyCredit[] | undefined> = {
-				surface: group.textures?.flatMap(withTileCredits),
+				surface: [...(group.textures ?? []).flatMap(withTileCredits), ...(group.alternates ?? [])],
 				clouds: group.clouds,
 				night: group.night,
 				glow: group.glow,
@@ -193,9 +206,8 @@
 				{#each list as credit (credit.source)}
 					<li>
 						{@render link(credit.source, credit.name, credit.organisation)}
-						{#if credit.license}<span class="text-xs text-muted-foreground">
-								· {credit.license}</span
-							>{/if}
+						{#if credit.license}<span class="text-muted-foreground"> · {credit.license}</span>{/if}
+						{@render counted(catalogueKeys.get(credit.source))}
 						{#if credit.citation}
 							<div class="text-xs text-muted-foreground mt-0.5">{credit.citation}</div>
 						{/if}
@@ -207,6 +219,19 @@
 			</ul>
 		</section>
 	{/if}
+{/snippet}
+
+{#snippet counted(keys: readonly string[] | undefined)}
+	{@const n = keys ? objectCount(objects, keys) : null}
+	{#if n !== null}<span class="text-muted-foreground tabular-nums">
+			· {m.credits_object_count({ count: n.toLocaleString(getLocale()) })}</span
+		>{/if}
+{/snippet}
+
+{#snippet modelCount(n: number | undefined)}
+	{#if n !== undefined}<span class="text-muted-foreground tabular-nums">
+			· {m.about_data_models_count({ count: n.toLocaleString(getLocale()) })}</span
+		>{/if}
 {/snippet}
 
 {#snippet link(href: string, label: string, sub?: string)}
@@ -243,6 +268,7 @@
 							archiveLabel(archive.id) ?? archive.organisation,
 							archiveRole(archive.id) ?? undefined
 						)}
+						{@render counted([`orbit:${archive.id}`])}
 					</li>
 				{/each}
 			</ul>
@@ -251,9 +277,13 @@
 		<section>
 			{@render sectionHeader('rotation', m.attribution_section_rotation())}
 			<ul class="space-y-1">
-				<li>{@render link('https://naif.jpl.nasa.gov/naif/', m.source_spice_pck_name())}</li>
+				<li>
+					{@render link('https://naif.jpl.nasa.gov/naif/', m.source_spice_pck_name())}
+					{@render counted(['pck'])}
+				</li>
 				<li>
 					{@render link('https://www.iau.org/WG100/WG100/Home.aspx', m.source_iau_wgccre_name())}
+					{@render counted(['pck'])}
 				</li>
 			</ul>
 		</section>
@@ -267,6 +297,7 @@
 						m.source_wikidata_name(),
 						m.source_wikidata_role()
 					)}
+					{@render counted(['wikidata'])}
 				</li>
 				<li>
 					{@render link(
@@ -274,6 +305,7 @@
 						m.source_wikipedia_name(),
 						m.source_wikipedia_role()
 					)}
+					{@render counted(['wikipedia'])}
 				</li>
 				<li>
 					{@render link(
@@ -281,6 +313,7 @@
 						m.source_iau_naming_name(),
 						m.source_iau_naming_role()
 					)}
+					{@render counted(['iau-naming'])}
 				</li>
 				<li>
 					{@render link(
@@ -288,6 +321,7 @@
 						m.source_mpc_name(),
 						m.source_mpc_role()
 					)}
+					{@render counted(['mpc'])}
 				</li>
 				<li>
 					{@render link(
@@ -295,6 +329,7 @@
 						m.source_jpl_satellite_discovery_name(),
 						m.source_jpl_satellite_discovery_role()
 					)}
+					{@render counted(['jpl-satellite-discovery'])}
 				</li>
 				<li>
 					{@render link(
@@ -302,6 +337,7 @@
 						m.source_jpl_satellite_physical_name(),
 						m.source_jpl_satellite_physical_role()
 					)}
+					{@render counted(['jpl-satellite-physical'])}
 				</li>
 				<li>
 					{@render link(
@@ -309,6 +345,7 @@
 						m.source_johnston_name(),
 						m.source_johnston_role()
 					)}
+					{@render counted(['johnston'])}
 				</li>
 				<li>
 					{@render link(
@@ -316,6 +353,7 @@
 						m.source_ssodnet_name(),
 						m.source_ssodnet_physical_role()
 					)}
+					{@render counted(['ssodnet'])}
 				</li>
 				<li>
 					{@render link(
@@ -323,6 +361,7 @@
 						m.source_celestrak_name(),
 						m.source_celestrak_role()
 					)}
+					{@render counted(['celestrak'])}
 				</li>
 				<li>
 					{@render link(
@@ -330,6 +369,7 @@
 						m.source_jonathan_space_report_name(),
 						m.source_jonathan_space_report_role()
 					)}
+					{@render counted(['jonathan'])}
 				</li>
 				<li>
 					{@render link(
@@ -337,11 +377,15 @@
 						m.source_truecolortools_name(),
 						m.source_truecolortools_role()
 					)}
+					{@render counted(['truecolortools'])}
 				</li>
 				<!-- Spectral classes sit here, not under Interiors: they say what an
 				     asteroid is called, and the composition estimate is downstream of that. -->
 				{#each Object.entries(TAXONOMY_SOURCES) as [id, source] (id)}
-					<li>{@render link(source.url, source.label(), source.role())}</li>
+					<li>
+						{@render link(source.url, source.label(), source.role())}
+						{@render counted([`taxonomy:${id}`])}
+					</li>
 				{/each}
 			</ul>
 		</section>
@@ -357,6 +401,7 @@
 			<ul class="space-y-1">
 				<li>
 					{@render link('https://commons.wikimedia.org/', m.source_wikimedia_commons_name())}
+					{@render counted(['commons'])}
 				</li>
 			</ul>
 			<p class="text-xs text-muted-foreground mt-2">{m.credits_images_individual_note()}</p>
@@ -369,9 +414,8 @@
 					{#each credits.models ?? [] as cat (cat.url)}
 						<li>
 							{@render link(cat.url, cat.name)}
-							{#if cat.license}<span class="text-xs text-muted-foreground">
-									· {cat.license}</span
-								>{/if}
+							{#if cat.license}<span class="text-muted-foreground"> · {cat.license}</span>{/if}
+							{@render modelCount(cat.models)}
 						</li>
 					{/each}
 					{#each credits.model_contributors ?? [] as author (author.name)}
@@ -381,9 +425,10 @@
 							{:else}
 								{author.name}
 							{/if}
-							{#if author.licenses.length > 0}<span class="text-xs text-muted-foreground">
+							{#if author.licenses.length > 0}<span class="text-muted-foreground">
 									· {author.licenses.join(', ')}</span
 								>{/if}
+							{@render modelCount(author.models)}
 						</li>
 					{/each}
 				</ul>
@@ -403,9 +448,7 @@
 									r.qualifier ? `${r.name} (${r.qualifier})` : r.name,
 									r.organisation
 								)}
-								{#if r.license}<span class="text-xs text-muted-foreground">
-										· {r.license}</span
-									>{/if}
+								{#if r.license}<span class="text-muted-foreground"> · {r.license}</span>{/if}
 								{#if r.attribution}
 									<div class="text-xs text-muted-foreground mt-0.5">{r.attribution}</div>
 								{/if}
@@ -418,7 +461,7 @@
 					<ul class="space-y-1">
 						<li>
 							{@render link(credits.skybox.source, credits.skybox.organisation)}
-							{#if credits.skybox.license}<span class="text-xs text-muted-foreground">
+							{#if credits.skybox.license}<span class="text-muted-foreground">
 									· {credits.skybox.license}</span
 								>{/if}
 							{#if credits.skybox.attribution}
@@ -441,9 +484,7 @@
 						{#each sectionRows(section.key) as ref (ref.url)}
 							<li>
 								{@render link(ref.url, ref.title, ref.contribution)}
-								{#if ref.license}<span class="text-xs text-muted-foreground">
-										· {ref.license}</span
-									>{/if}
+								{#if ref.license}<span class="text-muted-foreground"> · {ref.license}</span>{/if}
 								{#if ref.attribution}
 									<div class="text-xs text-muted-foreground mt-0.5">{ref.attribution}</div>
 								{/if}

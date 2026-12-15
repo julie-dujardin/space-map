@@ -5,6 +5,7 @@
 	import CreditList from '../../components/credits/CreditList.svelte';
 	import { streamed } from '#lib/state/streamed.svelte.ts';
 	import type { Credits } from '#lib/credits/credits-payload.ts';
+	import type { ObjectKind } from '#lib/about/data-payload.ts';
 	import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 	import { fetchStarCatalogueCredits } from '#lib/credits/star-sources.ts';
 	import { fetchDeepSkyCredits } from '#lib/fetch/extrasolar/skycultures.ts';
@@ -12,7 +13,7 @@
 	import { eachSourceOnce, fetchGlowCredits } from '#lib/scene/glow/credits.ts';
 
 	interface Props {
-		data: { credits: Promise<Credits> };
+		data: { credits: Promise<Credits>; objects: Promise<ObjectKind[]> };
 	}
 
 	let { data }: Props = $props();
@@ -25,6 +26,7 @@
 		fetchGlowCredits()
 	]).then((lists) => eachSourceOnce(lists.flat()));
 	const stars = streamed<ExtrasolarCredit[]>(() => starCredits);
+	const objects = streamed<ObjectKind[]>(() => data.objects);
 </script>
 
 <svelte:head>
@@ -33,7 +35,7 @@
 
 <SitePage current="credits" title={m.credits_page_title()}>
 	{#if credits.value}
-		<CreditList credits={credits.value} stars={stars.value ?? []} />
+		<CreditList credits={credits.value} stars={stars.value ?? []} objects={objects.value ?? []} />
 	{:else if credits.error}
 		<p class="text-sm text-muted-foreground">{m.detail_error_body()}</p>
 	{:else}

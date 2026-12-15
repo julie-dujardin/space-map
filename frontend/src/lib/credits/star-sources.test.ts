@@ -54,7 +54,7 @@ import {
 	starInteriorCredits,
 	starSourceName
 } from './star-sources';
-import { paperCredits, referenceCount, referenceRows } from './star-sources';
+import { censusCredits, paperCredits, referenceCount, referenceRows } from './star-sources';
 import { REFERENCE_SECTIONS } from './credits-payload';
 
 describe('star sources', () => {
@@ -757,6 +757,40 @@ describe('inSceneCredits', () => {
 			'The 10 parsec sample',
 			'Wide binaries'
 		]);
+	});
+});
+
+describe('censusCredits', () => {
+	const credit = (source: string, key?: string): ExtrasolarCredit => ({
+		key,
+		name: source,
+		kind: 'catalogue',
+		organisation: source,
+		source
+	});
+	const credits = [
+		credit('https://cdsarc.cds.unistra.fr/viz-bin/cat/VII/20', 'sharpless-1959'),
+		credit('https://www.cosmos.esa.int/web/gaia/dr4'),
+		credit('https://doi.org/10.5281/zenodo.14030249'),
+		credit('https://www.lamost.org/dr10/v2.0/'),
+		credit('https://www.legacysurvey.org/sga/sga2020/')
+	];
+	const sources = (key: string) => censusCredits(key, credits).map(({ source }) => source);
+
+	it('finds a nebula catalogue by its key', () => {
+		expect(sources('sharpless-1959')).toEqual([credits[0].source]);
+	});
+
+	it('finds the star, galaxy and census keys by their page', () => {
+		expect(sources('gaia-dr4')).toEqual([credits[1].source]);
+		expect(sources('gaia-dr4-nss')).toEqual([credits[1].source]);
+		expect(sources('lamost-dr10')).toEqual([credits[2].source, credits[3].source]);
+		expect(sources('sga-2020')).toEqual([credits[4].source]);
+	});
+
+	it('finds nothing for a key of no credit', () => {
+		expect(sources('star-systems')).toEqual([]);
+		expect(sources('apogee-dr17')).toEqual([]);
 	});
 });
 

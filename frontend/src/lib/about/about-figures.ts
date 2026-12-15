@@ -50,7 +50,7 @@ export interface AboutFigures {
 
 /** The planets are the 8 of the planet kind that SPICE positions; the others
  *  are exoplanets. */
-const NAIF = 'naif';
+const NAIF = 'orbit:naif';
 
 /** Kinds that are not objects of their own. */
 const NOT_OBJECTS = new Set(['surface_feature', 'barycenter']);

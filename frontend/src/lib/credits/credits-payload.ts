@@ -35,6 +35,8 @@ export interface SystemGroup {
 	 *  others, by the system's `id`. */
 	name: string | null;
 	textures?: BodyCredit[];
+	/** Surface maps drawn where the host may not show the body's own. */
+	alternates?: BodyCredit[];
 	rings?: BodyCredit[];
 	clouds?: BodyCredit[];
 	night?: BodyCredit[];
@@ -67,6 +69,8 @@ export interface ModelCatalog {
 	name: string;
 	url: string;
 	license?: string;
+	/** The bundles that take a tier from it; absent from older exports. */
+	models?: number;
 }
 
 /** The author of models that no catalog covers; `url` is their one source page, or their own page. */
@@ -74,6 +78,8 @@ export interface ModelContributor {
 	name: string;
 	url?: string;
 	licenses: string[];
+	/** The bundles that take a tier from them; absent from older exports. */
+	models?: number;
 }
 
 /** One literature source behind a hand-curated constant (see `references.py` beside each in data/src/space_map_data/constants/). */

@@ -11,6 +11,7 @@ import { orientationCredits } from '#lib/credits/orientation-sources.ts';
 import { starSourceName } from '#lib/credits/star-sources.ts';
 import { PROVIDERS, type ProviderKey } from '#lib/credits/providers.ts';
 import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
+import type { ObjectKind } from './data-payload';
 
 export interface SourceLink {
 	label: string;
@@ -19,6 +20,7 @@ export interface SourceLink {
 }
 
 const TAXONOMY_PREFIX = 'taxonomy:';
+const ORBIT_PREFIX = 'orbit:';
 
 // The panel credits these two outside its list.
 const WIKIMEDIA_LINKS: Record<string, { label: () => string; url: string }> = {
@@ -40,6 +42,11 @@ export function sourceLinks(key: string): SourceLink[] {
 		const source = TAXONOMY_SOURCES[key.slice(TAXONOMY_PREFIX.length)];
 		if (source) return [{ label: source.label(), url: source.url }];
 	}
+	if (key.startsWith(ORBIT_PREFIX)) {
+		const id = key.slice(ORBIT_PREFIX.length);
+		const source = archiveLabel(id) ?? id;
+		return [{ label: m.about_data_orbit_source({ source }), url: archiveUrl(id) ?? undefined }];
+	}
 	const archive = archiveLabel(key);
 	if (archive) return [{ label: archive, url: archiveUrl(key) ?? undefined }];
 	if (key in PROVIDERS) {
@@ -49,4 +56,18 @@ export function sourceLinks(key: string): SourceLink[] {
 	const wikimedia = WIKIMEDIA_LINKS[key];
 	if (wikimedia) return [{ label: wikimedia.label(), url: wikimedia.url }];
 	return [{ label: starSourceName(key) }];
+}
+
+/** The objects that these source keys feed, null where none does. A kind
+ *  counts each object once, and one that is `part_of` others is in their
+ *  counts already; within a kind two keys may feed the same objects, so the
+ *  larger stands. */
+export function objectCount(kinds: readonly ObjectKind[], keys: readonly string[]): number | null {
+	let total: number | null = null;
+	for (const kind of kinds) {
+		if (kind.part_of) continue;
+		const fed = kind.sources.filter((source) => keys.includes(source.key));
+		if (fed.length > 0) total = (total ?? 0) + Math.max(...fed.map((source) => source.objects));
+	}
+	return total;
 }
