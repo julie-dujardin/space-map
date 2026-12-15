@@ -1,0 +1,29 @@
+# Galaxies whose level-2 image is a fixed image of their own, not a field of
+# Legacy Surveys DR11 bricks (`extrasolar/galaxies/image_set.py`,
+# `image_set.fixed_images`). The bake manifest gives such a galaxy this entry
+# in place of its DR11 field, also where DR11 does not cover it.
+#
+# Each entry: `pgc`, the galaxy's PGC number, with its common name in a
+# comment; `pixels`, the `galaxy-structure` catalogue of the pixels, whose tier
+# and terms page the card takes; `bin`, native pixels to a mosaic pixel, where
+# the pixels are SDSS frames to mosaic (`sdss.mosaic`), else `images`, the g
+# and r FITS in the catalogue's archive, and their `zero_point` (AB magnitude
+# of one unit); `stars`, the `galaxy-structure` catalogues of its Gaia DR3
+# tables; and `source`, `credit` and `license` as the card credits the pixels.
+
+- pgc: 2557  # M 31
+  pixels: tempel-2011-m31
+  images: {g: m31_sdss_obs_flux_nomask_g.fit, r: m31_sdss_obs_flux_nomask_r.fit}
+  zero_point: 22.5
+  stars: [gaia-dr3-m31]
+  source: SDSS mosaic of M 31 (Tempel et al. 2011)
+  credit: Tempel et al. 2011; Sloan Digital Sky Survey
+  license: None stated by the authors; SDSS frames are public domain
+
+- pgc: 5818  # M 33
+  pixels: sdss-dr17-m33
+  bin: 5
+  stars: [gaia-dr3-m33]
+  source: SDSS DR17 frames, sky fitted again
+  credit: Sloan Digital Sky Survey
+  license: Public domain

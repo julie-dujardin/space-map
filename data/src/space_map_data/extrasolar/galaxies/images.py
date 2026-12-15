@@ -5,7 +5,8 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
 
 1. Read each band, binned so that a binned pixel is about a texel of the map:
    Legacy Surveys DR11 bricks mosaicked on the galaxy's grid (`legacy.py`),
-   or another survey's FITS.
+   SDSS frames mosaicked with their sky fitted again (`sdss.py`), or another
+   survey's FITS.
 2. Mask the foreground stars, the survey's defects and the neighbour
    galaxies, and fill the masked pixels from the light around them. The
    survey's catalogue gives the stars (`Galaxy` rows), and Gaia DR3 those
@@ -19,7 +20,8 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
    (DEFECT_MASKBITS: bleed trails, star cores) outside the galaxy. A pixel
    with no data is always masked: the coadd holds a constant there, such as
    over a saturated nucleus. A neighbour is masked inside NEIGHBOUR_SHARE of
-   its R26 ellipse (half its D26). Nothing but pixels with no data is masked
+   its R26 ellipse (half its D26), ROW_NEIGHBOUR_SHARE where its R26 is
+   from the galaxy rows. Nothing but pixels with no data is masked
    within NUCLEUS_ARCSEC of the galaxy's centre. The galaxy is the ellipse
    of its map's radius; in the first pass, which measures that radius, it is
    its catalogue R26 on the shape row's ellipse, else on a circle, and with
@@ -29,9 +31,14 @@ takes the calibrated g and r images of a survey, never a rendered JPEG:
    the galaxy holds there; a star's halo past its mask loses its light over
    that too. In the first pass, the radius is the circular one.
 3. Subtract the sky: the median of the unmasked pixels outside SKY_FROM
-   times the map's radius. Where that ellipse passes the field's edge, or
-   leaves fewer than MIN_SKY_PIXELS, the bake raises FieldOutgrown: a map
-   with no sky taken off is never written.
+   times the map's radius. Where that ellipse leaves fewer than
+   MIN_SKY_PIXELS, or its semi-major axis passes the nearest edge of a field
+   that can grow (`Galaxy.field_grows`), the bake raises FieldOutgrown: a map
+   with no sky taken off is never written. In a fixed image the image's
+   edge clips the sky region, and the bake raises FieldOutgrown where a
+   texel inside the map's rim samples off a band's image or next to a
+   pixel with no data, such as a corner that no frame covers: a map is never
+   cut at the image's edge.
 4. The geometry is the galaxy's shape row's (`structure.py`): its position
    angle, its inclination and, for a spheroid, its axis ratio on the sky, so
    that the map lies in the plane of the sprite. A row whose tilt is from
@@ -82,7 +89,7 @@ their tiers do not count.
 import io
 import itertools
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -110,9 +117,14 @@ MIN_STAR_ARCSEC = 2.0
 # Of a neighbour's R26: at 0.35, a ring of a bright companion's outer light
 # stays about its filled core (NGC 5195 in M 51's map).
 NEIGHBOUR_SHARE = 0.7
-# An SGA-2020 entry within OWN_ARCSEC of the centre, or OWN_SHARE of its own
-# D26 radius, is the galaxy itself. SGA can put a large galaxy's centre off
-# its nucleus (M 33 18″).
+# Of the R26 of a neighbour that a fixed image's entry takes from the galaxy
+# rows: its D25 times the set's median D26/D25, not a measured D26. NGC 205
+# in M 31's map holds 5 to 10 times M 31's light from 0.7 to 1.0 of it, and
+# past 1.0 the mask's halo in `fill` takes off the rest.
+ROW_NEIGHBOUR_SHARE = 1.0
+# An SGA-2020 entry or a row neighbour within OWN_ARCSEC of the centre, or
+# OWN_SHARE of its own D26 radius, is the galaxy itself. SGA can put a large
+# galaxy's centre off its nucleus (M 33 18″).
 OWN_ARCSEC = 5.0
 OWN_SHARE = 0.1
 # A source with a parallax or proper motion over this many σ is a star, as
@@ -175,18 +187,20 @@ META_SENTINEL = "SPACEMAP-META:v1:"
 # manifest row that took its geometry from its map.
 MEASURED = "measured"
 DEFECTS = Path(__file__).parents[2] / "constants" / "galaxies" / "image_defects.yaml"
-DEFECT_KINDS = ("seam", "over-subtraction", "block", "holes", "missing-brick")
+DEFECT_KINDS = ("seam", "over-subtraction", "block", "holes", "missing-brick", "fill")
 
 
 @dataclass(frozen=True)
 class Ellipse:
-    """A neighbour: its centre (deg), D26 (arcmin), axis ratio and position angle."""
+    """A neighbour: its centre (deg), D26 (arcmin), axis ratio and position
+    angle, and the share of its R26 that is masked."""
 
     ra: float
     dec: float
     d26_arcmin: float
     axis_ratio: float
     pa_deg: float
+    share: float = NEIGHBOUR_SHARE
 
 
 @dataclass(frozen=True)
@@ -239,6 +253,8 @@ class Galaxy:
     spheroid: bool = False
     # The catalogue's radius at 26 mag/arcsec² (arcsec): the map reaches it at least.
     r26_arcsec: float | None = None
+    # False for a fixed image, such as an SDSS mosaic: the driver cannot grow it.
+    field_grows: bool = True
 
 
 class NotDetected(ValueError):
@@ -247,13 +263,12 @@ class NotDetected(ValueError):
 
 
 class FieldOutgrown(ValueError):
-    """The map's sky region does not fit in the field. `r26_arcsec` is the
-    R26 of the map's radius, for a field that holds it."""
+    """The map, or its sky region (`part`), does not fit in the field.
+    `r26_arcsec` is the R26 of the map's radius, for a field that holds it."""
 
-    def __init__(self, name: str, r26_arcsec: float) -> None:
+    def __init__(self, name: str, r26_arcsec: float, part: str) -> None:
         super().__init__(
-            f"{name}: the sky outside {SKY_FROM} map radii passes the field's"
-            f" edge (R26 {r26_arcsec:.1f}″)"
+            f"{name}: {part} passes the field's edge (R26 {r26_arcsec:.1f}″)"
         )
         self.r26_arcsec = r26_arcsec
 
@@ -300,6 +315,23 @@ def atlas_field(
     )
     # SGA-2020 measures SMA_SB26 only for the galaxies that it fits.
     return neighbours, r26 if r26 > 0 else None
+
+
+def row_neighbours(
+    rows: Iterable[Sequence[float]], ra: float, dec: float, field_arcsec: float
+) -> tuple[Ellipse, ...]:
+    """The neighbours of a fixed image's entry within `field_arcsec`, from its
+    rows (ra, dec, D26 in arcmin, axis ratio, position angle), masked over
+    ROW_NEIGHBOUR_SHARE of their R26. A row at the centre (OWN_ARCSEC,
+    OWN_SHARE) is the galaxy."""
+    found = (Ellipse(*row, share=ROW_NEIGHBOUR_SHARE) for row in rows)
+    return tuple(
+        n
+        for n in found
+        if max(OWN_ARCSEC, OWN_SHARE * n.d26_arcmin * 30)
+        <= sky.separation(n.ra, n.dec, ra, dec)
+        < field_arcsec
+    )
 
 
 def shape_geometry(
@@ -605,7 +637,7 @@ def _mask(
             continue
         a, b = _axes(n.pa_deg)
         dx, dy = east - float(de), north - float(dn)
-        semi = NEIGHBOUR_SHARE * n.d26_arcmin * 30
+        semi = n.share * n.d26_arcmin * 30
         along = dx * a[0] + dy * a[1]
         across = (dx * b[0] + dy * b[1]) / max(n.axis_ratio, 0.05)
         mask |= along**2 + across**2 <= semi * semi
@@ -854,13 +886,18 @@ def map_radius(
 
 
 def _sample(
-    band: _Band, ra: float, dec: float, east: np.ndarray, north: np.ndarray
+    data: np.ndarray,
+    wcs: WCS,
+    ra: float,
+    dec: float,
+    east: np.ndarray,
+    north: np.ndarray,
 ) -> np.ndarray:
-    """Bilinear samples of a band at offsets (arcsec) from (ra, dec)."""
+    """Bilinear samples of an image at offsets (arcsec) from (ra, dec)."""
     sra, sdec = unstandard(east.ravel(), north.ravel(), ra, dec)
-    x, y = band.wcs.all_world2pix(sra, sdec, 0)
+    x, y = wcs.all_world2pix(sra, sdec, 0)
     values = ndimage.map_coordinates(
-        band.data, [y, x], order=1, mode="constant", cval=np.nan
+        data, [y, x], order=1, mode="constant", cval=np.nan
     )
     return values.reshape(east.shape)
 
@@ -874,6 +911,8 @@ class _Cleaned:
     north: np.ndarray
     # None where a band has no sky taken off.
     sky: tuple[float, float] | None
+    # 1 where a band has no data, before the fill; None in a field that grows.
+    blank: np.ndarray | None
 
 
 def _cleaned(
@@ -910,6 +949,11 @@ def _cleaned(
     else:
         body = None
     mask = _mask(galaxy, r, east, north, stars, bits, body) | ~np.isfinite(g.data)
+    blank = (
+        None
+        if galaxy.field_grows
+        else (~np.isfinite(g.data) | ~np.isfinite(r.data)).astype(np.float32)
+    )
     sky_region = (
         elliptical_radius(east, north, outside[1], outside[2]) > outside[0]
         if outside is not None
@@ -935,7 +979,7 @@ def _cleaned(
         skies.append(sky)
     g_sky, r_sky = skies
     found = None if g_sky is None or r_sky is None else (g_sky, r_sky)
-    return _Cleaned(g, r, mask, east, north, found)
+    return _Cleaned(g, r, mask, east, north, found, blank)
 
 
 def _shape(c: _Cleaned, galaxy: Galaxy) -> tuple[float, float, float, float, float]:
@@ -976,11 +1020,13 @@ def fill_shares(
 
 def _sky(c: _Cleaned, galaxy: Galaxy, reach: float) -> tuple[float, float]:
     """The sky taken off a cleaned image, whose sky region is outside SKY_FROM
-    × `reach`; FieldOutgrown where that ellipse passes the image's nearest
-    edge or there is no sky."""
+    × `reach`; FieldOutgrown where there is no sky, or where that ellipse
+    passes the nearest edge of a field that can grow."""
     edge = min(c.east.max(), -c.east.min(), c.north.max(), -c.north.min())
-    if c.sky is None or SKY_FROM * reach > edge:
-        raise FieldOutgrown(galaxy.name, reach / MAP_EDGE)
+    if c.sky is None or (galaxy.field_grows and SKY_FROM * reach > edge):
+        raise FieldOutgrown(
+            galaxy.name, reach / MAP_EDGE, f"the sky outside {SKY_FROM} map radii"
+        )
     return c.sky
 
 
@@ -1055,6 +1101,8 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     xs = (np.arange(size[0]) + 0.5 - size[0] / 2) * texel
     ys = (np.arange(size[1]) + 0.5 - size[1] / 2) * texel
     flux = {"g": np.zeros((size[1], size[0])), "r": np.zeros((size[1], size[0]))}
+    # Texels with a sub-sample off a band's image, or by a fixed image's blank.
+    off = np.zeros((size[1], size[0]), dtype=bool)
     for i in range(steps[0]):
         for j in range(steps[1]):
             x, y = np.meshgrid(
@@ -1064,8 +1112,11 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
             de = x * major[0] + y * foreshorten * minor[0]
             dn = x * major[1] + y * foreshorten * minor[1]
             for name, band in (("g", f.g), ("r", f.r)):
-                per_pixel = _sample(band, galaxy.ra, galaxy.dec, de, dn)
+                per_pixel = _sample(band.data, band.wcs, galaxy.ra, galaxy.dec, de, dn)
+                off |= ~np.isfinite(per_pixel)
                 flux[name] += np.nan_to_num(per_pixel) * (area / pixel**2)
+            if f.blank is not None:
+                off |= _sample(f.blank, f.r.wcs, galaxy.ra, galaxy.dec, de, dn) > 0
     for name in flux:
         flux[name] /= steps[0] * steps[1]
 
@@ -1084,6 +1135,8 @@ def bake(galaxy: Galaxy, stars: np.ndarray, token: str) -> Baked:
     t = np.clip(
         (np.hypot(x / half[0], y / half[1]) * MAP_EDGE - 1) / (MAP_EDGE - 1), 0, 1
     )
+    if (off & (t < 1)).any():
+        raise FieldOutgrown(galaxy.name, reach / MAP_EDGE, "the map")
     light = light * (1 - t * t * (3 - 2 * t))
     if not light.sum() > 0:
         raise ValueError(f"{galaxy.name}: the map holds no light after the sky")

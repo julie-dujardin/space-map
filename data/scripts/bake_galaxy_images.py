@@ -25,14 +25,31 @@ as `image_set.field` gives them), else those of the DR11 brick tables. A
 brick that DR11 lacks is a `missing-brick` flag. A map that outgrows its
 field (`images.FieldOutgrown`) is baked again in the field of its own R26
 (`image_set.field_half`), at most FIELD_GROWTHS times and up to
-`image_set.MAX_FIELD_ARCSEC`, from the brick tables. A field with a brick that DR11 covers and that lacks a file on disk
-(`legacy.BRICK_FILES`) leaves the galaxy NEEDS_BRICKS (`bake_state`): its
-bricks go to the state's NEEDED_BRICKS, which the brick fetch reads, and a
-later run bakes it. Otherwise `distribution` is the tier of the pixels,
-`images` names the g and r FITS, `ps1_sources` a Pan-STARRS1 mean-object
-table of the field and `gaia_sources` a Gaia DR3 table of it, whose
-astrometry picks the stars; `colour_terms` (a, b, c) take that survey's
-g − r x to SDSS's, x + a + b x + c x².
+`image_set.MAX_FIELD_ARCSEC`, from the brick tables. A map that outgrows a
+fixed image (SDSS, FITS) fails. A field with a brick that DR11 covers and
+that lacks a file on disk (`legacy.BRICK_FILES`) leaves the galaxy
+NEEDS_BRICKS (`bake_state`): its bricks go to the state's NEEDED_BRICKS,
+which the brick fetch reads, and a later run bakes it. Otherwise
+`distribution` is the tier of the pixels, and `gaia_sources` lists the Gaia
+DR3 tables of the field, whose astrometry picks the stars. An entry with
+`frames` mosaics the SDSS frames under it with the sky fitted again
+(`sdss.mosaic`): `bin` native pixels to a mosaic pixel, and `body` the
+galaxy's ellipse (semi-major axis in arcsec, axis ratio, position angle),
+which the sky fit reads no sky in. Any other entry names the g and r FITS in
+`images`, members of the tarball `archive` where it has one, which the bake
+copies to the galaxy's scratch under `--mosaics`; a Pan-STARRS1 mean-object
+table of the field in `ps1_sources` (null for an image whose stars are
+Gaia's alone); and `colour_terms` (a, b, c) take that survey's g − r x to
+SDSS's, x + a + b x + c x². The `neighbours` of an SDSS or FITS entry are
+the other galaxies about it that the galaxy rows hold, as `images.Ellipse`
+takes them (ra, dec, D26 in arcmin, axis ratio, position angle), out to
+`image_set.NEIGHBOUR_REACH_ARCSEC`. Those on the image are masked over
+`images.ROW_NEIGHBOUR_SHARE` of their R26; one at the centre is the galaxy
+(`images.row_neighbours`). An image that reaches past
+NEIGHBOUR_REACH_ARCSEC fails. A relative path in `frames`, `archive`,
+`images` (with no `archive`), `gaia_sources` or `ps1_sources` is under
+`--structure`, the galaxy-structure downloads, as `image_set.fixed_images`
+names them.
 
 `sga2020` is the galaxy's name (GALAXY) in SGA-2020, null where SGA-2020 has
 no entry at its centre. That gives the radius where SGA-2020 measures r at
@@ -76,6 +93,7 @@ import logging
 import multiprocessing
 import resource
 import shutil
+import tarfile
 import time
 import traceback
 from collections import Counter
@@ -95,7 +113,9 @@ from space_map_data.extrasolar.galaxies import (
     image_set,
     images,
     legacy,
+    sdss,
 )
+from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -170,6 +190,36 @@ def field(root: Path, entry: dict) -> dict:
     return found
 
 
+def _rooted(entry: dict, root: Path) -> dict:
+    """The entry with its relative file paths under `root`."""
+    out = dict(entry)
+    for key in ("frames", "archive", "ps1_sources"):
+        if out.get(key) is not None:
+            out[key] = str(root / out[key])
+    if "images" in out and "archive" not in out:
+        out["images"] = {band: str(root / p) for band, p in out["images"].items()}
+    if "gaia_sources" in out:
+        out["gaia_sources"] = [str(root / p) for p in out["gaia_sources"]]
+    return out
+
+
+def _unpacked(archive: Path, members: dict[str, str], out: Path) -> dict[str, Path]:
+    """The `members` of a tarball, by band, copied to `out` as `<band>.fits`."""
+    out.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    with tarfile.open(archive) as tar:
+        for band, name in members.items():
+            paths[band] = out / f"{band}.fits"
+            part = paths[band].with_suffix(".part")
+            source = tar.extractfile(name)
+            if source is None:
+                raise ValueError(f"{archive}: {name} is not a file")
+            with source, part.open("wb") as f:
+                shutil.copyfileobj(source, f)
+            part.replace(paths[band])
+    return paths
+
+
 def _galaxy(
     entry: dict, legacy_root: Path, mosaics: Path, tier: str
 ) -> tuple[images.Galaxy, np.ndarray, dict[str, Path] | None, dict | None]:
@@ -186,16 +236,40 @@ def _galaxy(
         stars = legacy.sources(legacy_root, bricks, ra, dec, half)
         maskbits = paths.pop("maskbits")
     else:
-        paths = {band: Path(file) for band, file in entry["images"].items()}
+        if "frames" in entry:
+            paths = sdss.mosaic(
+                Path(entry["frames"]),
+                ra,
+                dec,
+                entry["bin"],
+                tuple(entry["body"]),
+                mosaics / str(entry["id"]),
+            )
+            points = []
+        else:
+            paths = (
+                _unpacked(
+                    Path(entry["archive"]), entry["images"], mosaics / str(entry["id"])
+                )
+                if "archive" in entry
+                else {band: Path(file) for band, file in entry["images"].items()}
+            )
+            # A fixed mosaic with no point-source table of its own gives null.
+            named_points = entry["ps1_sources"]
+            points = (
+                [] if named_points is None else [images.ps1_sources(Path(named_points))]
+            )
         stars = np.concatenate(
-            [
-                images.ps1_sources(Path(entry["ps1_sources"])),
-                images.gaia_sources(Path(entry["gaia_sources"])),
-            ]
+            [*points, *(images.gaia_sources(Path(p)) for p in entry["gaia_sources"])]
         )
         maskbits = None
         tier = entry["distribution"]
     extent = images.native_pixel_arcsec(paths["r"]) * _side(paths["r"]) / np.sqrt(2)
+    if "neighbours" in entry and extent > image_set.NEIGHBOUR_REACH_ARCSEC:
+        raise ValueError(
+            f"{entry['name']}: the image reaches {extent:.0f}″, past the"
+            " neighbours of its entry"
+        )
     neighbours, r26 = images.atlas_field(
         {c: _sga[c] for c in _SGA_COLUMNS},
         entry.get("sga2020"),
@@ -226,10 +300,12 @@ def _galaxy(
         ),
         colour_terms=tuple(entry.get("colour_terms", (0.0, 0.0, 0.0))),
         maskbits=maskbits,
-        neighbours=neighbours,
+        neighbours=neighbours
+        + images.row_neighbours(entry.get("neighbours", ()), ra, dec, extent),
         geometry=geometry,
         spheroid=spheroid,
         r26_arcsec=r26,
+        field_grows=mosaic is not None,
     )
     return galaxy, stars, mosaic, bricked
 
@@ -268,7 +344,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
         _load_sga(args.sga)
         while True:
             galaxy, stars, mosaic, bricked = _galaxy(
-                entry, args.legacy, args.mosaics, tier
+                _rooted(entry, args.structure), args.legacy, args.mosaics, tier
             )
             try:
                 baked = images.bake(galaxy, stars, entry["token"])
@@ -531,6 +607,12 @@ def main() -> None:
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--keep-mosaics", action="store_true")
+    parser.add_argument(
+        "--structure",
+        type=Path,
+        default=SOURCES_CATALOGUES_DIR / "galaxy-structure",
+        help="The galaxy-structure downloads: the files of fixed images.",
+    )
     parser.add_argument(
         "--only", nargs="*", default=(), help="Names of the manifest to bake."
     )

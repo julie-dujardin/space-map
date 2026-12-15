@@ -26,17 +26,23 @@ def _wcs() -> WCS:
     return wcs
 
 
-def _disc(pa: float, tilt: float, scale: float, total_r: float) -> np.ndarray:
-    """A thin exponential disc of scale length `scale` (arcsec) and r flux
-    `total_r`, as nanomaggies per pixel."""
-    y, x = np.mgrid[0:SIDE, 0:SIDE]
-    east, north = images.standard(
-        *_wcs().all_pix2world(x.ravel(), y.ravel(), 0), RA, DEC
-    )
+def _profile(
+    pa: float, tilt: float, scale: float, wcs: WCS, shape: tuple[int, int]
+) -> np.ndarray:
+    """A thin exponential disc of scale length `scale` (arcsec), 1 at its
+    centre, on the pixels of `wcs`."""
+    y, x = np.mgrid[0 : shape[0], 0 : shape[1]]
+    east, north = images.standard(*wcs.all_pix2world(x.ravel(), y.ravel(), 0), RA, DEC)
     t = np.radians(pa)
     along = east * np.sin(t) + north * np.cos(t)
     across = (east * np.cos(t) - north * np.sin(t)) / np.cos(np.radians(tilt))
-    light = np.exp(-np.hypot(along, across) / scale).reshape(SIDE, SIDE)
+    return np.exp(-np.hypot(along, across) / scale).reshape(shape)
+
+
+def _disc(pa: float, tilt: float, scale: float, total_r: float) -> np.ndarray:
+    """The disc of `_profile` on the square field with r flux `total_r`, as
+    nanomaggies per pixel."""
+    light = _profile(pa, tilt, scale, _wcs(), (SIDE, SIDE))
     return light * total_r / light.sum()
 
 
@@ -248,17 +254,24 @@ def test_point_sources_and_defects_are_masked_outside_the_galaxy(galaxy):
     assert mask[SIDE // 2 + 200, SIDE // 2]
 
 
-def test_a_neighbour_is_masked_inside_a_share_of_its_r26(galaxy):
+@pytest.mark.parametrize(
+    ("share", "inside", "outside"),
+    [(images.NEIGHBOUR_SHARE, 20, 22), (images.ROW_NEIGHBOUR_SHARE, 29, 31)],
+)
+def test_a_neighbour_is_masked_inside_a_share_of_its_r26(
+    galaxy, share, inside, outside
+):
     g, _ = galaxy
     band = images.read_binned(g.images["r"], 1)
     east, north = images._offsets(band.wcs, band.data.shape, RA, DEC)
-    # D26 1′ 100″ east: R26 30″, masked to 21″.
+    # D26 1′ 100″ east: R26 30″.
     ra, dec = band.wcs.all_pix2world(SIDE // 2 - 200, SIDE // 2, 0)
-    g = replace(g, neighbours=(images.Ellipse(float(ra), float(dec), 1.0, 1.0, 0.0),))
+    n = images.Ellipse(float(ra), float(dec), 1.0, 1.0, 0.0, share)
+    g = replace(g, neighbours=(n,))
     mask = images._mask(g, band, east, north, np.zeros((0, 4)), None, None)
-    # 20″ and 22″ from its centre.
-    assert mask[SIDE // 2, SIDE // 2 - 160]
-    assert not mask[SIDE // 2, SIDE // 2 - 156]
+    # Pixels are 0.5″.
+    assert mask[SIDE // 2, SIDE // 2 - 200 + 2 * inside]
+    assert not mask[SIDE // 2, SIDE // 2 - 200 + 2 * outside]
 
 
 def test_the_first_pass_keeps_point_sources_inside_the_r26(galaxy):
@@ -527,6 +540,118 @@ def test_a_map_whose_sky_passes_the_field_edge_is_refused(galaxy):
     )
 
 
+def _strip_wcs(pa: float, shape: tuple[int, int], pixel: float) -> WCS:
+    """A field centred on (RA, DEC) whose y axis lies at `pa` east of north."""
+    t = np.radians(pa)
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = [RA, DEC]
+    wcs.wcs.crpix = [shape[1] / 2 + 0.5, shape[0] / 2 + 0.5]
+    wcs.wcs.cd = (
+        pixel / 3600 * np.array([[-np.cos(t), np.sin(t)], [np.sin(t), np.cos(t)]])
+    )
+    wcs.wcs.set()
+    return wcs
+
+
+def _with_sky(g: images.Galaxy, sky: float, root) -> images.Galaxy:
+    """The galaxy with `sky` nanomaggies added to each pixel of its images."""
+    paths = {}
+    for band, path in g.images.items():
+        with fits.open(path) as hdus:
+            data, header = hdus[0].data + np.float32(sky), hdus[0].header
+        paths[band] = root / f"sky-{band}.fits"
+        fits.PrimaryHDU(data, header).writeto(paths[band])
+    return replace(g, images=paths)
+
+
+class TestAFixedField:
+    """A field that cannot grow takes its sky up to its edge."""
+
+    def test_its_edge_clips_the_sky_region(self, galaxy, tmp_path):
+        g, stars = galaxy
+        # At an R26 of 160″ the sky ellipse reaches 199″ north, past the
+        # half-side of 180″.
+        fixed = replace(g, r26_arcsec=160.0, field_grows=False)
+        plain = images.bake(fixed, stars, "t").meta
+        # 27 r mag/arcsec², fainter than EDGE_R; left on, it adds 0.045 mag.
+        lit = images.bake(_with_sky(fixed, 0.004, tmp_path), stars, "t").meta
+        assert lit["v_mag"] == pytest.approx(plain["v_mag"], abs=0.003)
+        assert lit["half_arcsec"][0] == pytest.approx(
+            images.MAP_EDGE * 160.0, abs=images.TEXEL_ARCSEC
+        )
+
+    def test_with_too_few_sky_pixels_it_is_refused(self, galaxy):
+        g, stars = galaxy
+        # The sky ellipse's semi-minor axis passes the field's corners.
+        with pytest.raises(images.FieldOutgrown):
+            images.bake(replace(g, r26_arcsec=400.0, field_grows=False), stars, "t")
+
+    def test_a_map_past_its_edge_is_refused(self, galaxy):
+        g, stars = galaxy
+        # At an R26 of 180″ the map's rim reaches 187″ north, past the
+        # half-side of 180″, while the corners still hold sky.
+        with pytest.raises(images.FieldOutgrown, match="the map passes"):
+            images.bake(replace(g, r26_arcsec=180.0, field_grows=False), stars, "t")
+
+    @pytest.mark.parametrize(
+        ("east", "north", "refused"),
+        [
+            # On the major axis (PA 30°) 150″ out, inside the map's 184″.
+            ((60.0, 180.0), (125.0, 180.0), True),
+            # Off the minor axis, past the map.
+            ((-180.0, -120.0), (120.0, 180.0), False),
+        ],
+    )
+    def test_a_map_over_a_blank_corner_is_refused(
+        self, galaxy, tmp_path, east, north, refused
+    ):
+        """A corner that no frame covers is NaN inside the array."""
+        g, stars = galaxy
+        paths = {}
+        y, x = np.mgrid[0:SIDE, 0:SIDE]
+        at_east, at_north = (SIDE / 2 - 0.5 - x) * PIXEL, (y - SIDE / 2 + 0.5) * PIXEL
+        blank = (at_east > east[0]) & (at_east < east[1])
+        blank &= (at_north > north[0]) & (at_north < north[1])
+        for band, path in g.images.items():
+            with fits.open(path) as hdus:
+                data, header = hdus[0].data.copy(), hdus[0].header
+            data[blank] = np.nan
+            paths[band] = tmp_path / f"blank-{band}.fits"
+            fits.PrimaryHDU(data, header).writeto(paths[band])
+        fixed = replace(g, images=paths, r26_arcsec=160.0, field_grows=False)
+        if refused:
+            with pytest.raises(images.FieldOutgrown, match="the map passes"):
+                images.bake(fixed, stars, "t")
+        else:
+            images.bake(fixed, stars, "t")
+
+    def test_a_rotated_strip_bakes_as_a_square_field(self, galaxy, tmp_path):
+        g, stars = galaxy
+        # The fixture's disc on a field 500″ × 250″ along its major axis.
+        shape = (1000, 500)
+        wcs = _strip_wcs(30.0, shape, PIXEL)
+        total = _profile(30.0, 60.0, 12.0, _wcs(), (SIDE, SIDE)).sum()
+        light = _profile(30.0, 60.0, 12.0, wcs, shape) * 10 ** (-0.4 * (11.0 - ZP))
+        light /= total
+        paths = {}
+        for band, factor in (("g", 10 ** (-0.4 * GR)), ("r", 1.0)):
+            paths[band] = tmp_path / f"strip-{band}.fits"
+            fits.PrimaryHDU(
+                (light * factor).astype(np.float32), wcs.to_header()
+            ).writeto(paths[band])
+        strip = images.bake(
+            replace(g, images=paths, field_grows=False), stars, "t"
+        ).meta
+        whole = images.bake(g, stars, "t").meta
+        assert strip["v_mag"] == pytest.approx(whole["v_mag"], abs=0.03)
+        assert strip["position_angle"] == pytest.approx(whole["position_angle"], abs=1)
+        assert strip["axis_ratio"] == pytest.approx(whole["axis_ratio"], abs=0.02)
+        assert strip["half_light_arcsec"] == pytest.approx(
+            whole["half_light_arcsec"], rel=0.03
+        )
+
+
 def test_the_tier_is_the_pixels(galaxy):
     g, stars = galaxy
     survey = replace(g.survey, distribution="non-commercial")
@@ -583,6 +708,20 @@ class TestAtlasField:
             self.ATLAS, None, "far", RA, DEC + 1.0, 600.0
         )
         assert (neighbours, r26) == ((), None)
+
+
+def test_a_row_neighbour_at_the_centre_is_the_galaxy_and_one_off_the_image_none():
+    # 3″ off: inside OWN_ARCSEC; a 100′ galaxy 3′ off: inside OWN_SHARE of its
+    # R26; 0.5° off: past the image.
+    rows = [
+        [RA, DEC + 3 / 3600, 1.0, 0.5, 30.0],
+        [RA, DEC + 0.05, 100.0, 0.5, 30.0],
+        [RA, DEC + 0.05, 1.0, 0.5, 30.0],
+        [RA, DEC + 0.5, 1.0, 0.5, 30.0],
+    ]
+    assert images.row_neighbours(rows, RA, DEC, 1000.0) == (
+        images.Ellipse(RA, DEC + 0.05, 1.0, 0.5, 30.0, images.ROW_NEIGHBOUR_SHARE),
+    )
 
 
 class TestShapeGeometry:

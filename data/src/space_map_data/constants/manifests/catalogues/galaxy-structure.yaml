@@ -688,6 +688,161 @@ catalogues:
         pmra, pmra_error, pmdec, pmdec_error FROM gaiadr3.gaia_source WHERE
         1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 35.639224, 42.349146, 0.3))
 
+# M 31 and M 33 from SDSS frames: the sky that the SDSS pipeline took off is
+# put back and fitted again (`extrasolar/galaxies/sdss.py`). M 31's card takes
+# Tempel et al.'s mosaic (`constants/galaxies/fixed_images.yaml`); our mosaic
+# of M 31 only cross-checks its sky, and no bake reads it.
+- key: sdss-dr17-m31
+  title: SDSS DR17 calibrated frames, g and r, of the 2002 M 31 scans
+  reference: Abdurro'uf et al. 2022, ApJS 259, 35; Blanton et al. 2011, AJ 142, 31
+  license: >-
+    Public domain. SDSS: "All SDSS data released in our public data releases
+    are considered in the public domain." Images credit the "Sloan Digital
+    Sky Survey".
+  terms_url: https://www.sdss.org/collaboration/image-use-policy/
+  distribution: open
+  sdss_frames:
+    release: dr17
+    rerun: 301
+    bands: [g, r]
+    runs:
+    - {run: 3366, camcols: [1, 2, 3, 4, 5, 6], fields: [51, 102]}
+    - {run: 3367, camcols: [1, 2, 3, 4, 5, 6], fields: [51, 102]}
+
+- key: sdss-dr17-m33
+  title: SDSS DR17 calibrated frames, g and r, about M 33
+  reference: Abdurro'uf et al. 2022, ApJS 259, 35; Blanton et al. 2011, AJ 142, 31
+  license: >-
+    Public domain. SDSS: "All SDSS data released in our public data releases
+    are considered in the public domain." Images credit the "Sloan Digital
+    Sky Survey".
+  terms_url: https://www.sdss.org/collaboration/image-use-policy/
+  distribution: open
+  sdss_frames:
+    release: dr17
+    rerun: 301
+    bands: [g, r]
+    runs:
+    - {run: 7941, camcols: [1, 2, 3, 4, 5], fields: [33, 49]}
+    - {run: 8112, camcols: [1, 2, 3, 4, 5], fields: [66, 82]}
+
+# The foreground stars to mask in the SDSS mosaics of M 31 and M 33, by their
+# astrometry, from GAVO's copy of the DR3 table. M 31's strip comes in four
+# pieces, each under the service's time limit. MAXREC lifts its default of
+# 20,000 rows.
+- key: gaia-dr3-m31
+  title: Gaia DR3 foreground candidates over the SDSS M 31 strip
+  reference: Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1 (GAVO Data Center copy)
+  license: CC BY-NC 3.0 IGO (ESA Gaia data licence).
+  terms_url: https://www.cosmos.esa.int/web/gaia-users/license
+  distribution: non-commercial
+  urls:
+  - url: https://dc.g-vo.org/tap/sync
+    name: gaia-dr3-m31-1.csv
+    method: POST
+    records: 44838
+    data:
+      REQUEST: doQuery
+      MAXREC: '1000000'
+      LANG: ADQL
+      FORMAT: csv
+      QUERY: >-
+        SELECT source_id, ra, dec, phot_g_mean_mag, parallax, parallax_error,
+        pmra, pmra_error, pmdec, pmdec_error FROM gaia.dr3lite WHERE
+        1 = CONTAINS(POINT('ICRS', ra, dec), POLYGON('ICRS', 8.817, 37.226, 6.055, 38.840, 7.603, 40.474, 10.397, 38.820)) AND
+        (parallax / parallax_error > 4 OR SQRT(POWER(pmra / pmra_error, 2) +
+        POWER(pmdec / pmdec_error, 2)) > 4 OR (parallax IS NULL AND
+        phot_g_mean_mag < 12))
+  - url: https://dc.g-vo.org/tap/sync
+    name: gaia-dr3-m31-2.csv
+    method: POST
+    records: 50378
+    data:
+      REQUEST: doQuery
+      MAXREC: '1000000'
+      LANG: ADQL
+      FORMAT: csv
+      QUERY: >-
+        SELECT source_id, ra, dec, phot_g_mean_mag, parallax, parallax_error,
+        pmra, pmra_error, pmdec, pmdec_error FROM gaia.dr3lite WHERE
+        1 = CONTAINS(POINT('ICRS', ra, dec), POLYGON('ICRS', 10.397, 38.820, 7.603, 40.474, 9.232, 42.091, 12.054, 40.396)) AND
+        (parallax / parallax_error > 4 OR SQRT(POWER(pmra / pmra_error, 2) +
+        POWER(pmdec / pmdec_error, 2)) > 4 OR (parallax IS NULL AND
+        phot_g_mean_mag < 12))
+  - url: https://dc.g-vo.org/tap/sync
+    name: gaia-dr3-m31-3.csv
+    method: POST
+    records: 56383
+    data:
+      REQUEST: doQuery
+      MAXREC: '1000000'
+      LANG: ADQL
+      FORMAT: csv
+      QUERY: >-
+        SELECT source_id, ra, dec, phot_g_mean_mag, parallax, parallax_error,
+        pmra, pmra_error, pmdec, pmdec_error FROM gaia.dr3lite WHERE
+        1 = CONTAINS(POINT('ICRS', ra, dec), POLYGON('ICRS', 12.054, 40.396, 9.232, 42.091, 10.945, 43.683, 13.789, 41.947)) AND
+        (parallax / parallax_error > 4 OR SQRT(POWER(pmra / pmra_error, 2) +
+        POWER(pmdec / pmdec_error, 2)) > 4 OR (parallax IS NULL AND
+        phot_g_mean_mag < 12))
+  - url: https://dc.g-vo.org/tap/sync
+    name: gaia-dr3-m31-4.csv
+    method: POST
+    records: 60391
+    data:
+      REQUEST: doQuery
+      MAXREC: '1000000'
+      LANG: ADQL
+      FORMAT: csv
+      QUERY: >-
+        SELECT source_id, ra, dec, phot_g_mean_mag, parallax, parallax_error,
+        pmra, pmra_error, pmdec, pmdec_error FROM gaia.dr3lite WHERE
+        1 = CONTAINS(POINT('ICRS', ra, dec), POLYGON('ICRS', 13.789, 41.947, 10.945, 43.683, 12.746, 45.244, 15.605, 43.466)) AND
+        (parallax / parallax_error > 4 OR SQRT(POWER(pmra / pmra_error, 2) +
+        POWER(pmdec / pmdec_error, 2)) > 4 OR (parallax IS NULL AND
+        phot_g_mean_mag < 12))
+
+- key: gaia-dr3-m33
+  title: Gaia DR3 foreground candidates about M 33
+  reference: Gaia Collaboration, Vallenari et al. 2023, A&A 674, A1 (GAVO Data Center copy)
+  license: CC BY-NC 3.0 IGO (ESA Gaia data licence).
+  terms_url: https://www.cosmos.esa.int/web/gaia-users/license
+  distribution: non-commercial
+  urls:
+  - url: https://dc.g-vo.org/tap/sync
+    name: gaia-dr3-m33.csv
+    method: POST
+    records: 52978
+    data:
+      REQUEST: doQuery
+      MAXREC: '1000000'
+      LANG: ADQL
+      FORMAT: csv
+      QUERY: >-
+        SELECT source_id, ra, dec, phot_g_mean_mag, parallax, parallax_error,
+        pmra, pmra_error, pmdec, pmdec_error FROM gaia.dr3lite WHERE
+        1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 23.462042, 30.660222, 1.9)) AND
+        (parallax / parallax_error > 4 OR SQRT(POWER(pmra / pmra_error, 2) +
+        POWER(pmdec / pmdec_error, 2)) > 4 OR (parallax IS NULL AND
+        phot_g_mean_mag < 12))
+
+# M 31's card: the observed g and r maps of its SDSS mosaic, which the bake
+# reads from the archive.
+- key: tempel-2011-m31
+  title: SDSS ugriz mosaics of M 31, observed (Tartu Observatory)
+  reference: Tempel, Tuvikene, Tamm & Tenjes 2011, A&A 526, A155
+  license: >-
+    None stated. The page offers the FITS images for download; the pixels are
+    SDSS frames, which SDSS puts in the public domain.
+  terms_url: https://www.aai.ee/~elmo/m31/
+  distribution: non-commercial
+  makers: [Estonia]
+  distribution_reason: >-
+    The mosaic is the authors' work, made in the EEA with no licence stated.
+    Non-commercial until they answer.
+  urls:
+  - https://www.aai.ee/~elmo/m31/m31_sdss.tar.gz
+
 - key: z0mgs
   title: "z0MGS: WISE and GALEX atlas of local galaxies, index table"
   reference: Leroy et al. 2019, ApJS 244, 24

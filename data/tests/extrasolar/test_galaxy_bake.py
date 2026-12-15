@@ -7,15 +7,18 @@ import json
 import logging
 import os
 import signal
+import tarfile
 from functools import partial
 from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
 import pytest
+from astropy.io import fits
 
 from space_map_data.extrasolar.galaxies import bake_state, image_set, images, legacy
 from tests.extrasolar.test_galaxy_image_set import _bricks
+from tests.extrasolar.test_galaxy_images import DEC, RA, _wcs
 
 SCRIPTS = Path(__file__).parents[2] / "scripts"
 
@@ -133,6 +136,7 @@ def test_a_map_that_is_mostly_fill_writes_no_card(tmp_path, monkeypatch):
         mosaics=tmp_path / "m",
         out=tmp_path / "out",
         keep_mosaics=False,
+        structure=tmp_path,
     )
     galaxy = argparse.Namespace(
         name="dense", id=7, z=0.01, r26_arcsec=10.0, neighbours=[]
@@ -379,7 +383,7 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
 
     def fake_bake(galaxy, stars, token):
         if len(seen) <= len(outgrown):
-            raise images.FieldOutgrown("G", outgrown[len(seen) - 1])
+            raise images.FieldOutgrown("G", outgrown[len(seen) - 1], "the map")
         meta = {"half_arcsec": [1.0, 1.0], "id": 1} | dict.fromkeys(
             (
                 "size",
@@ -406,6 +410,7 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
         mosaics=tmp_path / "mosaics",
         out=tmp_path / "out",
         keep_mosaics=False,
+        structure=tmp_path,
     )
 
     record = driver.bake_one(entry, args, "open")
@@ -415,3 +420,141 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
         assert (record["field_growths"], record["field_arcsec"]) == (1, 92.0)
     if outcome == bake_state.NEEDS_BRICKS:
         assert record["bricks"] == [["south", "b12"], ["south", "b13"]]
+
+
+def test_an_images_entry_needs_its_ps1_sources(tmp_path):
+    entry = {
+        "name": "N",
+        "ra": 10.0,
+        "dec": 20.0,
+        "z": 0.001,
+        "images": {"g": "g.fits", "r": "r.fits"},
+        "gaia_sources": ["gaia.csv"],
+    }
+    with pytest.raises(KeyError, match="ps1_sources"):
+        driver._galaxy(entry, tmp_path, tmp_path, "open")
+
+
+def _fixed_entry(tmp_path: Path) -> dict:
+    """A fixed image's entry: 8 × 8 pixels of 60″, so the image reaches 339″."""
+    wcs = _wcs()
+    wcs.wcs.crpix = [4.5, 4.5]
+    wcs.wcs.cd = np.array([[-60 / 3600, 0], [0, 60 / 3600]])
+    for band in ("g", "r"):
+        fits.PrimaryHDU(np.zeros((8, 8), np.float32), wcs.to_header()).writeto(
+            tmp_path / f"{band}.fits"
+        )
+    (tmp_path / "gaia.csv").write_text(
+        "ra,dec,parallax,parallax_error,pmra,pmra_error,pmdec,pmdec_error,phot_g_mean_mag\n"
+        f"{RA},{DEC},5.0,0.1,1.0,0.1,1.0,0.1,8.0\n"
+    )
+    return {
+        "id": 1,
+        "pgc": 0,
+        "name": "N",
+        "ra": RA,
+        "dec": DEC,
+        "z": 0.001,
+        "shape": {
+            "normal_u": 0,
+            "normal_v": 0,
+            "thickness": 0,
+            "bulge": 0,
+            "type": 0,
+            "flags": 0,
+        },
+        "geometry_source": "shape row",
+        "zero_points": {"g": 22.5, "r": 22.5},
+        "source": "S",
+        "credit": "C",
+        "license": "L",
+        "credit_url": "https://t.test/",
+        "distribution": "open",
+        "images": {b: str(tmp_path / f"{b}.fits") for b in ("g", "r")},
+        "ps1_sources": None,
+        "gaia_sources": [str(tmp_path / "gaia.csv")],
+    }
+
+
+@pytest.fixture
+def no_sga(monkeypatch):
+    columns = driver._SGA_COLUMNS
+    monkeypatch.setattr(
+        driver,
+        "_sga",
+        {c: np.array([], "U8" if c == "GALAXY" else float) for c in columns},
+    )
+
+
+class TestFixedImageEntries:
+    """A fixed image's entry names its files, stars and neighbours."""
+
+    @pytest.mark.usefixtures("no_sga")
+    def test_it_masks_its_neighbours_on_the_image(self, tmp_path):
+        # 180″ off: on the image; 0.2° off: past its 339″.
+        near = [RA, DEC + 0.05, 1.5, 0.5, 30.0]
+        entry = _fixed_entry(tmp_path) | {
+            "neighbours": [near, [RA, DEC + 0.2, 1.5, 0.5, 30.0]]
+        }
+        galaxy, stars, _, _ = driver._galaxy(entry, tmp_path, tmp_path, "open")
+        assert galaxy.neighbours == (
+            images.Ellipse(*near, share=images.ROW_NEIGHBOUR_SHARE),
+        )
+        assert len(stars) == 1
+        # SGA-2020 gives none: a fixed image's neighbours come with its entry.
+        entry.pop("neighbours")
+        galaxy, _, _, _ = driver._galaxy(entry, tmp_path, tmp_path, "open")
+        assert galaxy.neighbours == ()
+
+    @pytest.mark.usefixtures("no_sga")
+    def test_an_image_past_the_reach_of_its_neighbours_fails(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(driver.image_set, "NEIGHBOUR_REACH_ARCSEC", 300.0)
+        entry = _fixed_entry(tmp_path) | {"neighbours": []}
+        with pytest.raises(ValueError, match="reaches 339″"):
+            driver._galaxy(entry, tmp_path, tmp_path, "open")
+
+    @pytest.mark.usefixtures("no_sga")
+    def test_its_archive_members_are_copied_to_the_scratch(self, tmp_path):
+        entry = _fixed_entry(tmp_path)
+        with tarfile.open(tmp_path / "a.tar.gz", "w:gz") as tar:
+            for band in ("g", "r"):
+                tar.add(tmp_path / f"{band}.fits", f"m-{band}.fit")
+        entry |= {
+            "archive": str(tmp_path / "a.tar.gz"),
+            "images": {"g": "m-g.fit", "r": "m-r.fit"},
+        }
+        mosaics = tmp_path / "mosaics"
+        galaxy, _, mosaic, _ = driver._galaxy(entry, tmp_path, mosaics, "open")
+        assert galaxy.images == {b: mosaics / "1" / f"{b}.fits" for b in ("g", "r")}
+        assert (mosaics / "1" / "r.fits").read_bytes() == (
+            tmp_path / "r.fits"
+        ).read_bytes()
+        assert sorted(p.name for p in (mosaics / "1").iterdir()) == [
+            "g.fits",
+            "r.fits",
+        ]
+        assert mosaic is None
+
+    def test_its_files_are_under_the_structure_downloads(self, tmp_path):
+        entry = {
+            "frames": "sdss-x",
+            "images": {"g": "t/g.fit", "r": str(tmp_path / "r.fit")},
+            "gaia_sources": ["gaia-x/a.csv"],
+            "ps1_sources": None,
+        }
+        rooted = driver._rooted(entry, Path("/s"))
+        assert rooted["frames"] == "/s/sdss-x"
+        assert rooted["images"] == {"g": "/s/t/g.fit", "r": str(tmp_path / "r.fit")}
+        assert rooted["gaia_sources"] == ["/s/gaia-x/a.csv"]
+        assert rooted["ps1_sources"] is None
+        assert driver._rooted({"survey": "legacy-dr11"}, Path("/s")) == {
+            "survey": "legacy-dr11"
+        }
+        # An archive's members are named inside it.
+        packed = {"archive": "t/a.tar.gz", "images": {"g": "g.fit"}}
+        assert driver._rooted(packed, Path("/s")) == {
+            "archive": "/s/t/a.tar.gz",
+            "images": {"g": "g.fit"},
+        }

@@ -30,10 +30,21 @@ the export writes it (`galaxy_tree.galaxy_rows`); where the row's geometry
 is from, `images.MEASURED` where the row took it from its map, else
 SHAPE_ROW; and whether Salo et al. 2015 flag it near edge-on.
 
-`write` stores the fields as the bake manifest (MANIFEST_FILE), each with the
-survey of the pixels (SURVEY) and the bake's token, and beside it the union
-of their bricks as a brick list of the `legacy-dr11` manifest entry
-(BRICK_LIST's name): one `<region> <brick>` line each, sorted.
+A galaxy with a fixed image of its own (FIXED_IMAGES: SDSS frames or a
+published mosaic) takes that image's entry in place of its DR11 field, also
+where DR11 does not cover it (`fixed_images`). Its files are named under the
+`galaxy-structure` downloads, which the bake reads as `--structure`. The sky
+fit of SDSS frames reads no sky inside the galaxy's `body`: the ellipse of
+`sdss.BODY_R26` × R26 on its row's axis ratio and position angle. Its
+neighbours are the set's galaxies within NEIGHBOUR_REACH_ARCSEC, each on the
+ellipse of its R26 and its row's axis ratio and position angle; the bake
+keeps those on its image (`images.row_neighbours`).
+
+`write` stores the entries as the bake manifest (MANIFEST_FILE), a DR11
+field with the survey of its pixels (SURVEY), and each with the bake's
+token; beside it, the union of their bricks as a brick list of the
+`legacy-dr11` manifest entry (BRICK_LIST's name): one `<region> <brick>`
+line each, sorted.
 """
 
 import gzip
@@ -46,13 +57,20 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
+import yaml
 from astropy.io import fits
 from scipy.spatial import KDTree
 
-from space_map_data.constants.manifests.catalogues import BRICK_LIST
+from space_map_data.constants.manifests.catalogues import BRICK_LIST, load_catalogues
 from space_map_data.export.extrasolar import galaxy_tree, render
 from space_map_data.extrasolar import sky
-from space_map_data.extrasolar.galaxies import cosmology, images, legacy, structure
+from space_map_data.extrasolar.galaxies import (
+    cosmology,
+    images,
+    legacy,
+    sdss,
+    structure,
+)
 from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
 from space_map_data.extrasolar.galaxies.idents import PGC
 from space_map_data.extrasolar.galaxies.sources import salo
@@ -90,6 +108,13 @@ SURVEY = {
     "license": "CC BY 4.0",
     "credit_url": "https://www.legacysurvey.org/acknowledgment/",
 }
+FIXED_IMAGES = (
+    Path(__file__).parents[2] / "constants" / "galaxies" / "fixed_images.yaml"
+)
+# The furthest neighbour of a fixed image's entry. It is past the
+# half-diagonal of each fixed image (M 31's mosaic: 20,715″); the bake refuses
+# an image that reaches further.
+NEIGHBOUR_REACH_ARCSEC = 21600.0
 
 
 @dataclass(frozen=True)
@@ -98,8 +123,9 @@ class Selection:
     (deg), redshift, R26 (arcsec) and where R26 is from (`sga-2020`, the
     row's shape source or `none`), SGA-2020 entry
     (GALAXY, None where none is at the centre), shape row (SHAPE_COLUMNS),
-    where the row's geometry is from, and whether Salo et al. 2015 flag it
-    near edge-on."""
+    where the row's geometry is from, whether Salo et al. 2015 flag it near
+    edge-on, and the row's axis ratio and position angle (deg; NaN where
+    none)."""
 
     id: np.ndarray
     name: np.ndarray
@@ -113,6 +139,8 @@ class Selection:
     shape: dict[str, np.ndarray]
     geometry_source: np.ndarray
     edge_on: np.ndarray
+    axis_ratio: np.ndarray
+    position_angle: np.ndarray
 
 
 class Bricks:
@@ -191,13 +219,42 @@ def field(bricks: Bricks, ra: float, dec: float, half_arcsec: float) -> dict:
     }
 
 
-def fields(selection: Selection, bricks: Bricks) -> tuple[list[dict], dict[str, int]]:
-    """The field of each galaxy whose centre DR11 covers and whose field is
-    at most MAX_FIELD_ARCSEC, and the counts of those it leaves out."""
+def fields(
+    selection: Selection,
+    bricks: Bricks,
+    fixed: Mapping[int, dict] | None = None,
+) -> tuple[list[dict], dict[str, int]]:
+    """The bake entry of each galaxy: its fixed image's (`fixed`, by PGC
+    number; `fixed_images` when None), else its field where DR11 covers its
+    centre and the field is at most MAX_FIELD_ARCSEC. Also the counts of the
+    galaxies it leaves out and of the fixed images."""
+    fixed = fixed_images() if fixed is None else fixed
     out = []
-    counts = {"outside DR11": 0, "field over MAX_FIELD_ARCSEC": 0}
+    counts = {"outside DR11": 0, "field over MAX_FIELD_ARCSEC": 0, "fixed image": 0}
     for i in range(len(selection.name)):
         ra, dec = float(selection.ra[i]), float(selection.dec[i])
+        row = {
+            "id": int(selection.id[i]),
+            "name": str(selection.name[i]),
+            "pgc": int(selection.pgc[i]),
+            "ra": ra,
+            "dec": dec,
+            "z": float(selection.z[i]),
+            "r26_arcsec": round(float(selection.r26[i]), 2),
+            "r26_source": str(selection.r26_source[i]),
+            "sga2020": selection.sga2020[i],
+            "shape": {c: int(selection.shape[c][i]) for c in SHAPE_COLUMNS},
+            "geometry_source": str(selection.geometry_source[i]),
+            "edge_on": bool(selection.edge_on[i]),
+        }
+        if row["pgc"] in fixed:
+            image = fixed[row["pgc"]]
+            if "frames" in image:
+                body = round(sdss.BODY_R26 * float(selection.r26[i]), 1)
+                image = image | {"body": [body, *_orientation(selection, i)]}
+            out.append(row | image | {"neighbours": _neighbours(selection, i)})
+            counts["fixed image"] += 1
+            continue
         if bricks.region[bricks.centre(ra, dec)] < 0:
             counts["outside DR11"] += 1
             continue
@@ -206,24 +263,86 @@ def fields(selection: Selection, bricks: Bricks) -> tuple[list[dict], dict[str, 
             counts["field over MAX_FIELD_ARCSEC"] += 1
             continue
         out.append(
-            {
-                "id": int(selection.id[i]),
-                "name": str(selection.name[i]),
-                "pgc": int(selection.pgc[i]),
-                "ra": ra,
-                "dec": dec,
-                "z": float(selection.z[i]),
-                "r26_arcsec": round(float(selection.r26[i]), 2),
-                "r26_source": str(selection.r26_source[i]),
-                "sga2020": selection.sga2020[i],
-                "shape": {c: int(selection.shape[c][i]) for c in SHAPE_COLUMNS},
-                "geometry_source": str(selection.geometry_source[i]),
-                "edge_on": bool(selection.edge_on[i]),
-                "field_arcsec": round(half, 2),
-            }
-            | field(bricks, ra, dec, half)
+            row | {"field_arcsec": round(half, 2)} | field(bricks, ra, dec, half)
         )
     return out, counts
+
+
+def fixed_images(path: Path = FIXED_IMAGES) -> dict[int, dict]:
+    """The fixed image of each galaxy that has one (FIXED_IMAGES), by PGC
+    number: the fields of its bake entry, its files named under the
+    `galaxy-structure` downloads. The pixels are SDSS frames where the entry
+    gives their `bin`, else its `images`, members of the catalogue's one
+    archive."""
+    catalogues = {c.key: c for c in load_catalogues("galaxy-structure")}
+    found = {}
+    for given in yaml.safe_load(path.read_text()):
+        pgc = int(given["pgc"])
+        pixels = catalogues[given["pixels"]]
+        image = {
+            "survey": pixels.key,
+            "source": given["source"],
+            "credit": given["credit"],
+            "license": given["license"],
+            "credit_url": pixels.terms_url,
+            "distribution": pixels.distribution,
+            "gaia_sources": [
+                f"{key}/{remote.name}"
+                for key in given["stars"]
+                for remote in catalogues[key].urls
+            ],
+        }
+        if ("bin" in given) == ("images" in given):
+            raise ValueError(f"PGC {pgc}: give `bin` or `images`")
+        if "bin" in given:
+            image |= {
+                "frames": pixels.key,
+                "bin": int(given["bin"]),
+                "zero_points": dict.fromkeys(sdss.BANDS, sdss.ZERO_POINT),
+            }
+        else:
+            if len(pixels.urls) != 1:
+                raise ValueError(f"PGC {pgc}: `{pixels.key}` is not one archive")
+            image |= {
+                "archive": f"{pixels.key}/{pixels.urls[0].name}",
+                "images": dict(given["images"]),
+                "ps1_sources": None,
+                "zero_points": dict.fromkeys(given["images"], given["zero_point"]),
+            }
+        found[pgc] = image
+    return found
+
+
+def _orientation(selection: Selection, k: int) -> tuple[float, float]:
+    """Galaxy `k`'s axis ratio and position angle, a circle where its row
+    lacks either."""
+    ratio, angle = selection.axis_ratio[k], selection.position_angle[k]
+    if np.isfinite(ratio) and np.isfinite(angle):
+        return round(float(ratio), 3), round(float(angle), 1)
+    return 1.0, 0.0
+
+
+def _neighbours(selection: Selection, i: int) -> list:
+    """The galaxies of the set within NEIGHBOUR_REACH_ARCSEC of galaxy `i`,
+    but it: centre (deg), D26 (arcmin), axis ratio and position angle. A
+    galaxy with no size is left out."""
+    apart = sky.separation(
+        selection.ra, selection.dec, selection.ra[i], selection.dec[i]
+    )
+    near = np.flatnonzero(
+        (apart < NEIGHBOUR_REACH_ARCSEC)
+        & (selection.id != selection.id[i])
+        & (selection.r26_source != "none")
+    )
+    return [
+        [
+            round(float(selection.ra[k]), 6),
+            round(float(selection.dec[k]), 6),
+            round(float(selection.r26[k]) / 30, 3),
+            *_orientation(selection, k),
+        ]
+        for k in near
+    ]
 
 
 def _d25(table: pa.Table) -> np.ndarray:
@@ -304,7 +423,18 @@ def from_rows(
     galaxy of the Sun (`home`). `maps` is what the maps of an image tree
     give the rows (`images.summaries`), None before the first bake."""
     kept: dict[str, list[np.ndarray]] = {
-        name: [] for name in ("id", "ra", "dec", "z", "d25", "shape_source", "geometry")
+        name: []
+        for name in (
+            "id",
+            "ra",
+            "dec",
+            "z",
+            "d25",
+            "shape_source",
+            "geometry",
+            "axis_ratio",
+            "position_angle",
+        )
     }
     shapes: dict[str, list[np.ndarray]] = {c: [] for c in SHAPE_COLUMNS}
     links: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
@@ -336,6 +466,8 @@ def from_rows(
             ("d25", _d25(table)),
             ("shape_source", table["shape_source"].to_numpy(zero_copy_only=False)),
             ("geometry", geometry),
+            ("axis_ratio", floats(table, "axis_ratio")),
+            ("position_angle", floats(table, "position_angle")),
         ):
             kept[name].append(values[drawn])
         for c in SHAPE_COLUMNS:
@@ -395,6 +527,8 @@ def from_rows(
         shape={c: np.concatenate(parts) for c, parts in shapes.items()},
         geometry_source=geometry,
         edge_on=edge_on,
+        axis_ratio=got["axis_ratio"],
+        position_angle=got["position_angle"],
     )
 
 
@@ -411,15 +545,17 @@ def _pgc(
 
 
 def write(entries: list[dict], out: Path, token: str) -> int:
-    """Write under `out` the bake manifest of the fields, with `token`, and
+    """Write under `out` the bake manifest of the entries, with `token`, and
     the brick list; returns its length."""
     out.mkdir(parents=True, exist_ok=True)
     with gzip.open(out / MANIFEST_FILE, "wt", encoding="ascii") as f:
         json.dump(
-            [e | SURVEY | {"token": token} for e in entries], f, separators=(",", ":")
+            [e | ({} if "survey" in e else SURVEY) | {"token": token} for e in entries],
+            f,
+            separators=(",", ":"),
         )
     lines = sorted(
-        {f"{region} {brick}" for e in entries for region, brick in e["bricks"]}
+        {f"{region} {brick}" for e in entries for region, brick in e.get("bricks", ())}
     )
     with gzip.GzipFile(out / BRICK_LIST.name, "wb", mtime=0) as f:
         f.write(("\n".join(lines) + "\n").encode("ascii"))

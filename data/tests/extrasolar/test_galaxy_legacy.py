@@ -7,6 +7,7 @@ from astropy.table import Table
 from astropy.wcs import WCS
 
 from space_map_data.extrasolar.galaxies import images, legacy
+from tests.extrasolar.test_galaxy_sdss import crash_writing
 
 RA, DEC = 150.0, 30.0
 # Two bricks of 120 native pixels side by side in RA, each reaching 10 past its
@@ -224,3 +225,16 @@ def test_sources_by_kind(bricks):
     # brick's copy are left out.
     assert found[:, 3].tolist() == [images.STAR, images.STAR]
     assert found[:, 2].tolist() == [15.0, 15.0]
+
+
+def test_a_mosaic_cut_short_is_built_again(bricks, tmp_path, monkeypatch):
+    root, names = bricks
+    out = tmp_path / "out"
+    # maskbits is the last file written.
+    crash_writing(monkeypatch, "maskbits")
+    with pytest.raises(RuntimeError, match="killed"):
+        legacy.mosaic(root, names, RA, DEC, 15.0, out)
+    monkeypatch.undo()
+    paths = legacy.mosaic(root, names, RA, DEC, 15.0, out)
+    with fits.open(paths["maskbits"]) as hdus:
+        assert hdus[0].data.shape == (115, 115)

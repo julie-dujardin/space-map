@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -10,7 +11,13 @@ from astropy.table import Table
 
 from space_map_data.export.extrasolar import galaxy_tree
 from space_map_data.extrasolar import sky
-from space_map_data.extrasolar.galaxies import cosmology, image_set, images, structure
+from space_map_data.extrasolar.galaxies import (
+    cosmology,
+    image_set,
+    images,
+    sdss,
+    structure,
+)
 from space_map_data.extrasolar.registry import Registry
 from tests.extrasolar.export_registry import galaxy, random_stars, write_registry
 
@@ -46,7 +53,7 @@ def _bricks(tmp_path) -> image_set.Bricks:
     return image_set.Bricks(tmp_path)
 
 
-def _selection(ra, dec, r26) -> image_set.Selection:
+def _selection(ra, dec, r26, ratio=None, angle=None) -> image_set.Selection:
     n = len(ra)
     return image_set.Selection(
         id=np.arange(100, 100 + n),
@@ -61,6 +68,8 @@ def _selection(ra, dec, r26) -> image_set.Selection:
         shape={c: np.full(n, 7) for c in image_set.SHAPE_COLUMNS},
         geometry_source=np.array([image_set.SHAPE_ROW] * n),
         edge_on=np.zeros(n, bool),
+        axis_ratio=np.array(ratio if ratio else [np.nan] * n, float),
+        position_angle=np.array(angle if angle else [np.nan] * n, float),
     )
 
 
@@ -70,7 +79,11 @@ def test_fields_take_their_bricks_and_regions(tmp_path):
     # is in b03, which no region covers.
     selection = _selection([0.4, 0.6, 0.9], [0.1, 0.0, 0.0], [150.0, 100.0, 50.0])
     entries, counts = image_set.fields(selection, bricks)
-    assert counts == {"outside DR11": 1, "field over MAX_FIELD_ARCSEC": 0}
+    assert counts == {
+        "outside DR11": 1,
+        "field over MAX_FIELD_ARCSEC": 0,
+        "fixed image": 0,
+    }
     by_name = {e["name"]: e for e in entries}
     assert set(by_name) == {"G0", "G1"}
     assert by_name["G0"]["region"] == "mixed"
@@ -130,6 +143,111 @@ def test_write_stores_the_manifest_and_the_union_of_bricks(tmp_path):
         manifest = json.load(f)
     assert manifest == [e | image_set.SURVEY | {"token": "t1"} for e in entries]
     assert manifest[0]["zero_points"] == {"g": 22.5, "r": 22.5}
+
+
+# A fixed image's entry, as `image_set.fixed_images` gives it.
+IMAGE = {"survey": "s", "archive": "s/a.tar.gz", "credit": "C", "gaia_sources": ["g"]}
+FRAMES = {"survey": "f", "frames": "f", "bin": 5, "gaia_sources": ["g"]}
+
+
+class TestFixedImages:
+    """A galaxy with a fixed image takes its entry in place of a DR11 field."""
+
+    def test_the_entry_replaces_the_field_outside_dr11_too(self, tmp_path):
+        # G2's centre is in b03, which no region covers.
+        selection = _selection([0.6, 0.62, 0.9], [0.0, 0.0, 0.0], [100.0] * 3)
+        entries, counts = image_set.fields(selection, _bricks(tmp_path), {2: IMAGE})
+        assert counts == {
+            "outside DR11": 0,
+            "field over MAX_FIELD_ARCSEC": 0,
+            "fixed image": 1,
+        }
+        fixed = entries[2]
+        assert fixed["name"] == "G2"
+        assert {k: fixed[k] for k in IMAGE} == IMAGE
+        assert "bricks" not in fixed and "field_arcsec" not in fixed
+        assert "body" not in fixed
+        assert fixed["shape"] == dict.fromkeys(image_set.SHAPE_COLUMNS, 7)
+        assert "neighbours" not in entries[0]
+
+    def test_its_neighbours_are_the_set_within_reach(self, tmp_path, monkeypatch):
+        # From G0: G1 0.02° off, G2 0.03° (no size), G3 0.5°.
+        selection = _selection(
+            [0.6, 0.62, 0.63, 1.1],
+            [0.0] * 4,
+            [300.0, 45.0, 30.0, 60.0],
+            ratio=[0.5, 0.4, 0.3, np.nan],
+            angle=[10.0, 33.33, 20.0, 50.0],
+        )
+        selection = replace(
+            selection, r26_source=np.array(["sga-2020", "hecate", "none", "hecate"])
+        )
+        bricks = _bricks(tmp_path)
+        monkeypatch.setattr(image_set, "NEIGHBOUR_REACH_ARCSEC", 1000.0)
+        entries, _ = image_set.fields(selection, bricks, {0: IMAGE})
+        assert entries[0]["neighbours"] == [[0.62, 0.0, 1.5, 0.4, 33.3]]
+        monkeypatch.setattr(image_set, "NEIGHBOUR_REACH_ARCSEC", 2000.0)
+        entries, _ = image_set.fields(selection, bricks, {0: IMAGE})
+        # No axis ratio: a circle.
+        assert entries[0]["neighbours"][1] == [1.1, 0.0, 2.0, 1.0, 0.0]
+
+    def test_the_sky_fit_of_frames_skips_the_rows_ellipse(self, tmp_path):
+        selection = _selection(
+            [0.6, 0.9], [0.0, 0.0], [100.0, 50.0], ratio=[0.62, np.nan], angle=[22.7, 0]
+        )
+        entries, _ = image_set.fields(
+            selection, _bricks(tmp_path), {0: FRAMES, 1: FRAMES}
+        )
+        assert entries[0]["body"] == [round(sdss.BODY_R26 * 100.0, 1), 0.62, 22.7]
+        assert entries[1]["body"] == [round(sdss.BODY_R26 * 50.0, 1), 1.0, 0.0]
+
+    def test_write_keeps_its_own_survey_and_lists_no_bricks(self, tmp_path):
+        entries = [
+            {"name": "G0", "bricks": [["south", "b01"]]},
+            {"name": "G1"} | IMAGE,
+        ]
+        assert image_set.write(entries, tmp_path, "t1") == 1
+        with gzip.open(tmp_path / image_set.MANIFEST_FILE, "rt") as f:
+            manifest = json.load(f)
+        assert manifest[0]["survey"] == image_set.SURVEY["survey"]
+        assert manifest[1] == {"name": "G1"} | IMAGE | {"token": "t1"}
+
+    def test_the_repo_names_its_files_under_the_structure_downloads(self):
+        fixed = image_set.fixed_images()
+        m31 = fixed[2557]
+        assert m31["survey"] == "tempel-2011-m31"
+        assert m31["archive"] == "tempel-2011-m31/m31_sdss.tar.gz"
+        assert m31["images"]["r"] == "m31_sdss_obs_flux_nomask_r.fit"
+        assert m31["ps1_sources"] is None
+        assert m31["distribution"] == "non-commercial"
+        assert len(m31["gaia_sources"]) == 4
+        m33 = fixed[5818]
+        assert (m33["survey"], m33["frames"], m33["bin"]) == (
+            "sdss-dr17-m33",
+            "sdss-dr17-m33",
+            5,
+        )
+        assert m33["gaia_sources"] == ["gaia-dr3-m33/gaia-dr3-m33.csv"]
+        assert m33["zero_points"] == {"g": 22.5, "r": 22.5}
+        assert (
+            m33["credit_url"] == "https://www.sdss.org/collaboration/image-use-policy/"
+        )
+
+    @pytest.mark.parametrize(
+        ("given", "error"),
+        [
+            ("pixels: sdss-dr17-m33, bin: 1, images: {g: g.fits}", "`bin` or"),
+            ("pixels: sdss-dr17-m33, images: {g: g.fits}", "not one archive"),
+        ],
+    )
+    def test_an_image_names_one_kind_of_pixels(self, tmp_path, given, error):
+        path = tmp_path / "fixed.yaml"
+        path.write_text(
+            f"- {{pgc: 1, {given}, stars: [], zero_point: 22.5,"
+            " source: S, credit: C, license: L}\n"
+        )
+        with pytest.raises(ValueError, match=error):
+            image_set.fixed_images(path)
 
 
 def test_a_tiny_r26_takes_the_floor_for_its_field(tmp_path):
@@ -271,6 +389,12 @@ class TestFromRows:
             False,
         ]
         assert set(selection.geometry_source) == {image_set.SHAPE_ROW}
+
+    def test_the_row_gives_its_axis_ratio_and_position_angle(self, built):
+        selection, at = self._set(built)
+        assert selection.axis_ratio[at["G0"]] == pytest.approx(0.5)
+        assert selection.position_angle[at["G0"]] == pytest.approx(40.0)
+        assert np.isnan(selection.axis_ratio[at["G2"]])
 
     def test_a_guessed_row_with_a_map_takes_its_geometry(self, built):
         rows = built[0]

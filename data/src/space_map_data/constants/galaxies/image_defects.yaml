@@ -1,7 +1,7 @@
-# Known defects of the survey pixels of level-2 galaxy images
-# (`extrasolar/galaxies/images.py`, `images.defects`). The bake keeps them:
-# an image with a defect is better than the sprite. A new source or a fix can
-# find them here. Not served.
+# Known defects of level-2 galaxy images, in the survey pixels or in the
+# bake's fill (`extrasolar/galaxies/images.py`, `images.defects`). The bake
+# keeps them: an image with a defect is better than the sprite. A new source
+# or a fix can find them here. Not served.
 #
 # Each entry: `pgc`, the galaxy's PGC number (the bake manifest's `pgc`), with
 # its common name in a comment; `survey`, the manifest's `survey`; `defects`,
@@ -12,7 +12,8 @@
 # Kinds: `seam`, a step in the light or the colour across the galaxy;
 # `over-subtraction`, the survey's sky takes off the galaxy's outer light;
 # `block`, a rectangle of offset light from one exposure or CCD; `holes`,
-# pixels with no data; `missing-brick`, a brick with no coadd in the release.
+# pixels with no data; `missing-brick`, a brick with no coadd in the release;
+# `fill`, filled masks (`images.fill`) brighter than the light about them.
 
 - pgc: 28630  # M 81
   survey: legacy-dr11
@@ -43,20 +44,11 @@
     bricks: ['1898m117', '1900m117']
 
 - pgc: 5818  # M 33
-  survey: legacy-dr11
+  survey: sdss-dr17-m33
   defects:
-  - kind: holes
+  - kind: fill
     where: >-
-      No data over much of the inner disc. Share of r pixels with no data:
-      0236p307 46 %, 0233p307 39 % (the nucleus), 0232p305 24 %, 0232p302
-      10 %, 0230p307 7 %.
-    bricks: ['0236p307', '0233p307', '0232p305', '0232p302', '0230p307']
-  - kind: missing-brick
-    where: >-
-      Brick 0235p305, 133″ from the nucleus: DR11 has no coadd or Tractor
-      catalogue for it.
-    bricks: ['0235p305']
-  - kind: block
-    where: >-
-      Rectangles of offset sky in g and r across the inner disc, at the
-      edges of the holes.
+      Bright blotches at the rim, 1.0 to 1.1 of the map's reach: filled star
+      masks and their halos. They are 5 % of the r pixels there and hold
+      26 % of the light; the fill is 14 times and the halos 19 times the
+      median of the clean pixels.

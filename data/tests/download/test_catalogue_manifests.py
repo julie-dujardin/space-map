@@ -172,6 +172,18 @@ class TestLoader:
                 | {"urls": None, "legacy_bricks": bricks | {"south": ["1890p260"]}}
             )
 
+    def test_sdss_frames_load_as_their_files(self, load):
+        run = {"run": 3366, "camcols": [1, 2], "fields": [51, 52]}
+        frames = {"release": "dr17", "rerun": 301, "bands": ["g", "r"], "runs": [run]}
+        (entry,) = load(ENTRY | {"urls": None, "sdss_frames": frames})
+        assert len(entry.urls) == 8
+        assert entry.urls[1] == RemoteFile(
+            "https://data.sdss.org/sas/dr17/eboss/photoObj/frames/301/3366/1/"
+            "frame-r-003366-1-0051.fits.bz2",
+            "3366/1/frame-r-003366-1-0051.fits.bz2",
+        )
+        assert entry.urls[-1].name == "3366/2/frame-r-003366-2-0052.fits.bz2"
+
     @pytest.mark.parametrize(
         "change,message",
         [
@@ -187,6 +199,66 @@ class TestLoader:
             (
                 {"legacy_bricks": {"release": "dr11", "files": ["image-g"]}},
                 "`legacy_bricks` names no bricks",
+            ),
+            (
+                {"sdss_frames": {"release": "dr17", "rerun": 301, "bands": ["g"]}},
+                "`sdss_frames.runs` is missing",
+            ),
+            (
+                {
+                    "sdss_frames": {
+                        "release": "dr17",
+                        "rerun": 301,
+                        "bands": ["g"],
+                        "runs": [{"run": 1, "fields": [1, 2]}],
+                    }
+                },
+                "an SDSS run needs",
+            ),
+            (
+                {
+                    "sdss_frames": {
+                        "release": "dr17",
+                        "rerun": 301,
+                        "bands": ["g"],
+                        "runs": [{"run": 1, "camcols": [1], "fields": [2, 1]}],
+                    }
+                },
+                "has fields 2 to 1",
+            ),
+            (
+                {
+                    "sdss_frames": {
+                        "release": "dr17",
+                        "rerun": 301,
+                        "bands": ["g"],
+                        "runs": [{"run": 1, "camcols": [1], "fields": [51]}],
+                    }
+                },
+                "run 1 needs `fields` as",
+            ),
+            (
+                {
+                    "sdss_frames": {
+                        "release": "dr17",
+                        "rerun": 301,
+                        "bands": ["g", "V"],
+                        "runs": [{"run": 1, "camcols": [1], "fields": [1, 2]}],
+                    }
+                },
+                "SDSS has no bands",
+            ),
+            (
+                {
+                    "sdss_frames": {
+                        "release": "dr17",
+                        "rerun": 301,
+                        "bands": ["g"],
+                        "runs": [],
+                        "band": "g",
+                    }
+                },
+                "unknown `sdss_frames` fields",
             ),
             ({"license": ""}, "`license` is missing"),
             ({"terms_url": None}, "`terms_url` is missing"),

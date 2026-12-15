@@ -7,11 +7,13 @@ Run it from `data/`:
 It reads the registry's Redshift rows under its reader lock, and SGA-2020,
 Salo et al. 2015 and the DR11 brick tables from the downloads. It writes
 `<dir>/manifest.json.gz` for `scripts/bake_galaxy_images.py` and the brick
-list `<dir>/legacy-dr11-bricks.txt.gz`. `--images` is the image tree of an
-earlier bake: its maps give the rows what they give in the export. The
-`legacy-dr11` download fetches the bricks of the entry's own list
-(`BRICK_LIST`) and deletes those that it does not name, so a new list
-replaces it only once that loss is intended.
+list `<dir>/legacy-dr11-bricks.txt.gz`. A galaxy with a fixed image
+(`image_set.FIXED_IMAGES`) takes its entry, whose files the bake reads
+under its `--structure`. `--images` is the image tree of an earlier bake:
+its maps give the rows what they give in the export. The `legacy-dr11`
+download fetches the bricks of the entry's own list (`BRICK_LIST`) and
+deletes those that it does not name, so a new list replaces it only once
+that loss is intended.
 """
 
 import argparse
@@ -49,11 +51,13 @@ def main() -> None:
     bricks = image_set.Bricks(STRUCTURE / "legacy-dr11")
     entries, left = image_set.fields(selection, bricks)
     listed = image_set.write(entries, args.out, args.token)
-    per = np.array([len(e["bricks"]) for e in entries])
-    half = np.array([e["field_arcsec"] for e in entries])
-    regions = Counter(e["region"] for e in entries)
+    fields = [e for e in entries if "bricks" in e]
+    per = np.array([len(e["bricks"]) for e in fields])
+    half = np.array([e["field_arcsec"] for e in fields])
+    regions = Counter(e["region"] for e in fields)
     print(
-        f"{len(selection.name)} galaxies, {len(entries)} in DR11 ({dict(regions)}),"
+        f"{len(selection.name)} galaxies, {len(fields)} in DR11 ({dict(regions)}),"
+        f" {left['fixed image']} with a fixed image,"
         f" {left['outside DR11']} outside,"
         f" {left['field over MAX_FIELD_ARCSEC']} over the largest field;"
         f" bricks: {listed} listed,"
@@ -61,8 +65,8 @@ def main() -> None:
         f" p95 {np.percentile(per, 95):.0f}, max {per.max()});"
         f" field half-side median {np.median(half):.0f}″,"
         f" p95 {np.percentile(half, 95):.0f}″, max {half.max():.0f}″;"
-        f" {sum(1 for e in entries if e['missing'])} fields with a missing brick;"
-        f" SGA-2020 at the centre {sum(1 for e in entries if e['sga2020'])}"
+        f" {sum(1 for e in fields if e['missing'])} fields with a missing brick;"
+        f" SGA-2020 at the centre {sum(1 for e in fields if e['sga2020'])}"
     )
 
 

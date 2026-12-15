@@ -178,7 +178,8 @@ def mosaic(
 ) -> dict[str, Path]:
     """The field's g, r and maskbits FITS under `out`, by band (and
     `maskbits`), built from the bricks in `root` unless `out` holds them
-    for this field and these bricks."""
+    for this field and these bricks. Each file is written whole or not at
+    all."""
     key = hashlib.sha256(
         json.dumps([ra, dec, half_arcsec, sorted(bricks)]).encode()
     ).hexdigest()[:16]
@@ -210,7 +211,9 @@ def mosaic(
     header["MAGZERO"] = ZERO_POINT
     header["MOSAIC"] = key
     for name, plane in planes.items():
-        fits.PrimaryHDU(np.asarray(plane), header).writeto(paths[name], overwrite=True)
+        partial = out / f"{name}.fits.part"
+        fits.PrimaryHDU(np.asarray(plane), header).writeto(partial, overwrite=True)
+        partial.replace(paths[name])
         del plane
         (out / f"{name}.npy").unlink()
     return paths

@@ -40,6 +40,11 @@ pass through it too.
   `<region> <brick>` line each (`image_set.write`). Each brick also gives its
   Tractor catalogue. They load as `urls`, each file in the folder of the
   brick's first three digits, as the release stores them.
+- `sdss_frames`: calibrated SDSS frames (`frame-<band>-<run>-<camcol>-<field>`).
+  `release` and `rerun` are the data release and the photometric rerun,
+  `bands` the filters, and `runs` the drift scans: each a `run`, its
+  `camcols` and its `fields` as a first and last number. They load as
+  `urls`, each file in the folder `<run>/<camcol>`.
 - `refresh_days`: for a catalogue that changes. Absent means fetch once.
 
 A file name is used once in an entry. `ReadMe` and `record.json` are taken.
@@ -142,6 +147,7 @@ _FIELDS = frozenset(
         "zenodo",
         "urls",
         "legacy_bricks",
+        "sdss_frames",
         "refresh_days",
     }
 )
@@ -150,6 +156,9 @@ LEGACY_URL = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey"
 _LEGACY_FIELDS = frozenset({"release", "files", "north", "south", "list"})
 # The brick list of the level-2 image set (`image_set.write`).
 BRICK_LIST = MANIFESTS_DIR / "legacy-dr11-bricks.txt.gz"
+SDSS_URL = "https://data.sdss.org/sas"
+_SDSS_FIELDS = frozenset({"release", "rerun", "bands", "runs"})
+_SDSS_RUN_FIELDS = frozenset({"run", "camcols", "fields"})
 
 
 @dataclass(frozen=True)
@@ -235,6 +244,8 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
     urls = tuple(_remote_file(item, where) for item in entry.get("urls") or [])
     if entry.get("legacy_bricks"):
         urls += _legacy_bricks(entry["legacy_bricks"], where)
+    if entry.get("sdss_frames"):
+        urls += _sdss_frames(entry["sdss_frames"], where)
     if not (cds or zenodo or urls):
         raise ValueError(f"{where}: no `cds`, `zenodo` or `urls`")
     catalogue = Catalogue(
@@ -355,6 +366,39 @@ def _legacy_bricks(bricks: dict, where: str) -> tuple[RemoteFile, ...]:
         out.append(
             RemoteFile(f"{folder}/tractor/{brick[:3]}/{name}", f"{brick[:3]}/{name}")
         )
+    return tuple(out)
+
+
+def _sdss_frames(frames: dict, where: str) -> tuple[RemoteFile, ...]:
+    unknown = sorted(set(frames) - _SDSS_FIELDS)
+    if unknown:
+        raise ValueError(f"{where}: unknown `sdss_frames` fields {unknown}")
+    for name in sorted(_SDSS_FIELDS):
+        if not frames.get(name):
+            raise ValueError(f"{where}: `sdss_frames.{name}` is missing")
+    bands = sorted(set(frames["bands"]) - set("ugriz"))
+    if bands:
+        raise ValueError(f"{where}: SDSS has no bands {bands}")
+    base = f"{SDSS_URL}/{frames['release']}/eboss/photoObj/frames/{frames['rerun']}"
+    out = []
+    for scan in frames["runs"]:
+        if set(scan) != _SDSS_RUN_FIELDS:
+            raise ValueError(f"{where}: an SDSS run needs {sorted(_SDSS_RUN_FIELDS)}")
+        run = scan["run"]
+        if len(scan["fields"]) != 2:
+            raise ValueError(f"{where}: run {run} needs `fields` as [first, last]")
+        first, last = scan["fields"]
+        if first > last:
+            raise ValueError(f"{where}: run {run} has fields {first} to {last}")
+        for camcol in scan["camcols"]:
+            for field in range(first, last + 1):
+                for band in frames["bands"]:
+                    name = f"frame-{band}-{run:06d}-{camcol}-{field:04d}.fits.bz2"
+                    out.append(
+                        RemoteFile(
+                            f"{base}/{run}/{camcol}/{name}", f"{run}/{camcol}/{name}"
+                        )
+                    )
     return tuple(out)
 
 
