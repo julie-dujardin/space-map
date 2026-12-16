@@ -1638,6 +1638,8 @@
 	"star_class_graded_candidate": "{class}, candidato",
 	"star_class_graded_confirmed": "{class}, confirmado",
 	"tooltip_star_class_candidate": "Clasificado solo a partir de la órbita de Gaia: el compañero apenas emite luz (como mucho una décima parte de la de su estrella), y su masa supera las 3 masas solares y el doble de la de su estrella.",
+	"star_faint_companion_label": "Apariencia",
+	"star_faint_companion_note": "Gaia solo ha detectado esta estrella por su atracción sobre la estrella más brillante del par: su propia luz es demasiado débil para medirse junto a esa estrella. Su órbita y su masa se deducen del movimiento de la estrella más brillante y de la masa estimada de esta. Se representa como una estrella de la secuencia principal de esa masa, con el brillo y el color que tendría una estrella así.",
 	"tooltip_star_class_confirmed": "Clasificado a partir de las masas de una órbita publicada: el compañero no emite luz, y su masa supera las 3 masas solares y el doble de la de su estrella.",
 	"tooltip_star_class_candidate_x_ray": "Clasificado por su comportamiento en rayos X. Ninguna masa dinámica superior a 3 masas solares lo confirma, o sus fuentes discrepan.",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) estiman que alrededor de una quinta parte de las fuentes de su catálogo son núcleos galácticos activos de fondo o estrellas en primer plano. El catálogo no indica cuáles.",

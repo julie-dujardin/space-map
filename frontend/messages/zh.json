@@ -1520,6 +1520,8 @@
 	"star_class_graded_candidate": "{class}（候选）",
 	"star_class_graded_confirmed": "{class}（已确认）",
 	"tooltip_star_class_candidate": "仅依据 Gaia 轨道分类：伴星几乎不发光（至多为其恒星亮度的十分之一），其质量超过 3 个太阳质量，且超过其恒星质量的两倍。",
+	"star_faint_companion_label": "外观",
+	"star_faint_companion_note": "Gaia 仅通过这颗恒星对双星中较亮恒星的引力探测到它：它自身的光太暗，在较亮恒星旁无法测量。其轨道和质量由较亮恒星的运动及该恒星的估计质量推算得出。图中将其显示为该质量的主序星，采用此类恒星应有的亮度和颜色。",
 	"tooltip_star_class_confirmed": "依据已发表轨道的质量分类：伴星不发光，其质量超过 3 个太阳质量，且超过其恒星质量的两倍。",
 	"tooltip_star_class_candidate_x_ray": "依据其 X 射线表现分类。尚无超过 3 个太阳质量的动力学质量证实，或各来源结论不一。",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) 估计，其星表中约五分之一的源是背景活动星系核或前景恒星。星表并未指明是哪些。",

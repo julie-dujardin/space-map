@@ -53,7 +53,7 @@ import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { lensRange } from '#lib/scene/black-hole/hole.ts';
 import { putOnOrbit, takeOffOrbit } from '#lib/scene/position/placement.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
-import { bpRpFromTeff, starCssColour } from '#lib/scene/starfield/colour.ts';
+import { bpRpFromTeff, starCssColour, teffFromMass } from '#lib/scene/starfield/colour.ts';
 import { colourBv, gEstimate, starRadiusKm } from '#lib/scene/starfield/record.ts';
 import { EXTRASOLAR_KEPT } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -281,9 +281,10 @@ function absoluteAt(node: SystemNode, apparent: number | null): number | null {
  *  its light over all its stars but the dark ones, which draw at the limit:
  *  a black hole's mass would take all of it. A member is dark by its row, or
  *  by its class of black hole. A dark member that is no black hole then takes
- *  its share of its star's light by {@link lightFaintCompanions}. The result is the share of a point's light
- *  that its stars on no orbit keep. `insidePoints` holds the absolute G of
- *  each node inside a point, which its stars split. */
+ *  its share of its star's light by {@link lightFaintCompanions}, and with no
+ *  temperature of its own that of a dwarf of its mass. The result is the share
+ *  of a point's light that its stars on no orbit keep. `insidePoints` holds
+ *  the absolute G of each node inside a point, which its stars split. */
 function describeMembers(
 	ctx: ContextManager,
 	plan: StarSystemPlan,
@@ -315,13 +316,10 @@ function describeMembers(
 		: lit.map((i) => magnitudes[i]);
 	const light: (number | null)[] = members.map(() => null);
 	lit.forEach((i, k) => (light[i] = split[k]));
-	lightFaintCompanions(
-		light,
-		masses,
-		members.map(
-			(m, i) => values[i]?.dark === true && values[i]?.classBasis === null && !isHole(m.id)
-		)
+	const faint = members.map(
+		(m, i) => values[i]?.dark === true && values[i]?.classBasis === null && !isHole(m.id)
 	);
+	lightFaintCompanions(light, masses, faint);
 	for (const i of [orbit.first, orbit.second]) {
 		const member = members[i];
 		if (inPoint && member.kind === 'system') insidePoints.set(member.id!, light[i]);
@@ -329,7 +327,8 @@ function describeMembers(
 		const anchor = star?.extrasolar;
 		if (!star || !anchor) continue;
 		const held = values[i];
-		if (held) drawHeld(star, light[i], held.teff, primary?.colour ?? null);
+		const dwarf = faint[i] && light[i] !== null ? teffFromMass(masses[i]!) : null;
+		if (held) drawHeld(star, light[i], held.teff ?? dwarf, primary?.colour ?? null);
 		const inner = plan.nodes.get(member.id!)?.primary;
 		const look = inner ? body(inner)?.extrasolar : anchor;
 		star.data.starColor = starCssColour(look?.teff ?? null, look?.colour ?? null);

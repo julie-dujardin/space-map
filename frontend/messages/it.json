@@ -1638,6 +1638,8 @@
 	"star_class_graded_candidate": "{class}, candidato",
 	"star_class_graded_confirmed": "{class}, confermato",
 	"tooltip_star_class_candidate": "Classificato solo in base all'orbita di Gaia: il compagno non emette quasi luce (al massimo un decimo di quella della sua stella) e la sua massa supera 3 masse solari e il doppio di quella della sua stella.",
+	"star_faint_companion_label": "Aspetto",
+	"star_faint_companion_note": "Gaia ha rilevato questa stella solo attraverso la sua attrazione sulla stella più luminosa della coppia: la sua luce è troppo debole per essere misurata accanto a quella stella. La sua orbita e la sua massa si ricavano dal moto della stella più luminosa e dalla massa stimata di quest'ultima. È rappresentata come una stella di sequenza principale di quella massa, con la luminosità e il colore che avrebbe una stella simile.",
 	"tooltip_star_class_confirmed": "Classificato in base alle masse di un'orbita pubblicata: il compagno non emette luce e la sua massa supera 3 masse solari e il doppio di quella della sua stella.",
 	"tooltip_star_class_candidate_x_ray": "Classificato in base al suo comportamento nei raggi X. Nessuna massa dinamica superiore a 3 masse solari lo conferma, oppure le sue fonti sono in disaccordo.",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) stimano che circa un quinto delle sorgenti del loro catalogo siano nuclei galattici attivi sullo sfondo o stelle in primo piano. Il catalogo non indica quali.",

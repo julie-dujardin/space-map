@@ -45,11 +45,15 @@
 				<div class="flex flex-col gap-1">
 					<dt class="text-muted-foreground">{note.label}</dt>
 					<dd>
-						<ul class="flex list-disc flex-col gap-1 ps-4 text-xs leading-relaxed">
-							{#each note.items as item, i (i)}
-								<li>{item}</li>
-							{/each}
-						</ul>
+						{#if note.items.length === 1}
+							<p class="text-xs leading-relaxed">{note.items[0]}</p>
+						{:else}
+							<ul class="flex list-disc flex-col gap-1 ps-4 text-xs leading-relaxed">
+								{#each note.items as item, i (i)}
+									<li>{item}</li>
+								{/each}
+							</ul>
+						{/if}
 					</dd>
 				</div>
 			{/each}

@@ -26,6 +26,7 @@ import {
 } from '#lib/fetch/extrasolar/systems.ts';
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import { holeDisk, type DiskNodeSource } from '#lib/scene/black-hole/disk.ts';
+import { faintShare } from '#lib/scene/exoplanets/pair-orbits.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import { formatJulianDate } from '#lib/format/date.ts';
@@ -471,6 +472,24 @@ function diskSections(record: ExtrasolarRecord): StarSection[] {
 	];
 }
 
+/** Whether the scene draws `star`, a dark companion, as a main-sequence star
+ *  of its mass: no black hole, and faint enough beside the heaviest star of
+ *  its pair that the scene gives light, as `describeMembers` picks it. A star
+ *  has light in a point, which splits its own, or by a magnitude of its own. */
+function drawnByMass(node: SystemNode, star: HeldStarValues, system: StarSystem | null): boolean {
+	if (!star.dark || star.classBasis !== null || node.parent === null) return false;
+	const pair = system?.nodes.get(node.parent);
+	if (!pair) return false;
+	const lit = pair.members.flatMap((member) => {
+		const held = member.id === null ? null : system!.nodes.get(member.id)?.star;
+		if (held && (held.dark || held.classBasis !== null)) return [];
+		const mass = held?.mass ?? member.mass;
+		const shines = pair.point || (member.gMag ?? member.vMag) !== null;
+		return mass !== null && shines ? [mass] : [];
+	});
+	return lit.length > 0 && faintShare(star.mass, Math.max(...lit)) > 0;
+}
+
 function heldStarSections(
 	node: SystemNode,
 	star: HeldStarValues,
@@ -506,7 +525,10 @@ function heldStarSections(
 			key: 'surface',
 			title: m.surface(),
 			rows: rows([diameter, gravityRow(star.logg)]),
-			temperature: photosphere(star.teff)
+			temperature: photosphere(star.teff),
+			notes: drawnByMass(node, star, system)
+				? [{ label: m.star_faint_companion_label(), items: [m.star_faint_companion_note()] }]
+				: undefined
 		},
 		{
 			key: 'interior',

@@ -1654,6 +1654,8 @@
 	"star_class_graded_candidate": "{class}（候補）",
 	"star_class_graded_confirmed": "{class}（確認済み）",
 	"tooltip_star_class_candidate": "Gaiaの軌道のみに基づく分類：伴星はほとんど光を放たず（主星の光の10分の1以下）、その質量は太陽質量の3倍を超え、主星の質量の2倍を超える。",
+	"star_faint_companion_label": "見え方",
+	"star_faint_companion_note": "Gaiaはこの星を、連星のうち明るい方の星に及ぼす引力によってのみ検出した。この星自身の光は、明るい方の星のそばでは暗すぎて測定できない。軌道と質量は、明るい方の星の運動とその星の推定質量から求められる。表示には、その質量の主系列星が持つはずの明るさと色を用いている。",
 	"tooltip_star_class_confirmed": "公表された軌道の質量に基づく分類：伴星は光を放たず、その質量は太陽質量の3倍を超え、主星の質量の2倍を超える。",
 	"tooltip_star_class_candidate_x_ray": "X線での振る舞いに基づく分類。太陽質量の3倍を超える力学的質量による確認はなく、または情報源の見解が一致しない。",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) は、カタログの天体の約5分の1が背景の活動銀河核か前景の恒星であると見積もっている。どれがそうかはカタログに示されていない。",

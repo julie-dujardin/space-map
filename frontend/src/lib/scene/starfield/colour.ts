@@ -9,6 +9,7 @@
  * Phys. Soc. 41, 865), valid 1667–25000 K. The table has BP−RP from B9V to
  * M9.5V; a colour outside it takes the temperature of the nearest end.
  * Giants and reddened stars get the temperature of a dwarf of their colour.
+ * The same table's masses give the temperature of a dwarf of a mass.
  */
 
 import { SUN_TEFF } from '#lib/constants.ts';
@@ -114,6 +115,117 @@ export function bpRpFromTeff(teff: number): number {
 	const [c0, t0] = table[lo];
 	const [c1, t1] = table[hi];
 	return c0 + ((teff - t0) / (t1 - t0)) * (c1 - c0);
+}
+
+/** (mass in M☉, Teff in K) of the same dwarf sequence, O3V to L2V. A4V, A5V
+ *  and A8V are left out: their masses are above those of the hotter rows, and
+ *  the relation must be monotonic. */
+const MASS_TEFF: readonly (readonly [number, number])[] = [
+	[59, 44900],
+	[48, 42900],
+	[43, 41400],
+	[38, 40500],
+	[35, 39500],
+	[31, 38300],
+	[28, 37100],
+	[26, 36100],
+	[23.6, 35100],
+	[21.9, 34300],
+	[20.2, 33300],
+	[18.7, 31900],
+	[17.7, 31400],
+	[14.8, 29000],
+	[11.8, 26000],
+	[9.9, 24500],
+	[7.3, 20600],
+	[6.1, 18500],
+	[5.4, 17000],
+	[5.1, 16400],
+	[4.7, 15700],
+	[4.3, 14500],
+	[3.92, 14000],
+	[3.38, 12300],
+	[2.75, 10700],
+	[2.68, 10400],
+	[2.18, 9700],
+	[2.05, 9300],
+	[1.98, 8800],
+	[1.86, 8600],
+	[1.83, 7910],
+	[1.77, 7760],
+	[1.75, 7400],
+	[1.61, 7220],
+	[1.5, 7020],
+	[1.46, 6820],
+	[1.44, 6750],
+	[1.38, 6670],
+	[1.33, 6550],
+	[1.25, 6350],
+	[1.21, 6280],
+	[1.18, 6180],
+	[1.13, 6050],
+	[1.08, 5990],
+	[1.06, 5930],
+	[1.03, 5860],
+	[1, 5770],
+	[0.99, 5720],
+	[0.985, 5680],
+	[0.98, 5660],
+	[0.97, 5600],
+	[0.95, 5550],
+	[0.94, 5480],
+	[0.9, 5380],
+	[0.88, 5270],
+	[0.86, 5170],
+	[0.82, 5100],
+	[0.78, 4830],
+	[0.73, 4600],
+	[0.7, 4440],
+	[0.69, 4300],
+	[0.64, 4100],
+	[0.62, 3990],
+	[0.59, 3930],
+	[0.57, 3850],
+	[0.54, 3770],
+	[0.5, 3660],
+	[0.47, 3620],
+	[0.44, 3560],
+	[0.4, 3470],
+	[0.37, 3430],
+	[0.27, 3270],
+	[0.23, 3210],
+	[0.184, 3110],
+	[0.162, 3060],
+	[0.123, 2930],
+	[0.102, 2810],
+	[0.093, 2740],
+	[0.09, 2680],
+	[0.088, 2630],
+	[0.085, 2570],
+	[0.08, 2420],
+	[0.079, 2380],
+	[0.078, 2350],
+	[0.077, 2270],
+	[0.076, 2160],
+	[0.075, 2060]
+];
+
+/** Effective temperature (K) of a dwarf of this mass (M☉). */
+export function teffFromMass(mass: number): number {
+	const table = MASS_TEFF;
+	if (mass >= table[0][0]) return table[0][1];
+	const last = table[table.length - 1];
+	if (mass <= last[0]) return last[1];
+	let lo = 0;
+	let hi = table.length - 1;
+	while (hi - lo > 1) {
+		const mid = (lo + hi) >> 1;
+		if (table[mid][0] >= mass) lo = mid;
+		else hi = mid;
+	}
+	const [m0, t0] = table[lo];
+	const [m1, t1] = table[hi];
+	return t0 + ((mass - m0) / (m1 - m0)) * (t1 - t0);
 }
 
 /** Linear sRGB of a black body at `teff` K, its largest channel at 1. */

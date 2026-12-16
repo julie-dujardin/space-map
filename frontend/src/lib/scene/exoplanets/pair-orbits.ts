@@ -247,6 +247,15 @@ export function splitLight(
 	return own.map((mag) => mag ?? rest);
 }
 
+/** The light of a dark companion of `mass` to that of its star of `starMass`
+ *  by the mass-luminosity law, or 0 when it would pass the darkness limit and
+ *  so cannot be a faint main-sequence star. */
+export function faintShare(mass: number | null, starMass: number): number {
+	if (mass === null) return 0;
+	const ratio = (mass / starMass) ** MASS_LUMINOSITY;
+	return ratio < DARK_FLUX_RATIO ? ratio : 0;
+}
+
 /**
  * Gives the dark members flagged `faint`, stars too faint for their catalogue
  * to see, their light in `light`. Each takes the share of the heaviest lit
@@ -265,10 +274,7 @@ export function lightFaintCompanions(
 		if (mag !== null && mass !== null && (star < 0 || mass > masses[star]!)) star = i;
 	});
 	if (star < 0) return;
-	const ratios = masses.map((mass, i) => {
-		const ratio = faint[i] && mass !== null ? (mass / masses[star]!) ** MASS_LUMINOSITY : 0;
-		return ratio < DARK_FLUX_RATIO ? ratio : 0;
-	});
+	const ratios = masses.map((mass, i) => (faint[i] ? faintShare(mass, masses[star]!) : 0));
 	const shared = ratios.reduce((sum, ratio) => sum + ratio, 0);
 	if (shared === 0) return;
 	const own = flux(light[star]!) / (1 + shared);

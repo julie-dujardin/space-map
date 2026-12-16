@@ -1616,6 +1616,8 @@
 	"star_class_graded_candidate": "{class}, Kandidat",
 	"star_class_graded_confirmed": "{class}, bestätigt",
 	"tooltip_star_class_candidate": "Allein nach der Gaia-Bahn eingestuft: Der Begleiter sendet fast kein Licht aus (höchstens ein Zehntel des Lichts seines Sterns), und seine Masse liegt über 3 Sonnenmassen und über dem Doppelten der Masse seines Sterns.",
+	"star_faint_companion_label": "Erscheinungsbild",
+	"star_faint_companion_note": "Gaia hat diesen Stern nur über seine Anziehung auf den helleren Stern des Paares nachgewiesen: Sein eigenes Licht ist neben diesem Stern zu schwach, um gemessen zu werden. Seine Bahn und Masse ergeben sich aus der Bewegung des helleren Sterns und dessen geschätzter Masse. Dargestellt wird er als Hauptreihenstern dieser Masse, mit der Helligkeit und Farbe, die ein solcher Stern hätte.",
 	"tooltip_star_class_confirmed": "Nach den Massen einer veröffentlichten Bahn eingestuft: Der Begleiter sendet kein Licht aus, und seine Masse liegt über 3 Sonnenmassen und über dem Doppelten der Masse seines Sterns.",
 	"tooltip_star_class_candidate_x_ray": "Nach seinem Verhalten im Röntgenlicht eingestuft. Keine dynamische Masse über 3 Sonnenmassen bestätigt es, oder seine Quellen widersprechen sich.",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) schätzen, dass etwa ein Fünftel der Quellen in ihrem Katalog aktive Galaxienkerne im Hintergrund oder Vordergrundsterne sind. Der Katalog gibt nicht an, welche.",

@@ -1818,6 +1818,8 @@
 	"star_class_graded_candidate": "{class}, candidate",
 	"star_class_graded_confirmed": "{class}, confirmed",
 	"tooltip_star_class_candidate": "Classed from the Gaia orbit alone: the companion gives almost no light (at most a tenth of its star's), and its mass is over 3 solar masses and over twice that of its star.",
+	"star_faint_companion_label": "Appearance",
+	"star_faint_companion_note": "Gaia has detected this star only through its pull on the brighter star of the pair: its own light is too faint to measure beside that star. Its orbit and mass follow from the motion of the brighter star and from that star's estimated mass. It is drawn as a main-sequence star of that mass, with the brightness and colour such a star would have.",
 	"tooltip_star_class_confirmed": "Classed from the masses of a published orbit: the companion gives no light, and its mass is over 3 solar masses and over twice that of its star.",
 	"tooltip_star_class_candidate_x_ray": "Classed from its X-ray behaviour. No dynamical mass over 3 solar masses confirms it, or its sources disagree.",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) estimate that about a fifth of the sources in their catalogue are background active galactic nuclei or foreground stars. The catalogue does not identify which.",

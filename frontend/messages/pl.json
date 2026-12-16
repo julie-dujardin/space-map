@@ -1660,6 +1660,8 @@
 	"star_class_graded_candidate": "{class}, kandydat",
 	"star_class_graded_confirmed": "{class}, potwierdzony",
 	"tooltip_star_class_candidate": "Klasyfikacja wyłącznie na podstawie orbity z Gai: towarzysz nie emituje prawie żadnego światła (najwyżej jedną dziesiątą światła swojej gwiazdy), a jego masa przekracza 3 masy Słońca i dwukrotność masy jego gwiazdy.",
+	"star_faint_companion_label": "Wygląd",
+	"star_faint_companion_note": "Gaia wykryła tę gwiazdę jedynie dzięki jej przyciąganiu jaśniejszej gwiazdy pary: jej własne światło jest zbyt słabe, by je zmierzyć obok tej gwiazdy. Jej orbita i masa wynikają z ruchu jaśniejszej gwiazdy oraz szacunkowej masy tej gwiazdy. Przedstawiono ją jako gwiazdę ciągu głównego o tej masie, z jasnością i barwą, jakie miałaby taka gwiazda.",
 	"tooltip_star_class_confirmed": "Klasyfikacja na podstawie mas z opublikowanej orbity: towarzysz nie emituje światła, a jego masa przekracza 3 masy Słońca i dwukrotność masy jego gwiazdy.",
 	"tooltip_star_class_candidate_x_ray": "Klasyfikacja na podstawie zachowania w promieniach rentgenowskich. Żadna masa dynamiczna powyżej 3 mas Słońca tego nie potwierdza albo źródła są niezgodne.",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) szacują, że około jednej piątej źródeł w ich katalogu to aktywne jądra galaktyk w tle lub gwiazdy na pierwszym planie. Katalog nie wskazuje, które.",

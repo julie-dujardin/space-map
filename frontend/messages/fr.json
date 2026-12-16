@@ -1775,6 +1775,8 @@
 	"star_class_graded_candidate": "{class}, candidat",
 	"star_class_graded_confirmed": "{class}, confirmé",
 	"tooltip_star_class_candidate": "Classé d'après la seule orbite de Gaia : le compagnon n'émet presque aucune lumière (au plus un dixième de celle de son étoile), et sa masse dépasse 3 masses solaires et le double de celle de son étoile.",
+	"star_faint_companion_label": "Apparence",
+	"star_faint_companion_note": "Gaia n'a détecté cette étoile que par son attraction sur l'étoile la plus brillante du couple : sa propre lumière est trop faible pour être mesurée à côté de celle-ci. Son orbite et sa masse découlent du mouvement de l'étoile la plus brillante et de la masse estimée de celle-ci. Elle est représentée comme une étoile de la séquence principale de cette masse, avec l'éclat et la couleur qu'aurait une telle étoile.",
 	"tooltip_star_class_confirmed": "Classé d'après les masses d'une orbite publiée : le compagnon n'émet aucune lumière, et sa masse dépasse 3 masses solaires et le double de celle de son étoile.",
 	"tooltip_star_class_candidate_x_ray": "Classé d'après son comportement en rayons X. Aucune masse dynamique supérieure à 3 masses solaires ne le confirme, ou ses sources sont en désaccord.",
 	"tooltip_star_class_candidate_ulx": "Walton et al. (2022) estiment qu'environ un cinquième des sources de leur catalogue sont des noyaux actifs de galaxie d'arrière-plan ou des étoiles d'avant-plan. Le catalogue n'indique pas lesquelles.",
