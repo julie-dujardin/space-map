@@ -179,6 +179,26 @@ catalogues:
     catalogue: J/A+A/656/A110
     files: [tablea1.dat]
 
+- key: gonzalez-santamaria-2021
+  title: Planetary nebulae central stars identified with Gaia EDR3
+  reference: González-Santamaría, Manteiga, Manchado et al. 2021, A&A 656, A51
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them". The ReadMe was not read: the CDS archive host does not
+    answer, and the VizieR metadata give no licence of the catalogue's own.
+    Derived from Gaia EDR3 (CC BY-NC 3.0 IGO), which keeps it non-commercial.
+  terms_url: https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/656/A51
+  distribution: non-commercial
+  makers: [Spain]
+  urls:
+  # Groups A and B, the identifications that the paper publishes as its
+  # catalogue. The CfA mirror has no journal catalogues under /ftp.
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/656/A51/tablea1&-out.max=unlimited&-out.all
+    name: tablea1.tsv
+    records: 2038
+
 - key: deng-2026
   title: Extinction distances for planetary nebulae
   reference: Deng, Wang, Jiang & Deng 2026, A&A 708, A191

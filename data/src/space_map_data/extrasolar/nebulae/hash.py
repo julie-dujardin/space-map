@@ -96,8 +96,8 @@ class Hash(NebulaCatalogue):
 
     source: Source = SOURCE
     path: Path = PATH
-    # The table of Chornay & Walton's central stars (`planetary.py`).
-    central_stars: Path | None = None
+    # Whether `links` gives its nebulae their central stars (`planetary.py`).
+    central_stars: bool = False
 
     def stage(self) -> Staged:
         lines = [

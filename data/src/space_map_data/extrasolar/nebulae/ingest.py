@@ -41,7 +41,6 @@ from space_map_data.extrasolar.nebulae.lynds import LyndsBright, LyndsDark
 from space_map_data.extrasolar.nebulae.match import Big, NebulaMatcher
 from space_map_data.extrasolar.nebulae.parts import OpenNgcParts
 from space_map_data.extrasolar.nebulae.planetary import (
-    CHORNAY_WALTON_PATH,
     Acker1992,
     Deng2026,
     Frew2016,
@@ -85,7 +84,7 @@ def catalogues(
 ) -> tuple[NebulaCatalogue | NebulaValues, ...]:
     matcher = NebulaMatcher(parts)
     return (
-        Hash(matcher=matcher, central_stars=CHORNAY_WALTON_PATH),
+        Hash(matcher=matcher, central_stars=True),
         Green(matcher=matcher, pulsars=SNRCAT_PATH),
         remnants.bozzetto(matcher),
         remnants.maggi(matcher),
@@ -161,9 +160,8 @@ def links(found: Sequence[object]) -> list[Links]:
     ]
     given = []
     for c in found:
-        if isinstance(c, Hash) and c.central_stars is not None:
-            stars = central_stars(c.matcher, c.central_stars)
-            given.append(Links(CENTRAL_STAR, "Chornay & Walton stars", stars))
+        if isinstance(c, Hash) and c.central_stars:
+            given.append(Links(CENTRAL_STAR, "central stars", central_stars(c.matcher)))
         elif isinstance(c, Green) and c.pulsars is not None:
             given.append(Links(PULSAR, "SNRcat pulsars", pulsars(c.matcher, c.pulsars)))
         elif isinstance(c, VanDenBergh):

@@ -25,9 +25,15 @@ Each row names its nebula by its PN G designation, then its usual name.
   compiled from the works that `refs.dat` lists. A limit is no value, nor is
   an error of 0. The reference column holds those works (`acker_references`);
   a private communication of the catalogue's own authors is its own value.
-- Chornay & Walton 2021 (`chornay-walton-2021`): the Gaia EDR3 source that is
-  the central star. The ReadMe advises a reliability above 0.8. Their
-  distances are not read: the star's own row gives it.
+- González-Santamaría et al. 2021, table A1 (`gonzalez-santamaria-2021`): the
+  Gaia EDR3 source that is the central star. They pick it by its dereddened
+  colour and its offset from the centre, and grade it A, B or C (§2.1); the
+  table holds A and B, the groups they publish as their catalogue. C, which
+  they call not reliable enough, is a separate table, not read.
+- Chornay & Walton 2021 (`chornay-walton-2021`): the same, picked without
+  dereddening (González-Santamaría §2.1), so it gives only the nebulae that
+  González-Santamaría lack. The ReadMe advises a reliability above 0.8.
+  Neither paper's distances are read: the star's own row gives it.
 """
 
 import re
@@ -36,7 +42,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
 
+from space_map_data.download.cds import read_asu_tsv
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.nebulae import rows, values
 from space_map_data.extrasolar.nebulae.match import PLANETARY, NebulaMatcher
@@ -57,6 +66,7 @@ ACKER_DIAMETERS = rows.DIRECTORY / "acker-1992" / "diam.dat.gz"
 ACKER_FLUXES = rows.DIRECTORY / "acker-1992" / "hbeta.dat.gz"
 ACKER_REFERENCES = rows.DIRECTORY / "acker-1992" / "refs.dat.gz"
 CHORNAY_WALTON_PATH = rows.DIRECTORY / "chornay-walton-2021" / "tablea1.dat"
+GONZALEZ_SANTAMARIA_PATH = rows.DIRECTORY / "gonzalez-santamaria-2021" / "tablea1.tsv"
 # Tylenda et al. 2003, A&A 405, 627: their own measurements.
 TYLENDA_BIBCODE = "2003A&A...405..627T"
 # The authors of Acker et al. 1992 (its ReadMe).
@@ -87,6 +97,7 @@ JOURNALS = tuple(
 # refs.dat drops the "de" of de Freitas Pacheco.
 ACKER_BIBCODES = {"87.13603": "1987RMxAA..15...89D"}
 MIN_RELIABILITY = 0.8
+RELIABLE_GROUPS = ("A", "B")
 CLASSES = (PLANETARY,)
 GAIA_DR3 = ("gaia", "dr3")
 _VALUE = re.compile(r"^\$?\s*([-+]?\d*\.?\d+)(?:\s*\\pm\s*(\d*\.?\d+))?\s*\$?$")
@@ -337,19 +348,32 @@ class Acker1992(NebulaValues):
         )
 
 
-def central_stars(matcher: NebulaMatcher, path: Path = CHORNAY_WALTON_PATH):
+def central_stars(
+    matcher: NebulaMatcher,
+    gonzalez_santamaria: Path = GONZALEZ_SANTAMARIA_PATH,
+    chornay_walton: Path = CHORNAY_WALTON_PATH,
+) -> pa.Table:
     """PARENTS rows from the first id of each planetary nebula to the Gaia
-    DR3 id of its central star, where Chornay & Walton name one reliably."""
-    lines = [
-        line
-        for line in rows.read_lines(path)
+    DR3 id of its central star: González-Santamaría et al.'s where they name
+    one, else Chornay & Walton's. A nebula's source is chosen before the star
+    is looked up, so a star of González-Santamaría's that the registry lacks
+    gives no link rather than Chornay & Walton's other star."""
+    table = read_asu_tsv(
+        gonzalez_santamaria,
+        {"PNG": "png", "OName": "name", "GaiaEDR3": "gaia", "Group": "group"},
+    )
+    table = table.filter(pc.is_in(table["group"], pa.array(RELIABLE_GROUPS)))
+    found = [
+        ([png, name or ""], gaia)
+        for png, name, gaia in zip(
+            *(table[c].to_pylist() for c in ("png", "name", "gaia")), strict=True
+        )
+    ]
+    found += [
+        (names(field_of(line, 1, 11), field_of(line, 13, 43)), field_of(line, 45, 63))
+        for line in rows.read_lines(chornay_walton)
         if rows.number(field_of(line, 110, 128)) > MIN_RELIABILITY
         and field_of(line, 45, 63)
     ]
-    reached = matcher.reach(
-        [names(field_of(line, 1, 11), field_of(line, 13, 43)) for line in lines],
-        CLASSES,
-    )
-    return values.links_of(
-        reached.claims, GAIA_DR3, [field_of(line, 45, 63) for line in lines]
-    )
+    reached = matcher.reach([n for n, _ in found], CLASSES)
+    return values.links_of(reached.claims, GAIA_DR3, [g for _, g in found])

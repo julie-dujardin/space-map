@@ -304,6 +304,41 @@ class TestReaders:
             {"catalogue": "gaia", "release": "dr3", "catalogue_id": "7"}
         ]
 
+    def test_central_stars_rank_gonzalez_santamaria_over_chornay_walton(self, tmp_path):
+        gonzalez = tmp_path / "tablea1.tsv"
+        gonzalez.write_text(
+            "#Table\tJ_A_A_656_A51_tablea1:\n"
+            "recno\tPNG\tOName\tGaiaEDR3\tGroup\n"
+            " \t \t \t \t \n"
+            "--------\t---\t---\t---\t-\n"
+            "1\tPN G001.0+01.0 \tOne \t11\tA\n"
+            "2\tPN G002.0+02.0 \tTwo \t22\tB\n"
+            "3\tPN G003.0+03.0 \tThree \t33\tC\n"
+        )
+
+        def chornay(png: str, gaia: str, reliability: float) -> str:
+            line = f"{png:<11} {'':<31} {gaia:>19}".ljust(109)
+            return f"{line}{reliability:<19}\n"
+
+        walton = tmp_path / "tablea1.dat"
+        walton.write_text(
+            chornay("001.0+01.0", "91", 0.99)
+            + chornay("003.0+03.0", "93", 0.95)
+            + chornay("004.0+04.0", "94", 0.99)
+            + chornay("005.0+05.0", "95", 0.5)
+        )
+        pngs = ["001.0+01.0", "002.0+02.0", "003.0+03.0", "004.0+04.0", "005.0+05.0"]
+        matcher = _matcher([[f"PN G{p}"] for p in pngs], [PLANETARY] * len(pngs))
+        table = planetary.central_stars(matcher, gonzalez, walton)
+        linked = {
+            child["catalogue_id"]: parent["catalogue_id"]
+            for child, parent in zip(
+                table["child"].to_pylist(), table["parent"].to_pylist(), strict=True
+            )
+        }
+        # Group C is no identification, so Chornay & Walton's star stands.
+        assert linked == {"0": "11", "1": "22", "2": "93", "3": "94"}
+
     def test_pulsars_need_a_certain_psr_and_a_j_name(self, tmp_path):
         path = tmp_path / "snrcat.csv"
         path.write_text(
