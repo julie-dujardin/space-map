@@ -13,6 +13,14 @@ export interface Measured {
 	source: string | null;
 }
 
+/** A cluster's age, Myr: a value with its error, or a range or a limit with
+ *  no value. An export older than the bounds has none. */
+export interface ClusterAge extends Omit<Measured, 'value'> {
+	value: number | null;
+	lower: number | null;
+	upper: number | null;
+}
+
 /** The radii of a cluster, pc. */
 export interface ClusterRadii {
 	core: number | null;
@@ -43,8 +51,7 @@ export interface ClusterRow {
 	radii: ClusterRadii | null;
 	/** The major axis on the sky, arcmin, where no radius in pc is given. */
 	diameter: Measured | null;
-	/** Myr. */
-	age: Measured | null;
+	age: ClusterAge | null;
 	/** [Fe/H], dex. */
 	metallicity: Measured | null;
 	/** A_V, mag. */
@@ -68,6 +75,13 @@ export function measured(row: TableRow, name: string, source: string): Measured 
 	const value = figure(row, name);
 	if (value === null) return null;
 	return { value, error: figure(row, `${name}_error`), source: row.text(source) };
+}
+
+function age(row: TableRow): ClusterAge | null {
+	const [value, lower, upper] = ['age', 'age_lower', 'age_upper'].map((name) => figure(row, name));
+	if (value === null && lower === null && upper === null) return null;
+	const error = value === null ? null : figure(row, 'age_error');
+	return { value, error, lower, upper, source: row.text('age_source') };
 }
 
 function radii(row: TableRow): ClusterRadii | null {
@@ -99,7 +113,7 @@ export function clusterRow(record: ExtrasolarRecord): ClusterRow | null {
 		radialVelocity: measured(row, 'radial_velocity', 'radial_velocity_source'),
 		radii: radii(row),
 		diameter: measured(row, 'diameter', 'shape_source'),
-		age: measured(row, 'age', 'age_source'),
+		age: age(row),
 		metallicity: measured(row, 'metallicity', 'metallicity_source'),
 		extinction: measured(row, 'extinction', 'extinction_source'),
 		mass: measured(row, 'mass', 'mass_source'),

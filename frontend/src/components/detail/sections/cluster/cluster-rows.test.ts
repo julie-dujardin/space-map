@@ -75,6 +75,56 @@ describe('the sections of a star cluster', () => {
 	});
 });
 
+describe('the age of a star cluster', () => {
+	/** 47 Tuc with these age bounds in Myr in place of its age. */
+	const bounded = (bounds: Record<string, number>) =>
+		clusterRow(
+			tucanaeRecord([
+				...TUCANAE_COLUMNS.filter(({ name }) => name !== 'age'),
+				...Object.entries(bounds).map(([name, value]) => ({
+					name,
+					type: 'float32' as const,
+					values: [value]
+				}))
+			])
+		);
+	const ageOf = (cluster: ReturnType<typeof clusterRow>) => {
+		const row = clusterSections(cluster)[0].rows.find((r) => r.label === 'Age');
+		const card = clusterStats(cluster)
+			.flat()
+			.find((c) => c.label === 'Age');
+		return {
+			row: row && plain(row.value),
+			card: card && plain(card.value),
+			tooltip: row?.tooltip && plain(row.tooltip)
+		};
+	};
+
+	it('prints a range as its ends, and when the cluster formed', () => {
+		expect(ageOf(bounded({ age_lower: 1, age_upper: 10 }))).toEqual({
+			row: '1–10 Ma',
+			card: '1–10 Ma',
+			tooltip: 'Formed 1–10 million years ago'
+		});
+	});
+
+	it('prints a limit as a bound', () => {
+		expect(ageOf(bounded({ age_upper: 2 }))).toMatchObject({ row: '< 2 Ma', card: '< 2 Ma' });
+		expect(ageOf(bounded({ age_lower: 1000 }))).toMatchObject({ row: '> 1 Ga', card: '> 1 Ga' });
+	});
+
+	it('prints a measured age at three figures, also with the bound columns of a newer export', () => {
+		const cluster = clusterRow(
+			tucanaeRecord([
+				...TUCANAE_COLUMNS,
+				{ name: 'age_lower', type: 'float32', values: [null] },
+				{ name: 'age_upper', type: 'float32', values: [null] }
+			])
+		);
+		expect(ageOf(cluster)).toEqual({ row: '11.8 Ga', card: '11.8 Ga', tooltip: undefined });
+	});
+});
+
 describe('the cards of a star cluster', () => {
 	it('are its distance, its age and its mass', () => {
 		const cards = clusterStats(tucanae()).flat();

@@ -5,7 +5,8 @@ LMC, the SMC and the Magellanic Bridge. Table 3 holds the star clusters,
 table 4 the associations, table 5 the emission nebulae and table 6 the HI
 shells. Bica et al. 2020 (AJ 159, 82) update the SMC and the Bridge: their
 table 2 holds the clusters, associations and nebulae of both, with the most
-reliable age and [M/H] of the literature. Their table 4 lists the faint
+reliable age and [M/H] of the literature; an age that it flags as a limit
+is a lower or upper bound with no age. Their table 4 lists the faint
 clusters and dwarf galaxies that may belong to the Magellanic System.
 
 Both are fixed-width tables. A row gives its names (in time order, joined by
@@ -275,20 +276,26 @@ class Bica2020(ClusterCatalogue):
 
     def stage(self) -> Staged:
         entries = read([self.path], LAYOUT_2020)
-        limit = [line[LIMIT_2020].strip() for line in entries.lines]
         log_age = np.array([number(line[LOG_AGE_2020]) for line in entries.lines])
-        bounded = np.array([bool(flag) for flag in limit]) & np.isfinite(log_age)
-        if bounded.any():
-            logger.info(
-                "Bica 2020: %d ages given as a limit are left out", int(bounded.sum())
-            )
-        age = np.where(bounded, np.nan, 10**log_age / MYR)
+        age, lower, upper = cluster_rows.limits(
+            [line[LIMIT_2020] for line in entries.lines], 10**log_age / MYR
+        )
+        logger.info(
+            "Bica 2020: %d ages given as a lower limit, %d as an upper limit",
+            int(np.isfinite(lower).sum()),
+            int(np.isfinite(upper).sum()),
+        )
         metallicity = [number(line[METALLICITY_2020]) for line in entries.lines]
         return stage_entries(
             self.source,
             entries,
             [SMC] * len(entries.names),
-            {"age": age, "metallicity": np.array(metallicity)},
+            {
+                "age": age,
+                "age_lower": lower,
+                "age_upper": upper,
+                "metallicity": np.array(metallicity),
+            },
         )
 
 

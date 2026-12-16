@@ -32,6 +32,7 @@ from space_map_data.extrasolar.clusters.rows import (
     OB_ASSOCIATION,
     OPEN,
     STAR_CLUSTER,
+    limits,
 )
 from space_map_data.extrasolar.clusters.ucc import Ucc
 from space_map_data.extrasolar.engine import IngestRun
@@ -323,6 +324,7 @@ def write_mocadb(
         "avg_pmra": "20.0",
         "avg_pmdec": "-45.0",
         "avg_rv": "5.0",
+        "age_string_myr": "127",
         "age_myr": "127",
         "age_myr_unc": "6",
         "age_myr_unc_pos": "NULL",
@@ -531,6 +533,50 @@ class TestOpenClusters:
             np.radians(1.1774 * spread) * 136.0, rel=1e-4
         )
 
+    def test_mocadb_ages_printed_as_a_range_or_a_limit(self, tmp_path):
+        # [PDS2022] 567: "10-100" stored as 31.6 Myr with errors to both ends.
+        clusters = tmp_path / "hunt-reffert"
+        clusters.mkdir()
+        write_hunt_reffert(clusters)
+        printed = {
+            "R": "10-100",
+            "A": "~500-600",
+            "L": "< 2",
+            "M": "79 -2/+7",
+            "N": "~ 60",
+        }
+        write_mocadb(
+            tmp_path,
+            {
+                key: (
+                    {
+                        "name": f"Cluster {key}",
+                        "age_string_myr": text,
+                        "age_myr_unc_neg": "21.6",
+                        "age_myr_unc_pos": "68.4",
+                    },
+                    "association",
+                )
+                for key, text in printed.items()
+            },
+        )
+        staged = Mocadb(directory=tmp_path, hunt_reffert=clusters).staged()
+        rows = {row["catalogue_id"]: row for row in staged.rows.to_pylist()}
+        bounds = {
+            key: (rows[key]["age_lower"], rows[key]["age_upper"]) for key in printed
+        }
+        assert bounds == {
+            "R": (10.0, 100.0),
+            "A": (500.0, 600.0),
+            "L": (None, 2.0),
+            "M": (None, None),
+            "N": (None, None),
+        }
+        for key in "RAL":
+            assert (rows[key]["age"], rows[key]["age_error"]) == (None, None)
+        assert rows["M"]["age"] == pytest.approx(127.0)
+        assert rows["M"]["age_error"] == pytest.approx(45.0)
+
     def test_mocadb_names_that_cite_their_paper(self, tmp_path, caplog):
         clusters = tmp_path / "hunt-reffert"
         clusters.mkdir()
@@ -645,7 +691,7 @@ class TestOBAssociations:
         assert column(rows, "age_error") == pytest.approx([6.0])
         assert column(rows, "mass_error") == pytest.approx([703.0])
 
-    def test_wright_leaves_out_the_uncertain_ones(self, tmp_path):
+    def test_wright_leaves_out_the_uncertain_ones_and_keeps_limits(self, tmp_path):
         fields = [
             ("Name", "A13"),
             ("Code", "A1"),
@@ -670,7 +716,11 @@ class TestOBAssociations:
         # Ara OB1 is at 16h40m, −46.8°.
         assert column(staged, "ra")[0] == pytest.approx(249.85, abs=0.01)
         assert column(staged, "dec")[0] == pytest.approx(-46.75, abs=0.01)
+        # Cep OB2's "< 10" is an upper limit with no age.
         assert column(staged, "age") == [None, None]
+        assert column(staged, "age_error") == [None, None]
+        assert column(staged, "age_upper") == pytest.approx([None, 10.0])
+        assert column(staged, "age_lower") == [None, None]
 
 
 def cluster_idents() -> Idents:
@@ -760,6 +810,15 @@ class TestPasses:
         # The member of Vasiliev & Baumgardt has no star in this registry.
         assert "cluster members: 1 links, child without ID 1" in result.report
         assert "\ncatalogue rows: " in Registry(root).report(result.ingest, events=True)
+
+
+def test_a_limit_flag_makes_a_bound():
+    value, lower, upper = limits(["", "<", None, " >"], np.array([1.0, 2, 3, 4]))
+    assert value == pytest.approx([1, np.nan, 3, np.nan], nan_ok=True)
+    assert lower == pytest.approx([np.nan, np.nan, np.nan, 4], nan_ok=True)
+    assert upper == pytest.approx([np.nan, 2, np.nan, np.nan], nan_ok=True)
+    with pytest.raises(ValueError, match="~"):
+        limits(["~"], np.array([1.0]))
 
 
 def test_mocadb_distances_do_not_count_for_globular_clusters(tmp_path):

@@ -149,14 +149,15 @@ def bica_2020_line(
 
 
 def write_bica_2020(path: Path) -> None:
-    """NGC 330 (its names go on in the notes), ICA77, two rows named WG17, a
-    limited age, a nebula and a candidate."""
+    """NGC 330 (its names go on in the notes), ICA77 with an upper limit on
+    its age, two rows named WG17, the first with a lower limit, a nebula and a
+    candidate."""
     rows = [
         bica_2020_line(
             "NGC330,K35,", "00 56 18.6", "-72 27 47", "C", "7.50", notes="BUS484 in HA"
         ),
         bica_2020_line("ICA77", "04 21 11.0", "-73 43 11", "A", "9.00", limit="<"),
-        bica_2020_line("WG17,BS229", "02 07 48.2", "-74 26 31", "C"),
+        bica_2020_line("WG17,BS229", "02 07 48.2", "-74 26 31", "C", "9.00", limit=">"),
         bica_2020_line("WG17", "02 08 12.5", "-74 32 39", "A"),
         bica_2020_line("N1", "00 30 00.0", "-73 00 00", "NA"),
         bica_2020_line("CC1", "00 31 00.0", "-73 00 00", "CC"),
@@ -329,8 +330,10 @@ class TestBica:
         assert column(rows, "names")[0] == ["NGC330", "K35", "BUS484"]
         assert staged.hosts == [SMC] * 4
         assert column(rows, "age")[0] == pytest.approx(10**7.5 / 1e6)
-        # An age given as a limit is left out.
-        assert column(rows, "age")[1] is None
+        # An age given as a limit is that bound, with no age.
+        assert column(rows, "age")[1:3] == [None, None]
+        assert column(rows, "age_upper")[:3] == pytest.approx([None, 1000.0, None])
+        assert column(rows, "age_lower")[:3] == pytest.approx([None, None, 1000.0])
         assert column(rows, "metallicity")[0] == pytest.approx(-0.8)
         assert column(rows, "axis_ratio")[0] == pytest.approx(0.5)
 

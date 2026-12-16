@@ -3,13 +3,15 @@
 `summary_tables.zip` holds the summary of each association
 (`summary_all_association.csv.gz`): its names, its members' mean position,
 distance, proper motion and radial velocity, their spreads, and its
-literature age and [Fe/H] with errors. `moca_tables.zip` holds the
-association table (`moca_associations.csv.gz`) with its physical nature and
-its SIMBAD identifier. Only the confirmed ones (`is_real` = 1) of the
-natures in NATURES are kept, so star-forming regions, coronae, streams and
-clouds are left out. The key is MOCAdb's association id. `radius_50` is the
-radius that holds half the members of a round Gaussian with the spread on
-the sky, at the distance.
+literature age and [Fe/H] with errors. An age that the summary prints as a
+range (`age_string_myr` "1-10") or a limit ("< 2") is that range or limit,
+with no age. `moca_tables.zip` holds the association table
+(`moca_associations.csv.gz`) with its physical nature and its SIMBAD
+identifier. Only the confirmed ones (`is_real` = 1) of the natures in
+NATURES are kept, so star-forming regions, coronae, streams and clouds are
+left out. The key is MOCAdb's association id. `radius_50` is the radius
+that holds half the members of a round Gaussian with the spread on the sky,
+at the distance.
 
 A child of a kept open or globular cluster (`all_children`), such as Oh 0
 of the Pleiades, is a part of it and is left out. A name that cites a Hunt
@@ -149,6 +151,11 @@ CITED = (
 )
 # A citation in a name that no pattern above reads.
 _CITATION = re.compile(r"\bet al\b|\bfrom SPYGLASS\b|\(\d{4}\)")
+# An age that MOCAdb prints as a range ("1-10", "~500-600") or a limit
+# ("< 2"), in Myr. Its numeric columns hold a range as a value with errors.
+_NUMBER = r"(\d+(?:\.\d+)?)"
+_AGE_RANGE = re.compile(rf"^~?\s*{_NUMBER}\s*-\s*{_NUMBER}$")
+_AGE_LIMIT = re.compile(rf"^([<>])\s*{_NUMBER}$")
 
 
 def _table(directory: Path, archive: str, member: str) -> list[dict[str, str]]:
@@ -180,6 +187,18 @@ def _cites(name: str) -> bool:
         or _CITATION.search(name)
         or any(pattern.match(name) for pattern, _ in CITED)
     )
+
+
+def printed_bounds(printed: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """The lower and upper bound in Myr of each age that MOCAdb prints as a
+    range or a limit, NaN for any other."""
+    lower, upper = np.full(len(printed), np.nan), np.full(len(printed), np.nan)
+    for at, text in enumerate(printed):
+        if found := _AGE_RANGE.match(text.strip()):
+            lower[at], upper[at] = float(found[1]), float(found[2])
+        elif found := _AGE_LIMIT.match(text.strip()):
+            (lower if found[1] == ">" else upper)[at] = float(found[2])
+    return lower, upper
 
 
 def own_name(name: str, others: list[str], hunt_reffert_names: dict[int, str]) -> str:
@@ -291,6 +310,13 @@ class Mocadb(ClusterCatalogue):
         age_error = rows.modulus_error(
             column("age_myr_unc_neg"), column("age_myr_unc_pos")
         )
+        lower, upper = printed_bounds([row["age_string_myr"] for row in found])
+        bounded = ~(np.isnan(lower) & np.isnan(upper))
+        logger.info(
+            "MOCAdb: %d ages printed as a range, %d as a limit",
+            int((np.isfinite(lower) & np.isfinite(upper)).sum()),
+            int((np.isfinite(lower) ^ np.isfinite(upper)).sum()),
+        )
         table = rows.staged(
             self.source,
             {
@@ -309,10 +335,14 @@ class Mocadb(ClusterCatalogue):
                 "pmdec": column("avg_pmdec"),
                 "radial_velocity": column("avg_rv"),
                 "radius_50": cluster_rows.parsec(radius * 60, column("avg_dist")),
-                "age": column("age_myr"),
+                "age": np.where(bounded, np.nan, column("age_myr")),
                 "age_error": np.where(
-                    np.isnan(age_error), column("age_myr_unc"), age_error
+                    bounded,
+                    np.nan,
+                    np.where(np.isnan(age_error), column("age_myr_unc"), age_error),
                 ),
+                "age_lower": lower,
+                "age_upper": upper,
                 "metallicity": column("feh"),
                 "metallicity_error": np.abs(column("feh_unc")),
             },

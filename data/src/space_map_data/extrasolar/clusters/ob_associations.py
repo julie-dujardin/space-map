@@ -11,7 +11,7 @@ radius that holds half the members of a round Gaussian with the mean spread.
 Wright 2020 (New Astronomy Reviews 90, 101549; `table1.dat`) lists the 78
 known OB associations with Galactic coordinates, a distance and an age with
 errors where known. Code C, "existence uncertain", is left out. An age
-given as a limit is left out.
+given as a limit is that bound with no age.
 
 Licences: Quintana CC BY 4.0, derived from Gaia DR3 (CC BY-NC 3.0 IGO);
 Wright none stated.
@@ -184,7 +184,9 @@ class Wright(ClusterCatalogue):
         x, y, z = (galactic @ galactic_to_icrs().T).T
         ra = np.degrees(np.arctan2(y, x)) % 360
         dec = np.degrees(np.arcsin(np.clip(z, -1, 1)))
-        limit = table["age_limit"].is_valid().to_numpy(zero_copy_only=False)
+        age, lower, upper = cluster_rows.limits(
+            table["age_limit"].to_pylist(), column("age")
+        )
         names = table["name"].to_pylist()
         classes = [OB_ASSOCIATION] * n
         staged = rows.staged(
@@ -200,8 +202,10 @@ class Wright(ClusterCatalogue):
                 "distance": column("distance"),
                 "distance_error": column("distance_error"),
                 "distance_method": [distance.MEASURED] * n,
-                "age": np.where(limit, np.nan, column("age")),
-                "age_error": np.where(limit, np.nan, column("age_error")),
+                "age": age,
+                "age_error": np.where(np.isnan(age), np.nan, column("age_error")),
+                "age_lower": lower,
+                "age_upper": upper,
             },
             [[name] for name in names],
             names,

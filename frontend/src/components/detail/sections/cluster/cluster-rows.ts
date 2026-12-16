@@ -5,8 +5,8 @@
  */
 
 import * as m from '#lib/paraglide/messages.js';
-import type { ClusterRow, Measured } from '#lib/fetch/extrasolar/clusters.ts';
-import { ageParts } from '#lib/format/age.ts';
+import type { ClusterAge, ClusterRow, Measured } from '#lib/fetch/extrasolar/clusters.ts';
+import { ageParts, printedAge } from '#lib/format/age.ts';
 import { formatNumber, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
@@ -39,10 +39,14 @@ function radiusRow(label: string, pc: number | null, definition?: string): StarR
 	return pc === null ? null : { label, definition, ...lengthReading(pc) };
 }
 
-function ageRow(age: Measured | null): StarRowEntry | null {
+/** A measured age at the panel's figures; a range or a limit as printed. */
+function ageRow(age: ClusterAge | null): StarRowEntry | null {
 	if (!age) return null;
-	const years = age.value * 1e6;
-	return { label: m.star_row_age(), value: isolatedQuantity(ageParts(years)) };
+	const label = m.star_row_age();
+	if (age.value !== null) return { label, value: isolatedQuantity(ageParts(age.value * 1e6)) };
+	const gyr = (myr: number | null) => (myr === null ? null : myr / 1e3);
+	const printed = printedAge({ value: null, lower: gyr(age.lower), upper: gyr(age.upper) });
+	return printed && { label, ...printed };
 }
 
 function massRow(mass: Measured | null): StarRowEntry | null {
@@ -141,7 +145,7 @@ export function clusterStats(cluster: ClusterRow | null): Stat[][] {
 	// A card holds the value alone, as the distance card does: the error is in the row.
 	const cards: (Stat | null)[] = [
 		distanceCard(cluster.adopted),
-		age && { label: m.star_row_age(), value: age.value },
+		age && { label: m.star_row_age(), value: age.value, tooltip: age.tooltip },
 		mass
 			? { label: m.star_stat_mass(), ...solarMassValue(mass.value, null, null, CARD_FIGURES) }
 			: members && { label: m.group_stat_members(), value: formatNumber(members.value) }

@@ -228,8 +228,7 @@ class TestMerge:
 
     def test_an_age_not_larger_than_its_error_still_ranks(self):
         # Hunt & Reffert's 4 Myr from its 1.6 and 10 Myr percentiles, against
-        # Bica 2020's 20 Myr with no error. [PDS2022] 567: MOCAdb's 31.6 ±
-        # 45 Myr.
+        # Bica 2020's 20 Myr with no error; MOCAdb's 31.6 ± 45 Myr.
         merged = _ranked(
             POPULATION,
             "age",
@@ -290,6 +289,41 @@ class TestMerge:
         )
         # The parallax at 37% ranks BROAD and beats two values with none.
         assert merged["distance_source"].to_pylist() == [HUNT_REFFERT_CLUSTERS]
+
+    def test_a_range_or_a_limit_stands_only_where_no_source_gives_an_age(self):
+        # A paper's limit loses to a survey's age with no error; MOCAdb's
+        # printed "1-10" stands alone, with no age and no error.
+        merged = _ranked(
+            POPULATION,
+            "age",
+            {
+                "id": [1, 1, 2],
+                "source": [WRIGHT, UCC, MOCADB],
+                "age": [None, 12, None],
+                "age_error": [None, None, None],
+                "age_lower": [None, None, 1],
+                "age_upper": [10, None, 10],
+            },
+        )
+        assert merged["age_source"].to_pylist() == [UCC, MOCADB]
+        assert merged["age"].to_pylist() == pytest.approx([12, None])
+        assert merged["age_error"].to_pylist() == [None, None]
+        assert merged["age_lower"].to_pylist() == pytest.approx([None, 1])
+        assert merged["age_upper"].to_pylist() == pytest.approx([None, 10])
+
+    def test_the_narrowest_range_wins_then_a_limit_then_the_source_order(self):
+        merged = _ranked(
+            POPULATION,
+            "age",
+            {
+                "id": [1, 1, 2, 2, 3, 3],
+                "source": [HUNT_REFFERT_CLUSTERS, MOCADB, WRIGHT, MOCADB]
+                + [WRIGHT, BICA_2020],
+                "age_lower": [1, 10, None, 10, None, 1000],
+                "age_upper": [100, 20, 10, 100, 10, None],
+            },
+        )
+        assert merged["age_source"].to_pylist() == [MOCADB, MOCADB, WRIGHT]
 
     def test_a_weak_paper_age_ranks_with_the_surveys(self):
         merged = _ranked(

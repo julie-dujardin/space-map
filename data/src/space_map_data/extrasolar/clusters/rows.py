@@ -134,6 +134,25 @@ def numbers(values) -> np.ndarray:
     )
 
 
+def limits(
+    flags: Sequence[str | None], values: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The value, lower and upper bound of each row of a column with a CDS
+    limit flag: a row flagged `>` or `<` has that bound and no value."""
+    marks = np.array(
+        ["" if flag is None else flag.strip() for flag in flags], dtype=object
+    )
+    unknown = set(marks) - {"", "<", ">"}
+    if unknown:
+        raise ValueError(f"limit flags {sorted(unknown)}")
+    values = np.asarray(values, float)
+    return (
+        np.where(marks == "", values, np.nan),
+        np.where(marks == ">", values, np.nan),
+        np.where(marks == "<", values, np.nan),
+    )
+
+
 class Staged(NamedTuple):
     """A catalogue's rows, staged."""
 

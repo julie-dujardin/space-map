@@ -65,7 +65,10 @@ class Ranking:
     relative error past `limit` ranks `floor` at best (`distance.demoted`),
     and one with no error comes last in its rank. An error of 0 counts as
     none. With `unsound_last`, a value that is not larger than its error
-    comes after every other, as in `distance.adopt`."""
+    comes after every other, as in `distance.adopt`. With `bounds`, a row with
+    no value and a bound (a range or a limit) comes after every value: the
+    narrowest range by the ratio of its bounds first, a limit after it, then
+    the source order."""
 
     # The rank of each row of the merge input, by its method or source.
     rank: Callable[[pa.Table], np.ndarray]
@@ -82,13 +85,20 @@ class Ranking:
     # as an age: half the 16-84% width of a log-normal posterior passes the
     # age from a spread of 0.38 dex.
     unsound_last: bool = True
+    # The lower and upper bound columns of a value that a source gives only
+    # as a range or a limit.
+    bounds: tuple[str, str] | None = None
+
+    def __post_init__(self) -> None:
+        if self.bounds is not None and self.value is None:
+            raise ValueError("bounds need the value column")
 
     def ranks(
         self, rows: pa.Table
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Per row: the rank before the error, the relative error (inf for
-        none), the rank, and whether the value is not larger than its
-        error."""
+        none; for a range, the log of the ratio of its bounds), the rank, and
+        whether the row comes after every other."""
         error = _floats(rows, self.error)
         with np.errstate(divide="ignore", invalid="ignore"):
             if self.value is None:
@@ -97,12 +107,23 @@ class Ranking:
                 relative = error / _floats(rows, self.value)
         typical = pc.is_in(rows[SOURCE_COLUMN], pa.array(self.errorless, pa.string()))
         typical = typical.fill_null(False).to_numpy(zero_copy_only=False)
-        unsound = (relative >= 1.0) & self.unsound_last
+        last = (relative >= 1.0) & self.unsound_last
         stated = np.isfinite(relative) & (relative > 0) & ~typical
         relative = np.where(stated, relative, np.inf)
         before = self.rank(rows)
         rank = distance.demoted(before, relative, self.limit, self.floor)
-        return before, relative, rank, unsound
+        if self.bounds is not None and self.value is not None:
+            lower, upper = (_floats(rows, name) for name in self.bounds)
+            bounded = np.isnan(_floats(rows, self.value)) & ~(
+                np.isnan(lower) & np.isnan(upper)
+            )
+            with np.errstate(divide="ignore", invalid="ignore"):
+                width = np.nan_to_num(np.log(upper / lower), nan=np.inf)
+            relative = np.where(bounded, width, relative)
+            before = np.where(bounded, 0, before)
+            rank = np.where(bounded, 0, rank)
+            last |= bounded
+        return before, relative, rank, last
 
 
 def method_rank(
@@ -160,7 +181,11 @@ class ColumnGroup:
         if self.best_by is not None and self.best_by not in self.names:
             raise ValueError(f"{self.name}: best_by {self.best_by} is no column")
         if self.ranking is not None:
-            for column in (self.ranking.error, self.ranking.value):
+            for column in (
+                self.ranking.error,
+                self.ranking.value,
+                *(self.ranking.bounds or ()),
+            ):
                 if column is not None and column not in self.names:
                     raise ValueError(f"{self.name}: ranking by {column}, no column")
 
@@ -1922,7 +1947,8 @@ CLUSTER_DISTANCE_RANKS = {BAUMGARDT: distance.GEOMETRIC}
 # and MOCAdb, which compiles such fits with other ages. A paper's age with no
 # error or one past half the age says no more than a survey's: the median
 # relative error of the Hunt & Reffert and MOCAdb ages is 53 and 55%, on the
-# same scale (0.21 dex for a log-normal).
+# same scale (0.21 dex for a log-normal). A range or a limit with no age, of
+# any source, stands only where no source gives an age (`Ranking.bounds`).
 PAPER_AGE, SURVEY_AGE = range(2)
 WEAK_AGE_ERROR = 0.5
 CLUSTER_AGE_RANKS = {
@@ -1959,8 +1985,10 @@ def _nebula_rank(rows: pa.Table) -> np.ndarray:
 # dec), the radial velocity is in km/s. The radii are in pc: `radius_50` holds
 # half the members, `radius_half_light` half the light. `diameter` is the
 # major axis in arcmin of a catalogue that gives the size on the sky,
-# `axis_ratio` b/a, `position_angle` east of north in deg. The age is in Myr,
-# [Fe/H] in dex ([M/H] of Bica 2020), A_V in mag, the mass in solar masses.
+# `axis_ratio` b/a, `position_angle` east of north in deg. The age is in Myr:
+# a source that publishes only a range has the bounds `age_lower` and
+# `age_upper` and no age, and one that publishes a limit has one bound.
+# [Fe/H] is in dex ([M/H] of Bica 2020), A_V in mag, the mass in solar masses.
 # `integrated_v_mag` is the integrated apparent V of a catalogue.
 # `integrated_g_mag` is the summed G of the members of a member list
 # (`clusters/members.py`), the brighter of two lists. `member_count` is the
@@ -2045,7 +2073,7 @@ POPULATION = TableDef(
         ),
         ColumnGroup(
             "age",
-            _fields(pa.float32(), "age", "age_error"),
+            _fields(pa.float32(), "age", "age_error", "age_lower", "age_upper"),
             (
                 BAUMGARDT_LOCAL_GROUP,
                 LVDB_CLUSTERS,
@@ -2063,6 +2091,7 @@ POPULATION = TableDef(
                 WEAK_AGE_ERROR,
                 SURVEY_AGE,
                 unsound_last=False,
+                bounds=("age_lower", "age_upper"),
             ),
         ),
         ColumnGroup(
@@ -2800,7 +2829,8 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
     gives its value only to an ID that no other source gives one. A group
     with a `ranking` takes the best rank, the smallest relative error and
     the best rank before the error first, and with `unsound_last` a value
-    that is not larger than its error only where it has no other. A group with `best_by` takes
+    that is not larger than its error, or with `bounds` a range or a limit,
+    only where it has no other. A group with `best_by` takes
     the smallest value first. A group's generic values rank after its other
     values, and its demoted values at their place. An ID with no value in
     any group gets no row. The result is sorted by cell, then ID, and has the
@@ -2844,21 +2874,21 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
                 value_set=pa.array(sorted(group.generic)),
             ).fill_null(False)
             rank += len(group.sources) * generic.to_numpy(zero_copy_only=False)
-        # In each ID, an unsound value loses, then a source of last resort;
-        # then the best `ranking` wins, then the smallest `best_by`, then the
-        # source order.
+        # In each ID, a value that `ranking` puts last loses, then a source of
+        # last resort; then the best `ranking` wins, then the smallest
+        # `best_by`, then the source order.
         keys = [np.where(has, rank, last)]
-        unsound = np.zeros(rows.num_rows, bool)
+        after = np.zeros(rows.num_rows, bool)
         if group.best_by is not None:
             best_by = _floats(rows, group.best_by)[order]
             keys.append(np.where(has & ~np.isnan(best_by), best_by, np.inf))
         if group.ranking is not None:
             ranked = group.ranking.ranks(rows)
-            before, relative, by_method, unsound = (key[order] for key in ranked)
+            before, relative, by_method, after = (key[order] for key in ranked)
             keys += [before, relative, by_method]
         resort = pc.is_in(sources, value_set=pa.array(group.last_resort, pa.string()))
         best = np.lexsort(
-            (*keys, resort.to_numpy(zero_copy_only=False), unsound, ~has, group_of_row)
+            (*keys, resort.to_numpy(zero_copy_only=False), after, ~has, group_of_row)
         )
         pick = best[starts]
         chosen = has[pick]
