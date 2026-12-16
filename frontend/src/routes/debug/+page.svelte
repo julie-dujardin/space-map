@@ -12,6 +12,11 @@
 			note: 'Fly about a bare Schwarzschild hole and check the lens shader against the geodesic.'
 		},
 		{
+			path: '/debug/black-hole-row',
+			title: 'Black-hole rows',
+			note: 'Classification and interior rows of a held black hole, as a candidate and confirmed.'
+		},
+		{
 			path: '/debug/benchmark',
 			title: 'Perf benchmark',
 			note: 'Measure atmosphere tier cost on this device and preview the calibrated pick.'
