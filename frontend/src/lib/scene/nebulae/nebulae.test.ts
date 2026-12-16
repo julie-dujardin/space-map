@@ -17,7 +17,7 @@ import type { Bands, GaussianSet } from '#lib/scene/glow/regions.ts';
 import { labelDrop, NebulaLayer } from './nebulae';
 import type { NebulaColour } from './colour';
 import type { ShapeLayer, ShapedNebula } from './shapes';
-import type { NebulaNode, NebulaTree } from './tree';
+import type { RowNode, RowTree } from '#lib/scene/starfield/row-tree.ts';
 
 const VIEW_PX = 1000;
 
@@ -74,15 +74,15 @@ function layer(
 		update: vi.fn(),
 		loaded: () => ({ epoch: 1, nodes: [node] }),
 		id: vi.fn(async (_name: string, row: number) => 100 + row)
-	} as unknown as NebulaTree;
-	const node: NebulaNode = {
+	} as unknown as RowTree;
+	const node: RowNode = {
 		tree,
 		name: 'r',
 		info: {} as NodeInfo,
 		container: new Container(payload.buffer as ArrayBuffer),
 		origin,
 		pcPerUnit,
-		ids: { id: Float64Array.from(rows, (_, r) => 100 + r) } as NebulaNode['ids']
+		ids: { id: Float64Array.from(rows, (_, r) => 100 + r) } as RowNode['ids']
 	};
 	const ctx = {
 		layers: { isVisible: () => false },

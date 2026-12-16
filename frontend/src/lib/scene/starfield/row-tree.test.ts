@@ -1,22 +1,23 @@
 /**
- * The walk of a nebula tree: which nodes it loads, nearest first, under its
- * byte cap; what it drops; the units and offsets of `gx/nebula`; loads that
- * land after their abort or the tree's end; and an export with no nebula tree.
+ * The walk of a row tree: which nodes it loads, nearest first, under its byte
+ * cap; what it drops; the units and offsets of `gx/nebula`; a name tree's
+ * scaled ranges and the names in its node files; loads that land after their
+ * abort or the tree's end; and an export with no such tree.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Container } from '#lib/fetch/extrasolar/container.ts';
 import type { ExtrasolarMetadata } from '#lib/fetch/extrasolar/files.ts';
-import { encode } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
+import { encode, type ColumnSpec } from '#lib/fetch/extrasolar/__fixtures__/writer.ts';
 import type { Vec3 } from '#lib/scene/starfield/tree.ts';
-import type { NebulaTreeEntry } from './tree';
+import type { RowTreeEntry } from './row-tree';
 
 const TOKEN = '0123456789abcdef';
 const HALF = 1000;
 const ROWS = 10;
 /** Child k's largest range, as the root lists it. */
 let ranges: number[] = [];
-let trees: Record<string, NebulaTreeEntry> = {};
+let trees: Record<string, RowTreeEntry> = {};
 let allow = true;
 let metadataCalls = 0;
 const fetched: { path: string; priority?: RequestPriority }[] = [];
@@ -26,21 +27,25 @@ let hold: Promise<void> | null = null;
 /** A node of `ROWS` rows: the 80-byte info block, whose child ranges the
  *  walk reads, and the nine columns of a nebula tree. The walk places a
  *  child's box by its parent's. */
-function nodeFile(name: string): Container {
+function nodeFile(name: string, label = false): Container {
 	const info = new DataView(new ArrayBuffer(80));
 	const root = name === 'r';
 	if (root) ranges.forEach((r, k) => info.setFloat32(40 + 4 * k, r, true));
 	info.setUint8(72, name.length - 1);
 	info.setUint8(73, root ? 0xff : 0);
 	const values = Array.from({ length: ROWS }, (_, i) => i);
-	const columns = ['x', 'y', 'z', 'range', 'mag', 'class', 'size', 'minor', 'angle'];
-	const payload = encode(
-		3,
-		TOKEN,
-		ROWS,
-		columns.map((column) => ({ name: column, type: 'float32', values })),
-		new Uint8Array(info.buffer)
-	);
+	const id = values.map((i) => rowId(name, i));
+	const floats = (names: string[]): ColumnSpec[] =>
+		names.map((column) => ({ name: column, type: 'float32', values }));
+	const columns: ColumnSpec[] = label
+		? [
+				...floats(['x', 'y', 'z', 'range']),
+				{ name: 'id', type: 'id', values: id },
+				{ name: 'name', type: 'string', values: id.map((i) => `N${i}`) },
+				{ name: 'rank', type: 'uint8', values }
+			]
+		: floats(['x', 'y', 'z', 'range', 'mag', 'class', 'size', 'minor', 'angle']);
+	const payload = encode(3, TOKEN, ROWS, columns, new Uint8Array(info.buffer));
 	return new Container(payload.buffer as ArrayBuffer);
 }
 
@@ -75,11 +80,12 @@ vi.mock('#lib/fetch/extrasolar/files.ts', async (importActual) => ({
 		fetched.push({ path, priority: init?.priority });
 		if (hold && path.includes('/node/')) await hold;
 		const name = path.replace(/^.*\//, '').replace('.bin.gz', '');
-		return path.includes('/id/') ? idFile(name) : nodeFile(name);
+		if (path.includes('/id/')) return idFile(name);
+		return nodeFile(name, path.includes('/label/'));
 	}
 }));
 
-const { NebulaTree } = await import('./tree');
+const { RowTree } = await import('./row-tree');
 
 /** A node file and its ID file. The walk guesses as much for a node not in. */
 const NODE_BYTES = nodeFile('r0').buffer.byteLength;
@@ -88,7 +94,8 @@ const FULL = NODE_BYTES + ID_BYTES;
 
 const MW = 'mw/nebula';
 const GX = 'gx/nebula';
-const entry: NebulaTreeEntry = {
+const LABEL = 'mw/label';
+const entry: RowTreeEntry = {
 	token: TOKEN,
 	root: 'mw/nebula/node/r.bin.gz',
 	node: 'mw/nebula/node/{name}.bin.gz',
@@ -99,7 +106,6 @@ const entry: NebulaTreeEntry = {
 	node_rows: Math.ceil(FULL / 64),
 	units: 'pc',
 	frame: 'ICRS',
-	classes: { 'H II region': 1 },
 	nodes: 9,
 	depth: 1,
 	rows: 90,
@@ -109,7 +115,7 @@ const entry: NebulaTreeEntry = {
 };
 
 /** `gx/nebula`: Mpc, offsets from the point of a box nearest the barycentre. */
-const gxEntry: NebulaTreeEntry = {
+const gxEntry: RowTreeEntry = {
 	...entry,
 	root: 'gx/nebula/node/r.bin.gz',
 	node: 'gx/nebula/node/{name}.bin.gz',
@@ -122,7 +128,7 @@ const gxEntry: NebulaTreeEntry = {
 
 let clock = 0;
 
-async function settle(tree: InstanceType<typeof NebulaTree>, cam: Vec3): Promise<void> {
+async function settle(tree: InstanceType<typeof RowTree>, cam: Vec3): Promise<void> {
 	for (let i = 0; i < 20; i++) {
 		clock += 200;
 		tree.update(cam, clock);
@@ -132,14 +138,14 @@ async function settle(tree: InstanceType<typeof NebulaTree>, cam: Vec3): Promise
 
 const nodesOf = () =>
 	fetched.filter((f) => f.path.includes('/node/')).map((f) => f.path.slice(15, -7));
-const loadedOf = (tree: InstanceType<typeof NebulaTree>) => tree.loaded().nodes.map((n) => n.name);
+const loadedOf = (tree: InstanceType<typeof RowTree>) => tree.loaded().nodes.map((n) => n.name);
 
 /** In child 0's box; child 1 is 600 pc away, child 7 1039 pc. */
 const NEAR_0: Vec3 = [-600, -600, -600];
 const NEAR_7: Vec3 = [600, 600, 600];
 
 const walk = (name = MW, budget = 1e9) =>
-	new NebulaTree(
+	new RowTree(
 		name,
 		() => budget,
 		() => {}
@@ -207,6 +213,35 @@ describe('the nebula tree', () => {
 		expect(nodes.get('r7')?.tree).toBe(tree);
 	});
 
+	it('scales the ranges of a name tree, and reads its names from its node files', async () => {
+		trees = {
+			[LABEL]: {
+				...entry,
+				root: 'mw/label/node/r.bin.gz',
+				node: 'mw/label/node/{name}.bin.gz',
+				ids: undefined,
+				range_limit_mag: 6.5
+			}
+		};
+		// Child 1 is 600 pc away: its range of 700 reaches the camera at full scale only.
+		const tree = walk(LABEL);
+		const settleScaled = async (scale: number) => {
+			for (let i = 0; i < 20; i++) {
+				clock += 200;
+				tree.update(NEAR_0, clock, scale);
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			}
+		};
+		await settleScaled(0.8);
+		expect(loadedOf(tree)).toEqual(['r', 'r0', 'r7']);
+		await settleScaled(1);
+		expect(loadedOf(tree)).toEqual(['r', 'r0', 'r1', 'r7']);
+		expect(fetched.some((f) => f.path.includes('/id/'))).toBe(false);
+		const r1 = tree.loaded().nodes.find((n) => n.name === 'r1');
+		expect(r1?.ids?.name.get(2)).toBe(`N${rowId('r1', 2)}`);
+		expect(await tree.id('r1', 2)).toBe(rowId('r1', 2));
+	});
+
 	it('drops a node whose file lands after its load was aborted', async () => {
 		const tree = walk();
 		const far: Vec3 = [5000, 5000, 5000];
@@ -229,7 +264,7 @@ describe('the nebula tree', () => {
 
 	it('loads nothing more and tells no one once disposed', async () => {
 		const changed = vi.fn();
-		const tree = new NebulaTree(MW, () => 1e9, changed);
+		const tree = new RowTree(MW, () => 1e9, changed);
 		await settle(tree, [5000, 5000, 5000]);
 		let release = () => {};
 		hold = new Promise((resolve) => (release = resolve));

@@ -56,11 +56,14 @@ export const PROBE_FLAG_HAS_LANDED_RECORD = 0x01;
  *  that float32 quantization shows up at km scale, so they ship f64. */
 export const CHEBYSHEV_FLAG_FLOAT64_COEFFS = 0x01;
 
-/** Pre-interaction labels file: one global gzipped index per language listing
- *  every promoted body's display name. The frontend's promoted set is exactly
- *  this file's keys — there is no separate hardcoded list. Served on the
- *  revalidating default (small, on the boot path), so no `?v=` token. */
-export const labelsUrl = (lang: string): string => `${dataBase()}/v1/labels/${lang}.gz`;
+/** The names of one language (`docs/export-format/labels.md`). `solar` lists
+ *  every promoted body, and the promoted set is its keys. `x` lists the
+ *  extrasolar names that differ from the global ones. Served on the
+ *  revalidating default, so no `?v=` token. */
+export const labelsUrl = (lang: string, set: LabelSet = 'solar'): string =>
+	`${dataBase()}/v1/labels/${set === 'x' ? 'x/' : ''}${lang}.gz`;
+
+export type LabelSet = 'solar' | 'x';
 
 /** The `{zoom}/` path segment — empty for flat single-zoom zones (zoom=null),
  *  present for multi-zoom zones (`major`, `small_bodies/{class}`,

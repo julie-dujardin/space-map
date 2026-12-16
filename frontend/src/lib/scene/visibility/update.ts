@@ -88,7 +88,7 @@ function sphereInView(c: Vector3, r: number, projScale: number, halfW: number, h
 function discRadiusScene(bo: BodyObjects): number {
 	if (bo.noPhysical) return 0;
 	if (bo.radiusScene > 0) return bo.radiusScene;
-	return (bo.body.extrasolar?.placeRadiusPc ?? 0) * PC_SCENE;
+	return (bo.body.placeRadiusPc ?? 0) * PC_SCENE;
 }
 
 /** The share of each rung of the ladder that the halo of the rung above
@@ -443,8 +443,7 @@ export function updateBodyVisibility(
 			// that fills the view has no name, as a planet's disc has none.
 			const record = body.extrasolar?.record;
 			const fills =
-				body.extrasolar?.placeRadiusPc !== undefined &&
-				screenR >= HALO_RADIUS_PX * HIDE_LABEL_BODY_HALO_FACTOR;
+				body.placeRadiusPc !== undefined && screenR >= HALO_RADIUS_PX * HIDE_LABEL_BODY_HALO_FACTOR;
 			showLabel = visible && !(record && isNebula(record)) && !fills;
 		} else if (
 			bo.mesh === null &&
@@ -604,7 +603,7 @@ export function updateBodyVisibility(
 			trail.userData.haloShare = haloShare;
 			if (haloShare === 0) trail.visible = false;
 		}
-		const left = ladderLeft ?? 1;
+		const left = (ladderLeft ?? 1) * (ctx.visibility.viewShares.get(body.data.id) ?? 1);
 		if (left === 0) showLabel = false;
 		if (applyLabelDisplay(bo, showLabel, screenR, haloShare * left)) {
 			newlyShownLabel = true;

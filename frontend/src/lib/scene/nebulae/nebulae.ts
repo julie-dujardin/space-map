@@ -43,11 +43,13 @@ import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts'
 import { liveScreenOccluders } from '#lib/scene/visibility/update.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { insideEllipse, nebulaAxes, planeCovariance, principal, type Covariance } from './geometry';
-import type { NebulaNode, NebulaTree } from './tree';
+import type { RowNode, RowTree } from '#lib/scene/starfield/row-tree.ts';
 import type { ShapeDraw, ShapeLayer, ShapedNebula } from './shapes';
 import { inEachColour, type NebulaColour } from './colour';
 import { shapeShows, spriteShows, type SeenView } from './seen';
 import '#lib/scene/label/label.css';
+
+export const NEBULA_TREES = ['mw/nebula', 'gx/nebula'] as const;
 
 /** A label shows once the catalogue's ellipse is this wide on screen. */
 const LABEL_MIN_PX = 8;
@@ -62,7 +64,7 @@ const INSIDE_SIGMA = 1;
 
 /** The rows of the loaded nodes, on scene axes in scene units from the barycentre. */
 interface Rows {
-	nodes: readonly NebulaNode[];
+	nodes: readonly RowNode[];
 	node: Uint16Array;
 	row: Uint32Array;
 	at: Float64Array;
@@ -158,7 +160,7 @@ export class NebulaLayer {
 		scene: Scene,
 		private readonly mapLayer: number,
 		private readonly canvas: HTMLCanvasElement,
-		private readonly trees: readonly NebulaTree[],
+		private readonly trees: readonly RowTree[],
 		private readonly shapes: ShapeLayer,
 		private readonly glow: () => MilkyWayGlow | null,
 		private readonly onSelect: NebulaSelect

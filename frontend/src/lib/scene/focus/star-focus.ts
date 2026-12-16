@@ -188,27 +188,13 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 	const pointless = record.home === SYSTEM_SLUG || adopted || nebula !== null || hole !== undefined;
 	const radiusKm = pointless || rowClass !== undefined ? null : starRadiusKm(record.metadata);
 	const placeRadius = placeRadiusPc(record);
-	const data: BodyData = {
-		id: extrasolarObjectId(record.id),
-		name: record.metadata.name,
-		objectType: ObjectType.EXTRASOLAR,
-		parentId: '',
-		radiusKm: radiusKm ?? NaN,
-		hasLocalized: record.metadata.object,
-		a: 0,
-		e: 0,
-		i: 0,
-		om: 0,
-		w: 0,
-		ma: 0,
-		n: 0,
-		epoch: 0,
-		validityStart: -Infinity,
-		validityEnd: Infinity,
-		orbitalSource: OrbitalSource.UNKNOWN
-	};
 	return {
-		data,
+		data: extrasolarData(
+			extrasolarObjectId(record.id),
+			record.metadata.name,
+			radiusKm ?? NaN,
+			record.metadata.object
+		),
 		position: null,
 		extrasolar: {
 			id: record.id,
@@ -222,9 +208,37 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			radiusKm,
 			teff: star ? starTeff(home) : null,
 			...(hole === undefined ? {} : { holeRsKm: hole }),
-			...(hole && disk ? { holeDisk: disk } : {}),
-			...(placeRadius === undefined ? {} : { placeRadiusPc: placeRadius })
-		}
+			...(hole && disk ? { holeDisk: disk } : {})
+		},
+		...(placeRadius === undefined ? {} : { placeRadiusPc: placeRadius })
+	};
+}
+
+/** The data of an extrasolar object: no orbit, valid at every date. */
+export function extrasolarData(
+	id: string,
+	name: string | null,
+	radiusKm = NaN,
+	hasLocalized = false
+): BodyData {
+	return {
+		id,
+		name,
+		objectType: ObjectType.EXTRASOLAR,
+		parentId: '',
+		radiusKm,
+		hasLocalized,
+		a: 0,
+		e: 0,
+		i: 0,
+		om: 0,
+		w: 0,
+		ma: 0,
+		n: 0,
+		epoch: 0,
+		validityStart: -Infinity,
+		validityEnd: Infinity,
+		orbitalSource: OrbitalSource.UNKNOWN
 	};
 }
 

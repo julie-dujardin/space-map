@@ -93,6 +93,7 @@ function buildRegistry(jd: number) {
 		ctx,
 		clock,
 		pointClouds,
+		hoveredBodyIds: new Set<string>(),
 		inFocus: () => false,
 		onUserPromotedChange: vi.fn(),
 		scene: { remove: vi.fn() },
@@ -287,9 +288,10 @@ describe('the bodies of a drawn planetary system', () => {
 			getBody: (id: string) => bodies.get(id),
 			place: (body: PositionedBody) => body.position
 		} as unknown as ContextManager;
-		const bodyObjects = new Map<string, unknown>();
+		const bodyObjects = new Map<string, { body: PositionedBody }>();
 		let focused: string | undefined;
 		const onUserPromotedChange = vi.fn();
+		const hoveredBodyIds = new Set<string>();
 		const registry = new PromotionRegistry({
 			bodyObjects,
 			ctx,
@@ -304,6 +306,7 @@ describe('the bodies of a drawn planetary system', () => {
 				basis: () => null
 			},
 			renderer: { domElement: {} },
+			hoveredBodyIds,
 			assignMapLayerToTrails: () => {},
 			repositionAll: () => {},
 			inFocus: (id: string) => id === focused,
@@ -312,7 +315,11 @@ describe('the bodies of a drawn planetary system', () => {
 		return {
 			registry,
 			bodies,
+			hoveredBodyIds,
 			built: () => new Set(bodyObjects.keys()),
+			bodyOf: (id: string) => bodyObjects.get(id)?.body,
+			/** The halo that the view makes for `id` from its name-tree row. */
+			rowBody: (id: string) => mkBody({ id, objectType: ObjectType.EXTRASOLAR, parentId: '' }),
 			focus: (id: string | undefined) => (focused = id),
 			onUserPromotedChange
 		};
@@ -350,6 +357,60 @@ describe('the bodies of a drawn planetary system', () => {
 		expect(h.built()).toEqual(new Set([B]));
 		h.registry.clearUserPromoted();
 		expect(h.built()).toEqual(new Set());
+	});
+
+	it('builds a star the view picked, and takes it down once let go', () => {
+		const h = harness();
+		const host = h.bodies.get(HOST)!;
+		h.registry.syncViewBodies([host]);
+		expect(h.built()).toEqual(new Set([HOST]));
+		expect(h.registry.heldForView(HOST)).toBe(true);
+		h.registry.emitUserPromotedCount();
+		expect(h.onUserPromotedChange).toHaveBeenLastCalledWith(0);
+		h.registry.syncViewBodies([]);
+		expect(h.built()).toEqual(new Set());
+	});
+
+	it('lets go of the hover of a halo taken down under the pointer', () => {
+		const h = harness();
+		const body = { style: { cursor: 'pointer' } };
+		vi.stubGlobal('document', { body });
+		try {
+			h.registry.syncViewBodies([h.rowBody(HOST), h.rowBody(B)]);
+			h.hoveredBodyIds.add(HOST);
+			h.registry.syncViewBodies([h.rowBody(HOST)]);
+			expect(body.style.cursor).toBe('pointer');
+			h.registry.syncViewBodies([]);
+			expect(h.hoveredBodyIds.size).toBe(0);
+			expect(body.style.cursor).toBe('');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('gives the halo of the view up to its object once the focus builds it', () => {
+		const h = harness();
+		const host = h.bodies.get(HOST)!;
+		h.registry.syncViewBodies([h.rowBody(HOST)]);
+		h.focus(HOST);
+		h.registry.ensureBodyObjects(host);
+		expect(h.bodyOf(HOST)).toBe(host);
+		expect(h.registry.heldForView(HOST)).toBe(false);
+		h.registry.syncViewBodies([]);
+		expect(h.built()).toEqual(new Set([HOST]));
+		h.focus(undefined);
+		h.registry.clearUserPromoted();
+		expect(h.built()).toEqual(new Set());
+	});
+
+	it('gives the halo of the view up to its object once a drawn system builds it', () => {
+		const h = harness();
+		const host = h.bodies.get(HOST)!;
+		h.registry.syncViewBodies([h.rowBody(HOST)]);
+		h.registry.syncSystemBodies([host]);
+		h.registry.syncViewBodies([]);
+		expect(h.bodyOf(HOST)).toBe(host);
+		expect(h.registry.heldForView(HOST)).toBe(false);
 	});
 
 	it('keeps a focused host while its system draws, after the focus moves to a planet', () => {

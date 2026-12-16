@@ -1862,6 +1862,12 @@ export class StarfieldSystem {
 		return out;
 	}
 
+	/** The faintest apparent magnitude that the tree `tree` draws now, for
+	 *  its rows' visibility ranges; null without that tree. */
+	drawnLimit(tree: string): number | null {
+		return this.walk(tree)?.uniforms.uLimit.value ?? null;
+	}
+
 	/** A drawn node by tree and name. */
 	node(name: string, tree: string = MILKY_WAY_TREE): StarNodeView | undefined {
 		const walk = this.walk(tree);

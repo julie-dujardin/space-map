@@ -1,13 +1,15 @@
 /**
- * Per-language promoted-set fetcher. The map's keys are the auto-promote
- * set; values carry the name of each body's page and per-body flags.
+ * Per-language names. The keys of the `solar` set are the auto-promote set;
+ * values carry the name of each body's page and per-body flags. The `x` set
+ * holds the extrasolar names of a language.
  *
  * Line format: `{id}\x1f{name}\x1f{flags}`. Flags is a single-character
- * set; `m` marks a body as *minor* (collapsed halo by default).
+ * set; `m` marks a body as *minor* (collapsed halo by default). The `x` set
+ * has no flags.
  */
 
 import { getLocale } from '#lib/host.ts';
-import { labelsUrl } from '#lib/fetch/position/format.ts';
+import { labelsUrl, type LabelSet } from '#lib/fetch/position/format.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 
 /** ASCII Unit Separator — delimiter between fields in label files. */
@@ -42,27 +44,34 @@ export function parseLabels(text: string): Map<string, LabelEntry> {
 }
 
 /** Locale switching reloads the page (paraglide default), so a single
- *  in-memory promise per lang is enough — no LRU. */
+ *  in-memory promise per set and lang is enough. */
 const labelsByLang = new Map<string, Promise<LabelMap>>();
 
-export async function fetchLabels(lang: string = getLocale()): Promise<LabelMap> {
-	let p = labelsByLang.get(lang);
+/** The names of a set in a language. A language with no extrasolar names
+ *  has no `x` file: its map is empty. */
+export async function fetchLabels(
+	set: LabelSet = 'solar',
+	lang: string = getLocale()
+): Promise<LabelMap> {
+	const key = `${set}/${lang}`;
+	let p = labelsByLang.get(key);
 	if (!p) {
 		p = (async () => {
-			const url = labelsUrl(lang);
-			// Phase 1 of boot waits on this small file; it must not queue behind
+			const url = labelsUrl(lang, set);
+			// Phase 1 of boot waits on the solar file; it must not queue behind
 			// the chunk fetches in flight.
-			const res = await fetchWithTimeout(url, { priority: 'high' });
+			const res = await fetchWithTimeout(url, { priority: set === 'solar' ? 'high' : 'low' });
+			if (set === 'x' && res.status === 404) return new Map();
 			if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
 			const ds = new DecompressionStream('gzip');
 			const text = await new Response(res.body!.pipeThrough(ds)).text();
 			return parseLabels(text);
 		})();
-		labelsByLang.set(lang, p);
-		// Evict on rejection — labels are on the scene critical path; a poisoned
-		// memo would block every later chunk's name/flag resolution.
+		labelsByLang.set(key, p);
+		// Evict on rejection: labels are on the scene critical path, and a
+		// poisoned memo would block every later chunk's name/flag resolution.
 		p.catch(() => {
-			if (labelsByLang.get(lang) === p) labelsByLang.delete(lang);
+			if (labelsByLang.get(key) === p) labelsByLang.delete(key);
 		});
 	}
 	return p;

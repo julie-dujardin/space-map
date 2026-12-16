@@ -40,12 +40,12 @@ export async function loadSunLadder(ctx: ContextManager): Promise<string[]> {
 /** The Milky Way's row has no diameter: it is an angle seen from the Sun.
  *  Its object entry gives the isophotal one, face-on. */
 async function sizeFromFacts(ctx: ContextManager, id: string): Promise<void> {
-	const anchor = ctx.getBody(id)?.extrasolar;
-	if (!anchor || anchor.placeRadiusPc !== undefined) return;
+	const body = ctx.getBody(id);
+	if (!body?.extrasolar || body.placeRadiusPc !== undefined) return;
 	try {
 		const { global } = await fetchObjectDetail(id, true, getLocale(), true);
 		const diameter = global?.facts?.isophotal_diameter?.value;
-		if (diameter) anchor.placeRadiusPc = diameter / 2;
+		if (diameter) body.placeRadiusPc = diameter / 2;
 	} catch (e) {
 		console.warn(`[ladder] no size for ${id}:`, e);
 	}

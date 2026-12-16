@@ -45,10 +45,10 @@ function outsideSpans(spans: readonly (readonly [number, number])[], jd: number)
 	return 'outside';
 }
 
-/** An extrasolar object on no orbit stays where its record puts it, at every
- *  date. */
+/** An extrasolar object on no orbit stays where its record or its name-tree
+ *  row puts it, at every date. */
 function fixedPlace(body: PositionedBody): Vec3 | null {
-	const at = body.extrasolar?.scene;
+	const at = body.extrasolar?.scene ?? body.rowPlace;
 	return at ? setPlaced(body, at[0], at[1], at[2]) : setUnplaced(body, 'never');
 }
 

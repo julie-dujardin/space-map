@@ -83,12 +83,14 @@ import { pixelAngle } from './starfield/lens';
 import { StarfieldSystem } from './starfield/starfield';
 import { deflectionFormat } from './black-hole/deflection-table';
 import { BlackHoleLayer } from './black-hole/layer';
-import { NebulaLayer } from './nebulae/nebulae';
-import { NEBULA_TREES, NebulaTree } from './nebulae/tree';
+import { NEBULA_TREES, NebulaLayer } from './nebulae/nebulae';
+import { RowTree } from './starfield/row-tree';
 import { ShapeLayer } from './nebulae/shapes';
 import type { NebulaColour } from './nebulae/colour';
-import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { extrasolarIdOf, extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { ExoplanetSystems } from '#lib/scene/exoplanets/systems.ts';
+import { ViewPromotion } from '#lib/scene/focus/view-promotion.ts';
+import { LABEL_TREES, RenderTreeCandidates } from '#lib/scene/starfield/candidates.ts';
 import { systemShown } from './visibility/system-fade';
 import { SwitchFade } from './visibility/switch-fade';
 import { loadSunLadder } from './visibility/ladder';
@@ -337,6 +339,10 @@ export class SceneRenderer {
 	private readonly nebulaShapes: ShapeLayer;
 	/** The planetary system of another star that draws. */
 	private readonly exoplanetSystems: ExoplanetSystems;
+	/** The halos that the view picks among the stars and galaxies. */
+	private readonly viewPromotion: ViewPromotion;
+	/** The name trees that the view picks from. */
+	private readonly labelTrees: RowTree[];
 	private systemData!: SystemDataLoader;
 	private readonly positionDiagnostics = new PositionDiagnostics();
 	private readonly placer: Placer;
@@ -720,7 +726,7 @@ export class SceneRenderer {
 			this.scene,
 			SceneRenderer.MAP_LAYER,
 			canvas,
-			NEBULA_TREES.map((name) => new NebulaTree(name, () => starBudget().bytes, this.invalidate)),
+			NEBULA_TREES.map((name) => new RowTree(name, () => starBudget().bytes, this.invalidate)),
 			this.nebulaShapes,
 			() => this.starfield.glow,
 			(id) => this.extrasolarSelectable() && this.pickExtrasolar(id)
@@ -792,7 +798,9 @@ export class SceneRenderer {
 				systemData: this.systemData,
 				loadTexture: (b) => this.maybeLoadTexture(b),
 				repositionAll: () => this.repositionAll(),
-				assignMapLayerToTrails: () => this.assignMapLayerToTrails()
+				assignMapLayerToTrails: () => this.assignMapLayerToTrails(),
+				onViewClick: (body) =>
+					this.extrasolarSelectable() && this.pickExtrasolar(extrasolarIdOf(body.data.id))
 			},
 			focusBody,
 			this.hoveredBodyIds,
@@ -818,6 +826,17 @@ export class SceneRenderer {
 			this.focusController.promotion,
 			this.invalidate
 		);
+
+		const promotion = this.focusController.promotion;
+		this.labelTrees = Object.keys(LABEL_TREES).map(
+			(name) => new RowTree(name, () => starBudget().bytes, this.invalidate)
+		);
+		const candidates = new RenderTreeCandidates(this.starfield, this.labelTrees);
+		this.viewPromotion = new ViewPromotion([candidates], {
+			bodyObjects: this.bodyObjects,
+			heldForView: (id) => promotion.heldForView(id),
+			syncViewBodies: (bodies) => promotion.syncViewBodies(bodies)
+		});
 
 		this.coverageWatch = new ProbeCoverageWatch(clock, callbacks.notices);
 
@@ -1515,6 +1534,7 @@ export class SceneRenderer {
 		this.ctx.visibility.starShare = this.starfield.share();
 		this.ctx.visibility.exactStarShare = this.starfield.exactShare();
 		this.updateExoplanetSystems(renderedDtMs);
+		this.updateViewPromotion(renderedDtMs, nowMs);
 		this.cullFrameCounter = updateBodyVisibility(
 			this.bodyObjects,
 			this.camera,
@@ -1992,6 +2012,27 @@ export class SceneRenderer {
 			lensPixel: pixelAngle(this.camera, this.viewportH * this.renderer.getPixelRatio()),
 			focused: this.focusController.current ?? this.tripEndInView()
 		});
+	}
+
+	/** The halos that the view picks. They show out of the solar system, in
+	 *  the sky of stars, and not inside a planetary system of another star,
+	 *  whose sky the other stars are. */
+	private updateViewPromotion(dtMs: number, nowMs: number): void {
+		const visibility = this.ctx.visibility;
+		this.viewPromotion.update({
+			camera: this.camera,
+			basis: this.focus.focusTruePos,
+			widthPx: this.viewportH * this.camera.aspect,
+			heightPx: this.viewportH,
+			dtMs,
+			nowMs,
+			active:
+				this.viewOpen &&
+				visibility.systemShare === 0 &&
+				visibility.starShare > 0 &&
+				visibility.insideShare < 1
+		});
+		visibility.viewShares = this.viewPromotion.shares;
 	}
 
 	/** The end of the drawn trip nearest a point the camera follows on it. Its system
@@ -2591,12 +2632,12 @@ export class SceneRenderer {
 	}
 
 	/**
-	 * A click on a star or a nebula, with the ID that its node's ID file
-	 * gives. The lookup that a link to it uses gives its body. Then it is a
-	 * picked body like a dot. A later pick or any change of focus before the
-	 * loads end drops it. False for none.
+	 * A click on a star, a nebula or a halo of the view, with the ID that its
+	 * node's ID file or its name-tree row gives. The lookup that a link to it
+	 * uses gives its body. Then it is a picked body like a dot. A later pick or
+	 * any change of focus before the loads end drops it. False for none.
 	 */
-	private pickExtrasolar(id: Promise<number> | null): boolean {
+	private pickExtrasolar(id: number | Promise<number> | null): boolean {
 		if (!id) return false;
 		const serial = ++this.pickSerial;
 		const focusChanges = this.focusController.focusChanges;
@@ -2769,6 +2810,7 @@ export class SceneRenderer {
 			this.ctx.visibility.fading ||
 			this.pointClouds.fading ||
 			this.exoplanetSystems.fading ||
+			this.viewPromotion.busy ||
 			this.constellations.fading ||
 			this.starfield.busy();
 		if (loading) return true;
@@ -3835,6 +3877,7 @@ export class SceneRenderer {
 		this.starfield.dispose();
 		this.constellations.dispose();
 		this.nebulae.dispose();
+		for (const tree of this.labelTrees) tree.dispose();
 		// renderer.dispose() frees only its own caches, not our geometries/
 		// materials/textures. Env maps aren't scene children — dispose explicitly.
 		this.disposeScene(this.scene);

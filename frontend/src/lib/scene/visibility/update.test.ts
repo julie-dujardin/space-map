@@ -87,6 +87,7 @@ function scene(objectType: ObjectType, starPoint = false) {
 			starShareOf: () => 1,
 			systemShares: new Map(),
 			systemCentres: new Map(),
+			viewShares: new Map(),
 			ladder: [],
 			isPinned: () => false,
 			inFocus: (id: string) => id === focused,
@@ -171,10 +172,8 @@ describe('the ladder above the Sun', () => {
 		galaxy.bo.body.data.id = 'galaxy';
 		galaxy.bo.mesh = null;
 		galaxy.bo.radiusScene = NaN;
-		galaxy.bo.body.extrasolar = {
-			...makeStarBody(galaxyRecord(), null).extrasolar!,
-			placeRadiusPc: 1 / PC_SCENE
-		};
+		galaxy.bo.body.extrasolar = makeStarBody(galaxyRecord(), null).extrasolar;
+		galaxy.bo.body.placeRadiusPc = 1 / PC_SCENE;
 		const { ctx, fades } = sun;
 		Object.assign(ctx.visibility, { ladder: ['sun', 'galaxy'] });
 		const bodies = new Map([
@@ -233,6 +232,31 @@ describe('the ladder above the Sun', () => {
 		const { galaxy, frame } = ladder();
 		frame(400, 16);
 		expect(galaxy.label!.visible).toBe(false);
+	});
+});
+
+describe('a halo that the view picked', () => {
+	function picked(share: number) {
+		const { bo, ctx, frame } = scene(ObjectType.EXTRASOLAR);
+		bo.mesh = null;
+		bo.body.data.id = 'star';
+		Object.assign(ctx.visibility, { insideShare: 0, viewShares: new Map([['star', share]]) });
+		frame(4, 16);
+		return bo;
+	}
+
+	it('shows its halo and name in full once faded in', () => {
+		const bo = picked(1);
+		expect(bo.label!.visible).toBe(true);
+		expect(bo.haloShare).toBe(1);
+	});
+
+	it('fades its halo with its share', () => {
+		expect(picked(0.5).haloShare).toBeCloseTo(0.5);
+	});
+
+	it('has no name once faded out', () => {
+		expect(picked(0).label!.visible).toBe(false);
 	});
 });
 

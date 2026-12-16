@@ -117,6 +117,10 @@ export class VisibilityController {
 	 *  star takes over has 0, also when it is the focus. Set by the renderer each
 	 *  frame. */
 	systemCentres: ReadonlyMap<string, number> = new Map();
+	/** The share of each halo that the view picked (`view-promotion.ts`), by
+	 *  scene id: it fades in when picked and out when let go. A body that the
+	 *  view did not pick has none. Set by the renderer each frame. */
+	viewShares: ReadonlyMap<string, number> = new Map();
 	/** The Sun and the places that hold it, from the bottom up (`ladder.ts`).
 	 *  Set by the renderer once they load. */
 	ladder: readonly string[] = [SUN_ID];

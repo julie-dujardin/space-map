@@ -1,11 +1,12 @@
 /**
- * A nebula render tree (`docs/export-format/extrasolar.md`, "Nebula render
- * trees"): `mw/nebula` in pc, or `gx/nebula` in Mpc with the nebulae of the
- * Magellanic Clouds. It holds the nodes near the camera, with the IDs and
- * names of their rows. It walks its tree nearest box first: a node is wanted
- * while the camera is within the largest range of its rows, and the walk stops
- * at a share of the stars' byte budget. It builds no geometry; `NebulaLayer`
- * reads the rows. An export with no such tree has none of its nebulae.
+ * A tree of rows that draws no geometry of its own: a nebula render tree
+ * (`mw/nebula`, `gx/nebula`) or a name tree (`mw/label`, `gx/label`), see
+ * `docs/export-format/extrasolar.md`. It holds the nodes near the camera, with
+ * the IDs and names of their rows: from the ID files, or from the node files
+ * in a tree with no ID files. It walks its tree nearest box first: a node is
+ * wanted while the camera is within the largest range of its rows, and the
+ * walk stops at a share of the stars' byte budget. An export with no such tree
+ * has none of its rows.
  */
 
 import {
@@ -23,16 +24,8 @@ import {
 	type StringColumn
 } from '#lib/fetch/extrasolar/container.ts';
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
-import {
-	boxDistance,
-	childCentre,
-	knownOffsets,
-	nodeOrigin,
-	treeScale,
-	type Vec3
-} from '#lib/scene/starfield/tree.ts';
+import { boxDistance, childCentre, knownOffsets, nodeOrigin, treeScale, type Vec3 } from './tree';
 
-export const NEBULA_TREES = ['mw/nebula', 'gx/nebula'] as const;
 /** The tree's share of the stars' byte budget. */
 const BYTES_SHARE = 1 / 16;
 /** Bytes a node is taken to hold before it is in, per row. */
@@ -42,17 +35,22 @@ const FETCHES = 2;
 const WALK_MS = 200;
 const METADATA = 'metadata';
 
-/** A nebula tree entry: its ranges are distances, so it has no limit magnitude. */
-export type NebulaTreeEntry = Omit<ExtrasolarTree, 'range_limit_mag'>;
+/** A tree entry. A nebula tree has no limit magnitude: its ranges are
+ *  distances. A name tree has no ID files, and gives the `ranks` of its names. */
+export type RowTreeEntry = Omit<ExtrasolarTree, 'range_limit_mag' | 'ids' | 'classes'> & {
+	ids?: string;
+	range_limit_mag?: number;
+	ranks?: Record<string, number>;
+};
 
-export interface NebulaIds {
+export interface RowIds {
 	id: Float64Array;
 	name: StringColumn;
 }
 
-/** A loaded node as the layer reads it. */
-export interface NebulaNode {
-	tree: NebulaTree;
+/** A loaded node as its reader sees it. */
+export interface RowNode {
+	tree: RowTree;
 	name: string;
 	info: NodeInfo;
 	container: Container;
@@ -60,8 +58,8 @@ export interface NebulaNode {
 	origin: Vec3;
 	/** Parsecs per unit of its rows' offsets, sizes and ranges. */
 	pcPerUnit: number;
-	/** Null until its ID file is in. */
-	ids: NebulaIds | null;
+	/** Null until its ID file is in. A name tree has them in its node file. */
+	ids: RowIds | null;
 }
 
 interface TreeNode {
@@ -73,18 +71,18 @@ interface TreeNode {
 	parent: TreeNode | null;
 	children: TreeNode[];
 	loading: AbortController | null;
-	data: NebulaNode | null;
+	data: RowNode | null;
 	bytes: number;
 	wanted: boolean;
 	lastWantedMs: number;
 }
 
-export class NebulaTree {
-	private tree: NebulaTreeEntry | null = null;
+export class RowTree {
+	private tree: RowTreeEntry | null = null;
 	private pcPerUnit = 1;
 	private root: TreeNode | null = null;
 	private readonly nodes = new Map<string, TreeNode>();
-	private readonly idLoads = new Map<string, Promise<NebulaIds>>();
+	private readonly idLoads = new Map<string, Promise<RowIds>>();
 	private readonly retries = new RetryBackoff<string>(() => this.changed());
 	/** The metadata is in or on its way. */
 	private started = false;
@@ -92,13 +90,13 @@ export class NebulaTree {
 	private disposed = false;
 	private loading = 0;
 	private cachedBytes = 0;
-	private wanted: NebulaNode[] = [];
+	private wanted: RowNode[] = [];
 	private epoch = 0;
 	private dirty = true;
 	private lastWalkMs = -Infinity;
 
 	constructor(
-		/** The tree's name in the export: one of NEBULA_TREES. */
+		/** The tree's name in the export. */
 		readonly name: string,
 		/** Bytes of the stars' cache; the tree keeps a share of it. */
 		private readonly budgetBytes: () => number,
@@ -112,9 +110,16 @@ export class NebulaTree {
 		this.onChange();
 	};
 
+	/** The tree's entry in `metadata.json`; null until it is in, or where the
+	 *  export has none. */
+	get entry(): RowTreeEntry | null {
+		return this.tree;
+	}
+
 	/** Walk from `camPc` (tree axes, pc from the barycentre) and load what it
-	 *  wants. */
-	update(camPc: Vec3, nowMs: number): void {
+	 *  wants. `rangeScale` scales the ranges of a tree of visibility ranges to
+	 *  the drawn limit. */
+	update(camPc: Vec3, nowMs: number, rangeScale = 1): void {
 		if (this.disposed) return;
 		if (!this.tree) {
 			this.start();
@@ -131,7 +136,7 @@ export class NebulaTree {
 		const queue = [root];
 		for (let node = queue.pop(); node; node = queue.pop()) {
 			const distance = node === root ? 0 : boxDistance(cam, node.centre, node.half);
-			if (distance > node.range) continue;
+			if (distance > node.range * rangeScale) continue;
 			reached.push([node, distance]);
 			queue.push(...node.children);
 		}
@@ -139,7 +144,7 @@ export class NebulaTree {
 		reached.sort((a, b) => a[1] - b[1] || a[0].name.length - b[0].name.length);
 		for (const node of this.nodes.values()) node.wanted = false;
 		let bytes = 0;
-		const drawn: NebulaNode[] = [];
+		const drawn: RowNode[] = [];
 		for (const [node] of reached) {
 			if (node.parent && !node.parent.wanted) continue;
 			bytes += node.data ? node.bytes : guess;
@@ -164,7 +169,7 @@ export class NebulaTree {
 	}
 
 	/** The wanted nodes that are in; `epoch` changes with them and with their IDs. */
-	loaded(): { epoch: number; nodes: readonly NebulaNode[] } {
+	loaded(): { epoch: number; nodes: readonly RowNode[] } {
 		return { epoch: this.epoch, nodes: this.wanted };
 	}
 
@@ -177,7 +182,7 @@ export class NebulaTree {
 	async id(name: string, row: number): Promise<number> {
 		const ids = this.nodes.get(name)?.data?.ids ?? (await this.idsOf(name, 'high'));
 		const id = ids.id[row];
-		if (!id) throw new Error(`[nebulae] row ${row} of node ${name} has no ID`);
+		if (!id) throw new Error(`[${this.name}] row ${row} of node ${name} has no ID`);
 		return id;
 	}
 
@@ -199,12 +204,12 @@ export class NebulaTree {
 			.then((meta) => {
 				if (this.disposed) return;
 				this.retries.clear(METADATA);
-				const tree = meta?.trees[this.name];
-				// An export with no such tree, or one this host may not serve, has none of its nebulae.
+				const tree: RowTreeEntry | undefined = meta?.trees[this.name];
+				// An export with no such tree, or one this host may not serve, has none of its rows.
 				if (!tree || !extrasolarAllowed(tree)) return;
 				const pcPerUnit = treeScale(tree.units);
 				if (!pcPerUnit || !knownOffsets(tree.offsets)) {
-					console.warn(`[nebulae] ${this.name} has an unknown unit or offsets rule`);
+					console.warn(`[${this.name}] has an unknown unit or offsets rule`);
 					return;
 				}
 				this.tree = tree;
@@ -214,7 +219,7 @@ export class NebulaTree {
 			})
 			.catch((err: unknown) => {
 				if (this.disposed) return;
-				console.warn('[nebulae] metadata.json did not load:', err);
+				console.warn(`[${this.name}] metadata.json did not load:`, err);
 				this.started = false;
 				this.retries.fail(METADATA);
 			});
@@ -266,7 +271,7 @@ export class NebulaTree {
 					container,
 					origin: this.origin(node),
 					pcPerUnit: this.pcPerUnit,
-					ids: null
+					ids: tree.ids ? null : { id: container.ids('id'), name: container.strings('name') }
 				};
 				node.bytes = container.buffer.byteLength;
 				this.cachedBytes += node.bytes;
@@ -296,7 +301,7 @@ export class NebulaTree {
 		return nodeOrigin(centre, half, this.tree?.offsets).map((c) => c * this.pcPerUnit) as Vec3;
 	}
 
-	private idsOf(name: string, priority: RequestPriority): Promise<NebulaIds> {
+	private idsOf(name: string, priority: RequestPriority): Promise<RowIds> {
 		let load = this.idLoads.get(name);
 		if (!load) {
 			load = this.loadIds(name, priority).finally(() => this.idLoads.delete(name));
@@ -305,9 +310,9 @@ export class NebulaTree {
 		return load;
 	}
 
-	private async loadIds(name: string, priority: RequestPriority): Promise<NebulaIds> {
+	private async loadIds(name: string, priority: RequestPriority): Promise<RowIds> {
 		const tree = this.tree;
-		if (!tree) throw new Error('[nebulae] no tree to read IDs from');
+		if (!tree?.ids) throw new Error(`[${this.name}] no ID files to read IDs from`);
 		const key = `${name}/ids`;
 		try {
 			const container = await fetchExtrasolarFile(extrasolarPath(tree.ids, { name }), tree.token, {
@@ -318,7 +323,7 @@ export class NebulaTree {
 			const node = this.nodes.get(name);
 			if (node?.data && !node.data.ids) {
 				if (container.rows !== node.data.container.rows) {
-					throw new Error(`[nebulae] ID file of node ${name} has ${container.rows} rows`);
+					throw new Error(`[${this.name}] ID file of node ${name} has ${container.rows} rows`);
 				}
 				node.data.ids = ids;
 				node.bytes += container.buffer.byteLength;
@@ -341,7 +346,7 @@ export class NebulaTree {
 			return;
 		}
 		this.retries.fail(key);
-		console.warn(`[nebulae] ${key} did not load:`, err);
+		console.warn(`[${this.name}] ${key} did not load:`, err);
 	}
 
 	/** Drop the nodes wanted least recently, leaves first, down to `cap`. */

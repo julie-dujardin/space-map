@@ -131,6 +131,7 @@ export interface FocusDeps {
 	loadTexture: (body: PositionedBody) => void;
 	repositionAll: () => void;
 	assignMapLayerToTrails: () => void;
+	onViewClick: PromotionDeps['onViewClick'];
 }
 
 /** Owns the focused body, focus/fly animation parameters, and the URL-derived
@@ -185,6 +186,7 @@ export class FocusController {
 			hoveredBodyIds,
 			pointClouds: deps.pointClouds,
 			onBodyClick: (b) => this.handleFocus(b),
+			onViewClick: deps.onViewClick,
 			assignMapLayerToTrails: deps.assignMapLayerToTrails,
 			repositionAll: deps.repositionAll,
 			inFocus: (id) => id === this.focusedBody?.data.id || id === this.subjectBody?.data.id,

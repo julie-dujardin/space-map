@@ -54,6 +54,9 @@ export interface PromotionDeps {
 	pointClouds: PointCloudSystem;
 	/** Called when the user clicks a body's mesh — wired into buildMajorBodies. */
 	onBodyClick: (body: PositionedBody) => void;
+	/** Called when the user clicks a halo of the view. It has no record: its
+	 *  object loads, then takes the focus. */
+	onViewClick: (body: PositionedBody) => void;
 	/** Called to assign MAP_LAYER to newly-built trails. */
 	assignMapLayerToTrails: () => void;
 	/** Called to refresh all object positions after a new body is built. */
@@ -93,6 +96,9 @@ export class PromotionRegistry {
 	/** Planets of the drawn planetary systems and their host stars, taken
 	 *  down when their system leaves the view. */
 	private readonly systemPromoted = new Set<string>();
+	/** Stars and galaxies that the view picked (`view-promotion.ts`), taken
+	 *  down as it lets go of them. */
+	private readonly viewPromoted = new Set<string>();
 	/** Active `/g/<slug>` membership filter, or null for the whole Earth-sat zone. */
 	private groupTargets: ReadonlySet<string> | null = null;
 	private groupMode: GroupPromotionMode = 'none';
@@ -247,6 +253,25 @@ export class PromotionRegistry {
 		this.deps.onSystemBodies?.(bodies);
 	}
 
+	/** Whether `id` was built for the view, and no other holder built its
+	 *  object since. */
+	heldForView(id: string): boolean {
+		return this.viewPromoted.has(id);
+	}
+
+	/** Build the bodies that the view picked, and take down the others built
+	 *  for it. A pinned body stays while its pin holds. */
+	syncViewBodies(bodies: readonly PositionedBody[]): void {
+		const wanted = new Set(bodies.map((b) => b.data.id));
+		const dropped = [...this.viewPromoted].filter((id) => !wanted.has(id) && !this.pinned.has(id));
+		this.tearDownBodies(dropped, this.viewPromoted);
+		let built = false;
+		for (const body of bodies) {
+			if (this.buildBodyInstance(body, undefined, false, this.viewPromoted)) built = true;
+		}
+		if (built) this.finalizeBuilds();
+	}
+
 	/** Build mesh, label, halo, and dirty markers for one body. Returns false
 	 *  if the body was already promoted (caller can skip `finalizeBuilds`).
 	 *  `halfPromoteIds`, when non-null, asks `buildMajorBodies` to render the
@@ -260,7 +285,12 @@ export class PromotionRegistry {
 		tracker?: Set<string>
 	): boolean {
 		const { bodyObjects, ctx, clock, scene, clickables, meshToBody, renderer } = this.deps;
-		if (bodyObjects.has(body.data.id)) return false;
+		const view = tracker === this.viewPromoted;
+		if (bodyObjects.has(body.data.id)) {
+			// A halo of the view stands in for its object until another holder builds it.
+			if (view || !this.viewPromoted.has(body.data.id)) return false;
+			this.tearDownBodies([body.data.id], this.viewPromoted);
+		}
 		// Minor bodies from chunks lack orbitElements; populate so trails can build.
 		// Skip probes (data is all-zero, state comes from sub-chunk dispatch) and
 		// page-only stand-ins (data is NaN): elements from either would draw
@@ -285,15 +315,15 @@ export class PromotionRegistry {
 			meshToBody,
 			bodyObjects,
 			renderer.domElement,
-			this.deps.onBodyClick,
+			view ? this.deps.onViewClick : this.deps.onBodyClick,
 			(id, hovered) =>
 				hovered ? this.deps.hoveredBodyIds.add(id) : this.deps.hoveredBodyIds.delete(id),
 			halfPromoteIds
 		);
 		// A minor body starts unnamed, and a star with its global name: the
-		// bundle names them later.
+		// bundle names them later. The view names its bodies from the name trees.
 		const bo = bodyObjects.get(body.data.id);
-		if (bo) void loadBodyLabel(bo);
+		if (bo && !view) void loadBodyLabel(bo);
 		// Mark the body's point-cloud group dirty so its dot disappears on the
 		// next `rebuildMinor` pass.
 		if (body.data.objectType === ObjectType.SPACECRAFT) {
@@ -531,6 +561,8 @@ export class PromotionRegistry {
 				bo.label.element.remove();
 				bo.label.removeFromParent();
 			}
+			// A removed label fires no mouseleave.
+			if (this.deps.hoveredBodyIds.delete(id)) document.body.style.cursor = '';
 			bo.loadingEl?.remove();
 			// A previously-focused body can still carry its model, surface
 			// textures, and feature labels — scene.remove alone would leak them.
