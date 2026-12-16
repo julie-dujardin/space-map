@@ -34,7 +34,7 @@ GALAXY = TableDef(
         ColumnGroup(
             "w1",
             (pa.field("w1", pa.float32()),),
-            ("lvdb", "lvg", "hecate", "ned", "desi"),
+            ("lvdb", "lvg", "hecate", "ned", "desi", "survey"),
         ),
     ),
 )
@@ -54,6 +54,14 @@ def source(name: str, find_parts: bool = False) -> Source:
 LVDB, LVG, HECATE = source("lvdb"), source("lvg"), source("hecate")
 NED = source("ned")
 DESI = source("desi", find_parts=True)
+SURVEY = Source(
+    "survey",
+    "survey",
+    "1",
+    home=4,
+    matcher=GalaxyMatcher(find_parts=True, limited=True),
+    kind=GALAXY_KIND,
+)
 WIKIDATA = Source("wikidata", "wikidata", "qid", home=4, permanent=False)
 
 
@@ -67,7 +75,9 @@ def link(catalogue: tuple[str, str], id_: object) -> dict:
 
 def rows(found: list[dict]) -> pa.Table:
     """Galaxy rows: id, arcsec and angle from the centre or a place; optional
-    z, size (semi-major arcsec), ratio, angle of the major axis, claims, links."""
+    z, size (semi-major arcsec), ratio, angle of the major axis, the largest
+    redshift that a measured distance allows (limit) and that distance's
+    rank, claims, links."""
     places = [
         r.get("place") or offset(RA, DEC, r.get("arcsec", 0.0), r.get("at", 0.0))
         for r in found
@@ -77,6 +87,8 @@ def rows(found: list[dict]) -> pa.Table:
         "match_size": "size",
         "match_axis_ratio": "ratio",
         "match_position_angle": "pa",
+        "match_z_limit": "limit",
+        "match_z_limit_rank": "rank",
     }
     return pa.table(
         {
@@ -570,6 +582,25 @@ class TestTwins:
         assert id_of(root, NED, "A") not in (0, held)
         assert "also holds ned/1/C; not joined" in result.report
 
+    def test_two_twins_on_one_object_join_it_once(self, root, ingest):
+        claims = [claim("ned", "1", "B"), claim("ned", "1", "C")]
+        ingest(
+            [
+                (HECATE, rows([{"id": "h", "arcsec": 3, "z": Z, "claims": claims}])),
+                (NED, rows([{"id": "A", "arcsec": 30, "z": Z}])),
+            ]
+        )
+        assert id_of(root, NED, "A") not in (0, id_of(root, HECATE, "h"))
+        result = ingest(
+            [
+                (HECATE, rows([{"id": "h", "arcsec": 3, "z": Z}])),
+                (NED, rows([{"id": "A", "arcsec": 30, "z": Z, "twins": ["B", "C"]}])),
+            ]
+        )
+        assert id_of(root, NED, "A") == id_of(root, HECATE, "h")
+        assert result.entry["counts"]["merged"] == 1
+        assert result.entry["counts"]["conflicts"] == 0
+
     def test_two_simbad_objects_stay_apart(self, root, ingest):
         ned = rows(
             [
@@ -649,3 +680,80 @@ class TestStarSystemsBeforeTheGalaxies:
         assert Registry(root).lookup(*SIMBAD_OID, ["999"]).tolist() == [first]
         run_once(first)
         assert id_of(root, HECATE, 1) == first
+
+
+# A dwarf at 6 Mpc (z 0.013 at most) and a spectrum at z 0.3 0.3″ away.
+DWARF = {"id": 1, "limit": 0.013, "rank": 1.0}
+BEHIND = {"id": 7, "arcsec": 0.3, "z": 0.3}
+
+
+class TestDistanceLimit:
+    """A survey spectrum above the redshift that a galaxy's measured distance
+    allows is another galaxy behind it, also when its id linked it to the
+    galaxy before. A catalogue row names its galaxy, so it stays."""
+
+    def test_a_spectrum_behind_mints(self, root, ingest):
+        ingest([(LVG, rows([DWARF])), (SURVEY, rows([BEHIND]))])
+        assert id_of(root, SURVEY, 7) not in (0, id_of(root, LVG, 1))
+
+    def test_a_link_of_before_is_released(self, root, ingest):
+        unlimited = {"id": 1}
+        ingest([(LVG, rows([unlimited])), (SURVEY, rows([BEHIND]))])
+        dwarf = id_of(root, LVG, 1)
+        assert id_of(root, SURVEY, 7) == dwarf
+        result = ingest([(LVG, rows([DWARF])), (SURVEY, rows([BEHIND]))])
+        assert counts(result, "survey")["released_links"] == 1
+        assert id_of(root, SURVEY, 7) not in (0, dwarf)
+        assert id_of(root, LVG, 1) == dwarf
+
+    def test_a_catalogue_row_stays(self, root, ingest):
+        ingest([(LVG, rows([{"id": 1}])), (NED, rows([BEHIND]))])
+        dwarf = id_of(root, LVG, 1)
+        result = ingest([(LVG, rows([DWARF])), (NED, rows([BEHIND]))])
+        assert counts(result, "ned").get("released_links", 0) == 0
+        assert id_of(root, NED, 7) == dwarf
+
+    def test_a_link_to_an_object_joined_to_the_dwarf_is_released(self, root, ingest):
+        """The spectrum's id links the HECATE galaxy, which a claim of this
+        run joins to the limited dwarf of LVG."""
+        hecate = {"id": 1}
+        ingest([(HECATE, rows([hecate])), (SURVEY, rows([BEHIND]))])
+        galaxy = id_of(root, HECATE, 1)
+        assert id_of(root, SURVEY, 7) == galaxy
+        apart = DWARF | {"arcsec": 30.0, "at": 90.0}
+        claimed = hecate | {"claims": [link(("lvg", "1"), 1)]}
+        result = ingest(
+            [
+                (LVG, rows([apart])),
+                (HECATE, rows([claimed])),
+                (SURVEY, rows([BEHIND])),
+            ]
+        )
+        assert id_of(root, LVG, 1) == id_of(root, HECATE, 1)
+        assert counts(result, "survey")["released_links"] == 1
+        assert id_of(root, SURVEY, 7) not in (0, id_of(root, HECATE, 1))
+
+    @pytest.mark.parametrize(("ned_rank", "released"), [(1.05, False), (2.5, True)])
+    def test_the_limit_of_the_best_ranked_distance_counts(
+        self, root, ingest, ned_rank, released
+    ):
+        """LVG's SN Ia at 20 Mpc allows z 0.010, NED's TRGB at 30 Mpc z
+        0.013. The merge bounds by the better-ranked one, so a spectrum at
+        z 0.012 stays with the galaxy when the TRGB ranks first."""
+        spectrum = {"id": 7, "arcsec": 0.3, "z": 0.012}
+        ingest(
+            [
+                (LVG, rows([{"id": 1}])),
+                (NED, rows([{"id": 1}])),
+                (SURVEY, rows([spectrum])),
+            ]
+        )
+        galaxy = id_of(root, LVG, 1)
+        assert id_of(root, SURVEY, 7) == galaxy
+        sn_ia = {"id": 1, "limit": 0.010, "rank": 2.1}
+        trgb = {"id": 1, "limit": 0.013, "rank": ned_rank}
+        result = ingest(
+            [(LVG, rows([sn_ia])), (NED, rows([trgb])), (SURVEY, rows([spectrum]))]
+        )
+        assert counts(result, "survey").get("released_links", 0) == int(released)
+        assert (id_of(root, SURVEY, 7) == galaxy) != released

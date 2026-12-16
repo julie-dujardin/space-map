@@ -24,7 +24,7 @@ later.
 """
 
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import NamedTuple, Protocol
 
 import numpy as np
@@ -41,11 +41,10 @@ from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadI
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
 from space_map_data.extrasolar.clusters.match import ClusterMatcher
 from space_map_data.extrasolar.clusters.rows import ClusterCatalogue
-from space_map_data.extrasolar.engine import IngestRun, Source
+from space_map_data.extrasolar.engine import IngestRun, Source, best_limits
+from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
 from space_map_data.extrasolar.galaxies.idents import (
-    PGC,
-    SIMBAD_OID,
     Idents,
     group_parents,
 )
@@ -86,7 +85,7 @@ from space_map_data.extrasolar.galaxies.sources.lvg import Lvg
 from space_map_data.extrasolar.galaxies.sources.ned_lvs import NedLvs
 from space_map_data.extrasolar.galaxies.sources.places import Namesakes, Places
 from space_map_data.extrasolar.galaxies.sources.salo import Salo
-from space_map_data.extrasolar.galaxies.sources.sdss import Sdss, specobjids
+from space_map_data.extrasolar.galaxies.sources.sdss import Limits, Sdss, specobjids
 from space_map_data.extrasolar.galaxies.sources.sga import Sga
 from space_map_data.extrasolar.galaxies.sources.tempel import TempelGroups
 from space_map_data.extrasolar.galaxies.sources.ulx import Ulxs
@@ -104,7 +103,7 @@ from space_map_data.extrasolar.sources import galaxies as galaxy_list
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST, ITEM_SCHEMA
 from space_map_data.extrasolar.systems.pairs import el_badry_members
 from space_map_data.extrasolar.tables import REDSHIFT_TABLE
-from space_map_data.utils.arrays import floats
+from space_map_data.utils.arrays import floats, map_sorted
 
 logger = logging.getLogger(__name__)
 
@@ -136,8 +135,10 @@ def catalogues() -> tuple[Catalogue, ...]:
     and Cosmicflows-4 claim PGC numbers and share their places, which NED-LVS,
     Salo 2015 and SGA-2020 check their rows against. A HECATE or NED-LVS row
     with the velocity of an SDSS star spectrum on its centre loses that
-    redshift (`rows.finish`). DESI comes before SDSS, so an SDSS spectrum
-    joins the galaxy of a DESI one. Tempel 2017 comes after the groups that it
+    redshift (`rows.finish`). Then a redshift of theirs that is SDSS's gives
+    way to the DR17 galaxy spectrum on its centre, and claims it
+    (`sdss.Dr17`). DESI comes before SDSS, so an SDSS spectrum joins the
+    galaxy of a DESI one. Tempel 2017 comes after the groups that it
     joins, and the clusters can be its groups. The superclusters come before
     the associations, so a group takes its supercluster first. AllWISE adds a
     W1 to the survey galaxies through their spectra's ids, Salo 2015 the
@@ -158,7 +159,7 @@ def catalogues() -> tuple[Catalogue, ...]:
         ((lvdb.source, lvdb.staged), (lvg.source, lvg.staged))
     )
     cf4 = Cosmicflows4(places=places)
-    ned = NedLvs(places=places, stars=sdss.stars)
+    ned = NedLvs(places=places, dr17=sdss.dr17)
     groups = (
         tully.kourkchi_tully_2017(membership),
         tully.tully_2015(membership),
@@ -184,7 +185,7 @@ def catalogues() -> tuple[Catalogue, ...]:
     return (
         lvdb,
         lvg,
-        Hecate(places=places, stars=sdss.stars),
+        Hecate(places=places, dr17=sdss.dr17, cited=ned.cited),
         cf4,
         ned,
         desi,
@@ -280,23 +281,32 @@ def prepare(
     nebula_ingest.match(found, read)
     clusters = next((c.matcher for c in found if isinstance(c, ClusterCatalogue)), None)
     off_clusters: set[str] = set()
-    batches: list[list[pa.Table] | RegionBatches] = []
+    held_by: dict[int, list[pa.Table] | RegionBatches] = {}
+
+    def read_so_far() -> tuple[list[Catalogue], list[list[pa.Table] | RegionBatches]]:
+        """The catalogues read so far and their batches, in pass order."""
+        done = sorted(held_by)
+        return [found[at] for at in done], [held_by[at] for at in done]
+
     given_redshifts: set[int] = set()
-    for catalogue in found:
-        # The galaxy catalogues come first in pass order, so their rows give
+    for at in _read_order(found):
+        catalogue = found[at]
+        # The galaxy catalogues are read before the groups, so their rows give
         # the groups and Tempel's listed galaxies their redshifts.
         if isinstance(catalogue, GroupCatalogue | TempelGroups):
             membership = catalogue.membership
             if id(membership) not in given_redshifts:
                 given_redshifts.add(id(membership))
-                membership.set_redshifts(*galaxy_redshifts(found, batches, read))
-                membership.set_names(*galaxy_names(found, batches, read))
+                membership.set_redshifts(*galaxy_redshifts(*read_so_far(), read))
+                membership.set_names(*galaxy_names(*read_so_far(), read))
         if isinstance(catalogue, centres.Values | BlackHoles | Ulxs):
             catalogue.centres.place(
                 (c.source, given)
-                for c, given in zip(found, batches)
+                for c, given in zip(*read_so_far())
                 if not isinstance(given, RegionBatches)
             )
+        if isinstance(catalogue, Hecate | NedLvs):
+            catalogue.limits = galaxy_limits(*read_so_far(), read)
         held = _held(catalogue.batches(read[catalogue.families]))
         source = catalogue.source
         if (
@@ -306,7 +316,8 @@ def prepare(
             and source.permanent
         ):
             held = _off_clusters(source, held, clusters, off_clusters)
-        batches.append(held)
+        held_by[at] = held
+    batches = [held_by[at] for at in range(len(found))]
     # Free the index of the catalogues of values before the passes.
     for catalogue in found:
         if isinstance(catalogue, centres.Values | BlackHoles | Ulxs):
@@ -345,6 +356,23 @@ def prepare(
     )
 
 
+def _read_order(found: Sequence[Catalogue]) -> list[int]:
+    """The order in which `prepare` reads the catalogues: pass order, but the
+    catalogues whose redshifts give way (`Dr17.supersede`) are read after the
+    other galaxy catalogues, before the first catalogue that reads the rows
+    read before it, and the later in pass order first. Each takes the
+    redshift limits of the catalogues read before it (`galaxy_limits`): so
+    HECATE, whose distances set none, takes those of Cosmicflows-4 and
+    NED-LVS."""
+    giving = [at for at, c in enumerate(found) if isinstance(c, Hecate | NedLvs)]
+    rest = [at for at in range(len(found)) if at not in giving]
+    readers = GroupCatalogue | TempelGroups | centres.Values | BlackHoles | Ulxs
+    first = next(
+        (k for k, at in enumerate(rest) if isinstance(found[at], readers)), len(rest)
+    )
+    return rest[:first] + giving[::-1] + rest[first:]
+
+
 def _pgc_places(
     found: Sequence[Catalogue],
     batches: Sequence[list[pa.Table] | RegionBatches],
@@ -352,7 +380,7 @@ def _pgc_places(
     wanted: set[int],
 ) -> dict[int, tuple[float, float]]:
     """The match position of the first galaxy row in pass order of each
-    PGC number of `wanted` that a row has (`_pgc_numbers`)."""
+    PGC number of `wanted` that a row has (`Idents.pgc_numbers`)."""
     places: dict[int, tuple[float, float]] = {}
     for catalogue, given in zip(found, batches):
         source = catalogue.source
@@ -365,11 +393,36 @@ def _pgc_places(
         for table in given:
             if len(places) == len(wanted):
                 return places
-            numbers = _pgc_numbers(table, read[catalogue.families])
+            numbers = read[catalogue.families].pgc_numbers(table)
             ra, dec = floats(table, "match_ra"), floats(table, "match_dec")
             for at in np.flatnonzero(np.isin(numbers, list(wanted - set(places)))):
                 places.setdefault(int(numbers[at]), (float(ra[at]), float(dec[at])))
     return places
+
+
+def galaxy_limits(
+    found: Sequence[Catalogue],
+    batches: Sequence[list[pa.Table] | RegionBatches],
+    read: dict[frozenset[str], Idents],
+) -> Limits:
+    """The redshift limit of each galaxy key (`Idents.galaxy_keys`) of the
+    catalogues whose home is Redshift: that of its best-ranked measured
+    distance (`best_limits`), as the Redshift table takes it, the first in
+    pass order of one rank."""
+    keys, limit, rank = [np.zeros(0, np.int64)], [np.zeros(0)], [np.zeros(0)]
+    for table, idents in _redshift_tables(found, batches, read):
+        rows, given = idents.galaxy_keys(table)
+        keys.append(given)
+        for out, column in ((limit, "match_z_limit"), (rank, "match_z_limit_rank")):
+            out.append(
+                floats(table, column)[rows]
+                if column in table.column_names
+                else np.full(rows.size, np.nan)
+            )
+    every, ranks = np.concatenate(keys), np.concatenate(rank)
+    order = np.arange(every.size)
+    sorted_keys, values = best_limits(every, ranks, np.concatenate(limit), order)
+    return Limits(sorted_keys, values, best_limits(every, ranks, ranks, order)[1])
 
 
 def galaxy_redshifts(
@@ -378,26 +431,53 @@ def galaxy_redshifts(
     read: dict[frozenset[str], Idents],
 ) -> tuple[np.ndarray, np.ndarray]:
     """The PGC numbers and the CMB z of the galaxies of the catalogues whose
-    home is Redshift, from the first in pass order that gives a galaxy a z,
-    as the Redshift table takes it. A row's PGC number is its claim, else the
-    one PGC number of the SIMBAD object that it links. The surveys name no
-    PGC number."""
-    pgc: list[np.ndarray] = [np.zeros(0, np.int64)]
-    z: list[np.ndarray] = [np.zeros(0)]
+    home is Redshift, from the first in pass order that gives a galaxy a z
+    that its limit allows (`galaxy_limits`), as the Redshift table takes it.
+    A row whose redshift gave way (`Dr17.supersede`) gives the spectrum's
+    after them all: the SDSS row brings it to Redshift, last in pass order.
+    The surveys name no PGC number."""
+    numbers, redshifts = [np.zeros(0, np.int64)], [np.zeros(0)]
+    spectra, spectra_z = [np.zeros(0, np.int64)], [np.zeros(0)]
+    for table, idents in _redshift_tables(found, batches, read):
+        pgc = idents.pgc_numbers(table)
+        known = pgc > 0
+        given = np.isnan(floats(table, "z")) & np.isfinite(floats(table, "match_z"))
+        numbers.append(pgc[known & ~given])
+        redshifts.append(cmb_redshifts(table)[known & ~given])
+        spectra.append(pgc[known & given])
+        spectra_z.append(
+            cosmology.cmb_redshift(
+                *(floats(table, c)[known & given] for c in ("match_z", "ra", "dec"))
+            )
+        )
+    pgc = np.concatenate(numbers + spectra)
+    z = np.concatenate(redshifts + spectra_z)
+    limits = galaxy_limits(found, batches, read)
+    above = z > map_sorted(limits.keys, limits.limit, pgc, np.nan)
+    keep = np.isfinite(z) & ~above
+    numbers, first = np.unique(pgc[keep], return_index=True)
+    logger.info(
+        "Galaxy groups: %d PGC galaxies have a redshift. %d redshifts are above"
+        " the one that their galaxy's measured distance allows",
+        numbers.size,
+        int(above.sum()),
+    )
+    return numbers, z[keep][first]
+
+
+def _redshift_tables(
+    found: Sequence[Catalogue],
+    batches: Sequence[list[pa.Table] | RegionBatches],
+    read: dict[frozenset[str], Idents],
+) -> Iterator[tuple[pa.Table, Idents]]:
+    """The tables of the catalogues whose home is Redshift, in pass order,
+    with the SIMBAD objects of their families. The surveys, read by region,
+    are left out."""
     for catalogue, given in zip(found, batches):
-        source = catalogue.source
-        if source.home != REDSHIFT_TABLE or isinstance(given, RegionBatches):
+        if catalogue.source.home != REDSHIFT_TABLE or isinstance(given, RegionBatches):
             continue
-        idents = read[catalogue.families]
         for table in given:
-            numbers = _pgc_numbers(table, idents)
-            cmb = cmb_redshifts(table)
-            keep = (numbers > 0) & np.isfinite(cmb)
-            pgc.append(numbers[keep])
-            z.append(cmb[keep])
-    numbers, first = np.unique(np.concatenate(pgc), return_index=True)
-    logger.info("Galaxy groups: %d PGC galaxies have a redshift", numbers.size)
-    return numbers, np.concatenate(z)[first]
+            yield table, read[catalogue.families]
 
 
 def galaxy_names(
@@ -418,7 +498,7 @@ def galaxy_names(
         for table in given:
             if "name" not in table.column_names:
                 continue
-            numbers = _pgc_numbers(table, read[catalogue.families])
+            numbers = read[catalogue.families].pgc_numbers(table)
             keep = (numbers > 0) & table["name"].is_valid().to_numpy(
                 zero_copy_only=False
             )
@@ -426,35 +506,6 @@ def galaxy_names(
             names += table["name"].filter(pa.array(keep)).to_pylist()
     numbers, first = np.unique(np.concatenate(pgc), return_index=True)
     return numbers, [names[at] for at in first.tolist()]
-
-
-def _pgc_numbers(table: pa.Table, idents: Idents) -> np.ndarray:
-    """The PGC number of each row, 0 for none."""
-    out = np.zeros(table.num_rows, np.int64)
-    for column, release in (("links", SIMBAD_OID), ("claims", PGC)):
-        if column not in table.column_names:
-            continue
-        lists = table[column].combine_chunks()
-        flat = pc.list_flatten(lists)
-        row = pc.list_parent_indices(lists).to_numpy()
-        mine = pc.and_(
-            pc.equal(flat.field("catalogue"), release[0]),
-            pc.equal(flat.field("release"), release[1]),
-        ).to_numpy(zero_copy_only=False)
-        row = row[mine]
-        ids = flat.field("catalogue_id").to_numpy(zero_copy_only=False)[mine]
-        ids = ids.astype(np.int64)
-        if column == "links":
-            # A row that links one object with one PGC number.
-            single = np.bincount(row, minlength=table.num_rows)[row] == 1
-            low = np.searchsorted(idents.pgc_oid, ids, "left")
-            high = np.searchsorted(idents.pgc_oid, ids, "right")
-            single &= high - low == 1
-            out[row[single]] = idents.pgc[low[single]]
-        else:
-            # A claim comes before a link.
-            out[row] = ids
-    return out
 
 
 def _off_clusters(

@@ -11,7 +11,9 @@ candidate and each candidate at most one row, by best score, mutually.
 A galaxy also has a redshift and an extent (`GalaxyMatcher`). A row at a
 galaxy's centre and redshift is that galaxy. A row inside its ellipse at its
 redshift, but off the centre, is a part of it and mints nothing. A row at
-another redshift is another galaxy, in front of it or behind it.
+another redshift is another galaxy, in front of it or behind it. So is a
+spectrum above the redshift that the galaxy's measured distance allows
+(`distance.redshift_limit`), also when its id linked it to the galaxy before.
 
 Between releases of one catalogue (Gaia DR3 to DR4) a position match is not
 certain enough to keep an ID. That ingest gives the new release no matcher.
@@ -79,6 +81,9 @@ class Pairs:
     key_kind: pa.Array
     row_z: np.ndarray = field(default_factory=_unknown)
     key_z: np.ndarray = field(default_factory=_unknown)
+    # The largest redshift that a side's measured distance allows.
+    row_z_limit: np.ndarray = field(default_factory=_unknown)
+    key_z_limit: np.ndarray = field(default_factory=_unknown)
     # The key's ellipse. Its semi-major axis is `key_size`. Its angle is of
     # that axis, in degrees from north through east.
     key_axis_ratio: np.ndarray = field(default_factory=_unknown)
@@ -91,6 +96,8 @@ class Pairs:
         for name in (
             "row_z",
             "key_z",
+            "row_z_limit",
+            "key_z_limit",
             "key_axis_ratio",
             "key_position_angle",
             "bearing",
@@ -116,6 +123,12 @@ class Matcher(Protocol):
     def parts(self, pairs: Pairs) -> np.ndarray:
         """Whether the row of each pair is a part of the candidate. A row
         that keeps no pair and is a part of one mints nothing."""
+        ...
+
+    def keeps(self, row_z: np.ndarray, key_z_limit: np.ndarray) -> np.ndarray:
+        """Whether each row that its id links to an object stays there, by
+        the row's redshift and the object's redshift limit. A row that does
+        not is free, and goes to the matcher."""
         ...
 
 
@@ -189,6 +202,9 @@ class PositionMatcher:
     def parts(self, pairs: Pairs) -> np.ndarray:
         return np.zeros(pairs.separation.size, bool)
 
+    def keeps(self, row_z: np.ndarray, key_z_limit: np.ndarray) -> np.ndarray:
+        return np.ones(row_z.size, bool)
+
 
 # km/s. The largest velocity difference of two redshifts of one galaxy. Of
 # DESI and SDSS spectra within 1.5″, 0.44% differ by more than 200 km/s,
@@ -214,6 +230,13 @@ class GalaxyMatcher:
     with no axis ratio or angle is a circle. A galaxy agrees only with a
     galaxy.
 
+    With `limited`, a pair never matches when a redshift is above the other
+    side's limit, and a row with such a redshift leaves the object that its
+    id linked it to (`keeps`). This is for the spectra of a survey: a fibre
+    on a faint galaxy can take the light of another behind it. A catalogue's
+    row names its galaxy, so it stays, and the merge leaves its redshift out
+    (`tables.REDSHIFT`).
+
     With `extent_share`, a pair also matches out to that share of the smaller
     of its two extents (of the one extent, when a side has none), with two
     redshifts that agree: catalogues put the centre of a galaxy that covers
@@ -236,6 +259,7 @@ class GalaxyMatcher:
     # km/s. A spectrum off the centre carries the galaxy's rotation.
     part_z_tolerance: float | None = None
     extent_share: float = 0.0
+    limited: bool = False
 
     def _error(self, error: np.ndarray) -> np.ndarray:
         return np.fmax(error, self.min_error)
@@ -269,6 +293,8 @@ class GalaxyMatcher:
         inside = ~near & (pairs.separation <= extent)
         inside &= velocity <= self.z_tolerance
         ok |= inside
+        ok &= self.keeps(pairs.row_z, pairs.key_z_limit)
+        ok &= self.keeps(pairs.key_z, pairs.row_z_limit)
         ok &= kinds_agree(pairs.row_kind, pairs.key_kind)
         z_term = np.nan_to_num(velocity / self.z_tolerance) ** 2
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -297,9 +323,14 @@ class GalaxyMatcher:
         tolerance = (
             self.z_tolerance if self.part_z_tolerance is None else self.part_z_tolerance
         )
-        same_z = self._velocity(pairs) <= tolerance
+        same_z = (self._velocity(pairs) <= tolerance) & self.keeps(
+            pairs.row_z, pairs.key_z_limit
+        )
         centre = np.isfinite(self.score(pairs)) & (pairs.separation <= self.twin_radius)
         return (inside & same_z & kinds_agree(pairs.row_kind, pairs.key_kind)) | centre
+
+    def keeps(self, row_z: np.ndarray, key_z_limit: np.ndarray) -> np.ndarray:
+        return ~(self.limited & (row_z > key_z_limit))
 
 
 def assign(row: np.ndarray, key: np.ndarray, score: np.ndarray) -> np.ndarray:

@@ -160,6 +160,16 @@ def _by_source(
 
 
 @dataclass(frozen=True)
+class Bound:
+    """The largest value of the first column of a group, for each ID, from
+    the merged columns of another group. A value above it is left out."""
+
+    # The group whose merged columns give the bound. It merges first.
+    group: str
+    limit: Callable[[Mapping[str, pa.Array]], np.ndarray]
+
+
+@dataclass(frozen=True)
 class ColumnGroup:
     name: str
     columns: tuple[pa.Field, ...]
@@ -176,6 +186,7 @@ class ColumnGroup:
     best_by: str | None = None
     # Sources whose value counts only when no other source has one.
     last_resort: tuple[str, ...] = ()
+    bound: Bound | None = None
 
     def __post_init__(self) -> None:
         if self.best_by is not None and self.best_by not in self.names:
@@ -217,6 +228,13 @@ class TableDef:
             names += [*group.names, group.source_column]
         if len(names) != len(set(names)):
             raise ValueError(f"{self.slug}: a column name is used twice")
+        unbounded = {group.name for group in self.groups if group.bound is None}
+        for group in self.groups:
+            if group.bound is not None and group.bound.group not in unbounded:
+                raise ValueError(
+                    f"{self.slug}: {group.name} is bounded by {group.bound.group},"
+                    " which is no unbounded group"
+                )
 
     @property
     def schema(self) -> pa.Schema:
@@ -1652,6 +1670,17 @@ ADOPTED_DISTANCE = (
 # Galaxy group row also lists the satellites of its member galaxies.
 MEMBERS = pa.field("members", pa.list_(pa.int64()))
 
+
+def _redshift_limit(merged: Mapping[str, pa.Array]) -> np.ndarray:
+    return distance.redshift_limit(
+        merged["distance_modulus"].cast(pa.float64()).to_numpy(zero_copy_only=False),
+        merged["distance_modulus_error"]
+        .cast(pa.float64())
+        .to_numpy(zero_copy_only=False),
+        merged["measured_distance_method"],
+    )
+
+
 # A galaxy. Its point is one chosen place inside it; the Milky Way's point is
 # Sgr A*. `ra` and `dec` are the ICRS position of the point at
 # sky.GAIA_EPOCH, in deg. `distance` is from the Sun to the point, in pc,
@@ -1660,7 +1689,9 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 #
 # `z` is the published redshift with its 1σ error, `z_frame` is
 # `heliocentric` or `cmb`, and `z_technique` is the method that the source
-# names. `distance_modulus` is a luminosity distance from one method, in mag
+# names. A redshift above the one that the measured distance allows
+# (`distance.redshift_limit`) is of another galaxy, so it is left out.
+# `distance_modulus` is a luminosity distance from one method, in mag
 # with its 1σ error. The method of the best rank wins across the sources
 # (`Ranking`).
 # `measured_distance_method` is a method of `galaxies/distance.py` or of the
@@ -1749,6 +1780,7 @@ REDSHIFT = TableDef(
                 *_fields(pa.string(), "z_frame", "z_technique"),
             ),
             GALAXY_SOURCES,
+            bound=Bound("measured_distance", _redshift_limit),
         ),
         ColumnGroup(
             "measured_distance",
@@ -2830,12 +2862,12 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
     with a `ranking` takes the best rank, the smallest relative error and
     the best rank before the error first, and with `unsound_last` a value
     that is not larger than its error, or with `bounds` a range or a limit,
-    only where it has no other. A group with `best_by` takes
-    the smallest value first. A group's generic values rank after its other
-    values, and its demoted values at their place. An ID with no value in
-    any group gets no row. The result is sorted by cell, then ID, and has the
-    group columns and source columns of `table.schema`; computed columns are
-    left out.
+    only where it has no other. A group with `best_by` takes the smallest
+    value first. A group with a `bound` leaves out the values above it. A
+    group's generic values rank after its other values, and its demoted
+    values at their place. An ID with no value in any group gets no row. The
+    result is sorted by cell, then ID, and has the group columns and source
+    columns of `table.schema`; computed columns are left out.
     """
     if not rows.num_rows:
         return pa.schema(
@@ -2852,7 +2884,7 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
 
     columns: dict[str, pa.Array] = {}
     any_value = np.zeros(starts.size, bool)
-    for group in table.groups:
+    for group in sorted(table.groups, key=lambda g: g.bound is not None):
         last = 2 * len(group.sources)
         rank = np.full(rows.num_rows, last, np.int64)
         for position, name in enumerate(group.sources):
@@ -2868,6 +2900,9 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
         for name in group.names:
             has |= rows[name].is_valid().to_numpy(zero_copy_only=False)[order]
         has &= rank < last
+        if group.bound is not None:
+            limit = group.bound.limit(columns)[group_of_row]
+            has &= ~(_floats(rows, group.names[0])[order] > limit)
         if group.generic:
             generic = pc.is_in(
                 rows[group.names[0]].take(order),
@@ -2907,11 +2942,38 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
 
     keep = np.flatnonzero(any_value)
     out = {"id": pa.array(ids[starts][keep], pa.int64())}
-    # Popped one by one, so a column is not held twice for long.
-    for name in list(columns):
+    # Popped one by one in the order of the schema, so a column is not held
+    # twice for long.
+    for name in [n for g in table.groups for n in (*g.names, g.source_column)]:
         array = columns.pop(name)
         out[name] = array if keep.size == starts.size else array.take(keep)
     return pa.table(out)
+
+
+def merge_rank(table: TableDef, group: str, source: str, rows: pa.Table) -> np.ndarray:
+    """The place of each row's value in the merge of the ranked `group` of
+    `table` (`merge_by_source_order`) as one number, lower first. It is NaN
+    for a row with no value or a source outside the group. A value that comes
+    after every other (`Ranking.ranks`) comes last, then a source of last
+    resort, then the rank and the relative error decide. The rank before the
+    error and the source order are left out: they decide only between values
+    of one rank and one relative error."""
+    found = next(g for g in table.groups if g.name == group)
+    if found.ranking is None:
+        raise ValueError(f"{table.slug}: {group} has no ranking")
+    if source not in found.sources:
+        return np.full(rows.num_rows, np.nan)
+    sources = pa.array([source] * rows.num_rows, pa.string())
+    _, relative, rank, after = found.ranking.ranks(
+        rows.append_column(SOURCE_COLUMN, sources)
+    )
+    has = np.zeros(rows.num_rows, bool)
+    for name in found.names:
+        has |= rows[name].is_valid().to_numpy(zero_copy_only=False)
+    level = (2 * after + (source in found.last_resort)) * (distance.BROAD + 1)
+    # Under 1, so the relative error orders values only within one rank.
+    share = (1.0 - 1.0 / (1.0 + relative)) / 2
+    return np.where(has, level + rank + share, np.nan)
 
 
 def _floats(rows: pa.Table, name: str) -> np.ndarray:

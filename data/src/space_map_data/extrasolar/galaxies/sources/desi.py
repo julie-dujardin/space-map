@@ -20,8 +20,10 @@ when its Tractor profile has an extent. Of two rows of one galaxy under two
 TARGETIDs, the one with the larger Δχ² stays (`surveys.twins`).
 
 A row matches by its centre and its redshift (MATCHER). Inside the ellipse
-of a galaxy at its redshift, it is a part. The TARGETID is the row's cross
-id, and DESI's own name (`DESI J…`) names it.
+of a galaxy at its redshift, it is a part. A row above the redshift that a
+galaxy's measured distance allows is another galaxy behind it, also when
+its TARGETID was the galaxy's before (`GalaxyMatcher.limited`). The
+TARGETID is the row's cross id, and DESI's own name (`DESI J…`) names it.
 
 The fluxes are AB nanomaggies. A band with a signal-to-noise ratio under
 MIN_SNR gives no magnitude. The W1 is the Tractor model's flux in unWISE, a
@@ -79,6 +81,7 @@ MATCHER = GalaxyMatcher(
     find_parts=True,
     twin_radius=surveys.TWIN_RADIUS,
     part_z_tolerance=PART_TOLERANCE,
+    limited=True,
 )
 SOURCE = Source(
     name=DESI_DR1,

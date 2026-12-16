@@ -19,7 +19,7 @@ import pyarrow.compute as pc
 
 from space_map_data.constants.galaxies.cosmology import C
 from space_map_data.extrasolar.engine import MATCH_FIELDS, Source
-from space_map_data.extrasolar.galaxies.distance import PC_PER_MPC
+from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.idents import Idents, Linked
 from space_map_data.extrasolar.galaxies.sources.surveys import TWIN_RADIUS
 from space_map_data.extrasolar.galaxies.tree import check_frames
@@ -33,6 +33,7 @@ from space_map_data.extrasolar.tables import (
     POPULATION,
     REDSHIFT,
     ULX,
+    merge_rank,
 )
 from space_map_data.utils.arrays import floats
 
@@ -56,6 +57,8 @@ _MATCH_COLUMNS = (
     "match_z",
     "match_axis_ratio",
     "match_position_angle",
+    "match_z_limit",
+    "match_z_limit_rank",
 )
 _MATCH = {column.name: column for column in MATCH_FIELDS}
 # A row's redshift: its match value and every column of the Redshift group.
@@ -306,7 +309,7 @@ def radius(mpc: np.ndarray, definition: str) -> dict[str, object]:
         logger.info(
             "%s radius: %d of %d are 0 and give none", definition, zero, mpc.size
         )
-    found = np.where(mpc > 0, mpc * PC_PER_MPC, np.nan)
+    found = np.where(mpc > 0, mpc * distance.PC_PER_MPC, np.nan)
     return {
         "radius": found,
         "radius_definition": [None if np.isnan(r) else definition for r in found],
@@ -376,8 +379,28 @@ def finish(
     left out. Only another source's redshift or distance can place it. Its
     match error is at most `surveys.TWIN_RADIUS`, the reach of the star
     spectrum: with no redshift, a 10″ error joined survey galaxies up to 30″
-    away (all 4 survey joins in the regions of the 7a fixes run)."""
+    away (all 4 survey joins in the regions of the 7a fixes run).
+
+    A row with a measured distance gives the largest redshift that it allows
+    (`match_z_limit`, `distance.redshift_limit`) and the rank of the
+    distance in Redshift's merge (`match_z_limit_rank`, `merge_rank`)."""
     linked = link(source.name, rows, idents) if linked is None else linked
+    if "distance_modulus" in rows.column_names:
+        rank = merge_rank(REDSHIFT, "measured_distance", source.name, rows)
+        limit = distance.redshift_limit(
+            floats(rows, "distance_modulus"),
+            floats(rows, "distance_modulus_error"),
+            rows["measured_distance_method"],
+        )
+        for name, values in (
+            ("match_z_limit", np.where(np.isfinite(rank), limit, np.nan)),
+            ("match_z_limit_rank", rank),
+        ):
+            rows = rows.set_column(
+                rows.schema.get_field_index(name),
+                name,
+                pa.array(values, pa.float32(), from_pandas=True),
+            )
     left_out = linked.star.copy()
     if star_z is not None and star_z.any():
         galaxy = (linked.oid > 0) | linked.conflict

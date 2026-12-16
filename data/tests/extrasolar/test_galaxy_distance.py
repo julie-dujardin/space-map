@@ -17,6 +17,7 @@ from space_map_data.extrasolar.galaxies.distance import (
     REDSHIFT,
     SBF,
     SIGMA_V,
+    SN_IA,
     TRGB,
     TULLY_FISHER,
     Candidate,
@@ -453,3 +454,35 @@ class TestRule:
         empty = distance.adopt([_none(TRGB)]).columns()
         assert empty["adopted_distance"].null_count == 1
         assert empty["light_travel_time"].null_count == 1
+
+
+def _measured(mpc: float, error: float) -> tuple[np.ndarray, np.ndarray]:
+    """The modulus and its error of a distance in Mpc and its error."""
+    return np.array([_modulus(mpc)]), np.array([5 / np.log(10) * error / mpc])
+
+
+class TestRedshiftLimit:
+    """The largest redshift that a measured distance of CALIBRATED rank or
+    better allows: a background spectrum on a near dwarf lies far above it, a
+    cluster member's or a flow's redshift below it."""
+
+    def limit(self, mpc: float, error: float, method: str) -> float:
+        return float(distance.redshift_limit(*_measured(mpc, error), method)[0])
+
+    def test_a_background_redshift_is_above_it(self):
+        # LSBG F358-048 (FCC 175): SBF 15.7 ± 3.9 Mpc, NED-LVS's z 0.1048.
+        assert self.limit(15.74, 3.92, SBF) < 0.1048
+        # dw1258+2329: SBF 6.07 ± 0.91 Mpc, a DESI spectrum at z 1.469.
+        assert self.limit(6.07, 0.91, SBF) < 0.02
+
+    def test_a_cluster_member_and_a_flow_are_below_it(self):
+        # NGC 4709 in Cen 45: SBF 36.8 ± 3.5 Mpc, z 0.0156 (5.5σ).
+        assert self.limit(36.80, 3.51, SBF) > 0.0166
+        # Z 193-15: SN Ia 133.9 ± 9.7 Mpc, z 0.0499 (6.2σ), as DR17 has it.
+        assert self.limit(133.86, 9.67, SN_IA) > 0.0499
+
+    def test_only_a_primary_distance_with_a_small_error_limits(self):
+        assert np.isnan(self.limit(20.0, 2.0, TULLY_FISHER))
+        assert np.isnan(self.limit(20.0, 6.0, SBF))
+        modulus, _ = _measured(20.0, 2.0)
+        assert np.isnan(distance.redshift_limit(modulus, np.array([np.nan]), SBF)[0])

@@ -655,7 +655,7 @@ def test_a_galaxy_row_takes_the_pgc_number_it_claims_else_its_link_gives():
         }
     )
     # Two objects, or an object with no PGC number, give none.
-    assert galaxy_ingest._pgc_numbers(table, idents).tolist() == [7, 101, 0, 0, 0]
+    assert idents.pgc_numbers(table).tolist() == [7, 101, 0, 0, 0]
 
 
 def test_a_galaxy_s_name_is_that_of_the_first_catalogue_that_names_it(tmp_path):

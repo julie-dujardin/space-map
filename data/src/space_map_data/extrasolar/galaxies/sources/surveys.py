@@ -184,21 +184,28 @@ def twins(
     *,
     radius: float = TWIN_RADIUS,
     objects: np.ndarray | None = None,
+    near: float = 0.0,
+    among: np.ndarray | None = None,
 ) -> np.ndarray:
     """The higher-ranked row that stays of which each row is the twin, -1 for
     none: within `radius` arcsec, with a redshift that agrees. A twin is one
     galaxy under two targets, or a shred of it. The higher rank stays, on a
     tie the first row, and a NaN rank comes last. `objects` gives the object
     that a row is known as, 0 for none: such a row is the twin only of a row
-    of its object."""
+    of its object or of one within `near` arcsec. `among` marks the rows of
+    which a pair needs one, before any pair takes a row."""
     r, d = np.radians(ra), np.radians(dec)
     points = np.column_stack([np.cos(d) * np.cos(r), np.cos(d) * np.sin(r), np.sin(d)])
     chord = 2 * np.sin(np.radians(radius / 3600) / 2)
     pairs = KDTree(points).query_pairs(chord, output_type="ndarray")
-    del points
     i, j = pairs[:, 0], pairs[:, 1]
     agree = C * np.abs(z[i] - z[j]) / (1 + (z[i] + z[j]) / 2) <= Z_TOLERANCE
     i, j = i[agree], j[agree]
+    close = (near > 0) & (
+        np.linalg.norm(points[i] - points[j], axis=1)
+        <= 2 * np.sin(np.radians(near / 3600) / 2)
+    )
+    del points
     priority = np.empty(ra.size, np.int64)
     priority[np.lexsort((np.arange(ra.size), -np.nan_to_num(rank, nan=-np.inf)))] = (
         np.arange(ra.size)
@@ -206,8 +213,11 @@ def twins(
     first = priority[i] < priority[j]
     high, low = np.where(first, i, j), np.where(first, j, i)
     if objects is not None:
-        same = (objects[low] == 0) | (objects[low] == objects[high])
+        same = (objects[low] == 0) | (objects[low] == objects[high]) | close
         high, low = high[same], low[same]
+    if among is not None:
+        either = among[high] | among[low]
+        high, low = high[either], low[either]
     order = np.argsort(priority[high], kind="stable")
     found = np.full(ra.size, -1, np.int64)
     # Best pair first, so a row is final before it drops its twin. A row whose

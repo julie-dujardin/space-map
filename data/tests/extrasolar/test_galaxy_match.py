@@ -119,6 +119,26 @@ class TestGalaxyMatcher:
             np.array([1.0, 1.0]), np.array([60.0, np.nan])
         ).tolist() == [60.0, 0.0]
 
+    def test_a_survey_spectrum_above_the_distance_limit_is_another_galaxy(self):
+        limited = GalaxyMatcher(find_parts=True, limited=True)
+        found = pairs([0.5, 0.5, 20.0], [0, 0, 90], row_z=0.3, key_z=np.nan)
+        found.key_z_limit = np.array([0.01, 0.5, 0.01])
+        assert np.isnan(limited.score(found)).tolist() == [True, False, True]
+        found.key_z = np.full(3, 0.3)
+        assert limited.parts(found).tolist() == [False, True, False]
+        assert limited.keeps(found.row_z, found.key_z_limit).tolist() == [
+            False,
+            True,
+            False,
+        ]
+        assert np.isfinite(self.matcher.score(found)[0])
+
+    def test_a_limit_of_the_row_bounds_the_key(self):
+        limited = GalaxyMatcher(limited=True)
+        found = pairs([0.5], row_z=np.nan, key_z=0.3)
+        found.row_z_limit = np.array([0.01])
+        assert np.isnan(limited.score(found)[0])
+
     def test_a_galaxy_is_not_a_star(self):
         star = pairs([0.5, 20.0], [0, 90], row_kind="star")
         assert np.isnan(self.matcher.score(star)).all()
@@ -196,6 +216,7 @@ class TestPairs:
             key_kind=pa.nulls(2, pa.string()),
         )
         assert np.isnan(found.row_z).all() and found.bearing.size == 2
+        assert np.isnan(found.key_z_limit).all()
         assert not PositionMatcher().parts(found).any()
 
     def test_position_matcher_has_no_extent_search(self):

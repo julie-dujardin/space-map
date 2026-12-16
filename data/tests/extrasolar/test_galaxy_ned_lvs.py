@@ -295,6 +295,30 @@ class TestColumns:
 class TestBatches:
     """SIMBAD links and misplaced rows."""
 
+    @pytest.mark.parametrize("cited_first", [True, False])
+    def test_the_file_is_read_once(self, tmp_path, monkeypatch, cited_first):
+        """HECATE takes the cited redshifts before or after the pass rows."""
+        path = write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                {
+                    "objname": "WISEA J100000.00+020000.0",
+                    "z_refcode": "2004SDSS3.C...0000:",
+                }
+            ],
+        )
+        reads = []
+        read = ned_lvs.read
+        monkeypatch.setattr(
+            ned_lvs, "read", lambda *given: reads.append(1) or read(*given)
+        )
+        reader = NedLvs(path=path, places=Places())
+        if cited_first:
+            reader.cited()
+        list(reader.batches(fake_idents()))
+        assert reader.cited().z.size == 1
+        assert len(reads) == 1
+
     def test_a_name_links_through_simbad(self, tmp_path):
         path = write_fits(
             tmp_path / "NEDLVS.fits",

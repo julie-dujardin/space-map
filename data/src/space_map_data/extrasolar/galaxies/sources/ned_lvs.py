@@ -38,8 +38,18 @@ other row held joins its own (`engine`).
 
 A row far from where HECATE or Cosmicflows-4 and SIMBAD put each PGC number
 of its SIMBAD object mints nothing, and a link to a PGC number that they put
-far from the row is dropped (`places`). A row on a star spectrum loses its redshift or
-mints nothing, as a HECATE row does (`rows.finish`).
+far from the row is dropped (`places`). A row on a star spectrum loses its
+redshift or mints nothing, as a HECATE row does (`rows.finish`). A redshift
+that NED cites from an SDSS release (SDSS_JOURNAL) gives way to the DR17
+galaxy spectrum on the row's centre when the two differ (`sdss.Dr17`): of
+the 742,080 such redshifts, 1,032 do, against 213 of the 30,423 that cite
+another work and have a DR17 spectrum there. The star rule and the twins go
+by NED's own redshift, before that. A twin that stays takes the spectrum of
+the twin left out when it has none of its own, so the two stay one galaxy.
+Two rows that are twins only at DR17's redshift, NED's listing of one galaxy
+under two names and two redshifts, are twins too, whatever their SIMBAD
+objects when within SUPERSEDE_RADIUS: the spectrum there is the other row's
+galaxy, so a claim of it would reach an object that holds a NED id.
 
 The W1 is AllWISE's 22″ aperture or profile fit (`APER`), or the z0MGS total
 in a large aperture (about 15,000 galaxies within 50 Mpc). An AllWISE W1
@@ -81,7 +91,14 @@ from space_map_data.extrasolar.galaxies.idents import (
 )
 from space_map_data.extrasolar.galaxies.sources import rows, surveys
 from space_map_data.extrasolar.galaxies.sources.places import Places
-from space_map_data.extrasolar.galaxies.sources.sdss import Spectra, no_spectra
+from space_map_data.extrasolar.galaxies.sources.sdss import (
+    SUPERSEDE_RADIUS,
+    Dr17,
+    Limits,
+    Spectra,
+    no_dr17,
+    no_spectra,
+)
 from space_map_data.extrasolar.galaxies.sources.surveys import MIN_VELOCITY, too_slow
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
 from space_map_data.extrasolar.match import GALAXY_KIND, Z_TOLERANCE, GalaxyMatcher
@@ -141,6 +158,9 @@ GALAXY = b"G"
 SPECTROSCOPIC = "SPEC"
 # NED's reference codes of DESI's redshifts: the Early Data Release.
 DESI_REFCODES = (b"2023arXiv230606308D",)
+# The journal of NED's reference codes of SDSS's data releases, after the
+# year: `2004SDSS3.C...0000:` is DR3.
+SDSS_JOURNAL = b"SDSS"
 # Rows read at a time.
 STEP = 250_000
 # The catalogue's methods of a distance, as `measured_distance_method` names
@@ -268,9 +288,11 @@ class NedLvs:
     source: Source = SOURCE
     families: frozenset[str] = GALAXY_FAMILIES
     places: Places = field(default_factory=Places)
-    # The SDSS spectra of stars.
-    stars: Callable[[], Spectra] = no_spectra
+    dr17: Callable[[], Dr17] = no_dr17
+    # The limits that the other catalogues give, which `prepare` sets.
+    limits: Limits = field(default_factory=Limits)
     _columns: dict[str, np.ndarray] = field(default_factory=dict)
+    _cited: Spectra | None = None
 
     def _read(self) -> dict[str, np.ndarray]:
         if not self._columns:
@@ -279,6 +301,19 @@ class NedLvs:
 
     def names(self) -> pa.Array:
         return _strings(self._read()["objname"])
+
+    def _sdss(self) -> np.ndarray:
+        """Whether NED cites an SDSS release for the redshift of each row."""
+        c = self._read()
+        return np.isfinite(c["z"]) & (np.char.find(c["z_refcode"], SDSS_JOURNAL) == 4)
+
+    def cited(self) -> Spectra:
+        """The redshifts that NED cites from an SDSS release, at their rows."""
+        if self._cited is None:
+            c = self._read()
+            sdss = self._sdss()
+            self._cited = Spectra(c["ra"][sdss], c["dec"][sdss], c["z"][sdss])
+        return self._cited
 
     def staged(self) -> pa.Table:
         c = self._read()
@@ -377,10 +412,15 @@ class NedLvs:
         """The rows by sky region. A row is left out when HECATE or
         Cosmicflows-4 and SIMBAD put each PGC number of its SIMBAD object far
         from it. A link to a PGC number that they put far from the row is
-        dropped. Of two rows that are twins, one is left out."""
+        dropped. Of two rows that are twins by their own redshifts, one is
+        left out. Then a redshift of SDSS's gives way to DR17's, and of two
+        rows that this makes twins, one is left out."""
         staged = self.staged()
         c = self._read()
-        # Free the columns for the passes that follow.
+        cited = staged["catalogue_id"].filter(pa.array(self._sdss()))
+        # Free the columns for the passes that follow. HECATE, read after,
+        # takes its cited redshifts from them.
+        self.cited()
         self._columns = {}
         oid, _ = idents.objects(staged[rows.NAMES].combine_chunks())
         numbers = idents.pgc_of(oid)
@@ -398,7 +438,8 @@ class NedLvs:
         wrong[row[far]] = True
         wrong[row[~far]] = False
         kept = staged.filter(pa.array(~wrong))
-        star_z = self.stars().share_velocity(kept)
+        dr17 = self.dr17()
+        star_z = dr17.stars.share_velocity(kept)
         table = rows.finish(self.source, kept, idents, star_z=star_z)
         links = self.places.near_links(
             NAME,
@@ -409,6 +450,17 @@ class NedLvs:
         )
         table = table.set_column(table.schema.get_field_index("links"), "links", links)
         partner = _twins(table)
+        own_z = floats(table, "match_z")
+        table = dr17.supersede(
+            table,
+            pc.is_in(table["catalogue_id"], value_set=cited).to_numpy(
+                zero_copy_only=False
+            ),
+            no_spectra(),
+            partner,
+            self.limits.of(table, *idents.galaxy_keys(table)),
+        )
+        partner = _given_twins(table, partner, own_z)
         names = np.array(table["catalogue_id"].to_pylist(), object)
         twins: list[list[str] | None] = [None] * table.num_rows
         for drop in np.flatnonzero(partner >= 0).tolist():
@@ -424,8 +476,43 @@ class NedLvs:
         return []
 
 
-def _twins(table: pa.Table) -> np.ndarray:
-    """The row that stays of which each pass row is the twin, -1 for none."""
+def _given_twins(table: pa.Table, partner: np.ndarray, own_z: np.ndarray) -> np.ndarray:
+    """`partner` with the twins at DR17's redshift: NED lists some galaxies
+    twice, once at a redshift that gives way. Two rows that stay are twins
+    when one of them gave way, so its galaxy joins the other's rather than
+    claim an object that holds a NED id; within SUPERSEDE_RADIUS whatever
+    their SIMBAD objects. A twin left out before follows its row."""
+    z = floats(table, "match_z")
+    given = np.isfinite(z) & (z != own_z)
+    kept = np.flatnonzero(partner < 0)
+    found = _twins(
+        table.take(kept), log=False, near=SUPERSEDE_RADIUS, among=given[kept]
+    )
+    drop = np.flatnonzero(found >= 0)
+    out = partner.copy()
+    out[kept[drop]] = kept[found[drop]]
+    before = partner >= 0
+    out[before] = np.where(
+        out[partner[before]] >= 0, out[partner[before]], partner[before]
+    )
+    logger.info(
+        "%s: %d rows are twins of another row at the redshift that one of them"
+        " takes from DR17, so they are left out",
+        NAME,
+        drop.size,
+    )
+    return out
+
+
+def _twins(
+    table: pa.Table,
+    log: bool = True,
+    near: float = 0.0,
+    among: np.ndarray | None = None,
+) -> np.ndarray:
+    """The row that stays of which each pass row is the twin, -1 for none;
+    rows of two SIMBAD objects only within `near` arcsec, and only pairs with
+    a row of `among` (`surveys.twins`)."""
     links = table["links"].combine_chunks()
     flat = pc.list_flatten(links)
     is_oid = pc.and_(
@@ -445,8 +532,12 @@ def _twins(table: pa.Table) -> np.ndarray:
         4 * (oid > 0) + 2 * measured + sized,
         radius=MATCHER.twin_radius,
         objects=oid,
+        near=near,
+        among=among,
     )
     twin = partner >= 0
+    if not log:
+        return partner
     logger.info(
         "%s: %d rows are twins of another row within %g″ and %g km/s, so they"
         " are left out: %d with its SIMBAD object, %d with a distance and %d"

@@ -379,6 +379,59 @@ class Idents:
         high = np.searchsorted(self.pgc_oid, oids, "right")
         return [self.pgc[a:b].tolist() for a, b in zip(low, high)]
 
+    def pgc_numbers(self, table: pa.Table) -> np.ndarray:
+        """The PGC number of each row of `table`, 0 for none: its claim, else
+        the one PGC number of the one SIMBAD object that it links."""
+        out = np.zeros(table.num_rows, np.int64)
+        for column, release in (("links", SIMBAD_OID), ("claims", PGC)):
+            if column not in table.column_names:
+                continue
+            lists = table[column].combine_chunks()
+            flat = pc.list_flatten(lists)
+            row = pc.list_parent_indices(lists).to_numpy()
+            mine = pc.and_(
+                pc.equal(flat.field("catalogue"), release[0]),
+                pc.equal(flat.field("release"), release[1]),
+            ).to_numpy(zero_copy_only=False)
+            row = row[mine]
+            ids = flat.field("catalogue_id").to_numpy(zero_copy_only=False)[mine]
+            ids = ids.astype(np.int64)
+            if column == "links":
+                single = np.bincount(row, minlength=table.num_rows)[row] == 1
+                low = np.searchsorted(self.pgc_oid, ids, "left")
+                high = np.searchsorted(self.pgc_oid, ids, "right")
+                single &= high - low == 1
+                out[row[single]] = self.pgc[low[single]]
+            else:
+                # A claim comes before a link.
+                out[row] = ids
+        return out
+
+    def galaxy_keys(self, table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
+        """The (row, key) pairs that name the galaxy of each row of `table`:
+        each PGC number that the row claims or links, and each SIMBAD object
+        that it links, as minus its oid. The object's other PGC numbers are
+        left out: a row drops a link to one that sits far from it
+        (`Places.near_links`)."""
+        found_rows, found_keys = [np.zeros(0, np.int64)], [np.zeros(0, np.int64)]
+        for column in ("claims", "links"):
+            if column not in table.column_names:
+                continue
+            lists = table[column].combine_chunks()
+            flat = pc.list_flatten(lists)
+            row = pc.list_parent_indices(lists).to_numpy().astype(np.int64)
+            ids = flat.field("catalogue_id")
+            for (catalogue, release), sign in ((PGC, 1), (SIMBAD_OID, -1)):
+                mine = pc.and_(
+                    pc.equal(flat.field("catalogue"), catalogue),
+                    pc.equal(flat.field("release"), release),
+                ).to_numpy(zero_copy_only=False)
+                given = ids.filter(pa.array(mine)).to_numpy(zero_copy_only=False)
+                given = given.astype(np.int64)
+                found_rows.append(row[mine])
+                found_keys.append(sign * given)
+        return np.concatenate(found_rows), np.concatenate(found_keys)
+
     def oid_of(self, pgc: np.ndarray) -> np.ndarray:
         """The oid of the object of each PGC number, 0 where no object has it."""
         order = np.argsort(self.pgc, kind="stable")

@@ -42,7 +42,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from space_map_data.constants.galaxies.cosmology import C
+from space_map_data.constants.galaxies.cosmology import CMB_DIPOLE_SPEED, C
 from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 
@@ -56,6 +56,14 @@ SIGMA_V = 300.0
 # km/s. A redshift distance is a candidate only past its error at this
 # scatter (Carrick et al. 2015, about 2M++): nearer, the redshift says nothing.
 FLOOR_SIGMA_V = 150.0
+# A redshift this many σ above a distance of CALIBRATED rank or better is of
+# another galaxy (`redshift_limit`). Of the 2,300 galaxies with such a
+# distance and a redshift, 31 lie past 20σ: near dwarfs with the spectrum of
+# a galaxy behind them, or a wrong catalogue value. None lie from 7 to 20σ.
+# From 5 to 7σ lie redshifts that DR17 or a cluster confirms (Z 193-15,
+# NGC 4709 in Cen 45). A slow redshift is no sign of another galaxy: a
+# cluster member can be far slower than its distance.
+LIMIT_SIGMA = 10.0
 
 # The methods of a measured distance, as `measured_distance_method` names
 # them. Readers add the methods of their catalogues. A distance whose
@@ -293,6 +301,26 @@ def measured(
         / per_comoving
     )
     return Candidate(distance, error, method)
+
+
+def redshift_limit(
+    modulus: np.ndarray,
+    modulus_error: np.ndarray,
+    method: str | pa.Array | pa.ChunkedArray,
+) -> np.ndarray:
+    """The largest redshift that a measured distance of CALIBRATED rank or
+    better (`demoted` by its error) allows, NaN for another distance. It is
+    LIMIT_SIGMA times the error of a redshift at that distance (SIGMA_V and
+    the distance's error) past the distance's own redshift, plus the speed of
+    the CMB dipole, so it holds in either frame."""
+    modulus_error = np.asarray(modulus_error, float)
+    found = measured(modulus, modulus_error, method)
+    relative = np.log(10.0) / 5.0 * np.where(modulus_error > 0, modulus_error, np.nan)
+    rank = demoted(method_ranks(method, found.distance.size), relative)
+    z = cosmology.redshift_of_comoving(found.distance)
+    sigma = np.hypot((1.0 + z) * SIGMA_V / C, cosmology.hubble(z) * found.error / C)
+    limit = z + LIMIT_SIGMA * sigma + CMB_DIPOLE_SPEED / C
+    return np.where(rank <= CALIBRATED, limit, np.nan)
 
 
 def from_redshift(

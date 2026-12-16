@@ -11,12 +11,15 @@ its rows by sky region, then resolves them region by region against the
 registry and the earlier passes, the neighbouring regions included:
 
 1. A catalogue id seen before keeps its object, unless the row's
-   `match_exclude` names that object. Such a row is free.
+   `match_exclude` names that object, or the matcher does not keep the row
+   there (`Matcher.keeps`): a survey spectrum above the redshift that the
+   object's measured distance allows. Such a row is free.
 2. A claim, a catalogue's own cross-match to an id of another catalogue,
    links the row to the object that holds that id. A claim of an object that
    another row of the pass took, or that holds another id of the row's own
-   catalogue, is a conflict. The ingest logs and counts it, and does not
-   apply it. `unreached_claims` gives the rows whose claims linked nothing.
+   catalogue that is no twin of the row, is a conflict. The ingest logs and
+   counts it, and does not apply it. `unreached_claims` gives the rows whose
+   claims linked nothing.
    A row of a source of labels has no id of its own to keep its object by,
    so its claims in the source's own catalogue of an object that another row
    took move to its own object, unless the two rows share a claim of it or
@@ -175,6 +178,8 @@ SHAPE_FIELDS = (
     pa.field("match_z", pa.float32()),
     pa.field("match_axis_ratio", pa.float32()),
     pa.field("match_position_angle", pa.float32()),
+    pa.field("match_z_limit", pa.float32()),
+    pa.field("match_z_limit_rank", pa.float32()),
 )
 MATCH_FIELDS = (
     # The row's own id in its catalogue. Only a row that does not mint can
@@ -206,7 +211,9 @@ MATCH_FIELDS = (
     # source left their rows out.
     pa.field("twins", pa.list_(pa.string())),
     # The heliocentric redshift, and the axis ratio and the position angle
-    # (deg) of the extent, whose semi-major axis is `match_size`.
+    # (deg) of the extent, whose semi-major axis is `match_size`. Then the
+    # largest redshift that the row's measured distance allows, and the rank
+    # of that distance, lower first (`best_limits`).
     *SHAPE_FIELDS,
 )
 REQUIRED = ("catalogue_id", "mint", "match_ra", "match_dec")
@@ -296,6 +303,7 @@ CANDIDATES = pa.schema(
         ("z", pa.float32()),
         ("axis_ratio", pa.float32()),
         ("position_angle", pa.float32()),
+        ("z_limit", pa.float32()),
     ]
 )
 # The staged columns of the redshift, the shape and the extent.
@@ -556,11 +564,29 @@ def _in_ranges(
     return np.repeat(owner, count), values[np.repeat(first, count) + offset]
 
 
-def _with_shapes(candidates: pa.Table, shapes: pa.Table) -> pa.Table:
+def best_limits(
+    keys: np.ndarray, rank: np.ndarray, limit: np.ndarray, order: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The sorted keys that a ranked distance has, and the redshift limit of
+    the best-ranked distance of each: the lowest `rank`, then the lowest
+    `order`. The limit is NaN where that distance allows any redshift. The
+    Redshift merge bounds the redshift by the same distance."""
+    ranked = np.flatnonzero(np.isfinite(rank))
+    best = ranked[np.lexsort((order[ranked], rank[ranked], keys[ranked]))]
+    sorted_keys, first = np.unique(keys[best], return_index=True)
+    return sorted_keys, limit[best][first]
+
+
+def _with_shapes(
+    candidates: pa.Table,
+    shapes: pa.Table,
+    root: Callable[[np.ndarray], np.ndarray],
+) -> pa.Table:
     """The candidates with the redshift, shape and extent of their key. Each
     value comes from the first pass that gives one, and NaN gives nothing.
     The axis ratio and the angle come from one pass, so that the ellipse is
-    of one catalogue."""
+    of one catalogue. The redshift limit is that of the key's object, the
+    `root` of its keys (`best_limits`)."""
     keys = candidates[KEY].to_numpy()
     # Few candidates have a shape: the others are searched once.
     shaped = np.flatnonzero(
@@ -570,19 +596,30 @@ def _with_shapes(candidates: pa.Table, shapes: pa.Table) -> pa.Table:
         pc.is_finite(shapes["axis_ratio"]), pc.is_finite(shapes["position_angle"])
     ).fill_null(False)
     for name in SHAPES.names[2:]:
-        given = shapes.filter(
-            oriented
-            if name in ("axis_ratio", "position_angle")
-            else pc.is_finite(shapes[name]).fill_null(False)
-        )
-        if not given.num_rows:
+        if name == "z_limit_rank":
             continue
-        order = np.argsort(given["pass"].to_numpy(), kind="stable")
-        given_keys = given[KEY].to_numpy()[order]
-        sorted_keys, first = np.unique(given_keys, return_index=True)
-        values = floats(given, name)[order][first]
         found = np.full(keys.size, np.nan)
-        found[shaped] = map_sorted(sorted_keys, values, keys[shaped], np.nan)
+        if name == "z_limit":
+            sorted_keys, values = best_limits(
+                root(shapes[KEY].to_numpy()),
+                floats(shapes, "z_limit_rank"),
+                floats(shapes, name),
+                shapes["pass"].to_numpy(),
+            )
+            if sorted_keys.size:
+                found = map_sorted(sorted_keys, values, root(keys), np.nan)
+        else:
+            given = shapes.filter(
+                oriented
+                if name in ("axis_ratio", "position_angle")
+                else pc.is_finite(shapes[name]).fill_null(False)
+            )
+            order = np.argsort(given["pass"].to_numpy(), kind="stable")
+            sorted_keys, first = np.unique(
+                given[KEY].to_numpy()[order], return_index=True
+            )
+            values = floats(given, name)[order][first]
+            found[shaped] = map_sorted(sorted_keys, values, keys[shaped], np.nan)
         if name == "size":
             own = floats(candidates, name)
             found = np.where(np.isfinite(own), own, found)
@@ -954,6 +991,8 @@ class IngestRun:
         self._cache_rows = 0
         self._run_cache: dict[int, tuple[_Part, pa.Table | None, pa.Table | None]] = {}
         self._run_cache_rows = 0
+        # The ranked distances of the keys of the earlier passes, by region.
+        self._limits: dict[int, pa.Table] = {}
         # The centre regions of the views of the sweep under way that read
         # each region, and the centre at hand: see `_sweep`.
         self._uses: dict[int, list[int]] = {}
@@ -1100,6 +1139,7 @@ class IngestRun:
             self._cache_rows = 0
             self._run_cache.clear()
             self._run_cache_rows = 0
+            self._limits.clear()
         finally:
             if dead := state.counts.get("retired_hits"):
                 logger.warning(
@@ -1523,7 +1563,7 @@ class IngestRun:
         all_candidates = all_candidates.take(np.argsort(fine, kind="stable"))
         all_shapes = pa.concat_tables(shapes)
         if all_shapes.num_rows:
-            all_candidates = _with_shapes(all_candidates, all_shapes)
+            all_candidates = _with_shapes(all_candidates, all_shapes, self._object_root)
         return _View(xids, np.concatenate(dead), all_candidates)
 
     # The objects so far, for a source that reads them before its pass
@@ -1811,7 +1851,7 @@ class IngestRun:
         rows, order = self._match_rows(
             state.number,
             region,
-            ["catalogue_id", "mint", "match_exclude", "claims", "twins"],
+            ["catalogue_id", "mint", "match_exclude", "claims", "twins", "match_z"],
         )
         ids = rows["catalogue_id"].combine_chunks()
         if pc.count(ids).as_py() != pc.count_distinct(ids).as_py():
@@ -1834,6 +1874,10 @@ class IngestRun:
             if excluded.size:
                 state.counts["excluded_links"] += excluded.size
                 keys[excluded] = 0
+            released = self._released(state, region, rows, keys)
+            if released.size:
+                state.counts["released_links"] += released.size
+                keys[released] = 0
         else:
             keys, dead = np.zeros(len(ids), np.int64), np.zeros(len(ids), bool)
         if dead.any():
@@ -1855,6 +1899,50 @@ class IngestRun:
             state, region, [self._xids(source, ids, keys, by_claim, CLAIM)], "0a"
         )
         self._write_keys(state.number, region, keys, order)
+
+    def _released(
+        self, state: PassState, region: int, rows: pa.Table, keys: np.ndarray
+    ) -> np.ndarray:
+        """The rows that their id links to an object that the matcher does
+        not keep them in (`Matcher.keeps`), by the redshift limit of the
+        object (`best_limits`). An object is the root of its keys, so a
+        claim of an earlier pass that joined it to a limited galaxy counts."""
+        matcher = state.source.matcher
+        z = floats(rows, "match_z")
+        at = np.flatnonzero((keys != 0) & np.isfinite(z))
+        if matcher is None or not at.size:
+            return np.zeros(0, np.int64)
+        limits = pa.concat_tables(
+            [self._region_limits(state, near) for near in self._hood(region)]
+        )
+        if not limits.num_rows:
+            return np.zeros(0, np.int64)
+        sorted_keys, values = best_limits(
+            self._object_root(limits[KEY].to_numpy()),
+            floats(limits, "z_limit_rank"),
+            floats(limits, "z_limit"),
+            limits["pass"].to_numpy(),
+        )
+        limit = map_sorted(sorted_keys, values, self._object_root(keys[at]), np.nan)
+        return at[~matcher.keeps(z[at], limit)]
+
+    def _region_limits(self, state: PassState, region: int) -> pa.Table:
+        """The keys of a region that the earlier passes give a ranked
+        distance, with the pass, the redshift limit and the rank."""
+        if region not in self._limits:
+            paths = [
+                path
+                for p in self.passes[: state.number]
+                if (
+                    path := region_file(self._pass_dir(p.number) / SHAPE_DIR, region)
+                ).exists()
+            ]
+            shapes = read_parquet(
+                paths, SHAPES, [KEY, "pass", "z_limit", "z_limit_rank"]
+            )
+            given = pc.is_finite(shapes["z_limit_rank"]).fill_null(False)
+            self._limits[region] = shapes.filter(given)
+        return self._limits[region]
 
     def _resolve(self, state: PassState, region: int) -> None:
         """Link the other rows of a region by link and by position, and make
@@ -1981,10 +2069,18 @@ class IngestRun:
         # No old link of a source that is not permanent holds.
         holders: set[int] = set()
         outranked: dict[int, str] = {}
+        # (row, key) of the objects that the row's twins hold: `_twins` joins
+        # them, so a claim of one is no conflict.
+        twin_held: set[tuple[int, int]] = set()
         if view is not None:
             targets = np.unique(hit[hit != 0])
             near = view.with_keys(targets)
             holders = set(targets[near.holds([own], targets)].tolist())
+            twins = rows["twins"].combine_chunks()
+            if pc.sum(pc.list_value_length(twins)).as_py():
+                twin_hit, _ = view.lookup(*own, pc.list_flatten(twins))
+                twin_rows = pc.list_parent_indices(twins).to_numpy()
+                twin_held = set(zip(twin_rows.tolist(), twin_hit.tolist()))
             if source.supersedes:
                 outranked = self._outranked(state, near, parent, hit, claim_texts, keys)
         starts = np.flatnonzero(np.r_[True, parent[1:] != parent[:-1]])
@@ -2052,6 +2148,8 @@ class IngestRun:
                         f"{name} claims {texts[c]} → {target}, which"
                         f" {taker(c)} took in this pass",
                     )
+                elif (at, target) in twin_held:
+                    continue
                 elif target in holders:
                     self._conflict(
                         source,
@@ -2190,7 +2288,8 @@ class IngestRun:
         for c in np.flatnonzero(hit).tolist():
             at, target = int(parent[c]), int(hit[c])
             row_key = int(keys[at])
-            if target == row_key:
+            # Two twins of the row on one object join it once.
+            if target == row_key or here.get(target) == at:
                 continue
             name = _row_name(source, row_ids[at])
             twin = f"{source.catalogue}/{source.release}/{names[c]}"
@@ -2671,6 +2770,8 @@ class IngestRun:
             key_kind=candidates["kind"].combine_chunks().take(pair_cand),
             row_z=floats(sub, "match_z")[pair_row],
             key_z=floats(candidates, "z")[pair_cand],
+            row_z_limit=floats(sub, "match_z_limit")[pair_row],
+            key_z_limit=floats(candidates, "z_limit")[pair_cand],
             key_axis_ratio=floats(candidates, "axis_ratio")[pair_cand],
             key_position_angle=floats(candidates, "position_angle")[pair_cand],
             bearing=sky.position_angle(

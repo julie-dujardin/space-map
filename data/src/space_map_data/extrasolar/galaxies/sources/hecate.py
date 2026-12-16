@@ -28,6 +28,15 @@ behind a star, whose redshift is the star's. SDSS also classes some Virgo
 dwarfs as stars. The 214 rows that SIMBAD types as galaxies mint without the
 redshift, and match within TWIN_RADIUS; the others mint nothing.
 
+HECATE cites no source of a velocity. A velocity is SDSS's when another
+DR17 spectrum (`sdss.Dr17.others`) or a redshift that NED-LVS cites from an
+SDSS release (`cited`) gives it on the row's centre. It then gives way to
+the DR17 galaxy spectrum there when the two differ (`sdss.Dr17`), as
+NED-LVS's does, after the star rule: 69 of the 133 rows whose velocity
+differs from that spectrum's. Many of the 69 are a repeat spectrum of a
+failed fit (σ = 850 km/s). With no twins, a row keeps its velocity when
+another row within `sdss.SUPERSEDE_RADIUS` has the spectrum's.
+
 A row whose ellipse flag is 2 has no minor axis and no position angle (the
 catalogue sets them to the major axis and 0), so it gives neither.
 
@@ -65,7 +74,13 @@ from space_map_data.extrasolar.galaxies.idents import GALAXY_FAMILIES, PGC, Iden
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.lvg import HUBBLE_TYPES
 from space_map_data.extrasolar.galaxies.sources.places import Places, Positions
-from space_map_data.extrasolar.galaxies.sources.sdss import Spectra, no_spectra
+from space_map_data.extrasolar.galaxies.sources.sdss import (
+    Dr17,
+    Limits,
+    Spectra,
+    no_dr17,
+    no_spectra,
+)
 from space_map_data.extrasolar.galaxies.tree import HELIOCENTRIC, Parents
 from space_map_data.extrasolar.match import GALAXY_KIND
 from space_map_data.extrasolar.tables import CROSS_ID, HECATE, REDSHIFT_TABLE
@@ -151,8 +166,11 @@ class Hecate:
     source: Source = SOURCE
     families: frozenset[str] = GALAXY_FAMILIES
     places: Places = field(default_factory=Places)
-    # The SDSS spectra of stars.
-    stars: Callable[[], Spectra] = no_spectra
+    dr17: Callable[[], Dr17] = no_dr17
+    # The limits that the other catalogues give, which `prepare` sets.
+    limits: Limits = field(default_factory=Limits)
+    # The redshifts that NED-LVS cites from an SDSS release.
+    cited: Callable[[], Spectra] = no_spectra
     _pgc: list[int] = field(default_factory=list)
     _names: list[list[str]] = field(default_factory=list)
     _numbers: dict[str, np.ndarray] = field(default_factory=dict)
@@ -277,9 +295,18 @@ class Hecate:
         wrong = self.places.misplaced(
             NAME, np.array(self._pgc), n["ra"], n["dec"], 60 * n["major"], idents
         )
+        dr17 = self.dr17()
         kept = staged.filter(pa.array(~wrong))
-        star_z = self.stars().share_velocity(kept)
-        return [rows.finish(self.source, kept, idents, star_z=star_z)]
+        star_z = dr17.stars.share_velocity(kept)
+        table = rows.finish(self.source, kept, idents, star_z=star_z)
+        return [
+            dr17.supersede(
+                table,
+                np.zeros(table.num_rows, bool),
+                self.cited(),
+                limit=self.limits.of(table, *idents.galaxy_keys(table)),
+            )
+        ]
 
     def parents(self) -> list[Parents]:
         return []
