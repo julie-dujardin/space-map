@@ -269,10 +269,12 @@
 	let hostSystem = $state.raw<PlanetSystem | null>(null);
 	let planetCount = $derived(node ? nodePlanetCount(system, hostSystem, node.id) : 0);
 	let exportMeta = $state.raw<ExtrasolarMetadata | null>(null);
+	let exportMetaFailed = $state(false);
 	// A galaxy's central black hole has a section of its own, and its X-ray
 	// sources a list apart from its other members. Until the export's tables
 	// tell which members can be either, and the records of those that can be
-	// an X-ray source load, they wait.
+	// an X-ray source load, they wait. A load that fails lists them all as
+	// members.
 	let centralHole = $derived(isGalaxyPage && exportMeta ? centralHoleId(listed, exportMeta) : null);
 	let xRayWaiting = $derived(
 		isGalaxyPage && exportMeta ? xRayCandidates(listed, exportMeta) : new Set<number>()
@@ -287,7 +289,10 @@
 			(found) => {
 				if (current) xRaySources = found;
 			},
-			(e: unknown) => console.warn('[galaxy] no X-ray sources:', e)
+			(e: unknown) => {
+				console.warn('[galaxy] no X-ray sources:', e);
+				if (current) xRaySources = [];
+			}
 		);
 		return () => {
 			current = false;
@@ -298,7 +303,7 @@
 		return !!xRaySources?.some((id) => tableOf(id) === table);
 	});
 	let placeMembers = $derived.by(() => {
-		if (isGalaxyPage && !exportMeta) return [];
+		if (isGalaxyPage && !exportMeta && !exportMetaFailed) return [];
 		const xRay = xRaySources ? new Set(xRaySources) : xRayWaiting;
 		return listed.filter((id) => id !== centralHole && !xRay.has(id));
 	});
@@ -415,13 +420,17 @@
 	$effect(() => {
 		const wanted = [!!planet, cat.planets, isGalaxyPage, isNebulaPage].some(Boolean);
 		exportMeta = null;
+		exportMetaFailed = false;
 		if (!wanted) return;
 		let current = true;
 		untrack(fetchExtrasolarMetadata).then(
 			(meta) => {
 				if (current) exportMeta = meta;
 			},
-			(e: unknown) => console.warn('[extrasolar] no export metadata:', e)
+			(e: unknown) => {
+				console.warn('[extrasolar] no export metadata:', e);
+				if (current) exportMetaFailed = true;
+			}
 		);
 		return () => {
 			current = false;
