@@ -30,7 +30,10 @@ from space_map_data.export.ephemeris import (
 from space_map_data.export.groups import run_groups_tier
 from space_map_data.export.images import prune_image_bundles
 from space_map_data.export.in_place import content_token, refresh_versions
-from space_map_data.export.labels import write_global_labels
+from space_map_data.export.labels import (
+    write_extrasolar_labels,
+    write_global_labels,
+)
 from space_map_data.export.localization import write_messages
 from space_map_data.export.manual import inject_manual_objects
 from space_map_data.export.names import SYSTEM_PRIMARIES, Names, ObjectNames
@@ -1404,7 +1407,7 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
         # Before the pointing config below, which addresses objects by id and
         # would report these as missing if they had not arrived yet.
         inject_manual_objects(agg.all_objects, wikidata_entities)
-        inject_star_objects(
+        extrasolar_names = inject_star_objects(
             agg.all_objects,
             wikidata_entities,
             star_objects,
@@ -1447,6 +1450,7 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
             rendered_ids,
             moon_hosts,
         )
+        write_extrasolar_labels(out_dir, extrasolar_names)
         # Nothing below reads the object data, the feature details or the
         # rendered ids.
         agg.all_objects = ChunkObjectData()

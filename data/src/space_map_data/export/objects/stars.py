@@ -54,6 +54,7 @@ from space_map_data.constants.stars.relations import RELATION_TABLES
 from space_map_data.export.extrasolar.planets import hidden_stars, read_planets
 from space_map_data.export.images import collect_star_images
 from space_map_data.export.in_place import refresh_versions
+from space_map_data.export.labels import write_extrasolar_labels
 from space_map_data.export.names import (
     CataloguePlanet,
     Names,
@@ -233,6 +234,17 @@ class _Page(NamedTuple):
 
     obj_id: str
     names: Names
+
+
+class StarEntries(NamedTuple):
+    """The object entries of the stars and the planets."""
+
+    global_data: dict[str, dict]
+    # By language, then by entry id.
+    localized: dict[str, dict[str, dict]]
+    # The names of the stars, star systems, galaxies, clusters, groups and
+    # nebulae by entry id. Planets are not in it.
+    names: dict[str, Names]
 
 
 class _Read(NamedTuple):
@@ -777,10 +789,10 @@ def star_entries(
     planets: Sequence[PlanetObject] = (),
     homes: Mapping[str, dict] | None = None,
     textures: TextureLayers | None = None,
-) -> tuple[dict[str, dict], dict[str, dict[str, dict]]]:
-    """The global entries and the localized ones by language, of the stars
-    and the planets. `homes` gives the page of a constellation that a star
-    lies in, by group slug, and `textures` the maps of the planets."""
+) -> StarEntries:
+    """The entries of the stars and the planets. `homes` gives the page of a
+    constellation that a star lies in, by group slug, and `textures` the maps
+    of the planets."""
     # References to an object with an entry link to its page, so every page is
     # known before the first entry. A star's page takes the references to an
     # item that a star and a planet both hold.
@@ -900,7 +912,11 @@ def star_entries(
         _log_entries(
             "Planet", [planet.obj_id for planet in planets], global_data, localized
         )
-    return global_data, localized
+    return StarEntries(
+        global_data,
+        localized,
+        {obj_id: page.names for obj_id, page in star_pages.items()},
+    )
 
 
 def inject_star_objects(
@@ -909,18 +925,17 @@ def inject_star_objects(
     stars: Sequence[StarObject],
     planets: Sequence[PlanetObject],
     textures: TextureLayers,
-) -> None:
+) -> dict[str, Names]:
     """Fold the entries of ``stars`` and ``planets`` into the object-bundle
-    accumulators."""
+    accumulators. Returns the names of the stars by entry id."""
     # The group export imports this module.
     from space_map_data.export.groups.sky_pages import home_figures
 
-    global_data, localized = star_entries(
-        stars, entities, planets, home_figures(), textures
-    )
-    data.global_data.update(global_data)
-    for lang, entries in localized.items():
+    found = star_entries(stars, entities, planets, home_figures(), textures)
+    data.global_data.update(found.global_data)
+    for lang, entries in found.localized.items():
         data.localized_data[lang].update(entries)
+    return found.names
 
 
 def replace_bundle_entries(
@@ -953,24 +968,28 @@ def export_star_objects_only(
     out_dir: Path = EXPORT_DIR / "v1", extrasolar_dir: Path = TILES_DIR
 ) -> None:
     """`space-map-export --only star-objects`: the star and planet entries of
-    the object bundles, in place. The other entries and the bucket counts
-    stay. As in a full export, only a planet that ``extrasolar_dir`` serves
-    has an entry."""
+    the object bundles and the extrasolar labels, in place. The other entries
+    and the bucket counts stay. As in a full export, only a planet that
+    ``extrasolar_dir`` serves has an entry."""
     # The sitemap imports this module.
     from space_map_data.export.groups.sky_pages import home_figures
     from space_map_data.export.sitemap import available_planet_pages
 
     stars, planets = read_extrasolar_objects()
     planets = available_planet_pages(extrasolar_dir).served(planets)
-    global_data, localized = star_entries(
+    found = star_entries(
         stars,
         WikidataEntityCache(),
         planets,
         home_figures(extrasolar_dir),
         TextureLayers.load(out_dir),
     )
+    write_extrasolar_labels(out_dir, found.names)
     counts = orjson.loads((out_dir / "metadata.json").read_bytes())["object_bundles"]
-    tiers: Mapping[str, Mapping[str, dict]] = {"global": global_data, **localized}
+    tiers: Mapping[str, Mapping[str, dict]] = {
+        "global": found.global_data,
+        **found.localized,
+    }
     changed: dict[str, int] = defaultdict(int)
     for tier, entries in tiers.items():
         directory = out_dir / "objects" / ("__global__" if tier == "global" else tier)

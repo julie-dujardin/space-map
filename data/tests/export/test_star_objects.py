@@ -197,7 +197,7 @@ class TestStarEntries:
         return found
 
     def test_global(self, entries):
-        global_data, _ = entries
+        global_data = entries.global_data
         assert global_data["x-22137869"] == {
             "id": "x-22137869",
             "type": "star",
@@ -228,7 +228,7 @@ class TestStarEntries:
         assert set(global_data) == {"x-22137869", "x-5", "x-6", "x-7", "x-9"}
 
     def test_localized(self, entries):
-        _, localized = entries
+        localized = entries.localized
         hamal = {"name": "Hamal", "primary_id": "5", "primary_type": "x"}
         assert localized["en"]["x-22137869"] == {
             "description": "brightest star in the night sky",
@@ -277,7 +277,7 @@ class TestStarEntries:
         assert not any("x-7" in entries for entries in localized.values())
 
     def test_a_label_that_the_iau_name_replaces_is_an_alias(self, entries):
-        _, localized = entries
+        localized = entries.localized
         # First, and with the Wikidata aliases once in any case, without the
         # page's name.
         assert localized["pl"]["x-22137869"]["aliases"] == ["Syriusz", "Psia Gwiazda"]
@@ -381,14 +381,14 @@ class TestGalaxyEntries:
         return star_entries([self.MILKY_WAY], entities)
 
     def test_global(self, entries):
-        entry = entries[0]["x-9"]
+        entry = entries.global_data["x-9"]
         assert (entry["type"], entry["name"]) == ("galaxy", "Milky Way")
         assert entry["cross_refs"] == {"wikidata_qid": "Q321"}
         assert entry["sitelinks_count"] == 211
         assert entry["images"] == [{"file": "Milky Way.jpg"}]
 
     def test_it_is_localized_as_a_star_is(self, entries):
-        localized = entries[1]
+        localized = entries.localized
         assert localized["fr"]["x-9"]["name"] == "Voie lactée"
         assert "name" not in localized["en"]["x-9"]
         assert has_description(localized["en"]["x-9"])
@@ -405,13 +405,13 @@ class TestGalaxyEntries:
         item = entity({"en": "Milky Way"}, claims=claims)
         other = StarObject(8, "Other", "Q5", object_type="galaxy", galaxy="other")
         entities = fake_entities({"Q321": item, "Q5": item}, referenced)
-        _, localized = star_entries([self.MILKY_WAY, other], entities)
+        localized = star_entries([self.MILKY_WAY, other], entities).localized
         assert localized["en"]["x-9"] == {"part_of": [{"name": "Local Group"}]}
         assert "iau_constellation" in localized["en"]["x-8"]
 
     def test_references_by_column_group(self, entries):
         works = galaxy_literature.REFERENCES
-        references = entries[0]["x-9"]["references"]
+        references = entries.global_data["x-9"]["references"]
         assert list(references) == [
             "position",
             "distance",
@@ -429,7 +429,7 @@ class TestGalaxyEntries:
         ]
 
     def test_facts(self, entries):
-        facts = entries[0]["x-9"]["facts"]
+        facts = entries.global_data["x-9"]["facts"]
         assert set(facts) <= set(galaxy_literature.FACTS)
         works = galaxy_literature.REFERENCES
         assert facts["half_light_radius"] == {
@@ -452,7 +452,7 @@ class TestGalaxyEntries:
     def test_an_estimate_says_so_and_cites_its_inputs(self, entries):
         works = galaxy_literature.REFERENCES
         # A range: the inputs do not support one number.
-        assert entries[0]["x-9"]["facts"]["star_count"] == {
+        assert entries.global_data["x-9"]["facts"]["star_count"] == {
             "lower": 1e11,
             "upper": 2e11,
             "estimate": True,
@@ -461,13 +461,13 @@ class TestGalaxyEntries:
                 works["chabrier_2003"]._asdict(),
             ],
         }
-        planets = entries[0]["x-9"]["facts"]["planet_count"]
+        planets = entries.global_data["x-9"]["facts"]["planet_count"]
         assert (planets["lower"], planets["upper"]) == (8e10, 5e11)
         assert "value" not in planets
-        period = entries[0]["x-9"]["facts"]["orbital_period"]
+        period = entries.global_data["x-9"]["facts"]["orbital_period"]
         assert (period["value"], period["estimate"]) == (212.0, True)
         assert period["references"] == [works["reid_2019"]._asdict()]
-        assert "estimate" not in entries[0]["x-9"]["facts"]["planets_per_star"]
+        assert "estimate" not in entries.global_data["x-9"]["facts"]["planets_per_star"]
 
     def test_a_catalogued_galaxy_cites_the_values_that_the_list_adds(self):
         m31 = StarObject(
@@ -582,7 +582,7 @@ class TestPlanetEntries:
         )
 
     def test_global(self, entries):
-        global_data, _ = entries
+        global_data = entries.global_data
         assert global_data["x-9-b-1"] == {
             "id": "x-9-b-1",
             "type": "exoplanet",
@@ -593,8 +593,12 @@ class TestPlanetEntries:
         }
         assert set(global_data) == {"x-9", "x-4", "x-9-b-1", "x-4-b-2"}
 
+    def test_the_names_leave_out_the_planets(self, entries):
+        assert set(entries.names) == {"x-9", "x-4"}
+        assert entries.names["x-4"].get("ar") == "كبلر-34"
+
     def test_localized(self, entries):
-        _, localized = entries
+        localized = entries.localized
         assert localized["en"]["x-9-b-1"] == {
             "description": "exoplanet orbiting 51 Pegasi",
             # Without SIMBAD's prefixes, each once.
@@ -604,14 +608,14 @@ class TestPlanetEntries:
         }
 
     def test_an_iau_name_stays_in_every_language(self, entries):
-        _, localized = entries
+        localized = entries.localized
         assert "name" not in localized["ja"]["x-9-b-1"]
         assert "name" not in localized["ru"]["x-9-b-1"]
 
     def test_a_planet_takes_its_hosts_name_and_its_letter(self, entries):
         """A language has a name where it differs from the global one, which
         is the `name` of the planet's system file record."""
-        global_data, localized = entries
+        global_data, localized, _ = entries
         assert global_data["x-4-b-2"]["name"] == "Kepler-34 AB b"
         assert "x-4-b-2" not in localized["en"]
         assert localized["ar"]["x-4-b-2"]["name"] == "كبلر-34 b"
@@ -619,13 +623,13 @@ class TestPlanetEntries:
         assert "name" not in localized["ja"]["x-4-b-2"]
 
     def test_the_catalogue_name_is_an_alias_of_another_name(self, entries):
-        _, localized = entries
+        localized = entries.localized
         assert localized["ar"]["x-4-b-2"]["aliases"] == ["Kepler-34 b"]
         # The same designation, with the pair's letters.
         assert "x-4-b-2" not in localized["en"]
 
     def test_a_nickname_is_an_alias(self, entries):
-        _, localized = entries
+        localized = entries.localized
         assert localized["ru"]["x-4-b-2"]["aliases"] == ["Осирис"]
         assert localized["ja"]["x-4-b-2"]["aliases"] == ["ケプラー34b"]
         # A name of the star in a script that has no designation key; the
@@ -636,13 +640,13 @@ class TestPlanetEntries:
         }
 
     def test_an_iau_named_planet_keeps_its_other_labels_as_aliases(self, entries):
-        _, localized = entries
+        localized = entries.localized
         assert localized["ja"]["x-9-b-1"]["aliases"] == ["ペガスス座51番星b"]
         # Without Wikidata's qualifier.
         assert localized["fr"]["x-9-b-1"]["aliases"] == ["Bellérophon"]
 
     def test_a_label_that_is_its_name_spelled_another_way_is_no_alias(self, entries):
-        _, localized = entries
+        localized = entries.localized
         # Gliese numbers go by GJ too, and a label can name the star.
         for lang in ("de", "es", "fr", "pt"):
             assert "x-4-b-2" not in localized[lang]
@@ -979,6 +983,11 @@ class TestOnlyStarObjects:
         )
         assert bundle(out / "objects" / "ru" / "0.json.gz") == {"x-7": {"name": "Вега"}}
         assert bundle(out / "objects" / "en" / "0.json.gz") == {}
+        labels = out / "labels" / "x"
+        assert [path.name for path in labels.iterdir()] == ["ru.gz"]
+        assert (
+            gzip.decompress((labels / "ru.gz").read_bytes()) == "x-7\x1fВега".encode()
+        )
         assert (
             orjson.loads((out / "metadata.json").read_bytes())["versions"]["objects"]
             != "old"

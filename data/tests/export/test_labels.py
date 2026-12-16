@@ -1,9 +1,10 @@
-"""Tests for space_map_data.export.labels.write_global_labels."""
+"""Tests for space_map_data.export.labels."""
 
 import gzip
 
 from space_map_data.constants.providers import LANGUAGES
-from space_map_data.export.labels import write_global_labels
+from space_map_data.export.labels import write_extrasolar_labels, write_global_labels
+from space_map_data.export.names import Names
 from space_map_data.export.objects.writer import ChunkObjectData
 from space_map_data.models.object import ObjectType
 
@@ -330,3 +331,38 @@ class TestWriteGlobalLabels:
         )
 
         assert isinstance(all_objs.global_data._data["spkid-20012345"], bytes)
+
+
+NAMED = {
+    "x-9": Names("Sirius", {"fr": "Sirius", "ja": "シリウス"}),
+    "x-10": Names("Milky Way", {"fr": "Voie lactée", "ja": "天の川銀河"}),
+    "x-11": Names("HD 7"),
+}
+
+
+class TestWriteExtrasolarLabels:
+    """The names of the extrasolar objects that differ from the global ones."""
+
+    def test_only_names_that_differ(self, tmp_path):
+        write_extrasolar_labels(tmp_path, NAMED)
+        out = tmp_path / "labels" / "x"
+        assert gzip.decompress((out / "ja.gz").read_bytes()).decode() == (
+            "x-10\x1f天の川銀河\nx-9\x1fシリウス"
+        )
+        assert gzip.decompress((out / "fr.gz").read_bytes()) == (
+            "x-10\x1fVoie lactée".encode()
+        )
+
+    def test_a_language_with_none_has_no_file(self, tmp_path):
+        out = tmp_path / "labels" / "x"
+        out.mkdir(parents=True)
+        (out / "en.gz").write_bytes(b"stale")
+        write_extrasolar_labels(tmp_path, NAMED)
+        assert sorted(path.name for path in out.iterdir()) == ["fr.gz", "ja.gz"]
+
+    def test_bytes_are_deterministic(self, tmp_path):
+        write_extrasolar_labels(tmp_path / "a", NAMED)
+        write_extrasolar_labels(tmp_path / "b", dict(reversed(NAMED.items())))
+        assert (tmp_path / "a" / "labels" / "x" / "ja.gz").read_bytes() == (
+            tmp_path / "b" / "labels" / "x" / "ja.gz"
+        ).read_bytes()

@@ -1218,7 +1218,8 @@ The global entry holds:
 The localized entry holds `name` where the name in that language (see
 "Names") differs from the global `name`, which is also the `name` of the
 Metadata row of a star and of the system file record of a planet: the app
-falls back to it. It holds `description` and `wikipedia` from
+falls back to it. `labels/x/{lang}.gz` ([labels.md](labels.md)) holds these
+names of the stars, galaxies and the other objects that are not planets. It holds `description` and `wikipedia` from
 Wikidata, and `aliases`: the names that the page's name replaces (see
 "Names"), a planet's label in that language that is not one of its names or
 designations nor a name of its star (a nickname, "Osiris"), then the

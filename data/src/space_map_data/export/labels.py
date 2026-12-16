@@ -11,16 +11,21 @@ It is empty for an object whose only name is its id. The only flag is ``m``
 for *minor* (collapsed halo, expands on hover), set for moons with no IAU
 name and for probes outside the curated flagship list. The frontend fetches
 one file at app start and uses its keys as the authoritative promoted set.
+
+``/v1/labels/x/{lang}.gz`` holds the names of the extrasolar objects in the
+language that differ from their global names (`write_extrasolar_labels`).
 """
 
 import gzip
 import logging
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
 from space_map_data.constants.promoted import PROMOTED_EXTRA_IDS, PROMOTED_TYPES
 from space_map_data.constants.providers import LANGUAGES
+from space_map_data.export.names import Names, by_language
 from space_map_data.export.objects.writer import ChunkObjectData
+from space_map_data.export.sidecar_io import write_atomic
 from space_map_data.models.object import ObjectType
 from space_map_data.utils.designations import is_iau_named
 
@@ -164,3 +169,27 @@ def write_global_labels(
             minor,
             out_file,
         )
+
+
+def write_extrasolar_labels(out_dir: Path, named: Mapping[str, Names]) -> None:
+    """Write ``/v1/labels/x/{lang}.gz`` from the names of the extrasolar
+    objects by entry id.
+
+    Each file has one ``{id}\\x1f{name}`` line for each object whose name in
+    the language differs from its global name. A language with no such name
+    has no file.
+    """
+    labels_dir = out_dir / "labels" / "x"
+    found = by_language(named)
+    for lang in LANGUAGES:
+        out_file = labels_dir / f"{lang}.gz"
+        names = found.get(lang)
+        if not names:
+            out_file.unlink(missing_ok=True)
+            continue
+        lines = (f"{obj_id}{_US}{name}" for obj_id, name in sorted(names.items()))
+        write_atomic(out_file, gzip.compress("\n".join(lines).encode(), mtime=0))
+    logger.info(
+        "Extrasolar names that differ from the global ones: %s",
+        ", ".join(f"{lang}={len(names)}" for lang, names in found.items()) or "none",
+    )

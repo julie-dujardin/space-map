@@ -24,6 +24,7 @@ v1/
   seo/sitemap-<n>.xml                             (not gzipped) notable-object, group and planet URLs for search engines
   seo/pages.json.gz                               SSR meta inputs of each sitemap page, for the site's build
   labels/{lang}.gz                                pre-interaction labels for the promoted set (one per language)
+  labels/x/{lang}.gz                              names of the extrasolar objects that differ from their global names
   position/
     {zone}/[{zoom}/]{part}.bin.gz                 static parted        — small_bodies/{class} (zoomed), small_body_moons (zoomed), Earth-orbit spacecraft
     {zone}/[{zoom}/]{label}/{part}.bin.gz         time-chunked + parted — earth (date label, flat), moons (chunk-idx label, flat)
@@ -87,14 +88,14 @@ v1/
 | [probes.md](probes.md) | Probes payload (format 2): per-probe sub-chunks (Kepler-pure / Kepler-drift / Chebyshev / uncoverable), fit centres, probe-id stability. |
 | [probe-attitude.md](probe-attitude.md) | Probe orientation streams: `ATTI` binary format and the `attitude` manifest key. |
 | [object-ids.md](object-ids.md) | How consumers rebuild full Object IDs (`naif-399`, `spkid-…`, `probe-…`) from the binary id-type bytes. |
-| [labels.md](labels.md) | `labels/{lang}.gz` pre-interaction promoted-set labels. |
+| [labels.md](labels.md) | `labels/{lang}.gz` pre-interaction promoted-set labels; `labels/x/{lang}.gz` names of the extrasolar objects by language. |
 | [objects.md](objects.md) | Object detail bundles: global + localized hash-bucketed JSON schemas. |
 | [groups.md](groups.md) | Group (`/g/<slug>`) detail bundles, the index, orbit-sample scatter sets, and the membership index. |
 | [nomenclature.md](nomenclature.md) | IAU surface-feature markers (eager) + feature detail bundles (lazy). |
 | [images.md](images.md) | Per-image thumbnail bundles, size variants, and image metadata. |
 | [textures.md](textures.md) | Surface/cloud/specular/skybox textures, tiers, and metadata. |
 | [tiles.md](tiles.md) | Surface tile pyramids of all layers: grid, colour and height tiles, sources, descriptor. |
-| [extrasolar.md](extrasolar.md) | Objects outside the solar system, published apart under `v1/x/`: the container, record tiles and split tables, the star systems, the stars' interiors, the galaxies, star clusters and groups, the render trees of the Milky Way and of the galaxies, the sky cultures, the planets and their systems, tokens, the lookup of an ID. |
+| [extrasolar.md](extrasolar.md) | Objects outside the solar system, published apart under `v1/x/`: the container, record tiles and split tables, the star systems, the stars' interiors, the galaxies, star clusters and groups, the render trees of the Milky Way and of the galaxies and their name trees, the sky cultures, the planets and their systems, tokens, the lookup of an ID. |
 | [dust.md](dust.md) | The 3D dust nest, published apart under `v1/dust/`: the levels, the frame, the R8 encoding and the layers. |
 | [glow.md](glow.md) | The catalogue light grid, the model light and the emission, published apart under `v1/glow/`: the Sun-centred grid, the two RGBA16F textures, how to read a cut, the model's two R16F boxes, H-alpha near the Sun, the J of scattered light and the far H II regions. |
 | [rings.md](rings.md) | Ring radial-profile channels and metadata. |

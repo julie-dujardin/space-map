@@ -26,3 +26,19 @@ Localized detail bundles for clicked objects are still fetched on demand (see
 frontend skips the fetch entirely (avoiding a 404 round-trip for objects with
 no Wikidata at all). There is no English-fallback tier: if the user's locale
 has no localized bundle for an object, no localized data is shown.
+
+## Extrasolar names (`labels/x/{lang}.gz`)
+
+The names in a language of the extrasolar objects with an entry
+([objects.md](objects.md), "Extrasolar objects"): stars, star systems,
+galaxies, star clusters, groups of galaxies and nebulae. A planet
+(`x-<host>-b-<n>`) has no line. The global name of an object is the `name` of
+its Metadata row ([extrasolar.md](extrasolar.md)), which the record tiles
+carry. These files hold the names that differ from it.
+
+Format: gzipped UTF-8, one `x-<id>\x1f{name}` line per object, sorted by id,
+with no flags field. The name is the one of the object's page in the language
+(`export/names.py`, "Names" in [objects.md](objects.md)), as the `name` of its
+localized entry. An object whose name in the language is its global name has
+no line. A language with no such name has no file, and a client reads a
+missing file as no names of its own (English has none).
