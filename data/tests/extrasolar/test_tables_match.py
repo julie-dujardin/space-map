@@ -5,15 +5,31 @@ import pytest
 from space_map_data.extrasolar.ids import encode
 from space_map_data.extrasolar.match import Pairs, PositionMatcher, assign
 from space_map_data.extrasolar.tables import (
+    BAUMGARDT,
+    BICA_2020,
+    COSMICFLOWS_4,
+    EXTENDED,
     GALAXY_GROUP,
+    HECATE,
+    HUNT_REFFERT_CLUSTERS,
+    LVG,
     METADATA,
+    MOCADB,
+    NED_LVS,
     POINT_SOURCE,
     POPULATION,
     REDSHIFT,
+    SHEN_2025,
     TABLES,
+    UCC,
+    WISE_HII,
+    WRIGHT,
     ColumnGroup,
+    Ranking,
     TableDef,
     merge_by_source_order,
+    method_rank,
+    source_rank,
 )
 from tests.extrasolar.conftest import POINT
 
@@ -93,7 +109,7 @@ class TestMerge:
         with pytest.raises(ValueError):
             TableDef(2, "twice", (group, ColumnGroup("b", group.columns, ("s",))))
 
-    def test_the_smallest_error_wins_before_the_source_order(self):
+    def test_the_smallest_best_by_wins_before_the_source_order(self):
         group = ColumnGroup(
             "d",
             (pa.field("d", pa.float32()), pa.field("d_error", pa.float32())),
@@ -114,6 +130,242 @@ class TestMerge:
         # A tie goes to the source order, and a value with no error ranks last.
         assert merged["d_source"].to_pylist() == ["second", "third"]
         assert merged["d"].to_pylist() == [11.0, 22.0]
+
+    def test_a_ranking_takes_the_rank_then_the_relative_error(self):
+        group = ColumnGroup(
+            "d",
+            (
+                pa.field("d", pa.float32()),
+                pa.field("d_error", pa.float32()),
+                pa.field("method", pa.string()),
+            ),
+            ("first", "second", "third"),
+            ranking=Ranking(method_rank("method"), "d_error", "d"),
+        )
+        table = TableDef(5, "t", (group,))
+        a, b, c, d = (encode(0, 5, i) for i in range(1, 5))
+        rows = pa.table(
+            {
+                "id": [a, a, b, b, c, c, d, d],
+                "source": ["first", "second"] * 2
+                + ["first", "third"]
+                + ["first", "second"],
+                "d": pa.array([10, 11, 10, 40, 10, 12, 10, 12], pa.float32()),
+                "d_error": pa.array([0.1, 2, 1, 2, 1, None, 1, 4], pa.float32()),
+                "method": ["tully-fisher", "trgb", "tully-fisher", "fundamental-plane"]
+                + ["sn-ia", "cepheid", "sn-ia", "trgb"],
+            }
+        )
+        merged = merge_by_source_order(table, rows)
+        # A: TRGB outranks Tully-Fisher. B: 2 of 40 beats 1 of 10. C: a
+        # Cepheid with no error and D: a TRGB at 33% rank BROAD.
+        assert merged["d_source"].to_pylist() == ["second", "second", "first", "first"]
+
+    def test_a_modulus_error_past_a_quarter_of_the_distance_is_weak(self):
+        # NGC 6684: the LVG's TRGB at ±1.50 mag, Cosmicflows-4's SBF at ±0.24.
+        merged = _ranked(
+            REDSHIFT,
+            "measured_distance",
+            {
+                "id": [1, 1, 2, 2],
+                "source": [LVG, COSMICFLOWS_4] * 2,
+                "distance_modulus": [30.05, 30.69, 30.05, 30.69],
+                "distance_modulus_error": [1.5, 0.24, 0.5, 0.1],
+                "measured_distance_method": ["trgb", "sbf"] * 2,
+            },
+        )
+        # 0.5 mag is 23%.
+        assert merged["measured_distance_source"].to_pylist() == [COSMICFLOWS_4, LVG]
+
+    def test_a_mocadb_model_distance_ranks_as_having_no_error(self):
+        merged = _ranked(
+            POPULATION,
+            "distance",
+            {
+                "id": [1, 1, 2, 2, 3, 3, 3, 4, 4],
+                "source": [HUNT_REFFERT_CLUSTERS, MOCADB] * 2
+                + [HUNT_REFFERT_CLUSTERS, MOCADB, BAUMGARDT]
+                + [HUNT_REFFERT_CLUSTERS, MOCADB],
+                "distance": [2000, 1900, 30000, 2000, 32568, 1521, 94840, 178000, 2804],
+                "distance_error": [100, 152, 15000, 160, 52961, 122, 3230, 514000, 224],
+                "distance_method": ["parallax", "kinematic-model"] * 3
+                + ["measured", "parallax", "kinematic-model"],
+            },
+        )
+        # B: MOCAdb's error is a typical one, not its own. C: Palomar 3. D:
+        # HSC 500, a parallax distance not larger than its error.
+        assert merged["distance_source"].to_pylist() == [
+            HUNT_REFFERT_CLUSTERS,
+            HUNT_REFFERT_CLUSTERS,
+            BAUMGARDT,
+            MOCADB,
+        ]
+
+    def test_a_value_not_larger_than_its_error_comes_last(self):
+        # UGC 10310: NED-LVS's secondary average 17.34 ± 411.8 mag. 2.17 mag
+        # is an error of 100%.
+        merged = _ranked(
+            REDSHIFT,
+            "measured_distance",
+            {
+                "id": [1, 2, 2, 3, 3],
+                "source": [NED_LVS, NED_LVS, HECATE, NED_LVS, HECATE],
+                "distance_modulus": [17.34, 30.0, 30.5, 30.0, 30.5],
+                "distance_modulus_error": [411.8, 2.18, 0.5, 2.16, 0.5],
+                "measured_distance_method": ["secondary-average"] * 3
+                + ["secondary-average", "membership"],
+            },
+        )
+        # It stands alone, and after a source of last resort.
+        assert merged["measured_distance_source"].to_pylist() == [
+            NED_LVS,
+            HECATE,
+            NED_LVS,
+        ]
+        assert merged["distance_modulus_error"].to_pylist() == pytest.approx(
+            [411.8, 0.5, 2.16]
+        )
+
+    def test_an_age_not_larger_than_its_error_still_ranks(self):
+        # Hunt & Reffert's 4 Myr from its 1.6 and 10 Myr percentiles, against
+        # Bica 2020's 20 Myr with no error. [PDS2022] 567: MOCAdb's 31.6 ±
+        # 45 Myr.
+        merged = _ranked(
+            POPULATION,
+            "age",
+            {
+                "id": [1, 1, 2],
+                "source": [HUNT_REFFERT_CLUSTERS, BICA_2020, MOCADB],
+                "age": [4, 20, 31.6],
+                "age_error": [4.2, None, 45],
+            },
+        )
+        assert merged["age_source"].to_pylist() == [HUNT_REFFERT_CLUSTERS, MOCADB]
+        assert merged["age"].to_pylist() == pytest.approx([4, 31.6])
+
+    def test_a_cluster_distance_not_larger_than_its_error_stays_only_alone(self):
+        # NGC 6885: the UCC's isochrone 600 ± 1,213 pc.
+        merged = _ranked(
+            POPULATION,
+            "distance",
+            {
+                "id": [1, 2, 2],
+                "source": [UCC, UCC, MOCADB],
+                "distance": [600, 600, 590],
+                "distance_error": [1213, 1213, None],
+                "distance_method": ["isochrone", "isochrone", "kinematic-model"],
+            },
+        )
+        assert merged["distance_source"].to_pylist() == [UCC, MOCADB]
+        assert merged["distance_error"].to_pylist()[0] == pytest.approx(1213)
+
+    def test_a_tie_goes_to_the_better_method(self):
+        # [PDS2022] 118: the UCC's isochrone 3.2 kpc ± 0 and MOCAdb's model
+        # 753 pc both count as having no error.
+        merged = _ranked(
+            POPULATION,
+            "distance",
+            {
+                "id": [1, 1],
+                "source": [MOCADB, UCC],
+                "distance": [753.2, 3200],
+                "distance_error": [60.3, 0],
+                "distance_method": ["kinematic-model", "isochrone"],
+            },
+        )
+        assert merged["distance_source"].to_pylist() == [UCC]
+
+    def test_an_error_of_zero_counts_as_none(self):
+        # HSC 1894: the UCC's isochrone 2240 pc ± 0, MOCAdb's model 1900 pc.
+        merged = _ranked(
+            POPULATION,
+            "distance",
+            {
+                "id": [1, 1, 1],
+                "source": [UCC, MOCADB, HUNT_REFFERT_CLUSTERS],
+                "distance": [2240, 1900, 802],
+                "distance_error": [0, 152, 300],
+                "distance_method": ["isochrone", "kinematic-model", "parallax"],
+            },
+        )
+        # The parallax at 37% ranks BROAD and beats two values with none.
+        assert merged["distance_source"].to_pylist() == [HUNT_REFFERT_CLUSTERS]
+
+    def test_a_weak_paper_age_ranks_with_the_surveys(self):
+        merged = _ranked(
+            POPULATION,
+            "age",
+            {
+                "id": [1, 1, 2, 2, 3, 3],
+                "source": [WRIGHT, HUNT_REFFERT_CLUSTERS] * 3,
+                "age": [10, 12, 10, 12, 10, 12],
+                "age_error": [6, 5, None, 5, 4, 1],
+            },
+        )
+        assert merged["age_source"].to_pylist() == [
+            HUNT_REFFERT_CLUSTERS,
+            HUNT_REFFERT_CLUSTERS,
+            WRIGHT,
+        ]
+
+    def test_a_nebula_parallax_without_error_ranks_broad(self):
+        # [ABB2014] WISE G020.966-00.455: Shen 2025 gives 220 pc and no error.
+        merged = _ranked(
+            EXTENDED,
+            "distance",
+            {
+                "id": [1, 1],
+                "source": [SHEN_2025, WISE_HII],
+                "distance": [220.0, 12480.0],
+                "distance_error": [None, 254.0],
+                "distance_method": ["parallax", "kinematic"],
+                "distance_low_accuracy": [False, True],
+            },
+        )
+        assert merged["distance_source"].to_pylist() == [WISE_HII]
+
+    def test_a_nebula_distance_not_larger_than_its_error_comes_last(self):
+        merged = _ranked(
+            EXTENDED,
+            "distance",
+            {
+                "id": [1, 1, 2],
+                "source": [SHEN_2025, WISE_HII, WISE_HII],
+                "distance": [220.0, 12480.0, 12480.0],
+                "distance_error": [None, 13000.0, 13000.0],
+                "distance_method": ["parallax", "kinematic", "kinematic"],
+                "distance_low_accuracy": [False, True, True],
+            },
+        )
+        assert merged["distance_source"].to_pylist() == [SHEN_2025, WISE_HII]
+
+    def test_a_ranking_by_source(self):
+        group = ColumnGroup(
+            "d",
+            (pa.field("d", pa.float32()), pa.field("d_error", pa.float32())),
+            ("first", "second"),
+            ranking=Ranking(source_rank({"second": 0, "first": 1}), "d_error", "d"),
+        )
+        table = TableDef(5, "t", (group,))
+        a = encode(0, 5, 1)
+        rows = pa.table(
+            {
+                "id": [a, a],
+                "source": ["first", "second"],
+                "d": pa.array([10, 10], pa.float32()),
+                "d_error": pa.array([0.1, 2], pa.float32()),
+            }
+        )
+        assert merge_by_source_order(table, rows)["d_source"].to_pylist() == ["second"]
+
+    def test_a_ranking_names_columns_of_its_group(self):
+        with pytest.raises(ValueError):
+            ColumnGroup(
+                "a",
+                (pa.field("x", pa.float32()),),
+                ("s",),
+                ranking=Ranking(source_rank({}), "x_error"),
+            )
 
     def test_a_source_of_last_resort_fills_only_gaps(self):
         group = ColumnGroup(
@@ -141,6 +393,21 @@ class TestMerge:
     def test_best_by_is_a_column_of_its_group(self):
         with pytest.raises(ValueError):
             ColumnGroup("a", (pa.field("x", pa.float32()),), ("s",), best_by="y")
+
+
+def _ranked(table: TableDef, name: str, rows: dict) -> pa.Table:
+    """The merge of the group `name` of `table` on `rows`: the IDs as
+    serials, the sources and some of the group's columns, the others null."""
+    group = table.group(name)
+    ids = [encode(0, table.number or 1, serial) for serial in rows["id"]]
+    columns = {"id": ids, "source": rows["source"]}
+    for field in group.columns:
+        columns[field.name] = pa.array(
+            rows.get(field.name, [None] * len(ids)), field.type
+        )
+    return merge_by_source_order(
+        TableDef(table.number, table.slug, (group,)), pa.table(columns)
+    )
 
 
 class TestGalaxyTables:

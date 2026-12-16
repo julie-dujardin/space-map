@@ -5,8 +5,8 @@ associations within 1 kpc in Gaia DR3. A row gives the name and another
 name, the members' median position and SED-fitted distance (no error), the
 member count, A_V, the spread of the members in pc, two kinematic ages with
 errors, and the total mass with its 16th and 84th percentiles. The row takes
-the kinematic age with the smaller error. `radius_50` is the radius that
-holds half the members of a round Gaussian with the mean spread.
+the kinematic age with the smaller relative error. `radius_50` is the
+radius that holds half the members of a round Gaussian with the mean spread.
 
 Wright 2020 (New Astronomy Reviews 90, 101549; `table1.dat`) lists the 78
 known OB associations with Galactic coordinates, a distance and an age with
@@ -113,9 +113,14 @@ class Quintana(ClusterCatalogue):
         )
         half = HALF_RADIUS_SIGMA * sigma
         radius = cluster_rows.degrees(half, distance_pc)
-        by_l = np.nan_to_num(column("age_l_error"), nan=np.inf) <= np.nan_to_num(
-            column("age_b_error"), nan=np.inf
-        )
+        with np.errstate(divide="ignore", invalid="ignore"):
+            relative_l, relative_b = (
+                np.nan_to_num(
+                    column(f"age_{axis}_error") / column(f"age_{axis}"), nan=np.inf
+                )
+                for axis in "lb"
+            )
+        by_l = relative_l <= relative_b
         age = np.where(by_l, column("age_l"), column("age_b"))
         age_error = np.where(by_l, column("age_l_error"), column("age_b_error"))
         names = table["name"].to_pylist()

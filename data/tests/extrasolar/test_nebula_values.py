@@ -119,7 +119,79 @@ class TestNebulaValues:
         assert batch["catalogue_id"].to_pylist() == ["a"]
         assert batch["distance"].to_pylist() == [3460.0]
 
-    def test_of_the_rows_of_one_nebula_the_smallest_error_stays(self):
+    def test_of_the_rows_of_one_nebula_the_best_method_stays(self):
+        matcher = _matcher([["PN G000.0-06.8"]], [PLANETARY])
+
+        class Two(NebulaValues):
+            def read(self) -> Given:
+                return Given(
+                    ["a", "b"],
+                    [["PN G000.0-06.8"]] * 2,
+                    {
+                        "distance": np.array([3000.0, 3100.0]),
+                        "distance_error": np.array([100.0, 600.0]),
+                        "distance_method": ["statistical", "parallax"],
+                    },
+                )
+
+        given = Two(
+            source=values.source(FREW_2016, "frew-2016", "a4"),
+            classes=(PLANETARY,),
+            matcher=matcher,
+        )
+        given.match()
+        (batch,) = given.batches()
+        assert batch["catalogue_id"].to_pylist() == ["b"]
+
+    def test_of_the_rows_of_one_nebula_a_parallax_without_error_ranks_broad(self):
+        matcher = _matcher([["PN G000.0-06.8"]], [PLANETARY])
+
+        class Two(NebulaValues):
+            def read(self) -> Given:
+                return Given(
+                    ["a", "b"],
+                    [["PN G000.0-06.8"]] * 2,
+                    {
+                        "distance": np.array([3000.0, 220.0]),
+                        "distance_error": np.array([600.0, np.nan]),
+                        "distance_method": ["statistical", "parallax"],
+                    },
+                )
+
+        given = Two(
+            source=values.source(FREW_2016, "frew-2016", "a4"),
+            classes=(PLANETARY,),
+            matcher=matcher,
+        )
+        given.match()
+        (batch,) = given.batches()
+        assert batch["catalogue_id"].to_pylist() == ["a"]
+
+    def test_of_the_rows_of_one_nebula_one_within_its_error_loses(self):
+        matcher = _matcher([["PN G000.0-06.8"]], [PLANETARY])
+
+        class Two(NebulaValues):
+            def read(self) -> Given:
+                return Given(
+                    ["a", "b"],
+                    [["PN G000.0-06.8"]] * 2,
+                    {
+                        "distance": np.array([3000.0, 220.0]),
+                        "distance_error": np.array([np.nan, 300.0]),
+                        "distance_method": ["statistical", "parallax"],
+                    },
+                )
+
+        given = Two(
+            source=values.source(FREW_2016, "frew-2016", "a4"),
+            classes=(PLANETARY,),
+            matcher=matcher,
+        )
+        given.match()
+        (batch,) = given.batches()
+        assert batch["catalogue_id"].to_pylist() == ["a"]
+
+    def test_of_the_rows_of_one_nebula_the_smallest_relative_error_stays(self):
         matcher = _matcher([["PN G000.0-06.8"]], [PLANETARY])
 
         class Three(NebulaValues):
@@ -128,7 +200,7 @@ class TestNebulaValues:
                     ["a", "b", "c"],
                     [["PN G000.0-06.8"]] * 3,
                     {
-                        "distance": np.array([3000.0, 3100.0, 3200.0]),
+                        "distance": np.array([3000.0, 3100.0, 1000.0]),
                         "distance_error": np.array([np.nan, 300.0, 200.0]),
                     },
                 )
@@ -140,7 +212,8 @@ class TestNebulaValues:
         )
         given.match()
         (batch,) = given.batches()
-        assert batch["catalogue_id"].to_pylist() == ["c"]
+        # 300 of 3100 is less than 200 of 1000.
+        assert batch["catalogue_id"].to_pylist() == ["b"]
 
 
 class TestReaders:

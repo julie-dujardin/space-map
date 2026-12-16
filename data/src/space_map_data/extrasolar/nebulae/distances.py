@@ -6,11 +6,13 @@ distance of its central or illuminating star, and the adopted distance of
 its host galaxy where it is not the galaxy of the Sun. The star's distance
 is the trigonometric one of its Point source row, read one region at a
 time: the parallax or orbit parallax that places it (`placement.py`). A star
-that a group, its host or a flagged parallax places gives none. The candidate
-with the smallest error wins; the star wins a tie, as it comes first in the
-spec's order. The host's distance counts only where the nebula has neither
-of its own, as for a star cluster. A part with neither takes the adopted
-distance of its whole, with its mark.
+that a group, its host or a flagged parallax places gives none. The
+candidate of the best rank wins (`distance.adopt`: the star is GEOMETRIC, a
+distance marked low accuracy BROAD at best), then the smallest relative
+error; the star wins a tie, as it comes first in the spec's order.
+The host's distance counts only where the nebula has neither of its own, as
+for a star cluster. A part with neither takes the adopted distance of its
+whole, with its mark.
 
 `adopted_source` and `adopted_reference` name what gave the adopted
 distance: the catalogue and paper of the nebula's own, the catalogue of the
@@ -123,7 +125,15 @@ def star_candidates(
 def _taken(candidates: list[Candidate], values: list[pa.Array]) -> pa.Array:
     """The value of the candidate that `distance.adopt` takes, per row."""
     return distance.adopt(
-        [c._replace(method=v) for c, v in zip(candidates, values, strict=True)]
+        [
+            c._replace(
+                method=v,
+                rank=distance.method_ranks(c.method, len(v))
+                if c.rank is None
+                else c.rank,
+            )
+            for c, v in zip(candidates, values, strict=True)
+        ]
     ).method
 
 
@@ -155,10 +165,12 @@ def columns(
         linked[CENTRAL_STAR] > 0, linked[CENTRAL_STAR], linked[ILLUMINATING_STAR]
     )
     star, star_source = star_candidates(registry, ingest, stars)
+    low = rows["distance_low_accuracy"].fill_null(False).to_numpy(zero_copy_only=False)
     own = Candidate(
         floats(rows, "distance") / distance.PC_PER_MPC,
         floats(rows, "distance_error") / distance.PC_PER_MPC,
         rows["distance_method"],
+        distance.method_ranks(rows["distance_method"], ids.size, low),
     )
     order = np.argsort(galaxy_ids)
     at = (
@@ -185,7 +197,6 @@ def columns(
     none = pa.nulls(ids.size, pa.string())
     source = _taken(first, [star_source, _strings(rows, "distance_source"), none])
     reference = _taken(first, [none, _strings(rows, "distance_reference"), none])
-    low = rows["distance_low_accuracy"].fill_null(False).to_numpy(zero_copy_only=False)
     from_own = np.isfinite(adopted.distance) & (adopted.distance == own.distance)
     from_own &= ~(adopted.distance == star.distance)
     low = np.where(from_own, low, False)

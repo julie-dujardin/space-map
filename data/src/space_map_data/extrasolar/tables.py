@@ -5,8 +5,9 @@ row is keyed by an ID. Its columns come in groups. Each group has a fixed
 source order: the group takes the values of the first source in that order
 that has a value in the group, and its source column names that source. The
 values of the other sources are dropped. Their catalogue ids stay in the
-registry, and Metadata lists them as cross-ids. A group can first rank by one
-of its columns, such as an error. A group that lists no source holds no
+registry, and Metadata lists them as cross-ids. A group can first rank its
+values by their method or source and their relative error (`Ranking`), or by
+one of its columns, such as a flag. A group that lists no source holds no
 values. A source must carry every column of each group that lists it.
 
 Metadata has a row for every live ID. It has no table number, because it
@@ -14,7 +15,7 @@ never mints. A data table has a number from 1 to 30, the `table` field of the
 IDs it mints. To add a table, define it here and add it to TABLES.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -22,6 +23,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from space_map_data.download.providers.stars.gaia_bulk import MIN_PARALLAX_OVER_ERROR
+from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.ids import CELL_MASK, FIRST_TABLE, LAST_TABLE
 
 ID_FIELD = pa.field("id", pa.int64(), nullable=False)
@@ -56,6 +58,87 @@ def without_parallax(rows: pa.Table) -> pa.ChunkedArray:
 
 
 @dataclass(frozen=True)
+class Ranking:
+    """The order of a group's values before its source order: the best rank
+    first (`distance.METHOD_RANKS`), then the smallest error relative to the
+    value, then the best rank before the error. A value with no error or a
+    relative error past `limit` ranks `floor` at best (`distance.demoted`),
+    and one with no error comes last in its rank. An error of 0 counts as
+    none. With `unsound_last`, a value that is not larger than its error
+    comes after every other, as in `distance.adopt`."""
+
+    # The rank of each row of the merge input, by its method or source.
+    rank: Callable[[pa.Table], np.ndarray]
+    error: str
+    # The column that `error` is relative to. None for the error in mag of a
+    # distance modulus.
+    value: str | None = None
+    limit: float = distance.WEAK_ERROR
+    floor: int = distance.BROAD
+    # Sources whose error is a typical one that a reader gives, not theirs:
+    # their values rank as having none.
+    errorless: tuple[str, ...] = ()
+    # False for a value whose error can pass it and still measure it, such
+    # as an age: half the 16-84% width of a log-normal posterior passes the
+    # age from a spread of 0.38 dex.
+    unsound_last: bool = True
+
+    def ranks(
+        self, rows: pa.Table
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Per row: the rank before the error, the relative error (inf for
+        none), the rank, and whether the value is not larger than its
+        error."""
+        error = _floats(rows, self.error)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            if self.value is None:
+                relative = np.log(10.0) / 5.0 * error
+            else:
+                relative = error / _floats(rows, self.value)
+        typical = pc.is_in(rows[SOURCE_COLUMN], pa.array(self.errorless, pa.string()))
+        typical = typical.fill_null(False).to_numpy(zero_copy_only=False)
+        unsound = (relative >= 1.0) & self.unsound_last
+        stated = np.isfinite(relative) & (relative > 0) & ~typical
+        relative = np.where(stated, relative, np.inf)
+        before = self.rank(rows)
+        rank = distance.demoted(before, relative, self.limit, self.floor)
+        return before, relative, rank, unsound
+
+
+def method_rank(
+    column: str, by_source: Mapping[str, int] | None = None
+) -> Callable[[pa.Table], np.ndarray]:
+    """A `Ranking.rank`: the rank of the method in `column`, or of the
+    source in `by_source`."""
+
+    def rank(rows: pa.Table) -> np.ndarray:
+        found = distance.method_ranks(rows[column], rows.num_rows)
+        return _by_source(rows, found, by_source or {})
+
+    return rank
+
+
+def source_rank(by_source: Mapping[str, int]) -> Callable[[pa.Table], np.ndarray]:
+    """A `Ranking.rank`: the rank of each source in `by_source`, else BROAD."""
+    return lambda rows: _by_source(
+        rows, np.full(rows.num_rows, distance.BROAD), by_source
+    )
+
+
+def _by_source(
+    rows: pa.Table, rank: np.ndarray, by_source: Mapping[str, int]
+) -> np.ndarray:
+    sources = rows[SOURCE_COLUMN]
+    for source, value in by_source.items():
+        rank = np.where(
+            pc.equal(sources, source).fill_null(False).to_numpy(zero_copy_only=False),
+            value,
+            rank,
+        )
+    return rank
+
+
+@dataclass(frozen=True)
 class ColumnGroup:
     name: str
     columns: tuple[pa.Field, ...]
@@ -65,9 +148,10 @@ class ColumnGroup:
     # every other value, then by source order.
     generic: frozenset[str] = frozenset()
     demoted: tuple[Demotion, ...] = ()
+    ranking: Ranking | None = None
     # A column of the group whose smallest value wins before the source
-    # order, such as an error, or a flag (false wins). A value with none
-    # ranks after those with one.
+    # order, such as a flag (false wins). A value with none ranks after
+    # those with one.
     best_by: str | None = None
     # Sources whose value counts only when no other source has one.
     last_resort: tuple[str, ...] = ()
@@ -75,6 +159,10 @@ class ColumnGroup:
     def __post_init__(self) -> None:
         if self.best_by is not None and self.best_by not in self.names:
             raise ValueError(f"{self.name}: best_by {self.best_by} is no column")
+        if self.ranking is not None:
+            for column in (self.ranking.error, self.ranking.value):
+                if column is not None and column not in self.names:
+                    raise ValueError(f"{self.name}: ranking by {column}, no column")
 
     @property
     def source_column(self) -> str:
@@ -1528,8 +1616,8 @@ def _bounded(name: str) -> tuple[pa.Field, ...]:
 
 # The computed columns of the distance that a row adopts
 # (`galaxies/distance.py`): comoving, in pc, with its 1σ error, and the method
-# of the winning candidate. Each object takes the candidate with the smallest
-# error.
+# of the winning candidate: the best rank of method, then the smallest
+# relative error.
 ADOPTED_DISTANCE = (
     *_fields(pa.float64(), "adopted_distance", "adopted_distance_error"),
     pa.field("adopted_method", pa.string()),
@@ -1548,7 +1636,8 @@ MEMBERS = pa.field("members", pa.list_(pa.int64()))
 # `z` is the published redshift with its 1σ error, `z_frame` is
 # `heliocentric` or `cmb`, and `z_technique` is the method that the source
 # names. `distance_modulus` is a luminosity distance from one method, in mag
-# with its 1σ error. The smallest error of the sources wins.
+# with its 1σ error. The method of the best rank wins across the sources
+# (`Ranking`).
 # `measured_distance_method` is a method of `galaxies/distance.py` or of the
 # catalogue's own list, `measured` when the catalogue names none.
 # `measured_distance_reference` is the paper that the catalogue cites for the
@@ -1647,7 +1736,9 @@ REDSHIFT = TableDef(
                 ),
             ),
             (LVDB, LVG, COSMICFLOWS_4, NED_LVS, HECATE),
-            best_by="distance_modulus_error",
+            ranking=Ranking(
+                method_rank("measured_distance_method"), "distance_modulus_error"
+            ),
             # HECATE's is a cluster-membership distance: a galaxy's own
             # measurement stands before it.
             last_resort=(HECATE,),
@@ -1822,14 +1913,48 @@ REDSHIFT = TableDef(
 )
 
 POPULATION_TABLE = 5
+# The rank of a cluster's distance by source, before the rank of its method.
+# Baumgardt & Vasiliev 2021 average each globular cluster's Gaia EDR3
+# parallax with its kinematic and literature distances.
+CLUSTER_DISTANCE_RANKS = {BAUMGARDT: distance.GEOMETRIC}
+# The rank of a cluster's age by source, best first: a paper's age of the
+# cluster, then the isochrone fits of a Gaia survey (Hunt & Reffert, the UCC)
+# and MOCAdb, which compiles such fits with other ages. A paper's age with no
+# error or one past half the age says no more than a survey's: the median
+# relative error of the Hunt & Reffert and MOCAdb ages is 53 and 55%, on the
+# same scale (0.21 dex for a log-normal).
+PAPER_AGE, SURVEY_AGE = range(2)
+WEAK_AGE_ERROR = 0.5
+CLUSTER_AGE_RANKS = {
+    BAUMGARDT_LOCAL_GROUP: PAPER_AGE,
+    LVDB_CLUSTERS: PAPER_AGE,
+    MOCADB: SURVEY_AGE,
+    QUINTANA: PAPER_AGE,
+    WRIGHT: PAPER_AGE,
+    BICA_2020: PAPER_AGE,
+    HUNT_REFFERT_CLUSTERS: SURVEY_AGE,
+    UCC: SURVEY_AGE,
+}
+
+
+def _nebula_rank(rows: pa.Table) -> np.ndarray:
+    """The rank of a nebula's distance by its method. A distance that its
+    source marks low accuracy ranks BROAD at best."""
+    low = rows["distance_low_accuracy"].fill_null(False)
+    return distance.method_ranks(
+        rows["distance_method"], rows.num_rows, low.to_numpy(zero_copy_only=False)
+    )
+
+
 # A star cluster or an association. `ra` and `dec` are the ICRS centre in deg
 # as the catalogue gives it, not moved to an epoch. `distance` is in pc with
 # its 1σ error. `distance_method` is `parallax` (the members' mean parallax),
 # `kinematic-model` (the centre of a model of the members), `isochrone`,
 # `sed-fitting` (of the members), `host` (the host galaxy's distance) or a
-# method of a galaxy distance. The smallest error wins across the sources, as
-# for the age. A distance from the members' mean parallax holds the parallax
-# systematic (`clusters/rows.parallax_error`) in its error. Parallax and
+# method of a galaxy distance. The method of the best rank wins across the
+# sources, and the age of the best rank of source (`Ranking`). A distance from
+# the members' mean parallax holds the parallax systematic
+# (`clusters/rows.parallax_error`) in its error. Parallax and
 # proper motions are the members' mean in mas and mas/yr (pmra on ra·cos
 # dec), the radial velocity is in km/s. The radii are in pc: `radius_50` holds
 # half the members, `radius_half_light` half the light. `diameter` is the
@@ -1852,7 +1977,12 @@ POPULATION = TableDef(
                 pa.field("distance_method", pa.string()),
             ),
             CLUSTER_SOURCES,
-            best_by="distance_error",
+            ranking=Ranking(
+                method_rank("distance_method", CLUSTER_DISTANCE_RANKS),
+                "distance_error",
+                "distance",
+                errorless=(MOCADB,),
+            ),
         ),
         ColumnGroup(
             "motion",
@@ -1926,7 +2056,14 @@ POPULATION = TableDef(
                 WRIGHT,
                 BICA_2020,
             ),
-            best_by="age_error",
+            ranking=Ranking(
+                source_rank(CLUSTER_AGE_RANKS),
+                "age_error",
+                "age",
+                WEAK_AGE_ERROR,
+                SURVEY_AGE,
+                unsound_last=False,
+            ),
         ),
         ColumnGroup(
             "metallicity",
@@ -2026,7 +2163,6 @@ GALAXY_GROUP = TableDef(
             "group_distance",
             _fields(pa.float32(), "distance_modulus", "distance_modulus_error"),
             (COSMICFLOWS_4_GROUPS, KOURKCHI_TULLY_ASSOCIATIONS),
-            best_by="distance_modulus_error",
         ),
         ColumnGroup(
             "member_count",
@@ -2379,7 +2515,8 @@ EXTENDED_TABLE = 10
 # distances, a planetary nebula's dust distance (the dust in front of it,
 # Deng 2026), and the remnant distances of other indirect methods
 # (`nebulae/remnants.py`). The dust distance of a cloud (Zucker, Wang) is its
-# own dust's, so it is not marked. `status`
+# own dust's, so it is not marked. The method of the best rank wins across
+# the sources, and a marked distance ranks BROAD at best (`Ranking`). `status`
 # is `confirmed` or `candidate`, and `catalogue_status` the catalogue's own
 # word for it (HASH: `true`, `likely`, `possible`). `morphology` is the
 # catalogue's class of the shape: HASH's main class (E, B, R, I, A, S) with its
@@ -2399,10 +2536,11 @@ EXTENDED_TABLE = 10
 # 2025 on the boundary of the Local Bubble. The links are IDs: the central star
 # of a planetary nebula, the pulsar of a remnant, the star that lights a
 # reflection nebula and the cluster that ionises an H II region, each only
-# where a source names it. The adopted distance is the one with the smallest
-# error of the nebula's own and the trigonometric distance of its central or
-# illuminating star. A nebula with neither takes its whole's, for a part, or
-# its host's, for a nebula of another galaxy (`nebulae/distances.py`).
+# where a source names it. The adopted distance is the better of the
+# nebula's own and the trigonometric distance of its central or illuminating
+# star: the best rank of method, then the smallest relative error. A nebula
+# with neither takes its whole's, for a part, or its host's, for a nebula of
+# another galaxy (`nebulae/distances.py`).
 # `adopted_low_accuracy` carries the mark of the distance it takes, and
 # `adopted_source` and `adopted_reference` the catalogue and the paper that
 # gave it. The export adds the 3D shape and the citations
@@ -2446,7 +2584,7 @@ EXTENDED = TableDef(
                 FREW_2016,
                 DENG_2026,
             ),
-            best_by="distance_error",
+            ranking=Ranking(_nebula_rank, "distance_error", "distance"),
         ),
         ColumnGroup(
             "status",
@@ -2660,12 +2798,14 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
     `rows` has the columns `id`, `source` and every group column of `table`
     (null where a source has no value). A source of last resort of a group
     gives its value only to an ID that no other source gives one. A group
-    with `best_by` then takes the value with the smallest one first. A
-    group's generic values rank after
-    its other values, and its demoted values at their place. An ID with no
-    value in any group gets no row. The result is sorted by cell, then ID,
-    and has the group columns and source columns of `table.schema`; computed
-    columns are left out.
+    with a `ranking` takes the best rank, the smallest relative error and
+    the best rank before the error first, and with `unsound_last` a value
+    that is not larger than its error only where it has no other. A group with `best_by` takes
+    the smallest value first. A group's generic values rank after its other
+    values, and its demoted values at their place. An ID with no value in
+    any group gets no row. The result is sorted by cell, then ID, and has the
+    group columns and source columns of `table.schema`; computed columns are
+    left out.
     """
     if not rows.num_rows:
         return pa.schema(
@@ -2704,19 +2844,21 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
                 value_set=pa.array(sorted(group.generic)),
             ).fill_null(False)
             rank += len(group.sources) * generic.to_numpy(zero_copy_only=False)
-        # In each ID, a source of last resort loses; then the smallest
-        # `best_by` wins, then the source order.
+        # In each ID, an unsound value loses, then a source of last resort;
+        # then the best `ranking` wins, then the smallest `best_by`, then the
+        # source order.
         keys = [np.where(has, rank, last)]
+        unsound = np.zeros(rows.num_rows, bool)
         if group.best_by is not None:
-            best_by = (
-                rows[group.best_by]
-                .cast(pa.float64())
-                .to_numpy(zero_copy_only=False)[order]
-            )
+            best_by = _floats(rows, group.best_by)[order]
             keys.append(np.where(has & ~np.isnan(best_by), best_by, np.inf))
+        if group.ranking is not None:
+            ranked = group.ranking.ranks(rows)
+            before, relative, by_method, unsound = (key[order] for key in ranked)
+            keys += [before, relative, by_method]
         resort = pc.is_in(sources, value_set=pa.array(group.last_resort, pa.string()))
         best = np.lexsort(
-            (*keys, resort.to_numpy(zero_copy_only=False), ~has, group_of_row)
+            (*keys, resort.to_numpy(zero_copy_only=False), unsound, ~has, group_of_row)
         )
         pick = best[starts]
         chosen = has[pick]
@@ -2740,3 +2882,7 @@ def merge_by_source_order(table: TableDef, rows: pa.Table) -> pa.Table:
         array = columns.pop(name)
         out[name] = array if keep.size == starts.size else array.take(keep)
     return pa.table(out)
+
+
+def _floats(rows: pa.Table, name: str) -> np.ndarray:
+    return rows[name].cast(pa.float64()).to_numpy(zero_copy_only=False)

@@ -92,17 +92,22 @@ class Galaxy(NamedTuple):
 
 
 def parse_galaxy(line: str) -> Galaxy:
-    """A row of table 2. The method of the combined modulus is the method
-    with the smallest error, none when no method gives one."""
+    """A row of table 2. The method of the combined modulus is the method of
+    the best rank (`distance.method_ranks`, `demoted` by its error), then of
+    the smallest error, then of the best rank before its error, none when no
+    method gives one."""
     errors = {name: _field(line, *e) for name, m, e in METHOD_BYTES}
     known = {name: error for name, error in errors.items() if not math.isnan(error)}
+    names, mags = list(known), np.array(list(known.values()), float)
+    by_method = distance.method_ranks(pa.array(names, pa.string()), len(names))
+    rank = distance.demoted(by_method, np.log(10.0) / 5.0 * mags)
     return Galaxy(
         pgc=int(line[0:7]),
         group=int(line[8:15]),
         velocity=_field(line, 23, 27),
         modulus=_field(line, 29, 34),
         error=_field(line, 36, 40),
-        method=min(known, key=known.__getitem__) if known else None,
+        method=names[np.lexsort((by_method, mags, rank))[0]] if names else None,
         ra=_field(line, 138, 145),
         dec=_field(line, 147, 154),
     )

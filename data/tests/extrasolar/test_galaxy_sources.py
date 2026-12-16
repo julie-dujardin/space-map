@@ -701,6 +701,17 @@ class TestCosmicflows:
         # The groups give the parents.
         assert reader.parents() == []
 
+    def test_the_method_of_the_best_rank_names_the_modulus(self):
+        line = cf4_galaxy(
+            1, 1, 3000, 33.0, 0.1, {"tully-fisher": (33.0, 0.1), "sn-ia": (33.1, 0.15)}
+        )
+        assert cosmicflows.parse_galaxy(line).method == "sn-ia"
+        # 0.6 mag is past 25%: the SBF ranks with Tully-Fisher.
+        line = cf4_galaxy(
+            1, 1, 3000, 33.0, 0.3, {"tully-fisher": (33.0, 0.4), "sbf": (33.1, 0.6)}
+        )
+        assert cosmicflows.parse_galaxy(line).method == "tully-fisher"
+
     def test_a_row_far_from_hecate_and_simbad_mints_nothing(self, tmp_path):
         galaxies = [
             # Far from M 31, where HECATE and SIMBAD put PGC 2557.

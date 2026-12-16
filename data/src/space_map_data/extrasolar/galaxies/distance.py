@@ -3,28 +3,36 @@
 Each object has up to four candidates, each a comoving distance with a 1σ
 error in Mpc: its own measured distance, its group's measured distance, its
 group's velocity through the flow model and its own redshift through the flow
-model. The candidate with the smallest error wins and names its method. A
-distance with no error wins only where no candidate has one. A galaxy with a
-group candidate never takes its own redshift. In a cluster, that velocity
-carries internal motions of up to ±1,000 km/s. Callers give group candidates
-only to members of a group of two or more galaxies. A galaxy whose own
-distance has no error does not take its own redshift either: its catalogue
-chose that distance over the Hubble law. Nor does a galaxy whose own distance
-is that of the group or cluster where its catalogue puts it (`membership`).
+model. The candidate of the best rank of method wins and names its method
+(METHOD_RANKS). In a rank, the smallest relative error wins, then the better
+rank of method before its error, then the earlier candidate. A distance with
+no error comes last in its rank. A distance that is not larger than its
+error comes after every other candidate. An error of 0 counts as none. A
+galaxy with a group candidate never takes its own redshift. In a cluster,
+that velocity carries internal motions of up to ±1,000 km/s. Callers give
+group candidates only to members of a group of two or more galaxies. A
+galaxy whose own distance has no error does not take its own redshift
+either: its catalogue chose that distance over the Hubble law. Nor does a
+galaxy whose own distance is that of the group or cluster where its
+catalogue puts it (`membership`).
 
 A measured distance modulus is a luminosity distance. Its comoving distance
-is d_L / (1 + z). The error of a redshift distance is the leftover velocity
-scatter of the flow model, with the redshift's own error, over dz/dr. The
-span of the roots near a cluster adds to it, and so does the bias of the flow
-model within about 12 Mpc (`Bias`).
+is d_L / (1 + z). Its relative error is ln(10) / 5 times the modulus error,
+so a modulus error of 2.17 mag or more is an error of 100% or more. The
+error of a redshift distance is the velocity scatter that the flow model
+leaves (SIGMA_V), with the redshift's own error, over dz/dr: about
+sqrt((σ_v / cz)² + (σ_z / z)²) of the distance. The span of the roots near a
+cluster adds to it, and so does the bias of the flow model within about
+12 Mpc (`Bias`).
 
-A redshift distance that is not larger than its error is no candidate: the
-redshift does not tell it from zero. For a galaxy outside a cluster, that is
-a distance below 3.0 Mpc: the scatter of 150 km/s (Carrick et al. 2015) is
-2.0 Mpc at H0, and the bias adds 75% from 2 to 4 Mpc. For a group it is
-3.5 Mpc. Against the TRGB, Cepheid, maser, SBF and SN Ia distances of the
-galaxies in no group of two or more, 51% of the 35 redshift distances below
-3.0 Mpc are within a factor of 2, and 89% of the 135 from 3.0 to 10 Mpc.
+A redshift distance is a candidate only where it is larger than its error
+at FLOOR_SIGMA_V: 3.0 Mpc for a galaxy outside a cluster, 3.5 Mpc for a
+group. With SIGMA_V it is not larger than its error, and ranks last, below
+4.2 Mpc for a galaxy and 5.2 Mpc for a group: the scatter of 300 km/s is
+4.0 Mpc at H0, and the bias adds 75% from 2 to 4 Mpc. Against the TRGB,
+Cepheid, maser, SBF and SN Ia distances of the galaxies in no group of two
+or more, 48% of the 33 redshift distances below 3.0 Mpc are within a factor
+of 2, 60% of the 53 below 4.2 Mpc, and 91% of the 116 from 4.2 to 10 Mpc.
 """
 
 from collections.abc import Sequence
@@ -39,12 +47,15 @@ from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 
 PC_PER_MPC = 1e6
-# km/s. The scatter of CMB-frame velocities about the 2M++ prediction that
-# the distance errors do not explain. Fitted on the Cosmicflows-4 galaxies
-# with a TRGB, Cepheid, maser, SBF or SN Ia distance: 150 for a field
-# galaxy's own velocity, 143 to 160 for a group's mean velocity. Carrick et
-# al. 2015 give 150.
-SIGMA_V = 150.0
+# km/s. The 1σ scatter of a CMB-frame velocity about the 2M++ prediction,
+# from the Cosmicflows-4 groups: 300 puts 91-92% of their velocity distances
+# within 2σ of their measured one from 10 to 100 Mpc. Peterson et al. 2022
+# (ApJ 938, 112, Sect. 4.1) give 250, which fits beyond ~30 Mpc but is too
+# small nearer (85% at 10-20 Mpc).
+SIGMA_V = 300.0
+# km/s. A redshift distance is a candidate only past its error at this
+# scatter (Carrick et al. 2015, about 2M++): nearer, the redshift says nothing.
+FLOOR_SIGMA_V = 150.0
 
 # The methods of a measured distance, as `measured_distance_method` names
 # them. Readers add the methods of their catalogues. A distance whose
@@ -73,6 +84,89 @@ HOST = "host"
 # A group that holds the Sun, at the centre of its galaxies.
 MEMBERS = "members"
 
+# The rank of a distance method, best first. A rank is a class of method.
+# Stated errors compare only within one rank.
+# - GEOMETRIC: a parallax, a maser's orbits, eclipsing binaries, the orbits
+#   of stars about Sgr A*.
+# - RESOLVED: the stars of the object: Cepheids, the TRGB, RR Lyrae, the
+#   horizontal branch, isochrone and SED fits, and the stars in front of and
+#   behind a cloud (dust). Also the distance of an associated object or of
+#   the Galactic Centre. Karachentsev et al. 2013 (AJ 145, 101) give 5% for
+#   the TRGB.
+# - CALIBRATED: supernovae, SBF and the PNLF of a whole galaxy. These take
+#   their zero point from rank 1. Karachentsev et al. 2013 give 5 to 10% for
+#   supernovae.
+# - BROAD: every other method: Tully-Fisher (20 to 25%, Karachentsev et al.
+#   2013), the fundamental plane, the distance of the group or galaxy that
+#   holds the object, a velocity through a flow model, a method not listed or
+#   none.
+# A value with no error or one past WEAK_ERROR, the error of Tully-Fisher,
+# ranks BROAD at best (`demoted`): it says no more than a BROAD method.
+GEOMETRIC, RESOLVED, CALIBRATED, BROAD = range(4)
+WEAK_ERROR = 0.25
+METHOD_RANKS = {
+    MASER: GEOMETRIC,
+    "eclipsing-binary": GEOMETRIC,
+    "geometric": GEOMETRIC,
+    "dynamical": GEOMETRIC,
+    "parallax": GEOMETRIC,
+    # A nebula's central or illuminating star (`nebulae/distances.py`).
+    "star": GEOMETRIC,
+    # A paper's distance whose method its catalogue does not name: the LVDB's
+    # dwarf galaxies and clusters, Baumgardt's and Wright's. These are of
+    # resolved stars of the object.
+    MEASURED: RESOLVED,
+    CEPHEID: RESOLVED,
+    TRGB: RESOLVED,
+    "rr-lyrae": RESOLVED,
+    "horizontal-branch": RESOLVED,
+    "cmd": RESOLVED,
+    # NED's weighted mean of its primary indicators.
+    "primary-average": RESOLVED,
+    "isochrone": RESOLVED,
+    "sed-fitting": RESOLVED,
+    "dust": RESOLVED,
+    "association": RESOLVED,
+    "galactic-centre": RESOLVED,
+    SN_IA: CALIBRATED,
+    SN_II: CALIBRATED,
+    SUPERNOVA: CALIBRATED,
+    SBF: CALIBRATED,
+    "pnlf": CALIBRATED,
+    # MOCAdb's model of a cluster's members puts distant globular clusters 10
+    # to 60 times too near.
+    "kinematic-model": BROAD,
+}
+
+
+def method_ranks(
+    method: str | pa.Array | pa.ChunkedArray,
+    n: int,
+    low_accuracy: np.ndarray | None = None,
+) -> np.ndarray:
+    """The METHOD_RANKS rank of n methods, given as one name or one per row,
+    before their errors (`demoted`). A method that is not listed and a null
+    rank BROAD, and a value that `low_accuracy` marks BROAD at best."""
+    names = _methods(method, n)
+    keys = pa.array(list(METHOD_RANKS), pa.string())
+    at = pc.index_in(names, value_set=keys).fill_null(len(keys))
+    ranks = np.append(np.array(list(METHOD_RANKS.values())), BROAD)
+    found = ranks[at.to_numpy(zero_copy_only=False)]
+    if low_accuracy is None:
+        return found
+    return np.where(low_accuracy, np.maximum(found, BROAD), found)
+
+
+def demoted(
+    rank: np.ndarray,
+    relative: np.ndarray,
+    limit: float = WEAK_ERROR,
+    floor: int = BROAD,
+) -> np.ndarray:
+    """`rank`, but `floor` at best where the relative error is NaN or past
+    `limit`."""
+    return np.where(relative <= limit, rank, np.maximum(rank, floor))
+
 
 # The typical fractional error of a method, for a catalogue distance with no
 # error. Each value is the larger end of the range that the paper states.
@@ -90,7 +184,7 @@ MEMBERS = "members"
 # - SBF 15%: ground-based SBF against HST TRGB, 15% rms (Carlsten et al. 2022,
 #   ApJ 933, 47, Sect. 5.3). Most SBF rows with no error are from that paper.
 # The other methods have no typical error here. A distance by one of them
-# with no error wins only where no candidate has an error.
+# with no error ranks BROAD at best, and last there.
 TYPICAL_ERRORS = {
     TRGB: 0.05,
     CEPHEID: 0.10,
@@ -140,15 +234,18 @@ NO_BIAS = Bias((), ())
 
 class Candidate(NamedTuple):
     """Comoving distances and their 1σ errors in Mpc, NaN where an object
-    has none. `method` is one name for every row or a name per row."""
+    has none. `method` is one name for every row or a name per row. `rank`
+    is the rank of each row before its error, None for that of its method
+    (`method_ranks`)."""
 
     distance: np.ndarray
     error: np.ndarray
     method: str | pa.Array | pa.ChunkedArray
+    rank: np.ndarray | None = None
 
-    def usable(self) -> np.ndarray:
-        """True where the candidate has both a distance and an error."""
-        return np.isfinite(self.distance) & np.isfinite(self.error)
+    def unsound(self) -> np.ndarray:
+        """True where the distance is not larger than its error."""
+        return self.error >= self.distance
 
 
 class Adopted(NamedTuple):
@@ -212,8 +309,8 @@ def from_redshift(
     measurement error, the leftover velocity scatter `sigma_v` in km/s and
     the flow's `bias`. A missing z_error counts as none. A redshift that no
     distance past the observer gives has no candidate: it is below what the
-    flow predicts at the observer, as a velocity near zero is. A distance
-    that is not larger than its error has none either."""
+    flow predicts at the observer, as a velocity near zero is. Nor does one
+    whose distance is not larger than its error at FLOOR_SIGMA_V."""
     solved = flow.solve(ra, dec, z_cmb)
     placed = (solved.roots > 0) & (solved.distance > 0)
     solved = solved._replace(distance=np.where(placed, solved.distance, np.nan))
@@ -222,31 +319,44 @@ def from_redshift(
     spread = np.fmax(
         solved.distance - solved.nearest, solved.farthest - solved.distance
     )
-    error = np.hypot(
-        np.hypot(spread, bias.at(solved.distance)),
-        per_z * np.hypot((1.0 + z) * sigma_v / C, np.nan_to_num(z_error)),
+    error, floor = (
+        np.hypot(
+            np.hypot(spread, bias.at(solved.distance)),
+            per_z * np.hypot((1.0 + z) * scatter / C, np.nan_to_num(z_error)),
+        )
+        for scatter in (sigma_v, FLOOR_SIGMA_V)
     )
-    sure = error < solved.distance
+    kept = floor < solved.distance
     return Candidate(
-        np.where(sure, solved.distance, np.nan), np.where(sure, error, np.nan), method
+        np.where(kept, solved.distance, np.nan), np.where(kept, error, np.nan), method
     )
 
 
 def adopt(candidates: Sequence[Candidate]) -> Adopted:
-    """The candidate with the smallest error for each object. A tie goes to
-    the earlier candidate. A distance with no error wins only where no
-    candidate has an error, the earliest first. Its error is then NaN."""
+    """For each object, the candidate of the best rank (`method_ranks`,
+    `demoted` by its error), then of the smallest relative error, then of
+    the best rank before its error, then the earliest. A distance with no
+    error, or an error of 0, comes last in its rank, and its error is then
+    NaN. A distance that is not larger than its error comes after every
+    other."""
     distance = np.stack([c.distance for c in candidates])
-    error = np.stack([c.error for c in candidates])
-    usable = np.stack([c.usable() for c in candidates])
+    error = np.stack([np.where(c.error > 0, c.error, np.nan) for c in candidates])
     known = np.isfinite(distance)
-    pick = np.where(usable, error, np.inf).argmin(0)
-    n = pick.size
-    rows = np.arange(n)
-    bare = ~usable.any(0) & known.any(0)
-    pick = np.where(bare, known.argmax(0), pick)
-    has = usable[pick, rows] | bare
+    unsound = error >= distance
+    n = distance.shape[1]
     methods = [_methods(c.method, n) for c in candidates]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        relative = np.where(np.isfinite(error), error / distance, np.inf)
+    by_method = np.stack(
+        [
+            method_ranks(m, n) if c.rank is None else c.rank
+            for c, m in zip(candidates, methods, strict=True)
+        ]
+    )
+    rank = demoted(by_method, relative)
+    pick = np.lexsort((by_method, relative, rank, unsound, ~known), axis=0)[0]
+    rows = np.arange(n)
+    has = known[pick, rows]
     method = pc.choose(pa.array(pick, pa.int8()), *methods)
     return Adopted(
         np.where(has, distance[pick, rows], np.nan),
@@ -258,12 +368,14 @@ def adopt(candidates: Sequence[Candidate]) -> Adopted:
 def adopt_galaxy(
     own: Candidate, group: Candidate, group_redshift: Candidate, redshift: Candidate
 ) -> Adopted:
-    """The adopted distance of galaxies. A galaxy with a usable group
-    candidate drops its own redshift. So does a galaxy whose own distance
-    has no error or is a MEMBERSHIP distance: its catalogue chose that
-    distance over the Hubble law."""
-    grouped = group.usable() | group_redshift.usable()
-    bare = np.isfinite(own.distance) & ~own.usable()
+    """The adopted distance of galaxies. A galaxy with a group candidate
+    larger than its error drops its own redshift. So does a galaxy whose own
+    distance has no error or is a MEMBERSHIP distance: its catalogue chose
+    that distance over the Hubble law."""
+    grouped = (np.isfinite(group.distance) & ~group.unsound()) | (
+        np.isfinite(group_redshift.distance) & ~group_redshift.unsound()
+    )
+    bare = np.isfinite(own.distance) & ~(own.error > 0)
     member = pc.equal(_methods(own.method, own.distance.size), MEMBERSHIP)
     member = member.fill_null(False).to_numpy(zero_copy_only=False)
     redshift = redshift._replace(

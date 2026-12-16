@@ -7,9 +7,9 @@ that is not permanent. `NebulaMatcher.reach` finds the one nebula of the
 catalogue's classes that the names of a row reach, after every minting
 catalogue has matched. The row claims that nebula's first id and stages at
 its point. A row whose names reach no nebula or two is left out. Of the rows
-that reach one nebula, the one with the smallest `distance_error` stays, else
-the first; and of the rows of one id, the first: the engine takes one row per
-id.
+that reach one nebula, the one with the best distance stays, as in
+`distance.adopt`, else the first; and of the rows of one id, the first: the
+engine takes one row per id.
 """
 
 import logging
@@ -22,6 +22,7 @@ import numpy.typing as npt
 import pyarrow as pa
 
 from space_map_data.extrasolar.engine import Source
+from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.idents import NEBULA_FAMILIES, Idents
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import PARENTS, Parents
@@ -55,6 +56,39 @@ class Given(NamedTuple):
     columns: Mapping[str, object]
 
 
+def _distance_keys(given: Given) -> list[tuple[bool, int, float, int]]:
+    """The key of each row's distance, as in `distance.adopt`: the smaller
+    key is the better distance. A distance not larger than its error comes
+    last, then the rank (`distance.method_ranks`, `demoted` by the error),
+    the relative error (inf for none or 0) and the rank before the error."""
+    n = len(given.ids)
+
+    def column(name: str, empty: object) -> np.ndarray:
+        # A column is a value per row or one value for all.
+        value = given.columns.get(name, empty)
+        return np.broadcast_to(np.array(value, object), n)
+
+    method = pa.array(column("distance_method", None).tolist(), pa.string())
+    low = np.array([bool(v) for v in column("distance_low_accuracy", False)], bool)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        relative = column("distance_error", np.nan).astype(float) / column(
+            "distance", np.nan
+        ).astype(float)
+    unsound = relative >= 1
+    relative = np.where(relative > 0, relative, np.inf)
+    before = distance.method_ranks(method, n, low)
+    rank = distance.demoted(before, relative)
+    return list(
+        zip(
+            unsound.tolist(),
+            rank.tolist(),
+            relative.tolist(),
+            before.tolist(),
+            strict=True,
+        )
+    )
+
+
 @dataclass
 class NebulaValues:
     """A value catalogue as a pass of the galaxy ingest. A reader gives
@@ -85,10 +119,7 @@ class NebulaValues:
         given = self.given()
         reached = self.matcher.reach(given.names, self.classes)
         missed = [i for i, c in zip(given.ids, reached.claims, strict=True) if not c]
-        errors = given.columns.get("distance_error")
-        error = np.full(len(given.ids), np.nan)
-        if errors is not None:
-            error = np.array(errors, dtype=float)
+        key = _distance_keys(given)
         best: dict[CrossId, int] = {}
         shared = []
         for at, claim in enumerate(reached.claims):
@@ -97,10 +128,7 @@ class NebulaValues:
             held = best.setdefault(claim, at)
             if held == at:
                 continue
-            # A stated error beats none; NaN compares false.
-            better = error[at] < error[held] or (
-                np.isnan(error[held]) and not np.isnan(error[at])
-            )
+            better = key[at] < key[held]
             lost = held if better else at
             if better:
                 best[claim] = at
