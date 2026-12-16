@@ -42,6 +42,8 @@ v1/x/
   gx/node/{name}.bin.gz                  galaxy render nodes
   gx/id/{name}.bin.gz                    the ID column of each galaxy render node
   gx/shape/{name}.bin.gz                 the shapes of the galaxies of a galaxy render node
+  mw/label/node/{name}.bin.gz            name nodes of the Milky Way: the notable rows of `mw` and the brightest named rows of each node, with their names
+  gx/label/node/{name}.bin.gz            name nodes of the galaxies: the notable rows of `gx` and the brightest named rows of each node, with their names
   mw/nebula/node/{name}.bin.gz           render nodes of the nebulae of the Milky Way
   mw/nebula/id/{name}.bin.gz             the IDs and names of each Milky Way nebula node
   gx/nebula/node/{name}.bin.gz           render nodes of the nebulae of other galaxies
@@ -120,7 +122,7 @@ The bytes are deterministic: gzip with mtime 0 and level 9. The first 32 bytes o
 |------|------------|---------|
 | 1 record tile | 8 bytes: uint32 pixel, uint8 level, uint8 table number (0 for Metadata and Interior, which have none), 2 bytes 0 | every column of the table, in the order that `metadata.json` lists |
 | 2 split table | none | `split` (`bits`), one row per pixel of the tile tree |
-| 3 render node | 80 bytes, 120 in a tree with shapes (`gx`), below | `x`, `y`, `z`, `range`, `mag`, `colour` (`float32`), `class` (`uint8`), `size` (`float32`); a nebula tree has no `colour` and adds `minor` and `angle` (`float32`) |
+| 3 render node | 80 bytes, 120 in a tree with shapes (`gx`), below | `x`, `y`, `z`, `range`, `mag`, `colour` (`float32`), `class` (`uint8`), `size` (`float32`); a nebula tree has no `colour` and adds `minor` and `angle` (`float32`); a name tree has `x`, `y`, `z`, `range` (`float32`), `id` (`id`), `name` (`string`) and `rank` (`uint8`) |
 | 4 render IDs | none | `id` (`id`), the rows of its node in the same order; a nebula tree adds `name` (`string`) |
 | 6 table | none | the columns that its section names, one row an item: the H II regions of [glow.md](glow.md) |
 | 7 render shapes | none | the `shape_columns` of its tree, a row for each row of its node, in the same order |
@@ -1130,6 +1132,37 @@ The pixels are the coadds of Legacy Surveys DR11 (nanomaggies, AB 22.5), its bri
 
 `distribution` is the tier of the survey of the pixels, or of the rings or the dust where stricter; the catalogues that only choose the pixels to fill (Gaia DR3, Tycho-2, SGA-2020, a survey's source table) serve no value, so their tiers do not count. Legacy Surveys DR11 is `open` (CC BY 4.0, credited "Legacy Surveys / D. Lang (Perimeter Institute)"), and so is SDSS DR17 (public domain, credited "Sloan Digital Sky Survey"); Tempel et al. 2011's mosaic of M 31 is `non-commercial` (no licence stated, made in the EEA; credited "Tempel et al. 2011; Sloan Digital Sky Survey").
 
+## Name trees (`mw/label`, `gx/label`)
+
+The rows of `mw` and `gx` that a client can give a halo and a label, with their names, in trees of their own (`export/extrasolar/labels.py`). A client finds the named objects in view from these files alone, without the ID files of the render trees and the Metadata tiles. `mw/label` has the frame, root, keys and offsets of `mw` (pc); `gx/label` those of `gx` (Mpc).
+
+- **Names.** As in `mw`, with the tree's name in the path: `mw/label/node/{name}.bin.gz`. A name tree has no ID files: the node file holds `id` and `name`.
+- **Selection.** A node keeps the `node_rows` (2,000) rows with the largest visibility range of those in its box that no ancestor keeps, as in `mw`. Rows are in order of range, the largest first, then by ID.
+- **Info.** The 80-byte info of `mw`, with the ranges of the name rows. There is no shape info.
+- **Loading.** As in `mw`: the ranges are visibility ranges to `range_limit_mag`, and a client scales them by its own limit. It loads child `k` of a loaded node when the camera is at most the scaled `child_range[k]` from the child's box.
+
+| Column | Type | |
+|--------|------|-|
+| `x`, `y`, `z` | float32 | the position of the render row, relative to the node's centre (`mw/label`) or to the point of its box nearest the barycentre (`gx/label`), in the tree's unit |
+| `range` | float32 | the visibility range of the render row |
+| `size` | float32 | the radius of the place that `id` is, in pc in both trees, 0 for none (below) |
+| `id` | id | the ID whose name the row shows: the object of the render row, or the root of its star system (below) |
+| `name` | string | the Metadata `name` of `id` |
+| `rank` | uint8 | `2` IAU proper name, `1` object entry, `0` another name, from `ranks` in `metadata.json` |
+
+The rank of a row of `mw` or `gx` comes from the Metadata row of its ID: `2` when its `name_source` is `iau-wgsn`, else `1` when its `object` is true (Wikidata, the literature table, the galaxy list), else `0` when it has a name. Nearly all names of rank `0` are designations (variable star, Bayer and Flamsteed, cluster, survey and catalogue designations). A name that is a catalogue number has rank `0`, also with an IAU source or an object entry: `HR`, `HD`, `HDE`, `HIP`, `HIC`, `SAO`, `PPM`, `BD`, `CD`, `CPD`, `TYC`, `UCAC`, `GSC`, `IRAS`, `2MASS` (and `2MASX` …), `Gaia DR`n, `PGC`, `LEDA`, `SDSS`, `WISE`, `WISEA`, `CWISE`, `DESI`, `GALEXASC`, `LAMOST`, `TIC`, `KIC` and `EPIC`, then its number or its `J` coordinates. A designation of another catalogue keeps an object entry its rank ("NGC 224", "Kepler-22", "Gliese 581"). A row with no name has no name row. A name row has the place and the range of its render row, so a client shows the label where it draws the point. Groups, clusters and superclusters of galaxies draw no point, so they have no name row. The nebulae have their names in the ID files of their own trees.
+
+Every row of rank `2` or `1` has a name row. Of the rows of rank `0`, each node of the render tree gives the ones with the largest range, then the lowest ID: 8 of each node of `mw`, 32 of each node of `gx`. A row of rank `0` that a system names (below) counts in the node of the system's row, once for the system. So a client has names to show where no object of rank `1` or `2` is: it shows a name of rank `0` only in a place that the other ranks leave. The galaxies of a view far out come from many nodes of `gx` at once, so `gx` gives more of them.
+
+The root of a star system (Metadata `system`) carries the name of its system. When the root has a name that is no catalogue number, the system has one row. Its IAU members are its drawn members of rank `2`.
+
+- With no IAU member, or with two or more and a root name that is none of theirs, the row has the root's `id` and `name`, the best rank of the root and its drawn members, and the place, range and render node of the drawn member with the largest range, then the lowest ID. Alpha Centauri, μ Scorpii and ζ Lyrae keep their names over their IAU stars.
+- Otherwise the IAU member with the largest range, then the lowest ID, gives the row: its place, range, render node and name, and rank `2`. The row has the root's `id` when the root has that name (Sirius, Castor), else the member's (Acrux in Alpha Crucis, Almach in γ Andromedae). Mizar keeps the root's `id` over Alcor. λ Orionis, whose root has the name of its fainter IAU star Heka, shows Meissa.
+
+The other members have no row, also those with a rank of their own. When the root has no name, or a catalogue number as name, each member has its own row by its own rank. A star with planets and no star system keeps its own name.
+
+`size` is what a client takes as the radius of the place, so that a halo hands over to the object's disc without the object's record. A galaxy whose `shape_source` draws it as a sprite (`hecate`, `ned-lvs`, `lvg`, `lvdb`, `desi-dr1`) has its adopted distance times the tangent of half its `diameter`. A star cluster has the radius of its render row's `size`, in pc. Every other row has 0: stars, and galaxies drawn as a point or with no diameter, such as the Milky Way.
+
 ## Nebula render trees (`mw/nebula`, `gx/nebula`)
 
 The nebulae of Extended, in trees of their own (`export/extrasolar/nebulae.py`). A client that draws the stars loads no nebula, and one that draws the nebulae walks their tree alone. `mw/nebula` has the frame, root, keys and offsets of `mw` (pc); `gx/nebula` those of `gx` (Mpc).
@@ -1518,6 +1551,25 @@ The 3D shapes of the nebulae (`extrasolar/nebulae/shapes/`, `export/extrasolar/s
       "image": { "tree": "gximg", "card": "card/{id}.webp", "map": "map/{id}.webp", "token": "…", "distribution": "open", "tiers": {}, "texels": { "…": 7.736 }, "dust": { "…": [[0], [-14], [-55], "…"] } },
       "distribution": "non-commercial"
     },
+    "mw/label": {
+      "token": "…",
+      "root": "mw/label/node/r.bin.gz",
+      "node": "mw/label/node/{name}.bin.gz",
+      "centre": [87381.33203125, 87381.33203125, 87381.33203125],
+      "half_size": 262144,
+      "offsets": "centre",
+      "node_rows": 2000,
+      "range_limit_mag": 6.5,
+      "units": "pc",
+      "frame": "ICRS equatorial axes, origin at the solar system barycentre, epoch J2017.5",
+      "nodes": 6,
+      "depth": 5,
+      "rows": 10139,
+      "columns": [{ "name": "x", "type": "float32" }, "…", { "name": "id", "type": "id" }, { "name": "name", "type": "string" }, { "name": "rank", "type": "uint8" }],
+      "distribution": "non-commercial",
+      "ranks": { "iau": 2, "object": 1, "name": 0 }
+    },
+    "gx/label": { "root": "gx/label/node/r.bin.gz", "units": "Mpc", "offsets": "nearest-to-origin", "…": "…" },
     "mw/nebula": {
       "token": "…",
       "root": "mw/nebula/node/r.bin.gz",
@@ -1639,7 +1691,7 @@ The 3D shapes of the nebulae (`extrasolar/nebulae/shapes/`, `export/extrasolar/s
 ```
 
 - `tables`: keyed by slug. `number` is the table number in the IDs, null for Metadata and Interior, which mint no IDs. `max_rows` is the split threshold. `rows` counts the rows of all tiles.
-- `trees`: keyed by name; `mw` is the Milky Way, `gx` the galaxies (above). `gx` is absent when it holds no row. `units` is `pc` for `mw` and `Mpc` for `gx`, the unit of the positions, ranges, `centre` and `half_size`. `offsets` names the point of a node that its rows' offsets start from: `centre` (`mw`) or `nearest-to-origin` (`gx`). `shape`, `shape_columns` and `shape_pixel` are in `gx` only (Shapes, above), and `image` (`card` and `map`, patterns with `{id}`, the images' `distribution`, and each galaxy's `tiers`, `texels` and `dust` view table) where it has images (Images, above).
+- `trees`: keyed by name; `mw` is the Milky Way, `gx` the galaxies (above). `gx` is absent when it holds no row. `units` is `pc` for `mw` and `Mpc` for `gx`, the unit of the positions, ranges, `centre` and `half_size`. `offsets` names the point of a node that its rows' offsets start from: `centre` (`mw`) or `nearest-to-origin` (`gx`). `shape`, `shape_columns` and `shape_pixel` are in `gx` only (Shapes, above), and `image` (`card` and `map`, patterns with `{id}`, the images' `distribution`, and each galaxy's `tiers`, `texels` and `dust` view table) where it has images (Images, above). A name tree (`mw/label`, `gx/label`) has no `ids`, `id_columns` and `classes`, and has `ranks`, the rank of each kind of name (Name trees, above).
 - `families`: the star families in bit order: entry `n` is bit `n` of the Metadata masks `families` and `families_estimated`. `wikidata` holds the topic items of the family, `parents` the slugs of the families that contain it (empty on the root `classification`), `published` and `estimated` count the objects with the bit set in `families` and in `families_estimated`. The brightest stars of each family are in `families.json` (below).
 - `compact_families`: the families of the compact objects, alike for the masks `compact_families` and `compact_families_estimated`, with the root `compact-object`.
 - `galaxy_families`: the galaxy families in bit order: entry `n` is bit `n` of the Metadata galaxy masks (Galaxy families, above). `wikidata`, `parents`, `published` and `estimated` are as in `families`, and count galaxies. `page` is true for a family with a page and false for a row kind, which has no Wikidata item. The brightest galaxies of each family with a page are in `galaxy-families.json` (below).
@@ -1725,6 +1777,8 @@ The sky cultures of registry ingest 4 (Stellarium at `0d956aa`, Bucur at `711e06
 A test export of 2026-10-25 (about 7,600 planets on 5,800 hosts): about 5,800 system files, 6.8 MB together, median 1.2 kB, largest 3.6 kB; the index 256 kB.
 
 A full render node of 10,000 stars is about 143 kB, of which the float32 positions take about 107 kB. 180,923,672 stars are in the tree, at depths 0 to 14. A plain octree gives 61,487 nodes against a minimum of 18,093; 7,761 nodes are full and 26,246 hold under 1,000 rows.
+
+The name trees of registry ingest 15 (2026-12-15): `mw/label` holds 654,927 rows (656 IAU names, 9,414 object entries, 644,857 other names; 654,331 stars, 596 star clusters; 1,186 systems named by their root, 140 by an IAU member, 41 of them with the member's ID; 596 rows with a size) in 1,046 nodes to depth 12, 19.7 MB; `gx/label` holds 175,555 rows (11,184 object entries; 175,197 galaxies, 358 star clusters; 138,706 rows with a size) in 220 nodes to depth 9, 5.4 MB. A full node of 2,000 rows is about 60 kB.
 
 With a limit of 7.5 mag, a client at the barycentre loads 59 nodes and 581,094 stars by the loading rule above. At 10 pc from it, it loads 57 to 62 nodes, and at 1 kpc, 22 to 47 nodes (0.21 M to 0.45 M stars), depending on the direction.
 

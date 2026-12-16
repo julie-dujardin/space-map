@@ -15,8 +15,9 @@ name of its parent: bit 0 of k is set when the child is on the +x side of the
 centre, bit 1 the +y side, bit 2 the +z side. A node file lists which children
 exist and the largest visibility range in each child's subtree, which is the
 largest in the child itself. A row's place is a float32 offset from a point
-of its node (`offsets_origin`). A tree whose ID files have a `name` column
-gives each row the name that its region's scratch names file holds.
+of its node (`offsets_origin`). A tree with a `name` column gives each row
+the name that its region's scratch names file holds. A tree with no ID
+columns has no ID files.
 
 The visibility range of a light source is the distance at which its apparent
 magnitude reaches the tree's limit (RANGE_LIMIT_MAG for `mw`). The rows of a
@@ -118,12 +119,21 @@ class TreeShape:
         return NODE_ROWS if self.rows_per_node is None else self.rows_per_node
 
     @property
+    def named(self) -> bool:
+        """True when a column takes its rows' names from the names files."""
+        return ("name", "string") in (*self.columns, *self.id_columns)
+
+    @property
     def arrays(self) -> tuple[str, ...]:
         """The scratch arrays of a row that the node, ID and shape files take."""
-        return (
-            "id",
-            *(name for name, _ in self.columns),
-            *(name for name, _ in self.shape_columns),
+        return tuple(
+            dict.fromkeys(
+                (
+                    "id",
+                    *(name for name, _ in self.columns if name != "name"),
+                    *(name for name, _ in self.shape_columns),
+                )
+            )
         )
 
 
@@ -318,6 +328,7 @@ ROW_ARRAYS = {
     "minor": np.float32,
     "angle": np.float32,
     "key": np.uint64,
+    "rank": np.uint8,
 }
 
 
@@ -832,13 +843,14 @@ class BatchJob:
 def node_payloads(
     tree: TreeShape, node: Node, rows: dict[str, np.ndarray], names: dict[int, str]
 ) -> dict[str, bytes]:
-    """The files of one node by path: node, IDs, and shapes when it has one.
-    `names` gives the name of a row by ID, for a tree with a `name` ID column."""
+    """The files of one node by path: node, IDs when the tree has ID columns,
+    and shapes when it has one. `names` gives the name of a row by ID, for a
+    tree with a `name` column."""
     origin = offsets_origin(tree, node.centre, node.half)
     values = {name: pa.array(rows[name]) for name in tree.arrays}
     for axis, name in enumerate("xyz"):
         values[name] = pa.array((rows[name] - origin[axis]).astype(np.float32))
-    if ("name", "string") in tree.id_columns:
+    if tree.named:
         values["name"] = pa.array(
             [names.get(id_) for id_ in rows["id"].tolist()], pa.string()
         )
@@ -850,8 +862,9 @@ def node_payloads(
         node_path(tree, node.name): container.encode(
             container.KIND_NODE, n, columns, node.info(shapes)
         ),
-        ids_path(tree, node.name): container.encode(container.KIND_IDS, n, ids),
     }
+    if ids:
+        out[ids_path(tree, node.name)] = container.encode(container.KIND_IDS, n, ids)
     if node.shape_range > 0:
         out[shape_path(tree, node.name)] = container.encode(
             container.KIND_SHAPE,
@@ -873,7 +886,7 @@ def build_batch(job: BatchJob) -> list[Written]:
     """Write the files of one batch of nodes."""
     pieces = sorted((job.scratch / "batch" / f"{job.batch:04d}").glob("*.npz"))
     names: dict[int, str] = {}
-    if ("name", "string") in job.tree.id_columns:
+    if job.tree.named:
         for piece in pieces:
             table = pq.read_table(names_file(job.scratch, int(piece.stem)))
             names.update(

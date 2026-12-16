@@ -53,7 +53,7 @@ from concurrent.futures import (
     wait,
 )
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -87,6 +87,7 @@ from space_map_data.export.extrasolar import (
     census,
     container,
     galaxy_tree,
+    labels,
     nebulae,
     planets,
     render,
@@ -1835,7 +1836,7 @@ def _build_tree[J](
 ) -> TreeResult:
     """A render tree. `rows` writes the render rows of a job's region to
     `scratch`, and `weights` gives the rows that each job holds. The planets
-    read the rows of `mw` there."""
+    and the name trees read the rows of `mw` there."""
     counts: Counter = Counter()
     regions = []
     for region, region_counts in _run(
@@ -1843,6 +1844,18 @@ def _build_tree[J](
     ):
         regions.append(region)
         counts.update(region_counts)
+    return _tree_nodes(layout, workers, tree, scratch, regions, counts)
+
+
+def _tree_nodes(
+    layout: Layout,
+    workers: int,
+    tree: render.TreeShape,
+    scratch: Path,
+    regions: list[int],
+    counts: Counter,
+) -> TreeResult:
+    """The nodes and files of a tree whose rows are in `scratch`."""
     for reason, count in counts.items():
         logger.info("%s rows: %s %d", tree.name, reason, count)
 
@@ -1902,6 +1915,34 @@ def _build_tree[J](
         for item in written
     ]
     return TreeResult(tree, nodes, files, counts)
+
+
+def _build_label_trees(
+    registry: Registry,
+    layout: Layout,
+    workers: int,
+    trees: list[tuple[render.TreeShape, Path, dict[str, int]]],
+) -> list[TreeResult]:
+    """The name trees (`labels.py`). Each item of `trees` is a name tree, the
+    scratch of its built render tree, with the render node of each row, and
+    the classes of that tree."""
+    names = layout.scratch / "label-names"
+    job_trees = tuple(
+        (tree, rows, layout.scratch / tree.name) for tree, rows, _ in trees
+    )
+    jobs = [
+        labels.NamesJob(registry, region, job_trees, names)
+        for region in registry.table_regions(METADATA.slug)
+    ]
+    found = _run(workers, labels.region_names, jobs, "label names")
+    out = []
+    for k, (tree, _, classes) in enumerate(trees):
+        scratch = layout.scratch / tree.name
+        regions, counts = labels.write_rows(tree, scratch, names, classes)
+        for region_counts in found:
+            counts.update(region_counts[k])
+        out.append(_tree_nodes(layout, workers, tree, scratch, regions, counts))
+    return out
 
 
 # Threads that write the files to staging, each mostly waiting on the NAS.
@@ -2006,13 +2047,30 @@ def nebula_tree_info(tree: render.TreeShape) -> TreeInfo:
     )
 
 
+def label_tree_info(tree: render.TreeShape) -> TreeInfo:
+    """A name tree places the rows of its render tree with their Metadata
+    names. Its rows have no class."""
+    gx = tree.name == labels.GX_TREE.name
+    info = galaxy_tree_info() if gx else mw_tree_info()
+    return replace(
+        info,
+        classes={},
+        distribution=skycultures.combined(
+            info.distribution, table_distribution(METADATA.slug)
+        ),
+    )
+
+
 def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> dict:
+    """A tree with no ID columns has no ID files, and one with no classes no
+    `classes`."""
     tree, nodes = result.tree, result.nodes
+    ids = {"ids": render.ids_path(tree, "{name}")} if tree.id_columns else {}
     entry = {
         "token": tokens[tree.name],
         "root": render.node_path(tree, "r"),
         "node": render.node_path(tree, "{name}"),
-        "ids": render.ids_path(tree, "{name}"),
+        **ids,
         "centre": list(tree.centre),
         "half_size": tree.half_size,
         "offsets": tree.offsets,
@@ -2020,12 +2078,20 @@ def _tree_entry(result: TreeResult, tokens: dict[str, str], info: TreeInfo) -> d
         "range_limit_mag": info.range_limit_mag,
         "units": info.units,
         "frame": info.frame,
-        "classes": info.classes,
+        **({"classes": info.classes} if info.classes else {}),
         "nodes": len(nodes),
         "depth": max((node.depth for node in nodes), default=0),
         "rows": sum(node.rows for node in nodes),
         "columns": [{"name": name, "type": kind} for name, kind in tree.columns],
-        "id_columns": [{"name": name, "type": kind} for name, kind in tree.id_columns],
+        **(
+            {
+                "id_columns": [
+                    {"name": name, "type": kind} for name, kind in tree.id_columns
+                ]
+            }
+            if tree.id_columns
+            else {}
+        ),
         "distribution": info.distribution,
     } | _shape_entry(tree)
     if info.range_limit_mag is None:
@@ -2082,12 +2148,22 @@ def _image_entry(maps: dict[str, np.ndarray]) -> dict:
 
 
 def _tree_bytes(
-    mw: TreeResult, galaxies: TreeResult, nebula_trees: list[TreeResult]
+    mw: TreeResult,
+    galaxies: TreeResult,
+    label_trees: list[TreeResult],
+    nebula_trees: list[TreeResult],
 ) -> Counter[str]:
     """The bytes of the trees by census kind. A tree splits by its rows of
-    each class. The nebula trees hold nebulae only."""
+    each class, a name tree by those of its render tree. The nebula trees
+    hold nebulae only."""
     out: Counter[str] = Counter()
-    for result, classes in ((mw, render.CLASSES), (galaxies, galaxy_tree.CLASSES)):
+    mw_label, gx_label = label_trees
+    for result, classes in (
+        (mw, render.CLASSES),
+        (galaxies, galaxy_tree.CLASSES),
+        (mw_label, render.CLASSES),
+        (gx_label, galaxy_tree.CLASSES),
+    ):
         size = sum(f.size for f in result.files)
         rows = {kind: result.counts[f"rendered: {kind}"] for kind in classes}
         for kind, n in rows.items():
@@ -2114,6 +2190,7 @@ def _metadata(
     galaxy_counts: np.ndarray,
     mw: TreeResult,
     galaxies: TreeResult,
+    label_trees: list[TreeResult],
     nebula_trees: list[TreeResult],
     tokens: dict[str, str],
     cultures: skycultures.Result | None,
@@ -2147,6 +2224,12 @@ def _metadata(
         trees[galaxy_tree.TREE.name] = _tree_entry(
             galaxies, tokens, galaxy_tree_info()
         ) | _image_entry(maps)
+    for result in label_trees:
+        if result.nodes:
+            info = label_tree_info(result.tree)
+            trees[result.tree.name] = _tree_entry(result, tokens, info) | {
+                "ranks": dict(labels.RANKS)
+            }
     for result in nebula_trees:
         if result.nodes:
             info = nebula_tree_info(result.tree)
@@ -2173,7 +2256,7 @@ def _metadata(
         "objects": census.with_bytes(
             counted,
             {r.slug: sum(f.size for f in r.files) for r in tables_built},
-            _tree_bytes(mw, galaxies, nebula_trees)
+            _tree_bytes(mw, galaxies, label_trees, nebula_trees)
             + Counter({census.NEBULA: shape_files.entry["bytes"]}),
             0 if planet_files is None else sum(f.size for f in planet_files.files),
             index_bytes,
@@ -2263,6 +2346,8 @@ class Built:
     tables: list[TableResult]
     tree: TreeResult
     galaxies: TreeResult
+    # `mw/label`, then `gx/label`.
+    label_trees: list[TreeResult]
     nebula_trees: list[TreeResult]
     shape_files: list[Written]
     cultures: skycultures.Result | None
@@ -2400,6 +2485,15 @@ def _export(
             galaxy_jobs,
             [galaxy_rows.get(job.region, 0) for job in galaxy_jobs],
         )
+        label_trees = _build_label_trees(
+            registry,
+            layout,
+            workers,
+            [
+                (labels.MW_TREE, layout.scratch, render.CLASSES),
+                (labels.GX_TREE, galaxy_scratch, galaxy_tree.CLASSES),
+            ],
+        )
         nebula_rows = registry.table_rows(EXTENDED.slug)
         nebula_trees = []
         for nebula_tree in (nebulae.MW_TREE, nebulae.GX_TREE):
@@ -2455,7 +2549,7 @@ def _export(
         groups = {result.slug: result.files for result in built}
         groups[render.MW.name] = tree.files
         groups[galaxy_tree.TREE.name] = galaxies.files
-        for result in nebula_trees:
+        for result in [*label_trees, *nebula_trees]:
             groups[result.tree.name] = result.files
         tokens = _publish(layout.pending, layout.staging, groups)
         tokens[shapes.SECTION] = shape_files.entry["token"]
@@ -2471,6 +2565,7 @@ def _export(
             galaxy_kinds.counts,
             tree,
             galaxies,
+            label_trees,
             nebula_trees,
             tokens,
             cultures,
@@ -2502,6 +2597,7 @@ def _export(
         built,
         tree,
         galaxies,
+        label_trees,
         nebula_trees,
         shape_files.files,
         cultures,
@@ -2576,6 +2672,14 @@ def export_extrasolar(
                 sorted(Counter(node.depth for node in galaxies.nodes).items())
             ),
         },
+        "label_trees": {
+            r.tree.name: {
+                "nodes": _sizes(r.files),
+                "rows": dict(r.counts),
+                "depths": dict(sorted(Counter(n.depth for n in r.nodes).items())),
+            }
+            for r in result.label_trees
+        },
         "nebula_trees": {
             r.tree.name: {
                 "nodes": _sizes([f for f in r.files if "/node/" in f.path]),
@@ -2608,7 +2712,7 @@ def export_extrasolar(
         sum(len(r.files) for r in built)
         + len(tree.files)
         + len(galaxies.files)
-        + sum(len(r.files) for r in result.nebula_trees)
+        + sum(len(r.files) for r in [*result.label_trees, *result.nebula_trees])
         + len(result.shape_files)
         + len(culture_files)
         + len(planet_files)
@@ -2620,7 +2724,9 @@ def export_extrasolar(
         sum(f.size for r in built for f in r.files)
         + sum(f.size for f in tree.files)
         + sum(f.size for f in galaxies.files)
-        + sum(f.size for r in result.nebula_trees for f in r.files)
+        + sum(
+            f.size for r in [*result.label_trees, *result.nebula_trees] for f in r.files
+        )
         + sum(f.size for f in result.shape_files)
         + sum(f.size for f in culture_files)
         + sum(f.size for f in planet_files)

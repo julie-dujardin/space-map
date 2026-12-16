@@ -748,7 +748,7 @@ def write_registry(
             {
                 "id": id_,
                 "name": row["_name"] or f"Star {id_}",
-                "name_source": "gaia-dr4",
+                "name_source": row.get("_name_source", "gaia-dr4"),
                 "class": "star",
                 "class_source": "gaia-dr4",
                 "cross_ids": [
