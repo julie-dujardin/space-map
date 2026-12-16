@@ -1,20 +1,26 @@
 """Whether a planet is tidally locked to its star.
 
-The despinning time of Gladman et al. 1996 (Icarus 122, 166), with the moment
-of inertia of a uniform sphere, I = 0.4 m R²:
+The despinning time of Gladman et al. 1996 (Icarus 122, 166, eq. 9, after
+Peale 1977), with the planet's moment of inertia I:
 
     t_lock = ω a⁶ I Q / (3 G M*² k₂ R⁵)
 
-A despun planet on an eccentric orbit spins pseudo-synchronously (Hut 1981,
-A&A 99, 126, eq. 42). It is locked when t_lock is shorter than the age of its
-star and its spin is near its mean motion. The catalogue values go in as they
-are, estimates too, and an assumed eccentricity is 0.
+A rocky planet takes the initial spin, Q and I of the terrestrial planets of
+Heller et al. 2011 (A&A 528, A27) and the k₂ fit of Tobie et al. 2019 (A&A
+630, A70). Gladman et al. treat satellites and the other two papers planets
+of 0.1 to 10 Earth masses; their use for every exoplanet is our
+extrapolation. A despun planet on an eccentric orbit spins
+pseudo-synchronously (Hut 1981, A&A 99, 126, eq. 42). It is locked when t_lock
+is shorter than the age of its star and its spin is near its mean motion. The
+catalogue values go in as they are, estimates too, and an assumed eccentricity
+is 0.
 """
 
 import math
 
 from space_map_data.constants.physics import G
 from space_map_data.constants.planets.families import (
+    EARTH_MASSES_PER_JUPITER,
     EARTH_RADII_PER_JUPITER,
     JUPITER_MASS_G,
     JUPITER_RADIUS_CM,
@@ -26,20 +32,26 @@ JUPITER_KG = JUPITER_MASS_G / 1000
 JUPITER_M = JUPITER_RADIUS_CM / 100
 YEAR_S = 365.25 * 86_400
 
-# The spin at formation, 12 h, as Gladman et al. take it.
-INITIAL_SPIN = 2 * math.pi / (12 * 3600)
-# I / (m R²) of a uniform sphere, as Gladman et al. take it.
-INERTIA_FACTOR = 0.4
 # Earth radii. Most planets above it hold an envelope of gas (Rogers 2015,
 # ApJ 801, 41).
 ROCKY_RADIUS = 1.6
-# Q and k₂ of a rocky planet, Gladman et al.'s values for a solid body.
+# Heller et al.'s spin at formation, 1 d (Sect. 3.1), and Q and radius of
+# gyration 0.5 (Sect. 2.1.2) of a terrestrial planet.
+ROCKY_SPIN = 2 * math.pi / 86_400
 ROCKY_Q = 100
-ROCKY_K2 = 0.3
+ROCKY_INERTIA = 0.25
+# Tobie et al.'s k₂ at the Earth's mass and its change with gravity, for the
+# Earth's iron content (Table 4, δFe = 0).
+ROCKY_K2_EARTH = 0.2997
+ROCKY_K2_SPREAD = 0.1688
 # Q and k₂ of a planet with an envelope: Jupiter's Q is 10⁵ to 10⁶
 # (Goldreich & Soter 1966), and its k₂ is near 0.5.
 GAS_Q = 1e5
 GAS_K2 = 0.5
+# A spin at formation of 12 h and I / (m R²) of a uniform sphere: our
+# assumptions, as Heller et al. cover only terrestrial planets.
+GAS_SPIN = 2 * math.pi / (12 * 3600)
+GAS_INERTIA = 0.4
 # Years. The age of a star that the catalogue gives no age for: a young field
 # star, so only a fast lock counts.
 DEFAULT_AGE = 1e9
@@ -48,17 +60,29 @@ DEFAULT_AGE = 1e9
 SYNCHRONOUS_TOLERANCE = 0.05
 
 
+def rocky_k2(mass: float, radius: float) -> float:
+    """k₂ of a rocky planet of this many Earth masses and radii: Tobie et
+    al.'s eq. 2, fitted over 0.1–10 M⊕ for an Earth-like planet with a liquid
+    core. It runs from 0.13 at no gravity to 0.47 at infinite gravity."""
+    g2 = (mass / radius**2) ** 2
+    return ROCKY_K2_EARTH - (1 - g2) / (1 + g2) * ROCKY_K2_SPREAD
+
+
 def lock_time(
     semi_major_axis: float, mass: float, radius: float, star_mass: float
 ) -> float:
     """The despinning time in years. Units of the planets table: AU, Jupiter
     masses and radii, solar masses."""
-    rocky = radius * EARTH_RADII_PER_JUPITER < ROCKY_RADIUS
-    q, k2 = (ROCKY_Q, ROCKY_K2) if rocky else (GAS_Q, GAS_K2)
+    earth_radii = radius * EARTH_RADII_PER_JUPITER
+    if earth_radii < ROCKY_RADIUS:
+        k2 = rocky_k2(mass * EARTH_MASSES_PER_JUPITER, earth_radii)
+        spin, q, inertia_factor = ROCKY_SPIN, ROCKY_Q, ROCKY_INERTIA
+    else:
+        spin, q, k2, inertia_factor = GAS_SPIN, GAS_Q, GAS_K2, GAS_INERTIA
     m, r = mass * JUPITER_KG, radius * JUPITER_M
     a, star = semi_major_axis * AU_M, star_mass * SUN_KG
-    inertia = INERTIA_FACTOR * m * r**2
-    seconds = INITIAL_SPIN * a**6 * inertia * q / (3 * G * star**2 * k2 * r**5)
+    inertia = inertia_factor * m * r**2
+    seconds = spin * a**6 * inertia * q / (3 * G * star**2 * k2 * r**5)
     return seconds / YEAR_S
 
 
