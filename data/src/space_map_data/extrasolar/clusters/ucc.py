@@ -4,10 +4,13 @@
 (`name`), its centre, its members' mean parallax, proper motion and radial
 velocity with no errors, r50 in arcmin and the core radius in pc, and the
 distance, A_V, age, [Fe/H] and mass of its isochrone fit with their spreads.
-Rows with `bad_oc` = y, likely an asterism, a moving group or an artefact,
-are left out. The catalogue calls its clusters open clusters. A row of a
-globular cluster has no distance and no size in pc: the globular cluster
-catalogues place them.
+A row with no distance has only a literature age and [Fe/H] (for the CWWDL
+clusters, Chi et al. 2023). Ages are rounded to whole Myr, so an age of 0 is
+an upper limit of 0.5 Myr with no age (Chi's log ages of 5.0-5.6). Rows with
+`bad_oc` = y, likely an asterism, a moving group or an artefact, are left
+out. The catalogue calls its clusters open clusters. A row of a globular
+cluster has no distance and no size in pc: the globular cluster catalogues
+place them.
 `UCC_members.parquet` lists the member stars (`members.py`), read with the
 clusters: their summed G is the cluster's `integrated_g_mag`.
 
@@ -74,6 +77,9 @@ class Ucc(ClusterCatalogue):
         ra, dec = column("RA_ICRS"), column("DE_ICRS")
         distance_pc = column("Dist_[kpc]") * PC_PER_KPC
         r50 = column("r_50")
+        age = column("Age_[Myr]")
+        young = age == 0
+        logger.info("UCC: %d ages of 0 Myr are an upper limit", int(young.sum()))
         names = [
             [name.strip() for name in row["Name(s)"].split(";") if name.strip()]
             for row in found
@@ -103,8 +109,9 @@ class Ucc(ClusterCatalogue):
                 "radial_velocity": column("Rv"),
                 "radius_core": column("r_core"),
                 "radius_50": cluster_rows.parsec(r50, distance_pc),
-                "age": column("Age_[Myr]"),
-                "age_error": column("Age_STDDEV"),
+                "age": np.where(young, np.nan, age),
+                "age_error": np.where(young, np.nan, column("Age_STDDEV")),
+                "age_upper": np.where(young, 0.5, np.nan),
                 "metallicity": column("FeH_[dex]"),
                 "metallicity_error": column("FeH_STDDEV"),
                 "extinction": column("Av_[mag]"),

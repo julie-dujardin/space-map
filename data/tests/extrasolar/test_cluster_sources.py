@@ -32,6 +32,7 @@ from space_map_data.extrasolar.clusters.rows import (
     OB_ASSOCIATION,
     OPEN,
     STAR_CLUSTER,
+    Staged,
     limits,
 )
 from space_map_data.extrasolar.clusters.ucc import Ucc
@@ -53,6 +54,40 @@ def column(table: pa.Table, name: str) -> list:
 
 def numbers(*values: float) -> str:
     return " ".join(f"{v:g}" for v in values)
+
+
+def staged_ucc(directory: Path, rows: list[dict[str, str]]) -> Staged:
+    """The UCC staged from `rows` over a row of "nan" with the Pleiades' place,
+    and two members of `pleiades`."""
+    path = directory / "UCC_cat.csv"
+    names = "Name(s) name N_membs r_50 r_core RA_ICRS DE_ICRS Plx pmRA pmDE Rv"
+    names += " Dist_[kpc] Dist_STDDEV Av_[mag] Av_STDDEV Age_[Myr] Age_STDDEV"
+    names += " FeH_[dex] FeH_STDDEV Mass_[Msun] Mass_STDDEV bad_oc"
+    fields = names.split()
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter[str](handle, fields)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(
+                {f: "nan" for f in fields}
+                | {"Name(s)": row["name"], "RA_ICRS": "56.6", "DE_ICRS": "24.1"}
+                | {"r_50": "95.5", "Dist_[kpc]": "0.14", "Dist_STDDEV": "0.01"}
+                | {"N_membs": "1678"}
+                | row
+            )
+    members = directory / "UCC_members.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "name": ["pleiades", "pleiades"],
+                "Source": pa.array([1, 2], pa.int64()),
+                "probs": [0.9, 0.4],
+                "Gmag": [5.0, 1.0],
+            }
+        ),
+        members,
+    )
+    return Ucc(path=path, members_path=members).staged()
 
 
 def write_baumgardt(directory: Path) -> None:
@@ -462,38 +497,13 @@ class TestOpenClusters:
         assert hunt_reffert.names_by_id(tmp_path)[4423] == "Melotte_22"
 
     def test_ucc_leaves_out_the_flagged_rows(self, tmp_path):
-        path = tmp_path / "UCC_cat.csv"
-        names = "Name(s) name N_membs r_50 r_core RA_ICRS DE_ICRS Plx pmRA pmDE Rv"
-        names += " Dist_[kpc] Dist_STDDEV Av_[mag] Av_STDDEV Age_[Myr] Age_STDDEV"
-        names += " FeH_[dex] FeH_STDDEV Mass_[Msun] Mass_STDDEV bad_oc"
-        fields = names.split()
-        rows = [
-            {"Name(s)": "Pleiades;Melotte 22", "name": "pleiades", "bad_oc": "n"},
-            {"Name(s)": "Asterism 1", "name": "asterism1", "bad_oc": "y"},
-        ]
-        with path.open("w", newline="") as handle:
-            writer = csv.DictWriter[str](handle, fields)
-            writer.writeheader()
-            for row in rows:
-                writer.writerow(
-                    {f: "nan" for f in fields}
-                    | {"RA_ICRS": "56.6", "DE_ICRS": "24.1", "r_50": "95.5"}
-                    | {"Dist_[kpc]": "0.14", "Dist_STDDEV": "0.01", "N_membs": "1678"}
-                    | row
-                )
-        members = tmp_path / "UCC_members.parquet"
-        pq.write_table(
-            pa.table(
-                {
-                    "name": ["pleiades", "pleiades"],
-                    "Source": pa.array([1, 2], pa.int64()),
-                    "probs": [0.9, 0.4],
-                    "Gmag": [5.0, 1.0],
-                }
-            ),
-            members,
+        staged = staged_ucc(
+            tmp_path,
+            [
+                {"Name(s)": "Pleiades;Melotte 22", "name": "pleiades", "bad_oc": "n"},
+                {"Name(s)": "Asterism 1", "name": "asterism1", "bad_oc": "y"},
+            ],
         )
-        staged = Ucc(path=path, members_path=members).staged()
         assert column(staged.rows, "catalogue_id") == ["pleiades"]
         # The member under the cut adds no light.
         assert column(staged.rows, "integrated_g_mag") == pytest.approx([5.0])
@@ -503,6 +513,24 @@ class TestOpenClusters:
         assert column(staged.rows, "member_count") == [1678]
         assert column(staged.rows, "pmra") == [None]
         assert staged.astrometry.radius == pytest.approx([95.5 / 60])
+
+    def test_a_ucc_age_of_0_is_an_upper_limit(self, tmp_path):
+        ages = {
+            "cwwdl1627": ("0.0", "nan"),
+            "a": ("1.0", "nan"),
+            "b": ("120.0", "30.0"),
+        }
+        staged = staged_ucc(
+            tmp_path,
+            [
+                {"name": key, "Age_[Myr]": age, "Age_STDDEV": error, "bad_oc": "n"}
+                for key, (age, error) in ages.items()
+            ],
+        )
+        assert column(staged.rows, "age") == pytest.approx([None, 1.0, 120.0])
+        assert column(staged.rows, "age_error") == pytest.approx([None, None, 30.0])
+        assert column(staged.rows, "age_upper") == pytest.approx([0.5, None, None])
+        assert column(staged.rows, "age_lower") == [None, None, None]
 
     def test_mocadb_keeps_the_confirmed_clusters_and_groups(self, tmp_path):
         clusters = tmp_path / "hunt-reffert"
