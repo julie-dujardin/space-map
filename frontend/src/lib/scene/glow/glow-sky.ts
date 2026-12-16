@@ -33,7 +33,9 @@
  * holds nothing. While its lens reaches past the view (`lensed`), an all-sky
  * map of the march from the camera's place stands in for those directions.
  * It is made in the frame after the lens first does, and freed in the first
- * that follows a frame where it does not.
+ * that follows a frame where it does not. In each frame that the lens draws,
+ * the regions, sprites and shapes draw into a target that it reads too
+ * (`held-regions.ts`).
  *
  * A device too slow for its plan while the camera moves steps down at most
  * twice a session (`stepDown`).
@@ -63,6 +65,7 @@ import { GLOW_CUT_MAG } from '#lib/scene/starfield/band.ts';
 import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
 import { ArmsTexture } from './arms';
 import { GlowComposite, ViewRays } from './composite';
+import { HeldRegions } from './held-regions';
 import { EDGE_BAND, lensedGlow } from './lensed';
 import { SUN_EXPOSURE, joinShare, placeGain } from './exposure';
 import { lookGain, lookYoungGain, outsideness } from './look';
@@ -268,6 +271,10 @@ export class GlowSky implements MilkyWayGlow {
 	/** The glow's share in the last frame. */
 	private share = 0;
 	private composite: GlowComposite | null = null;
+	/** The regions, sprites and shapes while a hole's lens draws them. */
+	private held: HeldRegions | null = null;
+	/** This frame's camera. */
+	private camera: PerspectiveCamera | null = null;
 	/** A hole's lens reached past the view since the last update. */
 	private lensAsked = false;
 	/** What the lens draws, for the composite that is built and a map of `size`. */
@@ -388,6 +395,8 @@ export class GlowSky implements MilkyWayGlow {
 		}
 		this.around = this.lensedSky = this.aroundMap.value = null;
 		this.composite?.dispose();
+		this.held?.dispose();
+		this.held = null;
 		this.cube?.dispose();
 		this.cubeShown = false;
 		this.inside?.dispose();
@@ -511,6 +520,7 @@ export class GlowSky implements MilkyWayGlow {
 		this.rays = new ViewRays(axes);
 		this.view = { axes: this.rays.axes.elements, lens: this.lens, offset: this.offset };
 		this.composite = new GlowComposite(scene, { kind: 'screen' }, this.rays);
+		this.held = new HeldRegions(renderer, scene);
 		this.cubeRays.lens = this.rays.lens;
 		this.cube = new GlowComposite(scene, { kind: 'cube' }, this.cubeRays);
 		if (this.march.emissionAlone) {
@@ -568,6 +578,7 @@ export class GlowSky implements MilkyWayGlow {
 		this.placeShapes();
 		this.placeGain = placeGain(this.at, meta.model.centre_pc);
 		this.setSceneToTree(frame);
+		this.camera = frame.camera;
 		this.rays?.set(frame.camera, this.sceneToTree);
 		if (this.enabled) this.marchSun(plan);
 		this.fade.step(this.enabled && frame.drawing, frame.dtMs);
@@ -588,15 +599,23 @@ export class GlowSky implements MilkyWayGlow {
 	 * in, the next update marches the all-sky map.
 	 */
 	lensed(past: number): DrawnSky | null {
-		const { composite, rays, plan } = this;
-		if (!composite || !rays || !plan || !this.screen || !this.marching) return null;
+		const { composite, rays, plan, held, camera } = this;
+		if (!composite || !rays || !plan || !held || !camera || !this.screen || !this.marching) {
+			return null;
+		}
 		if (joinShare(Math.hypot(...this.at)) < 1) return null;
 		this.lensAsked = past > EDGE_BAND * Math.min(rays.lens.x, rays.lens.y);
 		const size = Math.round(AROUND_TEXELS / plan.divisor);
 		if (this.lensedSky?.size !== size) {
-			const sky = lensedGlow(composite.uniforms, { map: this.aroundMap, size, axes: rays.axes });
+			const around = { map: this.aroundMap, size, axes: rays.axes };
+			const sky = lensedGlow(composite.uniforms, around, null, held.map);
 			this.lensedSky = { sky, size };
 		}
+		const sets = [this.regions, this.nebulae, ...[...this.shapes.values()].map((s) => s.mesh)];
+		held.hold(
+			sets.filter((set) => set !== null),
+			camera
+		);
 		return this.lensedSky.sky;
 	}
 
@@ -825,6 +844,7 @@ export class GlowSky implements MilkyWayGlow {
 	private draw(frame: GlowFrame, share: number): void {
 		const { composite, screen } = this;
 		if (!composite) return;
+		this.held?.begin();
 		const join = joinShare(Math.hypot(...this.at));
 		// The sky inside the solar system: the emission alone once its map is made.
 		const plan = this.plan;

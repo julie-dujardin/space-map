@@ -48,6 +48,8 @@ const gl = vi.hoisted(() => ({
 	composites: [] as { share: number; exposure: number; map: unknown; lod: number }[][],
 	/** The share the far regions showed, and the parts each march was built for. */
 	regions: [] as number[],
+	/** Per frame, the number of sets in each hold for a lens. */
+	held: [] as number[][],
 	/** The share of the curve's bend and the gain each frame's look took, and
 	 *  each run's lift of the young arms. */
 	curves: [] as number[],
@@ -236,6 +238,20 @@ vi.mock('./regions', () => ({
 	}
 }));
 
+vi.mock('./held-regions', () => ({
+	HELD_REGIONS_GLSL: '',
+	HeldRegions: class {
+		readonly map = { value: null };
+		begin() {
+			gl.held.push([]);
+		}
+		hold(sets: unknown[]) {
+			gl.held.at(-1)!.push(sets.length);
+		}
+		dispose() {}
+	}
+}));
+
 vi.mock('./volume', async (importActual) => ({
 	...(await importActual<typeof import('./volume')>()),
 	fetchGlowMetadata: () => net.metadata!(),
@@ -377,6 +393,7 @@ beforeEach(() => {
 	gl.uniforms = [];
 	gl.composites = [];
 	gl.regions = [];
+	gl.held = [];
 	gl.parts = [];
 	gl.steps = [];
 	gl.marches = 0;
@@ -1201,6 +1218,18 @@ describe('the glow behind a black hole', () => {
 		expect(sky.uniforms.uGlowAround.value).toBeNull();
 		expect(lensedFrame(glow, OUT)).toBe(sky);
 		expect(sky.uniforms.uGlowAround.value).not.toBeNull();
+	});
+
+	it('holds the regions in the frames that the lens draws, on the uniform its sky reads', async () => {
+		const glow = make();
+		await ready(glow);
+		settle(glow, OUT);
+		expect(gl.held.at(-1)).toEqual([]);
+		const sky = lensedFrame(glow, OUT)!;
+		expect(gl.held.at(-1)).toHaveLength(1);
+		expect(sky.uniforms.uHeldRegions).toBeDefined();
+		glow.update(frame(OUT));
+		expect(gl.held.at(-1)).toEqual([]);
 	});
 
 	it('marches the map from the camera in the update after the lens asks, then a pass a frame at rest', async () => {

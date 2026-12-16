@@ -132,11 +132,13 @@ export class ViewRays {
 }
 
 /** Where the sky draws, before every opaque object: a glow's composites,
- *  the lite Galaxy, which adds its light to theirs, their lensed image behind
- *  a black hole over them, then the far regions. */
+ *  the lite Galaxy, which adds its light to theirs, the regions held for a
+ *  black hole's lens (`held-regions.ts`), the lensed image of all of them
+ *  behind the hole, then the regions in a frame with no lens. */
 export const GLOW_ORDER = {
 	composite: -1e6,
 	lite: -1e6 + 0.25,
+	held: -1e6 + 0.375,
 	lensed: -1e6 + 0.5,
 	regions: -1e6 + 1
 };

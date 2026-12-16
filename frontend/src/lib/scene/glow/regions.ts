@@ -45,8 +45,10 @@ import {
 	ShaderMaterial,
 	Vector3,
 	Vector4,
+	type Camera,
 	type Scene,
-	type Texture
+	type Texture,
+	type WebGLRenderer
 } from 'three';
 import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
 import { MAG_LN } from '#lib/scene/dust/extinction.ts';
@@ -368,6 +370,14 @@ export class GlowRegions {
 	}
 
 	hide(): void {
+		this.mesh.visible = false;
+	}
+
+	/** Draw into the renderer's target, as `show` left the set, and not on
+	 *  the screen in this frame. */
+	drawInto(renderer: WebGLRenderer, camera: Camera): void {
+		if (!this.mesh.visible) return;
+		renderer.render(this.mesh, camera);
 		this.mesh.visible = false;
 	}
 

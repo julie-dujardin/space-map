@@ -17,6 +17,10 @@
  * the light takes the colour at `gT` and the ratio of the Planck functions
  * in the G band, before the exposure. The glow's largest channel stands for
  * its G light, as a star's colour does. Under `SHIFT_FLOOR` nothing shifts.
+ *
+ * The glow's regions, held in a target of their own (`held-regions.ts`), are
+ * read along the same ray and blended over it as they draw. Out of view they
+ * have no map, and they fade at the view's edge.
  */
 
 import type { IUniform, Matrix3, Texture, Vector4 } from 'three';
@@ -25,6 +29,7 @@ import { SHIFT_FLOOR } from '#lib/scene/black-hole/blueshift.ts';
 import { glslFloat as f } from '#lib/scene/dust/glsl.ts';
 import { octUvGlsl } from '#lib/scene/dust/octahedral.ts';
 import { BLUR_SIDE, GLOW_ORDER } from './composite';
+import { HELD_REGIONS_GLSL } from './held-regions';
 import { LOOK_GLSL } from './look';
 
 /** Past the view's edge, in the view's half-widths: the target's edge texels
@@ -77,15 +82,17 @@ export function viewShare(x: number, y: number, ahead: boolean): number {
  * it shows: `uMap` (the frame's target), `uExposure`, `uShare`, the look's
  * `uCurve`, `uLift` and `uSoften`, and `uLens` (the view's rays, as
  * `ViewRays.lens`). `around`: null for a glow that never has the map.
- * `bytes`: the target holds the light's log.
+ * `bytes`: the target holds the light's log. `held`: the glow's regions as
+ * `HeldRegions.map` holds them, which take the lens with it; null for none.
  */
 export function lensedGlow(
 	uniforms: Record<string, IUniform>,
 	around: AroundMap | null = null,
-	bytes: ByteCode | null = null
+	bytes: ByteCode | null = null,
+	held: IUniform<Texture | null> | null = null
 ): DrawnSky {
 	const { uMap, uExposure, uShare, uCurve, uLift, uSoften, uLens } = uniforms;
-	const held = { value: 0 };
+	const aroundHeld = { value: 0 };
 	return {
 		renderOrder: GLOW_ORDER.lensed,
 		uniforms: {
@@ -97,12 +104,13 @@ export function lensedGlow(
 			uSoften,
 			uLens: uLens as IUniform<Vector4>,
 			...(around
-				? { uGlowAround: around.map, uGlowAxes: { value: around.axes }, uGlowHeld: held }
-				: {})
+				? { uGlowAround: around.map, uGlowAxes: { value: around.axes }, uGlowHeld: aroundHeld }
+				: {}),
+			...(held ? { uHeldRegions: held } : {})
 		},
 		update: around
 			? () => {
-					held.value = around.map.value ? 1 : 0;
+					aroundHeld.value = around.map.value ? 1 : 0;
 				}
 			: undefined,
 		glsl: /* glsl */ `
@@ -111,6 +119,7 @@ export function lensedGlow(
 			uniform highp float uShare;
 			uniform highp vec4 uLens;
 			${LOOK_GLSL}
+			${held ? HELD_REGIONS_GLSL : ''}
 			${
 				around
 					? /* glsl */ `
@@ -150,16 +159,16 @@ export function lensedGlow(
 			vec3 bhBackground(vec3 dir, float shift) {
 				highp vec3 view = mat3(viewMatrix) * dir;
 				highp vec2 q = view.xy / (max(-view.z, 1e-6) * uLens.xy) - uLens.zw;
+				// viewShare.
+				highp vec2 over = max(abs(q) - 1.0, 0.0);
+				float seen = 0.0;
+				if (view.z < 0.0) seen = clamp(1.0 - max(over.x, over.y) / ${f(EDGE_BAND)}, 0.0, 1.0);
+				seen *= seen * (3.0 - 2.0 * seen);
 				${
 					around
 						? /* glsl */ `
 							highp vec3 light = vec3(0.0);
 							if (uGlowHeld > 0.5) {
-								// viewShare.
-								highp vec2 over = max(abs(q) - 1.0, 0.0);
-								float seen = 0.0;
-								if (view.z < 0.0) seen = clamp(1.0 - max(over.x, over.y) / ${f(EDGE_BAND)}, 0.0, 1.0);
-								seen *= seen * (3.0 - 2.0 * seen);
 								if (seen > 0.0) light = seen * bhGlowScreen(q * 0.5 + 0.5);
 								if (seen < 1.0) {
 									light += (1.0 - seen)
@@ -175,7 +184,9 @@ export function lensedGlow(
 					vec4 shifted = bhBlueshift(light / peak, shift);
 					light = shifted.rgb * (peak * shifted.a);
 				}
-				return lookShown(light * uExposure) * uShare;
+				vec3 shown = lookShown(light * uExposure) * uShare;
+				${held ? 'shown = bhRegionsOver(shown, q, seen, shift);' : ''}
+				return shown;
 			}
 		`
 	};

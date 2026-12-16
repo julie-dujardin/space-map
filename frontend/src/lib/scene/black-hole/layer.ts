@@ -10,7 +10,8 @@
  * edge to see.
  *
  * The Milky Way's glow behind the hole draws lensed too, through the quad
- * (`updateSky`, `glow/lensed.ts`). Nothing else of the sky does.
+ * (`updateSky`, `glow/lensed.ts`), with its H II regions and nebulae
+ * (`glow/held-regions.ts`). Nothing else of the sky does.
  */
 import { type Object3D, type PerspectiveCamera, Vector3 } from 'three';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
