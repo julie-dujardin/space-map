@@ -330,14 +330,20 @@ class TestReaders:
         pngs = ["001.0+01.0", "002.0+02.0", "003.0+03.0", "004.0+04.0", "005.0+05.0"]
         matcher = _matcher([[f"PN G{p}"] for p in pngs], [PLANETARY] * len(pngs))
         table = planetary.central_stars(matcher, gonzalez, walton)
-        linked = {
-            child["catalogue_id"]: parent["catalogue_id"]
+        linked = [
+            (child["catalogue_id"], parent["catalogue_id"])
             for child, parent in zip(
                 table["child"].to_pylist(), table["parent"].to_pylist(), strict=True
             )
-        }
-        # Group C is no identification, so Chornay & Walton's star stands.
-        assert linked == {"0": "11", "1": "22", "2": "93", "3": "94"}
+        ]
+        # Group C is no identification, so only Chornay & Walton's star is left.
+        assert linked == [
+            ("0", "11"),
+            ("1", "22"),
+            ("0", "91"),
+            ("2", "93"),
+            ("3", "94"),
+        ]
 
     def test_pulsars_need_a_certain_psr_and_a_j_name(self, tmp_path):
         path = tmp_path / "snrcat.csv"
@@ -357,6 +363,24 @@ class TestReaders:
         ]
 
 
+def _nebulae(**given: list) -> pa.Table:
+    """Extended rows of `distances.EXTENDED_COLUMNS`, null where not given."""
+    n = len(given["id"])
+    types = {
+        "id": pa.int64(),
+        "distance_method": pa.string(),
+        "distance_low_accuracy": pa.bool_(),
+        "distance_source": pa.string(),
+        "distance_reference": pa.string(),
+    }
+    return pa.table(
+        {
+            name: pa.array(given.get(name, [None] * n), types.get(name, pa.float64()))
+            for name in distances.EXTENDED_COLUMNS
+        }
+    )
+
+
 class TestAdoptedDistance:
     """The adopted distance of a nebula: its own, its star's or its host's."""
 
@@ -366,16 +390,14 @@ class TestAdoptedDistance:
         )
         registry = Registry(built.root)
         good, flagged = built.ids
-        rows = pa.table(
-            {
-                "id": pa.array([101, 102, 103, 104], pa.int64()),
-                "distance": [400.0, 3000.0, None, None],
-                "distance_error": [100.0, 1000.0, None, None],
-                "distance_method": ["dust", "statistical", None, None],
-                "distance_low_accuracy": [False, True, None, None],
-                "distance_source": ["zucker-2020", "frew-2016", None, None],
-                "distance_reference": ["2020A&A...633A..51Z", None, None, None],
-            }
+        rows = _nebulae(
+            id=[101, 102, 103, 104],
+            distance=[400.0, 3000.0, None, None],
+            distance_error=[100.0, 1000.0, None, None],
+            distance_method=["dust", "statistical", None, None],
+            distance_low_accuracy=[False, True, None, None],
+            distance_source=["zucker-2020", "frew-2016", None, None],
+            distance_reference=["2020A&A...633A..51Z", None, None, None],
         )
         links = {
             distances.CENTRAL_STAR: (
@@ -409,17 +431,7 @@ class TestAdoptedDistance:
 
     def test_a_star_placed_without_its_parallax_gives_none(self, tmp_path):
         built = write_registry(tmp_path, [star(10.0, 10.0, snr=2.0, distance=300.0)])
-        rows = pa.table(
-            {
-                "id": pa.array([301], pa.int64()),
-                "distance": pa.array([None], pa.float64()),
-                "distance_error": pa.array([None], pa.float64()),
-                "distance_method": pa.array([None], pa.string()),
-                "distance_low_accuracy": pa.array([None], pa.bool_()),
-                "distance_source": pa.array([None], pa.string()),
-                "distance_reference": pa.array([None], pa.string()),
-            }
-        )
+        rows = _nebulae(id=[301])
         links = {distances.CENTRAL_STAR: (np.array([301]), np.array(built.ids))}
         table, _ = distances.columns(
             Registry(built.root),
@@ -436,16 +448,14 @@ class TestAdoptedDistance:
 
     def test_a_part_takes_its_whole_distance(self, tmp_path):
         built = write_registry(tmp_path, [star(10.0, 10.0)])
-        rows = pa.table(
-            {
-                "id": pa.array([201, 202], pa.int64()),
-                "distance": [700.0, None],
-                "distance_error": [50.0, None],
-                "distance_method": ["kinematic", None],
-                "distance_low_accuracy": [True, None],
-                "distance_source": ["ranasinghe-leahy-2022", None],
-                "distance_reference": ["1973PASP...85..579T", None],
-            }
+        rows = _nebulae(
+            id=[201, 202],
+            distance=[700.0, None],
+            distance_error=[50.0, None],
+            distance_method=["kinematic", None],
+            distance_low_accuracy=[True, None],
+            distance_source=["ranasinghe-leahy-2022", None],
+            distance_reference=["1973PASP...85..579T", None],
         )
         table, _ = distances.columns(
             Registry(built.root),
@@ -466,16 +476,13 @@ class TestAdoptedDistance:
 
     def test_low_accuracy_follows_the_own_distance(self, tmp_path):
         built = write_registry(tmp_path, [star(10.0, 10.0)])
-        rows = pa.table(
-            {
-                "id": pa.array([101], pa.int64()),
-                "distance": [3000.0],
-                "distance_error": [1000.0],
-                "distance_method": ["statistical"],
-                "distance_low_accuracy": [True],
-                "distance_source": ["frew-2016"],
-                "distance_reference": [None],
-            }
+        rows = _nebulae(
+            id=[101],
+            distance=[3000.0],
+            distance_error=[1000.0],
+            distance_method=["statistical"],
+            distance_low_accuracy=[True],
+            distance_source=["frew-2016"],
         )
         table, _ = distances.columns(
             Registry(built.root),
@@ -489,6 +496,103 @@ class TestAdoptedDistance:
         )
         assert table["adopted_low_accuracy"].to_pylist() == [True]
         assert table["adopted_method"].to_pylist() == ["statistical"]
+
+
+class TestDisprovedCentralStars:
+    """A central star that would make its nebula too large for a planetary
+    nebula, far beyond the nebula's own distance, is not its star."""
+
+    def test_size_and_a_sound_nearer_distance_must_both_disprove(self):
+        # EGB 9: 377″ × 234″, its dust distance 900 ± 80 pc, its star 5264 ± 272.
+        cases = [
+            (5264.0, 272.0, 900.0, 80.0, 234.0, True),
+            (5264.0, 272.0, 4800.0, 500.0, 234.0, False),  # the own distance agrees
+            (5264.0, 272.0, np.nan, np.nan, 234.0, False),  # no own distance
+            (5264.0, 272.0, 900.0, 80.0, np.nan, True),  # the major axis alone
+            (np.nan, np.nan, 900.0, 80.0, 234.0, False),  # no star distance
+            (2000.0, 100.0, 900.0, 80.0, 234.0, False),  # a radius PNe have
+            (5264.0, 272.0, 900.0, 900.0, 234.0, False),  # own not above its error
+            (5264.0, 272.0, 900.0, 1800.0, 234.0, False),  # own bound reaches half
+            (5264.0, 272.0, 900.0, np.nan, 234.0, False),  # own without error
+            (5264.0, 272.0, 900.0, 0.0, 234.0, False),  # own error of 0
+            (5264.0, np.nan, 900.0, 80.0, 234.0, False),  # star without error
+            (5264.0, 0.0, 900.0, 80.0, 234.0, False),  # star error of 0
+            (5264.0, 5264.0, 900.0, 80.0, 234.0, False),  # star not above its error
+            (5264.0, 4000.0, 900.0, 80.0, 234.0, False),  # star bound reaches twice
+        ]
+        star_d, star_e, own, own_e, minor, expected = zip(*cases, strict=True)
+        found = distances.disproved(
+            np.array(star_d),
+            np.array(star_e),
+            np.array(own),
+            np.array(own_e),
+            np.full(len(cases), 377.0),
+            np.array(minor),
+        )
+        assert found.tolist() == list(expected)
+
+    def test_the_next_star_stands_in_and_the_own_distance_follows(self, tmp_path):
+        far, near = 5264.0, 909.0
+        built = write_registry(
+            tmp_path,
+            [
+                star(10.0, 10.0, parallax=1000 / far),
+                star(20.0, 5.0, parallax=1000 / near),
+            ],
+        )
+        distant, close = built.ids
+        rows = _nebulae(
+            id=[501, 502, 503, 504, 505],
+            major_axis=[377.0] * 5,
+            minor_axis=[234.0] * 5,
+            distance=[900.0, 900.0, 4800.0, None, 900.0],
+            distance_error=[80.0, 80.0, 500.0, None, 80.0],
+            distance_method=["dust", "dust", "dust", None, "dust"],
+            distance_low_accuracy=[True, True, True, None, True],
+            distance_source=["deng-2026", "deng-2026", "deng-2026", None, "deng-2026"],
+        )
+        links = {
+            distances.CENTRAL_STAR: (
+                np.array([501, 501, 502, 503, 504, 505, 505]),
+                np.array([distant, close, distant, distant, distant, 0, close]),
+            )
+        }
+        table, _ = distances.columns(
+            Registry(built.root),
+            1,
+            rows,
+            links,
+            np.zeros(5, np.int64),
+            np.zeros(0, np.int64),
+            distance.Adopted(np.zeros(0), np.zeros(0), pa.array([], pa.string())),
+            home=1,
+        )
+        out = table.to_pydict()
+        # 503 is as large at its own distance and 504 has none, so their star
+        # stands; 505's first star is not in the registry, which ends its search.
+        assert out["central_star"] == [close, None, distant, distant, None]
+        assert out["adopted_method"] == ["star", "dust", "star", "star", "dust"]
+        assert np.allclose(out["adopted_distance"], [near, 900.0, far, far, 900.0])
+
+    def test_an_unknown_illuminating_star_leaves_the_next_one(self, tmp_path):
+        built = write_registry(tmp_path, [star(10.0, 10.0)])
+        links = {
+            distances.ILLUMINATING_STAR: (
+                np.array([601, 601]),
+                np.array([0, *built.ids]),
+            )
+        }
+        table, _ = distances.columns(
+            Registry(built.root),
+            1,
+            _nebulae(id=[601]),
+            links,
+            np.zeros(1, np.int64),
+            np.zeros(0, np.int64),
+            distance.Adopted(np.zeros(0), np.zeros(0), pa.array([], pa.string())),
+            home=1,
+        )
+        assert table["illuminating_star"].to_pylist() == built.ids
 
 
 class TestMagellanicTables:

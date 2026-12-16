@@ -1,6 +1,9 @@
 """The links and the adopted distance of each nebula, set at the commit.
 
-The galaxy tree resolves the ends of each link to IDs (`Links`). A nebula's
+The galaxy tree resolves the ends of each link to IDs (`Links`). A nebula
+takes the first link whose target the registry holds. Central stars come in
+rank order and the first decides, so a star that the registry lacks gives
+no link; one that its nebula disproves (`disproved`) is passed over. A nebula's
 candidates are its own distance (the Extended `distance` group), the
 distance of its central or illuminating star, and the adopted distance of
 its host galaxy where it is not the galaxy of the Sun. The star's distance
@@ -20,12 +23,14 @@ star's astrometry (GAIA_ORBITS for an orbit parallax) with no paper, or the
 whole's. A host's distance has neither: the host galaxy credits its own.
 """
 
+import logging
 from typing import NamedTuple
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+from astropy import units as u
 
 from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.distance import Candidate
@@ -46,6 +51,8 @@ from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.tables import BINARY_ORBIT, POINT_SOURCE
 from space_map_data.utils.arrays import floats, map_sorted
 
+logger = logging.getLogger(__name__)
+
 CENTRAL_STAR, PULSAR, ILLUMINATING_STAR, IONISING_CLUSTER = (
     "central_star",
     "pulsar",
@@ -55,6 +62,8 @@ CENTRAL_STAR, PULSAR, ILLUMINATING_STAR, IONISING_CLUSTER = (
 LINK_COLUMNS = (CENTRAL_STAR, PULSAR, ILLUMINATING_STAR, IONISING_CLUSTER)
 EXTENDED_COLUMNS = (
     "id",
+    "major_axis",
+    "minor_axis",
     "distance",
     "distance_error",
     "distance_method",
@@ -64,6 +73,13 @@ EXTENDED_COLUMNS = (
 )
 STAR = "star"
 WHOLE = "whole"
+# pc. A planetary nebula's radius reaches 2.5–3 pc at its latest stages
+# (Deng et al. 2026 §5.1, after Frew & Parker 2010 and Parker 2022).
+MAX_PLANETARY_RADIUS = 3.0
+# A statistical distance scatters by 28% (Frew et al. 2016 §6), and most dust
+# distances err by under 20% (Deng et al. 2026 §5.1), so a nebula at under
+# half its star's distance is not at the star.
+DISPROVING_RATIO = 2.0
 
 
 class Links(NamedTuple):
@@ -122,6 +138,34 @@ def star_candidates(
     )
 
 
+def disproved(
+    star: np.ndarray,
+    star_error: np.ndarray,
+    own: np.ndarray,
+    own_error: np.ndarray,
+    major: np.ndarray,
+    minor: np.ndarray,
+) -> np.ndarray:
+    """Whether each central star cannot be its planetary nebula's, by the
+    star's distance and the nebula's own, each with its 1σ error, in pc, and
+    the nebula's axes in arcsec: at the star's distance the nebula's mean
+    radius (the major axis's where no minor is given) passes
+    MAX_PLANETARY_RADIUS, and the own distance's 1σ upper bound is under
+    1 / DISPROVING_RATIO of the star's 1σ lower bound. Only a distance with
+    an error above 0 and under its value counts. Size alone is no proof:
+    where the own distance agrees with the star, the nebula's size is in
+    doubt, not the star. The nebula's size at its own distance is not asked:
+    Deng et al. 2026 §5.3.2 reject the star of Fr 2-36, whose radius at their
+    distance is 3.0 pc. A value missing proves nothing."""
+    mean = (major + np.where(np.isnan(minor), major, minor)) / 4
+    radius = (mean * u.arcsec).to_value(u.rad) * star
+    with np.errstate(invalid="ignore"):
+        sound = (0 < star_error) & (star_error < star) & (0 < own_error)
+        sound &= own_error < own
+        nearer = (own + own_error) * DISPROVING_RATIO < star - star_error
+        return (radius > MAX_PLANETARY_RADIUS) & sound & nearer
+
+
 def _taken(candidates: list[Candidate], values: list[pa.Array]) -> pa.Array:
     """The value of the candidate that `distance.adopt` takes, per row."""
     return distance.adopt(
@@ -148,29 +192,72 @@ def columns(
     home: int,
 ) -> tuple[pa.Table, distance.Adopted]:
     """The computed columns of the Extended rows (`EXTENDED_COLUMNS`):
-    `links` gives the nebula and the linked ID of each link by column, and
-    `host` the parent ID of each row (0 for none): a galaxy, or the whole of
-    a part."""
+    `links` gives the nebula and the linked ID of each link by column, in
+    rank order, and `host` the parent ID of each row (0 for none): a galaxy,
+    or the whole of a part."""
     ids = rows["id"].to_numpy()
     out: dict[str, pa.Array] = {"id": rows["id"].combine_chunks()}
-    linked = {}
-    for column in LINK_COLUMNS:
-        nebula, target = links.get(column, (np.zeros(0, np.int64),) * 2)
-        ok = (nebula > 0) & (target > 0)
-        nebula, target = nebula[ok], target[ok]
-        unique, first = np.unique(nebula, return_index=True)
-        linked[column] = map_sorted(unique, target[first], ids, 0)
-        out[column] = pa.array(linked[column], pa.int64(), mask=linked[column] == 0)
-    stars = np.where(
-        linked[CENTRAL_STAR] > 0, linked[CENTRAL_STAR], linked[ILLUMINATING_STAR]
+    none = (np.zeros(0, np.int64),) * 2
+    targets = np.concatenate(
+        [links.get(c, none)[1] for c in (CENTRAL_STAR, ILLUMINATING_STAR)]
     )
-    star, star_source = star_candidates(registry, ingest, stars)
+    known = np.unique(targets[targets > 0])
+    found, found_source = star_candidates(registry, ingest, known)
     low = rows["distance_low_accuracy"].fill_null(False).to_numpy(zero_copy_only=False)
     own = Candidate(
         floats(rows, "distance") / distance.PC_PER_MPC,
         floats(rows, "distance_error") / distance.PC_PER_MPC,
         rows["distance_method"],
         distance.method_ranks(rows["distance_method"], ids.size, low),
+    )
+    order = np.argsort(ids)
+    linked = {}
+    for column in LINK_COLUMNS:
+        nebula, target = links.get(column, none)
+        kept = nebula > 0
+        if column == CENTRAL_STAR:
+            wrong = disproved(
+                *(
+                    map_sorted(known, values, target, np.nan) * distance.PC_PER_MPC
+                    for values in (found.distance, found.error)
+                ),
+                *(
+                    map_sorted(ids[order], values[order], nebula, np.nan)
+                    for values in (
+                        floats(rows, "distance"),
+                        floats(rows, "distance_error"),
+                        floats(rows, "major_axis"),
+                        floats(rows, "minor_axis"),
+                    )
+                ),
+            )
+            logger.info(
+                "central stars: %d links disproved by their nebulae: %s",
+                wrong.sum(),
+                nebula[wrong].tolist(),
+            )
+            kept &= ~wrong
+        else:
+            kept &= target > 0
+        unique, first = np.unique(nebula[kept], return_index=True)
+        linked[column] = map_sorted(unique, target[kept][first], ids, 0)
+        out[column] = pa.array(linked[column], pa.int64(), mask=linked[column] == 0)
+    stars = np.where(
+        linked[CENTRAL_STAR] > 0, linked[CENTRAL_STAR], linked[ILLUMINATING_STAR]
+    )
+    star = Candidate(
+        map_sorted(known, found.distance, stars, np.nan),
+        map_sorted(known, found.error, stars, np.nan),
+        STAR,
+    )
+    star_source = pa.array(
+        map_sorted(
+            known,
+            found_source.to_numpy(zero_copy_only=False),
+            stars,
+            np.full(stars.size, None, object),
+        ),
+        pa.string(),
     )
     order = np.argsort(galaxy_ids)
     at = (

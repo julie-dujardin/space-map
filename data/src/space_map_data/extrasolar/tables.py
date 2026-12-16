@@ -2573,8 +2573,8 @@ EXTENDED_TABLE = 10
 # extinction along the line of sight), `statistical` (Frew 2016's H-alpha
 # surface brightness-radius relation) or another method that its catalogue
 # names. `distance_low_accuracy` marks the kinematic and statistical
-# distances, a planetary nebula's dust distance (the dust in front of it,
-# Deng 2026), and the remnant distances of other indirect methods
+# distances, a planetary nebula's dust distance (the extinction jump fitted
+# at the nebula, Deng 2026), and the remnant distances of other indirect methods
 # (`nebulae/remnants.py`). The dust distance of a cloud (Zucker, Wang) is its
 # own dust's, so it is not marked. The method of the best rank wins across
 # the sources, and a marked distance ranks BROAD at best (`Ranking`). `status`
@@ -2597,7 +2597,8 @@ EXTENDED_TABLE = 10
 # 2025 on the boundary of the Local Bubble. The links are IDs: the central star
 # of a planetary nebula, the pulsar of a remnant, the star that lights a
 # reflection nebula and the cluster that ionises an H II region, each only
-# where a source names it. The adopted distance is the better of the
+# where a source names it, and a central star only where its nebula does not
+# disprove it. The adopted distance is the better of the
 # nebula's own and the trigonometric distance of its central or illuminating
 # star: the best rank of method, then the smallest relative error. A nebula
 # with neither takes its whole's, for a part, or its host's, for a nebula of

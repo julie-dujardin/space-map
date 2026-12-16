@@ -31,8 +31,9 @@ Each row names its nebula by its PN G designation, then its usual name.
   table holds A and B, the groups they publish as their catalogue. C, which
   they call not reliable enough, is a separate table, not read.
 - Chornay & Walton 2021 (`chornay-walton-2021`): the same, picked without
-  dereddening (González-Santamaría §2.1), so it gives only the nebulae that
-  González-Santamaría lack. The ReadMe advises a reliability above 0.8.
+  dereddening (González-Santamaría §2.1), so it ranks second: it gives the
+  nebulae that González-Santamaría lack, and those whose star of theirs the
+  nebula disproves. The ReadMe advises a reliability above 0.8.
   Neither paper's distances are read: the star's own row gives it.
 """
 
@@ -354,26 +355,38 @@ def central_stars(
     chornay_walton: Path = CHORNAY_WALTON_PATH,
 ) -> pa.Table:
     """PARENTS rows from the first id of each planetary nebula to the Gaia
-    DR3 id of its central star: González-Santamaría et al.'s where they name
-    one, else Chornay & Walton's. A nebula's source is chosen before the star
-    is looked up, so a star of González-Santamaría's that the registry lacks
-    gives no link rather than Chornay & Walton's other star."""
+    DR3 id of its central star, in rank order: González-Santamaría et al.'s
+    rows, then Chornay & Walton's. The commit takes a nebula's first star
+    that its nebula does not disprove (`distances.disproved`); a star that
+    the registry lacks ends the search, so it gives no link rather than the
+    next source's other star."""
     table = read_asu_tsv(
         gonzalez_santamaria,
         {"PNG": "png", "OName": "name", "GaiaEDR3": "gaia", "Group": "group"},
     )
     table = table.filter(pc.is_in(table["group"], pa.array(RELIABLE_GROUPS)))
-    found = [
-        ([png, name or ""], gaia)
-        for png, name, gaia in zip(
-            *(table[c].to_pylist() for c in ("png", "name", "gaia")), strict=True
+    ranked = [
+        [
+            ([png, name or ""], gaia)
+            for png, name, gaia in zip(
+                *(table[c].to_pylist() for c in ("png", "name", "gaia")), strict=True
+            )
+        ],
+        [
+            (
+                names(field_of(line, 1, 11), field_of(line, 13, 43)),
+                field_of(line, 45, 63),
+            )
+            for line in rows.read_lines(chornay_walton)
+            if rows.number(field_of(line, 110, 128)) > MIN_RELIABILITY
+            and field_of(line, 45, 63)
+        ],
+    ]
+    return pa.concat_tables(
+        values.links_of(
+            matcher.reach([n for n, _ in found], CLASSES).claims,
+            GAIA_DR3,
+            [g for _, g in found],
         )
-    ]
-    found += [
-        (names(field_of(line, 1, 11), field_of(line, 13, 43)), field_of(line, 45, 63))
-        for line in rows.read_lines(chornay_walton)
-        if rows.number(field_of(line, 110, 128)) > MIN_RELIABILITY
-        and field_of(line, 45, 63)
-    ]
-    reached = matcher.reach([n for n, _ in found], CLASSES)
-    return values.links_of(reached.claims, GAIA_DR3, [g for _, g in found])
+        for found in ranked
+    )
