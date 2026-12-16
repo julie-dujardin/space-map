@@ -21,7 +21,13 @@ and the survey row share a position. Another row takes the first of:
    HECATE, Cosmicflows-4, NED-LVS) or of the DESI DR1 or SDSS DR17 index
    within the catalogue's radius. Where the row and that centre both have a
    redshift, they agree within the catalogue's |Δz|, else the next nearest
-   is tried. The row claims the id of that pass row.
+   is tried. So is a survey spectrum above the redshift limit of a galaxy
+   row within `surveys.TWIN_RADIUS` not itself above it, the best-ranked of
+   its galaxy (`sdss.Limits`), for a row with no redshift or one under that
+   limit: the engine gives the spectrum to a galaxy behind that one
+   (`engine._released`), and the row's values are of the galaxy in front,
+   as Galaxy Zoo DESI's bar of LEDA 3844474. The row claims the id of that
+   pass row.
 
 The pass rows are those that the galaxy catalogues give the engine, so a
 claim reaches the galaxy of a row that the catalogue keeps. The engine can
@@ -56,7 +62,11 @@ from space_map_data.extrasolar.galaxies.idents import (
 )
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.sources.places import Places
-from space_map_data.extrasolar.galaxies.sources.surveys import FitsTable, Survey
+from space_map_data.extrasolar.galaxies.sources.surveys import (
+    TWIN_RADIUS,
+    FitsTable,
+    Survey,
+)
 from space_map_data.extrasolar.galaxies.tree import Parents
 from space_map_data.extrasolar.tables import CROSS_ID, REDSHIFT_TABLE
 from space_map_data.utils.arrays import floats
@@ -72,23 +82,45 @@ NEIGHBOURS = 8
 class Placed(NamedTuple):
     """The galaxy rows of one catalogue: their centres in deg, the catalogue
     and release of the ids that a claim names, and `take`, the ids and the
-    heliocentric z (NaN where none) of the rows at some positions."""
+    heliocentric z (NaN where none) of the rows at some positions. `limit`
+    is each row's redshift limit (`match_z_limit`), None for the spectra of
+    a survey."""
 
     claim: tuple[str, str]
     ra: np.ndarray
     dec: np.ndarray
     take: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]
+    limit: np.ndarray | None = None
 
 
-def pass_centres(source: Source, tables: Sequence[pa.Table]) -> Placed:
-    """The pass rows of a galaxy catalogue."""
+def pass_centres(
+    source: Source,
+    tables: Sequence[pa.Table],
+    limit: Callable[[pa.Table], np.ndarray] | None = None,
+) -> Placed:
+    """The pass rows of a galaxy catalogue. `limit` gives the redshift limit
+    of each row of a table, by default its own `match_z_limit`."""
     ids = pa.concat_arrays([t["catalogue_id"].combine_chunks() for t in tables])
     z = np.concatenate([floats(t, "match_z") for t in tables])
+    bound = np.concatenate(
+        [
+            np.full(t.num_rows, np.nan)
+            if "match_z_limit" not in t.column_names
+            else floats(t, "match_z_limit")
+            if limit is None
+            else limit(t)
+            for t in tables
+        ]
+    )
+    # A row above its galaxy's limit is of a galaxy behind it that shares its
+    # ids (NED-LVS's IC 3602, 170″ from PGC 42205), so it bounds nothing.
+    bound[z > bound] = np.nan
     return Placed(
         (source.catalogue, source.release),
         np.concatenate([floats(t, "match_ra") for t in tables]),
         np.concatenate([floats(t, "match_dec") for t in tables]),
         lambda at: (ids.take(pa.array(at)).to_numpy(zero_copy_only=False), z[at]),
+        bound,
     )
 
 
@@ -177,10 +209,18 @@ class Centres:
     _catalogue: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int8))
     _row: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
     _tree: KDTree | None = None
+    # The least redshift limit of the galaxy rows within TWIN_RADIUS of each
+    # survey point of the tree, NaN for none (`_limits`).
+    _limit: np.ndarray = field(default_factory=lambda: np.zeros(0))
 
-    def place(self, catalogues: Iterable[tuple[Source, Sequence[pa.Table]]]) -> None:
+    def place(
+        self,
+        catalogues: Iterable[tuple[Source, Sequence[pa.Table]]],
+        limit: Callable[[pa.Table], np.ndarray] | None = None,
+    ) -> None:
         """Take the pass rows of the permanent galaxy catalogues among
-        `catalogues`, once."""
+        `catalogues`, once. `limit` gives the redshift limit of the galaxy of
+        each row of a table (`sdss.Limits.of`)."""
         if self._given is not None:
             return
         given = [
@@ -188,7 +228,7 @@ class Centres:
             for source, tables in catalogues
             if source.home == REDSHIFT_TABLE and source.permanent and tables
         ]
-        self._given = [pass_centres(source, tables) for source, tables in given]
+        self._given = [pass_centres(source, tables, limit) for source, tables in given]
         tables = [table for _, found in given for table in found]
         self._pgc = _held_ids(tables, PGC)
         self._oid = _held_ids(tables, SIMBAD_OID)
@@ -197,6 +237,7 @@ class Centres:
         """Free the rows and the index."""
         self._given, self._placed, self._tree = None, [], None
         self._pgc = self._oid = np.zeros(0, np.int64)
+        self._limit = np.zeros(0)
         self._catalogue, self._row = np.zeros(0, np.int8), np.zeros(0, np.int64)
 
     def _index(self) -> KDTree | None:
@@ -220,12 +261,43 @@ class Centres:
                     ]
                 )
             )
+            self._limit = self._limits(self._tree)
             logger.info(
-                "Galaxy centres: %d rows of %d catalogues",
+                "Galaxy centres: %d rows of %d catalogues; %d survey spectra"
+                " lie within %g″ of a galaxy row with a redshift limit",
                 self._row.size,
                 len(self._placed),
+                int(np.isfinite(self._limit).sum()),
+                TWIN_RADIUS,
             )
         return self._tree
+
+    def _limits(self, tree: KDTree) -> np.ndarray:
+        """The least redshift limit of the galaxy rows within TWIN_RADIUS of
+        each survey point of `tree`, NaN for none."""
+        found = np.full(self._row.size, np.nan)
+        limit = np.full(self._row.size, np.nan)
+        survey = np.zeros(self._row.size, bool)
+        for n, placed in enumerate(self._placed):
+            mine = np.flatnonzero(self._catalogue == n)
+            if placed.limit is None:
+                survey[mine] = True
+            else:
+                limit[mine] = placed.limit[self._row[mine]]
+        limited = np.flatnonzero(np.isfinite(limit))
+        if not limited.size or not survey.any():
+            return found
+        near = tree.query_ball_point(
+            tree.data[limited], 2 * np.sin(np.radians(TWIN_RADIUS / 3600) / 2)
+        )
+        count = np.array([len(points) for points in near])
+        point = np.fromiter(
+            (p for points in near for p in points), np.int64, int(count.sum())
+        )
+        bound = np.repeat(limit[limited], count)
+        on = survey[point]
+        np.fmin.at(found, point[on], bound[on])
+        return found
 
     def _take(self, points: np.ndarray) -> tuple[list[dict], np.ndarray]:
         """The claim and the z of the row of each point of the tree."""
@@ -305,7 +377,10 @@ class Centres:
             if not pending.size:
                 break
             claims, their_z = self._take(point[pending, nth])
-            agree = ~(np.abs(z[asked[pending]] - their_z) > dz)
+            own_z = z[asked[pending]]
+            agree = ~(np.abs(own_z - their_z) > dz)
+            limit = self._limit[point[pending, nth]]
+            agree &= ~((their_z > limit) & ~(own_z > limit))
             for at in np.flatnonzero(agree).tolist():
                 found[asked[pending[at]]] = claims[at]
             pending = pending[~agree]

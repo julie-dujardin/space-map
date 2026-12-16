@@ -43,6 +43,7 @@ import pyarrow.compute as pc
 from scipy.spatial import KDTree
 
 from space_map_data.constants.galaxies.cosmology import C
+from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
 from space_map_data.extrasolar.galaxies.cosmology import unit_vectors
@@ -173,7 +174,15 @@ class Dr17:
         SUPERSEDE_RADIUS that has the spectrum's redshift is the spectrum's
         galaxy, and its object holds an id of the catalogue, which a claim
         cannot join: with `partner`, the caller makes the two rows twins;
-        without, the row keeps its redshift."""
+        without, the row keeps its redshift.
+
+        A row also keeps its redshift when another row holds the spectrum in
+        its ellipse, with a redshift within Z_TOLERANCE of both (`_hosted`):
+        the two redshifts are of one galaxy's disc, as at a knot that NED
+        lists inside UGC 10063, and the spectrum is that galaxy's. A row
+        that the caller leaves out (`partner`), or whose own redshift would
+        give way but for a host of its own, holds no spectrum: a host's
+        redshift must stand on its own evidence."""
         z = floats(table, "match_z")
         with_z = np.flatnonzero(np.isfinite(z))
         if not self.galaxies.z.size or not with_z.size:
@@ -223,18 +232,32 @@ class Dr17:
             held = Spectra(ra, dec, z).agree(
                 ra[at], dec[at], self.galaxies.z[spectrum[at]], SUPERSEDE_RADIUS
             )
+        unable = np.zeros(table.num_rows, bool)
+        unable[at[~confirmed & ~limited & ~held]] = True
+        if partner is not None:
+            unable |= partner >= 0
+        hosted = _hosted(
+            table,
+            at,
+            self.galaxies.ra[spectrum[at]],
+            self.galaxies.dec[spectrum[at]],
+            self.galaxies.z[spectrum[at]],
+            unable,
+        )
         logger.info(
             "%s: %d redshifts of the catalogues give way to a galaxy spectrum"
             " on their centre. %d stay, as a second galaxy spectrum there has"
             " them. %d stay, as the spectrum is above the limit of their"
-            " distance. %d stay, as another row there has the spectrum's",
+            " distance. %d stay, as another row there has the spectrum's. %d"
+            " stay, as the galaxy whose ellipse holds the spectrum has both",
             NAME,
-            int((~confirmed & ~limited & ~held).sum()),
+            int((~confirmed & ~limited & ~held & ~hosted).sum()),
             int(confirmed.sum()),
             int((limited & ~confirmed).sum()),
             int((held & ~limited & ~confirmed).sum()),
+            int((hosted & ~held & ~limited & ~confirmed).sum()),
         )
-        at = at[~confirmed & ~limited & ~held]
+        at = at[~confirmed & ~limited & ~held & ~hosted]
         if not at.size:
             return table
         given = pa.array(np.isin(np.arange(table.num_rows), at))
@@ -261,6 +284,58 @@ class Dr17:
         return table.set_column(
             at_claims, "claims", pa.array(claims, table.schema.types[at_claims])
         )
+
+
+def _hosted(
+    table: pa.Table,
+    at: np.ndarray,
+    ra: np.ndarray,
+    dec: np.ndarray,
+    z: np.ndarray,
+    unable: np.ndarray,
+) -> np.ndarray:
+    """Whether a row of `table` other than each row of `at`, and not
+    `unable`, holds its place (`ra`, `dec`) in its ellipse, with a redshift
+    within Z_TOLERANCE of both its `z` and the row's own."""
+    found = np.zeros(at.size, bool)
+    size = floats(table, "match_size")
+    own_z = floats(table, "match_z")
+    hosts = np.flatnonzero((size > 0) & np.isfinite(own_z) & ~unable)
+    if not at.size or not hosts.size:
+        return found
+    host_ra = floats(table, "match_ra")[hosts]
+    host_dec = floats(table, "match_dec")[hosts]
+    near = KDTree(unit_vectors(ra, dec)).query_ball_point(
+        unit_vectors(host_ra, host_dec), 2 * np.sin(np.radians(size[hosts] / 3600) / 2)
+    )
+    count = np.array([len(places) for places in near])
+    place = np.fromiter(
+        (p for places in near for p in places), np.int64, int(count.sum())
+    )
+    host = np.repeat(np.arange(hosts.size), count)
+    row = hosts[host]
+    ratio = floats(table, "match_axis_ratio")[row]
+    angle = floats(table, "match_position_angle")[row]
+    oriented = np.isfinite(ratio) & np.isfinite(angle)
+    separation = sky.separation(host_ra[host], host_dec[host], ra[place], dec[place])
+    turn = np.radians(
+        np.where(
+            oriented,
+            sky.position_angle(host_ra[host], host_dec[host], ra[place], dec[place])
+            - angle,
+            0,
+        )
+    )
+    along = separation * np.cos(turn) / size[row]
+    across = separation * np.sin(turn) / (size[row] * np.where(oriented, ratio, 1))
+    inside = (along**2 + across**2 <= 1) & (row != at[place])
+    for other in (z[place], own_z[at[place]]):
+        inside &= (
+            C * np.abs(own_z[row] - other) / (1 + (own_z[row] + other) / 2)
+            <= Z_TOLERANCE
+        )
+    found[place[inside]] = True
+    return found
 
 
 @dataclass(frozen=True)

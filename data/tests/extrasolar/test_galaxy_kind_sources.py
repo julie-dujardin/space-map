@@ -29,6 +29,7 @@ from space_map_data.extrasolar.galaxies.sources import (
     fermi_4lac,
     galaxy_zoo,
     herrera_endoqui,
+    lvg,
     nair_abraham,
     openngc,
     pustilnik,
@@ -50,6 +51,7 @@ from space_map_data.extrasolar.tables import (
     CROSS_ID,
     DESIVAST,
     FERMI_4LAC,
+    GALAXY_ZOO_DESI,
     HECATE,
     KIND_SOURCES,
     NAIR_ABRAHAM_2010,
@@ -276,6 +278,41 @@ class TestCentres:
         table = found.rows(centres.source(BUTA_2015), idents(), rows, 10.0)
         source = (HECATE_SOURCE.catalogue, HECATE_SOURCE.release)
         assert claims(table) == {"row 0": {"/".join((*source, "12412"))}}
+
+    @pytest.mark.parametrize(
+        ("spectrum_z", "row_z", "galaxy_limit", "skipped"),
+        [
+            (0.3, math.nan, None, True),
+            (0.004, math.nan, None, False),
+            # A row at the spectrum's redshift is of the galaxy behind.
+            (0.3, 0.3, None, False),
+            # The galaxy's best-ranked distance allows the spectrum.
+            (0.3, math.nan, 0.5, False),
+            # The row at z 0.005 is above its galaxy's limit: it is of
+            # another galaxy that shares its ids.
+            (0.3, math.nan, 0.001, False),
+        ],
+    )
+    def test_a_spectrum_above_a_galaxy_limit_is_skipped(
+        self, spectrum_z, row_z, galaxy_limit, skipped
+    ):
+        """A dwarf of LVG whose row allows z 0.013 at most, and a DESI
+        spectrum 1″ east of it. The row sits on the spectrum."""
+        east = 10.0 + 1 / 3600
+        given = Centres(surveys=(survey(["1001"], [east], [0.0], [spectrum_z]),))
+        dwarf = galaxy_rows(["7"], [10.0], [0.0], [[]], [[]]).append_column(
+            "match_z_limit", pa.array([0.013], pa.float32())
+        )
+        given.place(
+            [(lvg.SOURCE, [dwarf])],
+            None
+            if galaxy_limit is None
+            else lambda t: np.full(t.num_rows, galaxy_limit),
+        )
+        rows = listed(1, ra=np.array([east]), dec=np.array([0.0]), z=np.array([row_z]))
+        table = given.rows(centres.source(GALAXY_ZOO_DESI), idents(), rows, 2.0)
+        lvg_id = f"{lvg.SOURCE.catalogue}/{lvg.SOURCE.release}/7"
+        assert claims(table) == {"row 0": {lvg_id if skipped else "desi/targetid/1001"}}
 
     def test_close_frees_the_index(self, found):
         found.rows(centres.source(BUTA_2015), idents(), listed(1), 10.0)

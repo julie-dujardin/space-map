@@ -25,6 +25,7 @@ later.
 
 import logging
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from functools import cache, partial
 from typing import NamedTuple, Protocol
 
 import numpy as np
@@ -300,10 +301,15 @@ def prepare(
                 membership.set_redshifts(*galaxy_redshifts(*read_so_far(), read))
                 membership.set_names(*galaxy_names(*read_so_far(), read))
         if isinstance(catalogue, centres.Values | BlackHoles | Ulxs):
+            # Read at the first place only: the catalogues share their centres.
+            limits = cache(partial(galaxy_limits, *read_so_far(), read))
             catalogue.centres.place(
-                (c.source, given)
-                for c, given in zip(*read_so_far())
-                if not isinstance(given, RegionBatches)
+                (
+                    (c.source, given)
+                    for c, given in zip(*read_so_far())
+                    if not isinstance(given, RegionBatches)
+                ),
+                partial(_row_limits, limits=limits, idents=read[catalogue.families]),
             )
         if isinstance(catalogue, Hecate | NedLvs):
             catalogue.limits = galaxy_limits(*read_so_far(), read)
@@ -423,6 +429,13 @@ def galaxy_limits(
     order = np.arange(every.size)
     sorted_keys, values = best_limits(every, ranks, np.concatenate(limit), order)
     return Limits(sorted_keys, values, best_limits(every, ranks, ranks, order)[1])
+
+
+def _row_limits(
+    table: pa.Table, limits: Callable[[], Limits], idents: Idents
+) -> np.ndarray:
+    """The redshift limit of the galaxy of each row of `table` (`Limits.of`)."""
+    return limits().of(table, *idents.galaxy_keys(table))
 
 
 def galaxy_redshifts(

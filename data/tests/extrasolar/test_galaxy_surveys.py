@@ -30,6 +30,7 @@ from space_map_data.extrasolar.ids import encode
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.tables import (
     COSMICFLOWS_4,
+    CROSS_ID,
     DESI_DR1,
     HECATE,
     LVG,
@@ -1122,6 +1123,92 @@ class TestDr17:
             assert row["z"] == pytest.approx(self.OLD_Z, rel=1e-4) and not claimed
         else:
             assert row["z"] is None and claimed
+
+    @pytest.mark.parametrize(("own_z", "keeps"), [(0.02225, True), (0.0516, False)])
+    def test_a_knot_in_a_galaxy_that_has_both_redshifts_keeps_its_own(
+        self, tmp_path, own_z, keeps
+    ):
+        """SDSS J155107.92+254322.4, 5.6″ from the centre of UGC 10063 at z
+        0.02158: DR17's 0.02088 on the knot and NED's SDSS 0.02225 are both
+        UGC 10063's, whose object holds the spectrum. A ghost redshift that
+        UGC 10063 does not share gives way."""
+        knot = offset(RA, DEC, 5.6, 300.0)
+        ned = test_galaxy_ned_lvs.write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                {
+                    "objname": "UGC 10063",
+                    "ra": RA,
+                    "dec": DEC,
+                    "z": 0.02158,
+                    "z_refcode": "1990ApJS...72..245S",
+                    "Diam": 51.0,
+                    "Diam_ba": 0.36,
+                    "Diam_pa": 117.0,
+                },
+                {
+                    "objname": "SDSS J155107.92+254322.4",
+                    "ra": knot[0],
+                    "dec": knot[1],
+                    "z": own_z,
+                    "z_refcode": "2016SDSSD.C...0000:",
+                },
+            ],
+        )
+        spectra = sdss_file(
+            tmp_path / "specObj.fits",
+            [{"PLUG_RA": knot[0], "PLUG_DEC": knot[1], "Z": 0.02088}],
+        )
+        dr17 = Sdss(spectra, scratch=tmp_path).dr17
+        found = pa.concat_tables(
+            list(NedLvs(path=ned, dr17=dr17).batches(fake_idents()))
+        )
+        row = next(r for r in found.to_pylist() if r["catalogue_id"].startswith("SDSS"))
+        claimed = any(c["catalogue"] == "sdss" for c in row["claims"] or [])
+        if keeps:
+            assert row["z"] == pytest.approx(own_z) and not claimed
+        else:
+            assert row["z"] is None and claimed
+
+    @pytest.mark.parametrize(
+        ("host_gives_way", "partner", "keeps"),
+        [(False, None, True), (True, None, False), (False, [1, -1], False)],
+    )
+    def test_a_host_that_loses_its_redshift_or_its_row_holds_no_knot(
+        self, host_gives_way, partner, keeps
+    ):
+        """UGC 10063 holds the knot's spectrum at both redshifts, unless its
+        own SDSS redshift gives way to a spectrum on its centre, or it is left
+        out as the knot's twin."""
+        knot = offset(RA, DEC, 5.6, 300.0)
+        table = pa.table(
+            {
+                "match_ra": [RA, knot[0]],
+                "match_dec": [DEC, knot[1]],
+                "match_z": [0.02158, 0.02225],
+                "match_size": [25.5, math.nan],
+                "match_axis_ratio": [0.36, math.nan],
+                "match_position_angle": [117.0, math.nan],
+                "match_z_limit": [math.nan, math.nan],
+                "z": [0.02158, 0.02225],
+                "claims": pa.array([None, None], pa.list_(CROSS_ID)),
+            }
+        )
+        for name in ("z_error", "z_frame", "z_technique"):
+            table = table.append_column(name, pa.nulls(2, pa.string()))
+        spectra = [(*knot, 0.02088), *([(RA, DEC, 0.0516)] if host_gives_way else [])]
+        ra, dec, z = (np.array(values) for values in zip(*spectra))
+        dr17 = sdss.Dr17(
+            galaxies=sdss.Spectra(ra, dec, z),
+            specobjids=np.arange(1, len(spectra) + 1, dtype=np.uint64),
+        )
+        found = dr17.supersede(
+            table,
+            np.array([host_gives_way, True]),
+            sdss.no_spectra(),
+            None if partner is None else np.array(partner),
+        )
+        assert (found["z"][1].as_py() is not None) == keeps
 
     def test_a_blended_pair_keeps_its_redshifts(self, tmp_path):
         """The nearer galaxy spectrum has another z, the farther one HECATE's:
