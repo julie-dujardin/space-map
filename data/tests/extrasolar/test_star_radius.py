@@ -176,6 +176,24 @@ class TestCompactStars:
         assert chosen(row, "neutron-star") == (None, None)
 
 
+class TestXrayBinaries:
+    """Gaia fits the blended light of the point of an X-ray binary as a star's."""
+
+    def test_a_low_mass_binary_takes_no_gaia_radius(self) -> None:
+        """Sco X-1: its light is the disk's, which Gaia fits at 4.5 R☉."""
+        row = {"radius_flame_spec": 4.49, "radius_gspphot": 3.0}
+        assert chosen(row, "low-mass-x-ray-binary") == (None, None)
+
+    def test_a_low_mass_binary_keeps_a_measurement(self) -> None:
+        row = {"radius_literature": 0.8, "radius_flame": 2.0}
+        size = chosen(row, "low-mass-x-ray-binary")
+        assert size == (pytest.approx(0.8), "literature")
+
+    def test_a_high_mass_donor_outshines_its_disk(self) -> None:
+        row = {"radius_flame": 6.0}
+        assert chosen(row, "high-mass-x-ray-binary") == (pytest.approx(6.0), FLAME)
+
+
 class TestHeldStars:
     """A held star reads its System `star`, and the measurement and the Gaia
     radii of the point it stands for."""

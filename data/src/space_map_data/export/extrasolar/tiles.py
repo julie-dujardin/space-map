@@ -871,8 +871,8 @@ def led_point_rows(
     the cell of its point's position, which can be outside the region of the
     cell where the point's ID was minted.
 
-    A compact point gives no Gaia radius: its type is the star's, and the
-    star's own type may not say it (`families.compact`)."""
+    A point whose Gaia radii stand for no star (`radius.gaia_blind`) gives
+    none: the held star's own type may not say it."""
     wanted = radius.led_points(system)
     names = list(FAMILY_COLUMNS)
     found = points.select(names).filter(pc.is_in(points["id"], value_set=wanted))
@@ -882,13 +882,13 @@ def led_point_rows(
     if lost := len(wanted) - found.num_rows:
         logger.warning("held stars stand for %d points with no Point source row", lost)
     published, estimated = families.masks(found, pa.nulls(found.num_rows, pa.string()))
-    compact = pa.array(families.compact(published | estimated))
+    blind = pa.array(radius.gaia_blind(published | estimated))
     for name in radius.GAIA_COLUMNS:
         column = found[name]
         found = found.set_column(
             found.schema.get_field_index(name),
             name,
-            pc.if_else(compact, pa.scalar(None, column.type), column),
+            pc.if_else(blind, pa.scalar(None, column.type), column),
         )
     return found.select(list(LED_POINT_COLUMNS))
 

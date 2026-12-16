@@ -19,9 +19,11 @@ no one star can take it.
 A host of a transiting planet (`transit_hosts`) takes the catalogue's radius
 first. The catalogue derives the planet's radius from that star radius, so
 the two stay consistent.
-Gaia fits a normal star, so its radii do not count for a compact star
-(`families.compact`): what it sees of a pulsar is mostly the companion. The
-exoplanet catalogues give a pulsar the radius of a model neutron star, so
+Gaia fits a normal star, so its radii do not count where the light is not
+one (`gaia_blind`): a compact star, as what Gaia sees of a pulsar is mostly
+the companion, or a low-mass X-ray binary, whose light is mostly its disk's.
+The donor of a high-mass X-ray binary outshines its disk, so its point keeps
+them. The exoplanet catalogues give a pulsar the radius of a model neutron star, so
 theirs do not count for a neutron star. A star with none of these has no
 radius. A radius keeps the digits of its source, so it is rounded only once,
 where it is shown.
@@ -48,6 +50,7 @@ FLAME = "gaia-dr4-flame"
 FLAME_SPEC = "gaia-dr4-flame-spec"
 GSPPHOT = "gaia-dr4-gspphot"
 NEUTRON_STAR = families.BIT["neutron-star"]
+LOW_MASS_X_RAY_BINARY = families.BIT["low-mass-x-ray-binary"]
 
 RELATION_COLUMN = "radius_relation"
 # The Gaia radii, in their order.
@@ -66,6 +69,11 @@ FIELDS = (
     pa.field("radius", pa.float32()),
     pa.field("radius_source", pa.string()),
 )
+
+
+def gaia_blind(masks: np.ndarray) -> np.ndarray:
+    """Whether the Gaia radii of each family mask stand for no star."""
+    return families.compact(masks) | families.has(masks, LOW_MASS_X_RAY_BINARY)
 
 
 def host_radius(rows: pa.Table, masks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -99,10 +107,10 @@ def star_radius(
     fill(*measured_radius(rows))
     fill(floats(rows, RELATION_COLUMN), RELATION)
     fill(host, catalogue)
-    compact = families.compact(masks)
-    fill(np.where(compact, np.nan, floats(rows, "radius_flame")), FLAME)
-    fill(np.where(compact, np.nan, floats(rows, "radius_flame_spec")), FLAME_SPEC)
-    fill(np.where(compact, np.nan, floats(rows, "radius_gspphot")), GSPPHOT)
+    blind = gaia_blind(masks)
+    fill(np.where(blind, np.nan, floats(rows, "radius_flame")), FLAME)
+    fill(np.where(blind, np.nan, floats(rows, "radius_flame_spec")), FLAME_SPEC)
+    fill(np.where(blind, np.nan, floats(rows, "radius_gspphot")), GSPPHOT)
     return (
         pa.array(radius, pa.float32(), from_pandas=True),
         pa.array(source, pa.string()),
