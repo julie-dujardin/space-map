@@ -301,11 +301,18 @@ describe('a held star', () => {
 
 	it('says how a dark companion faint beside its star is drawn, and not one too bright for that', () => {
 		const dark = { ...held, star: heldValues({ mass: 0.3, teff: null, dark: true }) };
-		const withPartner = (mass: number, gMag: number | null = 5): StarSystem => {
+		const withPartner = (
+			mass: number,
+			gMag: number | null = 5,
+			distance: number | null = 1.3459
+		): StarSystem => {
 			const base = inPair();
 			const pair = base.nodes.get(AB)!;
 			const members = [member(A), member(B, { mass, gMag })];
-			return { ...base, nodes: new Map([...base.nodes, [AB, { ...pair, members }]]) };
+			return {
+				...base,
+				nodes: new Map([...base.nodes, [AB, { ...pair, members, distance }]])
+			};
 		};
 		const notes = (system: StarSystem) =>
 			section(systemSections(record, dark, system), 'surface')?.notes;
@@ -313,6 +320,8 @@ describe('a held star', () => {
 		expect(notes(withPartner(0.4))).toBeUndefined();
 		// A partner with no light of its own outside a point leaves it dark.
 		expect(notes(withPartner(1.1, null))).toBeUndefined();
+		// Nor does a pair with no distance, which turns no magnitude into light.
+		expect(notes(withPartner(1.1, 5, null))).toBeUndefined();
 	});
 
 	it('names its pair and its orbit partner, with the orbit of the pair', () => {

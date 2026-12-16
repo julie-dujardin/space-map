@@ -13,6 +13,7 @@ import {
 	type SystemNode
 } from '#lib/fetch/extrasolar/systems.ts';
 import { muFromElements } from '#lib/math/travel/body.ts';
+import { dwarfOfMass } from '#lib/scene/starfield/dwarf.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { OrbitalElements } from '#lib/types/objects.ts';
 
@@ -247,19 +248,19 @@ export function splitLight(
 	return own.map((mag) => mag ?? rest);
 }
 
-/** The light of a dark companion of `mass` to that of its star of `starMass`
- *  by the mass-luminosity law, or 0 when it would pass the darkness limit and
- *  so cannot be a faint main-sequence star. */
+/** The G light of a dark companion of `mass` to that of its star of
+ *  `starMass`, as dwarfs of those masses, or 0 when it would pass the
+ *  darkness limit and so cannot be a faint main-sequence star. */
 export function faintShare(mass: number | null, starMass: number): number {
 	if (mass === null) return 0;
-	const ratio = (mass / starMass) ** MASS_LUMINOSITY;
+	const ratio = flux(dwarfOfMass(mass).absG) / flux(dwarfOfMass(starMass).absG);
 	return ratio < DARK_FLUX_RATIO ? ratio : 0;
 }
 
 /**
  * Gives the dark members flagged `faint`, stars too faint for their catalogue
  * to see, their light in `light`. Each takes the share of the heaviest lit
- * star's light that the mass-luminosity law gives it, so the point's light is
+ * star's light that {@link faintShare} gives it, so the point's light is
  * unchanged. A companion bright enough to pass the darkness limit cannot be a
  * faint main-sequence star: it is a remnant and stays dark.
  */

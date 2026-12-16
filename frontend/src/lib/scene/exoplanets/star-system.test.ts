@@ -20,7 +20,8 @@ import {
 	virgoRecord
 } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
-import { bpRpFromTeff, teffFromMass } from '#lib/scene/starfield/colour.ts';
+import { bpRpFromTeff } from '#lib/scene/starfield/colour.ts';
+import { dwarfOfMass } from '#lib/scene/starfield/dwarf.ts';
 import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
 import { BodyIndex, EXTRASOLAR_KEPT } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -353,8 +354,8 @@ describe('holdStarSystem', () => {
 		const [, a, b] = bodies.map((star) => star.extrasolar!);
 		const light = (mag: number) => 10 ** (-0.4 * mag);
 		expect(light(a.absMag!) + light(b.absMag!)).toBeCloseTo(light(5), 9);
-		expect(b.absMag! - a.absMag!).toBeCloseTo(8.75 * Math.log10(4), 9);
-		expect(b.teff).toBe(teffFromMass(0.5));
+		expect(b.absMag! - a.absMag!).toBeCloseTo(dwarfOfMass(0.5).absG - dwarfOfMass(2).absG, 9);
+		expect(b.teff).toBe(dwarfOfMass(0.5).teff);
 	});
 
 	it('gives a dark companion too bright to be a faint star none of the light', async () => {

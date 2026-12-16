@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	bpRpFromTeff,
-	photosphereColour,
-	planckianRgb,
-	starColours,
-	teffFromBpRp,
-	teffFromMass
-} from './colour';
+import { bpRpFromTeff, photosphereColour, planckianRgb, starColours, teffFromBpRp } from './colour';
 
 describe('star colour', () => {
 	it('prefers photospheric temperature, then photometry, then neutral white', () => {
@@ -64,14 +57,5 @@ describe('BP−RP from Teff', () => {
 		expect(bpRpFromTeff(5745)).toBeCloseTo(0.8275, 9);
 		expect(bpRpFromTeff(40000)).toBe(-0.12);
 		expect(bpRpFromTeff(1000)).toBe(5.1);
-	});
-});
-
-describe('teffFromMass', () => {
-	it('reads the dwarf sequence between its rows and holds its ends', () => {
-		expect(teffFromMass(1)).toBe(5770);
-		expect(teffFromMass(0.555)).toBeCloseTo((3850 + 3770) / 2, 9);
-		expect(teffFromMass(100)).toBe(44900);
-		expect(teffFromMass(0.01)).toBe(2060);
 	});
 });

@@ -475,11 +475,12 @@ function diskSections(record: ExtrasolarRecord): StarSection[] {
 /** Whether the scene draws `star`, a dark companion, as a main-sequence star
  *  of its mass: no black hole, and faint enough beside the heaviest star of
  *  its pair that the scene gives light, as `describeMembers` picks it. A star
- *  has light in a point, which splits its own, or by a magnitude of its own. */
+ *  has light in a point, which splits its own, or by a magnitude of its own,
+ *  and either needs the pair's distance. */
 function drawnByMass(node: SystemNode, star: HeldStarValues, system: StarSystem | null): boolean {
 	if (!star.dark || star.classBasis !== null || node.parent === null) return false;
 	const pair = system?.nodes.get(node.parent);
-	if (!pair) return false;
+	if (!pair || pair.distance === null) return false;
 	const lit = pair.members.flatMap((member) => {
 		const held = member.id === null ? null : system!.nodes.get(member.id)?.star;
 		if (held && (held.dark || held.classBasis !== null)) return [];

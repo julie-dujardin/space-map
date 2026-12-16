@@ -5,6 +5,7 @@ import { HAS_EXPORT, diskSource } from '#lib/fetch/extrasolar/__fixtures__/expor
 import { loadSystemNodes } from '#lib/fetch/extrasolar/systems.ts';
 import { orbitalElementsToPositionJD } from '#lib/math/orbit/position.ts';
 import { GM_SUN_KM3_S2 } from '#lib/math/travel/constants.ts';
+import { dwarfOfMass } from '#lib/scene/starfield/dwarf.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { OrbitalElements } from '#lib/types/objects.ts';
 import {
@@ -419,17 +420,17 @@ describe('heldHosts', () => {
 describe('lightFaintCompanions', () => {
 	const light = (mag: number) => 10 ** (-0.4 * mag);
 
-	it("shares the heaviest lit star's light with a faint companion by the mass law", () => {
+	it("shares the heaviest lit star's light with a faint companion as dwarfs of their masses", () => {
 		const mags = [6, 5, null];
 		lightFaintCompanions(mags, [1, 2, 0.5], [false, false, true]);
 		expect(mags[0]).toBe(6);
 		expect(light(mags[1]!) + light(mags[2]!)).toBeCloseTo(light(5), 12);
-		expect(mags[2]! - mags[1]!).toBeCloseTo(8.75 * Math.log10(4), 12);
+		expect(mags[2]! - mags[1]!).toBeCloseTo(dwarfOfMass(0.5).absG - dwarfOfMass(2).absG, 12);
 	});
 
 	it('leaves dark a companion too bright for the darkness limit', () => {
 		const mags = [5, null];
-		lightFaintCompanions(mags, [1, 0.6], [false, true]);
+		lightFaintCompanions(mags, [1, 0.8], [false, true]);
 		expect(mags).toEqual([5, null]);
 	});
 

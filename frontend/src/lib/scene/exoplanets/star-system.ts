@@ -53,7 +53,8 @@ import type { Vec3 } from '#lib/scene/animation/math.ts';
 import { lensRange } from '#lib/scene/black-hole/hole.ts';
 import { putOnOrbit, takeOffOrbit } from '#lib/scene/position/placement.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
-import { bpRpFromTeff, starCssColour, teffFromMass } from '#lib/scene/starfield/colour.ts';
+import { bpRpFromTeff, starCssColour } from '#lib/scene/starfield/colour.ts';
+import { dwarfOfMass } from '#lib/scene/starfield/dwarf.ts';
 import { colourBv, gEstimate, starRadiusKm } from '#lib/scene/starfield/record.ts';
 import { EXTRASOLAR_KEPT } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -327,7 +328,7 @@ function describeMembers(
 		const anchor = star?.extrasolar;
 		if (!star || !anchor) continue;
 		const held = values[i];
-		const dwarf = faint[i] && light[i] !== null ? teffFromMass(masses[i]!) : null;
+		const dwarf = faint[i] && light[i] !== null ? dwarfOfMass(masses[i]!).teff : null;
 		if (held) drawHeld(star, light[i], held.teff ?? dwarf, primary?.colour ?? null);
 		const inner = plan.nodes.get(member.id!)?.primary;
 		const look = inner ? body(inner)?.extrasolar : anchor;
