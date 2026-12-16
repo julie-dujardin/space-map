@@ -287,7 +287,7 @@ describe('the name of a volume', () => {
 });
 
 describe('the halo of a black hole', () => {
-	it('goes once its Schwarzschild radius spans the halo', async () => {
+	it('goes once its shadow spans the halo', async () => {
 		const found = await gaiaBh1Lookup().live(BH1_HOLE);
 		if (found.kind !== 'live') throw new Error('no hole in the fixture');
 		const hole = makeStarBody(found.record, null);
@@ -296,9 +296,10 @@ describe('the halo of a black hole', () => {
 		Object.assign(bo.body, { data: { ...hole.data, id: 'body' }, extrasolar: hole.extrasolar });
 		bo.radiusScene = kmToScene(discRadiusKm(bo.body));
 		expect(bo.radiusScene).toBe(kmToScene(holeRsKm(found.record)!));
-		frame(15.9, 100);
+		// The shadow is about 2.6 Schwarzschild radii: 16 px at 6.2 px of r_s.
+		frame(6.15, 100);
 		expect(bo.haloShare).toBe(1);
-		frame(16.1, 100);
+		frame(6.25, 100);
 		expect(bo.haloShare).toBe(0);
 		expect(bo.label!.visible).toBe(true);
 	});

@@ -449,8 +449,9 @@ export function isDiscless(data: Pick<BodyData, 'radiusKm' | 'objectType' | 'map
 	return t === ObjectType.EXTRASOLAR && !radiusKnown;
 }
 
-/** Radius in km of the disc that takes over from the body's halo on screen: a
- *  black hole's Schwarzschild radius, 0 for any other discless body. */
+/** Radius in km of the body's sphere: a black hole's Schwarzschild radius,
+ *  whose shadow takes over from its halo on screen (`shadowRadius`), 0 for
+ *  any other discless body. */
 export function discRadiusKm(body: PositionedBody): number {
 	const rsKm = body.extrasolar?.holeRsKm;
 	if (rsKm) return rsKm;

@@ -24,6 +24,18 @@ export const HOLE_VIEW_RS = 50;
  *  spans two thirds of the height of a 60° view. */
 export const HOLE_DISK_VIEW_RADII = 3;
 
+/** Impact parameter of the shadow's edge, Schwarzschild radii: 3√3 / 2. */
+const SHADOW_IMPACT_RS = 1.5 * Math.sqrt(3);
+
+/** Radius (in the unit of `rs`) of the sphere that looks as wide from
+ *  `distance` as the shadow of a hole of Schwarzschild radius `rs`: `distance`
+ *  times the sine of `shadowAngle`. Inside the photon sphere the shadow
+ *  covers half the sky or more, and it is `distance`. */
+export function shadowRadius(rs: number, distance: number): number {
+	if (distance <= 1.5 * rs) return distance;
+	return SHADOW_IMPACT_RS * rs * Math.sqrt(1 - rs / distance);
+}
+
 /** The Schwarzschild radius (km) of a record classed a black hole, null where
  *  it has no mass. Undefined for any other object. A held star has its mass
  *  on its System row, a hole with a Point source row in `mass_literature`,

@@ -42,6 +42,7 @@ import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
 import { modelUnitScene, type OccluderSphere } from '../objects/body/model';
 import { updateStarTransition } from '../objects/sun';
 import { PC_SCENE } from '../starfield/tree';
+import { shadowRadius } from '#lib/scene/black-hole/hole.ts';
 
 /** Orbit-centre distance (from focus) past which a trail counts as
  *  heliocentric for tight-far suppression: 0.1 AU clears every planetary
@@ -84,9 +85,10 @@ function sphereInView(c: Vector3, r: number, projScale: number, halfW: number, h
 }
 
 /** The radius (scene units) of the disc that takes over from the halo: a
- *  body's, else a place's. */
+ *  black hole's shadow, a body's, else a place's. */
 function discRadiusScene(bo: BodyObjects): number {
 	if (bo.noPhysical) return 0;
+	if (bo.body.extrasolar?.holeRsKm) return shadowRadius(bo.radiusScene, bo.cachedDist);
 	if (bo.radiusScene > 0) return bo.radiusScene;
 	return (bo.body.placeRadiusPc ?? 0) * PC_SCENE;
 }
@@ -268,7 +270,12 @@ export function updateBodyVisibility(
 	let occluderCount = 0;
 	for (const bo of bodyObjects.values()) {
 		// No disc → can't occlude other labels. Neither can a body that is not drawn.
-		const r = bo.noPhysical ? 0 : bo.radiusScene;
+		// A black hole occludes with its shadow.
+		const r = bo.body.extrasolar?.holeRsKm
+			? discRadiusScene(bo)
+			: bo.noPhysical
+				? 0
+				: bo.radiusScene;
 		const pos = bo.body.position;
 		if (!r || !pos || bo.carried) continue;
 		const dist = bo.cachedDist;

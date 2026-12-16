@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apsis, apsisDeflection, MU, orbitDeflections, shadowAngle, traceRay } from './geodesic';
+import { shadowRadius } from './hole';
 
 describe('apsis', () => {
 	it('is a root of the orbit cubic', () => {
@@ -98,6 +99,14 @@ describe('traceRay', () => {
 			expect(traceRay(r, edge * (1 - 1e-6)).captured).toBe(true);
 			expect(traceRay(r, edge * (1 + 1e-6)).captured).toBe(false);
 		}
+	});
+
+	it('gives the sphere as wide as the shadow, up to the camera’s distance', () => {
+		for (const r of [1.5, 2, 3, 10, 1e3, 1e6]) {
+			expect(shadowRadius(2, 2 * r) / (2 * r)).toBeCloseTo(Math.sin(shadowAngle(r)), 9);
+		}
+		expect(shadowRadius(2, 2.4)).toBe(2.4);
+		expect(shadowRadius(2, 2e9) / 2).toBeCloseTo(Math.sqrt(27) / 2, 6);
 	});
 
 	it('puts the shadow edge at 90° on the photon sphere', () => {
