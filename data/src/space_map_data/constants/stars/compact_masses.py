@@ -154,11 +154,11 @@ REFERENCES: dict[str, Reference] = {
         "High-resolution parallax measurements of Scorpius X-1 (ApJ 512, L121)",
         "https://doi.org/10.1086/311889",
     ),
-    "casares_2004": Reference(
-        "Casares et al. 2004",
-        "Evidence for a black hole in the X-ray transient GS 1354-64 (=BW Cir)"
-        " (ApJ 613, L133)",
-        "https://doi.org/10.1086/425145",
+    "casares_2009": Reference(
+        "Casares et al. 2009",
+        "Refined orbital solution and quiescent variability in the black hole"
+        " transient GS 1354-64 (=BW Cir) (ApJS 181, 238)",
+        "https://doi.org/10.1088/0067-0049/181/1/238",
     ),
     "casares_2014a": Reference(
         "Casares et al. 2014",
@@ -471,8 +471,8 @@ MEASUREMENTS: dict[StarKey, tuple[Measurement, ...]] = {
     _lmxb("MAXI J1305-704"): (
         Measurement("mata_sanchez_2021", mass=Value(8.9, 1.6, 1.0)),
     ),
-    # GS 1354-64: M1 sin³ i.
-    _lmxb("V* BW Cir"): (Measurement("casares_2004", low=7.34),),
+    # GS 1354-64: from q and the absence of X-ray eclipses (i ≤ 79°).
+    _lmxb("V* BW Cir"): (Measurement("casares_2009", low=7.6),),
     _lmxb("V* KY TrA"): (
         Measurement("yanes_rizo_2024", Method.LINE_WIDTH, mass=Value(5.8, 3.0, 2.4)),
     ),

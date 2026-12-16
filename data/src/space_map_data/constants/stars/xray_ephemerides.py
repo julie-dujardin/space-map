@@ -191,11 +191,11 @@ EPHEMERIDES: dict[StarKey, Ephemeris] = {
     ),
     # Its time scale is not printed.
     _lmxb("V* BW Cir"): Ephemeris(
-        "casares_2004",
-        Value(2453140.985, 0.013),
+        "casares_2009",
+        Value(2453140.986, 0.012),
         "JD",
         IN_FRONT,
-        Value(2.54448, 0.00015),
+        Value(2.54451, 0.00008),
     ),
     _lmxb("V* GU Mus"): Ephemeris(
         "wu_2015",

@@ -290,7 +290,7 @@ class TestLineupFields:
         no_radius = [
             {"catalogue": "literature", "release": "star", "catalogue_id": "gaia/dr3/1"}
         ]
-        black_hole = [{"source": "literature", "reference": "casares_2004"}]
+        black_hole = [{"source": "literature", "reference": "casares_2009"}]
         reader = FakeReader(
             {
                 "metadata": {
@@ -324,5 +324,5 @@ class TestLineupFields:
             assert member.radii is not None and "reference" not in member.radii
         assert stars[2].radii is not None
         assert stars[2].radii["reference"] == dict(
-            compact_masses.REFERENCES["casares_2004"]._asdict()
+            compact_masses.REFERENCES["casares_2009"]._asdict()
         )

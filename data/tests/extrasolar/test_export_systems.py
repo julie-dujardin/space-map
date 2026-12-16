@@ -453,7 +453,7 @@ DORMANT = Node(
                 "mass": 9.6,
                 "mass_source": "literature",
                 "class_basis": "confirmed",
-                "references": [{"source": "literature", "reference": "casares_2004"}],
+                "references": [{"source": "literature", "reference": "casares_2009"}],
             },
             class_="black hole",
         ),
@@ -497,7 +497,7 @@ XRAY_ROW = {
     "compact_type": "black hole",
     "compact_status": "confirmed",
     "compact_evidence": [
-        {"source": "watchdog", "evidence": "class A", "reference": "casares_2004"}
+        {"source": "watchdog", "evidence": "class A", "reference": "casares_2009"}
     ],
 }
 WHITE_DWARF = {
@@ -617,7 +617,7 @@ class TestRemnants:
         assert found.rows["system"]["disk"] is None
         (values,) = found.rows["system"]["star"]
         (cited,) = values["references"]
-        assert cited["short"] == "Casares et al. 2004"
+        assert cited["short"] == "Casares et al. 2009"
         tree = reader.lookup(str(built.ids[10])).rows["system"]["tree"]
         assert [n["class"] for n in tree] == ["binary star", "star", "black hole"]
 
