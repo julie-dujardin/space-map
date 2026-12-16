@@ -136,6 +136,7 @@ export const POINT_MIN_DISTANCE = kmToScene(0.01);
 /** One resolution element of the images that the galaxy shapes come from:
  *  the seeing of the surveys, 0.6″. */
 export const GALAXY_RESOLUTION_RAD = (0.6 / 3600) * (Math.PI / 180);
+const ARCSEC_RAD = Math.PI / 648_000;
 /** Pixels that a resolution element may span. */
 const GALAXY_RESOLUTION_PX = 2;
 
@@ -149,19 +150,22 @@ export function centrePixelRad(camera: PerspectiveCamera, heightCss: number): nu
  * Closest the camera may come to a focused galaxy, scene units: where one
  * resolution element of its data spans GALAXY_RESOLUTION_PX pixels at the
  * middle of the view of `camera`, `heightCss` px high. Closer, the view would
- * show detail that no data holds. The element spans its angle from the Sun,
- * at the galaxy's comoving distance. 0 for an object that is not a galaxy
- * with a sprite.
+ * show detail that no data holds. The element is the texel of its finest
+ * image, `texelArcsec`, known before the image loads, else
+ * GALAXY_RESOLUTION_RAD; it spans its angle from the Sun, at the galaxy's
+ * comoving distance. 0 for an object that is not a galaxy with a sprite.
  */
 export function galaxyZoomFloor(
 	body: PositionedBody,
 	camera: PerspectiveCamera,
-	heightCss: number
+	heightCss: number,
+	texelArcsec: number | null = null
 ): number {
 	const extrasolar = body.extrasolar;
 	const scene = extrasolar?.scene;
 	if (!extrasolar || !scene || !spriteShape(extrasolar.record)) return 0;
-	const size = GALAXY_RESOLUTION_RAD * Math.hypot(...scene);
+	const element = texelArcsec === null ? GALAXY_RESOLUTION_RAD : texelArcsec * ARCSEC_RAD;
+	const size = element * Math.hypot(...scene);
 	return size / (GALAXY_RESOLUTION_PX * centrePixelRad(camera, heightCss));
 }
 

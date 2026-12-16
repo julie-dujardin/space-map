@@ -25,6 +25,21 @@
  * spheroid's, is the galaxy as seen from Earth: its card faces Earth, and
  * hands back from SKY_VIEW_DEG off Earth's line of sight, where the sprite
  * draws the spheroid's projection.
+ *
+ * A warped disc's image (format 2, with `rings`) is drawn on a polar mesh
+ * clipped to the map, each vertex where the bake took its texel's light from
+ * (`ringSheet`): in the plane of the rings at its radius, tilted to the
+ * row's near side. A texel holds the light of the sky it covers through the
+ * rings, and the mesh gives it that area on screen, so the fragment's
+ * texels per pixel need no other factor.
+ *
+ * A disc with `dust` holds its face-on V extinction in blue, per unit of
+ * disc area. Its light is as seen from Earth, so each texel is dimmed by the
+ * dust layer's transmission toward the camera over that toward Earth (the
+ * shader's `dustRatio`, the data code's `images.view_ratio`), both through
+ * the drawn sheet's normal scaled to the sheet's area per unit of disc: from
+ * Earth the depth is the measured one and the factor 1. That replaces the
+ * row's tilt dimming, which would count the dust twice.
  */
 
 import {
@@ -42,6 +57,7 @@ import {
 	Mesh,
 	OneFactor,
 	OneMinusDstColorFactor,
+	RGBAFormat,
 	RGFormat,
 	ShaderMaterial,
 	Vector2,
@@ -54,10 +70,12 @@ import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import {
 	ExtrasolarStaleError,
 	ExtrasolarStatusError,
+	extrasolarAllowed,
 	extrasolarPath,
 	extrasolarPermanent,
 	extrasolarUrl,
-	type ExtrasolarCredit
+	type ExtrasolarCredit,
+	type GalaxyImages
 } from '#lib/fetch/extrasolar/files.ts';
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { extractEmbeddedImageMetadata } from '#lib/fetch/objects/images.ts';
@@ -89,8 +107,27 @@ const KEPT_IMAGES = 6;
 const IMAGE_LOADS = 2;
 /** An image unwanted for this long can go. */
 const KEEP_MS = 2000;
-const FORMAT = 1;
+/** Formats this client reads: 2 adds the rings of a warped disc. */
+const FORMATS = [1, 2];
+/** A warped card's mesh: its spokes, and its steps in radius between two
+ *  rings that differ. The map is linear on a circle and inside or outside
+ *  the rings, so only those steps bend it: on the rings of M 31 and M 33
+ *  an edge's middle is within 0.3″ of the bake's map. */
+export const WARP_SPOKES = 256;
+export const WARP_STEPS = 4;
 const ARCSEC = Math.PI / 648_000;
+/** Gauss–Legendre points and weights on [0, 1] of `dustTransmission`, as
+ *  the data code's `images.transmission` takes them: 8 hold it to 0.25 %
+ *  for depths to 50. Symmetric about ½. */
+const DUST_POINTS = [
+	0.019855072, 0.101666761, 0.237233795, 0.408282679, 0.591717321, 0.762766205, 0.898333239,
+	0.980144928
+];
+const DUST_WEIGHTS = [0.050614268, 0.111190517, 0.156853323, 0.181341892];
+/** Optical depth per magnitude. */
+const TAU_PER_MAG = Math.LN10 / 2.5;
+/** The least |cos| of a line of sight to the dust layer (`dustRatio`). */
+const DUST_LEAST_COS = 1e-3;
 
 /** The metadata inside an image. */
 export interface CardMeta {
@@ -110,8 +147,13 @@ export interface CardMeta {
 	position_angle: number;
 	/** Null for a spheroid. */
 	inclination: number | null;
+	rings?: Rings;
+	rings_reference_arcsec?: number;
+	/** The work the rings are from: its credit, licence and page. */
+	rings_credit?: CardWork;
 	light: { log_range: [number, number] };
 	colour: { range: [number, number] };
+	dust?: CardDust;
 	distribution: string;
 	/** The survey of the pixels: its name, credit line, licence and terms page. */
 	source: string;
@@ -120,18 +162,40 @@ export interface CardMeta {
 	credit_url: string;
 }
 
-/** A decoded image: light per texel (V, of the image's flux unit) and rest
- *  g − r, row 0 at −y. */
+/** A work that a card's data is from: its credit, licence and page. */
+export interface CardWork {
+	credit: string;
+	license: string;
+	credit_url: string;
+}
+
+/** A warped disc's tilted rings: radius (arcsec in the disc), position
+ *  angle and inclination (deg) each, by radius. */
+export type Rings = [number, number, number][];
+
+/** A disc's own dust: blue is face-on A_V = hi (blue / 255)², hi =
+ *  `range[1]`; the layer's scale height is `height_ratio` of the stars'. */
+export interface CardDust {
+	height_ratio: number;
+	range: [number, number];
+	/** Each work of the dust map. */
+	credits: CardWork[];
+}
+
+/** A decoded image: light per texel (V, of the image's flux unit), rest
+ *  g − r and, with dust, face-on A_V; row 0 at −y. */
 export interface CardPixels {
 	meta: CardMeta;
 	light: Float32Array;
 	colour: Float32Array;
+	dust: Float32Array | null;
 }
 
 export interface CardImage {
 	meta: CardMeta;
-	/** RG half float: the light over the brightest texel's, and it times the
-	 *  rest g − r, so a mip's colour is weighted by light. */
+	/** Half float: the light over the brightest texel's, then it times the
+	 *  rest g − r and, with dust (RGBA), times the face-on A_V, so a mip's
+	 *  colour and dust are weighted by light. RG without dust. */
 	texture: DataTexture;
 	/** Sum of the texture's light over the base level. */
 	sum: number;
@@ -187,8 +251,8 @@ async function decodeWebp(
 /** Decode an image file. */
 export async function decodeCard(bytes: Uint8Array): Promise<CardPixels> {
 	const meta = extractEmbeddedImageMetadata<CardMeta>(bytes);
-	if (!meta || meta.format !== FORMAT)
-		throw new CardFormatError(`image format ${meta?.format}, not ${FORMAT}`);
+	if (!meta || !FORMATS.includes(meta.format))
+		throw new CardFormatError(`image format ${meta?.format}, not ${FORMATS.join(' or ')}`);
 	const { data, width, height } = await decodeWebp(bytes).catch((err: unknown) => {
 		throw new CardFormatError('not a WebP image', { cause: err });
 	});
@@ -199,12 +263,15 @@ export async function decodeCard(bytes: Uint8Array): Promise<CardPixels> {
 	const [c0, c1] = meta.colour.range;
 	const light = new Float32Array(width * height);
 	const colour = new Float32Array(width * height);
+	const deepest = meta.dust?.range[1];
+	const dust = deepest === undefined ? null : new Float32Array(width * height);
 	for (let i = 0; i < light.length; i++) {
 		const code = data[4 * i];
 		light[i] = code > 0 ? 10 ** (lo + ((code - 1) / 254) * (hi - lo)) : 0;
 		colour[i] = c0 + (data[4 * i + 1] / 255) * (c1 - c0);
+		if (dust) dust[i] = deepest! * (data[4 * i + 2] / 255) ** 2;
 	}
-	return { meta, light, colour };
+	return { meta, light, colour, dust };
 }
 
 /** Box weights from `n` texels to `max(n >> 1, 1)`, each over r = n / m of
@@ -226,29 +293,29 @@ function boxWeights(n: number): { start: number; weights: number[] }[] {
 	return out;
 }
 
-/** A level of two interleaved channels, reduced to its next mip by area. */
-function nextMip(level: Float32Array, width: number, height: number) {
+/** A level of `n` interleaved channels, reduced to its next mip by area. */
+function nextMip(level: Float32Array, width: number, height: number, n: number) {
 	const xs = boxWeights(width);
 	const ys = boxWeights(height);
 	const w = xs.length;
 	const h = ys.length;
-	const across = new Float32Array(2 * w * height);
+	const across = new Float32Array(n * w * height);
 	for (let y = 0; y < height; y++) {
 		xs.forEach(({ start, weights }, x) => {
-			for (let c = 0; c < 2; c++) {
+			for (let c = 0; c < n; c++) {
 				let total = 0;
-				weights.forEach((k, j) => (total += k * level[2 * (y * width + start + j) + c]));
-				across[2 * (y * w + x) + c] = total;
+				weights.forEach((k, j) => (total += k * level[n * (y * width + start + j) + c]));
+				across[n * (y * w + x) + c] = total;
 			}
 		});
 	}
-	const next = new Float32Array(2 * w * h);
+	const next = new Float32Array(n * w * h);
 	ys.forEach(({ start, weights }, y) => {
 		for (let x = 0; x < w; x++) {
-			for (let c = 0; c < 2; c++) {
+			for (let c = 0; c < n; c++) {
 				let total = 0;
-				weights.forEach((k, j) => (total += k * across[2 * ((start + j) * w + x) + c]));
-				next[2 * (y * w + x) + c] = total;
+				weights.forEach((k, j) => (total += k * across[n * ((start + j) * w + x) + c]));
+				next[n * (y * w + x) + c] = total;
 			}
 		}
 	});
@@ -257,16 +324,18 @@ function nextMip(level: Float32Array, width: number, height: number) {
 
 /** The texture of decoded pixels, its mips the means of the level above. */
 export function cardImage(pixels: CardPixels): CardImage {
-	const { meta, light, colour } = pixels;
+	const { meta, light, colour, dust } = pixels;
 	let [width, height] = meta.size;
+	const n = dust ? 4 : 2;
 	let brightest = 0;
 	for (const v of light) brightest = Math.max(brightest, v);
-	let level = new Float32Array(2 * width * height);
+	let level = new Float32Array(n * width * height);
 	let sum = 0;
 	for (let i = 0; i < light.length; i++) {
 		const f = brightest > 0 ? light[i] / brightest : 0;
-		level[2 * i] = f;
-		level[2 * i + 1] = f * colour[i];
+		level[n * i] = f;
+		level[n * i + 1] = f * colour[i];
+		if (dust) level[n * i + 2] = f * dust[i];
 		sum += f;
 	}
 	const mipmaps = [];
@@ -277,13 +346,14 @@ export function cardImage(pixels: CardPixels): CardImage {
 		mipmaps.push({ data: half, width, height });
 		bytes += half.byteLength;
 		if (width === 1 && height === 1) break;
-		const { next, w, h } = nextMip(level, width, height);
+		const { next, w, h } = nextMip(level, width, height, n);
 		level = next;
 		width = w;
 		height = h;
 	}
 	const base = mipmaps[0];
-	const texture = new DataTexture(base.data, base.width, base.height, RGFormat, HalfFloatType);
+	const format = dust ? RGBAFormat : RGFormat;
+	const texture = new DataTexture(base.data, base.width, base.height, format, HalfFloatType);
 	texture.mipmaps = mipmaps;
 	texture.generateMipmaps = false;
 	texture.minFilter = LinearMipmapLinearFilter;
@@ -308,11 +378,17 @@ export interface CardRow {
 	radiusPc: number;
 }
 
-/** Axes of a card (tree units, half its size) and its normal. */
+/** The axes a card's vertices and their normals are given on (tree units),
+ *  and its normal. A flat card's vertices are ±1 on x and y, half its size,
+ *  its z the normal (a sky card's 0); a warped disc's are arcsec east,
+ *  north and away from Earth (`ringSheet`). `near` is the row's near side,
+ *  +1 where the disc at the sky's minor axis (PA + 90°) is the nearer. */
 export interface CardAxes {
 	x: Vec3;
 	y: Vec3;
+	z: Vec3;
 	normal: Vec3;
+	near: number;
 }
 
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -324,12 +400,21 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const scaled = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
 const unit = (a: Vec3): Vec3 => scaled(a, 1 / Math.hypot(...a));
 
+/** Whether a card is drawn through its rings. */
+const warped = (meta: CardMeta, elliptical: boolean) =>
+	meta.frame === 'disc' && !elliptical && !!meta.rings?.length;
+
+/** The dust that dims a card's texels: a disc's, not an elliptical's. */
+const cardDust = (meta: CardMeta, elliptical: boolean) =>
+	meta.frame === 'disc' && !elliptical ? meta.dust : undefined;
+
 /**
  * The axes of a card at `at` (tree units from the barycentre) for a row. A
  * disc's card lies in the plane of the row's `normal`, as `structure.py`
  * builds it: x the image's position angle on the sky, brought into that
  * plane, and y the normal × x. A sky card, and an elliptical's (whose
- * vector is no normal), faces Earth.
+ * vector is no normal), faces Earth. A warped disc's vertices are on the
+ * sky's axes; its normal stays the row's, the plane of its inner disc.
  */
 export function cardAxes(meta: CardMeta, at: Vec3, normal: Vec3, elliptical: boolean): CardAxes {
 	const distance = Math.hypot(...at);
@@ -345,12 +430,198 @@ export function cardAxes(meta: CardMeta, at: Vec3, normal: Vec3, elliptical: boo
 		(k) => -Math.sin(pa) * north[k] + Math.cos(pa) * east[k]
 	) as Vec3;
 	const half = meta.half_arcsec.map((h) => h * ARCSEC * distance);
+	const none: Vec3 = [0, 0, 0];
 	if (meta.frame === 'sky' || elliptical) {
-		return { x: scaled(major, half[0]), y: scaled(minor, half[1]), normal: scaled(sight, -1) };
+		return {
+			x: scaled(major, half[0]),
+			y: scaled(minor, half[1]),
+			z: none,
+			normal: scaled(sight, -1),
+			near: 1
+		};
 	}
 	const n = unit(normal);
+	// `structure.orientation`: n = −cos i · sight − near · sin i · minor.
+	const near = dot(n, minor) > 0 ? -1 : 1;
+	if (warped(meta, elliptical)) {
+		const k = ARCSEC * distance;
+		return { x: scaled(east, k), y: scaled(north, k), z: scaled(sight, k), normal: n, near };
+	}
 	const x = unit([0, 1, 2].map((k) => major[k] - dot(major, n) * n[k]) as Vec3);
-	return { x: scaled(x, half[0]), y: scaled(cross(n, x), half[1]), normal: n };
+	return { x: scaled(x, half[0]), y: scaled(cross(n, x), half[1]), z: n, normal: n, near };
+}
+
+/** A point of a warped disc's sheet and the sheet's normal there. */
+export interface SheetPoint {
+	point: Vec3;
+	/** ∂point/∂x × ∂point/∂y: its length is the sheet's area per unit of disc. */
+	normal: Vec3;
+}
+
+/**
+ * The sheet of a warped card through `rings`: where its disc point (x, y)
+ * (arcsec, x on the major axis) lies, as the bake's `images.ring_map` took
+ * its light from there, in arcsec east, north and away from Earth. At disc
+ * radius R the point is in the plane of the rings at R (position angle and
+ * inclination linear in R between rings, held past the last), whose side at
+ * the sky's minor axis is the nearer where `near` is +1. The rate along R
+ * is the one of `ring_map`'s ring segment, so the normal's component along
+ * Earth's line is the bake's sky area per unit of disc.
+ */
+export function ringSheet(rings: Rings, near: number): (x: number, y: number) => SheetPoint {
+	const r = rings.map((ring) => ring[0]);
+	const t = rings.map((ring) => ring[1] * (Math.PI / 180));
+	const i = rings.map((ring) => ring[2] * (Math.PI / 180));
+	const last = rings.length - 1;
+	return (x, y) => {
+		const radius = Math.hypot(x, y);
+		let k = 0;
+		while (k + 1 < last && r[k + 1] <= radius) k++;
+		const span = r[k + 1] - r[k];
+		const along = Math.min(Math.max((radius - r[k]) / span, 0), 1);
+		const inside = radius < r[last];
+		const turn = inside ? (t[k + 1] - t[k]) / span : 0;
+		const bend = inside ? (i[k + 1] - i[k]) / span : 0;
+		const pa = t[k] + along * (t[k + 1] - t[k]);
+		const tilt = i[k] + along * (i[k + 1] - i[k]);
+		const [st, ct, si, ci] = [Math.sin(pa), Math.cos(pa), Math.sin(tilt), Math.cos(tilt)];
+		// How the point moves with R at a fixed (x, y), as the rings turn and tilt.
+		const outward: Vec3 = [
+			turn * (x * ct - y * ci * st) - y * si * bend * ct,
+			-turn * (x * st + y * ci * ct) + y * si * bend * st,
+			-near * y * ci * bend
+		];
+		const [ux, uy] = radius > 0 ? [x / radius, y / radius] : [0, 0];
+		const dx: Vec3 = [st + outward[0] * ux, ct + outward[1] * ux, outward[2] * ux];
+		const dy: Vec3 = [
+			ci * ct + outward[0] * uy,
+			-ci * st + outward[1] * uy,
+			-near * si + outward[2] * uy
+		];
+		return {
+			point: [x * st + y * ci * ct, x * ct - y * ci * st, -near * y * si],
+			normal: cross(dx, dy)
+		};
+	};
+}
+
+/** The radii of a warped card's mesh: its rings', WARP_STEPS between two
+ *  that differ, up to `corner`, the map's. */
+function warpRadii(rings: Rings, corner: number): number[] {
+	const out: number[] = [];
+	for (let k = 1; k < rings.length && rings[k - 1][0] < corner; k++) {
+		const [[r0, pa0, i0], [r1, pa1, i1]] = [rings[k - 1], rings[k]];
+		const steps = pa0 === pa1 && i0 === i1 ? 1 : WARP_STEPS;
+		for (let s = 1; s <= steps && out.at(-1) !== corner; s++) {
+			out.push(Math.min(r0 + ((r1 - r0) * s) / steps, corner));
+		}
+	}
+	if (out.at(-1) !== corner) out.push(corner);
+	return out;
+}
+
+type Point2 = [number, number];
+
+/** The part of a convex polygon of disc points with |x| ≤ hx and |y| ≤ hy. */
+function clipToMap(polygon: Point2[], hx: number, hy: number): Point2[] {
+	let out = polygon;
+	for (const [axis, sign, limit] of [
+		[0, 1, hx],
+		[0, -1, hx],
+		[1, 1, hy],
+		[1, -1, hy]
+	]) {
+		const given = out;
+		out = [];
+		given.forEach((a, k) => {
+			const b = given[(k + 1) % given.length];
+			const [inA, inB] = [limit - sign * a[axis], limit - sign * b[axis]];
+			if (inA >= 0) out.push(a);
+			if (inA * inB < 0) {
+				const t = inA / (inA - inB);
+				out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+			}
+		});
+	}
+	return out;
+}
+
+/** A warped disc's mesh: WARP_SPOKES spokes over `warpRadii`, clipped to
+ *  the map, each vertex on `ringSheet`, with its normal if `normals`. */
+function warpedGeometry(meta: CardMeta, near: number, normals: boolean): BufferGeometry {
+	const rings = meta.rings!;
+	const [hx, hy] = meta.half_arcsec;
+	const radii = warpRadii(rings, Math.hypot(hx, hy));
+	const sheet = ringSheet(rings, near);
+	const position: number[] = [];
+	const normal: number[] = [];
+	const uv: number[] = [];
+	const index: number[] = [];
+	const add = ([x, y]: Point2) => {
+		const { point, normal: n } = sheet(x, y);
+		position.push(...point);
+		if (normals) normal.push(...n);
+		uv.push(0.5 + x / (2 * hx), 0.5 + y / (2 * hy));
+		return uv.length / 2 - 1;
+	};
+	// A node is its radius's index (−1 the centre) and its spoke.
+	const at = ([k, j]: Point2): Point2 => {
+		const r = k < 0 ? 0 : radii[k];
+		const angle = (2 * Math.PI * j) / WARP_SPOKES;
+		return [r * Math.cos(angle), r * Math.sin(angle)];
+	};
+	const nodes = new Map<number, number>();
+	const node = (n: Point2) => {
+		const key = n[0] < 0 ? -1 : n[0] * WARP_SPOKES + (n[1] % WARP_SPOKES);
+		let id = nodes.get(key);
+		if (id === undefined) nodes.set(key, (id = add(at(n))));
+		return id;
+	};
+	const triangle = (...corners: Point2[]) => {
+		const points = corners.map(at);
+		if (points.every(([x, y]) => Math.abs(x) <= hx && Math.abs(y) <= hy)) {
+			index.push(...corners.map(node));
+			return;
+		}
+		const ids = clipToMap(points, hx, hy).map(add);
+		for (let m = 1; m + 1 < ids.length; m++) index.push(ids[0], ids[m], ids[m + 1]);
+	};
+	for (let j = 0; j < WARP_SPOKES; j++) {
+		triangle([-1, 0], [0, j], [0, j + 1]);
+		for (let k = 0; k + 1 < radii.length; k++) {
+			triangle([k, j], [k, j + 1], [k + 1, j]);
+			triangle([k + 1, j], [k, j + 1], [k + 1, j + 1]);
+		}
+	}
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+	if (normals) geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
+	geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+	geometry.setIndex(index);
+	return geometry;
+}
+
+/** The mesh of a card: a quad, or a warped disc's through its rings
+ *  (`ringSheet`), each vertex with the texture coordinate of its texel and,
+ *  for a card that its dust dims (`cardDust`), the sheet's normal there, on
+ *  the card's axes. */
+export function cardGeometry(meta: CardMeta, axes: CardAxes, elliptical: boolean): BufferGeometry {
+	const normals = !!cardDust(meta, elliptical);
+	if (warped(meta, elliptical)) return warpedGeometry(meta, axes.near, normals);
+	const geometry = new BufferGeometry();
+	geometry.setAttribute(
+		'position',
+		new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)
+	);
+	if (normals) {
+		geometry.setAttribute(
+			'normal',
+			new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)
+		);
+	}
+	geometry.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2));
+	geometry.setIndex([0, 1, 2, 2, 1, 3]);
+	return geometry;
 }
 
 const smoothstep = (a: number, b: number, x: number) => {
@@ -378,6 +649,42 @@ export function cardShare(
 	return size * view * smoothstep(0, 1, sinceMs / CARD_FADE_MS);
 }
 
+/** The points of the shader's `dustTransmission` for a layer of
+ *  `heightRatio`: u^(1/ζ), the share of the column over a star at
+ *  e^(−|z|/h) = u, times 2. */
+export function dustNodes(heightRatio: number): number[] {
+	return DUST_POINTS.map((u) => u ** (1 / heightRatio));
+}
+
+/**
+ * `dustTransmission`: the share of a disc's light that leaves its dust along
+ * a line of V optical depth `depth` (face-on over |cos| to the normal). Stars
+ * and dust fall off exponentially with height, the dust's scale height ζ of
+ * the stars'; a star with node s (`uDustNodes`) has s/2 of the column in
+ * front on the near side, 1 − s/2 on the far side. `dustRatio`: the factor
+ * on a texel's light from the camera, its transmission there over Earth's,
+ * with |cos| as |sheet · line|: `sheet` is the sheet's normal as long as its
+ * area per unit of disc, which the bake's face-on A_V is per. The code calls
+ * no vector operator, so a test runs it as JavaScript.
+ */
+const DUST_GLSL = /* glsl */ `
+uniform float uDustNodes[8];
+
+float dustTransmission(float depth) {
+	return 0.5 * (${DUST_POINTS.map(
+		(_, k) =>
+			`${DUST_WEIGHTS[Math.min(k, 7 - k)].toFixed(9)} * (exp(-0.5 * depth * uDustNodes[${k}])` +
+			` + exp(depth * (0.5 * uDustNodes[${k}] - 1.0)))`
+	).join('\n\t\t+ ')});
+}
+
+float dustRatio(float tau, vec3 sheet, vec3 toCamera, vec3 toEarth) {
+	float camera = max(abs(dot(sheet, normalize(toCamera))), ${DUST_LEAST_COS.toExponential()});
+	float earth = max(abs(dot(sheet, normalize(toEarth))), ${DUST_LEAST_COS.toExponential()});
+	return dustTransmission(tau / camera) / dustTransmission(tau / earth);
+}
+`;
+
 // Built per material: the far clamp follows the depth mode, set after this module loads.
 const vertexShader = (): string => /* glsl */ `
 uniform float uLimit;
@@ -394,6 +701,7 @@ uniform vec2 uViewportPx;
 uniform vec3 uCentre;
 uniform vec3 uAxisX;
 uniform vec3 uAxisY;
+uniform vec3 uAxisZ;
 uniform float uMag;
 uniform float uRestColour;
 uniform float uRadiusPc;
@@ -401,6 +709,12 @@ uniform vec4 uTilt;
 varying vec2 vUv;
 flat varying float vLight;
 flat varying float vDcMpc;
+#ifdef DUST
+varying vec3 vView;
+varying vec3 vEarth;
+varying vec3 vNormal;
+varying float vArea;
+#endif
 ${GALAXY_LIGHT_GLSL}
 ${GALAXY_SHAPE_GLSL}
 ${STAR_DOT_GLSL}
@@ -430,11 +744,21 @@ void main() {
 	vLight = share * starEnergy(above) * ${STAR_FADE_GLSL} * uFade * uGain
 		* 0.25 * fullPx * fullPx * ${DOT_LIGHT.toFixed(6)} * galaxySpriteGrowth(px);
 	vDcMpc = uRedshift ? pc * 1e-6 : 0.0;
-	vUv = position.xy * 0.5 + 0.5;
-	gl_Position = projectionMatrix * modelViewMatrix * vec4(uCentre + position.x * uAxisX + position.y * uAxisY, 1.0);
+	vUv = uv;
+	vec3 offset = position.x * uAxisX + position.y * uAxisY + position.z * uAxisZ;
+	gl_Position = projectionMatrix * modelViewMatrix * vec4(uCentre + offset, 1.0);
 	// SwiftShader interpolates wrongly at a clip w of ~1e13. One positive
-	// number for all four corners keeps the projection and its perspective.
+	// number for every vertex keeps the projection and its perspective.
 	gl_Position /= d;
+#ifdef DUST
+	// Lines from the point to the camera and to Earth (the tree's origin), in d.
+	vView = (modelViewMatrix * vec4(uCentre + offset, 1.0)).xyz / d;
+	vEarth = mat3(modelViewMatrix) * (-uStarBase - uCentre - offset) / d;
+	vec3 sheet = normal.x * uAxisX + normal.y * uAxisY + normal.z * uAxisZ;
+	vNormal = normalize(mat3(modelViewMatrix) * sheet);
+	// The sheet's area per unit of disc: 1 on a quad, |∂/∂x × ∂/∂y| through rings.
+	vArea = length(normal);
+#endif
 	${clampToFarGlsl()}
 }
 `;
@@ -448,6 +772,13 @@ varying vec2 vUv;
 flat varying float vLight;
 flat varying float vDcMpc;
 ${GALAXY_LIGHT_GLSL}
+#ifdef DUST
+varying vec3 vView;
+varying vec3 vEarth;
+varying vec3 vNormal;
+varying float vArea;
+${DUST_GLSL}
+#endif
 
 void main() {
 	// Texels of the base level per device px², before any discard.
@@ -455,9 +786,15 @@ void main() {
 	vec2 dx = dFdx(t);
 	vec2 dy = dFdy(t);
 	float texels = abs(dx.x * dy.y - dx.y * dy.x);
-	vec2 s = texture2D(uMap, vUv).rg;
+	// The mip whose texel is that area, so the sample is its mean: the GPU's
+	// own pick, from the footprint's longest side, averages too wide on a fold.
+	vec4 s = textureLod(uMap, vUv, max(0.5 * log2(texels), 0.0));
 	if (s.r <= 0.0) discard;
 	float light = vLight * s.r / uSum * texels;
+#ifdef DUST
+	float tau = s.b / s.r * ${TAU_PER_MAG.toFixed(9)};
+	light *= dustRatio(tau, normalize(vNormal) * vArea, vView, vEarth);
+#endif
 	gl_FragColor = vec4(galaxyLight(uGalaxyLight, s.g / s.r, vDcMpc).rgb * light, 1.0);
 }
 `;
@@ -472,6 +809,9 @@ export interface CardUniforms {
 }
 
 export type CardMesh = Mesh<BufferGeometry, ShaderMaterial>;
+
+/** A mesh's geometry until `show` gives it its image's. */
+const NO_GEOMETRY = new BufferGeometry();
 
 /** A galaxy row's card, as it loads and draws. */
 export interface CardSlot {
@@ -491,6 +831,9 @@ export function cardSlot(): CardSlot {
 
 interface Entry {
 	image: CardImage | null;
+	/** The mesh of its image, made at its first show. An entry is one
+	 *  galaxy's, so one row's: its axes' near side never changes. */
+	geometry: BufferGeometry | null;
 	state: 'loading' | 'loaded' | 'failed';
 	wantedMs: number;
 	/** The last frame a card drew it. */
@@ -506,15 +849,6 @@ interface CardHost {
 	addBytes(bytes: number): void;
 }
 
-/** The image tree: its directory under `v1`, the path patterns (with `{id}`)
- *  of the cards and the maps, and the images' token. */
-export interface CardTree {
-	tree: string;
-	card: string;
-	map: string;
-	token: string;
-}
-
 /**
  * The cards of one galaxy tree: the images it loads and keeps, by galaxy ID
  * and kind, and the card of each row that a caller holds in a `CardSlot`.
@@ -527,7 +861,7 @@ export class GalaxyCards {
 	private drawnKey = '';
 
 	constructor(
-		private readonly images: CardTree,
+		private readonly images: GalaxyImages,
 		private readonly host: CardHost,
 		private readonly shared: StarUniforms
 	) {}
@@ -561,6 +895,7 @@ export class GalaxyCards {
 			return 0;
 		}
 		if (slot.id === null) {
+			if (!this.allowed(null)) return 0;
 			if (slot.idState === 'idle') {
 				slot.idState = 'loading';
 				rowId()
@@ -576,6 +911,7 @@ export class GalaxyCards {
 			}
 			return 0;
 		}
+		if (!this.allowed(slot.id)) return 0;
 		const card = this.want('card', slot.id, nowMs);
 		if (!card?.image) return 0;
 		const meta = card.image.meta;
@@ -609,8 +945,25 @@ export class GalaxyCards {
 		return share;
 	}
 
-	/** The credits of the images that cards drew in the frame of `nowMs`. The
-	 *  array stays the same while they do, so a store can take it each frame. */
+	/** Whether this host may show the images of galaxy `id`; with `id` null,
+	 *  whether it may show any galaxy's. */
+	private allowed(id: number | null): boolean {
+		const { tiers, distribution } = this.images;
+		// An export without `tiers` gates every card on its strictest tier.
+		if (!tiers) return extrasolarAllowed({ distribution });
+		return id === null || extrasolarAllowed({ distribution: tiers[id] });
+	}
+
+	/** The texel (arcsec) of the finest image of galaxy `id` that this host
+	 *  may show, known before it loads; null where it is 0.6″ or none. */
+	texelArcsec(id: number): number | null {
+		return this.allowed(id) ? (this.images.texels?.[id] ?? null) : null;
+	}
+
+	/** The credits of the images that cards drew in the frame of `nowMs`:
+	 *  each one's survey, the works of its dust map, and the work of a warped
+	 *  card's rings. The array stays the same while they do, so a store can
+	 *  take it each frame. */
 	credits(nowMs: number): readonly ExtrasolarCredit[] {
 		const found = new Map<string, ExtrasolarCredit>();
 		for (const entry of this.entries.values()) {
@@ -623,6 +976,17 @@ export class GalaxyCards {
 				source: meta.credit_url,
 				license: meta.license
 			});
+			const works = meta.rings_credit ? [meta.rings_credit] : [];
+			// Works can share a terms page: the credit tells them apart.
+			for (const work of [...(meta.dust?.credits ?? []), ...works]) {
+				found.set(`${work.credit} ${work.credit_url}`, {
+					name: work.credit,
+					kind: 'catalogue',
+					organisation: work.credit,
+					source: work.credit_url,
+					license: work.license
+				});
+			}
 		}
 		const key = [...found.keys()].sort().join('\n');
 		if (key !== this.drawnKey) {
@@ -642,8 +1006,8 @@ export class GalaxyCards {
 	drop(slot: CardSlot): void {
 		const mesh = slot.mesh;
 		if (!mesh) return;
+		// Its geometry is its image's entry's.
 		mesh.removeFromParent();
-		mesh.geometry.dispose();
 		mesh.material.dispose();
 		if (slot.shown) slot.shown.users--;
 		slot.mesh = null;
@@ -659,6 +1023,7 @@ export class GalaxyCards {
 		old.sort((a, b) => a[1].wantedMs - b[1].wantedMs);
 		for (const [key, entry] of old.slice(0, this.entries.size - KEPT_IMAGES)) {
 			entry.abort?.abort();
+			entry.geometry?.dispose();
 			if (entry.image) {
 				entry.image.texture.dispose();
 				this.host.addBytes(-entry.image.bytes);
@@ -670,25 +1035,40 @@ export class GalaxyCards {
 	dispose(): void {
 		for (const entry of this.entries.values()) {
 			entry.abort?.abort();
+			entry.geometry?.dispose();
 			entry.image?.texture.dispose();
 			if (entry.image) this.host.addBytes(-entry.image.bytes);
 		}
 		this.entries.clear();
 	}
 
-	/** Draw `entry`'s image on a slot's mesh, its quad sized to the image. */
+	/** Draw `entry`'s image on a slot's mesh, its mesh sized to the image. */
 	private show(slot: CardSlot, entry: Entry, row: CardRow, at: Vec3): void {
 		const image = entry.image!;
+		const mesh = slot.mesh!;
 		if (slot.shown) slot.shown.users--;
 		entry.users++;
 		slot.shown = entry;
 		slot.axes = cardAxes(image.meta, at, row.tilt.slice(0, 3) as Vec3, row.elliptical);
-		const u = slot.mesh!.material.uniforms;
+		entry.geometry ??= cardGeometry(image.meta, slot.axes, row.elliptical);
+		mesh.geometry = entry.geometry;
+		const u = mesh.material.uniforms;
 		u.uMap.value = image.texture;
 		(u.uSize.value as Vector2).set(...image.meta.size);
 		u.uSum.value = image.sum;
 		(u.uAxisX.value as Vector3).set(...slot.axes.x);
 		(u.uAxisY.value as Vector3).set(...slot.axes.y);
+		(u.uAxisZ.value as Vector3).set(...slot.axes.z);
+		// The texels' own dust takes the place of the row's tilt dimming.
+		const dust = cardDust(image.meta, row.elliptical);
+		(u.uTilt.value as Vector4).w = dust ? -1 : row.tilt[3];
+		if (dust) u.uDustNodes.value = dustNodes(dust.height_ratio);
+		const defines = mesh.material.defines;
+		if ('DUST' in defines !== !!dust) {
+			if (dust) defines.DUST = '';
+			else delete defines.DUST;
+			mesh.material.needsUpdate = true;
+		}
 	}
 
 	/** An image's entry, loading it if it is not yet asked for. */
@@ -699,6 +1079,7 @@ export class GalaxyCards {
 			if (this.loads >= IMAGE_LOADS || this.host.stale || this.retries.waiting(key)) return null;
 			entry = {
 				image: null,
+				geometry: null,
 				state: 'loading',
 				wantedMs: nowMs,
 				drawnMs: -1,
@@ -760,13 +1141,8 @@ export class GalaxyCards {
 			});
 	}
 
+	/** A slot's mesh; `show` gives it the geometry of its image. */
 	private mesh(row: CardRow, own: CardUniforms): CardMesh {
-		const geometry = new BufferGeometry();
-		geometry.setAttribute(
-			'position',
-			new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3)
-		);
-		geometry.setIndex([0, 1, 2, 2, 1, 3]);
 		const s = this.shared;
 		const material = new ShaderMaterial({
 			uniforms: {
@@ -782,13 +1158,15 @@ export class GalaxyCards {
 				uCentre: { value: new Vector3(...row.centre) },
 				uAxisX: { value: new Vector3() },
 				uAxisY: { value: new Vector3() },
+				uAxisZ: { value: new Vector3() },
 				uMag: { value: row.mag },
 				uRestColour: { value: row.restColour },
 				uRadiusPc: { value: row.radiusPc },
 				uTilt: { value: new Vector4(...row.tilt) },
 				uMap: { value: null },
 				uSize: { value: new Vector2() },
-				uSum: { value: 1 }
+				uSum: { value: 1 },
+				uDustNodes: { value: dustNodes(1) }
 			},
 			vertexShader: vertexShader(),
 			fragmentShader: FRAGMENT,
@@ -802,7 +1180,7 @@ export class GalaxyCards {
 			depthTest: true,
 			depthWrite: false
 		});
-		const mesh = new Mesh(geometry, material);
+		const mesh = new Mesh(NO_GEOMETRY, material);
 		mesh.frustumCulled = false;
 		mesh.matrixAutoUpdate = false;
 		mesh.name = 'galaxy-card';

@@ -253,7 +253,8 @@
 				<section class="space-y-1">
 					{@render sectionHeader(m.attribution_section_galaxies())}
 					<ul class="space-y-0.5">
-						{#each ctx.credits.galaxies as credit (credit.source)}
+						<!-- Works can share a terms page. -->
+						{#each ctx.credits.galaxies as credit (`${credit.name} ${credit.source}`)}
 							<li>
 								{@render link(credit.source, credit.name, credit.organisation)}
 								{#if credit.license}<span class="text-muted-foreground">

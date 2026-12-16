@@ -4,6 +4,7 @@
 
 ```ts
 import { AnyPixelFormat } from 'three';
+import { BufferGeometry } from 'three';
 import { Color } from 'three';
 import { ColorSpace } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';

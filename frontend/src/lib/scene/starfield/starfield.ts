@@ -524,7 +524,7 @@ class TreeWalk {
 	private readonly galaxyClass: number | null;
 	private readonly clusterClass: number | null;
 	private shapeLoads = 0;
-	/** The galaxies' images and cards; null for a tree without, or one this host may not show. */
+	/** The galaxies' images and cards; null for a tree without. */
 	readonly cards: GalaxyCards | null;
 	/** The walk made its group, and removes it on dispose. */
 	private readonly ownsGroup: boolean;
@@ -556,11 +556,8 @@ class TreeWalk {
 			parent.add(this.group);
 		}
 		this.root = this.record(ROOT, 0, tree.centre, tree.half_size, Infinity, 0, null);
-		const image = tree.image;
-		this.cards =
-			image && extrasolarAllowed({ distribution: image.distribution })
-				? new GalaxyCards(image, host, uniforms)
-				: null;
+		// Each galaxy's images are gated on their own tier.
+		this.cards = tree.image ? new GalaxyCards(tree.image, host, uniforms) : null;
 	}
 
 	/** Render class number of a class name in this tree; null where it has none. */
@@ -1964,6 +1961,11 @@ export class StarfieldSystem {
 	/** The exact stars' share, 0 to 1. */
 	exactShare(): number {
 		return this.exactFade.share;
+	}
+
+	/** The galaxy tree's cards; null without a galaxy tree or its images. */
+	galaxyCards(): GalaxyCards | null {
+		return this.gx?.cards ?? null;
 	}
 
 	/** The skybox's share of the sky, 0 to 1. Out of the solar system it is 0. */

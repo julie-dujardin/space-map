@@ -460,6 +460,15 @@ describe('galaxyZoomFloor', () => {
 		camera.updateProjectionMatrix();
 	});
 
+	it('holds the camera where a texel of the galaxy’s finest image spans 2 px', () => {
+		const m31 = makeStarBody(galaxyRecord(sizedGalaxyColumns(760e3, 190)), null);
+		const floor = galaxyZoomFloor(m31, camera, heightCss, 7.736);
+		const texel = 7.736 * (Math.PI / 648_000) * Math.hypot(...m31.extrasolar!.scene!);
+		expect(spanPx(texel, floor)).toBeCloseTo(2, 6);
+		expect(floor / galaxyZoomFloor(m31, camera, heightCss)).toBeCloseTo(7.736 / 0.6, 9);
+		expect(galaxyZoomFloor(mkBody({ id: 'naif-399' }), camera, heightCss, 7.736)).toBe(0);
+	});
+
 	it('holds nothing for a galaxy with no sprite, or another object', () => {
 		const milkyWay = makeStarBody(galaxyRecord(), null);
 		expect(galaxyZoomFloor(milkyWay, camera, heightCss)).toBe(0);

@@ -1799,7 +1799,7 @@ export class SceneRenderer {
 		const body = this.focusController?.current;
 		if (!body) return POINT_MIN_DISTANCE;
 		if (body.extrasolar) {
-			const floor = this.limitsArmed ? galaxyZoomFloor(body, this.camera, this.viewportH) : 0;
+			const floor = this.limitsArmed ? this.galaxyZoomFloor(body) : 0;
 			if (floor > 0) return floor;
 		}
 		const bo = this.bodyObjects.get(body.data.id);
@@ -1810,6 +1810,13 @@ export class SceneRenderer {
 			return kmToScene((lowest ?? effectiveRadiusKm(body.data)) + LANDED_KEEP_AWAY_KM);
 		}
 		return minCameraDistance(body, lowest, bo && finestTexelKm(bo));
+	}
+
+	/** `galaxyZoomFloor` of `body`, from the finest texel of its images. */
+	private galaxyZoomFloor(body: PositionedBody): number {
+		const id = body.extrasolar?.id;
+		const texel = id === undefined ? null : (this.starfield.galaxyCards()?.texelArcsec(id) ?? null);
+		return galaxyZoomFloor(body, this.camera, this.viewportH, texel);
 	}
 
 	/** Clearance the clamps keep over `body`, finer where its maps are. */
@@ -3130,7 +3137,7 @@ export class SceneRenderer {
 		this.applyJdUpdate();
 		// A galaxy is framed no nearer than the reader may go.
 		const body = this.ctx.getBody(id);
-		const floor = body ? galaxyZoomFloor(body, this.camera, this.viewportH) : 0;
+		const floor = body ? this.galaxyZoomFloor(body) : 0;
 		const distance = floor > 0 ? Math.max(zoom ?? 0, floor) : zoom;
 		return this.focusController.focusOnBody(id, distance, latitude, longitude);
 	}

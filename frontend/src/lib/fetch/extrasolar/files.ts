@@ -76,10 +76,26 @@ export interface ExtrasolarTree {
 	shape_columns?: ExtrasolarColumn[];
 	/** The angle (rad) a galaxy's half-light diameter spans at its shape range. */
 	shape_pixel?: number;
-	/** The galaxies' images: their tree's directory under `v1`, the path
-	 *  patterns (with `{id}`) of a galaxy's card and its full map, their token
-	 *  and `distribution`; in `gx` only, absent without images. */
-	image?: { tree: string; card: string; map: string; token: string; distribution: string };
+	/** The galaxies' images; in `gx` only, absent without images. */
+	image?: GalaxyImages;
+}
+
+/** The galaxies' images: their tree's directory under `v1`, the path
+ *  patterns (with `{id}`) of a galaxy's card and its full map, and their
+ *  token. By galaxy ID, the tier of each galaxy's images that are not open,
+ *  the texel (arcsec) of each finest image coarser than 0.6″, and the view
+ *  table (millimag) of each card with dust (`galaxyViewTexture`).
+ *  `distribution` is the strictest tier of all. */
+export interface GalaxyImages {
+	tree: string;
+	card: string;
+	map: string;
+	token: string;
+	distribution: string;
+	/** Absent from exports that published before them (2026-12). */
+	tiers?: Record<string, string>;
+	texels?: Record<string, number>;
+	dust?: Record<string, number[][]>;
 }
 
 /** What a credit is: a data set, which the scene credits while its objects
