@@ -344,10 +344,33 @@ describe('holdStarSystem', () => {
 		expect(c.absMag).toBe(5);
 	});
 
-	it('gives a dark companion none of the light, however heavy', async () => {
+	it('gives a dark companion its share of the light by its mass', async () => {
 		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
 		const nodes = pointPair();
-		nodes.set(HELD_B, held(HELD_B, { mass: 9, dark: true }));
+		nodes.set(HELD_B, held(HELD_B, { mass: 0.5, dark: true, classBasis: null }));
+		const plan = planOf(nodes, [POINT]);
+		await holdStarSystem(scene(bodies, plan).ctx, plan);
+		const [, a, b] = bodies.map((star) => star.extrasolar!);
+		const light = (mag: number) => 10 ** (-0.4 * mag);
+		expect(light(a.absMag!) + light(b.absMag!)).toBeCloseTo(light(5), 9);
+		expect(b.absMag! - a.absMag!).toBeCloseTo(8.75 * Math.log10(4), 9);
+	});
+
+	it('gives a dark companion too bright to be a faint star none of the light', async () => {
+		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		const nodes = pointPair();
+		nodes.set(HELD_B, held(HELD_B, { mass: 1.6, dark: true, classBasis: null }));
+		const plan = planOf(nodes, [POINT]);
+		await holdStarSystem(scene(bodies, plan).ctx, plan);
+		const [, a, b] = bodies.map((star) => star.extrasolar!);
+		expect(a.absMag).toBeCloseTo(5, 12);
+		expect(b.absMag).toBeNull();
+	});
+
+	it('gives a dark black hole none of the light', async () => {
+		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		const nodes = pointPair();
+		nodes.set(HELD_B, held(HELD_B, { mass: 1, dark: true, classBasis: 'candidate' }));
 		const plan = planOf(nodes, [POINT]);
 		await holdStarSystem(scene(bodies, plan).ctx, plan);
 		const [, a, b] = bodies.map((star) => star.extrasolar!);

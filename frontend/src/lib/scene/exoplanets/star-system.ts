@@ -66,6 +66,7 @@ import {
 	haloCarrier,
 	heldHosts,
 	keptLight,
+	lightFaintCompanions,
 	nodePlace,
 	pairElements,
 	pairLight,
@@ -279,7 +280,8 @@ function absoluteAt(node: SystemNode, apparent: number | null): number | null {
 /** The light, colour and size of the two members of a pair. A point splits
  *  its light over all its stars but the dark ones, which draw at the limit:
  *  a black hole's mass would take all of it. A member is dark by its row, or
- *  by its class of black hole. The result is the share of a point's light
+ *  by its class of black hole. A dark member that is no black hole then takes
+ *  its share of its star's light by {@link lightFaintCompanions}. The result is the share of a point's light
  *  that its stars on no orbit keep. `insidePoints` holds the absolute G of
  *  each node inside a point, which its stars split. */
 function describeMembers(
@@ -313,6 +315,13 @@ function describeMembers(
 		: lit.map((i) => magnitudes[i]);
 	const light: (number | null)[] = members.map(() => null);
 	lit.forEach((i, k) => (light[i] = split[k]));
+	lightFaintCompanions(
+		light,
+		masses,
+		members.map(
+			(m, i) => values[i]?.dark === true && values[i]?.classBasis === null && !isHole(m.id)
+		)
+	);
 	for (const i of [orbit.first, orbit.second]) {
 		const member = members[i];
 		if (inPoint && member.kind === 'system') insidePoints.set(member.id!, light[i]);

@@ -21,6 +21,7 @@ import {
 	pairElements,
 	pairLight,
 	placeNodes,
+	lightFaintCompanions,
 	splitLight,
 	starsShare
 } from './pair-orbits';
@@ -412,6 +413,30 @@ describe('heldHosts', () => {
 			);
 		expect(hostsOf(three(orbit()), 7).size).toBe(0);
 		expect([...hostsOf(three(null), 7)]).toEqual([[2, 7]]);
+	});
+});
+
+describe('lightFaintCompanions', () => {
+	const light = (mag: number) => 10 ** (-0.4 * mag);
+
+	it("shares the heaviest lit star's light with a faint companion by the mass law", () => {
+		const mags = [6, 5, null];
+		lightFaintCompanions(mags, [1, 2, 0.5], [false, false, true]);
+		expect(mags[0]).toBe(6);
+		expect(light(mags[1]!) + light(mags[2]!)).toBeCloseTo(light(5), 12);
+		expect(mags[2]! - mags[1]!).toBeCloseTo(8.75 * Math.log10(4), 12);
+	});
+
+	it('leaves dark a companion too bright for the darkness limit', () => {
+		const mags = [5, null];
+		lightFaintCompanions(mags, [1, 0.6], [false, true]);
+		expect(mags).toEqual([5, null]);
+	});
+
+	it('weighs a companion against lit stars only, never a black hole', () => {
+		const mags = [null, 5, null];
+		lightFaintCompanions(mags, [9, 1, 0.9], [false, false, true]);
+		expect(mags).toEqual([null, 5, null]);
 	});
 });
 

@@ -25,6 +25,9 @@ const POINT_ALONE_PX = 2;
 const STARS_ALONE_PX = 6;
 /** Luminosity goes as this power of the mass, on the main sequence. */
 const MASS_LUMINOSITY = 3.5;
+/** The G flux ratio to its star under which Gaia DR4 calls a companion dark
+ *  (`MAX_FLUX_RATIO` of the pipeline's `constants/stars/black_holes.py`). */
+const DARK_FLUX_RATIO = 0.1;
 
 const NO_HOSTS: ReadonlyMap<number, number> = new Map();
 
@@ -242,6 +245,37 @@ export function splitLight(
 	if (known.length === 0 || lit >= all) return shares(own.map(() => 1));
 	const rest = magnitude((all - lit) / (own.length - known.length));
 	return own.map((mag) => mag ?? rest);
+}
+
+/**
+ * Gives the dark members flagged `faint`, stars too faint for their catalogue
+ * to see, their light in `light`. Each takes the share of the heaviest lit
+ * star's light that the mass-luminosity law gives it, so the point's light is
+ * unchanged. A companion bright enough to pass the darkness limit cannot be a
+ * faint main-sequence star: it is a remnant and stays dark.
+ */
+export function lightFaintCompanions(
+	light: (number | null)[],
+	masses: readonly (number | null)[],
+	faint: readonly boolean[]
+): void {
+	let star = -1;
+	light.forEach((mag, i) => {
+		const mass = masses[i];
+		if (mag !== null && mass !== null && (star < 0 || mass > masses[star]!)) star = i;
+	});
+	if (star < 0) return;
+	const ratios = masses.map((mass, i) => {
+		const ratio = faint[i] && mass !== null ? (mass / masses[star]!) ** MASS_LUMINOSITY : 0;
+		return ratio < DARK_FLUX_RATIO ? ratio : 0;
+	});
+	const shared = ratios.reduce((sum, ratio) => sum + ratio, 0);
+	if (shared === 0) return;
+	const own = flux(light[star]!) / (1 + shared);
+	light[star] = magnitude(own);
+	ratios.forEach((ratio, i) => {
+		if (ratio > 0) light[i] = magnitude(own * ratio);
+	});
 }
 
 /** The share of the light `total` of a point that its stars on no drawn orbit
