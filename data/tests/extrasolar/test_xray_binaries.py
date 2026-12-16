@@ -1278,6 +1278,98 @@ class TestBuild:
         assert held_names(systems, found.held, {}, Counter()) == [None, None]
 
 
+class TestOnAnotherTree:
+    """The MSC holds Aa and Ab of Aab and Ac on the point's own level A, as
+    for γ Cas. A resolved binary at Ab's period makes Aa, Ab the pair."""
+
+    @staticmethod
+    def systems(period: float) -> assemble.Systems:
+        systems = TestHeld.systems("Tiansi")
+        msc = [
+            {"node": 1, "kind": assemble.ENTRY, "source": "msc", **values}
+            for values in (
+                {"letter": "Aa", "label": "Aa", "inner": "Aab", "mass": 15.4},
+                {"letter": "Ab", "label": "Ab", "inner": "Aab", "period": period},
+                {"letter": "Ac", "label": "Ac", "inner": "A", "period": 21915.0},
+            )
+        ]
+        return replace(
+            systems, members=pa.Table.from_pylist(msc, schema=assemble.MEMBERS)
+        )
+
+    @staticmethod
+    def draw(period: float) -> drawn.Drawn:
+        pairs, held = xrb.system_pairs(binaries())
+        return drawn.draw(
+            TestOnAnotherTree.systems(period),
+            Inputs(orbits=pairs, xray=held),
+            FakeResolver({}, []),
+        )
+
+    def test_the_inner_pair_is_the_binary(self):
+        found = self.draw(0.2121)
+        assert found.counts["x-ray binaries on the inner pair of a point"] == 1
+        assert found.orbits.select(["first", "second"]).to_pylist() == [
+            {"first": 0, "second": 1}
+        ]
+        donor, compact = found.held.to_pylist()
+        assert (donor["letter"], donor["class"], donor["dark"]) == ("Aa", "star", False)
+        assert (compact["class"], compact["dark"]) == ("black hole", True)
+        assert found.xray_points == frozenset({"V* V518 Per"})
+
+    def test_the_point_keeps_its_name(self):
+        assert self.draw(0.2121).names == {}
+
+    def test_another_period_is_another_pair(self):
+        found = self.draw(5.0)
+        assert found.counts["x-ray binaries whose point holds another pair"] == 1
+        assert found.xray_points == frozenset()
+
+    def test_the_inner_pair_takes_the_orbits_of_every_source(self):
+        """The binary takes the inner pair before the MSC's orbit of it
+        reaches the point, which an MSC orbit alone could not."""
+        found = self.draw(0.2121)
+        pairs, held = xrb.system_pairs(binaries())
+        drawer = drawn.Drawer(
+            TestOnAnotherTree.systems(0.2121),
+            Inputs(orbits=pairs, xray=held),
+            FakeResolver({}, []),
+        )
+        assert found.counts["x-ray binaries on the inner pair of a point"] == 1
+        (number,) = drawer.pairs
+        msc = elements.Elements(
+            source="msc", row=0, references=(), period=0.2121, a_au=None,
+            a_arcsec=None, eccentricity=None, inclination=None, node=None,
+            node_ascending=False, arg_periastron=None, omega_fixed=False,
+            epoch=None, mean_anomaly=None, phase=None,
+        )  # fmt: skip # the elements side by side
+        assert not drawer._of_pair(number, msc)
+        drawer.take_xray_inner()
+        assert drawer._of_pair(number, msc)
+
+
+class TestResolved:
+    """A compact object that no source names is resolved by a measured
+    orbital period."""
+
+    @staticmethod
+    def resolved(**values) -> bool:
+        (found,) = xrb.read_xray_binaries(
+            papers=[], lmxb=[fortin(**values)], hmxb=[], watchdog=[], blackcat=[]
+        ).rows
+        assert found.compact.kind == "compact object"
+        return found.resolved
+
+    def test_a_measured_period(self):
+        assert self.resolved(Period=5.0)
+
+    def test_an_assumed_period(self):
+        assert not self.resolved(Period=5.0, Period_flag=xrb.ASSUMED)
+
+    def test_no_period(self):
+        assert not self.resolved()
+
+
 class TestDropped:
     """A pair whose point the builder does not find is counted apart from a
     point that holds another pair."""

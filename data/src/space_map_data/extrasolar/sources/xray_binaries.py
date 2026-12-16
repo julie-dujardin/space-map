@@ -52,9 +52,9 @@ The compact object (`compact`):
   status says whether the binary is real, not its black hole.
 - else a neutron star when it pulses or bursts;
 - else a compact object: the catalogues do not know.
-A binary whose compact object is a black hole or a neutron star is resolved:
-its point or its root holds the donor and the compact object
-(`system_pairs`). Else it is unresolved, and its point's class is "X-ray
+A binary is resolved when its compact object is a black hole or a neutron
+star, or a compact object of a measured orbital period: its point or its root
+holds the donor and the compact object (`system_pairs`). Else it is unresolved, and its point's class is "X-ray
 binary", as is that of a resolved point that holds no pair of its own
 (`engine_rows`). A point whose compact object is a star keeps the class of
 its other sources.
@@ -445,8 +445,19 @@ class XrayBinary:
     neighbours: tuple[int, ...] = ()
 
     @property
+    def measured_period(self) -> float | None:
+        """The orbital period in d, None where none is known or a model
+        assumes it."""
+        period = self.facts.get("orbital_period")
+        if not period or period <= 0 or self.facts.get("orbital_period_assumed"):
+            return None
+        return period
+
+    @property
     def resolved(self) -> bool:
-        return self.compact.kind in RESOLVED
+        return self.compact.kind in RESOLVED or (
+            self.compact.kind == COMPACT_OBJECT and self.measured_period is not None
+        )
 
     @property
     def key(self) -> StarKey:

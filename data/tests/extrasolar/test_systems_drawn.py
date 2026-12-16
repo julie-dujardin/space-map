@@ -2439,3 +2439,28 @@ class TestRecordsBySeparation:
         assert found.orbits["number"].to_pylist() == [1]
         assert found.stars == {0: 1}
         assert found.counts["pairs not drawn: a member is a planet record"] == 0
+
+
+class TestLoneStarOnThePointsLevel:
+    """The MSC gives the lone star the side of the point itself."""
+
+    @pytest.mark.parametrize(
+        ("inner", "second"),
+        [
+            (("Aab", "Aab", "A"), 2),
+            (("A", "A", "AB"), 2),
+            (("A", "Ab", "Ab"), 1),
+            (("AB", "B", "B"), 1),
+        ],
+    )
+    def test_it_has_its_outer_pair(self, inner, second):
+        drawer = drawn.Drawer(
+            triple(inner, (None, None, None)), Inputs(), FakeResolver({}, [])
+        )
+        assert (drawer.pairs[1].first, drawer.pairs[1].second) == (0, second)
+
+    def test_three_stars_of_one_side_hold_no_pair(self):
+        drawer = drawn.Drawer(
+            triple(("A", "A", "A"), (None, None, None)), Inputs(), FakeResolver({}, [])
+        )
+        assert 1 not in drawer.pairs
