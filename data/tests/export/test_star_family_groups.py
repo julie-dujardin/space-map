@@ -261,25 +261,11 @@ class TestBuild:
         card, page = found
         assert (card["primary_id"], page.name) == ("x-2", "A star")
 
-    def test_the_plot_samples_the_stars(self, served, session):
-        _, out = served
-        plot = star_family.build_star_family_groups(
-            [], ObjectNames(_entities({}), session), out
-        ).plot
-        assert plot is not None
-        assert len(plot["bp_rp"]) == len(plot["abs_g"]) == len(plot["stage"])
-        assert plot["named"][0]["id"] == "naif-10"
-        assert plot["stages"][plot["stage"][0]] == "main-sequence"
-
-    def test_the_pages_and_the_plot_take_the_tier_of_the_gaia_values(
-        self, served, session
-    ):
+    def test_the_pages_take_the_tier_of_the_gaia_values(self, served, session):
         _, out = served
         groups = star_family.build_star_family_groups(
             [], ObjectNames(_entities({}), session), out
         )
-        assert groups.plot is not None
-        assert groups.plot["distribution"] == "non-commercial"
         assert set(groups.extra_stats) == set(groups.member_counts)
         # Every page with a star lineup is among them.
         assert groups.notable_members

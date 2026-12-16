@@ -18,7 +18,7 @@ from space_map_data.download.providers.wikidata.downloader import family_page_qi
 from space_map_data.export.extrasolar import build
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader
-from space_map_data.export.groups import bundles, planet_family
+from space_map_data.export.groups import bundles, kind_plots, planet_family
 from space_map_data.export.groups.registry import (
     GROUP_BY_SLUG,
     GROUPS,
@@ -602,9 +602,26 @@ class TestPlanetsPage:
         assert plot["semi_major_axis"] == [1.0, 5.203, 0.09, 0.09, 0.09, None]
         assert plot["semi_major_axis_flag"] == [0, 0, 0, 0, 0, None]
 
+    def test_the_plot_lights_the_families(self, page):
+        _, groups = page
+        plot = groups.planets.plot
+        assert plot["id"][:2] == ["naif-399", "naif-599"]
+        assert plot["name"][0] == "Earth"
+        sets = plot["family_sets"]
+        pages = [
+            set()
+            if index is None
+            else {*sets[index]["published"], *sets[index]["estimated"]}
+            for index in plot["family_set"]
+        ]
+        assert "planet-terrestrial-planet" in pages[0]
+        assert all("cat-planets" not in found for found in pages)
+
     def test_the_plot_file(self, page, tmp_path):
         _, groups = page
-        planet_family.write_planet_plot(tmp_path, groups.planets.plot)
+        kind_plots.write_kind_plots(
+            tmp_path, {kind_plots.PLANET_FILE: groups.planets.plot}
+        )
         found = _read_bundle(tmp_path / "groups" / "__planet_plot__.json.gz")
         assert found == groups.planets.plot
 

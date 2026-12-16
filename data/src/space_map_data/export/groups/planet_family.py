@@ -23,14 +23,11 @@ Solar System planets with a discovery year: in the chart, they would stretch
 the axis from 1781 and bin three decades of exoplanets into a few bars.
 """
 
-import gzip
 import logging
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-
-import orjson
 
 from space_map_data.constants.categories import PLANETS_SLUG
 from space_map_data.constants.planets.families import (
@@ -50,6 +47,12 @@ from space_map_data.export.groups.family_pages import (
     object_sitelink_rank,
     served_metadata,
     sitelink_rank,
+)
+from space_map_data.export.groups.kind_plots import (
+    ESTIMATED,
+    MEASURED,
+    MINIMUM,
+    FamilySets,
 )
 from space_map_data.export.groups.stats import GroupExtraStats
 from space_map_data.export.names import Names, ObjectNames
@@ -74,9 +77,6 @@ PAGES = FamilyPages(
     root=PLANETS_SLUG,
 )
 
-PLOT_FILE = "__planet_plot__.json.gz"
-# How the plot knows a value.
-MEASURED, MINIMUM, ESTIMATED = 0, 1, 2
 # Significant digits of a plotted value and of a listed diameter.
 PLOT_DIGITS = 4
 # The planet records give radii in Jupiter radii.
@@ -115,7 +115,7 @@ class PlanetsPage:
     # The Solar System planets on their own, in heliocentric order.
     solar_members: list[NotableObject]
     stats: GroupExtraStats
-    # Columns of PLOT_FILE.
+    # Columns of kind_plots.PLANET_FILE.
     plot: dict
     # The names of the planets that the stat cards name, by object id.
     card_names: dict[str, Names] = field(default_factory=dict)
@@ -552,28 +552,34 @@ def _round(x: float | None) -> float | None:
 
 
 def _plot(planets: list[_Planet]) -> dict:
-    """Columns of every planet, Solar System first: the mass (M⊕), the radius
-    (R⊕) and the semi-major axis (AU), each with how it is known. `solar`
-    names the planets of the first rows."""
+    """Columns of every planet, Solar System first: its object id and name,
+    the mass (M⊕), the radius (R⊕) and the semi-major axis (AU), each with
+    how it is known, and the family pages it is on. `solar` names the planets
+    of the first rows."""
     names = ("mass", "radius", "semi_major_axis")
     columns: dict[str, list] = {
         column: [] for name in names for column in (name, f"{name}_flag")
     }
+    sets = FamilySets()
+    family_set = []
     for planet in planets:
         for name, (value, flag) in zip(
             names, (planet.mass, planet.radius, planet.axis), strict=True
         ):
             columns[name].append(_round(value))
             columns[f"{name}_flag"].append(flag)
+        published = PAGES.pages_of(planet.families)
+        family_set.append(
+            sets.index(
+                (p for p in published if p != PLANETS_SLUG),
+                (p for p in PAGES.pages_of(planet.estimated) if p != PLANETS_SLUG),
+            )
+        )
     return {
+        "id": [p.object_id for p in planets],
+        "name": [p.names.name for p in planets],
         **columns,
+        "family_set": family_set,
+        "family_sets": sets.sets,
         "solar": [p.object_id for p in planets if p.body is not None],
     }
-
-
-def write_planet_plot(out_dir: Path, plot: dict) -> None:
-    """Write groups/__planet_plot__.json.gz."""
-    path = out_dir / "groups" / PLOT_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(gzip.compress(orjson.dumps(plot)))
-    logger.info("Wrote the planet plot: %d planets → %s", len(plot["mass"]), path.name)

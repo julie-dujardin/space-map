@@ -158,6 +158,9 @@ class GroupExtraStats:
     # member_count is their sum, as no galaxy is in both.
     published_galaxy_count: int | None = None
     estimated_galaxy_count: int | None = None
+    # Extrasolar kind pages and the Planets page: the keys of the scatter
+    # plots that the page shows (`kind_plots.PLOTS`).
+    scatter_plots: list[str] | None = None
 
     def to_dict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v is not None}

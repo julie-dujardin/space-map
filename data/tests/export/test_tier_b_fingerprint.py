@@ -20,6 +20,7 @@ def fingerprint(monkeypatch, session: Session) -> Callable[..., dict]:
         "served_planet_families_stamp",
         "served_galaxy_families_stamp",
         "served_nebula_families_stamp",
+        "served_kind_plots_stamp",
     ):
         monkeypatch.setattr(incremental, name, dict)
     monkeypatch.setattr(incremental, "_source_stamp", lambda path: None)

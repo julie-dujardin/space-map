@@ -481,11 +481,7 @@ interface GlobalGroupData {
   // of these traces has no `reference`. It then has
   // `teff` (`host_teff`, else `teff_gspphot`, else a held star's `star.teff`)
   // and `bp_rp` as the render tree takes it, where it has them.
-  // `groups/__star_plot__.json.gz` is its diagram: `bp_rp` and `abs_g`
-  // (absolute G from the parallax, extinction not removed) and `stage` (an
-  // index into `stages`, null without one of them) of the stars of 60 random
-  // Point source tiles, and `named`: {id, bp_rp, abs_g} of the Sun and of the
-  // listed stars with Gaia colours, and `distribution`, as on the pages.
+  // Its diagram is `groups/__star_plot__.json.gz` (Kind scatter plots, below).
   parent_families?: string[];       // the star-, planet-, galaxy- or nebula- pages of the families that contain this one; the breadcrumb takes the first; `cat-stars`, `cat-planets`, `cat-galaxies` or `cat-nebulae` on a family without a parent family
   family_tree?: "classification" | "compact-object"; // star- pages only: the root family of the page's tree
   published_star_count?: number;    // stars that a catalogued classification puts in the family
@@ -546,6 +542,7 @@ interface GlobalGroupData {
   // a parent family has `cat-galaxies` in `parent_families`.
   published_galaxy_count?: number;  // galaxies that catalogue values put in the family
   estimated_galaxy_count?: number;  // the other galaxies, which only an estimate (Galaxy Zoo DESI) puts there
+  scatter_plots?: string[];         // star-, galaxy-, nebula- and planet- pages, cat-stars, cat-galaxies, cat-planets, cat-nebulae and cat-star-systems: the keys of the scatter plots the page has (Kind scatter plots, below), at most 2, most relevant first; absent for a page with none
 
   // Galaxies (`cat-galaxies`): a category under `cat-astronomical-objects`.
   // member_count is every served galaxy (`objects.galaxy.count` of
@@ -638,7 +635,7 @@ interface GlobalGroupData {
   // has no parent page. The `cat-solar-system` page still lists it in
   // `child_groups`, with `n` = solar_member_count. `largest_body` and
   // `moon_total` stay about the Solar System planets. The plot of all
-  // planets is `groups/__planet_plot__.json.gz`, below.
+  // planets is `groups/__planet_plot__.json.gz` (Kind scatter plots, below).
   solar_members?: NotableEntry[];    // the eight Solar System planets in heliocentric order, with the lineup fields (mass_kg, radii, pole, …); their localized names are in notable_member_names
   solar_member_count?: number;       // 8
   exoplanet_count?: number;          // served exoplanets of the IAU class planet
@@ -875,16 +872,112 @@ interface SolarSystemMapFile {
 }
 ```
 
-## `groups/__planet_plot__.json.gz`
+## Kind scatter plots (`groups/__*_plot__.json.gz`)
 
-The two overview charts of `cat-planets`, mass–radius and mass–semi-major
-axis, for every planet the page counts: the Solar System planets first, in
-heliocentric order, then the served exoplanets of the IAU class `planet`, by
-system file and planet number. Columns, one row per planet; a value has 4
-significant digits.
+The scatter plots of the extrasolar kind pages and of `cat-planets`
+(`export/groups/kind_plots.py`). One gzipped JSON file per plotted table. A
+page reads its plots from its bundle's `scatter_plots`; each key names a file
+and the two columns of its axes:
+
+| Key | File | x | y | Pages |
+|---|---|---|---|---|
+| `planet-mass-radius` | `__planet_plot__.json.gz` | `mass` | `radius` | `cat-planets`, planet families |
+| `planet-mass-axis` | `__planet_plot__.json.gz` | `semi_major_axis` | `mass` | `cat-planets`, planet families |
+| `x-ray-binary-corbet` | `__x_ray_binary_plot__.json.gz` | `orbital_period` | `spin_period` | X-ray binaries, X-ray pulsars and their kinds |
+| `x-ray-binary-donor` | `__x_ray_binary_plot__.json.gz` | `orbital_period` | `donor_mass` | X-ray binaries, X-ray pulsars and their kinds |
+| `pulsar-companion` | `__pulsar_plot__.json.gz` | `binary_period` | `companion_mass` | binary pulsars |
+| `pulsar-p-pdot` | `__pulsar_plot__.json.gz` | `period` | `period_derivative` | `star-compact-object`, neutron stars and their kinds |
+| `white-dwarf-teff-mass` | `__white_dwarf_plot__.json.gz` | `teff` | `mass` | `star-compact-object`, white dwarfs and their kinds |
+| `black-hole-host-mass` | `__black_hole_plot__.json.gz` | `host_stellar_mass` | `mass` | black holes and their kinds |
+| `black-hole-host-ks` | `__black_hole_plot__.json.gz` | `host_abs_ks` | `mass` | black holes and their kinds |
+| `star-hr` | `__star_plot__.json.gz` | `bp_rp` | `abs_g` | `cat-stars`, star classification families |
+| `galaxy-colour-magnitude` | `__galaxy_plot__.json.gz` | `abs_r` | `g_r` | `cat-galaxies`, galaxy families |
+| `nebula-sigma-d` | `__nebula_plot__.json.gz` | `diameter` | `surface_brightness` | `cat-nebulae`, nebula families |
+| `system-e-period` | `__system_plot__.json.gz` | `period` | `eccentricity` | `cat-star-systems` |
+
+A page has a plot of the pages it belongs to (`Plot.subjects`: the pages
+named and those under them; `Plot.own`: the pages named alone, so the
+compact-object page has the P–Ṗ and white dwarf plots that its other kinds do
+not) when the plot lights at least 5 of its points with both values
+(`MIN_LIT`), neither an estimate (`<column>_flag` 2); the root pages
+(`cat-stars`, `cat-galaxies`, `cat-planets`, `cat-nebulae`,
+`cat-star-systems`) count their background points too. A page has at most 2
+(`MAX_PLOTS`), the first in the order of the table.
+
+### Shape
+
+Every file is an object of columns, one item per point, in the same order:
 
 ```typescript
-interface PlanetPlot {
+interface KindPlot {
+  id: (number | string)[];          // the extrasolar ID (object id `x-<id>`); in __planet_plot__ the object id itself (`naif-399`, `x-<host>-b-<n>`)
+  name: (string | null)[];          // the Metadata name; null for none and for a survey's number (name_source gaia-dr4, desi-dr1, sdss-dr17), which says nothing the ID does not. In __planet_plot__ the global name of the planet's page
+  // ...the value columns of the file, below: number or null
+  family_set?: (number | null)[];   // index into family_sets: the family pages that light this point; null for none. Absent in __system_plot__
+  family_sets?: { published: string[]; estimated: string[] }[]; // each distinct set of page slugs once. `published`: the point is a catalogued member of these families; `estimated`: only an estimate puts it there (a page counts both in member_count). The sets hold the pages of the parent families too; never a root page (cat-…)
+  extra?: {                         // __star_plot__, __galaxy_plot__, __white_dwarf_plot__ only: the points a family lights beyond the background (below)
+    id: number[];
+    name: (string | null)[];
+    // ...the same value columns
+    family_set: (number | null)[];  // index into the file's family_sets
+  };
+  distribution: string;             // reuse tier: the stricter of the Metadata tier and that of each table the file reads (the star plot: that of the extrasolar files, `non-commercial`)
+}
+```
+
+**Drawing a page.** The top-level columns are the background. Draw each of
+its points with both values in grey; on a family page, draw a point lit when
+`family_sets[family_set[i]]` holds the page's slug in `published` or
+`estimated`. Then draw each point of `extra` that the page lights, lit, and
+skip the others: an extra point is in the file for another family's page.
+A root page draws the background alone. A value is null where the source has
+none, and a point with one null value is in no plot of those two columns.
+
+**Sampling.** A background is either every row of a small table
+(__pulsar_plot__, __x_ray_binary_plot__, __black_hole_plot__,
+__nebula_plot__, __planet_plot__) or a random sample of a large one:
+
+- __star_plot__: the stars of 40 random Point source tiles (about 16,000),
+  each with a colour and an absolute magnitude.
+- __galaxy_plot__: the galaxies of 30 random Redshift tiles (about 17,000)
+  with both values.
+- __white_dwarf_plot__: the fits whose ID hash is below 6,000 / the number of
+  fits (about 6,000 of 284,000), with both values.
+- __system_plot__: the pair orbits of the nodes of 160 random System tiles.
+
+The export sizes the tiles by row count, so random tiles are a random sample
+of the rows. A family page lights each of its members in the background, and
+up to 300 more of its members (`extra`): a member whose ID hash (SplitMix64
+of the ID, as a share of 2⁶⁴) is below 300 / the family's member count. So
+each page lights a random sample of its family, and a family of 300 members
+or fewer lights every member that has the two values. Each tree takes its
+families from its Metadata masks (`families`, `compact_families`,
+`galaxy_families` and their `_estimated`; Nebula: the Extended
+`nebula_families`), which a scan of every Metadata tile reads.
+
+### Value columns
+
+`__star_plot__.json.gz`, the HR diagram. Values to 3 decimals.
+
+```typescript
+  bp_rp: number[];               // Gaia BP − RP (mag)
+  abs_g: number[];               // absolute G (mag) from the parallax; no extinction removed: Gaia's estimate of it is missing for one star in eight
+  stage: (number | null)[];      // index into `stages`: the first of its published or estimated families; null for none
+  stages: string[];              // ["white-dwarf", "supergiant", "giant", "subgiant", "main-sequence"]
+  named: { id: string; bp_rp: number; abs_g: number }[]; // the Sun (`naif-10`, Casagrande & VandenBerg 2018) and the stars that cat-stars lists, with Gaia colours, for labels
+```
+
+`extra` has `bp_rp`, `abs_g` and `stage` too. Its families are those of the
+star classification tree; the compact objects have their own files.
+Deployed clients read `bp_rp`, `abs_g`, `stage`, `stages`, `named` and
+`distribution` alone, which keep their meaning.
+
+`__planet_plot__.json.gz`: every planet `cat-planets` counts, the Solar
+System planets first in heliocentric order, then the served exoplanets of the
+IAU class `planet`, by system file and planet number. No `extra`. A value has
+4 significant digits.
+
+```typescript
   mass: (number | null)[];                 // M⊕
   mass_flag: (0 | 1 | 2 | null)[];         // 0 measured (true mass), 1 minimum mass, 2 estimated
   radius: (number | null)[];               // R⊕ (equatorial for the Solar System)
@@ -892,12 +985,108 @@ interface PlanetPlot {
   semi_major_axis: (number | null)[];      // AU
   semi_major_axis_flag: (0 | 2 | null)[];  // 0 measured (a computed axis is measured), 2 estimated
   solar: string[];                         // object ids of the first rows: the Solar System planets, for their labels
-}
 ```
 
 A limit (`x<`, `x>`) and an assumed value are no value: the value and its
 flag are null. A row with no value at all still counts in the page's
-`member_count`.
+`member_count`. It has no `distribution`.
+
+The other files have 4 significant digits.
+
+`__pulsar_plot__.json.gz`: every row of Pulsar timing (ATNF, McGill, GPPS).
+
+```typescript
+  period: (number | null)[];             // spin period P (s)
+  period_derivative: (number | null)[];  // Ṗ (s/s) as published; some are negative (a pulsar in a globular cluster): a log axis leaves them out
+  binary_period: (number | null)[];      // orbital period (d)
+  companion_mass: (number | null)[];     // M☉: ATNF's measured M2, else the minimum mass (below)
+  companion_mass_flag: (0 | 1 | null)[]; // 0 measured M2, 1 minimum mass; null with no companion mass
+```
+
+The minimum mass is ATNF's derived MINMASS: the mass function f = 4π² x³ /
+(T☉ Pb²) of the projected semi-major axis x (light-seconds) and the orbital
+period, T☉ = G M☉ / c³ = 4.925490947 µs, solved for m in m³ / (1.35 + m)² =
+f: an orbit seen edge-on about a pulsar of 1.35 M☉. Draw it as a lower limit.
+
+`__white_dwarf_plot__.json.gz`: the White-dwarf fit rows (Gentile Fusillo et
+al. 2021), with `extra`.
+
+```typescript
+  teff: number[];   // K, of the pure-hydrogen fit (`teff_h`)
+  mass: number[];   // M☉, of the pure-hydrogen fit (`mass_h`)
+```
+
+`__x_ray_binary_plot__.json.gz`: every row of X-ray binary. A binary lights
+its own families and those of its System `members`, as the pages count the
+members: a neutron star held in it puts it on `star-x-ray-pulsar`.
+
+```typescript
+  orbital_period: (number | null)[];  // d; null where Fortin flags it assumed
+  spin_period: (number | null)[];     // pulse period of the compact object (s)
+  donor_mass: (number | null)[];      // M☉; null where Fortin flags it assumed
+```
+
+`__black_hole_plot__.json.gz`: every row of Black-hole mass. The host is the
+hole's Metadata `parent`, a galaxy with a Redshift row.
+
+```typescript
+  mass: (number | null)[];               // M☉: `mass` at the host's distance, else `paper_mass`
+  host_stellar_mass: (number | null)[];  // M☉: the host's Redshift `stellar_mass`
+  host_abs_ks: (number | null)[];        // the host's absolute Ks (Vega mag): `ks_mag` − 5 log10(d_L / 10 pc), no K-correction
+```
+
+`__galaxy_plot__.json.gz`: the colour–magnitude diagram, with `extra`.
+
+```typescript
+  g_r: number[];    // g − r (AB mag)
+  abs_r: number[];  // absolute r (AB mag) of the whole galaxy (below)
+  z: (number | null)[];  // the redshift as its source gives it, null where it gives none; lets a page cut the sample by depth
+  landmarks: {           // the galaxies to name (below), by ID; every page draws them
+    id: number[];
+    name: string[];      // the global name of the object entry; a client localizes it from the entry
+    g_r: number[];
+    abs_r: number[];
+  };
+```
+
+`abs_r` takes the survey's r, or the r of the galaxy's W1, Ks or LVDB V
+where that is brighter, as the `gx` tree takes its V
+(`galaxy_tree.band_v`). A survey's g and r of a large galaxy measure a part
+of it: the survey's r alone puts Local Group dwarfs 5 to 10 mag too faint. V
+converts to r by V = g + 0.045 − 0.629 (g − r), at the K-corrected g − r,
+else the atlas's typical one. d_L, the luminosity distance, is the adopted
+comoving distance times 1 + z of that distance (`galaxy_tree.absolute`), as
+for `host_abs_ks`. The survey's g and r are not K-corrected, so the colours
+of galaxies at z ≳ 0.1 are those of a bluer rest-frame band; no extinction is
+applied. The Redshift table has a stellar mass and a star formation rate for
+the galaxies of the galaxy list alone, so there is no mass–star formation
+plot.
+
+`landmarks` are the galaxies of the galaxy list
+(`constants/galaxies/literature.py`) with a whole-galaxy `Colour`: the Milky
+Way (Licquia et al. 2015) and M 31 (Tempel et al. 2011). Their values come
+from their Redshift rows through the same `galaxy_values` as the other
+points, so `abs_r` takes the same r and the same distance (M 31's adopted
+distance, 747 kpc). Their colours differ from the survey ones in two ways.
+The Milky Way's g − r and M_r are rest-frame and free of dust: those of its
+analogues, at h = 0.7. M 31's are with its own dust and less the Milky
+Way's.
+
+`__nebula_plot__.json.gz`: the Σ–D relation, of every Extended row with a
+1 GHz flux. Its families are the Extended `nebula_families`.
+
+```typescript
+  surface_brightness: (number | null)[];  // Σ at 1 GHz (W m⁻² Hz⁻¹ sr⁻¹): flux_1ghz over the ellipse of the axes, π/4 · major · minor; null for a lower limit of the flux or no major axis
+  diameter: (number | null)[];            // pc: the adopted distance times the geometric mean of the axes; a missing minor axis is the major one
+```
+
+`__system_plot__.json.gz`: the pair orbits (System `orbit`) of the sampled
+nodes. No families.
+
+```typescript
+  period: number[];        // d
+  eccentricity: number[];  // an element that `orbit.assumed` names is no value, and its point is left out
+```
 
 ## `groups/__sat_orbit_samples__.json.gz`
 

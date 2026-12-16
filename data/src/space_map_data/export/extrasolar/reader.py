@@ -10,7 +10,7 @@ its target. The mask names the other tables with a row, at the same cell.
 import gzip
 import json
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -129,6 +129,18 @@ class ExportReader:
         """The tile of leaf `leaf` of the split of `slug`."""
         path = self._leaf_path(slug, leaf)
         return self.read(path, self.metadata["tables"][slug]["token"])
+
+    def tiles(
+        self, slug: str, leaves: Iterable[int] | None = None
+    ) -> Iterator[Container]:
+        """The tiles of `leaves` of the split of `slug`, in order, every leaf
+        by default."""
+        if leaves is None:
+            leaves = range(len(self.split(slug).level))
+        return self._read_all(
+            [self._leaf_path(slug, leaf) for leaf in leaves],
+            self.metadata["tables"][slug]["token"],
+        )
 
     def _leaf_path(self, slug: str, leaf: int) -> str:
         split = self.split(slug)

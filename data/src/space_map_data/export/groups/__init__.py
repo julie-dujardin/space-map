@@ -37,6 +37,8 @@ from space_map_data.export.groups.earth_sat import (
 )
 from space_map_data.export.groups.feature_type import build_feature_type_groups
 from space_map_data.export.groups.galaxy_family import build_galaxy_family_groups
+from space_map_data.export.groups.kind_pages import build_kind_pages
+from space_map_data.export.groups.kind_plots import PLANET_FILE, write_kind_plots
 from space_map_data.export.groups.launch_site import build_launch_site_stats
 from space_map_data.export.groups.launch_vehicle import build_launch_vehicle_stats
 from space_map_data.export.groups.membership import (
@@ -51,7 +53,6 @@ from space_map_data.export.groups.nebula_family import build_nebula_family_group
 from space_map_data.export.groups.planet_family import (
     SolarPlanets,
     build_planet_family_groups,
-    write_planet_plot,
 )
 from space_map_data.export.groups.planetary_systems_map import (
     build_planetary_systems_map,
@@ -77,10 +78,7 @@ from space_map_data.export.groups.solar_system_map import (
     build_solar_system_map,
     write_solar_system_map,
 )
-from space_map_data.export.groups.star_family import (
-    build_star_family_groups,
-    write_star_plot,
-)
+from space_map_data.export.groups.star_family import build_star_family_groups
 from space_map_data.export.groups.stats import GroupExtraStats
 from space_map_data.export.groups.system_pages import build_system_pages
 from space_map_data.export.names import Names, ObjectNames, entity_names
@@ -493,6 +491,12 @@ def run_groups_tier(
         host_years=planet_families.host_years,
     )
     sky_pages = build_sky_pages(star_objects or [], names)
+    kind_pages = build_kind_pages(
+        star_families.notable_members.get(STARS_SLUG, []), star_objects or []
+    )
+    kind_plots = kind_pages.plots
+    if planets_page is not None:
+        kind_plots.add(PLANET_FILE, planets_page.plot, [PLANETS_SLUG])
 
     # Each constellation lists the buses its members fly, most-used first; the
     # chip count is the within-constellation tally, not the bus's global total.
@@ -581,6 +585,8 @@ def run_groups_tier(
             PLANETS_SLUG: len(planets_page.solar_members)
         }
     extra_member_lists[SPACECRAFT_SLUG] = {"craft_members": category_data.craft_members}
+    for slug, keys in kind_plots.pages.items():
+        extra_stats.setdefault(slug, GroupExtraStats()).scatter_plots = keys
     for slug, median in earth_orbit_stats.median_perigees.items():
         extra_stats.setdefault(slug, GroupExtraStats()).median_perigee_km = median
     for slug, moid in small_body_stats.median_moids.items():
@@ -634,10 +640,7 @@ def run_groups_tier(
     write_solar_system_map(out_dir, solar_system_map)
     write_planetary_systems_map(out_dir, planetary_systems_map)
     write_moon_discovery(out_dir, moon_discovery)
-    if planets_page is not None:
-        write_planet_plot(out_dir, planets_page.plot)
-    if star_families.plot is not None:
-        write_star_plot(out_dir, star_families.plot)
+    write_kind_plots(out_dir, kind_plots.files)
 
     return write_group_bundles(
         out_dir,

@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from space_map_data.constants import body_ages, body_literature
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export.groups.galaxy_family import served_galaxy_families_stamp
+from space_map_data.export.groups.kind_plots import served_kind_plots_stamp
 from space_map_data.export.groups.nebula_family import served_nebula_families_stamp
 from space_map_data.export.groups.planet_family import served_planet_families_stamp
 from space_map_data.export.groups.sky_pages import served_sky_pages_stamp
@@ -241,6 +242,7 @@ def tier_b_fingerprint(
         "nebula_families": served_nebula_families_stamp(),
         "system_pages": served_system_pages_stamp(),
         "sky_pages": served_sky_pages_stamp(),
+        "kind_plots": served_kind_plots_stamp(),
     }
 
 

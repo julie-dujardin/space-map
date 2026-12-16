@@ -8,7 +8,7 @@ brightest other stars of the family, which the extrasolar export picks.
 
 The Stars category page stands for the root family. It counts every star, but
 no node of a star system, and the classified ones are those of the root
-family. Its diagram plots a random sample of the stars.
+family.
 
 The root of the compact objects has a page of its own, below the Astronomical
 Objects category. Each page of that tree lists every family below it, also
@@ -16,19 +16,14 @@ one with no members: the tree is the classification, not what the catalogues
 hold today.
 """
 
-import gzip
 import json
 import logging
-import random
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-
-import numpy as np
-import orjson
 
 from space_map_data.constants.categories import STARS_SLUG
 from space_map_data.constants.stars.families import (
@@ -38,13 +33,10 @@ from space_map_data.constants.stars.families import (
     MASK_COLUMNS,
     PARENTS,
     ROOT_FAMILY,
-    SUN_ABSOLUTE_G,
-    SUN_BP_RP,
     SUN_SPECTRAL_TYPE,
     TREES,
 )
 from space_map_data.export.extrasolar.build import DISTRIBUTION, families_file, served
-from space_map_data.export.extrasolar.container import Container
 from space_map_data.export.extrasolar.radius import FLAME, FLAME_SPEC, GSPPHOT
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.extrasolar.tiles import LISTED_STARS
@@ -89,14 +81,8 @@ PAGES = FamilyPages(
 )
 
 
-PLOT_FILE = "__star_plot__.json.gz"
-# A tile holds about 400 stars of a part of the sky that the export sizes by
-# star count, so random tiles are a random sample of the stars.
-PLOT_TILES = 60
-PLOT_SEED = 1
-PLOT_DIGITS = 3
-# The stage of a plotted star: the first of these that it has.
-PLOT_STAGES = ("white-dwarf", "supergiant", "giant", "subgiant", "main-sequence")
+# Significant digits of a card's radius.
+CARD_DIGITS = 4
 # The root family of the tree of each family.
 TREE_OF: dict[str, str] = {
     family: root for root, tree in TREES.items() for family in tree
@@ -128,10 +114,10 @@ def served_families(metadata: dict) -> list[dict]:
     ]
 
 
-def _has(row: dict, family: dict, suffix: str = "") -> bool:
+def _has(row: dict, family: dict) -> bool:
     """Whether a Metadata `row` has the bit of a `served_families` entry in
-    its mask column with `suffix`."""
-    return bool(row[family["column"] + suffix] >> family["bit"] & 1)
+    its mask column."""
+    return bool(row[family["column"]] >> family["bit"] & 1)
 
 
 def _compact_children(member_counts: dict[str, int]) -> dict[str, list[str]]:
@@ -164,17 +150,15 @@ class StarGroups(FamilyGroups):
 
     # The names of the star that the stat card names, by object id.
     card_names: dict[str, Names] = field(default_factory=dict)
-    # Columns of PLOT_FILE.
-    plot: dict | None = None
 
 
 def served_families_stamp(extrasolar_dir: Path = TILES_DIR) -> dict | None:
     """The family counts, the star count, a stamp of the family lists and the
     Metadata, Point source and System tokens of the served extrasolar export,
     None with no export served. The pages read the counts and the lists, the
-    families and radii of their stars from the Metadata tiles, the diagram and
-    the colours from the Point source tiles, and the held stars' values from
-    the System tiles."""
+    families and radii of their stars from the Metadata tiles, the colours
+    from the Point source tiles, and the held stars' values from the System
+    tiles."""
     # Under the lock, so both files come from one export.
     with served(extrasolar_dir):
         metadata = served_metadata(extrasolar_dir)
@@ -217,7 +201,6 @@ def build_star_family_groups(
         out.notable_members = _notable_stars(reader, listed, star_objects, names, sun)
         add_lineup_fields(reader, out.notable_members)
         largest = _largest_star(reader, star_objects, names)
-        out.plot = _plot(reader, out.notable_members.get(STARS_SLUG, []))
 
     counts = {
         entry["slug"]: (
@@ -340,100 +323,7 @@ def _largest_star(
 
 
 def _round(x: float) -> float:
-    return float(f"{x:.{PLOT_DIGITS + 1}g}")
-
-
-def _colour_and_magnitude(tile: Container) -> tuple[np.ndarray, np.ndarray]:
-    """BP−RP and absolute G of each row of a Point source tile, NaN without
-    a positive parallax or a colour. No extinction is removed: Gaia's
-    estimate of it is missing for one star in eight."""
-
-    def number(name: str) -> np.ndarray:
-        return tile.column(name).to_numpy(zero_copy_only=False).astype(float)
-
-    parallax = number("parallax")
-    parallax[parallax <= 0] = np.nan
-    return (
-        number("phot_bp_mean_mag") - number("phot_rp_mean_mag"),
-        number("phot_g_mean_mag") + 5 * np.log10(parallax / 100),
-    )
-
-
-def _plot(reader: ExportReader, listed: list[NotableObject]) -> dict:
-    """Columns of a random sample of the stars: BP−RP, absolute G and an index
-    into `stages`, null with none of them. `named` holds the listed stars with
-    both values, and the Sun."""
-    leaves = len(reader.split(POINT_SOURCE.slug).level)
-    chosen = random.Random(PLOT_SEED).sample(range(leaves), min(PLOT_TILES, leaves))
-    ids, colours, magnitudes = [], [], []
-    for leaf in chosen:
-        tile = reader.leaf(POINT_SOURCE.slug, leaf)
-        colour, magnitude = _colour_and_magnitude(tile)
-        at = np.flatnonzero(np.isfinite(colour) & np.isfinite(magnitude))
-        ids.append(tile.numpy("id")[at])
-        colours.append(colour[at])
-        magnitudes.append(magnitude[at])
-    star_ids = np.concatenate(ids).tolist()
-    by_slug = {entry["slug"]: entry for entry in served_families(reader.metadata)}
-    stages = [by_slug[stage] for stage in PLOT_STAGES]
-    columns = {entry["column"] + suffix for entry in stages for suffix in SUFFIXES}
-    rows = reader.rows(METADATA.slug, star_ids, sorted(columns))
-
-    def stage(id_: int) -> int | None:
-        row = rows.get(id_)
-        return next(
-            (
-                n
-                for n, entry in enumerate(stages)
-                if row and any(_has(row, entry, suffix) for suffix in SUFFIXES)
-            ),
-            None,
-        )
-
-    named = [{"id": "naif-10", "bp_rp": SUN_BP_RP, "abs_g": SUN_ABSOLUTE_G}]
-    found = [
-        int(member.object_id.removeprefix(PREFIX))
-        for member in listed
-        if member.object_id.startswith(PREFIX)
-    ]
-    for id_, values in _listed_values(reader, found).items():
-        named.append({"id": f"{PREFIX}{id_}", **values})
-    return {
-        "bp_rp": np.round(np.concatenate(colours), PLOT_DIGITS).tolist(),
-        "abs_g": np.round(np.concatenate(magnitudes), PLOT_DIGITS).tolist(),
-        "stage": [stage(id_) for id_ in star_ids],
-        "stages": list(PLOT_STAGES),
-        "named": named,
-        "distribution": DISTRIBUTION,
-    }
-
-
-def _listed_values(reader: ExportReader, ids: list[int]) -> dict[int, dict]:
-    """BP−RP and absolute G of each of `ids` that has both. Gaia saturates on
-    the brightest stars, so many have none."""
-    columns = ["parallax", "phot_g_mean_mag", "phot_bp_mean_mag", "phot_rp_mean_mag"]
-    out = {}
-    for id_, row in reader.rows(POINT_SOURCE.slug, ids, columns).items():
-        if None in row.values() or row["parallax"] <= 0:
-            continue
-        out[id_] = {
-            "bp_rp": round(
-                row["phot_bp_mean_mag"] - row["phot_rp_mean_mag"], PLOT_DIGITS
-            ),
-            "abs_g": round(
-                row["phot_g_mean_mag"] + 5 * np.log10(row["parallax"] / 100).item(),
-                PLOT_DIGITS,
-            ),
-        }
-    return out
-
-
-def write_star_plot(out_dir: Path, plot: dict) -> None:
-    """Write groups/__star_plot__.json.gz."""
-    path = out_dir / "groups" / PLOT_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(gzip.compress(orjson.dumps(plot)))
-    logger.info("Wrote the star plot: %d stars → %s", len(plot["stage"]), path.name)
+    return float(f"{x:.{CARD_DIGITS}g}")
 
 
 def _notable_stars(

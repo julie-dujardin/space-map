@@ -159,6 +159,22 @@ def visibility_range(abs_mag: np.ndarray) -> np.ndarray:
     return render.visibility_range(abs_mag) / PC_PER_MPC
 
 
+def band_v(
+    table: pa.Table, z: np.ndarray, rest: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The rest-frame apparent V of each Redshift row from the band of
+    `brightness.apparent`, at redshift `z` and rest g − r `rest`, NaN for
+    none; and the index of the band in `brightness.BANDS`."""
+    apparent, band = brightness.apparent(table)
+    w1 = np.where(band < 0, np.nan, apparent - appearance.k_w1(rest, z))
+    v = np.where(
+        band == brightness.BANDS.index("V"),
+        floats(table, "v_mag"),
+        appearance.v_from_w1(w1, rest),
+    )
+    return v, band
+
+
 def galaxy_rows(
     table: pa.Table, maps: Mapping[str, np.ndarray] | None = None
 ) -> tuple[dict[str, np.ndarray], Counter]:
@@ -190,13 +206,7 @@ def galaxy_rows(
     counts["colour: none"] = int((placed & (way < 0)).sum())
     rest = np.where(np.isfinite(colour), colour, appearance.typical_rest_colour())
 
-    apparent, band = brightness.apparent(table)
-    w1 = np.where(band < 0, np.nan, apparent - appearance.k_w1(rest, z))
-    v = np.where(
-        band == brightness.BANDS.index("V"),
-        floats(table, "v_mag"),
-        appearance.v_from_w1(w1, rest),
-    )
+    v, band = band_v(table, z, rest)
     g = floats(table, "g_mag") - appearance.k_g(own, observed, z)
     from_g = appearance.v_from_g(g, own)
     v = np.fmin(from_g, v)
