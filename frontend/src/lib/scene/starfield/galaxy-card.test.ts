@@ -829,6 +829,19 @@ describe('GalaxyCards', () => {
 		expect(slot.mesh).toBeNull();
 	});
 
+	it('unbinds its view tables when disposed, and only its own', async () => {
+		const shared = starUniforms(true);
+		const cards = new GalaxyCards({ ...IMAGES, dust: { 7: [[0]] } }, host(), shared);
+		const views = shared.uGalaxyViews.value;
+		expect(views).not.toBeNull();
+		const later = new GalaxyCards({ ...IMAGES, dust: { 8: [[0]] } }, host(), shared);
+		cards.dispose();
+		expect(shared.uGalaxyViews.value).not.toBe(views);
+		expect(shared.uGalaxyViews.value).not.toBeNull();
+		later.dispose();
+		expect(shared.uGalaxyViews.value).toBeNull();
+	});
+
 	it('never sweeps an image that a card draws', async () => {
 		serve({ 'gximg/card/7.webp': file(meta({ token: 'x' }), data) });
 		const cards = new GalaxyCards(IMAGES, host(), starUniforms(true));

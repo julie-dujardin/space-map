@@ -81,7 +81,7 @@ import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { extractEmbeddedImageMetadata } from '#lib/fetch/objects/images.ts';
 import { clampToFarGlsl } from '#lib/scene/setup/depth-mode.ts';
 import { GALAXY_LIGHT_GLSL, NO_REST_COLOUR, TYPICAL_REST_GR } from './galaxy-light';
-import { GALAXY_SHAPE_GLSL } from './galaxy-shape';
+import { GALAXY_SHAPE_GLSL, galaxyViewTexture } from './galaxy-shape';
 import { DOT_LIGHT, DOT_PX, STAR_DOT_GLSL, STAR_FADE_GLSL, type StarUniforms } from './material';
 import { PC_SCENE, type Vec3 } from './tree';
 
@@ -860,11 +860,17 @@ export class GalaxyCards {
 	private drawnCredits: readonly ExtrasolarCredit[] = [];
 	private drawnKey = '';
 
+	/** The tree's view tables, which the rows' sprites and points read. */
+	private readonly views: DataTexture | null;
+
 	constructor(
 		private readonly images: GalaxyImages,
 		private readonly host: CardHost,
 		private readonly shared: StarUniforms
-	) {}
+	) {
+		this.views = images.dust ? galaxyViewTexture(images.dust) : null;
+		shared.uGalaxyViews.value = this.views;
+	}
 
 	/**
 	 * One frame of a row's card: its ID and card load once its half-light
@@ -1040,6 +1046,8 @@ export class GalaxyCards {
 			if (entry.image) this.host.addBytes(-entry.image.bytes);
 		}
 		this.entries.clear();
+		if (this.shared.uGalaxyViews.value === this.views) this.shared.uGalaxyViews.value = null;
+		this.views?.dispose();
 	}
 
 	/** Draw `entry`'s image on a slot's mesh, its mesh sized to the image. */

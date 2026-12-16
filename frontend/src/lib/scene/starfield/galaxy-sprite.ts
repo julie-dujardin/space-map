@@ -228,6 +228,7 @@ uniform int uCardRows[${CARD_ROWS}];
 uniform float uCardShares[${CARD_ROWS}];
 uniform bool uRedshift;
 uniform highp sampler2D uGalaxyLight;
+uniform highp sampler2D uGalaxyViews;
 uniform highp vec3 uStarBase;
 uniform vec2 uViewportPx;
 attribute vec3 centre;
@@ -288,10 +289,8 @@ void main() {
 	float px = 2.0 * shape.x / pc * pxPerRad / uPixelRatio;
 	vec3 axis = normalize(mat3(modelViewMatrix) * tilt.xyz);
 	vec3 sight = mv.xyz / d;
-	if (tilt.w >= 0.0) {
-		float cEarth = dot(normalize(tilt.xyz), normalize(uStarBase + centre));
-		m += uShapeShare * (tiltAttenuation(dot(axis, sight), tilt.w) - tiltAttenuation(cEarth, tilt.w));
-	}
+	vec3 earth = normalize(mat3(modelViewMatrix) * (uStarBase + centre));
+	m += uShapeShare * galaxyTilt(uGalaxyViews, tilt, axis, sight, earth);
 	float above = max(uLimit - m, uFloor);
 	float share = uShapeShare * galaxySpriteShare(px);
 	for (int k = 0; k < ${CARD_ROWS}; k++) {
@@ -505,6 +504,7 @@ export function makeGalaxySprites(
 			uGain: shared.uGain,
 			uRedshift: shared.uRedshift,
 			uGalaxyLight: shared.uGalaxyLight,
+			uGalaxyViews: shared.uGalaxyViews,
 			uViewportPx: shared.uViewportPx,
 			uStarBase: { value: new Vector3(...origin) },
 			...own

@@ -78,6 +78,8 @@ export interface StarUniforms {
 	/** The rows are at comoving distances and redshift (`galaxy-light.ts`). */
 	uRedshift: IUniform<boolean>;
 	uGalaxyLight: IUniform<Texture | null>;
+	/** The galaxies' view tables (`galaxyViewTexture`), which the galaxy tree's cards set. */
+	uGalaxyViews: IUniform<Texture | null>;
 	/** Size of the view, device px. */
 	uViewportPx: IUniform<Vector2>;
 	/** The `physicalExposure` setting. The Milky Way's stars share the one of `EXPOSURE_UNIFORMS`. */
@@ -105,6 +107,7 @@ export function starUniforms(redshift = false): StarUniforms {
 		uDustShare: { value: 0 },
 		uRedshift: { value: redshift },
 		uGalaxyLight: { value: redshift ? galaxyLightTexture() : null },
+		uGalaxyViews: { value: null },
 		uViewportPx: { value: new Vector2(1, 1) },
 		uPhysical: EXPOSURE_UNIFORMS.uPhysical,
 		uLightMag: { value: 0 },
@@ -282,6 +285,7 @@ attribute float restColour;
 #ifdef GALAXY_SHAPES
 uniform float uShapeShare;
 uniform vec2 uViewportPx;
+uniform highp sampler2D uGalaxyViews;
 attribute float shapeRadius;
 attribute vec4 shapeTilt;
 #endif
@@ -318,12 +322,9 @@ void main() {
 	float sprite = 0.0;
 	// The Milky Way's row draws its point alone.
 	if (shapeRadius > 0.0 && gl_VertexID != uShareRow) {
-		if (shapeTilt.w >= 0.0) {
-			vec3 axis = normalize(mat3(modelViewMatrix) * shapeTilt.xyz);
-			float cCam = dot(axis, mv.xyz) / length(mv.xyz);
-			float cEarth = dot(normalize(shapeTilt.xyz), normalize(uStarBase + position));
-			m += uShapeShare * (tiltAttenuation(cCam, shapeTilt.w) - tiltAttenuation(cEarth, shapeTilt.w));
-		}
+		vec3 axis = normalize(mat3(modelViewMatrix) * shapeTilt.xyz);
+		vec3 earth = normalize(mat3(modelViewMatrix) * (uStarBase + position));
+		m += uShapeShare * galaxyTilt(uGalaxyViews, shapeTilt, axis, normalize(mv.xyz), earth);
 		float px = 2.0 * shapeRadius / pc * projectionMatrix[1][1] * 0.5 * uViewportPx.y / uPixelRatio;
 		sprite = uShapeShare * galaxySpriteShare(px);
 	}

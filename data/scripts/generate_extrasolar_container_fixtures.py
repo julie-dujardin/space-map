@@ -159,7 +159,8 @@ def node_info(min_range: float, max_range: float, child_range) -> bytes:
 # The shapes of the node's 5 rows as a `gx` node: M 51, NGC 891, M 31, an
 # elliptical, and a star cluster with none. M 51 has its outer disc and bulge
 # of Salo et al. 2015 (table 1: PA 39.1°, ellipticity 0.160; table 7: B/T
-# 0.128, n 0.995, Re 21.62″ over the disc's h 84.20″).
+# 0.128, n 0.995, Re 21.62″ over the disc's h 84.20″). M 31 has a card with
+# the first view table.
 SHAPE_GALAXIES = {
     "ra": [202.4696, 35.6392, 10.6847, 187.7059, 10.8],
     "dec": [47.1952, 42.3491, 41.269, 12.3911, 41.2],
@@ -187,7 +188,17 @@ SHAPE_RANGES = (40.5, 0.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 12.25)
 def shape_rows() -> dict[str, np.ndarray]:
     n = len(SHAPE_RADIUS_MPC)
     table = pa.table({"id": pa.array(range(1, n + 1), pa.int64())} | SHAPE_GALAXIES)
-    rows, _ = structure.shape_rows(table, np.array(SHAPE_RADIUS_MPC), np.zeros(n))
+    none = np.full(n, np.nan)
+    imaged = {
+        "rest_gr": np.where(np.arange(n) == 2, 0.8, np.nan),
+        "position_angle": none,
+        "axis_ratio": none,
+        "inclination": none,
+        "dust_view": np.where(np.arange(n) == 2, 1.0, np.nan),
+    }
+    rows, _ = structure.shape_rows(
+        table, np.array(SHAPE_RADIUS_MPC), np.zeros(n), imaged
+    )
     return rows
 
 
@@ -357,6 +368,7 @@ def main() -> None:
             "bulge": shapes["bulge"].tolist(),
             "bulge_index": shapes["bulge_index"].tolist(),
             "bulge_ratio": shapes["bulge_ratio"].tolist(),
+            "dust_view": shapes["dust_view"].tolist(),
         },
         "lists": {
             "columns": [[c.name, c.kind] for c in list_columns()],

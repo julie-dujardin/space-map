@@ -15,16 +15,23 @@
  * 1 − cos i, from which the brightness of the row was measured at Earth's
  * inclination. The camera sees it at its own, so the row takes the
  * difference. Their g and r coefficients are interpolated to V here.
+ *
+ * A galaxy whose card has dust takes the card's view table instead
+ * (`images.dust_view`): the factor of the dust on the card's whole light
+ * toward the camera over that toward Earth. So the light of its sprite and
+ * point is the card's, and does not jump where the card takes over.
  */
 
-import { DataUtils } from 'three';
+import { DataTexture, DataUtils, FloatType, RedFormat } from 'three';
 import type { Container } from '#lib/fetch/extrasolar/container.ts';
 
 /** Half-light diameter (CSS px) where the sprite starts to take the light. */
 export const SPRITE_FROM_PX = 1;
 /** Where the sprite holds all of it. */
 export const SPRITE_FULL_PX = 2;
-/** 2 (1 − CONTRAST) of the point law (`material.ts`). */
+/** CONTRAST of the point law (`material.ts`): the drawn light goes as the flux to it. */
+export const POINT_CONTRAST = 0.75;
+/** 2 (1 − CONTRAST) of the point law. */
 export const SPRITE_GROWTH_POWER = 0.5;
 
 /** Broad types of the shape file. */
@@ -46,6 +53,15 @@ const DISC_D3 = 2.77;
 const BULGE_B2 = 1.31;
 const BULGE_B3 = 1.72;
 
+/** A view table's rows, at |cos| = (1 − j / (VIEW_POLAR − 1))³ to the disc's
+ *  normal, and its azimuths. A flat card's one column fills all of them. */
+export const VIEW_POLAR = 25;
+export const VIEW_AZIMUTH = 24;
+/** Tables side by side in one band of the texture. */
+const VIEWS_ACROSS = 16;
+/** A tilt w of −1, in int16: no dimming. Over −1, a view table's slot + 1. */
+const NO_TILT = -32767;
+
 /** Share (0 to 1) of a galaxy's light in its sprite at half-light diameter `px`. */
 export function spriteShare(px: number): number {
 	const t = Math.min(Math.max((px - SPRITE_FROM_PX) / (SPRITE_FULL_PX - SPRITE_FROM_PX), 0), 1);
@@ -65,7 +81,37 @@ export function tiltAttenuation(c: number, bulge: number): number {
 	return -2.5 * Math.log10((1 - bulge) * disc + bulge * core);
 }
 
-/** `spriteShare`, `spriteGrowth` and `tiltAttenuation`, as above. */
+/**
+ * The view tables of the galaxy tree's `image.dust` as a texture of mag,
+ * slot by slot in the order of their IDs (the shape rows' `dust_view` − 1):
+ * VIEW_POLAR rows by VIEW_AZIMUTH columns each, VIEWS_ACROSS to a band.
+ */
+export function galaxyViewTexture(dust: Record<string, number[][]>): DataTexture {
+	const ids = Object.keys(dust).sort((a, b) => Number(a) - Number(b));
+	const width = VIEWS_ACROSS * VIEW_AZIMUTH;
+	const height = Math.max(Math.ceil(ids.length / VIEWS_ACROSS), 1) * VIEW_POLAR;
+	const data = new Float32Array(width * height);
+	for (const [slot, id] of ids.entries()) {
+		const x = (slot % VIEWS_ACROSS) * VIEW_AZIMUTH;
+		const y = Math.floor(slot / VIEWS_ACROSS) * VIEW_POLAR;
+		for (const [j, row] of dust[id].entries()) {
+			for (let k = 0; k < VIEW_AZIMUTH; k++) {
+				data[(y + j) * width + x + k] = row[k % row.length] / 1000;
+			}
+		}
+	}
+	const texture = new DataTexture(data, width, height, RedFormat, FloatType);
+	texture.needsUpdate = true;
+	return texture;
+}
+
+/** `spriteShare`, `spriteGrowth` and `tiltAttenuation`, as above.
+ *  `galaxyDustView` is the mag that view table `slot` adds to a galaxy seen
+ *  along `toCamera` (the docs' read rule), `n` the disc's unit normal.
+ *  `galaxyTilt` is the change (mag) of a row's light from Earth's view to
+ *  the camera's, by its `tilt` (`shapeRows`). The card scales its drawn
+ *  light by F itself, and a point's or sprite's drawn light goes as its flux
+ *  to POINT_CONTRAST, so a view table's mag is over POINT_CONTRAST. */
 export const GALAXY_SHAPE_GLSL = /* glsl */ `
 float galaxySpriteShare(float px) {
 	return smoothstep(${SPRITE_FROM_PX.toFixed(1)}, ${SPRITE_FULL_PX.toFixed(1)}, px);
@@ -80,6 +126,39 @@ float tiltAttenuation(float c, float bulge) {
 	float disc = exp2(-1.32877 * ${DISC_D2.toFixed(3)} * pow(t, ${DISC_D3.toFixed(3)}));
 	float core = exp2(-1.32877 * ${BULGE_B2.toFixed(3)} * pow(t, ${BULGE_B3.toFixed(3)}));
 	return -2.5 * log2((1.0 - bulge) * disc + bulge * core) * 0.30103;
+}
+
+float galaxyDustView(highp sampler2D views, int slot, vec3 n, vec3 toCamera, vec3 toEarth) {
+	vec3 e = normalize(toEarth);
+	vec3 y = e - dot(e, n) * n;
+	if (length(y) < 1e-6) y = cross(n, abs(n.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0));
+	y = normalize(y);
+	vec3 x = cross(y, n);
+	vec3 d = normalize(toCamera);
+	if (dot(d, n) < 0.0) d = -d;
+	float j = (1.0 - pow(clamp(dot(d, n), 0.0, 1.0), 1.0 / 3.0)) * ${(VIEW_POLAR - 1).toFixed(1)};
+	float dx = dot(d, x);
+	float dy = dot(d, y);
+	float turn = abs(dx) + abs(dy) > 0.0 ? atan(dx, dy) : 0.0;
+	float p = mod(turn * ${(VIEW_AZIMUTH / (2 * Math.PI)).toFixed(7)}, ${VIEW_AZIMUTH.toFixed(1)});
+	int j0 = min(int(j), ${VIEW_POLAR - 2});
+	int k0 = min(int(p), ${VIEW_AZIMUTH - 1});
+	float a = j - float(j0);
+	float b = p - float(k0);
+	int k1 = k0 == ${VIEW_AZIMUTH - 1} ? 0 : k0 + 1;
+	ivec2 at = ivec2(slot % ${VIEWS_ACROSS} * ${VIEW_AZIMUTH}, slot / ${VIEWS_ACROSS} * ${VIEW_POLAR} + j0);
+	float near = mix(texelFetch(views, at + ivec2(k0, 0), 0).r, texelFetch(views, at + ivec2(k1, 0), 0).r, b);
+	float far = mix(texelFetch(views, at + ivec2(k0, 1), 0).r, texelFetch(views, at + ivec2(k1, 1), 0).r, b);
+	return mix(near, far, a);
+}
+
+float galaxyTilt(highp sampler2D views, vec4 tilt, vec3 axis, vec3 sight, vec3 earth) {
+	if (tilt.w >= 0.0) {
+		return tiltAttenuation(dot(axis, sight), tilt.w) - tiltAttenuation(dot(axis, earth), tilt.w);
+	}
+	int code = int(-tilt.w * 32767.0 + 0.5);
+	if (code >= 32767) return 0.0;
+	return galaxyDustView(views, code - 1, axis, -sight, -earth) / ${POINT_CONTRAST.toFixed(2)};
 }
 `;
 
@@ -106,7 +185,8 @@ export interface ShapeRows {
 	/** Half-light radius along the major axis, pc (comoving); 0 with no shape. */
 	radiusPc: Float32Array;
 	/** int16 normalized: a disc's normal or an elliptical's major axis (tree
-	 *  axes), and in w the bulge share where the tilt dims the light, else −1. */
+	 *  axes), and in w how the tilt dims the light: the bulge share for
+	 *  Driver's dust, −(slot + 1) / 32767 for a view table, −1 for none. */
 	tilt: Int16Array;
 	/** Disc thickness h_z / h_R, or an elliptical's axis ratio on the sky. */
 	thickness: Float32Array;
@@ -135,6 +215,8 @@ export function shapeRows(file: Container): ShapeRows {
 	const bulgeRatio = file.uint8('bulge_ratio');
 	const type = file.uint8('type');
 	const flags = file.uint8('flags');
+	// Absent from exports that published before it (2026-12).
+	const views = file.has('dust_view') ? file.uint16('dust_view') : null;
 	const out: ShapeRows = {
 		rows,
 		radiusPc: new Float32Array(rows),
@@ -164,7 +246,9 @@ export function shapeRows(file: Container): ShapeRows {
 		out.tilt[4 * i] = Math.round(n[0] * 32767);
 		out.tilt[4 * i + 1] = Math.round(n[1] * 32767);
 		out.tilt[4 * i + 2] = Math.round(n[2] * 32767);
-		out.tilt[4 * i + 3] = dims ? Math.round(out.bulge[i] * 32767) : -32767;
+		// The card of an elliptical takes no dust, so its sprite takes none either.
+		const view = type[i] === TYPE_ELLIPTICAL ? 0 : (views?.[i] ?? 0);
+		out.tilt[4 * i + 3] = view > 0 ? -view : dims ? Math.round(out.bulge[i] * 32767) : NO_TILT;
 	}
 	out.bytes =
 		file.buffer.byteLength +

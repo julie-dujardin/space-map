@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs';
+import { DataUtils } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Container, nodeInfo } from '#lib/fetch/extrasolar/container.ts';
 import { gunzip } from '#lib/fetch/gz.ts';
 import expected from '#lib/fetch/extrasolar/__fixtures__/expected.json';
+import { DUST_VIEW, DUST_VIEWS } from './__fixtures__/dust-ratio';
+import { glslFunctions } from './__fixtures__/glsl';
 import {
+	GALAXY_SHAPE_GLSL,
+	POINT_CONTRAST,
 	SPRITE_GROWTH_POWER,
 	TYPE_ELLIPTICAL,
 	HAS_IMAGE,
+	galaxyViewTexture,
 	shapeRows,
 	spriteGrowth,
 	spriteShare,
@@ -32,6 +38,7 @@ describe('the handover from point to sprite', () => {
 
 	it('grows the light past 2 px so that it goes as the flux', () => {
 		expect(SPRITE_GROWTH_POWER).toBe(2 * (1 - CONTRAST));
+		expect(POINT_CONTRAST).toBe(CONTRAST);
 		expect(spriteGrowth(1)).toBe(1);
 		expect(spriteGrowth(2)).toBe(1);
 		expect(spriteGrowth(8)).toBeCloseTo(2, 12);
@@ -48,6 +55,72 @@ describe("a dusty disc's tilt", () => {
 		expect(edge).toBeLessThan(1.4);
 		expect(tiltAttenuation(0.5, 0.2)).toBeGreaterThan(0);
 		expect(tiltAttenuation(0.5, 0.2)).toBeLessThan(edge);
+	});
+});
+
+describe("a card's view table", () => {
+	type Vec3 = [number, number, number];
+	const views = galaxyViewTexture(DUST_VIEWS);
+	const { data, width } = views.image as { data: Float32Array; width: number };
+	const sampler = (x: number, y: number) => [data[y * width + x], 0, 0, 1];
+	// The shader's functions as they ship.
+	const shader = glslFunctions<{
+		galaxyDustView(views: typeof sampler, slot: number, n: Vec3, camera: Vec3, earth: Vec3): number;
+		galaxyTilt(views: typeof sampler, tilt: number[], axis: Vec3, sight: Vec3, earth: Vec3): number;
+	}>(GALAXY_SHAPE_GLSL);
+	const minus = (a: Vec3) => a.map((x) => -x) as Vec3;
+
+	it('reads the magnitude that the data code reads, on any axes', () => {
+		for (const [slot, ...rest] of DUST_VIEW) {
+			const [n, camera, earth] = [0, 3, 6].map((k) => rest.slice(k, k + 3) as Vec3);
+			// A float texture of mag holds the millimag to 1e-4.
+			expect(shader.galaxyDustView(sampler, slot, n, camera, earth)).toBeCloseTo(rest[9], 4);
+		}
+	});
+
+	it('dims nothing from Earth', () => {
+		// The cases from Earth, each card's own normal (not the face-on one).
+		const earthward = DUST_VIEW.filter(
+			(v) => [1, 2, 3].every((k) => v[3 + k] === v[6 + k]) && v[1] !== v[4]
+		);
+		expect(earthward.length).toBe(4);
+		for (const [slot, ...rest] of earthward) {
+			const [n, earth] = [0, 6].map((k) => rest.slice(k, k + 3) as Vec3);
+			expect(Math.abs(shader.galaxyDustView(sampler, slot, n, earth, earth))).toBeLessThan(5e-4);
+		}
+	});
+
+	it('takes a row’s table from its tilt w, over the point law’s contrast', () => {
+		for (const [slot, ...rest] of DUST_VIEW) {
+			const [n, camera, earth] = [0, 3, 6].map((k) => rest.slice(k, k + 3) as Vec3);
+			// The int16 attribute normalized: w = −(slot + 1) / 32767 (`shapeRows`).
+			const tilt = [...n, -(slot + 1) / 32767];
+			const mag = shader.galaxyTilt(sampler, tilt, n, minus(camera), minus(earth));
+			expect(mag).toBeCloseTo(rest[9] / POINT_CONTRAST, 4);
+		}
+	});
+
+	it('takes Driver’s dust for a bulge share in w, and none at −1', () => {
+		const n: Vec3 = [0, 0, 1];
+		const [sight, earth]: Vec3[] = [
+			[0.6, 0, -0.8],
+			[0, 0, -1]
+		];
+		const driver = tiltAttenuation(-0.8, 0.3) - tiltAttenuation(-1, 0.3);
+		expect(shader.galaxyTilt(sampler, [...n, 0.3], n, sight, earth)).toBeCloseTo(driver, 5);
+		expect(shader.galaxyTilt(sampler, [...n, -1], n, sight, earth)).toBe(0);
+	});
+
+	it('lays out its tables by ID, a flat one on every azimuth', () => {
+		const { data, width, height } = views.image as {
+			data: Float32Array;
+			width: number;
+			height: number;
+		};
+		expect([width, height]).toEqual([16 * 24, 25]);
+		// Slot 0 is ID 7's, flat; slot 1 ID 12's.
+		expect(data[24 * width + 23]).toBeCloseTo(DUST_VIEWS['7'][24][0] / 1000, 6);
+		expect(data[24 * width + 24 + 5]).toBeCloseTo(DUST_VIEWS['12'][24][5] / 1000, 6);
 	});
 });
 
@@ -95,5 +168,33 @@ describe("a gx node's shapes", () => {
 		expect(rows.tilt[3]).toBe(Math.round(rows.bulge[0] * 32767));
 		expect(rows.type[3]).toBe(TYPE_ELLIPTICAL);
 		expect(rows.tilt[4 * 3 + 3]).toBe(-32767);
+		// M 31's card has the first view table, which its tilt takes in place of Driver's.
+		expect(want.dust_view).toEqual([0, 0, 1, 0, 0]);
+		expect(rows.tilt[4 * 2 + 3]).toBe(-1);
+	});
+
+	it('gives an elliptical no view table, as its card takes no dust', () => {
+		// An elliptical and an Sc, each with a table.
+		const one = DataUtils.toHalfFloat(1);
+		const columns: Record<string, ArrayLike<number>> = {
+			radius: Uint16Array.of(one, one),
+			normal_u: Int16Array.of(0, 0),
+			normal_v: Int16Array.of(0, 0),
+			type: Uint8Array.of(TYPE_ELLIPTICAL, 4),
+			dust_view: Uint16Array.of(1, 2)
+		};
+		const column = (name: string) => columns[name] ?? new Uint8Array(2);
+		const file = {
+			rows: 2,
+			buffer: new ArrayBuffer(0),
+			has: (name: string) => name in columns,
+			float16Bits: column,
+			int16: column,
+			uint8: column,
+			uint16: column
+		} as unknown as Container;
+		const rows = shapeRows(file);
+		expect(rows.tilt[3]).toBe(-32767);
+		expect(rows.tilt[4 + 3]).toBe(-2);
 	});
 });
