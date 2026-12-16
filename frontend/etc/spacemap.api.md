@@ -254,6 +254,8 @@ export interface CoreMessages {
 	// (undocumented)
 	held_star_name_black_hole: (inputs: { system: string }) => string;
 	// (undocumented)
+	held_star_name_compact_object: (inputs: { system: string }) => string;
+	// (undocumented)
 	held_star_name_companion: (inputs: { system: string }) => string;
 	// (undocumented)
 	held_star_name_donor: (inputs: { system: string }) => string;

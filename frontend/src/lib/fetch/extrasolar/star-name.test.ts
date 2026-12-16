@@ -59,6 +59,7 @@ describe('the name of a held compact object', () => {
 		expect(await starPageName(held('black hole'))).toBe('PSR J1012+5307 black hole');
 		expect(await starPageName(held('neutron star'))).toBe('PSR J1012+5307 neutron star');
 		expect(await starPageName(held('white dwarf'))).toBe('PSR J1012+5307 white dwarf');
+		expect(await starPageName(held('compact object'))).toBe('PSR J1012+5307 compact object');
 	});
 
 	it('names a pulsar by its node and its class where the node has no timing', async () => {

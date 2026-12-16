@@ -30,6 +30,7 @@ type HeldName = Extract<keyof CoreMessages, `held_star_name_${string}`>;
 const HELD_NAMES: Partial<Record<string, HeldName>> = {
 	'black hole': 'held_star_name_black_hole',
 	'neutron star': 'held_star_name_neutron_star',
+	'compact object': 'held_star_name_compact_object',
 	pulsar: 'held_star_name_pulsar',
 	'white dwarf': 'held_star_name_white_dwarf'
 };

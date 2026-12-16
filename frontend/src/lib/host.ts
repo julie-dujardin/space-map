@@ -45,6 +45,7 @@ export interface CoreMessages {
 	star_chart_label: (inputs: { name: string }) => string;
 	held_star_name_black_hole: (inputs: { system: string }) => string;
 	held_star_name_neutron_star: (inputs: { system: string }) => string;
+	held_star_name_compact_object: (inputs: { system: string }) => string;
 	held_star_name_pulsar: (inputs: { system: string }) => string;
 	held_star_name_white_dwarf: (inputs: { system: string }) => string;
 	held_star_name_donor: (inputs: { system: string }) => string;
@@ -135,6 +136,7 @@ const DEFAULT_HOST: Host = {
 		star_chart_label: ({ name }) => `Star chart of ${name}`,
 		held_star_name_black_hole: ({ system }) => `${system} black hole`,
 		held_star_name_neutron_star: ({ system }) => `${system} neutron star`,
+		held_star_name_compact_object: ({ system }) => `${system} compact object`,
 		held_star_name_pulsar: ({ system }) => `${system} pulsar`,
 		held_star_name_white_dwarf: ({ system }) => `${system} white dwarf`,
 		held_star_name_donor: ({ system }) => `${system} donor star`,
