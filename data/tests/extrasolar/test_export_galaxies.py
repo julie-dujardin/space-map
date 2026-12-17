@@ -911,27 +911,6 @@ class TestGalaxyMaps:
         assert entry["texels"] == {"2": 7.736}
         assert entry["dust"] == {"1": [[0], [5]], "3": [[0, 1], [2, 3]]}
 
-    def test_the_export_lists_only_the_cards_of_the_served_tier(self):
-        # Galaxy 1's card is non-commercial; 2 and 3 have view tables.
-        view = np.empty(3, object)
-        view[:] = [[[0], [5]], [[0], [7]], [[0, 1], [2, 3]]]
-        maps = {
-            "id": np.array([1, 2, 3]),
-            "distribution": np.array(["non-commercial", "open", "open"]),
-            "texel_arcsec": np.array([7.0, 0.6, 0.6]),
-            "view": view,
-            "dust_view": np.array([1.0, 2.0, 3.0]),
-            "token": np.array(["t"]),
-        }
-        served = build.served_maps(maps)
-        assert served["id"].tolist() == [2, 3]
-        assert served["dust_view"].tolist() == [1.0, 2.0]
-        assert served["token"].tolist() == ["t"]
-        entry = build._image_entry(served)["image"]
-        assert entry["distribution"] == "open"
-        assert entry["tiers"] == {}
-        assert entry["dust"] == {"2": [[0], [7]], "3": [[0, 1], [2, 3]]}
-
 
 class TestHalfLightRadius:
     """A galaxy's `size` is its proper half-light radius in Mpc, from its

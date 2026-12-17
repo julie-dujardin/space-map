@@ -243,10 +243,6 @@ FAMILIES_FILE = "families.json"
 GALAXY_FAMILIES_FILE = "galaxy-families.json"
 # The galaxies' level-2 images, beside `x` under `v1` (`images.write_images`).
 IMAGE_TREE = "gximg"
-# The deployed client gates every card on the `image` entry's one
-# `distribution`, so the export lists only the cards of this tier
-# (`served_maps`). The client that reads `tiers` removes this rule.
-SERVED_CARD_TIER = OPEN
 # The `v1` of the main export, whose texture bundles hold the planets' maps.
 TEXTURES_ROOT = EXPORT_DIR / "v1"
 # A worker holds the rows of a whole region, and the dense regions of the
@@ -2148,14 +2144,6 @@ def _shape_entry(tree: render.TreeShape) -> dict:
     }
 
 
-def served_maps(maps: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """The maps of the image tree (`images.summaries`) that the export lists:
-    those of SERVED_CARD_TIER. The other galaxies draw as sprites."""
-    kept = maps["distribution"] == SERVED_CARD_TIER
-    out = {name: v if name == "token" else v[kept] for name, v in maps.items()}
-    return out | {"dust_view": images.view_ranks(out["view"])}
-
-
 def _image_entry(maps: dict[str, np.ndarray]) -> dict:
     """The galaxy tree's level-2 images, where the image tree has cards: the
     tier of each galaxy's that is not `open`, the finest texel of each
@@ -2501,13 +2489,8 @@ def _export(
         )
         galaxy_scratch = layout.scratch / galaxy_tree.TREE.name
         galaxy_rows = registry.table_rows(REDSHIFT.slug)
-        found = images.summaries(layout.images)
-        maps = served_maps(found)
-        logger.info(
-            "galaxy maps: %d, %d left out by SERVED_CARD_TIER",
-            len(maps["id"]),
-            len(found["id"]) - len(maps["id"]),
-        )
+        maps = images.summaries(layout.images)
+        logger.info("galaxy maps: %d", len(maps["id"]))
         galaxy_jobs = [
             galaxy_tree.RowsJob(registry, region, galaxy_scratch, home, maps)
             for region in galaxy_tree.regions(registry)
