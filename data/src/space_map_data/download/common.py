@@ -72,6 +72,7 @@ from space_map_data.download.providers.images.earth_clouds import (
     EarthCloudsDownloader,
 )
 from space_map_data.download.providers.images.earth_etopo import EarthEtopoDownloader
+from space_map_data.download.providers.images.earth_glo90 import EarthGlo90Downloader
 from space_map_data.download.providers.images.earth_lima import EarthLimaDownloader
 from space_map_data.download.providers.images.earth_moa import EarthMoaDownloader
 from space_map_data.download.providers.images.earth_sea_ice import (
@@ -234,6 +235,7 @@ PROVIDERS_CLASSES = [
     EarthWaterDownloader,
     EarthSentinel2Downloader,
     EarthEtopoDownloader,
+    EarthGlo90Downloader,
     EarthLimaDownloader,
     EarthMoaDownloader,
     EarthSeaIceDownloader,
@@ -320,6 +322,7 @@ EXPLICIT_ONLY: frozenset[str] = frozenset(
     for cls in (
         EarthSentinel2Downloader,
         EarthEtopoDownloader,
+        EarthGlo90Downloader,
         EarthLimaDownloader,
         EarthMoaDownloader,
         EarthSeaIceDownloader,

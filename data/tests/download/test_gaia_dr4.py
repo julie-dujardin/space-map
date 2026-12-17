@@ -1107,6 +1107,7 @@ def test_bulk_providers_run_only_when_named():
     assert {
         "earth_sentinel2",
         "earth_etopo",
+        "earth_glo90",
         "earth_lima",
         "earth_moa",
         "earth_sea_ice",
