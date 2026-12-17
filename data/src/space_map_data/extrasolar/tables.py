@@ -443,6 +443,8 @@ CLUSTER_SOURCES = (
 # timing table.
 ATNF_PSRCAT = "atnf-psrcat"
 MCGILL_MAGNETARS = "mcgill-magnetars"
+FREIRE_NS_MASSES = "freire-ns-masses"
+IOFFE_COOLING = "ioffe-cooling-neutron-stars"
 FAST_GPPS = "fast-gpps"
 PULSAR_TABLE = 7
 # Fortin's catalogues of low-mass and high-mass X-ray binaries, the
@@ -2294,6 +2296,17 @@ GALAXY_GROUP = TableDef(
 # for an AXP, an XINS or a McGill magnetar, `axp` true for a magnetar.
 # `soft_gamma_repeater` is true for a McGill magnetar of an SGR name, false for its
 # other magnetars, null in ATNF and GPPS.
+# The neutron star's own values (`pulsars.neutron_stars`), each with its 1σ bounds and
+# its `_reference` (`REFERENCE`). `mass` in M☉: Freire's table of pulsar masses
+# (`freire-ns-masses`), else a NICER paper (`literature`, `constants.stars.nicer`).
+# `radius` in km: a NICER paper. `surface_temperature` in K is T∞, the effective
+# temperature that a distant observer sees, and `surface_temperature_basis` tells what
+# it rests on. `measured`: a fit to the whole surface in the Ioffe table of Potekhin et
+# al. 2020 (`ioffe-cooling-neutron-stars`, its reference the ADS bibcodes of the fit's
+# papers, else none for the 2020 paper), else McGill's blackbody kT
+# (`mcgill-magnetars`, its reference McGill's code of the paper). `age`: an estimate
+# from the characteristic age of a normal pulsar, from a fit to the Ioffe table; its
+# reference names that table.
 PULSAR_TIMING = TableDef(
     number=PULSAR_TABLE,
     slug="pulsar-timing",
@@ -2381,6 +2394,24 @@ PULSAR_TIMING = TableDef(
                 ),
             ),
             (MCGILL_MAGNETARS, ATNF_PSRCAT, FAST_GPPS),
+        ),
+        *(
+            ColumnGroup(
+                name,
+                (*_bounded(name), pa.field(f"{name}_reference", REFERENCE)),
+                (ATNF_PSRCAT,),
+            )
+            for name in ("mass", "radius")
+        ),
+        # ATNF first: a measured temperature of Ioffe's comes before McGill's.
+        ColumnGroup(
+            "surface_temperature",
+            (
+                *_bounded("surface_temperature"),
+                pa.field("surface_temperature_basis", pa.string()),
+                pa.field("surface_temperature_reference", REFERENCE),
+            ),
+            (ATNF_PSRCAT, MCGILL_MAGNETARS),
         ),
     ),
 )

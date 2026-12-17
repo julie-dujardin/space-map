@@ -185,6 +185,7 @@ DICTIONARY = frozenset(
         "position_catalogue",
         "distance_origin",
         "archival_catalogues.item",
+        "surface_temperature_basis",
         *(
             f"{name}.{f.name}"
             for name, kind in (("orbit", SYSTEM_ORBIT), ("star", SYSTEM_STAR))
@@ -203,6 +204,8 @@ DICTIONARY = frozenset(
                 "distance_reference",
                 "spin_period_reference",
                 "mass_reference",
+                "radius_reference",
+                "surface_temperature_reference",
             )
             for f in citations.CITATION
             if f.name != "reference"

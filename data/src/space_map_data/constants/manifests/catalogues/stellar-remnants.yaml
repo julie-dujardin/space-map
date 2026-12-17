@@ -40,6 +40,20 @@ catalogues:
   - https://www3.mpifr-bonn.mpg.de/staff/pfreire/GCpsr.txt
   - https://www3.mpifr-bonn.mpg.de/staff/pfreire/GCpsr.html
 
+- key: freire-ns-masses
+  title: Masses of neutron stars
+  reference: P. C. C. Freire, web table, Max-Planck-Institut für Radioastronomie
+  license: >-
+    Credit only. "If you find this table useful, then please cite the
+    relevant original references. If not practical, then please cite this
+    review on the topic of NS masses" (Özel & Freire 2016, ARA&A 54, 401).
+  terms_url: https://www3.mpifr-bonn.mpg.de/staff/pfreire/NS_masses.html
+  distribution: open
+  makers: [Germany]
+  refresh_days: 30
+  urls:
+  - https://www3.mpifr-bonn.mpg.de/staff/pfreire/NS_masses.txt
+
 # After each download of the page, derive its pulsars' YMW16 distances, which
 # the star ingest reads (`pulsars.catalogues.YMW16_COMMAND`), from the repo root:
 #   toolbox run -c fedora-toolbox-42 uv run --script data/scripts/gpps_ymw16_distances.py

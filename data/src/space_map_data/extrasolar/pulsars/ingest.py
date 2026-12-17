@@ -37,6 +37,9 @@ that cluster is its parent (`place_parents`), by the id of the cluster pass.
 A pulsar is a `pulsar`, a `magnetar` (a certain ATNF AXP code, or McGill) or
 a `binary pulsar` (ATNF's PB, FB0 or BINARY): the object of a pulsar and its
 companion that no catalogue resolves, which carries ATNF's binary values.
+
+The ATNF and McGill rows also carry the mass, the radius and the surface
+temperature of the neutron star (`neutron_stars`).
 """
 
 import logging
@@ -56,13 +59,15 @@ from space_map_data.extrasolar.clusters import baumgardt
 from space_map_data.extrasolar.clusters.rows import cloud_links
 from space_map_data.extrasolar.engine import MATCH_FIELDS, IngestRun, Source
 from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
-from space_map_data.extrasolar.pulsars import atnf, catalogues
+from space_map_data.extrasolar.pulsars import atnf, catalogues, neutron_stars
 from space_map_data.extrasolar.pulsars.atnf import Pulsar
 from space_map_data.extrasolar.pulsars.catalogues import (
     Cluster,
+    Cooling,
     GppsPulsar,
     Magnetar,
     Parallax,
+    SystemMasses,
 )
 from space_map_data.extrasolar.pulsars.counterparts import Claim, counterparts
 from space_map_data.extrasolar.pulsars.distance import (
@@ -178,6 +183,8 @@ class Inputs:
     cluster_pulsars: Path = catalogues.FREIRE_FILE
     gamma_ray: Path = catalogues.FERMI_FILE
     gpps_ymw16: Path = catalogues.GPPS_YMW16_FILE
+    masses: Path = catalogues.MASSES_FILE
+    cooling: Path = catalogues.COOLING_FILE
 
     @property
     def paths(self) -> tuple[Path, ...]:
@@ -211,6 +218,11 @@ class Record:
     # The Baumgardt id of the globular cluster that holds the pulsar.
     cluster: str | None = None
 
+    def number(self, name: str) -> float | None:
+        """The column `name` as a float, None when it holds no number."""
+        value = self.columns.get(name)
+        return float(value) if isinstance(value, int | float) else None
+
 
 @dataclass
 class Catalogues:
@@ -223,6 +235,8 @@ class Catalogues:
     clusters: list[Cluster]
     cluster_pulsars: frozenset[str]
     gamma_ray: frozenset[str]
+    masses: list[SystemMasses]
+    cooling: list[Cooling]
 
     @classmethod
     def read(cls, inputs: Inputs = DOWNLOADED) -> Catalogues:
@@ -244,6 +258,8 @@ class Catalogues:
             catalogues.read_clusters(inputs.clusters),
             catalogues.read_cluster_pulsars(inputs.cluster_pulsars),
             catalogues.read_gamma_ray(inputs.gamma_ray),
+            catalogues.read_masses(inputs.masses),
+            catalogues.read_cooling(inputs.cooling),
         )
 
 
@@ -781,6 +797,46 @@ def _gpps_records(
     return records
 
 
+def _add_neutron_star_values(
+    found: Catalogues,
+    atnf_rows: list[Record],
+    magnetars: list[Record],
+    counts: Counter[str],
+) -> None:
+    """Add the columns of `neutron_stars` to the ATNF and McGill rows. The
+    McGill rows are in the order of `found.magnetars`."""
+    twins = {
+        claim[2]
+        for record in magnetars
+        for claim in record.claims
+        if claim[:2] == (ATNF.catalogue, ATNF.release)
+    }
+
+    def row(record: Record, magnetar: Magnetar | None) -> neutron_stars.Row:
+        b_name = record.columns.get("pulsar_b_name")
+        return neutron_stars.Row(
+            record.source.name,
+            (record.catalogue_id, *([b_name] if isinstance(b_name, str) else [])),
+            record.cls == MAGNETAR,
+            record.number("period"),
+            record.number("age"),
+            record.number("b_surface"),
+            magnetar,
+        )
+
+    rows = [row(r, None) for r in atnf_rows]
+    rows += [row(r, m) for r, m in zip(magnetars, found.magnetars, strict=True)]
+    values = neutron_stars.neutron_star_values(
+        rows,
+        found.masses,
+        found.cooling,
+        frozenset(at for at, r in enumerate(atnf_rows) if r.catalogue_id in twins),
+        counts,
+    )
+    for record, columns in zip([*atnf_rows, *magnetars], values, strict=True):
+        record.columns.update(columns)
+
+
 def build_records(
     found: Catalogues, simbad_list: SimbadList
 ) -> tuple[list[Record], Counter[str]]:
@@ -788,6 +844,7 @@ def build_records(
     counts: Counter[str] = Counter()
     atnf_rows, measured_of = _atnf_records(found, counts)
     magnetars = _magnetar_records(found, atnf_rows, measured_of, counts)
+    _add_neutron_star_values(found, atnf_rows, magnetars, counts)
     records = [*atnf_rows, *magnetars, *_gpps_records(found, atnf_rows, counts)]
     for record in records:
         if record.oid is None:

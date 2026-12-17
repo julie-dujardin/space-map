@@ -117,6 +117,7 @@ PARTS = {
                 "mcgill-magnetars",
                 "fast-gpps",
                 "freire-gc-pulsars",
+                "freire-ns-masses",
                 "galactic-msps",
                 "cornell-pulsar-parallaxes",
                 "fermi-3pc",

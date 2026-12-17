@@ -763,6 +763,25 @@ CREDITS = (
         "kind": CATALOGUE,
         "sources": ("atnf-psrcat",),
     },
+    # Freire asks for the papers of the masses, else Özel & Freire 2016. Its
+    # masses and Ioffe's temperatures ride on the pulsars' rows, so they credit
+    # the stars.
+    {
+        "name": "Masses of neutron stars",
+        "organisation": "P. C. C. Freire, MPIfR",
+        "source": "https://www3.mpifr-bonn.mpg.de/staff/pfreire/NS_masses.html",
+        "citation": "Özel & Freire 2016, ARA&A 54, 401",
+        "kind": CATALOGUE,
+        "objects": [census.STAR],
+    },
+    {
+        "name": "Thermal luminosities of cooling neutron stars",
+        "organisation": "Potekhin et al. 2020, Ioffe Institute",
+        "source": "https://www.ioffe.ru/astro/NSG/thermal/cooldat.html",
+        "citation": "Potekhin et al. 2020, MNRAS 496, 5052",
+        "kind": CATALOGUE,
+        "objects": [census.STAR],
+    },
     {
         "name": "The Third Fermi LAT Catalog of Gamma-ray Pulsars (3PC)",
         "organisation": "Smith et al. 2023",

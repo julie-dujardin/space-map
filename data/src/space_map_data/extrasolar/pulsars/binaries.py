@@ -89,18 +89,13 @@ def companion_class(text: str | None) -> str | None:
     return COMPANIONS.get(codes.pop())
 
 
-def _number(record: Record, name: str) -> float | None:
-    value = record.columns.get(name)
-    return float(value) if isinstance(value, int | float) else None
-
-
 def _in_xray_binary(
     record: Record, names: set[str], ra: np.ndarray, dec: np.ndarray
 ) -> bool:
     own = {name_key(record.name), name_key(f"PSR {record.catalogue_id}")}
     if own & names:
         return True
-    at_ra, at_dec = _number(record, "ra"), _number(record, "dec")
+    at_ra, at_dec = record.number("ra"), record.number("dec")
     if at_ra is None or at_dec is None or not ra.size:
         return False
     apart = sky.separation(at_ra, at_dec, ra, dec)
@@ -139,9 +134,9 @@ def binary_pulsars(
                 record.catalogue_id,
                 record.name,
                 companion,
-                _number(record, "binary_period"),
-                _number(record, "eccentricity"),
-                _number(record, "companion_mass"),
+                record.number("binary_period"),
+                record.number("eccentricity"),
+                record.number("companion_mass"),
                 elements,
             )
         )

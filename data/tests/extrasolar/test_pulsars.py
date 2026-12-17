@@ -54,6 +54,7 @@ from space_map_data.extrasolar.tables import (
 )
 from tests.extrasolar.conftest import id_of, offset, table_rows
 from tests.extrasolar.test_class_sources import write_psrcat
+from tests.extrasolar.test_neutron_stars import cooling_line, cooling_page, numbers
 from tests.extrasolar.test_simbad import star, write_simbad
 from tests.extrasolar.test_stars import DEC, RA
 
@@ -391,7 +392,9 @@ class TestSamePulsar:
             GppsPulsar("gpps0811", "J1752-1258g", 10.0, 0.0, 0.358389, 73.2),
             GppsPulsar("gpps0900", "J1900-01g", 50.2, 0.0, 0.358389, 90.0),
         ]
-        found = Catalogues([], {}, [], gpps, {}, [], [], frozenset(), frozenset())
+        found = Catalogues(
+            [], {}, [], gpps, {}, [], [], frozenset(), frozenset(), [], []
+        )
         records = _gpps_records(found, [by_position, by_name], Counter())
         for record, twin in zip(records, (by_position, by_name), strict=True):
             assert (ATNF.catalogue, ATNF.release, twin.catalogue_id) in record.claims
@@ -420,7 +423,9 @@ class TestSamePulsar:
             GppsPulsar("gpps0472", "J1929+1337g", 292.42, 13.62, other_period, 282.4),
             GppsPulsar("gpps0495", "J1929+1337g", 292.37, 13.62, 0.203318, 282.4),
         ]
-        found = Catalogues([], {}, [], gpps, {}, [], [], frozenset(), frozenset())
+        found = Catalogues(
+            [], {}, [], gpps, {}, [], [], frozenset(), frozenset(), [], []
+        )
         other, twin = _gpps_records(found, [atnf], Counter())
         claim = (ATNF.catalogue, ATNF.release, "J1929+1337_P")
         assert claim not in other.claims and other.others == ["J1929+1337_P"]
@@ -610,6 +615,7 @@ PSRCAT = "\n".join(
             "J1000+1000",
             ALONE,
             "P0       0.5                           ref",
+            "P1       1e-13                         ref",
             "DIST_A   2.0                      1    ref",
         ),
         entry("J1001+1001", IN_CLUSTER, "ASSOC    GC:TestCluster"),
@@ -745,6 +751,16 @@ def write_inputs(tmp_path: Path) -> Inputs:
             ),
         ]
     ).writeto(fermi)
+    masses = tmp_path / "NS_masses.txt"
+    masses.write_text(
+        "J1000+1000\t2.000\t1.0\t1.0\t0.01\t0\t\t1.5(1)\t0.2(1)\tPSR-WD\n"
+    )
+    cooling = tmp_path / "cooldat.html"
+    ordinary = [
+        cooling_line(f"PSR J20{n}0+0000", numbers("0.1", "1e12", age, "--- 60 ---"))
+        for n, age in enumerate(("1e3", "1e4", "1e5"))
+    ]
+    cooling.write_text(cooling_page(("Ordinary pulsars", ordinary)))
     return Inputs(
         psrcat=write_psrcat(tmp_path / "psrcat_pkg.tar.gz", PSRCAT),
         simbad_names=names,
@@ -755,6 +771,8 @@ def write_inputs(tmp_path: Path) -> Inputs:
         cluster_pulsars=freire,
         gamma_ray=fermi,
         gpps_ymw16=ymw16,
+        masses=masses,
+        cooling=cooling,
     )
 
 
@@ -925,6 +943,13 @@ class TestIngest:
         # The VLBI parallax is under the cut, so ATNF's distance places it.
         assert (alone["distance"], alone["distance_method"]) == (2000.0, "independent")
         assert alone["gamma_ray"] is True
+        assert (alone["mass"], alone["mass_reference"]["source"]) == (
+            1.5,
+            "freire-ns-masses",
+        )
+        # t_c 8·10⁴ yr: the fixture's fit gives 60 eV at any age.
+        assert alone["surface_temperature_basis"] == "age"
+        assert alone["surface_temperature"] == pytest.approx(60 * 11604.518)
         cluster = by_name["J1001+1001"]
         assert (cluster["distance"], cluster["distance_method"]) == (4520.0, "cluster")
         # The YMW16 edge places nothing, and the pulsar still has its ID.

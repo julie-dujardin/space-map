@@ -9,6 +9,7 @@ from space_map_data.constants.stars import (
     compact_masses,
     disk_axes,
     literature,
+    nicer,
     xray_ephemerides,
 )
 from space_map_data.export.extrasolar import citations
@@ -60,6 +61,7 @@ class TestPapers:
             disk_axes,
             xray_ephemerides,
             distances,
+            nicer,
         )
         for one, other in combinations(tables, 2):
             assert not set(one.REFERENCES) & set(other.REFERENCES)

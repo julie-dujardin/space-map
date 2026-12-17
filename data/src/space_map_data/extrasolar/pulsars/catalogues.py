@@ -4,7 +4,8 @@
   marked "#" is a candidate and "##" a rotation-powered pulsar with a
   magnetar's outbursts; neither is a magnetar of the catalogue. A value
   marked "<", ">" or "~" in its `_lim` column is a limit or a guess: a limit
-  is no value, a guess has no error.
+  is no value, a guess has no error. `kT` is the blackbody temperature of the
+  persistent X-rays, with `Ref_Xray`, McGill's code of its paper.
 - The new pulsars of the FAST GPPS survey (Han et al. 2021), from its web
   page: the survey's number, the J name, a beam position with no error, P
   and DM. The number is the key: the page gives a few names to two pulsars.
@@ -19,6 +20,22 @@
   tidal radius of each cluster.
 - Pulsars in globular clusters (Freire), GCpsr.txt: the J names.
 - The third Fermi LAT pulsar catalogue (Smith et al. 2023): the J names.
+- Masses of neutron stars (Freire), NS_masses.txt: the main table of the
+  page, one system per row. The columns are the name, the spin frequency
+  (Hz), Pb (d), x
+  (lt-s), the mass function, the total mass, the pulsar's mass, the
+  companion's mass (M☉) and the kind of system. A row that starts with "e"
+  is another measurement of the row above, and an indented row is the outer
+  orbit of a triple: both are left out. An error in brackets counts in the
+  last digits of its value: "1.49(+23/-20)" is 1.49 +0.23 -0.20, at 1σ.
+- Thermal luminosities of cooling neutron stars (Potekhin et al. 2020, the
+  table kept up to date at the Ioffe Institute), cooldat.html: one row per
+  star in a <PRE> block, in sections (CCO-like, ordinary pulsars, high-B
+  pulsars, XINSs, upper limits, small hot spots). Each value is min, mid,
+  max, with "---" for none: min and max are the 1σ bounds or limits. T∞ is
+  the redshifted effective temperature in eV. Where two components of a fit
+  give the luminosity, min is the coldest and max the hottest, with no mid.
+  The anchors labelled S link the spectral papers on ADS.
 """
 
 import csv
@@ -28,6 +45,7 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 from astropy.io import fits
 
@@ -42,6 +60,8 @@ GPPS_FILE = REMNANTS_DIR / "fast-gpps" / "GPPSnewPSR.html"
 PARALLAX_FILE = REMNANTS_DIR / "cornell-pulsar-parallaxes" / "Parallaxes.txt"
 FREIRE_FILE = REMNANTS_DIR / "freire-gc-pulsars" / "GCpsr.txt"
 FERMI_FILE = REMNANTS_DIR / "fermi-3pc" / "3PC_Catalog+SEDs_20230803.fits"
+MASSES_FILE = REMNANTS_DIR / "freire-ns-masses" / "NS_masses.txt"
+COOLING_FILE = REMNANTS_DIR / "ioffe-cooling-neutron-stars" / "cooldat.html"
 # Not beside the GPPS page: a catalogue download deletes the files that its
 # manifest does not name.
 GPPS_YMW16_FILE = DERIVED_DIR / "extrasolar" / "fast-gpps" / "ymw16-distances.csv"
@@ -93,7 +113,8 @@ class Magnetar:
     """A McGill magnetar. Position ICRS in deg with errors in arcsec, P in s,
     Ṗ, B in G, Ė in erg/s, age in yr, distance in kpc with its 1σ errors
     (none for a guess), the Magellanic Cloud that holds it (`LMC`, `SMC`,
-    None), and whether it pulses in radio."""
+    None), whether it pulses in radio, and the blackbody kT in keV with its
+    errors and McGill's code of its paper."""
 
     name: str
     ra: float
@@ -113,6 +134,10 @@ class Magnetar:
     distance_reference: str | None
     cloud: str | None
     radio: bool
+    kt: float | None = None
+    kt_plus: float | None = None
+    kt_minus: float | None = None
+    kt_reference: str | None = None
 
 
 def _value(row: dict[str, str], name: str) -> float | None:
@@ -157,6 +182,10 @@ def read_magnetars(path: Path = MCGILL_FILE) -> list[Magnetar]:
                     distance_reference=row["Ref_Dist"].strip() or None,
                     cloud=cloud[1] if cloud else None,
                     radio=_RADIO in row["Bands"],
+                    kt=_number(row.get("kT")),
+                    kt_plus=_number(row.get("kT_EUp")),
+                    kt_minus=_number(row.get("kT_EDn")),
+                    kt_reference=(row.get("Ref_Xray") or "").strip() or None,
                 )
             )
     logger.info("McGill: %d magnetars", len(found))
@@ -349,3 +378,162 @@ def read_gamma_ray(path: Path = FERMI_FILE) -> frozenset[str]:
     """The J names of the pulsars of the third Fermi LAT pulsar catalogue."""
     with fits.open(path) as hdus:
         return frozenset(str(name).strip() for name in hdus[1].data["PSRJ"])
+
+
+@dataclass(frozen=True)
+class Bounded:
+    """A value with its 1σ errors above and below."""
+
+    value: float
+    plus: float
+    minus: float
+
+
+# "1.418(44)" or "1.49(+23/-20)"; the minus can be U+2212.
+_BRACKETED = re.compile(
+    r"(?P<value>\d+(?:\.(?P<decimals>\d*))?)"
+    r"\((?:(?P<error>\d+)|\+(?P<plus>\d+)/[-−](?P<minus>\d+))\)"
+)
+_MASS_COLUMNS = 9
+_ALTERNATE = "e"
+
+
+def bracketed(text: str) -> Bounded | None:
+    """A value whose error in brackets counts in its last digits."""
+    found = _BRACKETED.fullmatch(text)
+    if found is None:
+        return None
+    decimals = len(found["decimals"] or "")
+    error = found["error"]
+    plus = round(int(error or found["plus"]) * 10.0**-decimals, decimals)
+    minus = round(int(error or found["minus"]) * 10.0**-decimals, decimals)
+    return Bounded(float(found["value"]), plus, minus)
+
+
+@dataclass(frozen=True)
+class SystemMasses:
+    """A row of Freire's table: the pulsar's name as he writes it, its
+    period in s, its mass and its companion's in M☉, and the kind of system
+    (PSR-WD, DNS, …)."""
+
+    name: str
+    period: float | None
+    mass: Bounded
+    companion: Bounded | None
+    kind: str
+
+
+def read_masses(path: Path = MASSES_FILE) -> list[SystemMasses]:
+    """The first measurement of each system of Freire's table."""
+    found = []
+    skipped = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line[0].isspace():
+            continue
+        words = line.split()
+        if words[0] == _ALTERNATE:
+            continue
+        mass = bracketed(words[6]) if len(words) == _MASS_COLUMNS else None
+        if mass is None:
+            skipped += 1
+            continue
+        frequency = _number(words[1])
+        period = 1 / frequency if frequency else None
+        found.append(
+            SystemMasses(words[0], period, mass, bracketed(words[7]), words[8])
+        )
+    logger.info("Freire masses: %d systems, %d rows unread", len(found), skipped)
+    return found
+
+
+# The sections of the Ioffe table, by the start of their heading.
+CCO, ORDINARY, HIGH_B, XINS, UPPER_LIMITS, HOT_SPOTS = (
+    "Weakly magnetized",
+    "Ordinary pulsars",
+    "High-B pulsars",
+    "XINSs",
+    "Upper limits",
+    "Small hot spots",
+)
+SECTIONS = (CCO, ORDINARY, HIGH_B, XINS, UPPER_LIMITS, HOT_SPOTS)
+_PRE = re.compile(r"<PRE>(.*?)</PRE>", re.DOTALL | re.IGNORECASE)
+_ANCHOR = re.compile(r'<a\s+href="([^"]*)"[^>]*>(.*?)</a>', re.DOTALL | re.IGNORECASE)
+_TAG = re.compile(r"<[^>]+>")
+_ADS = re.compile(r"/abs/([^/?#]+)")
+_SPECTRAL = "S"
+_NONE = frozenset({"---", "--"})
+# Distance, P, Ṗ, B, t_c, t*, L and T∞: 3 + 4 + 3 + 3 + 3 numbers.
+_COOLING_NUMBERS = 16
+
+
+@dataclass(frozen=True)
+class Cooling:
+    """A row of the Ioffe table: the name, the section, P in s, B in G,
+    the characteristic age in yr, T∞ in eV as min, mid and max, and the ADS
+    bibcodes of its spectral papers."""
+
+    name: str
+    section: str
+    period: float | None
+    b_surface: float | None
+    age: float | None
+    t_min: float | None
+    t_mid: float | None
+    t_max: float | None
+    references: tuple[str, ...]
+
+
+def _cooling_number(text: str) -> float | None:
+    if text in _NONE:
+        return None
+    return float(text)
+
+
+def _numbers(words: list[str]) -> list[float | None] | None:
+    """The last `_COOLING_NUMBERS` numbers of a row, None when the row ends
+    otherwise."""
+    numeric = [word in _NONE or _number(word) is not None for word in words]
+    last = max((i for i, yes in enumerate(numeric) if yes), default=-1)
+    first = last - _COOLING_NUMBERS + 1
+    if first < 0 or not all(numeric[first : last + 1]):
+        return None
+    return [_cooling_number(word) for word in words[first : last + 1]]
+
+
+def read_cooling(path: Path = COOLING_FILE) -> list[Cooling]:
+    """The rows of the Ioffe table, in its order."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    block = _PRE.search(text)
+    if block is None:
+        raise ValueError(f"{path}: no <PRE> table")
+    found = []
+    section = None
+    unread = 0
+    for line in block[1].splitlines():
+        plain = html.unescape(_TAG.sub("", line)).strip()
+        heading = next((name for name in SECTIONS if plain.startswith(name)), None)
+        if heading is not None:
+            section = heading
+            continue
+        anchors = _ANCHOR.findall(line)
+        if not anchors or section is None:
+            continue
+        name = html.unescape(_TAG.sub("", anchors[0][1])).strip()
+        rest = plain.removeprefix(name).split()
+        numbers = _numbers(rest)
+        if numbers is None:
+            unread += 1
+            continue
+        references = tuple(
+            unquote(ads[1])
+            for href, label in anchors[1:]
+            if _SPECTRAL in label.split() and (ads := _ADS.search(html.unescape(href)))
+        )
+        _, _, _, period, _, b_surface, age, *_, t_min, t_mid, t_max = numbers
+        found.append(
+            Cooling(
+                name, section, period, b_surface, age, t_min, t_mid, t_max, references
+            )
+        )
+    logger.info("Ioffe cooling: %d rows, %d unread", len(found), unread)
+    return found

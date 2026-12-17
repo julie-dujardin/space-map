@@ -1,5 +1,6 @@
 """The citations of the orbits, the held stars and the disks in the System
-tiles, and of the masses of the central black holes.
+tiles, of the masses of the central black holes, and of the mass, the
+radius and the surface temperature of a pulsar's neutron star.
 
 An item of the System `references` or of the Black-hole mass
 `mass_reference` names a source and a key in it (`tables.REFERENCE`). The
@@ -27,7 +28,12 @@ by source:
   ("rbs+24"). It has no citation either;
 - black-hole-literature: a key of `constants.galaxies.black_holes.REFERENCES`;
 - van-den-bosch-2016 and agn-black-hole-mass-database: a bibcode, linked to
-  its ADS page.
+  its ADS page;
+- ioffe-cooling-neutron-stars: the ADS bibcodes of a temperature's papers,
+  linked to the first one's ADS page. With none, the work is the table's
+  paper (CATALOGUE_WORKS);
+- freire-ns-masses and mcgill-magnetars: the work is the catalogue
+  (CATALOGUE_WORKS). McGill's key is its code of the paper ("rni+07").
 """
 
 import re
@@ -41,6 +47,7 @@ from space_map_data.constants.stars import (
     compact_masses,
     disk_axes,
     literature,
+    nicer,
     xray_ephemerides,
 )
 from space_map_data.constants.stars.literature import Reference
@@ -51,6 +58,9 @@ from space_map_data.extrasolar.systems.orbits import LITERATURE, MSC, SBX
 from space_map_data.extrasolar.tables import (
     AGN_BLACK_HOLE_MASSES,
     BLACK_HOLE_LITERATURE,
+    FREIRE_NS_MASSES,
+    IOFFE_COOLING,
+    MCGILL_MAGNETARS,
     VAN_DEN_BOSCH_2016,
     X_RAY_BINARIES,
 )
@@ -72,6 +82,21 @@ PAPERS: dict[str, Reference] = {
     **disk_axes.REFERENCES,
     **xray_ephemerides.REFERENCES,
     **distances.REFERENCES,
+    **nicer.REFERENCES,
+}
+# The work of a catalogue whose key names no paper of the constants.
+CATALOGUE_WORKS = {
+    FREIRE_NS_MASSES: Reference(
+        "Freire",
+        "Masses of neutron stars (MPIfR)",
+        "https://www3.mpifr-bonn.mpg.de/staff/pfreire/NS_masses.html",
+    ),
+    IOFFE_COOLING: Reference(
+        "Potekhin et al. 2020",
+        "Thermal luminosities of cooling neutron stars (MNRAS 496, 5052)",
+        "https://doi.org/10.1093/mnras/staa1871",
+    ),
+    MCGILL_MAGNETARS: literature.REFERENCES["olausen_kaspi_2014"],
 }
 # The DR4 papers have no journal reference yet.
 GAIA_DR4_PAPER = Reference(
@@ -103,6 +128,10 @@ def _bibcode_url(text: str) -> str | None:
 def work(source: str, reference: str | None) -> dict[str, str | None] | None:
     """The `short`, `title` and `url` of the work that a reference key of
     `source` names, None when the constants do not give it."""
+    if source == IOFFE_COOLING and (url := _bibcode_url(reference or "")):
+        return {"short": None, "title": None, "url": url}
+    if source in CATALOGUE_WORKS:
+        return CATALOGUE_WORKS[source]._asdict()
     if not reference:
         return None
     if source in (LITERATURE, MAGELLANIC_CLOUDS.name) or source in X_RAY_BINARIES:
