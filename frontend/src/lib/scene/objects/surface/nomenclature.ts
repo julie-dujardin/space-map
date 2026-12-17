@@ -5,9 +5,10 @@
  * Labels are CSS2DObjects on the body's mesh, or on `bo.nomenclatureAnchor`
  * for a shape model, so they follow the body's spin and shape.
  *
- * A label shows when its on-screen diameter, seen from the camera, falls in
- * the `[MIN_FEATURE_PX, MAX_FEATURE_FRACTION · viewport]` band. Survivors go
- * through a collision cull, largest feature first. Non-circular features
+ * A label shows once its on-screen diameter, seen from the camera, reaches
+ * {@link MIN_FEATURE_PX}, however close the camera gets. Survivors go through
+ * a collision cull, smallest feature first, so a feature coming into view
+ * takes the place of the larger one around it. Non-circular features
  * label only when selected: a centre and a diameter put a name in the wrong
  * place along a valley or a ridge. Records with no diameter use
  * {@link DEFAULT_FEATURE_DIAMETER_RADII}.
@@ -41,18 +42,6 @@ const LABEL_DISC_FRACTION = 0.9;
 /** Minimum on-screen feature diameter (px) for the label to draw. Below this
  *  the label text would be wider than the feature it names. */
 const MIN_FEATURE_PX = 24;
-
-/** Maximum on-screen feature diameter as a fraction of `min(screenW, screenH)`.
- *  Beyond this the feature dominates the view and naming it is redundant —
- *  hiding the big one lets contained sub-features compete in the collision pass. */
-const MAX_FEATURE_FRACTION = 0.2;
-
-/** While the body is small the size cap is this many
- *  {@link MIN_BODY_SCREEN_RADIUS_PX} at the gate, shrinking as 1/screenR: a
- *  region wider than the body, or any large one on a phone, would otherwise be
- *  past the cap the moment labels switch on. Shrinking, not switching off, so
- *  each one hides at its own zoom. */
-const GATE_CAP_RADII = 4;
 
 /** Fallback diameter, in body radii, for IAU records with no recorded extent.
  *  Most are albedo regions (Mercury, Mars, Titan) far wider than this, but a
@@ -319,11 +308,9 @@ const MODEL_HORIZON_MARGIN = 0.12;
  * Per-frame visibility for feature labels. A label survives when its body is
  * focused and projects to at least {@link MIN_BODY_SCREEN_RADIUS_PX}, sits on
  * the front hemisphere within {@link LABEL_DISC_FRACTION} of the disc, and
- * its on-screen diameter falls in the `[MIN_FEATURE_PX, MAX_FEATURE_FRACTION
- * · min(screenW, screenH)]` band, the cap raised while the body is small
- * ({@link GATE_CAP_RADII}). That diameter is taken at the camera's
- * distance to the label, not to the body centre: near the ground the centre
- * stays a radius away, which would cap every feature's size.
+ * its on-screen diameter reaches {@link MIN_FEATURE_PX}. That diameter is
+ * taken at the camera's distance to the label, not to the body centre: near
+ * the ground the centre stays a radius away, which would shrink every feature.
  *
  * The URL-selected feature is exempted from the size/disc-fraction checks
  * (but not the hemisphere check, so it can't bleed through the far side).
@@ -363,10 +350,6 @@ export function updateNomenclatureVisibility(
 	}
 
 	const pxPerMeterAtUnit = projScale * kmToScene(0.001);
-	const maxFeaturePx = Math.max(
-		MAX_FEATURE_FRACTION * Math.min(screenW, screenH),
-		(GATE_CAP_RADII * MIN_BODY_SCREEN_RADIUS_PX ** 2) / screenR
-	);
 
 	bo.group.getWorldPosition(_bodyWorld);
 	camera.getWorldPosition(_camWorld);
@@ -430,7 +413,7 @@ export function updateNomenclatureVisibility(
 		const vz = cdz - lz;
 		const vLen = Math.sqrt(vx * vx + vy * vy + vz * vz);
 		const featurePx = (diamsM[i] * pxPerMeterAtUnit) / vLen;
-		if (!isActive && (featurePx < MIN_FEATURE_PX || featurePx > maxFeaturePx)) {
+		if (!isActive && featurePx < MIN_FEATURE_PX) {
 			hideLabel(bo, i);
 			continue;
 		}
@@ -538,8 +521,8 @@ function tryAcceptNomenclature(
 }
 
 /**
- * Greedy AABB collision cull for the focused body's feature labels, in
- * pre-sorted priority order (largest diameter first); each accepts unless it
+ * Greedy AABB collision cull for the focused body's feature labels, smallest
+ * diameter first (labels are sorted largest first); each accepts unless it
  * overlaps an already-accepted box. The active feature is force-accepted
  * first so others defer to it. Pre-seeded with the body-label cull's rects
  * so feature labels lose to any body label. Text widths are measured lazily
@@ -567,7 +550,7 @@ export function cullOverlappingNomenclatureLabels(bo: BodyObjects): void {
 	if (activeIdx >= 0) {
 		acceptedCount = tryAcceptNomenclature(bo, activeIdx, true, acceptedCount);
 	}
-	for (let i = 0; i < labels.length; i++) {
+	for (let i = labels.length - 1; i >= 0; i--) {
 		if (i === activeIdx) continue;
 		acceptedCount = tryAcceptNomenclature(bo, i, false, acceptedCount);
 	}

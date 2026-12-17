@@ -50,15 +50,8 @@ describe('updateNomenclatureVisibility', () => {
 		expect(scene([10_000], 100)).toEqual([true]);
 	});
 
-	it('hides features outside the on-screen size band', () => {
-		expect(scene([1_000, 1_000_000], 100)).toEqual([false, false]);
-	});
-
-	it('lets a feature wider than the cap show while the body is small', () => {
-		// The body is ~150 px in radius, the cap ~440 px; a 5000 km region is ~260 px.
-		expect(scene([5_000_000], 17_740)).toEqual([true]);
-		// Closer in, the cap is back to a fifth of the view.
-		expect(scene([5_000_000], 3_000)).toEqual([false]);
+	it('hides features too small on screen, never ones too large', () => {
+		expect(scene([1_000, 1_000_000], 100)).toEqual([false, true]);
 	});
 
 	it('shows a non-circular feature only when it is selected', () => {
