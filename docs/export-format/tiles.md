@@ -121,7 +121,9 @@ A brightness layer can be one file, a grid of adjacent files, or a polar stereog
 
 ## Alpha
 
-A specular entry with `tiles_alpha` gives no pyramid of its own. The file that `tiles_alpha` names becomes the alpha of each tile of the best colour pyramid of its body, in all frames. Its `file` still gives the tiers. Earth's water mask is such a file: 86400 × 43200 px, the grid of the colour map, as a tiled grey TIFF.
+A specular entry with `tiles_alpha` gives no pyramid of its own. The file that `tiles_alpha` names becomes the alpha of each tile of the best colour pyramid of its body, in all frames. Its `file` still gives the tiers.
+
+Earth's colour tiles hold the water of their own frame: each quarter has a water mask, which is the alpha of that frame's tiles. A mask is 432000 × 216000 px (1/1200°, 92 m at the equator), as a tiled grey TIFF: the sea and coastline from OpenStreetMap, and inland water where the Copernicus Water Bodies saw it in any month of the quarter. A reservoir that was drained that season is land in its frame. The tiers have one static mask, the mean of the four.
 
 The builder resamples the mask apart from the colour and adds it as a fourth channel. The alpha is lossy: it keeps 12 levels. The RGB under a clear pixel is kept as it is, so a decoder that does not premultiply gets the whole colour map. A tile that is opaque everywhere has no alpha in the file, and decodes with alpha 255.
 
@@ -184,7 +186,7 @@ Build metadata. It is in the metadata mirror, not in the tile tree.
 ```
 
 - `version` — a digest of the inputs that decide the bytes of the tiles: source files, alignment, level limit and the build recipe. The renderer appends it to each tile URL as `?v=`, so tiles can be cached with no expiry.
-- `layers` — the source files. The first one covers the whole body. An entry with no `role` after it is an inset. An entry with `"role": "brightness"` is a brightness layer. An entry with `"role": "alpha"` is the mask in the alpha of the tiles. `dimensions` is the size of the files in pixels. `full_width` is the width that a map of the whole body has at the pixel size of the layer: for an equirectangular layer it is the width of the files, and for a polar stereographic image it follows from the pixel size at the pole.
+- `layers` — the source files. The first one covers the whole body. An entry with no `role` after it is an inset. An entry with `"role": "brightness"` is a brightness layer. An entry with `"role": "alpha"` is the mask in the alpha of the tiles; on a map whose frames each have their own mask, its `files` are the masks in frame order. `dimensions` is the size of the files in pixels. `full_width` is the width that a map of the whole body has at the pixel size of the layer: for an equirectangular layer it is the width of the files, and for a polar stereographic image it follows from the pixel size at the pole.
 - `levels` — the tiles of the map. `cap_levels` — the tiles of the two caps together, from level 1.
 - `frames` — maps with frames only: the number of frames, which divide the year into equal parts from January. `levels` and `cap_levels` count the tiles of all frames.
 - `alpha` — the layer that the alpha of the tiles holds: `specular`. Absent when the tiles have no alpha.
@@ -244,7 +246,7 @@ The `tiles` block has its own credit fields because a pyramid can come from a di
 No field is necessary to get a pyramid. These fields change how it is built:
 
 - `tiles: only` — the entry is the source of the pyramid of its body, in place of the entry that the tiers come from. It makes no tiers.
-- `tiles: external` — the pyramid of the bundle has a builder of its own, and ingest keeps it as it is. Earth's colour pyramid is built by `build_earth`, whose `--install` puts a finished build in place. It also writes level 4 of each frame of the pyramid as one image, 32768 × 16384 px with the `ocean` colour for the tiles that do not exist, which is the `file` of the entry: the tiers and the tiles show the same map.
+- `tiles: external` — the pyramid of the bundle has a builder of its own, and ingest keeps it as it is. Earth's colour pyramid is built by `build_earth`, whose `--install` puts a finished build in place. It also writes level 4 of each frame of the pyramid as one image, 32768 × 16384 px with the `ocean` colour for the tiles that do not exist, which is the `file` of the entry: the tiers and the tiles show the same map. Earth's specular entry has it too: its quarterly masks go in the alpha of those tiles.
 - `tiles_max_level` — limit on the finest level.
 - `tiles_alpha` — specular entries only: the file of the mask that goes in the alpha of the colour tiles of the body, in place of a pyramid of its own. See *Alpha*.
 - `tiles_ocean` — colour maps only: the colour `[r, g, b]` that makes the pyramid sparse. See *Sparse pyramids*. Each layer of the pyramid must then give RGBA: A is the part of the pixel that has data, and RGB is the colour of that part.

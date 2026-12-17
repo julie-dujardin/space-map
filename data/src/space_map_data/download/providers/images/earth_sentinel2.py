@@ -201,6 +201,30 @@ def write_tile(path: Path, bands: list[np.ndarray], tags: Mapping[int, Any]) -> 
     partial.replace(path)
 
 
+def cdse_s3(user_agent: str | None = None):
+    """An S3 client of the Copernicus Data Space, from the key pair in the
+    environment. ``user_agent`` is added to boto's own."""
+    access = os.environ.get("CDSE_S3_ACCESS_KEY")
+    secret = os.environ.get("CDSE_S3_SECRET_KEY")
+    if not access or not secret:
+        raise DownloadError(
+            "CDSE_S3_ACCESS_KEY/CDSE_S3_SECRET_KEY not set — cannot "
+            "read the Copernicus Data Space"
+        )
+    return boto3.session.Session().client(
+        "s3",
+        endpoint_url=S3_ENDPOINT,
+        aws_access_key_id=access,
+        aws_secret_access_key=secret,
+        region_name="default",
+        # Rides out throttling and dropped connections over a run of hours.
+        config=Config(
+            retries={"max_attempts": 10, "mode": "adaptive"},
+            user_agent_extra=user_agent,
+        ),
+    )
+
+
 class EarthSentinel2Downloader(Downloader):
     """Fetch the 40 m red, green and blue of every land tile of four quarters."""
 
@@ -215,22 +239,7 @@ class EarthSentinel2Downloader(Downloader):
     def _s3(self):
         """A client per thread: boto3 sessions are not thread-safe."""
         if not hasattr(self._local, "s3"):
-            access = os.environ.get("CDSE_S3_ACCESS_KEY")
-            secret = os.environ.get("CDSE_S3_SECRET_KEY")
-            if not access or not secret:
-                raise DownloadError(
-                    "CDSE_S3_ACCESS_KEY/CDSE_S3_SECRET_KEY not set — cannot "
-                    "read the Copernicus Data Space"
-                )
-            self._local.s3 = boto3.session.Session().client(
-                "s3",
-                endpoint_url=S3_ENDPOINT,
-                aws_access_key_id=access,
-                aws_secret_access_key=secret,
-                region_name="default",
-                # Rides out throttling and dropped connections over a run of hours.
-                config=Config(retries={"max_attempts": 10, "mode": "adaptive"}),
-            )
+            self._local.s3 = cdse_s3()
         return self._local.s3
 
     def tiles(self, day: str) -> list[MosaicTile]:

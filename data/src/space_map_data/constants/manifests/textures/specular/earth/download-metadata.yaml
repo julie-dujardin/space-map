@@ -1,16 +1,16 @@
-# The water mask that the earth_water downloader renders from OpenStreetMap
-# coastlines and JRC Global Surface Water. It is built here, not
-# fetched, so its credit is in this file. `file` gives the tiers. The full mask
-# in `tiles_alpha` is the alpha of Earth's colour tiles, so it has no pyramid
-# of its own.
+# The water masks that the earth_water downloader renders from OpenStreetMap
+# coastlines and the Copernicus Water Bodies. They are built here, not
+# fetched, so their credit is in this file. `file` gives the tiers: the mean of
+# the quarterly masks. Each quarter's full mask is the alpha of that frame of
+# Earth's colour tiles, which build_earth builds: hence `tiles: external`.
 bodies:
 - body: naif-399
   body_name: earth
   source: https://osmdata.openstreetmap.de/data/water-polygons.html
-  organisation: OpenStreetMap contributors, EC JRC/Google
-  license: ODbL 1.0 (coastlines), free use with citation (surface water)
-  attribution: "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water from the Global Surface Water dataset (EC JRC/Google): Pekel, Cottam, Gorelick & Belward, High-resolution mapping of global surface water and its long-term changes, Nature 540, 418–422 (2016)."
-  description: "Water mask built from OpenStreetMap coastlines and JRC Global Surface Water (water in at least half of the Landsat looks, 1984–2021) — bright over water, matte over land, with partial values where water covers part of a texel."
+  organisation: OpenStreetMap contributors, Copernicus Land Monitoring Service
+  license: ODbL 1.0 (coastlines), Copernicus data policy, free and open (inland water)
+  attribution: "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743)."
+  description: "Water mask built from OpenStreetMap coastlines and the Copernicus Water Bodies (water seen by Sentinel-2 in any month of each quarter, October 2025 to September 2026), averaged over the four quarters — bright over water, matte over land, with partial values where water covers part of a texel or part of the year."
   file: water-mask.png
-  tiles_alpha: water-mask.tif
+  tiles: external
   type: cylindrical_specular

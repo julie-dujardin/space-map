@@ -77,6 +77,51 @@ def test_quarters_build_in_parallel_processes(tmp_path, fake, monkeypatch):
     build_earth.build(tmp_path, _LEVEL, _METADATA)
 
 
+def test_each_frame_has_its_water_mask_as_alpha(tmp_path, fake):
+    build_earth.build(tmp_path, _LEVEL, _METADATA)
+
+    (alpha,) = [layer for layer in _descriptor(tmp_path)["layers"] if layer.get("role")]
+    assert alpha["role"] == "alpha"
+    assert alpha["files"] == [
+        "water-mask-2026-Q1.tif",
+        "water-mask-2026-Q2.tif",
+        "water-mask-2026-Q3.tif",
+        "water-mask-2025-Q4.tif",
+    ]
+    assert "Copernicus Land Monitoring Service" in _descriptor(tmp_path)["attribution"]
+
+
+def test_the_water_mask_waits_for_every_quarter(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_earth, "SOURCES_TEXTURES_DIR", tmp_path)
+    monkeypatch.setattr(build_earth, "_SPECULAR", tmp_path / "specular" / "earth")
+    for source in (
+        "sentinel2-mosaics",
+        "etopo-2022",
+        "lima-ring",
+        "moa-pole",
+        "sea-ice",
+    ):
+        folder = tmp_path / "surfaces" / source
+        folder.mkdir(parents=True)
+        (folder / "metadata.json").write_text('{"complete": true}')
+    specular = tmp_path / "specular" / "earth"
+    specular.mkdir(parents=True)
+    masks = {quarter: {"file": "", "sha256": ""} for quarter in build_earth.QUARTERS}
+    (specular / "metadata.json").write_text(
+        json.dumps({"complete": True, "masks": masks})
+    )
+    for quarter in build_earth.QUARTERS[1:]:
+        build_earth._water_mask(quarter).touch()
+
+    assert build_earth.prerequisites()[1] == ["water-mask"]
+
+    build_earth._water_mask(build_earth.QUARTERS[0]).touch()
+
+    ready, pending = build_earth.prerequisites()
+    assert not pending
+    assert ready["water-mask"]["masks"] == masks
+
+
 def test_the_last_run_to_complete_a_frame_finishes_the_build(tmp_path, fake):
     build_earth.build(tmp_path, _LEVEL, _METADATA, quarters=[0, 2])
 

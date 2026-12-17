@@ -1,35 +1,35 @@
-"""Render an equirectangular water mask from coastlines and surface water.
+"""Render Earth's quarterly water masks from coastlines and monthly water bodies.
 
-The output is a grey cylindrical map with land at 0 and water at 255. It is
-written twice: in full as a tiled TIFF for the tile pyramid, where it becomes
-the alpha of the colour tiles, and reduced as a PNG for the whole-globe tiers.
+Each mask is a grey equirectangular map with land at 0 and water at 255, on
+the grid of the Water Bodies: 1/1200° (92 m at the equator). It is the alpha
+of the colour tiles of one quarter, so it is written in full as a tiled TIFF.
+The whole-globe tiers have one static mask, a PNG.
 
 Two layers stack. Each one only adds water:
 
 * OSM coastline water polygons: every ocean, sea and tidal water body, also
   shallow banks (the Bahamas, the Florida shelf) that a bathymetry threshold
-  reads as land.
-* JRC Global Surface Water (Pekel et al. 2016): where Landsat saw water in at
-  least half of its looks, 1984–2024, at 30 m. Lakes, reservoirs, rivers and
-  braided channels as they look from orbit, and the estuaries and deltas that
-  the OSM coastline closes off at the mouth (the Amazon and Pará, the Orinoco,
-  the Mekong). Spread over 1984–2024, it spans the 2004 Blue Marble colour
-  map and comes close to the 2025–26 Sentinel-2 mosaics.
+  reads as land. Area-averaged: drawn supersampled and box-averaged down, so
+  a texel at the coast holds the fraction of its area under water.
+* Copernicus Water Bodies (Sentinel-2, monthly): water where any month of the
+  quarter saw it, so one clear look in three months is enough. Lakes,
+  reservoirs, rivers and wetlands as they were that season: a drained
+  reservoir is land, a flooded delta water. The product leaves the sea out
+  (a GSHHS mask), which the polygons give.
 
-Both are area-averaged to the output grid, so a texel holds the fraction of
-its area under water: the polygons drawn supersampled and box-averaged down,
-the 30 m pixels weighed by their share of each texel. The two meet as the
-larger fraction of each texel.
+The tier mask is the mean of the four quarterly masks, reduced: the share of
+the year that a texel is under water.
 
 The supersampled globe does not fit in memory, so it is drawn in bands of
-rows. Each band draws only the polygons whose bounding box reaches it.
+rows. Each band draws only the polygons whose bounding box reaches it. The
+sea is drawn once, to a temporary TIFF that each quarter reads back.
 """
 
 import itertools
 import logging
 import math
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,121 +42,127 @@ log = logging.getLogger(__name__)
 
 Image.MAX_IMAGE_PIXELS = None
 
-# The grid of the Blue Marble 500 m maps, so a mask texel is a colour texel.
-OUT_WIDTH = 86400
-OUT_HEIGHT = 43200
-# 17 coverage levels per output texel.
-SUPERSAMPLE = 4
-# Output rows per band, and the side of a TIFF tile. A band's canvas is
-# 86400·480·4² bytes, 663 MB.
+# 5 coverage levels per texel: at 92 m, enough for a smooth coast.
+SUPERSAMPLE = 2
+# Output rows per band, and the side of a TIFF tile. It divides the rows
+# north of the Water Bodies (80°N), so a band never straddles their edge
+# on the 1/1200° grid.
 BAND_ROWS = 480
-# The tier PNG is this many times narrower than the full mask.
-TIER_REDUCTION = 4
+# The tier PNG is this many times narrower than the masks: 21600 px.
+TIER_REDUCTION = 20
 
 # Records whose boxes are read at a time.
 _BOX_CHUNK = 1 << 18
 
-# Global Surface Water occurrence tiles: 10° squares named by their north-west
-# corner, from 80°N to 60°S. Occurrence is the percent of valid looks that saw
-# water; 255 is no data (open ocean, outside the Landsat footprint).
-SURFACE_WATER_TILE_DEG = 10
-SURFACE_WATER_NORTH = 80
-SURFACE_WATER_SOUTH = -60
-SURFACE_WATER_MIN_OCCURRENCE = 50
-# Source rows reduced at a time, to bound the strip's copies.
-_SURFACE_WATER_CHUNK_ROWS = 600
+# The Water Bodies value for water. Land, sea, cloud and no data are 251 or
+# 255, and the sea 0.
+_WATER = 70
+# GeoTIFF tags: pixel size and tie point, in degrees.
+_PIXEL_SCALE, _TIEPOINT = 33550, 33922
 
 
 # A polygon ring, as pyshp gives it.
 Ring = shapefile.PointsT
 
 
-def surface_water_tiles() -> list[tuple[int, int]]:
-    """West and north edge of every Global Surface Water tile, in degrees."""
-    step = SURFACE_WATER_TILE_DEG
-    return [
-        (west, north)
-        for north in range(SURFACE_WATER_NORTH, SURFACE_WATER_SOUTH, -step)
-        for west in range(-180, 180, step)
-    ]
+class _TiledRows:
+    """A tiled one-band TIFF read in bands of rows, top to bottom. Only the
+    tile rows under the latest band stay decoded, as ``keep`` stores them."""
 
+    def __init__(
+        self,
+        path: Path,
+        keep: Callable[[np.ndarray], np.ndarray] = lambda tile: tile,
+    ) -> None:
+        self._tif = tifffile.TiffFile(path)
+        page = self._tif.pages.first
+        if not page.is_tiled:
+            raise ValueError(f"{path.name}: not tiled")
+        self.tags = page.tags
+        self.height, self.width = page.shape[:2]
+        self._page = page
+        self._tile_rows, self.tile_columns = page.chunks[:2]
+        self._across = page.chunked[1]
+        self._keep = keep
+        self._kept: dict[int, np.ndarray] = {}
 
-def surface_water_tile_name(west: int, north: int) -> str:
-    """The occurrence file of the tile at ``west``, ``north``, as the JRC names it."""
-    lon = f"{abs(west)}{'W' if west < 0 else 'E'}"
-    lat = f"{abs(north)}{'S' if north < 0 else 'N'}"
-    return f"occurrence_{lon}_{lat}_v1_5_2024.tif"
+    def __del__(self) -> None:
+        self._tif.close()
 
-
-def _occurrence_fraction(occurrence: np.ndarray, out: int) -> np.ndarray:
-    """Fraction of each texel of an ``out``² grid where water is seen often
-    enough, from a square occurrence tile, as 0–255. A pixel split by a texel
-    edge counts for its share on each side."""
-    src = occurrence.shape[0]
-    step = math.gcd(src, out)
-    up, down = out // step, src // step
-    chunk = down * max(1, _SURFACE_WATER_CHUNK_ROWS // down)
-    parts = []
-    for top in range(0, src, chunk):
-        strip = occurrence[top : top + chunk]
-        water = (strip >= SURFACE_WATER_MIN_OCCURRENCE) & (strip <= 100)
-        columns = (
-            np.repeat(water, up, axis=1)
-            .reshape(water.shape[0], out, down)
-            .sum(axis=2, dtype=np.uint32)
+    def rows(self, top: int, bottom: int) -> np.ndarray:
+        """Rows ``top`` to ``bottom``, as kept."""
+        size = self._tile_rows
+        first, last = top // size, (bottom - 1) // size
+        for row in [row for row in self._kept if row < first]:
+            del self._kept[row]
+        return np.concatenate(
+            [
+                self._row(row)[max(top - row * size, 0) : bottom - row * size]
+                for row in range(first, last + 1)
+            ]
         )
-        parts.append(np.repeat(columns, up, axis=0).reshape(-1, down, out).sum(axis=1))
-    block = down * down
-    return ((np.concatenate(parts) * 255 + block // 2) // block).astype(np.uint8)
 
-
-class _SurfaceWater:
-    """The Global Surface Water fraction on the output grid, by rows.
-
-    A row of tiles is reduced once, when a band first reaches it; bands come
-    in order, so only the latest row is kept.
-    """
-
-    def __init__(self, directory: Path, width: int, height: int) -> None:
-        tiles_x = 360 // SURFACE_WATER_TILE_DEG
-        self.texels = width // tiles_x
-        if width % tiles_x or width != 2 * height:
-            raise ValueError(f"{width}×{height} does not cut into whole tiles")
-        self.directory = directory
-        self.width = width
-        self._row: int | None = None
-        self._pixels = np.zeros((self.texels, width), np.uint8)
-
-    def rows(self, top: int, count: int) -> np.ndarray:
-        """Output rows ``top`` to ``top + count``."""
-        out = np.zeros((count, self.width), np.uint8)
-        t = self.texels
-        for row in range(top // t, (top + count - 1) // t + 1):
-            north = 90 - row * SURFACE_WATER_TILE_DEG
-            if not SURFACE_WATER_SOUTH < north <= SURFACE_WATER_NORTH:
-                continue
-            pixels = self._tile_row(row, north)
-            start, end = max(top, row * t), min(top + count, (row + 1) * t)
-            out[start - top : end - top] = pixels[start - row * t : end - row * t]
-        return out
-
-    def _tile_row(self, row: int, north: int) -> np.ndarray:
-        if self._row != row:
-            started = time.monotonic()
-            t = self.texels
-            for i, west in enumerate(range(-180, 180, SURFACE_WATER_TILE_DEG)):
-                path = self.directory / surface_water_tile_name(west, north)
-                # Not bound to a name, so a 1.6 GB tile is freed before the next loads.
-                self._pixels[:, i * t : (i + 1) * t] = _occurrence_fraction(
-                    tifffile.imread(path), t
+    def _row(self, row: int) -> np.ndarray:
+        if row not in self._kept:
+            parts = []
+            fh = self._tif.filehandle
+            for column in range(self._across):
+                index = row * self._across + column
+                count = self._page.databytecounts[index]
+                if count:
+                    fh.seek(self._page.dataoffsets[index])
+                    decoded = self._page.decode(fh.read(count), index)[0]
+                    assert decoded is not None
+                    tile = decoded.reshape(decoded.shape[1], decoded.shape[2])
+                else:
+                    # A tile the writer left out holds nothing.
+                    tile = np.zeros(
+                        (self._tile_rows, self.tile_columns), self._page.dtype
+                    )
+                parts.append(
+                    self._keep(
+                        tile[
+                            : self.height - row * self._tile_rows,
+                            : self.width - column * self.tile_columns,
+                        ]
+                    )
                 )
-            self._row = row
-            log.info(
-                "surface water: tiles at %d°N reduced, %.0f s",
-                north,
-                time.monotonic() - started,
+            self._kept[row] = np.concatenate(parts, axis=1)
+        return self._kept[row]
+
+
+def _water_bits(tile: np.ndarray) -> np.ndarray:
+    return np.packbits(tile == _WATER, axis=1)
+
+
+class _WaterBodies:
+    """Where one month of Water Bodies saw water, as bits packed along rows,
+    by rows of a global grid at its own pixel size."""
+
+    def __init__(self, path: Path) -> None:
+        self._rows = _TiledRows(path, _water_bits)
+        scale = self._rows.tags[_PIXEL_SCALE].value
+        tiepoint = self._rows.tags[_TIEPOINT].value
+        self.width = round(360 / scale[0])
+        if (
+            tiepoint[3] != -180
+            or not math.isclose(scale[0], scale[1])
+            or self._rows.width != self.width
+            or self.width % 8
+            or self._rows.tile_columns % 8
+        ):
+            raise ValueError(f"{path.name}: not a global grid of whole bytes")
+        self.top = round((90 - tiepoint[4]) / scale[1])
+
+    def bits(self, top: int, bottom: int) -> np.ndarray:
+        out = np.zeros((bottom - top, self.width // 8), np.uint8)
+        start = max(top, self.top)
+        end = min(bottom, self.top + self._rows.height)
+        if start < end:
+            out[start - top : end - top] = self._rows.rows(
+                start - self.top, end - self.top
             )
-        return self._pixels
+        return out
 
 
 @dataclass(frozen=True)
@@ -264,20 +270,22 @@ def _draw_polygons(
 def _reduce(pixels: np.ndarray, factor: int) -> np.ndarray:
     """Mean of each ``factor``² block, rounded."""
     rows, columns = pixels.shape[0] // factor, pixels.shape[1] // factor
-    blocks = pixels.reshape(rows, factor, columns, factor)
-    total = blocks.sum(axis=(1, 3), dtype=np.uint32)
+    # Strided adds: numpy's sum over a short axis is several times slower.
+    across = np.zeros((rows * factor, columns), np.uint16)
+    for dx in range(factor):
+        across += pixels[: rows * factor, dx : columns * factor : factor]
+    total = np.zeros((rows, columns), np.uint32)
+    for dy in range(factor):
+        total += across[dy::factor]
     block = factor * factor
     return ((total + block // 2) // block).astype(np.uint8)
 
 
-def _bands(
-    ocean: _Features,
-    surface_water: _SurfaceWater,
-    width: int,
-    height: int,
-    band_rows: int,
+def _sea_bands(
+    ocean: Path, width: int, height: int, band_rows: int
 ) -> Iterator[np.ndarray]:
-    """The mask, one band of output rows at a time."""
+    """The coastline polygons, one band of output rows at a time."""
+    polygons = _polygons(ocean, height, band_rows)
     canvas_width = width * SUPERSAMPLE
     count = -(-height // band_rows)
     started = time.monotonic()
@@ -287,68 +295,107 @@ def _bands(
             canvas_width, height * SUPERSAMPLE, band * band_rows * SUPERSAMPLE
         )
         image = Image.new("L", (canvas_width, rows * SUPERSAMPLE), 0)
-        draw = ImageDraw.Draw(image)
-        _draw_polygons(draw, canvas, ocean, ocean.in_band(band))
-        yield np.maximum(
-            _reduce(np.asarray(image), SUPERSAMPLE),
-            surface_water.rows(band * band_rows, rows),
-        )
-        if (band + 1) % 10 == 0 or band + 1 == count:
+        _draw_polygons(ImageDraw.Draw(image), canvas, polygons, polygons.in_band(band))
+        # Before the yield: the writer stops pulling after the last tile.
+        if (band + 1) % 50 == 0 or band + 1 == count:
             log.info(
-                "water mask: band %d of %d, %.0f s",
+                "sea: band %d of %d, %.0f s",
                 band + 1,
                 count,
                 time.monotonic() - started,
             )
+        yield _reduce(np.asarray(image), SUPERSAMPLE)
 
 
-def render_water_mask(
-    *,
-    ocean: Path,
-    surface_water: Path,
-    tiles_path: Path,
-    tier_path: Path,
-    width: int = OUT_WIDTH,
-    height: int = OUT_HEIGHT,
-    band_rows: int = BAND_ROWS,
+def _write_tiff(
+    path: Path, bands: Iterator[np.ndarray], width: int, height: int, tile: int
 ) -> None:
-    """Rasterise the coastline polygons in ``ocean`` and the surface-water
-    tiles in ``surface_water`` into the full mask and the tier mask."""
-    log.info(
-        "Rasterising water mask at %d×%d, %d× supersampled", width, height, SUPERSAMPLE
-    )
-    polygons = _polygons(ocean, height, band_rows)
-    water = _SurfaceWater(surface_water, width, height)
-    tier = np.empty((height // TIER_REDUCTION, width // TIER_REDUCTION), np.uint8)
+    """Write bands of ``tile`` rows as a tiled TIFF, named once whole so a
+    stopped run leaves no cut-off file."""
 
     def tiles() -> Iterator[np.ndarray]:
-        for band, rows in enumerate(_bands(polygons, water, width, height, band_rows)):
-            top = band * band_rows // TIER_REDUCTION
-            tier[top : top + rows.shape[0] // TIER_REDUCTION] = _reduce(
-                rows, TIER_REDUCTION
-            )
-            padded = np.zeros((band_rows, width), np.uint8)
+        for rows in bands:
+            padded = np.zeros((tile, width), np.uint8)
             padded[: rows.shape[0]] = rows
-            for x in range(0, width, band_rows):
-                tile = np.zeros((band_rows, band_rows), np.uint8)
-                part = padded[:, x : x + band_rows]
-                tile[:, : part.shape[1]] = part
-                yield tile
+            for x in range(0, width, tile):
+                out = np.zeros((tile, tile), np.uint8)
+                part = padded[:, x : x + tile]
+                out[:, : part.shape[1]] = part
+                yield out
 
-    tiles_path.parent.mkdir(parents=True, exist_ok=True)
-    # Each file is named once whole, so a stopped run leaves no cut-off file.
-    partial = tiles_path.with_name(f".{tiles_path.name}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f".{path.name}")
     tifffile.imwrite(
         partial,
         data=tiles(),
         shape=(height, width),
         dtype=np.uint8,
-        tile=(band_rows, band_rows),
+        tile=(tile, tile),
         compression="zlib",
         photometric="minisblack",
     )
-    partial.replace(tiles_path)
+    partial.replace(path)
+
+
+def render_water_masks(
+    *,
+    ocean: Path,
+    months: Mapping[str, Sequence[Path]],
+    masks: Mapping[str, Path],
+    tier_path: Path,
+    band_rows: int = BAND_ROWS,
+    tier_reduction: int = TIER_REDUCTION,
+) -> None:
+    """Rasterise the coastline polygons in ``ocean`` with the Water Bodies
+    of each quarter's ``months`` into the quarter's file in ``masks``, and
+    their mean into the tier mask."""
+    widths = {_WaterBodies(path).width for paths in months.values() for path in paths}
+    if len(widths) != 1:
+        raise ValueError(f"Water Bodies on different grids: {sorted(widths)}")
+    width = widths.pop()
+    height = width // 2
+    log.info(
+        "Rasterising %d water masks at %d×%d, the coastlines %d× supersampled",
+        len(masks),
+        width,
+        height,
+        SUPERSAMPLE,
+    )
+    sea_path = tier_path.with_name(".water-sea.tif")
+    _write_tiff(
+        sea_path, _sea_bands(ocean, width, height, band_rows), width, height, band_rows
+    )
+    tier = np.zeros((height // tier_reduction, width // tier_reduction), np.uint32)
+
+    def bands(quarter: str) -> Iterator[np.ndarray]:
+        sea = _TiledRows(sea_path)
+        water = [_WaterBodies(path) for path in months[quarter]]
+        for top in range(0, height, band_rows):
+            bottom = min(top + band_rows, height)
+            seen = water[0].bits(top, bottom)
+            for month in water[1:]:
+                seen |= month.bits(top, bottom)
+            rows = np.maximum(
+                sea.rows(top, bottom), np.unpackbits(seen, axis=1, count=width) * 255
+            )
+            tier[top // tier_reduction : bottom // tier_reduction] += _reduce(
+                rows, tier_reduction
+            )
+            yield rows
+
+    try:
+        for quarter, path in masks.items():
+            started = time.monotonic()
+            _write_tiff(path, bands(quarter), width, height, band_rows)
+            log.info("%s: water mask in %.0f s", quarter, time.monotonic() - started)
+    finally:
+        sea_path.unlink(missing_ok=True)
+
     partial = tier_path.with_name(f".{tier_path.name}")
-    Image.fromarray(tier).save(partial)
+    Image.fromarray(((tier + len(masks) // 2) // len(masks)).astype(np.uint8)).save(
+        partial, format="PNG"
+    )
     partial.replace(tier_path)
-    log.info("Wrote %s (%d×%d) and %s", tiles_path.name, width, height, tier_path.name)
+    log.info(
+        "Wrote %d water masks (%d×%d) and %s", len(masks), width, height, tier_path.name
+    )

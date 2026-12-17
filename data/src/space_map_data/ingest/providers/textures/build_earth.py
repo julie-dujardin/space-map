@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
-from space_map_data.download.providers.images.earth_water import SURFACE_WATER_URL
+from space_map_data.download.providers.images.earth_water import QUARTER_MASK_FILE
 from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.utils.paths import CACHE_DIR, SOURCES_TEXTURES_DIR
 
@@ -33,11 +33,15 @@ _BLOCK_WORKERS = 2
 # Quarters built at once, one process each: a process's block workers share
 # one GIL.
 _QUARTER_WORKERS = 2
+_SPECULAR = SOURCES_TEXTURES_DIR / "specular" / "earth"
+
+
+def _water_mask(quarter: str) -> Path:
+    return _SPECULAR / QUARTER_MASK_FILE.format(quarter=quarter)
 
 
 def prerequisites() -> tuple[dict, list[str]]:
     surfaces = SOURCES_TEXTURES_DIR / "surfaces"
-    specular = SOURCES_TEXTURES_DIR / "specular" / "earth"
     markers = {
         source: surfaces / source / "metadata.json"
         for source in (
@@ -48,7 +52,7 @@ def prerequisites() -> tuple[dict, list[str]]:
             "sea-ice",
         )
     }
-    markers["water-mask"] = specular / "metadata.json"
+    markers["water-mask"] = _SPECULAR / "metadata.json"
     ready = {}
     pending = []
     for source, path in markers.items():
@@ -63,8 +67,8 @@ def prerequisites() -> tuple[dict, list[str]]:
         if not metadata.get("complete") or (
             source == "water-mask"
             and (
-                metadata.get("surface_water_source") != SURFACE_WATER_URL
-                or not (specular / "water-mask.tif").is_file()
+                metadata.get("masks", {}).keys() != set(QUARTERS)
+                or not all(_water_mask(quarter).is_file() for quarter in QUARTERS)
             )
         ):
             pending.append(source)
@@ -84,6 +88,8 @@ def _water_alpha(land: LandMask) -> tiles.Layer:
 
 
 def _describe_sources(info: dict, alpha: tiles.Layer, source: str) -> dict:
+    """``info`` with the layers: the mosaics, and one water mask per frame,
+    in frame order, of the size of ``alpha``."""
     return {
         **info,
         "layers": [
@@ -95,7 +101,7 @@ def _describe_sources(info: dict, alpha: tiles.Layer, source: str) -> dict:
                 "lat_range": [-80, 84],
             },
             {
-                "file": "water-mask.tif",
+                "files": [_water_mask(quarter).name for quarter in QUARTERS],
                 "source": source,
                 "dimensions": alpha.dimensions,
                 "full_width": alpha.width,
@@ -166,9 +172,9 @@ def _build_frame(
         )
         for quarter in QUARTERS
     )
-    land = LandMask(SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif")
-    alpha = _water_alpha(land)
     quarter = QUARTERS[index]
+    land = LandMask(_water_mask(quarter))
+    alpha = _water_alpha(land)
     source = QuarterlyEarth(
         tuple(indexes[(index + offset) % 4] for offset in (0, -1, 1, 2)),
         Bathymetry(surfaces / "etopo-2022", cache / "etopo-ocean-masks.npy"),
@@ -293,7 +299,6 @@ def _finish(
     for frame in frames:
         combined.add(tiles.PyramidStats(**frame["map"]))
         polar.add(tiles.PyramidStats(**frame["caps"]))
-    specular = SOURCES_TEXTURES_DIR / "specular" / "earth" / "water-mask.tif"
     info = {
         "id": "naif-399",
         "source": "https://dataspace.copernicus.eu/",
@@ -302,8 +307,9 @@ def _finish(
             "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 "
             "quarterly mosaics); NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic "
             "of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and "
-            "Heygster 2008); © OpenStreetMap contributors (ODbL) and JRC Global "
-            "Surface Water."
+            "Heygster 2008); © OpenStreetMap contributors (ODbL); contains "
+            "modified Copernicus Land Monitoring Service information 2025–2026 "
+            "(Water Bodies)."
         ),
         "type": "cylindrical_monthly",
         "version": version,
@@ -318,7 +324,9 @@ def _finish(
     _write_descriptor(
         output / "metadata.json",
         _describe_sources(
-            info, _water_alpha(LandMask(specular)), metadata["water-mask"]["source_url"]
+            info,
+            _water_alpha(LandMask(_water_mask(QUARTERS[0]))),
+            metadata["water-mask"]["source_url"],
         ),
     )
     for index in range(len(QUARTERS)):

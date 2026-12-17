@@ -1,33 +1,36 @@
-"""Build Earth's water mask from OpenStreetMap coastlines and JRC Global
-Surface Water.
+"""Build Earth's water masks, one per quarter of the colour map, from
+OpenStreetMap coastlines and the Copernicus Water Bodies.
 
-The mask feeds the ``cylindrical_specular`` texture entry. The renderer uses
-it as a roughness map. A bathymetry threshold has no inland water and reads
-shallow banks (the Bahamas, the Florida shelf, the Persian Gulf) as land.
+The masks are the alpha of the quarterly colour tiles, which the renderer
+reads as specular. The OSM water polygons give the sea and the coastline. The
+Copernicus Land Monitoring Service Water Bodies (global, 100 m, monthly, from
+Sentinel-2) give inland water: a frame's mask has water where any month of
+its quarter saw it. That product masks the sea out, so the two do not overlap.
 
-The coastline archive and the 504 surface-water tiles are pulled and
-rasterised locally (see ``water_mask``). Global Surface Water v1.5 is a frozen
-release, so only the OSM extract expires.
+Licensing: OSM water polygons are ODbL. The Water Bodies are free and open,
+credited as "Contains modified Copernicus Land Monitoring Service
+information". Both are attributed through the manifest at
+``constants/manifests/textures/specular/earth/``.
 
-Licensing: OSM water polygons are ODbL, Global Surface Water free of
-restriction with a citation of Pekel et al. 2016. Both are attributed through
-the manifest at ``constants/manifests/textures/specular/earth/``, beside
-Titan's.
+Credentials: the CDSE S3 key pair, as for ``earth_sentinel2``.
 
 On-disk layout::
 
     sources/textures/specular/earth/vectors/water-polygons-split-4326/…
-    sources/textures/specular/earth/surface-water/*.tif   occurrence tiles
-    sources/textures/specular/earth/water-mask.tif        full mask, for the tiles
-    sources/textures/specular/earth/water-mask.png        reduced mask, for the tiers
+    sources/textures/specular/earth/clms-water/<YYYY-MM>/c_gls_WB100-WB_….tiff
+    sources/textures/specular/earth/water-mask-<quarter>.tif   a frame's mask, for the tiles
+    sources/textures/specular/earth/water-mask.png             the year's mask, for the tiers
     sources/textures/specular/earth/metadata.json
 """
 
+import hashlib
 import json
 import logging
 import os
+import time
 import zipfile
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 
@@ -35,16 +38,13 @@ from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
-from .water_mask import (
-    render_water_mask,
-    surface_water_tile_name,
-    surface_water_tiles,
-)
+from .earth_sentinel2 import BUCKET, QUARTERS, cdse_s3
+from .water_mask import render_water_masks
 
 logger = logging.getLogger(__name__)
 
 MASK_FILE = "water-mask.png"
-TILES_MASK_FILE = "water-mask.tif"
+QUARTER_MASK_FILE = "water-mask-{quarter}.tif"
 ARCHIVE_TIMEOUT_S = 900.0
 
 COASTLINE_KEY = "water-polygons-split-4326"
@@ -56,20 +56,41 @@ COASTLINE_LAYER = "water-polygons-split-4326/water_polygons.shp"
 COASTLINE_PAGE = "https://osmdata.openstreetmap.de/data/water-polygons.html"
 MIN_ARCHIVE_BYTES = 10 * 1024 * 1024
 
-SURFACE_WATER_URL = (
-    "https://s3.waw4-1.cloudferro.com/swift/v1/global-surface-water/"
-    "download2024/Aggregated/VER1-5/occurrence/"
-)
-SURFACE_WATER_PAGE = "https://global-surface-water.appspot.com/download"
-# The smallest tiles, open ocean only, are about 11 MB.
-MIN_TILE_BYTES = 1024 * 1024
+WATER_BODIES_KEY = "clms-water-bodies-100m-monthly"
+WATER_BODIES_PAGE = "https://doi.org/10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743"
+WATER_BODIES_PREFIX = "CLMS/bio-geophysical/water_bodies/wb_global_100m_monthly_v1/"
+# One connection at this rate: CDSE allows few, and the files are not urgent.
+WATER_BODIES_BYTES_PER_S = 5 << 20
+
+
+def quarter_months(quarter: str) -> list[str]:
+    """``2026-Q1`` → ``["2026-01", "2026-02", "2026-03"]``."""
+    year, number = quarter.split("-Q")
+    first = 3 * int(number) - 2
+    return [f"{year}-{month:02d}" for month in range(first, first + 3)]
+
+
+def water_bodies_key(month: str) -> str:
+    """The S3 key of the Water Bodies layer of ``YYYY-MM``."""
+    stamp = month.replace("-", "") + "010000"
+    product = f"c_gls_WB100_{stamp}_GLOBE_S2_V1.0.1"
+    return (
+        f"{WATER_BODIES_PREFIX}{month.replace('-', '/')}/01/{product}_cog/"
+        f"c_gls_WB100-WB_{stamp}_GLOBE_S2_V1.0.1.tiff"
+    )
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 class EarthWaterDownloader(Downloader):
-    """Fetch the coastlines and surface-water tiles and rasterise Earth's water mask."""
+    """Fetch the coastlines and the monthly Water Bodies, and rasterise
+    Earth's quarterly water masks."""
 
     name = PROVIDERS.EARTH_WATER
-    # A rebuild of the mask takes about an hour, so it runs once a year.
+    # The OSM extract changes; a rebuild of the masks takes hours.
     max_age = timedelta(days=365)
 
     def __init__(self, client: httpx.Client) -> None:
@@ -81,17 +102,17 @@ class EarthWaterDownloader(Downloader):
         self.out_dir = SOURCES_TEXTURES_DIR / "specular" / "earth"
         self.vectors_dir = self.out_dir / "vectors"
         self.coastlines = self.vectors_dir / COASTLINE_LAYER
-        self.surface_water_dir = self.out_dir / "surface-water"
+        self.water_bodies_dir = self.out_dir / "clms-water"
         self.out_dir.mkdir(parents=True, exist_ok=True)
 
     def is_complete(self, limit: int | None) -> bool:
         if not super().is_complete(limit):
             return False
-        metadata = json.loads(self.metadata_file.read_text())
+        masks = json.loads(self.metadata_file.read_text()).get("masks", {})
         return (
-            metadata.get("surface_water_source") == SURFACE_WATER_URL
+            masks.keys() == QUARTERS.keys()
+            and all((self.out_dir / mask["file"]).is_file() for mask in masks.values())
             and (self.out_dir / MASK_FILE).is_file()
-            and (self.out_dir / TILES_MASK_FILE).is_file()
         )
 
     def _fetch_coastlines(self) -> None:
@@ -134,55 +155,74 @@ class EarthWaterDownloader(Downloader):
             )
         logger.info("Extracted %s (%.0f MB downloaded)", COASTLINE_KEY, written / 1e6)
 
-    def _fetch_surface_water(self) -> None:
-        """Download every Global Surface Water occurrence tile not yet on disk."""
-        self.surface_water_dir.mkdir(parents=True, exist_ok=True)
-        tiles = surface_water_tiles()
-        fetched = 0
-        for west, north in tiles:
-            name = surface_water_tile_name(west, north)
-            path = self.surface_water_dir / name
-            if path.exists():
-                continue
-            partial = path.with_name(f".{name}")
-            with self.client.stream(
-                "GET", SURFACE_WATER_URL + name, timeout=ARCHIVE_TIMEOUT_S
-            ) as resp:
-                if resp.status_code in (403, 404):
-                    raise DownloadError(f"{name}: HTTP {resp.status_code}")
-                resp.raise_for_status()
-                with partial.open("wb") as fh:
-                    for chunk in resp.iter_bytes(chunk_size=1 << 20):
-                        fh.write(chunk)
-                    # Unwritten NFS pages count against a capped run's memory.
-                    fh.flush()
-                    os.fsync(fh.fileno())
-            if partial.stat().st_size < MIN_TILE_BYTES:
-                partial.unlink()
-                raise DownloadError(f"{name}: too small for an occurrence tile")
-            partial.replace(path)
-            fetched += 1
-            if fetched % 20 == 0:
-                logger.info("surface water: %d tiles fetched", fetched)
-        logger.info("surface water: %d of %d tiles fetched", fetched, len(tiles))
+    def _fetch_water_bodies(self) -> dict[str, list[Path]]:
+        """Download the Water Bodies layer of every month of the quarters that
+        is not on disk; return each quarter's files."""
+        s3 = None
+        files = {}
+        for quarter in QUARTERS:
+            files[quarter] = []
+            for month in quarter_months(quarter):
+                key = water_bodies_key(month)
+                path = self.water_bodies_dir / month / key.rsplit("/", 1)[1]
+                files[quarter].append(path)
+                if path.exists():
+                    continue
+                s3 = s3 or cdse_s3(str(self.client.headers.get("User-Agent", "")))
+                self._fetch_object(s3, key, path)
+        return files
+
+    def _fetch_object(self, s3, key: str, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(f".{path.name}")
+        response = s3.get_object(Bucket=BUCKET, Key=key)
+        size = response["ContentLength"]
+        started = time.monotonic()
+        written = 0
+        with partial.open("wb") as fh:
+            for chunk in response["Body"].iter_chunks(1 << 20):
+                fh.write(chunk)
+                written += len(chunk)
+                ahead = written / WATER_BODIES_BYTES_PER_S - (
+                    time.monotonic() - started
+                )
+                if ahead > 0:
+                    time.sleep(ahead)
+            # Unwritten NFS pages count against a capped run's memory.
+            fh.flush()
+            os.fsync(fh.fileno())
+        if written != size:
+            partial.unlink()
+            raise DownloadError(f"{path.name}: {written} of {size} bytes")
+        partial.replace(path)
+        logger.info(
+            "%s: %.0f MB in %.0f s", path.name, size / 1e6, time.monotonic() - started
+        )
 
     def download(self, limit: int | None = None, **kwargs: object) -> None:
         self._fetch_coastlines()
-        self._fetch_surface_water()
-
-        render_water_mask(
+        months = self._fetch_water_bodies()
+        masks = {
+            quarter: self.out_dir / QUARTER_MASK_FILE.format(quarter=quarter)
+            for quarter in QUARTERS
+        }
+        render_water_masks(
             ocean=self.coastlines,
-            surface_water=self.surface_water_dir,
-            tiles_path=self.out_dir / TILES_MASK_FILE,
+            months=months,
+            masks=masks,
             tier_path=self.out_dir / MASK_FILE,
         )
         self._save_metadata(
             COASTLINE_PAGE,
-            record_count=2,
+            record_count=len(masks),
             complete=True,
-            surface_water_source=SURFACE_WATER_URL,
+            # The build of the colour tiles takes its version from these.
+            masks={
+                quarter: {"file": path.name, "sha256": _sha256(path)}
+                for quarter, path in masks.items()
+            },
             layers={
                 COASTLINE_KEY: COASTLINE_PAGE,
-                "global-surface-water-occurrence": SURFACE_WATER_PAGE,
+                WATER_BODIES_KEY: WATER_BODIES_PAGE,
             },
         )
