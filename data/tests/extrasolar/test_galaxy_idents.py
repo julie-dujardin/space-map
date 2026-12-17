@@ -25,12 +25,13 @@ OBJECTS = [
     (3, "NGC 104", "GlC", ["NGC 104", "NAME 47 Tuc"]),
     (4, "* alf Cen", "*", ["* alf Cen", "NAME Rigil Kentaurus"]),
     (5, "NAME LMC", "G", ["NAME LMC", "LEDA 17223"]),
+    (6, "Cl Stock   23", "GlC", ["Cl Stock   23"]),
 ]
 NAMES = pa.list_(pa.string())
 # The names that the rows of the tests give.
 WANTED = pa.array(
     ["MESSIER031", "NGC0224", "M 31", "PGC 2557", "NGC 221", "47 Tuc", "LMC"]
-    + ["Rigil Kentaurus", "Nowhere 1"]
+    + ["Rigil Kentaurus", "Nowhere 1", "Stock_23"]
 )
 
 
@@ -101,6 +102,9 @@ class TestSpelling:
             "Andromeda 49": "ANDROMEDAXLIX",
             "UGC 1": "UGC1",
             "LEO 0004": "LEOIV",
+            "Cl Stock   23": "STOCK23",
+            "Cl 0024+17": "CL24+17",
+            "ClG J0328-2140": "CLGJ328-2140",
         }
         assert spelling(pa.array(list(given))).to_pylist() == list(given.values())
 
@@ -119,7 +123,7 @@ def link(idents: Idents, names: list, ra=None, size=None):
 
 
 class TestIdents:
-    """Names reach one SIMBAD object; two objects or a far one link nothing."""
+    """Names reach one SIMBAD object; a far one links nothing."""
 
     def test_one_galaxy_by_many_names(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
@@ -131,19 +135,9 @@ class TestIdents:
         ]
         assert found.links.to_pylist() == [expected] * 3
 
-    def test_names_of_two_objects_conflict(self, simbad, caplog):
-        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
-        with caplog.at_level(logging.WARNING):
-            found = link(idents, [["M 31", "NGC 221"]])
-        assert found.oid.tolist() == [0] and found.conflict.tolist() == [True]
-        assert found.links.to_pylist() == [None]
-        assert idents.events.texts() == [
-            "row 0: its names reach 2 SIMBAD objects, M 31, M 32, so it links nothing"
-        ]
-        assert (
-            "catalogue rows: test: its names reach two or more SIMBAD objects, so it"
-            " links nothing: 1, e.g. row 0"
-        ) in caplog.text
+    def test_a_cluster_name(self, simbad):
+        idents = Idents.read(CLUSTER_FAMILIES, WANTED, simbad)
+        assert link(idents, [["Stock_23"]], ra=[60.0]).oid.tolist() == [6]
 
     def test_a_far_object_links_nothing(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
@@ -171,7 +165,7 @@ class TestIdents:
         assert clusters.objects(names)[0].tolist() == [3, 0, 0]
         # Galaxy families come with the stars, which link nothing.
         assert galaxies.basic["oid"].to_pylist() == [1, 2, 4, 5]
-        assert clusters.basic["oid"].to_pylist() == [3]
+        assert clusters.basic["oid"].to_pylist() == [3, 6]
 
     def test_only_the_wanted_names(self, simbad):
         idents = Idents.read(GALAXY_FAMILIES, pa.array(["NGC 224"]), simbad)
@@ -186,6 +180,64 @@ class TestIdents:
         ra, dec = idents.place_of(np.array([2555, 17223, 9]))
         assert ra[:2].tolist() == [20.0, 50.0] and np.isnan(ra[2])
         assert dec[:2].tolist() == [1.0, 1.0]
+
+
+class TestTwoObjects:
+    """Of two SIMBAD objects that a row's names reach, the one of its own name
+    links, else the only one within its reach, else none."""
+
+    def test_its_own_name_decides(self, simbad):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        # Between M 31 at RA 10° and M 32 at 20°, both within reach.
+        for names, oid in ((["M 31", "NGC 221"], 1), (["NGC 221", "M 31"], 2)):
+            found = link(idents, [names], ra=[15.0], size=[20000])
+            assert found.oid.tolist() == [oid] and not found.conflict.any()
+        assert idents.events.texts()[0] == (
+            "row 0: its names reach two or more SIMBAD objects, and it links M 31,"
+            " the one of its own name"
+        )
+
+    def test_its_own_object_far(self, simbad):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        # The row is at M 32; its own name reaches M 31, 10° away.
+        found = link(idents, [["M 31", "NGC 221"]], ra=[20.0])
+        assert found.oid.tolist() == [0]
+        assert found.far.tolist() == [True] and not found.conflict.any()
+
+    def test_the_only_one_within_reach(self, simbad):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        found = link(idents, [["Nowhere 1", "M 31", "NGC 221"]])
+        assert found.oid.tolist() == [1] and not found.conflict.any()
+        assert idents.events.texts()[0].endswith(
+            "it links M 31, the only one within its reach"
+        )
+
+    def test_two_within_reach_conflict(self, simbad, caplog):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        with caplog.at_level(logging.WARNING):
+            found = link(idents, [["Nowhere 1", "M 31", "NGC 221"]], size=[40000])
+        assert found.oid.tolist() == [0] and found.conflict.tolist() == [True]
+        assert found.links.to_pylist() == [None]
+        assert idents.events.texts() == [
+            "row 0: its names reach 2 SIMBAD objects, M 31, M 32, so it links nothing"
+        ]
+        assert (
+            "catalogue rows: test: its names reach two or more SIMBAD objects, so it"
+            " links nothing: 1, e.g. row 0"
+        ) in caplog.text
+
+    def test_another_rows_own_object(self, simbad):
+        idents = Idents.read(GALAXY_FAMILIES, WANTED, simbad)
+        # Row 1 lists M 31 among its names, as a catalogue that crossmatched
+        # one galaxy to two rows does; M 31 is row 0's.
+        found = link(idents, [["M 31"], ["Nowhere 1", "NGC 224"], ["NGC 224"]])
+        assert found.oid.tolist() == [1, 0, 1]
+        assert idents.events.texts() == [
+            (
+                "row 1: a name reaches M 31, the SIMBAD object of another row's"
+                " own name, which it leaves to that row"
+            )
+        ]
 
 
 class TestStars:

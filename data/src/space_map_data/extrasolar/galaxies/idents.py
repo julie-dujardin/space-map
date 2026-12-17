@@ -12,18 +12,28 @@ Galaxy catalogues list some stars. For their rows the index also holds
 SIMBAD's stars (STAR_FAMILIES), which link nothing. A row whose names reach
 one star and no galaxy is that star (`Linked.star`).
 
-SIMBAD links, it never decides. A row whose names reach two objects gets no
-links, and the conflict is logged. A name that SIMBAD gives to two objects
-reaches both. A row whose object is farther than LINK_RADIUS and than the
-row's extent gets no links either: the two catalogues give one name to two
-galaxies, or one of them has a wrong position. SIMBAD is never a source of
-objects: an object that no row names gives nothing.
+SIMBAD links, it never decides. A row's first name is its catalogue's own,
+its other names the catalogue's cross-identifications, which SIMBAD can keep
+as objects of their own: a later survey's entry for the same cluster, a
+pair and its members, a group and its galaxies. So of the objects that a
+row's names reach, the one that its own name reaches is the row's. When its
+own name reaches none or two of them, the only one within the row's reach
+is: SIMBAD gives the names of the far ones to other objects. Else the row
+gets no links, and the conflict is logged. An object that a row's own name
+reaches is that row's alone: a catalogue that crossmatched one cluster to
+many lists the cluster's name on each of them. A name that SIMBAD gives to
+two objects reaches both. A row whose object is farther
+than LINK_RADIUS and than the row's extent gets no links either: the two
+catalogues give one name to two galaxies, or one of them has a wrong
+position. SIMBAD is never a source of objects: an object that no row names
+gives nothing.
 
 Names compare in one spelling (`spelling`): upper case, no spaces, no SIMBAD
-`NAME` prefix, no leading zeros in a number, SIMBAD's short form of some
-catalogue names (MESSIER031 is M 31, PGC 2557 is LEDA 2557, CGCG 456-032
-is Z 456-32), and a Roman number after a constellation name (HyperLEDA's
-ANDROMEDA31 is SIMBAD's And XXXI, LVG's Hydrus 1 dw is Hydrus I).
+`NAME` or cluster `Cl` prefix, no leading zeros in a number, SIMBAD's short
+form of some catalogue names (MESSIER031 is M 31, PGC 2557 is LEDA 2557,
+CGCG 456-032 is Z 456-32), and a Roman number after a constellation name
+(HyperLEDA's ANDROMEDA31 is SIMBAD's And XXXI, LVG's Hydrus 1 dw is
+Hydrus I).
 
 SIMBAD's hierarchy gives the parents of an object (`group_parents`): the
 groups that a galaxy is a member of.
@@ -80,6 +90,8 @@ SIMBAD_OID = ("simbad", "oid")
 # stripped zero keeps the character before it as a group.
 _SPELLINGS = (
     (r"^NAME\s+", ""),
+    # SIMBAD's "Cl Stock 23". "Cl 0024+17" is a cluster's whole name.
+    (r"^CL\s+([A-Z])", r"\1"),
     (r"[\s_]+", ""),
     (r"^MESSIER", "M"),
     (r"^PGC", "LEDA"),
@@ -129,6 +141,9 @@ _OID_BITS = 32
 # Arcsec. Of the Local Volume and HECATE links, the far ones are degrees
 # away. Under 300″ most are HI sources with rough positions.
 LINK_RADIUS = 300.0
+# Why a row links one of the objects that its names reach.
+_OWN, _NEAR = 1, 2
+_WHY = {_OWN: "the one of its own name", _NEAR: "the only one within its reach"}
 
 
 def spelling(names: pa.Array | pa.ChunkedArray) -> pa.Array:
@@ -222,9 +237,11 @@ def _files(directory: Path) -> list[Path]:
 class Linked:
     """The SIMBAD object of each row and its links."""
 
-    # 0 where the row's names reach no object, or two, or a far one.
+    # 0 where the row's names reach no object, or two that neither its own
+    # name nor its position tells apart, or a far one.
     oid: np.ndarray
-    # Whether the row's names reach two or more objects.
+    # Whether the row's names reach two or more objects that neither its own
+    # name nor its position tells apart.
     conflict: np.ndarray
     # Whether the row's object is too far from the row to link it.
     far: np.ndarray
@@ -352,16 +369,29 @@ class Idents:
         )
 
     def _reached(self, names: pa.ListArray) -> np.ndarray:
-        """Each (row, oid) that a name of the row reaches, once, sorted."""
+        """Each (row, oid, own) that a name of the row reaches, once, sorted
+        by row and oid. `own` is 1 where the row's first name reaches it."""
         flat = spelling(pc.list_flatten(names))
         parent = pc.list_parent_indices(names).to_numpy()
+        first = np.r_[True, parent[1:] != parent[:-1]][: parent.size]
         at = pc.index_in(flat, value_set=self.names).fill_null(-1).to_numpy()
-        parent, at = parent[at >= 0], at[at >= 0]
+        parent, at, first = parent[at >= 0], at[at >= 0], first[at >= 0]
         count = self.starts[at + 1] - self.starts[at]
         offsets = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
         oids = self.oids[np.repeat(self.starts[at], count) + offsets]
-        pairs = np.unique((np.repeat(parent, count) << _OID_BITS) | oids)
-        return np.stack([pairs >> _OID_BITS, pairs & ((1 << _OID_BITS) - 1)], 1)
+        pairs = (np.repeat(parent, count) << _OID_BITS) | oids
+        own = np.repeat(first, count)
+        # The own pair of each (row, oid) first, so that unique keeps it.
+        order = np.lexsort((~own, pairs))
+        pairs, at = np.unique(pairs[order], return_index=True)
+        return np.stack(
+            [
+                pairs >> _OID_BITS,
+                pairs & ((1 << _OID_BITS) - 1),
+                own[order][at].astype(np.int64),
+            ],
+            1,
+        )
 
     def _stellar(self, found: np.ndarray) -> np.ndarray:
         """Whether each (row, oid) of `_reached` reaches a star."""
@@ -515,18 +545,20 @@ class Idents:
         size: np.ndarray,
         radius: float = LINK_RADIUS,
     ) -> Linked:
-        """The links of each row from its names, its position (deg) and the
-        radius of its extent (arcsec, NaN where unknown). An object farther
-        from the row than `radius` and than its extent links nothing.
-        A row whose names reach no galaxy and one star within that reach is a
-        star. `labels` name the rows of `source` in `events`."""
+        """The links of each row from its names, the first its own, its
+        position (deg) and the radius of its extent (arcsec, NaN where
+        unknown), which is the row's reach with `radius`. Of two objects, the
+        one that the row's own name reaches links, else the only one within
+        its reach. An object farther than the reach links nothing. A row
+        whose names reach no galaxy and one star within the reach is a star.
+        `labels` name the rows of `source` in `events`."""
         found = self._reached(names)
         stellar = self._stellar(found)
-        galaxies = found[~stellar]
-        oid, conflict = _single(galaxies, len(names))
         star_oid, _ = _single(found[stellar], len(names))
-        star_oid[galaxies[:, 0]] = 0
+        star_oid[found[~stellar, 0]] = 0
         reach = np.fmax(radius, size)
+        galaxies = self._owned(source, labels, found[~stellar])
+        oid, conflict, why = self._chosen(galaxies, ra, dec, reach)
         apart = self._apart(oid, ra, dec)
         far = np.flatnonzero(apart > reach)
         star = self._apart(star_oid, ra, dec) <= reach
@@ -546,6 +578,17 @@ class Idents:
                 f"{source}: its SIMBAD object is a star",
                 labels[row],
                 f"{labels[row]}: its SIMBAD object {main_id} is a star",
+            )
+        chosen = np.setdiff1d(np.flatnonzero(why), far)
+        for row, main_id, by in zip(
+            chosen.tolist(), self.main_ids(oid[chosen]), why[chosen].tolist()
+        ):
+            self.events.add(
+                f"{source}: its names reach two or more SIMBAD objects, and it"
+                f" links {_WHY[by]}",
+                labels[row],
+                f"{labels[row]}: its names reach two or more SIMBAD objects,"
+                f" and it links {main_id}, {_WHY[by]}",
             )
         oid[far] = 0
         linked = np.flatnonzero(oid)
@@ -576,6 +619,42 @@ class Idents:
             star,
             pa.array(links, pa.list_(CROSS_ID)),
         )
+
+    def _owned(self, source: str, labels: list[str], found: np.ndarray) -> np.ndarray:
+        """`found` (`_reached`) without the pairs whose object another row's
+        own name reaches."""
+        owned = np.unique(found[found[:, 2] == 1, 1])
+        lost = (found[:, 2] == 0) & np.isin(found[:, 1], owned)
+        for (row, _, _), main_id in zip(
+            found[lost].tolist(), self.main_ids(found[lost, 1])
+        ):
+            self.events.add(
+                f"{source}: a name reaches the SIMBAD object of another row's own"
+                " name, which it leaves to that row",
+                labels[row],
+                f"{labels[row]}: a name reaches {main_id}, the SIMBAD object of"
+                " another row's own name, which it leaves to that row",
+            )
+        return found[~lost]
+
+    def _chosen(
+        self, found: np.ndarray, ra: np.ndarray, dec: np.ndarray, reach: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The object of each row from `found` (`_reached`), 0 for none;
+        whether its names reach two objects and it has none; and why it has
+        one of two: 0 when it reaches one, else _OWN or _NEAR."""
+        n = len(reach)
+        oid, two = _single(found, n)
+        own = found[:, 2] == 1
+        rows = found[:, 0]
+        near = self._apart(found[:, 1], ra[rows], dec[rows]) <= reach[rows]
+        by_own, _ = _single(found[own], n)
+        by_near, _ = _single(found[near], n)
+        why = np.zeros(n, np.int8)
+        why[two & (np.bincount(rows[own], minlength=n) == 1)] = _OWN
+        why[two & (why == 0) & (by_near > 0)] = _NEAR
+        oid = np.where(why == _OWN, by_own, np.where(why == _NEAR, by_near, oid))
+        return oid, two & (why == 0), why
 
 
 def _single(found: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
