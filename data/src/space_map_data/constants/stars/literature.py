@@ -924,6 +924,13 @@ REFERENCES: dict[str, Reference] = {
     ),
 }
 
+# The work of the death lines that the frontend draws on the pulsar P–Ṗ plot.
+PULSAR_DEATH_LINES = Reference(
+    "Chen & Ruderman 1993",
+    "Pulsar death lines and death valley (ApJ 402, 264)",
+    "https://doi.org/10.1086/172129",
+)
+
 SIRIUS_B: StarKey = ("gaia", "dr3", "2947050466531873024")
 # No Gaia, HIP or HD id holds Procyon B alone.
 PROCYON_B: StarKey = ("simbad", "oid", "988144")

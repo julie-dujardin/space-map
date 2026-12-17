@@ -170,9 +170,9 @@ def _interior_references() -> list[dict]:
 
 
 def _star_references() -> list[dict]:
-    """The papers behind the hand-curated star values, and the work of the
-    Sun's luminosity. `title` is the name a star's page gives the work, so
-    the page reads like the catalogue papers."""
+    """The papers behind the hand-curated star values, the work of the Sun's
+    luminosity and the work of the pulsar death lines. `title` is the name a
+    star's page gives the work, so the page reads like the catalogue papers."""
     papers = {
         **literature.REFERENCES,
         **binaries.REFERENCES,
@@ -185,6 +185,11 @@ def _star_references() -> list[dict]:
             for ref in papers.values()
         ),
         {**NOMINAL_SOLAR_VALUES, "contribution": "nominal solar luminosity"},
+        {
+            "title": literature.PULSAR_DEATH_LINES.short,
+            "url": literature.PULSAR_DEATH_LINES.url,
+            "contribution": "pulsar death lines",
+        },
     ]
 
 

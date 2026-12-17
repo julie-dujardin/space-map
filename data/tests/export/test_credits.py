@@ -96,6 +96,16 @@ class TestAgeReferences:
         assert by_title[kleine] == "core formation time"
 
 
+class TestStarReferences:
+    def test_the_pulsar_death_lines_are_credited(self):
+        """The P–Ṗ plot draws the death valley of Chen & Ruderman 1993."""
+        assert {
+            "title": "Chen & Ruderman 1993",
+            "url": "https://doi.org/10.1086/172129",
+            "contribution": "pulsar death lines",
+        } in _star_references()
+
+
 class TestMergeReferences:
     """A work cited by two constants packages is credited once."""
 
