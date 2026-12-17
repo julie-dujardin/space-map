@@ -15,6 +15,7 @@ import py360convert
 from PIL import Image
 
 from space_map_data.constants.manifests.textures import (
+    TILES_EXTERNAL,
     TILES_ONLY,
     builds_tiers,
     frame_layers,
@@ -453,8 +454,9 @@ class TextureProcessor:
         return out_dir
 
     def process_tiles(self, force: bool = False) -> None:
-        """Build a tile pyramid for every map. Drop the pyramids of maps that
-        are gone, and the ones that a new build replaced."""
+        """Build a tile pyramid for every map but those with a builder of
+        their own. Drop the pyramids of maps that are gone, and the ones that
+        a new build replaced."""
         sources: dict[str, dict] = {}
         # Masks that ride in the alpha of their body's colour tiles, by body.
         alphas: dict[str, dict] = {}
@@ -479,6 +481,9 @@ class TextureProcessor:
         for body in alphas.keys() - sources.keys():
             log.warning("%s: no colour pyramid takes its tiles_alpha mask", body)
         for pyramid_id, entry in sources.items():
+            if entry.get("tiles") == TILES_EXTERNAL:
+                log.debug("skipping tiles for %s (built outside ingest)", pyramid_id)
+                continue
             alpha = alphas.get(pyramid_id) if pyramid_id == entry["body"] else None
             if alpha and entry.get("patches"):
                 # A patch redraws tiles as RGB and would drop the mask.

@@ -29,6 +29,9 @@ _RANKED_TYPES = ("cylindrical", "cylindrical_monthly")
 # `tiles:` value of an entry that feeds its bundle's tile pyramid and nothing
 # else, in place of the entry the tiers come from.
 TILES_ONLY = "only"
+# `tiles:` value of an entry whose bundle's pyramid has a builder of its own
+# outside the ingest, which keeps it as it is.
+TILES_EXTERNAL = "external"
 
 
 def builds_tiers(entry: dict) -> bool:

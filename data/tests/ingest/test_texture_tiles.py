@@ -1320,6 +1320,22 @@ class TestProcessTiles:
         assert (out / "south" / "1" / "0" / "0.webp").exists()
         assert not list(out.rglob(".build"))
 
+    def test_external_pyramid_is_kept_as_it_is(self, tmp_path, monkeypatch):
+        entry = self._colour_entry(tmp_path, tiles="external")
+        proc = self._processor(monkeypatch, tmp_path, [entry])
+        tile = tmp_path / "tiles" / "naif-499" / "0" / "0" / "0.webp"
+        tile.parent.mkdir(parents=True)
+        tile.write_bytes(b"built elsewhere")
+        meta_path = tmp_path / "meta" / "naif-499" / "metadata.json"
+        meta_path.parent.mkdir(parents=True)
+        meta_path.write_text('{"version": "elsewhere"}')
+
+        proc.process_tiles()
+
+        assert tile.read_bytes() == b"built elsewhere"
+        assert meta_path.read_text() == '{"version": "elsewhere"}'
+        assert sorted(p.name for p in (tmp_path / "tiles").iterdir()) == ["naif-499"]
+
     def test_dead_column_leaves_no_line_and_names_a_new_version(
         self, tmp_path, monkeypatch
     ):

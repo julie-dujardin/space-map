@@ -112,3 +112,40 @@ def test_a_different_build_is_not_resumed(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="different build"):
         build_earth.build(tmp_path, _LEVEL, _METADATA)
+
+
+@pytest.fixture
+def tile_tree(tmp_path, monkeypatch) -> Path:
+    monkeypatch.setattr(build_earth.config, "TILES_PROCESSED_DIR", tmp_path / "tiles")
+    monkeypatch.setattr(build_earth.config, "TILES_METADATA_DIR", tmp_path / "meta")
+    served = tmp_path / "tiles" / "naif-399" / "01"
+    served.mkdir(parents=True)
+    (served / "old").write_text("")
+    return tmp_path / "tiles"
+
+
+def test_install_serves_the_finished_build(tmp_path, fake, tile_tree):
+    staging = tmp_path / "staging"
+    build_earth.build(staging, _LEVEL, _METADATA)
+    version = _descriptor(staging)["version"]
+
+    build_earth.install(staging)
+
+    served = tile_tree / "naif-399"
+    assert not staging.exists()
+    assert (tile_tree / "naif-399.retired" / "01" / "old").exists()
+    assert _built(served) == [0, 1, 2, 3]
+    assert not list(served.glob(".*")) and not (served / "metadata.json").exists()
+    meta = json.loads((tmp_path / "meta" / "naif-399" / "metadata.json").read_text())
+    assert (meta["id"], meta["version"]) == ("naif-399", version)
+
+
+def test_an_unfinished_build_is_not_installed(tmp_path, fake, tile_tree):
+    staging = tmp_path / "staging"
+    build_earth.build(staging, _LEVEL, _METADATA, quarters=[0])
+
+    with pytest.raises(ValueError, match="no finished build"):
+        build_earth.install(staging)
+
+    assert (tile_tree / "naif-399" / "01" / "old").exists()
+    assert not (tmp_path / "meta").exists()

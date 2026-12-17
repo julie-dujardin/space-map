@@ -248,16 +248,17 @@ def map_row(
     alternate: bool = False,
 ) -> dict:
     """One map of a world: its whole-globe images, and its pyramid if it has
-    one. The credit is that of the pyramid, which can have another source
-    than the images."""
+    one. The credit and the frames are those of the pyramid, which can have
+    another source than the images."""
+    shown = meta.get("tiles") or meta
     row: dict = {
         "id": meta["id"],
         "layer": layer,
-        **credit(meta.get("tiles") or meta),
+        **credit(shown),
     }
     if alternate:
         row["alternate"] = True
-    frames = meta.get("frames")
+    frames = shown.get("frames", meta.get("frames"))
     count = len(frames) if isinstance(frames, list) else frames
     if count and count > 1:
         row["frames"] = count

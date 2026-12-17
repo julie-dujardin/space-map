@@ -1,10 +1,12 @@
-"""Build the quarterly Earth pyramid in a staging directory."""
+"""Build the quarterly Earth pyramid in a staging directory, then put it in
+place of the served one."""
 
 import argparse
 import fcntl
 import json
 import logging
 import multiprocessing
+import shutil
 import time
 from collections.abc import Generator, Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -15,6 +17,7 @@ from functools import partial
 from pathlib import Path
 
 from space_map_data.download.providers.images.earth_water import SURFACE_WATER_URL
+from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.utils.paths import CACHE_DIR, SOURCES_TEXTURES_DIR
 
 from . import config, tiles
@@ -327,6 +330,32 @@ def _finish(
     log.info("Built the level %d Earth pyramid in %s", level, output)
 
 
+def install(output: Path) -> None:
+    """Serve the finished build in ``output``: it takes the place of the
+    pyramid in the tile tree, and its descriptor goes to the metadata
+    mirror."""
+    descriptor = output / "metadata.json"
+    if not descriptor.is_file():
+        raise ValueError(f"{output} holds no finished build")
+    info = json.loads(descriptor.read_text())
+    served = config.TILES_PROCESSED_DIR / info["id"]
+    meta_path = mirror_path(config.TILES_METADATA_DIR / info["id"] / "metadata.json")
+    for state in (output / ".earth-build", *output.glob(".*.lock")):
+        state.unlink(missing_ok=True)
+    # The old pyramid serves until the new one takes its place. The sweep of
+    # the next tiles ingest deletes it.
+    retired = served.with_name(f"{served.name}.retired")
+    if served.exists():
+        if retired.exists():
+            shutil.rmtree(retired)
+        served.rename(retired)
+    output.rename(served)
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    _write_descriptor(meta_path, info)
+    (served / descriptor.name).unlink()
+    log.info("Serving %s version %s from %s", info["id"], info["version"], served)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -342,8 +371,16 @@ def main() -> None:
     )
     parser.add_argument("--quarter-workers", type=int, default=_QUARTER_WORKERS)
     parser.add_argument("--block-workers", type=int, default=_BLOCK_WORKERS)
+    parser.add_argument(
+        "--install",
+        action="store_true",
+        help="serve the finished build in --output in place of the current one",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if args.install:
+        install(args.output)
+        return
     args.output.parent.mkdir(parents=True, exist_ok=True)
     previous = []
     while True:

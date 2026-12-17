@@ -291,6 +291,11 @@ class TestMapRow:
         meta = _meta("naif-399", type="cylindrical_monthly", frames=12)
         assert map_row("surface", meta, [], None)["frames"] == 12
 
+    def test_frames_are_those_of_the_pyramid(self):
+        tiles = _pyramid(**_meta("naif-399"), frames=4)
+        meta = _meta("naif-399", frames=12, tiles=tiles)
+        assert map_row("surface", meta, [], None)["frames"] == 4
+
     def test_cloud_overlay_counts_its_snapshots(self):
         meta = _meta("naif-399_clouds", frames=["2026031112", "2026031115"])
         assert map_row("clouds", meta, [], None)["frames"] == 2
