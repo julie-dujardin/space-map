@@ -281,7 +281,7 @@ class TestGalaxyTree:
         built = write_registry(tmp_path / "reg", random_stars(5))
         export_extrasolar(built.root, tmp_path / "out", workers=1)
         trees = ExportReader(tmp_path / "out" / "v1" / "x").metadata["trees"]
-        assert set(trees) == {"mw"}
+        assert set(trees) == {"mw", "mw/label"}
 
 
 def _in_mw(reader: ExportReader, id_: int) -> dict:

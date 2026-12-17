@@ -474,7 +474,8 @@ class TestGalaxyEntries:
             8, "Andromeda Galaxy", "Q2469", object_type="galaxy", galaxy="m31"
         )
         tempel = galaxy_literature.REFERENCES["tempel_2011"]._asdict()
-        assert star_references(m31) == {"colour": [tempel]}
+        iye = galaxy_literature.REFERENCES["iye_2024"]._asdict()
+        assert star_references(m31) == {"colour": [tempel], "near_side": [iye]}
         assert star_facts(m31) == {}
 
     def test_a_star_has_no_facts(self):

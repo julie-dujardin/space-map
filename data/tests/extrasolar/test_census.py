@@ -197,15 +197,19 @@ class TestServedCensus:
         assert objects["galaxy"]["size_bytes"] == pytest.approx(
             tree("redshift") + tree("metadata") / 8 + tree("gx"), abs=1
         )
+
         # The cluster: one Population row, one of eight live IDs, its rows of
-        # `mw`, whose directory also holds the nebula tree.
-        stars = tree("mw/node") + tree("mw/id")
-        drawn = report["render"]
-        share = drawn["rendered: star_cluster"] / (
-            drawn["rendered: star"] + drawn["rendered: star_cluster"]
-        )
+        # `mw` and of its name tree. The `mw` directory also holds the nebula
+        # tree.
+        def share(rows):
+            return rows["rendered: star_cluster"] / (
+                rows["rendered: star"] + rows["rendered: star_cluster"]
+            )
+
+        stars = (tree("mw/node") + tree("mw/id")) * share(report["render"])
+        names = tree("mw/label") * share(report["label_trees"]["mw/label"]["rows"])
         assert objects["star_cluster"]["size_bytes"] == pytest.approx(
-            tree("population") + tree("metadata") / 8 + stars * share, abs=1
+            tree("population") + tree("metadata") / 8 + stars + names, abs=2
         )
         # The nebula: one Extended row, one of eight live IDs, the nebula tree.
         assert objects["nebula"]["size_bytes"] == pytest.approx(
