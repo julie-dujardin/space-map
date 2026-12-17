@@ -93,6 +93,42 @@ catalogues:
     catalogue: VII/21
     files: [catalog.dat, errata.txt]
 
+- key: van-den-bergh-herbst-1975
+  title: Catalog of southern stars embedded in nebulosity (vdBH)
+  reference: van den Bergh & Herbst 1975, AJ 80, 208
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY." The ReadMe states no licence
+    of its own.
+  terms_url: https://cds.unistra.fr/legals/
+  distribution: open
+  makers: [Canada]
+  cds:
+    catalogue: VII/218
+    files: [catalog.dat.gz, notes.dat.gz]
+
+- key: magakian-2003
+  title: Merged catalogue of reflection nebulae
+  reference: Magakian 2003, A&A 399, 141
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY."
+  terms_url: https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/399/141
+  distribution: open
+  makers: [Armenia]
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/399/141&-out.max=unlimited&-out.all
+    name: table1.tsv
+    records: 916
+
 - key: rcw-1960
   title: A catalogue of H-alpha emission regions in the Southern Milky Way (RCW)
   reference: Rodgers, Campbell & Whiteoak 1960, MNRAS 121, 103

@@ -484,7 +484,8 @@ ULX_TABLE = 12
 WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
 # The nebula catalogues (`extrasolar/nebulae/`), in their pass order: the
 # modern catalogues of one class each, with the remnants and then the emission
-# nebulae of the Magellanic Clouds after Green's, then the classic lists,
+# nebulae of the Magellanic Clouds after Green's, and the southern and the
+# merged reflection nebulae after van den Bergh's, then the classic lists,
 # which mint only what the catalogues before them lack. Dobashi's dark clouds
 # come next, for the clouds south of the Lynds and Barnard surveys, then the
 # parts of nebulae that only OpenNGC lists.
@@ -493,6 +494,8 @@ GREEN = "green-2024"
 WISE_HII = "wise-hii"
 WANG_2025 = "wang-2025"
 VAN_DEN_BERGH = "van-den-bergh-1966"
+VAN_DEN_BERGH_HERBST = "van-den-bergh-herbst-1975"
+MAGAKIAN = "magakian-2003"
 REIPURTH = "reipurth-1999"
 SHARPLESS = "sharpless-1959"
 RCW = "rcw-1960"
@@ -516,6 +519,8 @@ NEBULA_SOURCES = (
     WISE_HII,
     WANG_2025,
     VAN_DEN_BERGH,
+    VAN_DEN_BERGH_HERBST,
+    MAGAKIAN,
     REIPURTH,
     SHARPLESS,
     RCW,
@@ -541,10 +546,20 @@ NEBULA_NAME_SOURCES = (
     CEDERBLAD,
     BARNARD,
     LYNDS_DARK,
+    VAN_DEN_BERGH_HERBST,
+    MAGAKIAN,
     WISE_HII,
     WANG_2025,
     DOBASHI,
     OPENNGC_PARTS,
+)
+# The pass order, with Magakian's star points (to 1″) before van den Bergh's
+# (l and b to 0.1°, a median 2.4′ from Magakian's).
+_BEFORE_VAN_DEN_BERGH = NEBULA_SOURCES.index(VAN_DEN_BERGH)
+NEBULA_POSITION_SOURCES = (
+    *NEBULA_SOURCES[:_BEFORE_VAN_DEN_BERGH],
+    MAGAKIAN,
+    *(s for s in NEBULA_SOURCES[_BEFORE_VAN_DEN_BERGH:] if s != MAGAKIAN),
 )
 # The nebula catalogues that only add values to the nebulae of those above
 # (`nebulae/values.py`): distances, sizes and brightness.
@@ -2590,66 +2605,68 @@ WHITE_DWARF_FIT = TableDef(
 )
 
 EXTENDED_TABLE = 10
-# A nebula. `ra` and `dec` are the ICRS centre in deg as its first catalogue
-# gives it, not moved to an epoch; a big nebula keeps that point
-# (`nebulae/match.py`). The sky shape is the catalogue's own: `major_axis` and
-# `minor_axis` in arcsec with `position_angle` east of north in deg, else
-# `radius` in arcsec, else `area` in deg². A catalogue that gives one diameter
-# of a round nebula gives it as both axes, one that gives only the largest
-# extent as the major axis. The catalogues that measure sizes (HASH, Tylenda
-# 2003) rank before the one that compiles them (Acker 1992). A `*_reference`
-# column holds the works that a compiling catalogue cites for the value,
-# joined by `;`: their bibcodes where the catalogue gives them or they follow
-# from its reference, else its own words for them. It is null for the
-# catalogue's own value; HASH names Parker 2016 for its own. A value whose
-# catalogue neither cites a work for it nor claims it is left out. `distance`
-# is in pc with its 1σ error (half the bounds where they differ); a limit is
-# never a distance.
-# `distance_method` is `parallax` (of a maser or of the nebula's stars),
-# `kinematic` (a velocity through a rotation curve), `association` (the
-# catalogue's distance of a nearby object or complex), `dust` (the rise of
-# extinction along the line of sight), `statistical` (Frew 2016's H-alpha
-# surface brightness-radius relation) or another method that its catalogue
-# names. `distance_low_accuracy` marks the kinematic and statistical
-# distances, a planetary nebula's dust distance (the extinction jump fitted
-# at the nebula, Deng 2026), and the remnant distances of other indirect methods
-# (`nebulae/remnants.py`). The dust distance of a cloud (Zucker, Wang) is its
-# own dust's, so it is not marked. The method of the best rank wins across
-# the sources, and a marked distance ranks BROAD at best (`Ranking`). `status`
-# is `confirmed` or `candidate`, and `catalogue_status` the catalogue's own
-# word for it (HASH: `true`, `likely`, `possible`). `morphology` is the
-# catalogue's class of the shape: HASH's main class (E, B, R, I, A, S) with its
-# sub-classes in `morphology_detail`, Green's radio type (`shell`, `composite`,
-# `filled`, a `?` when uncertain), Sharpless's form (`circular`, `elliptical`,
-# `irregular`) with its structure. The brightness is as each catalogue gives it
-# and never converted: the log10 H-alpha flux in erg cm⁻² s⁻¹ with its error,
-# without [N II] (`halpha_confused` when a nearby object adds light), the log10
-# H-alpha surface brightness in erg cm⁻² s⁻¹ sr⁻¹ corrected for extinction with
-# the axes in arcsec and the E(B-V) it rests on (Frew 2016's own, so not the
-# nebula's size), the log10 H-beta flux in erg cm⁻² s⁻¹ with its error, the 1 GHz
-# flux density in Jy (`flux_1ghz_lower_limit` for a lower limit) with the radio
-# spectral index, the catalogue's brightness class (Sharpless 1–3 brightest
-# last, LBN 1–6 brightest first, RCW's `vb`, `b`, `m`, `f`, van den Bergh's
-# `vBr` to `vF`), Lynds's opacity class (1 lightest to 6 darkest) and Dobashi's
+# A nebula. `ra` and `dec` are the ICRS centre in deg as the first of its
+# catalogues in NEBULA_POSITION_SOURCES gives it, not moved to an epoch; a big
+# nebula keeps its first catalogue's point (`nebulae/match.py`). The sky shape
+# is the catalogue's own: `major_axis` and `minor_axis` in arcsec with
+# `position_angle` east of north in deg, else `radius` in arcsec, else `area`
+# in deg². A catalogue that gives one diameter of a round nebula gives it as
+# both axes, one that gives only the largest extent as the major axis. The
+# catalogues that measure sizes (HASH, Tylenda 2003) rank before the one that
+# compiles them (Acker 1992). A `*_reference` column holds the works that a
+# compiling catalogue cites for the value, joined by `;`: their bibcodes where
+# the catalogue gives them or they follow from its reference, else its own
+# words for them. It is null for the catalogue's own value; HASH names Parker
+# 2016 for its own. A value whose catalogue neither cites a work for it nor
+# claims it is left out. `distance` is in pc with its 1σ error (half the bounds
+# where they differ); a limit is never a distance. `distance_method` is
+# `parallax` (of a maser or of the nebula's stars), `kinematic` (a velocity
+# through a rotation curve), `association` (the catalogue's distance of a
+# nearby object or complex), `dust` (the rise of extinction along the line of
+# sight), `statistical` (Frew 2016's H-alpha surface brightness-radius
+# relation) or another method that its catalogue names. `distance_low_accuracy`
+# marks the kinematic and statistical distances, a planetary nebula's dust
+# distance (the extinction jump fitted at the nebula, Deng 2026), and the
+# remnant distances of other indirect methods (`nebulae/remnants.py`). The dust
+# distance of a cloud (Zucker, Wang) is its own dust's, so it is not marked.
+# The method of the best rank wins across the sources, and a marked distance
+# ranks BROAD at best (`Ranking`). `status` is `confirmed` or `candidate`, and
+# `catalogue_status` the catalogue's own word for it (HASH: `true`, `likely`,
+# `possible`). `morphology` is the catalogue's class of the shape: HASH's main
+# class (E, B, R, I, A, S) with its sub-classes in `morphology_detail`, Green's
+# radio type (`shell`, `composite`, `filled`, a `?` when uncertain),
+# Sharpless's form (`circular`, `elliptical`, `irregular`) with its structure.
+# The brightness is as each catalogue gives it and never converted: the log10
+# H-alpha flux in erg cm⁻² s⁻¹ with its error, without [N II]
+# (`halpha_confused` when a nearby object adds light), the log10 H-alpha
+# surface brightness in erg cm⁻² s⁻¹ sr⁻¹ corrected for extinction with the
+# axes in arcsec and the E(B-V) it rests on (Frew 2016's own, so not the
+# nebula's size), the log10 H-beta flux in erg cm⁻² s⁻¹ with its error, the 1
+# GHz flux density in Jy (`flux_1ghz_lower_limit` for a lower limit) with the
+# radio spectral index, the brightness class on its catalogue's own scale
+# (Sharpless 1–3, brightest last; LBN 1–6, brightest first; RCW `vb`, `b`, `m`,
+# `f`; van den Bergh and vdBH `vBr` to `vF`, and vdBH 71's `mBr`, which that
+# scale lacks), Lynds's opacity class (1 lightest to 6 darkest) and Dobashi's
 # peak A_V in mag. `local_bubble_wall` marks a molecular cloud of Wang et al.
 # 2025 on the boundary of the Local Bubble. The links are IDs: the central star
 # of a planetary nebula, the pulsar of a remnant, the star that lights a
 # reflection nebula and the cluster that ionises an H II region, each only
 # where a source names it, and a central star only where its nebula does not
-# disprove it. The adopted distance is the better of the
-# nebula's own and the trigonometric distance of its central or illuminating
-# star: the best rank of method, then the smallest relative error. A nebula
-# with neither takes its whole's, for a part, or its host's, for a nebula of
-# another galaxy (`nebulae/distances.py`).
-# `adopted_low_accuracy` carries the mark of the distance it takes, and
-# `adopted_source` and `adopted_reference` the catalogue and the paper that
-# gave it. The export adds the 3D shape and the citations
+# disprove it. The adopted distance is the better of the nebula's own and the
+# trigonometric distance of its central or illuminating star: the best rank of
+# method, then the smallest relative error. A nebula with neither takes its
+# whole's, for a part, or its host's, for a nebula of another galaxy
+# (`nebulae/distances.py`). `adopted_low_accuracy` carries the mark of the
+# distance it takes, and `adopted_source` and `adopted_reference` the catalogue
+# and the paper that gave it. The export adds the 3D shape and the citations
 # (`export/extrasolar/shapes.py`).
 EXTENDED = TableDef(
     number=EXTENDED_TABLE,
     slug="extended",
     groups=(
-        ColumnGroup("position", _fields(pa.float64(), "ra", "dec"), NEBULA_SOURCES),
+        ColumnGroup(
+            "position", _fields(pa.float64(), "ra", "dec"), NEBULA_POSITION_SOURCES
+        ),
         ColumnGroup(
             "sky_shape",
             (
@@ -2739,7 +2756,7 @@ EXTENDED = TableDef(
         ColumnGroup(
             "brightness_class",
             (pa.field("brightness_class", pa.string()),),
-            (SHARPLESS, RCW, LYNDS_BRIGHT, VAN_DEN_BERGH),
+            (SHARPLESS, RCW, LYNDS_BRIGHT, VAN_DEN_BERGH, VAN_DEN_BERGH_HERBST),
         ),
         ColumnGroup("opacity", (pa.field("opacity_class", pa.int8()),), (LYNDS_DARK,)),
         ColumnGroup(

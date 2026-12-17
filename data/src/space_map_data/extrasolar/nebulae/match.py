@@ -5,6 +5,8 @@ of the catalogues before, and matches each row of the next catalogue to at
 most one of them:
 
 1. A claim: the row's catalogue names the nebula's id in another catalogue.
+   The row's names that another nebula holds stay that nebula's: the
+   claimed nebula does not take them.
 2. A name: a name of the row, in the spelling of `idents.spelling`, or its
    SIMBAD object, is a name or the SIMBAD object of exactly one nebula. A
    row whose names reach two nebulae is a conflict and goes on to step 3. A
@@ -444,6 +446,10 @@ class NebulaMatcher:
         at = np.maximum(target, 0)
         ra = np.where(target >= 0, known.ra[at] if len(known) else 0, rows.ra)
         dec = np.where(target >= 0, known.dec[at] if len(known) else 0, rows.dec)
+        for at in np.flatnonzero(how == CLAIM).tolist():
+            keys[at] = {
+                k for k in keys[at] if not self._by_key.get(k, set()) - {target[at]}
+            }
         labels = [list(found) for found in names.to_pylist()]
         for row in np.flatnonzero(linked).tolist():
             keys[row].add(_oid_key(int(linked[row])))

@@ -5,6 +5,7 @@ import pyarrow as pa
 import pytest
 
 from space_map_data.extrasolar.nebulae.match import (
+    CLAIM,
     DARK,
     HII,
     MOLECULAR,
@@ -470,6 +471,50 @@ class TestParts:
         assert found.how.tolist() == [NAME]
         assert found.foreign_oid.tolist() == [True]
         assert matcher.part_links() == []
+
+
+class TestClaims:
+    """A row joins the nebula whose id it claims."""
+
+    def test_a_claim_joins_wherever_the_nebula_is(self):
+        matcher = NebulaMatcher()
+        match(matcher, FIRST, [{"id": "a", "ra": 10, "class": REFLECTION}])
+        found = match(matcher, SECOND, [{"id": "b", "ra": 40, "claim": (*FIRST, "a")}])
+        assert found.how.tolist() == [CLAIM]
+        assert found.claims[0] == (*FIRST, "a")
+
+    def test_a_name_of_another_nebula_stays_with_it(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "class": REFLECTION},
+                {"id": "b", "ra": 10.2, "names": ["IC 405"]},
+            ],
+        )
+        match(
+            matcher,
+            SECOND,
+            [
+                {
+                    "id": "c",
+                    "ra": 10,
+                    "names": ["IC 405", "DG 1"],
+                    "claim": (*FIRST, "a"),
+                }
+            ],
+        )
+        found = match(
+            matcher,
+            THIRD,
+            [
+                {"id": "d", "ra": 10.1, "names": ["IC 405"]},
+                {"id": "e", "ra": 10.1, "names": ["DG 1"]},
+            ],
+        )
+        assert found.how.tolist() == [NAME, NAME]
+        assert found.claims == [(*FIRST, "b"), (*FIRST, "a")]
 
 
 def test_the_inventory_holds_the_big_bright_nebulae():

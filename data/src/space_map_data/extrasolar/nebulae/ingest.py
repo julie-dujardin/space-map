@@ -2,8 +2,10 @@
 
 The modern catalogues of one class each come first: HASH's planetary
 nebulae, Green's supernova remnants, the WISE H II regions, Wang et al.'s
-molecular clouds, van den Bergh's reflection nebulae and Reipurth's
-Herbig-Haro objects. The classic lists follow (Sharpless, RCW, LBN,
+molecular clouds, the reflection nebulae of van den Bergh, of van den Bergh
+& Herbst and of Magakian, and Reipurth's Herbig-Haro objects. Magakian's
+merged list comes after the two lists that it names, so its rows claim
+their nebulae. The classic lists follow (Sharpless, RCW, LBN,
 Cederblad, LDN, Barnard), then Dobashi's dark clouds, which reach south of
 the Lynds and Barnard surveys, then the parts that only OpenNGC lists; each of
 them mints only what the catalogues before it lack. The remnants of the
@@ -23,7 +25,7 @@ import pyarrow as pa
 from space_map_data.extrasolar.clusters.rows import ClusterCatalogue
 from space_map_data.extrasolar.galaxies.idents import Idents
 from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
-from space_map_data.extrasolar.nebulae import bica, remnants
+from space_map_data.extrasolar.nebulae import bica, magakian, remnants
 from space_map_data.extrasolar.nebulae.barnard import Barnard
 from space_map_data.extrasolar.nebulae.cederblad import Cederblad
 from space_map_data.extrasolar.nebulae.clouds import Zucker2019, Zucker2020
@@ -56,6 +58,7 @@ from space_map_data.extrasolar.nebulae.sharpless import Sharpless
 from space_map_data.extrasolar.nebulae.values import NebulaValues
 from space_map_data.extrasolar.nebulae.van_den_bergh import (
     VanDenBergh,
+    VanDenBerghHerbst,
     illuminating_stars,
 )
 from space_map_data.extrasolar.nebulae.wang import Wang
@@ -94,6 +97,8 @@ def catalogues(
         Wise(matcher=matcher),
         Wang(matcher=matcher),
         VanDenBergh(matcher=matcher),
+        VanDenBerghHerbst(matcher=matcher),
+        magakian.Magakian(matcher=matcher),
         Reipurth(matcher=matcher),
         Sharpless(matcher=matcher),
         Rcw(matcher=matcher),
@@ -170,6 +175,9 @@ def links(found: Sequence[object]) -> list[Links]:
         elif isinstance(c, VanDenBergh):
             stars = illuminating_stars(c.path)
             given.append(Links(ILLUMINATING_STAR, "van den Bergh stars", stars))
+        elif isinstance(c, magakian.Magakian):
+            stars = magakian.illuminating_stars(c.path)
+            given.append(Links(ILLUMINATING_STAR, "Magakian stars", stars))
         elif isinstance(c, Wise) and disc:
             catalogues = [(d.source.catalogue, d.source.release) for d in disc]
             clusters = ionising_clusters(c.matcher, disc[0].matcher, catalogues)

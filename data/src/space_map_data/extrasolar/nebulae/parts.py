@@ -18,6 +18,7 @@ import tarfile
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -30,7 +31,10 @@ from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
 
 DIRECTORY = SOURCES_CATALOGUES_DIR / "galaxies" / "openngc"
 RELEASE = "v20260501"
+PATH = DIRECTORY / f"OpenNGC-{RELEASE}.tar.gz"
 CLASSES = {"SNR": REMNANT, "HII": HII, "Neb": NEBULA}
+# OpenNGC's types of a nebula, a cluster with one included.
+NEBULA_TYPES = frozenset({"PN", "HII", "DrkN", "EmN", "Neb", "RfN", "SNR", "Cl+N"})
 # deg. OpenNGC gives positions to 0.01 s and 0.1″.
 POSITION_ERROR = 1.0 / 3600
 _NAME = re.compile(r"^(NGC|IC)0*(\d+)$")
@@ -42,45 +46,74 @@ def _degrees(text: str, hours: bool) -> float:
     return -value if text.startswith("-") else value
 
 
+class Listed(NamedTuple):
+    """An object of OpenNGC."""
+
+    type: str
+    # deg.
+    ra: float
+    dec: float
+    # arcmin, NaN where not given.
+    major_axis: float
+    minor_axis: float
+    position_angle: float
+
+
+def read(path: Path = PATH) -> dict[str, Listed]:
+    """The objects of `NGC.csv` that have a position, by name in SIMBAD's
+    spelling ("NGC 2237")."""
+    found = {}
+    with tarfile.open(path) as archive:
+        for member in archive.getmembers():
+            if Path(member.name).name != "NGC.csv":
+                continue
+            handle = archive.extractfile(member)
+            if handle is None:
+                continue
+            for row in csv.DictReader(
+                io.TextIOWrapper(handle, encoding="utf-8"), delimiter=";"
+            ):
+                if row["RA"] and row["Dec"]:
+                    found[_NAME.sub(r"\1 \2", row["Name"])] = Listed(
+                        row["Type"],
+                        _degrees(row["RA"], True),
+                        _degrees(row["Dec"], False),
+                        rows.number(row["MajAx"]),
+                        rows.number(row["MinAx"]),
+                        rows.number(row["PosAng"]),
+                    )
+    return found
+
+
 OPEN_NGC_PARTS_SOURCE = rows.source(OPENNGC_PARTS, "openngc", RELEASE)
 
 
 @dataclass
 class OpenNgcParts(NebulaCatalogue):
     source: Source = OPEN_NGC_PARTS_SOURCE
-    path: Path = DIRECTORY / f"OpenNGC-{RELEASE}.tar.gz"
+    path: Path = PATH
     parts: Collection[str] = field(default_factory=tuple)
 
     def stage(self) -> Staged:
-        found = []
-        with tarfile.open(self.path) as archive:
-            for member in archive.getmembers():
-                if Path(member.name).name != "NGC.csv":
-                    continue
-                handle = archive.extractfile(member)
-                if handle is None:
-                    continue
-                text = io.TextIOWrapper(handle, encoding="utf-8")
-                for row in csv.DictReader(text, delimiter=";"):
-                    name = _NAME.sub(r"\1 \2", row["Name"])
-                    if name in self.parts and row["Type"] in CLASSES:
-                        found.append((name, row))
-        major = np.array([rows.number(r["MajAx"]) for _, r in found]) * 60
-        minor = np.array([rows.number(r["MinAx"]) for _, r in found]) * 60
+        found = [
+            (name, given)
+            for name, given in read(self.path).items()
+            if name in self.parts and given.type in CLASSES
+        ]
+        major = np.array([g.major_axis for _, g in found]) * 60
+        minor = np.array([g.minor_axis for _, g in found]) * 60
         return rows.staged(
             self.source,
             [name for name, _ in found],
-            np.array([_degrees(r["RA"], True) for _, r in found]),
-            np.array([_degrees(r["Dec"], False) for _, r in found]),
+            np.array([g.ra for _, g in found]),
+            np.array([g.dec for _, g in found]),
             major / 2 / rows.ARCSEC_PER_DEG,
             POSITION_ERROR,
-            [CLASSES[r["Type"]] for _, r in found],
+            [CLASSES[g.type] for _, g in found],
             {
                 "major_axis": major,
                 "minor_axis": np.where(np.isfinite(minor), minor, major),
-                "position_angle": np.array(
-                    [rows.number(r["PosAng"]) for _, r in found]
-                ),
+                "position_angle": np.array([g.position_angle for _, g in found]),
             },
             [[name] for name, _ in found],
         )

@@ -1,6 +1,8 @@
 """Tests for the nebula catalogues and their passes."""
 
 import gzip
+import io
+import tarfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,18 +26,23 @@ from space_map_data.extrasolar.nebulae.dobashi import Dobashi, cloud_names
 from space_map_data.extrasolar.nebulae.green import Green
 from space_map_data.extrasolar.nebulae.hash import PARKER_2016, Hash
 from space_map_data.extrasolar.nebulae.lynds import LyndsBright, LyndsDark
+from space_map_data.extrasolar.nebulae.magakian import Magakian, illuminating_stars
 from space_map_data.extrasolar.nebulae.match import (
     DARK,
     MOLECULAR,
     NEBULA,
     PLANETARY,
+    REFLECTION,
     REMNANT,
     NebulaMatcher,
 )
 from space_map_data.extrasolar.nebulae.rcw import Rcw
 from space_map_data.extrasolar.nebulae.reipurth import Reipurth
 from space_map_data.extrasolar.nebulae.sharpless import Sharpless
-from space_map_data.extrasolar.nebulae.van_den_bergh import VanDenBergh
+from space_map_data.extrasolar.nebulae.van_den_bergh import (
+    VanDenBergh,
+    VanDenBerghHerbst,
+)
 from space_map_data.extrasolar.nebulae.wang import Wang
 from space_map_data.extrasolar.nebulae.wise import Wise
 from space_map_data.extrasolar.registry import Registry
@@ -467,6 +474,180 @@ class TestReaders:
         assert column(staged.rows, "ra")[0] == pytest.approx(84.08, abs=0.02)
         assert np.isnan(staged.sky.radius[0])
 
+    def test_southern_reflection_nebulae(self, tmp_path):
+        lines = [
+            fixed(
+                {
+                    1: " 3",
+                    3: "a",
+                    12: "NGC 2580",
+                    22: "08",
+                    25: "02.9",
+                    31: "-",
+                    32: "39",
+                    35: "11",
+                    39: "I-II",
+                    45: "F",
+                    60: "1.3",
+                    66: "0.8",
+                }
+            ),
+            fixed(
+                {1: "62", 3: "a,b,c", 22: "14", 25: "39.7", 31: "-", 32: "58", 35: "32"}
+            ),
+            fixed(
+                {
+                    1: "51",
+                    12: "IC 2966",
+                    22: "11",
+                    25: "30.3",
+                    31: "-",
+                    32: "63",
+                    35: "11",
+                }
+            ),
+            fixed(
+                {
+                    1: "17",
+                    3: "a",
+                    12: "NGC 2626",
+                    22: "08",
+                    25: "34.0",
+                    31: "-",
+                    32: "40",
+                    35: "30",
+                }
+            ),
+        ]
+        notes = [
+            fixed({1: "51", 10: "Emission nebula."}),
+            fixed({1: " 3", 3: "a", 10: "Only one color plate available."}),
+        ]
+        # NGC 2580 is a cluster; NGC 2626 is put 2° from the row.
+        openngc = write_openngc(
+            tmp_path / "openngc.tar.gz",
+            [
+                ["NGC2580", "OCl", "08:04:44.0", "-39:20:00.0", "3.00"],
+                ["IC2966", "RfN", "11:32:38.0", "-63:28:00.0", "3.00"],
+                ["NGC2626", "RfN", "08:35:30.0", "-38:38:00.0", "5.00"],
+            ],
+        )
+        staged = VanDenBerghHerbst(
+            path=write(tmp_path / "catalog.dat.gz", lines),
+            notes=write(tmp_path / "notes.dat.gz", notes),
+            openngc=openngc,
+        ).staged()
+        assert column(staged.rows, "catalogue_id") == [
+            "3a",
+            "62a",
+            "62b",
+            "62c",
+            "51",
+            "17a",
+        ]
+        assert column(staged.rows, "names") == [
+            ["vdBH 3a"],
+            ["vdBH 62a"],
+            ["vdBH 62b"],
+            ["vdBH 62c"],
+            ["vdBH 51", "IC 2966"],
+            ["vdBH 17a"],
+        ]
+        assert staged.sky.ra[1] == staged.sky.ra[3]
+        assert column(staged.rows, "class") == [REFLECTION] * 4 + [NEBULA, REFLECTION]
+        assert column(staged.rows, "major_axis")[0] == pytest.approx(78.0)
+        assert column(staged.rows, "brightness_class")[0] == "F"
+        # B1950 08h02.9m −39°11′ is J2000 08h04.7m −39°19.6′.
+        assert column(staged.rows, "ra")[0] == pytest.approx(121.17, abs=0.01)
+        assert column(staged.rows, "dec")[0] == pytest.approx(-39.33, abs=0.01)
+
+    def test_magakian_names_claims_and_stars(self, tmp_path):
+        labels = [
+            "Seq", "RAJ2000", "DEJ2000", "DG", "DG2", "[RK68]", "u_[RK68]", "VdB",
+            "VdBH", "[B77]", "NGC/IC", "GN", "Bran", "Ced", "[SS62]", "Other",
+            "DM", "HD", "Class", "Comments",
+        ]  # fmt: skip
+
+        def line(**given: str) -> str:
+            return "\t".join(given.get(label, "") for label in labels)
+
+        path = write(
+            tmp_path / "table1.tsv",
+            [
+                "#Table\tJ_A_A_399_141_table1:",
+                "\t".join(labels),
+                "\t".join(" " for _ in labels),
+                "\t".join("-" for _ in labels),
+                line(Seq="1", RAJ2000="07 56 51", DEJ2000="-59 07 37",
+                     **{"NGC/IC": "IC2220"}, GN="07.55.9", HD="65750", Class="C,CN?"),
+                line(Seq="2", RAJ2000="21 01 37", DEJ2000="+68 09 46", VdB=" 139",
+                     **{"NGC/IC": "N7023"}, Ced="187", DG="167", HD="200775", Class="C"),
+                line(Seq="3", RAJ2000="08 04 37", DEJ2000="-31 30 36", VdBH="15d,e",
+                     Ced="4a,b", **{"[B77]": "127"}, Other="RNO147-8,Re7,8,Sh82,GM1-10",
+                     DM="-31o5500", HD="470,594", Class="C+E"),
+                line(Seq="4", RAJ2000="05 30 00", DEJ2000="-00 30 00", VdBH="3a",
+                     **{"[B77]": "127", "NGC/IC": "IC359a"}, HD="97553?", Class="CN"),
+                line(Seq="5", RAJ2000="00 10 46", DEJ2000="+58 46 11", VdB="1a-d",
+                     DM="*", HD="*", Class="C"),
+                line(Seq="6", RAJ2000="05 45 22", DEJ2000="+09 04 12",
+                     **{"NGC/IC": "IC446=IC2167"}, Other="FU Ori", Class="C"),
+                line(Seq="7", RAJ2000="01 00 00", DEJ2000="+10 00 00", Class="C?gal?"),
+                line(Seq="8", RAJ2000="02 00 00", DEJ2000="+10 00 00", Class="CN?",
+                     Comments="galaxy?"),
+            ],
+        )  # fmt: skip
+        magakian = Magakian(path=path)
+        staged = magakian.staged()
+        assert column(staged.rows, "names") == [
+            ["IC 2220", "[M2003] 1", "GN 07.55.9"],
+            ["NGC 7023", "[M2003] 2", "vdB 139", "Ced 187", "DG 167"],
+            ["[M2003] 3", "GM 1-10"],
+            ["IC 359a", "[M2003] 4", "vdBH 3a"],
+            ["[M2003] 5", "vdB 1"],
+            ["IC 446", "[M2003] 6", "IC 2167"],
+        ]
+        assert staged.claims == [
+            None,
+            ("vdb", "1966", "139"),
+            None,
+            ("vdbh", "1975", "3a"),
+            ("vdb", "1966", "1"),
+            None,
+        ]
+        assert (
+            column(staged.rows, "class")
+            == [REFLECTION] * 2 + [NEBULA] + [REFLECTION] * 3
+        )
+        assert staged.sky.ra[0] == pytest.approx(119.2125)
+        assert staged.sky.dec[3] == pytest.approx(-0.5)
+        assert np.isnan(staged.sky.radius).all()
+
+        # Every name of a row links it: GN the first, its own number the second.
+        magakian.match(
+            placed_idents({"GN 07.55.9": (5, 119.2125, -59.1269),
+                           "[M2003] 2": (6, 315.4042, 68.1628)})
+        )  # fmt: skip
+        assert magakian._linked is not None
+        assert magakian._linked.oid[:2].tolist() == [5, 6]
+
+        stars = illuminating_stars(
+            path,
+            placed_idents(
+                {"CD-31 5500": (77, 121.1542, -31.51), "V* FU Ori": (88, 86.3417, 9.07)}
+            ),
+        )
+        assert [
+            (c["catalogue_id"], p["catalogue"], p["catalogue_id"])
+            for c, p in zip(stars["child"].to_pylist(), stars["parent"].to_pylist())
+        ] == [
+            ("1", "hd", "65750"),
+            ("2", "hd", "200775"),
+            ("3", "hd", "470"),
+            ("3", "simbad", "77"),
+            ("6", "simbad", "88"),
+            ("3", "hd", "594"),
+        ]
+
     def test_dobashi_reads_the_clouds_not_their_clumps(self, tmp_path):
         directory = tmp_path / "dobashi"
         cloud = {
@@ -658,6 +839,39 @@ def dutra_bica(tmp_path: Path, sizes: dict[str, tuple[int, int]]) -> Path:
             *(f"{a:6.1f}\t{b:6.1f}\t{names}" for names, (a, b) in sizes.items()),
         ],
     )
+
+
+def write_openngc(path: Path, objects: list[list[str]]) -> Path:
+    """An OpenNGC archive whose `NGC.csv` holds the objects (Name, Type, RA,
+    Dec, MajAx)."""
+    text = "Name;Type;RA;Dec;MajAx;MinAx;PosAng\n" + "".join(
+        ";".join([*given, "", ""]) + "\n" for given in objects
+    )
+    data = text.encode()
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo("OpenNGC/database_files/NGC.csv")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    return path
+
+
+def placed_idents(objects: dict[str, tuple[int, float, float]]) -> Idents:
+    """SIMBAD objects by name: oid, ra and dec (deg)."""
+    oids = np.array([oid for oid, _, _ in objects.values()], np.int64)
+    order = np.argsort(oids)
+    given = list(objects.values())
+    basic = pa.table(
+        {
+            "oid": pa.array(oids[order], pa.int64()),
+            "main_id": pa.array([list(objects)[i] for i in order], pa.string()),
+            "otype": pa.array(["ISM"] * len(oids), pa.string()),
+            "ra": pa.array([given[i][1] for i in order], pa.float64()),
+            "dec": pa.array([given[i][2] for i in order], pa.float64()),
+        }
+    )
+    empty = np.zeros(0, np.int64)
+    names = spelling(pa.array(list(objects), pa.string()))
+    return Idents.of(names, oids, empty, empty, basic, empty)
 
 
 def no_idents() -> Idents:

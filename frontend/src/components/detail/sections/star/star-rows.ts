@@ -213,6 +213,8 @@ const CATALOGUES: Record<string, Catalogue> = {
 	'wise-hii': { label: m.nebula_xid_wise },
 	'wang-2025': { label: m.nebula_xid_wang },
 	vdb: { label: m.nebula_xid_van_den_bergh, designation: 'vdB ', simbad: 'vdB ' },
+	vdbh: { label: m.nebula_xid_van_den_bergh_herbst, designation: 'vdBH ', simbad: 'VdBH ' },
+	magakian: { label: m.nebula_xid_magakian, designation: '[M2003] ', simbad: '[M2003] ' },
 	hh: { label: m.nebula_xid_reipurth, simbad: '' },
 	sh2: { label: m.nebula_xid_sharpless, designation: 'Sh 2-', simbad: 'Sh 2-' },
 	rcw: { label: m.nebula_xid_rcw, designation: 'RCW ', simbad: 'RCW ' },
