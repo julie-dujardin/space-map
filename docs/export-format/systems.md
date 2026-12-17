@@ -49,10 +49,10 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
   "naif-399": {
     "tiers": ["high", "low", "medium"],
     "texture": {
-      "source": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/",
-      "organisation": "NASA",
+      "source": "https://dataspace.copernicus.eu/",
+      "organisation": "Copernicus Sentinel-2",
       "type": "cylindrical_monthly",
-      "frames": 12
+      "frames": 4
     },
     "clouds": {
       "id": "naif-399_clouds",

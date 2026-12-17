@@ -121,6 +121,13 @@ def tile_tree(tmp_path, monkeypatch) -> Path:
     served = tmp_path / "tiles" / "naif-399" / "01"
     served.mkdir(parents=True)
     (served / "old").write_text("")
+    monkeypatch.setattr(
+        build_earth.earth_tiers,
+        "write_sources",
+        lambda pyramid, info: (tmp_path / "tier-sources").write_text(
+            f"{pyramid} {info['version']}"
+        ),
+    )
     return tmp_path / "tiles"
 
 
@@ -138,6 +145,7 @@ def test_install_serves_the_finished_build(tmp_path, fake, tile_tree):
     assert not list(served.glob(".*")) and not (served / "metadata.json").exists()
     meta = json.loads((tmp_path / "meta" / "naif-399" / "metadata.json").read_text())
     assert (meta["id"], meta["version"]) == ("naif-399", version)
+    assert (tmp_path / "tier-sources").read_text() == f"{served} {version}"
 
 
 def test_an_unfinished_build_is_not_installed(tmp_path, fake, tile_tree):
@@ -149,3 +157,4 @@ def test_an_unfinished_build_is_not_installed(tmp_path, fake, tile_tree):
 
     assert (tile_tree / "naif-399" / "01" / "old").exists()
     assert not (tmp_path / "meta").exists()
+    assert not (tmp_path / "tier-sources").exists()

@@ -111,11 +111,11 @@ ATMOSPHERE_BODIES: dict[str, BodyAtmosphere] = {
         aerosol="continental",
         tuning=RenderTuning(
             # Unlike every other textured body here, Earth's map has no
-            # atmosphere in it to compensate for: Blue Marble: Next Generation
-            # land is MOD09 surface reflectance (molecular and aerosol effects
-            # corrected out) and its ocean is a bathymetry depth-shading, not an
-            # observation. So the shell owns the whole column — which is what
-            # makes the ocean blue from space in the first place.
+            # atmosphere in it to compensate for: its land is Sentinel-2
+            # surface reflectance (molecular and aerosol effects corrected out)
+            # and its open ocean one flat colour, not an observation. So the
+            # shell owns the whole column — which is what makes the ocean blue
+            # from space in the first place.
             baked_compensation=0.35,
             multi_scatter_gain=0.3,
             sun_intensity=5.0,

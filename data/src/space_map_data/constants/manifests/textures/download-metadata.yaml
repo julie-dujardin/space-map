@@ -109,17 +109,18 @@ bodies:
     # 8-bit values stretched for display, not linear brightness.
     gamma: 2.2
 
+# The tiers: each quarter of the Sentinel-2 pyramid as one image, which
+# build_earth --install writes from the pyramid it serves. The credit repeats
+# the one build_earth gives the pyramid.
 - body: naif-399
   body_name: earth
-  source: https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/
-  organisation: NASA
-  license: Public domain
-  attribution: "NASA Earth Observatory — Blue Marble: Next Generation monthly composites (2004)."
-  description: See https://science.nasa.gov/earth/earth-observatory/collections/blue-marble/
-  file: "world.2004{month:02d}.3x21600x10800_geo.tif"
+  source: https://dataspace.copernicus.eu/
+  organisation: Copernicus Sentinel-2
+  license: Copernicus Sentinel data legal notice, free and open
+  attribution: "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 quarterly mosaics); NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and Heygster 2008); © OpenStreetMap contributors (ODbL) and JRC Global Surface Water."
+  file: "earth-quarterly/{frame:02d}.tif"
   type: cylindrical_monthly
-  frames: 12
-  # The tiers only: build_earth builds the quarterly Sentinel-2 pyramid.
+  frames: 4
   tiles: external
 - body: naif-301
   body_name: moon

@@ -374,8 +374,8 @@ class TestChunkedTiff:
             assert (chunked[window] == pixels[window]).all()
 
     def test_colour_window_holds_the_pixels_of_the_file(self, tmp_path):
-        """As NASA stores Blue Marble at 500 m: one row a strip, the three
-        samples of a pixel side by side."""
+        """A colour file of one row a strip, the three samples of a pixel side
+        by side."""
         pixels = np.random.default_rng(3).integers(0, 256, (120, 90, 3), np.uint8)
         tifffile.imwrite(
             tmp_path / "world.tif",

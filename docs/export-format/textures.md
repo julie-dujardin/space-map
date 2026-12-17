@@ -23,7 +23,7 @@ Each layer also has a tile pyramid, which holds the layer at the full detail of 
 The `type` field in the metadata (and mirrored to `systems/{bary}.json` / `credits.json`) discriminates how the renderer should consume the export bundle:
 
 - **`cylindrical`** — single equirectangular frame; one `{tier}.webp` per tier.
-- **`cylindrical_monthly`** — seasonal cycle. The frames divide the year into equal parts from January (12 frames: one a month). Files are suffixed with the 1-based frame (`{tier}_{NN}.webp`, `NN` = `01`..`frames`); the metadata's `exports` map is nested `{frame: {tier: rec}}`. Earth ships under this type; the renderer picks the frame by calendar month of the simulation date.
+- **`cylindrical_monthly`** — seasonal cycle. The frames divide the year into equal parts from January (4 frames: one a quarter, frame `01` January to March). Files are suffixed with the 1-based frame (`{tier}_{NN}.webp`, `NN` = `01`..`frames`); the metadata's `exports` map is nested `{frame: {tier: rec}}`. Earth ships under this type; the renderer picks the frame by calendar month of the simulation date.
 - **`clouds_overlay`** — multi-frame cloud-cover overlay, ingested as a separate bundle from the surface texture and refreshed from a real-time source (Earth's case: EUMETSAT-derived snapshot, 3h cadence). Every snapshot the downloader has on disk is exported; files carry a sortable `YYYYMMDDHH` frame suffix (`{tier}_{frame}.webp`). The bundle lives at `textures/{host_id}_clouds/` so it can be served and credited independently; the renderer composites it on top of the surface texture and picks a frame by simulation time. The `_clouds` directory-name suffix is the export-tree convention — in the systems/credits/object payloads the bundle is exposed under its own `clouds` key on the host body (`naif-399`), keyed by host id rather than the suffixed export id.
 - **`cylindrical_specular`** — single-frame specular/roughness mask for the host body, derived from a land/water source (Earth's case: OpenStreetMap coastlines plus JRC Global Surface Water, rasterised to the fraction of each texel under water, land=0 / open water=255). Ships as a sibling bundle at `textures/{host_id}_specular/{tier}.webp` so it can be served and credited independently from the surface texture; the renderer routes it into whichever material slot (roughness, specular intensity) it sees fit. In the systems payload it surfaces as a `specular` key on the host body, keyed by host id.
 - **`cylindrical_night_lights`** — single-frame emissive map (Earth's case: NASA Black Marble). Ships as a sibling bundle at `textures/{host_id}_night/{tier}.webp`, exposed under a `night` key on the host body. The renderer draws it on the unlit side only.
@@ -57,19 +57,20 @@ Monthly (`type: cylindrical_monthly`):
 ```json
 {
   "id": "naif-399",
-  "source": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/",
-  "organisation": "NASA",
-  "attribution": "NASA Earth Observatory — Blue Marble: Next Generation monthly composites (2004).",
+  "source": "https://dataspace.copernicus.eu/",
+  "organisation": "Copernicus Sentinel-2",
+  "license": "Copernicus Sentinel data legal notice, free and open",
+  "attribution": "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 quarterly mosaics); …",
   "type": "cylindrical_monthly",
-  "frames": 12,
-  "source_file": "world.2004{month:02d}.3x21600x10800_geo.tif",
-  "source_dimensions": [21600, 10800],
-  "processed_at": "2026-05-11T00:00:00+00:00",
+  "frames": 4,
+  "source_file": "earth-quarterly/{frame:02d}.tif",
+  "source_dimensions": [32768, 16384],
+  "processed_at": "2026-12-17T00:00:00+00:00",
   "exports": {
     "01": {
-      "low":    { "file": "low_01.webp",    "width": 2048,  "height": 1024, "size_bytes": 134000, "lossless": false },
-      "medium": { "file": "medium_01.webp", "width": 8192,  "height": 4096, "size_bytes": 1550000, "lossless": false },
-      "high":   { "file": "high_01.webp",   "width": 16383, "height": 8191, "size_bytes": 5300000, "lossless": false }
+      "low":    { "file": "low_01.webp",    "width": 2048,  "height": 1024, "size_bytes": 124000, "lossless": false },
+      "medium": { "file": "medium_01.webp", "width": 8192,  "height": 4096, "size_bytes": 1490000, "lossless": false },
+      "high":   { "file": "high_01.webp",   "width": 16383, "height": 8191, "size_bytes": 5510000, "lossless": false }
     },
     "02": { "...": "..." }
   }
@@ -82,7 +83,7 @@ Monthly (`type: cylindrical_monthly`):
 - `distribution` — who may serve the map, omitted for the common case of one anyone may. `"non-commercial"` is a licence that forbids commercial reuse, which an embed opts into; `"site-only"` is cleared for spacemap.co alone and no embed may ask for it. Mirrored into the `systems/{bary}.json` texture block, where the renderer reads it before requesting a tier. Attribution does not depend on it — every map is credited, whether or not its licence compels it.
 - `artist_impression` — `true` on a map that an artist made, not one made from images of the body; omitted otherwise. Set on every layer of such a body (surface, alternates, clouds, glow, specular) and carried into each block that restates the bundle: the `systems/{bary}.json` and object-bundle blocks, the `tiles` block, the extrasolar planet records and `credits.json`. The site shows a notice with the map, and `about-data.json` leaves the body out of its mapped worlds. Today only exoplanets carry it.
 - `alternates` — in `systems/{bary}.json` and the object bundle, beside `texture`: the maps ranked below the best one, best first. Each carries its own `id` and `tiers` because it is a separate bundle at `textures/<body>_alt-<variant>/`, plus the same credit fields. A viewer that may not serve the best map walks this list instead of drawing an untextured sphere, and credits whichever one it drew. Absent for the bodies with only one map, which is most of them.
-- `frames` — only on `cylindrical_monthly`; the number of frames, a divisor of 12 (12 today). Mirrored into the `systems/{bary}.json` texture block.
+- `frames` — only on `cylindrical_monthly`; the number of frames, a divisor of 12 (4 for Earth). Mirrored into the `systems/{bary}.json` texture block.
 
 Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary.
 

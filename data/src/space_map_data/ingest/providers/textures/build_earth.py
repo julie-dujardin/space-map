@@ -20,7 +20,7 @@ from space_map_data.download.providers.images.earth_water import SURFACE_WATER_U
 from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.utils.paths import CACHE_DIR, SOURCES_TEXTURES_DIR
 
-from . import config, tiles
+from . import config, earth_tiers, tiles
 from .earth_ocean import Bathymetry, LandMask
 from .earth_quarterly import OCEAN, QUARTERS, AntarcticFill, IceField, QuarterlyEarth
 from .earth_rasters import SentinelIndex, indexed_rasters
@@ -332,8 +332,8 @@ def _finish(
 
 def install(output: Path) -> None:
     """Serve the finished build in ``output``: it takes the place of the
-    pyramid in the tile tree, and its descriptor goes to the metadata
-    mirror."""
+    pyramid in the tile tree, its descriptor goes to the metadata mirror, and
+    its frames become the sources of the tiers."""
     descriptor = output / "metadata.json"
     if not descriptor.is_file():
         raise ValueError(f"{output} holds no finished build")
@@ -354,6 +354,7 @@ def install(output: Path) -> None:
     _write_descriptor(meta_path, info)
     (served / descriptor.name).unlink()
     log.info("Serving %s version %s from %s", info["id"], info["version"], served)
+    earth_tiers.write_sources(served, info)
 
 
 def main() -> None:

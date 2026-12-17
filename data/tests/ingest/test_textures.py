@@ -250,15 +250,15 @@ class TestExpandEntryFiles:
 
     def test_monthly_template_expands(self):
         entry = {
-            "file": "world.2004{month:02d}.tif",
+            "file": "map.{month:02d}.tif",
             "type": "cylindrical_monthly",
             "frames": 12,
         }
         result = expand_entry_files(entry)
         assert len(result) == 12
-        assert result[0] == "world.200401.tif"
-        assert result[5] == "world.200406.tif"
-        assert result[11] == "world.200412.tif"
+        assert result[0] == "map.01.tif"
+        assert result[5] == "map.06.tif"
+        assert result[11] == "map.12.tif"
 
     def test_monthly_grid_expands_every_file_of_every_frame(self):
         entry = {
@@ -295,7 +295,7 @@ class TestExpandEntryFiles:
             expand_entry_files(entry)
 
     def test_monthly_default_frames_is_twelve(self):
-        """`frames` defaults to 12 when omitted: the Blue Marble cycle."""
+        """`frames` defaults to 12 when omitted: one a month."""
         entry = {
             "file": "x.{month}.tif",
             "type": "cylindrical_monthly",

@@ -244,7 +244,7 @@ The `tiles` block has its own credit fields because a pyramid can come from a di
 No field is necessary to get a pyramid. These fields change how it is built:
 
 - `tiles: only` — the entry is the source of the pyramid of its body, in place of the entry that the tiers come from. It makes no tiers.
-- `tiles: external` — the pyramid of the bundle has a builder of its own, and ingest keeps it as it is. Earth's colour pyramid is built by `build_earth`, whose `--install` puts a finished build in place.
+- `tiles: external` — the pyramid of the bundle has a builder of its own, and ingest keeps it as it is. Earth's colour pyramid is built by `build_earth`, whose `--install` puts a finished build in place. It also writes level 4 of each frame of the pyramid as one image, 32768 × 16384 px with the `ocean` colour for the tiles that do not exist, which is the `file` of the entry: the tiers and the tiles show the same map.
 - `tiles_max_level` — limit on the finest level.
 - `tiles_alpha` — specular entries only: the file of the mask that goes in the alpha of the colour tiles of the body, in place of a pyramid of its own. See *Alpha*.
 - `tiles_ocean` — colour maps only: the colour `[r, g, b]` that makes the pyramid sparse. See *Sparse pyramids*. Each layer of the pyramid must then give RGBA: A is the part of the pixel that has data, and RGB is the colour of that part.
