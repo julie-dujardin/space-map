@@ -302,9 +302,12 @@ interface GlobalGroupData {
   // year, and Uranus and Neptune would stretch the axis back to 1781: they
   // are in `listed_discoveries` instead). The
   // Planetary Systems category counts each host by the year its first planet
-  // was found; the Solar System has none. Stars and galaxies carry no
-  // discovery year, so the Stars, Star Systems, Galaxies, star- and galaxy-
-  // pages have no histogram.
+  // was found; the Solar System has none. A compact star- page below the
+  // root counts its members, published and estimated, of the X-ray binary
+  // rows by `discovery_year` and of the ULX rows by the year of
+  // `first_detection`; the compact-object page has none. Other stars and
+  // galaxies carry no discovery year, so the Stars, Star Systems, Galaxies,
+  // the other star- pages and the galaxy- pages have no histogram.
   discovery_histogram?: Record<string, number>;  // year string → count, sorted ascending
   // Discoveries named below the histogram rather than counted in it, earliest
   // first: Uranus and Neptune on the Planets category and on their planet-
@@ -575,6 +578,58 @@ interface GlobalGroupData {
   // with a Wikipedia article and the most sitelinks. It has `distribution`, as
   // the nebula- pages.
 
+  // Records (`export/groups/records.py`) of the compact star- pages
+  // (`family_tree` compact-object), the galaxy- pages, cat-galaxies, the
+  // nebula- pages and cat-nebulae, with an extrasolar export served: the
+  // member of the page with the most or the least of a value, over every
+  // served member that has it. Only a published
+  // member holds a record; the home galaxy holds none. A page with no member
+  // that has the value has no such record. Each page lists its records most
+  // telling first; a client shows the first that fit its row of cards.
+  // - `nearest`: distance in pc, where the object page places it, at any
+  //   distance: a white dwarf at its place in the `mw` tree, a galaxy at
+  //   its place in `gx`, a pulsar by `extrasolar.placement` on its Point
+  //   source row with its timing distance, if any, as the distance group,
+  //   else its timing distance, a
+  //   held star with a `class_basis` (the black holes) at its System
+  //   `distance`, a supermassive black hole and a nebula at their adopted
+  //   distance. A distance of method `bounds`, `ymw16` or `galaxy`,
+  //   from a suspect parallax, or with `adopted_low_accuracy` holds none.
+  // - `hottest` (K) and `most_massive` (M☉) of the white dwarfs: the
+  //   White-dwarf fit of a `confirmed` row, with the atmosphere of its
+  //   spectral class (helium for a main letter B, O, C, Q or Z, else hydrogen).
+  // - `most_massive` and `lightest` (M☉) of the black holes: a held star's
+  //   `star.mass` unless `star.assumed` holds it, a Black-hole mass row's
+  //   `mass`.
+  // - `fastest_spin` and `slowest_spin` (s): Pulsar timing `period`;
+  //   `strongest_field` (T): `b_surface`.
+  // - `shortest_orbit` (d): X-ray binary `orbital_period` that is not
+  //   `orbital_period_assumed`; `most_massive_compact` (M☉): `compact_mass`.
+  // - galaxies: `nearest`, `most_massive` (M☉): Redshift `stellar_mass` of a
+  //   galaxy with an entry.
+  // - nebulae: `nearest`, `largest` (pc): the major axis (else twice the
+  //   radius, else the diameter of a disc of the area) at a distance that is
+  //   not `adopted_low_accuracy`, `brightest_halpha` (W m⁻²): 10^`log_halpha_flux`
+  //   without `halpha_confused`.
+  // The records of a compact page are those of each subtree that holds its
+  // family: white-dwarf (`nearest`, `hottest`, `most_massive`), neutron-star
+  // (`nearest`, `fastest_spin`, `strongest_field`, `slowest_spin`),
+  // black-hole (`most_massive`, `nearest`, `lightest`), x-ray-binary
+  // (`shortest_orbit`, `most_massive_compact`). The compact-object page has
+  // the `nearest` of the white-dwarf, black-hole and neutron-star pages, with
+  // that `family`. A galaxy page has `nearest`, `most_massive`; a nebula page
+  // `nearest`, `largest`, `brightest_halpha`. `body_names` holds the
+  // localized names of the objects: those of an entry, else the Metadata
+  // name, else a held compact object's class in its system (`held_names`).
+  records?: {
+    record: string;
+    primary_type: "object";
+    primary_id: string;             // x-<id>
+    name: string;
+    value: number;                  // 4 significant figures, in the unit of `record`
+    family?: string;                // the compact-object page only
+  }[];
+
   // Constellations of the sky (sky-<slug>, from `sky_constellation_pages` in
   // `constants/stars/constellations.py`): the 88 of the IAU, and the Chinese
   // mansions, the nakshatras and the historical Western constellations that
@@ -657,6 +712,61 @@ interface GlobalGroupData {
   most_stars_system?: { primary_type: "object"; primary_id: string; name: string; stars: number };     // cat-star-systems
   most_planets_system?: { primary_type: "object"; primary_id: string; name: string; planets: number }; // cat-planetary-systems: the exoplanet host with the most; in a tie, one with an object entry
   exoplanets_qid?: "Q44559";         // the item of the Exoplanets tab; its text is the localized `exoplanets`
+
+  // The charts of the values of a kind page's members
+  // (`export/groups/distributions.py`). They count every member with the
+  // value, also those the page does not list, from the served extrasolar
+  // export: the White-dwarf fit, X-ray binary, Black hole mass, ULX, System,
+  // Redshift and Extended tiles and the planet files. The members of a page
+  // are those its member count counts: the Metadata rows with the page's bit
+  // in the published or the estimated mask (`compact_families`,
+  // `galaxy_families`), a nebula's Extended `nebula_families` (a part of a
+  // nebula is on no page), and on a planet page the planets of the IAU class
+  // planet. A member has the values of its row of the chart's table, a held
+  // star those of its System row. `CHARTS` there says
+  // which chart goes on which page and the pages below it:
+  //   star-white-dwarf and below: white_dwarf_mass (M☉, the fit of the
+  //     atmosphere of the spectral class: helium for DB, DO, DC, DQ, DZ, else
+  //     hydrogen; 0.05 M☉ bins; no held star's), white_dwarf_class (DA, DB,
+  //     DC, DO, DQ, DZ, `other`; the letter after the D of the fit's class or
+  //     the held star's spectral type)
+  //   star-black-hole and below: black_hole_mass (M☉, 4 bins a decade): the
+  //     held black holes' `mass`, unless `assumed`, and the central black
+  //     holes' `mass`, else `paper_mass`, on one axis
+  //   star-x-ray-binary and below: x_ray_binary_compact_object (`black-hole`,
+  //     `neutron-star`, `unknown` for the catalogue's "compact object"; a
+  //     binary whose newest paper finds a star there counts in no bar),
+  //     x_ray_binary_variability (`transient`, `persistent`; a binary whose
+  //     catalogue says neither counts in no bar)
+  //   star-ultraluminous-x-ray-source: ulx_peak_luminosity (W, the largest
+  //     of the three catalogues' peaks, 4 bins a decade)
+  //   cat-galaxies and every galaxy- page: galaxy_light_travel_time (years,
+  //     the Redshift `light_travel_time`, 4 bins a decade)
+  //   cat-nebulae and every nebula- page: nebula_size (light years, the
+  //     major axis of `semi_axes` at the adopted distance, 4 bins a decade);
+  //     nebula-dark: nebula_opacity_class (Lynds 1 to 6)
+  //   cat-star-systems: star_system_size (stars of each root: 2, 3, 4, 5+)
+  //   cat-planets and every planet- page: planet_discovery_method (the
+  //     catalogue's method, lower case)
+  // A numeric chart's bins sit on one grid for each key, so the pages of a
+  // tree share their edges; a page has the bins from its smallest value to
+  // its largest, empty ones too. A page has a chart with 20 values or more,
+  // and a categorical chart with two labels or more; the charts are in
+  // `CHARTS` order. A source whose table is not served gives no chart.
+  value_charts?: (
+    | {
+        key: string;
+        unit: "solar_mass" | "watt" | "year" | "light_year";
+        scale: "log" | "linear";
+        edges: number[];   // the n + 1 bin edges, 4 significant digits; bin i holds edges[i] ≤ v < edges[i + 1]
+        counts: number[];  // n
+      }
+    | {
+        key: string;
+        labels: string[];  // in the order of the key's fixed labels, else most first (a tie by label), "other" last
+        counts: number[];
+      }
+  )[];
 
   // `mission` groups only — focus redirect to the primary probe (not a filter).
   primary?: { primary_type: "object"; primary_id: string };  // "probe-<id>"
@@ -1174,7 +1284,7 @@ interface LocalizedGroupData {
   member_system_names?: Record<string, string>;  // `cat-satellite-systems` only: member Object.id → the name of the system's page in this language, only where it differs from `system_name`
   exoplanets?: { name?: string; description?: string; wikipedia?: { extract?: string; description?: string; url?: string } }; // cat-planets only: the label, description and Wikipedia text of `exoplanets_qid` in this language, for the Exoplanets tab
   probe_names?: Record<string, string>;       // `probes` entry Object.id → localized label, only where it differs from the global name
-  body_names?: Record<string, string>;        // Object.id → name in this language where it differs from the global one (`export/names.py`): `feature_bodies` rows on ft-<slug>, `moon_counts` rows on cat-moons, `probe_targets` rows on cat-probes, the body of `largest_body`, the planets of `largest_planet` and `first_exoplanet` on cat-planets, the planets of `listed_discoveries`, the systems of `most_stars_system` and `most_planets_system`, and the members each `probes` entry names in `visits`
+  body_names?: Record<string, string>;        // Object.id → name in this language where it differs from the global one (`export/names.py`): `feature_bodies` rows on ft-<slug>, `moon_counts` rows on cat-moons, `probe_targets` rows on cat-probes, the body of `largest_body`, the planets of `largest_planet` and `first_exoplanet` on cat-planets, the planets of `listed_discoveries`, the systems of `most_stars_system` and `most_planets_system`, the objects of `records`, and the members each `probes` entry names in `visits`
   largest_feature_name?: string;              // the name of `largest_feature` in this language, where it differs from the global one
 }
 ```

@@ -161,6 +161,13 @@ class GroupExtraStats:
     # Extrasolar kind pages and the Planets page: the keys of the scatter
     # plots that the page shows (`kind_plots.PLOTS`).
     scatter_plots: list[str] | None = None
+    # Extrasolar kind pages: the charts of the values of all their members
+    # (`distributions.py`), each {key, unit, scale, edges, counts} or
+    # {key, labels, counts}.
+    value_charts: list[dict] | None = None
+    # Compact, galaxy and nebula kind pages: the members that hold a record,
+    # most telling first (`records.py`).
+    records: list[dict] | None = None
 
     def to_dict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v is not None}

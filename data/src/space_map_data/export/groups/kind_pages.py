@@ -1,8 +1,11 @@
-"""The aggregates of the extrasolar kind pages: scatter plots.
+"""The aggregates of the extrasolar kind pages: scatter plots, value charts,
+record cards and discovery years.
 
-They need the families of rows that no smaller file lists, so they read the
+Each needs the families of rows that no smaller file lists, so it reads the
 Metadata masks. One pass over the Metadata tiles feeds every builder
-(`scan_metadata`): `PlotScan` keeps the rows that the plots read.
+(`scan_metadata`): `PlotScan` keeps the rows that the plots read, `Members`
+the compact-object and galaxy family members, which the charts and the
+records share.
 """
 
 import logging
@@ -17,7 +20,10 @@ import numpy as np
 from space_map_data.export.extrasolar.build import served
 from space_map_data.export.extrasolar.container import Container
 from space_map_data.export.extrasolar.reader import ExportReader
+from space_map_data.export.groups.distributions import Members, build_distributions
 from space_map_data.export.groups.kind_plots import KindPlots, PlotScan
+from space_map_data.export.groups.records import KindRecords, build_kind_records
+from space_map_data.export.names import ObjectNames
 from space_map_data.export.notable import NotableObject
 from space_map_data.export.objects.stars import StarObject
 from space_map_data.extrasolar.tables import METADATA
@@ -50,16 +56,20 @@ def scan_metadata(reader: ExportReader, consumers: Sequence[MetadataConsumer]) -
 @dataclass
 class KindPages:
     plots: KindPlots = field(default_factory=KindPlots)
+    charts: dict[str, list[dict]] = field(default_factory=dict)
+    records: KindRecords = field(default_factory=KindRecords)
 
 
 def build_kind_pages(
     listed_stars: list[NotableObject],
     star_objects: list[StarObject],
+    names: ObjectNames,
     extrasolar_dir: Path = TILES_DIR,
 ) -> KindPages:
-    """The plots of the kind pages from the served extrasolar export, none
-    with no export served. `listed_stars` are the stars that the Stars page
-    lists; `star_objects` the entries that name a point."""
+    """The plots, the charts and the records of the kind pages from the
+    served extrasolar export, none with no export served. `listed_stars` are
+    the stars that the Stars page lists; `star_objects` the entries that
+    name a record."""
     root = extrasolar_dir / "v1" / "x"
     with served(extrasolar_dir):
         if not (root / "metadata.json").exists():
@@ -67,5 +77,10 @@ def build_kind_pages(
             return KindPages()
         reader = ExportReader(root)
         plots = PlotScan(reader)
-        scan_metadata(reader, (plots,))
-        return KindPages(plots.plots(listed_stars, star_objects))
+        members = Members(reader)
+        scan_metadata(reader, (plots, members))
+        return KindPages(
+            plots.plots(listed_stars, star_objects),
+            build_distributions(reader, members),
+            build_kind_records(reader, members, star_objects, names),
+        )

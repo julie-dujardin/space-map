@@ -492,9 +492,9 @@ def run_groups_tier(
     )
     sky_pages = build_sky_pages(star_objects or [], names)
     kind_pages = build_kind_pages(
-        star_families.notable_members.get(STARS_SLUG, []), star_objects or []
+        star_families.notable_members.get(STARS_SLUG, []), star_objects or [], names
     )
-    kind_plots = kind_pages.plots
+    kind_plots, kind_records = kind_pages.plots, kind_pages.records
     if planets_page is not None:
         kind_plots.add(PLANET_FILE, planets_page.plot, [PLANETS_SLUG])
 
@@ -550,6 +550,7 @@ def run_groups_tier(
     extra_histograms.update(category_data.discovery_histograms)
     extra_histograms.update(planet_families.discovery_histograms)
     extra_histograms.update(system_pages.discovery_histograms)
+    extra_histograms.update(kind_records.discovery_histograms)
     extra_largest_bodies = dict(small_body_stats.largest_bodies)
     extra_largest_bodies.update(category_data.largest_bodies)
     extra_pha_counts = dict(small_body_stats.pha_counts)
@@ -569,6 +570,10 @@ def run_groups_tier(
         **system_pages.extra_stats,
         **sky_pages.extra_stats,
     }
+    for slug, charts in kind_pages.charts.items():
+        extra_stats.setdefault(slug, GroupExtraStats()).value_charts = charts
+    for slug, records in kind_records.records.items():
+        extra_stats.setdefault(slug, GroupExtraStats()).records = records
     # The Planets page lists every planet. It also lists its Solar System
     # planets on their own, and the Solar System page's tile counts only those.
     extra_member_lists: dict[str, dict[str, list[NotableObject]]] = {}
@@ -628,6 +633,8 @@ def run_groups_tier(
         extra_chart_names.setdefault(PLANETS_SLUG, {}).update(planets_page.card_names)
     extra_chart_names.setdefault(STARS_SLUG, {}).update(star_families.card_names)
     for slug, card_names in system_pages.card_names.items():
+        extra_chart_names.setdefault(slug, {}).update(card_names)
+    for slug, card_names in kind_records.names.items():
         extra_chart_names.setdefault(slug, {}).update(card_names)
     for slug, listed in planet_families.listed_discoveries.items():
         extra_chart_names.setdefault(slug, {}).update(

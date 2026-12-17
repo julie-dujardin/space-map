@@ -207,11 +207,24 @@ HELD_NAMES = {
 
 
 @cache
-def _held_titles(key: str) -> dict[str, str]:
-    return {
-        lang: orjson.loads((MESSAGES_DIR / f"{lang}.json").read_bytes())[key]
+def _titles(key: str) -> dict[str, str]:
+    """The message `key` in each language. A language with none takes the
+    base locale's, as the client does."""
+    found = {
+        lang: orjson.loads((MESSAGES_DIR / f"{lang}.json").read_bytes()).get(key)
         for lang in LANGUAGES
     }
+    return {lang: text or found[BASE_LOCALE] for lang, text in found.items()}
+
+
+def _titled(key: str, field: str, inner: Names) -> Names:
+    """The names of message `key` with `inner` in its `{field}`."""
+    titles = _titles(key)
+
+    def title(lang: str) -> str:
+        return titles[lang].replace(f"{{{field}}}", inner.get(lang))
+
+    return Names(title(BASE_LOCALE), {lang: title(lang) for lang in LANGUAGES})
 
 
 def held_names(cls: str, system: Names, designation: str | None = None) -> Names:
@@ -220,12 +233,13 @@ def held_names(cls: str, system: Names, designation: str | None = None) -> Names
         return Names(
             f"PSR {designation}" if re.match(r"[BJ]\d", designation) else designation
         )
-    titles = _held_titles(HELD_NAMES[cls])
+    return _titled(HELD_NAMES[cls], "system", system)
 
-    def title(lang: str) -> str:
-        return titles[lang].replace("{system}", system.get(lang))
 
-    return Names(title(BASE_LOCALE), {lang: title(lang) for lang in LANGUAGES})
+def central_black_hole_names(galaxy: Names) -> Names:
+    """The names of a central black hole with none of its own: its galaxy's,
+    as its page names it."""
+    return _titled("central_black_hole_name", "galaxy", galaxy)
 
 
 def system_names(primary_id: str, primary: Names) -> Names:
