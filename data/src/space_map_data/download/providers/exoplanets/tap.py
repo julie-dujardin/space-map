@@ -187,7 +187,8 @@ def tap_async(
         if not location:
             _check(url, response.status_code, response.text)
             raise DownloadError(f"TAP service at {url} started no job: {response}")
-        job = str(response.url.join(location))
+        # Harvard's SIMBAD mirror names its jobs on http://, which redirects.
+        job = str(response.url.join(location).copy_with(scheme=response.url.scheme))
         try:
             return _job_result(client, job)
         finally:
@@ -258,13 +259,19 @@ def parse_csv(body: str) -> Rows:
 
 
 def tap_rows(
-    client: httpx.Client, url: str, query: str, *, max_rows: int | None = None
+    client: httpx.Client,
+    url: str,
+    query: str,
+    *,
+    max_rows: int | None = None,
+    run: Callable[..., str] = tap_sync,
 ) -> Rows:
-    """Run one ADQL query and return the header and the rows.
+    """Run one ADQL query with `run`, tap_sync or tap_async as `url` is, and
+    return the header and the rows.
 
     An answer of `max_rows` rows can be cut, so it is an error.
     """
-    header, rows = parse_csv(tap_sync(client, url, query, max_rows=max_rows))
+    header, rows = parse_csv(run(client, url, query, max_rows=max_rows))
     if max_rows is not None and len(rows) >= max_rows:
         raise DownloadError(f"TAP answer from {url} reached {max_rows} rows")
     return header, rows
@@ -278,8 +285,11 @@ def tap_join(
     datatype: Literal["char", "long"],
     values: Sequence[object],
     chunk: int,
+    *,
+    run: Callable[..., str] = tap_sync,
 ) -> Rows:
-    """Run `query` against `values`, uploaded `chunk` at a time.
+    """Run `query` against `values`, uploaded `chunk` at a time, with `run`:
+    tap_sync or tap_async, as `url` is.
 
     A chunk the service cannot answer within its limits is sent again in
     halves, and so is every chunk after it.
@@ -292,7 +302,7 @@ def tap_join(
     while start < len(values):
         piece = values[start : start + chunk]
         try:
-            body = tap_sync(client, url, query, upload=votable(column, datatype, piece))
+            body = run(client, url, query, upload=votable(column, datatype, piece))
         except TooLarge:
             if len(piece) == 1:
                 raise

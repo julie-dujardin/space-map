@@ -249,6 +249,21 @@ class TestTapAsync:
             assert tap_async(client, self._ASYNC, "q") == "count\n3\n"
         assert service.deleted == service.jobs == [f"{self._ASYNC}/{n}" for n in (0, 1)]
 
+    def test_a_job_named_on_http_is_followed_on_https(self):
+        service = Jobs(lambda _: httpx.Response(200, text="count\n3\n"))
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.scheme == "https"
+            response = service(request)
+            if request.method == "POST":
+                location = response.headers["location"].replace("https:", "http:")
+                return httpx.Response(303, headers={"location": location})
+            return response
+
+        with _client(handler) as client:
+            assert tap_async(client, self._ASYNC, "q") == "count\n3\n"
+        assert service.deleted == [f"{self._ASYNC}/0"]
+
     def test_a_job_past_its_deadline_raises(self, monkeypatch):
         monkeypatch.setattr(tap, "JOB_SECONDS", 0)
         service = Jobs(
@@ -634,18 +649,24 @@ class TestResolve:
         return httpx.Response(200, text="".join(",".join(r) + "\n" for r in rows))
 
     def test_a_miss_is_sent_again_with_each_prefix(self):
-        names = ["HD 48915", "Sirius", "9 Aur", "AU Mic", "11 Com b", "Nowhere"]
-        with _client(self._handler) as client:
+        names = ["HD 48915", "Sirius", "9 Aur", "AU Mic", "Nowhere"]
+        with _client(Jobs(self._handler)) as client:
             assert resolve(client, names) == {
                 "HD 48915": "1",
                 "Sirius": "1",
                 "9 Aur": "2",
                 "AU Mic": "5",
+            }
+
+    def test_a_planet_and_a_star_of_one_letter_apart_stay_apart(self):
+        with _client(Jobs(self._handler)) as client:
+            assert resolve(client, ["11 Com b", "11 Com B"]) == {
                 "11 Com b": "3",
+                "11 Com B": "4",
             }
 
     def test_a_name_whose_prefixes_reach_two_objects_stays_unresolved(self):
-        with _client(self._handler) as client:
+        with _client(Jobs(self._handler)) as client:
             assert resolve(client, ["Twin"]) == {}
 
 
@@ -726,7 +747,7 @@ class TestSimbadDownload:
         monkeypatch.setattr(simbad, "OUT_DIR", tmp_path / "simbad")
         monkeypatch.setattr(ExoplanetSimbadDownloader, "inputs", (catalog, oec))
 
-        ExoplanetSimbadDownloader(_client(self._handler)).download()
+        ExoplanetSimbadDownloader(_client(Jobs(self._handler))).download()
 
         out = tmp_path / "simbad"
         header, *rows = _read(out / "names.csv")
@@ -784,7 +805,7 @@ class TestSimbadDownload:
         monkeypatch.setattr(ExoplanetSimbadDownloader, "inputs", (catalog, oec))
 
         with pytest.raises(DownloadError, match="SIMBAD ids has 0 rows for 4 objects"):
-            ExoplanetSimbadDownloader(_client(handler)).download()
+            ExoplanetSimbadDownloader(_client(Jobs(handler))).download()
         assert list((tmp_path / "simbad").iterdir()) == []
 
 

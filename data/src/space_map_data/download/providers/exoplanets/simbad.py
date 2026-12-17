@@ -40,6 +40,7 @@ from space_map_data.download.providers.exoplanets.names import (
 )
 from space_map_data.download.providers.exoplanets.tap import (
     Rows,
+    tap_async,
     tap_join,
     tap_rows,
     write_csv,
@@ -52,6 +53,9 @@ TAP_URL = (
     os.environ.get("SPACE_MAP_SIMBAD_TAP_URL")
     or "https://simbad.cfa.harvard.edu/simbad/sim-tap/sync"
 )
+# The sync endpoint turns queries away for hours when the mirror is busy. Jobs
+# wait in its queue instead.
+ASYNC_URL = TAP_URL.removesuffix("/sync") + "/async"
 OUT_DIR = SOURCES_EXOPLANETS_DIR / "simbad"
 IDS_FILE = "ids.csv"
 
@@ -61,7 +65,7 @@ OID_CHUNK = 5000
 # or a galaxy, and its members are not fetched.
 MAX_CHILDREN = 50
 
-# The type prefixes of SIMBAD's stored names, in the order a name tries them.
+# The type prefixes of SIMBAD's stored names.
 PREFIXES = ("NAME ", "* ", "V* ", "** ", "EM* ", "Cl* ", "PN ")
 # Names that matched an object in the last download and match none now. SIMBAD
 # drops few identifiers, so more than this means the service matches names
@@ -99,7 +103,7 @@ def resolve(client: httpx.Client, strings: list[str]) -> dict[str, str]:
     (`_same`). A name whose prefixes reach two objects stays unresolved.
     """
     _, matches = tap_join(
-        client, TAP_URL, _RESOLVE, "name", "char", strings, NAME_CHUNK
+        client, ASYNC_URL, _RESOLVE, "name", "char", strings, NAME_CHUNK, run=tap_async
     )
     oid_of = {name: oid for name, oid, _ in matches}
     missing = [name for name in strings if name not in oid_of]
@@ -108,7 +112,14 @@ def resolve(client: httpx.Client, strings: list[str]) -> dict[str, str]:
         return oid_of
     logger.info("Sending %d unmatched names again with type prefixes...", len(missing))
     _, matches = tap_join(
-        client, TAP_URL, _RESOLVE, "name", "char", sorted(sent), NAME_CHUNK
+        client,
+        ASYNC_URL,
+        _RESOLVE,
+        "name",
+        "char",
+        sorted(sent),
+        NAME_CHUNK,
+        run=tap_async,
     )
     found: dict[str, set[str]] = defaultdict(set)
     for candidate, oid, stored in matches:
@@ -137,7 +148,8 @@ def check_lost(strings: list[str], oid_of: dict[str, str], previous: Path) -> No
     if len(lost) > MAX_LOST:
         raise DownloadError(
             f"SIMBAD no longer matches {len(lost)} names it matched before,"
-            f" e.g. {lost[:10]}"
+            f" e.g. {lost[:10]}. If SIMBAD did drop them, delete {previous}"
+            " and download again."
         )
     if lost:
         logger.info("SIMBAD no longer matches %d names: %s", len(lost), lost)
@@ -192,7 +204,9 @@ class ExoplanetSimbadDownloader(InputReader):
         self.out_dir.mkdir(parents=True, exist_ok=True)
 
     def _by_oid(self, query: str, oids: list[int]) -> Rows:
-        return tap_join(self.client, TAP_URL, query, "oid", "long", oids, OID_CHUNK)
+        return tap_join(
+            self.client, ASYNC_URL, query, "oid", "long", oids, OID_CHUNK, run=tap_async
+        )
 
     def download(self, limit: int | None = None, **kwargs: object) -> None:
         self.require_inputs()
@@ -205,7 +219,7 @@ class ExoplanetSimbadDownloader(InputReader):
         log_coverage(names, oid_of)
         check_lost(strings, oid_of, self.out_dir / "names.csv")
 
-        _, planets = tap_rows(self.client, TAP_URL, _PLANETS)
+        _, planets = tap_rows(self.client, ASYNC_URL, _PLANETS, run=tap_async)
         oids = sorted(
             {int(oid) for oid in oid_of.values()} | {int(p[0]) for p in planets}
         )
@@ -242,7 +256,7 @@ class ExoplanetSimbadDownloader(InputReader):
         write_csv(self.out_dir / "basic.csv", basic_header, basic)
         write_csv(self.out_dir / IDS_FILE, ids_header, ids)
         self._save_metadata(
-            TAP_URL,
+            ASYNC_URL,
             len(linked),
             complete=True,
             names_sent=len(strings),
