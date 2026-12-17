@@ -547,6 +547,14 @@ class TestGaiaSource:
         assert (downloader.out_dir / "_MD5SUM.txt").exists()
         assert not (downloader.out_dir / "gaia_source_000.parquet").exists()
 
+    def test_non_region_parquet_is_not_listed(self, bucket):
+        # The bucket holds a table-wide thumbnail beside the region files.
+        bucket.objects["Gaia/gdr4/gaia_source/_thumbnail.parquet"] = b"x"
+        downloader = GaiaSourceDownloader(bucket.client())
+        regions, names, _ = downloader._esa_table("gaia_source")
+        assert "_thumbnail.parquet" not in names
+        assert regions
+
     def test_partial_listing_is_not_complete(self, bucket, monkeypatch):
         monkeypatch.setattr(RegionTableDownloader, "regions", 3)
         downloader = GaiaSourceDownloader(bucket.client())

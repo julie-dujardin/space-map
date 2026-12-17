@@ -73,7 +73,7 @@ SOURCE = DZA
 SOURCE_ENV = "SPACE_MAP_GAIA_DR4_SOURCE"
 
 # The S3 listing of the bucket that the CDN serves.
-LIST_URL = "https://gaia.eu-1.cdn77-storage.com/"
+LIST_URL = "https://gaia-dr4.eu-1.cdn77-storage.com/"
 BUCKET_ROOT = "Gaia"
 FILE_SUFFIX = ".parquet"
 MD5_FILE = "_MD5SUM.txt"
@@ -823,7 +823,8 @@ class RegionTableDownloader(ChunkedTableDownloader):
         names = set()
         for f in sorted(listed, key=lambda f: f.key):
             name = f.key.removeprefix(prefix)
-            if name.endswith(FILE_SUFFIX):
+            # A table also holds `_thumbnail.parquet`, which is no region.
+            if name.endswith(FILE_SUFFIX) and not name.startswith("_"):
                 names.add(name)
                 parts[region_of(name)].append(
                     UpstreamFile(f.url, f.size, md5s.get(name, f.md5))
