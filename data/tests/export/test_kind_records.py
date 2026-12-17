@@ -281,6 +281,13 @@ def test_the_walk_reads_each_row_nearest_first(served):
     assert distances.size == reader.metadata["trees"][render.MW.name]["rows"]
 
 
+def test_the_walk_stops_at_its_node_limit(served, monkeypatch):
+    _, out = served
+    reader = ExportReader(out / "v1" / "x")
+    monkeypatch.setattr(records, "NEAREST_NODES", 0)
+    assert list(records._by_distance(reader, render.MW, lambda ids: ids >= 0)) == []
+
+
 def _cards(kind: records.KindRecords, slug: str) -> list[tuple]:
     return [
         (card["record"], card["primary_id"], card["value"], card.get("family"))

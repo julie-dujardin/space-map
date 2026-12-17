@@ -146,6 +146,9 @@ NEAREST_BATCH = 256
 # The candidates whose distance `_nearest` checks at a time: one Point source
 # read per tile, and the nearest are almost always trusted.
 TRUST_BATCH = 32
+# The nodes `_by_distance` reads at most: a node is a read of about 0.2 s over
+# NFS, and a page none of whose members is found within them has no nearest.
+NEAREST_NODES = 2000
 LOW_ACCURACY = frozenset({BOUNDS, YMW16, GALAXY})
 GAUSS_PER_TESLA = 1e4
 W_M2_PER_ERG_CM2 = 1e-3
@@ -649,14 +652,17 @@ def _by_distance(
     distances from the barycentre in the tree's unit, nearest first, in
     batches of NEAREST_BATCH rows or more, twice as many each time, but the
     last. Nodes are read in the order of their boxes' distance, so the walk
-    reads no further than the farthest row taken."""
+    reads no further than the farthest row taken, and NEAREST_NODES at most:
+    the rows it has read that a node left unread could undercut are dropped."""
     shape = reader.metadata["trees"][tree.name]
     nodes = [(_box_distance(np.array(shape["centre"]), shape["half_size"]), "r")]
     ids, distances = np.zeros(0, np.int64), np.zeros(0)
     ready_ids: list[np.ndarray] = []
     ready_distances: list[np.ndarray] = []
     batch_size = NEAREST_BATCH
-    while nodes:
+    for _ in range(NEAREST_NODES):
+        if not nodes:
+            break
         _, name = heapq.heappop(nodes)
         node = reader.node(name, tree)
         info = NodeInfo.of(node)
@@ -685,6 +691,10 @@ def _by_distance(
             yield batch[order], at[order]
             ready_ids, ready_distances = [], []
             batch_size *= 2
+    if ready_ids:
+        batch, at = np.concatenate(ready_ids), np.concatenate(ready_distances)
+        order = np.argsort(at, kind="stable")
+        yield batch[order], at[order]
 
 
 def _box_distance(centre: np.ndarray, half: float) -> float:
