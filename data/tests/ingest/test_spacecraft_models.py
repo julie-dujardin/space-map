@@ -3,9 +3,12 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from space_map_data.ingest.providers.models.config import license_distribution
 from space_map_data.ingest.providers.models.metadata import convertible_files
 from space_map_data.ingest.providers.models.processor import (
+    MissingCreditError,
     ModelProcessor,
     _validated_frame_map,
     ships_low,
@@ -131,6 +134,15 @@ class TestCatalogByTier:
         p._yaml_docs = []
         p._catalog_downloaded_at = {}
         return p._catalog_by_tier(Path("merged.yaml"), high, low)
+
+    def test_a_file_with_no_one_to_credit_is_refused(self):
+        file = {"path": "manual/x.glb", "source": "Somewhere", "license": "MIT"}
+        with pytest.raises(MissingCreditError, match="'Somewhere' is not in"):
+            self._tiers(file, file)
+
+    def test_a_file_with_no_source_is_refused(self):
+        with pytest.raises(MissingCreditError, match="has no source"):
+            self._tiers({"path": "x.glb"}, {"path": "x.glb"})
 
     def test_a_non_commercial_tier_is_marked_and_an_open_one_is_not(self):
         tiers = self._tiers(

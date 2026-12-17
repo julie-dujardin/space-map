@@ -66,6 +66,13 @@ class SlugConflictError(RuntimeError):
     """Two manifest entries share the same slug — names must be globally unique."""
 
 
+class MissingCreditError(RuntimeError):
+    """A picked model file names no one to credit: no source in MODEL_CATALOGS
+    and no inline attribution. Every served tier carries its credit, and the
+    low pick needs one even when it does not ship, since its licence decides
+    whether it does."""
+
+
 def _nasa_checkout_iso() -> str | None:
     """ISO timestamp of the last commit on the NASA-3D-Resources checkout.
 
@@ -869,12 +876,10 @@ class ModelProcessor:
         def resolve(f: dict) -> dict:
             name = f.get("source") or doc_name
             if not name:
-                log.warning(
-                    "file %r has no source and parent manifest %s has no top-level source",
-                    f.get("path"),
-                    yaml_path.name,
+                raise MissingCreditError(
+                    f"file {f.get('path')!r} has no source and its manifest"
+                    f" {yaml_path.name} has no top-level source"
                 )
-                return {}
             catalog = config.MODEL_CATALOGS.get(name)
             inline_url = f.get("source_url")
             inline_attribution = f.get("attribution")
@@ -891,12 +896,10 @@ class ModelProcessor:
                     else catalog["default_attribution"]
                 )
             else:
-                log.warning(
-                    "file %r: source %r not in MODEL_CATALOGS and missing inline attribution",
-                    f.get("path"),
-                    name,
+                raise MissingCreditError(
+                    f"file {f.get('path')!r} in {yaml_path.name}: source {name!r} is"
+                    " not in MODEL_CATALOGS and the file has no attribution"
                 )
-                return {}
             credit_url = inline_url or (catalog["url"] if catalog else None)
             credit: dict = {"name": credit_name, "url": credit_url}
             # Short license: inline entry override (one-offs) else catalog default.
