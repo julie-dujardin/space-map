@@ -7,7 +7,10 @@
  *
  * The quad fades a shadow under a pixel by its area, and the starfield turns
  * the lens off under a quarter pixel of Einstein angle, so the range has no
- * edge to see.
+ * edge to see. A neutron star draws as a hole with a surface (`surface.ts`).
+ * With no measured light it is a star point of its surface at any distance,
+ * as a disk is. With measured light the starfield draws its point as an
+ * exact star (`hasStarPoint`), which fades while the quad draws the star.
  *
  * The Milky Way's glow behind the hole draws lensed too, through the quad
  * (`updateSky`, `glow/lensed.ts`), with its H II regions and nebulae
@@ -26,8 +29,10 @@ import type { DrawnSky } from './background.ts';
 import type { DeflectionFormat } from './deflection-table.ts';
 import { type DiskModel, diskDraws, diskModel, type DiskRecord } from './disk.ts';
 import { lensRange } from './hole.ts';
+import { hasStarPoint, type NeutronStar } from './compact.ts';
 import { BlackHoleQuad, type DiskOrders } from './hole-quad.ts';
 import { imageTexture } from './image-glsl.ts';
+import { SurfaceModel } from './surface.ts';
 
 /** Camera distance (Schwarzschild radii) under which the image table is
  *  built, ahead of the 10,400 where a 1 mrad pixel starts to read it. */
@@ -61,8 +66,8 @@ export interface FoundHole {
  * The hole to draw from `camera` (floating-origin scene, as `focus` is its
  * origin), or null. A hole of `holes` or `kept` that the camera is inside the
  * lens range of draws: `focused` first, else the nearest. With none, a hole
- * of `holes` whose disk draws is a star point at any distance: `focused`
- * first, else the nearest.
+ * of `holes` whose disk draws, or a neutron star with no starfield point, is
+ * a star point at any distance: `focused` first, else the nearest.
  */
 export function nearestHole(
 	holes: readonly StarAnchor[],
@@ -73,14 +78,17 @@ export function nearestHole(
 ): FoundHole | null {
 	const reach = (hole: StarAnchor, given: boolean): FoundHole | null => {
 		const at = hole.drawnAt ?? hole.scene;
-		if (!hole.holeRsKm || !at) return null;
+		if (!hole.lensRsKm || !at) return null;
 		const distance = Math.hypot(
 			at[0] - focus[0] - camera.x,
 			at[1] - focus[1] - camera.y,
 			at[2] - focus[2] - camera.z
 		);
-		const range = lensRange(kmToScene(hole.holeRsKm), pixel);
-		const point = given && hole.holeDisk && diskDraws(hole.holeDisk, hole.holeRsKm);
+		const range = lensRange(kmToScene(hole.lensRsKm), pixel);
+		const point =
+			given &&
+			((!!hole.neutronStar && !hasStarPoint(hole)) ||
+				(hole.holeDisk && diskDraws(hole.holeDisk, hole.lensRsKm)));
 		if (distance > range && !point) return null;
 		return { hole, at, distance, range, light: hole.light ?? 1, given };
 	};
@@ -110,11 +118,13 @@ export class BlackHoleLayer {
 	private lens: StarLens | null = null;
 	private kept: KeptHole | null = null;
 	private readonly disks = new WeakMap<DiskRecord, { rsKm: number; model: DiskModel | null }>();
+	private readonly surfaces = new WeakMap<NeutronStar, SurfaceModel>();
 
 	constructor(
 		private readonly parent: Object3D,
 		private readonly starfield: {
 			setLens(lens: StarLens | null): void;
+			drawsExact(id: number): boolean;
 			readonly pointUniforms: StarUniforms;
 			readonly glow: { lensed(past: number): DrawnSky | null } | null;
 		},
@@ -125,11 +135,22 @@ export class BlackHoleLayer {
 	private disk(hole: StarAnchor, at: Readonly<Vec3>): DiskModel | null {
 		const record = hole.holeDisk;
 		if (!record) return null;
-		const rsKm = hole.holeRsKm!;
+		const rsKm = hole.lensRsKm!;
 		const held = this.disks.get(record);
 		if (held?.rsKm === rsKm) return held.model;
 		const model = diskModel(record, rsKm, hole.scene ?? at);
 		this.disks.set(record, { rsKm, model });
+		return model;
+	}
+
+	private surface(hole: StarAnchor): SurfaceModel | null {
+		const star = hole.neutronStar;
+		if (!star) return null;
+		let model = this.surfaces.get(star);
+		if (!model) {
+			model = new SurfaceModel(star.drawnKm, hole.lensRsKm!, star.kelvin);
+			this.surfaces.set(star, model);
+		}
 		return model;
 	}
 
@@ -165,7 +186,7 @@ export class BlackHoleLayer {
 			if (this.lens) this.starfield.setLens((this.lens = null));
 			return;
 		}
-		const rsScene = kmToScene(found.hole.holeRsKm!);
+		const rsScene = kmToScene(found.hole.lensRsKm!);
 		if (!this.quad) {
 			this.quad = new BlackHoleQuad(rsScene, null, this.format);
 			this.quad.mesh.renderOrder = HOLE_RENDER_ORDER;
@@ -176,17 +197,20 @@ export class BlackHoleLayer {
 		quad.mesh.visible = true;
 		quad.mesh.position.set(found.at[0] - focus[0], found.at[1] - focus[1], found.at[2] - focus[2]);
 		quad.mesh.updateMatrixWorld();
+		quad.setSurface(this.surface(found.hole));
 		quad.setDisk(this.disk(found.hole, found.at), diskOrders, {
 			uniforms: this.starfield.pointUniforms,
-			focused: found.hole === focused
+			focused: found.hole === focused,
+			elsewhere: this.starfield.drawsExact(found.hole.id)
 		});
 		quad.update(camera, heightPx, found.light);
 		if (found.distance < TABLE_AHEAD_RS * rsScene) imageTexture();
 		if (!this.lens) {
-			this.lens = { position: quad.mesh.position, rsScene, secondImages };
+			this.lens = { position: quad.mesh.position, rsScene, secondImages, id: found.hole.id };
 			this.starfield.setLens(this.lens);
 		}
 		this.lens.rsScene = rsScene;
+		this.lens.id = found.hole.id;
 		this.lens.secondImages = secondImages;
 	}
 

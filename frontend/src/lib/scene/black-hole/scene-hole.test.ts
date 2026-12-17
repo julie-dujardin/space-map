@@ -28,7 +28,13 @@ import type { PositionedBody, StarAnchor } from '#lib/types/objects.ts';
 import { DEFLECTION_FORMAT } from './deflection-table';
 import { type DiskRecord, diskBox } from './disk';
 import { BH1, BH1_HOLE, BH1_POINT, BH1_STAR, gaiaBh1Lookup } from './__fixtures__/gaia-bh1';
-import { CAMERA_LIMIT_RS, HOLE_VIEW_RS, RS_KM_PER_SOLAR_MASS, holeRsKm, lensRange } from './hole';
+import {
+	CAMERA_LIMIT_RADII,
+	HOLE_VIEW_RS,
+	RS_KM_PER_SOLAR_MASS,
+	holeRsKm,
+	lensRange
+} from './hole';
 import { BlackHoleLayer, type KeptHole, nearestHole } from './layer';
 
 const RS_KM = Math.fround(BH1.holeMass) * RS_KM_PER_SOLAR_MASS;
@@ -130,7 +136,7 @@ async function drawnSystem() {
 	const parent = new Object3D();
 	const layer = new BlackHoleLayer(
 		parent,
-		{ setLens() {}, pointUniforms: starUniforms(), glow: null },
+		{ setLens() {}, drawsExact: () => false, pointUniforms: starUniforms(), glow: null },
 		DEFLECTION_FORMAT,
 		NO_PINS
 	);
@@ -172,14 +178,14 @@ async function drawnSystem() {
 describe('a member classed a black hole', () => {
 	it('is a hole of its mass, with no sphere, point or light', async () => {
 		const { hole, star, point } = await system();
-		expect(hole.extrasolar!.holeRsKm).toBe(RS_KM);
+		expect(hole.extrasolar!.lensRsKm).toBe(RS_KM);
 		expect(RS_KM).toBeCloseTo(28.41, 2);
 		expect(hole.extrasolar!.radiusKm).toBeNull();
 		expect(hole.data.radiusKm).toBeNaN();
 		expect(hole.extrasolar!.tree).toBeNull();
 		expect(hole.extrasolar!.absMag).toBeNull();
-		expect(star.extrasolar!.holeRsKm).toBeUndefined();
-		expect(point.extrasolar!.holeRsKm).toBeUndefined();
+		expect(star.extrasolar!.lensRsKm).toBeUndefined();
+		expect(point.extrasolar!.lensRsKm).toBeUndefined();
 	});
 
 	it('draws on the orbit of its pair', async () => {
@@ -190,7 +196,7 @@ describe('a member classed a black hole', () => {
 
 	it('is a hole that draws nothing with no mass', async () => {
 		const { hole } = await system(null);
-		expect(hole.extrasolar!.holeRsKm).toBeNull();
+		expect(hole.extrasolar!.lensRsKm).toBeNull();
 		expect(hole.extrasolar!.radiusKm).toBeNull();
 		const at = hole.extrasolar!.scene!;
 		const camera = new Vector3(0, 0, kmToScene(100));
@@ -241,7 +247,7 @@ describe("the light of a hole's system", () => {
 describe('the camera at a hole', () => {
 	it('comes to 1.01 Schwarzschild radii of its centre', async () => {
 		const { hole, star } = await system();
-		expect(CAMERA_LIMIT_RS).toBe(1.01);
+		expect(CAMERA_LIMIT_RADII).toBe(1.01);
 		expect(minCameraDistance(hole) / kmToScene(RS_KM)).toBeCloseTo(1.01, 10);
 		// The star rule holds for the companion.
 		expect(minCameraDistance(star)).toBeCloseTo(kmToScene(BH1.starRadius * 695_700 * 1.25), 7);
@@ -399,7 +405,7 @@ describe('the hole that draws', () => {
 		const parent = new Object3D();
 		const layer = new BlackHoleLayer(
 			parent,
-			{ setLens() {}, pointUniforms: starUniforms(), glow: null },
+			{ setLens() {}, drawsExact: () => false, pointUniforms: starUniforms(), glow: null },
 			DEFLECTION_FORMAT,
 			NO_PINS
 		);
@@ -428,7 +434,12 @@ describe('the hole that draws', () => {
 		const pins: [string, readonly string[]][] = [];
 		const layer = new BlackHoleLayer(
 			new Object3D(),
-			{ setLens: (lens) => lenses.push(lens), pointUniforms: starUniforms(), glow: null },
+			{
+				setLens: (lens) => lenses.push(lens),
+				drawsExact: () => false,
+				pointUniforms: starUniforms(),
+				glow: null
+			},
 			DEFLECTION_FORMAT,
 			{ pinExtrasolarFor: (holder, ids) => pins.push([holder, ids]) }
 		);
@@ -551,7 +562,7 @@ describe('the hole that draws', () => {
 		const pins: (readonly string[])[] = [];
 		const layer = new BlackHoleLayer(
 			new Object3D(),
-			{ setLens() {}, pointUniforms: starUniforms(), glow: null },
+			{ setLens() {}, drawsExact: () => false, pointUniforms: starUniforms(), glow: null },
 			DEFLECTION_FORMAT,
 			{ pinExtrasolarFor: (_, ids) => pins.push(ids) }
 		);
@@ -583,7 +594,7 @@ describe('the glow behind the hole that draws', () => {
 		const lensed = vi.fn(() => null);
 		const layer = new BlackHoleLayer(
 			new Object3D(),
-			{ setLens() {}, pointUniforms: starUniforms(), glow: { lensed } },
+			{ setLens() {}, drawsExact: () => false, pointUniforms: starUniforms(), glow: { lensed } },
 			DEFLECTION_FORMAT,
 			NO_PINS
 		);

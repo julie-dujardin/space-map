@@ -1,6 +1,6 @@
 import { ObjectType, effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
 import { kmToScene, sceneToKm } from '#lib/math/units.ts';
-import { CAMERA_LIMIT_RS } from '#lib/scene/black-hole/hole.ts';
+import { CAMERA_LIMIT_RADII } from '#lib/scene/black-hole/hole.ts';
 import type { PerspectiveCamera, Quaternion } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
@@ -65,24 +65,26 @@ const CLEARANCE_PER_TEXEL = 300;
  *  under a moon's 1 km. */
 const MAX_CLEARANCE_RADII = 0.25;
 
-/** The radius in km that the camera keeps off `body`: its horizon for a black
- *  hole, else its measured or nominal radius. */
+/** The radius in km that the camera keeps off `body`: the surface of a
+ *  neutron star, the horizon of a black hole, else its measured or nominal
+ *  radius. */
 export function cameraRadiusKm(body: PositionedBody): number {
-	return body.extrasolar?.holeRsKm || effectiveRadiusKm(body.data);
+	const anchor = body.extrasolar;
+	return anchor?.neutronStar?.drawnKm || anchor?.lensRsKm || effectiveRadiusKm(body.data);
 }
 
 /**
- * Surface clearance in km for a body. A black hole's puts the camera at
- * `CAMERA_LIMIT_RS`. Any other body has its type's, capped at a share of its
- * radius so max zoom-in stays proportional to real size.
+ * Surface clearance in km for a body. A lens body's puts the camera at
+ * `CAMERA_LIMIT_RADII` times its `cameraRadiusKm`. Any other body has its
+ * type's, capped at a share of its radius so max zoom-in stays proportional
+ * to real size.
  *
  * Maps finer than that let the camera down until their finest pixel spans a
  * few on screen. One floor for the whole body, so it does not move from place
  * to place.
  */
 export function surfaceClearanceKm(body: PositionedBody, finestTexelKm?: number): number {
-	const rsKm = body.extrasolar?.holeRsKm;
-	if (rsKm) return (CAMERA_LIMIT_RS - 1) * rsKm;
+	if (body.extrasolar?.lensRsKm) return (CAMERA_LIMIT_RADII - 1) * cameraRadiusKm(body);
 	const typical = Math.min(
 		SURFACE_CLEARANCE_KM[body.data.objectType] ?? Infinity,
 		effectiveRadiusKm(body.data) * MAX_CLEARANCE_RADII

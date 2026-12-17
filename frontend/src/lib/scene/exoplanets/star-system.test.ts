@@ -6,7 +6,7 @@ import {
 	type StarRadius
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { tableOf } from '#lib/fetch/extrasolar/ids.ts';
-import { systemRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
+import { systemRow, tableRow, valueColumns } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import {
 	ANDROMEDA,
 	ANDROMEDA_MEMBERS,
@@ -20,12 +20,14 @@ import {
 	virgoRecord
 } from '#lib/fetch/extrasolar/__fixtures__/places.ts';
 import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
+import { lensRsKm, neutronStar } from '#lib/scene/black-hole/compact.ts';
+import { RS_KM_PER_SOLAR_MASS } from '#lib/scene/black-hole/hole.ts';
 import { bpRpFromTeff } from '#lib/scene/starfield/colour.ts';
 import { dwarfOfMass } from '#lib/scene/starfield/dwarf.ts';
 import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
 import { BodyIndex, EXTRASOLAR_KEPT } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import { ObjectType, type PositionedBody, type StarAnchor } from '#lib/types/objects.ts';
 import { drawnPairs } from './pair-orbits';
 import {
 	FocusedStarSystem,
@@ -371,6 +373,7 @@ describe('holdStarSystem', () => {
 
 	it('gives a dark black hole none of the light', async () => {
 		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		Object.assign(bodies[2].extrasolar!.record.metadata, { class: 'black hole' });
 		const nodes = pointPair();
 		nodes.set(HELD_B, held(HELD_B, { mass: 1, dark: true, classBasis: 'candidate' }));
 		const plan = planOf(nodes, [POINT]);
@@ -380,10 +383,64 @@ describe('holdStarSystem', () => {
 		expect(b.absMag).toBeNull();
 	});
 
+	it.each(['white dwarf', 'neutron star', 'compact object'])(
+		'gives a dark %s none of the light, however light its mass',
+		async (cls) => {
+			const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+			Object.assign(bodies[2].extrasolar!.record.metadata, { class: cls });
+			const nodes = pointPair();
+			nodes.set(HELD_B, held(HELD_B, { mass: 0.5, dark: true, classBasis: null }));
+			const plan = planOf(nodes, [POINT]);
+			await holdStarSystem(scene(bodies, plan).ctx, plan);
+			const [, a, b] = bodies.map((star) => star.extrasolar!);
+			expect(a.absMag).toBeCloseTo(5, 12);
+			expect(b.absMag).toBeNull();
+		}
+	);
+
+	/** Body B as the neutron star that its own record makes. */
+	function neutron(bodies: PositionedBody[]): StarAnchor {
+		const star = bodies[2].extrasolar!;
+		Object.assign(star.record.metadata, { class: 'pulsar' });
+		star.neutronStar = neutronStar(star.record);
+		star.lensRsKm = lensRsKm(star.record, star.neutronStar);
+		return star;
+	}
+
+	it('gives a neutron star none of the light and no sphere, dark or not', async () => {
+		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		neutron(bodies);
+		sized(bodies[2], { solar: 1 } as StarRadius);
+		const plan = planOf(pointPair(), [POINT]);
+		await holdStarSystem(scene(bodies, plan).ctx, plan);
+		const [, a, b] = bodies.map((star) => star.extrasolar!);
+		expect(a.absMag).toBeCloseTo(5, 12);
+		expect(b.absMag).toBeNull();
+		expect(b.radiusKm).toBeNull();
+	});
+
+	it("gives a held neutron star the values of its point's Pulsar timing row", async () => {
+		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
+		const star = neutron(bodies);
+		expect(star.neutronStar?.massRow).toBeNull();
+		const nodes = pointPair();
+		const timing = tableRow(
+			'pulsar-timing',
+			7,
+			valueColumns({ mass: 2, surface_temperature: 3e5 })
+		);
+		nodes.set(POINT, { ...nodes.get(POINT)!, timing });
+		nodes.set(HELD_B, { ...held(HELD_B, { dark: true }), parent: POINT });
+		const plan = planOf(nodes, [POINT]);
+		await holdStarSystem(scene(bodies, plan).ctx, plan);
+		expect(star.neutronStar).toMatchObject({ mass: 2, kelvin: 3e5, massRow: 'timing' });
+		expect(star.lensRsKm).toBeCloseTo(2 * RS_KM_PER_SOLAR_MASS, 9);
+	});
+
 	it('gives a member classed a black hole no light and no sphere, whatever its row', async () => {
 		const bodies = [POINT, HELD_A, HELD_B].map((id) => body(id, [0, 0, 0]));
 		const hole = bodies[2].extrasolar!;
-		hole.holeRsKm = 26.6;
+		hole.lensRsKm = 26.6;
 		sized(bodies[2], { solar: 1 } as StarRadius);
 		const nodes = pointPair();
 		nodes.set(HELD_B, held(HELD_B, { mass: 9 }));

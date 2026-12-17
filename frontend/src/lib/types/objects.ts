@@ -12,6 +12,7 @@ import type {
 import type { AttitudeTrack } from '#lib/fetch/attitude/track.ts';
 import type { ProbeTrail } from '#lib/fetch/position/probes/trail.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
+import type { NeutronStar } from '#lib/scene/black-hole/compact.ts';
 import type { DiskRecord } from '#lib/scene/black-hole/disk.ts';
 import type { Planet, PlanetHost } from '#lib/fetch/extrasolar/planets.ts';
 
@@ -280,9 +281,13 @@ export interface StarAnchor {
 	 *  take their tiers by it, as a page frames them by it. A star of the focused
 	 *  system on no orbit takes its distance from the centre. */
 	pairAxis?: number;
-	/** Set on a black hole: its Schwarzschild radius in km, null with no mass.
-	 *  It draws as a hole (`scene/black-hole/`), with no sphere, point or light. */
-	holeRsKm?: number | null;
+	/** Set on a lens body, a black hole or a neutron star (`compact.ts`): its
+	 *  Schwarzschild radius in km, null for a hole with no mass. The lens quad
+	 *  draws it (`scene/black-hole/`), with no sphere, point or light of the
+	 *  starfield. */
+	lensRsKm?: number | null;
+	/** Set on a neutron star, with `lensRsKm`. */
+	neutronStar?: NeutronStar;
 	/** The disk of a black hole that has one. */
 	holeDisk?: DiskRecord;
 }
@@ -449,12 +454,13 @@ export function isDiscless(data: Pick<BodyData, 'radiusKm' | 'objectType' | 'map
 	return t === ObjectType.EXTRASOLAR && !radiusKnown;
 }
 
-/** Radius in km of the body's sphere: a black hole's Schwarzschild radius,
- *  whose shadow takes over from its halo on screen (`shadowRadius`), 0 for
- *  any other discless body. */
+/** Radius in km of the body's sphere: a neutron star's, a black hole's
+ *  Schwarzschild radius, 0 for any other discless body. The disc of a lens
+ *  body takes over from its halo on screen (`lensDiscRadius`). */
 export function discRadiusKm(body: PositionedBody): number {
-	const rsKm = body.extrasolar?.holeRsKm;
-	if (rsKm) return rsKm;
+	const anchor = body.extrasolar;
+	if (anchor?.neutronStar) return anchor.neutronStar.drawnKm;
+	if (anchor?.lensRsKm) return anchor.lensRsKm;
 	return isDiscless(body.data) ? 0 : effectiveRadiusKm(body.data);
 }
 

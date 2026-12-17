@@ -117,6 +117,7 @@ import {
 	starsTakeSky
 } from './band';
 import { blueshift } from '#lib/scene/black-hole/blueshift.ts';
+import { hasStarPoint } from '#lib/scene/black-hole/compact.ts';
 import { photosphereColour, planckianRgb, starColours } from './colour';
 import { NO_REST_COLOUR, TYPICAL_REST_GR, galaxyColours, galaxyLight } from './galaxy-light';
 import { CARD_REACH, GalaxyCards, cardSlot, type CardRow, type CardSlot } from './galaxy-card';
@@ -150,6 +151,7 @@ import {
 	type StarUniforms
 } from './material';
 import {
+	imageShare,
 	lensStarShader,
 	pixelAngle,
 	StarLensing,
@@ -1648,6 +1650,11 @@ export class StarfieldSystem {
 		this.onChange();
 	}
 
+	/** Whether the star `id` draws as an exact star. */
+	drawsExact(id: number): boolean {
+		return this.exact.has(id);
+	}
+
 	setBudget(budget: StarfieldBudget): void {
 		this.budget = budget;
 		this.markDirty();
@@ -1669,7 +1676,7 @@ export class StarfieldSystem {
 	setExactStars(stars: readonly StarAnchor[], companions: readonly StarAnchor[] = []): void {
 		const next = new Map<number, StarAnchor>();
 		for (const star of [...stars, ...companions]) {
-			if (star.holeRsKm !== undefined) continue;
+			if (!hasStarPoint(star)) continue;
 			if ((star.tree || star.drawnAt) && !next.has(star.id)) next.set(star.id, star);
 		}
 		let changed = false;
@@ -2125,7 +2132,7 @@ export class StarfieldSystem {
 		for (const exact of this.exact.values()) {
 			this.moveExact(exact);
 			this.lensExact(exact, camera, focus, pixel);
-			this.updateSurface(exact, camera, focus, viewportHeight);
+			this.updateSurface(exact, camera, focus, viewportHeight, pixel);
 		}
 
 		for (const walk of this.walks) {
@@ -2435,7 +2442,7 @@ export class StarfieldSystem {
 	 *  the angle of a device pixel. */
 	private lensExact(exact: ExactStar, camera: PerspectiveCamera, focus: Vec3, pixel: number): void {
 		const { star, points, surface } = exact;
-		if (!this.lensed) {
+		if (!this.lensed || star.id === this.lens?.id) {
 			if (!exact.lens) return;
 			points.material = exact.lens.point.plain;
 			if (!surface || !exact.lens.surface) return;
@@ -2489,18 +2496,22 @@ export class StarfieldSystem {
 		lens.surface.stretch = Math.max(image / Math.max(beta, radius / range), 1);
 	}
 
+	/** `pixel`: the angle of a device pixel. A neutron star's point hands over
+	 *  to its surface while the lens quad draws that star. */
 	private updateSurface(
 		exact: ExactStar,
 		camera: PerspectiveCamera,
 		focus: Vec3,
-		viewportHeight: number
+		viewportHeight: number,
+		pixel: number
 	): void {
 		const { star, surface, points: point } = exact;
 		const home = star.id === this.homeId && this.gx ? this.homeLight : 1;
 		const light = (star.light ?? 1) * home;
 		const fade = (point.material as ShaderMaterial).uniforms.uFade;
 		const at = star.drawnAt ?? star.scene;
-		if (!surface || !at || star.radiusKm === null) {
+		const neutron = star.id === this.lens?.id ? star.neutronStar : undefined;
+		if (!at || (!neutron && (!surface || star.radiusKm === null))) {
 			fade.value = light;
 			return;
 		}
@@ -2509,6 +2520,11 @@ export class StarfieldSystem {
 			at[1] - focus[1] - camera.position.y,
 			at[2] - focus[2] - camera.position.z
 		);
+		if (neutron) {
+			fade.value = light * (1 - imageShare(kmToScene(neutron.imageKm) / distance / pixel));
+			return;
+		}
+		if (!surface || star.radiusKm === null) return;
 		// A star too small for a disc can have an image wide enough for one.
 		const radiusPx =
 			((exact.lens?.surface?.stretch ?? 1) *

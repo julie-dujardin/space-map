@@ -194,6 +194,14 @@ describe('ExoplanetStore', () => {
 		expect(store.planeNormal('x-27424668')).toEqual(orbitNormal(100, 200));
 	});
 
+	it('frames a pulsar that hosts planets by its planets, not by its surface', async () => {
+		const { store, bodies } = setup(FILES);
+		await store.ensureHost(PROXIMA);
+		const star = bodies.getBody('x-27424668')!.extrasolar!;
+		Object.assign(star, { lensRsKm: 4.13, neutronStar: { radiusKm: 12, drawnKm: 12 } });
+		expect(store.view('x-27424668')?.distance).toBeCloseTo(4 * 1.5 * AU_SCALE, 9);
+	});
+
 	it('places a host with no place of its own where the index puts it', async () => {
 		const { store, bodies } = setup(PAIR_FILES);
 		await store.ensureHost(PAIR);

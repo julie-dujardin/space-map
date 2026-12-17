@@ -180,7 +180,8 @@ export class ExoplanetStore {
 	view(objectId: string): ExtrasolarView | null {
 		const body = this.ctx.getBody(objectId);
 		const hole = body?.extrasolar;
-		if (hole?.holeRsKm) {
+		// A pulsar can host planets, so a neutron star frames as a star.
+		if (hole?.lensRsKm && !hole.neutronStar) {
 			const distance = holeDiskView(hole);
 			const root = systemRoot(hole.record);
 			const plan = root === null ? undefined : this.plans.get(root);

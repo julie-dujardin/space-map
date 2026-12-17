@@ -12,7 +12,7 @@ function camera(): PerspectiveCamera {
 const HEIGHT = (60 * Math.PI) / 180 / 1e-3;
 
 function lensAt(radii: number, secondImages = true): StarLens {
-	return { position: new Vector3(0, 0, -radii), rsScene: 1, secondImages };
+	return { position: new Vector3(0, 0, -radii), rsScene: 1, secondImages, id: null };
 }
 
 describe('the lensed star shader', () => {

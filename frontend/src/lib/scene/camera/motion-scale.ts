@@ -105,7 +105,7 @@ export function cameraMotionScale(
 	// The focused body alone drives the rotation: it is the one centred on the
 	// orbit target, so its surface is what the drag actually tracks.
 	const halfFovTan = Math.tan(MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
-	const tracked = focusRadius > 0 && !sized?.extrasolar?.holeRsKm;
+	const tracked = focusRadius > 0 && !sized?.extrasolar?.lensRsKm;
 	const rotate = tracked ? (height * halfFovTan) / (Math.PI * focusRadius) : 1;
 	const minTranslate =
 		floor > 0 ? Math.min(MIN_TRANSLATE_SCALE, floor / orbitRadius) : MIN_TRANSLATE_SCALE;

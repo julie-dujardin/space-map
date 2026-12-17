@@ -50,6 +50,7 @@ import {
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { isRemnantClass, lensRsKm, neutronStar } from '#lib/scene/black-hole/compact.ts';
 import { lensRange } from '#lib/scene/black-hole/hole.ts';
 import { putOnOrbit, takeOffOrbit } from '#lib/scene/position/placement.ts';
 import { ensureExtrasolarBody } from '#lib/scene/setup/extrasolar.ts';
@@ -207,6 +208,13 @@ export async function holdStarSystem(
 		plan.ids.map((id) => ensureExtrasolarBody(ctx, extrasolarObjectId(id), lookup))
 	);
 	const anchor = (id: number) => ctx.getBody(extrasolarObjectId(id))?.extrasolar;
+	for (const node of plan.nodes.values()) {
+		const star = node.star && node.parent !== null ? anchor(node.id) : undefined;
+		if (!star?.neutronStar) continue;
+		// A held neutron star's Pulsar timing row is on its point.
+		star.neutronStar = neutronStar(star.record, plan.nodes.get(node.parent!)?.timing ?? null);
+		star.lensRsKm = lensRsKm(star.record, star.neutronStar);
+	}
 	const placeOf = (id: number): Vec3 | null =>
 		nodePlace(id, plan.pairs, (at) => anchor(at)?.scene ?? null);
 	const pairs = plan.pairs.filter(
@@ -268,7 +276,7 @@ function drawHeld(
 	anchor.absMag = absMag;
 	anchor.teff = teff;
 	anchor.colour = teff === null ? colour : bpRpFromTeff(teff);
-	anchor.radiusKm = anchor.holeRsKm === undefined ? starRadiusKm(anchor.record.metadata) : null;
+	anchor.radiusKm = anchor.lensRsKm === undefined ? starRadiusKm(anchor.record.metadata) : null;
 	star.data.radiusKm = anchor.radiusKm ?? NaN;
 }
 
@@ -279,11 +287,11 @@ function absoluteAt(node: SystemNode, apparent: number | null): number | null {
 }
 
 /** The light, colour and size of the two members of a pair. A point splits
- *  its light over all its stars but the dark ones, which draw at the limit:
- *  a black hole's mass would take all of it. A member is dark by its row, or
- *  by its class of black hole. A dark member that is no black hole then takes
- *  its share of its star's light by {@link lightFaintCompanions}, and with no
- *  temperature of its own that of a dwarf of its mass. The result is the share
+ *  its light over all its stars but the dark ones and the lens bodies, which
+ *  draw on their own: a black hole's mass would take all of it. A dark member
+ *  that no remnant class names may be a faint star. It takes its share of its
+ *  star's light by {@link lightFaintCompanions}, and with no temperature of
+ *  its own that of a dwarf of its mass. The result is the share
  *  of a point's light that its stars on no orbit keep. `insidePoints` holds
  *  the absolute G of each node inside a point, which its stars split. */
 function describeMembers(
@@ -306,8 +314,10 @@ function describeMembers(
 	});
 	const total = node.point ? (primary?.absMag ?? null) : (insidePoints.get(node.id) ?? null);
 	const masses = members.map((m, i) => values[i]?.mass ?? m.mass);
-	const isHole = (id: number | null) => id !== null && body(id)?.extrasolar?.holeRsKm !== undefined;
-	const lit = members.flatMap((m, i) => (values[i]?.dark || isHole(m.id) ? [] : [i]));
+	const anchor = (id: number | null) => (id === null ? undefined : body(id)?.extrasolar);
+	const lit = members.flatMap((m, i) =>
+		values[i]?.dark || anchor(m.id)?.lensRsKm !== undefined ? [] : [i]
+	);
 	const split = inPoint
 		? splitLight(
 				total,
@@ -318,7 +328,11 @@ function describeMembers(
 	const light: (number | null)[] = members.map(() => null);
 	lit.forEach((i, k) => (light[i] = split[k]));
 	const faint = members.map(
-		(m, i) => values[i]?.dark === true && values[i]?.classBasis === null && !isHole(m.id)
+		(m, i) =>
+			values[i]?.dark === true &&
+			values[i]?.classBasis === null &&
+			!isRemnantClass(anchor(m.id)?.record.metadata.class ?? null) &&
+			anchor(m.id)?.lensRsKm === undefined
 	);
 	lightFaintCompanions(light, masses, faint);
 	for (const i of [orbit.first, orbit.second]) {
@@ -593,7 +607,7 @@ export class FocusedStarSystem {
 			return body ? this.ctx.place(body, jd) : null;
 		};
 		const lenses = (id: number): boolean => {
-			const rsKm = this.star(id)?.holeRsKm;
+			const rsKm = this.star(id)?.lensRsKm;
 			const at = rsKm ? placeOf(id) : null;
 			if (!at) return false;
 			const distance = Math.hypot(at[0] - camera[0], at[1] - camera[1], at[2] - camera[2]);

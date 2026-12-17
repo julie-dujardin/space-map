@@ -20,6 +20,12 @@
  * a box about the disk's images, its long side along the disk's on the
  * screen. A disk a few pixels wide hands over to a star point of its light.
  *
+ * With a surface (`setSurface`), the quad draws a neutron star: the rays that
+ * meet the surface draw its light where a hole's shadow would be, and write
+ * the depth of the point they meet where all of its light draws. A surface a
+ * few pixels wide hands over to a star point, as a disk does. The camera sees
+ * the surface blueshifted by its depth in the field, as it sees the sky.
+ *
  * A sky that the scene draws unlensed (`updateSky`) gets one more draw of
  * its own, where that sky has just drawn: its lensed image over the box
  * where the lens moves it, with no blending, so the plain sky under it does
@@ -41,7 +47,9 @@ import {
 	Vector3,
 	type WebGLRenderer
 } from 'three';
-import { EDGE_SHIFT_PX, pixelAngle } from '#lib/scene/starfield/lens.ts';
+import { EXPOSURE_GLSL, EXPOSURE_UNIFORMS, LUMA_GLSL } from '#lib/scene/exposure/uniforms.ts';
+import { HDR_MOST } from '#lib/scene/setup/hdr-range.ts';
+import { EDGE_SHIFT_PX, imageShare, pixelAngle } from '#lib/scene/starfield/lens.ts';
 import { STAR_RENDER_ORDER } from '#lib/scene/starfield/starfield.ts';
 import { glslFloat as f } from '#lib/scene/dust/glsl.ts';
 import { eyeToLogDepthGlsl } from '#lib/scene/setup/depth-mode.ts';
@@ -59,6 +67,7 @@ import { BH_DISK_GLSL } from './disk-glsl.ts';
 import { diskTexture } from './disk-table.ts';
 import { NEAREST_OBSERVER, shadowAngle, traceRay } from './geodesic.ts';
 import { BH_LENS_GLSL } from './lens-glsl.ts';
+import { NS_SURFACE_GLSL, type SurfaceModel } from './surface.ts';
 
 /** Widest half-angle (rad) of the camera-facing quad. Past it the quad is the screen. */
 const FULL_SCREEN_REACH = 1;
@@ -69,10 +78,6 @@ const SHADOW_MARGIN_PX = 2;
  *  hole whose sky is out of view, under which that sky is told of none
  *  (`skyPastView`). */
 const SKY_BOX_PX = 1;
-/** Radius of the disk's outer edge (device px) under which the disk is a
- *  star point alone, and over which it is its images alone. */
-const DISK_POINT_PX = 1;
-const DISK_IMAGE_PX = 3;
 /** Images of the disk that a quad draws at most: the direct one and the
  *  first around the hole. */
 export type DiskOrders = 1 | 2;
@@ -116,7 +121,7 @@ const DEPTH_OF_EYE = /* glsl */ `
 	#endif
 `;
 
-function fragment(background: LensBackground | null, disk: boolean): string {
+function fragment(background: LensBackground | null, disk: boolean, surface = false): string {
 	return /* glsl */ `
 		#include <common>
 		#include <logdepthbuf_pars_fragment>
@@ -126,13 +131,25 @@ function fragment(background: LensBackground | null, disk: boolean): string {
 		${BH_LENS_GLSL}
 		${disk || background ? BH_SHIFT_GLSL : ''}
 		${
-			disk
+			disk || surface
 				? /* glsl */ `
 					uniform mat4 projectionMatrix;
 					uniform float uInvRs;
 					uniform float uFar;
-					${DEPTH_OF_EYE}
-					${BH_DISK_GLSL}`
+					${DEPTH_OF_EYE}`
+				: ''
+		}
+		${disk ? BH_DISK_GLSL : ''}
+		${
+			surface
+				? /* glsl */ `
+					${EXPOSURE_GLSL}
+					${NS_SURFACE_GLSL}
+					uniform vec3 uSurfaceColour;
+					// x: the light with the display exposure. y: the luminance
+					// (cd/m²). z: the share that draws.
+					uniform vec3 uSurfaceLight;
+					${disk ? '' : 'uniform float uDiskGain;'}`
 				: ''
 		}
 		${background?.glsl ?? ''}
@@ -164,6 +181,24 @@ function fragment(background: LensBackground | null, disk: boolean): string {
 				float u = bhDiskCrossing(uDiskTable, orbit, turn);
 				gl_FragColor = vec4(
 					u, turn, bhDiskShift(seen.x, orbit.x, clamp(u, 0.0, 1.0 / 3.0), plane.y), 2.0);
+			#elif defined(BH_SURFACE)
+				float onSurface = nsCover(vHole, vOff, pixel);
+				float hit = onSurface * uSurfaceLight.z;
+				float depth = BH_DEPTH_FAR;
+				// A surface that draws in part hides nothing.
+				if (onSurface >= 0.5 && uSurfaceLight.z >= 1.0) {
+					depth = BH_DEPTH_OF(-(vHole + uSurface.x * nsLanding(vHole, vOff)).z / uInvRs);
+				}
+				gl_FragDepth = clamp(depth, 0.0, 1.0);
+				float level = uPhysical
+					? uSurfaceLight.y * uExposure / max(dot(uSurfaceColour, ${LUMA_GLSL}), 1e-6)
+					: uSurfaceLight.x;
+				vec3 light = uSurfaceColour * min(level, ${f(HDR_MOST)}) * uDiskGain;
+				#ifdef BH_BACKGROUND
+					gl_FragColor = vec4(hit * light + (1.0 - hit) * bhBackground(dir, shift), 1.0);
+				#else
+					gl_FragColor = vec4(light, hit);
+				#endif
 			#elif defined(BH_DISK)
 				float diskRange;
 				vec4 disk = bhDisk(uDeflection, vHole, vOff, diskRange);
@@ -287,6 +322,8 @@ const span = new Vector3();
 export interface DiskPoint {
 	uniforms: StarUniforms;
 	focused: boolean;
+	/** The starfield draws the point: the quad keeps it hidden. */
+	elsewhere?: boolean;
 }
 
 /** What a check's material writes: each pixel's far direction (world axes)
@@ -309,11 +346,17 @@ export class BlackHoleQuad {
 		uDiskAxis: { value: new Vector3(0, 1, 0) },
 		uDiskEdge: { value: new Vector2(1 / 3, 0) },
 		uDiskLight: { value: new Vector3(1, 0, 1) },
-		uDiskGain: { value: 1 }
+		uDiskGain: { value: 1 },
+		uSurface: { value: new Vector2(3, 3) },
+		uSurfaceColour: { value: new Vector3(1, 1, 1) },
+		uSurfaceLight: { value: new Vector3(0, 0, 1) },
+		uPhysical: EXPOSURE_UNIFORMS.uPhysical,
+		uExposure: EXPOSURE_UNIFORMS.uExposure
 	};
 	private readonly checks = new Map<string, ShaderMaterial>();
 	private background: LensBackground | null;
 	private disk: DiskModel | null = null;
+	private surface: SurfaceModel | null = null;
 	private orders: DiskOrders = 2;
 	/** Writes the shadow's depth for a quad with no disk. A child of `mesh`,
 	 *  drawn after it. */
@@ -322,6 +365,9 @@ export class BlackHoleQuad {
 	 *  child of `mesh`. */
 	private point: Points<BufferGeometry, ShaderMaterial> | null = null;
 	private pointUniforms: StarUniforms | null = null;
+	/** The disk or the surface whose colour the point has. */
+	private pointSource: { colour: readonly number[] } | null = null;
+	private pointElsewhere = false;
 	/** The lensed image of a drawn sky, and the sky it was built for. A child
 	 *  of `mesh` with a box of its own. */
 	private sky: Mesh<PlaneGeometry, ShaderMaterial> | null = null;
@@ -357,22 +403,23 @@ export class BlackHoleQuad {
 	}
 
 	private build(): ShaderMaterial {
-		const { background, disk } = this;
+		const { background, disk, surface } = this;
 		if (background || disk) this.uniforms.uDeflection.value ??= deflectionTexture(this.format);
 		if (disk) this.uniforms.uDiskTable.value ??= diskTexture();
 		return new ShaderMaterial({
 			uniforms: { ...this.uniforms, ...background?.uniforms },
 			vertexShader: VERTEX,
-			fragmentShader: fragment(background, !!disk),
+			fragmentShader: fragment(background, !!disk, !!surface),
 			defines: {
 				...(background ? { BH_BACKGROUND: 1 } : {}),
-				...(disk ? { BH_DISK: 1, BH_DISK_ORDERS: this.orders } : {})
+				...(disk ? { BH_DISK: 1, BH_DISK_ORDERS: this.orders } : {}),
+				...(surface && !disk ? { BH_SURFACE: 1 } : {})
 			},
-			// With no background, the shadow and the disk go at their cover
-			// over what is there.
+			// With no background, the shadow, the disk and the surface go at
+			// their cover over what is there.
 			transparent: !background,
 			blending: NormalBlending,
-			depthWrite: !!disk
+			depthWrite: !!disk || !!surface
 		});
 	}
 
@@ -389,6 +436,16 @@ export class BlackHoleQuad {
 		this.rebuild();
 	}
 
+	/** The surface of a neutron star to draw in place of the shadow, null for
+	 *  a hole. Set it before `setDisk`, which makes the star point. */
+	setSurface(surface: SurfaceModel | null): void {
+		if (surface === this.surface) return;
+		const built = !surface === !this.surface;
+		this.surface = surface;
+		if (surface) this.uniforms.uSurface.value.set(surface.radiusRs, surface.impactRs);
+		if (!built) this.rebuild();
+	}
+
 	/**
 	 * The disk to draw, null for none, and how many of its images. `point`:
 	 * for the star point that a small disk draws as, and whose gain the
@@ -403,6 +460,7 @@ export class BlackHoleQuad {
 			this.point?.material.dispose();
 			this.point = null;
 			this.pointUniforms = uniforms;
+			this.pointSource = null;
 			// The gain's own uniform: the starfield sets it after the quad's update.
 			this.uniforms.uDiskGain = uniforms?.uGain ?? { value: 1 };
 		}
@@ -426,14 +484,18 @@ export class BlackHoleQuad {
 			this.point.renderOrder = STAR_RENDER_ORDER;
 			this.mesh.add(this.point);
 		}
+		this.pointElsewhere = point?.elsewhere ?? false;
 		if (this.point) {
 			this.point.material.uniforms.uFloor.value = point?.focused ? FOCUS_FLOOR_MAG : NO_FLOOR;
 		}
-		if (disk && (disk !== this.disk || made)) {
+		if (disk && disk !== this.disk)
 			this.uniforms.uDiskEdge.value.set(1 / disk.innerRs, 1 / disk.outerRs);
-			const colour = this.point?.geometry.getAttribute('starColour');
-			colour?.setXYZ(0, ...disk.colour);
-			if (colour) colour.needsUpdate = true;
+		const source = disk ?? this.surface?.far;
+		const colour = this.point?.geometry.getAttribute('starColour');
+		if (source && colour && source !== this.pointSource) {
+			colour.setXYZ(0, source.colour[0], source.colour[1], source.colour[2]);
+			colour.needsUpdate = true;
+			this.pointSource = source;
 		}
 		const built = !made && !!disk === !!this.disk && orders === this.orders;
 		this.disk = disk;
@@ -561,19 +623,22 @@ export class BlackHoleQuad {
 	 */
 	update(camera: PerspectiveCamera, viewportHeightPx: number, light = 1): number {
 		const uniforms = this.uniforms;
-		const disk = this.disk;
+		const { disk, surface } = this;
 		this.depth.renderOrder = this.mesh.renderOrder;
-		this.depth.visible = !disk;
+		this.depth.visible = !disk && !surface;
 		this.background?.update?.();
 		uniforms.uInvRs.value = 1 / this.rsScene;
 		uniforms.uFar.value = camera.far;
 		const distance = this.aim(camera);
 		const pixel = pixelAngle(camera, viewportHeightPx);
 		const r = distance / this.rsScene;
+		const edge = surface
+			? Math.asin(Math.min((surface.impactRs * Math.sqrt(1 - 1 / r)) / r, 1))
+			: shadowAngle(Math.max(r, NEAREST_OBSERVER));
 		const reach = this.background
 			? lensReach(r, pixel)
 			: // A shadow under a pixel is drawn one pixel in radius.
-				Math.max(shadowAngle(Math.max(r, NEAREST_OBSERVER)), pixel) + SHADOW_MARGIN_PX * pixel;
+				Math.max(edge, pixel) + SHADOW_MARGIN_PX * pixel;
 		let box: { along: number; across: number } | null = { along: 0, across: 0 };
 		let image = 1;
 		if (disk) {
@@ -581,20 +646,8 @@ export class BlackHoleQuad {
 			basis.copy(camera.matrixWorld).invert();
 			uniforms.uDiskAxis.value.copy(disk.axis).transformDirection(basis);
 			const cosTilt = disk.axis.dot(toCamera);
-			if (this.point) {
-				const sizePx = disk.outerRs / r / pixel;
-				image = Math.min(
-					Math.max((sizePx - DISK_POINT_PX) / (DISK_IMAGE_PX - DISK_POINT_PX), 0),
-					1
-				);
-				image *= image * (3 - 2 * image);
-				const mag = this.point.geometry.getAttribute('mag');
-				mag.setX(0, disk.magnitude(cosTilt));
-				mag.needsUpdate = true;
-				// Its material has the gain.
-				this.point.material.uniforms.uFade.value = (1 - image) * light;
-				this.point.visible = image < 1;
-			}
+			if (this.point)
+				image = this.showPoint(disk.outerRs / r / pixel, disk.magnitude(cosTilt), light);
 			// The colour, the cover and the depth go with the share together.
 			uniforms.uDiskLight.value.set(BAND_KELVIN / disk.tempScale, disk.flat ? 1 : 0, image * light);
 			box = diskBox(disk.outerRs, r, cosTilt, FULL_SCREEN_REACH);
@@ -602,13 +655,18 @@ export class BlackHoleQuad {
 				box.along += SHADOW_MARGIN_PX * pixel;
 				box.across += SHADOW_MARGIN_PX * pixel;
 			}
+		} else if (surface) {
+			if (this.point) image = this.showPoint(surface.impactRs / r / pixel, surface.absMag, light);
+			const seen = surface.seenFrom(Math.max(r, NEAREST_OBSERVER));
+			uniforms.uSurfaceColour.value.set(...seen.colour);
+			uniforms.uSurfaceLight.value.set(seen.level, seen.luminance, image * light);
 		} else if (this.point) {
 			this.point.visible = false;
 		}
 		const full = !box || reach > FULL_SCREEN_REACH;
 		uniforms.uFull.value = full ? 1 : 0;
 		if (full) return Math.PI;
-		const edge = Math.tan(reach);
+		const side = Math.tan(reach);
 		// The disk's long axis on the screen is across its spin axis.
 		if (disk) along.crossVectors(disk.axis, toCamera);
 		if (!disk || along.lengthSq() < 1e-12) along.crossVectors(camera.up, toCamera);
@@ -617,11 +675,26 @@ export class BlackHoleQuad {
 		across.crossVectors(toCamera, along);
 		this.mesh.quaternion.setFromRotationMatrix(basis.makeBasis(along, across, toCamera));
 		this.mesh.scale.set(
-			distance * Math.max(box!.along, edge),
-			distance * Math.max(box!.across, edge),
+			distance * Math.max(box!.along, side),
+			distance * Math.max(box!.across, side),
 			distance
 		);
-		return Math.atan(Math.max(box!.along, box!.across, edge));
+		return Math.atan(Math.max(box!.along, box!.across, side));
+	}
+
+	/** Draw the star point at `mag` for a source `sizePx` device pixels in
+	 *  radius, with `light` of its light, where the starfield does not draw
+	 *  it. Returns the share of the light that the source's images draw. */
+	private showPoint(sizePx: number, mag: number, light: number): number {
+		const point = this.point!;
+		const image = imageShare(sizePx);
+		const attribute = point.geometry.getAttribute('mag');
+		attribute.setX(0, mag);
+		attribute.needsUpdate = true;
+		// Its material has the gain.
+		point.material.uniforms.uFade.value = (1 - image) * light;
+		point.visible = image < 1 && !this.pointElsewhere;
+		return image;
 	}
 
 	dispose(): void {

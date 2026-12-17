@@ -158,7 +158,7 @@ export class DebugSystem {
 
 	/** The Schwarzschild radius of the hole, km, once its body is in. */
 	get rsKm(): number | null {
-		return this.hole?.extrasolar?.holeRsKm ?? null;
+		return this.hole?.extrasolar?.lensRsKm ?? null;
 	}
 
 	/** The direction of the hole from the Sun, scene axes, as its disk's model

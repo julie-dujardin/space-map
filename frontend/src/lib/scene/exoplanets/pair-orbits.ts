@@ -258,9 +258,10 @@ export function faintShare(mass: number | null, starMass: number): number {
 }
 
 /**
- * Gives the dark members flagged `faint`, stars too faint for their catalogue
- * to see, their light in `light`. Each takes the share of the heaviest lit
- * star's light that {@link faintShare} gives it, so the point's light is
+ * Gives the dark members flagged `faint`, which no remnant class names
+ * (`isRemnantClass`), their light in `light`: they can be stars too faint for
+ * their catalogue to see. Each takes the share of the heaviest lit star's
+ * light that {@link faintShare} gives it, so the point's light is
  * unchanged. A companion bright enough to pass the darkness limit cannot be a
  * faint main-sequence star: it is a remnant and stays dark.
  */

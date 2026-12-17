@@ -85,10 +85,11 @@ function sphereInView(c: Vector3, r: number, projScale: number, halfW: number, h
 }
 
 /** The radius (scene units) of the disc that takes over from the halo: a
- *  black hole's shadow, a body's, else a place's. */
+ *  lens body's lensed disc, a body's, else a place's. */
 function discRadiusScene(bo: BodyObjects): number {
 	if (bo.noPhysical) return 0;
-	if (bo.body.extrasolar?.holeRsKm) return shadowRadius(bo.radiusScene, bo.cachedDist);
+	const rsKm = bo.body.extrasolar?.lensRsKm;
+	if (rsKm) return shadowRadius(kmToScene(rsKm), bo.cachedDist, bo.radiusScene);
 	if (bo.radiusScene > 0) return bo.radiusScene;
 	return (bo.body.placeRadiusPc ?? 0) * PC_SCENE;
 }
@@ -270,8 +271,8 @@ export function updateBodyVisibility(
 	let occluderCount = 0;
 	for (const bo of bodyObjects.values()) {
 		// No disc → can't occlude other labels. Neither can a body that is not drawn.
-		// A black hole occludes with its shadow.
-		const r = bo.body.extrasolar?.holeRsKm
+		// A lens body occludes with its lensed disc.
+		const r = bo.body.extrasolar?.lensRsKm
 			? discRadiusScene(bo)
 			: bo.noPhysical
 				? 0

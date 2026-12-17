@@ -11,12 +11,14 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { EDGE_SHIFT_PX } from '#lib/scene/starfield/lens.ts';
 import { positiveNumber } from '#lib/scene/starfield/record.ts';
+import { surfaceImpact } from './surface.ts';
 
 const BLACK_HOLE_CLASS = 'black hole';
 /** Schwarzschild radius of one solar mass, km: 2GM☉/c². */
 export const RS_KM_PER_SOLAR_MASS = 2.95325;
-/** Closest the camera comes to a hole's centre, Schwarzschild radii. */
-export const CAMERA_LIMIT_RS = 1.01;
+/** Closest the camera comes to the centre of a lens body, in the radius
+ *  that the camera keeps off: a hole's horizon, a neutron star's surface. */
+export const CAMERA_LIMIT_RADII = 1.01;
 /** Camera distance that frames a hole, Schwarzschild radii: its shadow is
  *  5.9° across, a tenth of the height of a 60° view. */
 export const HOLE_VIEW_RS = 50;
@@ -24,16 +26,14 @@ export const HOLE_VIEW_RS = 50;
  *  spans two thirds of the height of a 60° view. */
 export const HOLE_DISK_VIEW_RADII = 3;
 
-/** Impact parameter of the shadow's edge, Schwarzschild radii: 3√3 / 2. */
-const SHADOW_IMPACT_RS = 1.5 * Math.sqrt(3);
-
 /** Radius (in the unit of `rs`) of the sphere that looks as wide from
- *  `distance` as the shadow of a hole of Schwarzschild radius `rs`: `distance`
- *  times the sine of `shadowAngle`. Inside the photon sphere the shadow
- *  covers half the sky or more, and it is `distance`. */
-export function shadowRadius(rs: number, distance: number): number {
+ *  `distance` as the shadow of a hole of Schwarzschild radius `rs`, or as the
+ *  lensed surface of radius `surface` about it: `distance` times the sine of
+ *  the edge's angle. Inside the photon sphere the shadow covers half the sky
+ *  or more, and it is `distance`. */
+export function shadowRadius(rs: number, distance: number, surface = 0): number {
 	if (distance <= 1.5 * rs) return distance;
-	return SHADOW_IMPACT_RS * rs * Math.sqrt(1 - rs / distance);
+	return surfaceImpact(surface / rs) * rs * Math.sqrt(1 - rs / distance);
 }
 
 /** The Schwarzschild radius (km) of a record classed a black hole, null where

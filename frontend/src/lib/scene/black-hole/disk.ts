@@ -173,7 +173,7 @@ const EDDINGTON_K4_KM =
 	(8 * 5.670374419e-8 * (1 - Math.sqrt(8 / 9)) * 6.6524587e-29 * 1e3);
 
 /** Band light of a black body at `kelvin`, in units of `2hc²/λ⁵`. */
-function bandLight(kelvin: number): number {
+export function bandLight(kelvin: number): number {
 	return kelvin > 0 ? 1 / Math.expm1(BAND_KELVIN / kelvin) : 0;
 }
 

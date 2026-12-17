@@ -32,6 +32,8 @@ export interface StarLens {
 	position: Vector3;
 	/** Schwarzschild radius, scene units. */
 	rsScene: number;
+	/** ID of the lens body, null for none. Its own point draws unlensed. */
+	id: number | null;
 	/** Draw the secondary images. */
 	secondImages: boolean;
 }
@@ -56,6 +58,17 @@ const TABLE_FROM_PX = 0.25;
 const TABLE_FULL_PX = 1;
 /** Side of the probe's grid of pixels: one for each row of a node. */
 export const PROBE_SIZE = 512;
+/** Radius (device px) of a hole's disk or of a neutron star's surface under
+ *  which it is a star point alone, and over which it is its image alone. */
+const POINT_PX = 1;
+const IMAGE_PX = 3;
+
+/** The share of a source's light that its image draws, for an image `sizePx`
+ *  device pixels in radius. Its star point draws the rest. */
+export function imageShare(sizePx: number): number {
+	const share = Math.min(Math.max((sizePx - POINT_PX) / (IMAGE_PX - POINT_PX), 0), 1);
+	return share * share * (3 - 2 * share);
+}
 
 export interface StarLensUniforms {
 	/** Unit direction of the hole, world axes. */

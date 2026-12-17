@@ -135,8 +135,14 @@ function pointSystemRow(): TableRow {
 	]);
 }
 
-/** The System row of a held star of the point, from the catalogues `sources`. */
-function heldSystemRow(id: number, mass: number | null, sources: string[]): TableRow {
+/** The System row of a held star of the point, from the catalogues `sources`.
+ *  `assumed`: the values that a rule fills. */
+function heldSystemRow(
+	id: number,
+	mass: number | null,
+	sources: string[],
+	assumed: string[]
+): TableRow {
 	return tableRow(SYSTEM_SLUG, 3, [
 		column('point', 'bool', [false]),
 		column('depth', 'int16', [1]),
@@ -157,7 +163,13 @@ function heldSystemRow(id: number, mass: number | null, sources: string[]): Tabl
 		column('star.mass_source', 'dict', [mass === null ? null : 'atnf-psrcat']),
 		column('star.dominant', 'bool', [id === COMPANION]),
 		column('star.dark', 'bool', [id === PULSAR]),
-		column('star.references', 'list', [0])
+		column('star.references', 'list', [0]),
+		...(assumed.length > 0
+			? [
+					column('star.assumed', 'list', [assumed.length]),
+					column('star.assumed.item', 'dict', assumed)
+				]
+			: [])
 	]);
 }
 
@@ -185,10 +197,13 @@ export function binaryPulsarPoint(): ExtrasolarRecord {
 	};
 }
 
-/** A held star of the point, with no name: the pulsar or its companion. */
+/** A held star of the point, with no name: the pulsar or its companion, of
+ *  System-row `mass`. */
 export function heldRecord(
 	id: typeof PULSAR | typeof COMPANION,
-	sources: string[] = []
+	sources: string[] = [],
+	mass: number | null = id === PULSAR ? null : 0.11,
+	assumed: string[] = []
 ): ExtrasolarRecord {
 	const base = binaryPulsarPoint();
 	return {
@@ -202,7 +217,7 @@ export function heldRecord(
 			system: POINT,
 			parent: POINT
 		},
-		rows: new Map([[SYSTEM_SLUG, heldSystemRow(id, id === PULSAR ? null : 0.11, sources)]]),
+		rows: new Map([[SYSTEM_SLUG, heldSystemRow(id, mass, sources, assumed)]]),
 		home: SYSTEM_SLUG
 	};
 }

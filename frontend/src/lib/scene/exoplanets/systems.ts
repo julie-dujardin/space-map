@@ -11,6 +11,7 @@ import { ExtrasolarStaleError } from '#lib/fetch/extrasolar/files.ts';
 import { extrasolarIdOf, extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { RetryBackoff } from '#lib/fetch/retry-backoff.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
+import { hasStarPoint } from '#lib/scene/black-hole/compact.ts';
 import type { PromotionRegistry } from '#lib/scene/focus/promotion.ts';
 import { HIDDEN_ROWS } from '#lib/scene/starfield/material.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -167,8 +168,8 @@ export class ExoplanetSystems {
 		const add = (anchor: StarAnchor | undefined) => {
 			if (out.length === EXACT_STARS) return;
 			const star = anchor?.drawnAt ? anchor : anchor && this.pointStar(anchor);
-			// A black hole draws no star and would take a slot.
-			const drawable = (star?.tree || star?.drawnAt) && star?.holeRsKm === undefined;
+			// A lens body with no point would take a slot.
+			const drawable = (star?.tree || star?.drawnAt) && star && hasStarPoint(star);
 			if (star && drawable && !out.some((s) => s.id === star.id)) out.push(star);
 		};
 		const addStarOf = (body: PositionedBody | undefined) => {
@@ -186,22 +187,20 @@ export class ExoplanetSystems {
 	companions(stars: readonly StarAnchor[]): StarAnchor[] {
 		const taken = new Set(stars.map((star) => star.id));
 		return this.starSystem.stars
-			.filter(
-				(star) => (star.tree || star.drawnAt) && star.holeRsKm === undefined && !taken.has(star.id)
-			)
+			.filter((star) => (star.tree || star.drawnAt) && hasStarPoint(star) && !taken.has(star.id))
 			.slice(0, EXACT_STARS - stars.length);
 	}
 
-	/** The black holes that can draw: the focused one, and those among the
+	/** The lens bodies that can draw: the focused one, and those among the
 	 *  stars of the drawn star systems. Asked on each frame, so the list is
 	 *  one array, filled again by the next call. */
 	holes(focused: PositionedBody | undefined): readonly StarAnchor[] {
 		const out = this.holeList;
 		out.length = 0;
 		const own = focused?.extrasolar;
-		if (own?.holeRsKm != null) out.push(own);
+		if (own?.lensRsKm != null) out.push(own);
 		for (const star of this.starSystem.stars) {
-			if (star.holeRsKm != null && star !== own) out.push(star);
+			if (star.lensRsKm != null && star !== own) out.push(star);
 		}
 		return out;
 	}

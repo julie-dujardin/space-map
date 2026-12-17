@@ -807,7 +807,7 @@
 		quad = new BlackHoleQuad(rsScene, gridBackground(), format);
 		// Before the stars: its shadow darkens what is behind the hole.
 		quad.mesh.renderOrder = STAR_RENDER_ORDER - 1;
-		lens = { position: quad.mesh.position, rsScene, secondImages };
+		lens = { position: quad.mesh.position, rsScene, secondImages, id: null };
 		scene.add(quad.mesh);
 		applySky();
 
