@@ -48,7 +48,7 @@ export function densityComparison(gcm3: number | readonly [number, number]): str
 	const [a, b] = ends;
 	if (!a || !b) return undefined;
 	if ('multiple' in a && 'multiple' in b) {
-		return earthRatioSpan(low / rung.gcm3, high / rung.gcm3, { words: rung.words }) ?? undefined;
+		return earthRatioSpan(low / rung.gcm3, high / rung.gcm3, { words: rung.words });
 	}
 	if ('percent' in a && 'percent' in b) {
 		return rung.words.percent({ value: span(a.percent, b.percent) });

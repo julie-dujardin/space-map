@@ -37,7 +37,7 @@ describe('the sections of a cluster of galaxies', () => {
 	it("show its catalogue's member count, mass and dynamics, the mass with what it is the mass of", () => {
 		expect(rowsOf(groupSections(virgo()), 'mass')).toEqual([
 			['Members in the catalogue', '1,386', undefined],
-			['Mass', '(6.3 ± 1.2)×10¹⁴ M☉', 'virial'],
+			['Mass', '(630 ± 120) trillion times the Sun', 'virial'],
 			['Velocity dispersion', '757 km/s', undefined],
 			['R500 radius', '2.52 Mly', undefined],
 			['Richness', '88', undefined],
@@ -63,7 +63,7 @@ describe('the cards of a cluster of galaxies', () => {
 		expect(cards.map((c) => [c.label, plain(c.value), c.note])).toEqual([
 			['Distance', '53.8 Mly', undefined],
 			['Members', '3', undefined],
-			['Mass', '6.3×10¹⁴ M☉', undefined]
+			['Mass', '630 trillion times the Sun', undefined]
 		]);
 		expect(plain(cards[0].tooltip!)).toBe('53.8 million light years');
 	});

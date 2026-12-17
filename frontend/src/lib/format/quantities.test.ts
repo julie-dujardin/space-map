@@ -11,6 +11,7 @@ import {
 	formatCatalogueQuantity,
 	formatCurrency,
 	formatMeasuredQuantity,
+	formatMultiple,
 	formatNumber,
 	formatPercent,
 	formatQuantity,
@@ -51,12 +52,12 @@ describe('compactParts', () => {
 describe('a large multiple', () => {
 	const SUN = {
 		times: ({ value, spelled }: { value: string; spelled: string }) =>
-			spelled === 'yes' ? `${value} times the Sun` : `${value}× the Sun`,
+			spelled === 'yes' ? `${value} times the Sun` : `${value}× Sun`,
 		percent: () => ''
 	};
 
 	it('takes a scale word from a million', () => {
-		expect(plain(earthRatio(999_000, { words: SUN })!)).toBe('999,000× the Sun');
+		expect(plain(earthRatio(999_000, { words: SUN })!)).toBe('999,000× Sun');
 		expect(plain(earthRatio(999_999, { words: SUN })!)).toBe('1 million times the Sun');
 		expect(plain(earthRatio(4.297e6, { words: SUN })!)).toBe('4.3 million times the Sun');
 	});
@@ -68,10 +69,19 @@ describe('a large multiple', () => {
 		expect(ratio(1.4e9, 0.4e9, 0.4e9)).toBe('(1.40 ± 0.40) billion times the Sun');
 	});
 
-	it('spans on the scale of its high end', () => {
-		expect(plain(earthRatioSpan(5e8, 2e9, { words: SUN })!)).toBe('0.5–2 billion times the Sun');
-		expect(plain(earthRatioSpan(2, 3, { words: SUN })!)).toBe('2–3× the Sun');
-		expect(earthRatioSpan(0.5, 3, { words: SUN })).toBeNull();
+	it('spans on the scale of its high end, below parity too', () => {
+		expect(plain(earthRatioSpan(5e8, 2e9, { words: SUN }))).toBe('0.5–2 billion times the Sun');
+		expect(plain(earthRatioSpan(2, 3, { words: SUN }))).toBe('2–3× Sun');
+		expect(plain(earthRatioSpan(0.5, 3, { words: SUN }))).toBe('0.5–3× Sun');
+	});
+
+	it('writes a value in multiples at any size', () => {
+		expect(plain(formatMultiple(0.6, { words: SUN }))).toBe('0.6× Sun');
+		expect(plain(formatMultiple(1, { words: SUN }))).toBe('1× Sun');
+		expect(plain(formatMultiple(4.297e6, { words: SUN }))).toBe('4.3 million times the Sun');
+		expect(plain(formatMultiple(0.6, { words: SUN, upperError: 0.05, lowerError: 0.05 }))).toBe(
+			'(0.600 ± 0.050)× Sun'
+		);
 	});
 });
 

@@ -1,5 +1,5 @@
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { precisionOptions } from './quantities';
+import { joinParts, precisionOptions, sigFigures } from './quantities';
 
 type DurationUnit = 'year' | 'day' | 'hour' | 'minute' | 'second';
 
@@ -126,4 +126,38 @@ export function durationUnits(days: number): Intl.Duration {
 export function formatDurationNarrow(days: number): string {
 	if (!Number.isFinite(days) || days < 0) return '—';
 	return say(durationUnits(days));
+}
+
+/** The locale's short symbol of a unit of time. The narrow minute is "m" in
+ *  English, which reads as metres. */
+export function durationSymbol(
+	unit: 'year' | 'day' | 'hour' | 'minute' | 'second' | 'millisecond'
+): string {
+	const unitDisplay = unit === 'minute' ? 'short' : 'narrow';
+	return new Intl.NumberFormat(getLocale(), { style: 'unit', unit, unitDisplay })
+		.formatToParts(2)
+		.filter((part) => part.type === 'unit')
+		.map((part) => part.value)
+		.join('')
+		.trim();
+}
+
+/** A period shows in years from this many days. */
+const PERIOD_YEARS_FROM = 1000;
+
+/** The unit of a period from each length in days, and that unit in days. */
+const PERIOD_UNITS = [
+	{ from: PERIOD_YEARS_FROM, days: DAYS_PER_YEAR, unit: 'year' },
+	{ from: 1, days: 1, unit: 'day' },
+	{ from: 1 / 24, days: 1 / 24, unit: 'hour' },
+	{ from: 1 / 1440, days: 1 / 1440, unit: 'minute' },
+	{ from: 1 / 86400, days: 1 / 86400, unit: 'second' },
+	{ from: 0, days: 1 / 86400000, unit: 'millisecond' }
+] as const;
+
+/** A period given in days, in the unit that fits it (PERIOD_UNITS). */
+export function formatPeriod(days: number, digits = 3): string {
+	const { days: length, unit } =
+		PERIOD_UNITS.find(({ from }) => days >= from) ?? PERIOD_UNITS[PERIOD_UNITS.length - 1];
+	return joinParts({ value: sigFigures(days / length, digits), unit: durationSymbol(unit) });
 }

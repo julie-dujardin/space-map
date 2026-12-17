@@ -85,6 +85,16 @@
 		}
 	],
 	"sun_percent": "{value} от Солнца",
+	"sun_mass_per_year": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "в {value} раз больше массы Солнца в год",
+				"spelled=*": "{value}× массы Солнца в год"
+			}
+		}
+	],
 	"moon_times": [
 		{
 			"declarations": ["input value", "input spelled"],
@@ -2002,7 +2012,6 @@
 	"star_row_system_age": "Возраст системы",
 	"symbol_milliarcsecond": "мсд",
 	"symbol_milliarcsecond_per_year": "мсд/год",
-	"symbol_solar_mass_per_year": "M☉/год",
 	"symbol_light_year": "св. г.",
 	"symbol_jansky": "Ян",
 	"symbol_mag": "зв. вел.",

@@ -81,10 +81,10 @@ describe('the timing of a pulsar', () => {
 	it('gives the orbit of a binary pulsar and what its companion is', () => {
 		const { orbit } = pulsarRows(timingRow());
 		expect(values(orbit)).toEqual([
-			['Orbital period', expect.stringMatching(/^0\.604672\d* d$/)],
+			['Orbital period', expect.stringMatching(/^14\.5121\d* h$/)],
 			['Projected semi-major axis', '0.5818172 lt-s'],
 			['Eccentricity', '0.0000012'],
-			['Companion mass', '0.11 M☉'],
+			['Companion mass', '0.11× Sun'],
 			['Companion', 'Helium white dwarf']
 		]);
 		expect(orbit[3].tooltip).toMatch(/^The median mass/);
@@ -193,7 +193,7 @@ describe('the fit of a white dwarf', () => {
 });
 
 describe('the mass of a central black hole', () => {
-	/** The Mass rows of a hole of the paper's mass 4×10⁷ M☉ at `paper` pc. */
+	/** The Mass rows of a hole of the paper's mass, 40 million solar masses, at `paper` pc. */
 	function massRows(
 		mass: number,
 		paper: number,
@@ -215,11 +215,11 @@ describe('the mass of a central black hole', () => {
 	it("gives the paper's distance, and the paper's mass where it is scaled", () => {
 		const scaled = massRows(3.9e7, 7.6e6, 7.4e6);
 		expect(values(scaled)).toEqual([
-			['Mass', '3.9×10⁷ M☉'],
+			['Mass', '39 million times the Sun'],
 			['Method', 'Water maser disc'],
 			['Distance in the paper', '24.8 Mly']
 		]);
-		expect(plain(scaled[2].tooltip!)).toContain('a mass of 4×10⁷ M☉');
+		expect(plain(scaled[2].tooltip!)).toContain('a mass of 40 million times the Sun');
 	});
 
 	it('leaves out the distance where the masses and the distances agree', () => {
@@ -230,7 +230,7 @@ describe('the mass of a central black hole', () => {
 		// M96: the mass is scaled to the angular-diameter distance, which is less than the adopted one.
 		const rows = massRows(3.99e7, 1.04e7, 1.042e7);
 		expect(rows[2].label).toBe('Distance in the paper');
-		expect(plain(rows[2].tooltip!)).toContain('a mass of 4×10⁷ M☉');
+		expect(plain(rows[2].tooltip!)).toContain('a mass of 40 million times the Sun');
 	});
 
 	it("says that a mass with a fitted distance is the paper's", () => {

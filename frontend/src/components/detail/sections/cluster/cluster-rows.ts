@@ -8,16 +8,15 @@ import * as m from '#lib/paraglide/messages.js';
 import type { ClusterAge, ClusterRow, Measured } from '#lib/fetch/extrasolar/clusters.ts';
 import { ageParts, printedAge } from '#lib/format/age.ts';
 import { formatNumber, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
+import { solarMassReading } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
-	CARD_FIGURES,
 	distanceCard,
 	distanceRows,
 	lengthReading,
 	magnitudeValue,
 	measuredValue,
-	positionRows,
-	solarMassValue
+	positionRows
 } from '../galaxy/place-rows';
 import { rows, units, type StarRowEntry, type StarSection } from '../star/star-rows';
 
@@ -52,8 +51,15 @@ function ageRow(age: ClusterAge | null): StarRowEntry | null {
 function massRow(mass: Measured | null): StarRowEntry | null {
 	if (!mass) return null;
 	const { value, error } = mass;
-	const bounds = error === null ? [null, null] : [value - error, value + error];
-	return { label: m.star_stat_mass(), ...solarMassValue(value, bounds[0], bounds[1]) };
+	const bounded = error !== null;
+	return {
+		label: m.star_stat_mass(),
+		...solarMassReading({
+			value,
+			lower: bounded ? value - error : null,
+			upper: bounded ? value + error : null
+		})
+	};
 }
 
 /** The sections of a cluster's panel, in order; an empty one is left out. */
@@ -147,7 +153,7 @@ export function clusterStats(cluster: ClusterRow | null): Stat[][] {
 		distanceCard(cluster.adopted),
 		age && { label: m.star_row_age(), value: age.value, tooltip: age.tooltip },
 		mass
-			? { label: m.star_stat_mass(), ...solarMassValue(mass.value, null, null, CARD_FIGURES) }
+			? { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }) }
 			: members && { label: m.group_stat_members(), value: formatNumber(members.value) }
 	];
 	const shown = cards.filter((card): card is Stat => card !== null);

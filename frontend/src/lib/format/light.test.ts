@@ -26,7 +26,7 @@ describe('a luminosity', () => {
 					0.4 * SOLAR_LUMINOSITY_W
 				)
 			)
-		).toBe('(25.4 ± 0.4)× the Sun');
+		).toBe('(25.4 ± 0.4)× Sun');
 	});
 
 	it('leaves out an error finer than the comparison reads', () => {

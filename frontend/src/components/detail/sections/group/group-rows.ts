@@ -7,16 +7,15 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { GroupMass, GroupRow } from '#lib/fetch/extrasolar/groups.ts';
 import { formatNumber } from '#lib/format/quantities.ts';
+import { solarMassReading } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
-	CARD_FIGURES,
 	distanceCard,
 	distanceRows,
 	lengthReading,
 	magnitudeValue,
 	measuredValue,
-	positionRows,
-	solarMassValue
+	positionRows
 } from '../galaxy/place-rows';
 import { rows, units, type StarRowEntry, type StarSection } from '../star/star-rows';
 
@@ -36,7 +35,7 @@ function massRow(mass: GroupMass | null): StarRowEntry | null {
 	if (!mass) return null;
 	return {
 		label: m.star_stat_mass(),
-		...solarMassValue(mass.value, mass.lower, mass.upper),
+		...solarMassReading(mass),
 		note: massDefinition(mass)
 	};
 }
@@ -112,7 +111,7 @@ export function groupStats(group: GroupRow | null): Stat[][] {
 	const cards: (Stat | null)[] = [
 		distanceCard(group.adopted),
 		held > 0 ? { label: m.group_stat_members(), value: formatNumber(held) } : null,
-		mass && { label: m.star_stat_mass(), ...solarMassValue(mass.value, null, null, CARD_FIGURES) }
+		mass && { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }) }
 	];
 	const shown = cards.filter((card): card is Stat => card !== null);
 	return shown.length ? [shown] : [];

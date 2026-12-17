@@ -85,6 +85,16 @@
 		}
 	],
 	"sun_percent": "{value} di quello del Sole",
+	"sun_mass_per_year": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} di volte la massa del Sole all'anno",
+				"spelled=*": "{value}× la massa del Sole all'anno"
+			}
+		}
+	],
 	"moon_times": [
 		{
 			"declarations": ["input value", "input spelled"],
@@ -1965,7 +1975,6 @@
 	"star_row_system_age": "Età del sistema",
 	"symbol_milliarcsecond": "mas",
 	"symbol_milliarcsecond_per_year": "mas/anno",
-	"symbol_solar_mass_per_year": "M☉/anno",
 	"symbol_light_year": "a.l.",
 	"spelled_light_years": [
 		{

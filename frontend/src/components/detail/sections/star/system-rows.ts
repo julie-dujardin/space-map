@@ -34,7 +34,6 @@ import {
 import { holeDisk, type DiskNodeSource } from '#lib/scene/black-hole/disk.ts';
 import { faintShare } from '#lib/scene/exoplanets/pair-orbits.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
-import { ltrIsolate } from '#lib/format/bidi.ts';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { tdbToUtc } from '#lib/time/jd.ts';
 import { formatDeclination, formatRightAscension, starClassLabel } from '#lib/format/star.ts';
@@ -50,10 +49,11 @@ import {
 	powerOfTen,
 	sigFigures
 } from '#lib/format/quantities.ts';
-import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
+import { massReading, solarMassReading, starTemperatureReading } from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { formatJulianDay, formatPeriod } from '../planet/planet-rows';
+import { formatJulianDay } from '../planet/planet-rows';
+import { formatPeriod } from '#lib/format/duration.ts';
 import {
 	neutronStarCitations,
 	neutronStarSections,
@@ -464,7 +464,7 @@ function heldMassRow(
 			{ unit: formatUnit('kilogram', true) },
 			power
 		),
-		tooltip: earthRatioSpan(lower, upper, { words: SUN_WORDS }) ?? undefined,
+		tooltip: earthRatioSpan(lower, upper, { words: SUN_WORDS }),
 		note
 	};
 }
@@ -647,8 +647,7 @@ export function memberFigures(row: SystemRow): { what: string; where: string } {
 	const { separation, period } = member;
 	const mass = member.mass ?? held?.mass ?? null;
 	const code = spectralType(member.spectralType ?? held?.spectralType ?? null);
-	const solar =
-		mass === null ? null : ltrIsolate(`${sigFigures(mass)}\u00a0${m.symbol_solar_mass()}`);
+	const solar = mass === null ? null : solarMassReading({ value: mass }).value;
 	const kind = row.class && row.class !== 'star' ? classFigure(row.class, held) : null;
 	const what = stars === null ? [kind, code, solar] : [m.system_star_count({ count: stars })];
 	const where = [

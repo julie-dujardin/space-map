@@ -15,7 +15,6 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { citations, type SystemCitation } from '#lib/fetch/extrasolar/systems.ts';
-import { ltrIsolate } from '#lib/format/bidi.ts';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
 import { convertTemperature } from '#lib/format/temperature.ts';
@@ -36,19 +35,13 @@ import {
 	fieldReading,
 	luminosityReading,
 	massReading,
+	solarMassReading,
 	starTemperatureReading,
 	type Reading
 } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import {
-	CARD_FIGURES,
-	distanceCard,
-	distanceRows,
-	lengthReading,
-	positionRows,
-	solarMassValue
-} from '../galaxy/place-rows';
-import { formatPeriod } from '../planet/planet-rows';
+import { distanceCard, distanceRows, lengthReading, positionRows } from '../galaxy/place-rows';
+import { formatPeriod } from '#lib/format/duration.ts';
 import {
 	distanceReason,
 	float32Value,
@@ -220,18 +213,15 @@ function companionRow(timing: TableRow): StarRowEntry | null {
 	return label ? { label: m.pulsar_row_companion(), value: label() } : null;
 }
 
-/** A companion's mass in solar masses. Under a tenth of the Sun's, which
- *  the value's unit already says, the tooltip reads it against Jupiter or
- *  Earth. */
+/** A companion's mass in solar masses. Under a tenth of the Sun's, the
+ *  tooltip also reads it against Jupiter or Earth. */
 function companionMassRow(timing: TableRow): StarRowEntry | null {
 	const mass = float32Value(timing.number('companion_mass'));
 	if (mass === null) return null;
-	const value = ltrIsolate(`${sigFigures(mass, DERIVED_FIGURES)}\u00a0${m.symbol_solar_mass()}`);
-	const against =
-		mass < SUN_RUNG ? massReading(mass * SOLAR_MASS_KG, { text: value }).tooltip : undefined;
+	const against = mass < SUN_RUNG ? massReading(mass * SOLAR_MASS_KG).tooltip : undefined;
 	return {
 		label: m.pulsar_row_companion_mass(),
-		value,
+		...solarMassReading({ value: mass }),
 		tooltip: [m.pulsar_companion_mass_median(), against].filter(Boolean).join(' — ')
 	};
 }
@@ -447,11 +437,14 @@ export function centralHoleRow(record: ExtrasolarRecord): TableRow | null {
 		: null;
 }
 
-function holeMass(hole: TableRow, prefix = ''): [number, number | null, number | null] | null {
+function holeMass(
+	hole: TableRow,
+	prefix = ''
+): { value: number; lower: number | null; upper: number | null } | null {
 	const value = float32Value(hole.number(`${prefix}mass`));
 	if (value === null) return null;
 	const bound = (name: string) => float32Value(hole.number(`${prefix}mass_${name}`));
-	return [value, bound('lower'), bound('upper')];
+	return { value, lower: bound('lower'), upper: bound('upper') };
 }
 
 /** The paper's distance, where it or the paper's mass differs from the
@@ -462,18 +455,18 @@ function paperDistanceRow(hole: TableRow): StarRowEntry | null {
 	const adopted = hole.number('adopted_distance');
 	const mass = holeMass(hole, 'paper_');
 	if (paper === null || !(paper > 0) || mass === null || adopted === null) return null;
-	const shown = holeMass(hole)?.[0];
+	const shown = holeMass(hole)?.value;
 	const same = (a: number | undefined, b: number) =>
 		a !== undefined && sigFigures(a, SAME_FIGURES) === sigFigures(b, SAME_FIGURES);
-	if (same(paper, adopted) && same(shown, mass[0])) return null;
+	if (same(paper, adopted) && same(shown, mass.value)) return null;
 	// The export copies `paper_mass` where it does not scale it.
 	return {
 		label: m.hole_row_paper_distance(),
 		value: lengthReading(paper).value,
 		tooltip:
-			shown === mass[0]
+			shown === mass.value
 				? m.tooltip_hole_paper_distance_kept()
-				: m.tooltip_hole_paper_distance({ mass: solarMassValue(...mass).value })
+				: m.tooltip_hole_paper_distance({ mass: solarMassReading(mass).value })
 	};
 }
 
@@ -481,7 +474,7 @@ function paperDistanceRow(hole: TableRow): StarRowEntry | null {
 export function centralHoleStats(hole: TableRow): Stat[][] {
 	const mass = holeMass(hole);
 	const cards = [
-		mass && { label: m.star_stat_mass(), ...solarMassValue(mass[0], null, null, CARD_FIGURES) },
+		mass && { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }) },
 		distanceCard(adoptedDistance(hole))
 	].filter((card): card is Stat => card !== null);
 	return cards.length ? [cards] : [];
@@ -508,7 +501,7 @@ export function centralHoleSections(record: ExtrasolarRecord, hole: TableRow): S
 			key: 'mass',
 			title: m.star_stat_mass(),
 			rows: rows([
-				mass && { label: m.star_stat_mass(), ...solarMassValue(...mass) },
+				mass && { label: m.star_stat_mass(), ...solarMassReading(mass) },
 				method
 					? { label: m.hole_row_mass_method(), value: HOLE_METHODS[method]?.() ?? method }
 					: null,

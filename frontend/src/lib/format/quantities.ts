@@ -533,16 +533,20 @@ export function scientificNotation(value: number, digits = 2): string {
  */
 export function earthRatioParts(ratio: number): EarthRatio | null {
 	if (atParity(ratio)) return null;
-	if (ratio >= 1) {
-		const scale = multipleScale(ratio);
-		const figure = sigFigures(ratio / 10 ** (scale?.power ?? 0), MULTIPLE_DIGITS);
-		return { multiple: withScale(figure, scale) };
-	}
+	if (ratio >= 1) return { multiple: multipleFigure(ratio, multipleScale(ratio)) };
+	return { percent: percentFigure(ratio) };
+}
+
+function multipleFigure(ratio: number, scale: Scale): string {
+	return withScale(sigFigures(ratio / 10 ** (scale?.power ?? 0), MULTIPLE_DIGITS), scale);
+}
+
+function percentFigure(ratio: number): string {
 	// Under a hundredth of a percent Intl spells out a row of leading zeros, and
 	// Mercury's exosphere is 5×10⁻¹³ of Earth's pressure.
-	const text =
-		ratio >= TINY_RATIO ? formatPercent(ratio, PERCENT_DIGITS) : formatTinyPercent(ratio);
-	return { percent: ltrIsolate(text) };
+	return ltrIsolate(
+		ratio >= TINY_RATIO ? formatPercent(ratio, PERCENT_DIGITS) : formatTinyPercent(ratio)
+	);
 }
 
 const MULTIPLE_DIGITS = 3;
@@ -577,6 +581,9 @@ export interface RatioWords {
 	percent: (inputs: { value: string }) => string;
 }
 
+/** The words of a multiple alone. */
+export type MultipleWords = Pick<RatioWords, 'times'>;
+
 type Spelled = 'yes' | 'no';
 
 function spelledBy(scale: Scale): Spelled {
@@ -585,61 +592,108 @@ function spelledBy(scale: Scale): Spelled {
 
 const EARTH_WORDS: RatioWords = { times: m.earth_times, percent: m.earth_percent };
 
+interface RatioErrors {
+	upperError?: number | null;
+	lowerError?: number | null;
+}
+
+/** `value` with its errors at the decimals of its rounded figure. Null where
+ *  the errors are finer than its last digit. `published` figures show no
+ *  more decimals than their source. */
+function measuredFigure(
+	value: number,
+	{ upperError = null, lowerError = null }: RatioErrors,
+	digits: number,
+	style: Pick<MeasuredQuantity, 'unit' | 'tight' | 'group'>,
+	published = false
+): string | null {
+	// From the rounded figure: 9.996 reads "10", one decimal fewer than 9.99.
+	const decimals = digits - 1 - powerOfTen(value, digits);
+	const errors = [upperError, lowerError].filter((e): e is number => !!e && e > 0);
+	if (!errors.some((e) => Math.round(e * 10 ** decimals) !== 0)) return null;
+	// An error of 100 or more still rounds to two figures: "(300 ± 230)".
+	const shown = Math.min(decimals, errorDecimals(Math.min(...errors), true));
+	// The figures to 12 digits: a difference of two bounds has a float residue.
+	const source = () =>
+		Math.max(...[value, ...errors].map((n) => fractionDigits(Number(n.toPrecision(12)))));
+	return formatMeasuredQuantity({
+		value,
+		upperError,
+		lowerError,
+		publishedDecimals: published ? Math.min(shown, source()) : shown,
+		...style
+	});
+}
+
+/** The errors of a ratio, scaled by `factor`. */
+function scaledErrors({ upperError = null, lowerError = null }: RatioErrors, factor: number) {
+	return {
+		upperError: upperError && upperError * factor,
+		lowerError: lowerError && lowerError * factor
+	};
+}
+
 /**
  * A ratio in words, against Earth or the body of `words`: "14× Earth",
  * "0.63% of Earth's". Errors take the digits of the value: "(1.06 ± 0.06)×
- * Earth". A scale word follows the errors: "1.08 (0.94–1.28) trillion times
- * the Sun". Errors finer than the last digit are left out, because a
+ * Earth". Errors finer than the last digit are left out, because a
  * comparison gives only a feel for the size.
  */
 export function earthRatio(
 	ratio: number,
-	{
-		words = EARTH_WORDS,
-		upperError = null,
-		lowerError = null
-	}: { words?: RatioWords; upperError?: number | null; lowerError?: number | null } = {}
+	{ words = EARTH_WORDS, ...errors }: { words?: RatioWords } & RatioErrors = {}
 ): string | null {
-	const parts = earthRatioParts(ratio);
-	if (!parts) return null;
-	const percent = 'percent' in parts;
-	const spelled = percent ? null : multipleScale(ratio);
-	const scale = percent ? 100 : 10 ** -(spelled?.power ?? 0);
-	const digits = percent ? PERCENT_DIGITS : MULTIPLE_DIGITS;
-	// From the rounded figure: 9.996 reads "10", one decimal fewer than 9.99.
-	const decimals = digits - 1 - powerOfTen(ratio * scale, digits);
-	const errors = [upperError, lowerError]
-		.filter((e): e is number => !!e && e > 0)
-		.map((e) => e * scale);
-	if (ratio < TINY_RATIO || !errors.some((e) => Math.round(e * 10 ** decimals) !== 0)) {
-		return percent
-			? words.percent({ value: parts.percent })
-			: words.times({ value: parts.multiple, spelled: spelledBy(spelled) });
-	}
-	const figure = formatMeasuredQuantity({
-		value: ratio * scale,
-		upperError: upperError && upperError * scale,
-		lowerError: lowerError && lowerError * scale,
-		// An error of 100 or more still rounds to two figures: "(300 ± 230)".
-		publishedDecimals: Math.min(decimals, errorDecimals(Math.min(...errors), true)),
-		...(percent ? { unit: percentParts(0).unit, tight: true } : { group: true })
-	});
-	if (percent) return words.percent({ value: figure });
-	return words.times({
-		value: spelled ? withScale(figure, spelled) : figure,
-		spelled: spelledBy(spelled)
-	});
+	if (atParity(ratio)) return null;
+	if (ratio >= 1) return formatMultiple(ratio, { words, ...errors });
+	const measured =
+		ratio >= TINY_RATIO &&
+		measuredFigure(ratio * 100, scaledErrors(errors, 100), PERCENT_DIGITS, {
+			unit: percentParts(0).unit,
+			tight: true
+		});
+	return words.percent({ value: measured || percentFigure(ratio) });
 }
 
-/** A span of multiples in the words of `earthRatio`, on the scale of its
+/**
+ * A ratio as a multiple at any size, for a value given in the units of a
+ * body: "0.6× Sun", "(1.06 ± 0.06)× Earth". A scale word follows the
+ * errors: "1.08 (0.94–1.28) trillion times the Sun". `published` figures
+ * keep the decimals of their source.
+ */
+export function formatMultiple(
+	ratio: number,
+	{
+		words = EARTH_WORDS,
+		published = false,
+		...errors
+	}: { words?: MultipleWords; published?: boolean } & RatioErrors = {}
+): string {
+	const scale = multipleScale(ratio);
+	const factor = 10 ** -(scale?.power ?? 0);
+	const measured = measuredFigure(
+		ratio * factor,
+		scaledErrors(errors, factor),
+		MULTIPLE_DIGITS,
+		{ group: true },
+		published
+	);
+	const value =
+		measured === null
+			? multipleFigure(ratio, scale)
+			: scale
+				? withScale(measured, scale)
+				: measured;
+	return words.times({ value, spelled: spelledBy(scale) });
+}
+
+/** A span of multiples in the words of `formatMultiple`, on the scale of its
  *  high end: "0.94–1.28 trillion times the Sun". One figure where the ends
- *  round alike. Null under parity. */
+ *  round alike. */
 export function earthRatioSpan(
 	low: number,
 	high: number,
-	{ words = EARTH_WORDS }: { words?: RatioWords } = {}
-): string | null {
-	if (low < 1) return null;
+	{ words = EARTH_WORDS }: { words?: MultipleWords } = {}
+): string {
 	const scale = multipleScale(high);
 	const [a, b] = [low, high].map((ratio) =>
 		sigFigures(ratio / 10 ** (scale?.power ?? 0), MULTIPLE_DIGITS)

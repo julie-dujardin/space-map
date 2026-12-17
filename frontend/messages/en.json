@@ -80,11 +80,21 @@
 			"selectors": ["spelled"],
 			"match": {
 				"spelled=yes": "{value} times the Sun",
-				"spelled=*": "{value}× the Sun"
+				"spelled=*": "{value}× Sun"
 			}
 		}
 	],
 	"sun_percent": "{value} of the Sun's",
+	"sun_mass_per_year": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} times the Sun's mass per year",
+				"spelled=*": "{value}× the Sun's mass per year"
+			}
+		}
+	],
 	"moon_times": [
 		{
 			"declarations": ["input value", "input spelled"],
@@ -2242,7 +2252,6 @@
 	"star_row_system_age": "System age",
 	"symbol_milliarcsecond": "mas",
 	"symbol_milliarcsecond_per_year": "mas/yr",
-	"symbol_solar_mass_per_year": "M☉/yr",
 	"symbol_light_year": "ly",
 	"spelled_light_years": [
 		{
@@ -2254,7 +2263,6 @@
 			}
 		}
 	],
-	"symbol_solar_mass": "M☉",
 	"symbol_speed_of_light": "c",
 	"symbol_dex": "dex",
 	"symbol_millisecond": "ms",

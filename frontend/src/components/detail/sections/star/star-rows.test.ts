@@ -677,14 +677,14 @@ describe("a star's diameter", () => {
 		const diameter = row(transitHost, radius)!;
 		expect(plain(diameter.value)).toBe('2,306,000 ± 64,000 km');
 		// What the size comes to. The source is in the footer.
-		expect(plain(diameter.tooltip!)).toBe('1.66× the Sun');
+		expect(plain(diameter.tooltip!)).toBe('1.66× Sun');
 		expect(plain(card(transitHost, radius)!.value)).toBe('2.31M km');
 	});
 
 	it('shows a measurement at three figures', () => {
 		const diameter = row(transitHost, { solar: 1.5, source: 'literature' })!;
 		expect(plain(diameter.value)).toBe('2,090,000 km');
-		expect(plain(diameter.tooltip!)).toBe('1.5× the Sun');
+		expect(plain(diameter.tooltip!)).toBe('1.5× Sun');
 	});
 
 	it("gives a FLAME-spec radius the bounds of FLAME's second run", () => {
@@ -986,17 +986,17 @@ describe("a star's sections", () => {
 	it("show a paper's mass before FLAME's, with its bounds", () => {
 		const giant = { ...flame, mass_flame: 3, evolstage_flame: 600, mass_literature: 17.8 };
 		expect(section(giant, 'interior').Mass).toBe('3.54×10³¹ kg');
-		expect(plain(entry(giant, 'interior', 'Mass')!.tooltip!)).toBe('17.8× the Sun');
+		expect(plain(entry(giant, 'interior', 'Mass')!.tooltip!)).toBe('17.8× Sun');
 		// A 1σ error of 0.06, as the export writes it.
 		const sigma = { ...giant, mass_literature: 1.08 };
 		const withError = { ...sigma, mass_literature_lower: 1.02, mass_literature_upper: 1.14 };
 		expect(section(withError, 'interior').Mass).toBe('(2.15 ± 0.12)×10³⁰ kg');
-		expect(plain(entry(withError, 'interior', 'Mass')!.tooltip!)).toBe('(1.08 ± 0.06)× the Sun');
+		expect(plain(entry(withError, 'interior', 'Mass')!.tooltip!)).toBe('(1.08 ± 0.06)× Sun');
 		// Published 68% bounds that are not symmetric.
 		const ruchbah = { ...giant, mass_literature: 2.06 };
 		const bounds = { ...ruchbah, mass_literature_lower: 1.8, mass_literature_upper: 2.2 };
 		expect(section(bounds, 'interior').Mass).toBe('4.10×10³⁰ kg (3.58–4.37×10³⁰ kg)');
-		expect(plain(entry(bounds, 'interior', 'Mass')!.tooltip!)).toBe('2.06 (1.80–2.20)× the Sun');
+		expect(plain(entry(bounds, 'interior', 'Mass')!.tooltip!)).toBe('2.06 (1.80–2.20)× Sun');
 	});
 
 	it.each([

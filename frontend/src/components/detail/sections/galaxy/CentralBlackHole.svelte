@@ -10,7 +10,7 @@
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
-	import { CARD_FIGURES, solarMassValue } from './place-rows';
+	import { solarMassReading } from '#lib/format/readings.ts';
 	import { centralHoleRow } from '../star/compact-rows';
 	import { float32Value } from '../star/star-rows';
 
@@ -44,7 +44,7 @@
 	let mass = $derived.by(() => {
 		const row = centralHoleRow(hole);
 		const value = row && float32Value(row.number('mass'));
-		return value ? solarMassValue(value, null, null, CARD_FIGURES).value : null;
+		return value ? solarMassReading({ value }).value : null;
 	});
 	let target = $derived({ id: extrasolarObjectId(hole.id) });
 </script>

@@ -58,9 +58,9 @@ describe('the sections of a galaxy', () => {
 			['Age', '13 Ga', undefined]
 		]);
 		expect(rowsOf(all, 'mass')).toEqual([
-			['Total mass', '1.08×10¹² M☉ (0.94–1.28×10¹² M☉)', undefined],
-			['Stellar mass', '5.04×10¹⁰ M☉ (4.52–5.47×10¹⁰ M☉)', undefined],
-			['Stellar halo mass', '(1.4 ± 0.4)×10⁹ M☉', undefined]
+			['Total mass', '1.08 (0.94–1.28) trillion times the Sun', undefined],
+			['Stellar mass', '50.4 (45.2–54.7) billion times the Sun', undefined],
+			['Stellar halo mass', '(1.4 ± 0.4) billion times the Sun', undefined]
 		]);
 		expect(rowsOf(all, 'position')).toEqual([
 			['Right ascension', '17ʰ 45ᵐ 40.03ˢ', undefined],
@@ -85,7 +85,7 @@ describe('the sections of a galaxy', () => {
 		const all = sections();
 		expect(rowsOf(all, 'population')).toEqual([
 			['Stars', '100–200B', 'estimated'],
-			['Star formation rate', '1.65 ± 0.19 M☉/yr', undefined],
+			['Star formation rate', "(1.65 ± 0.19)× the Sun's mass per year", undefined],
 			['Core-collapse supernovae', '1.63 ± 0.46 per century', undefined],
 			['Planets per star', '1.60 (0.71–2.32)', undefined],
 			['Free-floating planets per star', '21 (8–44)', undefined],
@@ -160,9 +160,11 @@ describe('the sections of a galaxy', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'pt');
 		try {
-			const tooltips = sections().flatMap((s) => s.rows.map((r) => r.tooltip && plain(r.tooltip)));
-			expect(tooltips).toContain('Formou-se há 13 mil milhões de anos');
-			expect(tooltips).toContain('1,08 (0,94–1,28) biliões de vezes o Sol');
+			const rows = sections().flatMap((s) => s.rows);
+			expect(rows.map((r) => r.tooltip && plain(r.tooltip))).toContain(
+				'Formou-se há 13 mil milhões de anos'
+			);
+			expect(rows.map((r) => plain(r.value))).toContain('1,08 (0,94–1,28) biliões de vezes o Sol');
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -180,9 +182,6 @@ describe('the sections of a galaxy', () => {
 			['Thick disc scale height', '2,940 ± 590 light-years'],
 			['Disc radius', '≥ 84,800 light-years'],
 			['Bar half-length', '16,310 ± 650 light-years'],
-			['Total mass', '1.08 (0.94–1.28) trillion times the Sun'],
-			['Stellar mass', '50.4 (45.2–54.7) billion times the Sun'],
-			['Stellar halo mass', '(1.40 ± 0.40) billion times the Sun'],
 			['Stars', '100–200 billion'],
 			['Planets', '80–500 billion'],
 			['Distance to the centre', '27,000 ± 110 light-years']
@@ -248,7 +247,7 @@ describe('the sections of a galaxy', () => {
 			'position'
 		]);
 		expect(rowsOf(galaxySections(row(), entry, { home: true }), 'population')).toEqual([
-			['Star formation rate', '1.65 ± 0.19 M☉/yr', undefined]
+			['Star formation rate', "(1.65 ± 0.19)× the Sun's mass per year", undefined]
 		]);
 	});
 
@@ -266,8 +265,8 @@ describe('the sections of a galaxy', () => {
 		);
 		const all = galaxySections(galaxyRow(galaxyRecord(bare)), null, { home: true });
 		expect(rowsOf(all, 'mass')).toEqual([
-			['Total mass', '1.08×10¹² M☉', undefined],
-			['Stellar mass', '5.04×10¹⁰ M☉', undefined]
+			['Total mass', '1.08 trillion times the Sun', undefined],
+			['Stellar mass', '50.4 billion times the Sun', undefined]
 		]);
 		expect(rowsOf(all, 'position').at(-1)).toEqual([
 			'Distance to the centre',

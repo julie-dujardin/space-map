@@ -240,7 +240,7 @@ describe('a held star', () => {
 		const [cards] = systemStats(archive, held, 0);
 		expect(cards[0].value).toBe('2.78M km');
 		const surface = section(systemSections(archive, held, null), 'surface')?.rows;
-		expect(plain(entry(surface, 'Diameter')!.tooltip!)).toBe('2× the Sun');
+		expect(plain(entry(surface, 'Diameter')!.tooltip!)).toBe('2× Sun');
 	});
 
 	it('gives a catalogue radius as the page of a star gives it, with its error', () => {
@@ -469,7 +469,7 @@ describe('a held star', () => {
 		it('shows the range of a mass taken from its middle, and flags the mass', () => {
 			const mass = massRow(middle, withBinary())!;
 			expect(joined(mass.value)).toBe('1.17×10³¹ kg (0.46–1.89×10³¹ kg)');
-			expect(joined(mass.tooltip!)).toBe('2.3–9.5× the Sun');
+			expect(joined(mass.tooltip!)).toBe('2.3–9.5× Sun');
 			expect(mass.note).toBe('assumed');
 		});
 
@@ -573,20 +573,20 @@ describe('memberFigures', () => {
 			...rows[3],
 			member: { ...rows[3].member, period: 282230501.25 }
 		});
-		expect(plain(what)).toBe('M5.5Ve · 0.12 M☉');
+		expect(plain(what)).toBe('M5.5Ve · 0.12× Sun');
 		expect(plain(where)).toBe('7,860″ · 773,000 y');
 	});
 
 	it('falls back to the values of a held star', () => {
 		const held = heldValues({ spectralType: 'K', mass: 0.69 });
-		expect(plain(memberFigures({ ...rows[1], held }).what)).toBe('K · 0.69 M☉');
+		expect(plain(memberFigures({ ...rows[1], held }).what)).toBe('K · 0.69× Sun');
 	});
 
 	it('names a class other than star', () => {
 		const held = heldValues({ spectralType: null, mass: 9.62 });
 		const hole = { ...rows[1], held, class: 'black hole' };
-		expect(plain(memberFigures(hole).what)).toBe('Black hole · 9.62 M☉');
-		expect(plain(memberFigures({ ...hole, class: 'star' }).what)).toBe('9.62 M☉');
+		expect(plain(memberFigures(hole).what)).toBe('Black hole · 9.62× Sun');
+		expect(plain(memberFigures({ ...hole, class: 'star' }).what)).toBe('9.62× Sun');
 	});
 
 	it('gives what the class of a black hole rests on', () => {
@@ -594,8 +594,8 @@ describe('memberFigures', () => {
 			const held = heldValues({ spectralType: null, mass: 9.62, classBasis });
 			return plain(memberFigures({ ...rows[1], held, class: 'black hole' }).what);
 		};
-		expect(graded('candidate')).toBe('Black hole, candidate · 9.62 M☉');
-		expect(graded('confirmed')).toBe('Black hole, confirmed · 9.62 M☉');
+		expect(graded('candidate')).toBe('Black hole, candidate · 9.62× Sun');
+		expect(graded('confirmed')).toBe('Black hole, confirmed · 9.62× Sun');
 	});
 });
 
@@ -606,7 +606,7 @@ describe('a binary pulsar', () => {
 		const rows = systemRows(system, POINT);
 		expect(rows.map((r) => [r.name, plain(memberFigures(r).what)])).toEqual([
 			['PSR J1012+5307', 'Pulsar'],
-			['PSR J1012+5307 white dwarf', 'White dwarf · 0.11 M☉']
+			['PSR J1012+5307 white dwarf', 'White dwarf · 0.11× Sun']
 		]);
 	});
 
@@ -752,7 +752,7 @@ describe('a binary pulsar', () => {
 			const { mass } = page({ period: 1 }, 1.8, ['mass'], binary);
 			expect(mass.note).toBe('assumed');
 			expect(plain(mass.value)).toMatch(/–/);
-			expect(plain(mass.tooltip!)).toMatch(/^1\.1\D+2\.5× the Sun$/);
+			expect(plain(mass.tooltip!)).toMatch(/^1\.1\D+2\.5× Sun$/);
 		});
 	});
 

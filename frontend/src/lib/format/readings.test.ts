@@ -115,20 +115,26 @@ describe('a mass', () => {
 		});
 	});
 
-	it('reads a mass in solar masses against the Sun, with its bounds', () => {
-		const tooltip = (bounds: Parameters<typeof solarMassReading>[1]) =>
-			plain(solarMassReading('M', bounds).tooltip);
-		expect(tooltip({ value: 1.5e12 })).toBe('1.5 trillion times the Sun');
-		expect(tooltip({ value: 1.08e12, lower: 0.94e12, upper: 1.28e12 })).toBe(
+	it('writes a mass in solar masses as a multiple of the Sun, with its bounds', () => {
+		const value = (bounds: Parameters<typeof solarMassReading>[0]) =>
+			plain(solarMassReading(bounds).value);
+		expect(value({ value: 1.5e12 })).toBe('1.5 trillion times the Sun');
+		expect(value({ value: 1.08e12, lower: 0.94e12, upper: 1.28e12 })).toBe(
 			'1.08 (0.94–1.28) trillion times the Sun'
 		);
-		expect(tooltip({})).toBeUndefined();
-		expect(tooltip({ lower: 1e10 })).toBe('≥ 10 billion times the Sun');
-		expect(tooltip({ lower: 1e10, upper: 2e10 })).toBe('10–20 billion times the Sun');
+		expect(value({ lower: 1e10 })).toBe('≥ 10 billion times the Sun');
+		expect(value({ upper: 2e10 })).toBe('< 20 billion times the Sun');
+		expect(value({ lower: 1e10, upper: 2e10 })).toBe('10–20 billion times the Sun');
 	});
 
-	it('compares a value with one bound as the bare value, as the row shows it', () => {
-		expect(plain(solarMassReading('M', { value: 5.04e10, lower: 4.52e10 }).tooltip)).toBe(
+	it('writes a mass below one solar mass as a multiple too', () => {
+		expect(plain(solarMassReading({ value: 0.6 }).value)).toBe('0.6× Sun');
+		expect(plain(solarMassReading({ value: 1 }).value)).toBe('1× Sun');
+		expect(plain(solarMassReading({ lower: 0.5, upper: 1.2 }).value)).toBe('0.5–1.2× Sun');
+	});
+
+	it('compares a value with one bound as the bare value', () => {
+		expect(plain(solarMassReading({ value: 5.04e10, lower: 4.52e10 }).value)).toBe(
 			'50.4 billion times the Sun'
 		);
 	});
@@ -137,15 +143,13 @@ describe('a mass', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'de');
 		try {
-			expect(plain(solarMassReading('M', { value: 4.3e6 }).tooltip)).toBe(
-				'4,3 Millionen Mal die Sonne'
-			);
+			expect(plain(solarMassReading({ value: 4.3e6 }).value)).toBe('4,3 Millionen Mal die Sonne');
 			expect(plain(countReading(1.5e11).tooltip)).toBe('150 Milliarden');
 			overwriteGetLocale(() => 'fr');
-			expect(plain(solarMassReading('M', { value: 4.3e6 }).tooltip)).toBe(
+			expect(plain(solarMassReading({ value: 4.3e6 }).value)).toBe(
 				'4,3 millions de fois le Soleil'
 			);
-			expect(plain(solarMassReading('M', { value: 2 }).tooltip)).toBe('2× le Soleil');
+			expect(plain(solarMassReading({ value: 2 }).value)).toBe('2× le Soleil');
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -171,7 +175,7 @@ describe('a luminosity', () => {
 	it('reads in watts against the Sun', () => {
 		expect(plainReading(luminosityReading(25.4 * SOLAR_LUMINOSITY_W))).toEqual({
 			value: '9.72×10²⁷ W',
-			tooltip: '25.4× the Sun',
+			tooltip: '25.4× Sun',
 			definition: undefined
 		});
 		expect(luminosityReading(SOLAR_LUMINOSITY_W).tooltip).toBeUndefined();

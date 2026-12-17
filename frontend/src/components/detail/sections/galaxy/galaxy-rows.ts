@@ -9,7 +9,6 @@
 
 import * as m from '#lib/paraglide/messages.js';
 import type {
-	BoundedValue,
 	CatalogueCounts,
 	DiameterDefinition,
 	GalaxyGroup,
@@ -126,8 +125,6 @@ interface FactRow {
 	reading: FactReading;
 }
 
-const solarMass = () => published(m.symbol_solar_mass(), true);
-
 const plain =
 	(quantity: () => Quantity): FactReading =>
 	(write) => ({ value: write(quantity()) });
@@ -138,7 +135,7 @@ const length: FactReading = (write, { value, lower, upper }) =>
 		value === undefined ? shownLightYears((upper ?? lower)!) : shownLightYears(value, lower, upper),
 		(unit) => write(lightYears(unit))
 	);
-const mass: FactReading = (write, fact) => solarMassReading(write(solarMass()), fact);
+const mass: FactReading = (_, fact) => solarMassReading(fact);
 /** A count as `countReading` writes it. The value or the end of its range
  *  sets the threshold. The tooltip also writes the count out where the
  *  compact form drops its bounds, or rounds a count that is not an estimate. */
@@ -379,10 +376,8 @@ function brightnessRows(galaxy: GalaxyRow | null): (StarRowEntry | null)[] {
 	];
 }
 
-/** A mass of the Redshift row in solar masses. */
-function massValue(value: BoundedValue | null): Reading | null {
-	return value && solarMassReading(solarMass().reading(value), value);
-}
+/** The words of a star formation rate in solar masses per year. */
+const SUN_MASS_PER_YEAR = { times: m.sun_mass_per_year };
 
 interface CitedSection {
 	key: string;
@@ -401,7 +396,6 @@ function citedSections(
 	const place = ra !== null && dec !== null;
 	const adopted = home ? null : (row?.adopted ?? null);
 	const distance = home ? row?.distance : null;
-	const rate = published(m.symbol_solar_mass_per_year());
 	return [
 		{
 			key: 'classification',
@@ -428,10 +422,15 @@ function citedSections(
 			key: 'mass',
 			title: m.star_stat_mass(),
 			rows: [
-				groupRow(m.galaxy_row_total_mass(), massValue(row?.totalMass ?? null), 'total_mass', entry),
+				groupRow(
+					m.galaxy_row_total_mass(),
+					row?.totalMass ? solarMassReading(row.totalMass) : null,
+					'total_mass',
+					entry
+				),
 				groupRow(
 					m.galaxy_row_stellar_mass(),
-					massValue(row?.stellarMass ?? null),
+					row?.stellarMass ? solarMassReading(row.stellarMass) : null,
 					'stellar_mass',
 					entry
 				),
@@ -446,7 +445,9 @@ function citedSections(
 				...factRows('stars', entry),
 				groupRow(
 					m.galaxy_row_star_formation_rate(),
-					row?.starFormationRate ? rate.reading(row.starFormationRate) : null,
+					row?.starFormationRate
+						? solarMassReading(row.starFormationRate, { words: SUN_MASS_PER_YEAR })
+						: null,
 					'star_formation_rate',
 					entry
 				),

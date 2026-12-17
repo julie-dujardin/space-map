@@ -85,6 +85,16 @@
 		}
 	],
 	"sun_percent": "{value} من قيمة الشمس",
+	"sun_mass_per_year": [
+		{
+			"declarations": ["input value", "input spelled"],
+			"selectors": ["spelled"],
+			"match": {
+				"spelled=yes": "{value} ضعف كتلة الشمس سنويًا",
+				"spelled=*": "{value}× كتلة الشمس سنويًا"
+			}
+		}
+	],
 	"moon_times": [
 		{
 			"declarations": ["input value", "input spelled"],
@@ -2059,7 +2069,6 @@
 	"star_row_system_age": "عمر النظام",
 	"symbol_milliarcsecond": "‎mas‎",
 	"symbol_milliarcsecond_per_year": "‎mas/yr‎",
-	"symbol_solar_mass_per_year": "‎M☉/yr‎",
 	"symbol_light_year": "سنة ضوئية",
 	"symbol_jansky": "جانسكي",
 	"symbol_mag": "قدر",

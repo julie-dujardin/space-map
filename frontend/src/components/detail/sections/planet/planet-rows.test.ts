@@ -17,6 +17,7 @@ import {
 	planetSections,
 	planetStats
 } from './planet-rows';
+import { formatPeriod } from '#lib/format/duration.ts';
 
 /** The text without its bidi isolates and with plain spaces. */
 const INVISIBLES = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
@@ -225,6 +226,13 @@ describe("a planet's panel", () => {
 	it('writes a period in days with a space before its unit, as the cards do', () => {
 		expect(plain(formatDays(5.12338))).toBe('5.12 d');
 		expect(plain(formatDays(1928.7))).toBe('1,930 d');
+	});
+
+	it('writes a period in the unit that fits it', () => {
+		expect(plain(formatPeriod(0.008005))).toBe('11.5 min');
+		expect(plain(formatPeriod(0.2))).toBe('4.8 h');
+		expect(plain(formatPeriod(3.84))).toBe('3.84 d');
+		expect(plain(formatPeriod(29187))).toBe('79.9 y');
 	});
 
 	it('takes the discovery from the catalogues, and what they lack from Wikidata', () => {

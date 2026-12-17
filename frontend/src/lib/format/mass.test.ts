@@ -55,7 +55,7 @@ describe('a mass', () => {
 describe('sizeComparison', () => {
 	it('reads a star against the Sun', () => {
 		expect(sizeComparison(725 * 695_700)).toContain('725');
-		expect(sizeComparison(725 * 695_700)).toContain('the Sun');
+		expect(sizeComparison(725 * 695_700)).toContain('× Sun');
 	});
 
 	it('takes the next reference down at parity', () => {

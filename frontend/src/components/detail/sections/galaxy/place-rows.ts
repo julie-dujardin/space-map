@@ -7,14 +7,8 @@ import * as m from '#lib/paraglide/messages.js';
 import type { Measured } from '#lib/fetch/extrasolar/clusters.ts';
 import type { AdoptedDistance, Redshift } from '#lib/fetch/extrasolar/galaxies.ts';
 import { ageParts, spellAge } from '#lib/format/age.ts';
-import {
-	formatMeasuredQuantity,
-	isolatedQuantity,
-	powerOfTen,
-	scientificNotation,
-	sigFigures
-} from '#lib/format/quantities.ts';
-import { lightYearsReading, solarMassReading, type Reading } from '#lib/format/readings.ts';
+import { formatMeasuredQuantity, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
+import { lightYearsReading, type Reading } from '#lib/format/readings.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { PC_LY, type StarRowEntry } from '../star/star-rows';
@@ -133,10 +127,6 @@ function redshiftRow({ z, error, frame }: Redshift): StarRowEntry {
 	};
 }
 
-/** A card holds two figures of a power of ten: "1.3×10¹⁴ M☉" fits a third of
- *  the drawer, where three do not. */
-export const CARD_FIGURES = 2;
-
 /** The distance card. */
 export function distanceCard(adopted: AdoptedDistance | null): Stat | null {
 	return adopted && { label: m.star_stat_distance(), ...lengthReading(adopted.pc) };
@@ -176,33 +166,4 @@ export function magnitudeValue(value: number, error: number | null): string {
 		fixedDecimals: MAGNITUDE_DECIMALS,
 		publishedDecimals: MAGNITUDE_DECIMALS
 	});
-}
-
-/** Masses from here up read as multiples of a power of ten. */
-const POWER_MASS = 1e4;
-
-/** Solar masses, with bounds where the source gives them, against the Sun.
- *  Without bounds, a power of ten takes `figures` significant figures. */
-export function solarMassValue(
-	value: number,
-	lower: number | null,
-	upper: number | null,
-	figures = 3
-): Reading {
-	const unit = m.symbol_solar_mass();
-	const power = value >= POWER_MASS ? powerOfTen(value, 3) : undefined;
-	const text =
-		lower === null || upper === null
-			? isolatedQuantity({
-					value: power === undefined ? sigFigures(value) : scientificNotation(value, figures),
-					unit
-				})
-			: formatMeasuredQuantity({
-					value,
-					upperError: upper - value,
-					lowerError: value - lower,
-					unit,
-					power
-				});
-	return solarMassReading(text, { value, lower, upper });
 }

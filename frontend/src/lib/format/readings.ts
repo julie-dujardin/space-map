@@ -26,12 +26,15 @@ import {
 	earthRatio,
 	earthRatioSpan,
 	formatAtLeast,
+	formatBound,
 	formatCompactNumber,
+	formatMultiple,
 	formatNumber,
 	formatQuantity,
 	formatSpan,
 	isolatedQuantity,
-	quantityParts
+	quantityParts,
+	type MultipleWords
 } from './quantities';
 import { formatTemperature } from './temperature';
 
@@ -123,24 +126,28 @@ export function massReading(
 	};
 }
 
-/** A mass in solar masses as `text` writes it, against the Sun. The
- *  comparison takes errors only where `text` shows both bounds. */
-export function solarMassReading(text: string, { value, lower, upper }: Bounds): Reading {
-	let tooltip: string | null = null;
+/** A mass in solar masses, or a range or a limit of it, as a multiple of the
+ *  Sun's: "1.08 (0.94–1.28) trillion times the Sun". Errors show at the
+ *  decimals of their source, where both bounds do. `words` read another
+ *  quantity in solar masses, such as a rate. */
+export function solarMassReading(
+	{ value, lower, upper }: Bounds,
+	{ words = SUN_WORDS }: { words?: MultipleWords } = {}
+): Reading {
 	if (value !== undefined) {
 		const bounded = lower != null && upper != null;
-		tooltip = earthRatio(value, {
-			words: SUN_WORDS,
-			upperError: bounded ? upper - value : null,
-			lowerError: bounded ? value - lower : null
-		});
-	} else if (lower != null && upper != null) {
-		tooltip = earthRatioSpan(lower, upper, { words: SUN_WORDS });
-	} else if (lower != null) {
-		const limit = earthRatio(lower, { words: SUN_WORDS });
-		tooltip = limit && formatAtLeast(limit);
+		return {
+			value: formatMultiple(value, {
+				words,
+				published: true,
+				upperError: bounded ? upper - value : null,
+				lowerError: bounded ? value - lower : null
+			})
+		};
 	}
-	return { value: text, tooltip: tooltip ?? undefined };
+	if (lower != null && upper != null) return { value: earthRatioSpan(lower, upper, { words }) };
+	if (lower != null) return { value: formatAtLeast(formatMultiple(lower, { words })) };
+	return { value: formatBound(formatMultiple(upper!, { words })) };
 }
 
 const DENSITY_UNIT = 'gram_per_cubic_centimetre';

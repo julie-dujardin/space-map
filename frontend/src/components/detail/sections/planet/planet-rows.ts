@@ -44,10 +44,8 @@ import type { PlanetAnchor } from '#lib/types/objects.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { AU_KM, JUPITER_RADIUS_KM } from '#lib/math/units.ts';
 import { SECONDS_PER_DAY } from '#lib/time/jd.ts';
+import { durationSymbol, formatPeriod } from '#lib/format/duration.ts';
 
-/** A card shows a period of at least this many days in years. */
-const PERIOD_YEARS_FROM = 1000;
-const DAYS_PER_YEAR = 365.25;
 /** Significant figures of a card, and of a computed or estimated value. */
 const ROUNDED = 3;
 /** Significant figures of an assumed value. The decimals of a default node mean nothing. */
@@ -215,16 +213,6 @@ function units() {
 	} satisfies Record<string, Unit>;
 }
 
-/** The locale's short symbol for days, or for years. */
-function durationSymbol(unit: 'day' | 'year'): string {
-	return new Intl.NumberFormat(getLocale(), { style: 'unit', unit, unitDisplay: 'narrow' })
-		.formatToParts(2)
-		.filter((part) => part.type === 'unit')
-		.map((part) => part.value)
-		.join('')
-		.trim();
-}
-
 function daySymbol(): string {
 	return durationSymbol('day');
 }
@@ -232,13 +220,6 @@ function daySymbol(): string {
 /** A period in days to three figures, as the cards and the planet lists write it. */
 export function formatDays(days: number): string {
 	return joinParts({ value: sigFigures(days, ROUNDED), unit: daySymbol() });
-}
-
-/** A period in days, or in years from {@link PERIOD_YEARS_FROM} days. */
-export function formatPeriod(days: number, digits = ROUNDED): string {
-	return days >= PERIOD_YEARS_FROM
-		? joinParts({ value: sigFigures(days / DAYS_PER_YEAR, digits), unit: durationSymbol('year') })
-		: joinParts({ value: sigFigures(days, digits), unit: daySymbol() });
 }
 
 const CLASS_LABELS: Record<string, () => string> = {

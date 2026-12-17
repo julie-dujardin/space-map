@@ -56,7 +56,7 @@ describe('the sections of a star cluster', () => {
 			['Tidal radius', '183 ly']
 		]);
 		expect(rowsOf(all, 'mass')).toEqual([
-			['Mass', '(8.950 ± 0.060)×10⁵ M☉'],
+			['Mass', '(895,000 ± 6,000)× Sun'],
 			['Members', '46,123']
 		]);
 		expect(rowsOf(all, 'motion')).toEqual([
@@ -131,7 +131,7 @@ describe('the cards of a star cluster', () => {
 		expect(cards.map((c) => [c.label, plain(c.value)])).toEqual([
 			['Distance', '14,700 ly'],
 			['Age', '11.8 Ga'],
-			['Mass', '9×10⁵ M☉']
+			['Mass', '895,000× Sun']
 		]);
 	});
 
