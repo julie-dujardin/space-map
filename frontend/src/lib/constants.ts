@@ -64,6 +64,8 @@ export const SUN_TEFF = 5772;
 /** The Sun's absolute magnitude in Gaia G. */
 export const SUN_ABS_G = 4.67;
 export const EARTH_ID = 'naif-399';
+/** The barycentre of Earth and the Moon: the system Earth's satellites draw in. */
+export const EARTH_SYSTEM_ID = 'naif-3';
 export const SSB_ID = 'naif-0';
 
 /** Numeric part of a `naif-<n>` id; null for any other prefix. */

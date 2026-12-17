@@ -60,7 +60,8 @@ function placerOver(
 	bodies: PositionedBody[],
 	cheb?: FakeCheb,
 	probeStore: ReturnType<typeof probeStoreWith> | null = null,
-	held?: () => boolean
+	held?: () => boolean,
+	activeSystemId: string | null = 'naif-0'
 ): Placer {
 	const byId = new Map(bodies.map((b) => [b.data.id, b]));
 	const ctx = {
@@ -79,7 +80,7 @@ function placerOver(
 				}
 			: null,
 		probeStore,
-		visibility: { activeSystemId: null }
+		visibility: { activeSystemId }
 	} as unknown as ContextManager;
 	return new Placer(ctx, new Map(), new PositionDiagnostics(), held);
 }
@@ -350,6 +351,24 @@ describe('a body the ephemeris tracks', () => {
 		placer.placeInPass(body);
 		expect(body.unplaced).toBe('not-yet');
 		expect(placer.noData.count).toBe(0);
+	});
+
+	it('leaves a moon of a system not zoomed into out of the notice, unless it is the focus', () => {
+		const body = moon();
+		const placer = placerOver(
+			[body],
+			{ ids: ['naif-301'], offset: () => null, zone },
+			null,
+			undefined,
+			'naif-5'
+		);
+		placer.begin(JD + 500, undefined, undefined);
+		placer.place(body, JD + 500);
+		expect(body.unplaced).toBe('no-data');
+		expect(placer.noData.count).toBe(0);
+		placer.begin(JD + 500, 'naif-301', undefined);
+		placer.place(body, JD + 500);
+		expect(placer.noData.count).toBe(1);
 	});
 
 	it('leaves a body that is not a planet or a moon out of the notice', () => {

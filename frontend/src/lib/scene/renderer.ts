@@ -470,6 +470,7 @@ export class SceneRenderer {
 	 *  even when jd is frozen: out-of-system moons are skipped and left stale, so
 	 *  entering their system while paused must recompute them or they render detached. */
 	private lastUpdatedSystemId: string | null = null;
+	private lastUpdatedActiveSystemId: string | null = null;
 	/** Focused landed probe's / surface feature's seat config at the last position update. */
 	private lastSeatConfigKey: string | null = null;
 	private lastProbeVersion = 0;
@@ -3102,6 +3103,8 @@ export class SceneRenderer {
 		this.ensureFocusedProbeTarget();
 		// Recompute on a focused-system change too, not just a jd change: moons
 		// outside the focused system are skipped and their world positions freeze.
+		// Zooming into or out of a system changes what the out-of-range notice
+		// reports.
 		// Likewise on a seat config change: the host body's mesh upgrades on
 		// camera-driven schedules (sphere LOD, terrain window, DEM tier) with no
 		// jd change, and a paused clock would strand the probe/feature on a seat
@@ -3110,6 +3113,7 @@ export class SceneRenderer {
 		// records exist — without it the probe stays wherever that first pass
 		// left it (e.g. inside the planet, unlanded).
 		const systemId = this.ctx.visibility.focusedSystemId;
+		const activeSystemId = this.ctx.visibility.activeSystemId;
 		const seatKey = this.focusedSeatConfigKey();
 		const probeVersion = this.ctx.probeStore?.version ?? 0;
 		// A body that arrived, or took a new row, is placed by a pass too. So is
@@ -3122,6 +3126,7 @@ export class SceneRenderer {
 			!this.placeAgain &&
 			this.clock.jd === this.lastUpdatedJd &&
 			systemId === this.lastUpdatedSystemId &&
+			activeSystemId === this.lastUpdatedActiveSystemId &&
 			seatKey === this.lastSeatConfigKey &&
 			probeVersion === this.lastProbeVersion &&
 			dataVersion === this.lastDataVersion
@@ -3134,6 +3139,7 @@ export class SceneRenderer {
 		this.placeAgain = false;
 		this.lastUpdatedJd = this.clock.jd;
 		this.lastUpdatedSystemId = systemId;
+		this.lastUpdatedActiveSystemId = activeSystemId;
 		this.lastSeatConfigKey = seatKey;
 		this.lastProbeVersion = probeVersion;
 		this.lastDataVersion = dataVersion;

@@ -1,4 +1,4 @@
-import { ObjectType, type PositionedBody, type Unplaced } from '#lib/types/objects.ts';
+import type { PositionedBody, Unplaced } from '#lib/types/objects.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { FocusState } from '#lib/scene/animation/focus.ts';
@@ -6,7 +6,8 @@ import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { OutOfRangeNotifier } from '#lib/scene/out-of-range-notice.ts';
 import { refreshTrail, type TrailView } from '#lib/scene/objects/trail/refresh.ts';
 import { probeTrailStale } from '#lib/scene/objects/trail/probe-line.ts';
-import type { Placer } from './placer';
+import { outsideFocusedSystem, type Placer } from './placer';
+import { EARTH_SYSTEM_ID } from '#lib/constants.ts';
 import { Vector3 } from 'three';
 import { bodyQuaternion } from '#lib/math/orientation.ts';
 import { frameNow } from '#lib/scene/animation/frame-time.ts';
@@ -65,19 +66,12 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 		}
 	}
 
-	placer.begin(jd, focusedBody?.data.id, frame);
-	// Moons outside the focused system are not drawn: `place` settles one when
-	// something reads it.
+	const focusedId = focusedBody?.data.id;
+	placer.begin(jd, focusedId, frame);
+	// `place` settles a skipped moon when something reads it.
 	const sysId = ctx.visibility.focusedSystemId;
 	for (const body of ctx.bodies.bodiesById.values()) {
-		if (
-			body.data.objectType === ObjectType.MOON &&
-			body.data.parentId !== sysId &&
-			body !== focusedBody
-		) {
-			continue;
-		}
-		placer.placeInPass(body);
+		if (!outsideFocusedSystem(body.data, sysId, focusedId)) placer.placeInPass(body);
 	}
 	for (const bo of bodyObjects.values()) placer.placeInPass(bo.body);
 	// A surface feature is in neither store.
@@ -86,7 +80,11 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 	const why = focusedBody?.unplaced;
 	outOfRange.update({
 		jd,
-		satellites: ctx.refresher?.satelliteCoverage(jd) ?? { kind: 'covered' },
+		// Earth's satellites draw once zoomed into its system.
+		satellites: (ctx.visibility.activeSystemId === EARTH_SYSTEM_ID &&
+			ctx.refresher?.satelliteCoverage(jd)) || {
+			kind: 'covered'
+		},
 		majorBodies: placer.noData,
 		focusedOutOfRange: why !== undefined && NOTICE_REASONS.has(why)
 	});

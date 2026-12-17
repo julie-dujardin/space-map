@@ -2,6 +2,8 @@ import { Quaternion, type Vector3 } from 'three';
 import {
 	isExtrasolar,
 	isMajorBody,
+	ObjectType,
+	type BodyData,
 	type PositionedBody,
 	type Unplaced
 } from '#lib/types/objects.ts';
@@ -43,6 +45,16 @@ function outsideSpans(spans: readonly (readonly [number, number])[], jd: number)
 	if (jd > spans[spans.length - 1][1]) return 'after';
 	for (const [start, end] of spans) if (jd >= start && jd <= end) return null;
 	return 'outside';
+}
+
+/** A moon of a system other than `sysId`, and not the focus: a pass skips one
+ *  outside the focused system, the notice one outside the system zoomed into. */
+export function outsideFocusedSystem(
+	d: BodyData,
+	sysId: string | null,
+	focusedId: string | undefined
+): boolean {
+	return d.objectType === ObjectType.MOON && d.parentId !== sysId && d.id !== focusedId;
 }
 
 /** An extrasolar object on no orbit stays where its record or its name-tree
@@ -303,7 +315,13 @@ export class Placer {
 		const spans = store.coverage(d.id);
 		const side = spans ? outsideSpans(spans, jd) : null;
 		if (side === null && store.isAwaited(d.id, jd)) return 'loading';
-		if (spans && side !== null && jd === this.passJd && isMajorBody(d.objectType)) {
+		if (
+			spans &&
+			side !== null &&
+			jd === this.passJd &&
+			isMajorBody(d.objectType) &&
+			!outsideFocusedSystem(d, this.ctx.visibility.activeSystemId, this.focusedId)
+		) {
 			const edge =
 				side === 'before' ? spans[0][0] : side === 'after' ? spans[spans.length - 1][1] : NaN;
 			const zone = store.zoneCoverage(d.id);
