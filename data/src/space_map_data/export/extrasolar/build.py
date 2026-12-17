@@ -179,7 +179,7 @@ from space_map_data.extrasolar.tables import (
     NED_LVS,
     OH_2015,
     OPENNGC_GALAXIES,
-    OPENNGC_PARTS,
+    OPENNGC_NEBULAE,
     POINT_SOURCE,
     POPULATION,
     PSZ2,
@@ -359,7 +359,7 @@ GALAXY_SOURCE_CATALOGUES = {
     MAGGI_2019: "maggi-2019",
     BICA_2020_NEBULAE: "bica-2020",
     BICA_2008_NEBULAE: "bica-2008",
-    OPENNGC_PARTS: "openngc",
+    OPENNGC_NEBULAE: "openngc",
     REID_2019: "reid-2019",
     SHEN_2025: "shen-2025",
     RANASINGHE_LEAHY_2022: "ranasinghe-leahy-2022",
@@ -492,7 +492,7 @@ def shape_distribution(shape_files: shapes.Result) -> str:
     return combined(table_distribution(EXTENDED.slug), *measured)
 
 
-OPENNGC_KEY = GALAXY_SOURCE_CATALOGUES[OPENNGC_PARTS]
+OPENNGC_KEY = GALAXY_SOURCE_CATALOGUES[OPENNGC_NEBULAE]
 
 
 def nebula_credits() -> list[dict]:

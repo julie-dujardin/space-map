@@ -3,13 +3,22 @@
 A reader stages its rows (`Staged`): the pass rows with their names
 (`galaxies/sources/rows.py`), the point, extent and class that the matcher
 compares, the id that the catalogue gives each row in another catalogue,
-and the host galaxy that it names. `NebulaCatalogue.match` links the names
-through SIMBAD and matches the rows to the nebulae of the catalogues before
-it (`NebulaMatcher`). The ingest matches every catalogue before it takes the
-batches (`ingest.match`). `NebulaCatalogue.batches` makes each matched row
-claim the first id of its nebula, staged at that nebula's point. A row keeps
-its SIMBAD link only when no other nebula holds that object. The host of a
-row is the one that its catalogue names, else the Milky Way.
+and the host galaxy that it names. A row whose `mint` column is false may
+only join a nebula.
+
+`NebulaCatalogue.match` links the names through SIMBAD and matches the rows
+to the nebulae of the catalogues before (`NebulaMatcher`), in up to three
+calls: the rows that may mint, then those that may not, then the parts of
+other rows. So a row that may not mint takes only a nebula that no other
+row of the catalogue reaches, and a part never takes its whole's nebula.
+The ingest matches every catalogue before it takes the batches
+(`ingest.match`).
+
+`NebulaCatalogue.batches` makes each matched row claim the first id of its
+nebula, staged at that nebula's point. A row keeps its SIMBAD link only when
+no other nebula holds that object. A LEFT row holds no nebula: it links and
+mints nothing, so it gets no ID. The host of a row is the one that its
+catalogue names, else the Milky Way.
 
 The classes are those of `match`: a catalogue of one class gives it to
 every row; a list of bright nebulae of any kind gives the generic `nebula`.
@@ -34,7 +43,13 @@ from space_map_data.extrasolar.galaxies.idents import NEBULA_FAMILIES, Idents, L
 from space_map_data.extrasolar.galaxies.sources import rows
 from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
 from space_map_data.extrasolar.match import NEBULA_KIND
-from space_map_data.extrasolar.nebulae.match import CrossId, Matched, NebulaMatcher, Sky
+from space_map_data.extrasolar.nebulae.match import (
+    LEFT,
+    CrossId,
+    Matched,
+    NebulaMatcher,
+    Sky,
+)
 from space_map_data.extrasolar.sources.galaxies import GALAXY_LIST
 from space_map_data.extrasolar.tables import CROSS_ID, EXTENDED_TABLE
 from space_map_data.utils.paths import SOURCES_CATALOGUES_DIR
@@ -113,13 +128,20 @@ class Staged(NamedTuple):
     claims: list[CrossId | None]
     # The host galaxy that the catalogue names, None for the Milky Way.
     hosts: list[CrossId | None]
+    # The first name of the row that the catalogue calls the row a part of.
+    wholes: list[str | None]
+    # The common names of the row, among its names (`NebulaMatcher.match`).
+    common: list[list[str]]
 
     def take(self, at: np.ndarray) -> Staged:
+        rows_ = at.tolist()
         return Staged(
             self.rows.take(at),
             self.sky.take(at),
-            [self.claims[i] for i in at.tolist()],
-            [self.hosts[i] for i in at.tolist()],
+            [self.claims[i] for i in rows_],
+            [self.hosts[i] for i in rows_],
+            [self.wholes[i] for i in rows_],
+            [self.common[i] for i in rows_],
         )
 
 
@@ -134,6 +156,8 @@ def staged(
     columns: dict[str, object],
     names: Sequence[Sequence[str]],
     hosts: Sequence[CrossId | None] | None = None,
+    wholes: Sequence[str | None] | None = None,
+    common: Sequence[Sequence[str]] | None = None,
 ) -> Staged:
     """The staged rows: the match columns from the point (deg), the extent
     (deg, NaN where unknown), the position error (deg) and the class, and
@@ -157,7 +181,14 @@ def staged(
         [list(name) for name in names],
         [name[0] if name else None for name in names],
     )
-    return Staged(table, found, [None] * n, list(hosts) if hosts else [None] * n)
+    return Staged(
+        table,
+        found,
+        [None] * n,
+        list(hosts) if hosts else [None] * n,
+        list(wholes) if wholes else [None] * n,
+        [list(c) for c in common] if common else [[] for _ in range(n)],
+    )
 
 
 @dataclass
@@ -170,6 +201,9 @@ class NebulaCatalogue:
     families: frozenset[str] = NEBULA_FAMILIES
     # The classes kept apart from the rows, both ways (`NebulaMatcher._kept_apart`).
     apart: frozenset[str] = frozenset()
+    # A row whose names or point reach a nebula that another row holds mints
+    # nothing.
+    claiming: bool = False
     matched: Matched | None = None
     _linked: Linked | None = None
     _staged: Staged | None = None
@@ -197,19 +231,45 @@ class NebulaCatalogue:
 
     def match(self, idents: Idents) -> None:
         """Link the rows through SIMBAD and match them to the nebulae of the
-        catalogues before."""
+        catalogues before: the rows that may mint, then the rest, then the
+        parts of other rows."""
         staged_ = self.staged()
         table = staged_.rows
         self._linked = rows.link(self.source.name, table, idents)
-        self.matched = self.matcher.match(
-            (self.source.catalogue, self.source.release),
-            table["catalogue_id"].to_pylist(),
-            table[rows.NAMES].combine_chunks(),
-            self._linked.oid,
-            staged_.claims,
-            staged_.sky,
-            self.apart,
-        )
+        ids = table["catalogue_id"].to_pylist()
+        names = table[rows.NAMES].combine_chunks()
+        mints = table["mint"].to_numpy(zero_copy_only=False)
+        part = np.array([w is not None for w in staged_.wholes], bool)
+        first = [given[0] if given else None for given in names.to_pylist()]
+        flat = [[name] for names in staged_.common for name in names]
+        objects = iter(idents.objects(pa.array(flat, pa.list_(pa.string())))[0])
+        common = [{name: int(next(objects)) for name in c} for c in staged_.common]
+        calls = [
+            at
+            for at in (
+                np.flatnonzero(mints & ~part),
+                np.flatnonzero(~mints & ~part),
+                np.flatnonzero(part),
+            )
+            if at.size
+        ] or [np.arange(len(ids))]
+        found = [
+            self.matcher.match(
+                (self.source.catalogue, self.source.release),
+                [ids[i] for i in at.tolist()],
+                names.take(at),
+                self._linked.oid[at],
+                [staged_.claims[i] for i in at.tolist()],
+                staged_.sky.take(at),
+                self.apart,
+                mints[at],
+                self.claiming,
+                {first[i]: w for i in at.tolist() if (w := staged_.wholes[i])},
+                [common[i] for i in at.tolist()],
+            )
+            for at in calls
+        ]
+        self.matched = found[0] if len(found) == 1 else Matched.of_calls(found, calls)
 
     def batches(self, idents: Idents) -> list[pa.Table]:
         """The pass rows, once every catalogue of the matcher has matched."""
@@ -225,10 +285,13 @@ class NebulaCatalogue:
                 self.source.name,
                 int(foreign.sum()),
             )
+        # A LEFT row links and mints nothing, so the engine keeps none.
+        left = matched.how == LEFT
+        unlinked = foreign | left
         linked = replace(
             linked,
-            oid=np.where(foreign, 0, linked.oid),
-            links=pc.if_else(pa.array(foreign), None, linked.links),
+            oid=np.where(unlinked, 0, linked.oid),
+            links=pc.if_else(pa.array(unlinked), None, linked.links),
         )
         claims = pa.array(
             [
@@ -239,6 +302,11 @@ class NebulaCatalogue:
         )
         table = table.set_column(
             table.schema.get_field_index("claims"), "claims", claims
+        )
+        table = table.set_column(
+            table.schema.get_field_index("mint"),
+            "mint",
+            pc.and_(table["mint"], pa.array(~left)),
         )
         for name, values in (("match_ra", matched.ra), ("match_dec", matched.dec)):
             at = table.schema.get_field_index(name)

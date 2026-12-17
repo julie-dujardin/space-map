@@ -131,8 +131,9 @@ interface Catalogue {
 	label: () => string;
 	/** Written before the id in the row, as the literature writes it. */
 	designation?: string;
-	/** Written before the id in SIMBAD's name; absent where SIMBAD does not know the id. */
-	simbad?: string;
+	/** SIMBAD's name of the id: the text written before it, or a function where SIMBAD
+	 *  knows only some ids (null for the others). Absent where SIMBAD knows no id. */
+	simbad?: string | ((id: string) => string | null);
 	/** The object's page in the catalogue's own service, found by the id. */
 	page?: Page;
 }
@@ -225,7 +226,8 @@ const CATALOGUES: Record<string, Catalogue> = {
 	tgu: { label: m.nebula_xid_dobashi },
 	'bozzetto-2017': { label: m.nebula_xid_mcsnr, simbad: '' },
 	'maggi-2019': { label: m.nebula_xid_mcsnr, simbad: '' },
-	openngc: { label: m.nebula_xid_openngc, simbad: '' }
+	// SIMBAD knows the NGC and IC numbers, not the addendum's ("B 33", "C 99").
+	openngc: { label: m.nebula_xid_openngc, simbad: (id) => (/^(?:NGC|IC) /.test(id) ? id : null) }
 };
 
 /** The catalogues that join the Point source row hold their ids in its columns.
@@ -328,7 +330,8 @@ export function starLinks(record: ExtrasolarRecord): { href: string; label: stri
 	const names = [
 		...crossIds.map((x) => {
 			const simbad = catalogueOf(x)?.simbad;
-			return simbad === undefined ? null : simbad + x.catalogueId;
+			if (simbad === undefined) return null;
+			return typeof simbad === 'string' ? simbad + x.catalogueId : simbad(x.catalogueId);
 		}),
 		...JOINED_IDS.map(([column, , simbad]) => {
 			const id = ps?.text(column);

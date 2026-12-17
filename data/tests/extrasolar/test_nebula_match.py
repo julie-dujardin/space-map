@@ -8,6 +8,7 @@ from space_map_data.extrasolar.nebulae.match import (
     CLAIM,
     DARK,
     HII,
+    LEFT,
     MOLECULAR,
     NAME,
     NEBULA,
@@ -29,9 +30,11 @@ def match(
     catalogue: tuple[str, str],
     rows: list[dict],
     apart: frozenset[str] = frozenset(),
+    claiming: bool = False,
+    parts: dict[str, str] | None = None,
 ):
     """One row per dict: id, ra, dec (deg), radius and error (deg), class,
-    names, oid."""
+    names, common names with their SIMBAD objects, oid, mint."""
     return matcher.match(
         catalogue,
         [row["id"] for row in rows],
@@ -46,6 +49,10 @@ def match(
             [row.get("class", HII) for row in rows],
         ),
         apart,
+        np.array([row.get("mint", True) for row in rows], bool),
+        claiming,
+        parts,
+        [row.get("common", {}) for row in rows],
     )
 
 
@@ -515,6 +522,353 @@ class TestClaims:
         )
         assert found.how.tolist() == [NAME, NAME]
         assert found.claims == [(*FIRST, "b"), (*FIRST, "a")]
+
+
+class TestClaiming:
+    """A row that may not mint, and a row of a claiming catalogue that
+    another row's nebula holds, holds no nebula."""
+
+    def test_a_row_that_may_not_mint_is_left(self):
+        matcher = NebulaMatcher()
+        match(matcher, FIRST, [{"id": "a", "ra": 10, "radius": 0.5}])
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "near", "ra": 10, "radius": 0.5, "mint": False},
+                {"id": "alone", "ra": 50, "radius": 0.5, "mint": False},
+            ],
+        )
+        assert found.how.tolist() == [POSITION, LEFT]
+        assert found.claims == [(*FIRST, "a"), None]
+        assert found.nebula.tolist() == [0, -1]
+        assert len(matcher) == 1
+        later = match(matcher, THIRD, [{"id": "b", "ra": 50, "radius": 0.5}])
+        assert later.how.tolist() == [NEW]
+
+    def test_a_nebula_holds_one_row_of_a_catalogue_over_calls(self):
+        matcher = NebulaMatcher()
+        match(matcher, FIRST, [{"id": "a", "ra": 10, "radius": 0.5, "names": ["A"]}])
+        match(matcher, SECOND, [{"id": "x", "ra": 10, "radius": 0.5}])
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "y", "ra": 10.2, "radius": 0.5, "names": ["A"]},
+                {"id": "z", "ra": 10, "radius": 0.5},
+            ],
+        )
+        assert found.how.tolist() == [NEW, NEW]
+        assert "holds a row of the catalogue" in found.lines[0]
+
+    def test_a_claiming_row_that_another_nebula_holds_is_left(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.5, "names": ["A"]},
+                {"id": "b", "ra": 10.2, "radius": 0.5, "names": ["A"]},
+                {"id": "c", "ra": 20, "radius": 0.5},
+            ],
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [
+                # Its name reaches two nebulae, and its point is near neither.
+                {"id": "two", "ra": 15, "radius": 0.1, "names": ["A"]},
+                {"id": "first", "ra": 20, "radius": 0.5},
+                # At the nebula that "first" takes.
+                {"id": "second", "ra": 20.1, "radius": 0.4},
+                {"id": "alone", "ra": 40, "radius": 0.5},
+            ],
+            claiming=True,
+        )
+        assert found.how.tolist() == [LEFT, POSITION, LEFT, NEW]
+
+    def test_a_claiming_row_whose_names_reach_two_nebulae_takes_no_third(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.5, "names": ["A"]},
+                {"id": "b", "ra": 30, "radius": 0.5, "names": ["A"]},
+                {"id": "c", "ra": 20, "radius": 0.5},
+                {"id": "d", "ra": 50, "radius": 0.5, "names": ["D"]},
+                {"id": "e", "ra": 50.1, "radius": 0.5, "names": ["D"]},
+            ],
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "third", "ra": 20, "radius": 0.5, "names": ["A"]},
+                {"id": "own", "ra": 50, "radius": 0.5, "names": ["D"]},
+            ],
+            claiming=True,
+        )
+        assert found.how.tolist() == [LEFT, POSITION]
+        assert found.claims == [None, (*FIRST, "d")]
+
+    def test_a_claiming_row_leaves_the_names_of_another_nebula_to_it(self):
+        matcher = NebulaMatcher()
+        match(matcher, FIRST, [{"id": "a", "ra": 10, "radius": 0.5, "names": ["A"]}])
+        found = match(
+            matcher,
+            SECOND,
+            [{"id": "n", "ra": 40, "radius": 0.5, "names": ["N", "A"]}],
+            claiming=True,
+        )
+        # "A" is elsewhere: another nebula of the same name.
+        assert found.how.tolist() == [NEW]
+        later = match(matcher, THIRD, [{"id": "t", "ra": 10.1, "names": ["A"]}])
+        assert later.how.tolist() == [NAME]
+        assert later.claims == [(*FIRST, "a")]
+
+    def test_a_name_that_two_rows_give_to_two_nebulae_names_neither(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.5},
+                {"id": "b", "ra": 20, "radius": 0.5},
+            ],
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "x", "ra": 10, "radius": 0.5, "names": ["X", "Veil"]},
+                {"id": "y", "ra": 20, "radius": 0.5, "names": ["Y", "Veil"]},
+            ],
+            claiming=True,
+        )
+        assert found.how.tolist() == [POSITION, POSITION]
+        later = match(matcher, THIRD, [{"id": "t", "ra": 15, "names": ["Veil"]}])
+        assert later.how.tolist() == [NEW]
+
+    def test_a_name_that_two_rows_give_names_the_nebula_that_holds_both(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.6},
+                {"id": "b", "ra": 10.4, "radius": 0.1},
+            ],
+        )
+        match(
+            matcher,
+            SECOND,
+            [
+                {"id": "x", "ra": 10, "radius": 0.6, "names": ["X", "Veil"]},
+                {"id": "y", "ra": 10.4, "radius": 0.1, "names": ["Y", "Veil"]},
+            ],
+            claiming=True,
+        )
+        assert dict(matcher.named({HII})) == {
+            (*FIRST, "a"): ["VEIL", "X"],
+            (*FIRST, "b"): ["Y"],
+        }
+
+    def test_a_name_that_two_parts_give_names_their_whole(self):
+        matcher = NebulaMatcher({"P": "W", "Q": "W"})
+        match(matcher, FIRST, [{"id": "w", "ra": 10, "radius": 1.0, "names": ["W"]}])
+        match(
+            matcher,
+            SECOND,
+            [
+                {"id": "p", "ra": 9.5, "radius": 0.1, "names": ["P"]},
+                {"id": "q", "ra": 10.5, "radius": 0.1, "names": ["Q"]},
+            ],
+        )
+        match(
+            matcher,
+            THIRD,
+            [
+                {"id": "P", "ra": 9.5, "names": ["P", "Arc"], "common": {"Arc": 0}},
+                {"id": "Q", "ra": 10.5, "names": ["Q", "Arc"], "common": {"Arc": 0}},
+            ],
+            claiming=True,
+        )
+        assert dict(matcher.named({HII})) == {
+            (*FIRST, "w"): ["W", "ARC"],
+            (*SECOND, "p"): [],
+            (*SECOND, "q"): [],
+        }
+
+    def test_a_part_rows_common_name_that_its_whole_links_names_the_whole(self):
+        matcher = NebulaMatcher(PARTS)
+        whole = {"ra": 98.0, "dec": 4.9, "radius": 0.9}
+        match(matcher, FIRST, [{"id": "w", **whole, "names": ["Rosette"], "oid": 7}])
+        match(
+            matcher,
+            SECOND,
+            [{"id": "76a", "ra": 97.65, "dec": 5.05, "names": ["NGC 2238"]}],
+        )
+        found = match(
+            matcher,
+            THIRD,
+            [
+                {"id": "NGC 2238", "ra": 97.67, "dec": 5.01, "radius": 0.6}
+                | {"names": ["NGC 2238", "Rosette Nebula", "Ring"]}
+                | {"common": {"Rosette Nebula": 7, "Ring": 0}}
+            ],
+            claiming=True,
+        )
+        assert found.claims == [(*SECOND, "76a")]
+        named = dict(matcher.named({HII}))
+        assert named[(*FIRST, "w")] == ["ROSETTE", "ROSETTENEBULA"]
+        assert named[(*SECOND, "76a")] == ["RING"]
+
+    def test_a_name_stays_on_the_nebula_whose_row_gives_it_as_a_common_name(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.5},
+                {"id": "b", "ra": 20, "radius": 0.5},
+            ],
+        )
+        match(
+            matcher,
+            SECOND,
+            [
+                {"id": "x", "ra": 10, "radius": 0.5, "names": ["X", "LBN 1"]},
+                {"id": "y", "ra": 20, "radius": 0.5, "names": ["Y", "Lagoon"]}
+                | {"common": {"Lagoon": 0}},
+                {"id": "z", "ra": 30, "radius": 0.5, "names": ["Z", "Lagoon", "LBN 1"]},
+            ],
+            claiming=True,
+        )
+        # Only y gives "Lagoon" as a common name; no row so gives "LBN 1".
+        assert dict(matcher.named({HII})) == {
+            (*FIRST, "a"): ["X"],
+            (*FIRST, "b"): ["LAGOON", "Y"],
+            (*SECOND, "z"): ["Z"],
+        }
+
+    def test_a_part_row_gives_its_part_its_common_names(self):
+        matcher = NebulaMatcher(PARTS)
+        loop = {"ra": 312.75, "dec": 30.67, "radius": 1.5}
+        match(
+            matcher,
+            FIRST,
+            [{"id": "loop", **loop, "names": ["Cygnus Loop", "LBN 191"]}],
+        )
+        match(
+            matcher,
+            SECOND,
+            [{"id": "182a", "ra": 311.4, "dec": 30.7, "names": ["NGC 6960"]}],
+        )
+        found = match(
+            matcher,
+            THIRD,
+            [
+                {"id": "NGC 6960", **loop, "names": ["NGC 6960", "LBN 191", "Veil"]}
+                | {"common": {"Veil": 0}}
+            ],
+            claiming=True,
+        )
+        assert found.claims == [(*SECOND, "182a")]
+        assert dict(matcher.named({HII}))[(*SECOND, "182a")] == ["VEIL"]
+
+    def test_a_part_that_a_call_names_never_takes_its_whole(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.1, "names": ["W", "S"]},
+                {"id": "b", "ra": 20, "radius": 0.1, "names": ["R"]},
+                {"id": "c", "ra": 40, "radius": 0.1},
+            ],
+        )
+        match(matcher, SECOND, [{"id": "W", "ra": 10, "radius": 0.02, "names": ["W"]}])
+        found = match(
+            matcher,
+            SECOND,
+            [
+                # On the whole's nebula; off it; named by a catalogue before;
+                # named on the whole's nebula, at a free one.
+                {"id": "P", "ra": 10.01, "radius": 0.1, "names": ["P"]},
+                {"id": "Q", "ra": 30, "radius": 0.1, "names": ["Q"]},
+                {"id": "R", "ra": 20.05, "names": ["R"]},
+                {"id": "S", "ra": 40, "radius": 0.1, "names": ["S"]},
+            ],
+            claiming=True,
+            parts={name: "W" for name in "PQRS"},
+        )
+        assert found.how.tolist() == [LEFT, NEW, NAME, LEFT]
+        assert found.claims[2] == (*FIRST, "b")
+        assert [(p[2], w[2]) for p, w in matcher.part_links()] == [("Q", "a")]
+        later = match(matcher, THIRD, [{"id": "t", "ra": 30.05, "names": ["Q"]}])
+        assert later.how.tolist() == [NAME]
+        assert later.claims == [(*SECOND, "Q")]
+
+    def test_a_left_row_makes_no_link_foreign(self):
+        matcher = NebulaMatcher()
+        found = match(
+            matcher,
+            FIRST,
+            [
+                {"id": "left", "ra": 60, "oid": 8, "mint": False},
+                {"id": "new", "ra": 80, "oid": 8},
+            ],
+        )
+        assert found.how.tolist() == [LEFT, NEW]
+        assert found.foreign_oid.tolist() == [False, False]
+
+
+def test_a_row_of_a_class_of_light_pairs_with_its_own_class_first():
+    matcher = NebulaMatcher()
+    match(
+        matcher,
+        FIRST,
+        [
+            {"id": "generic", "ra": 10, "radius": 0.5, "class": NEBULA},
+            {"id": "remnant", "ra": 10.1, "radius": 0.3, "class": REMNANT},
+        ],
+    )
+    found = match(
+        matcher, SECOND, [{"id": "r", "ra": 10, "radius": 0.4, "class": REMNANT}]
+    )
+    assert found.claims == [(*FIRST, "remnant")]
+
+
+def test_the_class_preference_ranks_only_a_rows_own_candidates():
+    matcher = NebulaMatcher()
+    match(
+        matcher,
+        FIRST,
+        [
+            {"id": "h2", "ra": 10, "radius": 0.5},
+            {"id": "generic", "ra": 10.05, "radius": 0.5, "class": NEBULA},
+            {"id": "alone", "ra": 40, "radius": 0.5, "class": NEBULA},
+        ],
+    )
+    found = match(
+        matcher,
+        SECOND,
+        [
+            {"id": "on", "ra": 10, "radius": 0.5},
+            # Its own class went to "on": it takes the generic nebula.
+            {"id": "next", "ra": 10.02, "radius": 0.5},
+            # The nearer row takes the generic nebula, whatever its class.
+            {"id": "near", "ra": 40, "radius": 0.5},
+            {"id": "off", "ra": 40.3, "radius": 0.5, "class": NEBULA},
+        ],
+    )
+    assert [c[2] if c else None for c in found.claims] == [
+        "h2",
+        "generic",
+        "alone",
+        None,
+    ]
 
 
 def test_the_inventory_holds_the_big_bright_nebulae():

@@ -570,6 +570,8 @@ describe('the identifiers of a nebula', () => {
 		expect(href([['sh2', '1959', '276']])).toBe(`${simbad}Sh%202-276`);
 		expect(href([['hh', 'reipurth-1999', 'HH 1']])).toBe(`${simbad}HH%201`);
 		expect(href([['wise-hii', 'v3.0', 'G000.003+00.112']])).toBeUndefined();
+		expect(href([['openngc', 'v20260501', 'IC 405']])).toBe(`${simbad}IC%20405`);
+		expect(href([['openngc', 'v20260501', 'B 33']])).toBeUndefined();
 	});
 });
 

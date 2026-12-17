@@ -346,7 +346,7 @@ IYE_2019 = "iye-2019"
 # The catalogues of the kind values (`constants/galaxies/families.py`): bars,
 # rings, interactions, voids and the classes of the nucleus. OPENNGC_GALAXIES
 # reads the galaxy rows of OpenNGC, whose other rows the nebula pass
-# OPENNGC_PARTS reads.
+# OPENNGC_NEBULAE reads.
 BUTA_2015 = "buta-2015"
 HERRERA_ENDOQUI_2015 = "herrera-endoqui-2015"
 NAIR_ABRAHAM_2010 = "nair-abraham-2010"
@@ -488,7 +488,7 @@ WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
 # merged reflection nebulae after van den Bergh's, then the classic lists,
 # which mint only what the catalogues before them lack. Dobashi's dark clouds
 # come next, for the clouds south of the Lynds and Barnard surveys, then the
-# parts of nebulae that only OpenNGC lists.
+# nebulae of OpenNGC, so that each NGC and IC nebula holds its designation.
 HASH = "hash"
 GREEN = "green-2024"
 WISE_HII = "wise-hii"
@@ -508,7 +508,7 @@ BOZZETTO_2017 = "bozzetto-2017"
 MAGGI_2019 = "maggi-2019"
 BICA_2020_NEBULAE = "bica-2020-nebulae"
 BICA_2008_NEBULAE = "bica-2008-nebulae"
-OPENNGC_PARTS = "openngc"
+OPENNGC_NEBULAE = "openngc"
 NEBULA_SOURCES = (
     HASH,
     GREEN,
@@ -529,7 +529,7 @@ NEBULA_SOURCES = (
     LYNDS_DARK,
     BARNARD,
     DOBASHI,
-    OPENNGC_PARTS,
+    OPENNGC_NEBULAE,
 )
 NEBULA_NAME_SOURCES = (
     HASH,
@@ -551,7 +551,7 @@ NEBULA_NAME_SOURCES = (
     WISE_HII,
     WANG_2025,
     DOBASHI,
-    OPENNGC_PARTS,
+    OPENNGC_NEBULAE,
 )
 # The pass order, with Magakian's star points (to 1″) before van den Bergh's
 # (l and b to 0.1°, a median 2.4′ from Magakian's).

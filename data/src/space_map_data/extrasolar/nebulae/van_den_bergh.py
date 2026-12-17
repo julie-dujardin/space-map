@@ -36,7 +36,7 @@ import pyarrow as pa
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.galaxies.tree import parent_links
-from space_map_data.extrasolar.nebulae import parts, rows
+from space_map_data.extrasolar.nebulae import openngc, rows
 from space_map_data.extrasolar.nebulae.match import NEBULA, REFLECTION
 from space_map_data.extrasolar.nebulae.rows import NebulaCatalogue, Staged, field_of
 from space_map_data.extrasolar.tables import VAN_DEN_BERGH, VAN_DEN_BERGH_HERBST
@@ -108,7 +108,7 @@ class VanDenBerghHerbst(NebulaCatalogue):
     source: Source = HERBST_SOURCE
     path: Path = HERBST_DIRECTORY / "catalog.dat.gz"
     notes: Path = HERBST_DIRECTORY / "notes.dat.gz"
-    openngc: Path = parts.PATH
+    openngc: Path = openngc.PATH
 
     def stage(self) -> Staged:
         given = [line.ljust(71) for line in rows.read_lines(self.path)]
@@ -126,14 +126,14 @@ class VanDenBerghHerbst(NebulaCatalogue):
         ra, dec = rows.icrs_of(ra, dec, "fk4", "B1950")
         diameter = np.fmax(rows.numbers(lines, 60, 62), rows.numbers(lines, 66, 68))
         radius = diameter / 2 / 60
-        listed = parts.read(self.openngc)
+        listed = openngc.read(self.openngc)
         names = []
         for at, (i, line) in enumerate(zip(ids, lines)):
             other = listed.get(field_of(line, 12, 19))
             # The two overlap: closer than their radii and the position error.
             near = (
                 other is not None
-                and other.type in parts.NEBULA_TYPES
+                and other.type in openngc.NEBULA_TYPES
                 and sky.separation(ra[at], dec[at], other.ra, other.dec) / 3600
                 <= np.nan_to_num(radius[at])
                 + np.nan_to_num(other.major_axis) / 2 / 60

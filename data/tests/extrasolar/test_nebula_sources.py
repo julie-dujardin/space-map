@@ -29,13 +29,19 @@ from space_map_data.extrasolar.nebulae.lynds import LyndsBright, LyndsDark
 from space_map_data.extrasolar.nebulae.magakian import Magakian, illuminating_stars
 from space_map_data.extrasolar.nebulae.match import (
     DARK,
+    HII,
+    LEFT,
     MOLECULAR,
+    NAME,
     NEBULA,
     PLANETARY,
+    POSITION,
     REFLECTION,
     REMNANT,
     NebulaMatcher,
+    Sky,
 )
+from space_map_data.extrasolar.nebulae.openngc import OpenNgc
 from space_map_data.extrasolar.nebulae.rcw import Rcw
 from space_map_data.extrasolar.nebulae.reipurth import Reipurth
 from space_map_data.extrasolar.nebulae.sharpless import Sharpless
@@ -827,6 +833,155 @@ class TestReaders:
         assert column(staged.rows, "position_angle") == [None, None]
         assert staged.hosts == [SMC, SMC]
 
+    def test_openngc_reads_the_nebulae_of_the_milky_way_and_the_clouds(self, tmp_path):
+        given = {"MinAx": "30.00", "M": "008", "NGC": "6533"}
+        lagoon = {**given, "Identifiers": "LBN 25,MWSC 2789", "Common names": "Lagoon"}
+        path = write_openngc(
+            tmp_path / "openngc.tar.gz",
+            [
+                ["NGC6523", "Neb", "18:03:41.27", "-24:22:48.6", "45.00", lagoon],
+                ["NGC6533", "Dup", "18:03:41.27", "-24:22:48.6", ""],
+                ["NGC2264", "Cl+N", "06:40:58.2", "+09:53:42", "20.00"]
+                + [{"Common names": "Christmas Tree Cluster,Cone"}],
+                ["IC0405", "Neb", "05:16:29.48", "+34:21:22.2", "50.00"],
+                # M 33, and an H II region in it.
+                ["NGC0598", "G", "01:33:50.89", "+30:39:36.6", "70.00"],
+                ["NGC0604", "HII", "01:34:32.9", "+30:47:01", "1.00"],
+                ["NGC0292", "G", "00:52:44.78", "-72:49:43.0", "300.00"]
+                + [{"Common names": "Small Magellanic Cloud"}],
+                ["NGC0249", "HII", "00:47:55.0", "-73:04:41", "3.00"],
+                ["ESO056-115", "G", "05:23:34.5", "-69:45:22", "646.00"]
+                + [{"Common names": "Large Magellanic Cloud"}],
+                ["NGC2070", "HII", "05:38:42.36", "-69:06:03.2", "16.00"],
+            ],
+        )
+        staged = OpenNgc(path=path).staged()
+        assert column(staged.rows, "catalogue_id") == [
+            "NGC 6523",
+            "NGC 2264",
+            "IC 405",
+            "NGC 249",
+            "NGC 2070",
+        ]
+        assert column(staged.rows, "names") == [
+            ["NGC 6523", "M 8", "NGC 6533", "LBN 25", "Lagoon"],
+            ["NGC 2264", "Cone"],
+            ["IC 405"],
+            ["NGC 249"],
+            ["NGC 2070"],
+        ]
+        assert column(staged.rows, "class") == [NEBULA, NEBULA, NEBULA, HII, HII]
+        assert column(staged.rows, "mint") == [True, False, True, True, True]
+        assert column(staged.rows, "major_axis")[0] == pytest.approx(2700.0)
+        assert column(staged.rows, "minor_axis")[0] == pytest.approx(1800.0)
+        # The axes of a Cl+N row are its cluster's.
+        assert column(staged.rows, "major_axis")[1] is None
+        assert staged.hosts == [None, None, None, SMC, LMC]
+
+    def test_openngc_holds_a_nebula_before_its_cluster(self, tmp_path):
+        path = write_openngc(
+            tmp_path / "openngc.tar.gz",
+            [
+                ["NGC2237", "Neb", "06:30:54.61", "+05:02:57.0", "80.00"],
+                ["NGC2239", "Cl+N", "06:31:55.56", "+04:56:34.6", "9.30"]
+                + [{"NGC": "2244"}],
+                ["NGC2251", "Cl+N", "06:34:38.0", "+08:22:00", "10.00"],
+            ],
+        )
+        matcher = NebulaMatcher()
+        rosette = Sky.of(
+            np.array([97.98]), np.array([4.96]), np.array([0.87]), 0.0, HII
+        )
+        matcher.match(
+            ("wise-hii", "v3.0"),
+            ["G206.316-02.103"],
+            pa.array([["Rosette", "NGC 2244"]], pa.list_(pa.string())),
+            np.zeros(1, np.int64),
+            [None],
+            rosette,
+        )
+        openngc = OpenNgc(matcher=matcher, path=path)
+        openngc.match(no_idents())
+        found = openngc.matched
+        assert found is not None
+        assert found.how.tolist() == [POSITION, LEFT, LEFT]
+        assert found.claims[0] == ("wise-hii", "v3.0", "G206.316-02.103")
+        assert len(matcher) == 1
+
+    def test_openngc_a_nebula_outranks_the_cluster_in_it(self, tmp_path):
+        path = write_openngc(
+            tmp_path / "openngc.tar.gz",
+            [
+                ["NGC2174", "Neb", "06:09:23.62", "+20:39:34.5", "40.00"]
+                + [{"Common names": "Monkey Head Nebula"}],
+                ["NGC2175", "Cl+N", "06:09:39.55", "+20:29:15.3", "5.40"]
+                + [{"Identifiers": "LBN 854"}],
+                # At the Monkey Head, off its centre.
+                ["IC0001", "Neb", "06:10:00.0", "+20:40:00", "30.00"],
+            ],
+        )
+        matcher = NebulaMatcher()
+        matcher.match(
+            ("wise-hii", "v3.0"),
+            ["G190.095+00.516"],
+            pa.array([["LBN 854", "NGC 2175"]], pa.list_(pa.string())),
+            np.zeros(1, np.int64),
+            [None],
+            Sky.of(np.array([92.35]), np.array([20.6]), np.array([0.4]), 0.0, HII),
+        )
+        openngc = OpenNgc(matcher=matcher, path=path)
+        openngc.match(no_idents())
+        found = openngc.matched
+        assert found is not None
+        assert found.how.tolist() == [POSITION, LEFT, LEFT]
+        (batch,) = openngc.batches(no_idents())
+        assert column(batch, "mint") == [True, False, False]
+
+    def test_openngc_a_part_never_takes_its_wholes_nebula(self, tmp_path):
+        part_of = (
+            "This is part of the Galactic diffuse nebula NGC 7129.  Includes a star."
+        )
+        path = write_openngc(
+            tmp_path / "openngc.tar.gz",
+            [
+                ["NGC7129", "Cl+N", "21:42:59.03", "+66:06:46.7", "2.10"]
+                + [{"Identifiers": "LBN 497"}],
+                ["IC5134", "Neb", "21:42:58.68", "+66:06:10.2", "7.59"]
+                + [{"NED notes": part_of}],
+                ["NGC3324", "Cl+N", "10:37:16.21", "-58:37:10.4", "4.80"]
+                + [{"NED notes": "IC 2599 is a part of this emission nebula."}],
+                ["IC2599", "HII", "10:37:27.09", "-58:44:00.2", "20.00"],
+                ["NGC2078", "EmN", "05:39:39.0", "-69:44:36", "1.00"]
+                + [{"NED notes": "Part of the NGC 2079 complex in the LMC."}],
+                ["NGC2079", "HII", "05:39:38.0", "-69:46:24", "1.00"],
+            ],
+        )
+        matcher = NebulaMatcher()
+        matcher.match(
+            ("vdb", "1966"),
+            ["146"],
+            pa.array([["LBN 497"]], pa.list_(pa.string())),
+            np.zeros(1, np.int64),
+            [None],
+            Sky.of(
+                np.array([325.74]), np.array([66.11]), np.array([0.07]), 0.0, NEBULA
+            ),
+        )
+        openngc = OpenNgc(matcher=matcher, path=path)
+        assert openngc.staged().wholes == [
+            None,
+            "NGC 7129",
+            None,
+            "NGC 3324",
+            None,
+            None,
+        ]
+        openngc.match(no_idents())
+        found = openngc.matched
+        assert found is not None
+        assert found.how.tolist()[:2] == [NAME, LEFT]
+        assert found.claims[0] == ("vdb", "1966", "146")
+
 
 def dutra_bica(tmp_path: Path, sizes: dict[str, tuple[int, int]]) -> Path:
     """Dutra & Bica's table as VizieR's ASU TSV, arcmin axes by names."""
@@ -841,12 +996,35 @@ def dutra_bica(tmp_path: Path, sizes: dict[str, tuple[int, int]]) -> Path:
     )
 
 
-def write_openngc(path: Path, objects: list[list[str]]) -> Path:
-    """An OpenNGC archive whose `NGC.csv` holds the objects (Name, Type, RA,
-    Dec, MajAx)."""
-    text = "Name;Type;RA;Dec;MajAx;MinAx;PosAng\n" + "".join(
-        ";".join([*given, "", ""]) + "\n" for given in objects
-    )
+OPENNGC_COLUMNS = [
+    "Name",
+    "Type",
+    "RA",
+    "Dec",
+    "MajAx",
+    "MinAx",
+    "PosAng",
+    "M",
+    "NGC",
+    "IC",
+    "Identifiers",
+    "Common names",
+    "NED notes",
+    "OpenNGC notes",
+]
+
+
+def write_openngc(path: Path, objects: list[list]) -> Path:
+    """An OpenNGC archive whose `NGC.csv` holds the objects: Name, Type, RA,
+    Dec, MajAx, and a dict of the other columns."""
+
+    def line(given: list) -> str:
+        other = given[5] if len(given) > 5 else {}
+        values = dict(zip(OPENNGC_COLUMNS, given[:5])) | other
+        return ";".join(values.get(name, "") for name in OPENNGC_COLUMNS)
+
+    text = ";".join(OPENNGC_COLUMNS) + "\n"
+    text += "".join(f"{line(given)}\n" for given in objects)
     data = text.encode()
     with tarfile.open(path, "w:gz") as archive:
         info = tarfile.TarInfo("OpenNGC/database_files/NGC.csv")

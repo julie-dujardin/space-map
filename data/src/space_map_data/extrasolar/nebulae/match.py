@@ -17,28 +17,49 @@ most one of them:
 3. A position: each is within the extent of the other, plus their combined
    position error; their extents differ by at most SIZE_RATIO where both
    are known; their classes agree (`classes_agree`); and they are not kept
-   `apart`. A row with no extent is a point.
+   `apart`. A row with no extent is a point. A row of a class of light
+   pairs with a nebula of its own class before a generic one.
 
-Each nebula takes at most one row of a catalogue. Of two rows of a catalogue
-that claim or name one nebula, the row whose first name is a name of the
-nebula wins, then the better position score; the other goes on to step 3.
-Position pairs are kept by best score, mutually (`match.assign`). A row that
-matches nothing is a new nebula. Its rows give it their names. Its point,
-extent and class stay those of its first row: the minting catalogue's.
+Each nebula takes at most one row of a catalogue, in one call or over
+several. Of two rows of a catalogue that claim or name one nebula, the row
+whose first name is a name of the nebula wins, then the better position
+score. The other row goes on to step 3. Position pairs are kept by best
+score, mutually (`match.assign`). A row that matches nothing is a new
+nebula. A row that may not mint and matches nothing is LEFT: it holds no
+nebula.
+
+A nebula's rows give it their names. Its point, extent and class stay those
+of its first row: the minting catalogue's. A claiming row gives no name that
+another nebula holds, as a claim does.
+
+In a claiming catalogue (OpenNGC), a row whose names reach two nebulae, or
+one that another row holds, matches by position only among them, never a
+third. It is LEFT when it matches none of them, as is a row whose point
+reaches a nebula that another row holds, and a part row whose names reach
+two nebulae, even where its point reaches one of them. A common name of a
+part row whose SIMBAD object the whole links names the whole: NGC 2238's
+"Rosette Nebula". A name that the rows give to two nebulae names their
+whole, the smallest of them and of the wholes of their parts whose extent
+holds all their points: "Eastern Veil" of NGC 6992 and NGC 6995 names Ced
+182b, which holds Ced 182c. Else it stays on the one nebula whose rows give
+it as a common name, else names neither.
 
 A bright nebula whose extent is at least INVENTORY_RADIUS is in the
 inventory (`inventory`): the big objects whose point is a choice. Its point
 is its first row's, which for a remnant of Green's is "a point within the
 boundary", and the rows of later catalogues match it there.
 
-A name of `parts` names a part of a nebula: the Veil's NGC 6960, the
-Rosette's NGC 2238. Such a name never reaches the whole. A row that gives
-one joins the nebula that another row of that part made, else matches by
-its other names, else by position, else is a new nebula: that part, whose
-parent is the nebula that holds the whole's name (`part_parents`). A row
-named after a part that matches another nebula is that nebula under the
-part's name: LBN 191, "NGC 6960", is the whole Cygnus Loop by its size and
-centre. Its SIMBAD object is the part's, so it links none.
+A name of `parts`, or of the parts that a catalogue names in one call,
+names a part of a nebula: the Veil's NGC 6960, the Rosette's NGC 2238. Such
+a name never reaches the whole, and no nebula takes it as a name. A row
+that gives one joins the nebula that another row of that part made, else
+the nebula that a catalogue before named so, else matches by its other
+names, else by position, else is a new nebula: that part, whose parent is
+the nebula that holds the whole's name (`part_parents`). A part made so
+stays a part for the later catalogues. A row named after a part that
+matches another nebula is that nebula under the part's name: LBN 191,
+"NGC 6960", is the whole Cygnus Loop by its size and centre. Its SIMBAD
+object is the part's, so it links none.
 
 A row links its SIMBAD object only when no other nebula links it. A row
 whose link is dropped gives its nebula no SIMBAD key.
@@ -67,6 +88,8 @@ logger = logging.getLogger(__name__)
 
 CrossId = tuple[str, str, str]
 CLAIM, NAME, POSITION, NEW = "claim", "name", "position", "new"
+# A row that may not mint and matches nothing. It holds no nebula.
+LEFT = "left"
 
 PLANETARY = "planetary nebula"
 REMNANT = "supernova remnant"
@@ -169,7 +192,7 @@ class Matched(NamedTuple):
     # The id that the row claims: the first id of its nebula, None for a new
     # nebula.
     claims: list[CrossId | None]
-    # CLAIM, NAME, POSITION or NEW.
+    # CLAIM, NAME, POSITION, NEW or LEFT.
     how: np.ndarray
     # Whether the row's claim or names reached a nebula that it did not get.
     conflict: np.ndarray
@@ -177,16 +200,30 @@ class Matched(NamedTuple):
     # links none: another nebula links it, or the row names a part that it
     # is not.
     foreign_oid: np.ndarray
-    # The index of the row's nebula in the matcher.
+    # The index of the row's nebula in the matcher, -1 for a LEFT row.
     nebula: np.ndarray
     # The point of the row's nebula, its first row's (deg).
     ra: np.ndarray
     dec: np.ndarray
     lines: list[str]
 
+    @classmethod
+    def of_calls(cls, calls: Sequence[Matched], rows: Sequence[np.ndarray]) -> Matched:
+        """The rows of several calls in catalogue order. `rows` gives the
+        catalogue rows of each call."""
+        at = np.argsort(np.concatenate(rows), kind="stable").tolist()
+        claims = [c for call in calls for c in call.claims]
+        arrays = (np.concatenate(found) for found in zip(*(c[1:-1] for c in calls)))
+        return cls(
+            [claims[i] for i in at],
+            *(found[at] for found in arrays),
+            [line for call in calls for line in call.lines],
+        )
+
     def counts(self) -> dict[str, int]:
         found = {how: int((self.how == how).sum()) for how in (CLAIM, NAME, POSITION)}
         found[NEW] = int((self.how == NEW).sum())
+        found[LEFT] = int((self.how == LEFT).sum())
         found["conflicts"] = int(self.conflict.sum())
         return found
 
@@ -334,20 +371,45 @@ class NebulaMatcher:
         claims: Sequence[CrossId | None],
         rows: Sky,
         apart: Collection[str] = (),
+        mints: np.ndarray | None = None,
+        claiming: bool = False,
+        parts: Mapping[str, str] | None = None,
+        common: Sequence[Mapping[str, int]] | None = None,
     ) -> Matched:
         """Match the rows of the next catalogue, then add them: each row to
         its nebula, or as a new nebula. `names` lists the names of each row,
         its first name first, `oids` gives its SIMBAD object or 0, `claims`
         the id of another catalogue that the row's catalogue gives it.
         `apart` lists the classes that the catalogue keeps from its rows, both
-        ways (`_kept_apart`)."""
+        ways (`_kept_apart`). A row that `mints` marks false and that matches
+        nothing is LEFT. In a `claiming` catalogue, a row whose names reach
+        two nebulae, or one that another row holds, matches by position only
+        among them. It is LEFT when it matches none of them, as is a row whose
+        point reaches a nebula that another row holds. Such a catalogue's rows
+        give names as `_claimed_keys` says, by their `common` names, each with
+        its SIMBAD object or 0. `parts` adds parts as `self.parts` does, for
+        this call."""
         n = len(ids)
         known = self._known()
+        # A nebula holds at most one row of a catalogue, as the registry holds
+        # one id of a catalogue per object. An earlier call of the catalogue
+        # can hold it.
+        held = np.zeros(len(known), bool)
+        held[[k for (*c, _), k in self._by_id.items() if tuple(c) == catalogue]] = True
         target = np.full(n, -1, np.int64)
         how = np.full(n, NEW, object)
         conflict = np.zeros(n, bool)
+        # The row's names reach a nebula that another row holds.
+        held_elsewhere = np.zeros(n, bool)
+        reached_of: list[set[int]] = [set() for _ in range(n)]
         lines: list[str] = []
-        keys, first, parts = self._row_keys(names)
+        spelled_parts = (
+            self._spelled_parts
+            | {part: self._whole_of[k] for part, k in self._by_part.items()}
+            | _spelled(parts or {})
+        )
+        keys, first, named_parts = self._row_keys(names, spelled_parts)
+        wholes = [spelled_parts[p] if p is not None else None for p in named_parts]
 
         def candidates(at: int, found: Collection[int]) -> set[int]:
             """The nebulae of `found` not kept apart from row `at`."""
@@ -360,21 +422,26 @@ class NebulaMatcher:
             if claim is not None and claim in self._by_id:
                 target[at], how[at] = self._by_id[claim], CLAIM
                 continue
-            part = parts[at]
+            part = named_parts[at]
             if part in self._by_part and candidates(at, {self._by_part[part]}):
                 target[at], how[at] = self._by_part[part], NAME
                 continue
-            # The SIMBAD object of a row that names a part is the part's.
+            # A catalogue before may hold the name of a part that a call
+            # names. The SIMBAD object of a row that names a part is the
+            # part's, so it reaches only where the row is the part itself.
             looked = set(keys[at])
-            if part is None and oids[at]:
+            if part is not None:
+                looked.add(part)
+            if oids[at] and part in (None, first[at]):
                 looked.add(_oid_key(int(oids[at])))
             reached = candidates(
                 at, set().union(*(self._by_key.get(k, ()) for k in looked))
             )
+            reached_of[at] = set(reached)
             if len(reached) == 1:
                 target[at], how[at] = reached.pop(), NAME
             elif reached:
-                conflict[at] = True
+                conflict[at] = held_elsewhere[at] = True
                 lines.append(
                     f"{ids[at]}: its names reach {len(reached)} nebulae,"
                     f" {', '.join('/'.join(self._first[k]) for k in sorted(reached))}"
@@ -387,19 +454,28 @@ class NebulaMatcher:
             extent = np.nan_to_num(np.fmax(a.radius, b.radius))
             far = (gap > CLASH_RADII * extent) & (gap > CLASH_FLOOR)
             unlike = ~classes_named_alike(a.classes, b.classes)
-            for at, is_far, other in zip(
-                named[far | unlike].tolist(),
-                far[far | unlike],
-                b.classes[far | unlike],
+            taken = held[target[named]]
+            for at, is_far, is_taken, other in zip(
+                named[far | unlike | taken].tolist(),
+                far[far | unlike | taken],
+                taken[far | unlike | taken],
+                b.classes[far | unlike | taken],
                 strict=True,
             ):
-                why = "which is elsewhere" if is_far else f"a {other}"
+                why = (
+                    "which is elsewhere"
+                    if is_far
+                    else "which holds a row of the catalogue"
+                    if is_taken
+                    else f"a {other}"
+                )
                 lines.append(
                     f"{ids[at]}: its name reaches"
                     f" {'/'.join(self._first[target[at]])}, {why}"
                 )
-            clash = named[far | unlike]
+            clash = named[far | unlike | taken]
             conflict[clash] = True
+            held_elsewhere[named[taken]] = True
             target[clash], how[clash] = -1, NEW
 
         # A contested nebula goes to the row that it names first, then by
@@ -420,32 +496,66 @@ class NebulaMatcher:
                     f"{ids[at]}: {'/'.join(self._first[target[at]])} went to"
                     " another row of the catalogue"
                 )
-            conflict[losers] = True
+            conflict[losers] = held_elsewhere[losers] = True
             target[losers], how[losers] = -1, NEW
 
-        open_ = np.ones(len(known), bool)
+        open_ = ~held
         open_[target[target >= 0]] = False
         free = np.flatnonzero(target < 0)
         row, key = self._pairs(rows, free, known, open_, apart)
-        if row.size:
-            score = self.score(rows, row, known, key)
-            kept = assign(row, key, score)
+        if claiming:
+            # A row whose names reach a nebula that it does not get never
+            # lands on a third.
+            ok = np.array(
+                [
+                    not held_elsewhere[r] or k in reached_of[r]
+                    for r, k in zip(row.tolist(), key.tolist(), strict=True)
+                ],
+                bool,
+            )
+            row, key = row[ok], key[ok]
+        score = self.score(rows, row, known, key)
+        # A row of a class of light that reaches a nebula of its own class
+        # takes a generic one only in a second round.
+        vague = (known.classes[key] == NEBULA) & (rows.classes[row] != NEBULA)
+        later = vague & np.isin(row, row[~vague & np.isfinite(score)])
+        for now in (~later, later):
+            now &= (target[row] < 0) & open_[key]
+            kept = np.flatnonzero(now)[assign(row[now], key[now], score[now])]
             target[row[kept]], how[row[kept]] = key[kept], POSITION
+            open_[key[kept]] = False
+        left = ~np.asarray(mints, bool) if mints is not None else np.zeros(n, bool)
+        if claiming:
+            # A free row at a nebula that another row holds is that nebula.
+            free = np.flatnonzero(target < 0)
+            row, key = self._pairs(rows, free, known, np.ones(len(known), bool), apart)
+            if row.size:
+                near = np.isfinite(self.score(rows, row, known, key))
+                held_elsewhere[row[near]] = True
+            left |= held_elsewhere
+            # A part whose names reach its whole's nebula takes no other.
+            whole_held = held_elsewhere & np.array([p is not None for p in named_parts])
+            target[whole_held], how[whole_held] = -1, NEW
+        how[(target < 0) & left] = LEFT
 
         # A row that names a part and joins another nebula links nothing.
         not_part = np.array(
             [
                 part is not None and t >= 0 and self._by_part.get(part) != t
-                for part, t in zip(parts, target.tolist(), strict=True)
+                for part, t in zip(named_parts, target.tolist(), strict=True)
             ],
             bool,
         )
-        own = np.where(not_part, 0, oids)
+        own = np.where(not_part | (how == LEFT), 0, oids)
         linked = np.where(self._foreign_oids(own, target), 0, own)
         found = [self._first[t] if t >= 0 else None for t in target.tolist()]
         at = np.maximum(target, 0)
         ra = np.where(target >= 0, known.ra[at] if len(known) else 0, rows.ra)
         dec = np.where(target >= 0, known.dec[at] if len(known) else 0, rows.dec)
+        if claiming:
+            keys = self._claimed_keys(
+                keys, common or [{}] * n, wholes, rows, target, how == LEFT
+            )
         for at in np.flatnonzero(how == CLAIM).tolist():
             keys[at] = {
                 k for k in keys[at] if not self._by_key.get(k, set()) - {target[at]}
@@ -454,7 +564,17 @@ class NebulaMatcher:
         for row in np.flatnonzero(linked).tolist():
             keys[row].add(_oid_key(int(linked[row])))
         nebula = self._add(
-            catalogue, ids, keys, claims, parts, labels, target, rows, apart
+            catalogue,
+            ids,
+            keys,
+            claims,
+            named_parts,
+            wholes,
+            labels,
+            target,
+            how == LEFT,
+            rows,
+            apart,
         )
         if lines:
             logger.info(
@@ -466,15 +586,16 @@ class NebulaMatcher:
             found,
             how.astype(str),
             conflict,
-            (oids != 0) & (linked == 0),
+            (oids != 0) & (linked == 0) & (how != LEFT),
             nebula,
             ra,
             dec,
             lines,
         )
 
+    @staticmethod
     def _row_keys(
-        self, names: pa.ListArray
+        names: pa.ListArray, spelled_parts: Mapping[str, str]
     ) -> tuple[list[set[str]], list[str | None], list[str | None]]:
         """The spelled names of each row, its first name spelled, and the part
         that it names. A part's name is no key."""
@@ -487,11 +608,85 @@ class NebulaMatcher:
             if not name:
                 continue
             first[at] = first[at] or name
-            if name in self._spelled_parts:
+            if name in spelled_parts:
                 parts[at] = parts[at] or name
             else:
                 keys[at].add(name)
         return keys, first, parts
+
+    def _claimed_keys(
+        self,
+        keys: list[set[str]],
+        common: Sequence[Mapping[str, int]],
+        wholes: list[str | None],
+        rows: Sky,
+        target: np.ndarray,
+        left: np.ndarray,
+    ) -> list[set[str]]:
+        """The keys that each row of a claiming catalogue gives its nebula; a
+        key that names a whole instead goes to it here. No row gives a key
+        that another nebula holds. A part row's common name whose SIMBAD
+        object its whole links names the whole. A key that the rows give to
+        two nebulae names their whole: the smallest of them and of the wholes
+        of their parts whose extent holds all their points. Else it stays on
+        the one nebula whose rows give it as a common name, else on none."""
+        known = self._known()
+        every = Sky.concat([known, rows])
+        # A new row is a nebula of its own.
+        nebula = np.where(target >= 0, target, len(known) + np.arange(target.size))
+        nebula = nebula.tolist()
+        found = [
+            {k for k in given if not self._by_key.get(k, set()) - {nebula[at]}}
+            for at, given in enumerate(keys)
+        ]
+        flat = [name for names in common for name in names]
+        spelled = iter(spelling(pa.array(flat, pa.string())).to_pylist())
+        common_keys = [
+            {next(spelled): oid for oid in names.values()} for names in common
+        ]
+        whole_of: list[int | None] = []
+        for at, whole in enumerate(wholes):
+            holders = self._by_key.get(whole, set()) - {nebula[at]} if whole else set()
+            whole_of.append(next(iter(holders)) if len(holders) == 1 else None)
+
+        to_whole: dict[str, int] = {}
+        given_by: dict[str, list[int]] = defaultdict(list)
+        for at in np.flatnonzero(~left).tolist():
+            whole = whole_of[at]
+            for key, oid in common_keys[at].items():
+                if key in found[at] and whole in self._by_key.get(_oid_key(oid), ()):
+                    found[at].discard(key)
+                    to_whole[key] = whole
+            for key in found[at]:
+                given_by[key].append(at)
+        winner: dict[str, int | None] = {}
+        for key, by in given_by.items():
+            given = np.array(sorted({nebula[at] for at in by}))
+            if given.size == 1:
+                continue
+            around = []
+            for c in {*given.tolist(), *(whole_of[at] for at in by)} - {None}:
+                apart = sky.separation(
+                    every.ra[c], every.dec[c], every.ra[given], every.dec[given]
+                )
+                extent = float(np.nan_to_num(every.radius[c]))
+                reach = extent + np.hypot(every.error[c], every.error[given])
+                if np.all(apart / 3600 <= reach):
+                    around.append((extent, c))
+            named = {nebula[at] for at in by if key in common_keys[at]}
+            best = (
+                min(around)[1] if around else named.pop() if len(named) == 1 else None
+            )
+            winner[key] = best
+            if best is not None and best not in given:
+                to_whole[key] = best
+        for key, whole in to_whole.items():
+            self._by_key[key].add(whole)
+            self._names[whole][key] = None
+        return [
+            {k for k in given if winner.get(k, nebula[at]) == nebula[at]}
+            for at, given in enumerate(found)
+        ]
 
     def _foreign_oids(self, oids: np.ndarray, target: np.ndarray) -> np.ndarray:
         """Whether each row's SIMBAD object is also that of another nebula,
@@ -516,15 +711,17 @@ class NebulaMatcher:
         keys: list[set[str]],
         claims: Sequence[CrossId | None],
         parts: list[str | None],
+        wholes: list[str | None],
         labels: list[list[str]],
         target: np.ndarray,
+        left: np.ndarray,
         rows: Sky,
         apart: Collection[str],
     ) -> np.ndarray:
         """Add the rows to their nebulae, the new ones as nebulae of their
-        own, and give each row's nebula. A new row that names a part makes
-        that part."""
-        new = np.flatnonzero(target < 0)
+        own, and give each row's nebula, -1 for a `left` row. A new row that
+        names a part makes that part of its whole."""
+        new = np.flatnonzero((target < 0) & ~left)
         start = len(self._first)
         target = target.copy()
         target[new] = start + np.arange(new.size)
@@ -534,11 +731,13 @@ class NebulaMatcher:
         self._kept += [set() for _ in range(new.size)]
         self._sky.append(rows.take(new))
         for at in new.tolist():
-            part = parts[at]
-            if part is not None:
+            part, whole = parts[at], wholes[at]
+            if part is not None and whole is not None:
                 self._by_part[part] = int(target[at])
-                self._whole_of[int(target[at])] = self._spelled_parts[part]
+                self._whole_of[int(target[at])] = whole
         for at, nebula in enumerate(target.tolist()):
+            if left[at]:
+                continue
             self._kept[nebula].update(apart)
             for key in keys[at]:
                 self._by_key[key].add(nebula)

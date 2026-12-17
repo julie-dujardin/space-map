@@ -1,18 +1,20 @@
 """The passes of the nebula catalogues, in their order.
 
 The modern catalogues of one class each come first: HASH's planetary
-nebulae, Green's supernova remnants, the WISE H II regions, Wang et al.'s
-molecular clouds, the reflection nebulae of van den Bergh, of van den Bergh
-& Herbst and of Magakian, and Reipurth's Herbig-Haro objects. Magakian's
-merged list comes after the two lists that it names, so its rows claim
-their nebulae. The classic lists follow (Sharpless, RCW, LBN,
+nebulae, Green's supernova remnants, then the remnants of the Magellanic
+Clouds and Bica's emission nebulae of the Clouds, the WISE H II regions,
+Wang et al.'s molecular clouds, the reflection nebulae of van den Bergh, of
+van den Bergh & Herbst and of Magakian, and Reipurth's Herbig-Haro objects.
+Magakian's merged list comes after the two lists that it names, so its rows
+claim their nebulae. The classic lists follow (Sharpless, RCW, LBN,
 Cederblad, LDN, Barnard), then Dobashi's dark clouds, which reach south of
-the Lynds and Barnard surveys, then the parts that only OpenNGC lists; each of
-them mints only what the catalogues before it lack. The remnants of the
-Magellanic Clouds follow Green's, then Bica's emission nebulae of the Clouds.
-The first catalogue of a nebula mints its ID and gives its point and class.
-The value catalogues (`values.py`) come last: they mint nothing. The
-catalogues of one ingest share one matcher, so each call gives new
+the Lynds and Barnard surveys. The nebulae of OpenNGC come last, so that
+each NGC and IC nebula holds its designation. Each catalogue mints only
+what the catalogues before it lack. The first catalogue of a nebula mints
+its ID and gives its point and class.
+
+The value catalogues (`values.py`) come after the passes and mint nothing.
+The catalogues of one ingest share one matcher, so each call gives new
 catalogues. `match` matches all of them before the passes; `part_parents`
 and `links` read the matchers after.
 """
@@ -42,7 +44,7 @@ from space_map_data.extrasolar.nebulae.hash import Hash
 from space_map_data.extrasolar.nebulae.hii import Reid2019, Shen2025, ionising_clusters
 from space_map_data.extrasolar.nebulae.lynds import LyndsBright, LyndsDark
 from space_map_data.extrasolar.nebulae.match import Big, NebulaMatcher
-from space_map_data.extrasolar.nebulae.parts import OpenNgcParts
+from space_map_data.extrasolar.nebulae.openngc import OpenNgc
 from space_map_data.extrasolar.nebulae.planetary import (
     Acker1992,
     Deng2026,
@@ -68,15 +70,16 @@ from space_map_data.extrasolar.tables import DISC_CLUSTER_SOURCES
 logger = logging.getLogger(__name__)
 
 # The parts of a nebula that get IDs of their own: the Veil's five NGC parts
-# of the Cygnus Loop, the Rosette's NGC 2237, 2238 and 2246, and the Eagle's
-# IC 4703. Each name maps to a name of its whole.
+# of the Cygnus Loop and IC 1340 (OpenNGC: "Bright knot in the Veil Nebula"),
+# the Rosette's NGC 2238 and 2246, and the Eagle's IC 4703. Each name maps to
+# a name of its whole.
 PARTS = {
+    "IC 1340": "Cygnus Loop",
     "NGC 6960": "Cygnus Loop",
     "NGC 6974": "Cygnus Loop",
     "NGC 6979": "Cygnus Loop",
     "NGC 6992": "Cygnus Loop",
     "NGC 6995": "Cygnus Loop",
-    "NGC 2237": "Rosette",
     "NGC 2238": "Rosette",
     "NGC 2246": "Rosette",
     "IC 4703": "M 16",
@@ -107,7 +110,7 @@ def catalogues(
         LyndsDark(matcher=matcher),
         Barnard(matcher=matcher),
         Dobashi(matcher=matcher),
-        OpenNgcParts(matcher=matcher, parts=tuple(parts)),
+        OpenNgc(matcher=matcher),
         Reid2019(matcher=matcher),
         Shen2025(matcher=matcher),
         remnants.RanasingheLeahy2022(matcher=matcher),
