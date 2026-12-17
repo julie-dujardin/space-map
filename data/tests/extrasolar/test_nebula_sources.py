@@ -17,7 +17,7 @@ from space_map_data.extrasolar.ids import cell_of, serial_of, table_of
 from space_map_data.extrasolar.nebulae import ingest as nebula_ingest
 from space_map_data.extrasolar.nebulae.barnard import Barnard
 from space_map_data.extrasolar.nebulae.cederblad import Cederblad
-from space_map_data.extrasolar.nebulae.dobashi import Dobashi
+from space_map_data.extrasolar.nebulae.dobashi import Dobashi, cloud_names
 from space_map_data.extrasolar.nebulae.green import Green
 from space_map_data.extrasolar.nebulae.hash import PARKER_2016, Hash
 from space_map_data.extrasolar.nebulae.lynds import LyndsBright, LyndsDark
@@ -56,6 +56,11 @@ def fixed(fields: dict[int, str]) -> str:
     for start, text in sorted(fields.items()):
         line = line.ljust(start - 1) + text
     return line
+
+
+def ced_line(id_: str, name: str, ra: str, dec: str, lon: str, lat: str) -> str:
+    """A Cederblad row with its 1900 position and its Ohlsson coordinates."""
+    return fixed({1: id_[:3], 4: id_[3:], 6: name, 17: ra, 25: dec, 33: lon, 39: lat})
 
 
 def write(path: Path, lines: list[str]) -> Path:
@@ -390,8 +395,11 @@ class TestReaders:
                         102: "  1.0",
                     }
                 ),
-                fixed({1: "182", 4: "a", 6: "NGC 6960", 17: "20 41.0", 25: "+30 21"}),
-                fixed({1: "182", 4: "b", 6: "NGC 6992", 17: "20 51.0", 25: "+31 21"}),
+                ced_line("182a", "NGC 6960", "21 41.5", "+30 22", " 41.3", " -8.6"),
+                ced_line("182b", "NGC 6992", "21 52.2", "+31 19", " 43.4", " -9.6"),
+                ced_line("  6b", "IC 1795b", " 2 19.3", "-61 37", "101.6", " +1.7"),
+                # 182c as CDS would correct it: its own coordinates keep it.
+                ced_line("182c", "NGC 6995", "20 53.0", "+30 50", " 43.1", "-10.1"),
                 fixed(
                     {1: "  4", 4: "a", 6: "IC 59", 17: "00 51.0", 25: "+60 21", 31: ":"}
                 ),
@@ -402,9 +410,17 @@ class TestReaders:
             ["Ced 1"],
             ["Ced 182a", "NGC 6960"],
             ["Ced 182b", "NGC 6992"],
+            ["Ced 6b", "Ced 6", "IC 1795b"],
+            ["Ced 182c", "NGC 6995"],
             ["Ced 4a", "Ced 4", "IC 59"],
         ]
-        assert staged.sky.error[3] > staged.sky.error[0]
+        assert staged.sky.error[5] > staged.sky.error[0]
+        # The CDS file's RA hour of 182b and declination sign of 6b are wrong.
+        # NGC 6992 is at J2000 20h56m +31°43′, IC 1795 at 02h26m +62°, NGC 6995
+        # at 20h57m +31°14′.
+        ra, dec = column(staged.rows, "ra")[2:5], column(staged.rows, "dec")[2:5]
+        assert ra == pytest.approx([314.1, 36.7, 314.3], abs=0.3)
+        assert dec == pytest.approx([31.7, 62.0, 31.2], abs=0.3)
 
         barnard = write(
             tmp_path / "barnard.dat",
@@ -454,16 +470,103 @@ class TestReaders:
             7: "  2",
             16: "  0.50",
             23: "  1.00",
+            30: " 1.00",
+            36: " 1.00",
             42: "    0.20",
             51: " 1.5",
         }
         write(directory / "hclumps.dat", [fixed(cloud), fixed({**cloud, 11: "P1"})])
         write(directory / "lclumps.dat", [fixed({**cloud, 1: "L1", 42: "    2.00"})])
-        staged = Dobashi(directory=directory).staged()
+        write(directory / "hassoc.dat", [fixed({1: "H2", 13: " 1", 16: "Coalsack"})])
+        write(directory / "lassoc.dat", [])
+        staged = Dobashi(
+            directory=directory, dutra_bica=dutra_bica(tmp_path, {})
+        ).staged()
         assert column(staged.rows, "catalogue_id") == ["H2", "L1"]
-        assert column(staged.rows, "names") == [["TGU H2"], ["TGU L1"]]
+        assert column(staged.rows, "names") == [["Coalsack", "TGU H2"], ["TGU L1"]]
         assert column(staged.rows, "peak_extinction") == [1.5, 1.5]
         assert staged.sky.error[1] > staged.sky.error[0]
+
+    def test_dobashi_names_a_cloud_by_the_one_known_cloud_it_is(self, tmp_path):
+        directory = tmp_path / "dobashi"
+
+        def cloud(id_: str, clump: str = "", lon: str = " 10.00") -> str:
+            return fixed(
+                {1: id_, 11: clump, 16: lon, 23: "  1.00", 30: " 1.00", 36: " 1.00"}
+            )
+
+        write(
+            directory / "hclumps.dat",
+            [
+                *(cloud(f"H{n}") for n in range(1, 8)),
+                cloud("H1", "P1"),
+                cloud("H1", "P2", lon=" 10.50"),
+            ],
+        )
+        write(directory / "lclumps.dat", [cloud("L1")])
+
+        def entry(id_: str, names: str, clump: str = "") -> str:
+            return fixed({1: id_, 6: clump, 13: " 1", 16: names})
+
+        write(
+            directory / "hassoc.dat",
+            [
+                # The clump at H1's own position holds its name, as its line
+                # does too; LDN clouds, labels and other clumps name nothing.
+                entry("H1", "Chamaeleon II"),
+                entry("H1", "Chamaeleon II, HMSTG303.3-14.3C", clump="P1"),
+                entry("H1", "Northern Coalsack, LDN906"),
+                entry("H1", "CO Cloud A"),
+                entry("H1", "Lupus I", clump="P2"),
+                # The shorter of two names that start alike; DN before CO.
+                entry("H2", "Taurus DN Complex, Taurus CO Complex"),
+                entry("H2", "Taurus DN Complex Nucleus"),
+                entry("H3", "rho Ophiuchus DN Complex"),
+                entry("H3", "Ophiuchus CO Complex"),
+                # A complex much larger than the cloud, one with no size and a
+                # much smaller cloud.
+                entry("H4", "Upper Scorpius-Ophiuchus DN Complex"),
+                entry("H5", "Musca DN Complex"),
+                entry("H6", "Butterfly"),
+                entry("H7", "Lupus III"),
+            ],
+        )
+        write(
+            directory / "lassoc.dat",
+            [entry("L1", "Cygnus Rift"), entry("L1", "Coalsack")],
+        )
+        sizes = dutra_bica(
+            tmp_path,
+            {
+                "Taurus DN Complex,Taurus CO Complex": (60, 60),
+                "Taurus DN Complex Nucleus,IREC260": (30, 30),
+                "rho Ophiuchus DN Complex,IREC500": (60, 60),
+                "Ophiuchus CO Complex": (120, 120),
+                "Upper Scorpius-Ophiuchus DN Complex": (650, 450),
+                "Butterfly": (12, 4),
+                "Lupus III": (260, 190),
+            },
+        )
+        # L1 holds two named clouds, so it takes neither name.
+        assert cloud_names(directory, sizes) == {
+            "H1": "Chamaeleon II",
+            "H2": "Taurus DN Complex",
+            "H3": "rho Ophiuchus DN Complex",
+            "H7": "Lupus III",
+        }
+
+
+def dutra_bica(tmp_path: Path, sizes: dict[str, tuple[int, int]]) -> Path:
+    """Dutra & Bica's table as VizieR's ASU TSV, arcmin axes by names."""
+    return write(
+        tmp_path / "cdn.tsv",
+        [
+            "MajAxis\tMinAxis\tNames",
+            "arcmin\tarcmin\t ",
+            "------\t------\t-----",
+            *(f"{a:6.1f}\t{b:6.1f}\t{names}" for names, (a, b) in sizes.items()),
+        ],
+    )
 
 
 def no_idents() -> Idents:
@@ -498,8 +601,8 @@ class TestPasses:
         ced = write(
             tmp_path / "ced.dat",
             [
-                fixed({1: "182", 4: "a", 6: "NGC 6960", 17: "20 41.0", 25: "+30 21"}),
-                fixed({1: "182", 4: "b", 6: "NGC 6992", 17: "20 51.0", 25: "+31 21"}),
+                ced_line("182a", "NGC 6960", "21 41.5", "+30 22", " 41.3", " -8.6"),
+                ced_line("182b", "NGC 6992", "21 52.2", "+31 19", " 43.4", " -9.6"),
             ],
         )
         lbn = write(

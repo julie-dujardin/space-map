@@ -379,13 +379,15 @@ DISTANCE_INPUTS = {
 }
 GAIA_CATALOGUE = "gaia-dr4"
 # The catalogues that feed a table outside its groups: the links of Extended
-# (`nebulae/distances.py`), and the Gaia parallaxes of its linked stars, which
+# (`nebulae/distances.py`), the cloud sizes that check Dobashi's names
+# (`nebulae/dobashi.py`), and the Gaia parallaxes of its linked stars, which
 # give adopted distances.
 OTHER_INPUTS = {
     EXTENDED.slug: (
         "gonzalez-santamaria-2021",
         "chornay-walton-2021",
         "snrcat",
+        "dutra-bica-2002",
         GAIA_CATALOGUE,
     )
 }

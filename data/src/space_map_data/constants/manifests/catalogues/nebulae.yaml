@@ -575,6 +575,22 @@ catalogues:
   - https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/hassoc.dat
   - https://vizier.cfa.harvard.edu/ftp/cats/VII/244A/hclumps.dat
 
+- key: dutra-bica-2002
+  title: Catalogue of dust clouds in the Galaxy
+  reference: Dutra & Bica 2002, A&A 383, 631
+  license: >-
+    Credit only. CDS: "The Data Sets must be cited in any work or product that
+    uses them by including - if available - the DOI (Digital Object
+    Identifier), as well as the source by mentioning the CDS service that
+    supplied them", and "Datasets containing only Public Information are
+    distributed under an Open Licence or ODbL (see:
+    https://www.data.gouv.fr/licences) or CC-BY."
+  terms_url: https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/A+A/383/631
+  distribution: open
+  urls:
+  - url: https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A%2BA/383/631&-out.max=unlimited&-out.all
+    name: cdn.tsv
+
 - key: martin-2021-crab
   title: "3D mapping of the Crab Nebula with SITELLE: point clouds"
   reference: Martin, Milisavljevic & Drissen 2021, MNRAS 502, 1864
