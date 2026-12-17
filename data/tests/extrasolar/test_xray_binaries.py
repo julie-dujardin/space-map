@@ -57,6 +57,7 @@ from space_map_data.extrasolar.systems import simbad as simbad_trees
 from space_map_data.extrasolar.systems.build import build
 from space_map_data.extrasolar.systems.distance import DISTANCES
 from space_map_data.extrasolar.systems.ingest import held_names
+from space_map_data.extrasolar.systems.msc import msc_nodes
 from space_map_data.extrasolar.systems.pairs import PAIRS, orbit_pairs
 from space_map_data.extrasolar.systems.prepare import Inputs
 from space_map_data.extrasolar.tables import (
@@ -70,7 +71,7 @@ from space_map_data.extrasolar.tables import (
     X_RAY_BINARY,
     XRB_PAPERS,
 )
-from tests.extrasolar.systems_fakes import FakeResolver, fact
+from tests.extrasolar.systems_fakes import FakeResolver, fact, msc_comp, msc_pair
 from tests.extrasolar.test_galaxy_groups import NO_FLOW, hecate_line, write_gz
 from tests.extrasolar.test_systems_ingest import gaia_rows, source_id, table
 from tests.extrasolar.test_ulx import LOST, M101, M101_ULX1, OTHER, idents
@@ -1346,6 +1347,51 @@ class TestOnAnotherTree:
         assert not drawer._of_pair(number, msc)
         drawer.take_xray_inner()
         assert drawer._of_pair(number, msc)
+
+
+class TestInsideATree:
+    """The MSC gives the point of V518 Per the stars Aa and Ab of Aab and Ac,
+    as for γ Cas. At Ab's period the binary is that inner pair, and the
+    point keeps the MSC's three stars; at another period the binary's own
+    pair holds the point."""
+
+    @staticmethod
+    def build(period: float) -> tuple[drawn.Drawn, assemble.Systems]:
+        w = "04218+3254"
+        msc = msc_nodes(
+            [msc_comp(w, "A", HIP=1)],
+            [
+                msc_pair(w, "Aab", "Ac", "A", Sep=0.15, Sunit='"', P=60, Punit="y"),
+                msc_pair(w, "Aa", "Ab", "Aab", P=period, Punit="d"),
+            ],
+            [],
+        )
+        pairs, held = xrb.system_pairs(binaries())
+        resolver = FakeResolver(
+            {("gaia", "dr3", "172650748928103552"): 70, ("hip", "2007", "1"): 70},
+            [fact(70, 65.43, 32.9, 13.0)],
+        )
+        inputs = Inputs(msc=msc, orbits=pairs, xray=held)
+        systems = build(inputs, resolver)
+        return drawn.draw(systems, inputs, resolver), systems
+
+    @staticmethod
+    def sources(systems: assemble.Systems) -> list[str]:
+        point = pc.equal(systems.nodes["key"], 70)
+        (node,) = systems.nodes.filter(point)["node"].to_pylist()
+        mine = pc.equal(systems.members["node"], node)
+        return systems.members.filter(mine)["source"].to_pylist()
+
+    def test_the_binary_is_the_inner_pair(self):
+        found, systems = self.build(0.2121)
+        assert self.sources(systems) == ["msc"] * 3
+        assert systems.counts["fortin-lmxb: binaries inside a tree of more stars"] == 1
+        assert found.counts["x-ray binaries on the inner pair of a point"] == 1
+        assert "V* V518 Per" in found.xray_points
+
+    def test_another_period_keeps_the_binary_pair(self):
+        _, systems = self.build(5.0)
+        assert self.sources(systems) == [FORTIN_LMXB] * 2
 
 
 class TestResolved:

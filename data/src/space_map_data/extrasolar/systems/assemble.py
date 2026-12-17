@@ -70,6 +70,7 @@ from space_map_data.extrasolar.systems.prepare import (
     close_interiors,
     evidence_interiors,
     offset,
+    same_period,
 )
 from space_map_data.extrasolar.systems.reduce import (
     ENTRY,
@@ -79,7 +80,7 @@ from space_map_data.extrasolar.systems.reduce import (
 )
 from space_map_data.extrasolar.systems.resolve import GAIA_ASTROMETRY, Fact
 from space_map_data.extrasolar.systems.simbad import LETTER
-from space_map_data.extrasolar.tables import CROSS_ID, SYSTEM_TABLE
+from space_map_data.extrasolar.tables import CROSS_ID, SYSTEM_TABLE, X_RAY_BINARIES
 
 logger = logging.getLogger(__name__)
 
@@ -364,11 +365,32 @@ class Assembler:
             return np.zeros(0, object)
         return orbits["source"].to_numpy(zero_copy_only=False)
 
+    def _orbit_periods(self) -> np.ndarray:
+        """The period in d of each row of `Inputs.orbits`, NaN where none."""
+        orbits = self.p.orbits
+        if orbits is None:
+            return np.zeros(0)
+        return orbits["period"].fill_null(np.nan).to_numpy()
+
+    def _holds(self, item: Interior | int, period: float) -> bool:
+        """Whether `item` is a tree of more than two stars with a star at
+        `period`."""
+        if not isinstance(item, Interior) or len(item.entries) < 3:
+            return False
+        if not period > 0:
+            return False
+        refs = np.array([ref for ref, _ in item.entries if ref >= 0], np.int64)
+        found = self.values(refs)["period"].to_pylist() if refs.size else []
+        return any(value and same_period(value, period) for value in found)
+
     def interiors(self) -> dict[int, Interior | int]:
         """The chosen interior of each point: an Interior, or an orbit row.
 
         An interior of unverified members comes after the others, then the
-        source rank decides.
+        source rank decides. An X-ray binary gives way to a tree of more stars
+        that holds a star at its period: the binary then takes that tree's
+        pair (`drawn.Drawer.take_xray_inner`), and the tree keeps its other
+        stars.
         """
         chosen: dict[int, tuple[tuple[bool, int], Interior | int]] = {}
         for interior in self.p.reduced.interiors:
@@ -378,9 +400,19 @@ class Assembler:
                 chosen[interior.key] = (order, interior)
         kept = np.flatnonzero(self.p.orbit_kept)
         sources = self._orbit_sources()
+        periods = self._orbit_periods()
         for row, key in zip(kept.tolist(), self.p.orbit_keys[kept].tolist()):
             order = (False, INTERIOR_SOURCES.index(sources[row]))
             best = chosen.get(key)
+            if (
+                best is not None
+                and sources[row] in X_RAY_BINARIES
+                and self._holds(best[1], periods[row])
+            ):
+                self.counts[
+                    f"{sources[row]}: binaries inside a tree of more stars"
+                ] += 1
+                continue
             if best is None or order < best[0]:
                 chosen[key] = (order, row)
         given: Counter[str] = Counter()
