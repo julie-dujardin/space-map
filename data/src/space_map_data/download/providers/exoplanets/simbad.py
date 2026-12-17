@@ -3,7 +3,9 @@
 SIMBAD holds every identifier of an object. One resolved name gives the Gaia
 DR3, Gaia DR2, HIP, HD and TIC ids of a star, so SIMBAD joins catalogues that
 name the same star differently. Name comparison in SIMBAD ignores case and
-spacing.
+spacing. SIMBAD stores some names behind a type prefix ("NAME Sirius",
+"* alf CMa", "V* AU Mic"), and Harvard's mirror matches them only with it: a
+name that finds nothing is sent again with each of PREFIXES.
 
 Reads the files of the three catalogue providers. Writes:
 - names.csv   one row per name sent. `oid` is empty when SIMBAD has no match.
@@ -16,11 +18,13 @@ Terms: acknowledge "the SIMBAD database, CDS, Strasbourg Astronomical
 Observatory, France" and cite Wenger et al. 2000.
 """
 
+import csv
 import logging
 import os
 from collections import Counter, defaultdict
 from dataclasses import astuple, fields
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 
@@ -57,8 +61,16 @@ OID_CHUNK = 5000
 # or a galaxy, and its members are not fetched.
 MAX_CHILDREN = 50
 
+# The type prefixes of SIMBAD's stored names, in the order a name tries them.
+PREFIXES = ("NAME ", "* ", "V* ", "** ", "EM* ", "Cl* ", "PN ")
+# Names that matched an object in the last download and match none now. SIMBAD
+# drops few identifiers, so more than this means the service matches names
+# differently, and the download stops.
+MAX_LOST = 100
+
 _RESOLVE = (
-    "select s.name, i.oidref from TAP_UPLOAD.sent as s join ident as i on i.id = s.name"
+    "select s.name, i.oidref, i.id"
+    " from TAP_UPLOAD.sent as s join ident as i on i.id = s.name"
 )
 _PLANETS = "select oid from basic where otype in ('Pl', 'Pl?')"
 _BASIC = "select b.* from TAP_UPLOAD.sent as s join basic as b on b.oid = s.oid"
@@ -66,6 +78,69 @@ _IDS = (
     "select i.oidref, i.ids from TAP_UPLOAD.sent as s join ids as i on i.oidref = s.oid"
 )
 _LINKS = "select h.* from TAP_UPLOAD.sent as s join h_link as h on h.{} = s.oid"
+
+
+def _same(stored: str, sent: str) -> bool:
+    """Whether SIMBAD's `stored` identifier is `sent`, up to case and spacing,
+    with a last word of one letter in the same case: a planet "b" is not its
+    star's component "B"."""
+    words = stored.split(), sent.split()
+    if [w.lower() for w in words[0]] != [w.lower() for w in words[1]]:
+        return False
+    last = words[0][-1]
+    return len(last) > 1 or last == words[1][-1]
+
+
+def resolve(client: httpx.Client, strings: list[str]) -> dict[str, str]:
+    """{name: SIMBAD oid} of each of `strings` that SIMBAD holds.
+
+    A name that matches nothing as sent is sent again with each of PREFIXES.
+    Such a match counts only where the stored identifier is the sent one
+    (`_same`). A name whose prefixes reach two objects stays unresolved.
+    """
+    _, matches = tap_join(
+        client, TAP_URL, _RESOLVE, "name", "char", strings, NAME_CHUNK
+    )
+    oid_of = {name: oid for name, oid, _ in matches}
+    missing = [name for name in strings if name not in oid_of]
+    sent = {prefix + name: name for name in missing for prefix in PREFIXES}
+    if not sent:
+        return oid_of
+    logger.info("Sending %d unmatched names again with type prefixes...", len(missing))
+    _, matches = tap_join(
+        client, TAP_URL, _RESOLVE, "name", "char", sorted(sent), NAME_CHUNK
+    )
+    found: dict[str, set[str]] = defaultdict(set)
+    for candidate, oid, stored in matches:
+        if _same(stored, candidate):
+            found[sent[candidate]].add(oid)
+    two = sorted(name for name, oids in found.items() if len(oids) > 1)
+    if two:
+        logger.warning(
+            "SIMBAD: %d names reach two objects with type prefixes, e.g. %s",
+            len(two),
+            two[:5],
+        )
+    prefixed = {name: oids.pop() for name, oids in found.items() if len(oids) == 1}
+    logger.info("SIMBAD: %d more names matched with a type prefix", len(prefixed))
+    return oid_of | prefixed
+
+
+def check_lost(strings: list[str], oid_of: dict[str, str], previous: Path) -> None:
+    """Raise DownloadError when more than MAX_LOST of `strings` matched an
+    object in `previous`, the last names.csv, and match none now."""
+    if not previous.exists():
+        return
+    with previous.open(newline="") as fh:
+        before = {row["name"] for row in csv.DictReader(fh) if row["oid"]}
+    lost = sorted(name for name in strings if name in before and name not in oid_of)
+    if len(lost) > MAX_LOST:
+        raise DownloadError(
+            f"SIMBAD no longer matches {len(lost)} names it matched before,"
+            f" e.g. {lost[:10]}"
+        )
+    if lost:
+        logger.info("SIMBAD no longer matches %d names: %s", len(lost), lost)
 
 
 def log_coverage(names: list[Name], oid_of: dict[str, str]) -> None:
@@ -124,13 +199,11 @@ class ExoplanetSimbadDownloader(InputReader):
         names = collect_names()
         strings = sorted({name.name for name in names})
         logger.info("Resolving %d names in SIMBAD...", len(strings))
-        _, matches = tap_join(
-            self.client, TAP_URL, _RESOLVE, "name", "char", strings, NAME_CHUNK
-        )
-        oid_of = dict(matches)
+        oid_of = resolve(self.client, strings)
         if not oid_of:
             raise DownloadError(f"SIMBAD matched none of the {len(strings)} names")
         log_coverage(names, oid_of)
+        check_lost(strings, oid_of, self.out_dir / "names.csv")
 
         _, planets = tap_rows(self.client, TAP_URL, _PLANETS)
         oids = sorted(

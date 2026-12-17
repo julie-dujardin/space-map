@@ -56,8 +56,10 @@ from space_map_data.download.providers.exoplanets.nasa_archive import (
 from space_map_data.download.providers.exoplanets.open_catalogue import count_objects
 from space_map_data.download.providers.exoplanets.simbad import (
     ExoplanetSimbadDownloader,
+    check_lost,
     drop_large_parents,
     log_coverage,
+    resolve,
 )
 from space_map_data.download.providers.exoplanets.tap import (
     tap_async,
@@ -80,6 +82,10 @@ _TAP_ERROR = (
 _TAP_UPLOAD_FAULT = _TAP_ERROR.replace(
     "Table nope is not available.",
     "Can't overwrite cause with esavo.tap.upload.exceptions.UploadDBException",
+)
+_TAP_BUSY = _TAP_ERROR.replace(
+    "Table nope is not available.",
+    "TAP service too busy! No connection available for the moment.",
 )
 _OEC = b"""<systems><system><name>Kepler-16</name>
 <binary><name>Kepler-16 (AB)</name>
@@ -205,8 +211,9 @@ class TestTapSync:
         ):
             tap_sync(client, _URL, "q")
 
-    def test_a_fault_of_the_service_is_sent_again(self):
-        answers = [_TAP_UPLOAD_FAULT, "count\n3\n"]
+    @pytest.mark.parametrize("fault", [_TAP_UPLOAD_FAULT, _TAP_BUSY])
+    def test_a_fault_of_the_service_is_sent_again(self, fault):
+        answers = [fault, "count\n3\n"]
         with _client(lambda _: httpx.Response(200, text=answers.pop(0))) as client:
             assert tap_sync(client, _URL, "q") == "count\n3\n"
         assert answers == []
@@ -600,6 +607,73 @@ class TestSimbadHelpers:
         assert drop_large_parents(header, links) == [["7", "", "", "8"]]
 
 
+class TestResolve:
+    """A name SIMBAD stores behind a type prefix is found with it."""
+
+    # SIMBAD's identifiers: (stored id, oid). The mirror's join ignores case
+    # and spacing, and matches a prefixed identifier only with its prefix.
+    ident = (
+        ("NAME Sirius", "1"),
+        ("*   9 Aur", "2"),
+        ("*  11 Com b", "3"),
+        ("*  11 Com B", "4"),
+        ("V* AU Mic", "5"),
+        ("NAME Twin", "6"),
+        ("* Twin", "7"),
+        ("HD  48915", "1"),
+    )
+
+    def _handler(self, request: httpx.Request) -> httpx.Response:
+        _, sent = _sent(request)
+
+        def key(name):
+            return " ".join(name.lower().split())
+
+        rows = [("name", "oidref", "id")]
+        rows += [(n, o, i) for n in sent for i, o in self.ident if key(i) == key(n)]
+        return httpx.Response(200, text="".join(",".join(r) + "\n" for r in rows))
+
+    def test_a_miss_is_sent_again_with_each_prefix(self):
+        names = ["HD 48915", "Sirius", "9 Aur", "AU Mic", "11 Com b", "Nowhere"]
+        with _client(self._handler) as client:
+            assert resolve(client, names) == {
+                "HD 48915": "1",
+                "Sirius": "1",
+                "9 Aur": "2",
+                "AU Mic": "5",
+                "11 Com b": "3",
+            }
+
+    def test_a_name_whose_prefixes_reach_two_objects_stays_unresolved(self):
+        with _client(self._handler) as client:
+            assert resolve(client, ["Twin"]) == {}
+
+
+class TestCheckLost:
+    """A download stops where names that matched before match nothing now."""
+
+    def _previous(self, tmp_path):
+        path = tmp_path / "names.csv"
+        path.write_text(
+            "catalogue,table,kind,object,name,variant,oid\n"
+            "c,t,star,a,Sirius,printed,1\n"
+            "c,t,star,b,Vega,printed,2\n"
+            "c,t,star,c,Nowhere,printed,\n"
+        )
+        return path
+
+    def test_raises_past_the_limit(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(simbad, "MAX_LOST", 1)
+        with pytest.raises(DownloadError, match="no longer matches 2 names"):
+            check_lost(["Sirius", "Vega", "Nowhere"], {}, self._previous(tmp_path))
+
+    def test_a_few_lost_names_and_new_names_pass(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(simbad, "MAX_LOST", 1)
+        previous = self._previous(tmp_path)
+        check_lost(["Sirius", "Vega", "Deneb"], {"Sirius": "1"}, previous)
+        check_lost(["Sirius", "Vega"], {}, tmp_path / "none.csv")
+
+
 class TestSimbadDownload:
     """The four files agree on the objects they hold."""
 
@@ -612,8 +686,8 @@ class TestSimbadDownload:
         if "otype in" in query:
             rows = [("oid",), ("2",), ("3",)]
         elif "join ident" in query:
-            matched = [(n, self.oid_of[n]) for n in sent if n in self.oid_of]
-            rows = [("name", "oidref"), *matched]
+            matched = [(n, self.oid_of[n], n) for n in sent if n in self.oid_of]
+            rows = [("name", "oidref", "id"), *matched]
         elif "h.child = s.oid" in query:
             rows = [("child", "link_bibcode", "membership", "parent")]
             rows += [link for link in self.links if link[0] in sent]

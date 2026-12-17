@@ -36,7 +36,7 @@ _ERROR_RE = re.compile(
     r'<INFO name="QUERY_STATUS" value="ERROR">(.*?)</INFO>', re.DOTALL
 )
 # Server faults that a query passes when sent again.
-_TRANSIENT_RE = re.compile(r"UploadDBException")
+_TRANSIENT_RE = re.compile(r"UploadDBException|too busy")
 _TOO_LARGE_RE = re.compile(r"Out of memory")
 # A job may wait in a queue before it runs.
 JOB_SECONDS = 2 * 3600.0
