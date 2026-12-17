@@ -5,38 +5,55 @@ the grid of the Water Bodies: 1/1200° (92 m at the equator). It is the alpha
 of the colour tiles of one quarter, so it is written in full as a tiled TIFF.
 The whole-globe tiers have one static mask, a PNG.
 
-Two layers stack. Each one only adds water:
+Four layers stack. Each one only adds water:
 
 * OSM coastline water polygons: every ocean, sea and tidal water body, also
   shallow banks (the Bahamas, the Florida shelf) that a bathymetry threshold
   reads as land. Area-averaged: drawn supersampled and box-averaged down, so
   a texel at the coast holds the fraction of its area under water.
+* The GSHHG ocean where OSM has none. The Water Bodies take their sea from
+  GSHHG and leave it out, and OSM's coastline closes some estuaries and
+  lagoons at the mouth (the Pará, Río de la Plata, Lagoa dos Patos, the
+  IJsselmeer): without it they would be land. GSHHG predates much reclaimed
+  land (ports, airports, tidal flats turned to fields), so only its ocean
+  where ETOPO 2022, whose land is the Copernicus DEM, lies at most
+  ``SHORELINE_MAX_ELEVATION`` counts. Its line is also looser than OSM's: a
+  morphological opening drops the strips narrower than
+  ``2·SHORELINE_OPENING`` pixels, where the two lines disagree along a coast.
 * Copernicus Water Bodies (Sentinel-2, monthly): water where any month of the
   quarter saw it, so one clear look in three months is enough. Lakes,
   reservoirs, rivers and wetlands as they were that season: a drained
-  reservoir is land, a flooded delta water. The product leaves the sea out
-  (a GSHHS mask), which the polygons give.
+  reservoir is land, a flooded delta water.
+* Water Bodies seen in at least half of all the months: a quarter under
+  cloud throughout keeps its lasting water.
 
 The tier mask is the mean of the four quarterly masks, reduced: the share of
 the year that a texel is under water.
 
 The supersampled globe does not fit in memory, so it is drawn in bands of
-rows. Each band draws only the polygons whose bounding box reaches it. The
-sea is drawn once, to a temporary TIFF that each quarter reads back.
+rows. Each band draws only the polygons whose bounding box reaches it, cut
+to its rows, reads each month once, and goes to every quarter's mask.
 """
 
+import contextlib
 import itertools
 import logging
 import math
+import queue
+import re
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import shapefile
 import tifffile
 from PIL import Image, ImageDraw
+from scipy import ndimage
+
+from .earth_etopo import TILE_DEGREES
 
 log = logging.getLogger(__name__)
 
@@ -46,10 +63,20 @@ Image.MAX_IMAGE_PIXELS = None
 SUPERSAMPLE = 2
 # Output rows per band, and the side of a TIFF tile. It divides the rows
 # north of the Water Bodies (80°N), so a band never straddles their edge
-# on the 1/1200° grid.
-BAND_ROWS = 480
+# on the 1/1200° grid. A band of the supersampled coastlines is 400 MB, and
+# four quarters' bands are in flight.
+BAND_ROWS = 240
+# Output rows drawn at a time: the supersampled image is 220 MB.
+DRAW_ROWS = 128
 # The tier PNG is this many times narrower than the masks: 21600 px.
 TIER_REDUCTION = 20
+# GSHHG ocean narrower than twice this many pixels, about 1.2 km at the
+# equator, is not taken: estuaries and lagoons are wider, the gaps between
+# its line and OSM's mostly narrower.
+SHORELINE_OPENING = 6
+# Metres. Reclaimed land stands a few metres above the sea; estuaries,
+# lagoons and their tidal flats lie at about sea level or below.
+SHORELINE_MAX_ELEVATION = 1.0
 
 # Records whose boxes are read at a time.
 _BOX_CHUNK = 1 << 18
@@ -84,7 +111,8 @@ class _TiledRows:
         self._tile_rows, self.tile_columns = page.chunks[:2]
         self._across = page.chunked[1]
         self._keep = keep
-        self._kept: dict[int, np.ndarray] = {}
+        # Tile row → (first row held, the rows from it on).
+        self._kept: dict[int, tuple[int, np.ndarray]] = {}
 
     def __del__(self) -> None:
         self._tif.close()
@@ -93,16 +121,26 @@ class _TiledRows:
         """Rows ``top`` to ``bottom``, as kept."""
         size = self._tile_rows
         first, last = top // size, (bottom - 1) // size
-        for row in [row for row in self._kept if row < first]:
-            del self._kept[row]
-        return np.concatenate(
-            [
-                self._row(row)[max(top - row * size, 0) : bottom - row * size]
-                for row in range(first, last + 1)
-            ]
-        )
+        for row in list(self._kept):
+            held, kept = self._kept[row]
+            if row < first:
+                del self._kept[row]
+            elif last not in self._kept and top - row * size > held:
+                # Rows above ``top`` are not read again: cut them before the
+                # next tile row is decoded, so two are never held whole.
+                self._kept[row] = (
+                    top - row * size,
+                    kept[top - row * size - held :].copy(),
+                )
+        parts = []
+        for row in range(first, last + 1):
+            held, kept = self._row(row)
+            parts.append(
+                kept[max(top - row * size, 0) - held : bottom - row * size - held]
+            )
+        return np.concatenate(parts)
 
-    def _row(self, row: int) -> np.ndarray:
+    def _row(self, row: int) -> tuple[int, np.ndarray]:
         if row not in self._kept:
             parts = []
             fh = self._tif.filehandle
@@ -127,8 +165,60 @@ class _TiledRows:
                         ]
                     )
                 )
-            self._kept[row] = np.concatenate(parts, axis=1)
+            self._kept[row] = (0, np.concatenate(parts, axis=1))
         return self._kept[row]
+
+
+class _Elevation:
+    """ETOPO 2022 surface elevation, from its folder of 15° tiles, sampled
+    at the nearest pixel onto bands of a finer global grid. A tile missing
+    from the folder reads as high ground."""
+
+    def __init__(self, folder: Path) -> None:
+        self._paths: dict[tuple[int, int], Path] = {}
+        for path in folder.glob("ETOPO_*_surface.tif"):
+            match = re.search(r"_([NS])(\d\d)([EW])(\d\d\d)_surface", path.name)
+            if match:
+                north = int(match[2]) * (1 if match[1] == "N" else -1)
+                west = int(match[4]) * (1 if match[3] == "E" else -1)
+                self._paths[
+                    (90 - north) // TILE_DEGREES, (west + 180) // TILE_DEGREES
+                ] = path
+        self._tiles: dict[tuple[int, int], np.ndarray] = {}
+
+    def at_most(
+        self, level: float, width: int, height: int, top: int, where: np.ndarray
+    ) -> np.ndarray:
+        """Whether the ground under each pixel of ``where``, rows from ``top``
+        of a globe ``width`` × ``height``, is at most ``level``; False off
+        ``where``."""
+        out = np.zeros(where.shape, bool)
+        rows = (
+            (np.arange(top, top + where.shape[0]) + 0.5) * (180 / TILE_DEGREES) / height
+        )
+        columns = (np.arange(width) + 0.5) * (360 / TILE_DEGREES) / width
+        tile_rows, tile_columns = rows.astype(int), columns.astype(int)
+        for key in [key for key in self._tiles if key[0] < tile_rows[0]]:
+            del self._tiles[key]
+        for tile_row in np.unique(tile_rows).tolist():
+            in_row = tile_rows == tile_row
+            occupied = where[in_row].any(axis=0)
+            for tile_column in np.unique(tile_columns[occupied]).tolist():
+                in_column = tile_columns == tile_column
+                key = (tile_row, tile_column)
+                if key not in self._paths:
+                    continue
+                block = where[np.ix_(in_row, in_column)]
+                if key not in self._tiles:
+                    # Whole metres are enough, at half the size.
+                    self._tiles[key] = np.round(
+                        tifffile.imread(self._paths[key])
+                    ).astype(np.int16)
+                tile = self._tiles[key]
+                y = ((rows[in_row] - tile_row) * tile.shape[0]).astype(int)
+                x = ((columns[in_column] - tile_column) * tile.shape[1]).astype(int)
+                out[np.ix_(in_row, in_column)] = block & (tile[np.ix_(y, x)] <= level)
+        return out
 
 
 def _water_bits(tile: np.ndarray) -> np.ndarray:
@@ -153,11 +243,12 @@ class _WaterBodies:
         ):
             raise ValueError(f"{path.name}: not a global grid of whole bytes")
         self.top = round((90 - tiepoint[4]) / scale[1])
+        self.bottom = self.top + self._rows.height
 
     def bits(self, top: int, bottom: int) -> np.ndarray:
         out = np.zeros((bottom - top, self.width // 8), np.uint8)
         start = max(top, self.top)
-        end = min(bottom, self.top + self._rows.height)
+        end = min(bottom, self.bottom)
         if start < end:
             out[start - top : end - top] = self._rows.rows(
                 start - self.top, end - self.top
@@ -165,24 +256,26 @@ class _WaterBodies:
         return out
 
 
-@dataclass(frozen=True)
-class Canvas:
-    """The supersampled pixels of one band: ``width`` × ``height`` for the
-    whole globe, from row ``top``."""
+def _project(ring: Ring, width: int, height: int, top: int) -> np.ndarray:
+    """Lon/lat degrees to pixels of a globe ``width`` × ``height``, rows
+    counted from ``top``: east-positive with -180° at the left edge."""
+    points = np.asarray(ring, dtype=np.float64)
+    x = (points[:, 0] + 180.0) * (width / 360.0)
+    # Pillow truncates a row towards zero. Floored here, a band draws the
+    # same rows as the whole canvas.
+    y = np.floor((90.0 - points[:, 1]) * (height / 180.0)) - top
+    return np.stack((x, y), axis=1)
 
-    width: int
-    height: int
-    top: int
 
-    def project(self, ring: Ring) -> list[tuple[float, float]]:
-        """Lon/lat degrees to pixels, east-positive with -180° at the left edge."""
-        sx, sy = self.width / 360.0, self.height / 180.0
-        # Pillow truncates a row towards zero. Floored here, a band draws the
-        # same rows as the whole canvas.
-        return [
-            ((point[0] + 180.0) * sx, math.floor((90.0 - point[1]) * sy) - self.top)
-            for point in ring
-        ]
+def _within(points: np.ndarray, rows: int) -> np.ndarray:
+    """The vertices of a projected ring that rows 0 to ``rows`` and a row
+    beyond them need. A run of vertices on one side is cut to its first and
+    last, joined by an edge that stays on that side: Pillow scans every
+    edge of a polygon for each row it fills, and the edges that reach the
+    rows keep their ends, so they fill as the whole would."""
+    side = (points[:, 1] > rows + 1).astype(np.int8) - (points[:, 1] < -1)
+    before, after = np.roll(side, 1), np.roll(side, -1)
+    return points[(side == 0) | (side != before) | (side != after)]
 
 
 @dataclass
@@ -193,10 +286,33 @@ class _Features:
     ids: np.ndarray
     first: np.ndarray
     last: np.ndarray
+    # Index → its rings, projected: a large polygon reaches many bands, and
+    # reading and projecting it is most of the cost of drawing it.
+    _rings: dict[int, list[tuple[bool, np.ndarray]]] = field(default_factory=dict)
+    _globe: tuple[int, int] = (0, 0)
 
-    def in_band(self, band: int) -> np.ndarray:
-        pick = (self.first <= band) & (self.last >= band)
-        return np.flatnonzero(pick)
+    def rings(
+        self, band: int, width: int, height: int
+    ) -> Iterator[list[tuple[bool, np.ndarray]]]:
+        """The rings of each feature that reaches ``band``: whether each is
+        outer, and its pixels on a globe ``width`` × ``height``."""
+        if self._globe != (width, height):
+            self._rings.clear()
+            self._globe = (width, height)
+        for index in [index for index in self._rings if self.last[index] < band]:
+            del self._rings[index]
+        picks = (self.first <= band) & (self.last >= band)
+        for index in np.flatnonzero(picks).tolist():
+            if index not in self._rings:
+                shape = self.reader.shape(int(self.ids[index]))
+                points = [] if shape is None else shape.points
+                parts = [] if shape is None else [*shape.parts, len(points)]
+                self._rings[index] = [
+                    (_ring_is_outer(ring), _project(ring, width, height, 0))
+                    for start, end in itertools.pairwise(parts)
+                    if len(ring := points[start:end]) >= 3
+                ]
+            yield self._rings[index]
 
 
 def _ring_is_outer(ring: Ring) -> bool:
@@ -229,82 +345,108 @@ def _record_boxes(path: Path) -> np.ndarray:
     return boxes
 
 
-def _polygons(path: Path, height: int, band_rows: int) -> _Features:
+def _polygons(path: Path, height: int, band_rows: int, margin: int) -> _Features:
+    """The polygons of a shapefile and the bands of output rows that each
+    one reaches, ``margin`` rows wider on each side."""
     boxes = _record_boxes(path)
-    # A box across ±180° has parts on both sides and would be drawn across
-    # the whole map.
-    drawable = np.isfinite(boxes).all(axis=1) & (boxes[:, 2] - boxes[:, 0] <= 180.0)
-    (ids,) = np.nonzero(drawable)
-    # One output pixel of margin on each side.
-    top = (90.0 - boxes[ids, 3]) / 180.0 * height - 1.0
-    bottom = (90.0 - boxes[ids, 1]) / 180.0 * height + 1.0
+    (ids,) = np.nonzero(np.isfinite(boxes).all(axis=1))
+    top = (90.0 - boxes[ids, 3]) / 180.0 * height - margin
+    bottom = (90.0 - boxes[ids, 1]) / 180.0 * height + margin
     first = np.clip(np.floor(top / band_rows), 0, None).astype(np.int32)
     last = np.floor(bottom / band_rows).astype(np.int32)
     return _Features(shapefile.Reader(str(path)), ids, first, last)
 
 
-def _draw_polygons(
-    draw: ImageDraw.ImageDraw, canvas: Canvas, layer: _Features, picks: np.ndarray
-) -> None:
-    """Fill each polygon with water, then cut its holes back out.
+def _draw(
+    layer: _Features,
+    band: int,
+    width: int,
+    height: int,
+    top: int,
+    rows: int,
+    supersample: int = 1,
+) -> np.ndarray:
+    """The polygons of ``layer`` that reach ``band``, at 255 over rows
+    ``top`` to ``top + rows`` of a globe ``width`` × ``height``: drawn
+    ``supersample`` times finer each way, then box-averaged.
 
-    Holes are cut per feature: the features do not overlap, so only a feature
-    with the same hole can cover one again.
+    Each fills, then its holes are cut back out: the features do not
+    overlap, so only a feature with the same hole can cover one again. The
+    fine image goes ``DRAW_ROWS`` output rows at a time: it and its copy as
+    an array are the largest buffers of a run.
     """
-    for i in layer.ids[picks].tolist():
-        shape = layer.reader.shape(i)
-        if shape is None:
-            continue
-        bounds = [*shape.parts, len(shape.points)]
+    fine = width * supersample
+    band_top = np.array([0.0, top * supersample])
+    features = []
+    for rings in layer.rings(band, fine, height * supersample):
         outers, holes = [], []
-        for start, end in itertools.pairwise(bounds):
-            ring = shape.points[start:end]
-            if len(ring) >= 3:
-                (outers if _ring_is_outer(ring) else holes).append(canvas.project(ring))
-        for ring in outers:
-            draw.polygon(ring, fill=255)
-        for ring in holes:
-            draw.polygon(ring, fill=0)
+        for outer, ring in rings:
+            part = _within(ring - band_top, rows * supersample)
+            if len(part) >= 3:
+                (outers if outer else holes).append(part)
+        features.append((outers, holes))
+    out = np.empty((rows, width), np.uint8)
+    for start in range(0, rows, DRAW_ROWS):
+        count = min(DRAW_ROWS, rows - start)
+        image = Image.new("L", (fine, count * supersample), 0)
+        draw = ImageDraw.Draw(image)
+        shift = np.array([0.0, start * supersample])
+        for outers, holes in features:
+            for fill, rings in ((255, outers), (0, holes)):
+                for ring in rings:
+                    part = _within(ring - shift, count * supersample)
+                    if len(part) >= 3:
+                        draw.polygon(part.ravel().tolist(), fill=fill)
+        pixels = np.asarray(image)
+        del image, draw
+        out[start : start + count] = (
+            _reduce(pixels, supersample) if supersample > 1 else pixels
+        )
+    return out
 
 
-def _reduce(pixels: np.ndarray, factor: int) -> np.ndarray:
-    """Mean of each ``factor``² block, rounded."""
+def _reduce(pixels: np.ndarray, factor: int, layers: int = 1) -> np.ndarray:
+    """Mean of each ``factor``² block of ``pixels``, the sum of ``layers``
+    masks, rounded."""
     rows, columns = pixels.shape[0] // factor, pixels.shape[1] // factor
+
+    def dtype(blocks: int) -> type[np.unsignedinteger]:
+        return np.uint16 if 255 * layers * blocks <= 0xFFFF else np.uint32
+
     # Strided adds: numpy's sum over a short axis is several times slower.
-    across = np.zeros((rows * factor, columns), np.uint16)
+    across = np.zeros((rows * factor, columns), dtype(factor))
     for dx in range(factor):
         across += pixels[: rows * factor, dx : columns * factor : factor]
-    total = np.zeros((rows, columns), np.uint32)
+    block = factor * factor * layers
+    total = np.zeros((rows, columns), dtype(factor * factor))
     for dy in range(factor):
         total += across[dy::factor]
-    block = factor * factor
     return ((total + block // 2) // block).astype(np.uint8)
 
 
-def _sea_bands(
-    ocean: Path, width: int, height: int, band_rows: int
-) -> Iterator[np.ndarray]:
-    """The coastline polygons, one band of output rows at a time."""
-    polygons = _polygons(ocean, height, band_rows)
-    canvas_width = width * SUPERSAMPLE
-    count = -(-height // band_rows)
-    started = time.monotonic()
-    for band in range(count):
-        rows = min(band_rows, height - band * band_rows)
-        canvas = Canvas(
-            canvas_width, height * SUPERSAMPLE, band * band_rows * SUPERSAMPLE
-        )
-        image = Image.new("L", (canvas_width, rows * SUPERSAMPLE), 0)
-        _draw_polygons(ImageDraw.Draw(image), canvas, polygons, polygons.in_band(band))
-        # Before the yield: the writer stops pulling after the last tile.
-        if (band + 1) % 50 == 0 or band + 1 == count:
-            log.info(
-                "sea: band %d of %d, %.0f s",
-                band + 1,
-                count,
-                time.monotonic() - started,
-            )
-        yield _reduce(np.asarray(image), SUPERSAMPLE)
+def _open(mask: np.ndarray, radius: int) -> np.ndarray:
+    """``mask`` without the parts that a square ``2·radius + 1`` wide does
+    not fit in. Columns wrap around the globe."""
+    size = 2 * radius + 1
+    out = np.zeros_like(mask)
+    columns = np.flatnonzero(mask.any(axis=0))
+    if not len(columns):
+        return out
+    # Only the spans of columns that hold any, each with a margin of empty
+    # columns: the mask is sparse, and the filters cost by width.
+    breaks = np.flatnonzero(np.diff(columns) > 2 * size)
+    starts = columns[np.r_[0, breaks + 1]] - size
+    ends = columns[np.r_[breaks, len(columns) - 1]] + size + 1
+    mode = "nearest"
+    if starts[0] < 0 or ends[-1] > mask.shape[1]:
+        starts, ends, mode = np.array([0]), np.array([mask.shape[1]]), "wrap"
+    for start, end in zip(starts.tolist(), ends.tolist(), strict=True):
+        part = mask[:, start:end].view(np.uint8)
+        for filter1d in (ndimage.minimum_filter1d, ndimage.maximum_filter1d):
+            part = filter1d(part, size, axis=1, mode=mode)
+            part = filter1d(part, size, axis=0, mode="nearest")
+        out[:, start:end] = part.view(bool)
+    return out
 
 
 def _write_tiff(
@@ -315,45 +457,102 @@ def _write_tiff(
 
     def tiles() -> Iterator[np.ndarray]:
         for rows in bands:
-            padded = np.zeros((tile, width), np.uint8)
-            padded[: rows.shape[0]] = rows
             for x in range(0, width, tile):
-                out = np.zeros((tile, tile), np.uint8)
-                part = padded[:, x : x + tile]
-                out[:, : part.shape[1]] = part
-                yield out
+                part = rows[:, x : x + tile]
+                if part.shape != (tile, tile):
+                    part = np.pad(
+                        part, ((0, tile - part.shape[0]), (0, tile - part.shape[1]))
+                    )
+                yield part
 
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f".{path.name}")
-    tifffile.imwrite(
-        partial,
-        data=tiles(),
-        shape=(height, width),
-        dtype=np.uint8,
-        tile=(tile, tile),
-        compression="zlib",
-        photometric="minisblack",
-    )
+    try:
+        tifffile.imwrite(
+            partial,
+            data=tiles(),
+            shape=(height, width),
+            dtype=np.uint8,
+            tile=(tile, tile),
+            compression="zlib",
+            photometric="minisblack",
+        )
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
     partial.replace(path)
+
+
+class _BandWriter:
+    """``_write_tiff`` in a thread, fed one band at a time: the quarters'
+    masks are written side by side from one pass, and zlib runs off the
+    GIL."""
+
+    def __init__(self, path: Path, width: int, height: int, tile: int) -> None:
+        # A band is 200 MB at full size, and there is a writer per quarter.
+        self._queue: queue.Queue[np.ndarray | None] = queue.Queue(maxsize=1)
+        self._error: BaseException | None = None
+        self._thread = threading.Thread(
+            target=self._run, args=(path, width, height, tile), daemon=True
+        )
+        self._thread.start()
+
+    def _run(self, path: Path, width: int, height: int, tile: int) -> None:
+        def bands() -> Iterator[np.ndarray]:
+            while (rows := self._queue.get()) is not None:
+                yield rows
+
+        try:
+            _write_tiff(path, bands(), width, height, tile)
+        except BaseException as error:
+            self._error = error
+
+    def put(self, rows: np.ndarray | None) -> None:
+        """Queue a band; ``None`` ends the file, cut off if bands are missing."""
+        while True:
+            if self._error is not None:
+                raise self._error
+            if not self._thread.is_alive():
+                return
+            try:
+                self._queue.put(rows, timeout=1)
+                return
+            except queue.Full:
+                continue
+
+    def close(self) -> None:
+        self.put(None)
+        self._thread.join()
+        if self._error is not None:
+            raise self._error
 
 
 def render_water_masks(
     *,
     ocean: Path,
+    shorelines: Path,
+    elevation: Path,
     months: Mapping[str, Sequence[Path]],
     masks: Mapping[str, Path],
     tier_path: Path,
     band_rows: int = BAND_ROWS,
     tier_reduction: int = TIER_REDUCTION,
+    opening: int = SHORELINE_OPENING,
 ) -> None:
-    """Rasterise the coastline polygons in ``ocean`` with the Water Bodies
-    of each quarter's ``months`` into the quarter's file in ``masks``, and
-    their mean into the tier mask."""
-    widths = {_WaterBodies(path).width for paths in months.values() for path in paths}
+    """Rasterise the coastline polygons in ``ocean``, the GSHHG level-1
+    land in ``shorelines`` (checked against the ETOPO tiles in
+    ``elevation``) and the Water Bodies of each quarter's ``months`` into
+    the quarter's file in ``masks``, and their mean into the tier mask."""
+    water = {
+        path: _WaterBodies(path)
+        for path in sorted({path for paths in months.values() for path in paths})
+    }
+    widths = {month.width for month in water.values()}
     if len(widths) != 1:
         raise ValueError(f"Water Bodies on different grids: {sorted(widths)}")
     width = widths.pop()
     height = width // 2
+    covered = next(iter(water.values()))
     log.info(
         "Rasterising %d water masks at %d×%d, the coastlines %d× supersampled",
         len(masks),
@@ -361,41 +560,83 @@ def render_water_masks(
         height,
         SUPERSAMPLE,
     )
-    sea_path = tier_path.with_name(".water-sea.tif")
-    _write_tiff(
-        sea_path, _sea_bands(ocean, width, height, band_rows), width, height, band_rows
-    )
-    tier = np.zeros((height // tier_reduction, width // tier_reduction), np.uint32)
-
-    def bands(quarter: str) -> Iterator[np.ndarray]:
-        sea = _TiledRows(sea_path)
-        water = [_WaterBodies(path) for path in months[quarter]]
-        for top in range(0, height, band_rows):
-            bottom = min(top + band_rows, height)
-            seen = water[0].bits(top, bottom)
-            for month in water[1:]:
-                seen |= month.bits(top, bottom)
-            rows = np.maximum(
-                sea.rows(top, bottom), np.unpackbits(seen, axis=1, count=width) * 255
-            )
-            tier[top // tier_reduction : bottom // tier_reduction] += _reduce(
-                rows, tier_reduction
-            )
-            yield rows
-
+    # The opening reads this many rows on each side of a band.
+    halo = 2 * opening
+    sea = _polygons(ocean, height, band_rows, halo + 1)
+    land = _polygons(shorelines, height, band_rows, halo + 1)
+    ground = _Elevation(elevation)
+    tier = np.zeros((height // tier_reduction, width // tier_reduction), np.uint8)
+    writers = {
+        quarter: _BandWriter(path, width, height, band_rows)
+        for quarter, path in masks.items()
+    }
+    count = -(-height // band_rows)
+    started = time.monotonic()
     try:
-        for quarter, path in masks.items():
-            started = time.monotonic()
-            _write_tiff(path, bands(quarter), width, height, band_rows)
-            log.info("%s: water mask in %.0f s", quarter, time.monotonic() - started)
-    finally:
-        sea_path.unlink(missing_ok=True)
+        for band in range(count):
+            top, bottom = band * band_rows, min((band + 1) * band_rows, height)
+            lo, hi = max(top - halo, 0), min(bottom + halo, height)
+            osm = _draw(sea, band, width, height, lo, hi - lo, SUPERSAMPLE)
+            shared = osm[top - lo : bottom - lo].copy()
+            # GSHHG counts only where the Water Bodies left its ocean out.
+            if covered.top < hi and lo < covered.bottom:
+                beyond = _draw(land, band, width, height, lo, hi - lo) == 0
+                beyond &= osm < 128
+                beyond[: max(covered.top - lo, 0)] = False
+                beyond[max(covered.bottom - lo, 0) :] = False
+                beyond = ground.at_most(
+                    SHORELINE_MAX_ELEVATION, width, height, lo, beyond
+                )
+                shared[_open(beyond, opening)[top - lo : bottom - lo]] = 255
+            del osm
+            bits = {path: month.bits(top, bottom) for path, month in water.items()}
+            # Months are counted only in the bytes where any saw water: few.
+            lasting = np.bitwise_or.reduce(list(bits.values()))
+            held = np.flatnonzero(lasting)
+            seen = np.zeros(len(held) * 8, np.uint8)
+            for packed in bits.values():
+                seen += np.unpackbits(packed.ravel()[held])
+            lasting.ravel()[held] = np.packbits(2 * seen >= len(bits))
+            summed = np.zeros((bottom - top, width), np.uint16)
+            for quarter, writer in writers.items():
+                rows = np.unpackbits(
+                    np.bitwise_or.reduce(
+                        [lasting, *(bits[path] for path in months[quarter])]
+                    ),
+                    axis=1,
+                    count=width,
+                )
+                rows *= 255
+                np.maximum(rows, shared, out=rows)
+                summed += rows
+                writer.put(rows)
+            tier[top // tier_reduction : bottom // tier_reduction] = _reduce(
+                summed, tier_reduction, len(writers)
+            )
+            if (band + 1) % 50 == 0 or band + 1 == count:
+                log.info(
+                    "water masks: band %d of %d, %.0f s",
+                    band + 1,
+                    count,
+                    time.monotonic() - started,
+                )
+        for writer in writers.values():
+            writer.close()
+    except BaseException:
+        # Cut short, each writer fails and removes its partial file.
+        for writer in writers.values():
+            with contextlib.suppress(Exception):
+                writer.close()
+        raise
 
     partial = tier_path.with_name(f".{tier_path.name}")
-    Image.fromarray(((tier + len(masks) // 2) // len(masks)).astype(np.uint8)).save(
-        partial, format="PNG"
-    )
+    Image.fromarray(tier).save(partial, format="PNG")
     partial.replace(tier_path)
     log.info(
-        "Wrote %d water masks (%d×%d) and %s", len(masks), width, height, tier_path.name
+        "Wrote %d water masks (%d×%d) and %s in %.0f s",
+        len(masks),
+        width,
+        height,
+        tier_path.name,
+        time.monotonic() - started,
     )

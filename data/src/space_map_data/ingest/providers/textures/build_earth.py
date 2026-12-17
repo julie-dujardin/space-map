@@ -309,7 +309,7 @@ def _finish(
             "of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and "
             "Heygster 2008); © OpenStreetMap contributors (ODbL); contains "
             "modified Copernicus Land Monitoring Service information 2025–2026 "
-            "(Water Bodies)."
+            "(Water Bodies); GSHHG shorelines (Wessel and Smith 1996)."
         ),
         "type": "cylindrical_monthly",
         "version": version,

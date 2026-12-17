@@ -67,10 +67,10 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
       "id": "naif-399_specular",
       "tiers": ["low", "medium", "high"],
       "source": "https://osmdata.openstreetmap.de/data/water-polygons.html",
-      "organisation": "OpenStreetMap contributors, Copernicus Land Monitoring Service",
+      "organisation": "OpenStreetMap contributors, Copernicus Land Monitoring Service, GSHHG",
       "type": "cylindrical_specular",
       "license": "ODbL 1.0 (coastlines), Copernicus data policy, free and open (inland water)",
-      "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743)."
+      "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743). Estuaries and lagoons: GSHHG 2.3.7 shorelines, Wessel and Smith (1996), LGPL, where NOAA NCEI ETOPO 2022 shows low ground."
     },
     "orientation": {
       "pole_ra_0": 0.0, "pole_ra_1": -0.641,
