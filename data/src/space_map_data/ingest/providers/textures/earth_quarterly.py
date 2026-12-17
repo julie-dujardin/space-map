@@ -1,5 +1,6 @@
 """Sentinel-2 quarterly albedo with shallow water and polar fills."""
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,24 +22,36 @@ QUARTERS = ("2026-Q1", "2026-Q2", "2026-Q3", "2025-Q4")
 OCEAN = (24, 53, 78)
 _ICE = np.array([231, 243, 250], dtype=np.float32)
 _SAMPLE = 512
-# Water whose green exceeds its red by this many sRGB levels is lit by
-# sediment or the seafloor. Haze and deep water stay below the lower bound.
-_SEAFLOOR_GAP = (8, 18)
-# Water absorbs red within metres, so over the seafloor green or blue exceeds
-# red by these fractions of it; sediment scatters red back and stays below.
-_RED_EXCESS = (0.4, 0.65)
-# Sand under a metre or two of water keeps some red, but is brighter in mean
-# sRGB than murky water.
-_SHOAL = (75, 100)
-# Water no brighter in mean sRGB than the open ocean shows nothing of the
-# floor. Dark slopes would otherwise rim the coasts.
+# Over water, Sentinel-2 fades out across this distance to its coverage edge,
+# so the ice grid or the ocean beyond takes over without a straight seam.
+_S2_FEATHER_M = 8000.0
+# The fade's coverage comes from a coarse grid, sampled every this many pixels
+# on whole multiples of it so that neighbouring blocks agree.
+_CONTEXT_STEP = 8
+# Gaps in Sentinel-2 smaller than _GAP_M2 are ignored, and the fade toward a
+# gap is at least _GAP_FEATHER_M wide. The coarse grid samples points, so
+# speckled cloud masking, which the builder fills from data a few pixels away,
+# reads as gaps there: gaps narrower than twice _GAP_OPEN_M are ignored too.
+_GAP_M2 = 4e6
+_GAP_FEATHER_M = 1000.0
+_GAP_OPEN_M = 1000.0
+# Ice grid cells this many cells from land are offshore, and back the ice
+# within _ICE_BACKING_CELLS of them.
+_OFFSHORE_CELLS = 4
+_ICE_BACKING_CELLS = 10
+# Land cells of the ice grids this close to the sea take its ice. Antarctica's
+# land cells also cover ice shelves that have since broken up.
+_NORTH_ICE_FILL_CELLS = 2
+_SOUTH_ICE_FILL_CELLS = 32
+# Shallow water keeps its colour unless it is no brighter in mean sRGB than
+# the open ocean. Dark slopes would otherwise rim the coasts.
 _DARK = (28, 40)
 # Ice, white sand and surf are grey, but bright in every band.
 _BRIGHT = (90, 150)
 # Where the ice grids see ice, thin grey ice down to this brightness is too.
 _GREY_ICE = (40, 80)
 _SOME_ICE = (0, 0.15)
-# Averages out waves before the seafloor test.
+# Averages out waves before the water tests.
 _SEAFLOOR_SIGMA = 6
 _MARGIN = 2 * _SEAFLOOR_SIGMA
 # Northern winter ice reaches below 40°N. The Bremen grids end near 31°N and
@@ -126,9 +139,9 @@ def _polar_samples(
 
 
 def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """How surely each pixel of an RGBA grid shows the seafloor, from colours
-    averaged over ``water`` so land does not tint the coast, and the averaged
-    darkest band, which ice and sand keep high."""
+    """How surely each pixel of an RGBA grid shows more than open ocean, from
+    colours averaged over ``water`` so land does not tint the coast, and the
+    averaged darkest band, which ice and sand keep high."""
     pixels = rgba[..., :3].astype(np.float32)
     blur = {"sigma": _SEAFLOOR_SIGMA, "radius": _MARGIN, "mode": "nearest"}
 
@@ -149,16 +162,42 @@ def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.nd
 
     seen = (rgba[..., 3] == 255).astype(np.float32)
     least = mean(seen).min(axis=-1)
-    colour = mean(seen * water)
-    red = colour[..., 0]
-    excess = (colour[..., 1:].max(axis=-1) - red) / np.maximum(red, 1)
-    brightness = colour.mean(axis=-1)
-    seafloor = (
-        _smoothstep(colour[..., 1] - red, _SEAFLOOR_GAP)
-        * _smoothstep(brightness, _DARK)
-        * np.maximum(_smoothstep(excess, _RED_EXCESS), _smoothstep(brightness, _SHOAL))
+    return _smoothstep(mean(seen * water).mean(axis=-1), _DARK), least
+
+
+def _metres(lon: np.ndarray, lat: np.ndarray, axis: int) -> float:
+    """Spacing along ``axis`` of a lon/lat grid, at its first point."""
+    near = (1, 0) if axis == 0 else (0, 1)
+    a, b = np.radians(lat[0, 0]), np.radians(lat[near])
+    dlon = np.radians(lon[near] - lon[0, 0])
+    cosine = np.sin(a) * np.sin(b) + np.cos(a) * np.cos(b) * np.cos(dlon)
+    return float(6371000 * np.arccos(np.clip(cosine, -1, 1)))
+
+
+def _fade(covered: np.ndarray, sampling: tuple[float, float]) -> np.ndarray:
+    """0 to 1 from the gaps in ``covered`` across up to _S2_FEATHER_M. A gap a
+    few kilometres across fades over about its own size, so it does not eat
+    far into the imagery around it."""
+    core = ndimage.distance_transform_edt(~covered, sampling=sampling) > _GAP_OPEN_M
+    if not core.any():
+        return np.ones(covered.shape, dtype=np.float32)
+    gap = ndimage.distance_transform_edt(~core, sampling=sampling) <= _GAP_OPEN_M
+    labels, count = ndimage.label(gap)
+    sizes = np.bincount(labels.ravel()) * sampling[0] * sampling[1]
+    sizes[0] = 0
+    gap = sizes[labels] >= _GAP_M2
+    if not gap.any():
+        return np.ones(covered.shape, dtype=np.float32)
+    labels, count = ndimage.label(gap)
+    edge, nearest = ndimage.distance_transform_edt(
+        ~gap, sampling=sampling, return_indices=True
     )
-    return seafloor, least
+    depth = ndimage.distance_transform_edt(gap, sampling=sampling)
+    deepest = np.zeros(count + 1)
+    deepest[1:] = ndimage.maximum(depth, labels, np.arange(1, count + 1))
+    width = deepest[labels[nearest[0], nearest[1]]]
+    width = np.clip(2 * width, _GAP_FEATHER_M, _S2_FEATHER_M)
+    return _smoothstep(edge / width).astype(np.float32)
 
 
 def _smoothstep(value: np.ndarray, bounds: tuple[float, float] = (0, 1)) -> np.ndarray:
@@ -171,6 +210,8 @@ def _smoothstep(value: np.ndarray, bounds: tuple[float, float] = (0, 1)) -> np.n
 class IceField:
     grid: Raster
     concentration: np.ndarray
+    # How little offshore ice backs each cell's ice, 0 to 1.
+    lone: np.ndarray
 
     @classmethod
     def from_quarter(cls, folder: Path, quarter: str) -> IceField:
@@ -205,19 +246,27 @@ class IceField:
             count[hole] = 1
         # Coastal land cells take the nearest sea's ice, so interpolation does
         # not fade ice towards the coast. Inland lakes stay clear.
+        cells = _NORTH_ICE_FILL_CELLS if grid.epsg == 3413 else _SOUTH_ICE_FILL_CELLS
+        offshore = ndimage.distance_transform_edt(count > 0) >= _OFFSHORE_CELLS
+        backing = ndimage.maximum_filter(
+            np.where(offshore, concentration, 0), size=2 * _ICE_BACKING_CELLS + 1
+        )
+        lone = 1 - _smoothstep(backing, _SOME_ICE)
         if (count == 0).any() and count.any():
             distance, (rows, cols) = ndimage.distance_transform_edt(
                 count == 0, return_indices=True
             )
-            coast = (count == 0) & (distance <= 2)
+            coast = (count == 0) & (distance <= cells)
             concentration[coast] = concentration[rows[coast], cols[coast]]
-        return cls(grid, concentration)
+        return cls(grid, concentration, lone.astype(np.float32))
 
-    def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        """Bilinear, so the 3 km cells leave no steps."""
-        result = np.zeros(lon.shape, dtype=np.float32)
+    def sample(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Concentration and ``lone``, bilinear so the 3 km cells leave no
+        steps."""
+        ice = np.zeros(lon.shape, dtype=np.float32)
+        lone = np.ones(lon.shape, dtype=np.float32)
         if not lon.size:
-            return result
+            return ice, lone
         x, y = projection(4326, self.grid.epsg).transform(lon, lat)
         _, _, inside = self.grid.coordinates(x, y)
         fx = ((x[inside] - self.grid.west) / self.grid.dx - 0.5).clip(
@@ -229,11 +278,11 @@ class IceField:
         c = np.minimum(fx.astype(np.int32), self.grid.width - 2)
         r = np.minimum(fy.astype(np.int32), self.grid.height - 2)
         a, b = fx - c, fy - r
-        ice = self.concentration
-        result[inside] = (ice[r, c] * (1 - a) + ice[r, c + 1] * a) * (1 - b) + (
-            ice[r + 1, c] * (1 - a) + ice[r + 1, c + 1] * a
-        ) * b
-        return result
+        for out, cells in ((ice, self.concentration), (lone, self.lone)):
+            out[inside] = (cells[r, c] * (1 - a) + cells[r, c + 1] * a) * (1 - b) + (
+                cells[r + 1, c] * (1 - a) + cells[r + 1, c + 1] * a
+            ) * b
+        return ice, lone
 
 
 @dataclass
@@ -250,28 +299,30 @@ class QuarterlyEarth:
     def dimensions(self) -> list[int]:
         return [self.width, self.width // 2]
 
-    def _sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    def _sample(
+        self, lon: np.ndarray, lat: np.ndarray, feather: np.ndarray
+    ) -> np.ndarray:
         """RGBA inside a margin of ``_MARGIN`` pixels of the ``lon``/``lat``
-        grid. Sea water shows only where the seafloor lights it, or as ice."""
+        grid. Sea water shows only where it is brighter than open ocean, or as
+        ice. ``feather`` is Sentinel-2's coverage fade on the same grid."""
         inner = (slice(_MARGIN, -_MARGIN), slice(_MARGIN, -_MARGIN))
         reach, shallow = (
             part.reshape(lon.shape)
             for part in self.bathymetry.water(lon.ravel(), lat.ravel())
         )
         ice = np.zeros(lon.shape, dtype=np.float32)
+        lone = np.ones(lon.shape, dtype=np.float32)
         for north, field in zip((True, False), self.ice):
             region = lat >= _ICE_NORTH if north else lat <= _ICE_SOUTH
-            ice[region] = field.sample(lon[region], lat[region])
-        # Ice shows over any depth.
-        tested = (reach > 0) & ((shallow > 0) | (ice > 0))
+            ice[region], lone[region] = field.sample(lon[region], lat[region])
+        # Ice shows over any depth, and is checked against Sentinel-2 on rivers
+        # and lakes too.
+        tested = ((reach > 0) & (shallow > 0)) | (ice > 0)
+        grids = (lon, lat, reach, shallow, ice, lone, feather)
         if not tested.any():
-            lon, lat, reach, shallow, ice = (
-                a[inner] for a in (lon, lat, reach, shallow, ice)
-            )
-        shape = lon.shape
-        lon, lat, reach, shallow, ice = (
-            a.ravel() for a in (lon, lat, reach, shallow, ice)
-        )
+            grids = tuple(a[inner] for a in grids)
+        shape = grids[0].shape
+        lon, lat, reach, shallow, ice, lone, feather = (a.ravel() for a in grids)
         rgba = np.zeros((lon.size, 4), dtype=np.uint8)
         # Land fades over a mask pixel on its water side, so a dropped sea
         # meets the coast without the mask's steps.
@@ -284,9 +335,13 @@ class QuarterlyEarth:
             & (lat >= -80)
             & (lat < 84)
         )
-        for quarter in self.sentinel:
+        own = np.zeros(lon.shape, dtype=bool)
+        for i, quarter in enumerate(self.sentinel):
             quarter.fill(lon, lat, eligible, rgba)
+            if not i:
+                own = rgba[:, 3] > 0
         light = None
+        open_water = 0.0
         if tested.any():
             if rgba[:, 3].any():
                 light = tuple(
@@ -295,25 +350,41 @@ class QuarterlyEarth:
                         rgba.reshape(*shape, 4), (1 - coast).reshape(shape)
                     )
                 )
+            if own.any() and (ice > 0).any():
+                # Ice with no offshore ice to back it is often land in its
+                # cells, so it gives way where the frame's own quarter does not
+                # see it bright.
+                darkest = rgba[:, :3].min(axis=1).astype(np.float32)
+                dark = own * lone * (1 - _smoothstep(darkest, _BRIGHT))
+                open_water = ndimage.gaussian_filter(
+                    dark.reshape(shape),
+                    sigma=_SEAFLOOR_SIGMA,
+                    radius=_MARGIN,
+                    mode="nearest",
+                )[inner].ravel()
             rgba = rgba.reshape(*shape, 4)[inner].reshape(-1, 4)
-            lon, lat, reach, shallow, coast, ice = (
+            lon, lat, reach, shallow, coast, ice, feather = (
                 a.reshape(shape)[inner].ravel()
-                for a in (lon, lat, reach, shallow, coast, ice)
+                for a in (lon, lat, reach, shallow, coast, ice, feather)
             )
             shape = shape[0] - 2 * _MARGIN, shape[1] - 2 * _MARGIN
-        seafloor, least = light or (np.zeros(lon.shape, dtype=np.float32),) * 2
+        lit, least = light or (np.zeros(lon.shape, dtype=np.float32),) * 2
+        # Over land Sentinel-2 never fades.
+        feather = 1 - (1 - feather) * (1 - coast)
         icy = ice > 0
         if icy.any():
-            ice[icy] = np.where(self.land.share(lon[icy], lat[icy]) >= 0.5, 0, ice[icy])
+            ice[icy] = np.where(
+                self.land.share(lon[icy], lat[icy]) >= 0.5,
+                0,
+                ice[icy] * (1 - (open_water * feather)[icy]),
+            )
         bright = np.maximum(
             _smoothstep(least, _BRIGHT),
             _smoothstep(least, _GREY_ICE) * _smoothstep(ice, _SOME_ICE),
         )
-        keep = np.maximum(
-            np.maximum(coast, bright), 1 - reach * (1 - shallow * seafloor)
-        )
+        keep = np.maximum(np.maximum(coast, bright), 1 - reach * (1 - shallow * lit))
         self.antarctica.fill(lon, lat, rgba)
-        base = rgba[:, 3] / 255.0 * keep
+        base = rgba[:, 3] / 255.0 * keep * feather
         colour_weight = (1 - ice) * base
         alpha = colour_weight + ice
         mixed = rgba[:, :3] * colour_weight[:, None] + _ICE * ice[:, None]
@@ -328,43 +399,83 @@ class QuarterlyEarth:
         rgba[:, 3] = np.rint(alpha * 255).astype(np.uint8)
         return rgba.reshape(*shape, 4)
 
+    def _feather(
+        self,
+        height: int,
+        width: int,
+        grid: Callable[..., tuple[np.ndarray, np.ndarray]],
+        origin: tuple[int, int],
+    ) -> Callable[[int, int, int, int], np.ndarray]:
+        """Sentinel-2's coverage fade, from a coarse grid reaching far enough
+        past the window, as a function of a box of the window's pixels."""
+        step = _CONTEXT_STEP
+        middle = grid(height // 2, height // 2 + 2, width // 2, width // 2 + 2)
+        dy, dx = (_metres(*middle, axis) for axis in (0, 1))
+        # A gap's fade depends on its depth as well as its edge, so the grid
+        # reaches twice the feather out, and a fifth more: pixels shrink away
+        # from the middle, in longitude and on the caps.
+        rows, cols = (math.ceil(1.2 * 2 * _S2_FEATHER_M / d) for d in (dy, dx))
+        top = (origin[0] - rows) // step * step - origin[0]
+        left = (origin[1] - cols) // step * step - origin[1]
+        lon, lat = grid(top, height + rows, left, width + cols, step)
+        shape = lon.shape
+        lon, lat = lon.ravel(), lat.ravel()
+        rgba = np.zeros((lon.size, 4), dtype=np.uint8)
+        for quarter in self.sentinel:
+            quarter.fill(lon, lat, (lat >= -80) & (lat < 84), rgba)
+        fade = _fade(rgba[:, 3].reshape(shape) > 0, (dy * step, dx * step))
+
+        def around(top_: int, bottom: int, left_: int, right: int) -> np.ndarray:
+            at = np.meshgrid(
+                (np.arange(top_, bottom) - top) / step,
+                (np.arange(left_, right) - left) / step,
+                indexing="ij",
+            )
+            return ndimage.map_coordinates(fade, at, order=1, mode="nearest")
+
+        return around
+
     def _window(
         self,
         height: int,
         width: int,
-        grid: Callable[[int, int, int, int], tuple[np.ndarray, np.ndarray]],
+        grid: Callable[..., tuple[np.ndarray, np.ndarray]],
+        origin: tuple[int, int],
     ) -> np.ndarray:
+        """``grid`` takes pixel bounds relative to ``origin``, the window's
+        first pixel in the level, and a step."""
         out = np.empty((height, width, 4), dtype=np.uint8)
+        feather = self._feather(height, width, grid, origin)
         for top in range(0, height, _SAMPLE):
             for left in range(0, width, _SAMPLE):
                 bottom, right = min(top + _SAMPLE, height), min(left + _SAMPLE, width)
-                out[top:bottom, left:right] = self._sample(
-                    *grid(
-                        top - _MARGIN, bottom + _MARGIN, left - _MARGIN, right + _MARGIN
-                    )
-                )
+                box = (top - _MARGIN, bottom + _MARGIN, left - _MARGIN, right + _MARGIN)
+                out[top:bottom, left:right] = self._sample(*grid(*box), feather(*box))
         return out
 
     def window(self, out_w: int, lat_edges: np.ndarray, x0: int, x1: int) -> np.ndarray:
-        step = 360 / out_w
+        degrees = 360 / out_w
 
-        def grid(top: int, bottom: int, left: int, right: int):
+        def grid(top: int, bottom: int, left: int, right: int, step: int = 1):
             rows = np.clip(
-                lat_edges[0] - (np.arange(top, bottom) + 0.5) * step, -90, 90
+                lat_edges[0] - (np.arange(top, bottom, step) + 0.5) * degrees, -90, 90
             )
-            cols = ((np.arange(x0 + left, x0 + right) + 0.5) * step) % 360 - 180
+            cols = (
+                (np.arange(x0 + left, x0 + right, step) + 0.5) * degrees
+            ) % 360 - 180
             return np.meshgrid(cols, rows)
 
-        return self._window(lat_edges.size - 1, x1 - x0, grid)
+        y0 = round((90 - lat_edges[0]) / degrees)
+        return self._window(lat_edges.size - 1, x1 - x0, grid, (y0, x0))
 
     def cap(self, cap: tiles.Cap, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
-        def grid(top: int, bottom: int, left: int, right: int):
-            x, y = cap.plane(y0 + top, y0 + bottom, x0 + left, x0 + right)
+        def grid(top: int, bottom: int, left: int, right: int, step: int = 1):
+            box = (y0 + top, y0 + bottom, x0 + left, x0 + right, step)
+            x, y = cap.plane(*box)
             lon = np.degrees(np.arctan2(y[:, None], x[None, :]))
-            lat = cap.latitudes(y0 + top, y0 + bottom, x0 + left, x0 + right)
-            return lon if cap.north else -lon, lat
+            return lon if cap.north else -lon, cap.latitudes(*box)
 
-        return self._window(y1 - y0, x1 - x0, grid)
+        return self._window(y1 - y0, x1 - x0, grid, (y0, x0))
 
     def release(self) -> None:
         release_rasters()

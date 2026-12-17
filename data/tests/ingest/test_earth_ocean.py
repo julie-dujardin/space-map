@@ -76,7 +76,7 @@ class _Nothing:
 
 class _NoIce:
     def sample(self, lon, lat):
-        return np.zeros(lon.shape, dtype=np.float32)
+        return np.zeros(lon.shape, dtype=np.float32), np.ones(lon.shape)
 
 
 class _Sea:
@@ -114,9 +114,9 @@ def _earth(sentinel=(), bathymetry=None, ice=None):
 
 
 def _grid(lon_at, lat_at):
-    def grid(top, bottom, left, right):
-        columns = np.arange(left, right)
-        rows = np.arange(top, bottom)
+    def grid(top, bottom, left, right, step=1):
+        columns = np.arange(left, right, step)
+        rows = np.arange(top, bottom, step)
         return np.meshgrid(lon_at(columns), lat_at(rows))
 
     return grid
@@ -125,7 +125,7 @@ def _grid(lon_at, lat_at):
 def test_quarterly_sea_ice_reaches_south_of_fifty_north():
     class Frozen:
         def sample(self, lon, lat):
-            return np.ones(lon.shape, dtype=np.float32)
+            return np.ones(lon.shape, dtype=np.float32), np.zeros(lon.shape)
 
     class Inland:
         def water(self, lon, lat):
@@ -134,7 +134,7 @@ def test_quarterly_sea_ice_reaches_south_of_fifty_north():
     earth = _earth(bathymetry=Inland(), ice=(Frozen(), Frozen()))
     lats = np.array([45.0, 20.0, -45.0, -60.0])
     rgba = earth._window(
-        4, 1, _grid(lambda c: np.zeros(c.shape), lambda r: lats[r.clip(0, 3)])
+        4, 1, _grid(lambda c: c * 0.001, lambda r: lats[r.clip(0, 3)]), (0, 0)
     )[:, 0]
 
     np.testing.assert_array_equal(rgba[:, 3], [255, 0, 0, 255])
@@ -146,21 +146,21 @@ class _HalfLit:
 
     def fill(self, lon, lat, eligible, rgba):
         lit = np.array([40, 120, 120], dtype=np.uint8)
-        dark = np.array([20, 28, 45], dtype=np.uint8)
+        dark = np.array([16, 24, 40], dtype=np.uint8)
         rgba[eligible, :3] = np.where((lon[eligible] < 0)[:, None], lit, dark)
         rgba[eligible, 3] = 255
 
 
-def test_quarterly_keeps_only_water_lit_from_below_without_block_steps(
+def test_quarterly_keeps_only_water_brighter_than_the_ocean_without_block_steps(
     monkeypatch,
 ):
     from space_map_data.ingest.providers.textures import earth_quarterly
 
     earth = _earth(sentinel=(_HalfLit(),), bathymetry=_Sea())
     grid = _grid(lambda c: (c - 299.5) * 0.001, lambda r: 10 - r * 0.001)
-    blocks = earth._window(40, 600, grid)
+    blocks = earth._window(40, 600, grid, (0, 0))
     monkeypatch.setattr(earth_quarterly, "_SAMPLE", 1024)
-    whole = earth._window(40, 600, grid)
+    whole = earth._window(40, 600, grid, (0, 0))
 
     alpha = blocks[..., 3].astype(int)
     assert (alpha[:, :250] == 255).all()
@@ -217,23 +217,70 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
         ((205, 210, 214), True),  # sea ice
         ((20, 75, 72), True),  # reef lagoon
         ((110, 150, 140), True),  # sand under a metre of water
-        ((50, 70, 67), False),  # Yellow Sea silt
-        ((42, 56, 46), False),  # Río de la Plata
+        ((50, 70, 67), True),  # Yellow Sea silt
+        ((42, 56, 46), True),  # Río de la Plata
+        ((16, 26, 38), False),  # as dark as the open ocean
     ],
 )
-def test_quarterly_keeps_seafloor_lit_and_bright_water_only(colour, kept):
+def test_quarterly_keeps_shallow_water_unless_it_is_dark(colour, kept):
     earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Sea())
     grid = _grid(lambda c: c * 0.001, lambda r: 10 - r * 0.001)
 
-    assert (earth._window(8, 8, grid)[..., 3] == (255 if kept else 0)).all()
+    assert (earth._window(8, 8, grid, (0, 0))[..., 3] == (255 if kept else 0)).all()
+
+
+class _West:
+    """Turquoise west of 0°, and no data east of it."""
+
+    def fill(self, lon, lat, eligible, rgba):
+        rgba[eligible & (lon < 0)] = (40, 120, 120, 255)
+
+
+def test_sentinel_fades_out_over_water_toward_its_coverage_edge():
+    earth = _earth(sentinel=(_West(),), bathymetry=_Sea())
+    # 0.001° columns, about 111 m, from 18 km west of the edge to 4 km east.
+    grid = _grid(lambda c: (c - 160) * 0.001, lambda r: r * 0.001)
+    alpha = earth._window(8, 200, grid, (0, 0))[0, :, 3].astype(int)
+    lon = (np.arange(200) - 160) * 0.001
+
+    assert (alpha[lon < -0.08] == 255).all()
+    assert (alpha[lon >= 0] == 0).all()
+    assert (np.diff(alpha) <= 0).all()
+    # Halfway across the 8 km fade.
+    assert abs(alpha[np.argmin(np.abs(lon + 0.036))] - 128) < 26
+
+
+# Columns about 39 m wide, as at the pyramid's finest level.
+_PIXEL = 0.00035
+
+
+class _Speckled:
+    """Turquoise in one column in 24: the coarse grid sees gaps two of its
+    cells wide, as in a mosaic speckled by cloud masking."""
+
+    def fill(self, lon, lat, eligible, rgba):
+        column = np.rint(lon / _PIXEL)
+        rgba[eligible & (column % 24 == 0)] = (40, 120, 120, 255)
+
+
+def test_speckled_coverage_does_not_fade():
+    earth = _earth(sentinel=(_Speckled(),), bathymetry=_Sea())
+    grid = _grid(lambda c: c * _PIXEL, lambda r: r * _PIXEL)
+    alpha = earth._window(8, 96, grid, (0, 0))[..., 3]
+
+    assert (alpha[:, ::24] == 255).all()
 
 
 class _Ice:
-    def __init__(self, concentration):
+    def __init__(self, concentration, lone=0.0):
         self.concentration = concentration
+        self.lone = lone
 
     def sample(self, lon, lat):
-        return np.full(lon.shape, self.concentration, dtype=np.float32)
+        return (
+            np.full(lon.shape, self.concentration, dtype=np.float32),
+            np.full(lon.shape, self.lone, dtype=np.float32),
+        )
 
 
 @pytest.mark.parametrize(
@@ -251,18 +298,38 @@ def test_ice_shows_over_deep_water_where_the_ice_grids_see_it(
     ice = _Ice(concentration)
     earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Deep(), ice=(ice, ice))
     grid = _grid(lambda c: c * 0.001, lambda r: 70 - r * 0.001)
-    alpha = earth._window(8, 8, grid)[..., 3].astype(int)
+    alpha = earth._window(8, 8, grid, (0, 0))[..., 3].astype(int)
 
     expected = 255 if kept else round(255 * concentration)
     assert (np.abs(alpha - expected) <= 1).all()
 
 
+@pytest.mark.parametrize(
+    ("colour", "lone", "alpha"),
+    [
+        ((20, 30, 45), 1.0, 0),  # open water under coastal ice cells
+        ((20, 30, 45), 0.0, 128),  # open water among offshore floes
+        ((80, 90, 110), 1.0, 0),  # mud along a coast, grey as thin ice
+        ((80, 90, 110), 0.0, 255),  # thin grey ice
+        ((205, 210, 214), 1.0, 255),  # fast ice along a coast
+    ],
+)
+def test_lone_ice_gives_way_where_sentinel_sees_it_less_than_bright(
+    colour, lone, alpha
+):
+    ice = _Ice(0.5, lone)
+    earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Deep(), ice=(ice, ice))
+    grid = _grid(lambda c: c * 0.001, lambda r: 70 - r * 0.001)
+
+    assert (np.abs(earth._window(8, 8, grid, (0, 0))[..., 3] - alpha) <= 1).all()
+
+
 def test_ice_shows_alone_where_sentinel_has_no_data():
-    ice = _Ice(0.5)
+    ice = _Ice(0.5, lone=1.0)
     earth = _earth(bathymetry=_Deep(), ice=(ice, ice))
     grid = _grid(lambda c: c * 0.001, lambda r: 70 - r * 0.001)
 
-    assert (earth._window(8, 8, grid)[..., 3] == round(255 * 0.5)).all()
+    assert (earth._window(8, 8, grid, (0, 0))[..., 3] == round(255 * 0.5)).all()
 
 
 def test_sea_ice_is_bilinear_between_cells():
@@ -272,10 +339,62 @@ def test_sea_ice_is_bilinear_between_cells():
     from space_map_data.ingest.providers.textures.earth_rasters import Raster
 
     grid = Raster(Path("ice.tif"), 4326, 0.0, 2.0, 1.0, 1.0, 2, 2)
-    ice = earth_quarterly.IceField(grid, np.array([[0, 1], [0, 1]], dtype=np.float32))
+    cells = np.array([[0, 1], [0, 1]], dtype=np.float32)
+    ice = earth_quarterly.IceField(grid, cells, 1 - cells)
     lon = np.array([0.5, 1.0, 1.25, 1.5])
+    concentration, lone = ice.sample(lon, np.full(4, 1.0))
 
-    np.testing.assert_allclose(ice.sample(lon, np.full(4, 1.0)), [0, 0.5, 0.75, 1])
+    np.testing.assert_allclose(concentration, [0, 0.5, 0.75, 1])
+    np.testing.assert_allclose(lone, [1, 0.5, 0.25, 0])
+
+
+def _bremen(folder, pixels, epsg):
+    """A month of Bremen sea ice in 2026-Q1, 3125 m cells far from the pole."""
+    folder.mkdir()
+    keys = (1, 1, 0, 2) + (1024, 0, 1, 1) + (3072, 0, 1, epsg)
+    tifffile.imwrite(
+        folder / "asi-AMSR2-s3125-20260115-v5.4.tif",
+        np.asarray(pixels, dtype=np.uint8),
+        extratags=[
+            (33550, "d", 3, (3125.0, 3125.0, 0.0), True),
+            (33922, "d", 6, (0.0, 0.0, 0.0, 1e6, 1e6, 0.0), True),
+            (34735, "H", len(keys), keys, True),
+        ],
+    )
+    return folder
+
+
+@pytest.mark.parametrize(("epsg", "filled"), [(3031, 32), (3413, 2)])
+def test_antarctic_land_cells_take_the_sea_ice_further_inland(tmp_path, epsg, filled):
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    # Ten sea columns of 80 % ice, then land, which the grids mark 120.
+    pixels = np.full((3, 50), 120)
+    pixels[:, :10] = 80
+    folder = _bremen(tmp_path / "ice", pixels, epsg)
+    ice = earth_quarterly.IceField.from_quarter(folder, "2026-Q1")
+
+    row = ice.concentration[1]
+    np.testing.assert_allclose(row[: 10 + filled], 0.8)
+    assert (row[10 + filled :] == 0).all()
+
+
+def test_coastal_ice_with_open_water_offshore_is_lone(tmp_path):
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    pixels = np.full((5, 40), 120)
+    pixels[:, :20] = 0
+    pixels[:, 18:20] = 80
+    lone = earth_quarterly.IceField.from_quarter(
+        _bremen(tmp_path / "lone", pixels, 3031), "2026-Q1"
+    ).lone
+    pixels[:, :18] = 80
+    backed = earth_quarterly.IceField.from_quarter(
+        _bremen(tmp_path / "backed", pixels, 3031), "2026-Q1"
+    ).lone
+
+    assert (lone[:, 18:20] == 1).all()
+    assert (backed[:, 18:20] == 0).all()
 
 
 def test_antarctic_fill_hands_sentinel_to_lima_to_moa_smoothly(monkeypatch):

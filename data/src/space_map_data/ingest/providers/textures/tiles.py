@@ -194,17 +194,20 @@ class Cap:
         return config.TILE_SIZE << (self.level - 1)
 
     def plane(
-        self, y0: int, y1: int, x0: int, x1: int
+        self, y0: int, y1: int, x0: int, x1: int, step: int = 1
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Pixel centres on the projection plane: ``x`` of the columns to the
-        right and ``y`` of the rows up, 1 at the middle of a side."""
+        """Centres of every ``step``-th pixel on the projection plane: ``x`` of
+        the columns to the right and ``y`` of the rows up, 1 at the middle of a
+        side."""
         half = self.size / 2
-        x = (np.arange(x0, x1) + 0.5) / half - 1.0
-        y = 1.0 - (np.arange(y0, y1) + 0.5) / half
+        x = (np.arange(x0, x1, step) + 0.5) / half - 1.0
+        y = 1.0 - (np.arange(y0, y1, step) + 0.5) / half
         return x, y
 
-    def latitudes(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
-        x, y = self.plane(y0, y1, x0, x1)
+    def latitudes(
+        self, y0: int, y1: int, x0: int, x1: int, step: int = 1
+    ) -> np.ndarray:
+        x, y = self.plane(y0, y1, x0, x1, step)
         reach = np.hypot(x[None, :], y[:, None])
         colatitude = np.degrees(2 * np.arctan(reach * _CAP_EDGE))
         return 90.0 - colatitude if self.north else colatitude - 90.0
