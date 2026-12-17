@@ -48,6 +48,7 @@ from space_map_data.constants.nomenclature.feature_types import (
     FEATURE_TYPE_CODE_BY_SLUG,
     FEATURE_TYPES,
 )
+from space_map_data.constants.planets.wikidata import VALUE_CHART_PAGES
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.constants.stars.constellations import (
     UNPAGED_CULTURE_PARENTS,
@@ -696,6 +697,27 @@ def _build_localized(
     return data
 
 
+def _value_chart_refs(
+    charts: list[dict], lang: str, wikidata_entities: WikidataEntityCache
+) -> dict[str, dict[str, dict]]:
+    """The localized Wikipedia ref of each linked value chart's title (key
+    "") and labels, by chart key; a chart or label with no article in `lang`
+    has none."""
+    out = {}
+    for chart in charts:
+        pages = VALUE_CHART_PAGES.get(chart["key"], {})
+        refs = {
+            label: ref.to_dict()
+            for label in ("", *chart.get("labels", ()))
+            if (qid := pages.get(label))
+            and (ref := resolve_entity_ref(qid, lang, wikidata_entities))
+            and ref.wikipedia
+        }
+        if refs:
+            out[chart["key"]] = refs
+    return out
+
+
 def _pad_refs(
     sites: list[dict], lang: str, wikidata_entities: WikidataEntityCache
 ) -> dict[str, dict]:
@@ -1209,6 +1231,12 @@ def write_group_bundles(
             for tab, text in tab_texts.items():
                 if found := text.get(lang):
                     lang_data[tab] = found
+            if extra := (extra_stats or {}).get(group.slug):
+                chart_refs = _value_chart_refs(
+                    extra.value_charts or [], lang, wikidata_entities
+                )
+                if chart_refs:
+                    lang_data["value_chart_refs"] = chart_refs
             # Only onto an entry that exists for other reasons (mirrors the
             # object writer); covers the group's own pictures and its member
             # shelves in one map, since both key by filename.

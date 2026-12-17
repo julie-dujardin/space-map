@@ -18,6 +18,7 @@ from space_map_data.constants.interior.wikidata import (
     INTERIOR_PAGES,
     MATERIAL_PAGES,
 )
+from space_map_data.constants.planets.wikidata import VALUE_CHART_PAGES
 from space_map_data.constants.rings.wikidata import (
     RING_CONCEPT_PAGES,
     RING_EXTRA_PAGES,
@@ -43,6 +44,11 @@ TOPIC_PAGE_TABLES: tuple[dict[str, tuple[str, ...]], ...] = (
     RING_CONCEPT_PAGES,
     MISC_PAGES,
     EXPLORATION_PAGES,
+    {
+        f"{chart} {label}": (qid,)
+        for chart, pages in VALUE_CHART_PAGES.items()
+        for label, qid in pages.items()
+    },
     {
         f"{slug} {tab}": (qid,)
         for slug, tabs in CATEGORY_TAB_PAGES.items()
