@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +23,14 @@ from space_map_data.extrasolar.tables import EXTENDED_TABLE, POINT_SOURCE
 from space_map_data.skycultures import translations
 from space_map_data.skycultures.licences import NON_COMMERCIAL, UNDECIDED, combined
 from space_map_data.skycultures.translations import Catalogues
-from tests.extrasolar.export_registry import star, write_registry
+from tests.extrasolar.export_registry import (
+    cluster,
+    galaxy,
+    group,
+    nebula,
+    star,
+    write_registry,
+)
 from tests.extrasolar.test_export import _expected_position
 
 STARS = [
@@ -60,12 +68,19 @@ def _record(dataset: str, key: str, culture: dict, distribution: str = "open") -
     }
 
 
-def write_cultures(directory: Path, ids: list[int], ingest: int = 1) -> Path:
-    """Matched cultures in the layout of `space-map-ingest --targets skycultures`."""
+def write_cultures(
+    directory: Path,
+    ids: list[int],
+    ingest: int = 1,
+    deep_sky: Sequence[int] = (),
+) -> Path:
+    """Matched cultures in the layout of `space-map-ingest --targets skycultures`.
+    `deep_sky` are IDs that a last chain of the figure joins to the first star."""
     a, b, c, d = ids
     figure = {
         "id": "CON test A",
-        "lines": [[a, b, c], [b, DEEP_SKY, [19.4, -23.8]]],
+        "lines": [[a, b, c], [b, DEEP_SKY, [19.4, -23.8]]]
+        + ([[a, *deep_sky]] if deep_sky else []),
         "common_name": {
             "native": "Α",
             "english": "A",
@@ -206,6 +221,40 @@ class TestCultureFile:
                     if id_ in found:
                         xyz = [float(rows[axis][at]) for axis in "xyz"]
                         assert found[id_] == xyz
+
+
+class TestDeepSkyMembers:
+    """A deep-sky object of the registry is a member with its ID."""
+
+    def test_mw_draws_a_cluster_and_the_others_stand_in(self, tmp_path):
+        built = write_registry(
+            tmp_path / "reg",
+            STARS,
+            clusters=[cluster(130.0, 19.7, 187.0, v=3.7)],
+            galaxies=[galaxy(10.7, 41.3, 7.7e5)],
+            groups=[group(200.0, 30.0, 1.0e8)],
+            nebulae=[nebula(83.8, -5.4, None)],
+        )
+        deep = [*built.clusters, *built.galaxies, *built.groups, *built.nebulae]
+        cultures = write_cultures(tmp_path / "cultures", built.ids, deep_sky=deep)
+        out = tmp_path / "out"
+        export_extrasolar(built.root, out, workers=1, cultures_dir=cultures)
+        members = ExportReader(out / "v1" / "x").culture("skycultures/test.json.gz")
+        by_id = {m["id"]: m for m in members["members"] if "id" in m}
+        cluster_, galaxy_, group_, nebula_ = (by_id[i] for i in deep)
+        np.testing.assert_allclose(
+            cluster_["position"], skycultures._cartesian(130.0, 19.7, 187.0)
+        )
+        assert "stand_in" not in cluster_
+        for member, (ra, dec, pc) in (
+            (galaxy_, (10.7, 41.3, 7.7e5)),
+            (group_, (200.0, 30.0, 1.0e8)),
+        ):
+            np.testing.assert_allclose(
+                member["position"], skycultures._cartesian(ra, dec, pc)
+            )
+            assert member["stand_in"] == skycultures.ADOPTED
+        assert nebula_["stand_in"] == skycultures.CULTURE_STARS
 
 
 PLACE = {"ra": 90.0, "dec": 0.0, "distance": 500.0, "source": "hecate"}

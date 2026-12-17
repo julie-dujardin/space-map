@@ -28,7 +28,7 @@ from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.tables import EXTENDED_TABLE, REDSHIFT_TABLE
 from space_map_data.skycultures.deep_sky import Place
 from space_map_data.skycultures.licences import NON_COMMERCIAL, OPEN
-from space_map_data.skycultures.resolve import nebula_ids
+from space_map_data.skycultures.resolve import deep_sky_ids
 from tests.extrasolar.export_registry import (
     galaxy,
     nebula,
@@ -658,7 +658,7 @@ class TestLinks:
             "Unknown": Place(7.0, 8.0),
         }
         with Registry(built.root).reader() as registry:
-            found = nebula_ids(registry, places)
+            found = deep_sky_ids(registry, places)
         assert found == {"M 76": built.nebulae[0], "LMC nebula": built.nebulae[2]}
 
     def test_a_nebula_of_mw_has_a_figure_position(self, built):
@@ -669,7 +669,8 @@ class TestLinks:
             )
         assert set(found) == {built.nebulae[0]}
         assert np.linalg.norm(found[built.nebulae[0]]) == pytest.approx(1000.0)
-        # One with no distance and the LMC's, drawn in gx, have a stand-in place.
+        # One with no distance and the LMC's, drawn in gx, stand in; the LMC's
+        # at its adopted distance, its host's.
         assert places == {
             built.nebulae[1]: {
                 "ra": 40.0,
@@ -680,8 +681,8 @@ class TestLinks:
             built.nebulae[2]: {
                 "ra": 81.0,
                 "dec": -69.7,
-                "distance": None,
-                "source": None,
+                "distance": LMC_DISTANCE,
+                "source": "adopted",
             },
         }
 

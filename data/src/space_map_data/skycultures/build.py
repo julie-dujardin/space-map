@@ -45,7 +45,7 @@ from space_map_data.skycultures.resolve import (
     Lookup,
     Matcher,
     SimbadCrosswalk,
-    nebula_ids,
+    deep_sky_ids,
     registry_ids,
     wanted,
 )
@@ -208,13 +208,13 @@ def ingest(
                 f"registry ingest {registry.last_ingest} ran during the match of"
                 f" ingest {registry_ingest}: match again"
             )
-        lookup.nebulae = nebula_ids(registry, lookup.places)
+        lookup.deep_sky = deep_sky_ids(registry, lookup.places)
     logger.info(
-        "catalogues place %d of %d deep-sky designations; %d are nebulae of the"
+        "catalogues place %d of %d deep-sky designations; %d are objects of the"
         " registry",
         len(lookup.places),
         len(designations),
-        len(lookup.nebulae),
+        len(lookup.deep_sky),
     )
     logger.info(
         "registry ingest %d: IDs for %d of %d HIP, %d of %d Gaia DR3 and %d of %d"

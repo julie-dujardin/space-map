@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
+from space_map_data.extrasolar.ids import FIRST_TABLE
 from space_map_data.extrasolar.registry import Registry
+from space_map_data.extrasolar.tables import (
+    EXTENDED_TABLE,
+    GALAXY_GROUP_TABLE,
+    POPULATION_TABLE,
+    REDSHIFT_TABLE,
+)
 from space_map_data.skycultures.deep_sky import Place
 from space_map_data.skycultures.refs import (
     Kind,
@@ -23,16 +30,18 @@ from space_map_data.skycultures.resolve import (
     NO_STAR_NUMBER,
     NOT_IN_REGISTRY,
     NOT_IN_SIMBAD,
+    OPENNGC,
     SOLAR_SYSTEM,
     UNKNOWN,
+    VIA_DEEP_SKY,
     VIA_GAIA,
     VIA_HD,
     VIA_HIP,
-    VIA_NEBULA,
     VIA_PARENT,
     Lookup,
     Matcher,
     SimbadCrosswalk,
+    deep_sky_ids,
     registry_ids,
     wanted,
 )
@@ -194,9 +203,9 @@ class TestResolve:
             },
         )
 
-    def test_a_deep_sky_object_takes_the_id_of_its_nebula(self, lookup):
-        lookup.nebulae = {"M44": 5, "Cl Melotte   22": 6, "coalsack nebula": 7}
-        matched = (MATCHED, {"via": VIA_NEBULA})
+    def test_a_deep_sky_object_takes_the_id_of_its_object(self, lookup):
+        lookup.deep_sky = {"M44": 5, "Cl Melotte   22": 6, "coalsack nebula": 7}
+        matched = (MATCHED, {"via": VIA_DEEP_SKY})
         assert lookup.resolve(stellarium_point("DSO:M44")) == (5, *matched)
         assert lookup.resolve(bucur_ref("M  45")) == (6, *matched)
         assert lookup.resolve(stellarium_name("coalsack nebula")) == (7, *matched)
@@ -254,6 +263,50 @@ class TestRegistryIds:
             }
             assert registry_ids(registry, GAIA, {"71"}) == {"71": minted[0]}
             assert registry_ids(registry, GAIA, set()) == {}
+
+    def test_deep_sky_objects_of_each_deep_sky_table(self, tmp_path):
+        tables = [
+            EXTENDED_TABLE,
+            POPULATION_TABLE,
+            REDSHIFT_TABLE,
+            GALAXY_GROUP_TABLE,
+            FIRST_TABLE,
+        ]
+        minted = write_registry(
+            tmp_path,
+            [(10.0 * n, 20.0, [("simbad", "oid", str(n))]) for n in range(5)],
+            tables,
+        )
+        places = {f"D{n}": Place(10.0 * n, 20.0, oid=n) for n in range(6)}
+        places["no oid"] = Place(0.0, 0.0)
+        registry = Registry(tmp_path)
+        with registry.reader():
+            found = deep_sky_ids(registry, places)
+        # Point source is table 1: a planetary nebula's oid can sit on its
+        # central star.
+        assert found == {f"D{n}": minted[n] for n in range(4)}
+
+    def test_an_ngc_number_reaches_the_nebula_that_holds_it(self, tmp_path):
+        release = OPENNGC[1]
+        nebula, cluster = write_registry(
+            tmp_path,
+            [
+                (314.7, 44.3, [("openngc", release, "NGC 7000")]),
+                (283.8, -24.4, [("simbad", "oid", "7")]),
+            ],
+            [EXTENDED_TABLE, POPULATION_TABLE],
+        )
+        places = {
+            # SIMBAD files the number on an object that no row links.
+            "NGC7000": Place(314.7, 44.3, oid=99),
+            # A SIMBAD link goes first.
+            "NGC 6523": Place(283.8, -24.4, oid=7),
+            "IC405": Place(79.1, 34.3),
+        }
+        registry = Registry(tmp_path)
+        with registry.reader():
+            found = deep_sky_ids(registry, places)
+        assert found == {"NGC7000": nebula, "NGC 6523": cluster}
 
     def test_ref_text_is_kept_for_unresolved(self, lookup):
         matcher = Matcher(lookup)

@@ -20,7 +20,7 @@ export interface ChartStar {
 	given?: string;
 }
 
-/** A member that is no star of the catalogue: a cluster, a nebula, a galaxy. */
+/** A member with no object in the registry: a deep-sky object or a point of the sky. */
 export interface ChartStandIn {
 	direction: Vec3;
 	/** As the member list of the page names it. */

@@ -3,18 +3,20 @@
 The input is the matched cultures that `space-map-ingest` writes at the end of
 the extrasolar target, or with `--targets skycultures`. A culture
 file holds its figures, the members that the figures and the star names point
-to, and the star names. A member is a star or a nebula with its ID and its
-position in the frame of the render tree, or an object with no ID, kept with
-its reference so that no line is cut. The position comes from
-`render.render_rows` and `nebulae.tree_rows`, run over the whole region as
+to, and the star names. A member is a star or a deep-sky object with its ID
+and its position in the frame of the render tree, or an object with no ID,
+kept with its reference so that no line is cut. The position of a star, a
+star cluster or a nebula comes from `render.render_rows`,
+`render.cluster_rows` and `nebulae.tree_rows`, run over the whole region as
 the tree builds run them, so a line ends on the rendered point. A star that
 the tree does not draw keeps its ID and has no position.
 
-A member with no ID that has a direction, a deep-sky object or a point of the
-sky, has a stand-in position until the registry holds its object, and so does
-a nebula that `mw/nebula` does not draw (no distance, or drawn in
-`gx/nebula`), in its direction, so that no line is cut. `stand_in` names the
-source of its distance.
+A deep-sky object that `mw` does not draw (a galaxy, a group of galaxies, an
+object of another galaxy, one with no distance) has a stand-in position in its
+direction, so that no line is cut: at its adopted distance, else at the median
+distance of the culture's stars. So does a member with no ID that has a
+direction, a deep-sky object that the registry does not hold or a point of the
+sky. `stand_in` names the source of its distance.
 
 All files share one directory. A Bucur culture that has the key of a
 Stellarium culture, or that is a copy of one under another key, is left out,
@@ -43,6 +45,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import numpy as np
+import pyarrow as pa
 
 from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
 from space_map_data.constants.stars.constellations import (
@@ -78,7 +81,12 @@ from space_map_data.export.wikidata import WikidataEntityCache, entity_label
 from space_map_data.extrasolar.ids import cell_of, table_of
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import region_of
-from space_map_data.extrasolar.tables import EXTENDED, POINT_SOURCE
+from space_map_data.extrasolar.tables import (
+    EXTENDED,
+    GALAXY_GROUP,
+    POINT_SOURCE,
+    REDSHIFT,
+)
 from space_map_data.skycultures import translations
 from space_map_data.skycultures.build import COMMON_NAMES, INDEX_FILE
 from space_map_data.skycultures.licences import (
@@ -106,6 +114,11 @@ UNTRANSLATED_FLAGS = frozenset({NO_DERIVATIVES, NO_LICENCE, TK_LABELS})
 # one distance, among the culture's stars: each figure of sky points keeps its
 # shape from near the Sun, and no point spikes out of it from afar.
 CULTURE_STARS = "culture-stars"
+# The `stand_in` of a deep-sky object of the registry that `mw` does not draw:
+# its adopted distance.
+ADOPTED = "adopted"
+# What `positions` reads of a galaxy or a group of galaxies.
+PLACE_COLUMNS = ["id", "ra", "dec", "adopted_distance"]
 # Their constellations are the 88 of the IAU; a figure ID ends in the
 # abbreviation and the source has no field for it. `modern_journey_to_the_west`
 # has those IDs too, but it draws figures of its own over them.
@@ -667,8 +680,8 @@ def positions(
     registry: Registry, ids: Iterable[int], hidden: np.ndarray, home: int | None
 ) -> tuple[dict[int, list[float]], dict[int, dict]]:
     """The render-tree position (pc) of each ID that `mw` or `mw/nebula`
-    draws, a star or a nebula, and the stand-in place of each nebula that
-    neither draws: its direction, with no distance.
+    draws, a star, a star cluster or a nebula, and the stand-in place of each
+    other deep-sky object: its direction and adopted distance, None for none.
 
     Each region is rendered whole, as the tree builds render it, with the
     same `hidden` stars and galaxy of the Sun `home`, so the float64
@@ -681,11 +694,15 @@ def positions(
     for region in np.unique(regions).tolist():
         here = wanted[regions == region]
         stars, _ = render.render_rows(render.region_table(registry, region, hidden))
-        table = population.read(
+        clusters = population.read(registry, region)
+        own = clusters.filter(pa.array(~population.hosted(clusters, home)))
+        drawn_clusters, _ = render.cluster_rows(own)
+        nebula_rows = population.read(
             registry, region, EXTENDED, nebulae.COLUMNS, nebulae.METADATA
         )
-        drawn, _, _ = nebulae.tree_rows(table, home, nebulae.MW_TREE)
-        for rows in (stars, drawn):
+        drawn_nebulae, _, _ = nebulae.tree_rows(nebula_rows, home, nebulae.MW_TREE)
+        drawn = (stars, drawn_clusters, drawn_nebulae)
+        for rows in drawn:
             hit = np.isin(rows["id"], here)
             for id_, x, y, z in zip(
                 rows["id"][hit].tolist(),
@@ -694,14 +711,27 @@ def positions(
                 rows["z"][hit].tolist(),
             ):
                 found[id_] = [x, y, z]
-        held = table["id"].to_numpy()
-        hit = np.isin(held, here) & ~np.isin(held, drawn["id"])
-        for id_, ra, dec in zip(
-            held[hit].tolist(),
-            floats(table, "ra")[hit].tolist(),
-            floats(table, "dec")[hit].tolist(),
-        ):
-            places[id_] = {"ra": ra, "dec": dec, "distance": None, "source": None}
+        drawn_ids = np.concatenate([rows["id"] for rows in drawn])
+        galaxies, groups = (
+            population.read(registry, region, kind, PLACE_COLUMNS, [])
+            for kind in (REDSHIFT, GALAXY_GROUP)
+        )
+        for table in (clusters, nebula_rows, galaxies, groups):
+            held = table["id"].to_numpy()
+            hit = np.isin(held, here) & ~np.isin(held, drawn_ids)
+            for id_, ra, dec, pc in zip(
+                held[hit].tolist(),
+                floats(table, "ra")[hit].tolist(),
+                floats(table, "dec")[hit].tolist(),
+                floats(table, "adopted_distance")[hit].tolist(),
+            ):
+                known = math.isfinite(pc)
+                places[id_] = {
+                    "ra": ra,
+                    "dec": dec,
+                    "distance": pc if known else None,
+                    "source": ADOPTED if known else None,
+                }
     return found, places
 
 
@@ -718,8 +748,8 @@ def place_stand_ins(members: list[dict]) -> None:
     """Give each member with a direction and no position its stand-in
     position.
 
-    Its distance is that of its catalogue, else the median of the culture's
-    stars, which no nebula moves. A culture with no star cannot give that, so
+    Its distance is that of its object or catalogue, else the median of the
+    culture's stars, which no deep-sky object moves. A culture with no star cannot give that, so
     such a member has no position.
     """
     stars = [
@@ -919,10 +949,10 @@ def build(
     translated = translated_cultures(records, translations.load(translations.CULTURES))
     laid_out = [layout(record, naming) for record in (*records, common)]
     ids = {id_ for _, members in laid_out for id_ in members.ids()}
-    logger.info("sky cultures: positions of %d stars and nebulae", len(ids))
+    logger.info("sky cultures: positions of %d stars and deep-sky objects", len(ids))
     found, places = positions(registry, ids, hidden, home)
     logger.info(
-        "sky cultures: %d of %d stars and nebulae are in the render tree",
+        "sky cultures: %d of %d stars and deep-sky objects are in the render tree",
         len(found),
         len(ids),
     )

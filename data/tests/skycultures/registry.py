@@ -21,15 +21,19 @@ from space_map_data.utils.files import write_parquet
 
 
 def write_registry(
-    root: Path, stars: list[tuple[float, float, list[tuple[str, str, str]]]]
+    root: Path,
+    stars: list[tuple[float, float, list[tuple[str, str, str]]]],
+    tables: list[int] | None = None,
 ) -> list[int]:
-    """One ingest that minted a live ID for each (ra, dec, claims) star."""
-    serials: dict[int, int] = defaultdict(int)
+    """One ingest that minted a live ID for each (ra, dec, claims) object, in
+    its table of `tables`, else Point source."""
+    serials: dict[tuple[int, int], int] = defaultdict(int)
     minted, xids = [], []
-    for ra, dec, claims in stars:
+    for n, (ra, dec, claims) in enumerate(stars):
+        table = tables[n] if tables else 1
         cell = int(sky.cells(np.array([ra]), np.array([dec]))[0])
-        id_ = ids.encode(serials[cell], 1, cell)
-        serials[cell] += 1
+        id_ = ids.encode(serials[cell, table], table, cell)
+        serials[cell, table] += 1
         minted.append(id_)
         xids += [
             (catalogue, release, value, id_) for catalogue, release, value in claims
