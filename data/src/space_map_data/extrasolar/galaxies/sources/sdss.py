@@ -27,6 +27,11 @@ spectrum (0.0022), where the primary spectrum is a galaxy at 0.2867. A row
 that the star rule keeps has no redshift by then. A galaxy or other spectrum
 whose Z_ERR is negative (a failed fit) or not smaller than its Z is no
 evidence either way: some DR17 fits at z 0.01-0.9 give an error of 3 to 100.
+A spectrum that does not disprove the row's redshift (`DISPROOF`) still
+joins the row's galaxy but leaves it its redshift: a fit at S/N 1 gives
+VCC 0461 0.56 ± 0.51 against NED's 0.0047 ± 0.0004, 1.3σ apart. The
+catalogue's own error cannot decide: VPC 0555's 0.0034 ± 0.00001 is as
+tight as DR17's 0.0892 ± 0.00002.
 
 Licence: public domain.
 """
@@ -87,6 +92,11 @@ SPECTROSCOPIC = "SPEC"
 # arcsec. NED-LVS rows whose redshift gives way sit 0.1-0.4″ from DR17's
 # spectrum (Saulder et al. 2016's galaxies). A fibre is 2-3″ across.
 SUPERSEDE_RADIUS = 1.0
+# A spectrum disproves a redshift that is more than this many of its errors
+# from its own. DR17 fits with errors of thousands of km/s sit 1-5 of them
+# off bright catalogue galaxies (MCG +09-15-009 at 3.1); the real give-ways
+# are 23 or more.
+DISPROOF = 10.0
 
 
 class Spectra(NamedTuple):
@@ -135,11 +145,12 @@ def _chord(arcsec: float) -> float:
 @dataclass(frozen=True)
 class Dr17:
     """The spectra of DR17 that a catalogue's redshifts meet: the galaxy
-    spectra of the pass with their SPECOBJIDs, the other spectra with a
-    redshift, and the spectra of stars with no warning."""
+    spectra of the pass with their SPECOBJIDs and Z_ERRs, the other spectra
+    with a redshift, and the spectra of stars with no warning."""
 
     galaxies: Spectra = field(default_factory=no_spectra)
     specobjids: np.ndarray = field(default_factory=lambda: np.zeros(0, np.uint64))
+    errors: np.ndarray = field(default_factory=lambda: np.zeros(0))
     others: Spectra = field(default_factory=no_spectra)
     stars: Spectra = field(default_factory=no_spectra)
 
@@ -157,6 +168,16 @@ class Dr17:
         Redshift and matches at the spectrum's. It claims the spectrum's
         SPECOBJID, so the SDSS row and the twin that it made before join its
         galaxy.
+
+        A spectrum that does not disprove the row's redshift (within DISPROOF
+        of its error) is claimed the same way, but the row keeps its
+        redshift, which Redshift takes before the SDSS row's. Such a row
+        holds its own redshift, so it can host a spectrum (below), and pairs
+        with no twin at the spectrum's. Another row within SUPERSEDE_RADIUS
+        that has the spectrum's redshift backs it: the row then gives way.
+        A DESI spectrum at the claimed spectrum's redshift would stay apart
+        from it: none lies within 3″ of the eight such spectra of DR17, and
+        the two DESI spectra there have the row's redshift.
 
         A redshift is SDSS's when `cited` marks it, or when one of `others`
         or of `known` within SUPERSEDE_RADIUS has it. A row keeps its own
@@ -227,13 +248,17 @@ class Dr17:
         if limit is None:
             limit = floats(table, "match_z_limit")
         limited = self.galaxies.z[spectrum[at]] > limit[at]
-        held = np.zeros(at.size, bool)
-        if partner is None:
-            held = Spectra(ra, dec, z).agree(
-                ra[at], dec[at], self.galaxies.z[spectrum[at]], SUPERSEDE_RADIUS
-            )
+        spectrum_z = self.galaxies.z[spectrum[at]]
+        backed = Spectra(ra, dec, z).agree(
+            ra[at], dec[at], spectrum_z, SUPERSEDE_RADIUS
+        )
+        held = backed if partner is None else np.zeros(at.size, bool)
+        vague = ~backed & (
+            C * np.abs(z[at] - spectrum_z) / (1 + (z[at] + spectrum_z) / 2)
+            <= DISPROOF * C * self.errors[spectrum[at]] / (1 + spectrum_z)
+        )
         unable = np.zeros(table.num_rows, bool)
-        unable[at[~confirmed & ~limited & ~held]] = True
+        unable[at[~confirmed & ~limited & ~held & ~vague]] = True
         if partner is not None:
             unable |= partner >= 0
         hosted = _hosted(
@@ -257,10 +282,19 @@ class Dr17:
             int((held & ~limited & ~confirmed).sum()),
             int((hosted & ~held & ~limited & ~confirmed).sum()),
         )
-        at = at[~confirmed & ~limited & ~held & ~hosted]
+        gives = ~confirmed & ~limited & ~held & ~hosted
+        at, vague = at[gives], vague[gives]
+        logger.info(
+            "%s: %d of them keep their own redshift, as the spectrum is within"
+            " %g of its errors of it",
+            NAME,
+            int(vague.sum()),
+            DISPROOF,
+        )
         if not at.size:
             return table
-        given = pa.array(np.isin(np.arange(table.num_rows), at))
+        taken = at[~vague]
+        given = pa.array(np.isin(np.arange(table.num_rows), taken))
         for name in rows.REDSHIFT_COLUMNS[1:]:
             column = table[name].combine_chunks()
             table = table.set_column(
@@ -269,7 +303,7 @@ class Dr17:
                 pc.if_else(given, pa.nulls(len(column), column.type), column),
             )
         new_z = z.copy()
-        new_z[at] = self.galaxies.z[spectrum[at]]
+        new_z[taken] = self.galaxies.z[spectrum[taken]]
         table = table.set_column(
             table.schema.get_field_index("match_z"),
             "match_z",
@@ -476,6 +510,7 @@ class Sdss:
                     found[f"other_{key}"].append(values[other])
                 found["rank"].append(table.read(LAYOUT.rank, at)[galaxy].astype(float))
                 found["sound"].append(sound[galaxy])
+                found["error"].append(error[galaxy].astype(float))
                 found["specobjid"].append(
                     specobjids(table.read("SPECOBJID", at)[galaxy])
                 )
@@ -490,7 +525,11 @@ class Sdss:
             }
             galaxies = Spectra(*(values[kept] for values in spectra["galaxy"]))
             self._dr17 = Dr17(
-                galaxies, c["specobjid"][kept], spectra["other"], spectra["star"]
+                galaxies,
+                c["specobjid"][kept],
+                c["error"][kept],
+                spectra["other"],
+                spectra["star"],
             )
             logger.info(
                 "%s: %d galaxy spectra of the pass, %d other spectra with a"

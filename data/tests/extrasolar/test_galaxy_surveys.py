@@ -37,6 +37,7 @@ from space_map_data.extrasolar.tables import (
     NED_LVS,
     REDSHIFT,
     REDSHIFT_TABLE,
+    SDSS_DR17,
     merge_by_source_order,
     merge_rank,
 )
@@ -646,6 +647,7 @@ class TestRedshiftBound:
                 np.array([on[0]]), np.array([on[1]]), np.array([0.3])
             ),
             specobjids=np.array([7 << 24], np.uint64),
+            errors=np.array([2e-5]),
         )
         cited = sdss.Spectra(np.array([RA]), np.array([DEC]), np.array([velocity / C]))
 
@@ -798,6 +800,52 @@ class TestDr17:
         vpc = min(found.to_pylist(), key=lambda row: row["match_ra"])
         assert [vpc["z"], vpc["match_z"]] == pytest.approx([self.OLD_Z] * 2)
         assert not vpc["claims"]
+
+    @pytest.mark.parametrize(("error", "keeps"), [(0.51077, True), (0.0025, False)])
+    def test_a_vague_spectrum_joins_but_leaves_the_redshift(
+        self, tmp_path, root, backup, error, keeps
+    ):
+        """VCC 0461: NED cites 0.004659 ± 0.00037 from SDSS, where DR17's fit
+        at S/N 1 gives 0.56082 ± 0.51077, 1.3σ away: it does not disprove
+        NED's. An error of 480 km/s does, however large."""
+        on = offset(RA, DEC, 0.1, 30.0)
+        ned = test_galaxy_ned_lvs.write_fits(
+            tmp_path / "NEDLVS.fits",
+            [
+                {
+                    "objname": "VCC 0461",
+                    "ra": RA,
+                    "dec": DEC,
+                    "z": 0.004659,
+                    "z_unc": 0.00037,
+                    "z_refcode": "2006SDSS4.C...0000:",
+                }
+            ],
+        )
+        spectra = sdss_file(
+            tmp_path / "specObj.fits",
+            [{"PLUG_RA": on[0], "PLUG_DEC": on[1], "Z": 0.56082, "Z_ERR": error}],
+        )
+        sdss_reader = Sdss(spectra, scratch=tmp_path)
+        ned_reader = NedLvs(path=ned, dr17=sdss_reader.dr17)
+        with IngestRun.start(root, backup) as run:
+            (table,) = list(ned_reader.batches(fake_idents()))
+            run.add(ned_reader.source, [table])
+            run.add(sdss_reader.source, sdss_reader.batches(fake_idents()))
+            run.commit()
+        galaxy = id_of(root, ned_reader.source, "VCC 0461")
+        assert galaxy != 0 and id_of(root, sdss_reader.source, 5000 << 24) == galaxy
+        (row,) = table.to_pylist()
+        assert (row["z"] is not None) == keeps
+        assert row["match_z"] == pytest.approx(0.004659 if keeps else 0.56082)
+        if keeps:
+            (merged,) = merged_redshifts(
+                [
+                    {"id": 1, "source": SDSS_DR17, "z": 0.56082, "z_error": error},
+                    {"id": 1, "source": NED_LVS, "z": 0.004659, "z_error": 0.00037},
+                ]
+            )
+            assert merged["z"] == pytest.approx(0.004659)
 
     def test_the_twin_joins_and_the_older_id_stays(self, tmp_path, root, backup):
         ned, spectra = self.files(tmp_path)
@@ -1030,14 +1078,19 @@ class TestDr17:
             survivor
         )
 
-    @pytest.mark.parametrize(("apart", "twins"), [(0.5, True), (3.0, False)])
+    @pytest.mark.parametrize(
+        ("apart", "error", "twins"),
+        [(0.5, 2e-5, True), (0.5, 0.04, True), (3.0, 2e-5, False)],
+    )
     def test_rows_of_two_simbad_objects_at_the_spectrum_are_twins(
-        self, tmp_path, apart, twins
+        self, tmp_path, apart, error, twins
     ):
         """2MASX J17034782+3443396: NED puts it 0.1″ from SDSS
         J170349.10+344353.1, at the SDSS z of another galaxy; the spectrum
         there has the other row's z. SIMBAD links each to its own object, yet
-        within 1″ the spectrum is the other row's galaxy."""
+        within 1″ the spectrum is the other row's galaxy, also when the
+        spectrum alone would not disprove the row's redshift: the other row
+        backs it."""
         other = offset(RA, DEC, apart, 90.0)
         on = offset(RA, DEC, 0.1, 30.0)
         path = test_galaxy_ned_lvs.write_fits(
@@ -1062,7 +1115,14 @@ class TestDr17:
         spectra = Sdss(
             sdss_file(
                 tmp_path / "specObj.fits",
-                [{"PLUG_RA": on[0], "PLUG_DEC": on[1], "Z": self.DR17_Z}],
+                [
+                    {
+                        "PLUG_RA": on[0],
+                        "PLUG_DEC": on[1],
+                        "Z": self.DR17_Z,
+                        "Z_ERR": error,
+                    }
+                ],
             ),
             scratch=tmp_path,
         )
@@ -1090,6 +1150,7 @@ class TestDr17:
         )
         if twins:
             assert listed == {"SDSS J1": ["SDSS J2"]}
+            assert found["match_z"][0].as_py() == pytest.approx(self.DR17_Z)
         else:
             assert listed == {"SDSS J1": None, "SDSS J2": None}
 
@@ -1113,6 +1174,7 @@ class TestDr17:
                 np.array([on[0]]), np.array([on[1]]), np.array([self.DR17_Z])
             ),
             specobjids=np.array([7 << 24], np.uint64),
+            errors=np.array([2e-5]),
         )
         cited = sdss.Spectra(np.array([RA]), np.array([DEC]), np.array([self.OLD_Z]))
         reader = Hecate(tmp_path, dr17=lambda: dr17, cited=lambda: cited)
@@ -1171,40 +1233,51 @@ class TestDr17:
             assert row["z"] is None and claimed
 
     @pytest.mark.parametrize(
-        ("host_gives_way", "partner", "keeps"),
-        [(False, None, True), (True, None, False), (False, [1, -1], False)],
+        ("host_gives_way", "host_error", "backed", "partner", "keeps"),
+        [
+            (False, 2e-5, False, None, True),
+            (True, 2e-5, False, None, False),
+            (True, 0.012, False, None, True),
+            (True, 0.012, True, [-1, -1, -1], False),
+            (False, 2e-5, False, [1, -1, -1], False),
+        ],
     )
     def test_a_host_that_loses_its_redshift_or_its_row_holds_no_knot(
-        self, host_gives_way, partner, keeps
+        self, host_gives_way, host_error, backed, partner, keeps
     ):
         """UGC 10063 holds the knot's spectrum at both redshifts, unless its
         own SDSS redshift gives way to a spectrum on its centre, or it is left
-        out as the knot's twin."""
+        out as the knot's twin. A spectrum on its centre that does not
+        disprove its redshift leaves it that redshift, so it holds the knot,
+        unless a second row there has the spectrum's redshift."""
         knot = offset(RA, DEC, 5.6, 300.0)
+        second = offset(RA, DEC, 0.5, 90.0)
+        z = [0.02158, 0.02225, 0.0516 if backed else math.nan]
         table = pa.table(
             {
-                "match_ra": [RA, knot[0]],
-                "match_dec": [DEC, knot[1]],
-                "match_z": [0.02158, 0.02225],
-                "match_size": [25.5, math.nan],
-                "match_axis_ratio": [0.36, math.nan],
-                "match_position_angle": [117.0, math.nan],
-                "match_z_limit": [math.nan, math.nan],
-                "z": [0.02158, 0.02225],
-                "claims": pa.array([None, None], pa.list_(CROSS_ID)),
+                "match_ra": [RA, knot[0], second[0]],
+                "match_dec": [DEC, knot[1], second[1]],
+                "match_z": z,
+                "match_size": [25.5, math.nan, math.nan],
+                "match_axis_ratio": [0.36, math.nan, math.nan],
+                "match_position_angle": [117.0, math.nan, math.nan],
+                "match_z_limit": [math.nan] * 3,
+                "z": z,
+                "claims": pa.array([None] * 3, pa.list_(CROSS_ID)),
             }
         )
         for name in ("z_error", "z_frame", "z_technique"):
-            table = table.append_column(name, pa.nulls(2, pa.string()))
+            table = table.append_column(name, pa.nulls(3, pa.string()))
         spectra = [(*knot, 0.02088), *([(RA, DEC, 0.0516)] if host_gives_way else [])]
-        ra, dec, z = (np.array(values) for values in zip(*spectra))
+        ra, dec, spectrum_z = (np.array(values) for values in zip(*spectra))
         dr17 = sdss.Dr17(
-            galaxies=sdss.Spectra(ra, dec, z),
+            galaxies=sdss.Spectra(ra, dec, spectrum_z),
             specobjids=np.arange(1, len(spectra) + 1, dtype=np.uint64),
+            errors=np.array([2e-5, host_error][: len(spectra)]),
         )
         found = dr17.supersede(
             table,
-            np.array([host_gives_way, True]),
+            np.array([host_gives_way, True, False]),
             sdss.no_spectra(),
             None if partner is None else np.array(partner),
         )
