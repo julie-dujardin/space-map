@@ -1,0 +1,31 @@
+# Earth's land heights, in metres above the EGM2008 geoid, from Copernicus DEM
+# GLO-90, a surface model: buildings and forest canopy stand in it. The sea is
+# flat at 0 m, because the colour map draws it: wherever GLO-90 has no tile
+# and wherever an OpenStreetMap water polygon lies. Both files are merged from
+# the 1° tiles by the earth_glo90 downloader.
+bodies:
+- body: naif-399
+  body_name: earth
+  source: https://registry.opendata.aws/copernicus-dem/
+  organisation: ESA
+  license: Copernicus DEM licence, free of charge
+  attribution: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Sea from © OpenStreetMap contributors (ODbL)."
+  description: "Earth topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
+  file: earth-land-heights-1m.tif
+  type: cylindrical_displacement
+- body: naif-399
+  body_name: earth
+  source: https://registry.opendata.aws/copernicus-dem/
+  organisation: ESA
+  license: Copernicus DEM licence, free of charge
+  attribution: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Sea from © OpenStreetMap contributors (ODbL)."
+  description: "Earth topography tile pyramid."
+  file: earth-land-heights.tif
+  type: cylindrical_displacement
+  tiles: only
+  # 76 m, the level that holds GLO-90's 3″ (93 m at the equator).
+  tiles_max_level: 8
+  # The grid's rows are GLO-90's own points, from 90°N, and its columns lie
+  # between them, a column west of 180°W: see land_heights.
+  lat_range: [-89.99958333333333, 90.00041666666667]
+  lon_at_left_deg: -180.00083333333333

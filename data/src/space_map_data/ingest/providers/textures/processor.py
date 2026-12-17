@@ -742,6 +742,8 @@ class TextureProcessor:
                         nodata=spec.get(
                             "height_nodata", height_fields["height_nodata"]
                         ),
+                        # Earth's merged grid is tens of gigabytes compressed.
+                        chunked=tiles.is_compressed(path),
                     )
                     quanta.append(tiles.height_quantum_km(raster))
                     layers.append(tiles.height_layer(raster, placement))

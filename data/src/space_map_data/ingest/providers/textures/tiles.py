@@ -1499,7 +1499,7 @@ def _open_grey(path: Path) -> np.ndarray:
     return np.asarray(_load_whole(path, 1))
 
 
-def _compressed(path: Path) -> bool:
+def is_compressed(path: Path) -> bool:
     """Whether a file is a one-band TIFF that cannot be mapped in place."""
     if path.suffix.lower() not in (".tif", ".tiff"):
         return False
@@ -1517,7 +1517,7 @@ def open_brightness_layer(
     pixels: np.ndarray | Mosaic | ChunkedTiff
     if len(grid) > 1 or len(grid[0]) > 1:
         pixels = Mosaic(grid)
-    elif _compressed(grid[0][0]):
+    elif is_compressed(grid[0][0]):
         # Decoded band by band: whole, a mosaic of this kind is gigabytes.
         pixels = ChunkedTiff(grid[0][0])
     else:
@@ -1681,7 +1681,7 @@ def open_region_layer(
         pixels = open_pds_image(path)
     else:
         # A site mosaic stored in compressed chunks is too large to decode whole.
-        pixels = ChunkedTiff(path) if _compressed(path) else _open_grey(path)
+        pixels = ChunkedTiff(path) if is_compressed(path) else _open_grey(path)
     if fill_zeros:
         pixels = ZeroFill(pixels)
     region = Region(pixels, *_region_bounds(path, shift_m))
@@ -1703,7 +1703,7 @@ def open_polar_region_layer(
         raise ValueError(f"{path.name}: not a polar stereographic GeoTIFF")
     # A site mosaic stored in compressed chunks is too large to decode whole.
     pixels: np.ndarray | ChunkedTiff | ZeroFill = (
-        ChunkedTiff(path) if _compressed(path) else _open_grey(path)
+        ChunkedTiff(path) if is_compressed(path) else _open_grey(path)
     )
     if fill_zeros:
         pixels = ZeroFill(pixels)
@@ -1762,7 +1762,7 @@ def open_height_region_layer(
         raster = open_pds_height_raster(path, unit=unit)
     else:
         # A site DTM stored in compressed chunks is too large to decode whole.
-        raster = open_height_raster(path, unit=unit, chunked=_compressed(path))
+        raster = open_height_raster(path, unit=unit, chunked=is_compressed(path))
     raster, samples, blank = _height_samples(
         raster, path.name, scale, offset, nodata, fill_block
     )
@@ -1785,7 +1785,7 @@ def open_polar_height_region_layer(
     polar = _polar_placement(path)
     if polar is None:
         raise ValueError(f"{path.name}: not a polar stereographic GeoTIFF")
-    raster = open_height_raster(path, unit=unit, chunked=_compressed(path))
+    raster = open_height_raster(path, unit=unit, chunked=is_compressed(path))
     raster, samples, blank = _height_samples(
         raster, path.name, scale, offset, nodata, fill_block
     )
