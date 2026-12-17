@@ -22,8 +22,9 @@ with its spaces (DEM L 263), so that SIMBAD reaches the row. A DEM name
 with no Cloud letter (DEM66 of 2020) takes its host's. No row gives a
 distance: the host's applies (`distances.py`).
 
-2020 supersedes 2008 for the SMC and the Bridge (`clusters/bica.read`), and
-the 2020 pass comes first.
+2020 supersedes 2008 for the SMC and the Bridge, and a superseded 2008 row
+gives its 2020 row the names that 2020 lacks (`clusters/bica.read`). The
+2020 pass comes first.
 
 Licence: none stated. Cite Bica et al. 2008, MNRAS 389, 678 and Bica et al.
 2020, AJ 159, 82.
@@ -46,12 +47,6 @@ from space_map_data.extrasolar.nebulae.match import (
 from space_map_data.extrasolar.nebulae.rows import NebulaCatalogue, Staged
 from space_map_data.extrasolar.tables import BICA_2008_NEBULAE, BICA_2020_NEBULAE
 
-# 2008 reads the tables of the cluster pass too, so that no key repeats one
-# of theirs (`clusters/bica.read`).
-PATHS_2008 = tuple(
-    bica.DIRECTORY / "bica-2008" / name
-    for name in ("table3.dat", "table4.dat", "table5.dat")
-)
 # deg. 2008 gives the RA to 1 s, which is 5″ at the Clouds; 2020 to 0.1 s.
 POSITION_ERROR = 5.0 / 3600
 HENIZE = {"LMC": "LHA 120", "SMC": "LHA 115"}
@@ -74,13 +69,17 @@ def simbad_name(name: str, host: CrossId) -> str:
 class BicaNebulae(NebulaCatalogue):
     """The nebulae of the tables `paths`. With no `host`, a row's host is the
     Cloud whose centre is nearer. A row that shares a name with a row of the
-    2020 table `updated_by` is left out."""
+    2020 table `updated_by` is left out; a row of the 2020 table takes the
+    names of the rows of the 2008 tables `supersedes` (`bica.read`). 2008
+    reads the tables of the cluster pass too, so that no key repeats one of
+    theirs."""
 
     apart: frozenset[str] = frozenset({REMNANT})
-    paths: Sequence[Path] = PATHS_2008
+    paths: Sequence[Path] = bica.PATHS_2008
     layout: bica.Layout = bica.LAYOUT_2008
     host: CrossId | None = None
     updated_by: Path | None = None
+    supersedes: Sequence[Path] = ()
 
     def stage(self) -> Staged:
         entries = bica.read(
@@ -88,6 +87,7 @@ class BicaNebulae(NebulaCatalogue):
             self.layout,
             dict.fromkeys(bica.NEBULAE, NEBULA),
             self.updated_by,
+            self.supersedes,
         )
         hosts = (
             bica.nearer_cloud(entries.ra, entries.dec)
@@ -122,6 +122,7 @@ def bica_2020(matcher: NebulaMatcher) -> BicaNebulae:
         paths=(bica.PATH_2020,),
         layout=bica.LAYOUT_2020,
         host=SMC,
+        supersedes=bica.PATHS_2008,
     )
 
 

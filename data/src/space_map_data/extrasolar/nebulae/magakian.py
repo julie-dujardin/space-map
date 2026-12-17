@@ -1,34 +1,41 @@
 """Magakian's merged catalogue of reflection nebulae, 2003 (J/A+A/399/141).
 
 `table1.tsv` is the VizieR TSV of the 913 rows, keyed by the running number
-(`[M2003] n` in SIMBAD). The J2000 point is to 1 s and 1″. The row gives the
-nebula's numbers in the older lists (vdB, vdBH, DG, RK, Bernes, NGC/IC,
-Neckel's atlas, BRAN, Cederblad, SS), other designations, and the BD/CD/CPD
-and HD numbers of its connected stars. It gives no size and no distance.
+(`[M2003] n` in SIMBAD). The point is J2000, to 1 s and 1″ (the paper's
+Table 1 prints 0.1 s): a bright star's from the BD/CD/CPD cross index, a
+vdBH star's from Rousseau & Périé 1996, else measured on the DSS (§2). The
+row gives the nebula's numbers in the older lists (vdB, vdBH, DG, RK,
+Bernes, NGC/IC, Neckel's atlas, BRAN, Cederblad, SS), other designations of
+the nebula or its stars, and the BD/CD/CPD and HD numbers of its stars; `*`
+is a star too faint for them. It gives no size and no distance.
 
-The class is `C` for a reflection nebula (the ReadMe writes `N`), `CN` for
-a cometary one and `C+E` for a combined spectrum. A row whose class has `E`
-is a nebula of unknown kind, the others are reflection nebulae. A `?` marks
-a doubt, and the row keeps its class. The 13 rows that the class (`gal?`)
+The class (§2) is `C` for a reflection nebula (the ReadMe writes `N`), `CN`
+for a cometary one, `CN?` for a nebulous object in a dark cloud that young
+stars may light, and `C+E` for a combined spectrum. A row whose class has
+`E` is a nebula of unknown kind, the others are reflection nebulae. A `?`
+marks a doubt, and the row keeps its class. The rows that the class (`gal?`)
 or the comment (`galaxy?`) marks as perhaps a galaxy are left out.
 
-A row claims the vdBH or vdB nebula that it names. Its other names are its
-number and its numbers in the other lists, in SIMBAD's spelling; its NGC or
-IC number, where it has one, names it. A row that gives two numbers of one
-list (IC 59 and IC 63, Re 7 and 8) spans two nebulae of that list, and a
-number that two rows give names a larger nebula that holds both, so such a
-number names no row. Two numbers joined by `=` (IC 446 = IC 2167) are one
-nebula. Of the other designations, only those of the lists of small nebulae
-that SIMBAD knows are read (RNO, CG, GM, Parsamian, Reipurth). Sharpless and
-RCW number the H II region about the nebula, and the rest name stars. A
-number marked `?` is left out.
+A row claims the vdBH or vdB nebula that it names. A vdB number with letters
+is Magakian's part of a vdB nebula ("7a" is "in the same nebula with VdB7"):
+it is that nebula only where the row lists vdB's star (64b, not 64a). The
+row's other names are its number and its numbers in the other lists, in
+SIMBAD's spelling; its NGC or IC number, where it has one, names it. A row
+that gives two numbers of one list (IC 59 and IC 63, Re 7 and 8) spans two
+nebulae of that list, and a number that two rows give names a larger nebula
+that holds both, so such a number names no row. Two numbers joined by `=`
+(IC 446 = IC 2167) are one nebula. Of the other designations, only those of
+the lists of small nebulae that SIMBAD knows are read (RNO, CG, GM,
+Parsamian, Reipurth). Sharpless and RCW number the H II region about the
+nebula, and the rest name stars. A number marked `?` is left out.
 
 The connected stars link the nebula to its star (`illuminating_stars`), so
-the star's distance can place it: the first HD number, else a BD, CD or CPD
-number or a star name of the other designations that names a star of
-SIMBAD's well-known stars (`simbad_stars`, the ingest's SIMBAD rows) near the
-row, else the next HD number. The local SIMBAD tables of the galaxy ingest
-hold no ordinary stars, and the star list only the stars that are well known.
+the star's distance can place it. The paper ranks no star of a row; the
+order taken is the first HD number, else a BD, CD or CPD number or a star
+name of the other designations that names a star of SIMBAD's well-known
+stars (`simbad_stars`, the ingest's SIMBAD rows) near the row, else the next
+HD number. The local SIMBAD tables of the galaxy ingest hold no ordinary
+stars, and the star list only the stars that are well known.
 
 Licence: none stated. Cite Magakian 2003, A&A 399, 141.
 """
@@ -38,6 +45,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +66,7 @@ from space_map_data.extrasolar.galaxies.idents import (
 from space_map_data.extrasolar.galaxies.tree import parent_links
 from space_map_data.extrasolar.nebulae import rows, van_den_bergh
 from space_map_data.extrasolar.nebulae.match import NEBULA, REFLECTION, CrossId
-from space_map_data.extrasolar.nebulae.rows import NebulaCatalogue, Staged
+from space_map_data.extrasolar.nebulae.rows import NebulaCatalogue, Staged, field_of
 from space_map_data.extrasolar.sources.simbad import GREEK
 from space_map_data.extrasolar.tables import MAGAKIAN
 
@@ -108,14 +116,16 @@ _OTHER = (
 _REGION = re.compile(r"^(Sh|RCW)\d")
 # A DM number: "57o9" is BD+57 9, "CPD-41o2431" CPD-41 2431.
 _DM = re.compile(r"^(CPD)?([+-]?)(\d+)o(\d+)")
+_VARIABLE = re.compile(r"[A-Z]{1,2} ([A-Z][a-z]{2})")
 _BAYER = {name.casefold(): letter for letter, name in GREEK.items()}
 
 
 def listed(text: str | None) -> list[list[str]]:
     """The items of a list field, each with its aliases ("IC446=IC2167" is
     one item). An item of letters alone takes the number before it ("4a,b"
-    is 4a and 4b), and a bare number the list before it ("Re7,8" is Re7 and
-    Re8, "GM1-7,20" GM1-7 and GM1-20)."""
+    is 4a and 4b), a bare number the list before it ("Re7,8" is Re7 and Re8,
+    "GM1-7,20" GM1-7 and GM1-20), and a variable star's letters the
+    constellation after them ("FM,CW Tau" is FM Tau and CW Tau)."""
     found: list[list[str]] = []
     for item in (text or "").split(","):
         item = item.strip()
@@ -127,6 +137,10 @@ def listed(text: str | None) -> list[list[str]]:
                 item = re.sub(r"\d+[A-Za-z]?$", "", before) + item
         if item:
             found.append([alias.strip() for alias in item.split("=")])
+    for before, after in pairwise(found):
+        star = _VARIABLE.fullmatch(after[0])
+        if star and re.fullmatch(r"[A-Z]{1,2}", before[-1]):
+            before[-1] += f" {star[1]}"
     return found
 
 
@@ -168,14 +182,14 @@ def _other(pattern: re.Pattern[str], form: str) -> Callable[[str], list[str]]:
     return read
 
 
-def names_of(row: dict[str, str | None]) -> list[str]:
+def names_of(row: dict[str, str | None], vdb: str | None) -> list[str]:
     """The row's own name, then its number in each list that it gives one
-    nebula of, in SIMBAD's spelling."""
+    nebula of, in SIMBAD's spelling. `vdb` is the vdB nebula that the row is
+    (`_vdb_of`)."""
     other = listed(row["other"])
-    vdb = re.match(r"\d+", row["vdb"] or "")
     lists = [
         _nebulae(listed(row["ngc"]), _ngc),
-        [[f"vdB {vdb[0]}"]] if vdb else [],
+        [[f"vdB {vdb}"]] if vdb else [],
         _nebulae(
             listed(row["vdbh"]), lambda i: [f"vdBH {i}"] if _VDBH.match(i) else []
         ),
@@ -195,16 +209,57 @@ def names_of(row: dict[str, str | None]) -> list[str]:
     ]
 
 
-def claim_of(row: dict[str, str | None]) -> CrossId | None:
-    """The vdBH nebula that the row names alone, else its vdB nebula."""
+def claim_of(row: dict[str, str | None], vdb: str | None) -> CrossId | None:
+    """The vdBH nebula that the row names alone, else the vdB nebula `vdb`."""
     items = listed(row["vdbh"])
     if len(items) == 1 and len(items[0]) == 1 and _VDBH.match(items[0][0]):
         source = van_den_bergh.HERBST_SOURCE
         return (source.catalogue, source.release, items[0][0])
-    if vdb := re.match(r"\d+", row["vdb"] or ""):
+    if vdb:
         source = van_den_bergh.SOURCE
-        return (source.catalogue, source.release, vdb[0])
+        return (source.catalogue, source.release, vdb)
     return None
+
+
+def _hd(row: dict[str, str | None]) -> list[str]:
+    """The row's HD numbers, the first of a pair ("144667-8"); a number
+    marked `?` is left out."""
+    return [
+        str(int(number[0]))
+        for (item, *_) in listed(row["hd"])
+        if "?" not in item and (number := re.match(r"\d+", item))
+    ]
+
+
+def _vdb_stars(path: Path = van_den_bergh.PATH) -> dict[str, set[str]]:
+    """The HD and DM names of each vdB nebula's star, in SIMBAD's spelling."""
+    found = {}
+    for line in rows.read_lines(path):
+        # "BD+57   22", "CD-2611359", "CP-27 1408".
+        dm = field_of(line, 6, 15)
+        hd = field_of(line, 17, 22)
+        found[field_of(line, 2, 4)] = {
+            *([f"HD {int(hd)}"] if hd.isdigit() else []),
+            *(
+                [f"{'CPD' if dm[:2] == 'CP' else dm[:2]}{dm[2:5]} {int(dm[5:])}"]
+                if dm
+                else []
+            ),
+        }
+    return found
+
+
+def _vdb_of(row: dict[str, str | None], stars: dict[str, set[str]]) -> str | None:
+    """The vdB nebula that the row is: its vdB number, or the number of a
+    part of it ("7a") whose row lists vdB's star (`_vdb_stars`)."""
+    found = re.match(r"(\d+)(.*)", row["vdb"] or "")
+    if not found:
+        return None
+    given = {
+        *(n for (item, *_) in listed(row["dm"]) for (n,) in _durchmusterung(item)),
+        *(f"HD {n}" for n in _hd(row)),
+    }
+    return found[1] if not found[2] or given & stars.get(found[1], set()) else None
 
 
 def _degrees(text: str, scale: float) -> float:
@@ -215,8 +270,9 @@ def _degrees(text: str, scale: float) -> float:
 
 def _galaxy(row: dict[str, str | None]) -> bool:
     """Whether the row marks the nebula as perhaps a galaxy."""
-    return "gal?" in (row["class"] or "") or (row["comments"] or "").startswith(
-        "galaxy?"
+    return (
+        "gal?" in (row["class"] or "")
+        or "galaxy?" in (row["comments"] or "").casefold()
     )
 
 
@@ -233,13 +289,16 @@ class Magakian(NebulaCatalogue):
 
     source: Source = SOURCE
     path: Path = PATH
+    vdb: Path = van_den_bergh.PATH
 
     def stage(self) -> Staged:
         table, galaxies = read(self.path)
         logger.info(
             "%s: %d rows that may be galaxies are left out", self.source.name, galaxies
         )
-        names = [names_of(r) for r in table]
+        stars = _vdb_stars(self.vdb)
+        vdb = [_vdb_of(r, stars) for r in table]
+        names = [names_of(r, v) for r, v in zip(table, vdb)]
         rows_of = Counter(n for found in names for n in set(found[1:]))
         kept = [[n for n in found[1:] if rows_of[n] == 1] for found in names]
         given = rows.staged(
@@ -258,7 +317,7 @@ class Magakian(NebulaCatalogue):
                 for own, others in zip(names, kept)
             ],
         )
-        return given._replace(claims=[claim_of(r) for r in table])
+        return given._replace(claims=[claim_of(r, v) for r, v in zip(table, vdb)])
 
 
 def _durchmusterung(item: str) -> list[list[str]]:
@@ -310,14 +369,7 @@ def illuminating_stars(path: Path = PATH, stars: Idents | None = None) -> pa.Tab
     when not given) that a DM number or star name names within reach of the
     row, then the other HD numbers. The first that the registry holds wins."""
     table, _ = read(path)
-    hd = [
-        [
-            str(int(number[0]))
-            for (item, *_) in listed(r["hd"])
-            if "?" not in item and (number := re.match(r"\d+", item))
-        ]
-        for r in table
-    ]
+    hd = [_hd(r) for r in table]
     asked = [
         (at, names)
         for at, r in enumerate(table)

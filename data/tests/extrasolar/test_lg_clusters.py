@@ -326,7 +326,7 @@ class TestBica:
     def test_2020(self, tmp_path):
         path = tmp_path / "table2.dat"
         write_bica_2020(path)
-        staged = Bica2020(path=path).staged()
+        staged = Bica2020(path=path, supersedes=()).staged()
         rows = staged.rows
         assert column(rows, "catalogue_id") == [
             "NGC330",
@@ -343,6 +343,37 @@ class TestBica:
         assert column(rows, "age_lower")[:3] == pytest.approx([None, None, 1000.0])
         assert column(rows, "metallicity")[0] == pytest.approx(-0.8)
         assert column(rows, "axis_ratio")[0] == pytest.approx(0.5)
+
+    def test_a_superseded_2008_row_gives_2020_the_names_it_lacks(self, tmp_path):
+        path = tmp_path / "table2.dat"
+        write_bica_2020(path)
+        old = [tmp_path / f"table{n}.dat" for n in (3, 4, 5)]
+        tables = (
+            [
+                # Its names reach two 2020 rows: it gives none.
+                bica_2008_line("WG17,BS229,XX1", "02 07 48", "-74 26 31", "C", "1.0"),
+                # BS-229 is 2020's BS229.
+                bica_2008_line("BS-229,YY1", "02 07 48", "-74 26 31", "C", "1.0"),
+                # Two rows give ZZ1 to two 2020 rows: neither takes it.
+                bica_2008_line("NGC330,ZZ1", "00 56 18", "-72 27 47", "C", "1.0"),
+            ],
+            [
+                bica_2008_line("IDK2w,ICA77", "04 21 11", "-73 43 11", "A", "1.0"),
+                bica_2008_line("ICA77,ZZ1", "04 21 11", "-73 43 11", "A", "1.0"),
+            ],
+            [bica_2008_line("SNR1,ICA77", "04 21 11", "-73 43 11", "SNR", "1.0")],
+        )
+        for table, lines in zip(old, tables, strict=True):
+            table.write_text("\n".join(lines) + "\n")
+        staged = Bica2020(path=path, supersedes=old).staged()
+        assert column(staged.rows, "names") == [
+            ["NGC330", "K35", "BUS484"],
+            ["ICA77", "IDK2w"],
+            ["WG17", "BS229", "YY1"],
+            ["WG17"],
+        ]
+        assert column(staged.rows, "catalogue_id")[1] == "ICA77"
+        assert Bica2008(directory=tmp_path, updated_by=path).staged().rows.num_rows == 0
 
 
 class TestBologna:
@@ -438,7 +469,7 @@ class TestHosts:
             BaumgardtLocalGroup(matcher=matcher, path=tmp_path / "lg.txt"),
             LvdbClusters(matcher=matcher, path=tmp_path / "lvdb" / "comb_all.csv"),
             Ucc(matcher=matcher, path=ucc, members_path=members),
-            Bica2020(matcher=matcher, path=tmp_path / "table2.dat"),
+            Bica2020(matcher=matcher, path=tmp_path / "table2.dat", supersedes=()),
             Bica2008(
                 matcher=matcher,
                 directory=tmp_path / "bica-2008",

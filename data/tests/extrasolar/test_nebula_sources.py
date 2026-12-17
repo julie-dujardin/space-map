@@ -373,6 +373,23 @@ class TestReaders:
         )
         rows = LyndsBright(path=lbn).staged().rows
         assert column(rows, "names") == [["LBN 191", "NGC 6960"], ["LBN 1", "Sh 2-17"]]
+        # LBN 913 (IC 423): Galactic of +00 42; a listed row that agrees stays.
+        lbn = write(
+            tmp_path / "lbn.dat",
+            [
+                fixed(
+                    {2: " 913", 7: "203.12", 14: "-16.87", 21: "05 31", 28: "-00 42"}
+                ),
+                fixed(
+                    {2: " 914", 7: "203.43", 14: "-16.75", 21: "05 32", 28: "+00 30"}
+                ),
+            ],
+        )
+        sky = LyndsBright(path=lbn).staged().sky
+        # SIMBAD's IC 423; the B1950 RA is to 1 min.
+        assert sky.ra[0] == pytest.approx(83.34, abs=0.06)
+        assert sky.dec[0] == pytest.approx(-0.63, abs=0.05)
+        assert sky.dec[1] == pytest.approx(0.53, abs=0.02)
         assert column(rows, "brightness_class") == [None, "3"]
         assert column(rows, "class") == [NEBULA, NEBULA]
 
@@ -594,15 +611,32 @@ class TestReaders:
                 line(Seq="4", RAJ2000="05 30 00", DEJ2000="-00 30 00", VdBH="3a",
                      **{"[B77]": "127", "NGC/IC": "IC359a"}, HD="97553?", Class="CN"),
                 line(Seq="5", RAJ2000="00 10 46", DEJ2000="+58 46 11", VdB="1a-d",
-                     DM="*", HD="*", Class="C"),
+                     DM="57o9,18,19,22", HD="470,594,236327,627", Class="C"),
                 line(Seq="6", RAJ2000="05 45 22", DEJ2000="+09 04 12",
                      **{"NGC/IC": "IC446=IC2167"}, Other="FU Ori", Class="C"),
                 line(Seq="7", RAJ2000="01 00 00", DEJ2000="+10 00 00", Class="C?gal?"),
                 line(Seq="8", RAJ2000="02 00 00", DEJ2000="+10 00 00", Class="CN?",
                      Comments="galaxy?"),
+                line(Seq="9", RAJ2000="03 00 00", DEJ2000="+10 00 00", Class="C",
+                     Comments="PN? Galaxy?"),
+                # Parts of vdB 7: the one without vdB's star is not vdB 7.
+                line(Seq="10", RAJ2000="02 48 42", DEJ2000="+69 35 30", VdB="7a",
+                     DM="*", HD="*", Class="C"),
+                line(Seq="11", RAJ2000="02 48 56", DEJ2000="+69 38 06", VdB="7b",
+                     DM="69o179", Class="C"),
+                line(Seq="12", RAJ2000="04 31 39", DEJ2000="+18 13 58",
+                     Other="HL,XZ Tau", Class="CN"),
             ],
         )  # fmt: skip
-        magakian = Magakian(path=path)
+        vdb = write(
+            tmp_path / "vdb.dat",
+            [
+                fixed({2: "  1", 6: "BD+57   22", 17: "   627"}),
+                fixed({2: "  7", 6: "BD+69  179", 17: " 17138"}),
+                fixed({2: "139", 6: "BD+67 1283", 17: "200775"}),
+            ],
+        )
+        magakian = Magakian(path=path, vdb=vdb)
         staged = magakian.staged()
         assert column(staged.rows, "names") == [
             ["IC 2220", "[M2003] 1", "GN 07.55.9"],
@@ -611,6 +645,9 @@ class TestReaders:
             ["IC 359a", "[M2003] 4", "vdBH 3a"],
             ["[M2003] 5", "vdB 1"],
             ["IC 446", "[M2003] 6", "IC 2167"],
+            ["[M2003] 10"],
+            ["[M2003] 11", "vdB 7"],
+            ["[M2003] 12"],
         ]
         assert staged.claims == [
             None,
@@ -619,10 +656,13 @@ class TestReaders:
             ("vdbh", "1975", "3a"),
             ("vdb", "1966", "1"),
             None,
+            None,
+            ("vdb", "1966", "7"),
+            None,
         ]
         assert (
             column(staged.rows, "class")
-            == [REFLECTION] * 2 + [NEBULA] + [REFLECTION] * 3
+            == [REFLECTION] * 2 + [NEBULA] + [REFLECTION] * 6
         )
         assert staged.sky.ra[0] == pytest.approx(119.2125)
         assert staged.sky.dec[3] == pytest.approx(-0.5)
@@ -639,7 +679,11 @@ class TestReaders:
         stars = illuminating_stars(
             path,
             placed_idents(
-                {"CD-31 5500": (77, 121.1542, -31.51), "V* FU Ori": (88, 86.3417, 9.07)}
+                {
+                    "CD-31 5500": (77, 121.1542, -31.51),
+                    "V* FU Ori": (88, 86.3417, 9.07),
+                    "V* HL Tau": (99, 67.9104, 18.2328),
+                }
             ),
         )
         assert [
@@ -649,9 +693,14 @@ class TestReaders:
             ("1", "hd", "65750"),
             ("2", "hd", "200775"),
             ("3", "hd", "470"),
+            ("5", "hd", "470"),
             ("3", "simbad", "77"),
             ("6", "simbad", "88"),
+            ("12", "simbad", "99"),
             ("3", "hd", "594"),
+            ("5", "hd", "594"),
+            ("5", "hd", "236327"),
+            ("5", "hd", "627"),
         ]
 
     def test_dobashi_reads_the_clouds_not_their_clumps(self, tmp_path):
@@ -754,8 +803,8 @@ class TestReaders:
             old[1],
             [
                 bica_2008_line("LH100", "05 38 38", "-69 05 39", "DAN", "16.0"),
-                # 2020 types it as a nebula.
-                bica_2008_line("DEMS1", "00 31 40", "-73 47 42", "AN", "1.00"),
+                # 2020 types it as a nebula, and lacks its second name.
+                bica_2008_line("DEMS1,DEMS1se", "00 31 40", "-73 47 42", "AN", "1.00"),
             ],
         )
         write(
@@ -824,10 +873,12 @@ class TestReaders:
         assert staged.hosts == [LMC, LMC, LMC, SMC]
         clusters = Bica2008(directory=tmp_path / "bica-2008", updated_by=new)
         assert column(clusters.stage().rows, "catalogue_id") == ["N1", "LH100"]
-        staged = replace(bica.bica_2020(matcher), paths=(new,)).staged()
+        staged = replace(
+            bica.bica_2020(matcher), paths=(new,), supersedes=tuple(old)
+        ).staged()
         assert column(staged.rows, "catalogue_id") == ["SMC-N3", "DEM5"]
         assert column(staged.rows, "names") == [
-            ["LHA 115-N 3", "DEM S 1", "BIS 217"],
+            ["LHA 115-N 3", "DEM S 1", "BIS 217", "DEM S 1se"],
             ["DEM S 5", "BIS 1"],
         ]
         assert column(staged.rows, "position_angle") == [None, None]

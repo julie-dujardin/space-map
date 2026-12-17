@@ -26,8 +26,13 @@ Local Volume Database.
 
 2020 supersedes 2008 for the SMC and the Bridge, and types some objects
 again (a cluster of 2008 can be a nebula of 2020). So a 2008 row that shares
-a name with a 2020 row of a type that a pass reads is left out. 2020 writes
-two DEM S names without the S (DEM66): its table holds no LMC object.
+a name with a 2020 row of a type that a pass reads is left out, and gives
+that row the names that no 2020 row holds (2008's IDK2w is 2020's ICA45, a
+part of IDK2). A 2008 row that shares names with two 2020 rows gives none,
+nor does a name that two 2008 rows give to two 2020 rows. Names compare
+without case, spaces and hyphens (2008's AM-3 and H-A8 are 2020's AM 3 and
+HA-8). Both tables write some DEM S names without the S (DEM66): 2008's are
+in the SMC too, and 2020 holds no LMC object.
 
 The host of a 2020 row is the SMC: the catalogue holds the SMC and the
 Bridge, which the SMC lost. A 2008 row takes the Cloud whose centre is
@@ -76,6 +81,8 @@ CLASSES = {
 NEBULAE = ("NA", "NC", "EN", "DNC", "DNA")
 PASS_TYPES = frozenset((*CLASSES, *NEBULAE))
 PATH_2020 = DIRECTORY / "bica-2020" / "table2.dat"
+# The 2008 tables of the clusters, the associations and the nebulae.
+PATHS_2008 = tuple(DIRECTORY / "bica-2008" / f"table{n}.dat" for n in (3, 4, 5))
 # deg, the centres of the Clouds in the Local Volume Database.
 CENTRES: dict[CrossId, tuple[float, float]] = {
     LMC: (78.76, -69.19),
@@ -185,33 +192,15 @@ class Entries(NamedTuple):
 
 
 def _spelled(name: str) -> str:
-    return "".join(name.split()).upper()
+    return _BARE_DEM.sub("DEMS", "".join(name.split()).upper().replace("-", ""))
 
 
-def _held_by_2020(path: Path) -> set[str]:
-    """The spelled names of the 2020 rows of a type that a pass reads, a bare
-    DEM name with its S."""
-    return {
-        _spelled(_BARE_DEM.sub("DEMS", name))
-        for line in path.read_text(encoding="latin-1").splitlines()
-        if line[LAYOUT_2020.type].strip() in PASS_TYPES
-        for name in names_of(line, LAYOUT_2020)
-    }
+# A row of a table: its file and line, the line, its names.
+type Numbered = list[tuple[str, str, list[str]]]
 
 
-def read(
-    paths: Sequence[Path],
-    layout: Layout,
-    classes: Mapping[str, str] = CLASSES,
-    updated_by: Path | None = None,
-) -> Entries:
-    """The rows of tables whose type is a key of `classes`, with the class
-    that it maps to. A row's key is its first name. Where two rows of the
-    types that the passes read share a first name, the key adds the row's
-    file and line. So the passes of other types over the same tables give
-    other keys. A row that shares a name with a row of the 2020 table
-    `updated_by` is left out."""
-    numbered = [
+def _numbered(paths: Sequence[Path], layout: Layout) -> Numbered:
+    return [
         (f"{path.name}:{number}", line, names_of(line, layout))
         for path in paths
         for number, line in enumerate(
@@ -219,6 +208,64 @@ def read(
         )
         if line.strip()
     ]
+
+
+def _holders(numbered: Numbered, layout: Layout) -> dict[str, set[str]]:
+    """The places of the rows of a type that a pass reads, by spelled name."""
+    found: dict[str, set[str]] = {}
+    for place, line, names in numbered:
+        if line[layout.type].strip() in PASS_TYPES:
+            for name in names:
+                found.setdefault(_spelled(name), set()).add(place)
+    return found
+
+
+def _superseded_names(
+    numbered: Numbered, older: Sequence[Path]
+) -> dict[str, list[str]]:
+    """The names that the rows of the 2008 tables `older` give the 2020 rows
+    `numbered`, by place (module text)."""
+    holders = _holders(numbered, LAYOUT_2020)
+    given: dict[str, dict[str, str]] = {}
+    for _, line, names in _numbered(older, LAYOUT_2008):
+        if line[LAYOUT_2008.type].strip() not in PASS_TYPES:
+            continue
+        places = {p for name in names for p in holders.get(_spelled(name), ())}
+        if len(places) == 1:
+            for name in names:
+                if _spelled(name) not in holders:
+                    given.setdefault(_spelled(name), {}).setdefault(*places, name)
+    found: dict[str, list[str]] = {}
+    for by_place in given.values():
+        if len(by_place) == 1:
+            ((place, name),) = by_place.items()
+            found.setdefault(place, []).append(name)
+    return found
+
+
+def read(
+    paths: Sequence[Path],
+    layout: Layout,
+    classes: Mapping[str, str] = CLASSES,
+    updated_by: Path | None = None,
+    supersedes: Sequence[Path] = (),
+) -> Entries:
+    """The rows of tables whose type is a key of `classes`, with the class
+    that it maps to. A row's key is its first name. Where two rows of the
+    types that the passes read share a first name, the key adds the row's
+    file and line. So the passes of other types over the same tables give
+    other keys. A row that shares a name with a row of the 2020 table
+    `updated_by` is left out; a 2020 row takes the names that the rows of
+    the 2008 tables `supersedes` give it (module text)."""
+    numbered = _numbered(paths, layout)
+    if supersedes:
+        given = _superseded_names(numbered, supersedes)
+        numbered = [(p, line, [*n, *given.get(p, ())]) for p, line, n in numbered]
+        logger.info(
+            "%s: %d names of the Bica 2008 rows that it supersedes",
+            ", ".join(path.name for path in paths),
+            sum(len(names) for names in given.values()),
+        )
     firsts = Counter(
         names[0]
         for _, line, names in numbered
@@ -226,7 +273,7 @@ def read(
     )
     kept = [row for row in numbered if row[1][layout.type].strip() in classes]
     if updated_by is not None:
-        held = _held_by_2020(updated_by)
+        held = _holders(_numbered([updated_by], LAYOUT_2020), LAYOUT_2020).keys()
         before = len(kept)
         kept = [row for row in kept if not held & {_spelled(n) for n in row[2]}]
         logger.info(
@@ -318,9 +365,10 @@ class Bica2020(ClusterCatalogue):
 
     source: Source = SOURCE_2020
     path: Path = PATH_2020
+    supersedes: Sequence[Path] = PATHS_2008
 
     def stage(self) -> Staged:
-        entries = read([self.path], LAYOUT_2020)
+        entries = read([self.path], LAYOUT_2020, supersedes=self.supersedes)
         log_age = np.array([number(line[LOG_AGE_2020]) for line in entries.lines])
         age, lower, upper = cluster_rows.limits(
             [line[LIMIT_2020] for line in entries.lines], 10**log_age / MYR
