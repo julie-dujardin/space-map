@@ -658,17 +658,21 @@ export function earthRatio(
  * A ratio as a multiple at any size, for a value given in the units of a
  * body: "0.6× Sun", "(1.06 ± 0.06)× Earth". A scale word follows the
  * errors: "1.08 (0.94–1.28) trillion times the Sun". `published` figures
- * keep the decimals of their source.
+ * keep the decimals of their source. A `card` writes a scaled multiple short
+ * and without its errors, "4.3M× Sun", to fit a stat card.
  */
 export function formatMultiple(
 	ratio: number,
 	{
 		words = EARTH_WORDS,
 		published = false,
+		card = false,
 		...errors
-	}: { words?: MultipleWords; published?: boolean } & RatioErrors = {}
+	}: { words?: MultipleWords; published?: boolean; card?: boolean } & RatioErrors = {}
 ): string {
 	const scale = multipleScale(ratio);
+	if (card && scale)
+		return words.times({ value: isolatedQuantity(compactParts(ratio)), spelled: 'no' });
 	const factor = 10 ** -(scale?.power ?? 0);
 	const measured = measuredFigure(
 		ratio * factor,

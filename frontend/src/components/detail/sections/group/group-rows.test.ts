@@ -63,9 +63,10 @@ describe('the cards of a cluster of galaxies', () => {
 		expect(cards.map((c) => [c.label, plain(c.value), c.note])).toEqual([
 			['Distance', '53.8 Mly', undefined],
 			['Members', '3', undefined],
-			['Mass', '630 trillion times the Sun', undefined]
+			['Mass', '630T× Sun', undefined]
 		]);
 		expect(plain(cards[0].tooltip!)).toBe('53.8 million light years');
+		expect(plain(cards[2].tooltip!)).toBe('630 trillion times the Sun');
 	});
 
 	it('count the members that the row lists, and none where it lists none', () => {

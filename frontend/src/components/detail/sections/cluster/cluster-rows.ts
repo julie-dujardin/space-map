@@ -153,7 +153,7 @@ export function clusterStats(cluster: ClusterRow | null): Stat[][] {
 		distanceCard(cluster.adopted),
 		age && { label: m.star_row_age(), value: age.value, tooltip: age.tooltip },
 		mass
-			? { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }) }
+			? { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }, { card: true }) }
 			: members && { label: m.group_stat_members(), value: formatNumber(members.value) }
 	];
 	const shown = cards.filter((card): card is Stat => card !== null);

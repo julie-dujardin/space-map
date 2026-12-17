@@ -111,7 +111,10 @@ export function groupStats(group: GroupRow | null): Stat[][] {
 	const cards: (Stat | null)[] = [
 		distanceCard(group.adopted),
 		held > 0 ? { label: m.group_stat_members(), value: formatNumber(held) } : null,
-		mass && { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }) }
+		mass && {
+			label: m.star_stat_mass(),
+			...solarMassReading({ value: mass.value }, { card: true })
+		}
 	];
 	const shown = cards.filter((card): card is Stat => card !== null);
 	return shown.length ? [shown] : [];

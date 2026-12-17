@@ -129,21 +129,22 @@ export function massReading(
 /** A mass in solar masses, or a range or a limit of it, as a multiple of the
  *  Sun's: "1.08 (0.94–1.28) trillion times the Sun". Errors show at the
  *  decimals of their source, where both bounds do. `words` read another
- *  quantity in solar masses, such as a rate. */
+ *  quantity in solar masses, such as a rate. A `card` value is short,
+ *  "4.3M× Sun", with the words in its tooltip. */
 export function solarMassReading(
 	{ value, lower, upper }: Bounds,
-	{ words = SUN_WORDS }: { words?: MultipleWords } = {}
+	{ words = SUN_WORDS, card = false }: { words?: MultipleWords } & Card = {}
 ): Reading {
 	if (value !== undefined) {
 		const bounded = lower != null && upper != null;
-		return {
-			value: formatMultiple(value, {
-				words,
-				published: true,
-				upperError: bounded ? upper - value : null,
-				lowerError: bounded ? value - lower : null
-			})
-		};
+		const full = formatMultiple(value, {
+			words,
+			published: true,
+			upperError: bounded ? upper - value : null,
+			lowerError: bounded ? value - lower : null
+		});
+		const short = card ? formatMultiple(value, { words, card, published: true }) : full;
+		return { value: short, tooltip: short === full ? undefined : full };
 	}
 	if (lower != null && upper != null) return { value: earthRatioSpan(lower, upper, { words }) };
 	if (lower != null) return { value: formatAtLeast(formatMultiple(lower, { words })) };

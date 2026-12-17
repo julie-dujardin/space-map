@@ -133,6 +133,14 @@ describe('a mass', () => {
 		expect(plain(solarMassReading({ lower: 0.5, upper: 1.2 }).value)).toBe('0.5–1.2× Sun');
 	});
 
+	it('writes a large mass short on a card, with the words in its tooltip', () => {
+		const card = solarMassReading({ value: 4.3e6 }, { card: true });
+		expect(plain(card.value)).toBe('4.3M× Sun');
+		expect(plain(card.tooltip!)).toBe('4.3 million times the Sun');
+		const small = solarMassReading({ value: 21.2 }, { card: true });
+		expect([plain(small.value), small.tooltip]).toEqual(['21.2× Sun', undefined]);
+	});
+
 	it('compares a value with one bound as the bare value', () => {
 		expect(plain(solarMassReading({ value: 5.04e10, lower: 4.52e10 }).value)).toBe(
 			'50.4 billion times the Sun'

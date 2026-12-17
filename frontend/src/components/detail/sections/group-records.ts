@@ -53,9 +53,12 @@ const RECORDS: Record<string, { label: () => string; read: (value: number) => Re
 	hottest: { label: m.group_stat_hottest, read: starTemperatureReading },
 	most_massive: {
 		label: m.group_stat_most_massive,
-		read: (sun) => solarMassReading({ value: sun })
+		read: (sun) => solarMassReading({ value: sun }, { card: true })
 	},
-	lightest: { label: m.group_stat_lightest, read: (sun) => solarMassReading({ value: sun }) },
+	lightest: {
+		label: m.group_stat_lightest,
+		read: (sun) => solarMassReading({ value: sun }, { card: true })
+	},
 	fastest_spin: { label: m.group_stat_fastest_spin, read: spinReading },
 	slowest_spin: { label: m.group_stat_slowest_spin, read: spinReading },
 	strongest_field: {
@@ -72,7 +75,7 @@ const RECORDS: Record<string, { label: () => string; read: (value: number) => Re
 	most_massive_compact: {
 		label: m.group_stat_most_massive,
 		read: (sun) => ({
-			...solarMassReading({ value: sun }),
+			...solarMassReading({ value: sun }, { card: true }),
 			definition: m.tooltip_group_stat_compact_mass()
 		})
 	},

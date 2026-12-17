@@ -474,7 +474,10 @@ function paperDistanceRow(hole: TableRow): StarRowEntry | null {
 export function centralHoleStats(hole: TableRow): Stat[][] {
 	const mass = holeMass(hole);
 	const cards = [
-		mass && { label: m.star_stat_mass(), ...solarMassReading({ value: mass.value }) },
+		mass && {
+			label: m.star_stat_mass(),
+			...solarMassReading({ value: mass.value }, { card: true })
+		},
 		distanceCard(adoptedDistance(hole))
 	].filter((card): card is Stat => card !== null);
 	return cards.length ? [cards] : [];
