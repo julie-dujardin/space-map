@@ -114,6 +114,14 @@ class Staged(NamedTuple):
     # The host galaxy that the catalogue names, None for the Milky Way.
     hosts: list[CrossId | None]
 
+    def take(self, at: np.ndarray) -> Staged:
+        return Staged(
+            self.rows.take(at),
+            self.sky.take(at),
+            [self.claims[i] for i in at.tolist()],
+            [self.hosts[i] for i in at.tolist()],
+        )
+
 
 def staged(
     source_: Source,
@@ -160,6 +168,8 @@ class NebulaCatalogue:
     source: Source
     matcher: NebulaMatcher = field(default_factory=NebulaMatcher)
     families: frozenset[str] = NEBULA_FAMILIES
+    # The classes kept apart from the rows, both ways (`NebulaMatcher._kept_apart`).
+    apart: frozenset[str] = frozenset()
     matched: Matched | None = None
     _linked: Linked | None = None
     _staged: Staged | None = None
@@ -179,13 +189,7 @@ class NebulaCatalogue:
                     int((~placed).sum()),
                     given.rows["catalogue_id"].filter(pa.array(~placed)).to_pylist(),
                 )
-            at = np.flatnonzero(placed)
-            self._staged = Staged(
-                given.rows.take(at),
-                given.sky.take(at),
-                [given.claims[i] for i in at.tolist()],
-                [given.hosts[i] for i in at.tolist()],
-            )
+            self._staged = given.take(np.flatnonzero(placed))
         return self._staged
 
     def names(self) -> pa.Array:
@@ -204,6 +208,7 @@ class NebulaCatalogue:
             self._linked.oid,
             staged_.claims,
             staged_.sky,
+            self.apart,
         )
 
     def batches(self, idents: Idents) -> list[pa.Table]:

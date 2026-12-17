@@ -73,7 +73,14 @@ def write_baumgardt_lg(path: Path) -> None:
 
 
 def bica_2008_line(
-    names: str, ra: str, dec: str, kind: str, size: str, comments: str = ""
+    names: str,
+    ra: str,
+    dec: str,
+    kind: str,
+    size: str,
+    comments: str = "",
+    minor: str | None = None,
+    angle: str = "-",
 ) -> str:
     layout = bica.LAYOUT_2008
     h, m, s = ra.split()
@@ -90,8 +97,8 @@ def bica_2008_line(
             layout.dec[2]: ds,
             layout.type: kind,
             layout.major: size,
-            layout.minor: size,
-            layout.position_angle: "-",
+            layout.minor: size if minor is None else minor,
+            layout.position_angle: angle,
             layout.comments: comments,
         }
     )
@@ -301,7 +308,7 @@ class TestBica:
 
     def test_2008(self, tmp_path):
         write_bica_2008(tmp_path)
-        staged = Bica2008(directory=tmp_path).staged()
+        staged = Bica2008(directory=tmp_path, updated_by=None).staged()
         rows = staged.rows
         assert column(rows, "catalogue_id") == ["BS1", "NGC1866", "NGC1785", "ICA77"]
         assert column(rows, "names")[1] == ["NGC1866", "SL319", "KMHK547"]
@@ -432,7 +439,11 @@ class TestHosts:
             LvdbClusters(matcher=matcher, path=tmp_path / "lvdb" / "comb_all.csv"),
             Ucc(matcher=matcher, path=ucc, members_path=members),
             Bica2020(matcher=matcher, path=tmp_path / "table2.dat"),
-            Bica2008(matcher=matcher, directory=tmp_path / "bica-2008"),
+            Bica2008(
+                matcher=matcher,
+                directory=tmp_path / "bica-2008",
+                updated_by=tmp_path / "table2.dat",
+            ),
             Bologna(matcher=matcher, path=tmp_path / "rbc" / "m31rbcV5.dat"),
         )
         with IngestRun.start(root, backup) as run:
@@ -470,10 +481,10 @@ class TestHosts:
         assert meta[ngc_1866]["class"] == GLOBULAR
         assert meta[id_of(root, bica_2008.source, "BS1")]["parent"] == smc
         assert meta[id_of(root, rbc.source, "B035")]["parent"] == m31
-        # Bica 2020 names the SMC for ICA77; Bica 2008's nearer Cloud is the LMC.
-        ica_77 = id_of(root, bica_2020.source, "ICA77")
-        assert id_of(root, bica_2008.source, "ICA77") == ica_77
-        assert meta[ica_77]["parent"] == smc
+        # Bica 2020 supersedes 2008 for ICA77 and names the SMC, where 2008's
+        # nearer Cloud is the LMC.
+        assert "ICA77" not in column(bica_2008.staged().rows, "catalogue_id")
+        assert meta[id_of(root, bica_2020.source, "ICA77")]["parent"] == smc
 
     def test_the_distance_is_the_host_s_unless_its_own(self, root, ingested):
         catalogues, _, population, redshift = ingested

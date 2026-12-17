@@ -35,6 +35,10 @@ from space_map_data.extrasolar.systems.assemble import is_node
 from space_map_data.extrasolar.tables import (
     BAUMGARDT,
     BAUMGARDT_LOCAL_GROUP,
+    BICA_2008,
+    BICA_2008_NEBULAE,
+    BICA_2020,
+    BICA_2020_NEBULAE,
     BINARY_ORBIT,
     BLACK_HOLE_LITERATURE,
     BLACK_HOLE_MASS,
@@ -131,6 +135,8 @@ _CATALOGUE_OF_PASS = {
     KOURKCHI_TULLY_ASSOCIATIONS: KOURKCHI_TULLY_2017,
     COSMICFLOWS_4_GROUPS: COSMICFLOWS_4,
     OPENNGC_GALAXIES: OPENNGC_PARTS,
+    BICA_2020_NEBULAE: BICA_2020,
+    BICA_2008_NEBULAE: BICA_2008,
 }
 # Groups of the star tables that a pass carries for a catalogue of their own,
 # which the star panels credit apart.

@@ -17,17 +17,21 @@ their first name (BMS258, WG17), so a name that two rows hold takes the
 row's place in its file as well. The types say what an object is. A cluster
 (C), a cluster like an association (CA), a cluster with emission (CN) and a
 cluster freed from its nebula (DCN) are star clusters. An association (A,
-AC, AN, DAN) is a stellar association. A nebula with an embedded cluster or
-association (NC, NA), a nebula (EN, DNC, DNA), a supernova remnant, an HI
-shell, a cluster candidate (CC) and a tidal dwarf galaxy (TDG) are left out.
-So tables 5 and 6 of 2008 and table 4 of 2020 are not read. The possible
+AC, AN, DAN) is a stellar association. The nebulae (NA, NC, EN, DNC, DNA)
+are the rows of the nebula pass (`nebulae/bica.py`). A supernova remnant, an
+HI shell, a cluster candidate (CC) and a tidal dwarf galaxy (TDG) are left
+out. So table 6 of 2008 and table 4 of 2020 are not read. The possible
 members of table 4 are confirmed galaxies or unconfirmed clusters of the
 Local Volume Database.
 
+2020 supersedes 2008 for the SMC and the Bridge, and types some objects
+again (a cluster of 2008 can be a nebula of 2020). So a 2008 row that shares
+a name with a 2020 row of a type that a pass reads is left out. 2020 writes
+two DEM S names without the S (DEM66): its table holds no LMC object.
+
 The host of a 2020 row is the SMC: the catalogue holds the SMC and the
 Bridge, which the SMC lost. A 2008 row takes the Cloud whose centre is
-nearer on the sky. The 2020 pass comes first, so its host wins for the
-objects in both. No row gives a distance: the host gives it.
+nearer on the sky. No row gives a distance: the host gives it.
 
 Licence: none stated. The makers are in Brazil, outside the EU, the UK and
 Russia.
@@ -36,7 +40,7 @@ Russia.
 import logging
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -68,6 +72,10 @@ CLASSES = {
     **dict.fromkeys(("C", "CA", "CN", "DCN"), STAR_CLUSTER),
     **dict.fromkeys(("A", "AC", "AN", "DAN"), ASSOCIATION),
 }
+# The types of the nebula pass (`nebulae/bica.py`).
+NEBULAE = ("NA", "NC", "EN", "DNC", "DNA")
+PASS_TYPES = frozenset((*CLASSES, *NEBULAE))
+PATH_2020 = DIRECTORY / "bica-2020" / "table2.dat"
 # deg, the centres of the Clouds in the Local Volume Database.
 CENTRES: dict[CrossId, tuple[float, float]] = {
     LMC: (78.76, -69.19),
@@ -78,6 +86,7 @@ MYR = 1e6
 _SPACED = re.compile(r"^([A-Za-z]+)(\d+[A-Za-z]?)$")
 _DIGIT = re.compile(r"\d")
 _LETTER = re.compile(r"[A-Za-z]")
+_BARE_DEM = re.compile(r"^DEM(?=\d)")
 
 
 class Layout(NamedTuple):
@@ -172,53 +181,95 @@ class Entries(NamedTuple):
     minor: np.ndarray
     position_angle: np.ndarray
     lines: list[str]
-    # The file and the line number of each row.
-    places: list[str]
+    keys: list[str]
 
 
-def read(paths: list[Path], layout: Layout) -> Entries:
-    """The rows of tables whose type is a cluster or an association."""
+def _spelled(name: str) -> str:
+    return "".join(name.split()).upper()
+
+
+def _held_by_2020(path: Path) -> set[str]:
+    """The spelled names of the 2020 rows of a type that a pass reads, a bare
+    DEM name with its S."""
+    return {
+        _spelled(_BARE_DEM.sub("DEMS", name))
+        for line in path.read_text(encoding="latin-1").splitlines()
+        if line[LAYOUT_2020.type].strip() in PASS_TYPES
+        for name in names_of(line, LAYOUT_2020)
+    }
+
+
+def read(
+    paths: Sequence[Path],
+    layout: Layout,
+    classes: Mapping[str, str] = CLASSES,
+    updated_by: Path | None = None,
+) -> Entries:
+    """The rows of tables whose type is a key of `classes`, with the class
+    that it maps to. A row's key is its first name. Where two rows of the
+    types that the passes read share a first name, the key adds the row's
+    file and line. So the passes of other types over the same tables give
+    other keys. A row that shares a name with a row of the 2020 table
+    `updated_by` is left out."""
     numbered = [
-        (f"{path.name}:{number}", line)
+        (f"{path.name}:{number}", line, names_of(line, layout))
         for path in paths
         for number, line in enumerate(
             path.read_text(encoding="latin-1").splitlines(), 1
         )
         if line.strip()
     ]
-    lines = [line for _, line in numbered]
-    places = [place for place, line in numbered if line[layout.type].strip() in CLASSES]
-    kept = [line for line in lines if line[layout.type].strip() in CLASSES]
+    firsts = Counter(
+        names[0]
+        for _, line, names in numbered
+        if names and line[layout.type].strip() in PASS_TYPES
+    )
+    kept = [row for row in numbered if row[1][layout.type].strip() in classes]
+    if updated_by is not None:
+        held = _held_by_2020(updated_by)
+        before = len(kept)
+        kept = [row for row in kept if not held & {_spelled(n) for n in row[2]}]
+        logger.info(
+            "%s: %d rows are left to Bica 2020",
+            ", ".join(path.name for path in paths),
+            before - len(kept),
+        )
     dropped = Counter(
         line[layout.type].strip()
-        for line in lines
-        if line[layout.type].strip() not in CLASSES
+        for _, line, _ in numbered
+        if line[layout.type].strip() not in classes
     )
     if dropped:
         logger.info(
-            "%s: %d of %d rows are no cluster or association: %s",
+            "%s: %d of %d rows are of other types: %s",
             ", ".join(path.name for path in paths),
             sum(dropped.values()),
-            len(lines),
+            len(numbered),
             dict(dropped.most_common()),
         )
-    sign = np.array([-1.0 if line[layout.sign] == "-" else 1.0 for line in kept])
+    lines = [line for _, line, _ in kept]
+    names = [given for _, _, given in kept]
+    keys = [
+        f"{given[0]} ({place})" if firsts[given[0]] > 1 else given[0]
+        for place, _, given in kept
+    ]
+    sign = np.array([-1.0 if line[layout.sign] == "-" else 1.0 for line in lines])
 
     def field(part: slice | None) -> np.ndarray:
         if part is None:
-            return np.full(len(kept), np.nan)
-        return np.array([number(line[part]) for line in kept])
+            return np.full(len(lines), np.nan)
+        return np.array([number(line[part]) for line in lines])
 
     return Entries(
-        [names_of(line, layout) for line in kept],
-        [CLASSES[line[layout.type].strip()] for line in kept],
-        np.array([15 * sexagesimal(line, layout.ra) for line in kept]),
-        sign * np.array([sexagesimal(line, layout.dec) for line in kept]),
+        names,
+        [classes[line[layout.type].strip()] for line in lines],
+        np.array([15 * sexagesimal(line, layout.ra) for line in lines]),
+        sign * np.array([sexagesimal(line, layout.dec) for line in lines]),
         field(layout.major),
         field(layout.minor),
         field(layout.position_angle),
-        kept,
-        places,
+        lines,
+        keys,
     )
 
 
@@ -228,20 +279,14 @@ def stage_entries(
     hosts: Sequence[CrossId],
     extra: dict[str, np.ndarray] | None = None,
 ) -> Staged:
-    """The staged rows of a table, keyed by their first name."""
+    """The staged rows of a table."""
     given: list[CrossId | None] = list(hosts)
     n = len(entries.names)
-    firsts = [names[0] for names in entries.names]
-    twice = {name for name, count in Counter(firsts).items() if count > 1}
-    keys = [
-        f"{name} ({place})" if name in twice else name
-        for name, place in zip(firsts, entries.places)
-    ]
     radius = entries.major / 2 / 60
     table = rows.staged(
         source,
         {
-            "catalogue_id": keys,
+            "catalogue_id": entries.keys,
             "mint": np.ones(n, bool),
             "match_ra": entries.ra,
             "match_dec": entries.dec,
@@ -255,7 +300,7 @@ def stage_entries(
             **(extra or {}),
         },
         entries.names,
-        [spaced(name) for name in firsts],
+        [spaced(names[0]) for names in entries.names],
     )
     return Staged(
         table,
@@ -272,7 +317,7 @@ class Bica2020(ClusterCatalogue):
     """The clusters and associations of the SMC and the Magellanic Bridge."""
 
     source: Source = SOURCE_2020
-    path: Path = DIRECTORY / "bica-2020" / "table2.dat"
+    path: Path = PATH_2020
 
     def stage(self) -> Staged:
         entries = read([self.path], LAYOUT_2020)
@@ -301,14 +346,16 @@ class Bica2020(ClusterCatalogue):
 
 @dataclass
 class Bica2008(ClusterCatalogue):
-    """The clusters and associations of the LMC, the SMC and the Bridge."""
+    """The clusters and associations of the LMC, the SMC and the Bridge,
+    less those of `updated_by`."""
 
     source: Source = SOURCE_2008
     directory: Path = DIRECTORY / "bica-2008"
+    updated_by: Path | None = PATH_2020
 
     def stage(self) -> Staged:
         paths = [self.directory / name for name in ("table3.dat", "table4.dat")]
-        entries = read(paths, LAYOUT_2008)
+        entries = read(paths, LAYOUT_2008, updated_by=self.updated_by)
         hosts = nearer_cloud(entries.ra, entries.dec)
         logger.info(
             "Bica 2008: %d rows nearer the LMC, %d nearer the SMC",

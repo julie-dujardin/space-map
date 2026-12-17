@@ -11,10 +11,11 @@ most one of them:
    name match farther apart than CLASH_RADII times the larger extent, and
    than CLASH_FLOOR, is two nebulae that share a name: a conflict too, as
    is one that joins a cloud to a nebula of light (`classes_named_alike`).
+   A nebula kept `apart` from the row is no candidate, here and in step 3.
 3. A position: each is within the extent of the other, plus their combined
    position error; their extents differ by at most SIZE_RATIO where both
-   are known; and their classes agree (`classes_agree`). A row with no
-   extent is a point.
+   are known; their classes agree (`classes_agree`); and they are not kept
+   `apart`. A row with no extent is a point.
 
 Each nebula takes at most one row of a catalogue. Of two rows of a catalogue
 that claim or name one nebula, the row whose first name is a name of the
@@ -247,6 +248,8 @@ class NebulaMatcher:
     # The keys of each nebula, in the order of the rows that gave them.
     _names: list[dict[str, None]] = field(default_factory=list)
     _by_id: dict[CrossId, int] = field(default_factory=dict)
+    # The classes that the catalogues of each nebula's rows keep `apart`.
+    _kept: list[set[str]] = field(default_factory=list)
     # The nebula that each part name made, and the whole of each such nebula.
     _by_part: dict[str, int] = field(default_factory=dict)
     _whole_of: dict[int, str] = field(default_factory=dict)
@@ -276,11 +279,34 @@ class NebulaMatcher:
         size_term = np.nan_to_num(np.log(ratio) / np.log(self.size_ratio))
         return np.where(ok, (apart / reach) ** 2 + size_term**2, np.nan)
 
+    def _kept_apart(
+        self,
+        rows: Sky,
+        row: np.ndarray,
+        known: Sky,
+        key: np.ndarray,
+        apart: Collection[str],
+    ) -> np.ndarray:
+        """Whether each pair (row[i], key[i]) is kept apart, both ways: the
+        nebula's class is in the row catalogue's `apart`, or the row's class
+        is in the `apart` of a catalogue that holds the nebula."""
+        theirs = [
+            c in self._kept[k]
+            for c, k in zip(rows.classes[row], key.tolist(), strict=True)
+        ]
+        return np.isin(known.classes[key], list(apart)) | np.array(theirs, bool)
+
     def _pairs(
-        self, rows: Sky, free: np.ndarray, known: Sky, open_: np.ndarray
+        self,
+        rows: Sky,
+        free: np.ndarray,
+        known: Sky,
+        open_: np.ndarray,
+        apart: Collection[str],
     ) -> tuple[np.ndarray, np.ndarray]:
         """Row and key of each pair of a free row and an open nebula close
-        enough to match by position: the row's extent and both errors."""
+        enough to match by position, the row's extent and both errors, and
+        not kept apart."""
         keys = np.flatnonzero(open_)
         if not free.size or not keys.size:
             empty = np.zeros(0, np.int64)
@@ -294,7 +320,8 @@ class NebulaMatcher:
         )
         row = np.repeat(free, [len(f) for f in found])
         key = keys[np.concatenate([np.asarray(f, np.int64) for f in found])]
-        return row, key
+        kept = self._kept_apart(rows, row, known, key, apart)
+        return row[~kept], key[~kept]
 
     def match(
         self,
@@ -304,11 +331,14 @@ class NebulaMatcher:
         oids: np.ndarray,
         claims: Sequence[CrossId | None],
         rows: Sky,
+        apart: Collection[str] = (),
     ) -> Matched:
         """Match the rows of the next catalogue, then add them: each row to
         its nebula, or as a new nebula. `names` lists the names of each row,
         its first name first, `oids` gives its SIMBAD object or 0, `claims`
-        the id of another catalogue that the row's catalogue gives it."""
+        the id of another catalogue that the row's catalogue gives it.
+        `apart` lists the classes that the catalogue keeps from its rows, both
+        ways (`_kept_apart`)."""
         n = len(ids)
         known = self._known()
         target = np.full(n, -1, np.int64)
@@ -317,20 +347,28 @@ class NebulaMatcher:
         lines: list[str] = []
         keys, first, parts = self._row_keys(names)
 
+        def candidates(at: int, found: Collection[int]) -> set[int]:
+            """The nebulae of `found` not kept apart from row `at`."""
+            key = np.array(sorted(found), np.int64)
+            kept = self._kept_apart(rows, np.full(key.size, at), known, key, apart)
+            return set(key[~kept].tolist())
+
         for at in range(n):
             claim = claims[at]
             if claim is not None and claim in self._by_id:
                 target[at], how[at] = self._by_id[claim], CLAIM
                 continue
             part = parts[at]
-            if part in self._by_part:
+            if part in self._by_part and candidates(at, {self._by_part[part]}):
                 target[at], how[at] = self._by_part[part], NAME
                 continue
             # The SIMBAD object of a row that names a part is the part's.
             looked = set(keys[at])
             if part is None and oids[at]:
                 looked.add(_oid_key(int(oids[at])))
-            reached = set().union(*(self._by_key.get(k, ()) for k in looked))
+            reached = candidates(
+                at, set().union(*(self._by_key.get(k, ()) for k in looked))
+            )
             if len(reached) == 1:
                 target[at], how[at] = reached.pop(), NAME
             elif reached:
@@ -343,9 +381,9 @@ class NebulaMatcher:
         named = np.flatnonzero(how == NAME)
         if named.size:
             a, b = rows.take(named), known.take(target[named])
-            apart = sky.separation(a.ra, a.dec, b.ra, b.dec) / 3600
+            gap = sky.separation(a.ra, a.dec, b.ra, b.dec) / 3600
             extent = np.nan_to_num(np.fmax(a.radius, b.radius))
-            far = (apart > CLASH_RADII * extent) & (apart > CLASH_FLOOR)
+            far = (gap > CLASH_RADII * extent) & (gap > CLASH_FLOOR)
             unlike = ~classes_named_alike(a.classes, b.classes)
             for at, is_far, other in zip(
                 named[far | unlike].tolist(),
@@ -386,7 +424,7 @@ class NebulaMatcher:
         open_ = np.ones(len(known), bool)
         open_[target[target >= 0]] = False
         free = np.flatnonzero(target < 0)
-        row, key = self._pairs(rows, free, known, open_)
+        row, key = self._pairs(rows, free, known, open_, apart)
         if row.size:
             score = self.score(rows, row, known, key)
             kept = assign(row, key, score)
@@ -409,7 +447,9 @@ class NebulaMatcher:
         labels = [list(found) for found in names.to_pylist()]
         for row in np.flatnonzero(linked).tolist():
             keys[row].add(_oid_key(int(linked[row])))
-        nebula = self._add(catalogue, ids, keys, claims, parts, labels, target, rows)
+        nebula = self._add(
+            catalogue, ids, keys, claims, parts, labels, target, rows, apart
+        )
         if lines:
             logger.info(
                 "%s: %d nebula match conflicts", "/".join(catalogue), len(lines)
@@ -473,6 +513,7 @@ class NebulaMatcher:
         labels: list[list[str]],
         target: np.ndarray,
         rows: Sky,
+        apart: Collection[str],
     ) -> np.ndarray:
         """Add the rows to their nebulae, the new ones as nebulae of their
         own, and give each row's nebula. A new row that names a part makes
@@ -484,6 +525,7 @@ class NebulaMatcher:
         self._first += [(*catalogue, ids[at]) for at in new.tolist()]
         self._labels += [labels[at][0] if labels[at] else None for at in new.tolist()]
         self._names += [{} for _ in range(new.size)]
+        self._kept += [set() for _ in range(new.size)]
         self._sky.append(rows.take(new))
         for at in new.tolist():
             part = parts[at]
@@ -491,6 +533,7 @@ class NebulaMatcher:
                 self._by_part[part] = int(target[at])
                 self._whole_of[int(target[at])] = self._spelled_parts[part]
         for at, nebula in enumerate(target.tolist()):
+            self._kept[nebula].update(apart)
             for key in keys[at]:
                 self._by_key[key].add(nebula)
             self._names[nebula].update(dict.fromkeys(sorted(keys[at])))

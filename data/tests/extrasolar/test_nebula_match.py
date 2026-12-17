@@ -23,7 +23,12 @@ FIRST, SECOND, THIRD = ("first", "1"), ("second", "1"), ("third", "1")
 PARTS = {"NGC 6960": "Cygnus Loop", "NGC 2238": "Rosette"}
 
 
-def match(matcher: NebulaMatcher, catalogue: tuple[str, str], rows: list[dict]):
+def match(
+    matcher: NebulaMatcher,
+    catalogue: tuple[str, str],
+    rows: list[dict],
+    apart: frozenset[str] = frozenset(),
+):
     """One row per dict: id, ra, dec (deg), radius and error (deg), class,
     names, oid."""
     return matcher.match(
@@ -39,6 +44,7 @@ def match(matcher: NebulaMatcher, catalogue: tuple[str, str], rows: list[dict]):
             np.array([row.get("error", 1 / 60) for row in rows]),
             [row.get("class", HII) for row in rows],
         ),
+        apart,
     )
 
 
@@ -119,6 +125,120 @@ class TestPosition:
             ],
         )
         assert found.how.tolist() == [NEW, POSITION]
+
+    def test_a_class_kept_apart(self):
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "snr", "ra": 10, "radius": 0.1, "class": REMNANT},
+                {
+                    "id": "n63a",
+                    "ra": 20,
+                    "radius": 0.1,
+                    "names": ["N 63A"],
+                    "class": REMNANT,
+                },
+                {"id": "h2", "ra": 40, "radius": 0.1},
+            ],
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "a", "ra": 10, "radius": 0.1, "class": NEBULA},
+                {"id": "b", "ra": 20, "radius": 0.1, "names": ["N 63A"]},
+                {"id": "c", "ra": 40, "radius": 0.1, "class": NEBULA},
+            ],
+            frozenset({REMNANT}),
+        )
+        assert found.how.tolist() == [NEW, NEW, POSITION]
+        assert found.conflict.tolist() == [False, False, False]
+
+    def test_a_class_kept_apart_from_a_later_row(self):
+        """A later remnant joins no nebula that a catalogue holds which keeps
+        remnants apart."""
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {"id": "a", "ra": 10, "radius": 0.1, "class": NEBULA},
+                {
+                    "id": "b",
+                    "ra": 20,
+                    "radius": 0.1,
+                    "names": ["NGC 1918"],
+                    "class": NEBULA,
+                },
+            ],
+            frozenset({REMNANT}),
+        )
+        found = match(
+            matcher,
+            SECOND,
+            [
+                {"id": "snr", "ra": 10, "radius": 0.1, "class": REMNANT},
+                {
+                    "id": "named",
+                    "ra": 20,
+                    "radius": 0.1,
+                    "names": ["NGC 1918"],
+                    "class": REMNANT,
+                },
+                {"id": "h2", "ra": 10, "radius": 0.1},
+            ],
+        )
+        assert found.how.tolist() == [NEW, NEW, POSITION]
+        assert found.conflict.tolist() == [False, False, False]
+
+    def test_a_nebula_kept_apart_is_no_candidate_of_a_name(self):
+        """A remnant whose names reach a remnant and a nebula kept apart from
+        remnants joins the remnant."""
+        matcher = NebulaMatcher()
+        match(
+            matcher,
+            FIRST,
+            [
+                {
+                    "id": "snr",
+                    "ra": 10,
+                    "radius": 0.1,
+                    "names": ["MCSNR J0518-6939"],
+                    "class": REMNANT,
+                }
+            ],
+        )
+        match(
+            matcher,
+            SECOND,
+            [
+                {
+                    "id": "n120",
+                    "ra": 10.05,
+                    "radius": 0.1,
+                    "names": ["NGC 1918"],
+                    "class": NEBULA,
+                }
+            ],
+            frozenset({REMNANT}),
+        )
+        found = match(
+            matcher,
+            THIRD,
+            [
+                {
+                    "id": "ngc1918",
+                    "ra": 10,
+                    "names": ["NGC 1918", "MCSNR J0518-6939"],
+                    "class": REMNANT,
+                }
+            ],
+        )
+        assert found.how.tolist() == [NAME]
+        assert found.claims[0] == (*FIRST, "snr")
+        assert not found.conflict.any()
 
 
 class TestNames:

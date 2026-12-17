@@ -1,6 +1,7 @@
 """Tests for the nebula catalogues and their passes."""
 
 import gzip
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -9,11 +10,13 @@ import pytest
 
 from space_map_data.constants.galaxies.literature import MILKY_WAY
 from space_map_data.export.extrasolar import build
-from space_map_data.extrasolar.clusters.rows import LMC
+from space_map_data.extrasolar.clusters.bica import Bica2008
+from space_map_data.extrasolar.clusters.rows import LMC, SMC
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.ids import cell_of, serial_of, table_of
+from space_map_data.extrasolar.nebulae import bica
 from space_map_data.extrasolar.nebulae import ingest as nebula_ingest
 from space_map_data.extrasolar.nebulae.barnard import Barnard
 from space_map_data.extrasolar.nebulae.cederblad import Cederblad
@@ -44,6 +47,7 @@ from space_map_data.extrasolar.tables import (
 )
 from space_map_data.skycultures import licences
 from tests.extrasolar.conftest import id_of, table_rows
+from tests.extrasolar.test_lg_clusters import bica_2008_line, bica_2020_line
 
 
 def column(table: pa.Table, name: str) -> list:
@@ -554,6 +558,93 @@ class TestReaders:
             "H3": "rho Ophiuchus DN Complex",
             "H7": "Lupus III",
         }
+
+    def test_bica_reads_the_nebulae_of_the_clouds(self, tmp_path):
+        old = [tmp_path / "bica-2008" / f"table{n}.dat" for n in (3, 4, 5)]
+        new = tmp_path / "bica-2020" / "table2.dat"
+        write(old[0], [bica_2008_line("N1", "05 13 39", "-65 27 54", "C", "1.00")])
+        write(
+            old[1],
+            [
+                bica_2008_line("LH100", "05 38 38", "-69 05 39", "DAN", "16.0"),
+                # 2020 types it as a nebula.
+                bica_2008_line("DEMS1", "00 31 40", "-73 47 42", "AN", "1.00"),
+            ],
+        )
+        write(
+            old[2],
+            [
+                bica_2008_line(
+                    "30 Doradus,NGC2070,LMC-N157A,",
+                    "05 38 38",
+                    "-69 05 39",
+                    "DNA",
+                    "16.0",
+                    "in LMC-N157 DC LH100 & ESO57EN6",
+                ),
+                bica_2008_line(
+                    "NGC2032,LMC-N59Anw",
+                    "05 35 20",
+                    "-67 34 06",
+                    "NC",
+                    "2.80",
+                    minor="1.40",
+                    angle=" 30",
+                ),
+                # A cluster of table 3 holds the first name too.
+                bica_2008_line("N1,DEML1", "05 00 00", "-68 00 00", "EN", "0.50"),
+                bica_2008_line("SNR0538-69.1", "05 37 51", "-69 10 22", "SNR", "1.13"),
+                # A remnant's first name changes no key.
+                bica_2008_line("NGC2032", "05 35 30", "-67 34 00", "SNR", "1.00"),
+                # 2020 types it as an association.
+                bica_2008_line("DEMS2", "00 37 15", "-72 59 41", "DNA", "1.80"),
+                # 2020 writes it DEM5.
+                bica_2008_line("DEMS5", "00 45 00", "-73 00 00", "NA", "0.50"),
+                # 2020 lists it as a remnant only.
+                bica_2008_line("DEMS9", "00 40 00", "-73 00 00", "EN", "0.50"),
+            ],
+        )
+        write(
+            new,
+            [
+                bica_2020_line("SMC-N3,DEMS1,BIS217", "00 31 40.5", "-73 47 42", "NC"),
+                bica_2020_line("DEMS2", "00 37 15.0", "-72 59 41", "AN"),
+                bica_2020_line("DEM5,BIS1", "00 45 00.0", "-73 00 00", "NA"),
+                bica_2020_line("DEMS9", "00 40 00.0", "-73 00 00", "SNR"),
+            ],
+        )
+        matcher = NebulaMatcher()
+        staged = replace(
+            bica.bica_2008(matcher), paths=tuple(old), updated_by=new
+        ).staged()
+        assert column(staged.rows, "catalogue_id") == [
+            "30 Doradus",
+            "NGC2032",
+            "N1 (table5.dat:3)",
+            "DEMS9",
+        ]
+        assert column(staged.rows, "names") == [
+            ["30 Doradus", "NGC 2070", "LHA 120-N 157A", "ESO57EN6"],
+            ["NGC 2032", "LHA 120-N 59Anw"],
+            ["N 1", "DEM L 1"],
+            ["DEM S 9"],
+        ]
+        assert column(staged.rows, "class") == [NEBULA] * 4
+        assert column(staged.rows, "major_axis") == [960.0, 168.0, 30.0, 30.0]
+        assert column(staged.rows, "minor_axis") == [960.0, 84.0, 30.0, 30.0]
+        assert column(staged.rows, "position_angle") == [None, 30.0, None, None]
+        assert staged.sky.radius[0] == pytest.approx(8 / 60)
+        assert staged.hosts == [LMC, LMC, LMC, SMC]
+        clusters = Bica2008(directory=tmp_path / "bica-2008", updated_by=new)
+        assert column(clusters.stage().rows, "catalogue_id") == ["N1", "LH100"]
+        staged = replace(bica.bica_2020(matcher), paths=(new,)).staged()
+        assert column(staged.rows, "catalogue_id") == ["SMC-N3", "DEM5"]
+        assert column(staged.rows, "names") == [
+            ["LHA 115-N 3", "DEM S 1", "BIS 217"],
+            ["DEM S 5", "BIS 1"],
+        ]
+        assert column(staged.rows, "position_angle") == [None, None]
+        assert staged.hosts == [SMC, SMC]
 
 
 def dutra_bica(tmp_path: Path, sizes: dict[str, tuple[int, int]]) -> Path:

@@ -297,6 +297,8 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'xrb-papers': 'literature',
 	'van-den-bosch-2016': 'vanDenBosch',
 	'agn-black-hole-mass-database': 'agnMass',
+	'bica-2008-nebulae': 'bica2008',
+	'bica-2020-nebulae': 'bica2020',
 	'nasa-exoplanet-archive': 'nasaExoplanetArchive',
 	'exoplanet-eu': 'exoplanetEu',
 	'open-exoplanet-catalogue': 'openExoplanetCatalogue',

@@ -7,11 +7,12 @@ Herbig-Haro objects. The classic lists follow (Sharpless, RCW, LBN,
 Cederblad, LDN, Barnard), then Dobashi's dark clouds, which reach south of
 the Lynds and Barnard surveys, then the parts that only OpenNGC lists; each of
 them mints only what the catalogues before it lack. The remnants of the
-Magellanic Clouds follow Green's. The first catalogue of a nebula mints its
-ID and gives its point and class. The value catalogues (`values.py`) come
-last: they mint nothing. The catalogues of one ingest share one matcher, so
-each call gives new catalogues. `match` matches all of them before the
-passes; `part_parents` and `links` read the matchers after.
+Magellanic Clouds follow Green's, then Bica's emission nebulae of the Clouds.
+The first catalogue of a nebula mints its ID and gives its point and class.
+The value catalogues (`values.py`) come last: they mint nothing. The
+catalogues of one ingest share one matcher, so each call gives new
+catalogues. `match` matches all of them before the passes; `part_parents`
+and `links` read the matchers after.
 """
 
 import logging
@@ -22,7 +23,7 @@ import pyarrow as pa
 from space_map_data.extrasolar.clusters.rows import ClusterCatalogue
 from space_map_data.extrasolar.galaxies.idents import Idents
 from space_map_data.extrasolar.galaxies.tree import Parents, parent_links
-from space_map_data.extrasolar.nebulae import remnants
+from space_map_data.extrasolar.nebulae import bica, remnants
 from space_map_data.extrasolar.nebulae.barnard import Barnard
 from space_map_data.extrasolar.nebulae.cederblad import Cederblad
 from space_map_data.extrasolar.nebulae.clouds import Zucker2019, Zucker2020
@@ -88,6 +89,8 @@ def catalogues(
         Green(matcher=matcher, pulsars=SNRCAT_PATH),
         remnants.bozzetto(matcher),
         remnants.maggi(matcher),
+        bica.bica_2020(matcher),
+        bica.bica_2008(matcher),
         Wise(matcher=matcher),
         Wang(matcher=matcher),
         VanDenBergh(matcher=matcher),

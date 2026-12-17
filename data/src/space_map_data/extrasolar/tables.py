@@ -483,10 +483,11 @@ WALTON_2022_ULX = "walton-2022-ulx"
 ULX_TABLE = 12
 WHITE_DWARF_SPECTRA = (OBRIEN_2024, GENTILE_FUSILLO_2021, DESI_DR1_WHITE_DWARFS)
 # The nebula catalogues (`extrasolar/nebulae/`), in their pass order: the
-# modern catalogues of one class each, then the classic lists, which mint only
-# what the catalogues before them lack. Dobashi's dark clouds come next, for
-# the clouds south of the Lynds and Barnard surveys, then the parts of
-# nebulae that only OpenNGC lists.
+# modern catalogues of one class each, with the remnants and then the emission
+# nebulae of the Magellanic Clouds after Green's, then the classic lists,
+# which mint only what the catalogues before them lack. Dobashi's dark clouds
+# come next, for the clouds south of the Lynds and Barnard surveys, then the
+# parts of nebulae that only OpenNGC lists.
 HASH = "hash"
 GREEN = "green-2024"
 WISE_HII = "wise-hii"
@@ -502,12 +503,16 @@ BARNARD = "barnard-1927"
 DOBASHI = "dobashi-2005"
 BOZZETTO_2017 = "bozzetto-2017"
 MAGGI_2019 = "maggi-2019"
+BICA_2020_NEBULAE = "bica-2020-nebulae"
+BICA_2008_NEBULAE = "bica-2008-nebulae"
 OPENNGC_PARTS = "openngc"
 NEBULA_SOURCES = (
     HASH,
     GREEN,
     BOZZETTO_2017,
     MAGGI_2019,
+    BICA_2020_NEBULAE,
+    BICA_2008_NEBULAE,
     WISE_HII,
     WANG_2025,
     VAN_DEN_BERGH,
@@ -526,6 +531,8 @@ NEBULA_NAME_SOURCES = (
     GREEN,
     BOZZETTO_2017,
     MAGGI_2019,
+    BICA_2020_NEBULAE,
+    BICA_2008_NEBULAE,
     VAN_DEN_BERGH,
     REIPURTH,
     SHARPLESS,
