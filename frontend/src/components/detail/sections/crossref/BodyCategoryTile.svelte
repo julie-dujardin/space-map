@@ -7,13 +7,15 @@
 
 	interface Props {
 		/** Category slug (`cat-…`) this tile links to, or the root family page
-		 *  of the compact objects. A page with a Solar System tab opens on that
-		 *  tab. */
+		 *  of the compact objects. */
 		slug: string;
+		/** The tile is on the Solar System or one of its bodies: a page with a
+		 *  Solar System tab opens on it. */
+		fromSolarSystem?: boolean;
 		/** Extra classes, e.g. `col-span-2` to span a 2-col grid row. */
 		class?: string;
 	}
-	let { slug, class: className }: Props = $props();
+	let { slug, fromSolarSystem = false, class: className }: Props = $props();
 
 	let name = $derived(categoryLabel(slug));
 	// The Solar System tile uses the minimap diagram as its backdrop instead of
@@ -25,7 +27,7 @@
 	{slug}
 	{name}
 	label={groupTypeLabel('category')}
-	tab={solarSystemTab(slug)}
+	tab={fromSolarSystem ? solarSystemTab(slug) : undefined}
 	class={className}
 	background={isSolarSystem ? solarSystemBg : undefined}
 />

@@ -220,6 +220,34 @@ export function tectonicStyleLabel(style: string): string {
 	return TECTONIC_STYLE[style]?.() ?? style;
 }
 
+const VOLCANISM_STATUS_HINT: Record<string, () => string> = {
+	active: m.activity_volcanism_hint_active,
+	probable: m.activity_volcanism_hint_probable,
+	suspected: m.activity_volcanism_hint_suspected,
+	dormant: m.activity_volcanism_hint_dormant,
+	extinct: m.activity_volcanism_hint_extinct,
+	none: m.activity_volcanism_hint_none
+};
+
+const TECTONIC_STYLE_HINT: Record<string, () => string> = {
+	plate_tectonics: m.activity_style_hint_plate_tectonics,
+	stagnant_lid: m.activity_style_hint_stagnant_lid,
+	contractional_lid: m.activity_style_hint_contractional_lid,
+	mobile_lid: m.activity_style_hint_mobile_lid,
+	ice_shell_tectonics: m.activity_style_hint_ice_shell_tectonics,
+	impact_dominated: m.activity_style_hint_impact_dominated
+};
+
+/** What a rung of volcanism means, for a tooltip. */
+export function volcanismStatusHint(status: string): string | undefined {
+	return VOLCANISM_STATUS_HINT[status]?.();
+}
+
+/** What a tectonic style is, for a tooltip; none for "none". */
+export function tectonicStyleHint(style: string): string | undefined {
+	return TECTONIC_STYLE_HINT[style]?.();
+}
+
 export function fieldKindLabel(kind: string): string {
 	return FIELD_KIND[kind]?.() ?? kind;
 }

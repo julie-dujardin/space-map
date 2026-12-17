@@ -38,6 +38,7 @@
 	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import { formatDistance } from '#lib/format/distance.ts';
+	import { recordReading } from './group-records';
 	// A ring system's width is a length, not the size of a body.
 	// eslint-disable-next-line @typescript-eslint/no-restricted-imports
 	import { formatCompactKm } from '#lib/format/distance.ts';
@@ -162,6 +163,31 @@
 			tooltip: named(bodyName(largest), reading),
 			...planetLink(largest)
 		};
+	}
+
+	/** The cards of a kind page, one row: its count, then the members that
+	 *  hold its records, in the export's order, each linked to its page, then
+	 *  the estimated share where a slot is left. */
+	function recordCards(
+		g: GlobalGroupData,
+		count: Stat | null,
+		share: Stat | null = null
+	): (Stat | null)[] {
+		const records = (g.records ?? []).map((record): Stat | null => {
+			const found = recordReading(record);
+			if (!found) return null;
+			const { label, reading, note } = found;
+			return {
+				label,
+				value: reading.value,
+				note,
+				tooltip: [reading.definition, bodyName(record), reading.tooltip]
+					.filter(Boolean)
+					.join(' — '),
+				...planetLink(record)
+			};
+		});
+		return [count, ...records, share].filter((s) => s != null).slice(0, ROW);
 	}
 
 	/** The share of a family's members that only an estimate puts there. */
@@ -512,7 +538,7 @@
 			case CAT_STARS:
 				return [stars(m.group_stat_stars(), g.member_count), classifiedShare(g), largestStar(g)];
 			case CAT_GALAXIES:
-				return [stars(m.group_stat_galaxies(), g.member_count)];
+				return recordCards(g, stars(m.group_stat_galaxies(), g.member_count));
 			case CAT_STAR_SYSTEMS:
 				return [
 					stars(m.group_stat_systems(), g.member_count),
@@ -532,7 +558,7 @@
 			case CAT_CONSTELLATIONS:
 				return [members(g, m.group_type_plural_sky_culture())];
 			case CAT_NEBULAE:
-				return [members(g, m.group_stat_nebulae())];
+				return recordCards(g, members(g, m.group_stat_nebulae()));
 			case CAT_PLANETS:
 				return planetsStats(g);
 			case CAT_DWARF_PLANETS:
@@ -673,7 +699,8 @@
 					)
 				];
 			case 'compact_family':
-				return [
+				return recordCards(
+					g,
 					stars(m.group_stat_objects(), g.member_count),
 					estimatedShare(
 						g,
@@ -681,7 +708,7 @@
 						m.group_stat_estimated(),
 						m.tooltip_group_stat_estimated_compact()
 					)
-				];
+				);
 			case 'planet_family':
 				return [
 					members(g, m.group_stat_planets()),
@@ -693,7 +720,8 @@
 					)
 				];
 			case 'galaxy_family':
-				return [
+				return recordCards(
+					g,
 					stars(m.group_stat_galaxies(), g.member_count),
 					estimatedShare(
 						g,
@@ -701,9 +729,9 @@
 						m.group_stat_estimated_galaxies(),
 						m.tooltip_group_stat_estimated_galaxies()
 					)
-				];
+				);
 			case 'nebula_family':
-				return [members(g, m.group_stat_nebulae())];
+				return recordCards(g, members(g, m.group_stat_nebulae()));
 			case 'sky_constellation':
 				return [stars(m.group_stat_stars(), g.member_count)];
 			case 'sky_culture':
@@ -721,8 +749,11 @@
 			.slice(0, MAX_CARDS);
 	});
 	let rows = $derived(stats.length > ROW ? [stats.slice(0, 2), stats.slice(2)] : [stats]);
-	// A six-figure size and its unit do not fit a third of the drawer at lg.
-	let size = $derived<StatSize>(global?.slug === CAT_PLANETS && !tab ? 'md' : 'lg');
+	// A six-figure size or a record with its unit does not fit a third of the
+	// drawer at lg.
+	let size = $derived<StatSize>(
+		(global?.slug === CAT_PLANETS && !tab) || global?.records?.length ? 'md' : 'lg'
+	);
 </script>
 
 {#if rows.length > 1}

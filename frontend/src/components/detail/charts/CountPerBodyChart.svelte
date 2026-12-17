@@ -3,6 +3,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import ChartPager from './ChartPager.svelte';
+	import Hinted from '../sections/kit/Hinted.svelte';
 	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusObject } from '#lib/state/focusable.ts';
@@ -18,6 +19,8 @@
 		primary_type?: 'object' | 'group';
 		primary_id?: string;
 		n: number;
+		/** What the row's label means, for a tooltip on it. */
+		hint?: string;
 		/** The member's own exported tint, for the bodies `BODY_COLORS` has no
 		 *  hand-picked entry for — most moons. */
 		color?: string;
@@ -97,7 +100,13 @@
 {#snippet row(e: CountPerBodyEntry)}
 	{@const tip = tooltip?.(e)}
 	{@const figure = text ? text(e) : formatNumber(e.n)}
-	<div class="text-muted-foreground truncate text-sm" title={label(e)}>{label(e)}</div>
+	<div class="text-muted-foreground truncate text-sm" title={e.hint ? undefined : label(e)}>
+		{#if e.hint}
+			<Hinted text={label(e)} hint={e.hint} inLink={!!(appState && e.primary_id)} />
+		{:else}
+			{label(e)}
+		{/if}
+	</div>
 	<div class="bg-muted/60 relative h-[16px] rounded-sm">
 		<div
 			class="absolute top-1/2 start-0 h-[10px] -translate-y-1/2 rounded-sm"

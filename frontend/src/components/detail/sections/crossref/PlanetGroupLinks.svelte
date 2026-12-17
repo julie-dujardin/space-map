@@ -43,7 +43,7 @@
 	{#if family}
 		<FamilyTile link={family} />
 	{:else}
-		<BodyCategoryTile slug={CAT_PLANETS} />
+		<BodyCategoryTile slug={CAT_PLANETS} fromSolarSystem />
 	{/if}
 	{#if hasSystem}
 		<SystemTile systemId={systemId!} system={system!} name={systemName!} />

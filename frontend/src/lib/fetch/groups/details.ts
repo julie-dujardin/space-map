@@ -108,6 +108,17 @@ export interface CultureText {
 	translation_credit?: ExtrasolarCredit;
 }
 
+/** The member of a kind page with the most or the least of a value. `value`
+ *  is in the unit of `record` (export-format/groups.md). */
+export interface GroupRecord {
+	record: string;
+	primary_id: string;
+	name: string;
+	value: number;
+	/** The compact-object page: the family of a `nearest` record. */
+	family?: string;
+}
+
 export interface GlobalGroupData {
 	slug: string;
 	type: GroupType;
@@ -147,6 +158,9 @@ export interface GlobalGroupData {
 	/** Galaxy families only: the galaxies that only an estimate (Galaxy Zoo
 	 *  DESI) puts in the family, of `member_count`. */
 	estimated_galaxy_count?: number;
+	/** Compact, galaxy and nebula kind pages: the members that hold a
+	 *  record, most telling first. */
+	records?: GroupRecord[];
 	/** Organization-only: role tags (operator and/or manufacturer) for badges. */
 	roles?: OrganizationRole[];
 	/** IAU-named members; present (when > 0) on asteroid orbit_class groups and the Asteroids category. */
@@ -298,6 +312,9 @@ export interface GlobalGroupData {
 	/** Kind pages and their roots: the keys of their scatter plots, the plot
 	 *  that lights the most points first. */
 	scatter_plots?: string[];
+	/** Extrasolar kind pages: the charts of the values of all their members,
+	 *  which the export bins. */
+	value_charts?: ValueChart[];
 	/** Moons category: distinct planet/dwarf hosts that have a moon. */
 	host_count?: number;
 	/** Categories that list child groups: Comets → split families, Probes →
@@ -436,6 +453,9 @@ export interface LocalizedGroupData {
 	 *  code as its label and uses this only for the link — a Wikipedia title is
 	 *  often the parent complex's, shared by pads GCAT keeps apart. */
 	pad_refs?: Record<string, EntityRef>;
+	/** Kind pages: value chart key → its Wikipedia refs, by chart label; the
+	 *  key "" links the chart's title. Only what has an article in the locale. */
+	value_chart_refs?: Record<string, Record<string, EntityRef>>;
 	/** member Object.id → localized label for notable_members, only where it differs from the global name. */
 	/** Commons filename → localized picture title; covers the collection's own
 	 *  pictures and its member shelves alike. */
@@ -476,3 +496,24 @@ export function fetchGroupDetail(slug: string, lang = getLocale()): Promise<Grou
 export function prefetchGroupDetail(slug: string): Promise<void> {
 	return prefetchBundlePair(GROUP_BUNDLES, slug);
 }
+
+/** The units of a binned value chart. */
+export type ValueUnit = 'solar_mass' | 'watt' | 'year' | 'light_year';
+
+/** Counts in bins: bin i holds edges[i] ≤ v < edges[i + 1]. */
+export interface BinnedChart {
+	key: string;
+	unit: ValueUnit;
+	scale: 'log' | 'linear';
+	edges: number[];
+	counts: number[];
+}
+
+/** Counts of each label, in the order to draw. */
+export interface CountedChart {
+	key: string;
+	labels: string[];
+	counts: number[];
+}
+
+export type ValueChart = BinnedChart | CountedChart;

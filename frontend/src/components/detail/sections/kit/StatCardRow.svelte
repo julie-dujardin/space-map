@@ -12,7 +12,7 @@
 
 {#if stats.length > 0}
 	<div class="grid auto-cols-fr grid-flow-col gap-2">
-		{#each stats as stat (stat.label)}
+		{#each stats as stat (`${stat.label} ${stat.note ?? ''}`)}
 			<StatCard {stat} {size} />
 		{/each}
 	</div>

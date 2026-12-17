@@ -18,8 +18,11 @@
 		 *  Activity takes this: every one of its children is a drawn collection,
 		 *  so the tiles are the page rather than a footer to it. */
 		wide?: boolean;
+		/** The children of the Solar System: a page with a Solar System tab
+		 *  opens on it. */
+		fromSolarSystem?: boolean;
 	}
-	let { childGroups, wide = false }: Props = $props();
+	let { childGroups, wide = false, fromSolarSystem = false }: Props = $props();
 
 	// Category / orbit-class names come from i18n keys (the export name is
 	// English-only there); other groups keep the export name. Mirrors ChildGroups.
@@ -49,7 +52,7 @@
 				name={childName(c)}
 				n={c.n}
 				shown={drawings(i)}
-				tab={solarSystemTab(c.primary_id ?? '')}
+				tab={fromSolarSystem ? solarSystemTab(c.primary_id ?? '') : undefined}
 				class={!wide && i === wideIndex ? 'col-span-2' : ''}
 			/>
 		{/each}

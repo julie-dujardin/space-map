@@ -1,12 +1,7 @@
 <script lang="ts">
-	import { LayerCake, Svg, Html } from 'layercake';
-	import { scaleBand } from 'd3-scale';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatNumber } from '#lib/format/quantities.ts';
-	import Bars from '#lib/charts/Bars.svelte';
-	import AxisX from '#lib/charts/AxisX.svelte';
-	import BarHover from '#lib/charts/BarHover.svelte';
-	import HoverTooltip from '#lib/charts/HoverTooltip.svelte';
+	import BinnedBars from '#lib/charts/BinnedBars.svelte';
 	import OverlayLine from '#lib/charts/OverlayLine.svelte';
 
 	type Kind = 'launch' | 'discovery' | 'naming';
@@ -28,8 +23,6 @@
 		if (kind === 'naming') return m.group_naming_activity();
 		return m.group_launch_activity();
 	}
-
-	const PADDING = { top: 18, right: 4, bottom: 16, left: 4 };
 
 	// Cap bar count so bars stay distinct; long spans bin into NICE_STEPS
 	// buckets, up to centuries for ancient comet observations.
@@ -77,16 +70,15 @@
 		return out;
 	});
 
-	let hoveredIndex = $state<number | null>(null);
 	let binSize = $derived(series[0]?.binSize ?? 1);
 
-	// AxisX filters by `year % every === 0`; `every` is therefore a year
-	// interval, not a bar count. Target ~6 visible labels across the span.
-	let tickEvery = $derived.by(() => {
-		if (series.length === 0) return 1;
+	// Labels on round years, about six across the span.
+	let ticks = $derived.by(() => {
+		if (series.length === 0) return [];
 		const span = series[series.length - 1].year - series[0].year + binSize;
 		const target = Math.ceil(span / 6);
-		return NICE_STEPS.find((s) => s >= target && s >= binSize) ?? 100;
+		const every = NICE_STEPS.find((s) => s >= target && s >= binSize) ?? 100;
+		return series.filter((d) => d.year % every === 0).map((d) => d.year);
 	});
 
 	function formatYear(y: unknown): string {
@@ -110,44 +102,22 @@
 				{m.legend_cumulative()}
 			</span>
 		</div>
-		<div
-			style:height="{height}px"
-			role="group"
-			aria-label={ariaLabel()}
-			onmouseleave={() => (hoveredIndex = null)}
-		>
-			<LayerCake
-				padding={PADDING}
-				x="year"
-				y="count"
-				xScale={scaleBand().paddingInner(0.15).paddingOuter(0)}
-				xDomain={series.map((d) => d.year)}
-				yDomain={[0, null]}
-				data={series}
-			>
-				<Svg>
-					<Bars />
-					<OverlayLine yAccessor={(d) => Number(d.cumulative)} />
-					<AxisX format={formatYear} every={tickEvery} />
-					<BarHover onHover={(i) => (hoveredIndex = i)} />
-				</Svg>
-				<Html pointerEvents={false}>
-					<HoverTooltip index={hoveredIndex}>
-						{#snippet body(d)}
-							<div class="font-semibold tabular-nums">
-								{formatBinRange(d as { year: number; yearEnd: number })}
-							</div>
-							<div class="text-muted-foreground tabular-nums">
-								{tooltipCount(d.count as number)}
-							</div>
-							<div class="text-muted-foreground tabular-nums">
-								{formatNumber(d.cumulative as number)}
-								{m.legend_cumulative()}
-							</div>
-						{/snippet}
-					</HoverTooltip>
-				</Html>
-			</LayerCake>
-		</div>
+		<BinnedBars data={series} x="year" ariaLabel={ariaLabel()} {ticks} format={formatYear} {height}>
+			{#snippet overlay()}
+				<OverlayLine yAccessor={(d) => Number(d.cumulative)} />
+			{/snippet}
+			{#snippet tooltip(d)}
+				<div class="font-semibold tabular-nums">
+					{formatBinRange(d as { year: number; yearEnd: number })}
+				</div>
+				<div class="text-muted-foreground tabular-nums">
+					{tooltipCount(d.count as number)}
+				</div>
+				<div class="text-muted-foreground tabular-nums">
+					{formatNumber(d.cumulative as number)}
+					{m.legend_cumulative()}
+				</div>
+			{/snippet}
+		</BinnedBars>
 	</div>
 {/if}

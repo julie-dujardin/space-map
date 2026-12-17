@@ -154,7 +154,7 @@
 	<ZoneCategoryLinks className={smallBodyZoneClass} />
 {/if}
 {#if cat.solarSystem && visibleChildGroups.length}
-	<CategoryChildTiles childGroups={visibleChildGroups} />
+	<CategoryChildTiles childGroups={visibleChildGroups} fromSolarSystem />
 {/if}
 {#if cat.satelliteSystems && notableMembers && notableMembers.length > 0}
 	<PlanetarySystemTiles members={notableMembers} localizedNames={memberNames} />

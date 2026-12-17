@@ -9,7 +9,7 @@
 	 * bodies, not a body.
 	 */
 	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
-	import { tectonicStyleLabel } from '#lib/format/activity.ts';
+	import { tectonicStyleHint, tectonicStyleLabel } from '#lib/format/activity.ts';
 	import { ucfirst } from '#lib/format/quantities.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import CountPerBodyChart, { type CountPerBodyEntry } from './CountPerBodyChart.svelte';
@@ -29,7 +29,11 @@
 			[...tally]
 				// The vocabulary is authored lowercase so it can sit inside
 				// "Ice-shell tectonics (probable)"; standing alone it takes a capital.
-				.map(([style, n]) => ({ name: ucfirst(tectonicStyleLabel(style)), n }))
+				.map(([style, n]) => ({
+					name: ucfirst(tectonicStyleLabel(style)),
+					hint: tectonicStyleHint(style),
+					n
+				}))
 				.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
 		);
 	});

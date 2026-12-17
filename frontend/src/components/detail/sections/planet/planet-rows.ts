@@ -267,9 +267,29 @@ const METHOD_LABELS: Record<string, () => string> = {
 	'pulsation timing variations': m.exoplanet_method_pulsation_timing
 };
 
+const METHOD_HINTS: Record<string, () => string> = {
+	transit: m.exoplanet_method_hint_transit,
+	'radial velocity': m.exoplanet_method_hint_radial_velocity,
+	imaging: m.exoplanet_method_hint_imaging,
+	microlensing: m.exoplanet_method_hint_microlensing,
+	timing: m.exoplanet_method_hint_timing,
+	astrometry: m.exoplanet_method_hint_astrometry,
+	'transit timing variations': m.exoplanet_method_hint_transit_timing,
+	'eclipse timing variations': m.exoplanet_method_hint_eclipse_timing,
+	'orbital brightness modulation': m.exoplanet_method_hint_brightness_modulation,
+	'pulsar timing': m.exoplanet_method_hint_pulsar_timing,
+	'disk kinematics': m.exoplanet_method_hint_disk_kinematics,
+	'pulsation timing variations': m.exoplanet_method_hint_pulsation_timing
+};
+
 /** A discovery method as the catalogues name it, in words. */
 export function discoveryMethodLabel(method: string): string {
 	return METHOD_LABELS[method.toLowerCase()]?.() ?? method;
+}
+
+/** What a discovery method is, for a tooltip; none for "other". */
+export function discoveryMethodHint(method: string): string | undefined {
+	return METHOD_HINTS[method.toLowerCase()]?.();
 }
 
 /** The note on a mass: its kind, when it is not a true mass. */

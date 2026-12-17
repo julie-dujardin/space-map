@@ -96,7 +96,7 @@ const SPIN_RATES: [seconds: number, words: (inputs: { value: string }) => string
 	[3600, m.pulsar_spin_per_hour]
 ];
 
-function spinRate(period: number): string | undefined {
+export function spinRate(period: number): string | undefined {
 	if (period <= 0) return undefined;
 	const rate = SPIN_RATES.find(([seconds]) => seconds >= period);
 	return rate && rate[1]({ value: sigFigures(rate[0] / period, DERIVED_FIGURES) });

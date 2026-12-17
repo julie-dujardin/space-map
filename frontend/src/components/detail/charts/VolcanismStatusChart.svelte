@@ -10,7 +10,7 @@
 	 * bodies, not a body.
 	 */
 	import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
-	import { statusLabel } from '#lib/format/activity.ts';
+	import { statusLabel, volcanismStatusHint } from '#lib/format/activity.ts';
 	import { ucfirst } from '#lib/format/quantities.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import CountPerBodyChart, { type CountPerBodyEntry } from './CountPerBodyChart.svelte';
@@ -33,6 +33,7 @@
 			// The vocabulary is authored lowercase so it can sit inside
 			// "Volcanism (probable)"; standing alone as a row it takes a capital.
 			name: ucfirst(statusLabel(rung)),
+			hint: volcanismStatusHint(rung),
 			n: tally.get(rung)!
 		}));
 	});

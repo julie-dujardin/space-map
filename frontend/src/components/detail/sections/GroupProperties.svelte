@@ -24,6 +24,7 @@
 	import ChildGroups from './ChildGroups.svelte';
 	import CountPerBodyChart from '../charts/CountPerBodyChart.svelte';
 	import PagedBarList from '../charts/PagedBarList.svelte';
+	import ValueCharts from './ValueCharts.svelte';
 
 	const appState = getContext<AppState | undefined>('appState');
 	const focusObject = getContext<FocusObject | undefined>('focusObject');
@@ -293,6 +294,14 @@
 			<YearHistogramChart histogram={approvalHistogram} kind="naming" />
 		</div>
 	</div>
+{/if}
+
+{#if global?.value_charts}
+	<ValueCharts
+		charts={global.value_charts}
+		memberCount={global.member_count}
+		refs={localized?.value_chart_refs}
+	/>
 {/if}
 
 {#if discoveryHistogram || listedDiscoveries.length > 0}

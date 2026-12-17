@@ -102,7 +102,12 @@
 			<Skeleton aria-hidden="true" class="h-20 rounded-md {wideIndex === 0 ? 'col-span-2' : ''}" />
 		{/if}
 		{#each siblings as s, i (s)}
-			<BodyCategoryTile slug={s} class={i + first === wideIndex ? 'col-span-2' : ''} />
+			<!-- Every sibling is a Solar System category. -->
+			<BodyCategoryTile
+				slug={s}
+				fromSolarSystem
+				class={i + first === wideIndex ? 'col-span-2' : ''}
+			/>
 		{/each}
 	</div>
 {/if}

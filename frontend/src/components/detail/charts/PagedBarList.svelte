@@ -5,11 +5,14 @@
 
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import ChartPager from './ChartPager.svelte';
+	import Link from '../sections/kit/Link.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
 		entries: T[];
 		title: string;
+		/** An article the title links to. */
+		titleHref?: string;
 		/** Small-caps hint for what `n` counts, e.g. "launches". */
 		unit?: string;
 		label: Snippet<[T]>;
@@ -17,7 +20,7 @@
 		/** A link beside the title, to the page the list is a sample of. */
 		action?: Snippet;
 	}
-	let { entries, title, unit, label, pageSize = 8, action }: Props = $props();
+	let { entries, title, titleHref, unit, label, pageSize = 8, action }: Props = $props();
 
 	// Bars scale against the whole set, not the page, so pages stay comparable.
 	let maxCount = $derived(entries.length > 0 ? Math.max(...entries.map((e) => e.n)) : 0);
@@ -33,7 +36,9 @@
 {#if entries.length > 0}
 	<div class="flex flex-col gap-1">
 		<div class="flex items-baseline justify-between gap-2">
-			<h3 class="text-sm font-medium">{title}</h3>
+			<h3 class="text-sm font-medium">
+				<Link href={titleHref} external variant="heading">{title}</Link>
+			</h3>
 			<div class="flex items-baseline gap-2">
 				{#if unit}
 					<span class="text-muted-foreground text-2xs uppercase">{unit}</span>
