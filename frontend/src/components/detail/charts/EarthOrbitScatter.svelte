@@ -117,6 +117,7 @@
 	const scrub = createScrub({ onScrub: scrubAt, onEnd: () => (tip = null) });
 </script>
 
+<p class="text-muted-foreground pb-1 text-xs">{m.scatter_about_peri_apo()}</p>
 <div
 	class="relative w-full touch-pan-y"
 	bind:this={containerEl}

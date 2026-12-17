@@ -12,6 +12,8 @@
 		xTicks: number[];
 		yTicks: number[];
 		formatTick: (v: number) => string;
+		/** The y ticks' format, where it differs from the x ticks'. */
+		formatYTick?: (v: number) => string;
 		xLabel: string;
 		yLabel: string;
 	}
@@ -25,6 +27,7 @@
 		xTicks,
 		yTicks,
 		formatTick,
+		formatYTick = formatTick,
 		xLabel,
 		yLabel
 	}: Props = $props();
@@ -58,7 +61,7 @@
 		<g transform="translate(0,{ty})">
 			<line x2={-3} class="stroke-muted-foreground/60" />
 			<text x={-5} dy={3} text-anchor="end" class="fill-muted-foreground" style:font-size="11px">
-				{formatTick(t)}
+				{formatYTick(t)}
 			</text>
 		</g>
 	{/each}

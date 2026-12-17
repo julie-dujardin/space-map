@@ -295,6 +295,9 @@ export interface GlobalGroupData {
 	most_planets_system?: PlanetRecord & { planets: number };
 	/** Planets only: planet families with at least one planet. */
 	planet_family_count?: number;
+	/** Kind pages and their roots: the keys of their scatter plots, the plot
+	 *  that lights the most points first. */
+	scatter_plots?: string[];
 	/** Moons category: distinct planet/dwarf hosts that have a moon. */
 	host_count?: number;
 	/** Categories that list child groups: Comets → split families, Probes →

@@ -41,6 +41,9 @@ export interface CategoryConfig {
 	/** Every planet, with a tab for the Solar System's eight and one for the
 	 *  exoplanets. */
 	planets: boolean;
+	/** The page's scatter plots (`KIND_PLOTS` keys). A page without them has
+	 *  its bundle's `scatter_plots`. */
+	plots: readonly string[];
 	/** Spacecraft: the page samples Satellites, Space Debris and Probes, and
 	 *  draws every craft and rocket in one lineup. */
 	spacecraft: boolean;
@@ -90,6 +93,7 @@ export type PropertyKind =
 const NONE: CategoryConfig = {
 	stars: false,
 	planets: false,
+	plots: [],
 	spacecraft: false,
 	moons: false,
 	dwarfPlanets: false,
@@ -109,10 +113,14 @@ const BY_SLUG: Record<string, Partial<CategoryConfig>> = {
 	[CAT_ASTRONOMICAL_OBJECTS]: { childTiles: true },
 	// The root family of the compact objects stands for a category.
 	[COMPACT_OBJECTS]: { childTiles: true },
-	[CAT_STARS]: { stars: true, crossRefs: true },
+	[CAT_STARS]: { stars: true, crossRefs: true, plots: ['star-hr'] },
 	[CAT_GALAXIES]: { crossRefs: true },
 	// The sibling links are the Solar System's, so they sit on its tab.
-	[CAT_PLANETS]: { planets: true, lineup: true },
+	[CAT_PLANETS]: {
+		planets: true,
+		lineup: true,
+		plots: ['planet-mass-radius', 'planet-mass-axis']
+	},
 	[CAT_MOONS]: { moons: true, lineup: true, crossRefs: true },
 	[CAT_RING_SYSTEMS]: { ringSystems: true, membersShownInFull: true },
 	[CAT_DWARF_PLANETS]: {

@@ -1,68 +1,8 @@
 /**
- * The points of the two Planets charts: mass against radius, and mass against
- * semi-major axis, both on log axes.
- *
- * A chart shows only measured values and minimum masses. An estimated value
- * comes from a mass–radius relation, so on these axes the estimates draw the
- * relation itself as a false curve. They are counted, not drawn.
+ * Log axes and point names of the scatter plots.
  */
 
-import type { PlanetPlotFile, PlanetPlotFlag } from '#lib/fetch/groups/planet-plot.ts';
 import { superscript } from '#lib/format/quantities.ts';
-
-/** The two kinds of exoplanet point. Validated as a pair against the light
- *  and the dark surface; they differ in shape too, a dot and a ring. */
-export const PLANET_PLOT_COLORS = { measured: '#4f8fd0', minimum: '#c47a2c' } as const;
-
-export type PlanetPlotKind = 'radius' | 'distance';
-
-/** A point in data units: x and y as the chart draws them. */
-export interface PlotPoint {
-	x: number;
-	y: number;
-}
-
-export interface SolarPlotPoint extends PlotPoint {
-	id: string;
-}
-
-export interface PlanetPlotPoints {
-	/** Every value measured, the mass a true mass. */
-	measured: PlotPoint[];
-	/** A minimum mass (m sin i), the other value measured. */
-	minimum: PlotPoint[];
-	/** The Solar System planets, in heliocentric order. */
-	solar: SolarPlotPoint[];
-	/** Planets with both values where one of them is an estimate. */
-	estimated: number;
-}
-
-const MEASURED = 0;
-const MINIMUM_MASS = 1;
-const ESTIMATED = 2;
-
-/** Mass on x against radius on y; semi-major axis on x against mass on y. */
-export function planetPlotPoints(file: PlanetPlotFile, kind: PlanetPlotKind): PlanetPlotPoints {
-	const other = kind === 'radius' ? file.radius : file.semi_major_axis;
-	const otherFlag = kind === 'radius' ? file.radius_flag : file.semi_major_axis_flag;
-	const out: PlanetPlotPoints = { measured: [], minimum: [], solar: [], estimated: 0 };
-	for (let i = 0; i < file.mass.length; i++) {
-		const mass = file.mass[i];
-		const value = other[i];
-		if (mass == null || value == null || !(mass > 0) || !(value > 0)) continue;
-		const massFlag: PlanetPlotFlag = file.mass_flag[i];
-		const valueFlag: PlanetPlotFlag = otherFlag[i];
-		if (massFlag === ESTIMATED || valueFlag === ESTIMATED) {
-			out.estimated++;
-			continue;
-		}
-		const point = kind === 'radius' ? { x: mass, y: value } : { x: value, y: mass };
-		if (i < file.solar.length) out.solar.push({ ...point, id: file.solar[i] });
-		else if (massFlag === MINIMUM_MASS) out.minimum.push(point);
-		else if (massFlag === MEASURED) out.measured.push(point);
-	}
-	return out;
-}
 
 /** The smallest and the largest value. The ticks of an axis span this range. */
 export function logExtent(values: readonly number[]): [number, number] {

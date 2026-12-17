@@ -13,9 +13,8 @@
 	import GroupProperties from '../../sections/GroupProperties.svelte';
 	import GroupOrbitMap from '../../charts/GroupOrbitMap.svelte';
 	import CountPerBodyChart from '../../charts/CountPerBodyChart.svelte';
-	import PlanetPlots from '../../charts/PlanetPlots.svelte';
 	import RingMassChart from '../../charts/RingMassChart.svelte';
-	import StarDiagram from '../../charts/StarDiagram.svelte';
+	import KindPlots from '../../charts/KindPlots.svelte';
 	import SolarSystemMassChart from '../../charts/SolarSystemMassChart.svelte';
 	import { propertyFigure } from './group-figures';
 	import { PROPERTY_CHART } from './property-charts';
@@ -34,6 +33,7 @@
 		CAT_SOLAR_SYSTEM,
 		CAT_STARS,
 		CAT_STRUCTURE_ACTIVITY,
+		CATEGORY_SLUG_PREFIX,
 		COMPACT_ROOT,
 		SKY_CULTURE_SLUG_PREFIX
 	} from '#lib/fetch/groups/registry.ts';
@@ -125,6 +125,18 @@
 	});
 	/** The meta node, whose children are the property collections themselves. */
 	let isStructureActivity = $derived(slug === CAT_STRUCTURE_ACTIVITY);
+	let plotKeys = $derived(
+		cat.plots.length > 0 ? cat.plots : (groupDetail?.global?.scatter_plots ?? [])
+	);
+	/** The names of the listed objects and of the Solar System's planets,
+	 *  which the plots name. */
+	let plotNames = $derived(
+		Object.fromEntries(
+			[...(notableMembers ?? []), ...(groupDetail?.global?.solar_members ?? [])].flatMap((e) =>
+				e.id ? [[e.id, memberNames?.[e.id] ?? e.name]] : []
+			)
+		)
+	);
 	/** A page of the compact-object tree shows its families as tiles. */
 	let childTiles = $derived(cat.childTiles || groupDetail?.global?.family_tree === COMPACT_ROOT);
 </script>
@@ -162,8 +174,7 @@
 	<chart.component members={notableMembers} localizedNames={memberNames} {...chart.extra?.()} />
 {/if}
 {#if cat.planets}
-	<!-- Where the exoplanets are; the planet families, then where every planet
-	     lies by mass. -->
+	<!-- Where the exoplanets are, then the planet families. -->
 	<div class="grid grid-cols-2 gap-2">
 		<BodyCategoryTile slug={CAT_STARS} />
 		<BodyCategoryTile slug={CAT_SOLAR_SYSTEM} />
@@ -171,14 +182,15 @@
 	{#if visibleChildGroups.length}
 		<ChildGroups childGroups={visibleChildGroups} />
 	{/if}
-	<PlanetPlots
-		solarMembers={groupDetail?.global?.solar_members ?? []}
-		localizedNames={memberNames}
+{/if}
+{#if plotKeys.length > 0}
+	<KindPlots
+		keys={plotKeys}
+		page={slug.startsWith(CATEGORY_SLUG_PREFIX) ? null : slug}
+		names={plotNames}
+		memberCount={groupDetail?.global?.member_count}
 		{active}
 	/>
-{/if}
-{#if cat.stars}
-	<StarDiagram members={notableMembers ?? []} localizedNames={memberNames} {active} />
 {/if}
 {#if cat.solarSystem}
 	<SolarSystemMassChart />

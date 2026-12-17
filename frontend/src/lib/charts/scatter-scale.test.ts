@@ -1,51 +1,7 @@
-/**
- * The Planets charts draw measured values and minimum masses, name the Solar
- * System's planets, and count the estimates they leave out.
- */
+/** The log axes of the scatter plots, and the names beside their points. */
 
 import { describe, expect, it } from 'vitest';
-import type { PlanetPlotFile } from '#lib/fetch/groups/planet-plot.ts';
-import {
-	logDomain,
-	logExtent,
-	logTicks,
-	placeLabels,
-	planetPlotPoints,
-	powerOfTenLabel
-} from './planet-plot';
-
-/** Earth, then a true mass, a minimum mass, an estimated mass, an estimated
- *  radius and a planet with no radius. */
-const FILE: PlanetPlotFile = {
-	mass: [1, 300, 600, 5, 20, 2],
-	mass_flag: [0, 0, 1, 2, 0, 0],
-	radius: [1, 11, 12, 1.5, 4, null],
-	radius_flag: [0, 0, 0, 0, 2, null],
-	semi_major_axis: [1, 0.05, 2, 0.1, 0.3, 0.02],
-	semi_major_axis_flag: [0, 0, 0, 0, 0, 0],
-	solar: ['naif-399']
-};
-
-describe('planetPlotPoints', () => {
-	it('plots mass against radius, measured values only', () => {
-		const points = planetPlotPoints(FILE, 'radius');
-		expect(points.solar).toEqual([{ id: 'naif-399', x: 1, y: 1 }]);
-		expect(points.measured).toEqual([{ x: 300, y: 11 }]);
-		expect(points.minimum).toEqual([{ x: 600, y: 12 }]);
-		expect(points.estimated).toBe(2);
-	});
-
-	it('plots semi-major axis against mass', () => {
-		const points = planetPlotPoints(FILE, 'distance');
-		expect(points.measured).toEqual([
-			{ x: 0.05, y: 300 },
-			{ x: 0.3, y: 20 },
-			{ x: 0.02, y: 2 }
-		]);
-		expect(points.minimum).toEqual([{ x: 2, y: 600 }]);
-		expect(points.estimated).toBe(1);
-	});
-});
+import { logDomain, logExtent, logTicks, placeLabels, powerOfTenLabel } from './scatter-scale';
 
 describe('logDomain', () => {
 	it('keeps the pad clear of points at each end', () => {

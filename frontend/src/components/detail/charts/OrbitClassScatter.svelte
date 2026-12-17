@@ -240,8 +240,19 @@
 	}
 
 	const scrub = createScrub({ onScrub: scrubAt, onEnd: () => (tip = null) });
+
+	const ABOUT: Record<PlotType, (() => string) | undefined> = {
+		'peri-apo': undefined,
+		'a-q': m.scatter_about_a_q,
+		'q-e': m.scatter_about_q_e,
+		'a-T': m.scatter_about_a_T
+	};
+	let about = $derived(ABOUT[activePlot]?.());
 </script>
 
+{#if about}
+	<p class="text-muted-foreground pb-1 text-xs">{about}</p>
+{/if}
 <div
 	class="relative w-full touch-pan-y"
 	bind:this={containerEl}
