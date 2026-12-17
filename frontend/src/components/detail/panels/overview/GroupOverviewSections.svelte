@@ -52,7 +52,7 @@
 		members: MembersState;
 		/** The overview is the tab in view. */
 		active: boolean;
-		/** The sources of the figures of a culture page, for the footer. */
+		/** The sources of a culture page's figures or of the plots' lines, for the footer. */
 		onFigureCredits?: (credits: Source[]) => void;
 	}
 
@@ -190,6 +190,7 @@
 		names={plotNames}
 		memberCount={groupDetail?.global?.member_count}
 		{active}
+		onCredits={onFigureCredits}
 	/>
 {/if}
 {#if cat.solarSystem}

@@ -8,6 +8,7 @@
 	import { scaleLinear, scaleLog } from 'd3-scale';
 	import {
 		clipSegment,
+		LINE_STYLES,
 		tooltipRows,
 		type KindPlotConfig,
 		type LineSet,
@@ -249,8 +250,8 @@
 	let drawnLines = $derived.by(() => {
 		if (innerW === 0) return [];
 		const [x0, x1] = x.scale.domain();
-		return lines.flatMap((set) =>
-			set.lines.flatMap((line) => {
+		return lines.flatMap((set, s) =>
+			set.lines.flatMap((line, l) => {
 				const seg = clipSegment(
 					[x.scale(x0), y.scale(line.y(x0))],
 					[x.scale(x1), y.scale(line.y(x1))],
@@ -263,7 +264,8 @@
 				if (Math.hypot(b[0] - a[0], b[1] - a[1]) < textWidth(line.label, LINE_FONT) + 8) return [];
 				const angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
 				const start = set.labelAt === 'start';
-				return [{ a, b, angle, start, at: start ? a : b, dashed: set.dashed, label: line.label }];
+				const at = start ? a : b;
+				return [{ key: `${s}-${l}`, a, b, angle, start, at, label: line.label, set }];
 			})
 		);
 	});
@@ -385,25 +387,32 @@
 			<svg {width} {height} viewBox="0 0 {width} {height}" class="absolute inset-0">
 				<g transform="translate({left},{M.top})">
 					<rect width={innerW} height={innerH} fill="none" class="stroke-border" stroke-width="1" />
-					{#each drawnLines as line (line.label)}
+					{#each drawnLines as line (line.key)}
+						{@const style = LINE_STYLES[line.set.style]}
 						<line
 							x1={line.a[0]}
 							y1={line.a[1]}
 							x2={line.b[0]}
 							y2={line.b[1]}
 							class="stroke-muted-foreground/50 pointer-events-none"
-							stroke-width="0.8"
-							stroke-dasharray={line.dashed ? '3 2' : undefined}
+							stroke-width={style.width}
+							stroke-dasharray={style.dash}
+							stroke-linecap={style.cap}
 						/>
-						<text
-							transform="translate({line.at[0]},{line.at[1]}) rotate({line.angle})"
-							x={line.start ? 4 : -4}
-							y={-3}
-							text-anchor={line.start ? 'start' : 'end'}
-							class="line-label pointer-events-none"
-						>
-							{quantityIsolate(line.label)}
-						</text>
+					{/each}
+					<!-- Over every line, so no other line crosses a label. -->
+					{#each drawnLines as line (line.key)}
+						{#if line.label}
+							<text
+								transform="translate({line.at[0]},{line.at[1]}) rotate({line.angle})"
+								x={line.start ? 4 : -4}
+								y={-3}
+								text-anchor={line.start ? 'start' : 'end'}
+								class="line-label pointer-events-none"
+							>
+								{quantityIsolate(line.label)}
+							</text>
+						{/if}
 					{/each}
 					{#each named as s, i (s.id)}
 						{@const label = s.labelled ? labels[labelled.indexOf(s)] : undefined}

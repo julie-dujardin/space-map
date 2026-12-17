@@ -9,6 +9,7 @@
 	import {
 		classLegend,
 		KIND_PLOTS,
+		LINE_STYLES,
 		PLOT_COLOURS,
 		plotPoints,
 		type KindPlotConfig
@@ -18,6 +19,7 @@
 	import { familyLabel } from '#lib/format/group.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import type { Source } from '../sections/SourcesFooter.svelte';
 	import KindScatter from './KindScatter.svelte';
 
 	interface Props {
@@ -30,8 +32,10 @@
 		memberCount?: number;
 		/** The overview is the tab in view. */
 		active: boolean;
+		/** The works behind the lines of the plots shown, for the footer. */
+		onCredits?: (credits: Source[]) => void;
 	}
-	let { keys, page, names, memberCount, active }: Props = $props();
+	let { keys, page, names, memberCount, active, onCredits }: Props = $props();
 
 	// A key that a newer export adds has no config yet.
 	let configs = $derived(keys.flatMap((key) => (KIND_PLOTS[key] ? [KIND_PLOTS[key]] : [])));
@@ -94,6 +98,20 @@
 		};
 	}
 	let plots = $derived(visible.map((config) => ({ config, plot: plotOf(config) })));
+
+	$effect(() => {
+		const works = new Map<string, Source>();
+		for (const { plot } of plots) {
+			for (const { source } of plot?.lines ?? []) {
+				if (source) {
+					const { url } = source;
+					works.set(url, { key: url, label: source.label(), url, note: source.note() });
+				}
+			}
+		}
+		onCredits?.([...works.values()]);
+		return () => onCredits?.([]);
+	});
 </script>
 
 {#each plots as { config, plot } (config.title())}
@@ -179,16 +197,18 @@
 					</span>
 				{/if}
 				{#each plot.lines as set (set.legend())}
+					{@const style = LINE_STYLES[set.style]}
 					<span class="flex items-center gap-1.5">
 						<svg class="h-2 w-3" viewBox="0 0 12 8" aria-hidden="true">
 							<line
-								x1="0"
+								x1="1"
 								y1="4"
-								x2="12"
+								x2="11"
 								y2="4"
 								class="stroke-muted-foreground"
-								stroke-width="1"
-								stroke-dasharray={set.dashed ? '3 2' : undefined}
+								stroke-width={style.width + 0.2}
+								stroke-dasharray={style.dash}
+								stroke-linecap={style.cap}
 							/>
 						</svg>
 						{set.legend()}

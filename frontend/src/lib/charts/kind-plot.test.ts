@@ -194,12 +194,21 @@ describe('the colour–magnitude plot', () => {
 });
 
 describe('the P–Ṗ lines', () => {
-	const [field, age] = KIND_PLOTS['pulsar-p-pdot'].lines!();
+	const [field, age, death] = KIND_PLOTS['pulsar-p-pdot'].lines!();
 
 	it('put 10¹² G and 10⁵ years where Manchester et al. 2005 put them', () => {
 		// B = 3.2 × 10¹⁹ (P Ṗ)^½ G and τ = P / 2Ṗ, at P = 1 s.
 		expect(field.lines[2].y(1)).toBeCloseTo((1e12 / 3.2e19) ** 2, 30);
 		expect(age.lines[1].y(1)).toBeCloseTo(1 / (2 * 1e5 * 365.25 * 86400), 25);
+	});
+
+	it('bound the death valley with eqs. 6 and 9 of Chen & Ruderman 1993', () => {
+		// Eq. 6 at P = 0.1 s: log B = (49.3 − 7.5) / 4 = 10.45, so B = 2.818 × 10¹⁰ G
+		// and Ṗ = (B / 3.2 × 10¹⁹)² / P = 7.757 × 10⁻¹⁸.
+		expect(death.lines[0].y(0.1) / 7.757e-18).toBeCloseTo(1, 3);
+		// Eq. 9 at P = 1 s: log B = 78 / 7, so B = 1.389 × 10¹¹ G and Ṗ = 1.885 × 10⁻¹⁷.
+		expect(death.lines[1].y(1) / 1.885e-17).toBeCloseTo(1, 3);
+		expect(death.source?.url).toBe('https://doi.org/10.1086/172129');
 	});
 });
 

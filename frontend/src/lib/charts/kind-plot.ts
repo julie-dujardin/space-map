@@ -51,6 +51,22 @@ const GALAXY_MAX_Z = 0.1;
 // age P / 2Ṗ and the surface dipole field 3.2 × 10¹⁹ (P Ṗ)^½ G.
 const FIELD_PER_ROOT_P_PDOT = 3.2e19;
 const SECONDS_PER_YEAR = 365.25 * 86400;
+// Chen & Ruderman 1993, eqs. 6 and 9: the death lines a log B − b log P = c,
+// with B in G and P in s, as [a, b, c]. They bound the paper's death valley.
+// The paper does not give its field constant. The conversion to Ṗ with
+// FIELD_PER_ROOT_P_PDOT is ours.
+const DEATH_LINES: [number, number, number][] = [
+	[4, 7.5, 49.3],
+	[7, 13, 78]
+];
+
+/** How a set of lines is drawn: its SVG dash pattern, stroke width and line cap. */
+export const LINE_STYLES = {
+	solid: { dash: undefined, width: 0.8, cap: 'butt' },
+	dashed: { dash: '3 2', width: 0.8, cap: 'butt' },
+	// Round caps turn the zero-length dashes into dots.
+	dotted: { dash: '0 2.5', width: 1.4, cap: 'round' }
+} as const;
 
 export interface PlotAxis {
 	column: string;
@@ -74,13 +90,17 @@ export interface PlotAxis {
 	reversed?: boolean;
 }
 
-/** Lines of one quantity: a field or an age, each line at one value. */
+/** Lines of one kind: a field or an age, each line at one value, or the
+ *  bounds of a region. */
 export interface LineSet {
 	legend: () => string;
-	dashed: boolean;
+	style: keyof typeof LINE_STYLES;
 	/** The end of each line its label sits at: the left or the right one. */
 	labelAt: 'start' | 'end';
+	/** An empty label draws the line alone. */
 	lines: { label: string; y: (x: number) => number }[];
+	/** The work the lines come from, for the sources footer. */
+	source?: { label: () => string; url: string; note: () => string };
 }
 
 export interface KindPlotConfig {
@@ -256,7 +276,7 @@ export const KIND_PLOTS: Record<string, KindPlotConfig> = {
 		lines: () => [
 			{
 				legend: m.kind_plot_legend_field,
-				dashed: false,
+				style: 'solid',
 				labelAt: 'start',
 				lines: [1e8, 1e10, 1e12, 1e14].map((b) => ({
 					label: m.kind_plot_line_field({ value: powerLabel(b) }),
@@ -265,12 +285,26 @@ export const KIND_PLOTS: Record<string, KindPlotConfig> = {
 			},
 			{
 				legend: m.kind_plot_legend_age,
-				dashed: true,
+				style: 'dashed',
 				labelAt: 'end',
 				lines: [1e3, 1e5, 1e7, 1e9].map((age) => ({
 					label: m.kind_plot_line_age({ value: powerLabel(age) }),
 					y: (p) => p / (2 * age * SECONDS_PER_YEAR)
 				}))
+			},
+			{
+				legend: m.kind_plot_legend_death_valley,
+				style: 'dotted',
+				labelAt: 'end',
+				lines: DEATH_LINES.map(([a, b, c]) => ({
+					label: '',
+					y: (p) => (10 ** ((2 * c) / a) * p ** ((2 * b) / a - 1)) / FIELD_PER_ROOT_P_PDOT ** 2
+				})),
+				source: {
+					label: m.source_chen_ruderman_1993_name,
+					url: 'https://doi.org/10.1086/172129',
+					note: m.kind_plot_death_lines_note
+				}
 			}
 		]
 	},
