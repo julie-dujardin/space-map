@@ -18,12 +18,15 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	centralHoleSections,
+	neutronStarCitations,
+	neutronStarSections,
 	pulsarRows,
 	ulxSections,
 	ulxStats,
 	ulxXRaySections,
 	whiteDwarfRows
 } from './compact-rows';
+import { neutronStar } from '#lib/scene/black-hole/compact.ts';
 import { starIdentifiers, starSections, type StarRowEntry, type StarSection } from './star-rows';
 
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
@@ -387,5 +390,122 @@ describe('a ULX candidate', () => {
 			'ulx-detection'
 		]);
 		expect(keys.indexOf('ulx-detection') + 1).toBe(keys.indexOf('position'));
+	});
+});
+
+describe('neutronStarSections', () => {
+	const pulsar = (timing: Record<string, number | string>) =>
+		({
+			id: 7,
+			home: 'pulsar-timing',
+			metadata: { class: 'pulsar' },
+			rows: new Map([['pulsar-timing', tableRow('pulsar-timing', 7, valueColumns(timing))]])
+		}) as unknown as ExtrasolarRecord;
+	const sections = (record: ExtrasolarRecord) => neutronStarSections(neutronStar(record));
+	const shown = (record: ExtrasolarRecord) =>
+		sections(record)[0].rows.map(({ label, note }) => [label, note ?? null]);
+
+	it('marks each default assumed', () => {
+		expect(shown(pulsar({ period: 1 }))).toEqual([
+			['Mass', 'assumed'],
+			['Radius', 'assumed'],
+			['Surface temperature', 'assumed']
+		]);
+	});
+
+	it('shows measured values with their bounds, and a temperature from the age estimated', () => {
+		const record = pulsar({
+			mass: 1.4,
+			mass_lower: 1.3,
+			mass_upper: 1.5,
+			radius: 13,
+			radius_lower: 12,
+			radius_upper: 14,
+			surface_temperature: 4e5,
+			surface_temperature_basis: 'age'
+		});
+		expect(shown(record)).toEqual([
+			['Mass', null],
+			['Radius', null],
+			['Surface temperature', 'estimated']
+		]);
+		const [mass, radius, temperature] = sections(record)[0].rows;
+		expect(plain(mass.tooltip!)).toMatch(/[±–]/);
+		expect(radius.value.replace(ISOLATES, '').replace(NO_BREAK, ' ')).toBe('13.0 ± 1.0 km');
+		expect(temperature.tooltip).toMatch(/age/);
+	});
+
+	it('shows a temperature in the same unit with bounds as without', () => {
+		const temperature = (columns: Record<string, number>) =>
+			sections(pulsar({ surface_temperature: 4e5, ...columns }))[0]
+				.rows[2].value.replace(ISOLATES, '')
+				.replace(NO_BREAK, ' ');
+		const unit = temperature({}).split(' ').at(-1)!;
+		const bounded = temperature({ surface_temperature_lower: 3e5, surface_temperature_upper: 5e5 });
+		expect(bounded).toMatch(/[±–]/);
+		expect(bounded.endsWith(` ${unit}`)).toBe(true);
+	});
+
+	it("gives a mass from a System row none of the timing mass's bounds", () => {
+		const timed = neutronStar(pulsar({ mass: 1.4, mass_lower: 1.3, mass_upper: 1.5 }))!;
+		const held = { ...timed, mass: 1.8, massRow: 'system' as const };
+		const [mass] = neutronStarSections(held)[0].rows;
+		expect(plain(mass.tooltip!)).not.toMatch(/[±–]/);
+	});
+
+	it('takes a mass row in place of its own, and none for null', () => {
+		const star = neutronStar(pulsar({ period: 1 }));
+		const given = { label: 'Mass', value: 'given' };
+		expect(neutronStarSections(star, given)[0].rows[0]).toBe(given);
+		expect(neutronStarSections(star, null)[0].rows.map((r) => r.label)).toEqual([
+			'Radius',
+			'Surface temperature'
+		]);
+	});
+
+	it('comes first among the sections of a pulsar, and not for a star', () => {
+		const record = pulsar({ distance: 100 });
+		expect(starSections(record)[0].key).toBe('neutron-star');
+		expect(sections(pointSourceRecord([]))).toEqual([]);
+	});
+});
+
+describe('neutronStarCitations', () => {
+	const cite = (field: string, source: string, short: string) => [
+		{ name: `${field}_reference`, type: 'list' as const, values: [1] },
+		{ name: `${field}_reference.source`, type: 'dict' as const, values: [source] },
+		{ name: `${field}_reference.short`, type: 'dict' as const, values: [short] }
+	];
+	const pulsar = (timing: Record<string, number>) =>
+		({
+			id: 7,
+			home: 'pulsar-timing',
+			metadata: { class: 'pulsar' },
+			rows: new Map([
+				[
+					'pulsar-timing',
+					tableRow('pulsar-timing', 7, [
+						...valueColumns(timing),
+						...cite('mass', 'freire-ns-masses', 'Freire'),
+						...cite('surface_temperature', 'ioffe-cooling-neutron-stars', 'Potekhin et al. 2020')
+					])
+				]
+			])
+		}) as unknown as ExtrasolarRecord;
+
+	it('cites the values of the Pulsar timing row', () => {
+		const cited = neutronStarCitations(
+			neutronStar(pulsar({ mass: 1.4, surface_temperature: 4e5 }))
+		);
+		expect(cited.map(({ short }) => short)).toEqual(['Freire', 'Potekhin et al. 2020']);
+	});
+
+	it('cites no default, and no timing mass that a System-row mass replaces', () => {
+		const cited = neutronStarCitations(neutronStar(pulsar({ surface_temperature: 4e5 })));
+		expect(cited.map(({ short }) => short)).toEqual(['Potekhin et al. 2020']);
+		expect(neutronStarCitations(neutronStar(pointSourceRecord([])))).toEqual([]);
+		const timed = neutronStar(pulsar({ mass: 1.4, surface_temperature: 4e5 }))!;
+		const held = neutronStarCitations({ ...timed, mass: 1.8, massRow: 'system' });
+		expect(held.map(({ short }) => short)).toEqual(['Potekhin et al. 2020']);
 	});
 });

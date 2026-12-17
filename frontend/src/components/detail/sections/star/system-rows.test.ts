@@ -29,6 +29,7 @@ import type { ExtrasolarRecord, StarRadius, TableRow } from '#lib/fetch/extrasol
 import { tableRow } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import { BH1_HOLE, gaiaBh1Lookup } from '#lib/scene/black-hole/__fixtures__/gaia-bh1.ts';
 import type { DiskRecord } from '#lib/scene/black-hole/disk.ts';
+import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
 import { memberFigures, systemCitations, systemSections, systemStats } from './system-rows';
 import type { StarRowEntry, StarSection } from './star-rows';
 import type { Stat } from '../kit/StatCard.svelte';
@@ -322,6 +323,28 @@ describe('a held star', () => {
 		expect(notes(withPartner(1.1, null))).toBeUndefined();
 		// Nor does a pair with no distance, which turns no magnitude into light.
 		expect(notes(withPartner(1.1, 5, null))).toBeUndefined();
+	});
+
+	it('draws no remnant by its mass, and no lens body gives it light', () => {
+		const dark = { ...held, star: heldValues({ mass: 0.3, teff: null, dark: true }) };
+		const base = inPair();
+		const pair = base.nodes.get(AB)!;
+		const members = [member(A), member(B, { mass: 1.1, gMag: 5 })];
+		const lit = {
+			...base,
+			nodes: new Map([...base.nodes, [AB, { ...pair, members, distance: 1.3459 }]])
+		};
+		const notes = (cls: string, system: StarSystem) => {
+			const own = { ...record, metadata: { ...record.metadata, class: cls } };
+			return section(systemSections(own, dark, system), 'surface')?.notes;
+		};
+		expect(notes('star', lit)).toBeDefined();
+		for (const cls of ['white dwarf', 'neutron star', 'compact object']) {
+			expect(notes(cls, lit)).toBeUndefined();
+		}
+		const partner = { id: B, parent: AB, point: false, stars: 1, label: null, class: 'pulsar' };
+		const pulsar = { ...lit, root: { ...lit.root, tree: [partner] } };
+		expect(notes('star', pulsar)).toBeUndefined();
 	});
 
 	it('names its pair and its orbit partner, with the orbit of the pair', () => {
@@ -660,6 +683,79 @@ describe('a binary pulsar', () => {
 		).toEqual([]);
 	});
 
+	describe('the neutron star of a held pulsar', () => {
+		const cite = (field: string, short: string) => [
+			{ name: `${field}_reference`, type: 'list' as const, values: [1] },
+			{ name: `${field}_reference.source`, type: 'dict' as const, values: ['papers'] },
+			{ name: `${field}_reference.short`, type: 'dict' as const, values: [short] }
+		];
+		/** The pulsar's page, its point's Pulsar timing row of `values`, its
+		 *  System-row `mass` and the values that a rule fills there. */
+		function page(
+			values: Record<string, number>,
+			mass: number | null = null,
+			assumed: string[] = [],
+			xRayBinary: TableRow | null = null
+		) {
+			const record = heldRecord(PULSAR, [], mass, assumed);
+			const timing = tableRow('pulsar-timing', 7, [
+				...valueColumns(values),
+				...cite('mass', 'Freire')
+			]);
+			const point = { ...system.nodes.get(POINT)!, timing, xRayBinary };
+			const node = systemNode(record)!;
+			const nodes = new Map([...system.nodes, [POINT, point], [PULSAR, node]]);
+			const sections = systemSections(record, node, { ...system, nodes });
+			return {
+				mass: entry(section(sections, 'neutron-star')?.rows, 'Mass')!,
+				rows: section(sections, 'neutron-star')!.rows,
+				cited: systemCitations(record, [node, point]).map((c) => c.short)
+			};
+		}
+
+		it("reads its point's timing row, with its bounds and papers", () => {
+			const { rows, mass, cited } = page({
+				mass: 1.72,
+				mass_lower: 1.56,
+				mass_upper: 1.88,
+				surface_temperature: 3e5
+			});
+			expect(rows.map((r) => [r.label, r.note ?? null])).toEqual([
+				['Mass', null],
+				['Radius', 'assumed'],
+				['Surface temperature', null]
+			]);
+			expect(plain(mass.tooltip!)).toMatch(/[±–]/);
+			expect(cited).toEqual(['Freire']);
+		});
+
+		it('takes the timing mass over a System-row mass that a rule fills', () => {
+			const { mass, cited } = page({ mass: 1.72 }, 1.5, ['mass']);
+			expect(plain(mass.value)).toMatch(/^3\.42/);
+			expect(mass.note).toBeUndefined();
+			expect(cited).toEqual(['Freire']);
+		});
+
+		it('shows a measured System-row mass with none of the timing bounds or papers', () => {
+			const { mass, cited } = page({ mass: 1.72, mass_lower: 1.56, mass_upper: 1.88 }, 1.5);
+			expect(plain(mass.value)).toMatch(/^2\.98/);
+			expect(plain(mass.tooltip!)).not.toMatch(/[±–]/);
+			expect(cited).toEqual([]);
+		});
+
+		it('shows the X-ray binary range of a System-row mass that a rule fills', () => {
+			const binary = tableRow(
+				'x-ray-binary',
+				8,
+				valueColumns({ compact_mass_lower: 1.1, compact_mass_upper: 2.5 })
+			);
+			const { mass } = page({ period: 1 }, 1.8, ['mass'], binary);
+			expect(mass.note).toBe('assumed');
+			expect(plain(mass.value)).toMatch(/–/);
+			expect(plain(mass.tooltip!)).toMatch(/^1\.1\D+2\.5× the Sun$/);
+		});
+	});
+
 	it("places a held star at its point's distance", () => {
 		const held = system.nodes.get(PULSAR)!;
 		const [cards] = systemStats(heldRecord(PULSAR), held, 0, system);
@@ -703,7 +799,9 @@ describe('a binary pulsar', () => {
 			return cards.map((c) => c.label);
 		};
 		const held = system.nodes.get(PULSAR)!;
+		// A neutron star's mass card comes first; its temperature gives way to the accuracy.
 		expect(accuracy(systemStats(heldRecord(PULSAR), held, 0, system)[0])).toEqual([
+			'Mass',
 			'Distance',
 			'Position accuracy'
 		]);

@@ -12,8 +12,7 @@ import {
 	X_RAY_BINARY_SLUG,
 	X_RAY_BINARY_SOURCES,
 	astrometricOrbit,
-	type ExtrasolarRecord,
-	type StarRadius
+	type ExtrasolarRecord
 } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	orbitPlacement,
@@ -25,6 +24,13 @@ import {
 	type SystemNode
 } from '#lib/fetch/extrasolar/systems.ts';
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
+import {
+	isLensClass,
+	isNeutronStar,
+	isRemnantClass,
+	neutronStar,
+	type NeutronStar
+} from '#lib/scene/black-hole/compact.ts';
 import { holeDisk, type DiskNodeSource } from '#lib/scene/black-hole/disk.ts';
 import { faintShare } from '#lib/scene/exoplanets/pair-orbits.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
@@ -48,7 +54,14 @@ import { massReading, starTemperatureReading } from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { formatJulianDay, formatPeriod } from '../planet/planet-rows';
-import { pulsarRows, spinCitations, withUlxSections } from './compact-rows';
+import {
+	neutronStarCitations,
+	neutronStarSections,
+	neutronStarStats,
+	pulsarRows,
+	spinCitations,
+	withUlxSections
+} from './compact-rows';
 import {
 	PC_LY,
 	diameterRow,
@@ -131,10 +144,13 @@ function assumedMass(star: HeldStarValues): string | undefined {
 }
 
 function heldStarStats(
+	record: ExtrasolarRecord,
 	star: HeldStarValues,
-	radius: StarRadius | null,
+	neutron: NeutronStar | undefined,
 	distance: Stat | null
 ): (Stat | null)[] {
+	if (neutron) return [...neutronStarStats(neutron), distance];
+	const radius = record.metadata.radius;
 	const diameter = radius && diameterStat(radius.solar);
 	const code = spectralType(star.spectralType);
 	const nature =
@@ -164,7 +180,7 @@ export function systemStats(
 ): Stat[][] {
 	const distance = distanceCard(record, node, system);
 	const cards = node.star
-		? heldStarStats(node.star, record.metadata.radius, distance.card)
+		? heldStarStats(record, node.star, heldNeutronStar(record, node, system), distance.card)
 		: nodeStats(node, planets, distance.card);
 	return [withAccuracy(cards, distance, distance.card ? placementCard(node, system) : undefined)];
 }
@@ -382,20 +398,27 @@ function heldEvidence(node: SystemNode): ClassEvidence {
 	return node.sources.some((source) => X_RAY_BINARY_SOURCES.has(source)) ? 'x-ray' : 'orbit';
 }
 
-/** Classes of a held star that can be a pulsar. */
-const PULSAR_CLASSES = new Set(['pulsar', 'neutron star']);
-
-/** The point whose Pulsar timing and X-ray binary rows a held pulsar or
- *  neutron star shows, of those that `nodeOf` finds. The point keeps both, as
+/** The point whose Pulsar timing and X-ray binary rows a held neutron star
+ *  shows, of those that `nodeOf` finds. The point keeps both, as
  *  they cannot tell its two stars apart. */
 function pulsarPoint(
 	record: ExtrasolarRecord,
 	node: SystemNode,
 	nodeOf: (id: number) => SystemNode | undefined
 ): SystemNode | undefined {
-	const cls = record.metadata.class;
-	if (!cls || !PULSAR_CLASSES.has(cls) || node.parent === null) return undefined;
+	if (!isNeutronStar(record) || node.parent === null) return undefined;
 	return nodeOf(node.parent);
+}
+
+/** The neutron star of a held star, with the Pulsar timing row of its point
+ *  where `system` has it. */
+function heldNeutronStar(
+	record: ExtrasolarRecord,
+	node: SystemNode,
+	system: StarSystem | null
+): NeutronStar | undefined {
+	const point = pulsarPoint(record, node, (id) => system?.nodes.get(id));
+	return neutronStar(record, point?.timing ?? null);
 }
 
 /** The timing rows of a held pulsar or neutron star, where `system` has its
@@ -472,18 +495,28 @@ function diskSections(record: ExtrasolarRecord): StarSection[] {
 	];
 }
 
-/** Whether the scene draws `star`, a dark companion, as a main-sequence star
- *  of its mass: no black hole, and faint enough beside the heaviest star of
- *  its pair that the scene gives light, as `describeMembers` picks it. A star
- *  has light in a point, which splits its own, or by a magnitude of its own,
- *  and either needs the pair's distance. */
-function drawnByMass(node: SystemNode, star: HeldStarValues, system: StarSystem | null): boolean {
+/** Whether the scene draws `star`, a dark companion of `record`, as a
+ *  main-sequence star of its mass, as `describeMembers` picks it: no remnant
+ *  class, and faint enough beside the heaviest star of its pair that the
+ *  scene gives light. A lit star is no lens body. It has light in a point,
+ *  which splits its own, or by a magnitude of its own, and either needs the
+ *  pair's distance. */
+function drawnByMass(
+	record: ExtrasolarRecord,
+	node: SystemNode,
+	star: HeldStarValues,
+	system: StarSystem | null
+): boolean {
 	if (!star.dark || star.classBasis !== null || node.parent === null) return false;
+	if (isRemnantClass(record.metadata.class)) return false;
 	const pair = system?.nodes.get(node.parent);
 	if (!pair || pair.distance === null) return false;
+	const tree = system!.root.tree ?? [];
 	const lit = pair.members.flatMap((member) => {
-		const held = member.id === null ? null : system!.nodes.get(member.id)?.star;
-		if (held && (held.dark || held.classBasis !== null)) return [];
+		if (member.id === null) return [];
+		const cls = tree.find(({ id }) => id === member.id)?.class ?? null;
+		const held = system!.nodes.get(member.id)?.star;
+		if (isLensClass(cls) || (held && (held.dark || held.classBasis !== null))) return [];
 		const mass = held?.mass ?? member.mass;
 		const shines = pair.point || (member.gMag ?? member.vMag) !== null;
 		return mass !== null && shines ? [mass] : [];
@@ -499,7 +532,14 @@ function heldStarSections(
 ): StarSection[] {
 	const radius = record.metadata.radius;
 	const diameter = diameterRow(radius, null, star.hostRadiusError);
-	const mass = heldMassRow(node, star, system);
+	const neutron = heldNeutronStar(record, node, system);
+	const heldMass = heldMassRow(node, star, system);
+	// A neutron star's section has its mass, which a System row can give.
+	const neutronSections = neutronStarSections(
+		neutron,
+		neutron?.massRow === 'system' ? heldMass : undefined
+	);
+	const mass = neutron ? null : heldMass;
 	const type = row(m.star_stat_spectral_type(), spectralType(star.spectralType));
 	const pair = pairRows(node, system);
 	const pulsar = heldPulsarRows(record, node, system);
@@ -516,6 +556,7 @@ function heldStarSections(
 				hostAgeRow(star.age)
 			])
 		},
+		...neutronSections,
 		{ key: 'timing', title: m.exoplanet_method_pulsar_timing(), rows: pulsar.timing },
 		{
 			key: 'atmosphere',
@@ -527,7 +568,7 @@ function heldStarSections(
 			title: m.surface(),
 			rows: rows([diameter, gravityRow(star.logg)]),
 			temperature: photosphere(star.teff),
-			notes: drawnByMass(node, star, system)
+			notes: drawnByMass(record, node, star, system)
 				? [{ label: m.star_faint_companion_label(), items: [m.star_faint_companion_note()] }]
 				: undefined
 		},
@@ -567,8 +608,9 @@ export function systemSections(
 }
 
 /** The papers behind the values that the panel of `record` shows from the
- *  System rows `nodes`, from its black hole's disk and from the X-ray binary
- *  row that gives its spin. A held star shows the spin of its point. */
+ *  System rows `nodes`, from its black hole's disk, from the X-ray binary
+ *  row that gives its spin and from its neutron star's Pulsar timing row. A
+ *  held star shows the spin of its point. */
 export function systemCitations(
 	record: ExtrasolarRecord,
 	nodes: readonly SystemNode[]
@@ -577,15 +619,16 @@ export function systemCitations(
 	const point = own?.star
 		? pulsarPoint(record, own, (id) => nodes.find((n) => n.id === id))
 		: undefined;
-	const spin = own?.star
-		? spinCitations(point?.timing ?? null, point?.xRayBinary ?? null)
-		: spinCitations(
-				record.rows.get(PULSAR_TIMING_SLUG) ?? null,
-				record.rows.get(X_RAY_BINARY_SLUG) ?? null
-			);
+	const timing = own?.star
+		? (point?.timing ?? null)
+		: (record.rows.get(PULSAR_TIMING_SLUG) ?? null);
+	const binary = own?.star
+		? (point?.xRayBinary ?? null)
+		: (record.rows.get(X_RAY_BINARY_SLUG) ?? null);
 	return [
 		...nodes.flatMap((n) => [...(n.orbit?.references ?? []), ...(n.star?.references ?? [])]),
-		...spin,
+		...spinCitations(timing, binary),
+		...neutronStarCitations(neutronStar(record, timing)),
 		...(holeDisk(record)?.references ?? [])
 	];
 }

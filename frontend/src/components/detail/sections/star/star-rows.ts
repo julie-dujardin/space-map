@@ -79,6 +79,8 @@ import {
 	centralHoleRow,
 	centralHoleSections,
 	centralHoleStats,
+	neutronStarSections,
+	neutronStarStats,
 	pulsarRows,
 	ulxCandidateRow,
 	ulxSections,
@@ -88,6 +90,7 @@ import {
 } from './compact-rows';
 import type { EntityRef, InteriorBlock, Temperatures } from '#lib/fetch/objects/object-data.ts';
 import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import { neutronStar } from '#lib/scene/black-hole/compact.ts';
 import type { StarStructure } from '../../state/star-interior.svelte';
 
 /** Light years in one parsec. */
@@ -957,6 +960,11 @@ export function starStats(record: ExtrasolarRecord): Stat[][] {
 	if (ulx) return ulxStats(ulx);
 	const ps = placingRow(record);
 	if (!ps) return [];
+	const neutron = neutronStar(record);
+	if (neutron) {
+		const distance = pointDistanceStat(ps, astrometricOrbit(record));
+		return [withAccuracy([...neutronStarStats(neutron), distance.card], distance)];
+	}
 	const out: (Stat | null)[] = [];
 	const radius = record.metadata.radius?.solar ?? null;
 	const mass = starMass(ps)?.solar ?? null;
@@ -1007,7 +1015,7 @@ export function starSections(
 	const ulx = ulxCandidateRow(record);
 	if (ulx) return ulxSections(record, ulx);
 	const ps = pointSource(record);
-	const pulsar = pulsarSections(record);
+	const pulsar = [...neutronStarSections(neutronStar(record)), ...pulsarSections(record)];
 	let sections: StarSection[];
 	if (ps) {
 		sections = pointSourceSections(
