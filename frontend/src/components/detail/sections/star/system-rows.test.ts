@@ -722,7 +722,6 @@ describe('a binary pulsar', () => {
 			});
 			expect(rows.map((r) => [r.label, r.note ?? null])).toEqual([
 				['Mass', null],
-				['Radius', 'assumed'],
 				['Surface temperature', null]
 			]);
 			expect(plain(mass.tooltip!)).toMatch(/[±–]/);
@@ -799,9 +798,8 @@ describe('a binary pulsar', () => {
 			return cards.map((c) => c.label);
 		};
 		const held = system.nodes.get(PULSAR)!;
-		// A neutron star's mass card comes first; its temperature gives way to the accuracy.
+		// A neutron star of class defaults has no mass or temperature card.
 		expect(accuracy(systemStats(heldRecord(PULSAR), held, 0, system)[0])).toEqual([
-			'Mass',
 			'Distance',
 			'Position accuracy'
 		]);

@@ -60,8 +60,10 @@ export interface NeutronStar {
 	imageKm: number;
 	/** Surface temperature that a distant observer sees, K. */
 	kelvin: number;
-	/** The values that are the defaults. */
-	assumed: readonly NeutronStarField[];
+	/** The values that are the class defaults, which only the scene shows. */
+	defaults: readonly NeutronStarField[];
+	/** The mass is a held star's that a rule fills. */
+	massAssumed: boolean;
 	/** The temperature comes from the star's age. */
 	estimated: boolean;
 	/** The row of the mass, null for the default. */
@@ -107,10 +109,10 @@ export function neutronStar(
 	const mass = (massRow === 'timing' ? timingMass : heldMass) ?? NEUTRON_STAR_MASS;
 	const radiusKm = measured('radius');
 	const kelvin = measured('surface_temperature');
-	const assumed: NeutronStarField[] = [];
-	if (!massRow || (massRow === 'system' && heldAssumed)) assumed.push('mass');
-	if (!radiusKm) assumed.push('radius');
-	if (!kelvin) assumed.push('surface_temperature');
+	const defaults: NeutronStarField[] = [];
+	if (!massRow) defaults.push('mass');
+	if (!radiusKm) defaults.push('radius');
+	if (!kelvin) defaults.push('surface_temperature');
 	const rsKm = mass * RS_KM_PER_SOLAR_MASS;
 	const radius = radiusKm ?? NEUTRON_STAR_RADIUS_KM;
 	// A radius inside the photon sphere, as of a wrong mass, has no surface to draw.
@@ -121,7 +123,8 @@ export function neutronStar(
 		drawnKm,
 		imageKm: surfaceImpact(drawnKm / rsKm) * rsKm,
 		kelvin: kelvin ?? NEUTRON_STAR_KELVIN,
-		assumed,
+		defaults,
+		massAssumed: massRow === 'system' && heldAssumed,
 		estimated: kelvin !== null && timing?.text('surface_temperature_basis') === 'age',
 		massRow,
 		timing

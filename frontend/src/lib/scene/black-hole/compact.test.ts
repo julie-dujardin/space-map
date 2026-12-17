@@ -61,14 +61,15 @@ describe('isRemnantClass', () => {
 });
 
 describe('neutronStar', () => {
-	it('takes the defaults, marked assumed, where the export gives no value', () => {
+	it('takes the class defaults where the export gives no value', () => {
 		expect(neutronStar(record('pulsar', null))).toEqual({
 			mass: NEUTRON_STAR_MASS,
 			radiusKm: NEUTRON_STAR_RADIUS_KM,
 			drawnKm: NEUTRON_STAR_RADIUS_KM,
 			kelvin: NEUTRON_STAR_KELVIN,
 			imageKm: expect.closeTo(14.822, 3),
-			assumed: ['mass', 'radius', 'surface_temperature'],
+			defaults: ['mass', 'radius', 'surface_temperature'],
+			massAssumed: false,
 			estimated: false,
 			massRow: null,
 			timing: null
@@ -88,7 +89,7 @@ describe('neutronStar', () => {
 		expect(star.mass).toBeCloseTo(1.44, 6);
 		expect(star.radiusKm).toBe(13);
 		expect(star.kelvin).toBe(4e5);
-		expect(star.assumed).toEqual([]);
+		expect(star.defaults).toEqual([]);
 		expect(star.estimated).toBe(false);
 	});
 
@@ -97,7 +98,7 @@ describe('neutronStar', () => {
 			record('pulsar', { surface_temperature: 3e5, surface_temperature_basis: 'age' })
 		)!;
 		expect(star.kelvin).toBe(3e5);
-		expect(star.assumed).toEqual(['mass', 'radius']);
+		expect(star.defaults).toEqual(['mass', 'radius']);
 		expect(star.estimated).toBe(true);
 	});
 
@@ -105,28 +106,28 @@ describe('neutronStar', () => {
 		const held = record('neutron star', { mass: 1.3 }, 'system');
 		systemStars.set(held, { mass: 1.8, assumed: [] });
 		expect(neutronStar(held)).toMatchObject({ mass: 1.8, massRow: 'system' });
-		expect(neutronStar(held)!.assumed).not.toContain('mass');
+		expect(neutronStar(held)!.massAssumed).toBe(false);
 	});
 
 	it('takes a measured timing mass over a System-row mass that a rule fills', () => {
 		const held = record('neutron star', { mass: 1.25 }, 'system');
 		systemStars.set(held, { mass: 1.8, assumed: ['mass'] });
 		expect(neutronStar(held)).toMatchObject({ mass: 1.25, massRow: 'timing' });
-		expect(neutronStar(held)!.assumed).not.toContain('mass');
+		expect(neutronStar(held)!.massAssumed).toBe(false);
 		const untimed = record('neutron star', null, 'system');
 		systemStars.set(untimed, { mass: 1.8, assumed: ['mass'] });
 		expect(neutronStar(untimed)).toMatchObject({ mass: 1.8, massRow: 'system' });
-		expect(neutronStar(untimed)!.assumed).toContain('mass');
+		expect(neutronStar(untimed)!.massAssumed).toBe(true);
 	});
 
 	it("reads the Pulsar timing row it is given, as a held star reads its point's", () => {
 		const held = record('pulsar', null, 'system');
 		const point = record('binary star', { mass: 1.5, surface_temperature: 2e5 });
 		const timing = point.rows.get('pulsar-timing')!;
-		expect(neutronStar(held)!.assumed).toEqual(['mass', 'radius', 'surface_temperature']);
+		expect(neutronStar(held)!.defaults).toEqual(['mass', 'radius', 'surface_temperature']);
 		const star = neutronStar(held, timing)!;
 		expect(star).toMatchObject({ mass: 1.5, kelvin: 2e5, massRow: 'timing', timing });
-		expect(star.assumed).toEqual(['radius']);
+		expect(star.defaults).toEqual(['radius']);
 	});
 
 	it('draws a radius inside the photon sphere at the photon sphere', () => {

@@ -32,7 +32,8 @@ const STAR: NeutronStar = {
 	drawnKm: NEUTRON_STAR_RADIUS_KM,
 	kelvin: NEUTRON_STAR_KELVIN,
 	imageKm: 0,
-	assumed: ['mass', 'radius', 'surface_temperature'],
+	defaults: ['mass', 'radius', 'surface_temperature'],
+	massAssumed: false,
 	estimated: false,
 	massRow: null,
 	timing: null

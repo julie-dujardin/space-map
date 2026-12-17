@@ -20,6 +20,7 @@ import {
 	centralHoleSections,
 	neutronStarCitations,
 	neutronStarSections,
+	neutronStarStats,
 	pulsarRows,
 	ulxSections,
 	ulxStats,
@@ -405,12 +406,10 @@ describe('neutronStarSections', () => {
 	const shown = (record: ExtrasolarRecord) =>
 		sections(record)[0].rows.map(({ label, note }) => [label, note ?? null]);
 
-	it('marks each default assumed', () => {
-		expect(shown(pulsar({ period: 1 }))).toEqual([
-			['Mass', 'assumed'],
-			['Radius', 'assumed'],
-			['Surface temperature', 'assumed']
-		]);
+	it('leaves out the class defaults, which only the scene draws', () => {
+		expect(sections(pulsar({ period: 1 }))).toEqual([]);
+		expect(neutronStarStats(neutronStar(pulsar({ period: 1 }))!)).toEqual([]);
+		expect(shown(pulsar({ surface_temperature: 4e5 }))).toEqual([['Surface temperature', null]]);
 	});
 
 	it('shows measured values with their bounds, and a temperature from the age estimated', () => {
@@ -438,7 +437,7 @@ describe('neutronStarSections', () => {
 	it('shows a temperature in the same unit with bounds as without', () => {
 		const temperature = (columns: Record<string, number>) =>
 			sections(pulsar({ surface_temperature: 4e5, ...columns }))[0]
-				.rows[2].value.replace(ISOLATES, '')
+				.rows[0].value.replace(ISOLATES, '')
 				.replace(NO_BREAK, ' ');
 		const unit = temperature({}).split(' ').at(-1)!;
 		const bounded = temperature({ surface_temperature_lower: 3e5, surface_temperature_upper: 5e5 });
@@ -454,17 +453,14 @@ describe('neutronStarSections', () => {
 	});
 
 	it('takes a mass row in place of its own, and none for null', () => {
-		const star = neutronStar(pulsar({ period: 1 }));
+		const star = neutronStar(pulsar({ mass: 1.4, radius: 13 }));
 		const given = { label: 'Mass', value: 'given' };
 		expect(neutronStarSections(star, given)[0].rows[0]).toBe(given);
-		expect(neutronStarSections(star, null)[0].rows.map((r) => r.label)).toEqual([
-			'Radius',
-			'Surface temperature'
-		]);
+		expect(neutronStarSections(star, null)[0].rows.map((r) => r.label)).toEqual(['Radius']);
 	});
 
 	it('comes first among the sections of a pulsar, and not for a star', () => {
-		const record = pulsar({ distance: 100 });
+		const record = pulsar({ distance: 100, surface_temperature: 4e5 });
 		expect(starSections(record)[0].key).toBe('neutron-star');
 		expect(sections(pointSourceRecord([]))).toEqual([]);
 	});

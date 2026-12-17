@@ -790,9 +790,9 @@ export function ulxSections(record: ExtrasolarRecord, ulx: TableRow): StarSectio
 }
 
 /** How a neutron star's value of `field` was had, as a note: assumed for a
- *  default, estimated for a temperature from the star's age. */
+ *  mass that a rule fills, estimated for a temperature from the star's age. */
 function neutronNote(star: NeutronStar, field: NeutronStarField): string | undefined {
-	if (star.assumed.includes(field)) return m.exoplanet_assumed();
+	if (field === 'mass' && star.massAssumed) return m.exoplanet_assumed();
 	return field === 'surface_temperature' && star.estimated ? m.exoplanet_estimated() : undefined;
 }
 
@@ -835,16 +835,26 @@ function neutronTemperature(star: NeutronStar): Reading {
 	};
 }
 
-/** The cards of a neutron star: its mass and its surface temperature. */
+/** The cards of a neutron star: its mass and its surface temperature, each
+ *  unless it is the class default. */
 export function neutronStarStats(star: NeutronStar): Stat[] {
-	return [
-		{ label: m.star_stat_mass(), ...neutronMass(star), note: neutronNote(star, 'mass') },
-		{
+	const shown = (field: NeutronStarField) => !star.defaults.includes(field);
+	const stats: Stat[] = [];
+	if (shown('mass')) {
+		stats.push({
+			label: m.star_stat_mass(),
+			...neutronMass(star),
+			note: neutronNote(star, 'mass')
+		});
+	}
+	if (shown('surface_temperature')) {
+		stats.push({
 			label: m.star_stat_temperature(),
 			...neutronTemperature(star),
 			note: neutronNote(star, 'surface_temperature')
-		}
-	];
+		});
+	}
+	return stats;
 }
 
 /** The papers of the values of `neutronStarSections` that its Pulsar timing
@@ -854,41 +864,44 @@ export function neutronStarCitations(star: NeutronStar | undefined): SystemCitat
 	if (!timing) return [];
 	const fields: NeutronStarField[] = ['mass', 'radius', 'surface_temperature'];
 	return fields
-		.filter((field) => !star.assumed.includes(field))
+		.filter((field) => !star.defaults.includes(field))
 		.filter((field) => field !== 'mass' || star.massRow === 'timing')
 		.flatMap((field) => citations(timing, `${field}_reference`));
 }
 
-/** The section of a neutron star's mass, radius and surface temperature as
- *  the scene draws them. Empty for no star. `mass` replaces the star's own
- *  mass row, null for none. */
+/** The section of a neutron star's mass, radius and surface temperature,
+ *  each unless it is the class default. Empty for no star or no value.
+ *  `mass` replaces the star's own mass row, null for none. */
 export function neutronStarSections(
 	star: NeutronStar | undefined,
 	mass?: StarRowEntry | null
 ): StarSection[] {
 	if (!star) return [];
+	const shown = (field: NeutronStarField) => !star.defaults.includes(field);
 	const radiusErrors = timingErrors(star, 'radius', star.radiusKm);
 	const km = formatUnit('kilometre', true);
-	const own = { label: m.star_stat_mass(), ...neutronMass(star), note: neutronNote(star, 'mass') };
-	return [
-		{
-			key: 'neutron-star',
-			title: m.star_class_neutron_star(),
-			rows: rows([
-				mass === undefined ? own : mass,
-				{
+	const own = shown('mass')
+		? { label: m.star_stat_mass(), ...neutronMass(star), note: neutronNote(star, 'mass') }
+		: null;
+	const found = rows([
+		mass === undefined ? own : mass,
+		shown('radius')
+			? {
 					label: m.ns_row_radius(),
 					value: radiusErrors
 						? formatMeasuredQuantity({ value: star.radiusKm, ...radiusErrors, unit: km })
-						: joinParts({ value: sigFigures(star.radiusKm), unit: km }),
-					note: neutronNote(star, 'radius')
-				},
-				{
+						: joinParts({ value: sigFigures(star.radiusKm), unit: km })
+				}
+			: null,
+		shown('surface_temperature')
+			? {
 					label: m.temperature_of_surface(),
 					...neutronTemperature(star),
 					note: neutronNote(star, 'surface_temperature')
 				}
-			])
-		}
-	];
+			: null
+	]);
+	return found.length
+		? [{ key: 'neutron-star', title: m.star_class_neutron_star(), rows: found }]
+		: [];
 }
