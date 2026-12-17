@@ -18,7 +18,7 @@ export type LineupGeometry = Omit<LineupBody, 'id' | 'name' | 'description'>;
  *  export: the monthly surface frame and which system bundle carries clouds. */
 export const RENDER_HINTS: Record<string, Pick<LineupGeometry, 'surfaceFrame' | 'cloudSystem'>> = {
 	'naif-299': { cloudSystem: 'naif-2' }, // Venus
-	'naif-399': { surfaceFrame: '06', cloudSystem: 'naif-3' } // Earth
+	'naif-399': { surfaceFrame: '02', cloudSystem: 'naif-3' } // Earth, April to June
 };
 
 /** The lineup geometry of a member. The size and flattening come from

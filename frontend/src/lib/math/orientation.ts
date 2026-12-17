@@ -99,7 +99,7 @@ export function iauAngles(
  * Body-fixed quaternion (axial tilt + spin) in the scene frame, at an app (UTC)
  * Julian date. Local +Y is the north pole. Local +X is the prime meridian: the
  * IAU ascending node Q turned by W along the equator. This matches the
- * USGS/Blue Marble equirectangular textures.
+ * USGS equirectangular textures.
  */
 export function bodyQuaternion(
 	orientation: Orientation,

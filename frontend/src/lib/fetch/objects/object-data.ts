@@ -127,7 +127,7 @@ export interface TextureAttribution {
 	distribution?: TextureDistribution;
 	attribution?: string;
 	description?: string;
-	/** Only on `cylindrical_monthly`: number of monthly frames (always 12 today). */
+	/** Only on `cylindrical_monthly`: number of frames, which divide the year from January. */
 	frames?: number;
 	tiles?: TilesBlock;
 	/** An artist's picture of a body no camera has resolved. */
