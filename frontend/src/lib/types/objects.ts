@@ -245,6 +245,7 @@ export interface PositionedBody {
 /** An object of the extrasolar catalogue as a focus target. Its record gives
  *  its place, and a drawn orbit moves it from there. The starfield draws it. */
 export interface StarAnchor {
+	homeGalaxy?: boolean;
 	id: number;
 	record: ExtrasolarRecord;
 	/** Scene position (barycentre origin); null when the object has no place. */

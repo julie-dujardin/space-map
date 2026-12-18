@@ -14,6 +14,7 @@ import {
 	exposedDot,
 	exposedMags,
 	galaxyEnergy,
+	galaxyLightUniforms,
 	GALAXY_KNEE_MAG,
 	starDot,
 	starEnergy,
@@ -164,6 +165,18 @@ describe('a star under the physical exposure', () => {
 });
 
 describe("a galaxy's extended light", () => {
+	it('tunes the anchor, growth and gain together', () => {
+		const { uGalaxyAnchor, uGalaxyGrowth, uGalaxyGain } = galaxyLightUniforms;
+		const defaults = [uGalaxyAnchor.value, uGalaxyGrowth.value, uGalaxyGain.value];
+		try {
+			uGalaxyAnchor.value = 4;
+			uGalaxyGrowth.value = 1;
+			uGalaxyGain.value = 3;
+			expect(galaxyEnergy(5 * Math.log10(2), 8)).toBeCloseTo(6 * starEnergy(0), 10);
+		} finally {
+			[uGalaxyAnchor.value, uGalaxyGrowth.value, uGalaxyGain.value] = defaults;
+		}
+	});
 	it('is the point law up to 2 px', () => {
 		expect(galaxyEnergy(0.5, 1)).toBe(starEnergy(0.5));
 		expect(galaxyEnergy(0.5, 2)).toBe(starEnergy(0.5));

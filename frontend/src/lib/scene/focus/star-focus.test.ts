@@ -234,8 +234,22 @@ describe('the body of a galaxy', () => {
 		expect(body.data.hasLocalized).toBe(true);
 	});
 
-	it('is framed from above the Galactic plane, on the side of the Sun', () => {
+	it('opens toward Earth until its disc loads', () => {
+		const scene = body.extrasolar!.scene!;
 		const view = extrasolarView(body);
+		const camera = sphericalToCartesian([0, 0, 0], view.latitude!, view.longitude!, 1);
+		for (const k of [0, 1, 2]) expect(camera[k]).toBeCloseTo(-scene[k] / Math.hypot(...scene), 9);
+	});
+
+	it('frames a disc from its Earth-facing side', () => {
+		const view = extrasolarView(body, [0, 0, 1]);
+		const camera = sphericalToCartesian([0, 0, 0], view.latitude!, view.longitude!, 1);
+		expect(Math.abs(camera[2])).toBeCloseTo(Math.SQRT1_2);
+		expect(camera[2] * body.extrasolar!.scene![2]).toBeLessThan(0);
+	});
+
+	it('frames the home galaxy from above the Galactic plane', () => {
+		const view = extrasolarView(makeStarBody(galaxyRecord(), galaxyRecord().id));
 		expect(view.distance).toBe(GALAXY_VIEW_DISTANCE);
 		const camera = sphericalToCartesian([0, 0, 0], view.latitude!, view.longitude!, 1);
 		const pole = galacticNorthVector();

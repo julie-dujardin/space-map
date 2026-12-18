@@ -550,10 +550,9 @@ export const ULX_SLUG = 'ulx';
 /** The home tables of a galaxy, a star cluster and a group of galaxies. */
 const PLACE_HOMES = new Set([REDSHIFT_SLUG, POPULATION_SLUG, GALAXY_GROUP_SLUG]);
 
-/** A place with no light of its own: a group of galaxies, which its members
- *  draw. Named across its middle once it outgrows its halo, as a nebula is. */
-export function isVolume(record: ExtrasolarRecord): boolean {
-	return record.home === GALAXY_GROUP_SLUG;
+/** A galaxy's catalogue radius and a group's extent have no visible limb. */
+export function hasCentredLabel(record: ExtrasolarRecord): boolean {
+	return record.home === GALAXY_GROUP_SLUG || record.home === REDSHIFT_SLUG;
 }
 
 /** A galaxy, a star cluster or a group of galaxies. */

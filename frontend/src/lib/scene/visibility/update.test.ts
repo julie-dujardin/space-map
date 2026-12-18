@@ -212,7 +212,8 @@ describe('the ladder above the Sun', () => {
 		expect(sun.label!.visible).toBe(true);
 		expect(sun.haloShare).toBe(1);
 		expect(galaxy.haloShare).toBe(0);
-		// The galaxy is named on its edge.
+		expect(galaxy.labelCentred).toBe(true);
+		expect(galaxy.label!.position.toArray()).toEqual([0, 0, 0]);
 		expect(galaxy.label!.visible).toBe(true);
 	});
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { galaxyLightUniforms } from '#lib/scene/starfield/material.ts';
 	import { onMount } from 'svelte';
 	import type { SceneRenderer } from '#lib/scene/renderer.ts';
 	import type { AtmosphereParams } from '#lib/scene/objects/surface/atmosphere.ts';
@@ -11,6 +12,12 @@
 
 	let { getRenderer }: Props = $props();
 	const settings = getSettings();
+	const galaxyControls = [
+		{ label: 'Anchor (px)', key: 'uGalaxyAnchor', min: 0.25, max: 8, step: 0.25 },
+		{ label: 'Growth power', key: 'uGalaxyGrowth', min: 0, max: 3, step: 0.05 },
+		{ label: 'Gain', key: 'uGalaxyGain', min: 0, max: 32, step: 0.1 }
+	] as const;
+	let galaxy = $state(galaxyControls.map(({ key }) => galaxyLightUniforms[key].value));
 
 	// Mirrors the layer-menu render toggles so lighting experiments don't
 	// need round-trips to a separate menu.
@@ -229,6 +236,26 @@
 		{/each}
 	</div>
 
+	<div class="mt-2 pt-2 border-t border-border/40 font-semibold">Resolved galaxies</div>
+	<div class="grid grid-cols-[auto_1fr_auto] gap-x-3 gap-y-1.5 items-center">
+		{#each galaxyControls as control, i (control.key)}
+			<span>{control.label}</span>
+			<input
+				type="range"
+				class="w-full h-3"
+				aria-label={control.label}
+				min={control.min}
+				max={control.max}
+				step={control.step}
+				value={galaxy[i]}
+				oninput={(e) => {
+					galaxy[i] = galaxyLightUniforms[control.key].value = e.currentTarget.valueAsNumber;
+					getRenderer()?.invalidate();
+				}}
+			/>
+			<span class="text-end tabular-nums w-14">{galaxy[i].toFixed(2)}</span>
+		{/each}
+	</div>
 	{#if settings.physicalExposure && tuning}
 		<div class="flex items-center justify-between mt-3 mb-2 pt-2 border-t border-border/40">
 			<span class="font-semibold text-foreground">Exposure</span>

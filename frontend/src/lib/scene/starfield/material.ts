@@ -166,14 +166,19 @@ export function galaxyAbove(above: number): number {
 	return above - past + (GALAXY_CONTRAST / CONTRAST) * past;
 }
 
-/** The light of a galaxy's sprite or card, `above` magnitudes over the limit
- *  with a half-light diameter of `px` CSS px, in dots of DOT_PX: the energy
- *  of its surface brightness, as that of a galaxy of SPRITE_FULL_PX, times
- *  its area. A galaxy keeps it as the camera comes near under one limit, and
- *  up to SPRITE_FULL_PX it is its point's. */
+export const galaxyLightUniforms = {
+	uGalaxyAnchor: { value: SPRITE_FULL_PX },
+	uGalaxyGrowth: { value: 2 },
+	uGalaxyGain: { value: 1 }
+};
+
 export function galaxyEnergy(above: number, px: number): number {
-	const s = Math.max(px / SPRITE_FULL_PX, 1);
-	return starEnergy(galaxyAbove(above - 5 * Math.log10(s))) * s * s;
+	const s = Math.max(px / galaxyLightUniforms.uGalaxyAnchor.value, 1);
+	return (
+		starEnergy(galaxyAbove(above - 5 * Math.log10(s))) *
+		s ** galaxyLightUniforms.uGalaxyGrowth.value *
+		galaxyLightUniforms.uGalaxyGain.value
+	);
 }
 
 /** The fade in (0 to 1) of a star `above` magnitudes over the limit. */
@@ -203,9 +208,12 @@ float galaxyAbove(float above) {
 	return above - past + ${(GALAXY_CONTRAST / CONTRAST).toFixed(6)} * past;
 }
 
+uniform float uGalaxyAnchor;
+uniform float uGalaxyGrowth;
+uniform float uGalaxyGain;
 float galaxyEnergy(float above, float px) {
-	float s = max(px / ${SPRITE_FULL_PX.toFixed(1)}, 1.0);
-	return starEnergy(galaxyAbove(above - 5.0 * log2(s) * 0.30103)) * s * s;
+	float s = max(px / uGalaxyAnchor, 1.0);
+	return starEnergy(galaxyAbove(above - 5.0 * log2(s) * 0.30103)) * pow(s, uGalaxyGrowth) * uGalaxyGain;
 }
 
 vec2 starDot(float above) {

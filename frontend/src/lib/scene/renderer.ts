@@ -77,6 +77,7 @@ import { StarDust } from './dust/star-dust';
 import { GlowSky, type SkyboxSource } from './glow/glow-sky';
 import { JoinedGlow } from './glow/joined-glow';
 import type { MilkyWayGlow } from './glow/milky-way';
+import { extrasolarView, type ExtrasolarView } from './focus/star-focus';
 import { LiteGalaxySky } from './galaxy-lite/lite-sky';
 import { StarlessSky } from './glow/starless';
 import { pixelAngle } from './starfield/lens';
@@ -333,6 +334,7 @@ export class SceneRenderer {
 	private pointClouds!: PointCloudSystem;
 	/** @internal The stars of the Milky Way render tree. */
 	readonly starfield: StarfieldSystem;
+	private pendingDisc: PositionedBody | null = null;
 	private readonly blackHole: BlackHoleLayer;
 	private readonly constellations: ConstellationSystem;
 	private readonly nebulae: NebulaLayer;
@@ -1469,6 +1471,8 @@ export class SceneRenderer {
 					() => this.pointClouds.rebuildBasis()
 				);
 
+		if (this.pendingDisc && nowMs - this.focus.focusStartTime >= this.focus.focusDurationMs)
+			this.settleDiscView(this.pendingDisc);
 		this.applyReaderLimits(nowMs);
 
 		const near = this.nearSurfaces();
@@ -3176,6 +3180,35 @@ export class SceneRenderer {
 	/** Reduced motion: shorten orbit inertia so the camera stops promptly on release. */
 	setReducedMotion(on: boolean): void {
 		this.orbitDampingFactor = orbitDamping(on);
+	}
+
+	galaxyView(body: PositionedBody): ExtrasolarView {
+		const star = body.extrasolar!;
+		const normal = star.homeGalaxy ? null : this.starfield.discNormal(star.id);
+		this.pendingDisc = normal === undefined ? body : null;
+		return extrasolarView(body, normal ?? undefined);
+	}
+
+	private settleDiscView(body: PositionedBody): void {
+		if (this.holdingCamera || this.focusController.current !== body || this.controls.turned) {
+			this.pendingDisc = null;
+			return;
+		}
+		const normal = this.starfield.discNormal(body.extrasolar!.id);
+		if (normal === undefined) return;
+		this.pendingDisc = null;
+		if (!normal) return;
+		// A late row must not undo the reader's camera move.
+		const initial = extrasolarView(body);
+		const offset = sphericalToCartesian(
+			[0, 0, 0],
+			initial.latitude!,
+			initial.longitude!,
+			initial.distance
+		);
+		if (f64dist(offset, this.controls.orbitPosition.toArray()) > initial.distance * 1e-5) return;
+		const view = extrasolarView(body, normal);
+		this.snapToBody(body.data.id, view.latitude!, view.longitude!, view.distance);
 	}
 
 	focusOnBody(id: string, zoom?: number, latitude?: number, longitude?: number): number {

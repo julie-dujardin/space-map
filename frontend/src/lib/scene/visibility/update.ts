@@ -5,7 +5,7 @@ import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { ObjectType, isExoplanet, isExtrasolar, isMajorBody } from '#lib/types/objects.ts';
 import { sceneToKm } from '#lib/math/units.ts';
 import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
-import { isVolume } from '#lib/fetch/extrasolar/lookup.ts';
+import { hasCentredLabel } from '#lib/fetch/extrasolar/lookup.ts';
 import { host } from '#lib/host.ts';
 import { setLabelAnnotation } from '../label/annotations';
 import {
@@ -176,11 +176,9 @@ export function updateBodyVisibility(
 		if (!label) continue;
 		bo.labelAnchorOffscreen = false;
 		bo.labelLimbPx = 0;
-		// No disc to anchor to — keep the label on-center. A volume is named
-		// across its middle.
 		const r = discRadiusScene(bo);
 		const record = bo.body.extrasolar?.record;
-		if (!r || (record && isVolume(record))) {
+		if (!r || (record && hasCentredLabel(record))) {
 			label.position.set(0, 0, 0);
 			continue;
 		}

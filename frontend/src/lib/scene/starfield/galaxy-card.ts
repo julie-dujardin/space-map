@@ -81,7 +81,14 @@ import { extractEmbeddedImageMetadata } from '#lib/fetch/objects/images.ts';
 import { clampToFarGlsl } from '#lib/scene/setup/depth-mode.ts';
 import { GALAXY_LIGHT_GLSL, NO_REST_COLOUR, TYPICAL_REST_GR } from './galaxy-light';
 import { GALAXY_SHAPE_GLSL, galaxyViewTexture } from './galaxy-shape';
-import { DOT_LIGHT, DOT_PX, STAR_DOT_GLSL, STAR_FADE_GLSL, type StarUniforms } from './material';
+import {
+	DOT_LIGHT,
+	DOT_PX,
+	galaxyLightUniforms,
+	STAR_DOT_GLSL,
+	STAR_FADE_GLSL,
+	type StarUniforms
+} from './material';
 import { PC_SCENE, type Vec3 } from './tree';
 
 /** Half-light diameter (CSS px) where the image loads. */
@@ -698,6 +705,7 @@ uniform highp sampler2D uGalaxyLight;
 uniform highp vec3 uStarBase;
 uniform vec2 uViewportPx;
 uniform vec3 uCentre;
+uniform float uTexelsPerArea;
 uniform vec3 uAxisX;
 uniform vec3 uAxisY;
 uniform vec3 uAxisZ;
@@ -705,14 +713,15 @@ uniform float uMag;
 uniform float uRestColour;
 uniform float uRadiusPc;
 uniform vec4 uTilt;
-varying vec2 vUv;
+centroid varying vec2 vUv;
 flat varying float vLight;
+flat varying float vFaceDensity;
 flat varying float vDcMpc;
 #ifdef DUST
-varying vec3 vView;
-varying vec3 vEarth;
-varying vec3 vNormal;
-varying float vArea;
+centroid varying vec3 vView;
+centroid varying vec3 vEarth;
+centroid varying vec3 vNormal;
+centroid varying float vArea;
 #endif
 ${GALAXY_LIGHT_GLSL}
 ${GALAXY_SHAPE_GLSL}
@@ -744,6 +753,8 @@ void main() {
 		* 0.25 * fullPx * fullPx * ${DOT_LIGHT.toFixed(6)};
 	vDcMpc = uRedshift ? pc * 1e-6 : 0.0;
 	vUv = uv;
+	float unitsPerPixel = d / (pxPerRad * length(modelViewMatrix[0].xyz));
+	vFaceDensity = uTexelsPerArea * unitsPerPixel * unitsPerPixel;
 	vec3 offset = position.x * uAxisX + position.y * uAxisY + position.z * uAxisZ;
 	gl_Position = projectionMatrix * modelViewMatrix * vec4(uCentre + offset, 1.0);
 	// SwiftShader interpolates wrongly at a clip w of ~1e13. One positive
@@ -767,15 +778,16 @@ uniform highp sampler2D uMap;
 uniform highp sampler2D uGalaxyLight;
 uniform vec2 uSize;
 uniform float uSum;
-varying vec2 vUv;
+centroid varying vec2 vUv;
 flat varying float vLight;
+flat varying float vFaceDensity;
 flat varying float vDcMpc;
 ${GALAXY_LIGHT_GLSL}
 #ifdef DUST
-varying vec3 vView;
-varying vec3 vEarth;
-varying vec3 vNormal;
-varying float vArea;
+centroid varying vec3 vView;
+centroid varying vec3 vEarth;
+centroid varying vec3 vNormal;
+centroid varying float vArea;
 ${DUST_GLSL}
 #endif
 
@@ -784,7 +796,9 @@ void main() {
 	vec2 t = vUv * uSize;
 	vec2 dx = dFdx(t);
 	vec2 dy = dFdy(t);
-	float texels = abs(dx.x * dy.y - dx.y * dy.x);
+	// A fold cannot concentrate more light than a disc of finite thickness.
+	float face = vFaceDensity / (gl_FragCoord.w * gl_FragCoord.w);
+	float texels = min(abs(dx.x * dy.y - dx.y * dy.x), face / 0.02);
 	// The mip whose texel is that area, so the sample is its mean: the GPU's
 	// own pick, from the footprint's longest side, averages too wide on a fold.
 	vec4 s = textureLod(uMap, vUv, max(0.5 * log2(texels), 0.0));
@@ -1064,6 +1078,9 @@ export class GalaxyCards {
 		const u = mesh.material.uniforms;
 		u.uMap.value = image.texture;
 		(u.uSize.value as Vector2).set(...image.meta.size);
+		const { size, half_arcsec: half } = image.meta;
+		const unit = 2 * ARCSEC * Math.hypot(...at);
+		u.uTexelsPerArea.value = (size[0] * size[1]) / (half[0] * half[1] * unit * unit);
 		u.uSum.value = image.sum;
 		(u.uAxisX.value as Vector3).set(...slot.axes.x);
 		(u.uAxisY.value as Vector3).set(...slot.axes.y);
@@ -1157,6 +1174,7 @@ export class GalaxyCards {
 			uniforms: {
 				uLimit: s.uLimit,
 				uPixelRatio: s.uPixelRatio,
+				...galaxyLightUniforms,
 				uGain: s.uGain,
 				uRedshift: s.uRedshift,
 				uGalaxyLight: s.uGalaxyLight,
@@ -1173,6 +1191,7 @@ export class GalaxyCards {
 				uRadiusPc: { value: row.radiusPc },
 				uTilt: { value: new Vector4(...row.tilt) },
 				uMap: { value: null },
+				uTexelsPerArea: { value: 1 },
 				uSize: { value: new Vector2() },
 				uSum: { value: 1 },
 				uDustNodes: { value: dustNodes(1) }

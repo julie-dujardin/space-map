@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { ObjectType } from '#lib/types/objects.ts';
-import { isVolume } from '#lib/fetch/extrasolar/lookup.ts';
+import { hasCentredLabel } from '#lib/fetch/extrasolar/lookup.ts';
 import { projectVisible } from '#lib/scene/setup/depth-mode.ts';
 import { VISIBILITY } from '#lib/scene/visibility/thresholds.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -163,11 +163,9 @@ export function applyLabelDisplay(
 	if (!label) return false;
 	const wasVisible = label.visible;
 
-	// The resolved disc replaces the halo; its name stays on the limb. A volume
-	// has no limb to see: its name goes across its middle.
 	const hideHaloRing = screenR >= HALO_RADIUS_PX;
 	const record = bo.body.extrasolar?.record;
-	const centred = hideHaloRing && !!record && isVolume(record);
+	const centred = hideHaloRing && !!record && hasCentredLabel(record);
 	if ((bo.labelCentred ?? false) !== centred) {
 		bo.labelCentred = centred;
 		label.element.classList.toggle('scene-label--volume', centred);

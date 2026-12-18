@@ -57,6 +57,7 @@ import {
 	DOT_PX,
 	HIDDEN_ROWS,
 	HIDDEN_UNIFORM_GLSL,
+	galaxyLightUniforms,
 	STAR_DOT_GLSL,
 	STAR_FADE_GLSL,
 	hiddenGlsl,
@@ -503,6 +504,7 @@ export function makeGalaxySprites(
 		uniforms: {
 			uLimit: shared.uLimit,
 			uPixelRatio: shared.uPixelRatio,
+			...galaxyLightUniforms,
 			uGain: shared.uGain,
 			uRedshift: shared.uRedshift,
 			uGalaxyLight: shared.uGalaxyLight,

@@ -265,6 +265,8 @@
 	/** The view a link to an object of another star lands on: its planetary
 	 *  system where one is drawn, else the star at a distance. */
 	function starSystemView(body: PositionedBody): ExtrasolarView {
+		if (body.extrasolar?.rowClass === 'galaxy' && map.renderer)
+			return map.renderer.galaxyView(body);
 		return ctx.exoplanets.view(body.data.id) ?? extrasolarView(body);
 	}
 
@@ -296,10 +298,11 @@
 				camera: opts?.keepView ? 'none' : turns ? 'pan' : 'fly',
 				// A star with planets, or a planet, frames its planetary system.
 				view: (body) =>
-					ctx.exoplanets.view(body.data.id) ??
-					(type === UrlType.Extrasolar
-						? extrasolarView(body)
-						: {
+					type === UrlType.Extrasolar
+						? turns || opts?.keepView
+							? {}
+							: starSystemView(body)
+						: (ctx.exoplanets.view(body.data.id) ?? {
 								distance: framingDistanceFor(type, body),
 								...(craft ? { latitude: DEFAULT_FRAMING_LAT, longitude: DEFAULT_FRAMING_LON } : {})
 							}),

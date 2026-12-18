@@ -91,17 +91,8 @@ export interface ExtrasolarView {
 	longitude?: number;
 }
 
-/** The camera place that frames an extrasolar object with no planetary system
- *  to show. A star has a distance only, and a nebula one from its size. So
- *  has a neutron star, from its radius, and a black hole: where its shadow is
- *  a disc, or farther where its disk
- *  needs that to fit the view. In a star system that farther place can be on
- *  a companion's drawn orbit, and only `ExoplanetStore.view`, which holds the
- *  system's plan, knows whether one draws. A galaxy is seen from above the
- *  Galactic plane, the one plane of a disc that the scene knows. A star
- *  cluster is framed by its size, and a group of galaxies by its size from
- *  the side of the Sun, so that its members spread out as the sky shows them. */
-export function extrasolarView(body: PositionedBody): ExtrasolarView {
+/** Only the system store knows whether a companion orbit needs framing. */
+export function extrasolarView(body: PositionedBody, discNormal?: Vec3): ExtrasolarView {
 	const extrasolar = body.extrasolar;
 	if (extrasolar?.neutronStar) {
 		return { distance: kmToScene(NEUTRON_STAR_VIEW_RADII * extrasolar.neutronStar.drawnKm) };
@@ -119,6 +110,11 @@ export function extrasolarView(body: PositionedBody): ExtrasolarView {
 	if (!extrasolar || !scene) return { distance: STAR_VIEW_DISTANCE };
 	const { record } = extrasolar;
 	if (isGalaxy(record)) {
+		if (discNormal) return planeView(scene, discNormal, GALAXY_VIEW_DISTANCE);
+		if (!extrasolar.homeGalaxy) {
+			const sun = cartesianToSpherical([-scene[0], -scene[1], -scene[2]], [0, 0, 0]);
+			return { distance: GALAXY_VIEW_DISTANCE, latitude: sun.latitude, longitude: sun.longitude };
+		}
 		const pole = galacticNorthVector();
 		return planeView(scene, [pole.x, pole.y, pole.z], GALAXY_VIEW_DISTANCE);
 	}
@@ -214,6 +210,7 @@ export function makeStarBody(record: ExtrasolarRecord, homeGalaxy: number | null
 			scene: place?.scene ?? null,
 			tree: pointless ? null : (place?.tree ?? null),
 			absMag: dark ? null : absMag,
+			...(record.id === homeGalaxy && { homeGalaxy: true }),
 			...(rowClass && { rowClass, rowTree }),
 			point: pointOf(record),
 			colour: star ? renderBpRp(home) : null,

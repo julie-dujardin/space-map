@@ -1978,6 +1978,23 @@ export class StarfieldSystem {
 		return this.exactFade.share;
 	}
 
+	/** Undefined until the row loads. An elliptical has no disc. */
+	discNormal(id: number): Vec3 | null | undefined {
+		const at = this.exact.get(id)?.row;
+		const shapes = at?.node.shapes;
+		if (!at || !shapes) return undefined;
+		const { row } = at;
+		if (!shapes.radiusPc[row] || shapes.type[row] === TYPE_ELLIPTICAL) return null;
+		const i = 4 * row;
+		const n = treeToScene(
+			shapes.tilt[i],
+			shapes.tilt[i + 1],
+			shapes.tilt[i + 2],
+			_axis
+		).normalize();
+		return [n.x, n.y, n.z];
+	}
+
 	/** The galaxy tree's cards; null without a galaxy tree or its images. */
 	galaxyCards(): GalaxyCards | null {
 		return this.gx?.cards ?? null;
