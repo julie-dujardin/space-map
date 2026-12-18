@@ -3,6 +3,7 @@
  * "Extended (table 10)"), and the header of its 3D shape ("Shapes").
  */
 
+import { cloudDepth, type CloudDepth } from './magellanic';
 import { gunzip } from '#lib/fetch/gz.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import {
@@ -23,6 +24,7 @@ export function isNebula(record: ExtrasolarRecord): boolean {
 
 /** A distance with its error and how it was had. */
 export interface NebulaDistance {
+	depth?: CloudDepth;
 	pc: number;
 	errorPc: number | null;
 	method: string | null;
@@ -138,6 +140,9 @@ export function nebulaRow(record: ExtrasolarRecord): NebulaRow | null {
 						value: {
 							pc: adopted,
 							errorPc: row.number('adopted_distance_error'),
+							...(row.text('adopted_method') === 'surface' && {
+								depth: cloudDepth(row, 'adopted_method') ?? undefined
+							}),
 							method: row.text('adopted_method'),
 							lowAccuracy: row.flag('adopted_low_accuracy') === true
 						},

@@ -4,6 +4,7 @@
  * the values are listed in the sources footer.
  */
 
+import { depthLabel } from '../galaxy/place-rows';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
@@ -19,7 +20,13 @@ import {
 } from '#lib/fetch/extrasolar/nebulae.ts';
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import type { SystemCitation } from '#lib/fetch/extrasolar/systems.ts';
-import { sourceCredits, starCredit, type StarCredit } from '#lib/credits/star-sources.ts';
+import {
+	sourceCredits,
+	starCredit,
+	surfaceCredits,
+	type StarCredit
+} from '#lib/credits/star-sources.ts';
+
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	formatAtLeast,
@@ -31,7 +38,14 @@ import {
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import { drawnBands, ionOf } from '#lib/scene/nebulae/colour.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { PC_LY, rows, units, type StarRowEntry, type StarSection } from '../star/star-rows';
+import {
+	surfaceReason,
+	PC_LY,
+	rows,
+	units,
+	type StarRowEntry,
+	type StarSection
+} from '../star/star-rows';
 
 const ARCSEC_PER_ARCMIN = 60;
 const ARCSEC_PER_DEG = 3600;
@@ -66,7 +80,8 @@ const METHODS: Record<string, () => string> = {
 	statistical: m.nebula_method_statistical,
 	star: m.nebula_method_star,
 	whole: m.nebula_method_whole,
-	host: m.nebula_method_host
+	host: m.nebula_method_host,
+	surface: m.nebula_method_surface
 };
 
 /** The catalogues' morphologies in words: HASH's main classes of a
@@ -92,9 +107,9 @@ export type LinkedNames = ReadonlyMap<number, string>;
 
 /** How a distance was had, in words; the source's own words for a method the
  *  export added after this client. */
-export function methodLabel(method: string | null): string | null {
+export function methodLabel(method: string | null, host: string | null = null): string | null {
 	if (!method) return null;
-	return METHODS[method]?.() ?? ltrIsolate(method);
+	return depthLabel(method, host) ?? METHODS[method]?.() ?? ltrIsolate(method);
 }
 
 /** A morphology in words, where Green marks an uncertain one with `?`; the
@@ -151,7 +166,14 @@ function distanceValue({ pc, errorPc }: NebulaDistance): string {
 
 /** The tooltip of a distance that its source marks as of low accuracy. */
 function accuracy(distance: NebulaDistance): string | undefined {
-	return distance.lowAccuracy ? m.nebula_distance_low_accuracy() : undefined;
+	return (
+		[
+			distance.lowAccuracy && m.nebula_distance_low_accuracy(),
+			distance.depth && surfaceReason(distance.depth)
+		]
+			.filter(Boolean)
+			.join(' ') || undefined
+	);
 }
 
 /** The cards, one row: its size on the sky, in space, and its distance. */
@@ -208,7 +230,8 @@ export function nebulaSections(
 	row: NebulaRow | null,
 	parent: number | null,
 	names: LinkedNames,
-	shape: ShapeInfo | null
+	shape: ShapeInfo | null,
+	host: string | null = null
 ): StarSection[] {
 	if (!row) return [];
 	const { ra, dec } = row;
@@ -292,7 +315,10 @@ export function nebulaSections(
 						}
 					: null,
 				adopted?.method
-					? { label: m.nebula_row_distance_method(), value: methodLabel(adopted.method)! }
+					? {
+							label: m.nebula_row_distance_method(),
+							value: methodLabel(adopted.method, host)!
+						}
 					: null,
 				own
 					? {
@@ -432,7 +458,13 @@ export function nebulaCredits(
 			if (paper && !papers.has(paper.key)) papers.set(paper.key, paper);
 		}
 	}
-	return [...catalogues, ...papers.values(), ...lightCredits(lit, header?.extinction)];
+	const depth = row.adopted?.value.depth ?? null;
+	return [
+		...catalogues,
+		...surfaceCredits(depth, credits),
+		...papers.values(),
+		...lightCredits(lit, header?.extinction)
+	];
 }
 
 /** The papers of the drawn bands' totals, each once with the ions it gives

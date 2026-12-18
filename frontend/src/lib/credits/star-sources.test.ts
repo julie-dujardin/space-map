@@ -56,6 +56,7 @@ import {
 	localizedStarCredit,
 	planetCredits,
 	shownStarCredits,
+	depthCredits,
 	showsHostDistance,
 	starCredits,
 	starInteriorCredits,
@@ -299,6 +300,34 @@ describe('star credits', () => {
 		};
 		const gaia = { astrometry_source: 'gaia-dr4', gaia_photometry_source: 'gaia-dr4' };
 		expect(labels({ ...noParallax, ...lmc, ...gaia }, 'gaia-dr4')).toEqual(['gaia', 'lmc']);
+	});
+
+	it("credits the works of a Cloud's surface", () => {
+		const surface = {
+			distance: 51_200,
+			distance_lower: 50_700,
+			distance_upper: 51_700,
+			distance_source: 'magellanic-clouds',
+			distance_method: 'surface',
+			magellanic_cloud: 'lmc',
+			magellanic_population: 'young',
+			magellanic_floored: false,
+			magellanic_warp: 0.3
+		};
+		const gaia = { astrometry_source: 'gaia-dr4', gaia_photometry_source: 'gaia-dr4' };
+		expect(labels({ ...noParallax, ...surface, ...gaia }, 'gaia-dr4')).toEqual([
+			'gaia',
+			'lmc',
+			'jacyszynDobrzeniecka2016',
+			'choi2018',
+			'saroon2022'
+		]);
+		const old = { ...surface, magellanic_cloud: 'smc', magellanic_population: 'old' };
+		expect(labels({ ...noParallax, ...old, magellanic_warp: 0, ...gaia }, 'gaia-dr4')).toEqual([
+			'gaia',
+			'smc',
+			'jacyszynDobrzeniecka2017'
+		]);
 	});
 
 	it("credits the paper of an X-ray binary's distance where the panel shows it", () => {
@@ -577,6 +606,37 @@ describe('star credits', () => {
 		expect(starCredits(page).map((c) => c.label)).toEqual(expected);
 		expect(galaxyCredits(star, [], hole).map((c) => c.label)).toEqual(expected);
 		expect(galaxyCredits(star, [])).toEqual([]);
+	});
+
+	it('uses the hosted surface even across the Cloud boundary', () => {
+		const cluster = homeRecord('population', {
+			adopted_method: 'surface',
+			magellanic_cloud: 'smc',
+			magellanic_population: 'old'
+		});
+		expect(galaxyCredits(cluster, []).map((c) => c.label)).toEqual([
+			'smc',
+			'jacyszynDobrzeniecka2017'
+		]);
+	});
+
+	it('credits the orientation once and the warp only for a disc', () => {
+		const values = {
+			depth_pa: 'hecate',
+			depth_tilt: 'hecate',
+			depth_side: 'galaxy-literature-claims',
+			depth_rings: 'Corbelli et al. 2010'
+		};
+		const cluster = homeRecord('population', { adopted_method: 'halo' });
+		const nebula = homeRecord('extended', { adopted_method: 'disc', ...values });
+		expect(showsHostDistance(cluster, [])).toBe(true);
+		expect(showsHostDistance(nebula, [])).toBe(true);
+		expect(depthCredits(cluster)).toEqual([]);
+		expect(depthCredits(nebula).map((c) => c.label)).toEqual([
+			'hecate',
+			'Iye et al. 2024',
+			'Corbelli et al. 2010'
+		]);
 	});
 
 	it("credits Walton et al. on a ULX candidate and on the galaxy that lists it, and the host's distance", () => {

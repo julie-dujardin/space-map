@@ -96,6 +96,7 @@ describe('a nebula’s panel', () => {
 	});
 
 	it('names each of the export’s methods in the reader’s language', () => {
+		expect(methodLabel('disc', 'M 33')).toContain('M 33');
 		expect(methodLabel('star')).toBe('Parallax of its star');
 		expect(methodLabel('proper-motion')).toBe('Proper motion');
 		expect(methodLabel('spiral-arm')).toBe('Position in a spiral arm');

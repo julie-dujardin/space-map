@@ -37,6 +37,7 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import type { HostDistance } from '#lib/fetch/extrasolar/galaxies.ts';
+import { cloudDepth, surfaceWorks, type CloudDepth } from '#lib/fetch/extrasolar/magellanic.ts';
 import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
 import { citations, type SystemCitation, type SystemNode } from '#lib/fetch/extrasolar/systems.ts';
@@ -201,6 +202,10 @@ export const CREDIT_PAGES = {
 	casagrande2011: '/J/A+A/530/A138',
 	lmc: '/s41586-019-0999-4',
 	smc: '/1538-4357/abbb2b',
+	jacyszynDobrzeniecka2016: '/2016AcA....66..149J',
+	jacyszynDobrzeniecka2017: '/2017AcA....67....1J',
+	choi2018: '/1538-4357/aae083',
+	saroon2022: '/0004-6361/202141435',
 	nasaExoplanetArchive: '//exoplanetarchive.ipac.caltech.edu/',
 	exoplanetEu: '//exoplanet.eu/',
 	openExoplanetCatalogue: '/OpenExoplanetCatalogue/',
@@ -411,11 +416,49 @@ export function galaxyCredits(
 	}
 	const methods = [home?.text('distance_method'), home?.text('adopted_method')];
 	if (methods.some((method) => FLOW_METHODS.has(method ?? ''))) pages.add('flow');
+	const depth = home && cloudDepth(home, 'adopted_method');
+	for (const work of depth ? surfaceWorks(depth) : []) pages.add(work);
 	return [
 		...creditsOf(pages, record.credits),
 		...holeMassCredits(hole, record.credits),
 		...paperCredits(unique(works))
 	];
+}
+
+/** The export's credits of the works of `depth`. */
+export function surfaceCredits(
+	depth: CloudDepth | null,
+	credits: readonly ExtrasolarCredit[]
+): StarCredit[] {
+	return depth ? creditsOf(new Set(surfaceWorks(depth)), credits) : [];
+}
+
+/** Only the geometry selected for this sightline contributes. */
+export function depthCredits(record: ExtrasolarRecord): StarCredit[] {
+	const row = homeRow(record);
+	if (row?.text('adopted_method') !== 'disc') return [];
+	const sources = new Set(
+		['depth_pa', 'depth_tilt', 'depth_side', 'depth_rings'].map((key) => row.text(key))
+	);
+	const result: StarCredit[] = [];
+	for (const source of sources) {
+		if (!source) continue;
+		if (
+			source === row.text('depth_side') &&
+			(source === 'galaxy-literature' || source === 'galaxy-literature-claims')
+		) {
+			result.push({
+				key: 'iye-2024',
+				label: m.source_iye_2024_name(),
+				url: 'https://doi.org/10.1093/pasj/psae064'
+			});
+			continue;
+		}
+		const matches = creditsOf(new Set([GALAXY_SOURCE_PAGES[source]]), record.credits);
+		if (matches.length) result.push(...matches);
+		else result.push({ key: source, label: starSourceName(source) });
+	}
+	return result;
 }
 
 /** The credits of the distance of a galaxy, which a member at the galaxy's
@@ -441,16 +484,14 @@ export function hostDistanceCredits(host: HostDistance | null): StarCredit[] {
 	return creditsOf(pages, host.galaxy.credits);
 }
 
-/** Whether the panel of `record` shows the distance of its galaxy, which
- *  then gives its credit (`hostDistanceCredits`): a ULX candidate or a
- *  central black hole, or a star or a node of `nodes` at the distance of a
- *  galaxy beyond the Clouds. A Cloud's distance has the credit of its paper
- *  (`cloudPage`). */
+/** Modelled depths also depend on the host distance. */
 export function showsHostDistance(record: ExtrasolarRecord, nodes: readonly SystemNode[]): boolean {
 	if (record.home === ULX_SLUG || record.home === BLACK_HOLE_MASS_SLUG) return true;
 	const beyondClouds = (method: string | null, pc: number | null) =>
 		method === GALAXY_METHOD && pc !== null && cloudPage(pc) === undefined;
 	const home = homeRow(record);
+	const method = home?.text('adopted_method');
+	if (method === 'disc' || method === 'halo') return true;
 	const distance = home && starDistance(home, astrometricOrbit(record));
 	const group = distance?.from === 'group' ? distance.pc : null;
 	return (
@@ -622,6 +663,8 @@ export function starCredits(
 	const home = homeRow(record);
 	const distance = home && starDistance(home, astrometricOrbit(record));
 	pages.add(distancePage(distance, home));
+	const depth = distance?.from === 'group' && home ? cloudDepth(home) : null;
+	for (const work of depth ? surfaceWorks(depth) : []) pages.add(work);
 	// A timing distance comes from the Pulsar timing row, from the group that
 	// Point source reads from that row, or from the node of a held star.
 	const node = record.home === SYSTEM_SLUG ? home?.number('parent') : undefined;

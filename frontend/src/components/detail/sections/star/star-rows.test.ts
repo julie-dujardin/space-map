@@ -1361,6 +1361,44 @@ describe('the timing distance of a pulsar', () => {
 		expect(position(star).find((r) => r.label === 'Distance')?.tooltip).toBe(CLOUD);
 	});
 
+	it("names the surface model of a star's Cloud", () => {
+		const star = (values: Record<string, number | string | boolean>) =>
+			pointSourceRecord(
+				valueColumns({
+					parallax: 0.01,
+					parallax_error: 0.05,
+					distance: 51_200,
+					distance_lower: 50_700,
+					distance_upper: 51_700,
+					distance_source: 'magellanic-clouds',
+					distance_method: 'surface',
+					magellanic_cloud: 'lmc',
+					magellanic_population: 'young',
+					magellanic_floored: false,
+					magellanic_warp: 0,
+					...values
+				})
+			);
+		const MODEL =
+			'Depth from the Large Magellanic Cloud surface model' +
+			' (Jacyszyn-Dobrzeniecka et al. 2016; Pietrzyński et al. 2019).' +
+			" Its own depth in the Cloud is not known: it takes a fixed place within the Cloud's" +
+			' thickness there.';
+		expect(cards(star({}))[1]).toEqual(['Position accuracy', 'Low', MODEL, 'bg-rose-400']);
+		const edge = star({
+			astrometry_source: 'gaia-dr4',
+			ruwe: 2,
+			magellanic_floored: true,
+			magellanic_warp: 0.5
+		});
+		expect(position(edge).find((r) => r.label === 'Distance')?.tooltip).toBe(
+			MODEL +
+				' The thickness there is an upper bound.' +
+				' The warp of the disc there is modelled from Choi et al. 2018;' +
+				' Saroon & Subramanian 2022.'
+		);
+	});
+
 	it('has no grade when measured, and no card when nothing places it', () => {
 		const cluster = timed({
 			distance: 4500,

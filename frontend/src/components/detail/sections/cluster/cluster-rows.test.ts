@@ -26,6 +26,16 @@ const without = (...names: string[]) =>
 	TUCANAE_COLUMNS.filter(({ name }) => !names.some((n) => name.startsWith(n)));
 
 describe('the sections of a star cluster', () => {
+	it.each(['disc', 'halo'])('names the host and its %s model', (method) => {
+		const cluster = tucanae()!;
+		const sections = clusterSections(
+			{ ...cluster, adopted: { ...cluster.adopted!, method } },
+			'M 31'
+		);
+		expect(rowsOf(sections, 'distance').map(([, value]) => value)).toContain(
+			`Depth from the host galaxy’s ${method} model (M 31)`
+		);
+	});
 	it('come in panel order', () => {
 		expect(clusterSections(tucanae()).map((s) => [s.key, s.title])).toEqual([
 			['classification', 'Classification'],

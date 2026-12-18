@@ -72,6 +72,13 @@ import { metallicityComparison } from '#lib/format/metallicity.ts';
 import { SOLAR_RADIUS_KM } from '#lib/math/units.ts';
 import { G0_M_S2 } from '#lib/math/travel/constants.ts';
 import { ROUGH_TIER } from '#lib/fetch/extrasolar/interior.ts';
+import {
+	WARP_WORKS,
+	cloudDepth,
+	modelWorks,
+	type CloudDepth,
+	type SurfaceWork
+} from '#lib/fetch/extrasolar/magellanic.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { chooseMetallicity, type MetallicityQuantity } from './metallicity';
 import {
@@ -870,10 +877,33 @@ export function distanceReason(method: string | null): string | undefined {
 	return LOW_ACCURACY[method ?? '']?.();
 }
 
+const SURFACE_CITATIONS: Record<SurfaceWork, () => string> = {
+	lmc: m.cite_pietrzynski_2019,
+	smc: m.cite_graczyk_2020,
+	jacyszynDobrzeniecka2016: m.cite_jacyszyn_dobrzeniecka_2016,
+	jacyszynDobrzeniecka2017: m.cite_jacyszyn_dobrzeniecka_2017,
+	choi2018: m.cite_choi_2018,
+	saroon2022: m.cite_saroon_2022
+};
+
+const cite = (works: SurfaceWork[]) => works.map((work) => SURFACE_CITATIONS[work]()).join('; ');
+
+/** Where a depth from a Cloud's surface comes from and what it does not
+ *  know, in words. */
+export function surfaceReason(depth: CloudDepth): string {
+	const cloud = depth.cloud === 'lmc' ? m.magellanic_cloud_large() : m.magellanic_cloud_small();
+	const parts = [m.tooltip_distance_surface({ cloud, sources: cite(modelWorks(depth)) })];
+	if (depth.floored) parts.push(m.tooltip_distance_surface_floored());
+	if (depth.warped) parts.push(m.tooltip_distance_surface_warp({ sources: cite(WARP_WORKS) }));
+	return parts.join(' ');
+}
+
 /** Why the group distance of `row` is of low accuracy; undefined for any other
- *  distance. */
+ *  distance. A depth from a Cloud's surface names its model. */
 function lowAccuracy(distance: StarDistance | null, row: TableRow): string | undefined {
-	return distance?.from === 'group' ? distanceReason(row.text('distance_method')) : undefined;
+	if (distance?.from !== 'group') return undefined;
+	const depth = cloudDepth(row);
+	return depth ? surfaceReason(depth) : distanceReason(row.text('distance_method'));
 }
 
 /** Why the distance of `row` is uncertain; undefined for one from a 5σ

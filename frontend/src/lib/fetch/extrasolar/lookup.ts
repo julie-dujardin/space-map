@@ -451,6 +451,7 @@ export function starDistance(row: TableRow, orbit: TableRow | null): StarDistanc
 	}
 	const seen =
 		!flagged ||
+		group?.source === 'magellanic-clouds' ||
 		row.text('hipparcos_photometry_source') !== null ||
 		row.text('simbad_photometry_source') !== null ||
 		row.text('host_star_source') !== null ||

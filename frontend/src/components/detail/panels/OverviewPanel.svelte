@@ -67,6 +67,7 @@
 	import PlanetList from '../members/PlanetList.svelte';
 	import SystemPlanets from '../members/SystemPlanets.svelte';
 	import {
+		depthCredits,
 		citationCredits,
 		galaxyCredits,
 		hostDistanceCredits,
@@ -387,9 +388,10 @@
 				kinds: galaxyKinds
 			});
 		}
-		if (isCluster(star)) return clusterSections(cluster);
+		const host = distanceHost?.galaxy.metadata.name ?? null;
+		if (isCluster(star)) return clusterSections(cluster, host);
 		if (isGalaxyGroup(star)) return groupSections(galaxyGroup);
-		if (isNebulaPage) return nebulaSections(nebula, nebulaParent, nebulaNames, shapeInfo);
+		if (isNebulaPage) return nebulaSections(nebula, nebulaParent, nebulaNames, shapeInfo, host);
 		return systemRow
 			? systemSections(star, systemRow, system)
 			: starSections(star, { structure: starStructure });
@@ -550,13 +552,15 @@
 				? radiusPaperPoint(system, systemRow, star.metadata.radius)
 				: null;
 			out.push(...starCredits(star, data?.global?.references, creditNodes, measured));
-			out.push(...hostDistanceCredits(distanceHost));
+
 			// The centre temperature of the Interior section rests on the Structure tab's works.
 			if (!systemRow && starStructure && shownCentreTemperature(starStructure)) {
 				out.push(...starStructure.credits);
 			}
 			out.push(...citationCredits(systemCitations(star, citedNodes)));
 		}
+		if (star && (place || isNebulaPage)) out.push(...depthCredits(star));
+		out.push(...hostDistanceCredits(distanceHost));
 		if (planet) out.push(...planetCredits(planet.planet, exportCredits));
 		if (cat.planets) out.push(...planetCatalogueCredits(exportCredits));
 		if (cat.solarSystem)

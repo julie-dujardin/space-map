@@ -5,6 +5,7 @@
  * (`docs/export-format/objects.md`).
  */
 
+import { cloudDepth, type CloudDepth } from './magellanic';
 import { fetchObjectDetail, type ValueReference } from '#lib/fetch/objects/object-data.ts';
 import { familiesOf } from './families';
 import type { ExtrasolarMetadata } from './files';
@@ -36,6 +37,7 @@ export interface BoundedValue {
 /** The distance at which the export draws an object (`adopted_distance`):
  *  comoving, in pc, with its 1σ error, and the candidate that gives it. */
 export interface AdoptedDistance {
+	depth?: CloudDepth;
 	pc: number;
 	/** Null where the source states none and its method has no typical error. */
 	error: number | null;
@@ -300,6 +302,9 @@ export function adoptedDistance(row: TableRow): AdoptedDistance | null {
 	return {
 		pc,
 		error: row.number('adopted_distance_error'),
+		...(row.text('adopted_method') === 'surface' && {
+			depth: cloudDepth(row, 'adopted_method') ?? undefined
+		}),
 		method: row.text('adopted_method')
 	};
 }

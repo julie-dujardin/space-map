@@ -6,12 +6,13 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { Measured } from '#lib/fetch/extrasolar/clusters.ts';
 import type { AdoptedDistance, Redshift } from '#lib/fetch/extrasolar/galaxies.ts';
+import { ltrIsolate } from '#lib/format/bidi.ts';
 import { ageParts, spellAge } from '#lib/format/age.ts';
 import { formatMeasuredQuantity, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
 import { lightYearsReading, type Reading } from '#lib/format/readings.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { PC_LY, type StarRowEntry } from '../star/star-rows';
+import { surfaceReason, PC_LY, type StarRowEntry } from '../star/star-rows';
 
 /** Each method that a distance column or `adopted_method` names. */
 const METHODS: Record<string, () => string> = {
@@ -33,6 +34,7 @@ const METHODS: Record<string, () => string> = {
 	redshift: m.galaxy_method_redshift,
 	host: m.galaxy_method_host,
 	galaxy: m.galaxy_method_host,
+	surface: m.galaxy_method_surface,
 	members: m.galaxy_method_members,
 	'rr-lyrae': m.galaxy_method_rr_lyrae,
 	'eclipsing-binary': m.galaxy_method_eclipsing_binary,
@@ -53,9 +55,15 @@ const METHODS: Record<string, () => string> = {
 	'sed-fitting': m.galaxy_method_sed_fitting
 };
 
+export function depthLabel(method: string, host: string | null): string | null {
+	const label =
+		method === 'disc' ? m.host_depth_disc() : method === 'halo' ? m.host_depth_halo() : null;
+	return label && host ? `${label} (${ltrIsolate(host)})` : label;
+}
+
 /** A method in words; a method with no words keeps its name. */
-export function methodLabel(method: string): string {
-	return METHODS[method]?.() ?? method;
+export function methodLabel(method: string, host: string | null = null): string {
+	return depthLabel(method, host) ?? METHODS[method]?.() ?? method;
 }
 
 /** Light years past these read in millions and billions of them. */
@@ -90,12 +98,17 @@ export function lengthReading(pc: number, errorPc: number | null = null): Readin
 export function distanceRows(
 	adopted: AdoptedDistance | null,
 	lightTravelTime: number | null,
-	redshift: Redshift | null
+	redshift: Redshift | null,
+	host: string | null = null
 ): (StarRowEntry | null)[] {
 	return [
 		adopted && { label: m.star_row_distance(), ...lengthReading(adopted.pc, adopted.error) },
 		adopted?.method
-			? { label: m.galaxy_row_distance_method(), value: methodLabel(adopted.method) }
+			? {
+					label: m.galaxy_row_distance_method(),
+					value: methodLabel(adopted.method, host),
+					tooltip: adopted.depth && surfaceReason(adopted.depth)
+				}
 			: null,
 		lightTravelTime !== null && lightTravelTime > 0
 			? {

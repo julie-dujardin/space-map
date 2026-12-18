@@ -63,7 +63,10 @@ function massRow(mass: Measured | null): StarRowEntry | null {
 }
 
 /** The sections of a cluster's panel, in order; an empty one is left out. */
-export function clusterSections(cluster: ClusterRow | null): StarSection[] {
+export function clusterSections(
+	cluster: ClusterRow | null,
+	host: string | null = null
+): StarSection[] {
 	if (!cluster) return [];
 	const { radii } = cluster;
 	const sections: StarSection[] = [
@@ -80,7 +83,7 @@ export function clusterSections(cluster: ClusterRow | null): StarSection[] {
 			key: 'distance',
 			title: m.star_stat_distance(),
 			rows: rows([
-				...distanceRows(cluster.adopted, null, null),
+				...distanceRows(cluster.adopted, null, null, host),
 				measuredRow(m.star_row_parallax(), cluster.parallax, units().mas, 3)
 			])
 		},
