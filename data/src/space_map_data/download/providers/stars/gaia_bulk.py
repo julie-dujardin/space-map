@@ -94,14 +94,20 @@ def fetch_md5sums(
     """The files of a table and their MD5. Keeps a copy of the list in `out_dir`."""
     response = client.get(table_url + MD5_FILE)
     response.raise_for_status()
-    sums: dict[str, str] = {}
-    for line in response.text.splitlines():
-        match = _MD5_LINE.fullmatch(line.strip())
-        if match is None:
-            raise DownloadError(f"{table_url}{MD5_FILE}: unreadable line {line[:80]!r}")
-        sums[match[2]] = match[1]
+    sums = parse_md5sums(response.text, table_url + MD5_FILE)
     if out_dir is not None:
         (out_dir / MD5_FILE).write_bytes(response.content)
+    return sums
+
+
+def parse_md5sums(text: str, source: str) -> dict[str, str]:
+    """The MD5 of each file that an `MD5_FILE` lists, by name."""
+    sums: dict[str, str] = {}
+    for line in text.splitlines():
+        match = _MD5_LINE.fullmatch(line.strip())
+        if match is None:
+            raise DownloadError(f"{source}: unreadable line {line[:80]!r}")
+        sums[match[2]] = match[1]
     return sums
 
 
@@ -292,8 +298,10 @@ class ChunkedTableDownloader(Downloader):
     from the chunks on disk.
     """
 
-    # Path of the table below BULK_URL, and of its output below OUT_DIR.
+    # Path of the table below BULK_URL, and of its output below OUT_DIR
+    # unless `out_path` names another.
     table_path: str
+    out_path: str | None = None
     select: Select
     columns: tuple[str, ...] | None = None
     exclude: tuple[str, ...] = ()
@@ -302,7 +310,7 @@ class ChunkedTableDownloader(Downloader):
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)
-        self.out_dir = OUT_DIR / self.table_path
+        self.out_dir = OUT_DIR / (self.out_path or self.table_path)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.table_url = f"{BULK_URL}/{self.table_path}/"
 

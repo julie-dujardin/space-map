@@ -37,7 +37,7 @@ import tarfile
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path, PurePosixPath
@@ -87,6 +87,8 @@ TAR_SUFFIX = ".tar"
 GIB = 1 << 30
 DZA_SIZE_SLACK = GIB // 1000
 STREAM_BYTES = 1 << 20
+# The most MB/s that one connection reads, unset for no limit.
+RATE_ENV = "SPACE_MAP_GAIA_MB_PER_S"
 # Enough for the tar headers before the first member.
 TAR_HEADER_BYTES = 1 << 16
 TAP_URL = gaia_tap.TAP_URL
@@ -328,6 +330,18 @@ def _retry_or_raise(url: str, attempt: int, error: Exception) -> None:
         time.sleep(gaia_bulk.RETRY_WAIT_SECONDS * attempt)
 
 
+def paced(chunks: Iterable[bytes]) -> Iterator[bytes]:
+    """`chunks`, read no faster than `RATE_ENV` sets."""
+    rate = float(os.environ.get(RATE_ENV) or 0) * 1e6
+    started = time.monotonic()
+    count = 0
+    for chunk in chunks:
+        yield chunk
+        count += len(chunk)
+        if rate and (ahead := count / rate - (time.monotonic() - started)) > 0:
+            time.sleep(ahead)
+
+
 def fetch_file(client: httpx.Client, url: str, md5: str, size: int) -> bytes:
     """Fetch `url` and check its size, and its MD5 when known.
 
@@ -335,9 +349,9 @@ def fetch_file(client: httpx.Client, url: str, md5: str, size: int) -> bytes:
     """
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            response = client.get(url, timeout=600.0)
-            response.raise_for_status()
-            content = response.content
+            with client.stream("GET", url, timeout=600.0) as response:
+                response.raise_for_status()
+                content = b"".join(paced(response.iter_bytes(STREAM_BYTES)))
             if len(content) != size or (
                 md5 and hashlib.md5(content).hexdigest() != md5
             ):
@@ -561,7 +575,7 @@ def _read_tar_once(
     parts: list[pa.Table] = []
     with client.stream("GET", file.url, timeout=600.0) as response:
         response.raise_for_status()
-        chunks = response.iter_bytes(STREAM_BYTES)
+        chunks = paced(response.iter_bytes(STREAM_BYTES))
         # No TAR is empty, not even one of no member: the tile is missing.
         if not (first := next(chunks, b"")):
             raise EmptyTile(f"{file.url} is empty")
@@ -745,6 +759,7 @@ def reduce_region(client: httpx.Client, job: RegionJob) -> dict[str, object]:
     }
     del table
     order = list(job.columns or kept.column_names)
+    added = [name for name in kept.column_names if name not in order]
     for part in job.joins:
         joined = read_upstream(client, part.upstream, job.region, part.columns)
         joined = joined.filter(
@@ -753,7 +768,8 @@ def reduce_region(client: httpx.Client, job: RegionJob) -> dict[str, object]:
         stats[f"rows_without_{part.table}"] = kept.num_rows - joined.num_rows
         kept = kept.join(joined, "source_id", join_type="left outer")
         order += [name for name in part.columns if name != "source_id"]
-    kept = kept.select(order).sort_by("source_id")
+    # The columns that `select` adds come last.
+    kept = kept.select(order + added).sort_by("source_id")
     stats["rows_kept"] = kept.num_rows
     write_chunk(kept, stats, job.out)
     return stats
@@ -795,6 +811,8 @@ class RegionTableDownloader(ChunkedTableDownloader):
         # The upstream files that a whole table has, None when nothing says.
         self.manifest: set[str] | None = None
         self.listed: set[str] = set()
+        # How many regions the whole table lists, before `kept_regions`.
+        self.regions_listed = 0
 
     @property
     def table(self) -> str:
@@ -840,15 +858,30 @@ class RegionTableDownloader(ChunkedTableDownloader):
             return dza_regions(self.dza_manifest, table)
         return self._esa_table(table)[0]
 
+    def kept_regions(self, regions: Collection[str]) -> set[str]:
+        """The regions of the table that this provider reduces."""
+        return set(regions)
+
     def list_chunks(self) -> dict[str, str]:
         self.dza_manifest = None
         if self.source == DZA:
             regions = self._table_regions(self.table)
-            self.listed = {chunk_name(self.table, region) for region in regions}
+            listed = {chunk_name(self.table, region) for region in regions}
             # The manifest names every region of the table.
-            self.manifest = set(self.listed)
+            manifest: set[str] | None = set(listed)
         else:
-            regions, self.listed, self.manifest = self._esa_table(self.table)
+            regions, listed, manifest = self._esa_table(self.table)
+        self.regions_listed = len(regions)
+        # A region that only the manifest names is not listed yet.
+        named = {region_of(name) for name in manifest or ()}
+        kept = self.kept_regions(regions.keys() | named)
+        regions = {region: up for region, up in regions.items() if region in kept}
+        self.listed = {name for name in listed if region_of(name) in kept}
+        self.manifest = (
+            None
+            if manifest is None
+            else {name for name in manifest if region_of(name) in kept}
+        )
         self.files = {chunk_name(self.table, r): up for r, up in regions.items()}
         self.region = {chunk_name(self.table, r): r for r in regions}
         self.joined = {}
@@ -875,7 +908,7 @@ class RegionTableDownloader(ChunkedTableDownloader):
     def listing_is_final(self) -> bool:
         if self.manifest is not None:
             return self.manifest <= self.listed
-        return len(self.files) == self.regions
+        return self.regions_listed == self.regions
 
     def listing_record(self) -> dict[str, object]:
         record: dict[str, object] = {

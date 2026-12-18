@@ -1122,6 +1122,10 @@ def test_bulk_providers_run_only_when_named():
         "gaia_nss_masses",
         "gaia_nss_resolved_pair",
         "gaia_nss_multiplicity",
+        "gaia_lmc_smc_members",
+        "gaia_lmc_smc_source",
+        "gaia_lmc_smc_rrlyrae",
+        "gaia_lmc_smc_crowded_field",
     } == EXPLICIT_ONLY
     assert EXPLICIT_ONLY <= SOURCES.keys()
     assert not EXPLICIT_ONLY & set(ALL_SOURCES)

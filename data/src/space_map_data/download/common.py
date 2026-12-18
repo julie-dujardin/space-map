@@ -154,6 +154,12 @@ from space_map_data.download.providers.stars.gaia_dr3_neighbourhood import (
 from space_map_data.download.providers.stars.gaia_dr3_source import (
     GaiaDr3SourceDownloader,
 )
+from space_map_data.download.providers.stars.gaia_magellanic import (
+    GaiaLmcSmcCrowdedFieldDownloader,
+    GaiaLmcSmcMembersDownloader,
+    GaiaLmcSmcRrlyraeDownloader,
+    GaiaLmcSmcSourceDownloader,
+)
 from space_map_data.download.providers.stars.gaia_named import (
     GaiaNamedStarsDownloader,
 )
@@ -266,6 +272,11 @@ PROVIDERS_CLASSES = [
     GaiaNssResolvedPairDownloader,
     GaiaNssMultiplicityDownloader,
     GaiaCrossMatchDownloader,
+    # Ordered: the source and crowded-field rows read the regions of the members.
+    GaiaLmcSmcMembersDownloader,
+    GaiaLmcSmcSourceDownloader,
+    GaiaLmcSmcRrlyraeDownloader,
+    GaiaLmcSmcCrowdedFieldDownloader,
     CDSStarCataloguesDownloader,
     StellarParameterCataloguesDownloader,
     StellarModelCataloguesDownloader,
@@ -337,6 +348,10 @@ EXPLICIT_ONLY: frozenset[str] = frozenset(
         GaiaNssMassesDownloader,
         GaiaNssResolvedPairDownloader,
         GaiaNssMultiplicityDownloader,
+        GaiaLmcSmcMembersDownloader,
+        GaiaLmcSmcSourceDownloader,
+        GaiaLmcSmcRrlyraeDownloader,
+        GaiaLmcSmcCrowdedFieldDownloader,
     )
 )
 # The sources of a run that names none.
