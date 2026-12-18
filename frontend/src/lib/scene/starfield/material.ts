@@ -54,7 +54,7 @@ import {
 	TYPICAL_REST_GR,
 	galaxyLightTexture
 } from './galaxy-light';
-import { GALAXY_SHAPE_GLSL } from './galaxy-shape';
+import { GALAXY_SHAPE_GLSL, SPRITE_FULL_PX } from './galaxy-shape';
 import { PC_SCENE } from './tree';
 
 /** Uniforms every node shares; a node adds its own fade. */
@@ -152,6 +152,30 @@ export function starEnergy(above: number): number {
 	return CORE_AT_LIMIT * 10 ** (0.4 * CONTRAST * above);
 }
 
+/** Magnitudes over the limit past which a galaxy's light, or its surface
+ *  brightness once it is resolved, grows at GALAXY_CONTRAST instead of
+ *  CONTRAST: a galaxy near the camera stays in the screen's range under a
+ *  limit set for the galaxies behind it. */
+export const GALAXY_KNEE_MAG = 1;
+export const GALAXY_CONTRAST = 0.15;
+
+/** The magnitudes over the limit that a galaxy `above` it draws at, its
+ *  point by `starDot` and its sprite and card by `galaxyEnergy`. */
+export function galaxyAbove(above: number): number {
+	const past = Math.max(above - GALAXY_KNEE_MAG, 0);
+	return above - past + (GALAXY_CONTRAST / CONTRAST) * past;
+}
+
+/** The light of a galaxy's sprite or card, `above` magnitudes over the limit
+ *  with a half-light diameter of `px` CSS px, in dots of DOT_PX: the energy
+ *  of its surface brightness, as that of a galaxy of SPRITE_FULL_PX, times
+ *  its area. A galaxy keeps it as the camera comes near under one limit, and
+ *  up to SPRITE_FULL_PX it is its point's. */
+export function galaxyEnergy(above: number, px: number): number {
+	const s = Math.max(px / SPRITE_FULL_PX, 1);
+	return starEnergy(galaxyAbove(above - 5 * Math.log10(s))) * s * s;
+}
+
 /** The fade in (0 to 1) of a star `above` magnitudes over the limit. */
 export function starFade(above: number): number {
 	const t = Math.min(Math.max(above / FADE_MAG, 0), 1);
@@ -172,6 +196,16 @@ export function starDot(above: number): { light: number; sizePx: number } {
 export const STAR_DOT_GLSL = /* glsl */ `
 float starEnergy(float above) {
 	return ${CORE_AT_LIMIT.toFixed(3)} * exp2(above * ${(0.4 * CONTRAST * Math.log2(10)).toFixed(5)});
+}
+
+float galaxyAbove(float above) {
+	float past = max(above - ${GALAXY_KNEE_MAG.toFixed(2)}, 0.0);
+	return above - past + ${(GALAXY_CONTRAST / CONTRAST).toFixed(6)} * past;
+}
+
+float galaxyEnergy(float above, float px) {
+	float s = max(px / ${SPRITE_FULL_PX.toFixed(1)}, 1.0);
+	return starEnergy(galaxyAbove(above - 5.0 * log2(s) * 0.30103)) * s * s;
 }
 
 vec2 starDot(float above) {
@@ -317,6 +351,8 @@ void main() {
 		m += light.a;
 		if (own) colour = light.rgb;
 	}
+	// The mag of a galaxy's dust view table (galaxyViewDust).
+	float viewDust = 0.0;
 #ifdef GALAXY_SHAPES
 	// The share of the light that the sprite draws.
 	float sprite = 0.0;
@@ -324,7 +360,8 @@ void main() {
 	if (shapeRadius > 0.0 && gl_VertexID != uShareRow) {
 		vec3 axis = normalize(mat3(modelViewMatrix) * shapeTilt.xyz);
 		vec3 earth = normalize(mat3(modelViewMatrix) * (uStarBase + position));
-		m += uShapeShare * galaxyTilt(uGalaxyViews, shapeTilt, axis, normalize(mv.xyz), earth);
+		m += uShapeShare * galaxyTilt(shapeTilt, axis, normalize(mv.xyz), earth);
+		viewDust = uShapeShare * galaxyViewDust(uGalaxyViews, shapeTilt, axis, normalize(mv.xyz), earth);
 		float px = 2.0 * shapeRadius / pc * projectionMatrix[1][1] * 0.5 * uViewportPx.y / uPixelRatio;
 		sprite = uShapeShare * galaxySpriteShare(px);
 	}
@@ -346,7 +383,7 @@ void main() {
 	if (gl_VertexID == uShareRow) fade *= uRowShare;
 	${pick ? '' : '#ifdef GALAXY_SHAPES\n\tfade *= 1.0 - sprite;\n#endif'}
 	// Past a full core, the dot grows.
-	vec2 spot = starDot(above);
+	vec2 spot = starDot(uRedshift ? galaxyAbove(above) - viewDust / ${CONTRAST.toFixed(2)} : above);
 	float core = spot.x;
 	float pointSize = spot.y * uPixelRatio;
 	${pick ? '' : PHYSICAL_DOT}

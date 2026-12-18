@@ -91,12 +91,13 @@ export function targetLimitMag(fromSunPc: number): number {
 }
 
 /**
- * Distance (pc) of the camera from its target up to which the galaxies draw
- * to the stars' base limit, as the sky from the Sun has them: the Clouds,
- * M 31 and M 33. Past it their limit rises 5 mag a decade, so a view of the
- * Local Group shows its dwarfs. Set by eye.
+ * Distance (pc) of the camera from the Sun up to which the galaxies draw to
+ * the stars' base limit, as the sky from the Sun has them. Past it their
+ * limit rises 5 mag a decade to its cap, so the galaxies behind a galaxy in
+ * view show at any zoom, and a galaxy keeps its surface brightness as the
+ * camera comes near (`galaxyEnergy`). Set by eye.
  */
-export const GALAXY_EXPOSURE_PC = 1e5;
+export const GALAXY_EXPOSURE_PC = 1e3;
 
 /**
  * The galaxies' highest limit (V). The catalogues are flux-limited from the
@@ -133,8 +134,8 @@ export function milkyWayPx(fromCentrePc: number, pixelRad: number): number {
 	return (2 * MILKY_WAY_HALF_LIGHT_PC) / Math.max(fromCentrePc, 1e-9) / pixelRad;
 }
 
-/** The galaxy tree's target limit (V) with the camera `viewPc` from its target. */
-export function galaxyLimitMag(viewPc: number): number {
-	const rise = 5 * Math.log10(Math.max(1, viewPc / GALAXY_EXPOSURE_PC));
+/** The galaxy tree's target limit (V) with the camera `fromSunPc` from the Sun. */
+export function galaxyLimitMag(fromSunPc: number): number {
+	const rise = 5 * Math.log10(Math.max(1, fromSunPc / GALAXY_EXPOSURE_PC));
 	return Math.min(BASE_LIMIT_MAG + rise, GALAXY_MAX_LIMIT_MAG);
 }

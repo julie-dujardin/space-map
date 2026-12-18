@@ -622,7 +622,7 @@ describe('dust', () => {
 
 describe('shaders', () => {
 	it('draw the sprite’s light, each texel its share by texels per pixel', () => {
-		expect(GALAXY_CARD_SHADERS.vertex).toContain('galaxySpriteGrowth(px)');
+		expect(GALAXY_CARD_SHADERS.vertex).toContain('galaxyEnergy(above, px)');
 		expect(GALAXY_CARD_SHADERS.vertex).toContain('uShapeShare * uCardShare');
 		expect(GALAXY_CARD_SHADERS.fragment).toContain('s.r / uSum * texels');
 	});

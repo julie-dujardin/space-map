@@ -106,9 +106,9 @@ describe("the galaxies' limit", () => {
 		expect(galaxyLimitMag(1e6 * GALAXY_EXPOSURE_PC)).toBe(GALAXY_MAX_LIMIT_MAG);
 	});
 
-	it("shows a galaxy as bright at the view's own distance at every scale under the cap", () => {
-		const shown = (viewPc: number, absolute: number) =>
-			absolute + 5 * Math.log10(viewPc / 10) < galaxyLimitMag(viewPc);
+	it('shows a galaxy as far from the camera as the Sun as bright at every scale under the cap', () => {
+		const shown = (fromSunPc: number, absolute: number) =>
+			absolute + 5 * Math.log10(fromSunPc / 10) < galaxyLimitMag(fromSunPc);
 		const edge = BASE_LIMIT_MAG + 5 - 5 * Math.log10(GALAXY_EXPOSURE_PC);
 		const capPc = GALAXY_EXPOSURE_PC * 10 ** ((GALAXY_MAX_LIMIT_MAG - BASE_LIMIT_MAG) / 5);
 		for (const view of [1, 0.3, 0.05].map((k) => k * capPc)) {

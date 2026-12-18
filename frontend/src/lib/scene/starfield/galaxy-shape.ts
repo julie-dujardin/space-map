@@ -6,9 +6,8 @@
  * Handover. `px` is the galaxy's half-light diameter in CSS px. The sprite
  * takes the point's light from SPRITE_FROM_PX to SPRITE_FULL_PX, so the total
  * light stays the same. A half-light diameter of 1 px is a D25 of about 2 px
- * for an exponential disc. Past SPRITE_FULL_PX the light grows by
- * (px / SPRITE_FULL_PX)^SPRITE_GROWTH_POWER over the point's, so it goes as
- * the flux and the surface brightness stays the same.
+ * for an exponential disc. Past SPRITE_FULL_PX the light is a surface
+ * brightness over the sprite's area (`galaxyEnergy`, `material.ts`).
  *
  * Tilt. A dusty disc is fainter edge-on. Driver et al. 2008 (ApJ 678, L101)
  * give the attenuation of the disc and of the bulge as a function of
@@ -29,10 +28,6 @@ import type { Container } from '#lib/fetch/extrasolar/container.ts';
 export const SPRITE_FROM_PX = 1;
 /** Where the sprite holds all of it. */
 export const SPRITE_FULL_PX = 2;
-/** CONTRAST of the point law (`material.ts`): the drawn light goes as the flux to it. */
-export const POINT_CONTRAST = 0.75;
-/** 2 (1 − CONTRAST) of the point law. */
-export const SPRITE_GROWTH_POWER = 0.5;
 
 /** Broad types of the shape file. */
 export const TYPE_ELLIPTICAL = 1;
@@ -68,11 +63,6 @@ export function spriteShare(px: number): number {
 	return t * t * (3 - 2 * t);
 }
 
-/** The sprite's light over the light the point would draw. */
-export function spriteGrowth(px: number): number {
-	return Math.max(px / SPRITE_FULL_PX, 1) ** SPRITE_GROWTH_POWER;
-}
-
 /** Attenuation (mag) of a disc galaxy at |cos i| `c` with bulge share `bulge`. */
 export function tiltAttenuation(c: number, bulge: number): number {
 	const t = 1 - Math.min(Math.abs(c), 1);
@@ -105,20 +95,17 @@ export function galaxyViewTexture(dust: Record<string, number[][]>): DataTexture
 	return texture;
 }
 
-/** `spriteShare`, `spriteGrowth` and `tiltAttenuation`, as above.
+/** `spriteShare` and `tiltAttenuation`, as above.
  *  `galaxyDustView` is the mag that view table `slot` adds to a galaxy seen
  *  along `toCamera` (the docs' read rule), `n` the disc's unit normal.
- *  `galaxyTilt` is the change (mag) of a row's light from Earth's view to
- *  the camera's, by its `tilt` (`shapeRows`). The card scales its drawn
- *  light by F itself, and a point's or sprite's drawn light goes as its flux
- *  to POINT_CONTRAST, so a view table's mag is over POINT_CONTRAST. */
+ *  By a row's `tilt` (`shapeRows`), `galaxyTilt` is the change (mag) of its
+ *  flux from Earth's view to the camera's by Driver's attenuation, and
+ *  `galaxyViewDust` the mag of its view table, 0 for none. The view table's
+ *  mag scales the drawn light itself, as the card's dust does, so it is not
+ *  compressed with the flux. */
 export const GALAXY_SHAPE_GLSL = /* glsl */ `
 float galaxySpriteShare(float px) {
 	return smoothstep(${SPRITE_FROM_PX.toFixed(1)}, ${SPRITE_FULL_PX.toFixed(1)}, px);
-}
-
-float galaxySpriteGrowth(float px) {
-	return pow(max(px / ${SPRITE_FULL_PX.toFixed(1)}, 1.0), ${SPRITE_GROWTH_POWER.toFixed(3)});
 }
 
 float tiltAttenuation(float c, float bulge) {
@@ -152,13 +139,15 @@ float galaxyDustView(highp sampler2D views, int slot, vec3 n, vec3 toCamera, vec
 	return mix(near, far, a);
 }
 
-float galaxyTilt(highp sampler2D views, vec4 tilt, vec3 axis, vec3 sight, vec3 earth) {
-	if (tilt.w >= 0.0) {
-		return tiltAttenuation(dot(axis, sight), tilt.w) - tiltAttenuation(dot(axis, earth), tilt.w);
-	}
+float galaxyTilt(vec4 tilt, vec3 axis, vec3 sight, vec3 earth) {
+	if (tilt.w < 0.0) return 0.0;
+	return tiltAttenuation(dot(axis, sight), tilt.w) - tiltAttenuation(dot(axis, earth), tilt.w);
+}
+
+float galaxyViewDust(highp sampler2D views, vec4 tilt, vec3 axis, vec3 sight, vec3 earth) {
 	int code = int(-tilt.w * 32767.0 + 0.5);
-	if (code >= 32767) return 0.0;
-	return galaxyDustView(views, code - 1, axis, -sight, -earth) / ${POINT_CONTRAST.toFixed(2)};
+	if (tilt.w >= 0.0 || code >= 32767) return 0.0;
+	return galaxyDustView(views, code - 1, axis, -sight, -earth);
 }
 `;
 

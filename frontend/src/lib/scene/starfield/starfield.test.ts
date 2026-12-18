@@ -1609,10 +1609,9 @@ describe('the galaxy tree', () => {
 		expect(fade[2]).toBeCloseTo(10, 5);
 	});
 
-	it("sets its limit by the view's distance from its target", async () => {
-		const { system, camera } = await outside(40_000);
-		const viewPc = camera.position.length() / PC_SCENE;
-		expect(system.stats().galaxies!.targetLimit).toBeCloseTo(galaxyLimitMag(viewPc), 9);
+	it("sets its limit by the camera's distance from the Sun", async () => {
+		const { system } = await outside(40_000);
+		expect(system.stats().galaxies!.targetLimit).toBeCloseTo(galaxyLimitMag(40_000), 9);
 	});
 
 	it('keeps its least share of the point budget, and the trees no more than the budget', async () => {
@@ -1747,11 +1746,10 @@ describe('the galaxy tree', () => {
 		};
 		const heightPx = 1_080;
 		const pixelRad = (2 * Math.tan(Math.PI / 6)) / heightPx;
-		// Past the limit of the galaxies, as at 40 Mpc with this short view, the point has no light.
-		for (const [fromCentre, point, starsDark, lit] of [
-			[40_000, 0, false, true],
-			[400_000, 0, true, true],
-			[40e6, 1, true, false]
+		for (const [fromCentre, point, starsDark] of [
+			[40_000, 0, false],
+			[400_000, 0, true],
+			[40e6, 1, true]
 		] as const) {
 			const place: Vec3 = [centre[0] + fromCentre, centre[1], centre[2]];
 			const { system, camera, at } = await outside(
@@ -1771,8 +1769,7 @@ describe('the galaxy tree', () => {
 			expect(last.clouds).toBeCloseTo(1 - milkyWayPointShare(fromCentre), 9);
 			expect(last.point!.px).toBeCloseTo(px, 3);
 			expect(last.point!.arrival).toBe(1);
-			if (lit) expect(last.point!.light[0]).toBeGreaterThan(0);
-			else expect(last.point!.light).toEqual([0, 0, 0]);
+			expect(last.point!.light[0]).toBeGreaterThan(0);
 			// The stars give their light away by the distance, as with no glow from outside.
 			const stars = system.drawnNodes().filter((v) => v.tree === 'mw');
 			expect(stars.length === 0).toBe(starsDark);

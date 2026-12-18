@@ -18,8 +18,8 @@
  * point's look. The size and tilt are true from the camera; the projection is
  * linear at the centre, so a galaxy near the camera is drawn flat.
  *
- * The sprite's light is the point's before the dot's caps, so it follows the
- * flux however bright the galaxy is. The rows that `uHidden` names draw no
+ * The sprite's light is the point's before the dot's caps, and past
+ * SPRITE_FULL_PX its surface brightness over its area (`galaxyEnergy`). The rows that `uHidden` names draw no
  * sprite here: an exact object draws its own. Nor does the Milky Way's row
  * (`uShareRow`). A row in `uCardRows` leaves its share in `uCardShares` to
  * its card (`galaxy-card.ts`).
@@ -48,11 +48,11 @@ import {
 	GALAXY_SHAPE_GLSL,
 	SPRITE_FROM_PX,
 	TYPE_ELLIPTICAL,
-	spriteGrowth,
 	spriteShare,
 	type ShapeRows
 } from './galaxy-shape';
 import {
+	CONTRAST,
 	DOT_LIGHT,
 	DOT_PX,
 	HIDDEN_ROWS,
@@ -60,8 +60,9 @@ import {
 	STAR_DOT_GLSL,
 	STAR_FADE_GLSL,
 	hiddenGlsl,
+	galaxyAbove,
+	galaxyEnergy,
 	starDot,
-	starEnergy,
 	starFade,
 	type StarUniforms
 } from './material';
@@ -162,7 +163,7 @@ export function spriteLight(
  *  dot, grown past the full handover. */
 export function extendedLight(above: number, px: number, pixelRatio = 1): number {
 	const full = ((DOT_PX * pixelRatio) / 2) ** 2 * DOT_LIGHT * starFade(above);
-	return starEnergy(above) * full * spriteGrowth(px);
+	return galaxyEnergy(above, px) * full;
 }
 
 /** The total light (device px², of 1) that a galaxy's point and sprite
@@ -173,7 +174,7 @@ export function handoverLight(
 	px: number,
 	pixelRatio = 1
 ): { point: number; sprite: number } {
-	const spot = starDot(above);
+	const spot = starDot(galaxyAbove(above));
 	const radius = (spot.sizePx * pixelRatio) / 2;
 	const share = spriteShare(px);
 	const point = (1 - share) * spot.light * radius * radius * DOT_LIGHT;
@@ -290,18 +291,19 @@ void main() {
 	vec3 axis = normalize(mat3(modelViewMatrix) * tilt.xyz);
 	vec3 sight = mv.xyz / d;
 	vec3 earth = normalize(mat3(modelViewMatrix) * (uStarBase + centre));
-	m += uShapeShare * galaxyTilt(uGalaxyViews, tilt, axis, sight, earth);
+	m += uShapeShare * galaxyTilt(tilt, axis, sight, earth);
+	float viewDust = uShapeShare * galaxyViewDust(uGalaxyViews, tilt, axis, sight, earth);
 	float above = max(uLimit - m, uFloor);
 	float share = uShapeShare * galaxySpriteShare(px);
 	for (int k = 0; k < ${CARD_ROWS}; k++) {
 		if (uCardRows[k] == at) share *= 1.0 - uCardShares[k];
 	}
 	if (above <= 0.0 || share <= 0.0) return;
-	float dotPx = starDot(above).y * uPixelRatio;
+	float dotPx = starDot(galaxyAbove(above) - viewDust / ${CONTRAST.toFixed(2)}).y * uPixelRatio;
 	// The point's light (device px², of 1) before the caps of its dot, grown past the full handover.
 	float fullPx = ${DOT_PX.toFixed(2)} * uPixelRatio;
-	float light = share * starEnergy(above) * ${STAR_FADE_GLSL} * uFade * uGain
-		* 0.25 * fullPx * fullPx * ${DOT_LIGHT.toFixed(6)} * galaxySpriteGrowth(px);
+	float light = share * galaxyEnergy(above, px) * exp2(-1.32877 * viewDust) * ${STAR_FADE_GLSL} * uFade * uGain
+		* 0.25 * fullPx * fullPx * ${DOT_LIGHT.toFixed(6)};
 	// The dot's profile exp(−5 r² / R²) is a Gaussian of variance R² / 10.
 	float blur = 0.025 * dotPx * dotPx;
 

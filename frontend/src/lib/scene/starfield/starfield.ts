@@ -28,9 +28,10 @@
  *
  * The galaxy tree (`gx`, megaparsecs) holds the galaxies and the star
  * clusters of other galaxies, in V as the stars are, at rest frame: the
- * shader redshifts them from the camera (`galaxy-light.ts`). Its limit rises with the camera's distance from
- * its target up to a cap (`galaxyLimitMag`), so the Local Group shows its
- * dwarfs and a survey's cone does not burn out. It takes the point budget
+ * shader redshifts them from the camera (`galaxy-light.ts`). Its limit rises
+ * with the camera's distance from the Sun up to a cap (`galaxyLimitMag`), so
+ * the galaxies behind a galaxy in view show and a survey's cone does not burn
+ * out. It takes the point budget
  * that the stars leave, and at least a share of it. Far from the Galactic
  * centre the Milky Way's own point takes its light: from the glow once it is
  * a few pixels (`MilkyWayPoint`), or at `milkyWayPointShare` where no glow
@@ -144,6 +145,7 @@ import {
 	NO_FLOOR,
 	NO_TREE_LIMIT,
 	exposedMags,
+	galaxyAbove,
 	starDot,
 	makeStarMaterial,
 	makeStarPickMaterial,
@@ -2097,7 +2099,7 @@ export class StarfieldSystem {
 		const fromSunPc = Math.hypot(wx, wy, wz) / PC_SCENE;
 		const stars = this.starExposure(cam, fromSunPc, cut);
 		const galaxies: Exposure = {
-			target: galaxyLimitMag(camera.position.length() / PC_SCENE),
+			target: galaxyLimitMag(fromSunPc),
 			glowShare: 0,
 			glowLimit: BASE_LIMIT_MAG,
 			cut: Infinity
@@ -2331,7 +2333,7 @@ export class StarfieldSystem {
 		const colour = own ? planckianRgb(light.cct, [0, 0, 0]) : row.colour;
 		// Under the limit the fade in of the light is 0.
 		const total = extendedLight(above, px, pixelRatio);
-		const dotPx = starDot(above).sizePx * pixelRatio;
+		const dotPx = starDot(galaxyAbove(above)).sizePx * pixelRatio;
 		return {
 			px,
 			arrival,

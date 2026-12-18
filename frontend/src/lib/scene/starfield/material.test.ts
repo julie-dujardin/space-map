@@ -13,7 +13,10 @@ import {
 	clusterPointShare,
 	exposedDot,
 	exposedMags,
+	galaxyEnergy,
+	GALAXY_KNEE_MAG,
 	starDot,
+	starEnergy,
 	starVertexShader
 } from './material';
 
@@ -157,5 +160,26 @@ describe('a star under the physical exposure', () => {
 			const point = illuminanceOfMagnitude(absMag + 5 * Math.log10(pc / 10));
 			expect((luminance * Math.PI * (radiusKm / km) ** 2) / point).toBeCloseTo(1, 9);
 		}
+	});
+});
+
+describe("a galaxy's extended light", () => {
+	it('is the point law up to 2 px', () => {
+		expect(galaxyEnergy(0.5, 1)).toBe(starEnergy(0.5));
+		expect(galaxyEnergy(0.5, 2)).toBe(starEnergy(0.5));
+	});
+
+	it('keeps its surface brightness as the camera comes near', () => {
+		// Half the distance: 4 times the flux and the area.
+		for (const above of [0, GALAXY_KNEE_MAG, 6, 15]) {
+			const near = galaxyEnergy(above + 5 * Math.log10(2), 20);
+			expect(near / galaxyEnergy(above, 10)).toBeCloseTo(4, 10);
+		}
+	});
+
+	it('grows slower in surface brightness past the knee', () => {
+		const step = (sb: number) => galaxyEnergy(sb + 1, 2) / galaxyEnergy(sb, 2);
+		expect(step(GALAXY_KNEE_MAG - 2)).toBeCloseTo(starEnergy(1) / starEnergy(0), 10);
+		expect(step(GALAXY_KNEE_MAG + 1)).toBeLessThan(step(GALAXY_KNEE_MAG - 2));
 	});
 });

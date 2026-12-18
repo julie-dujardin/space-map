@@ -140,8 +140,8 @@ describe('the light of a galaxy as the camera comes near', () => {
 		expect(b.total / a.total).toBeCloseTo(4, 6);
 	});
 
-	it('goes as the flux far past the size cap of the dot', () => {
-		// From 1 Mpc M 31 is 10 magnitudes over the limit: its dot stopped growing at 7.5.
+	it('keeps its surface brightness as the camera comes near past the knee', () => {
+		// From 1 Mpc M 31 is 10 magnitudes over the limit, far past GALAXY_KNEE_MAG.
 		let last = light(-21, 6000, 1e6).total;
 		for (const d of [5e5, 2.5e5, 1.25e5]) {
 			const { total } = light(-21, 6000, d);
@@ -220,10 +220,9 @@ describe('the sprite shaders', () => {
 		for (const v of [...DISC_VARIANCES, ...BULGE_VARIANCES]) {
 			expect(GALAXY_SPRITE_SHADERS.fragment).toContain(v.toExponential(6));
 		}
-		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('galaxySpriteGrowth(px)');
 		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('galaxySpriteShare(px)');
 		// The light before the dot's caps; no sprite for a hidden or shared row.
-		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('starEnergy(above)');
+		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('galaxyEnergy(above, px)');
 		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('at == uShareRow');
 		expect(GALAXY_SPRITE_SHADERS.vertex).toContain('uHidden[0]');
 		// The row's own n and size; one varying for each bulge Gaussian, whatever the n.

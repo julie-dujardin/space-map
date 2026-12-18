@@ -8,17 +8,13 @@ import { DUST_VIEW, DUST_VIEWS } from './__fixtures__/dust-ratio';
 import { glslFunctions } from './__fixtures__/glsl';
 import {
 	GALAXY_SHAPE_GLSL,
-	POINT_CONTRAST,
-	SPRITE_GROWTH_POWER,
 	TYPE_ELLIPTICAL,
 	HAS_IMAGE,
 	galaxyViewTexture,
 	shapeRows,
-	spriteGrowth,
 	spriteShare,
 	tiltAttenuation
 } from './galaxy-shape';
-import { CONTRAST } from './material';
 
 async function fixture(name: string): Promise<Container> {
 	const bytes = readFileSync(
@@ -34,14 +30,6 @@ describe('the handover from point to sprite', () => {
 		expect(spriteShare(1.5)).toBeCloseTo(0.5, 12);
 		expect(spriteShare(2)).toBe(1);
 		expect(spriteShare(40)).toBe(1);
-	});
-
-	it('grows the light past 2 px so that it goes as the flux', () => {
-		expect(SPRITE_GROWTH_POWER).toBe(2 * (1 - CONTRAST));
-		expect(POINT_CONTRAST).toBe(CONTRAST);
-		expect(spriteGrowth(1)).toBe(1);
-		expect(spriteGrowth(2)).toBe(1);
-		expect(spriteGrowth(8)).toBeCloseTo(2, 12);
 	});
 });
 
@@ -66,7 +54,14 @@ describe("a card's view table", () => {
 	// The shader's functions as they ship.
 	const shader = glslFunctions<{
 		galaxyDustView(views: typeof sampler, slot: number, n: Vec3, camera: Vec3, earth: Vec3): number;
-		galaxyTilt(views: typeof sampler, tilt: number[], axis: Vec3, sight: Vec3, earth: Vec3): number;
+		galaxyTilt(tilt: number[], axis: Vec3, sight: Vec3, earth: Vec3): number;
+		galaxyViewDust(
+			views: typeof sampler,
+			tilt: number[],
+			axis: Vec3,
+			sight: Vec3,
+			earth: Vec3
+		): number;
 	}>(GALAXY_SHAPE_GLSL);
 	const minus = (a: Vec3) => a.map((x) => -x) as Vec3;
 
@@ -90,13 +85,14 @@ describe("a card's view table", () => {
 		}
 	});
 
-	it('takes a row’s table from its tilt w, over the point law’s contrast', () => {
+	it('takes a row’s table from its tilt w, as it is', () => {
 		for (const [slot, ...rest] of DUST_VIEW) {
 			const [n, camera, earth] = [0, 3, 6].map((k) => rest.slice(k, k + 3) as Vec3);
 			// The int16 attribute normalized: w = −(slot + 1) / 32767 (`shapeRows`).
 			const tilt = [...n, -(slot + 1) / 32767];
-			const mag = shader.galaxyTilt(sampler, tilt, n, minus(camera), minus(earth));
-			expect(mag).toBeCloseTo(rest[9] / POINT_CONTRAST, 4);
+			const mag = shader.galaxyViewDust(sampler, tilt, n, minus(camera), minus(earth));
+			expect(mag).toBeCloseTo(rest[9], 4);
+			expect(shader.galaxyTilt(tilt, n, minus(camera), minus(earth))).toBe(0);
 		}
 	});
 
@@ -107,8 +103,9 @@ describe("a card's view table", () => {
 			[0, 0, -1]
 		];
 		const driver = tiltAttenuation(-0.8, 0.3) - tiltAttenuation(-1, 0.3);
-		expect(shader.galaxyTilt(sampler, [...n, 0.3], n, sight, earth)).toBeCloseTo(driver, 5);
-		expect(shader.galaxyTilt(sampler, [...n, -1], n, sight, earth)).toBe(0);
+		expect(shader.galaxyTilt([...n, 0.3], n, sight, earth)).toBeCloseTo(driver, 5);
+		expect(shader.galaxyViewDust(sampler, [...n, 0.3], n, sight, earth)).toBe(0);
+		expect(shader.galaxyViewDust(sampler, [...n, -1], n, sight, earth)).toBe(0);
 	});
 
 	it('lays out its tables by ID, a flat one on every azimuth', () => {

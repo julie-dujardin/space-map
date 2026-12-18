@@ -13,8 +13,7 @@
  * `resistFingerprinting`) moves some codes.
  *
  * The card takes its light from the galaxy's sprite, from CARD_FROM_PX to
- * CARD_FULL_PX, so the total stays the same: the sprite's, which follows the
- * catalogue flux. Each texel draws its share of that total and its own colour
+ * CARD_FULL_PX, so the total stays the same: the sprite's. Each texel draws its share of that total and its own colour
  * (`galaxyLight` of its rest g − r), so the colour and dimming at a distance
  * are the point's.
  *
@@ -741,8 +740,8 @@ void main() {
 	if (above <= 0.0 || share <= 0.0) return;
 	// The sprite's light (device px², of 1), as galaxy-sprite.ts draws it.
 	float fullPx = ${DOT_PX.toFixed(2)} * uPixelRatio;
-	vLight = share * starEnergy(above) * ${STAR_FADE_GLSL} * uFade * uGain
-		* 0.25 * fullPx * fullPx * ${DOT_LIGHT.toFixed(6)} * galaxySpriteGrowth(px);
+	vLight = share * galaxyEnergy(above, px) * ${STAR_FADE_GLSL} * uFade * uGain
+		* 0.25 * fullPx * fullPx * ${DOT_LIGHT.toFixed(6)};
 	vDcMpc = uRedshift ? pc * 1e-6 : 0.0;
 	vUv = uv;
 	vec3 offset = position.x * uAxisX + position.y * uAxisY + position.z * uAxisZ;
@@ -795,7 +794,9 @@ void main() {
 	float tau = s.b / s.r * ${TAU_PER_MAG.toFixed(9)};
 	light *= dustRatio(tau, normalize(vNormal) * vArea, vView, vEarth);
 #endif
-	gl_FragColor = vec4(galaxyLight(uGalaxyLight, s.g / s.r, vDcMpc).rgb * light, 1.0);
+	// Far over white, which a core reaches: summed with others in a half-float
+	// target it overflows to inf and shows black.
+	gl_FragColor = vec4(min(galaxyLight(uGalaxyLight, s.g / s.r, vDcMpc).rgb * light, vec3(256.0)), 1.0);
 }
 `;
 
