@@ -14,12 +14,15 @@ Four layers stack. Each one only adds water:
 * The GSHHG ocean where OSM has none. The Water Bodies take their sea from
   GSHHG and leave it out, and OSM's coastline closes some estuaries and
   lagoons at the mouth (the Pará, Río de la Plata, Lagoa dos Patos, the
-  IJsselmeer): without it they would be land. GSHHG predates much reclaimed
-  land (ports, airports, tidal flats turned to fields), so only its ocean
-  where ETOPO 2022, whose land is the Copernicus DEM, lies at most
-  ``SHORELINE_MAX_ELEVATION`` counts. Its line is also looser than OSM's: a
-  morphological opening drops the strips narrower than
+  IJsselmeer): without it they would be land. Its line is looser than OSM's:
+  a morphological opening drops the strips narrower than
   ``2·SHORELINE_OPENING`` pixels, where the two lines disagree along a coast.
+  GSHHG also predates much reclaimed land (ports, airports, tidal flats
+  turned to fields), so a connected piece of what is left counts only if at
+  least half of it lies at most ``SHORELINE_MAX_ELEVATION`` in ETOPO 2022,
+  whose land is the Copernicus DEM. A piece is taken or dropped whole: its
+  edge is GSHHG's or OSM's line, never ETOPO's 15″ grid, whose cells along
+  narrow channels read the banks' canopy.
 * Copernicus Water Bodies (Sentinel-2, monthly): water where any month of the
   quarter saw it, so one clear look in three months is enough. Lakes,
   reservoirs, rivers and wetlands as they were that season: a drained
@@ -32,7 +35,8 @@ the year that a texel is under water.
 
 The supersampled globe does not fit in memory, so it is drawn in bands of
 rows. Each band draws only the polygons whose bounding box reaches it, cut
-to its rows, reads each month once, and goes to every quarter's mask.
+to its rows, reads each month once, and goes to every quarter's mask. The
+GSHHG pieces cross bands, so a first pass finds them, unsupersampled.
 """
 
 import contextlib
@@ -52,6 +56,8 @@ import shapefile
 import tifffile
 from PIL import Image, ImageDraw
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from .earth_etopo import TILE_DEGREES
 
@@ -527,6 +533,117 @@ class _BandWriter:
             raise self._error
 
 
+def _shoreline_water(
+    sea: _Features,
+    land: _Features,
+    ground: _Elevation,
+    covered: _WaterBodies,
+    width: int,
+    height: int,
+    band_rows: int,
+    opening: int,
+) -> list[np.ndarray]:
+    """The GSHHG ocean that counts, per band of output rows, as flat indices
+    into the band.
+
+    Each band is labelled on its own; labels that touch across a band edge
+    or the antimeridian are joined into pieces afterwards.
+    """
+    halo = 2 * opening
+    eight = np.ones((3, 3), bool)
+    pixels: list[np.ndarray] = []
+    labels: list[np.ndarray] = []
+    lows: list[np.ndarray] = []
+    joins: list[np.ndarray] = []
+    labelled = 0
+    # The last row of the band above, as labels of the whole run.
+    above = np.zeros(width, np.int64)
+    started = time.monotonic()
+    count = -(-height // band_rows)
+    for band in range(count):
+        top, bottom = band * band_rows, min((band + 1) * band_rows, height)
+        lo, hi = max(top - halo, 0), min(bottom + halo, height)
+        found = 0
+        if covered.top < hi and lo < covered.bottom:
+            beyond = _draw(land, band, width, height, lo, hi - lo) == 0
+            beyond &= _draw(sea, band, width, height, lo, hi - lo) < 128
+            beyond[: max(covered.top - lo, 0)] = False
+            beyond[max(covered.bottom - lo, 0) :] = False
+            beyond = _open(beyond, opening)[top - lo : bottom - lo]
+            if beyond.any():
+                piece, found = ndimage.label(beyond, eight, output=np.int32)
+        if not found:
+            pixels.append(np.zeros(0, np.int32))
+            labels.append(np.zeros(0, np.int64))
+            lows.append(np.zeros(0, bool))
+            above = np.zeros(width, np.int64)
+            continue
+
+        where = np.flatnonzero(piece)
+        pixels.append(where.astype(np.int32))
+        labels.append(_shifted(piece.ravel()[where], labelled))
+        low = ground.at_most(SHORELINE_MAX_ELEVATION, width, height, top, beyond)
+        lows.append(low.ravel()[where])
+        first, west, east = (
+            _shifted(piece[0], labelled),
+            _shifted(piece[:, 0], labelled),
+            _shifted(piece[:, -1], labelled),
+        )
+        joins.extend(_touching(above, first))
+        joins.extend(_touching(east, west))
+        above = _shifted(piece[-1], labelled)
+        labelled += found
+        del piece, beyond, low
+        if (band + 1) % 100 == 0 or band + 1 == count:
+            log.info(
+                "GSHHG pieces: band %d of %d, %d labels, %.0f s",
+                band + 1,
+                count,
+                labelled,
+                time.monotonic() - started,
+            )
+    pairs = np.concatenate([np.zeros((2, 0), np.int64), *joins], axis=1)
+    graph = coo_matrix(
+        (np.ones(pairs.shape[1], np.int8), (pairs[0], pairs[1])),
+        shape=(labelled + 1, labelled + 1),
+    )
+    pieces, whole = connected_components(graph, directed=False)
+    every = whole[np.concatenate(labels)]
+    size = np.bincount(every, minlength=pieces)
+    low_size = np.bincount(every, weights=np.concatenate(lows), minlength=pieces)
+    keep = (2 * low_size >= size) & (size > 0)
+    kept = [
+        where[keep[whole[label]]] for where, label in zip(pixels, labels, strict=True)
+    ]
+    log.info(
+        "GSHHG: %d of %d pieces lie low, %d px",
+        int(keep.sum()),
+        int((size > 0).sum()),
+        sum(len(band) for band in kept),
+    )
+    return kept
+
+
+def _shifted(local: np.ndarray, by: int) -> np.ndarray:
+    """A band's labels as labels of the whole run; 0 stays 0."""
+    return np.where(local > 0, local.astype(np.int64) + by, 0)
+
+
+def _touching(left: np.ndarray, right: np.ndarray) -> list[np.ndarray]:
+    """The pairs of labels that touch across an edge, 8-connected: ``left``
+    and ``right`` are the pixels on each side of it, in order."""
+    pairs = [
+        np.stack(
+            (
+                left[max(-shift, 0) : len(left) - max(shift, 0)],
+                right[max(shift, 0) : len(right) - max(-shift, 0)],
+            )
+        )
+        for shift in (-1, 0, 1)
+    ]
+    return [pair[:, (pair > 0).all(axis=0)] for pair in pairs]
+
+
 def render_water_masks(
     *,
     ocean: Path,
@@ -564,7 +681,16 @@ def render_water_masks(
     halo = 2 * opening
     sea = _polygons(ocean, height, band_rows, halo + 1)
     land = _polygons(shorelines, height, band_rows, halo + 1)
-    ground = _Elevation(elevation)
+    shoreline = _shoreline_water(
+        sea,
+        land,
+        _Elevation(elevation),
+        covered,
+        width,
+        height,
+        band_rows,
+        opening,
+    )
     tier = np.zeros((height // tier_reduction, width // tier_reduction), np.uint8)
     writers = {
         quarter: _BandWriter(path, width, height, band_rows)
@@ -575,20 +701,12 @@ def render_water_masks(
     try:
         for band in range(count):
             top, bottom = band * band_rows, min((band + 1) * band_rows, height)
-            lo, hi = max(top - halo, 0), min(bottom + halo, height)
-            osm = _draw(sea, band, width, height, lo, hi - lo, SUPERSAMPLE)
-            shared = osm[top - lo : bottom - lo].copy()
-            # GSHHG counts only where the Water Bodies left its ocean out.
-            if covered.top < hi and lo < covered.bottom:
-                beyond = _draw(land, band, width, height, lo, hi - lo) == 0
-                beyond &= osm < 128
-                beyond[: max(covered.top - lo, 0)] = False
-                beyond[max(covered.bottom - lo, 0) :] = False
-                beyond = ground.at_most(
-                    SHORELINE_MAX_ELEVATION, width, height, lo, beyond
-                )
-                shared[_open(beyond, opening)[top - lo : bottom - lo]] = 255
-            del osm
+            shared = _draw(sea, band, width, height, top, bottom - top, SUPERSAMPLE)
+            flat = shared.ravel()
+            # Drawn supersampled, OSM's coast texels stay as they are.
+            kept = shoreline[band]
+            flat[kept[flat[kept] < 128]] = 255
+            shoreline[band] = kept[:0]
             bits = {path: month.bits(top, bottom) for path, month in water.items()}
             # Months are counted only in the bytes where any saw water: few.
             lasting = np.bitwise_or.reduce(list(bits.values()))

@@ -271,19 +271,44 @@ class TestSharedWater:
         """One texel wide: where the lines disagree along a coast."""
         assert _one(tmp_path, [], land=self._inlet(-150, -140)).sum() == 0
 
-    def test_gshhg_ocean_on_high_ground_is_not(self, tmp_path):
-        """Land reclaimed since GSHHG: ETOPO puts it above the sea. The
-        inlet's columns in the high tiles drop; the rest stays water."""
-        land = [
-            [_box(-180, 15, 180, 90)],
-            [_box(-180, -90, 180, -15)],
-            [_box(-180, -15, -150, 15)],
-            [_box(-90, -15, 180, 15)],
+    @staticmethod
+    def _bay(south: float, north: float) -> list[list[shapefile.PointsT]]:
+        """GSHHG land around a bay from 150°W to 90°W, which OSM closes."""
+        return [
+            [_box(-180, north, 180, 90)],
+            [_box(-180, -90, 180, south)],
+            [_box(-180, south, -150, north)],
+            [_box(-90, south, 180, north)],
         ]
-        full = _one(tmp_path, [], land=land, high=((15, -120), (0, -120)))
-        assert full[16:21, 7:12].min() == 255
-        assert full[16:21, 12:15].max() == 0
-        assert full[16:21, 15:18].min() == 255
+
+    def test_a_piece_mostly_low_is_water_whole(self, tmp_path):
+        """No notch where ETOPO's cells read high: 3 of its 11 columns."""
+        (tmp_path / "low").mkdir()
+        (tmp_path / "part").mkdir()
+        land = self._bay(-15, 15)
+        flat = _one(tmp_path / "low", [], land=land)
+        assert flat.sum() > 0
+        part = _one(tmp_path / "part", [], land=land, high=((15, -120), (0, -120)))
+        assert np.array_equal(part, flat)
+
+    def test_a_piece_mostly_high_is_dropped_whole(self, tmp_path):
+        """Land reclaimed since GSHHG: ETOPO puts most of it above the sea."""
+        high = tuple((north, west) for north in (15, 0) for west in (-150, -135, -120))
+        full = _one(tmp_path, [], land=self._bay(-15, 15), high=high)
+        assert full.sum() == 0
+
+    def test_a_piece_across_bands_is_decided_as_one(self, tmp_path):
+        """The bay's rows above 16 are all high, 4 of its 10 rows in all."""
+        (tmp_path / "low").mkdir()
+        (tmp_path / "part").mkdir()
+        land = self._bay(-30, 25)
+        flat = _one(tmp_path / "low", [], land=land)
+        assert flat[:16].sum() > 0 and flat[16:].sum() > 0
+        high = tuple(
+            (north, west) for north in (30, 15) for west in range(-150, -90, 15)
+        )
+        part = _one(tmp_path / "part", [], land=land, high=high)
+        assert np.array_equal(part, flat)
 
     def test_gshhg_counts_only_where_the_water_bodies_left_the_sea_out(self, tmp_path):
         """North of 80°N the product has no data, so GSHHG adds nothing."""
