@@ -21,7 +21,7 @@ A row takes its distance from the first of these that it has:
 A row is flagged when its astrometry comes from Gaia and fails
 `gaia.dr4_quality`. A Hipparcos or SIMBAD parallax is never flagged. A flagged
 row renders only by step 1, or when Hipparcos, SIMBAD, an exoplanet catalogue,
-a white-dwarf spectrum or an X-ray binary's distance saw it. Its parallax is
+a white-dwarf spectrum, Cloud membership or an X-ray binary confirms it. Its parallax is
 suspect, so it comes last, also when Hipparcos or SIMBAD saw the row. Other
 rows have no place.
 
@@ -44,7 +44,10 @@ import pyarrow.compute as pc
 
 from space_map_data.extrasolar.pulsars.distance import CLUSTER
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.sources.distances import SIMBAD_PARALLAX
+from space_map_data.extrasolar.sources.distances import (
+    MAGELLANIC_CLOUDS,
+    SIMBAD_PARALLAX,
+)
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4, dr4_quality
 from space_map_data.extrasolar.sources.gaia_orbits import ASTROMETRIC
 from space_map_data.extrasolar.sources.literature import LITERATURE
@@ -161,6 +164,7 @@ def placement(table: pa.Table) -> Placement:
     sources = table["distance_source"].to_numpy(zero_copy_only=False)
     seen = (
         ~flagged
+        | (sources == MAGELLANIC_CLOUDS.name)
         | _valid(table, "hipparcos_photometry_source")
         | _valid(table, "simbad_photometry_source")
         | _valid(table, "host_star_source")

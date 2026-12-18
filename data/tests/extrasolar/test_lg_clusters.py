@@ -28,13 +28,15 @@ from space_map_data.extrasolar.clusters.rows import (
 )
 from space_map_data.extrasolar.clusters.ucc import Ucc
 from space_map_data.extrasolar.engine import IngestRun
-from space_map_data.extrasolar.galaxies import distance
+from space_map_data.extrasolar.galaxies import depth, distance
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.sources.lvdb import Lvdb
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
+from space_map_data.extrasolar.sources.magellanic import SURFACE
 from space_map_data.extrasolar.tables import METADATA, POPULATION, REDSHIFT
 from tests.extrasolar.conftest import id_of, table_rows
+from tests.extrasolar.test_magellanic import stubs
 
 
 def column(table: pa.Table, name: str) -> list:
@@ -450,8 +452,7 @@ def no_idents() -> Idents:
 
 
 class TestHosts:
-    """The clusters of other galaxies sit under the galaxy's ID, at its
-    distance unless they have their own."""
+    """A cluster keeps its own distance when its galaxy has a depth model."""
 
     @pytest.fixture
     def ingested(self, tmp_path, root, backup):
@@ -479,13 +480,14 @@ class TestHosts:
         )
         with IngestRun.start(root, backup) as run:
             run.add(galaxies_list.GALAXY_LIST, [galaxies_list.engine_rows()])
-            galaxy_ingest.add_passes(
+            tree = galaxy_ingest.add_passes(
                 run,
                 True,
                 galaxy_ingest.prepare(
                     catalogues, [], lambda families, names: no_idents(), galaxies={}
                 ),
             )
+            tree.load_surfaces = stubs
             run.commit()
         meta = table_rows(root, METADATA.slug).to_pylist()
         population = table_rows(root, POPULATION.slug).to_pylist()
@@ -517,13 +519,16 @@ class TestHosts:
         assert "ICA77" not in column(bica_2008.staged().rows, "catalogue_id")
         assert meta[id_of(root, bica_2020.source, "ICA77")]["parent"] == smc
 
-    def test_the_distance_is_the_host_s_unless_its_own(self, root, ingested):
+    def test_host_depth_unless_measured(self, root, ingested):
         catalogues, _, population, redshift = ingested
         galaxy, baumgardt, *_ = catalogues
-        lmc = redshift[id_of(root, galaxy.source, "lmc")]
+        m31 = redshift[id_of(root, galaxy.source, "m_031")]
+        b035 = population[id_of(root, catalogues[-1].source, "B035")]
+        assert b035["adopted_method"] == depth.HALO
+        assert b035["adopted_distance"] != m31["adopted_distance"]
         ngc_1866 = population[id_of(root, baumgardt.source, "NGC_1866")]
-        assert ngc_1866["adopted_method"] == distance.HOST
-        assert ngc_1866["adopted_distance"] == lmc["adopted_distance"]
+        assert ngc_1866["adopted_method"] == SURFACE
+        assert ngc_1866["adopted_distance"] == pytest.approx(49_000.0)
         # UCC's 3 kpc, a foreground fit, does not count in the LMC.
         ngc_1754 = population[id_of(root, baumgardt.source, "NGC_1754")]
         assert ngc_1754["adopted_method"] == distance.MEASURED
@@ -547,7 +552,7 @@ class TestHosts:
         found = population[ngc_1785]
         assert found["distance"] is None
         assert found["radius_50"] is None
-        assert found["adopted_method"] == distance.HOST
+        assert found["adopted_method"] == SURFACE
 
     def test_a_young_lvdb_cluster_is_no_globular_cluster(self, root, ingested):
         catalogues, meta, _, _ = ingested

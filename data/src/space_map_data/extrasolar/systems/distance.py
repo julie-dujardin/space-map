@@ -136,6 +136,10 @@ def shared_distances(nodes: pa.Table, points: pa.Table, facts: Facts) -> Shared:
     source = pa.array(facts.texts("vote_source", keys), pa.string())
     point_ra, point_dec = facts.column("ra", keys), facts.column("dec", keys)
 
+    # A suspect parallax must not pull a Cloud system into the foreground.
+    surface = source.to_numpy(zero_copy_only=False) == "magellanic-clouds"
+    has_surface = np.isin(systems, systems[surface])
+    rank = np.where(has_surface & ~surface & np.isin(rank, [SUSPECT, OTHER]), -1, rank)
     # Each node's sums of the points below it, by rank.
     ranks = (PARALLAX, SUSPECT, OTHER)
     weight = np.zeros((len(ranks), numbers.size))
@@ -197,6 +201,8 @@ def shared_distances(nodes: pa.Table, points: pa.Table, facts: Facts) -> Shared:
         counts[name] = of_rank.size
     counts[SYSTEMS_NO_DISTANCE] = int((~np.isfinite(own[root_rows])).sum())
     root_of = row_of(systems)
+    cloud_roots = np.unique(root_of[surface & (best[root_of] == OTHER)])
+    method[cloud_roots] = "surface"
     weighed = rank == best[root_of]
     basis = pa.table(
         {
@@ -230,6 +236,8 @@ def shared_distances(nodes: pa.Table, points: pa.Table, facts: Facts) -> Shared:
 
     widen(ra[inner], dec[inner], ups[inner])
     widen(point_ra, point_dec, at)
+    # A model cannot resolve the depth of a bound system.
+    radius[np.isin(nodes["root"].to_numpy(), numbers[cloud_roots])] = 0
 
     def below(
         up: np.ndarray, wanted: np.ndarray, error: np.ndarray

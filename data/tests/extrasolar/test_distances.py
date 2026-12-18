@@ -11,7 +11,7 @@ from space_map_data.download.cds import README
 from space_map_data.download.providers.stars import ultracoolsheet
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.registry import Registry
-from space_map_data.extrasolar.sources import distances, gaia, hipparcos
+from space_map_data.extrasolar.sources import distances, gaia, hipparcos, magellanic
 from space_map_data.extrasolar.sources.distances import (
     CLOUDS,
     HUNT_REFFERT_2024,
@@ -138,7 +138,7 @@ REYLE_FIELDS = [
 
 
 class TestBounds:
-    """Distances from parallaxes and the clouds' proper motions."""
+    """Distances from parallaxes."""
 
     def test_parallax_bounds(self):
         distance, lower, upper = distances.parallax_bounds(
@@ -147,35 +147,6 @@ class TestBounds:
         assert distance == pytest.approx([10.0, 1000.0])
         assert lower == pytest.approx([1000 / 110, 1000 / 3])
         assert upper[0] == pytest.approx(1000 / 90) and np.isnan(upper[1])
-
-    def test_orthographic_proper_motion_at_the_centre(self):
-        pm_x, pm_y = distances.orthographic_pm(
-            np.array([81.28]),
-            np.array([-69.78]),
-            np.array([1.5]),
-            np.array([0.2]),
-            (81.28, -69.78),
-        )
-        assert (pm_x[0], pm_y[0]) == pytest.approx((1.5, 0.2))
-
-    def test_cloud_of(self):
-        smc, lmc = CLOUDS
-        stars = [
-            # In the LMC: no 5σ parallax, its proper motion, G under 20.5.
-            (lmc.ra, lmc.dec, 0.01, 0.05, 1.76, 0.30, 15.0),
-            # A foreground star moves too fast.
-            (lmc.ra, lmc.dec, 0.01, 0.05, 10.0, 10.0, 15.0),
-            # A 5σ parallax.
-            (lmc.ra, lmc.dec, 1.0, 0.1, 1.76, 0.30, 15.0),
-            # Too faint.
-            (lmc.ra, lmc.dec, 0.01, 0.05, 1.76, 0.30, 21.0),
-            # The SMC sits in the field of the LMC and comes first.
-            (smc.ra, smc.dec, 0.01, 0.05, 0.73, -1.23, 15.0),
-            # Out of both fields.
-            (200.0, 30.0, 0.01, 0.05, 1.76, 0.30, 15.0),
-        ]
-        columns = [np.array(column, np.float64) for column in zip(*stars)]
-        assert distances.cloud_of(*columns).tolist() == [1, -1, -1, -1, 0, -1]
 
 
 class TestRows:
@@ -543,6 +514,22 @@ class TestDistancePasses:
             0.3,
         )
         held = stored_gaia({1: False, 2: False}, named=(11, 12))
+        # Star 12 on the LMC's young surface.
+        placed = pa.table(
+            {
+                "source_id": [12],
+                "ra": [lmc.ra],
+                "dec": [lmc.dec],
+                "distance": [49_000.0],
+                "distance_lower": [48_300.0],
+                "distance_upper": [49_700.0],
+                "magellanic_cloud": ["lmc"],
+                "magellanic_population": ["young"],
+                "magellanic_floored": [False],
+                "magellanic_warp": [0.0],
+            },
+            schema=magellanic.PLACED,
+        )
         reyle = distances.stored_claims(reyle, held, REYLE_2021.name)
         assert reyle.num_rows == 2
         with IngestRun.start(root, root / "backup") as run:
@@ -551,7 +538,7 @@ class TestDistancePasses:
             run.add(REYLE_2021, [reyle])
             run.add(ULTRACOOLSHEET, [reyle.slice(0, 0)])
             run.add(HUNT_REFFERT_2024, [reyle.slice(0, 0)])
-            run.add(MAGELLANIC_CLOUDS, [distances.magellanic_rows(named)])
+            run.add(MAGELLANIC_CLOUDS, [magellanic.engine_rows(placed)])
             run.add(SIMBAD_PARALLAX, [rows_simbad])
             result = run.commit()
         assert result.entry["counts"]["minted"] == 4
@@ -573,10 +560,14 @@ class TestDistancePasses:
             2: (None, None, None),
             # SIMBAD's parallax comes before the Galaxy prior.
             11: ("simbad-parallax", "parallax", 500.0),
-            # The cloud comes before the Galaxy prior.
-            12: ("magellanic-clouds", "galaxy", 49590.0),
+            # The Cloud's surface comes before the Galaxy prior.
+            12: ("magellanic-clouds", "surface", 49000.0),
         }
-        assert point[ids[12]]["distance_upper"] == pytest.approx(50137.0)
+        assert point[ids[12]]["distance_upper"] == pytest.approx(49700.0)
+        assert point[ids[12]]["magellanic_cloud"] == "lmc"
+        assert point[ids[12]]["magellanic_population"] == "young"
+        # Rows of other sources leave the depth columns null.
+        assert point[ids[1]]["magellanic_cloud"] is None
         # The distance rows add no cross-ids, and mint nothing.
         meta = {r["id"]: r for r in table_rows(root, "metadata").to_pylist()}
         catalogues = {x["catalogue"] for r in meta.values() for x in r["cross_ids"]}

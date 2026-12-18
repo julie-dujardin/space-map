@@ -1,8 +1,9 @@
 """Gaia DR4 stars.
 
-The DR4 rows are the positionable stars of DR4 `gaia_source`, and the
-certain matches of DR3 stars without a 5σ parallax, which never mint: an old
-ID stays only when another pass references the star. A DR4 known issue
+The DR4 rows are the positionable stars of DR4 `gaia_source`, the members of
+the Magellanic Clouds (`magellanic.Members`), and the certain matches of DR3
+stars without a 5σ parallax, which never mint: an old ID stays only when
+another pass references the star. A DR4 known issue
 leaves some rows without a parallax: they take the astrometry of their NSS
 solution, and then the 5σ cut applies. The DR4 parameter tables (ap_xp,
 ap_rvs with ap_chem, ap_hot and ap_emission) join by DR4 source_id, under the
@@ -13,9 +14,9 @@ A DR4 row and a DR3 star are one star when `dr3_neighbourhood` pairs them with
 certainty (see `Neighbourhood`). The DR4 row then claims the DR3 id, so the
 star keeps its ID. The DR3 id is a link: it gives the Hipparcos best
 neighbour and the catalogues held as `SourceTable`s. No DR3 value joins a DR4
-row. A DR4 row takes its DR4 orbit of table 2 (`gaia_orbits`). A
-positionable DR4 star mints when it passes `dr4_quality`. Stars that fail stay
-as rows that mint only when another catalogue claims them.
+row. A DR4 row takes its DR4 orbit of table 2 (`gaia_orbits`). Cloud members
+need a valid position and G magnitude. Other positionable stars
+must pass `dr4_quality` to mint.
 
 The weak DR4 rows of the SIMBAD stars (`gaia_named`) and of the planet hosts
 (`exoplanets.gaia`) join the pass where the regions lack them. A DR3 star
@@ -32,7 +33,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import reduce
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import pyarrow as pa
@@ -58,12 +59,16 @@ from space_map_data.extrasolar.sources.gaia_orbits import (
 from space_map_data.extrasolar.tables import CROSS_ID, POINT_SOURCE
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
+if TYPE_CHECKING:
+    from space_map_data.extrasolar.sources.magellanic import Members
+
 logger = logging.getLogger(__name__)
 
 DR3 = ("gaia", "dr3")
 HIP = ("hip", "2007")
-# Only the positionable stars are stored. A row with a 5σ parallax can be a
-# duplicate of a stored star that another catalogue names.
+# Only the positionable stars and the members of the Clouds are stored. A row
+# with a 5σ parallax can be a duplicate of a stored star that another
+# catalogue names.
 GAIA_DR4 = Source(
     name="gaia-dr4",
     catalogue="gaia",
@@ -198,6 +203,10 @@ AP_EXTRA = {
         "fem_gspspec_calib",
     )
 }
+# A stored column that only the crowded-field rows of the Clouds give.
+PSEUDOCOLOUR_ERROR = "pseudocolour_error"
+# The `astrometry_origin` of a crowded-field row of the Clouds.
+CROWDED_ORIGIN = "crowded_field_source"
 # The DR4 gaia_source columns that the ingest reads.
 SOURCE_COLUMNS = tuple(
     dict.fromkeys(
@@ -488,6 +497,47 @@ def join_rows(
     return stars
 
 
+def with_values(rows: pa.Table, values: pa.Table) -> pa.Table:
+    """`rows` with the columns of `values` (by source_id) in place of theirs,
+    and a row for each source of `values` that `rows` lacks; null where
+    `values` has no column."""
+    at = pc.index_in(rows["source_id"], value_set=values["source_id"])
+    found = pc.is_valid(at)
+    columns = {}
+    for name in rows.column_names:
+        kind = rows.schema.field(name).type
+        if name == "source_id" or name not in values.column_names:
+            columns[name] = rows[name]
+        else:
+            taken = values[name].cast(kind).take(at)
+            columns[name] = pc.if_else(found, taken, rows[name])
+    more = values.filter(
+        pc.invert(pc.is_in(values["source_id"], value_set=rows["source_id"]))
+    )
+    added = {
+        name: (
+            more[name].cast(rows.schema.field(name).type)
+            if name in more.column_names
+            else pa.nulls(more.num_rows, rows.schema.field(name).type)
+        )
+        for name in rows.column_names
+    }
+    return pa.concat_tables(
+        [pa.table(columns, schema=rows.schema), pa.table(added, schema=rows.schema)]
+    )
+
+
+def usable_member(stars: pa.Table) -> np.ndarray:
+    """Crowding spoils the parallax fit without preventing surface placement."""
+    ra, dec = floats(stars, "ra"), floats(stars, "dec")
+    return (
+        (ra >= 0)
+        & (ra < 360)
+        & (np.abs(dec) <= 90)
+        & np.isfinite(floats(stars, "phot_g_mean_mag"))
+    )
+
+
 def dr4_quality(stars: pa.Table) -> np.ndarray:
     """Whether each DR4 star passes the cut against spurious stars:
     astrometry not flagged unreliable and RUWE at most MAX_RUWE. A weak
@@ -579,6 +629,11 @@ def dr4_stars(
     columns["dr3_source_id"] = pairs["dr3_source_id"].take(at)
     columns["epoch"] = stars["ref_epoch"]
     columns["unreliable_astrometry"] = stars["unreliable_astrometry"]
+    columns[PSEUDOCOLOUR_ERROR] = (
+        stars[PSEUDOCOLOUR_ERROR]
+        if PSEUDOCOLOUR_ERROR in stars.column_names
+        else pa.nulls(n, pa.float32())
+    )
     return pa.table(columns)
 
 
@@ -674,6 +729,7 @@ def engine_rows(stars: pa.Table, best: BestNeighbours, mint: np.ndarray) -> pa.T
     names = (
         *COLUMNS[1:],
         "unreliable_astrometry",
+        PSEUDOCOLOUR_ERROR,
         *ASTROPHYSICAL_COLUMNS,
         *FLAME_SPEC_COLUMNS,
         *GSPSPEC_CALIBRATED,
@@ -848,6 +904,9 @@ class RegionRead(NamedTuple):
     orbit_report: dict
     # Its orbits, with `source_id` and `GaiaReader.orbit_columns`.
     orbits: pa.Table
+    # Its members of the Magellanic Clouds that their surface places
+    # (`magellanic.PLACED`), None without `GaiaReader.members`.
+    placed: pa.Table | None
 
 
 @dataclass
@@ -879,6 +938,11 @@ class GaiaReader:
     named_dr4: pa.Table | None = None
     # The rows of each of AP_TABLES for `named_dr4`, by DR4 names.
     named_parameters: dict[str, pa.Table] = field(default_factory=dict)
+    # The members of the Magellanic Clouds. Their rows join the regions.
+    members: Members | None = None
+    # The members that their surface places (`magellanic.PLACED`), in region
+    # order; None until `batches` ends.
+    placed: list[pa.Table] | None = None
 
     def table_files(self, table: str) -> dict[str, Path]:
         return region_files(self.dr4_dir / table, table)
@@ -965,6 +1029,15 @@ class GaiaReader:
         `files` holds the region files of the AP and NSS tables.
         """
         stars = pq.read_table(path, columns=list(SOURCE_COLUMNS))
+        clouds = (
+            None
+            if self.members is None
+            else self.members.region(
+                region, stars["source_id"].to_numpy(), list(SOURCE_COLUMNS)
+            )
+        )
+        if clouds is not None and clouds.rows.num_rows:
+            stars = pa.concat_tables([stars, clouds.rows], promote_options="permissive")
         orbit_path = files[gaia_orbits.ORBIT_TABLE].get(region)
         masses_path = files[gaia_orbits.MASSES_TABLE].get(region)
         orbit_rows = None if orbit_path is None else pq.read_table(orbit_path)
@@ -988,18 +1061,50 @@ class GaiaReader:
         # that another pass can keep the ID of a star it references.
         positioned = positionable(stars)
         matched = pc.is_in(stars["source_id"], value_set=pairs["source_id"])
-        kept = positioned | matched.to_numpy(zero_copy_only=False)
+        member = (
+            np.zeros(stars.num_rows, bool)
+            if clouds is None
+            else clouds.holds(stars["source_id"].to_numpy())
+        )
+        kept = positioned | matched.to_numpy(zero_copy_only=False) | member
         stars, positioned = stars.filter(pa.array(kept)), positioned[kept]
+        member = member[kept]
         parameters = {
             table: _ap_rows(files[table].get(region), table) for table in AP_COLUMNS
         }
+        if clouds is not None:
+            # Standard GSP-Phot puts most members in the foreground.
+            parameters["ap_xp"] = with_values(parameters["ap_xp"], clouds.gspphot)
         stars = dr4_stars(stars, parameters, pairs)
         ids = stars["dr3_source_id"].drop_null().to_numpy()
         stars = self.dr3_joins(stars, [table.part(ids) for table in self.joined])
         stars = orbits.join(stars)
         passes = dr4_quality(stars)
-        mint = positioned & passes
+        if member.any():
+            positioned &= ~member | passes
+            passes = np.where(member, usable_member(stars), passes)
+        mint = (positioned | member) & passes
         rows = engine_rows(stars, self.best, mint)
+        placed = None
+        if clouds is not None and self.members is not None:
+            on_surface = member & ~positioned & passes
+            found = stars.filter(pa.array(on_surface))
+            placed = self.members.placed(
+                found, clouds.cloud_of(found["source_id"].to_numpy())
+            )
+            counts.update(
+                members=int(member.sum()),
+                members_positionable=int((member & positioned).sum()),
+                members_flagged=int((member & ~passes).sum()),
+                members_placed=found.num_rows,
+                members_added=clouds.rows.num_rows,
+                members_crowded=int(
+                    pc.sum(
+                        pc.equal(clouds.rows["astrometry_origin"], CROWDED_ORIGIN)
+                    ).as_py()
+                    or 0
+                ),
+            )
         dr3_ids = stars["dr3_source_id"].fill_null(0).to_numpy()
         claims = positioned & (dr3_ids > 0)
         claimed = np.sort(dr3_ids[claims])
@@ -1012,7 +1117,7 @@ class GaiaReader:
             nss_holes=holes,
             nss_filled=filled,
             certain=ids.size,
-            certain_unpositionable=int((~positioned).sum()),
+            certain_unpositionable=int((~positioned & ~member).sum()),
             dr4_cut_flagged=int((positioned & ~passes).sum()),
         )
         return RegionRead(
@@ -1023,6 +1128,7 @@ class GaiaReader:
             np.sort(dr3_ids[~positioned & (dr3_ids > 0)]),
             report,
             orbits.rows.select(["source_id", *self.orbit_columns]),
+            placed,
         )
 
     def batches(self, regions: dict[str, Path]) -> Iterator[pa.Table]:
@@ -1037,6 +1143,7 @@ class GaiaReader:
         failing = [np.zeros(0, np.int64)]
         weak = [np.zeros(0, np.int64)]
         orbits = [Orbits.empty().rows.select(["source_id", *self.orbit_columns])]
+        placed: list[pa.Table] = []
         orbit_report: dict = {}
         named = self.named_dr4
         named_ids = pa.array([], pa.string())
@@ -1057,6 +1164,8 @@ class GaiaReader:
                 failing.append(found.failing)
                 weak.append(found.weak)
                 orbits.append(found.orbits)
+                if found.placed is not None:
+                    placed.append(found.placed)
                 orbit_report = merge_reports(orbit_report, found.orbit_report)
                 counts["regions"] += 1
                 counts.update(found.counts)
@@ -1097,6 +1206,7 @@ class GaiaReader:
         self.failing = np.sort(np.concatenate(failing))
         self.weak = np.sort(np.concatenate(weak))
         self.orbits = pa.concat_tables(orbits)
+        self.placed = placed
         logger.info("Gaia DR4: %s", self.counts)
         self.orbit_report = orbit_report
         gaia_orbits.log_report(orbit_report)

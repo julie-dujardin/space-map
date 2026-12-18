@@ -76,9 +76,11 @@ from space_map_data.export.names import (
 )
 from space_map_data.export.objects.stars import GALAXY_TYPE, PREFIX, StarObject
 from space_map_data.extrasolar import placement
+from space_map_data.extrasolar.galaxies.depth import DISC, HALO
 from space_map_data.extrasolar.ids import table_of
 from space_map_data.extrasolar.pulsars.distance import BOUNDS, YMW16
 from space_map_data.extrasolar.sources.distances import GALAXY
+from space_map_data.extrasolar.sources.magellanic import SURFACE
 from space_map_data.extrasolar.sources.xray_binaries import STAR
 from space_map_data.extrasolar.tables import (
     BINARY_ORBIT,
@@ -149,7 +151,7 @@ TRUST_BATCH = 32
 # The nodes `_by_distance` reads at most: a node is a read of about 0.2 s over
 # NFS, and a page none of whose members is found within them has no nearest.
 NEAREST_NODES = 2000
-LOW_ACCURACY = frozenset({BOUNDS, YMW16, GALAXY})
+LOW_ACCURACY = frozenset({BOUNDS, YMW16, GALAXY, SURFACE, DISC, HALO})
 GAUSS_PER_TESLA = 1e4
 W_M2_PER_ERG_CM2 = 1e-3
 ARCSEC_PER_RADIAN = 648000 / math.pi

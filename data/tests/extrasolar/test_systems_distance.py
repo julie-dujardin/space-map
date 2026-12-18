@@ -789,3 +789,12 @@ class TestPlacement:
             zip(merged["id"].to_pylist(), merged["distance_source"].to_pylist())
         )
         assert found == {1: STAR_SYSTEMS, 2: LITERATURE.name}
+
+
+def test_surface_holds_system_together():
+    member = Star(123, 80.0, -69.0, 0.02, 0.001, OTHER, "magellanic-clouds")
+    companion = Star(124, 80.001, -69.0, 1.0, 0.1, SUSPECT)
+    shared = tree({1: (0, [member, companion])})
+    assert shared.nodes[0] == pytest.approx(50000.0)
+    assert shared.basis["distance_method"][0].as_py() == "surface"
+    assert list(placed(shared).values()) == pytest.approx([50000.0, 50000.0])

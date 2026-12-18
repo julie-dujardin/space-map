@@ -27,9 +27,13 @@ from dataclasses import dataclass
 
 from space_map_data.download.providers.stars.gaia_bulk import MIN_PARALLAX_OVER_ERROR
 from space_map_data.extrasolar.sources.distances import (
-    GALAXY,
     MAGELLANIC_CLOUDS,
     Cloud,
+)
+from space_map_data.extrasolar.sources.magellanic import (
+    SURFACE,
+    YOUNG,
+    compact_depth,
 )
 
 PC_PER_KPC = 1000.0
@@ -39,7 +43,7 @@ MAX_BOUNDS_WIDTH = 0.3
 
 # `distance_method`: a paper's distance of the pulsar, a parallax, the
 # cluster of the pulsar, the middle of bounds, the YMW16 DM distance. A
-# Cloud's distance has `sources.distances.GALAXY`.
+# Cloud member uses the surface model.
 INDEPENDENT, PARALLAX, CLUSTER, BOUNDS, YMW16 = (
     "independent",
     "parallax",
@@ -103,17 +107,10 @@ def from_parallax(
     )
 
 
-def in_cloud(cloud: Cloud) -> Measured:
-    """The distance of a Magellanic Cloud, which its members have."""
-    error = cloud.error / PC_PER_KPC
+def in_cloud(cloud: Cloud, ra: float, dec: float) -> Measured:
+    centre, error = compact_depth(cloud.name, ra, dec, YOUNG)
     return Measured(
-        cloud.distance / PC_PER_KPC,
-        error,
-        error,
-        GALAXY,
-        HOST,
-        MAGELLANIC_CLOUDS.name,
-        cloud.reference,
+        centre, error, error, SURFACE, HOST, MAGELLANIC_CLOUDS.name, cloud.reference
     )
 
 

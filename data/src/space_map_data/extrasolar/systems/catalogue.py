@@ -6,7 +6,7 @@ System table and claims its catalogue id (`XrayBinary.claim`). Its
 class is "X-ray binary", its name and its distance the catalogue's: its
 `distance_method` is CATALOGUE_METHOD for a measure, a paper's included,
 and `system-estimate` for an estimate (`xray_binaries.Quoted`). A root in a
-Magellanic Cloud has the Cloud's distance: method GALAXY, source
+Magellanic Cloud has the Cloud's surface distance: method SURFACE, source
 MAGELLANIC_CLOUDS. A root with no distance takes its galaxy's at the commit
 (`galaxies.tree`). A root also claims the SIMBAD node of several stars that
 its binary takes (`XrayBinary.node`). A resolved one holds the donor and the
@@ -24,7 +24,8 @@ import pyarrow.compute as pc
 
 from space_map_data.constants.stars.compact_masses import DistanceMethod
 from space_map_data.extrasolar.pulsars.distance import CLUSTER
-from space_map_data.extrasolar.sources.distances import GALAXY, MAGELLANIC_CLOUDS
+from space_map_data.extrasolar.sources.distances import MAGELLANIC_CLOUDS
+from space_map_data.extrasolar.sources.magellanic import SURFACE
 from space_map_data.extrasolar.sources.xray_binaries import (
     CATALOGUES,
     X_RAY_BINARY_CLASS,
@@ -51,8 +52,8 @@ MEASURES = (None, CLUSTER, *DistanceMethod)
 def _method(item: XrayBinary) -> str | None:
     if item.distance is None:
         return None
-    if item.distance_method == GALAXY:
-        return GALAXY
+    if item.distance_method == SURFACE:
+        return SURFACE
     return CATALOGUE_METHOD if item.distance_method in MEASURES else METHODS[OTHER]
 
 

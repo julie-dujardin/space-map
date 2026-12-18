@@ -41,7 +41,7 @@ from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
 from space_map_data.extrasolar.clusters import ingest as cluster_ingest
 from space_map_data.extrasolar.clusters.match import ClusterMatcher
-from space_map_data.extrasolar.clusters.rows import ClusterCatalogue
+from space_map_data.extrasolar.clusters.rows import CLOUD_HOSTS, ClusterCatalogue
 from space_map_data.extrasolar.engine import IngestRun, Source, best_limits
 from space_map_data.extrasolar.galaxies import cosmology
 from space_map_data.extrasolar.galaxies.batches import RegionBatches
@@ -623,6 +623,7 @@ def add_passes(
         systems,
         (GALAXY_LIST.catalogue, GALAXY_LIST.release, home),
         prepared.nuclei.counts,
+        clouds={name.lower(): key for name, key in CLOUD_HOSTS.items()},
         links=nebula_ingest.links(found),
     )
     run.extend(tree)

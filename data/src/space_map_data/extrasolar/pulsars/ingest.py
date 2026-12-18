@@ -18,16 +18,8 @@ single pulses is no test of a GPPS twin, and the GPPS P replaces it
 (`_loose_periods`). A GPPS row takes the YMW16 distance of its beam position
 and DM (`catalogues.read_gpps_ymw16`), as ATNF's DIST_DM does.
 
-A pulsar of a Magellanic Cloud is ATNF's of an EXGAL:LMC or EXGAL:SMC
-association, or McGill's of an LMC or SMC one. It takes the Cloud's distance
-(`distance.in_cloud`), and the Cloud's galaxy is its parent
-(`place_parents`). The catalogues' own distances of Cloud members are older
-distances of the Cloud: ATNF's DIST_A cites Walker 2012 (LMC) or Storm et
-al. 2004 (SMC), and McGill measures its two to the Cloud (its Table 7). So they are
-left out, as is YMW16's DM distance: its Galaxy holds no Cloud member. The
-ATNF twin of a McGill magnetar is the same object, which McGill places. The
-twin of a McGill Cloud magnetar is in that Cloud, also when ATNF names no
-Cloud (J0525-6607).
+ATNF and McGill quote host distances for Cloud members. Their associations
+select the young surface. YMW16 applies only to Galactic pulsars.
 
 A pulsar in a globular cluster is ATNF's of a GC: association, or of a J name
 of Freire's list. It takes the distance of the cluster of Baumgardt's
@@ -469,13 +461,13 @@ def _cluster(pulsar: Pulsar, position: dict, clusters: list[Cluster]) -> Cluster
 
 
 def _atnf_measured(
-    pulsar: Pulsar, parallaxes: list[Parallax], cloud: Cloud | None
+    pulsar: Pulsar, parallaxes: list[Parallax], cloud: Cloud | None, position: dict
 ) -> list[Measured]:
     """ATNF's measured distances of a pulsar, and those of Chatterjee's list.
     A Cloud member has the Cloud's distance in place of DIST_A. A DIST_A from
     the paper of PX is that paper's distance from its parallax, with priors
     or a bias correction. It takes the place and the rank of PX."""
-    found = [] if cloud is None else [in_cloud(cloud)]
+    found = [] if cloud is None else [in_cloud(cloud, position["ra"], position["dec"])]
     parallax, error = pulsar.number("PX"), pulsar.error("PX")
     timing = None
     if parallax is not None and error is not None:
@@ -603,7 +595,7 @@ def _atnf_records(
         cloud = _cloud(pulsar)
         if cloud is not None:
             counts[f"atnf: in the {cloud.name}"] += 1
-        measured = _atnf_measured(pulsar, found.parallaxes, cloud)
+        measured = _atnf_measured(pulsar, found.parallaxes, cloud, position)
         measured_of[pulsar.psrj] = measured
         records.append(
             _atnf_record(
@@ -646,7 +638,7 @@ def _magnetar_records(
         measured = []
         if magnetar.cloud is not None:
             counts[f"mcgill: in the {magnetar.cloud}"] += 1
-            measured.append(in_cloud(CLOUDS[magnetar.cloud]))
+            measured.append(in_cloud(CLOUDS[magnetar.cloud], magnetar.ra, magnetar.dec))
         elif magnetar.distance is not None:
             measured.append(
                 Measured(
@@ -665,8 +657,8 @@ def _magnetar_records(
             pulsar = atnf_rows[at].entry
             assert pulsar is not None  # every ATNF row has its entry
             cloud = CLOUDS[magnetar.cloud]
-            own = _atnf_measured(pulsar, found.parallaxes, cloud)
             position = {key: atnf_rows[at].columns[key] for key in POSITION}
+            own = _atnf_measured(pulsar, found.parallaxes, cloud, position)
             oid = atnf_rows[at].oid
             atnf_rows[at] = _atnf_record(pulsar, position, found, own, oid, cloud)
             measured_of[pulsar.psrj] = own

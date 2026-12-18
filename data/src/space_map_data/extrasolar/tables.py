@@ -750,6 +750,12 @@ OBJECT_CATALOGUES = frozenset({"wikidata", "literature", GALAXY_CATALOGUE})
 # registry. Most join the Gaia rows by DR3 source_id. PASTEL and the GCVS
 # also join the Hipparcos rows by HIP number. The age catalogues of bright
 # stars join only the Hipparcos rows.
+MAGELLANIC_DEPTH = (
+    *_fields(pa.string(), "magellanic_cloud", "magellanic_population"),
+    pa.field("magellanic_floored", pa.bool_()),
+    pa.field("magellanic_warp", pa.float32()),
+)
+
 POINT_SOURCE = TableDef(
     number=1,
     slug="point-source",
@@ -792,10 +798,12 @@ POINT_SOURCE = TableDef(
         # cloud), `galaxy` (of the host galaxy), `geometric` (parallax with a
         # Galaxy prior), `expansion` (expansion parallax of a nebula),
         # `dynamical` (parallax from a binary's orbit and masses), `model` (a
-        # fit to the object), or for the distance of the star's system, what
-        # gives it (`systems.distance.METHODS`). A value from a paper comes
-        # first: it is chosen for that star. The system distance comes next:
-        # it is better than any one star's value (`placement`).
+        # fit to the object), `surface` (the depth of a Magellanic Cloud at
+        # the star's position, `sources.magellanic`), or for the distance of
+        # the star's system, what gives it (`systems.distance.METHODS`). A
+        # value from a paper comes first: it is chosen for that star. The
+        # system distance comes next: it is better than any one star's value
+        # (`placement`).
         ColumnGroup(
             "distance",
             (
@@ -817,6 +825,16 @@ POINT_SOURCE = TableDef(
                 "hunt-reffert-2024",
                 "magellanic-clouds",
             ),
+        ),
+        # What a `surface` distance rests on (`sources.magellanic`): the Cloud
+        # (`lmc`, `smc`), the population whose surface places the star
+        # (`young`, `old`), whether the thickness is the surface's floor (an
+        # upper bound), and the share of the depth that the papers of the LMC's
+        # warps give (0 none, 1 all).
+        ColumnGroup(
+            "magellanic_depth",
+            MAGELLANIC_DEPTH,
+            ("magellanic-clouds",),
         ),
         ColumnGroup(
             "gaia_photometry",
@@ -1195,7 +1213,12 @@ POINT_SOURCE = TableDef(
                 pa.field("ipd_frac_multi_peak", pa.int8()),
                 pa.field("ipd_gof_harmonic_amplitude", pa.float32()),
                 pa.field("duplicated_source", pa.bool_()),
-                *_fields(pa.float32(), "nu_eff_used_in_astrometry", "pseudocolour"),
+                *_fields(
+                    pa.float32(),
+                    "nu_eff_used_in_astrometry",
+                    "pseudocolour",
+                    "pseudocolour_error",
+                ),
                 pa.field("unreliable_astrometry", pa.bool_()),
             ),
             ("gaia-dr4",),
@@ -1681,10 +1704,11 @@ def _bounded(name: str) -> tuple[pa.Field, ...]:
     return _fields(pa.float32(), name, f"{name}_lower", f"{name}_upper")
 
 
-# The computed columns of the distance that a row adopts
-# (`galaxies/distance.py`): comoving, in pc, with its 1σ error, and the method
-# of the winning candidate: the best rank of method, then the smallest
-# relative error.
+# Disc placements credit the selected orientation and warp.
+DEPTH_CREDITS = _fields(
+    pa.string(), "depth_pa", "depth_tilt", "depth_side", "depth_rings"
+)
+# Comoving pc. The methods disc, halo and surface indicate modelled depths.
 ADOPTED_DISTANCE = (
     *_fields(pa.float64(), "adopted_distance", "adopted_distance_error"),
     pa.field("adopted_method", pa.string()),
@@ -2183,7 +2207,7 @@ POPULATION = TableDef(
             (HUNT_REFFERT_CLUSTERS, UCC, QUINTANA),
         ),
     ),
-    computed=(*ADOPTED_DISTANCE, MEMBERS),
+    computed=(*ADOPTED_DISTANCE, *DEPTH_CREDITS, *MAGELLANIC_DEPTH, MEMBERS),
 )
 
 GALAXY_GROUP_TABLE = 6
@@ -2777,6 +2801,8 @@ EXTENDED = TableDef(
             "ionising_cluster",
         ),
         *ADOPTED_DISTANCE,
+        *DEPTH_CREDITS,
+        *MAGELLANIC_DEPTH,
         pa.field("adopted_low_accuracy", pa.bool_()),
         *_fields(pa.string(), "adopted_source", "adopted_reference"),
     ),

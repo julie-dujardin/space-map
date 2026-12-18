@@ -32,7 +32,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from astropy import units as u
 
-from space_map_data.extrasolar.galaxies import distance
+from space_map_data.extrasolar.galaxies import depth, distance
 from space_map_data.extrasolar.galaxies.distance import Candidate
 from space_map_data.extrasolar.ids import cell_of
 from space_map_data.extrasolar.placement import (
@@ -46,6 +46,7 @@ from space_map_data.extrasolar.placement import (
 )
 from space_map_data.extrasolar.registry import Registry, ingest_name
 from space_map_data.extrasolar.sky import region_of
+from space_map_data.extrasolar.sources.magellanic import SURFACE, CloudHosts
 from space_map_data.extrasolar.store import region_file
 from space_map_data.extrasolar.systems.nodes import GAIA_ORBITS
 from space_map_data.extrasolar.tables import BINARY_ORBIT, POINT_SOURCE
@@ -62,6 +63,8 @@ CENTRAL_STAR, PULSAR, ILLUMINATING_STAR, IONISING_CLUSTER = (
 LINK_COLUMNS = (CENTRAL_STAR, PULSAR, ILLUMINATING_STAR, IONISING_CLUSTER)
 EXTENDED_COLUMNS = (
     "id",
+    "ra",
+    "dec",
     "major_axis",
     "minor_axis",
     "distance",
@@ -190,11 +193,9 @@ def columns(
     galaxy_ids: np.ndarray,
     galaxies: distance.Adopted,
     home: int,
+    clouds: CloudHosts | None = None,
 ) -> tuple[pa.Table, distance.Adopted]:
-    """The computed columns of the Extended rows (`EXTENDED_COLUMNS`):
-    `links` gives the nebula and the linked ID of each link by column, in
-    rank order, and `host` the parent ID of each row (0 for none): a galaxy,
-    or the whole of a part."""
+    """A nebula needs host depth only if neither it nor its star has a distance."""
     ids = rows["id"].to_numpy()
     out: dict[str, pa.Array] = {"id": rows["id"].combine_chunks()}
     none = (np.zeros(0, np.int64),) * 2
@@ -259,26 +260,17 @@ def columns(
         ),
         pa.string(),
     )
-    order = np.argsort(galaxy_ids)
-    at = (
-        map_sorted(galaxy_ids[order], order, host, -1)
-        if galaxy_ids.size
-        else host * 0 - 1
+    own, hosted, credits = depth.place(
+        registry.tables_dir,
+        ingest,
+        rows,
+        np.where((host != home) & np.isnan(star.distance), host, 0),
+        galaxy_ids,
+        galaxies,
+        own,
+        clouds or CloudHosts({}, dict),
     )
-    at = np.where(
-        (host != home) & np.isnan(own.distance) & np.isnan(star.distance), at, -1
-    )
-    pick = np.maximum(at, 0)
-    has = at >= 0
-
-    def taken(values: np.ndarray) -> np.ndarray:
-        return (
-            np.where(has, values[pick], np.nan)
-            if values.size
-            else np.full(at.size, np.nan)
-        )
-
-    hosted = Candidate(taken(galaxies.distance), taken(galaxies.error), distance.HOST)
+    out.update(credits)
     first = [star, own, hosted]
     adopted = distance.adopt(first)
     none = pa.nulls(ids.size, pa.string())
@@ -286,7 +278,9 @@ def columns(
     reference = _taken(first, [none, _strings(rows, "distance_reference"), none])
     from_own = np.isfinite(adopted.distance) & (adopted.distance == own.distance)
     from_own &= ~(adopted.distance == star.distance)
-    low = np.where(from_own, low, False)
+    low = (from_own & low) | pc.is_in(
+        adopted.method, pa.array([depth.DISC, SURFACE])
+    ).fill_null(False).to_numpy(zero_copy_only=False)
     order = np.argsort(ids)
     whole = map_sorted(ids[order], order, host, -1) if ids.size else host * 0 - 1
     part = (whole >= 0) & ~np.isfinite(adopted.distance)

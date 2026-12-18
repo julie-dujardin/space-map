@@ -113,6 +113,8 @@ DICTIONARY = frozenset(
         "phot_variable_flag",
         "libname_gspphot",
         "distance_method",
+        "magellanic_cloud",
+        "magellanic_population",
         "mag_literature_band",
         "mag_literature_system",
         "morphological_type",

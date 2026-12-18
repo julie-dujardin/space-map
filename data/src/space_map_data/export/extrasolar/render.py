@@ -64,6 +64,7 @@ from space_map_data.extrasolar import placement
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sky import GAIA_EPOCH, propagate
 from space_map_data.extrasolar.sources.hipparcos import g_estimate
+from space_map_data.extrasolar.sources.magellanic import bp_rp_from_pseudocolour
 from space_map_data.extrasolar.store import with_computed
 from space_map_data.utils.arrays import floats
 
@@ -305,6 +306,7 @@ COLUMNS = (
     "phot_bp_mean_mag",
     "phot_rp_mean_mag",
     "v_i",
+    "pseudocolour",
     "ruwe",
     "unreliable_astrometry",
     "astrometry_source",
@@ -452,8 +454,8 @@ def magnitudes(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
 def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     """The render rows of `region_table` rows, with counts of how each row was
     placed or why it was dropped. The module docstring gives the order of the
-    distances. `colour` is the photometric BP − RP, NaN where there is none:
-    `region_rows` fills it from Teff."""
+    distances. `colour` is the photometric BP − RP, else that of the Gaia
+    pseudocolour, NaN where there is none: `region_rows` fills it from Teff."""
     counts: Counter = Counter()
     counts["rows"] = table.num_rows
     where = placement.placement(table)
@@ -523,11 +525,16 @@ def render_rows(table: pa.Table) -> tuple[dict[str, np.ndarray], Counter]:
     abs_mag = mag - 5 * np.log10(distance) + 5
     abs_mag = round_mag(np.where(bright, abs_mag, HOST_PLACEHOLDER_MAG))
     # Riello et al. 2021 give no BP − RP from B − V, so SIMBAD gives no colour.
-    colour = round_mag(photometric_bp_rp(table))
+    colour = photometric_bp_rp(table)
     gaia = _valid(table, "phot_bp_mean_mag") & _valid(table, "phot_rp_mean_mag")
     counts["BP - RP from Hipparcos V - I"] = int(
         (~gaia & np.isfinite(colour))[inside].sum()
     )
+    # A crowded-field star of the Magellanic Clouds has a pseudocolour only.
+    from_pseudocolour, _ = bp_rp_from_pseudocolour(_floats(table, "pseudocolour"))
+    pseudo = ~np.isfinite(colour) & np.isfinite(from_pseudocolour)
+    counts["BP - RP from the pseudocolour"] = int(pseudo[inside].sum())
+    colour = round_mag(np.where(pseudo, from_pseudocolour, colour))
 
     rows = {
         "id": table["id"].to_numpy(),

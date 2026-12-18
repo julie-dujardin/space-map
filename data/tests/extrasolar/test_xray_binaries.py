@@ -48,7 +48,6 @@ from space_map_data.extrasolar.placement import (
 from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import galaxies as galaxies_list
 from space_map_data.extrasolar.sources import xray_binaries as xrb
-from space_map_data.extrasolar.sources.distances import CLOUDS, GALAXY
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.simbad import SimbadList, SimbadObject
 from space_map_data.extrasolar.systems import assemble, catalogue, drawn, elements
@@ -806,13 +805,8 @@ class TestLoneBlackHoles:
     def test_one_in_a_cloud(self):
         (lmc_x3,) = [item for item in self.found().rows if item.cloud]
         # WATCHDOG gives an older LMC distance, which the Cloud's replaces.
-        lmc = CLOUDS[1]
-        assert lmc_x3.distance == (
-            lmc.distance,
-            lmc.distance - lmc.error,
-            lmc.distance + lmc.error,
-        )
-        assert lmc_x3.distance_method == GALAXY
+        assert lmc_x3.distance == (49000.0, 48500.0, 49500.0)
+        assert lmc_x3.distance_method == "surface"
         assert lmc_x3.facts["distance_catalogue"] == "magellanic-clouds"
         # Orosz et al. 2014's dynamical mass.
         assert (lmc_x3.compact.status, lmc_x3.compact_mass) == ("confirmed", 6.98)
@@ -865,8 +859,8 @@ class TestLoneBlackHoles:
         ]
         assert root["sources"] == ["watchdog"]
         assert (lmc_x3["distance"], lmc_x3["distance_method"]) == (
-            CLOUDS[1].distance,
-            GALAXY,
+            49000.0,
+            "surface",
         )
         assert lmc_x3["distance_sources"] == ["magellanic-clouds"]
 
@@ -3095,3 +3089,12 @@ def test_a_node_is_of_a_node_class_or_an_x_ray_binary_with_a_system_row():
         False,
         False,
     ]
+
+
+@pytest.fixture(autouse=True)
+def cloud_surfaces(monkeypatch):
+    from tests.extrasolar.test_magellanic import stubs
+
+    monkeypatch.setattr(
+        "space_map_data.extrasolar.sources.magellanic.compact_surfaces", stubs
+    )

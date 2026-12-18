@@ -43,7 +43,7 @@ from space_map_data.extrasolar.pulsars.ingest import (
     spin_down,
 )
 from space_map_data.extrasolar.sources import simbad
-from space_map_data.extrasolar.sources.distances import CLOUDS, GALAXY
+from space_map_data.extrasolar.sources.distances import CLOUDS
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
 from space_map_data.extrasolar.sources.simbad import SIMBAD, SimbadList
 from space_map_data.extrasolar.tables import (
@@ -230,13 +230,13 @@ class TestPlace:
 
     def test_a_cloud_member_is_at_the_cloud(self):
         smc = CLOUDS[0]
-        cloud = distance.in_cloud(smc)
+        cloud = distance.in_cloud(smc, smc.ra, smc.dec)
         found = place([cloud], "atnf-psrcat", bounds=(56.2, 63.5), ymw16=4.0)
         assert (found.distance, found.lower, found.upper) == pytest.approx(
-            (smc.distance, smc.distance - smc.error, smc.distance + smc.error)
+            (61250.0, 60750.0, 61750.0)
         )
         assert (found.method, found.catalogue, found.reference) == (
-            GALAXY,
+            "surface",
             "magellanic-clouds",
             "graczyk_2020",
         )
@@ -266,7 +266,7 @@ def test_a_distance_from_the_paper_of_the_parallax_stands_for_it(
             f"DIST_A   3.3                      8    {reference}",
         )
     )[0]
-    found = place(_atnf_measured(pulsar, [], None), "atnf-psrcat")
+    found = place(_atnf_measured(pulsar, [], None, {}), "atnf-psrcat")
     assert found.distance == pytest.approx(placed)
 
 
@@ -654,8 +654,8 @@ def test_the_twin_of_a_cloud_magnetar_is_in_its_cloud(tmp_path):
     assert atnf_twin.cloud == magnetar.cloud == "LMC"
     for record in (atnf_twin, magnetar):
         assert (record.columns["distance"], record.columns["distance_method"]) == (
-            49590.0,
-            GALAXY,
+            49000.0,
+            "surface",
         )
     assert atnf_twin.columns["distance_ymw16"] is None
     assert counts["atnf: in the LMC, by McGill"] == 1
@@ -959,7 +959,7 @@ class TestIngest:
         # At the SMC's distance, not ATNF's older one or YMW16's edge, which
         # is no fact of a Cloud member.
         smc = by_name["J0100-7211"]
-        assert (smc["distance"], smc["distance_method"]) == (62440.0, GALAXY)
+        assert (smc["distance"], smc["distance_method"]) == (61250.0, "surface")
         assert smc["distance_ymw16"] is None
 
     def test_mcgill_joins_its_atnf_pulsar(self, root):
@@ -980,7 +980,7 @@ class TestIngest:
         assert row["soft_gamma_repeater"] is True
         # McGill measures its 53.6 kpc to the LMC: the LMC's distance replaces it.
         row = timing.filter(pc.equal(timing["id"], lmc)).to_pylist()[0]
-        assert (row["distance"], row["distance_method"]) == (49590.0, GALAXY)
+        assert (row["distance"], row["distance_method"]) == (49000.0, "surface")
 
     def test_gpps_adds_what_atnf_lacks(self, root):
         assert id_of(root, GPPS, "gpps0001") == id_of(root, ATNF, "J1000+1000")
@@ -1045,3 +1045,12 @@ class TestIngest:
         counts = {e["slug"]: e for e in reader.metadata[column]}
         # SGR 1003+10 and SGR 0526-66 of the LMC.
         assert counts["magnetar"]["published"] == 2
+
+
+@pytest.fixture(autouse=True)
+def cloud_surfaces(monkeypatch):
+    from tests.extrasolar.test_magellanic import stubs
+
+    monkeypatch.setattr(
+        "space_map_data.extrasolar.sources.magellanic.compact_surfaces", stubs
+    )

@@ -117,6 +117,7 @@ def dr4_rows(stars: pa.Table, best: BestNeighbours) -> pa.Table:
         stars.append_column("dr3_source_id", stars["source_id"])
         .append_column("epoch", pa.array(np.full(n, sky.GAIA_EPOCH)))
         .append_column("unreliable_astrometry", pa.nulls(n, pa.bool_()))
+        .append_column(gaia.PSEUDOCOLOUR_ERROR, pa.nulls(n, pa.float32()))
     )
     mint = gaia.positionable(stars) & gaia.dr4_quality(stars)
     return gaia.engine_rows(stars, best, mint)

@@ -190,6 +190,27 @@ RATIO_LOW = 6
 ARRAYS = {name: np.dtype(kind) for name, kind in COLUMNS} | {"reach": np.float32}
 
 
+INPUT_COLUMNS = (
+    "diameter",
+    "axis_ratio",
+    "position_angle",
+    "inclination",
+    "shape_source",
+    "morphological_type",
+    "disc_axis_ratio",
+    "disc_position_angle",
+    "moment_axis_ratio",
+    "moment_position_angle",
+    "kinematic_inclination",
+    "kinematic_position_angle",
+    "near_side",
+    "bulge_share",
+    "bulge_sersic_index",
+    "bulge_radius_ratio",
+    "bulge_fit_quality",
+)
+
+
 def _mix(ids: np.ndarray) -> np.ndarray:
     """SplitMix64 of each ID: 64 even bits."""
     z = ids.astype(np.uint64) + np.uint64(0x9E3779B97F4A7C15)
@@ -340,19 +361,13 @@ def shape_rows(
     radius_mpc: np.ndarray,
     z: np.ndarray,
     imaged: Mapping[str, np.ndarray] | None = None,
+    *,
+    provenance: dict[str, np.ndarray] | None = None,
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
-    """The side-file columns of Redshift rows (`id`, `ra`, `dec`, `axis_ratio`,
-    `position_angle`, `inclination`, `morphological_type`, and the disc,
-    moments, kinematics, near-side and bulge groups), with `reach`, and the
-    rows to count by what they take of the bulge group and where their
-    orientation is from. `reach` is the distance (Mpc) at which the
-    half-light diameter spans SPRITE_FROM_PX reference pixels, 0 with no
-    shape. `radius_mpc` is the proper half-light radius; a row serves it
-    comoving (times 1 + z), so that it spans its catalogue angle from the
-    Sun. `imaged` is what each row's map gives (`images.SUMMARY_COLUMNS`, NaN
-    where none): a row with a map has HAS_IMAGE and its `dust_view` (0 with
-    none), and a row whose tilt would be from the hash takes the geometry
-    that the bake measured."""
+    """Shape columns and counts for the export. Radius is proper in Mpc.
+    A measured image can supply missing geometry. Depth models also need
+    the source columns of the selected orientation.
+    """
     ids = table["id"].to_numpy()
     bits = _mix(ids)
     code = broad_types(table["morphological_type"])
@@ -483,6 +498,21 @@ def shape_rows(
     near = np.where(
         sided, np.sign(toward), np.where((bits >> np.uint64(63)) == 1, 1.0, -1.0)
     )
+    if provenance is not None:
+        columns = np.array(
+            [
+                "kinematics_source",
+                "disc_source",
+                "moments_source",
+                "shape_source",
+                "shape_source",
+                None,
+            ],
+            object,
+        )
+        provenance["depth_pa"] = np.where(from_image, "image", columns[angle_from])
+        provenance["depth_tilt"] = np.where(from_image, "image", columns[tilt_from])
+        provenance["depth_side"] = np.where(sided, "near_side_source", "")
     counted["near side"] = sided
     counted["near side along the major axis"] = (
         disc_angle & np.isfinite(toward) & ~sided

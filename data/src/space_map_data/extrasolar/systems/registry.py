@@ -223,6 +223,7 @@ def _votes(
         [np.full(orbit.size, GAIA_ORBITS, object), astrometry, sources, hosts],
         np.full(orbit.size, None, object),
     )
+    catalogue[placed.by_group & (methods == "surface")] = "magellanic-clouds"
     return vote, error, rank.astype(np.int8), catalogue
 
 

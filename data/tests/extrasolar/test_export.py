@@ -1495,6 +1495,13 @@ class TestRenderRows:
         assert counts["SIMBAD G"] == 1
         assert counts["G estimated from SIMBAD V and B - V"] == 1
 
+    def test_colour_from_the_pseudocolour(self):
+        bp_rp = star(10.0, 5.0, 20.0) | {"pseudocolour": 1.50}
+        crowded = bp_rp | {"phot_bp_mean_mag": None, "phot_rp_mean_mag": None}
+        rows, counts = render.render_rows(_point_rows([crowded, bp_rp]))
+        assert rows["colour"] == pytest.approx([1.1025, 0.9], abs=render.MAG_STEP)
+        assert counts["BP - RP from the pseudocolour"] == 1
+
     def test_simbad_astrometry_moves_from_j2000(self):
         row = star(10.0, 5.0, 20.0, gaia=False, simbad=True)
         rows, counts = render.render_rows(_point_rows([row]))

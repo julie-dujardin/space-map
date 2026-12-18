@@ -267,3 +267,21 @@ def test_a_pulsar_takes_its_timing_distance():
     where = placement(found)
     assert where.by_group.tolist() == [True, True, False, False]
     assert star_distance(with_orbit_parallax(found, None), where)[0][0] == 2500.0
+
+
+def test_poor_cloud_astrometry_still_renders():
+    result = placement(
+        table(
+            astrometry_source=[GAIA],
+            parallax=[1.0],
+            parallax_error=[0.1],
+            ruwe=[2.0],
+            unreliable_astrometry=[False],
+            distance=[50000.0],
+            distance_lower=[49000.0],
+            distance_upper=[51000.0],
+            distance_source=["magellanic-clouds"],
+            distance_method=["surface"],
+        )
+    )
+    assert result.by_group.tolist() == [True]

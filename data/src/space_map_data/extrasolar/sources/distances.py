@@ -31,13 +31,11 @@ matches by position could take it.
   no 5σ parallax, or its DR4 row fails the cut against spurious stars. The
   positions are at J2016.0, with proper motions. No licence is stated; the
   article is CC BY 4.0, and the values derive from Gaia.
-- MAGELLANIC_CLOUDS: the distance of the host cloud, LMC 49.59 kpc
-  (Pietrzyński et al. 2019, Nature 567, 200) and SMC 62.44 kpc (Graczyk et
-  al. 2020, ApJ 904, 13), for the weak named rows that pass the selection of
-  Gaia Collaboration, Luri et al. 2021 (A&A 649, A7). Their proper-motion
-  ellipse is fitted to the full Gaia data; here it is the mean and spread of
-  their clean samples, with no correlation. The bounds are the error of the
-  cloud's distance, not the depth of the cloud.
+- MAGELLANIC_CLOUDS: the depth of the Gaia DR4 members of the Magellanic
+  Clouds on the surfaces of their Cloud (`sources.magellanic`). Its rows claim
+  their Gaia DR4 star. `CLOUDS` gives the distance of each Cloud, LMC 49.59
+  kpc (Pietrzyński et al. 2019, Nature 567, 200) and SMC 62.44 kpc (Graczyk
+  et al. 2020, ApJ 904, 13), the scale of the surfaces.
 - SIMBAD_PARALLAX: the parallax that SIMBAD gives a weak named row, where it
   is 5σ. Such a row has no 5σ Gaia parallax, so this one is another
   measurement. ODbL, as SIMBAD.
@@ -61,7 +59,6 @@ from space_map_data.constants.stars.literature import Reference
 from space_map_data.download.cds import README, byte_by_byte, read_fixed_width
 from space_map_data.download.providers.stars import cds as cds_stars
 from space_map_data.download.providers.stars import gaia_bulk, ultracoolsheet
-from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.match import PositionMatcher
 from space_map_data.extrasolar.sky import to_gaia_epoch
@@ -133,11 +130,8 @@ class Cloud:
     name: str
     ra: float
     dec: float
-    # Degrees.
+    # Degrees: the field of the Cloud.
     radius: float
-    # Mean and spread of μα* and μδ, mas/yr.
-    pm: tuple[float, float]
-    pm_spread: tuple[float, float]
     # pc.
     distance: float
     error: float
@@ -147,28 +141,8 @@ class Cloud:
 
 # The SMC first: the field of the LMC holds it.
 CLOUDS = (
-    Cloud(
-        "SMC",
-        12.80,
-        -73.15,
-        11.0,
-        (0.7321, -1.2256),
-        (0.3728, 0.2992),
-        62_440,
-        936,
-        "graczyk_2020",
-    ),
-    Cloud(
-        "LMC",
-        81.28,
-        -69.78,
-        20.0,
-        (1.7608, 0.3038),
-        (0.4472, 0.6375),
-        49_590,
-        547,
-        "pietrzynski_2019",
-    ),
+    Cloud("SMC", 12.80, -73.15, 11.0, 62_440, 936, "graczyk_2020"),
+    Cloud("LMC", 81.28, -69.78, 20.0, 49_590, 547, "pietrzynski_2019"),
 )
 REFERENCES: dict[str, Reference] = {
     "graczyk_2020": Reference(
@@ -187,9 +161,6 @@ REFERENCES: dict[str, Reference] = {
 }
 # The `distance_method` of a member of a Cloud at the Cloud's distance.
 GALAXY = "galaxy"
-MAX_G = 20.5
-# χ² of the 99% region for two degrees of freedom.
-MAX_PM_CHI2 = 9.21
 
 
 @dataclass(frozen=True)
@@ -535,85 +506,6 @@ def cluster_rows(stored: StoredGaia, directory: Path = HUNT_REFFERT_DIR) -> pa.T
         ["cluster"] * at.size,
         lower_percentile=16,
         upper_percentile=84,
-    )
-
-
-def orthographic_pm(
-    ra: np.ndarray,
-    dec: np.ndarray,
-    pmra: np.ndarray,
-    pmdec: np.ndarray,
-    centre: tuple[float, float],
-) -> tuple[np.ndarray, np.ndarray]:
-    """Proper motions in the orthographic projection about `centre` (Gaia
-    Collaboration, Helmi et al. 2018, A&A 616, A12, eq. 2)."""
-    a, d = np.radians(ra), np.radians(dec)
-    a0, d0 = np.radians(centre[0]), np.radians(centre[1])
-    da = a - a0
-    pm_x = pmra * np.cos(da) - pmdec * np.sin(d) * np.sin(da)
-    pm_y = pmra * np.sin(d0) * np.sin(da) + pmdec * (
-        np.cos(d) * np.cos(d0) + np.sin(d) * np.sin(d0) * np.cos(da)
-    )
-    return pm_x, pm_y
-
-
-def cloud_of(
-    ra: np.ndarray,
-    dec: np.ndarray,
-    parallax: np.ndarray,
-    parallax_error: np.ndarray,
-    pmra: np.ndarray,
-    pmdec: np.ndarray,
-    g: np.ndarray,
-) -> np.ndarray:
-    """The index in CLOUDS of the cloud of each Gaia star, -1 for none."""
-    found = np.full(ra.size, -1)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        base = (parallax / parallax_error < MIN_PARALLAX_SNR) & (g < MAX_G)
-    for index, cloud in enumerate(CLOUDS):
-        near = sky.separation(ra, dec, cloud.ra, cloud.dec) <= cloud.radius * 3600
-        pm_x, pm_y = orthographic_pm(ra, dec, pmra, pmdec, (cloud.ra, cloud.dec))
-        chi2 = ((pm_x - cloud.pm[0]) / cloud.pm_spread[0]) ** 2 + (
-            (pm_y - cloud.pm[1]) / cloud.pm_spread[1]
-        ) ** 2
-        found[(found < 0) & base & near & (chi2 < MAX_PM_CHI2)] = index
-    return found
-
-
-def _named_column(stars: pa.Table, name: str) -> np.ndarray:
-    return stars[name].to_numpy(zero_copy_only=False).astype(np.float64)
-
-
-def magellanic_rows(named: pa.Table) -> pa.Table:
-    """The rows of the weak named stars that belong to a Magellanic Cloud."""
-    ra, dec = _named_column(named, "ra"), _named_column(named, "dec")
-    found = cloud_of(
-        ra,
-        dec,
-        _named_column(named, "parallax"),
-        _named_column(named, "parallax_error"),
-        _named_column(named, "pmra"),
-        _named_column(named, "pmdec"),
-        _named_column(named, "phot_g_mean_mag"),
-    )
-    at = np.flatnonzero(found >= 0)
-    clouds = [CLOUDS[i] for i in found[at]]
-    ids = named["source_id"].to_numpy()[at]
-    distance = np.array([c.distance for c in clouds], np.float64)
-    error = np.array([c.error for c in clouds], np.float64)
-    logger.info(
-        "Magellanic Clouds: %d named Gaia stars, %d in the SMC",
-        at.size,
-        sum(c.name == "SMC" for c in clouds),
-    )
-    return rows(
-        ra[at],
-        dec[at],
-        [(*GAIA_DR3, str(i)) for i in ids],
-        distance,
-        distance - error,
-        distance + error,
-        [GALAXY] * at.size,
     )
 
 

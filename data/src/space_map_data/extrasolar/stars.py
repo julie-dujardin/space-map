@@ -44,7 +44,7 @@ that it mints.
 
 import logging
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from itertools import pairwise
@@ -61,7 +61,7 @@ from space_map_data.download.providers.stars import (
     wikidata_stars,
 )
 from space_map_data.extrasolar import placement, sky
-from space_map_data.extrasolar.engine import IngestResult, IngestRun
+from space_map_data.extrasolar.engine import IngestResult, IngestRun, Source
 from space_map_data.extrasolar.exoplanets import ingest as exoplanets
 from space_map_data.extrasolar.exoplanets import wikidata as planet_wikidata
 from space_map_data.extrasolar.galaxies import ingest as galaxy_ingest
@@ -85,6 +85,7 @@ from space_map_data.extrasolar.sources import (
     jmdc,
     lamost,
     literature,
+    magellanic,
     mamajek_hillenbrand,
     names,
     pastel,
@@ -215,6 +216,7 @@ def ingest(
     # A partial ingest retires nothing, so it may read part of a download.
     if not partial:
         check_downloads()
+        magellanic.check_downloads()
     simbad_list = simbad.SimbadList.read()
     handed = simbad_list.handed()
     best = BestNeighbours.read()
@@ -222,7 +224,12 @@ def ingest(
     best = best.with_pairs(
         simbad.handed_neighbours(simbad_list, handed, _hip_best(best))
     )
-    reader = GaiaReader(best, workers=workers, orbit_columns=SYSTEM_ORBIT_COLUMNS)
+    reader = GaiaReader(
+        best,
+        workers=workers,
+        orbit_columns=SYSTEM_ORBIT_COLUMNS,
+        members=magellanic.Members.read(),
+    )
     gaia_regions = reader.regions(limit)
     if regions is not None:
         gaia_regions = in_sky_regions(gaia_regions, regions)
@@ -346,13 +353,12 @@ def ingest(
             reader.flagged,
             reader.weakly_claimed,
         )
-        distance_rows = [
-            (source, _keep(rows, ranges))
+        distance_rows: list[tuple[Source, Iterable[pa.Table]]] = [
+            (source, [_keep(rows, ranges)])
             for source, rows in (
                 (distances.REYLE_2021, distances.reyle_rows(stored)),
                 (distances.ULTRACOOLSHEET, distances.ultracool_rows(stored)),
                 (distances.HUNT_REFFERT_2024, distances.cluster_rows(stored)),
-                (distances.MAGELLANIC_CLOUDS, distances.magellanic_rows(named)),
                 (
                     literature.LITERATURE,
                     literature.engine_rows(
@@ -368,6 +374,16 @@ def ingest(
                 ),
             )
         ]
+        distance_rows.append(
+            (
+                distances.MAGELLANIC_CLOUDS,
+                (
+                    _keep(magellanic.engine_rows(pa.table(batch)), ranges)
+                    for placed in reader.placed or []
+                    for batch in placed.to_batches(magellanic.BATCH_ROWS)
+                ),
+            )
+        )
         run.add(HIPPARCOS, [stars], complete)
         run.add(HIPPARCOS_1997, [rough], complete)
         run.add(SIMBAD, [simbad_rows], complete)
@@ -387,8 +403,8 @@ def ingest(
             name: _keep(rows, ranges) for name, rows in planets.host_rows.items()
         }
         exoplanets.add_passes(run, planets, complete)
-        for source, rows in distance_rows:
-            run.add(source, [rows], complete)
+        for source, batches in distance_rows:
+            run.add(source, batches, complete)
         for source, rows in white_dwarfs.engine_rows(stored):
             run.add(source, [_keep(rows, ranges)], complete)
         # After every pass that the systems read, so that a counterpart is a

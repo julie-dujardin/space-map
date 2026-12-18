@@ -1747,6 +1747,7 @@ def encode(baked: Baked) -> tuple[np.ndarray, dict]:
 
 
 # The files of a galaxy under the image tree, by its ID.
+IMAGE_TREE = "gximg"
 CARD_PATH = "card/{id}.webp"
 MAP_PATH = "map/{id}.webp"
 

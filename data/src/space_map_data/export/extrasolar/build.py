@@ -242,7 +242,7 @@ FAMILIES_FILE = "families.json"
 # FAMILIES_FILE.
 GALAXY_FAMILIES_FILE = "galaxy-families.json"
 # The galaxies' level-2 images, beside `x` under `v1` (`images.write_images`).
-IMAGE_TREE = "gximg"
+IMAGE_TREE = images.IMAGE_TREE
 # The `v1` of the main export, whose texture bundles hold the planets' maps.
 TEXTURES_ROOT = EXPORT_DIR / "v1"
 # A worker holds the rows of a whole region, and the dense regions of the
@@ -863,6 +863,39 @@ CREDITS = (
         "organisation": "Graczyk et al. 2020",
         "source": "https://doi.org/10.3847/1538-4357/abbb2b",
         "citation": "Graczyk et al. 2020, ApJ 904, 13",
+        "kind": PAPER,
+        "sources": ("magellanic-clouds",),
+    },
+    # The depth surfaces of the Clouds (`galaxy/surfaces.py`).
+    {
+        "name": "OGLE-ing the Magellanic System: 3-D structure from classical Cepheids",
+        "organisation": "Jacyszyn-Dobrzeniecka et al. 2016",
+        "source": "https://ui.adsabs.harvard.edu/abs/2016AcA....66..149J",
+        "citation": "Jacyszyn-Dobrzeniecka et al. 2016, Acta Astron. 66, 149",
+        "kind": PAPER,
+        "sources": ("magellanic-clouds",),
+    },
+    {
+        "name": "OGLE-ing the Magellanic System: 3-D structure from RR Lyrae stars",
+        "organisation": "Jacyszyn-Dobrzeniecka et al. 2017",
+        "source": "https://ui.adsabs.harvard.edu/abs/2017AcA....67....1J",
+        "citation": "Jacyszyn-Dobrzeniecka et al. 2017, Acta Astron. 67, 1",
+        "kind": PAPER,
+        "sources": ("magellanic-clouds",),
+    },
+    {
+        "name": "SMASHing the LMC: a tidally induced warp in the outer LMC",
+        "organisation": "Choi et al. 2018",
+        "source": "https://doi.org/10.3847/1538-4357/aae083",
+        "citation": "Choi et al. 2018, ApJ 866, 90",
+        "kind": PAPER,
+        "sources": ("magellanic-clouds",),
+    },
+    {
+        "name": "Shape of the outer stellar warp in the Large Magellanic Cloud disk",
+        "organisation": "Saroon & Subramanian 2022",
+        "source": "https://doi.org/10.1051/0004-6361/202141435",
+        "citation": "Saroon & Subramanian 2022, A&A 666, A103",
         "kind": PAPER,
         "sources": ("magellanic-clouds",),
     },

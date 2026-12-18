@@ -65,9 +65,8 @@ MATCH_RADIUS. A black hole that joins none is a binary of its own
 catalogue, WATCHDOG's before BlackCAT's, which joins it the same way. Its
 other names are its aliases. Such a binary is in a Magellanic Cloud when it
 is in the Cloud's field, its distance does not put it nearer, and its point
-has no 5σ parallax that passes `gaia.dr4_quality` (`_cloud`). The field and
-the parallax cut are those of a Gaia star (`sources.distances.cloud_of`).
-The Cloud's galaxy is its parent (`galaxy_parents`). Fortin's catalogues hold
+has no 5σ parallax that passes `gaia.dr4_quality` (`_cloud`). The field is
+`sources.distances.CLOUDS`. The Cloud's galaxy is its parent (`galaxy_parents`). Fortin's catalogues hold
 Galactic binaries only, some of them in the field of a Cloud.
 
 A binary of the papers (XRB_PAPERS) is a high-mass binary in a galaxy, its
@@ -106,7 +105,7 @@ other distance (`distance_reference`). A limit or a wider range is no
 distance. A cell of the online BlackCAT can hold several values: the best
 kind counts, then the smallest relative error. Fortin writes -1 or -99, and
 the high-mass catalogue 0, for no error. A binary in a Cloud takes the
-Cloud's distance (`sources.distances.GALAXY`). The catalogues give it an
+Cloud's surface distance. The catalogues give it an
 older distance of the Cloud. WATCHDOG's 48.1 kpc of LMC X-3 is the LMC
 distance modulus of 18.41 that Orosz et al. adopt.
 
@@ -193,7 +192,6 @@ from space_map_data.extrasolar.placement import GEOMETRIC, MIN_PARALLAX_SNR
 from space_map_data.extrasolar.pulsars.distance import CLUSTER, MAX_BOUNDS_WIDTH
 from space_map_data.extrasolar.sources.distances import (
     CLOUDS,
-    GALAXY,
     MAGELLANIC_CLOUDS,
     Cloud,
 )
@@ -206,6 +204,12 @@ from space_map_data.extrasolar.sources.gaia import (
 )
 from space_map_data.extrasolar.sources.hipparcos import claim_lists
 from space_map_data.extrasolar.sources.literature import LITERATURE
+from space_map_data.extrasolar.sources.magellanic import (
+    OLD,
+    SURFACE,
+    YOUNG,
+    compact_depth,
+)
 from space_map_data.extrasolar.sources.simbad import (
     SIMBAD,
     SimbadList,
@@ -1495,9 +1499,9 @@ def _cloud(
 
 
 def _in_cloud(item: XrayBinary, cloud: Cloud) -> XrayBinary:
-    """`item` in `cloud`, at the Cloud's distance."""
-    error = cloud.error / PC_PER_KPC
-    there = Quoted(cloud.distance / PC_PER_KPC, error, error, GALAXY)
+    kind = OLD if item.facts.get("kind") == LOW_MASS else YOUNG
+    centre, error = compact_depth(cloud.name, item.ra, item.dec, kind)
+    there = Quoted(centre, error, error, SURFACE)
     found = Sourced(there, MAGELLANIC_CLOUDS.name, cloud.reference)
     return _with_distance(replace(item, cloud=cloud.name), found)
 

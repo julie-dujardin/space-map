@@ -52,7 +52,13 @@ from scipy.spatial import KDTree
 
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import ExtensionResult, Source
-from space_map_data.extrasolar.galaxies import brightness, cosmology, distance, holes
+from space_map_data.extrasolar.galaxies import (
+    brightness,
+    cosmology,
+    depth,
+    distance,
+    holes,
+)
 from space_map_data.extrasolar.galaxies.distance import Candidate
 from space_map_data.extrasolar.galaxies.flow import FlowModel
 from space_map_data.extrasolar.ids import table_of
@@ -61,6 +67,7 @@ from space_map_data.extrasolar.nebulae import distances as nebula_distances
 from space_map_data.extrasolar.nebulae.distances import Links
 from space_map_data.extrasolar.registry import Registry, ingest_name
 from space_map_data.extrasolar.sources.distances import GALAXY
+from space_map_data.extrasolar.sources.magellanic import CloudHosts
 from space_map_data.extrasolar.tables import (
     BLACK_HOLE_MASS,
     BLACK_HOLE_TABLE,
@@ -80,6 +87,8 @@ from space_map_data.extrasolar.tables import (
     X_RAY_BINARY,
     TableDef,
 )
+from space_map_data.galaxy import surfaces
+from space_map_data.galaxy.surfaces import Surface
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted
 
 logger = logging.getLogger(__name__)
@@ -121,7 +130,15 @@ REDSHIFT_COLUMNS = (
     "distance_upper",
     "distance_method",
 )
-POPULATION_COLUMNS = ("id", "distance", "distance_error", "distance_method")
+POPULATION_COLUMNS = (
+    "id",
+    "ra",
+    "dec",
+    "distance",
+    "distance_error",
+    "distance_method",
+    "age",
+)
 CLUSTER_MAG_COLUMNS = ("id", "integrated_v_mag", "integrated_g_mag")
 GROUP_COLUMNS = (
     "id",
@@ -318,7 +335,12 @@ class GalaxyTreeExtension:
     home: tuple[str, str, str] | None = None
     # The counts of `Nuclei.drop`.
     nuclei: dict[str, int] = field(default_factory=dict)
+    # (catalogue, release, id) of the galaxy of each Magellanic Cloud, by
+    # its name in `magellanic.CLOUD_NAMES`. Its star clusters and nebulae
+    # take the depth of its surfaces.
+    clouds: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     flow: Callable[[], FlowModel] = FlowModel.load
+    load_surfaces: Callable[[], dict[tuple[str, str], Surface]] = surfaces.load
     # The IDs that the nebula catalogues name in the Extended link columns.
     links: list[Links] = field(default_factory=list)
     name: str = "galaxy tree"
@@ -338,6 +360,9 @@ class GalaxyTreeExtension:
         counts = {f"nuclei {name}": count for name, count in self.nuclei.items()}
         lines = [f"Gaia rows at galaxy centres: {self.nuclei}"] if self.nuclei else []
         names = [pa.array(["/".join(self.home)] if self.home else [], pa.string())]
+        names.append(
+            pa.array(["/".join(key) for key in self.clouds.values()], pa.string())
+        )
         names += [
             _names(given.links[end])
             for given in self.parents
@@ -363,7 +388,10 @@ class GalaxyTreeExtension:
         found, held = self._resolve(
             registry, ids, ingest, pa.concat_arrays(names), holding
         )
-        home_id, *ends = np.split(found, np.cumsum([len(n) for n in names])[:-1])
+        home_id, cloud_ids, *ends = np.split(
+            found, np.cumsum([len(n) for n in names])[:-1]
+        )
+        clouds = self._clouds(cloud_ids)
         link_ends = ends[2 * len(self.parents) :]
         ends = ends[: 2 * len(self.parents)]
         home = int(home_id[0]) if home_id.size else 0
@@ -415,8 +443,16 @@ class GalaxyTreeExtension:
                 f"group {group_ids[at]} holds the Sun: at"
                 f" {group_adopted.distance[at]:.4f} Mpc, the centre of its galaxies"
             )
-        clusters = _cluster_distances(
-            population, child, parent, redshift["id"].to_numpy(), galaxies, home
+        clusters, cluster_credits = _cluster_distances(
+            registry,
+            ingest,
+            population,
+            child,
+            parent,
+            redshift["id"].to_numpy(),
+            galaxies,
+            home,
+            clouds,
         )
         central = _read(registry, ingest, BLACK_HOLE_MASS, holes.COLUMNS)
         if central.num_rows:
@@ -462,6 +498,7 @@ class GalaxyTreeExtension:
             redshift["id"].to_numpy(),
             galaxies,
             home,
+            clouds,
         )
         if extended.num_rows:
             patches[EXTENDED.slug] = extended
@@ -476,6 +513,9 @@ class GalaxyTreeExtension:
             (POPULATION, population, clusters),
         ):
             columns = _adopted_columns(rows["id"], adopted, table is REDSHIFT)
+            if table is POPULATION:
+                for name, credit in cluster_credits.items():
+                    columns = columns.append_column(name, credit)
             if table.slug in patches and patches[table.slug].num_rows:
                 columns = _join(columns, patches[table.slug])
             patches[table.slug] = columns
@@ -490,6 +530,12 @@ class GalaxyTreeExtension:
         return ExtensionResult(
             parts={}, tables={}, key="id", counts=counts, report=report, patches=patches
         )
+
+    def _clouds(self, ids: np.ndarray) -> CloudHosts:
+        """The Clouds whose galaxy has an ID; their surfaces load on first
+        use."""
+        found = {int(at): name for at, name in zip(ids, self.clouds, strict=True) if at}
+        return CloudHosts(found, self.load_surfaces)
 
     def _flow_for(self, *tables: pa.Table) -> FlowModel | None:
         """The flow model, loaded only when a row has a redshift."""
@@ -1034,21 +1080,31 @@ def _xray_patches(
 
 
 def _cluster_distances(
+    registry: Registry,
+    ingest: int,
     rows: pa.Table,
     child: np.ndarray,
     parent: np.ndarray,
     galaxy_ids: np.ndarray,
     galaxies: distance.Adopted,
     home: int,
-) -> distance.Adopted:
-    """The adopted distances of the clusters."""
+    clouds: CloudHosts,
+) -> tuple[distance.Adopted, dict[str, pa.Array]]:
+    """Only clusters without a distance need a depth model."""
     host = map_sorted(child, parent, rows["id"].to_numpy(), 0)
-    at = np.where(host != home, _position(galaxy_ids, host), -1)
     own = Candidate(
         floats(rows, "distance") / distance.PC_PER_MPC,
         floats(rows, "distance_error") / distance.PC_PER_MPC,
         rows["distance_method"],
     )
-    at = np.where(np.isnan(own.distance), at, -1)
-    taken = _taken(_as_candidate(galaxies), at, distance.HOST)
-    return distance.adopt([own, taken])
+    own, placed, credits = depth.place(
+        registry.tables_dir,
+        ingest,
+        rows,
+        np.where(host != home, host, 0),
+        galaxy_ids,
+        galaxies,
+        own,
+        clouds,
+    )
+    return distance.adopt([own, placed]), credits
