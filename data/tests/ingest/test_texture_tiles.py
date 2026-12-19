@@ -6,6 +6,7 @@ import shutil
 import time
 import zlib
 from pathlib import Path
+from typing import cast
 
 import Imath
 import numpy as np
@@ -2103,6 +2104,20 @@ class TestOverOcean:
         assert np.array_equal(tile[5, 5], np.rint(mixed))
         assert (tile[0, 0] == OCEAN).all()
 
+    def test_matte_fades_with_the_colour_and_the_ocean_has_none(self):
+        part = np.zeros((*self._part().shape[:2], 5), dtype=np.uint8)
+        part[..., :4] = self._part()
+        part[:, :12, 4] = 200
+        part[5 + self.REACH, 5 + self.REACH] = (*LAND, 51, 100)
+        tile, _ = tiles._over_ocean(part, OCEAN, self.REACH)
+        assert tile.shape[-1] == 4
+        np.testing.assert_array_equal(tile[:, : 12 - self.REACH, 3], 200)
+        assert tile[0, 12 - self.REACH, 3] == round(200 * (1 - 1 / self.REACH))
+        # Two pixels out: 3/4 of the faded matte, and a fifth of its own.
+        assert tile[5, 5, 3] == 150 + (100 - 150) * 0.2
+        assert (tile[:, 12:, 3] == 0).all()
+        assert (tile[:, 12:, :3] == OCEAN).all()
+
     def test_tile_without_data_near_it_shows_only_the_ocean(self):
         # Data only in the margin, as far from the tile as the fade reaches.
         part = self._part()
@@ -2261,6 +2276,38 @@ class TestSparsePyramid:
         assert island[:, :70, 3].max() < 20
         assert island[:, 90:, 3].min() > 235
         assert np.abs(island[..., :3].astype(int) - LAND).max() < 12
+
+    def test_matte_clears_the_water_alpha_under_it(self, tmp_path):
+        width = tiles.level_width(self.LEVEL)
+        pixels = np.zeros((width // 2, width, 5), dtype=np.uint8)
+        pixels[..., :4] = self._layer(width).pixels
+        # Ice over the island's northern half.
+        pixels[: (width // 8 + width // 5) // 2, :, 4] = 255
+
+        class Base:
+            placement = tiles.Placement()
+
+            def window(self, out_w, lat_edges, x0, x1):
+                y0 = round((90 - lat_edges[0]) * (width // 2) / 180)
+                rows = pixels[y0 : y0 + lat_edges.size - 1]
+                return rows.take(np.arange(x0, x1), axis=1, mode="wrap")
+
+        water = np.full((width // 2, width), 255, dtype=np.uint8)
+        out = tmp_path / "out"
+        tiles.PyramidBuilder(
+            "t",
+            [],
+            out,
+            self.LEVEL,
+            alpha=tiles.Layer(water, tiles.Placement()),
+            ocean=OCEAN,
+            base=cast(tiles.Source, Base()),
+        ).build()
+        self._check(out)
+        island = _stitch_sparse(out, self.LEVEL, "RGBA")
+        assert island[135:160, 360:480, 3].max() < 20
+        assert island[175:200, 360:480, 3].min() > 235
+        assert np.abs(island[135:200, 360:480, :3].astype(int) - LAND).max() < 12
 
     def test_cap_leaves_out_its_corners(self, tmp_path):
         level = 3

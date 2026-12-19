@@ -217,7 +217,8 @@ class Source(Protocol):
     """A raster the builder can sample into rows of the output grid.
 
     The layers of a sparse pyramid give RGBA. A is the share of the pixel that
-    has data, and RGB is the colour of that share.
+    has data, and RGB is the colour of that share. A fifth band, matte, is the
+    share of that colour that clears the pyramid's alpha mask under it.
     """
 
     @property
@@ -1949,7 +1950,12 @@ def _over(under: np.ndarray, patch: np.ndarray, alpha: np.ndarray) -> np.ndarray
 
 
 def _with_alpha(colour: np.ndarray, alpha: np.ndarray) -> np.ndarray:
-    """RGB and a grey band as RGBA."""
+    """RGB and a grey band as RGBA. A fourth band of ``colour`` is matte (see
+    ``Source``)."""
+    if colour.shape[-1] == 4:
+        clear = 255 - colour[..., 3].astype(np.uint16)
+        alpha = ((alpha * clear + 127) // 255).astype(np.uint8)
+        colour = colour[..., :3]
     return np.concatenate([colour, alpha[..., None]], axis=-1)
 
 
@@ -1959,19 +1965,23 @@ def _over_ocean(
     """The RGB of ``part`` inside a margin of ``reach`` pixels, over the ocean,
     and whether it shows more than the ocean.
 
-    ``part`` is RGBA as a sparse layer gives it. A pixel shows its own colour
-    over the share that has data. Over the rest it shows the colour of the
-    nearest pixel with full data, faded to the ocean over ``reach`` pixels.
+    ``part`` is RGBA, or RGBA and matte, as a sparse layer gives it. A pixel
+    shows its own colour over the share that has data. Over the rest it shows
+    the colour of the nearest pixel with full data, faded to the ocean over
+    ``reach`` pixels. Matte goes along as a fourth band of the result; the
+    ocean has none.
     """
     inner = (slice(reach, part.shape[0] - reach), slice(reach, part.shape[1] - reach))
     share = part[..., 3]
+    values = np.delete(part, 3, axis=-1) if part.shape[-1] > 4 else part[..., :3]
+    sea = np.zeros(values.shape[-1])
+    sea[:3] = ocean
     if not share.any():
-        return np.full((*share[inner].shape, 3), ocean, dtype=np.uint8), False
+        return np.full((*share[inner].shape, sea.size), sea, dtype=np.uint8), False
     if (share[inner] == 255).all():
-        return part[inner][..., :3], True
+        return values[inner], True
     own = share[inner] / 255.0
     shown = bool(own.any())
-    sea = np.asarray(ocean, dtype=np.float64)
     under = sea
     full = share == 255
     if full.any():
@@ -1980,10 +1990,10 @@ def _over_ocean(
         )
         fade = np.clip(1.0 - distance[inner] / reach, 0.0, 1.0)
         shown = shown or bool(fade.any())
-        under = sea + (part[rows[inner], columns[inner], :3] - sea) * fade[..., None]
+        under = sea + (values[rows[inner], columns[inner]] - sea) * fade[..., None]
     if not shown:
-        return np.full((*own.shape, 3), ocean, dtype=np.uint8), False
-    colour = under + (part[inner][..., :3] - under) * own[..., None]
+        return np.full((*own.shape, sea.size), sea, dtype=np.uint8), False
+    colour = under + (values[inner] - under) * own[..., None]
     return np.rint(colour).astype(np.uint8), True
 
 
@@ -2393,7 +2403,7 @@ class PyramidBuilder:
             # Past a pole there is no data.
             rows = (top - y0 + reach, y1 + reach - bottom)
             part = np.pad(part, (rows, (0, 0), (0, 0)))
-        out = np.empty((y1 - y0, x1 - x0, 3), dtype=np.uint8)
+        out = np.empty((y1 - y0, x1 - x0, part.shape[-1] - 1), dtype=np.uint8)
         for j in range(0, y1 - y0, size):
             for i in range(0, x1 - x0, size):
                 around = part[j : j + size + 2 * reach, i : i + size + 2 * reach]

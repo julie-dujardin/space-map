@@ -332,6 +332,38 @@ def test_ice_shows_alone_where_sentinel_has_no_data():
     assert (earth._window(8, 8, grid, (0, 0))[..., 3] == round(255 * 0.5)).all()
 
 
+class _Lake:
+    """Inland water, out of the sea's reach."""
+
+    def water(self, lon, lat):
+        return np.zeros(lon.shape), np.zeros(lon.shape, dtype=np.float32)
+
+
+@pytest.mark.parametrize(
+    ("colour", "concentration", "lone", "bathymetry", "alpha", "matte"),
+    [
+        ((205, 210, 214), 0.3, 0.0, _Deep(), 255, 255),  # snow-covered sea ice
+        ((80, 90, 110), 0.5, 0.0, _Deep(), 255, 255),  # thin grey ice
+        ((20, 30, 45), 0.5, 0.0, _Deep(), 128, 255),  # floes, all the colour shows
+        ((80, 90, 110), 0.5, 1.0, _Deep(), 0, 0),  # mud along a coast
+        ((40, 120, 120), 0.0, 0.0, _Sea(), 255, 0),  # turquoise shallows
+        ((220, 225, 230), 0.0, 0.0, _Lake(), 255, 255),  # snow on a frozen lake
+        ((20, 30, 45), 0.0, 0.0, _Lake(), 255, 0),  # open lake
+    ],
+)
+def test_matte_is_the_share_of_the_colour_that_shows_ice(
+    colour, concentration, lone, bathymetry, alpha, matte
+):
+    ice = _Ice(concentration, lone)
+    earth = _earth(sentinel=(_Uniform(colour),), bathymetry=bathymetry, ice=(ice, ice))
+    grid = _grid(lambda c: c * 0.001, lambda r: 70 - r * 0.001)
+    out = earth._window(8, 8, grid, (0, 0)).astype(int)
+
+    assert (np.abs(out[..., 3] - alpha) <= 1).all()
+    if alpha:
+        assert (np.abs(out[..., 4] - matte) <= 1).all()
+
+
 def test_sea_ice_is_bilinear_between_cells():
     from pathlib import Path
 

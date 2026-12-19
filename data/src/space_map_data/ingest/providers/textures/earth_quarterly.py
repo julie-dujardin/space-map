@@ -302,9 +302,10 @@ class QuarterlyEarth:
     def _sample(
         self, lon: np.ndarray, lat: np.ndarray, feather: np.ndarray
     ) -> np.ndarray:
-        """RGBA inside a margin of ``_MARGIN`` pixels of the ``lon``/``lat``
-        grid. Sea water shows only where it is brighter than open ocean, or as
-        ice. ``feather`` is Sentinel-2's coverage fade on the same grid."""
+        """RGBA and matte (see ``tiles.Source``) inside a margin of
+        ``_MARGIN`` pixels of the ``lon``/``lat`` grid. Sea water shows only
+        where it is brighter than open ocean, or as ice. ``feather`` is
+        Sentinel-2's coverage fade on the same grid."""
         inner = (slice(_MARGIN, -_MARGIN), slice(_MARGIN, -_MARGIN))
         reach, shallow = (
             part.reshape(lon.shape)
@@ -387,8 +388,21 @@ class QuarterlyEarth:
         base = rgba[:, 3] / 255.0 * keep * feather
         colour_weight = (1 - ice) * base
         alpha = colour_weight + ice
-        mixed = rgba[:, :3] * colour_weight[:, None] + _ICE * ice[:, None]
-        rgba[:, :3] = np.rint(
+        # Ice is no mirror: matte is the share of the colour that shows it,
+        # painted or in Sentinel-2 pixels as bright as the ice ``bright`` keeps.
+        darkest = rgba[:, :3].min(axis=1).astype(np.float32)
+        frozen = np.maximum(
+            _smoothstep(darkest, _BRIGHT),
+            _smoothstep(darkest, _GREY_ICE) * _smoothstep(ice, _SOME_ICE),
+        )
+        mixed = np.column_stack(
+            (
+                rgba[:, :3] * colour_weight[:, None] + _ICE * ice[:, None],
+                255 * (colour_weight * frozen + ice),
+            )
+        )
+        out = np.empty((lon.size, 5), dtype=np.uint8)
+        out[:, [0, 1, 2, 4]] = np.rint(
             np.divide(
                 mixed,
                 alpha[:, None],
@@ -396,8 +410,8 @@ class QuarterlyEarth:
                 where=alpha[:, None] > 0,
             )
         ).astype(np.uint8)
-        rgba[:, 3] = np.rint(alpha * 255).astype(np.uint8)
-        return rgba.reshape(*shape, 4)
+        out[:, 3] = np.rint(alpha * 255).astype(np.uint8)
+        return out.reshape(*shape, 5)
 
     def _feather(
         self,
@@ -444,7 +458,7 @@ class QuarterlyEarth:
     ) -> np.ndarray:
         """``grid`` takes pixel bounds relative to ``origin``, the window's
         first pixel in the level, and a step."""
-        out = np.empty((height, width, 4), dtype=np.uint8)
+        out = np.empty((height, width, 5), dtype=np.uint8)
         feather = self._feather(height, width, grid, origin)
         for top in range(0, height, _SAMPLE):
             for left in range(0, width, _SAMPLE):

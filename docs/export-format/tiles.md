@@ -127,7 +127,9 @@ A specular entry with `tiles_alpha` gives no pyramid of its own. The file that `
 
 Earth's colour tiles hold the water of their own frame: each quarter has a water mask, which is the alpha of that frame's tiles. A mask is 432000 × 216000 px (1/1200°, 92 m at the equator), as a tiled grey TIFF: the sea and coastline from OpenStreetMap; the GSHHG ocean (the sea mask of the Copernicus Water Bodies) where it is wider than about 1 km and ETOPO 2022 puts it at most 1 m above sea level, which adds the estuaries and lagoons that OpenStreetMap's coastline closes; and inland water where the Water Bodies saw it in any month of the quarter or in half of all twelve months. A reservoir that was drained that season is land in its frame. The tiers have one static mask, the mean of the four.
 
-The builder resamples the mask apart from the colour and adds it as a fourth channel. The alpha is lossy: it keeps 12 levels. The RGB under a clear pixel is kept as it is, so a decoder that does not premultiply gets the whole colour map. A tile that is opaque everywhere has no alpha in the file, and decodes with alpha 255.
+Ice is no mirror, so the alpha is the water times the share of the colour that is not ice. The ice is the sea ice painted from the AMSR2 concentration, and the Sentinel-2 pixels over water as bright as the ice the builder keeps: snow on sea and lake ice, or grey ice where the sea-ice grids see ice. Surf and white sand flats are as bright and count too. A lake whose ice Sentinel-2 sees grey, with no sea-ice grid over it, keeps its water. The tiers' static mask has no ice.
+
+The builder resamples the mask apart from the colour, clears it under ice, and adds it as a fourth channel. The alpha is lossy: it keeps 12 levels. The RGB under a clear pixel is kept as it is, so a decoder that does not premultiply gets the whole colour map. A tile that is opaque everywhere has no alpha in the file, and decodes with alpha 255.
 
 A renderer that draws the tiles as colour must ignore their alpha. A 2D canvas keeps no colour under a clear pixel: remove the `ALPH` chunk (and the `VP8X` header) before such a decode, which leaves a WebP in the simple format.
 
