@@ -991,9 +991,12 @@ export class FocusController {
 	 *  its maps' clearance known), the held view goes back where it was put,
 	 *  out of the push the earlier floor gave it. */
 	holdInitialView(): void {
-		if (!this.pendingInitialView) return;
+		const pending = this.pendingInitialView;
+		if (!pending) return;
 		const epoch = surfaceDataEpoch();
-		const floor = this.deps.controls.minDistance;
+		// A floor under the view does not push it, and changes with the ground
+		// that turns under the camera.
+		const floor = Math.max(this.deps.controls.minDistance, pending.zoom);
 		if (epoch === this.heldEpoch && floor === this.heldFloor) return;
 		this.heldEpoch = epoch;
 		this.heldFloor = floor;

@@ -47,9 +47,13 @@ export interface TilePatch extends CreditFields {
 	/** The cap the patch is on, past latitude 60°. None for the map. */
 	cap?: 'north' | 'south';
 	max_level: number;
+	/** See `PatchRange`. */
+	min_level?: number;
 	/** First and last column, then first and last row, at `max_level`. */
 	x: [number, number];
 	y: [number, number];
+	/** See `PatchRange`. */
+	rows?: { level: number; x: [number, number][] };
 	/** Cache token of this build of the patch: its tiles take it, not the pyramid's. */
 	version: string;
 	/** How many of the pyramid's own levels, from its finest up, show the

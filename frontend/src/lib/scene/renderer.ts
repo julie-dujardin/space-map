@@ -181,6 +181,7 @@ import {
 } from './objects/surface/eclipse-shadow';
 import { setNightLightLevel } from './objects/surface/night-lights';
 import { disposeReliefTiles } from './objects/surface/relief-tiles';
+import { pointUnderCamera } from './objects/surface/tile-chain';
 import { disposeTileOverlay } from './objects/surface/tile-overlay';
 import { updateSunShadowLight } from './shaders/sun-shadow-light';
 import { updateSphereLOD } from './lod/sphere-lod';
@@ -224,8 +225,8 @@ import {
 	cameraRadiusKm,
 	clampCameraOutsideBody,
 	clampCameraToLimits,
-	finestTexelKm,
 	galaxyZoomFloor,
+	mapClearanceKm,
 	reliefRadiiKm,
 	smallestRadiusKm,
 	surfaceClearanceKm,
@@ -1843,7 +1844,7 @@ export class SceneRenderer {
 		if (this.focusController.groundView) {
 			return kmToScene((lowest ?? effectiveRadiusKm(body.data)) + LANDED_KEEP_AWAY_KM);
 		}
-		return minCameraDistance(body, lowest, bo && finestTexelKm(bo));
+		return minCameraDistance(body, lowest, this.mapClearanceKm(bo));
 	}
 
 	/** `galaxyZoomFloor` of `body`, from the finest texel of its images. */
@@ -1853,10 +1854,19 @@ export class SceneRenderer {
 		return galaxyZoomFloor(body, this.camera, this.viewportH, texel);
 	}
 
+	/** `mapClearanceKm` at the point of `bo` straight under the camera. */
+	private mapClearanceKm(bo: BodyObjects | undefined): number | undefined {
+		if (!bo) return undefined;
+		// The clamps run before the render that would bring the body's new spin
+		// into its matrix: the stale one points beside the patch after a seek.
+		bo.mesh?.updateWorldMatrix(true, false);
+		return mapClearanceKm(bo, bo.mesh ? pointUnderCamera(bo.mesh, this.camera) : undefined);
+	}
+
 	/** Clearance the clamps keep over `body`, finer where its maps are. */
 	private clearanceKm(body: PositionedBody): number {
 		const bo = this.bodyObjects.get(body.data.id);
-		return surfaceClearanceKm(body, bo && finestTexelKm(bo));
+		return surfaceClearanceKm(body, this.mapClearanceKm(bo));
 	}
 
 	/**

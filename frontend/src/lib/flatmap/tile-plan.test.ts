@@ -160,6 +160,43 @@ describe('planWindows', () => {
 		expect(specs[0].chart).toBe(MAP);
 	});
 
+	it('puts the wider patch between a deep patch and the pyramid', () => {
+		// The deep patch has the west half of the wide one at its first row of
+		// level 12, and all of it at the second.
+		const at = (level: number, n: number) => n * 2 ** (level - 12);
+		const span = (level: number, from: number, to: number): [number, number] => [
+			at(level, from),
+			at(level, to + 1) - 1
+		];
+		const pyramid = {
+			tile_size: SIZE,
+			max_level: 10,
+			patches: [
+				{ max_level: 12, x: span(12, 4096, 4111), y: span(12, 2048, 2063) },
+				{
+					min_level: 13,
+					max_level: 16,
+					x: span(16, 4096, 4111),
+					y: span(16, 2048, 2063),
+					rows: {
+						level: 12,
+						x: Array.from({ length: 16 }, (_, i): [number, number] => [4096, i < 8 ? 4099 : 4111])
+					}
+				}
+			]
+		};
+		const levels = (column: number, row: number) =>
+			planWindows(
+				pyramid,
+				frame('equirectangular', (column / 8192) * 360 - 180, 90 - (row / 4096) * 180, 0.5),
+				3
+			).map((spec) => spec.level);
+		expect(levels(4098, 2052)).toEqual([15, 12, 10]);
+		expect(levels(4108, 2051)).toEqual([12, 10]);
+		expect(levels(4108, 2060)).toEqual([15, 12, 10]);
+		expect(levels(4300, 2060)).toEqual([10]);
+	});
+
 	it('continues across the ±180° meridian', () => {
 		const [spec] = planWindows(MARS, frame('equirectangular', 179.99, 0, 100), 3);
 		const across = 2 * SIZE * 2 ** spec.level;

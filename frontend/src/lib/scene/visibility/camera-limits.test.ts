@@ -8,7 +8,7 @@ import { cartesianToSpherical, sphericalToCartesian } from '#lib/math/spherical.
 import {
 	clampCameraOutsideBody,
 	clampCameraToLimits,
-	finestTexelKm,
+	mapClearanceKm,
 	galaxyZoomFloor,
 	GALAXY_RESOLUTION_RAD,
 	LANDED_KEEP_AWAY_KM,
@@ -409,15 +409,42 @@ describe('surfaceClearanceKm', () => {
 	});
 
 	it('comes down to where the finest pixel is a few on screen', () => {
-		const bo = tiled(3390, 11, 16);
-		const texel = finestTexelKm(bo)!;
-		// Level 16 is 2048 · 2^16 px around the equator: ~16 cm on Mars.
-		expect(texel * 1000).toBeCloseTo((2 * Math.PI * 3390 * 1000) / (2048 * 2 ** 16), 6);
-		expect(surfaceClearanceKm(bo.body, texel)).toBeCloseTo(texel * 300, 9);
+		const texel = (2 * Math.PI * 3390) / (2048 * 2 ** 11);
+		const clearance = mapClearanceKm(tiled(3390, 11), undefined)!;
+		expect(clearance).toBeCloseTo(texel * 300, 9);
+		expect(surfaceClearanceKm(tiled(3390, 11).body, clearance)).toBe(clearance);
 	});
 
-	it('takes the finest level anywhere, not the one under the camera', () => {
-		expect(finestTexelKm(tiled(3390, 11, 16))).toBeLessThan(finestTexelKm(tiled(3390, 11))! / 30);
+	it('follows the maps under the camera, and rises beside a patch by the way to it', () => {
+		const bo = tiled(3390, 11, 16);
+		const [patch] = bo.surfaceTiles!.patches!;
+		const columns = 2 ** 17;
+		const lat = Math.PI / 2 - ((patch.y[0] + patch.y[1] + 1) / 2 ** 17) * Math.PI;
+		/** Over the middle row, `tiles` columns east of the middle of the patch. */
+		const over = (tiles: number) => {
+			const lon = (((patch.x[0] + patch.x[1] + 1) / 2 + tiles) / columns) * 2 * Math.PI - Math.PI;
+			return new Vector3(
+				Math.cos(lat) * Math.cos(lon),
+				Math.sin(lat),
+				-Math.cos(lat) * Math.sin(lon)
+			);
+		};
+		const fine = ((2 * Math.PI * 3390) / (2048 * 2 ** 16)) * 300;
+		expect(mapClearanceKm(bo, over(0))).toBeCloseTo(fine, 6);
+		const half = (patch.x[1] + 1 - patch.x[0]) / 2;
+		const beside = mapClearanceKm(bo, over(half + 2))!;
+		expect(beside).toBeGreaterThan(fine);
+		expect(mapClearanceKm(bo, over(half + 5))!).toBeGreaterThan(beside);
+		expect(mapClearanceKm(bo, over(40_000))).toBeCloseTo(fine * 32, 6);
+	});
+
+	it('is that of the map over the pole across from a cap patch', () => {
+		const bo = tiled(3390, 11);
+		const everywhere = mapClearanceKm(bo, undefined)!;
+		bo.surfaceTiles!.patches = [
+			{ id: 'phoenix', cap: 'north', max_level: 16, x: [0, 1], y: [0, 1], version: 'a' }
+		] as never;
+		expect(mapClearanceKm(bo, new Vector3(0, -1, 0))).toBe(everywhere);
 	});
 
 	it('keeps a body much smaller than its type within a share of its radius', () => {
@@ -427,7 +454,7 @@ describe('surfaceClearanceKm', () => {
 
 	it('never lets a coarse map hold the camera farther out than its type', () => {
 		const bo = tiled(6371, 0);
-		expect(surfaceClearanceKm(bo.body, finestTexelKm(bo))).toBe(100);
+		expect(surfaceClearanceKm(bo.body, mapClearanceKm(bo, undefined))).toBe(100);
 	});
 });
 

@@ -5,6 +5,7 @@ import type { PerspectiveCamera, Quaternion } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
+import { chartPoint, patchAwayRad, patchChart } from '#lib/scene/lod/tile-window.ts';
 import { tilesDrawable } from '#lib/scene/objects/surface/tile-overlay.ts';
 import { cartesianToSpherical, clampLongitude, sphericalToCartesian } from '#lib/math/spherical.ts';
 import { spriteShape } from '#lib/fetch/extrasolar/galaxies.ts';
@@ -79,34 +80,46 @@ export function cameraRadiusKm(body: PositionedBody): number {
  * type's, capped at a share of its radius so max zoom-in stays proportional
  * to real size.
  *
- * Maps finer than that let the camera down until their finest pixel spans a
- * few on screen. One floor for the whole body, so it does not move from place
- * to place.
+ * Maps finer than that let the camera down further, to `mapKm`
+ * (`mapClearanceKm`).
  */
-export function surfaceClearanceKm(body: PositionedBody, finestTexelKm?: number): number {
+export function surfaceClearanceKm(body: PositionedBody, mapKm = Infinity): number {
 	if (body.extrasolar?.lensRsKm) return (CAMERA_LIMIT_RADII - 1) * cameraRadiusKm(body);
 	const typical = Math.min(
 		SURFACE_CLEARANCE_KM[body.data.objectType] ?? Infinity,
 		effectiveRadiusKm(body.data) * MAX_CLEARANCE_RADII
 	);
-	return finestTexelKm === undefined
-		? typical
-		: Math.min(typical, finestTexelKm * CLEARANCE_PER_TEXEL);
+	return Math.min(typical, mapKm);
 }
 
-/** Ground size in km of the finest pixel the body's drawn tile pyramids hold,
- *  patches included. Undefined without one. */
-export function finestTexelKm(bo: BodyObjects): number | undefined {
+/**
+ * Clearance in km that the tile pyramids of a body allow over the body-fixed
+ * unit direction `over`: where the finest pixel of the ground there spans a
+ * few on screen. Beside a patch it rises by as much as the camera is away from
+ * it, so a camera that leaves one is lifted and does not jump. Undefined
+ * without a pyramid.
+ */
+export function mapClearanceKm(bo: BodyObjects, over: Vector3 | undefined): number | undefined {
 	const radiusKm = effectiveRadiusKm(bo.body.data);
 	if (!(radiusKm > 0)) return undefined;
-	let widest = 0;
+	let least = Infinity;
 	for (const tiles of [bo.surfaceTiles, bo.displacementMeta?.tiles]) {
 		if (!tiles || !tilesDrawable(tiles)) continue;
-		const level = Math.max(tiles.max_level, ...(tiles.patches ?? []).map((p) => p.max_level));
 		// Level z is 2^(z+1) tiles around the equator.
-		widest = Math.max(widest, tiles.tile_size * 2 ** (level + 1));
+		const clearance = (level: number) =>
+			((2 * Math.PI * radiusKm) / (tiles.tile_size * 2 ** (level + 1))) * CLEARANCE_PER_TEXEL;
+		least = Math.min(least, clearance(tiles.max_level));
+		if (!over) continue;
+		for (const patch of tiles.patches ?? []) {
+			// The other pole is at infinity on a cap's chart.
+			if (patch.cap && (patch.cap === 'north') !== over.y >= 0) continue;
+			const chart = patchChart(patch);
+			const point = chartPoint(chart, over.x, over.y, over.z);
+			const awayKm = patchAwayRad(patch, chart, point.x, point.y) * radiusKm;
+			least = Math.min(least, clearance(patch.max_level) + awayKm);
+		}
 	}
-	return widest > 0 ? (2 * Math.PI * radiusKm) / widest : undefined;
+	return least === Infinity ? undefined : least;
 }
 
 /** Nearest and farthest the drawn relief comes to the body's centre, in km.
@@ -179,9 +192,9 @@ export function galaxyZoomFloor(
 export function minCameraDistance(
 	body: PositionedBody,
 	minRadiusKm?: number,
-	finestTexelKm?: number
+	mapKm?: number
 ): number {
-	return kmToScene((minRadiusKm ?? cameraRadiusKm(body)) + surfaceClearanceKm(body, finestTexelKm));
+	return kmToScene((minRadiusKm ?? cameraRadiusKm(body)) + surfaceClearanceKm(body, mapKm));
 }
 
 /**

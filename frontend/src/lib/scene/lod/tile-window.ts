@@ -149,7 +149,8 @@ export function cameraChart(y: number, previous?: Chart): Chart {
  *
  * A level past `maxLevel`, the pyramid's finest, has tiles on a patch only.
  * The last places of the chain stay with the pyramid's own levels, which
- * cover the ground around the patch.
+ * cover the ground around the patch. Where that ground is on a wider patch,
+ * of levels up to `around`, the first of them is at that level.
  *
  * `spread` is for a reader that compares one window with the next, as a
  * shadow ray does. A patch and its pyramid do not agree on the height of a
@@ -170,7 +171,8 @@ export function windowChain(
 	maxLevel: number,
 	spread = false,
 	horizon = 1,
-	held: readonly Chart[] = []
+	held: readonly Chart[] = [],
+	around = maxLevel
 ): { chart: Chart; level: number }[] {
 	const chain: { chart: Chart; level: number }[] = [];
 	const deep = level - maxLevel;
@@ -201,16 +203,17 @@ export function windowChain(
 		})
 		.sort((a, b) => a.away - b.away)
 		.map((other) => ({ chart: other.chart, level: otherLevel }));
-	const ahead = spread && chart === MAP ? [] : others.slice(0, count - 1);
+	const before = spread && chart === MAP ? [] : others.slice(0, count - 1);
 
-	const own = count - ahead.length;
-	const pyramid = Math.max(1, Math.floor(own / 3));
+	const own = count - before.length;
+	const pyramid = Math.max(around > maxLevel && own > 2 ? 2 : 1, Math.floor(own / 3));
 	let z = level;
 	while (z >= FIRST_TILE_LEVEL && chain.length < own) {
 		chain.push({ chart, level: z });
-		z = z > maxLevel && chain.length >= own - pyramid ? Math.min(z - 1, maxLevel) : z - 1;
+		const ahead = chain.length - (own - pyramid);
+		z = z > maxLevel && ahead >= 0 ? Math.min(z - 1, ahead ? maxLevel : around) : z - 1;
 	}
-	if (ahead.length) return [...chain, ...ahead];
+	if (before.length) return [...chain, ...before];
 	const reached = chain.length > 0 && chain[chain.length - 1].level === FIRST_TILE_LEVEL;
 	if (reached) for (const other of others) if (chain.length < count) chain.push(other);
 	return chain;
@@ -258,9 +261,15 @@ export interface PatchRange {
 	/** The cap the patch is on. None for the map. */
 	cap?: 'north' | 'south';
 	max_level: number;
+	/** Its first level, where that is not the first past the pyramid: the
+	 *  ground around it is then on a wider patch, of the levels between. */
+	min_level?: number;
 	/** First and last column, then first and last row, at `max_level`. */
 	x: [number, number];
 	y: [number, number];
+	/** The first and last column of each row of `level`, from the north, for a
+	 *  patch that does not fill its rectangle. */
+	rows?: { level: number; x: [number, number][] };
 	/** How many of the pyramid's own levels, from its finest up, show the
 	 *  patch in the tiles under it. */
 	map_levels?: number;
@@ -271,17 +280,35 @@ export function patchChart(patch: PatchRange): Chart {
 	return patch.cap === 'north' ? NORTH : patch.cap === 'south' ? SOUTH : MAP;
 }
 
+/** First and last column of a patch in row `y` of `level`, if it has any. */
+export function columnsInRow(
+	patch: PatchRange,
+	level: number,
+	y: number
+): readonly [number, number] | undefined {
+	const up = patch.max_level - level;
+	if (up < 0 || y < patch.y[0] >> up || y > patch.y[1] >> up) return undefined;
+	const rows = patch.rows;
+	if (!rows) return [patch.x[0] >> up, patch.x[1] >> up];
+	const north = patch.y[0] >> (patch.max_level - rows.level);
+	const down = level - rows.level;
+	if (down >= 0) {
+		const row = rows.x[(y >> down) - north];
+		return row && [row[0] << down, ((row[1] + 1) << down) - 1];
+	}
+	const under = rows.x.slice(Math.max((y << -down) - north, 0), ((y + 1) << -down) - north);
+	if (!under.length) return undefined;
+	return [
+		Math.min(...under.map((row) => row[0])) >> -down,
+		Math.max(...under.map((row) => row[1])) >> -down
+	];
+}
+
 /** Whether tile `(x, y)` of `level` of `chart` is in the range of a patch. */
 function inRange(patch: PatchRange, chart: Chart, level: number, x: number, y: number): boolean {
-	const up = patch.max_level - level;
-	return (
-		up >= 0 &&
-		patchChart(patch) === chart &&
-		x >= patch.x[0] >> up &&
-		x <= patch.x[1] >> up &&
-		y >= patch.y[0] >> up &&
-		y <= patch.y[1] >> up
-	);
+	if (patchChart(patch) !== chart) return false;
+	const columns = columnsInRow(patch, level, y);
+	return columns !== undefined && x >= columns[0] && x <= columns[1];
 }
 
 /** The patch that has tile `(x, y)` of `level` of `chart`. No other tile
@@ -293,7 +320,9 @@ export function patchOfTile<P extends PatchRange>(
 	x: number,
 	y: number
 ): P | undefined {
-	return patches?.find((patch) => inRange(patch, chart, level, x, y));
+	return patches?.find(
+		(patch) => level >= (patch.min_level ?? 0) && inRange(patch, chart, level, x, y)
+	);
 }
 
 /** The cache token of tile `(x, y)` of one of a pyramid's own levels. A patch
@@ -333,30 +362,61 @@ export function deepestLevel(
 	y: number
 ): number {
 	let deepest = maxLevel;
-	if (!patches) return deepest;
-	for (const patch of patches) {
+	for (const patch of patches ?? []) {
 		if (patchChart(patch) !== chart) continue;
-		for (let level = patch.max_level; level > deepest; level--) {
-			const up = patch.max_level - level;
-			const columns = chartColumns(chart, level);
-			const x0 = patch.x[0] >> up;
-			const y0 = patch.y[0] >> up;
-			const halfWidth = ((patch.x[1] >> up) + 1 - x0) / 2;
-			const halfHeight = ((patch.y[1] >> up) + 1 - y0) / 2;
-			let east = x * columns - (x0 + halfWidth);
-			// The nearer way around the globe.
-			if (chart === MAP) east -= columns * Math.round(east / columns);
-			const south = y * chartRows(chart, level) - (y0 + halfHeight);
-			if (
-				Math.abs(east) - halfWidth <= REACH_TILES &&
-				Math.abs(south) - halfHeight <= REACH_TILES
-			) {
-				deepest = level;
-				break;
-			}
+		const coarsest = Math.max(deepest + 1, patch.min_level ?? 0);
+		for (let level = patch.max_level; level >= coarsest; level--) {
+			if (tilesAway(patch, chart, level, x, y, REACH_TILES) > REACH_TILES) continue;
+			deepest = level;
+			break;
 		}
 	}
 	return deepest;
+}
+
+/** How far the point `(x, y)` of `chart` is from the tiles of `level` of a
+ *  patch on it, in tiles along the axis where it is further: 0 over them.
+ *  Infinity where the rectangle of the patch is already more than `limit` away. */
+function tilesAway(
+	patch: PatchRange,
+	chart: Chart,
+	level: number,
+	x: number,
+	y: number,
+	limit = Infinity
+): number {
+	const up = patch.max_level - level;
+	const columns = chartColumns(chart, level);
+	const south = y * chartRows(chart, level);
+	const away = (first: number, last: number, north: number, end: number): number => {
+		const half = (last + 1 - first) / 2;
+		let east = x * columns - (first + half);
+		// The nearer way around the globe.
+		if (chart === MAP) east -= columns * Math.round(east / columns);
+		return Math.max(Math.abs(east) - half, north - south, south - end, 0);
+	};
+	const north = patch.y[0] >> up;
+	const end = (patch.y[1] >> up) + 1;
+	const whole = away(patch.x[0] >> up, patch.x[1] >> up, north, end);
+	if (!patch.rows || whole > limit) return whole > limit ? Infinity : whole;
+	// Rows of tiles under one entry of `rows` have the same columns.
+	const down = Math.max(level - patch.rows.level, 0);
+	let nearest = Infinity;
+	for (let row = north; row < end; ) {
+		const next = Math.min(((row >> down) + 1) << down, end);
+		const span = columnsInRow(patch, level, row);
+		if (span) nearest = Math.min(nearest, away(span[0], span[1], row, next));
+		row = next;
+	}
+	return nearest;
+}
+
+/** Radians of ground from the point `(x, y)` of `chart` to a patch: 0 over
+ *  it, Infinity for a patch on another chart. */
+export function patchAwayRad(patch: PatchRange, chart: Chart, x: number, y: number): number {
+	if (patchChart(patch) !== chart) return Infinity;
+	const level = patch.rows?.level ?? patch.max_level;
+	return tilesAway(patch, chart, level, x, y) * (Math.PI / 2 ** level);
 }
 
 /**

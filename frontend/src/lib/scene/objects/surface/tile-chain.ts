@@ -698,6 +698,12 @@ export function updateChain(
 ): void {
 	const cap = over.y >= 0 ? NORTH : SOUTH;
 	chain.chart = cameraChart(over.y, chain.chart);
+	const under = chartPoint(chain.chart, over.x, over.y, over.z);
+	const wide = tiles.patches?.filter((patch) => patch.min_level === undefined);
+	const around =
+		wide?.length === tiles.patches?.length
+			? tiles.max_level
+			: deepestLevel(tiles.max_level, wide, chain.chart, under.x, under.y);
 	const links = windowChain(
 		level,
 		count,
@@ -706,7 +712,8 @@ export function updateChain(
 		tiles.max_level,
 		chain.spread,
 		horizon,
-		chain.store?.windows.map((win) => win.chart)
+		chain.store?.windows.map((win) => win.chart),
+		around
 	);
 	chain.lastUsed = performance.now();
 

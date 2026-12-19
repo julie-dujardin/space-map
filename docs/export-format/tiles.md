@@ -77,11 +77,15 @@ A landing site can have a mosaic that is much sharper than the map of its body. 
 
 A patch uses the grid and the paths of the map: `tiles/{id}/{z}/{x}/{y}.webp`, with `z` from `max_level + 1` to the `max_level` of the patch. At its finest level, the patch has the tiles from column `x[0]` to `x[1]` and from row `y[0]` to `y[1]`. At a level `n` levels above that, it has the tiles from `x[0] >> n` to `x[1] >> n` and from `y[0] >> n` to `y[1] >> n`. No other tile of these levels exists, and a renderer must not ask for one.
 
+A patch does not have to fill that rectangle. Its `rows` then give the first and the last column of each row of tiles at one of its levels, from row `y[0]` down. At a finer level, a row has the tiles under those of `rows`. At a coarser level, it has the tiles from the first to the last column over the rows that it contains.
+
+The ground around a fine patch can be on a wider, coarser patch: a 0.3 m photo of a launch site in 10 m satellite imagery, for example. The fine patch then has a `min_level`, its first level, which is the one after the `max_level` of the wider patch. Its range at coarser levels has no tiles of its own.
+
 The builder makes a patch from the finest tiles of the pyramid and from the mosaic. The colour and the tone at large scales are those of the tiles, so a patch joins the map around it without a step. All detail below a set scale comes from the mosaic alone. The map and a mosaic of another team can disagree on the position of a feature by some pixels of the map, and a mix of their detail would show the feature twice. At the edge of the mosaic the patch fades into the map. A tile of a patch that the mosaic covers only in part shows the enlarged map in the remaining part.
 
 A patch also shows in the finest levels of the pyramid: `map_levels` of them, from `max_level` of the pyramid up. Without this, a view that goes in would change one picture of the ground for another at the first level of the patch. The builder draws the patch over each tile of these levels that the mosaic touches, with the same fade at the edge of the mosaic. The scale below which the mosaic gives the detail is half as many pixels at each coarser level. `map_levels` is the number of levels where this scale is more than one pixel: 4 levels for the default of 16 pixels, and none for 1 pixel or less. A patch of a height pyramid has none: its tiles hold heights in three bytes, which cannot be mixed as colours are. These tiles keep their paths. The builder keeps the tile that the pyramid made in `.map/{z}/{x}/{y}.webp` and the picture that each patch draws over it in `.over/{patch id}/{z}/{x}/{y}.webp`, both in the directory of the pyramid. It makes the tile again from these when a patch changes, and puts the tile of the pyramid back when no patch touches it. A renderer does not read these two directories.
 
-Two patches of one pyramid have no tile in common past `max_level` of the pyramid. At the first level of a patch a tile is large, so two mosaics that are near each other can touch the same tile. The builder refuses the second of two such patches: mosaics that are this near belong in one patch.
+Apart from such a pair, two patches of one pyramid have no tile in common past `max_level` of the pyramid. At the first level of a patch a tile is large, so two mosaics that are near each other can touch the same tile. The builder refuses the second of two such patches: mosaics that are this near belong in one patch.
 
 A renderer draws the levels of a patch when a window of that level reaches the tiles of the patch, also from a point beside the patch. These levels have no tiles around the patch, so a renderer keeps some windows on the levels of the pyramid for the ground there.
 
@@ -222,7 +226,7 @@ The export copies the fields that the renderer needs into a `tiles` block, insid
 }
 ```
 
-A pyramid with patches has a `patches` array in the block. Each patch has `id`, `max_level`, `map_levels`, `x`, `y`, `version` and its credit fields, and `cap` for a patch on a cap:
+A pyramid with patches has a `patches` array in the block. Each patch has `id`, `max_level`, `map_levels`, `x`, `y`, `version` and its credit fields, and, where they apply, `cap` for a patch on a cap, `min_level` for a patch on a wider one, and `rows` (`level`, and `x`: a list of `[first, last]`) for a patch that does not fill its rectangle:
 
 ```json
 "patches": [

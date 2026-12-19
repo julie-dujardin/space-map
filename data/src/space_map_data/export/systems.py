@@ -198,10 +198,12 @@ def _with_tiles(out_dir: Path, bundle_id: str, meta: dict) -> dict:
 _PATCH_KEYS = (
     "id",
     "cap",
+    "min_level",
     "max_level",
     "map_levels",
     "x",
     "y",
+    "rows",
     "version",
     "source",
     "organisation",

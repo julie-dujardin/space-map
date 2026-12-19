@@ -309,6 +309,18 @@ class TestTilesBlock:
         assert block["cap"] == "north"
         assert "files" not in block and "bounds" not in block and "name" not in block
 
+    def test_patch_on_a_wider_one_states_its_rows(self):
+        patch = {
+            "id": "pad",
+            "min_level": 12,
+            "max_level": 16,
+            "x": [0, 31],
+            "y": [0, 15],
+            "rows": {"level": 14, "x": [[0, 3], [2, 7], [2, 7], [4, 7]]},
+        }
+        (block,) = tiles_block({**self.DESCRIPTOR, "patches": [patch]})["patches"]
+        assert block == patch
+
     def test_monthly_pyramid_states_its_frames(self):
         block = tiles_block({**self.DESCRIPTOR, "frames": 12})
         assert block["frames"] == 12

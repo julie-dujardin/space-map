@@ -279,11 +279,13 @@ function updateTiledWindow(
 			root: tileRoot(tiles),
 			version: tiles.version,
 			maxLevel: tiles.max_level,
-			patches: (tiles.patches ?? []).map(({ cap, max_level, x, y, version }) => ({
+			patches: (tiles.patches ?? []).map(({ cap, min_level, max_level, x, y, rows, version }) => ({
 				cap,
+				min_level,
 				max_level,
 				x,
 				y,
+				rows,
 				version
 			})),
 			tileSize: tiles.tile_size,

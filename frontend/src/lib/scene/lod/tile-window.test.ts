@@ -14,6 +14,7 @@ import {
 	chartRows,
 	deepestLevel,
 	neededLevel,
+	patchAwayRad,
 	patchOfTile,
 	placeWindow,
 	onChart,
@@ -232,6 +233,16 @@ describe('windowChain', () => {
 		expect(levels(6)).toEqual([16, 15, 14, 13, 10, 9]);
 		expect(levels(4)).toEqual([16, 15, 14, 10]);
 		expect(levels(3)).toEqual([16, 15, 10]);
+	});
+
+	it('gives the first of those places to the wider patch that holds the ground around', () => {
+		const levels = (level: number, count: number) =>
+			windowChain(level, count, MAP, 0, 9, false, 1, [], 11).map((link) => link.level);
+		expect(levels(16, 6)).toEqual([16, 15, 14, 13, 11, 9]);
+		expect(levels(16, 4)).toEqual([16, 15, 11, 9]);
+		expect(levels(16, 3)).toEqual([16, 11, 9]);
+		expect(levels(13, 6)).toEqual([13, 12, 11, 10, 9, 8]);
+		expect(levels(11, 4)).toEqual([11, 10, 9, 8]);
 	});
 
 	it('skips no level while the chain reaches the pyramid by itself', () => {
@@ -510,5 +521,46 @@ describe('windowHome', () => {
 		};
 		const home = windowHome(placement, 0.5 / chartColumns(MAP, 5), 0.5);
 		expect(home.x).toBeCloseTo(3.5, 9);
+	});
+});
+
+describe('a patch on a wider patch, by rows', () => {
+	const wide = { max_level: 11, x: [1000, 1007], y: [600, 607] } as const;
+	// Rows of level 12 that step east, with a gap to the corner of the rectangle.
+	const deep = {
+		min_level: 12,
+		max_level: 14,
+		x: [2004 * 4, 2007 * 4 + 3],
+		y: [1204 * 4, 1205 * 4 + 3],
+		rows: {
+			level: 12,
+			x: [
+				[2004, 2005],
+				[2005, 2007]
+			]
+		}
+	} as const;
+	const patches = [wide, deep] as unknown as PatchRange[];
+	const at = (level: number, x: number, y: number) => patchOfTile(patches, MAP, level, x, y);
+
+	it('has the tiles of its rows only', () => {
+		expect(at(12, 2005, 1204)).toBe(deep);
+		expect(at(12, 2006, 1204)).toBeUndefined();
+		expect(at(14, 2005 * 4 + 3, 1204 * 4 + 3)).toBe(deep);
+		expect(at(14, 2006 * 4, 1204 * 4 + 3)).toBeUndefined();
+		expect(at(14, 2006 * 4, 1205 * 4)).toBe(deep);
+	});
+
+	it('leaves the levels under its first to the wider patch', () => {
+		expect(at(11, 1002, 602)).toBe(wide);
+	});
+
+	it('is as deep as a window reaches a row, not the rectangle', () => {
+		const point = (x: number, y: number) => [x / 2 ** 15, y / 2 ** 14] as const;
+		const over = point(2007.5 * 4, 1205.5 * 4);
+		expect(deepestLevel(9, patches, MAP, ...over)).toBe(14);
+		// In the empty corner, two level-12 tiles east of the first row and one north of the next.
+		expect(deepestLevel(9, patches, MAP, ...point(2007.9 * 4, 1204 * 4))).toBe(12);
+		expect(patchAwayRad(deep as unknown as PatchRange, MAP, ...over)).toBe(0);
 	});
 });

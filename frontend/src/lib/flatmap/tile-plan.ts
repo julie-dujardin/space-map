@@ -15,6 +15,7 @@ import {
 	SOUTH,
 	chartColumns,
 	chartRows,
+	columnsInRow,
 	patchChart,
 	patchOfTile,
 	type Chart,
@@ -229,15 +230,24 @@ function fitted(
 /** Whether a tile of `patch` is in the extent of the frame on its chart. */
 function reaches(patch: PatchRange, extent: Extent): boolean {
 	const chart = patchChart(patch);
-	const columns = chartColumns(chart, patch.max_level);
-	const rows = chartRows(chart, patch.max_level);
-	const south = (patch.y[1] + 1) / rows;
-	if (patch.y[0] / rows > extent.maxY || south < extent.minY) return false;
-	let west = patch.x[0] / columns;
-	// The copy of the patch nearest the frame.
-	if (chart === MAP) west -= Math.round(west - (extent.minX + extent.maxX) / 2);
-	const east = west + (patch.x[1] + 1 - patch.x[0]) / columns;
-	return west <= extent.maxX && east >= extent.minX;
+	const level = patch.rows?.level ?? patch.max_level;
+	const columns = chartColumns(chart, level);
+	const rows = chartRows(chart, level);
+	const last = patch.y[1] >> (patch.max_level - level);
+	const first = patch.y[0] >> (patch.max_level - level);
+	// A patch that fills its rectangle is one row as high as itself.
+	const height = patch.rows ? 1 : last + 1 - first;
+	for (let row = first; row <= last; row += height) {
+		if (row / rows > extent.maxY || (row + height) / rows < extent.minY) continue;
+		const span = columnsInRow(patch, level, row);
+		if (!span) continue;
+		let west = span[0] / columns;
+		// The copy of the patch nearest the frame.
+		if (chart === MAP) west -= Math.round(west - (extent.minX + extent.maxX) / 2);
+		const east = west + (span[1] + 1 - span[0]) / columns;
+		if (west <= extent.maxX && east >= extent.minX) return true;
+	}
+	return false;
 }
 
 /**
@@ -246,7 +256,8 @@ function reaches(patch: PatchRange, extent: Extent): boolean {
  *
  * A level past the finest of the pyramid has tiles on a patch only. Its
  * window comes with one of the finest level of the pyramid, for the ground
- * around the patch.
+ * around the patch. Where that ground is on a wider patch, it comes with one
+ * of that patch too.
  *
  * `moves` is false for a frame that stays in place. Its windows have no margin.
  * A window holds `maxPixels` at most.
@@ -274,30 +285,30 @@ export function planWindows(
 	const wanted = levelForStep(frame.step, pyramid.tile_size);
 	const specs: WindowSpec[] = [];
 
-	// The finest patch in the frame, on the map or on the frame's cap.
-	let finest = pyramid.max_level;
-	let finestOn: { chart: Chart; extent: Extent } = { chart: MAP, extent: onMap };
-	for (const patch of pyramid.patches ?? []) {
-		const chart = patchChart(patch);
-		const extent = chart === MAP ? onMap : chart === cap ? onCap : null;
-		if (extent && patch.max_level > finest && reaches(patch, extent)) {
-			finest = patch.max_level;
-			finestOn = { chart, extent };
+	/** A window on the finest patch in the frame, on the map or on the frame's
+	 *  cap, that is no deeper than `deepest`. */
+	const onPatch = (deepest: number): void => {
+		let finest: PatchRange | undefined;
+		let over = onMap;
+		for (const patch of pyramid.patches ?? []) {
+			const chart = patchChart(patch);
+			const extent = chart === MAP ? onMap : chart === cap ? onCap : null;
+			if (!extent || patch.max_level <= (finest?.max_level ?? pyramid.max_level)) continue;
+			if ((patch.min_level ?? 0) > deepest || !reaches(patch, extent)) continue;
+			finest = patch;
+			over = extent;
 		}
-	}
-	for (let level = Math.min(wanted, finest); level > pyramid.max_level; level--) {
-		const spec = fitted(
-			finestOn.chart,
-			level,
-			pyramid.tile_size,
-			finestOn.extent,
-			margin,
-			maxPixels
-		);
-		if (!spec) continue;
-		specs.push(spec);
-		break;
-	}
+		if (!finest) return;
+		const first = finest.min_level ?? pyramid.max_level + 1;
+		for (let level = Math.min(deepest, finest.max_level); level >= first; level--) {
+			const spec = fitted(patchChart(finest), level, pyramid.tile_size, over, margin, maxPixels);
+			if (!spec) continue;
+			specs.push(spec);
+			break;
+		}
+		if (finest.min_level !== undefined) onPatch(finest.min_level - 1);
+	};
+	onPatch(wanted);
 
 	for (let level = Math.min(wanted, pyramid.max_level); level >= firstLevel; level--) {
 		const map = fitted(MAP, level, pyramid.tile_size, onMap, margin, maxPixels);
