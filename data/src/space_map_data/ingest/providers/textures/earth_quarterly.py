@@ -81,6 +81,14 @@ _BRIGHT = (90, 150)
 # Where the ice grids see ice, thin grey ice down to this brightness is too.
 _GREY_ICE = (40, 80)
 _SOME_ICE = (0, 0.15)
+# Over sea, pack ice that offshore ice backs shows only as painted ice: a
+# Sentinel-2 scene there is one day's leads and floes, cut off at its edges.
+_PACK = (0.15, 0.4)
+# Sea ice is at least _ICE_EDGE of a grid cell. Where offshore cells see it in
+# _ICE_SEEN of the quarter's grids, bright Sentinel-2 over sea is not ice to
+# keep.
+_ICE_EDGE = 0.15
+_ICE_SEEN = (0.03, 0.1)
 # Averages out waves before the water tests.
 _SEAFLOOR_SIGMA = 6
 _MARGIN = 2 * _SEAFLOOR_SIGMA
@@ -272,6 +280,9 @@ class IceField:
     concentration: np.ndarray
     # How little offshore ice backs each cell's ice, 0 to 1.
     lone: np.ndarray
+    # The share of the quarter's grids that show sea ice (_ICE_EDGE) in each
+    # cell, as far as offshore cells show it too.
+    seen: np.ndarray
 
     @classmethod
     def from_quarter(cls, folder: Path, quarter: str) -> IceField:
@@ -287,46 +298,60 @@ class IceField:
         grid = Raster.open(paths[0])
         total = np.zeros((grid.height, grid.width), dtype=np.uint16)
         count = np.zeros_like(total, dtype=np.uint8)
+        iced = np.zeros_like(count)
         for path in paths:
             samples = raster_pixels(path)
             valid = samples <= 100
             total[valid] += samples[valid]
             count[valid] += 1
-        concentration = np.divide(
-            total,
-            count.astype(np.uint16) * 100,
-            out=np.zeros(total.shape, dtype=np.float32),
-            where=count > 0,
+            iced[valid & (samples >= 100 * _ICE_EDGE)] += 1
+        concentration, seen = (
+            np.divide(
+                part,
+                count.astype(np.uint16) * scale,
+                out=np.zeros(total.shape, dtype=np.float32),
+                where=count > 0,
+            )
+            for part, scale in ((total, 100), (iced, 1))
         )
         if grid.epsg == 3413:
             x = grid.west + (np.arange(grid.width) + 0.5) * grid.dx
             y = grid.north - (np.arange(grid.height) + 0.5) * grid.dy
             hole = (x[None, :] ** 2 + y[:, None] ** 2 < 95000**2) & (count == 0)
             concentration[hole] = 1
+            seen[hole] = 1
             count[hole] = 1
         # Coastal land cells take the nearest sea's ice, so interpolation does
         # not fade ice towards the coast. Inland lakes stay clear.
         cells = _NORTH_ICE_FILL_CELLS if grid.epsg == 3413 else _SOUTH_ICE_FILL_CELLS
         offshore = ndimage.distance_transform_edt(count > 0) >= _OFFSHORE_CELLS
-        backing = ndimage.maximum_filter(
-            np.where(offshore, concentration, 0), size=2 * _ICE_BACKING_CELLS + 1
+        backing, seen_backing = (
+            ndimage.maximum_filter(
+                np.where(offshore, values, 0), size=2 * _ICE_BACKING_CELLS + 1
+            )
+            for values in (concentration, seen)
         )
         lone = 1 - _smoothstep(backing, _SOME_ICE)
+        seen = np.minimum(seen, seen_backing)
         if (count == 0).any() and count.any():
             distance, (rows, cols) = ndimage.distance_transform_edt(
                 count == 0, return_indices=True
             )
             coast = (count == 0) & (distance <= cells)
-            concentration[coast] = concentration[rows[coast], cols[coast]]
-        return cls(grid, concentration, lone.astype(np.float32))
+            for values in (concentration, seen):
+                values[coast] = values[rows[coast], cols[coast]]
+        return cls(grid, concentration, lone.astype(np.float32), seen)
 
-    def sample(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Concentration and ``lone``, bilinear so the 3 km cells leave no
-        steps."""
+    def sample(
+        self, lon: np.ndarray, lat: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Concentration, ``lone`` and ``seen``, bilinear so the 3 km cells
+        leave no steps."""
         ice = np.zeros(lon.shape, dtype=np.float32)
         lone = np.ones(lon.shape, dtype=np.float32)
+        seen = np.zeros(lon.shape, dtype=np.float32)
         if not lon.size:
-            return ice, lone
+            return ice, lone, seen
         x, y = projection(4326, self.grid.epsg).transform(lon, lat)
         _, _, inside = self.grid.coordinates(x, y)
         fx = ((x[inside] - self.grid.west) / self.grid.dx - 0.5).clip(
@@ -338,11 +363,15 @@ class IceField:
         c = np.minimum(fx.astype(np.int32), self.grid.width - 2)
         r = np.minimum(fy.astype(np.int32), self.grid.height - 2)
         a, b = fx - c, fy - r
-        for out, cells in ((ice, self.concentration), (lone, self.lone)):
+        for out, cells in (
+            (ice, self.concentration),
+            (lone, self.lone),
+            (seen, self.seen),
+        ):
             out[inside] = (cells[r, c] * (1 - a) + cells[r, c + 1] * a) * (1 - b) + (
                 cells[r + 1, c] * (1 - a) + cells[r + 1, c + 1] * a
             ) * b
-        return ice, lone
+        return ice, lone, seen
 
 
 @dataclass
@@ -373,17 +402,20 @@ class QuarterlyEarth:
         )
         ice = np.zeros(lon.shape, dtype=np.float32)
         lone = np.ones(lon.shape, dtype=np.float32)
+        seen = np.zeros(lon.shape, dtype=np.float32)
         for north, field in zip((True, False), self.ice):
             region = lat >= _ICE_NORTH if north else lat <= _ICE_SOUTH
-            ice[region], lone[region] = field.sample(lon[region], lat[region])
+            ice[region], lone[region], seen[region] = field.sample(
+                lon[region], lat[region]
+            )
         # Ice shows over any depth, and is checked against Sentinel-2 on rivers
         # and lakes too.
         tested = ((reach > 0) & (shallow > 0)) | (ice > 0)
-        grids = (lon, lat, reach, shallow, ice, lone, feather)
+        grids = (lon, lat, reach, shallow, ice, lone, seen, feather)
         if not tested.any():
             grids = tuple(a[inner] for a in grids)
         shape = grids[0].shape
-        lon, lat, reach, shallow, ice, lone, feather = (a.ravel() for a in grids)
+        lon, lat, reach, shallow, ice, lone, seen, feather = (a.ravel() for a in grids)
         rgba = np.zeros((lon.size, 4), dtype=np.uint8)
         # Land fades over a mask pixel on its water side, so a dropped sea
         # meets the coast without the mask's steps.
@@ -424,9 +456,9 @@ class QuarterlyEarth:
                     mode="nearest",
                 )[inner].ravel()
             rgba = rgba.reshape(*shape, 4)[inner].reshape(-1, 4)
-            lon, lat, reach, shallow, coast, ice, feather = (
+            lon, lat, reach, shallow, coast, ice, lone, seen, feather = (
                 a.reshape(shape)[inner].ravel()
-                for a in (lon, lat, reach, shallow, coast, ice, feather)
+                for a in (lon, lat, reach, shallow, coast, ice, lone, seen, feather)
             )
             shape = shape[0] - 2 * _MARGIN, shape[1] - 2 * _MARGIN
         lit, least = light or (np.zeros(lon.shape, dtype=np.float32),) * 2
@@ -439,13 +471,16 @@ class QuarterlyEarth:
                 0,
                 ice[icy] * (1 - (open_water * feather)[icy]),
             )
+        # Sentinel-2's ice over sea is one day's: where the grids saw sea ice
+        # come and go in the quarter, only the painted ice shows it.
         bright = np.maximum(
             _smoothstep(least, _BRIGHT),
             _smoothstep(least, _GREY_ICE) * _smoothstep(ice, _SOME_ICE),
-        )
+        ) * (1 - _smoothstep(seen, _ICE_SEEN))
         keep = np.maximum(np.maximum(coast, bright), 1 - reach * (1 - shallow * lit))
         self.antarctica.fill(lon, lat, rgba)
-        base = rgba[:, 3] / 255.0 * keep * feather
+        pack = _smoothstep(ice, _PACK) * (1 - lone) * (1 - coast)
+        base = rgba[:, 3] / 255.0 * keep * feather * (1 - pack)
         colour_weight = (1 - ice) * base
         alpha = colour_weight + ice
         # Ice is no mirror: matte is the share of the colour that shows it,
