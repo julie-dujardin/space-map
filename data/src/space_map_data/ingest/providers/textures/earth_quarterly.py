@@ -19,7 +19,9 @@ from .earth_rasters import (
 )
 
 QUARTERS = ("2026-Q1", "2026-Q2", "2026-Q3", "2025-Q4")
-OCEAN = (24, 53, 78)
+# Sentinel-2's own deep water by the coasts, in its quarters with the least
+# glint and haze, so the water it shows meets the painted ocean without a step.
+OCEAN = (13, 25, 38)
 _ICE = np.array([231, 243, 250], dtype=np.float32)
 _SAMPLE = 512
 # Over water, Sentinel-2 fades out across this distance to its coverage edge,

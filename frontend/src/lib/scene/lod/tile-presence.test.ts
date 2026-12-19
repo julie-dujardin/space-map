@@ -55,7 +55,7 @@ describe('tilePresence', () => {
 		max_level: 3,
 		version: 'v1',
 		frames: 4,
-		ocean: [24, 53, 78]
+		ocean: [13, 25, 38]
 	} as TilesBlock;
 
 	afterEach(() => {

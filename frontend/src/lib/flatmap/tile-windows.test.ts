@@ -28,7 +28,7 @@ describe('LayerTiles of a sparse pyramid', () => {
 			max_level: 1,
 			version: 'v',
 			frames: 4,
-			ocean: [24, 53, 78]
+			ocean: [13, 25, 38]
 		} as TilesBlock;
 		const changed = vi.fn();
 		const tiles = new LayerTiles(block, changed, () => false);
@@ -37,8 +37,8 @@ describe('LayerTiles of a sparse pyramid', () => {
 		await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
 
 		const [win] = tiles.rasters();
-		expect([...win.data.subarray(0, 4)]).toEqual([24, 53, 78, 255]);
-		expect([...win.data.subarray((3 * 8 + 3) * 4, (3 * 8 + 4) * 4)]).toEqual([24, 53, 78, 255]);
+		expect([...win.data.subarray(0, 4)]).toEqual([13, 25, 38, 255]);
+		expect([...win.data.subarray((3 * 8 + 3) * 4, (3 * 8 + 4) * 4)]).toEqual([13, 25, 38, 255]);
 		expect([...win.data.subarray(4 * 4, 5 * 4)]).toEqual([0, 0, 0, 0]);
 		expect(acquireBitmap).toHaveBeenCalledOnce();
 		expect(acquireBitmap.mock.calls[0][0]).toBe(

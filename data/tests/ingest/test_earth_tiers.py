@@ -11,7 +11,7 @@ from space_map_data.ingest.providers.textures import earth_tiers, tiles
 from space_map_data.ingest.providers.textures.image_io import open_image
 
 _SIZE = 4
-_OCEAN = [24, 53, 78]
+_OCEAN = [13, 25, 38]
 _INFO = {"tile_size": _SIZE, "max_level": 2, "ocean": _OCEAN, "frames": 4}
 # Level 1 is 4 × 2 tiles; these exist.
 _TILES = {(0, 0), (3, 1)}
