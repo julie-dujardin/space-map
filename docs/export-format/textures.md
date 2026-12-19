@@ -110,7 +110,7 @@ Specular (`type: cylindrical_specular`): single-frame mask sibling to the surfac
   "organisation": "OpenStreetMap contributors, Copernicus Land Monitoring Service, GSHHG",
   "license": "ODbL 1.0 (coastlines), Copernicus data policy, free and open (inland water), LGPL 3 (GSHHG shorelines)",
   "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743). Estuaries and lagoons: GSHHG 2.3.7 shorelines, Wessel and Smith (1996), LGPL, where NOAA NCEI ETOPO 2022 shows low ground.",
-  "description": "Water mask built from OpenStreetMap coastlines, the GSHHG shorelines that the Copernicus Water Bodies take their sea from, and the Water Bodies (water seen by Sentinel-2 in any month of each quarter, or in half the months from October 2025 to September 2026), averaged over the four quarters — bright over water, matte over land, with partial values where water covers part of a texel or part of the year.",
+  "description": "Water mask built from OpenStreetMap coastlines, the GSHHG shorelines that the Copernicus Water Bodies take their sea from, and the Water Bodies (the share of each quarter's months in which Sentinel-2 saw water, or all of it where it saw water in half the months from October 2025 to September 2026), averaged over the four quarters — bright over water, matte over land, with partial values where water covers part of a texel or part of the year.",
   "type": "cylindrical_specular",
   "source_file": "water-mask.png",
   "source_dimensions": [21600, 10800],

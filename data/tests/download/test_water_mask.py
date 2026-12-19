@@ -183,7 +183,7 @@ class TestCoastlines:
 
 
 class TestWaterBodies:
-    """Inland water is where a month of the quarter saw it."""
+    """Inland water is the share of the quarter's months that saw it."""
 
     def test_only_water_counts(self, tmp_path):
         months = [
@@ -192,8 +192,8 @@ class TestWaterBodies:
             _seen((19, 26), value=SEA),
         ]
         full = _one(tmp_path, [], months={"2026-Q1": months})
-        assert full[18, 26] == 255
-        assert full.sum() == 255
+        assert full[18, 26] == 85
+        assert full.sum() == 85
 
     def test_rows_follow_the_80th_parallel(self, tmp_path):
         """The first and last rows the product covers."""
@@ -201,10 +201,21 @@ class TestWaterBodies:
         assert full[2, 0] == 255 and full[29, 71] == 255
         assert full.sum() == 2 * 255
 
-    def test_any_month_of_the_quarter(self, tmp_path):
-        months = [_seen((10, 3)), _seen((20, 50)), _seen((10, 3), (25, 70))]
-        full = _one(tmp_path, [], months={"2026-Q1": months})
-        assert np.argwhere(full).tolist() == [[10, 3], [20, 50], [25, 70]]
+    def test_share_of_the_months_of_the_quarter(self, tmp_path):
+        """Two quarters of three months: water seen in one month of six is a
+        third water in its quarter, and in three of six all water in both."""
+        masks, _ = _render(
+            tmp_path,
+            [],
+            months={
+                "2026-Q1": [_seen((10, 3), (20, 50)), _seen((10, 3)), None],
+                "2026-Q2": [_seen((10, 3)), None, _seen((25, 70))],
+            },
+        )
+        q1, q2 = masks["2026-Q1"], masks["2026-Q2"]
+        assert (q1[10, 3], q1[20, 50], q1[25, 70]) == (255, 85, 0)
+        assert (q2[10, 3], q2[20, 50], q2[25, 70]) == (255, 0, 85)
+        assert np.count_nonzero(q1) == np.count_nonzero(q2) == 2
 
     def test_each_quarter_has_its_own_months(self, tmp_path):
         masks, _ = _render(
@@ -232,7 +243,7 @@ class TestWaterBodies:
 
 def test_tier_is_the_mean_of_the_quarters_reduced(tmp_path):
     """A 4×4 block under the sea in both quarters, and one under inland water
-    in one quarter of two."""
+    for one month of two in one quarter of two."""
     block = [(row, column) for row in range(8, 12) for column in range(16, 20)]
     masks, tier = _render(
         tmp_path,
@@ -241,7 +252,7 @@ def test_tier_is_the_mean_of_the_quarters_reduced(tmp_path):
     )
     assert tier.shape == (HEIGHT // TIER, WIDTH // TIER)
     assert tier[2, 1] == 255
-    assert tier[2, 4] == 128
+    assert tier[2, 4] == 64
     mean = (masks["2025-Q4"].astype(int) + masks["2026-Q1"]) / 2
     reduced = mean.reshape(HEIGHT // TIER, TIER, WIDTH // TIER, TIER).mean(axis=(1, 3))
     assert np.abs(tier - reduced).max() <= 1

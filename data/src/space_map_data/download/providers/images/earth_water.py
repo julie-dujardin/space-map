@@ -4,8 +4,8 @@ OpenStreetMap coastlines, GSHHG shorelines and the Copernicus Water Bodies.
 The masks are the alpha of the quarterly colour tiles, which the renderer
 reads as specular. The OSM water polygons give the sea and the coastline. The
 Copernicus Land Monitoring Service Water Bodies (global, 100 m, monthly, from
-Sentinel-2) give inland water: a frame's mask has water where any month of
-its quarter saw it, or half of all months did. That product masks out as sea
+Sentinel-2) give inland water: a frame's mask holds the share of its
+quarter's months that saw water, or all of it where half of all months did. That product masks out as sea
 everything outside the GSHHS level-1 land (its ATBD names no version: 2.3.7,
 the last, at full resolution, is the one as fine as its grid). Where OSM's
 coastline closes an estuary or lagoon, that ocean comes from GSHHG itself,

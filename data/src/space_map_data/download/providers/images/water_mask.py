@@ -23,10 +23,10 @@ Four layers stack. Each one only adds water:
   whose land is the Copernicus DEM. A piece is taken or dropped whole: its
   edge is GSHHG's or OSM's line, never ETOPO's 15″ grid, whose cells along
   narrow channels read the banks' canopy.
-* Copernicus Water Bodies (Sentinel-2, monthly): water where any month of the
-  quarter saw it, so one clear look in three months is enough. Lakes,
-  reservoirs, rivers and wetlands as they were that season: a drained
-  reservoir is land, a flooded delta water.
+* Copernicus Water Bodies (Sentinel-2, monthly): the share of the quarter's
+  months that saw water. Lakes, reservoirs, rivers and wetlands as they were
+  that season: a drained reservoir is land, a delta flooded for one month a
+  third water.
 * Water Bodies seen in at least half of all the months: a quarter under
   cloud throughout keeps its lasting water.
 
@@ -717,14 +717,17 @@ def render_water_masks(
             lasting.ravel()[held] = np.packbits(2 * seen >= len(bits))
             summed = np.zeros((bottom - top, width), np.uint16)
             for quarter, writer in writers.items():
-                rows = np.unpackbits(
-                    np.bitwise_or.reduce(
-                        [lasting, *(bits[path] for path in months[quarter])]
-                    ),
-                    axis=1,
-                    count=width,
-                )
+                rows = np.unpackbits(lasting, axis=1, count=width)
                 rows *= 255
+                own = [bits[path] for path in months[quarter]]
+                held = np.flatnonzero(np.bitwise_or.reduce(own))
+                seen = np.zeros(len(held) * 8, np.uint16)
+                for packed in own:
+                    seen += np.unpackbits(packed.ravel()[held])
+                texels = (held[:, None] * 8 + np.arange(8)).ravel()
+                share = (seen * 255 + len(own) // 2) // len(own)
+                flat = rows.reshape(-1)
+                flat[texels] = np.maximum(flat[texels], share)
                 np.maximum(rows, shared, out=rows)
                 summed += rows
                 writer.put(rows)
