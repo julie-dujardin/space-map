@@ -28,6 +28,25 @@ def test_coarse_uniform_water_requires_every_native_pixel(tmp_path, monkeypatch)
     np.testing.assert_array_equal(uniform, [[True, False], [False, False]])
 
 
+def test_pits_in_a_bank_rise_to_the_visible_depth(monkeypatch):
+    monkeypatch.setattr(earth_ocean, "_COARSE_STEP", 2)
+    values = np.full((10, 10), -5, dtype=np.float32)
+    # A pit in the bank, a channel to a deep coarse cell (centred on 7, 7),
+    # and a pit crossing the tile's edge.
+    values[2:4, 1:3] = -300
+    values[6:8, 4:8] = -200
+    values[0, 6] = -90
+    deep = np.zeros((5, 5), dtype=bool)
+    deep[3, 3] = True
+
+    filled = earth_ocean._fill_pits(values.copy(), deep)
+
+    assert (filled[2:4, 1:3] == -40).all()
+    np.testing.assert_array_equal(filled[6:8, 4:8], -200)
+    assert filled[0, 6] == -90
+    assert (filled[values == -5] == -5).all()
+
+
 def test_connected_ocean_crosses_the_antimeridian_without_filling_inland():
     deep = np.zeros((18, 36), dtype=bool)
     deep[9, :4] = True

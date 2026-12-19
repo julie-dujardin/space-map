@@ -3,6 +3,7 @@
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,6 @@ from space_map_data.download.providers.images.earth_etopo import (
     tile_names,
 )
 
-from .earth_rasters import raster_pixels
 from .image_io import ChunkedTiff
 
 log = logging.getLogger(__name__)
@@ -30,6 +30,8 @@ _CONNECT_DEPTH_M = 0
 _DROP_DEPTH_M = 60
 # Clear water can show the seafloor down to here.
 _VISIBLE_DEPTH_M = 40
+# ETOPO tiles in use per process, each 52 MB.
+_TILE_CACHE = 8
 
 
 def _connected_ocean(deep: np.ndarray) -> np.ndarray:
@@ -46,6 +48,26 @@ def _connected_ocean(deep: np.ndarray) -> np.ndarray:
             return ocean
         seed = ocean
         seed[:, [0, -1]] |= across & deep[:, [0, -1]]
+
+
+def _fill_pits(values: np.ndarray, deep: np.ndarray) -> np.ndarray:
+    """``values``, an ETOPO tile, with water too deep to show the seafloor
+    raised to _VISIBLE_DEPTH_M unless it joins, through such water, a ``deep``
+    coarse cell or the tile's edge. ETOPO has pits of hundreds of metres in
+    banks a few metres deep, such as the Great Bahama Bank's, that would
+    otherwise show as the painted ocean. Pits crossing a tile's edge stay."""
+    hidden = (values < -_VISIBLE_DEPTH_M) & (values >= _ELEVATION_MIN)
+    labels, count = ndimage.label(hidden, structure=np.ones((3, 3), dtype=bool))
+    joined = np.zeros(count + 1, dtype=bool)
+    centres = labels[
+        _COARSE_STEP // 2 :: _COARSE_STEP, _COARSE_STEP // 2 :: _COARSE_STEP
+    ]
+    for part in (centres[deep], labels[0], labels[-1], labels[:, 0], labels[:, -1]):
+        joined[part] = True
+    joined[0] = True
+    pits = ~joined[labels]
+    values[pits] = -_VISIBLE_DEPTH_M
+    return values
 
 
 def _coarse_masks(path: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -69,6 +91,7 @@ class Bathymetry:
             for index, name in enumerate(tile_names())
         }
         ocean, self.deep = self._baseline(cache)
+        self._tile = lru_cache(maxsize=_TILE_CACHE)(self._load_tile)
         # A cell whose centre sample lies on land can still hold sea. One cell
         # of reach covers it, and sampling bilinearly fades the rule out
         # inland without cell-shaped steps.
@@ -116,6 +139,16 @@ class Bathymetry:
         partial.replace(cache)
         return masks
 
+    def _load_tile(self, key: tuple[int, int]) -> np.ndarray:
+        x, y = key
+        return _fill_pits(
+            tifffile.imread(self.depth[key], maxworkers=1),
+            self.deep[
+                y * _COARSE_TILE : (y + 1) * _COARSE_TILE,
+                x * _COARSE_TILE : (x + 1) * _COARSE_TILE,
+            ],
+        )
+
     def _centres(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         width, height = _TILE_COLUMNS * TILE_PIXELS, _TILE_ROWS * TILE_PIXELS
         x = x % width
@@ -124,10 +157,9 @@ class Bathymetry:
         out = np.empty(x.shape, dtype=np.float32)
         for bucket in np.unique(buckets):
             where = buckets == bucket
-            path = self.depth[
+            values = self._tile(
                 (int(bucket % _TILE_COLUMNS), int(bucket // _TILE_COLUMNS))
-            ]
-            values = raster_pixels(path)
+            )
             out[where] = values[y[where] % TILE_PIXELS, x[where] % TILE_PIXELS]
         out[out < _ELEVATION_MIN] = np.nan
         return out
