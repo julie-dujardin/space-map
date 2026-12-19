@@ -85,15 +85,15 @@ Monthly (`type: cylindrical_monthly`):
 - `alternates` — in `systems/{bary}.json` and the object bundle, beside `texture`: the maps ranked below the best one, best first. Each carries its own `id` and `tiers` because it is a separate bundle at `textures/<body>_alt-<variant>/`, plus the same credit fields. A viewer that may not serve the best map walks this list instead of drawing an untextured sphere, and credits whichever one it drew. Absent for the bodies with only one map, which is most of them.
 - `frames` — only on `cylindrical_monthly`; the number of frames, a divisor of 12 (4 for Earth). Mirrored into the `systems/{bary}.json` texture block.
 
-Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary.
+Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary. No tier is wider than 8192 px. The [tiles](tiles.md) hold the rest of the detail, and their block is in `tiles`.
 
 ```json
 {
   "id": "naif-399_clouds",
-  "source": "https://clouds.matteason.co.uk/images/8192x4096/clouds-alpha.png",
-  "organisation": "EUMETSAT",
-  "attribution": "Contains modified EUMETSAT data",
-  "description": "Near-real-time cloud-cover overlay (3-hour cadence).",
+  "source": "https://view.eumetsat.int/",
+  "organisation": "EUMETSAT, NOAA",
+  "attribution": "Contains modified EUMETSAT data. Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0",
+  "description": "Near-real-time cloud-cover overlay (3-hour cadence), from geostationary infrared and, over the poles, VIIRS passes.",
   "type": "clouds_overlay",
   "tiers": ["low", "medium"],
   "frames": ["2026050100", "2026050103", "2026050106", "..."],

@@ -2,7 +2,7 @@
 
 A tile pyramid holds one surface layer of a body at the full detail of its source. The renderer fetches only the tiles that its camera needs.
 
-Each surface layer of each body has a pyramid: the colour map (one pyramid for each frame of a map with frames), the height map, the night-lights map and the specular mask. Cloud overlays do not have one. The star map has one too, on the same grid: see *Star map*. A specular mask can instead be the alpha of the colour tiles of its body: see *Alpha*.
+Each surface layer of each body has a pyramid: the colour map (one pyramid for each frame of a map with frames), the height map, the night-lights map and the specular mask. Earth's cloud overlay has one pyramid for each snapshot: see *Clouds*. The star map has one too, on the same grid: see *Star map*. A specular mask can instead be the alpha of the colour tiles of its body: see *Alpha*.
 
 Ingest builds the pyramids (`space-map-ingest --targets tiles`). They are not part of the export directory: a pyramid is thousands of files, and the host of the export has a file limit. They are written to `space-map-tiles/`, which has the same `v1/` layout as the export. The tile host (`infrastructure/tiles/`) serves that directory as it is, so a pyramid is public when its build ends.
 
@@ -70,6 +70,14 @@ v = (1 − r·sin α) / 2      south cap
 A cap shows the sky around its pole as seen from inside the sphere. Right ascension increases clockwise on the north cap and counter-clockwise on the south cap.
 
 The tiles hold linear light, not a picture for display: see *Tile content*. The source states the light of the sky from 0 to 1. It shows a bright star as a larger disc, not as a brighter pixel: the middle of the disc is 1 for each of them. The brightness of a star is thus the sum of its light, which the levels keep. The star map has no patches.
+
+## Clouds
+
+Each snapshot of Earth's clouds has its own pyramid, in `tiles/naif-399_clouds/{YYYYMMDDHH}/`, with the name of the frame of the [tiers](textures.md). `max_level` is 3, the full detail of the infrared picture. The polar passes are sharper, so each cap has a level 4 too. It is a patch on the cap with `map_levels` 0, and has the tiles 1 to 6 on both axes, which is the ground past 60° of latitude. See *Patches*.
+
+A tile is grey, lossy WebP. Its value is the opacity of the cloud, from 0 to 255. The tiers have the opacity in their alpha instead.
+
+The `tiles` block is in the `clouds` block of the body. Its `since` is the first snapshot with a pyramid: each snapshot from there on has one, and a renderer draws an older snapshot from the tiers alone. All snapshots and both patches have the same `version`. It changes with the recipe of the mask or of the tiles.
 
 ## Patches
 

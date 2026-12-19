@@ -136,6 +136,29 @@ class TestCloudsBlock:
         assert block["attribution"] == "Contains modified EUMETSAT data"
         assert block["description"] == "3-hour cadence overlay."
 
+    def test_carries_the_tiles_and_their_first_snapshot(self):
+        credit = {"source": "https://example.com", "organisation": "EUMETSAT"}
+        block = clouds_block(
+            {
+                "id": "naif-399_clouds",
+                **credit,
+                "type": "clouds_overlay",
+                "tiers": ["low"],
+                "frames": ["2026050100"],
+                "tiles": {
+                    "id": "naif-399_clouds",
+                    **credit,
+                    "tile_size": 1024,
+                    "max_level": 3,
+                    "version": "v",
+                    "since": "2026050100",
+                    "digests": {},
+                },
+            }
+        )
+        assert block["tiles"]["since"] == "2026050100"
+        assert "digests" not in block["tiles"]
+
     def test_carries_coverage_runs_when_present(self):
         block = clouds_block(
             {

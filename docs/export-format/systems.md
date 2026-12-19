@@ -58,10 +58,19 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
       "id": "naif-399_clouds",
       "tiers": ["low", "medium"],
       "frames": ["2026050100", "2026050103", "..."],
-      "source": "https://clouds.matteason.co.uk/images/8192x4096/clouds-alpha.png",
-      "organisation": "EUMETSAT",
+      "source": "https://view.eumetsat.int/",
+      "organisation": "EUMETSAT, NOAA",
       "type": "clouds_overlay",
-      "attribution": "Contains modified EUMETSAT data"
+      "attribution": "Contains modified EUMETSAT data. Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0",
+      "tiles": {
+        "id": "naif-399_clouds",
+        "tile_size": 1024,
+        "max_level": 3,
+        "version": "d1cbffbc4b",
+        "since": "2026050100",
+        "patches": [{ "id": "north", "cap": "north", "max_level": 4, "…": "…" }, "…"],
+        "…": "…"
+      }
     },
     "specular": {
       "id": "naif-399_specular",

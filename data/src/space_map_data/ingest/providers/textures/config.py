@@ -20,6 +20,10 @@ SOURCE_METADATA_PARSED_DIR = DERIVED_TEXTURES_DIR / "source-metadata" / "parsed"
 # next to a `metadata.json` describing the source.
 CLOUDS_DIR = SOURCES_TEXTURES_DIR / "clouds"
 EARTH_CLOUDS_DIR = CLOUDS_DIR / "earth"
+# Polar caps of Earth's cloud masks, as `<north|south>/YYYYMMDDHH.png`.
+EARTH_CLOUD_CAPS_DIR = SOURCES_TEXTURES_DIR / "clouds-caps"
+# Widest tier of a cloud snapshot. Tiles hold the rest of its detail.
+CLOUDS_TIER_WIDTH = 8192
 # Upstream publishes on a 3 h UTC grid. Consecutive slots are one step apart;
 # a larger step is a real hole in coverage, which the export reports so the
 # renderer doesn't hold one picture across it.

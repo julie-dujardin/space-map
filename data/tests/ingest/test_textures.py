@@ -666,6 +666,23 @@ class TestProcessClouds:
         assert (out_dir / "low_2026050500.webp").exists()
         assert (out_dir / "low_2026050518.webp").exists()
 
+    def test_encodes_a_changed_snapshot_again(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), fill=40)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 3), fill=60)
+        proc._process_clouds()
+        out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
+        before = {p.name: p.read_bytes() for p in out_dir.glob("low_*.webp")}
+
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), mode="LA", fill=200)
+        proc._process_clouds()
+
+        after = {p.name: p.read_bytes() for p in out_dir.glob("low_*.webp")}
+        assert before.keys() == after.keys()
+        changed = [name for name in before if before[name] != after[name]]
+        assert changed == ["low_2026050500.webp"]
+
     def test_purges_outputs_for_vanished_snapshots(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)
         self._seed_metadata(src_dir)

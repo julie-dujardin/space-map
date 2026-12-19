@@ -324,7 +324,8 @@ def world_maps(
             )
         elif layer == "clouds":
             tiers = cloud_tier_rows(out_dir / "textures" / found["id"], found)
-            rows.append(map_row(kind, found, tiers, radius_km))
+            # Each snapshot is a pyramid of its own, with no figures of a map's.
+            rows.append(map_row(kind, {**found, "tiles": None}, tiers, radius_km))
         else:
             rows.append(map_row(kind, found, tier_rows(found), radius_km))
     return rows

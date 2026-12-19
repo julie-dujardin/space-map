@@ -224,6 +224,8 @@ def tiles_block(meta: dict) -> dict:
     leaves out, which ``presence.bin`` beside ``{z}`` lists.
     ``light_gamma`` is set on the star map's pyramid, whose tiles hold linear
     light: ``light = (byte / 255) ** light_gamma``.
+    ``since`` is set on the cloud tiles, which have a pyramid per snapshot, in
+    ``{YYYYMMDDHH}/``: the first snapshot that has one.
     """
     block: dict = {
         "id": meta["id"],
@@ -241,6 +243,7 @@ def tiles_block(meta: dict) -> dict:
         "alpha",
         "ocean",
         "light_gamma",
+        "since",
         "license",
         "distribution",
         "attribution",
@@ -391,6 +394,8 @@ def clouds_block(meta: dict) -> dict:
         block["artist_impression"] = True
     if meta.get("description") is not None:
         block["description"] = meta["description"]
+    if meta.get("tiles") is not None:
+        block["tiles"] = tiles_block(meta["tiles"])
     return block
 
 

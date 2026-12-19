@@ -21,6 +21,7 @@ from space_map_data.export.about_data import (
     shape_row,
     tier_rows,
     tree_bytes,
+    world_maps,
 )
 from space_map_data.export.names import ObjectNames
 from space_map_data.models.object import ObjectType
@@ -299,6 +300,14 @@ class TestMapRow:
     def test_cloud_overlay_counts_its_snapshots(self):
         meta = _meta("naif-399_clouds", frames=["2026031112", "2026031115"])
         assert map_row("clouds", meta, [], None)["frames"] == 2
+
+    def test_cloud_overlay_leaves_its_pyramids_out(self, tmp_path):
+        # The descriptor of the snapshots has no levels to add up.
+        meta = _meta("naif-399_clouds", frames=["2026121203"], tiles={"max_level": 3})
+        meta["tiers"] = []
+        layers = layers_of(clouds={"naif-399": meta})
+        (row,) = world_maps("naif-399", None, tmp_path, layers)
+        assert "tiles" not in row
 
     def test_single_frame_states_none(self):
         meta = _meta("naif-299_clouds", frames=["static"])
