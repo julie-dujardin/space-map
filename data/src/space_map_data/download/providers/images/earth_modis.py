@@ -51,6 +51,17 @@ from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
 logger = logging.getLogger(__name__)
 
+
+class _FillTag(logging.Filter):
+    """Drops tifffile's warning on every MCD43A4 band: its GDAL_NODATA,
+    32767, does not fit int16. FILL stands for it."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "GDAL_NODATA" not in record.getMessage()
+
+
+logging.getLogger("tifffile").addFilter(_FillTag())
+
 STAC_SEARCH = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
 SAS_TOKEN = (
     "https://planetarycomputer.microsoft.com/api/sas/v1/token/modiseuwest/"
@@ -84,6 +95,8 @@ STEP_M = 500.0
 GRID = (-700_000.0, -400_000.0, 650_000.0, -900_000.0)  # west, north, east, south
 ATTEMPTS = 4
 RETRY_PAUSE_SECONDS = 30.0
+# One connection; Azure would serve tens of MB/s.
+BYTES_PER_SECOND = 4_000_000
 CREDIT = "Schaaf and Wang 2021, MODIS MCD43A4 v061, NASA EOSDIS LP DAAC"
 
 
@@ -227,7 +240,9 @@ class EarthModisDownloader(Downloader):
 
     def _band(self, item: dict, asset: str, token: str) -> np.ndarray:
         href = item["assets"][asset]["href"]
+        start = time.monotonic()
         body = self._request("GET", f"{href}?{token}").content
+        time.sleep(max(0.0, len(body) / BYTES_PER_SECOND - time.monotonic() + start))
         with tifffile.TiffFile(io.BytesIO(body)) as tif:
             return tif.pages.first.asarray()
 
