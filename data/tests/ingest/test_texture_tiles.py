@@ -1273,6 +1273,7 @@ class TestProcessTiles:
         raw = tmp_path / "raw"
         raw.mkdir(exist_ok=True)
         monkeypatch.setattr(config, "TILES_PROCESSED_DIR", tmp_path / "tiles")
+        monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path / "textures")
         monkeypatch.setattr(config, "TILES_METADATA_DIR", tmp_path / "meta")
         proc = TextureProcessor.__new__(TextureProcessor)
         for entry in entries:

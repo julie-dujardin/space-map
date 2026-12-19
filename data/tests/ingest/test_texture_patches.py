@@ -1157,6 +1157,7 @@ class TestProcessPatches:
         raw.mkdir(exist_ok=True)
         Image.new("RGB", (16 * TILE, 8 * TILE), color=COLOUR).save(raw / "mars.png")
         monkeypatch.setattr(config, "TILES_PROCESSED_DIR", tmp_path / "tiles")
+        monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path / "textures")
         monkeypatch.setattr(config, "TILES_METADATA_DIR", tmp_path / "meta")
         proc = TextureProcessor.__new__(TextureProcessor)
         proc._raw_meta = [
@@ -1423,6 +1424,7 @@ class TestProcessHeightPatches:
         metres[0, 0] = 0
         tifffile.imwrite(raw / "dem.tif", metres)
         monkeypatch.setattr(config, "TILES_PROCESSED_DIR", tmp_path / "tiles")
+        monkeypatch.setattr(config, "PROCESSED_DIR", tmp_path / "textures")
         monkeypatch.setattr(config, "TILES_METADATA_DIR", tmp_path / "meta")
         proc = TextureProcessor.__new__(TextureProcessor)
         proc._raw_meta = [
