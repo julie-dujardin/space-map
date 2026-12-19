@@ -110,7 +110,7 @@ JOBS: list[Job] = [
     ),
     Job(
         name="earth_clouds",
-        sources=(PROVIDERS.EARTH_CLOUDS,),
+        sources=(PROVIDERS.EARTH_POLAR_CLOUDS, PROVIDERS.EARTH_CLOUDS),
         schedule=Every(timedelta(hours=3)),
     ),
     # Object catalogues. Freshness windows run from a day (GCAT, SBDB) to a

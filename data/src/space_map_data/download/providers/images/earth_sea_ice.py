@@ -31,6 +31,7 @@ import logging
 import os
 import time
 from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
 
@@ -85,6 +86,44 @@ def file_url(grid: str, region: str, day: date) -> str:
     )
 
 
+def write_whole(path: Path, body: bytes) -> None:
+    partial = path.with_name(f".{path.name}")
+    with partial.open("wb") as fh:
+        fh.write(body)
+        # Unwritten NFS pages count against a capped run's memory.
+        fh.flush()
+        os.fsync(fh.fileno())
+    partial.replace(path)
+
+
+def fetch_tiff(client: httpx.Client, url: str) -> bytes | None:
+    """The body, or None where the day has no file."""
+    reason, wait = "", RETRY_PAUSE_SECONDS
+    for attempt in range(1, ATTEMPTS + 1):
+        if attempt > 1:
+            time.sleep(wait)
+        wait = RETRY_PAUSE_SECONDS
+        try:
+            resp = client.get(url, timeout=120.0)
+        except httpx.TransportError as exc:
+            reason = type(exc).__name__
+        else:
+            if resp.status_code == 404:
+                return None
+            if (pause := transient_wait(resp, wait)) is not None:
+                reason, wait = f"HTTP {resp.status_code}", pause
+            else:
+                resp.raise_for_status()
+                # TIFF byte-order mark. A busy server sends an HTML page.
+                if resp.content[:2] in (b"II", b"MM"):
+                    return resp.content
+                if not resp.content.lstrip().startswith(b"<"):
+                    raise DownloadError(f"{url} is not a TIFF")
+                reason = "busy"
+        logger.warning("%s: %s", url, reason)
+    raise DownloadError(f"{url} did not answer: {reason}")
+
+
 class EarthSeaIceDownloader(Downloader):
     """Fetch the ASI concentration GeoTIFF of every third day, per hemisphere."""
 
@@ -94,33 +133,6 @@ class EarthSeaIceDownloader(Downloader):
         self.client = client
         self.out_dir = SOURCES_TEXTURES_DIR / "surfaces" / "sea-ice"
         self.out_dir.mkdir(parents=True, exist_ok=True)
-
-    def _get(self, url: str) -> bytes | None:
-        """The body, or None where the day has no file."""
-        reason, wait = "", RETRY_PAUSE_SECONDS
-        for attempt in range(1, ATTEMPTS + 1):
-            if attempt > 1:
-                time.sleep(wait)
-            wait = RETRY_PAUSE_SECONDS
-            try:
-                resp = self.client.get(url, timeout=120.0)
-            except httpx.TransportError as exc:
-                reason = type(exc).__name__
-            else:
-                if resp.status_code == 404:
-                    return None
-                if (pause := transient_wait(resp, wait)) is not None:
-                    reason, wait = f"HTTP {resp.status_code}", pause
-                else:
-                    resp.raise_for_status()
-                    # TIFF byte-order mark. A busy server sends an HTML page.
-                    if resp.content[:2] in (b"II", b"MM"):
-                        return resp.content
-                    if not resp.content.lstrip().startswith(b"<"):
-                        raise DownloadError(f"{url} is not a TIFF")
-                    reason = "busy"
-            logger.warning("%s: %s", url, reason)
-        raise DownloadError(f"{url} did not answer: {reason}")
 
     def download(
         self,
@@ -142,17 +154,11 @@ class EarthSeaIceDownloader(Downloader):
                     present += 1
                     have[hemisphere].add(day)
                     continue
-                body = self._get(file_url(grid, region, day))
+                body = fetch_tiff(self.client, file_url(grid, region, day))
                 if body is None:
                     missing.append(f"{hemisphere}/{day}")
                     continue
-                partial = path.with_name(f".{path.name}")
-                with partial.open("wb") as fh:
-                    fh.write(body)
-                    # Unwritten NFS pages count against a capped run's memory.
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                partial.replace(path)
+                write_whole(path, body)
                 written += 1
                 have[hemisphere].add(day)
             if len(have[hemisphere]) * 2 < len(wanted):

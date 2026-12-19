@@ -267,9 +267,14 @@ SOURCE_CATALOG: dict[str, SourceInfo] = {
         "https://photojournal.jpl.nasa.gov/",
         "imagery",
     ),
+    PROVIDERS.EARTH_POLAR_CLOUDS: SourceInfo(
+        "Polar cloud passes (NOAA VIIRS)",
+        "https://registry.opendata.aws/noaa-jpss/",
+        "imagery",
+    ),
     PROVIDERS.EARTH_CLOUDS: SourceInfo(
-        "Global cloud cover (EUMETSAT, via Matt Eason)",
-        "https://clouds.matteason.co.uk/",
+        "Geostationary infrared mosaic (EUMETSAT)",
+        "https://view.eumetsat.int/",
         "imagery",
     ),
     PROVIDERS.EARTH_WATER: SourceInfo(

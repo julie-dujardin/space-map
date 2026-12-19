@@ -29,6 +29,7 @@ class PROVIDERS(StrEnum):
     WIKIDATA = "wikidata"
     WIKIPEDIA = "wikipedia"
     COMMONS = "commons"
+    EARTH_POLAR_CLOUDS = "earth_polar_clouds"
     EARTH_CLOUDS = "earth_clouds"
     EARTH_WATER = "earth_water"
     EARTH_SENTINEL2 = "earth_sentinel2"
