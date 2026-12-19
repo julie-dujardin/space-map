@@ -1110,6 +1110,7 @@ def test_bulk_providers_run_only_when_named():
         "earth_glo90",
         "earth_lima",
         "earth_moa",
+        "earth_modis",
         "earth_sea_ice",
         "gaia_source",
         "gaia_dr3_neighbourhood",

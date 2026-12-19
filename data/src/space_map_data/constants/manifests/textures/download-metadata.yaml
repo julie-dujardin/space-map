@@ -117,7 +117,7 @@ bodies:
   source: https://dataspace.copernicus.eu/
   organisation: Copernicus Sentinel-2
   license: Copernicus Sentinel data legal notice, free and open
-  attribution: "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 quarterly mosaics); NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and Heygster 2008); © OpenStreetMap contributors (ODbL) and JRC Global Surface Water."
+  attribution: "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 quarterly mosaics); NASA MODIS MCD43A4 (Schaaf and Wang 2021) north of 82.8°N; NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and Heygster 2008); © OpenStreetMap contributors (ODbL) and JRC Global Surface Water."
   file: "earth-quarterly/{frame:02d}.tif"
   type: cylindrical_monthly
   frames: 4

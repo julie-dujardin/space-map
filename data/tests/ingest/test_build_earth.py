@@ -99,6 +99,7 @@ def test_the_water_mask_waits_for_every_quarter(tmp_path, monkeypatch):
         "etopo-2022",
         "lima-ring",
         "moa-pole",
+        "modis-arctic",
         "sea-ice",
     ):
         folder = tmp_path / "surfaces" / source

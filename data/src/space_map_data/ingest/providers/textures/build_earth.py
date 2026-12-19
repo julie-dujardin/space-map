@@ -22,7 +22,14 @@ from space_map_data.utils.paths import CACHE_DIR, SOURCES_TEXTURES_DIR
 
 from . import config, earth_tiers, tiles
 from .earth_ocean import Bathymetry, LandMask
-from .earth_quarterly import OCEAN, QUARTERS, AntarcticFill, IceField, QuarterlyEarth
+from .earth_quarterly import (
+    OCEAN,
+    QUARTERS,
+    AntarcticFill,
+    ArcticFill,
+    IceField,
+    QuarterlyEarth,
+)
 from .earth_rasters import SentinelIndex, indexed_rasters
 
 log = logging.getLogger(__name__)
@@ -49,6 +56,7 @@ def prerequisites() -> tuple[dict, list[str]]:
             "etopo-2022",
             "lima-ring",
             "moa-pole",
+            "modis-arctic",
             "sea-ice",
         )
     }
@@ -175,11 +183,13 @@ def _build_frame(
     quarter = QUARTERS[index]
     land = LandMask(_water_mask(quarter))
     alpha = _water_alpha(land)
+    order = [(index + offset) % 4 for offset in (0, -1, 1, 2)]
     source = QuarterlyEarth(
-        tuple(indexes[(index + offset) % 4] for offset in (0, -1, 1, 2)),
+        tuple(indexes[i] for i in order),
         Bathymetry(surfaces / "etopo-2022", cache / "etopo-ocean-masks.npy"),
         land,
         AntarcticFill(surfaces),
+        ArcticFill(surfaces / "modis-arctic", [QUARTERS[i] for i in order]),
         (
             IceField.from_quarter(surfaces / "sea-ice" / "north", quarter),
             IceField.from_quarter(surfaces / "sea-ice" / "south", quarter),
@@ -305,8 +315,9 @@ def _finish(
         "organisation": "Copernicus Sentinel-2",
         "attribution": (
             "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 "
-            "quarterly mosaics); NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic "
-            "of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and "
+            "quarterly mosaics); NASA MODIS MCD43A4 (Schaaf and Wang 2021) north "
+            "of 82.8°N; NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic of "
+            "Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and "
             "Heygster 2008); © OpenStreetMap contributors (ODbL); contains "
             "modified Copernicus Land Monitoring Service information 2025–2026 "
             "(Water Bodies); GSHHG shorelines (Wessel and Smith 1996)."

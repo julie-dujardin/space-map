@@ -1,7 +1,7 @@
 """Sentinel-2 quarterly albedo with shallow water and polar fills."""
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from scipy import ndimage
 from . import tiles
 from .earth_ocean import Bathymetry, LandMask
 from .earth_rasters import (
+    REFLECTANCE_SRGB,
     Raster,
     SentinelIndex,
     projection,
@@ -106,6 +107,10 @@ _MOA_SCALE = 1.236 * _LIMA_SCALE
 # Sentinel-2 hands over to LIMA, and LIMA to MOA, across these bands.
 _S2_BLEND = (-80.0, -79.5)
 _POLE_BLEND = (-82.75, -82.25)
+# Sentinel-2 reaches 82.8°N. MODIS takes the land beyond, across Sentinel-2's
+# coverage fade (_S2_FEATHER_M).
+_ARCTIC_SOUTH = 80.0
+_NODATA = -32768
 
 
 class AntarcticFill:
@@ -174,6 +179,77 @@ def _polar_samples(
         rgb[destination] = grey[:, None] * _SNOW_TINT
         alpha[destination] = pixels[valid, -1]
     return rgb, alpha
+
+
+class ArcticFill:
+    """MODIS colour of the land beyond Sentinel-2's northern reach, one
+    composite per quarter in the order the frame reads Sentinel-2's."""
+
+    def __init__(self, folder: Path, quarters: Sequence[str]) -> None:
+        self.rasters = [Raster.open(folder / f"{quarter}.tif") for quarter in quarters]
+
+    def fill(
+        self, lon: np.ndarray, lat: np.ndarray, rgba: np.ndarray, weight: np.ndarray
+    ) -> None:
+        """Mix MODIS into ``rgba`` at ``weight`` where it has data, from the
+        first quarter that has it at each point."""
+        wanted = np.flatnonzero((weight > 0) & (lat >= _ARCTIC_SOUTH))
+        if not wanted.size or not self.rasters:
+            return
+        x, y = projection(4326, self.rasters[0].epsg).transform(
+            lon[wanted], lat[wanted]
+        )
+        colour = np.zeros((wanted.size, 3), dtype=np.float32)
+        have = np.zeros(wanted.size, dtype=bool)
+        for raster in self.rasters:
+            todo = np.flatnonzero(~have)
+            if not todo.size:
+                break
+            found, values = _bilinear(raster, x[todo], y[todo])
+            colour[todo[found]] = values
+            have[todo[found]] = True
+        if not have.any():
+            return
+        at = wanted[have]
+        share = weight[at, None]
+        own = rgba[at].astype(np.float32)
+        seen = own[:, 3:] / 255 * (1 - share)
+        alpha = seen + share
+        mixed = (
+            own[:, :3] * seen + REFLECTANCE_SRGB[colour[have].astype(np.int32)] * share
+        ) / alpha
+        rgba[at, :3] = np.rint(mixed).clip(0, 255).astype(np.uint8)
+        rgba[at, 3] = np.rint(alpha[:, 0] * 255).astype(np.uint8)
+
+
+def _bilinear(
+    raster: Raster, x: np.ndarray, y: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Which points ``raster`` has data around, and its bands there, from the
+    four cells around each, weighted among those that have data."""
+    pixels = raster_pixels(raster.path)
+    fx = (x - raster.west) / raster.dx - 0.5
+    fy = (raster.north - y) / raster.dy - 0.5
+    c, r = np.floor(fx).astype(np.int32), np.floor(fy).astype(np.int32)
+    a, b = fx - c, fy - r
+    total = np.zeros(x.size, dtype=np.float32)
+    values = np.zeros((x.size, pixels.shape[-1]), dtype=np.float32)
+    for dr, dc, w in (
+        (0, 0, (1 - a) * (1 - b)),
+        (0, 1, a * (1 - b)),
+        (1, 0, (1 - a) * b),
+        (1, 1, a * b),
+    ):
+        rows, cols = r + dr, c + dc
+        inside = (
+            (rows >= 0) & (rows < raster.height) & (cols >= 0) & (cols < raster.width)
+        )
+        cell = pixels[rows.clip(0, raster.height - 1), cols.clip(0, raster.width - 1)]
+        use = inside & (cell != _NODATA).all(axis=1)
+        total += w * use
+        values += (w * use)[:, None] * cell
+    found = total > 0
+    return found, (values[found] / total[found, None]).clip(0, 10000)
 
 
 def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -380,6 +456,7 @@ class QuarterlyEarth:
     bathymetry: Bathymetry
     land: LandMask
     antarctica: AntarcticFill
+    arctic: ArcticFill
     ice: tuple[IceField, IceField]
     placement = tiles.Placement(lat_top=90, lat_bottom=-90)
     width = 1000000
@@ -462,7 +539,9 @@ class QuarterlyEarth:
             )
             shape = shape[0] - 2 * _MARGIN, shape[1] - 2 * _MARGIN
         lit, least = light or (np.zeros(lon.shape, dtype=np.float32),) * 2
-        # Over land Sentinel-2 never fades.
+        # Over land Sentinel-2 does not fade out: past its reach, MODIS takes
+        # over across the same fade.
+        beyond = (1 - feather) * coast
         feather = 1 - (1 - feather) * (1 - coast)
         icy = ice > 0
         if icy.any():
@@ -479,6 +558,7 @@ class QuarterlyEarth:
         ) * (1 - _smoothstep(seen, _ICE_SEEN))
         keep = np.maximum(np.maximum(coast, bright), 1 - reach * (1 - shallow * lit))
         self.antarctica.fill(lon, lat, rgba)
+        self.arctic.fill(lon, lat, rgba, beyond)
         pack = _smoothstep(ice, _PACK) * (1 - lone) * (1 - coast)
         base = rgba[:, 3] / 255.0 * keep * feather * (1 - pack)
         colour_weight = (1 - ice) * base

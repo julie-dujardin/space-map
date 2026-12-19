@@ -213,7 +213,7 @@ class SentinelIndex:
                 pixels = _sentinel_samples(raster.path, rows[inside], cols[inside])
                 valid = (pixels != -32768).all(axis=1)
                 destination = indices[inside][valid]
-                rgba[destination, :3] = _REFLECTANCE_SRGB[pixels[valid].clip(0, 10000)]
+                rgba[destination, :3] = REFLECTANCE_SRGB[pixels[valid].clip(0, 10000)]
                 rgba[destination, 3] = 255
                 if rgba[indices, 3].all():
                     break
@@ -227,4 +227,4 @@ def _srgb() -> np.ndarray:
     return np.rint(srgb * 255).astype(np.uint8)
 
 
-_REFLECTANCE_SRGB = _srgb()
+REFLECTANCE_SRGB = _srgb()

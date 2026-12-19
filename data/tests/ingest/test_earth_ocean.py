@@ -132,6 +132,7 @@ def _earth(sentinel=(), bathymetry=None, ice=None, land=None):
         bathymetry=cast(Any, bathymetry),
         land=cast(Any, land or _Water()),
         antarctica=cast(Any, _Nothing()),
+        arctic=cast(Any, _Nothing()),
         ice=cast(Any, ice or (_NoIce(), _NoIce())),
     )
 
@@ -579,3 +580,81 @@ def test_antarctic_fill_hands_sentinel_to_lima_to_moa_smoothly(monkeypatch):
 
     np.testing.assert_array_equal(rgba[:, 0], [250, 250, 245, 240, 240, 240, 220, 200])
     assert (rgba[:, 3] == 255).all()
+
+
+def _modis(path, pixels):
+    """An int16 RGB EPSG:3413 composite of 500 m cells with its upper-left
+    corner at (0, -800 km), about 82.8°N on 45°W."""
+    keys = (1, 1, 0, 2) + (1024, 0, 1, 1) + (3072, 0, 1, 3413)
+    tifffile.imwrite(
+        path,
+        np.asarray(pixels, dtype=np.int16),
+        photometric="minisblack",
+        planarconfig="separate",
+        extratags=[
+            (33550, "d", 3, (500.0, 500.0, 0.0), True),
+            (33922, "d", 6, (0.0, 0.0, 0.0, 0.0, -800000.0, 0.0), True),
+            (34735, "H", len(keys), keys, True),
+        ],
+    )
+
+
+def test_arctic_fill_takes_the_land_beyond_sentinel_from_the_first_quarter_with_data(
+    tmp_path,
+):
+    from pyproj import Transformer
+
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    # The frame's own quarter has no data; the next one is 20 % grey.
+    _modis(tmp_path / "2026-Q3.tif", np.full((3, 4, 4), -32768))
+    _modis(tmp_path / "2026-Q2.tif", np.full((3, 4, 4), 2000))
+    fill = earth_quarterly.ArcticFill(tmp_path, ["2026-Q3", "2026-Q2"])
+    lon, lat = Transformer.from_crs(3413, 4326, always_xy=True).transform(
+        np.full(4, 1000.0), np.full(4, -801000.0)
+    )
+    rgba = np.zeros((4, 4), dtype=np.uint8)
+    rgba[:2] = (200, 100, 50, 255)
+    fill.fill(lon, lat, rgba, np.array([0.0, 0.5, 1.0, 0.0]))
+
+    grey = earth_quarterly.REFLECTANCE_SRGB[2000]
+    np.testing.assert_array_equal(rgba[0], [200, 100, 50, 255])
+    np.testing.assert_allclose(
+        rgba[1, :3], np.rint(([200, 100, 50] + np.full(3, grey)) / 2), atol=1
+    )
+    np.testing.assert_array_equal(rgba[2], [grey, grey, grey, 255])
+    # Sentinel-2 has no data and MODIS no weight.
+    np.testing.assert_array_equal(rgba[3], [0, 0, 0, 0])
+
+
+def test_sentinel_fades_into_the_arctic_fill_over_land_only():
+    class Land:
+        def share(self, lon, lat):
+            return np.where(lat < 82.85, 1.0, 0.0)
+
+    class White:
+        """White on land, mixed in at ``weight``."""
+
+        def fill(self, lon, lat, rgba, weight):
+            share = weight[:, None]
+            rgba[:, :3] = np.rint(rgba[:, :3] * (1 - share) + 255 * share)
+            rgba[weight > 0, 3] = 255
+
+    class North:
+        def fill(self, lon, lat, eligible, rgba):
+            rgba[eligible & (lat < 82.8)] = (100, 80, 60, 255)
+
+    earth = _earth(sentinel=(North(),), bathymetry=_Lake(), land=Land())
+    earth.arctic = cast(Any, White())
+    # 0.001° rows, about 111 m, from 82.70° to 82.82°N.
+    grid = _grid(lambda c: c * 0.001, lambda r: 82.82 - r * 0.001)
+    out = earth._window(120, 8, grid, (0, 0))[:, 0]
+    lat = 82.82 - np.arange(120) * 0.001
+
+    # Far inside Sentinel-2's coverage, its own colour.
+    assert (out[lat < 82.71, 0] == 100).all()
+    # Past its reach, on land, only the fill.
+    assert (out[(lat > 82.805) & (lat < 82.85), :4] == [255, 255, 255, 255]).all()
+    # Across about 8 km between.
+    assert (np.diff(out[:, 0].astype(int)) <= 1).all()
+    assert 100 < out[np.argmin(np.abs(lat - 82.765)), 0] < 255

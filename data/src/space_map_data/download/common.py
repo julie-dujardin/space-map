@@ -75,6 +75,9 @@ from space_map_data.download.providers.images.earth_etopo import EarthEtopoDownl
 from space_map_data.download.providers.images.earth_glo90 import EarthGlo90Downloader
 from space_map_data.download.providers.images.earth_lima import EarthLimaDownloader
 from space_map_data.download.providers.images.earth_moa import EarthMoaDownloader
+from space_map_data.download.providers.images.earth_modis import (
+    EarthModisDownloader,
+)
 from space_map_data.download.providers.images.earth_polar_clouds import (
     EarthPolarCloudsDownloader,
 )
@@ -248,6 +251,7 @@ PROVIDERS_CLASSES = [
     EarthGlo90Downloader,
     EarthLimaDownloader,
     EarthMoaDownloader,
+    EarthModisDownloader,
     EarthSeaIceDownloader,
     IAUNomenclatureDownloader,
     TextureSourcesDownloader,
@@ -340,6 +344,7 @@ EXPLICIT_ONLY: frozenset[str] = frozenset(
         EarthGlo90Downloader,
         EarthLimaDownloader,
         EarthMoaDownloader,
+        EarthModisDownloader,
         EarthSeaIceDownloader,
         GaiaSourceDownloader,
         GaiaDr3NeighbourhoodDownloader,
