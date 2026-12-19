@@ -66,7 +66,7 @@ export interface TileOverlay extends TileLayer {
 /** The uniforms of the chain whose names start with `u${name}`, and `fn`,
  *  which blends its tiles over the map's own value: it also gives how much of
  *  the fragment they cover and the alpha they carry there. */
-function layerGlsl(name: string, fn: string): string {
+export function layerGlsl(name: string, fn: string): string {
 	return /* glsl */ `
 varying vec3 v${name}Off;
 uniform sampler2DArray u${name}Map;
@@ -185,7 +185,7 @@ const COLOUR_TILES: TileKind = {
 
 /** Hook a chain into `material`: its uniforms under `u${name}`, its varying
  *  `v${name}Off`, and `fragment` for the rest of the fragment shader. */
-function hookChain(
+export function hookChain(
 	material: MeshStandardMaterial,
 	mod: string,
 	name: string,

@@ -33,7 +33,7 @@ const loads = new Map<string, PresenceLoad>();
 export function tilePresence(
 	tiles: TilesBlock,
 	chart: Chart,
-	frame: number | undefined
+	frame: number | string | undefined
 ): PresenceLoad {
 	if (!tiles.ocean) return EVERY_TILE;
 	const cap = CHART_FOLDER[chart] ? `${CHART_FOLDER[chart]}/` : '';

@@ -7,9 +7,11 @@ import { Mesh, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, Texture } f
 
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { jdToDate } from '#lib/time/jd.ts';
-import type { TextureBundleMeta } from '#lib/scene/types.ts';
+import type { TextureBundleMeta, TilesBlock } from '#lib/scene/types.ts';
 import { filterAnisotropic } from './anisotropy';
 import type { AtmosphereParams } from './atmosphere';
+import { disposeCloudTiles } from './cloud-tiles';
+import type { TileChain } from './tile-chain';
 
 /**
  * Runs of real coverage as `[firstSlot, lastSlot]` ids. Between two runs the
@@ -17,12 +19,16 @@ import type { AtmosphereParams } from './atmosphere';
  */
 export type CloudCoverage = [string, string][];
 
+/** The tile pyramids of the snapshots, one each, from the snapshot `since` on. */
+export type CloudTilesBlock = TilesBlock & { since: string };
+
 /** Per-body cloud-overlay metadata — matches `clouds_block` in export/systems.py. */
 export interface CloudMeta extends TextureBundleMeta {
 	/** Sortable `YYYYMMDDHH` ids, ascending — only snapshots that differ from the one
 	 *  before, so each is the start of the span it covers. Empty means none are available. */
 	frames: string[];
 	coverage?: CloudCoverage;
+	tiles?: CloudTilesBlock;
 }
 
 export interface CloudNode {
@@ -38,6 +44,14 @@ export interface CloudNode {
 	textureFrame?: string;
 	textureLoading?: boolean;
 	lastSwapMs?: number;
+	tiles?: CloudTilesBlock;
+	tileChain?: TileChain;
+	/** The snapshot due now, `performance.now()` since when, and whether it
+	 *  came so soon after the last that the tiers serve it: see `cloud-tiles.ts`. */
+	dueFrame?: string;
+	dueSince?: number;
+	timeLapse?: boolean;
+	settleTimer?: ReturnType<typeof setTimeout>;
 }
 
 /** Clearance over the surface (multiplicative on parent scale): invisible, but enough to avoid coplanar depth-fighting. */
@@ -171,6 +185,7 @@ export async function loadCloudNode(
 	node.availableTiers = meta.tiers;
 	node.availableFrames = meta.frames;
 	node.availableCoverage = meta.coverage;
+	node.tiles = meta.tiles;
 	node.textureTier = 'low';
 	node.textureFrame = frame;
 	return node;
@@ -237,6 +252,7 @@ export async function loadCloudTexture(
 
 /** Dispose all GPU resources owned by a cloud node and detach from its parent. */
 export function disposeCloudNode(node: CloudNode): void {
+	disposeCloudTiles(node);
 	node.mesh.geometry.dispose();
 	node.material.map?.dispose();
 	node.material.dispose();

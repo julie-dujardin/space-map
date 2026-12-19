@@ -18,8 +18,9 @@ export function tilesBase(): string {
 }
 
 /** Folder of a pyramid on the tile host, or of one frame of it: `frame` is
- *  from 1, the frames dividing the year into equal parts from January. */
-export function tileRoot(tiles: { id: string }, frame?: number): string {
+ *  from 1, the frames dividing the year into equal parts from January, or the
+ *  `YYYYMMDDHH` id of a cloud snapshot. */
+export function tileRoot(tiles: { id: string }, frame?: number | string): string {
 	const folder = frame === undefined ? '' : `${String(frame).padStart(2, '0')}/`;
 	return `${tilesBase()}/v1/tiles/${tiles.id}/${folder}`;
 }
@@ -34,7 +35,7 @@ export function tileUrl(
 	level: number,
 	x: number,
 	y: number,
-	frame?: number
+	frame?: number | string
 ): string {
 	return `${tileRoot(tiles, frame)}${tilePath(cap, level, x, y)}?v=${tiles.version}`;
 }

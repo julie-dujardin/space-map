@@ -7,6 +7,7 @@ import {
 	tierRank,
 	highestAvailableTier
 } from '#lib/scene/objects/body/textures.ts';
+import { cloudTilesServe, updateCloudTiles } from '#lib/scene/objects/surface/cloud-tiles.ts';
 import { cloudFrameForJd, loadCloudTexture } from '#lib/scene/objects/surface/clouds.ts';
 import {
 	PYRAMID_TIER,
@@ -42,6 +43,9 @@ export function bodyLoading(bo: BodyObjects): boolean {
 	if (emissive && bo.emissive?.tiles && !chainSettled(emissive.chain, bo.emissive.tiles)) {
 		return true;
 	}
+	const clouds = bo.clouds;
+	if (clouds?.tileChain && clouds.tiles && !chainSettled(clouds.tileChain, clouds.tiles))
+		return true;
 	const relief = bo.reliefTiles;
 	if (relief && !chainSettled(relief.chain, relief.tiles)) return true;
 	return !terrainSettled(bo);
@@ -149,26 +153,28 @@ export function updateTextureLOD(
 		}
 
 		// The surface's tier, as far as the cloud bundle goes; its frame follows
-		// sim time. Clouds have no tiles: under a surface drawn from tiles they
-		// take the tier the screen asks for, up to the medium one, and like the
-		// surface go down one only for the option.
+		// sim time. Under cloud tiles the low tier is enough. Without them, under
+		// a surface drawn from tiles, clouds take the tier the screen asks for,
+		// up to the medium one. Like the surface they go down one only for the
+		// option.
 		if (bo.clouds && bo.textureTier) {
-			const cloudRank = Math.min(
-				Math.max(
-					served ? Math.min(tierRank(desired), tierRank('medium')) : tierRank(bo.textureTier),
-					tierRank(bo.clouds.textureTier)
-				),
-				tierCap
-			);
-			const cloudTarget = highestAvailableTier(cloudRank, bo.clouds.availableTiers);
 			const cloudFrame = cloudFrameForJd(
 				jd,
 				bo.clouds.availableFrames,
 				bo.clouds.availableCoverage
 			);
+			const tiled = cloudTilesServe(bo.clouds, cloudFrame, performance.now(), invalidate);
+			let cloudRank = tierRank(bo.textureTier);
+			if (tiled) cloudRank = tierRank('low');
+			else if (served) cloudRank = Math.min(tierRank(desired), tierRank('medium'));
+			const cloudTarget = highestAvailableTier(
+				Math.min(Math.max(cloudRank, tierRank(bo.clouds.textureTier)), tierCap),
+				bo.clouds.availableTiers
+			);
 			if (cloudTarget && cloudFrame) {
 				loadCloudTexture(bo.clouds, cloudTarget, cloudFrame);
 			}
+			updateCloudTiles(bo, camera, renderer, devicePx, tiled, invalidate);
 		}
 	}
 }

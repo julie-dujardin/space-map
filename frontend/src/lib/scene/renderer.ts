@@ -180,6 +180,7 @@ import {
 	setEclipseLeakPhysical
 } from './objects/surface/eclipse-shadow';
 import { setNightLightLevel } from './objects/surface/night-lights';
+import { disposeCloudTiles } from './objects/surface/cloud-tiles';
 import { disposeReliefTiles } from './objects/surface/relief-tiles';
 import { pointUnderCamera } from './objects/surface/tile-chain';
 import { disposeTileOverlay } from './objects/surface/tile-overlay';
@@ -4008,6 +4009,7 @@ export class SceneRenderer {
 		for (const bo of this.bodyObjects.values()) {
 			disposeTileOverlay(bo);
 			disposeReliefTiles(bo);
+			if (bo.clouds) disposeCloudTiles(bo.clouds);
 		}
 		// Worker pool + cloud buffers — the biggest per-navigation leak.
 		this.pointClouds.dispose();

@@ -118,7 +118,7 @@ interface TileWindow {
 	chart: Chart;
 	level: number;
 	placement?: WindowPlacement;
-	frame?: number;
+	frame?: number | string;
 	/** Place in the chain, finest first; past it for a window on its way out. */
 	rank: number;
 	/** Per slot: the tile it shows or waits for. */
@@ -415,7 +415,7 @@ function retarget(
 	store: WindowStore,
 	win: TileWindow,
 	placement: WindowPlacement,
-	frame: number | undefined
+	frame: number | string | undefined
 ): void {
 	if (win.placement === placement && win.frame === frame) return;
 	win.placement = placement;
@@ -682,7 +682,8 @@ export function chainLength(tiles: TilesBlock, limit: number, deep = true): numb
  * `level` the level the screen needs there. Up to `count` windows are held,
  * and one layer more for a window that changes chart. `radius` is that of the
  * mesh, in its own frame, and `horizon` the cosine of the angle from `over`
- * to the horizon. `frame` is that of a map with frames, from 1.
+ * to the horizon. `frame` is that of a map with frames, from 1, or the id of
+ * a cloud snapshot.
  */
 export function updateChain(
 	chain: TileChain,
@@ -692,7 +693,7 @@ export function updateChain(
 	over: Vector3,
 	radius: number,
 	horizon: number,
-	frame: number | undefined,
+	frame: number | string | undefined,
 	renderer: WebGLRenderer,
 	invalidate: () => void
 ): void {

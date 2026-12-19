@@ -156,7 +156,8 @@ export async function loadBodySources(bodyId: string): Promise<BodySources> {
 	const radii = entry.radii;
 	return {
 		surface: { ...bundle, monthlyFrames: frames },
-		clouds: entry.clouds,
+		// Its tiles are opacity alone, for the globe's shader.
+		clouds: entry.clouds && { ...entry.clouds, tiles: undefined },
 		night: entry.night,
 		radiusKm: radii ? (radii.a + radii.b + radii.c) / 3 : undefined
 	};

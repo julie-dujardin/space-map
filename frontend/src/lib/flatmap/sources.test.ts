@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { bestTier, fromRecord, lowerTier, tierForWidth } from './sources';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bestTier, fromRecord, loadBodySources, lowerTier, tierForWidth } from './sources';
 
 describe('choosing a resolution tier', () => {
 	it('takes the smallest tier that covers the width on screen', () => {
@@ -57,5 +57,21 @@ describe('a body outside every system file', () => {
 			tiers
 		);
 		expect(sources.surface).toMatchObject({ id: 'x_alt-usgs', tiers: ['low'] });
+	});
+});
+
+describe('a body of a system file', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('draws its clouds from the tiers, without their tiles', async () => {
+		const picture = { source: 'https://example.org', organisation: 'NASA', type: 'cylindrical' };
+		const clouds = { ...picture, id: 'naif-399_clouds', tiers: ['low'], tiles: { max_level: 3 } };
+		const system = { 'naif-399': { texture: picture, tiers: ['low'], clouds } };
+		vi.stubGlobal('fetch', async () => Response.json(system));
+
+		const sources = await loadBodySources('naif-399');
+
+		expect(sources.clouds?.id).toBe('naif-399_clouds');
+		expect(sources.clouds?.tiles).toBeUndefined();
 	});
 });
