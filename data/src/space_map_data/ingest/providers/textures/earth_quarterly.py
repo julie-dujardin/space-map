@@ -43,13 +43,27 @@ _ICE_BACKING_CELLS = 10
 # land cells also cover ice shelves that have since broken up.
 _NORTH_ICE_FILL_CELLS = 2
 _SOUTH_ICE_FILL_CELLS = 32
-# Shallow water keeps its colour where it is brighter than the painted ocean
-# in some band, by this many sRGB levels. Darker water would show as blotches.
-_OCEAN_EXCESS = (4, 16)
+# Shallow sea shows as the painted ocean unless its colour is strong: the sun
+# angle changes from one pass to the next, so mid-tone shelf water bands.
+# Strong is silt (red over blue by _SILT_LEAD, red above _SILT_RED), pale
+# turbid water (green over blue by _TURBID_GREEN, red no further below blue
+# than _TURBID_LEAD, red above _TURBID_RED), bright seafloor (green or blue
+# above the ocean's by _FLOOR_EXCESS, and not grey: _FLOOR_CHROMA), or dark
+# seafloor (green over red by _FLOOR_LEAD, green above _FLOOR_GREEN, and blue
+# over green by less than open ocean: _OCEAN_BLUE).
+_SILT_LEAD = (2, 12)
+_SILT_RED = (44, 64)
+_TURBID_GREEN = (6, 12)
+_TURBID_LEAD = (-6, 0)
+_TURBID_RED = (72, 84)
+_FLOOR_EXCESS = (26, 40)
+_FLOOR_CHROMA = (10, 20)
+_FLOOR_LEAD = (16, 32)
+_FLOOR_GREEN = (48, 64)
+_OCEAN_BLUE = (12, 24)
 # Sun glint and haze tint the water grey-blue: blue at or above red, but by
 # less than _CLEAR_BLUE, and green either near red (_GLINT_GREEN) or below
-# blue (_GLINT_PEAK). Silt leads with red, seafloor with green, clear
-# shallows with blue far above red.
+# blue (_GLINT_PEAK).
 _GLINT_BLUE = (-2, 4)
 _CLEAR_BLUE = (20, 30)
 _GLINT_GREEN = (9, 13)
@@ -147,9 +161,10 @@ def _polar_samples(
 
 
 def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """How surely each pixel of an RGBA grid shows more than open ocean, glint
-    or haze, from colours averaged over ``water`` so land does not tint the
-    coast, and the averaged darkest band, which ice and sand keep high."""
+    """How surely each pixel of an RGBA grid shows silt or seafloor rather
+    than open ocean, glint or haze, from colours averaged over ``water`` so
+    land does not tint the coast, and the averaged darkest band, which ice
+    and sand keep high."""
     pixels = rgba[..., :3].astype(np.float32)
     blur = {"sigma": _SEAFLOOR_SIGMA, "radius": _MARGIN, "mode": "nearest"}
 
@@ -180,9 +195,22 @@ def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.nd
             _smoothstep(blue - green, _GLINT_PEAK),
         )
     )
-    ocean = np.asarray(OCEAN, dtype=np.float32)
-    lit = _smoothstep((colour - ocean).max(axis=-1), _OCEAN_EXCESS)
-    return lit * (1 - glint), least
+    silt = _smoothstep(red - blue, _SILT_LEAD) * _smoothstep(red, _SILT_RED)
+    turbid = (
+        _smoothstep(green - blue, _TURBID_GREEN)
+        * _smoothstep(red - blue, _TURBID_LEAD)
+        * _smoothstep(red, _TURBID_RED)
+    )
+    bright_floor = _smoothstep(
+        np.maximum(green - OCEAN[1], blue - OCEAN[2]), _FLOOR_EXCESS
+    ) * _smoothstep(colour.max(axis=-1) - colour.min(axis=-1), _FLOOR_CHROMA)
+    dark_floor = (
+        _smoothstep(green - red, _FLOOR_LEAD)
+        * _smoothstep(green, _FLOOR_GREEN)
+        * (1 - _smoothstep(blue - green, _OCEAN_BLUE))
+    )
+    strong = np.maximum.reduce([silt, turbid, bright_floor, dark_floor])
+    return strong * (1 - glint), least
 
 
 def _metres(lon: np.ndarray, lat: np.ndarray, axis: int) -> float:
@@ -324,8 +352,8 @@ class QuarterlyEarth:
     ) -> np.ndarray:
         """RGBA and matte (see ``tiles.Source``) inside a margin of
         ``_MARGIN`` pixels of the ``lon``/``lat`` grid. Sea water shows only
-        where it is brighter than open ocean without glint, or as ice.
-        ``feather`` is Sentinel-2's coverage fade on the same grid."""
+        as silt, seafloor or ice. ``feather`` is Sentinel-2's coverage fade on
+        the same grid."""
         inner = (slice(_MARGIN, -_MARGIN), slice(_MARGIN, -_MARGIN))
         reach, shallow = (
             part.reshape(lon.shape)

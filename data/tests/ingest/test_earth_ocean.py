@@ -151,7 +151,7 @@ class _HalfLit:
         rgba[eligible, 3] = 255
 
 
-def test_quarterly_keeps_only_water_brighter_than_the_ocean_without_block_steps(
+def test_quarterly_keeps_seafloor_colour_without_block_steps(
     monkeypatch,
 ):
     from space_map_data.ingest.providers.textures import earth_quarterly
@@ -215,23 +215,27 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
     ("colour", "kept"),
     [
         ((205, 210, 214), True),  # sea ice
-        ((20, 75, 72), True),  # reef lagoon
         ((110, 150, 140), True),  # sand under a metre of water
-        ((50, 70, 67), True),  # Yellow Sea silt
-        ((42, 56, 46), True),  # Río de la Plata
-        ((91, 104, 92), True),  # Jiangsu silt plume
-        ((46, 60, 59), True),  # Bohai Sea
+        ((29, 98, 121), True),  # Great Bahama Bank
+        ((20, 75, 72), True),  # reef lagoon
+        ((29, 64, 63), True),  # Persian Gulf seagrass
         ((46, 83, 92), True),  # Torres Strait seafloor
+        ((85, 86, 69), True),  # Río de la Plata
+        ((111, 100, 85), True),  # Amazon plume
+        ((73, 95, 85), True),  # Jiangsu silt plume
+        ((88, 98, 84), True),  # Jiangsu, pale turbid water
         ((16, 26, 38), False),  # as dark as the open ocean
         ((28, 40, 53), False),  # no band brighter than the painted ocean
+        ((46, 60, 59), False),  # Bohai Sea: mid-tone shelf
+        ((33, 45, 40), False),  # North Sea: mid-tone shelf
+        ((42, 56, 46), False),  # the Plata plume's faint edge
         ((71, 79, 86), False),  # sun glint
         ((86, 87, 91), False),  # grey haze
         ((80, 89, 85), False),  # green-grey haze
+        ((79, 81, 80), False),  # grey shelf haze
     ],
 )
-def test_quarterly_keeps_shallow_water_brighter_than_the_ocean_unless_glint(
-    colour, kept
-):
+def test_quarterly_keeps_only_strong_shallow_water_colour(colour, kept):
     earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Sea())
     grid = _grid(lambda c: c * 0.001, lambda r: 10 - r * 0.001)
 
