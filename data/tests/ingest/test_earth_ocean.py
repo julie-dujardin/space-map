@@ -238,6 +238,7 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
         ((29, 98, 121), True),  # Great Bahama Bank
         ((20, 75, 72), True),  # reef lagoon
         ((29, 64, 63), True),  # Persian Gulf seagrass
+        ((14, 58, 62), True),  # dim seagrass on the Great Bahama Bank's edge
         ((46, 83, 92), True),  # Torres Strait seafloor
         ((85, 86, 69), True),  # Río de la Plata
         ((111, 100, 85), True),  # Amazon plume
@@ -247,6 +248,7 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
         ((28, 40, 53), False),  # dull mid-tone water
         ((46, 60, 59), False),  # Bohai Sea: mid-tone shelf
         ((33, 45, 40), False),  # North Sea: mid-tone shelf
+        ((25, 47, 53), False),  # North Sea: dim shelf, nearly as green as seagrass
         ((42, 56, 46), False),  # the Plata plume's faint edge
         ((71, 79, 86), False),  # sun glint
         ((86, 87, 91), False),  # grey haze

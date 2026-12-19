@@ -53,6 +53,9 @@ _SOUTH_ICE_FILL_CELLS = 32
 # _FLOOR_BRIGHT_GREEN or blue above _FLOOR_BRIGHT_BLUE, and not grey:
 # _FLOOR_CHROMA), or dark seafloor (green over red by _FLOOR_LEAD, green above
 # _FLOOR_GREEN, and blue over green by less than open ocean: _OCEAN_BLUE).
+# Dimmer seagrass, as on the Bahama banks' edges, is dark seafloor too when
+# green leads red by _DIM_FLOOR_LEAD above _DIM_FLOOR_GREEN: mid-shelf water
+# that dim, as in the North Sea, leads by 24 at most.
 _SILT_LEAD = (2, 12)
 _SILT_RED = (44, 64)
 _TURBID_GREEN = (6, 12)
@@ -63,6 +66,8 @@ _FLOOR_BRIGHT_BLUE = (104, 118)
 _FLOOR_CHROMA = (10, 20)
 _FLOOR_LEAD = (16, 32)
 _FLOOR_GREEN = (48, 64)
+_DIM_FLOOR_LEAD = (24, 34)
+_DIM_FLOOR_GREEN = (40, 56)
 _OCEAN_BLUE = (12, 24)
 # Sun glint and haze tint the water grey-blue: blue at or above red, but by
 # less than _CLEAR_BLUE, and green either near red (_GLINT_GREEN) or below
@@ -207,10 +212,14 @@ def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.nd
     bright_floor = np.maximum(
         _smoothstep(green, _FLOOR_BRIGHT_GREEN), _smoothstep(blue, _FLOOR_BRIGHT_BLUE)
     ) * _smoothstep(colour.max(axis=-1) - colour.min(axis=-1), _FLOOR_CHROMA)
+    not_ocean = 1 - _smoothstep(blue - green, _OCEAN_BLUE)
     dark_floor = (
-        _smoothstep(green - red, _FLOOR_LEAD)
-        * _smoothstep(green, _FLOOR_GREEN)
-        * (1 - _smoothstep(blue - green, _OCEAN_BLUE))
+        np.maximum(
+            _smoothstep(green - red, _FLOOR_LEAD) * _smoothstep(green, _FLOOR_GREEN),
+            _smoothstep(green - red, _DIM_FLOOR_LEAD)
+            * _smoothstep(green, _DIM_FLOOR_GREEN),
+        )
+        * not_ocean
     )
     strong = np.maximum.reduce([silt, turbid, bright_floor, dark_floor])
     return strong * (1 - glint), least
