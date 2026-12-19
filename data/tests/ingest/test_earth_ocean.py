@@ -225,7 +225,7 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
         ((73, 95, 85), True),  # Jiangsu silt plume
         ((88, 98, 84), True),  # Jiangsu, pale turbid water
         ((16, 26, 38), False),  # as dark as the open ocean
-        ((28, 40, 53), False),  # no band brighter than the painted ocean
+        ((28, 40, 53), False),  # dull mid-tone water
         ((46, 60, 59), False),  # Bohai Sea: mid-tone shelf
         ((33, 45, 40), False),  # North Sea: mid-tone shelf
         ((42, 56, 46), False),  # the Plata plume's faint edge
@@ -236,6 +236,23 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
     ],
 )
 def test_quarterly_keeps_only_strong_shallow_water_colour(colour, kept):
+    earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Sea())
+    grid = _grid(lambda c: c * 0.001, lambda r: 10 - r * 0.001)
+
+    assert (earth._window(8, 8, grid, (0, 0))[..., 3] == (255 if kept else 0)).all()
+
+
+@pytest.mark.parametrize("ocean", [(0, 0, 0), (255, 255, 255)])
+@pytest.mark.parametrize(
+    ("colour", "kept"),
+    [((40, 95, 100), True), ((40, 76, 100), False), ((20, 70, 120), True)],
+)
+def test_the_painted_ocean_does_not_change_which_shallow_water_shows(
+    ocean, colour, kept, monkeypatch
+):
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    monkeypatch.setattr(earth_quarterly, "OCEAN", ocean)
     earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Sea())
     grid = _grid(lambda c: c * 0.001, lambda r: 10 - r * 0.001)
 

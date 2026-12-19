@@ -47,16 +47,17 @@ _SOUTH_ICE_FILL_CELLS = 32
 # angle changes from one pass to the next, so mid-tone shelf water bands.
 # Strong is silt (red over blue by _SILT_LEAD, red above _SILT_RED), pale
 # turbid water (green over blue by _TURBID_GREEN, red no further below blue
-# than _TURBID_LEAD, red above _TURBID_RED), bright seafloor (green or blue
-# above the ocean's by _FLOOR_EXCESS, and not grey: _FLOOR_CHROMA), or dark
-# seafloor (green over red by _FLOOR_LEAD, green above _FLOOR_GREEN, and blue
-# over green by less than open ocean: _OCEAN_BLUE).
+# than _TURBID_LEAD, red above _TURBID_RED), bright seafloor (green above
+# _FLOOR_BRIGHT_GREEN or blue above _FLOOR_BRIGHT_BLUE, and not grey:
+# _FLOOR_CHROMA), or dark seafloor (green over red by _FLOOR_LEAD, green above
+# _FLOOR_GREEN, and blue over green by less than open ocean: _OCEAN_BLUE).
 _SILT_LEAD = (2, 12)
 _SILT_RED = (44, 64)
 _TURBID_GREEN = (6, 12)
 _TURBID_LEAD = (-6, 0)
 _TURBID_RED = (72, 84)
-_FLOOR_EXCESS = (26, 40)
+_FLOOR_BRIGHT_GREEN = (79, 93)
+_FLOOR_BRIGHT_BLUE = (104, 118)
 _FLOOR_CHROMA = (10, 20)
 _FLOOR_LEAD = (16, 32)
 _FLOOR_GREEN = (48, 64)
@@ -201,8 +202,8 @@ def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.nd
         * _smoothstep(red - blue, _TURBID_LEAD)
         * _smoothstep(red, _TURBID_RED)
     )
-    bright_floor = _smoothstep(
-        np.maximum(green - OCEAN[1], blue - OCEAN[2]), _FLOOR_EXCESS
+    bright_floor = np.maximum(
+        _smoothstep(green, _FLOOR_BRIGHT_GREEN), _smoothstep(blue, _FLOOR_BRIGHT_BLUE)
     ) * _smoothstep(colour.max(axis=-1) - colour.min(axis=-1), _FLOOR_CHROMA)
     dark_floor = (
         _smoothstep(green - red, _FLOOR_LEAD)
