@@ -226,6 +226,7 @@ import {
 	clampCameraOutsideBody,
 	clampCameraToLimits,
 	galaxyZoomFloor,
+	levelClearanceKm,
 	mapClearanceKm,
 	reliefRadiiKm,
 	smallestRadiusKm,
@@ -276,6 +277,10 @@ const SUN_PROXY_FAR_FRACTION = 0.9;
 const _sunLiftDir = new Vector3();
 /** Scratch for {@link SceneRenderer.motionGround}. */
 const _lookDir = new Vector3();
+/** Scratch for `SceneRenderer.clearanceKm` and the radial it is given. */
+const _clearanceDir = new Vector3();
+const _cameraRadial = new Vector3();
+const _bodyOffset = new Vector3();
 /** Scratch for {@link SceneRenderer.groundUnderCamera}. */
 const _groundDir = new Vector3();
 
@@ -1504,6 +1509,8 @@ export class SceneRenderer {
 		this.settleCamera();
 
 		if (this.pendingUrlWrite && controlsSettled && !this.focusController.awaitsInitialView) {
+			// The angles of a link are read off the ground at the view's centre.
+			this.controls.seatPivot();
 			this.pendingUrlWrite = false;
 			const { latitude, longitude, distance } = this.getCameraState();
 			this.callbacks.onCameraPosition?.(latitude, longitude, distance, this.controls.look);
@@ -1863,10 +1870,27 @@ export class SceneRenderer {
 		return mapClearanceKm(bo, bo.mesh ? pointUnderCamera(bo.mesh, this.camera) : undefined);
 	}
 
-	/** Clearance the clamps keep over `body`, finer where its maps are. */
-	private clearanceKm(body: PositionedBody): number {
+	/** Clearance the clamps keep over the ground of `body` along the unit
+	 *  `direction` from its centre: finer where its maps are under the camera,
+	 *  and level over its relief where it can be. */
+	private clearanceKm(body: PositionedBody, direction: Vector3): number {
 		const bo = this.bodyObjects.get(body.data.id);
-		return surfaceClearanceKm(body, this.mapClearanceKm(bo));
+		const clearance = surfaceClearanceKm(body, this.mapClearanceKm(bo));
+		const surface = this.surfaceClamp(body, false);
+		if (!bo || !surface || hasModelSurface(bo)) return clearance;
+		const dir = _clearanceDir.copy(direction).applyQuaternion(surface.invQuat);
+		const groundKm = surface.radialKm([dir.x, dir.y, dir.z]);
+		return groundKm === null ? clearance : levelClearanceKm(bo, dir, groundKm, clearance);
+	}
+
+	/** {@link clearanceKm} along the camera's own radial, the one a clamp samples. */
+	private clampClearanceKm(body: PositionedBody): number {
+		const [x, y, z] = body.position ?? this.focus.focusTruePos;
+		const [fx, fy, fz] = this.focus.focusTruePos;
+		const from = _cameraRadial
+			.copy(this.camera.position)
+			.sub(_bodyOffset.set(x - fx, y - fy, z - fz));
+		return this.clearanceKm(body, from.normalize());
 	}
 
 	/**
@@ -1980,19 +2004,20 @@ export class SceneRenderer {
 		const own = parent?.data.id === focused.data.id;
 		if (parent) {
 			const surface = this.surfaceClamp(parent, own && onGround);
-			clampCameraOutsideBody(camera, parent, at, surface, this.clearanceKm(parent));
+			clampCameraOutsideBody(camera, parent, at, surface, this.clampClearanceKm(parent));
 		}
 		if (own) return;
 		const surface = this.surfaceClamp(focused, onGround);
-		if (surface) clampCameraOutsideBody(camera, focused, at, surface, this.clearanceKm(focused));
+		if (surface)
+			clampCameraOutsideBody(camera, focused, at, surface, this.clampClearanceKm(focused));
 	}
 
 	/** The ground the gestures scale to: the one the clamps hold. */
 	private readonly motionGround: MotionGround = {
-		clearanceKm: (body) =>
+		clearanceKm: (body, direction) =>
 			this.focusController.groundView && body === this.focusController.current
 				? LANDED_KEEP_AWAY_KM
-				: this.clearanceKm(body),
+				: this.clearanceKm(body, direction),
 		radiusKm: (body, direction) => {
 			const surface = this.surfaceClamp(body, false);
 			if (!surface) return null;
@@ -2870,7 +2895,7 @@ export class SceneRenderer {
 		const down = _groundDir.copy(this.controls.orbitPosition).normalize();
 		return {
 			groundKm: this.motionGround.radiusKm(body, down) ?? cameraRadiusKm(body),
-			clearanceKm: this.motionGround.clearanceKm(body)
+			clearanceKm: this.motionGround.clearanceKm(body, down)
 		};
 	}
 

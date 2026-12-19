@@ -30,14 +30,18 @@ export function frameDamping(factor: number, frameDtMs: number): number {
 
 /** The ground under the camera, as the clamps read it. */
 export interface MotionGround {
-	/** Least clearance in km the clamps keep over `body`. */
-	clearanceKm(body: PositionedBody): number;
-	/** Distance in km from `body`'s centre to its drawn ground along the unit
-	 *  scene-frame `direction`; null reads its sphere. */
+	/** Least clearance in km the clamps keep over the ground of `body` along
+	 *  the unit scene-frame `direction` from its centre. */
+	clearanceKm(body: PositionedBody, direction: Vector3): number;
+	/** Distance in km from `body`'s centre to its drawn ground along the same;
+	 *  null reads its sphere. */
 	radiusKm(body: PositionedBody, direction: Vector3): number | null;
 }
 
-const SPHERE_GROUND: MotionGround = { clearanceKm: surfaceClearanceKm, radiusKm: () => null };
+const SPHERE_GROUND: MotionGround = {
+	clearanceKm: (body) => surfaceClearanceKm(body),
+	radiusKm: () => null
+};
 
 const _toCamera = new Vector3();
 
@@ -81,7 +85,10 @@ export function cameraMotionScale(
 
 	const sized = isModelBearing(focused) ? undefined : focused;
 	const focusRadius = sized ? kmToScene(cameraRadiusKm(sized)) : 0;
-	const floor = focusRadius > 0 ? kmToScene(ground.clearanceKm(sized!)) : 0;
+	const floor =
+		focusRadius > 0
+			? kmToScene(ground.clearanceKm(sized!, _toCamera.copy(position).normalize()))
+			: 0;
 
 	let clearance = orbitRadius;
 	let height = Math.max(orbitRadius - focusRadius, floor);

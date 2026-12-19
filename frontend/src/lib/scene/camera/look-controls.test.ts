@@ -38,13 +38,19 @@ const RADIUS = 1;
 /** Orbit radius of the camera: 0.4 radii up, where the view tilts freely. */
 const ORBIT = 1.4;
 
-function setup(radius: number | null = RADIUS, orbit = ORBIT) {
+function setup(
+	radius: number | null = RADIUS,
+	orbit = ORBIT,
+	relief: (direction: Vector3) => number = () => 0
+) {
 	const camera = new PerspectiveCamera(50, 1, 0.001, 100);
 	camera.position.set(0, 0, orbit);
 	const { canvas, fire } = fakeCanvas();
 	/** The drawn ground, which a test can refine under the view. */
 	const ground = { radius };
-	const controls = new LookOrbitControls(camera, canvas, () => ground.radius);
+	const controls = new LookOrbitControls(camera, canvas, (n) =>
+		ground.radius === null ? null : ground.radius + relief(n)
+	);
 	controls.update();
 	const middleDrag = (dx: number, dy: number) => {
 		const base = { pointerId: 1, pointerType: 'mouse', button: 1, clientX: 500, clientY: 500 };
@@ -454,6 +460,82 @@ describe('LookOrbitControls refining ground', () => {
 		ground.radius = RADIUS;
 		controls.update();
 		expect(camera.position.distanceTo(before)).toBeLessThan(1e-12);
+	});
+});
+
+describe('LookOrbitControls over relief', () => {
+	/** Ridges across the way of a sideways drag, 8 km on an Earth. */
+	const relief = (n: Vector3) => 0.0013 * Math.sin(Math.atan2(n.x, n.z) * 300) ** 2;
+	const NEAR = 1.01;
+
+	function tilted() {
+		const view = setup(RADIUS, NEAR, relief);
+		view.middleDrag(0, -350);
+		expect(view.controls.look.tilt).toBeGreaterThan(1);
+		return view;
+	}
+
+	it('holds its height through a drag', () => {
+		const { camera, controls } = tilted();
+		const height = camera.position.length();
+		for (let i = 0; i < 60; i++) {
+			controls.rotateLeft(0.0007);
+			controls.update();
+			controls.adoptPlacement();
+			expect(camera.position.length()).toBeCloseTo(height, 9);
+		}
+	});
+
+	it('turns about the ground at its centre again once at rest, without moving', () => {
+		const { camera, controls, middleDrag } = tilted();
+		for (let i = 0; i < 7; i++) {
+			controls.rotateLeft(0.0007);
+			controls.update();
+		}
+		const before = camera.position.clone();
+		const facing = camera.quaternion.clone();
+		controls.update();
+		controls.update();
+		expect(camera.position.distanceTo(before)).toBeLessThan(1e-9);
+		expect(camera.quaternion.angleTo(facing)).toBeLessThan(1e-6);
+		const n = controls.orbitPosition.clone().normalize();
+		const ground = n.clone().multiplyScalar(RADIUS + relief(n));
+		expect(viewCentreOffset(camera, ground)).toBeLessThan(1e-4);
+		middleDrag(0, 60);
+		expect(viewCentreOffset(camera, ground)).toBeLessThan(1e-4);
+	});
+
+	it('finds the ridge in front, not the ground past it', () => {
+		// 70° slopes up to 2.5 km on an Earth, seen from 3 km up.
+		const km = 1 / 6371;
+		const halfWidth = 2.5 / Math.tan((70 * Math.PI) / 180);
+		for (let away = 3; away < 8; away += 0.5) {
+			const ridge = (n: Vector3) =>
+				2.5 * km * Math.max(0, 1 - Math.abs(Math.atan2(n.x, n.z) / km - away) / halfWidth);
+			const { controls } = setup(RADIUS, ORBIT, ridge);
+			const from = new Vector3(0, 0, RADIUS + 3 * km);
+			const slant = (78 * Math.PI) / 180;
+			const hit = new Vector3();
+			expect(
+				controls.groundAlong(from, new Vector3(Math.sin(slant), 0, -Math.cos(slant)), hit)
+			).toBe(true);
+			expect(Math.abs(hit.x / km - away)).toBeLessThan(halfWidth);
+		}
+	});
+
+	it('holds its height through a drag along the floor a clamp keeps', () => {
+		const { camera, controls } = tilted();
+		const floor = camera.position.length() * 1.0005;
+		for (let i = 0; i < 60; i++) {
+			controls.rotateLeft(0.0007);
+			controls.update();
+			if (camera.position.length() < floor) camera.position.setLength(floor);
+			controls.adoptPlacement();
+			expect(camera.position.length()).toBeCloseTo(floor, 9);
+		}
+		const before = camera.position.clone();
+		for (let i = 0; i < 3; i++) controls.update();
+		expect(camera.position.distanceTo(before)).toBeLessThan(1e-9);
 	});
 });
 

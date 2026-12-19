@@ -86,8 +86,22 @@ const ANCHOR_PASSES = 3;
  *  that ground put, as three's own cursor zoom stops near the horizon. */
 const SIN_MIN_ANCHOR_ELEVATION = Math.sin(MathUtils.degToRad(20));
 
-/** Passes that find where a ray lands on relief, each from the last one's height. */
-const GROUND_PASSES = 3;
+/** Step down a ray to the ground, in heights over it: short, so that no ray
+ *  passes through a ridge between two steps, up to slopes of some 75°. */
+const RAY_STEP = 0.25;
+
+/** Shortest such step, in heights of the ray's start, which takes the ray
+ *  across the ground. */
+const RAY_STEP_MIN = 0.01;
+
+/** Most steps that bring a ray across the ground, and halvings that then
+ *  place the crossing. */
+const RAY_STEPS = 128;
+const RAY_HALVINGS = 24;
+
+/** Squared step of the orbit, as a share of its radius, above which it still
+ *  moves: a few metres a frame on a planet. The tail of the damping is under it. */
+const GLIDING_SQ = 1e-12;
 
 /** Change in the ground under the orbit, as a share of its radius, below
  *  which the swing point stays: a metre or so on a planet, not the rounding
@@ -151,8 +165,12 @@ export class LookOrbitControls extends OrbitControls {
 	private looking = false;
 	private readonly orbitPos = new Vector3();
 	private readonly orbitQuat = new Quaternion();
-	/** Height of the ground the view turns about, from the target. */
+	/** Height of the point the view turns about, from the target: the ground's,
+	 *  held while the orbit moves, or the camera would rise and fall with the
+	 *  ground at the centre of a tilted view. */
 	private pivotRadius = 0;
+	/** Height of the ground under the orbit when the pivot was last put on it. */
+	private groundRadius = 0;
 	/** The view stands where a placement named it (a link, a jump) and the
 	 *  reader has not moved since: as the ground under it refines, the camera
 	 *  follows, so the view opens the same however fast the ground loads. */
@@ -177,6 +195,8 @@ export class LookOrbitControls extends OrbitControls {
 	/** The orbit moved since the frame's clamps last ran: a gesture or its
 	 *  inertia, which can carry it into the ground. */
 	private orbitMoved = false;
+	/** The orbit's last step was one to see: the pivot waits for it to rest. */
+	private gliding = false;
 	/** The pose this placed last, to tell another writer's from its own. */
 	private readonly placedPos = new Vector3();
 	private readonly placedQuat = new Quaternion();
@@ -312,13 +332,12 @@ export class LookOrbitControls extends OrbitControls {
 		move(this.orbitPos);
 		if (this.orbitPos.equals(_hit)) return;
 		this.aimOrbit();
-		this.samplePivot();
 		this.place();
 	}
 
 	/** A clamp pushed the camera off the ground. Where the orbit moved into
 	 *  it, the orbit goes where the camera now stands, turned onto the same
-	 *  ground, so the next frame does not put it back under. Where the ground
+	 *  pivot, so the next frame does not put it back under. Where the ground
 	 *  rose under a still view (its terrain refining), the push lasts as long
 	 *  as that ground does. */
 	adoptPlacement(): void {
@@ -333,7 +352,7 @@ export class LookOrbitControls extends OrbitControls {
 			return;
 		}
 		_n.subVectors(this.orbitPos, this.target).normalize();
-		this.lookToward(_pivotGround.copy(_n).multiplyScalar(this.pivotRadius));
+		this.turnOnto(_pivotGround.copy(_n), this.pivotRadius);
 	}
 
 	override update(deltaTime: number | null = null): boolean {
@@ -371,19 +390,20 @@ export class LookOrbitControls extends OrbitControls {
 			this.stopGlide();
 			return this.orbit(deltaTime);
 		}
-		if (!this.followGround()) return this.orbit(deltaTime);
+		if (!this.gliding && !this.seatPivot()) return this.orbit(deltaTime);
 		cam.position.copy(this.orbitPos);
 		cam.quaternion.copy(this.orbitQuat);
 		const changed = this.orbit(deltaTime);
 		// Past rounding: three's own round trip moves the orbit by a few ulps.
 		const moved = cam.position.distanceToSquared(this.orbitPos) > this.orbitPos.lengthSq() * 1e-20;
+		this.gliding =
+			cam.position.distanceToSquared(this.orbitPos) > this.orbitPos.lengthSq() * GLIDING_SQ;
 		if (moved) {
 			this.orbitMoved = true;
 			this.placedByName = false;
 		}
 		this.orbitPos.copy(cam.position);
 		this.orbitQuat.copy(cam.quaternion);
-		if (moved) this.samplePivot();
 		// Out of reach of the ground the camera is back on the orbit pose.
 		if (!this.holdAngles(this.lookShare())) {
 			this.looking = false;
@@ -558,6 +578,7 @@ export class LookOrbitControls extends OrbitControls {
 	}
 
 	_handleMouseWheel(event: WheelEvent): void {
+		this.seatPivot();
 		// Keeping the ground put swings the orbit, which a host may have barred;
 		// and ground seen at a graze would swing it far for a small zoom.
 		const anchored =
@@ -585,17 +606,38 @@ export class LookOrbitControls extends OrbitControls {
 	/** Where the ray from `from` along the unit `dir` meets the ground, both
 	 *  from the target. False where it passes the ground by. */
 	groundAlong(from: Vector3, dir: Vector3, out: Vector3): boolean {
-		let radius = this.surfaceRadius(_n.copy(from).normalize());
-		// The ground's height where the ray lands, not under its start.
-		for (let pass = 0; pass < GROUND_PASSES; pass++) {
-			if (!radius) return false;
-			const b = from.dot(dir);
-			const c = from.lengthSq() - radius * radius;
-			const disc = b * b - c;
-			if (c <= 0 || disc < 0 || b >= 0) return false;
-			out.copy(from).addScaledVector(dir, -b - Math.sqrt(disc));
-			radius = this.surfaceRadius(_n.copy(out).normalize());
+		const b = from.dot(dir);
+		if (b >= 0) return false;
+		let ground = 0;
+		/** Height over the ground `t` along the ray. */
+		const heightAt = (t: number): number => {
+			out.copy(from).addScaledVector(dir, t);
+			const range = out.length();
+			ground = this.surfaceRadius(_n.copy(out).divideScalar(range)) ?? 0;
+			return range - ground;
+		};
+		let height = heightAt(0);
+		if (!ground || height <= 0) return false;
+		const shortest = height * RAY_STEP_MIN;
+		// The ray comes no nearer to the target than this.
+		const nearest = -b;
+		let above = 0;
+		let below = 0;
+		for (let i = 0; i < RAY_STEPS && height > 0 && below < nearest; i++) {
+			above = below;
+			below = Math.min(above + Math.max(height * RAY_STEP, shortest), nearest);
+			height = heightAt(below);
 		}
+		if (height <= 0) {
+			for (let i = 0; i < RAY_HALVINGS; i++) {
+				const middle = (above + below) / 2;
+				if (heightAt(middle) > 0) above = middle;
+				else below = middle;
+			}
+		}
+		const disc = b * b - from.lengthSq() + ground * ground;
+		if (disc < 0) return false;
+		out.copy(from).addScaledVector(dir, nearest - Math.sqrt(disc));
 		return true;
 	}
 
@@ -636,9 +678,14 @@ export class LookOrbitControls extends OrbitControls {
 	/** Turn the view so that the camera, where it stands, looks on at `ground`
 	 *  from the target: the orbit goes over that ground, tilted off it. */
 	lookToward(ground: Vector3): void {
+		const n = _pivotGround.copy(ground).normalize();
+		this.groundRadius = this.surfaceRadius(n) ?? 0;
+		this.turnOnto(n, this.groundRadius);
+	}
+
+	/** {@link lookToward} the point `radius` from the target along the unit `n`. */
+	private turnOnto(n: Vector3, radius: number): void {
 		const cam = this.object;
-		const n = _n.copy(ground).normalize();
-		const radius = this.surfaceRadius(n) ?? 0;
 		// From the ground the pivot stands on, so the camera stays where it is.
 		const offset = _from.subVectors(cam.position, this.target).addScaledVector(n, -radius);
 		const range = offset.length();
@@ -675,7 +722,6 @@ export class LookOrbitControls extends OrbitControls {
 			(this.looking ? this.orbitQuat : cam.quaternion).premultiply(_turnBack);
 			if (!this.looking) continue;
 			this.orbitMoved = true;
-			this.samplePivot();
 			this.place();
 		}
 	}
@@ -693,6 +739,7 @@ export class LookOrbitControls extends OrbitControls {
 
 	private turnNow(heading: number, tilt: number): void {
 		const cam = this.object;
+		if (this.looking) this.seatPivot();
 		if (heading !== 0) {
 			this.roll(heading);
 			this.heldHeading += heading;
@@ -737,23 +784,32 @@ export class LookOrbitControls extends OrbitControls {
 	}
 
 	/**
-	 * Take up a change in the ground under the orbit. A view placed by name
-	 * goes where its angles put it over the new ground. One the reader turned
-	 * keeps the camera where it stands and turns onto the new ground, rather
-	 * than jump as finer terrain loads. False when that leaves no tilt.
+	 * Put the pivot of a tilted view on the ground again, after the orbit moved
+	 * over relief or finer terrain loaded. A view placed by name goes where its
+	 * angles put it over that ground. One the reader moved stays where it is,
+	 * and turns from then on about the ground at its centre. False when that
+	 * leaves no tilt.
 	 */
-	private followGround(): boolean {
+	seatPivot(): boolean {
+		if (!this.looking) return false;
 		_n.subVectors(this.orbitPos, this.target);
 		const range = _n.length();
 		const ground = range > 0 ? this.surfaceRadius(_n.divideScalar(range)) : null;
 		if (ground === null) return true;
-		const pivot = Math.min(ground, range);
-		if (Math.abs(pivot - this.pivotRadius) <= ground * PIVOT_REFINE) return true;
+		if (Math.abs(ground - this.groundRadius) <= ground * PIVOT_REFINE) return true;
+		this.groundRadius = ground;
 		if (this.placedByName) {
-			this.pivotRadius = pivot;
+			this.pivotRadius = Math.min(ground, range);
 			return true;
 		}
-		this.lookToward(_pivotGround.copy(_n).multiplyScalar(ground));
+		const cam = this.object;
+		_from.subVectors(cam.position, this.target);
+		_ray.set(0, 0, -1).applyQuaternion(cam.quaternion);
+		if (!this.groundAlong(_from, _ray, _pivotGround)) return true;
+		const radius = _pivotGround.length();
+		_pivotGround.divideScalar(radius);
+		this.groundRadius = this.surfaceRadius(_pivotGround) ?? radius;
+		this.turnOnto(_pivotGround, radius);
 		return this.looking;
 	}
 
@@ -761,8 +817,8 @@ export class LookOrbitControls extends OrbitControls {
 	private samplePivot(): void {
 		_n.subVectors(this.orbitPos, this.target);
 		const range = _n.length();
-		const ground = range > 0 ? this.surfaceRadius(_n.divideScalar(range)) : 0;
-		this.pivotRadius = Math.min(ground ?? 0, range);
+		this.groundRadius = (range > 0 && this.surfaceRadius(_n.divideScalar(range))) || 0;
+		this.pivotRadius = Math.min(this.groundRadius, range);
 	}
 
 	/** Swing the orbit pose about the ground under the centre of the view. */

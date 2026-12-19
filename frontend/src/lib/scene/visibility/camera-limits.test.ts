@@ -8,6 +8,7 @@ import { cartesianToSpherical, sphericalToCartesian } from '#lib/math/spherical.
 import {
 	clampCameraOutsideBody,
 	clampCameraToLimits,
+	levelClearanceKm,
 	mapClearanceKm,
 	galaxyZoomFloor,
 	GALAXY_RESOLUTION_RAD,
@@ -503,5 +504,38 @@ describe('galaxyZoomFloor', () => {
 		const pointOnly = makeStarBody(galaxyRecord(sizedGalaxyColumns(760e3, 190, 'gwgc')), null);
 		expect(galaxyZoomFloor(pointOnly, camera, heightCss)).toBe(0);
 		expect(galaxyZoomFloor(mkBody({ id: 'naif-399' }), camera, heightCss)).toBe(0);
+	});
+});
+
+describe('levelClearanceKm', () => {
+	const [A, C] = [6378, 6357];
+	const bo = {
+		displacementMeta: { bias_km: -0.4, scale_km: 8.6, absolute_radius: false },
+		semiAxesScene: [kmToScene(A), kmToScene(C), kmToScene(A)]
+	} as unknown as BodyObjects;
+	const equator = new Vector3(1, 0, 0);
+	const pole = new Vector3(0, 1, 0);
+
+	it('holds one height over the ellipsoid, whatever the ground does', () => {
+		for (const rise of [-0.4, 0, 4, 8.2]) {
+			expect(A + rise + levelClearanceKm(bo, equator, A + rise, 11.5)).toBeCloseTo(A + 11.5, 6);
+			expect(C + rise + levelClearanceKm(bo, pole, C + rise, 11.5)).toBeCloseTo(C + 11.5, 6);
+		}
+	});
+
+	it('follows the ground where the maps let the camera down among the relief', () => {
+		expect(levelClearanceKm(bo, equator, A + 4, 1.5)).toBe(1.5);
+	});
+
+	it('comes down with the clearance, clear of the ground, between the two', () => {
+		for (const rise of [0, 3, 5, 8.2]) {
+			let last = -Infinity;
+			for (let clearance = 0.1; clearance <= 11.5; clearance += 0.05) {
+				const over = levelClearanceKm(bo, equator, A + rise, clearance);
+				expect(over).toBeGreaterThan(Math.min(clearance, 2) - 1e-6);
+				expect(rise + over).toBeGreaterThan(last - 1e-6);
+				last = rise + over;
+			}
+		}
 	});
 });

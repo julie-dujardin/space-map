@@ -2,7 +2,7 @@ import { ObjectType, effectiveRadiusKm, type PositionedBody } from '#lib/types/o
 import { kmToScene, sceneToKm } from '#lib/math/units.ts';
 import { CAMERA_LIMIT_RADII } from '#lib/scene/black-hole/hole.ts';
 import type { PerspectiveCamera, Quaternion } from 'three';
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { chartPoint, patchAwayRad, patchChart } from '#lib/scene/lod/tile-window.ts';
@@ -120,6 +120,34 @@ export function mapClearanceKm(bo: BodyObjects, over: Vector3 | undefined): numb
 		}
 	}
 	return least === Infinity ? undefined : least;
+}
+
+/** Clearance, in heights of the body's highest relief, up to which the
+ *  camera's floor follows the ground. It is level from one height more: over
+ *  a shorter way the floor would rise as a sharp patch nears. It is also what
+ *  stays clear over the highest ground. */
+const GROUND_FLOOR_RELIEFS = 0.25;
+
+/**
+ * `clearanceKm` over the ground at `groundKm` along the body-fixed unit `dir`,
+ * changed to hold the camera level over the body's ellipsoid where that stays
+ * clear of its highest relief: following the ground bumps the camera up and
+ * down across a mountain range. Finer maps let the camera down among the
+ * relief, where it follows the ground.
+ */
+export function levelClearanceKm(
+	bo: BodyObjects,
+	dir: Vector3,
+	groundKm: number,
+	clearanceKm: number
+): number {
+	const meta = bo.displacementMeta;
+	const axes = bo.semiAxesScene;
+	if (!meta || meta.absolute_radius || !axes) return clearanceKm;
+	const topKm = meta.bias_km + meta.scale_km;
+	const level = MathUtils.clamp(clearanceKm / topKm - GROUND_FLOOR_RELIEFS, 0, 1);
+	const seaKm = sceneToKm(1 / Math.hypot(dir.x / axes[0], dir.y / axes[1], dir.z / axes[2]));
+	return clearanceKm - level * (groundKm - seaKm);
 }
 
 /** Nearest and farthest the drawn relief comes to the body's centre, in km.
