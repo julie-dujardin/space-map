@@ -18,8 +18,7 @@ def all_wikidata_qids() -> set[str]:
         if spec.wikidata_qid is not None:
             qids.add(spec.wikidata_qid)
     for spec in LAUNCH_SITES:
-        if spec.wikidata_qid is not None:
-            qids.add(spec.wikidata_qid)
+        qids.update(q for q in (spec.wikidata_qid, spec.label_qid) if q is not None)
     for spec in SATELLITE_BUSES:
         if spec.wikidata_qid is not None:
             qids.add(spec.wikidata_qid)

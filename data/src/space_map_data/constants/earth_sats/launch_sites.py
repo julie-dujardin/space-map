@@ -21,6 +21,13 @@ class LaunchSiteSpec:
     # GCAT names places within them, so one SATCAT code can span several.
     # Empty for mobile platforms and air-launch release boxes (no fixed point).
     gcat_sites: tuple[str, ...] = ()
+    # Those of `gcat_sites` that are places of their own and get a map label
+    # under the range's. The rest are the range itself under another name.
+    labelled_places: tuple[str, ...] = ()
+    # The range's map label, where its own entity is one of its places.
+    label_qid: str | None = None
+    # False where another site is the same GCAT place.
+    on_map: bool = True
 
 
 LAUNCH_SITES: tuple[LaunchSiteSpec, ...] = (
@@ -32,6 +39,8 @@ LAUNCH_SITES: tuple[LaunchSiteSpec, ...] = (
         # The range spans the Air Force station, Kennedy next door, and the
         # commercial Space Florida pads on the same shoreline.
         gcat_sites=("CC", "KSC", "CCA"),
+        labelled_places=("CC", "KSC"),
+        label_qid="Q193401",  # the cape
     ),
     LaunchSiteSpec(
         "AFWTR",
@@ -39,6 +48,7 @@ LAUNCH_SITES: tuple[LaunchSiteSpec, ...] = (
         "Air Force Western Test Range, California, USA",
         "Q461492",
         gcat_sites=("V", "PA"),
+        labelled_places=("PA",),
     ),
     LaunchSiteSpec(
         "ANDSP",
@@ -219,6 +229,7 @@ LAUNCH_SITES: tuple[LaunchSiteSpec, ...] = (
         "Svobodnyy Launch Complex, Russia",
         "Q1366384",
         gcat_sites=("VOST",),
+        on_map=False,
     ),
     LaunchSiteSpec(
         "TAISC",
@@ -255,6 +266,7 @@ LAUNCH_SITES: tuple[LaunchSiteSpec, ...] = (
         "Wallops Island, Virginia, USA",
         "Q182348",
         gcat_sites=("WI", "MARS", "NAOTS"),
+        labelled_places=("MARS", "NAOTS"),
     ),
     LaunchSiteSpec(
         "WOMRA",
@@ -270,6 +282,7 @@ LAUNCH_SITES: tuple[LaunchSiteSpec, ...] = (
         "Wenchang Satellite Launch Site, PRC",
         "Q1246624",
         gcat_sites=("WEN", "HCSLS"),
+        labelled_places=("HCSLS",),
     ),
     LaunchSiteSpec(
         "XICLF",

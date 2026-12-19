@@ -1237,6 +1237,33 @@ interface EarthOrbitSamplesFile {
 }
 ```
 
+## `groups/__launch_labels__.json.gz`
+
+The launch sites as labels on Earth's ground: each range with a position, the
+places in it that are not the range itself under another name
+(`labelled_places` in `constants/earth_sats/launch_sites.py`), and its pads.
+One flat list, a range before what it holds. Each label has the midpoint and
+the extent of its ground, and the map shows those that fit the zoom, as it does
+for IAU features. Source: `data/src/space_map_data/export/groups/launch_labels.py`.
+
+- A range or a place spans its pads that launched, or all its placed pads where
+  GCAT names none per launch. Its extent has a floor, so that it shows before
+  its pads do. With no pads it is on GCAT's own point for the place.
+- Pads on one point are one label, named by the most launched of them.
+- A pad with no launch and a stated error above 0.01° is left out.
+- Svobodny is left out: it is the same GCAT place as Vostochny.
+
+```typescript
+type LaunchLabels = {
+  slug: string;                   // page of the range, "site-…", the same for its places and pads
+  name: string;                   // English name of the range or place, or the pad's GCAT code
+  names?: Record<string, string>; // name by language where it differs; never on a pad
+  lat: number;                    // midpoint, degrees
+  lon: number;                    // degrees, -180 to 180
+  diameter_m: number;             // extent; 2000 for a pad
+}[];
+```
+
 ## Earth-sat orbit-class groups (`class-LEO`, `class-SSO`, …)
 
 The 17 Earth orbit zones from
