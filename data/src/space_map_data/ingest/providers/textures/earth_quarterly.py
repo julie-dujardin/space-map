@@ -43,9 +43,17 @@ _ICE_BACKING_CELLS = 10
 # land cells also cover ice shelves that have since broken up.
 _NORTH_ICE_FILL_CELLS = 2
 _SOUTH_ICE_FILL_CELLS = 32
-# Shallow water keeps its colour unless it is no brighter in mean sRGB than
-# the open ocean. Dark slopes would otherwise rim the coasts.
-_DARK = (28, 40)
+# Shallow water keeps its colour where it is brighter than the painted ocean
+# in some band, by this many sRGB levels. Darker water would show as blotches.
+_OCEAN_EXCESS = (4, 16)
+# Sun glint and haze tint the water grey-blue: blue at or above red, but by
+# less than _CLEAR_BLUE, and green either near red (_GLINT_GREEN) or below
+# blue (_GLINT_PEAK). Silt leads with red, seafloor with green, clear
+# shallows with blue far above red.
+_GLINT_BLUE = (-2, 4)
+_CLEAR_BLUE = (20, 30)
+_GLINT_GREEN = (9, 13)
+_GLINT_PEAK = (0, 4)
 # Ice, white sand and surf are grey, but bright in every band.
 _BRIGHT = (90, 150)
 # Where the ice grids see ice, thin grey ice down to this brightness is too.
@@ -139,9 +147,9 @@ def _polar_samples(
 
 
 def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """How surely each pixel of an RGBA grid shows more than open ocean, from
-    colours averaged over ``water`` so land does not tint the coast, and the
-    averaged darkest band, which ice and sand keep high."""
+    """How surely each pixel of an RGBA grid shows more than open ocean, glint
+    or haze, from colours averaged over ``water`` so land does not tint the
+    coast, and the averaged darkest band, which ice and sand keep high."""
     pixels = rgba[..., :3].astype(np.float32)
     blur = {"sigma": _SEAFLOOR_SIGMA, "radius": _MARGIN, "mode": "nearest"}
 
@@ -162,7 +170,19 @@ def _water_light(rgba: np.ndarray, water: np.ndarray) -> tuple[np.ndarray, np.nd
 
     seen = (rgba[..., 3] == 255).astype(np.float32)
     least = mean(seen).min(axis=-1)
-    return _smoothstep(mean(seen * water).mean(axis=-1), _DARK), least
+    colour = mean(seen * water)
+    red, green, blue = np.moveaxis(colour, -1, 0)
+    glint = (
+        _smoothstep(blue - red, _GLINT_BLUE)
+        * (1 - _smoothstep(blue - red, _CLEAR_BLUE))
+        * np.maximum(
+            1 - _smoothstep(green - red, _GLINT_GREEN),
+            _smoothstep(blue - green, _GLINT_PEAK),
+        )
+    )
+    ocean = np.asarray(OCEAN, dtype=np.float32)
+    lit = _smoothstep((colour - ocean).max(axis=-1), _OCEAN_EXCESS)
+    return lit * (1 - glint), least
 
 
 def _metres(lon: np.ndarray, lat: np.ndarray, axis: int) -> float:
@@ -304,8 +324,8 @@ class QuarterlyEarth:
     ) -> np.ndarray:
         """RGBA and matte (see ``tiles.Source``) inside a margin of
         ``_MARGIN`` pixels of the ``lon``/``lat`` grid. Sea water shows only
-        where it is brighter than open ocean, or as ice. ``feather`` is
-        Sentinel-2's coverage fade on the same grid."""
+        where it is brighter than open ocean without glint, or as ice.
+        ``feather`` is Sentinel-2's coverage fade on the same grid."""
         inner = (slice(_MARGIN, -_MARGIN), slice(_MARGIN, -_MARGIN))
         reach, shallow = (
             part.reshape(lon.shape)

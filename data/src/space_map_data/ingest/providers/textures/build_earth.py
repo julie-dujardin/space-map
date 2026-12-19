@@ -232,7 +232,7 @@ def build(
     share ``output``: the last to complete a frame writes the descriptor."""
     version = tiles.signature_version(
         {
-            "recipe": 4,
+            "recipe": 5,
             "sources": metadata,
             "level": level,
             "quarters": QUARTERS,

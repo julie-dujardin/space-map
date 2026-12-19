@@ -219,10 +219,19 @@ def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
         ((110, 150, 140), True),  # sand under a metre of water
         ((50, 70, 67), True),  # Yellow Sea silt
         ((42, 56, 46), True),  # Río de la Plata
+        ((91, 104, 92), True),  # Jiangsu silt plume
+        ((46, 60, 59), True),  # Bohai Sea
+        ((46, 83, 92), True),  # Torres Strait seafloor
         ((16, 26, 38), False),  # as dark as the open ocean
+        ((28, 40, 53), False),  # no band brighter than the painted ocean
+        ((71, 79, 86), False),  # sun glint
+        ((86, 87, 91), False),  # grey haze
+        ((80, 89, 85), False),  # green-grey haze
     ],
 )
-def test_quarterly_keeps_shallow_water_unless_it_is_dark(colour, kept):
+def test_quarterly_keeps_shallow_water_brighter_than_the_ocean_unless_glint(
+    colour, kept
+):
     earth = _earth(sentinel=(_Uniform(colour),), bathymetry=_Sea())
     grid = _grid(lambda c: c * 0.001, lambda r: 10 - r * 0.001)
 
