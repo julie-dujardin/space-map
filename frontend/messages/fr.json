@@ -2579,6 +2579,7 @@
 	"about_data_latitudes": "{source}, latitude de {south} à {north}",
 	"about_data_frames": "images : {count}",
 	"about_data_height_step": "altitudes par pas de {step}",
+	"about_data_sites_count": "sites : {count}",
 	"about_data_tiles_count": "tuiles : {count}",
 	"about_data_samples_count": "points : {count}",
 	"about_data_ring_inner": "Anneaux internes",

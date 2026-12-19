@@ -2401,6 +2401,7 @@
 	"about_data_latitudes": "{source}, latitude de {south} a {north}",
 	"about_data_frames": "fotogramas: {count}",
 	"about_data_height_step": "altitudes em passos de {step}",
+	"about_data_sites_count": "locais: {count}",
 	"about_data_tiles_count": "mosaicos: {count}",
 	"about_data_samples_count": "amostras: {count}",
 	"about_data_ring_inner": "Anéis interiores",

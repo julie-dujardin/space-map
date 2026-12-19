@@ -2415,6 +2415,7 @@
 	"about_data_latitudes": "{source}, широта от {south} до {north}",
 	"about_data_frames": "кадров: {count}",
 	"about_data_height_step": "шаг высоты {step}",
+	"about_data_sites_count": "мест: {count}",
 	"about_data_tiles_count": "тайлов: {count}",
 	"about_data_samples_count": "отсчётов: {count}",
 	"about_data_ring_inner": "Внутренние кольца",

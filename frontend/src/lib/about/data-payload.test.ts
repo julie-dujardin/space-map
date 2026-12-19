@@ -5,8 +5,10 @@ import {
 	listedSources,
 	mapFigures,
 	modelFigures,
+	patchesBySource,
 	totals,
 	type AboutData,
+	type MapPatch,
 	type MapPyramid,
 	type MapSource,
 	type Model,
@@ -271,6 +273,35 @@ describe('totals: datasets', () => {
 			craft: [{ kind: 'probe', models: [craft] }]
 		};
 		expect(totals({ ...empty, models }).datasets).toBe(1);
+	});
+});
+
+describe('patchesBySource', () => {
+	it('puts the sites of one source together, apart from a sharper or another source', () => {
+		const patch = (id: string, overrides: Partial<MapPatch> = {}): MapPatch => ({
+			id,
+			name: id,
+			source: 'https://example.org/wide',
+			organisation: 'ESA',
+			max_level: 11,
+			m_per_px: 10,
+			lat: 0,
+			lon: 0,
+			tiles: 1,
+			size_bytes: 1,
+			...overrides
+		});
+		const groups = patchesBySource([
+			patch('a'),
+			patch('photo', { source: 'https://example.org/photo' }),
+			patch('b'),
+			patch('sharp', { m_per_px: 1 })
+		]);
+		expect(groups.map((group) => group.map((one) => one.id))).toEqual([
+			['a', 'b'],
+			['photo'],
+			['sharp']
+		]);
 	});
 });
 

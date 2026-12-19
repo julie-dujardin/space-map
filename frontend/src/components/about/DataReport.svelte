@@ -20,6 +20,7 @@
 		listedSources,
 		mapFigures,
 		modelFigures,
+		patchesBySource,
 		totals,
 		type AboutData,
 		type CraftGroup,
@@ -213,6 +214,23 @@
 		};
 	}
 
+	/** The one row of many sites that a source shows at the same sharpness. */
+	function sitesLine(patches: MapPatch[]): Line {
+		const tiles = patches.reduce((sum, patch) => sum + patch.tiles, 0);
+		const collator = new Intl.Collator(getLocale());
+		const names = patches.map((patch) => patch.name).sort(collator.compare);
+		return {
+			key: patches[0].id,
+			name: ucfirst(m.about_data_sites_count({ count: count(patches.length) })),
+			notes: [new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names)],
+			resolution: resolution(patches[0].m_per_px),
+			count: count(tiles),
+			countStated: m.about_data_tiles_count({ count: count(tiles) }),
+			size: formatBytes(patches.reduce((sum, patch) => sum + patch.size_bytes, 0)),
+			sources: [patches[0]]
+		};
+	}
+
 	function mapLine(body: World, map: WorldMap): Line {
 		const figures = mapFigures(map);
 		const tiles = figures.tiles;
@@ -232,7 +250,9 @@
 				tiles === undefined ? undefined : m.about_data_tiles_count({ count: count(tiles) }),
 			size: formatBytes(figures.size_bytes),
 			sources: [map],
-			children: map.tiles?.patches?.map(patchLine)
+			children: patchesBySource(map.tiles?.patches ?? []).map((patches) =>
+				patches.length === 1 ? patchLine(patches[0]) : sitesLine(patches)
+			)
 		};
 	}
 
@@ -456,7 +476,7 @@
 			{#each lines as row (row.key)}
 				<li>
 					{@render line(row)}
-					{#if row.children}
+					{#if row.children?.length}
 						<ul class="mt-1.5 flex flex-col gap-1.5">
 							{#each row.children as child (child.key)}
 								<li>{@render line(child, true)}</li>

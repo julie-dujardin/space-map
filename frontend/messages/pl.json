@@ -2428,6 +2428,7 @@
 	"about_data_latitudes": "{source}, szerokość od {south} do {north}",
 	"about_data_frames": "klatek: {count}",
 	"about_data_height_step": "wysokości w krokach co {step}",
+	"about_data_sites_count": "miejsc: {count}",
 	"about_data_tiles_count": "kafli: {count}",
 	"about_data_samples_count": "próbek: {count}",
 	"about_data_ring_inner": "Pierścienie wewnętrzne",

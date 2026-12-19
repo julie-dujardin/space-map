@@ -2224,6 +2224,7 @@
 	"about_data_latitudes": "{source}，纬度 {south} 至 {north}",
 	"about_data_frames": "帧数：{count}",
 	"about_data_height_step": "高程步长 {step}",
+	"about_data_sites_count": "地点数：{count}",
 	"about_data_tiles_count": "瓦片数：{count}",
 	"about_data_samples_count": "采样点数：{count}",
 	"about_data_ring_inner": "内环",

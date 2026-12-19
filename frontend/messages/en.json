@@ -2915,6 +2915,7 @@
 	"about_data_latitudes": "{source}, latitude {south} to {north}",
 	"about_data_frames": "frames: {count}",
 	"about_data_height_step": "height steps of {step}",
+	"about_data_sites_count": "sites: {count}",
 	"about_data_tiles_count": "tiles: {count}",
 	"about_data_samples_count": "samples: {count}",
 	"about_data_ring_inner": "Inner rings",

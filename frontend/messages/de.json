@@ -2374,6 +2374,7 @@
 	"about_data_latitudes": "{source}, Breite {south} bis {north}",
 	"about_data_frames": "Einzelbilder: {count}",
 	"about_data_height_step": "Höhenstufen von {step}",
+	"about_data_sites_count": "Orte: {count}",
 	"about_data_tiles_count": "Kacheln: {count}",
 	"about_data_samples_count": "Punkte: {count}",
 	"about_data_ring_inner": "Innere Ringe",

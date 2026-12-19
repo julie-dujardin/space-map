@@ -324,6 +324,17 @@ export function listedSources(pyramid: MapPyramid): MapSource[] {
 	});
 }
 
+/** The patches of a map, those of one source at one pixel size together. */
+export function patchesBySource(patches: readonly MapPatch[]): MapPatch[][] {
+	const groups = new Map<string, MapPatch[]>();
+	for (const patch of patches) {
+		const { source, organisation, attribution, m_per_px } = patch;
+		const key = JSON.stringify([source, organisation, attribution, m_per_px]);
+		groups.set(key, [...(groups.get(key) ?? []), patch]);
+	}
+	return [...groups.values()];
+}
+
 export interface DataTotals {
 	objects: number;
 	worlds: number;

@@ -2401,6 +2401,7 @@
 	"about_data_latitudes": "{source}, latitudine da {south} a {north}",
 	"about_data_frames": "fotogrammi: {count}",
 	"about_data_height_step": "quote a passi di {step}",
+	"about_data_sites_count": "siti: {count}",
 	"about_data_tiles_count": "tasselli: {count}",
 	"about_data_samples_count": "campioni: {count}",
 	"about_data_ring_inner": "Anelli interni",
