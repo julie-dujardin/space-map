@@ -1632,7 +1632,9 @@ class TestIngestTarget:
             ingest_cli, "ingest_db", lambda *args: found["db"].append(args)
         )
 
-        def fake_ingest(root, backup, limit, max_retired=None, regions=None):
+        def fake_ingest(
+            root, backup, limit, max_retired=None, regions=None, max_deleted=None
+        ):
             found["stars"].append((root, backup, limit, regions))
             found["order"].append("extrasolar")
             return IngestResult(1, {}, "the report\n"), "the summary\n"

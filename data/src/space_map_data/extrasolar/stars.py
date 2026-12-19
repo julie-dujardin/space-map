@@ -191,10 +191,12 @@ def ingest(
     exoplanet_inputs: exoplanets.Inputs = exoplanets.DEFAULT_INPUTS,
     max_retired: int | None = None,
     regions: Collection[int] | None = None,
+    max_deleted: int | None = None,
 ) -> tuple[IngestResult, str]:
     """Run the star ingest; returns its result and a summary of the stars.
 
-    `max_retired` overrides the cap of IDs that the ingest may retire.
+    `max_retired` overrides the cap of IDs that the ingest may retire, and
+    `max_deleted` that of the older links it may delete.
     """
     partial = limit is not None or regions is not None
     if partial:
@@ -488,7 +490,12 @@ def ingest(
                 "the cap of IDs to retire is %d for this ingest, by override",
                 max_retired,
             )
-        result = run.commit(max_retired)
+        if max_deleted is not None:
+            logger.warning(
+                "the cap of links to delete is %d for this ingest, by override",
+                max_deleted,
+            )
+        result = run.commit(max_retired, max_deleted=max_deleted)
     return result, summary(Registry(root), name_ids, item_rows.num_rows)
 
 
@@ -633,11 +640,25 @@ def summary(registry: Registry, name_ids: list[str], items: int) -> str:
         for region in registry.part_regions("xids")
         for path in registry.part_files("xids", region)
     ]
-    found = {
+    links = Counter(
         name
         for names_of in _scan(files, _catalogue_part(IAU_WGSN.catalogue))
         for name in names_of
-    }
+    )
+    # A name whose every link is deleted is placed no more.
+    deleted = Counter(
+        name
+        for names_of in _scan(
+            [
+                path
+                for region in registry.part_regions("deleted")
+                for path in registry.part_files("deleted", region)
+            ],
+            _catalogue_part(IAU_WGSN.catalogue),
+        )
+        for name in names_of
+    )
+    found = {name for name, count in links.items() if count > deleted[name]}
     unplaced = sorted(set(name_ids) - found)
     lines += ["", f"IAU names: {len(found):,} placed, {len(unplaced):,} unplaced"]
     lines += [f"  {name}" for name in unplaced]

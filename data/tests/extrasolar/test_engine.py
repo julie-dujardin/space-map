@@ -9,13 +9,14 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from space_map_data.extrasolar import __main__ as cli_module
 from space_map_data.extrasolar import engine, ids, sky
 from space_map_data.extrasolar.engine import ExtensionResult, IngestRun, Source
 from space_map_data.extrasolar.match import PositionMatcher
-from space_map_data.extrasolar.registry import Registry, RegistryError
+from space_map_data.extrasolar.registry import Registry, RegistryError, in_order
 from space_map_data.extrasolar.report import Tally
 from space_map_data.extrasolar.tables import ColumnGroup, TableDef
 from tests.extrasolar.conftest import (
@@ -1076,6 +1077,317 @@ class TestRetire:
         assert survivor not in by_id(table_rows(root, "point"))
 
 
+class TestDeletedLinks:
+    """Only a row of an id's own catalogue takes the id off an object: its
+    link elsewhere deletes the older links of the id."""
+
+    @staticmethod
+    def cross_ids(root, id_) -> set[str]:
+        rows = by_id(table_rows(root, "metadata"))
+        return {x["catalogue_id"] for x in rows[id_]["cross_ids"] or []}
+
+    @staticmethod
+    def holders(root, catalogue: str, release: str, catalogue_id: object) -> list:
+        """The live end of each link of the id that holds."""
+        registry = Registry(root)
+        found = []
+        for region in registry.part_regions("xids"):
+            xids = registry.read_xids(region)
+            found += [
+                row["id"]
+                for row in xids.to_pylist()
+                if (row["catalogue"], row["release"], row["catalogue_id"])
+                == (catalogue, release, str(catalogue_id))
+            ]
+        return sorted(registry.live_end(np.array(found, np.int64)).tolist())
+
+    @staticmethod
+    def deleted(root) -> list[tuple[int, str]]:
+        """(ingest of the link, catalogue id) of each deleted link."""
+        files = sorted((root / "registry" / "segments").glob("*/deleted/*.parquet"))
+        rows = [row for path in files for row in pq.read_table(path).to_pylist()]
+        return [(row["ingest"], row["catalogue_id"]) for row in rows]
+
+    def test_an_own_row_that_mints_elsewhere_leaves_its_old_object(self, root, ingest):
+        """Hip 7, matched to star 1, is kept off it (as the DESI and SDSS
+        spectra that a redshift limit released at ingest 16) and mints an
+        object of its own: its link on star 1 is deleted, for good."""
+        gaia = gaia_rows([star(1, mag=5.0)])
+        ingest([(GAIA, gaia), (HIP, hip_rows([star(7, 0.1, mag=5.0)]))])
+        first = id_of(root, HIP, 7)
+        assert first == id_of(root, GAIA, 1) != 0
+        exclude = pa.array([[first]], pa.list_(pa.int64()))
+        hip = hip_rows([star(7, 0.1, mag=5.0)]).append_column("match_exclude", exclude)
+        result = ingest([(GAIA, gaia), (HIP, hip)])
+        new = id_of(root, HIP, 7)
+        assert new not in (0, first)
+        assert result.entry["deleted"] == {"hip/2007": 1}
+        assert "deleted links: 1" in result.report
+        assert self.holders(root, "hip", "2007", 7) == [new]
+        assert self.cross_ids(root, first) == {"1"}
+        assert self.cross_ids(root, new) == {"7"}
+        result = ingest([(GAIA, gaia), (HIP, hip)])
+        assert result.entry["deleted"] == {}
+        assert id_of(root, HIP, 7) == new
+        assert self.deleted(root) == [(1, "7")]
+
+    def test_an_own_row_far_away_deletes_across_regions(self, root, ingest):
+        """Hip 7 moves out of the hood of star 1, whose region files its old
+        link: the link is deleted all the same."""
+        gaia = gaia_rows([star(1, mag=5.0)])
+        ingest([(GAIA, gaia), (HIP, hip_rows([star(7, 0.1, mag=5.0)]))])
+        first = id_of(root, HIP, 7)
+        far = centre(9_000_123)
+        assert sky.region_of(np.array([9_000_123]))[0] not in HOOD
+        moved = {"id": 7, "ra": far[0], "dec": far[1], "mag": 5.0}
+        ingest([(GAIA, gaia), (HIP, hip_rows([moved]))])
+        new = id_of(root, HIP, 7)
+        assert new not in (0, first)
+        assert self.holders(root, "hip", "2007", 7) == [new]
+        assert self.cross_ids(root, first) == {"1"}
+
+    def test_a_far_claim_of_another_catalogue_takes_nothing(self, root, ingest):
+        """Gaia 1 holds on star A. A Hipparcos row far away claims it (as an
+        exoplanet.eu host claimed TOI-2079's Gaia id at ingest 16), and its
+        view misses A: the claim links nothing, at every ingest."""
+        a, b = centre(5_000_123), centre(9_000_123)
+        gaia = (GAIA, gaia_rows([{"id": 1, "ra": a[0], "dec": a[1], "mag": 5.0}]))
+        ingest([gaia])
+        star_a = id_of(root, GAIA, 1)
+        host = {
+            "id": 9,
+            "ra": b[0],
+            "dec": b[1],
+            "mag": 5.0,
+            "claims": [claim("gaia", "dr3", 1)],
+        }
+        for _ in range(2):
+            result = ingest([gaia, (HIP, hip_rows([host]))])
+            assert "an id that an object holds elsewhere: 1" in result.report
+            assert result.entry["deleted"] == {}
+            assert self.holders(root, "gaia", "dr3", 1) == [star_a]
+            assert self.cross_ids(root, star_a) == {"1"}
+            assert self.cross_ids(root, id_of(root, HIP, 9)) == {"9"}
+
+    def test_a_far_claim_meets_the_own_link_of_the_same_ingest(self, root, ingest):
+        """Hip 7 is new. Star 2, far away and of an earlier pass, claims it,
+        and the Hipparcos row links it to star 1: the claim links nothing,
+        though no older ingest holds the id."""
+        a, b = centre(5_000_123), centre(9_000_123)
+        gaia = gaia_rows(
+            [
+                {"id": 1, "ra": a[0], "dec": a[1], "mag": 5.0},
+                {
+                    "id": 2,
+                    "ra": b[0],
+                    "dec": b[1],
+                    "mag": 5.0,
+                    "claims": [claim("hip", "2007", 7)],
+                },
+            ]
+        )
+        hip = hip_rows([{"id": 7, "ra": a[0], "dec": a[1], "mag": 5.0}])
+        for _ in range(2):
+            result = ingest([(GAIA, gaia), (HIP, hip)])
+            star_1, star_2 = id_of(root, GAIA, 1), id_of(root, GAIA, 2)
+            assert "an id that an object holds elsewhere: 1" in result.report
+            assert self.holders(root, "hip", "2007", 7) == [star_1]
+            assert self.cross_ids(root, star_1) == {"1", "7"}
+            assert self.cross_ids(root, star_2) == {"2"}
+
+    def test_a_link_left_by_a_retired_id_is_deleted_uncounted(self, root, ingest):
+        """Star 1 retires as hip 7 moves far away: its link on star 1 is
+        deleted, but no served object loses it, so the cap and the report
+        leave it out."""
+        ingest([(GAIA, gaia_rows([star(1, mag=5.0)])), (HIP, hip_rows([star(7, 0.1)]))])
+        first = id_of(root, HIP, 7)
+        far = centre(9_000_123)
+        moved = {"id": 7, "ra": far[0], "dec": far[1], "mag": 5.0}
+        result = ingest([(HIP, hip_rows([moved]))], max_retired=1, max_deleted=0)
+        assert result.entry["counts"]["retired"] == 1
+        assert result.entry["deleted"] == {}
+        assert "deleted links: 0" in result.report
+        assert self.holders(root, "hip", "2007", 7) == [id_of(root, HIP, 7)]
+        assert id_of(root, HIP, 7) not in (0, first)
+        assert self.deleted(root) == [(1, "7")]
+
+    def test_a_claim_of_an_id_whose_holder_retires_takes_it(self, root, ingest):
+        """Gaia DR4 supersedes DR3: star A, with no DR4 row, retires, and a
+        DR4 row far away that claims A's DR3 id takes it, deleting nothing."""
+        a, b = centre(5_000_123), centre(9_000_123)
+        ingest([(GAIA, gaia_rows([{"id": 1, "ra": a[0], "dec": a[1], "mag": 5.0}]))])
+        star_a = id_of(root, GAIA, 1)
+        dr4 = {
+            "id": 1,
+            "ra": b[0],
+            "dec": b[1],
+            "mag": 5.0,
+            "claims": [claim("gaia", "dr3", 1)],
+        }
+        result = ingest([(GAIA_NEXT, gaia_rows([dr4]))], max_retired=1)
+        assert result.entry["counts"]["retired"] == 1
+        new = id_of(root, GAIA_NEXT, 1)
+        assert id_of(root, GAIA, 1) == new not in (0, star_a)
+        assert self.deleted(root) == []
+        assert "holds elsewhere" not in result.report
+
+    def test_two_passes_of_a_release_keep_both_places(self, root, ingest):
+        """Hip 7 is on star 1. One pass of the release finds it there; the
+        other, far away, gives it a new object. Neither deletes the other's
+        link, and the next ingests write and delete nothing."""
+        near_pass = Source(
+            "hip-near", "hip", "2007", home=1, matcher=PositionMatcher(), kind="star"
+        )
+        gaia = (GAIA, gaia_rows([star(1, mag=5.0)]))
+        ingest([gaia, (HIP, hip_rows([star(7, 0.1, mag=5.0)]))])
+        first = id_of(root, HIP, 7)
+        far = centre(9_000_123)
+        passes = [
+            gaia,
+            (near_pass, hip_rows([star(7, 0.1, mag=5.0)])),
+            (HIP, hip_rows([{"id": 7, "ra": far[0], "dec": far[1], "mag": 5.0}])),
+        ]
+        ingest(passes)
+        new = id_of(root, HIP, 7)
+        assert new not in (0, first)
+        for _ in range(3):
+            assert self.holders(root, "hip", "2007", 7) == sorted([first, new])
+            assert self.deleted(root) == []
+            assert "7" in self.cross_ids(root, first)
+            assert self.cross_ids(root, new) == {"7"}
+            assert ingest(passes).entry["counts"]["deleted"] == 0
+
+    def test_a_label_that_moves_leaves_its_old_object(self, root, backup):
+        """A node's ids split over two rows: the label that moves to the new
+        row's object leaves the old one."""
+        for rows in (WHOLE, SPLIT):
+            with IngestRun.start(root, backup, (NODE_TABLE,), META) as run:
+                run.add(NODES, [node_rows(rows)])
+                result = run.commit()
+        whole = id_of(root, Source("x", "node", "wds", home=1), "1 AB")
+        outer = id_of(root, Source("x", "node", "wds", home=1), "1 AB,C")
+        assert outer not in (0, whole)
+        assert result.entry["deleted"] == {"node/wds": 1}
+        assert self.holders(root, "node", "wds", "1 AB,C") == [outer]
+        assert self.cross_ids(root, whole) == {"1 AB"}
+        assert self.cross_ids(root, outer) == {"1 AB,C"}
+
+    def test_a_link_of_an_id_that_the_run_merges(self, root, ingest):
+        """The run merges hip 42's object, of a neighbour region, into star 1
+        and links hip 42 to a new object: the link of the merged ID is
+        deleted, and star 1 does not inherit it."""
+        (ra_s, dec_s), (ra_b, dec_b) = straddle(200)
+        hip = Source("hip", "hip", "2007", home=1)
+        gaia = [{"id": 1, "ra": ra_s, "dec": dec_s, "mag": 3.0}]
+        name = {
+            "id": "N",
+            "ra": ra_b,
+            "dec": dec_b,
+            "claims": [claim("hip", "2007", 42)],
+        }
+        ingest([(GAIA, gaia_rows(gaia))])
+        ingest(
+            [
+                (GAIA, gaia_rows(gaia)),
+                (hip, hip_rows([{"id": 42, "ra": ra_b, "dec": dec_b, "mag": 3.1}])),
+                (NAMES, name_rows([name])),
+            ]
+        )
+        survivor, loser = id_of(root, GAIA, 1), id_of(root, hip, 42)
+        assert sky.region_of(ids.cell_of(survivor)) != sky.region_of(ids.cell_of(loser))
+        gaia[0]["claims"] = [claim("iau", "wgsn", "N")]
+        rows = hip_rows([{"id": 42, "ra": ra_b, "dec": dec_b, "mag": 3.1}])
+        exclude = pa.array([[survivor, loser]], pa.list_(pa.int64()))
+        passes = [
+            (GAIA, gaia_rows(gaia)),
+            (hip, rows.append_column("match_exclude", exclude)),
+        ]
+        result = ingest(passes)
+        assert result.entry["counts"]["merged"] == 1
+        assert result.entry["deleted"] == {"hip/2007": 1}
+        assert id_of(root, NAMES, "N") == survivor
+        new = id_of(root, hip, 42)
+        assert new not in (0, survivor, loser)
+        assert self.cross_ids(root, survivor) == {"1", "N"}
+        assert self.cross_ids(root, new) == {"42"}
+        ingest(passes)
+        assert id_of(root, hip, 42) == new
+        assert self.cross_ids(root, survivor) == {"1", "N"}
+
+    def test_a_source_that_is_not_permanent_neither_deletes_nor_loses(
+        self, root, ingest
+    ):
+        """A note's claim moves its link from star 1 to star 2 and deletes
+        nothing; a Hipparcos row far away that claims the note's id takes it
+        too, as the note's links hold only until the next ingest."""
+        gaia = (GAIA, gaia_rows([star(1, mag=5.0), star(2, 30, mag=6.0)]))
+        one, two = ("gaia", "dr3", 1), ("gaia", "dr3", 2)
+        note = {"id": "x", "ra": RA, "dec": DEC}
+        ingest([gaia, (NOTES, name_rows([{**note, "claims": [claim(*one)]}]))])
+        star_1, star_2 = id_of(root, GAIA, 1), id_of(root, GAIA, 2)
+        assert id_of(root, NOTES, "x") == star_1
+        notes = (NOTES, name_rows([{**note, "claims": [claim(*two)]}]))
+        ingest([gaia, notes])
+        assert id_of(root, NOTES, "x") == star_2
+        assert self.cross_ids(root, star_1) == {"1"}
+        far = centre(9_000_123)
+        host = {"id": 9, "ra": far[0], "dec": far[1], "mag": 5.0}
+        hip = hip_rows([{**host, "claims": [claim("notes", "1", "x")]}])
+        result = ingest([gaia, (HIP, hip), notes])
+        assert "holds elsewhere" not in result.report
+        assert self.deleted(root) == []
+
+    def test_more_deletes_than_the_cap_refuse_the_ingest(self, root, ingest):
+        """An ingest that would delete more links than its cap commits
+        nothing."""
+        gaia = gaia_rows([star(1, mag=5.0)])
+        ingest([(GAIA, gaia), (HIP, hip_rows([star(7, 0.1, mag=5.0)]))])
+        first = id_of(root, HIP, 7)
+        exclude = pa.array([[first]], pa.list_(pa.int64()))
+        hip = hip_rows([star(7, 0.1, mag=5.0)]).append_column("match_exclude", exclude)
+        with pytest.raises(RegistryError, match="delete 1 links, over the cap of 0"):
+            ingest([(GAIA, gaia), (HIP, hip)], max_deleted=0)
+        assert Registry(root).last_ingest == 1
+        assert not (root / "registry" / "segments" / "000002").exists()
+        assert id_of(root, HIP, 7) == first
+        assert (
+            ingest([(GAIA, gaia), (HIP, hip)], max_deleted=1).entry["counts"]["deleted"]
+            == 1
+        )
+
+    def test_a_run_that_stops_before_its_deletes_leaves_no_trace(
+        self, root, ingest, monkeypatch
+    ):
+        """Killed between its regions and its deletes, a run leaves no
+        committed segment; the next one records the deletes."""
+        gaia = gaia_rows([star(1, mag=5.0)])
+        ingest([(GAIA, gaia), (HIP, hip_rows([star(7, 0.1, mag=5.0)]))])
+        first = id_of(root, HIP, 7)
+        manifest = (root / "registry" / "manifest.json").read_text()
+        exclude = pa.array([[first]], pa.list_(pa.int64()))
+        hip = hip_rows([star(7, 0.1, mag=5.0)]).append_column("match_exclude", exclude)
+
+        monkeypatch.setattr(IngestRun, "abort", lambda self: self._release())
+        monkeypatch.setattr(
+            Registry,
+            "record_deletes",
+            lambda self, *a: (_ for _ in ()).throw(KeyboardInterrupt),
+        )
+        with pytest.raises(KeyboardInterrupt):
+            ingest([(GAIA, gaia), (HIP, hip)])
+        segment = root / "registry" / "segments" / "000002"
+        assert list((segment / "xids").glob("*.parquet"))
+        assert (root / "registry" / "manifest.json").read_text() == manifest
+        assert id_of(root, HIP, 7) == first
+        assert self.cross_ids(root, first) == {"1", "7"}
+
+        monkeypatch.undo()
+        ingest([(GAIA, gaia), (HIP, hip)])
+        assert id_of(root, HIP, 7) not in (0, first)
+        assert self.cross_ids(root, first) == {"1"}
+        assert self.deleted(root) == [(1, "7")]
+
+
 class TestFailures:
     """A failed ingest leaves the previous registry and tables in force."""
 
@@ -1328,9 +1640,7 @@ class TestCommitThreads:
                 tmp_path / "threads" / path
             ), path
 
-    def test_results_keep_the_order_and_the_row_bound(self, monkeypatch):
-        monkeypatch.setattr(engine, "COMMIT_THREADS", 4)
-        monkeypatch.setattr(engine, "COMMIT_ROWS", 10)
+    def test_results_keep_the_order_and_the_row_bound(self):
         weights = [4, 4, 4, 12, 1, 1, 1, 1, 1, 1]
         lock = threading.Lock()
         load, running, most, over, ended = [0], [0], [0], [], []
@@ -1356,7 +1666,7 @@ class TestCommitThreads:
             return item
 
         items = list(range(len(weights)))
-        assert list(engine._in_order(work, items, weights)) == items
+        assert list(in_order(work, items, weights, 4, 10)) == items
         assert ended.index(1) < ended.index(0)
         assert not any(over)
         assert 1 < most[0] <= 4

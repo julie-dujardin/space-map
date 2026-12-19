@@ -187,12 +187,14 @@ def ingest(root: Path, backup: Path):
     """Run one ingest of (source, table or batches) passes and commit it."""
 
     def run(
-        passes: list[tuple[Source, pa.Table]], max_retired: int | None = None
+        passes: list[tuple[Source, pa.Table]],
+        max_retired: int | None = None,
+        max_deleted: int | None = None,
     ) -> IngestResult:
         with IngestRun.start(root, backup, (POINT,), META) as current:
             for source, table in passes:
                 current.add(source, [table])
-            return current.commit(max_retired)
+            return current.commit(max_retired, max_deleted=max_deleted)
 
     return run
 

@@ -73,6 +73,14 @@ like a new one. A pass can drop the registry IDs of the tables of the passes
 so far that its links reach and no row so far does (`drop_unreached`): they
 are dead to the later passes in the same way.
 
+A link of an id stays until a row of the id's own catalogue links it to
+another object: such a link deletes the older links of the id, unless a row
+of that catalogue found the id on their object in the same ingest, as one of
+two passes of a release or as a twin. The claims of a source of labels in
+its own catalogue are its rows' own ids. A claim or link of an id of another
+catalogue deletes nothing, and the commit refuses it as a conflict when an
+object that stays live holds the id elsewhere (`Registry.record_deletes`).
+
 A row that links two objects joins them. Each join is logged with its
 evidence and shown in the report. The evidence names the work of a claim in
 `citations`. When both are minted IDs, the older one survives (the earlier
@@ -103,9 +111,8 @@ import logging
 import math
 import shutil
 import subprocess
-from collections import defaultdict, deque
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -151,6 +158,7 @@ from space_map_data.extrasolar.registry import (
     IdStates,
     Registry,
     RegistryError,
+    in_order,
     ingest_name,
     latest_index,
     of_releases,
@@ -235,6 +243,10 @@ COMMIT_THREADS = 8
 COMMIT_ROWS = 4_000_000
 # Share of the live IDs that one ingest may retire unless told otherwise.
 MAX_RETIRED_SHARE = 0.01
+# Share of the live IDs whose older links one ingest may delete unless told
+# otherwise, and the least it may delete.
+MAX_DELETED_SHARE = 0.001
+MIN_DELETED = 1_000
 REPORT_EXAMPLES = 20
 
 # A new object of the run has a negative key until it is minted. The key holds
@@ -271,12 +283,29 @@ RUN_XIDS = pa.schema(
         (KEY, pa.int64()),
         ("link", pa.string()),
         ("score", pa.float32()),
+        # True where a row links its own id: only such a link deletes the
+        # older links of its id (`Registry.record_deletes`).
+        ("own", pa.bool_()),
     ]
 )
 # Pass directories of the ids that the object of a row takes: the claimed
 # ids that nothing holds, those that move to it, and the linked ids that
 # nothing holds.
 CLAIM_DIR, MOVE_DIR, LINK_DIR = "claims", "moves", "links"
+# Pass directory of the ids of a row's own catalogue that it found on an
+# object, as twins or as claims of a source of labels (FOUND).
+FOUND_DIR = "found"
+FOUND = pa.schema(
+    [
+        ("catalogue", pa.string()),
+        ("release", pa.string()),
+        ("catalogue_id", pa.string()),
+        (KEY, pa.int64()),
+    ]
+)
+# Staging directory of whether each xid of the segment, by region and row,
+# is a link of a row's own id.
+OWN_DIR = "own"
 # The kinds of source whose rows in two regions can give one id, as the
 # cluster rows that claim one group.
 _ACROSS_REGIONS = frozenset({GALAXY_KIND, GROUP_KIND, CLUSTER_KIND, NEBULA_KIND})
@@ -783,33 +812,6 @@ class _Built:
     row_ids: dict[str, pa.Table]
 
 
-def _in_order[T, R](
-    work: Callable[[T], R], items: Sequence[T], weights: Sequence[int]
-) -> Iterator[R]:
-    """Run `work` on each item on COMMIT_THREADS threads; give the results in
-    item order. The items in work weigh at most COMMIT_ROWS together, or one
-    item runs alone. A failed item stops the work."""
-    with ThreadPoolExecutor(COMMIT_THREADS) as pool:
-        running: dict[Future[R], int] = {}
-        ordered: deque[Future[R]] = deque()
-        for item, weight in zip(items, weights, strict=True):
-            while running and (
-                len(running) >= COMMIT_THREADS
-                or sum(running.values()) + weight > COMMIT_ROWS
-            ):
-                done, _ = wait(running, return_when=FIRST_COMPLETED)
-                for future in done:
-                    del running[future]
-                    future.result()
-            future = pool.submit(work, item)
-            running[future] = weight
-            ordered.append(future)
-            while ordered and ordered[0].done():
-                yield ordered.popleft().result()
-        while ordered:
-            yield ordered.popleft().result()
-
-
 class _Part:
     """The xids of one region of the registry or of the earlier passes in a
     view. The rows of a catalogue release, and the rows by key from the
@@ -978,6 +980,8 @@ class IngestRun:
         self.conflicts = Tally("conflicts")
         # Claims that moved to the object of the row that makes them.
         self.moved = Tally("moved claims")
+        # Older links that the run's own links delete (`_record_deletes`).
+        self.deleted = Tally("deleted links")
         # Claimed id, as `catalogue/release/id` → the work that gives it.
         self.citations: dict[str, str] = {}
         self.joins = Tally("joins")
@@ -1212,8 +1216,12 @@ class IngestRun:
         wanted = pa.array([f"{c}/{r}" for c, r in sorted(replaced)])
         found = [np.zeros(0, np.int64)]
         for region in self.registry.part_regions("xids"):
+            # A deleted mint link still names the release that minted the ID.
             xids = self.registry.read_xids(
-                region, ["catalogue", "release", "id", "link"], rebuild=True
+                region,
+                ["catalogue", "release", "id", "link"],
+                rebuild=True,
+                deleted=True,
             )
             named = pc.binary_join_element_wise(xids["catalogue"], xids["release"], "/")
             # An ID that another catalogue minted only holds a claim of an old
@@ -2114,6 +2122,8 @@ class IngestRun:
             & mints[parent]
         )
         moved: list[int] = []
+        # The claims in the source's own catalogue that reach the row's object.
+        found: list[int] = []
         for start, end, row_id in zip(starts, ends, row_ids):
             at = int(parent[start])
             own_key = int(keys[at])
@@ -2194,6 +2204,11 @@ class IngestRun:
                 if not sharing:
                     moved += by_text.values()
                     state.counts["moved_claims"] += len(by_text)
+            found += [
+                c
+                for c in range(start, end)
+                if movable[c] and int(hit[c]) in (own_key, *links) and hit[c]
+            ]
             if not own_key and not links:
                 continue
             primary = own_key or next(iter(links))
@@ -2229,6 +2244,16 @@ class IngestRun:
         state.claimed.add(
             np.fromiter(here, np.int64, len(here)),
             (region << _ROW_BITS) | np.fromiter(here.values(), np.int64, len(here)),
+        )
+        at = np.array(found, np.int64)
+        self._write_found(
+            state,
+            region,
+            "claims",
+            pa.table(
+                [catalogue.take(at), release.take(at), claimed_id.take(at), hit[at]],
+                schema=FOUND,
+            ),
         )
 
         def of(at: np.ndarray) -> pa.Table | None:
@@ -2285,11 +2310,14 @@ class IngestRun:
         before = state.claimed.rows(hit)
         # The keys that rows of this region take, by sorted row.
         here: dict[int, int] = {}
+        # The twins that stay on or join the row's object.
+        found: list[int] = []
         for c in np.flatnonzero(hit).tolist():
             at, target = int(parent[c]), int(hit[c])
             row_key = int(keys[at])
             # Two twins of the row on one object join it once.
             if target == row_key or here.get(target) == at:
+                found.append(c)
                 continue
             name = _row_name(source, row_ids[at])
             twin = f"{source.catalogue}/{source.release}/{names[c]}"
@@ -2317,6 +2345,7 @@ class IngestRun:
                     f"/{others[0]}; not joined",
                 )
                 continue
+            found.append(c)
             here[target] = at
             if not row_key:
                 keys[at] = target
@@ -2332,7 +2361,29 @@ class IngestRun:
             np.fromiter(here, np.int64, len(here)),
             (region << _ROW_BITS) | np.fromiter(here.values(), np.int64, len(here)),
         )
+        at = np.array(found, np.int64)
+        self._write_found(
+            state,
+            region,
+            "twins",
+            pa.table(
+                [
+                    pa.array([source.catalogue] * at.size, pa.string()),
+                    pa.array([source.release] * at.size, pa.string()),
+                    flat.take(at),
+                    hit[at],
+                ],
+                schema=FOUND,
+            ),
+        )
         return linked
+
+    def _write_found(
+        self, state: PassState, region: int, kind: str, found: pa.Table
+    ) -> None:
+        if found.num_rows:
+            directory = self._pass_dir(state.number) / FOUND_DIR / kind
+            write_parquet(found, region_file(directory, region))
 
     def _outranked(
         self,
@@ -2866,6 +2917,7 @@ class IngestRun:
                 pa.nulls(at.size, pa.float32())
                 if score is None
                 else pa.array(score, pa.float32()),
+                pa.array(np.ones(at.size, bool)),
             ],
             schema=RUN_XIDS,
         )
@@ -2952,7 +3004,10 @@ class IngestRun:
         self, state: PassState, region: int, kinds: tuple[str, ...], log: bool = False
     ) -> pa.Table | None:
         """The xids of the ids in the `kinds` directories that a region's rows
-        give to their objects. A part has no object and gives none."""
+        give to their objects. A part has no object and gives none. A claim
+        of a source of labels in its own catalogue by a minting row gives the
+        row's own id (`_claims`)."""
+        source = state.source
         paths = [
             region_file(self._pass_dir(state.number) / kind, region) for kind in kinds
         ]
@@ -2960,7 +3015,13 @@ class IngestRun:
         if not found:
             return None
         misses = pa.concat_tables(found)
-        keys = self._read_keys(state.number, region)[misses["row"].to_numpy()]
+        rows = misses["row"].to_numpy()
+        keys = self._read_keys(state.number, region)[rows]
+        own = np.zeros(rows.size, bool)
+        if source.labels and source.permanent:
+            mints = _bools(self._staged(state.number, region, ["mint"]), "mint")
+            ours = pc.equal(misses["catalogue"], source.catalogue).fill_null(False)
+            own = mints[rows] & ours.to_numpy(zero_copy_only=False)
         parts = keys == 0
         if parts.any():
             if log:
@@ -2970,7 +3031,11 @@ class IngestRun:
                     int(parts.sum()),
                     region,
                 )
-            misses, keys = misses.filter(pa.array(~parts)), keys[~parts]
+            misses, keys, own = (
+                misses.filter(pa.array(~parts)),
+                keys[~parts],
+                own[~parts],
+            )
         return pa.table(
             [
                 misses["catalogue"],
@@ -2979,6 +3044,7 @@ class IngestRun:
                 pa.array(keys, pa.int64()),
                 pa.array([CLAIM] * misses.num_rows, pa.string()),
                 pa.nulls(misses.num_rows, pa.float32()),
+                pa.array(own),
             ],
             schema=RUN_XIDS,
         )
@@ -3066,24 +3132,31 @@ class IngestRun:
     # Commit
 
     def commit(
-        self, max_retired: int | None = None, examples: int = REPORT_EXAMPLES
+        self,
+        max_retired: int | None = None,
+        examples: int = REPORT_EXAMPLES,
+        max_deleted: int | None = None,
     ) -> IngestResult:
-        """Mint, rebuild the tables, retire, commit, then back up.
+        """Mint, rebuild the tables, retire, delete links, commit, then back up.
 
         `max_retired` caps the IDs the ingest may retire, by default 1% of the
-        live IDs. Retiring is final, so a run over the cap stops before its
-        commit. A failed backup leaves the ingest committed. The result and its
-        report then give the error and the command that copies it.
+        live IDs, and `max_deleted` the older links it may delete, by default
+        0.1% of the live IDs and at least MIN_DELETED. Both are final, so a
+        run over a cap stops before its commit. A failed backup leaves the
+        ingest committed. The result and its report then give the error and
+        the command that copies it.
         """
         try:
-            result = self._commit(max_retired, examples)
+            result = self._commit(max_retired, examples, max_deleted)
         except BaseException:
             self.abort()
             raise
         self._release()
         return result
 
-    def _commit(self, max_retired: int | None, examples: int) -> IngestResult:
+    def _commit(
+        self, max_retired: int | None, examples: int, max_deleted: int | None
+    ) -> IngestResult:
         complete = all(state.complete for state in self.passes)
         kept, merges = self._groups()
         self._kept = _Kept(kept)
@@ -3100,12 +3173,14 @@ class IngestRun:
         regions = self._commit_regions()
         # The results go in region order, so the report and the extensions do
         # not depend on the threads.
-        for built in _in_order(
+        for built in in_order(
             lambda region: self._build_region(
                 region, losers.get(region, []), joins, complete
             ),
             regions,
             [sum(s.staged.get(region, 0) for s in self.passes) for region in regions],
+            COMMIT_THREADS,
+            COMMIT_ROWS,
         ):
             for name, count in built.counts.items():
                 totals[name] += count
@@ -3134,6 +3209,11 @@ class IngestRun:
                 f"the ingest would retire {len(retired)} IDs, over the cap of {cap};"
                 " pass max_retired to allow it"
             )
+        deleted = self._record_deletes(
+            max_deleted
+            if max_deleted is not None
+            else max(MIN_DELETED, int(totals["live_before"] * MAX_DELETED_SHARE))
+        )
 
         segment = self.registry.segment_dir(self.ingest)
         segment.mkdir(parents=True, exist_ok=True)
@@ -3191,11 +3271,16 @@ class IngestRun:
                 "retired": len(retired),
                 "unminted": totals["unminted"],
                 "conflicts": len(self.conflicts),
+                "deleted": sum(deleted.values()),
                 "live": totals["live_before"]
                 + totals["minted"]
                 - len(merges)
                 - len(retired),
             },
+            "deleted": deleted,
+            # The ingest records the links it deletes (`record_deletes`); an
+            # export of an unmarked ingest may serve any deleted link.
+            "deletes": True,
             "reviewed": None,
         }
         if built:
@@ -3204,11 +3289,21 @@ class IngestRun:
                 for extension, result in zip(self.extensions, built)
             }
         report = render_report(
-            entry, merges, retired, self.conflicts, examples, self.joins, self.moved
+            entry,
+            merges,
+            retired,
+            self.conflicts,
+            examples,
+            self.joins,
+            self.moved,
+            self.deleted,
         )
         report += "".join(result.report for result in built)
         (segment / REPORT_FILE).write_text(
-            report + render_events(self.joins, self.conflicts, self.moved, *self.events)
+            report
+            + render_events(
+                self.joins, self.conflicts, self.moved, self.deleted, *self.events
+            )
         )
         self.registry.commit(entry, {slug: self.ingest for slug in self._slugs()})
         self._committed = True
@@ -3764,14 +3859,20 @@ class IngestRun:
             schema=POSITIONS,
         )
         segment = self.registry.segment_dir(self.ingest)
+        # `record_deletes` reads the own flags by the rows of the segment.
+        ordered = sort_by_cell(xid_records.append_column("own", run_xids["own"]))
+        xid_records = ordered.select(XIDS.names)
         for part, records_of in (
-            ("ids", id_records),
+            ("ids", sort_by_cell(id_records)),
             ("xids", xid_records),
-            ("positions", position_records),
+            ("positions", sort_by_cell(position_records)),
         ):
             if records_of.num_rows:
                 path = region_file(segment / part, region)
-                write_parquet(sort_by_cell(records_of), path, sync=True)
+                write_parquet(records_of, path, sync=True)
+        if xid_records.num_rows:
+            path = region_file(self.staging / OWN_DIR, region)
+            write_parquet(ordered.select(["own"]), path)
 
         out[self.metadata.slug] = self._metadata(
             region,
@@ -3908,6 +4009,164 @@ class IngestRun:
             }
         ).select(schema.names)
         return pa.concat_tables([live, aliases.cast(schema)])
+
+    def _record_deletes(self, cap: int) -> dict[str, int]:
+        """Record the older links that the run's own links delete and the
+        links of other catalogues that it refuses (`Registry.record_deletes`),
+        and take their ids off the cross-ids of the objects they no longer
+        reach: each region built its cross-ids before. Returns the deleted
+        older links of live IDs by release; over `cap`, refuses the run."""
+        temporary = [
+            (s.catalogue, s.release) for s in self.sources.values() if not s.permanent
+        ]
+        deleted = self.registry.record_deletes(
+            self.ingest,
+            lambda region: _bools(
+                pq.read_table(region_file(self.staging / OWN_DIR, region)), "own"
+            ),
+            self._found(),
+            lambda ids: self._kept(self.registry.live_end(ids)),
+            temporary,
+        )
+        names = _named(deleted).to_pylist()
+        releases = pc.binary_join_element_wise(
+            deleted["catalogue"], deleted["release"], "/"
+        ).to_pylist()
+        counts: dict[str, int] = defaultdict(int)
+        dead = 0
+        for name, release, ingest, end, live in zip(
+            names,
+            releases,
+            deleted["ingest"].to_pylist(),
+            deleted["end_id"].to_pylist(),
+            deleted["live"].to_pylist(),
+        ):
+            if ingest == self.ingest:
+                self.conflicts.add(
+                    f"{release}: a claim or link reaches an id that an object holds"
+                    " elsewhere",
+                    name,
+                    f"{name} → {end}, which another object that stays live holds;"
+                    " not linked",
+                )
+            elif not live:
+                # Recorded all the same, so that no read finds the link; it
+                # changes no object that is served.
+                dead += 1
+            else:
+                counts[release] += 1
+                self.deleted.add(
+                    f"{release}: the id's own catalogue links it elsewhere",
+                    name,
+                    f"{name} leaves {end}",
+                )
+        self.conflicts.log(logger)
+        self.deleted.log(logger, logging.INFO)
+        logger.info("deleted links of retired or superseded IDs: %d", dead)
+        if sum(counts.values()) > cap:
+            raise RegistryError(
+                f"the ingest would delete {sum(counts.values())} links, over the cap"
+                f" of {cap}; pass max_deleted to allow it"
+            )
+        self._drop_cross_ids(
+            deleted.filter(deleted["off"]).select(
+                ["end_id", "catalogue", "release", "catalogue_id"]
+            )
+        )
+        return dict(sorted(counts.items()))
+
+    def _found(self) -> pa.Table:
+        """Where rows of an id's own catalogue found the id (FOUND, the key
+        as its live end `id`): its twins, the claims of a source of labels in
+        its own catalogue, and each row of a release that runs as several
+        passes, as one pass can find an id where another leaves it."""
+        tables = [FOUND.empty_table()]
+        for state in self.passes:
+            directory = self._pass_dir(state.number) / FOUND_DIR
+            tables += [pq.read_table(p) for p in sorted(directory.rglob("*.parquet"))]
+        runs = Counter((s.source.catalogue, s.source.release) for s in self.passes)
+        for state in self.passes:
+            source = state.source
+            if runs[source.catalogue, source.release] < 2 or source.labels:
+                continue
+            for region in sorted(state.regions):
+                ids = self._staged(state.number, region, ["catalogue_id"])
+                keys = self._read_keys(state.number, region)
+                at = np.flatnonzero(
+                    ids["catalogue_id"].is_valid().to_numpy(zero_copy_only=False)
+                    & (keys != 0)
+                )
+                tables.append(
+                    pa.table(
+                        [
+                            pa.repeat(pa.scalar(source.catalogue), at.size),
+                            pa.repeat(pa.scalar(source.release), at.size),
+                            ids["catalogue_id"].take(at),
+                            keys[at],
+                        ],
+                        schema=FOUND,
+                    )
+                )
+        found = pa.concat_tables(tables)
+        ends = self._kept(found[KEY].to_numpy())
+        found = found.set_column(3, "id", pa.array(ends, pa.int64()))
+        # A new object is no older link's end.
+        return found.filter(pa.array(ends > 0))
+
+    def _drop_cross_ids(self, gone: pa.Table) -> None:
+        """Take each (end_id, catalogue, release, catalogue_id) of `gone` off
+        the cross-ids of the Metadata row of its live ID."""
+        gone = gone.rename_columns(["id", *CROSS_ID.names])
+        regions = region_of(cell_of(gone["id"].to_numpy()))
+        dropped = 0
+        for region in np.unique(regions).tolist():
+            path = region_file(self._table_dir(self.metadata), region)
+            if not path.exists():
+                continue
+            stored = pq.read_table(path)
+            lists = stored["cross_ids"].combine_chunks()
+            parents = pc.list_parent_indices(lists).to_numpy()
+            flat = pc.list_flatten(lists)
+            elements = pa.table(
+                {
+                    "id": stored["id"].combine_chunks().take(parents),
+                    **{name: flat.field(name) for name in CROSS_ID.names},
+                    "at": np.arange(len(flat)),
+                }
+            )
+            off = elements.join(
+                gone.filter(pa.array(regions == region)),
+                ["id", *CROSS_ID.names],
+                join_type="left semi",
+            )["at"].to_numpy()
+            if not off.size:
+                continue
+            keep = np.ones(len(flat), bool)
+            keep[off] = False
+            sizes = np.bincount(parents[keep], minlength=len(lists)).astype(np.int32)
+            kept = pa.ListArray.from_arrays(
+                pa.array(np.r_[0, np.cumsum(sizes)], pa.int32()),
+                flat.filter(pa.array(keep)),
+                type=lists.type,
+                mask=lists.is_null(),
+            )
+            changed = np.zeros(len(lists), bool)
+            changed[parents[off]] = True
+            for name, values in (
+                ("cross_ids", kept),
+                ("object", _has_catalogue(kept, OBJECT_CATALOGUES)),
+            ):
+                at = stored.schema.get_field_index(name)
+                stored = stored.set_column(
+                    at,
+                    name,
+                    pc.if_else(
+                        pa.array(changed), values, stored[name].combine_chunks()
+                    ),
+                )
+            write_parquet(stored.cast(self.metadata.schema), path, sync=True)
+            dropped += off.size
+        logger.info("%d catalogue ids left the cross-ids of their objects", dropped)
 
     def _cross_ids(
         self, region: int, live_ids: np.ndarray, new_xids: pa.Table

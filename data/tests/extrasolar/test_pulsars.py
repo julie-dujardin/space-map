@@ -1,7 +1,9 @@
 """Tests for the pulsar passes: ATNF, McGill and GPPS."""
 
+import json
 import math
 import re
+import shutil
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
@@ -15,6 +17,7 @@ from astropy.io import fits
 from space_map_data.download.providers.stars import gaia_source
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader
+from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar import families, sky
 from space_map_data.extrasolar.engine import IngestRun
 from space_map_data.extrasolar.ids import table_of
@@ -42,6 +45,7 @@ from space_map_data.extrasolar.pulsars.ingest import (
     same_pulsar,
     spin_down,
 )
+from space_map_data.extrasolar.registry import Registry
 from space_map_data.extrasolar.sources import simbad
 from space_map_data.extrasolar.sources.distances import CLOUDS
 from space_map_data.extrasolar.sources.gaia import GAIA_DR4
@@ -1024,6 +1028,76 @@ class TestIngest:
         self.ingest(tmp_path, root, replace(inputs, gpps=other))
         assert id_of(root, ATNF, "J1000+1000") == twin
         assert id_of(root, GPPS, "gpps0001") not in (0, twin)
+
+    def test_a_namesake_takes_the_twin_that_another_left(self, tmp_path, inputs):
+        """GPPS names two pulsars J1000+1000g (J1929+1337g). When their periods
+        swap, the twin's GPPS row links its id elsewhere, which deletes its
+        link on the twin, so the other namesake joins the twin at the next
+        ingest. The export after the deleting ingest passes its checks when
+        the served export is older than the deletion or has no `deletes`
+        mark, and refuses the loss when it is as new."""
+        page = inputs.gpps.read_text()
+        ra, dec = ALONE
+        namesake = (
+            '<tr><td align="left"><!--Name-->J1000+1000g</td>\n'
+            '<td align="left"><!--gppsNo-->gpps0003</td>\n'
+            '<td align="right"><!--Period-->{}</td>\n'
+            '<td align="right"><!--DM-->30.0</td>\n'
+            f'<td align="right"><!--RA-->{hms(ra + 0.05)[:5]}</td>\n'
+            f'<td align="right"><!--DEC-->{dms(dec)[:6]}</td>\n'
+        )
+        ymw16 = tmp_path / "ymw16-namesake.csv"
+        ymw16.write_text(
+            inputs.gpps_ymw16.read_text() + "gpps0003,J1000+1000g,30.0,2.5,3.3.0\n"
+        )
+        first, swapped = tmp_path / "first.html", tmp_path / "swapped.html"
+        first.write_text(page + namesake.format(0.9))
+        swapped.write_text(
+            page.replace("<!--Period-->0.5<", "<!--Period-->0.9<")
+            + namesake.format(0.5)
+        )
+        root = tmp_path / "namesakes"
+        self.ingest(tmp_path, root, replace(inputs, gpps=first, gpps_ymw16=ymw16))
+        twin = id_of(root, ATNF, "J1000+1000")
+        assert id_of(root, GPPS, "gpps0001") == twin
+        assert id_of(root, GPPS, "gpps0003") not in (0, twin)
+        served = tmp_path / "served"
+        export_extrasolar(root, served, workers=1)
+        later = replace(inputs, gpps=swapped, gpps_ymw16=ymw16)
+        self.ingest(tmp_path, root, later)
+        moved = id_of(root, GPPS, "gpps0001")
+        assert moved not in (0, twin)
+        assert self._cross_ids(root, twin) == {"J1000+1000"}
+        assert "gpps0001" in self._cross_ids(root, moved)
+
+        def export(ingest: int | None) -> None:
+            """Export over a copy of the served export, marked as built at
+            `ingest`, or unmarked when None."""
+            out = tmp_path / f"out-{ingest}"
+            shutil.copytree(served, out)
+            path = out / "v1" / "x" / "metadata.json"
+            metadata = json.loads(path.read_text())
+            assert metadata["registry"]["deletes"] is True
+            if ingest is None:
+                del metadata["registry"]["deletes"]
+            else:
+                metadata["registry"]["ingest"] = ingest
+            path.write_text(json.dumps(metadata))
+            export_extrasolar(root, out, workers=1)
+
+        with pytest.raises(ExportRefused, match="served ID lost catalogue ids"):
+            export(Registry(root).last_ingest)
+        export(Registry(root).last_ingest - 1)
+        export(None)
+        self.ingest(tmp_path, root, later)
+        assert id_of(root, GPPS, "gpps0003") == twin
+        assert id_of(root, GPPS, "gpps0001") == moved
+        assert self._cross_ids(root, twin) == {"J1000+1000", "gpps0003"}
+
+    @staticmethod
+    def _cross_ids(root, id_):
+        meta = table_rows(root, "metadata").filter(pc.equal(pc.field("id"), id_))
+        return {x["catalogue_id"] for x in meta["cross_ids"][0].as_py()}
 
     def test_a_partial_ingest_keeps_the_pulsars_in_its_ranges(self, tmp_path, inputs):
         ra, dec = np.array([ALONE[0]]), np.array([ALONE[1]])

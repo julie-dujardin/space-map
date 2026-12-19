@@ -276,7 +276,7 @@ class TestExport:
         report = export_extrasolar(built.root, out, workers=1)
         reader = ExportReader(out / "v1" / "x")
         meta = reader.metadata
-        assert meta["registry"] == {"ingest": 1, "host": "test-host"}
+        assert meta["registry"] == {"ingest": 1, "host": "test-host", "deletes": True}
         assert set(meta["tables"]) == {
             "metadata",
             "point-source",
@@ -344,6 +344,21 @@ class TestExport:
         assert reader.lookup(str(ids.encode(5, 1, 1234))) is None
         assert reader.lookup(str(ids.encode(0, 2, 1234))) is None
         assert reader.lookup("0" + str(built.ids[0])) is None
+
+    def test_an_ingest_that_recorded_no_deletes_leaves_the_export_unmarked(
+        self, tmp_path, out
+    ):
+        """An ingest from before the registry recorded its deleted links, as
+        converted since, exports unmarked: the next export excuses every
+        deleted link."""
+        built = write_registry(tmp_path / "reg", random_stars(20))
+        path = built.root / "registry" / "manifest.json"
+        manifest = json.loads(path.read_text())
+        del manifest["ingests"][-1]["deletes"]
+        path.write_text(json.dumps(manifest))
+        export_extrasolar(built.root, out, workers=1)
+        meta = ExportReader(out / "v1" / "x").metadata
+        assert meta["registry"]["deletes"] is False
 
     def test_table_2_rows_are_found_by_the_mask(self, tmp_path, out):
         orbit = {

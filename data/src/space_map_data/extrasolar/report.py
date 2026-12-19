@@ -72,9 +72,11 @@ def render_report(
     examples: int,
     joins: Tally,
     moved: Tally,
+    deleted: Tally,
 ) -> str:
     """Counts of the ingest, up to `examples` merges and retired IDs, and the
-    joins, conflicts and moved claims by kind with a few of each."""
+    joins, conflicts, moved claims and deleted links by kind with a few of
+    each."""
     counts = entry["counts"]
     code = entry["commit"] or "unknown commit"
     lines = [
@@ -109,7 +111,7 @@ def render_report(
     ]
     lines.append(f"retired: {_count(len(retired))}")
     lines += [f"  {id_}" for id_ in retired[:examples]]
-    lines += conflicts.lines() + moved.lines()
+    lines += conflicts.lines() + moved.lines() + deleted.lines()
     return "\n".join(lines) + "\n"
 
 

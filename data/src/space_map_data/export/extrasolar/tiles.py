@@ -495,10 +495,12 @@ class Problems:
 
 @dataclass(frozen=True)
 class Previous:
-    """The Metadata tiles that the previous export serves for one unit."""
+    """The Metadata tiles that the previous export serves for one unit, and
+    the last registry ingest whose deleted links it leaves out."""
 
     root: Path
     paths: tuple[str, ...]
+    deleted_since: int
 
 
 @dataclass(frozen=True)
@@ -703,7 +705,8 @@ def check_previous(
 ) -> Problems:
     """Each ID that the previous export serves is still served with its
     catalogue ids, or is an alias or retired in the registry. The ids of a
-    source that is not permanent may change."""
+    source that is not permanent may change, and so may those whose links a
+    later ingest deleted."""
     problems = Problems()
     tables = []
     for path in previous.paths:
@@ -739,6 +742,8 @@ def check_previous(
                 )
             )
         )
+    deleted = registry.deleted_off(regions, previous.deleted_since)
+    lost = lost.join(deleted, keys, join_type="left anti")
     changed = np.unique(lost["id"].to_numpy())
     problems.add("served ID lost catalogue ids", changed, int(changed.size))
     return problems

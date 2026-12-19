@@ -8,8 +8,9 @@ export as it was. The checks:
 - every row holds an ID that the registry has, with the status the row shows;
 - every ID that the previous export serves is still served with all its
   catalogue ids, or is an alias or retired in the registry. The ids of a
-  source that is not permanent, such as Wikidata, may change. The previous
-  export stands for the live site until the serving is decided;
+  source that is not permanent, such as Wikidata, may change, and an ingest
+  since the previous export may delete a link (`Registry.record_deletes`).
+  The previous export stands for the live site until the serving is decided;
 - the matched sky cultures come from the registry ingest that the export
   reads;
 - the Interior table holds only live IDs, as the registry's tables do;
@@ -1746,11 +1747,12 @@ def _run[J, R](
     return [results[index] for index in range(len(jobs))]
 
 
-def _previous(layout: Layout) -> tuple[dict | None, Split | None]:
-    """The metadata.json and the Metadata split table of the served export."""
+def _previous(layout: Layout) -> tuple[Split | None, int]:
+    """The Metadata split table of the served export, and the last registry
+    ingest whose deleted links it leaves out."""
     path = layout.live / METADATA_FILE
     if not path.exists():
-        return None, None
+        return None, 0
     metadata = json.loads(path.read_text())
     if metadata["format"] != container.VERSION:
         raise ExportRefused(
@@ -1759,7 +1761,10 @@ def _previous(layout: Layout) -> tuple[dict | None, Split | None]:
         )
     path = layout.live / metadata["tables"][METADATA.slug]["split"]
     split = Split.from_bits(container.read(path).numpy("split"), str(path))
-    return metadata, split
+    # An export without the `deletes` mark, deployed ones included, can serve
+    # any deleted link.
+    registry = metadata["registry"]
+    return split, registry["ingest"] if registry.get("deletes") else 0
 
 
 def _previous_paths(split: Split, regions: tuple[int, ...]) -> tuple[str, ...]:
@@ -1789,6 +1794,7 @@ def _build_tables(
     layout: Layout,
     workers: int,
     previous: Split | None,
+    deleted_since: int,
     problems: Problems,
     refs: systems.Refs,
     named: np.ndarray,
@@ -1845,7 +1851,11 @@ def _build_tables(
                 layout.pending,
                 None
                 if previous is None or not metadata
-                else Previous(layout.live, _previous_paths(previous, unit.regions)),
+                else Previous(
+                    layout.live,
+                    _previous_paths(previous, unit.regions),
+                    deleted_since,
+                ),
                 None if found is None else partial(systems.check_metadata, found),
                 ids,
                 rows_dir,
@@ -2294,7 +2304,13 @@ def _metadata(
     metadata = {
         "format": container.VERSION,
         "exported": datetime.now(UTC).isoformat(timespec="seconds"),
-        "registry": {"ingest": registry.last_ingest, "host": registry.manifest["host"]},
+        # `deletes`: the ingest recorded its deleted links, as did each one
+        # after it, so the next export excuses only later deletions.
+        "registry": {
+            "ingest": registry.last_ingest,
+            "host": registry.manifest["host"],
+            "deletes": registry.ingests[-1].get("deletes", False),
+        },
         "tables": tables_out,
         "trees": trees,
         **{
@@ -2447,8 +2463,8 @@ def _export(
     stale = skycultures.check(registry, cultures_dir or skycultures.CULTURES_DIR)
     if stale is not None:
         raise ExportRefused(stale)
-    previous_metadata, previous = _previous(layout)
-    if previous_metadata is None:
+    previous, deleted_since = _previous(layout)
+    if previous is None:
         logger.info("no export at %s: nothing to compare with", layout.live)
     try:
         trees = systems.Systems.read(
@@ -2491,6 +2507,7 @@ def _export(
             layout,
             workers,
             previous,
+            deleted_since,
             problems,
             refs,
             listed.ids,

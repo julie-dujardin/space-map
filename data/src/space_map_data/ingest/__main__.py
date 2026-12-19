@@ -109,6 +109,12 @@ def cli():
         " 1%% of the live IDs. The first Gaia DR4 ingest needs it, as every DR3"
         " ID without a certain DR4 match retires",
     )
+    parser.add_argument(
+        "--max-deleted",
+        type=int,
+        help="extrasolar: the most older links that the ingest may delete,"
+        " instead of 0.1%% of the live IDs",
+    )
     args = parser.parse_args()
 
     with open(DATA_DIR / "logging.toml", "rb") as f:
@@ -132,6 +138,7 @@ def cli():
             args.limit,
             max_retired=args.max_retired,
             regions=args.regions,
+            max_deleted=args.max_deleted,
         )
         print(result.report)
         print(summary)
