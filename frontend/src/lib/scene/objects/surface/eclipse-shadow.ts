@@ -145,7 +145,12 @@ export const ECLIPSE_FACTOR_GLSL = `
 		float A = a * a * acos(clamp(x / a, -1.0, 1.0))
 			+ b * b * acos(clamp((c - x) / b, -1.0, 1.0))
 			- c * y;
-		return 1.0 - A / (PI * a * a);
+		return clamp(1.0 - A / (PI * a * a), 0.0, 1.0);
+	}
+
+	// The dot product rounds to 1 near alignment, where the penumbra needs precision.
+	float eclipseSeparation(vec3 sunDir, vec3 ocDir) {
+		return 2.0 * asin(min(0.5 * length(sunDir - ocDir), 1.0));
 	}
 
 	float eclipseFactorAt(vec3 fragPos, vec3 selfPos, vec3 sunDir) {
@@ -163,7 +168,7 @@ export const ECLIPSE_FACTOR_GLSL = `
 			float dOc = length(toOc);
 			if (dOc < 1e-5) continue;
 			float aOc = asin(min(r / dOc, 1.0));
-			float sep = acos(clamp(dot(sunDir, toOc) / dOc, -1.0, 1.0));
+			float sep = eclipseSeparation(sunDir, toOc / dOc);
 			result *= sunInView(aSun, aOc, sep);
 			if (result <= 0.0) break;
 		}
@@ -194,7 +199,7 @@ const ECLIPSE_LEAK_GLSL = `
 			vec3 toOc = oc.xyz - fragPos;
 			float dOc = length(toOc);
 			float aOc = asin(min(oc.w / dOc, 1.0));
-			float sep = acos(clamp(dot(sunDir, toOc) / dOc, -1.0, 1.0));
+			float sep = eclipseSeparation(sunDir, toOc / dOc);
 			float inView = sunInView(aSun, aOc, sep);
 			float behind = sunInView(aSun, max(aOc - air.w, 0.0), sep) - inView;
 			float gain = uEclipseLeakGain.x + uEclipseLeakGain.y * aOc / aSun;
@@ -312,7 +317,18 @@ export function sunInView(aSun: number, aOc: number, sep: number): number {
 		a * a * Math.acos(Math.max(-1, Math.min(1, x / a))) +
 		b * b * Math.acos(Math.max(-1, Math.min(1, (c - x) / b))) -
 		c * y;
-	return 1 - A / (Math.PI * a * a);
+	return Math.max(0, Math.min(1, 1 - A / (Math.PI * a * a)));
+}
+
+function eclipseSeparation(
+	sunDir: Vector3,
+	tx: number,
+	ty: number,
+	tz: number,
+	dOc: number
+): number {
+	const chord = Math.hypot(sunDir.x - tx / dOc, sunDir.y - ty / dOc, sunDir.z - tz / dOc);
+	return 2 * Math.asin(Math.min(chord / 2, 1));
 }
 
 /**
@@ -342,8 +358,8 @@ export function evaluateEclipseFactor(receiverPos: Vector3, selfPos: Vector3): n
 		const dOc = Math.hypot(tx, ty, tz);
 		if (dOc < 1e-5) continue;
 		const aOc = Math.asin(Math.min(r / dOc, 1));
-		const cosSep = Math.max(-1, Math.min(1, (sunDir.x * tx + sunDir.y * ty + sunDir.z * tz) / dOc));
-		result *= sunInView(aSun, aOc, Math.acos(cosSep));
+		const sep = eclipseSeparation(sunDir, tx, ty, tz, dOc);
+		result *= sunInView(aSun, aOc, sep);
 		if (result === 0) return 0;
 	}
 	return result;
@@ -438,11 +454,8 @@ export function evaluateEclipseLeak(receiverPos: Vector3, selfPos: Vector3, out:
 		const tz = oc.z - receiverPos.z;
 		const dOc = Math.hypot(tx, ty, tz);
 		const aOc = Math.asin(Math.min(oc.w / dOc, 1));
-		const cosSep = Math.max(-1, Math.min(1, (sunDir.x * tx + sunDir.y * ty + sunDir.z * tz) / dOc));
-		out.addScaledVector(
-			sunLeak(aSun, aOc, Math.acos(cosSep), air, _leak),
-			gain.x + (gain.y * aOc) / aSun
-		);
+		const sep = eclipseSeparation(sunDir, tx, ty, tz, dOc);
+		out.addScaledVector(sunLeak(aSun, aOc, sep, air, _leak), gain.x + (gain.y * aOc) / aSun);
 	}
 	return out;
 }

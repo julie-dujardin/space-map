@@ -43,6 +43,14 @@ const LABEL_DISC_FRACTION = 0.9;
  *  the label text would be wider than the feature it names. */
 const MIN_FEATURE_PX = 24;
 
+/** Most feature labels that go on to the collision cull, the active one aside. */
+const MAX_FEATURE_LABELS = 40;
+
+/** On-screen feature diameter (px) a label fits best; past
+ *  {@link MAX_FEATURE_LABELS}, the labels whose features are furthest from it,
+ *  by ratio, drop first. */
+const WANTED_FEATURE_PX = 130;
+
 /** Fallback diameter, in body radii, for IAU records with no recorded extent.
  *  Most are albedo regions (Mercury, Mars, Titan) far wider than this, but a
  *  body-sized share keeps the guess within reach of the camera on any body. */
@@ -312,9 +320,12 @@ const MODEL_HORIZON_MARGIN = 0.12;
  * taken at the camera's distance to the label, not to the body centre: near
  * the ground the centre stays a radius away, which would shrink every feature.
  *
- * The URL-selected feature is exempted from the size/disc-fraction checks
- * (but not the hemisphere check, so it can't bleed through the far side).
- * Non-active labels hide when the cloud overlay is visible.
+ * Past {@link MAX_FEATURE_LABELS} survivors, those furthest from
+ * {@link WANTED_FEATURE_PX} hide.
+ *
+ * The URL-selected feature is exempted from the size/disc-fraction checks and
+ * the count (but not the hemisphere check, so it can't bleed through the far
+ * side). Non-active labels hide when the cloud overlay is visible.
  *
  * Survivors write their screen-space center to `bo.nomenclatureSX/SY` for the
  * collision pass; hidden labels get `NaN`.
@@ -397,6 +408,8 @@ export function updateNomenclatureVisibility(
 	const normals = bo.nomenclatureNormals;
 	if (normals && bo.nomenclatureAnchor) bo.nomenclatureAnchor.getWorldQuaternion(_anchorQuat);
 
+	if (_misfit.length < n) _misfit = new Float32Array(n);
+	_shown.length = 0;
 	for (let i = 0; i < n; i++) {
 		const lbl = labels[i];
 		const isActive = i === activeIdx;
@@ -447,8 +460,24 @@ export function updateNomenclatureVisibility(
 		lbl.visible = true;
 		sxA[i] = (_labelNdc.x * 0.5 + 0.5) * screenW;
 		syA[i] = (-_labelNdc.y * 0.5 + 0.5) * screenH;
+		// Off-screen labels, common once the body outgrows the view, cost nothing
+		// to keep and must not spend the count.
+		if (!isActive && Math.abs(_labelNdc.x) <= 1 && Math.abs(_labelNdc.y) <= 1) {
+			_misfit[i] = Math.abs(Math.log(featurePx / WANTED_FEATURE_PX));
+			_shown.push(i);
+		}
+	}
+	if (_shown.length > MAX_FEATURE_LABELS) {
+		_shown.sort(byMisfit);
+		for (let k = MAX_FEATURE_LABELS; k < _shown.length; k++) hideLabel(bo, _shown[k]);
 	}
 }
+
+// Scratch for the count cap, by label index. Module-level: only the focused
+// body's labels go through here per frame.
+let _misfit = new Float32Array(0);
+const _shown: number[] = [];
+const byMisfit = (a: number, b: number) => _misfit[a] - _misfit[b];
 
 function hideLabel(bo: BodyObjects, i: number): void {
 	bo.nomenclatureLabels![i].visible = false;

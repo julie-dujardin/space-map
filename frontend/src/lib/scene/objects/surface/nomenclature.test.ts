@@ -54,6 +54,13 @@ describe('updateNomenclatureVisibility', () => {
 		expect(scene([1_000, 1_000_000], 100)).toEqual([false, true]);
 	});
 
+	it('past the count cap, hides the labels furthest from the wanted size', () => {
+		// From 100 km up: 14 km is ~130 px, 1000 km ~9400 px, 3 km ~28 px.
+		const shown = scene([1_000_000, ...Array(40).fill(14_000), 3_000], 100);
+		expect(shown.filter(Boolean)).toHaveLength(40);
+		expect([shown[0], shown[41]]).toEqual([false, false]);
+	});
+
 	it('shows a non-circular feature only when it is selected', () => {
 		expect(scene([0], 100)).toEqual([false]);
 		expect(scene([0], 100, 0)).toEqual([true]);

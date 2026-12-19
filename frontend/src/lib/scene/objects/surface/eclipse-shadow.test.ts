@@ -49,6 +49,18 @@ const ORIGIN = new Vector3(0, 0, 0);
 describe('evaluateEclipseFactor', () => {
 	beforeEach(resetUniforms);
 
+	it('keeps Titan’s penumbra stable as the scene rotates', () => {
+		const sep = 0.0021;
+		function visibility(angle: number) {
+			setSun(0.00049, [Math.cos(angle), Math.sin(angle), 0]);
+			setOccluders([{ pos: [Math.cos(angle + sep), Math.sin(angle + sep), 0], r: 0.0021 }]);
+			return evaluateEclipseFactor(ORIGIN, ORIGIN);
+		}
+		const reference = visibility(0);
+		expect(reference).toBeCloseTo(0.525, 3);
+		for (let i = 1; i <= 64; i++) expect(visibility(i / 10)).toBeCloseTo(reference, 11);
+	});
+
 	it('returns 1 when sun is disabled', () => {
 		setSun(0);
 		setOccluders([{ pos: [10, 0, 0], r: 5 }]);
