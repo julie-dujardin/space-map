@@ -280,29 +280,41 @@ export async function displacementsKmAt(
 	return out;
 }
 
-const radiiCache = new Map<string, { a: number; b: number; c: number }>();
-const radiiPending = new Set<string>();
+type Radii = { a: number; b: number; c: number };
 
-function radiiFor(bodyId: string, radiusKm: number): { a: number; b: number; c: number } | null {
+/** Null for a body taken as a sphere. */
+const radiiCache = new Map<string, Radii | null>();
+const radiiLoads = new Map<string, Promise<void>>();
+
+/** Load the ellipsoid that every seat on `bodyId` stands on. Until then a seat
+ *  is on a sphere, up to 11 km along the ground from its place on Earth. */
+export function loadRadii(bodyId: string): Promise<void> {
+	if (radiiCache.has(bodyId)) return Promise.resolve();
+	let load = radiiLoads.get(bodyId);
+	if (load) return load;
+	load = (async () => {
+		try {
+			radiiCache.set(bodyId, (await fetchObjectDetail(bodyId, false)).global?.radii ?? null);
+		} catch (err) {
+			// Cached too, so a persistent failure doesn't refetch every frame.
+			console.warn(`Failed to load radii for ${bodyId}:`, err);
+			radiiCache.set(bodyId, null);
+		} finally {
+			radiiLoads.delete(bodyId);
+			dataEpoch++;
+		}
+	})();
+	radiiLoads.set(bodyId, load);
+	return load;
+}
+
+function radiiFor(bodyId: string, radiusKm: number): Radii | null {
 	const cached = radiiCache.get(bodyId);
-	if (cached) return cached;
-	if (!radiiPending.has(bodyId)) {
-		radiiPending.add(bodyId);
-		void (async () => {
-			try {
-				const global = (await fetchObjectDetail(bodyId, false)).global;
-				radiiCache.set(bodyId, global?.radii ?? { a: radiusKm, b: radiusKm, c: radiusKm });
-			} catch (err) {
-				// Cache the sphere so a persistent failure doesn't refetch every frame.
-				console.warn(`Failed to load radii for ${bodyId}:`, err);
-				radiiCache.set(bodyId, { a: radiusKm, b: radiusKm, c: radiusKm });
-			} finally {
-				radiiPending.delete(bodyId);
-				dataEpoch++;
-			}
-		})();
+	if (cached === undefined) {
+		void loadRadii(bodyId);
+		return null;
 	}
-	return null;
+	return cached ?? { a: radiusKm, b: radiusKm, c: radiusKm };
 }
 
 /** Grid the body's mesh renders this frame. */
@@ -311,6 +323,35 @@ function gridForBody(bo: BodyObjects | undefined): SurfaceGrid {
 	return tw
 		? { kind: 'window', thetas: tw.thetas, phis: tw.phis, riseKm: tw.riseKm }
 		: { kind: 'uniform', segs: bo?.currentSegments ?? 128 };
+}
+
+/** Ground point (km) at a lat/lon, risen by `riseKm` where the grid has its own
+ *  height there, else by the height map. Null while height rows/radii are
+ *  loading. */
+function groundSampler(
+	bo: BodyObjects | undefined,
+	bodyId: string,
+	radiusKm: number,
+	grid: SurfaceGrid
+): ((latRad: number, lonRad: number, riseKm?: number) => [number, number, number]) | null {
+	const radii = radiiFor(bodyId, radiusKm);
+	if (!radii) return null;
+	let hf: HeightField | null = null;
+	let scaleKm = 0;
+	let biasKm = 0;
+	const meta = bo?.displacementMeta;
+	// A grid with its own heights needs no height map.
+	const ownHeights = grid.kind === 'window' && !!grid.riseKm;
+	if (meta && bo?.displacementMap && !ownHeights) {
+		hf = heightFieldFor(bo, bodyId);
+		if (!hf) return null;
+		scaleKm = meta.scale_km;
+		biasKm = meta.bias_km - (meta.absolute_radius ? radiusKm : 0);
+	}
+	return (latRad, lonRad, riseKm) => {
+		const dispKm = riseKm ?? (hf ? sampleHeightTexel(hf, latRad, lonRad) * scaleKm + biasKm : 0);
+		return displacedPoint(latRad, lonRad, dispKm, radiusKm, radii.a, radii.b, radii.c);
+	};
 }
 
 /** Rendered grid cell bracketing (lat, lon): the four displaced vertex
@@ -324,37 +365,32 @@ function renderedCell(
 	latRad: number,
 	lonRad: number
 ): { pts: [number, number, number][]; tx: number; ty: number } | null {
+	const grid = gridForBody(bo);
+	const sample = groundSampler(bo, bodyId, radiusKm, grid);
+	if (!sample) return null;
+	const { corners, tx, ty } = gridCell(grid, latRad, lonRad);
+	return { pts: corners.map((c) => sample(c.latRad, c.lonRad, c.riseKm)), tx, ty };
+}
+
+/** The ground itself (km, body-fixed) at (lat, lon). A far body's mesh has so few
+ *  segments that its facets run tens of km under it. The bare ellipsoid while
+ *  heights load, null while radii do. */
+export function groundPointKm(
+	bo: BodyObjects | undefined,
+	bodyId: string,
+	radiusKm: number,
+	latRad: number,
+	lonRad: number
+): [number, number, number] | null {
 	const radii = radiiFor(bodyId, radiusKm);
 	if (!radii) return null;
 	const grid = gridForBody(bo);
-	let hf: HeightField | null = null;
-	let scaleKm = 0;
-	let biasKm = 0;
-	const meta = bo?.displacementMeta;
-	// A grid with its own heights needs no height map.
-	const ownHeights = grid.kind === 'window' && !!grid.riseKm;
-	if (meta && bo?.displacementMap && !ownHeights) {
-		hf = heightFieldFor(bo, bodyId);
-		if (!hf) return null;
-		scaleKm = meta.scale_km;
-		biasKm = meta.bias_km - (meta.absolute_radius ? radiusKm : 0);
-	}
-	const { corners, tx, ty } = gridCell(grid, latRad, lonRad);
-	const pts = corners.map((corner) => {
-		const dispKm =
-			corner.riseKm ??
-			(hf ? sampleHeightTexel(hf, corner.latRad, corner.lonRad) * scaleKm + biasKm : 0);
-		return displacedPoint(
-			corner.latRad,
-			corner.lonRad,
-			dispKm,
-			radiusKm,
-			radii.a,
-			radii.b,
-			radii.c
-		);
-	});
-	return { pts, tx, ty };
+	// A terrain window can hold the only heights there are, at its vertices.
+	const ground =
+		grid.kind === 'window'
+			? renderedSeatAt(bo, bodyId, radiusKm, latRad, lonRad)?.pointKm
+			: groundSampler(bo, bodyId, radiusKm, grid)?.(latRad, lonRad);
+	return ground ?? displacedPoint(latRad, lonRad, 0, radiusKm, radii.a, radii.b, radii.c);
 }
 
 /** Seat for a landed probe: the rendered-triangle point at the record's

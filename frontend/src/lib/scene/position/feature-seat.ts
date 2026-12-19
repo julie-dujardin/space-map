@@ -4,7 +4,7 @@ import { bodyQuaternion } from '#lib/math/orientation.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import type { Vec3 } from '#lib/scene/animation/math.ts';
-import { bodyFixedUnit, renderedSeatAt } from './rendered-surface';
+import { bodyFixedUnit, groundPointKm } from './rendered-surface';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -13,7 +13,7 @@ const _addend = new Vector3();
 
 /** Where a surface feature stands on its host's drawn ground at `jd`: its
  *  placed label, so the camera centres on exactly what is labelled, else the
- *  rendered surface at its lat/lon, else the mean-radius sphere. Built from
+ *  ground at its lat/lon, else the mean-radius sphere. Built from
  *  the label's local offset and the host's own place and spin, never
  *  `getWorldPosition` (its matrices lag a frame). */
 export function featureSeat(
@@ -42,10 +42,10 @@ export function featureSeat(
 		const lngR = anchor.lon * DEG2RAD;
 		const seat =
 			host.orientation && Number.isFinite(radiusKm) && radiusKm > 0
-				? renderedSeatAt(hostBo, host.data.id, radiusKm, latR, lngR)
+				? groundPointKm(hostBo, host.data.id, radiusKm, latR, lngR)
 				: null;
 		if (seat) {
-			_fixed.set(seat.pointKm[0], seat.pointKm[1], seat.pointKm[2]);
+			_fixed.set(seat[0], seat[1], seat[2]);
 		} else {
 			const r = Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm : 0;
 			const [nx, ny, nz] = bodyFixedUnit(latR, lngR);

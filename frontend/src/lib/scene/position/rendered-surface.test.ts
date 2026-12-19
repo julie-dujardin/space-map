@@ -1,5 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { triangleNormalKm, trianglePointKm } from './rendered-surface';
+import { describe, it, expect, vi } from 'vitest';
+import type { BodyObjects } from '#lib/scene/types.ts';
+import {
+	groundPointKm,
+	renderedSeatAt,
+	triangleNormalKm,
+	trianglePointKm
+} from './rendered-surface';
+
+vi.mock('#lib/fetch/objects/object-data.ts', () => ({
+	fetchObjectDetail: async () => ({ global: { radii: { a: 6378, b: 6378, c: 6357 } } })
+}));
 
 /** Flat quad in the z=0 plane at radius ~1000 on +y, corners TL/TR/BL/BR. */
 const flat: [number, number, number][] = [
@@ -41,5 +51,19 @@ describe('triangleNormalKm', () => {
 			(seat[1] - bent[0][1]) * nLower[1] +
 			(seat[2] - bent[0][2]) * nLower[2];
 		expect(d).toBeCloseTo(0, 10);
+	});
+});
+
+describe('groundPointKm', () => {
+	it('stands on the ellipsoid over the coarse mesh of a far body', async () => {
+		const far = { currentSegments: 24 } as unknown as BodyObjects;
+		const lat = (28.5 * Math.PI) / 180;
+		const lon = (-80.6 * Math.PI) / 180;
+		const ground = () => groundPointKm(far, 'naif-399', 6371, lat, lon);
+		await vi.waitFor(() => expect(ground()).not.toBeNull());
+		const [x, y, z] = ground()!;
+		expect(Math.hypot(x / 6378, y / 6357, z / 6378)).toBeCloseTo(1, 12);
+		const facet = renderedSeatAt(far, 'naif-399', 6371, lat, lon)!.pointKm;
+		expect(Math.hypot(...facet)).toBeLessThan(Math.hypot(x, y, z) - 20);
 	});
 });
