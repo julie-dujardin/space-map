@@ -2940,10 +2940,17 @@ export class SceneRenderer {
 		void loadBodyModel(bo, this.modelScene, this.ctx)
 			.then(() => {
 				if (this.ctx.layers.skipped.has('nomenclature')) return;
-				return attachNomenclatureLabels(bo, this.canvas, (featureId, lat, lon, diameterM) => {
-					if (!this.featureSelectEnabled) return;
-					this.callbacks.onFeatureSelect?.(bo.body.data.id, featureId, lat, lon, diameterM);
-				});
+				return attachNomenclatureLabels(
+					bo,
+					this.canvas,
+					(featureId, lat, lon, diameterM) => {
+						if (!this.featureSelectEnabled) return;
+						this.callbacks.onFeatureSelect?.(bo.body.data.id, featureId, lat, lon, diameterM);
+					},
+					(label) => {
+						if (this.featureSelectEnabled) this.callbacks.onLaunchSelect?.(label);
+					}
+				);
 			})
 			.then(() => {
 				if (this.selectedFeatureId !== null) setActiveFeatureLabel(bo, this.selectedFeatureId);

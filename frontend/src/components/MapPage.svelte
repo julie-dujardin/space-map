@@ -13,6 +13,7 @@
 		type FeatureAnchor,
 		type PositionedBody
 	} from '#lib/types/objects.ts';
+	import { loadRadii } from '#lib/scene/position/rendered-surface.ts';
 	import { featureStandoff } from '#lib/scene/objects/surface/nomenclature.ts';
 	import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
 	import { DEFAULT_VIEW, UrlType, isOverView, pageOf } from '#lib/state/view.ts';
@@ -131,6 +132,9 @@
 	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 	import { watchDataVersion } from '#lib/fetch/version-check.ts';
 	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { localName } from '#lib/format/name.ts';
+	import { fetchLaunchRange, PAD_DIAMETER_M } from '#lib/fetch/groups/launch-labels.ts';
+	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
 	import { MISSION_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 	import { isModelBearing } from '#lib/scene/objects/body/model.ts';
 	import { pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
@@ -341,8 +345,39 @@
 	};
 	setContext('focusFeature', focusFeature);
 
+	type LaunchGround = { lat: number; lon: number; diameterM: number };
+
+	/** Open the page of a launch range over its ground, or over `place` on it. */
+	async function openLaunchSite(slug: string, name: string, place?: LaunchGround) {
+		appState.setGroup(slug, name, { frame: true });
+		// The `goTo` starts first: started after the reads, it would cancel that of
+		// an object picked during them.
+		const [arrival, ground] = await Promise.all([
+			map.goTo(EARTH_ID, { camera: 'none' }),
+			place ?? rangeGround(slug),
+			loadRadii(EARTH_ID)
+		]);
+		void reportArrival(arrival, EARTH_ID);
+		if (!arrival.body || !onLaunchSite(slug)) return;
+		if (ground) frameLaunch(slug, ground, 'frame');
+		else map.focusOnBody(EARTH_ID, appState.view.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
+	}
+
+	async function rangeGround(slug: string): Promise<LaunchGround | null> {
+		const range = await fetchLaunchRange(slug);
+		return range && { lat: range.lat, lon: range.lon, diameterM: range.diameter_m };
+	}
+
+	/** Whether the page is still that of `slug`, with the camera on its planet. */
+	const onLaunchSite = (slug: string) =>
+		appState.view.groupSlug === slug && appState.view.id === EARTH_ID;
+
 	// Open a /g/<slug> group view, framing its camera anchor at the default angle.
 	function openGroup(slug: string, name: string, figure?: string) {
+		if (isLaunchSiteSlug(slug)) {
+			void openLaunchSite(slug, name);
+			return;
+		}
 		appState.setGroup(slug, name, { frame: true, figure });
 		// setGroup parked view.id/zoom on the group anchor; the default framing
 		// angle lands the camera there instead of the prior angle. A camera on a
@@ -478,14 +513,39 @@
 	// Feature whose camera a 3D label click already drove (a pan in place). The
 	// resolve effect skips re-driving it so the pan isn't restarted a beat later.
 	let panFeatureId: number | null = null;
-	// A feature framed before its host's spin landed sits in an unrotated frame:
+	// Ground framed before its host's spin landed sits in an unrotated frame:
 	// it is framed again, the same way, once the spin arrives. Other bodies'
 	// spins landing must not move a camera framed on a real pole.
 	let reframe: {
-		hostId: string;
-		move: 'turn' | 'snap';
+		anchor: FeatureAnchor;
+		move: 'turn' | 'frame' | 'snap';
 		view: typeof initialFeatureView;
+		/** Whether the page still asks for this ground. */
+		wanted: () => boolean;
 	} | null = null;
+
+	/** Move the camera onto `anchor`, now and again once its host's spin is in. */
+	function frameGround(
+		anchor: FeatureAnchor,
+		move: 'turn' | 'frame' | 'snap',
+		wanted: () => boolean,
+		view: typeof initialFeatureView = null
+	) {
+		const { hostId, featureId, lat, lon, diameterM } = anchor;
+		reframe = ctx.getBody(hostId)?.orientation ? null : { anchor, move, view, wanted };
+		map.focusOnFeature(hostId, featureId, lat, lon, diameterM, move, view);
+	}
+
+	/** The same for the ground of a launch label, under the page of its range. */
+	function frameLaunch(
+		slug: string,
+		{ lat, lon, diameterM }: LaunchGround,
+		move: 'frame' | 'snap'
+	) {
+		frameGround({ hostId: EARTH_ID, featureId: null, lat, lon, diameterM }, move, () =>
+			onLaunchSite(slug)
+		);
+	}
 
 	const northChoices = $derived.by(() => {
 		void ctx.bodies.orientationVersion; // re-run when system data lands orientation
@@ -985,11 +1045,11 @@
 
 	$effect(() => {
 		void ctx.bodies.orientationVersion;
-		const f = activeFeature;
+		void activeFeature;
 		const r = reframe;
-		if (!f || !r || !ctx.getBody(r.hostId)?.orientation) return;
-		reframe = null;
-		map.focusOnFeature(r.hostId, f.featureId, f.lat, f.lon, f.diameterM, r.move, r.view);
+		if (!r || !ctx.getBody(r.anchor.hostId)?.orientation) return;
+		if (untrack(r.wanted)) frameGround(r.anchor, r.move, r.wanted, r.view);
+		else reframe = null;
 	});
 
 	// Resolve `view.featureId` → `activeFeature`: the one path that frames the
@@ -1026,14 +1086,11 @@
 					} else {
 						const move = firstFeatureResolve ? 'snap' : 'turn';
 						const view = firstFeatureResolve ? initialFeatureView : null;
-						reframe = ctx.getBody(bodyId)?.orientation ? null : { hostId: bodyId, move, view };
-						map.focusOnFeature(
-							bodyId,
-							found.featureId,
-							found.lat,
-							found.lon,
-							found.diameterM,
+						const { lat, lon, diameterM } = found;
+						frameGround(
+							{ hostId: bodyId, featureId: fid, lat, lon, diameterM },
 							move,
+							() => activeFeature?.featureId === fid,
 							view
 						);
 					}
@@ -1105,10 +1162,22 @@
 		if (appState.view.type === UrlType.Group && appState.view.groupSlug) {
 			await ctx.applyGroupFilter(appState.view.groupSlug);
 		}
+		const { groupSlug } = appState.view;
+		const openingSite =
+			groupSlug && isLaunchSiteSlug(groupSlug) && initialId === EARTH_ID && !appState.view.framed
+				? {
+						slug: groupSlug,
+						ground: Promise.all([rangeGround(groupSlug), loadRadii(EARTH_ID)]).then(([at]) => at)
+					}
+				: null;
 		// Home faces the Sun, which needs no spin and nothing more loaded: it
 		// shows as soon as the map draws, not after the rest of the opening.
 		const home =
-			!isNav && initialId === EARTH_ID && !appState.view.framed && appState.view.featureId === null;
+			!isNav &&
+			!openingSite &&
+			initialId === EARTH_ID &&
+			!appState.view.framed &&
+			appState.view.featureId === null;
 		const homeShown = home
 			? map.open().then(
 					() => {
@@ -1148,7 +1217,15 @@
 			// The trip effect frames the ends that move after this read.
 			viewOpened = true;
 			const view = trip ? tripViewOf(navFrom, navTo) : null;
-			if (view) {
+			const ground = await openingSite?.ground;
+			if (openingSite && !onLaunchSite(openingSite.slug)) {
+				// Left while its ground loaded: the camera belongs to the new page.
+			} else if (openingSite && ground) {
+				frameLaunch(openingSite.slug, ground, 'snap');
+			} else if (openingSite) {
+				// A range with no ground of its own: the whole Earth.
+				map.snapToBody(initialId, latitude, longitude, zoom);
+			} else if (view) {
 				// A trip opens with the whole of it on screen.
 				reportFailed(await map.goTo(target, { clock: 'keep', camera: 'fly', view }), target);
 			} else if (initialId === EARTH_ID && !appState.view.framed) {
@@ -1386,6 +1463,12 @@
 						// so the click feels instant instead of waiting on it.
 						map.focusOnFeature(bodyId, fid, lat, lon, d);
 					}}
+					onLaunchSelect={async ({ slug, ...place }) => {
+						// An open page has its name from the export already.
+						const open = appState.view.groupSlug === slug ? appState.view.name : '';
+						const range = await fetchLaunchRange(slug);
+						void openLaunchSite(slug, open || (range ? localName(range) : place.name), place);
+					}}
 					onConstellationSelect={(slug, figure, name) => appState.setGroup(slug, name, { figure })}
 					onUserPromotedChange={(count) => (userPromotedCount = count)}
 					onImpression={(found) => (impression = found)}
@@ -1439,7 +1522,12 @@
 						// A pad has no page of its own — the range holding it is what
 						// there is to read, and the planner is where a pad is a place.
 						if (hit.kind === 'pad') {
-							openGroup(hit.site_slug, hit.site_name);
+							const { lat, lon } = hit;
+							void openLaunchSite(hit.site_slug, hit.site_name, {
+								lat,
+								lon,
+								diameterM: PAD_DIAMETER_M
+							});
 							return;
 						}
 						focusObject(hit.id, name);

@@ -1,6 +1,7 @@
 import type { Group, Line, Mesh, Object3D, Points, Sprite, Texture } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
+import type { LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
 import type { CreditFields } from '#lib/credits/imagery-layers.ts';
 import type { LabelAnnotation } from './label/annotations';
 import type { RingNode } from './objects/surface/rings';
@@ -336,6 +337,8 @@ export interface Callbacks {
 		lon: number,
 		diameterM: number
 	): void;
+	/** Click on the label of a launch range, a place in one, or a pad. */
+	onLaunchSelect?(label: LaunchLabel): void;
 	/** Click on a constellation's name: `slug` is its collection page. */
 	onConstellationSelect?(slug: string, figure: string, name: string): void;
 }

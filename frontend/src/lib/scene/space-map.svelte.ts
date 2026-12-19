@@ -228,6 +228,18 @@ export interface FeatureSelect extends FeatureRef {
 	bodyId: string;
 }
 
+export interface LaunchSelect {
+	/** Collection page of the launch range, the same for all that is in it. */
+	slug: string;
+	/** English name of the range or the place, or a pad's code. */
+	name: string;
+	/** Midpoint of the ground it names, degrees. */
+	lat: number;
+	lon: number;
+	/** Extent of that ground. */
+	diameterM: number;
+}
+
 /** The clock as the host sees it, sent whenever any of it changes. */
 export interface ClockState {
 	/** Simulation time, Julian date and as a `Date`. */
@@ -292,6 +304,8 @@ export interface MapEvents {
 	camera: (view: CameraState) => void;
 	/** A nomenclature label was clicked; carries what a fly-to needs. */
 	featureselect: (e: FeatureSelect) => void;
+	/** The label of a launch range, of a place in one, or of a pad was clicked. */
+	launchselect: (e: LaunchSelect) => void;
 	/** A constellation's name was clicked; `slug` is its collection page. */
 	constellationselect: (e: { slug: string; figure: string; name: string }) => void;
 	/** User-promoted bodies that can be cleared (the focused one excluded). */
@@ -437,8 +451,8 @@ export class SpaceMap {
 	readonly keyboard: GestureHandler;
 	/** Clicking an object to focus it. */
 	readonly bodySelect: GestureHandler;
-	/** Clicking a named surface feature, which the map reports as a
-	 *  `featureselect` event. */
+	/** Clicking a named surface feature or a launch site, which the map reports
+	 *  as a `featureselect` or a `launchselect` event. */
 	readonly featureSelect: GestureHandler;
 	/** The wheel and one finger belong to the page, not the map. */
 	readonly cooperativeGestures: GestureHandler;
@@ -472,6 +486,7 @@ export class SpaceMap {
 		focuschange: new Set(),
 		camera: new Set(),
 		featureselect: new Set(),
+		launchselect: new Set(),
 		constellationselect: new Set(),
 		userpromoted: new Set(),
 		contextlost: new Set(),
@@ -943,6 +958,8 @@ export class SpaceMap {
 			onUserPromotedChange: (count) => this.emit('userpromoted', count),
 			onFeatureSelect: (bodyId, featureId, lat, lon, diameterM) =>
 				this.emit('featureselect', { bodyId, featureId, lat, lon, diameterM }),
+			onLaunchSelect: ({ slug, name, lat, lon, diameter_m }) =>
+				this.emit('launchselect', { slug, name, lat, lon, diameterM: diameter_m }),
 			onConstellationSelect: (slug, figure, name) =>
 				this.emit('constellationselect', { slug, figure, name })
 		};
@@ -1518,7 +1535,7 @@ export class SpaceMap {
 	 *  so it never collapses or overshoots. */
 	focusOnFeature(
 		bodyId: string,
-		featureId: number,
+		featureId: number | null,
 		lat: number,
 		lon: number,
 		diameterM: number,

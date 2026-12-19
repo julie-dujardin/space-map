@@ -1,6 +1,6 @@
 /**
- * IAU planetary nomenclature labels: names for craters, mountains and other
- * surface features.
+ * Names on the ground: the IAU nomenclature of craters, mountains and other
+ * surface features, and Earth's launch sites.
  *
  * Labels are CSS2DObjects on the body's mesh, or on `bo.nomenclatureAnchor`
  * for a shape model, so they follow the body's spin and shape.
@@ -18,7 +18,10 @@ import { behindGround } from '#lib/scene/visibility/horizon.ts';
 import { Group, Quaternion, Vector3, type Camera, type Object3D, type SphereGeometry } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { fetchLaunchLabels, type LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
+import { localName } from '#lib/format/name.ts';
+import { EARTH_ID } from '#lib/constants.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
 import { bodyFixedUnit, displacementsKmAt } from '#lib/scene/position/rendered-surface.ts';
@@ -98,26 +101,56 @@ export type OnFeatureSelect = (
 	diameterM: number
 ) => void;
 
+/** One name to place, whatever it names. */
+interface GroundName {
+	name: string;
+	lat: number;
+	lon: number;
+	/** Diameter the label is sized by. 0 fails every size check, leaving only
+	 *  the selected-feature exemption. */
+	drawnM: number;
+	/** Null for a name with no page of its own to be selected by. */
+	featureId: number | null;
+	onTap: () => void;
+}
+
 export async function attachNomenclatureLabels(
 	bo: BodyObjects,
 	canvas: HTMLCanvasElement,
-	onFeatureSelect?: OnFeatureSelect
+	onFeatureSelect?: OnFeatureSelect,
+	onLaunchSelect?: (label: LaunchLabel) => void
 ): Promise<void> {
 	if (bo.nomenclatureLabels || (!bo.mesh && !bo.model)) return;
 
-	const detail = await fetchObjectDetail(bo.body.data.id, false);
-	if (!detail.global?.has_nomenclature) return;
-	if (bo.nomenclatureLabels) return;
-
-	const features = await fetchBodyNomenclature(bo.body.data.id);
+	const bodyId = bo.body.data.id;
+	const detail = await fetchObjectDetail(bodyId, false);
+	const [features, launches] = await Promise.all([
+		detail.global?.has_nomenclature ? fetchBodyNomenclature(bodyId) : [],
+		bodyId === EARTH_ID ? fetchLaunchLabels() : []
+	]);
 	if (bo.nomenclatureLabels) return;
 
 	const radiusKm = effectiveRadiusKm(bo.body.data);
-	// 0 fails every size check, leaving only the selected-feature exemption.
-	const drawnDiameterM = (f: (typeof features)[number]) =>
-		NON_CIRCULAR_TYPE_CODES.has(f.typeCode) ? 0 : featureDiameterM(f.diameterM, radiusKm);
-	const renderable = [...features].sort((a, b) => drawnDiameterM(b) - drawnDiameterM(a));
+	const renderable: GroundName[] = [
+		...features.map((f) => ({
+			name: f.name,
+			lat: f.lat,
+			lon: f.lon,
+			drawnM: NON_CIRCULAR_TYPE_CODES.has(f.typeCode) ? 0 : featureDiameterM(f.diameterM, radiusKm),
+			featureId: f.featureId,
+			onTap: () => onFeatureSelect?.(f.featureId, f.lat, f.lon, f.diameterM)
+		})),
+		...launches.map((l) => ({
+			name: localName(l),
+			lat: l.lat,
+			lon: l.lon,
+			drawnM: l.diameter_m,
+			featureId: null,
+			onTap: () => onLaunchSelect?.(l)
+		}))
+	].sort((a, b) => b.drawnM - a.drawnM);
 	const n = renderable.length;
+	if (n === 0) return;
 
 	// Per-feature radial label distance in parent-local units, and the parent
 	// the CSS2DObjects attach to (sphere mesh or shape-model anchor group).
@@ -154,10 +187,10 @@ export async function attachNomenclatureLabels(
 		// radius. Same height rows the probe seat / camera floor sample, so a
 		// label and the terrain under it can't disagree.
 		let dispKm: Float64Array | null = null;
-		if (detail.global.displacement) {
+		if (detail.global?.displacement) {
 			dispKm = await displacementsKmAt(
 				bo,
-				bo.body.data.id,
+				bodyId,
 				detail.global.displacement,
 				radiusKm,
 				renderable.map((f) => ({ latRad: f.lat * DEG2RAD, lonRad: f.lon * DEG2RAD }))
@@ -173,27 +206,20 @@ export async function attachNomenclatureLabels(
 	const sx = new Float32Array(n).fill(NaN);
 	const sy = new Float32Array(n).fill(NaN);
 
-	let fallbackCount = 0;
 	for (let i = 0; i < n; i++) {
 		const feature = renderable[i];
-		if (feature.diameterM <= 0 && !NON_CIRCULAR_TYPE_CODES.has(feature.typeCode)) fallbackCount++;
-
 		const el = document.createElement('div');
 		el.className = 'scene-feature-label';
 		el.dir = 'auto'; // Latin feature names must not bidi-reorder in an RTL page
 		el.textContent = feature.name;
-		el.dataset.featureId = String(feature.featureId);
+		if (feature.featureId !== null) el.dataset.featureId = String(feature.featureId);
 
 		// Re-dispatch wheel / drag gestures to the canvas — matches body labels
 		// so scroll-zoom and orbit-drag keep working when the pointer is over a
 		// feature label.
 		attachCanvasForwarders(el, canvas);
 
-		if (onFeatureSelect) {
-			onTapNotDrag(el, () =>
-				onFeatureSelect(feature.featureId, feature.lat, feature.lon, feature.diameterM)
-			);
-		}
+		onTapNotDrag(el, feature.onTap);
 
 		const [ux, uy, uz] = bodyFixedUnit(feature.lat * DEG2RAD, feature.lon * DEG2RAD);
 		const rf = radial[i];
@@ -201,12 +227,15 @@ export async function attachNomenclatureLabels(
 		obj.position.set(rf * ux, rf * uy, rf * uz);
 		parent.add(obj);
 		labels[i] = obj;
-		diamsM[i] = drawnDiameterM(feature);
+		diamsM[i] = feature.drawnM;
 	}
 
+	const fallbackCount = features.filter(
+		(f) => f.diameterM <= 0 && !NON_CIRCULAR_TYPE_CODES.has(f.typeCode)
+	).length;
 	if (fallbackCount > 0) {
 		console.log(
-			`[nomenclature] ${bo.body.data.id}: ${fallbackCount}/${n} features have no diameter — using ${Math.round(featureDiameterM(0, radiusKm))} m`
+			`[nomenclature] ${bodyId}: ${fallbackCount}/${features.length} features have no diameter — using ${Math.round(featureDiameterM(0, radiusKm))} m`
 		);
 	}
 
@@ -325,7 +354,8 @@ const MODEL_HORIZON_MARGIN = 0.12;
  *
  * The URL-selected feature is exempted from the size/disc-fraction checks and
  * the count (but not the hemisphere check, so it can't bleed through the far
- * side). Non-active labels hide when the cloud overlay is visible.
+ * side). Clouds hide the non-active labels, except on Earth: its clouds are on
+ * by default and would leave its launch sites unseen.
  *
  * Survivors write their screen-space center to `bo.nomenclatureSX/SY` for the
  * collision pass; hidden labels get `NaN`.
@@ -352,10 +382,9 @@ export function updateNomenclatureVisibility(
 	const syA = bo.nomenclatureSY!;
 	const activeIdx = bo.nomenclatureActiveIndex ?? -1;
 	const n = labels.length;
-	const cloudsVisible = !!bo.clouds?.mesh.visible;
+	const cloudsHide = !!bo.clouds?.mesh.visible && bo.body.data.id !== EARTH_ID;
 
-	// Clouds hide every label but the active one.
-	if (activeIdx < 0 && (n === 0 || cloudsVisible)) {
+	if (activeIdx < 0 && (n === 0 || cloudsHide)) {
 		for (const lbl of labels) lbl.visible = false;
 		return;
 	}
@@ -413,7 +442,7 @@ export function updateNomenclatureVisibility(
 	for (let i = 0; i < n; i++) {
 		const lbl = labels[i];
 		const isActive = i === activeIdx;
-		if (!isActive && (i >= end || cloudsVisible || diamsM[i] === 0)) {
+		if (!isActive && (i >= end || cloudsHide || diamsM[i] === 0)) {
 			hideLabel(bo, i);
 			continue;
 		}

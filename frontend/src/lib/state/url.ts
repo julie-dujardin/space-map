@@ -16,6 +16,7 @@ import { SAT_ORBIT_ZONES } from '#lib/charts/orbit-zones.ts';
 import { isLagrangeClass } from '#lib/math/orbit/lagrange.ts';
 import { DEFAULT_TRIP, parseTrip, serializeTripSuffix, type TripState } from '#lib/travel/trip.ts';
 import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
+import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
 import { SUN_VIEW_ZOOM } from '#lib/scene/framing.ts';
 import type { PageSky } from '#lib/scene/settings.svelte.ts';
 import { parseNorth } from './north';
@@ -252,7 +253,9 @@ export function parseUrl(): MapViewState | null {
 			type: UrlType.Group,
 			id: focus?.bodyId ?? anchor.id,
 			zoom: focus ? DEFAULT_VIEW.zoom : anchor.zoom,
-			framed: focus === null, // the anchor zoom is deliberate framing, not a default
+			// The anchor zoom is deliberate framing, not a default. A launch site
+			// is framed by its ground instead, which is not known here.
+			framed: focus === null && !isLaunchSiteSlug(idStr),
 			groupSlug: idStr,
 			figure,
 			imageIndex: parseImageIndex(page.url.searchParams.get('img')),

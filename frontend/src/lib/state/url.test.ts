@@ -525,10 +525,12 @@ describe('applyGroup', () => {
 
 describe('parseUrl on a group', () => {
 	function open(url: string) {
-		page.params = { type: 'g', id: 'cat-moons', name: 'Moons' };
+		const parsed = new URL(url);
+		const [, type, id, name] = parsed.pathname.split('/');
+		page.params = { type, id, name };
 		// Kit types `page.url.pathname` as the route union; the stand-in is a
 		// plain URL.
-		page.url = new URL(url) as typeof page.url;
+		page.url = parsed as typeof page.url;
 	}
 
 	it('reads the picture of the viewer: an image by its index, or the chart', () => {
@@ -556,6 +558,13 @@ describe('parseUrl on a group', () => {
 		const view = parseUrl()!;
 		expect(view.id).toBe('naif-10');
 		expect(view.framed).toBe(true);
+	});
+
+	it('leaves a launch site unframed for its ground to frame, unless at= does', () => {
+		open('http://x/g/site-baikonur');
+		expect(parseUrl()).toMatchObject({ id: 'naif-399', framed: false });
+		open('http://x/g/site-baikonur?at=now,46,63,0.0005');
+		expect(parseUrl()).toMatchObject({ latitude: 46, longitude: 63, framed: true });
 	});
 
 	it('lands on the focus= member, unframed so it frames by size', () => {

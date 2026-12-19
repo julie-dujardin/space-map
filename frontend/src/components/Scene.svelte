@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, getContext, untrack } from 'svelte';
 	import type { SceneRenderer } from '#lib/scene/renderer.ts';
-	import type { Arrival, SpaceMap } from '#lib/scene/space-map.svelte.ts';
+	import type { Arrival, LaunchSelect, SpaceMap } from '#lib/scene/space-map.svelte.ts';
 	import { calibrationUi } from '#lib/scene/perf/calibration-state.svelte.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
 	import { page } from '$app/state';
@@ -17,6 +17,7 @@
 	import ReloadButton from './ReloadButton.svelte';
 	import type { Impression } from '#lib/scene/notice.ts';
 	import { dismissNotice, showNotice } from '#lib/state/notices.ts';
+	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
 	import { setTiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 	const settings = getSettings();
@@ -62,6 +63,7 @@
 			lon: number,
 			diameterM: number
 		) => void;
+		onLaunchSelect?: (site: LaunchSelect) => void;
 		onConstellationSelect?: (slug: string, figure: string, name: string) => void;
 		/** The artist's impression in view, or null for none. */
 		onImpression?: (impression: Impression | null) => void;
@@ -74,6 +76,7 @@
 		onArrival,
 		onUserPromotedChange,
 		onFeatureSelect,
+		onLaunchSelect,
 		onConstellationSelect,
 		onImpression
 	}: Props = $props();
@@ -98,9 +101,13 @@
 	});
 
 	function applyPopState(popped: MapViewState | null) {
-		const oldId = appState.view.id;
+		const { id: oldId, groupSlug: oldSlug } = appState.view;
 		const view = appState.syncFromPopState(popped);
-		if (!view || view.id === oldId) return;
+		if (!view) return;
+		// Launch sites are all on Earth, each with its own ground to go back to.
+		const betweenSites =
+			view.groupSlug !== oldSlug && [view.groupSlug, oldSlug].some(isLaunchSiteSlug);
+		if (view.id === oldId && !betweenSites) return;
 		// Back to the entry's own date, then to the object: `goTo` moves the
 		// clock again only when the object has no place at that date.
 		if (!view.isNow) clock.jumpTo(dateToJD(view.date));
@@ -189,6 +196,7 @@
 			map.on('featureselect', ({ bodyId, featureId, lat, lon, diameterM }) =>
 				onFeatureSelect?.(bodyId, featureId, lat, lon, diameterM)
 			),
+			map.on('launchselect', (site) => onLaunchSelect?.(site)),
 			map.on('constellationselect', ({ slug, figure, name }) =>
 				onConstellationSelect?.(slug, figure, name)
 			),

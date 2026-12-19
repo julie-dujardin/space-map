@@ -349,7 +349,8 @@ export enum ObjectType {
 /** A surface feature the camera moves over: where it stands on `hostId`. */
 export interface FeatureAnchor {
 	hostId: string;
-	featureId: number;
+	/** Null for a place on the ground that is not in the nomenclature. */
+	featureId: number | null;
 	/** Planetographic degrees, IAU convention (lon 0–360 east-positive). */
 	lat: number;
 	lon: number;

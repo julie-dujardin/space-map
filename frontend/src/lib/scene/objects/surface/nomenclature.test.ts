@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Group, Object3D, PerspectiveCamera } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { EARTH_ID } from '#lib/constants.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { updateNomenclatureVisibility } from './nomenclature';
@@ -12,7 +13,12 @@ const PROJ = H / (2 * Math.tan(Math.PI / 6));
 
 /** A Mars-sized body at the origin with one label per diameter, all at the
  *  sub-camera point, seen from `altitudeKm` above it. */
-function scene(diamsM: number[], altitudeKm: number, activeIdx = -1) {
+function scene(
+	diamsM: number[],
+	altitudeKm: number,
+	activeIdx = -1,
+	{ id = 'body', clouds = false } = {}
+) {
 	const group = new Group();
 	const mesh = new Object3D();
 	group.add(mesh);
@@ -24,7 +30,8 @@ function scene(diamsM: number[], altitudeKm: number, activeIdx = -1) {
 	});
 	const n = diamsM.length;
 	const bo = {
-		body: { data: { id: 'body', radiusKm: R_KM } },
+		body: { data: { id, radiusKm: R_KM } },
+		clouds: clouds ? { mesh: { visible: true } } : null,
 		group,
 		radiusScene: kmToScene(R_KM),
 		nomenclatureLabels: labels,
@@ -48,6 +55,13 @@ describe('updateNomenclatureVisibility', () => {
 	it('sizes a feature by its distance from the camera, not the body centre', () => {
 		// 10 km from 100 km up is ~94 px; from the centre it would be ~3 px.
 		expect(scene([10_000], 100)).toEqual([true]);
+	});
+
+	it('hides under clouds all but the active feature, and nothing on Earth', () => {
+		const two = [10_000, 10_000];
+		expect(scene(two, 100, 1, { clouds: true })).toEqual([false, true]);
+		expect(scene(two, 100, -1, { clouds: true })).toEqual([false, false]);
+		expect(scene(two, 100, -1, { clouds: true, id: EARTH_ID })).toEqual([true, true]);
 	});
 
 	it('hides features too small on screen, never ones too large', () => {

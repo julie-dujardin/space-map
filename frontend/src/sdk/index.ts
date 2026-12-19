@@ -425,6 +425,7 @@ export type {
 	FeatureTarget,
 	FocusChange,
 	JumpTarget,
+	LaunchSelect,
 	MapEvents,
 	MapGesture,
 	SpaceMapOptions

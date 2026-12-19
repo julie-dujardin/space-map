@@ -775,6 +775,16 @@ export interface LabelOptions {
 }
 
 // @public (undocumented)
+export interface LaunchSelect {
+	diameterM: number;
+	lat: number;
+	// (undocumented)
+	lon: number;
+	name: string;
+	slug: string;
+}
+
+// @public (undocumented)
 export type Layer = RasterLayer | VectorLayer;
 
 // @public
@@ -843,6 +853,7 @@ export interface MapEvents {
 	focuschange: (e: FocusChange) => void;
 	frame: (e: { jd: number; dtMs: number }) => void;
 	idle: () => void;
+	launchselect: (e: LaunchSelect) => void;
 	layerschange: (visible: MapLayerId[]) => void;
 	loading: (loading: boolean) => void;
 	notice: (notice: Notice) => void;
@@ -1461,7 +1472,7 @@ export class SpaceMap {
 	// @internal
 	focusOnFeature(
 		bodyId: string,
-		featureId: number,
+		featureId: number | null,
 		lat: number,
 		lon: number,
 		diameterM: number,
