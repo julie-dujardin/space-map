@@ -25,6 +25,11 @@ PARALLEL = {"bake": build.build_bake}
 def cli():
     parser = argparse.ArgumentParser(description="Build the model light of the Galaxy")
     parser.add_argument("steps", nargs="+", choices=(*STEPS, *PARALLEL))
+    parser.add_argument(
+        "--separate-clouds",
+        action="store_true",
+        help="bake for glow format 3, requiring both Cloud maps",
+    )
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--build", type=Path, default=build.BUILD_DIR)
     parser.add_argument("--glow", type=Path, default=glow_build.BUILD_DIR)
@@ -42,7 +47,13 @@ def cli():
     for step in args.steps:
         started = time.monotonic()
         if step in PARALLEL:
-            PARALLEL[step](args.build, args.glow, args.far_side, args.workers)
+            PARALLEL[step](
+                args.build,
+                args.glow,
+                args.far_side,
+                args.workers,
+                separate_clouds=args.separate_clouds,
+            )
         else:
             STEPS[step](args.build, args.glow, args.far_side)
         logger.info("%s: %.0f s", step, time.monotonic() - started)

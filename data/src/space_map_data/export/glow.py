@@ -1,18 +1,8 @@
-"""Export the catalogue light grid to `v1/glow/`, beside the star tree and the dust,
-with the model light of the whole Galaxy and the light that is not starlight.
+"""The glow token binds the star grid, model, Cloud maps and emission.
 
-Each tier is two volume files of the grid and two of the model (an inner box about
-the Galactic centre and an outer one for the halo and the Magellanic Clouds), and,
-with an emission build, H-alpha near the Sun and the mean intensity J that dust
-scatters, in the extrasolar container; one table of far H II regions serves both
-tiers. `metadata.json` holds the rest under `model` and `emission`. One token covers
-all of them: the scattered light is defined against this model and the nest, so
-they are never served apart. With the emission, `lite/` holds the face-on maps of
-the light renderer (`galaxy.faceon`), made from the same builds; they hold their
-own token.
-Sizes, extents and the emission's constants come from each build's `encoding.json`,
-so the metadata describes the files as they were encoded. The metadata holds no
-time, so a rerun on the same inputs gives the same bytes.
+The volume and lite renderers share one file per Magellanic Cloud.
+Separate maps replace the Clouds in the outer model volume so its
+light is counted once. The lite Milky Way maps keep their own token.
 """
 
 import json
@@ -33,10 +23,10 @@ from space_map_data.export.credit_kind import classified
 from space_map_data.export.extrasolar import container
 from space_map_data.export.extrasolar.render import MW
 from space_map_data.galaxy import build as model_build
-from space_map_data.galaxy import calibrate, faceon, geometry
+from space_map_data.galaxy import calibrate, cloud_maps, faceon, geometry
 from space_map_data.galaxy.credits import WORKS, work_credits
 from space_map_data.glow import build, form, light, sky_map
-from space_map_data.skycultures.licences import UNDECIDED, combined
+from space_map_data.skycultures.licences import NON_COMMERCIAL, UNDECIDED, combined
 from space_map_data.utils.paths import TILES_DIR
 
 logger = logging.getLogger(__name__)
@@ -48,9 +38,9 @@ MODEL_BOXES = {"inner": 2, "outer": 3}
 EMISSION_VOLUMES = {"halpha": 4, "scatter": 5}
 REGIONS_PATH = "regions.bin.gz"
 LITE_DIR = "lite"
-# The layout of the metadata and its files, apart from the container's version: a
-# client refuses any other, so it never reads a model of another meaning.
+# Format 2 clients look for both Clouds in the outer voxels.
 FORMAT = 2
+CLOUD_FORMAT = 3
 
 
 def volume_payload(bits: np.ndarray, texture: int, tier: str) -> bytes:
@@ -248,8 +238,7 @@ def _grid_entry(
 
 
 class Inputs(NamedTuple):
-    """What an export reads before it writes: the grid's encoding, its colour table
-    and totals, the model and the emission, None where not served, and the tier."""
+    """Inputs held until the glow directory swap."""
 
     raw: dict
     table: form.Table
@@ -257,6 +246,7 @@ class Inputs(NamedTuple):
     model: dict | None
     emission: dict | None
     distribution: str
+    clouds: dict
 
 
 def _metadata(
@@ -267,8 +257,18 @@ def _metadata(
     raw, table, totals = inputs.raw, inputs.table, inputs.totals
     model, emission = inputs.model, inputs.emission
     sources = emission_credits.credits() if emission is not None else []
+    if inputs.clouds:
+        sources.extend(cloud_maps.credits())
     return {
-        "format": FORMAT,
+        "clouds": {
+            name: {
+                **meta,
+                "path": files["all", name].path,
+                "bytes": files["all", name].size,
+            }
+            for name, (meta, _) in inputs.clouds.items()
+        },
+        "format": CLOUD_FORMAT if inputs.clouds else FORMAT,
         "token": token,
         "inputs": {"tree": raw["tree"], "dust": raw["nest"]},
         "distribution": inputs.distribution,
@@ -315,8 +315,7 @@ def _metadata(
             if emission is not None
             else {}
         ),
-        # Only the model's and the emission's sources. The tree and the nest hold
-        # their own credits.
+        # The tree and nest carry their own credits.
         "credits": classified(
             (work_credits(WORKS) if model is not None else []) + sources
         ),
@@ -398,19 +397,32 @@ def _write(root: Path, build_dir: Path, model_dir: Path, emission_dir: Path) -> 
     def read() -> Inputs:
         model = read_model(model_dir)
         emission = read_emission(emission_dir, model_dir, root, model)
+        maps = {}
+        if model is not None and model["encoding"]["separate_clouds"]:
+            # Deployed clients read only the analytic-Cloud format.
+            if root.resolve() == TILES_DIR.resolve():
+                raise swap.ExportRefused(
+                    f"separate Cloud maps: name a root other than {TILES_DIR}"
+                )
+            maps = cloud_maps.read()
+        distribution = _distribution(root, emission)
         return Inputs(
             build.read_encoding(build_dir, root),
             form.make_table(np.load(build_dir / build.CURVE)),
             json.loads((build_dir / build.TOTALS).read_text()),
             model,
             emission,
-            _distribution(root, emission),
+            combined(distribution, NON_COMMERCIAL) if maps else distribution,
+            maps,
         )
 
     def write_files(
         staging: Path, inputs: Inputs
     ) -> dict[tuple[str, str], container.Written]:
         files = {}
+        for name, (meta, bits) in inputs.clouds.items():
+            payload = volume_payload(bits, meta["texture"], "high")
+            files["all", name] = container.write(staging, f"{name}.bin.gz", payload)
         for tier in inputs.raw["extents"]:
             bits = np.load(build_dir / build.bits_name(tier))
             for texture, name in enumerate(TEXTURES):

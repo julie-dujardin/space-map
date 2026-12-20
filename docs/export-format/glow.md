@@ -17,6 +17,7 @@ v1/glow/
   high/scatter.bin.gz    J, the light that dust scatters, tier high
   low/halpha.bin.gz, scatter.bin.gz the same for tier low
   regions.bin.gz         the far H II regions, both tiers
+  lmc.bin.gz, smc.bin.gz Cloud maps shared by both tiers and lite in glow format 3
   lite/                  face-on maps of the light renderer, with its own metadata.json
 ```
 
@@ -98,7 +99,9 @@ j    = L · rgb / (r + g + b of rgb) / texture_scale
 
 ## `metadata.json`
 
-- `format`: `2`, the layout of this file and of the files it lists; a client refuses any other. `token`: the token of all texture files, computed as for a table of the star tree.
+- `format` is 2 for the default bake with analytic Clouds or 3 for `bake --separate-clouds`. Serve format 2 to existing clients. In format 3 the outer model omits both Clouds. Read `clouds.lmc` and `clouds.smc` for their paths, frames, half spans in kpc and layer names. Each file holds four 1024² RGBA16F layers, texture 6 or 7 respectively, shared across tiers with tier code 0. Sample layers independently with linear filtering in x and y.
+- For each Cloud, subtract the drawn fraction of its resolved layer from total V. Stars outside the map have no resolved texel. Also subtract their drawn fraction times `outside_diffuse_share` times (total − resolved). Apply tint after both subtractions.
+- `token` covers all texture files, computed as for a table of the star tree.
 - `inputs`: the tokens of the tree and the nest that the grid holds. There is no time in this file, so a rerun on the same inputs writes the same bytes.
 - `distribution`: the strictest tier of the tree, the nest and the emission's sources, with the meaning that it has on a texture ([textures.md](textures.md)). An `undecided` tier is never served: the export refuses it at the served root.
 - `quantity`, `frame`: as above. `texture_scale`: the factor in the textures, a power of two.

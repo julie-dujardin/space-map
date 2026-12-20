@@ -18,8 +18,8 @@ import numpy as np
 
 from space_map_data.dust.sources import atomic_npy, file_digest
 from space_map_data.extrasolar.store import write_json
-from space_map_data.galaxy import calibrate, light, volumes
-from space_map_data.galaxy.model import Model
+from space_map_data.galaxy import calibrate, cloud_maps, light, volumes
+from space_map_data.galaxy.model import COMPONENTS, Model
 from space_map_data.glow import build as glow_build
 from space_map_data.glow import encode as glow_encode
 from space_map_data.utils.paths import CACHE_DIR
@@ -61,13 +61,28 @@ def bake_name(box: str) -> str:
     return f"bake.{box}.npy"
 
 
-def build_bake(out: Path, glow_dir: Path, far_side: float, workers: int = 8) -> None:
+def build_bake(
+    out: Path,
+    glow_dir: Path,
+    far_side: float,
+    workers: int = 8,
+    *,
+    separate_clouds: bool = False,
+) -> None:
     """Model RGB as voxel means of the high boxes."""
     calibration = file_digest(out / calibrate.CALIBRATION)
     model = Model.load(out / calibrate.CALIBRATION, far_side)
 
+    if separate_clouds and not cloud_maps.available():
+        raise FileNotFoundError(
+            "Build both Magellanic maps before baking separate Clouds"
+        )
+    names = tuple(
+        key for key in COMPONENTS if not separate_clouds or key not in cloud_maps.FRAMES
+    )
+
     def read(points: np.ndarray) -> np.ndarray:
-        return model.rgb(*points.T)
+        return model.rgb(*points.T, names)
 
     digests = {}
     for box in BOXES:
@@ -78,8 +93,22 @@ def build_bake(out: Path, glow_dir: Path, far_side: float, workers: int = 8) -> 
         logger.info("bake %s: %s", box, baked.shape)
     write_json(
         out / BAKE_FILE,
-        {"far_side": far_side, "calibration": calibration, "digests": digests},
+        {
+            "far_side": far_side,
+            "calibration": calibration,
+            "digests": digests,
+            "separate_clouds": separate_clouds,
+        },
     )
+
+
+def read_layout(path: Path) -> dict:
+    record = json.loads(path.read_text())
+    if not isinstance(record.get("separate_clouds"), bool):
+        raise StaleModel(
+            f"{path}: invalid Cloud layout. Run space-map-galaxy bake light encode"
+        )
+    return record
 
 
 def read_listed(out: Path, record: dict, step: str) -> None:
@@ -96,7 +125,7 @@ def light_name(box: str, tier: str) -> str:
 def build_light(out: Path, glow_dir: Path, far_side: float) -> None:
     """The R + G + B light of each box and tier, `low` the block mean of `high`, the
     colour table, and `light.json` with the bake they come from."""
-    held = json.loads((out / BAKE_FILE).read_text())
+    held = read_layout(out / BAKE_FILE)
     if held["far_side"] != far_side:
         raise StaleModel("the bake is of another far side: bake")
     read_listed(out, held, "bake")
@@ -162,9 +191,12 @@ def build_encoded(out: Path, glow_dir: Path, far_side: float) -> None:
     with their digests and shapes, the boxes, and the bake and calibration they
     come from. It refuses light of another bake, and a bake of another
     calibration."""
-    bake = json.loads((out / BAKE_FILE).read_text())
+    bake = read_layout(out / BAKE_FILE)
     made = json.loads((out / LIGHT_FILE).read_text())
-    if made["bake"] != bake:
+    if (
+        made["bake"].get("separate_clouds") is not bake["separate_clouds"]
+        or made["bake"] != bake
+    ):
         raise StaleModel("the light is from another bake: run light")
     read_listed(out, made, "light")
     calibration = file_digest(out / calibrate.CALIBRATION)
@@ -190,6 +222,7 @@ def build_encoded(out: Path, glow_dir: Path, far_side: float) -> None:
         out / ENCODING_FILE,
         {
             "scale": scale,
+            "separate_clouds": bake["separate_clouds"],
             "digests": digests,
             "shapes": shapes,
             "centre_pc": list(volumes.CENTRE),
@@ -204,7 +237,7 @@ def build_encoded(out: Path, glow_dir: Path, far_side: float) -> None:
 def read_encoding(out: Path) -> dict:
     """The encoding. It refuses textures it does not list, or a colour table or a
     calibration that has changed since."""
-    raw = json.loads((out / ENCODING_FILE).read_text())
+    raw = read_layout(out / ENCODING_FILE)
     read_listed(out, raw, "encode")
     if raw["table"] != file_digest(out / TABLE_FILE):
         raise StaleModel(f"{TABLE_FILE} changed: run encode")

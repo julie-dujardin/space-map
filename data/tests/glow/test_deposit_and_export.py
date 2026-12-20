@@ -459,7 +459,7 @@ class TestBuildSteps:
         assert (report["tree"], report["ingest"]) == ("tree", 4)
 
 
-def _model_build(directory, glow_dir) -> None:
+def _model_build(directory, glow_dir, separate=False) -> None:
     """A model build of tiny boxes."""
     from space_map_data.dust.sources import file_digest
     from space_map_data.extrasolar.store import write_json
@@ -491,6 +491,7 @@ def _model_build(directory, glow_dir) -> None:
         directory / model_build.ENCODING_FILE,
         {
             "scale": 1024.0,
+            "separate_clouds": separate,
             "digests": digests,
             "shapes": shapes,
             "centre_pc": [8277.0, 0.0, -20.8],
@@ -506,6 +507,52 @@ def _model_build(directory, glow_dir) -> None:
 
 
 class TestExportWithModel:
+    def test_cloud_maps_share_the_glow_token(self, small, tmp_path, monkeypatch):
+        from space_map_data.galaxy import cloud_maps
+
+        model = tmp_path / "model"
+        _model_build(model, small, separate=True)
+        root = _root(tmp_path / "out", tier="open")
+        bits = np.arange(64, dtype=np.uint16).reshape(4, 2, 2, 4)
+        monkeypatch.setattr(
+            cloud_maps,
+            "read",
+            lambda: {
+                name: ({"texture": i + 6}, bits + i)
+                for i, name in enumerate(cloud_maps.FRAMES)
+            },
+        )
+        metadata = glow_export.export_glow(root, small, model)
+        assert metadata["distribution"] == "non-commercial"
+        assert metadata["format"] == 3
+        for i, name in enumerate(cloud_maps.FRAMES):
+            entry = metadata["clouds"][name]
+            payload = container.read(root / "v1" / "glow" / entry["path"])
+            assert payload.token == metadata["token"]
+            assert np.array_equal(payload.numpy("texels"), bits.ravel() + i)
+        assert "smash-clouds" in {c["key"] for c in metadata["credits"]}
+
+    def test_separate_maps_are_refused_at_the_served_root(
+        self, small, tmp_path, monkeypatch
+    ):
+        model = tmp_path / "model"
+        _model_build(model, small, separate=True)
+        root = _root(tmp_path / "out", tier="open")
+        monkeypatch.setattr(glow_export, "TILES_DIR", root)
+        with pytest.raises(swap.ExportRefused, match="separate Cloud maps"):
+            glow_export.export_glow(root, small, model)
+        assert not (root / "v1/glow/metadata.json").exists()
+
+    def test_separate_model_requires_both_maps(self, small, tmp_path, monkeypatch):
+        model = tmp_path / "model"
+        _model_build(model, small, separate=True)
+        root = _root(tmp_path / "out")
+        read = glow_export.cloud_maps.read
+        monkeypatch.setattr(glow_export.cloud_maps, "read", lambda: read(tmp_path))
+        with pytest.raises(FileNotFoundError):
+            glow_export.export_glow(root, small, model)
+        assert not (root / "v1/glow/metadata.json").exists()
+
     def test_the_model_goes_with_the_grid_under_one_token(self, small, tmp_path):
         model = tmp_path / "model"
         _model_build(model, small)

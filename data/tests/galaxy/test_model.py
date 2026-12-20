@@ -308,7 +308,7 @@ class TestBuildRecords:
                 "low": {"inner": inner.halved(), "outer": outer.halved()},
             },
         )
-        flat = SimpleNamespace(rgb=lambda x, y, z: np.ones((len(x), 3)))
+        flat = SimpleNamespace(rgb=lambda x, y, z, names: np.ones((len(x), 3)))
         monkeypatch.setattr(build, "Model", SimpleNamespace(load=lambda *_: flat))
         (out / calibrate.CALIBRATION).write_text(json.dumps({"fit": 1}))
         (out / calibrate.COLUMN).write_text(json.dumps({"column": 1}))
@@ -321,6 +321,80 @@ class TestBuildRecords:
                 build.build_bake(out, glow, 1.0, 1)
             else:
                 getattr(build, f"build_{name}")(out, glow, 1.0)
+
+    def test_missing_maps_stop_separate_bake(self, run, monkeypatch):
+        out, glow = run
+        monkeypatch.setattr(build.cloud_maps, "available", lambda: False)
+        with pytest.raises(FileNotFoundError, match="both Magellanic maps"):
+            build.build_bake(out, glow, 1.0, separate_clouds=True)
+        assert not list(out.glob("bake.*"))
+
+    @pytest.mark.parametrize("separate", [False, True])
+    def test_cloud_layout(self, run, monkeypatch, separate):
+        out, glow = run
+        monkeypatch.setattr(build.cloud_maps, "available", lambda: True)
+        seen = []
+
+        def sample(box, read, channels, workers):
+            return read(np.zeros((np.prod(box.size), 3))).reshape(*box.size, 3)
+
+        def rgb(x, y, z, names):
+            seen.append(names)
+            return np.ones((len(x), 3))
+
+        monkeypatch.setattr(volumes, "bake", sample)
+        monkeypatch.setattr(build.Model, "load", lambda *_: SimpleNamespace(rgb=rgb))
+        if separate:
+            build.build_bake(out, glow, 1.0, separate_clouds=True)
+        else:
+            build.build_bake(out, glow, 1.0)
+        expected = tuple(
+            key for key in build.COMPONENTS if not separate or key not in ("lmc", "smc")
+        )
+        assert seen == [expected, expected]
+        self.steps(out, glow, "light", "encoded")
+        assert build.read_encoding(out)["separate_clouds"] is separate
+
+    @pytest.mark.parametrize(
+        "flag",
+        [
+            {},
+            {"separate_clouds": None},
+            {"separate_clouds": "false"},
+            {"separate_clouds": 0},
+        ],
+    )
+    def test_invalid_layout(self, run, flag):
+        out, glow = run
+        self.steps(out, glow, "bake", "light")
+        path = out / build.BAKE_FILE
+        bake = json.loads(path.read_text())
+        del bake["separate_clouds"]
+        bake.update(flag)
+        path.write_text(json.dumps(bake))
+        light_path = out / build.LIGHT_FILE
+        light_path.write_text(
+            json.dumps(json.loads(light_path.read_text()) | {"bake": bake})
+        )
+        with pytest.raises(build.StaleModel, match="bake light encode"):
+            self.steps(out, glow, "encoded")
+        assert not list(out.glob("bits.*"))
+        with pytest.raises(build.StaleModel, match="bake light encode"):
+            self.steps(out, glow, "light")
+        (out / build.ENCODING_FILE).write_text(json.dumps(flag))
+        with pytest.raises(build.StaleModel, match="bake light encode"):
+            build.read_encoding(out)
+
+    def test_light_layout_rejects_numeric_false(self, run):
+        out, glow = run
+        self.steps(out, glow, "bake", "light")
+        path = out / build.LIGHT_FILE
+        record = json.loads(path.read_text())
+        record["bake"]["separate_clouds"] = 0
+        path.write_text(json.dumps(record))
+        with pytest.raises(build.StaleModel, match="run light"):
+            self.steps(out, glow, "encoded")
+        assert not list(out.glob("bits.*"))
 
     def test_a_whole_run_reads_back_with_its_shapes_and_boxes(self, run):
         out, glow = run
