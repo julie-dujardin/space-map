@@ -393,6 +393,19 @@ def read_model(model_dir: Path) -> dict | None:
     }
 
 
+def _with_foreground(maps: dict, root: Path) -> dict:
+    """Each Cloud's map with `foreground_a0`, the nest's column from the Sun to its
+    centre. The maps hold the light seen from the Sun, so a client that dims a Cloud
+    by its own column gives this one back."""
+    nest = sky_map.load_nest("high", root)
+    centres = np.array([meta["frame"][0] for meta, _ in maps.values()]) * 1000
+    columns = sky_map.sun_column(nest, centres)
+    return {
+        name: ({**meta, "foreground_a0": round(float(a0), 4)}, bits)
+        for (name, (meta, bits)), a0 in zip(maps.items(), columns, strict=True)
+    }
+
+
 def _write(root: Path, build_dir: Path, model_dir: Path, emission_dir: Path) -> dict:
     def read() -> Inputs:
         model = read_model(model_dir)
@@ -404,7 +417,7 @@ def _write(root: Path, build_dir: Path, model_dir: Path, emission_dir: Path) -> 
                 raise swap.ExportRefused(
                     f"separate Cloud maps: name a root other than {TILES_DIR}"
                 )
-            maps = cloud_maps.read()
+            maps = _with_foreground(cloud_maps.read(), root)
         distribution = _distribution(root, emission)
         return Inputs(
             build.read_encoding(build_dir, root),

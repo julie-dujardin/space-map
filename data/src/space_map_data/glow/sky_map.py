@@ -145,6 +145,21 @@ def slice_span(near: np.ndarray, far: np.ndarray) -> np.ndarray:
     return np.log1p(np.maximum(far - near, 1.0) / slice_scale(near))
 
 
+def sun_column(nest: Nest, points: np.ndarray, steps: int = 2048) -> np.ndarray:
+    """The column A0 (mag at 550 nm) from the Sun to each point of an (n, 3) array,
+    through the nest's box: `columnBetween` of `nest.ts`, from the Sun."""
+    r = np.linalg.norm(points, axis=1)
+    d = points / np.maximum(r, 1e-9)[:, None]
+    near, far = box_span(np.zeros(3), d)
+    end = np.minimum(far, r)
+    scale = slice_scale(near)
+    lnq = np.log1p(np.maximum(end - near, 0.0) / scale) / steps
+    e = scale[:, None] * np.exp((np.arange(steps) + 0.5) * lnq[:, None])
+    at = d[:, None, :] * (near[:, None] + e - scale[:, None])[..., None]
+    rho = density(nest, at.reshape(-1, 3)).reshape(len(points), steps)
+    return (rho * e).sum(axis=1) * lnq
+
+
 def pass_jitter(index: int, passes: int) -> float:
     """`passJitter` of `star-dust.ts`."""
     f = 0.5 / passes

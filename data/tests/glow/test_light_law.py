@@ -160,6 +160,20 @@ class TestSkyMap:
         # A read is linear between slices that are even in the log: up to 1% high.
         assert got == pytest.approx(want, rel=0.015)
 
+    def test_a_sun_column_is_density_times_length_inside_the_box(self):
+        floor = 1e-6
+        level = sky_map.NestLevel(
+            sky_map.BOX,
+            np.array((4, 4, 4)),
+            floor,
+            float(np.log1p(0.001 / floor)),
+            np.full((4, 4, 4), 255, np.uint8),
+        )
+        nest = sky_map.Nest((level,), np.eye(3), "t")
+        at = np.array([[100.0, 0.0, 0.0], [30.0, 40.0, -50.0], [0.0, 0.0, 50_000.0]])
+        got = sky_map.sun_column(nest, at)
+        assert got == pytest.approx([0.1, np.linalg.norm(at[1]) * 0.001, 3.0], rel=1e-3)
+
     def test_the_map_saturates_past_the_box(self, even_sky):
         got = sky_map.read_map(even_sky, np.zeros(3), np.array([[0.0, 0.0, 50_000.0]]))
         assert got[0] == pytest.approx(3.0, rel=1e-3)

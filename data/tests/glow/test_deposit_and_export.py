@@ -506,6 +506,19 @@ def _model_build(directory, glow_dir, separate=False) -> None:
     )
 
 
+def _even_nest() -> sky_map.Nest:
+    """A nest of even dust, 0.001 mag/pc, over the whole box."""
+    floor = 1e-6
+    level = sky_map.NestLevel(
+        sky_map.BOX,
+        np.array((4, 4, 4)),
+        floor,
+        float(np.log1p(0.001 / floor)),
+        np.full((4, 4, 4), 255, np.uint8),
+    )
+    return sky_map.Nest((level,), np.eye(3), "nest")
+
+
 class TestExportWithModel:
     def test_cloud_maps_share_the_glow_token(self, small, tmp_path, monkeypatch):
         from space_map_data.galaxy import cloud_maps
@@ -514,19 +527,23 @@ class TestExportWithModel:
         _model_build(model, small, separate=True)
         root = _root(tmp_path / "out", tier="open")
         bits = np.arange(64, dtype=np.uint16).reshape(4, 2, 2, 4)
+        # Centres 2 kpc up, inside the box, and 50 kpc down, past it.
+        centres = [[0.0, 0.0, 2.0], [0.0, 0.0, -50.0]]
         monkeypatch.setattr(
             cloud_maps,
             "read",
             lambda: {
-                name: ({"texture": i + 6}, bits + i)
+                name: ({"texture": i + 6, "frame": [centres[i]]}, bits + i)
                 for i, name in enumerate(cloud_maps.FRAMES)
             },
         )
+        monkeypatch.setattr(sky_map, "load_nest", lambda tier, root: _even_nest())
         metadata = glow_export.export_glow(root, small, model)
         assert metadata["distribution"] == "non-commercial"
         assert metadata["format"] == 3
         for i, name in enumerate(cloud_maps.FRAMES):
             entry = metadata["clouds"][name]
+            assert entry["foreground_a0"] == pytest.approx((2.0, 3.0)[i], rel=1e-3)
             payload = container.read(root / "v1" / "glow" / entry["path"])
             assert payload.token == metadata["token"]
             assert np.array_equal(payload.numpy("texels"), bits.ravel() + i)
