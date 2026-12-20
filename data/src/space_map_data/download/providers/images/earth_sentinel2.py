@@ -19,16 +19,23 @@ On-disk layout::
 
     sources/textures/surfaces/sentinel2-mosaics/<quarter>/<tile>.tif
     sources/textures/surfaces/sentinel2-mosaics/metadata.json
+    sources/textures/surfaces/sentinel2-observations/<quarter>/<tile>.tif
+    sources/textures/surfaces/sentinel2-observations/metadata.json
 
-A tile file is a GeoTIFF of the three bands (red, green, blue; int16,
--32768 where the quarter has no clear look) in the UTM zone of its source,
-with the source's georeferencing.
+A mosaics tile file is a GeoTIFF of the three bands (red, green, blue;
+int16, -32768 where the quarter has no clear look) in the UTM zone of its
+source, with the source's georeferencing. An observations tile file holds
+the 40 m overview of the mosaic's ``observations`` band (uint16, the
+quarter's clear looks per pixel) on the same grid: where it steps along a
+straight line, a pass's swath ends, which the Earth build uses to find the
+seams it evens out.
 """
 
 import io
 import logging
 import os
 import threading
+import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -85,28 +92,50 @@ class MosaicTile:
     keys: tuple[str, ...]
 
 
+class Throttle:
+    """Holds the reads of every thread to ``rate`` bytes a second on average."""
+
+    def __init__(self, rate: float) -> None:
+        self.rate = rate
+        self.lock = threading.Lock()
+        self.until = time.monotonic()
+
+    def __call__(self, size: int) -> None:
+        with self.lock:
+            now = time.monotonic()
+            self.until = max(self.until, now) + size / self.rate
+            wait = self.until - now
+        time.sleep(wait)
+
+
 class RangeFile(io.RawIOBase):
-    """A read-only S3 object, fetched in blocks on demand, with a prefetch
-    for the spans that a read is known to need."""
+    """A read-only S3 object, fetched in blocks of ``block`` bytes on
+    demand, with a prefetch for the spans that a read is known to need."""
 
-    BLOCK = 1 << 19
-
-    def __init__(self, s3, key: str) -> None:
+    def __init__(
+        self, s3, key: str, block: int = 1 << 19, throttle: Throttle | None = None
+    ) -> None:
         self.s3 = s3
         self.key = key
-        self.size = s3.head_object(Bucket=BUCKET, Key=key)["ContentLength"]
+        self.block = block
+        self.throttle = throttle
         self.pos = 0
         self.spans: list[tuple[int, bytes]] = []
         self.fetched = 0
+        # The first block's Content-Range gives the size: no HEAD request.
+        self.size = self._get(0, block)
 
-    def _get(self, lo: int, hi: int) -> bytes:
+    def _get(self, lo: int, hi: int) -> int:
+        """Fetch bytes ``lo`` to ``hi``; return the object's size."""
         body = self.s3.get_object(
             Bucket=BUCKET, Key=self.key, Range=f"bytes={lo}-{hi - 1}"
         )
         data = body["Body"].read()
+        if self.throttle:
+            self.throttle(len(data))
         self.fetched += len(data)
         self.spans.append((lo, data))
-        return data
+        return int(body["ContentRange"].rsplit("/", 1)[1])
 
     def prefetch(self, lo: int, hi: int) -> None:
         self._get(lo, min(hi, self.size))
@@ -115,8 +144,8 @@ class RangeFile(io.RawIOBase):
         for start, data in self.spans:
             if start <= lo and lo + n <= start + len(data):
                 return data[lo - start : lo - start + n]
-        hi = min(self.size, max(lo + n, lo + self.BLOCK))
-        return self._get(lo, hi)[:n]
+        self._get(lo, min(self.size, max(lo + n, lo + self.block)))
+        return self.spans[-1][1][:n]
 
     def readable(self) -> bool:
         return True
@@ -140,10 +169,9 @@ class RangeFile(io.RawIOBase):
         return n
 
 
-def read_overview(s3, key: str, level: int) -> tuple[np.ndarray, dict[int, Any]]:
+def read_overview(fh: RangeFile, level: int) -> tuple[np.ndarray, dict[int, Any]]:
     """The pixels of overview ``level`` of a COG, and the GeoTIFF tags of its
     full-resolution page with the pixel scale of the overview."""
-    fh = RangeFile(s3, key)
     try:
         with tifffile.TiffFile(io.BufferedReader(fh)) as tif:
             full = tif.pages.first
@@ -184,9 +212,9 @@ def write_tile(path: Path, bands: list[np.ndarray], tags: Mapping[int, Any]) -> 
     with partial.open("wb") as fh:
         tifffile.imwrite(
             fh,
-            np.stack(bands),
+            np.stack(bands) if len(bands) > 1 else bands[0],
             photometric="minisblack",
-            planarconfig="separate",
+            planarconfig="separate" if len(bands) > 1 else None,
             tile=(512, 512),
             compression="zlib",
             predictor=True,
@@ -229,17 +257,27 @@ class EarthSentinel2Downloader(Downloader):
     """Fetch the 40 m red, green and blue of every land tile of four quarters."""
 
     name = PROVIDERS.EARTH_SENTINEL2
+    folder = "sentinel2-mosaics"
+    bands = BANDS
+    workers = WORKERS
+    # The first read of a COG: its header, and with it often the overviews.
+    header_bytes = 1 << 19
+    bytes_per_second: float | None = None
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client
-        self.out_dir = SOURCES_TEXTURES_DIR / "surfaces" / "sentinel2-mosaics"
+        self.out_dir = SOURCES_TEXTURES_DIR / "surfaces" / self.folder
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()
+        self._throttle = (
+            Throttle(self.bytes_per_second) if self.bytes_per_second else None
+        )
 
     def _s3(self):
         """A client per thread: boto3 sessions are not thread-safe."""
         if not hasattr(self._local, "s3"):
-            self._local.s3 = cdse_s3()
+            agent = str(self.client.headers.get("User-Agent", ""))
+            self._local.s3 = cdse_s3(agent or None)
         return self._local.s3
 
     def tiles(self, day: str) -> list[MosaicTile]:
@@ -257,7 +295,7 @@ class EarthSentinel2Downloader(Downloader):
             for item in page["features"]:
                 keys = tuple(
                     item["assets"][band]["href"].removeprefix(f"s3://{BUCKET}/")
-                    for band in BANDS
+                    for band in self.bands
                 )
                 # "Sentinel-2_mosaic_2026_Q3_22MHD_0_0" → "22MHD_0_0"
                 out.append(MosaicTile(item["id"].split("_", 4)[4], keys))
@@ -270,7 +308,8 @@ class EarthSentinel2Downloader(Downloader):
         s3 = self._s3()
         bands, tags = [], {}
         for key in tile.keys:
-            pixels, tags = read_overview(s3, key, OVERVIEW)
+            fh = RangeFile(s3, key, self.header_bytes, self._throttle)
+            pixels, tags = read_overview(fh, OVERVIEW)
             bands.append(pixels)
         write_tile(path, bands, tags)
         return path.stat().st_size
@@ -296,7 +335,7 @@ class EarthSentinel2Downloader(Downloader):
             ]
             logger.info("%s: %d tiles, %d to fetch", quarter, len(tiles), len(todo))
             written = 0
-            with ThreadPoolExecutor(WORKERS) as pool:
+            with ThreadPoolExecutor(self.workers) as pool:
                 results = pool.map(
                     self._fetch, todo, [quarter_dir / f"{t.name}.tif" for t in todo]
                 )
@@ -317,3 +356,17 @@ class EarthSentinel2Downloader(Downloader):
             complete=limit is None,
             quarters=counts,
         )
+
+
+class EarthSentinel2ObservationsDownloader(EarthSentinel2Downloader):
+    """Fetch the 40 m observation counts of the same tiles: about 0.6 MB a
+    tile and quarter, 80 GB in all."""
+
+    name = PROVIDERS.EARTH_SENTINEL2_OBSERVATIONS
+    folder = "sentinel2-observations"
+    bands = ("observations",)
+    # A day of polite reading rather than an hour of a busy one.
+    workers = 2
+    # tifffile's first read: the IFDs end within it, under 20 kB in.
+    header_bytes = 1 << 17
+    bytes_per_second = 3_000_000

@@ -1106,6 +1106,7 @@ def test_a_bare_angle_bracket_in_a_description_is_text():
 def test_bulk_providers_run_only_when_named():
     assert {
         "earth_sentinel2",
+        "earth_sentinel2_observations",
         "earth_etopo",
         "earth_glo90",
         "earth_lima",
