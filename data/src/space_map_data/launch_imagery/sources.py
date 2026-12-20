@@ -21,6 +21,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -42,7 +43,8 @@ from space_map_data.download.providers.images.earth_sentinel2 import (
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
 from .grid import Box
-from .sites import BLOCK_LEVEL, ImagerySite, Photo
+from .ground import find_sea, is_water
+from .sites import BLOCK_LEVEL, ImagerySite, Photo, PhotoBlocks, Plan
 
 log = logging.getLogger(__name__)
 
@@ -105,7 +107,49 @@ def _write(path: Path, bands: np.ndarray, box: Box) -> None:
 @dataclass(frozen=True)
 class Sources:
     site: ImagerySite
-    wide: Box
+
+    @cached_property
+    def plan(self) -> Plan:
+        return Plan(self.site)
+
+    @property
+    def wide(self) -> Box:
+        return self.plan.wide
+
+    @cached_property
+    def sea(self) -> np.ndarray:
+        winter = next(quarter for quarter in QUARTERS if quarter.endswith("Q1"))
+        wet = is_water(self.sentinel(winter), self.sentinel(winter, INFRARED))
+        return find_sea(wet, self.wide)
+
+    @cached_property
+    def blocks(self) -> PhotoBlocks:
+        """The blocks of the photo. The sea that bounds them is read from
+        Sentinel-2."""
+        may, _ = self.plan.footprint(self.sea)
+        return self.plan.blocks(may)
+
+    @property
+    def complete(self) -> bool:
+        return not self._missing_sentinel() and not (
+            self.site.photo and self._missing_blocks()
+        )
+
+    def download(self, client: httpx.Client, *, force: bool) -> None:
+        """Fetch what is missing, or everything."""
+        self._download_sentinel(
+            client, self._mosaics if force else self._missing_sentinel()
+        )
+        if self.site.photo:
+            self._download_photo(
+                client, self.blocks.all if force else self._missing_blocks()
+            )
+
+    @property
+    def _mosaics(self) -> list[tuple[str, tuple[str, ...]]]:
+        return [
+            (quarter, bands) for quarter in QUARTERS for bands in (COLOUR, INFRARED)
+        ]
 
     @property
     def _folder(self) -> Path:
@@ -135,11 +179,7 @@ class Sources:
 
     def signature(self) -> list:
         """What tells the files of the site from any other download of them."""
-        files = [
-            self._sentinel_path(quarter, bands)
-            for quarter in QUARTERS
-            for bands in (COLOUR, INFRARED)
-        ]
+        files = [self._sentinel_path(*mosaic) for mosaic in self._mosaics]
         if self.site.photo:
             for kind in ("colour", "infrared"):
                 files += sorted(self._block_path(kind, 0, 0).parent.glob("*.tif"))
@@ -150,10 +190,20 @@ class Sources:
             for stat in (path.stat(),)
         ]
 
-    def missing(self, blocks: list[tuple[int, int]]) -> list[tuple[int, int]]:
-        """The blocks of the photo that are not downloaded."""
-        # The infrared is written last.
-        return [b for b in blocks if not self._block_path("infrared", *b).exists()]
+    def _missing_sentinel(self) -> list[tuple[str, tuple[str, ...]]]:
+        return [
+            mosaic
+            for mosaic in self._mosaics
+            if not self._sentinel_path(*mosaic).exists()
+        ]
+
+    def _missing_blocks(self) -> list[tuple[int, int]]:
+        # The infrared of a block is written last.
+        return [
+            block
+            for block in self.blocks.all
+            if not self._block_path("infrared", *block).exists()
+        ]
 
     def block(self, column: int, row: int) -> np.ndarray:
         """One block of the photo, its bands last."""
@@ -199,15 +249,10 @@ class Sources:
                 out[part.within(box)] = values.transpose(1, 2, 0)
         return out
 
-    def download_sentinel(self, client: httpx.Client) -> None:
-        """The four quarters of the site."""
+    def _download_sentinel(
+        self, client: httpx.Client, todo: list[tuple[str, tuple[str, ...]]]
+    ) -> None:
         box = self.wide
-        todo = [
-            (quarter, bands, path)
-            for quarter in QUARTERS
-            for bands in (COLOUR, INFRARED)
-            if not (path := self._sentinel_path(quarter, bands)).exists()
-        ]
         if not todo:
             return
         key, secret = (
@@ -223,7 +268,8 @@ class Sources:
             endpoint_url=S3_ENDPOINT.removeprefix("https://"),
         )
         agent = client.headers["User-Agent"]
-        for quarter, bands, path in todo:
+        for quarter, bands in todo:
+            path = self._sentinel_path(quarter, bands)
             response = client.post(
                 STAC_SEARCH,
                 json={
@@ -265,12 +311,15 @@ class Sources:
                 100 * float((out[..., 0] == NODATA).mean()),
             )
 
-    def download_photo(
-        self, client: httpx.Client, blocks: list[tuple[int, int]]
+    def _download_photo(
+        self, client: httpx.Client, todo: list[tuple[int, int]]
     ) -> None:
-        """The photo under ``blocks``, colours and near infrared."""
-        todo = self.missing(blocks)
-        log.info("%s: %d of %d blocks to fetch", self.site.slug, len(todo), len(blocks))
+        log.info(
+            "%s: %d of %d blocks to fetch",
+            self.site.slug,
+            len(todo),
+            len(self.blocks.all),
+        )
         if not todo:
             return
         for kind in ("colour", "infrared"):

@@ -19,6 +19,7 @@ from space_map_data.ingest.common import (
 from space_map_data.ingest.providers.models import ModelProcessor
 from space_map_data.ingest.providers.rings import RingProcessor
 from space_map_data.ingest.providers.textures import TextureProcessor
+from space_map_data.launch_imagery import build as launch_imagery
 from space_map_data.models.ingest_stamp import write_ingest_stamp
 from space_map_data.skycultures import build as skycultures
 from space_map_data.utils.db import get_session, session_scope
@@ -186,6 +187,7 @@ def ingest_db(selected: list[str], full_rebuild: bool, force: bool) -> None:
             TextureProcessor().process_all(force=force)
         if "tiles" in selected:
             TextureProcessor().process_tiles(force=force)
+            launch_imagery.refresh()
         if "rings" in selected:
             RingProcessor().process_all(force=force)
         if "models" in selected:

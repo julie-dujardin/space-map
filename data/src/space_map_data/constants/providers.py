@@ -40,6 +40,7 @@ class PROVIDERS(StrEnum):
     EARTH_MOA = "earth_moa"
     EARTH_MODIS = "earth_modis"
     EARTH_SEA_ICE = "earth_sea_ice"
+    LAUNCH_IMAGERY = "launch_imagery"
     IAU_NOMENCLATURE = "iau_nomenclature"
     GVP = "gvp"
     INGENUITY = "ingenuity"

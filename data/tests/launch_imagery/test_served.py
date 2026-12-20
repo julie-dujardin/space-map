@@ -7,7 +7,7 @@ import pytest
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 from space_map_data.launch_imagery.grid import TILE, Box
 from space_map_data.launch_imagery.served import Served, _tile, frame, save_tile
-from space_map_data.launch_imagery.sites import ImagerySite
+from space_map_data.launch_imagery.sites import ImagerySite, Plan
 
 
 def _flat(value: int, alpha: int = 0) -> np.ndarray:
@@ -36,6 +36,7 @@ def _built(folder: Path, slug: str, column: int, value: int, pyramid="map") -> P
     patch = {
         "id": f"{slug}-10m",
         "max_level": 11,
+        "version": str(value),
         "x": [2 * column, 2 * column + 1],
         "y": [0, 1],
     }
@@ -81,6 +82,21 @@ class TestInstall:
         assert not (root / "10/0/0.webp").exists()
         assert (root / "10/1/0.webp").exists()
         assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 40) < 4
+
+    def test_a_stop_once_it_is_listed_is_finished(self, served, tmp_path, monkeypatch):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        _built(tmp_path / "a", "a", 1, 90)
+        with monkeypatch.context() as patched:
+            patched.setattr("space_map_data.launch_imagery.served._draw", _stop)
+            with pytest.raises(KeyboardInterrupt):
+                _install(served, tmp_path / "a", "a")
+        served.keep([ImagerySite("a", "A", ())])
+        for quarter in QUARTERS:
+            root = frame(served.root, quarter)
+            assert not (root / "10/0/0.webp").exists()
+            shown = _tile(root / "9/0/0.webp")
+            assert abs(int(shown[100, 100, 0]) - 40) < 4
+            assert abs(int(shown[100, 900, 0]) - 90) < 4
 
     def test_goes_on_after_it_was_stopped(self, served, tmp_path, monkeypatch):
         _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
@@ -141,6 +157,32 @@ class TestInstall:
         assert not shown.exists()
         assert len(json.loads(served.descriptor.read_text())["patches"]) == 1
 
+    def test_a_site_whose_tiles_were_half_copied_goes(
+        self, served, tmp_path, monkeypatch
+    ):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        _built(tmp_path / "a", "a", 0, 90)
+        with monkeypatch.context() as patched:
+            patched.setattr("space_map_data.launch_imagery.served._copy", _stop)
+            with pytest.raises(KeyboardInterrupt):
+                _install(served, tmp_path / "a", "a")
+        site = ImagerySite("a", "A", ())
+        served.keep([site])
+        assert served.version(site) is None
+        root = frame(served.root, QUARTERS[0])
+        assert not (root / "10/0/0.webp").exists()
+        assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 40) < 4
+
+    def test_a_site_that_is_not_listed_goes(self, served, tmp_path):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        _install(served, _built(tmp_path / "b", "b", 1, 120), "b")
+        served.keep([ImagerySite("b", "B", ())])
+        root = frame(served.root, QUARTERS[0])
+        assert not (root / "10/0/0.webp").exists()
+        shown = _tile(root / "9/0/0.webp")
+        assert abs(int(shown[100, 100, 0]) - 40) < 4
+        assert abs(int(shown[100, 900, 0]) - 120) < 4
+
     def test_refuses_a_site_on_the_tiles_of_another(self, served, tmp_path):
         _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
         with pytest.raises(ValueError, match="neighbour"):
@@ -153,3 +195,24 @@ class TestInstall:
         with pytest.raises(ValueError, match="build it again"):
             _install(served, built, "a")
         assert "patches" not in json.loads(served.descriptor.read_text())
+
+
+class TestSites:
+    def test_a_site_has_land_near_a_pad(self, served, monkeypatch):
+        near, far = (
+            ImagerySite(name, name, (place,))
+            for name, place in (("near", (-179.5, 57.0)), ("far", (-170.0, 0.0)))
+        )
+        monkeypatch.setattr(
+            "space_map_data.launch_imagery.served.launch_sites", lambda: [near, far]
+        )
+        for site, pick in ((near, np.argmin), (far, np.argmax)):
+            box = Plan(site).wide.at(9)
+            away = Plan(site).near(box)
+            row, column = np.unravel_index(pick(away), away.shape)
+            x, left = divmod(box.x0 + int(column), TILE)
+            y, top = divmod(box.y0 + int(row), TILE)
+            tile = _flat(40, 255)
+            tile[max(top - 30, 0) : top + 30, max(left - 30, 0) : left + 30, 3] = 0
+            save_tile(frame(served.root, QUARTERS[0]), 9, x, y, tile)
+        assert served.sites() == [near]

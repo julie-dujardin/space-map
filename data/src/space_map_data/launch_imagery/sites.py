@@ -1,8 +1,11 @@
 """The launch sites with imagery of their own, and the ground each one shows."""
 
 import csv
+import logging
 import math
-from collections.abc import Mapping
+import re
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -10,10 +13,15 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
-from space_map_data.constants.earth_sats.launch_sites import LAUNCH_SITES
+from space_map_data.constants.earth_sats.launch_sites import (
+    LAUNCH_SITES,
+    LaunchSiteSpec,
+)
 from space_map_data.utils.paths import SOURCES_POSITION_DIR
 
 from .grid import DEGREE_M, TILE, Box, shrunk
+
+log = logging.getLogger(__name__)
 
 # Levels of the two patches of a site, and the last levels of the map that
 # show them.
@@ -33,8 +41,8 @@ _NEAR_KM, _MUST_KM, _SEA_KM = 3.0, 1.5, 1.0
 # The globe shows its caps past this latitude, where patches of the map are not.
 _MAX_LAT = 58.0
 # Tiles of the first level of the 10 m patch. Every step holds a season of a
-# site in memory: the Cape has 100.
-_MAX_TILES = 200
+# site in memory: Wallops has 42, and needs 12 GB.
+_MAX_TILES = 64
 # Pads that GCAT places worse than this are left out.
 _PAD_ERROR_DEG = 0.01
 
@@ -61,11 +69,9 @@ class Photo:
 class ImagerySite:
     slug: str
     name: str
-    # Slugs of the launch ranges whose pads it shows.
-    ranges: tuple[str, ...]
+    # Its pads, and what else it shows: longitude, latitude.
+    places: tuple[tuple[float, float], ...]
     photo: Photo | None = None
-    # Places to show beside the pads: longitude, latitude.
-    also: tuple[tuple[float, float], ...] = ()
 
     @property
     def wide_id(self) -> str:
@@ -87,52 +93,128 @@ def _naip(year: int, level: int, metres: float, seasons: tuple[str, ...]) -> Pho
     )
 
 
-SITES: dict[str, ImagerySite] = {
-    site.slug: site
-    for site in (
-        ImagerySite(
-            "cape-canaveral",
-            "Cape Canaveral",
-            ("cape-canaveral",),
-            _naip(2025, 16, 0.3, ("Q2", "Q3")),
-            # The Vehicle Assembly Building: rockets roll out from it.
-            also=((-80.6509, 28.5861),),
-        ),
-        ImagerySite(
-            "wallops",
-            "Wallops Island",
-            ("wallops",),
-            _naip(2025, 16, 0.3, ("Q2",)),
-        ),
-        ImagerySite(
-            "starbase",
-            "Starbase",
-            ("starbase",),
-            _naip(2024, 15, 0.6, ("Q4",)),
-        ),
-    )
+@dataclass(frozen=True)
+class _Pictured:
+    """What the launch range alone does not say of a site with a photo."""
+
+    name: str
+    photo: Photo
+    also: tuple[tuple[float, float], ...] = ()
+
+
+_PICTURED = {
+    "cape-canaveral": _Pictured(
+        "Cape Canaveral",
+        _naip(2025, 16, 0.3, ("Q2", "Q3")),
+        # The Vehicle Assembly Building: rockets roll out from it.
+        also=((-80.6509, 28.5861),),
+    ),
+    "wallops": _Pictured("Wallops Island", _naip(2025, 16, 0.3, ("Q2",))),
+    "starbase": _Pictured("Starbase", _naip(2024, 15, 0.6, ("Q4",))),
 }
 
 
-def _pads(ranges: tuple[str, ...]) -> list[tuple[float, float]]:
-    places = {
-        place
-        for site in LAUNCH_SITES
-        if site.slug in ranges
-        for place in site.gcat_sites
+@dataclass(frozen=True)
+class _Pad:
+    range: LaunchSiteSpec
+    code: str
+    place: tuple[float, float]
+
+
+def _pads() -> list[_Pad]:
+    ranges = {
+        place: site for site in LAUNCH_SITES if site.on_map for place in site.gcat_sites
     }
-    found = set()
+    found, vague = [], Counter()
     with (SOURCES_POSITION_DIR / "gcat" / "lp.tsv").open(encoding="utf-8") as file:
         for row in csv.reader(file, delimiter="\t"):
-            if row[0] not in places:
+            if row[0] not in ranges:
                 continue
+            spec = ranges[row[0]]
             try:
                 lon, lat, error = (float(row[column]) for column in (10, 11, 12))
             except ValueError:
+                vague[spec.slug] += 1
                 continue
             if error <= _PAD_ERROR_DEG:
-                found.add((lon, lat))
-    return sorted(found)
+                found.append(_Pad(spec, row[1], (lon, lat)))
+            else:
+                vague[spec.slug] += 1
+    log.info("pads without a good position: %s", dict(vague))
+    return found
+
+
+def launch_sites() -> list[ImagerySite]:
+    """Every launch range with a pad that GCAT places well. Pads whose ground
+    is on the same tiles are one site, and a range can have several."""
+    groups: list[tuple[Box, list[int]]] = []
+    pads = _pads()
+    for number, pad in enumerate(pads):
+        members, box = [number], _ground([pad.place])
+        # The box of two groups can reach a third.
+        while near := [group for group in groups if not _apart(box, group[0])]:
+            groups = [group for group in groups if group not in near]
+            members += [member for _, group in near for member in group]
+            box = _ground([pads[member].place for member in members])
+        groups.append((box, sorted(members)))
+    sites: list[ImagerySite] = []
+    slugs: set[str] = set()
+    # In the order of GCAT, so that a new pad does not move a name.
+    for box, members in sorted(groups, key=lambda group: group[1][0]):
+        spec, code = pads[members[0]].range, pads[members[0]].code
+        slug, name = spec.slug, re.split(r", | \(", spec.name)[0]
+        if slug in slugs:
+            slug = f"{slug}-{re.sub(r'[^a-z0-9]+', '-', code.lower())}"
+            name = f"{name} ({code})"
+        slugs.add(slug)
+        if why := _refused(box):
+            log.warning("%s is left out: %s", slug, why)
+            continue
+        own = _PICTURED.get(slug)
+        places = {pads[member].place for member in members}
+        sites.append(
+            ImagerySite(
+                slug,
+                own.name if own else name,
+                tuple(sorted(places | set(own.also if own else ()))),
+                own.photo if own else None,
+            )
+        )
+    return sites
+
+
+def _refused(box: Box) -> str | None:
+    """Why the ground of a site cannot be a patch."""
+    west, south, east, north = box.bounds
+    if max(-south, north) > _MAX_LAT or west < -180 or east > 180:
+        return "not whole on the map"
+    x0, y0, x1, y1 = box.tiles()
+    if (count := (x1 - x0 + 1) * (y1 - y0 + 1)) > _MAX_TILES:
+        return f"{count} tiles are too many"
+    return None
+
+
+def _ground(places: Iterable[tuple[float, float]]) -> Box:
+    """The whole tiles of the first level around ``places``."""
+    coarse = WIDE_LEVELS[0]
+    degrees = Box(coarse, 0, 0, 1, 1).degrees * TILE
+    north_south = _WIDE_KM * 1000 / DEGREE_M
+    columns, rows = [], []
+    for lon, lat in places:
+        east_west = north_south / math.cos(math.radians(lat))
+        columns += [lon + 180 - east_west, lon + 180 + east_west]
+        rows += [90 - lat - north_south, 90 - lat + north_south]
+    return Box.of_tiles(
+        coarse,
+        int(min(columns) / degrees),
+        int(min(rows) / degrees),
+        int(max(columns) / degrees),
+        int(max(rows) / degrees),
+    )
+
+
+def _apart(a: Box, b: Box) -> bool:
+    return a.x1 <= b.x0 or b.x1 <= a.x0 or a.y1 <= b.y0 or b.y1 <= a.y0
 
 
 def _past(mask: np.ndarray, km: float, pixel_km: float) -> np.ndarray:
@@ -147,35 +229,21 @@ class Plan:
     site: ImagerySite
 
     @cached_property
-    def places(self) -> list[tuple[float, float]]:
-        return sorted({*_pads(self.site.ranges), *self.site.also})
-
-    @cached_property
     def wide(self) -> Box:
         """The ground of the Sentinel-2 patch, at its finest level: whole
         tiles of its first."""
-        coarse, fine = WIDE_LEVELS
-        degrees = Box(coarse, 0, 0, 1, 1).degrees * TILE
-        north_south = _WIDE_KM * 1000 / DEGREE_M
-        columns, rows = [], []
-        for lon, lat in self.places:
-            east_west = north_south / math.cos(math.radians(lat))
-            columns += [lon + 180 - east_west, lon + 180 + east_west]
-            rows += [90 - lat - north_south, 90 - lat + north_south]
-        box = Box.of_tiles(
-            coarse,
-            int(min(columns) / degrees),
-            int(min(rows) / degrees),
-            int(max(columns) / degrees),
-            int(max(rows) / degrees),
-        )
-        west, south, east, north = box.bounds
-        if max(-south, north) > _MAX_LAT or west < -180 or east > 180:
-            raise ValueError(f"{self.site.slug} is not whole on the map: {box.bounds}")
-        x0, y0, x1, y1 = box.tiles()
-        if (count := (x1 - x0 + 1) * (y1 - y0 + 1)) > _MAX_TILES:
-            raise ValueError(f"{self.site.slug} is too wide for one site: {count}")
-        return box.at(fine)
+        return _ground(self.site.places).at(WIDE_LEVELS[1])
+
+    def near(self, box: Box) -> np.ndarray:
+        """How far each pixel of ``box`` is from the nearest place, in km."""
+        west, _, _, north = box.bounds
+        lon = west + (np.arange(box.shape[1]) + 0.5) * box.degrees
+        lat = north - (np.arange(box.shape[0]) + 0.5) * box.degrees
+        near = np.full(box.shape, np.inf, np.float32)
+        for x, y in self.site.places:
+            away = np.hypot((lon - x)[None] * box.shrink, (lat - y)[:, None])
+            np.minimum(near, away * DEGREE_M / 1000, out=near)
+        return near
 
     def footprint(self, sea: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Ground that the photo may show, and that it must, on ``wide`` at
@@ -183,13 +251,7 @@ class Plan:
         the ground between them, and no far sea."""
         box = self.wide.at(9)
         pixel_km = box.metres / 1000
-        west, _, _, north = box.bounds
-        lon = west + (np.arange(box.shape[1]) + 0.5) * box.degrees
-        lat = north - (np.arange(box.shape[0]) + 0.5) * box.degrees
-        near = np.full(box.shape, np.inf, np.float32)
-        for x, y in self.places:
-            away = np.hypot((lon - x)[None] * box.shrink, (lat - y)[:, None])
-            np.minimum(near, away * DEGREE_M / 1000, out=near)
+        near = self.near(box)
 
         def joined(km: float) -> np.ndarray:
             around = near < km

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from functools import cached_property, partial
+from functools import partial
 from pathlib import Path
 
 import cv2
@@ -38,8 +38,6 @@ from .sites import (
     WIDE_LEVELS,
     WORK_LEVEL,
     ImagerySite,
-    PhotoBlocks,
-    Plan,
     coarser,
 )
 from .sources import INFRARED, Sources, moved
@@ -49,6 +47,8 @@ log = logging.getLogger(__name__)
 BUILD_DIR = CACHE_DIR / "launch-sites"
 # Bumped when a change to the build changes the bytes of the tiles.
 _RECIPE = 1
+# Processes that cut tiles, of 1.6 GB each.
+_WORKERS = 3
 # Light added to both sides of a ratio, so that black is not noise.
 _FLOOR = 0.01
 _SENTINEL_M = 10
@@ -79,36 +79,50 @@ class _Store:
         return self.get(name)
 
 
+def refresh() -> None:
+    """Build and serve each launch site that the map lacks or shows out of
+    date, and take out those that are gone from the list."""
+    served = Served()
+    if not served.descriptor.exists():
+        return
+    try:
+        sites = served.sites()
+    except FileNotFoundError as error:
+        log.warning("no launch sites without GCAT's pads: %s", error)
+        return
+    served.keep(sites)
+    for site in sites:
+        try:
+            builder = SiteBuilder(site, served)
+            if served.version(site) != builder.version:
+                if not builder.sources.complete:
+                    log.warning("%s: not downloaded, so not built", site.slug)
+                    continue
+                builder.build(_WORKERS)
+                served.install(builder.out, site)
+            # What stopped runs left.
+            shutil.rmtree(builder.out.parent, ignore_errors=True)
+        except Exception:
+            # The other sites, and the rest of the ingest, do not need it.
+            log.exception("%s: not built", site.slug)
+
+
 class SiteBuilder:
     def __init__(self, site: ImagerySite, served: Served) -> None:
         self.site = site
         self.served = served
-        self.plan = Plan(site)
-        self.wide = self.plan.wide
-        self.sources = Sources(site, self.wide)
+        self.sources = Sources(site)
+        self.wide = self.sources.wide
         self.version = signature_version(
             {
                 "recipe": _RECIPE,
                 "pyramid": served.info["version"],
                 "site": asdict(site),
-                "places": self.plan.places,
                 "files": self.sources.signature(),
             }
         )
         self.out = BUILD_DIR / site.slug / self.version
         self.store = _Store(BUILD_DIR / site.slug / f"{self.version}.work")
-
-    @cached_property
-    def sea(self) -> np.ndarray:
-        first = QUARTERS[0]
-        infrared = self.sources.sentinel(first, INFRARED)
-        wet = ground.is_water(self.sources.sentinel(first), infrared)
-        return ground.find_sea(wet, self.wide)
-
-    @cached_property
-    def blocks(self) -> PhotoBlocks:
-        may, _ = self.plan.footprint(self.sea)
-        return self.plan.blocks(may)
 
     def build(self, workers: int) -> None:
         """Build what is missing of the folder to install, ``out``."""
@@ -116,10 +130,6 @@ class SiteBuilder:
         if done.exists():
             log.info("%s %s is already built", self.site.slug, self.version)
             return
-        if self.site.photo and (gaps := self.sources.missing(self.blocks.all)):
-            raise FileNotFoundError(
-                f"{self.site.slug}: {len(gaps)} blocks of the photo to download first"
-            )
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
             self._ground(quarter)
@@ -147,7 +157,7 @@ class SiteBuilder:
             served = self.served.read(quarter, self.wide.at(9))
             seasons = {name: self.sources.sentinel(name) for name in QUARTERS}
             log.info("%s %s: ground", self.site.slug, quarter)
-            return ground.ground(seasons, quarter, self.sea, served, self.wide)
+            return ground.ground(seasons, quarter, self.sources.sea, served, self.wide)
 
         return self.store.made(f"ground-{quarter}", make)
 
@@ -179,10 +189,10 @@ class SiteBuilder:
         """The photo at the work level, moved onto Sentinel-2."""
         if self.store.path("photo").exists():
             return
-        box = self.blocks.box
+        box = self.sources.blocks.box
         colours = np.zeros((*box.shape, 3), np.float32)
         seen = np.zeros(box.shape, np.uint8)
-        for column, row in self.blocks.all:
+        for column, row in self.sources.blocks.all:
             values = self.sources.block(column, row)
             block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(box.level)
             part = block.within(box)
@@ -218,7 +228,7 @@ class SiteBuilder:
         """The photo in the colours of ``quarter``, and joined to its ground."""
         if self.store.path(f"depth-{quarter}").exists():
             return
-        box = self.blocks.box
+        box = self.sources.blocks.box
         base = enlarged(self._ground(quarter), self.wide, box)
         seen = np.asarray(self.store.get("seen"))
         loose = enlarged(self._loose(), self.wide, box).clip(0, 1)
@@ -229,7 +239,7 @@ class SiteBuilder:
         coarse = self.wide.at(9)
         may, must = (
             enlarged(mask.astype(np.float32), coarse, box) > 0.5
-            for mask in self.plan.footprint(self.sea)
+            for mask in self.sources.plan.footprint(self.sources.sea)
         )
         wet = ground.is_water(
             self.sources.sentinel(quarter), self.sources.sentinel(quarter, INFRARED)
@@ -247,7 +257,7 @@ class SiteBuilder:
                 {q: self.sources.sentinel(q) for q in QUARTERS},
                 {q: self.sources.sentinel(q, INFRARED) for q in QUARTERS},
                 self._year(),
-                self.sea,
+                self.sources.sea,
                 {q: self.served.read(q, self.wide.at(9))[..., 3] for q in QUARTERS},
                 self.wide,
             )
@@ -258,11 +268,11 @@ class SiteBuilder:
         log.info("%s: water masks", self.site.slug)
 
     def _infrared_levels(self) -> np.ndarray:
-        box = self.blocks.box.at(self.wide.level)
+        box = self.sources.blocks.box.at(self.wide.level)
         infrared = np.zeros(box.shape, np.float32)
         seen = np.zeros(box.shape, bool)
         east, south = self.store.get("shift")
-        for column, row in self.blocks.all:
+        for column, row in self.sources.blocks.all:
             tile = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
             part = tile.at(box.level)
             values, has = _infrared(
@@ -279,7 +289,7 @@ class SiteBuilder:
         return water.infrared_levels(infrared, seen, mask / 255, box).astype(np.float16)
 
     def _cut_photo(self, quarter: str, workers: int) -> Counter[tuple[int, str]]:
-        box = self.blocks.box
+        box = self.sources.blocks.box
         wide = self.store.get(f"water-{quarter}")
         # Each block writes its part, and the levels above read it whole.
         mask = np.lib.format.open_memmap(
@@ -301,7 +311,7 @@ class SiteBuilder:
         with ProcessPoolExecutor(
             workers, mp_context=multiprocessing.get_context("spawn")
         ) as pool:
-            for part in pool.map(cut, self.blocks.all):
+            for part in pool.map(cut, self.sources.blocks.all):
                 counts += part
         # The levels that are coarser than a block.
         picture = np.dstack(
@@ -310,7 +320,7 @@ class SiteBuilder:
                 np.asarray(mask, np.float32),
             ]
         )
-        spans = self.blocks.spans
+        spans = self.sources.blocks.spans
         for level in range(WORK_LEVEL, PHOTO_LEVEL - 1, -1):
             spans = coarser(spans)
             own = box.at(level)
@@ -330,7 +340,7 @@ class SiteBuilder:
             ]
         )
         if self.site.photo:
-            part = self.blocks.box.at(self.wide.level)
+            part = self.sources.blocks.box.at(self.wide.level)
             picture[part.within(self.wide)] = self.store.get(f"under-{quarter}")
         counts: Counter[tuple[int, str]] = Counter()
         first, last = WIDE_LEVELS
@@ -384,7 +394,7 @@ class SiteBuilder:
         ]
         picture = self.site.photo
         if picture:
-            spans = self.blocks.spans
+            spans = self.sources.blocks.spans
             columns = [column for span in spans.values() for column in span]
             box = Box.of_tiles(
                 BLOCK_LEVEL, min(columns), min(spans), max(columns), max(spans)

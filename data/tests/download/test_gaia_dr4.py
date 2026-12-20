@@ -1113,6 +1113,7 @@ def test_bulk_providers_run_only_when_named():
         "earth_moa",
         "earth_modis",
         "earth_sea_ice",
+        "launch_imagery",
         "gaia_source",
         "gaia_dr3_neighbourhood",
         "gaia_ap_xp",

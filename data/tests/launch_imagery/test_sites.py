@@ -4,31 +4,68 @@ import pytest
 from space_map_data.launch_imagery import sites
 from space_map_data.launch_imagery.grid import Box, enlarged
 
-LP = "\n".join(
-    "\t".join(row)
-    for row in (
-        ["#Site", "Code", *"-" * 8, "Longitude", "Latitude", "Error"],
-        ["CC", "LC1", *"-" * 8, "  -80.5400 ", " 28.4700 ", "0.0002 "],
-        ["KSC", "LC39A", *"-" * 8, " -80.6000 ", " 28.6000 ", "0.0001 "],
-        ["CC", "LC43", *"-" * 8, " -80.5000 ", " 28.5000 ", "0.5000 "],
-        ["CC", "-", *"-" * 8, "-", "-", "-"],
-        ["V", "SLC4", *"-" * 8, "-120.6000", " 34.6000 ", "0.0001 "],
-    )
-)
+LP = """\
+#Site Code Longitude Latitude Error
+CC LC1 -80.54 28.47 0.0002
+KSC LC39A -80.60 28.60 0.0001
+CC LC43 -80.50 28.50 0.5
+CC none - - -
+V SLC4 -120.60 34.60 0.0001
+AND U3 16.02 69.29 0.0001
+HMG Agate -3.05 30.77 0.0001
+HMG Bechar -2.30 31.72 0.01
+HMG Bacchus -3.06 30.84 0.0001
+"""
 
 
 @pytest.fixture
-def plan(tmp_path, monkeypatch) -> sites.Plan:
+def found(tmp_path, monkeypatch) -> dict[str, sites.ImagerySite]:
+    rows = []
+    # A chain of pads in reach of one another, 3 degrees long.
+    chain = "\n".join(
+        f"YJ LP{i} {110 + i * 0.4:.1f} {21 + i * 0.1:.1f} 0.01" for i in range(8)
+    )
+    for line in (LP + chain).splitlines():
+        site, code, *place = line.split()
+        rows.append("\t".join([site, code, *"-" * 8, *(f" {v} " for v in place)]))
     (tmp_path / "gcat").mkdir()
-    (tmp_path / "gcat" / "lp.tsv").write_text(LP)
+    (tmp_path / "gcat" / "lp.tsv").write_text("\n".join(rows))
     monkeypatch.setattr(sites, "SOURCES_POSITION_DIR", tmp_path)
-    return sites.Plan(sites.ImagerySite("cape", "Cape", ("cape-canaveral",)))
+    return {site.slug: site for site in sites.launch_sites()}
+
+
+@pytest.fixture
+def plan() -> sites.Plan:
+    return sites.Plan(
+        sites.ImagerySite("cape", "Cape", ((-80.6, 28.6), (-80.54, 28.47)))
+    )
+
+
+class TestLaunchSites:
+    def test_pads_that_share_tiles_are_one_site(self, found):
+        # The pad that GCAT places badly is left out, the assembly building is in.
+        assert found["cape-canaveral"].places == (
+            (-80.6509, 28.5861),
+            (-80.6, 28.6),
+            (-80.54, 28.47),
+        )
+        assert found["cape-canaveral"].photo
+
+    def test_a_range_spread_out_is_several_sites(self, found):
+        assert len(found["hammaguir"].places) == 2
+        assert found["hammaguir-bechar"].places == ((-2.3, 31.72),)
+        assert found["hammaguir-bechar"].name.endswith("(Bechar)")
+
+    def test_a_site_under_a_cap_or_too_wide_is_left_out(self, found):
+        assert set(found) == {
+            "cape-canaveral",
+            "hammaguir",
+            "hammaguir-bechar",
+            "vandenberg",
+        }
 
 
 class TestPlan:
-    def test_shows_the_pads_of_its_ranges_that_are_well_placed(self, plan):
-        assert plan.places == [(-80.6, 28.6), (-80.54, 28.47)]
-
     def test_the_wide_box_is_whole_tiles_past_every_pad(self, plan):
         west, south, east, north = plan.wide.bounds
         assert west < -80.855 and east > -80.28
@@ -60,18 +97,6 @@ def test_a_window_past_the_edge_repeats_the_last_pixel():
     assert out.shape == (40, 100)
     assert np.allclose(out[:, -10:], 63, atol=0.5)
     assert np.allclose(np.diff(out[0, 10:40]), 0.25, atol=0.02)
-
-
-@pytest.mark.parametrize("place", [(16.0, 69.1), (-180.0, 0.0)])
-def test_refuses_a_site_that_is_not_whole_on_the_map(plan, place):
-    with pytest.raises(ValueError, match="whole on the map"):
-        _ = sites.Plan(sites.ImagerySite("far", "Far", (), also=(place,))).wide
-
-
-def test_refuses_pads_too_far_apart_for_one_site(plan):
-    also = ((0.0, 10.0), (15.0, 10.0))
-    with pytest.raises(ValueError, match="too wide"):
-        _ = sites.Plan(sites.ImagerySite("wide", "Wide", (), also=also)).wide
 
 
 def test_a_level_up_spans_the_gap_between_rows():

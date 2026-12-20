@@ -91,6 +91,9 @@ from space_map_data.download.providers.images.earth_sentinel2 import (
 from space_map_data.download.providers.images.earth_water import (
     EarthWaterDownloader,
 )
+from space_map_data.download.providers.images.launch_imagery import (
+    LaunchImageryDownloader,
+)
 from space_map_data.download.providers.images.texture_files import (
     TextureFilesDownloader,
 )
@@ -255,6 +258,8 @@ PROVIDERS_CLASSES = [
     EarthMoaDownloader,
     EarthModisDownloader,
     EarthSeaIceDownloader,
+    # After GCAT, which places the pads.
+    LaunchImageryDownloader,
     IAUNomenclatureDownloader,
     TextureSourcesDownloader,
     TextureFilesDownloader,
@@ -349,6 +354,7 @@ EXPLICIT_ONLY: frozenset[str] = frozenset(
         EarthMoaDownloader,
         EarthModisDownloader,
         EarthSeaIceDownloader,
+        LaunchImageryDownloader,
         GaiaSourceDownloader,
         GaiaDr3NeighbourhoodDownloader,
         GaiaApXpDownloader,
