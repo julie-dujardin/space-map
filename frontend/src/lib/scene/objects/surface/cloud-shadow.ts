@@ -9,8 +9,7 @@ import { hookChain } from './tile-overlay';
 /**
  * The shadow that a body's clouds cast on its ground. Each fragment of the
  * ground finds where its ray to the Sun meets the cloud sphere, and loses the
- * part of the direct light that the picture of the cloud reflects there. A thin
- * cloud is drawn darker than its opacity, so its shadow is as faint as it is.
+ * part of the direct light that the picture of the cloud reflects there.
  *
  * The light of the sky stays, so the ground under a thick cloud is not black.
  */

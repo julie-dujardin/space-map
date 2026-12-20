@@ -26,7 +26,7 @@ import { hookChain, layerGlsl, tilesDrawable } from './tile-overlay';
 
 /**
  * Cloud tiles over the low tier of a cloud layer. A tile is grey: its value is
- * the opacity of the cloud. Each snapshot is a pyramid of its own.
+ * the opacity of the cloud, which is white. Each snapshot is a pyramid of its own.
  */
 
 /** A snapshot that shows for less time than this is part of a time-lapse,
@@ -41,9 +41,7 @@ vec4 cloudTexel( vec3 off, vec4 tier ) {
 	float covered;
 	float carried;
 	float opacity = cloudTileLayer( off, tier.aaa, covered, carried ).r;
-	// The browser decodes a tier with its white multiplied by its opacity.
-	vec3 white = sRGBTransferEOTF( vec4( vec3( opacity ), 1.0 ) ).rgb;
-	return vec4( mix( tier.rgb, white, covered ), opacity );
+	return vec4( mix( tier.rgb, vec3( 1.0 ), covered ), opacity );
 }
 `;
 

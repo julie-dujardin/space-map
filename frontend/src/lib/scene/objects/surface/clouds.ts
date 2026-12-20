@@ -77,7 +77,8 @@ function cloudTextureUrl(id: string, tier: string, frame: string): string {
 /**
  * Decode off-thread via `createImageBitmap`; `TextureLoader`'s `<img>` decode
  * visibly froze the renderer at high time-warp. Pre-flipping the bitmap lets
- * `texture.flipY = false` skip the UNPACK_FLIP_Y copy at upload.
+ * `texture.flipY = false` skip the UNPACK_FLIP_Y copy at upload. The colour
+ * must come without the alpha in it: the blend multiplies by the alpha.
  */
 async function fetchCloudTexture(id: string, tier: string, frame: string): Promise<Texture | null> {
 	try {
@@ -86,7 +87,10 @@ async function fetchCloudTexture(id: string, tier: string, frame: string): Promi
 			throw new Error(`HTTP ${response.status}`);
 		}
 		const blob = await response.blob();
-		const bitmap = await createImageBitmap(blob, { imageOrientation: 'flipY' });
+		const bitmap = await createImageBitmap(blob, {
+			imageOrientation: 'flipY',
+			premultiplyAlpha: 'none'
+		});
 		const texture = new Texture(bitmap);
 		texture.flipY = false;
 		texture.colorSpace = SRGBColorSpace;
