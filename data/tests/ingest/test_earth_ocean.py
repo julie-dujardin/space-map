@@ -611,12 +611,13 @@ def _modis(path, pixels):
 
 
 def test_arctic_fill_takes_the_land_beyond_sentinel_from_the_first_quarter_with_data(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
     from pyproj import Transformer
 
     from space_map_data.ingest.providers.textures import earth_quarterly
 
+    monkeypatch.setattr(earth_quarterly, "_MODIS_MATCH", {})
     # The frame's own quarter has no data; the next one is 20 % grey.
     _modis(tmp_path / "2026-Q3.tif", np.full((3, 4, 4), -32768))
     _modis(tmp_path / "2026-Q2.tif", np.full((3, 4, 4), 2000))
@@ -636,6 +637,35 @@ def test_arctic_fill_takes_the_land_beyond_sentinel_from_the_first_quarter_with_
     np.testing.assert_array_equal(rgba[2], [grey, grey, grey, 255])
     # Sentinel-2 has no data and MODIS no weight.
     np.testing.assert_array_equal(rgba[3], [0, 0, 0, 0])
+
+
+def test_arctic_fill_matches_sentinel_and_fills_small_gaps(tmp_path, monkeypatch):
+    from pyproj import Transformer
+
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    monkeypatch.setattr(
+        earth_quarterly,
+        "_MODIS_MATCH",
+        {"2026-Q2": ((0.5, 1.0, 2.0), (1000, 0, -1000))},
+    )
+    # One row: data in the first cell, then a gap of eight.
+    pixels = np.full((3, 1, 9), -32768)
+    pixels[:, 0, 0] = 2000
+    _modis(tmp_path / "2026-Q2.tif", pixels)
+    fill = earth_quarterly.ArcticFill(tmp_path, ["2026-Q2"])
+    # Centres of the first cell, the third gap cell and the fifth.
+    x = np.array([0, 3, 5]) * 500.0 + 250
+    lon, lat = Transformer.from_crs(3413, 4326, always_xy=True).transform(
+        x, np.full(3, -800250.0)
+    )
+    rgba = np.zeros((3, 4), dtype=np.uint8)
+    fill.fill(lon, lat, rgba, np.ones(3))
+
+    matched = earth_quarterly.REFLECTANCE_SRGB[[2000, 2000, 3000]]
+    np.testing.assert_array_equal(rgba[0, :3], matched)
+    np.testing.assert_array_equal(rgba[1, :3], matched)
+    assert rgba[2, 3] == 0
 
 
 def test_sentinel_fades_into_the_arctic_fill_over_land_only():

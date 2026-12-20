@@ -113,6 +113,18 @@ _POLE_BLEND = (-82.75, -82.25)
 # coverage fade (_S2_FEATHER_M).
 _ARCTIC_SOUTH = 80.0
 _NODATA = -32768
+# Each MODIS composite's bands (reflectance ×10 000) as gain and offset onto
+# Sentinel-2's of the same quarter: a line through their 10th to 90th
+# percentiles, short of the clouds and shadows, over land both see at
+# 82.3-82.75°N beside the handover. 2025-Q4 has no MODIS data: the sun is down.
+_MODIS_MATCH = {
+    "2026-Q1": ((0.437, 0.581, 0.681), (4213, 2596, 2945)),
+    "2026-Q2": ((0.749, 0.583, 0.673), (1751, 2731, 2586)),
+    "2026-Q3": ((0.998, 0.945, 0.989), (-79, 40, 137)),
+}
+# MODIS leaves cells along the coasts empty that the water masks count as
+# land: they take the nearest cell's colour up to this many cells away.
+_MODIS_GAP_CELLS = 3
 
 
 class AntarcticFill:
@@ -189,6 +201,10 @@ class ArcticFill:
 
     def __init__(self, folder: Path, quarters: Sequence[str]) -> None:
         self.rasters = [Raster.open(folder / f"{quarter}.tif") for quarter in quarters]
+        self.pixels = [
+            _matched(raster, quarter)
+            for raster, quarter in zip(self.rasters, quarters, strict=True)
+        ]
 
     def fill(
         self, lon: np.ndarray, lat: np.ndarray, rgba: np.ndarray, weight: np.ndarray
@@ -203,11 +219,11 @@ class ArcticFill:
         )
         colour = np.zeros((wanted.size, 3), dtype=np.float32)
         have = np.zeros(wanted.size, dtype=bool)
-        for raster in self.rasters:
+        for raster, pixels in zip(self.rasters, self.pixels, strict=True):
             todo = np.flatnonzero(~have)
             if not todo.size:
                 break
-            found, values = _bilinear(raster, x[todo], y[todo])
+            found, values = _bilinear(raster, pixels, x[todo], y[todo])
             colour[todo[found]] = values
             have[todo[found]] = True
         if not have.any():
@@ -224,12 +240,31 @@ class ArcticFill:
         rgba[at, 3] = np.rint(alpha[:, 0] * 255).astype(np.uint8)
 
 
-def _bilinear(
-    raster: Raster, x: np.ndarray, y: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """Which points ``raster`` has data around, and its bands there, from the
-    four cells around each, weighted among those that have data."""
+def _matched(raster: Raster, quarter: str) -> np.ndarray:
+    """``raster``'s MODIS bands in Sentinel-2's colour, small gaps filled."""
     pixels = raster_pixels(raster.path)
+    gap = (pixels == _NODATA).any(axis=-1)
+    out = pixels.astype(np.float32)
+    if gap.any() and not gap.all():
+        distance, (rows, cols) = ndimage.distance_transform_edt(
+            gap, return_indices=True
+        )
+        near = gap & (distance <= _MODIS_GAP_CELLS)
+        out[near] = out[rows[near], cols[near]]
+        gap &= ~near
+    gain, offset = _MODIS_MATCH.get(quarter, ((1, 1, 1), (0, 0, 0)))
+    out = (out * np.array(gain, np.float32) + np.array(offset, np.float32)).clip(
+        0, 10000
+    )
+    out[gap] = _NODATA
+    return out
+
+
+def _bilinear(
+    raster: Raster, pixels: np.ndarray, x: np.ndarray, y: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Which points ``raster`` has data around, and its ``pixels`` there,
+    from the four cells around each, weighted among those that have data."""
     fx = (x - raster.west) / raster.dx - 0.5
     fy = (raster.north - y) / raster.dy - 0.5
     c, r = np.floor(fx).astype(np.int32), np.floor(fy).astype(np.int32)
