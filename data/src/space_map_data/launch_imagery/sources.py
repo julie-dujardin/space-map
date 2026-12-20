@@ -124,11 +124,15 @@ class Sources:
 
     @cached_property
     def sea(self) -> np.ndarray:
-        # Shadows can pass for water.
-        names = sorted(QUARTERS, key=lambda name: not name.endswith("Q1"))
-        sunny = next(name for name in names if has_high_sun(name, self.wide))
-        wet = is_water(self.sentinel(sunny), self.sentinel(sunny, INFRARED))
-        return find_sea(wet, self.wide)
+        # Shadows of a low sun can pass for water, and the mud off a coast for
+        # land in some quarters.
+        often = np.zeros(self.wide.shape, np.uint8)
+        for quarter in QUARTERS:
+            if has_high_sun(quarter, self.wide):
+                often += is_water(
+                    self.sentinel(quarter), self.sentinel(quarter, INFRARED)
+                )
+        return find_sea(often >= 2, self.wide)
 
     @cached_property
     def blocks(self) -> PhotoBlocks:

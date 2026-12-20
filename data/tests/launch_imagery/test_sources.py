@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from space_map_data.launch_imagery import sites, sources
+from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import ImagerySite
 from space_map_data.launch_imagery.sources import Sources
 
@@ -54,3 +55,27 @@ class TestComplete:
 
     def test_a_site_without_a_photo_needs_only_the_satellite(self, site):
         assert Sources(replace(site, photo=None)).complete
+
+
+class TestSea:
+    def test_mud_that_one_season_takes_for_land_is_sea(self, monkeypatch):
+        files = Sources(ImagerySite("cape", "Cape", (PLACE,), None))
+        height, width = 2048, 2048
+        monkeypatch.setattr(
+            Sources, "wide", property(lambda self: Box(11, 0, 0, width, height))
+        )
+
+        def sentinel(self, quarter, bands=sources.COLOUR):
+            # Sea, then mud, then a field that one season floods, then land.
+            wet = np.zeros((height, width, 1), bool)
+            wet[:, :1200] = True
+            wet[:, 1200:1300] = not quarter.endswith("Q1")
+            wet[:, 1300:1400] = quarter.endswith("Q3")
+            if bands == sources.INFRARED:
+                return np.where(wet, 100, 2500).astype(np.int16)
+            return np.repeat(np.where(wet, 300, 900), 3, -1).astype(np.int16)
+
+        monkeypatch.setattr(Sources, "sentinel", sentinel)
+        monkeypatch.setattr(sources, "has_high_sun", lambda quarter, box: True)
+        assert files.sea[:, : 1300 // 4].all()
+        assert not files.sea[:, 1300 // 4 :].any()
