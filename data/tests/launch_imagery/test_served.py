@@ -1,0 +1,155 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
+from space_map_data.launch_imagery.grid import TILE, Box
+from space_map_data.launch_imagery.served import Served, _tile, frame, save_tile
+from space_map_data.launch_imagery.sites import ImagerySite
+
+
+def _flat(value: int, alpha: int = 0) -> np.ndarray:
+    return np.full((TILE, TILE, 4), (value, value, value, alpha), np.float32)
+
+
+@pytest.fixture
+def served(tmp_path: Path) -> Served:
+    descriptor = tmp_path / "metadata.json"
+    info = {"version": "map", "max_level": 9, "ocean": [13, 25, 38]}
+    descriptor.write_text(json.dumps(info))
+    for quarter in QUARTERS:
+        for level in (7, 8, 9):
+            save_tile(frame(tmp_path / "map", quarter), level, 0, 0, _flat(40))
+    return Served(tmp_path / "map", descriptor)
+
+
+def _built(folder: Path, slug: str, column: int, value: int, pyramid="map") -> Path:
+    """A site of one tile at level 10, and the four under it."""
+    for quarter in QUARTERS:
+        root = frame(folder, quarter)
+        save_tile(root, 10, column, 0, _flat(value, 255))
+        for x in (2 * column, 2 * column + 1):
+            for y in (0, 1):
+                save_tile(root, 11, x, y, _flat(value, 255))
+    patch = {
+        "id": f"{slug}-10m",
+        "max_level": 11,
+        "x": [2 * column, 2 * column + 1],
+        "y": [0, 1],
+    }
+    (folder / "site.json").write_text(
+        json.dumps({"pyramid": pyramid, "patches": [patch]})
+    )
+    return folder
+
+
+def _install(served: Served, built: Path, slug: str) -> None:
+    served.install(built, ImagerySite(slug, slug, ()))
+
+
+def _stop(*_args: object) -> None:
+    raise KeyboardInterrupt
+
+
+class TestInstall:
+    def test_draws_the_site_in_the_map_and_keeps_the_maps_own(self, served, tmp_path):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        root = frame(served.root, QUARTERS[0])
+        shown = _tile(root / "9/0/0.webp")
+        assert abs(int(shown[100, 100, 0]) - 200) < 4
+        assert shown[100, 100, 3] > 250
+        assert abs(int(shown[100, 900, 0]) - 40) < 4
+        own = served.read(QUARTERS[0], Box.of_tiles(9, 0, 0, 0, 0))
+        assert abs(int(own[100, 100, 0]) - 40) < 4
+        assert not (tmp_path / "a").exists()
+
+    def test_two_sites_share_a_tile_of_the_map(self, served, tmp_path):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        _install(served, _built(tmp_path / "b", "b", 1, 120), "b")
+        shown = _tile(frame(served.root, QUARTERS[0]) / "9/0/0.webp")
+        assert abs(int(shown[100, 100, 0]) - 200) < 4
+        assert abs(int(shown[100, 900, 0]) - 120) < 4
+        info = json.loads(served.descriptor.read_text())
+        assert [patch["id"] for patch in info["patches"]] == ["a-10m", "b-10m"]
+
+    def test_a_site_that_moved_leaves_nothing_behind(self, served, tmp_path):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        _install(served, _built(tmp_path / "a", "a", 1, 200), "a")
+        root = frame(served.root, QUARTERS[0])
+        assert not (root / "10/0/0.webp").exists()
+        assert (root / "10/1/0.webp").exists()
+        assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 40) < 4
+
+    def test_goes_on_after_it_was_stopped(self, served, tmp_path, monkeypatch):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        _built(tmp_path / "a", "a", 0, 90)
+        with monkeypatch.context() as patched:
+            patched.setattr("space_map_data.launch_imagery.served._draw", _stop)
+            with pytest.raises(KeyboardInterrupt):
+                _install(served, tmp_path / "a", "a")
+        _install(served, tmp_path / "a", "a")
+        for quarter in QUARTERS:
+            root = frame(served.root, quarter)
+            for name in ("11/0/0.webp", "11/1/1.webp", "9/0/0.webp"):
+                assert abs(int(_tile(root / name)[100, 100, 0]) - 90) < 4
+
+    def test_another_build_after_a_stop_leaves_nothing_behind(
+        self, served, tmp_path, monkeypatch
+    ):
+        _built(tmp_path / "a", "a", 0, 200)
+        with monkeypatch.context() as patched:
+            patched.setattr("space_map_data.launch_imagery.served._draw", _stop)
+            with pytest.raises(KeyboardInterrupt):
+                _install(served, tmp_path / "a", "a")
+        _install(served, _built(tmp_path / "other", "a", 1, 120), "a")
+        root = frame(served.root, QUARTERS[0])
+        assert not (root / "10/0/0.webp").exists()
+        assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 40) < 4
+
+    def test_a_stop_while_the_maps_own_is_copied_loses_nothing(
+        self, served, tmp_path, monkeypatch
+    ):
+        def half(source: Path, target: Path) -> None:
+            if ".map" in target.parts:
+                target.write_bytes(source.read_bytes()[:50])
+                raise KeyboardInterrupt
+            target.write_bytes(source.read_bytes())
+
+        _built(tmp_path / "a", "a", 0, 200)
+        with monkeypatch.context() as patched:
+            patched.setattr("shutil.copyfile", half)
+            with pytest.raises(KeyboardInterrupt):
+                _install(served, tmp_path / "a", "a")
+        _install(served, tmp_path / "a", "a")
+        own = served.read(QUARTERS[0], Box.of_tiles(9, 0, 0, 0, 0))
+        assert abs(int(own[100, 100, 0]) - 40) < 4
+
+    def test_a_photo_that_is_dropped_goes(self, served, tmp_path):
+        built = _built(tmp_path / "a", "a", 0, 200)
+        photo = {"id": "a", "min_level": 12, "max_level": 12, "x": [0, 0], "y": [0, 0]}
+        site = json.loads((built / "site.json").read_text())
+        site["patches"].append(photo)
+        (built / "site.json").write_text(json.dumps(site))
+        for quarter in QUARTERS:
+            save_tile(frame(built, quarter), 12, 0, 0, _flat(220))
+        _install(served, built, "a")
+        shown = frame(served.root, QUARTERS[0]) / "12/0/0.webp"
+        assert shown.exists()
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        assert not shown.exists()
+        assert len(json.loads(served.descriptor.read_text())["patches"]) == 1
+
+    def test_refuses_a_site_on_the_tiles_of_another(self, served, tmp_path):
+        _install(served, _built(tmp_path / "a", "a", 0, 200), "a")
+        with pytest.raises(ValueError, match="neighbour"):
+            _install(served, _built(tmp_path / "b", "b", 0, 120), "b")
+        shown = _tile(frame(served.root, QUARTERS[0]) / "10/0/0.webp")
+        assert abs(int(shown[100, 100, 0]) - 200) < 4
+
+    def test_refuses_a_site_made_from_another_pyramid(self, served, tmp_path):
+        built = _built(tmp_path / "a", "a", 0, 200, pyramid="older")
+        with pytest.raises(ValueError, match="build it again"):
+            _install(served, built, "a")
+        assert "patches" not in json.loads(served.descriptor.read_text())

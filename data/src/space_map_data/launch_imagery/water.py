@@ -1,0 +1,187 @@
+"""The water mask of a season, 0..1.
+
+Sentinel-2's near infrared says what is water, at 10 m. That of the photo says
+where its edge runs.
+"""
+
+from collections.abc import Mapping
+
+import cv2
+import numpy as np
+
+from space_map_data.download.providers.images.earth_sentinel2 import NODATA
+
+from .grid import Box, blur, enlarged, ramp, stretched
+from .ground import rim
+
+# Brightness from which dry ground is built, or bare.
+BUILT_LIGHT = 85
+# Metres around built ground where a shadow can pass for water.
+_BUILT_M = 60
+# Seasons of the year that a water lasts.
+_LASTS = 3
+# Least pixels of a water.
+_LEAST = 4
+# Metres from Sentinel-2's edge of a water where the photo places it.
+_EDGE_M = 15
+
+
+def lasting(seasons: Mapping[str, np.ndarray], level: int) -> np.ndarray:
+    """Where a mask 0..255 is above ``level`` in most of the year."""
+    return np.sum([s > level for s in seasons.values()], 0) >= _LASTS
+
+
+def near_built(light: np.ndarray, water: np.ndarray, box: Box) -> np.ndarray:
+    """How near each pixel is to ground that is bright all year, 0..1."""
+    built = (light > BUILT_LIGHT) & ~water
+    return ramp(blur(built.astype(np.float32), _BUILT_M / box.metres), 0.06, 0.2)
+
+
+def _look(colour: np.ndarray, infrared: np.ndarray) -> np.ndarray:
+    """Water of one season: dark in the near infrared. A pond of tannin is
+    dark in green too, so the index only has to not say plants."""
+    green = colour[..., 1].astype(np.float32)
+    near = infrared[..., 0].astype(np.float32)
+    index = (green - near) / np.maximum(green + near, 150)
+    return _dark(near) * ramp(index, -0.35, -0.1)
+
+
+def _dark(near: np.ndarray) -> np.ndarray:
+    return ramp(near, 1500, 500)
+
+
+def _without_gaps(
+    looks: dict[str, np.ndarray], gaps: Mapping[str, np.ndarray], box: Box
+) -> None:
+    """Fill what a season did not see from around it, else from those that did."""
+    seen = np.zeros(box.shape, np.uint8)
+    total = np.zeros(box.shape, np.float32)
+    for quarter, look in looks.items():
+        seen += ~gaps[quarter]
+        total += np.where(gaps[quarter], 0, look)
+    others = total / np.maximum(seen, 1)
+    for quarter, gap in gaps.items():
+        if not gap.any():
+            continue
+        known = (~gap).astype(np.float32)
+        sigma = 25 / box.metres
+        share = blur(known, sigma)
+        around = blur(looks[quarter] * known, sigma) / np.maximum(share, 1e-3)
+        looks[quarter][gap] = np.where(share > 0.02, around, others)[gap]
+
+
+def season_masks(
+    colours: Mapping[str, np.ndarray],
+    infrareds: Mapping[str, np.ndarray],
+    light: np.ndarray,
+    sea: np.ndarray,
+    served: Mapping[str, np.ndarray],
+    box: Box,
+) -> dict[str, np.ndarray]:
+    """The mask of each quarter on ``box``, 0..255. ``light`` is the year's
+    brightness, ``sea`` and ``served`` the sea and the masks of the map at its
+    finest level."""
+    looks, gaps = {}, {}
+    for quarter, infrared in infrareds.items():
+        look = _look(colours[quarter], infrared)
+        looks[quarter] = np.rint(look * 255).astype(np.uint8)
+        gap = (infrared[..., 0] == NODATA).astype(np.uint8)
+        gaps[quarter] = cv2.dilate(gap, np.ones((3, 3))) > 0
+    _without_gaps(looks, gaps, box)
+    often = sum((look > 100).astype(np.uint8) for look in looks.values())
+    built = near_built(light, often >= _LASTS, box)
+    # A shadow swings through the year and only its foot is always dark. Near
+    # buildings, water is what keeps most of its widest extent.
+    count, parts = cv2.connectedComponents(
+        ((often > 0) & (built > 0.5)).astype(np.uint8), connectivity=8
+    )
+    size = np.bincount(parts.ravel(), minlength=count)
+    lasts = np.bincount(parts.ravel(), (often >= _LASTS).ravel(), count)
+    often[((lasts < 0.4 * size)[parts]) & (parts > 0)] = 0
+
+    coarse = box.at(9)
+    deep = cv2.erode(sea.astype(np.uint8), np.ones((3, 3)))
+    deep = cv2.resize(deep, box.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
+    edge = stretched(rim(coarse), box.shape)
+    unseen = np.logical_and.reduce(list(gaps.values()))
+    masks = {}
+    for quarter in list(looks):
+        mask = looks.pop(quarter).astype(np.float32) / 255
+        mask *= np.where(often >= _LASTS, np.float32(1), 1 - built)
+        # Plants under the surface turn a lagoon green for a season.
+        still = (often >= _LASTS) & ~gaps[quarter]
+        near = infrareds[quarter][..., 0].astype(np.float32)
+        mask = np.where(still, np.maximum(mask, _dark(near)), mask)
+        mask[deep] = 1
+        _, parts, stats, _ = cv2.connectedComponentsWithStats(
+            (mask > 0.4).astype(np.uint8), connectivity=8
+        )
+        small = stats[:, cv2.CC_STAT_AREA] < _LEAST
+        mask[small[parts] & (parts > 0)] = 0
+        # The map states its mask in few steps: each would be a terrace.
+        wide = cv2.resize(
+            blur(served[quarter].astype(np.float32), 1.2),
+            box.shape[::-1],
+            interpolation=cv2.INTER_CUBIC,
+        )
+        of_map = np.where(unseen, 1, edge)
+        mask = mask * (1 - of_map) + wide / 255 * of_map
+        masks[quarter] = np.rint(mask.clip(0, 1) * 255).astype(np.uint8)
+    return masks
+
+
+def infrared_levels(
+    infrared: np.ndarray, seen: np.ndarray, mask: np.ndarray, box: Box
+) -> np.ndarray:
+    """What the photo's infrared reads over water and over land around each
+    pixel: its exposure and its glint change from place to place. All on
+    ``box``, with ``mask`` the season of the photo, 0..1."""
+    out = np.zeros((*box.shape, 2), np.float32)
+    for index, zone in enumerate((mask > 0.9, mask < 0.05)):
+        weight = (zone & seen).astype(np.float32)
+        total = share = 0.0
+        for metres, part in ((150, 1), (1000, 0.02)):
+            sigma = metres / box.metres
+            total = total + part * blur(infrared * weight, sigma)
+            share = share + part * blur(weight, sigma)
+        out[..., index] = total / np.maximum(share, 1e-5)
+    return out
+
+
+# Pixels that `sharpened` needs around its box.
+SHARP_MARGIN = 64
+
+
+def sharpened(
+    mask: np.ndarray,
+    mask_box: Box,
+    infrared: np.ndarray,
+    seen: np.ndarray,
+    levels: np.ndarray,
+    levels_box: Box,
+    box: Box,
+) -> np.ndarray:
+    """The mask, 0..1, on ``box`` without ``SHARP_MARGIN`` on each side.
+    ``infrared`` and ``seen`` are on ``box``."""
+    wide = enlarged(mask, mask_box, box).clip(0, 255) / 255
+    expected = enlarged(levels, levels_box, box)
+    span = np.maximum(expected[..., 1] - expected[..., 0], 12)
+    says = 1 - ramp((infrared - expected[..., 0]) / span, 0.3, 0.6)
+    says = cv2.medianBlur(says, 5)
+    side = 2 * round(_EDGE_M / box.metres) + 1
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side))
+    near = ramp(cv2.dilate(wide, disc), 0.25, 0.6)
+    surely = ramp(cv2.erode(wide, disc), 0.5, 0.85)
+    # The photo is judged on the water and the dry ground beside an edge, not
+    # at the edge: its glint hides some ponds, and others were dry that day.
+    wrong = np.zeros_like(says)
+    for zone, against in ((ramp(wide, 0.6, 0.9), 1 - says), (1 - near, says)):
+        sigma = 25 / box.metres
+        share = blur(zone, sigma)
+        error = blur(zone * against, sigma) / np.maximum(share, 1e-4)
+        wrong = np.maximum(wrong, np.clip(share / 0.04, 0, 1) * error)
+    trust = (1 - ramp(wrong, 0.35, 0.55)) * seen
+    trust = blur(trust.astype(np.float32), 8 / box.metres)
+    out = np.maximum(says * near, surely) * trust + wide * (1 - trust)
+    inner = slice(SHARP_MARGIN, -SHARP_MARGIN)
+    return out[inner, inner]
