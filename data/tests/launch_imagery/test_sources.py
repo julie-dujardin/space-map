@@ -53,6 +53,13 @@ class TestComplete:
         other = replace(site, photo=None, places=(PLACE, (-81.6, 28.6)))
         assert not Sources(other).complete
 
+    def test_a_photo_without_infrared_needs_only_its_colours(self, site):
+        files = Sources(replace(site, photo=sites._gsi(2025, ("Q3",))))
+        assert not files.complete
+        for block in files.blocks.all:
+            _touch(files._block_path("colour", *block))
+        assert files.complete
+
     def test_a_site_without_a_photo_needs_only_the_satellite(self, site):
         assert Sources(replace(site, photo=None)).complete
 
@@ -79,3 +86,20 @@ class TestSea:
         monkeypatch.setattr(sources, "has_high_sun", lambda quarter, box: True)
         assert files.sea[:, : 1300 // 4].all()
         assert not files.sea[:, 1300 // 4 :].any()
+
+
+class TestReadInfrared:
+    def test_of_a_photo_without_is_less_over_water(self, site):
+        files = Sources(replace(site, photo=sites._gsi(2025, ("Q3",))))
+        column, row = files.blocks.all[0]
+        box = Box.of_tiles(sites.BLOCK_LEVEL, column, row, column, row).at(15)
+        bands = np.full((4, *box.shape), 1, np.uint8)
+        bands[:3] = np.array([90, 80, 60])[:, None, None]
+        bands[:3, :, :100] = np.array([20, 60, 90])[:, None, None]
+        bands[3, :50] = 0
+        path = files._block_path("colour", column, row)
+        path.parent.mkdir(parents=True)
+        sources._write(path, bands, box)
+        infrared, seen = files.read_infrared(box)
+        assert infrared[:, :100].max() < infrared[:, 100:].min()
+        assert not seen[:50].any() and seen[50:].all()

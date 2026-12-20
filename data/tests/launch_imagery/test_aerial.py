@@ -1,0 +1,121 @@
+import io
+import math
+
+import httpx
+import numpy as np
+import pytest
+import rasterio
+from PIL import Image
+from rasterio.enums import ColorInterp
+from rasterio.transform import from_origin
+from rasterio.warp import transform_bounds
+
+from space_map_data.download.downloader import DownloadError
+from space_map_data.launch_imagery import aerial, sites
+from space_map_data.launch_imagery.grid import Box
+
+TANEGASHIMA = Box.of_tiles(14, 28303, 5422, 28303, 5422)
+MAHIA = Box.of_tiles(14, 32573, 11765, 32573, 11765)
+PHOTO = sites._gsi(2025, ("Q3",))
+
+
+def _client(answer) -> httpx.Client:
+    return httpx.Client(transport=httpx.MockTransport(answer))
+
+
+@pytest.mark.parametrize(
+    ("lon", "lat", "sheet"),
+    [(177.8794, -39.2385, "BJ43_5000_0401"), (177.8544, -39.2716, "BJ42_5000_0510")],
+)
+def test_a_place_in_new_zealand_is_on_its_sheet(lon, lat, sheet):
+    degrees = Box(20, 0, 0, 1, 1).degrees
+    x, y = int((lon + 180) / degrees), int((90 - lat) / degrees)
+    assert aerial.nz_sheets(Box(20, x, y, x + 1, y + 1)) == [sheet]
+
+
+class TestTiles:
+    @pytest.fixture(autouse=True)
+    def _no_waiting(self, monkeypatch):
+        monkeypatch.setattr(aerial, "_GSI_PACE", 0)
+        monkeypatch.setattr(aerial, "_GSI_RETRY", 0)
+
+    def test_puts_each_tile_on_the_ground_it_shows(self):
+        """Tiles whose red is their longitude, and none past the middle."""
+        west, _, east, _ = TANEGASHIMA.bounds
+        middle = (west + east) / 2
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            zoom, column, _ = request.url.path.removesuffix(".png").split("/")[-3:]
+            lon = (int(column) + np.arange(256) / 256) / 2 ** int(zoom) * 360 - 180
+            if lon[0] > middle:
+                return httpx.Response(404)
+            pixels = np.full((256, 256, 4), 255, np.uint8)
+            pixels[..., 0] = np.clip((lon - west) / (east - west) * 200 + 20, 0, 255)
+            file = io.BytesIO()
+            Image.fromarray(pixels).save(file, "png")
+            return httpx.Response(200, content=file.getvalue())
+
+        (colour,) = aerial.reader(PHOTO, _client(answer), TANEGASHIMA)(TANEGASHIMA)
+        height, width = TANEGASHIMA.at(15).shape
+        assert colour.shape == (4, height, width)
+        expected = np.arange(width // 2 - 8) / width * 200 + 20
+        assert np.abs(colour[0, height // 2, : width // 2 - 8] - expected).max() < 2
+        assert colour[3, :, : width // 2 - 8].all()
+        assert not colour[:, :, -width // 4 :].any()
+
+    def test_a_host_that_fails_is_not_ground_without_a_photo(self):
+        read = aerial.reader(
+            PHOTO, _client(lambda request: httpx.Response(503)), TANEGASHIMA
+        )
+        with pytest.raises(DownloadError, match="HTTP 503"):
+            read(TANEGASHIMA)
+
+
+class TestFromFiles:
+    def test_the_first_file_with_data_shows(self, tmp_path, monkeypatch):
+        """Two files of New Zealand's grid, the first with a hole."""
+        monkeypatch.setattr(aerial, "GDAL", {})
+        photo = sites._PICTURED["mahia"].photo
+        west, south, east, north = transform_bounds(
+            MAHIA.crs, "EPSG:2193", *MAHIA.bounds
+        )
+        side = math.ceil(max(east - west, north - south) / 8)
+        links = []
+        for number, red in enumerate((50, 200)):
+            bands = np.full((5, side, side), 255, np.uint8)
+            bands[:4] = np.array([red, 100, 90, 30 + number])[:, None, None]
+            if number == 0:
+                bands[:, :, : side // 2] = 0
+            links.append(str(tmp_path / f"{number}.tiff"))
+            with rasterio.open(
+                links[-1],
+                "w",
+                driver="GTiff",
+                width=side,
+                height=side,
+                count=5,
+                dtype="uint8",
+                crs="EPSG:2193",
+                transform=from_origin(west, north, 8, 8),
+            ) as file:
+                file.colorinterp = [
+                    ColorInterp.red,
+                    ColorInterp.green,
+                    ColorInterp.blue,
+                    ColorInterp.undefined,
+                    ColorInterp.alpha,
+                ]
+                file.write(bands)
+        opened = rasterio.open
+        monkeypatch.setattr(
+            rasterio, "open", lambda path: opened(path.removeprefix("/vsicurl/"))
+        )
+        colour, infrared = aerial._from_files(
+            photo, "agent", lambda tile: iter(links), MAHIA
+        )
+        rows, columns = (side // 2 for side in colour.shape[1:])
+        assert (colour[[0, 3], rows, columns // 2] == (200, 2)).all()
+        assert (colour[[0, 3], rows, columns * 3 // 2] == (50, 1)).all()
+        rows, columns = (side // 2 for side in infrared.shape[1:])
+        assert (infrared[:, rows, columns // 2] == (100, 31)).all()
+        assert (infrared[:, rows, columns * 3 // 2] == (100, 30)).all()

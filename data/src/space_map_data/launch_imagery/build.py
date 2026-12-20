@@ -278,7 +278,7 @@ class SiteBuilder:
             tile = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
             part = tile.at(box.level)
             values, has = _infrared(
-                self.sources, tile.at(self.sources.infrared_level), east, south
+                self.sources, tile.at(self.sources.photo.edge_level), east, south
             )
             infrared[part.within(box)] = shrunk(values, part.shape)
             seen[part.within(box)] = shrunk(has, part.shape) > 0.99
@@ -481,7 +481,7 @@ def _cut_block(
         fine = to_srgb((light + _FLOOR) * gain - _FLOOR)
         share = smooth(np.clip(inside, 0, 1)) * seen
         colours = colours + (fine - enlarged(matched, work, box)) * share[..., None]
-        edge = tile.at(sources.infrared_level).grown(water.SHARP_MARGIN)
+        edge = tile.at(sources.photo.edge_level).grown(water.SHARP_MARGIN)
         infrared, has = _infrared(sources, edge, east, south)
         sharp = water.sharpened(
             mask, wide, infrared, has, store.get("levels"), work.at(wide.level), edge

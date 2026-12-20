@@ -1,0 +1,292 @@
+"""The aerial photos, from the hosts that have them to the pyramid's grid.
+
+- NAIP is in the Planetary Computer, which signs its links with a token.
+- LINZ has a file for each 1:5000 sheet of New Zealand in a public bucket.
+- The GSI has the tiles of a web map, and no near infrared.
+"""
+
+import io
+import math
+import threading
+import time
+from collections.abc import Callable, Iterator
+from functools import lru_cache, partial
+
+import httpx
+import numpy as np
+import rasterio
+from PIL import Image
+from rasterio.enums import Resampling
+from rasterio.transform import from_origin
+from rasterio.vrt import WarpedVRT
+from rasterio.warp import reproject, transform_bounds
+
+from space_map_data.download.downloader import DownloadError, transient_wait
+
+from .grid import Box
+from .sites import GSI, LINZ, Photo
+
+# The photo hosts get two connections at most.
+WORKERS = 2
+GDAL = {
+    # In MB. The default is a twentieth of the memory.
+    "GDAL_CACHEMAX": 512,
+    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    # A read asks for all its parts at once otherwise, and Copernicus then
+    # refuses them.
+    "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 2,
+    "GDAL_HTTP_MULTIPLEX": "NO",
+    "GDAL_HTTP_VERSION": "1.1",
+    "GDAL_HTTP_MAX_RETRY": 5,
+    "GDAL_HTTP_RETRY_DELAY": 5,
+}
+
+_PLANETARY = "https://planetarycomputer.microsoft.com/api"
+# Seconds a token is used for: it is good for longer.
+_TOKEN_AGE = 1200
+
+_LINZ = "https://nz-imagery.s3.ap-southeast-2.amazonaws.com"
+# The sheets of New Zealand: width and height in metres of one at 1:5000, ten
+# by ten of which are one at 1:50 000, and the corner that those are counted
+# from, west and north. Their rows have two letters, and I and O are not used.
+_NZ_GRID = "EPSG:2193"
+_NZ_WIDTH, _NZ_HEIGHT = 2400, 3600
+_NZ_WEST, _NZ_NORTH = 988_000, 6_810_000
+_NZ_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+_GSI = "https://cyberjapandata.gsi.go.jp/xyz"
+_GSI_ZOOM, _GSI_SIDE = 18, 256
+# Seconds between two tiles, and before a tile is asked for again.
+_GSI_PACE, _GSI_RETRY = 0.6, 10
+_ATTEMPTS = 5
+_MERCATOR = "EPSG:3857"
+# Half the width of the web map, in its metres.
+_MERCATOR_EDGE = math.pi * 6_378_137
+
+# The red, green and blue of a block with the number of the file that each pixel
+# is from, 0 for none; then its green and near infrared if the photo has them.
+Block = list[np.ndarray]
+
+
+def warped(
+    source: rasterio.DatasetReader, box: Box, resampling: Resampling, alpha: bool
+) -> WarpedVRT:
+    height, width = box.shape
+    return WarpedVRT(
+        source,
+        crs=box.crs,
+        transform=box.transform,
+        width=width,
+        height=height,
+        resampling=resampling,
+        add_alpha=alpha,
+    )
+
+
+def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """What fetches a block of ``photo``, which is a tile on ``ground``."""
+    if photo.collection == GSI:
+        return _Tiles(photo, client)
+    files = _sheets if photo.collection == LINZ else _items
+    return partial(
+        _from_files, photo, client.headers["User-Agent"], files(photo, client, ground)
+    )
+
+
+def _from_files(
+    photo: Photo, agent: str, files: Callable[[Box], Iterator[str]], tile: Box
+) -> Block:
+    """Files of red, green, blue and near infrared: where they overlap the
+    first one with data shows."""
+    box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
+    colour = np.zeros((4, *box.shape), np.uint8)
+    infrared = np.zeros((2, *coarse.shape), np.uint8)
+    step = box.shape[0] // coarse.shape[0]
+    for number, link in enumerate(files(tile), 1):
+        with (
+            rasterio.Env(
+                GDAL_HTTP_USERAGENT=agent,
+                CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.tiff",
+                # Each of the workers has its own.
+                **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
+            ),
+            rasterio.open(f"/vsicurl/{link}") as source,
+        ):
+            # LINZ's have a fifth band, of alpha, and NAIP's have not.
+            with warped(source, box, Resampling.cubic, source.count == 4) as view:
+                values = view.read([1, 2, 3, 5])
+            take = (values[3] >= 128) & (colour[3] == 0)
+            if not take.any():
+                continue
+            colour[:3, take] = values[:3, take]
+            colour[3, take] = number
+            with warped(source, coarse, Resampling.average, False) as view:
+                values = view.read([2, 4])
+            take = colour[3, ::step, ::step] == number
+            infrared[:, take] = values[:, take]
+        if colour[3].all():
+            break
+    return [colour, infrared]
+
+
+def _items(
+    photo: Photo, client: httpx.Client, ground: Box
+) -> Callable[[Box], Iterator[str]]:
+    """The signed links of NAIP's files on a tile."""
+    response = client.post(
+        f"{_PLANETARY}/stac/v1/search",
+        json={
+            "collections": [photo.collection],
+            "datetime": f"{photo.year}-01-01/{photo.year}-12-31",
+            "bbox": ground.bounds,
+            "limit": 250,
+        },
+        timeout=120,
+    )
+    response.raise_for_status()
+    found = response.json()
+    items = sorted(found["features"], key=lambda item: item["id"])
+    if not items:
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
+    if any(link["rel"] == "next" for link in found["links"]):
+        raise DownloadError(f"{photo.collection} on {ground}: more than one page")
+    token = _Token(client, photo.collection)
+
+    def files(tile: Box) -> Iterator[str]:
+        west, south, east, north = tile.bounds
+        for item in items:
+            left, bottom, right, top = item["bbox"]
+            if left <= east and right >= west and bottom <= north and top >= south:
+                yield f"{item['assets']['image']['href']}?{token.value()}"
+
+    return files
+
+
+class _Token:
+    """The signature of the links of a collection, renewed as it ages."""
+
+    def __init__(self, client: httpx.Client, collection: str) -> None:
+        self._client = client
+        self._url = f"{_PLANETARY}/sas/v1/token/{collection}"
+        self._lock = threading.Lock()
+        self._token, self._at = "", -float("inf")
+
+    def value(self) -> str:
+        with self._lock:
+            if time.monotonic() - self._at > _TOKEN_AGE:
+                response = self._client.get(self._url, timeout=60)
+                response.raise_for_status()
+                self._token, self._at = response.json()["token"], time.monotonic()
+            return self._token
+
+
+def _sheets(
+    photo: Photo, client: httpx.Client, ground: Box
+) -> Callable[[Box], Iterator[str]]:
+    """The links of LINZ's files on a tile."""
+    region, year = photo.collection, photo.year
+    folder = f"{_LINZ}/{region}/{region}_{year}-{year + 1}_{photo.metres}m/rgbnir/2193"
+    response = client.get(f"{folder}/collection.json", timeout=120)
+    response.raise_for_status()
+    there = {
+        link["href"].removeprefix("./").removesuffix(".json")
+        for link in response.json()["links"]
+        if link["rel"] == "item"
+    }
+    if not there.intersection(nz_sheets(ground)):
+        raise DownloadError(f"no sheet of {folder} on {ground}")
+
+    def files(tile: Box) -> Iterator[str]:
+        for sheet in nz_sheets(tile):
+            if sheet in there:
+                yield f"{folder}/{sheet}.tiff"
+
+    return files
+
+
+def nz_sheets(box: Box) -> list[str]:
+    """The names of the 1:5000 sheets of New Zealand that ``box`` touches."""
+    west, south, east, north = transform_bounds(box.crs, _NZ_GRID, *box.bounds)
+    columns = range(
+        int((west - _NZ_WEST) // _NZ_WIDTH), int((east - _NZ_WEST) // _NZ_WIDTH) + 1
+    )
+    rows = range(
+        int((_NZ_NORTH - north) // _NZ_HEIGHT),
+        int((_NZ_NORTH - south) // _NZ_HEIGHT) + 1,
+    )
+    names = []
+    for row in rows:
+        first, second = divmod(row // 10, len(_NZ_LETTERS))
+        letters = _NZ_LETTERS[first] + _NZ_LETTERS[second]
+        names += [
+            f"{letters}{column // 10:02d}_5000_{row % 10 + 1:02d}{column % 10 + 1:02d}"
+            for column in columns
+        ]
+    return names
+
+
+class _Tiles:
+    """The GSI's photos of a year, from the tiles of its web map. It has none
+    far off the shore."""
+
+    def __init__(self, photo: Photo, client: httpx.Client) -> None:
+        self._photo, self._client = photo, client
+        self._lock, self._next = threading.Lock(), 0.0
+        # Blocks side by side share tiles.
+        self._tile = lru_cache(512)(self._fetched)
+
+    def __call__(self, tile: Box) -> Block:
+        box = tile.at(self._photo.level)
+        metres = 2 * _MERCATOR_EDGE / (_GSI_SIDE << _GSI_ZOOM)
+        west, south, east, north = transform_bounds(box.crs, _MERCATOR, *box.bounds)
+        span, pad = metres * _GSI_SIDE, 4 * metres
+        x0, x1 = (
+            int((edge + _MERCATOR_EDGE) // span) for edge in (west - pad, east + pad)
+        )
+        y0, y1 = (
+            int((_MERCATOR_EDGE - edge) // span) for edge in (north + pad, south - pad)
+        )
+        tiles = np.concatenate(
+            [
+                np.concatenate([self._tile(x, y) for x in range(x0, x1 + 1)], 1)
+                for y in range(y0, y1 + 1)
+            ]
+        )
+        colour = np.zeros((4, *box.shape), np.uint8)
+        reproject(
+            tiles.transpose(2, 0, 1),
+            colour,
+            src_crs=_MERCATOR,
+            src_transform=from_origin(
+                x0 * span - _MERCATOR_EDGE, _MERCATOR_EDGE - y0 * span, metres, metres
+            ),
+            dst_crs=box.crs,
+            dst_transform=box.transform,
+            resampling=Resampling.cubic,
+        )
+        colour[3] = colour[3] >= 128
+        return [colour * colour[3]]
+
+    def _fetched(self, x: int, y: int) -> np.ndarray:
+        url = f"{_GSI}/{GSI}{self._photo.year}/{_GSI_ZOOM}/{x}/{y}.png"
+        reason = ""
+        for _ in range(_ATTEMPTS):
+            with self._lock:
+                wait = self._next - time.monotonic()
+                self._next = max(self._next, time.monotonic()) + _GSI_PACE
+            time.sleep(max(wait, 0))
+            try:
+                response = self._client.get(url, timeout=60)
+            except httpx.TransportError as error:
+                reason, pause = type(error).__name__, float(_GSI_RETRY)
+            else:
+                if response.status_code == httpx.codes.NOT_FOUND:
+                    return np.zeros((_GSI_SIDE, _GSI_SIDE, 4), np.uint8)
+                pause = transient_wait(response, _GSI_RETRY)
+                if pause is None:
+                    response.raise_for_status()
+                    with Image.open(io.BytesIO(response.content)) as image:
+                        return np.asarray(image.convert("RGBA"))
+                reason = f"HTTP {response.status_code}"
+            time.sleep(pause)
+        raise DownloadError(f"{url} did not answer: {reason}")

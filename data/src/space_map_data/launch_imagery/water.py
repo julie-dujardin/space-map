@@ -1,7 +1,7 @@
 """The water mask of a season, 0..1.
 
 Sentinel-2's near infrared says what is water, at 10 m. That of the photo says
-where its edge runs.
+where its edge runs, or in a photo without, red over blue.
 """
 
 from collections.abc import Mapping

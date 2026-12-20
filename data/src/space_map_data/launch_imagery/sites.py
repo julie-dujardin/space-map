@@ -45,13 +45,19 @@ _MAX_TILES = 64
 # Pads that GCAT places worse than this are left out.
 _PAD_ERROR_DEG = 0.01
 
+# Collections of photos: LINZ's of a region, and the GSI's yearly tiles.
+LINZ, GSI = "hawkes-bay", "nendophoto"
+# The finest level that the edge of the water is read at.
+_EDGE_LEVEL = 15
+
 
 @dataclass(frozen=True)
 class Photo:
-    """An aerial photo of a site: the items of a year in a collection of the
-    Planetary Computer, whose bands are red, green, blue and near infrared."""
+    """An aerial photo of a site: a year of a collection, which `aerial` knows
+    how to read."""
 
     collection: str
+    # The first, for a collection of a southern summer.
     year: int
     # Finest level of its tiles, and the ground size of its pixels.
     level: int
@@ -62,6 +68,15 @@ class Photo:
     organisation: str
     license: str
     attribution: str
+
+    @property
+    def has_infrared(self) -> bool:
+        return self.collection != GSI
+
+    @property
+    def edge_level(self) -> int:
+        """The level that says where the edge of its water is."""
+        return min(_EDGE_LEVEL, self.level)
 
 
 @dataclass(frozen=True)
@@ -92,6 +107,22 @@ def _naip(year: int, level: int, metres: float, seasons: tuple[str, ...]) -> Pho
     )
 
 
+def _gsi(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=GSI,
+        year=year,
+        # The last zoom of the tiles is 0.5 m there.
+        level=15,
+        metres=0.6,
+        seasons=seasons,
+        source="https://maps.gsi.go.jp/development/ichiran.html",
+        organisation="GSI",
+        license="PDL 1.0",
+        attribution="Source: website of the Geospatial Information Authority of "
+        f"Japan, aerial photos of {year}. Edited by Space Map.",
+    )
+
+
 @dataclass(frozen=True)
 class _Pictured:
     """What the launch range alone does not say of a site with a photo."""
@@ -115,6 +146,25 @@ _PICTURED = {
         # The factory, down the road from the pads.
         also=((-97.187, 25.988),),
     ),
+    "mahia": _Pictured(
+        "Rocket Lab Launch Base",
+        Photo(
+            collection=LINZ,
+            year=2025,
+            level=16,
+            metres=0.2,
+            seasons=("Q4", "Q1"),
+            source="https://data.linz.govt.nz/data/category/aerial-photos/",
+            organisation="LINZ",
+            license="CC BY 4.0",
+            attribution="Sourced from the LINZ Data Service and licensed by "
+            "Hawke's Bay Regional Council for re-use under the Creative Commons "
+            "Attribution 4.0 International licence. Colours changed.",
+        ),
+    ),
+    "tanegashima": _Pictured("Tanegashima Space Center", _gsi(2025, ("Q3", "Q4"))),
+    "uchinoura": _Pictured("Uchinoura Space Center", _gsi(2020, ("Q4",))),
+    # Not Space Port Kii: the last photo of it is from before it was built.
 }
 
 

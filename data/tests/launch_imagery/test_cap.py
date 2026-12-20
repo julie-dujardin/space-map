@@ -7,9 +7,9 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 
 from space_map_data.ingest.providers.textures.tiles import Cap
+from space_map_data.launch_imagery.aerial import warped
 from space_map_data.launch_imagery.cap import CapBox
 from space_map_data.launch_imagery.grid import Box
-from space_map_data.launch_imagery.sources import _warped
 
 ANDOYA = (15.8, 69.2)
 
@@ -88,7 +88,7 @@ def test_reads_a_photo_in_utm_where_it_belongs():
             file.write(values)
         with (
             rasterio.open(memory.name) as source,
-            _warped(source, box, Resampling.cubic, False) as view,
+            warped(source, box, Resampling.cubic, False) as view,
         ):
             seen = view.read(1)
     brightest = np.unravel_index(seen.argmax(), seen.shape)
