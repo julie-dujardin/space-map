@@ -129,7 +129,7 @@ class TestShapes:
     @pytest.fixture
     def lmc(self, monkeypatch):
         # The integral holds wherever the cloud sits, so the LVDB file is not needed.
-        row = sources.CloudRow(80.89, -69.76, 49_590.0, -18.1, 2700.0, "test")
+        row = sources.CloudRow(80.89, -69.76, 49_590.0, -18.1, 2700.0, "test", 0.4)
         monkeypatch.setattr(sources, "lvdb_cloud", lambda _key: row)
         clouds.lmc_frame.cache_clear()
         yield

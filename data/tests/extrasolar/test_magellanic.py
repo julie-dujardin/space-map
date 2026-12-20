@@ -1,5 +1,6 @@
 """The DR4 members of the Magellanic Clouds, placed on their Cloud's surface."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -303,6 +304,50 @@ def read(downloads: Path) -> tuple[pa.Table, gaia.GaiaReader]:
     reader = dr4_reader(downloads, members=members)
     rows = pa.concat_tables(list(reader.batches(reader.regions())))
     return rows, reader
+
+
+def test_map_catalogue_requires_matching_reductions(downloads, monkeypatch):
+    from space_map_data.galaxy import cloud_maps
+
+    root = downloads / "gdr4"
+    # The real surfaces are derived data that CI lacks.
+    read = cloud_maps.magellanic.Members.read
+    monkeypatch.setattr(
+        cloud_maps.magellanic.Members, "read", lambda directory: read(directory, stubs)
+    )
+    monkeypatch.setattr(
+        gaia.gaia_source, "current_stars_digest", lambda directory: "stars"
+    )
+    for table in (
+        gaia.SOURCE_TABLE,
+        gaia.NEIGHBOURHOOD_TABLE,
+        *gaia.AP_TABLES,
+        *gaia.NSS_READ,
+    ):
+        (root / table / "metadata.json").write_text(
+            json.dumps({"complete": True, "stars_digest": "stars"})
+        )
+    digest = magellanic.members_digest(root / "lmc_smc_members")
+    for folder in root.glob("lmc_smc_*"):
+        (folder / "metadata.json").write_text(
+            json.dumps({"complete": True, "members_digest": digest})
+        )
+    assert len(cloud_maps.catalogue(root)) == 6
+    nss = root / next(iter(gaia.NSS_TABLES)) / "metadata.json"
+    valid = nss.read_text()
+    nss.write_text(json.dumps({"complete": True, "stars_digest": "old"}))
+    with pytest.raises(FileNotFoundError, match="reduced from other gaia_source"):
+        cloud_maps.catalogue(root)
+    nss.write_text(valid)
+    crowded_dir = root / "lmc_smc_crowded_field"
+    (crowded_dir / "_files.json").write_text("{}")
+    for record in (
+        {"complete": True, "members_digest": "old"},
+        {"complete": False, "members_digest": digest},
+    ):
+        (crowded_dir / "metadata.json").write_text(json.dumps(record))
+        with pytest.raises(FileNotFoundError, match="lmc_smc_crowded_field"):
+            cloud_maps.catalogue(root)
 
 
 class TestReader:

@@ -1325,3 +1325,38 @@ catalogues:
   - https://ssb.stsci.edu/cdbs/grid/kc96/starb4_template.fits
   - https://ssb.stsci.edu/cdbs/grid/kc96/starb5_template.fits
   - https://ssb.stsci.edu/cdbs/grid/kc96/starb6_template.fits
+
+- key: smash-clouds
+  title: SMASH portraits of the Magellanic Clouds
+  reference: CTIO/NOIRLab/NSF/AURA/SMASH/D. Nidever
+  license: CC BY 4.0
+  terms_url: https://noirlab.edu/public/copyright/
+  distribution: open
+  makers: [United States, Chile]
+  distribution_reason: Attribution is required.
+  urls:
+  - https://storage.noirlab.edu/media/archives/images/original/noirlab2030a.tif
+  - https://storage.noirlab.edu/media/archives/images/original/noirlab2030b.tif
+
+- key: heritage-bembb
+  title: HERITAGE dust surface densities
+  reference: Gordon et al. 2014, ApJ 797, 85
+  license: Please reference Gordon et al. 2014.
+  terms_url: https://www.stsci.edu/~kgordon/heritage/
+  distribution: open
+  makers: [United States]
+  distribution_reason: The terms ask for a citation.
+  urls:
+  - https://www.stsci.edu/~kgordon/heritage/heritage_lmc_rebin_dust_fit_maps_bembb_19apr14.tar.gz
+  - https://www.stsci.edu/~kgordon/heritage/heritage_smc_rebin_dust_fit_maps_bembb_19apr14.tar.gz
+
+- key: skowron-2021
+  title: OGLE-IV red clump reddening in the Magellanic Clouds
+  reference: Skowron et al. 2021, ApJS 252, 23
+  license: Please cite the paper when using the data or referring to these OGLE results.
+  terms_url: https://ogle.astrouw.edu.pl/ms_ext/
+  distribution: open
+  makers: [Poland]
+  distribution_reason: The terms ask for a citation.
+  urls:
+  - https://ogle.astrouw.edu.pl/ms_ext/skowron2020_evi.fits

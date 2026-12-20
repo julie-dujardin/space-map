@@ -109,6 +109,7 @@ class CloudRow:
     absolute_v: float
     half_light_pc: float
     reference_distance: str
+    apparent_v: float
 
 
 def lvdb_cloud(key: str) -> CloudRow:
@@ -122,4 +123,5 @@ def lvdb_cloud(key: str) -> CloudRow:
         float(row["M_V"]),
         float(row["rhalf_sph_physical"]),
         row["ref_distance"],
+        float(row["apparent_magnitude_v"]),
     )
