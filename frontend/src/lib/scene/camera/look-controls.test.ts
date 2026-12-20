@@ -41,16 +41,18 @@ const ORBIT = 1.4;
 function setup(
 	radius: number | null = RADIUS,
 	orbit = ORBIT,
-	relief: (direction: Vector3) => number = () => 0
+	relief: (direction: Vector3) => number = () => 0,
+	horizon = false
 ) {
 	const camera = new PerspectiveCamera(50, 1, 0.001, 100);
 	camera.position.set(0, 0, orbit);
 	const { canvas, fire } = fakeCanvas();
 	/** The drawn ground, which a test can refine under the view. */
 	const ground = { radius };
-	const controls = new LookOrbitControls(camera, canvas, (n) =>
-		ground.radius === null ? null : ground.radius + relief(n)
-	);
+	const controls = new LookOrbitControls(camera, canvas, {
+		radius: (n) => (ground.radius === null ? null : ground.radius + relief(n)),
+		horizon: () => horizon
+	});
 	controls.update();
 	const middleDrag = (dx: number, dy: number) => {
 		const base = { pointerId: 1, pointerType: 'mouse', button: 1, clientX: 500, clientY: 500 };
@@ -115,6 +117,55 @@ function viewCentreOffset(camera: PerspectiveCamera, point: Vector3): number {
 }
 
 describe('LookOrbitControls', () => {
+	describe('over a horizon', () => {
+		const overHole = (orbit: number) => setup(RADIUS, orbit, undefined, true);
+		const away = (camera: PerspectiveCamera) =>
+			camera.getWorldDirection(new Vector3()).angleTo(camera.position.clone().normalize());
+
+		it('turns about the camera', () => {
+			const { camera, middleDrag } = overHole(5);
+			const before = camera.position.clone();
+			middleDrag(0, -200);
+			expect(camera.position.distanceTo(before)).toBeLessThan(1e-12);
+			expect(away(camera)).toBeLessThan(Math.PI - 0.1);
+		});
+
+		it('stops short of looking back from out past the photon sphere', () => {
+			const { camera, middleDrag } = overHole(5);
+			middleDrag(0, -5000);
+			expect(Math.PI - away(camera)).toBeCloseTo(MAX_TILT, 9);
+		});
+
+		it('looks straight back near it', () => {
+			const { camera, controls, middleDrag } = overHole(1.1);
+			middleDrag(0, -5000);
+			expect(away(camera)).toBeLessThan(1e-6);
+			expect(controls.look.tilt).toBeCloseTo(Math.PI, 9);
+		});
+
+		it('gives the turn back up as the camera leaves it', () => {
+			const { camera, controls, middleDrag } = overHole(1.1);
+			middleDrag(0, -5000);
+			controls.moveOrbit((orbit) => orbit.multiplyScalar(2));
+			controls.update();
+			expect(controls.look.tilt).toBeCloseTo(MAX_TILT, 9);
+			expect(Math.PI - away(camera)).toBeCloseTo(MAX_TILT, 9);
+		});
+
+		it('does not tilt far from it', () => {
+			const { controls, middleDrag } = overHole(25);
+			middleDrag(0, -200);
+			expect(controls.turned).toBe(false);
+		});
+
+		it('has no ground to land on', () => {
+			const { controls } = overHole(5);
+			const from = new Vector3(0, 0, 5);
+			expect(controls.groundAlong(from, new Vector3(0, 0, -1), new Vector3())).toBe(false);
+			expect(controls.looksOver(from, new Vector3(0, 0, RADIUS))).toBe(false);
+		});
+	});
+
 	it('tilts about the ground at the centre of the view', () => {
 		const { camera, middleDrag } = setup();
 		const ground = groundUnder(camera.position);
@@ -743,7 +794,7 @@ describe('LookOrbitControls wheel', () => {
 		const camera = new PerspectiveCamera(50, 1, 0.001, 100);
 		camera.position.set(0, 0, orbit);
 		const { canvas, fire } = fakeCanvas();
-		const controls = new LookOrbitControls(camera, canvas, () => RADIUS);
+		const controls = new LookOrbitControls(camera, canvas, { radius: () => RADIUS });
 		controls.enableDamping = false;
 		controls.update();
 		if (tilted) {

@@ -316,7 +316,7 @@ describe('viewOverSite', () => {
 			const view = viewOverSite(site, offset, quat);
 			const camera = new PerspectiveCamera(50, 1, 1e-4, 10);
 			camera.position.set(...sphericalToCartesian([0, 0, 0], -7, 282, view.zoom, quat));
-			const controls = new LookOrbitControls(camera, canvas, () => site.radius);
+			const controls = new LookOrbitControls(camera, canvas, { radius: () => site.radius });
 			controls.update();
 			controls.setLook(view.look!);
 			const stood = seat.clone().add(offset);

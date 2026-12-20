@@ -13,6 +13,28 @@ export const MAX_TILT = MathUtils.degToRad(80);
 export const LOOK_FULL_HEIGHT = 0.5;
 export const LOOK_NONE_HEIGHT = 1;
 
+/** The same over a black hole's horizon, in its radii: from 10 Schwarzschild
+ *  radii the shadow spans half a 60° view. */
+const HORIZON_LOOK_FULL_HEIGHT = 9;
+const HORIZON_LOOK_NONE_HEIGHT = 19;
+
+/** Heights over a horizon, in its radii, between which the steepest tilt
+ *  grows from `MAX_TILT` to straight away from the hole: from the photon
+ *  sphere, under which the sky that escapes is a window overhead. */
+const HORIZON_BACK_NONE_HEIGHT = 0.5;
+const HORIZON_BACK_FULL_HEIGHT = 0.2;
+
+/** What the view tilts over. */
+export interface LookGround {
+	/** Distance from the target to its ground along a unit direction, in
+	 *  scene units; null for none, and no tilt. */
+	radius(direction: Vector3): number | null;
+	/** That ground is a black hole's horizon. There is nothing to land on:
+	 *  the view turns about the camera, and near the horizon it may turn
+	 *  back to look straight up, away from the hole. */
+	horizon?(): boolean;
+}
+
 /** The view's turn, in radians: `tilt` off the vertical toward the horizon,
  *  `heading` round the vertical off north, counterclockwise as seen from above. */
 export interface LookAngles {
@@ -107,6 +129,11 @@ const GLIDING_SQ = 1e-12;
  *  which the swing point stays: a metre or so on a planet, not the rounding
  *  of each frame's read. */
 const PIVOT_REFINE = 1e-7;
+
+/** 1 at or under the height `full`, 0 from `none` up, eased between. */
+function nearShare(height: number, full: number, none: number): number {
+	return 1 - MathUtils.smoothstep(height, full, none);
+}
 
 /** A touch as three's handlers read it. */
 interface TouchPoint {
@@ -211,9 +238,7 @@ export class LookOrbitControls extends OrbitControls {
 	constructor(
 		camera: PerspectiveCamera,
 		private readonly canvas: HTMLElement,
-		/** Distance from the target to its ground along a unit direction, in
-		 *  scene units; null for none, and no tilt. */
-		private readonly surfaceRadius: (direction: Vector3) => number | null,
+		private readonly ground: LookGround,
 		/** The turn settled where nobody's gesture put it: the view to report. */
 		private readonly onTurnSettled: () => void = () => {}
 	) {
@@ -267,13 +292,13 @@ export class LookOrbitControls extends OrbitControls {
 			this.pendingLook = { tilt, heading };
 			return;
 		}
-		const share = this.lookShare();
-		if (share === 0) return;
+		const limit = this.tiltLimit();
+		if (limit === 0) return;
 		this.orbitPos.copy(cam.position);
 		this.orbitQuat.copy(cam.quaternion);
 		this.samplePivot();
-		this.tilt = MathUtils.clamp(tilt, 0, MAX_TILT);
-		this.holdAngles(share);
+		this.tilt = MathUtils.clamp(tilt, 0, Math.PI);
+		this.holdAngles(limit);
 		this.looking = true;
 		this.placedByName = true;
 		this.place();
@@ -318,7 +343,7 @@ export class LookOrbitControls extends OrbitControls {
 	 *  surface, or one it stands on. */
 	private groundKnown(): boolean {
 		_n.subVectors(this.orbitPosition, this.target).normalize();
-		return this.surfaceRadius(_n) !== null;
+		return this.ground.radius(_n) !== null;
 	}
 
 	/** Let `move` shift the orbit, the tilt going along: a limit holds the
@@ -349,6 +374,10 @@ export class LookOrbitControls extends OrbitControls {
 		if (!orbitMoved) {
 			this.placedPos.copy(cam.position);
 			this.placedQuat.copy(cam.quaternion);
+			return;
+		}
+		if (this.ground.horizon?.()) {
+			this.moveOrbit((orbit) => orbit.copy(cam.position));
 			return;
 		}
 		_n.subVectors(this.orbitPos, this.target).normalize();
@@ -405,7 +434,7 @@ export class LookOrbitControls extends OrbitControls {
 		this.orbitPos.copy(cam.position);
 		this.orbitQuat.copy(cam.quaternion);
 		// Out of reach of the ground the camera is back on the orbit pose.
-		if (!this.holdAngles(this.lookShare())) {
+		if (!this.holdAngles(this.tiltLimit())) {
 			this.looking = false;
 			return changed;
 		}
@@ -551,7 +580,7 @@ export class LookOrbitControls extends OrbitControls {
 	_handleTouchStartDollyPan(event: TouchPoint): void {
 		orbitHandlers._handleTouchStartDollyPan.call(this, event);
 		const [a, b] = this.fingers();
-		this.twoFinger.begin(a, b, this.enableRotate && this.lookShare() > 0);
+		this.twoFinger.begin(a, b, this.enableRotate && this.tiltLimit() > 0);
 	}
 
 	_handleTouchMoveDollyPan(event: TouchPoint): void {
@@ -606,6 +635,7 @@ export class LookOrbitControls extends OrbitControls {
 	/** Where the ray from `from` along the unit `dir` meets the ground, both
 	 *  from the target. False where it passes the ground by. */
 	groundAlong(from: Vector3, dir: Vector3, out: Vector3): boolean {
+		if (this.ground.horizon?.()) return false;
 		const b = from.dot(dir);
 		if (b >= 0) return false;
 		let ground = 0;
@@ -613,7 +643,7 @@ export class LookOrbitControls extends OrbitControls {
 		const heightAt = (t: number): number => {
 			out.copy(from).addScaledVector(dir, t);
 			const range = out.length();
-			ground = this.surfaceRadius(_n.copy(out).divideScalar(range)) ?? 0;
+			ground = this.ground.radius(_n.copy(out).divideScalar(range)) ?? 0;
 			return range - ground;
 		};
 		let height = heightAt(0);
@@ -645,12 +675,12 @@ export class LookOrbitControls extends OrbitControls {
 	 *  both from the target: the tilt is one its height allows. */
 	looksOver(from: Vector3, ground: Vector3): boolean {
 		const n = _n.copy(ground).normalize();
-		const radius = this.surfaceRadius(n);
-		if (!radius) return false;
+		const radius = this.ground.radius(n);
+		if (!radius || this.ground.horizon?.()) return false;
 		const offset = _from.copy(from).addScaledVector(n, -radius);
 		const range = offset.length();
-		const share = this.shareAt(range / radius);
-		return share > 0 && offset.dot(n) >= range * Math.cos(MAX_TILT * share);
+		const limit = this.limitAt(range / radius);
+		return limit > 0 && offset.dot(n) >= range * Math.cos(limit);
 	}
 
 	/**
@@ -663,7 +693,7 @@ export class LookOrbitControls extends OrbitControls {
 		const n = _n.copy(ground).normalize();
 		const back = _from
 			.copy(from)
-			.addScaledVector(n, -(this.surfaceRadius(n) ?? 0))
+			.addScaledVector(n, -(this.ground.radius(n) ?? 0))
 			.normalize();
 		const right = _right.crossVectors(n, back);
 		if (right.lengthSq() < 1e-12) {
@@ -679,7 +709,7 @@ export class LookOrbitControls extends OrbitControls {
 	 *  from the target: the orbit goes over that ground, tilted off it. */
 	lookToward(ground: Vector3): void {
 		const n = _pivotGround.copy(ground).normalize();
-		this.groundRadius = this.surfaceRadius(n) ?? 0;
+		this.groundRadius = this.ground.radius(n) ?? 0;
 		this.turnOnto(n, this.groundRadius);
 	}
 
@@ -703,7 +733,7 @@ export class LookOrbitControls extends OrbitControls {
 		this.orbitQuat.setFromRotationMatrix(_look);
 		this.placedByName = false;
 		this.looking = true;
-		if (!this.holdAngles(this.lookShare())) {
+		if (!this.holdAngles(this.tiltLimit())) {
 			this.looking = false;
 			return;
 		}
@@ -745,8 +775,8 @@ export class LookOrbitControls extends OrbitControls {
 			this.heldHeading += heading;
 		}
 		if (tilt === 0) return;
-		const share = this.lookShare();
-		if (share === 0) return;
+		const limit = this.tiltLimit();
+		if (limit === 0) return;
 		if (!this.looking) {
 			this.looking = true;
 			this.tilt = 0;
@@ -755,32 +785,34 @@ export class LookOrbitControls extends OrbitControls {
 			this.samplePivot();
 		}
 		this.tilt = Math.max(0, this.tilt + tilt);
-		this.holdAngles(share);
+		this.holdAngles(limit);
 		this.place();
 	}
 
-	/** Share of the full tilt the orbit's height allows. */
-	private lookShare(): number {
+	/** Steepest tilt the orbit's height allows: none out in space. */
+	private tiltLimit(): number {
 		_n.subVectors(this.orbitPosition, this.target);
 		const range = _n.length();
-		const ground = range > 0 ? this.surfaceRadius(_n.divideScalar(range)) : null;
-		return ground ? this.shareAt((range - ground) / ground) : 0;
+		const ground = range > 0 ? this.ground.radius(_n.divideScalar(range)) : null;
+		return ground ? this.limitAt((range - ground) / ground) : 0;
 	}
 
-	/** {@link lookShare} at a height over the ground, in radii of it. */
-	private shareAt(height: number): number {
-		const t = MathUtils.clamp(
-			(LOOK_NONE_HEIGHT - height) / (LOOK_NONE_HEIGHT - LOOK_FULL_HEIGHT),
-			0,
-			1
+	/** {@link tiltLimit} at a height over the ground, in radii of it. */
+	private limitAt(height: number): number {
+		if (!this.ground.horizon?.()) {
+			return MAX_TILT * nearShare(height, LOOK_FULL_HEIGHT, LOOK_NONE_HEIGHT);
+		}
+		const back = nearShare(height, HORIZON_BACK_FULL_HEIGHT, HORIZON_BACK_NONE_HEIGHT);
+		return (
+			MathUtils.lerp(MAX_TILT, Math.PI, back) *
+			nearShare(height, HORIZON_LOOK_FULL_HEIGHT, HORIZON_LOOK_NONE_HEIGHT)
 		);
-		return t * t * (3 - 2 * t);
 	}
 
-	/** Hold the tilt within `share` of its range. False when none is left. */
-	private holdAngles(share: number): boolean {
-		this.tilt = Math.min(this.tilt, MAX_TILT * share);
-		return share > 0;
+	/** Hold the tilt within `limit`. False when none is left. */
+	private holdAngles(limit: number): boolean {
+		this.tilt = Math.min(this.tilt, limit);
+		return limit > 0;
 	}
 
 	/**
@@ -794,7 +826,7 @@ export class LookOrbitControls extends OrbitControls {
 		if (!this.looking) return false;
 		_n.subVectors(this.orbitPos, this.target);
 		const range = _n.length();
-		const ground = range > 0 ? this.surfaceRadius(_n.divideScalar(range)) : null;
+		const ground = range > 0 ? this.ground.radius(_n.divideScalar(range)) : null;
 		if (ground === null) return true;
 		if (Math.abs(ground - this.groundRadius) <= ground * PIVOT_REFINE) return true;
 		this.groundRadius = ground;
@@ -808,7 +840,7 @@ export class LookOrbitControls extends OrbitControls {
 		if (!this.groundAlong(_from, _ray, _pivotGround)) return true;
 		const radius = _pivotGround.length();
 		_pivotGround.divideScalar(radius);
-		this.groundRadius = this.surfaceRadius(_pivotGround) ?? radius;
+		this.groundRadius = this.ground.radius(_pivotGround) ?? radius;
 		this.turnOnto(_pivotGround, radius);
 		return this.looking;
 	}
@@ -817,17 +849,19 @@ export class LookOrbitControls extends OrbitControls {
 	private samplePivot(): void {
 		_n.subVectors(this.orbitPos, this.target);
 		const range = _n.length();
-		this.groundRadius = (range > 0 && this.surfaceRadius(_n.divideScalar(range))) || 0;
+		this.groundRadius = (range > 0 && this.ground.radius(_n.divideScalar(range))) || 0;
 		this.pivotRadius = Math.min(this.groundRadius, range);
 	}
 
-	/** Swing the orbit pose about the ground under the centre of the view. */
+	/** Swing the orbit pose about the ground under the centre of the view,
+	 *  or over a horizon about the camera itself. */
 	private place(): void {
 		const cam = this.object;
 		_n.subVectors(this.orbitPos, this.target);
 		const range = _n.length();
 		if (range > 0) _n.divideScalar(range);
-		_pivot.copy(this.target).addScaledVector(_n, Math.min(this.pivotRadius, range));
+		const pivot = this.ground.horizon?.() ? range : Math.min(this.pivotRadius, range);
+		_pivot.copy(this.target).addScaledVector(_n, pivot);
 		_right.set(1, 0, 0).applyQuaternion(this.orbitQuat);
 		_qTilt.setFromAxisAngle(_right, this.tilt);
 		cam.position.copy(this.orbitPos).sub(_pivot).applyQuaternion(_qTilt).add(_pivot);

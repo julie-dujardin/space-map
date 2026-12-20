@@ -34,7 +34,12 @@ import { DAY_EXPOSURE, SUN_ILLUMINANCE_LX } from '#lib/scene/exposure/units.ts';
 import { EXPOSURE_UNIFORMS } from '#lib/scene/exposure/uniforms.ts';
 import { setBloomLaw } from '#lib/scene/setup/bloom-high-pass.ts';
 import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { LEVEL_LOOK, LookOrbitControls, type LookAngles } from './camera/look-controls';
+import {
+	LEVEL_LOOK,
+	LookOrbitControls,
+	type LookAngles,
+	type LookGround
+} from './camera/look-controls';
 import { cartesianToSpherical, sphericalToCartesian } from '#lib/math/spherical.ts';
 import { OrbitalSource } from '#lib/fetch/position/format.ts';
 import {
@@ -750,7 +755,7 @@ export class SceneRenderer {
 		this.controls = new LookOrbitControls(
 			this.camera,
 			canvas,
-			this.lookSurfaceRadius,
+			this.lookGround,
 			() => (this.pendingUrlWrite = true)
 		);
 		this.controls.enableDamping = true;
@@ -2901,16 +2906,21 @@ export class SceneRenderer {
 	}
 
 	/** The ground the tilt and the wheel work over: the focused body's drawn
-	 *  surface along `direction`. None where nothing is drawn to stand on — a
-	 *  craft, a star with no disc — and none while the camera is held or looks
-	 *  away. */
-	private lookSurfaceRadius = (direction: Vector3): number | null => {
-		const focused = this.focusController.current;
-		if (this.holdingCamera || this.focus.aim || !focused) return null;
-		const bo = this.bodyObjects.get(focused.data.id);
-		if (isModelBearing(focused) || !(bo?.mesh || hasModelSurface(bo))) return null;
-		const radiusKm = effectiveRadiusKm(focused.data);
-		return kmToScene(this.motionGround.radiusKm(focused, direction) ?? radiusKm);
+	 *  surface, or a black hole's horizon. None where nothing is drawn to
+	 *  stand on — a craft, a star with no disc — and none while the camera is
+	 *  held or looks away. */
+	private readonly lookGround: LookGround = {
+		radius: (direction) => {
+			const focused = this.focusController.current;
+			if (this.holdingCamera || this.focus.aim || !focused) return null;
+			const horizonKm = holeHorizonKm(focused);
+			if (horizonKm) return kmToScene(horizonKm);
+			const bo = this.bodyObjects.get(focused.data.id);
+			if (isModelBearing(focused) || !(bo?.mesh || hasModelSurface(bo))) return null;
+			const radiusKm = effectiveRadiusKm(focused.data);
+			return kmToScene(this.motionGround.radiusKm(focused, direction) ?? radiusKm);
+		},
+		horizon: () => !!holeHorizonKm(this.focusController.current)
 	};
 
 	private onControlsEnd = (): void => {
@@ -4059,4 +4069,10 @@ function disposeTexture(value: unknown): void {
 	if (value && typeof value === 'object' && (value as { isTexture?: boolean }).isTexture) {
 		(value as { dispose(): void }).dispose();
 	}
+}
+
+/** The horizon's radius (km) of a black hole, null for any other body. */
+function holeHorizonKm(body: PositionedBody | null | undefined): number | null {
+	const anchor = body?.extrasolar;
+	return anchor?.lensRsKm && !anchor.neutronStar ? anchor.lensRsKm : null;
 }
