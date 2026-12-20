@@ -7,6 +7,7 @@ import {
 	tierRank,
 	highestAvailableTier
 } from '#lib/scene/objects/body/textures.ts';
+import { updateCloudShadow } from '#lib/scene/objects/surface/cloud-shadow.ts';
 import { cloudTilesServe, updateCloudTiles } from '#lib/scene/objects/surface/cloud-tiles.ts';
 import { cloudFrameForJd, loadCloudTexture } from '#lib/scene/objects/surface/clouds.ts';
 import {
@@ -177,4 +178,8 @@ export function updateTextureLOD(
 			updateCloudTiles(bo, camera, renderer, devicePx, tiled, invalidate);
 		}
 	}
+
+	// For every body, as the visibility of the clouds above, and once their
+	// windows are those of this frame.
+	for (const bo of bodyObjects.values()) updateCloudShadow(bo);
 }

@@ -33,18 +33,23 @@ import { hookChain, layerGlsl, tilesDrawable } from './tile-overlay';
  *  which the tiers serve: its tiles would not be in before the next one. */
 const TIME_LAPSE_MS = 5000;
 
-const CLOUD_PARS = layerGlsl('CloudTile', 'cloudTileLayer');
+/** `cloudTexel`, for the clouds and for the ground in their shadow: the tiles
+ *  at anchor + off over the texel of the tier there. */
+export const CLOUD_PARS = /* glsl */ `
+${layerGlsl('CloudTile', 'cloudTileLayer')}
+vec4 cloudTexel( vec3 off, vec4 tier ) {
+	float covered;
+	float carried;
+	float opacity = cloudTileLayer( off, tier.aaa, covered, carried ).r;
+	// The browser decodes a tier with its white multiplied by its opacity.
+	vec3 white = sRGBTransferEOTF( vec4( vec3( opacity ), 1.0 ) ).rgb;
+	return vec4( mix( tier.rgb, white, covered ), opacity );
+}
+`;
 
 const CLOUD_FRAGMENT = /* glsl */ `
 #ifdef USE_MAP
-	vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-	float cloudCovered;
-	float cloudCarried;
-	sampledDiffuseColor.a = cloudTileLayer( sampledDiffuseColor.aaa, cloudCovered, cloudCarried ).r;
-	// The browser decodes a tier with its white multiplied by its opacity.
-	vec3 cloudWhite = sRGBTransferEOTF( vec4( sampledDiffuseColor.aaa, 1.0 ) ).rgb;
-	sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, cloudWhite, cloudCovered );
-	diffuseColor *= sampledDiffuseColor;
+	diffuseColor *= cloudTexel( vCloudTileOff, texture2D( map, vMapUv ) );
 #endif
 `;
 
@@ -68,7 +73,7 @@ async function loadCloudTile(url: string, signal: AbortSignal): Promise<LoadedTi
 	};
 }
 
-const CLOUD_TILES: TileKind = {
+export const CLOUD_TILES: TileKind = {
 	format: RedFormat,
 	type: UnsignedByteType,
 	colorSpace: NoColorSpace,

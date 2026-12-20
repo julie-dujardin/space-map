@@ -5,6 +5,7 @@ import type { LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
 import type { CreditFields } from '#lib/credits/imagery-layers.ts';
 import type { LabelAnnotation } from './label/annotations';
 import type { RingNode } from './objects/surface/rings';
+import type { CloudShadow } from './objects/surface/cloud-shadow';
 import type { CloudNode } from './objects/surface/clouds';
 import type { EmissiveLayer } from './objects/surface/night-lights';
 import type { AppliedAppearance } from './objects/body/appearance';
@@ -199,6 +200,8 @@ export interface BodyObjects {
 	 *  the shadow caster is chosen by opacity when the bundles load. */
 	rings: RingNode[];
 	clouds: CloudNode | null;
+	/** The shadow of the clouds in the ground's shader, from the first cloud on. */
+	cloudShadow?: CloudShadow;
 	/** The body ships a cloud layer. Its measured albedo counts the clouds. */
 	cloudsShipped?: boolean;
 	atmosphere: AtmosphereNode | null;

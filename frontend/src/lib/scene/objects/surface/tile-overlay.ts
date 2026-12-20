@@ -64,8 +64,8 @@ export interface TileOverlay extends TileLayer {
 }
 
 /** The uniforms of the chain whose names start with `u${name}`, and `fn`,
- *  which blends its tiles over the map's own value: it also gives how much of
- *  the fragment they cover and the alpha they carry there. */
+ *  which blends its tiles at anchor + off over the map's own value: it also
+ *  gives how much of the fragment they cover and the alpha they carry there. */
 export function layerGlsl(name: string, fn: string): string {
 	return /* glsl */ `
 varying vec3 v${name}Off;
@@ -77,14 +77,14 @@ uniform vec2 u${name}Home[ ${MAX_DRAWN} ];
 uniform vec3 u${name}Anchor;
 uniform vec2 u${name}Filter;
 ${TILE_CHAIN_GLSL}
-vec3 ${fn}( vec3 below, out float covered, out float carried ) {
+vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried ) {
 	covered = 0.0;
 	carried = 0.0;
 	if ( u${name}Window[ 0 ].w < 0.5 ) return below;
 	mat3x2 map;
 	mat3x2 cap;
 	float side;
-	tileChartsFrom( u${name}Anchor, v${name}Off, map, cap, side );
+	tileChartsFrom( u${name}Anchor, off, map, cap, side );
 
 	float rows = ${WINDOW_TILES.toFixed(1)};
 	vec3 colour = vec3( 0.0 );
@@ -122,7 +122,7 @@ ${layerGlsl('Tile', 'tileLayer')}
 vec3 tileColour( vec3 below ) {
 	float covered;
 	float water;
-	vec3 colour = tileLayer( below, covered, water );
+	vec3 colour = tileLayer( vTileOff, below, covered, water );
 	tileWater = water * uTileWater;
 	tileCovered = covered * uTileWater;
 	return colour;
@@ -149,7 +149,7 @@ const EMISSIVE_FRAGMENT = /* glsl */ `
 	float emissiveCovered;
 	float emissiveCarried;
 	vec4 emissiveColor = texture2D( emissiveMap, vEmissiveMapUv );
-	totalEmissiveRadiance *= emissiveTileLayer( emissiveColor.rgb, emissiveCovered, emissiveCarried );
+	totalEmissiveRadiance *= emissiveTileLayer( vEmissiveTileOff, emissiveColor.rgb, emissiveCovered, emissiveCarried );
 #endif
 `;
 
@@ -189,7 +189,7 @@ export function hookChain(
 	material: MeshStandardMaterial,
 	mod: string,
 	name: string,
-	chain: TileChain,
+	chain: Pick<TileChain, 'uniforms'>,
 	uniforms: Record<string, { value: unknown }>,
 	fragment: (shader: string) => string
 ): void {
