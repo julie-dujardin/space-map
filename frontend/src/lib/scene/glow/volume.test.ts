@@ -3,7 +3,9 @@ import { configureHost } from '#lib/host.ts';
 import { KIND_VOLUME } from '#lib/fetch/extrasolar/container.ts';
 import { NestFormatError } from '#lib/scene/dust/nest.ts';
 import type { GlowModel } from './model';
-import { GLOW_FORMAT, fetchGlowMetadata, fetchGlowVolume, type GlowMetadata } from './volume';
+import { DataUtils } from 'three';
+import { CLOUD_LAYERS, type CloudMapEntry } from './cloud-maps';
+import { fetchGlowMetadata, fetchGlowVolume, type GlowMetadata } from './volume';
 
 const fetchFile = vi.hoisted(() => vi.fn());
 const fetchFar = vi.hoisted(() => vi.fn());
@@ -56,7 +58,7 @@ const MODEL: GlowModel = {
 	far_side_arms: 1
 };
 const META: GlowMetadata = {
-	format: GLOW_FORMAT,
+	format: 2,
 	token: '0123456789abcdef',
 	distribution: 'open',
 	inputs: { dust: 'cda0ccc3900bbf23' },
@@ -95,10 +97,17 @@ describe('the glow metadata', () => {
 		expect(await fetchGlowMetadata()).toBeNull();
 	});
 
-	it('refuses a format it cannot read, the one before this one too', async () => {
-		serve(200, { ...META, format: GLOW_FORMAT + 1 });
+	it('refuses a format it cannot read, the one before 2 too', async () => {
+		serve(200, { ...META, format: 4 });
 		await expect(fetchGlowMetadata()).rejects.toThrow(NestFormatError);
-		serve(200, { ...META, format: GLOW_FORMAT - 1 });
+		serve(200, { ...META, format: 1 });
+		await expect(fetchGlowMetadata()).rejects.toThrow(NestFormatError);
+	});
+
+	it('reads format 3 with its Cloud maps, and refuses it without them', async () => {
+		serve(200, META3);
+		expect(await fetchGlowMetadata()).toEqual(META3);
+		serve(200, { ...META3, clouds: undefined });
 		await expect(fetchGlowMetadata()).rejects.toThrow(NestFormatError);
 	});
 
@@ -128,5 +137,54 @@ describe('the glow volume', () => {
 		]);
 		expect(fetchFar).toHaveBeenCalledWith('low');
 		expect(volume.emission).toBeNull();
+		expect(volume.cloudMaps).toEqual([]);
+	});
+
+	it('takes the Clouds from their maps in format 3, at half size on the low tier', async () => {
+		fetchFile.mockImplementation(async (path: string) =>
+			path === 'lmc.bin.gz'
+				? { kind: KIND_VOLUME, info: CLOUD_INFO, uint16: () => cloudTexels() }
+				: { kind: KIND_VOLUME, uint16: () => new Uint16Array(8) }
+		);
+		fetchFar.mockResolvedValue(null);
+		const high = await fetchGlowVolume(META3, 'high');
+		expect(high.clouds).toEqual([]);
+		expect(high.cloudMaps.map(({ name, size }) => [name, size])).toEqual([['lmc', 2]]);
+		const low = await fetchGlowVolume(META3, 'low');
+		expect(low.cloudMaps[0].size).toBe(1);
 	});
 });
+
+const CLOUD: CloudMapEntry = {
+	path: 'lmc.bin.gz',
+	bytes: 1,
+	texture: 6,
+	size: 2,
+	half_kpc: 12,
+	frame: [
+		[7.5748, -41.0121, -26.829],
+		[0.819, -0.211, 0.533],
+		[-0.565, -0.139, 0.813],
+		[-0.0976, -0.9676, -0.2328]
+	],
+	outside_diffuse_share: 0.0004,
+	layers: CLOUD_LAYERS,
+	foreground_a0: 0.2
+};
+const META3: GlowMetadata = { ...META, format: 3, clouds: { lmc: CLOUD } };
+
+/** VOLUME_INFO: columns, rows, layers, texture, tier. */
+const CLOUD_INFO = new DataView(Uint8Array.from([2, 0, 2, 0, 4, 0, 6, 0]).buffer);
+
+/** Every texel lit: one profile 1 kpc deep at the plane. */
+function cloudTexels(): Uint16Array {
+	const layer = [
+		[10, 5, 1, 0.8],
+		[0.7, 0.2, 0, 1],
+		[0, 1, 0, 1],
+		[1, 0.9, 0, 0]
+	];
+	return Uint16Array.from({ length: 4 * 4 * 4 }, (_, i) =>
+		DataUtils.toHalfFloat(layer[Math.floor(i / 16)][i % 4])
+	);
+}

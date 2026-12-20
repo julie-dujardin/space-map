@@ -21,6 +21,15 @@ import { tilesBase } from '#lib/fetch/data-base.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import { fetchStoredMetadata } from '#lib/scene/dust/nest.ts';
 import type { GlowEmission } from '#lib/scene/glow/emission.ts';
+import {
+	CloudTextures,
+	checkCloudMaps,
+	fetchCloudMaps,
+	halfCloud,
+	type Cloud
+} from '#lib/scene/glow/cloud-maps.ts';
+import type { ModelFainter } from '#lib/scene/glow/model.ts';
+import { GLOW_FORMATS, type GlowMetadata } from '#lib/scene/glow/volume.ts';
 import { LINEAR_CODEC, logCodec, mipChain } from './mips';
 import { decodePng } from './png';
 
@@ -151,6 +160,31 @@ export interface LiteMaps {
 	volume: LiteVolume;
 	thinLut: DataTexture;
 	ranges: Record<string, [number, number]>;
+	/** The Clouds' maps of a glow of format 3, at half size; null where the
+	 *  analytic Clouds of `meta.clouds` draw. */
+	clouds: LiteClouds | null;
+}
+
+export interface LiteClouds {
+	clouds: Cloud[];
+	fainter: ModelFainter;
+	/** Made by `uploadLiteMaps`. */
+	textures: CloudTextures | null;
+}
+
+/** The glow's Cloud maps where it is of format 3. The glow is another export:
+ *  any failure of it, a stale token included, leaves the analytic Clouds. */
+async function fetchLiteClouds(): Promise<LiteClouds | null> {
+	try {
+		const glow = await fetchStoredMetadata<GlowMetadata>('glow', GLOW_FORMATS);
+		if (glow?.format !== 3 || !glow.model) return null;
+		checkCloudMaps(glow.clouds ?? {});
+		const clouds = await fetchCloudMaps(glow.token, glow.clouds!);
+		return { clouds: clouds.map(halfCloud), fainter: glow.model.fainter, textures: null };
+	} catch (err) {
+		console.warn('[lite galaxy] the Clouds’ maps did not load, the analytic Clouds draw:', err);
+		return null;
+	}
 }
 
 async function loadMap(
@@ -263,6 +297,12 @@ export function uploadLiteMaps(renderer: WebGLRenderer, maps: LiteMaps): void {
 	}
 	volume.mips = [];
 	dropPixels(volume.texture);
+	if (maps.clouds) {
+		const textures = new CloudTextures(renderer, maps.clouds.clouds);
+		textures.finish();
+		maps.clouds.textures = textures;
+		for (const cloud of maps.clouds.clouds) cloud.texels = new Uint16Array(0);
+	}
 }
 
 export const fetchLiteMetadata = (): Promise<LiteMetadata | null> =>
@@ -278,12 +318,13 @@ export async function fetchLiteMaps(meta: LiteMetadata, size: LiteSize): Promise
 	const url = (file: string) => `${base}/${file}?v=${meta.token}`;
 	const map = (entry: { file: string; channels: Channels }) =>
 		loadMap(url(entry.file), entry.channels, tier.log_ranges);
-	const [a, b, c, local, volume] = await Promise.all([
+	const [a, b, c, local, volume, clouds] = await Promise.all([
 		map(tier.maps.a),
 		map(tier.maps.b),
 		map(tier.maps.c),
 		loadMap(url(meta.local_dust.file), meta.local_dust.channels, meta.local_dust.log_ranges),
-		loadVolume(url(tier.volume.file), tier.volume)
+		loadVolume(url(tier.volume.file), tier.volume),
+		fetchLiteClouds()
 	]);
 	return {
 		meta,
@@ -294,7 +335,8 @@ export async function fetchLiteMaps(meta: LiteMetadata, size: LiteSize): Promise
 		local,
 		volume,
 		thinLut: lutTexture(meta.thin_colour_lut),
-		ranges: tier.log_ranges
+		ranges: tier.log_ranges,
+		clouds
 	};
 }
 
@@ -305,4 +347,5 @@ export function disposeLiteMaps(maps: LiteMaps): void {
 	maps.local.dispose();
 	maps.volume.texture.dispose();
 	maps.thinLut.dispose();
+	maps.clouds?.textures?.dispose();
 }

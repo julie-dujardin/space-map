@@ -98,7 +98,7 @@ type Stored = { format: number; distribution?: string };
 async function loadStoredMetadata<T extends Stored>(
 	url: string,
 	prefix: string,
-	format: number
+	format: number | readonly number[]
 ): Promise<T | null> {
 	if (tilesBase() === '') return null;
 	const res = await fetchWithTimeout(url, { cache: 'no-cache' });
@@ -114,8 +114,11 @@ async function loadStoredMetadata<T extends Stored>(
 		if (e instanceof SyntaxError) throw new NestFormatError(`${prefix} metadata.json is not JSON`);
 		throw e;
 	})) as T;
-	if (meta.format !== format) {
-		throw new NestFormatError(`${prefix} format ${meta.format}, this code reads ${format}`);
+	const formats = typeof format === 'number' ? [format] : format;
+	if (!formats.includes(meta.format)) {
+		throw new NestFormatError(
+			`${prefix} format ${meta.format}, this code reads ${formats.join(', ')}`
+		);
 	}
 	return extrasolarAllowed(meta) ? meta : null;
 }
@@ -130,7 +133,7 @@ const metadata = new Map<string, Promise<unknown>>();
  */
 export function fetchStoredMetadata<T extends Stored>(
 	prefix: string,
-	format: number
+	format: number | readonly number[]
 ): Promise<T | null> {
 	const url = `${tilesBase()}/v1/${prefix}/metadata.json`;
 	const kept = metadata.get(url);

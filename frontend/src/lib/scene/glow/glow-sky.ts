@@ -80,6 +80,7 @@ import {
 	type GlowVolume
 } from './volume';
 import type { CloudBox } from './clouds';
+import { CloudTextures } from './cloud-maps';
 import type { FarDustEntry } from './far-dust';
 import { GlowMarch, subTexel, type MarchView } from './march';
 import type { MilkyWayGlow, MilkyWayPoint, NebulaGlow } from './milky-way';
@@ -234,6 +235,8 @@ export class GlowSky implements MilkyWayGlow {
 	private regionRows: EmissionRegions | null = null;
 	/** Boxes of the Magellanic Clouds, where the march takes steps of its own. */
 	private clouds: CloudBox[] = [];
+	/** The Clouds' maps on the GPU, format 3. */
+	private cloudMaps: CloudTextures | null = null;
 	/** The parts of the emission that draw: all of them, but in the gates. */
 	private parts: EmissionParts = ALL_PARTS;
 	/** The emission alone from the Sun, over the skybox, and its passes. */
@@ -377,7 +380,9 @@ export class GlowSky implements MilkyWayGlow {
 			this.far?.textures.dispose();
 			this.emission?.dispose();
 			this.arms?.dispose();
+			this.cloudMaps?.dispose();
 		}
+		this.cloudMaps = null;
 		this.arms = null;
 		this.model = null;
 		this.far = null;
@@ -449,7 +454,7 @@ export class GlowSky implements MilkyWayGlow {
 	/** A throw here makes the load try again. So the fields change only once
 	 *  every texture is made, and a throw frees what it made. */
 	private received(meta: GlowMetadata, volume: GlowVolume): LoadPhase {
-		const { model, far, emission, arms } = volume;
+		const { model, far, emission, arms, cloudMaps } = volume;
 		const made: { dispose(): void }[] = [];
 		const keep = <T extends { dispose(): void }>(textures: T): T => {
 			made.push(textures);
@@ -469,7 +474,9 @@ export class GlowSky implements MilkyWayGlow {
 						entry: far.entry
 					}
 				: null;
+			const maps = cloudMaps.length ? keep(new CloudTextures(this.renderer, cloudMaps)) : null;
 			this.arms = arms ? keep(new ArmsTexture(this.renderer, arms)) : null;
+			this.cloudMaps = maps;
 			this.emission = lines;
 			this.regionRows = emission?.regions ?? null;
 			this.clouds = volume.clouds;
@@ -482,9 +489,9 @@ export class GlowSky implements MilkyWayGlow {
 		return 'uploading';
 	}
 
-	/** The model, then the far dust and the emission, a few slices a frame. */
-	private uploads(volumes: (VolumeTextures | EmissionTextures | null | undefined)[]) {
-		const all = volumes.filter((v): v is VolumeTextures | EmissionTextures => !!v);
+	/** The model, then the far dust, the emission and the Clouds, a few slices a frame. */
+	private uploads(volumes: ({ uploaded: boolean; step(): void } | null | undefined)[]) {
+		const all = volumes.filter((v): v is { uploaded: boolean; step(): void } => !!v);
 		return {
 			get uploaded() {
 				return all.every((v) => v.uploaded);
@@ -514,7 +521,8 @@ export class GlowSky implements MilkyWayGlow {
 			plan.tier,
 			emission && meta.emission ? { meta: meta.emission, textures: emission, parts } : null,
 			this.clouds,
-			this.arms
+			this.arms,
+			this.cloudMaps
 		);
 		const [a, b, c] = rotation;
 		const axes = new Matrix3().set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]);
@@ -567,7 +575,7 @@ export class GlowSky implements MilkyWayGlow {
 		if (load.phase === 'uploading' && model && nest && plan && meta && rotation) {
 			this.checkInputs(meta);
 			load.upload(
-				this.uploads([model, this.far?.textures, this.emission]),
+				this.uploads([model, this.far?.textures, this.emission, this.cloudMaps]),
 				() => this.build(nest, model, plan, meta, rotation),
 				noGlow
 			);
@@ -917,6 +925,11 @@ export class GlowSky implements MilkyWayGlow {
 		return this.load.phase === 'ready' ? this.nebulaDraw : null;
 	}
 
+	/** The Clouds' maps for the stars' dust, once they draw. */
+	get cloudDust(): CloudTextures | null {
+		return this.load.phase === 'ready' ? this.cloudMaps : null;
+	}
+
 	/** The sky from the Sun draws in the glow, so the UI credits it. */
 	get skyFromSun(): boolean {
 		return this.cubeShown;
@@ -980,6 +993,9 @@ export class GlowSky implements MilkyWayGlow {
 			cut: GLOW_CUT_MAG,
 			model: this.load.meta?.model ? true : false,
 			clouds: this.clouds,
+			cloudMaps:
+				this.cloudMaps?.clouds.map(({ name, size, foreground }) => ({ name, size, foreground })) ??
+				null,
 			modelInView: this.modelInView,
 			placeGain: this.placeGain,
 			joinShare: joinShare(Math.hypot(...this.at)),

@@ -58,6 +58,8 @@ const gl = vi.hoisted(() => ({
 	parts: [] as unknown[],
 	/** The steps each march was built for. */
 	steps: [] as unknown[],
+	/** The Clouds' maps each march was built with. */
+	cloudMaps: [] as unknown[],
 	marches: 0,
 	failMarch: false,
 	/** Volumes made, and the one whose constructor throws, counted from 1. */
@@ -132,6 +134,7 @@ vi.mock('./march', async (importActual) => ({
 			if (gl.failMarch) throw new Error('dust march: link failed');
 			gl.marches++;
 			gl.steps.push(args[5]);
+			gl.cloudMaps.push(args[11]);
 			const emission = args[8] as { parts: { halpha: boolean; scatter: boolean } } | null;
 			gl.parts.push(emission?.parts ?? null);
 			this.emissionAlone = !!emission && (emission.parts.halpha || emission.parts.scatter);
@@ -168,6 +171,24 @@ vi.mock('./march', async (importActual) => ({
 			if (gl.failAround) throw new Error('dust march: link failed');
 			gl.arounds.push({ origin: [...origin] as Vec3, jitter, weight, size: target.size });
 		}
+		dispose() {
+			gl.live.delete(this);
+		}
+	}
+}));
+
+vi.mock('./cloud-maps', async (importActual) => ({
+	...(await importActual<typeof import('./cloud-maps')>()),
+	CloudTextures: class {
+		readonly uploaded = true;
+		readonly external = [];
+		constructor(
+			_renderer: unknown,
+			readonly clouds: unknown[]
+		) {
+			gl.live.add(this);
+		}
+		step() {}
 		dispose() {
 			gl.live.delete(this);
 		}
@@ -261,6 +282,7 @@ vi.mock('./volume', async (importActual) => ({
 		return {
 			model: { inner: box, outer: box },
 			clouds: [],
+			cloudMaps: [],
 			far: null,
 			arms: null,
 			emission: net.emission
@@ -396,6 +418,7 @@ beforeEach(() => {
 	gl.held = [];
 	gl.parts = [];
 	gl.steps = [];
+	gl.cloudMaps = [];
 	gl.marches = 0;
 	gl.failMarch = false;
 	gl.volumes = 0;
@@ -1035,6 +1058,23 @@ describe('light that is not starlight', () => {
 		const shown = cube.length;
 		settle(glow, [1, 0, 0], { skybox: 0, skyboxLayer: false });
 		expect(cube.length).toBe(shown);
+	});
+
+	it('draws the Clouds’ maps in the march alone, so the skybox’s Clouds hand over with the rest of it', async () => {
+		withEmission();
+		net.extra = { cloudMaps: [{ name: 'lmc' }] };
+		const glow = make(PLAN, SKYBOX);
+		await ready(glow);
+		expect(gl.cloudMaps).toHaveLength(1);
+		expect(gl.cloudMaps[0]).not.toBeNull();
+		const [outside, cube, inside] = gl.composites;
+		expect(gl.composites).toHaveLength(3);
+		settle(glow, NEAR_SUN, { drawing: false, share: 0, skybox: 1, skyboxLayer: true });
+		expect(outside.length + cube.length).toBe(0);
+		expect(inside.at(-1)?.share).toBeCloseTo(1, 9);
+		settle(glow, [1, 0, 0], { skybox: 0, skyboxLayer: true });
+		expect(outside.at(-1)?.share).toBeCloseTo(joinShare(1), 9);
+		expect(cube.at(-1)?.share).toBeCloseTo(1 - joinShare(1), 9);
 	});
 
 	it('follows the stars’ share of the sky alone as they take it, so the skybox and it sum to one', async () => {

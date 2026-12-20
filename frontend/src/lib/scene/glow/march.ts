@@ -10,8 +10,9 @@
  * across the step (Hillaire 2016), so brightness does not depend on step
  * length. The second is the rest of the ray out to the model's reach, where
  * the halo is. It has no dust of its own, so it needs few steps. Its steps grow
- * with distance, so the Magellanic Clouds have boxes (`clouds.ts`) where a ray
- * takes steps of its own, and the second span skips them.
+ * with distance, so the Magellanic Clouds take steps of their own: in format 3
+ * through their maps (`cloud-maps.ts`), which the model leaves out; in format 2
+ * through their boxes in the model (`clouds.ts`), which the second span skips.
  *
  * Light that is not starlight (`emission.ts`) adds in the first span, where the
  * dust is: H-alpha at the lines' own K, and starlight that dust scatters at the
@@ -53,6 +54,7 @@ import {
 } from './emission';
 import { armsGlsl, type ArmsTexture } from './arms';
 import type { CloudBox } from './clouds';
+import { cloudLightGlsl, cloudSampler, type Cloud, type CloudTextures } from './cloud-maps';
 import { glowDensityGlsl, type FarDustEntry } from './far-dust';
 import { BLUE_NOISE_SIZE, blueNoise } from './blue-noise';
 import { modelColours, modelFainter, modelGlsl, modelReach, type GlowModel } from './model';
@@ -260,6 +262,7 @@ function fragmentShader(
 	marched: MarchLight,
 	tier: GlowTier,
 	clouds: readonly CloudBox[],
+	maps: readonly Cloud[],
 	arms: ArmsTexture | null
 ): string {
 	const levels = nest.levels;
@@ -267,9 +270,11 @@ function fragmentShader(
 	const step = stepGlsl(marched, twin);
 	const emission = marched.emission ? emissionGlsl(marched.emission, marched.parts, tier) : '';
 	const cloud = cloudGlsl(marched.stars ? clouds : [], cloudSteps(steps));
+	const cloudMaps = marched.stars && maps.length > 0;
 	return /* glsl */ `#version 300 es
 precision highp float;
 precision highp sampler3D;
+precision highp sampler2DArray;
 ${levels.map((_, i) => `uniform sampler3D uLevel${i};`).join('\n')}
 uniform vec3 uOrigin;
 uniform float uCut;
@@ -282,6 +287,7 @@ ${modelGlsl(meta.model)}
 ${marched.arms && arms ? armsGlsl(arms.arms) : ''}
 ${emission}
 ${cloud.functions}
+${cloudMaps ? cloudLightGlsl(maps, cloudSteps(steps), meta.model.fainter) : ''}
 
 // Flux per pc^3 and channel at p, of the stars fainter than the absolute
 // magnitude cut.
@@ -334,6 +340,7 @@ void main() {
 	}
 	${marched.stars ? outerSpanGlsl(clouds.length) : ''}
 	${cloud.march}
+	${cloudMaps ? 'sum += cloudLight(uOrigin, d, jitter, hit ? far : 1e30, seen, column, uCut);' : ''}
 	outLight = vec4(sum * ${glslFloat(AT_TEN_PC)}, 0.0);
 }
 `;
@@ -428,7 +435,8 @@ export class GlowMarch {
 		tier: GlowTier,
 		emission: MarchEmission | null = null,
 		clouds: readonly CloudBox[] = [],
-		arms: ArmsTexture | null = null
+		arms: ArmsTexture | null = null,
+		maps: CloudTextures | null = null
 	) {
 		const gl = renderer.getContext() as WebGL2RenderingContext;
 		this.noise = noiseTexture(renderer);
@@ -440,6 +448,7 @@ export class GlowMarch {
 			...(far ? ['uFar'] : []),
 			...emissionSamplers(parts),
 			...(arms ? ['uArms'] : []),
+			...(maps?.clouds.map((_, k) => cloudSampler(k)) ?? []),
 			'uNoise'
 		];
 		const volume = (texture: WebGLTexture) => ({ target: gl.TEXTURE_3D, texture });
@@ -449,6 +458,7 @@ export class GlowMarch {
 			...(far?.textures.textures ?? []).map(volume),
 			...(emission ? emission.textures.bindings(parts, gl) : []),
 			...(arms ? [{ target: gl.TEXTURE_2D, texture: arms.texture }] : []),
+			...(maps?.textures.map((texture) => ({ target: gl.TEXTURE_2D_ARRAY, texture })) ?? []),
 			{ target: gl.TEXTURE_2D, texture: this.noise }
 		];
 		this.program = (kind, size, stars) => {
@@ -463,6 +473,7 @@ export class GlowMarch {
 				light,
 				tier,
 				clouds,
+				maps?.clouds ?? [],
 				arms
 			);
 			return new MarchProgram(renderer, fragment, samplers, meta);

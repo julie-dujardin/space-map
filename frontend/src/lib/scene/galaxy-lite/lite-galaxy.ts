@@ -44,6 +44,7 @@ import { BLUR_SIDE, GLOW_ORDER } from '#lib/scene/glow/composite.ts';
 import { glslFloat } from '#lib/scene/dust/glsl.ts';
 import { lensedGlow } from '#lib/scene/glow/lensed.ts';
 import { LOOK_GLSL, LOOK_SOFTEN } from '#lib/scene/glow/look.ts';
+import { cloudCorners, cloudSampler } from '#lib/scene/glow/cloud-maps.ts';
 import { uploadLiteMaps, type LiteMaps } from './data';
 import { detailNoise } from './noise';
 import {
@@ -454,10 +455,15 @@ export class LiteGalaxy {
 			[meta.half_pc, meta.half_pc, SLAB_HALF_PC]
 		);
 		const smcReach = SMC_REACH_SIGMAS * Math.max(smc.sigma_pc, smc.depth_pc);
-		this.clouds = [
-			...corners(lmc.centre_pc, [lmc.reach_pc, lmc.reach_pc, lmc.reach_pc]),
-			...corners(smc.centre_pc, [smcReach, smcReach, smcReach])
-		];
+		const maps3 = maps.clouds;
+		this.clouds = maps3
+			? maps3.clouds.flatMap(cloudCorners)
+			: [
+					...corners(lmc.centre_pc, [lmc.reach_pc, lmc.reach_pc, lmc.reach_pc]),
+					...corners(smc.centre_pc, [smcReach, smcReach, smcReach])
+				];
+		uploadLiteMaps(renderer, maps);
+		const cloudMaps = maps3?.textures?.external ?? [];
 		this.march = new ShaderMaterial({
 			uniforms: {
 				uA: { value: maps.a },
@@ -483,14 +489,14 @@ export class LiteGalaxy {
 				uDetail: { value: 0 },
 				uNoise: { value: this.noise },
 				uNear: { value: 0 },
-				uSpacing: { value: 100 }
+				uSpacing: { value: 100 },
+				...Object.fromEntries(cloudMaps.map((value, k) => [cloudSampler(k), { value }]))
 			},
 			vertexShader: LITE_VERTEX,
 			fragmentShader: liteFragment(maps, plan, this.byteTarget),
 			depthTest: false,
 			depthWrite: false
 		});
-		uploadLiteMaps(renderer, maps);
 		const marched = new Mesh(triangle(), this.march);
 		marched.frustumCulled = false;
 		this.marchScene.add(marched);

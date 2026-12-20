@@ -102,6 +102,7 @@ import type { StarDust } from '#lib/scene/dust/star-dust.ts';
 import type { NodeSample } from '#lib/scene/dust/node-shift.ts';
 import { makeStarSurfaceMaterial, updateStarTransition } from '../objects/sun';
 import type { MilkyWayGlow, MilkyWayPoint } from '#lib/scene/glow/milky-way.ts';
+import { applyCloudDust } from '#lib/scene/glow/cloud-maps.ts';
 import {
 	BASE_LIMIT_MAG,
 	MILKY_WAY_PREFETCH_AU,
@@ -2193,6 +2194,7 @@ export class StarfieldSystem {
 			nowMs,
 			dtMs
 		});
+		applyCloudDust(this.uniforms, this.glow?.cloudDust ?? null, this.dust, cam);
 		this.ctx.credits.setStars(drawing ? this.sceneCredits() : NO_CREDITS);
 		this.ctx.credits.setGalaxies(drawingGalaxies ? this.galaxySceneCredits(nowMs) : NO_CREDITS);
 		this.ctx.credits.setGalaxyModel(this.glow?.modelInView ?? false);

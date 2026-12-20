@@ -46,6 +46,11 @@ import { DUST_COLUMN_GLSL } from '#lib/scene/dust/lookup.ts';
 import { EXPOSURE_UNIFORMS, LUMA_GLSL } from '#lib/scene/exposure/uniforms.ts';
 import { magnitudeOfIlluminance } from '#lib/scene/exposure/units.ts';
 import { LIGHT_AT_LIMIT } from '#lib/scene/glow/exposure.ts';
+import {
+	CLOUD_DUST_GLSL,
+	cloudDustUniforms,
+	type CloudDustUniforms
+} from '#lib/scene/glow/cloud-maps.ts';
 import { clampToFarGlsl, isReversedDepth } from '#lib/scene/setup/depth-mode.ts';
 import { HDR_MOST } from '#lib/scene/setup/hdr-range.ts';
 import {
@@ -58,7 +63,7 @@ import { GALAXY_SHAPE_GLSL, SPRITE_FULL_PX } from './galaxy-shape';
 import { PC_SCENE } from './tree';
 
 /** Uniforms every node shares; a node adds its own fade. */
-export interface StarUniforms {
+export interface StarUniforms extends CloudDustUniforms {
 	/** Limit magnitude of the dots (`dotLimit`). A star this faint draws nothing. */
 	uLimit: IUniform<number>;
 	/** Device pixels per CSS pixel. */
@@ -112,7 +117,8 @@ export function starUniforms(redshift = false): StarUniforms {
 		uPhysical: EXPOSURE_UNIFORMS.uPhysical,
 		uLightMag: { value: 0 },
 		uPsf: { value: 0.6 },
-		uGrow: { value: false }
+		uGrow: { value: false },
+		...cloudDustUniforms()
 	};
 }
 
@@ -334,6 +340,7 @@ attribute vec4 shapeTilt;
 varying vec3 vColour;
 ${pick ? 'uniform highp uint uPickBase;\nflat varying highp uint vPick;' : ''}
 ${DUST_COLUMN_GLSL}
+${CLOUD_DUST_GLSL}
 ${DUST_COLOUR_GLSL}
 ${GALAXY_LIGHT_GLSL}
 ${GALAXY_SHAPE_GLSL}
@@ -349,6 +356,7 @@ void main() {
 		highp vec3 star = uDustAxes * (uStarBase + position);
 		dust += uDustShare * (dustColumn(uDustCam, uDustOrigin, star - uDustOrigin) - dustColumn(uDustSun, vec3(0.0), star));
 	}
+	if (uCloudCount > 0 && mv.z < 0.0) dust += cloudDust(uCloudAxes * (uStarBase + position));
 	// A gain past what the star's colour and brightness allow is an error of the nest.
 	dust = max(dust, -dustBound * ${BOUND_MAX.toFixed(1)});
 	float m = mag + 5.0 * log2(max(pc, 1e-9)) * 0.30103 - 5.0 + ${K_G.toFixed(3)} * dust;

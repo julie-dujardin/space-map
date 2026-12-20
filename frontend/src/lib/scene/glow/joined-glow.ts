@@ -12,6 +12,7 @@
 import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { LiteGalaxySky } from '#lib/scene/galaxy-lite/lite-sky.ts';
+import type { CloudTextures } from './cloud-maps';
 import type { GlowFrame, GlowSky } from './glow-sky';
 import type { MilkyWayGlow, NebulaGlow } from './milky-way';
 import type { Bands, GaussianSet } from './regions';
@@ -90,6 +91,10 @@ export class JoinedGlow implements MilkyWayGlow {
 
 	get modelInView(): boolean {
 		return this.volume.modelInView || this.lite.modelInView;
+	}
+
+	get cloudDust(): CloudTextures | null {
+		return this.volume.cloudDust ?? this.lite.cloudDust;
 	}
 
 	get skyFromSun(): boolean {

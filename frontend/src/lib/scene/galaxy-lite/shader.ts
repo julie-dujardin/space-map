@@ -8,7 +8,9 @@
  */
 
 import { glslFloat as f, glslVec3 } from '#lib/scene/dust/glsl.ts';
-import { K_RGB } from '#lib/scene/dust/extinction.ts';
+import { K_RGB, MAG_LN } from '#lib/scene/dust/extinction.ts';
+import { cloudLightGlsl } from '#lib/scene/glow/cloud-maps.ts';
+import { GLOW_CUT_MAG } from '#lib/scene/starfield/band.ts';
 import type { LiteMaps } from './data';
 
 /** Flux per sr from flux per pc³ along a ray in pc: (10 pc)². */
@@ -66,6 +68,12 @@ export function liteFragment(maps: LiteMaps, steps: LiteSteps, byteTarget = fals
 	const sc = meta.scatter;
 	const tint = sc.colour;
 	const scatterK = sc.albedo.map((a, i) => a * K_RGB[i] * sc.tau_per_mag);
+	const maps3 = maps.clouds;
+	// The maps' Clouds, as the volume glow marches them; else the analytic ones.
+	// Past the disc its dust dims them.
+	const cloudsLight = maps3
+		? `cloudLight(o, d, jc, span.y > span.x ? span.y : 1e30, trans, -log(max(trans.g, 1e-30)) / ${f(MAG_LN * K_RGB[1])}, ${f(GLOW_CUT_MAG)})`
+		: `(lmcLight(o, d, jc) + smcLight(o, d, jc)) * mix(vec3(1.0), trans, span.y > span.x && dot(LMC_C - o, d) > span.y ? 1.0 : 0.0)`;
 	const lrange = (name: string) => `vec2(${f(lr[name][0])}, ${f(lr[name][1] - lr[name][0])})`;
 	const range = (name: string) =>
 		`vec2(${f(ranges[name][0])}, ${f(ranges[name][1] - ranges[name][0])})`;
@@ -173,6 +181,7 @@ const float DUST_H = ${f(s.dust_height_pc)};
 const float DUST_ARM_SIGMA = ${f(s.dust_arm_sigma_pc)};
 const float AT_TEN_PC = ${f(AT_TEN_PC)};
 #define CLOUD_STEPS ${CLOUD_STEPS}
+${maps3 ? cloudLightGlsl(maps3.clouds, CLOUD_STEPS, maps3.fainter) : ''}
 const vec3 LMC_C = ${glslVec3(lmc.centre_pc)};
 const vec3 LMC_NODES = ${glslVec3(lmc.nodes)};
 const vec3 LMC_ACROSS = ${glslVec3(lmc.across)};
@@ -587,13 +596,10 @@ void main() {
 			if (max(trans.r, max(trans.g, trans.b)) < 1e-3) break;
 		}
 	}
-	// The Clouds hold no dust; the disc's dims a Cloud behind it.
 	float cloudShare = 0.0;
 	if (uClouds > 0.0) {
 		float jc = noise(gl_FragCoord.yx);
-		vec3 clouds = lmcLight(o, d, jc) + smcLight(o, d, jc);
-		float behind = span.y > span.x && dot(LMC_C - o, d) > span.y ? 1.0 : 0.0;
-		clouds *= uClouds * mix(vec3(1.0), trans, behind);
+		vec3 clouds = uClouds * ${cloudsLight};
 		light += clouds;
 		cloudShare = dot(clouds, vec3(1.0)) / max(dot(light, vec3(1.0)), 1e-30);
 	}

@@ -217,6 +217,7 @@ void main() {`
 	);
 	// A star behind the camera can have its image in front.
 	out = replaceOnce(out, 'if (uDustShare > 0.0 && mv.z < 0.0) {', 'if (uDustShare > 0.0) {');
+	out = replaceOnce(out, 'if (uCloudCount > 0 && mv.z < 0.0)', 'if (uCloudCount > 0)');
 	const probeBlock = /* glsl */ `
 	if (uLensProbe == 1) vColour = lensGain > 0.0 ? normalize(mv.xyz) : vec3(0.0);
 	else if (uLensProbe == 2) vColour = vec3(lensGain / lensLight.a, lensLight.a, 1.0);

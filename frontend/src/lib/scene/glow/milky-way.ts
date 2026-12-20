@@ -7,6 +7,7 @@
 import type { DrawnSky } from '#lib/scene/black-hole/background.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import type { StarDust } from '#lib/scene/dust/star-dust.ts';
+import type { CloudTextures } from './cloud-maps';
 import type { GlowFrame } from './glow-sky';
 import type { Bands, GaussianSet } from './regions';
 import type { ShapeDraw } from '#lib/scene/nebulae/shapes.ts';
@@ -58,6 +59,8 @@ export interface MilkyWayGlow {
 	setShapes(draws: readonly ShapeDraw[]): void;
 	/** How the last frame drew the nebulae; null where it drew none. */
 	nebulaGlow(): NebulaGlow | null;
+	/** The Magellanic Clouds' maps, for their stars' dust; null where none draw. */
+	readonly cloudDust: CloudTextures | null;
 	/** True while a frame would change what draws. */
 	busy(): boolean;
 	dispose(): void;

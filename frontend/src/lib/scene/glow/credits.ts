@@ -11,7 +11,7 @@ import {
 	type NestCredit,
 	type NestMetadata
 } from '#lib/scene/dust/nest.ts';
-import { GLOW_FORMAT } from './volume';
+import { GLOW_FORMATS } from './volume';
 
 interface GlowCreditsMetadata {
 	format: number;
@@ -27,7 +27,7 @@ export function glowCredits(meta: Pick<GlowCreditsMetadata, 'credits'>): Extraso
 
 /** The glow's credits for /credits; none where this host has no glow, or may not draw it. */
 export async function fetchGlowCredits(): Promise<ExtrasolarCredit[]> {
-	const meta = await fetchStoredMetadata<GlowCreditsMetadata>('glow', GLOW_FORMAT).catch(
+	const meta = await fetchStoredMetadata<GlowCreditsMetadata>('glow', GLOW_FORMATS).catch(
 		(e: unknown) => {
 			console.warn('[credits] glow metadata did not load:', e);
 			return null;

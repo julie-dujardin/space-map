@@ -22,6 +22,7 @@ import { treeToNest, type Mat3Rows } from '#lib/scene/dust/nest.ts';
 import type { Vec3 } from '#lib/scene/dust/octahedral.ts';
 import { SwitchFade } from '#lib/scene/visibility/switch-fade.ts';
 import { GlowComposite, ViewRays } from '#lib/scene/glow/composite.ts';
+import type { CloudTextures } from '#lib/scene/glow/cloud-maps.ts';
 import { SUN_EXPOSURE, joinShare, placeGain } from '#lib/scene/glow/exposure.ts';
 import type { GlowFrame, SkyboxSource } from '#lib/scene/glow/glow-sky.ts';
 import { CENTRE, LOOK_SOFTEN, lookGain, lookYoungGain, outsideness } from '#lib/scene/glow/look.ts';
@@ -310,6 +311,10 @@ export class LiteGalaxySky implements MilkyWayGlow {
 
 	get skyFromSun(): boolean {
 		return this.cubeShown;
+	}
+
+	get cloudDust(): CloudTextures | null {
+		return this.load.phase === 'ready' ? (this.maps?.clouds?.textures ?? null) : null;
 	}
 
 	get modelInView(): boolean {
