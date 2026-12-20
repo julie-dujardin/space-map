@@ -3,7 +3,8 @@
 On disk, under ``sources/textures/launch-sites/<site>/``::
 
     sentinel2-<tiles>/<quarter>-<bands>.npy
-        int16 reflectance * 10 000 on those tiles of level 11
+        int16 reflectance * 10 000 on those tiles of level 11, with the name
+        of the cap before them where they are on one
     <collection>-<year>-<level>/colour/<column>_<row>.tif
         one tile of level 14 of the photo at its finest level: red, green,
         blue, and 0 where no item has data
@@ -43,7 +44,7 @@ from space_map_data.download.providers.images.earth_sentinel2 import (
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
 from .grid import Box
-from .ground import find_sea, is_water
+from .ground import find_sea, has_high_sun, is_water
 from .sites import BLOCK_LEVEL, ImagerySite, Photo, PhotoBlocks, Plan
 
 log = logging.getLogger(__name__)
@@ -60,6 +61,11 @@ _GDAL = {
     # In MB. The default is a twentieth of the memory.
     "GDAL_CACHEMAX": 512,
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    # A read asks for all its parts at once otherwise, and Copernicus then
+    # refuses them.
+    "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 2,
+    "GDAL_HTTP_MULTIPLEX": "NO",
+    "GDAL_HTTP_VERSION": "1.1",
     "GDAL_HTTP_MAX_RETRY": 5,
     "GDAL_HTTP_RETRY_DELAY": 5,
 }
@@ -71,7 +77,7 @@ def _warped(
     height, width = box.shape
     return WarpedVRT(
         source,
-        crs="EPSG:4326",
+        crs=box.crs,
         transform=box.transform,
         width=width,
         height=height,
@@ -118,8 +124,10 @@ class Sources:
 
     @cached_property
     def sea(self) -> np.ndarray:
-        winter = next(quarter for quarter in QUARTERS if quarter.endswith("Q1"))
-        wet = is_water(self.sentinel(winter), self.sentinel(winter, INFRARED))
+        # Shadows can pass for water.
+        names = sorted(QUARTERS, key=lambda name: not name.endswith("Q1"))
+        sunny = next(name for name in names if has_high_sun(name, self.wide))
+        wet = is_water(self.sentinel(sunny), self.sentinel(sunny, INFRARED))
         return find_sea(wet, self.wide)
 
     @cached_property
@@ -173,7 +181,8 @@ class Sources:
         return np.load(self._sentinel_path(quarter, bands), mmap_mode="r")
 
     def _sentinel_path(self, quarter: str, bands: tuple[str, ...]) -> Path:
-        tiles = "-".join(map(str, self.wide.tiles()))
+        chart = f"{self.wide.chart}-" if self.wide.chart else ""
+        tiles = chart + "-".join(map(str, self.wide.tiles()))
         name = f"{quarter}-{'-'.join(bands)}.npy"
         return self._folder / f"sentinel2-{tiles}" / name
 
@@ -293,11 +302,10 @@ class Sources:
                             rasterio.open(link) as source,
                             _warped(source, box, Resampling.cubic, False) as view,
                         ):
+                            # Its `dataset_mask` would fetch all of it again.
                             values = view.read(1)
-                            take = (view.dataset_mask() > 0) & (
-                                out[..., index] == NODATA
-                            )
-                        out[take, index] = values[take]
+                        missing = out[..., index] == NODATA
+                        out[missing, index] = values[missing]
             path.parent.mkdir(parents=True, exist_ok=True)
             partial = path.with_suffix(".partial.npy")
             np.save(partial, out)
@@ -373,7 +381,8 @@ class Sources:
                 rasterio.Env(
                     GDAL_HTTP_USERAGENT=token.agent,
                     CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
-                    **_GDAL,
+                    # Each of the workers has its own.
+                    **{**_GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
                 ),
                 rasterio.open(
                     f"/vsicurl/{item['assets']['image']['href']}?{token.value()}"

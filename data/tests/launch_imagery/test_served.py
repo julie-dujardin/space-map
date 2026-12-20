@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
+from space_map_data.launch_imagery.cap import CapBox
 from space_map_data.launch_imagery.grid import TILE, Box
 from space_map_data.launch_imagery.served import Served, _tile, frame, save_tile
 from space_map_data.launch_imagery.sites import ImagerySite, Plan
@@ -48,6 +49,24 @@ def _built(folder: Path, slug: str, column: int, value: int, pyramid="map") -> P
 
 def _install(served: Served, built: Path, slug: str) -> None:
     served.install(built, ImagerySite(slug, slug, ()))
+
+
+def _on_cap(served: Served, folder: Path, slug: str) -> Path:
+    """The site of ``_built``, on the north cap."""
+    for quarter in QUARTERS:
+        for level in (7, 8, 9):
+            save_tile(frame(served.root, quarter, "north"), level, 0, 0, _flat(60))
+    built = _built(folder, slug, 0, 200)
+    for quarter in QUARTERS:
+        tiles = [*frame(built, quarter).iterdir()]
+        cap = frame(built, quarter, "north")
+        cap.mkdir()
+        for level in tiles:
+            level.rename(cap / level.name)
+    site = json.loads((built / "site.json").read_text())
+    site["patches"][0]["cap"] = "north"
+    (built / "site.json").write_text(json.dumps(site))
+    return built
 
 
 def _stop(*_args: object) -> None:
@@ -195,6 +214,34 @@ class TestInstall:
         with pytest.raises(ValueError, match="build it again"):
             _install(served, built, "a")
         assert "patches" not in json.loads(served.descriptor.read_text())
+
+
+class TestCap:
+    def test_draws_the_site_on_its_cap_only(self, served, tmp_path):
+        _install(served, _on_cap(served, tmp_path / "a", "a"), "a")
+        root = frame(served.root, QUARTERS[0])
+        assert (root / "north/10/0/0.webp").exists()
+        assert not (root / "10").exists()
+        shown = _tile(root / "north/9/0/0.webp")
+        assert abs(int(shown[100, 100, 0]) - 200) < 4
+        assert abs(int(shown[100, 900, 0]) - 60) < 4
+        assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 40) < 4
+        box = CapBox.of_tiles(9, 0, 0, 0, 0)
+        assert abs(int(served.read(QUARTERS[0], box)[100, 100, 0]) - 60) < 4
+
+    def test_has_no_tile_in_common_with_a_site_of_the_map(self, served, tmp_path):
+        _install(served, _on_cap(served, tmp_path / "a", "a"), "a")
+        _install(served, _built(tmp_path / "b", "b", 0, 120), "b")
+        root = frame(served.root, QUARTERS[0])
+        assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 120) < 4
+        assert abs(int(_tile(root / "north/9/0/0.webp")[100, 100, 0]) - 200) < 4
+
+    def test_gives_the_cap_its_own_tiles_back_when_it_goes(self, served, tmp_path):
+        _install(served, _on_cap(served, tmp_path / "a", "a"), "a")
+        served.keep([])
+        root = frame(served.root, QUARTERS[0], "north")
+        assert not (root / "10/0/0.webp").exists()
+        assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 60) < 4
 
 
 class TestSites:

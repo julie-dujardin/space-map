@@ -21,6 +21,7 @@ from space_map_data.ingest.providers.textures import config
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 from space_map_data.ingest.providers.textures.encoding import webp_kwargs
 from space_map_data.ingest.providers.textures.patches import own_tile
+from space_map_data.ingest.providers.textures.tiles import CAP_FOLDERS
 
 from .grid import TILE, Box, shrunk
 from .sites import (
@@ -45,8 +46,9 @@ _SITE_ALPHA_QUALITY = 80
 _SHORE_KM = 10.0
 
 
-def frame(root: Path, quarter: str) -> Path:
-    return root / f"{QUARTERS.index(quarter) + 1:02d}"
+def frame(root: Path, quarter: str, chart: str = "") -> Path:
+    """The tiles of a quarter on the map, or on a cap."""
+    return root / f"{QUARTERS.index(quarter) + 1:02d}" / chart
 
 
 def save_tile(root: Path, level: int, x: int, y: int, pixels: np.ndarray) -> int:
@@ -83,7 +85,7 @@ class Served:
         return json.loads(self.descriptor.read_text())
 
     def read(self, quarter: str, box: Box) -> np.ndarray:
-        """The pyramid's own map on ``box``, without the sites: red, green,
+        """The pyramid's own tiles on ``box``, without the sites: red, green,
         blue and water."""
         out = np.empty((*box.shape, 4), np.uint8)
         # A tile that the pyramid leaves out is open ocean.
@@ -91,7 +93,7 @@ class Served:
         x0, y0, x1, y1 = box.tiles()
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
-                path = own_tile(frame(self.root, quarter), box.level, x, y)
+                path = own_tile(frame(self.root, quarter, box.chart), box.level, x, y)
                 if not path.exists():
                     continue
                 tile = Box.of_tiles(box.level, x, y, x, y)
@@ -186,7 +188,14 @@ class Served:
         write_atomic(self.descriptor, json.dumps(info, indent=2).encode())
         for quarter in QUARTERS:
             root = frame(self.root, quarter)
-            _draw(root, info["patches"], old + new)
+            for chart in ("", *CAP_FOLDERS):
+                _draw(
+                    root / chart,
+                    *(
+                        [patch for patch in group if patch.get("cap", "") == chart]
+                        for group in (info["patches"], old + new)
+                    ),
+                )
             for name in _names(old) - _names(new):
                 (root / name).unlink(missing_ok=True)
         self._journal.unlink()
@@ -224,7 +233,7 @@ def _ranges(patch: dict, level: int) -> list[tuple[int, int, int]]:
 def _names(patches: list[dict]) -> set[Path]:
     """The tiles of ``patches``, in the directory of a frame."""
     return {
-        Path(str(level), str(x), f"{y}.webp")
+        Path(patch.get("cap", ""), str(level), str(x), f"{y}.webp")
         for patch in patches
         for level in range(
             patch.get("min_level", WIDE_LEVELS[0]), patch["max_level"] + 1
@@ -235,8 +244,8 @@ def _names(patches: list[dict]) -> set[Path]:
 
 
 def _draw(root: Path, patches: list[dict], touched: list[dict]) -> None:
-    """Make the map's tiles under ``touched`` again, from the pyramid's own and
-    the first level of every wide patch on them."""
+    """Make the tiles of a chart, in ``root``, under ``touched`` again, from
+    the pyramid's own and the first level of every wide patch on them."""
     first = WIDE_LEVELS[0]
     wide = [patch for patch in patches if patch["max_level"] == WIDE_LEVELS[1]]
     for level in range(first - 1, first - 1 - MAP_LEVELS, -1):

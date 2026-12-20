@@ -2,6 +2,7 @@ import numpy as np
 
 from space_map_data.download.providers.images.earth_sentinel2 import NODATA
 from space_map_data.launch_imagery import ground
+from space_map_data.launch_imagery.cap import CapBox
 from space_map_data.launch_imagery.grid import Box
 
 
@@ -19,36 +20,110 @@ class TestRepaired:
         seasons = _seasons()
         whole = seasons["a"].copy()
         seasons["a"][90:110, 90:110] = NODATA
-        out, unseen = ground.repaired(seasons, "a")
+        out, unseen = ground.repaired(seasons, "a", snow=True)
         assert not unseen.any()
         assert abs(out[90:110, 90:110].mean() - whole.mean()) < 25
+
+    def test_a_wide_hole_shows_the_quarter_that_the_map_shows_there(self):
+        seasons = _seasons()
+        seasons["d"] = seasons["d"] + np.int16(3000)
+        for name in ("a", "b"):
+            seasons[name][20:180, 20:180] = NODATA
+        out, _ = ground.repaired(seasons, "a", snow=True)
+        assert abs(out[90:110, 90:110].mean() - 3850) < 25
+        out, _ = ground.repaired(seasons, "b", snow=True)
+        assert abs(out[90:110, 90:110].mean() - 700) < 25
 
     def test_a_cloud_speck_goes_and_a_pond_stays(self):
         seasons = _seasons()
         seasons["a"][50:52, 50:52] = 5000
         for values in seasons.values():
             values[150:153, 150:153] = 200
-        out, _ = ground.repaired(seasons, "a")
+        out, _ = ground.repaired(seasons, "a", snow=True)
         assert out[50:52, 50:52].max() < 1200
         assert out[151, 151].max() < 300
+
+    def test_specks_of_snow_stay_in_a_snowy_season(self):
+        seasons = _seasons()
+        seasons["a"][:, 60:] = 7000
+        seasons["a"][50:150, 100:130] = 900
+        seasons["a"][100:102, 114:116] = 7000
+        out, _ = ground.repaired(seasons, "a", snow=True)
+        assert np.allclose(out, seasons["a"])
+
+    def test_a_cloud_goes_where_there_is_no_snow(self):
+        seasons = _seasons()
+        seasons["a"][40:160:4, 40:160:4] = 7000
+        out, _ = ground.repaired(seasons, "a", snow=False)
+        assert out[42:158, 42:158].max() < 1200
+
+    def test_a_dry_road_in_summer_takes_no_snow_of_the_winter(self):
+        seasons = _seasons()
+        seasons["b"][:], seasons["d"][100, 20:180] = 6000, NODATA
+        seasons["a"][100, 20:180], seasons["c"][100, 20:180] = 1800, 1000
+        out, _ = ground.repaired(seasons, "a", snow=True)
+        assert out[95:106, 20:180].max() < 1900
+        out, _ = ground.repaired(seasons, "d", snow=True)
+        assert out[95:106, 20:180].max() < 1900
+
+    def test_a_hole_beside_snow_does_not_glow(self):
+        seasons = _seasons()
+        seasons["a"][:, 100:] = 7000
+        seasons["a"][80:120, 80:120] = NODATA
+        out, _ = ground.repaired(seasons, "a", snow=True)
+        assert out[80:120, 80:120].max() < 1100
 
     def test_what_no_season_saw_is_unseen(self):
         seasons = _seasons()
         for values in seasons.values():
             values[20:30, 20:30] = NODATA
-        _, unseen = ground.repaired(seasons, "a")
+        _, unseen = ground.repaired(seasons, "a", snow=True)
         assert unseen[20:30, 20:30].all()
+
+
+def test_snow_in_the_sun_is_not_water():
+    colour = np.array([[[8000, 8200, 8400], [300, 400, 500]]], np.int16)
+    infrared = np.array([[[7000], [80]]], np.int16)
+    assert ground.is_water(colour, infrared).tolist() == [[False, True]]
+
+
+def test_a_winter_near_a_pole_has_no_high_sun():
+    north = CapBox.around([(16.0, 69.2)], 25000, 10)
+    south = CapBox.around([(16.0, -69.2)], 25000, 10)
+    cape = Box.of_tiles(10, 563, 347, 567, 351)
+    names = ("2026-Q1", "2026-Q2", "2026-Q3", "2025-Q4")
+
+    def sunny(box: Box) -> list[str]:
+        return [name[-2:] for name in names if ground.has_high_sun(name, box)]
+
+    assert sunny(north) == ["Q2", "Q3"]
+    assert sunny(south) == ["Q1", "Q4"]
+    assert sunny(cape) == ["Q1", "Q2", "Q3", "Q4"]
+
+
+def test_the_brightness_of_the_year_is_without_its_snow():
+    grounds = {
+        name: np.full((4, 4, 3), value, np.float32)
+        for name, value in (("a", 60), ("b", 70), ("c", 200), ("d", 220))
+    }
+    assert ground.brightness(grounds, snow=True).max() < 75
+    assert ground.brightness(grounds, snow=False).min() > 120
 
 
 class TestFindSea:
     BOX = Box(11, 0, 1024 * 1024, 4096, 1024 * 1024 + 4096)
 
-    def test_is_the_widest_water_at_the_edge(self):
+    def test_is_the_open_water_at_the_edge(self):
         water = np.zeros(self.BOX.shape, bool)
-        water[:, 3000:], water[:, :600], water[1000:3000, 1000:2500] = True, True, True
+        ocean, bay = np.s_[:, 3000:], np.s_[:1500, :700]
+        lagoon, lake = np.s_[2500:, :300], np.s_[200:2000, 1000:2800]
+        for part in (ocean, bay, lagoon, lake):
+            water[part] = True
         sea = ground.find_sea(water, self.BOX)
-        assert sea[:, 760:].all()
-        assert not sea[:, :740].any()
+        assert sea[:, 750:].all()
+        assert sea[:375, :175].all()
+        assert not sea[375:, :750].any()
+        assert not sea[:, 175:750].any()
 
     def test_a_pond_at_the_edge_is_none(self):
         water = np.zeros(self.BOX.shape, bool)

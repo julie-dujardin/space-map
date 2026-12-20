@@ -1,7 +1,8 @@
 """Windows of the pyramid's grid, and the image operations on them."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Self
 
 import cv2
 import numpy as np
@@ -16,6 +17,10 @@ from space_map_data.ingest.providers.textures.encoding import (
 
 # Metres of a degree of latitude.
 DEGREE_M = 111320
+# Up to the first latitude the globe always draws the map, and from the second
+# on always a cap. Between them it can draw either (`cameraChart` of the
+# frontend).
+MAP_LAT, CAP_LAT = 58.0, 62.0
 
 
 @dataclass(frozen=True)
@@ -29,9 +34,18 @@ class Box:
     y1: int
 
     @classmethod
-    def of_tiles(cls, level: int, x0: int, y0: int, x1: int, y1: int) -> Box:
+    def of_tiles(cls, level: int, x0: int, y0: int, x1: int, y1: int) -> Self:
         """The tiles from ``x0``, ``y0`` to ``x1``, ``y1``, both included."""
         return cls(level, x0 * TILE, y0 * TILE, (x1 + 1) * TILE, (y1 + 1) * TILE)
+
+    @property
+    def chart(self) -> str:
+        """The folder of its tiles in a frame: the map has none."""
+        return ""
+
+    @property
+    def crs(self) -> str:
+        return "EPSG:4326"
 
     @property
     def degrees(self) -> float:
@@ -67,30 +81,44 @@ class Box:
         _, south, _, north = self.bounds
         return math.cos(math.radians((south + north) / 2))
 
+    @property
+    def whole(self) -> bool:
+        """Whether the globe always shows all its ground on its chart."""
+        west, south, east, north = self.bounds
+        return max(-south, north) <= MAP_LAT and west >= -180 and east <= 180
+
+    def km_from(self, lon: float, lat: float) -> np.ndarray:
+        """How far each pixel is from a place."""
+        west, _, _, north = self.bounds
+        east = west + (np.arange(self.shape[1]) + 0.5) * self.degrees - lon
+        up = north - (np.arange(self.shape[0]) + 0.5) * self.degrees - lat
+        return np.hypot(east[None] * self.shrink, up[:, None]) * DEGREE_M / 1000
+
     def at(self, level: int) -> Box:
         """The same ground at another level."""
         scale = 2.0 ** (level - self.level)
-        return Box(
-            level, *(round(v * scale) for v in (self.x0, self.y0, self.x1, self.y1))
+        x0, y0, x1, y1 = (
+            round(v * scale) for v in (self.x0, self.y0, self.x1, self.y1)
         )
+        return replace(self, level=level, x0=x0, y0=y0, x1=x1, y1=y1)
 
     def grown(self, pixels: int) -> Box:
-        return Box(
-            self.level,
-            self.x0 - pixels,
-            self.y0 - pixels,
-            self.x1 + pixels,
-            self.y1 + pixels,
+        return replace(
+            self,
+            x0=self.x0 - pixels,
+            y0=self.y0 - pixels,
+            x1=self.x1 + pixels,
+            y1=self.y1 + pixels,
         )
 
     def overlap(self, other: Box) -> Box:
         """The ground of both, of the same level."""
-        return Box(
-            self.level,
-            max(self.x0, other.x0),
-            max(self.y0, other.y0),
-            min(self.x1, other.x1),
-            min(self.y1, other.y1),
+        return replace(
+            self,
+            x0=max(self.x0, other.x0),
+            y0=max(self.y0, other.y0),
+            x1=min(self.x1, other.x1),
+            y1=min(self.y1, other.y1),
         )
 
     def within(self, outer: Box) -> tuple[slice, slice]:

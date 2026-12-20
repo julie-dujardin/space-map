@@ -46,7 +46,7 @@ log = logging.getLogger(__name__)
 
 BUILD_DIR = CACHE_DIR / "launch-sites"
 # Bumped when a change to the build changes the bytes of the tiles.
-_RECIPE = 1
+_RECIPE = 2
 # Processes that cut tiles, of 1.6 GB each.
 _WORKERS = 3
 # Light added to both sides of a ratio, so that black is not noise.
@@ -164,7 +164,9 @@ class SiteBuilder:
     def _year(self) -> np.ndarray:
         return self.store.made(
             "brightness",
-            lambda: ground.brightness({q: self._ground(q) for q in QUARTERS}),
+            lambda: ground.brightness(
+                {q: self._ground(q) for q in QUARTERS}, ground.can_snow(self.wide)
+            ),
         )
 
     def _loose(self) -> np.ndarray:
@@ -343,6 +345,7 @@ class SiteBuilder:
             part = self.sources.blocks.box.at(self.wide.level)
             picture[part.within(self.wide)] = self.store.get(f"under-{quarter}")
         counts: Counter[tuple[int, str]] = Counter()
+        root = frame(self.out, quarter, self.wide.chart)
         first, last = WIDE_LEVELS
         for level in range(last, first - 1, -1):
             own = self.wide.at(level)
@@ -350,7 +353,7 @@ class SiteBuilder:
             for y in range(y0, y1 + 1):
                 for x in range(x0, x1 + 1):
                     tile = picture[Box.of_tiles(level, x, y, x, y).within(own)]
-                    counts += _saved(frame(self.out, quarter), level, x, y, tile)
+                    counts += _saved(root, level, x, y, tile)
             picture = shrunk(picture, own.at(level - 1).shape)
         return counts
 
@@ -389,6 +392,7 @@ class SiteBuilder:
                 "attribution": "Contains modified Copernicus Sentinel data "
                 f"{'–'.join(years)}.",
                 "map_levels": MAP_LEVELS,
+                **({"cap": self.wide.chart} if self.wide.chart else {}),
                 **patch(self.wide, WIDE_LEVELS[1], wide, _SENTINEL_M),
             }
         ]

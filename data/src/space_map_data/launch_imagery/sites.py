@@ -5,7 +5,7 @@ import logging
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -19,7 +19,8 @@ from space_map_data.constants.earth_sats.launch_sites import (
 )
 from space_map_data.utils.paths import SOURCES_POSITION_DIR
 
-from .grid import DEGREE_M, TILE, Box, shrunk
+from .cap import CapBox
+from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 
 log = logging.getLogger(__name__)
 
@@ -38,8 +39,6 @@ _WIDE_KM = 25.0
 # The photo goes this far from a pad, always shows this much around it, and
 # stops this far off the shore.
 _NEAR_KM, _MUST_KM, _SEA_KM = 3.0, 1.5, 1.0
-# The globe shows its caps past this latitude, where patches of the map are not.
-_MAX_LAT = 58.0
 # Tiles of the first level of the 10 m patch. Every step holds a season of a
 # site in memory: Wallops has 42, and needs 12 GB.
 _MAX_TILES = 64
@@ -110,7 +109,12 @@ _PICTURED = {
         also=((-80.6509, 28.5861),),
     ),
     "wallops": _Pictured("Wallops Island", _naip(2025, 16, 0.3, ("Q2",))),
-    "starbase": _Pictured("Starbase", _naip(2024, 15, 0.6, ("Q4",))),
+    "starbase": _Pictured(
+        "Starbase",
+        _naip(2024, 15, 0.6, ("Q4",)),
+        # The factory, down the road from the pads.
+        also=((-97.187, 25.988),),
+    ),
 }
 
 
@@ -185,18 +189,20 @@ def launch_sites() -> list[ImagerySite]:
 
 def _refused(box: Box) -> str | None:
     """Why the ground of a site cannot be a patch."""
-    west, south, east, north = box.bounds
-    if max(-south, north) > _MAX_LAT or west < -180 or east > 180:
-        return "not whole on the map"
+    if not box.whole:
+        return "not whole on one chart"
     x0, y0, x1, y1 = box.tiles()
     if (count := (x1 - x0 + 1) * (y1 - y0 + 1)) > _MAX_TILES:
         return f"{count} tiles are too many"
     return None
 
 
-def _ground(places: Iterable[tuple[float, float]]) -> Box:
-    """The whole tiles of the first level around ``places``."""
+def _ground(places: Sequence[tuple[float, float]]) -> Box:
+    """The whole tiles of the first level around ``places``, on the chart that
+    the globe shows there."""
     coarse = WIDE_LEVELS[0]
+    if min(abs(lat) for _, lat in places) >= CAP_LAT:
+        return CapBox.around(places, _WIDE_KM * 1000, coarse)
     degrees = Box(coarse, 0, 0, 1, 1).degrees * TILE
     north_south = _WIDE_KM * 1000 / DEGREE_M
     columns, rows = [], []
@@ -214,6 +220,8 @@ def _ground(places: Iterable[tuple[float, float]]) -> Box:
 
 
 def _apart(a: Box, b: Box) -> bool:
+    if a.chart != b.chart:
+        return True
     return a.x1 <= b.x0 or b.x1 <= a.x0 or a.y1 <= b.y0 or b.y1 <= a.y0
 
 
@@ -236,13 +244,9 @@ class Plan:
 
     def near(self, box: Box) -> np.ndarray:
         """How far each pixel of ``box`` is from the nearest place, in km."""
-        west, _, _, north = box.bounds
-        lon = west + (np.arange(box.shape[1]) + 0.5) * box.degrees
-        lat = north - (np.arange(box.shape[0]) + 0.5) * box.degrees
         near = np.full(box.shape, np.inf, np.float32)
-        for x, y in self.site.places:
-            away = np.hypot((lon - x)[None] * box.shrink, (lat - y)[:, None])
-            np.minimum(near, away * DEGREE_M / 1000, out=near)
+        for place in self.site.places:
+            np.minimum(near, box.km_from(*place), out=near)
         return near
 
     def footprint(self, sea: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

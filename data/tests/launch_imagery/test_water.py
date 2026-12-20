@@ -1,11 +1,16 @@
+from dataclasses import replace
+
 import numpy as np
 
 from space_map_data.download.providers.images.earth_sentinel2 import NODATA
 from space_map_data.launch_imagery import water
+from space_map_data.launch_imagery.cap import CapBox
 from space_map_data.launch_imagery.grid import Box
 
 # Four tiles of the map's first site level: the rim takes 3 km of each side.
 BOX = Box(11, 0, 1024 * 1024, 1024, 1024 * 1024 + 1024)
+_CAP = CapBox.around([(16.0, 69.2)], 1000, 11)
+NORTH = replace(_CAP, x1=_CAP.x0 + 1024, y1=_CAP.y0 + 1024)
 QUARTERS = ("2026-Q1", "2026-Q2", "2026-Q3", "2025-Q4")
 POND, WALL, DRY = np.s_[500:520, 500:520], np.s_[600:604, 600:640], (800, 800)
 
@@ -22,11 +27,11 @@ def _seasons() -> tuple[dict, dict, np.ndarray]:
     return colours, infrareds, light
 
 
-def _masks(colours: dict, infrareds: dict, light: np.ndarray) -> dict:
-    coarse = BOX.at(9).shape
+def _masks(colours: dict, infrareds: dict, light: np.ndarray, box: Box = BOX) -> dict:
+    coarse = box.at(9).shape
     served = {quarter: np.zeros(coarse, np.uint8) for quarter in QUARTERS}
     return water.season_masks(
-        colours, infrareds, light, np.zeros(coarse, bool), served, BOX
+        colours, infrareds, light, np.zeros(coarse, bool), served, box
     )
 
 
@@ -52,6 +57,87 @@ class TestSeasonMasks:
         colours[QUARTERS[1]][POND], infrareds[QUARTERS[1]][POND] = 900, 2200
         mask = _masks(colours, infrareds, light)[QUARTERS[1]]
         assert mask[505:515, 505:515].max() == 0
+
+    def test_a_shadow_of_the_low_sun_is_dry_in_the_wild_too(self):
+        colours, infrareds, light = _seasons()
+        slope = np.s_[700:740, 700:740]
+        for quarter in (QUARTERS[0], QUARTERS[3]):
+            colours[quarter][slope], infrareds[quarter][slope] = 250, 150
+        hole = np.s_[600:840, 600:840]
+        colours[QUARTERS[1]][hole] = infrareds[QUARTERS[1]][hole] = NODATA
+        masks = _masks(colours, infrareds, light, NORTH)
+        assert max(mask[slope].max() for mask in masks.values()) == 0
+        assert min(mask[POND].min() for mask in masks.values()) > 200
+
+    def test_a_lake_under_ice_half_the_year_is_water_in_the_other_half(self):
+        colours, infrareds, light = _seasons()
+        for quarter in (QUARTERS[0], QUARTERS[3]):
+            colours[quarter][:], infrareds[quarter][:] = 7000, 6000
+        light[:] = 120
+        masks = _masks(colours, infrareds, light, NORTH)
+        for quarter in QUARTERS[1:3]:
+            assert masks[quarter][505:515, 505:515].min() > 200
+        for quarter in (QUARTERS[0], QUARTERS[3]):
+            assert masks[quarter].max() == 0
+
+    def test_a_rocky_slope_under_snow_half_the_year_is_no_water(self):
+        colours, infrareds, light = _seasons()
+        slope = np.s_[700:760, 700:760]
+        # Grey rock passes for shallow water, and its shadow in autumn for deep.
+        for quarter, green, near in zip(
+            QUARTERS, (7000, 7000, 600, 250), (6000, 6000, 850, 150), strict=True
+        ):
+            colours[quarter][slope], infrareds[quarter][slope] = green, near
+        light[680:780, 680:780] = 120
+        masks = _masks(colours, infrareds, light, NORTH)
+        assert max(mask[710:750, 710:750].max() for mask in masks.values()) < 30
+
+    def test_a_shadow_on_bright_ground_is_no_water_under_ice(self):
+        colours, infrareds, light = _seasons()
+        desert = Box(11, 0, 550 * 1024, 1024, 551 * 1024)
+        yard, shadow = np.s_[560:660, 560:680], np.s_[600:616, 600:640]
+        for quarter in QUARTERS:
+            colours[quarter][yard], infrareds[quarter][yard] = 2200, 2800
+        for quarter in (QUARTERS[0], QUARTERS[3]):
+            colours[quarter][shadow], infrareds[quarter][shadow] = 250, 150
+        masks = _masks(colours, infrareds, light, desert)
+        assert max(mask[shadow].max() for mask in masks.values()) < 60
+
+    def test_rock_that_a_season_did_not_see_is_no_water(self):
+        colours, infrareds, light = _seasons()
+        slope = np.s_[700:760, 700:760]
+        for quarter, green, near in zip(
+            QUARTERS, (7000, NODATA, 600, 7000), (6000, NODATA, 850, 6000), strict=True
+        ):
+            colours[quarter][slope], infrareds[quarter][slope] = green, near
+        masks = _masks(colours, infrareds, light, NORTH)
+        assert max(mask[710:750, 710:750].max() for mask in masks.values()) < 30
+
+    def test_a_lake_that_only_the_winter_saw_is_as_on_the_map(self):
+        colours, infrareds, light = _seasons()
+        lake = np.s_[300:700, 300:700]
+        for quarter in QUARTERS:
+            colours[quarter][lake], infrareds[quarter][lake] = 300, 100
+        for quarter in QUARTERS[1:3]:
+            colours[quarter][lake] = infrareds[quarter][lake] = NODATA
+        coarse = NORTH.at(9).shape
+        served = {quarter: np.full(coarse, 255, np.uint8) for quarter in QUARTERS}
+        masks = water.season_masks(
+            colours, infrareds, light, np.zeros(coarse, bool), served, NORTH
+        )
+        assert min(mask[500, 500] for mask in masks.values()) > 200
+
+    def test_a_muddy_river_under_ice_in_one_season_is_water_in_the_others(self):
+        colours, infrareds, light = _seasons()
+        plains = Box(11, 0, 500 * 1024, 1024, 501 * 1024)
+        river = np.s_[700:740, 400:700]
+        for quarter in QUARTERS:
+            iced = quarter.endswith("Q1")
+            colours[quarter][river] = 7000 if iced else 900
+            infrareds[quarter][river] = 6000 if iced else 450
+        masks = _masks(colours, infrareds, light, plains)
+        for quarter in QUARTERS[1:]:
+            assert masks[quarter][705:735, 450:650].min() > 200
 
     def test_a_gap_in_a_season_takes_the_water_of_the_others(self):
         colours, infrareds, light = _seasons()

@@ -12,6 +12,7 @@ CC LC43 -80.50 28.50 0.5
 CC none - - -
 V SLC4 -120.60 34.60 0.0001
 AND U3 16.02 69.29 0.0001
+KLC LP1 -152.34 60.0 0.0001
 HMG Agate -3.05 30.77 0.0001
 HMG Bechar -2.30 31.72 0.01
 HMG Bacchus -3.06 30.84 0.0001
@@ -56,8 +57,9 @@ class TestLaunchSites:
         assert found["hammaguir-bechar"].places == ((-2.3, 31.72),)
         assert found["hammaguir-bechar"].name.endswith("(Bechar)")
 
-    def test_a_site_under_a_cap_or_too_wide_is_left_out(self, found):
+    def test_a_site_between_the_charts_or_too_wide_is_left_out(self, found):
         assert set(found) == {
+            "andoya",
             "cape-canaveral",
             "hammaguir",
             "hammaguir-bechar",
@@ -89,6 +91,26 @@ class TestPlan:
             range(min(blocks.spans), max(blocks.spans) + 1)
         )
         assert all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in blocks.all)
+
+
+@pytest.mark.parametrize("place", [(16.0, 60.0), (-180.0, 0.0), (180.0, 70.0)])
+def test_refuses_a_site_that_is_not_whole_on_one_chart(place):
+    assert sites._refused(sites._ground([place])) == "not whole on one chart"
+
+
+@pytest.mark.parametrize(
+    ("lat", "chart"), [(57.0, ""), (63.0, "north"), (-70.0, "south")]
+)
+def test_a_site_is_on_the_chart_that_the_globe_draws_there(lat, chart):
+    ground = sites._ground([(16.0, lat)])
+    assert ground.chart == chart
+    assert not sites._refused(ground)
+
+
+def test_sites_on_two_charts_share_no_tiles():
+    cap = sites.CapBox.of_tiles(10, 5, 5, 6, 6)
+    assert sites._apart(cap, Box.of_tiles(10, 5, 5, 6, 6))
+    assert not sites._apart(cap, cap)
 
 
 def test_a_window_past_the_edge_repeats_the_last_pixel():

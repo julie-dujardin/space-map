@@ -12,14 +12,20 @@ import numpy as np
 from space_map_data.download.providers.images.earth_sentinel2 import NODATA
 
 from .grid import Box, blur, enlarged, ramp, stretched
-from .ground import rim
+from .ground import can_snow, has_high_sun, noon_sun, rim
 
 # Brightness from which dry ground is built, or bare.
 BUILT_LIGHT = 85
 # Metres around built ground where a shadow can pass for water.
 _BUILT_M = 60
-# Seasons of the year that a water lasts.
-_LASTS = 3
+# Seasons of the year that a water lasts, and those with a high sun it needs where
+# ice covers it in the others: a shadow of a low sun is dark too.
+_LASTS, _LASTS_ICE = 3, 2
+# Reflectance * 10 000 in green and near infrared above which it is ice or snow.
+_ICE = 1500
+# Near infrared * 10 000 up to which water is sure where snow leaves only one
+# season with a high sun to see it: grey rock can pass for water.
+_SURE = 300
 # Least pixels of a water.
 _LEAST = 4
 # Metres from Sentinel-2's edge of a water where the photo places it.
@@ -51,14 +57,18 @@ def _dark(near: np.ndarray) -> np.ndarray:
 
 
 def _without_gaps(
-    looks: dict[str, np.ndarray], gaps: Mapping[str, np.ndarray], box: Box
+    looks: dict[str, np.ndarray],
+    gaps: Mapping[str, np.ndarray],
+    sunny: list[str],
+    box: Box,
 ) -> None:
-    """Fill what a season did not see from around it, else from those that did."""
+    """Fill what a season did not see from around it, else from the ``sunny``
+    ones that did."""
     seen = np.zeros(box.shape, np.uint8)
     total = np.zeros(box.shape, np.float32)
-    for quarter, look in looks.items():
+    for quarter in sunny:
         seen += ~gaps[quarter]
-        total += np.where(gaps[quarter], 0, look)
+        total += np.where(gaps[quarter], 0, looks[quarter])
     others = total / np.maximum(seen, 1)
     for quarter, gap in gaps.items():
         if not gap.any():
@@ -82,34 +92,53 @@ def season_masks(
     brightness, ``sea`` and ``served`` the sea and the masks of the map at its
     finest level."""
     looks, gaps = {}, {}
+    iced = np.zeros(box.shape, np.uint8)
+    bare = np.zeros(box.shape, np.uint8)
+    sunny = [quarter for quarter in infrareds if has_high_sun(quarter, box)]
+    winter = sorted(infrareds, key=lambda quarter: noon_sun(quarter, box))[:2]
     for quarter, infrared in infrareds.items():
         look = _look(colours[quarter], infrared)
         looks[quarter] = np.rint(look * 255).astype(np.uint8)
-        gap = (infrared[..., 0] == NODATA).astype(np.uint8)
-        gaps[quarter] = cv2.dilate(gap, np.ones((3, 3))) > 0
-    _without_gaps(looks, gaps, box)
+        gap = infrared[..., 0] == NODATA
+        gaps[quarter] = cv2.dilate(gap.astype(np.uint8), np.ones((3, 3))) > 0
+        if can_snow(box):
+            white = np.minimum(colours[quarter][..., 1], infrared[..., 0])
+            # Sand and concrete are as bright in summer.
+            if quarter in winter:
+                iced += white > _ICE
+            if quarter in sunny:
+                bare += (white <= _ICE) & ~gap
+    for quarter in sunny if can_snow(box) else ():
+        looks[quarter][(bare < 2) & (infrareds[quarter][..., 0] > _SURE)] = 0
+    _without_gaps(looks, gaps, sunny, box)
+    sure = np.logical_or.reduce([looks[quarter] > 100 for quarter in sunny])
+    for quarter in looks.keys() - set(sunny):
+        looks[quarter][~sure] = 0
     often = sum((look > 100).astype(np.uint8) for look in looks.values())
-    built = near_built(light, often >= _LASTS, box)
+    clear = sum((looks[quarter] > 100).astype(np.uint8) for quarter in sunny)
+    lasts = often >= _LASTS
+    lasts |= (clear >= _LASTS_ICE) & (iced == len(winter))
+    built = near_built(light, lasts, box)
     # A shadow swings through the year and only its foot is always dark. Near
     # buildings, water is what keeps most of its widest extent.
     count, parts = cv2.connectedComponents(
         ((often > 0) & (built > 0.5)).astype(np.uint8), connectivity=8
     )
     size = np.bincount(parts.ravel(), minlength=count)
-    lasts = np.bincount(parts.ravel(), (often >= _LASTS).ravel(), count)
-    often[((lasts < 0.4 * size)[parts]) & (parts > 0)] = 0
+    kept = np.bincount(parts.ravel(), lasts.ravel(), count)
+    lasts &= ~(((kept < 0.4 * size)[parts]) & (parts > 0))
 
     coarse = box.at(9)
     deep = cv2.erode(sea.astype(np.uint8), np.ones((3, 3)))
     deep = cv2.resize(deep, box.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
     edge = stretched(rim(coarse), box.shape)
-    unseen = np.logical_and.reduce(list(gaps.values()))
+    unseen = np.logical_and.reduce([gaps[quarter] for quarter in sunny])
     masks = {}
     for quarter in list(looks):
         mask = looks.pop(quarter).astype(np.float32) / 255
-        mask *= np.where(often >= _LASTS, np.float32(1), 1 - built)
+        mask *= np.where(lasts, np.float32(1), 1 - built)
         # Plants under the surface turn a lagoon green for a season.
-        still = (often >= _LASTS) & ~gaps[quarter]
+        still = lasts & ~gaps[quarter]
         near = infrareds[quarter][..., 0].astype(np.float32)
         mask = np.where(still, np.maximum(mask, _dark(near)), mask)
         mask[deep] = 1
