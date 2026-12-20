@@ -319,6 +319,7 @@ describe('star credits', () => {
 			'gaia',
 			'lmc',
 			'jacyszynDobrzeniecka2016',
+			'padoan2001',
 			'choi2018',
 			'saroon2022'
 		]);

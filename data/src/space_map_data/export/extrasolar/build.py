@@ -893,6 +893,14 @@ CREDITS = (
         "sources": ("magellanic-clouds",),
     },
     {
+        "name": "A new method to measure and map the gas scale height of disk galaxies",
+        "organisation": "Padoan et al. 2001",
+        "source": "https://doi.org/10.1086/321735",
+        "citation": "Padoan et al. 2001, ApJ 555, L33",
+        "kind": PAPER,
+        "sources": ("magellanic-clouds",),
+    },
+    {
         "name": "Shape of the outer stellar warp in the Large Magellanic Cloud disk",
         "organisation": "Saroon & Subramanian 2022",
         "source": "https://doi.org/10.1051/0004-6361/202141435",

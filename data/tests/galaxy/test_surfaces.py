@@ -224,7 +224,8 @@ def _toward(surface: surfaces.Surface, angle: float, offset: float) -> surfaces.
 
 class TestAdopt:
     """The surface that stars are placed on: at the host's distance, floored,
-    and in the LMC disc bent by the outer warps past the fitted cells."""
+    and in the LMC disc in the gas layer, bent by the outer warps past the
+    fitted cells."""
 
     LMC = surfaces.HOSTS["lmc"]
 
@@ -255,19 +256,34 @@ class TestAdopt:
             raw.distance[0][inside] * disc.scale
         )
 
-    def test_thickness_scaled_and_floored(self, disc):
-        centre, outside = _toward(disc, 0, 0), _toward(disc, 0, 6)
+    @pytest.fixture(scope="class")
+    def spheroid(self):
+        return surfaces.adopt(_flat("old", 0.3, 1.0))
+
+    def test_thickness_scaled_and_floored(self, spheroid):
+        centre, outside = _toward(spheroid, 0, 0), _toward(spheroid, 0, 6)
         assert centre.thickness[0] == pytest.approx([0.5, 0.5])
         assert centre.floored[0].all()
-        assert outside.thickness[0] == pytest.approx([0.8 * disc.scale] * 2)
+        assert outside.thickness[0] == pytest.approx([0.8 * spheroid.scale] * 2)
         assert not outside.floored[0].any()
 
-    def test_interpolated_floor(self, disc):
+    def test_interpolated_floor(self, spheroid):
         for offset in np.linspace(3.6, 4.4, 20):
-            depth = _toward(disc, 0, offset)
+            depth = _toward(spheroid, 0, offset)
             np.testing.assert_array_equal(
                 depth.floored, depth.thickness == surfaces.FLOOR
             )
+
+    def test_disc_in_the_gas_layer(self, disc):
+        # Fitted or filled, the disc is LAYER thick along its normal.
+        size = disc.share.shape[0]
+        mu = surfaces._sights(disc.cloud, size) @ surfaces._normal(disc.plane)
+        assert disc.thickness * mu == pytest.approx(
+            np.full((2, size, size), surfaces.LAYER)
+        )
+        assert not disc.floored.any()
+        for angle, offset in ((0, 0), (0, 6), (PLANE.nodes + 90, 14.0)):
+            assert not _toward(disc, angle, offset).floored.any()
 
     def test_far_side_warp(self, disc):
         # Past `end` the distance is the plane's, bent by the amplitude along a
@@ -396,6 +412,7 @@ class TestBuild:
         assert smc.scale == pytest.approx(62.44 / 55.0, abs=0.02)
         assert smc.distance.dtype == np.float32
         assert (smc.thickness >= surfaces.FLOOR).all()
+        assert loaded["lmc", "young"].thickness.max() < surfaces.FLOOR
         assert loaded["lmc", "young"].warp.max() == pytest.approx(1.0)
         assert not loaded["lmc", "old"].warp.any()
 
@@ -416,13 +433,22 @@ def test_lmc_cepheid_plane_matches_the_paper():
 
 @pytest.mark.data
 def test_product_follows_the_decisions():
-    """The written product: each background at its host's distance, no
-    thickness under the floor, the warps on the LMC disc only."""
+    """The written product: each background at its host's distance, the LMC
+    disc in the gas layer, no other thickness under the floor, the warps on
+    the LMC disc only."""
     for (cloud, population), surface in surfaces.load().items():
         host = surfaces.HOSTS[cloud]
         at = surfaces.cosines(surface.cloud, np.array([host.ra]), np.array([host.dec]))
         assert surfaces.background(surface.cloud, surface.plane, *at)[0] == (
             pytest.approx(host.distance / 1000)
         )
-        assert surface.thickness.min() >= surfaces.FLOOR - 1e-6
+        if (cloud, population) in surfaces.LAYERED:
+            size = surface.reach.shape[0]
+            normal = surfaces._normal(surface.plane)
+            mu = surfaces._sights(surface.cloud, size) @ normal
+            assert surface.thickness * mu == pytest.approx(
+                np.full(surface.thickness.shape, surfaces.LAYER), rel=1e-6
+            )
+        else:
+            assert surface.thickness.min() >= surfaces.FLOOR - 1e-6
         assert surface.warp.any() == ((cloud, population) in surfaces.WARPED)

@@ -261,6 +261,7 @@ def credits() -> list[dict]:
     for key, citation, doi in [
         ("choi-2018", "Choi et al. 2018", "10.3847/1538-4357/aae083"),
         ("saroon-2022", "Saroon & Subramanian 2022", "10.1051/0004-6361/202141435"),
+        ("padoan-2001", "Padoan et al. 2001", "10.1086/321735"),
         (
             "smidge-2021",
             "Yanchulova Merica-Jones et al. 2021",

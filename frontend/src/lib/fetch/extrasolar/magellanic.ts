@@ -14,13 +14,15 @@ export const SURFACE_METHOD = 'surface';
 export type Cloud = 'lmc' | 'smc';
 
 /** The works of a depth, by their credit pages: the distance of each Cloud,
- *  the surveys of the young (Cepheid) and old (RR Lyrae) surfaces, and the
- *  two papers of the LMC's warps. */
+ *  the surveys of the young (Cepheid) and old (RR Lyrae) surfaces, the gas
+ *  layer that gives the LMC disc its thickness, and the two papers of the
+ *  LMC's warps. */
 export type SurfaceWork =
 	| 'lmc'
 	| 'smc'
 	| 'jacyszynDobrzeniecka2016'
 	| 'jacyszynDobrzeniecka2017'
+	| 'padoan2001'
 	| 'choi2018'
 	| 'saroon2022';
 
@@ -52,6 +54,7 @@ export function cloudDepth(
 export function modelWorks({ cloud, population }: CloudDepth): SurfaceWork[] {
 	const surveys: SurfaceWork[] = [];
 	if (population !== 'old') surveys.push('jacyszynDobrzeniecka2016');
+	if (population !== 'old' && cloud === 'lmc') surveys.push('padoan2001');
 	if (population !== 'young') surveys.push('jacyszynDobrzeniecka2017');
 	return [...surveys, cloud];
 }

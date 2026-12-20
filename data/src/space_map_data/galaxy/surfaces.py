@@ -42,8 +42,10 @@ stars are placed on:
 - Warps: past the LMC Cepheids, the disc bends away from us in the south-west
   (Choi et al. 2018) and north-east (Saroon & Subramanian 2022). `WARPS` holds
   what the papers state; `Depth.warp` says where the depth is modelled from them.
-- Floor: a thickness below FLOOR is not resolved by the fit and becomes FLOOR,
-  an upper bound; `Depth.floored` says where.
+- Layer: the LMC Cepheid cells do not resolve the disc's thickness, so the
+  LMC disc takes the gas layer of LAYER, the same for its stars, light and dust.
+- Floor: elsewhere, a thickness below FLOOR is not resolved by the fit and
+  becomes FLOOR, an upper bound; `Depth.floored` says where.
 """
 
 import json
@@ -152,6 +154,15 @@ BISECTIONS = 40
 # spheroid (thickness 2.1 kpc), and where they reach the south-western warp they
 # lie nearer than their plane, not farther.
 WARPED = frozenset({("lmc", "young")})
+# kpc, 1σ of a Gaussian along the plane's normal: the H I disc's scale height,
+# ≈ 180 pc (Padoan et al. 2001, ApJ 555, L33; abstract and Sect. 3, p. 4: mean
+# 176 pc, 130-280 pc over the disc), taken as its 1σ. The dust disc is 100-200
+# pc thick (Block et al. 2010, ApJ 718, L1, Sect. 3). The Cepheid cells cannot
+# stand in: their width over the errors (0.74 kpc, 0.033 mag at the median)
+# could be the P-L relation's own width and field zero points, which the errors
+# leave out, and it spreads from cell to cell as a 216-star cell's noise does.
+LAYER = 0.18
+LAYERED = frozenset({("lmc", "young")})
 
 
 @dataclass(frozen=True)
@@ -539,6 +550,21 @@ def _height(along: np.ndarray) -> np.ndarray:
     )
 
 
+def _sights(cloud: Cloud, size: int) -> np.ndarray:
+    """The unit vector (east, north, along) of each node's line of sight."""
+    axis = _grid_axis(cloud, size)
+    north, east = np.meshgrid(axis, axis, indexing="ij")
+    return np.stack((east, north, np.sqrt(1 - east**2 - north**2)), axis=-1)
+
+
+def _normal(plane: Plane) -> np.ndarray:
+    """The plane's unit normal, away from us, on the axes of `_sights`."""
+    near = np.radians(plane.nodes - 90)
+    tilt = np.tan(np.radians(plane.inclination))
+    normal = np.array([tilt * np.sin(near), tilt * np.cos(near), 1.0])
+    return normal / np.linalg.norm(normal)
+
+
 def _warp(
     cloud: Cloud, plane: Plane, reach: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -546,16 +572,12 @@ def _warp(
     fitted nodes) and the distance (kpc) of the plane bent by their full
     amplitude."""
     size = reach.shape[0]
-    axis = _grid_axis(cloud, size)
-    north, east = np.meshgrid(axis, axis, indexing="ij")
-    sight = np.stack((east, north, np.sqrt(1 - east**2 - north**2)), axis=-1)
-    on_plane = plane.along(east, north, sight[..., 2])
+    sight = _sights(cloud, size)
+    on_plane = plane.along(*np.moveaxis(sight, -1, 0))
     origin = np.concatenate(cosines(cloud, *(np.array([v]) for v in WARP_ORIGIN)))
     origin *= plane.along(*origin)
     near = np.radians(plane.nodes - 90)
-    tilt = np.tan(np.radians(plane.inclination))
-    normal = np.array([tilt * np.sin(near), tilt * np.cos(near), 1.0])
-    normal /= np.linalg.norm(normal)
+    normal = _normal(plane)
     # The sky direction of the far side, laid into the plane.
     far = np.array([-np.sin(near), -np.cos(near), 0.0])
     far -= (far @ normal) * normal
@@ -583,8 +605,8 @@ def _warp(
 
 def adopt(surface: Surface) -> Surface:
     """`surface` scaled so that its background lies at its host's distance at
-    the host's centre, bent by WARPS if WARPED, with its thickness floored at
-    FLOOR."""
+    the host's centre, bent by WARPS if WARPED, with the thickness of LAYER if
+    LAYERED, else its own floored at FLOOR."""
     # Both host distances are a fitted geometry's value at the centre (a plane
     # through 20 binaries; linear trends through 15). The surface's own value
     # there holds its cell's structure: 1 kpc under the LMC Cepheid plane.
@@ -601,13 +623,20 @@ def adopt(surface: Surface) -> Surface:
         warp, bent = _warp(surface.cloud, plane, surface.reach)
         distance = (1 - warp) * distance + warp * bent
     thickness = surface.thickness * scale
+    floored = thickness < FLOOR
+    thickness = np.maximum(thickness, FLOOR)
+    if (surface.cloud.name, surface.population) in LAYERED:
+        # Along each sight line, as the fit's thickness is.
+        mu = _sights(surface.cloud, surface.reach.shape[0]) @ _normal(plane)
+        thickness = np.repeat((LAYER / mu)[None], len(thickness), axis=0)
+        floored = np.zeros_like(floored)
     return replace(
         surface,
         plane=plane,
         distance=distance,
-        thickness=np.maximum(thickness, FLOOR),
+        thickness=thickness,
         warp=warp,
-        floored=thickness < FLOOR,
+        floored=floored,
         scale=surface.scale * scale,
     )
 
@@ -662,6 +691,7 @@ def build(path: Path = FILE, root: Path = ROOT, size: int = SIZE) -> None:
             for name, h in HOSTS.items()
         },
         "floor": FLOOR,
+        "layer": {"sigma_kpc": LAYER, "surfaces": sorted(LAYERED)},
         "warps": {
             "terms": [vars(w) for w in WARPS],
             "origin": WARP_ORIGIN,

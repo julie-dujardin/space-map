@@ -204,6 +204,7 @@ export const CREDIT_PAGES = {
 	smc: '/1538-4357/abbb2b',
 	jacyszynDobrzeniecka2016: '/2016AcA....66..149J',
 	jacyszynDobrzeniecka2017: '/2017AcA....67....1J',
+	padoan2001: '/10.1086/321735',
 	choi2018: '/1538-4357/aae083',
 	saroon2022: '/0004-6361/202141435',
 	nasaExoplanetArchive: '//exoplanetarchive.ipac.caltech.edu/',

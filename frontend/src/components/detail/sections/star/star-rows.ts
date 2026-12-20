@@ -882,6 +882,7 @@ const SURFACE_CITATIONS: Record<SurfaceWork, () => string> = {
 	smc: m.cite_graczyk_2020,
 	jacyszynDobrzeniecka2016: m.cite_jacyszyn_dobrzeniecka_2016,
 	jacyszynDobrzeniecka2017: m.cite_jacyszyn_dobrzeniecka_2017,
+	padoan2001: m.cite_padoan_2001,
 	choi2018: m.cite_choi_2018,
 	saroon2022: m.cite_saroon_2022
 };

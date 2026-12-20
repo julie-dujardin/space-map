@@ -1381,7 +1381,7 @@ describe('the timing distance of a pulsar', () => {
 			);
 		const MODEL =
 			'Depth from the Large Magellanic Cloud surface model' +
-			' (Jacyszyn-Dobrzeniecka et al. 2016; Pietrzyński et al. 2019).' +
+			' (Jacyszyn-Dobrzeniecka et al. 2016; Padoan et al. 2001; Pietrzyński et al. 2019).' +
 			" Its own depth in the Cloud is not known: it takes a fixed place within the Cloud's" +
 			' thickness there.';
 		expect(cards(star({}))[1]).toEqual(['Position accuracy', 'Low', MODEL, 'bg-rose-400']);

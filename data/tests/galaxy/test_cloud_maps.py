@@ -70,6 +70,48 @@ def test_sun_rays_recover_the_surface(name, monkeypatch, tmp_path):
     assert np.allclose(b[..., 2], expected, atol=0.02)
 
 
+def test_lmc_light_and_dust_in_the_gas_layer(monkeypatch, tmp_path):
+    """The adopted LMC disc gives the maps one Gaussian of LAYER along the
+    normal, for the light (both components) and the dust."""
+    size = 32
+    plane = surfaces.Plane(50, 25, 150)
+    cloud = surfaces.CLOUDS["lmc"]
+    axis = surfaces._grid_axis(cloud, size)
+    north, east = np.meshgrid(axis, axis, indexing="ij")
+    along = plane.along(east, north, np.sqrt(1 - east**2 - north**2))
+    nodes = np.ones((size, size))
+    raw = surfaces.Surface(
+        cloud,
+        "young",
+        plane,
+        0.5 * nodes,
+        np.stack((along, along)),
+        np.stack((0.9 * nodes, 0.9 * nodes)),
+        nodes,
+        0 * nodes,
+        np.zeros((2, size, size), bool),
+        1.0,
+    )
+    disc = surfaces.adopt(raw)
+    *_, sigma, _ = cloud_maps.grid(disc, 17, 5)
+    assert sigma == pytest.approx(np.full(sigma.shape, surfaces.LAYER), rel=1e-3)
+    monkeypatch.setattr(
+        cloud_maps, "extinction", lambda name, root, ra, dec: np.ones_like(ra)
+    )
+    monkeypatch.setattr(
+        cloud_maps, "light", lambda *args: (args[-1] + 1, np.ones((17, 17, 3)))
+    )
+    host = surfaces.HOSTS["lmc"]
+    stars = np.array([[host.ra, host.dec, 0.01, 1.0, 0]])
+    meta, bits = cloud_maps.bake("lmc", disc, tmp_path, stars, 17)
+    values = bits.view("<f2").astype(float)
+    assert meta["layers"][1][3] == "dust_sigma"
+    for layer, channel in ((1, 3), (2, 1), (2, 3)):
+        assert values[layer, ..., channel] == pytest.approx(
+            np.full((17, 17), surfaces.LAYER), rel=5e-3
+        )
+
+
 def test_partial_pair_is_refused(tmp_path):
     assert not cloud_maps.available(tmp_path)
     (tmp_path / "lmc.npz").touch()
