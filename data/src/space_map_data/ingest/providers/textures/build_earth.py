@@ -20,7 +20,7 @@ from space_map_data.download.providers.images.earth_water import QUARTER_MASK_FI
 from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.utils.paths import CACHE_DIR, SOURCES_TEXTURES_DIR
 
-from . import config, earth_tiers, tiles
+from . import config, earth_deband, earth_tiers, tiles
 from .earth_ocean import Bathymetry, LandMask
 from .earth_quarterly import (
     OCEAN,
@@ -40,7 +40,9 @@ _BLOCK_WORKERS = 2
 # Quarters built at once, one process each: a process's block workers share
 # one GIL.
 _QUARTER_WORKERS = 2
+_DEBAND_WORKERS = 4
 _SPECULAR = SOURCES_TEXTURES_DIR / "specular" / "earth"
+_DEBAND = CACHE_DIR / "earth-sentinel2" / "deband"
 
 
 def _water_mask(quarter: str) -> Path:
@@ -53,6 +55,7 @@ def prerequisites() -> tuple[dict, list[str]]:
         source: surfaces / source / "metadata.json"
         for source in (
             "sentinel2-mosaics",
+            "sentinel2-observations",
             "etopo-2022",
             "lima-ring",
             "moa-pole",
@@ -120,6 +123,52 @@ def _describe_sources(info: dict, alpha: tiles.Layer, source: str) -> dict:
     }
 
 
+def _deband_key(metadata: dict, quarter: str) -> str:
+    return earth_deband.cache_key(
+        {
+            "quarter": quarter,
+            **{
+                source: metadata[source]
+                for source in (
+                    "sentinel2-mosaics",
+                    "sentinel2-observations",
+                    "etopo-2022",
+                    "water-mask",
+                )
+            },
+        }
+    )
+
+
+def _rasters(quarter: str) -> list:
+    return indexed_rasters(
+        SOURCES_TEXTURES_DIR / "surfaces" / "sentinel2-mosaics" / quarter,
+        CACHE_DIR / "earth-sentinel2" / "raster-index" / f"{quarter}.json",
+    )
+
+
+def _deband(metadata: dict, workers: int) -> None:
+    """Measure and solve each quarter's seams, unless done already. Hosts
+    sharing the cache take turns."""
+    _DEBAND.mkdir(parents=True, exist_ok=True)
+    surfaces = SOURCES_TEXTURES_DIR / "surfaces"
+    bathymetry = Bathymetry(
+        surfaces / "etopo-2022", CACHE_DIR / "earth-sentinel2" / "etopo-ocean-masks.npy"
+    )
+    for quarter in QUARTERS:
+        with _exclusive(_DEBAND / f".{quarter}.lock"):
+            earth_deband.prepare(
+                quarter,
+                _rasters(quarter),
+                surfaces / "sentinel2-observations" / quarter,
+                LandMask(_water_mask(quarter)),
+                bathymetry,
+                _DEBAND,
+                _deband_key(metadata, quarter),
+                workers,
+            )
+
+
 def _frame(output: Path, index: int) -> Path:
     return output / f"{index + 1:02d}"
 
@@ -146,7 +195,12 @@ def _finished(output: Path, index: int, version: str) -> dict | None:
 
 
 def _build_quarter(
-    output: Path, level: int, version: str, block_workers: int, index: int
+    output: Path,
+    level: int,
+    version: str,
+    block_workers: int,
+    metadata: dict,
+    index: int,
 ) -> None:
     """Build one frame and record its stats, unless another process, on any
     host, holds it."""
@@ -158,7 +212,9 @@ def _build_quarter(
             return
         if _finished(output, index, version):
             return
-        frame, caps = _build_frame(output, level, version, block_workers, index)
+        frame, caps = _build_frame(
+            output, level, version, block_workers, metadata, index
+        )
         _write_descriptor(
             _done(output, index),
             {"version": version, "map": asdict(frame), "caps": asdict(caps)},
@@ -166,20 +222,24 @@ def _build_quarter(
 
 
 def _build_frame(
-    output: Path, level: int, version: str, block_workers: int, index: int
+    output: Path,
+    level: int,
+    version: str,
+    block_workers: int,
+    metadata: dict,
+    index: int,
 ) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
     """Build one quarter's map and caps; return their stats."""
     surfaces = SOURCES_TEXTURES_DIR / "surfaces"
     cache = CACHE_DIR / "earth-sentinel2"
-    indexes = tuple(
-        SentinelIndex(
-            indexed_rasters(
-                surfaces / "sentinel2-mosaics" / quarter,
-                cache / "raster-index" / f"{quarter}.json",
-            )
+    indexes = []
+    for quarter in QUARTERS:
+        deband = earth_deband.Deband.load(
+            _DEBAND / f"{quarter}.npz", _deband_key(metadata, quarter)
         )
-        for quarter in QUARTERS
-    )
+        if deband is None:
+            raise ValueError(f"{quarter} has no seam corrections for these sources")
+        indexes.append(SentinelIndex(_rasters(quarter), deband))
     quarter = QUARTERS[index]
     land = LandMask(_water_mask(quarter))
     alpha = _water_alpha(land)
@@ -237,12 +297,14 @@ def build(
     quarters: Sequence[int] = range(len(QUARTERS)),
     quarter_workers: int = _QUARTER_WORKERS,
     block_workers: int = _BLOCK_WORKERS,
+    deband_workers: int = _DEBAND_WORKERS,
 ) -> None:
     """Build the frames ``quarters`` (indexes into ``QUARTERS``). Hosts may
     share ``output``: the last to complete a frame writes the descriptor."""
     version = tiles.signature_version(
         {
-            "recipe": 7,
+            "recipe": 8,
+            "deband": earth_deband.RECIPE,
             "sources": metadata,
             "level": level,
             "quarters": QUARTERS,
@@ -277,13 +339,16 @@ def build(
 
     pending = [index for index in quarters if not _finished(output, index, version)]
     if pending:
+        _deband(metadata, deband_workers)
         with ProcessPoolExecutor(
             min(quarter_workers, len(pending)),
             mp_context=multiprocessing.get_context("fork"),
         ) as pool:
             list(
                 pool.map(
-                    partial(_build_quarter, output, level, version, block_workers),
+                    partial(
+                        _build_quarter, output, level, version, block_workers, metadata
+                    ),
                     pending,
                 )
             )
@@ -391,6 +456,7 @@ def main() -> None:
     )
     parser.add_argument("--quarter-workers", type=int, default=_QUARTER_WORKERS)
     parser.add_argument("--block-workers", type=int, default=_BLOCK_WORKERS)
+    parser.add_argument("--deband-workers", type=int, default=_DEBAND_WORKERS)
     parser.add_argument(
         "--install",
         action="store_true",
@@ -420,6 +486,7 @@ def main() -> None:
         [quarter - 1 for quarter in args.quarters],
         args.quarter_workers,
         args.block_workers,
+        args.deband_workers,
     )
 
 

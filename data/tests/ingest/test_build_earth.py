@@ -21,7 +21,12 @@ class _Land:
 
 
 def _frame(
-    output: Path, level: int, version: str, block_workers: int, index: int
+    output: Path,
+    level: int,
+    version: str,
+    block_workers: int,
+    metadata: dict,
+    index: int,
 ) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
     # Long enough that the pool starts its second process.
     time.sleep(0.3)
@@ -44,6 +49,7 @@ def _unbuilt(*args) -> None:
 def fake(monkeypatch):
     monkeypatch.setattr(build_earth, "_build_frame", _frame)
     monkeypatch.setattr(build_earth, "LandMask", _Land)
+    monkeypatch.setattr(build_earth, "_deband", lambda metadata, workers: None)
 
 
 def _built(output: Path) -> list[int]:
@@ -96,6 +102,7 @@ def test_the_water_mask_waits_for_every_quarter(tmp_path, monkeypatch):
     monkeypatch.setattr(build_earth, "_SPECULAR", tmp_path / "specular" / "earth")
     for source in (
         "sentinel2-mosaics",
+        "sentinel2-observations",
         "etopo-2022",
         "lima-ring",
         "moa-pole",

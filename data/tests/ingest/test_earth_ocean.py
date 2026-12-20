@@ -93,6 +93,21 @@ class _Nothing:
         pass
 
 
+class _Painted:
+    """A fake mosaic: ``paint`` fills ``rgba``, and its colours show as they
+    are."""
+
+    def fill(self, lon, lat, eligible, rgba, debanded=None, land=None):
+        before = rgba[:, 3] > 0
+        self.paint(lon, lat, eligible, rgba)
+        if debanded is not None:
+            new = (rgba[:, 3] > 0) & ~before
+            debanded[new] = rgba[new, :3]
+
+    def paint(self, lon, lat, eligible, rgba):
+        raise NotImplementedError
+
+
 class _NoIce:
     def sample(self, lon, lat, sea):
         return (
@@ -109,11 +124,11 @@ class _Sea:
         return np.ones(lon.shape), np.ones(lon.shape, dtype=np.float32)
 
 
-class _Uniform:
+class _Uniform(_Painted):
     def __init__(self, colour):
         self.colour = colour
 
-    def fill(self, lon, lat, eligible, rgba):
+    def paint(self, lon, lat, eligible, rgba):
         rgba[eligible] = (*self.colour, 255)
 
 
@@ -169,10 +184,10 @@ def test_quarterly_sea_ice_reaches_south_of_fifty_north():
     np.testing.assert_array_equal(rgba[0, :3], [231, 243, 250])
 
 
-class _HalfLit:
+class _HalfLit(_Painted):
     """Turquoise west of 0°, deep-water blue east of it."""
 
-    def fill(self, lon, lat, eligible, rgba):
+    def paint(self, lon, lat, eligible, rgba):
         lit = np.array([40, 120, 120], dtype=np.uint8)
         dark = np.array([16, 24, 40], dtype=np.uint8)
         rgba[eligible, :3] = np.where((lon[eligible] < 0)[:, None], lit, dark)
@@ -289,10 +304,10 @@ def test_the_painted_ocean_does_not_change_which_shallow_water_shows(
     assert (earth._window(8, 8, grid, (0, 0))[..., 3] == (255 if kept else 0)).all()
 
 
-class _West:
+class _West(_Painted):
     """Turquoise west of 0°, and no data east of it."""
 
-    def fill(self, lon, lat, eligible, rgba):
+    def paint(self, lon, lat, eligible, rgba):
         rgba[eligible & (lon < 0)] = (40, 120, 120, 255)
 
 
@@ -314,11 +329,11 @@ def test_sentinel_fades_out_over_water_toward_its_coverage_edge():
 _PIXEL = 0.00035
 
 
-class _Speckled:
+class _Speckled(_Painted):
     """Turquoise in one column in 24: the coarse grid sees gaps two of its
     cells wide, as in a mosaic speckled by cloud masking."""
 
-    def fill(self, lon, lat, eligible, rgba):
+    def paint(self, lon, lat, eligible, rgba):
         column = np.rint(lon / _PIXEL)
         rgba[eligible & (column % 24 == 0)] = (40, 120, 120, 255)
 
@@ -681,8 +696,8 @@ def test_sentinel_fades_into_the_arctic_fill_over_land_only():
             rgba[:, :3] = np.rint(rgba[:, :3] * (1 - share) + 255 * share)
             rgba[weight > 0, 3] = 255
 
-    class North:
-        def fill(self, lon, lat, eligible, rgba):
+    class North(_Painted):
+        def paint(self, lon, lat, eligible, rgba):
             rgba[eligible & (lat < 82.8)] = (100, 80, 60, 255)
 
     earth = _earth(sentinel=(North(),), bathymetry=_Lake(), land=Land())

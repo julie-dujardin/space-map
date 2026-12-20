@@ -3,16 +3,21 @@
 import json
 import logging
 import os
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import astuple, dataclass
 from functools import lru_cache
 from math import floor
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING
 
 import numpy as np
 import tifffile
 from pyproj import Transformer
+
+if TYPE_CHECKING:
+    from .earth_deband import Deband
 
 log = logging.getLogger(__name__)
 _BUCKET = 2
@@ -170,7 +175,12 @@ def indexed_rasters(folder: Path, cache: Path) -> list[Raster]:
 
 
 class SentinelIndex:
-    def __init__(self, rasters: list[Raster]) -> None:
+    """The mosaic tiles of a quarter by 2° buckets. At each point the first
+    tile of its bucket that covers it with data supplies it. ``deband``
+    corrects what it supplies, see earth_deband."""
+
+    def __init__(self, rasters: list[Raster], deband: Deband | None = None) -> None:
+        self.deband = deband
         self.buckets: dict[tuple[int, int], list[Raster]] = {}
         for raster in rasters:
             west, south, east, north = raster.bounds()
@@ -182,41 +192,99 @@ class SentinelIndex:
                         raster
                     )
 
+    def owners(
+        self,
+        lon: np.ndarray,
+        lat: np.ndarray,
+        accept: Callable[[Raster], bool] = lambda raster: True,
+        pending: np.ndarray | None = None,
+    ) -> Iterator[tuple[Raster, np.ndarray, np.ndarray, np.ndarray]]:
+        """Each tile ``accept`` takes, with the points inside it (indices,
+        rows, columns), in the order the tiles have the points' buckets. Only
+        points still ``pending`` count, if given: the caller clears them as
+        it goes."""
+        stride = 360 // _BUCKET
+        keys = (
+            np.floor(lat / _BUCKET).astype(np.int32) * stride
+            + np.floor(lon / _BUCKET).astype(np.int32) % stride
+        )
+        groups, inverse = np.unique(keys, return_inverse=True)
+        for group, key in enumerate(groups):
+            indices = np.flatnonzero(inverse == group)
+            projected: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+            for raster in self.buckets.get(divmod(int(key), stride), ()):
+                live = (
+                    np.arange(indices.size)
+                    if pending is None
+                    else np.flatnonzero(pending[indices])
+                )
+                if not live.size:
+                    break
+                if not accept(raster):
+                    continue
+                if raster.epsg not in projected:
+                    projected[raster.epsg] = projection(4326, raster.epsg).transform(
+                        lon[indices], lat[indices]
+                    )
+                x, y = projected[raster.epsg]
+                rows, cols, inside = raster.coordinates(x[live], y[live])
+                if inside.any():
+                    yield raster, indices[live[inside]], rows[inside], cols[inside]
+
+    def _read(
+        self, lon: np.ndarray, lat: np.ndarray, pending: np.ndarray, skip: Raster | None
+    ) -> Iterator[tuple[Raster, np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+        """Per tile, the ``pending`` points it supplies first, their rows and
+        columns in it, and its reflectance there; ``pending`` is updated."""
+        for raster, indices, rows, cols in self.owners(
+            lon, lat, lambda raster: raster is not skip, pending
+        ):
+            pixels = _sentinel_samples(raster.path, rows, cols)
+            valid = (pixels != -32768).all(axis=1)
+            pending[indices[valid]] = False
+            yield raster, indices[valid], rows[valid], cols[valid], pixels[valid]
+
+    def reflectance(
+        self, lon: np.ndarray, lat: np.ndarray, skip: Raster | None = None
+    ) -> np.ndarray:
+        """Red, green and blue reflectance x 10 000 at each point, -32768
+        where no tile but ``skip`` has data."""
+        out = np.full((lon.size, 3), -32768, dtype=np.int16)
+        pending = np.ones(lon.size, dtype=bool)
+        for _, destination, _, _, pixels in self._read(lon, lat, pending, skip):
+            out[destination] = pixels
+        return out
+
     def fill(
         self,
         lon: np.ndarray,
         lat: np.ndarray,
         eligible: np.ndarray,
         rgba: np.ndarray,
+        debanded: np.ndarray | None = None,
+        land: np.ndarray | None = None,
     ) -> None:
-        pending = np.flatnonzero(eligible & (rgba[:, 3] == 0))
-        if not pending.size:
-            return
-        y = np.floor(lat[pending] / _BUCKET).astype(np.int32)
-        x = np.floor(lon[pending] / _BUCKET).astype(np.int32) % (360 // _BUCKET)
-        stride = 360 // _BUCKET
-        keys = y * stride + x
-        groups, inverse = np.unique(keys, return_inverse=True)
-        for group, key in enumerate(groups):
-            indices = pending if groups.size == 1 else pending[inverse == group]
-            bucket = divmod(int(key), stride)
-            projected: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-            for raster in self.buckets.get(bucket, ()):
-                if raster.epsg not in projected:
-                    projected[raster.epsg] = projection(4326, raster.epsg).transform(
-                        lon[indices], lat[indices]
-                    )
-                rows, cols, inside = raster.coordinates(*projected[raster.epsg])
-                inside &= rgba[indices, 3] == 0
-                if not inside.any():
-                    continue
-                pixels = _sentinel_samples(raster.path, rows[inside], cols[inside])
-                valid = (pixels != -32768).all(axis=1)
-                destination = indices[inside][valid]
-                rgba[destination, :3] = REFLECTANCE_SRGB[pixels[valid].clip(0, 10000)]
-                rgba[destination, 3] = 255
-                if rgba[indices, 3].all():
-                    break
+        """sRGB of the ``eligible`` points ``rgba`` has none for yet. With
+        ``debanded``, its colour corrected too, from the land and water
+        corrections by ``land``."""
+        pending = eligible & (rgba[:, 3] == 0)
+        for raster, destination, rows, cols, pixels in self._read(
+            lon, lat, pending, None
+        ):
+            rgba[destination, :3] = REFLECTANCE_SRGB[pixels.clip(0, 10000)]
+            rgba[destination, 3] = 255
+            if debanded is None:
+                continue
+            offsets = (
+                self.deband.offsets(raster, rows, cols, land[destination])
+                if self.deband is not None and land is not None
+                else None
+            )
+            debanded[destination] = (
+                rgba[destination, :3]
+                if offsets is None
+                else REFLECTANCE_SRGB[(pixels + offsets).clip(0, 10000)]
+            )
 
 
 def _srgb() -> np.ndarray:

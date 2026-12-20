@@ -552,8 +552,11 @@ class QuarterlyEarth:
             & (lat < 84)
         )
         own = np.zeros(lon.shape, dtype=bool)
+        # Every test below reads the colour as Sentinel-2 has it; only the
+        # colour shown is evened out across its seams.
+        debanded = np.zeros((lon.size, 3), dtype=np.uint8)
         for i, quarter in enumerate(self.sentinel):
-            quarter.fill(lon, lat, eligible, rgba)
+            quarter.fill(lon, lat, eligible, rgba, debanded, coast)
             if not i:
                 own = rgba[:, 3] > 0
         light = None
@@ -579,6 +582,7 @@ class QuarterlyEarth:
                     mode="nearest",
                 )[inner].ravel()
             rgba = rgba.reshape(*shape, 4)[inner].reshape(-1, 4)
+            debanded = debanded.reshape(*shape, 3)[inner].reshape(-1, 3)
             lon, lat, reach, shallow, coast, ice, lone, seen, feather = (
                 a.reshape(shape)[inner].ravel()
                 for a in (lon, lat, reach, shallow, coast, ice, lone, seen, feather)
@@ -603,8 +607,10 @@ class QuarterlyEarth:
             _smoothstep(least, _GREY_ICE) * _smoothstep(ice, _SOME_ICE),
         ) * (1 - _smoothstep(seen, _ICE_SEEN))
         keep = np.maximum(np.maximum(coast, bright), 1 - reach * (1 - shallow * lit))
-        self.antarctica.fill(lon, lat, rgba)
-        self.arctic.fill(lon, lat, rgba, beyond)
+        shown = np.column_stack((debanded, rgba[:, 3]))
+        for colours in (rgba, shown):
+            self.antarctica.fill(lon, lat, colours)
+            self.arctic.fill(lon, lat, colours, beyond)
         pack = _smoothstep(ice, _PACK) * (1 - lone) * (1 - coast)
         base = rgba[:, 3] / 255.0 * keep * feather * (1 - pack)
         colour_weight = (1 - ice) * base
@@ -618,7 +624,7 @@ class QuarterlyEarth:
         )
         mixed = np.column_stack(
             (
-                rgba[:, :3] * colour_weight[:, None] + _ICE * ice[:, None],
+                shown[:, :3] * colour_weight[:, None] + _ICE * ice[:, None],
                 255 * (colour_weight * frozen + ice),
             )
         )

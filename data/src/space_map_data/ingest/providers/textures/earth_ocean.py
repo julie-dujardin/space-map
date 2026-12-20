@@ -164,6 +164,17 @@ class Bathymetry:
         out[out < _ELEVATION_MIN] = np.nan
         return out
 
+    def elevation(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        """ETOPO's elevation at each point, bilinear, with shallow pits in
+        banks raised (see ``_fill_pits``)."""
+        col = (lon + 180) * 240 - 0.5
+        row = (90 - lat) * 240 - 0.5
+        c, r = np.floor(col).astype(np.int32), np.floor(row).astype(np.int32)
+        a, b = col - c, row - r
+        return (self._centres(c, r) * (1 - a) + self._centres(c + 1, r) * a) * (
+            1 - b
+        ) + (self._centres(c, r + 1) * (1 - a) + self._centres(c + 1, r + 1) * a) * b
+
     def water(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """How much the sea rule applies at each point, and how much of the
         seafloor depth lets it show. Lakes away from the sea get no reach."""
@@ -186,13 +197,7 @@ class Bathymetry:
         near = (reach > 0) & ~deep
         if not near.any():
             return reach, shallow
-        col = (lon[near] + 180) * 240 - 0.5
-        row = (90 - lat[near]) * 240 - 0.5
-        c, r = np.floor(col).astype(np.int32), np.floor(row).astype(np.int32)
-        a, b = col - c, row - r
-        elevation = (self._centres(c, r) * (1 - a) + self._centres(c + 1, r) * a) * (
-            1 - b
-        ) + (self._centres(c, r + 1) * (1 - a) + self._centres(c + 1, r + 1) * a) * b
+        elevation = self.elevation(lon[near], lat[near])
         weight = np.nan_to_num(
             (elevation + _DROP_DEPTH_M) / (_DROP_DEPTH_M - _VISIBLE_DEPTH_M), nan=1
         ).clip(0, 1)
