@@ -94,7 +94,7 @@ class _Nothing:
 
 
 class _NoIce:
-    def sample(self, lon, lat):
+    def sample(self, lon, lat, sea):
         return (
             np.zeros(lon.shape, dtype=np.float32),
             np.ones(lon.shape),
@@ -148,7 +148,7 @@ def _grid(lon_at, lat_at):
 
 def test_quarterly_sea_ice_reaches_south_of_fifty_north():
     class Frozen:
-        def sample(self, lon, lat):
+        def sample(self, lon, lat, sea):
             return (
                 np.ones(lon.shape, dtype=np.float32),
                 np.zeros(lon.shape),
@@ -337,7 +337,7 @@ class _Ice:
         self.lone = lone
         self.seen = seen
 
-    def sample(self, lon, lat):
+    def sample(self, lon, lat, sea):
         return tuple(
             np.full(lon.shape, value, dtype=np.float32)
             for value in (self.concentration, self.lone, self.seen)
@@ -433,9 +433,9 @@ def test_sea_ice_is_bilinear_between_cells():
 
     grid = Raster(Path("ice.tif"), 4326, 0.0, 2.0, 1.0, 1.0, 2, 2)
     cells = np.array([[0, 1], [0, 1]], dtype=np.float32)
-    ice = earth_quarterly.IceField(grid, cells, 1 - cells, cells / 2)
+    ice = earth_quarterly.IceField(grid, cells, 1 - cells, cells / 2, 0 * cells)
     lon = np.array([0.5, 1.0, 1.25, 1.5])
-    concentration, lone, seen = ice.sample(lon, np.full(4, 1.0))
+    concentration, lone, seen = ice.sample(lon, np.full(4, 1.0), np.ones(4, bool))
 
     np.testing.assert_allclose(concentration, [0, 0.5, 0.75, 1])
     np.testing.assert_allclose(lone, [1, 0.5, 0.25, 0])
@@ -462,7 +462,9 @@ def _bremen(folder, pixels, epsg, days=("15",)):
 
 
 @pytest.mark.parametrize(("epsg", "filled"), [(3031, 32), (3413, 2)])
-def test_antarctic_land_cells_take_the_sea_ice_further_inland(tmp_path, epsg, filled):
+def test_land_cells_take_the_sea_ice_lakes_only_near_the_sea(tmp_path, epsg, filled):
+    from pyproj import Transformer
+
     from space_map_data.ingest.providers.textures import earth_quarterly
 
     # Ten sea columns of 80 % ice, then land, which the grids mark 120.
@@ -471,9 +473,18 @@ def test_antarctic_land_cells_take_the_sea_ice_further_inland(tmp_path, epsg, fi
     folder = _bremen(tmp_path / "ice", pixels, epsg)
     ice = earth_quarterly.IceField.from_quarter(folder, "2026-Q1")
 
-    row = ice.concentration[1]
-    np.testing.assert_allclose(row[: 10 + filled], 0.8)
-    assert (row[10 + filled :] == 0).all()
+    np.testing.assert_allclose(ice.concentration[1], 0.8)
+    # Cell centres of the middle row, one inside the fill and one past it.
+    x = 1e6 + (np.array([10 + filled, 11 + filled]) - 0.5) * 3125
+    lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(
+        x, np.full(2, 1e6 - 1.5 * 3125)
+    )
+    lake = ice.sample(lon, lat, np.zeros(2, bool))
+    sea = ice.sample(lon, lat, np.ones(2, bool))
+    np.testing.assert_allclose(lake[0], [0.8, 0], atol=1e-6)
+    np.testing.assert_allclose(sea[0], [0.8, 0.8], atol=1e-6)
+    # Sentinel-2 can deny ice no grid saw.
+    assert sea[1][1] == 1
 
 
 def test_coastal_ice_with_open_water_offshore_is_lone(tmp_path):

@@ -42,8 +42,10 @@ _GAP_OPEN_M = 1000.0
 # within _ICE_BACKING_CELLS of them.
 _OFFSHORE_CELLS = 4
 _ICE_BACKING_CELLS = 10
-# Land cells of the ice grids this close to the sea take its ice. Antarctica's
-# land cells also cover ice shelves that have since broken up.
+# Land cells of the ice grids take the nearest sea's ice: the grids' coarse
+# land covers fjords and coastal sea. Water out of the sea's reach, lakes,
+# takes it only this close to the sea. Antarctica's land cells also cover ice
+# shelves that have since broken up.
 _NORTH_ICE_FILL_CELLS = 2
 _SOUTH_ICE_FILL_CELLS = 32
 # Shallow sea shows as the painted ocean unless its colour is strong: the sun
@@ -359,6 +361,8 @@ class IceField:
     # The share of the quarter's grids that show sea ice (_ICE_EDGE) in each
     # cell, as far as offshore cells show it too.
     seen: np.ndarray
+    # 1 on land cells further from the sea than the lakes' fill.
+    inland: np.ndarray
 
     @classmethod
     def from_quarter(cls, folder: Path, quarter: str) -> IceField:
@@ -409,23 +413,28 @@ class IceField:
         )
         lone = 1 - _smoothstep(backing, _SOME_ICE)
         seen = np.minimum(seen, seen_backing)
-        if (count == 0).any() and count.any():
+        inland = np.zeros(lone.shape, dtype=np.float32)
+        land = count == 0
+        if land.any() and count.any():
             distance, (rows, cols) = ndimage.distance_transform_edt(
-                count == 0, return_indices=True
+                land, return_indices=True
             )
-            coast = (count == 0) & (distance <= cells)
             for values in (concentration, seen):
-                values[coast] = values[rows[coast], cols[coast]]
-        return cls(grid, concentration, lone.astype(np.float32), seen)
+                values[land] = values[rows[land], cols[land]]
+            inland[distance > cells] = 1
+            # No grid saw the ice this far inland: Sentinel-2 can deny it.
+            lone = np.maximum(lone, inland)
+        return cls(grid, concentration, lone.astype(np.float32), seen, inland)
 
     def sample(
-        self, lon: np.ndarray, lat: np.ndarray
+        self, lon: np.ndarray, lat: np.ndarray, sea: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Concentration, ``lone`` and ``seen``, bilinear so the 3 km cells
-        leave no steps."""
+        leave no steps. Off the ``sea``, concentration fades out inland."""
         ice = np.zeros(lon.shape, dtype=np.float32)
         lone = np.ones(lon.shape, dtype=np.float32)
         seen = np.zeros(lon.shape, dtype=np.float32)
+        inland = np.zeros(lon.shape, dtype=np.float32)
         if not lon.size:
             return ice, lone, seen
         x, y = projection(4326, self.grid.epsg).transform(lon, lat)
@@ -443,10 +452,12 @@ class IceField:
             (ice, self.concentration),
             (lone, self.lone),
             (seen, self.seen),
+            (inland, self.inland),
         ):
             out[inside] = (cells[r, c] * (1 - a) + cells[r, c + 1] * a) * (1 - b) + (
                 cells[r + 1, c] * (1 - a) + cells[r + 1, c + 1] * a
             ) * b
+        ice *= np.where(sea, 1, 1 - inland)
         return ice, lone, seen
 
 
@@ -483,7 +494,7 @@ class QuarterlyEarth:
         for north, field in zip((True, False), self.ice):
             region = lat >= _ICE_NORTH if north else lat <= _ICE_SOUTH
             ice[region], lone[region], seen[region] = field.sample(
-                lon[region], lat[region]
+                lon[region], lat[region], reach[region] > 0
             )
         # Ice shows over any depth, and is checked against Sentinel-2 on rivers
         # and lakes too.
