@@ -66,8 +66,12 @@ export interface MapPyramid {
 	tiles: number;
 	size_bytes: number;
 	sources: MapSource[];
-	/** Height maps only. */
+	/** Height maps only: the step of the tile format. */
 	height_step_m?: number;
+	/** The vertical accuracy that the source of a height map states. */
+	height_accuracy_m?: number;
+	/** The same between nearby points on gentle slopes. */
+	height_accuracy_nearby_m?: number;
 	patches?: MapPatch[];
 }
 
@@ -239,7 +243,6 @@ export interface MapFigures {
 	/** Absent for a map with no pyramid. */
 	tiles?: number;
 	size_bytes: number;
-	height_step_m?: number;
 }
 
 /** The pyramid of a map where it has one, else its finest whole-globe image.
@@ -253,8 +256,7 @@ export function mapFigures(map: WorldMap): MapFigures {
 			width: pyramid.width,
 			height: pyramid.height,
 			tiles: pyramid.tiles,
-			size_bytes: pyramid.size_bytes + tierBytes,
-			height_step_m: pyramid.height_step_m
+			size_bytes: pyramid.size_bytes + tierBytes
 		};
 	}
 	const finest = map.tiers.at(-1);
@@ -262,9 +264,27 @@ export function mapFigures(map: WorldMap): MapFigures {
 		m_per_px: finest?.m_per_px,
 		width: finest?.width,
 		height: finest?.height,
-		size_bytes: tierBytes,
-		height_step_m: map.height_step_m
+		size_bytes: tierBytes
 	};
+}
+
+/** What limits the heights of a map: the step of its format, or the accuracy
+ *  of its source. */
+export type HeightLimit =
+	| { by: 'step'; metres: number }
+	| { by: 'source'; metres: number; nearby?: number };
+
+/** Undefined for a pyramid whose source states no accuracy: its 16-bit step
+ *  would pass for one. */
+export function heightLimit(map: WorldMap): HeightLimit | undefined {
+	const { height_step_m: step } = map.tiles ?? map;
+	if (step === undefined) return undefined;
+	if (!map.tiles) return { by: 'step', metres: step };
+	const { height_accuracy_m: accuracy, height_accuracy_nearby_m: nearby } = map.tiles;
+	if (accuracy === undefined) return undefined;
+	return accuracy < step
+		? { by: 'step', metres: step }
+		: { by: 'source', metres: accuracy, nearby };
 }
 
 /** What the row of a model states. */

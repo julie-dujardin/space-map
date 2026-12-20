@@ -29,6 +29,8 @@ bodies:
   # 83 m. Level 7 would hold the full 59 m of the inset, for four times the
   # tiles.
   tiles_max_level: 6
+  # Typical figure of SLDEM2015, 3 to 4 m, in the abstract of its paper.
+  height_accuracy_m: 4
   insets:
   - file: Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif
     source: https://astrogeology.usgs.gov/search/map/moon_lro_lola_selene_kaguya_tc_dem_merge_60n60s_59m

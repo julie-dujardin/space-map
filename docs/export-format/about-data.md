@@ -120,6 +120,8 @@ interface Map extends Credit {
       lat_range?: [number, number];  // south and north edge of a source that covers a band
     }>;
     height_step_m?: number;        // height pyramids: the step of the 16-bit tiles
+    height_accuracy_m?: number;    // the vertical accuracy that the source states
+    height_accuracy_nearby_m?: number;  // the same between points at most about 1° apart, on gentle slopes
     patches?: Array<Credit & {
       id: string;
       name: string;                // proper noun, shipped as it is
@@ -146,6 +148,7 @@ Notes:
 - **`sources` follow the source list of the object panel.** A pole with no `source` is from the PCK kernels. Radii are from the PCK kernels unless an occultation or photometry fit gives them: that fit is a cited work, as are the `sources` of the atmosphere, temperature, interior, activity and radiation blocks and the `position_sources`. `wikipedia` counts the items with an article in at least one language.
 - **`m_per_px` is the ground size of one pixel at the equator**: `2π · radius_km / width`. It is absent where `radius_km` is absent.
 - **The coarser of the grid and the source sets the scale of a pyramid.** The finest level is the first one that is as wide as the finest source, so its pixels can be smaller than those of the source. `tiles.m_per_px` then states the source. A patch follows the same rule: a 0.25 m mosaic sits at level 16, whose pixels are 0.16 m, and its `m_per_px` is 0.25.
+- **The coarser of `height_step_m` and `height_accuracy_m` limits the heights of a pyramid.** The step is a property of the tile format, so on its own it does not tell how good the heights are. Without `height_accuracy_m`, the accuracy of the source is unknown.
 - **`sources` are the `layers` of the pyramid descriptor.** `base` is the first one and covers the whole body. An `inset` replaces it over a band. A `detail` source is a brightness layer: the colour stays that of the base. An alpha mask is not a source: it is listed as its own map.
 - **The credit of a map is that of its pyramid** where it has one, because a pyramid can come from another source than the whole-globe images. A map with no pyramid has the credit of its bundle. A patch has its own. The fields are those of `credits.json`, without the licence.
 - **Sizes do not overlap.** `tiers[].size_bytes`, `tiles.size_bytes` and each `patches[].size_bytes` count different files. The page adds the tiers and the pyramid for the row of a map, and gives each patch a row of its own.

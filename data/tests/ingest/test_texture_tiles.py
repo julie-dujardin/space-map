@@ -1535,12 +1535,14 @@ class TestProcessTiles:
         marker = tmp_path / "tiles" / "naif-499" / "marker"
         marker.touch()
         entry["attribution"] = "New credit"
+        entry["height_accuracy_m"] = 4
         proc.process_tiles()
 
         meta = json.loads(
             (tmp_path / "meta" / "naif-499" / "metadata.json").read_text()
         )
         assert meta["attribution"] == "New credit"
+        assert meta["height_accuracy_m"] == 4
         assert marker.exists()
 
     def test_changed_level_cap_rebuilds_under_a_new_version(

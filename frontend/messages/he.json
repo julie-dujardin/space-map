@@ -2322,6 +2322,8 @@
 	"about_data_latitudes": "{source}, קו רוחב {south} עד {north}",
 	"about_data_frames": "פריימים: {count}",
 	"about_data_height_step": "מדרגות גובה של {step}",
+	"about_data_height_accuracy": "דיוק הגבהים {accuracy}",
+	"about_data_height_accuracy_nearby": "דיוק הגבהים {accuracy}, או {nearby} בין נקודות סמוכות במדרונות מתונים",
 	"about_data_sites_count": "אתרים: {count}",
 	"about_data_tiles_count": "אריחים: {count}",
 	"about_data_samples_count": "דגימות: {count}",

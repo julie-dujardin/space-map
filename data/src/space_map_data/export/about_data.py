@@ -231,6 +231,9 @@ def pyramid_block(tiles: dict, radius_km: float | None) -> dict:
         block["height_step_m"] = _figures(
             tiles["displacement_scale_km"] * 1000 / HEIGHT_LEVELS
         )
+    for key in ("height_accuracy_m", "height_accuracy_nearby_m"):
+        if tiles.get(key) is not None:
+            block[key] = tiles[key]
     if tiles.get("patches"):
         block["patches"] = [
             patch_row(patch, tiles["tile_size"], radius_km)

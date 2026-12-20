@@ -14,3 +14,5 @@ bodies:
   file: Vesta_Dawn_HAMO_DTM_DLR_Global_48ppd.tif
   type: cylindrical_displacement
   absolute_radius: true
+  # Preusker et al. 2014, Vesta in the Light of Dawn, abstract 2027.
+  height_accuracy_m: 6

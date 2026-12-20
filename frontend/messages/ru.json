@@ -2415,6 +2415,8 @@
 	"about_data_latitudes": "{source}, широта от {south} до {north}",
 	"about_data_frames": "кадров: {count}",
 	"about_data_height_step": "шаг высоты {step}",
+	"about_data_height_accuracy": "точность высот {accuracy}",
+	"about_data_height_accuracy_nearby": "точность высот {accuracy}, между близкими точками на пологих склонах {nearby}",
 	"about_data_sites_count": "мест: {count}",
 	"about_data_tiles_count": "тайлов: {count}",
 	"about_data_samples_count": "отсчётов: {count}",

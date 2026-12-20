@@ -250,6 +250,17 @@ class TestPyramidBlock:
     def test_height_pyramid_states_its_step(self):
         block = pyramid_block(_pyramid(displacement_scale_km=65.535), MARS_KM)
         assert block["height_step_m"] == 1.0
+        assert "height_accuracy_m" not in block
+
+    def test_height_pyramid_states_the_accuracy_of_its_source(self):
+        tiles = _pyramid(
+            displacement_scale_km=65.535,
+            height_accuracy_m=4,
+            height_accuracy_nearby_m=2,
+        )
+        block = pyramid_block(tiles, MARS_KM)
+        assert block["height_accuracy_m"] == 4
+        assert block["height_accuracy_nearby_m"] == 2
 
     def test_pyramid_without_patches_has_no_patch_list(self):
         assert "patches" not in pyramid_block(_pyramid(), MARS_KM)

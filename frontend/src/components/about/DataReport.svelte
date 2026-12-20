@@ -17,6 +17,7 @@
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import ObjectTable from './ObjectTable.svelte';
 	import {
+		heightLimit,
 		listedSources,
 		mapFigures,
 		modelFigures,
@@ -27,6 +28,7 @@
 		type CraftModel,
 		type Credit,
 		type DataSystem,
+		type HeightLimit,
 		type LightcurveModels,
 		type MapPatch,
 		type MapSource,
@@ -186,6 +188,16 @@
 		});
 	}
 
+	function heightNote(limit: HeightLimit): string {
+		const figure = distance(limit.metres);
+		if (limit.by === 'step') return m.about_data_height_step({ step: figure });
+		if (limit.nearby === undefined) return m.about_data_height_accuracy({ accuracy: figure });
+		return m.about_data_height_accuracy_nearby({
+			accuracy: figure,
+			nearby: distance(limit.nearby)
+		});
+	}
+
 	/** What the row of a map does not say, one line each: the sources of its
 	 *  pyramid, then the facts of the map itself. */
 	function mapNotes(map: WorldMap): string[] {
@@ -196,8 +208,8 @@
 			.map((source) => sourceNote(source, sharpened));
 		const facts: string[] = [];
 		if (map.frames) facts.push(m.about_data_frames({ count: count(map.frames) }));
-		const step = mapFigures(map).height_step_m;
-		if (step !== undefined) facts.push(m.about_data_height_step({ step: distance(step) }));
+		const limit = heightLimit(map);
+		if (limit) facts.push(heightNote(limit));
 		return [made, facts].filter((line) => line.length > 0).map((line) => line.join(' · '));
 	}
 

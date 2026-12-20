@@ -209,6 +209,7 @@ Build metadata. It is in the metadata mirror, not in the tile tree.
 - `ocean` — sparse pyramids only: the colour `[r, g, b]` (sRGB, 0–255) of the tiles that do not exist and of the ground with no data in the tiles that exist. See *Sparse pyramids*. `levels` and `cap_levels` count only the tiles that exist.
 - `patches` — present when the pyramid has patches. Each has an `id`, a display `name`, its own credit fields (`source`, `organisation`, `license`, `attribution`), a `version`, its `max_level`, the tile ranges `x` and `y` at that level, its `map_levels`, its source `files` and its `levels`. `cap` is `north` or `south` for a patch on a cap, and is absent for a patch on the map. `full_width` is that of its finest file, as on a layer. `bounds` are the `west`, `east`, `south` and `north` edges of its files together, in degrees. For a file on a cap they are the edges of the ground along its border.
 - `displacement_bias_km`, `displacement_scale_km`, `absolute_radius` — height pyramids only. See *Tile content*.
+- `height_accuracy_m`, `height_accuracy_nearby_m` — the vertical accuracy that the source of a height pyramid states, and the same between nearby points on gentle slopes; `null` or absent where it states none. From the manifest.
 - `light_gamma` — the star map only: the exponent of the curve of its tiles. See *Tile content*.
 
 The export copies the fields that the renderer needs into a `tiles` block, inside the block of the layer (`texture`, `displacement`, `night`, `specular`) in `systems/{bary}.json`, in the object bundle and in `credits.json`:

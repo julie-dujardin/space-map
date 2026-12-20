@@ -2401,6 +2401,8 @@
 	"about_data_latitudes": "{source}, latitud de {south} a {north}",
 	"about_data_frames": "fotogramas: {count}",
 	"about_data_height_step": "alturas en pasos de {step}",
+	"about_data_height_accuracy": "alturas con una precisión de {accuracy}",
+	"about_data_height_accuracy_nearby": "alturas con una precisión de {accuracy}, o de {nearby} entre puntos cercanos en pendientes suaves",
 	"about_data_sites_count": "lugares: {count}",
 	"about_data_tiles_count": "teselas: {count}",
 	"about_data_samples_count": "muestras: {count}",

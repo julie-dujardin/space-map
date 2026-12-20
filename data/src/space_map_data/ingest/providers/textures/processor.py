@@ -733,6 +733,8 @@ class TextureProcessor:
             or scraped_attribution(layer_files(base_specs[0])[0][0]),
             "description": entry.get("description"),
             "type": entry["type"],
+            "height_accuracy_m": entry.get("height_accuracy_m"),
+            "height_accuracy_nearby_m": entry.get("height_accuracy_nearby_m"),
         }
 
         out_dir = config.TILES_PROCESSED_DIR / pyramid_id

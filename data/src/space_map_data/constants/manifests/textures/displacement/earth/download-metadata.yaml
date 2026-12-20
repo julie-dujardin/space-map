@@ -23,6 +23,10 @@ bodies:
   file: earth-land-heights.tif
   type: cylindrical_displacement
   tiles: only
+  # The product's stated limits, at 90 % confidence. Nearby points are those of
+  # one 1° cell; the relative error reaches 4 m on slopes over 20 %.
+  height_accuracy_m: 4
+  height_accuracy_nearby_m: 2
   # 76 m, the level that holds GLO-90's 3″ (93 m at the equator).
   tiles_max_level: 8
   # The grid's rows are GLO-90's own points, from 90°N, and its columns lie

@@ -12,3 +12,5 @@ bodies:
   type: cylindrical_displacement
   lon_at_left_deg: 0
   absolute_radius: true
+  # From the catalogue file of the PDS data set DWNCHSPG_2.
+  height_accuracy_m: 10

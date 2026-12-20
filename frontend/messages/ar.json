@@ -2473,6 +2473,8 @@
 	"about_data_latitudes": "{source}، خط العرض من {south} إلى {north}",
 	"about_data_frames": "الإطارات: {count}",
 	"about_data_height_step": "درجات ارتفاع قدرها {step}",
+	"about_data_height_accuracy": "دقة الارتفاعات {accuracy}",
+	"about_data_height_accuracy_nearby": "دقة الارتفاعات {accuracy}، أو {nearby} بين النقاط المتقاربة على المنحدرات الخفيفة",
 	"about_data_sites_count": "المواقع: {count}",
 	"about_data_tiles_count": "البلاطات: {count}",
 	"about_data_samples_count": "العيّنات: {count}",

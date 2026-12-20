@@ -2401,6 +2401,8 @@
 	"about_data_latitudes": "{source}, latitudine da {south} a {north}",
 	"about_data_frames": "fotogrammi: {count}",
 	"about_data_height_step": "quote a passi di {step}",
+	"about_data_height_accuracy": "quote precise entro {accuracy}",
+	"about_data_height_accuracy_nearby": "quote precise entro {accuracy}, o {nearby} tra punti vicini su pendii dolci",
 	"about_data_sites_count": "siti: {count}",
 	"about_data_tiles_count": "tasselli: {count}",
 	"about_data_samples_count": "campioni: {count}",

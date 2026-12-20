@@ -2427,6 +2427,8 @@
 	"about_data_latitudes": "{source}、緯度 {south}〜{north}",
 	"about_data_frames": "フレーム数: {count}",
 	"about_data_height_step": "高さの刻み {step}",
+	"about_data_height_accuracy": "高さの精度 {accuracy}",
+	"about_data_height_accuracy_nearby": "高さの精度 {accuracy}（緩斜面の近接点間では {nearby}）",
 	"about_data_sites_count": "地点数: {count}",
 	"about_data_tiles_count": "タイル数: {count}",
 	"about_data_samples_count": "サンプル数: {count}",

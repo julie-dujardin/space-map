@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 import {
 	fetchAboutData,
+	heightLimit,
 	listedSources,
 	mapFigures,
 	modelFigures,
@@ -61,8 +62,7 @@ describe('mapFigures', () => {
 			width: 8192,
 			height: 4096,
 			tiles: 52,
-			size_bytes: 5040,
-			height_step_m: undefined
+			size_bytes: 5040
 		});
 	});
 
@@ -72,15 +72,38 @@ describe('mapFigures', () => {
 		expect(figures.tiles).toBeUndefined();
 	});
 
-	it('takes the height step of the pyramid over that of the images', () => {
-		const heights = map({ layer: 'topography', height_step_m: 116 });
-		expect(mapFigures(heights).height_step_m).toBe(116);
-		const tiled = { ...heights, tiles: pyramid({ height_step_m: 1 }) };
-		expect(mapFigures(tiled).height_step_m).toBe(1);
-	});
-
 	it('has no size in pixels for a map with no image', () => {
 		expect(mapFigures(map({ tiers: [] }))).toMatchObject({ width: undefined, size_bytes: 0 });
+	});
+});
+
+describe('heightLimit', () => {
+	const heights = (figures?: Partial<MapPyramid>) =>
+		map({
+			layer: 'topography',
+			height_step_m: 116,
+			tiles: figures && pyramid({ height_step_m: 1, ...figures })
+		});
+
+	it('is the step of the images for a map with no pyramid', () => {
+		expect(heightLimit(heights())).toEqual({ by: 'step', metres: 116 });
+	});
+
+	it('is the accuracy of the source where the tiles are finer', () => {
+		const limit = heightLimit(heights({ height_accuracy_m: 4, height_accuracy_nearby_m: 2 }));
+		expect(limit).toEqual({ by: 'source', metres: 4, nearby: 2 });
+	});
+
+	it('is the step of the tiles where the source is finer', () => {
+		expect(heightLimit(heights({ height_accuracy_m: 0.5 }))).toEqual({ by: 'step', metres: 1 });
+	});
+
+	it('is unknown where the source states no accuracy', () => {
+		expect(heightLimit(heights({}))).toBeUndefined();
+	});
+
+	it('is absent for a map without heights', () => {
+		expect(heightLimit(map({ tiles: pyramid() }))).toBeUndefined();
 	});
 });
 
