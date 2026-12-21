@@ -126,6 +126,7 @@ class TestCloudsBlock:
         "frames": ["2026050100"],
         "height_km": 20.0,
         "digests": {"2026050100": {"sha256": "x"}},
+        "model_digests": {},
     }
 
     def _meta(self, **extra) -> dict:
@@ -161,6 +162,13 @@ class TestCloudsBlock:
             "height_km": 20.0,
             "tiles": tiles_block(tiles),
         }
+
+    def test_carries_the_model_block_only_where_set(self):
+        assert "model" not in clouds_block(self._meta(stack=self.STACK))["stack"]
+        model = {"coverage": [["2026050100", "2026050100"]], "fields": ["base"]}
+        block = clouds_block(self._meta(stack={**self.STACK, "model": model}))
+        assert block["stack"]["model"] == model
+        assert "model" not in block
 
     def test_carries_optional_attribution_and_description(self):
         block = clouds_block(
@@ -282,6 +290,67 @@ class TestLoadCloudsMetadata:
         assert meta["tiles"]["id"] == "naif-399_clouds"
         assert meta["stack"]["tiles"]["id"] == "naif-399_cloudstack"
         assert layers.textures == {}
+
+    SATELLITE = "Contains modified EUMETSAT data"
+
+    def _credited(self, tmp_path, models: dict[str, str], **extra) -> dict:
+        """The loaded metadata of a bundle whose model pictures of ``frame``
+        are of ``model``, by frame, as the ingest records them."""
+        stack = {
+            "id": "naif-399_cloudstack",
+            "tiers": [],
+            "frames": [],
+            "height_km": 20.0,
+            "model_digests": {
+                frame: {"sha256": frame, "model": model}
+                for frame, model in models.items()
+            },
+            **extra,
+        }
+        self._seed(
+            tmp_path,
+            "naif-399_clouds",
+            {
+                "id": "naif-399_clouds",
+                "type": "clouds_overlay",
+                "source": "https://example.com",
+                "organisation": "EUMETSAT, NOAA",
+                "attribution": self.SATELLITE,
+                "tiers": [],
+                "frames": [],
+                "stack": stack,
+            },
+        )
+        return TextureLayers.load(tmp_path).clouds["naif-399"]
+
+    def test_credits_the_models_of_the_exported_pictures(self, tmp_path):
+        meta = self._credited(
+            tmp_path,
+            {"2026050100": "gfs", "2026050103": "icon", "2026050106": "icon"},
+            model={"frames": ["2026050100", "2026050103"]},
+        )
+        assert meta["attribution"] == (
+            f"{self.SATELLITE}. Cloud layers: modified from Deutscher Wetterdienst "
+            "ICON, CC BY 4.0; NOAA GFS"
+        )
+        assert meta["organisation"] == "EUMETSAT, NOAA, DWD"
+        assert clouds_block(meta)["attribution"] == meta["attribution"]
+
+    def test_a_model_not_exported_is_not_credited(self, tmp_path):
+        meta = self._credited(
+            tmp_path,
+            {"2026050100": "gfs", "2026050103": "icon"},
+            model={"frames": ["2026050100"]},
+        )
+        assert meta["attribution"] == (
+            f"{self.SATELLITE}. Cloud layers: modified from NOAA GFS"
+        )
+        assert meta["organisation"] == "EUMETSAT, NOAA"
+
+    def test_no_model_pictures_keeps_the_stored_credit(self, tmp_path):
+        meta = self._credited(tmp_path, {"2026050100": "icon"})
+        assert meta["attribution"] == self.SATELLITE
+        assert meta["organisation"] == "EUMETSAT, NOAA"
 
 
 class TestLoadTextureMetadataFiltersClouds:

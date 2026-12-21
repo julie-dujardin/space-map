@@ -24,6 +24,7 @@ from space_map_data.constants.manifests.textures import (
     load_entries,
     rank_by_body,
 )
+from space_map_data.download.providers.images import earth_cloud_model
 from space_map_data.download.providers.images.earth_cloud_height import (
     HEIGHT_KM,
     PARTS,
@@ -130,6 +131,10 @@ _EMISSIVE_SIBLINGS = {
     "cylindrical_glow": config.GLOW_SUFFIX,
 }
 
+# A cloud snapshot's model picture: ``{MODEL_TIER}_{frame}.webp``. It is
+# lossless, so the order of its heights holds exactly.
+MODEL_TIER = "model"
+
 
 def _coverage_runs(slots: list[str]) -> list[list[str]]:
     """``[first, last]`` slot id for each contiguous run of snapshots.
@@ -188,6 +193,56 @@ def _cloud_digest(mask: Path, height: Path, cached: dict | None) -> dict:
     return {**parts, "sha256": pair.hexdigest()}
 
 
+def _model_digest(path: Path, height: str, cached: dict | None) -> dict:
+    """Digest of a stored model picture, with the sha256 of its slot's
+    ``height``, and its model and that model's current recipe, so that a
+    recipe bump changes it."""
+    source = _source_digest(path, cached)
+    model = (
+        earth_cloud_model.MODELS.get(source["model"])
+        if source is cached
+        else earth_cloud_model.model_of(path)
+    )
+    return {
+        "signature": source["signature"],
+        "sha256": source["sha256"],
+        "height": height,
+        "model": model and model.name,
+        "recipe": model and model.recipe,
+    }
+
+
+def _write_cloud_models(
+    digests: dict[str, dict], cached: dict, out_dir: Path
+) -> list[str]:
+    """Encode the model picture of each frame of ``digests`` that is new or
+    changed, delete every other one, and return the frames that have one.
+
+    A stored picture of another recipe is left out.
+    """
+    frames = []
+    for frame, digest in digests.items():
+        path = out_dir / f"{MODEL_TIER}_{frame}.webp"
+        if cached.get(frame) == digest and path.exists():
+            frames.append(frame)
+            continue
+        picture = earth_cloud_model.served(frame)
+        if picture is None:
+            path.unlink(missing_ok=True)
+            continue
+        Image.fromarray(picture).save(path, "webp", lossless=True, quality=100)
+        frames.append(frame)
+    for path in out_dir.glob(f"{MODEL_TIER}_*.webp"):
+        if path.stem.removeprefix(f"{MODEL_TIER}_") not in frames:
+            path.unlink()
+    if len(frames) < len(digests):
+        log.info(
+            "clouds: %d model pictures of another recipe left out",
+            len(digests) - len(frames),
+        )
+    return frames
+
+
 def _encode_cloud_frames(
     object_id: str,
     inputs: list[tuple[str, Path]],
@@ -203,7 +258,8 @@ def _encode_cloud_frames(
     freezes for days at a time, and a held picture needs one file, not one per
     slot. Only the frames that are new or changed against ``cached`` are
     encoded, by ``encode(frame, source, suffix)``, which returns the tiers it
-    wrote. The tiers of every other frame are deleted.
+    wrote. The tiers of every other frame are deleted; model pictures are
+    left to ``_write_cloud_models``.
     """
     kept: list[tuple[str, Path]] = []
     previous_sha: str | None = None
@@ -225,7 +281,7 @@ def _encode_cloud_frames(
     target_set = set(frames)
     for f in out_dir.glob("*.webp"):
         m = CLOUD_OUTPUT_RE.match(f.name)
-        if not m:
+        if not m or m.group(1) == MODEL_TIER:
             continue
         if m.group(2) not in target_set:
             f.unlink()
@@ -255,10 +311,12 @@ def _encode_cloud_stack(
     frames: list[str],
     digests: dict[str, dict],
     cached: dict,
+    model_digests: dict[str, dict],
+    cached_models: dict,
 ) -> dict:
     """Encode the stacked set of the older set's ``frames`` that have a
-    height (the keys of ``digests``), and return the ``stack`` block of the
-    metadata."""
+    height (the keys of ``digests``), and the model pictures, and return
+    the ``stack`` block of the metadata."""
     stack_dir = config.PROCESSED_DIR / config.EARTH_CLOUD_STACK_ID
     chosen = set(frames).intersection(digests)
     stack_frames, stack_tiers = _encode_cloud_frames(
@@ -271,22 +329,33 @@ def _encode_cloud_stack(
             src, height_path("map", fid), stack_dir, suffix
         ),
     )
+    models = _write_cloud_models(model_digests, cached_models, stack_dir)
     stack: dict = {
         "id": config.EARTH_CLOUD_STACK_ID,
         "tiers": stack_tiers,
         "frames": stack_frames,
         "height_km": HEIGHT_KM,
         "digests": digests,
+        "model_digests": model_digests,
     }
+    if models:
+        stack["model"] = {
+            "frames": models,
+            "coverage": _coverage_runs(models),
+            "fields": list(earth_cloud_model.FIELDS),
+            "height_km": HEIGHT_KM,
+            "wind_ms": earth_cloud_model.WIND_MS,
+        }
     log.info(
         "processed clouds → %s: %d frames, %d with a height, %d without; "
-        "%d stacked frames × %d tiers",
+        "%d stacked frames × %d tiers, %d model pictures",
         config.EARTH_CLOUD_STACK_ID,
         len(frames),
         len(chosen),
         len(frames) - len(chosen),
         len(stack_frames),
         len(stack_tiers),
+        len(models),
     )
     return stack
 
@@ -1829,8 +1898,8 @@ class TextureProcessor:
 
         Earth's frames that have a height are also written in the stacked set
         (see ``cloud_tiles``) to ``EARTH_CLOUD_STACK_ID``: the tiers with the
-        height of the cloud tops. ``stack`` in the same metadata describes
-        them. A frame gets its stacked files on the
+        height of the cloud tops, and the model pictures. ``stack`` in the
+        same metadata describes them. A frame gets its stacked files on the
         first run after its height lands; the older set does not depend on
         heights.
 
@@ -1893,10 +1962,19 @@ class TextureProcessor:
             for fid, src in inputs
             if stacked and (height := height_path("map", fid)).exists()
         }
+        # The model picture of a slot is made of its stored picture and its
+        # height.
+        cached_models: dict = dict(cached_stack.get("model_digests") or {})
+        model_digests = {
+            fid: _model_digest(path, digest["height"]["sha256"], cached_models.get(fid))
+            for fid, digest in stack_digests.items()
+            if (path := earth_cloud_model.model_path(fid)).exists()
+        }
         if (
             existing
             and cached_digests == digests
             and cached_stack_digests == stack_digests
+            and cached_models == model_digests
         ):
             log.debug(
                 "skipping clouds (already processed %d slots, use force=True to reprocess)",
@@ -1936,6 +2014,8 @@ class TextureProcessor:
                 target_frames,
                 stack_digests,
                 cached_stack_digests,
+                model_digests,
+                cached_models,
             )
         metadata["processed_at"] = datetime.now(UTC).isoformat()
         self._mark_texture_available(object_id)

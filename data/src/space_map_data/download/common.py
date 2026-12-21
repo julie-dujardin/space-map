@@ -68,6 +68,10 @@ from space_map_data.download.providers.exoplanets.wikidata import (
 from space_map_data.download.providers.gvp import GVPDownloader
 from space_map_data.download.providers.iau_nomenclature import IAUNomenclatureDownloader
 from space_map_data.download.providers.images.commons import CommonsDownloader
+from space_map_data.download.providers.images.earth_cloud_model import (
+    EarthCloudModelDownloader,
+    EarthCloudModelGfsDownloader,
+)
 from space_map_data.download.providers.images.earth_clouds import (
     EarthCloudHeightsDownloader,
     EarthCloudsDownloader,
@@ -251,6 +255,8 @@ PROVIDERS_CLASSES = [
     EarthPolarCloudsDownloader,
     EarthCloudsDownloader,
     EarthCloudHeightsDownloader,
+    EarthCloudModelDownloader,
+    EarthCloudModelGfsDownloader,
     EarthWaterDownloader,
     EarthSentinel2Downloader,
     EarthSentinel2ObservationsDownloader,
@@ -349,6 +355,8 @@ EXPLICIT_ONLY: frozenset[str] = frozenset(
     cls.name
     for cls in (
         EarthCloudHeightsDownloader,
+        EarthCloudModelDownloader,
+        EarthCloudModelGfsDownloader,
         EarthSentinel2Downloader,
         EarthSentinel2ObservationsDownloader,
         EarthEtopoDownloader,

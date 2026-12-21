@@ -24,6 +24,7 @@ from space_map_data.constants.orientation import (
     ORIENTATION_SOURCE_LIGHTCURVE,
     ORIENTATION_SOURCE_PCK,
 )
+from space_map_data.download.providers.images import earth_cloud_model
 from space_map_data.export.disk_photometry import lunar_weight_scale
 from space_map_data.export.in_place import patch_global_bundles, refresh_versions
 from space_map_data.export.quantities import UnitConverter
@@ -360,11 +361,34 @@ def _load_sibling(out_dir: Path, suffix: str, label: str) -> dict[str, dict]:
             continue
         meta_file = mirror_path(body_dir / "metadata.json")
         if meta_file.exists():
-            result[body_dir.name.removesuffix(suffix)] = _with_tiles(
-                out_dir, body_dir.name, orjson.loads(meta_file.read_bytes())
+            result[body_dir.name.removesuffix(suffix)] = _with_model_credit(
+                _with_tiles(
+                    out_dir, body_dir.name, orjson.loads(meta_file.read_bytes())
+                )
             )
     logger.info("Loaded %s metadata for %d bodies", label, len(result))
     return result
+
+
+def _with_model_credit(meta: dict) -> dict:
+    """``meta`` credited with the models of the model pictures its ``stack``
+    exports. The stored credit is the satellite's alone: code without the
+    stacked set rewrites it and keeps ``stack``."""
+    model = (meta.get("stack") or {}).get("model")
+    if model is None:
+        return meta
+    recorded = meta["stack"]["model_digests"]
+    names = {recorded[frame]["model"] for frame in model["frames"]}
+    credits = [meta.get("attribution"), earth_cloud_model.credit(names)]
+    meta["attribution"] = ". ".join(filter(None, credits)) or None
+    organisations = meta["organisation"].split(", ")
+    organisations += [
+        m.organisation
+        for m in earth_cloud_model.MODELS.values()
+        if m.name in names and m.organisation not in organisations
+    ]
+    meta["organisation"] = ", ".join(organisations)
+    return meta
 
 
 def clouds_block(meta: dict) -> dict:
@@ -383,8 +407,11 @@ def clouds_block(meta: dict) -> dict:
     the height of their cloud tops in the stacked layout, 0 to ``height_km``,
     below the opacity (see ``cloud_tiles``): its own ``id``, ``tiers``,
     ``frames`` (a subset of the bundle's) and ``tiles``. A frame outside
-    ``stack.frames`` draws from the older set. The rest, credit and
-    ``coverage`` included, is that of the bundle.
+    ``stack.frames`` draws from the older set. Its ``model`` is set where
+    slots have a picture of the model's cloud layers, ``model_{frame}.webp``
+    in the same folder: its ``frames`` lists them (see ``earth_cloud_model``).
+    The rest, credit and ``coverage`` included, is that of the bundle; the
+    credit names the models of the model pictures.
     """
     block: dict = {
         "id": meta["id"],
@@ -414,6 +441,8 @@ def clouds_block(meta: dict) -> dict:
             "frames": list(stack["frames"]),
             "height_km": stack["height_km"],
         }
+        if stack.get("model") is not None:
+            block["stack"]["model"] = stack["model"]
         if stack.get("tiles") is not None:
             block["stack"]["tiles"] = tiles_block(stack["tiles"])
     return block

@@ -87,14 +87,36 @@ Monthly (`type: cylindrical_monthly`):
 
 Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary. No tier is wider than 8192 px. The [tiles](tiles.md) hold the rest of the detail, and their block is in `tiles`.
 
-A tier of the `_clouds` bundle is white, with the opacity in the alpha. Earth's snapshots also come as a second set, the stacked set, in the sibling bundle `naif-399_cloudstack`. The `stack` block of the clouds block describes it: its own `id`, `tiers`, `frames` and `tiles`, and `height_km`. The credit and `coverage` are the bundle's. Its `frames` are the bundle's frames that have a height, so a subset: a height lands hours to months after its mask, and some slots never get one. A frame outside `stack.frames` draws from the older set; it gets its stacked files on the first ingest after its height lands. The stacked folder has no `metadata.json`: the `_clouds` bundle's describes both sets, with the stacked set's under `stack`.
+A tier of the `_clouds` bundle is white, with the opacity in the alpha. Earth's snapshots also come as a second set, the stacked set, in the sibling bundle `naif-399_cloudstack`. The `stack` block of the clouds block describes it: its own `id`, `tiers`, `frames` and `tiles`, `height_km`, and `model`. The credit and `coverage` are the bundle's. Its `frames` are the bundle's frames that have a height, so a subset: a height lands hours to months after its mask, and some slots never get one. A frame outside `stack.frames` draws from the older set; it gets its stacked files on the first ingest after its height lands. The stacked folder has no `metadata.json`: the `_clouds` bundle's describes both sets, with the stacked set's under `stack`.
 
 | Set | Files | Read by |
 | --- | --- | --- |
 | Older | `textures/naif-399_clouds/{tier}_{frame}.webp`, `tiles/naif-399_clouds/…` | Readers deployed before the stacked set: the published SDKs, and sessions of the site opened before its deploy. Nothing else reads them; they are written for these readers only. |
-| Stacked | `textures/naif-399_cloudstack/{tier}_{frame}.webp`, `tiles/naif-399_cloudstack/…` | The site's frontend, wherever the clouds block has `stack`. It reads the older set of an export without one. |
+| Stacked | `textures/naif-399_cloudstack/{tier}_{frame}.webp` and `model_{frame}.webp`, `tiles/naif-399_cloudstack/…` | The site's frontend, wherever the clouds block has `stack`. It reads the older set of an export without one. |
 
 A tier of the stacked set has the layout of a stacked cloud tile (see *Clouds* in [tiles.md](tiles.md)): grey, the opacity on top, a gutter of 32 rows, and the height of the cloud tops above sea level below, `km = height_km · value / 255`. Its width is the tier's size and its height is that width plus 32. The 8192 tier is 8192 by 8224.
+
+A slot of the stacked set can also have a picture of the cloud layers of a weather model: `model_{frame}.webp`, with `frame` the slot's id. The slots of the last day come from DWD ICON, every 3 hours; older slots from NOAA GFS, every 6 hours. Both give the same fields, in the same units. The `model` block of `stack` tells which slots have one: `frames` lists each of them, and `coverage` holds the `[first, last]` slot of each run of slots with a picture, 3 hours apart. A slot that repeats the satellite frame before it still has its own model picture, so `model.frames` can hold slots that `frames` leaves out. A slot without a model picture is normal: DWD keeps a run for a day only, GFS has no picture between its 6-hourly runs, and a slot without a height has none. A stacked set without `model` has no such pictures. The satellite gives where the cloud is and its top. The model gives what the satellite cannot see: the base, the layers below the top, and the type. ICON has a grid of 13 km and GFS of 0.25°, so the model's cloud is not where the satellite's is. Each field except `ceiling` and the wind thus describes the nearest cloud of the model: it is the model's value where the model has cloud, and a smooth fill from the cloud around elsewhere. The metadata's `organisation` and `attribution` are the satellite's. The export adds the credit of the models of the exported pictures to the clouds block: the build-only `stack.model_digests` records each picture's model.
+
+The picture is grey, lossless WebP, 2048 wide: about 8 MB. It has the fields of `fields`, in that order, each `H = 1024` rows from 90° N to 90° S and from 180° W to 180° E. Field `i` has the rows `i · (H + 32)` to `i · (H + 32) + H − 1`. Between two fields are 32 rows, the gutter of the tiles. Sample a field as a half of a tile: texel row `y = i · (H + 32) + v · H`, clamped to half a texel inside the field. The picture is 2048 by 12640.
+
+| Field | Content | Value |
+| --- | --- | --- |
+| `base` | Base of the lowest cloud. | km above sea level, `height_km · value / 255` |
+| `lower_top` | Top of the lowest layer. Cloudy model layers with gaps under 0.5 km are one layer. | km, as `base` |
+| `upper_base` | Base of the next cloud above the lowest layer. Equal to `lower_top` where there is one layer. | km, as `base` |
+| `ceiling` | The highest top of the model's cloud in a box of about 50 km around the texel (more towards the poles, and not across a pole), plus 0.5 km. `height_km` where the model has no cloud that near. | km, as `base` |
+| `low`, `mid`, `high` | Cover of the model's layers: ground to 800 hPa, 800 to 400 hPa, above 400 hPa. | `value / 255` |
+| `convective` | Share of the cloud around where the model's convection scheme is active: cumulus, not a flat deck. | `value / 255` |
+| `u700`, `v700`, `u300`, `v300` | Wind to the east and to the north at 700 hPa (about 3 km) and 300 hPa (about 9 km). Value 127 is no wind. | m/s, `wind_ms · (value − 127) / 127` |
+
+The heights obey these rules in every texel, exactly. "Top" is the smaller of the satellite's height (lowest over the texel of the height map) and `ceiling`.
+
+- `base` is never under the model's ground, and at least 4 values (0.31 km) under the top. Where both cannot hold, because the satellite's top is under the ground, the ground wins.
+- `base ≤ lower_top ≤ upper_base ≤ ceiling`, and `ceiling ≥ base` + 4 values. Where the top is above `base`, `lower_top` and `upper_base` are at most the top.
+- `upper_base − lower_top` is 0 for one layer, else at least 7 values (0.55 km).
+
+A renderer takes the top as `clamp(satellite height, base + 4 values, ceiling)`. The infrared puts low cloud in cold air kilometres too high, and the ceiling brings it down where the model has no higher cloud near. The lowest layer reaches from `base` to the smaller of `lower_top` and the top. More cloud reaches from `upper_base` to the top. For one layer the two meet, and the cloud reaches from `base` to the top. With filtering, a gap under 0.5 km is the edge of a region of two layers: the renderer opens it down from the top as it grows from 0 to 0.5 km. A layer of the model is cloudy at a cover of 20 % or more.
 
 ```json
 {
@@ -110,7 +132,14 @@ A tier of the stacked set has the layout of a stacked cloud tile (see *Clouds* i
     "id": "naif-399_cloudstack",
     "tiers": ["low", "medium"],
     "frames": ["2026050100", "2026050103", "2026050106", "..."],
-    "height_km": 20.0
+    "height_km": 20.0,
+    "model": {
+      "frames": ["2026050100", "2026050103", "2026050106"],
+      "coverage": [["2026050100", "2026050106"]],
+      "fields": ["base", "lower_top", "upper_base", "ceiling", "low", "mid", "high", "convective", "u700", "v700", "u300", "v300"],
+      "height_km": 20.0,
+      "wind_ms": 100.0
+    }
   },
   "processed_at": "2026-05-11T00:00:00+00:00"
 }

@@ -54,6 +54,7 @@ v1/
   textures/{id}_clouds/{tier}_{YYYYMMDDHH}.webp   cloud-overlay snapshots (type = clouds_overlay), older layout
   textures/{id}_clouds/metadata.json              cloud-overlay source + tier/frame inventory of both sets
   textures/{id}_cloudstack/{tier}_{YYYYMMDDHH}.webp   the same snapshots, opacity over cloud-top height
+  textures/{id}_cloudstack/model_{YYYYMMDDHH}.webp    cloud layers of the weather model, per snapshot
   textures/{id}_specular/{tier}.webp              specular/roughness map (type = cylindrical_specular)
   textures/{id}_specular/metadata.json            specular source + exports
   textures/stars/{tier}_{face}.webp               cubemap-skybox faces (type = cubemap_skybox), face ∈ px|nx|py|ny|pz|nz

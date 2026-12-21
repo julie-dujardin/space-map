@@ -12,7 +12,10 @@ import pytest
 from PIL import Image
 
 from space_map_data.constants.manifests.textures import layer_files, source_layers
-from space_map_data.download.providers.images import earth_cloud_height
+from space_map_data.download.providers.images import (
+    earth_cloud_height,
+    earth_cloud_model,
+)
 from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.ingest.providers.textures import (
     EARTH_CLOUDS_OBJECT_ID,
@@ -540,6 +543,7 @@ class TestProcessClouds:
         monkeypatch.setattr(config, "CLOUDS_DIR", clouds_root)
         monkeypatch.setattr(config, "EARTH_CLOUDS_DIR", src_dir)
         monkeypatch.setattr(earth_cloud_height, "HEIGHT_DIR", tmp_path / "heights")
+        monkeypatch.setattr(earth_cloud_model, "MODEL_DIR", tmp_path / "model")
         monkeypatch.setattr(config, "PROCESSED_DIR", processed)
         monkeypatch.setattr(config, "CLOUD_SOURCES", {"earth": cls.EARTH_BODY_ID})
         proc = TextureProcessor.__new__(TextureProcessor)
@@ -641,6 +645,7 @@ class TestProcessClouds:
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)
         self._seed_metadata(src_dir)
         self._seed_snapshot(src_dir, (2026, 5, 5, 0), fill=30)
+        self._seed_model("2026050500")
 
         proc._process_clouds()
 
@@ -695,6 +700,8 @@ class TestProcessClouds:
         self._seed_snapshot(src_dir, (2026, 5, 5, 0))
         self._seed_snapshot(src_dir, (2026, 5, 5, 3), height=None)
         self._seed_snapshot(src_dir, (2026, 5, 5, 6))
+        for hour in (3, 6):
+            self._seed_model(f"20260505{hour:02d}")
         frames = ["2026050500", "2026050503", "2026050506"]
 
         with caplog.at_level(logging.INFO):
@@ -704,10 +711,12 @@ class TestProcessClouds:
         assert meta["frames"] == frames
         assert meta["stack"]["frames"] == [frames[0], frames[2]]
         assert sorted(meta["stack"]["digests"]) == [frames[0], frames[2]]
+        assert meta["stack"]["model"]["frames"] == [frames[2]]
         stack_dir = config.PROCESSED_DIR / STACK
         assert sorted(p.name for p in stack_dir.iterdir()) == [
             f"low_{frames[0]}.webp",
             f"low_{frames[2]}.webp",
+            f"model_{frames[2]}.webp",
         ]
         assert "3 frames, 2 with a height, 1 without" in caplog.text
 
@@ -717,9 +726,13 @@ class TestProcessClouds:
         proc._process_clouds()
         meta = self._meta()
         assert meta["stack"]["frames"] == frames
+        assert meta["stack"]["model"]["frames"] == frames[1:]
         now = {p.name: p.stat().st_mtime_ns for p in stack_dir.iterdir()}
         assert {name: now[name] for name in stacked} == stacked
-        assert sorted(set(now) - set(stacked)) == [f"low_{frames[1]}.webp"]
+        assert sorted(set(now) - set(stacked)) == [
+            f"low_{frames[1]}.webp",
+            f"model_{frames[1]}.webp",
+        ]
 
         # A frame whose mask is gone leaves both sets.
         (src_dir / "2026" / "05" / "05" / "06.png").unlink()
@@ -789,10 +802,164 @@ class TestProcessClouds:
         assert older.stat().st_mtime_ns == before[1]
 
     @staticmethod
+    def _seed_model(frame: str, value: int = 50, model: str = "icon") -> None:
+        """A stored model picture of ``model``: heights and covers at
+        ``value``, the ground at sea level."""
+        fields = {
+            name: np.full((8, 16), value, np.uint8) for name in earth_cloud_model.STORED
+        }
+        fields["ground"][:] = 0
+        earth_cloud_model.write_model(
+            fields,
+            earth_cloud_model.model_path(frame),
+            earth_cloud_model.MODELS[model],
+        )
+
+    @staticmethod
     def _meta() -> dict:
         """The bundle's metadata, which describes both sets."""
         out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
         return json.loads((out_dir / "metadata.json").read_text())
+
+    def test_exports_the_model_picture_of_a_frame(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        self._seed_snapshot(src_dir, (2026, 5, 5, 3))
+        self._seed_model("2026050503", value=90)
+
+        proc._process_clouds()
+
+        out_dir = config.PROCESSED_DIR / STACK
+        meta = self._meta()
+        assert meta["stack"]["model"]["frames"] == ["2026050503"]
+        assert meta["stack"]["model"]["coverage"] == [["2026050503", "2026050503"]]
+        assert meta["stack"]["model"]["fields"] == list(earth_cloud_model.FIELDS)
+        # The export credits the model (see ``systems``).
+        assert meta["attribution"] == "Contains modified EUMETSAT data"
+        assert meta["organisation"] == "EUMETSAT, NOAA"
+        assert not (out_dir / "model_2026050500.webp").exists()
+        with Image.open(out_dir / "model_2026050503.webp") as exported:
+            picture = np.asarray(exported.convert("L"))
+        assert picture.shape == (12 * 8 + 11 * cloud_tiles.GUTTER, 16)
+        # Lossless: the covers come back exactly.
+        low = earth_cloud_model.FIELDS.index("low") * (8 + cloud_tiles.GUTTER)
+        assert (picture[low : low + 8] == 90).all()
+
+    def test_records_the_model_of_each_picture(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        self._seed_model("2026050500", model="gfs")
+        proc._process_clouds()
+        assert self._meta()["stack"]["model_digests"]["2026050500"]["model"] == "gfs"
+
+        # A new picture of the slot is read again.
+        self._seed_model("2026050500", value=60)
+        path = earth_cloud_model.model_path("2026050500")
+        later = path.stat().st_mtime + 10
+        os.utime(path, (later, later))
+        proc._process_clouds()
+        digest = self._meta()["stack"]["model_digests"]["2026050500"]
+        assert (digest["model"], digest["recipe"]) == (
+            "icon",
+            earth_cloud_model.ICON.recipe,
+        )
+
+    def test_a_model_picture_after_the_frame_is_encoded(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        proc._process_clouds()
+        out_dir = config.PROCESSED_DIR / STACK
+        assert "model" not in self._meta()["stack"]
+
+        self._seed_model("2026050500")
+        proc._process_clouds()
+        assert (out_dir / "model_2026050500.webp").exists()
+
+        earth_cloud_model.model_path("2026050500").unlink()
+        proc._process_clouds()
+        assert not (out_dir / "model_2026050500.webp").exists()
+        meta = self._meta()
+        assert "model" not in meta["stack"]
+        assert meta["attribution"] == "Contains modified EUMETSAT data"
+
+    def test_leaves_out_a_model_picture_of_another_recipe(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        recipe = earth_cloud_model.ICON.recipe
+        monkeypatch.setattr(earth_cloud_model.ICON, "recipe", recipe - 1)
+        self._seed_model("2026050500")
+        monkeypatch.setattr(earth_cloud_model.ICON, "recipe", recipe)
+
+        proc._process_clouds()
+
+        out_dir = config.PROCESSED_DIR / STACK
+        assert not (out_dir / "model_2026050500.webp").exists()
+        assert "model" not in self._meta()["stack"]
+
+    def test_a_new_recipe_drops_the_exported_pictures_of_the_old(
+        self, tmp_path, monkeypatch
+    ):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        self._seed_model("2026050500")
+        proc._process_clouds()
+        out_dir = config.PROCESSED_DIR / STACK
+        assert (out_dir / "model_2026050500.webp").exists()
+
+        monkeypatch.setattr(
+            earth_cloud_model.ICON, "recipe", earth_cloud_model.ICON.recipe + 1
+        )
+        proc._process_clouds()
+
+        assert not (out_dir / "model_2026050500.webp").exists()
+        assert "model" not in self._meta()["stack"]
+
+    def test_a_new_height_encodes_the_model_picture_again(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), height=200)
+        self._seed_model("2026050500", value=150)
+        proc._process_clouds()
+        out = config.PROCESSED_DIR / STACK / "model_2026050500.webp"
+        thin = int(earth_cloud_model._levels(earth_cloud_model.THIN_KM))
+        # The ceiling, 150, is the top.
+        with Image.open(out) as exported:
+            assert np.asarray(exported.convert("L"))[0, 0] == 150 - thin
+
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), height=100)
+        # The digest of a source holds while its size and mtime do.
+        height = earth_cloud_height.height_path("map", "2026050500")
+        later = height.stat().st_mtime + 10
+        os.utime(height, (later, later))
+        proc._process_clouds()
+
+        with Image.open(out) as exported:
+            assert np.asarray(exported.convert("L"))[0, 0] == 100 - thin
+
+    def test_a_repeated_slot_keeps_its_model_picture(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        for hour in (0, 3, 6):
+            self._seed_snapshot(src_dir, (2026, 5, 5, hour), fill=90)
+            self._seed_model(f"20260505{hour:02d}")
+
+        proc._process_clouds()
+
+        out_dir = config.PROCESSED_DIR / STACK
+        meta = self._meta()
+        assert meta["frames"] == ["2026050500"]
+        assert meta["stack"]["model"]["frames"] == [
+            "2026050500",
+            "2026050503",
+            "2026050506",
+        ]
+        assert meta["stack"]["model"]["coverage"] == [["2026050500", "2026050506"]]
+        assert (out_dir / "model_2026050503.webp").exists()
 
     def test_drops_snapshots_that_repeat_the_frame_before(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)

@@ -59,9 +59,9 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
       "tiers": ["low", "medium"],
       "frames": ["2026050100", "2026050103", "..."],
       "source": "https://view.eumetsat.int/",
-      "organisation": "EUMETSAT, NOAA",
+      "organisation": "EUMETSAT, NOAA, DWD",
       "type": "clouds_overlay",
-      "attribution": "Contains modified EUMETSAT data. Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0",
+      "attribution": "Contains modified EUMETSAT data. Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0. Cloud layers: modified from Deutscher Wetterdienst ICON, CC BY 4.0; NOAA GFS",
       "tiles": {
         "id": "naif-399_clouds",
         "tile_size": 1024,
@@ -76,6 +76,7 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
         "tiers": ["low", "medium"],
         "frames": ["2026050100", "2026050103", "..."],
         "height_km": 20.0,
+        "model": { "frames": ["2026050100", "..."], "…": "…" },
         "tiles": { "id": "naif-399_cloudstack", "version": "d7434cf634", "…": "…" }
       }
     },
@@ -153,7 +154,7 @@ When a body carries a `displacement` block, the frontend loads the height map as
 
 A body with a `glow` block has an emissive map that the renderer draws on the lit and the unlit side, at full intensity; `night` glows on the unlit side only. Both have the shape of `specular`.
 
-The `clouds` block's `stack.frames` are the frames of `frames` that have the height of their cloud tops; a frame outside them draws from the older set. See [textures.md](textures.md).
+The `clouds` block's `stack.frames` are the frames of `frames` that have the height of their cloud tops; a frame outside them draws from the older set. Its credit names the models of the model pictures (`stack.model`). See [textures.md](textures.md).
 
 A block with `artist_impression: true` restates a map that an artist made ([textures.md](textures.md)).
 

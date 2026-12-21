@@ -1106,6 +1106,8 @@ def test_a_bare_angle_bracket_in_a_description_is_text():
 def test_bulk_providers_run_only_when_named():
     assert {
         "earth_cloud_heights",
+        "earth_cloud_model",
+        "earth_cloud_model_gfs",
         "earth_sentinel2",
         "earth_sentinel2_observations",
         "earth_etopo",
