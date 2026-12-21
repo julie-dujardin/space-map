@@ -102,6 +102,25 @@ describe('BodyIndex.putSpacecraft', () => {
 		expect(first.data.epoch).toBe(2);
 	});
 
+	it('drops the elements a stand-in took from its bundle', () => {
+		const bodies = new BodyIndex();
+		const standIn = sat({ epoch: 9 });
+		standIn.orbitElements = standIn.data;
+		bodies.putSpacecraft(standIn);
+		bodies.putSpacecraft(sat({ epoch: 2 }));
+		expect(standIn.orbitElements).toBeUndefined();
+	});
+
+	it('keeps elements that are not the row it replaces', () => {
+		const bodies = new BodyIndex();
+		const held = sat({ epoch: 1 });
+		const elements = sat().data;
+		held.orbitElements = elements;
+		bodies.putSpacecraft(held);
+		bodies.putSpacecraft(sat({ epoch: 2 }));
+		expect(held.orbitElements).toBe(elements);
+	});
+
 	it('tells the position pass that data arrived', () => {
 		const bodies = new BodyIndex();
 		const before = bodies.dataVersion;

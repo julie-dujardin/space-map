@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import { getContext, untrack, type Snippet } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import MapIcon from '@lucide/svelte/icons/map';
 	import PanelSkeleton from '../frame/skeleton/PanelSkeleton.svelte';
@@ -21,6 +21,7 @@
 	import type { CategoryConfig } from '#lib/state/category-config.ts';
 	import type { Focusable } from '#lib/state/focusable.ts';
 	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
 	import type { DetailLoad } from '../state/detail-load.svelte';
 	import type { MembersState } from '../state/members-state.svelte';
@@ -180,6 +181,8 @@
 		systemCategories = [],
 		starStructure = null
 	}: Props = $props();
+
+	const ctx = getContext<ContextManager | undefined>('ctx');
 
 	let data = $derived(load.data);
 	let groupDetail = $derived(load.groupDetail);
@@ -454,7 +457,10 @@
 	// Bodies whose `data` holds no usable elements — probes carry a=e=i=…=0,
 	// page-only stand-ins carry NaN — must not reach the Orbital panel, which
 	// would warn (or throw on the epoch) once a frame.
+	// A dated snapshot swaps the elements of the body it holds in place: the
+	// version read is what tells.
 	let drawerOrbitElements = $derived.by(() => {
+		void ctx?.bodies.minorBodyVersion;
 		if (!body) return undefined;
 		if (body.orbitElements) return body.orbitElements;
 		if (body.data.pageOnly || body.data.orbitalSource === OrbitalSource.SPICE_PROBE) {

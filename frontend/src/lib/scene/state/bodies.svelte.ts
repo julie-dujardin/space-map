@@ -34,8 +34,11 @@ export function collisionParentId(parentId: string): string | undefined {
 /** Give `held` the row a loader just read for the same object. The scene keeps
  *  the object it holds: the renderer and the drawer refer to it. */
 export function adoptRow(held: PositionedBody, fresh: PositionedBody): void {
+	// A stand-in's elements are its own row, and leave with it.
+	if (fresh.orbitElements !== undefined || held.orbitElements === held.data) {
+		held.orbitElements = fresh.orbitElements;
+	}
 	held.data = fresh.data;
-	if (fresh.orbitElements !== undefined) held.orbitElements = fresh.orbitElements;
 	held.orbitCenterId = fresh.orbitCenterId ?? held.orbitCenterId;
 	held.trailAnchorId = fresh.trailAnchorId;
 }
