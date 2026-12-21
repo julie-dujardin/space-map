@@ -1,15 +1,18 @@
 """Mirror the DAMIT lightcurve-inversion model database.
 
-DAMIT (https://damit.cuni.cz, CC BY 4.0) regenerates its full export DAILY —
-one tar.gz with every shape/spin file plus the CSV tables (asteroids, models,
-references) that map models to asteroids and publications. Some exports come
-out cut short, with no tables, so ``latest`` cannot be trusted: we take the
-newest whole export of the listing and swap it in only once its tables are
-there. A freshness window keeps us from re-pulling 1.3 GB every day. Ingest
-reads the extracted tree + CSVs directly; per-asteroid permalinks are
+DAMIT (https://damit.cuni.cz, CC BY 4.0) regenerates its full export DAILY:
+one tar.gz with every shape/spin file. Its CSV tables (asteroids, models,
+references), which map models to asteroids and publications, come from the
+per-table export instead: some archives come out without them, and the table
+export fails (HTTP 500) when DAMIT's export is broken, so fetching the tables
+first costs a few MB rather than a multi-GB archive. An archive replaces the
+extract only when it holds the files of most models the tables list. A
+freshness window keeps us from re-pulling GBs every day. Ingest reads the
+extracted tree + CSVs directly; per-asteroid permalinks are
 ``.../asteroids/view/<asteroid_id>``.
 """
 
+import csv
 import logging
 import re
 import shutil
@@ -30,11 +33,22 @@ EXPORTS_URL = "https://damit.cuni.cz/projects/damit/exports"
 TIER_DIR = SOURCES_MODELS_BODIES_DIR / "lightcurve"
 EXTRACT_DIR = TIER_DIR / "damit"
 MAX_ARCHIVE_AGE_DAYS = 30
-# Whole exports differ by about 1%, and a cut one has lost half or more.
-MIN_SHARE_OF_LARGEST = 0.9
+TABLES = (
+    "asteroids",
+    "asteroid_models",
+    "tumblers",
+    "references",
+    "asteroid_models_references",
+    "references_tumblers",
+)
+# The tables are live and the archive is from the night before, so a whole
+# archive can miss the models added since; a cut one misses most of them.
+MIN_MODEL_SHARE = 0.9
+# The newest export an earlier run found missing most models, so a run before
+# the next export does not fetch it again.
+REJECTED_FILE = TIER_DIR / "rejected-export"
 _STAMP_RE = re.compile(r"damit-(\d{8}T\d{6}Z)")
-_LISTED_RE = re.compile(r">(damit-\d{8}T\d{6}Z\.tar\.gz) \(([\d.]+) (MB|GB)\)<")
-_MB_PER_UNIT = {"MB": 1, "GB": 1024}
+_LISTED_RE = re.compile(r">(damit-\d{8}T\d{6}Z\.tar\.gz) \(")
 
 
 def _archive_age_days(archive_name: str) -> float | None:
@@ -45,19 +59,12 @@ def _archive_age_days(archive_name: str) -> float | None:
     return (datetime.now(UTC) - stamp).total_seconds() / 86400
 
 
-def whole_archive(page: str) -> str:
-    """The name of the newest whole export on the export page, which lists the
-    newest first."""
-    listed = {
-        name: float(size) * _MB_PER_UNIT[unit]
-        for name, size, unit in _LISTED_RE.findall(page)
-    }
-    if not listed:
+def newest_archive(page: str) -> str:
+    """The newest export on the export page, which lists the newest first."""
+    m = _LISTED_RE.search(page)
+    if not m:
         raise DownloadError("DAMIT export page lists no archive")
-    largest = max(listed.values())
-    return next(
-        name for name, mb in listed.items() if mb >= MIN_SHARE_OF_LARGEST * largest
-    )
+    return m.group(1)
 
 
 def has_tables(root: Path) -> bool:
@@ -69,8 +76,28 @@ def has_tables(root: Path) -> bool:
     )
 
 
+def model_share(root: Path) -> float:
+    """Share of the models in ``root/tables`` whose shape ingest can read
+    from ``root/files``."""
+    with (root / "tables" / "asteroid_models.csv").open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    if not rows:
+        return 0.0
+    present = sum(
+        (
+            root
+            / "files"
+            / f"asteroid_{r.get('asteroid_id')}"
+            / f"model_{r.get('id')}"
+            / "shape.txt"
+        ).exists()
+        for r in rows
+    )
+    return present / len(rows)
+
+
 class DAMITDownloader(Downloader):
-    """Fetch and extract the DAMIT complete export."""
+    """Fetch the DAMIT tables and complete export, and extract them."""
 
     name = PROVIDERS.DAMIT
 
@@ -97,22 +124,32 @@ class DAMITDownloader(Downloader):
                 )
                 return
 
-        archive_name = self._whole_archive_name()
+        archive_name = self._newest_archive_name()
         archive = self.out_dir / archive_name
 
         if usable and extracted_marker.read_text().strip() == archive_name:
             logger.info("DAMIT %s already extracted", archive_name)
             return
 
+        if REJECTED_FILE.exists() and REJECTED_FILE.read_text().strip() == archive_name:
+            raise DownloadError(
+                f"newest DAMIT export {archive_name} was rejected before; "
+                "waiting for a newer one"
+            )
+        tables = self._fetch_tables()
         url = f"{EXPORTS_URL}/complete/{archive_name}"
         if not download_resumable(self.client, url, archive):
             raise DownloadError(f"DAMIT archive download failed: {archive_name}")
 
         try:
-            self._extract(archive)
+            self._extract(archive, tables)
+        except DownloadError as e:
+            archive.unlink(missing_ok=True)
+            REJECTED_FILE.write_text(archive_name + "\n")
+            raise DownloadError(f"DAMIT archive rejected, deleted: {e}") from e
         except (tarfile.TarError, EOFError, OSError) as e:
             # Corrupt bytes (e.g. resume across a server-side regeneration):
-            # drop the archive so the next run redownloads instead of looping.
+            # drop the archive so the next run redownloads.
             archive.unlink(missing_ok=True)
             raise DownloadError(f"DAMIT archive corrupt, deleted: {e}") from e
         extracted_marker.write_text(archive_name + "\n")
@@ -122,34 +159,66 @@ class DAMITDownloader(Downloader):
                 old.unlink()
         self._save_metadata(url, 1, complete=True, archive=archive_name)
 
-    def _whole_archive_name(self) -> str:
+    def _newest_archive_name(self) -> str:
         resp = self.client.get(EXPORTS_URL, timeout=60.0, follow_redirects=True)
         resp.raise_for_status()
-        return whole_archive(resp.text)
+        return newest_archive(resp.text)
 
-    def _extract(self, archive: Path) -> None:
-        """Replace EXTRACT_DIR with ``archive``, stripping a single common root
-        dir if any. The extract in place survives an archive with no tables:
-        ingest prunes every model of a tree it cannot read."""
+    def _fetch_tables(self) -> dict[str, str]:
+        """Every table as CSV text, without the byte order mark DAMIT adds."""
+        tables: dict[str, str] = {}
+        for name in TABLES:
+            url = f"{EXPORTS_URL}/table/{name}"
+            try:
+                resp = self.client.get(url, timeout=300.0, follow_redirects=True)
+                resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise DownloadError(f"DAMIT table {name} failed: {e}") from e
+            if not resp.headers.get("content-type", "").startswith("text/plain"):
+                raise DownloadError(
+                    f"DAMIT table {name}: {resp.headers.get('content-type')}"
+                )
+            tables[name] = resp.content.decode("utf-8-sig")
+        return tables
+
+    def _extract(self, archive: Path, tables: dict[str, str]) -> None:
+        """Replace EXTRACT_DIR with ``archive``'s files and ``tables``,
+        stripping a single common root dir if any. An archive without most of
+        the tables' models leaves the extract in place."""
         staging = EXTRACT_DIR.with_name(f"{EXTRACT_DIR.name}.new")
         if staging.exists():
             shutil.rmtree(staging)
         staging.mkdir(parents=True)
-        logger.info("extracting %s ...", archive.name)
-        with tarfile.open(archive, "r:gz") as tar:
-            members = tar.getmembers()
-            roots = {m.name.split("/", 1)[0] for m in members}
-            strip = len(roots) == 1 and all("/" in m.name or m.isdir() for m in members)
-            for m in members:
-                if strip:
-                    if "/" not in m.name:
-                        continue
-                    m.name = m.name.split("/", 1)[1]
-                tar.extract(m, staging, filter="data")
-        logger.info("extracted %d entries", len(members))
-        if not has_tables(staging):
+        try:
+            logger.info("extracting %s ...", archive.name)
+            with tarfile.open(archive, "r:gz") as tar:
+                members = tar.getmembers()
+                roots = {m.name.split("/", 1)[0] for m in members}
+                strip = len(roots) == 1 and all(
+                    "/" in m.name or m.isdir() for m in members
+                )
+                for m in members:
+                    if strip:
+                        if "/" not in m.name:
+                            continue
+                        m.name = m.name.split("/", 1)[1]
+                    tar.extract(m, staging, filter="data")
+            logger.info("extracted %d entries", len(members))
+            tables_dir = staging / "tables"
+            tables_dir.mkdir(exist_ok=True)
+            for name, text in tables.items():
+                with (tables_dir / f"{name}.csv").open(
+                    "w", encoding="utf-8", newline=""
+                ) as f:
+                    f.write(text)
+            share = model_share(staging)
+            if share < MIN_MODEL_SHARE:
+                raise DownloadError(
+                    f"{archive.name} holds the files of {share:.0%} of the models"
+                )
+        except BaseException:
             shutil.rmtree(staging)
-            raise tarfile.ReadError(f"{archive.name} has no tables")
+            raise
         if EXTRACT_DIR.exists():
             shutil.rmtree(EXTRACT_DIR)
         staging.rename(EXTRACT_DIR)
