@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import shutil
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
@@ -23,6 +23,11 @@ from space_map_data.constants.manifests.textures import (
     layer_grid,
     load_entries,
     rank_by_body,
+)
+from space_map_data.download.providers.images.earth_cloud_height import (
+    HEIGHT_KM,
+    PARTS,
+    height_path,
 )
 from space_map_data.export.sidecar_io import mirror_path, write_atomic
 from space_map_data.models.object import Object
@@ -161,6 +166,129 @@ def _source_digest(path: Path, cached: dict | None) -> dict:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             digest.update(chunk)
     return {"signature": signature, "sha256": digest.hexdigest()}
+
+
+def _cloud_mask(frame: str) -> Path:
+    """The stored mask of a ``YYYYMMDDHH`` frame."""
+    return config.EARTH_CLOUDS_DIR.joinpath(
+        frame[:4], frame[4:6], frame[6:8], f"{frame[8:]}.png"
+    )
+
+
+def _cloud_digest(mask: Path, height: Path, cached: dict | None) -> dict:
+    """Digests of a snapshot's mask and height, and ``sha256`` of the pair."""
+    cached = cached or {}
+    parts = {
+        "mask": _source_digest(mask, cached.get("mask")),
+        "height": _source_digest(height, cached.get("height")),
+    }
+    pair = hashlib.sha256(
+        (parts["mask"]["sha256"] + parts["height"]["sha256"]).encode()
+    )
+    return {**parts, "sha256": pair.hexdigest()}
+
+
+def _encode_cloud_frames(
+    object_id: str,
+    inputs: list[tuple[str, Path]],
+    digests: dict[str, dict],
+    cached: dict,
+    out_dir: Path,
+    encode: Callable[[str, Path, str], list[str]],
+) -> tuple[list[str], list[str]]:
+    """Encode the tiers of one set of cloud snapshots into ``out_dir``, and
+    return its frames and tiers.
+
+    A slot whose ``digests`` repeat the one before it is left out: upstream
+    freezes for days at a time, and a held picture needs one file, not one per
+    slot. Only the frames that are new or changed against ``cached`` are
+    encoded, by ``encode(frame, source, suffix)``, which returns the tiers it
+    wrote. The tiers of every other frame are deleted.
+    """
+    kept: list[tuple[str, Path]] = []
+    previous_sha: str | None = None
+    for fid, src in inputs:
+        if digests[fid]["sha256"] == previous_sha:
+            continue
+        previous_sha = digests[fid]["sha256"]
+        kept.append((fid, src))
+    frames = [fid for fid, _ in kept]
+    if len(kept) < len(inputs):
+        log.info(
+            "clouds %s: %d of %d slots repeat the frame before them",
+            object_id,
+            len(inputs) - len(kept),
+            len(inputs),
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target_set = set(frames)
+    for f in out_dir.glob("*.webp"):
+        m = CLOUD_OUTPUT_RE.match(f.name)
+        if not m:
+            continue
+        if m.group(2) not in target_set:
+            f.unlink()
+            log.info("removed stale cloud frame %s/%s", object_id, f.name)
+
+    tiers: list[str] = []
+    for fid, src in kept:
+        suffix = f"_{fid}"
+        unchanged = cached.get(fid, {}).get("sha256") == digests[fid]["sha256"]
+        if unchanged and (out_dir / f"low{suffix}.webp").exists():
+            continue
+        written = encode(fid, src, suffix)
+        if not tiers:
+            tiers = sorted(written)
+    # Every frame was already on disk: the tiers of one of them tell the list.
+    if not tiers and frames:
+        tiers = sorted(
+            t
+            for t in ("low", "medium", "high")
+            if (out_dir / f"{t}_{frames[0]}.webp").exists()
+        )
+    return frames, tiers
+
+
+def _encode_cloud_stack(
+    inputs: list[tuple[str, Path]],
+    frames: list[str],
+    digests: dict[str, dict],
+    cached: dict,
+) -> dict:
+    """Encode the stacked set of the older set's ``frames`` that have a
+    height (the keys of ``digests``), and return the ``stack`` block of the
+    metadata."""
+    stack_dir = config.PROCESSED_DIR / config.EARTH_CLOUD_STACK_ID
+    chosen = set(frames).intersection(digests)
+    stack_frames, stack_tiers = _encode_cloud_frames(
+        config.EARTH_CLOUD_STACK_ID,
+        [(fid, src) for fid, src in inputs if fid in chosen],
+        digests,
+        cached,
+        stack_dir,
+        lambda fid, src, suffix: cloud_tiles.write_tiers(
+            src, height_path("map", fid), stack_dir, suffix
+        ),
+    )
+    stack: dict = {
+        "id": config.EARTH_CLOUD_STACK_ID,
+        "tiers": stack_tiers,
+        "frames": stack_frames,
+        "height_km": HEIGHT_KM,
+        "digests": digests,
+    }
+    log.info(
+        "processed clouds → %s: %d frames, %d with a height, %d without; "
+        "%d stacked frames × %d tiers",
+        config.EARTH_CLOUD_STACK_ID,
+        len(frames),
+        len(chosen),
+        len(frames) - len(chosen),
+        len(stack_frames),
+        len(stack_tiers),
+    )
+    return stack
 
 
 def _refresh_cloud_credits(meta_path: Path, download_meta: dict) -> None:
@@ -505,36 +633,52 @@ class TextureProcessor:
                 if (
                     child.is_dir()
                     and name not in sources
-                    and name != config.EARTH_CLOUDS_OBJECT_ID
+                    and name
+                    not in (config.EARTH_CLOUDS_OBJECT_ID, config.EARTH_CLOUD_STACK_ID)
                 ):
                     shutil.rmtree(child)
                     log.info("removed stale tile pyramid %s", child)
 
     def _process_cloud_tiles(self, force: bool = False) -> None:
-        """Build the pyramid of every cloud snapshot, newest first, and drop those
-        of snapshots that are gone. The descriptor's ``since`` is the first
-        snapshot from which on all that the tiers show have one."""
-        object_id = config.EARTH_CLOUDS_OBJECT_ID
-        bundle_path = mirror_path(config.PROCESSED_DIR / object_id / "metadata.json")
+        """Build the pyramids of every cloud snapshot, in the older set and,
+        where the bundle has one, the stacked set (see ``cloud_tiles``)."""
+        bundle_path = mirror_path(
+            config.PROCESSED_DIR / config.EARTH_CLOUDS_OBJECT_ID / "metadata.json"
+        )
         if not bundle_path.exists():
             return
         bundle = json.loads(bundle_path.read_text())
+        stack = bundle.get("stack")
+        described = {
+            key: bundle.get(key)
+            for key in ("source", "organisation", "license", "attribution")
+        }
+        self._cloud_pyramids(bundle, described, stacked=False, force=force)
+        if stack:
+            self._cloud_pyramids(bundle, described, stacked=True, force=force)
+
+    def _cloud_pyramids(
+        self, bundle: dict, credit: dict, *, stacked: bool, force: bool
+    ) -> None:
+        """Build the pyramid of every snapshot of one set, newest first, and
+        drop those of snapshots that are gone. The descriptor's ``since`` is the
+        first snapshot from which on all that the set's tiers show have one."""
+        object_id = (
+            config.EARTH_CLOUD_STACK_ID if stacked else config.EARTH_CLOUDS_OBJECT_ID
+        )
+        version = cloud_tiles.STACK_VERSION if stacked else cloud_tiles.VERSION
         out_dir = config.TILES_PROCESSED_DIR / object_id
         meta_path = mirror_path(config.TILES_METADATA_DIR / object_id / "metadata.json")
         existing: dict = {}
         if meta_path.exists() and not force:
             existing = json.loads(meta_path.read_text())
-            if existing.get("version") != cloud_tiles.VERSION:
+            if existing.get("version") != version:
                 existing = {}
-        frames = set(bundle["frames"])
+        frames = set(bundle["stack"]["frames"] if stacked else bundle["frames"])
         digests: dict[str, dict] = {
             frame: digest
             for frame, digest in (existing.get("digests") or {}).items()
             if frame in frames
-        }
-        credit = {
-            key: bundle.get(key)
-            for key in ("source", "organisation", "license", "attribution")
         }
 
         def save(since: str) -> None:
@@ -543,10 +687,10 @@ class TextureProcessor:
                 **credit,
                 "description": bundle.get("description"),
                 "type": bundle["type"],
-                "version": cloud_tiles.VERSION,
+                "version": version,
                 "tile_size": config.TILE_SIZE,
                 "max_level": cloud_tiles.MAX_LEVEL,
-                "patches": cloud_tiles.patches(credit),
+                "patches": cloud_tiles.patches(credit, version),
                 "since": since,
                 "digests": digests,
                 "processed_at": datetime.now(UTC).isoformat(),
@@ -555,27 +699,40 @@ class TextureProcessor:
 
         since = None
         for frame in sorted(frames, reverse=True):
-            mask = config.EARTH_CLOUDS_DIR.joinpath(
-                frame[:4], frame[4:6], frame[6:8], f"{frame[8:]}.png"
-            )
+            mask = _cloud_mask(frame)
             caps = {
                 cap: config.EARTH_CLOUD_CAPS_DIR / cap / f"{frame}.png"
                 for cap in tiles.CAP_FOLDERS
             }
-            if not all(path.exists() for path in (mask, *caps.values())):
+            heights = (
+                {part: height_path(part, frame) for part in PARTS} if stacked else {}
+            )
+            if not all(
+                path.exists() for path in (mask, *caps.values(), *heights.values())
+            ):
                 break
-            # The mask is written after its caps, so its digest covers them.
+            # A map is written after its caps, so its digest covers them.
             known = digests.get(frame)
-            digest = _source_digest(mask, known)
+            digest = (
+                _cloud_digest(mask, heights["map"], known)
+                if stacked
+                else _source_digest(mask, known)
+            )
             since = frame
             if (
                 known is None
                 or known["sha256"] != digest["sha256"]
                 or not (out_dir / frame).exists()
             ):
-                count, size = cloud_tiles.build(mask, caps, out_dir / frame)
+                count, size = cloud_tiles.build(
+                    mask, caps, out_dir / frame, heights or None
+                )
                 log.info(
-                    "tiled clouds %s: %d tiles, %.1f MiB", frame, count, size / 2**20
+                    "tiled clouds %s %s: %d tiles, %.1f MiB",
+                    object_id,
+                    frame,
+                    count,
+                    size / 2**20,
                 )
                 digests[frame] = digest
                 # A stopped run goes on from here.
@@ -586,7 +743,7 @@ class TextureProcessor:
         for child in out_dir.iterdir():
             if child.name not in frames:
                 shutil.rmtree(child)
-                log.info("removed stale cloud tiles %s", child.name)
+                log.info("removed stale cloud tiles %s/%s", object_id, child.name)
 
     def _pyramid_id(self, entry: dict) -> str | None:
         """The bundle a pyramid refines: it shares the id of that bundle's
@@ -1670,6 +1827,13 @@ class TextureProcessor:
         ``size_bytes`` / ``source_file`` are intentionally omitted — they'd
         just repeat across thousands of snapshots.
 
+        Earth's frames that have a height are also written in the stacked set
+        (see ``cloud_tiles``) to ``EARTH_CLOUD_STACK_ID``: the tiers with the
+        height of the cloud tops. ``stack`` in the same metadata describes
+        them. A frame gets its stacked files on the
+        first run after its height lands; the older set does not depend on
+        heights.
+
         Only the frames whose PNG is new or changed are encoded, and outputs
         for vanished snapshots are deleted. ``force=True`` re-encodes every
         frame.
@@ -1700,6 +1864,7 @@ class TextureProcessor:
         object_id = config.clouds_object_id(body_id)
         out_dir = config.PROCESSED_DIR / object_id
         meta_path = mirror_path(out_dir / "metadata.json")
+        stacked = object_id == config.EARTH_CLOUDS_OBJECT_ID
 
         download_meta_path = src_dir / "metadata.json"
         download_meta: dict = {}
@@ -1721,7 +1886,18 @@ class TextureProcessor:
         digests = {
             fid: _source_digest(src, cached_digests.get(fid)) for fid, src in inputs
         }
-        if existing and cached_digests == digests:
+        cached_stack: dict = {} if force else dict(existing.get("stack") or {})
+        cached_stack_digests: dict = dict(cached_stack.get("digests") or {})
+        stack_digests = {
+            fid: _cloud_digest(src, height, cached_stack_digests.get(fid))
+            for fid, src in inputs
+            if stacked and (height := height_path("map", fid)).exists()
+        }
+        if (
+            existing
+            and cached_digests == digests
+            and cached_stack_digests == stack_digests
+        ):
             log.debug(
                 "skipping clouds (already processed %d slots, use force=True to reprocess)",
                 len(slots),
@@ -1730,66 +1906,14 @@ class TextureProcessor:
             self._mark_texture_available(object_id)
             return out_dir
 
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        # Keep only the snapshots that differ from the frame before them:
-        # upstream freezes for days at a time, and a held picture needs one
-        # file, not one per slot.
-        kept: list[tuple[str, Path]] = []
-        previous_sha: str | None = None
-        for fid, src in inputs:
-            if digests[fid]["sha256"] == previous_sha:
-                continue
-            previous_sha = digests[fid]["sha256"]
-            kept.append((fid, src))
-        target_frames = [fid for fid, _ in kept]
-        if len(kept) < len(inputs):
-            log.info(
-                "clouds %s: %d of %d slots repeat the frame before them",
-                object_id,
-                len(inputs) - len(kept),
-                len(inputs),
-            )
-
-        # Drop outputs for frames the downloader no longer has on disk so
-        # the bundle doesn't accumulate ghost snapshots.
-        target_set = set(target_frames)
-        for f in out_dir.glob("*.webp"):
-            m = CLOUD_OUTPUT_RE.match(f.name)
-            if not m:
-                continue
-            if m.group(2) not in target_set:
-                f.unlink()
-                log.info("removed stale cloud frame %s", f.name)
-
-        tiers: list[str] = []
-        for fid, src in kept:
-            suffix = f"_{fid}"
-            unchanged = (
-                cached_digests.get(fid, {}).get("sha256") == digests[fid]["sha256"]
-            )
-            if unchanged and (out_dir / f"low{suffix}.webp").exists():
-                # Existing output covers this frame; tier discovery falls to
-                # any frame we actually encode (they share dims, so tiers
-                # match), or the post-loop fallback below.
-                continue
+        def encode(fid: str, src: Path, suffix: str) -> list[str]:
             img = open_image(src, keep_alpha=True)
             img = img.reduce(max(img.width // config.CLOUDS_TIER_WIDTH, 1))
-            exports = self._export(img, object_id, out_dir, suffix)
-            if not tiers:
-                tiers = sorted(exports.keys())
+            return list(self._export(img, object_id, out_dir, suffix))
 
-        # Every frame was already on disk — recover the tier list from one
-        # of the existing outputs so the metadata stays accurate.
-        if not tiers and target_frames:
-            first_fid = target_frames[0]
-            tiers = sorted(
-                t
-                for t in ("low", "medium", "high")
-                if (out_dir / f"{t}_{first_fid}.webp").exists()
-            )
-
-        self._mark_texture_available(object_id)
+        target_frames, tiers = _encode_cloud_frames(
+            object_id, inputs, digests, cached_digests, out_dir, encode
+        )
         metadata: dict = {
             "id": object_id,
             "source": download_meta.get("source_url", ""),
@@ -1805,8 +1929,16 @@ class TextureProcessor:
             # cheap skip check, the digests spare a rerun the full rehash.
             "slots": slots,
             "digests": digests,
-            "processed_at": datetime.now(UTC).isoformat(),
         }
+        if stacked:
+            metadata["stack"] = _encode_cloud_stack(
+                inputs,
+                target_frames,
+                stack_digests,
+                cached_stack_digests,
+            )
+        metadata["processed_at"] = datetime.now(UTC).isoformat()
+        self._mark_texture_available(object_id)
         meta_path.parent.mkdir(parents=True, exist_ok=True)
         meta_path.write_text(json.dumps(metadata, indent=2))
         log.info(

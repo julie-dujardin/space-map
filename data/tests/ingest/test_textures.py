@@ -1,6 +1,9 @@
 """Tests for space_map_data.ingest.providers.textures."""
 
 import json
+import logging
+import os
+import shutil
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -9,18 +12,23 @@ import pytest
 from PIL import Image
 
 from space_map_data.constants.manifests.textures import layer_files, source_layers
+from space_map_data.download.providers.images import earth_cloud_height
+from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.ingest.providers.textures import (
     EARTH_CLOUDS_OBJECT_ID,
     MAX_FILE_BYTES,
     MIN_QUALITY,
     TextureProcessor,
     any_export_over_cap,
+    cloud_tiles,
     config,
     expand_entry_files,
     save_webp,
 )
 from space_map_data.ingest.providers.textures.image_io import repair_thin_gaps
 from space_map_data.ingest.providers.textures.metadata import refresh_metadata_from_yaml
+
+STACK = config.EARTH_CLOUD_STACK_ID
 
 
 def _make_noise(width: int, height: int) -> Image.Image:
@@ -531,6 +539,7 @@ class TestProcessClouds:
         processed.mkdir()
         monkeypatch.setattr(config, "CLOUDS_DIR", clouds_root)
         monkeypatch.setattr(config, "EARTH_CLOUDS_DIR", src_dir)
+        monkeypatch.setattr(earth_cloud_height, "HEIGHT_DIR", tmp_path / "heights")
         monkeypatch.setattr(config, "PROCESSED_DIR", processed)
         monkeypatch.setattr(config, "CLOUD_SOURCES", {"earth": cls.EARTH_BODY_ID})
         proc = TextureProcessor.__new__(TextureProcessor)
@@ -545,9 +554,11 @@ class TestProcessClouds:
         when: tuple[int, int, int, int],
         mode: str = "RGBA",
         fill: int | None = None,
+        height: int | None = 100,
     ) -> str:
-        """Write one snapshot. Slots differ by default so the ingest keeps them
-        all; pass one ``fill`` to two slots to stage a frozen upstream."""
+        """Write one snapshot, and its height map at half size unless ``height``
+        is None. Slots differ by default so the ingest keeps them all; pass one
+        ``fill`` to two slots to stage a frozen upstream."""
         year, month, day, hour = when
         path = (
             clouds_dir
@@ -562,6 +573,11 @@ class TestProcessClouds:
         # either way.
         color = (grey, 128) if mode == "LA" else (grey, grey, grey, 128)
         Image.new(mode, (256, 128), color=color).save(path)
+        if height is not None:
+            frame = f"{year:04d}{month:02d}{day:02d}{hour:02d}"
+            km = earth_cloud_height.height_path("map", frame)
+            km.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("L", (128, 64), height).save(km)
         return path.relative_to(clouds_dir).as_posix()
 
     @staticmethod
@@ -599,18 +615,184 @@ class TestProcessClouds:
             assert (out_dir / f"low_{fid}.webp").exists()
 
     @pytest.mark.parametrize("mode", ["RGBA", "LA"])
-    def test_keeps_the_coverage_mask_in_alpha(self, tmp_path, monkeypatch, mode):
+    def test_stacks_the_opacity_over_the_height(self, tmp_path, monkeypatch, mode):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)
         self._seed_metadata(src_dir)
-        self._seed_snapshot(src_dir, (2026, 5, 5, 0), mode=mode)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), mode=mode, fill=30, height=170)
+
+        proc._process_clouds()
+
+        meta = self._meta()
+        assert "height_km" not in meta
+        assert meta["stack"]["id"] == STACK
+        assert meta["stack"]["height_km"] == 20.0
+        assert meta["stack"]["frames"] == ["2026050500"]
+        assert meta["stack"]["tiers"] == ["low"]
+        with Image.open(config.PROCESSED_DIR / STACK / "low_2026050500.webp") as tier:
+            stacked = np.asarray(tier.convert("L"))
+        assert stacked.shape == (2 * 128 + cloud_tiles.GUTTER, 256)
+        # The opacity comes from the alpha of the mask, not its colour.
+        assert abs(int(np.median(stacked[:128])) - 128) <= 2
+        assert abs(int(np.median(stacked[-128:])) - 170) <= 2
+
+    def test_keeps_the_older_layout_at_its_names(self, tmp_path, monkeypatch):
+        """``_clouds`` holds what main's ingest writes: square, with the
+        opacity in the alpha, and only the tiers."""
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), fill=30)
 
         proc._process_clouds()
 
         out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
-        exported = Image.open(out_dir / "low_2026050500.webp")
-        assert exported.mode == "RGBA"
-        # A flattened export would be alpha 255 everywhere, hiding the surface.
-        assert np.asarray(exported)[..., 3].max() < 255
+        assert sorted(p.name for p in out_dir.glob("*.webp")) == [
+            f"{tier}_2026050500.webp" for tier in self._meta()["tiers"]
+        ]
+        with Image.open(out_dir / "low_2026050500.webp") as tier:
+            assert (tier.mode, tier.size) == ("RGBA", (256, 128))
+            alpha = np.asarray(tier.getchannel("A"))
+        assert abs(int(np.median(alpha)) - 128) <= 2
+
+    def test_keeps_the_older_tiers_of_main(self, tmp_path, monkeypatch):
+        """Tiers that main's ingest wrote, with its digests, are not encoded
+        again: the stacked set is added beside them."""
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        self._seed_snapshot(src_dir, (2026, 5, 5, 3))
+        proc._process_clouds()
+        out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
+        meta_path = mirror_path(out_dir / "metadata.json")
+        meta = json.loads(meta_path.read_text())
+        # Main's metadata: no stacked set, digests of the masks alone.
+        meta_path.write_text(
+            json.dumps({k: v for k, v in meta.items() if k != "stack"})
+        )
+        shutil.rmtree(config.PROCESSED_DIR / STACK)
+        older = {p.name: p.stat().st_mtime_ns for p in out_dir.glob("*.webp")}
+        encoded = []
+        monkeypatch.setattr(
+            proc,
+            "_export",
+            lambda *args, **kwargs: encoded.append(args) or {},
+        )
+
+        proc._process_clouds()
+
+        assert encoded == []
+        assert {p.name: p.stat().st_mtime_ns for p in out_dir.glob("*.webp")} == older
+        assert sorted(p.name for p in (config.PROCESSED_DIR / STACK).iterdir()) == [
+            "low_2026050500.webp",
+            "low_2026050503.webp",
+        ]
+        assert self._meta()["digests"] == meta["digests"]
+
+    def test_frames_without_a_height_stay_out_of_the_stacked_set(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        self._seed_snapshot(src_dir, (2026, 5, 5, 3), height=None)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 6))
+        frames = ["2026050500", "2026050503", "2026050506"]
+
+        with caplog.at_level(logging.INFO):
+            proc._process_clouds()
+
+        meta = self._meta()
+        assert meta["frames"] == frames
+        assert meta["stack"]["frames"] == [frames[0], frames[2]]
+        assert sorted(meta["stack"]["digests"]) == [frames[0], frames[2]]
+        stack_dir = config.PROCESSED_DIR / STACK
+        assert sorted(p.name for p in stack_dir.iterdir()) == [
+            f"low_{frames[0]}.webp",
+            f"low_{frames[2]}.webp",
+        ]
+        assert "3 frames, 2 with a height, 1 without" in caplog.text
+
+        # The height lands: only that frame is encoded.
+        stacked = {p.name: p.stat().st_mtime_ns for p in stack_dir.iterdir()}
+        self._seed_snapshot(src_dir, (2026, 5, 5, 3))
+        proc._process_clouds()
+        meta = self._meta()
+        assert meta["stack"]["frames"] == frames
+        now = {p.name: p.stat().st_mtime_ns for p in stack_dir.iterdir()}
+        assert {name: now[name] for name in stacked} == stacked
+        assert sorted(set(now) - set(stacked)) == [f"low_{frames[1]}.webp"]
+
+        # A frame whose mask is gone leaves both sets.
+        (src_dir / "2026" / "05" / "05" / "06.png").unlink()
+        proc._process_clouds()
+        meta = self._meta()
+        assert meta["frames"] == meta["stack"]["frames"] == frames[:2]
+        assert not any(
+            frames[2] in p.name
+            for folder in (stack_dir, config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID)
+            for p in folder.iterdir()
+        )
+
+    def test_the_older_set_needs_no_height(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), height=None)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 3), height=None)
+
+        proc._process_clouds()
+
+        meta = self._meta()
+        assert meta["frames"] == ["2026050500", "2026050503"]
+        out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
+        assert (out_dir / "low_2026050503.webp").exists()
+        assert meta["stack"]["frames"] == []
+
+    def test_only_earth_has_a_stacked_set(self, tmp_path, monkeypatch):
+        """Another body's date tree leaves Earth's stacked set alone."""
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        monkeypatch.setattr(
+            config, "CLOUD_SOURCES", {"earth": self.EARTH_BODY_ID, "mars": "naif-499"}
+        )
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0))
+        mars = config.CLOUDS_DIR / "mars"
+        mars.mkdir()
+        self._seed_metadata(mars)
+        self._seed_snapshot(mars, (2026, 5, 5, 3))
+
+        proc._process_clouds()
+
+        meta = json.loads(
+            (config.PROCESSED_DIR / "naif-499_clouds" / "metadata.json").read_text()
+        )
+        assert "stack" not in meta
+        assert self._meta()["stack"]["frames"] == ["2026050500"]
+        assert (config.PROCESSED_DIR / STACK / "low_2026050500.webp").exists()
+
+    def test_encodes_a_changed_height_again(self, tmp_path, monkeypatch):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        self._seed_metadata(src_dir)
+        self._seed_snapshot(src_dir, (2026, 5, 5, 0), fill=40)
+        proc._process_clouds()
+        stacked = config.PROCESSED_DIR / STACK / "low_2026050500.webp"
+        older = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID / "low_2026050500.webp"
+        before = stacked.read_bytes(), older.stat().st_mtime_ns
+
+        height = earth_cloud_height.height_path("map", "2026050500")
+        Image.new("L", (128, 64), 30).save(height)
+        # The digest is cached while size and mtime hold.
+        later = height.stat().st_mtime + 10
+        os.utime(height, (later, later))
+        proc._process_clouds()
+
+        assert stacked.read_bytes() != before[0]
+        # The older layout has no height.
+        assert older.stat().st_mtime_ns == before[1]
+
+    @staticmethod
+    def _meta() -> dict:
+        """The bundle's metadata, which describes both sets."""
+        out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
+        return json.loads((out_dir / "metadata.json").read_text())
 
     def test_drops_snapshots_that_repeat_the_frame_before(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)
@@ -675,7 +857,9 @@ class TestProcessClouds:
         out_dir = config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID
         before = {p.name: p.read_bytes() for p in out_dir.glob("low_*.webp")}
 
-        self._seed_snapshot(src_dir, (2026, 5, 5, 0), mode="LA", fill=200)
+        # Another opacity, in a file of another size.
+        mask = src_dir / "2026/05/05/00.png"
+        Image.new("LA", (256, 128), (200, 60)).save(mask)
         proc._process_clouds()
 
         after = {p.name: p.read_bytes() for p in out_dir.glob("low_*.webp")}

@@ -12,6 +12,7 @@ from PIL import Image
 
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.images import (
+    earth_cloud_height,
     earth_cloud_mask,
     earth_clouds,
     earth_polar_clouds,
@@ -36,6 +37,11 @@ from space_map_data.download.providers.images.earth_cloud_mask import (
 SLOT = datetime(2026, 12, 12, 3, tzinfo=UTC)
 SMALL = GRID // 8
 WIDTH, HEIGHT, CAP_SIZE = 2048, 1024, 1024
+
+
+def _touch(path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
 
 
 def _png(value: int, width: int, height: int) -> bytes:
@@ -358,12 +364,13 @@ class TestEarthPolarCloudsDownloader:
 class TestEarthCloudsDownloader:
     """Fetching pictures and choosing slots."""
 
-    def _downloader(self, tmp_path, monkeypatch, respond):
+    def _downloader(self, tmp_path, monkeypatch, respond, kind=None):
         for module in (earth_clouds, earth_polar_clouds):
             monkeypatch.setattr(module, "SOURCES_TEXTURES_DIR", tmp_path)
+        monkeypatch.setattr(earth_cloud_height, "HEIGHT_DIR", tmp_path / "heights")
         monkeypatch.setattr(earth_clouds, "RETRY_PAUSE_SECONDS", 0.0)
         client = httpx.Client(transport=httpx.MockTransport(respond))
-        return earth_clouds.EarthCloudsDownloader(client)
+        return (kind or earth_clouds.EarthCloudsDownloader)(client)
 
     def test_joins_the_pieces_of_a_picture(self, tmp_path, monkeypatch):
         def respond(request: httpx.Request) -> httpx.Response:
@@ -428,10 +435,34 @@ class TestEarthCloudsDownloader:
             built.append(slot)
 
         monkeypatch.setattr(downloader, "_build", build)
+        monkeypatch.setattr(downloader, "_build_height", lambda _: None)
         later = SLOT + timedelta(hours=3)
         with pytest.raises(DownloadError, match="1 of 2 slots failed"):
             downloader.download(slots=[SLOT, later])
         assert built == [later]
+
+    def test_a_stored_mask_gets_only_its_height(self, tmp_path, monkeypatch):
+        downloader = self._downloader(tmp_path, monkeypatch, lambda _: None)
+        built = []
+        monkeypatch.setattr(downloader, "_build", lambda s: built.append(("mask", s)))
+        monkeypatch.setattr(
+            downloader, "_build_height", lambda s: built.append(("height", s))
+        )
+        later = SLOT + timedelta(hours=3)
+        path = downloader._mask_path(SLOT)
+        path.parent.mkdir(parents=True)
+        path.touch()
+
+        downloader.download(slots=[SLOT, later], heights_only=True)
+        assert built == [("height", SLOT), ("height", later)]
+
+        built.clear()
+        _touch(earth_cloud_height.height_path("map", f"{SLOT:%Y%m%d%H}"))
+        downloader.download(slots=[SLOT], heights_only=True)
+        assert built == []
+
+        downloader.download(slots=[SLOT])
+        assert built == [("mask", SLOT), ("height", SLOT)]
 
     def test_only_slots_with_all_their_passes_are_due(self, tmp_path, monkeypatch):
         downloader = self._downloader(tmp_path, monkeypatch, lambda _: None)
@@ -448,21 +479,49 @@ class TestEarthCloudsDownloader:
         path = downloader._mask_path(due[0])
         path.parent.mkdir(parents=True)
         path.touch()
+        assert downloader._due() == due
+        _touch(earth_cloud_height.height_path("map", f"{due[0]:%Y%m%d%H}"))
         assert downloader._due() == due[1:]
+
+    def test_the_backfill_makes_the_missing_heights_of_stored_masks(
+        self, tmp_path, monkeypatch
+    ):
+        downloader = self._downloader(
+            tmp_path,
+            monkeypatch,
+            lambda _: None,
+            earth_clouds.EarthCloudHeightsDownloader,
+        )
+        built = []
+        monkeypatch.setattr(downloader, "_build", lambda s: built.append(("mask", s)))
+        monkeypatch.setattr(
+            downloader, "_build_height", lambda s: built.append(("height", s))
+        )
+        slots = [SLOT + timedelta(hours=3 * i) for i in range(3)]
+        for slot in slots:
+            _touch(downloader._mask_path(slot))
+        # Without its full picture a slot waits; with a height it is done.
+        for slot in slots[1:]:
+            _touch(downloader._infrared_path("full", slot))
+        _touch(earth_cloud_height.height_path("map", f"{slots[1]:%Y%m%d%H}"))
+
+        assert downloader._due() == [slots[2]]
+        downloader.download()
+        assert built == [("height", slots[2])]
 
     def test_nearest_slots_fill_a_blank_sector(self, tmp_path, monkeypatch):
         downloader = self._downloader(tmp_path, monkeypatch, lambda _: None)
         shape = (earth_cloud_mask.HEIGHT, earth_cloud_mask.WIDTH)
         asked = []
 
-        def infrared(slot: datetime) -> Infrared:
+        def derived(slot: datetime, derive) -> Infrared:
             asked.append((slot - SLOT) // timedelta(hours=3))
             if asked[-1] == -1:
                 raise earth_clouds.SlotMissing
             valid = np.full(shape, float(asked[-1] != 0), dtype=np.float32)
             return Infrared(valid * 0.5, valid)
 
-        monkeypatch.setattr(downloader, "_infrared", infrared)
-        filled = downloader._filled_infrared(SLOT)
+        monkeypatch.setattr(downloader, "_derived", derived)
+        filled = downloader._filled(SLOT, lambda image, clear: pytest.fail())
         assert asked == [0, -1, 1]
         assert filled.opacity[shape[0] // 2, 0] == 0.5

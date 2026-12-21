@@ -120,6 +120,48 @@ class TestCloudsBlock:
         assert "attribution" not in block
         assert "description" not in block
 
+    STACK: ClassVar[dict[str, Any]] = {
+        "id": "naif-399_cloudstack",
+        "tiers": ["medium", "low"],
+        "frames": ["2026050100"],
+        "height_km": 20.0,
+        "digests": {"2026050100": {"sha256": "x"}},
+    }
+
+    def _meta(self, **extra) -> dict:
+        return {
+            "id": "naif-399_clouds",
+            "source": "https://example.com",
+            "organisation": "EUMETSAT",
+            "type": "clouds_overlay",
+            "tiers": ["low"],
+            "frames": ["2026050100"],
+            **extra,
+        }
+
+    def test_the_stacked_set_is_its_own_block(self):
+        tiles = {
+            "id": "naif-399_cloudstack",
+            "tile_size": 1024,
+            "max_level": 3,
+            "version": "abc",
+            "source": "https://example.com",
+            "organisation": "EUMETSAT",
+            "since": "2026050100",
+        }
+        older = clouds_block(self._meta())
+        block = clouds_block(self._meta(stack={**self.STACK, "tiles": tiles}))
+
+        # The keys of deployed readers stay as they were.
+        assert {k: v for k, v in block.items() if k != "stack"} == older
+        assert block["stack"] == {
+            "id": "naif-399_cloudstack",
+            "tiers": ["low", "medium"],
+            "frames": ["2026050100"],
+            "height_km": 20.0,
+            "tiles": tiles_block(tiles),
+        }
+
     def test_carries_optional_attribution_and_description(self):
         block = clouds_block(
             {
@@ -218,6 +260,28 @@ class TestLoadCloudsMetadata:
 
     def test_missing_textures_dir_returns_empty(self, tmp_path):
         assert TextureLayers.load(tmp_path).clouds == {}
+
+    def test_the_stacked_set_brings_its_own_pyramid(self, tmp_path):
+        stack = {"id": "naif-399_cloudstack", "frames": []}
+        self._seed(
+            tmp_path,
+            "naif-399_clouds",
+            {"id": "naif-399_clouds", "type": "clouds_overlay", "stack": stack},
+        )
+        # The stacked set's folder holds pictures only.
+        (tmp_path / "textures" / "naif-399_cloudstack").mkdir()
+        for bundle in ("naif-399_clouds", "naif-399_cloudstack"):
+            (tmp_path / "tiles" / bundle).mkdir(parents=True)
+            (tmp_path / "tiles" / bundle / "metadata.json").write_text(
+                json.dumps({"id": bundle})
+            )
+
+        layers = TextureLayers.load(tmp_path)
+
+        meta = layers.clouds["naif-399"]
+        assert meta["tiles"]["id"] == "naif-399_clouds"
+        assert meta["stack"]["tiles"]["id"] == "naif-399_cloudstack"
+        assert layers.textures == {}
 
 
 class TestLoadTextureMetadataFiltersClouds:

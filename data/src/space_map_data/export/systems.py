@@ -187,10 +187,13 @@ def texture_attribution(meta: dict) -> dict:
 
 def _with_tiles(out_dir: Path, bundle_id: str, meta: dict) -> dict:
     """``meta`` with its bundle's tile-pyramid descriptor under ``tiles``, when
-    one is built. Ingest writes the two files separately."""
+    one is built, and the same for its ``stack``. Ingest writes the two files
+    separately."""
     tiles_file = mirror_path(out_dir / "tiles" / bundle_id / "metadata.json")
     if tiles_file.exists():
         meta["tiles"] = orjson.loads(tiles_file.read_bytes())
+    if (stack := meta.get("stack")) is not None:
+        _with_tiles(out_dir, stack["id"], stack)
     return meta
 
 
@@ -374,6 +377,14 @@ def clouds_block(meta: dict) -> dict:
     ``[first, last]`` slot of every run where snapshots exist at all — between
     those runs there is no data, and no frame should be held across the gap.
     A static bundle is one frame with no runs, and carries no ``coverage``.
+
+    These keys describe the older layout of the tiers and tiles, which deployed
+    readers decode. ``stack`` describes the snapshots of ``frames`` that have
+    the height of their cloud tops in the stacked layout, 0 to ``height_km``,
+    below the opacity (see ``cloud_tiles``): its own ``id``, ``tiers``,
+    ``frames`` (a subset of the bundle's) and ``tiles``. A frame outside
+    ``stack.frames`` draws from the older set. The rest, credit and
+    ``coverage`` included, is that of the bundle.
     """
     block: dict = {
         "id": meta["id"],
@@ -396,6 +407,15 @@ def clouds_block(meta: dict) -> dict:
         block["description"] = meta["description"]
     if meta.get("tiles") is not None:
         block["tiles"] = tiles_block(meta["tiles"])
+    if (stack := meta.get("stack")) is not None:
+        block["stack"] = {
+            "id": stack["id"],
+            "tiers": sorted(stack["tiers"]),
+            "frames": list(stack["frames"]),
+            "height_km": stack["height_km"],
+        }
+        if stack.get("tiles") is not None:
+            block["stack"]["tiles"] = tiles_block(stack["tiles"])
     return block
 
 

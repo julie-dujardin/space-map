@@ -87,6 +87,15 @@ Monthly (`type: cylindrical_monthly`):
 
 Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary. No tier is wider than 8192 px. The [tiles](tiles.md) hold the rest of the detail, and their block is in `tiles`.
 
+A tier of the `_clouds` bundle is white, with the opacity in the alpha. Earth's snapshots also come as a second set, the stacked set, in the sibling bundle `naif-399_cloudstack`. The `stack` block of the clouds block describes it: its own `id`, `tiers`, `frames` and `tiles`, and `height_km`. The credit and `coverage` are the bundle's. Its `frames` are the bundle's frames that have a height, so a subset: a height lands hours to months after its mask, and some slots never get one. A frame outside `stack.frames` draws from the older set; it gets its stacked files on the first ingest after its height lands. The stacked folder has no `metadata.json`: the `_clouds` bundle's describes both sets, with the stacked set's under `stack`.
+
+| Set | Files | Read by |
+| --- | --- | --- |
+| Older | `textures/naif-399_clouds/{tier}_{frame}.webp`, `tiles/naif-399_clouds/…` | Readers deployed before the stacked set: the published SDKs, and sessions of the site opened before its deploy. Nothing else reads them; they are written for these readers only. |
+| Stacked | `textures/naif-399_cloudstack/{tier}_{frame}.webp`, `tiles/naif-399_cloudstack/…` | The site's frontend, wherever the clouds block has `stack`. It reads the older set of an export without one. |
+
+A tier of the stacked set has the layout of a stacked cloud tile (see *Clouds* in [tiles.md](tiles.md)): grey, the opacity on top, a gutter of 32 rows, and the height of the cloud tops above sea level below, `km = height_km · value / 255`. Its width is the tier's size and its height is that width plus 32. The 8192 tier is 8192 by 8224.
+
 ```json
 {
   "id": "naif-399_clouds",
@@ -97,6 +106,12 @@ Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every 
   "type": "clouds_overlay",
   "tiers": ["low", "medium"],
   "frames": ["2026050100", "2026050103", "2026050106", "..."],
+  "stack": {
+    "id": "naif-399_cloudstack",
+    "tiers": ["low", "medium"],
+    "frames": ["2026050100", "2026050103", "2026050106", "..."],
+    "height_km": 20.0
+  },
   "processed_at": "2026-05-11T00:00:00+00:00"
 }
 ```

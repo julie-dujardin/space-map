@@ -536,7 +536,7 @@ class Infrared:
     @property
     def blank(self) -> float:
         """The blank share of the map up to 60° of latitude."""
-        return 1 - float(self.valid[HEIGHT // 6 : -HEIGHT // 6].mean())
+        return blank_share(self.valid)
 
     def fill(self, other: Self) -> None:
         """Show ``other`` where this picture is blank."""
@@ -547,6 +547,11 @@ class Infrared:
             self.valid[rows] += share * other.valid[rows]
 
         _by_rows(HEIGHT, work)
+
+
+def blank_share(valid: np.ndarray) -> float:
+    """The blank share of a full-size validity map up to 60° of latitude."""
+    return 1 - float(valid[HEIGHT // 6 : -HEIGHT // 6].mean())
 
 
 def _by_rows(height: int, work: Callable[[slice], None]) -> None:
@@ -572,6 +577,23 @@ def _enlarge(small: np.ndarray, rows: slice) -> np.ndarray:
     return band[:, left % wide] * (1 - share) + band[:, (left + 1) % wide] * share
 
 
+def infrared_reach(image: np.ndarray) -> np.ndarray:
+    """0 to 1 on blocks of ``_INFRARED_BLOCK`` pixels: 0 in the blank areas of
+    a full-size infrared ``image``."""
+    size, feather = _INFRARED_BLOCK, _INFRARED_FEATHER_BLOCKS
+    blocks = image.reshape(HEIGHT // size, size, WIDTH // size, size)
+    areas, _ = ndimage.label(blocks.min(axis=(1, 3)) == INFRARED_BLANK)
+    blank = np.bincount(areas.ravel()) >= _BLANK_BLOCKS
+    blank[0] = False
+    inside = np.pad(~blank[areas], feather, mode="wrap")
+    inside[:feather] = inside[-feather:] = False
+    distance = ndimage.distance_transform_edt(inside)[
+        feather:-feather, feather:-feather
+    ]
+    # The blocks beside a blank area can be blank in part.
+    return _smoothstep(distance, 1, feather)
+
+
 def infrared_opacity(
     image: np.ndarray, clear: Sequence[np.ndarray], land: np.ndarray
 ) -> Infrared:
@@ -585,19 +607,7 @@ def infrared_opacity(
     change = (_LAND_SPREAD * (usual - ground)).clip(_SEA_MARGIN, _LAND_MARGIN_MAX)
     margin = _SEA_MARGIN + land * (change - _SEA_MARGIN)
     floor = (ground + margin).astype(np.float32)
-
-    size, feather = _INFRARED_BLOCK, _INFRARED_FEATHER_BLOCKS
-    blocks = image.reshape(HEIGHT // size, size, WIDTH // size, size)
-    areas, _ = ndimage.label(blocks.min(axis=(1, 3)) == INFRARED_BLANK)
-    blank = np.bincount(areas.ravel()) >= _BLANK_BLOCKS
-    blank[0] = False
-    inside = np.pad(~blank[areas], feather, mode="wrap")
-    inside[:feather] = inside[-feather:] = False
-    distance = ndimage.distance_transform_edt(inside)[
-        feather:-feather, feather:-feather
-    ]
-    # The blocks beside a blank area can be blank in part.
-    reach = _smoothstep(distance, 1, feather)
+    reach = infrared_reach(image)
 
     result = Infrared(*(np.empty((HEIGHT, WIDTH), dtype=np.float32) for _ in range(2)))
 
@@ -674,22 +684,32 @@ def compose_map(
     return result
 
 
-def compose_cap(infrared: Infrared, mosaic: PolarMosaic, north: bool) -> np.ndarray:
-    """The mask on one pole's cap, ``CAP_SIZE`` square: the pole in the middle
-    and the prime meridian to the right."""
-    result = np.empty((CAP_SIZE, CAP_SIZE), dtype=np.uint8)
-    axis = (np.arange(CAP_SIZE) + 0.5) / CAP_SIZE * 2 - 1
+def cap_points(
+    rows: slice, north: bool, size: int | None = None
+) -> tuple[np.ndarray, np.ndarray, tuple[np.ndarray, np.ndarray]]:
+    """Latitude, longitude and fractional place on the global map of ``rows``
+    of a pole's cap, ``size`` square, by default ``CAP_SIZE``: the pole in the
+    middle and the prime meridian to the right."""
+    size = size or CAP_SIZE
+    axis = (np.arange(size) + 0.5) / size * 2 - 1
     sign = 1 if north else -1
+    down, right = np.meshgrid(axis[rows], axis, indexing="ij")
+    reach = np.hypot(down, right) * math.tan(math.pi / 8)
+    lat = sign * (90 - np.degrees(2 * np.arctan(reach)))
+    lon = np.degrees(np.arctan2(-sign * down, right))
+    where = (
+        (90 - lat) / 180 * HEIGHT - 0.5,
+        ((lon + 180) / 360 * WIDTH - 0.5) % WIDTH,
+    )
+    return lat, lon, where
+
+
+def compose_cap(infrared: Infrared, mosaic: PolarMosaic, north: bool) -> np.ndarray:
+    """The mask on one pole's cap (see ``cap_points``)."""
+    result = np.empty((CAP_SIZE, CAP_SIZE), dtype=np.uint8)
 
     def work(rows: slice) -> None:
-        down, right = np.meshgrid(axis[rows], axis, indexing="ij")
-        reach = np.hypot(down, right) * math.tan(math.pi / 8)
-        lat = sign * (90 - np.degrees(2 * np.arctan(reach)))
-        lon = np.degrees(np.arctan2(-sign * down, right))
-        where = (
-            (90 - lat) / 180 * HEIGHT - 0.5,
-            ((lon + 180) / 360 * WIDTH - 0.5) % WIDTH,
-        )
+        lat, lon, where = cap_points(rows, north)
         # Past the last column the nearest one stands in for the first.
         opacity, valid = (
             ndimage.map_coordinates(layer, where, order=1, mode="nearest")

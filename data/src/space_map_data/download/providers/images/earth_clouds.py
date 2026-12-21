@@ -6,6 +6,9 @@ ends at about 78° of latitude. Each slot takes the full-size picture, and a
 small one of the same hour on each of the days before, which give the ground
 without cloud. ``earth_cloud_mask`` turns them into a mask, with the VIIRS
 passes of ``earth_polar_clouds`` over the poles and the land of ``earth_water``.
+``earth_cloud_height`` turns the same pictures and the mask into the height of
+the cloud tops. A new mask gets a new height. ``EarthCloudHeightsDownloader``
+gives the stored masks that lack one their height: the backfill.
 
 Licence: EUMETSAT Core Data, CC BY 4.0, with the credit in ``metadata.json``.
 
@@ -16,12 +19,14 @@ On-disk layout::
     sources/textures/clouds/earth/metadata.json
     sources/textures/clouds-infrared/full/YYYYMMDDHH.png
     sources/textures/clouds-infrared/small/YYYYMMDDHH.png
+    sources/textures/clouds-height/<map|north|south>/YYYYMMDDHH.png
 """
 
 import io
 import logging
 import os
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from functools import cached_property
@@ -37,6 +42,13 @@ from space_map_data.download.downloader import (
     DownloadError,
     require_inputs,
     transient_wait,
+)
+from space_map_data.download.providers.images.earth_cloud_height import (
+    PARTS,
+    Heights,
+    compose_heights,
+    height_path,
+    infrared_height,
 )
 from space_map_data.download.providers.images.earth_cloud_mask import (
     Infrared,
@@ -121,6 +133,10 @@ class EarthCloudsDownloader(Downloader):
     def _infrared_path(self, size: str, slot: datetime) -> Path:
         return self.infrared_dir / size / f"{slot:%Y%m%d%H}.png"
 
+    @staticmethod
+    def _has_height(slot: datetime) -> bool:
+        return height_path("map", f"{slot:%Y%m%d%H}").exists()
+
     @cached_property
     def _land(self) -> np.ndarray:
         """Share of land on the grid of the small pictures."""
@@ -142,7 +158,11 @@ class EarthCloudsDownloader(Downloader):
         return [slot - SLOT * i for i in range(WINDOW // SLOT)]
 
     def _due(self) -> list[datetime]:
-        return [s for s in self._window() if not self._mask_path(s).exists()]
+        return [
+            s
+            for s in self._window()
+            if not self._mask_path(s).exists() or not self._has_height(s)
+        ]
 
     def is_complete(self, limit: int | None) -> bool:
         return not self._due()
@@ -154,15 +174,28 @@ class EarthCloudsDownloader(Downloader):
         epoch: date | None = None,
         force: bool = False,
         slots: list[datetime] | None = None,
+        heights_only: bool = False,
     ) -> None:
-        """Compose ``slots``, by default those of the window that are due."""
+        """Compose ``slots``, by default those of the window that are due.
+
+        A slot's mask is composed again when it is missing, or when ``slots``
+        or ``force`` asks for it, unless ``heights_only``. Its height is made
+        with the mask, and else when it is missing or ``force`` asks for it.
+        """
+        given = slots is not None
         if slots is None:
             slots = self._window() if force else self._due()
         wanted = slots[:limit]
         done, missing, failed = 0, [], []
         for slot in wanted:
+            mask = not heights_only and (
+                force or given or not self._mask_path(slot).exists()
+            )
             try:
-                self._build(slot)
+                if mask:
+                    self._build(slot)
+                if mask or force or not self._has_height(slot):
+                    self._build_height(slot)
             except SlotMissing:
                 missing.append(f"{slot:%Y%m%d%H}")
             # A damaged file of one slot raises many types.
@@ -183,7 +216,12 @@ class EarthCloudsDownloader(Downloader):
                 f"{len(failed)} of {len(wanted)} slots failed: {failed[:5]}"
             )
 
-    def _infrared(self, slot: datetime) -> Infrared:
+    def _derived[T: (Infrared, Heights)](
+        self,
+        slot: datetime,
+        derive: Callable[[np.ndarray, list[np.ndarray]], T],
+    ) -> T:
+        """``derive`` of the slot's full picture and the clear-sky pictures."""
         image = self._picture("full", FULL_SIZE, slot)
         clear = []
         for days in range(1, CLEAR_DAYS + 1):
@@ -197,12 +235,16 @@ class EarthCloudsDownloader(Downloader):
             raise DownloadError(
                 f"{len(clear)} days of clear-sky pictures, {CLEAR_DAYS_NEEDED} needed"
             )
-        return infrared_opacity(image, clear, self._land)
+        return derive(image, clear)
 
-    def _filled_infrared(self, slot: datetime) -> Infrared:
-        """The slot's picture. The sector of a satellite that it lacks comes from
-        the nearest slots that have it."""
-        infrared = self._infrared(slot)
+    def _filled[T: (Infrared, Heights)](
+        self,
+        slot: datetime,
+        derive: Callable[[np.ndarray, list[np.ndarray]], T],
+    ) -> T:
+        """``derive`` of the slot's picture. The sector of a satellite that it
+        lacks comes from the nearest slots that have it."""
+        infrared = self._derived(slot, derive)
         for step in range(1, FILL_SLOTS + 1):
             for other in (slot - SLOT * step, slot + SLOT * step):
                 if infrared.blank < BLANK_ALLOWED:
@@ -214,7 +256,7 @@ class EarthCloudsDownloader(Downloader):
                     f"{other:%Y%m%d%H}",
                 )
                 try:
-                    infrared.fill(self._infrared(other))
+                    infrared.fill(self._derived(other, derive))
                 except SlotMissing:
                     continue
         if infrared.blank >= BLANK_ALLOWED:
@@ -241,7 +283,9 @@ class EarthCloudsDownloader(Downloader):
                 )
             )
         release_free_memory("polar mosaics")
-        infrared = self._filled_infrared(slot)
+        infrared = self._filled(
+            slot, lambda image, clear: infrared_opacity(image, clear, self._land)
+        )
         # The map comes last: it marks the slot as done.
         path = self._mask_path(slot)
         path.unlink(missing_ok=True)
@@ -255,6 +299,19 @@ class EarthCloudsDownloader(Downloader):
             (Image.new("L", mask.shape[::-1], 255), Image.fromarray(mask)),
         )
         self._write(picture, path)
+
+    def _build_height(self, slot: datetime) -> None:
+        with Image.open(self._mask_path(slot)) as mask:
+            opacity = np.asarray(mask.getchannel("A"))
+        parts = compose_heights(self._filled(slot, infrared_height), opacity)
+        del opacity
+        frame = f"{slot:%Y%m%d%H}"
+        # The map comes last: it marks the slot as done.
+        height_path("map", frame).unlink(missing_ok=True)
+        for part in (*PARTS[1:], PARTS[0]):
+            path = height_path(part, frame)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._write(Image.fromarray(parts[part]), path)
 
     @staticmethod
     def _write(picture: Image.Image, path: Path) -> None:
@@ -343,3 +400,41 @@ class EarthCloudsDownloader(Downloader):
             with Image.open(io.BytesIO(response.content)) as piece:
                 return np.asarray(piece.convert("L"))
         raise DownloadError(f"EUMETView did not answer for {slot:%Y%m%d%H}: {reason}")
+
+
+class EarthCloudHeightsDownloader(EarthCloudsDownloader):
+    """Give every stored mask that lacks one its height: the backfill.
+
+    A slot waits until its full infrared picture is on disk, so the backfill
+    fetches no full picture again.
+    """
+
+    name = PROVIDERS.EARTH_CLOUD_HEIGHTS
+    metadata_name = "heights-metadata.json"
+
+    def _window(self) -> list[datetime]:
+        """The stored masks with their full picture, newest first."""
+        slots = (
+            datetime.strptime(
+                "".join(path.relative_to(self.out_dir).with_suffix("").parts),
+                "%Y%m%d%H",
+            ).replace(tzinfo=UTC)
+            for path in self.out_dir.glob("*/*/*/*.png")
+        )
+        return sorted(
+            (s for s in slots if self._infrared_path("full", s).exists()),
+            reverse=True,
+        )
+
+    def download(
+        self,
+        limit: int | None = None,
+        *,
+        epoch: date | None = None,
+        force: bool = False,
+        slots: list[datetime] | None = None,
+        heights_only: bool = True,
+    ) -> None:
+        super().download(
+            limit, epoch=epoch, force=force, slots=slots, heights_only=True
+        )

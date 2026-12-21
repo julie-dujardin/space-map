@@ -305,6 +305,7 @@ interface GlobalObjectData {
     type: string;                     // always "clouds_overlay" today
     attribution?: string;
     description?: string;
+    stack?: object;                   // the same snapshots with the height of the cloud tops, in their own bundle: see textures.md
   };
   provisional_designation?: string;
   iau_named?: boolean;                // moons only: true when the DB names the moon, false when it has only a designation. The page name cannot tell: it can be a Wikidata label

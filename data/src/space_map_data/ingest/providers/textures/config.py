@@ -55,6 +55,10 @@ CLOUDS_STATIC_META: dict[str, tuple[str, str]] = {
 CLOUDS_SUFFIX = "_clouds"
 # Parallel to the Earth surface texture; the renderer layers it on top of naif-399.
 EARTH_CLOUDS_OBJECT_ID = f"{CLOUD_SOURCES['earth']}{CLOUDS_SUFFIX}"
+# Earth's clouds with the height of their tops: the tiers, model pictures and
+# tiles of the stacked layout (see `cloud_tiles`). The `_clouds` bundle keeps
+# the older layout for deployed readers, and its metadata describes both.
+EARTH_CLOUD_STACK_ID = f"{CLOUD_SOURCES['earth']}_cloudstack"
 
 
 def clouds_object_id(body_id: str) -> str:

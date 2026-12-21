@@ -70,6 +70,13 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
         "since": "2026050100",
         "patches": [{ "id": "north", "cap": "north", "max_level": 4, "…": "…" }, "…"],
         "…": "…"
+      },
+      "stack": {
+        "id": "naif-399_cloudstack",
+        "tiers": ["low", "medium"],
+        "frames": ["2026050100", "2026050103", "..."],
+        "height_km": 20.0,
+        "tiles": { "id": "naif-399_cloudstack", "version": "d7434cf634", "…": "…" }
       }
     },
     "specular": {
@@ -145,6 +152,8 @@ The frontend fetches this when entering a system: it preloads low-res textures f
 When a body carries a `displacement` block, the frontend loads the height map as the material's `displacementMap`. `scale_km`/`bias_km` map each texel to a value — `km = bias_km + scale_km · texel` — which the renderer converts to scene units, so relief is physically scaled and tracks the per-frame sphere-LOD tessellation. When `absolute_radius` is true the value is radius-from-centre rather than elevation: the renderer subtracts the body's own sphere radius and skips triaxial flattening, letting the DEM carry the whole shape (used for irregular bodies like Vesta and Ceres). Ships as a sibling bundle (`textures/{host_id}_displacement/`) credited independently from the surface texture.
 
 A body with a `glow` block has an emissive map that the renderer draws on the lit and the unlit side, at full intensity; `night` glows on the unlit side only. Both have the shape of `specular`.
+
+The `clouds` block's `stack.frames` are the frames of `frames` that have the height of their cloud tops; a frame outside them draws from the older set. See [textures.md](textures.md).
 
 A block with `artist_impression: true` restates a map that an artist made ([textures.md](textures.md)).
 

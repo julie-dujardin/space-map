@@ -69,6 +69,7 @@ from space_map_data.download.providers.gvp import GVPDownloader
 from space_map_data.download.providers.iau_nomenclature import IAUNomenclatureDownloader
 from space_map_data.download.providers.images.commons import CommonsDownloader
 from space_map_data.download.providers.images.earth_clouds import (
+    EarthCloudHeightsDownloader,
     EarthCloudsDownloader,
 )
 from space_map_data.download.providers.images.earth_etopo import EarthEtopoDownloader
@@ -249,6 +250,7 @@ PROVIDERS_CLASSES = [
     CommonsDownloader,
     EarthPolarCloudsDownloader,
     EarthCloudsDownloader,
+    EarthCloudHeightsDownloader,
     EarthWaterDownloader,
     EarthSentinel2Downloader,
     EarthSentinel2ObservationsDownloader,
@@ -346,6 +348,7 @@ SOURCES: dict[str, type[Downloader]] = {cls.name: cls for cls in PROVIDERS_CLASS
 EXPLICIT_ONLY: frozenset[str] = frozenset(
     cls.name
     for cls in (
+        EarthCloudHeightsDownloader,
         EarthSentinel2Downloader,
         EarthSentinel2ObservationsDownloader,
         EarthEtopoDownloader,

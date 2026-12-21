@@ -73,11 +73,26 @@ The tiles hold linear light, not a picture for display: see *Tile content*. The 
 
 ## Clouds
 
-Each snapshot of Earth's clouds has its own pyramid, in `tiles/naif-399_clouds/{YYYYMMDDHH}/`, with the name of the frame of the [tiers](textures.md). `max_level` is 3, the full detail of the infrared picture. The polar passes are sharper, so each cap has a level 4 too. It is a patch on the cap with `map_levels` 0, and has the tiles 1 to 6 on both axes, which is the ground past 60° of latitude. See *Patches*.
+Each snapshot of Earth's clouds has its own pyramid in each of the two sets of the [tiers](textures.md), with the name of the frame: `tiles/naif-399_clouds/{YYYYMMDDHH}/` in the older set, `tiles/naif-399_cloudstack/{YYYYMMDDHH}/` in the stacked set. `max_level` is 3, the full detail of the infrared picture. The polar passes are sharper, so each cap has a level 4 too. It is a patch on the cap with `map_levels` 0, and has the tiles 1 to 6 on both axes, which is the ground past 60° of latitude. See *Patches*.
 
-A tile is grey, lossy WebP. Its value is the opacity of the cloud, from 0 to 255. The tiers have the opacity in their alpha instead.
+A tile of the older set is grey, lossy WebP, `tile_size` square. Its value is the opacity of the cloud, from 0 to 255. Its tiers have the opacity in their alpha instead. Readers deployed before the stacked set read it, and it is written for them only.
 
-The `tiles` block is in the `clouds` block of the body. Its `since` is the first snapshot with a pyramid: each snapshot from there on has one, and a renderer draws an older snapshot from the tiers alone. All snapshots and both patches have the same `version`. It changes with the recipe of the mask or of the tiles.
+A tile of the stacked set is grey, lossy WebP, `tile_size` wide and `2 · tile_size + 32` high. With `H = tile_size`, its rows are:
+
+| Rows | Content |
+| --- | --- |
+| `0` to `H − 1` | The opacity of the cloud, 0 to 255. |
+| `H` to `H + 15` | The last row of the opacity, again. |
+| `H + 16` to `H + 31` | The first row of the height, again. |
+| `H + 32` to `2H + 31` | The height of the cloud tops above sea level, over the same ground as the opacity: `km = height_km · value / 255`. |
+
+The 32 rows between the halves are the gutter. The encoder smooths about 3 rows on each side of the edges of its 16-pixel blocks. The gutter puts the step between the halves 16 rows away from each half, so each half keeps its own values. To sample a point at `v` (0 to 1, from the top of the tile), a renderer takes the texel row `y = v · H` for the opacity and `y = H + 32 + v · H` for the height, and clamps `y` to half a texel inside that half: `[0.5, H − 0.5]` or `[H + 32.5, 2H + 31.5]`. The texture coordinate is `y / (2H + 32)`. Mipmap levels 1 to 4 keep the halves apart. A coarser level mixes them.
+
+The height comes from the infrared picture: how much colder the cloud is than the clear sky at that place and hour. It is right to about a kilometre for thick cloud, and too low for thin high cloud. Where the infrared picture does not reach, past about 76° of latitude, it is one value per pole: the usual height of the cloud at 62 to 70° of that hemisphere. The height has half the detail of the opacity. A texel's height is the mean height of its cloud, weighted by the opacity. Where there is no cloud, the height is that of the nearest cloud, so a filter at the edge of a cloud mixes only cloud heights.
+
+The tiers of the stacked set have the same layout.
+
+The older set's `tiles` block is in the `clouds` block of the body, the stacked set's in its `stack` block, whose `height_km` is the height of the value 255. A block's `since` is the first snapshot with a pyramid: each snapshot from there on has one, and a renderer draws an older snapshot from the tiers alone. All snapshots and both patches of a set have the same `version`. It changes with the recipe of the mask or of the tiles, and in the stacked set of the height.
 
 ## Patches
 

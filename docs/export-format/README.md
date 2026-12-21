@@ -51,8 +51,9 @@ v1/
   textures/{id}/{tier}.webp                       tier = low | medium | high (single-frame)
   textures/{id}/{tier}_{NN}.webp                  monthly frames (type = cylindrical_monthly), NN = 01..frames
   textures/{id}/metadata.json                     texture source + exports
-  textures/{id}_clouds/{tier}_{YYYYMMDDHH}.webp   cloud-overlay snapshots (type = clouds_overlay)
-  textures/{id}_clouds/metadata.json              cloud-overlay source + tier/frame inventory
+  textures/{id}_clouds/{tier}_{YYYYMMDDHH}.webp   cloud-overlay snapshots (type = clouds_overlay), older layout
+  textures/{id}_clouds/metadata.json              cloud-overlay source + tier/frame inventory of both sets
+  textures/{id}_cloudstack/{tier}_{YYYYMMDDHH}.webp   the same snapshots, opacity over cloud-top height
   textures/{id}_specular/{tier}.webp              specular/roughness map (type = cylindrical_specular)
   textures/{id}_specular/metadata.json            specular source + exports
   textures/stars/{tier}_{face}.webp               cubemap-skybox faces (type = cubemap_skybox), face ∈ px|nx|py|ny|pz|nz
