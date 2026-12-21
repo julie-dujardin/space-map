@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bestTier, fromRecord, loadBodySources, lowerTier, tierForWidth } from './sources';
+import { dateToJD } from '#lib/time/jd.ts';
+import {
+	bestTier,
+	bundleUrl,
+	fromRecord,
+	loadBodySources,
+	lowerTier,
+	stackedAt,
+	tierForWidth
+} from './sources';
 
 describe('choosing a resolution tier', () => {
 	it('takes the smallest tier that covers the width on screen', () => {
@@ -73,5 +82,59 @@ describe('a body of a system file', () => {
 
 		expect(sources.clouds?.id).toBe('naif-399_clouds');
 		expect(sources.clouds?.tiles).toBeUndefined();
+	});
+
+	it('draws each snapshot of its clouds from the set that has it', async () => {
+		const picture = { source: 'https://example.org', organisation: 'NASA', type: 'cylindrical' };
+		const stack = {
+			id: 'naif-399_cloudstack',
+			tiers: ['low', 'medium'],
+			frames: ['2026121918'],
+			height_km: 20,
+			tiles: { max_level: 3 }
+		};
+		const clouds = {
+			...picture,
+			id: 'naif-399_clouds',
+			tiers: ['low', 'medium', 'high'],
+			frames: ['2026121915', '2026121918'],
+			coverage: [['2026121915', '2026121918']],
+			stack
+		};
+		const system = { 'naif-399': { texture: picture, tiers: ['low'], clouds } };
+		vi.stubGlobal('fetch', async () => Response.json(system));
+
+		const sources = await loadBodySources('naif-399');
+		const bundle = sources.clouds!;
+		const at15 = dateToJD(new Date('2026-12-19T16:00:00Z'));
+		const at18 = dateToJD(new Date('2026-12-19T19:00:00Z'));
+
+		expect(bundle).toMatchObject({ id: 'naif-399_clouds', organisation: 'NASA' });
+		expect(bundleUrl(bundle, 'high', at15)).toContain(
+			'/v1/textures/naif-399_clouds/high_2026121915.webp'
+		);
+		expect(stackedAt(bundle, at15)).toBe(false);
+		// The stacked set has no high tier: its best below.
+		expect(bundleUrl(bundle, 'high', at18)).toContain(
+			'/v1/textures/naif-399_cloudstack/medium_2026121918.webp'
+		);
+		expect(stackedAt(bundle, at18)).toBe(true);
+	});
+
+	it('draws every snapshot from the older set while the stack has none', () => {
+		const bundle = {
+			source: 'https://example.org',
+			organisation: 'EUMETSAT',
+			type: 'clouds_overlay',
+			id: 'naif-399_clouds',
+			tiers: ['low'],
+			frames: ['2026121918'],
+			stack: { id: 'naif-399_cloudstack', tiers: [], frames: [], height_km: 20 }
+		};
+		const at18 = dateToJD(new Date('2026-12-19T19:00:00Z'));
+		expect(bundleUrl(bundle, 'low', at18)).toContain(
+			'/v1/textures/naif-399_clouds/low_2026121918.webp'
+		);
+		expect(stackedAt(bundle, at18)).toBe(false);
 	});
 });

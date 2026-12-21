@@ -104,7 +104,7 @@ describe('the shared picture store', () => {
 			return fakeBitmap(1024, { count: 0 });
 		});
 		const shown = await acquireBitmap('/sky.webp', null);
-		const raw = await acquireBitmap('/sky.webp', null, false, undefined, true);
+		const raw = await acquireBitmap('/sky.webp', null, { raw: true });
 		expect(raw?.key).not.toBe(shown?.key);
 		expect(options).toEqual([{}, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }]);
 	});
@@ -122,8 +122,8 @@ describe('the shared picture store', () => {
 		vi.stubGlobal('createImageBitmap', async () => fakeBitmap(1024, closed));
 		const first = new AbortController();
 		const second = new AbortController();
-		const a = acquireBitmap('/sky.webp', null, false, first.signal);
-		const b = acquireBitmap('/sky.webp', null, false, second.signal);
+		const a = acquireBitmap('/sky.webp', null, { signal: first.signal });
+		const b = acquireBitmap('/sky.webp', null, { signal: second.signal });
 		first.abort();
 		await expect(a).rejects.toThrow();
 		// The other caller still waits for the one fetch.
@@ -136,7 +136,9 @@ describe('the shared picture store', () => {
 		land();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(closed.count).toBe(1);
-		await expect(acquireBitmap('/sky.webp', null, false, AbortSignal.abort())).rejects.toThrow();
+		await expect(
+			acquireBitmap('/sky.webp', null, { signal: AbortSignal.abort() })
+		).rejects.toThrow();
 		expect(signals).toHaveLength(1);
 	});
 });

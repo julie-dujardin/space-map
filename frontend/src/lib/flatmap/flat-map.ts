@@ -50,6 +50,7 @@ import {
 	bundleUrl,
 	loadBodySources,
 	lowerTier,
+	stackedAt,
 	tierForWidth,
 	TIER_WIDTH,
 	type BodySources,
@@ -460,7 +461,8 @@ export class FlatMap {
 				blend: spec.blend,
 				credit: creditOf(bundle),
 				tiers: bundle.tiers,
-				url: (jd, tier) => bundleUrl(bundle, tier, jd)
+				url: (jd, tier) => bundleUrl(bundle, tier, jd),
+				cover: (jd) => stackedAt(bundle, jd)
 			};
 			layers.push(layer);
 			if (!bundle.tiles) continue;
@@ -836,12 +838,12 @@ export class FlatMap {
 	}
 
 	/** The pictures the view needs, each with the tier it is taken from. */
-	private picturesInUse(): { url: string; tier: string }[] {
+	private picturesInUse(): { url: string; tier: string; cover: boolean }[] {
 		return this.layerList
 			.filter((l): l is RasterLayer => isRaster(l) && l.visible)
 			.map((layer) => {
 				const tier = this.tier(layer);
-				return { url: layer.url(this.jd, tier), tier };
+				return { url: layer.url(this.jd, tier), tier, cover: !!layer.cover?.(this.jd) };
 			});
 	}
 
@@ -860,14 +862,15 @@ export class FlatMap {
 			);
 		const fetches = wanted
 			.filter(
-				({ url, tier }) => this.bitmaps.get(url)?.key !== textureKey(url, this.decodeWidth(tier))
+				({ url, tier, cover }) =>
+					this.bitmaps.get(url)?.key !== textureKey(url, this.decodeWidth(tier), cover)
 			)
 			.filter(({ url }) => !this.pending.has(url) && !this.missing.has(url))
-			.map(async ({ url, tier }) => {
+			.map(async ({ url, tier, cover }) => {
 				this.pending.add(url);
 				const generation = this.generation;
 				try {
-					const held = await acquireBitmap(url, this.decodeWidth(tier));
+					const held = await acquireBitmap(url, this.decodeWidth(tier), { cover });
 					if (!held) return;
 					if (this.disposed || generation !== this.generation) {
 						releaseBitmap(held.key);

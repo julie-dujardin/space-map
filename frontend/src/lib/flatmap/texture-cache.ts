@@ -13,6 +13,8 @@
 
 import { imageToRaster, type RasterImage } from './raster';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
+import { coverPixels, decodeHalf } from '#lib/scene/objects/surface/cloud-stack.ts';
+import { MAX_WINDOW_PIXELS } from './tile-plan';
 
 /** The memory a picture uses, in bytes. */
 function bitmapBytes(width: number, height: number): number {
@@ -162,9 +164,24 @@ function waitUnless(key: string, decode: Decode, signal: AbortSignal): Promise<I
 }
 
 /** The key a picture is filed under. The width is part of it. A map that
- *  resamples asks for a smaller picture than one that draws it directly. */
-export function textureKey(url: string, decodeWidth: number | null): string {
-	return decodeWidth ? `${url}@${decodeWidth}` : url;
+ *  resamples asks for a smaller picture than one that draws it directly. A
+ *  cover decode is another picture of the same file. */
+export function textureKey(url: string, decodeWidth: number | null, cover = false): string {
+	return `${decodeWidth ? `${url}@${decodeWidth}` : url}${cover ? '#cover' : ''}`;
+}
+
+/** How a picture is decoded. Each option makes another picture of the file. */
+export interface DecodeOptions {
+	/** Drop the alpha of a WebP, for a tile whose alpha holds a mask. */
+	opaque?: boolean;
+	/** Ends the wait of this caller, with a rejection. */
+	signal?: AbortSignal;
+	/** Keep the bytes of the file: no colour conversion, no premultiply. For a
+	 *  picture whose channels hold data. */
+	raw?: boolean;
+	/** A cloud tier with heights, read as one of the older layout: white, with
+	 *  the opacity in the alpha. */
+	cover?: boolean;
 }
 
 /**
@@ -172,10 +189,6 @@ export function textureKey(url: string, decodeWidth: number | null): string {
  *
  * `decodeWidth` makes the picture smaller as it is decoded. Use it for a map
  * that cannot sample more than that width. Null keeps the picture whole.
- * `opaque` drops the alpha of a WebP, for a tile whose alpha holds a mask.
- * `signal` ends the wait of this caller, with a rejection.
- * `raw` keeps the bytes of the file: no colour conversion, no premultiply.
- * It is for a picture whose channels hold data.
  *
  * The caller holds one claim. It must call {@link releaseBitmap} with the same
  * key when it stops drawing the picture.
@@ -183,20 +196,17 @@ export function textureKey(url: string, decodeWidth: number | null): string {
 export async function acquireBitmap(
 	url: string,
 	decodeWidth: number | null,
-	opaque = false,
-	signal?: AbortSignal,
-	raw = false
+	{ opaque = false, signal, raw = false, cover = false }: DecodeOptions = {}
 ): Promise<{ key: string; bitmap: ImageBitmap } | null> {
 	signal?.throwIfAborted();
-	// An opaque or raw decode is another picture of the same file.
-	const key = `${textureKey(url, decodeWidth)}${opaque ? '#opaque' : ''}${raw ? '#raw' : ''}`;
+	const key = `${textureKey(url, decodeWidth, cover)}${opaque ? '#opaque' : ''}${raw ? '#raw' : ''}`;
 	const held = bitmaps.claim(key);
 	if (held) return { key, bitmap: held };
 	let decode = pending.get(key);
 	if (!decode) {
 		const stop = new AbortController();
 		const started = {
-			work: decodePicture(url, decodeWidth, opaque, raw, stop.signal),
+			work: decodePicture(url, decodeWidth, opaque, raw, cover, stop.signal),
 			waiting: 0,
 			stop
 		};
@@ -226,10 +236,12 @@ async function decodePicture(
 	decodeWidth: number | null,
 	opaque: boolean,
 	raw: boolean,
+	cover: boolean,
 	signal: AbortSignal
 ): Promise<ImageBitmap | null> {
 	const response = await fetch(url, { signal });
 	if (!response.ok) throw new Error(`HTTP ${response.status}`);
+	if (cover) return decodeCover(await response.blob(), decodeWidth);
 	const blob = opaque ? await opaqueWebpBlob(response) : await response.blob();
 	const kept: ImageBitmapOptions = raw
 		? { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }
@@ -244,6 +256,40 @@ async function decodePicture(
 	} catch {
 		return createImageBitmap(blob, kept);
 	}
+}
+
+/**
+ * The opacity half of a stacked cloud tier, north row first, as white with
+ * the opacity in the alpha. The decoder crops and resizes it. The grey goes to
+ * the alpha in strips, through a canvas of at most {@link MAX_WINDOW_PIXELS}.
+ */
+async function decodeCover(blob: Blob, width: number | null): Promise<ImageBitmap> {
+	const grey = await decodeHalf(blob, false, { width });
+	const { width: w, height: h } = grey;
+	let image: ImageData;
+	try {
+		image = new ImageData(w, h);
+		const rows = Math.max(1, Math.floor(MAX_WINDOW_PIXELS / w));
+		const canvas = document.createElement('canvas');
+		canvas.width = w;
+		canvas.height = Math.min(rows, h);
+		const ctx = canvas.getContext('2d', { willReadFrequently: true });
+		if (!ctx) throw new Error('no 2D context');
+		ctx.globalCompositeOperation = 'copy';
+		for (let y = 0; y < h; y += rows) {
+			const strip = Math.min(rows, h - y);
+			ctx.drawImage(grey, 0, y, w, strip, 0, 0, w, strip);
+			const pixels = ctx.getImageData(0, 0, w, strip).data;
+			coverPixels(pixels);
+			image.data.set(pixels, y * w * 4);
+			// Let the frames between the strips draw.
+			await new Promise((resolve) => setTimeout(resolve));
+		}
+		canvas.width = canvas.height = 0;
+	} finally {
+		grey.close();
+	}
+	return createImageBitmap(image, { premultiplyAlpha: 'none' });
 }
 
 /** `keep` false is for a picture that the caller has copied and will not

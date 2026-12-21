@@ -3,7 +3,8 @@ import { FIRST_TILE_LEVEL, neededLevel } from '#lib/scene/lod/tile-window.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import type { GroundInView } from '#lib/scene/lod/ground-in-view.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
-import type { CloudNode } from './clouds';
+import type { CloudNode, CloudTilesBlock } from './clouds';
+import { CLOUD_TIER_GLSL, decodeStack } from './cloud-stack';
 import {
 	type LoadedTile,
 	type TileKind,
@@ -19,7 +20,9 @@ import { hookChain, layerGlsl, tilesDrawable } from './tile-overlay';
 
 /**
  * Cloud tiles over the low tier of a cloud layer. A tile is grey: its value is
- * the opacity of the cloud, which is white. Each snapshot is a pyramid of its own.
+ * the opacity of the cloud, which is white. Each snapshot is a pyramid of its
+ * own. A tile of the stacked set has the height of the cloud tops under the
+ * opacity (`cloud-stack.ts`); only the opacity is read.
  */
 
 /** A snapshot that shows for less time than this is part of a time-lapse,
@@ -27,8 +30,10 @@ import { hookChain, layerGlsl, tilesDrawable } from './tile-overlay';
 const TIME_LAPSE_MS = 5000;
 
 /** `cloudTexel`, for the clouds and for the ground in their shadow: the tiles
- *  at anchor + off over the texel of the tier there. */
+ *  at anchor + off over the texel of the tier there, as colour and opacity.
+ *  `cloudTier` turns a raw texel of the tier into the same. */
 export const CLOUD_PARS = /* glsl */ `
+${CLOUD_TIER_GLSL}
 ${layerGlsl('CloudTile', 'cloudTileLayer')}
 vec4 cloudTexel( vec3 off, vec4 tier ) {
 	float covered;
@@ -40,7 +45,7 @@ vec4 cloudTexel( vec3 off, vec4 tier ) {
 
 const CLOUD_FRAGMENT = /* glsl */ `
 #ifdef USE_MAP
-	diffuseColor *= cloudTexel( vCloudTileOff, texture2D( map, vMapUv ) );
+	diffuseColor *= cloudTexel( vCloudTileOff, cloudTier( texture2D( map, vMapUv ) ) );
 #endif
 `;
 
@@ -64,18 +69,47 @@ async function loadCloudTile(url: string, signal: AbortSignal): Promise<LoadedTi
 	};
 }
 
-export const CLOUD_TILES: TileKind = {
-	format: RedFormat,
-	type: UnsignedByteType,
-	colorSpace: NoColorSpace,
-	load: loadCloudTile
-};
+/** A stacked tile's opacity. */
+async function loadStackTile(url: string, signal: AbortSignal): Promise<LoadedTile> {
+	const response = await fetch(url, { signal });
+	if (!response.ok) throw new Error(`tile ${response.status}`);
+	const halves = await decodeStack(await response.blob(), false);
+	const plane = (bitmap: ImageBitmap) => {
+		const texture = new Texture(bitmap);
+		texture.format = RedFormat;
+		texture.flipY = false;
+		texture.generateMipmaps = false;
+		return texture;
+	};
+	const texture = plane(halves.opacity);
+	return {
+		texture,
+		release() {
+			texture.dispose();
+			halves.opacity.close();
+		}
+	};
+}
 
-/** Whether the tiles of snapshot `frame` carry the detail, so the low tier is
- *  enough under them. `frame` is the one due now; call once a frame. */
+const GREY = { format: RedFormat, type: UnsignedByteType, colorSpace: NoColorSpace } as const;
+
+export const CLOUD_TILES: TileKind = { ...GREY, load: loadCloudTile };
+
+/** Tiles of the stacked set: the opacity alone. */
+const STACK_TILES: TileKind = { ...GREY, load: loadStackTile };
+
+/** The kind of the tiles of `node`. */
+export function cloudTileKind(node: CloudNode): TileKind {
+	return node.heightKm ? STACK_TILES : CLOUD_TILES;
+}
+
+/** Whether `tiles`, the pyramids of the set of snapshot `frame`, carry its
+ *  detail, so the low tier is enough under them. `frame` is the one due now;
+ *  call once a frame. */
 export function cloudTilesServe(
 	node: CloudNode,
 	frame: string | undefined,
+	tiles: CloudTilesBlock | undefined,
 	now: number,
 	invalidate: () => void
 ): boolean {
@@ -92,16 +126,31 @@ export function cloudTilesServe(
 	return (
 		!!frame &&
 		!node.timeLapse &&
-		!!node.tiles &&
-		frame >= node.tiles.since &&
-		tilesDrawable(node.tiles) &&
+		!!tiles &&
+		frame >= tiles.since &&
+		tilesDrawable(tiles) &&
 		!node.tileChain?.dead
 	);
 }
 
-function hookClouds(node: CloudNode): void {
-	const chain = createChain(CLOUD_TILES);
-	hookChain(node.material, 'cloudTiles', 'CloudTile', chain, {}, (shader) =>
+/** 1 where the shell draws the bundle's grey tier. 0 for an RGBA picture: a
+ *  tier of the older layout, or a host's own picture. */
+export function cloudTierGrey(node: CloudNode | null | undefined): number {
+	return node?.material.map?.format === RedFormat ? 1 : 0;
+}
+
+/** Hook the tiles into the shell. Its tier read goes through the hook too, so
+ *  a grey tier hooks it at once. */
+export function hookClouds(node: CloudNode): void {
+	if (node.tileChain) return;
+	const chain = createChain(cloudTileKind(node));
+	// Read at each draw: a host's picture can replace the tier at any time.
+	const grey = {
+		get value() {
+			return cloudTierGrey(node);
+		}
+	};
+	hookChain(node.material, 'cloudTiles', 'CloudTile', chain, { uCloudTierGrey: grey }, (shader) =>
 		shader
 			.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${CLOUD_PARS}`)
 			.replace('#include <map_fragment>', CLOUD_FRAGMENT)
@@ -136,9 +185,11 @@ export function updateCloudTiles(
 		if (node.tileChain) restChain(node.tileChain, performance.now());
 		return;
 	}
-	if (!node.tileChain) hookClouds(node);
+	hookClouds(node);
 	const chain = node.tileChain;
 	if (!chain) return;
+	// Another kind starts the store over.
+	chain.kind = cloudTileKind(node);
 	updateChain(
 		chain,
 		tiles,

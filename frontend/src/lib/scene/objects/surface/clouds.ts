@@ -1,16 +1,27 @@
 /**
  * Cloud-overlay layer parented to a body's mesh: a slightly larger sphere with
- * a transparent MeshStandardMaterial whose `map` carries cloud RGBA (alpha =
- * mask). Lit by the same scene lights, so terminator/dayside shading is free.
+ * a transparent MeshStandardMaterial. Its `map` is the tier: grey with the
+ * opacity in red, of the bundle's stacked set (`cloud-stack.ts`), or white with
+ * the opacity in the alpha, of a bundle without one. Lit by the same scene
+ * lights, so terminator/dayside shading is free.
  */
-import { Mesh, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, Texture } from 'three';
+import {
+	Mesh,
+	MeshStandardMaterial,
+	NoColorSpace,
+	RedFormat,
+	SphereGeometry,
+	SRGBColorSpace,
+	Texture
+} from 'three';
 
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { jdToDate } from '#lib/time/jd.ts';
 import type { TextureBundleMeta, TilesBlock } from '#lib/scene/types.ts';
 import { filterAnisotropic } from './anisotropy';
 import type { AtmosphereParams } from './atmosphere';
-import { disposeCloudTiles } from './cloud-tiles';
+import { decodeStack } from './cloud-stack';
+import { disposeCloudTiles, hookClouds } from './cloud-tiles';
 import type { TileChain } from './tile-chain';
 
 /**
@@ -22,24 +33,72 @@ export type CloudCoverage = [string, string][];
 /** The tile pyramids of the snapshots, one each, from the snapshot `since` on. */
 export type CloudTilesBlock = TilesBlock & { since: string };
 
-/** Per-body cloud-overlay metadata — matches `clouds_block` in export/systems.py. */
+/** The bundle's snapshots that have the height of their cloud tops, in the
+ *  stacked layout: that height, 0 to `height_km`, below the opacity of each
+ *  tier and tile. */
+export interface CloudStackMeta {
+	id: string;
+	tiers: string[];
+	frames: string[];
+	height_km: number;
+	tiles?: CloudTilesBlock;
+}
+
+/** Per-body cloud-overlay metadata — matches `clouds_block` in export/systems.py.
+ *  Its own `id`, `tiers`, `frames` and `tiles` are the older layout, which
+ *  deployed readers decode. Its `frames` are every snapshot, of either set. */
 export interface CloudMeta extends TextureBundleMeta {
 	/** Sortable `YYYYMMDDHH` ids, ascending — only snapshots that differ from the one
 	 *  before, so each is the start of the span it covers. Empty means none are available. */
 	frames: string[];
 	coverage?: CloudCoverage;
 	tiles?: CloudTilesBlock;
+	stack?: CloudStackMeta;
+}
+
+/** The set of a bundle that draws one snapshot. */
+export interface CloudLayer {
+	id: string;
+	tiers: string[];
+	tiles?: CloudTilesBlock;
+	/** Height of the value 255 in the stacked pictures. Unset: the older layout. */
+	heightKm?: number;
+}
+
+/** The set of `meta` that draws snapshot `frame`: the stacked set where it has
+ *  the snapshot, else the older set, as deployed readers draw it. */
+export function cloudLayer(
+	meta: Pick<CloudMeta, 'id' | 'tiers' | 'tiles' | 'stack'>,
+	frame: string
+): CloudLayer {
+	const { stack } = meta;
+	if (!stack?.frames.includes(frame)) return { id: meta.id, tiers: meta.tiers, tiles: meta.tiles };
+	return {
+		id: stack.id,
+		tiers: stack.tiers,
+		tiles: stack.tiles,
+		heightKm: stack.height_km
+	};
 }
 
 export interface CloudNode {
 	mesh: Mesh;
 	material: MeshStandardMaterial;
-	/** Export bundle id (e.g. `naif-399_clouds`) — base path for tier URLs.
-	 *  Empty on a layer built for a host's own picture, which has no tiers. */
+	/** The bundle whose sets the node draws. Unset on a layer built for a
+	 *  host's own picture. */
+	meta?: CloudMeta;
+	/** Export bundle id of the set drawn (e.g. `naif-399_cloudstack`) — base
+	 *  path for tier URLs. Empty on a layer built for a host's own picture,
+	 *  which has no tiers. `availableTiers`, `heightKm` and `tiles` are of the
+	 *  same set: that of `textureFrame`. */
 	id: string;
 	availableTiers: string[];
+	/** The snapshots to choose among, of either set. */
 	availableFrames: string[];
 	availableCoverage?: CloudCoverage;
+	/** Height of the value 255 in the height planes. Unset: the older layout,
+	 *  with no heights. */
+	heightKm?: number;
 	textureTier?: string;
 	textureFrame?: string;
 	textureLoading?: boolean;
@@ -74,29 +133,58 @@ function cloudTextureUrl(id: string, tier: string, frame: string): string {
 	return versionedUrl(`/v1/textures/${id}/${tier}_${frame}.webp`, 'textures');
 }
 
+/** A tier's opacity. */
+interface CloudTier {
+	map: Texture;
+}
+
+function tierTexture(bitmap: ImageBitmap, grey: boolean): Texture {
+	const texture = new Texture(bitmap);
+	texture.flipY = false;
+	if (grey) {
+		texture.format = RedFormat;
+		texture.colorSpace = NoColorSpace;
+	} else {
+		texture.colorSpace = SRGBColorSpace;
+	}
+	filterAnisotropic(texture);
+	texture.needsUpdate = true;
+	return texture;
+}
+
+/** A texture and the bitmap it holds, freed together. */
+function disposeTier(texture: Texture | null | undefined): void {
+	texture?.dispose();
+	(texture?.image as { close?: () => void } | undefined)?.close?.();
+}
+
 /**
- * Decode off-thread via `createImageBitmap`; `TextureLoader`'s `<img>` decode
- * visibly froze the renderer at high time-warp. Pre-flipping the bitmap lets
- * `texture.flipY = false` skip the UNPACK_FLIP_Y copy at upload. The colour
- * must come without the alpha in it: the blend multiplies by the alpha.
+ * Fetch and decode a tier with `createImageBitmap`, which decodes off the main
+ * thread. The bitmap comes south row first, so the upload needs no flip. The
+ * colour comes without the alpha in it: the blend multiplies by the alpha.
+ * `stacked`: a tier of the stacked set.
  */
-async function fetchCloudTexture(id: string, tier: string, frame: string): Promise<Texture | null> {
+async function fetchCloudTier(
+	id: string,
+	tier: string,
+	frame: string,
+	stacked: boolean
+): Promise<CloudTier | null> {
 	try {
 		const response = await fetch(cloudTextureUrl(id, tier, frame));
 		if (!response.ok) {
 			throw new Error(`HTTP ${response.status}`);
 		}
 		const blob = await response.blob();
+		if (stacked) {
+			const halves = await decodeStack(blob, false);
+			return { map: tierTexture(halves.opacity, true) };
+		}
 		const bitmap = await createImageBitmap(blob, {
 			imageOrientation: 'flipY',
 			premultiplyAlpha: 'none'
 		});
-		const texture = new Texture(bitmap);
-		texture.flipY = false;
-		texture.colorSpace = SRGBColorSpace;
-		filterAnisotropic(texture);
-		texture.needsUpdate = true;
-		return texture;
+		return { map: tierTexture(bitmap, false) };
 	} catch (err) {
 		console.warn(`Failed to load ${tier} cloud texture for ${id} @ ${frame}:`, err);
 		return null;
@@ -175,11 +263,21 @@ export function cloudFrameForJd(
 	return target < firstMs ? matching[0] : matching[matching.length - 1];
 }
 
+/** Draw the set `layer` from now on. The caller hangs the set's tier. */
+function wearLayer(node: CloudNode, layer: CloudLayer): void {
+	node.id = layer.id;
+	node.availableTiers = layer.tiers;
+	node.heightKm = layer.heightKm;
+	node.tiles = layer.tiles;
+	// The grey tier is read through the tiles' hook.
+	if (layer.heightKm) hookClouds(node);
+}
+
 /**
- * Build the cloud sphere as a child of `parentMesh`, load its `low`-tier
- * snapshot for `frame`. Inherits the parent's scale/quaternion so it tracks
- * the planet for free. `radiusRatio` places it over the surface. Returns null
- * on load failure.
+ * Build the cloud sphere of `meta` as a child of `parentMesh`, load the
+ * `low`-tier snapshot `frame` of its set. Inherits the parent's
+ * scale/quaternion so it tracks the planet for free. `radiusRatio` places it
+ * over the surface. Returns null on load failure.
  */
 export async function loadCloudNode(
 	parentMesh: Mesh,
@@ -188,14 +286,14 @@ export async function loadCloudNode(
 	frame: string,
 	radiusRatio = CLOUD_RADIUS_OFFSET
 ): Promise<CloudNode | null> {
-	const texture = await fetchCloudTexture(meta.id, 'low', frame);
-	if (!texture) return null;
-	const node = mountCloudSphere(parentMesh, parentRadiusScene, texture, radiusRatio);
-	node.id = meta.id;
-	node.availableTiers = meta.tiers;
+	const layer = cloudLayer(meta, frame);
+	const tier = await fetchCloudTier(layer.id, 'low', frame, !!layer.heightKm);
+	if (!tier) return null;
+	const node = mountCloudSphere(parentMesh, parentRadiusScene, tier.map, radiusRatio);
+	node.meta = meta;
 	node.availableFrames = meta.frames;
 	node.availableCoverage = meta.coverage;
-	node.tiles = meta.tiles;
+	wearLayer(node, layer);
 	node.textureTier = 'low';
 	node.textureFrame = frame;
 	return node;
@@ -230,28 +328,31 @@ export function mountCloudSphere(
 }
 
 /**
- * Swap the cloud texture to `(tier, frame)`. No-op when already at that pair,
- * when a load is in flight, or when the tier/frame isn't available.
+ * Swap the cloud texture to `(tier, frame)`, of the set that draws `frame`
+ * (`cloudLayer`). No-op when already at that pair, when a load is in flight,
+ * or when the tier/frame isn't available.
  */
 export async function loadCloudTexture(
 	node: CloudNode,
 	tier: string,
 	frame: string
 ): Promise<void> {
-	if (node.textureLoading) return;
-	if (node.textureTier === tier && node.textureFrame === frame) return;
-	if (!node.availableTiers.includes(tier)) return;
+	if (node.textureLoading || !node.meta) return;
 	if (!node.availableFrames.includes(frame)) return;
+	const layer = cloudLayer(node.meta, frame);
+	if (node.textureTier === tier && node.textureFrame === frame) return;
+	if (!layer.tiers.includes(tier)) return;
 	const now = performance.now();
 	if (node.lastSwapMs !== undefined && now - node.lastSwapMs < CLOUD_SWAP_MIN_INTERVAL_MS) return;
 	node.lastSwapMs = now;
 	node.textureLoading = true;
 	try {
-		const texture = await fetchCloudTexture(node.id, tier, frame);
-		if (texture) {
-			node.material.map?.dispose();
-			node.material.map = texture;
+		const loaded = await fetchCloudTier(layer.id, tier, frame, !!layer.heightKm);
+		if (loaded) {
+			disposeTier(node.material.map);
+			node.material.map = loaded.map;
 			node.material.needsUpdate = true;
+			if (layer.id !== node.id) wearLayer(node, layer);
 			node.textureTier = tier;
 			node.textureFrame = frame;
 		}
@@ -264,7 +365,7 @@ export async function loadCloudTexture(
 export function disposeCloudNode(node: CloudNode): void {
 	disposeCloudTiles(node);
 	node.mesh.geometry.dispose();
-	node.material.map?.dispose();
+	disposeTier(node.material.map);
 	node.material.dispose();
 	node.mesh.parent?.remove(node.mesh);
 }

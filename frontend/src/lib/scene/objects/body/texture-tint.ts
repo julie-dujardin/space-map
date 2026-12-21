@@ -1,4 +1,4 @@
-import { Color, type Texture } from 'three';
+import { Color, RedFormat, type Texture } from 'three';
 
 /**
  * Base colour that turns a *grayscale* surface map into local albedo over the
@@ -29,8 +29,9 @@ export interface MapMeans {
 
 /**
  * {@link MapMeans} of a whole-globe map, with each row weighted by the cosine
- * of its latitude. Null while the image is not readable. Memoised on the
- * Texture for its current image.
+ * of its latitude. A red-only map is a cloud cover: white, with the opacity in
+ * red. Null while the image is not readable. Memoised on the Texture for its
+ * current image.
  */
 export function mapMeans(texture: Texture): MapMeans | null {
 	const cache = texture.userData as { means?: MapMeans | null; meansImage?: unknown };
@@ -45,14 +46,17 @@ function computeMeans(texture: Texture): MapMeans | null {
 	const data = samplePixels(texture);
 	if (!data) return null;
 	const color = new Color(0, 0, 0);
-	const texel = new Color();
+	const texel = new Color(1, 1, 1);
+	const grey = texture.format === RedFormat;
 	let cover = 0;
 	let weightSum = 0;
 	for (let row = 0; row < SAMPLE_H; row++) {
 		const weight = Math.sin((Math.PI * (row + 0.5)) / SAMPLE_H);
 		for (let i = row * SAMPLE_W * 4; i < (row + 1) * SAMPLE_W * 4; i += 4) {
-			const alpha = data[i + 3] / 255;
-			texel.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, texture.colorSpace);
+			const alpha = data[grey ? i : i + 3] / 255;
+			if (!grey) {
+				texel.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, texture.colorSpace);
+			}
 			color.r += weight * alpha * texel.r;
 			color.g += weight * alpha * texel.g;
 			color.b += weight * alpha * texel.b;

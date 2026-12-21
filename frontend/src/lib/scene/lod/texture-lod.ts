@@ -9,7 +9,11 @@ import {
 } from '#lib/scene/objects/body/textures.ts';
 import { updateCloudShadow } from '#lib/scene/objects/surface/cloud-shadow.ts';
 import { cloudTilesServe, updateCloudTiles } from '#lib/scene/objects/surface/cloud-tiles.ts';
-import { cloudFrameForJd, loadCloudTexture } from '#lib/scene/objects/surface/clouds.ts';
+import {
+	cloudFrameForJd,
+	cloudLayer,
+	loadCloudTexture
+} from '#lib/scene/objects/surface/clouds.ts';
 import {
 	PYRAMID_TIER,
 	pyramidHeightsServe,
@@ -162,18 +166,17 @@ export function updateTextureLOD(
 		// up to the medium one. Like the surface they go down one only for the
 		// option.
 		if (bo.clouds && bo.textureTier) {
-			const cloudFrame = cloudFrameForJd(
-				jd,
-				bo.clouds.availableFrames,
-				bo.clouds.availableCoverage
-			);
-			const tiled = cloudTilesServe(bo.clouds, cloudFrame, performance.now(), invalidate);
+			const node = bo.clouds;
+			const cloudFrame = cloudFrameForJd(jd, node.availableFrames, node.availableCoverage);
+			// The set of the snapshot due, which the tier is taken from.
+			const due = cloudFrame && node.meta ? cloudLayer(node.meta, cloudFrame) : undefined;
+			const tiled = cloudTilesServe(node, cloudFrame, due?.tiles, performance.now(), invalidate);
 			let cloudRank = tierRank(bo.textureTier);
 			if (tiled) cloudRank = tierRank('low');
 			else if (served) cloudRank = Math.min(tierRank(desired), tierRank('medium'));
 			const cloudTarget = highestAvailableTier(
-				Math.min(Math.max(cloudRank, tierRank(bo.clouds.textureTier)), tierCap),
-				bo.clouds.availableTiers
+				Math.min(Math.max(cloudRank, tierRank(node.textureTier)), tierCap),
+				due?.tiers ?? []
 			);
 			if (cloudTarget && cloudFrame) {
 				loadCloudTexture(bo.clouds, cloudTarget, cloudFrame);

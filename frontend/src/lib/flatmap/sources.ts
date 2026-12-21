@@ -8,7 +8,12 @@
 import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
 import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { pickTexture, type TextureDistribution } from '#lib/host.ts';
-import { cloudFrameForJd } from '#lib/scene/objects/surface/clouds.ts';
+import {
+	type CloudMeta,
+	type CloudStackMeta,
+	cloudFrameForJd,
+	cloudLayer
+} from '#lib/scene/objects/surface/clouds.ts';
 import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
 import type { TilesBlock } from '#lib/scene/types.ts';
 
@@ -40,9 +45,14 @@ const TIER_ORDER = ['low', 'medium', 'high'];
 export type BundleKind = 'surface' | 'clouds' | 'night';
 
 /** The bundles behind one body's flat map. `monthlyFrames` only ever arrives on
- *  a seasonal surface, but the kinds are otherwise one shape. */
+ *  a seasonal surface, and `stack` on clouds, but the kinds are otherwise one
+ *  shape. */
 export type BodySources = {
-	[K in BundleKind]?: BundleMeta & { monthlyFrames?: number };
+	[K in BundleKind]?: BundleMeta & {
+		monthlyFrames?: number;
+		/** The snapshots of the clouds that have heights, in the stacked set. */
+		stack?: CloudStackMeta;
+	};
 } & {
 	/** Mean radius in kilometres, where the export states the body's figure.
 	 *  Lets a distance along the surface be turned into an angle. */
@@ -71,7 +81,7 @@ interface SystemEntry {
 	texture?: Omit<BundleMeta, 'id' | 'tiers'> & { frames?: number };
 	/** Maps ranked below `texture`, best first, each its own bundle. */
 	alternates?: (BundleMeta & { frames?: number })[];
-	clouds?: BundleMeta;
+	clouds?: BundleMeta & CloudMeta;
 	night?: BundleMeta;
 }
 
@@ -188,22 +198,40 @@ export function bestTier(tiers: readonly string[], wanted: string): string {
 	return tiers[0] ?? 'low';
 }
 
+/** The set of a cloud bundle that draws its snapshot at `jd`, and that snapshot. */
+function snapshotAt(bundle: BundleMeta & { stack?: CloudStackMeta }, jd: number) {
+	const frame = bundle.frames?.length && cloudFrameForJd(jd, bundle.frames, bundle.coverage);
+	if (!frame) return undefined;
+	return {
+		frame,
+		layer: cloudLayer({ id: bundle.id, tiers: bundle.tiers, stack: bundle.stack }, frame)
+	};
+}
+
+/** Whether the picture of `bundle` at `jd` is a stacked cloud tier: grey, the
+ *  opacity over the height of the cloud tops. */
+export function stackedAt(bundle: BundleMeta & { stack?: CloudStackMeta }, jd: number): boolean {
+	return !!snapshotAt(bundle, jd)?.layer.heightKm;
+}
+
 /**
  * URL of one picture out of a bundle, at a tier and a moment.
  *
  * Which file that is depends on what changes with time: nothing for most
  * bodies, the month for Earth's seasonal surface, and a dated snapshot for the
- * cloud overlays.
+ * cloud overlays, of the set that has it.
  */
 export function bundleUrl(
-	bundle: BundleMeta & { monthlyFrames?: number },
+	bundle: BundleMeta & { monthlyFrames?: number; stack?: CloudStackMeta },
 	tier: string,
 	jd: number
 ): string {
 	const id = bundle.id;
-	if (bundle.frames?.length) {
-		const frame = cloudFrameForJd(jd, bundle.frames, bundle.coverage);
-		if (frame) return versionedUrl(`/v1/textures/${id}/${tier}_${frame}.webp`, 'textures');
+	const snapshot = snapshotAt(bundle, jd);
+	if (snapshot) {
+		const { frame, layer } = snapshot;
+		const file = `${bestTier(layer.tiers, tier)}_${frame}`;
+		return versionedUrl(`/v1/textures/${layer.id}/${file}.webp`, 'textures');
 	}
 	const month = textureFrameForJd(jd, bundle.monthlyFrames);
 	if (month !== undefined) {

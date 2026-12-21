@@ -203,7 +203,7 @@ export class LayerTiles {
 				if (!win.dropped) fillTile(win, this.block.ocean, dx, dy);
 			} else {
 				// Every tile: the tiles of a pyramid can hold alpha before the export says so.
-				const held = await acquireBitmap(url, null, true);
+				const held = await acquireBitmap(url, null, { opaque: true });
 				if (held) {
 					try {
 						if (win.ctx && !win.dropped) win.ctx.drawImage(held.bitmap, dx, dy);

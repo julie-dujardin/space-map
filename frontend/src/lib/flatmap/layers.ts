@@ -44,6 +44,9 @@ export interface RasterLayer {
 	url(jd: number, tier: string): string;
 	/** Tiers the bundle was actually written at. */
 	tiers: readonly string[];
+	/** Whether its picture at `jd` is a cloud tier with heights: drawn as white
+	 *  with its opacity as the alpha. */
+	cover?(jd: number): boolean;
 }
 
 export interface VectorLayer {

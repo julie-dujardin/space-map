@@ -1,7 +1,7 @@
 import { type MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
-import { CLOUD_PARS, CLOUD_TILES } from './cloud-tiles';
+import { CLOUD_PARS, CLOUD_TILES, cloudTierGrey } from './cloud-tiles';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
 import { type TileChain, createChain } from './tile-chain';
 import { hookChain } from './tile-overlay';
@@ -27,6 +27,8 @@ export interface CloudShadow {
 		uCloudShadowMap: { value: Texture | null };
 		/** Radius of the cloud sphere in the mesh's own frame. 0: no shadow. */
 		uCloudShadowRadius: { value: number };
+		/** 1 for a grey tier: see `cloudTier`. */
+		uCloudTierGrey: { value: number };
 		uCloudShadowSunDir: { value: Vector3 };
 	};
 }
@@ -58,7 +60,7 @@ float cloudShadowLight() {
 	vec2 rate = vec2( 1.0 / ( 2.0 * PI * flat2 ), 1.0 / ( PI * sqrt( flat2 ) ) );
 	vec2 gx = vec2( dir.z * dx.x - dir.x * dx.z, dx.y ) * rate;
 	vec2 gy = vec2( dir.z * dy.x - dir.x * dy.z, dy.y ) * rate;
-	vec4 cloud = cloudTexel( vCloudTileOff + shift, textureGrad( uCloudShadowMap, uv, gx, gy ) );
+	vec4 cloud = cloudTexel( vCloudTileOff + shift, cloudTier( textureGrad( uCloudShadowMap, uv, gx, gy ) ) );
 	return 1.0 - cloud.a * luminance( cloud.rgb );
 }
 `;
@@ -71,6 +73,7 @@ function attach(material: MeshStandardMaterial): CloudShadow {
 	const uniforms: CloudShadow['uniforms'] = {
 		uCloudShadowMap: { value: null },
 		uCloudShadowRadius: { value: 0 },
+		uCloudTierGrey: { value: 0 },
 		uCloudShadowSunDir: getEclipseSceneUniforms().uSunDir
 	};
 	hookChain(material, 'cloudShadow', 'CloudTile', { uniforms: tiles }, uniforms, (fragment) =>
@@ -127,5 +130,6 @@ export function updateCloudShadow(bo: BodyObjects): void {
 	const shadow = (bo.cloudShadow ??= attach(material));
 	shadow.uniforms.uCloudShadowMap.value = casts ? node.material.map : null;
 	shadow.uniforms.uCloudShadowRadius.value = casts ? bo.radiusScene * node.mesh.scale.x : 0;
+	shadow.uniforms.uCloudTierGrey.value = cloudTierGrey(node);
 	bind(shadow.tiles, (casts && node.tileChain?.uniforms) || shadow.idle);
 }

@@ -260,7 +260,7 @@ export class TileSkySource implements SkySource {
 		sharedPainter();
 		const held = await Promise.allSettled(
 			plan.tiles.map(({ cap, level, x, y }) =>
-				acquireBitmap(tileUrl(this.pyramid, cap, level, x, y), null, false, signal, true)
+				acquireBitmap(tileUrl(this.pyramid, cap, level, x, y), null, { signal, raw: true })
 			)
 		);
 		try {
