@@ -23,7 +23,7 @@
  *   --stills <dir>      write the frames to <dir> as images instead of a video
  *   --every <n>         with --stills, keep one frame in n
  *   --labels            draw the map's labels
- *   --hud               draw the clock's rate and the date
+ *   --hud               draw the date
  *   --opt <key>=<value> an option for the scenario, repeatable
  *   --crf <n>           encoder quality (16)
  *   --shot png|jpeg     how the browser hands over each frame (jpeg, at quality 97:

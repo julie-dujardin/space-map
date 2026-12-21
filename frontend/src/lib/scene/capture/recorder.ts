@@ -10,6 +10,8 @@ import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts'
 import { sceneToEcliptic } from '#lib/scene/extensions/camera.ts';
 import { jdToDate } from '#lib/time/jd.ts';
 import { getSettings } from '#lib/state/settings.svelte.ts';
+import { cloudHold } from '#lib/scene/objects/surface/clouds.ts';
+import { sparseEmphasis } from '#lib/scene/focus/promotion.ts';
 import type { Scenario, Shot } from './scenario';
 import { makeSky } from './sky';
 import { add, length, sub, type ScenePose } from './path';
@@ -107,6 +109,8 @@ export class Recorder {
 		// A pose can name a body that only the new focus brings in.
 		let pose = attempt(() => shot.pose(t, makeSky(ctx, jd)));
 		if (focus !== this.focused) await this.refocus(focus, pose, jd);
+		// Every frame: the page sets its own pins when the focus moves it on.
+		if (shot.pinned) renderer.setPinnedBodies(shot.pinned(t));
 		pose ??= shot.pose(t, makeSky(ctx, jd));
 		this.hold.set(this.cameraPose(pose));
 		// A pose can read places at other dates, which leaves bodies there.
@@ -127,7 +131,7 @@ export class Recorder {
 		}
 		// Seconds of the sky per second of video, over the frame to come.
 		if (this.hud)
-			this.hud.textContent = hudText(jd, (shot.jd(t + 1 / count) - jd) * 86400 * this.fps);
+			this.hud.textContent = hudDate(jd, (shot.jd(t + 1 / count) - jd) * 86400 * this.fps);
 		renderer.step(1000 / this.fps);
 		const unloaded = await this.settle(started);
 		const givenUp = renderer.loadsGivenUp();
@@ -211,18 +215,17 @@ export class Recorder {
 	}
 }
 
-/** The overlay's line: how fast the clock runs against the video, to two
- *  figures so that it does not flicker, and the date without the hour. */
-function hudText(jd: number, rate: number): string {
-	const r = Math.abs(rate);
-	const figures = r >= 100 ? Number(r.toPrecision(2)) : Math.round(r);
-	const date = jdToDate(jd).toLocaleDateString('en-GB', {
-		day: 'numeric',
-		month: 'short',
+/** The overlay's date, without the hour. While a day lasts under a second
+ *  of video the day and month change too fast to read: the year alone. The
+ *  margin is the rounding of a Julian date. */
+function hudDate(jd: number, rate: number): string {
+	const fast = Math.abs(rate) > 86400 * 1.01;
+	return jdToDate(jd).toLocaleDateString('en-GB', {
+		day: fast ? undefined : 'numeric',
+		month: fast ? undefined : 'short',
 		year: 'numeric',
 		timeZone: 'UTC'
 	});
-	return `${figures.toLocaleString('en-US')}×   ${date}`;
 }
 
 function makeHud(): HTMLElement {
@@ -236,7 +239,7 @@ function makeHud(): HTMLElement {
 }
 
 /** Start recording the scenario named `name` on the page as it stands.
- *  `options` go to the scenario; `hud` draws the clock's rate and date. */
+ *  `options` go to the scenario; `hud` draws the date. */
 export async function startRecording(
 	name: string,
 	{
@@ -254,6 +257,8 @@ export async function startRecording(
 	// The panorama traces are a way into the app's own pages, drawn over the
 	// ground. The setting persists, in the recording browser's profile only.
 	getSettings().showPanoramaTraces = false;
+	cloudHold.jd = scenario.cloudsAt;
+	sparseEmphasis.on = !scenario.satelliteDots;
 	const shots = await scenario.shots((jd) => makeSky(h.ctx, jd), options);
 	return new Recorder(scenario, shots, fps, h, maxWaitMs, hud ? makeHud() : null);
 }

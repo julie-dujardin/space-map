@@ -929,7 +929,27 @@ export class PointCloudSystem {
 	 *  the tick — the container transform keeps it placed, the re-solve waits. */
 	updateForJd(jd: number, view: CloudViewInfo): void {
 		this.writeMoons();
+		this.orbitPool.tick(
+			jd,
+			this.basisPos,
+			this.groupsToSolve(jd, view),
+			this.ctx.visibility.getRequiredFlags()
+		);
+	}
 
+	/** Whether a visible cloud is still drawn from another date than `jd` by
+	 *  more than its subpixel gate allows: its solve is owed or in flight. */
+	solvesOwed(jd: number, view: CloudViewInfo): boolean {
+		// Unbound orbits pass the gate even when solved at `jd`.
+		for (const id of this.groupsToSolve(jd, view).keys()) {
+			if (this.lastSolvedJd.get(id) !== jd) return true;
+		}
+		return false;
+	}
+
+	/** The visible clouds the gate would solve at `jd`, by group, with their
+	 *  parents' places. */
+	private groupsToSolve(jd: number, view: CloudViewInfo): Map<string, Vec3> {
 		const parents = this._parentsScratch;
 		parents.clear();
 		// A cloud is solved about its parent body. With no place for the parent,
@@ -960,7 +980,7 @@ export class PointCloudSystem {
 			v[2] = pp[2];
 			parents.set(groupId, v);
 		}
-		this.orbitPool.tick(jd, this.basisPos, parents, this.ctx.visibility.getRequiredFlags());
+		return parents;
 	}
 
 	/** Whether `groupId` should be re-solved this frame: predicted on-screen drift

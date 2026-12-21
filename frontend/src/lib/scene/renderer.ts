@@ -3878,6 +3878,11 @@ export class SceneRenderer {
 		if (this.systemData.isLoading()) out.push('system');
 		if (this.ctx.bodies.minorStreaming) out.push('minor bodies');
 		if (this.pointClouds.hasPendingSceneAdds()) out.push('point clouds');
+		if (this.pointClouds.solvesOwed(this.clock.jd, this.cloudViewInfo())) {
+			out.push('orbit solves');
+			// A held clock asks for no pass of its own, and only a pass sends them.
+			this.placeAgain = true;
+		}
 		if (this.starfield.loadingData()) out.push('stars');
 		if (this.nebulae.busy()) out.push('nebulae');
 		if (this.skyLoading) out.push('sky');

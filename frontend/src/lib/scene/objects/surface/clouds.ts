@@ -125,8 +125,13 @@ function withinCoverage(target: number, frames: string[], coverage?: CloudCovera
 	);
 }
 
+/** A recording's one cloud date (JD): while set, every body wears that
+ *  date's snapshot whatever the clock says. */
+export const cloudHold: { jd?: number } = {};
+
 /**
- * Pick a snapshot for `jd` (`frames` pre-sorted ascending).
+ * Pick a snapshot for `jd` (`frames` pre-sorted ascending), or for
+ * {@link cloudHold}'s date while one is set.
  *
  * A frame holds until the next one is published, so in covered time the answer
  * is the last frame at or before `jd` — never the next one early, however long
@@ -140,7 +145,8 @@ export function cloudFrameForJd(
 	coverage?: CloudCoverage
 ): string | undefined {
 	if (frames.length === 0) return undefined;
-	const target = jdToDate(jd).getTime();
+	const at = jdToDate(cloudHold.jd ?? jd);
+	const target = at.getTime();
 	const firstMs = frameIdToMs(frames[0]);
 
 	if (withinCoverage(target, frames, coverage)) {
@@ -158,7 +164,7 @@ export function cloudFrameForJd(
 
 	// Outside the dataset — match the sim hour-of-day. `% 24` handles the wrap
 	// when the sim hour rounds up past 21 (23 → 24 → slot 00).
-	const simHour = jdToDate(jd).getUTCHours();
+	const simHour = at.getUTCHours();
 	const slotHour = (Math.round(simHour / 3) * 3) % 24;
 	const slotHourStr = String(slotHour).padStart(2, '0');
 	const matching = frames.filter((f) => f.slice(8, 10) === slotHourStr);

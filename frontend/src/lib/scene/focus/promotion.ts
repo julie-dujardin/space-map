@@ -31,8 +31,11 @@ export type GroupPromotionMode = 'none' | 'half' | 'full';
 const GROUP_HALF_PROMOTE_THRESHOLD = 50;
 const GROUP_FULL_PROMOTE_THRESHOLD = 20;
 
+/** Off in a recording that keeps Earth satellites as dots however few. */
+export const sparseEmphasis = { on: true };
+
 function computeGroupMode(count: number): GroupPromotionMode {
-	if (count <= 0) return 'none';
+	if (count <= 0 || !sparseEmphasis.on) return 'none';
 	if (count < GROUP_FULL_PROMOTE_THRESHOLD) return 'full';
 	if (count < GROUP_HALF_PROMOTE_THRESHOLD) return 'half';
 	return 'none';

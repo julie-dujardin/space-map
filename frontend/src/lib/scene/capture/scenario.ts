@@ -32,12 +32,21 @@ export interface Shot {
 	 *  one shows. A layer comes and goes at once, so a change is best made
 	 *  where it is small on screen. */
 	hide?: MapLayerId[] | ((t: number) => MapLayerId[]);
+	/** Bodies kept in sight at every scale at fraction t: a dot of a point
+	 *  cloud is built as a body while pinned, and draws its orbit. */
+	pinned?: (t: number) => string[];
 }
 
 export interface Scenario {
 	title: string;
 	/** The app page the recording opens on, its date in `?at=`. */
 	url: string;
+	/** The date (JD) whose clouds the Earth wears all through; left out,
+	 *  they follow the clock. */
+	cloudsAt?: number;
+	/** Earth satellites stay dots however few: the app otherwise builds the
+	 *  members of a group under 50 as bodies, seen only by their labels. */
+	satelliteDots?: boolean;
 	/** The shots, given a way to read the sky at any date so that a scenario
 	 *  can time a shot by where the Sun stands. */
 	shots(skyAt: (jd: number) => Sky, options: Record<string, string>): Shot[] | Promise<Shot[]>;
