@@ -100,6 +100,8 @@ const SLOTS = WINDOW_TILES * WINDOW_TILES;
 /** One decoded tile, as a texture the renderer can copy into a window. */
 export interface LoadedTile {
 	texture: Texture;
+	/** The height plane of a kind with `heights`. */
+	heights?: Texture;
 	release(): void;
 }
 
@@ -108,6 +110,8 @@ export interface TileKind {
 	format: AnyPixelFormat;
 	type: TextureDataType;
 	colorSpace: ColorSpace;
+	/** A second plane per tile, of the same format: the height of a cloud layer. */
+	heights?: boolean;
 	/** Fetch and decode one tile, south row first: the window is stored north up. */
 	load(url: string, signal: AbortSignal): Promise<LoadedTile>;
 }
@@ -128,10 +132,15 @@ interface TileWindow {
 }
 
 interface WindowStore {
-	/** What its layers hold: a chain that takes another kind starts over. */
+	/** What its layers hold. A chain that takes a kind of other texels starts over. */
 	kind: TileKind;
 	/** Every window, one layer each, and one layer to spare. */
 	texture: DataArrayTexture;
+	/** The height plane, layer for layer, of a kind with `heights`. */
+	heights?: DataArrayTexture;
+	/** Slots (`layer · SLOTS + slot`) that are in without their heights. They
+	 *  draw, and load again. */
+	stale?: Set<number>;
 	/** Per layer, a row of slots per tile row: 255 where the tile is in. */
 	mask: DataArrayTexture;
 	windows: TileWindow[];
@@ -148,6 +157,8 @@ export interface TileChain {
 	store?: WindowStore;
 	uniforms: {
 		map: { value: DataArrayTexture | null };
+		/** The store's height plane; null where its kind has none. */
+		heights: { value: DataArrayTexture | null };
 		mask: { value: DataArrayTexture | null };
 		/** Per window, finest first: columns and rows of its level, then its north-west tile. */
 		grid: { value: Vector4[] };
@@ -318,9 +329,11 @@ export function createChain(kind: TileKind, spread = false): TileChain {
 		spread,
 		uniforms: {
 			map: { value: null },
+			heights: { value: null },
 			mask: { value: null },
 			grid: { value: Array.from({ length: MAX_DRAWN }, () => new Vector4()) },
-			window: { value: Array.from({ length: MAX_DRAWN }, () => new Vector4()) },
+			// w 0: no window is drawn.
+			window: { value: Array.from({ length: MAX_DRAWN }, () => new Vector4(0, 0, 0, 0)) },
 			home: { value: Array.from({ length: MAX_DRAWN }, () => new Vector2()) },
 			anchor: { value: new Vector3(1, 0, 0) },
 			loaded: { value: new Int32Array(MAX_DRAWN) },
@@ -334,11 +347,7 @@ export function createChain(kind: TileKind, spread = false): TileChain {
 	};
 }
 
-function createTextures(
-	kind: TileKind,
-	tileSize: number,
-	layers: number
-): { texture: DataArrayTexture; mask: DataArrayTexture } {
+function createPlane(kind: TileKind, tileSize: number, layers: number): DataArrayTexture {
 	const size = tileSize * WINDOW_TILES;
 	const texture = new DataArrayTexture(null, size, size, layers);
 	// Storage only: the tiles are copied in as they arrive.
@@ -354,7 +363,16 @@ function createTextures(
 	texture.generateMipmaps = false;
 	filterAnisotropic(texture);
 	texture.needsUpdate = true;
+	return texture;
+}
 
+function createTextures(
+	kind: TileKind,
+	tileSize: number,
+	layers: number
+): { texture: DataArrayTexture; heights?: DataArrayTexture; mask: DataArrayTexture } {
+	const texture = createPlane(kind, tileSize, layers);
+	const heights = kind.heights ? createPlane(kind, tileSize, layers) : undefined;
 	const mask = new DataArrayTexture(
 		new Uint8Array(SLOTS * layers),
 		WINDOW_TILES,
@@ -368,7 +386,7 @@ function createTextures(
 	mask.wrapS = mask.wrapT = RepeatWrapping;
 	mask.unpackAlignment = 1;
 	mask.needsUpdate = true;
-	return { texture, mask };
+	return { texture, heights, mask };
 }
 
 function createStore(kind: TileKind, tileSize: number, layers: number): WindowStore {
@@ -388,14 +406,19 @@ function growStore(store: WindowStore, layers: number, renderer: WebGLRenderer):
 	const renderable =
 		store.kind.type !== FloatType || renderer.extensions.has('EXT_color_buffer_float');
 	if (!uploaded || !renderable) return false;
-	const { texture, mask } = createTextures(store.kind, store.tileSize, layers);
+	const { texture, heights, mask } = createTextures(store.kind, store.tileSize, layers);
 	whole.min.set(0, 0, 0);
 	whole.max.set(old.image.width, old.image.height, depth);
 	renderer.copyTextureToTexture(old, texture, whole, copyAt.set(0, 0, 0));
+	if (store.heights && heights) {
+		renderer.copyTextureToTexture(store.heights, heights, whole, copyAt.set(0, 0, 0));
+	}
 	(mask.image.data as Uint8Array).set(store.mask.image.data as Uint8Array);
 	old.dispose();
+	store.heights?.dispose();
 	store.mask.dispose();
 	store.texture = texture;
+	store.heights = heights;
 	store.mask = mask;
 	for (let layer = depth; layer < layers; layer++) store.free.push(layer);
 	return true;
@@ -404,6 +427,37 @@ function growStore(store: WindowStore, layers: number, renderer: WebGLRenderer):
 function setLoaded(store: WindowStore, layer: number, slot: number, loaded: boolean): void {
 	(store.mask.image.data as Uint8Array)[layer * SLOTS + slot] = loaded ? 255 : 0;
 	store.mask.needsUpdate = true;
+	store.stale?.delete(layer * SLOTS + slot);
+}
+
+/** Take `kind` in place, where it differs from the store's only in the height
+ *  plane. The tiles that are in keep drawing. False for other texels. */
+function swapHeights(store: WindowStore, kind: TileKind): boolean {
+	const from = store.kind;
+	if (
+		from.format !== kind.format ||
+		from.type !== kind.type ||
+		from.colorSpace !== kind.colorSpace
+	) {
+		return false;
+	}
+	store.kind = kind;
+	if (!kind.heights) {
+		store.heights?.dispose();
+		store.heights = undefined;
+		store.stale = undefined;
+	} else if (!store.heights) {
+		store.heights = createPlane(kind, store.tileSize, store.texture.image.depth);
+		const mask = store.mask.image.data as Uint8Array;
+		store.stale = new Set();
+		for (let i = 0; i < mask.length; i++) if (mask[i]) store.stale.add(i);
+	}
+	return true;
+}
+
+/** Whether every tile the chain holds has its heights in. */
+export function chainHeightsIn(chain: TileChain): boolean {
+	return !!chain.store?.heights && !chain.store.stale?.size;
 }
 
 function isLoaded(store: WindowStore, layer: number, slot: number): boolean {
@@ -541,7 +595,7 @@ function pump(
 	for (let slot = 0; slot < SLOTS; slot++) {
 		const key = win.wanted[slot];
 		if (!key || win.pending.has(slot) || chain.failed.has(key)) continue;
-		if (isLoaded(store, win.layer, slot)) continue;
+		if (isLoaded(store, win.layer, slot) && !store.stale?.has(win.layer * SLOTS + slot)) continue;
 		const holds = slotHolds(tiles, win, presence, slot);
 		if (holds === 'ocean' && tiles.ocean) {
 			fillOcean(store, tiles.ocean, win, slot, renderer);
@@ -582,7 +636,13 @@ function pump(
 				if (win.wanted[slot] === key && !abort.signal.aborted) {
 					copyAt.set(sx * store.tileSize, (WINDOW_TILES - 1 - sy) * store.tileSize, win.layer);
 					renderer.copyTextureToTexture(loaded.texture, store.texture, null, copyAt);
+					if (store.heights && loaded.heights) {
+						renderer.copyTextureToTexture(loaded.heights, store.heights, null, copyAt);
+					}
 					setLoaded(store, win.layer, slot, true);
+					// A load from before the store took heights.
+					if (store.heights && !loaded.heights)
+						(store.stale ??= new Set()).add(win.layer * SLOTS + slot);
 					chain.failures = 0;
 					invalidate();
 				}
@@ -613,10 +673,12 @@ export function disposeChain(chain: TileChain): void {
 	if (!store) return;
 	for (const win of store.windows) for (const { abort } of win.pending.values()) abort.abort();
 	store.texture.dispose();
+	store.heights?.dispose();
 	store.mask.dispose();
 	store.ocean?.dispose();
 	chain.store = undefined;
 	chain.uniforms.map.value = null;
+	chain.uniforms.heights.value = null;
 	chain.uniforms.mask.value = null;
 }
 
@@ -725,13 +787,15 @@ export function updateChain(
 	const held = chain.store;
 	const full = count + 1;
 	let layers = links.length + 1;
-	if (held && (held.kind !== chain.kind || held.texture.image.depth > full)) disposeChain(chain);
+	const swapped = !held || held.kind === chain.kind || swapHeights(held, chain.kind);
+	if (held && (!swapped || held.texture.image.depth > full)) disposeChain(chain);
 	else if (held && held.texture.image.depth < layers && !growStore(held, full, renderer)) {
 		disposeChain(chain);
 		layers = full;
 	}
 	const store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers));
 	chain.uniforms.map.value = store.texture;
+	chain.uniforms.heights.value = store.heights ?? null;
 	chain.uniforms.mask.value = store.mask;
 	chain.uniforms.filter.value.set(
 		Math.min(store.texture.anisotropy, renderer.capabilities.getMaxAnisotropy()),

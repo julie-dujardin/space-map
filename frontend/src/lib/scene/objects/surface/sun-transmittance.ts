@@ -113,7 +113,8 @@ const PARAM_DECLS = `
 	}
 `;
 
-const SUN_TINT_GLSL = `
+/** GLSL of `atmoSunTint`, `atmoSkyLight` and their uniforms: {@link sunTransmittanceUniforms}. */
+export const SUN_TINT_GLSL = `
 	// Eclipse's uSunDir/uEclipseSelfPos are declared after this chunk's
 	// insertion point — same value refs re-bound under own names.
 	uniform vec3 uAtmoTSunDir;
@@ -132,27 +133,10 @@ const SUN_TINT_GLSL = `
 		return (hi - h) * (hi - h) / (2.0 * uAtmoTAbsWidth);
 	}
 
-	vec3 atmoSunTint(vec3 worldPos, vec3 sunDir) {
-		if (uAtmoTEnable < 0.5) return vec3(1.0);
-		vec3 p = atmoTSquash((worldPos - uAtmoTCenter) / uAtmoTRadiusScene);
-		// Snap the start to the mesh's analytic sphere: interpolated positions
-		// ripple below it between vertices (chords, DEM), and the exponential
-		// density turns that tessellation ripple into per-quad tint blotches.
-		p = normalize(p) * uAtmoTMeshR;
-		// Inside the column the beam crosses what is left of it above: gone on
-		// the ground, whole at its top. Gated on the host mesh, not the
-		// fragment: an overlay at the top itself ripples under it between
-		// vertices.
-		if (atmoTUnderDeck()) {
-			float zf = (length(p) - uAtmoTDeepBaseR) / uAtmoTDeepSpanR;
-			if (zf < 1.0) {
-				float mu = max(dot(normalize(p), sunDir), 0.05);
-				float dz = (1.0 - zf) / 6.0;
-				vec3 tau = vec3(0.0);
-				for (int i = 0; i < 6; i++) tau += atmoTDeepTap(2.0, zf + dz * (float(i) + 0.5));
-				return exp(-tau * (dz * uAtmoTDeepSpanR * uAtmoTDeepKmPerRadius / mu));
-			}
-		}
+	// Sunlight through the air to p (squashed, in radii), less the texture's
+	// baked vertical column at p's height: noon stays untouched, the terminator
+	// reddens.
+	vec3 atmoTSunlight(vec3 p, vec3 sunDir) {
 		vec3 sd = atmoTSquash(sunDir);
 		float sunLen = length(sd);
 		sd /= sunLen;
@@ -179,13 +163,35 @@ const SUN_TINT_GLSL = `
 		}
 		od /= sunLen; // squashed → world path length
 		vec3 tau = uAtmoTBetaR * od.x + uAtmoTBetaMExt * od.y + uAtmoTBetaA * od.z;
-		// Only the slant excess over the texture's baked vertical column —
-		// noon stays untouched, the terminator reddens.
 		float h0 = max(length(p) - 1.0, 0.0);
 		vec3 tauVert = uAtmoTBetaR * (uAtmoTRayleighH * exp(-h0 / uAtmoTRayleighH)) +
 			uAtmoTBetaMExt * (uAtmoTMieH * exp(-h0 / uAtmoTMieH)) +
 			uAtmoTBetaA * atmoTTentColumn(h0);
 		return exp(-max(tau - uAtmoTBakedComp * tauVert, vec3(0.0)));
+	}
+
+	vec3 atmoSunTint(vec3 worldPos, vec3 sunDir) {
+		if (uAtmoTEnable < 0.5) return vec3(1.0);
+		vec3 p = atmoTSquash((worldPos - uAtmoTCenter) / uAtmoTRadiusScene);
+		// Snap the start to the mesh's analytic sphere: interpolated positions
+		// ripple below it between vertices (chords, DEM), and the exponential
+		// density turns that tessellation ripple into per-quad tint blotches.
+		p = normalize(p) * uAtmoTMeshR;
+		// Inside the column the beam crosses what is left of it above: gone on
+		// the ground, whole at its top. Gated on the host mesh, not the
+		// fragment: an overlay at the top itself ripples under it between
+		// vertices.
+		if (atmoTUnderDeck()) {
+			float zf = (length(p) - uAtmoTDeepBaseR) / uAtmoTDeepSpanR;
+			if (zf < 1.0) {
+				float mu = max(dot(normalize(p), sunDir), 0.05);
+				float dz = (1.0 - zf) / 6.0;
+				vec3 tau = vec3(0.0);
+				for (int i = 0; i < 6; i++) tau += atmoTDeepTap(2.0, zf + dz * (float(i) + 0.5));
+				return exp(-tau * (dz * uAtmoTDeepSpanR * uAtmoTDeepKmPerRadius / mu));
+			}
+		}
+		return atmoTSunlight(p, sunDir);
 	}
 
 	// Diffuse sky irradiance on a surface inside the column: the profile's
@@ -225,14 +231,13 @@ const SUN_TINT_GLSL = `
 		return s > 0.0 ? vec2(day, 1.0 / day) : vec2(night, 1.0 / muH);
 	}
 
-	vec3 atmoSkyLight(vec3 worldPos, vec3 worldNormal, vec3 sunDir) {
+	// h0: the height (radii) whose column above lights the point.
+	vec3 atmoSkyLight(vec3 worldPos, vec3 worldNormal, vec3 sunDir, float h0) {
 		if (uAtmoTEnable < 0.5 || uAtmoTSkyGain.g <= 0.0) return vec3(0.0);
 		vec3 rel = worldPos - uAtmoTCenter;
 		float s = dot(normalize(atmoTSquash(rel)), normalize(atmoTSquash(sunDir)));
 		vec2 sunR = atmoTSkySun(s, uAtmoTRayleighH);
 		vec2 sunM = atmoTSkySun(s, uAtmoTMieH);
-		// The patch snaps every fragment to the mesh's sphere, as atmoSunTint does.
-		float h0 = max(uAtmoTMeshR - 1.0, 0.0);
 		vec3 tauR = uAtmoTBetaR * (uAtmoTRayleighH * exp(-h0 / uAtmoTRayleighH));
 		float mieColumn = uAtmoTMieH * exp(-h0 / uAtmoTMieH);
 		vec3 absorb = exp(-(
@@ -588,18 +593,10 @@ export function bindViewTint(
 }
 
 /**
- * Light the surface of a body with air: filter the direct light by the air
- * from the Sun to the fragment, and add the light of the sky. Requires
- * `attachEclipseShadowToBody` first, for its `vEclipseWorldPos` varying and
- * eclipse factor.
- *
- * `shell`, when given, shares the body's shell uniforms so per-frame
- * spin-axis/stretch updates propagate to the squash; omitted means identity
- * squash. `meshRadiusRatio` (host mesh radius / planet radius) snaps the
- * march start to the analytic sphere so tessellation never shows in the tint.
+ * The uniforms of {@link SUN_TINT_GLSL} for a body, as
+ * {@link attachSunTransmittanceToBody} takes them, for a shader of its own.
  */
-export function attachSunTransmittanceToBody(
-	material: MeshStandardMaterial,
+export function sunTransmittanceUniforms(
 	params: AtmosphereParams,
 	planetRadiusScene: number,
 	planetRadiusKm: number,
@@ -619,6 +616,37 @@ export function attachSunTransmittanceToBody(
 		uniforms.uAtmoTStretch = shell.material.uniforms.uStretch as { value: number };
 	}
 	syncSunTransmittanceUniforms(uniforms, params, planetRadiusScene, planetRadiusKm);
+	return uniforms;
+}
+
+/**
+ * Light the surface of a body with air: filter the direct light by the air
+ * from the Sun to the fragment, and add the light of the sky. Requires
+ * `attachEclipseShadowToBody` first, for its `vEclipseWorldPos` varying and
+ * eclipse factor.
+ *
+ * `shell`, when given, shares the body's shell uniforms so per-frame
+ * spin-axis/stretch updates propagate to the squash; omitted means identity
+ * squash. `meshRadiusRatio` (host mesh radius / planet radius) snaps the
+ * march start to the analytic sphere so tessellation never shows in the tint.
+ */
+export function attachSunTransmittanceToBody(
+	material: MeshStandardMaterial,
+	params: AtmosphereParams,
+	planetRadiusScene: number,
+	planetRadiusKm: number,
+	self: EclipseSelfUniforms,
+	shell?: AtmosphereNode,
+	meshRadiusRatio = 1
+): SunTransmittanceUniforms {
+	const uniforms = sunTransmittanceUniforms(
+		params,
+		planetRadiusScene,
+		planetRadiusKm,
+		self,
+		shell,
+		meshRadiusRatio
+	);
 	chainShaderHook(material, 'sunTint', (shader) => {
 		Object.assign(shader.uniforms, uniforms);
 		shader.fragmentShader = shader.fragmentShader
@@ -650,7 +678,8 @@ export function attachSunTransmittanceToBody(
 			// After every hook on the lights, so the ring shadow of the planet is known here.
 			.replace(
 				'#include <aomap_fragment>',
-				`vec3 atmoSky = atmoSunLight * atmoSkyLight(vEclipseWorldPos, atmoNormal, atmoSunDir);
+				`// From the mesh's sphere, as atmoSunTint snaps to it.
+				vec3 atmoSky = atmoSunLight * atmoSkyLight(vEclipseWorldPos, atmoNormal, atmoSunDir, max(uAtmoTMeshR - 1.0, 0.0));
 				// Eclipses and ring shadows darken the sky; relief shadows do not.
 				#ifdef PLANET_RING_SHADOW
 					atmoSky *= ringShadow;

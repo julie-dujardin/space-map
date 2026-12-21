@@ -2,6 +2,7 @@ import {
 	AmbientLight,
 	ArrowHelper,
 	CanvasTexture,
+	Color,
 	CubeTexture,
 	DirectionalLight as DirectionalLightClass,
 	type DirectionalLight,
@@ -11,6 +12,7 @@ import {
 	PerspectiveCamera as PerspectiveCameraClass,
 	type PerspectiveCamera,
 	PlaneGeometry,
+	type PointLight,
 	Raycaster,
 	Scene as SceneClass,
 	type Scene,
@@ -70,6 +72,7 @@ import {
 import { isReversedDepth } from './setup/depth-mode';
 import { currentAtmosphereConfig, currentGraphics, type GraphicsOptions } from './graphics';
 import {
+	cloudVolumePlan,
 	dustPlan,
 	glowPlan,
 	litePlan,
@@ -114,6 +117,9 @@ import { applyStarTint } from './objects/sun';
 import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { applyAtmosphereParams, type AtmosphereParams } from './objects/surface/atmosphere';
 import { AtmosphereDepthPass } from './objects/surface/atmosphere-depth';
+import { CloudVolume, cloudVolumeSupport } from './objects/surface/cloud-volume';
+import { updateCloudShadow } from './objects/surface/cloud-shadow';
+import { restoreCloudNode } from './objects/surface/clouds';
 import { syncAnisotropy } from './objects/surface/anisotropy';
 import { recordAtmospherePerf } from './perf/atmosphere-governor';
 import { loadBodyTexture, unloadBodyTexture } from './objects/body/textures';
@@ -322,6 +328,8 @@ export class SceneRenderer {
 	private composer: EffectComposer;
 	private maxSceneSamples: number;
 	private atmoDepthPass: AtmosphereDepthPass;
+	/** The volumetric clouds, while their debug flag is on. */
+	private cloudVolume: CloudVolume | null = null;
 	private readonly modelDepthPass = new ModelDepthPass();
 	private bloomPass: UnrealBloomPass;
 	private labelRenderer: ThrottledCSS2DRenderer;
@@ -1772,6 +1780,11 @@ export class SceneRenderer {
 			);
 		}
 
+		// After the depth prepass, which the march stops at.
+		this.updateCloudVolume(starPointLight, atmoState.insideShell);
+		// Once the clouds' windows and the volume's shadow are this frame's.
+		for (const bo of this.bodyObjects.values()) updateCloudShadow(bo);
+
 		this.syncSceneSamples(atmoState.insideShell);
 		this.composer.readBuffer.resolveDepthBuffer = this.overlayActive;
 		setBloomLaw(this.bloomPass, this.physical ? this.exposure.tuning.glare : null);
@@ -1826,6 +1839,42 @@ export class SceneRenderer {
 		}
 		return false;
 	}
+
+	/** March the volumetric clouds. Free them when their flag is off or the
+	 *  tier or the GPU cannot draw them. `depthReady`: the air's prepass ran. */
+	private updateCloudVolume(starPointLight: PointLight | undefined, depthReady: boolean): void {
+		const plan = sceneSettings().volumetricClouds ? cloudVolumePlan() : null;
+		const support = plan && cloudVolumeSupport(this.renderer);
+		if (!plan || !support) {
+			this.cloudVolume?.dispose();
+			this.cloudVolume = null;
+			return;
+		}
+		if (!this.cloudVolume) {
+			this.cloudVolume = new CloudVolume(this.renderer, support);
+			this.scene.add(this.cloudVolume.composite);
+		}
+		const sun = this._cloudSun
+			.copy(this.shadowLight.color)
+			.multiplyScalar(this.shadowLight.intensity);
+		if (starPointLight)
+			sun.add(this._cloudPoint.copy(starPointLight.color).multiplyScalar(starPointLight.intensity));
+		const ambient = this.ambientLights[0];
+		this.cloudVolume.update({
+			bodyObjects: this.bodyObjects,
+			camera: this.camera,
+			sunLight: sun,
+			ambient: this._cloudAmbient.copy(ambient.color).multiplyScalar(ambient.intensity),
+			plan,
+			showClouds: sceneSettings().showClouds,
+			depthReady,
+			invalidate: this.invalidate
+		});
+	}
+
+	private readonly _cloudSun = new Color();
+	private readonly _cloudPoint = new Color();
+	private readonly _cloudAmbient = new Color();
 
 	/** Give the scene's target the option's sample count, or none inside a shell.
 	 *  The haze there stops at one depth for each pixel, and more samples put
@@ -3930,6 +3979,10 @@ export class SceneRenderer {
 		if (this.scene.background || this.stashedSky) {
 			this.loadSky();
 		}
+		// Its noise, weather map and target are empty now; the next frame builds it again.
+		this.cloudVolume?.dispose();
+		this.cloudVolume = null;
+		for (const bo of this.bodyObjects.values()) if (bo.clouds) restoreCloudNode(bo.clouds);
 		this.resume();
 	}
 
@@ -4049,6 +4102,7 @@ export class SceneRenderer {
 		this.composer.dispose();
 		this.exposure.dispose();
 		this.atmoDepthPass.dispose();
+		this.cloudVolume?.dispose();
 		this.modelDepthPass.dispose();
 		this.renderer.dispose();
 	}

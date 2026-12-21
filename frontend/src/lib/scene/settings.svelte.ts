@@ -64,6 +64,8 @@ export interface SceneSettings {
 	overexposeRings: boolean;
 	/** Physical brightness under an automatic exposure. Debug only. */
 	physicalExposure?: boolean;
+	/** Volumetric clouds near the ground. Debug only. */
+	volumetricClouds?: boolean;
 	/** The light Milky Way everywhere, not only where the volume glow cannot
 	 *  draw. Debug only. */
 	liteMilkyWay?: boolean;
@@ -150,6 +152,7 @@ export function defaultSceneSettings(): SceneSettings {
 		realisticLighting: false,
 		overexposeRings: false,
 		physicalExposure: false,
+		volumetricClouds: false,
 		liteMilkyWay: false,
 		liteMilkyWayDetail: true,
 		liteMilkyWayPhoto: true,

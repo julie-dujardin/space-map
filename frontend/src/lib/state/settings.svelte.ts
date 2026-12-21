@@ -76,6 +76,7 @@ interface SettingValues {
 	realisticLighting: boolean;
 	overexposeRings: boolean;
 	physicalExposure: boolean;
+	volumetricClouds: boolean;
 	liteMilkyWay: boolean;
 	liteMilkyWayDetail: boolean;
 	liteMilkyWayPhoto: boolean;
@@ -134,6 +135,7 @@ const SETTING_SPEC = {
 	// The physical picture is the one the map opens on.
 	overexposeRings: { default: false, persist: false },
 	physicalExposure: { default: false, persist: true },
+	volumetricClouds: { default: false, persist: true },
 	liteMilkyWay: { default: false, persist: true },
 	liteMilkyWayDetail: { default: true, persist: true },
 	liteMilkyWayPhoto: { default: true, persist: true },
@@ -237,6 +239,7 @@ class SettingsState implements SceneSettings, SettingValues {
 	 *  (correctly) near-invisible. */
 	overexposeRings = $state<boolean>(SETTING_SPEC.overexposeRings.default);
 	physicalExposure = $state<boolean>(SETTING_SPEC.physicalExposure.default);
+	volumetricClouds = $state<boolean>(SETTING_SPEC.volumetricClouds.default);
 	liteMilkyWay = $state<boolean>(SETTING_SPEC.liteMilkyWay.default);
 	liteMilkyWayDetail = $state<boolean>(SETTING_SPEC.liteMilkyWayDetail.default);
 	liteMilkyWayPhoto = $state<boolean>(SETTING_SPEC.liteMilkyWayPhoto.default);
@@ -396,6 +399,10 @@ class SettingsState implements SceneSettings, SettingValues {
 
 	setPhysicalExposure(v: boolean) {
 		this.set('physicalExposure', v);
+	}
+
+	setVolumetricClouds(v: boolean) {
+		this.set('volumetricClouds', v);
 	}
 
 	setLiteMilkyWay(v: boolean) {

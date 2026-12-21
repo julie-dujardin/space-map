@@ -407,6 +407,15 @@ const FRAGMENT_SHADER = `
 	// overlay dissolves into cloud instead of popping when it is culled.
 	uniform float uDeepBlend;
 	uniform float uDeepIrradiance;   // render-unit irradiance luminance, sun overhead
+	#ifdef ATMO_CLOUD_DEPTH
+	// The volumetric clouds' target (cloud-volume.ts): alpha, and distance in
+	// km times alpha. uCloudWeight: their share of the cloud layer.
+	uniform sampler2D uCloudColor;
+	uniform sampler2D uCloudDepth;
+	uniform vec2 uCloudResolution;
+	uniform float uCloudWeight;
+	uniform float uCloudKmPerRadius;
+	#endif
 
 	varying vec3 vWorldPos;
 	varying vec3 vPlanetCenter;
@@ -634,6 +643,21 @@ const FRAGMENT_SHADER = `
 				if (tTerrain < tEnd) {
 					tEnd = tTerrain;
 					hitSurface = 1.0;
+				}
+			}
+		}
+		#endif
+		// The air ends at a cloud, by as much of the pixel as the cloud covers.
+		#ifdef ATMO_CLOUD_DEPTH
+		{
+			vec2 cloudUv = gl_FragCoord.xy / uCloudResolution;
+			float cloudAlpha = texture2D(uCloudColor, cloudUv).a;
+			float cover = cloudAlpha * uCloudWeight;
+			if (cover > 0.0) {
+				float tCloud = texture2D(uCloudDepth, cloudUv).r / max(cloudAlpha, 1e-4) * dLen / uCloudKmPerRadius;
+				if (tCloud < tEnd) {
+					tEnd = mix(tEnd, max(tCloud, tStart), cover);
+					hitSurface *= 1.0 - cover;
 				}
 			}
 		}

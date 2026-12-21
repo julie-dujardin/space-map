@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Mesh, RedFormat, Texture } from 'three';
+import { Mesh, RedFormat, Texture, Vector4, WebGLRenderTarget } from 'three';
 import { coverPixels, decodeHalf, decodeStack, stackHalves, webpSize } from './cloud-stack';
 import { type CloudNode, mountCloudSphere } from './clouds';
 import { CLOUD_TILES, cloudTierGrey, cloudTileKind } from './cloud-tiles';
+import { cloudTopKm } from './cloud-weather';
+import { type TileChain, createChain } from './tile-chain';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -142,21 +144,68 @@ function node(heightKm?: number): CloudNode {
 
 describe('cloudTileKind', () => {
 	it('keeps the square tiles of the older set', () => {
-		expect(cloudTileKind(node())).toBe(CLOUD_TILES);
+		expect(cloudTileKind(node(), true)).toBe(CLOUD_TILES);
 	});
 
-	it('reads the stacked tiles of a layer with heights', () => {
-		expect(cloudTileKind(node(20))).not.toBe(CLOUD_TILES);
+	it('holds the height plane only when asked', () => {
+		const stacked = node(20);
+		expect(cloudTileKind(stacked, false)).not.toBe(CLOUD_TILES);
+		expect(cloudTileKind(stacked, false).heights).toBeFalsy();
+		expect(cloudTileKind(stacked, true).heights).toBe(true);
+	});
+});
+
+describe('cloudTopKm', () => {
+	/** A chain that draws a window, with a store that holds heights or not. */
+	const drawing = (heights: boolean, stale = 0): TileChain => {
+		const chain = createChain(CLOUD_TILES);
+		chain.uniforms.window.value[0] = new Vector4(0, 0, 0, 1);
+		chain.store = {
+			heights: heights ? {} : undefined,
+			stale: new Set(Array(stale).keys())
+		} as TileChain['store'];
+		return chain;
+	};
+
+	it('is 0 for a bundle without heights', () => {
+		expect(cloudTopKm(node())).toBe(0);
+	});
+
+	it('waits for the height of the tier', () => {
+		const stacked = node(20);
+		expect(cloudTopKm(stacked)).toBe(0);
+		stacked.tops = new WebGLRenderTarget(1, 1);
+		expect(cloudTopKm(stacked)).toBe(20);
+	});
+
+	it('waits for tiles that hold heights where windows are drawn', () => {
+		const stacked = node(20);
+		stacked.tops = new WebGLRenderTarget(1, 1);
+		stacked.tileChain = drawing(false);
+		expect(cloudTopKm(stacked)).toBe(0);
+		stacked.tileChain = drawing(true, 3);
+		expect(cloudTopKm(stacked)).toBe(0);
+		stacked.tileChain = drawing(true);
+		expect(cloudTopKm(stacked)).toBe(20);
+	});
+
+	it('does not wait for a chain that draws no window', () => {
+		const stacked = node(20);
+		stacked.tops = new WebGLRenderTarget(1, 1);
+		stacked.tileChain = createChain(CLOUD_TILES);
+		expect(cloudTopKm(stacked)).toBe(20);
 	});
 });
 
 describe("a host's cloud picture over a bundle with heights", () => {
-	it('is read as colour and opacity', () => {
+	it('is read as colour and opacity, and gives no heights', () => {
 		const stacked = node(20);
+		stacked.tops = new WebGLRenderTarget(1, 1);
 		expect(cloudTierGrey(stacked)).toBe(1);
 		// As `applyClouds` does: the host's RGBA picture replaces the tier.
 		stacked.material.map = new Texture();
 		stacked.availableTiers = [];
 		expect(cloudTierGrey(stacked)).toBe(0);
+		expect(cloudTopKm(stacked)).toBe(0);
 	});
 });

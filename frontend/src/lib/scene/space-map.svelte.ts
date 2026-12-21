@@ -361,6 +361,7 @@ const SETTING_SINKS: ReadonlyArray<(r: SceneRenderer, s: SceneSettings) => void>
 		void s.constellationCulture;
 		void s.pageSky;
 		void s.clearSky;
+		void s.volumetricClouds;
 		r.invalidate();
 	},
 	(r, s) => r.setFrameLimit(s.frameLimit ?? 0),
@@ -769,7 +770,6 @@ export class SpaceMap {
 			container.addEventListener('gesturechange', this.onPageZoom, { passive: false });
 		}
 		canvas.addEventListener('webglcontextlost', this.onContextLost, false);
-		canvas.addEventListener('webglcontextrestored', this.onContextRestored, false);
 		document.addEventListener('visibilitychange', this.onVisibility);
 
 		let renderer: SceneRenderer;
@@ -788,6 +788,9 @@ export class SpaceMap {
 			return;
 		}
 		this.renderer = renderer;
+		// After three's own listener, which the renderer adds: the restore draws a
+		// frame at once, and three must have rebuilt its GL state first.
+		canvas.addEventListener('webglcontextrestored', this.onContextRestored, false);
 		renderer.setUnseen(!this.openingShown);
 		this.applyGestures();
 		this.applyLimits();

@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import {
+	CLOUD_LIGHT_GLSL,
+	ambientSource,
+	cloudPhase,
+	diffuseFalloff,
+	diffuseGain,
+	diffuseSource,
+	faceCosine,
+	groundThrough,
+	groundTransmit,
+	sunDepths
+} from './cloud-light';
+import { runGlsl } from './test-helpers';
+
+/**
+ * Radiance out of the top of a flat layer of optical depth `tau`, seen at
+ * cosine `muView` to the vertical, with the Sun at sine `mu0` over the horizon
+ * and a unit irradiance, as far in a deck as `deck`: the march's sources,
+ * integrated down the view.
+ * The phase takes the Sun behind the camera's vertical plane, as for the gain.
+ */
+function slabRadiance(tau: number, mu0: number, muView = 1, steps = 4000, deck = 0): number {
+	let sum = 0;
+	for (let i = 0; i < steps; i++) {
+		const t = ((i + 0.5) / steps) * tau;
+		const tauSun = t / mu0;
+		const source =
+			cloudPhase(-mu0 * muView) * Math.exp(-tauSun) +
+			diffuseSource(tauSun, faceCosine(tauSun, t, mu0), tau, muView, deck);
+		sum += (source * Math.exp(-t / muView) * (tau / steps)) / muView;
+	}
+	return sum;
+}
+
+describe('cloud light', () => {
+	it('lights a flat layer under an overhead Sun as the flat shell lights it, seen from any height', () => {
+		for (const tau of [0.05, 0.5, 2, 8, 40]) {
+			for (const muView of [1, 0.7, 0.4, 0.15]) {
+				for (const deck of [0, 0.5, 1]) {
+					expect(slabRadiance(tau, 1, muView, 20000, deck)).toBeCloseTo(
+						-Math.expm1(-tau) / Math.PI,
+						3
+					);
+				}
+			}
+		}
+	});
+
+	it('dims a thick layer with the height of the Sun, as a Lambert surface', () => {
+		const noon = slabRadiance(40, 1);
+		for (const mu0 of [0.7, 0.4, 0.2]) {
+			const ratio = slabRadiance(40, mu0) / noon;
+			expect(ratio).toBeGreaterThan(0.85 * mu0);
+			expect(ratio).toBeLessThan(1.25 * mu0);
+		}
+	});
+
+	it('takes the face as the Sun’s height in a flat layer, and as 1 on a side facing it', () => {
+		for (const mu0 of [1, 0.5, 0.1]) expect(faceCosine(3 / mu0, 3, mu0)).toBeCloseTo(mu0, 9);
+		expect(faceCosine(0.2, 5, 0.1)).toBe(1);
+	});
+
+	it('sends 1/π of the sky’s light from a thick layer, seen from any height', () => {
+		for (const muView of [1, 0.5, 0.2]) {
+			let sum = 0;
+			for (let i = 0; i < 40000; i++) {
+				const t = (i + 0.5) / 400;
+				sum += (ambientSource(t, muView) * Math.exp(-t / muView)) / 400 / muView;
+			}
+			expect(sum).toBeCloseTo(1 / Math.PI, 4);
+		}
+	});
+
+	it('keeps a ray along a lit face within a fifth of a white Lambert face', () => {
+		for (const muView of [1, 0.7, 0.4, 0.15]) {
+			for (const depth of [0, 0.5, 1, 2]) {
+				const source =
+					cloudPhase(-muView) * Math.exp(-depth) + diffuseSource(depth, 1, 40, muView, 0);
+				expect(source).toBeLessThan(1.2 / Math.PI);
+			}
+			expect(ambientSource(0, muView)).toBeLessThan(1.1 / Math.PI);
+		}
+	});
+
+	it('lights no face of an element apart more than a flat top at its depth', () => {
+		for (const mu0 of [1, 0.6, 0.2]) {
+			for (const above of [0, 0.5, 2]) {
+				for (const tauSun of [0, 0.3, above / mu0, 5]) {
+					const [single, diffuse] = sunDepths(tauSun, above, mu0, 0);
+					expect(single).toBeGreaterThanOrEqual(above / mu0 - 1e-12);
+					expect(faceCosine(diffuse, above, mu0)).toBeLessThanOrEqual(mu0 + 1e-12);
+					if (tauSun >= above / mu0) expect([single, diffuse]).toEqual([tauSun, tauSun]);
+				}
+			}
+		}
+	});
+
+	it('lights the shadow side of a lump in a dense deck as a flat top, and keeps its own Sun', () => {
+		const [single, diffuse] = sunDepths(6, 0.5, 0.5, 1);
+		expect(single).toBe(6);
+		expect(diffuse).toBe(1);
+		for (const depth of sunDepths(0.2, 0.5, 0.5, 1)) expect(depth).toBeCloseTo(0.2, 12);
+	});
+
+	it('lets the ground’s light through a column’s top only as the column lets light through', () => {
+		expect(groundThrough(3, 1)).toBe(1);
+		expect(groundThrough(3, -1)).toBeCloseTo(Math.exp(-3), 12);
+		expect(groundThrough(0, -1)).toBe(1);
+		expect(groundThrough(3, 0)).toBeGreaterThan(groundThrough(3, -0.1));
+	});
+
+	it('never takes light away, for thin cloud seen near the horizon', () => {
+		for (const tau of [1e-4, 1e-3, 0.01, 0.1, 1])
+			for (const muView of [0.05, 0.1, 0.3])
+				for (const skin of [0, 1.5])
+					expect(diffuseGain(tau, muView, skin)).toBeGreaterThanOrEqual(0);
+	});
+
+	it('lets less light through to the ground as the layer thickens', () => {
+		expect(groundTransmit(0)).toBe(1);
+		expect(groundTransmit(10)).toBeLessThan(groundTransmit(1));
+		expect(groundTransmit(1)).toBeLessThan(1);
+	});
+
+	it('peaks forward', () => {
+		expect(cloudPhase(1)).toBeGreaterThan(10 * cloudPhase(0));
+		expect(cloudPhase(-1)).toBeGreaterThan(cloudPhase(0));
+	});
+
+	it('has GLSL twins that agree', () => {
+		const glsl = runGlsl(CLOUD_LIGHT_GLSL);
+		for (const mu of [-1, -0.3, 0, 0.5, 0.99, 1])
+			expect(glsl.cloudPhase(mu)).toBeCloseTo(cloudPhase(mu), 9);
+		for (const tau of [0, 1e-3, 0.3, 2, 30, 200]) {
+			for (const skin of [0, 1.5]) {
+				for (const muView of [1, 0.3, 0.01])
+					expect(glsl.diffuseGain(tau, muView, skin)).toBeCloseTo(
+						diffuseGain(tau, muView, skin),
+						5
+					);
+				expect(glsl.diffuseFalloff(tau, skin)).toBeCloseTo(diffuseFalloff(tau, skin), 9);
+			}
+			expect(glsl.ambientSource(tau, 0.4)).toBeCloseTo(ambientSource(tau, 0.4), 9);
+			expect(glsl.groundTransmit(tau)).toBeCloseTo(groundTransmit(tau), 9);
+			for (const above of [0, 0.5 * tau]) {
+				for (const mu0 of [-0.1, 0.2, 1]) {
+					expect(glsl.faceCosine(tau, above, mu0)).toBeCloseTo(faceCosine(tau, above, mu0), 9);
+				}
+			}
+			for (const deck of [0, 0.4, 1])
+				expect(glsl.diffuseSource(tau, 0.6, 5, 0.7, deck)).toBeCloseTo(
+					diffuseSource(tau, 0.6, 5, 0.7, deck),
+					6
+				);
+			for (const rise of [-1, -0.1, 0, 0.15, 1])
+				expect(glsl.groundThrough(tau, rise)).toBeCloseTo(groundThrough(tau, rise), 9);
+			for (const dense of [0, 0.4, 1]) {
+				for (const mu0 of [0.05, 0.5, 1]) {
+					const twin = glsl.sunDepths(tau, 0.7, mu0, dense) as number[];
+					const [single, diffuse] = sunDepths(tau, 0.7, mu0, dense);
+					expect(twin[0]).toBeCloseTo(single, 9);
+					expect(twin[1]).toBeCloseTo(diffuse, 9);
+				}
+			}
+		}
+	});
+});

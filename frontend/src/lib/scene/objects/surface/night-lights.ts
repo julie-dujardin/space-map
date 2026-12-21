@@ -53,7 +53,12 @@ export function setNightLightLevel(exposure: number | null, luminance: number): 
  * appears between them.
  */
 const TERMINATOR_LOW = -0.125;
-const TERMINATOR_HIGH = 0.1;
+export const TERMINATOR_HIGH = 0.1;
+
+/** GLSL of the cut to the unlit side at `sunDot`, the same for the ground and
+ *  the clouds over it. */
+const NIGHT_SIDE_GLSL = (sunDot: string) =>
+	`( 1.0 - smoothstep( ${TERMINATOR_LOW.toFixed(2)}, ${TERMINATOR_HIGH.toFixed(2)}, ${sunDot} ) )`;
 
 const NIGHT_HOOK = Symbol('night-lights-hook');
 
@@ -130,6 +135,30 @@ export function detachEmissiveTexture(material: MeshStandardMaterial): void {
 	material.needsUpdate = true;
 }
 
+/** The night lights' map of `material`, null when it has none. */
+export function nightLightMap(material: MeshStandardMaterial): Texture | null {
+	return (material as PatchedMaterial)[NIGHT_HOOK]?.value === 1 ? material.emissiveMap : null;
+}
+
+/** Linear hue of the night lights, at a luminance of 1: as the ground draws
+ *  them where they are not clipped. A coarse texel of the map mixes them with
+ *  the blue land, so it does not keep their hue. */
+export const NIGHT_HUE = [1.13, 0.98, 0.81];
+
+/** The radiance that the night lights send from a texel of their map, in GLSL,
+ *  under the gain of {@link NIGHT_LIGHT_UNIFORMS}: the texel's luminance with
+ *  the land's level off, also where the ground draws the land, in the lights'
+ *  hue, cut to the unlit side at `sunDot`, the cosine of the Sun's zenith angle. */
+export const NIGHT_LIGHT_GLSL = /* glsl */ `
+uniform float uNightIntensity;
+vec3 nightRadiance( vec3 texel, float sunDot ) {
+	float level = dot( max( texel - ${NIGHT_MAP_BASE.toFixed(2)}, 0.0 ), vec3( 0.2126, 0.7152, 0.0722 ) );
+	return level * vec3( ${NIGHT_HUE.join(', ')} ) * uNightIntensity * ${NIGHT_SIDE_GLSL('sunDot')};
+}
+`;
+
+export const NIGHT_LIGHT_UNIFORMS = { uNightIntensity: NIGHT_LEVEL };
+
 function installNightHook(material: PatchedMaterial): void {
 	const gate = { value: 1 };
 	material[NIGHT_HOOK] = gate;
@@ -167,7 +196,7 @@ function installNightHook(material: PatchedMaterial): void {
 					// Modulate by unlit-side factor: 1 night, 0 day. A glow has the gate off.
 					vec3 nightOutward = normalize(vNightOutwardWorld);
 					float nightDot = dot(nightOutward, uSunDir);
-					float nightFactor = 1.0 - smoothstep(${TERMINATOR_LOW.toFixed(2)}, ${TERMINATOR_HIGH.toFixed(2)}, nightDot);
+					float nightFactor = ${NIGHT_SIDE_GLSL('nightDot')};
 					totalEmissiveRadiance = max(totalEmissiveRadiance - uNightBase * uNightGate, 0.0);
 					totalEmissiveRadiance *= mix(1.0, nightFactor * uNightIntensity, uNightGate);
 				#endif

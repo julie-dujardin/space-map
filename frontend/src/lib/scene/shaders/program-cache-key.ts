@@ -29,6 +29,19 @@ export function tagShaderModifier(material: Material, mod: ShaderMod): void {
 		mods.map((name) => (typeof name === 'string' ? name : name())).join('|');
 }
 
+/** Set or clear a define of `material`. A change compiles another program. */
+export function setDefine(
+	material: Material & { defines?: Record<string, unknown> },
+	name: string,
+	on: boolean
+): void {
+	const defines = (material.defines ??= {});
+	if (on === (defines[name] !== undefined)) return;
+	if (on) defines[name] = '';
+	else delete defines[name];
+	material.needsUpdate = true;
+}
+
 /**
  * Chain `patch` onto `material.onBeforeCompile`, tag the stack and request a
  * recompile. Every modifier goes through here so the cache key can never miss

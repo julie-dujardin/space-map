@@ -22,7 +22,8 @@ import { hookChain, layerGlsl, tilesDrawable } from './tile-overlay';
  * Cloud tiles over the low tier of a cloud layer. A tile is grey: its value is
  * the opacity of the cloud, which is white. Each snapshot is a pyramid of its
  * own. A tile of the stacked set has the height of the cloud tops under the
- * opacity (`cloud-stack.ts`); only the opacity is read.
+ * opacity (`cloud-stack.ts`). Its chain holds them only while a reader asks
+ * for them.
  */
 
 /** A snapshot that shows for less time than this is part of a time-lapse,
@@ -39,6 +40,20 @@ vec4 cloudTexel( vec3 off, vec4 tier ) {
 	float covered;
 	float carried;
 	float opacity = cloudTileLayer( off, tier.aaa, covered, carried ).r;
+	return vec4( mix( tier.rgb, vec3( 1.0 ), covered ), opacity );
+}
+`;
+
+/** `cloudTexel` that also gives `top`, the share of `height_km` of the cloud
+ *  tops: of the tiles where they cover, of `tierTop` where not. */
+export const CLOUD_TOP_PARS = /* glsl */ `
+${CLOUD_TIER_GLSL}
+${layerGlsl('CloudTile', 'cloudTileLayer', true)}
+vec4 cloudTexel( vec3 off, vec4 tier, float tierTop, out float top ) {
+	float covered;
+	float carried;
+	float opacity = cloudTileLayer( off, tier.aaa, covered, carried, top ).r;
+	top += ( 1.0 - covered ) * tierTop;
 	return vec4( mix( tier.rgb, vec3( 1.0 ), covered ), opacity );
 }
 `;
@@ -69,11 +84,15 @@ async function loadCloudTile(url: string, signal: AbortSignal): Promise<LoadedTi
 	};
 }
 
-/** A stacked tile's opacity. */
-async function loadStackTile(url: string, signal: AbortSignal): Promise<LoadedTile> {
+/** A stacked tile's opacity, and its height where `heights`. */
+async function loadStackTile(
+	url: string,
+	signal: AbortSignal,
+	heights: boolean
+): Promise<LoadedTile> {
 	const response = await fetch(url, { signal });
 	if (!response.ok) throw new Error(`tile ${response.status}`);
-	const halves = await decodeStack(await response.blob(), false);
+	const halves = await decodeStack(await response.blob(), heights);
 	const plane = (bitmap: ImageBitmap) => {
 		const texture = new Texture(bitmap);
 		texture.format = RedFormat;
@@ -82,11 +101,15 @@ async function loadStackTile(url: string, signal: AbortSignal): Promise<LoadedTi
 		return texture;
 	};
 	const texture = plane(halves.opacity);
+	const height = halves.height && plane(halves.height);
 	return {
 		texture,
+		heights: height,
 		release() {
 			texture.dispose();
+			height?.dispose();
 			halves.opacity.close();
+			halves.height?.close();
 		}
 	};
 }
@@ -95,12 +118,21 @@ const GREY = { format: RedFormat, type: UnsignedByteType, colorSpace: NoColorSpa
 
 export const CLOUD_TILES: TileKind = { ...GREY, load: loadCloudTile };
 
-/** Tiles of the stacked set: the opacity alone. */
-const STACK_TILES: TileKind = { ...GREY, load: loadStackTile };
+/** Tiles of a layer with heights: the opacity alone, or with the heights. */
+const STACK_TILES: TileKind = {
+	...GREY,
+	load: (url, signal) => loadStackTile(url, signal, false)
+};
+const STACK_HEIGHT_TILES: TileKind = {
+	...GREY,
+	heights: true,
+	load: (url, signal) => loadStackTile(url, signal, true)
+};
 
-/** The kind of the tiles of `node`. */
-export function cloudTileKind(node: CloudNode): TileKind {
-	return node.heightKm ? STACK_TILES : CLOUD_TILES;
+/** The kind of the tiles of `node`. `heights`: hold their heights, where they have them. */
+export function cloudTileKind(node: CloudNode, heights: boolean): TileKind {
+	if (!node.heightKm) return CLOUD_TILES;
+	return heights ? STACK_HEIGHT_TILES : STACK_TILES;
 }
 
 /** Whether `tiles`, the pyramids of the set of snapshot `frame`, carry its
@@ -143,7 +175,7 @@ export function cloudTierGrey(node: CloudNode | null | undefined): number {
  *  a grey tier hooks it at once. */
 export function hookClouds(node: CloudNode): void {
 	if (node.tileChain) return;
-	const chain = createChain(cloudTileKind(node));
+	const chain = createChain(cloudTileKind(node, false));
 	// Read at each draw: a host's picture can replace the tier at any time.
 	const grey = {
 		get value() {
@@ -159,13 +191,15 @@ export function hookClouds(node: CloudNode): void {
 }
 
 /** Per-frame: keep the tile windows of the body's clouds on `inView`, the
- *  nearest ground in view. `serve` is what `cloudTilesServe` gave for this frame. */
+ *  nearest ground in view. `serve` is what `cloudTilesServe` gave for this frame.
+ *  `heights`: the windows hold the heights too, where the tiles have them. */
 export function updateCloudTiles(
 	bo: BodyObjects,
 	inView: GroundInView | undefined,
 	renderer: WebGLRenderer,
 	projScale: number,
 	serve: boolean,
+	heights: boolean,
 	invalidate: () => void
 ): void {
 	const node = bo.clouds;
@@ -189,7 +223,7 @@ export function updateCloudTiles(
 	const chain = node.tileChain;
 	if (!chain) return;
 	// Another kind starts the store over.
-	chain.kind = cloudTileKind(node);
+	chain.kind = cloudTileKind(node, heights);
 	updateChain(
 		chain,
 		tiles,

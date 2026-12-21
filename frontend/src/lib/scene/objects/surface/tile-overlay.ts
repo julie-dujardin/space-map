@@ -63,13 +63,18 @@ export interface TileOverlay extends TileLayer {
 	water: { value: number };
 }
 
-/** The uniforms of the chain whose names start with `u${name}`, and `fn`,
- *  which blends its tiles at anchor + off over the map's own value: it also
- *  gives how much of the fragment they cover and the alpha they carry there. */
-export function layerGlsl(name: string, fn: string): string {
+/**
+ * The uniforms of the chain whose names start with `u${name}`, and `fn`. `fn`
+ * blends the tiles at anchor + off over the map's own value. It also gives the
+ * share of the fragment they cover and the alpha they carry there. With
+ * `heights`, it gives the red of the height plane too, as the tiles blend it.
+ * The caller adds the uncovered share of its own height.
+ */
+export function layerGlsl(name: string, fn: string, heights = false): string {
 	return /* glsl */ `
 varying vec3 v${name}Off;
 uniform sampler2DArray u${name}Map;
+${heights ? `uniform sampler2DArray u${name}Heights;` : ''}
 uniform sampler2DArray u${name}Mask;
 uniform vec4 u${name}Grid[ ${MAX_DRAWN} ];
 uniform vec4 u${name}Window[ ${MAX_DRAWN} ];
@@ -77,9 +82,10 @@ uniform vec2 u${name}Home[ ${MAX_DRAWN} ];
 uniform vec3 u${name}Anchor;
 uniform vec2 u${name}Filter;
 ${TILE_CHAIN_GLSL}
-vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried ) {
+vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried${heights ? ', out float height' : ''} ) {
 	covered = 0.0;
 	carried = 0.0;
+	${heights ? 'height = 0.0;' : ''}
 	if ( u${name}Window[ 0 ].w < 0.5 ) return below;
 	mat3x2 map;
 	mat3x2 cap;
@@ -105,6 +111,7 @@ vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried ) {
 		vec4 texelTile = textureGrad( u${name}Map, st, major * texel, minor * texel );
 		colour += ( 1.0 - covered ) * alpha * texelTile.rgb;
 		carried += ( 1.0 - covered ) * alpha * texelTile.a;
+		${heights ? `height += ( 1.0 - covered ) * alpha * textureGrad( u${name}Heights, st, major * texel, minor * texel ).r;` : ''}
 		covered += ( 1.0 - covered ) * alpha;
 		if ( covered > 0.995 ) break;
 	}
@@ -196,6 +203,7 @@ export function hookChain(
 	chainShaderHook(material, mod, (shader) => {
 		Object.assign(shader.uniforms, uniforms, {
 			[`u${name}Map`]: chain.uniforms.map,
+			[`u${name}Heights`]: chain.uniforms.heights,
 			[`u${name}Mask`]: chain.uniforms.mask,
 			[`u${name}Grid`]: chain.uniforms.grid,
 			[`u${name}Window`]: chain.uniforms.window,

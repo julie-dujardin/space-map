@@ -3,7 +3,13 @@ import type { StarfieldBudget } from '#lib/scene/starfield/starfield.ts';
 import type { DustPlan } from '#lib/scene/dust/star-dust.ts';
 import type { GlowPlan } from '#lib/scene/glow/glow-sky.ts';
 import type { LiteSkyPlan } from '#lib/scene/galaxy-lite/lite-sky.ts';
-import { ALL_POINTS, currentGraphics, type GraphicsOptions } from '#lib/scene/graphics.ts';
+import type { CloudVolumePlan } from '#lib/scene/objects/surface/cloud-volume.ts';
+import {
+	ALL_POINTS,
+	currentGraphics,
+	currentPreset,
+	type GraphicsOptions
+} from '#lib/scene/graphics.ts';
 
 /** What the renderer reads of the graphics options, each knob in its own unit. */
 
@@ -101,4 +107,18 @@ export function litePlan(): LiteSkyPlan {
 
 export function glowPlan(): GlowPlan | null {
 	return MILKY_WAY_PLANS[currentGraphics().milkyWay].glow;
+}
+
+/** The volumetric clouds' marches. */
+const CLOUD_VOLUME_PLANS: Record<'medium' | 'high', CloudVolumePlan> = {
+	medium: { divisor: 4, steps: 32, lightSteps: 3, weather: 1024, model: 1024, passes: 4 },
+	high: { divisor: 2, steps: 64, lightSteps: 5, weather: 2048, model: 2048, passes: 8 }
+};
+
+/** The volumetric clouds' plan. None on the low preset and where memory is
+ *  short: the flat cloud shell alone. */
+export function cloudVolumePlan(): CloudVolumePlan | null {
+	const preset = currentPreset();
+	if (isLowEndDevice() || preset === 'low') return null;
+	return CLOUD_VOLUME_PLANS[preset === 'medium' ? 'medium' : 'high'];
 }

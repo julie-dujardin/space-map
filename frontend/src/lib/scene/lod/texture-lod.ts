@@ -7,11 +7,11 @@ import {
 	tierRank,
 	highestAvailableTier
 } from '#lib/scene/objects/body/textures.ts';
-import { updateCloudShadow } from '#lib/scene/objects/surface/cloud-shadow.ts';
 import { cloudTilesServe, updateCloudTiles } from '#lib/scene/objects/surface/cloud-tiles.ts';
 import {
 	cloudFrameForJd,
 	cloudLayer,
+	loadCloudModel,
 	loadCloudTexture
 } from '#lib/scene/objects/surface/clouds.ts';
 import {
@@ -23,7 +23,9 @@ import { reliefTilesServe, updateReliefTiles } from '#lib/scene/objects/surface/
 import { chainSettled } from '#lib/scene/objects/surface/tile-chain.ts';
 import { tilesServe, updateTileOverlay } from '#lib/scene/objects/surface/tile-overlay.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import { volumeWantsHeights } from '#lib/scene/objects/surface/cloud-volume.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
+import { cloudVolumePlan } from '#lib/scene/render-tier.ts';
 import type { BodyAppearances } from '#lib/scene/objects/body/appearance.ts';
 import { groundInView } from './ground-in-view';
 import { terrainSettled } from './terrain-window';
@@ -41,7 +43,8 @@ function desiredDemTier(altitudeRadii: number, current: string): string {
 /** Whether a picture, a model, a tile or a terrain grid of the body is still
  *  on its way. */
 export function bodyLoading(bo: BodyObjects): boolean {
-	if (bo.textureLoading || bo.displacementLoading || bo.clouds?.textureLoading) return true;
+	if (bo.textureLoading || bo.displacementLoading) return true;
+	if (bo.clouds?.textureLoading || bo.clouds?.modelLoading) return true;
 	if (bo.appearance?.loading || bo.modelLoadPromise) return true;
 	const surface = bo.tileOverlay;
 	if (surface && bo.surfaceTiles && !chainSettled(surface.chain, bo.surfaceTiles)) return true;
@@ -78,7 +81,11 @@ export function updateTextureLOD(
 	const activeSystem = ctx.visibility.activeSystemId;
 	const settings = sceneSettings();
 	const showClouds = settings.showClouds;
+	const volume = !!settings.volumetricClouds && !!cloudVolumePlan();
 	const tierCap = tierRank(currentGraphics().textures);
+
+	// The bodies whose weather model this pass asks for; the others' is freed.
+	const modelled = new Set<BodyObjects>();
 
 	// Sync cloud-mesh visibility unconditionally — the LOD gate below skips
 	// bodies outside the active system, but visibility needs to track every
@@ -178,14 +185,20 @@ export function updateTextureLOD(
 				Math.min(Math.max(cloudRank, tierRank(node.textureTier)), tierCap),
 				due?.tiers ?? []
 			);
+			// The volume reads the heights of the cloud tops.
+			const heights = volume && volumeWantsHeights(bo, projScale, !!bo.clouds.tops);
 			if (cloudTarget && cloudFrame) {
-				loadCloudTexture(bo.clouds, cloudTarget, cloudFrame);
+				loadCloudTexture(bo.clouds, cloudTarget, cloudFrame, heights && renderer);
 			}
-			updateCloudTiles(bo, inView, renderer, devicePx, tiled, invalidate);
+			// Only the volume reads the model: without it, the model is freed.
+			const modelWidth = (volume && cloudVolumePlan()?.model) || 0;
+			void loadCloudModel(bo.clouds, modelWidth > 0 && heights && renderer, modelWidth);
+			modelled.add(bo);
+			updateCloudTiles(bo, inView, renderer, devicePx, tiled, heights, invalidate);
 		}
 	}
 
-	// For every body, as the visibility of the clouds above, and once their
-	// windows are those of this frame.
-	for (const bo of bodyObjects.values()) updateCloudShadow(bo);
+	for (const bo of bodyObjects.values()) {
+		if (bo.clouds && !modelled.has(bo)) void loadCloudModel(bo.clouds, false, 0);
+	}
 }
